@@ -67,10 +67,11 @@
                     <span class="text-slate-500">{{ __(':count طلب · :open مفتوح', ['count' => $s->orders_count, 'open' => $s->open_count]) }}</span>
                     <span class="ms-auto"></span>
                     <a href="{{ route('online-stores.design', $s) }}" class="btn btn-ghost !py-1" data-design-link>{{ __('تصميم المتجر') }}</a>
+                    <a href="{{ route('online-stores.addons', $s) }}" class="btn btn-ghost !py-1" data-addons-link>{{ __('الإضافات') }}@if ($n = count(\App\Support\Addons::storeEnabled($s))) <span class="tabular-nums text-slate-500">{{ $n }}</span>@endif</a>
                     <button type="button" class="btn btn-ghost !py-1" onclick="navigator.clipboard?.writeText('{{ $s->url() }}').then(() => this.textContent = '{{ __('تم النسخ') }} ✓')">{{ __('نسخ الرابط') }}</button>
                     <a href="https://wa.me/?text={{ rawurlencode(($s->delivery ? __('اطلب من :store عبر الإنترنت واستلم من الفرع أو بالتوصيل', ['store' => $s->name]) : __('اطلب من :store عبر الإنترنت واستلم من الفرع', ['store' => $s->name])).': '.$s->url()) }}" target="_blank" class="btn btn-ghost !py-1">{{ __('مشاركة واتساب') }}</a>
                     <a href="{{ Barcode::qrDataUri($s->url(), 600) }}" download="qr-{{ $s->slug }}.svg" class="btn btn-ghost !py-1">{{ __('تحميل QR') }}</a>
-                    <button type="button" class="btn btn-ghost !py-1" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_excluded' => $s->stock_excluded ?? [], 'is_active' => $s->is_active, 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'require_login' => $s->require_login, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
+                    <button type="button" class="btn btn-ghost !py-1" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_excluded' => $s->stock_excluded ?? [], 'is_active' => $s->is_active, 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
                 </div>
             </div>
         @empty
@@ -104,6 +105,7 @@
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('يستقبل طلبات') }}</label>
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="pickup" value="0"><input type="checkbox" name="pickup" value="1" checked> {{ __('استلام من الفرع') }}</label>
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="delivery" value="0"><input type="checkbox" name="delivery" value="1"> {{ __('توصيل') }}</label>
+            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="own_delivery" value="0"><input type="checkbox" name="own_delivery" value="1" checked> {{ __('بمندوب المتجر') }}</label>
         </div>
         <label class="fd-check sm:col-span-2"><input type="hidden" name="require_login" value="0"><input type="checkbox" name="require_login" value="1" checked><span><span class="block font-medium">{{ __('دخول العميل برقم الجوال عند إتمام الطلب') }}</span><span class="text-xs text-slate-500">{{ \App\Support\Sms::available() ? __('يصله رمز تحقق برسالة نصية، ويُربط الطلب بحسابه ويتابعه من «طلباتي».') : __('يحتاج ضبط مزوّد الرسائل النصية في الخادم. حتى ذلك يطلب العميل باسمه وجواله.') }}</span></span></label>
         <div><label class="label" for="st-fee">{{ __('رسوم التوصيل') }}</label><input id="st-fee" name="delivery_fee" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0"></div>

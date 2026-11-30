@@ -169,7 +169,10 @@ class Billing
             // تظهر شاشاتها في القائمة فور الدفع
             $est = Establishment::query()->find($p->establishment_id);
             $list = Addons::enabled($est);
-            if (! in_array($p->addon_key, $list, true)) {
+            if (isset(Addons::STORE[$p->addon_key])) {
+                // إضافة متجر: تُفعَّل في متاجر المنشأة
+                \App\Models\OnlineStore::query()->where('establishment_id', $est->id)->get()->each(fn ($s) => $s->update(['addons' => array_values(array_unique([...($s->addons ?? Addons::STORE_DEFAULT), $p->addon_key]))]));
+            } elseif (! in_array($p->addon_key, $list, true)) {
                 $est->update(['addons' => [...$list, $p->addon_key]]);
             }
             \Illuminate\Support\Once::flush(); // Addons::subscription محفوظة لهذا الطلب
@@ -288,7 +291,7 @@ class Billing
             $admins = PlatformAdmin::query()->where('is_active', true)->get();
             if ($est && $admins->isNotEmpty()) {
                 Notification::send($admins, new PlatformEvent($est, 'تعذّر التجديد التلقائي', [
-                    ($purpose === 'addon' ? 'الإضافة: '.(Addons::ALL[$sub->addon_key][0] ?? $sub->addon_key) : 'الاشتراك الأساسي').'، المبلغ '.number_format($amount, 2).' ريال.',
+                    ($purpose === 'addon' ? 'الإضافة: '.Addons::name($sub->addon_key) : 'الاشتراك الأساسي').'، المبلغ '.number_format($amount, 2).' ريال.',
                     'السبب: '.$error,
                     'توقفت المحاولات، وأُبلغ المالك ليدفع من صفحة «الاشتراك».',
                 ]));

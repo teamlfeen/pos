@@ -14,7 +14,7 @@ class AddonPriceController extends Controller
 {
     public function index(): View
     {
-        return view('admin.addons', ['addons' => Addons::ALL, 'prices' => AddonPrice::query()->get()->keyBy('addon_key')]);
+        return view('admin.addons', ['addons' => Addons::catalog(), 'prices' => AddonPrice::query()->get()->keyBy('addon_key')]);
     }
 
     public function update(Request $request): RedirectResponse
@@ -25,7 +25,7 @@ class AddonPriceController extends Controller
             'prices.*.yearly' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
         ], [], ['prices.*.monthly' => 'السعر الشهري', 'prices.*.yearly' => 'السعر السنوي']);
         foreach ($data['prices'] ?? [] as $key => $p) {
-            if (! isset(Addons::ALL[$key])) {
+            if (! isset(Addons::catalog()[$key])) {
                 continue;
             }
             AddonPrice::query()->updateOrCreate(['addon_key' => $key], ['price_monthly' => (float) ($p['monthly'] ?? 0), 'price_yearly' => (float) ($p['yearly'] ?? 0)]);

@@ -53,6 +53,54 @@ final class Addons
             'M4 7h16v13H4zM9 7V4h6v3M12 13a2 2 0 100-4 2 2 0 000 4zM8 18a4 4 0 018 0', ['hr.']],
     ];
 
+    /**
+     * متجر إضافات المتجر الإلكتروني: تُفعَّل لكل متجر من «إعدادات المتجر ← الإضافات» (online_stores.addons، وnull = STORE_DEFAULT).
+     * key => [الاسم، الوصف، التصنيف، الأيقونة، متاحة الآن]. المدفوعة منها بسعر في /admin/addons واشتراك المنشأة كباقي الإضافات.
+     */
+    public const STORE = [
+        'store_shipping' => ['شركات الشحن', 'ربط سمسا وأرامكس وسبل وغيرها: سعر الشحن عند إتمام الطلب، وإنشاء البوليصة ورقم التتبع وطباعتها، وتحديث حالة الشحنة في صفحة تتبع الطلب.', 'الشحن والتوصيل',
+            'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z', true],
+        'store_coupons' => ['كوبونات الخصم', 'خانة «كود الخصم» في السلة لعروض الكود من «العروض الترويجية»، بحد الاستخدام والمدة.', 'التسويق',
+            'M7 7h.01M3 11V4a1 1 0 011-1h7l10 10-8 8L3 11z', true],
+        'store_online_payment' => ['الدفع الإلكتروني', 'الدفع بمدى والبطاقات وApple Pay عند إتمام الطلب عبر بوابة دفع.', 'الدفع',
+            'M3 6h18v12H3zM3 10h18M7 15h3', false],
+        'store_bnpl' => ['تابي وتمارا', 'تقسيط قيمة الطلب على دفعات للعميل، والمبلغ كاملًا للمتجر.', 'الدفع',
+            'M4 6h16v12H4zM8 12h.01M12 12h.01M16 12h.01', false],
+        'store_reviews' => ['تقييمات المنتجات', 'تقييم العميل للمنتج بعد استلام طلبه، ومتوسط التقييم في صفحة المنتج.', 'التسويق',
+            'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8 6.7 19.6l1-6L3.3 9.4l6-.9z', false],
+        'store_abandoned_cart' => ['تذكير السلة المتروكة', 'رسالة للعميل المسجّل الذي ترك أصنافًا في السلة دون إتمام الطلب.', 'التسويق',
+            'M3 3h2l2.4 12h11l2-8H6M9 20h.01M18 20h.01', false],
+    ];
+
+    /** ما يبدأ به المتجر قبل أن يختار من إضافاته */
+    public const STORE_DEFAULT = ['store_coupons'];
+
+    /** كل الإضافات (للأسماء والأسعار والاشتراك) */
+    public static function catalog(): array
+    {
+        return self::ALL + self::STORE;
+    }
+
+    /** اسم الإضافة للعرض */
+    public static function name(string $key): string
+    {
+        return self::catalog()[$key][0] ?? $key;
+    }
+
+    /** إضافات المتجر المفعّلة: المتاحة الآن، والمدفوعة منها باشتراك فعّال @return list<string> */
+    public static function storeEnabled(\App\Models\OnlineStore $store): array
+    {
+        $est = $store->establishment;
+
+        return array_values(array_filter($store->addons ?? self::STORE_DEFAULT,
+            fn ($k) => (self::STORE[$k][4] ?? false) && (! self::isPaid($k) || self::subscribed($est, $k))));
+    }
+
+    public static function storeOn(\App\Models\OnlineStore $store, string $key): bool
+    {
+        return in_array($key, self::storeEnabled($store), true);
+    }
+
     /** ما تبدأ به المنشأة الجديدة، وتضيف الباقي من قسم الإضافات */
     public const STARTER = ['promotions'];
 

@@ -33,9 +33,20 @@
                 <h2 class="mb-3 flex items-center gap-2 text-lg font-bold"><span class="flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-sm text-on-brand">2</span> الاستلام أو التوصيل</h2>
                 <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="طريقة الاستلام">
                     @if ($store->pickup)<label class="ff flex cursor-pointer flex-col rounded-xl border p-3 text-sm"><input type="radio" name="fulfilment" value="pickup" class="sr-only" @checked($store->pickup && ! $last)><b>استلام من الفرع</b><span class="text-xs text-slate-500">{{ $store->branch->name }} · خلال {{ $store->prep_minutes }} دقيقة تقريبًا</span></label>@endif
-                    @if ($store->delivery)<label class="ff flex cursor-pointer flex-col rounded-xl border p-3 text-sm"><input type="radio" name="fulfilment" value="delivery" class="sr-only" @checked(! $store->pickup || $last)><b>توصيل</b><span class="text-xs text-slate-500">{{ $zones->isNotEmpty() ? $deliveryFrom : ((float) $store->delivery_fee ? $f($store->delivery_fee).' ⃁' : 'مجاني') }}</span></label>@endif
+                    @if ($store->delivery)<label class="ff flex cursor-pointer flex-col rounded-xl border p-3 text-sm"><input type="radio" name="fulfilment" value="delivery" class="sr-only" @checked(! $store->pickup || $last)><b>توصيل</b><span class="text-xs text-slate-500">{{ ! $ownDelivery ? 'بشركة شحن' : ($zones->isNotEmpty() ? $deliveryFrom : ((float) $store->delivery_fee ? $f($store->delivery_fee).' ⃁' : 'مجاني')) }}</span></label>@endif
                 </div>
-                @if ($zones->isNotEmpty())
+                @if ($carriers->isNotEmpty())
+                <div id="shipBox" class="mt-3 hidden"><div class="label">طريقة التوصيل</div>
+                    <div class="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="طريقة التوصيل">
+                        @if ($ownDelivery)<label class="ff flex cursor-pointer flex-col rounded-xl border p-3 text-sm"><input type="radio" name="carrier_id" value="" class="sr-only" @checked(! $last?->shipping_carrier_id)><b>مندوب المتجر</b><span class="text-xs text-slate-500" data-fee="">{{ $zones->isNotEmpty() ? $deliveryFrom : ((float) $store->delivery_fee ? $f($store->delivery_fee).' ⃁' : 'مجاني') }}</span></label>@endif
+                        @foreach ($carriers as $c)
+                            <label class="ff flex cursor-pointer flex-col rounded-xl border p-3 text-sm"><input type="radio" name="carrier_id" value="{{ $c->id }}" class="sr-only" @checked($last?->shipping_carrier_id === $c->id || (! $ownDelivery && $loop->first && ! $last?->shipping_carrier_id))><b>{{ $c->displayName() }}</b><span class="text-xs text-slate-500"><span data-fee="{{ $c->id }}">{{ (float) $c->base_fee ? $f($c->base_fee).' ⃁' : 'مجاني' }}</span>@if ($c->eta) · {{ $c->eta }}@endif</span></label>
+                        @endforeach
+                    </div>
+                    <div id="cityBox" class="mt-3 hidden"><label class="label" for="c-city">المدينة</label><input id="c-city" name="city" class="input" maxlength="80" autocomplete="address-level2" value="{{ $last?->city }}" placeholder="مثال: جدة"></div>
+                </div>
+                @endif
+                @if ($zones->isNotEmpty() && $ownDelivery)
                 <div id="zoneBox" class="mt-3 hidden"><label class="label" for="c-zone">منطقة التوصيل</label>
                     <select id="c-zone" name="zone_id" class="input"><option value="">اختر منطقتك</option>@foreach ($zones as $z)<option value="{{ $z->id }}" @selected($last?->zone_id === $z->id)>{{ $z->name }} — {{ (float) $z->fee ? $f($z->fee).' ⃁' : 'مجاني' }}@if ($z->eta_minutes) · {{ $z->eta_minutes }} د@endif</option>@endforeach</select>
                     <div id="zoneInfo" class="mt-1 hidden text-xs text-slate-500"></div>
@@ -105,6 +116,7 @@ const CO = (() => {
     if ($('c-code') && promo) $('c-code').value = promo;
     const cart = () => Cart.read();
     const fulfilment = () => document.querySelector('[name=fulfilment]:checked')?.value || 'pickup';
+    const carrier = () => fulfilment() === 'delivery' ? (document.querySelector('[name=carrier_id]:checked')?.value || '') : '';
 
     function render() {
         const c = cart(), ids = Object.keys(c).filter(id => products.some(p => p.id === +id));
@@ -120,6 +132,7 @@ const CO = (() => {
         const del = fulfilment() === 'delivery', needZone = del && !!quote?.zone_required;
         $('tDelRow').classList.toggle('hidden', !del); $('tDelRow').classList.toggle('flex', del);
         $('tDel').textContent = needZone ? 'اختر المنطقة' : quote && quote.delivery > 0 ? money(quote.delivery) : 'مجاني';
+        (quote?.carriers || []).forEach(c => { const el = document.querySelector(`[data-fee="${c.id}"]`); if (el) el.textContent = c.fee > 0 ? money(c.fee) + ' ⃁' : 'مجاني'; });
         const hints = [];
         if (quote && quote.min_order > sub) hints.push(`أقل طلب ${money(quote.min_order)} ⃁ — أضف ${money(quote.min_order - sub)}`);
         if (del && quote?.free_over && quote.delivery > 0) hints.push(`أضف ${money(quote.free_over - sub)} والتوصيل مجاني`);
@@ -134,14 +147,17 @@ const CO = (() => {
         if (!Object.keys(c).length) return;
         timer = setTimeout(async () => {
             const res = await fetch({{ Illuminate\Support\Js::from(route('store.quote', $store->slug, false)) }}, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf()},
-                body: JSON.stringify({fulfilment: fulfilment(), zone_id: $('c-zone')?.value || null, promo_code: promo, items: Object.entries(c).map(([id, q]) => ({product_id: +id, quantity: q}))})}).catch(() => null);
+                body: JSON.stringify({fulfilment: fulfilment(), zone_id: $('c-zone')?.value || null, carrier_id: carrier() || null, promo_code: promo, items: Object.entries(c).map(([id, q]) => ({product_id: +id, quantity: q}))})}).catch(() => null);
             if (res?.ok) { quote = await res.json(); render(); }
         }, 200);
     }
     function syncFulfilment() {
         const del = fulfilment() === 'delivery';
         $('addrBox').classList.toggle('hidden', !del); $('c-addr').required = del && !$('c-lat')?.value;
-        if ($('zoneBox')) { $('zoneBox').classList.toggle('hidden', !del); $('c-zone').required = del; }
+        const ship = !!carrier();
+        if ($('shipBox')) { $('shipBox').classList.toggle('hidden', !del); $('cityBox').classList.toggle('hidden', !ship); $('c-city').required = ship; }
+        if ($('zoneBox')) { $('zoneBox').classList.toggle('hidden', !del || ship); $('c-zone').required = del && !ship; }
+        $('locInfo') && !$('c-lat')?.value && ($('locInfo').textContent = ship ? 'اكتب العنوان كاملًا لشركة الشحن.' : 'يساعد المندوب على الوصول إليك بدقة.');
     }
     function zoneInfo() {
         const z = ZONES.find(x => x.id === +$('c-zone')?.value), box = $('zoneInfo');
@@ -151,10 +167,11 @@ const CO = (() => {
     }
     document.querySelectorAll('[name=fulfilment]').forEach(r => r.addEventListener('change', () => { syncFulfilment(); refresh(); }));
     $('c-zone')?.addEventListener('change', () => { zoneInfo(); refresh(); });
+    document.querySelectorAll('[name=carrier_id]').forEach(r => r.addEventListener('change', () => { syncFulfilment(); refresh(); }));
     $('codeBtn')?.addEventListener('click', () => { promo = $('c-code').value.replace(/\s+/g, '').toUpperCase() || null; promo ? sessionStorage.setItem(PROMO, promo) : sessionStorage.removeItem(PROMO); refresh(); });
     $('c-code')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('codeBtn').click(); } });
     // الضيف: بياناته تُحفظ على جهازه للطلب القادم
-    try { const me = JSON.parse(localStorage.getItem(ME) || '{}'); ['name', 'phone', 'address', 'zone_id', 'lat', 'lng'].forEach(k => { const el = document.querySelector(`#checkout [name=${k}]`); if (el && !el.value && me[k]) el.value = me[k]; }); } catch {}
+    try { const me = JSON.parse(localStorage.getItem(ME) || '{}'); ['name', 'phone', 'address', 'zone_id', 'lat', 'lng', 'city'].forEach(k => { const el = document.querySelector(`#checkout [name=${k}]`); if (el && !el.value && me[k]) el.value = me[k]; }); } catch {}
 
     function showLoc() {
         const lat = $('c-lat')?.value, lng = $('c-lng')?.value;
@@ -180,6 +197,7 @@ const CO = (() => {
         if (!form.reportValidity()) return;
         const body = Object.fromEntries(new FormData(form).entries());
         if (body.fulfilment !== 'delivery' || !body.lat) { delete body.lat; delete body.lng; }
+        if (!body.carrier_id) { delete body.carrier_id; delete body.city; } else delete body.zone_id;
         body.items = Object.entries(cart()).map(([id, q]) => ({product_id: +id, quantity: q}));
         if (quote?.code?.ok) body.promo_code = promo;
         btn.disabled = true; btn.textContent = 'جارٍ الإرسال…'; $('err').classList.add('hidden');
@@ -188,7 +206,7 @@ const CO = (() => {
             const data = await res.json().catch(() => ({}));
             if (res.status === 401 && data.login) { location.href = data.login; return; }
             if (!res.ok) throw new Error(res.status === 429 ? 'طلبات كثيرة — انتظر دقيقة وحاول مرة أخرى.' : res.status === 419 ? 'انتهت الجلسة — حدّث الصفحة.' : Object.values(data.errors || {}).flat().join(' ') || data.message || 'تعذر إرسال الطلب.');
-            localStorage.setItem(ME, JSON.stringify({name: body.name || '', phone: body.phone || '', address: body.address || '', zone_id: body.zone_id || '', lat: body.lat || '', lng: body.lng || ''}));
+            localStorage.setItem(ME, JSON.stringify({name: body.name || '', phone: body.phone || '', address: body.address || '', zone_id: body.zone_id || '', lat: body.lat || '', lng: body.lng || '', city: body.city || ''}));
             Cart.clear(); sessionStorage.removeItem(PROMO);
             location.href = data.url;
         } catch (err) {

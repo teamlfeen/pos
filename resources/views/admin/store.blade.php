@@ -122,7 +122,7 @@
         </div>
         @if ($addonSubs->isNotEmpty())
             <p class="px-5 pt-2 text-sm">الإضافات المدفوعة:
-                @foreach ($addonSubs as $a){{ \App\Support\Addons::ALL[$a->addon_key][0] ?? $a->addon_key }} (حتى <bdi>{{ $fmt($a->ends_at) }}</bdi>{{ $a->auto_renew ? '، تلقائي' : '' }})@if (! $loop->last) · @endif @endforeach
+                @foreach ($addonSubs as $a){{ \App\Support\Addons::name($a->addon_key) }} (حتى <bdi>{{ $fmt($a->ends_at) }}</bdi>{{ $a->auto_renew ? '، تلقائي' : '' }})@if (! $loop->last) · @endif @endforeach
             </p>
         @endif
         <table class="table mt-2">

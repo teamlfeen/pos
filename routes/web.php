@@ -71,6 +71,7 @@ use App\Http\Controllers\StockOrderController;
 use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\StorefrontController;
+use App\Http\Controllers\StoreAddonController;
 use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\StructureController;
 use App\Http\Controllers\SubscriptionController;
@@ -439,7 +440,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{order}', 'show')->wherePublicId('order')->name('show');
         Route::post('/{order}/invoice', 'invoice')->wherePublicId('order')->name('invoice');
-        Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'assign', 'deliver', 'cancel', 'relocate'])->name('action');
+        Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'assign', 'deliver', 'cancel', 'relocate', 'ship', 'track'])->name('action');
+        Route::get('/{order}/shipping-label', 'label')->wherePublicId('order')->name('shipping-label');
         Route::get('/drivers', 'drivers')->name('drivers');
         Route::post('/drivers/{driver}/settle', 'settle')->wherePublicId('driver')->middleware('can:manage-cash')->name('drivers.settle');
     });
@@ -874,6 +876,14 @@ Route::middleware('auth')->group(function () {
             Route::post('/online-stores/{store}/zones', 'saveZone')->name('online-stores.zones.store');
             Route::put('/online-stores/{store}/zones/{zone}', 'saveZone')->name('online-stores.zones.update');
             Route::delete('/online-stores/{store}/zones/{zone}', 'deleteZone')->name('online-stores.zones.destroy');
+        });
+        // متجر إضافات المتجر الإلكتروني وشركات الشحن (TAS-2741)
+        Route::middleware('can:settings')->controller(StoreAddonController::class)->prefix('online-stores/{store}')->name('online-stores.')->group(function () {
+            Route::get('/addons', 'index')->name('addons');
+            Route::put('/addons/{key}', 'toggle')->where('key', '[a-z_]+')->name('addons.update');
+            Route::post('/carriers', 'saveCarrier')->name('carriers.store');
+            Route::put('/carriers/{carrier}', 'saveCarrier')->name('carriers.update');
+            Route::delete('/carriers/{carrier}', 'deleteCarrier')->name('carriers.destroy');
         });
         Route::get('/loyalty', [LoyaltyController::class, 'index'])->name('loyalty.index');
         Route::put('/loyalty', [LoyaltyController::class, 'update'])->name('loyalty.update');

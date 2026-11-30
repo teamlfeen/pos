@@ -14,12 +14,14 @@ use App\Models\OnlineStoreZone;
 use App\Models\PaymentTerminal;
 use App\Models\User;
 use App\Services\OnlineOrderService;
+use App\Shipping\Carrier;
 use App\Support\Barcode;
 use App\Support\ProductImage;
 use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -62,16 +64,32 @@ class OnlineOrderController extends Controller
     public function show(Request $request, OnlineOrder $order): View
     {
         $this->authorizeOrder($request, $order);
-        $order->load('items.product:id,public_id,sku', 'store', 'branch', 'location', 'party', 'invoice', 'processor:id,public_id,name', 'driver:id,public_id,name,phone', 'settlement:id,public_id,number');
+        $order->load('items.product:id,public_id,sku', 'carrier', 'store', 'branch', 'location', 'party', 'invoice', 'processor:id,public_id,name', 'driver:id,public_id,name,phone', 'settlement:id,public_id,number');
 
         return view('online-orders.show', [
             'order' => $order,
-            'drivers' => $order->fulfilment === 'delivery' ? OnlineOrderService::drivers($order->establishment_id, (int) $order->branch_id) : collect(),
+            'drivers' => $order->fulfilment === 'delivery' && ! $order->shipping_carrier_id ? OnlineOrderService::drivers($order->establishment_id, (int) $order->branch_id) : collect(),
             'terminals' => PaymentTerminal::where('branch_id', $order->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->get(['id', 'public_id', 'name', 'terminal_id']),
             'registers' => CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'public_id', 'name']),
             'trackQr' => Barcode::qrDataUri(StoreDomain::route('store.track', $order->public_token), 140),
             'sources' => $this->service->sourceOptions($order),
         ]);
+    }
+
+    /** ملصق الشحنة: ملف الشركة (PDF أو رابطها)، وإلا ملصق من النظام برقم البوليصة وباركودها */
+    public function label(Request $request, OnlineOrder $order): Response|RedirectResponse|View
+    {
+        $this->authorizeOrder($request, $order);
+        abort_unless($order->awb, 404);
+        if ($order->label_path && str_starts_with($order->label_path, 'https://')) {
+            return redirect()->away($order->label_path);
+        }
+        if ($order->label_path && Storage::disk('local')->exists($order->label_path)) {
+            return response(Storage::disk('local')->get($order->label_path), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$order->awb.'.pdf"']);
+        }
+        $order->load('branch.establishment', 'store', 'items');
+
+        return view('online-orders.shipping-label', ['order' => $order]);
     }
 
     public function action(Request $request, OnlineOrder $order, string $action): RedirectResponse
@@ -86,8 +104,10 @@ class OnlineOrderController extends Controller
             'deliver' => $this->service->deliver($order, $user, ...array_values($request->validate(['method' => ['required', 'in:cash,card'], 'payment_terminal_id' => ['nullable', 'integer', 'required_if:method,card']]) + ['payment_terminal_id' => null])),
             'cancel' => $this->service->cancel($order, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $user),
             'relocate' => $this->service->relocate($order, $user, (int) $request->validate(['location_id' => ['required', 'integer']])['location_id']),
+            'ship' => $this->service->ship($order, $user, $request->validate(['awb' => ['nullable', 'string', 'max:60']])['awb'] ?? null),
+            'track' => $this->service->track($order, $request->validate(['status' => ['nullable', Rule::in(array_keys(Carrier::STATUSES))]])['status'] ?? null),
         };
-        $done = ['accept' => __('تم قبول الطلب وحجز الكمية.'), 'ready' => __('الطلب جاهز.'), 'dispatch' => __('الطلب مع المندوب.'), 'assign' => __('تم تعيين المندوب وإشعاره.'), 'deliver' => __('تم التسليم وصدرت الفاتورة.'), 'cancel' => __('تم إلغاء الطلب وفك الحجز.'), 'relocate' => __('حُوّل الطلب إلى موقع التجهيز الجديد.')];
+        $done = ['accept' => __('تم قبول الطلب وحجز الكمية.'), 'ready' => __('الطلب جاهز.'), 'dispatch' => __('الطلب مع المندوب.'), 'assign' => __('تم تعيين المندوب وإشعاره.'), 'deliver' => __('تم التسليم وصدرت الفاتورة.'), 'cancel' => __('تم إلغاء الطلب وفك الحجز.'), 'relocate' => __('حُوّل الطلب إلى موقع التجهيز الجديد.'), 'ship' => __('أُنشئت البوليصة، والطلب مع شركة الشحن.'), 'track' => __('حُدّثت حالة الشحنة.')];
 
         if ($action === 'relocate' && ! $user->canAccessBranch($order->fresh()->branch_id)) {
             return redirect()->route('online-orders.index')->with('status', $order->number.': '.$done[$action]);
@@ -205,7 +225,7 @@ class OnlineOrderController extends Controller
             'min_order' => ['nullable', 'numeric', 'min:0'],
             'prep_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
         ], ['slug.regex' => __('الرابط حروف إنجليزية صغيرة وأرقام وشرطة فقط.')]);
-        $data += ['is_active' => $request->boolean('is_active'), 'pickup' => $request->boolean('pickup'), 'delivery' => $request->boolean('delivery'), 'require_login' => $request->boolean('require_login')];
+        $data += ['is_active' => $request->boolean('is_active'), 'pickup' => $request->boolean('pickup'), 'delivery' => $request->boolean('delivery'), 'own_delivery' => $request->boolean('own_delivery', true), 'require_login' => $request->boolean('require_login')];
         if (! $data['pickup'] && ! $data['delivery']) {
             return back()->withErrors(['pickup' => __('فعّل الاستلام أو التوصيل على الأقل.')])->withInput();
         }

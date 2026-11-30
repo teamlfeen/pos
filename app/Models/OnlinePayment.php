@@ -57,7 +57,7 @@ class OnlinePayment extends Model
     public function label(): string
     {
         $what = $this->purpose === 'addon'
-            ? __(\App\Support\Addons::ALL[$this->addon_key][0] ?? (string) $this->addon_key)
+            ? __(\App\Support\Addons::name((string) $this->addon_key))
             : ($this->plan?->name ?? __('الاشتراك'));
 
         return $what.' — '.__(Subscription::CYCLES[$this->cycle] ?? $this->cycle);

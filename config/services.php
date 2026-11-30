@@ -56,5 +56,14 @@ return [
         'oauth_url' => env('SALLA_OAUTH_URL', 'https://accounts.salla.sa'),
         'api_url' => env('SALLA_API_URL', 'https://api.salla.dev/admin/v2'),
     ],
+    // شركات الشحن (TAS-2741): بيانات الحساب لكل متجر في shipping_carriers، وهنا عناوين الواجهات فقط
+    'smsa' => [
+        'url' => env('SMSA_API_URL', 'https://ecomapis.smsaexpress.com'),
+        'sandbox' => env('SMSA_SANDBOX_URL', 'https://ecomapis-sandbox.azurewebsites.net'),
+    ],
+    'aramex' => [
+        'url' => env('ARAMEX_API_URL', 'https://ws.aramex.net/ShippingAPI.V2'),
+        'sandbox' => env('ARAMEX_SANDBOX_URL', 'https://ws.sbx.aramex.net/ShippingAPI.V2'),
+    ],
 
 ];

@@ -46,9 +46,25 @@ class OnlineOrder extends Model
         return [
             'subtotal' => 'decimal:2', 'delivery_fee' => 'decimal:2', 'total' => 'decimal:2', 'paid_online' => 'boolean',
             'assigned_at' => 'datetime', 'delivered_at' => 'datetime', 'settled_at' => 'datetime', 'collected_amount' => 'decimal:2',
-            'lat' => 'float', 'lng' => 'float',
+            'lat' => 'float', 'lng' => 'float', 'weight' => 'float', 'shipment_events' => 'array', 'shipped_at' => 'datetime', 'tracked_at' => 'datetime',
             'accepted_at' => 'datetime', 'ready_at' => 'datetime', 'out_at' => 'datetime', 'arrived_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime',
         ];
+    }
+
+    public function carrier(): BelongsTo
+    {
+        return $this->belongsTo(ShippingCarrier::class, 'shipping_carrier_id');
+    }
+
+    /** الحالة للعرض: «مع شركة الشحن» بدل «مع المندوب» للطلب المشحون */
+    public function statusLabel(): string
+    {
+        return $this->status === 'out_for_delivery' && $this->shipping_carrier_id ? __('مع شركة الشحن') : __(self::STATUSES[$this->status]);
+    }
+
+    public function trackingUrl(): ?string
+    {
+        return $this->awb && $this->carrier ? \App\Shipping\Carriers::driver($this->carrier)->trackingUrl($this->awb) : null;
     }
 
     public function hasPin(): bool
@@ -163,7 +179,7 @@ class OnlineOrder extends Model
     {
         $steps = [['new', __('استلمنا طلبك'), $this->created_at], ['accepted', __('قيد التجهيز'), $this->accepted_at], ['ready', $this->fulfilment === 'delivery' ? __('جاهز للتوصيل') : __('جاهز للاستلام'), $this->ready_at]];
         if ($this->fulfilment === 'delivery') {
-            $steps[] = ['out_for_delivery', __('مع المندوب'), $this->out_at];
+            $steps[] = ['out_for_delivery', $this->shipping_carrier_id ? __('مع شركة الشحن') : __('مع المندوب'), $this->out_at];
         }
         $steps[] = ['completed', $this->fulfilment === 'delivery' ? __('تم التوصيل') : __('تم الاستلام'), $this->completed_at];
 

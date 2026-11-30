@@ -32,7 +32,7 @@ class BillingController extends Controller
         $data = $request->validate([
             'purpose' => ['required', Rule::in(['subscription', 'addon'])],
             'plan_id' => ['required_if:purpose,subscription', 'nullable', Rule::exists('plans', 'id')->where('is_active', true)],
-            'addon' => ['required_if:purpose,addon', 'nullable', Rule::in(array_keys(Addons::ALL))],
+            'addon' => ['required_if:purpose,addon', 'nullable', Rule::in(array_keys(Addons::catalog()))],
             'cycle' => ['required', Rule::in(array_keys(Subscription::CYCLES))],
             'method' => ['required', Rule::in($this->gateway->methods())],
             'save_card' => ['nullable', 'boolean'],
@@ -91,7 +91,7 @@ class BillingController extends Controller
     public function autoRenew(Request $request): RedirectResponse
     {
         abort_unless($request->user()->isOwner(), 403);
-        $data = $request->validate(['on' => ['required', 'boolean'], 'addon' => ['nullable', Rule::in(array_keys(Addons::ALL))]]);
+        $data = $request->validate(['on' => ['required', 'boolean'], 'addon' => ['nullable', Rule::in(array_keys(Addons::catalog()))]]);
         $estId = $request->user()->establishment_id;
         $on = (bool) $data['on'];
         if ($on && ! PaymentCard::query()->where('establishment_id', $estId)->exists()) {

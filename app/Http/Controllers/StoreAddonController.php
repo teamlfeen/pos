@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\OnlineStore;
+use App\Models\PaymentCard;
+use App\Models\ShippingCarrier;
+use App\Payments\HyperPay;
+use App\Shipping\Carriers;
+use App\Support\Addons;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+/** متجر إضافات المتجر الإلكتروني (TAS-2741): تفعيل إضافات كل متجر، وشركات الشحن ببيانات اعتمادها وأسعارها */
+class StoreAddonController extends Controller
+{
+    public function index(Request $request, OnlineStore $store): View
+    {
+        $this->own($request, $store);
+        $est = $store->establishment;
+
+        return view('online-store-addons', [
+            'store' => $store,
+            'est' => $est,
+            'enabled' => Addons::storeEnabled($store),
+            'chosen' => $store->addons ?? Addons::STORE_DEFAULT,
+            'carriers' => $store->shippingCarriers()->get(),
+            'isOwner' => $request->user()->isOwner(),
+            'methods' => app(HyperPay::class)->enabled() ? app(HyperPay::class)->methods() : [],
+            'hasCard' => PaymentCard::query()->where('establishment_id', $est->id)->exists(),
+        ]);
+    }
+
+    public function toggle(Request $request, OnlineStore $store, string $key): RedirectResponse
+    {
+        $this->own($request, $store);
+        abort_unless(isset(Addons::STORE[$key]), 404);
+        $on = $request->boolean('on');
+        $name = __(Addons::name($key));
+        if ($on && ! Addons::STORE[$key][4]) {
+            return back()->with('error', __('«:name» قريبًا.', ['name' => $name]));
+        }
+        if ($on && Addons::isPaid($key) && ! Addons::subscribed($store->establishment, $key)) {
+            return back()->with('error', __('«:name» إضافة مدفوعة: اشترك فيها أولًا.', ['name' => $name]));
+        }
+        $list = $store->addons ?? Addons::STORE_DEFAULT;
+        $store->update(['addons' => $on ? array_values(array_unique([...$list, $key])) : array_values(array_diff($list, [$key]))]);
+
+        return back()->with('status', $on ? __('فُعّلت «:name» في :store.', ['name' => $name, 'store' => $store->name]) : __('أُوقفت «:name» في :store.', ['name' => $name, 'store' => $store->name]));
+    }
+
+    public function saveCarrier(Request $request, OnlineStore $store, ?ShippingCarrier $carrier = null): RedirectResponse
+    {
+        $this->own($request, $store);
+        abort_if($carrier && $carrier->online_store_id !== $store->id, 404);
+        $code = $carrier?->code ?? (string) $request->input('code');
+        $data = $request->validate([
+            'code' => [$carrier ? 'exclude' : 'required', Rule::in(array_keys(Carriers::LIST)), Rule::unique('shipping_carriers', 'code')->where('online_store_id', $store->id)],
+            'label' => ['nullable', 'string', 'max:80'],
+            'base_fee' => ['required', 'numeric', 'min:0', 'max:10000'],
+            'base_weight' => ['nullable', 'numeric', 'min:0', 'max:1000'],
+            'per_kg' => ['nullable', 'numeric', 'min:0', 'max:1000'],
+            'item_weight' => ['nullable', 'numeric', 'min:0.001', 'max:1000'],
+            'free_over' => ['nullable', 'numeric', 'min:0'],
+            'eta' => ['nullable', 'string', 'max:40'],
+            'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
+            'credentials' => ['nullable', 'array'],
+            'credentials.*' => ['nullable', 'string', 'max:255'],
+        ], ['code.unique' => __('الشركة مضافة لهذا المتجر — عدّلها من القائمة.')]);
+        // الحقول السرية الفارغة عند التعديل تُبقي القيمة المحفوظة
+        $creds = $carrier?->credentials ?? [];
+        foreach (array_keys(Carriers::LIST[$code][2]) as $k) {
+            $v = trim((string) ($data['credentials'][$k] ?? ''));
+            if ($v !== '') {
+                $creds[$k] = $v;
+            }
+        }
+        $data = [
+            'label' => $data['label'] ?? null,
+            'base_fee' => (float) $data['base_fee'],
+            'base_weight' => (float) ($data['base_weight'] ?? 1),
+            'per_kg' => (float) ($data['per_kg'] ?? 0),
+            'item_weight' => (float) ($data['item_weight'] ?? 0.5),
+            'free_over' => $data['free_over'] ?? null,
+            'eta' => $data['eta'] ?? null,
+            'sort' => (int) ($data['sort'] ?? 0),
+            'credentials' => $creds ?: null,
+            'test_mode' => $request->boolean('test_mode'),
+            'is_active' => $request->boolean('is_active'),
+        ];
+        $carrier
+            ? $carrier->update($data)
+            : $store->shippingCarriers()->create($data + ['establishment_id' => $store->establishment_id, 'code' => $code]);
+
+        return redirect()->route('online-stores.addons', $store)->with('status', __('تم حفظ شركة الشحن.'));
+    }
+
+    public function deleteCarrier(Request $request, OnlineStore $store, ShippingCarrier $carrier): RedirectResponse
+    {
+        $this->own($request, $store);
+        abort_if($carrier->online_store_id !== $store->id, 404);
+        if ($store->orders()->where('shipping_carrier_id', $carrier->id)->whereIn('status', ['new', 'accepted', 'ready', 'out_for_delivery'])->exists()) {
+            return back()->with('error', __('للشركة طلبات مفتوحة — أوقفها بدل الحذف حتى تكتمل.'));
+        }
+        $carrier->delete();
+
+        return back()->with('status', __('حُذفت شركة الشحن.'));
+    }
+
+    private function own(Request $request, OnlineStore $store): void
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+    }
+}

@@ -8,7 +8,7 @@
                 @php $p = $prices[$key] ?? null; $paid = $p && ($p->price_monthly > 0 || $p->price_yearly > 0); @endphp
                 <tr>
                     <td class="font-bold">{{ $name }}</td>
-                    <td class="text-slate-500">{{ $cat }}</td>
+                    <td class="text-slate-500">{{ str_starts_with($key, 'store_') ? 'المتجر الإلكتروني — ' : '' }}{{ $cat }}</td>
                     <td><input type="number" step="0.01" min="0" name="prices[{{ $key }}][monthly]" value="{{ old("prices.$key.monthly", $p ? (float) $p->price_monthly : 0) }}" class="input w-28 tabular-nums" dir="ltr" aria-label="{{ $name }} شهريًا"></td>
                     <td><input type="number" step="0.01" min="0" name="prices[{{ $key }}][yearly]" value="{{ old("prices.$key.yearly", $p ? (float) $p->price_yearly : 0) }}" class="input w-28 tabular-nums" dir="ltr" aria-label="{{ $name }} سنويًا"></td>
                     <td><span class="badge {{ $paid ? 'badge-warn' : '' }}">{{ $paid ? 'مدفوعة' : 'ضمن الاشتراك' }}</span></td>

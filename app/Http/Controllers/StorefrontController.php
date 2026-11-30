@@ -14,6 +14,7 @@ use App\Services\Promotions;
 use App\Services\SaleService;
 use App\Services\StoreCustomers;
 use App\Services\Tax;
+use App\Support\Addons;
 use App\Support\Barcode;
 use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
@@ -126,11 +127,13 @@ class StorefrontController extends Controller
         if (! $customer && StoreCustomers::required($store)) {
             return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'checkout']));
         }
-        $last = $customer ? OnlineOrder::where('party_id', $customer->id)->where('online_store_id', $store->id)->where('fulfilment', 'delivery')->latest('id')->first(['address', 'zone_id', 'lat', 'lng']) : null;
+        $last = $customer ? OnlineOrder::where('party_id', $customer->id)->where('online_store_id', $store->id)->where('fulfilment', 'delivery')->latest('id')->first(['address', 'zone_id', 'lat', 'lng', 'city', 'shipping_carrier_id']) : null;
 
         return view('store.checkout', $this->shared($store, $this->catalog($store)) + [
-            'hasCodes' => Promotion::where('establishment_id', $store->establishment_id)->where('is_active', true)->whereNotNull('code')->exists(),
+            'hasCodes' => Addons::storeOn($store, 'store_coupons') && Promotion::where('establishment_id', $store->establishment_id)->where('is_active', true)->whereNotNull('code')->exists(),
             'last' => $last,
+            'carriers' => $store->carriers(),
+            'ownDelivery' => $store->ownDelivery(),
         ]);
     }
 
@@ -161,13 +164,17 @@ class StorefrontController extends Controller
     public function quote(Request $request, string $slug, SaleService $sales): JsonResponse
     {
         $store = $this->store($slug);
-        $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], 'fulfilment' => ['nullable', 'in:pickup,delivery'], 'zone_id' => ['nullable', 'integer'], 'promo_code' => ['nullable', 'string', 'max:40']]);
+        $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], 'fulfilment' => ['nullable', 'in:pickup,delivery'], 'zone_id' => ['nullable', 'integer'], 'carrier_id' => ['nullable', 'integer'], 'promo_code' => ['nullable', 'string', 'max:40']]);
+        if (! Addons::storeOn($store, 'store_coupons')) {
+            unset($data['promo_code']);
+        }
         // كود الخصم: الخطأ يُعرض تحت الخانة والسلة تُحسب بدونه
         [$promo, $codeError] = filled($data['promo_code'] ?? null) ? Promotions::byCode($store->establishment_id, (int) $store->branch_id, $data['promo_code']) : [null, null];
         $fulfilment = $data['fulfilment'] ?? 'pickup';
         // المنطقة الغلط أو الناقصة في الحساب المبدئي = بدون منطقة (الرسالة تطلع عند الإرسال)
-        $zone = $fulfilment === 'delivery' ? $store->activeZones()->find($data['zone_id'] ?? 0)?->setRelation('store', $store) : null;
-        $zoned = $fulfilment === 'delivery' && $store->activeZones()->exists();
+        $carrier = $fulfilment === 'delivery' && filled($data['carrier_id'] ?? null) ? $store->carriers()->firstWhere('id', (int) $data['carrier_id']) : null;
+        $zone = $fulfilment === 'delivery' && ! $carrier ? $store->activeZones()->find($data['zone_id'] ?? 0)?->setRelation('store', $store) : null;
+        $zoned = $fulfilment === 'delivery' && ! $carrier && $store->activeZones()->exists();
         $ids = OnlineOrderService::catalogQuery($store)->whereIn('id', array_column($data['items'], 'product_id'))->pluck('id')->all();
         $items = array_values(array_filter($data['items'], fn ($i) => in_array((int) $i['product_id'], $ids, true)));
         if (! $items) {
@@ -178,14 +185,16 @@ class StorefrontController extends Controller
             $codeError = __('كود الخصم لا يشمل أصناف السلة.');
         }
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
-        $fee = $fulfilment === 'delivery' && ! ($zoned && ! $zone) ? $store->deliveryFeeFor($subtotal, $zone) : 0.0;
+        $pieces = array_sum(array_map(fn ($i) => (float) $i['quantity'], $items));
+        $fee = $fulfilment === 'delivery' && ! ($zoned && ! $zone) ? ($carrier ? $carrier->rateFor($subtotal, $carrier->weightFor($pieces)) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
         $feeTotal = $fee > 0 ? $sales->priceLines($store->establishment, [['product_id' => OnlineOrderService::deliveryProduct($store->establishment_id)->id, 'quantity' => 1, 'price' => $fee]], (int) $store->branch_id)[0]['line_total'] : 0.0;
 
         return response()->json([
             'lines' => array_map(fn ($l) => ['product_id' => $l['product_id'], 'total' => $l['line_total'], 'promo' => $l['promotion_name'], 'saving' => $l['promotion_discount']], $lines),
             'subtotal' => $subtotal, 'delivery' => $feeTotal, 'total' => round($subtotal + $feeTotal, 2),
             'min_order' => $store->minOrderFor($zone),
-            'free_over' => $zone ? $zone->freeOver() : ($store->free_delivery_over !== null ? (float) $store->free_delivery_over : null),
+            'free_over' => $carrier ? ($carrier->free_over !== null ? (float) $carrier->free_over : null) : ($zone ? $zone->freeOver() : ($store->free_delivery_over !== null ? (float) $store->free_delivery_over : null)),
+            'carriers' => $fulfilment === 'delivery' ? $store->carriers()->map->payload($subtotal, $pieces)->values() : [],
             'zone_required' => $zoned && ! $zone,
             'code' => filled($data['promo_code'] ?? null) ? ['ok' => ! $codeError, 'message' => $codeError ?? __('تم تطبيق «:name».', ['name' => $promo->name])] : null,
         ]);
@@ -211,6 +220,8 @@ class StorefrontController extends Controller
             'fulfilment' => ['required', 'in:pickup,delivery'],
             'address' => ['nullable', 'string', 'max:500'],
             'zone_id' => ['nullable', 'integer'],
+            'carrier_id' => ['nullable', 'integer'],
+            'city' => ['nullable', 'string', 'max:80'],
             'lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:lng'],
             'lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:lat'],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -221,6 +232,9 @@ class StorefrontController extends Controller
             'promo_code' => ['nullable', 'string', 'max:40'],
         ], ['consent.accepted' => 'وافق على استخدام بياناتك لتنفيذ الطلب.']);
         unset($data['consent']);
+        if (! Addons::storeOn($store, 'store_coupons')) {
+            unset($data['promo_code']);
+        }
         $order = $this->orders->place($store, $data, $customer);
 
         return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.track', $order->public_token)], 201);

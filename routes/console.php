@@ -104,6 +104,23 @@ Artisan::command('integrations:sync-stock', function () {
 })->purpose('إرسال المخزون إلى المتاجر الخارجية المربوطة');
 Schedule::command('integrations:sync-stock')->everyFifteenMinutes()->withoutOverlapping();
 
+// تتبع الشحنات المفتوحة لدى شركات الشحن المربوطة آليًا (TAS-2741): كل ساعة للشحنة التي لم تُحدَّث منذ 50 دقيقة
+Artisan::command('shipping:track', function (App\Services\OnlineOrderService $orders) {
+    App\Models\OnlineOrder::query()->with('carrier')->whereNotNull('awb')->where('status', 'out_for_delivery')
+        ->whereNotIn('shipment_status', App\Shipping\Carrier::FINAL)
+        ->where(fn ($q) => $q->whereNull('tracked_at')->orWhere('tracked_at', '<', now()->subMinutes(50)))
+        ->orderBy('tracked_at')->limit(200)->get()
+        ->filter(fn ($o) => $o->carrier && App\Shipping\Carriers::driver($o->carrier)->automatic())
+        ->each(function ($o) use ($orders) {
+            try {
+                $orders->track($o);
+            } catch (Illuminate\Validation\ValidationException $e) {
+                $this->warn($o->number.': '.collect($e->errors())->flatten()->first());
+            }
+        });
+})->purpose('تحديث حالة الشحنات من شركات الشحن');
+Schedule::command('shipping:track')->hourly()->withoutOverlapping();
+
 // نقل قاعدة SQLite القديمة إلى القاعدة الحالية (MySQL): المخطط من الترحيلات ثم البيانات كما هي
 Artisan::command('db:import-sqlite {path : ملف database.sqlite} {--fresh : تشغيل migrate:fresh على القاعدة الحالية أولًا} {--force}', function () {
     $to = DB::connection();

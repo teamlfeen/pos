@@ -35,7 +35,7 @@ class RenewalResult extends Notification
     {
         $key = $this->payment?->addon_key ?? $this->sub?->addon_key;
 
-        return $this->purpose === 'addon' ? 'إضافة «'.(Addons::ALL[$key][0] ?? $key).'»' : 'اشتراكك';
+        return $this->purpose === 'addon' ? 'إضافة «'.Addons::name($key).'»' : 'اشتراكك';
     }
 
     public function title(): string

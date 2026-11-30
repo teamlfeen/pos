@@ -22,7 +22,7 @@ class OnlineStore extends Model
         return [
             'is_active' => 'boolean', 'pickup' => 'boolean', 'delivery' => 'boolean',
             'delivery_fee' => 'decimal:2', 'free_delivery_over' => 'decimal:2', 'min_order' => 'decimal:2',
-            'design' => 'array', 'require_login' => 'boolean', 'stock_excluded' => 'array',
+            'design' => 'array', 'require_login' => 'boolean', 'stock_excluded' => 'array', 'addons' => 'array', 'own_delivery' => 'boolean',
         ];
     }
 
@@ -106,6 +106,33 @@ class OnlineStore extends Model
     public function activeZones(): HasMany
     {
         return $this->zones()->where('is_active', true);
+    }
+
+    public function shippingCarriers(): HasMany
+    {
+        return $this->hasMany(ShippingCarrier::class)->orderBy('sort')->orderBy('id');
+    }
+
+    /** شركات الشحن المتاحة للعميل: إضافة الشحن مفعّلة والتوصيل مفعّل */
+    public function carriers(): \Illuminate\Support\Collection
+    {
+        if (! $this->delivery || ! \App\Support\Addons::storeOn($this, 'store_shipping')) {
+            return collect();
+        }
+
+        return once(fn () => $this->shippingCarriers()->where('is_active', true)->get()->each->setRelation('store', $this));
+    }
+
+    /** التوصيل بمندوب المتجر (مناطقه ورسومه): مفعّل، أو لا توجد شركة شحن بديلة */
+    public function ownDelivery(): bool
+    {
+        return $this->delivery && ($this->own_delivery || $this->carriers()->isEmpty());
+    }
+
+    public function carrierFor(mixed $id): ShippingCarrier
+    {
+        return $this->carriers()->firstWhere('id', (int) $id)
+            ?? throw ValidationException::withMessages(['carrier_id' => __('شركة الشحن غير متاحة — اختر غيرها.')]);
     }
 
     /** رسوم التوصيل لطلب بقيمة أصناف معيّنة (مجاني فوق حد) — بشروط المنطقة لو مختارة */

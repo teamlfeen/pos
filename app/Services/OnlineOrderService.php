@@ -15,9 +15,13 @@ use App\Models\Product;
 use App\Models\StoreIntegration;
 use App\Models\User;
 use App\Notifications\StaffUpdate;
+use App\Shipping\Carrier;
+use App\Shipping\Carriers;
+use App\Shipping\ShippingException;
 use App\Support\Alerts;
 use App\Support\DocumentNumber;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -44,7 +48,15 @@ class OnlineOrderService
         if (! ($fulfilment === 'pickup' ? $store->pickup : $store->delivery)) {
             throw ValidationException::withMessages(['fulfilment' => __('طريقة الاستلام غير متاحة في هذا المتجر.')]);
         }
-        $zone = $store->zoneFor($fulfilment, $data['zone_id'] ?? null);
+        // التوصيل بشركة شحن (إضافة store_shipping) أو بمندوب المتجر حسب مناطقه
+        $carrier = $fulfilment === 'delivery' && filled($data['carrier_id'] ?? null) ? $store->carrierFor($data['carrier_id']) : null;
+        if ($fulfilment === 'delivery' && ! $carrier && ! $store->ownDelivery()) {
+            throw ValidationException::withMessages(['carrier_id' => __('اختر شركة الشحن.')]);
+        }
+        if ($carrier && blank($data['city'] ?? null)) {
+            throw ValidationException::withMessages(['city' => __('اكتب المدينة لشركة الشحن.')]);
+        }
+        $zone = $carrier ? null : $store->zoneFor($fulfilment, $data['zone_id'] ?? null);
         $pin = null;
         if ($fulfilment === 'delivery') {
             $pin = isset($data['lat'], $data['lng']) && abs((float) $data['lat']) <= 90 && abs((float) $data['lng']) <= 180
@@ -90,10 +102,11 @@ class OnlineOrderService
         if ($subtotal + 0.004 < $min) {
             throw ValidationException::withMessages(['items' => ($zone ? __('أقل قيمة للطلب في :zone :min ر.س.', ['zone' => $zone->name, 'min' => number_format($min, 2)]) : __('أقل قيمة للطلب :min ر.س.', ['min' => number_format($min, 2)]))]);
         }
-        $fee = $fulfilment === 'delivery' ? $store->deliveryFeeFor($subtotal, $zone) : 0.0;
+        $weight = $carrier?->weightFor(array_sum(array_column($items, 'quantity')));
+        $fee = $fulfilment === 'delivery' ? ($carrier ? $carrier->rateFor($subtotal, $weight) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
 
-        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $pin, $lines, $subtotal, $fee, $feeTotal, $code) {
+        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $weight, $pin, $lines, $subtotal, $fee, $feeTotal, $code) {
             $loc = $this->fulfilmentLocation($store, $lines);
             // الطلب يحجز استخدام العرض (حد الاستخدام)، ويُعاد إذا أُلغي الطلب قبل فوترته
             Promotions::consume(array_column($lines, 'promotion_id'));
@@ -117,6 +130,10 @@ class OnlineOrderService
                 'zone_id' => $zone?->id,
                 'zone_name' => $zone?->name,
                 'eta_minutes' => $zone?->eta_minutes,
+                'shipping_carrier_id' => $carrier?->id,
+                'carrier_name' => $carrier?->displayName(),
+                'city' => $carrier ? trim((string) $data['city']) : null,
+                'weight' => $weight,
                 'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null,
                 'promo_code' => $code && in_array(true, array_map(fn ($l) => $l['promotion_id'] !== null, $lines), true) ? $code : null,
                 'subtotal' => $subtotal,
@@ -133,6 +150,81 @@ class OnlineOrderService
 
             return $order;
         });
+    }
+
+    /**
+     * شحن الطلب بشركته: البوليصة من واجهة الشركة (أو رقمها يكتبه الموظف للشركات بلا ربط)، وملصقها يُحفظ،
+     * والطلب يصير «مع شركة الشحن». التحصيل والفاتورة بعد ذلك من نقطة البيع كباقي الطلبات.
+     */
+    public function ship(OnlineOrder $order, User $user, ?string $awb = null): OnlineOrder
+    {
+        $carrier = $order->carrier ?? throw ValidationException::withMessages(['order' => __('الطلب لا يُشحن عبر شركة.')]);
+        if ($order->awb) {
+            throw ValidationException::withMessages(['order' => __('للطلب بوليصة رقم :awb.', ['awb' => $order->awb])]);
+        }
+        if (! in_array($order->status, ['accepted', 'ready'], true)) {
+            throw ValidationException::withMessages(['order' => __('اقبل الطلب وجهّزه قبل شحنه.')]);
+        }
+        $driver = Carriers::driver($carrier);
+        if ($driver->automatic()) {
+            try {
+                $res = $driver->create($order);
+            } catch (ShippingException|\Illuminate\Http\Client\ConnectionException $e) {
+                throw ValidationException::withMessages(['awb' => $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.')]);
+            }
+        } else {
+            $awb = trim((string) $awb);
+            if (! preg_match('/^[A-Za-z0-9-]{4,60}$/', $awb)) {
+                throw ValidationException::withMessages(['awb' => __('اكتب رقم البوليصة من موقع :name.', ['name' => $carrier->displayName()])]);
+            }
+            $res = ['awb' => $awb];
+        }
+        $label = null;
+        if (! empty($res['label'])) {
+            $label = 'shipping-labels/'.$order->public_id.'.pdf';
+            Storage::disk('local')->put($label, $res['label']);
+        } elseif (! empty($res['label_url']) && str_starts_with($res['label_url'], 'https://')) {
+            $label = $res['label_url'];
+        }
+
+        return $this->move($order, ['accepted', 'ready'], 'out_for_delivery', $user, function (OnlineOrder $o) use ($res, $label) {
+            $o->awb = $res['awb'];
+            $o->label_path = $label;
+            $o->shipment_status = 'created';
+            $o->shipment_events = [['at' => now()->toIso8601String(), 'text' => Carrier::STATUSES['created']]];
+            $o->ready_at ??= now();
+            $o->out_at = $o->shipped_at = $o->tracked_at = now();
+        });
+    }
+
+    /** تحديث حالة الشحنة: من واجهة الشركة، أو يدويًا ($status) للشركات بلا ربط */
+    public function track(OnlineOrder $order, ?string $status = null): OnlineOrder
+    {
+        $carrier = $order->carrier;
+        if (! $carrier || ! $order->awb) {
+            throw ValidationException::withMessages(['order' => __('لا توجد شحنة لهذا الطلب.')]);
+        }
+        $driver = Carriers::driver($carrier);
+        if ($status !== null || ! $driver->automatic()) {
+            if (! isset(Carrier::STATUSES[(string) $status])) {
+                throw ValidationException::withMessages(['status' => __('اختر حالة الشحنة.')]);
+            }
+            $res = ['status' => $status, 'events' => [...($order->shipment_events ?? []), ['at' => now()->toIso8601String(), 'text' => Carrier::STATUSES[$status]]]];
+        } else {
+            try {
+                $res = $driver->track($order->awb);
+            } catch (ShippingException|\Illuminate\Http\Client\ConnectionException $e) {
+                $order->forceFill(['tracked_at' => now()])->save();
+                throw ValidationException::withMessages(['awb' => $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.')]);
+            }
+        }
+        $order->forceFill([
+            'shipment_status' => $res['status'] ?? $order->shipment_status,
+            'shipment_events' => $res['events'] ?: $order->shipment_events,
+            'tracked_at' => now(),
+        ])->save();
+
+        return $order;
     }
 
     public function accept(OnlineOrder $order, User $user): OnlineOrder
@@ -163,6 +255,9 @@ class OnlineOrderService
     {
         if ($order->fulfilment !== 'delivery') {
             throw ValidationException::withMessages(['order' => __('الطلب للاستلام من الفرع، ولا يشمل التوصيل.')]);
+        }
+        if ($order->shipping_carrier_id) {
+            throw ValidationException::withMessages(['order' => __('الطلب يُشحن عبر :name — أنشئ البوليصة.', ['name' => $order->carrier_name])]);
         }
         $driver = $driverId ? $this->driver($order, $driverId) : null;
 
