@@ -61,7 +61,7 @@
                 <nav class="hidden min-w-0 items-center gap-0.5 text-sm lg:flex" aria-label="{{ __('الأقسام') }}" data-cats-nav>
                     <details class="relative" data-cats-menu>
                         <summary class="flex cursor-pointer list-none items-center gap-1.5 rounded-full px-3 py-2 font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 [&::-webkit-details-marker]:hidden">
-                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>{{ __('الأقسام') }}
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>{{ __('الأقسام') }}
                             <svg class="h-3.5 w-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                         </summary>
                         <div class="absolute start-0 top-full z-40 mt-2 grid max-h-[70vh] w-[min(40rem,80vw)] grid-cols-2 gap-1 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-800 dark:bg-slate-900">
@@ -80,14 +80,9 @@
                     @endforeach
                 </nav>
             @endif
-            {{-- البحث: زر يفتح نافذة البحث السريع ( / أو Ctrl+K ) --}}
-            <button type="button" class="ms-auto hidden h-10 min-w-0 flex-1 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 text-sm text-slate-400 transition hover:border-slate-300 md:flex lg:max-w-sm xl:max-w-md dark:border-slate-700 dark:bg-slate-800/60" data-search-open aria-haspopup="dialog" aria-controls="storeSearch">
-                <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <span class="min-w-0 flex-1 truncate text-start">{{ request()->routeIs('store.products') && request('q') ? request('q') : __('ابحث عن منتج…') }}</span>
-                <kbd class="hidden rounded border border-slate-200 px-1.5 text-[11px] font-sans text-slate-400 lg:inline dark:border-slate-700">/</kbd>
-            </button>
-            <div class="ms-auto flex shrink-0 items-center gap-0.5 md:ms-0">
-                <button type="button" class="icon-btn md:hidden" data-search-open aria-label="{{ __('بحث') }}" aria-controls="storeSearch"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+            {{-- البحث: أيقونة تفتح نافذة البحث السريع ( / أو Ctrl+K ) --}}
+            <div class="ms-auto flex shrink-0 items-center gap-0.5">
+                <button type="button" class="icon-btn" data-search-open aria-haspopup="dialog" aria-label="{{ __('بحث') }}" title="{{ __('بحث') }} ( / )" aria-controls="storeSearch"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
                 <button type="button" class="icon-btn max-sm:hidden" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
                 {{-- اللغة والعملة (TAS-2760): الزر يحفظ الاختيار في الجلسة ويعود إلى الصفحة نفسها --}}
                 <a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" class="icon-btn gap-1 text-sm font-semibold" data-lang-switch title="{{ $other === 'en' ? 'English' : 'العربية' }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="hidden sm:inline">{{ $other === 'en' ? 'English' : 'العربية' }}</span><span class="sm:hidden">{{ $other === 'en' ? 'EN' : 'ع' }}</span></a>
@@ -135,31 +130,29 @@
         </div>
     </header>
 
-    {{-- البحث السريع (TAS-2773): القسم داخل الحقل نفسه وبجانبه البحث، ونتائج فورية، وEnter يفتح صفحة النتائج --}}
-    <dialog id="storeSearch" aria-label="{{ __('بحث') }}" class="mx-auto mt-3 mb-auto w-[min(44rem,calc(100%-1.5rem))] overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm sm:mt-16 dark:bg-slate-900 dark:text-slate-100" data-search-url="{{ $r('search') }}">
-        <form action="{{ $r('products') }}" method="get" role="search" class="flex items-center gap-2 border-b border-slate-200 p-3 dark:border-slate-800">
-            <div class="flex h-12 min-w-0 flex-1 items-center rounded-xl border border-slate-300 bg-white focus-within:border-slate-900 focus-within:ring-1 focus-within:ring-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:focus-within:border-white dark:focus-within:ring-white">
-                <label class="sr-only" for="searchCat">{{ __('القسم') }}</label>
-                <select id="searchCat" name="c" class="h-full max-w-[40%] shrink-0 cursor-pointer truncate rounded-s-xl border-0 border-e border-slate-200 bg-slate-50 py-0 ps-3 pe-8 text-sm font-semibold shadow-none outline-none focus:shadow-none focus:outline-none focus:ring-0 dark:border-slate-700 dark:bg-slate-900" data-search-cat>
-                    <option value="">{{ __('كل الأقسام') }}</option>
-                    @foreach ($navCats as $c)<option value="{{ $c['cat'] }}" @selected($curCat === $c['cat'] && $c['cat'] !== '')>{{ $c['name'] }}</option>@endforeach
-                </select>
-                <svg class="ms-3 h-5 w-5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    {{-- البحث السريع (TAS-2773): حقل واحد بلا إطار، والقسم شرائح تحته، ونتائج فورية، وEnter يفتح صفحة النتائج --}}
+    <dialog id="storeSearch" aria-label="{{ __('بحث') }}" class="mx-auto mt-0 mb-auto w-full max-w-none overflow-hidden bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/40 backdrop:backdrop-blur-sm sm:mt-20 sm:w-[min(40rem,calc(100%-2rem))] sm:rounded-2xl dark:bg-slate-900 dark:text-slate-100" data-search-url="{{ $r('search') }}">
+        <form action="{{ $r('products') }}" method="get" role="search">
+            <div class="flex h-16 items-center gap-3 px-5">
+                <svg class="h-5 w-5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                 <label class="sr-only" for="searchQ">{{ __('بحث') }}</label>
-                <input id="searchQ" name="q" type="search" value="{{ request()->routeIs('store.products') ? request('q') : '' }}" class="h-full min-w-0 flex-1 appearance-none border-0 bg-transparent px-2 text-base shadow-none outline-none focus:shadow-none focus:outline-none focus:ring-0 [&::-webkit-search-cancel-button]:appearance-none" placeholder="{{ __('ابحث عن منتج…') }}" autocomplete="off" enterkeyhint="search" data-search-q
+                <input id="searchQ" name="q" type="search" value="{{ request()->routeIs('store.products') ? request('q') : '' }}" class="h-full min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-lg shadow-none outline-none placeholder:text-slate-400 focus:shadow-none focus:outline-none focus:ring-0 [&::-webkit-search-cancel-button]:appearance-none" placeholder="{{ __('ابحث عن منتج…') }}" autocomplete="off" enterkeyhint="search" data-search-q
                     role="combobox" aria-expanded="false" aria-controls="searchResults" aria-autocomplete="list">
+                <button type="button" class="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}"><span class="hidden sm:inline">Esc</span><svg class="h-5 w-5 sm:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
             </div>
-            <button type="button" class="icon-btn shrink-0" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-        </form>
-        <div class="max-h-[min(60vh,28rem)] overflow-y-auto p-2">
-            <ul id="searchResults" role="listbox" class="space-y-0.5" data-search-results></ul>
-            <p class="px-3 py-6 text-center text-sm text-slate-500" data-search-empty hidden>{{ __('لا توجد منتجات تطابق بحثك.') }}</p>
-            @if ($topCats->isNotEmpty())
-                <div class="px-3 py-3" data-search-hint>
-                    <div class="mb-2 text-xs font-semibold text-slate-500">{{ __('تصفّح الأقسام') }}</div>
-                    <div class="flex flex-wrap gap-1.5">@foreach ($topCats as $c)<a href="{{ $r('products', ['c' => $c['cat']]) }}" class="rounded-full border border-slate-200 px-3 py-1 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">{{ $c['name'] }}</a>@endforeach</div>
+            <input type="hidden" id="searchCat" name="c" value="{{ $curCat !== '' && $navCats->contains('cat', $curCat) ? $curCat : '' }}" data-search-cat>
+            @if ($navCats->isNotEmpty())
+                <div class="flex gap-1.5 overflow-x-auto border-t border-slate-100 px-5 py-3 [scrollbar-width:none] dark:border-slate-800" role="group" aria-label="{{ __('القسم') }}" data-search-chips>
+                    @foreach ([['cat' => '', 'name' => __('كل الأقسام')], ...$navCats] as $c)
+                        <button type="button" data-chip="{{ $c['cat'] }}" aria-pressed="false" class="shrink-0 rounded-full border border-slate-200 px-3 py-1 text-sm text-slate-600 transition hover:border-slate-400 aria-pressed:border-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white dark:border-slate-700 dark:text-slate-300 dark:aria-pressed:border-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900">{{ $c['name'] }}</button>
+                    @endforeach
                 </div>
             @endif
+        </form>
+        <div class="max-h-[min(60vh,28rem)] overflow-y-auto border-t border-slate-100 p-2 dark:border-slate-800">
+            <ul id="searchResults" role="listbox" class="space-y-0.5" data-search-results></ul>
+            <p class="px-3 py-6 text-center text-sm text-slate-500" data-search-empty hidden>{{ __('لا توجد منتجات تطابق بحثك.') }}</p>
+            <p class="px-3 py-4 text-sm text-slate-400" data-search-hint>{{ __('اكتب اسم المنتج أو العلامة التجارية.') }}</p>
         </div>
         <a href="{{ $r('products') }}" class="hidden items-center justify-between border-t border-slate-200 px-4 py-3 text-sm font-semibold hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60" data-search-all><span data-search-all-text></span><span aria-hidden="true" class="rtl:rotate-180">→</span></a>
     </dialog>
@@ -223,6 +216,9 @@
                 dlg.querySelector('[data-search-all-text]').textContent = __('عرض كل النتائج (:n)').replace(':n', data.total);
             }
             q.addEventListener('input', () => { active = -1; clearTimeout(timer); timer = setTimeout(run, 180); });
+            const chips = [...dlg.querySelectorAll('[data-chip]')], paint = () => chips.forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.chip === cat.value)));
+            chips.forEach((c) => c.addEventListener('click', () => { cat.value = c.dataset.chip; paint(); cat.dispatchEvent(new Event('change')); }));
+            paint();
             cat.addEventListener('change', () => { run(); q.focus(); });
             q.addEventListener('keydown', (e) => {
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); mark(active + (e.key === 'ArrowDown' ? 1 : -1)); }
