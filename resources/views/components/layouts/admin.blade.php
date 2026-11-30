@@ -25,6 +25,7 @@
         ['admin.plans.index', 'الباقات والأسعار'],
         ['admin.addons.index', 'أسعار الإضافات'],
         ['admin.payments.index', 'المدفوعات الإلكترونية'],
+        ['admin.sms.edit', 'الرسائل النصية'],
         ['admin.data-requests.index', 'طلبات البيانات'],
     ];
     $admin = auth('platform')->user();

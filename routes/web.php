@@ -152,6 +152,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/addons', [Admin\AddonPriceController::class, 'index'])->name('addons.index');
         Route::put('/addons', [Admin\AddonPriceController::class, 'update'])->name('addons.update');
         Route::get('/payments', [Admin\OnlinePaymentController::class, 'index'])->name('payments.index');
+        Route::get('/sms', [Admin\SmsSettingsController::class, 'edit'])->name('sms.edit');
+        Route::put('/sms', [Admin\SmsSettingsController::class, 'update'])->name('sms.update');
+        Route::post('/sms/test', [Admin\SmsSettingsController::class, 'test'])->middleware('throttle:5,1')->name('sms.test');
         Route::get('/data-requests', [Admin\DataRequestController::class, 'index'])->name('data-requests.index');
         Route::put('/data-requests/{dataRequest}', [Admin\DataRequestController::class, 'update'])->name('data-requests.update');
     });
