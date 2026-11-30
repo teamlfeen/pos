@@ -1,0 +1,103 @@
+@extends('store.layout')
+@section('title', 'السلة — '.$store->name)
+
+@section('content')
+    <h1 class="mb-5 text-2xl font-bold">سلة التسوق</h1>
+    <div id="emptyCart" class="card hidden py-12 text-center">
+        <div class="text-lg font-bold">سلتك فارغة</div>
+        <p class="mt-1 text-sm text-slate-500">تصفّح المنتجات وأضف ما يعجبك.</p>
+        <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="btn btn-primary mt-5">تسوّق الآن</a>
+    </div>
+    <div id="cartBody" class="grid gap-6 lg:grid-cols-3">
+        <section class="lg:col-span-2">
+            <div id="lines" class="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900"></div>
+            <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="mt-3 inline-block text-sm font-medium hover:underline">→ متابعة التسوق</a>
+        </section>
+        <aside class="h-fit rounded-2xl border border-slate-200 bg-white p-5 lg:sticky lg:top-32 dark:border-slate-800 dark:bg-slate-900">
+            <h2 class="text-lg font-bold">ملخص الطلب</h2>
+            @if ($hasCodes)
+                <div class="mt-4"><label class="label" for="c-code">كود الخصم</label>
+                    <div class="flex gap-2"><input id="c-code" class="input font-mono uppercase tracking-wider" dir="ltr" maxlength="40" autocomplete="off" placeholder="WINTER25"><button type="button" id="codeBtn" class="btn btn-ghost shrink-0">تطبيق</button></div>
+                    <p id="codeMsg" class="mt-1 hidden text-xs" role="status" aria-live="polite"></p>
+                </div>
+            @endif
+            <dl class="mt-4 space-y-2 text-sm">
+                <div class="flex justify-between"><dt class="text-slate-500">المنتجات (<span id="tCount" class="tabular-nums">0</span>)</dt><dd id="tSub" class="tabular-nums">0.00</dd></div>
+                <div id="tSaveRow" class="hidden justify-between text-emerald-700 dark:text-emerald-400"><dt>الخصم</dt><dd id="tSave" class="tabular-nums"></dd></div>
+                <div class="flex justify-between text-slate-500"><dt>التوصيل</dt><dd>يُحدد عند إتمام الطلب</dd></div>
+                <div class="flex justify-between border-t border-slate-200 pt-3 text-lg font-bold dark:border-slate-800"><dt>الإجمالي</dt><dd><span id="tTotal" class="tabular-nums">0.00</span> <span class="text-xs font-normal text-slate-500">⃁ شامل الضريبة</span></dd></div>
+                <div id="tHint" class="hidden text-xs text-amber-700 dark:text-amber-400"></div>
+            </dl>
+            <a id="goCheckout" href="{{ \App\Support\StoreDomain::route('store.checkout', $store->slug) }}" class="btn btn-primary mt-5 w-full !py-3 text-base">متابعة الشراء</a>
+            @if (\App\Services\StoreCustomers::required($store) && ! $customer)<p class="mt-2 text-center text-xs text-slate-500">ستسجّل الدخول برقم جوالك برمز تحقق قبل إتمام الطلب.</p>@endif
+        </aside>
+    </div>
+@endsection
+
+@push('scripts')
+<script>
+(() => {
+    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'url']))) }};
+    const PROMO = 'store.promo.' + @json($store->slug), MIN = {{ (float) $store->min_order }};
+    const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+    let quote = null, timer = null, promo = sessionStorage.getItem(PROMO) || null;
+    if ($('c-code') && promo) $('c-code').value = promo;
+
+    // أصناف انحذفت أو نقص مخزونها منذ آخر زيارة
+    const cart = Cart.read();
+    Object.keys(cart).forEach(id => { const p = products.find(x => x.id === +id); if (!p) delete cart[id]; else if (p.stock !== null) cart[id] = Math.min(cart[id], p.stock); if (!(cart[id] > 0)) delete cart[id]; });
+    Cart.write(cart);
+
+    function render() {
+        const c = Cart.read(), ids = Object.keys(c);
+        $('emptyCart').classList.toggle('hidden', ids.length > 0); $('cartBody').classList.toggle('hidden', !ids.length);
+        $('lines').innerHTML = ids.map(id => {
+            const p = products.find(x => x.id === +id), l = quote?.lines.find(x => x.product_id === +id), q = c[id];
+            return `<div class="flex gap-3 p-4" data-line="${id}">
+                <a href="${esc(p.url)}" class="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-white ring-1 ring-slate-200 dark:ring-slate-700">${p.thumb ? `<img src="${esc(p.thumb)}" alt="" class="h-full w-full object-contain p-1">` : ''}</a>
+                <div class="min-w-0 flex-1">
+                    <a href="${esc(p.url)}" class="line-clamp-2 font-medium hover:underline">${esc(p.group || p.name)}</a>
+                    ${p.variant ? `<div class="text-xs text-slate-500">${esc(p.variant)}</div>` : ''}
+                    <div class="mt-0.5 text-xs text-slate-500 tabular-nums">${money(p.price)} ⃁ للوحدة</div>
+                    ${l?.promo ? `<div class="text-xs text-emerald-700 dark:text-emerald-400">${esc(l.promo)} −${money(l.saving)}</div>` : ''}
+                    <div class="mt-2 flex items-center gap-3">
+                        <div class="flex items-center rounded-lg border border-slate-300 dark:border-slate-700"><button type="button" class="h-8 w-8" data-q="${id}" data-v="-1" aria-label="إنقاص">−</button><span class="w-8 text-center text-sm font-bold tabular-nums">${q}</span><button type="button" class="h-8 w-8 disabled:opacity-30" data-q="${id}" data-v="1" aria-label="زيادة" ${p.stock !== null && q >= p.stock ? 'disabled' : ''}>+</button></div>
+                        <button type="button" class="text-xs text-slate-500 underline" data-rm="${id}">حذف</button>
+                    </div>
+                </div>
+                <div class="text-end font-bold tabular-nums">${money(l ? l.total : p.price * q)}</div>
+            </div>`;
+        }).join('');
+        const sub = quote ? quote.subtotal : ids.reduce((s, id) => s + (products.find(p => p.id === +id)?.price || 0) * c[id], 0);
+        const save = quote ? quote.lines.reduce((s, l) => s + (+l.saving || 0), 0) : 0;
+        $('tCount').textContent = Cart.count(); $('tSub').textContent = money(sub + save); $('tTotal').textContent = money(sub);
+        $('tSave').textContent = '−' + money(save); $('tSaveRow').classList.toggle('hidden', !(save > 0)); $('tSaveRow').classList.toggle('flex', save > 0);
+        const min = quote ? quote.min_order : MIN, short = min > sub + 0.004;
+        $('tHint').textContent = short ? `أقل قيمة للطلب ${money(min)} ⃁ — أضف ${money(min - sub)} ⃁` : ''; $('tHint').classList.toggle('hidden', !short);
+        $('goCheckout').classList.toggle('pointer-events-none', short); $('goCheckout').classList.toggle('opacity-50', short); $('goCheckout').setAttribute('aria-disabled', short);
+        const m = $('codeMsg'), cm = quote?.code;
+        if (m) { m.classList.toggle('hidden', !cm); if (cm) { m.textContent = cm.message; m.className = 'mt-1 text-xs ' + (cm.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600'); } }
+    }
+    function refresh() {
+        clearTimeout(timer); render();
+        const c = Cart.read();
+        if (!Object.keys(c).length) return;
+        timer = setTimeout(async () => {
+            const res = await fetch({{ Illuminate\Support\Js::from(route('store.quote', $store->slug, false)) }}, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content},
+                body: JSON.stringify({fulfilment: 'pickup', promo_code: promo, items: Object.entries(c).map(([id, q]) => ({product_id: +id, quantity: q}))})}).catch(() => null);
+            if (res?.ok) { quote = await res.json(); if (quote.code && !quote.code.ok) sessionStorage.removeItem(PROMO); render(); }
+        }, 200);
+    }
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-q]');
+        if (b && !b.disabled) { const c = Cart.read(); Cart.set(b.dataset.q, Math.max(0, (c[b.dataset.q] || 0) + +b.dataset.v)); quote = null; refresh(); }
+        const r = e.target.closest('[data-rm]');
+        if (r) { Cart.set(r.dataset.rm, 0); quote = null; refresh(); }
+    });
+    $('codeBtn')?.addEventListener('click', () => { promo = $('c-code').value.replace(/\s+/g, '').toUpperCase() || null; promo ? sessionStorage.setItem(PROMO, promo) : sessionStorage.removeItem(PROMO); refresh(); });
+    $('c-code')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('codeBtn').click(); } });
+    refresh();
+})();
+</script>
+@endpush

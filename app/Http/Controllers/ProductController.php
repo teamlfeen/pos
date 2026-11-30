@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\CustomField;
+use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use App\Models\Location;
 use App\Models\Party;
 use App\Models\Product;
@@ -16,12 +19,14 @@ use App\Services\StockPlanning;
 use App\Services\StockService;
 use App\Services\Tax;
 use App\Services\VariantService;
+use App\Support\Addons;
 use App\Support\Alerts;
 use App\Support\ProductImage;
 use App\Support\Spreadsheet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -45,7 +50,9 @@ class ProductController extends Controller
         return Spreadsheet::download('products-'.now(config('app.display_timezone'))->format('Y-m-d'),
             [__('رمز الصنف'), __('اسم الصنف'), __('الاسم بالإنجليزي'), __('الباركود'), __('التصنيف'), __('الماركة'), __('النوع'), __('الوحدة'), __('سعر البيع'), __('سعر الجملة'), __('سعر الأونلاين'), __('التكلفة'), __('الضريبة'), __('المورد'), __('الرصيد'), __('مفعّل'), __('يُباع'), __('يُشترى'), __('الوصف'), ...$fields->pluck('label')],
             $products->map(fn ($p) => [$p->sku, $p->name, $p->name_en, $p->barcodes->first()?->barcode, $p->category?->name, $p->brand?->name,
-                match ($p->type) { 'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), default => __('مخزني') }, Product::unitLabel($p->unit), (float) $p->price, $p->wholesaleItem?->price, $p->onlineItem?->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
+                match ($p->type) {
+                    'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), default => __('مخزني')
+                }, Product::unitLabel($p->unit), (float) $p->price, $p->wholesaleItem?->price, $p->onlineItem?->price, (float) $p->cost, $p->taxRate?->name ?? $defaultTax,
                 $p->preferredSupplier?->name, in_array($p->type, ['service', 'made'], true) ? null : round((float) $qty($p), 3), $p->is_active ? __('نعم') : __('لا'),
                 $p->is_sellable ? __('نعم') : __('لا'), $p->is_purchasable ? __('نعم') : __('لا'), $p->description,
                 ...$fields->map(fn ($f) => $f->display($p->custom_fields[$f->id] ?? null))]),
@@ -106,14 +113,15 @@ class ProductController extends Controller
             'search' => $search,
             'agents' => WarrantyAgent::where('establishment_id', $est->id)->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name', 'brand']),
             // المطعم (بلا نشاط تجزئة فعّال): الصنف الجديد «يُحضَّر عند البيع» افتراضيًا
-            'defaultType' => \App\Models\Activity::where(['establishment_id' => $est->id, 'is_active' => true])->pluck('mode')->unique()->values()->all() === ['restaurant'] ? 'made' : 'stock',
-            'menuOn' => \App\Support\Addons::on($est, 'restaurant') && \App\Models\Activity::where(['establishment_id' => $est->id, 'is_active' => true, 'mode' => 'restaurant'])->exists(),
+            'defaultType' => Activity::where(['establishment_id' => $est->id, 'is_active' => true])->pluck('mode')->unique()->values()->all() === ['restaurant'] ? 'made' : 'stock',
+            'storeOn' => Addons::on($est, 'online_store'),
+            'menuOn' => Addons::on($est, 'restaurant') && Activity::where(['establishment_id' => $est->id, 'is_active' => true, 'mode' => 'restaurant'])->exists(),
             'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
     }
 
     /** أصناف المخزون لمكونات الطقم والوصفة: تُطلب عند فتح النافذة بدل تضمينها في كل فتح لصفحة الأصناف */
-    public function stockOptions(Request $request): \Illuminate\Http\JsonResponse
+    public function stockOptions(Request $request): JsonResponse
     {
         return response()->json(Product::where('establishment_id', $request->user()->establishment_id)->where('type', 'stock')
             ->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'cost'])->map(fn ($p) => $p->only(['id', 'name', 'sku', 'unit', 'cost'])));
@@ -134,8 +142,8 @@ class ProductController extends Controller
         return view('products._peek', [
             'product' => $product,
             'batches' => $product->track_batches ? $product->batches()->with('location.branch')->where('quantity', '>', 0)->orderByRaw('expires_on IS NULL')->orderBy('expires_on')->limit(6)->get() : collect(),
-            'sold' => (float) \App\Models\InvoiceItem::where('product_id', $product->id)->whereHas('invoice', fn ($q) => $q->where('kind', 'sale')->whereIn('branch_id', $u->branchIds())->where('issued_at', '>=', $since))->sum('quantity'),
-            'lastSale' => \App\Models\Invoice::where('kind', 'sale')->whereIn('branch_id', $u->branchIds())->whereHas('items', fn ($q) => $q->where('product_id', $product->id))->max('issued_at'),
+            'sold' => (float) InvoiceItem::where('product_id', $product->id)->whereHas('invoice', fn ($q) => $q->where('kind', 'sale')->whereIn('branch_id', $u->branchIds())->where('issued_at', '>=', $since))->sum('quantity'),
+            'lastSale' => Invoice::where('kind', 'sale')->whereIn('branch_id', $u->branchIds())->whereHas('items', fn ($q) => $q->where('product_id', $product->id))->max('issued_at'),
         ]);
     }
 
@@ -329,9 +337,9 @@ class ProductController extends Controller
     /**
      * يحفظ مكونات الصنف (وصفة التصنيع أو مكونات الطقم): أصناف مخزنية من المنشأة، بلا الصنف نفسه ولا دوران.
      *
-     * @return \Illuminate\Support\Collection<int, array{quantity: float}>
+     * @return Collection<int, array{quantity: float}>
      */
-    private function saveComponents(Product $product, array $components): \Illuminate\Support\Collection
+    private function saveComponents(Product $product, array $components): Collection
     {
         $rows = collect($components)->filter(fn ($c) => ! empty($c['component_id']) && (float) ($c['quantity'] ?? 0) > 0)
             ->keyBy('component_id')->map(fn ($c) => ['quantity' => (float) $c['quantity']]);
@@ -365,6 +373,24 @@ class ProductController extends Controller
         return $request->expectsJson() ? response()->json(['url' => $product->imageUrl()]) : back()->with('status', __('تم حفظ صورة «:name».', ['name' => $product->name]));
     }
 
+    /** صور إضافية لصفحة المنتج في المتجر الإلكتروني */
+    public function addGalleryImage(Request $request, Product $product): JsonResponse
+    {
+        abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
+        $request->validate(['image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:8192']], ['image.max' => __('الصورة أكبر من 8 ميغابايت.')]);
+        ProductImage::addToGallery($product, $request->file('image'));
+
+        return response()->json(['gallery' => $product->galleryItems()]);
+    }
+
+    public function removeGalleryImage(Request $request, Product $product, string $file): JsonResponse
+    {
+        abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
+        ProductImage::removeFromGallery($product, $file);
+
+        return response()->json(['gallery' => $product->galleryItems()]);
+    }
+
     public function removeImage(Request $request, Product $product): RedirectResponse
     {
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
@@ -377,19 +403,19 @@ class ProductController extends Controller
     public function image(string $file): BinaryFileResponse
     {
         $product = Product::withoutGlobalScopes()->whereKey((int) $file)->firstOrFail();
-        abort_unless($product->image_path && basename($product->image_path) === $file, 404);
+        abort_unless($path = $product->imagePathFor($file), 404);
         $disk = Storage::disk('local');
-        abort_unless($disk->exists($product->image_path), 404);
+        abort_unless($disk->exists($path), 404);
 
-        return response()->file($disk->path($product->image_path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+        return response()->file($disk->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
     }
 
     /** المصغرة (400 بكسل) لبطاقات قائمة الطعام */
     public function thumb(string $file): BinaryFileResponse
     {
         $product = Product::withoutGlobalScopes()->whereKey((int) $file)->firstOrFail();
-        abort_unless($product->image_path && basename($product->image_path) === $file, 404);
-        abort_unless($thumb = ProductImage::thumb($product->image_path), 404);
+        abort_unless($path = $product->imagePathFor($file), 404);
+        abort_unless($thumb = ProductImage::thumb($path), 404);
 
         return response()->file(Storage::disk('local')->path($thumb), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
     }
@@ -408,6 +434,7 @@ class ProductController extends Controller
             'menu_tags' => ['nullable', 'array'],
             'menu_tags.*' => [Rule::in(array_keys(Product::MENU_TAGS))],
             'calories' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'specs' => ['nullable', 'string', 'max:6000'],
             'brand' => ['nullable', 'string', 'max:100'],
             'sku' => ['required', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $estId)->ignore($product?->id)],
             'category_id' => ['nullable', Rule::exists('categories', 'id')->where('establishment_id', $estId)],
@@ -475,7 +502,9 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components'])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs'])->all(),
+            // مواصفات صفحة المنتج تأتي من قسم «المتجر الإلكتروني» في النافذة حين تكون إضافته مفعّلة
+            ...($request->has('store_form') ? ['specs' => Product::parseSpecs($data['specs'] ?? null)] : []),
             ...($request->has('custom') ? ['custom_fields' => CustomField::merge(CustomField::for($request->user()->establishment_id, 'product'), $request->input('custom'), $product?->custom_fields)] : []),
             'establishment_id' => $request->user()->establishment_id,
             ...($request->has('brand') ? ['brand_id' => Brand::resolve($request->user()->establishment_id, $data['brand'] ?? null)] : []),

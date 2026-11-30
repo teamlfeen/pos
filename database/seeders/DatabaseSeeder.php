@@ -13,16 +13,22 @@ use App\Models\Category;
 use App\Models\ChequeBook;
 use App\Models\CustomerGroup;
 use App\Models\CustomField;
+use App\Models\Department;
+use App\Models\DiningTable;
 use App\Models\Employee;
 use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
+use App\Models\KitchenStation;
 use App\Models\Location;
 use App\Models\LoyaltyTransaction;
+use App\Models\ModifierGroup;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\PaymentTerminal;
+use App\Models\Plan;
+use App\Models\PlatformAdmin;
 use App\Models\PosApproval;
 use App\Models\PosVoid;
 use App\Models\PriceList;
@@ -33,9 +39,12 @@ use App\Models\RegisterSession;
 use App\Models\Role;
 use App\Models\SalesTarget;
 use App\Models\StockBatch;
+use App\Models\Subscription;
+use App\Models\SubscriptionPayment;
 use App\Models\TaxRate;
 use App\Models\User;
 use App\Models\WarrantyAgent;
+use App\Platform\StoreProvisioner;
 use App\Services\AccountTransferService;
 use App\Services\AdvanceService;
 use App\Services\ChequeService;
@@ -56,6 +65,7 @@ use App\Services\PurchaseRequestService;
 use App\Services\PurchaseService;
 use App\Services\QuotationService;
 use App\Services\RegisterSessionService;
+use App\Services\RestaurantOrders;
 use App\Services\SaleService;
 use App\Services\StockCountService;
 use App\Services\StockOrderService;
@@ -63,6 +73,8 @@ use App\Services\StockService;
 use App\Services\StockTransferService;
 use App\Services\TransferRequestService;
 use App\Services\VariantService;
+use App\Services\WorkOrderService;
+use App\Support\HijriSeasons;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -295,27 +307,27 @@ class DatabaseSeeder extends Seeder
     /** المنصة: المنشأة التجريبية على الاشتراك الكامل (سنوي مدفوع، والضمان ساري)، ومتجر جديد بانتظار الدفع، ومشرف للمنصة */
     private function seedPlatform(Establishment $est): void
     {
-        \App\Models\Plan::seedDefaults();
-        $plan = \App\Models\Plan::current();
-        \App\Models\Subscription::query()->updateOrCreate(['establishment_id' => $est->id], [
+        Plan::seedDefaults();
+        $plan = Plan::current();
+        Subscription::query()->updateOrCreate(['establishment_id' => $est->id], [
             'plan_id' => $plan->id, 'status' => 'active', 'cycle' => 'yearly', 'ends_at' => now()->addYear(), 'started_at' => now(),
         ]);
-        \App\Models\SubscriptionPayment::create([
+        SubscriptionPayment::create([
             'establishment_id' => $est->id, 'plan_id' => $plan->id, 'cycle' => 'yearly', 'periods' => 1, 'amount' => $plan->price_yearly,
             'method' => 'transfer', 'reference' => 'TRX-1001', 'period_from' => now(), 'period_to' => now()->addYear(),
         ]);
-        app(\App\Platform\StoreProvisioner::class)->create([
+        app(StoreProvisioner::class)->create([
             'store_name' => 'بقالة النخيل', 'owner_name' => 'سعد الحربي', 'email' => 'trial@sabeel.test', 'phone' => '0551234567',
             'password' => 'Trial@123', 'city' => 'جدة',
         ], $plan);
-        \App\Models\PlatformAdmin::query()->firstOrCreate(['email' => 'platform@sabeel.test'], ['name' => 'مشرف المنصة', 'password' => 'Platform@123']);
+        PlatformAdmin::query()->firstOrCreate(['email' => 'platform@sabeel.test'], ['name' => 'مشرف المنصة', 'password' => 'Platform@123']);
         $this->seedRestaurant($plan);
     }
 
     /** مطعم للتجربة (restaurant@sabeel.test): قائمة طعام، وطلب مفتوح على طاولة 3 وطلب سفري في المطبخ */
-    private function seedRestaurant(\App\Models\Plan $plan): void
+    private function seedRestaurant(Plan $plan): void
     {
-        $owner = app(\App\Platform\StoreProvisioner::class)->create([
+        $owner = app(StoreProvisioner::class)->create([
             'store_name' => 'مطعم الديرة', 'owner_name' => 'ماجد العتيبي', 'email' => 'restaurant@sabeel.test', 'phone' => '0559876543',
             'password' => 'Food@1234', 'business_mode' => 'restaurant',
         ], $plan, 'yearly', 365);
@@ -360,7 +372,7 @@ class DatabaseSeeder extends Seeder
         }
         // أقسام المطبخ: المشروبات والحلويات لكل منهما تذكرة وشاشة، والباقي للمطبخ العام
         foreach (['المشروبات' => ['المشروبات الساخنة', 'المشروبات الباردة'], 'الحلويات' => ['الحلويات']] as $n => $cats) {
-            $st = \App\Models\KitchenStation::create(['establishment_id' => $est->id, 'name' => $n, 'sort' => count($cats)]);
+            $st = KitchenStation::create(['establishment_id' => $est->id, 'name' => $n, 'sort' => count($cats)]);
             Category::where('establishment_id', $est->id)->whereIn('name', $cats)->update(['kitchen_station_id' => $st->id]);
         }
         // خامات مخزنية لا تُباع وحدها، يخصمها خيارا «جبن شيدر» و«لحم إضافي» عن كل برجر
@@ -374,7 +386,7 @@ class DatabaseSeeder extends Seeder
             ['حجم المشروب', 1, 1, [['صغير', 0, true, 'Small'], ['وسط', 3, false, 'Medium'], ['كبير', 5, false, 'Large']], ['قهوة عربية', 'كابتشينو', 'لاتيه'], 'Drink size'],
             ['إضافات البرجر', 0, 3, [['جبن شيدر', 3, false, 'Cheddar cheese'], ['لحم إضافي', 8, false, 'Extra patty'], ['صوص حار', 1, false, 'Hot sauce'], ['بدون بصل', 0, false, 'No onion']], ['برجر لحم', 'برجر دجاج'], 'Burger extras'],
         ] as $n => [$name, $min, $max, $opts, $for, $nameEn]) {
-            $g = \App\Models\ModifierGroup::create(['establishment_id' => $est->id, 'name' => $name, 'name_en' => $nameEn, 'min_select' => $min, 'max_select' => $max, 'sort' => $n + 1]);
+            $g = ModifierGroup::create(['establishment_id' => $est->id, 'name' => $name, 'name_en' => $nameEn, 'min_select' => $min, 'max_select' => $max, 'sort' => $n + 1]);
             foreach ($opts as $k => $o) {
                 $mods[$o[0]] = $g->options()->create(['name' => $o[0], 'name_en' => $o[3] ?? null, 'price' => $o[1], 'is_default' => $o[2] ?? false, 'sort' => $k + 1,
                     'product_id' => ($parts[$o[0]] ?? null)?->id, 'quantity' => isset($parts[$o[0]]) ? 1 : null])->id;
@@ -383,10 +395,10 @@ class DatabaseSeeder extends Seeder
         }
         $register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->first();
         foreach ($parts as $part) {
-            app(\App\Services\StockService::class)->move($register->location_id, $part, 200, 'manual_fill', null, $owner, (float) $part->cost);
+            app(StockService::class)->move($register->location_id, $part, 200, 'manual_fill', null, $owner, (float) $part->cost);
         }
-        $table = \App\Models\DiningTable::where(['branch_id' => $register->branch_id, 'name' => 'طاولة 3'])->first();
-        $orders = app(\App\Services\RestaurantOrders::class);
+        $table = DiningTable::where(['branch_id' => $register->branch_id, 'name' => 'طاولة 3'])->first();
+        $orders = app(RestaurantOrders::class);
         $orders->save($owner, $register, ['service' => 'dine_in', 'table_id' => $table->id, 'guests' => 4, 'total' => 159, 'items' => [
             ['product_id' => $ids['مندي لحم'], 'quantity' => 1], ['product_id' => $ids['برجر لحم'], 'quantity' => 2, 'modifiers' => [$mods['جبن شيدر'], $mods['بدون بصل']]], ['product_id' => $ids['عصير برتقال'], 'quantity' => 2],
         ]]);
@@ -420,7 +432,7 @@ class DatabaseSeeder extends Seeder
                 // نمو بسيط سنويًا + تفاوت ±12%
                 $q = $base * ($factors[(int) $d->format('n')] ?? 1) * (1 + $i * 0.006) * (0.88 + mt_rand(0, 24) / 100);
                 if ($name === 'تمر سكري 1 كجم') {
-                    $q *= 1 + 1.6 * \App\Support\HijriSeasons::share('ramadan', $d->format('Y-m'));
+                    $q *= 1 + 1.6 * HijriSeasons::share('ramadan', $d->format('Y-m'));
                 }
                 $rows[] = ['establishment_id' => $est->id, 'product_id' => $ids[$name], 'location_id' => null, 'month' => $d->format('Y-m'),
                     'quantity' => round($q), 'created_at' => now(), 'updated_at' => now()];
@@ -879,7 +891,7 @@ class DatabaseSeeder extends Seeder
             $e->joinPrimaryDepartment();
             if ($e->department_id && preg_match('/مشرف|مدير/u', (string) $e->job_title)) {
                 $e->departments()->updateExistingPivot($e->department_id, ['role' => 'manager']);
-                \App\Models\Department::whereKey($e->department_id)->update(['manager_id' => $e->user_id]);
+                Department::whereKey($e->department_id)->update(['manager_id' => $e->user_id]);
             }
         }
         $tech = collect($employees)->firstWhere('job_title', 'فني صيانة');
@@ -1320,7 +1332,7 @@ class DatabaseSeeder extends Seeder
             return;
         }
         $labour = Product::create(['establishment_id' => $est->id, 'sku' => 'SRV-LAB', 'name' => 'أجرة الفحص والإصلاح', 'type' => 'service', 'price' => 0, 'cost' => 0, 'is_active' => true]);
-        $wo = app(\App\Services\WorkOrderService::class);
+        $wo = app(WorkOrderService::class);
         $line = fn ($p, $q = 1, $price = null) => ['product_id' => $p->id, 'quantity' => $q] + ($price ? ['price' => $price] : []);
 
         $a = $wo->create(['branch_id' => $register->branch_id, 'kind' => 'vehicle', 'customer_name' => 'سالم العتيبي', 'customer_phone' => '0551112233', 'item' => 'تويوتا كامري 2020', 'identifier' => 'أ ب ج 1234',
@@ -1336,7 +1348,7 @@ class DatabaseSeeder extends Seeder
         $wo->update($b, ['report' => 'استُبدل منفذ الشحن، واختُبر الشحن السريع.', 'items' => [$line($labour, 1, 90), $line($parts[1], 1)]], $owner);
         $wo->setStatus($b, 'ready', $owner);
         $req = $wo->requestInvoice($b, $register->id, $owner);
-        app(\App\Services\InvoiceRequestService::class)->accept($req, [['method' => 'cash', 'amount' => 100000]], $cashier);
+        app(InvoiceRequestService::class)->accept($req, [['method' => 'cash', 'amount' => 100000]], $cashier);
     }
 
     /** متجر الفرع الرئيسي + طلبات بكل الحالات */
@@ -1364,6 +1376,13 @@ class DatabaseSeeder extends Seeder
         if ($ids->count() < 6) {
             return;
         }
+        // تصميم الرئيسية: شريط إعلان، وأصناف مميزة، ومواصفات لأول صنفين
+        $store->update(['design' => [
+            'sections' => collect(array_keys(OnlineStore::SECTIONS))->map(fn ($k) => ['key' => $k, 'on' => true, 'title' => null])->all(),
+            'announcement' => ['text' => 'توصيل مجاني للطلبات فوق 400 ريال داخل الرياض', 'link' => null],
+            'featured' => $ids->take(4)->all(),
+        ]]);
+        Product::whereIn('id', $ids->take(2))->each(fn (Product $p) => $p->update(['specs' => [['label' => 'بلد الصنع', 'value' => 'المملكة العربية السعودية'], ['label' => 'التغليف', 'value' => 'عبوة محكمة الإغلاق']]]));
         $svc = app(OnlineOrderService::class);
         $place = fn (string $name, string $phone, string $how, array $lines, array $more = []) => $svc->place($store, ['name' => $name, 'phone' => $phone, 'fulfilment' => $how,
             'items' => array_map(fn ($l) => ['product_id' => $ids[$l[0]], 'quantity' => $l[1]], $lines)] + $more);

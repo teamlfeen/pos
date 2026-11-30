@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Product;
@@ -12,27 +13,149 @@ use App\Services\Pricing;
 use App\Services\Promotions;
 use App\Services\Reservations;
 use App\Services\SaleService;
+use App\Services\StoreCustomers;
 use App\Services\Tax;
 use App\Support\Barcode;
+use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-/** المتجر الإلكتروني العام (بدون دخول): الكتالوج والسلة والطلب وتتبعه */
+/** المتجر الإلكتروني العام: الرئيسية والأصناف وصفحة المنتج والسلة وإتمام الطلب وطلباتي وتتبع الطلب */
 class StorefrontController extends Controller
 {
     public function __construct(private readonly OnlineOrderService $orders) {}
 
+    /** الرئيسية: أقسام يرتبها التاجر (إعلان، بنرات، تصنيفات، مميزة، الأكثر مبيعًا، الجديد، الكل) */
     public function show(string $slug): View
     {
         $store = $this->store($slug);
+        $products = $this->catalog($store);
+        $tiles = $this->tiles($products);
+        $design = $store->designed();
+        $pick = fn (array $ids, int $n) => $tiles->filter(fn ($t) => array_intersect($t['ids'], $ids))->sortBy(fn ($t) => min(array_map(fn ($id) => array_search($id, $ids, true), array_values(array_intersect($t['ids'], $ids)))))->take($n)->values();
 
-        return view('store.front', ['store' => $store, 'est' => $store->establishment, 'products' => $this->catalog($store),
-            'zones' => $store->delivery ? $store->activeZones->each->setRelation('store', $store) : collect(),
-            'hasCodes' => Promotion::where('establishment_id', $store->establishment_id)->where('is_active', true)->whereNotNull('code')->exists()]);
+        return view('store.home', $this->shared($store, $products) + [
+            'design' => $design,
+            'tiles' => $tiles,
+            'featured' => $pick($design['featured'], OnlineStore::MAX_FEATURED),
+            'best' => $pick($this->bestSellers($store), 8),
+            'newest' => $tiles->sortByDesc('created')->take(8)->values(),
+        ]);
+    }
+
+    /** كل الأصناف: بحث وتصنيف وترتيب، 24 في الصفحة */
+    public function products(Request $request, string $slug): View
+    {
+        $store = $this->store($slug);
+        $products = $this->catalog($store);
+        $q = mb_strtolower(trim((string) $request->query('q')));
+        $cat = (string) $request->query('c');
+        $tiles = $this->tiles($products)
+            ->when($cat !== '', fn ($c) => $c->where('cat', $cat))
+            ->when($q !== '', fn ($c) => $c->filter(fn ($t) => str_contains(mb_strtolower($t['name'].' '.$t['search']), $q)));
+        $sort = in_array($request->query('sort'), ['new', 'price_asc', 'price_desc'], true) ? $request->query('sort') : 'name';
+        $tiles = match ($sort) {
+            'new' => $tiles->sortByDesc('created'),
+            'price_asc' => $tiles->sortBy('price'),
+            'price_desc' => $tiles->sortByDesc('price'),
+            default => $tiles->sortBy('name'),
+        };
+        $page = new LengthAwarePaginator($tiles->values()->forPage(max(1, $request->integer('page', 1)), 24), $tiles->count(), 24, max(1, $request->integer('page', 1)), ['path' => $request->url(), 'query' => $request->query()]);
+
+        return view('store.products', $this->shared($store, $products) + ['page' => $page, 'q' => $request->query('q'), 'cat' => $cat, 'sort' => $sort]);
+    }
+
+    /** صفحة المنتج: المعرض والسعر والخيارات والكمية والوصف والمواصفات والتوفر في الفروع وأصناف مشابهة */
+    public function product(Request $request, string $slug, string $product, SaleService $sales): View
+    {
+        $store = $this->store($slug);
+        $products = $this->catalog($store);
+        $model = Product::withTemplates()->with('brand:id,name', 'parent.brand:id,name')->where('establishment_id', $store->establishment_id)->where('public_id', $product)->firstOrFail();
+        $head = $model->has_variants ? $model : ($model->parent ?? $model);
+        $variants = collect($products)->filter(fn ($p) => $head->has_variants ? $p['parent_id'] === $head->id : $p['id'] === $model->id)->values();
+        abort_if($variants->isEmpty(), 404);
+        $selected = $variants->firstWhere('pid', (string) $request->query('v')) ?? $variants->firstWhere('id', $model->id) ?? $variants->first(fn ($p) => $p['stock'] === null || $p['stock'] > 0) ?? $variants->first();
+
+        // سعر الوحدة بعد العروض التلقائية (السعر قبلها مشطوب)
+        $offers = [];
+        foreach ($sales->priceLines($store->establishment, $variants->map(fn ($p) => ['product_id' => $p['id'], 'quantity' => 1])->all(), (int) $store->branch_id, PriceLists::forStore($store->establishment_id, (int) $store->branch_id)) as $l) {
+            if ($l['promotion_discount'] > 0 && $l['line_total'] > 0) {
+                $offers[$l['product_id']] = ['price' => round($l['line_total'], 2), 'name' => $l['promotion_name']];
+            }
+        }
+        $variants = $variants->map(fn ($p) => $p + ['offer' => $offers[$p['id']] ?? null])->values();
+        $selected = $variants->firstWhere('id', $selected['id']);
+        $models = Product::whereIn('id', $variants->pluck('id'))->get()->keyBy('id');
+        $source = $head->has_variants ? $head : $model;
+        $tiles = $this->tiles($products);
+        $key = $head->has_variants ? 'g'.$head->id : 'p'.$model->id;
+
+        return view('store.product', $this->shared($store, $products) + [
+            'head' => $source,
+            'name' => $source->name,
+            'variants' => $variants,
+            'selected' => $selected,
+            'images' => $variants->mapWithKeys(fn ($p) => [$p['id'] => $models[$p['id']]->galleryUrls() ?: $source->galleryUrls()]),
+            'specs' => $this->specs($source, $models[$selected['id']]),
+            'branches' => $this->branchStock($store, $variants->pluck('id')->all(), $variants->every(fn ($p) => $p['stock'] === null)),
+            'similar' => $tiles->where('cat', $selected['cat'])->reject(fn ($t) => $t['key'] === $key)->take(8)->values(),
+        ]);
+    }
+
+    public function cart(string $slug): View
+    {
+        $store = $this->store($slug);
+
+        return view('store.cart', $this->shared($store, $this->catalog($store)) + [
+            'hasCodes' => Promotion::where('establishment_id', $store->establishment_id)->where('is_active', true)->whereNotNull('code')->exists(),
+        ]);
+    }
+
+    /** إتمام الطلب: بحساب العميل (رمز على الجوال) حين يطلبه المتجر */
+    public function checkout(string $slug): View|RedirectResponse
+    {
+        $store = $this->store($slug);
+        $customer = StoreCustomers::current($store->establishment_id);
+        if (! $customer && StoreCustomers::required($store)) {
+            return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'checkout']));
+        }
+        $last = $customer ? OnlineOrder::where('party_id', $customer->id)->where('online_store_id', $store->id)->where('fulfilment', 'delivery')->latest('id')->first(['address', 'zone_id', 'lat', 'lng']) : null;
+
+        return view('store.checkout', $this->shared($store, $this->catalog($store)) + [
+            'hasCodes' => Promotion::where('establishment_id', $store->establishment_id)->where('is_active', true)->whereNotNull('code')->exists(),
+            'last' => $last,
+        ]);
+    }
+
+    /** طلباتي: طلبات العميل من هذه المنشأة */
+    public function orders(string $slug): View|RedirectResponse
+    {
+        $store = $this->store($slug);
+        $customer = StoreCustomers::current($store->establishment_id);
+        if (! $customer) {
+            return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'orders']));
+        }
+
+        return view('store.orders', $this->shared($store, null) + [
+            'orders' => OnlineOrder::with('store:id,slug,name')->withCount('items')->where('establishment_id', $store->establishment_id)->where('party_id', $customer->id)->latest('id')->paginate(15),
+        ]);
+    }
+
+    public function banner(string $slug, string $file): BinaryFileResponse
+    {
+        $store = $this->store($slug);
+        $path = collect($store->designed()['banners'])->pluck('image')->first(fn ($p) => basename($p) === $file);
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
     }
 
     /** حساب السلة على الخادم (العروض ورسوم التوصيل) — نفس اللي بينحفظ في الطلب */
@@ -75,6 +198,14 @@ class StorefrontController extends Controller
         if (filled($request->input('website'))) {
             abort(422); // حقل مخفي: الروبوتات تعبّيه
         }
+        // العميل المسجّل: اسمه وجواله المتحقق منه من حسابه
+        $customer = StoreCustomers::current($store->establishment_id);
+        if (! $customer && StoreCustomers::required($store)) {
+            return response()->json(['message' => __('سجّل الدخول برقم جوالك لإتمام الطلب.'), 'login' => StoreDomain::route('store.login', [$store->slug, 'next' => 'checkout'])], 401);
+        }
+        if ($customer) {
+            $request->merge(['name' => $customer->name, 'phone' => $customer->phone]);
+        }
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'phone' => ['required', 'string', 'max:20'],
@@ -91,16 +222,16 @@ class StorefrontController extends Controller
             'promo_code' => ['nullable', 'string', 'max:40'],
         ], ['consent.accepted' => 'وافق على استخدام بياناتك لتنفيذ الطلب.']);
         unset($data['consent']);
-        $order = $this->orders->place($store, $data);
+        $order = $this->orders->place($store, $data, $customer);
 
-        return response()->json(['number' => $order->number, 'url' => \App\Support\StoreDomain::route('store.track', $order->public_token)], 201);
+        return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.track', $order->public_token)], 201);
     }
 
     public function track(string $token): View
     {
         $order = OnlineOrder::with('items', 'store.establishment', 'store.branch', 'invoice:id,public_id,public_token,number')->where('public_token', $token)->firstOrFail();
 
-        return view('store.track', ['order' => $order, 'store' => $order->store, 'est' => $order->store->establishment, 'qr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('store.track', $token), 160)]);
+        return view('store.track', ['customer' => StoreCustomers::current($order->establishment_id), 'order' => $order, 'store' => $order->store, 'est' => $order->store->establishment, 'qr' => Barcode::qrDataUri(StoreDomain::route('store.track', $token), 160)]);
     }
 
     public function cancel(Request $request, string $token): RedirectResponse
@@ -125,7 +256,7 @@ class StorefrontController extends Controller
     private function catalog(OnlineStore $store): array
     {
         $est = $store->establishment;
-        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name', 'taxRate', 'branchPrices', 'parent:id,name,image_path', 'components')->orderBy('name')->get()
+        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name', 'brand:id,name', 'taxRate', 'branchPrices', 'parent:id,public_id,name,image_path,created_at', 'components')->orderBy('name')->get()
             ->reject(fn (Product $p) => $p->isBundle() && $p->components->isEmpty());
         $stocked = $products->filter(fn (Product $p) => $p->isStocked())->pluck('id')->all();
         $avail = $stocked ? Reservations::available($store->location_id, $stocked) : [];
@@ -140,10 +271,83 @@ class StorefrontController extends Controller
             $stock = $p->isBundle() ? $p->bundleAvailable($levels) : ($p->isStocked() ? max(0, $avail[$p->id]['available'] ?? 0) : null);
 
             return [
-                'id' => $p->id, 'name' => $p->name, 'img' => $p->imageUrl(), 'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null,
-                'category' => $p->category?->name ?? __('أخرى'), 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
+                'id' => $p->id, 'name' => $p->name, 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null,
+                'url' => StoreDomain::route('store.product', [$store->slug, $p->parent?->public_id ?? $p->public_id]).($p->parent_id ? '?v='.$p->public_id : ''), 'pid' => $p->public_id,
+                'category' => $p->category?->name ?? __('أخرى'), 'cat' => $p->category?->public_id ?? '', 'brand' => $p->brand?->name, 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
+                'created' => ($p->parent ?? $p)->created_at?->timestamp ?? 0, 'desc' => $p->parent_id ? null : $p->description,
                 'stock' => $stock, // null = خدمة بدون مخزون
             ];
         })->filter(fn ($p) => $p['price'] > 0)->values()->all();
+    }
+
+    /** بيانات كل الصفحات: المتجر والمنشأة والعميل والتصنيفات وبيانات الكتالوج للسلة */
+    private function shared(OnlineStore $store, ?array $products): array
+    {
+        $zones = $store->delivery ? $store->activeZones->each->setRelation('store', $store) : collect();
+        $cats = collect($products ?? [])->groupBy('cat')->map(fn ($g, $cat) => ['cat' => $cat, 'name' => $g->first()['category'], 'count' => $g->count(), 'img' => $g->first(fn ($p) => $p['thumb'])['thumb'] ?? null])
+            ->sortBy('name')->values();
+
+        return ['store' => $store, 'est' => $store->establishment, 'products' => $products ?? [], 'zones' => $zones, 'cats' => $cats,
+            'customer' => StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled()];
+    }
+
+    /** بطاقة لكل صنف، والمتغيرات (لون/مقاس) بطاقة واحدة لصنفها الأب */
+    private function tiles(array $products): Collection
+    {
+        return collect($products)->groupBy(fn ($p) => $p['parent_id'] ? 'g'.$p['parent_id'] : 'p'.$p['id'])->map(function (Collection $g, string $key) {
+            $first = $g->first();
+            $stock = $g->contains(fn ($p) => $p['stock'] === null) ? null : $g->sum('stock');
+
+            return [
+                'key' => $key, 'ids' => $g->pluck('id')->all(), 'name' => $first['group'] ?? $first['name'], 'url' => $first['parent_id'] ? strtok($first['url'], '?') : $first['url'],
+                'img' => $g->first(fn ($p) => $p['thumb'])['thumb'] ?? null, 'price' => $g->min('price'), 'price_max' => $g->max('price'),
+                'stock' => $stock, 'options' => $first['parent_id'] ? $g->count() : 0, 'add' => $first['parent_id'] ? null : $first['id'],
+                'cat' => $first['cat'], 'category' => $first['category'], 'brand' => $first['brand'], 'created' => $first['created'],
+                'search' => $g->pluck('name')->join(' ').' '.$first['brand'],
+            ];
+        })->values();
+    }
+
+    /** الأكثر مبيعًا في 90 يومًا (كل فروع المنشأة) */
+    private function bestSellers(OnlineStore $store): array
+    {
+        return DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
+            ->where('invoices.establishment_id', $store->establishment_id)->where('invoices.kind', 'sale')->where('invoices.status', 'issued')
+            ->where('invoices.issued_at', '>=', now()->subDays(90))->whereNotNull('invoice_items.product_id')
+            ->groupBy('invoice_items.product_id')->orderByRaw('SUM(invoice_items.quantity) DESC')->limit(40)
+            ->pluck('invoice_items.product_id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /** جدول المواصفات: الماركة والرمز والوحدة، ثم ما كتبه التاجر */
+    private function specs(Product $head, Product $selected): array
+    {
+        $rows = array_filter([
+            __('الماركة') => $head->brand?->name,
+            __('رمز المنتج') => $selected->sku,
+            __('الوحدة') => Product::unitLabel($selected->unit),
+            __('الضمان') => $head->warranty_months ? trans_choice('{1} شهر|{2} شهران|[3,10] :count أشهر|[11,*] :count شهرًا', $head->warranty_months) : null,
+            __('السعرات الحرارية') => $head->calories ? $head->calories.' '.__('سعرة') : null,
+        ]);
+        foreach ((array) ($selected->specs ?: $head->specs ?: []) as $s) {
+            $rows[$s['label']] = $s['value'];
+        }
+
+        return $rows;
+    }
+
+    /** التوفر في كل فرع نشط (الكمية لا تُعرض، فقط متوفر/كمية محدودة/غير متوفر) — [variantId => [branch => qty]] */
+    private function branchStock(OnlineStore $store, array $ids, bool $services): array
+    {
+        if ($services) {
+            return [];
+        }
+        $branches = Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get(['id', 'establishment_id', 'name', 'map_url', 'address']);
+        $rows = DB::table('stock_levels')->join('locations', 'locations.id', '=', 'stock_levels.location_id')
+            ->whereIn('stock_levels.product_id', $ids)->whereIn('locations.branch_id', $branches->pluck('id'))
+            ->groupBy('stock_levels.product_id', 'locations.branch_id')
+            ->select('stock_levels.product_id', 'locations.branch_id', DB::raw('SUM(stock_levels.quantity) as qty'))->get();
+
+        return ['branches' => $branches->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'map' => $b->directionsUrl()])->all(),
+            'qty' => collect($ids)->mapWithKeys(fn ($id) => [$id => $rows->where('product_id', $id)->mapWithKeys(fn ($r) => [$r->branch_id => max(0, (float) $r->qty)])->all()])->all()];
     }
 }

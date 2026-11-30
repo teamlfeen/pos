@@ -3,14 +3,19 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\CustomerJoinController;
+use App\Models\Activity;
 use App\Models\CashRegister;
 use App\Models\Establishment;
+use App\Models\EstablishmentDomain;
 use App\Models\Invoice;
 use App\Models\OnlineStore;
+use App\Models\Product;
 use App\Models\User;
 use App\Support\StoreDomain;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /** النطاق الخاص لكل متجر: الربط والتحقق من DNS، ونقطة ask لـ Caddy، والعزل بين المتاجر، والروابط العامة */
@@ -50,7 +55,7 @@ class StoreDomainTest extends TestCase
         return $est;
     }
 
-    private function mainDomain(): ?\App\Models\EstablishmentDomain
+    private function mainDomain(): ?EstablishmentDomain
     {
         return $this->owner->establishment->domains()->where('purpose', 'main')->first();
     }
@@ -58,8 +63,8 @@ class StoreDomainTest extends TestCase
     private function invoice(): Invoice
     {
         $register = CashRegister::whereHas('openSession')->firstOrFail();
-        $product = \App\Models\Product::where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->firstOrFail();
-        \Illuminate\Support\Facades\DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $product->id])->update(['quantity' => 50]);
+        $product = Product::where('type', 'stock')->where('track_batches', false)->where('track_serials', false)->firstOrFail();
+        DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $product->id])->update(['quantity' => 50]);
         $id = $this->actingAs($this->owner)->postJson(route('pos.store'), [
             'cash_register_id' => $register->id, 'items' => [['product_id' => $product->id, 'quantity' => 1]],
             'payments' => [['method' => 'cash', 'amount' => round((float) $product->price, 2) + 100]],
@@ -207,8 +212,8 @@ class StoreDomainTest extends TestCase
             ?? OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $est->branches()->value('id'), 'location_id' => $est->locations()->value('locations.id'), 'name' => 'المتجر', 'slug' => 'shop-'.$est->id, 'is_active' => true]);
         // فرع مطعم (القائمة لفروع المطاعم فقط)، وهو أول فرع مطعم فيفتحه جذر نطاق المنيو
         $branch = $est->branches()->where('is_active', true)->whereNotNull('menu_token')->orderBy('id')->firstOrFail();
-        \App\Models\Activity::where('establishment_id', $est->id)->where('mode', 'restaurant')->update(['mode' => 'retail']);
-        $branch->update(['activity_id' => \App\Models\Activity::create(['establishment_id' => $est->id, 'name' => 'مقهى', 'mode' => 'restaurant'])->id]);
+        Activity::where('establishment_id', $est->id)->where('mode', 'restaurant')->update(['mode' => 'retail']);
+        $branch->update(['activity_id' => Activity::create(['establishment_id' => $est->id, 'name' => 'مقهى', 'mode' => 'restaurant'])->id]);
         $invoice = $this->invoice();
 
         // الربط من التبويب: الأغراض الثلاثة، ونطاق لكل غرض
@@ -223,7 +228,16 @@ class StoreDomainTest extends TestCase
 
         // نطاق المتجر: جذره يفتح المتجر، وصفحاته تعمل، والدخول والفواتير لا
         $this->get('http://pos.mystore.test/')->assertRedirect('/s/'.$store->slug);
-        $this->get('http://pos.mystore.test/s/'.$store->slug)->assertOk();
+        $home = $this->get('http://pos.mystore.test/s/'.$store->slug)->assertOk();
+        // صفحات المتجر الاحترافي على نطاقه، وروابط المنتجات بالنطاق نفسه
+        foreach (['products', 'cart', 'login'] as $page) {
+            $this->get('http://pos.mystore.test/s/'.$store->slug.'/'.$page)->assertOk();
+        }
+        if ($tile = $home->viewData('tiles')->first()) {
+            $this->assertStringStartsWith('http://pos.mystore.test/s/'.$store->slug.'/p/', $tile['url']);
+            $this->get($tile['url'])->assertOk();
+        }
+        $this->get('http://pos.mystore.test/media/products/1-abcdefghij.webp')->assertNotFound(); // مسار مسموح (لا صورة بهذا الاسم)
         $this->get('http://pos.mystore.test/terms')->assertOk();
         $this->get('http://pos.mystore.test/login')->assertNotFound();
         $this->get('http://pos.mystore.test/i/'.$invoice->public_token)->assertNotFound();
@@ -269,7 +283,7 @@ class StoreDomainTest extends TestCase
 
     public function test_domains_live_in_their_own_table(): void
     {
-        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('establishments', 'custom_domain'));
-        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasTable('establishment_domains'));
+        $this->assertFalse(Schema::hasColumn('establishments', 'custom_domain'));
+        $this->assertTrue(Schema::hasTable('establishment_domains'));
     }
 }

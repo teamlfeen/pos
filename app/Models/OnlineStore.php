@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Support\StoreDomain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 /** متجر إلكتروني لفرع: كتالوج عام بالرابط /s/{slug}، والطلبات تتجهز من موقعه */
 class OnlineStore extends Model
@@ -19,6 +21,7 @@ class OnlineStore extends Model
         return [
             'is_active' => 'boolean', 'pickup' => 'boolean', 'delivery' => 'boolean',
             'delivery_fee' => 'decimal:2', 'free_delivery_over' => 'decimal:2', 'min_order' => 'decimal:2',
+            'design' => 'array', 'require_login' => 'boolean',
         ];
     }
 
@@ -81,14 +84,55 @@ class OnlineStore extends Model
         }
         $zone = $zones->firstWhere('id', (int) $zoneId);
         if (! $zone) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['zone_id' => $zoneId ? __('التوصيل لهذه المنطقة متوقف — اختر منطقة أخرى.') : __('اختر منطقة التوصيل.')]);
+            throw ValidationException::withMessages(['zone_id' => $zoneId ? __('التوصيل لهذه المنطقة متوقف — اختر منطقة أخرى.') : __('اختر منطقة التوصيل.')]);
         }
 
         return $zone->setRelation('store', $this);
     }
 
+    /** أقسام الرئيسية بالترتيب الافتراضي، والعنوان الافتراضي لكل قسم (التاجر يرتبها ويخفيها ويغيّر عناوينها) */
+    public const SECTIONS = [
+        'announcement' => 'شريط الإعلان',
+        'banners' => 'البنرات',
+        'categories' => 'تسوّق حسب التصنيف',
+        'featured' => 'أصناف مميزة',
+        'best' => 'الأكثر مبيعًا',
+        'new' => 'وصل حديثًا',
+        'all' => 'كل الأصناف',
+    ];
+
+    public const MAX_BANNERS = 5;
+
+    public const MAX_FEATURED = 12;
+
+    /** التصميم بعد التطبيع: كل الأقسام بالترتيب المحفوظ (الجديدة في آخره) وقيمها */
+    public function designed(): array
+    {
+        $d = (array) ($this->design ?? []);
+        $saved = collect($d['sections'] ?? [])->filter(fn ($s) => isset(self::SECTIONS[$s['key'] ?? '']))->keyBy('key');
+        $order = $saved->keys()->merge(array_keys(self::SECTIONS))->unique()->values();
+
+        return [
+            'sections' => $order->map(fn ($k) => [
+                'key' => $k,
+                'on' => (bool) ($saved[$k]['on'] ?? ! in_array($k, ['announcement', 'featured'], true)),
+                'title' => filled($saved[$k]['title'] ?? null) ? $saved[$k]['title'] : __(self::SECTIONS[$k]),
+                'default_title' => __(self::SECTIONS[$k]),
+            ])->all(),
+            'announcement' => ['text' => $d['announcement']['text'] ?? null, 'link' => $d['announcement']['link'] ?? null],
+            'banners' => array_values(array_filter($d['banners'] ?? [], fn ($b) => filled($b['image'] ?? null))),
+            'featured' => array_values(array_map('intval', $d['featured'] ?? [])),
+        ];
+    }
+
+    /** رابط صورة بنر (من القرص، عبر نطاق المتجر) */
+    public function bannerUrl(string $path): string
+    {
+        return StoreDomain::route('store.banner', [$this->slug, basename($path)]);
+    }
+
     public function url(): string
     {
-        return \App\Support\StoreDomain::route('store.show', $this->slug);
+        return StoreDomain::route('store.show', $this->slug);
     }
 }

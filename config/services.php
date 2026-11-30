@@ -36,6 +36,13 @@ return [
     ],
 
     // ربط المتاجر الإلكترونية: بيانات التطبيق من لوحة الشركاء (partners.zid.sa، وportal.salla.partners)
+    // رسائل رمز دخول عميل المتجر (App\Support\Sms): log | taqnyat | unifonic
+    'sms' => [
+        'driver' => env('SMS_DRIVER', 'log'),
+        'key' => env('SMS_KEY'),
+        'sender' => env('SMS_SENDER'),
+    ],
+
     'zid' => [
         'client_id' => env('ZID_CLIENT_ID'),
         'client_secret' => env('ZID_CLIENT_SECRET'),

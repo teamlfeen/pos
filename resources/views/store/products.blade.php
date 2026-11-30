@@ -1,0 +1,39 @@
+@extends('store.layout')
+@php
+    $current = $cats->firstWhere('cat', $cat);
+    $heading = $q ? 'نتائج البحث عن «'.$q.'»' : ($current['name'] ?? 'كل المنتجات');
+@endphp
+@section('title', $heading.' — '.$store->name)
+
+@section('content')
+    <nav class="mb-3 text-xs text-slate-500" aria-label="مسار التنقل"><a href="{{ $store->url() }}" class="hover:underline">الرئيسية</a> / <span>{{ $heading }}</span></nav>
+    <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h1 class="text-2xl font-bold">{{ $heading }}</h1>
+            <p class="mt-1 text-sm text-slate-500 tabular-nums">{{ $page->total() }} منتج</p>
+        </div>
+        <form method="get" class="flex flex-wrap items-center gap-2" data-filters>
+            <input name="q" value="{{ $q }}" class="input !w-48 md:hidden" placeholder="ابحث…" aria-label="بحث">
+            @if ($cat)<input type="hidden" name="c" value="{{ $cat }}">@endif
+            <label class="sr-only" for="sort">الترتيب</label>
+            <select id="sort" name="sort" class="input !w-auto" onchange="this.form.submit()">
+                <option value="name" @selected($sort === 'name')>الترتيب: الاسم</option>
+                <option value="new" @selected($sort === 'new')>الأحدث</option>
+                <option value="price_asc" @selected($sort === 'price_asc')>السعر: من الأقل</option>
+                <option value="price_desc" @selected($sort === 'price_desc')>السعر: من الأعلى</option>
+            </select>
+        </form>
+    </div>
+
+    @if ($page->isEmpty())
+        <div class="card py-10 text-center">
+            <div class="text-lg font-bold">لا توجد منتجات تطابق البحث</div>
+            <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="btn btn-ghost mt-4">عرض كل المنتجات</a>
+        </div>
+    @else
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            @foreach ($page as $t)@include('store.card', ['t' => $t])@endforeach
+        </div>
+        <div class="mt-6">{{ $page->onEachSide(1)->links() }}</div>
+    @endif
+@endsection

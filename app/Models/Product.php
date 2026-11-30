@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Services\PriceLists;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product extends Model
@@ -58,6 +60,8 @@ class Product extends Model
             'variant_options' => 'array',
             'variant_values' => 'array',
             'menu_tags' => 'array',
+            'specs' => 'array',
+            'gallery' => 'array',
         ];
     }
 
@@ -118,17 +122,17 @@ class Product extends Model
     }
 
     /** سعر الجملة: سطر الصنف (الوحدة الأساسية، من أول كمية) في قائمة «الجملة» للمنشأة */
-    public function wholesaleItem(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function wholesaleItem(): HasOne
     {
         return $this->hasOne(PriceListItem::class)->whereNull('product_unit_id')->where('min_quantity', '<=', 1)
-            ->whereIn('price_list_id', PriceList::where('code', \App\Services\PriceLists::WHOLESALE)->select('id'));
+            ->whereIn('price_list_id', PriceList::where('code', PriceLists::WHOLESALE)->select('id'));
     }
 
     /** سعر الأونلاين: سطر الصنف في قائمة «سعر الأونلاين» التي يبيع بها المتجر الإلكتروني */
-    public function onlineItem(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function onlineItem(): HasOne
     {
         return $this->hasOne(PriceListItem::class)->whereNull('product_unit_id')->where('min_quantity', '<=', 1)
-            ->whereIn('price_list_id', PriceList::where('code', \App\Services\PriceLists::ONLINE)->select('id'));
+            ->whereIn('price_list_id', PriceList::where('code', PriceLists::ONLINE)->select('id'));
     }
 
     /** سعر البيع: سعر الفرع للوحدة (لو الصنف يختلف سعره بين الفروع) ← سعر الوحدة ← المعامل × سعر الأساس */
@@ -156,6 +160,9 @@ class Product extends Model
             'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'has_units' => $this->units->isNotEmpty(),
             'menu_tags' => $this->menu_tags ?? [],
+            'specs' => $this->specsText(),
+            'gallery' => $this->galleryItems(),
+            'gallery_url' => $this->id ? route('products.gallery.store', $this) : null,
             'wholesale_price' => $this->wholesaleItem?->price,
             'online_price' => $this->onlineItem?->price,
             'units' => $this->units->values()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $u->price, 'cost' => $u->cost !== null ? (float) $u->cost : null, 'barcode' => $u->barcode, 'is_default_purchase' => $u->is_default_purchase]),
@@ -166,7 +173,7 @@ class Product extends Model
     }
 
     /** المورد اللي ينطلب منه الصنف (الطلبيات الذكية، والافتراضي آخر مورد) */
-    public function preferredSupplier(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function preferredSupplier(): BelongsTo
     {
         return $this->belongsTo(Party::class, 'preferred_supplier_id');
     }
@@ -220,6 +227,49 @@ class Product extends Model
         $path = $this->image_path ?: ($this->parent_id ? $this->parent?->image_path : null);
 
         return $path ? route('products.image', basename($path)) : null;
+    }
+
+    /** صور صفحة المنتج: الرئيسية ثم المعرض (المتغير بلا معرض يأخذ معرض الأب) */
+    public function galleryUrls(): array
+    {
+        $extra = $this->gallery ?: ($this->parent_id ? (array) ($this->parent?->gallery ?? []) : []);
+
+        return array_values(array_filter([$this->imageUrl(), ...array_map(fn ($p) => route('products.image', basename($p)), $extra)]));
+    }
+
+    /** صور المعرض لنافذة الصنف: [{file, url}] */
+    public function galleryItems(): array
+    {
+        return array_map(fn ($p) => ['file' => basename($p), 'url' => route('products.thumb', basename($p))], array_values((array) ($this->gallery ?? [])));
+    }
+
+    /** المسار على القرص لملف صورة باسمه (الرئيسية أو من المعرض) */
+    public function imagePathFor(string $file): ?string
+    {
+        foreach ([$this->image_path, ...(array) ($this->gallery ?? [])] as $p) {
+            if ($p && basename($p) === $file) {
+                return $p;
+            }
+        }
+
+        return null;
+    }
+
+    /** المواصفات نصًّا للنافذة: سطر لكل «الاسم: القيمة» */
+    public function specsText(): string
+    {
+        return collect($this->specs ?? [])->map(fn ($s) => $s['label'].': '.$s['value'])->join("\n");
+    }
+
+    public static function parseSpecs(?string $text): ?array
+    {
+        $rows = collect(preg_split('/\R/u', (string) $text))->map(function ($line) {
+            $parts = preg_split('/\s*[:：]\s*/u', trim($line), 2);
+
+            return count($parts) === 2 && $parts[0] !== '' && $parts[1] !== '' ? ['label' => mb_substr($parts[0], 0, 60), 'value' => mb_substr($parts[1], 0, 200)] : null;
+        })->filter()->take(30)->values()->all();
+
+        return $rows ?: null;
     }
 
     /** رابط المصغرة (400 بكسل) للبطاقات */

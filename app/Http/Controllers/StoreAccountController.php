@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\OnlineStore;
+use App\Services\StoreCustomers;
+use App\Support\Sms;
+use App\Support\StoreDomain;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+/** دخول عميل المتجر برقم الجوال ورمز التحقق، وتسجيل اسمه أول مرة */
+class StoreAccountController extends Controller
+{
+    public function login(Request $request, string $slug): View|RedirectResponse
+    {
+        $store = $this->store($slug);
+        $next = $this->next($store, $request->query('next'));
+        if (StoreCustomers::current($store->establishment_id)) {
+            return redirect($next);
+        }
+
+        return view('store.login', ['store' => $store, 'est' => $store->establishment, 'next' => $next, 'enabled' => StoreCustomers::enabled(),
+            'customer' => null, 'cats' => collect(), 'products' => [], 'loginOn' => StoreCustomers::enabled(), 'checkout' => $request->query('next') === 'checkout']);
+    }
+
+    public function sendCode(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        abort_unless(StoreCustomers::enabled(), 404);
+        $data = $request->validate(['phone' => ['required', 'string', 'max:20']]);
+        $sent = StoreCustomers::sendCode($store, $data['phone'], $request->ip());
+
+        return response()->json(['phone' => $sent['phone'], 'resend' => StoreCustomers::RESEND_SECONDS] + (Sms::exposesCode() ? ['debug_code' => $sent['code']] : []));
+    }
+
+    public function verify(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['phone' => ['required', 'string', 'max:20'], 'code' => ['required', 'digits:4']], ['code.digits' => __('الرمز 4 أرقام.')]);
+        $party = StoreCustomers::verify($store, $data['phone'], $data['code']);
+        if (! $party) {
+            return response()->json(['need_name' => true]);
+        }
+        StoreCustomers::login($store->establishment_id, $party);
+
+        return response()->json(['ok' => true, 'name' => $party->name]);
+    }
+
+    public function register(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['name' => ['required', 'string', 'min:2', 'max:120']]);
+        $party = StoreCustomers::register($store, $data['name']);
+        StoreCustomers::login($store->establishment_id, $party);
+
+        return response()->json(['ok' => true, 'name' => $party->name]);
+    }
+
+    public function logout(string $slug): RedirectResponse
+    {
+        $store = $this->store($slug);
+        StoreCustomers::logout($store->establishment_id);
+
+        return redirect($store->url())->with('status', __('سجّلت الخروج.'));
+    }
+
+    private function store(string $slug): OnlineStore
+    {
+        return OnlineStore::with('establishment', 'branch')->where('slug', $slug)->firstOrFail();
+    }
+
+    /** وجهة ما بعد الدخول: إتمام الطلب أو طلباتي أو الرئيسية (لا روابط خارجية) */
+    private function next(OnlineStore $store, ?string $next): string
+    {
+        return match ($next) {
+            'checkout' => StoreDomain::route('store.checkout', $store->slug),
+            'orders' => StoreDomain::route('store.orders', $store->slug),
+            default => $store->url(),
+        };
+    }
+}

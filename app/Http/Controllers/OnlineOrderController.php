@@ -14,9 +14,12 @@ use App\Models\PaymentTerminal;
 use App\Models\User;
 use App\Services\OnlineOrderService;
 use App\Support\Barcode;
+use App\Support\ProductImage;
+use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -65,7 +68,7 @@ class OnlineOrderController extends Controller
             'drivers' => $order->fulfilment === 'delivery' ? OnlineOrderService::drivers($order->establishment_id, (int) $order->branch_id) : collect(),
             'terminals' => PaymentTerminal::where('branch_id', $order->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->get(['id', 'public_id', 'name', 'terminal_id']),
             'registers' => CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'public_id', 'name']),
-            'trackQr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('store.track', $order->public_token), 140),
+            'trackQr' => Barcode::qrDataUri(StoreDomain::route('store.track', $order->public_token), 140),
         ]);
     }
 
@@ -192,7 +195,7 @@ class OnlineOrderController extends Controller
             'min_order' => ['nullable', 'numeric', 'min:0'],
             'prep_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
         ], ['slug.regex' => __('الرابط حروف إنجليزية صغيرة وأرقام وشرطة فقط.')]);
-        $data += ['is_active' => $request->boolean('is_active'), 'pickup' => $request->boolean('pickup'), 'delivery' => $request->boolean('delivery')];
+        $data += ['is_active' => $request->boolean('is_active'), 'pickup' => $request->boolean('pickup'), 'delivery' => $request->boolean('delivery'), 'require_login' => $request->boolean('require_login')];
         if (! $data['pickup'] && ! $data['delivery']) {
             return back()->withErrors(['pickup' => __('فعّل الاستلام أو التوصيل على الأقل.')])->withInput();
         }
@@ -205,6 +208,66 @@ class OnlineOrderController extends Controller
         $store ? $store->update($data) : OnlineStore::create($data + ['establishment_id' => $est->id]);
 
         return redirect()->route('online-stores.index')->with('status', __('تم حفظ المتجر.'));
+    }
+
+    /** تصميم رئيسية المتجر: ترتيب الأقسام وإظهارها وعناوينها، وشريط الإعلان، والبنرات، والأصناف المميزة */
+    public function design(Request $request, OnlineStore $store): View
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        $products = OnlineOrderService::catalogQuery($store)->with('parent:id,name')->orderBy('name')->get(['id', 'name', 'parent_id', 'variant_values']);
+
+        return view('online-store-design', ['store' => $store, 'design' => $store->designed(),
+            'products' => $products->map(fn ($p) => ['id' => $p->id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])]);
+    }
+
+    public function saveDesign(Request $request, OnlineStore $store): RedirectResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        $link = ['nullable', 'string', 'max:300', 'regex:#^(https?://|/)#i'];
+        $data = $request->validate([
+            'sections' => ['required', 'array'],
+            'sections.*.key' => ['required', Rule::in(array_keys(OnlineStore::SECTIONS))],
+            'sections.*.on' => ['nullable', 'boolean'],
+            'sections.*.title' => ['nullable', 'string', 'max:60'],
+            'announcement_text' => ['nullable', 'string', 'max:160'],
+            'announcement_link' => $link,
+            'banners' => ['nullable', 'array', 'max:'.OnlineStore::MAX_BANNERS],
+            'banners.*.keep' => ['nullable', 'string', 'max:40'],
+            'banners.*.file' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'banners.*.title' => ['nullable', 'string', 'max:80'],
+            'banners.*.subtitle' => ['nullable', 'string', 'max:140'],
+            'banners.*.link' => $link,
+            'banners.*.remove' => ['nullable', 'boolean'],
+            'featured' => ['nullable', 'array', 'max:'.OnlineStore::MAX_FEATURED],
+            'featured.*' => ['integer'],
+        ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.')]);
+
+        $old = collect($store->designed()['banners'])->keyBy(fn ($b) => basename($b['image']));
+        $banners = [];
+        foreach ($data['banners'] ?? [] as $i => $b) {
+            $kept = $old[$b['keep'] ?? ''] ?? null;
+            if (! empty($b['remove'])) {
+                continue;
+            }
+            $file = $request->file("banners.$i.file");
+            $image = $file ? ProductImage::storeBanner($store->establishment_id, $file) : $kept['image'] ?? null;
+            if ($image) {
+                $banners[] = ['image' => $image, 'title' => $b['title'] ?? null, 'subtitle' => $b['subtitle'] ?? null, 'link' => $b['link'] ?? null];
+            }
+        }
+        // الصور التي لم تعد مستعملة تُحذف من القرص
+        $used = array_column($banners, 'image');
+        Storage::disk('local')->delete($old->pluck('image')->reject(fn ($p) => in_array($p, $used, true))->values()->all());
+
+        $ids = OnlineOrderService::catalogQuery($store)->whereIn('id', $data['featured'] ?? [])->pluck('id')->all();
+        $store->update(['design' => [
+            'sections' => collect($data['sections'])->unique('key')->map(fn ($s) => ['key' => $s['key'], 'on' => (bool) ($s['on'] ?? false), 'title' => filled($s['title'] ?? null) ? trim($s['title']) : null])->values()->all(),
+            'announcement' => ['text' => $data['announcement_text'] ?? null, 'link' => $data['announcement_link'] ?? null],
+            'banners' => $banners,
+            'featured' => array_values(array_filter(array_map('intval', $data['featured'] ?? []), fn ($id) => in_array($id, $ids, true))),
+        ]]);
+
+        return redirect()->route('online-stores.design', $store)->with('status', __('تم حفظ تصميم المتجر.'));
     }
 
     /** منطقة توصيل: رسومها وحدها الأدنى ومجاني فوق ومدتها (الفاضي = شروط المتجر) */

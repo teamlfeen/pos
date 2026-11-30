@@ -9,8 +9,13 @@ use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\OnlineOrderService;
+use App\Services\PriceLists;
+use App\Services\Reservations;
+use App\Support\Alerts;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -30,10 +35,10 @@ class OnlineOrdersTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class); // حد الطلبات (6 بالدقيقة) يتجرب في test_order_is_throttled
+        $this->withoutMiddleware(ThrottleRequests::class); // حد الطلبات (6 بالدقيقة) يتجرب في test_order_is_throttled
         $this->owner = User::where('email', 'admin@sabeel.test')->first();
         $this->register = CashRegister::whereHas('openSession')->firstOrFail();
-        $this->store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+        $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
             'slug' => 'test-shop', 'name' => 'متجر التجربة', 'is_active' => true, 'pickup' => true, 'delivery' => true]);
         $this->product = Product::where('type', 'stock')->where('track_serials', false)->where('track_batches', false)->where('has_variants', false)->whereNull('parent_id')
             ->whereIn('id', DB::table('stock_levels')->where('location_id', $this->store->location_id)->pluck('product_id'))->firstOrFail();
@@ -63,7 +68,7 @@ class OnlineOrdersTest extends TestCase
 
     public function test_store_sells_at_the_online_price_and_the_shop_keeps_its_own_price(): void
     {
-        \App\Services\PriceLists::setOnline($this->product, 45);
+        PriceLists::setOnline($this->product, 45);
 
         $page = $this->get(route('store.show', $this->store->slug))->assertOk();
         $this->assertSame(45.0, (float) collect($page->viewData('products'))->firstWhere('id', $this->product->id)['price']);
@@ -73,7 +78,7 @@ class OnlineOrdersTest extends TestCase
         $this->assertEquals(90, $order->total);
 
         // الصنف بلا سعر أونلاين يُباع بسعر المحل
-        \App\Services\PriceLists::setOnline($this->product, null);
+        PriceLists::setOnline($this->product, null);
         $this->assertEquals(80, $this->postJson(route('store.quote', $this->store->slug), ['items' => $item, 'fulfilment' => 'pickup'])->json('subtotal'));
     }
 
@@ -157,7 +162,7 @@ class OnlineOrdersTest extends TestCase
         $fresh = $order->fresh();
         $this->assertSame('completed', $fresh->status);
         $this->assertSame($invoice->id, $fresh->invoice_id);
-        $this->assertSame([], \App\Services\Reservations::reserved($this->store->location_id));
+        $this->assertSame([], Reservations::reserved($this->store->location_id));
 
         // مرة ثانية ما تتفوتر
         $this->actingAs($this->owner)->postJson(route('online-orders.invoice', $order), ['cash_register_id' => $this->register->id, 'payments' => [['method' => 'cash', 'amount' => 100]]])->assertUnprocessable();
@@ -185,7 +190,7 @@ class OnlineOrdersTest extends TestCase
 
     public function test_order_is_throttled(): void
     {
-        $this->withMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->withMiddleware(ThrottleRequests::class);
         foreach (range(1, 6) as $i) {
             $this->order(2, ['phone' => '12'])->assertUnprocessable();
         }
@@ -211,7 +216,7 @@ class OnlineOrdersTest extends TestCase
         $this->actingAs($this->owner)->get(route('online-orders.index'))->assertOk()->assertSee($order->number);
         $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('قبول وبدء التجهيز');
         $this->actingAs($this->owner)->get(route('dashboard'))->assertOk();
-        $this->assertContains('online_new', array_column(\App\Support\Alerts::for($this->owner), 'key'));
+        $this->assertContains('online_new', array_column(Alerts::for($this->owner), 'key'));
         // نقطة البيع تسحب الطلبات المفتوحة مع ping (تنبيه بدون إعادة تحميل)
         $this->actingAs($this->owner)->getJson(route('pos.ping', ['register' => $this->register->id]))->assertOk()
             ->assertJsonPath('online.0.number', $order->number)->assertJsonPath('online.0.key', 'w'.$order->id)->assertJsonPath('online.0.status_label', 'جديد');
@@ -239,7 +244,8 @@ class OnlineOrdersTest extends TestCase
         [$north, $near] = [$this->store->zones()->where('name', 'شمال الرياض')->first(), $this->store->zones()->where('name', 'الحي القريب')->first()];
         auth()->logout();
 
-        $this->get(route('store.show', $this->store->slug))->assertOk()->assertSee('شمال الرياض')->assertSee('مجاني لبعض المناطق');
+        $this->get(route('store.show', $this->store->slug))->assertOk()->assertSee('مجاني لبعض المناطق');
+        $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertSee('شمال الرياض');
         $item = fn ($q) => [['product_id' => $this->product->id, 'quantity' => $q]];
         // بدون منطقة: الرسوم ما تنحسب والإرسال يطلب المنطقة
         $q = $this->postJson(route('store.quote', $this->store->slug), ['items' => $item(2), 'fulfilment' => 'delivery'])->assertOk();
@@ -269,7 +275,7 @@ class OnlineOrdersTest extends TestCase
 
         // الفاتورة فيها رسوم المنطقة
         $this->actingAs($this->owner);
-        $invoice = app(\App\Services\OnlineOrderService::class)->invoice($order, $this->register, [['method' => 'cash', 'amount' => 145]], $this->owner);
+        $invoice = app(OnlineOrderService::class)->invoice($order, $this->register, [['method' => 'cash', 'amount' => 145]], $this->owner);
         $this->assertEquals(145, $invoice->total);
         $this->assertStringContainsString('شمال الرياض', $invoice->notes);
 

@@ -33,6 +33,53 @@ class ProductImage
         return $path;
     }
 
+    public const MAX_GALLERY = 8;
+
+    /** صورة إضافية في معرض صفحة المنتج بالمتجر */
+    public static function addToGallery(Product $product, UploadedFile $file): string
+    {
+        $gallery = (array) ($product->gallery ?? []);
+        if (count($gallery) >= self::MAX_GALLERY) {
+            throw ValidationException::withMessages(['image' => __('الحد :n صور إضافية للصنف.', ['n' => self::MAX_GALLERY])]);
+        }
+        $path = 'product-images/'.$product->establishment_id.'/'.$product->id.'-'.Str::lower(Str::random(10)).'.webp';
+        Storage::disk('local')->put($path, self::encode($file, self::MAX));
+        $product->forceFill(['gallery' => [...$gallery, $path]])->save();
+
+        return $path;
+    }
+
+    public static function removeFromGallery(Product $product, string $file): void
+    {
+        $gallery = collect($product->gallery ?? []);
+        $path = $gallery->first(fn ($p) => basename($p) === $file);
+        if ($path) {
+            Storage::disk('local')->delete([$path, dirname($path).'/thumbs/'.basename($path)]);
+            $product->forceFill(['gallery' => $gallery->reject(fn ($p) => $p === $path)->values()->all() ?: null])->save();
+        }
+    }
+
+    /** بنر رئيسية المتجر (عرض حتى 1600 بكسل) */
+    public static function storeBanner(int $establishmentId, UploadedFile $file): string
+    {
+        $path = 'store-banners/'.$establishmentId.'/'.Str::lower(Str::random(16)).'.webp';
+        Storage::disk('local')->put($path, self::encode($file, 1600));
+
+        return $path;
+    }
+
+    private static function encode(UploadedFile $file, int $max): string
+    {
+        $src = @imagecreatefromstring((string) file_get_contents($file->getRealPath()));
+        if (! $src) {
+            throw ValidationException::withMessages(['image' => __('الملف ليس صورة صالحة (JPG أو PNG أو WebP).')]);
+        }
+        $bytes = self::webp($src, $max);
+        imagedestroy($src);
+
+        return $bytes;
+    }
+
     /** مسار المصغرة (تُولَّد من الأصلية عند أول طلب وتُحفظ بجانبها، وتُحذف معها) */
     public static function thumb(string $path): ?string
     {

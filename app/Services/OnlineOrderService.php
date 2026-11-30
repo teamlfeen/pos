@@ -31,7 +31,8 @@ class OnlineOrderService
     public function __construct(private readonly SaleService $sales) {}
 
     /** @param array{name:string, phone:string, fulfilment:string, address?:?string, notes?:?string, items:list<array{product_id:int, quantity:float}>} $data */
-    public function place(OnlineStore $store, array $data): OnlineOrder
+    /** $customer = عميل المتجر المسجّل (حسابه بجواله المتحقق منه)، وإلا يُربط بالجوال أو يُنشأ */
+    public function place(OnlineStore $store, array $data, ?Party $customer = null): OnlineOrder
     {
         $store->loadMissing('establishment', 'branch');
         $est = $store->establishment;
@@ -75,7 +76,7 @@ class OnlineOrderService
             throw ValidationException::withMessages(['items' => __('بعض الأصناف لم تعد متاحة — حدّث الصفحة.')]);
         }
 
-        $party = Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first();
+        $party = $customer ?? Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first();
         $code = Promotions::normalize($data['promo_code'] ?? null);
         if ($code && ($err = Promotions::byCode($est->id, (int) $store->branch_id, $code)[1])) {
             throw ValidationException::withMessages(['promo_code' => $err]);

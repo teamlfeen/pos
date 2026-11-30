@@ -141,6 +141,18 @@
             </fieldset>
             <div><label class="label" for="p-cal">{{ __('السعرات الحرارية') }}</label><input id="p-cal" name="calories" type="number" min="0" max="9999" step="1" class="input" dir="ltr" placeholder="{{ __('مثال: 450') }}"></div>
         @endif
+        @if ($storeOn)
+            <div class="fd-sec">{{ __('المتجر الإلكتروني') }}</div>
+            <input type="hidden" name="store_form" value="1">
+            <div class="sm:col-span-2"><label class="label" for="p-specs">{{ __('المواصفات') }} <span class="text-xs font-normal text-slate-400">({{ __('سطر لكل مواصفة: الاسم: القيمة') }})</span></label><textarea id="p-specs" name="specs" rows="4" class="input" maxlength="6000" dir="auto" placeholder="{{ __('الحجم: 100 مل') }}&#10;{{ __('بلد الصنع: فرنسا') }}"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('تظهر جدولًا في صفحة المنتج بالمتجر مع الماركة والرمز والوحدة') }}</p></div>
+            <div class="sm:col-span-2" id="galleryBox">
+                <div class="label">{{ __('صور إضافية لصفحة المنتج') }}</div>
+                <p class="text-xs text-slate-500" data-new-only>{{ __('احفظ الصنف أولًا ثم أضف الصور من «تعديل».') }}</p>
+                <div class="flex flex-wrap gap-2" id="galleryList"></div>
+                <label class="btn btn-ghost mt-2 !py-1.5 text-sm" id="galleryAdd">+ {{ __('إضافة صورة') }}<input type="file" accept="image/*" class="sr-only" onchange="galleryUpload(this)"></label>
+                <p class="mt-1 text-xs text-slate-500">{{ __('حتى :n صور، تظهر بعد الصورة الرئيسية في معرض صفحة المنتج.', ['n' => \App\Support\ProductImage::MAX_GALLERY]) }}</p>
+            </div>
+        @endif
         <div class="fd-sec">{{ __('الوحدات والفروع والضمان') }}</div>
         <fieldset class="sm:col-span-2 min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
             <legend class="px-1 text-sm font-semibold">{{ __('الوحدات') }}</legend>
@@ -223,9 +235,26 @@
             document.getElementById('bundleCost').textContent = t.toFixed(2);
         }
         function syncBundle(f) { if (f.type.value === 'bundle' && !document.querySelector('#bundleRows > div')) addBundleRow(); }
+        // معرض صور المتجر: يُرفع مباشرة على الصنف المحفوظ
+        let galleryUrl = null;
+        function renderGallery(items) {
+            const list = document.getElementById('galleryList');
+            if (!list) return;
+            list.innerHTML = (items || []).map(g => `<div class="relative"><img src="${g.url}" alt="" class="h-16 w-16 rounded-lg border border-slate-200 bg-white object-contain dark:border-slate-700"><button type="button" class="absolute -top-1.5 -end-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-xs text-white dark:bg-white dark:text-slate-900" data-file="${g.file}" onclick="galleryRemove(this)" aria-label="${__('حذف')}">✕</button></div>`).join('');
+            document.getElementById('galleryAdd').classList.toggle('hidden', !galleryUrl);
+        }
+        async function galleryCall(url, method, body) {
+            const res = await fetch(url, {method, body, headers: {Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}});
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) return window.toast(Object.values(data.errors || {}).flat()[0] || data.message || __('تعذر الحفظ'), 'error');
+            renderGallery(data.gallery);
+        }
+        function galleryUpload(input) { const fd = new FormData(); fd.append('image', input.files[0]); input.value = ''; galleryCall(galleryUrl, 'POST', fd); }
+        function galleryRemove(b) { galleryCall(galleryUrl + '/' + b.dataset.file, 'DELETE'); }
         function openProduct(values, action = null) {
             if (!action && !values.type) values = {...values, type: @js($defaultType)};
             openForm('dlg-product', values, action);
+            galleryUrl = action ? (values.gallery_url || null) : null; renderGallery(action ? values.gallery : []);
             const f = pf();
             f.has_units[1].checked = !!values.has_units; f.branch_pricing[1].checked = !!values.branch_pricing;
             document.getElementById('unitRows').innerHTML = ''; unitN = 0; bpValues = {};
