@@ -3,7 +3,6 @@
     $isOwner = auth()->user()->isOwner();
     $act = $branch->activity;
     $tabs = [
-        'basic' => [__('البيانات الأساسية'), null],
         'departments' => [__('الأقسام'), $branch->departments->count()],
         'documents' => [__('الوثائق'), $documents->count()],
         'registers' => [__('الصناديق والأجهزة'), $branch->cashRegisters->count() + $branch->paymentTerminals->count()],
@@ -11,30 +10,30 @@
         'staff' => [__('الموظفون'), $staff->count()],
     ];
     $docAlerts = $documents->filter(fn ($d) => in_array($d->state()[0], ['expired', 'soon'], true))->count();
-    $row = fn ($label, $value) => '<div class="flex justify-between gap-3 py-1.5"><dt class="text-slate-500">'.e($label).'</dt><dd class="text-end font-medium">'.$value.'</dd></div>';
+    $ownAddress = $branch->hasOwnAddress();
+    $address = \App\Models\Branch::addressLine($ownAddress ? (array) $branch->address : (array) ($est->address ?? []));
+    $cell = fn ($label, $value, $wide = false) => '<div class="min-w-0 bg-white px-3 py-2.5 dark:bg-slate-900'.($wide ? ' col-span-full' : '').'"><dt class="text-xs text-slate-500">'.e($label).'</dt><dd class="mt-0.5 break-words text-sm font-semibold">'.$value.'</dd></div>';
     $empty = fn ($text) => '<p class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">'.e($text).'</p>';
 @endphp
-<x-peek :title="$branch->name" :subtitle="collect([$branch->code, $act ? $act->categoryLabel().' › '.$act->name : __('بدون نشاط')])->join(' · ')"
-        :badge="$branch->is_active ? __('يعمل') : __('موقوف')" :tone="$branch->is_active ? 'good' : 'bad'">
+<x-peek :title="$branch->name" :badge="$branch->is_active ? __('يعمل') : __('موقوف')" :tone="$branch->is_active ? 'good' : 'bad'">
+    <section aria-label="{{ __('البيانات الأساسية') }}">
+        <dl class="grid grid-cols-2 gap-px sm:grid-cols-4 overflow-hidden rounded-xl border border-slate-200 bg-slate-200 dark:border-slate-800 dark:bg-slate-800">
+            {!! $cell(__('رمز الفرع'), '<span class="font-mono" dir="ltr">'.e($branch->code).'</span>') !!}
+            {!! $cell(__('الهاتف'), $branch->phone ? '<span dir="ltr">'.e($branch->phone).'</span>' : '<span class="font-normal text-slate-400">—</span>') !!}
+            {!! $cell(__('فئة النشاط'), e($act?->categoryLabel() ?? '—')) !!}
+            {!! $cell(__('النشاط'), $act ? e($act->name) : '<span class="font-normal text-slate-400">'.e(__('بدون نشاط')).'</span>') !!}
+            {!! $cell(__('العنوان الوطني'), ($address !== '' ? e($address) : '<span class="font-normal text-slate-400">'.e(__('لم يُكتب بعد')).'</span>')
+                .($ownAddress ? '' : '<span class="ms-1 text-xs font-normal text-slate-500">('.e(__('عنوان المنشأة')).')</span>')
+                .(filled($branch->address['note'] ?? null) ? '<span class="mt-0.5 block text-xs font-normal text-slate-500">'.e($branch->address['note']).'</span>' : ''), true) !!}
+        </dl>
+    </section>
+
     <div data-btabs data-branch-peek="{{ route('branches.show', $branch, false) }}">
-        <div class="tabs -mx-5 -mt-4 mb-4 px-5" role="tablist" aria-label="{{ __('أقسام الفرع') }}">
+        <div class="tabs -mx-5 mb-4 px-5" role="tablist" aria-label="{{ __('أقسام الفرع') }}">
             @foreach ($tabs as $key => [$label, $count])
                 <button type="button" role="tab" class="tab whitespace-nowrap" data-btab="{{ $key }}">{{ $label }}@if ($count !== null) <span @class(['tab-count', '!bg-rose-600 !text-white' => $key === 'documents' && $docAlerts])>{{ $key === 'documents' && $docAlerts ? $docAlerts : $count }}</span>@endif</button>
             @endforeach
         </div>
-
-        <section data-bpanel="basic" role="tabpanel">
-            <dl class="divide-y divide-slate-100 text-sm dark:divide-slate-800">
-                {!! $row(__('اسم الفرع'), e($branch->name)) !!}
-                {!! $row(__('رمز الفرع'), '<span class="font-mono" dir="ltr">'.e($branch->code).'</span>') !!}
-                {!! $row(__('فئة النشاط'), e($act?->categoryLabel() ?? '—')) !!}
-                {!! $row(__('النشاط'), e($act ? $act->name : __('بدون نشاط'))) !!}
-                {!! $row(__('الهاتف'), $branch->phone ? '<span dir="ltr">'.e($branch->phone).'</span>' : '—') !!}
-                {!! $row(__('العنوان الوطني'), e($branch->hasOwnAddress() ? \App\Models\Branch::addressLine((array) $branch->address) : __('عنوان المنشأة'))) !!}
-                @if (filled($branch->address['note'] ?? null)){!! $row(__('وصف العنوان'), e($branch->address['note'])) !!}@endif
-                {!! $row(__('الحالة'), e($branch->is_active ? __('يعمل') : __('موقوف'))) !!}
-            </dl>
-        </section>
 
         <section data-bpanel="departments" role="tabpanel" hidden>
             <div class="mb-3 flex items-center justify-between gap-2">

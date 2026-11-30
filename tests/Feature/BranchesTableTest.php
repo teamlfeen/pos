@@ -53,10 +53,11 @@ class BranchesTableTest extends TestCase
         $this->actingAs($this->owner);
         $main = $this->main->load('locations', 'departments', 'cashRegisters');
         $res = $this->get(route('branches.show', $main), ['X-Peek' => '1'])->assertOk()
-            ->assertSeeInOrder(['البيانات الأساسية', 'الأقسام', 'الوثائق', 'الصناديق والأجهزة', 'المواقع والمخازن', 'الموظفون'])
-            ->assertSee('data-branch-peek', false)->assertSee($main->code)
+            // البيانات الأساسية فوق التبويبات لا تبويبًا بينها
+            ->assertSeeInOrder(['رمز الفرع', $main->code, 'فئة النشاط', $main->activity->categoryLabel(), 'النشاط', $main->activity->name, 'العنوان الوطني', 'data-branch-peek'], false)
+            ->assertDontSee('data-btab="basic"', false)
+            ->assertSeeInOrder(['الأقسام', 'الوثائق', 'الصناديق والأجهزة', 'المواقع والمخازن', 'الموظفون'])
             ->assertSee($main->locations->first()->name)->assertSee($main->cashRegisters->first()->name)
-            ->assertSee($main->activity->categoryLabel().' › '.$main->activity->name)
             ->assertSee('تعديل الفرع');
         $this->assertStringNotContainsString('<html', $res->getContent()); // جزء النافذة فقط
 
