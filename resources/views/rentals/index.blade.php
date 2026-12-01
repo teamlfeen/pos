@@ -130,7 +130,7 @@
             row.className = 'rounded-xl border border-slate-200 p-2 dark:border-slate-800';
             row.innerHTML = `<div class="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_5rem_9.5rem_1.5rem]">
                 <select name="lines[${i}][item_id]" class="input max-sm:col-span-2" aria-label="${__('المعدة')}" data-item required><option value="">${__('اختر المعدة')}</option>${rcItems.map((it) => `<option value="${it.id}" ${+v.item_id === it.id ? 'selected' : ''}>${rcEsc(it.name)}${it.category ? ' · ' + rcEsc(it.category) : ''}</option>`).join('')}</select>
-                <select name="lines[${i}][unit_id]" class="input" aria-label="${__('القطعة')}" data-unit hidden><option value="">${__('تلقائي')}</option></select>
+                <select name="lines[${i}][unit_id]" class="input invisible" aria-label="${__('القطعة')}" data-unit disabled><option value="">${__('تلقائي')}</option></select>
                 <input name="lines[${i}][quantity]" type="number" min="1" value="${+v.quantity || 1}" class="input tabular-nums" dir="ltr" aria-label="${__('الكمية')}" data-qty>
                 <select name="lines[${i}][period]" class="input" aria-label="${__('التسعير')}" data-period><option value="auto">${__('أوفر سعر')}</option></select>
                 <button type="button" class="text-slate-400 hover:text-rose-600 max-sm:justify-self-end" aria-label="${__('حذف')}" onclick="this.closest('[data-line]').remove(); rcRefresh()">✕</button>
@@ -145,7 +145,8 @@
         function rcSetup(row, v = {}) {
             const it = rcItems.find((x) => x.id === +row.querySelector('[data-item]').value), per = row.querySelector('[data-period]'), unit = row.querySelector('[data-unit]');
             per.innerHTML = `<option value="auto">${__('أوفر سعر')}</option>` + Object.entries(it?.rates || {}).map(([k, r]) => `<option value="${k}" ${v.period === k ? 'selected' : ''}>${rcEsc(rcPeriods[k])} · ${rcMoney(r)}</option>`).join('');
-            unit.hidden = !it?.serial; unit.disabled = !it?.serial;
+            // الخلية تبقى في الشبكة (invisible) حتى لا تنزاح الأعمدة
+            unit.classList.toggle('invisible', !it?.serial); unit.disabled = !it?.serial;
         }
         function rcRefresh() {
             let rent = 0, dep = 0;
@@ -167,12 +168,12 @@
             if (row.dataset.req !== token) return;
             const d = await res.json().catch(() => ({}));
             if (!res.ok) { note.textContent = d.error || d.message || __('تعذّر حساب السعر.'); note.className = 'text-rose-600'; out.textContent = ''; rcRefresh(); return; }
-            if (!unit.hidden) {
+            if (!unit.disabled) {
                 const keep = unit.value;
                 unit.innerHTML = `<option value="">${__('تلقائي')}</option>` + d.units.map((u) => `<option value="${u.id}">${rcEsc(u.serial)}</option>`).join('');
                 unit.value = d.units.some((u) => String(u.id) === keep) ? keep : '';
-                qty.hidden = !!unit.value; qty.disabled = !!unit.value;
-            } else { qty.hidden = false; qty.disabled = false; }
+                qty.classList.toggle("invisible", !!unit.value); qty.disabled = !!unit.value;
+            } else { qty.classList.remove("invisible"); qty.disabled = false; }
             const n = unit.value ? 1 : Math.max(1, +qty.value || 1), short = n > d.available;
             note.className = short ? 'text-rose-600 font-semibold' : 'text-slate-500';
             note.textContent = `${d.breakdown} · ${__('المتاح')} ${d.available}` + (short ? ` — ${__('غير متاح بهذه الكمية')}` : '');
