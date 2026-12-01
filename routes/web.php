@@ -304,6 +304,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::post('/pb/seen', [StorePromoController::class, 'seen'])->middleware('throttle:60,1,store-promo-seen')->name('promo-seen');
         Route::get('/cat-image/{file}', [StorefrontController::class, 'catImage'])->where('file', '[a-z0-9]{16}\.webp')->name('cat-image');
         Route::get('/page/{page}', [StorefrontController::class, 'page'])->where('page', '[a-z0-9-]{1,60}')->name('page');
+        Route::get('/pg/{file}', [StorefrontController::class, 'pageImage'])->where('file', '[a-z0-9]{16}\.webp')->name('page-image');
         Route::get('/login', [StoreAccountController::class, 'login'])->name('login');
         Route::post('/login/code', [StoreAccountController::class, 'sendCode'])->middleware('throttle:5,1,store-code')->name('login.code');
         Route::post('/login/verify', [StoreAccountController::class, 'verify'])->middleware('throttle:10,1,store-verify')->name('login.verify');
@@ -1085,6 +1086,10 @@ Route::middleware('auth')->group(function () {
             Route::post('/online-stores/{store}/pages', 'savePage')->name('online-stores.pages.store');
             Route::put('/online-stores/{store}/pages/{page}', 'savePage')->name('online-stores.pages.update');
             Route::delete('/online-stores/{store}/pages/{page}', 'deletePage')->name('online-stores.pages.destroy');
+            // محرر الصفحات بالأقسام (TAS-2837): المعاينة الفورية ورفع الصور قبل الحفظ
+            Route::get('/online-stores/{store}/pages/{page}/edit', 'editPage')->name('online-stores.pages.edit');
+            Route::post('/online-stores/{store}/pages/preview', 'previewPage')->name('online-stores.pages.preview');
+            Route::post('/online-stores/{store}/pages/image', 'pageImage')->middleware('throttle:30,1')->name('online-stores.pages.image');
             Route::post('/online-stores/{store}/zones', 'saveZone')->name('online-stores.zones.store');
             Route::put('/online-stores/{store}/zones/{zone}', 'saveZone')->name('online-stores.zones.update');
             Route::delete('/online-stores/{store}/zones/{zone}', 'deleteZone')->name('online-stores.zones.destroy');

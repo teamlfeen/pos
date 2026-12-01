@@ -52,6 +52,7 @@
                 <li><a class="hover:underline" href="{{ $home }}">{{ __('الرئيسية') }}</a></li>
                 <li><a class="hover:underline" href="{{ $r('products') }}">{{ __('كل المنتجات') }}</a></li>
                 <li><a class="hover:underline" href="{{ $r('cart') }}">{{ __('السلة') }}</a></li>
+                @foreach ($store->navPages('footer') as $np)<li><a class="hover:underline" href="{{ $np['href'] }}" data-footer-page="{{ $np['slug'] }}">{{ $np['label'] }}</a></li>@endforeach
                 <li><a class="hover:underline" href="{{ $r('favorites') }}">{{ __('المفضلة') }}</a></li>
                 @if ($loginOn || $customer)<li><a class="hover:underline" href="{{ $r('orders') }}" @if (! $customer) data-login="{{ $r('orders') }}" @endif>{{ __('طلباتي') }}</a></li>@endif
             </ul>

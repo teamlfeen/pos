@@ -172,10 +172,10 @@ class StoreFooterCategoriesTest extends TestCase
     {
         $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'pages']))->assertOk()->assertSee('لا توجد صفحات بعد.');
         $this->post(route('online-stores.pages.store', $this->store), ['title' => 'من نحن', 'title_en' => 'About Us', 'body' => "فقرة أولى\n\nفقرة ثانية", 'is_active' => 1])
-            ->assertRedirect(route('online-stores.design', [$this->store, 'tab' => 'pages']));
+            ->assertRedirect(route('online-stores.pages.edit', [$this->store, StorePage::where('slug', 'about-us')->first()])); // الإنشاء يفتح محرر الأقسام (TAS-2837)
         $this->post(route('online-stores.pages.store', $this->store), ['title' => 'من نحن', 'title_en' => 'About Us', 'body' => 'نسخة', 'is_active' => 1]);
         $this->post(route('online-stores.pages.store', $this->store), ['title' => 'الأسئلة الشائعة', 'body' => 'س وج', 'is_active' => 1]);
-        $this->post(route('online-stores.pages.store', $this->store), ['title' => '', 'body' => ''])->assertSessionHasErrors(['title', 'body']);
+        $this->post(route('online-stores.pages.store', $this->store), ['title' => '', 'body' => ''])->assertSessionHasErrors(['title']);
         $slugs = $this->store->pages()->pluck('slug')->all();
         $this->assertSame('about-us', $slugs[0]);
         $this->assertSame('about-us-2', $slugs[1]);

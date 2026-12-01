@@ -122,6 +122,15 @@ class ProductImage
         return $path;
     }
 
+    /** صورة قسم في صفحات المتجر بالأقسام (TAS-2837): حتى 1600 بكسل */
+    public static function storePageImage(int $establishmentId, UploadedFile $file): string
+    {
+        $path = 'store-pages/'.$establishmentId.'/'.Str::lower(Str::random(16)).'.webp';
+        Storage::disk('local')->put($path, self::encode($file, 1600));
+
+        return $path;
+    }
+
     /** صورة العميل مع تقييمه (TAS-2843): حتى 1200 بكسل */
     public static function reviewPhoto(int $establishmentId, UploadedFile $file): string
     {

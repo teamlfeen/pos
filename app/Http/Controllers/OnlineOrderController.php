@@ -1004,20 +1004,34 @@ class OnlineOrderController extends Controller
         ];
     }
 
-    /** صفحات المتجر (TAS-2785): يكتبها التاجر ويربطها من التذييل */
+    /**
+     * صفحات المتجر (TAS-2785) بالأقسام (TAS-2837): الإنشاء من نافذة «+ صفحة» بعنوان وقالب، ثم المحرر يحفظ الأقسام
+     * (blocks نص JSON) وأين تظهر. الحفظ من النافذة القديمة بلا blocks يبقي الأقسام كما هي.
+     */
     public function savePage(Request $request, OnlineStore $store, ?\App\Models\StorePage $page = null): RedirectResponse
     {
         abort_if($store->establishment_id !== $request->user()->establishment_id || ($page && $page->online_store_id !== $store->id), 404);
         $data = $request->validate([
             'title' => ['required', 'string', 'max:120'],
             'title_en' => ['nullable', 'string', 'max:120'],
-            'body' => ['required', 'string', 'max:20000'],
+            'body' => ['nullable', 'string', 'max:20000'],
             'body_en' => ['nullable', 'string', 'max:20000'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
             'is_active' => ['nullable', 'boolean'],
+            'template' => ['nullable', Rule::in(array_keys(\App\Services\StorePageBlocks::TEMPLATES))],
+            'blocks' => ['nullable', 'string', 'max:200000', 'json'],
+            'show_in' => ['nullable', 'array'], 'show_in.*' => [Rule::in(array_keys(\App\Services\StorePageBlocks::SHOW_IN))],
         ]);
         $data['is_active'] = (bool) ($data['is_active'] ?? false);
-        $data['sort'] = (int) ($data['sort'] ?? 0);
+        $data['sort'] = (int) ($data['sort'] ?? ($page->sort ?? $store->pages()->count() + 1));
+        $template = $data['template'] ?? null;
+        unset($data['template']);
+        if ($request->has('blocks')) {
+            $data['blocks'] = \App\Services\StorePageBlocks::normalize(json_decode((string) $request->input('blocks'), true));
+            $data['show_in'] = array_values(array_unique($data['show_in'] ?? [])) ?: null;
+        } else {
+            unset($data['blocks'], $data['show_in']);
+        }
         if (! $page) {
             // الرابط من العنوان الإنجليزي إن وُجد، ثم العربي، ولا يتغير بعد الإنشاء كي لا تنكسر الروابط إليه
             $base = \Illuminate\Support\Str::limit(\Illuminate\Support\Str::slug($data['title_en'] ?? '') ?: \Illuminate\Support\Str::slug($data['title'], '-', 'ar') ?: 'page', 50, '');
@@ -1026,18 +1040,61 @@ class OnlineOrderController extends Controller
                 $slug = $base.'-'.$n;
             }
             $data['slug'] = $slug;
+            // صفحة جديدة بلا نص: تبدأ بأقسام القالب المختار (فارغة = قسم نص واحد)
+            if (blank($data['body'] ?? null) && ! isset($data['blocks'])) {
+                $data['blocks'] = \App\Services\StorePageBlocks::template($template ?? 'blank', $store);
+                $data['template'] = $template ?? 'blank';
+            }
         }
-        $page ? $page->update($data) : $store->pages()->create($data);
+        $page ? $page->update($data) : $page = $store->pages()->create($data);
+        if (isset($data['blocks'])) {
+            \App\Services\StorePageBlocks::pruneImages($store->establishment_id);
+        }
 
-        return redirect()->route('online-stores.design', [$store, 'tab' => 'pages'])->with('status', __('تم حفظ الصفحة.'));
+        // من المحرر يعود إليه، ومن الإنشاء يفتح المحرر مباشرة
+        return $request->has('blocks') || $page->wasRecentlyCreated
+            ? redirect()->route('online-stores.pages.edit', [$store, $page])->with('status', __('تم حفظ الصفحة.'))
+            : redirect()->route('online-stores.design', [$store, 'device' => 'general'])->with('status', __('تم حفظ الصفحة.'));
     }
 
     public function deletePage(Request $request, OnlineStore $store, \App\Models\StorePage $page): RedirectResponse
     {
         abort_if($store->establishment_id !== $request->user()->establishment_id || $page->online_store_id !== $store->id, 404);
         $page->delete();
+        \App\Services\StorePageBlocks::pruneImages($store->establishment_id);
 
-        return redirect()->route('online-stores.design', [$store, 'tab' => 'pages'])->with('status', __('تم حذف الصفحة.'));
+        return redirect()->route('online-stores.design', [$store, 'device' => 'general'])->with('status', __('تم حذف الصفحة.'));
+    }
+
+    /** محرر الصفحة بالأقسام مع المعاينة الفورية (TAS-2837) */
+    public function editPage(Request $request, OnlineStore $store, \App\Models\StorePage $page): View
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id || $page->online_store_id !== $store->id, 404);
+
+        return view('online-store-page-builder', ['store' => $store, 'page' => $page, 'blocks' => $page->sections(),
+            'options' => \App\Services\StorePageBlocks::editorOptions($store)]);
+    }
+
+    /** المعاينة: الصفحة بأقسام المحرر قبل حفظها، بلغة المحرر، داخل إطار المحرر */
+    public function previewPage(Request $request, OnlineStore $store, StorefrontController $front)
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        $request->validate(['blocks' => ['required', 'string', 'max:200000', 'json'], 'title' => ['nullable', 'string', 'max:120'], 'title_en' => ['nullable', 'string', 'max:120'], 'lang' => ['nullable', Rule::in(['ar', 'en'])]]);
+        app()->setLocale($request->input('lang', 'ar'));
+        $page = new \App\Models\StorePage(['title' => $request->input('title') ?: __('صفحة'), 'title_en' => $request->input('title_en'), 'slug' => 'preview',
+            'blocks' => \App\Services\StorePageBlocks::normalize(json_decode((string) $request->input('blocks'), true))]);
+
+        return $front->pageView($store, $page, true);
+    }
+
+    /** صورة قسم: تُرفع فور اختيارها لتظهر في المعاينة، وما لا يُحفظ يُحذف بعد يوم */
+    public function pageImage(Request $request, OnlineStore $store): JsonResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        $request->validate(['image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192']]);
+        $path = ProductImage::storePageImage($store->establishment_id, $request->file('image'));
+
+        return response()->json(['path' => $path, 'url' => \App\Services\StorePageBlocks::imageUrl($store, $path)]);
     }
 
     /** منطقة توصيل: رسومها وحدها الأدنى ومجاني فوق ومدتها (الفاضي = شروط المتجر) */

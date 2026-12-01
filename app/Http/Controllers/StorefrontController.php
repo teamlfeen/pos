@@ -621,7 +621,46 @@ class StorefrontController extends Controller
         $store = $this->store($slug);
         $p = $store->pages()->where('slug', $page)->where('is_active', true)->firstOrFail();
 
-        return view('store.page', $this->shared($store, null) + ['page' => $p]);
+        return $this->pageView($store, $p);
+    }
+
+    /**
+     * الصفحة بأقسامها (TAS-2837)، وتُستعمل للمعاينة الفورية في المحرر بصفحة غير محفوظة.
+     * الكتالوج يُحمَّل فقط حين يكون في الصفحة قسم منتجات.
+     */
+    public function pageView(OnlineStore $store, \App\Models\StorePage $page, bool $preview = false): View
+    {
+        $blocks = $page->sections();
+        $types = array_column($blocks, 'type');
+        $products = in_array('products', $types, true) ? $this->catalog($store) : null;
+        $tiles = $products !== null ? $this->tiles($products) : collect();
+        $best = $products !== null ? $this->bestSellers($store) : [];
+        foreach ($blocks as &$b) {
+            if ($b['type'] === 'products') {
+                $b['tiles'] = (match ($b['source']) {
+                    'newest' => $tiles->sortByDesc('created'),
+                    'category' => $tiles->filter(fn ($t) => $b['category'] && in_array($b['category'], $t['cats'], true)),
+                    'picked' => $tiles->filter(fn ($t) => in_array($t['pid'], $b['products'], true))->sortBy(fn ($t) => array_search($t['pid'], $b['products'], true)),
+                    default => ! $best ? $tiles->sortByDesc('created') : $tiles->filter(fn ($t) => array_intersect($t['ids'], $best))->sortBy(fn ($t) => min(array_map(fn ($id) => array_search($id, $best, true), array_values(array_intersect($t['ids'], $best))))),
+                })->take($b['limit'])->values();
+            }
+        }
+        unset($b);
+
+        return view('store.page', $this->shared($store, $products) + [
+            'page' => $page, 'blocks' => $blocks, 'preview' => $preview,
+            'loyalty' => in_array('loyalty', $types, true) ? \App\Services\StorePageBlocks::loyalty($store) : null,
+        ]);
+    }
+
+    /** صورة في صفحة بالأقسام: من مجلد صفحات منشأة المتجر فقط */
+    public function pageImage(string $slug, string $file): BinaryFileResponse
+    {
+        $store = $this->store($slug);
+        $path = 'store-pages/'.$store->establishment_id.'/'.$file;
+        abort_unless(Storage::disk('local')->exists($path), 404);
+
+        return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
     }
 
     /** حساب السلة على الخادم (العروض ورسوم التوصيل) — نفس اللي بينحفظ في الطلب */

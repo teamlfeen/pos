@@ -24,6 +24,8 @@ class OnlineStore extends Model
 
     protected $guarded = ['id'];
 
+    private ?Collection $navPagesCache = null;
+
     protected function casts(): array
     {
         return [
@@ -942,6 +944,15 @@ class OnlineStore extends Model
 
             return $out ? ['title' => app()->isLocale('en') && filled($g['title_en'] ?? null) ? $g['title_en'] : $g['title'], 'links' => $out] : null;
         })->filter()->values()->all();
+    }
+
+    /** الصفحات المنشورة التي اختار التاجر إظهارها في القائمة أو التذييل أو الشريط العلوي (TAS-2837)، مرة لكل طلب */
+    public function navPages(string $place): array
+    {
+        $this->navPagesCache ??= $this->pages()->where('is_active', true)->whereNotNull('show_in')->get();
+
+        return $this->navPagesCache->filter(fn (StorePage $p) => $p->shownIn($place))
+            ->map(fn (StorePage $p) => ['label' => $p->label(), 'href' => $p->url($this), 'slug' => $p->slug])->values()->all();
     }
 
     /** روابط التاجر (التذييل والشريط العلوي) بالترتيب نفسه: {label, href, kind, external} أو null حين تكون الوجهة محذوفة أو غير متاحة */

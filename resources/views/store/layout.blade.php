@@ -60,6 +60,12 @@
         // أيقونات الرأس وعناصر الشريط العلوي من «تصميم المتجر» (TAS-2790)
         $ic = $store->designed()['icons'];
         $topBar = $store->topBar();
+        // الصفحات التي اختار التاجر إظهارها في الشريط العلوي أو القائمة (TAS-2837)
+        $topSlugs = collect($store->navPages('top'))->pluck('slug')->all();
+        foreach ($store->navPages('top') as $np) {
+            $topBar[] = ['icon' => null, 'label' => $np['label'], 'text' => true, 'href' => $np['href'], 'external' => false, 'devices' => 'all', 'place' => 'header', 'kind' => 'page'];
+        }
+        $menuPages = array_values(array_filter($store->navPages('menu'), fn ($np) => ! in_array($np['slug'], $topSlugs, true)));
         // الشريط العلوي الخفيف (TAS-2832): عناصره التي مكانها strip، واللغة والعملة تنتقلان إليه إن اختارهما التاجر
         $strip = $store->designed()['strip'];
         $stripLinks = array_values(array_filter($topBar, fn ($t) => $t['place'] === 'strip'));
@@ -210,6 +216,9 @@
             <a href="{{ $r('products') }}" class="block rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('كل المنتجات') }}</a>
             @foreach ($topBar as $t)
                 <a href="{{ $t['href'] }}" class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800" @if ($t['external']) target="_blank" rel="noopener" @endif data-menu-top-link>@if ($t['icon'])@include('store.icon', ['icon' => $t['icon'], 'class' => 'h-5 w-5 text-slate-500'])@endif{{ $t['label'] }}</a>
+            @endforeach
+            @foreach ($menuPages as $np)
+                <a href="{{ $np['href'] }}" class="block rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800" data-menu-page="{{ $np['slug'] }}">{{ $np['label'] }}</a>
             @endforeach
             @if ($navCats->isNotEmpty())
                 <div class="mt-2 px-3 pb-1 text-xs font-semibold text-slate-500">{{ __('الأقسام') }}</div>
