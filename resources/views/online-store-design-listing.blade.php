@@ -42,6 +42,8 @@
             </div>
         </fieldset>
         <label class="flex items-center gap-2 border-t border-slate-200 pt-4 text-sm dark:border-slate-700"><input type="hidden" name="ls[subcats]" value="0"><input type="checkbox" name="ls[subcats]" value="1" @checked($ls['subcats']) data-ls-subcats> {{ __('الأقسام الفرعية بصورها أعلى صفحة القسم') }}</label>
+        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="ls[quick]" value="0"><input type="checkbox" name="ls[quick]" value="1" @checked($ls['quick'])> {{ __('زر «!» للعرض السريع في بطاقة المنتج') }}</label>
+        <p class="-mt-2 text-xs text-slate-500">{{ __('يفتح بيانات المنتج وخياراته في نافذة ليضيفه الزائر إلى السلة دون مغادرة الصفحة، في الرئيسية والأقسام والبحث.') }}</p>
         <p class="text-xs text-slate-500">{{ __('طريقة التنقل بين الأقسام (زر، أو شريط تحت الرأس، أو قائمة جانبية) في تبويب «صف الأقسام».') }}</p>
     </section>
 

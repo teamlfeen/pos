@@ -624,6 +624,7 @@
         return {bind, current, status};
     })();
     </script>
+    @if ($quickView ?? false)@include('store.quick-view')@endif
     @stack('scripts')
 </body>
 </html>

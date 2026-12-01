@@ -265,6 +265,7 @@ Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
     Route::prefix('s/{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->name('store.')->group(function () {
         Route::get('/products', [StorefrontController::class, 'products'])->name('products');
         Route::get('/p/{product}', [StorefrontController::class, 'product'])->wherePublicId('product')->name('product');
+        Route::get('/q/{product}', [StorefrontController::class, 'quick'])->wherePublicId('product')->name('quick');
         Route::get('/cart', [StorefrontController::class, 'cart'])->name('cart');
         Route::get('/checkout', [StorefrontController::class, 'checkout'])->name('checkout');
         Route::get('/orders', [StorefrontController::class, 'orders'])->name('orders');

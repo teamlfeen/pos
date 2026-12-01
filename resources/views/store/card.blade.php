@@ -21,13 +21,21 @@
         @if ($t['brand'])<div class="truncate text-[11px] uppercase tracking-wide text-slate-500">{{ $t['brand'] }}</div>@endif
         <a href="{{ $t['url'] }}" class="line-clamp-2 min-h-10 text-sm font-medium leading-5 hover:underline">{{ $t['name'] }}</a>
         <div class="mt-2 font-bold tabular-nums">@if ($t['price_max'] > $t['price'])<span class="text-xs font-normal text-slate-500">{{ __('من') }} </span>@endif{{ $money($t['price']) }} <span class="text-xs font-normal text-slate-500">{{ $cur }}</span></div>
-        <div class="mt-auto pt-3">
+        <div class="mt-auto flex items-center gap-2 pt-3">
+            <div class="min-w-0 flex-1">
             @if ($out)
                 <button type="button" class="btn btn-ghost w-full !py-2 text-sm" data-notify="{{ $t['pid'] }}" data-notify-short aria-pressed="false">{{ __('نبّهني عند التوفر') }}</button>
             @elseif ($t['add'])
                 <button type="button" class="btn btn-primary w-full !py-2 text-sm" data-add="{{ $t['add'] }}" data-stock="{{ $t['stock'] }}">{{ __('أضف للسلة') }}</button>
             @else
                 <a href="{{ $t['url'] }}" class="btn btn-ghost w-full !py-2 text-sm">{{ __('اختر الخيارات') }}</a>
+            @endif
+            </div>
+            @if (($quickView ?? false) && isset($t['pid']))
+                {{-- العرض السريع (TAS-2817): بيانات المنتج وخياراته في نافذة تُحمَّل عند الضغط --}}
+                <button type="button" data-quick="{{ $t['pid'] }}" class="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-slate-200 text-slate-600 transition hover:border-slate-400 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white" aria-label="{{ __('عرض سريع: :name', ['name' => $t['name']]) }}" title="{{ __('عرض سريع') }}" aria-haspopup="dialog">
+                    <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>
+                </button>
             @endif
         </div>
     </div>

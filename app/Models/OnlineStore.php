@@ -467,6 +467,7 @@ class OnlineStore extends Model
             'per_page' => in_array((int) ($l['per_page'] ?? 0), self::LIST_PER_PAGE, true) ? (int) $l['per_page'] : 24,
             'filters' => collect(self::LIST_FILTERS)->map(fn ($_, $k) => (bool) ($filters[$k] ?? true))->all(),
             'subcats' => (bool) ($l['subcats'] ?? true), // شريط الأقسام الفرعية أعلى الصفحة
+            'quick' => (bool) ($l['quick'] ?? true), // زر «!» للعرض السريع في بطاقة المنتج (TAS-2817)
         ];
     }
 

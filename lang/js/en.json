@@ -973,5 +973,6 @@
     "غير متاح بهذه الكمية": "Not available in this quantity",
     "يوم": "day",
     "ساعة": "hour",
-    "حالة القطع": "Piece status"
+    "حالة القطع": "Piece status",
+    "تعذّر تحميل المنتج — حاول مرة أخرى": "Couldn't load the product — try again"
 }

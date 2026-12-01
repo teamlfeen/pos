@@ -170,23 +170,7 @@ class StorefrontController extends Controller
     {
         $store = $this->store($slug);
         $products = $this->catalog($store);
-        $model = Product::withTemplates()->with('brand:id,name', 'parent.brand:id,name')->where('establishment_id', $store->establishment_id)->where('public_id', $product)->firstOrFail();
-        $head = $model->has_variants ? $model : ($model->parent ?? $model);
-        $variants = collect($products)->filter(fn ($p) => $head->has_variants ? $p['parent_id'] === $head->id : $p['id'] === $model->id)->values();
-        abort_if($variants->isEmpty(), 404);
-        $selected = $variants->firstWhere('pid', (string) $request->query('v')) ?? $variants->firstWhere('id', $model->id) ?? $variants->first(fn ($p) => $p['stock'] === null || $p['stock'] > 0) ?? $variants->first();
-
-        // سعر الوحدة بعد العروض التلقائية (السعر قبلها مشطوب)
-        $offers = [];
-        foreach ($sales->priceLines($store->establishment, $variants->map(fn ($p) => ['product_id' => $p['id'], 'quantity' => 1])->all(), (int) $store->branch_id, PriceLists::forStore($store->establishment_id, (int) $store->branch_id)) as $l) {
-            if ($l['promotion_discount'] > 0 && $l['line_total'] > 0) {
-                $offers[$l['product_id']] = ['price' => round($l['line_total'], 2), 'name' => $l['promotion_name']];
-            }
-        }
-        $variants = $variants->map(fn ($p) => $p + ['offer' => $offers[$p['id']] ?? null])->values();
-        $selected = $variants->firstWhere('id', $selected['id']);
-        $models = Product::with('modifierGroups', 'taxRate')->whereIn('id', $variants->pluck('id'))->get()->keyBy('id');
-        $source = $head->has_variants ? $head : $model;
+        ['model' => $model, 'head' => $head, 'source' => $source, 'variants' => $variants, 'selected' => $selected, 'models' => $models] = $this->productContext($request, $store, $products, $product, $sales);
         $tiles = $this->tiles($products);
         $key = $head->has_variants ? 'g'.$head->id : 'p'.$model->id;
 
@@ -204,6 +188,51 @@ class StorefrontController extends Controller
             'similar' => $tiles->reject(fn ($t) => $t['key'] === $key)->map(fn ($t) => $t + ['rank' => $this->sharedDepth($selected['cats'], $t['cats'])])
                 ->where('rank', '>', 0)->sortByDesc('rank')->take(8)->values(),
         ]);
+    }
+
+    /**
+     * العرض السريع من بطاقة المنتج (TAS-2817): بيانات المنتج تُطلب عند فتح النافذة فقط — الصور لكل خيار، والسعر بعد العروض،
+     * والتوفر، والوصف المختصر، والمتغيرات، ومجموعات الخيارات، ورابط الصفحة الكاملة
+     */
+    public function quick(Request $request, string $slug, string $product, SaleService $sales): JsonResponse
+    {
+        $store = $this->store($slug);
+        $products = $this->catalog($store);
+        ['head' => $head, 'source' => $source, 'variants' => $variants, 'selected' => $selected, 'models' => $models] = $this->productContext($request, $store, $products, $product, $sales);
+        $desc = trim((string) $source->descriptionLabel());
+
+        return response()->json([
+            'name' => $source->label(),
+            'brand' => $head->brand?->name,
+            'url' => StoreDomain::route('store.product', [$store->slug, $source->public_id]),
+            'desc' => $desc === '' ? null : \Illuminate\Support\Str::limit(\App\Support\RichText::plain($desc), 280),
+            'selected' => $selected['id'],
+            'variants' => $variants->map(fn ($p) => ['id' => $p['id'], 'pid' => $p['pid'], 'label' => $p['variant'] ?: $p['name'], 'price' => $p['price'], 'offer' => $p['offer'], 'stock' => $p['stock']])->values(),
+            'images' => $variants->mapWithKeys(fn ($p) => [$p['id'] => array_slice($models[$p['id']]->galleryUrls() ?: $source->galleryUrls(), 0, 8)]),
+            'groups' => $models->map(fn (Product $m) => $this->optionGroups($store, $m)),
+        ]);
+    }
+
+    /** المنتج وخياراته المعروضة في المتجر بأسعارها بعد العروض التلقائية — لصفحة المنتج والعرض السريع */
+    private function productContext(Request $request, OnlineStore $store, array $products, string $product, SaleService $sales): array
+    {
+        $model = Product::withTemplates()->with('brand:id,name', 'parent.brand:id,name')->where('establishment_id', $store->establishment_id)->where('public_id', $product)->firstOrFail();
+        $head = $model->has_variants ? $model : ($model->parent ?? $model);
+        $variants = collect($products)->filter(fn ($p) => $head->has_variants ? $p['parent_id'] === $head->id : $p['id'] === $model->id)->values();
+        abort_if($variants->isEmpty(), 404);
+        $selected = $variants->firstWhere('pid', (string) $request->query('v')) ?? $variants->firstWhere('id', $model->id) ?? $variants->first(fn ($p) => $p['stock'] === null || $p['stock'] > 0) ?? $variants->first();
+
+        // سعر الوحدة بعد العروض التلقائية (السعر قبلها مشطوب)
+        $offers = [];
+        foreach ($sales->priceLines($store->establishment, $variants->map(fn ($p) => ['product_id' => $p['id'], 'quantity' => 1])->all(), (int) $store->branch_id, PriceLists::forStore($store->establishment_id, (int) $store->branch_id)) as $l) {
+            if ($l['promotion_discount'] > 0 && $l['line_total'] > 0) {
+                $offers[$l['product_id']] = ['price' => round($l['line_total'], 2), 'name' => $l['promotion_name']];
+            }
+        }
+        $variants = $variants->map(fn ($p) => $p + ['offer' => $offers[$p['id']] ?? null])->values();
+
+        return ['model' => $model, 'head' => $head, 'source' => $head->has_variants ? $head : $model, 'variants' => $variants,
+            'selected' => $variants->firstWhere('id', $selected['id']), 'models' => Product::with('modifierGroups', 'taxRate')->whereIn('id', $variants->pluck('id'))->get()->keyBy('id')];
     }
 
     /** المفضلة (TAS-2776): للعميل من حسابه، وللزائر من جهازه (?ids=) — بالأسعار الحالية والتوفر، وتنبيه بما عاد متوفرًا */
@@ -700,7 +729,8 @@ class StorefrontController extends Controller
         return ['store' => $store, 'est' => $store->establishment, 'products' => $products ?? [], 'zones' => $zones, 'cats' => $cats,
             'customer' => $customer = StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'loginRequired' => ! $customer && StoreCustomers::required($store), 'cur' => Currency::symbol($store->establishment->currency),
             'hasDigital' => $customer && DigitalDelivery::where('party_id', $customer->id)->exists(), 'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null, 'alertIds' => $customer ? StockAlerts::ids($store, $customer) : null,
-            'cartSync' => $customer && StoreCarts::on($store)];
+            'cartSync' => $customer && StoreCarts::on($store),
+            'quickView' => $store->designed()['listing']['quick']]; // زر العرض السريع في البطاقات (TAS-2817)
     }
 
     /** عمق ما يشترك فيه مساران من الجذر (0 = لا شيء، وبلا تصنيف يتشابه مع بلا تصنيف) */

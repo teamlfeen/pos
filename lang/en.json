@@ -9340,5 +9340,11 @@
     "الكمية والسعر وأزرار الشراء في مكان واحد بصفحة المنتج. على الشاشات الواسعة يظهر داخل عمود المنتج، وعلى الجوال يثبت أسفل الشاشة فوق شريط التنقل.": "Quantity, price and buy buttons in one place on the product page. On wide screens it sits in the product column; on mobile it is pinned to the bottom of the screen above the navigation bar.",
     "صفحة المنتج": "Product page",
     "ممتلئ باللون": "Filled",
-    "يظهر Apple Pay فقط حين تكون البطاقات مفعّلة مع Apple Pay في الدفع الإلكتروني، ويدعمه جهاز الزائر. أما «اشترِ الآن» فيضيف المنتج ويفتح إتمام الطلب مباشرة.": "Apple Pay appears only when cards and Apple Pay are enabled in online payments and the visitor’s device supports it. “Buy now” adds the product and opens checkout directly."
+    "يظهر Apple Pay فقط حين تكون البطاقات مفعّلة مع Apple Pay في الدفع الإلكتروني، ويدعمه جهاز الزائر. أما «اشترِ الآن» فيضيف المنتج ويفتح إتمام الطلب مباشرة.": "Apple Pay appears only when cards and Apple Pay are enabled in online payments and the visitor’s device supports it. “Buy now” adds the product and opens checkout directly.",
+    "تعذّر تحميل المنتج — حاول مرة أخرى": "Couldn't load the product — try again",
+    "عرض سريع": "Quick view",
+    "عرض سريع: :name": "Quick view: :name",
+    "عرض التفاصيل الكاملة": "View full details",
+    "زر «!» للعرض السريع في بطاقة المنتج": "“!” quick view button on product cards",
+    "يفتح بيانات المنتج وخياراته في نافذة ليضيفه الزائر إلى السلة دون مغادرة الصفحة، في الرئيسية والأقسام والبحث.": "Opens the product details and options in a window so visitors can add it to the cart without leaving the page — on the home, category and search pages."
 }
