@@ -9755,5 +9755,6 @@
     "الأقسام (مع حقل بحث)": "Categories (with a search box)",
     "تم شراؤه مرة واحدة": "Bought once",
     "تم شراؤه مرتين": "Bought twice",
-    "تم شراؤه :n مرات": "Bought :n times"
+    "تم شراؤه :n مرات": "Bought :n times",
+    "طلبات بانتظار الإجراء": "Requests awaiting action"
 }

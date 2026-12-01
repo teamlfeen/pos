@@ -68,6 +68,30 @@ class Establishment extends Model
         return $this->displayBrand($locale);
     }
 
+    /** العلامة مختصرة لرأس الجوال (TAS-2849): كما هي إن قصرت، بلا كلمة الكيان في أوله، وإلا كلماتها الأولى في حدود 10 أحرف، وإلا أول 8 أحرف */
+    public function shortBrand(?string $locale = null, int $max = 10): string
+    {
+        $locale ??= app()->getLocale();
+        // علامة مزدوجة «في اي بي | VIP»: الجزء المكتوب بحروف لغة الواجهة، وإلا الأول
+        $parts = array_values(array_filter(array_map('trim', preg_split('/[|｜]/u', $this->displayBrand($locale)))));
+        $brand = collect($parts)->first(fn ($p) => self::isArabic($p) === ($locale === 'ar')) ?? $parts[0] ?? $this->displayBrand($locale);
+        // كلمة الكيان في أوله لا تميّز العلامة: «مؤسسة سبيل التجارية» ← «سبيل التجارية»
+        $brand = trim(preg_replace('/^(مؤسسة|شركة|مجموعة|مصنع|متاجر|establishment|est\.?|company|co\.?|group)\s+(?=\S)/iu', '', $brand)) ?: $brand;
+        if (mb_strlen($brand) <= $max) {
+            return $brand;
+        }
+        $short = '';
+        foreach (preg_split('/\s+/u', $brand) as $word) {
+            $next = trim($short.' '.$word);
+            if (mb_strlen($next) > $max) {
+                break;
+            }
+            $short = $next;
+        }
+
+        return $short !== '' ? $short : mb_substr($brand, 0, $max - 2).'…';
+    }
+
     /** في النص حرف عربي؟ */
     public static function isArabic(?string $text): bool
     {

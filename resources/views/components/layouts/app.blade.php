@@ -252,24 +252,61 @@
                 onclick="toggleNavRail(this)">
                 <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
-            {{-- الجوال: حرف المنشأة. الشاشات الأكبر: تابات العمل مكان اسم المنشأة (الاسم في القائمة الجانبية) — ws في app.js --}}
-            <div class="grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-lg font-bold sm:hidden dark:border-slate-700 dark:bg-slate-800" title="{{ $u->establishment?->displayBrand() }}">{{ mb_substr($u->establishment?->displayBrand() ?? 'س', 0, 1) }}</div>
+            {{-- الجوال (TAS-2849): شعار المنشأة أو اسمها المختصر، ثم قائمة الشاشات بدل صف التبويبات. الشاشات الأكبر: تابات العمل — ws في app.js --}}
+            <a href="{{ route('dashboard') }}" id="mBrand" class="flex h-10 max-w-[5.5rem] shrink-0 items-center sm:hidden" title="{{ $storeName }}" aria-label="{{ $storeName }}">
+                @if ($estLogo)
+                    <img src="{{ $estLogo }}" alt="" class="logo-img {{ $estLogoMono ? 'logo-mono' : '' }} max-h-9 max-w-full object-contain">
+                @else
+                    <span class="truncate text-sm font-extrabold leading-tight">{{ $u->establishment?->shortBrand() ?? config('app.name') }}</span>
+                @endif
+            </a>
+            @php
+                $activeItem = collect($groups)->flatten(1)->first(fn ($i) => $isActive($i[0]));
+                $menuCount = collect($groups)->flatten(1)->sum(fn ($i) => $navCount($i[0]));
+            @endphp
+            <details id="mMenu" class="min-w-0 flex-1 sm:hidden" data-dropdown>
+                <summary class="flex h-10 cursor-pointer list-none items-center gap-1.5 rounded-full border border-slate-200 px-3 text-sm font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" aria-label="{{ __('القائمة') }}">
+                    <svg class="size-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    <span class="min-w-0 flex-1 truncate">{{ $activeItem ? __($activeItem[1]) : ($inSettings ? __('الإعدادات') : __('القائمة')) }}</span>
+                    @if ($menuCount)<span class="size-2 shrink-0 rounded-full bg-rose-600" aria-label="{{ __('طلبات بانتظار الإجراء') }}"></span>@endif
+                    <svg class="size-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                </summary>
+                <nav class="fixed inset-x-3 top-16 z-20 max-h-[75vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900" aria-label="{{ __('القائمة') }}">
+                    @foreach ($groups as $group => $items)
+                        @if ($group)<div class="px-3 pb-1 pt-3 text-xs font-semibold text-slate-500 dark:text-slate-400">{{ __($group) }}</div>@endif
+                        @foreach ($items as [$route, $label, $icon])
+                            <a href="{{ route($route) }}" @class(['nav-link', 'active' => $isActive($route)]) @if ($isActive($route)) aria-current="page" @endif>
+                                <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
+                                <span class="flex-1 truncate">{{ __($label) }}</span>
+                                {!! $navBadge($navCount($route)) !!}
+                            </a>
+                        @endforeach
+                    @endforeach
+                    @if ($canSettings)
+                        <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+                        <a href="{{ $inSettings ? route('dashboard') : route('settings.home') }}" class="nav-link">
+                            <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $inSettings ? 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z' : 'M10.3 4.3c.4-1.7 3-1.7 3.4 0a1.7 1.7 0 002.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.5 1.8 3 0 3.5a1.7 1.7 0 00-1 2.5c.9 1.6-.9 3.3-2.4 2.4a1.7 1.7 0 00-2.6 1.1c-.4 1.7-3 1.7-3.4 0a1.7 1.7 0 00-2.6-1.1c-1.5.9-3.3-.8-2.4-2.4a1.7 1.7 0 00-1-2.5c-1.8-.5-1.8-3 0-3.5a1.7 1.7 0 001-2.5c-.9-1.6.9-3.3 2.4-2.4a1.7 1.7 0 002.6-1.1zM15 12a3 3 0 11-6 0 3 3 0 016 0z' }}"/></svg>
+                            <span class="flex-1 truncate">{{ $inSettings ? __('لوحة التحكم') : __('الإعدادات') }}</span>
+                        </a>
+                    @endif
+                </nav>
+            </details>
             <div id="wsBar" class="hidden min-w-0 flex-1 items-center gap-1 sm:flex" role="tablist" aria-label="{{ __('الشاشات المفتوحة') }}">
                 <div id="wsTabs" class="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]"></div>
                 <button type="button" id="wsNew" class="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" title="{{ __('تبويب جديد') }} (Alt+T)" aria-label="{{ __('تبويب جديد') }}">
                     <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
                 </button>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
                 {{-- زر واحد للتنقل: من لوحة التحكم إلى الإعدادات، ومن الإعدادات إلى لوحة التحكم --}}
                 @if ($canSettings)
                     @if ($inSettings)
                         {{-- نص وأيقونة بلا تعبئة (#90): لا يطغى على الشريط بلون داكن --}}
-                        <a href="{{ route('dashboard') }}" class="flex h-10 items-center gap-2 rounded-full px-3 text-sm font-medium hover:bg-slate-100 sm:px-4 dark:hover:bg-slate-800" title="{{ __('لوحة التحكم') }}" data-to-dashboard>
+                        <a href="{{ route('dashboard') }}" class="hidden h-10 items-center gap-2 rounded-full px-3 text-sm font-medium hover:bg-slate-100 sm:flex sm:px-4 dark:hover:bg-slate-800" title="{{ __('لوحة التحكم') }}" data-to-dashboard>
                             <svg class="size-5 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></svg><span class="hidden sm:inline">{{ __('لوحة التحكم') }}</span>
                         </a>
                     @else
-                        <a href="{{ route('settings.home') }}" class="flex h-10 items-center gap-2 rounded-full px-3 text-sm font-medium hover:bg-slate-100 sm:px-4 dark:hover:bg-slate-800" title="{{ __('الإعدادات') }}" data-to-settings>
+                        <a href="{{ route('settings.home') }}" class="hidden h-10 items-center gap-2 rounded-full px-3 text-sm font-medium hover:bg-slate-100 sm:flex sm:px-4 dark:hover:bg-slate-800" title="{{ __('الإعدادات') }}" data-to-settings>
                             <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M10.3 4.3c.4-1.7 3-1.7 3.4 0a1.7 1.7 0 002.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.5 1.8 3 0 3.5a1.7 1.7 0 00-1 2.5c.9 1.6-.9 3.3-2.4 2.4a1.7 1.7 0 00-2.6 1.1c-.4 1.7-3 1.7-3.4 0a1.7 1.7 0 00-2.6-1.1c-1.5.9-3.3-.8-2.4-2.4a1.7 1.7 0 00-1-2.5c-1.8-.5-1.8-3 0-3.5a1.7 1.7 0 001-2.5c-.9-1.6.9-3.3 2.4-2.4a1.7 1.7 0 002.6-1.1z"/><circle cx="12" cy="12" r="3"/></svg><span class="hidden sm:inline">{{ __('الإعدادات') }}</span>
                         </a>
                     @endif
@@ -321,10 +358,10 @@
                 @endif
                 {{-- المستخدم: الاسم والدور والخروج --}}
                 <details class="relative" data-dropdown>
-                    <summary class="flex cursor-pointer list-none items-center gap-2 rounded-full border border-slate-200 py-1 pe-3 ps-1 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
+                    <summary class="flex cursor-pointer list-none items-center gap-2 rounded-full border border-slate-200 p-1 sm:pe-3 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
                         <span class="grid size-8 place-items-center rounded-full bg-brand-600 text-sm font-bold text-on-brand">{{ mb_substr($u->name, 0, 1) }}</span>
                         <span class="hidden text-sm font-medium sm:block">{{ $u->name }}</span>
-                        <svg class="size-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+                        <svg class="hidden size-4 text-slate-400 sm:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
                     </summary>
                     <div class="absolute end-0 mt-2 w-56 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
                         <div class="px-3 py-2"><div class="font-semibold">{{ $u->name }}</div><div class="text-xs text-slate-500">{{ __($u->roleName()) }} · <span dir="ltr">{{ $u->email }}</span></div></div>
@@ -340,7 +377,7 @@
                 </details>
             </div>
         </header>
-        <nav id="mobileNav" class="app-top print:hidden flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden dark:border-slate-800 dark:bg-slate-900">
+        <nav id="mobileNav" class="app-top print:hidden hidden gap-1 sm:flex overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden dark:border-slate-800 dark:bg-slate-900">
             @foreach (collect($groups)->flatten(1) as [$route, $label])
                 <a href="{{ route($route) }}" @class(['nav-link shrink-0', 'active' => $isActive($route)])>{{ __($label) }}{!! $navBadge($navCount($route)) !!}</a>
             @endforeach
@@ -385,6 +422,8 @@
 <script>
     // قائمة الجوال: نخلي الصفحة الحالية ظاهرة في الشريط
     document.querySelector('#mobileNav .active')?.scrollIntoView({inline: 'center', block: 'nearest'});
+    // قائمة الجوال المنسدلة (TAS-2849): تفتح والشاشة الحالية ظاهرة فيها
+    document.getElementById('mMenu')?.addEventListener('toggle', (e) => { if (e.target.open) e.target.querySelector('.active')?.scrollIntoView({block: 'center'}); });
 </script>
 @include('partials.open-form')
 @if ($errors->any() && old('_fd'))
