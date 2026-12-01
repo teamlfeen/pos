@@ -1,6 +1,7 @@
 @php use App\Support\InvoiceView as V; $methods = \App\Models\CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية', 'voucher_clawback' => 'خصم قسيمة مستخدمة']; $isSale = $invoice->kind === 'sale'; $view = V::data($invoice); $taxFree = $view['taxFree']; $positive = in_array($invoice->kind, ['sale', 'prepayment'], true); $deposit = $invoice->isPrepayment() ? \App\Models\CustomerDeposit::find($invoice->meta['customer_deposit_id'] ?? 0) : null; @endphp
 @php $returnState = $invoice->returnState(); $canReturn = $isSale && $returnState !== 'full' && $invoice->status === 'issued' && auth()->user()->can('return'); $dlgClass = 'm-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100'; @endphp
 @php $digital = \App\Models\DigitalDelivery::with('product', 'code:id,hint')->where('invoice_id', $invoice->id)->orderBy('id')->get(); @endphp
+@php $receipt = $isSale ? \App\Models\DeliveryReceipt::with('signer:id,name')->where('invoice_id', $invoice->id)->first() : null; @endphp
 <x-layouts.app :title="__($view['title']).' '.$invoice->number">
     <x-slot:actions>
         <a href="{{ route('invoices.index') }}" class="btn btn-ghost">→ {{ __('الفواتير') }}</a>
@@ -23,6 +24,15 @@
             @if ($releaseGroups->count() > 1)
                 <div class="menu-sep"></div><div class="menu-sec">{{ __('أوامر الفسح') }}</div>
                 <a role="menuitem" class="menu-item" href="{{ route('invoices.release-slip', [$invoice, 'format' => 'a4']) }}" target="_blank">{{ __('كل أوامر الفسح (A4)') }}</a>
+            @endif
+            @if ($receipt)
+                <div class="menu-sep"></div><div class="menu-sec">{{ __('سند استلام العميل') }}</div>
+                <a role="menuitem" class="menu-item" href="{{ route('invoices.receipt', [$invoice, 'format' => 'thermal', 'width' => 80]) }}" target="_blank">{{ __('حرارية 80 مم') }}</a>
+                <a role="menuitem" class="menu-item" href="{{ route('invoices.receipt', [$invoice, 'format' => 'thermal', 'width' => 58]) }}" target="_blank">{{ __('حرارية 58 مم') }}</a>
+                <a role="menuitem" class="menu-item" href="{{ route('invoices.receipt', [$invoice, 'format' => 'a4']) }}" target="_blank">A4</a>
+            @elseif ($isSale && $invoice->status === 'issued')
+                <div class="menu-sep"></div>
+                <form method="POST" action="{{ route('invoices.receipt.store', $invoice) }}">@csrf<button role="menuitem" class="menu-item w-full">{{ __('إنشاء سند استلام') }}<small>{{ __('يوقّعه العميل عند الاستلام') }}</small></button></form>
             @endif
             @if ($digital->isNotEmpty())<div class="menu-sep"></div><a role="menuitem" class="menu-item" href="{{ route('invoices.digital', $invoice) }}" target="_blank" data-newtab>{{ __('قسيمة المنتجات الرقمية') }}<small>{{ __('حرارية، وواتساب') }}</small></a>@endif
         </x-menu>
@@ -50,6 +60,7 @@
                             @if ($isSale)@php [$stTone, $stLabel] = $invoice->statusBadge(); @endphp<span class="badge badge-{{ $stTone }}">{{ $stLabel }}</span>@endif
                             @if ($due = $invoice->dueBadge())<span @class(['badge', 'badge-'.$due[0] => $due[0]])>{{ $due[1] }}</span>@endif
                             @if ($releaseGroups->isNotEmpty())<span @class(['badge', 'badge-good' => $deliveredCount === $releaseGroups->count(), 'badge-warn' => $deliveredCount < $releaseGroups->count()])>{{ $deliveredCount === $releaseGroups->count() ? __('سُلّمت كل الأصناف') : __('الفسح: سُلّم :d من :n', ['d' => $deliveredCount, 'n' => $releaseGroups->count()]) }}</span>@endif
+                            @if ($receipt)@php [$rTone, $rLabel] = $receipt->badge(); @endphp<a href="#receipt" class="badge badge-{{ $rTone }}">{{ __('سند استلام العميل') }}: {{ $rLabel }}</a>@endif
                             @if ($invoice->offline_at)<span class="badge whitespace-nowrap" title="{{ __('بِيعت والجهاز غير متصل، وصدر رقمها عند المزامنة') }}">{{ __('بدون اتصال') }} · {{ __('تزامنت') }} <bdi dir="ltr">{{ $invoice->created_at->timezone($tz)->format('Y-m-d H:i') }}</bdi></span>@endif
                             @if ($invoice->discount_approved_by)<span class="badge" title="{{ __('الخصم فوق حد الكاشير') }}">🔑 {{ __('خصم بموافقة :name', ['name' => $invoice->discountApprover?->name]) }}</span>@endif
                         </div>
@@ -81,6 +92,40 @@
                 </div>
                 @if ($invoice->notes)<div class="whitespace-pre-line rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><span class="text-slate-500">{{ __('ملاحظة:') }}</span> {{ $invoice->notes }}</div>@endif
             </div>
+
+            @if ($receipt)
+                {{-- سند استلام العميل (TAS-2757) --}}
+                <div class="card space-y-3" id="receipt">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2"><span class="font-bold">{{ __('سند استلام العميل') }}</span> <bdi dir="ltr" class="text-sm text-slate-500">{{ $receipt->number }}</bdi> <span class="badge badge-{{ $rTone }}">{{ $rLabel }}</span></div>
+                            <div class="text-xs text-slate-500">{{ __(\App\Models\DeliveryReceipt::REASONS[$receipt->reason] ?? $receipt->reason) }}@if ($receipt->prints) · {{ __('عدد مرات الطباعة: :n', ['n' => $receipt->prints]) }}@endif</div>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5">
+                            @if (! $receipt->isSigned())
+                                <a href="{{ route('invoices.receipt.sign', $invoice) }}" class="btn btn-primary !py-1.5 text-sm">{{ __('توقيع العميل') }}</a>
+                            @elseif (auth()->user()->can('approve'))
+                                <form method="POST" action="{{ route('invoices.receipt.reset', $invoice) }}">@csrf<button class="btn btn-ghost !py-1.5 text-sm" onclick="return confirm(@js(__('إلغاء الاستلام وحذف التوقيع؟ يرجع السند غير مستلم.')))">{{ __('إلغاء الاستلام') }}</button></form>
+                            @endif
+                            <a href="{{ route('invoices.receipt', [$invoice, 'format' => 'a4']) }}" target="_blank" class="btn btn-ghost !py-1.5 text-sm">{{ __('طباعة سند الاستلام') }}</a>
+                        </div>
+                    </div>
+                    @if ($receipt->isSigned())
+                        <dl class="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-slate-100 pt-3 text-sm sm:grid-cols-4 dark:border-slate-800">
+                            <div><dt class="text-xs text-slate-500">{{ __('المستلم') }}</dt><dd class="font-semibold">{{ $receipt->recipient_name }}</dd></div>
+                            <div><dt class="text-xs text-slate-500">{{ __('رقم الهوية') }}</dt><dd class="tabular-nums" dir="ltr" style="text-align:start">{{ $receipt->recipient_id_number ?: '—' }}</dd></div>
+                            <div><dt class="text-xs text-slate-500">{{ __('الجوال') }}</dt><dd class="tabular-nums" dir="ltr" style="text-align:start">{{ $receipt->recipient_phone ?: '—' }}</dd></div>
+                            <div><dt class="text-xs text-slate-500">{{ __('وقت الاستلام') }}</dt><dd class="tabular-nums"><bdi dir="ltr">{{ $receipt->signed_at->timezone($tz)->format('Y-m-d H:i') }}</bdi>@if ($receipt->signer)<div class="text-xs text-slate-500">{{ __('سلّمها :name', ['name' => $receipt->signer->name]) }}</div>@endif</dd></div>
+                        </dl>
+                        <div class="flex flex-wrap items-end gap-3">
+                            @if ($receipt->signature_path)<img src="{{ route('invoices.receipt.file', [$invoice, 'signature']) }}" alt="{{ __('توقيع المستلم') }}" class="h-20 max-w-xs rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700">@endif
+                            @if ($receipt->photo_path)<a href="{{ route('invoices.receipt.file', [$invoice, 'photo']) }}" target="_blank" class="btn btn-ghost !py-1.5 text-sm">{{ __('صورة السند الموقّع') }}</a>@endif
+                        </div>
+                    @else
+                        <p class="text-sm text-slate-500">{{ __('لم يوقّع العميل بعد: افتح شاشة التوقيع أمامه، أو اطبع السند ثم ارفع صورته بعد التوقيع.') }}</p>
+                    @endif
+                </div>
+            @endif
 
             <div class="card min-w-0 !pt-2" data-tabs="invoice">
                 <div class="tabs mb-4" role="tablist" aria-label="{{ __('أقسام الفاتورة') }}">

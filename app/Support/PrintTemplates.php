@@ -30,6 +30,7 @@ class PrintTemplates
         'invoice' => ['الفاتورة الضريبية', 'sales', ['a4', '80', '58']],
         'quotation' => ['عرض السعر وأمر البيع', 'sales', ['a4']],
         'release_slip' => ['إذن الاستلام', 'sales', ['a4', '80', '58']],
+        'delivery_receipt' => ['سند استلام العميل', 'sales', ['a4', '80', '58']],
         'restaurant_bill' => ['فاتورة الطاولة قبل الدفع', 'sales', ['80', '58']],
         'price_list' => ['قائمة الأسعار', 'sales', ['a4']],
         'purchase_order' => ['أمر الشراء', 'purchases', ['a4']],

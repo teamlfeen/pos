@@ -959,5 +959,9 @@
     "استلام من الفرع": "Pickup from branch",
     "اكتب اسم مستلم الهدية.": "Enter the gift recipient's name.",
     "اكتب اسمك.": "Enter your name.",
-    "متابعة": "Continue"
+    "متابعة": "Continue",
+    "سند استلام العميل": "Customer delivery receipt",
+    "يوقّعه العميل عند الاستلام": "Signed by the customer on delivery",
+    "توقيع العميل": "Customer signature",
+    "وقّع على الشاشة أو ارفع صورة السند الموقّع.": "Sign on screen or upload a photo of the signed receipt."
 }

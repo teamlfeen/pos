@@ -209,6 +209,7 @@ class SaleService
             $invoice->zatca_qr = ZatcaQr::forInvoice($invoice->setRelation('establishment', $est));
             app(Invoicer::class)->issue($invoice); // المرحلة الثانية لو الفرع مسجّل (يستبدل QR)
             $invoice->save();
+            DeliveryReceipts::auto($invoice); // سند استلام العميل حين يتطلبه إعداد المنشأة (TAS-2757)
             // إرسال الفاتورة بالبريد للعميل إن فُعّل في إعدادات البريد وله بريد (بعد اكتمال الحفظ)
             DB::afterCommit(fn () => $invoice->party_id && app(\App\Mailbox\MailService::class)->auto('invoice', $invoice));
 

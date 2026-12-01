@@ -881,7 +881,7 @@ window.printFrame = (url) => {
 
 // المعاينة والطباعة في نافذة داخل الصفحة بدل صفحة جديدة: روابط الطباعة (target=_blank) ونماذجها تُفتح في إطار داخل نافذة،
 // وفيها «طباعة» و«إغلاق»، وإن كان للصفحة شريط [data-pd-toolbar] تُنقل مقاساتها ([data-pd-format]) وتحميل PDF ([data-pd-pdf]) إلى رأس النافذة ويُخفى الشريط. رابط عليه data-newtab يبقى في صفحة جديدة.
-const PRINTABLE = /\/(print|pdf|voucher|release-slip|slips|report|label|approval)(\/|$)|^\/gift-cards\/batch\/|^\/vouchers\/\d+\/?$/;
+const PRINTABLE = /\/(print|pdf|voucher|release-slip|slips|report|label|approval)(\/|$)|^\/invoices\/[^/]+\/receipt$|^\/gift-cards\/batch\/|^\/vouchers\/\d+\/?$/;
 const printable = (href) => {
     try { const u = new URL(href, location.href); return u.origin === location.origin && PRINTABLE.test(u.pathname); } catch { return false; }
 };

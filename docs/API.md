@@ -114,6 +114,7 @@ curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'A
 | POST | `/deliveries/{id}/pickup` | استلمت الطلب من الفرع وطلعت (accepted/ready → out_for_delivery) |
 | POST | `/deliveries/{id}/arrived` | وصلت عند العميل (out_for_delivery فقط، مرة وحدة): يسجّل `arrived_at` (يظهر للعميل في صفحة التتبع) ويرجّع `whatsapp_url` برسالة جاهزة فيها رقم الطلب والمبلغ |
 | POST | `/deliveries/{id}/deliver` | `method` = `cash` أو `card` (+ `payment_terminal_id`). تصدر الفاتورة فوراً من صندوق المتجر (أو أي صندوق مفتوح في الفرع)؛ النقد يدخل حساب عهدة المندوب، والشبكة على الجهاز |
+| POST | `/deliveries/{id}/receipt` | توقيع العميل على سند الاستلام بعد التسليم (TAS-2757، حين يكون للفاتورة سند): `recipient_name`، و`recipient_id_number` و`recipient_phone` اختياريان، و`signature` صورة PNG بصيغة `data:image/png;base64,…` أو `photo` ملف (صورة أو PDF حتى 8 ميغابايت) للسند الورقي الموقّع. الطلب في كل الردود فيه `receipt {number, signed, signed_at, recipient_name}` أو null. بلا سند أو موقّع من قبل = 422 |
 
 - الطلب لمندوب ثاني = 404. بدون صلاحية `deliver` = 403.
 - تسليم العهدة للصندوق من الويب: الطلبات ← «عهدة المندوبين» (سند تحويل من حساب العهدة لنقدية الصندوق، يدخل في الوردية المفتوحة).

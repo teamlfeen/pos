@@ -17,6 +17,7 @@ use App\Http\Controllers\CustomerJoinController;
 use App\Http\Controllers\CustomerScreenController;
 use App\Http\Controllers\CustomFieldController;
 use App\Http\Controllers\DataImportController;
+use App\Http\Controllers\DeliveryReceiptController;
 use App\Http\Controllers\DigitalDeliveryController;
 use App\Http\Controllers\DigitalGoodsController;
 use App\Http\Controllers\DomainController;
@@ -477,6 +478,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/invoices/{invoice}/pdf', [InvoiceController::class, 'pdf'])->name('invoices.pdf');
     Route::get('/invoices/{invoice}/release-slip', [InvoiceController::class, 'releaseSlip'])->name('invoices.release-slip');
     Route::post('/invoices/{invoice}/release-slip/deliver', [InvoiceController::class, 'deliverRelease'])->name('invoices.release-deliver');
+    // سند استلام العميل (TAS-2757)
+    Route::post('/invoices/{invoice}/receipt', [DeliveryReceiptController::class, 'store'])->name('invoices.receipt.store');
+    Route::get('/invoices/{invoice}/receipt', [DeliveryReceiptController::class, 'print'])->name('invoices.receipt');
+    Route::get('/invoices/{invoice}/receipt/sign', [DeliveryReceiptController::class, 'sign'])->name('invoices.receipt.sign');
+    Route::post('/invoices/{invoice}/receipt/sign', [DeliveryReceiptController::class, 'saveSign'])->middleware('throttle:30,1')->name('invoices.receipt.save');
+    Route::post('/invoices/{invoice}/receipt/reset', [DeliveryReceiptController::class, 'reset'])->name('invoices.receipt.reset');
+    Route::get('/invoices/{invoice}/receipt/file/{kind}', [DeliveryReceiptController::class, 'file'])->whereIn('kind', ['signature', 'photo'])->name('invoices.receipt.file');
     Route::get('/invoices/{invoice}/zatca.xml', [ZatcaController::class, 'xml'])->name('invoices.zatca-xml');
     Route::post('/invoices/{invoice}/zatca/resubmit', [ZatcaController::class, 'resubmit'])->name('invoices.zatca-resubmit');
     Route::post('/invoices/{invoice}/returns', [InvoiceController::class, 'storeReturn'])->name('invoices.returns');
@@ -907,6 +915,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/activities/{mode}', [ManageController::class, 'activityMode'])->whereIn('mode', ['retail', 'restaurant'])->name('manage.activity-mode');
         Route::put('/establishment/sales', [ManageController::class, 'salesSettings'])->name('manage.sales-settings');
         Route::put('/establishment/invoice', [ManageController::class, 'invoiceSettings'])->name('manage.invoice-settings');
+        Route::put('/establishment/delivery-receipt', [DeliveryReceiptController::class, 'settings'])->name('manage.delivery-receipt');
         Route::post('/manage/{type}', [ManageController::class, 'store'])->whereAlpha('type')->name('manage.store');
         Route::put('/manage/{type}/{id}', [ManageController::class, 'update'])->whereAlpha('type')->whereNumber('id')->name('manage.update');
         Route::get('/registers', RegisterController::class)->name('registers');

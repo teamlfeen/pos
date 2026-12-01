@@ -33,6 +33,7 @@ class SalesSamples
         return match ($doc) {
             'quotation' => self::quotation($est, $user),
             'release_slip' => self::releaseSlip($est, $user, $format),
+            'delivery_receipt' => self::deliveryReceipt($est, $user, $format),
             'restaurant_bill' => self::restaurantBill($est, $user, $format),
             'price_list' => self::priceList($est),
         };
@@ -140,6 +141,26 @@ class SalesSamples
             'format' => $format === 'a4' ? 'a4' : 'thermal', 'width' => $format === 'a4' ? 80 : (int) $format,
             'barcode' => Barcode::code128DataUri($invoice->number, 40), 'backUrl' => self::sampleUrl('release_slip'),
         ]);
+    }
+
+    /** سند استلام العميل (TAS-2757): غير موقّع، بالأرقام التسلسلية والضمان */
+    private static function deliveryReceipt(Establishment $est, User $user, string $format): View
+    {
+        $items = collect(self::lines())->map(function ($l, $i) {
+            [$name, $sku, $qty, , , $unit] = $l;
+            $item = (new InvoiceItem)->forceFill(['name' => $name, 'quantity' => $qty, 'unit_name' => $unit, 'serials' => $i === 1 ? ['SN-24A7731'] : null,
+                'warranty_months' => $i === 1 ? 24 : 0, 'warranty_by' => 'agent', 'warranty_ends_on' => now()->addYears(2)]);
+
+            return $item->setRelation('product', (new Product)->forceFill(['sku' => $sku]));
+        });
+        $invoice = (new Invoice)->forceFill(['number' => 'INV-2026-000123', 'kind' => 'sale', 'status' => 'issued', 'buyer_name' => __('شركة الأفق التجارية')]);
+        $invoice->issued_at = now();
+        $invoice->setRelation('establishment', $est)->setRelation('branch', self::branch($est))->setRelation('party', self::party($est))
+            ->setRelation('user', $user)->setRelation('cashRegister', null)->setRelation('items', $items);
+        $receipt = (new \App\Models\DeliveryReceipt)->forceFill(['number' => 'DLV-2026-000041', 'reason' => 'amount', 'prints' => 1, 'last_printed_at' => now()]);
+
+        return view('invoices.receipt', \App\Http\Controllers\DeliveryReceiptController::printData($invoice, $receipt, $format, $format === 'a4' ? 80 : (int) $format)
+            + ['backUrl' => self::sampleUrl('delivery_receipt')]);
     }
 
     // ───────────────────────── حساب الطاولة ─────────────────────────

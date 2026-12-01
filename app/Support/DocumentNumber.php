@@ -20,6 +20,7 @@ class DocumentNumber
         'transfer' => 'TR',
         'transfer_receipt' => 'GR',
         'release_slip' => 'RS',
+        'delivery_receipt' => 'DLV',
         'transfer_request' => 'TRQ',
         'stock_fill' => 'SF',
         'stock_production' => 'MO',

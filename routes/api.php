@@ -92,6 +92,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/deliveries/{order}/pickup', [DeliveryController::class, 'pickup']);
         Route::post('/deliveries/{order}/arrived', [DeliveryController::class, 'arrived']);
         Route::post('/deliveries/{order}/deliver', [DeliveryController::class, 'deliver']);
+        Route::post('/deliveries/{order}/receipt', [DeliveryController::class, 'receipt']);
 
         // وضع النادل: الطاولات وطلباتها، والإرسال للمطبخ (الدفع على الصندوق)
         Route::get('/restaurant', [RestaurantController::class, 'index']);

@@ -346,6 +346,7 @@ class OnlineOrderService
             $invoice = $this->invoice($order, $register, [$payment], $driver, $custody ? ['custody_account_id' => $custody->id] : []);
             OnlineOrder::whereKey($order->id)->update(['delivered_at' => now(), 'collected_method' => $method === 'online' ? null : $method, 'collected_amount' => $method === 'online' ? 0 : $invoice->total,
                 'processed_by' => $user->id]);
+            DeliveryReceipts::auto($invoice, 'courier'); // يوقّع العميل عند المندوب إن فُعّل (TAS-2757)
 
             return $invoice;
         });

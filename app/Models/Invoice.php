@@ -143,6 +143,12 @@ class Invoice extends Model
         return $this->hasMany(ReleaseSlip::class);
     }
 
+    /** سند استلام العميل إن وُجد (TAS-2757) */
+    public function deliveryReceipt(): HasOne
+    {
+        return $this->hasOne(DeliveryReceipt::class);
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(InvoiceItem::class);

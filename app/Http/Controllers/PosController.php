@@ -627,6 +627,10 @@ class PosController extends Controller
             'digital_url' => ($n = DigitalDelivery::where('invoice_id', $invoice->id)->count()) ? route('invoices.digital', $invoice) : null,
             'digital_count' => $n,
             'accounting_url' => InvoiceTerms::for($invoice->establishment)['accounting_copy'] ? route('invoices.print', [$invoice, 'copy' => 'accounting']) : null,
+            // سند استلام العميل حين يتطلبه الإعداد (TAS-2757): شاشة التوقيع وطباعته
+            'receipt' => ($r = \App\Models\DeliveryReceipt::where('invoice_id', $invoice->id)->first(['id', 'number'])) ? [
+                'number' => $r->number, 'sign_url' => route('invoices.receipt.sign', $invoice), 'print_url' => route('invoices.receipt', [$invoice, 'autoprint' => 1]),
+            ] : null,
             'public_url' => StoreDomain::route('invoices.public', $invoice->public_token),
             // واتساب من نافذة «تم الإصدار»: الجوال من العميل أو يكتبه الكاشير
             'phone' => $invoice->party?->phone,

@@ -14,7 +14,7 @@ use Illuminate\View\View;
 class SampleDocuments
 {
     public const CLASSES = [
-        'quotation' => SalesSamples::class, 'release_slip' => SalesSamples::class, 'restaurant_bill' => SalesSamples::class, 'price_list' => SalesSamples::class,
+        'quotation' => SalesSamples::class, 'release_slip' => SalesSamples::class, 'delivery_receipt' => SalesSamples::class, 'restaurant_bill' => SalesSamples::class, 'price_list' => SalesSamples::class,
         'purchase_order' => PurchaseSamples::class, 'purchase_voucher' => PurchaseSamples::class, 'transfer_request' => PurchaseSamples::class,
         'stock_transfer' => PurchaseSamples::class, 'stock_count' => PurchaseSamples::class,
         'voucher' => FinanceSamples::class, 'deposit' => FinanceSamples::class, 'account_transfer' => FinanceSamples::class,
