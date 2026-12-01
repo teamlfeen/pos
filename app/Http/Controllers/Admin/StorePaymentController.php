@@ -4,15 +4,19 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Establishment;
+use App\Models\EstablishmentDomain;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
 use App\Models\PlatformSetting;
 use App\Models\StorePayout;
 use App\Models\StoreWalletEntry;
+use App\Payments\HyperPay;
 use App\Services\StoreApproval;
 use App\Services\StorePayments;
+use App\Support\StoreDomain;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -20,7 +24,7 @@ use Illuminate\View\View;
 
 /**
  * مدفوعات المتاجر الإلكترونية في لوحة المنصة (TAS-2771): التسويات المستحقة وتنفيذها، وأرصدة المحافظ،
- * والعمولات ومدة الحجز ويوم التسوية، ومفاتيح تابي وتمارا لحساب المنصة.
+ * والعمولات ومدة الحجز ويوم التسوية، ومفاتيح تابي وتمارا لحساب المنصة، وملف توثيق نطاق Apple Pay (TAS-2815).
  */
 class StorePaymentController extends Controller
 {
@@ -37,6 +41,7 @@ class StorePaymentController extends Controller
         return view('admin.store-payments', [
             'tab' => $tab,
             'settings' => StorePayments::platform(),
+            'applePay' => $tab === 'settings' ? $this->applePayStatus() : null,
             'totals' => [
                 'pending' => (float) StoreWalletEntry::whereNull('store_payout_id')->where(fn ($q) => $q->whereNull('available_at')->orWhere('available_at', '>', $now))->sum('amount'),
                 'available' => (float) StoreWalletEntry::whereNull('store_payout_id')->whereNotNull('available_at')->where('available_at', '<=', $now)->sum('amount'),
@@ -81,6 +86,54 @@ class StorePaymentController extends Controller
         PlatformSetting::put('store_payments', $out);
 
         return back()->with('status', 'تم حفظ إعداد مدفوعات المتاجر.');
+    }
+
+    /** رفع ملف توثيق نطاق Apple Pay الذي يعطيه HyperPay، أو حذفه */
+    public function applePay(Request $request): RedirectResponse
+    {
+        if ($request->boolean('remove')) {
+            PlatformSetting::put('apple_pay', []);
+
+            return back()->with('status', 'تم حذف ملف توثيق Apple Pay.');
+        }
+        $request->validate(['domain_file' => ['required', 'file', 'max:64']]);
+        $content = trim((string) file_get_contents($request->file('domain_file')->getRealPath()));
+        if ($content === '' || ! mb_check_encoding($content, 'UTF-8') || preg_match('/[^\x20-\x7E\r\n\t]/', $content)) {
+            throw ValidationException::withMessages(['domain_file' => 'الملف غير صالح: يجب أن يكون ملف التوثيق النصي الذي يعطيه HyperPay كما هو.']);
+        }
+        PlatformSetting::put('apple_pay', ['domain_file' => $content, 'name' => $request->file('domain_file')->getClientOriginalName(), 'uploaded_at' => now()->toIso8601String()]);
+
+        return back()->with('status', 'تم حفظ ملف توثيق Apple Pay، وصار متاحًا على كل النطاقات.');
+    }
+
+    /** يقدّم ملف التوثيق على أي نطاق (المنصة ونطاقات المنشآت) لتتحقق منه Apple */
+    public function applePayFile(): Response
+    {
+        $content = PlatformSetting::get('apple_pay')['domain_file'] ?? null;
+        abort_unless(filled($content), 404);
+
+        return response($content, 200, ['Content-Type' => 'text/plain', 'Cache-Control' => 'public, max-age=300']);
+    }
+
+    /**
+     * حالة Apple Pay: البوابة ومعرّف Apple Pay فيها، والملف، والنطاقات التي يظهر فيها الزر (نطاقات المنصة،
+     * ونطاقات المنشآت الموثقة للمتجر أو للنظام كله) وتُسجَّل في HyperPay.
+     *
+     * @return array{gateway: bool, mode: string, entity: bool, file: array<string, mixed>, domains: list<array{domain: string, owner: ?string}>}
+     */
+    private function applePayStatus(): array
+    {
+        $hp = app(HyperPay::class);
+        $main = array_values(array_filter(StoreDomain::mainHosts(), fn ($h) => ! in_array($h, ['localhost', '127.0.0.1'], true)));
+        $own = EstablishmentDomain::with('establishment:id,name')->whereIn('purpose', ['main', 'store'])->whereNotNull('verified_at')->orderBy('domain')->get(['establishment_id', 'domain']);
+
+        return [
+            'gateway' => $hp->enabled(),
+            'mode' => $hp->mode(),
+            'entity' => in_array('applepay', $hp->methods(), true),
+            'file' => PlatformSetting::get('apple_pay'),
+            'domains' => [...array_map(fn ($h) => ['domain' => $h, 'owner' => null], $main), ...$own->map(fn ($d) => ['domain' => $d->domain, 'owner' => $d->establishment?->name])->all()],
+        ];
     }
 
     /** إنشاء التسويات المستحقة الآن (بدل انتظار يوم التسوية) */

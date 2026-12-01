@@ -185,5 +185,56 @@
             </section>
             <div class="lg:col-span-2 flex justify-end"><button class="btn btn-primary">حفظ</button></div>
         </form>
+
+        {{-- Apple Pay (TAS-2815): ملف توثيق النطاق من HyperPay يُقدَّم على كل النطاقات، وقائمة النطاقات لتسجيلها --}}
+        @php $ap = $applePay; $file = $ap['file']; @endphp
+        <section class="card mt-5 space-y-4" data-apple-pay>
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="font-bold"><bdi dir="ltr">Apple Pay</bdi></h2>
+                @foreach ([['بوابة HyperPay', $ap['gateway']], ['معرّف Apple Pay في البوابة', $ap['entity']], ['ملف توثيق النطاق', filled($file['domain_file'] ?? null)]] as [$label, $ok])
+                    <span class="badge {{ $ok ? 'badge-good' : 'badge-warn' }}" data-ap-check="{{ $ok ? 'ok' : 'missing' }}">{{ $ok ? '✓' : '✗' }} {{ $label }}</span>
+                @endforeach
+                <span class="text-xs text-slate-500">البيئة: {{ ['live' => 'حقيقية', 'test' => 'تجريبية', 'simulator' => 'المحاكي'][$ap['mode']] ?? $ap['mode'] }}</span>
+            </div>
+            <div class="grid gap-5 lg:grid-cols-2">
+                <div class="space-y-3">
+                    <form method="POST" action="{{ route('admin.store-payments.apple-pay') }}" enctype="multipart/form-data" class="space-y-3" data-ap-upload>
+                        @csrf @method('PUT')
+                        <div>
+                            <label class="label" for="ap-file">ملف توثيق النطاق</label>
+                            <input id="ap-file" name="domain_file" type="file" class="input" required>
+                            @error('domain_file')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                        </div>
+                        @if (filled($file['domain_file'] ?? null))
+                            <p class="text-xs text-slate-500" data-ap-file>المحفوظ: <bdi dir="ltr" class="font-mono">{{ $file['name'] ?? 'apple-developer-merchantid-domain-association' }}</bdi>، رُفع {{ \Illuminate\Support\Carbon::parse($file['uploaded_at'])->timezone('Asia/Riyadh')->format('Y-m-d H:i') }}.</p>
+                        @endif
+                        <div class="flex flex-wrap justify-end gap-2">
+                            <button class="btn btn-primary">رفع الملف</button>
+                        </div>
+                    </form>
+                    @if (filled($file['domain_file'] ?? null))
+                        <form method="POST" action="{{ route('admin.store-payments.apple-pay') }}" class="flex justify-end" onsubmit="return confirm('حذف ملف التوثيق؟ يتوقف Apple Pay على النطاقات الجديدة.')">@csrf @method('PUT')<input type="hidden" name="remove" value="1"><button class="text-xs text-rose-600 underline">حذف الملف</button></form>
+                    @endif
+                    <ol class="list-decimal space-y-1 ps-5 text-xs leading-5 text-slate-500">
+                        <li>يُفعَّل Apple Pay في حساب HyperPay، ويُضبط معرّفه في إعداد الخادم (<bdi dir="ltr" class="font-mono">HYPERPAY_ENTITY_APPLEPAY</bdi>) مع التوكن ومعرّفات مدى والبطاقات.</li>
+                        <li>يُرفع هنا ملف التوثيق الذي يعطيه HyperPay، فيُقدَّم على <bdi dir="ltr" class="font-mono">/.well-known/apple-developer-merchantid-domain-association</bdi> في كل نطاق.</li>
+                        <li>تُرسل النطاقات المقابلة إلى HyperPay ليسجلها لدى Apple. وكل نطاق جديد توثقه منشأة يظهر في القائمة ويحتاج تسجيلًا.</li>
+                    </ol>
+                </div>
+                <div>
+                    <h3 class="mb-2 text-sm font-semibold">النطاقات التي يظهر فيها زر Apple Pay ({{ count($ap['domains']) }})</h3>
+                    <ul class="divide-y divide-slate-200 rounded-lg border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800" data-ap-domains>
+                        @forelse ($ap['domains'] as $d)
+                            <li class="flex items-center justify-between gap-3 px-3 py-2">
+                                <a href="https://{{ $d['domain'] }}/.well-known/apple-developer-merchantid-domain-association" target="_blank" rel="noopener" class="truncate font-mono underline-offset-2 hover:underline" dir="ltr">{{ $d['domain'] }}</a>
+                                <span class="shrink-0 text-xs text-slate-500">{{ $d['owner'] ?? 'المنصة' }}</span>
+                            </li>
+                        @empty
+                            <li class="px-3 py-4 text-center text-xs text-slate-500">لا توجد نطاقات بعد: نطاق المنصة يُضبط في APP_URL وPOS_MAIN_HOSTS، ونطاقات المنشآت تظهر بعد توثيقها.</li>
+                        @endforelse
+                    </ul>
+                </div>
+            </div>
+        </section>
     @endif
 </x-layouts.admin>

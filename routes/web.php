@@ -130,6 +130,8 @@ Route::get('/', [PlatformController::class, 'home'])->name('dashboard');
 Route::get('/welcome', [PlatformController::class, 'welcome'])->name('welcome');
 Route::get('/en', [PlatformController::class, 'welcome'])->defaults('locale', 'en')->name('welcome.en');
 Route::get('/terms', [PlatformController::class, 'terms'])->name('terms');
+// ملف توثيق نطاق Apple Pay من HyperPay، يُقدَّم على كل نطاق (TAS-2815)
+Route::get('/.well-known/apple-developer-merchantid-domain-association', [Admin\StorePaymentController::class, 'applePayFile'])->name('applepay.domain-file');
 Route::get('/en/terms', [PlatformController::class, 'terms'])->defaults('locale', 'en')->name('terms.en');
 // سياسة الخصوصية والكوكيز وطلب حذف البيانات
 Route::get('/privacy', [PrivacyController::class, 'privacy'])->name('privacy');
@@ -167,6 +169,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // مدفوعات المتاجر الإلكترونية وتسوياتها (TAS-2771)
         Route::get('/store-payments', [Admin\StorePaymentController::class, 'index'])->name('store-payments.index');
         Route::put('/store-payments', [Admin\StorePaymentController::class, 'update'])->name('store-payments.update');
+        Route::put('/store-payments/apple-pay', [Admin\StorePaymentController::class, 'applePay'])->name('store-payments.apple-pay');
         Route::post('/store-payments/stores/{store}/review', [Admin\StorePaymentController::class, 'review'])->wherePublicId('store')->name('store-payments.review');
         Route::post('/store-payments/prepare', [Admin\StorePaymentController::class, 'prepare'])->name('store-payments.prepare');
         Route::get('/store-payments/payouts/{payout}', [Admin\StorePaymentController::class, 'show'])->wherePublicId('payout')->name('store-payments.show');

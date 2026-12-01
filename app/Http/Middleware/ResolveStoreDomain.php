@@ -19,8 +19,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ResolveStoreDomain
 {
-    /** مسارات تعمل على كل نطاق: الصفحات القانونية، واللغة، وشعار المنشأة */
-    private const SHARED = ['terms', 'privacy', 'cookies', 'en/terms', 'en/privacy', 'en/cookies', 'locale', 'brand/*', 'media/products/*', 'up'];
+    /** مسارات تعمل على كل نطاق: الصفحات القانونية، واللغة، وشعار المنشأة، وتوثيق Apple Pay */
+    private const SHARED = ['terms', 'privacy', 'cookies', 'en/terms', 'en/privacy', 'en/cookies', 'locale', 'brand/*', 'media/products/*', 'up', '.well-known/apple-developer-merchantid-domain-association'];
 
     /** مسارات نطاق كل غرض (مسارات PURPOSE_ROUTES في StoreDomain) */
     private const PATHS = ['store' => ['s/*', 'o/*'], 'menu' => ['m/*', 't/*']];
