@@ -327,6 +327,15 @@ class OnlineStore extends Model
 
     public const MAX_NAV_ITEMS = 5;
 
+    /** صفحة إتمام الطلب (TAS-2789): التخطيط ومكان الملخص وطريقة عرض الخطوات */
+    public const CO_LAYOUTS = ['split' => 'عمودان: الخطوات والملخص بجانبها', 'stacked' => 'عمود واحد: الملخص في الأعلى'];
+
+    public const CO_SUMMARY = ['end' => 'بعد الخطوات', 'start' => 'قبل الخطوات'];
+
+    public const CO_FLOWS = ['guided' => 'خطوة بعد خطوة (كل خطوة تُفتح بعد تأكيد التي قبلها)', 'open' => 'كل الخطوات ظاهرة معًا'];
+
+    public const CO_TONES = ['info' => 'معلومة', 'warning' => 'تنبيه', 'success' => 'بشرى'];
+
     /** التصميم بعد التطبيع: كل الأقسام بالترتيب المحفوظ (الجديدة في آخره) وقيمها */
     public function designed(): array
     {
@@ -351,7 +360,32 @@ class OnlineStore extends Model
             'catrow' => $this->catRow((array) ($d['catrow'] ?? [])),
             'footer' => $this->footerDesign((array) ($d['footer'] ?? [])),
             'bottomnav' => $this->bottomNav((array) ($d['bottomnav'] ?? [])),
+            'checkout' => $this->checkoutDesign((array) ($d['checkout'] ?? [])),
         ];
+    }
+
+    /** صفحة إتمام الطلب: الافتراضي عمودان والملخص بعد الخطوات، وخطوة بعد خطوة، والملاحظات وشارات الثقة ظاهرة */
+    private function checkoutDesign(array $c): array
+    {
+        $text = fn ($k) => filled($c[$k] ?? null) ? trim((string) $c[$k]) : null;
+
+        return [
+            'layout' => isset(self::CO_LAYOUTS[$c['layout'] ?? '']) ? $c['layout'] : 'split',
+            'summary' => isset(self::CO_SUMMARY[$c['summary'] ?? '']) ? $c['summary'] : 'end',
+            'flow' => isset(self::CO_FLOWS[$c['flow'] ?? '']) ? $c['flow'] : 'guided',
+            'notes' => (bool) ($c['notes'] ?? true),
+            'trust' => (bool) ($c['trust'] ?? true),
+            'thumbs' => (bool) ($c['thumbs'] ?? true), // صور المنتجات في رأس الملخص
+            'notice' => $text('notice'), 'notice_en' => $text('notice_en'),
+            'tone' => isset(self::CO_TONES[$c['tone'] ?? '']) ? $c['tone'] : 'info',
+            'footnote' => $text('footnote'), 'footnote_en' => $text('footnote_en'), // تحت زر التأكيد
+        ];
+    }
+
+    /** نص من تصميم المتجر بلغة الزائر: الإنجليزي إن كتبه التاجر، وإلا العربي */
+    public static function localText(array $d, string $key): ?string
+    {
+        return (app()->getLocale() === 'en' ? ($d[$key.'_en'] ?? null) : null) ?? $d[$key] ?? null;
     }
 
     /** مقاس البنر وشكله: القيم الافتراضية تُبقي شكل المتاجر القائمة (نسبة تلقائية، وملء مع قص، وحواف كبيرة، وبعرض المحتوى) */

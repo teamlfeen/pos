@@ -300,7 +300,7 @@ class OnlineOrderController extends Controller
             ->sortBy(fn ($c) => ($i = $saved->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
 
         return view('online-store-design', ['store' => $store, 'design' => $design, 'cats' => $cats, 'pages' => $store->pages()->get(),
-            'tab' => in_array($request->query('tab'), ['home', 'categories', 'footer', 'nav', 'pages'], true) ? $request->query('tab') : 'home',
+            'tab' => in_array($request->query('tab'), ['home', 'categories', 'footer', 'nav', 'checkout', 'pages'], true) ? $request->query('tab') : 'home',
             'branches' => Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']),
             'products' => $products->map(fn ($p) => ['id' => $p->id, 'pid' => $p->public_id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])]);
     }
@@ -340,7 +340,7 @@ class OnlineOrderController extends Controller
             'featured.*' => ['integer'],
             'branches_shown' => ['nullable', 'array'],
             'branches_shown.*' => ['integer'],
-            ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(),
+            ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(), ...$this->checkoutRules(),
         ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'announcements.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.')]);
         $this->assertPeriods($data);
 
@@ -380,9 +380,11 @@ class OnlineOrderController extends Controller
             'footer' => $request->has('footer_form') ? $this->footerFrom($data['footer'] ?? []) : ($store->design['footer'] ?? null),
             // شريط التنقل السفلي (TAS-2804)
             'bottomnav' => $request->has('bnav_form') ? $this->bottomNavFrom($data['bnav'] ?? []) : ($store->design['bottomnav'] ?? null),
+            // صفحة إتمام الطلب (TAS-2789)
+            'checkout' => $request->has('co_form') ? $this->checkoutFrom($data['co'] ?? []) : ($store->design['checkout'] ?? null),
         ]]);
 
-        return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer', 'nav'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
+        return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer', 'nav', 'checkout'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
     }
 
     private function heroRules(): array
@@ -535,6 +537,32 @@ class OnlineOrderController extends Controller
             'bnav.items.*.label' => ['nullable', 'string', 'max:20'],
             'bnav.items.*.label_en' => ['nullable', 'string', 'max:20'],
             'bnav.items.*.icon' => ['nullable', Rule::in(OnlineStore::NAV_ICONS)],
+        ];
+    }
+
+    private function checkoutRules(): array
+    {
+        $text = ['nullable', 'string', 'max:300'];
+
+        return [
+            'co' => ['nullable', 'array'],
+            'co.layout' => ['nullable', Rule::in(array_keys(OnlineStore::CO_LAYOUTS))],
+            'co.summary' => ['nullable', Rule::in(array_keys(OnlineStore::CO_SUMMARY))],
+            'co.flow' => ['nullable', Rule::in(array_keys(OnlineStore::CO_FLOWS))],
+            'co.tone' => ['nullable', Rule::in(array_keys(OnlineStore::CO_TONES))],
+            'co.notes' => ['nullable', 'boolean'], 'co.trust' => ['nullable', 'boolean'], 'co.thumbs' => ['nullable', 'boolean'],
+            'co.notice' => $text, 'co.notice_en' => $text, 'co.footnote' => $text, 'co.footnote_en' => $text,
+        ];
+    }
+
+    private function checkoutFrom(array $c): array
+    {
+        $text = fn ($k) => filled($c[$k] ?? null) ? trim(strip_tags((string) $c[$k])) : null;
+
+        return [
+            'layout' => $c['layout'] ?? 'split', 'summary' => $c['summary'] ?? 'end', 'flow' => $c['flow'] ?? 'guided', 'tone' => $c['tone'] ?? 'info',
+            'notes' => (bool) ($c['notes'] ?? false), 'trust' => (bool) ($c['trust'] ?? false), 'thumbs' => (bool) ($c['thumbs'] ?? false),
+            'notice' => $text('notice'), 'notice_en' => $text('notice_en'), 'footnote' => $text('footnote'), 'footnote_en' => $text('footnote_en'),
         ];
     }
 

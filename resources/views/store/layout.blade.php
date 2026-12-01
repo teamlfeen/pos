@@ -50,6 +50,10 @@
         // مواقع الفروع على خريطة Google حين يُضبط مفتاحها من لوحة المنصة (TAS-2777)، وإلا روابط الاتجاهات
         $mapsOn = \App\Support\GoogleMaps::enabled();
         $bnav = $store->designed()['bottomnav'];
+        // إتمام الطلب (TAS-2789): شريط التأكيد الثابت مكان شريط التنقل
+        if (request()->routeIs('store.checkout')) {
+            $bnav['on'] = false;
+        }
     @endphp
     {{-- app-top: الشريط العلوي يأخذ لون «الشريط الجانبي والعلوي» من تخصيص المظهر كما في الكاشير والمعاينة --}}
     <header class="app-top sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" data-store-header>

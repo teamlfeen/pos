@@ -392,12 +392,15 @@ class StorefrontController extends Controller
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
         $pieces = array_sum(array_map(fn ($i) => (float) $i['quantity'], $items));
         $fee = $fulfilment === 'delivery' && ! ($zoned && ! $zone) ? ($carrier ? $carrier->rateFor($subtotal, $carrier->weightFor($pieces)) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
-        $feeTotal = $fee > 0 ? $sales->priceLines($store->establishment, [['product_id' => OnlineOrderService::deliveryProduct($store->establishment_id)->id, 'quantity' => 1, 'price' => $fee]], (int) $store->branch_id)[0]['line_total'] : 0.0;
+        $feeLine = $fee > 0 ? $sales->priceLines($store->establishment, [['product_id' => OnlineOrderService::deliveryProduct($store->establishment_id)->id, 'quantity' => 1, 'price' => $fee]], (int) $store->branch_id)[0] : null;
+        $feeTotal = $feeLine ? $feeLine['line_total'] : 0.0;
 
         return response()->json([
             'lines' => array_map(fn ($l, $i) => ['product_id' => $l['product_id'], 'key' => $i['key'] ?? (string) $l['product_id'], 'total' => $l['line_total'], 'promo' => $l['promotion_name'], 'saving' => $l['promotion_discount'],
                 'mods' => Modifiers::text($l['modifiers']) ?: null], $lines, $items),
             'subtotal' => $subtotal, 'delivery' => $feeTotal, 'total' => round($subtotal + $feeTotal, 2),
+            // الضريبة المضمّنة في الإجمالي (TAS-2789): من أسطر التسعير نفسها، فتراعي الأصناف المعفاة
+            'vat' => round(array_sum(array_column($lines, 'vat')) + ($feeLine['vat'] ?? 0), 2),
             'min_order' => $store->minOrderFor($zone),
             'free_over' => $carrier ? ($carrier->free_over !== null ? (float) $carrier->free_over : null) : ($zone ? $zone->freeOver() : ($store->free_delivery_over !== null ? (float) $store->free_delivery_over : null)),
             'carriers' => $fulfilment === 'delivery' ? $store->carriers()->map->payload($subtotal, $pieces)->values() : [],

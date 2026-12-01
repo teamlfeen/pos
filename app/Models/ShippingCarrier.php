@@ -54,6 +54,6 @@ class ShippingCarrier extends Model
     /** للعميل في صفحة الإتمام */
     public function payload(float $subtotal, float $pieces): array
     {
-        return ['id' => $this->id, 'name' => $this->displayName(), 'fee' => $this->rateFor($subtotal, $this->weightFor($pieces)), 'eta' => $this->eta];
+        return ['id' => $this->id, 'code' => $this->code, 'name' => $this->displayName(), 'fee' => $this->rateFor($subtotal, $this->weightFor($pieces)), 'base' => (float) $this->base_fee, 'eta' => $this->eta];
     }
 }

@@ -949,5 +949,15 @@
     "عرض أقل": "Show less",
     "مجانًا": "Free",
     "ملاحظتك:": "Your note:",
-    "يجب أن يكون جوال المستلم سعوديًا (05xxxxxxxx).": "The recipient’s mobile must be a Saudi number (05xxxxxxxx)."
+    "يجب أن يكون جوال المستلم سعوديًا (05xxxxxxxx).": "The recipient’s mobile must be a Saudi number (05xxxxxxxx).",
+    "عدد القطع: :n": "Items: :n",
+    "أكمل الخطوات أعلاه أولًا.": "Complete the steps above first.",
+    "اختر طريقة الاستلام.": "Choose a delivery method.",
+    "اختر طريقة التوصيل.": "Choose a shipping option.",
+    "اختر طريقة الدفع.": "Choose a payment method.",
+    "اختر منطقة التوصيل.": "Choose your delivery area.",
+    "استلام من الفرع": "Pickup from branch",
+    "اكتب اسم مستلم الهدية.": "Enter the gift recipient's name.",
+    "اكتب اسمك.": "Enter your name.",
+    "متابعة": "Continue"
 }
