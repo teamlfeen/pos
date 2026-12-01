@@ -1024,5 +1024,8 @@
     "تحميل أداة الإزالة… :p%": "Loading the removal tool… :p%",
     "جارٍ إزالة الخلفية…": "Removing background…",
     "تعذرت إزالة الخلفية. تحقق من الاتصال وحاول مرة أخرى.": "Could not remove the background. Check your connection and try again.",
-    "آخر قطعة": "Last piece"
+    "آخر قطعة": "Last piece",
+    "اكتب الإيجار السنوي والمدة لتظهر الدفعات.": "Enter the annual rent and the term to see the installments.",
+    ":n دفعة، الأولى :first ر.س، وإجمالي العقد :total ر.س.": ":n installments, the first SAR :first, contract total SAR :total.",
+    "دفع": "Pay"
 }

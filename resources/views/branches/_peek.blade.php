@@ -4,11 +4,22 @@
     $act = $branch->activity;
     $tabs = [
         'departments' => [__('الأقسام'), $branch->departments->count()],
+        'property' => [__('الملكية والإيجار'), null],
+        'utilities' => [__('الخدمات'), $branch->utilities->count()],
         'documents' => [__('الوثائق'), $documents->count()],
         'registers' => [__('الصناديق والأجهزة'), $branch->cashRegisters->count() + $branch->paymentTerminals->count()],
         'locations' => [__('المواقع والمخازن'), $branch->locations->count()],
         'staff' => [__('الموظفون'), $staff->count()],
     ];
+    if ($profit) {
+        $tabs['profit'] = [__('الربح والخسارة'), null];
+    }
+    $canPay = auth()->user()->can('accounting');
+    $lease = $branch->currentLease();
+    $oldLeases = $branch->leases->reject(fn ($l) => $l->is($lease));
+    $money = fn ($v) => '<bdi dir="ltr">'.number_format((float) $v, 2).'</bdi>';
+    $leaseAlerts = $branch->leases->where('status', 'active')->sum(fn ($l) => $l->payments->filter(fn ($p) => in_array($p->state()[0], ['late', 'soon'], true))->count() + ($l->state()[0] === 'soon' || $l->state()[0] === 'expired' ? 1 : 0));
+    $billsDue = $branch->utilities->where('is_active', true)->filter(fn ($u) => ! $u->bills->contains('period', $expectedPeriod))->count();
     $docAlerts = $documents->filter(fn ($d) => in_array($d->state()[0], ['expired', 'soon'], true))->count();
     $ownAddress = $branch->hasOwnAddress();
     $address = \App\Models\Branch::addressLine($ownAddress ? (array) $branch->address : (array) ($est->address ?? []));
@@ -31,7 +42,7 @@
     <div data-btabs data-branch-peek="{{ route('branches.show', $branch, false) }}">
         <div class="tabs -mx-5 mb-4 px-5" role="tablist" aria-label="{{ __('أقسام الفرع') }}">
             @foreach ($tabs as $key => [$label, $count])
-                <button type="button" role="tab" class="tab whitespace-nowrap" data-btab="{{ $key }}">{{ $label }}@if ($count !== null) <span @class(['tab-count', '!bg-rose-600 !text-white' => $key === 'documents' && $docAlerts])>{{ $key === 'documents' && $docAlerts ? $docAlerts : $count }}</span>@endif</button>
+                <button type="button" role="tab" class="tab whitespace-nowrap" data-btab="{{ $key }}">{{ $label }}@if ($key === 'utilities' && $billsDue)<span class="tab-count !bg-amber-500 !text-white" title="{{ __('فواتير لم تُسجَّل') }}">{{ $billsDue }}</span>@elseif ($count !== null) <span @class(['tab-count', '!bg-rose-600 !text-white' => $key === 'documents' && $docAlerts])>{{ $key === 'documents' && $docAlerts ? $docAlerts : $count }}</span>@elseif ($key === 'property' && $leaseAlerts)<span class="tab-count !bg-rose-600 !text-white">{{ $leaseAlerts }}</span>@endif</button>
             @endforeach
         </div>
 
@@ -53,6 +64,8 @@
                 @endforelse
             </div>
         </section>
+
+        @include('branches._costs')
 
         <section data-bpanel="documents" role="tabpanel" hidden>
             <div class="mb-3 flex items-center justify-between gap-2">

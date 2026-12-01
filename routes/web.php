@@ -9,6 +9,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BranchController;
+use App\Http\Controllers\BranchCostController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CashMovementController;
 use App\Http\Controllers\ChequeController;
@@ -81,10 +82,10 @@ use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\StoreAddonController;
 use App\Http\Controllers\StoreBannerController;
-use App\Http\Controllers\StorePromoController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\StorePaymentController;
+use App\Http\Controllers\StorePromoController;
 use App\Http\Controllers\StoreReviewController;
 use App\Http\Controllers\StoreWalletController;
 use App\Http\Controllers\StructureController;
@@ -722,6 +723,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/deposits', [PrepaymentController::class, 'storeDeposit'])->name('deposits.store');
     Route::match(['post', 'put'], '/deposits/{deposit}/refund', [PrepaymentController::class, 'refundDeposit'])->name('deposits.refund');
     Route::get('/deposits/{deposit}/voucher', [PrepaymentController::class, 'voucher'])->name('deposits.voucher');
+    // دفع إيجار الفرع وفواتير خدماته (TAS-2865)
+    Route::prefix('accounting')->middleware('can:accounting')->controller(BranchCostController::class)->group(function () {
+        Route::post('/branch-lease-payments/{payment}/pay', 'payLease')->whereNumber('payment')->name('branch-lease-payments.pay');
+        Route::post('/branch-utilities/{utility}/bills', 'storeBill')->wherePublicId('utility')->name('branch-utilities.bills.store');
+    });
     Route::prefix('accounting/prepaid')->name('accounting.prepaids')->middleware('can:accounting')->controller(PrepaymentController::class)->group(function () {
         Route::get('/', 'prepaids');
         Route::post('/', 'storePrepaid')->name('.store');
@@ -808,6 +814,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/rebuild', 'rebuild')->name('rebuild');
         Route::post('/lock', 'lock')->name('lock');
         Route::get('/cost-centers', 'costCenters')->name('cost-centers');
+        Route::get('/branch-profit', [BranchCostController::class, 'profit'])->name('branch-profit');
         Route::get('/budgets', [BudgetController::class, 'index'])->name('budgets');
         Route::post('/budgets', [BudgetController::class, 'store'])->name('budgets.store');
         Route::get('/budgets/{budget}', [BudgetController::class, 'show'])->name('budgets.show');
@@ -985,6 +992,17 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:settings')->group(function () {
             Route::get('/branches', [BranchController::class, 'index'])->name('branches.index');
             Route::get('/branches/{branch}', [BranchController::class, 'show'])->wherePublicId('branch')->name('branches.show');
+            // ملكية الفرع وعقد إيجاره وخدماته (TAS-2865)
+            Route::controller(BranchCostController::class)->group(function () {
+                Route::put('/branches/{branch}/ownership', 'ownership')->wherePublicId('branch')->name('branches.ownership');
+                Route::post('/branches/{branch}/leases', 'storeLease')->wherePublicId('branch')->name('branches.leases.store');
+                Route::put('/branch-leases/{lease}', 'updateLease')->wherePublicId('lease')->name('branch-leases.update');
+                Route::delete('/branch-leases/{lease}', 'destroyLease')->wherePublicId('lease')->name('branch-leases.destroy');
+                Route::get('/branch-leases/{lease}/file', 'leaseFile')->wherePublicId('lease')->name('branch-leases.file');
+                Route::post('/branches/{branch}/utilities', 'storeUtility')->wherePublicId('branch')->name('branches.utilities.store');
+                Route::put('/branch-utilities/{utility}', 'updateUtility')->wherePublicId('utility')->name('branch-utilities.update');
+                Route::delete('/branch-utilities/{utility}', 'destroyUtility')->wherePublicId('utility')->name('branch-utilities.destroy');
+            });
         });
         Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
         // النطاقات والبيع والسياسات صفحتان مستقلتان في القائمة (TAS-2769)

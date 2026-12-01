@@ -2,11 +2,16 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
+use App\Jobs\LocateBranch;
 use App\Models\Concerns\HasPublicId;
+use App\Support\MapLink;
+use App\Support\StoreDomain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
@@ -23,12 +28,12 @@ class Branch extends Model
         // الإحداثيات من رابط الخريطة عند تغييره أو تغيّر العنوان (TAS-2777)، والرابط المختصر أو العنوان وحده في الطابور
         static::saving(function (self $b) {
             if ($b->isDirty(['map_url', 'address']) && ! $b->isDirty(['lat', 'lng'])) {
-                [$b->lat, $b->lng] = \App\Support\MapLink::coords($b->map_url) ?? [null, null];
+                [$b->lat, $b->lng] = MapLink::coords($b->map_url) ?? [null, null];
             }
         });
         static::saved(function (self $b) {
             if ($b->lat === null && ($b->wasChanged(['map_url', 'address']) || $b->wasRecentlyCreated) && ($b->map_url || $b->hasOwnAddress())) {
-                \App\Jobs\LocateBranch::dispatch($b->id)->afterCommit();
+                LocateBranch::dispatch($b->id)->afterCommit();
             }
         });
     }
@@ -40,7 +45,7 @@ class Branch extends Model
             $this->renewMenuToken();
         }
 
-        return \App\Support\StoreDomain::route('branch.menu', $this->menu_token);
+        return StoreDomain::route('branch.menu', $this->menu_token);
     }
 
     public function renewMenuToken(): void
@@ -50,7 +55,31 @@ class Branch extends Model
 
     protected function casts(): array
     {
-        return ['address' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float'];
+        return ['address' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'owned_since' => DateOnly::class, 'property_value' => 'decimal:2'];
+    }
+
+    /** ملكية مقر الفرع (TAS-2865) */
+    public const OWNERSHIP = ['owned' => 'ملك', 'rented' => 'إيجار'];
+
+    public function fixedAsset(): BelongsTo
+    {
+        return $this->belongsTo(FixedAsset::class);
+    }
+
+    public function leases(): HasMany
+    {
+        return $this->hasMany(BranchLease::class)->orderByDesc('starts_on');
+    }
+
+    /** العقد الساري (أحدث عقد نشط) */
+    public function currentLease(): ?BranchLease
+    {
+        return $this->leases->firstWhere('status', 'active');
+    }
+
+    public function utilities(): HasMany
+    {
+        return $this->hasMany(BranchUtility::class)->orderBy('type')->orderBy('id');
     }
 
     /** حقول العنوان الوطني (المنشأة والفرع) */
@@ -150,7 +179,7 @@ class Branch extends Model
     }
 
     /** وحدة الفوترة الإلكترونية (EGS) للفرع */
-    public function zatcaEgs(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function zatcaEgs(): HasOne
     {
         return $this->hasOne(ZatcaEgsUnit::class);
     }

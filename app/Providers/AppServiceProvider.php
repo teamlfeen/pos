@@ -57,6 +57,7 @@ class AppServiceProvider extends ServiceProvider
             'customer_deposit' => \App\Models\CustomerDeposit::class,
             'loyalty_transaction' => \App\Models\LoyaltyTransaction::class,
             'prepaid_expense' => \App\Models\PrepaidExpense::class,
+            'branch_utility_bill' => \App\Models\BranchUtilityBill::class,
             'purchase_order' => \App\Models\PurchaseOrder::class,
             'purchase_order_advance' => \App\Models\PurchaseOrderAdvance::class,
             'prepaid_amortization' => \App\Models\PrepaidAmortization::class,

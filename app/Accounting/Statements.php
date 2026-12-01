@@ -204,6 +204,8 @@ class Statements
             'columns' => $columns, 'rows' => $rows, 'margin' => $margin,
             'net' => $net, 'netSales' => $netSales, 'netTotal' => $netTotal,
             'marginTotal' => $salesTotal != 0 ? round($netTotal / $salesTotal * 100, 1) : null,
+            // للتقارير المبنية عليه (ربح الفروع — TAS-2865): القيم الخام ومصروفات كل حساب
+            'parts' => ['sales' => $netSales, 'cost' => $cost, 'bank' => $bank, 'other' => $other], 'opexAccounts' => array_values($accRows),
         ];
     }
 

@@ -122,6 +122,7 @@ class Permissions
             'vat' => ['الإقرار الضريبي', ['accounting.vat'], ['accounting']],
             'assets' => ['الأصول الثابتة', ['accounting.assets'], ['accounting']],
             'prepaids' => ['المصروفات المقدمة', ['accounting.prepaids'], ['accounting']],
+            'branch_costs' => ['ربح الفروع ودفع إيجارها وفواتير خدماتها', ['accounting.branch-profit', 'branch-lease-payments', 'branch-utilities.bills'], ['accounting']],
             'years' => ['السنوات المالية', ['accounting.years'], ['accounting']],
         ]],
         'hr' => ['الموارد البشرية', [
@@ -146,7 +147,7 @@ class Permissions
             ]],
         ]],
         'settings' => ['الإعدادات', [
-            'structure' => ['المنشأة والفروع والوثائق', ['structure', 'manage', 'org-documents', 'branches', 'domains', 'sales-policies'], ['settings']],
+            'structure' => ['المنشأة والفروع والوثائق', ['structure', 'manage', 'org-documents', 'branches', 'branch-leases', 'branch-utilities', 'domains', 'sales-policies'], ['settings']],
             'registers' => ['الصناديق وأجهزة الشبكة', ['registers'], ['settings']],
             'financial-accounts' => ['طرق الدفع', ['accounts', 'payment-methods'], ['settings']],
             'print-templates' => ['الطباعة والقوالب', ['print-templates', 'label-templates'], ['settings']],

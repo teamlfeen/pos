@@ -13,6 +13,7 @@ use App\Models\InvoiceRequest;
 use App\Models\OnlineOrder;
 use App\Models\OrgDocument;
 use App\Models\PrepaidExpense;
+use App\Models\Product;
 use App\Models\ProductRecallContact;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseRequest;
@@ -23,6 +24,8 @@ use App\Models\TransferRequest;
 use App\Models\User;
 use App\Services\Aging;
 use App\Services\Birthdays;
+use App\Services\BranchCosts;
+use App\Services\DigitalGoods;
 use App\Services\StockPlanning;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -142,9 +145,9 @@ class Alerts
             $add('trq_pending', (clone $trq)->where('priority', 'urgent')->exists() ? 'warn' : 'info', __('طلبات تحويل مخزون مطلوب منك صرفها'), __('من فروع/مواقع أخرى — اصرفها أو ارفضها'), $trq->count(), route('transfer-requests.index', ['tab' => 'pending']));
             $add('low_stock', 'info', __('أصناف وصلت حد الطلب'), __('اطلبها من المورد أو حوّلها من مستودع آخر'), $low, route('products', ['low' => 1]));
             // رموز المنتجات الرقمية عند حد التنبيه أو أقل (TAS-2775)
-            $digital = \App\Models\Product::where('establishment_id', $u->establishment_id)->where('type', 'digital')->where('digital_kind', 'codes')->where('is_active', true)->get(['id', 'digital']);
-            $codes = \App\Services\DigitalGoods::available($digital->pluck('id')->all());
-            $add('digital_low', 'warn', __('منتجات رقمية قاربت رموزها على النفاد'), __('استورد رموزًا جديدة قبل أن يتوقف البيع'), $digital->filter(fn ($p) => $codes[$p->id] <= (int) \App\Services\DigitalGoods::setting($p, 'low_at'))->count(), route('digital.index'));
+            $digital = Product::where('establishment_id', $u->establishment_id)->where('type', 'digital')->where('digital_kind', 'codes')->where('is_active', true)->get(['id', 'digital']);
+            $codes = DigitalGoods::available($digital->pluck('id')->all());
+            $add('digital_low', 'warn', __('منتجات رقمية قاربت رموزها على النفاد'), __('استورد رموزًا جديدة قبل أن يتوقف البيع'), $digital->filter(fn ($p) => $codes[$p->id] <= (int) DigitalGoods::setting($p, 'low_at'))->count(), route('digital.index'));
         }
 
         // «نبّهني عند التوفر» (TAS-2781): أصناف نافدة عليها طلبات عملاء المتجر الإلكتروني
@@ -170,6 +173,12 @@ class Alerts
             $add('ledger_audit', 'bad', __('فحص سلامة الدفاتر وجد فرقًا'), __(':issues — راجع القيود أو شغّل إعادة الترحيل', ['issues' => implode('، ', array_slice($audit, 0, 2))]), count($audit), route('accounting.home'));
             $ending = PrepaidExpense::where('establishment_id', $est)->where('status', 'active')->get()
                 ->filter(fn ($p) => $p->endMonth() <= now($tz)->addMonths(2)->format('Y-m'));
+            // إيجار الفروع وفواتير خدماتها (TAS-2865) — تُدفع من ملف الفرع (صفحة الفروع تحتاج صلاحية الإعدادات)
+            $bc = ! $u->can('settings') ? ['late' => 0, 'soon' => 0, 'bills' => 0, 'ending' => 0, 'period' => ''] : app(BranchCosts::class)->alerts($est);
+            $add('lease_late', 'bad', __('دفعات إيجار فروع متأخرة'), __('ادفعها من ملف الفرع ← الملكية والإيجار'), $bc['late'], route('branches.index'));
+            $add('lease_due', 'warn', __('دفعات إيجار تستحق خلال 15 يومًا'), __('جهّز الدفع قبل موعد الاستحقاق'), $bc['soon'], route('branches.index'));
+            $add('utility_bills', 'info', __('فواتير خدمات لم تُسجَّل لشهر :period', ['period' => "\u{2066}".$bc['period']."\u{2069}"]), __('سجّلها من ملف الفرع ← الخدمات'), $bc['bills'], route('branches.index'));
+            $add('lease_ending', 'warn', __('عقود إيجار فروع تقترب نهايتها'), __('قرّر التجديد أو الإخلاء قبل موعد الإشعار'), $bc['ending'], route('branches.index'));
             $add('prepaid_ending', 'info', __('مصروفات مقدمة تنتهي خلال شهرين'), __(':items — جدّد العقد', ['items' => $ending->pluck('description')->take(2)->implode('، ')]), $ending->count(), route('accounting.prepaids'));
         }
 

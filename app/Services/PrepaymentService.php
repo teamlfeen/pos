@@ -184,16 +184,18 @@ class PrepaymentService
 
     // ───────────────────────── المصروف المقدم ─────────────────────────
 
-    /** @param array{expense_type:string, description:string, amount:float, months:int, start_month:string, method:string, department_id?:int, party_id?:int, reference?:string} $d */
+    /** @param array{expense_type:string, description:string, amount:float, months:int, start_month:string, method:string, branch_id?:int, department_id?:int, party_id?:int, reference?:string} $d */
     public function createPrepaid(CashRegister $register, array $d, User $user): PrepaidExpense
     {
         $register->loadMissing('branch');
-        $dept = ! empty($d['department_id']) && Department::where('branch_id', $register->branch_id)->whereKey($d['department_id'])->exists()
-            ? (int) $d['department_id'] : $register->department_id;
+        // فرع المصروف: فرع الصندوق، أو فرع آخر يُدفع عنه (إيجار فرع من صندوق الإدارة — TAS-2865)
+        $branchId = (int) ($d['branch_id'] ?? $register->branch_id);
+        $dept = ! empty($d['department_id']) && Department::where('branch_id', $branchId)->whereKey($d['department_id'])->exists()
+            ? (int) $d['department_id'] : ($branchId === $register->branch_id ? $register->department_id : null);
 
-        $prepaid = DB::transaction(function () use ($register, $d, $user, $dept) {
+        $prepaid = DB::transaction(function () use ($register, $d, $user, $dept, $branchId) {
             $p = PrepaidExpense::create([
-                'establishment_id' => $user->establishment_id, 'branch_id' => $register->branch_id, 'department_id' => $dept,
+                'establishment_id' => $user->establishment_id, 'branch_id' => $branchId, 'department_id' => $dept,
                 'cash_register_id' => $register->id, 'party_id' => $d['party_id'] ?? null,
                 'number' => DocumentNumber::next($user->establishment_id, null, 'prepaid_expense'),
                 'expense_type' => $d['expense_type'], 'description' => $d['description'], 'amount' => round((float) $d['amount'], 2),
