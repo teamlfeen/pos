@@ -10838,5 +10838,11 @@
     "صور المتجر": "Store images",
     "رفع الشعار والبنرات وصور المنتجات.": "Upload the logo, banners and product images.",
     "رفع ملفات المنتجات الرقمية ورموزها وإعداد تسليمها بعد الدفع.": "Upload digital product files and codes and set up delivery after payment.",
-    "رموز رقمية": "Digital codes"
+    "رموز رقمية": "Digital codes",
+    "طرق الاستلام": "Fulfilment options",
+    "ما تختاره هنا يظهر للكاشير في سطر الصنف بنقطة البيع.": "The cashier sees these on the item line in the POS.",
+    "استلام الآن": "Pick up now",
+    "استلام لاحقًا": "Pick up later",
+    "التوصيل يحتاج إلى عميل: اختر العميل أولًا.": "Delivery needs a customer: choose the customer first.",
+    "«:name» لا يُتاح له «:way».": "“:name” is not available for “:way”."
 }

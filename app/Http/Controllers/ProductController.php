@@ -498,6 +498,8 @@ class ProductController extends Controller
             'specs.*.*' => ['nullable', 'string', 'max:200'],
             'storage' => ['nullable', Rule::in(array_keys(Product::STORAGE))],
             'storage_public' => ['nullable', 'boolean'],
+            'fulfilments' => [Rule::requiredIf(fn () => $request->has('fulfilment_form') && in_array($request->input('type'), ['stock', 'bundle'], true)), 'nullable', 'array'],
+            'fulfilments.*' => [Rule::in(array_keys(Product::FULFILMENTS))],
             'store_note' => ['nullable', 'boolean'],
             'store_gift' => ['nullable', 'boolean'],
             'preorder' => ['nullable', 'boolean'],
@@ -596,7 +598,7 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'store_note', 'store_gift', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions'])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions'])->all(),
             ...$this->digitalAttributes($data, $product),
             // مواصفات صفحة المنتج تأتي من قسم «المتجر الإلكتروني» في النافذة حين تكون إضافته مفعّلة
             ...($request->has('store_form') ? ['specs' => is_array($data['specs'] ?? null) ? Product::cleanSpecs($data['specs']) : Product::parseSpecs($data['specs'] ?? null), 'store_note' => $request->boolean('store_note'), 'store_gift' => $request->boolean('store_gift')] : []),
@@ -619,6 +621,8 @@ class ProductController extends Controller
             // ظروف التخزين للصنف المخزني فقط، والإضافة السريعة لا ترسلها فتبقى كما هي
             'storage' => $data['type'] !== 'stock' ? null : ($request->has('storage') ? (($data['storage'] ?? 'ambient') === 'ambient' ? null : $data['storage']) : $product?->storage),
             'storage_public' => $data['type'] === 'stock' && ($request->has('storage_public') ? $request->boolean('storage_public') : (bool) $product?->storage_public),
+            // طرق الاستلام في نقطة البيع (TAS-2903): للمخزني والطقم، والكل = null
+            'fulfilments' => ! in_array($data['type'], ['stock', 'bundle'], true) ? null : ($request->has('fulfilment_form') ? Product::cleanFulfilments($data['fulfilments'] ?? []) : $product?->fulfilments),
             'branch_pricing' => $request->boolean('branch_pricing'),
             // الموزون صنف مخزني بوحدة كيلو، ورقم الميزان بدون أصفار بادئة (نفس قراءة الباركود)
             // بلا إضافة الميزان لا تظهر الخانتان في النافذة، فتبقى قيمتا الصنف كما هما

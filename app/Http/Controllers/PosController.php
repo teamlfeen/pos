@@ -121,6 +121,7 @@ class PosController extends Controller
                     // سلسلة التصنيف من الجذر [[id, الاسم]…] لتنقّل شرائح اللمس، وcat_ids للعروض على تصنيف أب (TAS-2798)
                     'cpath' => array_map(fn ($id) => [$id, $catNames[$id] ?? ''], array_reverse($ids = CategoryTree::ancestorIds($p->category_id))), 'cat_ids' => $ids,
                     'stocked' => $p->isStocked() || $p->isBundle() || isset($codes[$p->id]),
+                    'ful' => $p->fulfilmentOptions() ?: null, // طرق الاستلام المتاحة لكل سطر (TAS-2903)
                     // الطقم: المتاح = أقل عدد أطقم تكمله المكونات في موقع الصندوق، والرموز الرقمية: المتاح منها
                     'stock' => isset($codes[$p->id]) ? $codes[$p->id] : ($p->isBundle() ? $p->bundleAvailable($stock) : round((float) ($stock[$p->id] ?? 0) - ($reserved[$p->id] ?? 0), 3)),
                     'bundle' => $p->isBundle() ? $p->components->map(fn ($c) => (float) $c->pivot->quantity.' × '.$c->name)->join(' + ') : null,
@@ -756,6 +757,7 @@ class PosController extends Controller
             'items.*.product_id' => ['required', 'integer'],
             'items.*.unit_id' => ['nullable', 'integer'],
             'items.*.location_id' => ['nullable', 'integer'],
+            'items.*.fulfilment' => ['nullable', Rule::in(array_keys(Product::FULFILMENTS))],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
             'items.*.price' => ['nullable', 'numeric', 'min:0'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],

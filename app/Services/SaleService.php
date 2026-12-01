@@ -114,6 +114,18 @@ class SaleService
         }
         $locationId = $data['location_id'] ?? $register->location_id;
         $lines = $this->releaseLocations($est->id, (int) $locationId, array_values($data['items']), $lines);
+        $lines = $this->fulfilments(array_values($data['items']), $lines);
+        if (in_array('delivery', array_column($lines, 'fulfilment'), true)) {
+            // التوصيل لعنوان العميل: يُحفظ في الفاتورة ليظهر في ورقة الفسح
+            if (! $party) {
+                throw ValidationException::withMessages(['party_id' => __('التوصيل يحتاج إلى عميل: اختر العميل أولًا.')]);
+            }
+            $address = $party->deliveryAddresses()->first();
+            $extra['meta'] = ($extra['meta'] ?? []) + ['delivery' => array_filter([
+                'address' => $address?->line() ?: (collect($party->address ?? [])->filter()->join('، ') ?: null),
+                'phone' => $address?->phone ?? $party->phone,
+            ])];
+        }
         $allowNegative = (bool) ($est->settings['allow_negative_stock'] ?? false);
         if (! $allowNegative) {
             // الكمية المحجوزة لأوامر بيع أخرى ما تنباع من الرف (لكل مكان صرف على حدة)
@@ -251,6 +263,25 @@ class SaleService
         foreach ($lines as $i => &$line) {
             $from = (int) ($items[$i]['location_id'] ?? 0);
             $line['location_id'] = $from && $from !== $invoiceLocationId ? $from : null;
+        }
+
+        return $lines;
+    }
+
+    /**
+     * طريقة الاستلام لكل سطر (items[].fulfilment، TAS-2903): الآن = null، وغيرها لازم يكون متاحًا للصنف.
+     * الصنف الذي لا يُستلم الآن (توصيل فقط مثلًا) يأخذ أول طريقة متاحة له.
+     */
+    private function fulfilments(array $items, array $lines): array
+    {
+        foreach ($lines as $i => &$line) {
+            $ways = $line['product']->fulfilmentOptions();
+            $way = $items[$i]['fulfilment'] ?? null;
+            if ($way && $way !== 'now' && ! in_array($way, $ways, true)) {
+                throw ValidationException::withMessages(['items' => __('«:name» لا يُتاح له «:way».', ['name' => $line['name'], 'way' => __(Product::FULFILMENTS[$way] ?? $way)])]);
+            }
+            $way = $way && $way !== 'now' ? $way : ($ways && ! in_array('now', $ways, true) ? $ways[0] : null);
+            $line['fulfilment'] = $way === 'now' ? null : $way;
         }
 
         return $lines;

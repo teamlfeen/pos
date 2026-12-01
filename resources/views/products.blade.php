@@ -212,6 +212,17 @@
                 <label class="mt-2 flex items-center gap-2 text-sm"><input type="hidden" name="storage_public" value="0"><input type="checkbox" name="storage_public" value="1"> {{ __('أظهرها للعميل في صفحة المنتج بالمتجر') }}</label>
             @endif
         </fieldset>
+        {{-- طرق الاستلام في نقطة البيع (TAS-2903): للأصناف الكبيرة أو المبردة أو التي لا تُعرض في المعرض --}}
+        <fieldset class="hidden min-w-0 sm:col-span-2 [form:has([name=type][value=stock]:checked,[name=type][value=bundle]:checked)_&]:block">
+            <legend class="label">{{ __('طرق الاستلام') }}</legend>
+            <input type="hidden" name="fulfilment_form" value="1">
+            <div class="flex flex-wrap gap-2">
+                @foreach (\App\Models\Product::FULFILMENTS as $k => $fLabel)
+                    <label class="flex cursor-pointer items-center gap-2 rounded-full border border-slate-300 px-3 py-1.5 text-sm has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900"><input type="checkbox" name="fulfilments[]" value="{{ $k }}" class="sr-only" checked>{{ __($fLabel) }}</label>
+                @endforeach
+            </div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('ما تختاره هنا يظهر للكاشير في سطر الصنف بنقطة البيع.') }}</p>
+        </fieldset>
         <label class="fd-check [form:has([name=type]:not([value=stock]):checked)_&]:hidden"><input type="hidden" name="track_batches" value="0"><input type="checkbox" name="track_batches" value="1"><span><span class="block font-medium">{{ __('الدفعات والصلاحية') }}</span><span class="text-xs text-slate-500">{{ __('يصرف الأقرب انتهاءً أولًا') }}</span></span></label>
         <label class="fd-check [form:has([name=type]:not([value=stock]):checked)_&]:hidden"><input type="hidden" name="track_serials" value="0"><input type="checkbox" name="track_serials" value="1"><span><span class="block font-medium">{{ __('الرقم التسلسلي / IMEI') }}</span><span class="text-xs text-slate-500">{{ __('لكل قطعة رقم مربوط بالضمان') }}</span></span></label>
         @if (\App\Support\Addons::on(auth()->user()->establishment, 'scale'))

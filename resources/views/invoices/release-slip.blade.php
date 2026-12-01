@@ -91,6 +91,8 @@
         $slip = $s['slip'];
         $loc = $s['location'];
         $units = $s['items']->sum('quantity');
+        // التوصيل (TAS-2903): عنوان العميل المحفوظ مع الفاتورة
+        $ship = $s['items']->contains(fn ($r) => $r['item']->fulfilment === 'delivery') ? ($invoice->meta['delivery'] ?? []) : null;
     @endphp
     @if ($a4)
         <div class="page">
@@ -124,6 +126,9 @@
                     <td style="text-align:left;vertical-align:middle"><div class="b">{{ $loc->branch?->name }}</div><div class="muted">{{ App\Models\Location::TYPES[$loc->type] ?? '' }}</div></td>
                 </tr></table>
             </div>
+            @if ($ship !== null)
+                <div class="from"><div class="k">توصيل إلى <span class="en">Deliver to</span></div><div class="v" style="font-size:14px">{{ $ship['address'] ?? '—' }}</div>@if ($ship['phone'] ?? null)<div class="mono">{{ $ship['phone'] }}</div>@endif</div>
+            @endif
             <table class="items">
                 <thead><tr>
                     <th style="width:28px">#</th>
@@ -137,7 +142,7 @@
                 @foreach ($s['items'] as $i => $r)
                     <tr>
                         <td class="muted">{{ $i + 1 }}</td>
-                        <td><div class="b">{{ $r['item']->name }}</div>@if ($r['item']->serials)<div class="sub mono">SN: {{ implode(' · ', $r['item']->serials) }}</div>@endif @if ((float) $r['quantity'] < (float) $r['item']->quantity)<div class="sub">بعد مرتجع {{ V::qty((float) $r['item']->quantity - $r['quantity']) }}</div>@endif</td>
+                        <td><div class="b">{{ $r['item']->name }}</div>@if ($r['item']->fulfilment)<div class="sub"><b>{{ $r['item']->fulfilmentLabel() }}</b></div>@endif @if ($r['item']->serials)<div class="sub mono">SN: {{ implode(' · ', $r['item']->serials) }}</div>@endif @if ((float) $r['quantity'] < (float) $r['item']->quantity)<div class="sub">بعد مرتجع {{ V::qty((float) $r['item']->quantity - $r['quantity']) }}</div>@endif</td>
                         <td class="mono" style="text-align:right">{{ $r['item']->product?->sku }}</td>
                         <td>{{ $r['item']->unit_name }}</td>
                         <td class="n qty">{{ V::qty($r['quantity']) }}</td>
@@ -174,10 +179,11 @@
                 <tr><td>الكاشير</td><td style="text-align:left">{{ $invoice->user->name }}</td></tr>
             </table>
             <div class="from"><div>تُستلم من</div><div class="v">{{ $loc->name }}</div>@if ($loc->branch)<div>{{ $loc->branch->name }}</div>@endif</div>
+            @if ($ship !== null)<div class="from"><div>توصيل إلى</div><div class="b">{{ $ship['address'] ?? '—' }}</div>@if ($ship['phone'] ?? null)<div dir="ltr">{{ $ship['phone'] }}</div>@endif</div>@endif
             <table class="it">
                 @foreach ($s['items'] as $r)
                     <tr>
-                        <td><span class="b">{{ $r['item']->name }}</span>@if ($r['item']->product?->sku)<div class="mono" style="font-size:.85em;text-align:right">{{ $r['item']->product->sku }}</div>@endif @if ($r['item']->serials)<div class="mono" style="font-size:.85em;word-break:break-all;text-align:right">SN: {{ implode(' · ', $r['item']->serials) }}</div>@endif</td>
+                        <td><span class="b">{{ $r['item']->name }}</span>@if ($r['item']->fulfilment)<div style="font-size:.85em">[{{ $r['item']->fulfilmentLabel() }}]</div>@endif @if ($r['item']->product?->sku)<div class="mono" style="font-size:.85em;text-align:right">{{ $r['item']->product->sku }}</div>@endif @if ($r['item']->serials)<div class="mono" style="font-size:.85em;word-break:break-all;text-align:right">SN: {{ implode(' · ', $r['item']->serials) }}</div>@endif</td>
                         <td class="b" style="text-align:left;white-space:nowrap;font-size:1.2em;padding-inline-start:6px"><span class="mono">{{ V::qty($r['quantity']) }}</span> <span style="font-weight:normal;font-size:.8em">{{ $r['item']->unit_name }}</span></td>
                     </tr>
                 @endforeach

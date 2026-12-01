@@ -61,6 +61,7 @@ class Product extends Model
             'track_batches' => 'boolean',
             'track_serials' => 'boolean',
             'storage_public' => 'boolean',
+            'fulfilments' => 'array',
             'variant_options' => 'array',
             'variant_values' => 'array',
             'menu_tags' => 'array',
@@ -117,6 +118,27 @@ class Product extends Model
         'home' => ['أثاث ومنزل', [['الأبعاد', 'Dimensions'], ['الخامة', 'Material'], ['اللون', 'Color'], ['الوزن', 'Weight'], ['التركيب', 'Assembly']]],
         'books' => ['كتب وقرطاسية', [['المؤلف', 'Author'], ['الناشر', 'Publisher'], ['عدد الصفحات', 'Pages'], ['اللغة', 'Language'], ['سنة النشر', 'Year']]],
     ];
+
+    /** طرق الاستلام في نقطة البيع (TAS-2903): الآن من مكان الصرف، أو لاحقًا (ورقة فسح)، أو توصيل لعنوان العميل */
+    public const FULFILMENTS = ['now' => 'استلام الآن', 'later' => 'استلام لاحقًا', 'delivery' => 'توصيل'];
+
+    /** طرق الاستلام المتاحة للصنف الملموس (المخزني والطقم) بترتيبها، وغيره بلا طرق */
+    public function fulfilmentOptions(): array
+    {
+        if (! $this->isStocked() && ! $this->isBundle()) {
+            return [];
+        }
+
+        return array_values(array_intersect(array_keys(self::FULFILMENTS), $this->fulfilments ?: array_keys(self::FULFILMENTS)));
+    }
+
+    /** ما يُحفظ من اختيار النافذة: الكل أو لا شيء = null */
+    public static function cleanFulfilments(?array $ways): ?array
+    {
+        $ways = array_values(array_intersect(array_keys(self::FULFILMENTS), $ways ?? []));
+
+        return $ways && count($ways) < count(self::FULFILMENTS) ? $ways : null;
+    }
 
     public function storageLabel(): ?string
     {
@@ -206,6 +228,7 @@ class Product extends Model
             'menu_tags' => $this->menu_tags ?? [],
             'modifier_groups' => $this->id ? $this->modifierGroupLinks->pluck('id')->all() : [],
             'storage' => $this->storage ?: 'ambient', 'storage_public' => $this->storage_public,
+            'fulfilments' => $this->fulfilments ?: array_keys(self::FULFILMENTS),
             'spec_rows' => array_values((array) ($this->specs ?? [])),
             'gallery' => $this->galleryItems(),
             'gallery_url' => $this->id ? route('products.gallery.store', $this) : null,

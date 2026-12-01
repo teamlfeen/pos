@@ -762,6 +762,7 @@
         const VAT = {{ $vatRate }}, TAX_FREE = {{ ($taxFree ?? false) ? 'true' : 'false' }}, INCL = {{ $pricesIncludeVat ? 'true' : 'false' }}, ALLOW_NEG = {{ $allowNegative ? 'true' : 'false' }};
         const register = {{ $register->id }}, OPEN = {{ $register->openSession ? 'true' : 'false' }};
         const REG_LOC = {{ (int) $register->location_id }}; // موقع الصندوق: غيره يُصرف بورقة فسح
+        const REG_LOC_NAME = {{ Js::from($register->location?->name ?? __('الصندوق')) }};
         const LOY = @json($loyalty);
         const LISTS = @json($priceLists);
         const CAN_PRICE = @json($canPriceList); // تعديل سعر السطر (والصنف بلا سعر يكتب سعره أي بائع)
@@ -1194,13 +1195,24 @@
             cart.forEach(l => { if (!l.loc) need[l.id] = (need[l.id] || 0) + l.qty * (l.factor || 1); }); // سطر من مستودع آخر يفحصه الخادم
             return Object.fromEntries(products.filter(p => need[p.id] && p.stocked && need[p.id] > p.stock + (hold[p.id] || 0) + 0.0005).map(p => [p.id, p]));
         }
-        // مكان الصرف: سطر يستلمه العميل من مستودع أو فرع آخر (ورقة فسح)
+        // مكان الصرف (TAS-2903): اسم الموقع الفعلي ورصيده تحت الصنف، والضغط يغيّره (غير موقع الصندوق = ورقة فسح)
+        const qtyFmt = n => (+n).toLocaleString('en-US', {maximumFractionDigits: 3});
         function relBtn(l, i) {
             const p = products.find(x => x.id === l.id);
-            if (!p?.stocked || p.bundle || l.track) return '';
-            return l.loc
-                ? `<button type="button" data-loc="${i}" class="badge gap-1 whitespace-nowrap border border-slate-400 !text-[11px] font-semibold dark:border-slate-500" title="${__('يُصرف من')} ${esc(l.loc.name)} · ${__('تغيير مكان الصرف')}">📦 ${__('من')} ${esc(l.loc.name)}</button>`
-                : `<button type="button" data-loc="${i}" class="text-slate-400 hover:text-slate-700 hover:underline dark:hover:text-slate-200">📦 ${__('مكان الصرف')}</button>`;
+            if (!p?.stocked || p.digital) return '';
+            const name = l.loc ? l.loc.name : REG_LOC_NAME, avail = l.loc ? l.loc.avail : p.stock;
+            const txt = `📦 ${esc(name)}${avail == null ? '' : ` <span class="font-normal tabular-nums text-slate-500">(${qtyFmt(Math.max(0, avail))})</span>`}`;
+            if (p.bundle || l.track) return `<span class="whitespace-nowrap text-slate-600 dark:text-slate-300" title="${__('يُصرف من')} ${esc(name)}">${txt}</span>`;
+            return `<button type="button" data-loc="${i}" class="${l.loc ? 'badge gap-1 border border-slate-400 !text-[11px] dark:border-slate-500' : 'text-slate-600 underline-offset-2 hover:underline dark:text-slate-300'} whitespace-nowrap font-semibold" title="${__('يُصرف من')} ${esc(name)} · ${__('تغيير مكان الصرف')}">${txt}</button>`;
+        }
+        // طريقة الاستلام لكل سطر (TAS-2903): المتاحة للصنف فقط، والافتراضي «استلام الآن» أو أول طريقة متاحة
+        const FUL = {now: __('استلام الآن'), later: __('استلام لاحقًا'), delivery: __('توصيل')};
+        const fulOf = l => { const w = products.find(x => x.id === l.id)?.ful; return !w ? null : (w.includes(l.ful) ? l.ful : (w.includes('now') ? 'now' : w[0])); };
+        function fulBtn(l, i) {
+            const w = products.find(x => x.id === l.id)?.ful, cur = fulOf(l);
+            if (!w || (w.length === 1 && cur === 'now')) return '';
+            if (w.length === 1) return `<span class="badge !text-[11px] font-semibold">${FUL[cur]}</span>`;
+            return `<select data-ful="${i}" aria-label="${__('طريقة الاستلام')}" class="pos-ful ${cur === 'now' ? '' : 'is-set'}">${w.map(k => `<option value="${k}" ${k === cur ? 'selected' : ''}>${FUL[k]}</option>`).join('')}</select>`;
         }
         let locLine = null;
         function pickLoc(i) {
@@ -1210,7 +1222,7 @@
             $('locName').textContent = l.name + ' · ' + qtyTxt(l.qty) + ' ' + l.unit;
             $('locList').innerHTML = `<p class="text-sm text-slate-500">${__('جارٍ تحميل التوفر…')}</p>`;
             $('locDlg').showModal();
-            const row = (id, title, sub, avail, cur) => `<button type="button" data-lid="${id}" data-lname="${esc(title)}" class="flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-start ${cur ? 'border-slate-900 ring-1 ring-slate-900 dark:border-slate-100 dark:ring-slate-100' : 'border-slate-200 hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500'}">
+            const row = (id, title, sub, avail, cur) => `<button type="button" data-lid="${id}" data-lname="${esc(title)}" data-lavail="${avail ?? ''}" class="flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-start ${cur ? 'border-slate-900 ring-1 ring-slate-900 dark:border-slate-100 dark:ring-slate-100' : 'border-slate-200 hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500'}">
                 <span class="min-w-0"><span class="block font-semibold">${esc(title)}</span><span class="block text-xs text-slate-500">${esc(sub)}</span></span>
                 ${avail === null ? '' : `<span class="whitespace-nowrap tabular-nums ${avail + 0.0005 < need ? 'text-rose-600' : 'font-semibold'}">${qtyTxt(avail)} ${esc(products.find(x => x.id === l.id)?.unit || '')}</span>`}</button>`;
             fetch(`{{ url('/pos/availability') }}/${l.id}`, {headers: {Accept: 'application/json'}})
@@ -1225,7 +1237,7 @@
         }
         $('locList').addEventListener('click', e => {
             const b = e.target.closest('[data-lid]'); if (!b || !locLine) return;
-            locLine.loc = b.dataset.lid ? {id: +b.dataset.lid, name: b.dataset.lname} : null;
+            locLine.loc = b.dataset.lid ? {id: +b.dataset.lid, name: b.dataset.lname, avail: b.dataset.lavail === '' ? null : +b.dataset.lavail} : null;
             $('locDlg').close(); render();
         });
 
@@ -1298,6 +1310,7 @@
                         <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-4">
                             <span class="hidden tabular-nums text-slate-500 @max-md:inline">${money(l.price)} / ${esc(l.unit)}</span>
                             ${relBtn(l, i)}
+                            ${fulBtn(l, i)}
                             ${short[l.id] && !l.loc ? `<span class="font-semibold text-rose-600">${__('المتوفر :x فقط').replace(':x', Math.max(0, short[l.id].stock) + ' ' + esc(short[l.id].unit))}</span>` : ''}
                             ${(pr => pr ? `<span class="font-semibold text-emerald-700 dark:text-emerald-400" title="${esc(pr.summary)}">🏷 ${esc(pr.name)} <span class="whitespace-nowrap tabular-nums">−${money(pr.d)}</span></span>` : '')(promoFor(l))}
                             ${l.warranty ? `<span class="badge !text-[11px]">${__('ضمان :x شهر').replace(':x', l.warranty.months)} · ${l.warranty.by === 'agent' ? __('الوكيل') : __('المحل')}</span>` : ''}
@@ -1901,7 +1914,7 @@
                 tourist: tourist || undefined,
                 type: $('type').value,
                 restaurant: RST ? RST.payload() : undefined,
-                items: cart.map(l => ({qid: l.so?.qid, product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined})),
+                items: cart.map(l => ({qid: l.so?.qid, product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, fulfilment: (f => f && f !== 'now' ? f : undefined)(fulOf(l)), quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined})),
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin, ...(['cash', 'card', 'transfer'].includes(p.method) ? payExtras(p) : {})})),
             };
             const url = requestId ? acceptUrl : `{{ route('pos.store') }}`;
@@ -2250,6 +2263,8 @@
         function quickPay() {
             qParty();
             if (!cart.length) return flash(__('السلة فارغة'));
+            // التوصيل لعنوان العميل (TAS-2903): لا يُتابع بلا عميل
+            if (!$('payBtn').disabled && !$('party').value && cart.some(l => fulOf(l) === 'delivery')) { flash(__('التوصيل يحتاج إلى عميل: اختر العميل أولًا.')); custWait = true; return document.getElementById('party-pk')?.click(); }
             if (!$('payBtn').disabled && custAskNeeded() && !Object.keys(shortages()).length) { custWait = false; $('custAsk').showModal(); return $('caGo').focus(); }
             if ($('payBtn').disabled) return flash(__('افتح وردية أولًا'));
             const short = Object.values(shortages());
@@ -2919,7 +2934,10 @@
             curLine = cart[+tr.dataset.row];
             $('cart').querySelectorAll('tr.pos-cur').forEach(r => r.classList.remove('pos-cur')); tr.classList.add('pos-cur');
         }
-        $('cart').addEventListener('change', e => { const i = e.target.dataset.u; if (i !== undefined) setUnit(+i, e.target.value); });
+        $('cart').addEventListener('change', e => {
+            const f = e.target.dataset.ful; if (f !== undefined && cart[+f]) { cart[+f].ful = e.target.value; return render(); }
+            const i = e.target.dataset.u; if (i !== undefined) setUnit(+i, e.target.value);
+        });
         $('cart').addEventListener('input', e => { const i = e.target.dataset.s; if (i !== undefined) cart[i].serial = e.target.value; });
         $('cart').addEventListener('change', e => { const i = e.target.dataset.snadd; if (i !== undefined && e.target.value) { cart[i].serials.push(e.target.value); cart[i].qty = cart[i].serials.length + cart[i].loose; render(); } });
         $('cart').addEventListener('click', e => { const i = e.target.dataset.snrm; if (i !== undefined) { const l = cart[i], before = snap(l); l.serials = l.serials.filter(s => s !== e.target.dataset.sn); l.qty = l.serials.length + l.loose; if (!l.qty) cart.splice(i, 1); auditLine({...l, item: l.name + ' · ' + e.target.dataset.sn}, before); render(); } });

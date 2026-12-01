@@ -12,7 +12,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * أوراق الفسح للفاتورة: ورقة لكل مكان صرف غير موقع الفاتورة (أو موقعها لو كان مستودعًا)،
+ * أوراق الفسح للفاتورة: ورقة لكل مكان صرف غير موقع الفاتورة (أو موقعها لو كان مستودعًا، أو فيه سطر يُستلم لاحقًا أو يُوصَّل)،
  * فيها الأصناف والكميات الباقية بعد المرتجع، ليستلم بها العميل البضاعة.
  */
 class ReleaseSlips
@@ -32,7 +32,7 @@ class ReleaseSlips
         $ownIsWarehouse = $invoice->location?->type === 'warehouse';
 
         $groups = $invoice->items
-            ->filter(fn ($i) => $i->product_id && ($i->location_id || $ownIsWarehouse))
+            ->filter(fn ($i) => $i->product_id && ($i->needsRelease() || $ownIsWarehouse))
             ->map(fn ($i) => ['item' => $i, 'quantity' => round((float) $i->quantity - (float) ($returned[$i->id] ?? 0), 3)])
             ->filter(fn ($r) => $r['quantity'] > 0.0005)
             ->groupBy(fn ($r) => (int) ($r['item']->location_id ?: $own));

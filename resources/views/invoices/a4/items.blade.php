@@ -47,6 +47,7 @@
                     @if ($item->product?->name_en && $on('name_en'))<div class="sub mono" style="text-align:right">{{ $item->product->name_en }}</div>@endif
                     @if ($item->product?->sku && ($tpl['show_sku'] ?? true))<div class="sub">رمز الصنف <span class="mono">{{ $item->product->sku }}</span></div>@endif
                     @if ($item->promotion_name)<div class="sub">عرض: {{ $item->promotion_name }} (−{{ V::money($item->promotion_discount) }})</div>@endif
+                    @if ($item->fulfilment)<div class="sub" style="text-align:right"><b>{{ $item->fulfilmentLabel() }}</b> <span class="en">{{ $item->fulfilment === 'delivery' ? 'Delivery' : 'Pickup later' }}</span></div>@endif
                     @if ($item->serials)<div class="sub mono" style="word-break:break-all;text-align:right">SN/IMEI: {{ implode(' · ', $item->serials) }}</div>@endif
                 </td>
                 <td class="num">{{ V::qty($item->quantity) }}{{ $item->unitSuffix() }}</td>
