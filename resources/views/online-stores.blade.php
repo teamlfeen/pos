@@ -17,6 +17,9 @@
             <a href="{{ route('online-stores.carts') }}" class="btn btn-ghost" data-carts-link>{{ __('السلال المتروكة') }}@if ($cartsWaiting) <span class="badge badge-warn tabular-nums">{{ $cartsWaiting }}</span>@endif</a>
         @endif
         <a href="{{ route('online-stores.stock-alerts') }}" class="btn btn-ghost" data-stock-alerts-link>{{ __('طلبات التنبيه') }}@if ($alertsWaiting) <span class="badge badge-warn tabular-nums">{{ $alertsWaiting }}</span>@endif</a>
+        @if (\App\Models\StoreSubscriber::whereIn('online_store_id', $stores->pluck('id'))->exists() || $stores->contains(fn ($s) => $s->designed()['popups']))
+            <a href="{{ route('online-stores.subscribers') }}" class="btn btn-ghost" data-subscribers-link>{{ __('مشتركو العروض') }}</a>
+        @endif
         <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {is_active: 1, pickup: 1, require_login: 1, customer_cancel_items: 1, customer_cancel_order: 1, customer_notes: 1, prep_minutes: 30, stock_source: 'location', stock_included: {{ json_encode($sellLocs) }}})">+ {{ __('متجر') }}</button>
     </x-slot:actions>
 

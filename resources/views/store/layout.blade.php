@@ -65,6 +65,9 @@
         $stripLinks = array_values(array_filter($topBar, fn ($t) => $t['place'] === 'strip'));
         $topBar = array_values(array_filter($topBar, fn ($t) => $t['place'] !== 'strip'));
         $stripOn = $stripLinks || $strip['lang'] || $strip['currency'] || $strip['contact'];
+        // النوافذ المنبثقة (TAS-2833)، وزر إعادة فتح النافذة بعد إغلاقها
+        $popups = \App\Services\StorePopups::live($store);
+        $reopen = collect($popups)->first(fn ($p) => filled($p['reopen']));
         $icon = fn (string $slot, string $class = 'h-5 w-5') => view('store.icon', ['icon' => $ic[$slot], 'class' => $class])->render();
         // إتمام الطلب (TAS-2789): شريط التأكيد الثابت مكان شريط التنقل
         if (request()->routeIs('store.checkout')) {
@@ -110,6 +113,7 @@
                 @foreach ($topBar as $t)
                     <a href="{{ $t['href'] }}" @class(['store-top-link icon-btn shrink-0 gap-1.5 text-sm font-semibold', 'max-lg:hidden' => $t['devices'] === 'desktop', 'lg:hidden' => $t['devices'] === 'mobile']) @if (! $t['icon'] || ! $t['text']) aria-label="{{ $t['label'] }}" @endif title="{{ $t['label'] }}" @if ($t['external']) target="_blank" rel="noopener" @endif @if ($t['kind'] === 'orders' && ! $customer && $loginOn) data-login="{{ $t['href'] }}" @endif data-top-link="{{ $t['kind'] }}">@if ($t['icon'])@include('store.icon', ['icon' => $t['icon'], 'class' => 'h-5 w-5'])@endif @if (! $t['icon'] || $t['text'])<span @class(['max-w-36 truncate', 'max-lg:sr-only' => $t['icon']])>{{ $t['label'] }}</span>@endif</a>
                 @endforeach
+                @if ($reopen)<button type="button" class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-slate-300 px-2.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" data-pp-reopen="{{ $reopen['id'] }}" title="{{ $reopen['reopen'] }}" aria-label="{{ $reopen['reopen'] }}" hidden><svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v9H5v-9M7.5 8a2.5 2.5 0 010-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 010 5"/></svg><span class="max-w-40 truncate max-sm:hidden">{{ $reopen['reopen'] }}</span></button>@endif
                 <button type="button" class="icon-btn" data-search-open aria-haspopup="dialog" aria-label="{{ __('بحث') }}" title="{{ __('بحث') }} ( / )" aria-controls="storeSearch">{!! $icon('search') !!}</button>
                 <button type="button" class="icon-btn max-sm:hidden" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">@if ($ic['theme'] === 'moon'){!! $icon('theme', 'h-5 w-5 dark:hidden') !!}@include('store.icon', ['icon' => 'sun', 'class' => 'hidden h-5 w-5 dark:block'])@else{!! $icon('theme') !!}@endif</button>
                 {{-- اللغة والعملة (TAS-2760): الزر يحفظ الاختيار في الجلسة ويعود إلى الصفحة نفسها --}}
@@ -191,7 +195,8 @@
     {{-- القائمة الجانبية على الجوال: الأقسام والروابط والوضع الداكن --}}
     <dialog id="storeMenu" aria-label="{{ __('القائمة') }}" class="ms-0 me-auto my-0 h-dvh max-h-none w-[min(20rem,85vw)] overflow-y-auto bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
         <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-            <span class="truncate font-bold">{{ $store->title() }}</span>
+            {{-- شعار المتجر بجوار اسمه (طلب حسن 01/12) --}}
+            <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5" data-menu-brand>@if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-9 w-auto max-w-20 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif<span class="truncate font-bold">{{ $store->title() }}</span></a>
             <button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </div>
         <nav class="p-2 text-sm" aria-label="{{ __('الأقسام') }}">
@@ -383,10 +388,13 @@
         </form>
     </dialog>
 
+    @includeWhen($popups, 'store.popups')
+
     <div id="storeToast" role="status" aria-live="polite" class="pointer-events-none fixed inset-x-0 bottom-4 z-50 hidden justify-center px-4">
         <div class="pointer-events-auto flex items-center gap-3 rounded-xl bg-slate-900 px-4 lg:px-8 2xl:px-12 py-3 text-sm text-white shadow-2xl dark:bg-white dark:text-slate-900"><span data-text></span><a href="{{ $r('cart') }}" class="font-bold underline">{{ __('عرض السلة') }}</a></div>
     </div>
 
+    @include('store.bnav-css')
     <style>
         /* في طبقة components حتى تتغلب عليها أدوات Tailwind (md:hidden وmax-sm:hidden) */
         @layer components {
@@ -398,25 +406,9 @@
             .icon-btn.lang-btn { border: 1px solid transparent; transition: background-color .15s, color .15s; }
             .icon-btn.lang-btn:hover { background: var(--color-slate-900); color: var(--color-white); }
             .dark .icon-btn.lang-btn:hover { background: var(--color-white); color: var(--color-slate-900); }
-            /* شريط التنقل السفلي (TAS-2804): ملاصق أو عائم، ويراعي المنطقة الآمنة في iPhone */
-            .store-bnav-bar { background: color-mix(in srgb, var(--color-white) 96%, transparent); backdrop-filter: blur(12px); }
-            .dark .store-bnav-bar { background: color-mix(in srgb, var(--color-slate-900) 96%, transparent); }
-            .store-bnav-docked .store-bnav-bar { border-top: 1px solid var(--color-slate-200); padding-bottom: env(safe-area-inset-bottom); }
-            .dark .store-bnav-docked .store-bnav-bar { border-color: var(--color-slate-800); }
-            .store-bnav-floating { padding: 0 .75rem calc(.75rem + env(safe-area-inset-bottom)); }
-            .store-bnav-floating .store-bnav-bar { border: 1px solid var(--color-slate-200); border-radius: 1.5rem; box-shadow: 0 10px 30px -10px rgb(15 23 42 / .25); padding: 0 .25rem; }
-            .dark .store-bnav-floating .store-bnav-bar { border-color: var(--color-slate-700); box-shadow: 0 10px 30px -10px rgb(0 0 0 / .6); }
-            .store-bnav-item { position: relative; display: flex; width: 100%; height: 4rem; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; font-size: 11px; font-weight: 500; color: var(--color-slate-500); }
-            .dark .store-bnav-item { color: var(--color-slate-400); }
-            .store-bnav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 .25rem; }
-            .store-bnav-item[aria-current] { color: var(--color-brand-600); font-weight: 700; }
-            .store-bnav-item[aria-current]::before { content: ''; position: absolute; top: 0; width: 1.75rem; height: 3px; border-radius: 0 0 3px 3px; background: var(--color-brand-600); }
-            .store-bnav-floating .store-bnav-item[aria-current]::before { top: auto; bottom: .4rem; width: .3rem; height: .3rem; border-radius: 9999px; }
-            .store-bnav-floating:not(.store-bnav-icons) .store-bnav-item[aria-current]::before { display: none; }
         }
         /* ما فوق الشريط يرتفع بقدره: الصفحة وزر واتساب وأزرار صفحة المنتج والتنبيه */
-        body:has(> [data-bnav]) { --bnav-h: calc(4rem + 1px + env(safe-area-inset-bottom)); }
-        body:has(> .store-bnav-floating) { --bnav-h: calc(4.75rem + 2px + env(safe-area-inset-bottom)); }
+        /* --bnav-h يكتبه شريط التنقل نفسه حسب ارتفاعه وشكله (store.bottom-nav) */
         @media (max-width: 1023.98px) {
             body:has(main [data-bottom-bar]) .store-wa-float { bottom: calc(var(--buybar-h, 4.5rem) + 1rem); }
             body:has(main [data-bottom-bar]) #storeToast { bottom: calc(var(--buybar-h, 4.5rem) + 1rem); }

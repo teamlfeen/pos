@@ -133,9 +133,43 @@ class StoreBottomNavTest extends TestCase
         $this->assertMatchesRegularExpression('/max-lg:sr-only[^>]*data-store-title/', $html);
     }
 
+    /** أنماط الشريط (TAS-2835): زجاجي وإبراز بحبة وألوان مخصصة وارتفاع واستدارة، والشعار زرًا بارزًا في الوسط */
+    public function test_glass_style_with_pill_custom_colors_height_and_raised_logo(): void
+    {
+        $this->save(['on' => 1, 'style' => 'glass', 'labels' => 1, 'active' => 'pill', 'height' => 'tall', 'radius' => 28, 'opacity' => 55,
+            'theme_colors' => 0, 'bg' => '#111827', 'brand_active' => 0, 'accent' => '#F59E0B', 'logo' => 'raised',
+            'items' => [['key' => 'home', 'on' => 1], ['key' => 'categories', 'on' => 1], ['key' => 'cart', 'on' => 1], ['key' => 'account', 'on' => 1], ['key' => 'search', 'on' => 0]]])->assertSessionHasNoErrors();
+        $nav = $this->store->fresh()->designed()['bottomnav'];
+        $this->assertSame(['glass', 'pill', 'tall', 28, 55, '#111827', '#f59e0b', 'raised'], [$nav['style'], $nav['active'], $nav['height'], $nav['radius'], $nav['opacity'], $nav['bg'], $nav['accent'], $nav['logo']]);
+
+        $html = $this->get('/s/nav-shop')->assertOk()->getContent();
+        // الشعار في الوسط عنصرًا إضافيًا لا يُحسب من الحد
+        $this->assertSame(['home', 'categories', 'logo', 'cart', 'account'], $this->items($html));
+        $this->assertMatchesRegularExpression('/class="[^"]*store-bnav-glass[^"]*store-bnav-ind-pill[^"]*store-bnav-raised/', $html);
+        $this->assertStringContainsString('--bn-h:4.75rem;--bn-r:28px;--bn-op:55%;--bn-base:#111827', $html);
+        $this->assertStringContainsString('--bn-active:#f59e0b', $html);
+        // ما فوق الشريط يرتفع بقدر الشريط العائم
+        $this->assertStringContainsString('--bnav-h: calc(4.75rem + .75rem + 2px + env(safe-area-inset-bottom))', $html);
+    }
+
+    public function test_theme_colors_and_defaults_keep_the_previous_look(): void
+    {
+        $this->save(['on' => 1, 'style' => 'docked', 'labels' => 1, 'theme_colors' => 1, 'bg' => '#000000', 'brand_active' => 1, 'accent' => '#ff0000',
+            'items' => [['key' => 'home', 'on' => 1], ['key' => 'cart', 'on' => 1]]])->assertSessionHasNoErrors();
+        $nav = $this->store->fresh()->designed()['bottomnav'];
+        $this->assertSame([null, null, 'line', 'normal', 96, 'none'], [$nav['bg'], $nav['accent'], $nav['active'], $nav['height'], $nav['opacity'], $nav['logo']]);
+        $html = $this->get('/s/nav-shop')->assertOk()->getContent();
+        $this->assertStringContainsString('style="--bn-h:4rem;--bn-r:24px;--bn-op:96%"', $html);
+        $this->assertStringContainsString('--bnav-h: calc(4rem + 1px + env(safe-area-inset-bottom))', $html);
+        $this->assertStringNotContainsString('data-bnav-item="logo"', $html);
+
+        $this->save(['on' => 1, 'style' => 'floating', 'active' => 'nope', 'items' => [['key' => 'home', 'on' => 1]]])->assertSessionHasErrors('bnav.active');
+    }
+
     public function test_design_page_has_the_navigation_tab(): void
     {
         $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'nav']))->assertOk()
-            ->assertSee('id="panel-nav"', false)->assertSee('name="bnav[style]"', false)->assertSee('data-bnav-row="branches"', false)->assertSee('شريط التنقل السفلي');
+            ->assertSee('id="panel-nav"', false)->assertSee('name="bnav[style]"', false)->assertSee('data-bnav-row="branches"', false)->assertSee('شريط التنقل السفلي')
+            ->assertSee('name="bnav[active]"', false)->assertSee('name="bnav[logo]"', false)->assertSee('data-bnav-preview', false);
     }
 }

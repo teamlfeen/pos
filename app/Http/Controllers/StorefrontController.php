@@ -290,6 +290,16 @@ class StorefrontController extends Controller
         return response()->json(['ok' => true, 'via' => $alert->phone ? 'phone' : 'email', 'ids' => $customer ? StockAlerts::ids($store, $customer) : null]);
     }
 
+    /** اشتراك الزائر من نافذة منبثقة (TAS-2833): جواله يُحفظ عميلًا بموافقة التسويق */
+    public function subscribe(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['popup' => ['required', 'string', 'regex:/^[a-z0-9]{8}$/'], 'phone' => ['required', 'string', 'max:20']], ['phone.required' => __('اكتب رقم جوالك.')]);
+        [, $already] = \App\Services\StorePopups::subscribe($store, $data['popup'], $data['phone'], StoreCustomers::current($store->establishment_id), $request->ip());
+
+        return response()->json(['ok' => true, 'already' => $already]);
+    }
+
     /** السلة المتروكة (TAS-2754): سلة العميل الداخل تُحفظ في الخادم مع كل تغيير */
     public function syncCart(Request $request, string $slug): JsonResponse
     {
@@ -474,7 +484,8 @@ class StorefrontController extends Controller
     public function banner(string $slug, string $file): BinaryFileResponse
     {
         $store = $this->store($slug);
-        $path = collect($store->designed()['banners'])->pluck('image')->first(fn ($p) => basename($p) === $file);
+        // صور البنرات والنوافذ المنبثقة (TAS-2833)
+        $path = collect($store->designed()['banners'])->pluck('image')->merge(array_column($store->designed()['popups'], 'image'))->filter()->first(fn ($p) => basename($p) === $file);
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);

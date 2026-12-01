@@ -278,6 +278,7 @@ Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
         Route::post('/favorites', [StorefrontController::class, 'favorite'])->middleware('throttle:60,1,store-fav')->name('favorite');
         Route::post('/favorites/sync', [StorefrontController::class, 'syncFavorites'])->middleware('throttle:20,1,store-fav-sync')->name('favorites.sync');
         Route::post('/stock-alert', [StorefrontController::class, 'stockAlert'])->middleware('throttle:10,1,store-alert')->name('stock-alert');
+        Route::post('/subscribe', [StorefrontController::class, 'subscribe'])->middleware('throttle:10,1,store-subscribe')->name('subscribe');
         Route::post('/cart/sync', [StorefrontController::class, 'syncCart'])->middleware('throttle:30,1,store-cart')->name('cart.sync');
         Route::get('/cart/restore/{token}', [StorefrontController::class, 'restoreCart'])->where('token', '[A-Za-z0-9]{32}')->name('cart.restore');
         Route::get('/search', [StorefrontController::class, 'search'])->name('search');
@@ -1002,6 +1003,9 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:settings')->controller(OnlineOrderController::class)->group(function () {
             Route::get('/online-stores', 'stores')->name('online-stores.index');
             Route::get('/online-stores/stock-alerts', 'stockAlerts')->name('online-stores.stock-alerts');
+            // مشتركو العروض من النوافذ المنبثقة (TAS-2833)
+            Route::get('/online-stores/subscribers', 'subscribers')->name('online-stores.subscribers');
+            Route::delete('/online-stores/subscribers/{subscriber}', 'unsubscribe')->whereNumber('subscriber')->name('online-stores.subscribers.destroy');
             // السلال المتروكة (TAS-2754)
             Route::get('/online-stores/abandoned-carts', 'abandonedCarts')->name('online-stores.carts');
             Route::put('/online-stores/{store}/cart-recovery', 'cartRecovery')->name('online-stores.cart-recovery');

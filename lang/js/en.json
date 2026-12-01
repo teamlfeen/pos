@@ -975,5 +975,7 @@
     "ساعة": "hour",
     "حالة القطع": "Piece status",
     "تعذّر تحميل المنتج — حاول مرة أخرى": "Couldn't load the product — try again",
-    "أنشئ رابط الدفع": "Create payment link"
+    "أنشئ رابط الدفع": "Create payment link",
+    "نُسخ الكود — يُطبّق تلقائيًا عند إتمام الطلب": "Code copied — it is applied automatically at checkout",
+    "نُسخ ✓": "Copied ✓"
 }

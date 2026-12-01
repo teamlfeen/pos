@@ -315,6 +315,47 @@ class OnlineOrderController extends Controller
         return view('online-stores-alerts', ['stores' => $stores, 'store' => $store, 'rows' => $rows]);
     }
 
+    /** مشتركو العروض من النوافذ المنبثقة (TAS-2833): بحث بالجوال أو الاسم، وتصدير CSV، وإلغاء الاشتراك */
+    public function subscribers(Request $request): View|\Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $est = $request->user()->establishment_id;
+        $stores = OnlineStore::where('establishment_id', $est)->orderBy('id')->get()->keyBy('id');
+        $store = $stores->get((int) $request->query('store'));
+        $q = trim((string) $request->query('q'));
+        $status = in_array($request->query('status'), ['active', 'off'], true) ? $request->query('status') : 'active';
+        $query = \App\Models\StoreSubscriber::with('party')->whereIn('online_store_id', $store ? [$store->id] : $stores->keys())
+            ->when($status === 'active', fn ($w) => $w->whereNull('unsubscribed_at'), fn ($w) => $w->whereNotNull('unsubscribed_at'))
+            ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('phone', 'like', '%'.$q.'%')->orWhereHas('party', fn ($p) => $p->where('name', 'like', '%'.$q.'%'))))
+            ->latest('id');
+        $tz = config('app.display_timezone');
+        if ($request->query('export') === 'csv') {
+            return response()->streamDownload(function () use ($query, $stores, $tz) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, [__('الجوال'), __('العميل'), __('المصدر'), __('المتجر'), __('تاريخ الاشتراك')]);
+                $query->chunk(500, function ($rows) use ($out, $stores, $tz) {
+                    foreach ($rows as $r) {
+                        fputcsv($out, [$r->phone, $r->party?->name, $r->source_title, $stores[$r->online_store_id]->name ?? '', $r->created_at->timezone($tz)->format('Y-m-d H:i')]);
+                    }
+                });
+                fclose($out);
+            }, 'subscribers-'.now()->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+        $base = \App\Models\StoreSubscriber::whereIn('online_store_id', $store ? [$store->id] : $stores->keys());
+
+        return view('online-stores-subscribers', ['stores' => $stores, 'store' => $store, 'q' => $q, 'status' => $status, 'rows' => $query->paginate(50)->withQueryString(),
+            'active' => (clone $base)->whereNull('unsubscribed_at')->count(), 'week' => (clone $base)->whereNull('unsubscribed_at')->where('created_at', '>=', now()->subDays(7))->count(),
+            'off' => (clone $base)->whereNotNull('unsubscribed_at')->count()]);
+    }
+
+    public function unsubscribe(Request $request, \App\Models\StoreSubscriber $subscriber): RedirectResponse
+    {
+        abort_unless($subscriber->store?->establishment_id === $request->user()->establishment_id, 404);
+        \App\Services\StorePopups::unsubscribe($subscriber);
+
+        return back()->with('status', __('أُلغي اشتراك :phone.', ['phone' => $subscriber->phone]));
+    }
+
     public function saveStore(Request $request, ?OnlineStore $store = null): RedirectResponse
     {
         $est = $request->user()->establishment;
@@ -384,7 +425,7 @@ class OnlineOrderController extends Controller
             ->sortBy(fn ($c) => ($i = $saved->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
 
         return view('online-store-design', ['store' => $store, 'design' => $design, 'cats' => $cats, 'pages' => $store->pages()->get(),
-            'tab' => in_array($request->query('tab'), ['home', 'categories', 'listing', 'product', 'footer', 'nav', 'checkout', 'icons', 'pages'], true) ? $request->query('tab') : 'home',
+            'tab' => in_array($request->query('tab'), ['home', 'categories', 'listing', 'product', 'footer', 'nav', 'checkout', 'icons', 'popups', 'pages'], true) ? $request->query('tab') : 'home',
             'branches' => Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']),
             'products' => $products->map(fn ($p) => ['id' => $p->id, 'pid' => $p->public_id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])]);
     }
@@ -428,8 +469,8 @@ class OnlineOrderController extends Controller
             'featured.*' => ['integer'],
             'branches_shown' => ['nullable', 'array'],
             'branches_shown.*' => ['integer'],
-            ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(), ...$this->checkoutRules(), ...$this->iconRules(), ...$this->buyBarRules(),
-        ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'announcements.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.')]);
+            ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(), ...$this->checkoutRules(), ...$this->iconRules(), ...$this->buyBarRules(), ...$this->popupRules(),
+        ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'announcements.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.file.max' => __('الصورة أكبر من 8 ميغابايت.')]);
         $this->assertPeriods($data);
 
         $old = collect($store->designed()['banners'])->keyBy(fn ($b) => basename($b['image']));
@@ -449,6 +490,8 @@ class OnlineOrderController extends Controller
         // الصور التي لم تعد مستعملة تُحذف من القرص
         $used = array_column($banners, 'image');
         Storage::disk('local')->delete($old->pluck('image')->reject(fn ($p) => in_array($p, $used, true))->values()->all());
+
+        $popups = $request->has('pp_form') ? $this->popupsFrom($request, $store, $data['popups'] ?? []) : ($store->design['popups'] ?? []);
 
         $ids = OnlineOrderService::catalogQuery($store)->whereIn('id', $data['featured'] ?? [])->pluck('id')->all();
         $store->update(['design' => [
@@ -482,9 +525,11 @@ class OnlineOrderController extends Controller
             // شكل أشرطة الإعلان وإغلاقها (TAS-2832)
             'announce_shape' => $request->has('an_form') ? ($data['announce_shape'] ?? 'full') : $store->designed()['announce_shape'],
             'announce_close' => $request->has('an_form') ? $request->boolean('announce_close') : $store->designed()['announce_close'],
+            // النوافذ المنبثقة (TAS-2833)
+            'popups' => $popups,
         ]]);
 
-        return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer', 'nav', 'checkout', 'icons', 'listing', 'product'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
+        return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer', 'nav', 'checkout', 'icons', 'listing', 'product', 'popups'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
     }
 
     private function heroRules(): array
@@ -527,6 +572,55 @@ class OnlineOrderController extends Controller
     }
 
     /** التاريخ والوقت كما أدخله التاجر بتوقيت الرياض، محفوظًا «Y-m-d H:i» */
+    /** حقول النوافذ المنبثقة (TAS-2833) */
+    private function popupRules(): array
+    {
+        $S = \App\Services\StorePopups::class;
+
+        return [
+            'popups' => ['nullable', 'array', 'max:'.$S::MAX],
+            'popups.*.id' => ['nullable', 'regex:/^[a-z0-9]{8}$/'],
+            'popups.*.on' => ['nullable', 'boolean'],
+            'popups.*.name' => ['nullable', 'string', 'max:60'],
+            'popups.*.file' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'popups.*.remove_image' => ['nullable', 'boolean'],
+            'popups.*.title' => ['nullable', 'string', 'max:80'], 'popups.*.title_en' => ['nullable', 'string', 'max:80'],
+            'popups.*.body' => ['nullable', 'string', 'max:300'], 'popups.*.body_en' => ['nullable', 'string', 'max:300'],
+            'popups.*.note' => ['nullable', 'string', 'max:120'], 'popups.*.note_en' => ['nullable', 'string', 'max:120'],
+            'popups.*.action' => ['nullable', Rule::in(array_keys($S::ACTIONS))],
+            'popups.*.button' => ['nullable', 'string', 'max:30'], 'popups.*.button_en' => ['nullable', 'string', 'max:30'],
+            'popups.*.link' => ['nullable', 'string', 'max:300', 'regex:#^(https?://|/)#i', 'required_if:popups.*.action,link'],
+            'popups.*.coupon' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9_-]+$/', 'required_if:popups.*.action,coupon'],
+            'popups.*.trigger' => ['nullable', Rule::in(array_keys($S::TRIGGERS))],
+            'popups.*.delay' => ['nullable', 'integer', 'min:1', 'max:120'],
+            'popups.*.repeat' => ['nullable', Rule::in(array_keys($S::REPEATS))],
+            'popups.*.days' => ['nullable', 'integer', 'min:1', 'max:90'],
+            'popups.*.pages' => ['nullable', 'array'], 'popups.*.pages.*' => [Rule::in(array_keys($S::PAGES))],
+            'popups.*.devices' => ['nullable', Rule::in(array_keys($S::DEVICES))],
+            'popups.*.starts_at' => ['nullable', 'date'], 'popups.*.ends_at' => ['nullable', 'date'],
+            'popups.*.reopen' => ['nullable', 'string', 'max:40'], 'popups.*.reopen_en' => ['nullable', 'string', 'max:40'],
+        ];
+    }
+
+    /** النوافذ بالترتيب الظاهر: الصورة الجديدة تُرفع، والقديمة تبقى بمعرّف النافذة، وغير المستعملة تُحذف من القرص */
+    private function popupsFrom(Request $request, OnlineStore $store, array $rows): array
+    {
+        $old = collect($store->designed()['popups'])->keyBy('id');
+        $list = [];
+        foreach (array_slice($rows, 0, \App\Services\StorePopups::MAX, true) as $i => $p) {
+            $id = isset($p['id'], $old[$p['id']]) ? $p['id'] : strtolower(\Illuminate\Support\Str::random(8));
+            $file = $request->file("popups.$i.file");
+            $image = $file ? ProductImage::storeBanner($store->establishment_id, $file) : (empty($p['remove_image']) ? $old[$id]['image'] ?? null : null);
+            $list[] = ['id' => $id, 'on' => (bool) ($p['on'] ?? false), 'image' => $image] + array_intersect_key($p, array_flip(['name', 'title', 'title_en', 'body', 'body_en', 'note', 'note_en', 'action', 'button', 'button_en', 'link', 'coupon', 'trigger', 'delay', 'repeat', 'days', 'pages', 'devices', 'reopen', 'reopen_en']))
+                + ['starts_at' => $this->riyadhTime($p['starts_at'] ?? null), 'ends_at' => $this->riyadhTime($p['ends_at'] ?? null)];
+        }
+        $list = \App\Services\StorePopups::all($list);
+        $used = array_column($list, 'image');
+        Storage::disk('local')->delete($old->pluck('image')->filter()->reject(fn ($p) => in_array($p, $used, true))->values()->all());
+
+        return $list;
+    }
+
     private function riyadhTime(?string $v): ?string
     {
         return filled($v) ? Carbon::parse($v, 'Asia/Riyadh')->format('Y-m-d H:i') : null;
@@ -536,7 +630,7 @@ class OnlineOrderController extends Controller
     private function assertPeriods(array $data): void
     {
         $errors = [];
-        foreach (['banners', 'announcements'] as $list) {
+        foreach (['banners', 'announcements', 'popups'] as $list) {
             foreach ($data[$list] ?? [] as $i => $row) {
                 if (filled($row['starts_at'] ?? null) && filled($row['ends_at'] ?? null) && $this->riyadhTime($row['ends_at']) <= $this->riyadhTime($row['starts_at'])) {
                     $errors["$list.$i.ends_at"] = __('وقت الانتهاء بعد وقت البداية.');
@@ -684,6 +778,15 @@ class OnlineOrderController extends Controller
             'bnav.on' => ['nullable', 'boolean'],
             'bnav.style' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_STYLES))],
             'bnav.labels' => ['nullable', 'boolean'],
+            'bnav.active' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_ACTIVE))],
+            'bnav.height' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_HEIGHTS))],
+            'bnav.logo' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_LOGO))],
+            'bnav.theme_colors' => ['nullable', 'boolean'],
+            'bnav.bg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'bnav.brand_active' => ['nullable', 'boolean'],
+            'bnav.accent' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'bnav.opacity' => ['nullable', 'integer', 'min:30', 'max:100'],
+            'bnav.radius' => ['nullable', 'integer', 'min:0', 'max:32'],
             'bnav.items' => ['nullable', 'array', 'max:'.count(OnlineStore::NAV_ITEMS)],
             'bnav.items.*.key' => ['required', 'distinct', Rule::in(array_keys(OnlineStore::NAV_ITEMS))],
             'bnav.items.*.on' => ['nullable', 'boolean'],
@@ -777,7 +880,11 @@ class OnlineOrderController extends Controller
             throw ValidationException::withMessages(['bnav.items' => __('اختر من عنصر إلى :n عناصر للشريط.', ['n' => OnlineStore::MAX_NAV_ITEMS])]);
         }
 
-        return ['on' => $on, 'style' => $n['style'] ?? 'docked', 'labels' => (bool) ($n['labels'] ?? false), 'items' => $items];
+        // TAS-2835: «ألوان المظهر» و«لون المتجر للنشط» = بلا لون محفوظ
+        return ['on' => $on, 'style' => $n['style'] ?? 'docked', 'labels' => (bool) ($n['labels'] ?? false), 'items' => $items,
+            'active' => $n['active'] ?? null, 'height' => $n['height'] ?? null, 'logo' => $n['logo'] ?? null,
+            'bg' => empty($n['theme_colors']) ? ($n['bg'] ?? null) : null, 'accent' => empty($n['brand_active']) ? ($n['accent'] ?? null) : null,
+            'opacity' => isset($n['opacity']) ? (int) $n['opacity'] : null, 'radius' => isset($n['radius']) ? (int) $n['radius'] : null];
     }
 
     private function footerFrom(array $f): array

@@ -1,6 +1,6 @@
 {{--
     متصفح الأقسام (TAS-2788): لوحة لكل مستوى، الأقسام تحت بعضها مع صورة كل قسم (أو شعار المنشأة) وعدد منتجاته،
-    وسهم يفتح فروع القسم مع زر للرجوع إلى أبيه، و«بحث متقدم» في الأسفل يفتح نافذة #catSearch.
+    وسهم يفتح فروع القسم مع زر للرجوع إلى أبيه، و«بحث» في آخر صف «كل الأقسام» يفتح نافذة #catSearch.
     يُستعمل في قائمة «الأقسام» بالرأس وفي القائمة الجانبية على الجوال. أسماء الأصناف store-cat-* ثابتة للـ CSS المخصص.
 --}}
 @php
@@ -23,7 +23,13 @@
                         <span class="truncate">{{ __('كل :name', ['name' => $node['name']]) }}</span><span class="text-xs font-normal text-slate-400 tabular-nums">{{ $node['count'] }}</span>
                     </a>
                 @else
-                    <a href="{{ $r('products') }}" class="store-cat-all flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 font-bold hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('كل المنتجات') }}</a>
+                    {{-- «كل الأقسام» وفي آخر الصف زر البحث المتقدم (طلب حسن 01/12، بدل الزر الطويل في الأسفل) --}}
+                    <div class="flex items-center gap-1">
+                        <a href="{{ $r('products') }}" class="store-cat-all flex min-w-0 flex-1 items-center rounded-xl px-3 py-2.5 font-bold hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('كل الأقسام') }}</a>
+                        <button type="button" class="store-cat-search-btn flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800" data-cat-search-open aria-haspopup="dialog" aria-controls="catSearch" title="{{ __('بحث متقدم في الأقسام') }}">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>{{ __('بحث') }}
+                        </button>
+                    </div>
                 @endif
                 <ul class="space-y-0.5" role="list">
                     @foreach ($kids as $c)
@@ -44,7 +50,4 @@
             </div>
         @endforeach
     </div>
-    <button type="button" class="store-cat-search-btn flex shrink-0 items-center justify-center gap-2 border-t border-slate-200 px-4 py-3 text-sm font-semibold hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60" data-cat-search-open aria-haspopup="dialog" aria-controls="catSearch">
-        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>{{ __('بحث متقدم في الأقسام') }}
-    </button>
 </div>

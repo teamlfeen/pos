@@ -367,7 +367,15 @@ class OnlineStore extends Model
     /** شكل أشرطة الإعلان (TAS-2832) */
     public const ANNOUNCE_SHAPES = ['full' => 'بعرض الشاشة', 'inset' => 'حبة مستديرة بهامش'];
 
-    public const NAV_STYLES = ['docked' => 'ملاصق للأسفل', 'floating' => 'عائم بحواف دائرية'];
+    public const NAV_STYLES = ['docked' => 'كلاسيكي ملاصق للأسفل', 'floating' => 'عائم بحواف مستديرة', 'glass' => 'زجاجي شفاف'];
+
+    /** إبراز العنصر النشط في شريط التنقل (TAS-2835) */
+    public const NAV_ACTIVE = ['line' => 'خط', 'pill' => 'حبة خلفية', 'color' => 'اللون فقط'];
+
+    public const NAV_HEIGHTS = ['compact' => 'منخفض', 'normal' => 'متوسط', 'tall' => 'مرتفع'];
+
+    /** شعار المتجر في الشريط: بلا، أو في الوسط بين العناصر، أو زر بارز فوق الشريط */
+    public const NAV_LOGO = ['none' => 'بلا شعار', 'center' => 'في الوسط', 'raised' => 'زر بارز في الوسط'];
 
     public const MAX_NAV_ITEMS = 5;
 
@@ -412,6 +420,7 @@ class OnlineStore extends Model
             'announce_shape' => isset(self::ANNOUNCE_SHAPES[$d['announce_shape'] ?? '']) ? $d['announce_shape'] : 'full',
             'announce_close' => (bool) ($d['announce_close'] ?? false),
             'strip' => self::stripDesign((array) ($d['strip'] ?? [])),
+            'popups' => \App\Services\StorePopups::all((array) ($d['popups'] ?? [])),
             'banners' => array_values(array_map(fn ($b) => $b + ['starts_at' => null, 'ends_at' => null], array_filter($d['banners'] ?? [], fn ($b) => filled($b['image'] ?? null)))),
             'hero' => $this->hero((array) ($d['hero'] ?? [])),
             'featured' => array_values(array_map('intval', $d['featured'] ?? [])),
@@ -645,11 +654,22 @@ class OnlineStore extends Model
             ];
         })->values()->all();
 
+        $style = isset(self::NAV_STYLES[$n['style'] ?? '']) ? $n['style'] : 'docked';
+        $color = fn ($c) => preg_match('/^#[0-9a-f]{6}$/i', (string) $c) ? strtolower($c) : null;
+
         return [
             'on' => (bool) ($n['on'] ?? true),
-            'style' => isset(self::NAV_STYLES[$n['style'] ?? '']) ? $n['style'] : 'docked',
+            'style' => $style,
             'labels' => (bool) ($n['labels'] ?? true),
             'items' => $items,
+            // TAS-2835: إبراز النشط، والألوان (null = ألوان المظهر)، والشفافية %، والارتفاع، والاستدارة px، والشعار
+            'active' => isset(self::NAV_ACTIVE[$n['active'] ?? '']) ? $n['active'] : ($style === 'docked' ? 'line' : 'color'),
+            'bg' => $color($n['bg'] ?? null),
+            'accent' => $color($n['accent'] ?? null),
+            'opacity' => isset($n['opacity']) ? max(30, min(100, (int) $n['opacity'])) : ($style === 'glass' ? 60 : 96),
+            'height' => isset(self::NAV_HEIGHTS[$n['height'] ?? '']) ? $n['height'] : 'normal',
+            'radius' => isset($n['radius']) ? max(0, min(32, (int) $n['radius'])) : 24,
+            'logo' => isset(self::NAV_LOGO[$n['logo'] ?? '']) ? $n['logo'] : 'none',
         ];
     }
 

@@ -16,11 +16,32 @@
         'branches' => $mapsOn,
         default => true,
     })->values();
+    // TAS-2835: الشعار في الوسط عنصرًا إضافيًا، والألوان والارتفاع والاستدارة متغيرات CSS (store.bnav-css)
+    $bnavLogo = $bnav['logo'] !== 'none';
+    if ($bnavLogo) {
+        $bnavItems->splice(intdiv($bnavItems->count(), 2), 0, [['key' => 'logo']]);
+    }
+    $bnavH = ['compact' => 3.5, 'normal' => 4, 'tall' => 4.75][$bnav['height']];
+    $bnavVars = '--bn-h:'.$bnavH.'rem;--bn-r:'.$bnav['radius'].'px;--bn-op:'.$bnav['opacity'].'%';
+    if ($bnav['bg']) {
+        $fg = \App\Support\CustomTheme::onColor($bnav['bg']);
+        $bnavVars .= ';--bn-base:'.$bnav['bg'].';--bn-fg:color-mix(in srgb,'.$fg.' 68%,transparent);--bn-line:color-mix(in srgb,'.$fg.' 14%,transparent)';
+        $bnavVars .= $bnav['accent'] ? '' : ';--bn-active:'.$fg;
+    }
+    if ($bnav['accent']) {
+        $bnavVars .= ';--bn-active:'.$bnav['accent'];
+    }
 @endphp
 @if ($bnavItems->isNotEmpty())
-<nav @class(['store-bnav fixed inset-x-0 bottom-0 z-30 lg:hidden', 'store-bnav-floating' => $bnav['style'] === 'floating', 'store-bnav-docked' => $bnav['style'] !== 'floating', 'store-bnav-icons' => ! $bnav['labels']]) aria-label="{{ __('التنقل') }}" data-bnav data-bnav-style="{{ $bnav['style'] }}">
+{{-- ما فوق الشريط يرتفع بقدره (الصفحة وزر واتساب وشريط الشراء والتنبيه) --}}
+<style>body:has(> [data-bnav]) { --bnav-h: calc({{ $bnavH }}rem {{ $bnav['style'] === 'docked' ? '+ 1px' : '+ .75rem + 2px' }} + env(safe-area-inset-bottom)); }</style>
+<nav @class(['store-bnav fixed inset-x-0 bottom-0 z-30 lg:hidden', 'store-bnav-'.$bnav['style'], 'store-bnav-ind-'.$bnav['active'], 'store-bnav-raised' => $bnav['logo'] === 'raised', 'store-bnav-icons' => ! $bnav['labels']]) style="{{ $bnavVars }}" aria-label="{{ __('التنقل') }}" data-bnav data-bnav-style="{{ $bnav['style'] }}">
     <ul class="store-bnav-bar grid" style="grid-template-columns: repeat({{ $bnavItems->count() }}, minmax(0, 1fr))">
         @foreach ($bnavItems as $i)
+            @if ($i['key'] === 'logo')
+                <li class="min-w-0"><a href="{{ $home }}" class="store-bnav-item store-bnav-logo" aria-label="{{ $store->title() }}" data-bnav-item="logo"><b>@if ($logo)<img src="{{ $logo }}" alt="">@else<span>{{ mb_substr($store->title(), 0, 1) }}</span>@endif</b></a></li>
+                @continue
+            @endif
             @php
                 $label = \App\Models\OnlineStore::navLabel($i);
                 $on = $bnavActive === $i['key'];
