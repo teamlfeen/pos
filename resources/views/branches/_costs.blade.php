@@ -42,7 +42,7 @@
                 {!! $cell(__('المؤجر'), e($lease->landlord_name).($lease->landlord_phone ? '<span class="block text-xs font-normal text-slate-500" dir="ltr" style="text-align:start">'.e($lease->landlord_phone).'</span>' : '')) !!}
                 {!! $cell(__('الإيجار السنوي'), $money($lease->annual_rent).'<span class="block text-xs font-normal text-slate-500">'.e($lease->frequencyLabel()).($lease->annual_increase > 0 ? ' · '.e(__('زيادة :p% سنويًا', ['p' => rtrim(rtrim($lease->annual_increase, '0'), '.')])) : '').'</span>') !!}
                 {!! $cell(__('المدة'), '<bdi dir="ltr">'.$lease->starts_on->toDateString().'</bdi> – <bdi dir="ltr">'.$lease->ends_on->toDateString().'</bdi>') !!}
-                {!! $cell(__('التجديد'), e($lease->auto_renew ? __('تلقائي') : __('يدوي')).'<span class="block text-xs font-normal text-slate-500">'.e(__('الإشعار قبل :date', ['date' => $lease->noticeBy()->toDateString()])).'</span>') !!}
+                {!! $cell(__('التجديد'), e($lease->auto_renew ? __('تلقائي') : __('يدوي')).'<span class="block text-xs font-normal text-slate-500">'.e(__('الإشعار قبل :date', ['date' => $isoDate($lease->noticeBy())])).'</span>') !!}
                 {!! $cell(__('رقم عقد إيجار'), $txt($lease->ejar_number, true)) !!}
                 {!! $cell(__('التأمين'), $lease->security_deposit > 0 ? $money($lease->security_deposit) : $na) !!}
                 {!! $cell(__('هوية المؤجر / السجل'), $txt($lease->landlord_id_number, true)) !!}
