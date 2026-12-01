@@ -47,7 +47,12 @@ class CameraScanTest extends TestCase
     {
         $js = file_get_contents(resource_path('js/camera-scan.js'));
         $this->assertStringContainsString('BarcodeDetector', $js);
-        $this->assertStringContainsString("import('@zxing/library')", $js);
+        // ZXing C++ بـ WebAssembly (TAS-2868) من الموقع نفسه، وكل الصيغ، والتركيز والتكبير واختيار كاميرا الماكرو على iPhone
+        $this->assertStringContainsString("import('zxing-wasm/reader')", $js);
+        $this->assertStringContainsString("zxing_reader.wasm?url", $js);
+        foreach (["'qr_code'", "'data_matrix'", "'pdf417'", "'ean_13'", "'code_128'", "focusMode: 'continuous'", 'pointsOfInterest', 'data-cam-zoom', 'data-cam-switch', '/triple|'] as $s) {
+            $this->assertStringContainsString($s, $js, $s);
+        }
         $this->assertStringContainsString("facingMode: { ideal: 'environment' }", $js);
 
         $app = file_get_contents(resource_path('js/app.js'));
@@ -56,7 +61,7 @@ class CameraScanTest extends TestCase
         $this->assertStringContainsString('input.dataset.camScan = \'\'', $app);
         $this->assertStringContainsString('data-pf-q data-cam-scan="fill"', $app);
 
-        $this->assertArrayHasKey('@zxing/library', json_decode(file_get_contents(base_path('package.json')), true)['dependencies']);
+        $this->assertArrayHasKey('zxing-wasm', json_decode(file_get_contents(base_path('package.json')), true)['dependencies']);
 
         $en = json_decode(file_get_contents(lang_path('js/en.json')), true);
         preg_match_all("/__\\('([^']+)'\\)/u", $js, $m);

@@ -1011,5 +1011,8 @@
     "الأقسام": "Categories",
     "الماركات": "Brands",
     "قد يعجبك": "You may like",
-    "لا توجد نتائج مطابقة تمامًا، وهذه أقرب النتائج.": "No exact matches — here are the closest results."
+    "لا توجد نتائج مطابقة تمامًا، وهذه أقرب النتائج.": "No exact matches — here are the closest results.",
+    "تبديل الكاميرا": "Switch camera",
+    "تكبير": "Zoom",
+    "وجّه الكاميرا إلى الباركود أو رمز QR داخل الإطار": "Point the camera at the barcode or QR code inside the frame"
 }
