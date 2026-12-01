@@ -100,7 +100,8 @@ class OnlineOrderController extends Controller
         }
         $order->load('branch.establishment', 'store', 'items');
 
-        return view('online-orders.shipping-label', ['order' => $order]);
+        // ?preview=1: داخل نافذة المعاينة في صفحة الطلب، فلا تبدأ الطباعة تلقائيًا
+        return view('online-orders.shipping-label', ['order' => $order, 'preview' => $request->boolean('preview')]);
     }
 
     public function action(Request $request, OnlineOrder $order, string $action): RedirectResponse

@@ -27,7 +27,7 @@
         @media screen { body { background: #e2e8f0; padding: 12px; } .l { background: #fff; margin: auto; box-shadow: 0 1px 4px rgba(0,0,0,.2); } }
     </style>
 </head>
-<body onload="window.print()">
+<body @unless ($preview ?? false) onload="window.print()" @endunless>
     <div class="l">
         <div class="h"><span class="carrier">{{ $order->carrier_name }}</span><span class="k" dir="ltr">{{ $order->shipped_at?->timezone(config('app.display_timezone'))->format('Y-m-d') }}</span></div>
         <div class="box bc">

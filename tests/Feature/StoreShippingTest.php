@@ -237,7 +237,11 @@ class StoreShippingTest extends TestCase
         $this->post(route('online-orders.action', [$order, 'ship']), ['awb' => 'SPL-778899'])->assertSessionHasNoErrors();
         $this->assertSame('SPL-778899', $order->fresh()->awb);
         // بلا ملف من الشركة: ملصق من النظام
-        $this->get(route('online-orders.shipping-label', $order))->assertOk()->assertSee('SPL-778899')->assertSee('جدة');
+        $this->get(route('online-orders.shipping-label', $order))->assertOk()->assertSee('SPL-778899')->assertSee('جدة')->assertSee('onload="window.print()"', false);
+        // زر الطباعة يفتح معاينة في صفحة الطلب، ولا تبدأ الطباعة تلقائيًا داخلها
+        $this->get(route('online-orders.show', $order))->assertOk()->assertSee('data-label-open', false)->assertSee('data-label-dialog', false)
+            ->assertSee('shipping-label?preview=1', false);
+        $this->get(route('online-orders.shipping-label', $order).'?preview=1')->assertOk()->assertSee('SPL-778899')->assertDontSee('window.print()', false);
         $this->post(route('online-orders.action', [$order, 'track']), ['status' => 'in_transit'])->assertSessionHasNoErrors();
         $this->assertSame('in_transit', $order->fresh()->shipment_status);
         Http::assertNothingSent();

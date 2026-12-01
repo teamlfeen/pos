@@ -9424,5 +9424,8 @@
     "يُوصَّل الطلب إلى عنوان صاحبه.": "The order is delivered to its owner's address.",
     "وصلك طلب دفع من :name": "You have a payment request from :name",
     "وصلك طلب دفع من :name لطلب من :store": "You have a payment request from :name for an order from :store",
-    "اشترِ الآن وادفع لاحقًا": "Buy now, pay later"
+    "اشترِ الآن وادفع لاحقًا": "Buy now, pay later",
+    "البوليصة": "Waybill",
+    "إن لم يظهر ملف شركة الشحن هنا فافتحه في نافذة جديدة.": "If the carrier's file does not show here, open it in a new window.",
+    "فتح في نافذة جديدة": "Open in a new window"
 }
