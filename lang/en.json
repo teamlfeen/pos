@@ -9324,5 +9324,21 @@
     "عقود الإيجار وتقويم التوفر": "Rental contracts and availability calendar",
     "المعدات وأسعارها وإعدادات الإيجار": "Equipment, rates and rental settings",
     "للأصناف بالكمية: الرقم = المشغول من العدد في ذلك اليوم بحالة أحدث عقد، والخلية المحاطة بإطار أحمر = لا يتبقى شيء.": "For quantity items: the number is how many are taken that day out of the total, coloured by the contracts' state; a red outline means none are left.",
-    "العربون المدفوع": "Down payment paid"
+    "العربون المدفوع": "Down payment paid",
+    "يبقى «أضف للسلة» أو «اشترِ الآن» ظاهرًا.": "“Add to cart” or “Buy now” must stay visible.",
+    "أسود بشعار Apple كما تشترط Apple": "Black with the Apple logo, as Apple requires",
+    "تثبيت الشريط أسفل الشاشة على الجوال": "Pin the bar to the bottom of the screen on mobile",
+    "إظهار اختيار الكمية": "Show the quantity selector",
+    "دائرية": "Round",
+    "المحتوى": "Content",
+    "الألوان من «تخصيص المظهر»: الزر الممتلئ بلون المتجر، والزر ذو الإطار يأخذ لونه في الإطار والنص.": "Colours come from “Appearance”: a filled button uses the store colour, and an outlined button uses it for the border and text.",
+    "الأزرار": "Buttons",
+    "الأيقونة والنص": "Icon and text",
+    "بإطار": "Outlined",
+    "بالترتيب الذي تظهر به من البداية. يبقى «أضف للسلة» أو «اشترِ الآن» ظاهرًا دائمًا.": "In the order they appear from the start. “Add to cart” or “Buy now” always stays visible.",
+    "شريط الشراء": "Buy bar",
+    "الكمية والسعر وأزرار الشراء في مكان واحد بصفحة المنتج. على الشاشات الواسعة يظهر داخل عمود المنتج، وعلى الجوال يثبت أسفل الشاشة فوق شريط التنقل.": "Quantity, price and buy buttons in one place on the product page. On wide screens it sits in the product column; on mobile it is pinned to the bottom of the screen above the navigation bar.",
+    "صفحة المنتج": "Product page",
+    "ممتلئ باللون": "Filled",
+    "يظهر Apple Pay فقط حين تكون البطاقات مفعّلة مع Apple Pay في الدفع الإلكتروني، ويدعمه جهاز الزائر. أما «اشترِ الآن» فيضيف المنتج ويفتح إتمام الطلب مباشرة.": "Apple Pay appears only when cards and Apple Pay are enabled in online payments and the visitor’s device supports it. “Buy now” adds the product and opens checkout directly."
 }

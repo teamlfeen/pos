@@ -368,6 +368,18 @@ class OnlineStore extends Model
 
     public const CO_TONES = ['info' => 'معلومة', 'warning' => 'تنبيه', 'success' => 'بشرى'];
 
+    /** شريط الشراء في صفحة المنتج (TAS-2816): الأزرار بترتيبها الافتراضي، وشكل كل زر ومحتواه، واستدارة الحواف */
+    public const BUY_BUTTONS = ['add' => 'أضف للسلة', 'buy' => 'اشترِ الآن', 'applepay' => 'Apple Pay'];
+
+    public const BUY_STYLES = ['fill' => 'ممتلئ باللون', 'outline' => 'بإطار'];
+
+    public const BUY_CONTENTS = ['text' => 'النص', 'icon' => 'الأيقونة', 'both' => 'الأيقونة والنص'];
+
+    public const BUY_RADII = ['none' => 'بلا استدارة', 'sm' => 'خفيفة', 'md' => 'متوسطة', 'full' => 'دائرية'];
+
+    /** قيمة الاستدارة في CSS لكل خيار */
+    public const BUY_RADIUS_CSS = ['none' => '0', 'sm' => '.5rem', 'md' => '.875rem', 'full' => '9999px'];
+
     /** التصميم بعد التطبيع: كل الأقسام بالترتيب المحفوظ (الجديدة في آخره) وقيمها */
     public function designed(): array
     {
@@ -394,6 +406,7 @@ class OnlineStore extends Model
             'bottomnav' => $this->bottomNav((array) ($d['bottomnav'] ?? [])),
             'checkout' => $this->checkoutDesign((array) ($d['checkout'] ?? [])),
             'listing' => self::listingDesign((array) ($d['listing'] ?? [])),
+            'buybar' => self::buyBarDesign((array) ($d['buybar'] ?? [])),
             'icons' => self::iconSet((array) ($d['icons'] ?? [])),
             'toplinks' => array_values(array_filter(array_map(fn ($l) => self::topLink((array) $l), (array) ($d['toplinks'] ?? [])))),
         ];
@@ -454,6 +467,31 @@ class OnlineStore extends Model
             'per_page' => in_array((int) ($l['per_page'] ?? 0), self::LIST_PER_PAGE, true) ? (int) $l['per_page'] : 24,
             'filters' => collect(self::LIST_FILTERS)->map(fn ($_, $k) => (bool) ($filters[$k] ?? true))->all(),
             'subcats' => (bool) ($l['subcats'] ?? true), // شريط الأقسام الفرعية أعلى الصفحة
+        ];
+    }
+
+    /**
+     * شريط الشراء بعد التطبيع (TAS-2816): الافتراضي يحافظ على الشكل السابق — «أضف إلى السلة» ممتلئًا ثم «اشترِ الآن» بإطار
+     * ثم Apple Pay، بالنص فقط وحواف دائرية، والكمية ظاهرة والشريط ثابت أسفل الجوال. يبقى «أضف» أو «اشترِ» ظاهرًا دائمًا.
+     */
+    public static function buyBarDesign(array $b): array
+    {
+        $saved = collect($b['buttons'] ?? [])->filter(fn ($x) => isset(self::BUY_BUTTONS[$x['key'] ?? '']))->keyBy('key');
+        $buttons = $saved->keys()->merge(array_keys(self::BUY_BUTTONS))->unique()->map(fn ($k) => [
+            'key' => $k,
+            'on' => (bool) ($saved[$k]['on'] ?? true),
+            'style' => $k === 'applepay' ? 'fill' : (isset(self::BUY_STYLES[$saved[$k]['style'] ?? '']) ? $saved[$k]['style'] : ($k === 'add' ? 'fill' : 'outline')),
+            'content' => $k === 'applepay' ? 'icon' : (isset(self::BUY_CONTENTS[$saved[$k]['content'] ?? '']) ? $saved[$k]['content'] : 'text'),
+        ])->values()->all();
+        if (! collect($buttons)->whereIn('key', ['add', 'buy'])->where('on', true)->count()) {
+            $buttons = array_map(fn ($x) => $x['key'] === 'add' ? ['on' => true] + $x : $x, $buttons);
+        }
+
+        return [
+            'buttons' => $buttons,
+            'radius' => isset(self::BUY_RADII[$b['radius'] ?? '']) ? $b['radius'] : 'full',
+            'qty' => (bool) ($b['qty'] ?? true),
+            'sticky' => (bool) ($b['sticky'] ?? true), // ثابت أسفل الشاشة على الجوال فوق شريط التنقل
         ];
     }
 

@@ -7,6 +7,7 @@
     $url = \App\Support\StoreDomain::route('store.product', [$store->slug, $head->public_id]);
     $sel = $selected;
     $price = $sel['offer']['price'] ?? $sel['price'];
+    $buyBar = $store->designed()['buybar'];
 @endphp
 @section('title', $name.' — '.$store->title())
 @section('description', \Illuminate\Support\Str::limit($desc ?: __(':name من :store', ['name' => $name, 'store' => $store->title()]), 160))
@@ -61,20 +62,6 @@
                     </button>
                 </div>
             </div>
-            {{-- السعر والكمية في سطر واحد --}}
-            <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <span class="text-3xl font-bold tabular-nums" id="price">{{ $f($price) }}</span><span class="text-sm text-slate-500">{{ $cur }} {{ __('شامل الضريبة') }}</span>
-                    <span id="was" class="text-lg text-slate-400 line-through tabular-nums {{ $sel['offer'] ? '' : 'hidden' }}">{{ $f($sel['price']) }}</span>
-                </div>
-                <div class="flex items-center rounded-xl border border-slate-300 dark:border-slate-700" aria-label="{{ __('الكمية') }}">
-                    <button type="button" class="h-11 w-11 text-xl" id="qMinus" aria-label="{{ __('إنقاص') }}">−</button>
-                    <input id="qty" type="number" min="1" value="1" inputmode="numeric" class="h-11 w-12 border-0 bg-transparent text-center text-lg font-bold tabular-nums [appearance:textfield] focus:ring-0" aria-label="{{ __('الكمية') }}">
-                    <button type="button" class="h-11 w-11 text-xl" id="qPlus" aria-label="{{ __('زيادة') }}">+</button>
-                </div>
-            </div>
-            <div id="offerName" dir="auto" class="mt-1 text-sm font-medium text-emerald-700 dark:text-emerald-400 {{ $sel['offer'] ? '' : 'hidden' }}">{{ $sel['offer']['name'] ?? '' }}</div>
-
             {{-- الوصف مختصرًا بأسطر قليلة و«اقرأ المزيد» يفتحه كاملًا، بتنسيق التاجر (غامق، عناوين، قوائم) (TAS-2786) --}}
             @if ($descRaw !== '')
                 <div class="mt-4" data-desc>
@@ -115,16 +102,7 @@
                     <div id="stockMsg" class="text-sm font-medium"></div>
                 @endif
             </div>
-            <div class="mt-3 grid grid-cols-2 gap-3">
-                <button type="button" id="addBtn" class="btn btn-primary !py-3 text-base">{{ __('أضف للسلة') }}</button>
-                <button type="button" id="buyBtn" class="btn btn-ghost !py-3 text-base">{{ __('اشترِ الآن') }}</button>
-            </div>
-            @if ($applePay)
-                {{-- شراء مباشر بـ Apple Pay: يظهر في أجهزة Apple التي تدعمه، ويفتح إتمام الطلب بالبطاقة وApple Pay مختارين --}}
-                <button type="button" id="appleBtn" class="mt-3 hidden w-full items-center justify-center gap-1.5 rounded-xl bg-black py-3 text-base font-semibold text-white hover:bg-slate-800 dark:bg-white dark:text-black dark:hover:bg-slate-200" lang="en" aria-label="{{ __('اشترِ بـ Apple Pay') }}">
-                    <span>{{ __('اشترِ بـ') }}</span><svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.9-1.7 0-3.3 1-4.1 2.5-1.8 3.1-.5 7.6 1.3 10.1.8 1.2 1.8 2.6 3.1 2.5 1.2-.1 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.4-1-2.4-4.2zM14 5.2c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1 .1 2.1-.6 2.8-1.4z"/></svg><span class="font-bold">Pay</span>
-                </button>
-            @endif
+            @include('store.buy-bar')
             @if ($head->store_gift)
                 <button type="button" id="giftBtn" class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 py-3 text-sm font-semibold transition hover:border-slate-500 dark:border-slate-600 dark:hover:border-slate-400" data-gift-open>
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z"/></svg>
@@ -168,10 +146,7 @@
         </section>
     @endif
 
-    <div class="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 p-3 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95" data-bottom-bar>
-        <button type="button" class="btn btn-primary w-full !py-3 text-base" onclick="document.getElementById('addBtn').click()"><span id="barLead"><span id="barPrice" class="tabular-nums">{{ $f($price) }}</span>&nbsp;{{ $cur }} — </span><span id="barLabel">{{ __('أضف للسلة') }}</span></button>
-    </div>
-    <div class="h-16 lg:hidden"></div>
+    @if ($buyBar['sticky'])<div class="lg:hidden" style="height: var(--buybar-h, 0px)" aria-hidden="true"></div>@endif
 
     @if ($head->store_gift)
         <dialog id="giftDlg" aria-labelledby="giftTitle" class="m-auto w-[min(28rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
@@ -205,11 +180,11 @@
 (() => {
     const V = {{ Illuminate\Support\Js::from($variants->map(fn ($v) => ['id' => $v['id'], 'pid' => $v['pid'], 'price' => $v['price'], 'offer' => $v['offer'], 'stock' => $v['stock']])) }};
     const IMG = {{ Illuminate\Support\Js::from($images) }}, BR = {{ Illuminate\Support\Js::from($branches) }};
-    const CHECKOUT = {{ Illuminate\Support\Js::from(\App\Support\StoreDomain::route('store.cart', $store->slug)) }};
     const PAY = {{ Illuminate\Support\Js::from(\App\Support\StoreDomain::route('store.checkout', $store->slug)) }}, GROUPS = {{ Illuminate\Support\Js::from($groups) }}, SLUG = @json($store->slug);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
     let cur = V.find(v => v.id === {{ $sel['id'] }}) || V[0];
+    const ADD_HTML = $('addBtn').innerHTML;
 
     function images() {
         const list = IMG[cur.id] || [];
@@ -259,17 +234,17 @@
     function render() {
         // العرض الترويجي يشمل زيادة الخيارات بنسبته (كما يحسبها الخادم)
         const out = cur.stock !== null && cur.stock <= 0, price = cur.offer ? (cur.price + plus()) * cur.offer.price / cur.price : cur.price + plus();
-        $('price').textContent = money(price); $('barPrice').textContent = money(price);
+        $('price').textContent = money(price);
         $('was').textContent = money(cur.price + plus()); $('was').classList.toggle('hidden', !cur.offer); $('offerBadge').classList.toggle('hidden', !cur.offer);
         $('offerName').textContent = cur.offer?.name || ''; $('offerName').classList.toggle('hidden', !cur.offer);
         if ($('stockMsg')) $('stockMsg').textContent = cur.stock === null ? __('متوفر') : out ? __('نفدت الكمية') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
         if ($('stockMsg')) $('stockMsg').className = 'text-sm font-medium ' + (out ? 'text-rose-600' : cur.stock !== null && cur.stock <= 5 ? 'text-amber-600' : 'text-emerald-700 dark:text-emerald-400');
         // النافد: زر «نبّهني عند التوفر» للخيار المختار بدل الإضافة (TAS-2781)
-        $('buyBtn').disabled = out;
-        if (out) $('addBtn').dataset.notify = cur.pid; else { delete $('addBtn').dataset.notify; $('addBtn').removeAttribute('aria-pressed'); $('addBtn').textContent = __('أضف للسلة'); }
-        $('barLead').classList.toggle('hidden', out);
+        if ($('buyBtn')) $('buyBtn').disabled = out;
+        // النافد: «أضف» يصير «نبّهني عند التوفر» ويظهر حتى لو أخفاه التاجر من الشريط
+        if (out) $('addBtn').dataset.notify = cur.pid; else { delete $('addBtn').dataset.notify; $('addBtn').removeAttribute('aria-pressed'); $('addBtn').innerHTML = ADD_HTML; }
+        $('addBtn').classList.toggle('hidden', !out && $('addBtn').hasAttribute('data-bb-off')); $('addBtn').classList.toggle('flex', out || !$('addBtn').hasAttribute('data-bb-off'));
         Notify.paint();
-        $('barLabel').textContent = $('addBtn').textContent;
         document.querySelectorAll('[data-variant]').forEach(b => b.setAttribute('aria-checked', +b.dataset.variant === cur.id ? 'true' : 'false'));
         const q = $('qty'); if (cur.stock !== null) q.max = Math.max(1, cur.stock); if (cur.stock !== null && +q.value > cur.stock) q.value = Math.max(1, cur.stock);
         images(); branches();
@@ -283,8 +258,8 @@
         if (t) { $('mainImg').src = t.dataset.img; document.querySelectorAll('[data-img]').forEach(b => { b.classList.toggle('border-transparent', b !== t); b.classList.toggle('border-slate-900', b === t); b.classList.toggle('dark:border-white', b === t); }); }
     });
     const qty = () => Math.max(1, parseInt($('qty').value, 10) || 1);
-    $('qMinus').onclick = () => { $('qty').value = Math.max(1, qty() - 1); branches(); };
-    $('qPlus').onclick = () => { $('qty').value = cur.stock !== null ? Math.min(cur.stock, qty() + 1) : qty() + 1; branches(); };
+    if ($('qMinus')) $('qMinus').onclick = () => { $('qty').value = Math.max(1, qty() - 1); branches(); };
+    if ($('qPlus')) $('qPlus').onclick = () => { $('qty').value = cur.stock !== null ? Math.min(cur.stock, qty() + 1) : qty() + 1; branches(); };
     $('qty').addEventListener('input', branches);
     $('mods').addEventListener('change', e => { const box = e.target.closest('[data-group]'); box?.classList.remove('is-invalid'); box?.querySelector('[data-group-err]')?.classList.add('hidden'); limits(); render(); });
     // زر الاختيار في مجموعة اختيارية يُلغى بالضغط عليه مرة أخرى
@@ -297,8 +272,17 @@
     });
     const put = () => { const x = extra(); return x && Cart.add(cur.id, qty(), cur.stock, x); };
     $('addBtn').onclick = () => { if (!$('addBtn').dataset.notify) put(); };
-    document.addEventListener('notify:change', () => $('barLabel').textContent = $('addBtn').textContent);
-    $('buyBtn').onclick = () => { if (put()) location.href = CHECKOUT; };
+    // «اشترِ الآن» يضيف المنتج ويفتح إتمام الطلب مباشرة
+    $('buyBtn')?.addEventListener('click', () => { if (put()) location.href = PAY; });
+    // الشريط الثابت على الجوال: ارتفاعه يرفع زر واتساب والتنبيه ويحجز مكانه أسفل الصفحة
+    const bar = $('buyBar');
+    if (bar.hasAttribute('data-bottom-bar')) {
+        const fit = () => document.body.style.setProperty('--buybar-h', (getComputedStyle(bar).position === 'fixed' ? bar.offsetHeight : 0) + 'px');
+        new ResizeObserver(fit).observe(bar); addEventListener('resize', fit);
+    }
+    // زر بالأيقونة والنص لا يتسع نصه (ثلاثة أزرار على جوال ضيق): تُخفى الأيقونة ليظهر النص كاملًا
+    const tight = () => bar.querySelectorAll('.bb-btn').forEach(b => { const t = b.querySelector('.truncate'); b.classList.remove('is-tight'); if (t && b.querySelector('[data-store-icon]') && t.scrollWidth > t.clientWidth) b.classList.add('is-tight'); });
+    new ResizeObserver(tight).observe(bar);
     // Apple Pay: يظهر فقط في المتصفح الذي يدعمه، ويفتح إتمام الطلب مباشرة بالبطاقة وApple Pay
     if ($('appleBtn') && window.ApplePaySession?.canMakePayments?.()) { $('appleBtn').classList.remove('hidden'); $('appleBtn').classList.add('flex'); }
     $('appleBtn')?.addEventListener('click', () => { if (put()) { sessionStorage.setItem('store.applepay.' + SLUG, '1'); location.href = PAY; } });

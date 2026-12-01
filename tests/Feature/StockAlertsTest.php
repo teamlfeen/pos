@@ -71,7 +71,7 @@ class StockAlertsTest extends TestCase
         $this->get($this->url('products'))->assertOk()->assertSee('data-notify="'.$this->product->public_id.'"', false)->assertDontSee('disabled>'.__('غير متوفر'), false);
         $html = $this->get($this->url('product', [$this->product->public_id]))->assertOk()->getContent();
         $this->assertStringContainsString("dataset.notify = cur.pid", $html);
-        $this->assertStringContainsString('id="barLabel"', $html);
+        $this->assertStringContainsString('data-buy-bar', $html);
     }
 
     public function test_guest_registers_by_phone_or_email_once_per_contact(): void

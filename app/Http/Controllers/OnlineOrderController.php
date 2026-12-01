@@ -380,7 +380,7 @@ class OnlineOrderController extends Controller
             ->sortBy(fn ($c) => ($i = $saved->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
 
         return view('online-store-design', ['store' => $store, 'design' => $design, 'cats' => $cats, 'pages' => $store->pages()->get(),
-            'tab' => in_array($request->query('tab'), ['home', 'categories', 'listing', 'footer', 'nav', 'checkout', 'icons', 'pages'], true) ? $request->query('tab') : 'home',
+            'tab' => in_array($request->query('tab'), ['home', 'categories', 'listing', 'product', 'footer', 'nav', 'checkout', 'icons', 'pages'], true) ? $request->query('tab') : 'home',
             'branches' => Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']),
             'products' => $products->map(fn ($p) => ['id' => $p->id, 'pid' => $p->public_id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])]);
     }
@@ -420,7 +420,7 @@ class OnlineOrderController extends Controller
             'featured.*' => ['integer'],
             'branches_shown' => ['nullable', 'array'],
             'branches_shown.*' => ['integer'],
-            ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(), ...$this->checkoutRules(), ...$this->iconRules(),
+            ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(), ...$this->checkoutRules(), ...$this->iconRules(), ...$this->buyBarRules(),
         ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'announcements.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.')]);
         $this->assertPeriods($data);
 
@@ -464,12 +464,14 @@ class OnlineOrderController extends Controller
             'checkout' => $request->has('co_form') ? $this->checkoutFrom($data['co'] ?? []) : ($store->design['checkout'] ?? null),
             // صفحة الأقسام والبحث (TAS-2756)
             'listing' => $request->has('ls_form') ? $this->listingFrom($data['ls'] ?? []) : ($store->design['listing'] ?? null),
+            // شريط الشراء في صفحة المنتج (TAS-2816)
+            'buybar' => $request->has('bb_form') ? $this->buyBarFrom($data['bb'] ?? []) : ($store->design['buybar'] ?? null),
             // أيقونات الرأس وعناصر الشريط العلوي (TAS-2790)
             'icons' => $request->has('icons_form') ? OnlineStore::iconSet($data['icons'] ?? []) : ($store->design['icons'] ?? null),
             'toplinks' => $request->has('icons_form') ? $this->topLinksFrom($data['toplinks'] ?? []) : ($store->design['toplinks'] ?? []),
         ]]);
 
-        return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer', 'nav', 'checkout', 'icons', 'listing'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
+        return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer', 'nav', 'checkout', 'icons', 'listing', 'product'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
     }
 
     private function heroRules(): array
@@ -626,6 +628,31 @@ class OnlineOrderController extends Controller
         $ls['subcats'] ??= false;
 
         return OnlineStore::listingDesign($ls);
+    }
+
+    private function buyBarRules(): array
+    {
+        return [
+            'bb' => ['nullable', 'array'],
+            'bb.buttons' => ['nullable', 'array', 'max:'.count(OnlineStore::BUY_BUTTONS)],
+            'bb.buttons.*.key' => ['required', Rule::in(array_keys(OnlineStore::BUY_BUTTONS))],
+            'bb.buttons.*.on' => ['nullable', 'boolean'],
+            'bb.buttons.*.style' => ['nullable', Rule::in(array_keys(OnlineStore::BUY_STYLES))],
+            'bb.buttons.*.content' => ['nullable', Rule::in(array_keys(OnlineStore::BUY_CONTENTS))],
+            'bb.radius' => ['nullable', Rule::in(array_keys(OnlineStore::BUY_RADII))],
+            'bb.qty' => ['nullable', 'boolean'],
+            'bb.sticky' => ['nullable', 'boolean'],
+        ];
+    }
+
+    /** شريط الشراء كما يُحفظ: الزر أو الخيار غير المؤشر عليه متوقف */
+    private function buyBarFrom(array $bb): array
+    {
+        $bb['buttons'] = array_map(fn ($x) => ['on' => (bool) ($x['on'] ?? false)] + $x, array_values((array) ($bb['buttons'] ?? [])));
+        $bb['qty'] = (bool) ($bb['qty'] ?? false);
+        $bb['sticky'] = (bool) ($bb['sticky'] ?? false);
+
+        return OnlineStore::buyBarDesign($bb);
     }
 
     private function bottomNavRules(): array

@@ -389,12 +389,13 @@
         body:has(> [data-bnav]) { --bnav-h: calc(4rem + 1px + env(safe-area-inset-bottom)); }
         body:has(> .store-bnav-floating) { --bnav-h: calc(4.75rem + 2px + env(safe-area-inset-bottom)); }
         @media (max-width: 1023.98px) {
-            body:has(main [data-bottom-bar]) .store-wa-float { bottom: 5.5rem; }
+            body:has(main [data-bottom-bar]) .store-wa-float { bottom: calc(var(--buybar-h, 4.5rem) + 1rem); }
+            body:has(main [data-bottom-bar]) #storeToast { bottom: calc(var(--buybar-h, 4.5rem) + 1rem); }
             body:has(> [data-bnav]) { padding-bottom: var(--bnav-h); }
             body:has(> [data-bnav]) .store-wa-float { bottom: calc(var(--bnav-h) + 1rem); }
             body:has(> [data-bnav]) [data-bottom-bar] { bottom: var(--bnav-h); }
             body:has(> [data-bnav]) #storeToast { bottom: calc(var(--bnav-h) + 1rem); }
-            body:has(> [data-bnav] ~ main [data-bottom-bar]) .store-wa-float { bottom: calc(var(--bnav-h) + 5.5rem); }
+            body:has(> [data-bnav] ~ main [data-bottom-bar]) .store-wa-float, body:has(> [data-bnav] ~ main [data-bottom-bar]) #storeToast { bottom: calc(var(--bnav-h) + var(--buybar-h, 4.5rem) + 1rem); }
         }
         /* القلب ممتلئ حين يكون الصنف في المفضلة (خارج الطبقة ليغلب لون الأدوات) */
         [data-fav][aria-pressed="true"] { color: rgb(15 23 42); }
