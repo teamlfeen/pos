@@ -9,6 +9,7 @@ import './prefs-format.js';
 const __f = (s, p = {}) => Object.entries(p).reduce((r, [k, v]) => r.split(':' + k).join(v), __(s));
 
 import './terminals';
+import './camera-scan.js';
 
 // تفضيلات المستخدم (TAS-2768): window.PREFS من القالب، والحفظ على الحساب فتتبعه على كل أجهزته
 const PREFS = window.PREFS ?? {};
@@ -566,7 +567,7 @@ const productFinder = (() => {
                 <div class="p-4 pb-2">
                     <div class="relative">
                         <svg class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-                        <input type="text" class="input !rounded-xl !py-2.5 !ps-9 !pe-32" data-pf-q autocomplete="off" aria-label="${__('بحث')}" placeholder="${__('ابحث بالاسم أو الرمز أو الباركود…')}">
+                        <input type="text" class="input !rounded-xl !py-2.5 !ps-9 !pe-32" data-pf-q data-cam-scan="fill" data-cam-scan-end="7rem" autocomplete="off" aria-label="${__('بحث')}" placeholder="${__('ابحث بالاسم أو الرمز أو الباركود…')}">
                         <button type="button" class="btn btn-primary absolute end-1.5 top-1/2 !h-8 -translate-y-1/2 !px-3 !py-0 text-xs" data-pf-add>+ ${__('صنف جديد')}</button>
                     </div>
                     <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span data-pf-count></span><span class="hidden sm:inline"><span class="kbd">↑</span> <span class="kbd">↓</span> ${__('للتنقل')} · <span class="kbd">Enter</span> ${__('إضافة')} · <span class="kbd">Alt</span>+<span class="kbd">N</span> ${__('صنف جديد')}</span></div>
@@ -589,7 +590,7 @@ const productFinder = (() => {
                     <div><label class="label" for="pf-unit">${__('الوحدة')}</label><input id="pf-unit" name="unit" class="input" maxlength="20" placeholder="${__('حبة')}"><p class="pk-err" data-err="unit"></p></div>
                     <div><label class="label" for="pf-sku">${__('الرمز (SKU)')} <span class="text-xs font-normal text-slate-400">(${__('تلقائي')})</span></label><input id="pf-sku" name="sku" class="input" dir="ltr" maxlength="50"><p class="pk-err" data-err="sku"></p></div>
                 </div>
-                <div><label class="label" for="pf-bc">${__('الباركود')}</label><input id="pf-bc" name="barcode" class="input" dir="ltr" maxlength="64" placeholder="${__('امسح أو اكتب')}"><p class="pk-err" data-err="barcodes"></p></div>
+                <div><label class="label" for="pf-bc">${__('الباركود')}</label><div class="relative"><input id="pf-bc" name="barcode" class="input" data-cam-scan="fill" dir="ltr" maxlength="64" placeholder="${__('امسح أو اكتب')}"></div><p class="pk-err" data-err="barcodes"></p></div>
                 <p class="text-xs text-slate-500">${__('تُطبَّق الضريبة الافتراضية للمنشأة. ويمكنك إكمال الصورة والوحدات الإضافية والتصنيف لاحقًا من صفحة الأصناف.')}</p>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
                     <button type="button" class="btn btn-ghost" data-pf-back>${__('العودة إلى البحث')}</button>
@@ -696,6 +697,8 @@ const productFinder = (() => {
         input.removeAttribute('list');
         input.placeholder = __('ابحث عن صنف أو امسح الباركود…');
         const wrap = document.createElement('div'); wrap.className = 'relative';
+        // زر الكاميرا (camera-scan.js) قبل زري الاستعراض والإضافة
+        input.dataset.camScan = ''; input.dataset.camScanEnd = c.add ? '6.75rem' : '2.75rem';
         input.before(wrap); wrap.append(input); input.classList.add(c.add ? '!pe-28' : '!pe-12');
         wrap.insertAdjacentHTML('beforeend', `<div class="absolute end-1.5 top-1/2 flex -translate-y-1/2 gap-1">
             <button type="button" class="btn btn-ghost !h-8 !px-2.5 !py-0 text-xs" data-pf-browse title="${__('استعراض الأصناف')} (F2)" aria-label="${__('استعراض الأصناف')}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>

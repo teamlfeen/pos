@@ -979,5 +979,15 @@
     "نُسخ الكود — يُطبّق تلقائيًا عند إتمام الطلب": "Code copied — it is applied automatically at checkout",
     "نُسخ ✓": "Copied ✓",
     "الأعمدة الظاهرة": "Visible columns",
-    "اختر الخيارات": "Choose options"
+    "اختر الخيارات": "Choose options",
+    "مسح الباركود بالكاميرا": "Scan barcode with camera",
+    "الإضاءة": "Flashlight",
+    "وجّه الكاميرا إلى الباركود داخل الإطار": "Point the camera at the barcode inside the frame",
+    "مسح متواصل": "Continuous scan",
+    "لم يُسمح باستخدام الكاميرا. اسمح بها من إعدادات المتصفح لهذا الموقع ثم أعد المحاولة.": "Camera access was denied. Allow it for this site in your browser settings, then try again.",
+    "لا توجد كاميرا متاحة في هذا الجهاز.": "No camera is available on this device.",
+    "تعذّر تشغيل الكاميرا. أغلق التطبيقات التي تستخدمها ثم أعد المحاولة.": "Couldn’t start the camera. Close other apps that are using it, then try again.",
+    "تعذّر تحميل قارئ الباركود. تحقق من الاتصال ثم أعد المحاولة.": "Couldn’t load the barcode reader. Check your connection, then try again.",
+    "لا يوجد صنف بالباركود «:x»": "No item with barcode “:x”",
+    "تمت الإضافة: :x — امسح التالي": "Added: :x — scan the next one"
 }

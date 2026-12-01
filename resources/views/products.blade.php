@@ -10,7 +10,7 @@
     </div>
     <div class="mb-4 flex flex-wrap items-center gap-2">
         <form method="GET" class="flex flex-1 flex-wrap gap-2">
-            <input name="q" value="{{ $search }}" class="input max-w-md" placeholder="{{ __('ابحث بالاسم أو رقم الصنف أو الباركود') }}">
+            <div class="relative w-full max-w-md"><input name="q" value="{{ $search }}" class="input" data-cam-scan placeholder="{{ __('ابحث بالاسم أو رقم الصنف أو الباركود') }}"></div>
             <select name="category" class="input w-44" onchange="this.form.submit()"><option value="">{{ __('كل التصنيفات') }}</option>@foreach ($categories as $c)<option value="{{ $c->id }}" @selected(request('category') == $c->id)>{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select>
             @if ($brands->isNotEmpty())<select name="brand" class="input w-40" onchange="this.form.submit()"><option value="">{{ __('كل الماركات') }}</option>@foreach ($brands as $b)<option value="{{ $b->id }}" @selected(request('brand') == $b->id)>{{ $b->name }} ({{ $b->products_count }})</option>@endforeach</select>@endif
             <select name="supplier" class="input w-44" onchange="this.form.submit()"><option value="">{{ __('كل الموردين') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(request('supplier') == $s->id)>{{ $s->name }}</option>@endforeach</select>
@@ -137,7 +137,7 @@
             <p class="col-span-2 text-xs text-slate-500">{{ __('تُسجَّل رصيدًا أول بتكلفة الصنف، ويمكن تعديلها لاحقًا بالجرد.') }}</p>
         </div>
         <label class="fd-check" data-new-only><input type="checkbox" name="with_variants" value="1"><span><span class="block font-medium">{{ __('صنف بمتغيرات') }}</span><span class="text-xs text-slate-500">{{ __('لون، مقاس، سعة… لكل تركيبة رمز وباركود ومخزون') }}</span></span></label>
-        <div class="sm:col-span-2" data-simple-only><label class="label">{{ __('باركودات الوحدة الأساسية') }} <span class="text-xs font-normal text-slate-400">({{ __('كل سطر باركود') }})</span></label><textarea name="barcodes" rows="2" class="input" dir="ltr"></textarea></div>
+        <div class="sm:col-span-2" data-simple-only><label class="label">{{ __('باركودات الوحدة الأساسية') }} <span class="text-xs font-normal text-slate-400">({{ __('كل سطر باركود') }})</span></label><div class="relative"><textarea name="barcodes" rows="2" class="input" dir="ltr" data-cam-scan="lines"></textarea></div></div>
         @include('partials.custom-fields', ['entity' => 'product'])
         @if ($menuOn)
             <div class="fd-sec">{{ __('قائمة الطعام') }}</div>
@@ -223,7 +223,7 @@
                 <input name="units[${i}][factor]" value="${u.factor ?? ''}" type="number" step="any" min="0" class="input col-span-2" placeholder="12" dir="ltr">
                 <input name="units[${i}][price]" value="${u.price ?? ''}" type="number" step="0.01" min="0" class="input col-span-2" placeholder="${__('تلقائي')}" dir="ltr">
                 <input name="units[${i}][cost]" value="${u.cost ?? ''}" type="number" step="0.0001" min="0" class="input col-span-2" placeholder="${__('تلقائي')}" dir="ltr">
-                <input name="units[${i}][barcode]" value="${escA(u.barcode)}" class="input col-span-3" dir="ltr">
+                <div class="relative col-span-3"><input name="units[${i}][barcode]" value="${escA(u.barcode)}" class="input" dir="ltr" data-cam-scan="fill"></div>
                 <span class="flex items-center gap-1"><input type="checkbox" name="units[${i}][is_default_purchase]" value="1" ${u.is_default_purchase ? 'checked' : ''} title="${__('الوحدة الافتراضية في الشراء')}"><button type="button" class="text-rose-600" title="${__('حذف')}" onclick="this.closest('[data-k]').remove(); syncUnits()">✕</button></span>`;
             document.getElementById('unitRows').append(row);
             row.querySelector('[name$="[name]"]').addEventListener('input', renderBranchPrices);

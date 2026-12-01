@@ -89,6 +89,14 @@
     .badge-bad { @apply bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300; }
     .kbd { @apply inline-flex min-w-5 items-center justify-center rounded-md border border-b-2 border-slate-300 bg-white px-1 font-mono text-[10px] font-semibold leading-4 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300; }
     .badge-warn { @apply bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300; }
+    /* زر مسح الباركود بالكاميرا داخل الحقل (TAS-2850، camera-scan.js) */
+    .cam-pad { padding-inline-end: 2.75rem !important; }
+    .cam-btn { @apply absolute end-1.5 top-1/2 z-[1] grid size-9 -translate-y-1/2 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white; }
+    .cam-btn-top { @apply top-1.5 translate-y-0; }
+    .cam-dlg { @apply w-[min(100vw-1.5rem,30rem)]; }
+    .cam-frame { box-shadow: 0 0 0 100vmax rgb(0 0 0 / .45); outline: 2px solid rgb(255 255 255 / .9); }
+    .cam-line { @apply absolute inset-x-3 h-0.5 rounded-full bg-rose-500/90; animation: cam-scan 1.6s ease-in-out infinite alternate; }
+    @keyframes cam-scan { from { top: 12%; } to { top: 88%; } }
     .nav-link { @apply flex items-center gap-3 rounded-full px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800; }
     .nav-link.active { @apply bg-brand-600 font-semibold text-on-brand; }
     /* رأس القسم في السايد بار (أكورديون) */

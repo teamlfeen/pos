@@ -56,7 +56,7 @@
         <section class="min-w-0">
             {{-- البحث: قائمة نتائج تحت الخانة (الأسهم + Enter)، ومسح الباركود يضيف مباشرة. المعرض بالصور للمطاعم (مرحلة ثانية) --}}
             <div class="card relative z-20 mb-3 !p-3">
-                <input id="scan" class="input text-lg" placeholder="{{ __('امسح الباركود أو اكتب اسم الصنف أو رقمه…') }}" autocomplete="off" autofocus role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list">
+                <div class="relative"><input id="scan" class="input text-lg" data-cam-scan placeholder="{{ __('امسح الباركود أو اكتب اسم الصنف أو رقمه…') }}" autocomplete="off" autofocus role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"></div>
                 <div id="hits" role="listbox" aria-label="{{ __('نتائج البحث') }}" class="absolute inset-x-3 top-full z-30 -mt-1 hidden max-h-[60vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"></div>
             </div>
             {{-- وضع اللمس: شبكة الأصناف بالتصنيفات (لمسة = يضاف) --}}
@@ -348,7 +348,7 @@
             <div class="grid grid-cols-2 gap-3">
                 <div><label class="label" for="nPrice">{{ __('سعر البيع') }} @unless ($taxFree ?? false)<span class="text-xs font-normal text-slate-500">({{ $pricesIncludeVat ? __('شامل الضريبة') : __('قبل الضريبة') }})</span>@endunless</label><input id="nPrice" name="price" type="number" step="0.01" min="0" class="input tabular-nums" dir="ltr" required><p class="pk-err" data-err="price"></p></div>
                 <div><label class="label" for="nCost">{{ __('التكلفة') }} <span class="text-xs font-normal text-slate-500">{{ __('(اختياري)') }}</span></label><input id="nCost" name="cost" type="number" step="0.01" min="0" class="input tabular-nums" dir="ltr"><p class="pk-err" data-err="cost"></p></div>
-                <div><label class="label" for="nBarcode">{{ __('الباركود') }}</label><input id="nBarcode" name="barcode" class="input tabular-nums" dir="ltr" maxlength="64" placeholder="{{ __('امسحه أو اتركه فارغًا') }}"><p class="pk-err" data-err="barcodes"></p></div>
+                <div><label class="label" for="nBarcode">{{ __('الباركود') }}</label><div class="relative"><input id="nBarcode" name="barcode" class="input tabular-nums" data-cam-scan="fill" dir="ltr" maxlength="64" placeholder="{{ __('امسحه أو اتركه فارغًا') }}"></div><p class="pk-err" data-err="barcodes"></p></div>
                 <div><label class="label" for="nUnit">{{ __('الوحدة') }}</label><input id="nUnit" name="unit" class="input" maxlength="20" placeholder="{{ __('حبة') }}" list="nUnits"><datalist id="nUnits">@foreach (['حبة', 'علبة', 'كرتون', 'كجم', 'لتر', 'متر', 'باكت'] as $u)<option value="{{ $u }}">@endforeach</datalist><p class="pk-err" data-err="unit"></p></div>
                 <div class="col-span-2" data-n-stock><label class="label" for="nQty">{{ __('الكمية المتوفرة في «:location»', ['location' => $register->location?->name]) }}</label><input id="nQty" name="opening_qty" type="number" step="any" min="0" class="input tabular-nums" dir="ltr" placeholder="0"><p class="pk-err" data-err="opening_qty"></p>
                     @unless ($allowNegative)<p class="mt-1 text-xs text-slate-500">{{ __('تُضاف إلى رصيد الموقع (تعبئة يدوية). بدونها لا يمكن بيعه لأن البيع بالسالب غير مسموح.') }}</p>@endunless
@@ -509,7 +509,7 @@
     <dialog id="priceDlg" class="m-auto max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="pcTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="pcTitle" class="text-lg font-bold">{{ __('فحص السعر') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <p class="mb-2 text-xs text-slate-500">{{ __('امسح الباركود أو اكتب الاسم — لن يُضاف الصنف إلى الفاتورة.') }}</p>
-        <input id="pcScan" class="input w-full" placeholder="{{ __('باركود / رقم الصنف / الاسم') }}" autocomplete="off" aria-label="{{ __('بحث فحص السعر') }}">
+        <div class="relative"><input id="pcScan" class="input w-full" data-cam-scan="fill" placeholder="{{ __('باركود / رقم الصنف / الاسم') }}" autocomplete="off" aria-label="{{ __('بحث فحص السعر') }}"></div>
         <div id="pcHits" class="mt-2 hidden max-h-40 space-y-1 overflow-y-auto"></div>
         <div id="pcOut" class="mt-3"></div>
     </dialog>
