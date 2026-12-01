@@ -69,4 +69,25 @@
         @endforeach
     </ul>
 </nav>
+<script>
+    // Safari على iPhone (طلب حسن 01/12): أثناء التمرير وطي شريط العنوان قد يبتعد أسفل «منطقة العرض» التي يُثبَّت عليها fixed عن أسفل الشاشة الظاهر،
+    // فيظهر الشريط في وسط الصفحة. نعيده إلى أسفل الجزء الظاهر (visualViewport)، ولا نحركه أثناء الكتابة كي لا يقفز فوق لوحة المفاتيح.
+    (() => {
+        const vv = window.visualViewport;
+        if (!vv) return;
+        let raf = 0;
+        const fix = () => {
+            raf = 0;
+            const typing = document.activeElement?.matches('input, textarea, select, [contenteditable]');
+            const d = Math.round(vv.offsetTop + vv.height - innerHeight);
+            document.querySelectorAll('[data-bnav], [data-bottom-bar]').forEach((el) => {
+                el.style.transform = ! typing && vv.scale < 1.01 && Math.abs(d) > 1 && getComputedStyle(el).position === 'fixed' ? `translateY(${d}px)` : '';
+            });
+        };
+        const queue = () => { raf ||= requestAnimationFrame(fix); };
+        vv.addEventListener('resize', queue); vv.addEventListener('scroll', queue);
+        addEventListener('scroll', queue, {passive: true}); addEventListener('resize', queue); addEventListener('focusout', queue);
+        queue();
+    })();
+</script>
 @endif
