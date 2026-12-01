@@ -102,6 +102,12 @@ class SaleService
             }
         }
         $payments = $this->normalizePayments($data['payments'] ?? [], $total, $party, $est->id);
+        // الخصم من تأمين عقد الإيجار: من إرجاع العقد فقط وبحد رصيده (Rentals::return)
+        $security = array_sum(array_map(fn ($p) => $p['method'] === 'rental_security' ? $p['amount'] : 0, $payments));
+        if ($security > 0 && $security - (float) ($extra['rental_security'] ?? 0) > 0.004) {
+            throw ValidationException::withMessages(['payments' => __('الخصم من التأمين من إرجاع عقد الإيجار فقط.')]);
+        }
+        unset($extra['rental_security']);
         if (! empty($extra['custody_account_id'])) {
             // نقد يحصّله المندوب: يدخل حساب عهدته بدل درج الصندوق
             $payments = array_map(fn ($p) => $p['method'] === 'cash' ? $p + ['custody_account_id' => (int) $extra['custody_account_id']] : $p, $payments);
@@ -401,7 +407,7 @@ class SaleService
     }
 
     /** يتحقق من المجموع: الشبكة والتحويل والآجل ما يزيدون عن الإجمالي، والنقد ممكن يزيد (الباقي للعميل) */
-    public const METHODS = ['cash', 'card', 'transfer', 'credit', 'deposit', 'points', 'gift_card'];
+    public const METHODS = ['cash', 'card', 'transfer', 'credit', 'deposit', 'points', 'gift_card', 'rental_security'];
 
     /** يتحقق من البطاقة ورصيدها (مجموع المبالغ لو تكررت نفس البطاقة) — الخصم الفعلي بقفل داخل المعاملة */
     private function giftCard(array $p, ?int $establishmentId, array $all): int
@@ -523,6 +529,11 @@ class SaleService
                 $p['gift_card_id'] = ($direction === 'in'
                     ? app(GiftCardService::class)->redeem($doc, (int) $p['gift_card_id'], (float) $p['amount'], $user)
                     : app(GiftCardService::class)->refund($doc, $p['gift_card_id'] ?? null, (float) $p['amount'], $user))->id;
+            } elseif ($p['method'] === 'rental_security') {
+                // من تأمين عقد الإيجار المحصّل سابقًا: لا حركة صندوق، والقيد في الفاتورة (التزام التأمين مقابل الذمة)
+                if ($direction !== 'in') {
+                    throw ValidationException::withMessages(['payments' => __('طريقة دفع غير صحيحة.')]);
+                }
             } elseif ($p['method'] === 'voucher_clawback') {
                 // خصم قسيمة هدف الشراء المستخدمة من رد المرتجع: لا حركة صندوق، والقيد في الإشعار
                 if ($direction !== 'out') {

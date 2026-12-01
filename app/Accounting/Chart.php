@@ -74,6 +74,7 @@ class Chart
                     ['2108', 'التزام نقاط الولاء', 'Loyalty points liability', 'liability', false, 'loyalty_liability'],
                     ['2109', 'التزام بطاقات الهدايا والقسائم', 'Gift cards liability', 'liability', false, 'gift_cards'],
                     ['2110', 'شيكات صادرة مؤجلة الدفع', 'Post-dated cheques payable', 'liability', true, 'group_cheque_out'],
+                    ['2111', 'تأمينات الإيجار المستردة', 'Rental security deposits', 'liability', false, 'rental_security'],
                 ]],
                 ['22', 'الخصوم طويلة الأجل', 'Long-term liabilities', 'liability', true, null, [
                     ['2201', 'قروض طويلة الأجل', 'Long-term loans', 'liability', false, null],
@@ -90,6 +91,7 @@ class Chart
                 ['41', 'إيرادات النشاط', 'Operating revenue', 'revenue', true, null, [
                     ['4101', 'المبيعات', 'Sales', 'revenue', false, 'sales'],
                     ['4102', 'مردودات المبيعات', 'Sales returns', 'revenue', false, 'sales_returns'],
+                    ['4103', 'إيرادات تأجير المعدات', 'Equipment rental revenue', 'revenue', false, 'rental_revenue'],
                 ]],
                 ['42', 'إيرادات أخرى', 'Other income', 'revenue', true, null, $incomes],
             ]],

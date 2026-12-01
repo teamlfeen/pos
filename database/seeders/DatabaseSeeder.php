@@ -257,6 +257,7 @@ class DatabaseSeeder extends Seeder
             $this->seedDigital($est, $owner);
             $this->seedOnlineStore($est, $cashier);
             $this->seedWorkOrders($est, $owner, $cashier);
+            $this->seedRentals($est, $owner);
         }
         // الماركات (المتغيرات تاخذ ماركة الأب)
         foreach (['1001' => 'Anker', '1002' => 'Anker', '1003' => 'Baseus', 'KIT-CHARGE' => 'Anker', '1004' => 'Philips', 'PHONE-A15' => 'Samsung', 'SHOE' => 'Adidas', 'DATES-1KG' => 'تمور القصيم'] as $sku => $brand) {
@@ -1598,5 +1599,64 @@ class DatabaseSeeder extends Seeder
     private function brief(): bool
     {
         return app()->runningUnitTests() && ! static::$full;
+    }
+
+    /** إيجار المعدات (TAS-2755): معدات بالكمية وبالأرقام التسلسلية، وعقود محجوزة ومؤجَّرة ومتأخرة ومُرجعة بفاتورتها */
+    private function seedRentals(Establishment $est, User $owner): void
+    {
+        $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $owner->branchIds())->orderBy('id')->first();
+        $customers = Party::where('establishment_id', $est->id)->where('is_customer', true)->whereNotNull('phone')->where('name', 'not like', 'عميل نقدي%')->orderBy('id')->take(4)->get();
+        if (! $register || $customers->count() < 4) {
+            return;
+        }
+        $rentals = app(\App\Services\Rentals::class);
+        $item = function (array $d, array $serials = []) use ($est, $rentals) {
+            $i = \App\Models\RentalItem::create($d + ['establishment_id' => $est->id, 'tracking' => $serials ? 'serial' : 'quantity', 'quantity' => $serials ? count($serials) : ($d['quantity'] ?? 1)]);
+            foreach ($serials as $s) {
+                $i->units()->create(['serial' => $s]);
+            }
+            $rentals->productFor($i);
+
+            return $i;
+        };
+        $scaffold = $item(['name' => 'سقالة حديد 2م', 'name_en' => '2 m steel scaffold', 'category' => 'سقالات وقوالب', 'quantity' => 60, 'rate_day' => 15, 'rate_week' => 75, 'rate_month' => 250, 'deposit' => 40, 'replacement_value' => 350]);
+        $gen = $item(['name' => 'مولد كهربائي 20 كيلوواط', 'name_en' => '20 kW generator', 'category' => 'مولدات وكهرباء', 'rate_hour' => 45, 'rate_day' => 250, 'rate_week' => 1400, 'rate_month' => 4500, 'deposit' => 2000, 'replacement_value' => 18000], ['GEN-0001', 'GEN-0002', 'GEN-0003']);
+        $mixer = $item(['name' => 'خلاطة خرسانة', 'name_en' => 'Concrete mixer', 'category' => 'معدات خفيفة', 'rate_day' => 120, 'rate_week' => 650, 'deposit' => 800, 'replacement_value' => 6500], ['MIX-0001', 'MIX-0002']);
+        $tent = $item(['name' => 'خيمة مناسبات 10×20م', 'name_en' => '10×20 m event tent', 'category' => 'خيام ومظلات', 'quantity' => 6, 'rate_day' => 900, 'rate_week' => 5000, 'deposit' => 1500, 'replacement_value' => 22000]);
+        $item(['name' => 'كرسي أفراح مذهّب', 'name_en' => 'Gold banquet chair', 'category' => 'كراسي وطاولات', 'quantity' => 400, 'rate_day' => 6, 'rate_week' => 30, 'deposit' => 10, 'replacement_value' => 120]);
+
+        $tz = config('app.display_timezone');
+        $at = fn ($c) => $c->copy()->timezone($tz)->format('Y-m-d H:i');
+        $pay = ['cash_register_id' => $register->id, 'method' => 'cash'];
+        $base = now()->startOfHour();
+        $make = function ($party, $from, $to, array $lines, array $extra = []) use ($rentals, $owner, $register, $at) {
+            return $rentals->create($extra + ['branch_id' => $register->branch_id, 'party_id' => $party->id, 'starts_at' => $at($from), 'ends_at' => $at($to), 'fulfilment' => 'pickup', 'lines' => $lines], $owner);
+        };
+        try {
+            // مُرجَع: 5 أيام قبل أسبوعين، ومولد عاد سليمًا، وسقالتان ناقصتان
+            \Illuminate\Support\Carbon::setTestNow($base->copy()->subDays(14));
+            $done = $make($customers[0], $base->copy()->subDays(14), $base->copy()->subDays(9), [['item_id' => $scaffold->id, 'quantity' => 20], ['item_id' => $gen->id]],
+                ['fulfilment' => 'delivery', 'delivery_address' => 'حي الملقا، الرياض', 'delivery_fee' => 200]);
+            $rentals->pickup($done, $pay, $owner);
+            \Illuminate\Support\Carbon::setTestNow($base->copy()->subDays(9)->addHours(5));
+            $done->refresh();
+            $sl = $done->lines()->where('rental_item_id', $scaffold->id)->first();
+            $rentals->return($done, $pay + ['use_security' => true, 'payments' => [['method' => 'cash', 'amount' => 100000]], 'lines' => [$sl->id => ['condition' => 'missing', 'missing_qty' => 2]]], $owner);
+
+            // متأخر: خلاطة كان موعدها أمس
+            \Illuminate\Support\Carbon::setTestNow($base->copy()->subDays(6));
+            $late = $make($customers[1], $base->copy()->subDays(6), $base->copy()->subDay(), [['item_id' => $mixer->id]]);
+            $rentals->pickup($late, $pay, $owner);
+
+            // مؤجَّر: مولد وسقالات لأسبوع
+            \Illuminate\Support\Carbon::setTestNow($base->copy()->subDays(3));
+            $active = $make($customers[2], $base->copy()->subDays(3), $base->copy()->addDays(4), [['item_id' => $gen->id], ['item_id' => $scaffold->id, 'quantity' => 30]]);
+            $rentals->pickup($active, $pay, $owner);
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
+        // محجوز: خيام لحفل بعد يومين بعربون
+        $make($customers[3], $base->copy()->addDays(2)->setTime(14, 0), $base->copy()->addDays(3)->setTime(2, 0), [['item_id' => $tent->id, 'quantity' => 2]],
+            ['fulfilment' => 'delivery', 'delivery_address' => 'قاعة الياسمين، حي النرجس', 'delivery_fee' => 350, 'down_payment' => ['amount' => 500] + $pay, 'notes' => 'التركيب قبل الحفل بست ساعات']);
     }
 }

@@ -20,7 +20,7 @@ class PrintTemplates
     public const INVOICE = 'invoice';
 
     /** مجموعات المستندات في صفحة القوالب */
-    public const GROUPS = ['sales' => 'المبيعات', 'purchases' => 'المشتريات والمخزون', 'finance' => 'السندات والمالية', 'hr' => 'الموارد البشرية', 'services' => 'الصيانة'];
+    public const GROUPS = ['sales' => 'المبيعات', 'purchases' => 'المشتريات والمخزون', 'finance' => 'السندات والمالية', 'hr' => 'الموارد البشرية', 'services' => 'الصيانة والإيجار'];
 
     /**
      * المستندات المطبوعة: [الاسم، المجموعة، أنواع الطباعة]. الفاتورة لها خيارات كاملة (FLAGS والخط والرسالة الختامية)،
@@ -48,6 +48,7 @@ class PrintTemplates
         'eos' => ['مخالصة نهاية الخدمة', 'hr', ['a4']],
         'payslip' => ['قسائم الرواتب', 'hr', ['a4']],
         'work_order' => ['أمر الشغل', 'services', ['a4']],
+        'rental_contract' => ['عقد إيجار المعدات', 'services', ['a4']],
     ];
 
     public const FORMATS = InvoiceTerms::FORMATS;

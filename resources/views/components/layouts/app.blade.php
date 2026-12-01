@@ -124,6 +124,11 @@
             ['promotions.index', 'العروض الترويجية', 'M7 7h.01M3 11V4a1 1 0 011-1h7l10 10-8 8L3 11z', $u->can('settings')],
             ['mail.index', 'البريد الإلكتروني', 'M3 6h18v12H3zM3 7l9 6 9-6', $u->can('mail.view')],
         ],
+        'إيجار المعدات' => [
+            ['rentals.index', 'عقود الإيجار', 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6', $u->can('sell')],
+            ['rentals.calendar', 'تقويم التوفر', 'M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z', $u->can('sell')],
+            ['rentals.items', 'المعدات وأسعارها', 'M4 7l8-4 8 4-8 4zM4 7v10l8 4 8-4V7', $u->can('stock') || $u->can('settings')],
+        ],
         'الصيانة والضمان' => [
             ['work-orders.index', 'أوامر الشغل', 'M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z', $u->can('sell') || $u->can('request-invoice')],
             ['warranty.index', 'الضمانات', 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7zM9 12l2 2 4-4', $u->can('sell') || $u->can('stock')],

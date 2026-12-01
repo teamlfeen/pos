@@ -92,6 +92,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserPreferenceController;
 use App\Http\Controllers\Wallet\WalletController;
 use App\Http\Controllers\WarrantyController;
+use App\Http\Controllers\RentalController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\ZatcaController;
 use App\Http\Middleware\StoreLocale;
@@ -536,6 +537,23 @@ Route::middleware('auth')->group(function () {
         Route::get('/{order}/approval', 'approval')->wherePublicId('order')->name('approval');
         Route::post('/{order}/approval', 'approve')->wherePublicId('order')->name('approve');
         Route::put('/terms', 'terms')->name('terms');
+    });
+    // إيجار المعدات (إضافة rental)
+    Route::controller(RentalController::class)->prefix('rentals')->name('rentals.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('/quote', 'quote')->name('quote');
+        Route::get('/calendar', 'calendar')->name('calendar');
+        Route::get('/items', 'items')->name('items');
+        Route::post('/items', 'itemStore')->name('items.store');
+        Route::put('/items/{item}', 'itemUpdate')->wherePublicId('item')->name('items.update');
+        Route::put('/settings', 'settings')->name('settings');
+        Route::get('/{contract}', 'show')->wherePublicId('contract')->name('show');
+        Route::post('/{contract}/pickup', 'pickup')->wherePublicId('contract')->name('pickup');
+        Route::post('/{contract}/extend', 'extend')->wherePublicId('contract')->name('extend');
+        Route::post('/{contract}/return', 'return')->wherePublicId('contract')->name('return');
+        Route::post('/{contract}/cancel', 'cancel')->wherePublicId('contract')->name('cancel');
+        Route::get('/{contract}/print', 'print')->wherePublicId('contract')->name('print');
     });
     // مواعيد مراكز الصيانة (تحت إضافة الورشة باسم work-orders.*)
     Route::controller(ServiceAppointmentController::class)->prefix('work-orders/appointments')->name('work-orders.')->group(function () {

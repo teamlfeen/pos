@@ -963,5 +963,15 @@
     "سند استلام العميل": "Customer delivery receipt",
     "يوقّعه العميل عند الاستلام": "Signed by the customer on delivery",
     "توقيع العميل": "Customer signature",
-    "وقّع على الشاشة أو ارفع صورة السند الموقّع.": "Sign on screen or upload a photo of the signed receipt."
+    "وقّع على الشاشة أو ارفع صورة السند الموقّع.": "Sign on screen or upload a photo of the signed receipt.",
+    "المعدة": "Equipment",
+    "اختر المعدة": "Choose equipment",
+    "القطعة": "Piece",
+    "التسعير": "Pricing",
+    "أوفر سعر": "Best price",
+    "تعذّر حساب السعر.": "Could not calculate the price.",
+    "غير متاح بهذه الكمية": "Not available in this quantity",
+    "يوم": "day",
+    "ساعة": "hour",
+    "حالة القطع": "Piece status"
 }

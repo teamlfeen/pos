@@ -83,6 +83,10 @@ class Permissions
             'work-orders' => ['أوامر الشغل', ['work-orders'], ['sell', 'request-invoice', 'settings']],
             'warranty' => ['الضمانات والوكلاء', ['warranty'], ['sell', 'stock']],
         ]],
+        'rental' => ['إيجار المعدات', [
+            'rentals' => ['عقود الإيجار وتقويم التوفر', ['rentals'], ['sell']],
+            'rental-items' => ['المعدات وأسعارها وإعدادات الإيجار', ['rentals.items', 'rentals.settings'], ['stock', 'settings']],
+        ]],
         'stock' => ['المخزون', [
             'products' => ['الأصناف', ['products', 'categories', 'pos.products', 'stock-planning'], null, [
                 'stock-cost' => 'رؤية التكلفة والهامش',

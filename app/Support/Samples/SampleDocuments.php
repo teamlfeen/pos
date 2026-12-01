@@ -19,7 +19,7 @@ class SampleDocuments
         'stock_transfer' => PurchaseSamples::class, 'stock_count' => PurchaseSamples::class,
         'voucher' => FinanceSamples::class, 'deposit' => FinanceSamples::class, 'account_transfer' => FinanceSamples::class,
         'statement' => FinanceSamples::class, 'journal_entry' => FinanceSamples::class, 'z_report' => FinanceSamples::class,
-        'advance' => HrSamples::class, 'eos' => HrSamples::class, 'payslip' => HrSamples::class, 'work_order' => HrSamples::class,
+        'advance' => HrSamples::class, 'eos' => HrSamples::class, 'payslip' => HrSamples::class, 'work_order' => HrSamples::class, 'rental_contract' => HrSamples::class,
     ];
 
     public static function view(Establishment $est, User $user, string $doc, string $format): ?View

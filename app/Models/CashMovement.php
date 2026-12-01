@@ -28,6 +28,8 @@ class CashMovement extends Model
         'transfer' => 'تحويل بين حسابات',
         'customer_deposit' => 'عربون عميل',
         'customer_deposit_refund' => 'رد عربون عميل',
+        'rental_security' => 'تأمين عقد إيجار',
+        'rental_security_refund' => 'رد تأمين عقد إيجار',
         'prepaid_expense' => 'مصروف مدفوع مقدمًا',
         'customer_payment' => 'سند قبض من عميل',
         'supplier_payment' => 'سند صرف لمورد',

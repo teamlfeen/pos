@@ -61,7 +61,8 @@ class StoreProvisioner
                 'business_mode' => $mode,
                 'business_kind' => $kind,
                 // المنشأة الجديدة تبدأ بالأساس وتضيف ما تحتاجه من قسم الإضافات
-                'addons' => $food ? \App\Support\Addons::STARTER_RESTAURANT : \App\Support\Addons::STARTER,
+                'addons' => $food ? \App\Support\Addons::STARTER_RESTAURANT
+                    : (\App\Support\ActivityCatalog::sectorOf($kind) === 'rental' ? array_values(array_unique([...\App\Support\Addons::STARTER, ...\App\Support\Addons::STARTER_RENTAL])) : \App\Support\Addons::STARTER),
             ]);
 
             TaxRate::seedDefaults($est->id);

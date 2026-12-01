@@ -32,6 +32,7 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\RateLimiter::for('store', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(120)->by('store|'.$r->ip()));
         \Illuminate\Support\Facades\RateLimiter::for('store-order', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(6)->by('store-order|'.$r->ip()));
         Relation::enforceMorphMap([
+            'rental_contract' => \App\Models\RentalContract::class,
             'invoice' => Invoice::class,
             'purchase' => Purchase::class,
             'transfer' => StockTransfer::class,

@@ -180,7 +180,7 @@ class Ledger
         $ctx = ['branch_id' => $inv->branch_id, 'department_id' => $inv->department_id];
         $lines = [
             ['receivable', $s * $total, 'party_id' => $inv->party_id] + $ctx,
-            [$kind === 'sale' ? 'sales' : 'sales_returns', -$s * ($total - $vat)] + $ctx,
+            [$kind === 'sale' ? (isset($inv->meta['rental']) ? 'rental_revenue' : 'sales') : 'sales_returns', -$s * ($total - $vat)] + $ctx,
             ['vat_output', -$s * $vat] + $ctx,
         ];
         // الجزء المسدد من عربون العميل: يقفل الالتزام مقابل الذمة
@@ -188,6 +188,12 @@ class Ledger
         if ($deposit >= 0.005) {
             $lines[] = ['customer_deposits', $deposit, 'party_id' => $inv->party_id, 'description' => 'خصم من العربون'] + $ctx;
             $lines[] = ['receivable', -$deposit, 'party_id' => $inv->party_id, 'description' => 'سداد من العربون'] + $ctx;
+        }
+        // الجزء المسدد من تأمين عقد الإيجار: يقفل التزام التأمين مقابل الذمة
+        $security = $kind === 'sale' ? (float) $inv->payments()->where('method', 'rental_security')->sum('amount') : 0;
+        if ($security >= 0.005) {
+            $lines[] = ['rental_security', $security, 'party_id' => $inv->party_id, 'description' => 'خصم من تأمين الإيجار'] + $ctx;
+            $lines[] = ['receivable', -$security, 'party_id' => $inv->party_id, 'description' => 'سداد من تأمين الإيجار'] + $ctx;
         }
         // ضريبة الدفعات المقدمة المخصومة: استُحقت وقت القبض، فترجع من المخرجات للعربون (الفاتورة فيها الضريبة كاملة)
         $prepaidVat = $kind === 'sale' ? (float) $inv->depositUses()->sum('vat') : 0;
@@ -338,6 +344,7 @@ class Ledger
             'sale', 'sale_return' => $m->source_type || $m->party_id ? 'receivable' : ($m->category === 'sale' ? 'sales' : 'sales_returns'),
             'customer_payment' => 'receivable',
             'customer_deposit', 'customer_deposit_refund' => 'customer_deposits',
+            'rental_security', 'rental_security_refund' => 'rental_security',
             'gift_card', 'gift_card_refund' => 'gift_cards',
             'prepaid_expense' => 'prepaid_expenses',
             'supplier_advance', 'supplier_advance_refund' => 'supplier_advances',
@@ -356,7 +363,7 @@ class Ledger
             default => 'owner_current',
         };
         $ctx = ['branch_id' => $m->branch_id, 'department_id' => $m->department_id];
-        $party = in_array($counter, ['receivable', 'payable', 'customer_deposits', 'supplier_advances'], true) ? $m->party_id : null;
+        $party = in_array($counter, ['receivable', 'payable', 'customer_deposits', 'supplier_advances', 'rental_security'], true) ? $m->party_id : null;
         $this->write($m, 'cash', $m->establishment_id, $m->branch_id, $m->created_at,
             (CashMovement::CATEGORIES[$m->category] ?? $m->category).($m->description ? ' — '.$m->description : ''), $m->reference, [
                 [Chart::forFinancial($fin)->id, $signed] + $ctx,

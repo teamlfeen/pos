@@ -17,6 +17,7 @@ class DocumentNumber
         'purchase_return' => 'PR',
         'invoice_request' => 'REQ',
         'work_order' => 'WO',
+        'rental_contract' => 'RC',
         'transfer' => 'TR',
         'transfer_receipt' => 'GR',
         'release_slip' => 'RS',
