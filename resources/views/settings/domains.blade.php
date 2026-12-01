@@ -58,7 +58,7 @@
                         @if ($d)
                             <span class="font-semibold" dir="ltr">{{ $d->domain }}</span>
                             @php [$stText, $stTone] = $d->state(); @endphp
-                            <span class="badge badge-{{ $stTone }}">{{ $stText }}</span>
+                            <span class="badge badge-{{ $stTone }}" @if ($d->pending()) data-domain-live="{{ route('manage.domain.status', $d) }}" data-state="{{ $stText }}" @endif>{{ $stText }}</span>
                         @endif
                     </div>
                     <p class="mb-4 text-sm text-slate-500">{{ __($desc) }}</p>
@@ -170,4 +170,18 @@
             </ul>
         </aside>
     </div>
+    {{-- النطاق غير المكتمل يُفحص كل 15 ثانية أثناء فتح الصفحة، وتتحدث الصفحة حين تتغير حالته --}}
+    <script>
+        document.querySelectorAll('[data-domain-live]').forEach((badge) => {
+            let left = 40;
+            const tick = async () => {
+                if (document.hidden) return setTimeout(tick, 15000);
+                const res = await fetch(badge.dataset.domainLive, {headers: {Accept: 'application/json'}}).catch(() => null);
+                const data = res && res.ok ? await res.json().catch(() => null) : null;
+                if (data && (data.state !== badge.dataset.state || !data.pending)) return location.reload();
+                if (--left > 0) setTimeout(tick, 15000);
+            };
+            setTimeout(tick, 3000);
+        });
+    </script>
 </x-layouts.app>

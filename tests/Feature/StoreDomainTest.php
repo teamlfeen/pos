@@ -43,6 +43,7 @@ class StoreDomainTest extends TestCase
     protected function tearDown(): void
     {
         StoreDomain::$resolver = null;
+        StoreDomain::$sslProbe = null;
         StoreDomain::setCurrent(null);
         parent::tearDown();
     }
@@ -132,6 +133,31 @@ class StoreDomainTest extends TestCase
         $this->actingAs($this->owner)->delete(route('manage.domain.destroy', $d))->assertSessionHas('status');
         $this->assertNull($this->mainDomain());
         $this->assertNotNull($foreign->fresh());
+    }
+
+    public function test_pending_domain_updates_live_and_by_the_scheduler(): void
+    {
+        $ssl = false;
+        StoreDomain::$sslProbe = function () use (&$ssl) { return ['ok' => $ssl, 'error' => $ssl ? null : 'pending']; };
+        $d = $this->owner->establishment->domains()->create(['purpose' => 'main', 'domain' => 'pos.mystore.test', 'checked_at' => now()->subDay()]);
+
+        // الصفحة تتابع النطاق غير المكتمل، ونقطة الحالة تعيد فحصه
+        $this->actingAs($this->owner)->get(route('domains.index'))->assertOk()->assertSee(route('manage.domain.status', $d), false);
+        $this->actingAs($this->owner)->getJson(route('manage.domain.status', $d))->assertOk()->assertJson(['verified' => true, 'ssl' => false, 'pending' => true]);
+        $this->assertNotNull($d->fresh()->verified_at);
+
+        // صدرت الشهادة: الفحص الدوري يحدّثها دون زر، ثم لا تُتابع الصفحة شيئًا
+        $ssl = true;
+        $this->artisan('domains:refresh')->assertSuccessful();
+        $this->assertNotNull($d->fresh()->ssl_ok_at);
+        $this->actingAs($this->owner)->get(route('domains.index'))->assertOk()->assertDontSee('data-domain-live="', false)->assertSee('مفعّل وآمن');
+        $this->actingAs($this->owner)->getJson(route('manage.domain.status', $d))->assertJson(['pending' => false, 'ssl' => true]);
+
+        // نطاق منشأة أخرى لا تُقرأ حالته
+        $other = Establishment::create(['name' => 'أخرى']);
+        $this->link($other, 'shop.cname.test');
+        $this->actingAs($this->owner)->getJson(route('manage.domain.status', $other->domains()->first()))->assertForbidden();
+        StoreDomain::$sslProbe = null;
     }
 
     public function test_only_the_owner_manages_the_domain(): void

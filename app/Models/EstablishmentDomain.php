@@ -42,6 +42,33 @@ class EstablishmentDomain extends Model
         return $steps;
     }
 
+    /**
+     * يعيد فحص سجل DNS وشهادة الأمان ويحفظ النتيجة (من زر «تحقق الآن» ومن الفحص الدوري وتحديث الصفحة الحي، TAS-2769).
+     *
+     * @return array{ok: bool, error: ?string, ssl: bool}
+     */
+    public function refreshStatus(): array
+    {
+        $result = \App\Support\StoreDomain::check($this->domain);
+        $verified = $result['ok'] ? ($this->verified_at ?? now()) : $this->verified_at;
+        $ssl = $verified ? \App\Support\StoreDomain::checkSsl($this->domain) : ['ok' => false, 'error' => null];
+        $this->forceFill([
+            'checked_at' => now(),
+            'error' => $result['error'],
+            'verified_at' => $verified,
+            'ssl_ok_at' => $ssl['ok'] ? now() : ($result['ok'] ? null : $this->ssl_ok_at),
+            'ssl_error' => $ssl['error'],
+        ])->save();
+
+        return ['ok' => $result['ok'], 'error' => $result['error'], 'ssl' => $ssl['ok']];
+    }
+
+    /** لم يكتمل بعد (DNS أو الشهادة): يُفحص دوريًا وتتحدث صفحته حيًّا */
+    public function pending(): bool
+    {
+        return ! $this->verified_at || ! $this->ssl_ok_at;
+    }
+
     /** حالة واحدة للعرض: [النص، النبرة] */
     public function state(): array
     {

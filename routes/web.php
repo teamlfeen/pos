@@ -947,6 +947,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/domains', [DomainController::class, 'index'])->middleware('can:settings')->name('domains.index');
         Route::put('/establishment/domain', [DomainController::class, 'save'])->name('manage.domain');
         Route::post('/establishment/domain/{domain}/verify', [DomainController::class, 'verify'])->name('manage.domain.verify');
+        Route::get('/establishment/domain/{domain}/status', [DomainController::class, 'status'])->middleware('throttle:30,1')->name('manage.domain.status');
         Route::put('/establishment/domain/{domain}/redirect', [DomainController::class, 'redirect'])->name('manage.domain.redirect');
         Route::delete('/establishment/domain/{domain}', [DomainController::class, 'destroy'])->name('manage.domain.destroy');
         Route::get('/sales-policies', [SalesPolicyController::class, 'index'])->middleware('can:settings')->name('sales-policies.index');

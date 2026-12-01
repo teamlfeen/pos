@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\EstablishmentDomain;
 use App\Support\StoreDomain;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -51,6 +52,21 @@ class DomainController extends Controller
         return $this->check($current);
     }
 
+    /**
+     * الحالة الآن لتحديث صفحة النطاقات حيًّا: النطاق غير المكتمل يُعاد فحصه (مرة كل 20 ثانية على الأكثر).
+     */
+    public function status(Request $request, EstablishmentDomain $domain): JsonResponse
+    {
+        $this->own($request, $domain);
+        if ($domain->pending() && (! $domain->checked_at || $domain->checked_at->lt(now()->subSeconds(20)))) {
+            $domain->refreshStatus();
+        }
+        [$text, $tone] = $domain->state();
+
+        return response()->json(['state' => $text, 'tone' => $tone, 'pending' => $domain->pending(), 'verified' => (bool) $domain->verified_at, 'ssl' => (bool) $domain->ssl_ok_at,
+            'checked' => $domain->checked_at?->diffForHumans()]);
+    }
+
     public function verify(Request $request, EstablishmentDomain $domain): RedirectResponse
     {
         $this->own($request, $domain);
@@ -95,16 +111,8 @@ class DomainController extends Controller
     /** فحص DNS ثم شهادة الأمان. النطاق المفعّل يبقى مفعّلًا إن تعذّر التحقق مرة (انقطاع DNS مؤقت)، ويُسجَّل الخطأ للعرض */
     private function check(EstablishmentDomain $d): RedirectResponse
     {
-        $result = StoreDomain::check($d->domain);
-        $verified = $result['ok'] ? ($d->verified_at ?? now()) : $d->verified_at;
-        $ssl = $verified ? StoreDomain::checkSsl($d->domain) : ['ok' => false, 'error' => null];
-        $d->forceFill([
-            'checked_at' => now(),
-            'error' => $result['error'],
-            'verified_at' => $verified,
-            'ssl_ok_at' => $ssl['ok'] ? now() : ($result['ok'] ? null : $d->ssl_ok_at),
-            'ssl_error' => $ssl['error'],
-        ])->save();
+        $result = $d->refreshStatus();
+        $ssl = ['ok' => $result['ssl']];
 
         if (! $result['ok']) {
             return $this->back($d)->with('warning', $result['error']);

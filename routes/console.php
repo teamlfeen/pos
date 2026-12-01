@@ -28,6 +28,9 @@ Artisan::command('zatca:report {--limit=50} {--invoice=}', function (Reporter $r
 })->purpose('إبلاغ/اعتماد الفواتير المعلقة لدى هيئة الزكاة');
 
 Schedule::command('zatca:report')->everyMinute()->withoutOverlapping();
+// النطاقات غير المكتملة كل 5 دقائق، والمكتملة يوميًا (تحديث حالة الشهادة دون زر، TAS-2769)
+Schedule::command('domains:refresh')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('domains:refresh --all')->dailyAt('04:10')->timezone(config('app.display_timezone'));
 
 // إعادة بناء القيود التلقائية من المستندات (آمن للتكرار)
 Artisan::command('accounting:rebuild {establishment?}', function (Ledger $ledger) {
