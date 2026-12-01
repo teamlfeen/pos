@@ -87,6 +87,31 @@
                     </tbody>
                 </table>
             </div>
+            @foreach ($carriers->where('code', 'torod') as $c)
+                @php $partners = $c->settings['partners'] ?? []; $ar = app()->getLocale() === 'ar'; @endphp
+                <div class="card mt-3" data-torod-partners>
+                    <div class="mb-3 flex flex-wrap items-center gap-2">
+                        <h3 class="font-bold">{{ __('شركات الشحن المتاحة عبر :name', ['name' => $c->displayName()]) }}</h3>
+                        @if ($partners)<span class="badge">{{ count($partners) }}</span>@endif
+                        @if (! empty($c->settings['checked_at']))<span class="text-xs text-slate-500">{{ __('آخر فحص: :t', ['t' => \Illuminate\Support\Carbon::parse($c->settings['checked_at'])->timezone('Asia/Riyadh')->format('Y-m-d H:i')]) }}</span>@endif
+                        <form method="POST" action="{{ route('online-stores.carriers.check', [$store, $c]) }}" class="ms-auto">@csrf<button class="btn btn-ghost">{{ $partners ? __('تحديث القائمة') : __('فحص الربط') }}</button></form>
+                    </div>
+                    @if ($partners)
+                        <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                            @foreach ($partners as $p)
+                                <li class="flex items-center gap-3 rounded-xl border border-slate-200 p-2.5 dark:border-slate-800">
+                                    <span class="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700"><span class="text-xs font-bold uppercase text-slate-500" aria-hidden="true">{{ mb_substr($p['name'], 0, 2) }}</span>@if ($p['logo'])<img src="{{ $p['logo'] }}" alt="" class="absolute inset-0 size-full bg-white object-contain p-1" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">@endif</span>
+                                    <span class="min-w-0"><span class="block truncate text-sm font-semibold">{{ ($ar ? $p['name_ar'] : null) ?: $p['name'] }}</span>
+                                        @if (($ar ? $p['eta_ar'] : null) ?: $p['eta'])<span class="block truncate text-xs text-slate-500">{{ ($ar ? $p['eta_ar'] : null) ?: $p['eta'] }}</span>@endif</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                        <p class="mt-2 text-xs text-slate-500">{{ __('السعر الفعلي لكل شركة يظهر في صفحة الطلب عند «عرض الأسعار» حسب المدينة والوزن، وتفعيل الشركات أو إيقافها من لوحة طرود.') }}</p>
+                    @else
+                        <p class="text-sm text-slate-500">{{ __('اضغط «فحص الربط» بعد إدخال مفاتيح طرود لتظهر هنا شركات الشحن المتاحة لحسابك.') }}</p>
+                    @endif
+                </div>
+            @endforeach
             <p class="mt-2 text-xs text-slate-500">{{ __('السعر للعميل: الأساسي يشمل الوزن المحدد، وكل كجم زائد بسعره. الوزن تقديري بعدد القطع × وزن القطعة. رسوم الشحن تدخل الفاتورة كخدمة «رسوم التوصيل»، والتحصيل عند الاستلام تحوّله الشركة إليك.') }}</p>
         </section>
 

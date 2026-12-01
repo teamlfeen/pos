@@ -314,12 +314,25 @@ class Torod extends Carrier
         $this->call('post', 'shipments/cancel', ['tracking_or_order_id' => $order->awb ?: $order->carrier_ref]);
     }
 
-    /** فحص الربط من الإعداد: الدخول وعدد المدن */
+    /** كل شركات الشحن المتاحة عبر طرود لحساب المتجر (get-all/courier/partners) */
+    public function catalog(): array
+    {
+        return array_values(array_map(fn ($p) => [
+            'id' => (string) ($p['id'] ?? ''), 'name' => (string) ($p['title'] ?? $p['method'] ?? ''), 'name_ar' => (string) ($p['title_arabic'] ?? ''),
+            'logo' => is_string($p['carrier_logo'] ?? null) && str_starts_with($p['carrier_logo'], 'https://') ? $p['carrier_logo'] : null,
+            'eta' => $p['approximate_delivery_time'] ?? null, 'eta_ar' => $p['approximate_delivery_time_arabic'] ?? null,
+            'pickup' => strtolower((string) ($p['pickup_status'] ?? '')) === 'yes',
+        ], array_filter((array) ($this->call('get', 'get-all/courier/partners')['data'] ?? []), 'is_array')));
+    }
+
+    /** فحص الربط من الإعداد: الدخول وعدد المدن، وتُحفظ قائمة شركات الشحن المتاحة لتظهر للتاجر */
     public function check(): array
     {
         Cache::forget($this->tokenKey());
         $this->token();
+        $partners = $this->catalog();
+        $this->carrier->forceFill(['settings' => ['partners' => $partners, 'checked_at' => now()->toIso8601String()] + ($this->carrier->settings ?? [])])->save();
 
-        return ['cities' => count($this->cities())];
+        return ['cities' => count($this->cities()), 'partners' => count($partners)];
     }
 }

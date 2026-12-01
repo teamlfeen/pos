@@ -96,7 +96,7 @@ class StoreAddonController extends Controller
             'credentials' => $creds ?: null,
             // طرود: طريقة اختيار شركة الشحن ونوع الشحنة، مع إبقاء عناوين الاستلام المسجّلة لديها
             'settings' => $code === 'torod' ? ['courier' => $data['settings']['courier'] ?? 'cheapest', 'type' => $data['settings']['type'] ?? 'normal']
-                + array_intersect_key($carrier?->settings ?? [], ['warehouses' => 1]) : $carrier?->settings,
+                + array_intersect_key($carrier?->settings ?? [], ['warehouses' => 1, 'partners' => 1, 'checked_at' => 1]) : $carrier?->settings,
             'test_mode' => $request->boolean('test_mode'),
             'is_active' => $request->boolean('is_active'),
         ];
@@ -120,7 +120,7 @@ class StoreAddonController extends Controller
             return back()->with('error', $e instanceof \App\Shipping\ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.'));
         }
 
-        return back()->with('status', __('الربط مع :name يعمل: :n مدينة متاحة للشحن.', ['name' => $carrier->displayName(), 'n' => $res['cities']]));
+        return back()->with('status', __('الربط مع :name يعمل: :p شركة شحن و:n مدينة متاحة.', ['name' => $carrier->displayName(), 'p' => $res['partners'], 'n' => $res['cities']]));
     }
 
     public function deleteCarrier(Request $request, OnlineStore $store, ShippingCarrier $carrier): RedirectResponse

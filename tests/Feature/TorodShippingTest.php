@@ -74,7 +74,7 @@ class TorodShippingTest extends TestCase
             '*/cities*' => $ok([['id' => 14, 'cities_id' => 14, 'city_name' => 'Jeddah', 'city_name_ar' => 'جدة'], ['id' => 15, 'cities_id' => 15, 'city_name' => 'Makkah', 'city_name_ar' => 'مكة المكرمة']]),
             '*/create/address' => $ok(['id' => 9, 'warehouse' => 'WH-RYD']),
             '*/order/create' => $ok(['order_id' => '79586149', 'status' => 'Pending']),
-            '*/courier/partners' => $ok([
+            '*/api/courier/partners' => $ok([
                 ['id' => 18, 'title' => 'Najiz', 'title_arabic' => 'ناجز إكسبرس', 'approximate_delivery_time' => '2 Days', 'approximate_delivery_time_arabic' => 'يومان', 'rate' => 19, 'cod_fee' => 3, 'is_own' => 0],
                 ['id' => 22, 'title' => 'Adwar Express', 'title_arabic' => 'أدوار اكسبرس', 'approximate_delivery_time_arabic' => '24 ساعة', 'rate' => 21, 'cod_fee' => 0, 'is_own' => 0],
             ]),
@@ -84,6 +84,10 @@ class TorodShippingTest extends TestCase
                 ['date_time' => '2026-12-01 10:00:00', 'description' => 'Picked up', 'torod_description_ar' => 'استلمها المندوب'],
                 ['date_time' => '2026-12-02 09:00:00', 'description' => 'Out for delivery', 'torod_description_ar' => 'مع مندوب التوصيل'],
             ]]),
+            '*/get-all/courier/partners' => $ok([
+                ['id' => 30, 'title' => 'Galaxy', 'title_arabic' => 'المجرة', 'carrier_logo' => 'https://demo.stage.torod.co/webshome/CarrierLogo/Galaxy.png', 'approximate_delivery_time' => '4 Hours', 'approximate_delivery_time_arabic' => '4 ساعات', 'pickup_status' => 'Yes'],
+                ['id' => 14, 'title' => 'Barq', 'title_arabic' => 'برق', 'carrier_logo' => 'javascript:alert(1)', 'approximate_delivery_time' => '4 Hours', 'pickup_status' => 'Yes'],
+            ]),
             '*/shipments/cancel' => Http::response(['status' => true, 'code' => 200, 'message' => 'Shipment cancelled successfully.']),
         ]);
     }
@@ -111,7 +115,14 @@ class TorodShippingTest extends TestCase
         $this->post(route('online-stores.carriers.store', $this->store), ['code' => 'torod', 'base_fee' => 1, 'settings' => ['courier' => 'random']])->assertSessionHasErrors(['code', 'settings.courier']);
 
         $this->fakeTorod();
-        $this->post(route('online-stores.carriers.check', [$this->store, $c]))->assertSessionHas('status', fn ($s) => str_contains($s, '2 مدينة'));
+        $this->get(route('online-stores.addons', $this->store))->assertSee('اضغط «فحص الربط»');
+        $this->post(route('online-stores.carriers.check', [$this->store, $c]))->assertSessionHas('status', fn ($s) => str_contains($s, '2 شركة شحن') && str_contains($s, '2 مدينة'));
+        // شركات طرود المتاحة تظهر للتاجر بشعارها ومدتها (والشعار بغير https يُهمل)، وتبقى بعد تعديل الإعداد
+        $this->assertSame(['المجرة', 'برق'], array_column($c->fresh()->settings['partners'], 'name_ar'));
+        $this->get(route('online-stores.addons', $this->store))->assertSee('شركات الشحن المتاحة عبر')->assertSee('المجرة')->assertSee('4 ساعات')
+            ->assertSee('CarrierLogo/Galaxy.png', false)->assertDontSee('javascript:alert', false);
+        $this->put(route('online-stores.carriers.update', [$this->store, $c]), ['base_fee' => 30, 'is_active' => 1, 'test_mode' => 1, 'settings' => ['courier' => 'cheapest']])->assertSessionHasNoErrors();
+        $this->assertCount(2, $c->fresh()->settings['partners']);
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), 'demo.stage.torod.co/en/api/token') && $r['client_id'] === 'cid-9' && $r['client_secret'] === 'sec-9');
         Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/cities?region_id=2') && $r->header('Authorization')[0] === 'Bearer tok-1');
     }
@@ -191,7 +202,7 @@ class TorodShippingTest extends TestCase
     {
         $c = $this->carrier();
         $order = $this->acceptedOrder($c, 'قرية بعيدة');
-        $this->fakeTorod(['*/courier/partners' => Http::response(['status' => false, 'code' => 422, 'message' => ['weight' => ['The weight is too high.']]], 422)]);
+        $this->fakeTorod(['*/api/courier/partners' => Http::response(['status' => false, 'code' => 422, 'message' => ['weight' => ['The weight is too high.']]], 422)]);
 
         $this->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasErrors(['awb' => 'طرود: The weight is too high.']);
         $order->refresh();

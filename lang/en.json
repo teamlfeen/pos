@@ -9905,7 +9905,6 @@
     "استلمت شركة الشحن الطلب، فلا تُلغى الشحنة من هنا — تواصل معها.": "The carrier has already picked up the order, so the shipment cannot be cancelled here — contact the carrier.",
     "أُلغيت الشحنة :awb": "Shipment :awb cancelled",
     "أُلغيت الشحنة، والطلب جاهز للشحن من جديد.": "Shipment cancelled; the order is ready to ship again.",
-    "الربط مع :name يعمل: :n مدينة متاحة للشحن.": "The :name connection works: :n cities available for shipping.",
     "فحص الربط": "Test connection",
     "اختيار شركة الشحن عبر طرود": "Carrier selection via Torod",
     "نوع الشحنة": "Shipment type",
@@ -9950,5 +9949,11 @@
     "أرامكس: :msg": "Aramex: :msg",
     "رفضت سمسا إنشاء الشحنة: :msg": "SMSA rejected the shipment: :msg",
     "أدخل مفتاح واجهة سمسا في إعداد الشركة.": "Enter the SMSA API key in the carrier settings.",
-    "تعذّر تتبع الشحنة لدى سمسا: :msg": "Could not track the shipment with SMSA: :msg"
+    "تعذّر تتبع الشحنة لدى سمسا: :msg": "Could not track the shipment with SMSA: :msg",
+    "الربط مع :name يعمل: :p شركة شحن و:n مدينة متاحة.": "The :name connection works: :p carriers and :n cities available.",
+    "شركات الشحن المتاحة عبر :name": "Carriers available via :name",
+    "آخر فحص: :t": "Last checked: :t",
+    "تحديث القائمة": "Refresh list",
+    "السعر الفعلي لكل شركة يظهر في صفحة الطلب عند «عرض الأسعار» حسب المدينة والوزن، وتفعيل الشركات أو إيقافها من لوحة طرود.": "Each carrier’s actual price appears on the order page under “Show rates”, based on city and weight. Enable or disable carriers from the Torod dashboard.",
+    "اضغط «فحص الربط» بعد إدخال مفاتيح طرود لتظهر هنا شركات الشحن المتاحة لحسابك.": "Press “Test connection” after entering your Torod keys to list the carriers available to your account here."
 }
