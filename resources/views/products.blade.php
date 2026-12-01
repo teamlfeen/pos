@@ -1,29 +1,80 @@
 @php $canStock = auth()->user()->can('stock'); $canCount = auth()->user()->can('stock-count'); $canCost = auth()->user()->can('stock-cost'); @endphp
 <x-layouts.app :title="__('الأصناف والمخزون')">
-    <x-slot:actions><a href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="{{ __('تصدير القائمة الحالية إلى Excel بالتصفية والبحث الحاليين، وبأعمدة قالب الاستيراد') }}">{{ __('تصدير Excel') }}</a>@if ($canStock)<a href="{{ route('imports.index', ['type' => 'products']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a><a href="{{ route('labels.index') }}" class="btn btn-ghost">{{ __('ملصقات') }}</a><button type="button" class="btn btn-ghost" onclick="document.getElementById('dlg-cats').showModal()">{{ __('التصنيفات') }}</button><button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif</x-slot:actions>
-    <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <x-slot:actions><a id="listExport" href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="btn btn-ghost" title="{{ __('تصدير القائمة الحالية إلى Excel بالتصفية والبحث الحاليين، وبأعمدة قالب الاستيراد') }}">{{ __('تصدير Excel') }}</a>@if ($canStock)<a href="{{ route('imports.index', ['type' => 'products']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a><a href="{{ route('labels.index') }}" class="btn btn-ghost">{{ __('ملصقات') }}</a><button type="button" class="btn btn-ghost" onclick="document.getElementById('dlg-cats').showModal()">{{ __('التصنيفات') }}</button><button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif</x-slot:actions>
+    @php
+        $stat = ['products' => [__('الأصناف'), $summary['products'], null], 'stock_cost' => [__('قيمة المخزون (بالتكلفة)'), $summary['stock_cost'], true], 'stock_retail' => [__('قيمة المخزون (بسعر البيع)'), $summary['stock_retail'], true], 'low' => [__('وصل حد الطلب'), $summary['low'], null], 'manufactured' => [__('أصناف مصنّعة'), $summary['manufactured'], null]];
+        if (! $canCost) unset($stat['stock_cost']);
+        $selStyle = fn ($v) => filled($v) ? ' f-on' : '';
+    @endphp
+    <div class="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5" data-stats-full>
         <x-stat :label="__('الأصناف')" :value="$summary['products']" :hint="__(':a غير مفعّل · :b خدمة', ['a' => $summary['inactive'], 'b' => $summary['services']])" />
         @if ($canCost)<x-stat :label="__('قيمة المخزون (بالتكلفة)')" :value="$summary['stock_cost']" money />@endif
         <x-stat :label="__('قيمة المخزون (بسعر البيع)')" :value="$summary['stock_retail']" money tone="good" :hint="__('ربح متوقع :n', ['n' => number_format($summary['stock_retail'] - $summary['stock_cost'], 2)])" />
-        <x-stat :label="__('وصل حد الطلب')" :value="$summary['low']" :tone="$summary['low'] ? 'warn' : null" :hint="__('صنف × موقع — اضغط للتصفية')" :href="route('products', ['low' => 1])" />
+        <x-stat :label="__('وصل حد الطلب')" :value="$summary['low']" :tone="$summary['low'] ? 'warn' : null" :hint="__('صنف × موقع — اضغط للتصفية')" :href="route('products', ['stock' => 'low'])" />
         <x-stat :label="__('أصناف مصنّعة')" :value="$summary['manufactured']" :hint="__('لها وصفة مكونات')" />
     </div>
-    <div class="mb-4 flex flex-wrap items-center gap-2">
-        <form method="GET" class="flex flex-1 flex-wrap gap-2">
-            <div class="relative w-full max-w-md"><input name="q" value="{{ $search }}" class="input" data-cam-scan placeholder="{{ __('ابحث بالاسم أو رقم الصنف أو الباركود') }}"></div>
-            <select name="category" class="input w-44" onchange="this.form.submit()"><option value="">{{ __('كل التصنيفات') }}</option>@foreach ($categories as $c)<option value="{{ $c->id }}" @selected(request('category') == $c->id)>{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select>
-            @if ($brands->isNotEmpty())<select name="brand" class="input w-40" onchange="this.form.submit()"><option value="">{{ __('كل الماركات') }}</option>@foreach ($brands as $b)<option value="{{ $b->id }}" @selected(request('brand') == $b->id)>{{ $b->name }} ({{ $b->products_count }})</option>@endforeach</select>@endif
-            <select name="supplier" class="input w-44" onchange="this.form.submit()"><option value="">{{ __('كل الموردين') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(request('supplier') == $s->id)>{{ $s->name }}</option>@endforeach</select>
-            @if ($agents->isNotEmpty() || request('agent'))<select name="agent" class="input w-44" onchange="this.form.submit()" aria-label="{{ __('وكيل الضمان') }}"><option value="">{{ __('كل الوكلاء') }}</option>@foreach ($agents as $a)<option value="{{ $a->id }}" @selected(request('agent') == $a->id)>{{ $a->name }}</option>@endforeach</select>@endif
-            <select name="storage" class="input w-40" onchange="this.form.submit()" aria-label="{{ __('ظروف التخزين') }}"><option value="">{{ __('كل ظروف التخزين') }}</option>@foreach (App\Models\Product::STORAGE as $k => [$sLabel])<option value="{{ $k }}" @selected(request('storage') === $k)>{{ __($sLabel) }}@if ($k !== 'ambient' && ($storageCounts[$k] ?? 0)) ({{ $storageCounts[$k] }})@endif</option>@endforeach</select>
-            @include('partials.custom-filters', ['fields' => $cfFilters, 'selected' => $cf])
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="low" value="1" @checked(request()->boolean('low')) onchange="this.form.submit()"> {{ __('وصل حد الطلب') }}</label>
-            <button class="btn btn-ghost">{{ __('بحث') }}</button>
+    {{-- شريط ثابت عند التمرير: أرقام مضغوطة (تظهر حين تختفي البطاقات)، ثم البحث والفلاتر والأعمدة، ثم شرائح الفلاتر النشطة --}}
+    <div id="listBar" class="list-bar">
+        <div class="list-mini" data-stats-mini hidden>
+            @foreach ($stat as $k => [$sl, $sv, $sm])
+                <span class="list-mini-item"><span class="text-slate-500">{{ $sl }}</span> <b @class(['tabular-nums', 'text-amber-600 dark:text-amber-400' => $k === 'low' && $sv])><bdi dir="ltr">{{ $sm ? number_format((float) $sv, 2) : $sv }}</bdi></b></span>
+            @endforeach
+        </div>
+        <form method="GET" class="flex flex-wrap items-center gap-2" data-live="products">
+            <label class="relative min-w-0 flex-1 basis-48 sm:max-w-md"><input name="q" value="{{ $search }}" type="search" class="input" autocomplete="off" data-cam-scan placeholder="{{ __('ابحث بالاسم أو رقم الصنف أو الباركود') }}" aria-label="{{ __('بحث') }}"></label>
+            <button type="button" class="btn btn-ghost sm:hidden" data-filters-toggle aria-expanded="false"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h16M7 12h10M10 18h4"/></svg>{{ __('الفلاتر') }} <span class="tab-count" data-filters-n hidden></span></button>
+            <div class="list-filters max-sm:hidden" data-filters>
+                <select name="type" class="input w-40{{ $selStyle(request('type')) }}" aria-label="{{ __('النوع') }}"><option value="">{{ __('كل الأنواع') }}</option>@foreach (App\Models\Product::TYPES as $k => [$tl])<option value="{{ $k }}" @selected(request('type') === $k)>{{ __($tl) }}</option>@endforeach</select>
+                <select name="status" class="input w-36{{ $selStyle(request('status')) }}" aria-label="{{ __('الحالة') }}"><option value="">{{ __('كل الحالات') }}</option><option value="active" @selected(request('status') === 'active')>{{ __('مفعّل') }}</option><option value="inactive" @selected(request('status') === 'inactive')>{{ __('موقوف') }}</option></select>
+                <select name="stock" class="input w-40{{ $selStyle($stockFilter) }}" aria-label="{{ __('المخزون') }}"><option value="">{{ __('كل المخزون') }}</option><option value="available" @selected($stockFilter === 'available')>{{ __('متوفر') }}</option><option value="low" @selected($stockFilter === 'low')>{{ __('وصل حد الطلب') }}</option><option value="out" @selected($stockFilter === 'out')>{{ __('نافد') }}</option></select>
+                <select name="category" class="input w-44{{ $selStyle(request('category')) }}" aria-label="{{ __('التصنيف') }}"><option value="">{{ __('كل التصنيفات') }}</option>@foreach ($categories as $c)<option value="{{ $c->id }}" @selected(request('category') == $c->id)>{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select>
+                @php $moreN = collect(['brand', 'supplier', 'storage', 'tracking', 'agent'])->filter(fn ($k) => filled(request($k)))->count() + collect($cf)->filter(fn ($v) => $v !== '')->count(); @endphp
+                <details class="relative" data-dropdown data-more-filters>
+                    <summary class="btn btn-ghost list-none max-sm:w-full">{{ __('فلاتر أخرى') }} <span class="tab-count" data-more-n @if (! $moreN) hidden @endif>{{ $moreN }}</span><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+                    <div class="list-more">
+                    @if ($brands->isNotEmpty())<select name="brand" class="input w-40{{ $selStyle(request('brand')) }}" aria-label="{{ __('الماركة') }}"><option value="">{{ __('كل الماركات') }}</option>@foreach ($brands as $b)<option value="{{ $b->id }}" @selected(request('brand') == $b->id)>{{ $b->name }} ({{ $b->products_count }})</option>@endforeach</select>@endif
+                    @if ($suppliers->isNotEmpty())<select name="supplier" class="input w-44{{ $selStyle(request('supplier')) }}" aria-label="{{ __('المورد') }}"><option value="">{{ __('كل الموردين') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(request('supplier') == $s->id)>{{ $s->name }}</option>@endforeach</select>@endif
+                    <select name="storage" class="input w-44{{ $selStyle(request('storage')) }}" aria-label="{{ __('ظروف التخزين') }}"><option value="">{{ __('كل ظروف التخزين') }}</option>@foreach (App\Models\Product::STORAGE as $k => [$sLabel])<option value="{{ $k }}" @selected(request('storage') === $k)>{{ __($sLabel) }}@if ($k !== 'ambient' && ($storageCounts[$k] ?? 0)) ({{ $storageCounts[$k] }})@endif</option>@endforeach</select>
+                    <select name="tracking" class="input w-44{{ $selStyle(request('tracking')) }}" aria-label="{{ __('التتبع') }}"><option value="">{{ __('الدفعات والتسلسلي') }}</option><option value="batch" @selected(request('tracking') === 'batch')>{{ __('بالدفعات') }}</option><option value="serial" @selected(request('tracking') === 'serial')>{{ __('بالرقم التسلسلي') }}</option></select>
+                    @if ($agents->isNotEmpty() || request('agent'))<select name="agent" class="input w-44{{ $selStyle(request('agent')) }}" aria-label="{{ __('وكيل الضمان') }}"><option value="">{{ __('كل الوكلاء') }}</option>@foreach ($agents as $a)<option value="{{ $a->id }}" @selected(request('agent') == $a->id)>{{ $a->name }}</option>@endforeach</select>@endif
+                    @include('partials.custom-filters', ['fields' => $cfFilters, 'selected' => $cf, 'live' => true])
+                    </div>
+                </details>
+            </div>
         </form>
-        <div data-cols-slot="products"></div>
+        <div class="mt-2 flex items-start gap-2">
+        @fragment('chips')
+        @php
+            $chips = collect([
+                'q' => $search !== '' ? '«'.$search.'»' : null,
+                'type' => __(App\Models\Product::TYPES[request('type')][0] ?? '') ?: null,
+                'status' => ['active' => __('مفعّل'), 'inactive' => __('موقوف')][request('status')] ?? null,
+                'stock' => ['available' => __('متوفر'), 'low' => __('وصل حد الطلب'), 'out' => __('نافد')][$stockFilter] ?? null,
+                'category' => $categories->firstWhere('id', request('category'))?->name,
+                'brand' => $brands->firstWhere('id', request('brand'))?->name,
+                'supplier' => $suppliers->firstWhere('id', request('supplier'))?->name,
+                'storage' => isset(App\Models\Product::STORAGE[request('storage')]) ? __(App\Models\Product::STORAGE[request('storage')][0]) : null,
+                'tracking' => ['batch' => __('بالدفعات'), 'serial' => __('بالرقم التسلسلي')][request('tracking')] ?? null,
+                'agent' => $agents->firstWhere('id', request('agent'))?->name,
+            ])->filter();
+            foreach ($cfFilters as $f) {
+                $cv = $cf[$f->id] ?? '';
+                if ($cv !== '') $chips['cf['.$f->id.']'] = $f->label.': '.($cv === '_none' ? __('بدون') : ($f->type === 'checkbox' ? ($cv === '1' ? __('نعم') : __('لا')) : $cv));
+            }
+        @endphp
+        <div id="listChips" class="list-chips" aria-live="polite">
+            <span class="text-xs text-slate-500">{{ __(':n صنف', ['n' => number_format($products->total())]) }}</span>
+            @foreach ($chips as $param => $chip)
+                <button type="button" class="chip" data-clear="{{ $param }}" title="{{ __('إزالة الفلتر') }}">{{ $chip }}<svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg></button>
+            @endforeach
+            @if ($chips->count() > 1)<button type="button" class="text-xs font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white" data-clear="*">{{ __('مسح الكل') }}</button>@endif
+        </div>
+        @endfragment
+        <div class="shrink-0" data-cols-slot="products"></div>
+        </div>
     </div>
 
-    <div class="card overflow-x-auto">
+    <div class="card list-scroll !p-0" data-live-busy>
         <table class="table" data-cols="products">
             <thead>
             <tr>
@@ -34,7 +85,8 @@
                 <th class="text-center">{{ __('الإجمالي') }}</th><th></th>
             </tr>
             </thead>
-            <tbody>
+            @fragment('rows')
+            <tbody id="listRows">
             @forelse ($products as $product)
                 @php
                     $stock = $product->locations->keyBy('id');
@@ -74,8 +126,9 @@
                 <x-empty-row :cols="7 + $locations->count()">{{ __('لا توجد أصناف بعد') }}<x-slot:action>@if ($canStock)<button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button><a href="{{ route('imports.index', ['type' => 'products']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a>@endif</x-slot:action></x-empty-row>
             @endforelse
             </tbody>
+            @endfragment
         </table>
-        <div class="mt-4">{{ $products->links() }}</div>
+        @fragment('pager')<div id="listPager" class="px-5 py-3 empty:hidden">{{ $products->links() }}</div>@endfragment
     </div>
 
     <x-form-dialog id="dlg-product" :label="__('صنف')" :action="route('products.store')" :hint="__('الاسم والرمز والوحدة والسعر تكفي للبيع — الباقي اختياري.')" wide tabs>

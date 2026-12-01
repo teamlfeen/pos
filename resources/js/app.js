@@ -811,7 +811,7 @@ const colTables = () => (autoCols(), document.querySelectorAll('table[data-cols]
     box.className = slot ? 'relative print:hidden' : 'cols-head float-end -my-1 ms-2 print:hidden';
     box.dataset.colsMenu = key;
     box.innerHTML = (slot
-        ? '<summary class="btn btn-ghost cursor-pointer list-none select-none">' + icon + __('الأعمدة') + '<span data-n class="tab-count hidden"></span></summary>'
+        ? '<summary class="btn btn-ghost cursor-pointer list-none select-none">' + icon + __('الأعمدة') + '<span data-n class="tab-count hidden"></span><svg class="size-4 transition [[open]>summary_&]:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>'
         : '<summary class="cols-btn" role="button"><span data-n class="hidden"></span>' + icon + '</summary>')
         + '<div data-menu class="fixed z-50 max-h-80 w-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 text-start text-sm font-normal text-slate-700 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"><p class="px-2 pb-1 pt-0.5 text-xs font-semibold text-slate-500">' + __('الأعمدة الظاهرة') + '</p><div data-list></div>'
         + '<button type="button" data-reset class="mt-1 w-full rounded-lg px-2 py-1.5 text-start text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">' + __('الأعمدة الافتراضية') + '</button></div>';
@@ -890,6 +890,84 @@ const fitEmpty = () => document.querySelectorAll('.empty-row .empty-state').forE
 });
 document.readyState === 'loading' ? addEventListener('DOMContentLoaded', fitEmpty) : fitEmpty();
 addEventListener('resize', fitEmpty);
+
+// قائمة بشريط ثابت وبحث فوري (TAS-2888): #listBar فيه form[data-live]. الكتابة (بتأخير قصير) وتغيير الفلاتر وشرائحها والترقيم
+// تجلب الشرائح والصفوف والترقيم فقط (هيدر X-Live) وتستبدلها، ويتحدّث الرابط ورابط التصدير بلا إعادة تحميل.
+// --stick3 = أسفل الشريط (ارتفاع جدول القائمة)، والأرقام المضغوطة تظهر حين تختفي البطاقات تحت الشريط.
+const liveList = () => {
+    const bar = document.getElementById('listBar'), form = bar?.querySelector('form[data-live]');
+    if (!form) return;
+    const full = document.querySelector('[data-stats-full]'), mini = bar.querySelector('[data-stats-mini]'), box = document.querySelector('[data-live-busy]');
+    const top = () => parseFloat(getComputedStyle(bar).top) || 0;
+    const measure = () => document.documentElement.style.setProperty('--stick3', top() + bar.offsetHeight + 'px');
+    const onScroll = () => {
+        if (full && mini) mini.hidden = full.getBoundingClientRect().bottom > top();
+        bar.classList.toggle('is-stuck', scrollY > 0 && bar.getBoundingClientRect().top <= top() + 1);
+    };
+    new ResizeObserver(measure).observe(bar);
+    addEventListener('resize', measure);
+    addEventListener('scroll', onScroll, { passive: true });
+    measure(); onScroll();
+
+    const fields = () => [...form.querySelectorAll('select, input[name="q"]')];
+    const sync = () => {
+        fields().forEach((f) => f.tagName === 'SELECT' && f.classList.toggle('f-on', f.value !== ''));
+        const n = fields().filter((f) => f.tagName === 'SELECT' && f.value !== '').length, badge = form.querySelector('[data-filters-n]');
+        if (badge) { badge.textContent = n; badge.hidden = !n; }
+        const more = form.querySelector('[data-more-n]'), m = [...form.querySelectorAll('[data-more-filters] select')].filter((f) => f.value !== '').length;
+        if (more) { more.textContent = m; more.hidden = !m; }
+    };
+    const url = () => {
+        const p = new URLSearchParams();
+        new FormData(form).forEach((v, k) => { if (String(v).trim() !== '') p.append(k, String(v).trim()); });
+        return location.pathname + (p.size ? '?' + p : '');
+    };
+    let ctl, timer;
+    const load = (to) => {
+        clearTimeout(timer);
+        ctl?.abort();
+        const c = (ctl = new AbortController());
+        box?.setAttribute('aria-busy', 'true');
+        fetch(to, { headers: { 'X-Live': '1', Accept: 'text/html' }, signal: c.signal })
+            .then((r) => (r.ok ? r.text() : Promise.reject(r)))
+            .then((html) => {
+                const t = document.createElement('template');
+                // الصفوف داخل <table> حتى لا يُسقط المحلّل <tbody> الآتي بعد <div>
+                t.innerHTML = html.replace(/<tbody[\s\S]*<\/tbody>/, '<table>$&</table>');
+                ['listChips', 'listRows', 'listPager'].forEach((id) => { const n = t.content.getElementById(id); n && document.getElementById(id)?.replaceWith(n); });
+                history.replaceState(history.state, '', to);
+                const ex = document.getElementById('listExport');
+                if (ex) { const u = new URL(to, location.href); u.searchParams.delete('page'); u.searchParams.set('export', 'xlsx'); ex.href = u.pathname + u.search; }
+                if (box) box.scrollTop = 0;
+                sync();
+            })
+            .catch((e) => { if (e?.name !== 'AbortError') location.href = to; })
+            .finally(() => { if (ctl === c) box?.removeAttribute('aria-busy'); });
+    };
+    form.addEventListener('submit', (e) => { e.preventDefault(); load(url()); });
+    form.addEventListener('input', (e) => { if (e.target.name === 'q') { clearTimeout(timer); timer = setTimeout(() => load(url()), 300); } });
+    form.addEventListener('change', (e) => { if (e.target.tagName === 'SELECT') load(url()); });
+    bar.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-clear]');
+        if (!chip) return;
+        const k = chip.dataset.clear;
+        fields().forEach((f) => { if (k === '*' || f.name === k) f.value = ''; });
+        load(url());
+    });
+    form.querySelector('[data-filters-toggle]')?.addEventListener('click', (e) => {
+        const b = e.currentTarget, panel = form.querySelector('[data-filters]');
+        const open = panel.classList.toggle('max-sm:hidden') === false;
+        b.setAttribute('aria-expanded', open);
+    });
+    document.addEventListener('click', (e) => {
+        const a = e.target.closest('#listPager a[href]');
+        if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        load(a.href);
+    });
+    sync();
+};
+document.readyState === 'loading' ? addEventListener('DOMContentLoaded', liveList) : liveList();
 
 // القوائم المنسدلة (<details data-dropdown>): تُغلق بالضغط خارجها أو بـ Esc، وفتح واحدة يغلق الأخرى
 document.addEventListener('click', (e) => {

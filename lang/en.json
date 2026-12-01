@@ -10752,5 +10752,12 @@
     "أغذية ومشروبات": "Food & beverages",
     "عطور وتجميل": "Perfume & beauty",
     "أثاث ومنزل": "Furniture & home",
-    "كتب وقرطاسية": "Books & stationery"
+    "كتب وقرطاسية": "Books & stationery",
+    "كل المخزون": "All stock",
+    "التتبع": "Tracking",
+    "الدفعات والتسلسلي": "Batches and serials",
+    "بالدفعات": "Tracked by batch",
+    "بالرقم التسلسلي": "Tracked by serial number",
+    "إزالة الفلتر": "Remove filter",
+    "فلاتر أخرى": "More filters"
 }

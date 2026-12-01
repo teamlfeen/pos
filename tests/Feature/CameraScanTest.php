@@ -38,7 +38,7 @@ class CameraScanTest extends TestCase
     {
         $html = $this->actingAs($this->owner)->get(route('products'))->assertOk()->getContent();
 
-        $this->assertMatchesRegularExpression('/<div class="relative w-full max-w-md"><input name="q" [^>]*data-cam-scan /', $html);
+        $this->assertMatchesRegularExpression('/<label class="relative [^"]*"><input name="q" [^>]*data-cam-scan /', $html);
         $this->assertStringContainsString('data-cam-scan="lines"', $html);
         $this->assertStringContainsString('class="input" dir="ltr" data-cam-scan="fill"', $html);
     }

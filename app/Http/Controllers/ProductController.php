@@ -76,6 +76,10 @@ class ProductController extends Controller
             ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $search))
             ->orWhereHas('units', fn ($b) => $b->where('barcode', $search));
         $cf = CustomField::filters($est->id, 'product', Product::where('establishment_id', $est->id)->whereNull('parent_id'));
+        // ?low=1 القديم (رابط بطاقة «وصل حد الطلب») = stock=low
+        $stockFilter = in_array($v = $request->query('stock', $request->boolean('low') ? 'low' : null), ['out', 'low', 'available'], true) ? $v : null;
+        $stockRows = DB::table('stock_levels')->join('products as p', 'p.id', '=', 'stock_levels.product_id')
+            ->where('p.establishment_id', $est->id)->selectRaw('COALESCE(p.parent_id, p.id)');
         $products = Product::withTemplates()->with(['category', 'barcodes', 'units', 'branchPrices', 'locations.branch', 'components', 'warrantyAgent', 'variants.locations', 'preferredSupplier:id,public_id,name', 'brand:id,name', 'wholesaleItem', 'onlineItem', 'modifierGroupLinks:id'])
             ->where('establishment_id', $est->id)->whereNull('parent_id')
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $match($q)
@@ -86,8 +90,16 @@ class ProductController extends Controller
             ->when($request->query('agent'), fn ($q, $v) => $q->where('warranty_agent_id', $v))
             ->when($request->query('storage'), fn ($q, $v) => $v === 'ambient' ? $q->where('type', 'stock')->where(fn ($w) => $w->whereNull('storage')->orWhere('storage', 'ambient')) : $q->where('storage', $v))
             ->tap(fn ($q) => CustomField::applyFilters($q, $cf, $request->query('cf')))
-            ->when($request->boolean('low'), fn ($q) => $q->whereIn('id', DB::table('stock_levels')->join('products as p', 'p.id', '=', 'stock_levels.product_id')
-                ->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')->selectRaw('COALESCE(p.parent_id, p.id)')))
+            ->when(array_key_exists($type = (string) $request->query('type'), Product::TYPES) ? $type : null, fn ($q, $v) => $q->where('type', $v))
+            ->when(in_array($request->query('status'), ['active', 'inactive'], true), fn ($q) => $q->where('is_active', $request->query('status') === 'active'))
+            ->when($request->query('tracking'), fn ($q, $v) => match ($v) { 'batch' => $q->where('track_batches', true), 'serial' => $q->where('track_serials', true), default => $q })
+            // المخزون: الرصيد مجموع المواقع، والصنف الأب برصيد متغيراته (COALESCE على الأب)
+            ->when($stockFilter, fn ($q, $v) => match ($v) {
+                'low' => $q->whereIn('id', (clone $stockRows)->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')),
+                'available' => $q->whereIn('id', (clone $stockRows)->where('stock_levels.quantity', '>', 0)),
+                'out' => $q->where('type', 'stock')->whereNotIn('id', (clone $stockRows)->where('stock_levels.quantity', '>', 0)),
+                default => $q,
+            })
             ->orderBy('name');
         if ($format = Spreadsheet::format($request->query('export'))) {
             return $this->export($request, $products->with('taxRate')->get(), $format);
@@ -99,7 +111,7 @@ class ProductController extends Controller
             ->join('locations', 'locations.id', '=', 'stock_levels.location_id')
             ->where('products.establishment_id', $est->id)->whereNull('products.deleted_at')->whereIn('locations.branch_id', $request->user()->branchIds());
 
-        return view('products', ['cfFilters' => $cf, 'cf' => CustomField::selected($request->query('cf')),
+        $view = view('products', ['cfFilters' => $cf, 'cf' => CustomField::selected($request->query('cf')), 'stockFilter' => $stockFilter,
             'summary' => [
                 'products' => $estProducts()->count(),
                 'inactive' => $estProducts()->where('is_active', false)->count(),
@@ -125,6 +137,9 @@ class ProductController extends Controller
             'menuOn' => Addons::on($est, 'restaurant') && Activity::where(['establishment_id' => $est->id, 'is_active' => true, 'mode' => 'restaurant'])->exists(),
             'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
+
+        // البحث والفلترة الفورية (X-Live): الشرائح والصفوف والترقيم فقط، بلا إعادة تحميل الصفحة
+        return $request->header('X-Live') ? response($view->fragments(['chips', 'rows', 'pager'])) : $view;
     }
 
     /** أصناف المخزون لمكونات الطقم والوصفة: تُطلب عند فتح النافذة بدل تضمينها في كل فتح لصفحة الأصناف */

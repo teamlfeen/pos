@@ -148,6 +148,27 @@
     :is(main form[method="GET"], .filters, #pageHead form[method="GET"]) .input { @apply rounded-full border-transparent bg-slate-100 px-4 hover:bg-slate-200/70 focus:border-slate-300 focus:bg-white dark:border-transparent dark:bg-slate-800 dark:hover:bg-slate-700/70 dark:focus:border-slate-600 dark:focus:bg-slate-950; }
     @media (max-width: 639px) { :is(main form[method="GET"], .filters) > :is(.input, div:has(> .input)) { width: 100% !important; flex: 1 1 100%; } }
     :is(main form[method="GET"], .filters) .label { @apply mb-1 ps-3 text-[11px] font-medium text-slate-500 dark:text-slate-400; }
+    /* قائمة بشريط ثابت وبحث فوري (الأصناف، TAS-2888): الشريط تحت عنوان الصفحة، والجدول يمرّر داخل بطاقته برأس ثابت (--stick3 = أسفل الشريط، من app.js) */
+    .list-bar { @apply sticky z-[24] -mx-6 mb-3 bg-slate-50 px-6 py-2 transition-shadow 2xl:-mx-10 2xl:px-10 dark:bg-slate-950; top: var(--stick2, 0px); }
+    .list-bar.is-stuck { @apply border-b border-slate-200 shadow-sm dark:border-slate-800; }
+    .list-mini { @apply mb-2 flex gap-x-6 overflow-x-auto whitespace-nowrap text-sm [scrollbar-width:none]; }
+    .list-mini-item b { @apply ms-1 font-bold text-slate-900 dark:text-white; }
+    .list-filters { display: contents; }
+    @media (max-width: 639px) { .list-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; width: 100%; } .list-filters > .input { width: 100% !important; } }
+    .list-more { @apply absolute end-0 z-40 mt-2 grid w-72 gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-700 dark:bg-slate-900; }
+    .list-more > .input { width: 100% !important; max-width: none; }
+    @media (max-width: 639px) { [data-more-filters] { grid-column: 1 / -1; } .list-more { @apply inset-x-0 w-auto; } }
+    .list-bar [data-cols-menu] > summary { @apply min-h-0 px-3 py-1 text-xs; }
+    .list-chips { @apply flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-1.5; }
+    .list-chips .chip { @apply py-0.5 text-xs font-medium text-slate-800 dark:text-slate-100; }
+    /* التمرير العمودي داخل الجدول يبدأ بعد ثبات الشريط، فتتحرك الصفحة أولًا (تختفي البطاقات) ثم الصفوف، وعند أعلى الجدول تعود الصفحة */
+    .list-scroll { position: sticky; top: var(--stick3, 0px); overflow-x: auto; overflow-y: hidden; max-height: calc(100dvh - var(--stick3, 0px) - 1rem); }
+    .list-bar.is-stuck ~ .list-scroll { overflow-y: auto; }
+    .list-scroll thead th { @apply sticky top-0 z-[5] rounded-none bg-slate-50 shadow-[inset_0_-1px_0_var(--color-slate-200)] dark:bg-slate-800 dark:shadow-[inset_0_-1px_0_var(--color-slate-700)]; }
+    .list-scroll .table :is(th, td):first-child { padding-inline-start: 1.25rem; }
+    .list-scroll .table :is(th, td):last-child { padding-inline-end: 1.25rem; }
+    .list-scroll[aria-busy="true"] tbody { @apply opacity-50 transition-opacity; }
+    form[data-live] select.input.f-on { @apply !border-slate-900 font-medium dark:!border-white; }
     #pageHead.is-stuck { @apply border-b border-slate-200 shadow-sm dark:border-slate-800; }
     .mode-btn { @apply flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm text-slate-500 transition hover:text-slate-900 dark:hover:text-white; }
     .mode-btn[aria-pressed="true"] { @apply bg-brand-600 font-semibold text-on-brand hover:text-on-brand; }
