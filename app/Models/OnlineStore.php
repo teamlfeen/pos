@@ -224,6 +224,24 @@ class OnlineStore extends Model
         return (float) ($zone ? $zone->fee : $this->delivery_fee);
     }
 
+    /**
+     * حد الشحن المجاني لشارة البطاقة (TAS-2841): المنتج الذي يبلغ سعره الحد يُشحن مجانًا لكل المناطق.
+     * null = لا شحن مجاني مضمون (لا توصيل، أو شركات شحن بأسعارها، أو منطقة بلا حد).
+     */
+    public function freeShippingOver(): ?float
+    {
+        if (! $this->ownDelivery()) {
+            return null;
+        }
+        $zones = $this->activeZones;
+        if ($zones->isEmpty()) {
+            return (float) $this->delivery_fee <= 0 ? 0.0 : ($this->free_delivery_over !== null ? (float) $this->free_delivery_over : null);
+        }
+        $limits = $zones->map(fn (OnlineStoreZone $z) => (float) $z->fee <= 0 ? 0.0 : $z->setRelation('store', $this)->freeOver());
+
+        return $limits->contains(null) ? null : (float) $limits->max();
+    }
+
     /** أقل قيمة طلب (المنطقة ممكن ترفعها) */
     public function minOrderFor(?OnlineStoreZone $zone = null): float
     {
@@ -307,7 +325,33 @@ class OnlineStore extends Model
     public const LIST_PER_PAGE = [12, 24, 36, 48];
 
     /** الفلاتر التي يظهرها التاجر في صفحة الأقسام والبحث */
-    public const LIST_FILTERS = ['price' => 'السعر', 'brand' => 'الماركة', 'stock' => 'التوفر', 'options' => 'خيارات المنتج (اللون، المقاس…)'];
+    public const LIST_FILTERS = ['price' => 'السعر', 'brand' => 'الماركة', 'stock' => 'التوفر', 'options' => 'خيارات المنتج (اللون، المقاس…)', 'rating' => 'التقييم', 'cats' => 'الأقسام (مع حقل بحث)'];
+
+    /** حدود فلتر التقييم (TAS-2841): 5 نجوم، ثم «4 فأكثر»… */
+    public const RATING_STEPS = [5, 4, 3, 2];
+
+    /** مصمم بطاقة المنتج (TAS-2841): ما يظهر فيها وشكلها */
+    public const CARD_SHOW = ['rating' => 'التقييم بالنجوم', 'rating_count' => 'عدد التقييمات', 'sold' => 'عدد المبيعات «تم شراؤه N مرة»', 'free_ship' => 'شارة الشحن المجاني', 'from' => '«يبدأ من» للمنتج متعدد الخيارات',
+        'badge_new' => 'شارة «جديد»', 'badge_sale' => 'شارة الخصم', 'badge_out' => 'شارة «نفدت الكمية»', 'fav' => 'زر المفضلة على الصورة', 'hover' => 'صورة ثانية عند المرور', 'swatches' => 'الخيارات على البطاقة (الألوان والمقاسات)'];
+
+    public const CARD_SHOW_OFF = ['sold'];
+
+    /** أقل عدد مبيعات يظهر في البطاقة */
+    public const CARD_SOLD_MIN = [1, 5, 10, 25, 50, 100];
+
+    /** موضع زر السلة: تحت السعر بعرض البطاقة، أو على أسفل الصورة بعرضها، أو أيقونة بجانب السعر */
+    public const CARD_CART = ['below' => 'تحت السعر', 'image' => 'أسفل الصورة بعرضها', 'icon' => 'أيقونة بجانب السعر'];
+
+    public const CARD_ALIGN = ['start' => 'بمحاذاة البداية', 'center' => 'في الوسط'];
+
+    public const CARD_RADIUS = ['none' => 'حادة', 'md' => 'متوسطة', 'lg' => 'دائرية'];
+
+    public const CARD_SHADOW = ['none' => 'بلا ظل', 'hover' => 'ظل عند المرور', 'always' => 'ظل دائم'];
+
+    public const CARD_RATIOS = ['square' => 'مربعة 1:1', 'portrait' => 'طولية 3:4', 'landscape' => 'عرضية 4:3'];
+
+    /** المنتج «جديد» خلال هذه الأيام من إضافته */
+    public const CARD_NEW_DAYS = 14;
 
     /** عرض المنتجات في صفحة القسم (TAS-2821): شبكة بطاقات أو قائمة بصورة صغيرة جانبية */
     public const LIST_VIEWS = ['grid' => 'شبكة', 'list' => 'قائمة'];
@@ -514,6 +558,22 @@ class OnlineStore extends Model
             'view' => isset(self::LIST_VIEWS[$l['view'] ?? '']) ? $l['view'] : 'grid',
             'view_toggle' => (bool) ($l['view_toggle'] ?? true), // يبدّل الزائر بين الشبكة والقائمة ويُحفظ اختياره
             'toolbar' => isset(self::LIST_TOOLBARS[$l['toolbar'] ?? '']) ? $l['toolbar'] : 'plain',
+            'card' => self::cardDesign((array) ($l['card'] ?? [])),
+        ];
+    }
+
+    /** بطاقة المنتج بعد التطبيع (TAS-2841): كل خيار ظاهر افتراضيًا إلا عدد المبيعات */
+    public static function cardDesign(array $c): array
+    {
+        $pick = fn (string $k, array $list, string $def) => isset($list[$c[$k] ?? '']) ? $c[$k] : $def;
+
+        return collect(self::CARD_SHOW)->map(fn ($_, $k) => (bool) ($c[$k] ?? ! in_array($k, self::CARD_SHOW_OFF, true)))->all() + [
+            'sold_min' => in_array((int) ($c['sold_min'] ?? 0), self::CARD_SOLD_MIN, true) ? (int) $c['sold_min'] : 10,
+            'cart' => $pick('cart', self::CARD_CART, 'below'),
+            'align' => $pick('align', self::CARD_ALIGN, 'start'),
+            'radius' => $pick('radius', self::CARD_RADIUS, 'lg'),
+            'shadow' => $pick('shadow', self::CARD_SHADOW, 'hover'),
+            'ratio' => $pick('ratio', self::CARD_RATIOS, 'square'),
         ];
     }
 

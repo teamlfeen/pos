@@ -16,6 +16,33 @@
             </div>
         </div>
     @endif
+    @if ($facets['rating'])
+        {{-- التقييم (TAS-2841): اختيار واحد، 5 نجوم أو «4 فأكثر»… --}}
+        <div class="{{ $groupCls }}" role="radiogroup" aria-label="{{ __('التقييم') }}" data-filter="rating">
+            <h3 class="mb-2 font-bold">{{ __('التقييم') }}</h3>
+            <div class="space-y-1.5">
+                @foreach ($facets['rating'] as $n => $count)
+                    <label class="flex cursor-pointer items-center gap-2"><input type="radio" name="r" value="{{ $n }}" @checked($chosen['rating'] === $n)>@include('store.stars', ['v' => $n, 'size' => 'h-3.5 w-3.5'])<span class="min-w-0 flex-1">{{ $n === 5 ? __('5 نجوم') : __(':n فأكثر', ['n' => $n]) }}</span><span class="text-xs text-slate-500 tabular-nums">{{ $count }}</span></label>
+                @endforeach
+                @if ($chosen['rating'])<label class="flex cursor-pointer items-center gap-2 text-slate-500"><input type="radio" name="r" value="">{{ __('كل التقييمات') }}</label>@endif
+            </div>
+        </div>
+    @endif
+    @if ($facets['cats'])
+        {{-- الأقسام (TAS-2841): أقسام النتائج بأعدادها، مع حقل بحث حين تكثر --}}
+        <div class="{{ $groupCls }}" role="group" aria-label="{{ __('القسم') }}" data-filter="cats">
+            <h3 class="mb-2 font-bold">{{ __('القسم') }}</h3>
+            @if (count($facets['cats']) > 6)
+                <input type="search" class="input mb-2 !py-1.5 text-sm" placeholder="{{ __('ابحث عن قسم') }}" aria-label="{{ __('ابحث عن قسم') }}" data-cat-filter-search autocomplete="off">
+            @endif
+            <div @class(['space-y-1.5', 'max-h-56 overflow-y-auto pe-1' => count($facets['cats']) > 8]) data-cat-filter-list>
+                @foreach ($facets['cats'] as $id => $row)
+                    <label class="flex cursor-pointer items-center gap-2" data-cat-name="{{ mb_strtolower($row['name']) }}"><input type="checkbox" name="k[]" value="{{ $id }}" @checked(in_array((string) $id, $chosen['cats'], true))><span class="min-w-0 flex-1 truncate">{{ $row['name'] }}</span><span class="text-xs text-slate-500 tabular-nums">{{ $row['n'] }}</span></label>
+                @endforeach
+                <p class="hidden text-xs text-slate-500" data-cat-filter-empty>{{ __('لا يوجد قسم بهذا الاسم') }}</p>
+            </div>
+        </div>
+    @endif
     @if ($facets['stock'] !== null)
         <div class="{{ $groupCls }}" data-filter="stock">
             <label class="flex cursor-pointer items-center justify-between gap-2 font-bold"><span>{{ __('المتوفر فقط') }}</span><span class="flex items-center gap-2"><span class="text-xs font-normal text-slate-500 tabular-nums">{{ $facets['stock'] }}</span><input type="checkbox" name="stock" value="1" @checked($chosen['stock'])></span></label>

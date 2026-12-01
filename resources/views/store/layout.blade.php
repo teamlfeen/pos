@@ -489,6 +489,29 @@
         return {read, write, add, set, count, badge, lines, items, gift, pid, ofProduct, clear: () => { localStorage.removeItem(KEY); localStorage.removeItem(XKEY); localStorage.removeItem(GKEY); badge(); }, toast};
     })();
 
+    // الخيارات على البطاقة (TAS-2841): اختيار لون أو مقاس يغيّر الصورة والسعر، ومع خيار واحد يصير الزر «أضف للسلة» لذلك المتغير
+    document.addEventListener('click', e => {
+        const sw = e.target.closest('[data-swatch]');
+        if (!sw) return;
+        const card = sw.closest('[data-card-variants]'), v = JSON.parse(card.dataset.cardVariants)[sw.dataset.swatch];
+        if (!v) return;
+        card.querySelectorAll('[data-swatch]').forEach(b => b.setAttribute('aria-checked', b === sw ? 'true' : 'false'));
+        const img = card.querySelector('[data-card-img]');
+        if (img && v.img) img.src = v.img;
+        card.querySelector('[data-card-price]').textContent = v.price;
+        card.querySelector('[data-card-from]')?.remove();
+        const was = card.querySelector('[data-card-was]');
+        was.textContent = v.was || ''; was.classList.toggle('hidden', !v.was);
+        const out = v.stock !== null && v.stock <= 0, text = out ? __('نفدت الكمية') : v.add ? __('أضف للسلة') : __('اختر الخيارات');
+        card.querySelectorAll('[data-card-cart]').forEach(b => {
+            if (b.tagName === 'A') b.href = v.url;
+            if (v.add && !out) { b.dataset.add = v.add; b.dataset.stock = v.stock === null ? '' : v.stock; b.classList.replace('btn-ghost', 'btn-primary'); } else delete b.dataset.add;
+            b.classList.toggle('opacity-50', out); b.classList.toggle('pointer-events-none', out);
+            const label = b.querySelector('[data-card-cart-label]');
+            label ? label.textContent = text : b.setAttribute('aria-label', text);
+        });
+    });
+
     // المفضلة (TAS-2776): للعميل في حسابه، وللزائر على جهازه ثم تُدمج في حسابه عند الدخول. الأزرار [data-fav=<معرّف الصنف>]
     window.Fav = (() => {
         const KEY = 'store.fav.' + @json($store->slug), SERVER = @json($favIds ?? null), LOGGED = SERVER !== null;

@@ -16,6 +16,7 @@ use App\Services\Modifiers;
 use App\Services\OnlineOrderService;
 use App\Services\PriceLists;
 use App\Services\Pricing;
+use App\Services\ProductReviews;
 use App\Services\Promotions;
 use App\Services\SaleService;
 use App\Services\StockAlerts;
@@ -87,14 +88,16 @@ class StorefrontController extends Controller
             ->when($cat !== '', fn ($c) => $c->filter(fn ($t) => in_array($cat, $t['cats'], true))) // التصنيف وكل فروعه
             ->when($q !== '', fn ($c) => $c->filter(fn ($t) => str_contains(mb_strtolower($t['name'].' '.$t['search']), $q)));
 
-        $facets = $this->facets($base, $listing['filters']);
+        $facets = $this->facets($base, ['rating' => $listing['filters']['rating'] && ProductReviews::on($store)] + $listing['filters']);
         $chosen = $this->chosenFilters($request, $facets);
         $tiles = $base
             ->when($chosen['min'] !== null, fn ($c) => $c->filter(fn ($t) => $t['price_max'] >= $chosen['min']))
             ->when($chosen['max'] !== null, fn ($c) => $c->filter(fn ($t) => $t['price'] <= $chosen['max']))
             ->when($chosen['brands'], fn ($c) => $c->filter(fn ($t) => in_array($t['brand'], $chosen['brands'], true)))
             ->when($chosen['stock'], fn ($c) => $c->filter(fn ($t) => $t['stock'] === null || $t['stock'] > 0))
-            ->when($chosen['options'], fn ($c) => $c->filter(fn ($t) => collect($chosen['options'])->every(fn ($vals, $name) => array_intersect($vals, $t['opts'][$name] ?? []))));
+            ->when($chosen['options'], fn ($c) => $c->filter(fn ($t) => collect($chosen['options'])->every(fn ($vals, $name) => array_intersect($vals, $t['opts'][$name] ?? []))))
+            ->when($chosen['rating'], fn ($c) => $c->filter(fn ($t) => $t['rating_count'] > 0 && round($t['rating_avg'], 1) >= $chosen['rating']))
+            ->when($chosen['cats'], fn ($c) => $c->filter(fn ($t) => array_intersect($chosen['cats'], $t['cats'])));
 
         $sort = isset(OnlineStore::LIST_SORTS[$request->query('sort')]) ? $request->query('sort') : $listing['sort'];
         $rank = $sort === 'best' ? array_flip($this->bestSellers($store)) : [];
@@ -125,6 +128,12 @@ class StorefrontController extends Controller
     /** خيارات الفلاتر وأعدادها من البطاقات: مدى السعر، والماركات، والمتوفر، وقيم كل خيار متغيرات له قيمتان فأكثر */
     private function facets(Collection $tiles, array $on): array
     {
+        // التقييم (TAS-2841): عدد ما يبلغ كل حد، ويظهر الفلتر إن وُجد منتج مقيَّم
+        $rated = $tiles->filter(fn ($t) => $t['rating_count'] > 0);
+        $rating = $on['rating'] && $rated->isNotEmpty() ? collect(OnlineStore::RATING_STEPS)->mapWithKeys(fn ($n) => [$n => $rated->filter(fn ($t) => round($t['rating_avg'], 1) >= $n)->count()])->filter()->all() : [];
+        // الأقسام (TAS-2841): القسم المباشر لكل منتج في النتائج بعدده، ويظهر حين تكون في النتائج أقسام متعددة
+        $cats = $on['cats'] ? $tiles->filter(fn ($t) => $t['cat'] !== '')->groupBy('cat')->map(fn ($g) => ['name' => $g->first()['category'], 'n' => $g->count()])->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->all() : [];
+
         $options = [];
         foreach ($tiles as $t) {
             foreach ($t['opts'] as $name => $vals) {
@@ -143,6 +152,8 @@ class StorefrontController extends Controller
 
                 return $vals;
             })->all() : [],
+            'rating' => $rating,
+            'cats' => count($cats) > 1 ? $cats : [],
         ];
     }
 
@@ -164,12 +175,15 @@ class StorefrontController extends Controller
             'brands' => array_values(array_intersect(array_map('strval', (array) $request->query('brand', [])), array_map('strval', array_keys($facets['brands'])))),
             'stock' => $facets['stock'] !== null && $request->boolean('stock'),
             'options' => $options,
+            'rating' => isset($facets['rating'][$request->integer('r')]) ? $request->integer('r') : null,
+            'cats' => array_values(array_intersect(array_map('strval', (array) $request->query('k', [])), array_map('strval', array_keys($facets['cats'])))),
         ];
     }
 
     private function chosenCount(array $chosen): int
     {
-        return ($chosen['min'] !== null || $chosen['max'] !== null ? 1 : 0) + count($chosen['brands']) + (int) $chosen['stock'] + collect($chosen['options'])->sum(fn ($v) => count($v));
+        return ($chosen['min'] !== null || $chosen['max'] !== null ? 1 : 0) + count($chosen['brands']) + (int) $chosen['stock'] + collect($chosen['options'])->sum(fn ($v) => count($v))
+            + ($chosen['rating'] ? 1 : 0) + count($chosen['cats']);
     }
 
     /** صفحة المنتج: المعرض والسعر والخيارات والكمية والوصف والمواصفات والتوفر في الفروع وأصناف مشابهة */
@@ -713,7 +727,7 @@ class StorefrontController extends Controller
     private function catalog(OnlineStore $store): array
     {
         $est = $store->establishment;
-        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name,name_en', 'brand:id,name', 'taxRate', 'branchPrices', 'parent:id,public_id,name,name_en,image_path,created_at', 'components', 'modifierGroups')->orderBy('name')->get()
+        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name,name_en', 'brand:id,name', 'taxRate', 'branchPrices', 'parent:id,public_id,name,name_en,image_path,gallery,rating_avg,rating_count,created_at', 'components', 'modifierGroups')->orderBy('name')->get()
             ->reject(fn (Product $p) => $p->isBundle() && $p->components->isEmpty());
         $stocked = $products->filter(fn (Product $p) => $p->isStocked())->pluck('id')->all();
         $avail = $stocked ? $store->stockAvailable($stocked) : [];
@@ -725,8 +739,10 @@ class StorefrontController extends Controller
         // سلسلة تصنيف كل صنف من الجذر (استعلامان مهما كان العمق): للفلترة بالتصنيف الأب ومسار التنقل
         CategoryTree::ancestorsOf($products->pluck('category_id')->all());
         $catRows = Category::where('establishment_id', $store->establishment_id)->get(['id', 'public_id', 'name', 'name_en'])->keyBy('id');
+        $sold = $this->soldCounts($store, $products->pluck('id')->all());
+        $offers = $this->offerPrices($store, $products->pluck('id')->all());
 
-        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows) {
+        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows, $sold, $offers) {
             $chain = collect(array_reverse(CategoryTree::ancestorIds($p->category_id)))->map(fn ($id) => $catRows[$id] ?? null)->filter();
 
             $base = $p->salePrice(null, (int) $store->branch_id);
@@ -745,8 +761,46 @@ class StorefrontController extends Controller
                 'digital' => $p->isDigital(),
                 // خيار إجباري (مقاس، نوع تغليف…) يُختار من صفحة المنتج، فلا يُضاف من البطاقة مباشرة
                 'choose' => $p->modifierGroups->contains(fn ($g) => $g->min_select > 0 && $g->options->isNotEmpty()),
+                // للبطاقة (TAS-2841): الصورة الثانية، وتقييم المنتج (على الأب للمتغير)، والمبيعات، والسعر بعد العرض التلقائي
+                'img2' => $p->hoverThumbUrl(), 'rating_avg' => ($p->parent ?? $p)->rating_avg, 'rating_count' => (int) ($p->parent ?? $p)->rating_count,
+                'sold' => $sold[$p->id] ?? 0, 'offer' => $offers[$p->id] ?? null,
             ];
         })->filter(fn ($p) => $p['price'] > 0)->values()->all();
+    }
+
+    /** الكمية المبيعة من كل صنف في فواتير المنشأة (بعد المرتجعات) — لـ«تم شراؤه N مرة» في البطاقة */
+    private function soldCounts(OnlineStore $store, array $ids): array
+    {
+        if (! $ids || ! $store->designed()['listing']['card']['sold']) {
+            return [];
+        }
+
+        return DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
+            ->where('invoices.establishment_id', $store->establishment_id)->whereIn('invoices.kind', ['sale', 'credit_note'])->where('invoices.status', 'issued')
+            ->whereIn('invoice_items.product_id', $ids)->groupBy('invoice_items.product_id')
+            ->selectRaw("invoice_items.product_id as pid, SUM(CASE WHEN invoices.kind = 'credit_note' THEN -invoice_items.quantity ELSE invoice_items.quantity END) as qty")
+            ->pluck('qty', 'pid')->map(fn ($q) => max(0, (int) floor((float) $q)))->all();
+    }
+
+    /** سعر الوحدة بعد العروض التلقائية الجارية (لا شيء إن لم يكن هناك عرض) — للسعر المشطوب وشارة الخصم في البطاقة */
+    private function offerPrices(OnlineStore $store, array $ids): array
+    {
+        if (! $ids || Promotions::running($store->establishment_id, (int) $store->branch_id)->isEmpty()) {
+            return [];
+        }
+        try {
+            $lines = app(SaleService::class)->priceLines($store->establishment, array_map(fn ($id) => ['product_id' => $id, 'quantity' => 1], $ids), (int) $store->branch_id, PriceLists::forStore($store->establishment_id, (int) $store->branch_id));
+        } catch (ValidationException) {
+            return []; // صنف موقوف (استدعاء) في الكتالوج: تظهر الأسعار بلا عروض
+        }
+        $out = [];
+        foreach ($lines as $l) {
+            if ($l['promotion_discount'] > 0 && $l['line_total'] > 0) {
+                $out[$l['product_id']] = round($l['line_total'], 2);
+            }
+        }
+
+        return $out;
     }
 
     /** بيانات تصميم المتجر لصفحات خارج هذا الكونترولر (صفحة التقييم TAS-2843) */
@@ -765,7 +819,9 @@ class StorefrontController extends Controller
             'customer' => $customer = StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'loginRequired' => ! $customer && StoreCustomers::required($store), 'cur' => Currency::symbol($store->establishment->currency),
             'hasDigital' => $customer && DigitalDelivery::where('party_id', $customer->id)->exists(), 'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null, 'alertIds' => $customer ? StockAlerts::ids($store, $customer) : null,
             'cartSync' => $customer && StoreCarts::on($store),
-            'quickView' => $store->designed()['listing']['quick']]; // زر العرض السريع في البطاقات (TAS-2817)
+            'quickView' => $store->designed()['listing']['quick'], // زر العرض السريع في البطاقات (TAS-2817)
+            // مصمم بطاقة المنتج (TAS-2841): الإعدادات، والتقييمات مفعّلة، وحد الشحن المجاني
+            'card' => $store->designed()['listing']['card'], 'reviewsOn' => ProductReviews::on($store), 'freeOver' => $store->freeShippingOver()];
     }
 
     /** عمق ما يشترك فيه مساران من الجذر (0 = لا شيء، وبلا تصنيف يتشابه مع بلا تصنيف) */
@@ -797,6 +853,13 @@ class StorefrontController extends Controller
                 'search' => $g->pluck('name')->join(' ').' '.$first['brand'],
                 // قيم الخيارات في متغيرات البطاقة: {اللون: [أسود، أبيض]، المقاس: [42، 43]}
                 'opts' => $g->flatMap(fn ($p) => collect($p['vals'] ?? [])->map(fn ($v, $k) => [$k, $v])->values())->groupBy(0)->map(fn ($r) => $r->pluck(1)->unique()->values()->all())->all(),
+                // البطاقة (TAS-2841): الصورة الثانية، والتقييم، والمبيعات، والسعر بعد العرض (الأقل بين الخيارات)
+                'img2' => $g->first(fn ($p) => $p['img2'])['img2'] ?? null,
+                'rating_avg' => $first['rating_avg'] !== null ? (float) $first['rating_avg'] : null, 'rating_count' => $first['rating_count'] ?? 0,
+                'sold' => $g->sum('sold'),
+                'offer' => $g->contains(fn ($p) => $p['offer'] !== null) ? $g->min(fn ($p) => $p['offer'] ?? $p['price']) : null,
+                'variants' => $first['parent_id'] ? $g->map(fn ($p) => ['id' => $p['id'], 'vals' => $p['vals'], 'label' => $p['variant'], 'img' => $p['thumb'], 'price' => $p['price'], 'offer' => $p['offer'],
+                    'stock' => $p['stock'], 'url' => $p['url'], 'add' => $p['choose'] ? null : $p['id']])->values()->all() : [],
             ];
         })->values();
     }

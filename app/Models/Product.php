@@ -268,6 +268,20 @@ class Product extends Model
         return array_values(array_unique(array_filter([$this->imageUrl(), ...array_map(fn ($p) => route('products.image', basename($p)), $extra)])));
     }
 
+    /** الصورة الثانية للبطاقة عند المرور (TAS-2841): أول صورة بعد الغلاف من المعرض (أو معرض الأب للمتغير) */
+    public function hoverThumbUrl(): ?string
+    {
+        $extra = $this->gallery ?: ($this->parent_id ? (array) ($this->parent?->gallery ?? []) : []);
+        $cover = $this->coverPath();
+        foreach ((array) $extra as $path) {
+            if ($path && $path !== $cover) {
+                return route('products.thumb', basename($path));
+            }
+        }
+
+        return null;
+    }
+
     /** صور المعرض لنافذة الصنف: [{file, url}] */
     public function galleryItems(): array
     {

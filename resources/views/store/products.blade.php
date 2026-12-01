@@ -2,7 +2,7 @@
 @php
     $current = $cats->firstWhere('cat', $cat);
     // العمود الجانبي على الشاشات الواسعة (TAS-2756): شجرة الأقسام حين يختار التاجر القائمة الجانبية، والفلاتر
-    $hasFilters = $facets['price'] || $facets['brands'] || $facets['stock'] !== null || $facets['options'];
+    $hasFilters = $facets['price'] || $facets['brands'] || $facets['stock'] !== null || $facets['options'] || $facets['rating'] || $facets['cats'];
     $sideTree = $store->designed()['catrow']['menu'] === 'sidebar' && $cats->isNotEmpty();
     $aside = $sideTree || $hasFilters;
     $openPath = [];
@@ -119,6 +119,12 @@
             foreach ($chosen['brands'] as $b) {
                 $chips[] = [$b, $strip(function (&$qs) use ($b) { $qs['brand'] = array_values(array_diff((array) ($qs['brand'] ?? []), [$b])); })];
             }
+            if ($chosen['rating']) {
+                $chips[] = [$chosen['rating'] === 5 ? __('5 نجوم') : __('التقييم :n فأكثر', ['n' => $chosen['rating']]), $strip(function (&$qs) { unset($qs['r']); })];
+            }
+            foreach ($chosen['cats'] as $k) {
+                $chips[] = [$facets['cats'][$k]['name'], $strip(function (&$qs) use ($k) { $qs['k'] = array_values(array_diff((array) ($qs['k'] ?? []), [$k])); })];
+            }
             foreach ($chosen['options'] as $name => $vals) {
                 foreach ($vals as $v) {
                     $chips[] = [$name.': '.$v, $strip(function (&$qs) use ($name, $v) { $qs['o'][$name] = array_values(array_diff((array) ($qs['o'][$name] ?? []), [$v])); })];
@@ -190,7 +196,15 @@
         dlg?.querySelector('[data-filters-close]').addEventListener('click', () => dlg.close());
         dlg?.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
         // في العمود الجانبي يُطبق الفلتر فور تغييره (والسعر بزر «تطبيق» أو Enter)
-        document.querySelectorAll('[data-filter-form][data-auto]').forEach((f) => f.addEventListener('change', (e) => { if (e.target.type === 'checkbox') f.requestSubmit(); }));
+        document.querySelectorAll('[data-filter-form][data-auto]').forEach((f) => f.addEventListener('change', (e) => { if (e.target.type === 'checkbox' || e.target.type === 'radio') f.requestSubmit(); }));
+        // البحث في فلتر الأقسام (TAS-2841)
+        document.querySelectorAll('[data-cat-filter-search]').forEach((i) => i.addEventListener('input', () => {
+            const q = i.value.trim().toLowerCase(), box = i.parentElement.querySelector('[data-cat-filter-list]');
+            let shown = 0;
+            box.querySelectorAll('[data-cat-name]').forEach((l) => { const on = !q || l.dataset.catName.includes(q); l.hidden = !on; shown += on; });
+            box.querySelector('[data-cat-filter-empty]').classList.toggle('hidden', shown > 0);
+        }));
+        document.querySelectorAll('[data-cat-filter-search]').forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); }));
         // الحقول الفارغة لا تُرسل، فيبقى الرابط قصيرًا
         document.querySelectorAll('[data-filter-form]').forEach((f) => f.addEventListener('submit', () => f.querySelectorAll('input[type=number]').forEach((i) => { i.disabled = i.value === ''; })));
     })();

@@ -103,7 +103,7 @@ class StoreListingFiltersTest extends TestCase
 
         $this->design(['tab' => 'listing', 'ls_form' => 1, 'ls' => ['sort' => 'price_desc', 'per_page' => 12, 'cols' => 4, 'cols_mobile' => 1, 'filters' => ['price' => 1, 'brand' => 0, 'stock' => 1, 'options' => 1], 'subcats' => 0]]);
         $ls = $this->store->fresh()->designed()['listing'];
-        $this->assertSame(['sort' => 'price_desc', 'cols' => 4, 'cols_mobile' => 1, 'per_page' => 12, 'filters' => ['price' => true, 'brand' => false, 'stock' => true, 'options' => true], 'subcats' => false, 'quick' => false, 'search' => false, 'view' => 'grid', 'view_toggle' => false, 'toolbar' => 'plain'], $ls);
+        $this->assertSame(['sort' => 'price_desc', 'cols' => 4, 'cols_mobile' => 1, 'per_page' => 12, 'filters' => ['price' => true, 'brand' => false, 'stock' => true, 'options' => true, 'rating' => false, 'cats' => false], 'subcats' => false, 'quick' => false, 'search' => false, 'view' => 'grid', 'view_toggle' => false, 'toolbar' => 'plain', 'card' => OnlineStore::cardDesign([])], $ls);
 
         $res = $this->list();
         $this->assertSame('حذاء جري', $res->viewData('page')->items()[0]['name']);

@@ -296,7 +296,9 @@ html.density-compact main { padding-top: .5rem; }
 .store-grid[data-view="list"] .store-card { flex-direction: row; }
 .store-grid[data-view="list"] .store-card-media { width: 7.5rem; min-height: 7.5rem; flex-shrink: 0; aspect-ratio: auto; }
 @media (min-width: 640px) { .store-grid[data-view="list"] .store-card-media { width: 9rem; } }
-.store-grid[data-view="list"] .store-card-media img, .store-grid[data-view="list"] .store-card-media > span { position: absolute; inset: 0; padding: 0.5rem; }
+.store-grid[data-view="list"] .store-card-media img, .store-grid[data-view="list"] .store-card-ph { position: absolute; inset: 0; padding: 0.5rem; }
+.store-grid[data-view="list"] .store-card-overlay { display: none; }
+.store-grid[data-view="list"] .store-card[data-cart="image"] .store-card-actions { display: block; }
 .store-grid[data-view="list"] .store-card-body { min-width: 0; padding-inline-end: 3.25rem; }
 .store-grid[data-view="list"] .store-card-body > a { min-height: 0; }
 .store-grid[data-view="list"] .store-card-actions { max-width: 18rem; padding-top: 0.75rem; }
