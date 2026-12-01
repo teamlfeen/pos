@@ -51,7 +51,7 @@
             @if ($out)
                 @if ($c['badge_out'])<span class="rounded-full bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-white">{{ __('نفدت الكمية') }}</span>@endif
             @else
-                @if ($c['badge_sale'] && $pct > 0)<span class="rounded-full bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums" data-badge="sale">{{ __('خصم :n٪', ['n' => $pct]) }}</span>@endif
+                @if ($c['badge_sale'] && $pct > 0)<span class="rounded-full bg-accent-600 px-2 py-0.5 text-[11px] font-bold text-on-accent tabular-nums" data-badge="sale">{{ __('خصم :n٪', ['n' => $pct]) }}</span>@endif
                 @if ($c['badge_new'] && $isNew)<span class="rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-white dark:bg-white dark:text-slate-900" data-badge="new">{{ __('جديد') }}</span>@endif
                 @if ($t['stock'] !== null && $t['stock'] <= 5)<span class="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900/90 dark:text-slate-200 dark:ring-slate-700">{{ __('كمية محدودة') }}</span>@endif
             @endif

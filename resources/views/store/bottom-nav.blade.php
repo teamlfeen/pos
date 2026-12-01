@@ -34,7 +34,10 @@
         $bnavVars .= ';--bn-base:'.$bnav['bg'].';--bn-fg:color-mix(in srgb,'.$fg.' 68%,transparent);--bn-line:color-mix(in srgb,'.$fg.' 14%,transparent)';
         $bnavVars .= $bnav['accent'] ? '' : ';--bn-active:'.$fg.';--bn-on:'.$bnav['bg'];
     }
-    if ($bnav['accent']) {
+    if ($bnav['accent'] === 'secondary') {
+        // TAS-2864: النشط باللون الثانوي من هوية المتجر (فاتح وداكن)
+        $bnavVars .= ';--bn-active:var(--color-accent-600);--bn-on:var(--color-on-accent)';
+    } elseif ($bnav['accent']) {
         $bnavVars .= ';--bn-active:'.$bnav['accent'].';--bn-on:'.\App\Support\CustomTheme::onColor($bnav['accent']);
     }
     // TAS-2870: لون الأيقونات وحجمها والمسافة من الحواف، وموضع الانحناء عند عمود الزر الأوسط (من اليسار، والعربية تبدأ من اليمين)

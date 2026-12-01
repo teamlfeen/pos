@@ -56,7 +56,7 @@ class StorePageBlocks
         'stats' => ['value' => 20, 'label' => 80],
     ];
 
-    public const BGS = ['' => 'بلا خلفية', 'soft' => 'رمادي فاتح', 'dark' => 'داكن', 'brand' => 'لون المتجر', 'custom' => 'لون تختاره'];
+    public const BGS = ['' => 'بلا خلفية', 'soft' => 'رمادي فاتح', 'dark' => 'داكن', 'brand' => 'لون المتجر', 'accent' => 'اللون الثانوي', 'custom' => 'لون تختاره'];
 
     public const ALIGNS = ['start' => 'بداية السطر', 'center' => 'الوسط', 'end' => 'نهاية السطر'];
 
@@ -280,7 +280,7 @@ class StorePageBlocks
                     ['q' => 'هل تنتهي النقاط؟', 'q_en' => 'Do points expire?', 'a' => 'تنتهي النقاط بعد المدة المذكورة أعلاه من تاريخ كسبها.', 'a_en' => 'Points expire after the period shown above from the date they were earned.'],
                     ['q' => 'هل أكسب نقاطًا على الطلبات المرتجعة؟', 'q_en' => 'Do returned orders earn points?', 'a' => 'لا، تُلغى نقاط الجزء المرتجع من الطلب.', 'a_en' => 'No, points for the returned part of an order are cancelled.'],
                 ]],
-                ['type' => 'cta', 'title' => 'ابدأ بجمع نقاطك اليوم', 'title_en' => 'Start earning today', 'style' => ['bg' => 'dark']] + $shop,
+                ['type' => 'cta', 'title' => 'ابدأ بجمع نقاطك اليوم', 'title_en' => 'Start earning today', 'style' => ['bg' => 'accent']] + $shop,
             ],
             'about' => [
                 ['type' => 'hero', 'title' => 'من نحن', 'title_en' => 'About us', 'text' => $store->tagline ?: 'قصتنا، وما نقدمه لعملائنا.', 'text_en' => 'Our story and what we offer our customers.', 'style' => ['bg' => 'soft', 'pad' => 'lg']],

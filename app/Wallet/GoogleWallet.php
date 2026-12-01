@@ -66,7 +66,7 @@ class GoogleWallet
     {
         $c = $pass->content();
         $logo = ['sourceUri' => ['uri' => route('wallet.logo', $pass->serial)], 'contentDescription' => ['defaultValue' => ['language' => 'ar', 'value' => $c['store']]]];
-        $body = ['id' => self::classId($pass), 'issuerName' => $c['store'], 'reviewStatus' => 'UNDER_REVIEW', 'hexBackgroundColor' => '#000000', 'programLogo' => $logo];
+        $body = ['id' => self::classId($pass), 'issuerName' => $c['store'], 'reviewStatus' => 'UNDER_REVIEW', 'hexBackgroundColor' => $pass->colors()['bg'], 'programLogo' => $logo];
 
         return $pass->kind === 'gift'
             ? $body + ['merchantName' => $c['store'], 'cardNumberLabel' => __('رقم البطاقة')]

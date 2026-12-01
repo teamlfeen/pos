@@ -476,6 +476,7 @@ class OnlineOrderController extends Controller
             'announcements.*.text_en' => ['nullable', 'string', 'max:160'],
             'announcements.*.link' => $link,
             'announcements.*.brand' => ['nullable', 'boolean'],
+            'announcements.*.tone' => ['nullable', 'in:accent'],
             'announcements.*.bg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'announcements.*.fg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'announcements.*.starts_at' => ['nullable', 'date'],
@@ -635,6 +636,8 @@ class OnlineOrderController extends Controller
             'text' => trim($a['text']), 'text_en' => filled($a['text_en'] ?? null) ? trim($a['text_en']) : null, 'link' => $a['link'] ?? null,
             // «ألوان الهوية» = بلا لون محفوظ فيتبع المظهر
             'bg' => empty($a['brand']) && isset($a['bg']) ? strtolower($a['bg']) : null, 'fg' => empty($a['brand']) && isset($a['fg']) ? strtolower($a['fg']) : null,
+            // TAS-2864: ألوان الهوية بالأساسي (null) أو الثانوي
+            'tone' => ! empty($a['brand']) && ($a['tone'] ?? null) === 'accent' ? 'accent' : null,
             'cta' => filled($a['cta'] ?? null) ? trim($a['cta']) : null, 'cta_en' => filled($a['cta_en'] ?? null) ? trim($a['cta_en']) : null,
             'starts_at' => $this->riyadhTime($a['starts_at'] ?? null), 'ends_at' => $this->riyadhTime($a['ends_at'] ?? null),
         ], array_filter($rows, fn ($a) => filled($a['text'] ?? null))));
@@ -861,6 +864,7 @@ class OnlineOrderController extends Controller
             'bnav.theme_colors' => ['nullable', 'boolean'],
             'bnav.bg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'bnav.brand_active' => ['nullable', 'boolean'],
+            'bnav.brand_tone' => ['nullable', 'in:secondary'],
             'bnav.accent' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'bnav.opacity' => ['nullable', 'integer', 'min:30', 'max:100'],
             'bnav.radius' => ['nullable', 'integer', 'min:0', 'max:32'],
@@ -967,7 +971,7 @@ class OnlineOrderController extends Controller
         // TAS-2835: «ألوان المظهر» و«لون المتجر للنشط» = بلا لون محفوظ
         return ['on' => $on, 'style' => $n['style'] ?? 'docked', 'labels' => (bool) ($n['labels'] ?? false), 'items' => $items,
             'active' => $n['active'] ?? null, 'height' => $n['height'] ?? null, 'logo' => $n['logo'] ?? null, 'cart_place' => $n['cart_place'] ?? null,
-            'bg' => empty($n['theme_colors']) ? ($n['bg'] ?? null) : null, 'accent' => empty($n['brand_active']) ? ($n['accent'] ?? null) : null,
+            'bg' => empty($n['theme_colors']) ? ($n['bg'] ?? null) : null, 'accent' => empty($n['brand_active']) ? ($n['accent'] ?? null) : (($n['brand_tone'] ?? null) === 'secondary' ? 'secondary' : null),
             'opacity' => isset($n['opacity']) ? (int) $n['opacity'] : null, 'radius' => isset($n['radius']) ? (int) $n['radius'] : null,
             // TAS-2870: «لون الأيقونات تلقائي» = بلا لون محفوظ
             'center' => $n['center'] ?? null, 'fg' => empty($n['auto_fg']) ? ($n['fg'] ?? null) : null, 'icon_size' => $n['icon_size'] ?? null,

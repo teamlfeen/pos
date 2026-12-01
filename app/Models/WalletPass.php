@@ -79,6 +79,23 @@ class WalletPass extends Model
     }
 
     /**
+     * ألوان البطاقة من هوية المتجر (TAS-2864): الخلفية = اللون الأساسي (الفاتح) إن كان داكنًا يُقرأ عليه الأبيض،
+     * وإلا الأسود كما كانت (فالشعار مهيأ لخلفية داكنة)، والتسميات بالثانوي إن كان مقروءًا عليها.
+     *
+     * @return array{bg: string, fg: string, label: string}
+     */
+    public function colors(): array
+    {
+        $T = \App\Support\CustomTheme::class;
+        $r = $T::resolve($T::settingsFor($this->establishment, 'store')['light'], 'light');
+        $bg = $T::contrast($r['primary'], '#ffffff') >= 4.5 ? $r['primary'] : '#09090b';
+        // بلا هوية مخصصة تبقى التسميات رمادية كما كانت
+        $label = $r['secondary'] !== $T::DEFAULTS['light']['secondary'] && $T::contrast($r['secondary'], $bg) >= 3 ? $r['secondary'] : ($bg === '#09090b' ? '#a1a1aa' : $T::mix($bg, '#ffffff', 0.62));
+
+        return ['bg' => $bg, 'fg' => '#ffffff', 'label' => $label];
+    }
+
+    /**
      * محتوى البطاقة الموحّد للمنصتين.
      *
      * @return array{kind: string, title: string, store: string, holder: ?string, code: string, display_code: string, balance: ?float,

@@ -319,7 +319,7 @@
             // تمييز الكلمة المطابقة: المواضع من الخادم بالأحرف (code points) في الاسم كما كُتب
             const hl = (name, ranges) => {
                 const ch = [...String(name ?? '')]; let out = '', k = 0;
-                for (const [s, l] of ranges || []) { out += esc(ch.slice(k, s).join('')) + '<mark class="bg-transparent font-extrabold text-inherit underline decoration-brand-600 decoration-2 underline-offset-4">' + esc(ch.slice(s, s + l).join('')) + '</mark>'; k = s + l; }
+                for (const [s, l] of ranges || []) { out += esc(ch.slice(k, s).join('')) + '<mark class="bg-transparent font-extrabold text-inherit underline decoration-accent-600 decoration-2 underline-offset-4">' + esc(ch.slice(s, s + l).join('')) + '</mark>'; k = s + l; }
                 return out + esc(ch.slice(k).join(''));
             };
             let timer, seq = 0, active = -1, uid = 0;

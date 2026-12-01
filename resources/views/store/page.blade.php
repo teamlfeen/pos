@@ -17,7 +17,7 @@
         // أعمدة الشبكة بحسب عدد العناصر (أسماء كاملة كي يجدها Tailwind)
         $lgCols = [1 => 'lg:grid-cols-1', 2 => 'lg:grid-cols-2', 3 => 'lg:grid-cols-3', 4 => 'lg:grid-cols-4', 5 => 'lg:grid-cols-5', 6 => 'lg:grid-cols-6'];
         $smCols = [2 => 'sm:grid-cols-2', 3 => 'sm:grid-cols-3', 4 => 'sm:grid-cols-4'];
-        $bgs = ['' => '', 'soft' => 'bg-slate-100 dark:bg-slate-800/60', 'dark' => 'bg-slate-900 text-white dark:bg-black', 'brand' => 'bg-brand-600 text-on-brand', 'custom' => ''];
+        $bgs = ['' => '', 'soft' => 'bg-slate-100 dark:bg-slate-800/60', 'dark' => 'bg-slate-900 text-white dark:bg-black', 'brand' => 'bg-brand-600 text-on-brand', 'accent' => 'bg-accent-600 text-on-accent', 'custom' => ''];
         $money = fn ($v) => number_format((float) $v, 2);
         $firstHeading = true;
     @endphp
@@ -41,9 +41,9 @@
                 $inline = trim(($s['bg'] === 'custom' && $s['bg_color'] ? 'background-color:'.$s['bg_color'].';' : '').($s['color'] ? 'color:'.$s['color'].';' : ''));
                 $muted = $s['bg'] === '' && ! $s['color'] ? 'text-slate-600 dark:text-slate-300' : 'opacity-85';
                 // الزر عكس خلفية القسم: على لون المتجر بلون نصه (يبقى ظاهرًا حين يصير لون المتجر فاتحًا في الوضع الداكن)
-                $btnClass = ['brand' => 'bg-on-brand text-brand-600 hover:opacity-90', 'dark' => 'bg-white text-slate-900 hover:bg-slate-100'][$s['bg']] ?? 'bg-brand-600 text-on-brand hover:bg-brand-700';
+                $btnClass = ['brand' => 'bg-on-brand text-brand-600 hover:opacity-90', 'accent' => 'bg-on-accent text-accent-600 hover:opacity-90', 'dark' => 'bg-white text-slate-900 hover:bg-slate-100'][$s['bg']] ?? 'bg-brand-600 text-on-brand hover:bg-brand-700';
                 // بطاقات داخل قسم ملوّن: شفافة على الداكن ولون المتجر، وبيضاء شبه معتمة على الفاتح والمخصص
-                $cardBg = in_array($s['bg'], ['dark', 'brand'], true) ? 'bg-white/10' : 'bg-white/70 dark:bg-white/10';
+                $cardBg = in_array($s['bg'], ['dark', 'brand', 'accent'], true) ? 'bg-white/10' : 'bg-white/70 dark:bg-white/10';
                 $h = $firstHeading ? 'h1' : 'h2';
                 $title = $t($b, 'title');
                 if ($title) { $firstHeading = false; }
@@ -96,7 +96,7 @@
                         <ol @class(['grid gap-4', 'sm:grid-cols-2 '.$lgCols[min(4, max(1, count($b['items'])))] => count($b['items']) > 1])>
                             @foreach ($b['items'] as $i => $it)
                                 <li @class(['flex gap-3', 'flex-col items-center' => $s['align'] === 'center']) data-step>
-                                    <span @class(['flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-extrabold tabular-nums', 'bg-brand-600 text-on-brand' => $s['bg'] !== 'brand', 'bg-on-brand text-brand-600' => $s['bg'] === 'brand'])>{{ $i + 1 }}</span>
+                                    <span @class(['flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-extrabold tabular-nums', 'bg-brand-600 text-on-brand' => ! in_array($s['bg'], ['brand', 'accent'], true), 'bg-on-brand text-brand-600' => $s['bg'] === 'brand', 'bg-on-accent text-accent-600' => $s['bg'] === 'accent'])>{{ $i + 1 }}</span>
                                     <div>
                                         @if ($v = $t($it, 'title'))<div class="font-bold">{{ $v }}</div>@endif
                                         @if ($v = $t($it, 'text'))<p class="mt-1 text-sm leading-7 {{ $muted }}">{{ $v }}</p>@endif

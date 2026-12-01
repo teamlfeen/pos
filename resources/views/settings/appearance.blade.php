@@ -15,6 +15,7 @@
     $tabLabels = ['main' => __('لوحة التحكم ونقطة البيع')] + array_map(fn ($s) => __($s[0]), $T::SURFACES);
     $q = $main ? [] : ['surface' => $surface];
     $mode = old('mode', $surfaceMode);
+    $logoSuggestions ??= [];
 @endphp
 <x-layouts.app :title="__('تخصيص المظهر')">
     <x-slot:subtitle>{{ __('ألوان النظام وخطه في لوحة التحكم ونقطة البيع وصفحة الدخول على نطاق متجرك، وفي المتجر الإلكتروني والمنيو الإلكتروني إن كانت إضافتاهما مفعّلتين. ولا يتغير شيء في الفواتير المطبوعة ولا عند المنشآت الأخرى.') }}</x-slot:subtitle>
@@ -74,11 +75,26 @@
                         </button>
                     @endforeach
                 </div>
+                @if ($logoSuggestions)
+                    {{-- TAS-2864: لونان من الشعار، معدّلان لكل وضع ليبقيا مقروءين --}}
+                    <h3 class="mt-5 text-sm font-semibold">{{ __('من شعارك') }}</h3>
+                    <div class="mt-2 flex flex-wrap gap-2" data-logo-suggestions>
+                        @foreach ($logoSuggestions as $i => $sg)
+                            <button type="button" data-logo-pick="{{ $i }}" class="theme-preset flex items-center gap-2 !px-3" aria-pressed="false">
+                                <span class="flex" aria-hidden="true">
+                                    <span class="h-6 w-6 rounded-full ring-2 ring-white dark:ring-slate-900" style="background: {{ $sg['light']['primary'] }}"></span>
+                                    <span class="-ms-2 h-6 w-6 rounded-full ring-2 ring-white dark:ring-slate-900" style="background: {{ $sg['light']['secondary'] }}"></span>
+                                </span>
+                                <span class="text-sm">{{ __('اقتراح :n', ['n' => $i + 1]) }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                @endif
             </section>
 
             <section class="card !p-4">
                 <h2 class="font-bold">{{ __('الألوان') }}</h2>
-                <p class="mt-1 text-sm leading-6 text-slate-500">{{ __('الأساسي والخلفية إجباريان. والرمز «تلقائي» يحسبه النظام من الخلفية والسطح بتباين مقروء، فيكفي غالبًا اختيار الأساسي والخلفية والسطح. ولون النص فوق الأزرار يُختار تلقائيًا.') }}</p>
+                <p class="mt-1 text-sm leading-6 text-slate-500">{{ __('الأساسي والخلفية إجباريان. والرمز «تلقائي» يحسبه النظام من الخلفية والسطح بتباين مقروء، فيكفي غالبًا اختيار الأساسي والخلفية والسطح. ولون النص فوق الأزرار يُختار تلقائيًا.') }} {{ __('والثانوي يظهر في المتجر الإلكتروني (الشارات والروابط البارزة وأقسام الصفحات وأشرطة الإعلان)، و«تلقائي» يشتقه من الأساسي.') }}</p>
                 <div class="mt-4 grid gap-4 lg:grid-cols-2">
                     @foreach ($modes as $mode => $modeLabel)
                         <fieldset class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
@@ -131,7 +147,7 @@
                         @foreach ($errors->get('css') as $e)<li>{{ $e }}</li>@endforeach
                     </ul>
                 @endif
-                <p class="mt-3 text-xs text-slate-500">{{ __('متغيرات يمكن استعمالها:') }} <span class="font-mono" dir="ltr">--color-brand-600, --color-on-brand, --color-white, --color-slate-50 … 950, --font-sans</span></p>
+                <p class="mt-3 text-xs text-slate-500">{{ __('متغيرات يمكن استعمالها:') }} <span class="font-mono" dir="ltr">--color-brand-600, --color-on-brand, --color-accent-600, --color-on-accent, --color-white, --color-slate-50 … 950, --font-sans</span></p>
             </details>
             </div>
         </div>
@@ -173,7 +189,7 @@
                                     <div class="grid grid-cols-2 gap-2">
                                         @foreach ($surface === 'menu' ? [[__('قهوة عربية'), '12.00'], [__('كيكة التمر'), '18.50']] : [[__('تمر سكري'), '35.00'], [__('قهوة مختصة'), '48.00']] as [$pName, $pPrice])
                                             <div class="tm-card">
-                                                <div class="mb-1.5 h-8 rounded" style="background: var(--t-bg)"></div>
+                                                <div class="mb-1.5 flex h-8 items-start justify-end rounded p-1" style="background: var(--t-bg)">@if ($loop->first)<span class="tm-accent" data-pv-accent>{{ __('خصم :n٪', ['n' => 10]) }}</span>@endif</div>
                                                 <div class="truncate font-semibold">{{ $pName }}</div>
                                                 <div class="mt-1 flex items-center justify-between gap-1"><span class="tm-muted tabular-nums">{{ $pPrice }}</span><span class="tm-btn !px-2">+</span></div>
                                             </div>
@@ -260,6 +276,7 @@
         (() => {
             const form = document.getElementById('appearanceForm');
             const presets = {{ \Illuminate\Support\Js::from($presets) }};
+            const logoSuggestions = {{ \Illuminate\Support\Js::from($logoSuggestions) }};
             const importDlg = document.getElementById('dlg-theme-import');
             importDlg.querySelector('[data-title]').textContent = @js(__('استيراد قالب'));
             importDlg.querySelector('.btn-primary').textContent = @js(__('استيراد'));
@@ -279,7 +296,7 @@
             // متغيرات المعاينة المصغرة من رموز الوضع
             const paintMock = (mode, t) => {
                 const box = form.querySelector(`[data-preview="${mode}"]`);
-                Object.entries({bg: t.background, surface: t.surface, side: t.sidebar, border: t.border, text: t.text, muted: t.muted, primary: t.primary, 'on-primary': t.on_primary,
+                Object.entries({bg: t.background, surface: t.surface, side: t.sidebar, border: t.border, text: t.text, muted: t.muted, primary: t.primary, 'on-primary': t.on_primary, secondary: t.secondary, 'on-secondary': t.on_secondary,
                     'side-text': t.side_text, 'side-muted': t.side_muted, 'side-primary': t.side_primary, 'side-on-primary': t.side_on_primary, 'side-hover': t.side_hover})
                     .forEach(([k, v]) => box.style.setProperty(`--t-${k}`, v));
                 const font = bases[surfaceMode()]?.font ?? form.font.value;
@@ -328,7 +345,20 @@
                 schedule();
             });
 
-            const markPreset = (key) => form.querySelectorAll('[data-preset]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.preset === key ? 'true' : 'false'));
+            const markPreset = (key) => form.querySelectorAll('[data-preset],[data-logo-pick]').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.preset ?? 'logo' + b.dataset.logoPick) === key ? 'true' : 'false'));
+            // اقتراح من الشعار: يضبط الأساسي والثانوي فقط ويبقي بقية الألوان
+            form.querySelectorAll('[data-logo-pick]').forEach((b) => b.addEventListener('click', () => {
+                const sg = logoSuggestions[b.dataset.logoPick];
+                for (const mode of ['light', 'dark']) for (const key of ['primary', 'secondary']) {
+                    const i = document.getElementById(`c-${mode}-${key}`);
+                    const box = autoBox(i);
+                    if (box) box.checked = false;
+                    i.disabled = false;
+                    i.value = sg[mode][key];
+                }
+                markPreset('logo' + b.dataset.logoPick);
+                refresh();
+            }));
             form.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
                 const p = presets[b.dataset.preset];
                 inputs.forEach((i) => {

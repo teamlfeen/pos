@@ -13,7 +13,7 @@
                 <span class="whitespace-nowrap"><span class="text-2xl font-bold tabular-nums" id="price">{{ $f($price) }}</span> <span class="text-sm text-slate-500">{{ $cur }}</span></span>
                 <span id="was" class="text-base text-slate-400 line-through tabular-nums {{ $sel['offer'] ? '' : 'hidden' }}">{{ $f($sel['price']) }}</span>
             </div>
-            <div class="text-xs text-slate-500"><span id="offerName" dir="auto" class="font-medium text-emerald-700 dark:text-emerald-400 {{ $sel['offer'] ? '' : 'hidden' }}">{{ $sel['offer']['name'] ?? '' }}</span> {{ __('شامل الضريبة') }}</div>
+            <div class="text-xs text-slate-500"><span id="offerName" dir="auto" class="font-medium text-accent-600 {{ $sel['offer'] ? '' : 'hidden' }}">{{ $sel['offer']['name'] ?? '' }}</span> {{ __('شامل الضريبة') }}</div>
         </div>
         @if ($buyBar['qty'])
             <div class="bb-qty flex shrink-0 items-center border border-slate-300 dark:border-slate-700" dir="ltr" role="group" aria-label="{{ __('الكمية') }}">

@@ -43,8 +43,12 @@
             <legend class="label">{{ __('الألوان') }}</legend>
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="bnav[theme_colors]" value="0"><input type="checkbox" name="bnav[theme_colors]" value="1" @checked(! $nav['bg']) data-bnav-theme> {{ __('خلفية المظهر (فاتح وداكن تلقائيًا)') }}</label>
             <label class="flex items-center gap-2 text-sm" data-bnav-bg @if (! $nav['bg']) hidden @endif>{{ __('لون الخلفية') }}<input type="color" name="bnav[bg]" value="{{ $nav['bg'] ?? '#ffffff' }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-600 dark:bg-slate-900"></label>
-            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="bnav[brand_active]" value="0"><input type="checkbox" name="bnav[brand_active]" value="1" @checked(! $nav['accent']) data-bnav-brand> {{ __('العنصر النشط بلون المتجر') }}</label>
-            <label class="flex items-center gap-2 text-sm" data-bnav-accent @if (! $nav['accent']) hidden @endif>{{ __('لون العنصر النشط') }}<input type="color" name="bnav[accent]" value="{{ $nav['accent'] ?? '#2563eb' }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-600 dark:bg-slate-900"></label>
+            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="bnav[brand_active]" value="0"><input type="checkbox" name="bnav[brand_active]" value="1" @checked(! $nav['accent'] || $nav['accent'] === 'secondary') data-bnav-brand> {{ __('العنصر النشط بلون المتجر') }}</label>
+            <select name="bnav[brand_tone]" class="input !w-auto !py-1 text-sm" aria-label="{{ __('لون الهوية') }}" data-bnav-tone @if ($nav['accent'] && $nav['accent'] !== 'secondary') hidden @endif>
+                <option value="">{{ __('الأساسي') }}</option>
+                <option value="secondary" @selected($nav['accent'] === 'secondary')>{{ __('الثانوي') }}</option>
+            </select>
+            <label class="flex items-center gap-2 text-sm" data-bnav-accent @if (! $nav['accent'] || $nav['accent'] === 'secondary') hidden @endif>{{ __('لون العنصر النشط') }}<input type="color" name="bnav[accent]" value="{{ $nav['accent'] && $nav['accent'] !== 'secondary' ? $nav['accent'] : '#2563eb' }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-600 dark:bg-slate-900"></label>
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="bnav[auto_fg]" value="0"><input type="checkbox" name="bnav[auto_fg]" value="1" @checked(! $nav['fg']) data-bnav-autofg> {{ __('لون الأيقونات تلقائي حسب الخلفية') }}</label>
             <label class="flex items-center gap-2 text-sm" data-bnav-fg @if (! $nav['fg']) hidden @endif>{{ __('لون الأيقونات') }}<input type="color" name="bnav[fg]" value="{{ $nav['fg'] ?? '#64748b' }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-600 dark:bg-slate-900"></label>
             <div><label class="label" for="bnavOpacity">{{ __('عتامة الخلفية') }} <span class="tabular-nums text-slate-500" data-out="opacity">{{ $nav['opacity'] }}%</span></label><input id="bnavOpacity" type="range" name="bnav[opacity]" min="30" max="100" step="5" value="{{ $nav['opacity'] }}" class="w-full"><p class="text-xs text-slate-500">{{ __('أقل من 100% يجعل المحتوى يظهر خلف الشريط مموّهًا، وهو أوضح في النمط الزجاجي.') }}</p></div>
@@ -148,7 +152,8 @@
         function preview() {
             const f = new FormData(document.getElementById('designForm')), g = k => f.getAll('bnav[' + k + ']').pop();
             const style = g('style') || 'docked', themed = panel.querySelector('[data-bnav-theme]').checked, brand = panel.querySelector('[data-bnav-brand]').checked;
-            panel.querySelector('[data-bnav-bg]').hidden = themed; panel.querySelector('[data-bnav-accent]').hidden = brand;
+            panel.querySelector('[data-bnav-bg]').hidden = themed; panel.querySelector('[data-bnav-accent]').hidden = brand; panel.querySelector('[data-bnav-tone]').hidden = !brand;
+            const secondary = brand && g('brand_tone') === 'secondary';
             const autoFg = panel.querySelector('[data-bnav-autofg]').checked, edge = style === 'docked' || style === 'notch';
             panel.querySelector('[data-bnav-fg]').hidden = autoFg;
             panel.querySelector('[data-bnav-radius]').hidden = style === 'docked'; panel.querySelector('[data-bnav-inset]').hidden = edge;
@@ -157,7 +162,8 @@
             const logo = style === 'notch' ? 'raised' : (g('logo') || 'none'), center = logo === 'none' ? null : (g('center') || 'logo');
             panel.querySelector('[data-bnav-logo]').hidden = style === 'notch'; panel.querySelector('[data-bnav-center]').hidden = !center;
             let vars = `--bn-h:${h}rem;--bn-r:${g('radius')}px;--bn-op:${g('opacity')}%`;
-            if (!themed) { const fg = on(g('bg')); vars += `;--bn-base:${g('bg')};--bn-fg:color-mix(in srgb,${fg} 68%,transparent);--bn-line:color-mix(in srgb,${fg} 14%,transparent)` + (brand ? `;--bn-active:${fg};--bn-on:${g('bg')}` : ''); }
+            if (!themed) { const fg = on(g('bg')); vars += `;--bn-base:${g('bg')};--bn-fg:color-mix(in srgb,${fg} 68%,transparent);--bn-line:color-mix(in srgb,${fg} 14%,transparent)` + (brand && !secondary ? `;--bn-active:${fg};--bn-on:${g('bg')}` : ''); }
+            if (secondary) vars += ';--bn-active:var(--color-accent-600);--bn-on:var(--color-on-accent)';
             if (!brand) vars += `;--bn-active:${g('accent')};--bn-on:${on(g('accent'))}`;
             if (!autoFg) vars += `;--bn-fg:${g('fg')}`;
             vars += `;--bn-ic:${{sm: '1.25rem', md: '1.5rem', lg: '1.75rem'}[g('icon_size')] || '1.5rem'};--bn-in:${g('inset')}px`;

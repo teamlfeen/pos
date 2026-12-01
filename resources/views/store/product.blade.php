@@ -58,7 +58,7 @@
                     </button>
                 @endif
                 <div id="noImg" class="aspect-square items-center justify-center text-8xl font-bold text-slate-200 {{ $img ? 'hidden' : 'flex' }}">{{ mb_substr(trim($name), 0, 1) }}</div>
-                <span id="offerBadge" class="absolute start-4 top-4 rounded-full bg-brand-600 px-3 py-1 text-xs font-bold text-on-brand {{ $sel['offer'] ? '' : 'hidden' }}">{{ __('Sale') }}</span>
+                <span id="offerBadge" class="absolute start-4 top-4 rounded-full bg-accent-600 px-3 py-1 text-xs font-bold text-on-accent {{ $sel['offer'] ? '' : 'hidden' }}">{{ __('Sale') }}</span>
             </div>
             <div id="thumbs" class="mt-3 flex gap-2 overflow-x-auto"></div>
         </div>

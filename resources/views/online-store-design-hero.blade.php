@@ -167,10 +167,12 @@
         document.getElementById('announcements').addEventListener('input', e => {
             const row = e.target.closest('[data-announce-row]'); if (!row) return;
             const brand = row.querySelector('[data-n="brand"]').checked, sample = row.querySelector('[data-an-sample]');
-            row.querySelector('[data-an-colors]').hidden = brand;
+            row.querySelector('[data-an-colors]').hidden = brand; row.querySelector('[data-an-tone]').hidden = !brand;
+            const accent = brand && row.querySelector('[data-n="tone"]').value === 'accent';
             sample.style.background = brand ? '' : row.querySelector('[data-n="bg"]').value;
             sample.style.color = brand ? '' : row.querySelector('[data-n="fg"]').value;
-            sample.classList.toggle('bg-slate-900', brand); sample.classList.toggle('text-white', brand);
+            sample.classList.toggle('bg-slate-900', brand && !accent); sample.classList.toggle('text-white', brand && !accent);
+            sample.classList.toggle('bg-accent-600', accent); sample.classList.toggle('text-on-accent', accent);
             sample.textContent = row.querySelector('[data-n="text"]').value || sample.dataset.empty;
         });
         document.getElementById('announcements').addEventListener('click', e => {

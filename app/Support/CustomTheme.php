@@ -19,29 +19,34 @@ class CustomTheme
     public const SCHEMA = 'sabeel-pos/theme@1';
 
     /** رموز الألوان لكل وضع. الأساسي والخلفية إجباريان، والباقي null = يُشتق تلقائيًا بتباين مقروء */
-    public const TOKENS = ['primary', 'background', 'surface', 'sidebar', 'border', 'text', 'muted'];
+    public const TOKENS = ['primary', 'secondary', 'background', 'surface', 'sidebar', 'border', 'text', 'muted'];
 
     public const REQUIRED = ['primary', 'background'];
 
     /** القيم الافتراضية للهوية (أبيض وأسود) كما في resources/css/app.css */
     public const DEFAULTS = [
-        'light' => ['primary' => '#09090b', 'background' => '#fafafa', 'surface' => '#ffffff', 'sidebar' => '#ffffff', 'border' => '#e4e4e7', 'text' => '#18181b', 'muted' => '#71717a'],
-        'dark' => ['primary' => '#fafafa', 'background' => '#0a0a0a', 'surface' => '#18181b', 'sidebar' => '#18181b', 'border' => '#27272a', 'text' => '#f4f4f5', 'muted' => '#a1a1aa'],
+        'light' => ['primary' => '#09090b', 'secondary' => '#e11d48', 'background' => '#fafafa', 'surface' => '#ffffff', 'sidebar' => '#ffffff', 'border' => '#e4e4e7', 'text' => '#18181b', 'muted' => '#71717a'],
+        'dark' => ['primary' => '#fafafa', 'secondary' => '#fda4af', 'background' => '#0a0a0a', 'surface' => '#18181b', 'sidebar' => '#18181b', 'border' => '#27272a', 'text' => '#f4f4f5', 'muted' => '#a1a1aa'],
     ];
 
     /**
-     * قوالب جاهزة: الأساسي والخلفية والسطح والشريط لكل وضع، والحدود والنص والنص الثانوي تُشتق تلقائيًا.
+     * قوالب جاهزة: الأساسي والثانوي والخلفية والسطح والشريط لكل وضع، والحدود والنص والنص الثانوي تُشتق تلقائيًا
+     * (والثانوي الغائب يُشتق من الأساسي).
      * الشريط الجانبي الداكن في الوضع الفاتح مقصود في بعضها (ويُحسب نصه تلقائيًا).
      */
     public const PRESETS = [
         'neutral' => ['name' => 'محايد', 'light' => ['primary' => '#09090b', 'background' => '#fafafa', 'surface' => '#ffffff', 'sidebar' => '#ffffff'], 'dark' => ['primary' => '#fafafa', 'background' => '#0a0a0a', 'surface' => '#18181b', 'sidebar' => '#18181b']],
-        'emerald' => ['name' => 'زمردي', 'light' => ['primary' => '#047857', 'background' => '#f3f7f5', 'surface' => '#ffffff', 'sidebar' => '#064e3b'], 'dark' => ['primary' => '#34d399', 'background' => '#06110d', 'surface' => '#0d1f19', 'sidebar' => '#0a1813']],
-        'navy' => ['name' => 'أزرق داكن', 'light' => ['primary' => '#1e3a8a', 'background' => '#f3f5fa', 'surface' => '#ffffff', 'sidebar' => '#0f1d3d'], 'dark' => ['primary' => '#93b4ff', 'background' => '#070b16', 'surface' => '#101828', 'sidebar' => '#0b1220']],
-        'brown' => ['name' => 'بني دافئ', 'light' => ['primary' => '#7c4a2d', 'background' => '#f6f1ea', 'surface' => '#fffdf9', 'sidebar' => '#fffdf9'], 'dark' => ['primary' => '#dba97e', 'background' => '#13100c', 'surface' => '#1f1913', 'sidebar' => '#1a1510']],
-        'maroon' => ['name' => 'عنابي', 'light' => ['primary' => '#8b1e3f', 'background' => '#f8f3f4', 'surface' => '#ffffff', 'sidebar' => '#4a0f22'], 'dark' => ['primary' => '#f29ab4', 'background' => '#13090c', 'surface' => '#1f1116', 'sidebar' => '#190d12']],
-        'rose' => ['name' => 'وردي ترابي', 'light' => ['primary' => '#9c4f4f', 'background' => '#f6efed', 'surface' => '#fffaf9', 'sidebar' => '#6a4444'], 'dark' => ['primary' => '#e3a6a6', 'background' => '#140e0e', 'surface' => '#221818', 'sidebar' => '#1c1414']],
-        'sand' => ['name' => 'ذهبي رملي', 'light' => ['primary' => '#8a6a1f', 'background' => '#f8f5ec', 'surface' => '#fffefa', 'sidebar' => '#fffefa'], 'dark' => ['primary' => '#e2c06b', 'background' => '#12100a', 'surface' => '#1d1a10', 'sidebar' => '#18150d']],
-        'olive' => ['name' => 'زيتي', 'light' => ['primary' => '#4d5b23', 'background' => '#f4f5ee', 'surface' => '#ffffff', 'sidebar' => '#2f3816'], 'dark' => ['primary' => '#b8ca7d', 'background' => '#0e100a', 'surface' => '#181b11', 'sidebar' => '#14170e']],
+        'emerald' => ['name' => 'زمردي', 'light' => ['primary' => '#047857', 'secondary' => '#b45309', 'background' => '#f3f7f5', 'surface' => '#ffffff', 'sidebar' => '#064e3b'], 'dark' => ['primary' => '#34d399', 'secondary' => '#fbbf24', 'background' => '#06110d', 'surface' => '#0d1f19', 'sidebar' => '#0a1813']],
+        'navy' => ['name' => 'أزرق داكن', 'light' => ['primary' => '#1e3a8a', 'secondary' => '#c2410c', 'background' => '#f3f5fa', 'surface' => '#ffffff', 'sidebar' => '#0f1d3d'], 'dark' => ['primary' => '#93b4ff', 'secondary' => '#fdba74', 'background' => '#070b16', 'surface' => '#101828', 'sidebar' => '#0b1220']],
+        'brown' => ['name' => 'بني دافئ', 'light' => ['primary' => '#7c4a2d', 'secondary' => '#a16207', 'background' => '#f6f1ea', 'surface' => '#fffdf9', 'sidebar' => '#fffdf9'], 'dark' => ['primary' => '#dba97e', 'secondary' => '#facc15', 'background' => '#13100c', 'surface' => '#1f1913', 'sidebar' => '#1a1510']],
+        'maroon' => ['name' => 'عنابي', 'light' => ['primary' => '#8b1e3f', 'secondary' => '#a16207', 'background' => '#f8f3f4', 'surface' => '#ffffff', 'sidebar' => '#4a0f22'], 'dark' => ['primary' => '#f29ab4', 'secondary' => '#fcd34d', 'background' => '#13090c', 'surface' => '#1f1116', 'sidebar' => '#190d12']],
+        'rose' => ['name' => 'وردي ترابي', 'light' => ['primary' => '#9c4f4f', 'secondary' => '#4f6f52', 'background' => '#f6efed', 'surface' => '#fffaf9', 'sidebar' => '#6a4444'], 'dark' => ['primary' => '#e3a6a6', 'secondary' => '#a3c4a6', 'background' => '#140e0e', 'surface' => '#221818', 'sidebar' => '#1c1414']],
+        'sand' => ['name' => 'ذهبي رملي', 'light' => ['primary' => '#8a6a1f', 'secondary' => '#1e40af', 'background' => '#f8f5ec', 'surface' => '#fffefa', 'sidebar' => '#fffefa'], 'dark' => ['primary' => '#e2c06b', 'secondary' => '#93c5fd', 'background' => '#12100a', 'surface' => '#1d1a10', 'sidebar' => '#18150d']],
+        'olive' => ['name' => 'زيتي', 'light' => ['primary' => '#4d5b23', 'secondary' => '#9a3412', 'background' => '#f4f5ee', 'surface' => '#ffffff', 'sidebar' => '#2f3816'], 'dark' => ['primary' => '#b8ca7d', 'secondary' => '#fdba74', 'background' => '#0e100a', 'surface' => '#181b11', 'sidebar' => '#14170e']],
+        'teal' => ['name' => 'فيروزي', 'light' => ['primary' => '#0f766e', 'secondary' => '#c2410c', 'background' => '#f2f7f7', 'surface' => '#ffffff', 'sidebar' => '#ffffff'], 'dark' => ['primary' => '#5eead4', 'secondary' => '#fb923c', 'background' => '#061312', 'surface' => '#0d1f1d', 'sidebar' => '#0a1918']],
+        'violet' => ['name' => 'بنفسجي', 'light' => ['primary' => '#6d28d9', 'secondary' => '#db2777', 'background' => '#f6f4fb', 'surface' => '#ffffff', 'sidebar' => '#2e1065'], 'dark' => ['primary' => '#c4b5fd', 'secondary' => '#f9a8d4', 'background' => '#0c0814', 'surface' => '#171124', 'sidebar' => '#120d1d']],
+        'coffee' => ['name' => 'قهوة', 'light' => ['primary' => '#4b2e1f', 'secondary' => '#a16207', 'background' => '#f5efe8', 'surface' => '#fffaf5', 'sidebar' => '#2b1a11'], 'dark' => ['primary' => '#d6b08c', 'secondary' => '#f0c36d', 'background' => '#120d09', 'surface' => '#1f1711', 'sidebar' => '#18110c']],
+        'sky' => ['name' => 'أزرق سماوي', 'light' => ['primary' => '#0369a1', 'secondary' => '#c2410c', 'background' => '#f3f8fb', 'surface' => '#ffffff', 'sidebar' => '#ffffff'], 'dark' => ['primary' => '#7dd3fc', 'secondary' => '#fdba74', 'background' => '#06101a', 'surface' => '#0d1a27', 'sidebar' => '#0a1520']],
     ];
 
     /** الخطوط المتاحة: Cairo مضمّن في النظام، والباقي خطوط الجهاز (لا تحميل من مصدر خارجي) */
@@ -60,6 +65,7 @@ class CustomTheme
     {
         return [
             'primary' => [__('اللون الأساسي'), __('الأزرار الرئيسية والعناصر المختارة. ولون النص فوقه يُختار تلقائيًا.')],
+            'secondary' => [__('اللون الثانوي'), __('شارات الخصم والروابط البارزة وأقسام الصفحات في المتجر. و«تلقائي» يشتقه من الأساسي.')],
             'background' => [__('الخلفية'), __('خلفية الصفحات وشريط العنوان ورؤوس الجداول.')],
             'surface' => [__('السطح'), __('البطاقات والنوافذ والقوائم المنسدلة والحقول.')],
             'sidebar' => [__('الشريط الجانبي والعلوي'), __('القائمة الجانبية والشريط العلوي. ونصه يُحسب تلقائيًا ليبقى مقروءًا.')],
@@ -139,10 +145,28 @@ class CustomTheme
         $border = $pick('border') ?? ($plain && $surface === $d['surface'] && $text === $d['text'] ? $d['border'] : self::mix($surface, $text, 0.13));
         $muted = $pick('muted') ?? ($plain && $surface === $d['surface'] && $text === $d['text'] ? $d['muted'] : self::readable(self::mix($surface, $text, 0.55), [$surface, $bg], 4.6, $text));
 
+        $primary = $tokens['primary'] ?? $d['primary'];
+
         return [
-            'primary' => $tokens['primary'] ?? $d['primary'], 'background' => $bg, 'surface' => $surface,
+            'primary' => $primary, 'secondary' => $pick('secondary') ?? self::secondaryFor($primary, $bg, $mode), 'background' => $bg, 'surface' => $surface,
             'sidebar' => $pick('sidebar') ?? $surface, 'border' => $border, 'text' => $text, 'muted' => $muted,
         ];
+    }
+
+    /**
+     * الثانوي التلقائي (TAS-2864): للأساسي الملوّن لون مجاور على دائرة الألوان (+30°) بتشبع واضح، وللأساسي الرمادي
+     * (ومنه الافتراضي) ثانوي النظام. ويُعدَّل ليبلغ تباين 3:1 مع الخلفية.
+     */
+    public static function secondaryFor(string $primary, string $bg, string $mode): string
+    {
+        $d = self::DEFAULTS[$mode];
+        if ($primary === $d['primary'] && $bg === $d['background']) {
+            return $d['secondary'];
+        }
+        [$h, $s, $l] = self::hsl($primary);
+        $c = $s < 0.15 ? $d['secondary'] : self::fromHsl(fmod($h + 30, 360), max($s, 0.55), $l);
+
+        return self::readable($c, [$bg], 3);
     }
 
     /** يقرّب اللون من $toward (أو الأسود/الأبيض) حتى يبلغ التباين المطلوب مع كل الخلفيات */
@@ -166,7 +190,7 @@ class CustomTheme
         $text = self::contrast($r['text'], $side) >= 7 ? $r['text'] : self::readable(self::mix(self::luminance($side) >= 0.4 ? '#18181b' : '#fafafa', $side, 0.08), [$side], 7);
         $muted = self::contrast($r['muted'], $side) >= 4.5 ? $r['muted'] : self::readable(self::mix($side, $text, 0.55), [$side], 4.6, $text);
 
-        return ['primary' => self::contrast($r['primary'], $side) >= 2 ? $r['primary'] : $text, 'background' => self::mix($side, $text, 0.04), 'surface' => $side,
+        return ['primary' => self::contrast($r['primary'], $side) >= 2 ? $r['primary'] : $text, 'secondary' => $r['secondary'], 'background' => self::mix($side, $text, 0.04), 'surface' => $side,
             'sidebar' => $side, 'border' => self::mix($side, $text, 0.14), 'text' => $text, 'muted' => $muted];
     }
 
@@ -177,7 +201,7 @@ class CustomTheme
      */
     public static function vars(array $r, string $mode): array
     {
-        ['primary' => $p, 'background' => $bg, 'surface' => $s, 'border' => $b, 'text' => $t, 'muted' => $m] = $r;
+        ['primary' => $p, 'secondary' => $a, 'background' => $bg, 'surface' => $s, 'border' => $b, 'text' => $t, 'muted' => $m] = $r;
         $edge = self::luminance($t) >= 0.4 ? '#ffffff' : '#000000';
         $scale = $mode === 'light' ? [
             'white' => $s, 'slate-50' => $bg, 'slate-100' => self::mix($s, $t, 0.06), 'slate-200' => $b, 'slate-300' => self::mix($b, $t, 0.14),
@@ -193,8 +217,13 @@ class CustomTheme
             'brand-600' => $p, 'brand-700' => self::mix($p, $pEdge, 0.18), 'brand-500' => self::mix($p, $s, 0.3),
             'brand-100' => self::mix($p, $s, 0.84), 'brand-50' => self::mix($p, $s, 0.92), 'on-brand' => self::onColor($p),
         ];
+        // الثانوي (TAS-2864): الشارات والروابط البارزة وأقسام الصفحات في المتجر
+        $accent = [
+            'accent-600' => $a, 'accent-700' => self::mix($a, $pEdge, 0.18), 'accent-500' => self::mix($a, $s, 0.3),
+            'accent-100' => self::mix($a, $s, 0.84), 'accent-50' => self::mix($a, $s, 0.92), 'on-accent' => self::onBest($a),
+        ];
 
-        return $scale + $brand;
+        return $scale + $brand + $accent;
     }
 
     private static function declare(array $vars): string
@@ -246,7 +275,7 @@ class CustomTheme
         $out = [];
         foreach (['light' => __('الفاتح'), 'dark' => __('الداكن')] as $mode => $modeLabel) {
             $r = self::resolve($theme[$mode], $mode);
-            foreach ([['text', 'surface', 4.5], ['text', 'background', 4.5], ['muted', 'surface', 4.5], ['primary', 'background', 3], ['primary', 'surface', 3]] as [$a, $b, $min]) {
+            foreach ([['text', 'surface', 4.5], ['text', 'background', 4.5], ['muted', 'surface', 4.5], ['primary', 'background', 3], ['primary', 'surface', 3], ['secondary', 'background', 3], ['secondary', 'surface', 3]] as [$a, $b, $min]) {
                 $c = self::contrast($r[$a], $r[$b]);
                 if ($c < $min) {
                     $out[] = __('الوضع :mode: تباين «:a» مع «:b» :c:1، والأدنى المقروء :min:1.', ['mode' => $modeLabel, 'a' => $labels[$a][0], 'b' => $labels[$b][0], 'c' => number_format($c, 1), 'min' => $min]);
@@ -265,7 +294,7 @@ class CustomTheme
         foreach (['light', 'dark'] as $mode) {
             $r = self::resolve($theme[$mode], $mode);
             $side = self::sideTokens($r);
-            $modes[$mode] = $r + ['on_primary' => self::onColor($r['primary']), 'side_text' => $side['text'], 'side_muted' => $side['muted'],
+            $modes[$mode] = $r + ['on_primary' => self::onColor($r['primary']), 'on_secondary' => self::onBest($r['secondary']), 'side_text' => $side['text'], 'side_muted' => $side['muted'],
                 'side_primary' => $side['primary'], 'side_on_primary' => self::onColor($side['primary']), 'side_hover' => self::mix($side['surface'], $side['text'], 0.08)];
         }
 
@@ -495,6 +524,76 @@ class CustomTheme
     public static function onColor(string $hex): string
     {
         return self::luminance($hex) > 0.45 ? '#09090b' : '#ffffff';
+    }
+
+    /** النص فوق الثانوي: الأسود أو الأبيض، أيهما أعلى تباينًا */
+    public static function onBest(string $hex): string
+    {
+        return self::contrast($hex, '#09090b') >= self::contrast($hex, '#ffffff') ? '#09090b' : '#ffffff';
+    }
+
+    /**
+     * لونا هوية مقترحان من الشعار (TAS-2864): أزواج [الأساسي، الثانوي] من ألوانه الغالبة، معدّلة لكل وضع لتبلغ
+     * تباين 3:1 مع خلفيته. فارغ = لا شعار أو لا لون فيه.
+     */
+    public static function logoSuggestions(?Establishment $est, array $theme): array
+    {
+        $path = $est?->settings['invoice']['logo'] ?? null;
+        if (! $path || ! \Illuminate\Support\Facades\Storage::disk('local')->exists($path)) {
+            return [];
+        }
+        $colors = \Illuminate\Support\Facades\Cache::rememberForever('logo-palette:'.md5($path),
+            fn () => LogoBackground::palette(\Illuminate\Support\Facades\Storage::disk('local')->get($path)));
+        $pairs = match (count($colors)) {
+            0 => [],
+            1 => [[$colors[0], null]],
+            2 => [[$colors[0], $colors[1]], [$colors[1], $colors[0]]],
+            default => [[$colors[0], $colors[1]], [$colors[0], $colors[2]], [$colors[1], $colors[0]]],
+        };
+        $theme = self::clean($theme);
+        $fit = fn ($c, $mode) => self::readable($c, [$theme[$mode]['background']], 3);
+
+        return array_map(function ($pair) use ($theme, $fit) {
+            $out = ['colors' => array_values(array_filter($pair))];
+            foreach (['light', 'dark'] as $mode) {
+                $p = $fit($pair[0], $mode);
+                $out[$mode] = ['primary' => $p, 'secondary' => $pair[1] ? $fit($pair[1], $mode) : self::secondaryFor($p, $theme[$mode]['background'], $mode)];
+            }
+
+            return $out;
+        }, $pairs);
+    }
+
+    /** [الدرجة 0–360، التشبع 0–1، الإضاءة 0–1] */
+    private static function hsl(string $hex): array
+    {
+        [$r, $g, $b] = array_map(fn ($i) => hexdec(substr($hex, $i, 2)) / 255, [1, 3, 5]);
+        [$max, $min] = [max($r, $g, $b), min($r, $g, $b)];
+        $l = ($max + $min) / 2;
+        if ($max === $min) {
+            return [0.0, 0.0, $l];
+        }
+        $d = $max - $min;
+        $s = $l > 0.5 ? $d / (2 - $max - $min) : $d / ($max + $min);
+        $h = match ($max) {
+            $r => fmod(($g - $b) / $d + 6, 6),
+            $g => ($b - $r) / $d + 2,
+            default => ($r - $g) / $d + 4,
+        };
+
+        return [$h * 60, $s, $l];
+    }
+
+    private static function fromHsl(float $h, float $s, float $l): string
+    {
+        $c = (1 - abs(2 * $l - 1)) * $s;
+        $x = $c * (1 - abs(fmod($h / 60, 2) - 1));
+        $m = $l - $c / 2;
+        [$r, $g, $b] = match (intdiv((int) $h, 60) % 6) {
+            0 => [$c, $x, 0], 1 => [$x, $c, 0], 2 => [0, $c, $x], 3 => [0, $x, $c], 4 => [$x, 0, $c], default => [$c, 0, $x],
+        };
+
+        return sprintf('#%02x%02x%02x', ...array_map(fn ($v) => (int) round(($v + $m) * 255), [$r, $g, $b]));
     }
 
     public static function contrast(string $a, string $b): float

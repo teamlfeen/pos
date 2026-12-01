@@ -37,6 +37,7 @@ class AppearanceController extends Controller
             // معاينة المتجر تعكس طريقة التنقل بين الأقسام من «تصميم المتجر» (TAS-2756)
             'storeMenu' => $surface === 'store' ? (OnlineStore::query()->where('establishment_id', $est->id)->where('is_active', true)->orderBy('id')->first()?->designed()['catrow']['menu'] ?? 'button') : null,
             'dashboardTheme' => CustomTheme::settings($est), 'defaultTheme' => CustomTheme::clean([]),
+            'logoSuggestions' => CustomTheme::logoSuggestions($est, $theme),
         ]);
     }
 

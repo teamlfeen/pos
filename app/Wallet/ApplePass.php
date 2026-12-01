@@ -25,6 +25,7 @@ class ApplePass
     public static function json(WalletPass $pass): array
     {
         $c = $pass->content();
+        $colors = $pass->colors();
         $money = fn (float $v) => ['value' => $v, 'currencyCode' => 'SAR'];
         // بطاقة الهدية: الرصيد مرسوم في الشريط العلوي برمز الريال (Strip)، فلا حقل رئيسي فوقه
         $primary = $c['kind'] === 'gift'
@@ -57,9 +58,9 @@ class ApplePass
             'organizationName' => $c['store'],
             'description' => $c['title'].' — '.$c['store'],
             // اسم البراند حقل في رأس البطاقة (يمينها) لا logoText (يسارها بجانب الشعار)
-            'backgroundColor' => 'rgb(9,9,11)',
-            'foregroundColor' => 'rgb(255,255,255)',
-            'labelColor' => 'rgb(161,161,170)',
+            'backgroundColor' => self::rgb($colors['bg']),
+            'foregroundColor' => self::rgb($colors['fg']),
+            'labelColor' => self::rgb($colors['label']),
             'webServiceURL' => url('/api/wallet/apple'),
             'authenticationToken' => $pass->auth_token,
             'expirationDate' => $c['expires']?->copy()->endOfDay()->toIso8601String(),
@@ -70,6 +71,11 @@ class ApplePass
     }
 
     /** ملف ‎.pkpass: الملفات، وmanifest.json ببصمات SHA-1، وsignature (CMS منفصل بصيغة DER) */
+    private static function rgb(string $hex): string
+    {
+        return 'rgb('.implode(',', array_map(fn ($i) => hexdec(substr($hex, $i, 2)), [1, 3, 5])).')';
+    }
+
     public static function build(WalletPass $pass): string
     {
         if (! self::enabled()) {

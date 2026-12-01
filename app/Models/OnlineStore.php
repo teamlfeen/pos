@@ -766,7 +766,7 @@ class OnlineStore extends Model
 
     /**
      * أشرطة الإعلان [{text, text_en, link, bg, fg, starts_at, ends_at}]. الشريط القديم الواحد (announcement) يصير أولها.
-     * bg/fg = null يعني لون الهوية، والأوقات نصوص «Y-m-d H:i» بتوقيت الرياض (null = دائم).
+     * bg/fg = null يعني لون الهوية (والأساسي، أو الثانوي إن كان tone = accent)، والأوقات نصوص «Y-m-d H:i» بتوقيت الرياض (null = دائم).
      */
     private function announcements(array $d): array
     {
@@ -776,6 +776,7 @@ class OnlineStore extends Model
         return array_values(array_slice(array_map(fn ($a) => [
             'text' => trim((string) $a['text']), 'text_en' => filled($a['text_en'] ?? null) ? trim($a['text_en']) : null, 'link' => filled($a['link'] ?? null) ? $a['link'] : null,
             'bg' => $color($a['bg'] ?? null), 'fg' => $color($a['fg'] ?? null),
+            'tone' => ! $color($a['bg'] ?? null) && ($a['tone'] ?? null) === 'accent' ? 'accent' : null,
             'cta' => filled($a['cta'] ?? null) ? trim($a['cta']) : null, 'cta_en' => filled($a['cta_en'] ?? null) ? trim($a['cta_en']) : null,
             'starts_at' => $a['starts_at'] ?? null, 'ends_at' => $a['ends_at'] ?? null,
         ], array_filter($list, fn ($a) => filled($a['text'] ?? null))), 0, self::MAX_ANNOUNCEMENTS));
@@ -831,7 +832,8 @@ class OnlineStore extends Model
             // TAS-2835: إبراز النشط، والألوان (null = ألوان المظهر)، والشفافية %، والارتفاع، والاستدارة px، والشعار
             'active' => isset(self::NAV_ACTIVE[$n['active'] ?? '']) ? $n['active'] : ($style === 'docked' ? 'line' : 'color'),
             'bg' => $color($n['bg'] ?? null),
-            'accent' => $color($n['accent'] ?? null),
+            // 'secondary' = اللون الثانوي من هوية المتجر (TAS-2864)
+            'accent' => ($n['accent'] ?? null) === 'secondary' ? 'secondary' : $color($n['accent'] ?? null),
             'opacity' => isset($n['opacity']) ? max(30, min(100, (int) $n['opacity'])) : ($style === 'glass' ? 60 : 96),
             'height' => isset(self::NAV_HEIGHTS[$n['height'] ?? '']) ? $n['height'] : 'normal',
             'radius' => isset($n['radius']) ? max(0, min(32, (int) $n['radius'])) : 24,

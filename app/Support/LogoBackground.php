@@ -89,6 +89,61 @@ class LogoBackground
         return $visible > 0 && $colored / $visible < 0.03;
     }
 
+    /**
+     * الألوان الغالبة في الشعار (TAS-2864) لاقتراح لوني الهوية: تُجمع البكسلات الظاهرة في خانات (‎4 بت لكل قناة)
+     * بلا الأبيض والشفاف، وتُقدَّم الألوان المشبعة على الرمادية، ويُحذف اللون القريب من لون سبقه. الأكثر انتشارًا أولًا.
+     */
+    public static function palette(string $bytes, int $max = 3): array
+    {
+        $img = @imagecreatefromstring($bytes);
+        if (! $img) {
+            return [];
+        }
+        [$w, $h] = [imagesx($img), imagesy($img)];
+        $step = max(1, (int) floor(max($w, $h) / 120));
+        $bins = [];
+        for ($y = 0; $y < $h; $y += $step) {
+            for ($x = 0; $x < $w; $x += $step) {
+                $c = imagecolorat($img, $x, $y);
+                $a = imageistruecolor($img) ? ($c >> 24) & 0x7F : imagecolorsforindex($img, $c)['alpha'];
+                if ($a > 100) {
+                    continue;
+                }
+                [$r, $g, $b] = imageistruecolor($img) ? [($c >> 16) & 0xFF, ($c >> 8) & 0xFF, $c & 0xFF] : array_values(array_slice(imagecolorsforindex($img, $c), 0, 3));
+                if (min($r, $g, $b) > 232) {
+                    continue;
+                }
+                $k = ($r >> 4) << 8 | ($g >> 4) << 4 | ($b >> 4);
+                $bins[$k] ??= [0, 0, 0, 0];
+                $bins[$k][0]++;
+                $bins[$k][1] += $r;
+                $bins[$k][2] += $g;
+                $bins[$k][3] += $b;
+            }
+        }
+        $colors = array_map(fn ($v) => [$v[0], (int) round($v[1] / $v[0]), (int) round($v[2] / $v[0]), (int) round($v[3] / $v[0])], array_values($bins));
+        // المشبع أولًا ثم الأكثر انتشارًا: الشعار الملوّن على خلفية رمادية يُقترح لونه لا خلفيته
+        usort($colors, fn ($a, $b) => [(max($b[1], $b[2], $b[3]) - min($b[1], $b[2], $b[3])) > 40, $b[0]] <=> [(max($a[1], $a[2], $a[3]) - min($a[1], $a[2], $a[3])) > 40, $a[0]]);
+        $total = array_sum(array_column($colors, 0)) ?: 1;
+        $out = [];
+        foreach ($colors as [$n, $r, $g, $b]) {
+            if ($n / $total < 0.01) {
+                continue;
+            }
+            foreach ($out as [$r2, $g2, $b2]) {
+                if (abs($r - $r2) + abs($g - $g2) + abs($b - $b2) < 90) {
+                    continue 2;
+                }
+            }
+            $out[] = [$r, $g, $b];
+            if (count($out) >= $max) {
+                break;
+            }
+        }
+
+        return array_map(fn ($c) => sprintf('#%02x%02x%02x', ...$c), $out);
+    }
+
     /** نسخة معكوسة (الأسود أبيض) مع إبقاء الشفافية، للشعار أحادي اللون على خلفية داكنة */
     public static function invert(string $bytes): ?string
     {

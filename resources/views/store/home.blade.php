@@ -27,7 +27,7 @@
                     $cta = filled($a['link']) ? (app()->isLocale('en') && filled($a['cta_en'] ?? null) ? $a['cta_en'] : ($a['cta'] ?? null)) : null;
                     $fg = $a['bg'] ? ($a['fg'] ?? \App\Support\CustomTheme::onColor($a['bg'])) : null;
                 @endphp
-                <div @class(['store-announce__bar flex min-h-10 items-center justify-center gap-3 px-10 py-2 text-center text-sm font-medium', 'bg-brand-600 text-on-brand' => ! $a['bg'], 'rounded-2xl' => $inset, 'mt-2' => $inset && $i && ! $rotate]) @if ($a['bg']) style="background:{{ $a['bg'] }};color:{{ $fg }}" @endif data-announce="{{ $i }}" @if ($rotate && $i) hidden @endif>
+                <div @class(['store-announce__bar flex min-h-10 items-center justify-center gap-3 px-10 py-2 text-center text-sm font-medium', 'bg-brand-600 text-on-brand' => ! $a['bg'] && $a['tone'] !== 'accent', 'bg-accent-600 text-on-accent' => ! $a['bg'] && $a['tone'] === 'accent', 'rounded-2xl' => $inset, 'mt-2' => $inset && $i && ! $rotate]) @if ($a['bg']) style="background:{{ $a['bg'] }};color:{{ $fg }}" @endif data-announce="{{ $i }}" @if ($rotate && $i) hidden @endif>
                     @if ($cta)
                         <span>{{ $text }}</span>
                         <a href="{{ $a['link'] }}" @class(['shrink-0 rounded-full px-3.5 py-1 text-xs font-bold', 'bg-white text-slate-900' => ! $a['bg']]) @if ($a['bg']) style="background:{{ $fg }};color:{{ $a['bg'] }}" @endif data-announce-cta>{{ $cta }}</a>

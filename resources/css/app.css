@@ -14,6 +14,13 @@
     --color-brand-600: #09090b;
     --color-brand-700: #27272a;
     --color-on-brand: #ffffff;
+    /* اللون الثانوي (TAS-2864): شارات الخصم والروابط البارزة وأقسام الصفحات في المتجر. يُبدَّل بهوية المنشأة (CustomTheme) */
+    --color-accent-50: #fdedf0;
+    --color-accent-100: #fadbe2;
+    --color-accent-500: #ea617f;
+    --color-accent-600: #e11d48;
+    --color-accent-700: #b9183b;
+    --color-on-accent: #ffffff;
     /* رمادي محايد بدل slate المائل للأزرق */
     --color-slate-50: #fafafa;
     --color-slate-100: #f4f4f5;
@@ -35,6 +42,12 @@
     --color-brand-600: #fafafa;
     --color-brand-700: #e4e4e7;
     --color-on-brand: #09090b;
+    --color-accent-50: #2a2327;
+    --color-accent-100: #3d2e33;
+    --color-accent-500: #b87a83;
+    --color-accent-600: #fda4af;
+    --color-accent-700: #fdb4bd;
+    --color-on-accent: #09090b;
 }
 
 /* عناصر الشبكة ما تتمدد بعرض جدول داخلها (الجدول يمرر داخل بطاقته على الجوال) */
@@ -307,6 +320,7 @@ html.density-compact main { padding-top: .5rem; }
     .tm-td:last-child { border-bottom: 0; }
     .tm-input { @apply min-w-0 flex-1 truncate rounded-lg px-2 py-1; background: var(--t-surface); color: var(--t-muted); border: 1px solid var(--t-border); }
     .tm-btn { @apply shrink-0 rounded-full px-3 py-1 font-semibold; background: var(--t-primary); color: var(--t-on-primary); }
+    .tm-accent { @apply shrink-0 rounded-full px-1.5 py-px text-[9px] font-bold; background: var(--t-secondary); color: var(--t-on-secondary); }
     .tm-ghost { @apply shrink-0 rounded-full px-3 py-1; border: 1px solid var(--t-border); }
 }
 
