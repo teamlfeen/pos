@@ -47,6 +47,13 @@
         $catNav = $store->designed()['catrow'];
         $topCats = $catNav['nav_top'] ? $navCats->where('parent', '')->sortByDesc('count')->take(4)->values() : collect();
         $curCat = request()->routeIs('store.products') ? (string) request('c') : null;
+        // التنقل بين الأقسام (TAS-2756): زر، أو شريط تحت الرأس، أو قائمة جانبية في صفحة الأقسام والبحث (وفي غيرها يبقى الزر)
+        $catMenu = $catNav['menu'];
+        $openCats = [];
+        for ($at = $curCat ? $navCats->firstWhere('cat', $curCat) : null; $at; $at = $at['parent'] !== '' ? $navCats->firstWhere('cat', $at['parent']) : null) {
+            $openCats[] = $at['cat'];
+        }
+        $showCatBtn = $navCats->isNotEmpty() && ($catMenu === 'button' || ($catMenu === 'sidebar' && ! request()->routeIs('store.products')));
         // مواقع الفروع على خريطة Google حين يُضبط مفتاحها من لوحة المنصة (TAS-2777)، وإلا روابط الاتجاهات
         $mapsOn = \App\Support\GoogleMaps::enabled();
         $bnav = $store->designed()['bottomnav'];
@@ -67,10 +74,10 @@
                 @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" @class(['logo-img h-10 w-auto max-w-28 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif
                 <span @class(['min-w-0 truncate text-lg font-extrabold tracking-tight sm:text-xl lg:max-w-[16rem]', 'max-lg:sr-only' => $logo]) data-store-title>{{ $store->title() }}</span>
             </a>
-            @if ($navCats->isNotEmpty() && $catNav['nav'] === 'start')@include('store.cats-nav')@endif
+            @if ($showCatBtn && $catNav['nav'] === 'start')@include('store.cats-nav')@endif
             {{-- البحث: أيقونة تفتح نافذة البحث السريع ( / أو Ctrl+K ) --}}
             <div class="ms-auto flex shrink-0 items-center gap-0.5">
-                @if ($navCats->isNotEmpty() && $catNav['nav'] === 'end')@include('store.cats-nav')@endif
+                @if ($showCatBtn && $catNav['nav'] === 'end')@include('store.cats-nav')@endif
                 @foreach ($topBar as $t)
                     <a href="{{ $t['href'] }}" @class(['store-top-link icon-btn shrink-0 gap-1.5 text-sm font-semibold', 'max-lg:hidden' => $t['devices'] === 'desktop', 'lg:hidden' => $t['devices'] === 'mobile']) @if (! $t['icon'] || ! $t['text']) aria-label="{{ $t['label'] }}" @endif title="{{ $t['label'] }}" @if ($t['external']) target="_blank" rel="noopener" @endif @if ($t['kind'] === 'orders' && ! $customer && $loginOn) data-login="{{ $t['href'] }}" @endif data-top-link="{{ $t['kind'] }}">@if ($t['icon'])@include('store.icon', ['icon' => $t['icon'], 'class' => 'h-5 w-5'])@endif @if (! $t['icon'] || $t['text'])<span @class(['max-w-36 truncate', 'max-lg:sr-only' => $t['icon']])>{{ $t['label'] }}</span>@endif</a>
                 @endforeach
@@ -121,6 +128,7 @@
                 </a>
             </div>
         </div>
+        @if ($catMenu === 'bar' && $navCats->isNotEmpty())@include('store.cats-bar')@endif
     </header>
     @if ($bnav['on'])@include('store.bottom-nav')@endif
 

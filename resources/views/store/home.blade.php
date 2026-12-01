@@ -39,7 +39,7 @@
                         @php
                             // مقاس البنر وشكله (TAS-2802): الارتفاع لكل شاشة بمتغيرين، و«تلقائي» = النسبة القديمة
                             $hero = $design['hero'];
-                            $heroH = fn ($screen) => $hero[$screen] === 'full' ? 'calc(100svh - 4rem'.($screen === 'mobile' ? ' - var(--bnav-h, 0px)' : '').')' : \App\Models\OnlineStore::heroPx($hero, $screen).'px';
+                            $heroH = fn ($screen) => $hero[$screen] === 'full' ? 'calc(100svh - 4rem'.($screen === 'mobile' ? ' - var(--bnav-h, 0px)' : ($design['catrow']['menu'] === 'bar' ? ' - 2.75rem - 1px' : '')).')' : \App\Models\OnlineStore::heroPx($hero, $screen).'px';
                             $heroImg = [
                                 $hero['mobile'] === 'auto' ? 'aspect-[16/9]' : 'h-[var(--hero-m)]',
                                 $hero['desktop'] === 'auto' ? 'sm:aspect-[21/8] sm:h-auto' : 'sm:aspect-auto sm:h-[var(--hero-d)]',

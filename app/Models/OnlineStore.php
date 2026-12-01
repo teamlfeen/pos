@@ -296,6 +296,19 @@ class OnlineStore extends Model
     /** مكان زر «الأقسام» في رأس المتجر (#81) */
     public const CAT_NAV = ['start' => 'بجانب الشعار', 'end' => 'في الطرف بجانب البحث', 'hidden' => 'مخفي'];
 
+    /** التنقل بين الأقسام على الشاشات الواسعة (TAS-2756): زر بقائمة منسدلة، أو شريط تحت الرأس يجمع الزائد في «المزيد»، أو قائمة جانبية في صفحات المنتجات */
+    public const CAT_MENUS = ['button' => 'زر «الأقسام» بقائمة منسدلة', 'bar' => 'شريط أقسام تحت الرأس', 'sidebar' => 'قائمة جانبية في صفحة الأقسام والبحث'];
+
+    /** صفحة الأقسام والبحث (TAS-2756): الترتيب الافتراضي، وعدد الأعمدة، وعدد المنتجات في الصفحة */
+    public const LIST_SORTS = ['name' => 'الاسم', 'new' => 'الأحدث', 'best' => 'الأكثر مبيعًا', 'price_asc' => 'السعر: من الأقل', 'price_desc' => 'السعر: من الأعلى'];
+
+    public const LIST_COLS = [3, 4, 5, 6];
+
+    public const LIST_PER_PAGE = [12, 24, 36, 48];
+
+    /** الفلاتر التي يظهرها التاجر في صفحة الأقسام والبحث */
+    public const LIST_FILTERS = ['price' => 'السعر', 'brand' => 'الماركة', 'stock' => 'التوفر', 'options' => 'خيارات المنتج (اللون، المقاس…)'];
+
     /** التذييل (TAS-2785): حسابات التواصل الاجتماعي، وشعارات الدفع، وأنواع الروابط */
     public const SOCIALS = ['instagram' => 'إنستغرام', 'x' => 'إكس', 'tiktok' => 'تيك توك', 'snapchat' => 'سناب شات', 'youtube' => 'يوتيوب', 'facebook' => 'فيسبوك', 'linkedin' => 'لينكدإن'];
 
@@ -380,6 +393,7 @@ class OnlineStore extends Model
             'footer' => $this->footerDesign((array) ($d['footer'] ?? [])),
             'bottomnav' => $this->bottomNav((array) ($d['bottomnav'] ?? [])),
             'checkout' => $this->checkoutDesign((array) ($d['checkout'] ?? [])),
+            'listing' => self::listingDesign((array) ($d['listing'] ?? [])),
             'icons' => self::iconSet((array) ($d['icons'] ?? [])),
             'toplinks' => array_values(array_filter(array_map(fn ($l) => self::topLink((array) $l), (array) ($d['toplinks'] ?? [])))),
         ];
@@ -428,6 +442,21 @@ class OnlineStore extends Model
     }
 
     /** صفحة إتمام الطلب: الافتراضي عمودان والملخص بعد الخطوات، وخطوة بعد خطوة، والملاحظات وشارات الثقة ظاهرة */
+    /** صفحة الأقسام والبحث بعد التطبيع (TAS-2756) */
+    public static function listingDesign(array $l): array
+    {
+        $filters = (array) ($l['filters'] ?? []);
+
+        return [
+            'sort' => isset(self::LIST_SORTS[$l['sort'] ?? '']) ? $l['sort'] : 'name',
+            'cols' => in_array((int) ($l['cols'] ?? 0), self::LIST_COLS, true) ? (int) $l['cols'] : 5,
+            'cols_mobile' => (int) ($l['cols_mobile'] ?? 2) === 1 ? 1 : 2,
+            'per_page' => in_array((int) ($l['per_page'] ?? 0), self::LIST_PER_PAGE, true) ? (int) $l['per_page'] : 24,
+            'filters' => collect(self::LIST_FILTERS)->map(fn ($_, $k) => (bool) ($filters[$k] ?? true))->all(),
+            'subcats' => (bool) ($l['subcats'] ?? true), // شريط الأقسام الفرعية أعلى الصفحة
+        ];
+    }
+
     private function checkoutDesign(array $c): array
     {
         $text = fn ($k) => filled($c[$k] ?? null) ? trim((string) $c[$k]) : null;
@@ -569,6 +598,7 @@ class OnlineStore extends Model
             'subs' => (bool) ($c['subs'] ?? false), // الأقسام الفرعية أيضًا، لا الرئيسية فقط
             'nav' => isset(self::CAT_NAV[$c['nav'] ?? '']) ? $c['nav'] : 'start',
             'nav_top' => (bool) ($c['nav_top'] ?? true), // أكثر الأقسام منتجات بجانب الزر على الشاشات الواسعة
+            'menu' => isset(self::CAT_MENUS[$c['menu'] ?? '']) ? $c['menu'] : 'button',
             'items' => array_values(array_filter(array_map(fn ($i) => ['cat' => (string) ($i['cat'] ?? ''), 'image' => $i['image'] ?? null, 'on' => (bool) ($i['on'] ?? true)], (array) ($c['items'] ?? [])), fn ($i) => $i['cat'] !== '')),
         ];
     }

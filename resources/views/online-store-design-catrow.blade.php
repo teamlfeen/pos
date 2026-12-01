@@ -63,14 +63,39 @@
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="catrow_subs" value="0"><input type="checkbox" name="catrow_subs" value="1" @checked($row['subs'])> {{ __('الأقسام الفرعية أيضًا، لا الرئيسية فقط') }}</label>
 
         <div class="border-t border-slate-200 pt-4 dark:border-slate-700">
-            <h2 class="text-base font-bold">{{ __('زر «الأقسام» في رأس المتجر') }}</h2>
-            <p class="mt-1 text-xs text-slate-500">{{ __('قائمة الأقسام تحت بعضها بصورها، والسهم يفتح الأقسام الفرعية، وفي أسفلها «بحث متقدم». على الجوال تبقى في القائمة الجانبية.') }}</p>
+            <h2 class="text-base font-bold">{{ __('التنقل بين الأقسام') }}</h2>
+            <p class="mt-1 text-xs text-slate-500">{{ __('كيف يتنقل الزائر بين الأقسام على الشاشات الواسعة. على الجوال تبقى الأقسام في القائمة الجانبية.') }}</p>
         </div>
-        <div>
-            <label class="label" for="cr-nav">{{ __('المكان') }}</label>
-            <select id="cr-nav" name="catrow_nav" class="input">@foreach (\App\Models\OnlineStore::CAT_NAV as $k => $label)<option value="{{ $k }}" @selected($row['nav'] === $k)>{{ __($label) }}</option>@endforeach</select>
+        <fieldset>
+            <legend class="sr-only">{{ __('طريقة التنقل') }}</legend>
+            <div class="grid gap-2 sm:grid-cols-3" data-cr-menus>
+                @foreach (\App\Models\OnlineStore::CAT_MENUS as $k => $label)
+                    <label class="cursor-pointer rounded-xl border border-slate-200 p-2 text-center text-xs has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
+                        <input type="radio" name="catrow_menu" value="{{ $k }}" class="sr-only" @checked($row['menu'] === $k) data-cr-menu>
+                        {{-- رسم مصغر لكل طريقة --}}
+                        <span class="mb-1.5 block h-14 overflow-hidden rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-700 dark:bg-slate-800" aria-hidden="true">
+                            <span class="flex h-2.5 items-center gap-0.5 rounded bg-white px-1 dark:bg-slate-900"><span class="h-1 w-3 rounded bg-slate-400"></span>@if ($k === 'button')<span class="h-1.5 w-4 rounded bg-slate-800 dark:bg-slate-200"></span>@endif</span>
+                            @if ($k === 'bar')<span class="mt-0.5 flex h-2 items-center gap-0.5 px-0.5">@for ($i = 0; $i < 4; $i++)<span class="h-1 w-2.5 rounded bg-slate-500"></span>@endfor<span class="ms-auto h-1 w-2 rounded bg-slate-800 dark:bg-slate-200"></span></span>@endif
+                            <span class="mt-1 flex gap-1">
+                                @if ($k === 'sidebar')<span class="w-1/4 space-y-0.5">@for ($i = 0; $i < 4; $i++)<span class="block h-1 rounded bg-slate-500"></span>@endfor</span>@endif
+                                <span class="grid flex-1 grid-cols-3 gap-0.5">@for ($i = 0; $i < 6; $i++)<span class="h-3 rounded-sm bg-slate-300 dark:bg-slate-600"></span>@endfor</span>
+                            </span>
+                        </span>
+                        {{ __($label) }}
+                    </label>
+                @endforeach
+            </div>
+        </fieldset>
+        <p class="text-xs text-slate-500" data-cr-menu-hint="bar" @if ($row['menu'] !== 'bar') hidden @endif>{{ __('الأقسام الرئيسية بالترتيب في شريط تحت الرأس، وكل قسم يفتح فروعه وفروعها. ما لا يتسع له الشريط ينتقل إلى «المزيد».') }}</p>
+        <p class="text-xs text-slate-500" data-cr-menu-hint="sidebar" @if ($row['menu'] !== 'sidebar') hidden @endif>{{ __('شجرة الأقسام بجانب المنتجات وفوق الفلاتر في صفحة الأقسام والبحث، والقسم المفتوح ومساره مفتوحان. وفي الصفحات الأخرى يبقى زر «الأقسام».') }}</p>
+        <div class="space-y-4" data-cr-btn @if ($row['menu'] === 'bar') hidden @endif>
+            <div>
+                <label class="label" for="cr-nav">{{ __('مكان زر «الأقسام»') }}</label>
+                <select id="cr-nav" name="catrow_nav" class="input">@foreach (\App\Models\OnlineStore::CAT_NAV as $k => $label)<option value="{{ $k }}" @selected($row['nav'] === $k)>{{ __($label) }}</option>@endforeach</select>
+                <p class="mt-1 text-xs text-slate-500">{{ __('قائمة الأقسام تحت بعضها بصورها، والسهم يفتح الأقسام الفرعية، وفي أسفلها «بحث متقدم».') }}</p>
+            </div>
+            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="catrow_nav_top" value="0"><input type="checkbox" name="catrow_nav_top" value="1" @checked($row['nav_top'])> {{ __('أكثر الأقسام منتجات بجانب الزر (الشاشات الواسعة)') }}</label>
         </div>
-        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="catrow_nav_top" value="0"><input type="checkbox" name="catrow_nav_top" value="1" @checked($row['nav_top'])> {{ __('أكثر الأقسام منتجات بجانب الزر (الشاشات الواسعة)') }}</label>
 
         <details class="rounded-xl border border-slate-200 text-sm dark:border-slate-700" data-cr-css-help>
             <summary class="cursor-pointer px-3 py-2 font-semibold">{{ __('أسماء الأصناف للـ CSS المخصص') }}</summary>
@@ -79,7 +104,7 @@
                 <pre dir="ltr" class="overflow-x-auto rounded-lg bg-slate-100 p-2 text-[11px] dark:bg-slate-800">.store-cats-btn { background: #fde68a; }
 .store-cat-card .store-cat-name { font-weight: 800; }</pre>
                 <dl dir="ltr" class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-                    @foreach (['store-cats' => 'زر «الأقسام» واختصاراته في الرأس', 'store-cats-btn' => 'زر «الأقسام» نفسه', 'store-cats-top' => 'اختصارات الأقسام بجانب الزر', 'store-cats-menu' => 'القائمة المنسدلة (وقائمة الجوال)', 'store-cat-panel' => 'مستوى واحد من الأقسام في القائمة', 'store-cat-item' => 'سطر قسم في القائمة', 'store-cat-img' => 'صورة القسم (في كل مكان)', 'store-cat-name' => 'اسم القسم', 'store-cat-count' => 'عدد المنتجات', 'store-cat-search-btn' => 'زر «بحث متقدم»', 'store-cat-search' => 'نافذة البحث المتقدم', 'store-cats-section[data-layout]' => 'قسم «الأقسام» في الرئيسية وقالبه (row وgrid وoverlay وchips)', 'store-cat-card' => 'بطاقة قسم في الرئيسية وصفحة القسم', 'store-subcats' => 'الأقسام الفرعية أعلى صفحة القسم'] as $cls => $what)
+                    @foreach (['store-cats' => 'زر «الأقسام» واختصاراته في الرأس', 'store-cats-btn' => 'زر «الأقسام» نفسه', 'store-cats-top' => 'اختصارات الأقسام بجانب الزر', 'store-cats-menu' => 'القائمة المنسدلة (وقائمة الجوال)', 'store-cat-panel' => 'مستوى واحد من الأقسام في القائمة', 'store-cat-item' => 'سطر قسم في القائمة', 'store-cat-img' => 'صورة القسم (في كل مكان)', 'store-cat-name' => 'اسم القسم', 'store-cat-count' => 'عدد المنتجات', 'store-cat-search-btn' => 'زر «بحث متقدم»', 'store-cat-search' => 'نافذة البحث المتقدم', 'store-cats-section[data-layout]' => 'قسم «الأقسام» في الرئيسية وقالبه (row وgrid وoverlay وchips)', 'store-cat-card' => 'بطاقة قسم في الرئيسية وصفحة القسم', 'store-subcats' => 'الأقسام الفرعية أعلى صفحة القسم', 'store-cats-bar' => 'شريط الأقسام تحت الرأس', 'store-bar-item' => 'قسم في الشريط (و«المزيد»)', 'store-bar-panel' => 'قائمة فروع القسم في الشريط', 'store-side-cats' => 'شجرة الأقسام في القائمة الجانبية', 'store-tree-item' => 'سطر قسم في الشجرة', 'store-filters' => 'الفلاتر (الجانب ولوحة الجوال)', 'store-filter-chip' => 'خيار متغير في الفلاتر'] as $cls => $what)
                         <dt><code>.{{ $cls }}</code></dt><dd dir="auto" class="text-slate-500">{{ __($what) }}</dd>
                     @endforeach
                 </dl>
@@ -125,6 +150,10 @@
         const list = document.getElementById('catRow');
         const shapes = @json($shapeClass);
         const color = document.querySelector('[data-cr-color]'), swatch = document.querySelector('[data-cr-swatch]');
+        document.querySelectorAll('[data-cr-menu]').forEach(r => r.addEventListener('change', () => {
+            document.querySelector('[data-cr-btn]').hidden = r.value === 'bar';
+            document.querySelectorAll('[data-cr-menu-hint]').forEach(h => { h.hidden = h.dataset.crMenuHint !== r.value; });
+        }));
         document.querySelectorAll('[data-cr-tone]').forEach(r => r.addEventListener('change', () => { color.hidden = r.value !== 'custom'; }));
         color?.addEventListener('input', () => { swatch.style.backgroundColor = color.value; });
         document.querySelectorAll('[data-cr-shape]').forEach(r => r.addEventListener('change', () => document.querySelectorAll('[data-cr-thumb]').forEach(t => { Object.values(shapes).forEach(c => t.classList.remove(c)); t.classList.add(shapes[r.value]); })));

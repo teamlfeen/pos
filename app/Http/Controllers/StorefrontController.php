@@ -70,30 +70,98 @@ class StorefrontController extends Controller
         ]);
     }
 
-    /** كل الأصناف: بحث وتصنيف وترتيب، 24 في الصفحة */
+    /**
+     * صفحة الأقسام والبحث: بحث وتصنيف، وفلاتر (السعر، والماركة، والتوفر، وخيارات المتغيرات) وترتيب (TAS-2756).
+     * أعداد كل فلتر من نتائج القسم والبحث قبل الفلاتر، فلا يختفي خيار حين يُختار غيره.
+     */
     public function products(Request $request, string $slug): View
     {
         $store = $this->store($slug);
         $products = $this->catalog($store);
+        $listing = $store->designed()['listing'];
         $q = mb_strtolower(trim((string) $request->query('q')));
         $cat = (string) $request->query('c');
-        $tiles = $this->tiles($products)
+        $base = $this->tiles($products)
             ->when($cat !== '', fn ($c) => $c->filter(fn ($t) => in_array($cat, $t['cats'], true))) // التصنيف وكل فروعه
             ->when($q !== '', fn ($c) => $c->filter(fn ($t) => str_contains(mb_strtolower($t['name'].' '.$t['search']), $q)));
-        $sort = in_array($request->query('sort'), ['new', 'price_asc', 'price_desc'], true) ? $request->query('sort') : 'name';
+
+        $facets = $this->facets($base, $listing['filters']);
+        $chosen = $this->chosenFilters($request, $facets);
+        $tiles = $base
+            ->when($chosen['min'] !== null, fn ($c) => $c->filter(fn ($t) => $t['price_max'] >= $chosen['min']))
+            ->when($chosen['max'] !== null, fn ($c) => $c->filter(fn ($t) => $t['price'] <= $chosen['max']))
+            ->when($chosen['brands'], fn ($c) => $c->filter(fn ($t) => in_array($t['brand'], $chosen['brands'], true)))
+            ->when($chosen['stock'], fn ($c) => $c->filter(fn ($t) => $t['stock'] === null || $t['stock'] > 0))
+            ->when($chosen['options'], fn ($c) => $c->filter(fn ($t) => collect($chosen['options'])->every(fn ($vals, $name) => array_intersect($vals, $t['opts'][$name] ?? []))));
+
+        $sort = isset(OnlineStore::LIST_SORTS[$request->query('sort')]) ? $request->query('sort') : $listing['sort'];
+        $rank = $sort === 'best' ? array_flip($this->bestSellers($store)) : [];
         $tiles = match ($sort) {
             'new' => $tiles->sortByDesc('created'),
             'price_asc' => $tiles->sortBy('price'),
             'price_desc' => $tiles->sortByDesc('price'),
+            'best' => $tiles->sortBy(fn ($t) => [min(array_map(fn ($id) => $rank[$id] ?? PHP_INT_MAX, $t['ids'])), $t['name']]),
             default => $tiles->sortBy('name'),
         };
-        $page = new LengthAwarePaginator($tiles->values()->forPage(max(1, $request->integer('page', 1)), 24), $tiles->count(), 24, max(1, $request->integer('page', 1)), ['path' => $request->url(), 'query' => $request->query()]);
+        $per = $listing['per_page'];
+        $page = new LengthAwarePaginator($tiles->values()->forPage(max(1, $request->integer('page', 1)), $per), $tiles->count(), $per, max(1, $request->integer('page', 1)), ['path' => $request->url(), 'query' => $request->query()]);
 
         // مسار التنقل من الجذر إلى التصنيف المختار (TAS-2798)
         $category = $cat !== '' ? Category::where(['establishment_id' => $store->establishment_id, 'public_id' => $cat])->first() : null;
         $trail = $category ? CategoryTree::breadcrumb($category)->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label()]) : collect();
 
-        return view('store.products', $this->shared($store, $products) + ['page' => $page, 'q' => $request->query('q'), 'cat' => $cat, 'sort' => $sort, 'trail' => $trail]);
+        return view('store.products', $this->shared($store, $products) + ['page' => $page, 'q' => $request->query('q'), 'cat' => $cat, 'sort' => $sort, 'trail' => $trail,
+            'listing' => $listing, 'facets' => $facets, 'chosen' => $chosen, 'chosenCount' => $this->chosenCount($chosen)]);
+    }
+
+    /** خيارات الفلاتر وأعدادها من البطاقات: مدى السعر، والماركات، والمتوفر، وقيم كل خيار متغيرات له قيمتان فأكثر */
+    private function facets(Collection $tiles, array $on): array
+    {
+        $options = [];
+        foreach ($tiles as $t) {
+            foreach ($t['opts'] as $name => $vals) {
+                foreach ($vals as $v) {
+                    $options[$name][$v] = ($options[$name][$v] ?? 0) + 1;
+                }
+            }
+        }
+
+        return [
+            'price' => $on['price'] && $tiles->isNotEmpty() && $tiles->min('price') < $tiles->max('price_max') ? ['min' => (float) floor($tiles->min('price')), 'max' => (float) ceil($tiles->max('price_max'))] : null,
+            'brands' => $on['brand'] ? $tiles->pluck('brand')->filter()->countBy()->sortKeys(SORT_NATURAL | SORT_FLAG_CASE)->all() : [],
+            'stock' => $on['stock'] && $tiles->contains(fn ($t) => $t['stock'] === 0) ? $tiles->filter(fn ($t) => $t['stock'] === null || $t['stock'] > 0)->count() : null,
+            'options' => $on['options'] ? collect($options)->filter(fn ($vals) => count($vals) > 1)->map(function ($vals) {
+                uksort($vals, 'strnatcasecmp');
+
+                return $vals;
+            })->all() : [],
+        ];
+    }
+
+    /** الفلاتر المختارة من الرابط، والقيم التي ليست في الخيارات تُهمل */
+    private function chosenFilters(Request $request, array $facets): array
+    {
+        $num = fn ($v) => is_numeric($v) && $v >= 0 ? (float) $v : null;
+        $options = [];
+        foreach ((array) $request->query('o', []) as $name => $vals) {
+            $vals = array_values(array_intersect(array_map('strval', (array) $vals), array_map('strval', array_keys($facets['options'][$name] ?? []))));
+            if ($vals) {
+                $options[$name] = $vals;
+            }
+        }
+
+        return [
+            'min' => $facets['price'] ? $num($request->query('min')) : null,
+            'max' => $facets['price'] ? $num($request->query('max')) : null,
+            'brands' => array_values(array_intersect(array_map('strval', (array) $request->query('brand', [])), array_map('strval', array_keys($facets['brands'])))),
+            'stock' => $facets['stock'] !== null && $request->boolean('stock'),
+            'options' => $options,
+        ];
+    }
+
+    private function chosenCount(array $chosen): int
+    {
+        return ($chosen['min'] !== null || $chosen['max'] !== null ? 1 : 0) + count($chosen['brands']) + (int) $chosen['stock'] + collect($chosen['options'])->sum(fn ($v) => count($v));
     }
 
     /** صفحة المنتج: المعرض والسعر والخيارات والكمية والوصف والمواصفات والتوفر في الفروع وأصناف مشابهة */
@@ -582,6 +650,7 @@ class StorefrontController extends Controller
                 'category' => $p->category?->label() ?? __('أخرى'), 'cat' => $p->category?->public_id ?? '', 'cats' => $chain->pluck('public_id')->all(),
                 'crumbs' => $chain->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label()])->values()->all(), 'brand' => $p->brand?->name, 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
                 'created' => ($p->parent ?? $p)->created_at?->timestamp ?? 0, 'desc' => $p->parent_id ? null : $p->descriptionLabel(),
+                'vals' => $p->parent_id ? array_filter(array_map('strval', (array) $p->variant_values), 'strlen') : [], // قيم المتغير لفلتر الخيارات
                 'stock' => $stock, // null = خدمة بدون مخزون
                 'digital' => $p->isDigital(),
                 // خيار إجباري (مقاس، نوع تغليف…) يُختار من صفحة المنتج، فلا يُضاف من البطاقة مباشرة
@@ -628,6 +697,8 @@ class StorefrontController extends Controller
                 'stock' => $stock, 'options' => $first['parent_id'] ? $g->count() : 0, 'add' => $first['parent_id'] || $first['choose'] ? null : $first['id'],
                 'cat' => $first['cat'], 'cats' => $first['cats'], 'category' => $first['category'], 'brand' => $first['brand'], 'created' => $first['created'],
                 'search' => $g->pluck('name')->join(' ').' '.$first['brand'],
+                // قيم الخيارات في متغيرات البطاقة: {اللون: [أسود، أبيض]، المقاس: [42، 43]}
+                'opts' => $g->flatMap(fn ($p) => collect($p['vals'] ?? [])->map(fn ($v, $k) => [$k, $v])->values())->groupBy(0)->map(fn ($r) => $r->pluck(1)->unique()->values()->all())->all(),
             ];
         })->values();
     }

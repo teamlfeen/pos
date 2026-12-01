@@ -301,7 +301,7 @@ class OnlineOrderController extends Controller
             ->sortBy(fn ($c) => ($i = $saved->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
 
         return view('online-store-design', ['store' => $store, 'design' => $design, 'cats' => $cats, 'pages' => $store->pages()->get(),
-            'tab' => in_array($request->query('tab'), ['home', 'categories', 'footer', 'nav', 'checkout', 'icons', 'pages'], true) ? $request->query('tab') : 'home',
+            'tab' => in_array($request->query('tab'), ['home', 'categories', 'listing', 'footer', 'nav', 'checkout', 'icons', 'pages'], true) ? $request->query('tab') : 'home',
             'branches' => Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']),
             'products' => $products->map(fn ($p) => ['id' => $p->id, 'pid' => $p->public_id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])]);
     }
@@ -383,12 +383,14 @@ class OnlineOrderController extends Controller
             'bottomnav' => $request->has('bnav_form') ? $this->bottomNavFrom($data['bnav'] ?? []) : ($store->design['bottomnav'] ?? null),
             // صفحة إتمام الطلب (TAS-2789)
             'checkout' => $request->has('co_form') ? $this->checkoutFrom($data['co'] ?? []) : ($store->design['checkout'] ?? null),
+            // صفحة الأقسام والبحث (TAS-2756)
+            'listing' => $request->has('ls_form') ? $this->listingFrom($data['ls'] ?? []) : ($store->design['listing'] ?? null),
             // أيقونات الرأس وعناصر الشريط العلوي (TAS-2790)
             'icons' => $request->has('icons_form') ? OnlineStore::iconSet($data['icons'] ?? []) : ($store->design['icons'] ?? null),
             'toplinks' => $request->has('icons_form') ? $this->topLinksFrom($data['toplinks'] ?? []) : ($store->design['toplinks'] ?? []),
         ]]);
 
-        return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer', 'nav', 'checkout', 'icons'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
+        return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer', 'nav', 'checkout', 'icons', 'listing'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
     }
 
     private function heroRules(): array
@@ -464,6 +466,16 @@ class OnlineOrderController extends Controller
             'catrow_subs' => ['nullable', 'boolean'],
             'catrow_nav' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_NAV))],
             'catrow_nav_top' => ['nullable', 'boolean'],
+            'catrow_menu' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_MENUS))],
+            // صفحة الأقسام والبحث (TAS-2756)
+            'ls' => ['nullable', 'array'],
+            'ls.sort' => ['nullable', Rule::in(array_keys(OnlineStore::LIST_SORTS))],
+            'ls.cols' => ['nullable', Rule::in(OnlineStore::LIST_COLS)],
+            'ls.cols_mobile' => ['nullable', Rule::in([1, 2])],
+            'ls.per_page' => ['nullable', Rule::in(OnlineStore::LIST_PER_PAGE)],
+            'ls.filters' => ['nullable', 'array'],
+            'ls.filters.*' => ['nullable', 'boolean'],
+            'ls.subcats' => ['nullable', 'boolean'],
             'catrow' => ['nullable', 'array', 'max:200'],
             'catrow.*.cat' => ['required', 'string', 'max:40'],
             'catrow.*.on' => ['nullable', 'boolean'],
@@ -524,10 +536,19 @@ class OnlineOrderController extends Controller
         return ['shape' => $data['catrow_shape'] ?? 'circle', 'size' => $data['catrow_size'] ?? 'md', 'count' => (bool) ($data['catrow_count'] ?? false),
             'arrows' => (bool) ($data['catrow_arrows'] ?? false), 'layout' => $data['catrow_layout'] ?? 'row', 'tone' => $data['catrow_tone'] ?? 'plain',
             'color' => strtolower($data['catrow_color'] ?? '#f1f5f9'), 'subs' => (bool) ($data['catrow_subs'] ?? false), 'nav' => $data['catrow_nav'] ?? 'start',
-            'nav_top' => (bool) ($data['catrow_nav_top'] ?? false), 'items' => array_values($items)];
+            'nav_top' => (bool) ($data['catrow_nav_top'] ?? false), 'menu' => $data['catrow_menu'] ?? 'button', 'items' => array_values($items)];
     }
 
     /** التذييل كما يحفظ: الروابط الخارجية https فقط، والمجموعة بلا روابط ولا عنوان تسقط */
+    /** صفحة الأقسام والبحث كما تُحفظ: الفلتر أو الشريط غير المؤشر عليه متوقف */
+    private function listingFrom(array $ls): array
+    {
+        $ls['filters'] = array_map('boolval', (array) ($ls['filters'] ?? [])) + array_map(fn () => false, OnlineStore::LIST_FILTERS);
+        $ls['subcats'] ??= false;
+
+        return OnlineStore::listingDesign($ls);
+    }
+
     private function bottomNavRules(): array
     {
         return [

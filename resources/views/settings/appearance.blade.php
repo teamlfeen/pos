@@ -11,6 +11,7 @@
     ]);
     $val = fn ($mode, $key) => old("$mode.$key", $theme[$mode][$key]);
     $main = $surface === 'main';
+    $storeMenu ??= null;
     $tabLabels = ['main' => __('لوحة التحكم ونقطة البيع')] + array_map(fn ($s) => __($s[0]), $T::SURFACES);
     $q = $main ? [] : ['surface' => $surface];
     $mode = old('mode', $surfaceMode);
@@ -150,11 +151,25 @@
                         {{-- ألوان من متغيرات --t-* يضبطها السكربت من رموز الوضع، فتظهر المعاينتان معًا مهما كان وضع الصفحة --}}
                         <div data-preview="{{ $mode }}" class="theme-mock" role="img" aria-label="{{ __('معاينة :mode', ['mode' => $modeLabel]) }}">
                             @if (! $main)
-                                <div class="tm-top"><span class="font-semibold">{{ auth()->user()->establishment->displayBrand() }}</span><span class="tm-pill">{{ $modeLabel }}</span></div>
-                                <div class="space-y-2 p-2.5">
+                                <div class="tm-top"><span class="font-semibold">{{ auth()->user()->establishment->displayBrand() }}</span>@if ($storeMenu === 'button')<span class="tm-ghost">{{ __('الأقسام') }} ▾</span>@endif<span class="tm-pill">{{ $modeLabel }}</span></div>
+                                @if ($storeMenu === 'bar')
+                                    {{-- شريط الأقسام تحت الرأس، والزائد في «المزيد» (TAS-2756) --}}
+                                    <div class="tm-top !py-1 text-[10px]" data-pv-menu="bar"><span>{{ __('الإلكترونيات') }}</span><span>{{ __('الأغذية') }}</span><span>{{ __('الأزياء') }}</span><span class="tm-muted">{{ __('المزيد') }} ▾</span></div>
+                                @endif
+                                <div @class(['p-2.5', 'flex gap-2' => $storeMenu === 'sidebar', 'space-y-2' => $storeMenu !== 'sidebar'])>
+                                    @if ($storeMenu === 'sidebar')
+                                        <div class="tm-side !w-1/4 shrink-0 rounded" data-pv-menu="sidebar">
+                                            <div class="tm-nav tm-nav-on">{{ __('الإلكترونيات') }}</div>
+                                            <div class="tm-nav">{{ __('الأغذية') }}</div>
+                                            <div class="tm-nav tm-muted-side">{{ __('الأزياء') }}</div>
+                                        </div>
+                                    @endif
+                                    <div class="min-w-0 flex-1 space-y-2">
+                                    @if ($storeMenu === null || $storeMenu === 'button')
                                     <div class="flex gap-1.5">
                                         <span class="tm-btn">{{ __('الكل') }}</span><span class="tm-ghost">{{ $surface === 'menu' ? __('المشروبات') : __('العروض') }}</span><span class="tm-ghost">{{ $surface === 'menu' ? __('الحلويات') : __('الأكثر طلبًا') }}</span>
                                     </div>
+                                    @endif
                                     <div class="grid grid-cols-2 gap-2">
                                         @foreach ($surface === 'menu' ? [[__('قهوة عربية'), '12.00'], [__('كيكة التمر'), '18.50']] : [[__('تمر سكري'), '35.00'], [__('قهوة مختصة'), '48.00']] as [$pName, $pPrice])
                                             <div class="tm-card">
@@ -167,6 +182,7 @@
                                     <div class="flex items-center gap-1.5">
                                         <span class="tm-input">{{ $surface === 'menu' ? __('ملاحظة للمطبخ') : __('رقم الجوال') }}</span>
                                         <span class="tm-btn">{{ $surface === 'menu' ? __('إرسال الطلب') : __('إتمام الطلب') }}</span>
+                                    </div>
                                     </div>
                                 </div>
                             @else

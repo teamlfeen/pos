@@ -34,6 +34,8 @@ class AppearanceController extends Controller
             'customized' => $surface === 'main' ? ! empty($est->settings['theme']) : $mode !== 'same',
             'surface' => $surface, 'surfaceMode' => $mode,
             'surfaces' => CustomTheme::surfaces($est), 'openUrl' => $this->openUrl($est, $surface),
+            // معاينة المتجر تعكس طريقة التنقل بين الأقسام من «تصميم المتجر» (TAS-2756)
+            'storeMenu' => $surface === 'store' ? (OnlineStore::query()->where('establishment_id', $est->id)->where('is_active', true)->orderBy('id')->first()?->designed()['catrow']['menu'] ?? 'button') : null,
             'dashboardTheme' => CustomTheme::settings($est), 'defaultTheme' => CustomTheme::clean([]),
         ]);
     }
