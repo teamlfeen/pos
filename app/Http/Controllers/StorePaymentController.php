@@ -54,10 +54,10 @@ class StorePaymentController extends Controller
             try {
                 $p = $this->payments->checkout($p, $request->ip());
             } catch (PaymentLinkException $e) {
-                return redirect(StoreDomain::route('store.pay', $order->public_token))->with('error', $e->getMessage());
+                return redirect(self::choosePage($order))->with('error', $e->getMessage());
             }
         } elseif ($p->link_expires_at?->isPast()) {
-            return redirect(StoreDomain::route('store.pay', $order->public_token))->with('error', __('انتهت صلاحية رابط الدفع.'));
+            return redirect(self::choosePage($order))->with('error', __('انتهت صلاحية رابط الدفع.'));
         }
 
         return $this->payView($order, $p);
@@ -70,7 +70,7 @@ class StorePaymentController extends Controller
         try {
             $p = $this->payments->checkout($p, $request->ip());
         } catch (PaymentLinkException $e) {
-            return redirect(StoreDomain::route('store.pay', $p->order->public_token))->with('error', $e->getMessage());
+            return redirect(self::choosePage($p->order))->with('error', $e->getMessage());
         }
 
         return $p->redirect_url ? redirect()->away($p->redirect_url) : redirect(StoreDomain::route('store.link', $token));
@@ -95,6 +95,7 @@ class StorePaymentController extends Controller
             'cur' => Currency::symbol($store->establishment->currency),
             'methods' => $this->payments->methods($store), 'tree' => $this->payments->methodTree($store),
             'brands' => in_array('card', $this->payments->methods($store), true) ? $this->payments->cardBrands($store) : [],
+            'choose' => self::choosePage($order), 'lfeen' => (bool) self::lfeenToken($order),
             'payment' => $payment, 'widget' => $card ? $gateway->widgetUrl($payment->checkout_id) : null,
             'widgetBrands' => $card ? HyperPay::BRANDS[$payment->method] ?? 'VISA MASTER' : null,
             'resultUrl' => $card ? ($payment->link_token ? StoreDomain::route('store.link.result', $payment->link_token) : StoreDomain::route('store.pay.result', [$order->public_token, $payment->public_id])) : null,
@@ -147,6 +148,16 @@ class StorePaymentController extends Controller
 
     private function finish(OnlineOrder $order, OnlinePayment $p): RedirectResponse
     {
+        // دافع LFEEN Pay يعود إلى صفحته، لا إلى صفحة طلب المرسل (TAS-2824)
+        if ($lp = self::lfeenToken($order)) {
+            $to = redirect(StoreDomain::route('store.lfeen', $lp));
+
+            return match ($p->status) {
+                'paid' => $to->with('status', __('تم الدفع، شكرًا لك. وصل الطلب إلى المتجر.')),
+                'pending' => $to->with('status', __('الدفع قيد التأكيد. يصل الطلب إلى المتجر فور تأكيده.')),
+                default => $to->with('error', ($p->provider === 'hyperpay' ? HyperPay::message($p->result_code) : null) ?? __('لم تكتمل عملية الدفع.')),
+            };
+        }
         if ($p->status === 'paid') {
             return redirect(StoreDomain::route('store.track', $order->public_token))->with('status', __('تم الدفع، ووصل طلبك إلى المتجر.'));
         }
@@ -205,6 +216,18 @@ class StorePaymentController extends Controller
         $url = BnplSimulator::decide($id, $request->boolean('approve')) ?? abort(404);
 
         return redirect()->away($url);
+    }
+
+    /** رمز رابط LFEEN Pay الذي بدأ منه هذا المتصفح دفع الطلب، أو null */
+    private static function lfeenToken(OnlineOrder $order): ?string
+    {
+        return session('lfeen_pay.'.$order->id);
+    }
+
+    /** صفحة اختيار الطريقة: صفحة الدافع لـ LFEEN Pay، وإلا صفحة دفع الطلب */
+    private static function choosePage(OnlineOrder $order): string
+    {
+        return ($lp = self::lfeenToken($order)) ? StoreDomain::route('store.lfeen', $lp) : StoreDomain::route('store.pay', $order->public_token);
     }
 
     private function order(string $token): OnlineOrder

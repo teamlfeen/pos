@@ -239,4 +239,47 @@
             document.querySelectorAll('#dlg-pay [name=mode]').forEach(r => r.addEventListener('change', () => payUi(r.form)));
         </script>
     @endif
+    @if (in_array(\App\Services\LfeenPay::ADDON, $enabled, true))
+        {{-- LFEEN Pay (TAS-2824): الطرق المسموحة في الرابط وصلاحيته، ومن يرسله --}}
+        @php
+            $lp = \App\Services\LfeenPay::settings($store);
+            $lpLive = app(\App\Services\LfeenPay::class)->methods($store);
+            $lpNames = ['card' => __('البطاقات البنكية'), 'tabby' => __('تابي'), 'tamara' => __('تمارا')];
+        @endphp
+        <section class="mt-6 scroll-mt-20" id="lfeen-pay" data-lfeen-settings>
+            <div class="mb-3 flex flex-wrap items-center gap-2">
+                <h2 class="text-lg font-bold" dir="ltr">LFEEN Pay</h2>
+                <span class="text-sm text-slate-500">{{ __('رابط دفع جاهز للطلب يدفعه شخص آخر. يُنشأ من صفحة الطلب لديك، ومن صفحة طلب العميل إن سمحت.') }}</span>
+                <button type="button" class="btn btn-primary ms-auto" onclick="openForm('dlg-lfeen', {{ json_encode(['methods' => $lp['methods'], 'hours' => $lp['hours'], 'customer' => $lp['customer']]) }}, '{{ route('online-stores.lfeen-pay.update', $store) }}')">{{ __('إعداد') }}</button>
+            </div>
+            <div class="card grid gap-4 text-sm sm:grid-cols-3">
+                <div><div class="text-xs text-slate-500">{{ __('طرق الدفع في الرابط') }}</div>
+                    <div class="mt-1 flex flex-wrap gap-1.5">
+                        @foreach ($lp['methods'] as $m)
+                            <span @class(['badge', 'badge-good' => in_array($m, $lpLive, true)]) data-lp-method="{{ $m }}">{{ $lpNames[$m] }}@unless (in_array($m, $lpLive, true)) · {{ __('غير مفعّلة') }}@endunless</span>
+                        @endforeach
+                    </div>
+                </div>
+                <div><div class="text-xs text-slate-500">{{ __('صلاحية الرابط') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::hoursLabel($lp['hours']) }}</div></div>
+                <div><div class="text-xs text-slate-500">{{ __('يرسله العميل من طلبه') }}</div><div class="mt-1 font-semibold">{{ $lp['customer'] ? __('نعم') : __('لا، من المتجر فقط') }}</div></div>
+            </div>
+            @unless ($lpLive)
+                <p class="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200" data-lp-off>{{ __('لا تظهر LFEEN Pay حتى تكون طريقة واحدة على الأقل منها مفعّلة وجاهزة في «الدفع الإلكتروني» أعلاه.') }}</p>
+            @endunless
+        </section>
+        <x-form-dialog id="dlg-lfeen" label="LFEEN Pay" :action="route('online-stores.lfeen-pay.update', $store)">
+            <fieldset class="sm:col-span-2"><legend class="label">{{ __('طرق الدفع المسموحة في الرابط') }}</legend>
+                <div class="grid gap-2 sm:grid-cols-3">
+                    @foreach (['card' => [__('البطاقات البنكية'), ['mada', 'visa', 'mastercard', 'applepay']], 'tabby' => [__('تابي'), ['tabby']], 'tamara' => [__('تمارا'), ['tamara']]] as $m => [$label, $icons])
+                        <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700"><input type="checkbox" name="methods[]" value="{{ $m }}" class="mt-1">
+                            <span class="min-w-0"><b>{{ $label }}</b><span class="block text-xs text-slate-500">{{ $m === 'card' ? __('ادفع الآن') : __('اشترِ الآن وادفع لاحقًا') }}</span><span class="mt-1.5 flex flex-wrap gap-1">@include('store.pay-icons', ['only' => $icons])</span></span></label>
+                    @endforeach
+                </div>
+            </fieldset>
+            <div><label class="label" for="lp-hours">{{ __('صلاحية الرابط') }}</label>
+                <select id="lp-hours" name="hours" class="input" required>@foreach (\App\Services\LfeenPay::HOURS as $h)<option value="{{ $h }}">{{ \App\Services\LfeenPay::hoursLabel($h) }}</option>@endforeach</select></div>
+            <label class="flex items-center gap-2 self-end text-sm"><input type="hidden" name="customer" value="0"><input type="checkbox" name="customer" value="1"> {{ __('يرسله العميل من صفحة طلبه') }}</label>
+            <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يبقى الطلب بانتظار الدفع حتى تنتهي صلاحية الرابط، ولا يصلك قبل الدفع. ويظهر للدافع من الطرق المختارة ما هو مفعّل في متجرك فقط.') }}</p>
+        </x-form-dialog>
+    @endif
 </x-layouts.app>

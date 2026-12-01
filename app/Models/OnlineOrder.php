@@ -152,6 +152,10 @@ class OnlineOrder extends Model
     /** طريقة الدفع للعرض: عند الاستلام، أو الإلكترونية (البطاقات البنكية، تابي، تمارا) */
     public function paymentLabel(): string
     {
+        if ($this->payment_method === 'lfeen_pay') {
+            return 'LFEEN Pay';
+        }
+
         return $this->payment_method ? __(\App\Services\StorePayments::METHODS[$this->payment_method][0] ?? $this->payment_method) : __('الدفع عند الاستلام');
     }
 
@@ -179,6 +183,12 @@ class OnlineOrder extends Model
     public function processor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'processed_by');
+    }
+
+    /** روابط LFEEN Pay للطلب (TAS-2824) */
+    public function payRequests(): HasMany
+    {
+        return $this->hasMany(PayRequest::class);
     }
 
     public function items(): HasMany

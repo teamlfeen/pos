@@ -24,6 +24,7 @@
         'card' => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>',
         'cash' => '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>',
         'split' => '<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6 5"/>',
+        'share' => '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
         'lock' => '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
         'shield' => '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
         'return' => '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
@@ -184,6 +185,9 @@
                                     <label class="ff co-option flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" data-pay="{{ $bnpl }}"><input type="radio" name="payment" value="{{ $bnpl }}" class="sr-only"><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['split'], 'h-6 w-6 text-slate-500') !!}<span class="min-w-40 flex-1"><b>{{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} <span data-inst="{{ $n }}" class="tabular-nums"></span></span></span>@include('store.pay-icons', ['only' => [$bnpl]])</label>
                                 @endif
                             @endforeach
+                            @if ($lfeenPay)
+                                <label class="ff co-option flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm" data-pay="lfeen_pay"><input type="radio" name="payment" value="lfeen_pay" class="sr-only"><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['share'], 'h-6 w-6 text-slate-500') !!}<span class="min-w-40 flex-1"><b>{{ __('يدفع عني شخص آخر') }}</b> <span class="text-xs font-bold" dir="ltr">LFEEN Pay</span><span class="block text-xs text-slate-500">{{ __('نجهّز لك رابط دفع للطلب ترسله لقريب أو صديق، ويصل طلبك إلى المتجر فور الدفع.') }}</span></span></label>
+                            @endif
                             <label class="ff co-option flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm" data-pay="on_delivery"><input type="radio" name="payment" value="on_delivery" class="sr-only" @checked(! in_array('card', $payMethods, true))><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['cash'], 'h-6 w-6 text-slate-500') !!}<span><b>{{ __('الدفع عند الاستلام') }}</b><span class="block text-xs text-slate-500">{{ __('نقدًا أو بالشبكة (مدى والبطاقات) عند الاستلام') }}</span></span></label>
                         </div>
                     </div>
@@ -474,7 +478,7 @@ const CO = (() => {
 
     document.querySelectorAll('[name=fulfilment]').forEach(r => r.addEventListener('change', () => { syncFulfilment(); refresh(); }));
     // الدفع الإلكتروني: الزر يصير «الانتقال إلى الدفع» (TAS-2771)
-    const sendLabel = () => document.querySelector('[name=payment]:checked')?.value === 'on_delivery' ? __('تأكيد الطلب') : __('الانتقال إلى الدفع');
+    const sendLabel = () => ({on_delivery: __('تأكيد الطلب'), lfeen_pay: __('أنشئ رابط الدفع')})[document.querySelector('[name=payment]:checked')?.value] || __('الانتقال إلى الدفع');
     document.querySelectorAll('[name=payment]').forEach(r => r.addEventListener('change', () => { $('sendBtn').textContent = sendLabel(); steps(); }));
     $('sendBtn').textContent = sendLabel();
     $('c-zone')?.addEventListener('change', () => { zoneInfo(); refresh(); });

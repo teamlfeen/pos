@@ -6,6 +6,7 @@ use App\Models\OnlineStore;
 use App\Models\PaymentCard;
 use App\Models\ShippingCarrier;
 use App\Payments\HyperPay;
+use App\Services\LfeenPay;
 use App\Services\StoreApproval;
 use App\Services\StorePayments;
 use App\Shipping\Carriers;
@@ -143,6 +144,21 @@ class StoreAddonController extends Controller
         $store->update(['payment_settings' => [$method => $new] + (array) ($store->payment_settings ?? [])]);
 
         return redirect()->route('online-stores.addons', $store)->with('status', __('تم حفظ إعداد «:name».', ['name' => __(StorePayments::METHODS[$method][0])]));
+    }
+
+    /** إعداد LFEEN Pay (TAS-2824): الطرق المسموحة في الرابط، وصلاحيته، وإرسال العميل له من طلبه */
+    public function saveLfeenPay(Request $request, OnlineStore $store): RedirectResponse
+    {
+        $this->own($request, $store);
+        $data = $request->validate([
+            'methods' => ['required', 'array', 'min:1'],
+            'methods.*' => [Rule::in(LfeenPay::METHODS)],
+            'hours' => ['required', 'integer', Rule::in(LfeenPay::HOURS)],
+        ], ['methods.required' => __('اختر طريقة دفع واحدة على الأقل.')]);
+        $store->update(['payment_settings' => ['lfeen_pay' => ['methods' => array_values(array_unique($data['methods'])), 'hours' => (int) $data['hours'], 'customer' => $request->boolean('customer')]]
+            + (array) ($store->payment_settings ?? [])]);
+
+        return redirect()->to(route('online-stores.addons', $store).'#lfeen-pay')->with('status', __('تم حفظ إعداد «:name».', ['name' => 'LFEEN Pay']));
     }
 
     /** طلب اعتماد المنصة للدفع الإلكتروني بحسابها (TAS-2774) */

@@ -72,9 +72,9 @@ class OnlineOrderService
             }
         }
         $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).')]);
-        // الدفع الإلكتروني (TAS-2771): الطلب ينتظر الدفع ولا يصل التاجر حتى يتأكد
-        $pay = in_array($data['payment'] ?? null, array_keys(StorePayments::METHODS), true) ? $data['payment'] : null;
-        if ($pay && ! in_array($pay, app(StorePayments::class)->methods($store), true)) {
+        // الدفع الإلكتروني (TAS-2771): الطلب ينتظر الدفع ولا يصل التاجر حتى يتأكد. وLFEEN Pay (TAS-2824): يدفعه شخص آخر من رابط يرسله العميل
+        $pay = in_array($data['payment'] ?? null, [...array_keys(StorePayments::METHODS), 'lfeen_pay'], true) ? $data['payment'] : null;
+        if ($pay && ! ($pay === 'lfeen_pay' ? app(LfeenPay::class)->forCustomers($store) : in_array($pay, app(StorePayments::class)->methods($store), true))) {
             throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
         }
 
@@ -437,6 +437,7 @@ class OnlineOrderService
             $o->cancel_reason = $reason;
             $o->cancelled_by = $user ? 'store' : 'customer';
             $o->cancelled_at = now();
+            LfeenPay::closed($o);
         });
         // المدفوع إلكترونيًا يُسترد آليًا من المزود (TAS-2771)؛ إن تعذّر يبقى ظاهرًا للتاجر ليسترده يدويًا
         if ($order->paid_online && $order->online_payment_id && ! app(StorePayments::class)->refundOrder($order, 'إلغاء الطلب '.$order->number.': '.$reason)) {

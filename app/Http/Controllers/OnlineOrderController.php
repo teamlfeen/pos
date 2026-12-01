@@ -81,6 +81,9 @@ class OnlineOrderController extends Controller
             'registers' => CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'public_id', 'name']),
             'trackQr' => Barcode::qrDataUri(StoreDomain::route('store.track', $order->public_token), 140),
             'sources' => $this->service->sourceOptions($order),
+            // LFEEN Pay (TAS-2824): روابط الدفع للطلب وحالتها
+            'payRequests' => $order->payRequests()->with('user:id,name')->latest('id')->get(),
+            'lfeenOn' => $order->status === 'pending_payment' && app(\App\Services\LfeenPay::class)->on($order->store),
         ]);
     }
 

@@ -75,6 +75,7 @@ use App\Http\Controllers\StockCountController;
 use App\Http\Controllers\StockOrderController;
 use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StoreAccountController;
+use App\Http\Controllers\LfeenPayController;
 use App\Http\Controllers\StoreAddonController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StoreIntegrationController;
@@ -314,6 +315,13 @@ Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
         Route::post('/', 'linkStart')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('.start');
         Route::get('/result', 'linkResult')->name('.result');
     });
+    // LFEEN Pay (TAS-2824): صفحة الدافع، وإرسال الرابط وإلغاؤه من صفحة الطلب
+    Route::prefix('lp/{token}')->where(['token' => '[A-Za-z0-9_-]{43}'])->controller(LfeenPayController::class)->name('store.lfeen')->group(function () {
+        Route::get('/', 'show');
+        Route::post('/', 'start')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('.start');
+    });
+    Route::post('/o/{token}/lfeen-pay', [LfeenPayController::class, 'send'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.lfeen.send');
+    Route::post('/o/{token}/lfeen-pay/cancel', [LfeenPayController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.lfeen.cancel');
     Route::get('/o/sim/{id}', [StorePaymentController::class, 'simulate'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.simulate');
     Route::post('/o/sim/{id}', [StorePaymentController::class, 'decide'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.decide');
 });
@@ -527,6 +535,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/{order}/invoice', 'invoice')->wherePublicId('order')->name('invoice');
         Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'assign', 'deliver', 'cancel', 'relocate', 'ship', 'track'])->name('action');
         Route::get('/{order}/shipping-label', 'label')->wherePublicId('order')->name('shipping-label');
+        Route::post('/{order}/lfeen-pay', [LfeenPayController::class, 'merchantSend'])->wherePublicId('order')->name('lfeen-pay');
+        Route::post('/{order}/lfeen-pay/{payRequest}/cancel', [LfeenPayController::class, 'merchantCancel'])->wherePublicId('order')->whereNumber('payRequest')->name('lfeen-pay.cancel');
         Route::get('/drivers', 'drivers')->name('drivers');
         Route::post('/drivers/{driver}/settle', 'settle')->wherePublicId('driver')->middleware('can:manage-cash')->name('drivers.settle');
     });
@@ -1022,6 +1032,7 @@ Route::middleware('auth')->group(function () {
             Route::delete('/carriers/{carrier}', 'deleteCarrier')->name('carriers.destroy');
             Route::put('/payments/{method}', 'savePayment')->whereIn('method', ['card', 'tabby', 'tamara'])->name('payments.update');
             Route::post('/payments/approval', 'requestApproval')->name('payments.approval');
+            Route::put('/lfeen-pay', 'saveLfeenPay')->name('lfeen-pay.update');
         });
         Route::get('/loyalty', [LoyaltyController::class, 'index'])->name('loyalty.index');
         Route::put('/loyalty', [LoyaltyController::class, 'update'])->name('loyalty.update');

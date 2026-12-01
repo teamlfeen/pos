@@ -88,6 +88,49 @@
         </section>
 
         <aside class="space-y-4">
+            @if ($lfeenOn || $payRequests->isNotEmpty())
+                @php
+                    $lpOpen = $payRequests->first(fn ($r) => $r->state() === 'open');
+                    $lpUrl = $lpOpen ? \App\Support\StoreDomain::route('store.lfeen', $lpOpen->token) : null;
+                    $lpText = $lpOpen ? __('مرحبًا، رابط دفع طلب :number من :store بمبلغ :amount: :url', ['number' => $order->number, 'store' => $order->store->name, 'amount' => $f($order->total), 'url' => $lpUrl]) : null;
+                @endphp
+                <div class="card space-y-3 text-sm print:hidden scroll-mt-20" id="lfeen-pay" data-lfeen-merchant>
+                    <div class="flex items-center gap-2"><span class="font-bold" dir="ltr">LFEEN Pay</span>@if ($lpOpen)<span class="{{ $lpOpen->tone() }}">{{ $lpOpen->stateLabel() }}</span>@endif</div>
+                    @if ($lpOpen)
+                        <div class="flex gap-2">
+                            <input class="input min-w-0 flex-1 font-mono text-xs" dir="ltr" readonly value="{{ $lpUrl }}" aria-label="{{ __('رابط الدفع') }}" onfocus="this.select()" data-lp-url>
+                            <button type="button" class="btn btn-ghost shrink-0" onclick="navigator.clipboard?.writeText(@js($lpUrl)).then(() => toast(@js(__('نُسخ رابط الدفع.')), 'success'))">{{ __('نسخ') }}</button>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <a class="btn btn-primary" target="_blank" rel="noopener" href="https://wa.me/{{ $wa }}?text={{ rawurlencode($lpText) }}">{{ __('واتساب العميل') }}</a>
+                            <a class="btn btn-ghost border border-slate-300 dark:border-slate-700" target="_blank" rel="noopener" href="https://wa.me/?text={{ rawurlencode($lpText) }}">{{ __('واتساب لشخص آخر') }}</a>
+                        </div>
+                    @elseif ($lfeenOn)
+                        <p class="text-slate-500">{{ __('أنشئ رابط دفع جاهزًا لهذا الطلب، وأرسله للعميل أو لمن سيدفع عنه. يصلك الطلب فور الدفع.') }}</p>
+                        <form method="POST" action="{{ route('online-orders.lfeen-pay', $order) }}" class="space-y-2">@csrf
+                            <label class="sr-only" for="lp-msg">{{ __('رسالة للدافع (اختياري)') }}</label>
+                            <textarea id="lp-msg" name="message" rows="2" maxlength="300" class="input" placeholder="{{ __('رسالة للدافع (اختياري)') }}"></textarea>
+                            <button class="btn btn-primary w-full" data-lp-create>{{ __('أنشئ رابط الدفع') }}</button>
+                        </form>
+                    @endif
+                    @if ($payRequests->isNotEmpty())
+                        <ul class="divide-y divide-slate-100 text-xs dark:divide-slate-800" data-lp-history>
+                            @foreach ($payRequests as $r)
+                                <li class="flex flex-wrap items-center gap-2 py-2">
+                                    <span class="{{ $r->tone() }}">{{ $r->stateLabel() }}</span>
+                                    <span class="text-slate-500">{{ $r->source === 'merchant' ? __('من المتجر').($r->user ? ' · '.$r->user->name : '') : __('من العميل') }}</span>
+                                    <span class="ms-auto tabular-nums text-slate-500" dir="ltr">{{ $r->created_at->timezone($tz)->format('m-d H:i') }}</span>
+                                    @if ($r->state() === 'open')
+                                        <form method="POST" action="{{ route('online-orders.lfeen-pay.cancel', [$order, $r->id]) }}" class="w-full text-end" onsubmit="return confirm(@js(__('إلغاء رابط الدفع؟ لن يعمل بعد ذلك.')))">@csrf
+                                            <button class="underline">{{ __('إلغاء الرابط') }}</button>
+                                        </form>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </div>
+            @endif
             <div class="card space-y-2 text-sm">
                 <div class="font-bold">{{ __('العميل') }}</div>
                 <div>{{ $order->customer_name }}@if ($order->party) · <a href="{{ route('parties.show', $order->party) }}" class="underline">{{ __('الملف') }}</a>@endif</div>

@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\OnlineOrder;
+use App\Models\PayRequest;
+use App\Payments\GatewayException;
+use App\Payments\HyperPay;
+use App\Services\LfeenPay;
+use App\Services\StorePayments;
+use App\Support\Currency;
+use App\Support\StoreDomain;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+/**
+ * LFEEN Pay (TAS-2824): صفحة الدافع العامة /lp/{token} (الطلب بصوره وإجماليه وطرق الدفع المسموحة، بلا تسجيل دخول)،
+ * وإنشاء الرابط وإلغاؤه من صفحة طلب العميل ومن صفحة الطلب لدى المتجر.
+ */
+class LfeenPayController extends Controller
+{
+    public function __construct(private readonly LfeenPay $lfeen) {}
+
+    public function show(string $token): View
+    {
+        $req = LfeenPay::byToken($token) ?? abort(404);
+        if (! $req->opened_at) {
+            $req->forceFill(['opened_at' => now()])->save();
+        }
+        $order = $req->order;
+        $store = $order->store;
+        $open = $req->state() === 'open';
+
+        return view('store.lfeen-pay', [
+            'req' => $req, 'order' => $order, 'store' => $store, 'est' => $store->establishment,
+            'cur' => Currency::symbol($store->establishment->currency),
+            'tree' => $open ? $this->lfeen->tree($store) : [],
+            'closed' => $open ? null : $this->lfeen->closedMessage($req),
+        ]);
+    }
+
+    /** الدافع يختار الطريقة: البطاقة إلى رابط الدفع الموحّد، وتابي وتمارا إلى صفحة المزود */
+    public function start(Request $request, string $token): RedirectResponse
+    {
+        $req = LfeenPay::byToken($token) ?? abort(404);
+        $data = $request->validate(['method' => ['required', Rule::in(LfeenPay::METHODS)], 'brand' => ['nullable', Rule::in(array_keys(HyperPay::BRANDS))]]);
+        try {
+            $p = $this->lfeen->start($req, $data['method'], $data['brand'] ?? null, $request->ip());
+        } catch (ValidationException $e) {
+            return redirect(StoreDomain::route('store.lfeen', $token))->with('error', collect($e->errors())->flatten()->first());
+        } catch (GatewayException) {
+            return redirect(StoreDomain::route('store.lfeen', $token))->with('error', __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.'));
+        }
+        // نتيجة الدفع تعود إلى صفحة الدافع لا إلى صفحة طلب المرسل
+        session()->put('lfeen_pay.'.$req->online_order_id, $token);
+        Log::info('LFEEN Pay: payer started', ['request' => $req->id, 'method' => $p->method]);
+
+        return $p->provider === 'hyperpay' ? redirect(StoreDomain::route('store.link', $p->link_token)) : redirect()->away($p->redirect_url);
+    }
+
+    /** العميل يرسل رابط الدفع من صفحة طلبه */
+    public function send(Request $request, string $token): RedirectResponse
+    {
+        $order = OnlineOrder::with('store')->where('public_token', $token)->firstOrFail();
+        $data = $request->validate(['message' => ['nullable', 'string', 'max:300']]);
+        try {
+            $this->lfeen->create($order, 'customer', null, $data['message'] ?? null);
+        } catch (ValidationException $e) {
+            return redirect(StoreDomain::route('store.track', $token))->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        return redirect(StoreDomain::route('store.track', $token).'#lfeen-pay')->with('status', __('رابط الدفع جاهز. أرسله لمن سيدفع عنك.'));
+    }
+
+    /** العميل يلغي رابطه (يبقى الطلب بانتظار الدفع ليدفعه بنفسه أو يرسل رابطًا جديدًا) */
+    public function cancel(string $token): RedirectResponse
+    {
+        $order = OnlineOrder::where('public_token', $token)->firstOrFail();
+        if ($req = LfeenPay::openFor($order)) {
+            $this->lfeen->cancel($req);
+        }
+
+        return redirect(StoreDomain::route('store.track', $token).'#lfeen-pay')->with('status', __('أُلغي رابط الدفع.'));
+    }
+
+    /** المتجر ينشئ الرابط من صفحة الطلب */
+    public function merchantSend(Request $request, OnlineOrder $order): RedirectResponse
+    {
+        $this->authorizeOrder($request, $order);
+        $data = $request->validate(['message' => ['nullable', 'string', 'max:300']]);
+        try {
+            $this->lfeen->create($order, 'merchant', $request->user(), $data['message'] ?? null);
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        return redirect()->to(route('online-orders.show', $order).'#lfeen-pay')->with('status', __('رابط الدفع جاهز. أرسله للعميل أو لمن سيدفع عنه.'));
+    }
+
+    public function merchantCancel(Request $request, OnlineOrder $order, PayRequest $payRequest): RedirectResponse
+    {
+        $this->authorizeOrder($request, $order);
+        abort_unless($payRequest->online_order_id === $order->id, 404);
+        $this->lfeen->cancel($payRequest);
+
+        return redirect()->to(route('online-orders.show', $order).'#lfeen-pay')->with('status', __('أُلغي رابط الدفع.'));
+    }
+
+    private function authorizeOrder(Request $request, OnlineOrder $order): void
+    {
+        $u = $request->user();
+        abort_unless($u->can('sell') && $order->establishment_id === $u->establishment_id && $u->canAccessBranch($order->branch_id), 403);
+    }
+
+    /** صلاحية الرابط للعرض بتوقيت المنشأة */
+    public static function expiresText(PayRequest $req): string
+    {
+        return $req->expires_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i');
+    }
+}

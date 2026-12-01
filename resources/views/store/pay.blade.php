@@ -77,7 +77,7 @@
                 <form action="{{ $resultUrl }}" class="paymentWidgets" data-brands="{{ $widgetBrands }}"></form>
                 <p class="mt-4 text-xs text-slate-500">{{ __('تُدخل بيانات البطاقة في نموذج الدفع الآمن مباشرة، ولا تصل إلى المتجر ولا تُحفظ.') }}</p>
             </section>
-            @if (count($methods) > 1)<a href="{{ StoreDomain::route('store.pay', $order->public_token) }}" class="btn btn-ghost w-full border border-slate-300 dark:border-slate-700">{{ __('طريقة دفع أخرى') }}</a>@endif
+            @if (count($methods) > 1 || $lfeen)<a href="{{ $choose }}" class="btn btn-ghost w-full border border-slate-300 dark:border-slate-700">{{ __('طريقة دفع أخرى') }}</a>@endif
         @elseif ($payment)
             {{-- رابط تابي أو تمارا: متابعة إلى صفحة المزود --}}
             <section class="card space-y-3" data-bnpl-link>
@@ -87,7 +87,7 @@
                     <button class="btn btn-primary w-full">{{ __('المتابعة إلى :name', ['name' => __(\App\Services\StorePayments::METHODS[$payment->method][0])]) }}</button>
                 </form>
             </section>
-            @if (count($methods) > 1)<a href="{{ StoreDomain::route('store.pay', $order->public_token) }}" class="btn btn-ghost w-full border border-slate-300 dark:border-slate-700">{{ __('طريقة دفع أخرى') }}</a>@endif
+            @if (count($methods) > 1 || $lfeen)<a href="{{ $choose }}" class="btn btn-ghost w-full border border-slate-300 dark:border-slate-700">{{ __('طريقة دفع أخرى') }}</a>@endif
         @else
             <section class="card" data-pay-methods>
                 <h1 class="mb-3 font-bold">{{ __('اختر طريقة الدفع') }}</h1>
@@ -127,9 +127,11 @@
             </div>
         </details>
 
-        <form method="POST" action="{{ route('store.cancel', $order->public_token) }}" class="text-center" onsubmit="return confirm(@js(__('إلغاء الطلب؟')))">@csrf
-            <button class="text-xs text-slate-500 underline">{{ __('إلغاء الطلب') }}</button>
-        </form>
+        @unless ($lfeen)
+            <form method="POST" action="{{ route('store.cancel', $order->public_token) }}" class="text-center" onsubmit="return confirm(@js(__('إلغاء الطلب؟')))">@csrf
+                <button class="text-xs text-slate-500 underline">{{ __('إلغاء الطلب') }}</button>
+            </form>
+        @endunless
     </div>
     <style>
         .wpwl-form { max-width: none; margin: 0; }

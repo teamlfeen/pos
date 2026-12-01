@@ -57,6 +57,9 @@
                     @elseif ($order->status === 'unpaid')<p class="mt-3 text-sm text-slate-500">{{ __('انتهت مهلة الدفع فأُغلق الطلب. يمكنك الطلب من جديد.') }}</p>
                     @elseif ($order->status === 'cancelled')<p class="mt-3 text-sm text-rose-600">{{ __('أُلغي الطلب') }} — {{ $order->cancel_reason }}</p>
                     @else<p class="mt-3 text-sm text-slate-500">{{ __('شكرًا لك! تم التسليم.') }}</p>@endif
+                @if ($payRequest || $lfeenOn)
+                    @include('store.lfeen-pay-share')
+                @endif
                 @if (! in_array($order->status, ['cancelled', ...OnlineOrder::UNPAID], true))
                     <ol class="mt-6 grid gap-3 sm:gap-0" style="grid-template-columns: repeat({{ count($steps) }}, minmax(0, 1fr))" data-steps>
                         @foreach ($steps as $n => [$key, $label, $at])

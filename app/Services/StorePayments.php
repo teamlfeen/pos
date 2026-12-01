@@ -383,6 +383,7 @@ class StorePayments
                 return $p;
             }
             // «لم يكتمل الدفع» ثم وصلت الدفعة متأخرة: يعود الطلب جديدًا ويُراجع المخزون عند قبوله كباقي الطلبات
+            LfeenPay::paid($order);
             $order->update(['status' => 'new', 'paid_online' => true, 'online_payment_id' => $p->id, 'payment_method' => $p->provider === 'hyperpay' ? 'card' : $p->provider, 'cancelled_at' => null, 'cancel_reason' => null, 'cancelled_by' => null]);
             // المنتجات الرقمية تُسلَّم فور تأكيد الدفع (TAS-2775)
             app(DigitalGoods::class)->deliverOrder($order);
@@ -505,7 +506,10 @@ class StorePayments
     public function reconcile(): int
     {
         $n = 0;
-        OnlineOrder::with('store')->where('status', 'pending_payment')->where('created_at', '<=', now()->subMinutes(self::EXPIRE_MINUTES))->orderBy('id')->limit(200)
+        // طلب له رابط LFEEN Pay صالح ينتظر دافعه حتى تنتهي صلاحية الرابط (TAS-2824)
+        OnlineOrder::with('store')->where('status', 'pending_payment')->where('created_at', '<=', now()->subMinutes(self::EXPIRE_MINUTES))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('pay_requests')->whereColumn('pay_requests.online_order_id', 'online_orders.id')->where('pay_requests.status', 'open')->where('pay_requests.expires_at', '>', now()))
+            ->orderBy('id')->limit(200)
             ->each(function (OnlineOrder $order) use (&$n) {
                 $n++;
                 foreach (OnlinePayment::where('online_order_id', $order->id)->whereIn('status', ['initiated', 'pending'])->get() as $p) {
@@ -520,6 +524,7 @@ class StorePayments
                     if ($o->status === 'pending_payment') {
                         Promotions::release($o->items()->pluck('promotion_id')->all());
                         $o->update(['status' => 'unpaid', 'cancelled_at' => now(), 'cancel_reason' => 'لم يكتمل الدفع', 'cancelled_by' => 'customer']);
+                        LfeenPay::closed($o);
                     }
                 });
             });

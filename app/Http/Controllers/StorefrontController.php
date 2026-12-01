@@ -23,6 +23,7 @@ use App\Services\StoreCarts;
 use App\Services\StoreAddresses;
 use App\Services\StoreCustomers;
 use App\Services\StoreFavorites;
+use App\Services\LfeenPay;
 use App\Services\StorePayments;
 use App\Services\Tax;
 use App\Support\Addons;
@@ -354,6 +355,7 @@ class StorefrontController extends Controller
             'carriers' => $store->carriers(),
             'ownDelivery' => $store->ownDelivery(),
             'payMethods' => app(StorePayments::class)->methods($store),
+            'lfeenPay' => app(LfeenPay::class)->forCustomers($store),
             'cardBrands' => app(StorePayments::class)->cardBrands($store),
         ]);
     }
@@ -585,7 +587,7 @@ class StorefrontController extends Controller
             'split' => ['nullable', 'boolean'],
             'address_id' => ['nullable', 'string', 'max:30'],
             'addr' => ['nullable', 'array'],
-            'payment' => ['nullable', 'in:on_delivery,'.implode(',', array_keys(StorePayments::METHODS))],
+            'payment' => ['nullable', 'in:on_delivery,lfeen_pay,'.implode(',', array_keys(StorePayments::METHODS))],
             'brand' => ['nullable', 'in:'.implode(',', array_keys(HyperPay::BRANDS))],
         ] + ($request->filled('addr') && $request->input('fulfilment') === 'delivery' ? StoreAddresses::rules('addr.') : []),
             ['consent.accepted' => __('وافق على استخدام بياناتك لتنفيذ الطلب.')] + StoreAddresses::messages('addr.'), StoreAddresses::attributes('addr.'));
@@ -602,6 +604,12 @@ class StorefrontController extends Controller
         StoreCarts::converted($store, $customer, $order);
         if ($order->status !== 'pending_payment') {
             return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.track', $order->public_token)], 201);
+        }
+        // LFEEN Pay (TAS-2824): الرابط جاهز في صفحة الطلب للمشاركة
+        if ($order->payment_method === 'lfeen_pay') {
+            app(LfeenPay::class)->create($order, 'customer');
+
+            return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.track', $order->public_token).'#lfeen-pay', 'lfeen_pay' => true], 201);
         }
         // الدفع الإلكتروني (TAS-2771): تابي وتمارا إلى صفحتهما مباشرة، والبطاقة إلى نموذجها، والفشل إلى صفحة الدفع لاختيار طريقة أخرى
         try {
@@ -622,6 +630,8 @@ class StorefrontController extends Controller
 
         // داخل تصميم المتجر (TAS-2783): رأسه وأقسامه، والمنتجات بصورها
         return view('store.track', $this->shared($order->store, null) + ['order' => $order, 'payment' => $order->online_payment_id ? OnlinePayment::find($order->online_payment_id) : null,
+            // LFEEN Pay (TAS-2824): آخر رابط للطلب وحالته، وإمكان إرساله
+            'payRequest' => $order->payRequests()->latest('id')->first(), 'lfeenOn' => $order->status === 'pending_payment' && app(LfeenPay::class)->forCustomers($order->store),
             'qr' => Barcode::qrDataUri(StoreDomain::route('store.track', $token), 160)]);
     }
 

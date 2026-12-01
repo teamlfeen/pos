@@ -1,0 +1,175 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\OnlineOrder;
+use App\Models\OnlinePayment;
+use App\Models\OnlineStore;
+use App\Models\PayRequest;
+use App\Models\User;
+use App\Support\Addons;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * LFEEN Pay (TAS-2824): رابط دفع جاهز لطلب ينتظر الدفع، يرسله العميل أو المتجر لمن يدفع عنه (قريب أو صديق).
+ * الدافع يرى الطلب بصوره وإجماليه ويدفع بلا تسجيل دخول، بالطرق التي يسمح بها التاجر فقط، مرة واحدة.
+ * الدفع نفسه رابط /pay/{token} الموحّد (StorePayments::start)، والطلب يبقى بانتظار الدفع ما دام الرابط صالحًا.
+ */
+class LfeenPay
+{
+    public const ADDON = 'store_lfeen_pay';
+
+    /** طرق الدفع التي يختار منها التاجر لروابط LFEEN Pay */
+    public const METHODS = ['card', 'tabby', 'tamara'];
+
+    /** صلاحية الرابط بالساعات (يختارها التاجر) */
+    public const HOURS = [1, 6, 24, 48, 72];
+
+    public const DEFAULTS = ['methods' => self::METHODS, 'hours' => 24, 'customer' => true];
+
+    public function __construct(private readonly StorePayments $payments) {}
+
+    /** مدة الصلاحية للعرض */
+    public static function hoursLabel(int $h): string
+    {
+        return match (true) {
+            $h === 1 => __('ساعة واحدة'),
+            $h <= 10 => __(':n ساعات', ['n' => $h]),
+            default => __(':n ساعة', ['n' => $h]),
+        };
+    }
+
+    /** إعداد المتجر: methods (المسموح بها)، وhours (الصلاحية)، وcustomer (يرسله العميل من طلبه) */
+    public static function settings(OnlineStore $store): array
+    {
+        $s = (array) (((array) ($store->payment_settings ?? []))['lfeen_pay'] ?? []) + self::DEFAULTS;
+        $s['methods'] = array_values(array_intersect(self::METHODS, (array) $s['methods']));
+        $s['hours'] = in_array((int) $s['hours'], self::HOURS, true) ? (int) $s['hours'] : self::DEFAULTS['hours'];
+        $s['customer'] = (bool) $s['customer'];
+
+        return $s;
+    }
+
+    /** الطرق المتاحة الآن في روابط المتجر: ما يسمح به التاجر من الطرق الجاهزة فعلًا @return list<string> */
+    public function methods(OnlineStore $store): array
+    {
+        if (! Addons::storeOn($store, self::ADDON)) {
+            return [];
+        }
+
+        return array_values(array_intersect(self::settings($store)['methods'], $this->payments->methods($store)));
+    }
+
+    public function on(OnlineStore $store): bool
+    {
+        return $this->methods($store) !== [];
+    }
+
+    /** يستطيع العميل إرسال الرابط من طلبه */
+    public function forCustomers(OnlineStore $store): bool
+    {
+        return $this->on($store) && self::settings($store)['customer'];
+    }
+
+    /** شجرة الطرق للدافع (البطاقة البنكية ← مدى / فيزا وماستركارد / Apple Pay، وادفع لاحقًا ← تابي / تمارا) مقصورة على المسموح */
+    public function tree(OnlineStore $store): array
+    {
+        $allowed = $this->methods($store);
+        $tree = array_map(fn ($g) => ['children' => array_values(array_filter($g['children'], fn ($c) => in_array($c['method'], $allowed, true)))] + $g, $this->payments->methodTree($store));
+
+        return array_values(array_filter($tree, fn ($g) => $g['children'] !== []));
+    }
+
+    /** الرابط المفتوح للطلب (صالح ولم يُدفع) أو null */
+    public static function openFor(OnlineOrder $order): ?PayRequest
+    {
+        return PayRequest::where('online_order_id', $order->id)->where('status', 'open')->where('expires_at', '>', now())->latest('id')->first();
+    }
+
+    /**
+     * ينشئ رابط LFEEN Pay للطلب، أو يعيد المفتوح منه (رابط واحد صالح لكل طلب).
+     *
+     * @throws ValidationException
+     */
+    public function create(OnlineOrder $order, string $source, ?User $user = null, ?string $message = null): PayRequest
+    {
+        $store = $order->store;
+        if (! $this->on($store) || ($source === 'customer' && ! self::settings($store)['customer'])) {
+            throw ValidationException::withMessages(['lfeen_pay' => __('LFEEN Pay غير متاح في هذا المتجر.')]);
+        }
+        if ($order->status !== 'pending_payment') {
+            throw ValidationException::withMessages(['lfeen_pay' => __('هذا الطلب لا ينتظر الدفع.')]);
+        }
+        if (OnlinePayment::where('online_order_id', $order->id)->where('status', 'pending')->exists()) {
+            throw ValidationException::withMessages(['lfeen_pay' => __('دفعة سابقة لهذا الطلب قيد التأكيد. انتظر نتيجتها قبل محاولة أخرى.')]);
+        }
+
+        return DB::transaction(function () use ($order, $store, $source, $user, $message) {
+            OnlineOrder::whereKey($order->id)->lockForUpdate()->first();
+            if ($open = self::openFor($order)) {
+                return $open;
+            }
+
+            return PayRequest::create([
+                'establishment_id' => $order->establishment_id, 'online_store_id' => $store->id, 'online_order_id' => $order->id,
+                'token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), 'source' => $source, 'user_id' => $user?->id,
+                'sender_name' => $source === 'merchant' ? $store->title() : $order->customer_name,
+                'message' => filled($message) ? mb_substr(trim(strip_tags($message)), 0, 300) : null,
+                'expires_at' => now()->addHours(self::settings($store)['hours']),
+            ]);
+        });
+    }
+
+    public static function byToken(string $token): ?PayRequest
+    {
+        return PayRequest::with('order.items.product.parent', 'order.store.establishment')->where('token', $token)->first();
+    }
+
+    /**
+     * يبدأ دفع الدافع بالطريقة التي اختارها: تُفحص صلاحية الرابط والطريقة المسموحة، ثم رابط الدفع الموحّد.
+     *
+     * @throws ValidationException|\App\Payments\GatewayException
+     */
+    public function start(PayRequest $request, string $method, ?string $brand = null, ?string $ip = null): OnlinePayment
+    {
+        if ($request->state() !== 'open') {
+            throw ValidationException::withMessages(['lfeen_pay' => $this->closedMessage($request)]);
+        }
+        if (! in_array($method, $this->methods($request->store), true)) {
+            throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
+        }
+
+        return $this->payments->start($request->order, $method, $brand, $ip);
+    }
+
+    public function cancel(PayRequest $request): void
+    {
+        if ($request->state() === 'open') {
+            $request->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+        }
+    }
+
+    /** رسالة الرابط غير الصالح للدافع */
+    public function closedMessage(PayRequest $request): string
+    {
+        return match ($request->state()) {
+            'paid' => __('دُفع هذا الطلب، شكرًا لك.'),
+            'expired' => __('انتهت صلاحية رابط الدفع. اطلب من المرسل رابطًا جديدًا.'),
+            default => __('أُلغي رابط الدفع.'),
+        };
+    }
+
+    /** تأكد الدفع: روابط الطلب المفتوحة تصير مدفوعة (من StorePayments::apply داخل معاملته) */
+    public static function paid(OnlineOrder $order): void
+    {
+        PayRequest::where('online_order_id', $order->id)->where('status', 'open')->update(['status' => 'paid', 'paid_at' => now()]);
+    }
+
+    /** أُغلق الطلب بلا دفع: الروابط المفتوحة تُغلق (منتهية إن انتهت صلاحيتها، وإلا ملغاة) */
+    public static function closed(OnlineOrder $order): void
+    {
+        PayRequest::where('online_order_id', $order->id)->where('status', 'open')->where('expires_at', '<=', now())->update(['status' => 'expired']);
+        PayRequest::where('online_order_id', $order->id)->where('status', 'open')->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+    }
+}
