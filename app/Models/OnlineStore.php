@@ -440,6 +440,9 @@ class OnlineStore extends Model
     /** شعار المتجر في الشريط: بلا، أو في الوسط بين العناصر، أو زر بارز فوق الشريط */
     public const NAV_LOGO = ['none' => 'بلا شعار', 'center' => 'في الوسط', 'raised' => 'زر بارز في الوسط'];
 
+    /** مكان السلة في الجوال حين يكون الشريط السفلي ظاهرًا (طلب حسن 01/12): الافتراضي في الشريط وحده بلا تكرار في الرأس */
+    public const NAV_CART_PLACES = ['bottom' => 'في الشريط السفلي', 'top' => 'في أعلى الصفحة', 'both' => 'في الأعلى والأسفل'];
+
     public const MAX_NAV_ITEMS = 5;
 
     /** صفحة إتمام الطلب (TAS-2789): التخطيط ومكان الملخص وطريقة عرض الخطوات */
@@ -765,6 +768,7 @@ class OnlineStore extends Model
             'height' => isset(self::NAV_HEIGHTS[$n['height'] ?? '']) ? $n['height'] : 'normal',
             'radius' => isset($n['radius']) ? max(0, min(32, (int) $n['radius'])) : 24,
             'logo' => isset(self::NAV_LOGO[$n['logo'] ?? '']) ? $n['logo'] : 'none',
+            'cart_place' => isset(self::NAV_CART_PLACES[$n['cart_place'] ?? '']) ? $n['cart_place'] : 'bottom',
         ];
     }
 

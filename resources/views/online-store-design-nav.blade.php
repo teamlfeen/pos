@@ -51,6 +51,15 @@
             </div>
             <p class="mt-1 text-xs text-slate-500">{{ __('يفتح الرئيسية، ولا يُحسب من حد العناصر.') }}</p>
         </fieldset>
+        <fieldset>
+            <legend class="label">{{ __('مكان السلة في الجوال') }}</legend>
+            <div class="flex flex-wrap gap-2">
+                @foreach ($S::NAV_CART_PLACES as $k => $l)
+                    <label class="chip"><input type="radio" name="bnav[cart_place]" value="{{ $k }}" class="sr-only" @checked($nav['cart_place'] === $k)>{{ __($l) }}</label>
+                @endforeach
+            </div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('أيقونتها واحدة في المكانين، وتغيّرها من «أيقونات المتجر».') }}</p>
+        </fieldset>
     </section>
 
     <section class="card space-y-3">
@@ -75,10 +84,15 @@
                 <li class="flex flex-wrap items-center gap-2 p-2.5" data-bnav-row="{{ $it['key'] }}">
                     <input type="hidden" data-bn="key" name="bnav[items][{{ $i }}][key]" value="{{ $it['key'] }}">
                     <label class="flex items-center gap-2"><input type="hidden" data-bn="on" name="bnav[items][{{ $i }}][on]" value="0"><input type="checkbox" data-bn="on" name="bnav[items][{{ $i }}][on]" value="1" @checked($it['on']) aria-label="{{ __('إظهار :item', ['item' => __($S::NAV_ITEMS[$it['key']]['label'])]) }}"></label>
+                    @if ($it['key'] === 'cart')
+                    <span class="grid size-9 place-items-center rounded-lg border border-dashed border-slate-200 text-slate-500 dark:border-slate-700" title="{{ __('أيقونة السلة من «أيقونات المتجر»') }}" data-icon-now>@include('store.nav-icon', ['icon' => $design['icons']['cart'], 'class' => 'h-5 w-5'])</span>
+                    <input type="hidden" data-bn="icon" name="bnav[items][{{ $i }}][icon]" value="{{ $design['icons']['cart'] }}">
+                    @else
                     <details class="relative" data-icon-pick>
                         <summary class="grid size-9 cursor-pointer list-none place-items-center rounded-lg border border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 [&::-webkit-details-marker]:hidden" aria-label="{{ __('الأيقونة') }}" data-icon-now>@include('store.nav-icon', ['icon' => $it['icon'], 'class' => 'h-5 w-5'])</summary>
                         <input type="hidden" data-bn="icon" data-icon-value name="bnav[items][{{ $i }}][icon]" value="{{ $it['icon'] }}">
                     </details>
+                    @endif
                     <span class="w-20 shrink-0 text-sm font-medium">{{ __($S::NAV_ITEMS[$it['key']]['label']) }}</span>
                     <input data-bn="label" name="bnav[items][{{ $i }}][label]" value="{{ $it['label'] }}" class="input min-w-0 flex-1 !py-1.5 text-sm" dir="rtl" lang="ar" maxlength="20" placeholder="{{ $S::NAV_ITEMS[$it['key']]['label'] }}" aria-label="{{ __('الاسم') }}">
                     <input data-bn="label_en" name="bnav[items][{{ $i }}][label_en]" value="{{ $it['label_en'] }}" class="input min-w-0 flex-1 !py-1.5 text-sm" dir="ltr" maxlength="20" placeholder="{{ __($S::NAV_ITEMS[$it['key']]['label'], [], 'en') }}" aria-label="{{ __('الاسم بالإنجليزية') }}">
@@ -128,7 +142,7 @@
             let vars = `--bn-h:${h}rem;--bn-r:${g('radius')}px;--bn-op:${g('opacity')}%`;
             if (!themed) { const fg = on(g('bg')); vars += `;--bn-base:${g('bg')};--bn-fg:color-mix(in srgb,${fg} 68%,transparent);--bn-line:color-mix(in srgb,${fg} 14%,transparent)` + (brand ? `;--bn-active:${fg}` : ''); }
             if (!brand) vars += `;--bn-active:${g('accent')}`;
-            const items = [...list.children].filter(li => li.querySelector('input[type=checkbox][data-bn=on]').checked).map(li => ({
+            const items = [...list.children].filter(li => li.querySelector('input[type=checkbox][data-bn=on]').checked && !(li.dataset.bnavRow === 'cart' && g('cart_place') === 'top')).map(li => ({
                 icon: li.querySelector('[data-icon-now]').innerHTML, label: li.querySelector('[data-bn=label]').value.trim() || li.querySelector('[data-bn=label]').placeholder}));
             if (logo !== 'none') items.splice(Math.floor(items.length / 2), 0, {logo: true});
             const cell = (it, i) => it.logo ? `<li class="min-w-0"><span class="store-bnav-item store-bnav-logo"><b>${LOGO ? `<img src="${esc(LOGO)}" alt="">` : `<span>${esc(NAME.slice(0, 1))}</span>`}</b></span></li>`

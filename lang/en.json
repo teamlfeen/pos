@@ -10039,5 +10039,11 @@
     "وصلت إلى الحد الأقصى للبنرات (:n).": "You reached the banner limit (:n).",
     "يظهر في القسم وأقسامه الفرعية.": "Shows in the category and its subcategories.",
     "يُحسب الصف حسب عدد المنتجات في السطر على كل شاشة.": "Rows follow the number of products per line on each screen.",
-    "شكّل واجهة متجرك وصفحاته، والألوان والخط من «الألوان والخط».": "Shape your store front and pages; colours and font are in “Colours and font”."
+    "شكّل واجهة متجرك وصفحاته، والألوان والخط من «الألوان والخط».": "Shape your store front and pages; colours and font are in “Colours and font”.",
+    "مكان السلة في الجوال": "Cart on mobile",
+    "في الشريط السفلي": "In the bottom bar",
+    "في أعلى الصفحة": "At the top",
+    "في الأعلى والأسفل": "Top and bottom",
+    "أيقونتها واحدة في المكانين، وتغيّرها من «أيقونات المتجر».": "It uses the same icon in both places; change it in \"Store icons\".",
+    "أيقونة السلة من «أيقونات المتجر»": "The cart icon comes from \"Store icons\""
 }

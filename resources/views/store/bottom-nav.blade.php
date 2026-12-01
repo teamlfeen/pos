@@ -12,6 +12,7 @@
     };
     $bnavItems = collect($bnav['items'])->where('on')->filter(fn ($i) => match ($i['key']) {
         'categories' => $navCats->isNotEmpty(),
+        'cart' => $cartInBnav ?? true,
         'account', 'orders' => $customer || $loginOn,
         'branches' => $mapsOn,
         default => true,
@@ -59,7 +60,7 @@
             <li class="min-w-0">
                 <{{ $tag }} @foreach ($attrs as $k => $v) {{ $k }}="{{ $v }}" @endforeach @if ($on) aria-current="page" @endif @if (! $bnav['labels']) aria-label="{{ $label }}" @endif class="store-bnav-item" data-bnav-item="{{ $i['key'] }}">
                     <span class="relative">
-                        @include('store.nav-icon', ['icon' => $i['icon'], 'class' => 'h-6 w-6'])
+                        @include('store.nav-icon', ['icon' => $i['key'] === 'cart' && isset($ic) ? $ic['cart'] : $i['icon'], 'class' => 'h-6 w-6'])
                         @if ($i['key'] === 'cart')<span data-cart-count class="absolute -top-1.5 -end-2 hidden min-w-[1.125rem] rounded-full bg-brand-600 px-1 text-center text-[10px] font-bold leading-[1.125rem] text-on-brand tabular-nums">0</span>@endif
                         @if ($i['key'] === 'favorites')<span data-fav-count class="absolute -top-1.5 -end-2 hidden min-w-[1.125rem] rounded-full bg-slate-900 px-1 text-center text-[10px] font-bold leading-[1.125rem] text-white tabular-nums dark:bg-white dark:text-slate-900">0</span>@endif
                     </span>

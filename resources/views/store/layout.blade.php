@@ -73,6 +73,8 @@
         if (request()->routeIs('store.checkout')) {
             $bnav['on'] = false;
         }
+        // السلة في الجوال إما في الشريط السفلي أو في الرأس أو فيهما، بأيقونة الرأس نفسها (طلب حسن 01/12)
+        $cartInBnav = $bnav['on'] && $bnav['cart_place'] !== 'top' && collect($bnav['items'])->firstWhere('key', 'cart')['on'];
     @endphp
     {{-- app-top: الشريط العلوي يأخذ لون «الشريط الجانبي والعلوي» من تخصيص المظهر كما في الكاشير والمعاينة --}}
     @if ($stripOn)
@@ -155,7 +157,7 @@
                     {!! $icon('favorites') !!}
                     <span data-fav-count class="absolute -top-0.5 -end-0.5 hidden min-w-5 rounded-full bg-slate-900 px-1 text-center text-[11px] font-bold leading-5 text-white tabular-nums dark:bg-white dark:text-slate-900">0</span>
                 </a>
-                <a href="{{ $r('cart') }}" class="icon-btn relative" aria-label="{{ __('السلة') }}" data-cart-link>
+                <a href="{{ $r('cart') }}" @class(['icon-btn relative', 'max-lg:hidden' => $cartInBnav && $bnav['cart_place'] === 'bottom']) aria-label="{{ __('السلة') }}" data-cart-link>
                     {!! $icon('cart') !!}
                     <span data-cart-count class="absolute -top-0.5 -end-0.5 hidden min-w-5 rounded-full bg-brand-600 px-1 text-center text-[11px] font-bold leading-5 text-on-brand tabular-nums">0</span>
                 </a>

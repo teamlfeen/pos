@@ -166,6 +166,41 @@ class StoreBottomNavTest extends TestCase
         $this->save(['on' => 1, 'style' => 'floating', 'active' => 'nope', 'items' => [['key' => 'home', 'on' => 1]]])->assertSessionHasErrors('bnav.active');
     }
 
+    /** طلب حسن 01/12: السلة في الجوال في مكان واحد يختاره التاجر، وبأيقونة الرأس نفسها في المكانين */
+    public function test_cart_shows_once_on_mobile_where_the_owner_chooses_with_one_icon(): void
+    {
+        $this->actingAs($this->owner)->put(route('online-stores.design.update', $this->store), ['icons_form' => 1, 'icons' => ['cart' => 'cart'],
+            'sections' => [['key' => 'all', 'on' => 1]]])->assertSessionHasNoErrors();
+        $items = [['key' => 'home', 'on' => 1], ['key' => 'cart', 'on' => 1], ['key' => 'search', 'on' => 1], ['key' => 'categories', 'on' => 0], ['key' => 'account', 'on' => 0]];
+        $headerCart = fn (string $html) => preg_match('/<a [^>]*class="([^"]*)"[^>]*data-cart-link/', $html, $m) ? $m[1] : null;
+
+        // الافتراضي: في الشريط السفلي وحده، فتختفي سلة الرأس في الجوال وتبقى على سطح المكتب
+        $this->save(['on' => 1, 'style' => 'docked', 'labels' => 1, 'items' => $items])->assertSessionHasNoErrors();
+        $this->assertSame('bottom', $this->store->fresh()->designed()['bottomnav']['cart_place']);
+        $html = $this->get('/s/nav-shop')->getContent();
+        $this->assertSame(['home', 'cart', 'search'], $this->items($html));
+        $this->assertStringContainsString('max-lg:hidden', $headerCart($html));
+        $this->assertMatchesRegularExpression('/data-bnav-item="cart".*?data-store-icon="cart"/s', $html);
+
+        // في الأعلى: تسقط من الشريط وتظهر في الرأس
+        $this->save(['on' => 1, 'style' => 'docked', 'labels' => 1, 'cart_place' => 'top', 'items' => $items])->assertSessionHasNoErrors();
+        $html = $this->get('/s/nav-shop')->getContent();
+        $this->assertSame(['home', 'search'], $this->items($html));
+        $this->assertStringNotContainsString('max-lg:hidden', $headerCart($html));
+
+        // في المكانين
+        $this->save(['on' => 1, 'style' => 'docked', 'labels' => 1, 'cart_place' => 'both', 'items' => $items])->assertSessionHasNoErrors();
+        $html = $this->get('/s/nav-shop')->getContent();
+        $this->assertSame(['home', 'cart', 'search'], $this->items($html));
+        $this->assertStringNotContainsString('max-lg:hidden', $headerCart($html));
+
+        // السلة غير مفعّلة في الشريط: تبقى في الرأس
+        $this->save(['on' => 1, 'style' => 'docked', 'labels' => 1, 'items' => [['key' => 'home', 'on' => 1], ['key' => 'cart', 'on' => 0]]])->assertSessionHasNoErrors();
+        $this->assertStringNotContainsString('max-lg:hidden', $headerCart($this->get('/s/nav-shop')->getContent()));
+
+        $this->save(['on' => 1, 'cart_place' => 'side', 'items' => $items])->assertSessionHasErrors('bnav.cart_place');
+    }
+
     public function test_design_page_has_the_navigation_tab(): void
     {
         $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'nav']))->assertOk()

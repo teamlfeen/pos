@@ -804,6 +804,7 @@ class OnlineOrderController extends Controller
             'bnav.active' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_ACTIVE))],
             'bnav.height' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_HEIGHTS))],
             'bnav.logo' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_LOGO))],
+            'bnav.cart_place' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_CART_PLACES))],
             'bnav.theme_colors' => ['nullable', 'boolean'],
             'bnav.bg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'bnav.brand_active' => ['nullable', 'boolean'],
@@ -905,7 +906,7 @@ class OnlineOrderController extends Controller
 
         // TAS-2835: «ألوان المظهر» و«لون المتجر للنشط» = بلا لون محفوظ
         return ['on' => $on, 'style' => $n['style'] ?? 'docked', 'labels' => (bool) ($n['labels'] ?? false), 'items' => $items,
-            'active' => $n['active'] ?? null, 'height' => $n['height'] ?? null, 'logo' => $n['logo'] ?? null,
+            'active' => $n['active'] ?? null, 'height' => $n['height'] ?? null, 'logo' => $n['logo'] ?? null, 'cart_place' => $n['cart_place'] ?? null,
             'bg' => empty($n['theme_colors']) ? ($n['bg'] ?? null) : null, 'accent' => empty($n['brand_active']) ? ($n['accent'] ?? null) : null,
             'opacity' => isset($n['opacity']) ? (int) $n['opacity'] : null, 'radius' => isset($n['radius']) ? (int) $n['radius'] : null];
     }
