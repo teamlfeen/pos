@@ -6,6 +6,7 @@ use App\Models\CashRegister;
 use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\CategoryTree;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -67,7 +68,7 @@ class StoreHeaderSearchTest extends TestCase
 
         // القسم الصحيح يجده، وقسم آخر لا
         $this->getJson($this->url('search', ['q' => 'زعفران', 'c' => $cat]))->assertJsonPath('total', 1)->assertJsonPath('url', fn ($u) => str_contains($u, 'c='.$cat));
-        $other = DB::table('categories')->where('establishment_id', $this->store->establishment_id)->where('id', '!=', $this->product->category_id)->value('public_id');
+        $other = DB::table('categories')->where('establishment_id', $this->store->establishment_id)->whereNotIn('id', CategoryTree::ancestorIds($this->product->category_id))->value('public_id'); // ليس القسم ولا أحد آبائه
         $this->getJson($this->url('search', ['q' => 'زعفران', 'c' => $other]))->assertJsonPath('total', 0)->assertJsonCount(0, 'items');
 
         // القسم وحده يعرض أصنافه (8 على الأكثر)، وصفحة النتائج تقبل البحث والقسم معًا

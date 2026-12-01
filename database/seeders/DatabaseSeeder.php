@@ -49,9 +49,9 @@ use App\Services\AccountTransferService;
 use App\Services\AdvanceService;
 use App\Services\ChequeService;
 use App\Services\CustomerCollection;
+use App\Services\DigitalGoods;
 use App\Services\EndOfServiceService;
 use App\Services\FixedAssetService;
-use App\Services\DigitalGoods;
 use App\Services\GiftCardService;
 use App\Services\HrService;
 use App\Services\InvoiceRequestService;
@@ -79,6 +79,7 @@ use App\Support\HijriSeasons;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /** بيانات تجريبية لعرض النظام */
 class DatabaseSeeder extends Seeder
@@ -1138,7 +1139,10 @@ class DatabaseSeeder extends Seeder
     private function seedCatalog(Establishment $est): void
     {
         $catalog = [
-            'إلكترونيات' => [['سماعة بلوتوث', 149], ['شاحن سريع 25 واط', 79], ['كيبل USB-C', 29]],
+            // التصنيفات الفرعية بمسار «أب/فرع» (TAS-2798)
+            'إلكترونيات/صوتيات' => [['سماعة بلوتوث', 149]],
+            'إلكترونيات/الشحن/شواحن' => [['شاحن سريع 25 واط', 79]],
+            'إلكترونيات/الشحن/كيبلات' => [['كيبل USB-C', 29]],
             'أدوات منزلية' => [['غلاية كهربائية', 119], ['طقم أكواب 6 قطع', 59]],
             'ملابس' => [['تيشيرت قطن', 45], ['شماغ', 120]],
         ];
@@ -1146,7 +1150,10 @@ class DatabaseSeeder extends Seeder
         $sku = 1000;
 
         foreach ($catalog as $categoryName => $items) {
-            $category = Category::create(['establishment_id' => $est->id, 'name' => $categoryName]);
+            $category = null;
+            foreach (explode('/', $categoryName) as $part) {
+                $category = Category::firstOrCreate(['establishment_id' => $est->id, 'name' => $part], ['parent_id' => $category?->id]);
+            }
             foreach ($items as [$name, $price]) {
                 $product = Product::create([
                     'establishment_id' => $est->id, 'category_id' => $category->id, 'sku' => (string) ++$sku,
@@ -1315,7 +1322,7 @@ class DatabaseSeeder extends Seeder
         $guide = Product::create(['establishment_id' => $est->id, 'category_id' => $cat->id, 'sku' => 'DG-GUIDE', 'type' => 'digital', 'digital_kind' => 'file',
             'digital' => ['max_downloads' => 3, 'link_days' => 7], 'name' => 'دليل التصوير بالجوال (PDF)', 'name_en' => 'Mobile photography guide (PDF)', 'price' => 39, 'unit' => 'ملف']);
         $path = 'digital/'.$est->id.'/'.$guide->id.'-sample.pdf';
-        \Illuminate\Support\Facades\Storage::disk(DigitalGoods::DISK)->put($path, "%PDF-1.4\n% Sabeel sample guide\n");
+        Storage::disk(DigitalGoods::DISK)->put($path, "%PDF-1.4\n% Sabeel sample guide\n");
         $guide->update(['digital' => $guide->digital + ['file' => $path, 'file_name' => 'mobile-photography-guide.pdf', 'file_size' => 2_480_000]]);
     }
 

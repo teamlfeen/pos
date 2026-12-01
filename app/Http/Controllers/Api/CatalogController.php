@@ -10,6 +10,7 @@ use App\Models\Party;
 use App\Models\PriceList;
 use App\Models\Product;
 use App\Models\ProductUnit;
+use App\Services\CategoryTree;
 use App\Services\GiftCardService;
 use App\Services\PriceLists;
 use App\Services\RestaurantOrders;
@@ -37,7 +38,10 @@ class CatalogController extends Controller
 
     public function categories(Request $request): JsonResponse
     {
-        return response()->json(['data' => Category::where('establishment_id', $request->user()->establishment_id)->orderBy('sort')->orderBy('name')->get(['id', 'public_id', 'name'])]);
+        // مرتبة شجريًا: parent_id وdepth لبناء الشجرة، وimage (TAS-2798). الفلترة بـ category_id في products تشمل الفروع
+        return response()->json(['data' => CategoryTree::flat($request->user()->establishment_id)->map(fn (Category $c) => [
+            'id' => $c->id, 'public_id' => $c->public_id, 'name' => $c->name, 'name_en' => $c->name_en, 'parent_id' => $c->parent_id, 'depth' => $c->depth, 'path' => $c->path_label, 'image' => $c->imageUrl(),
+        ])->values()]);
     }
 
     public function products(Request $request): JsonResponse
@@ -49,7 +53,7 @@ class CatalogController extends Controller
             ->where('establishment_id', $request->user()->establishment_id)->where('is_active', true)->where('is_sellable', true)
             ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('name_en', 'like', "%{$q}%")->orWhere('sku', $q)
                 ->orWhereHas('barcodes', fn ($b) => $b->where('barcode', $q))->orWhereHas('units', fn ($b) => $b->where('barcode', $q))))
-            ->when($request->query('category_id'), fn ($w, $v) => $w->where('category_id', $v))
+            ->when($request->query('category_id'), fn ($w, $v) => $w->whereIn('category_id', Category::subtree((int) $v)))
             // ids=1,2,3: أصناف السلة بعينها (لإعادة تسعيرها عند تغيير العميل)
             ->when($request->query('ids'), fn ($w, $v) => $w->whereIn('id', array_slice(array_map('intval', explode(',', (string) $v)), 0, 100)))
             // grouped=1 بدون بحث: كل صنف بمتغيرات يظهر مرة وحدة (أول متغير يمثله) والتطبيق يفتح اختيار المتغير

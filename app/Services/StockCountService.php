@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Category;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\StockCount;
@@ -32,7 +33,7 @@ class StockCountService
             }
 
             $products = Product::where('establishment_id', $location->branch->establishment_id)->where('type', 'stock')->where('is_active', true)
-                ->when(($data['scope'] ?? 'full') === 'category', fn ($q) => $q->where('category_id', $data['category_id']))
+                ->when(($data['scope'] ?? 'full') === 'category', fn ($q) => $q->whereIn('category_id', Category::subtree((int) $data['category_id'])))
                 ->orderBy('name')->get(['id', 'cost']);
             if ($products->isEmpty()) {
                 throw ValidationException::withMessages(['category_id' => __('لا توجد أصناف مخزنية في النطاق المختار.')]);

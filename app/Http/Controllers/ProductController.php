@@ -11,10 +11,12 @@ use App\Models\DigitalDelivery;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Location;
+use App\Models\ModifierGroup;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\TaxRate;
 use App\Models\WarrantyAgent;
+use App\Services\CategoryTree;
 use App\Services\DigitalGoods;
 use App\Services\PriceLists;
 use App\Services\StockPlanning;
@@ -78,7 +80,7 @@ class ProductController extends Controller
             ->where('establishment_id', $est->id)->whereNull('parent_id')
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $match($q)
                 ->orWhereIn('id', Product::where('establishment_id', $est->id)->whereNotNull('parent_id')->where($match)->select('parent_id'))))
-            ->when($request->query('category'), fn ($q, $v) => $q->where('category_id', $v))
+            ->when($request->query('category'), fn ($q, $v) => $q->whereIn('category_id', Category::subtree((int) $v)))
             ->when($request->query('brand'), fn ($q, $v) => $q->where('brand_id', $v))
             ->when($request->query('supplier'), fn ($q, $v) => $q->where('preferred_supplier_id', $v))
             ->when($request->query('agent'), fn ($q, $v) => $q->where('warranty_agent_id', $v))
@@ -109,7 +111,7 @@ class ProductController extends Controller
             'products' => $products,
             'branches' => Branch::where('establishment_id', $est->id)->orderBy('code')->get(['id', 'public_id', 'code', 'name']),
             'locations' => Location::with('branch')->whereIn('branch_id', $request->user()->branchIds())->orderBy('branch_id')->get(),
-            'categories' => Category::where('establishment_id', $est->id)->withCount('products')->orderBy('sort')->orderBy('name')->get(),
+            'categories' => CategoryTree::flat($est->id, Category::where('establishment_id', $est->id)->withCount('products')->orderBy('sort')->orderBy('name')->get()),
             'brands' => Brand::where('establishment_id', $est->id)->withCount('products')->orderBy('name')->get(),
             'taxRates' => TaxRate::where('establishment_id', $est->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('category')->get(),
             'search' => $search,
@@ -117,7 +119,7 @@ class ProductController extends Controller
             // المطعم (بلا نشاط تجزئة فعّال): الصنف الجديد «يُحضَّر عند البيع» افتراضيًا
             'defaultType' => Activity::where(['establishment_id' => $est->id, 'is_active' => true])->pluck('mode')->unique()->values()->all() === ['restaurant'] ? 'made' : 'stock',
             'storeOn' => $storeOn = Addons::on($est, 'online_store'),
-            'modifierGroups' => $storeOn ? \App\Models\ModifierGroup::with('options')->where('establishment_id', $est->id)->orderBy('sort')->orderBy('id')->get() : collect(),
+            'modifierGroups' => $storeOn ? ModifierGroup::with('options')->where('establishment_id', $est->id)->orderBy('sort')->orderBy('id')->get() : collect(),
             'menuOn' => Addons::on($est, 'restaurant') && Activity::where(['establishment_id' => $est->id, 'is_active' => true, 'mode' => 'restaurant'])->exists(),
             'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
@@ -249,7 +251,12 @@ class ProductController extends Controller
         abort_unless($request->user()->can('stock'), 403);
         $est = $request->user()->establishment_id;
         $data = $this->categoryData($request);
-        Category::create(['establishment_id' => $est, 'sort' => $data['sort'] ?? (int) Category::where('establishment_id', $est)->max('sort') + 1] + $data);
+        DB::transaction(function () use ($request, $est, $data) {
+            $category = Category::create(['establishment_id' => $est, 'sort' => $data['sort'] ?? (int) Category::where('establishment_id', $est)->max('sort') + 1] + $data);
+            if ($request->hasFile('image')) {
+                ProductImage::storeCategory($category, $request->file('image'));
+            }
+        });
 
         return back()->with('status', __('تمت إضافة التصنيف.'));
     }
@@ -258,21 +265,41 @@ class ProductController extends Controller
     {
         abort_unless($request->user()->can('stock') && $category->establishment_id === $request->user()->establishment_id, 404);
         $data = $this->categoryData($request, $category);
-        $category->update(['sort' => $data['sort'] ?? $category->sort] + $data);
+        DB::transaction(function () use ($request, $category, $data) {
+            $category->update(['sort' => $data['sort'] ?? $category->sort] + $data);
+            if ($request->hasFile('image')) {
+                ProductImage::storeCategory($category, $request->file('image'));
+            } elseif ($request->boolean('remove_image') && $category->image_path) {
+                ProductImage::deleteCategoryImage($category->image_path);
+                $category->forceFill(['image_path' => null])->saveQuietly();
+            }
+        });
 
         return back()->with('status', __('حُفظ التصنيف «:name».', ['name' => $category->name]));
     }
 
-    /** يُحذف التصنيف الفارغ فقط (قوائم الأسعار تحذف قواعده معه) */
+    /** يُحذف التصنيف الفارغ فقط: بلا أصناف ولا قواعد أسعار ولا تصنيفات فرعية */
     public function destroyCategory(Request $request, Category $category): RedirectResponse
     {
         abort_unless($request->user()->can('stock') && $category->establishment_id === $request->user()->establishment_id, 404);
+        if (Category::where('parent_id', $category->id)->exists()) {
+            return back()->with('error', __('لا يمكن حذف «:name» لأن تحته تصنيفات فرعية. انقلها أو احذفها أولًا.', ['name' => $category->name]));
+        }
         if (Product::withTemplates()->where('category_id', $category->id)->exists() || DB::table('price_list_items')->where('category_id', $category->id)->exists()) {
             return back()->with('error', __('لا يمكن حذف «:name» لأن فيه أصنافًا أو قواعد أسعار. انقلها أولًا.', ['name' => $category->name]));
         }
         $category->delete();
 
         return back()->with('status', __('حُذف التصنيف «:name».', ['name' => $category->name]));
+    }
+
+    /** صورة التصنيف (عامة: نقطة البيع والمتجر والتطبيق)، والاسم فيه رمز عشوائي فتُخزَّن سنة */
+    public function categoryImage(string $file): BinaryFileResponse
+    {
+        $category = Category::whereKey((int) $file)->firstOrFail();
+        abort_unless($category->image_path && basename($category->image_path) === $file && Storage::disk('local')->exists($category->image_path), 404);
+
+        return response()->file(Storage::disk('local')->path($category->image_path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
     }
 
     private function categoryData(Request $request, ?Category $category = null): array
@@ -283,7 +310,16 @@ class ProductController extends Controller
             'name' => ['required', 'string', 'max:100', Rule::unique('categories', 'name')->where('establishment_id', $est)->ignore($category?->id)],
             'name_en' => ['nullable', 'string', 'max:100'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:9999'],
-        ], ['name.unique' => __('يوجد تصنيف بهذا الاسم.')], ['name' => __('الاسم'), 'name_en' => __('الاسم بالإنجليزي'), 'sort' => __('الترتيب')]);
+            'parent_id' => ['nullable', 'integer', Rule::exists('categories', 'id')->where('establishment_id', $est),
+                // لا يكون التصنيف أبًا لنفسه ولا لأحد فروعه
+                function ($attr, $value, $fail) use ($category) {
+                    if ($category && $value && Category::subtree($category->id)->where('descendant_id', (int) $value)->exists()) {
+                        $fail(__('لا يكون التصنيف أبًا لنفسه أو لأحد فروعه.'));
+                    }
+                }],
+            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ], ['name.unique' => __('يوجد تصنيف بهذا الاسم.')], ['name' => __('الاسم'), 'name_en' => __('الاسم بالإنجليزي'), 'sort' => __('الترتيب'), 'parent_id' => __('التصنيف الأب'), 'image' => __('الصورة')])
+            + ['parent_id' => null];
     }
 
     /** جرد: الكمية الفعلية في الموقع، والفرق يتسجّل حركة تسوية */
@@ -513,7 +549,7 @@ class ProductController extends Controller
         if (! $request->has('store_form')) {
             return;
         }
-        $ids = \App\Models\ModifierGroup::where('establishment_id', $product->establishment_id)->whereIn('id', array_map('intval', $data['modifier_groups'] ?? []))->pluck('id')->all();
+        $ids = ModifierGroup::where('establishment_id', $product->establishment_id)->whereIn('id', array_map('intval', $data['modifier_groups'] ?? []))->pluck('id')->all();
         $targets = $product->has_variants ? Product::where('parent_id', $product->id)->get()->push($product) : collect([$product]);
         foreach ($targets as $t) {
             $t->modifierGroups()->sync($ids);

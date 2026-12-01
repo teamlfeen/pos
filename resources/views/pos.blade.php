@@ -726,7 +726,7 @@
                 if (unit && (r = pick(rows.filter(x => x.u === unit.id), qty))) return val(r, 1, base);
                 if ((r = pick(rows.filter(x => x.u == null), qty * f))) return val(r, f, base);
             }
-            if (p.category_id && (r = pick(L.items.filter(x => x.c === p.category_id && x.p == null), qty * f))) return adj(base, r.pct);
+            for (const c of p.cat_ids || [p.category_id].filter(Boolean)) if ((r = pick(L.items.filter(x => x.c === c && x.p == null), qty * f))) return adj(base, r.pct);
             return L.pct ? adj(base, L.pct) : null;
         }
         const shownPrice = (p, u = null) => { const L = activeList(), base = u ? u.price : p.price; return L ? listPrice(L, p, u, 1, base) ?? base : base; };
@@ -749,7 +749,7 @@
             const po = $('party').selectedOptions[0], tp = +(po?.dataset.tierPct || 0);
             const tier = tp > 0 ? {name: __('خصم :tier').replace(':tier', po.dataset.tier), summary: po.dataset.tier, scope: 'all', type: 'percent', value: tp, products: [], categories: []} : null;
             for (const p of [...promos, ...(codePromo ? [codePromo] : []), ...(tier ? [tier] : [])]) {
-                if (!(p.scope === 'all' || (p.scope === 'categories' ? p.categories.includes(prod?.category_id) : p.products.includes(l.id))) || !promoRuns(p)) continue;
+                if (!(p.scope === 'all' || (p.scope === 'categories' ? inCats(prod, p.categories) : p.products.includes(l.id))) || !promoRuns(p)) continue;
                 if (p.type !== 'bxgy' && p.min_qty && baseQty + 0.0005 < p.min_qty) continue;
                 let d = {percent: gross * Math.min(100, p.value) / 100, amount: p.value * baseQty, fixed_price: gross - p.value * baseQty,
                     bxgy: p.buy && p.get ? Math.floor((baseQty + 0.0005) / (p.buy + p.get)) * p.get * basePrice * Math.min(100, p.get_pct) / 100 : 0}[p.type] || 0;
@@ -1286,7 +1286,7 @@
             const t = totals().total;
             if (goal.metric === 'visits') return cart.length && t + 0.004 >= (goal.min || 0) ? 1 : 0;
             if (goal.metric === 'items') return cart.reduce((s, l) => { const p = products.find(x => x.id === l.id);
-                return s + ((goal.scope === 'all' || (goal.scope === 'categories' ? goal.ids.includes(p?.category_id) : goal.ids.includes(l.id))) ? l.qty * (l.factor || 1) : 0); }, 0);
+                return s + ((goal.scope === 'all' || (goal.scope === 'categories' ? inCats(p, goal.ids) : goal.ids.includes(l.id))) ? l.qty * (l.factor || 1) : 0); }, 0);
             return t;
         }
         const goalNum = v => goal.metric === 'spend' ? money(v) : String(Math.round(v * 1000) / 1000);
@@ -2559,13 +2559,21 @@
             if (inp.dataset.f === 'qty') return openPad({title: __('الكمية — ') + l.name, value: String(l.qty), unit: l.unit, validate: (t, v) => v > 0 ? null : __('اكتب الكمية'), onOk: (t, v) => setQty(l, v)});
             if (inp.dataset.f === 'price') return openPad({title: __('السعر — ') + l.name, value: money(l.price), unit: '⃁', validate: (t, v) => v < 0 ? __('قيمة غير صحيحة') : minErr(l, v, +l.discount || 0), onOk: (t, v) => setPrice(l, v)});
         });
+        // الصنف داخل أحد التصنيفات أو فروعها
+        function inCats(prod, ids) { return !!prod && (prod.cat_ids || [prod.category_id]).some(c => ids.includes(c)); }
+        // شرائح اللمس تتنقل في شجرة التصنيفات: «الكل»، ثم مسار المختار، ثم فروعه المباشرة التي فيها أصناف، والأصناف تشمل كل ما تحته
         let tileCat = '', tileList = [];
         function renderTiles() {
             if (!TOUCH) return;
-            const all = products.filter(p => p.sku !== 'DELIVERY'), cats = [...new Set(all.map(p => p.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
-            if (tileCat && !cats.includes(tileCat)) tileCat = '';
-            $('tileCats').innerHTML = ['', ...cats].map(c => `<button type="button" role="tab" aria-selected="${c === tileCat}" data-cat="${esc(c)}" class="tile-cat${c === tileCat ? ' tile-cat-on' : ''}">${c ? esc(c) : __('الكل')}</button>`).join('');
-            tileList = groupList(all.filter(p => !tileCat || p.category === tileCat || (p.group && !p.category && !tileCat)));
+            const all = products.filter(p => p.sku !== 'DELIVERY'), cur = tileCat === '' ? null : +tileCat;
+            const trail = cur === null ? [] : (all.find(p => p.cpath?.some(c => c[0] === cur))?.cpath || []);
+            if (cur !== null && !trail.length) tileCat = '';
+            const upto = trail.slice(0, trail.findIndex(c => c[0] === cur) + 1), kids = new Map();
+            all.forEach(p => { const c = p.cpath?.[upto.length]; if (c && (upto.length === 0 || p.cpath[upto.length - 1][0] === cur)) kids.set(c[0], c[1]); });
+            const chip = (id, name, on) => `<button type="button" role="tab" aria-selected="${on}" data-cat="${id}" class="tile-cat${on ? ' tile-cat-on' : ''}">${esc(name)}</button>`;
+            $('tileCats').innerHTML = chip('', __('الكل'), tileCat === '') + upto.map(c => chip(c[0], c[1], c[0] === cur)).join('<span class="text-slate-300" aria-hidden="true">›</span>')
+                + [...kids].sort((a, b) => a[1].localeCompare(b[1], 'ar')).map(([id, name]) => chip(id, name, false)).join('');
+            tileList = groupList(all.filter(p => tileCat === '' || p.cat_ids?.includes(+tileCat)));
             $('tiles').innerHTML = tileList.map((p, i) => `
                 <button type="button" data-tile="${i}" class="tile${(p.stocked && p.stock <= 0) || p.out ? ' opacity-60' : ''}">
                     ${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" class="h-14 w-full rounded-lg bg-white object-contain">` : ''}
@@ -2801,7 +2809,7 @@
                 const j = await res.json().catch(() => ({}));
                 if (!res.ok) return err(j.message || __('تعذّر التحقق من الكود.'));
                 codePromo = j.promotion; $('codeDlg').close(); render();
-                const p = codePromo, inScope = l => p.scope === 'all' || (p.scope === 'categories' ? p.categories.includes(products.find(x => x.id === l.id)?.category_id) : p.products.includes(l.id));
+                const p = codePromo, inScope = l => p.scope === 'all' || (p.scope === 'categories' ? inCats(products.find(x => x.id === l.id), p.categories) : p.products.includes(l.id));
                 if (cart.some(l => promoFor(l)?.name === p.name)) flash(__('تم تطبيق «:name».').replace(':name', p.name), 'success');
                 else if (cart.some(inScope)) flash(__('الكود محفوظ، وعلى أصناف السلة عرض أفضل للعميل.'));
                 else flash(__('تم حفظ الكود، ولا يشمل أصناف السلة الحالية.'));

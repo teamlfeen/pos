@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -75,6 +76,24 @@ class ProductImage
         Storage::disk('local')->put($path, self::encode($file, 480));
 
         return $path;
+    }
+
+    /** صورة تصنيف الأصناف (TAS-2798): مربعة تقريبًا، 480 بكسل، والقديمة تُحذف */
+    public static function storeCategory(Category $category, UploadedFile $file): string
+    {
+        $path = 'category-images/'.$category->establishment_id.'/'.$category->id.'-'.Str::lower(Str::random(10)).'.webp';
+        Storage::disk('local')->put($path, self::encode($file, 480));
+        self::deleteCategoryImage($category->image_path);
+        $category->forceFill(['image_path' => $path])->saveQuietly();
+
+        return $path;
+    }
+
+    public static function deleteCategoryImage(?string $path): void
+    {
+        if ($path) {
+            Storage::disk('local')->delete($path);
+        }
     }
 
     private static function encode(UploadedFile $file, int $max): string

@@ -76,9 +76,9 @@ use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\StoreAddonController;
 use App\Http\Controllers\StorefrontController;
+use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\StorePaymentController;
 use App\Http\Controllers\StoreWalletController;
-use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\StructureController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\TableMenuController;
@@ -94,6 +94,7 @@ use App\Http\Controllers\WarrantyController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\ZatcaController;
 use App\Http\Middleware\StoreLocale;
+use App\Models\OnlineStore;
 use App\Models\PurchaseRequest;
 use App\Models\TransferRequest;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -238,6 +239,7 @@ Route::prefix('dl/{token}')->where(['token' => '[A-Za-z0-9]{40}'])->controller(D
 
 // صور الأصناف (عامة: المتجر الإلكتروني والتطبيق)، الاسم فيه رمز عشوائي فتنكاش سنة
 Route::get('/media/products/{file}', [ProductController::class, 'image'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.image');
+Route::get('/media/categories/{file}', [ProductController::class, 'categoryImage'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('categories.image');
 Route::get('/media/products/t/{file}', [ProductController::class, 'thumb'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.thumb');
 
 // قائمة الطاولة العامة من رمز QR (بلا دخول): العرض، والطلب (ينتظر تأكيد الكاشير أو النادل)، واستدعاء النادل وطلب الحساب
@@ -489,7 +491,7 @@ Route::middleware('auth')->group(function () {
             'ledger_audit' => route('accounting.home'),
             'subscription' => route('subscription.show'),
             'legal' => route('structure'),
-            'store_payments' => ($st = \App\Models\OnlineStore::find($n->data['ref_id'])) && $st->establishment_id === $request->user()->establishment_id ? route('online-stores.addons', $st).'#payments' : route('dashboard'),
+            'store_payments' => ($st = OnlineStore::find($n->data['ref_id'])) && $st->establishment_id === $request->user()->establishment_id ? route('online-stores.addons', $st).'#payments' : route('dashboard'),
             default => route('dashboard'),
         });
     })->whereUuid('id')->name('my-notifications.open');

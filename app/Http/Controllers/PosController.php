@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Accounting\Budgets;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
+use App\Models\Category;
 use App\Models\CustomerDeposit;
 use App\Models\CustomerGoalReward;
 use App\Models\CustomerGroup;
+use App\Models\DigitalDelivery;
 use App\Models\DisplaySignup;
 use App\Models\Employee;
 use App\Models\Establishment;
@@ -27,8 +29,10 @@ use App\Models\SerialNumber;
 use App\Models\User;
 use App\Services\AccountTransferService;
 use App\Services\AdvanceService;
+use App\Services\CategoryTree;
 use App\Services\CustomerGoals;
 use App\Services\CustomerScreens;
+use App\Services\DigitalGoods;
 use App\Services\Loyalty;
 use App\Services\OnlineOrderService;
 use App\Services\PaymentMethods;
@@ -46,6 +50,7 @@ use App\Services\TouristSales;
 use App\Support\Barcode;
 use App\Support\InvoiceTerms;
 use App\Support\ScaleBarcode;
+use App\Support\StoreDomain;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -96,9 +101,11 @@ class PosController extends Controller
             // القطع المتوفرة بالرقم التسلسلي في موقع الصندوق (مسح الـIMEI يضيف الجهاز نفسه)
             $serials = SerialNumber::where(['location_id' => $register->location_id, 'status' => 'in_stock'])->orderBy('received_on')->orderBy('id')
                 ->get(['product_id', 'serial'])->groupBy('product_id')->map(fn ($g) => $g->pluck('serial')->take(500)->values());
-            $codes = \App\Services\DigitalGoods::available(Product::where('establishment_id', $user->establishment_id)->where('type', 'digital')->where('digital_kind', 'codes')->pluck('id')->all()); // رصيد الرموز الرقمية
+            $codes = DigitalGoods::available(Product::where('establishment_id', $user->establishment_id)->where('type', 'digital')->where('digital_kind', 'codes')->pluck('id')->all()); // رصيد الرموز الرقمية
+            $catNames = Category::where('establishment_id', $user->establishment_id)->pluck('name', 'id');
             $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,public_id,name', 'taxRate', 'parent:id,name,image_path', 'components:id,public_id,name', 'brand:id,name', 'modifierGroups')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
+                ->tap(fn ($all) => CategoryTree::ancestorsOf($all->pluck('category_id')->all())) // أسلاف كل التصنيفات باستعلام واحد
                 ->map(fn (Product $p) => [
                     'digital' => $p->isDigital() ? $p->digital_kind : null,
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'img' => $p->imageUrl(), 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
@@ -110,7 +117,10 @@ class PosController extends Controller
                     'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null, 'vsort' => $p->variant_sort,
                     'units' => $p->units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $p->salePrice($u, $branchId), 'code' => $u->barcode])->values(),
                     'vat' => Tax::forSale($p, $est)['vat_rate'], 'tfx' => isset($touristOut[$p->id]),
-                    'category' => $p->category?->name, 'category_id' => $p->category_id, 'stocked' => $p->isStocked() || $p->isBundle() || isset($codes[$p->id]),
+                    'category' => $p->category?->name, 'category_id' => $p->category_id,
+                    // سلسلة التصنيف من الجذر [[id, الاسم]…] لتنقّل شرائح اللمس، وcat_ids للعروض على تصنيف أب (TAS-2798)
+                    'cpath' => array_map(fn ($id) => [$id, $catNames[$id] ?? ''], array_reverse($ids = CategoryTree::ancestorIds($p->category_id))), 'cat_ids' => $ids,
+                    'stocked' => $p->isStocked() || $p->isBundle() || isset($codes[$p->id]),
                     // الطقم: المتاح = أقل عدد أطقم تكمله المكونات في موقع الصندوق، والرموز الرقمية: المتاح منها
                     'stock' => isset($codes[$p->id]) ? $codes[$p->id] : ($p->isBundle() ? $p->bundleAvailable($stock) : round((float) ($stock[$p->id] ?? 0) - ($reserved[$p->id] ?? 0), 3)),
                     'bundle' => $p->isBundle() ? $p->components->map(fn ($c) => (float) $c->pivot->quantity.' × '.$c->name)->join(' + ') : null,
@@ -614,18 +624,18 @@ class PosController extends Controller
             'pdf_url' => route('invoices.pdf', $invoice),
             'release_slips' => ReleaseSlips::links($invoice), // أوراق الفسح للأسطر المصروفة من مستودع أو فرع آخر
             // قسيمة المنتجات الرقمية (TAS-2775): الرموز والتراخيص وQR التحميل، حرارية منفصلة
-            'digital_url' => ($n = \App\Models\DigitalDelivery::where('invoice_id', $invoice->id)->count()) ? route('invoices.digital', $invoice) : null,
+            'digital_url' => ($n = DigitalDelivery::where('invoice_id', $invoice->id)->count()) ? route('invoices.digital', $invoice) : null,
             'digital_count' => $n,
             'accounting_url' => InvoiceTerms::for($invoice->establishment)['accounting_copy'] ? route('invoices.print', [$invoice, 'copy' => 'accounting']) : null,
-            'public_url' => \App\Support\StoreDomain::route('invoices.public', $invoice->public_token),
+            'public_url' => StoreDomain::route('invoices.public', $invoice->public_token),
             // واتساب من نافذة «تم الإصدار»: الجوال من العميل أو يكتبه الكاشير
             'phone' => $invoice->party?->phone,
             // نص الرسالة باسم البراند والفرع (وآخر سطر رابط PDF احتياطًا لنسخه)، والملف نفسه يُرفق من الجهاز
-            'share_text' => self::shareText($invoice)."\n".\App\Support\StoreDomain::route('invoices.public.pdf', $invoice->public_token),
+            'share_text' => self::shareText($invoice)."\n".StoreDomain::route('invoices.public.pdf', $invoice->public_token),
             // ملف PDF يشاركه الجهاز مباشرة (navigator.share)، أو يُنزَّل ليُرفق في محادثة واتساب
             'share_pdf_url' => route('invoices.pdf', [$invoice, 'format' => 'a4']),
             'download_pdf_url' => route('invoices.pdf', [$invoice, 'format' => 'a4', 'download' => 1]),
-            'public_qr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
+            'public_qr' => Barcode::qrDataUri(StoreDomain::route('invoices.public', $invoice->public_token), 240), // لشاشة العميل
             'points_earned' => (int) LoyaltyTransaction::where('invoice_id', $invoice->id)->where('type', 'earn')->sum('points'),
             'points_balance' => $invoice->party_id ? (int) Party::whereKey($invoice->party_id)->value('loyalty_points') : null,
             // مكافآت هدف الشراء التي استحقها العميل بهذه الفاتورة
@@ -686,9 +696,9 @@ class PosController extends Controller
             'payments.*.financial_account_id' => ['nullable', 'integer'],
             'payments.*.reference' => ['nullable', 'string', 'max:100'],
             // حقول الطريقة ومرفقاتها المرفوعة مسبقًا (PaymentMethods)
-            'payments.*.details' => ['nullable', 'array:'.implode(',', array_keys(\App\Services\PaymentMethods::FIELDS))],
+            'payments.*.details' => ['nullable', 'array:'.implode(',', array_keys(PaymentMethods::FIELDS))],
             'payments.*.details.*' => ['nullable', 'string', 'max:100'],
-            'payments.*.attachments' => ['nullable', 'array:'.implode(',', array_keys(\App\Services\PaymentMethods::ATTACHMENTS))],
+            'payments.*.attachments' => ['nullable', 'array:'.implode(',', array_keys(PaymentMethods::ATTACHMENTS))],
             'payments.*.attachments.*' => ['nullable', 'string', 'max:24'],
             'payments.*.gift_card' => ['nullable', 'string', 'max:40', 'required_if:payments.*.method,gift_card'],
             'payments.*.gift_card_pin' => ['nullable', 'string', 'max:8'],

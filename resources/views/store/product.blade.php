@@ -24,7 +24,11 @@
 @section('content')
     <nav class="mb-4 text-xs text-slate-500" aria-label="{{ __('مسار التنقل') }}">
         <a href="{{ $store->url() }}" class="hover:underline">{{ __('الرئيسية') }}</a> /
-        <a href="{{ \App\Support\StoreDomain::route('store.products', [$store->slug, 'c' => $sel['cat']]) }}" class="hover:underline">{{ $sel['category'] }}</a> /
+        @forelse ($sel['crumbs'] as $c)
+            <a href="{{ \App\Support\StoreDomain::route('store.products', [$store->slug, 'c' => $c['cat']]) }}" class="hover:underline">{{ $c['name'] }}</a> /
+        @empty
+            <a href="{{ \App\Support\StoreDomain::route('store.products', [$store->slug]) }}" class="hover:underline">{{ $sel['category'] }}</a> /
+        @endforelse
         <span>{{ $name }}</span>
     </nav>
 

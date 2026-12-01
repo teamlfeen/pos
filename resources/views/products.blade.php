@@ -11,7 +11,7 @@
     <div class="mb-4 flex flex-wrap items-center gap-2">
         <form method="GET" class="flex flex-1 flex-wrap gap-2">
             <input name="q" value="{{ $search }}" class="input max-w-md" placeholder="{{ __('ابحث بالاسم أو رقم الصنف أو الباركود') }}">
-            <select name="category" class="input w-44" onchange="this.form.submit()"><option value="">{{ __('كل التصنيفات') }}</option>@foreach ($categories as $c)<option value="{{ $c->id }}" @selected(request('category') == $c->id)>{{ $c->name }}</option>@endforeach</select>
+            <select name="category" class="input w-44" onchange="this.form.submit()"><option value="">{{ __('كل التصنيفات') }}</option>@foreach ($categories as $c)<option value="{{ $c->id }}" @selected(request('category') == $c->id)>{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select>
             @if ($brands->isNotEmpty())<select name="brand" class="input w-40" onchange="this.form.submit()"><option value="">{{ __('كل الماركات') }}</option>@foreach ($brands as $b)<option value="{{ $b->id }}" @selected(request('brand') == $b->id)>{{ $b->name }} ({{ $b->products_count }})</option>@endforeach</select>@endif
             <select name="supplier" class="input w-44" onchange="this.form.submit()"><option value="">{{ __('كل الموردين') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(request('supplier') == $s->id)>{{ $s->name }}</option>@endforeach</select>
             @if ($agents->isNotEmpty() || request('agent'))<select name="agent" class="input w-44" onchange="this.form.submit()" aria-label="{{ __('وكيل الضمان') }}"><option value="">{{ __('كل الوكلاء') }}</option>@foreach ($agents as $a)<option value="{{ $a->id }}" @selected(request('agent') == $a->id)>{{ $a->name }}</option>@endforeach</select>@endif
@@ -83,7 +83,7 @@
         <div><label class="label">{{ __('الاسم بالإنجليزي') }}</label><input name="name_en" class="input" dir="ltr"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الوصف') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><textarea name="description" rows="2" class="input" maxlength="5000" dir="auto" placeholder="{{ __('مواصفات الصنف أو ملاحظات عنه') }}"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('يظهر تحت اسم الصنف في نقطة البيع والفاتورة') }}</p></div>
         <div><label class="label">{{ __('رقم الصنف (SKU)') }}</label><input name="sku" class="input" required dir="ltr"></div>
-        <div><label class="label">{{ __('التصنيف') }}</label><select name="category_id" class="input"><option value="">—</option>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('التصنيف') }}</label><select name="category_id" class="input"><option value="">—</option>@foreach ($categories as $c)<option value="{{ $c->id }}" title="{{ $c->path_label }}">{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الماركة') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="brand" class="input" list="brandList" maxlength="100" autocomplete="off" placeholder="{{ __('اكتب أو اختر — تُضاف الجديدة تلقائيًا') }}"><datalist id="brandList">@foreach ($brands as $b)<option value="{{ $b->name }}">@endforeach</datalist></div>
         <div><label class="label">{{ __('المورد') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><select name="preferred_supplier_id" class="input" data-picker="supplier"><option value="">{{ __('بدون — آخر مورد اشتُري منه') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}">{{ $s->name }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('تطلب منه الطلبيات الذكية عند نقص الصنف') }}</p></div>
         <div><label class="label">{{ __('النوع') }}</label><select required name="type" class="input"><option value="stock">{{ __('صنف مخزني') }}</option><option value="service">{{ __('خدمة (بدون مخزون)') }}</option><option value="bundle">{{ __('طقم / باقة (يخصم مكوناته عند البيع)') }}</option><option value="made">{{ __('يُحضَّر عند البيع (بلا رصيد، ويخصم وصفته إن وُجدت)') }}</option><option value="digital">{{ __('منتج رقمي (رموز وقسائم، أو ملف، أو ترخيص)') }}</option></select></div>
@@ -347,26 +347,45 @@
         </script>
     @endcan
 
-    <x-form-dialog id="dlg-category" :label="__('تصنيف')" :action="route('categories.store')">
+    <x-form-dialog id="dlg-category" :label="__('تصنيف')" :action="route('categories.store')" multipart>
+        <div class="sm:col-span-2 flex items-center gap-4">
+            <div class="grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-slate-400 dark:border-slate-700 dark:bg-slate-800/60" data-cat-preview>
+                <img alt="" class="hidden size-full object-cover"><svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>
+            </div>
+            <div class="min-w-0 flex-1 space-y-1.5">
+                <div class="label">{{ __('الصورة') }}</div>
+                <div class="flex min-w-0 items-center gap-2">
+                    <label for="c-image" class="btn btn-ghost cursor-pointer !py-1.5 text-sm">{{ __('اختيار صورة') }}</label>
+                    <span class="min-w-0 truncate text-xs text-slate-500" data-cat-file></span>
+                    <input id="c-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only">
+                </div>
+                <p class="text-xs text-slate-500">{{ __('تُصغَّر وتُحفظ بصيغة WebP. تظهر في نقطة البيع والمتجر الإلكتروني وقائمة الطعام.') }}</p>
+                <label class="hidden items-center gap-2 text-sm" data-cat-remove><input type="checkbox" name="remove_image" value="1"> {{ __('حذف الصورة الحالية') }}</label>
+            </div>
+        </div>
         <div><label class="label" for="c-name">{{ __('الاسم') }}</label><input id="c-name" name="name" class="input" required maxlength="100"></div>
         <div><label class="label" for="c-name-en">{{ __('الاسم بالإنجليزي') }}</label><input id="c-name-en" name="name_en" class="input" dir="ltr" maxlength="100"></div>
-        <div><label class="label" for="c-sort">{{ __('الترتيب') }}</label><input id="c-sort" name="sort" type="number" min="0" max="9999" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('الأصغر يظهر أولًا في نقطة البيع وقائمة الطعام') }}</p></div>
+        <div><label class="label" for="c-parent">{{ __('التصنيف الأب') }}</label>
+            <select id="c-parent" name="parent_id" class="input"><option value="">{{ __('بلا أب (تصنيف رئيسي)') }}</option>@foreach ($categories as $c)<option value="{{ $c->id }}" data-depth="{{ $c->depth }}" title="{{ $c->path_label }}">{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select>
+        </div>
+        <div><label class="label" for="c-sort">{{ __('الترتيب') }}</label><input id="c-sort" name="sort" type="number" min="0" max="9999" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('الأصغر يظهر أولًا بين التصنيفات التي لها الأب نفسه') }}</p></div>
     </x-form-dialog>
 
     @can('stock')
-        <dialog id="dlg-cats" class="m-auto w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="cats-title">
+        <dialog id="dlg-cats" class="m-auto w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="cats-title">
             <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
                 <h3 id="cats-title" class="text-lg font-bold">{{ __('التصنيفات') }}</h3>
-                <div class="flex items-center gap-2"><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-cats').close(); openForm('dlg-category', {sort: {{ (int) $categories->max('sort') + 1 }}})">+ {{ __('تصنيف') }}</button><button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+                <div class="flex items-center gap-2"><button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-cats').close(); openCategory({sort: {{ (int) $categories->max('sort') + 1 }}})">+ {{ __('تصنيف') }}</button><button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
             </div>
-            <ul class="max-h-[65vh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800">
+            <ul class="max-h-[65vh] overflow-y-auto py-1" role="tree">
                 @forelse ($categories as $c)
-                    <li class="flex items-center gap-3 px-5 py-2.5">
-                        <span class="w-8 shrink-0 text-center text-xs tabular-nums text-slate-500" title="{{ __('الترتيب') }}">{{ $c->sort }}</span>
-                        <div class="min-w-0 flex-1"><div class="truncate font-semibold">{{ $c->name }}</div>@if ($c->name_en)<div class="truncate text-xs text-slate-500" dir="ltr">{{ $c->name_en }}</div>@endif</div>
-                        <span class="shrink-0 text-xs text-slate-500">{{ __(':n صنف', ['n' => $c->products_count]) }}</span>
-                        <button type="button" class="shrink-0 text-sm underline-offset-4 hover:underline" onclick='document.getElementById("dlg-cats").close(); openForm("dlg-category", @json($c->only("name", "name_en", "sort")), @json(route("categories.update", $c)))'>{{ __('تعديل') }}</button>
-                        @unless ($c->products_count)
+                    <li class="flex items-center gap-3 py-2 pe-5 hover:bg-slate-50 dark:hover:bg-slate-800/50" role="treeitem" aria-level="{{ $c->depth + 1 }}" style="padding-inline-start: {{ 1.25 + min($c->depth, 8) * 1.25 }}rem">
+                        @if ($c->depth)<span class="shrink-0 text-slate-300 dark:text-slate-600" aria-hidden="true">└</span>@endif
+                        <span class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 text-xs font-bold text-slate-500 dark:bg-slate-800">@if ($c->image_path)<img src="{{ $c->imageUrl() }}" alt="" class="size-full object-cover" loading="lazy">@else{{ mb_substr($c->name, 0, 1) }}@endif</span>
+                        <div class="min-w-0 flex-1"><div class="truncate font-semibold">{{ $c->name }}</div><div class="truncate text-xs text-slate-500">@if ($c->name_en)<span dir="ltr">{{ $c->name_en }}</span> · @endif{{ __(':n صنف', ['n' => $c->products_count]) }}@if ($c->child_count) · {{ __(':n فرعي', ['n' => $c->child_count]) }}@endif</div></div>
+                        <button type="button" class="shrink-0 text-sm underline-offset-4 hover:underline" onclick='document.getElementById("dlg-cats").close(); openCategory({parent_id: {{ $c->id }}, sort: 1})' title="{{ __('إضافة تصنيف فرعي تحت «:name»', ['name' => $c->name]) }}">{{ __('+ فرعي') }}</button>
+                        <button type="button" class="shrink-0 text-sm underline-offset-4 hover:underline" onclick='document.getElementById("dlg-cats").close(); openCategory({{ json_encode($c->only('id', 'name', 'name_en', 'sort', 'parent_id') + ['image' => $c->imageUrl()]) }}, @json(route("categories.update", $c)))'>{{ __('تعديل') }}</button>
+                        @unless ($c->products_count || $c->child_count)
                             <form method="POST" action="{{ route('categories.destroy', $c) }}" onsubmit="return confirm(@js(__('حذف التصنيف «:name»؟', ['name' => $c->name])))">@csrf @method('DELETE')<button class="text-sm text-rose-600 underline-offset-4 hover:underline">{{ __('حذف') }}</button></form>
                         @endunless
                     </li>
@@ -375,6 +394,28 @@
                 @endforelse
             </ul>
         </dialog>
+        <script>
+            // نافذة التصنيف: الصورة الحالية ومعاينة المختارة، والتصنيف نفسه وفروعه معطّلة في قائمة الأب (لا حلقة)
+            function openCategory(values, action = null) {
+                const dlg = document.getElementById('dlg-category'), sel = dlg.querySelector('[name=parent_id]');
+                [...sel.options].forEach(o => o.disabled = false);
+                if (values.id) {
+                    const opts = [...sel.options], i = opts.findIndex(o => o.value == values.id), d = +opts[i].dataset.depth;
+                    for (let j = i; j < opts.length && (j === i || +opts[j].dataset.depth > d); j++) opts[j].disabled = true;
+                }
+                const { image, id, ...rest } = values;
+                openForm('dlg-category', rest, action);
+                setCatPreview(image || null); dlg.querySelector('[data-cat-file]').textContent = '';
+                const rm = dlg.querySelector('[data-cat-remove]');
+                rm.classList.toggle('hidden', !image); rm.classList.toggle('flex', !!image);
+            }
+            function setCatPreview(src) {
+                const box = document.querySelector('#dlg-category [data-cat-preview]'), img = box.querySelector('img');
+                img.classList.toggle('hidden', !src); box.querySelector('svg').classList.toggle('hidden', !!src);
+                if (src) img.src = src; else img.removeAttribute('src');
+            }
+            document.getElementById('c-image').addEventListener('change', e => { const f = e.target.files[0]; document.querySelector('[data-cat-file]').textContent = f ? f.name : ''; if (f) setCatPreview(URL.createObjectURL(f)); });
+        </script>
     @endcan
 
     <x-form-dialog id="dlg-adjust" :label="__('جرد')" :action="'#'">

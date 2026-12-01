@@ -34,7 +34,7 @@
     "+ شبكة": "+ Card",
     "+ صرف سلفة": "+ Pay advance",
     "+ صندوق": "+ Register",
-    "+ فرعي": "+ Sub-account",
+    "+ فرعي": "+ Sub",
     "+ قيد يدوي": "+ Manual entry",
     "+ مصروف مقدم": "+ Prepaid expense",
     "+ موازنة جديدة": "+ New budget",
@@ -8714,5 +8714,17 @@
     "موثّقة": "Verified",
     "نوع الكيان": "Entity type",
     "تحقق من الشهادة": "Check the certificate",
-    "طرق دفع آمنة": "Secure payments"
+    "طرق دفع آمنة": "Secure payments",
+    "الصورة": "Image",
+    "تُصغَّر وتُحفظ بصيغة WebP. تظهر في نقطة البيع والمتجر الإلكتروني وقائمة الطعام.": "Resized and saved as WebP. Shown in the POS, the online store and the menu.",
+    "حذف الصورة الحالية": "Remove current image",
+    "التصنيف الأب": "Parent category",
+    "بلا أب (تصنيف رئيسي)": "None (main category)",
+    "الأصغر يظهر أولًا بين التصنيفات التي لها الأب نفسه": "Lower numbers appear first among categories with the same parent",
+    ":n فرعي": ":n sub",
+    "إضافة تصنيف فرعي تحت «:name»": "Add a subcategory under “:name”",
+    "لا يمكن حذف «:name» لأن تحته تصنيفات فرعية. انقلها أو احذفها أولًا.": "“:name” can't be deleted because it has subcategories. Move or delete them first.",
+    "التصنيف الأب غير موجود.": "The parent category doesn't exist.",
+    "لا يكون التصنيف أبًا لنفسه أو لأحد فروعه.": "A category can't be the parent of itself or of one of its subcategories.",
+    "اختيار صورة": "Choose image"
 }

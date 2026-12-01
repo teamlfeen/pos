@@ -1,12 +1,12 @@
 @extends('store.layout')
 @php
     $current = $cats->firstWhere('cat', $cat);
-    $heading = $q ? __('نتائج البحث عن «:q»', ['q' => $q]) : ($current['name'] ?? __('كل المنتجات'));
+    $heading = $q ? __('نتائج البحث عن «:q»', ['q' => $q]) : ($trail->last()['name'] ?? $current['name'] ?? __('كل المنتجات'));
 @endphp
 @section('title', $heading.' — '.$store->title())
 
 @section('content')
-    <nav class="mb-3 text-xs text-slate-500" aria-label="{{ __('مسار التنقل') }}"><a href="{{ $store->url() }}" class="hover:underline">{{ __('الرئيسية') }}</a> / <span>{{ $heading }}</span></nav>
+    <nav class="mb-3 text-xs text-slate-500" aria-label="{{ __('مسار التنقل') }}"><a href="{{ $store->url() }}" class="hover:underline">{{ __('الرئيسية') }}</a> /@unless ($q)@foreach ($trail->slice(0, -1) as $t) <a href="{{ \App\Support\StoreDomain::route('store.products', [$store->slug, 'c' => $t['cat']]) }}" class="hover:underline">{{ $t['name'] }}</a> /@endforeach @endunless <span>{{ $heading }}</span></nav>
     <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
             <h1 class="text-2xl font-bold">{{ $heading }}</h1>

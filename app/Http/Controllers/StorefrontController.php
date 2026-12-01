@@ -2,29 +2,32 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Category;
+use App\Models\DigitalDelivery;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\Promotion;
+use App\Payments\HyperPay;
+use App\Services\CategoryTree;
+use App\Services\DigitalGoods;
 use App\Services\Modifiers;
 use App\Services\OnlineOrderService;
-use App\Models\DigitalDelivery;
-use App\Services\DigitalGoods;
 use App\Services\PriceLists;
 use App\Services\Pricing;
 use App\Services\Promotions;
 use App\Services\SaleService;
-use App\Services\StoreCustomers;
 use App\Services\StockAlerts;
 use App\Services\StoreAddresses;
-use App\Services\StorePayments;
+use App\Services\StoreCustomers;
 use App\Services\StoreFavorites;
-use App\Support\GoogleMaps;
+use App\Services\StorePayments;
 use App\Services\Tax;
 use App\Support\Addons;
 use App\Support\Barcode;
 use App\Support\Currency;
+use App\Support\GoogleMaps;
 use App\Support\SalesPolicy;
 use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
@@ -75,7 +78,7 @@ class StorefrontController extends Controller
         $q = mb_strtolower(trim((string) $request->query('q')));
         $cat = (string) $request->query('c');
         $tiles = $this->tiles($products)
-            ->when($cat !== '', fn ($c) => $c->where('cat', $cat))
+            ->when($cat !== '', fn ($c) => $c->filter(fn ($t) => in_array($cat, $t['cats'], true))) // التصنيف وكل فروعه
             ->when($q !== '', fn ($c) => $c->filter(fn ($t) => str_contains(mb_strtolower($t['name'].' '.$t['search']), $q)));
         $sort = in_array($request->query('sort'), ['new', 'price_asc', 'price_desc'], true) ? $request->query('sort') : 'name';
         $tiles = match ($sort) {
@@ -86,7 +89,11 @@ class StorefrontController extends Controller
         };
         $page = new LengthAwarePaginator($tiles->values()->forPage(max(1, $request->integer('page', 1)), 24), $tiles->count(), 24, max(1, $request->integer('page', 1)), ['path' => $request->url(), 'query' => $request->query()]);
 
-        return view('store.products', $this->shared($store, $products) + ['page' => $page, 'q' => $request->query('q'), 'cat' => $cat, 'sort' => $sort]);
+        // مسار التنقل من الجذر إلى التصنيف المختار (TAS-2798)
+        $category = $cat !== '' ? Category::where(['establishment_id' => $store->establishment_id, 'public_id' => $cat])->first() : null;
+        $trail = $category ? CategoryTree::breadcrumb($category)->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label()]) : collect();
+
+        return view('store.products', $this->shared($store, $products) + ['page' => $page, 'q' => $request->query('q'), 'cat' => $cat, 'sort' => $sort, 'trail' => $trail]);
     }
 
     /** صفحة المنتج: المعرض والسعر والخيارات والكمية والوصف والمواصفات والتوفر في الفروع وأصناف مشابهة */
@@ -124,7 +131,9 @@ class StorefrontController extends Controller
             'groups' => $models->map(fn (Product $m) => $this->optionGroups($store, $m)),
             'applePay' => in_array('card', app(StorePayments::class)->methods($store), true) && in_array('applepay', app(StorePayments::class)->cardBrands($store), true),
             'branches' => $store->pickup && $variants->contains(fn ($p) => $p['stock'] !== null) ? $store->pickupBranches($variants->where('stock', '!==', null)->pluck('id')->all()) : [],
-            'similar' => $tiles->where('cat', $selected['cat'])->reject(fn ($t) => $t['key'] === $key)->take(8)->values(),
+            // المشابهة: القسم نفسه أولًا، ثم ما يشاركه أقرب أب (TAS-2798)
+            'similar' => $tiles->reject(fn ($t) => $t['key'] === $key)->map(fn ($t) => $t + ['rank' => $this->sharedDepth($selected['cats'], $t['cats'])])
+                ->where('rank', '>', 0)->sortByDesc('rank')->take(8)->values(),
         ]);
     }
 
@@ -270,7 +279,7 @@ class StorefrontController extends Controller
         $q = mb_strtolower(trim(mb_substr((string) $request->query('q'), 0, 80)));
         $cat = (string) $request->query('c');
         $tiles = $this->tiles($this->catalog($store))
-            ->when($cat !== '', fn ($c) => $c->where('cat', $cat))
+            ->when($cat !== '', fn ($c) => $c->filter(fn ($t) => in_array($cat, $t['cats'], true)))
             ->when($q !== '', fn ($c) => $c->filter(fn ($t) => str_contains(mb_strtolower($t['name'].' '.$t['search']), $q)))
             // يبدأ بالكلمة أولًا، ثم الأبجدي
             ->sortBy(fn ($t) => [$q !== '' && str_starts_with(mb_strtolower($t['name']), $q) ? 0 : 1, $t['name']]);
@@ -420,7 +429,7 @@ class StorefrontController extends Controller
             'address_id' => ['nullable', 'string', 'max:30'],
             'addr' => ['nullable', 'array'],
             'payment' => ['nullable', 'in:on_delivery,'.implode(',', array_keys(StorePayments::METHODS))],
-            'brand' => ['nullable', 'in:'.implode(',', array_keys(\App\Payments\HyperPay::BRANDS))],
+            'brand' => ['nullable', 'in:'.implode(',', array_keys(HyperPay::BRANDS))],
         ] + ($request->filled('addr') && $request->input('fulfilment') === 'delivery' ? StoreAddresses::rules('addr.') : []),
             ['consent.accepted' => __('وافق على استخدام بياناتك لتنفيذ الطلب.')] + StoreAddresses::messages('addr.'), StoreAddresses::attributes('addr.'));
         unset($data['consent']);
@@ -532,8 +541,13 @@ class StorefrontController extends Controller
 
         $list = PriceLists::forStore($store->establishment_id, (int) $store->branch_id);
         $codes = DigitalGoods::available($products->where('digital_kind', 'codes')->where('type', 'digital')->pluck('id')->all());
+        // سلسلة تصنيف كل صنف من الجذر (استعلامان مهما كان العمق): للفلترة بالتصنيف الأب ومسار التنقل
+        CategoryTree::ancestorsOf($products->pluck('category_id')->all());
+        $catRows = Category::where('establishment_id', $store->establishment_id)->get(['id', 'public_id', 'name', 'name_en'])->keyBy('id');
 
-        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes) {
+        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows) {
+            $chain = collect(array_reverse(CategoryTree::ancestorIds($p->category_id)))->map(fn ($id) => $catRows[$id] ?? null)->filter();
+
             $base = $p->salePrice(null, (int) $store->branch_id);
             $price = $list?->priceFor($p, null, 1, $base)['price'] ?? $base;
             $gross = Pricing::line(1, $price, 0, Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat)['line_total'];
@@ -542,7 +556,8 @@ class StorefrontController extends Controller
             return [
                 'id' => $p->id, 'name' => $p->label(), 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'parent_id' => $p->parent_id, 'group' => $p->parent?->label(), 'variant' => $p->parent_id ? $p->variantLabel() : null,
                 'url' => StoreDomain::route('store.product', [$store->slug, $p->parent?->public_id ?? $p->public_id]).($p->parent_id ? '?v='.$p->public_id : ''), 'pid' => $p->public_id, 'head' => $p->parent?->public_id ?? $p->public_id,
-                'category' => $p->category?->label() ?? __('أخرى'), 'cat' => $p->category?->public_id ?? '', 'brand' => $p->brand?->name, 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
+                'category' => $p->category?->label() ?? __('أخرى'), 'cat' => $p->category?->public_id ?? '', 'cats' => $chain->pluck('public_id')->all(),
+                'crumbs' => $chain->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label()])->values()->all(), 'brand' => $p->brand?->name, 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
                 'created' => ($p->parent ?? $p)->created_at?->timestamp ?? 0, 'desc' => $p->parent_id ? null : $p->descriptionLabel(),
                 'stock' => $stock, // null = خدمة بدون مخزون
                 'digital' => $p->isDigital(),
@@ -564,6 +579,20 @@ class StorefrontController extends Controller
             'hasDigital' => $customer && DigitalDelivery::where('party_id', $customer->id)->exists(), 'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null, 'alertIds' => $customer ? StockAlerts::ids($store, $customer) : null];
     }
 
+    /** عمق ما يشترك فيه مساران من الجذر (0 = لا شيء، وبلا تصنيف يتشابه مع بلا تصنيف) */
+    private function sharedDepth(array $a, array $b): int
+    {
+        if (! $a && ! $b) {
+            return 1;
+        }
+        $n = 0;
+        while (isset($a[$n], $b[$n]) && $a[$n] === $b[$n]) {
+            $n++;
+        }
+
+        return $n;
+    }
+
     /** بطاقة لكل صنف، والمتغيرات (لون/مقاس) بطاقة واحدة لصنفها الأب */
     private function tiles(array $products): Collection
     {
@@ -575,7 +604,7 @@ class StorefrontController extends Controller
                 'key' => $key, 'pid' => $first['head'], 'ids' => $g->pluck('id')->all(), 'name' => $first['group'] ?? $first['name'], 'url' => $first['parent_id'] ? strtok($first['url'], '?') : $first['url'],
                 'img' => $g->first(fn ($p) => $p['thumb'])['thumb'] ?? null, 'price' => $g->min('price'), 'price_max' => $g->max('price'),
                 'stock' => $stock, 'options' => $first['parent_id'] ? $g->count() : 0, 'add' => $first['parent_id'] || $first['choose'] ? null : $first['id'],
-                'cat' => $first['cat'], 'category' => $first['category'], 'brand' => $first['brand'], 'created' => $first['created'],
+                'cat' => $first['cat'], 'cats' => $first['cats'], 'category' => $first['category'], 'brand' => $first['brand'], 'created' => $first['created'],
                 'search' => $g->pluck('name')->join(' ').' '.$first['brand'],
             ];
         })->values();
