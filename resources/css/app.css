@@ -275,3 +275,17 @@ html.density-compact main { padding-top: .5rem; }
     .tm-btn { @apply shrink-0 rounded-full px-3 py-1 font-semibold; background: var(--t-primary); color: var(--t-on-primary); }
     .tm-ghost { @apply shrink-0 rounded-full px-3 py-1; border: 1px solid var(--t-border); }
 }
+
+/* صفحة القسم (TAS-2821): أزرار التبديل بين الشبكة والقائمة، وعرض القائمة بصورة صغيرة جانبية (خارج الطبقات ليغلب أعمدة الشبكة) */
+@layer components {
+    .view-btn { @apply grid h-9 w-9 place-items-center rounded-full text-slate-400 transition hover:text-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white dark:text-slate-500 dark:hover:text-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900; }
+}
+.store-grid[data-view="list"] { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1280px) { .store-grid[data-view="list"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.store-grid[data-view="list"] .store-card { flex-direction: row; }
+.store-grid[data-view="list"] .store-card-media { width: 7.5rem; min-height: 7.5rem; flex-shrink: 0; aspect-ratio: auto; }
+@media (min-width: 640px) { .store-grid[data-view="list"] .store-card-media { width: 9rem; } }
+.store-grid[data-view="list"] .store-card-media img, .store-grid[data-view="list"] .store-card-media > span { position: absolute; inset: 0; padding: 0.5rem; }
+.store-grid[data-view="list"] .store-card-body { min-width: 0; padding-inline-end: 3.25rem; }
+.store-grid[data-view="list"] .store-card-body > a { min-height: 0; }
+.store-grid[data-view="list"] .store-card-actions { max-width: 18rem; padding-top: 0.75rem; }

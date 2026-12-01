@@ -309,6 +309,12 @@ class OnlineStore extends Model
     /** الفلاتر التي يظهرها التاجر في صفحة الأقسام والبحث */
     public const LIST_FILTERS = ['price' => 'السعر', 'brand' => 'الماركة', 'stock' => 'التوفر', 'options' => 'خيارات المنتج (اللون، المقاس…)'];
 
+    /** عرض المنتجات في صفحة القسم (TAS-2821): شبكة بطاقات أو قائمة بصورة صغيرة جانبية */
+    public const LIST_VIEWS = ['grid' => 'شبكة', 'list' => 'قائمة'];
+
+    /** شكل شريط الأدوات (الترتيب والتصفية والعرض): نص بلا إطار كما في التطبيقات، أو أزرار بإطار */
+    public const LIST_TOOLBARS = ['plain' => 'نص بلا إطار', 'boxed' => 'أزرار بإطار'];
+
     /** التذييل (TAS-2785): حسابات التواصل الاجتماعي، وشعارات الدفع، وأنواع الروابط */
     public const SOCIALS = ['instagram' => 'إنستغرام', 'x' => 'إكس', 'tiktok' => 'تيك توك', 'snapchat' => 'سناب شات', 'youtube' => 'يوتيوب', 'facebook' => 'فيسبوك', 'linkedin' => 'لينكدإن'];
 
@@ -468,6 +474,10 @@ class OnlineStore extends Model
             'filters' => collect(self::LIST_FILTERS)->map(fn ($_, $k) => (bool) ($filters[$k] ?? true))->all(),
             'subcats' => (bool) ($l['subcats'] ?? true), // شريط الأقسام الفرعية أعلى الصفحة
             'quick' => (bool) ($l['quick'] ?? true), // زر «!» للعرض السريع في بطاقة المنتج (TAS-2817)
+            'search' => (bool) ($l['search'] ?? true), // حقل بحث داخل القسم (TAS-2821)
+            'view' => isset(self::LIST_VIEWS[$l['view'] ?? '']) ? $l['view'] : 'grid',
+            'view_toggle' => (bool) ($l['view_toggle'] ?? true), // يبدّل الزائر بين الشبكة والقائمة ويُحفظ اختياره
+            'toolbar' => isset(self::LIST_TOOLBARS[$l['toolbar'] ?? '']) ? $l['toolbar'] : 'plain',
         ];
     }
 

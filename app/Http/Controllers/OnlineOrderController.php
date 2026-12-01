@@ -558,6 +558,10 @@ class OnlineOrderController extends Controller
             'ls.filters.*' => ['nullable', 'boolean'],
             'ls.subcats' => ['nullable', 'boolean'],
             'ls.quick' => ['nullable', 'boolean'],
+            'ls.search' => ['nullable', 'boolean'],
+            'ls.view' => ['nullable', Rule::in(array_keys(OnlineStore::LIST_VIEWS))],
+            'ls.view_toggle' => ['nullable', 'boolean'],
+            'ls.toolbar' => ['nullable', Rule::in(array_keys(OnlineStore::LIST_TOOLBARS))],
             'catrow' => ['nullable', 'array', 'max:200'],
             'catrow.*.cat' => ['required', 'string', 'max:40'],
             'catrow.*.on' => ['nullable', 'boolean'],
@@ -628,6 +632,8 @@ class OnlineOrderController extends Controller
         $ls['filters'] = array_map('boolval', (array) ($ls['filters'] ?? [])) + array_map(fn () => false, OnlineStore::LIST_FILTERS);
         $ls['subcats'] ??= false;
         $ls['quick'] ??= false;
+        $ls['search'] ??= false;
+        $ls['view_toggle'] ??= false;
 
         return OnlineStore::listingDesign($ls);
     }

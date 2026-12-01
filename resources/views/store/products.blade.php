@@ -12,7 +12,10 @@
     $gridCols = [1 => 'grid-cols-1', 2 => 'grid-cols-2'][$listing['cols_mobile']].' '.($aside
         ? [3 => 'sm:grid-cols-3', 4 => 'sm:grid-cols-3 xl:grid-cols-4', 5 => 'sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5', 6 => 'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'][$listing['cols']]
         : [3 => 'sm:grid-cols-3', 4 => 'sm:grid-cols-3 lg:grid-cols-4', 5 => 'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5', 6 => 'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'][$listing['cols']]);
-    $heading = $q ? __('نتائج البحث عن «:q»', ['q' => $q]) : ($trail->last()['name'] ?? $current['name'] ?? __('كل المنتجات'));
+    // البحث داخل قسم يبقي اسم القسم عنوانًا (TAS-2821)، والبحث العام عنوانه النتائج
+    $catName = $trail->last()['name'] ?? $current['name'] ?? null;
+    $heading = $catName ?? ($q ? __('نتائج البحث عن «:q»', ['q' => $q]) : __('كل المنتجات'));
+    $boxed = $listing['toolbar'] === 'boxed';
 @endphp
 @section('title', $heading.' — '.$store->title())
 
@@ -33,34 +36,58 @@
         </aside>
     @endif
     <div class="min-w-0 flex-1">
-    <nav class="mb-3 text-xs text-slate-500" aria-label="{{ __('مسار التنقل') }}"><a href="{{ $store->url() }}" class="hover:underline">{{ __('الرئيسية') }}</a> /@unless ($q)@foreach ($trail->slice(0, -1) as $t) <a href="{{ \App\Support\StoreDomain::route('store.products', [$store->slug, 'c' => $t['cat']]) }}" class="hover:underline">{{ $t['name'] }}</a> /@endforeach @endunless <span>{{ $heading }}</span></nav>
-    <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
-            <h1 class="text-2xl font-bold">{{ $heading }}</h1>
-            <p class="mt-1 text-sm text-slate-500 tabular-nums">{{ app()->isLocale('en') ? $page->total().' '.($page->total() === 1 ? 'item' : 'items') : $page->total().' منتج' }}</p>
+    <nav class="mb-3 hidden text-xs text-slate-500 sm:block" aria-label="{{ __('مسار التنقل') }}"><a href="{{ $store->url() }}" class="hover:underline">{{ __('الرئيسية') }}</a> /@foreach ($trail->slice(0, $q ? null : -1) as $t) <a href="{{ \App\Support\StoreDomain::route('store.products', [$store->slug, 'c' => $t['cat']]) }}" class="hover:underline">{{ $t['name'] }}</a> /@endforeach <span>{{ $q ? __('نتائج البحث عن «:q»', ['q' => $q]) : $heading }}</span></nav>
+    {{-- رأس صفحة القسم (TAS-2821): رجوع إلى القسم الأب أو الرئيسية، واسم القسم وعدد منتجاته --}}
+    <header class="mb-4 flex items-center gap-2" data-cat-head>
+        <a href="{{ $back }}" class="icon-btn -ms-2 shrink-0" aria-label="{{ __('رجوع') }}" data-back><svg class="h-6 w-6 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
+        <div class="min-w-0 flex-1">
+            <h1 class="truncate text-xl font-bold sm:text-2xl">{{ $heading }}</h1>
+            <p class="text-sm text-slate-500 tabular-nums" data-total>{{ app()->isLocale('en') ? $page->total().' '.($page->total() === 1 ? 'item' : 'items') : $page->total().' منتج' }}@if ($q && $catName) · {{ __('نتائج «:q»', ['q' => $q]) }}@endif</p>
         </div>
-        <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+    </header>
+
+    @if ($listing['search'])
+        {{-- حقل بحث واحد داخل القسم وأقسامه الفرعية، والترتيب يبقى كما هو --}}
+        <form method="get" role="search" class="relative mb-3" data-in-cat-search>
+            @if ($cat !== '')<input type="hidden" name="c" value="{{ $cat }}">@endif
+            @if (request('sort'))<input type="hidden" name="sort" value="{{ $sort }}">@endif
+            <svg class="pointer-events-none absolute start-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" name="q" value="{{ $q }}" class="input w-full !rounded-full !ps-11 [&::-webkit-search-cancel-button]:appearance-none" placeholder="{{ $catName ? __('ابحث في :name', ['name' => $catName]) : __('ابحث في كل المنتجات') }}" aria-label="{{ $catName ? __('ابحث في :name', ['name' => $catName]) : __('ابحث في كل المنتجات') }}" enterkeyhint="search" autocomplete="off">
+            @if ($q)<a href="{{ \App\Support\StoreDomain::route('store.products', [$store->slug] + array_filter(['c' => $cat ?: null, 'sort' => request('sort')])) }}" class="icon-btn absolute end-1.5 top-1/2 -translate-y-1/2" aria-label="{{ __('مسح البحث') }}"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>@endif
+        </form>
+    @endif
+
+    {{-- شريط الأدوات: «ترتيب حسب» قائمة منسدلة، وزر التصفية، والتبديل بين الشبكة والقائمة. شكله من تصميم المتجر --}}
+    <div @class(['mb-5 flex items-center gap-2', 'border-y border-slate-200 py-1.5 dark:border-slate-800' => ! $boxed]) data-toolbar="{{ $listing['toolbar'] }}">
+        <form method="get" @class(['relative flex min-w-0 items-center gap-1 text-sm', 'rounded-full border border-slate-300 ps-3 dark:border-slate-700' => $boxed]) data-filters>
+            @foreach (request()->except(['sort', 'page']) as $k => $v)
+                @foreach ((array) $v as $kk => $vv)
+                    @if (is_array($vv))@foreach ($vv as $x)<input type="hidden" name="{{ $k }}[{{ $kk }}][]" value="{{ $x }}">@endforeach
+                    @else<input type="hidden" name="{{ is_array($v) ? $k.'[]' : $k }}" value="{{ $vv }}">@endif
+                @endforeach
+            @endforeach
+            <label for="sort" class="shrink-0 text-slate-500">{{ __('ترتيب حسب:') }}</label>
+            <select id="sort" name="sort" class="min-w-0 cursor-pointer [field-sizing:content] appearance-none truncate border-0 bg-transparent py-2 pe-6 ps-0 font-bold text-slate-900 shadow-none focus:ring-0 dark:bg-transparent dark:text-white" onchange="this.form.submit()" data-sort>
+                @foreach (\App\Models\OnlineStore::LIST_SORTS as $k => $l)
+                    <option value="{{ $k }}" @selected($sort === $k) class="text-slate-900">{{ __($l) }}</option>
+                @endforeach
+            </select>
+            <svg @class(['pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2', 'end-1' => ! $boxed, 'end-3' => $boxed]) viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            @if ($boxed)<span class="w-2" aria-hidden="true"></span>@endif
+        </form>
+        <div class="ms-auto flex shrink-0 items-center gap-1">
             @if ($hasFilters)
-                <button type="button" @class(['btn btn-ghost shrink-0 gap-1.5', 'lg:hidden' => $aside]) data-filters-open aria-haspopup="dialog" aria-controls="filtersDlg">
+                <button type="button" @class(['shrink-0 gap-1.5', 'btn btn-ghost !rounded-full !py-2' => $boxed, 'inline-flex items-center rounded-full px-2.5 py-2 text-sm font-bold hover:bg-slate-100 dark:hover:bg-slate-800' => ! $boxed, 'lg:hidden' => $aside]) data-filters-open aria-haspopup="dialog" aria-controls="filtersDlg">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>{{ __('تصفية') }}
                     @if ($chosenCount)<span class="min-w-5 rounded-full bg-slate-900 px-1.5 text-center text-[11px] font-bold leading-5 text-white tabular-nums dark:bg-white dark:text-slate-900" data-filters-count>{{ $chosenCount }}</span>@endif
                 </button>
             @endif
-            <form method="get" class="contents" data-filters>
-                <input name="q" value="{{ $q }}" class="input order-last w-full md:hidden" placeholder="{{ __('ابحث…') }}" aria-label="{{ __('بحث') }}">
-                @foreach (request()->except(['q', 'sort', 'page']) as $k => $v)
-                    @foreach ((array) $v as $kk => $vv)
-                        @if (is_array($vv))@foreach ($vv as $x)<input type="hidden" name="{{ $k }}[{{ $kk }}][]" value="{{ $x }}">@endforeach
-                        @else<input type="hidden" name="{{ is_array($v) ? $k.'[]' : $k }}" value="{{ $vv }}">@endif
-                    @endforeach
-                @endforeach
-                <label class="sr-only" for="sort">{{ __('الترتيب') }}</label>
-                <select id="sort" name="sort" class="input min-w-0 flex-1 sm:!w-auto sm:flex-none" onchange="this.form.submit()">
-                    @foreach (\App\Models\OnlineStore::LIST_SORTS as $k => $l)
-                        <option value="{{ $k }}" @selected($sort === $k)>{{ $k === 'name' ? __('الترتيب: الاسم') : __($l) }}</option>
-                    @endforeach
-                </select>
-            </form>
+            @if ($listing['view_toggle'] && $page->isNotEmpty())
+                <div @class(['flex items-center', 'rounded-full border border-slate-300 p-0.5 dark:border-slate-700' => $boxed]) role="group" aria-label="{{ __('طريقة العرض') }}" data-view-toggle>
+                    <button type="button" class="view-btn" data-view-btn="grid" aria-pressed="{{ $listing['view'] === 'grid' ? 'true' : 'false' }}" aria-label="{{ __('عرض شبكي') }}" title="{{ __('عرض شبكي') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg></button>
+                    <button type="button" class="view-btn" data-view-btn="list" aria-pressed="{{ $listing['view'] === 'list' ? 'true' : 'false' }}" aria-label="{{ __('عرض القائمة') }}" title="{{ __('عرض القائمة') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4.5" width="5" height="5" rx="1.2"/><rect x="4" y="14.5" width="5" height="5" rx="1.2"/><path d="M12.5 6h7.5M12.5 9h4.5M12.5 16h7.5M12.5 19h4.5"/></svg></button>
+                </div>
+            @endif
         </div>
     </div>
 
@@ -118,9 +145,21 @@
             <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="btn btn-ghost mt-4">{{ __('عرض كل المنتجات') }}</a>
         </div>
     @else
-        <div class="store-grid grid gap-3 {{ $gridCols }}" data-cols="{{ $listing['cols'] }}">
+        <div class="store-grid grid gap-3 {{ $gridCols }}" data-cols="{{ $listing['cols'] }}" data-view="{{ $listing['view'] }}" data-store-grid>
             @foreach ($page as $t)@include('store.card', ['t' => $t])@endforeach
         </div>
+        @if ($listing['view_toggle'])
+            {{-- اختيار الزائر محفوظ لكل متجر، ويُطبق قبل الرسم حتى لا يومض العرض الافتراضي --}}
+            <script>
+                (() => {
+                    const key = 'store-view:{{ $store->slug }}', grid = document.querySelector('[data-store-grid]');
+                    const apply = (v) => { grid.dataset.view = v; document.querySelectorAll('[data-view-btn]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.viewBtn === v ? 'true' : 'false')); };
+                    const saved = localStorage.getItem(key);
+                    if (saved === 'grid' || saved === 'list') apply(saved);
+                    document.querySelectorAll('[data-view-btn]').forEach((b) => b.addEventListener('click', () => { apply(b.dataset.viewBtn); localStorage.setItem(key, b.dataset.viewBtn); }));
+                })();
+            </script>
+        @endif
         <div class="mt-6">{{ $page->onEachSide(1)->links() }}</div>
     @endif
     </div>

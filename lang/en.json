@@ -9346,5 +9346,21 @@
     "عرض سريع: :name": "Quick view: :name",
     "عرض التفاصيل الكاملة": "View full details",
     "زر «!» للعرض السريع في بطاقة المنتج": "“!” quick view button on product cards",
-    "يفتح بيانات المنتج وخياراته في نافذة ليضيفه الزائر إلى السلة دون مغادرة الصفحة، في الرئيسية والأقسام والبحث.": "Opens the product details and options in a window so visitors can add it to the cart without leaving the page — on the home, category and search pages."
+    "يفتح بيانات المنتج وخياراته في نافذة ليضيفه الزائر إلى السلة دون مغادرة الصفحة، في الرئيسية والأقسام والبحث.": "Opens the product details and options in a window so visitors can add it to the cart without leaving the page — on the home, category and search pages.",
+    "نص بلا إطار": "Plain text",
+    "أزرار بإطار": "Outlined buttons",
+    "نتائج «:q»": "results for “:q”",
+    "ابحث في :name": "Search in :name",
+    "ابحث في كل المنتجات": "Search all products",
+    "مسح البحث": "Clear search",
+    "ترتيب حسب:": "Sort by:",
+    "عرض شبكي": "Grid view",
+    "عرض القائمة": "List view",
+    "رأس الصفحة وشريط الأدوات": "Page header and toolbar",
+    "رأس كل قسم فيه زر رجوع واسم القسم وعدد منتجاته، وتحته شريط الترتيب والتصفية وطريقة العرض.": "Each category opens with a back button, its name and product count, followed by the sort, filter and view toolbar.",
+    "حقل بحث داخل القسم": "Search field inside the category",
+    "العرض الافتراضي": "Default view",
+    "يبدّل الزائر بين الشبكة والقائمة": "Visitors can switch between grid and list",
+    "يُحفظ اختيار الزائر في جهازه ويبقى في كل الأقسام.": "The visitor’s choice is saved on their device and kept across categories.",
+    "شكل شريط الأدوات": "Toolbar style"
 }

@@ -110,8 +110,14 @@ class StorefrontController extends Controller
         // مسار التنقل من الجذر إلى التصنيف المختار (TAS-2798)
         $category = $cat !== '' ? Category::where(['establishment_id' => $store->establishment_id, 'public_id' => $cat])->first() : null;
         $trail = $category ? CategoryTree::breadcrumb($category)->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label()]) : collect();
+        // زر الرجوع في رأس الصفحة (TAS-2821): البحث داخل قسم يرجع إلى القسم، والقسم الفرعي إلى أبيه، وغير ذلك إلى الرئيسية
+        $back = match (true) {
+            $category && $q !== '' => StoreDomain::route('store.products', [$store->slug, 'c' => $cat]),
+            $trail->count() > 1 => StoreDomain::route('store.products', [$store->slug, 'c' => $trail[$trail->count() - 2]['cat']]),
+            default => $store->url(),
+        };
 
-        return view('store.products', $this->shared($store, $products) + ['page' => $page, 'q' => $request->query('q'), 'cat' => $cat, 'sort' => $sort, 'trail' => $trail,
+        return view('store.products', $this->shared($store, $products) + ['page' => $page, 'q' => $request->query('q'), 'cat' => $cat, 'sort' => $sort, 'trail' => $trail, 'back' => $back,
             'listing' => $listing, 'facets' => $facets, 'chosen' => $chosen, 'chosenCount' => $this->chosenCount($chosen)]);
     }
 
