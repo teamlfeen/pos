@@ -9069,5 +9069,8 @@
     "و:n أصناف أخرى": "and :n more items",
     "واستخدم الكود :code للخصم.": "Use code :code for a discount.",
     "وصلت هذه السلة إلى الحد الأقصى للتذكير (:n مرات).": "This cart has reached the reminder limit (:n times).",
-    ":n مرات": ":n times"
+    ":n مرات": ":n times",
+    "ساعة واحدة": "1 hour",
+    "ساعتان": "2 hours",
+    ":n ساعات": ":n hours"
 }
