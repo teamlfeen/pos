@@ -19,7 +19,8 @@ use RuntimeException;
 /**
  * سجل تعديلات المساعد الذكي (TAS-2839). كل تعديل لقطة «قبل» و«بعد» لهدف واحد:
  * store_design (تصميم متجر كامل)، theme (ألوان الهوية)، page وproduct وcategory (حقول السجل؛ before = null للجديد)،
- * categories_order ({id: sort})، store وbanner (حقول المتجر والبنر، TAS-2905)، logo ({logo: مسار}).
+ * categories_order ({id: sort})، store وbanner (حقول المتجر والبنر، TAS-2905)، logo ({logo: مسار})،
+ * payments ({card|tabby|tamara: on} فقط، بلا مفاتيح الحسابات، TAS-2907).
  * digital_codes سجل فقط (الرموز سرية لا تُحفظ، فلا تراجع). الربط الذي يحتاج موافقة يحفظ التعديل pending حتى يعتمده التاجر.
  */
 class Changes
@@ -27,7 +28,7 @@ class Changes
     public const MODELS = ['page' => StorePage::class, 'product' => Product::class, 'category' => Category::class, 'store' => OnlineStore::class, 'banner' => StoreBanner::class];
 
     public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات',
-        'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية'];
+        'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع'];
 
     /** تعديل نُفّذ مباشرة ويُسجَّل للاطلاع فقط (بلا قبل وبعد، ولا تراجع) */
     public static function log(McpGrant $grant, string $tool, string $summary, ?int $id): McpChange
@@ -129,6 +130,7 @@ class Changes
             'store_design' => OnlineStore::find($change->target_id)?->design,
             'theme' => Establishment::find($change->target_id)?->settings['theme'] ?? null,
             'logo' => ['logo' => Establishment::find($change->target_id)?->settings['invoice']['logo'] ?? null],
+            'payments' => ($store = OnlineStore::find($change->target_id)) ? collect($after)->map(fn ($v, $m) => (bool) (\App\Services\StorePayments::setting($store, $m)['on'] ?? true))->all() : null,
             'categories_order' => Category::whereIn('id', array_keys($after))->pluck('sort', 'id')->map(fn ($s) => (int) $s)->all(),
             default => ($m = self::MODELS[$change->target_type]::find($change->target_id))
                 ? array_intersect_key(self::attributes($m), $after ?: array_flip(array_keys((array) $change->before))) : null,
@@ -164,6 +166,15 @@ class Changes
                 $settings = $est->settings ?? [];
                 $settings['invoice'] = array_merge($settings['invoice'] ?? [], ['logo' => $state['logo'] ?? null]);
                 $est->update(['settings' => $settings]);
+
+                return;
+            case 'payments':
+                $store = OnlineStore::whereKey($change->target_id)->firstOrFail();
+                $settings = (array) ($store->payment_settings ?? []);
+                foreach ((array) $state as $method => $on) {
+                    $settings[$method] = ['on' => (bool) $on] + ($settings[$method] ?? []) + ['mode' => 'platform'];
+                }
+                $store->update(['payment_settings' => $settings]);
 
                 return;
             case 'categories_order':

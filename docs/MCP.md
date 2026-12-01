@@ -37,12 +37,13 @@
 | `store.manage` | إنشاء متجر إلكتروني وتعديل إعداداته وتفعيله (TAS-2905) |
 | `store.media` | رفع الشعار والبنرات وصور المنتجات |
 | `digital.write` | رفع ملفات المنتجات الرقمية ورموزها وإعداد تسليمها |
+| `orders.read` | قراءة طلبات المتجر وتفاصيلها، وفيها بيانات العميل (TAS-2907) |
 
-`tools/list` يعرض المسموح فقط، واستدعاء غيره يعيد `isError`. يغيّر التاجر الصلاحيات أو يلغي الربط من **الإعدادات ← المساعدات الذكية** (`/settings/ai-assistants`)، ويسري ذلك فورًا.
+`tools/list` يعرض المسموح فقط، واستدعاء غيره يعيد `isError`. يغيّر التاجر الصلاحيات أو يلغي الربط من **الإعدادات ← المساعدات الذكية** (`/settings/ai-assistants`)، ويسري ذلك فورًا. والمساعد يحفظ قائمة الأدوات وقت الربط (الخادم بلا جلسات، فلا يرسل `notifications/tools/list_changed`)، فبعد تعديل الصلاحيات أو إضافة أدوات جديدة يُحدّث التاجر الموصل: في ChatGPT من الإعدادات ← التطبيقات والموصلات ← «تحديث»، وفي Claude بإعادة الاتصال. وتعرض صفحة الإعدادات عدد الأدوات المتاحة لكل ربط.
 
 ## الأدوات (`App\Mcp\Tools`)
 
-القراءة: `list_stores`، `get_store_design` (device: general|desktop|mobile)، `list_pages`، `list_categories`، `list_products` (search، category، page)، `get_product`، `dashboard_summary` (today|week|month)، `list_changes`.
+القراءة: `list_stores`، `get_store_design` (device: general|desktop|mobile)، `list_pages`، `list_categories`، `list_products` (search، category، page)، `get_product`، `dashboard_summary` (today|week|month)، `list_changes`، `get_store_settings`، `get_store_preview` (قائمة جاهزية: الشعار والمنتجات وصورها والبنرات والاستلام والجوال والدفع والتفعيل، ولكل بند ما يصلحه)، `list_media` (الشعار والبنرات وصور المنتجات، وwithout_image)، `get_payment_settings` (الدفع عند الاستلام والبطاقات وتابي وتمارا: التفعيل والحساب والجاهزية وما ينقص، بلا مفاتيح)، `list_online_orders` و`get_online_order` (بصلاحية `orders.read`).
 
 الكتابة:
 - `update_store_design` — مفاتيح `Tools::DESIGN_KEYS` فقط (الأقسام، الإعلانات، الشريط العلوي، القوائم، صفحة المنتج، الأيقونات، الشريط السفلي، التذييل، إتمام الطلب). البنرات والصور والنوافذ تُرفع من لوحة التحكم. مفاتيح الجهاز تُحفظ في `design.devices[device]`. الروابط داخلية أو http(s)/tel/mailto فقط. يُجرَّب التصميم بـ `OnlineStore::designed()` قبل الحفظ، و`dry_run` يعيد النتيجة دون حفظ.
@@ -55,11 +56,15 @@
 - `configure_digital_delivery` — يجعل المنتج رقميًا (codes|file|license) ويضبط مرات التحميل ومدة الرابط والتعليمات وقالب الترخيص وحد التنبيه. لا يتغير شكل منتج بيع من قبل.
 - `upload_digital_product` — ملف لمنتج file (حتى 50 ميغابايت)، أو رموز لمنتج codes (سطر لكل رمز). الرموز سرية: تُستورد مباشرة (`DigitalGoods::import`) ولا تُحفظ في السجل، فتُرفض مع ربط يحتاج موافقة، ولا يُتراجع عنها.
 - الملفات: `content_base64` أو `url` (https فقط، بلا مستخدم وكلمة مرور، وبلا عناوين داخلية أو محجوزة، وبلا تحويل، والاتصال مثبت على العنوان المفحوص). الامتداد من `filename` أو من بداية الملف.
+- `upload_product_images` — حتى 10 صور لمنتج: الأولى رئيسية إن لم تكن له صورة أو `set_main=true`، والباقي إضافية. لكل صورة نتيجتها (خطأ صورة لا يوقف الباقي).
+- `delete_media` — `banner`، `product_image`، `product_gallery` (file)، `logo`. الملفات تبقى على القرص فيعمل التراجع.
+- `update_payment_settings` — تشغيل card وtabby وtamara أو إيقافها فقط (هدف `payments` في السجل بلا مفاتيح). مفاتيح الحساب الخاص وطلب اعتماد المنصة من لوحة التحكم.
+- المنتجات الرقمية تقبل: PDF، وWord (doc وdocx)، وPowerPoint (ppt وpptx)، وExcel، وZIP وRAR و7z، وEPUB، والصوت والفيديو والصور.
 - `undo_change`.
 
 ## سجل التعديلات والموافقة (`App\Mcp\Changes`)
 
-- كل كتابة سجل في `mcp_changes`: الهدف (`store_design`، `theme`، `page`، `product`، `category`، `categories_order`، `store`، `banner`، `logo`؛ و`digital_codes` سجل فقط) ولقطتا «قبل» و«بعد».
+- كل كتابة سجل في `mcp_changes`: الهدف (`store_design`، `theme`، `page`، `product`، `category`، `categories_order`، `store`، `banner`، `logo`، `payments`؛ و`digital_codes` سجل فقط) ولقطتا «قبل» و«بعد».
 - الربط بلا موافقة: يُنشر فورًا (`applied`). وبموافقة: `pending` مع `preview_url` موقّع لساعتين (`store.mcp-preview`: الرئيسية بالتصميم المعلّق، أو الصفحة قبل إنشائها). التعديل التالي على الهدف نفسه يبني على المعلّق.
 - التاجر يعتمد أو يرفض من صفحة الإعدادات. التراجع (من الصفحة أو `undo_change`) يعيد «قبل» بشرط ألا يكون الهدف تغيّر بعده. المنتج الجديد الذي بيع لا يُحذف عند التراجع بل يُوقف، والمتجر الجديد الذي فيه طلبات لا يُحذف.
 

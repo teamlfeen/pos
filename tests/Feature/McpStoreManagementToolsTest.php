@@ -1,0 +1,225 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Establishment;
+use App\Models\McpChange;
+use App\Models\OnlineOrder;
+use App\Models\OnlineStore;
+use App\Models\Product;
+use App\Models\StoreBanner;
+use App\Models\User;
+use App\Services\StorePayments;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Tests\TestCase;
+
+/** TAS-2907: أدوات MCP لقراءة إعدادات المتجر وجاهزيته، والوسائط، وطرق الدفع، وطلبات المتجر */
+class McpStoreManagementToolsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private const REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
+
+    private const ALL = ['store.read', 'store.design', 'products.read', 'products.write', 'products.order', 'dashboard.read', 'store.manage', 'store.media', 'digital.write', 'orders.read'];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        OnlineStore::where('establishment_id', $this->owner->establishment_id)->delete();
+    }
+
+    private function connect(array $scopes): string
+    {
+        $client = $this->postJson('/oauth/register', ['client_name' => 'ChatGPT', 'redirect_uris' => [self::REDIRECT]])->assertCreated()->json('client_id');
+        $verifier = str_repeat('v', 50);
+        $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+        $params = ['response_type' => 'code', 'client_id' => $client, 'redirect_uri' => self::REDIRECT, 'code_challenge' => $challenge, 'code_challenge_method' => 'S256', 'state' => 's', 'scope' => implode(' ', $scopes)];
+        $location = $this->actingAs($this->owner)->post('/oauth/authorize', $params + ['decision' => 'approve', 'scopes' => $scopes, 'needs_approval' => 0])->headers->get('Location');
+        auth()->logout();
+        parse_str(parse_url($location, PHP_URL_QUERY), $q);
+
+        return $this->post('/oauth/token', ['grant_type' => 'authorization_code', 'code' => $q['code'], 'client_id' => $client, 'redirect_uri' => self::REDIRECT, 'code_verifier' => $verifier])->assertOk()->json('access_token');
+    }
+
+    private function tool(string $token, string $name, array $args = []): array
+    {
+        $res = $this->withHeader('Authorization', 'Bearer '.$token)->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $name, 'arguments' => $args]])->assertOk();
+
+        return ['error' => $res->json('result.isError'), 'data' => json_decode($res->json('result.content.0.text'), true)];
+    }
+
+    private function ok(string $token, string $name, array $args = []): array
+    {
+        $r = $this->tool($token, $name, $args);
+        $this->assertFalse($r['error'], $name.': '.json_encode($r['data'], JSON_UNESCAPED_UNICODE));
+
+        return $r['data'];
+    }
+
+    private function png(int $r = 200): string
+    {
+        $im = imagecreatetruecolor(40, 20);
+        imagefill($im, 0, 0, imagecolorallocate($im, $r, 30, 30));
+        ob_start();
+        imagepng($im);
+
+        return base64_encode((string) ob_get_clean());
+    }
+
+    private function product(): Product
+    {
+        return Product::where('establishment_id', $this->owner->establishment_id)->whereNull('parent_id')->where('type', 'stock')->orderBy('id')->firstOrFail();
+    }
+
+    private function storeWith(string $token): OnlineStore
+    {
+        $id = $this->ok($token, 'create_store', ['name' => 'Haa Store', 'phone' => '0551234567'])['store_id'];
+
+        return OnlineStore::where('public_id', $id)->firstOrFail();
+    }
+
+    public function test_all_scopes_list_every_tool_and_orders_need_their_own_scope(): void
+    {
+        $token = $this->connect(self::ALL);
+        $names = array_column($this->withHeader('Authorization', 'Bearer '.$token)->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])->json('result.tools'), 'name');
+        foreach (['get_store_settings', 'get_store_preview', 'list_media', 'upload_product_images', 'delete_media', 'get_payment_settings', 'update_payment_settings', 'list_online_orders', 'get_online_order'] as $t) {
+            $this->assertContains($t, $names, $t);
+        }
+        $this->assertCount(count(\App\Mcp\Tools::definitions()), $names);
+
+        $noOrders = $this->connect(['store.read', 'store.manage']);
+        $this->assertTrue($this->tool($noOrders, 'list_online_orders')['error']);
+    }
+
+    public function test_store_settings_and_preview_checklist(): void
+    {
+        $token = $this->connect(self::ALL);
+        $this->assertTrue($this->tool($token, 'get_store_settings')['error']); // لا متجر بعد
+        $store = $this->storeWith($token);
+
+        $s = $this->ok($token, 'get_store_settings');
+        $this->assertSame('haa-store', $s['slug']);
+        $this->assertFalse($s['is_active']);
+        $this->assertSame($store->url(), $s['url']);
+
+        $p = $this->ok($token, 'get_store_preview');
+        $this->assertFalse($p['ready']);
+        $checks = collect($p['checks'])->keyBy('key');
+        $this->assertFalse($checks['active']['ok']);
+        $this->assertFalse($checks['banners']['ok']);
+        $this->assertTrue($checks['contact']['ok']);
+        $this->assertNotEmpty($checks['banners']['fix']);
+    }
+
+    public function test_upload_several_product_images_list_and_delete_media_with_undo(): void
+    {
+        $token = $this->connect(self::ALL);
+        $store = $this->storeWith($token);
+        $product = $this->product();
+        $product->update(['image_path' => null, 'gallery' => null]);
+
+        $r = $this->ok($token, 'upload_product_images', ['product' => $product->public_id, 'images' => [['content_base64' => $this->png(), 'filename' => 'a.png'], ['content_base64' => $this->png(90), 'filename' => 'b.png'], ['content_base64' => 'not-base64!!']]]);
+        $this->assertSame(2, $r['uploaded']);
+        $this->assertSame(['main', 'gallery', 'gallery'], array_column($r['results'], 'as'));
+        $this->assertArrayHasKey('error', $r['results'][2]);
+        $product->refresh();
+        $this->assertNotNull($product->image_path);
+        $this->assertCount(1, $product->gallery);
+
+        $this->ok($token, 'upload_store_media', ['kind' => 'banner', 'content_base64' => $this->png(), 'filename' => 'banner.png', 'title' => 'تخفيضات']);
+        $media = $this->ok($token, 'list_media');
+        $this->assertCount(1, $media['banners']);
+        $row = collect($media['products']['items'])->firstWhere('id', $product->public_id);
+        $this->assertNotNull($row['image']);
+        $this->assertCount(1, $row['gallery']);
+        $this->assertNotContains($product->public_id, array_column($this->ok($token, 'list_media', ['without_image' => true])['products']['items'], 'id'));
+
+        // حذف الصورة الإضافية ثم التراجع عنه
+        $del = $this->ok($token, 'delete_media', ['kind' => 'product_gallery', 'product' => $product->public_id, 'file' => $row['gallery'][0]['file']]);
+        $this->assertEmpty($product->fresh()->gallery);
+        $this->ok($token, 'undo_change', ['change' => $del['change_id']]);
+        $this->assertCount(1, $product->fresh()->gallery);
+
+        // حذف البنر ثم التراجع: يعود بالرقم نفسه
+        $banner = StoreBanner::where('online_store_id', $store->id)->firstOrFail();
+        $del = $this->ok($token, 'delete_media', ['kind' => 'banner', 'banner' => $banner->id]);
+        $this->assertNull(StoreBanner::find($banner->id));
+        $this->ok($token, 'undo_change', ['change' => $del['change_id']]);
+        $this->assertSame('تخفيضات', StoreBanner::find($banner->id)?->title);
+
+        $this->assertTrue($this->tool($token, 'delete_media', ['kind' => 'banner', 'banner' => 999999])['error']);
+    }
+
+    public function test_payment_settings_read_without_secrets_and_toggle_with_undo(): void
+    {
+        $token = $this->connect(self::ALL);
+        $store = $this->storeWith($token);
+        $store->update(['payment_settings' => ['tabby' => ['on' => true, 'mode' => 'own', 'secret_key' => 'sk_live_SECRET', 'public_key' => 'pk']]]);
+
+        $r = $this->tool($token, 'get_payment_settings');
+        $this->assertFalse($r['error']);
+        $this->assertStringNotContainsString('sk_live_SECRET', json_encode($r['data']));
+        $this->assertTrue($r['data']['cash_on_delivery']['available_now']);
+        $this->assertSame(['card', 'tabby', 'tamara'], array_column($r['data']['online'], 'method'));
+        $this->assertSame('own', collect($r['data']['online'])->firstWhere('method', 'tabby')['account']);
+
+        $c = $this->ok($token, 'update_payment_settings', ['tabby' => false, 'card' => false]);
+        $store->refresh();
+        $this->assertFalse(StorePayments::setting($store, 'tabby')['on']);
+        $this->assertSame('sk_live_SECRET', StorePayments::setting($store, 'tabby')['secret_key']); // المفاتيح باقية
+        $this->assertFalse(StorePayments::setting($store, 'card')['on']);
+        $change = McpChange::where('public_id', $c['change_id'])->firstOrFail();
+        $this->assertStringNotContainsString('SECRET', json_encode([$change->before, $change->after]));
+
+        $this->ok($token, 'undo_change', ['change' => $c['change_id']]);
+        $this->assertTrue(StorePayments::setting($store->fresh(), 'tabby')['on']);
+        $this->assertTrue($this->tool($token, 'update_payment_settings', [])['error']);
+    }
+
+    public function test_online_orders_list_and_details_stay_inside_the_establishment(): void
+    {
+        $token = $this->connect(self::ALL);
+        $store = $this->storeWith($token);
+        $product = $this->product();
+        $order = OnlineOrder::create(['establishment_id' => $store->establishment_id, 'online_store_id' => $store->id, 'branch_id' => $store->branch_id, 'location_id' => $store->location_id,
+            'number' => 'W-MCP-1', 'customer_name' => 'ريم', 'customer_phone' => '0551112299', 'fulfilment' => 'delivery', 'address' => 'الرياض، الملقا', 'status' => 'new', 'subtotal' => 100, 'delivery_fee' => 15, 'total' => 115]);
+        $order->items()->create(['product_id' => $product->id, 'name' => $product->name, 'quantity' => 2, 'price' => 50, 'line_total' => 100]);
+
+        $list = $this->ok($token, 'list_online_orders', ['status' => 'new']);
+        $this->assertSame(1, $list['total']);
+        $this->assertSame('W-MCP-1', $list['orders'][0]['number']);
+        $this->assertSame(0, $this->ok($token, 'list_online_orders', ['status' => 'completed'])['total']);
+        $this->assertSame(1, $this->ok($token, 'list_online_orders', ['search' => '1112299'])['total']);
+
+        $d = $this->ok($token, 'get_online_order', ['order' => 'W-MCP-1']);
+        $this->assertSame('الرياض، الملقا', $d['address']);
+        $this->assertEquals(2, $d['items'][0]['quantity']);
+        $this->assertEquals(115, $d['total']);
+
+        // طلب منشأة أخرى بالرقم نفسه لا يظهر
+        $other = Establishment::where('id', '!=', $store->establishment_id)->first();
+        if ($other) {
+            OnlineOrder::whereKey($order->id)->update(['establishment_id' => $other->id]);
+            $this->assertTrue($this->tool($token, 'get_online_order', ['order' => 'W-MCP-1'])['error']);
+        }
+    }
+
+    public function test_digital_files_accept_word_powerpoint_pdf_and_zip(): void
+    {
+        $token = $this->connect(self::ALL);
+        $product = $this->product();
+        $this->ok($token, 'configure_digital_delivery', ['product' => $product->public_id, 'kind' => 'file']);
+        foreach (['guide.docx', 'deck.pptx', 'old.doc', 'slides.ppt', 'book.pdf', 'pack.zip'] as $name) {
+            $r = $this->ok($token, 'upload_digital_product', ['product' => $product->public_id, 'content_base64' => base64_encode('content of '.$name), 'filename' => $name]);
+            $this->assertSame($name, $r['file_name']);
+        }
+        $this->assertTrue($this->tool($token, 'upload_digital_product', ['product' => $product->public_id, 'content_base64' => base64_encode('x'), 'filename' => 'run.exe'])['error']);
+    }
+}

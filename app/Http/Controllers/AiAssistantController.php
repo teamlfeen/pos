@@ -35,7 +35,7 @@ class AiAssistantController extends Controller
         }
         $grant->update(['scopes' => $scopes, 'needs_approval' => $request->boolean('needs_approval')]);
 
-        return back()->with('status', __('حُفظت صلاحيات «:name».', ['name' => $grant->client->name]));
+        return back()->with('status', __('حُفظت صلاحيات «:name». حدّث قائمة الأدوات في المساعد لتظهر التغييرات.', ['name' => $grant->client->name]));
     }
 
     public function destroy(Request $request, McpGrant $grant): RedirectResponse

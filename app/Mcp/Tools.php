@@ -43,6 +43,8 @@ class Tools
     /** إعدادات المتجر التي يعدّلها المساعد (TAS-2905) */
     public const SETTINGS_KEYS = ['name', 'slug', 'tagline', 'notice', 'phone', 'pickup', 'delivery', 'delivery_fee', 'free_delivery_over', 'min_order', 'prep_minutes', 'require_login', 'is_active'];
 
+    public const WRITE_SCOPES = ['store.design', 'products.write', 'products.order', 'store.manage', 'store.media', 'digital.write'];
+
     public const MAX_IMAGE_KB = 8192;
 
     public const MAX_FILE_KB = 51200;
@@ -101,6 +103,22 @@ class Tools
             'configure_digital_delivery' => ['digital.write', false, 'يجعل المنتج رقميًا ويضبط تسليمه بعد الدفع: kind (codes رموز، file ملف، license ترخيص يُولَّد)، وعدد مرات التحميل ومدة الرابط بالأيام وتعليمات الاستخدام وقالب الترخيص وحد تنبيه الرموز.',
                 ['product' => $id('معرّف المنتج'), 'kind' => ['type' => 'string', 'enum' => array_keys(DigitalGoods::KINDS)], 'max_downloads' => ['type' => 'integer', 'minimum' => 1], 'link_days' => ['type' => 'integer', 'minimum' => 1],
                     'instructions' => ['type' => 'string'], 'pattern' => ['type' => 'string', 'description' => 'قالب الترخيص مثل XXXX-XXXX'], 'low_at' => ['type' => 'integer', 'minimum' => 0]], ['product', 'kind']],
+            // TAS-2907: قراءة الإعدادات والوسائط والمعاينة والدفع والطلبات
+            'get_store_settings' => ['store.read', true, 'إعدادات المتجر كاملة: الاسم والرابط والتواصل والاستلام والتوصيل ورسومه والحد الأدنى ومدة التجهيز والحالة والفرع وموقع التجهيز.', ['store' => $store], []],
+            'get_store_preview' => ['store.read', true, 'جاهزية المتجر قبل فتحه للعملاء: الرابط، والحالة، وقائمة تحقق (الشعار، والبنرات، والمنتجات المعروضة وصورها، وطرق الاستلام، والدفع) مع ما ينقص.', ['store' => $store], []],
+            'list_media' => ['store.read', true, 'مكتبة الوسائط: الشعار، وبنرات المتجر، وصور المنتجات (الرئيسية والإضافية) مع روابطها، 50 منتجًا في الصفحة.',
+                ['store' => $store, 'page' => ['type' => 'integer', 'minimum' => 1], 'without_image' => ['type' => 'boolean', 'description' => 'المنتجات التي بلا صورة فقط']], []],
+            'upload_product_images' => ['store.media', false, 'يرفع عدة صور لمنتج دفعة واحدة (حتى 10، JPG أو PNG أو WebP حتى 8 ميغابايت لكل صورة): الأولى رئيسية إن لم تكن له صورة أو set_main=true، والباقي في صوره الإضافية.',
+                ['product' => $id('معرّف المنتج'), 'images' => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'object', 'properties' => ['content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string']]]],
+                    'set_main' => ['type' => 'boolean']], ['product', 'images']],
+            'delete_media' => ['store.media', false, 'يحذف وسيطًا (يمكن التراجع عنه بـ undo_change): kind=banner (banner)، أو product_image (الصورة الرئيسية لـ product)، أو product_gallery (file من صور product الإضافية)، أو logo.',
+                ['kind' => ['type' => 'string', 'enum' => ['banner', 'product_image', 'product_gallery', 'logo']], 'store' => $store, 'banner' => $id('رقم البنر من list_media'), 'product' => $id('معرّف المنتج'), 'file' => ['type' => 'string', 'description' => 'اسم الصورة الإضافية من list_media']], ['kind']],
+            'get_payment_settings' => ['store.read', true, 'طرق الدفع في المتجر: الدفع عند الاستلام، والبطاقات (مدى وفيزا وماستركارد وApple Pay)، وتابي، وتمارا. لكل طريقة: التفعيل، والحساب (المنصة أو حساب المتجر)، وجاهزيتها، وما ينقصها. بلا أي مفاتيح سرية.', ['store' => $store], []],
+            'update_payment_settings' => ['store.manage', false, 'يشغّل طرق الدفع الإلكتروني في المتجر أو يوقفها (card وtabby وtamara: true أو false). مفاتيح الحسابات الخاصة وطلب اعتماد المنصة من لوحة التحكم فقط.',
+                ['store' => $store, 'card' => ['type' => 'boolean'], 'tabby' => ['type' => 'boolean'], 'tamara' => ['type' => 'boolean']], []],
+            'list_online_orders' => ['orders.read', true, 'طلبات المتجر الإلكتروني (الأحدث أولًا، 30 في الصفحة) مع تصفية بالحالة أو رقم الطلب أو جوال العميل.',
+                ['store' => ['type' => 'string', 'description' => 'معرّف المتجر (اختياري: كل المتاجر)'], 'status' => ['type' => 'string', 'enum' => array_keys(OnlineOrder::STATUSES)], 'search' => ['type' => 'string'], 'page' => ['type' => 'integer', 'minimum' => 1]], []],
+            'get_online_order' => ['orders.read', true, 'تفاصيل طلب إلكتروني: العميل، والاستلام أو التوصيل وعنوانه، والأصناف، والمبالغ، والدفع، والحالة وتواريخها، والفاتورة.', ['order' => $id('رقم الطلب (number) من list_online_orders')], ['order']],
             'undo_change' => [null, false, 'يتراجع عن تعديل منشور أجراه المساعد (من list_changes).', ['change' => $id('معرّف التعديل')], ['change']],
         ];
     }
@@ -108,7 +126,7 @@ class Tools
     /** الأدوات المتاحة للربط بصلاحياته (list_changes دائمًا، وundo_change لمن له صلاحية كتابة) */
     public function available(): array
     {
-        $writer = (bool) array_intersect($this->grant->scopes ?? [], ['store.design', 'products.write', 'products.order', 'store.manage', 'store.media', 'digital.write']);
+        $writer = (bool) array_intersect($this->grant->scopes ?? [], self::WRITE_SCOPES);
 
         return array_filter(self::definitions(), fn ($d, $name) => $d[0] ? $this->grant->allows($d[0]) : ($name === 'list_changes' || $writer), ARRAY_FILTER_USE_BOTH);
     }
@@ -581,7 +599,7 @@ class Tools
         if ($p->digital_kind !== 'file') {
             throw new RuntimeException(__('منتج الترخيص لا يحتاج ملفًا: يُولَّد المفتاح عند البيع.'));
         }
-        $file = $this->incomingFile($a, ['pdf', 'zip', 'epub', 'mp3', 'mp4', 'm4a', 'png', 'jpg', 'jpeg', 'webp', 'docx', 'xlsx', 'pptx', 'txt', 'psd', 'ai', 'svg'], self::MAX_FILE_KB);
+        $file = $this->incomingFile($a, ['pdf', 'zip', 'rar', '7z', 'epub', 'mp3', 'mp4', 'm4a', 'png', 'jpg', 'jpeg', 'webp', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'psd', 'ai', 'svg'], self::MAX_FILE_KB);
         try {
             $path = 'digital/'.$p->establishment_id.'/'.$p->id.'-'.Str::lower(Str::random(16)).'.'.($file->getClientOriginalExtension() ?: 'bin');
             Storage::disk(DigitalGoods::DISK)->put($path, (string) file_get_contents($file->getRealPath()));
@@ -652,6 +670,189 @@ class Tools
         file_put_contents($tmp, $bytes);
 
         return new UploadedFile($tmp, mb_substr($name, 0, 120), null, null, true);
+    }
+
+    // ───────────── TAS-2907 ─────────────
+
+    private function getStoreSettings(array $a): array
+    {
+        $s = $this->store($a);
+
+        return ['id' => $s->public_id, 'url' => $s->url(), 'name' => $s->name, 'slug' => $s->slug, 'tagline' => $s->tagline, 'notice' => $s->notice, 'phone' => $s->phone,
+            'is_active' => (bool) $s->is_active, 'require_login' => (bool) $s->require_login, 'pickup' => (bool) $s->pickup, 'delivery' => (bool) $s->delivery,
+            'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over !== null ? (float) $s->free_delivery_over : null, 'min_order' => (float) $s->min_order,
+            'prep_minutes' => (int) $s->prep_minutes, 'branch' => $s->branch?->name, 'location' => $s->location?->name,
+            'payments_approval' => $s->payments_status ? __(\App\Services\StoreApproval::STATUSES[$s->payments_status][0] ?? $s->payments_status) : __('لم يُطلب'),
+            'editable_keys' => self::SETTINGS_KEYS];
+    }
+
+    private function getStorePreview(array $a): array
+    {
+        $s = $this->store($a);
+        $est = $this->grant->establishment;
+        $visible = Product::where('establishment_id', $est->id)->whereNull('parent_id')->where('is_active', true)->where('is_sellable', true);
+        $count = (clone $visible)->count();
+        $noImage = (clone $visible)->whereNull('image_path')->count();
+        $banners = StoreBanner::where('online_store_id', $s->id)->where('is_active', true)->count();
+        $payments = app(\App\Services\StorePayments::class)->methods($s);
+        $checks = [
+            ['key' => 'logo', 'ok' => (bool) $est->logoUrl(), 'fix' => __('ارفع الشعار بـ upload_store_media (kind=logo).')],
+            ['key' => 'products', 'ok' => $count > 0, 'detail' => $count, 'fix' => __('أضف منتجات بـ save_product.')],
+            ['key' => 'product_images', 'ok' => $count > 0 && $noImage === 0, 'detail' => __(':n منتج بلا صورة', ['n' => $noImage]), 'fix' => __('ارفع الصور بـ upload_product_images، واعرض الناقصة بـ list_media (without_image=true).')],
+            ['key' => 'banners', 'ok' => $banners > 0, 'detail' => $banners, 'fix' => __('أضف بنرًا بـ upload_store_media (kind=banner).')],
+            ['key' => 'fulfilment', 'ok' => $s->pickup || $s->delivery, 'fix' => __('فعّل الاستلام أو التوصيل بـ update_store_settings.')],
+            ['key' => 'contact', 'ok' => filled($s->phone), 'fix' => __('أضف جوال المتجر بـ update_store_settings (phone).')],
+            ['key' => 'online_payments', 'ok' => (bool) $payments, 'detail' => $payments, 'fix' => __('الدفع عند الاستلام متاح دائمًا. للدفع الإلكتروني راجع get_payment_settings.')],
+            ['key' => 'active', 'ok' => (bool) $s->is_active, 'fix' => __('افتح المتجر بـ update_store_settings (is_active=true) بعد إكمال ما سبق.')],
+        ];
+
+        return ['url' => $s->url(), 'active' => (bool) $s->is_active,
+            'note' => $s->is_active ? __('المتجر مفتوح للعملاء على الرابط.') : __('المتجر موقوف: لا يراه العملاء حتى يُفتح.'),
+            'ready' => collect($checks)->where('key', '!=', 'online_payments')->every('ok'), 'checks' => $checks];
+    }
+
+    private function listMedia(array $a): array
+    {
+        $est = $this->grant->establishment;
+        $store = OnlineStore::where('establishment_id', $est->id)->count() ? rescue(fn () => $this->store($a), null, false) : null;
+        $q = Product::where('establishment_id', $est->id)->whereNull('parent_id')->when(! empty($a['without_image']), fn ($q) => $q->whereNull('image_path'))->orderBy('name');
+        $page = max(1, (int) ($a['page'] ?? 1));
+        $total = (clone $q)->count();
+
+        return [
+            'logo' => $est->logoUrl(),
+            'banners' => $store ? StoreBanner::where('online_store_id', $store->id)->orderBy('sort')->get()->map(fn (StoreBanner $b) => ['id' => $b->id, 'name' => $b->name, 'placement' => $b->placement,
+                'active' => (bool) $b->is_active, 'url' => $b->imageUrl($store)])->all() : [],
+            'products' => ['total' => $total, 'page' => $page, 'pages' => (int) ceil($total / 50), 'items' => $q->forPage($page, 50)->get()->map(fn (Product $p) => [
+                'id' => $p->public_id, 'name' => $p->name, 'image' => $p->image_path ? $p->imageUrl() : null, 'gallery' => $p->galleryItems()])->all()],
+        ];
+    }
+
+    private function uploadProductImages(array $a): array
+    {
+        $p = $this->product($a['product'] ?? null);
+        $images = array_values(array_filter((array) ($a['images'] ?? []), 'is_array'));
+        if (! $images || count($images) > 10) {
+            throw new RuntimeException(__('أرسل من صورة إلى 10 صور في images.'));
+        }
+        $main = ! empty($a['set_main']) || ! $p->image_path;
+        $results = [];
+        foreach ($images as $i => $img) {
+            $kind = $i === 0 && $main ? 'product_image' : 'product_gallery';
+            [$r, $error] = rescue(fn () => [$this->uploadStoreMedia(['kind' => $kind, 'product' => $p->public_id] + array_intersect_key($img, array_flip(['content_base64', 'url', 'filename']))), null],
+                fn (Throwable $e) => [null, $e instanceof RuntimeException ? $e->getMessage() : __('تعذّر رفع الصورة.')], false);
+            $results[] = ['index' => $i, 'as' => $kind === 'product_image' ? 'main' : 'gallery'] + ($error ? ['error' => $error] : ['change_id' => $r['change_id'], 'status' => $r['status'], 'image_url' => $r['image_url']]);
+            $p->refresh();
+        }
+
+        return ['product' => $p->public_id, 'uploaded' => count(array_filter($results, fn ($r) => ! isset($r['error']))), 'results' => $results];
+    }
+
+    private function deleteMedia(array $a): array
+    {
+        $est = $this->grant->establishment;
+        switch ($a['kind'] ?? null) {
+            case 'banner':
+                $store = $this->store($a);
+                $b = StoreBanner::where('online_store_id', $store->id)->whereKey((int) ($a['banner'] ?? 0))->first() ?? throw new RuntimeException(__('البنر غير موجود.'));
+                $change = Changes::record($this->grant, 'delete_media', __('حذف البنر «:name»', ['name' => $b->name]), 'banner', $b->id, $b->getAttributes(), null);
+
+                return $this->changeResult($change);
+            case 'product_image':
+            case 'product_gallery':
+                $p = $this->product($a['product'] ?? null);
+                if ($a['kind'] === 'product_image') {
+                    $p->image_path ?? throw new RuntimeException(__('ليس للمنتج صورة رئيسية.'));
+                    $after = ['image_path' => null];
+                } else {
+                    $gallery = array_values((array) ($p->gallery ?? []));
+                    $keep = array_values(array_filter($gallery, fn ($g) => basename($g) !== basename((string) ($a['file'] ?? ''))));
+                    count($keep) === count($gallery) && throw new RuntimeException(__('الصورة غير موجودة في صور المنتج الإضافية.'));
+                    $after = ['gallery' => $keep ?: null];
+                }
+                $change = Changes::record($this->grant, 'delete_media', __('حذف صورة من المنتج «:name»', ['name' => $p->name]), 'product', $p->id, array_intersect_key($p->attributesToArray(), $after), $after);
+
+                return $this->changeResult($change);
+            case 'logo':
+                $logo = $est->settings['invoice']['logo'] ?? null;
+                $logo ?? throw new RuntimeException(__('لا يوجد شعار.'));
+                $change = Changes::record($this->grant, 'delete_media', __('حذف شعار المنشأة'), 'logo', $est->id, ['logo' => $logo], ['logo' => null]);
+
+                return $this->changeResult($change);
+        }
+        throw new RuntimeException(__('نوع غير معروف: banner أو product_image أو product_gallery أو logo.'));
+    }
+
+    private function getPaymentSettings(array $a): array
+    {
+        $s = $this->store($a);
+        $pay = app(\App\Services\StorePayments::class);
+        $approved = \App\Services\StoreApproval::approved($s);
+        $methods = collect(\App\Services\StorePayments::METHODS)->map(function ($m, $key) use ($s, $pay, $approved) {
+            $set = \App\Services\StorePayments::setting($s, $key);
+            $addon = Addons::storeOn($s, $m[1]);
+            $ready = $pay->ready($s, $key);
+            $own = ($set['mode'] ?? 'platform') === 'own';
+            $missing = array_values(array_filter([
+                $addon ? null : __('إضافة «:a» غير مفعّلة للمتجر', ['a' => $m[1]]),
+                ($set['on'] ?? true) ? null : __('موقوفة'),
+                $own || $approved ? null : __('تحتاج اعتماد المنصة للمتجر (من لوحة التحكم ← المتجر ← طلب الاعتماد)'),
+                $ready ? null : ($own ? __('بيانات الحساب الخاص ناقصة') : __('حساب المنصة غير مفعّل بعد')),
+            ]));
+
+            return ['method' => $key, 'name' => __($m[0]), 'on' => (bool) ($set['on'] ?? true), 'account' => $own ? 'own' : 'platform', 'available_now' => ! $missing, 'missing' => $missing,
+                'brands' => $key === 'card' && $ready ? $pay->cardBrands($s) : null];
+        })->values()->all();
+
+        return ['cash_on_delivery' => ['name' => __('الدفع عند الاستلام'), 'available_now' => true], 'online' => $methods,
+            'platform_approval' => $s->payments_status ? __(\App\Services\StoreApproval::STATUSES[$s->payments_status][0] ?? $s->payments_status) : __('لم يُطلب')];
+    }
+
+    private function updatePaymentSettings(array $a): array
+    {
+        $s = $this->store($a);
+        $d = $this->validate($a, ['card' => ['nullable', 'boolean'], 'tabby' => ['nullable', 'boolean'], 'tamara' => ['nullable', 'boolean']]);
+        $after = array_map(fn ($v) => (bool) $v, array_filter($d, fn ($v) => $v !== null));
+        if (! $after) {
+            throw new RuntimeException(__('حدّد طريقة واحدة على الأقل: card أو tabby أو tamara (true أو false).'));
+        }
+        $before = collect($after)->map(fn ($v, $m) => (bool) (\App\Services\StorePayments::setting($s, $m)['on'] ?? true))->all();
+        $change = Changes::record($this->grant, 'update_payment_settings', __('طرق الدفع في «:store»: :list', ['store' => $s->title(),
+            'list' => collect($after)->map(fn ($on, $m) => __(\App\Services\StorePayments::METHODS[$m][0]).' '.($on ? __('تعمل') : __('موقوفة')))->join('، ')]), 'payments', $s->id, $before, $after);
+
+        return $this->changeResult($change) + ['now' => $change->status === 'applied' ? $this->getPaymentSettings(['store' => $s->public_id])['online'] : null];
+    }
+
+    private function listOnlineOrders(array $a): array
+    {
+        $q = OnlineOrder::with('store:id,public_id,name,slug')->where('establishment_id', $this->grant->establishment_id)
+            ->when(filled($a['store'] ?? null), fn ($q) => $q->where('online_store_id', $this->store($a)->id))
+            ->when(filled($a['status'] ?? null), fn ($q) => $q->where('status', $a['status']))
+            ->when(filled($a['search'] ?? null), fn ($q) => $q->where(fn ($w) => $w->where('number', 'like', '%'.$a['search'].'%')->orWhere('customer_phone', 'like', '%'.preg_replace('/\D/', '', (string) $a['search']).'%')))
+            ->latest('id');
+        $page = max(1, (int) ($a['page'] ?? 1));
+        $total = (clone $q)->count();
+
+        return ['total' => $total, 'page' => $page, 'pages' => (int) ceil($total / 30), 'orders' => $q->forPage($page, 30)->get()->map(fn (OnlineOrder $o) => [
+            'number' => $o->number, 'store' => $o->store?->name, 'status' => $o->status, 'status_label' => __(OnlineOrder::STATUSES[$o->status] ?? $o->status),
+            'customer' => $o->customer_name, 'phone' => $o->customer_phone, 'fulfilment' => $o->fulfilment, 'total' => (float) $o->total, 'paid_online' => (bool) $o->paid_online,
+            'created_at' => $o->created_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i')])->all()];
+    }
+
+    private function getOnlineOrder(array $a): array
+    {
+        $o = OnlineOrder::with('items', 'store:id,public_id,name,slug', 'invoice:id,number')->where('establishment_id', $this->grant->establishment_id)
+            ->where('number', (string) ($a['order'] ?? ''))->first() ?? throw new RuntimeException(__('الطلب غير موجود.'));
+        $tz = config('app.display_timezone');
+        $at = fn ($t) => $t?->timezone($tz)->format('Y-m-d H:i');
+
+        return ['number' => $o->number, 'store' => $o->store?->name, 'status' => $o->status, 'status_label' => __(OnlineOrder::STATUSES[$o->status] ?? $o->status),
+            'customer' => ['name' => $o->customer_name, 'phone' => $o->customer_phone], 'fulfilment' => $o->fulfilment, 'fulfilment_label' => __(OnlineOrder::FULFILMENTS[$o->fulfilment] ?? $o->fulfilment),
+            'address' => $o->address, 'notes' => $o->notes,
+            'items' => $o->items->map(fn ($i) => ['name' => $i->name, 'unit' => $i->unit_name, 'quantity' => (float) $i->quantity, 'price' => (float) $i->price, 'discount' => (float) $i->discount, 'total' => (float) $i->line_total])->all(),
+            'subtotal' => (float) $o->subtotal, 'delivery_fee' => (float) $o->delivery_fee, 'total' => (float) $o->total, 'paid_online' => (bool) $o->paid_online,
+            'cancel_reason' => $o->cancel_reason, 'invoice' => $o->invoice?->number,
+            'times' => array_filter(['created' => $at($o->created_at), 'accepted' => $at($o->accepted_at), 'ready' => $at($o->ready_at), 'out' => $at($o->out_at), 'completed' => $at($o->completed_at), 'cancelled' => $at($o->cancelled_at)])];
     }
 
     private function undoChange(array $a): array

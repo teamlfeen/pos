@@ -67,6 +67,7 @@
                             <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="scopes[]" value="{{ $key }}" class="mt-1" @checked($g->allows($key))><span>{{ __($label) }} <span class="block text-xs text-slate-500">{{ __($hint) }}</span></span></label>
                         @endforeach
                     </div>
+                    <p class="mt-2 text-xs text-slate-500">{{ __(':n أداة متاحة بهذه الصلاحيات. بعد تعديلها حدّث قائمة الأدوات في المساعد: في ChatGPT من الإعدادات ← التطبيقات والموصلات ← الموصل ← «تحديث»، وفي Claude أعد الاتصال بالموصل.', ['n' => count((new \App\Mcp\Tools($g))->available())]) }}</p>
                     <label class="mt-2 flex items-center gap-2 text-sm"><input type="hidden" name="needs_approval" value="0"><input type="checkbox" name="needs_approval" value="1" @checked($g->needs_approval)> {{ __('أراجع التعديلات قبل نشرها') }}</label>
                     <div class="mt-3 flex flex-wrap gap-2">
                         <button class="btn btn-primary !px-3 !py-1 text-sm">{{ __('حفظ الصلاحيات') }}</button>
