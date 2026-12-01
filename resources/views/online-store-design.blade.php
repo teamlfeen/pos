@@ -1,4 +1,4 @@
-<x-layouts.app :title="__('تصميم المتجر').' — '.$store->name" :subtitle="__('رتّب أقسام الرئيسية وأظهرها أو أخفها، وأضف البنرات وشريط الإعلان، واختر الأصناف المميزة. الألوان والخط من «تخصيص المظهر».')">
+<x-layouts.app :title="__('تصميم المتجر').' — '.$store->name" :subtitle="__('شكّل واجهة متجرك وصفحاته، والألوان والخط من «الألوان والخط».')">
     <x-slot:actions>
         <a href="{{ route('online-stores.index') }}" class="btn btn-ghost">{{ __('المتاجر') }}</a>
         <a href="{{ route('online-stores.banners', $store) }}" class="btn btn-ghost">{{ __('البنرات الإعلانية') }}</a>
@@ -13,7 +13,8 @@
         $f = $design['footer'];
         $row = $design['catrow'];
     @endphp
-    <div class="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800" role="tablist" data-design-tabs>
+    {{-- التبويبات ثابتة تحت عنوان الصفحة عند التمرير (طلب حسن 01/12)؛ --stick2 = الرأس + العنوان الثابت (app.js) --}}
+    <div class="sticky top-[var(--stick2,0px)] z-20 -mx-6 mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 px-6 2xl:-mx-10 2xl:px-10 dark:border-slate-800 dark:bg-slate-950" role="tablist" data-design-tabs>
         @foreach ($tabs as $k => $label)
             <button type="button" role="tab" id="tab-{{ $k }}" aria-controls="panel-{{ $k }}" aria-selected="{{ $tab === $k ? 'true' : 'false' }}" data-tab="{{ $k }}" class="-mb-px shrink-0 border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-900 aria-selected:border-slate-900 aria-selected:text-slate-900 dark:hover:text-white dark:aria-selected:border-white dark:aria-selected:text-white">{{ $label }}</button>
         @endforeach
