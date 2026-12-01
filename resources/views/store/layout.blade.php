@@ -168,31 +168,33 @@
         @if ($catMenu === 'bar' && $navCats->isNotEmpty())@include('store.cats-bar')@endif
     </header>
 
-    {{-- البحث السريع (TAS-2773): حقل واحد بلا إطار، والقسم شرائح تحته، ونتائج فورية، وEnter يفتح صفحة النتائج --}}
-    <dialog id="storeSearch" aria-label="{{ __('بحث') }}" class="mx-auto mt-0 mb-auto w-full max-w-none overflow-hidden bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/40 backdrop:backdrop-blur-sm sm:mt-20 sm:w-[min(40rem,calc(100%-2rem))] sm:rounded-2xl dark:bg-slate-900 dark:text-slate-100" data-search-url="{{ $r('search') }}">
-        <form action="{{ $r('products') }}" method="get" role="search">
-            <div class="flex h-16 items-center gap-3 px-5">
-                <svg class="h-5 w-5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <label class="sr-only" for="searchQ">{{ __('بحث') }}</label>
-                <input id="searchQ" name="q" type="search" value="{{ request()->routeIs('store.products') ? request('q') : '' }}" class="h-full min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-lg shadow-none outline-none placeholder:text-slate-400 focus:shadow-none focus:outline-none focus:ring-0 [&::-webkit-search-cancel-button]:appearance-none" placeholder="{{ __('ابحث عن منتج…') }}" autocomplete="off" enterkeyhint="search" data-search-q
-                    role="combobox" aria-expanded="false" aria-controls="searchResults" aria-autocomplete="list">
-                <button type="button" class="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}"><span class="hidden sm:inline">Esc</span><svg class="h-5 w-5 sm:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    {{-- البحث (TAS-2773، وTAS-2867): على الجوال يملأ الشاشة بزر رجوع وحقل كبير، وعلى سطح المكتب لوحة تحت الرأس بعمودين (اقتراحات ومنتجات).
+         قبل الكتابة: عمليات البحث الأخيرة (في المتصفح) والأقسام بصورها والأكثر مبيعًا. أثناء الكتابة: نتائج فورية بالتمييز والأقسام والماركات المطابقة. --}}
+    <dialog id="storeSearch" aria-label="{{ __('بحث') }}" class="store-search m-0 h-dvh max-h-none w-full max-w-none flex-col overflow-hidden bg-white p-0 text-slate-900 open:flex backdrop:bg-slate-950/40 backdrop:backdrop-blur-sm lg:mx-auto lg:mt-[4.5rem] lg:h-auto lg:max-h-[min(80vh,44rem)] lg:w-[min(64rem,calc(100%-4rem))] lg:rounded-2xl lg:shadow-2xl lg:ring-1 lg:ring-slate-200 dark:bg-slate-900 dark:text-slate-100 dark:lg:ring-slate-800"
+        data-search-url="{{ $r('search') }}" data-recent-key="store-search:{{ $store->slug }}">
+        <form action="{{ $r('products') }}" method="get" role="search" class="shrink-0 border-b border-slate-200 dark:border-slate-800" data-search-form>
+            <div class="flex items-center gap-2 px-3 pt-[max(.75rem,env(safe-area-inset-top))] pb-3 lg:px-4 lg:pt-4">
+                <button type="button" class="icon-btn shrink-0 lg:hidden" data-search-close aria-label="{{ __('رجوع') }}"><svg class="h-6 w-6 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+                <div class="flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-xl bg-slate-100 px-3.5 ring-brand-600 focus-within:ring-2 dark:bg-slate-800">
+                    <svg class="h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <label class="sr-only" for="searchQ">{{ __('بحث') }}</label>
+                    <input id="searchQ" name="q" type="search" value="{{ request()->routeIs('store.products') ? request('q') : '' }}" class="h-full min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 text-base shadow-none outline-none placeholder:text-slate-500 focus:shadow-none focus:outline-none focus:ring-0 lg:text-lg dark:placeholder:text-slate-400 [&::-webkit-search-cancel-button]:appearance-none" placeholder="{{ __('ابحث عن منتج أو قسم أو ماركة…') }}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" data-search-q
+                        role="combobox" aria-expanded="false" aria-controls="searchBody" aria-autocomplete="list">
+                    <button type="button" class="grid h-7 w-7 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700" data-search-clear aria-label="{{ __('مسح') }}" hidden><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+                </div>
+                <button type="button" class="hidden shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 lg:block dark:border-slate-700 dark:hover:bg-slate-800" data-search-close aria-label="{{ __('إغلاق') }}">Esc</button>
             </div>
             <input type="hidden" id="searchCat" name="c" value="{{ $curCat !== '' && $navCats->contains('cat', $curCat) ? $curCat : '' }}" data-search-cat>
             @if ($navCats->isNotEmpty())
-                <div class="flex gap-1.5 overflow-x-auto border-t border-slate-100 px-5 py-3 [scrollbar-width:none] dark:border-slate-800" role="group" aria-label="{{ __('القسم') }}" data-search-chips>
+                <div class="flex gap-1.5 overflow-x-auto px-3 pb-3 [scrollbar-width:none] lg:px-4" role="group" aria-label="{{ __('القسم') }}" data-search-chips>
                     @foreach ([['cat' => '', 'name' => __('كل الأقسام')], ...$navCats->where('parent', '')] as $c)
-                        <button type="button" data-chip="{{ $c['cat'] }}" aria-pressed="false" class="shrink-0 rounded-full border border-slate-200 px-3 py-1 text-sm text-slate-600 transition hover:border-slate-400 aria-pressed:border-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white dark:border-slate-700 dark:text-slate-300 dark:aria-pressed:border-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900">{{ $c['name'] }}</button>
+                        <button type="button" data-chip="{{ $c['cat'] }}" aria-pressed="false" class="shrink-0 rounded-full border border-slate-200 px-3 py-1 text-sm text-slate-600 transition hover:border-slate-400 aria-pressed:border-brand-600 aria-pressed:bg-brand-600 aria-pressed:text-on-brand dark:border-slate-700 dark:text-slate-300">{{ $c['name'] }}</button>
                     @endforeach
                 </div>
             @endif
         </form>
-        <div class="max-h-[min(60vh,28rem)] overflow-y-auto border-t border-slate-100 p-2 dark:border-slate-800">
-            <ul id="searchResults" role="listbox" class="space-y-0.5" data-search-results></ul>
-            <p class="px-3 py-6 text-center text-sm text-slate-500" data-search-empty hidden>{{ __('لا توجد منتجات تطابق بحثك.') }}</p>
-            <p class="px-3 py-4 text-sm text-slate-400" data-search-hint>{{ __('اكتب اسم المنتج أو العلامة التجارية.') }}</p>
-        </div>
-        <a href="{{ $r('products') }}" class="hidden items-center justify-between border-t border-slate-200 px-4 py-3 text-sm font-semibold hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60" data-search-all><span data-search-all-text></span><span aria-hidden="true" class="rtl:rotate-180">→</span></a>
+        <div id="searchBody" class="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-search-body aria-live="polite" aria-busy="false"></div>
+        <a href="{{ $r('products') }}" class="hidden shrink-0 items-center justify-center gap-2 border-t border-slate-200 bg-white px-4 py-3.5 pb-[max(.875rem,env(safe-area-inset-bottom))] text-sm font-bold hover:bg-slate-50 lg:pb-3.5 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800/60" data-search-all><span data-search-all-text></span><svg class="h-4 w-4 rtl:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
     </dialog>
 
     {{-- القائمة الجانبية على الجوال: الأقسام والروابط والوضع الداكن --}}
@@ -301,11 +303,87 @@
     <script>
         (() => {
             const dlg = document.getElementById('storeSearch'), menu = document.getElementById('storeMenu');
-            const q = dlg.querySelector('[data-search-q]'), cat = dlg.querySelector('[data-search-cat]'), list = dlg.querySelector('[data-search-results]');
-            const empty = dlg.querySelector('[data-search-empty]'), hint = dlg.querySelector('[data-search-hint]'), all = dlg.querySelector('[data-search-all]');
+            const q = dlg.querySelector('[data-search-q]'), cat = dlg.querySelector('[data-search-cat]'), body = dlg.querySelector('[data-search-body]');
+            const all = dlg.querySelector('[data-search-all]'), clear = dlg.querySelector('[data-search-clear]'), key = dlg.dataset.recentKey;
             const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-            let timer, seq = 0, active = -1;
-            const open = () => { if (!dlg.open) dlg.showModal(); active = -1; q.focus(); q.select(); if (q.value.trim()) run(); };
+            // تمييز الكلمة المطابقة: المواضع من الخادم بالأحرف (code points) في الاسم كما كُتب
+            const hl = (name, ranges) => {
+                const ch = [...String(name ?? '')]; let out = '', k = 0;
+                for (const [s, l] of ranges || []) { out += esc(ch.slice(k, s).join('')) + '<mark class="bg-transparent font-extrabold text-inherit underline decoration-brand-600 decoration-2 underline-offset-4">' + esc(ch.slice(s, s + l).join('')) + '</mark>'; k = s + l; }
+                return out + esc(ch.slice(k).join(''));
+            };
+            let timer, seq = 0, active = -1, uid = 0;
+            const starts = {};
+            const recent = () => { try { return JSON.parse(localStorage.getItem(key)) || []; } catch { return []; } };
+            const remember = (t) => { t = t.trim(); if (!t) return; try { localStorage.setItem(key, JSON.stringify([t, ...recent().filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, 8))); } catch {} };
+            const opt = 'data-opt role="option" aria-selected="false"';
+            const rowCls = 'flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-slate-100 aria-selected:bg-slate-100 dark:hover:bg-slate-800 dark:aria-selected:bg-slate-800';
+            const section = (title, inner, extra = '') => `<section class="px-3 py-3 lg:px-4"><div class="mb-1.5 flex items-center justify-between gap-2 px-2"><h3 class="text-xs font-bold text-slate-500 dark:text-slate-400">${esc(title)}</h3>${extra}</div>${inner}</section>`;
+            const thumb = (img, name, cls) => `<span class="${cls} grid shrink-0 place-items-center overflow-hidden bg-slate-100 text-sm font-bold text-slate-400 dark:bg-slate-800">${img ? `<img src="${esc(img)}" alt="" loading="lazy" class="h-full w-full object-cover" onerror="this.remove()">` : esc([...String(name)][0] || '')}</span>`;
+            const product = (p) => `<a href="${esc(p.url)}" id="so${++uid}" ${opt} class="${rowCls}">${thumb(p.img, p.name, 'h-14 w-14 rounded-lg')}`
+                + `<span class="min-w-0 flex-1"><span class="line-clamp-2 text-sm font-medium leading-5">${hl(p.name, p.hl)}</span><span class="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400"><span class="truncate">${esc(p.category)}</span>`
+                + `${p.out ? `<span class="shrink-0 rounded-full bg-red-50 px-1.5 font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">${esc(__('نفد'))}</span>` : `<span class="shrink-0">· ${esc(__('متوفر'))}</span>`}</span></span>`
+                + `<span class="shrink-0 text-sm font-bold tabular-nums">${esc(p.price)}</span></a>`;
+            const products = (items) => `<div role="listbox" aria-label="${esc(__('المنتجات'))}" class="space-y-0.5">${items.map(product).join('')}</div>`;
+            const catRow = (c) => `<a href="${esc(c.url)}" id="so${++uid}" ${opt} class="${rowCls}">${thumb(c.img, c.name, 'h-10 w-10 rounded-lg')}<span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium">${hl(c.name, c.hl)}</span>${c.path && c.path !== c.name ? `<span class="block truncate text-xs text-slate-500">${esc(c.path)}</span>` : ''}</span><span class="shrink-0 text-xs tabular-nums text-slate-500">${esc(c.count)}</span></a>`;
+            const brandRow = (b) => `<a href="${esc(b.url)}" id="so${++uid}" ${opt} class="${rowCls}"><span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-slate-100 dark:bg-slate-800"><svg class="h-5 w-5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg></span><span class="min-w-0 flex-1 truncate text-sm font-medium">${hl(b.name, b.hl)}</span><span class="shrink-0 text-xs text-slate-500">${esc(__(':n منتج').replace(':n', b.count))}</span></a>`;
+            const catGrid = (cats) => `<div class="grid grid-cols-4 gap-x-2 gap-y-3 px-1 sm:grid-cols-6 lg:grid-cols-4">${cats.map((c) => `<a href="${esc(c.url)}" id="so${++uid}" ${opt} class="flex flex-col items-center gap-1.5 rounded-xl p-1.5 text-center hover:bg-slate-100 aria-selected:bg-slate-100 dark:hover:bg-slate-800 dark:aria-selected:bg-slate-800">${thumb(c.img, c.name, 'h-16 w-16 rounded-2xl')}<span class="line-clamp-2 text-xs font-medium leading-4">${esc(c.name)}</span></a>`).join('')}</div>`;
+            const showAll = (data) => {
+                const on = !data.start && data.total > 0;
+                all.href = data.url; all.classList.toggle('hidden', !on); all.classList.toggle('flex', on);
+                dlg.querySelector('[data-search-all-text]').textContent = __('عرض كل النتائج (:n)').replace(':n', data.total);
+            };
+            const paintBody = (html, expanded) => { uid = 0; body.innerHTML = html; active = -1; q.setAttribute('aria-expanded', String(expanded)); q.removeAttribute('aria-activedescendant'); body.scrollTop = 0; };
+
+            // قبل الكتابة: عمليات البحث الأخيرة، والأقسام بصورها، والأكثر مبيعًا
+            function renderStart(data) {
+                const r = recent();
+                const recentHtml = r.length ? section(__('عمليات البحث الأخيرة'), `<div class="flex flex-wrap gap-2 px-1">${r.map((t) => `<button type="button" id="so${++uid}" ${opt} data-term="${esc(t)}" class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-sm hover:bg-slate-100 aria-selected:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800 dark:aria-selected:bg-slate-800"><svg class="h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="truncate">${esc(t)}</span></button>`).join('')}</div>`,
+                    `<button type="button" class="text-xs font-semibold text-slate-500 underline-offset-2 hover:underline" data-recent-clear>${esc(__('مسح'))}</button>`) : '';
+                const catsHtml = !cat.value && data.cats?.length ? section(__('تسوّق حسب القسم'), catGrid(data.cats)) : '';
+                const popHtml = data.items?.length ? section(cat.value ? __('من هذا القسم') : __('الأكثر مبيعًا'), products(data.items)) : '';
+                const lead = recentHtml + catsHtml;
+                // سطح المكتب: عمودان (البحث الأخير والأقسام، والأكثر مبيعًا)
+                paintBody((lead && popHtml ? `<div class="lg:grid lg:grid-cols-2"><div class="border-slate-200 lg:border-e dark:border-slate-800">${lead}</div><div>${popHtml}</div></div>` : lead + popHtml) || `<p class="px-6 py-10 text-center text-sm text-slate-500">${esc(__('اكتب اسم المنتج أو العلامة التجارية.'))}</p>`, false);
+                showAll(data);
+            }
+            async function start() {
+                const id = ++seq, c = cat.value;
+                if (!starts[c]) {
+                    const url = new URL(dlg.dataset.searchUrl, location.href); if (c) url.searchParams.set('c', c);
+                    try { starts[c] = await (await fetch(url, {headers: {Accept: 'application/json'}})).json(); } catch { return; }
+                }
+                if (id === seq) renderStart(starts[c]);
+            }
+            function renderResults(data, term) {
+                if (!data.total) {
+                    const tips = `<div class="px-6 pb-4 pt-10 text-center"><span class="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full bg-slate-100 dark:bg-slate-800"><svg class="h-7 w-7 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8.5 8.5l5 5M13.5 8.5l-5 5"/></svg></span>`
+                        + `<p class="font-bold">${esc(__('لا توجد نتائج لـ «:q»').replace(':q', term))}</p><p class="mt-1 text-sm text-slate-500 dark:text-slate-400">${esc(__('تأكد من الكتابة، أو جرّب كلمة أعم أو اسم الماركة.'))}</p>`
+                        + (cat.value ? `<button type="button" class="mt-4 rounded-full border border-slate-300 px-4 py-1.5 text-sm font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" data-chip-all>${esc(__('البحث في كل الأقسام'))}</button>` : '') + '</div>';
+                    const side = (data.cats?.length ? section(__('الأقسام'), data.cats.map(catRow).join('')) : '') + (data.brands?.length ? section(__('الماركات'), data.brands.map(brandRow).join('')) : '');
+                    paintBody(tips + side + (data.suggest?.length ? section(__('قد يعجبك'), products(data.suggest)) : ''), false);
+                    showAll(data);
+                    return;
+                }
+                const side = (data.cats?.length ? section(__('الأقسام'), data.cats.map(catRow).join('')) : '') + (data.brands?.length ? section(__('الماركات'), data.brands.map(brandRow).join('')) : '');
+                const note = data.fuzzy ? `<p class="mx-5 mt-3 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">${esc(__('لا توجد نتائج مطابقة تمامًا، وهذه أقرب النتائج.'))}</p>` : '';
+                const main = section(__('المنتجات') + ` (${data.total})`, products(data.items));
+                paintBody(side
+                    ? `<div class="lg:grid lg:min-h-full lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]"><div class="border-slate-200 max-lg:border-b lg:border-e dark:border-slate-800">${side}</div><div>${note}${main}</div></div>`
+                    : note + main, true);
+                showAll(data);
+            }
+            async function run() {
+                const term = q.value.trim(); clear.hidden = !q.value;
+                if (!term) return start();
+                const id = ++seq;
+                const url = new URL(dlg.dataset.searchUrl, location.href); url.searchParams.set('q', term); if (cat.value) url.searchParams.set('c', cat.value);
+                body.setAttribute('aria-busy', 'true');
+                let data; try { data = await (await fetch(url, {headers: {Accept: 'application/json'}})).json(); } catch { return; } finally { if (id === seq) body.setAttribute('aria-busy', 'false'); }
+                if (id === seq) renderResults(data, term); // نتيجة طلب أقدم تُهمل
+            }
+            const open = () => { if (!dlg.open) dlg.showModal(); document.documentElement.classList.add('overflow-hidden'); q.focus(); q.select(); run(); };
+            dlg.addEventListener('close', () => document.documentElement.classList.remove('overflow-hidden'));
             // بالتفويض: أزرار الشريط السفلي تأتي بعد هذا السكربت في آخر الصفحة
             document.addEventListener('click', (e) => {
                 if (e.target.closest('[data-search-open]')) open();
@@ -313,40 +391,37 @@
             });
             // النقر خارج اللوحة يغلقها
             [dlg, menu].forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
+            dlg.querySelectorAll('[data-search-close]').forEach((b) => b.addEventListener('click', () => dlg.close()));
+            clear.addEventListener('click', () => { q.value = ''; run(); q.focus(); });
             document.addEventListener('keydown', (e) => {
                 const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
                 if ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); open(); }
             });
+            body.addEventListener('click', (e) => {
+                const t = e.target.closest('[data-term]');
+                if (t) { q.value = t.dataset.term; remember(q.value); run(); q.focus(); return; }
+                if (e.target.closest('[data-recent-clear]')) { try { localStorage.removeItem(key); } catch {} start(); q.focus(); return; }
+                if (e.target.closest('[data-chip-all]')) { cat.value = ''; paint(); run(); q.focus(); return; }
+                if (e.target.closest('a[data-opt]')) remember(q.value);
+            });
+            dlg.querySelector('[data-search-form]').addEventListener('submit', (e) => { if (!q.value.trim() && !cat.value) e.preventDefault(); else remember(q.value); });
+            all.addEventListener('click', () => remember(q.value));
             function mark(i) {
-                const rows = [...list.children]; active = Math.max(-1, Math.min(rows.length - 1, i));
-                rows.forEach((r, k) => { r.firstElementChild.classList.toggle('bg-slate-100', k === active); r.firstElementChild.classList.toggle('dark:bg-slate-800', k === active); r.setAttribute('aria-selected', k === active); });
-                rows[active]?.scrollIntoView({block: 'nearest'});
+                const rows = [...body.querySelectorAll('[data-opt]')]; if (!rows.length) return;
+                active = i < 0 ? -1 : Math.min(rows.length - 1, i);
+                rows.forEach((r, k) => r.setAttribute('aria-selected', String(k === active)));
+                if (active < 0) { q.removeAttribute('aria-activedescendant'); return; }
+                q.setAttribute('aria-activedescendant', rows[active].id); rows[active].scrollIntoView({block: 'nearest'});
             }
-            async function run() {
-                const term = q.value.trim(), id = ++seq;
-                if (!term) { list.innerHTML = ''; empty.hidden = true; if (hint) hint.hidden = false; all.classList.add('hidden'); all.classList.remove('flex'); q.setAttribute('aria-expanded', 'false'); return; }
-                const url = new URL(dlg.dataset.searchUrl, location.href); url.searchParams.set('q', term); if (cat.value) url.searchParams.set('c', cat.value);
-                let data; try { data = await (await fetch(url, {headers: {Accept: 'application/json'}})).json(); } catch { return; }
-                if (id !== seq) return; // نتيجة طلب أقدم
-                if (hint) hint.hidden = true;
-                list.innerHTML = data.items.map((p) => `<li role="option"><a href="${esc(p.url)}" class="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800">`
-                    + `<span class="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800">${p.img ? `<img src="${esc(p.img)}" alt="" class="h-full w-full object-cover" onerror="this.remove()">` : ''}</span>`
-                    + `<span class="min-w-0 flex-1"><span class="block truncate font-medium">${esc(p.name)}</span><span class="block truncate text-xs text-slate-500">${esc(p.category)}${p.out ? ' · ' + esc(__('نفد')) : ''}</span></span>`
-                    + `<span class="shrink-0 text-sm font-bold tabular-nums">${esc(p.price)}</span></a></li>`).join('');
-                empty.hidden = data.items.length > 0; active = -1;
-                q.setAttribute('aria-expanded', data.items.length ? 'true' : 'false');
-                all.href = data.url; all.classList.toggle('hidden', !data.total); all.classList.toggle('flex', !!data.total);
-                dlg.querySelector('[data-search-all-text]').textContent = __('عرض كل النتائج (:n)').replace(':n', data.total);
-            }
-            q.addEventListener('input', () => { active = -1; clearTimeout(timer); timer = setTimeout(run, 180); });
+            q.addEventListener('input', () => { active = -1; clear.hidden = !q.value; clearTimeout(timer); timer = setTimeout(run, 160); });
             const chips = [...dlg.querySelectorAll('[data-chip]')], paint = () => chips.forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.chip === cat.value)));
             chips.forEach((c) => c.addEventListener('click', () => { cat.value = c.dataset.chip; paint(); cat.dispatchEvent(new Event('change')); }));
             paint();
             cat.addEventListener('change', () => { run(); q.focus(); });
             q.addEventListener('keydown', (e) => {
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); mark(active + (e.key === 'ArrowDown' ? 1 : -1)); }
-                // Enter على نتيجة مظللة يفتحها، وإلا يرسل النموذج إلى صفحة النتائج
-                else if (e.key === 'Enter' && list.children[active]) { e.preventDefault(); location.href = list.children[active].querySelector('a').href; }
+                // Enter على خيار مظلل يفتحه، وإلا يرسل النموذج إلى صفحة النتائج
+                else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); body.querySelectorAll('[data-opt]')[active]?.click(); }
             });
         })();
     </script>

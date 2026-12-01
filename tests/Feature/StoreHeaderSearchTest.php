@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Brand;
 use App\Models\CashRegister;
 use App\Models\OnlineStore;
 use App\Models\Product;
@@ -74,5 +75,52 @@ class StoreHeaderSearchTest extends TestCase
         // القسم وحده يعرض أصنافه (8 على الأكثر)، وصفحة النتائج تقبل البحث والقسم معًا
         $this->assertLessThanOrEqual(8, count($this->getJson($this->url('search', ['c' => $cat]))->json('items')));
         $this->get($this->url('products', ['q' => 'زعفران', 'c' => $cat]))->assertOk()->assertSee('زعفران فاخر نادر');
+    }
+
+    /** TAS-2867: الهمزات والتاء المربوطة والألف المقصورة، والأخطاء الإملائية، والماركة، وتمييز الكلمة */
+    public function test_search_tolerates_hamza_spelling_mistakes_and_matches_brands(): void
+    {
+        $brand = Brand::create(['establishment_id' => $this->store->establishment_id, 'name' => 'الأصيل']);
+        $this->product->update(['name' => 'قهوة إثيوبية مُختارة', 'brand_id' => $brand->id]);
+        $find = fn (string $q) => $this->getJson($this->url('search', ['q' => $q]))->assertOk();
+
+        foreach (['قهوه', 'اثيوبيه', 'إثيوبيّة', 'مختاره قهوة', 'القهوه'] as $q) {
+            $find($q)->assertJsonPath('items.0.name', 'قهوة إثيوبية مُختارة')->assertJsonPath('fuzzy', false);
+        }
+        // خطأ إملائي بحرف واحد (وبحرفين للكلمة الطويلة): نتائج قريبة مع التنبيه
+        $find('اثيوبيا')->assertJsonPath('items.0.name', 'قهوة إثيوبية مُختارة')->assertJsonPath('fuzzy', true);
+        $find('قهوى')->assertJsonPath('items.0.name', 'قهوة إثيوبية مُختارة');
+        // الكلمة القصيرة لا تتسامح (تفاديًا للنتائج العشوائية)
+        $find('قهو')->assertJsonPath('total', fn ($n) => $n >= 1);
+        $find('زقز')->assertJsonPath('total', 0)->assertJsonPath('suggest', fn ($s) => is_array($s));
+
+        // الماركة بالهمزة أو بدونها: اقتراح الماركة ومنتجاتها
+        $res = $find('اصيل')->assertJsonPath('brands.0.name', 'الأصيل')->assertJsonPath('items.0.name', 'قهوة إثيوبية مُختارة');
+        $this->assertStringContainsString('q=', $res->json('brands.0.url'));
+        $this->assertSame([[2, 4]], $res->json('brands.0.hl'), 'التمييز على «أصيل» في الاسم كما كُتب');
+
+        // التمييز في اسم المنتج بمواضع الأحرف الأصلية (مع التشكيل)
+        $this->assertSame([[0, 4], [13, 7]], $find('قهوه مختاره')->json('items.0.hl'));
+
+        // القسم المطابق يُقترح
+        $catName = $this->product->category->label();
+        $find($catName)->assertJsonPath('cats.0.name', $catName)->assertJsonPath('total', fn ($n) => $n >= 1); // ومنتجاته في النتائج
+        // «ال» اختيارية دون أن تُحذف من التمييز: «الإثيوبية» تجد «إثيوبية» وتميّزها كاملة
+        $this->assertSame([[5, 7]], $find('الاثيوبيه')->json('items.0.hl'));
+
+        // صفحة النتائج تطبق القواعد نفسها
+        $this->get($this->url('products', ['q' => 'اثيوبيه']))->assertOk()->assertSee('قهوة إثيوبية مُختارة');
+    }
+
+    /** TAS-2867: قبل الكتابة: الأقسام بصورها والأكثر مبيعًا، والنافذة تملأ شاشة الجوال */
+    public function test_search_start_returns_categories_and_popular_products(): void
+    {
+        $res = $this->getJson($this->url('search'))->assertOk()->assertJsonPath('start', true)
+            ->assertJsonStructure(['total', 'url', 'items' => [['name', 'url', 'img', 'price', 'out']], 'cats' => [['name', 'img', 'count', 'url']]]);
+        $this->assertLessThanOrEqual(6, count($res->json('items')));
+        $this->assertContains($this->product->category->parent?->label() ?? $this->product->category->label(), array_column($res->json('cats'), 'name'));
+
+        $this->get($this->url('show'))->assertOk()->assertSee('data-search-body', false)->assertSee('data-recent-key="store-search:search-shop"', false)
+            ->assertSee('h-dvh', false)->assertSee('data-search-close', false);
     }
 }

@@ -40,6 +40,7 @@ use App\Support\Currency;
 use App\Support\GoogleMaps;
 use App\Support\RichText;
 use App\Support\SalesPolicy;
+use App\Support\SearchMatch;
 use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -91,7 +92,8 @@ class StorefrontController extends Controller
         $store = $this->store($slug);
         $products = $this->catalog($store);
         $listing = $store->designed()['listing'];
-        $q = mb_strtolower(trim((string) $request->query('q')));
+        $q = trim((string) $request->query('q'));
+        $match = new SearchMatch($q);
         $cat = (string) $request->query('c');
         // وجهة بنر العرض الترويجي (TAS-2838): منتجات العرض الساري فقط
         $promo = $request->filled('promo') ? Promotion::where('establishment_id', $store->establishment_id)->find($request->integer('promo')) : null;
@@ -100,7 +102,7 @@ class StorefrontController extends Controller
         $base = $this->tiles($products)
             ->when($cat !== '', fn ($c) => $c->filter(fn ($t) => in_array($cat, $t['cats'], true))) // التصنيف وكل فروعه
             ->when($promo, fn ($c) => $c->filter(fn ($t) => array_intersect($t['ids'], $promoIds ?? []) !== []))
-            ->when($q !== '', fn ($c) => $c->filter(fn ($t) => str_contains(mb_strtolower($t['name'].' '.$t['search']), $q)));
+            ->when(! $match->empty(), fn ($c) => $c->filter(fn ($t) => $match->score($t['name'], $t['search']) !== null)); // الهمزات والأخطاء الإملائية (TAS-2867)
 
         $facets = $this->facets($base, ['rating' => $listing['filters']['rating'] && ProductReviews::on($store)] + $listing['filters']);
         $chosen = $this->chosenFilters($request, $facets);
@@ -469,23 +471,53 @@ class StorefrontController extends Controller
     public function search(Request $request, string $slug): JsonResponse
     {
         $store = $this->store($slug);
-        $q = mb_strtolower(trim(mb_substr((string) $request->query('q'), 0, 80)));
+        $raw = trim(mb_substr((string) $request->query('q'), 0, 80));
+        $match = new SearchMatch($raw);
         $cat = (string) $request->query('c');
-        $tiles = $this->tiles($this->catalog($store))
-            ->when($cat !== '', fn ($c) => $c->filter(fn ($t) => in_array($cat, $t['cats'], true)))
-            ->when($q !== '', fn ($c) => $c->filter(fn ($t) => str_contains(mb_strtolower($t['name'].' '.$t['search']), $q)))
-            // يبدأ بالكلمة أولًا، ثم الأبجدي
-            ->sortBy(fn ($t) => [$q !== '' && str_starts_with(mb_strtolower($t['name']), $q) ? 0 : 1, $t['name']]);
+        $products = $this->catalog($store);
+        $all = $this->tiles($products)->when($cat !== '', fn ($c) => $c->filter(fn ($t) => in_array($cat, $t['cats'], true)));
         $sym = Currency::symbol($store->establishment->currency);
+        $item = fn ($t) => [
+            'name' => $t['name'], 'url' => $t['url'], 'img' => $t['img'], 'category' => $t['category'], 'hl' => $match->highlight($t['name']),
+            'price' => ($t['price_max'] > $t['price'] ? __('من').' ' : '').number_format((float) $t['price'], 2).' '.$sym,
+            'out' => $t['stock'] !== null && $t['stock'] <= 0,
+        ];
+        $url = fn (array $q) => StoreDomain::route('store.products', [$store->slug, ...array_filter($q)]);
+        // الأكثر مبيعًا (آخر 90 يومًا) ثم الأحدث: قبل الكتابة، وحين لا توجد نتائج
+        $popular = function () use ($store, $all, $item) {
+            $rank = array_flip($this->bestSellers($store));
+
+            return $all->filter(fn ($t) => $t['stock'] === null || $t['stock'] > 0)
+                ->sortBy(fn ($t) => [min(array_map(fn ($id) => $rank[$id] ?? PHP_INT_MAX, $t['ids'])), -(int) $t['created']])
+                ->take(6)->values()->map($item);
+        };
+
+        if ($match->empty()) {
+            $nodes = $this->categoryNodes($store, $products)->where('depth', 0)->take(12)->values();
+
+            return response()->json([
+                'total' => $all->count(), 'url' => $url(['c' => $cat]), 'start' => true,
+                'items' => $cat !== '' ? $all->sortBy('name')->take(8)->values()->map($item) : $popular(),
+                'cats' => $nodes->map(fn ($n) => ['name' => $n['name'], 'img' => $n['img'], 'count' => $n['count'], 'url' => $url(['c' => $n['cat']])]),
+            ]);
+        }
+
+        // يبدأ بالكلمة أولًا، ثم بداية كلمة، ثم داخل النص، ثم التسامح الإملائي، ثم الأبجدي
+        $tiles = $all->map(fn ($t) => $t + ['score' => $match->score($t['name'], $t['search'])])->filter(fn ($t) => $t['score'] !== null)->sortBy(fn ($t) => [$t['score'], $t['name']]);
+        $cats = $this->categoryNodes($store, $products)->map(fn ($n) => $n + ['score' => $match->score($n['name'])])->filter(fn ($n) => $n['score'] !== null)
+            ->sortBy(fn ($n) => [$n['score'], $n['depth']])->take(4)->values()
+            ->map(fn ($n) => ['name' => $n['name'], 'path' => $n['path'], 'img' => $n['img'], 'count' => $n['count'], 'url' => $url(['c' => $n['cat']]), 'hl' => $match->highlight($n['name'])]);
+        $brands = $this->tiles($products)->pluck('brand')->filter()->countBy()->map(fn ($count, $b) => ['name' => $b, 'count' => $count, 'score' => $match->score($b)])
+            ->filter(fn ($b) => $b['score'] !== null)->sortBy('score')->take(4)->values()
+            ->map(fn ($b) => ['name' => $b['name'], 'count' => $b['count'], 'url' => $url(['q' => $b['name']]), 'hl' => $match->highlight($b['name'])]);
 
         return response()->json([
             'total' => $tiles->count(),
-            'url' => StoreDomain::route('store.products', [$store->slug, ...array_filter(['q' => $request->query('q'), 'c' => $cat])]),
-            'items' => $tiles->take(8)->values()->map(fn ($t) => [
-                'name' => $t['name'], 'url' => $t['url'], 'img' => $t['img'], 'category' => $t['category'],
-                'price' => ($t['price_max'] > $t['price'] ? __('من').' ' : '').number_format((float) $t['price'], 2).' '.$sym,
-                'out' => $t['stock'] !== null && $t['stock'] <= 0,
-            ]),
+            'url' => $url(['q' => $request->query('q'), 'c' => $cat]),
+            'fuzzy' => $tiles->isNotEmpty() && $tiles->every(fn ($t) => $t['score'] === 3),
+            'items' => $tiles->take(8)->values()->map($item),
+            'cats' => $cats, 'brands' => $brands,
+            'suggest' => $tiles->isEmpty() ? $popular()->take(4) : [],
         ]);
     }
 
@@ -901,7 +933,8 @@ class StorefrontController extends Controller
                 'img' => $g->first(fn ($p) => $p['thumb'])['thumb'] ?? null, 'price' => $g->min('price'), 'price_max' => $g->max('price'),
                 'stock' => $stock, 'options' => $first['parent_id'] ? $g->count() : 0, 'add' => $first['parent_id'] || $first['choose'] ? null : $first['id'],
                 'cat' => $first['cat'], 'cats' => $first['cats'], 'category' => $first['category'], 'brand' => $first['brand'], 'created' => $first['created'],
-                'search' => $g->pluck('name')->join(' ').' '.$first['brand'],
+                // أسماء المتغيرات والماركة والقسم وآبائه: «إلكترونيات» تجد الكيبلات والشواحن (TAS-2867)
+                'search' => $g->pluck('name')->join(' ').' '.$first['brand'].' '.collect($first['crumbs'])->pluck('name')->join(' '),
                 // قيم الخيارات في متغيرات البطاقة: {اللون: [أسود، أبيض]، المقاس: [42، 43]}
                 'opts' => $g->flatMap(fn ($p) => collect($p['vals'] ?? [])->map(fn ($v, $k) => [$k, $v])->values())->groupBy(0)->map(fn ($r) => $r->pluck(1)->unique()->values()->all())->all(),
                 // البطاقة (TAS-2841): الصورة الثانية، والتقييم، والمبيعات، والسعر بعد العرض (الأقل بين الخيارات)

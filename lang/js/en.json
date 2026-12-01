@@ -997,5 +997,19 @@
     "أضف عنوان التوصيل لعرض شركات الشحن وأسعارها.": "Add your delivery address to see the carriers and their prices.",
     "اختر شركة الشحن.": "Choose a carrier.",
     "التوصيل خلال :eta": "Delivery within :eta",
-    "شحن إلى عنوانك": "Shipped to your address"
+    "شحن إلى عنوانك": "Shipped to your address",
+    "المنتجات": "Products",
+    ":n منتج": ":n products",
+    "عمليات البحث الأخيرة": "Recent searches",
+    "تسوّق حسب القسم": "Shop by category",
+    "من هذا القسم": "From this category",
+    "الأكثر مبيعًا": "Best sellers",
+    "اكتب اسم المنتج أو العلامة التجارية.": "Type a product or brand name.",
+    "لا توجد نتائج لـ «:q»": "No results for “:q”",
+    "تأكد من الكتابة، أو جرّب كلمة أعم أو اسم الماركة.": "Check the spelling, or try a broader word or a brand name.",
+    "البحث في كل الأقسام": "Search all categories",
+    "الأقسام": "Categories",
+    "الماركات": "Brands",
+    "قد يعجبك": "You may like",
+    "لا توجد نتائج مطابقة تمامًا، وهذه أقرب النتائج.": "No exact matches — here are the closest results."
 }
