@@ -67,7 +67,8 @@
         }
     @endphp
     {{-- app-top: الشريط العلوي يأخذ لون «الشريط الجانبي والعلوي» من تخصيص المظهر كما في الكاشير والمعاينة --}}
-    <header class="app-top sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" data-store-header>
+    {{-- صفحة لها رأسها الخاص بزر رجوع (القسم والبحث، TAS-2821) تخفي الشريط العلوي على الجوال ما دام شريط التنقل السفلي ظاهرًا --}}
+    <header @class(['app-top sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95', 'max-lg:hidden' => $__env->hasSection('own_head') && $bnav['on']]) data-store-header>
         <div class="mx-auto flex h-16 max-w-none items-center gap-2 px-4 lg:gap-3 lg:px-8 2xl:px-12">
             <button type="button" class="icon-btn -ms-2 lg:hidden" data-menu-open aria-label="{{ __('القائمة') }}" aria-controls="storeMenu">{!! $icon('menu', 'h-6 w-6') !!}</button>
             <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5 lg:shrink-0" data-store-home>

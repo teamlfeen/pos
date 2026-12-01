@@ -18,6 +18,7 @@
     $boxed = $listing['toolbar'] === 'boxed';
 @endphp
 @section('title', $heading.' — '.$store->title())
+@section('own_head', '1')
 
 @section('content')
 <div @class(['lg:flex lg:items-start lg:gap-8' => $aside])>

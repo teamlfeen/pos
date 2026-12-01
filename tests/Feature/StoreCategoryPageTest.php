@@ -65,6 +65,16 @@ class StoreCategoryPageTest extends TestCase
         $this->get('/s/wear/products?q='.urlencode('صيفي'))->assertViewHas('back', $this->store->url())->assertSee('نتائج البحث عن «صيفي»');
     }
 
+    public function test_category_page_hides_the_store_top_bar_on_mobile_while_the_bottom_nav_shows(): void
+    {
+        $head = fn ($res) => preg_match('/<header class="([^"]*)" data-store-header>/', $res->getContent(), $m) ? $m[1] : '';
+        $this->assertStringContainsString('max-lg:hidden', $head($this->get('/s/wear/products?c='.$this->shoes->public_id)->assertOk()));
+        $this->assertStringNotContainsString('max-lg:hidden', $head($this->get('/s/wear')->assertOk()));
+        // بلا شريط سفلي يبقى الشريط العلوي للتنقل
+        $this->store->update(['design' => ['bottomnav' => ['on' => false]] + (array) $this->store->design]);
+        $this->assertStringNotContainsString('max-lg:hidden', $head($this->get('/s/wear/products?c='.$this->shoes->public_id)->assertOk()));
+    }
+
     public function test_search_inside_a_category_stays_in_it_and_its_subcategories(): void
     {
         $res = $this->get('/s/wear/products?c='.$this->wear->public_id.'&q='.urlencode('صيفي'))->assertOk();
