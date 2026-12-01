@@ -23,13 +23,14 @@
         @if ($mapsKey)
             {{-- الخريطة: فوق القائمة على الجوال، وبجانبها على الشاشات الواسعة --}}
             {{-- التثبيت على الغلاف: Google تضع position: relative على حاوية الخريطة --}}
-            <div class="lg:sticky lg:top-24 lg:order-last lg:self-start">
-                <div id="branchMap" class="h-72 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:h-96 lg:h-[calc(100vh-8rem)] dark:border-slate-800 dark:bg-slate-900" role="region" aria-label="{{ __('خريطة الفروع') }}"></div>
+            {{-- الجوال (TAS-2803): الخريطة ثابتة تحت الرأس والقائمة تمر تحتها، فيبقى الفرع المحدد ظاهرًا على الخريطة --}}
+            <div class="sticky top-16 z-10 -mx-4 bg-slate-50 px-4 pb-3 lg:top-24 lg:order-last lg:mx-0 lg:self-start lg:bg-transparent lg:p-0 dark:bg-slate-950 lg:dark:bg-transparent" data-map-wrap>
+                <div id="branchMap" class="h-56 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:h-80 lg:h-[calc(100vh-8rem)] dark:border-slate-800 dark:bg-slate-900" role="region" aria-label="{{ __('خريطة الفروع') }}"></div>
             </div>
         @endif
         <ul @class(['space-y-3', 'grid gap-3 space-y-0 sm:grid-cols-2 xl:grid-cols-3' => ! $mapsKey]) data-branch-list>
             @foreach ($branches as $b)
-                <li class="card cursor-pointer !p-4 transition hover:border-slate-400 aria-selected:border-slate-900 aria-selected:ring-1 aria-selected:ring-slate-900 dark:hover:border-slate-600 dark:aria-selected:border-white dark:aria-selected:ring-white" data-branch="{{ $b['id'] }}" aria-selected="false" tabindex="0">
+                <li class="card cursor-pointer !p-4 transition @if ($mapsKey) max-lg:scroll-mt-[19rem] sm:max-lg:scroll-mt-[25rem] @endif lg:scroll-mt-24 hover:border-slate-400 aria-selected:border-slate-900 aria-selected:ring-1 aria-selected:ring-slate-900 dark:hover:border-slate-600 dark:aria-selected:border-white dark:aria-selected:ring-white" data-branch="{{ $b['id'] }}" aria-selected="false" tabindex="0">
                     <div class="flex items-start gap-3">
                         <span class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full border border-slate-200 bg-white dark:border-slate-700">
                             @if ($logo)<img src="{{ $logo }}" alt="" class="h-full w-full object-contain p-1">@else<span class="text-sm font-bold text-slate-900">{{ mb_substr(trim($store->title()), 0, 1) }}</span>@endif
@@ -55,6 +56,16 @@
 @endsection
 
 @push('scripts')
+@if ($mapsKey)
+{{-- أزرار نمط الخريطة: تُضاف داخل الخريطة كعنصر تحكم، بألوان الوضعين --}}
+<template id="mapTypes">
+    <div class="m-2.5 flex rounded-xl bg-white p-0.5 text-xs font-semibold shadow-md ring-1 ring-black/5 dark:bg-slate-900 dark:ring-white/10" role="group" aria-label="{{ __('نمط الخريطة') }}" data-map-types>
+        @foreach (['roadmap' => __('خريطة'), 'satellite' => __('قمر صناعي'), 'terrain' => __('تضاريس'), 'hybrid' => __('مختلط')] as $k => $label)
+            <button type="button" class="rounded-lg px-2.5 py-1.5 text-slate-600 hover:text-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white dark:text-slate-300 dark:hover:text-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900" data-map-type="{{ $k }}" aria-pressed="false">{{ $label }}</button>
+        @endforeach
+    </div>
+</template>
+@endif
 <script>
 (() => {
     const B = {{ Illuminate\Support\Js::from(collect($branches)->map(fn ($b) => ['id' => $b['id'], 'name' => $b['name'], 'address' => $b['address'], 'city' => $b['city'], 'map' => $b['map'], 'lat' => $b['lat'], 'lng' => $b['lng']])) }};
@@ -67,10 +78,11 @@
         document.querySelectorAll('[data-branch]').forEach(li => li.setAttribute('aria-selected', +li.dataset.branch === id ? 'true' : 'false'));
         Object.entries(markers).forEach(([k, m]) => m.active(+k === id));
         const b = B.find(x => x.id === id);
-        if (map && pan && b?.lat != null) { map.panTo({lat: b.lat, lng: b.lng}); if (map.getZoom() < 14) map.setZoom(15); }
+        // من البطاقة: الخريطة تتحرك إلى الفرع وتنبض علامته
+        if (map && pan && b?.lat != null) { map.panTo({lat: b.lat, lng: b.lng}); if (map.getZoom() < 14) map.setZoom(15); markers[id]?.pulse(); }
     }
     document.querySelectorAll('[data-branch]').forEach(li => {
-        const go = e => { if (e.target.closest('a')) return; select(+li.dataset.branch); if (map && innerWidth < 1024) document.getElementById('branchMap').scrollIntoView({behavior: 'smooth', block: 'center'}); };
+        const go = e => { if (e.target.closest('a')) return; select(+li.dataset.branch); };
         li.addEventListener('click', go); li.addEventListener('keydown', e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), go(e)));
     });
 
@@ -115,16 +127,28 @@
                 this.el.className = 'branch-pin'; this.el.setAttribute('aria-label', b.name);
                 // الشعار، ثم العلامة التجارية (إن وُجدت) واسم الفرع، ثم المسافة حين يُعرف موقع العميل (#121)
                 this.el.innerHTML = `<span class="branch-pin__logo">${LOGO ? `<img src="${esc(LOGO)}" alt="">` : esc(INITIAL)}</span><span class="branch-pin__name">${BRAND ? `<b>${esc(BRAND)}</b> ` : ''}${esc(b.name)}</span><span class="branch-pin__km" hidden></span>`;
-                this.el.addEventListener('click', e => { e.stopPropagation(); select(b.id, false); const li = items(b.id); li.scrollIntoView({behavior: 'smooth', block: 'nearest'}); });
+                // من العلامة: تُحدد البطاقة وتُمرر إلى مكانها (تحت الخريطة الثابتة في الجوال)
+                this.el.addEventListener('click', e => { e.stopPropagation(); select(b.id, false); items(b.id).scrollIntoView({behavior: 'smooth', block: innerWidth < 1024 ? 'start' : 'center'}); items(b.id).focus({preventScroll: true}); });
             }
             onAdd() { this.getPanes().overlayMouseTarget.appendChild(this.el); }
             draw() { const p = this.getProjection().fromLatLngToDivPixel(new google.maps.LatLng(this.b.lat, this.b.lng)); if (p) { this.el.style.left = p.x + 'px'; this.el.style.top = p.y + 'px'; } }
             onRemove() { this.el.remove(); }
             km(text) { const el = this.el.querySelector('.branch-pin__km'); el.textContent = text; el.hidden = false; }
-            active(on) { this.el.classList.toggle('is-active', on); this.el.style.zIndex = on ? 10 : ''; }
+            active(on) { this.el.classList.toggle('is-active', on); this.el.style.zIndex = on ? 10 : ''; this.el.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+            pulse() { this.el.classList.remove('is-pulse'); void this.el.offsetWidth; this.el.classList.add('is-pulse'); }
         }
         const dark = document.documentElement.classList.contains('dark');
-        map = new google.maps.Map(document.getElementById('branchMap'), {center: {lat: 24.7136, lng: 46.6753}, zoom: 6, styles: dark ? DARK : null, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, clickableIcons: false});
+        // نمط الخريطة (TAS-2803): خريطة، وقمر صناعي، وتضاريس، ومختلط، ويُحفظ اختيار العميل
+        const TYPES = ['roadmap', 'satellite', 'terrain', 'hybrid'];
+        let type = TYPES.includes(localStorage.getItem('store.mapType')) ? localStorage.getItem('store.mapType') : 'roadmap';
+        map = new google.maps.Map(document.getElementById('branchMap'), {center: {lat: 24.7136, lng: 46.6753}, zoom: 6, mapTypeId: type, styles: dark ? DARK : null, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, clickableIcons: false});
+        const types = document.getElementById('mapTypes').content.firstElementChild.cloneNode(true);
+        const mark = () => types.querySelectorAll('[data-map-type]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mapType === type ? 'true' : 'false'));
+        types.addEventListener('click', e => {
+            const b = e.target.closest('[data-map-type]'); if (!b) return;
+            type = b.dataset.mapType; map.setMapTypeId(type); localStorage.setItem('store.mapType', type); mark();
+        });
+        mark(); map.controls[google.maps.ControlPosition.TOP_LEFT].push(types);
         // الفرع بلا إحداثيات: يُبحث عن عنوانه (للعرض فقط)
         const geocoder = new google.maps.Geocoder();
         await Promise.all(B.filter(b => b.lat == null && b.address).map(b => geocoder.geocode({address: b.address + '، ' + (b.city || '') + '، السعودية'}).then(r => { const l = r.results[0]?.geometry.location; if (l) { b.lat = l.lat(); b.lng = l.lng(); } }).catch(() => {})));
@@ -152,6 +176,11 @@
     .branch-pin__km { font-weight: 500; opacity: .7; font-variant-numeric: tabular-nums; }
     .branch-pin__km::before { content: '· '; }
     .branch-pin.is-active { background: #0f172a; color: #fff; }
+    .branch-pin.is-pulse { animation: branch-pin-pulse .9s ease-out 2; }
+    @keyframes branch-pin-pulse { 0% { box-shadow: 0 0 0 0 rgb(15 23 42 / .55); } 100% { box-shadow: 0 0 0 16px rgb(15 23 42 / 0); } }
+    .dark .branch-pin.is-pulse { animation-name: branch-pin-pulse-dark; }
+    @keyframes branch-pin-pulse-dark { 0% { box-shadow: 0 0 0 0 rgb(255 255 255 / .6); } 100% { box-shadow: 0 0 0 16px rgb(255 255 255 / 0); } }
+    @media (prefers-reduced-motion: reduce) { .branch-pin.is-pulse { animation: none; } }
     .dark .branch-pin.is-active { background: #fff; color: #0f172a; }
 </style>
 @endpush

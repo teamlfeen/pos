@@ -104,7 +104,7 @@ class StoreBranchMapTest extends TestCase
         $this->store->branch->update(['map_url' => 'https://www.google.com/maps?q=24.7136,46.6753']);
         $this->get($this->url('show'))->assertOk()->assertSee('data-directions', false)->assertDontSee('data-branches-link', false);
         $this->get($this->url('branches'))->assertOk()->assertSee('مواقع الفروع')->assertSee($this->store->branch->name)
-            ->assertDontSee('id="branchMap"', false)->assertDontSee('maps.googleapis.com/maps/api/js', false);
+            ->assertDontSee('id="branchMap"', false)->assertDontSee('maps.googleapis.com/maps/api/js', false)->assertDontSee('data-map-type', false)->assertDontSee('data-map-wrap', false);
     }
 
     public function test_with_a_key_the_store_shows_branch_locations_on_a_google_map(): void
@@ -124,9 +124,18 @@ class StoreBranchMapTest extends TestCase
             ->assertDontSee('فرع مخفي')->assertDontSee('فرع معطل')->assertSee('21.5433', false)->assertSee('data-nearest', false)->assertSee('3 فروع')->getContent();
         // فرع المتجر أولًا
         $this->assertLessThan(strpos($html, 'data-branch="'.$jeddah->id.'"'), strpos($html, 'data-branch="'.$this->store->branch_id.'"'));
+        // TAS-2803: أزرار نمط الخريطة الأربعة ويُحفظ الاختيار، والخريطة ثابتة في الجوال، والربط بين العلامة والبطاقة في الاتجاهين
+        foreach (['roadmap', 'satellite', 'terrain', 'hybrid'] as $type) {
+            $this->assertStringContainsString('data-map-type="'.$type.'"', $html);
+        }
+        $this->assertStringContainsString("localStorage.setItem('store.mapType', type)", $html);
+        $this->assertStringContainsString('data-map-wrap', $html);
+        $this->assertStringContainsString('markers[id]?.pulse()', $html);
+        $this->assertStringContainsString('items(b.id).scrollIntoView', $html);
 
         $this->get($this->url('branches').'?lang=en');
-        $this->get($this->url('branches'))->assertOk()->assertSee('Branch locations')->assertSee('Main store branch')->assertSee('3 branches');
+        $this->get($this->url('branches'))->assertOk()->assertSee('Branch locations')->assertSee('Main store branch')->assertSee('3 branches')
+            ->assertSee('Map style')->assertSee('Satellite')->assertSee('Terrain')->assertSee('Hybrid');
     }
 
     /** طلبا حسن #120 و#121: رابط «الاتجاهات» في نافذة فرع الاستلام يفتح، وعلامة الفرع فيها العلامة التجارية والمسافة بلا حد */
