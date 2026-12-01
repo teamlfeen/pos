@@ -60,6 +60,7 @@ class Product extends Model
             'has_variants' => 'boolean',
             'track_batches' => 'boolean',
             'track_serials' => 'boolean',
+            'storage_public' => 'boolean',
             'variant_options' => 'array',
             'variant_values' => 'array',
             'menu_tags' => 'array',
@@ -87,6 +88,40 @@ class Product extends Model
     }
 
     public const WARRANTY_BY = ['store' => 'المحل', 'agent' => 'الوكيل'];
+
+    /** أنواع الصنف في نافذته (TAS-2887): الاسم والوصف المختصر لبطاقة الاختيار */
+    public const TYPES = [
+        'stock' => ['صنف مخزني', 'له رصيد يُشترى ويُباع ويُجرد'],
+        'service' => ['خدمة', 'تُباع بلا مخزون'],
+        'made' => ['يُحضَّر عند البيع', 'بلا رصيد، ويخصم وصفته'],
+        'bundle' => ['طقم / باقة', 'يخصم مكوناته عند البيع'],
+        'digital' => ['منتج رقمي', 'رموز أو ملف أو ترخيص'],
+    ];
+
+    /** ظروف تخزين الصنف المخزني (TAS-2887): الاسم والوصف المختصر، وغير المحدد = عادي */
+    public const STORAGE = [
+        'ambient' => ['عادي', 'درجة حرارة الغرفة'],
+        'chilled' => ['مبرد', 'من 2 إلى 8 °م'],
+        'frozen' => ['مجمّد', '−18 °م أو أقل'],
+        'cool_dry' => ['بعيد عن الحرارة', 'مكان بارد وجاف'],
+        'fragile' => ['قابل للكسر', 'يُحمل ويُرص بعناية'],
+        'hazardous' => ['مواد خطرة', 'قابلة للاشتعال أو كيميائية'],
+    ];
+
+    /** قوالب المواصفات الجاهزة: أسماء الصفوف بالعربية والإنجليزية حسب القسم */
+    public const SPEC_TEMPLATES = [
+        'electronics' => ['إلكترونيات', [['الطراز', 'Model'], ['المعالج', 'Processor'], ['الذاكرة', 'Memory'], ['السعة', 'Storage'], ['الشاشة', 'Display'], ['البطارية', 'Battery'], ['اللون', 'Color'], ['بلد الصنع', 'Country of origin']]],
+        'fashion' => ['ملابس وأحذية', [['الخامة', 'Material'], ['المقاس', 'Size'], ['اللون', 'Color'], ['القصة', 'Fit'], ['طريقة الغسيل', 'Care'], ['بلد الصنع', 'Country of origin']]],
+        'food' => ['أغذية ومشروبات', [['الوزن الصافي', 'Net weight'], ['المكونات', 'Ingredients'], ['مسببات الحساسية', 'Allergens'], ['طريقة الحفظ', 'Storage'], ['مدة الصلاحية', 'Shelf life'], ['بلد المنشأ', 'Country of origin']]],
+        'beauty' => ['عطور وتجميل', [['الحجم', 'Size'], ['التركيز', 'Concentration'], ['العائلة العطرية', 'Fragrance family'], ['نوع البشرة', 'Skin type'], ['بلد الصنع', 'Country of origin']]],
+        'home' => ['أثاث ومنزل', [['الأبعاد', 'Dimensions'], ['الخامة', 'Material'], ['اللون', 'Color'], ['الوزن', 'Weight'], ['التركيب', 'Assembly']]],
+        'books' => ['كتب وقرطاسية', [['المؤلف', 'Author'], ['الناشر', 'Publisher'], ['عدد الصفحات', 'Pages'], ['اللغة', 'Language'], ['سنة النشر', 'Year']]],
+    ];
+
+    public function storageLabel(): ?string
+    {
+        return $this->storage && $this->storage !== 'ambient' && isset(self::STORAGE[$this->storage]) ? __(self::STORAGE[$this->storage][0]) : null;
+    }
 
     /** رموز الوحدات القديمة → اسمها؛ أي نص آخر يظهر كما هو */
     public const UNIT_CODES = ['pcs' => 'حبة', 'box' => 'علبة', 'carton' => 'كرتون', 'kg' => 'كجم', 'g' => 'جرام', 'l' => 'لتر', 'm' => 'متر'];
@@ -170,7 +205,8 @@ class Product extends Model
             'has_units' => $this->units->isNotEmpty(),
             'menu_tags' => $this->menu_tags ?? [],
             'modifier_groups' => $this->id ? $this->modifierGroupLinks->pluck('id')->all() : [],
-            'specs' => $this->specsText(),
+            'storage' => $this->storage ?: 'ambient', 'storage_public' => $this->storage_public,
+            'spec_rows' => array_values((array) ($this->specs ?? [])),
             'gallery' => $this->galleryItems(),
             'gallery_url' => $this->id ? route('products.gallery.store', $this) : null,
             'wholesale_price' => $this->wholesaleItem?->price,
@@ -332,6 +368,25 @@ class Product extends Model
     public function specsText(): string
     {
         return collect($this->specs ?? [])->map(fn ($s) => $s['label'].': '.$s['value'])->join("\n");
+    }
+
+    /** صفوف جدول المواصفات من النافذة: الاسم والقيمة مطلوبان، والإنجليزية اختيارية، بالترتيب المرسل وحتى 30 صفًا */
+    public static function cleanSpecs(array $rows): ?array
+    {
+        $cut = fn ($v, $n) => mb_substr(trim((string) $v), 0, $n);
+        $rows = collect($rows)->map(fn ($r) => is_array($r) ? array_filter(['label' => $cut($r['label'] ?? '', 60), 'value' => $cut($r['value'] ?? '', 200),
+            'label_en' => $cut($r['label_en'] ?? '', 60), 'value_en' => $cut($r['value_en'] ?? '', 200)], fn ($v) => $v !== '') : null)
+            ->filter(fn ($r) => isset($r['label'], $r['value']))->take(30)->values()->all();
+
+        return $rows ?: null;
+    }
+
+    /** المواصفات بلغة العرض: الإنجليزية إن كُتبت، وإلا العربية */
+    public static function localizedSpecs(?array $specs): array
+    {
+        $en = app()->getLocale() === 'en';
+
+        return collect($specs ?? [])->mapWithKeys(fn ($s) => [($en ? ($s['label_en'] ?? null) : null) ?: $s['label'] => ($en ? ($s['value_en'] ?? null) : null) ?: $s['value']])->all();
     }
 
     public static function parseSpecs(?string $text): ?array

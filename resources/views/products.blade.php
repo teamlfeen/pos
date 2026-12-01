@@ -15,6 +15,7 @@
             @if ($brands->isNotEmpty())<select name="brand" class="input w-40" onchange="this.form.submit()"><option value="">{{ __('كل الماركات') }}</option>@foreach ($brands as $b)<option value="{{ $b->id }}" @selected(request('brand') == $b->id)>{{ $b->name }} ({{ $b->products_count }})</option>@endforeach</select>@endif
             <select name="supplier" class="input w-44" onchange="this.form.submit()"><option value="">{{ __('كل الموردين') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" @selected(request('supplier') == $s->id)>{{ $s->name }}</option>@endforeach</select>
             @if ($agents->isNotEmpty() || request('agent'))<select name="agent" class="input w-44" onchange="this.form.submit()" aria-label="{{ __('وكيل الضمان') }}"><option value="">{{ __('كل الوكلاء') }}</option>@foreach ($agents as $a)<option value="{{ $a->id }}" @selected(request('agent') == $a->id)>{{ $a->name }}</option>@endforeach</select>@endif
+            <select name="storage" class="input w-40" onchange="this.form.submit()" aria-label="{{ __('ظروف التخزين') }}"><option value="">{{ __('كل ظروف التخزين') }}</option>@foreach (App\Models\Product::STORAGE as $k => [$sLabel])<option value="{{ $k }}" @selected(request('storage') === $k)>{{ __($sLabel) }}@if ($k !== 'ambient' && ($storageCounts[$k] ?? 0)) ({{ $storageCounts[$k] }})@endif</option>@endforeach</select>
             @include('partials.custom-filters', ['fields' => $cfFilters, 'selected' => $cf])
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="low" value="1" @checked(request()->boolean('low')) onchange="this.form.submit()"> {{ __('وصل حد الطلب') }}</label>
             <button class="btn btn-ghost">{{ __('بحث') }}</button>
@@ -47,7 +48,7 @@
                         @php $img = $product->imageUrl(); @endphp
                         <button type="button" @can('stock') onclick="openImage({{ json_encode(['id' => $product->public_id, 'name' => $product->name, 'url' => $img]) }})" @endcan class="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-sm font-bold text-slate-400 dark:border-slate-700 dark:bg-slate-800" title="{{ $img ? __('تغيير الصورة') : __('إضافة صورة') }}" aria-label="{{ __('صورة :name', ['name' => $product->name]) }}">
                             @if ($img)<img src="{{ $img }}" alt="" class="h-full w-full object-cover" loading="lazy">@else{{ mb_substr($product->name, 0, 1) }}@endif
-                        </button><div class="min-w-0"><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ App\Models\Product::unitLabel($product->unit) }}{{ $product->units->isNotEmpty() ? ' + '.$product->units->pluck('name')->join('، ') : '' }}{{ $product->type === 'service' ? ' · '.__('خدمة') : '' }}@if ($product->brand) · <span title="{{ __('الماركة') }}" class="font-medium text-slate-600 dark:text-slate-300">{{ $product->brand->name }}</span>@endif @if ($product->preferredSupplier) · <span title="{{ __('المورد') }}">{{ $product->preferredSupplier->name }}</span>@endif @foreach (\App\Models\CustomField::shown(\App\Models\CustomField::for($product->establishment_id, 'product'), $product->custom_fields, true) as $cfLabel => $cfValue) · <span title="{{ $cfLabel }}">{{ $cfLabel }}: {{ $cfValue }}</span>@endforeach</div>@if ($isParent)<a href="{{ route('products.variants', $product) }}" class="badge mt-1 me-1 whitespace-nowrap hover:underline">{{ __(':n متغير', ['n' => $product->variants->where('is_active', true)->count()]) }} · {{ collect($product->variant_options)->pluck('name')->join(' × ') }}</a>@endif @if ($product->hasWarranty())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ $product->warrantyAgent?->contactLine() }}">{{ __('ضمان :n شهر', ['n' => $product->warranty_months]) }} · {{ $product->warranty_by === 'agent' ? __('الوكيل') : __('المحل') }}</span>@endif @if ($product->isBundle())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">{{ __('طقم') }} · {{ __(':n مكوّن', ['n' => $product->components->count()]) }}@if ($product->components->isNotEmpty()) · {{ __('يوفّر') }} {{ number_format(max(0, $product->components->sum(fn ($c) => (float) $c->price * (float) $c->pivot->quantity) - (float) $product->price), 2) }}@endif</span>@elseif ($product->components->isNotEmpty())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">{{ __('مصنّع') }} · {{ __(':n مكوّن', ['n' => $product->components->count()]) }}</span>@endif</div></div></td>
+                        </button><div class="min-w-0"><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ App\Models\Product::unitLabel($product->unit) }}{{ $product->units->isNotEmpty() ? ' + '.$product->units->pluck('name')->join('، ') : '' }}{{ $product->type === 'service' ? ' · '.__('خدمة') : '' }}@if ($product->brand) · <span title="{{ __('الماركة') }}" class="font-medium text-slate-600 dark:text-slate-300">{{ $product->brand->name }}</span>@endif @if ($product->preferredSupplier) · <span title="{{ __('المورد') }}">{{ $product->preferredSupplier->name }}</span>@endif @foreach (\App\Models\CustomField::shown(\App\Models\CustomField::for($product->establishment_id, 'product'), $product->custom_fields, true) as $cfLabel => $cfValue) · <span title="{{ $cfLabel }}">{{ $cfLabel }}: {{ $cfValue }}</span>@endforeach</div>@if ($isParent)<a href="{{ route('products.variants', $product) }}" class="badge mt-1 me-1 whitespace-nowrap hover:underline">{{ __(':n متغير', ['n' => $product->variants->where('is_active', true)->count()]) }} · {{ collect($product->variant_options)->pluck('name')->join(' × ') }}</a>@endif @if ($st = $product->storageLabel())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ __('ظروف التخزين') }}" data-storage-badge>{{ $st }}</span>@endif @if ($product->hasWarranty())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ $product->warrantyAgent?->contactLine() }}">{{ __('ضمان :n شهر', ['n' => $product->warranty_months]) }} · {{ $product->warranty_by === 'agent' ? __('الوكيل') : __('المحل') }}</span>@endif @if ($product->isBundle())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">{{ __('طقم') }} · {{ __(':n مكوّن', ['n' => $product->components->count()]) }}@if ($product->components->isNotEmpty()) · {{ __('يوفّر') }} {{ number_format(max(0, $product->components->sum(fn ($c) => (float) $c->price * (float) $c->pivot->quantity) - (float) $product->price), 2) }}@endif</span>@elseif ($product->components->isNotEmpty())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">{{ __('مصنّع') }} · {{ __(':n مكوّن', ['n' => $product->components->count()]) }}</span>@endif</div></div></td>
                     <td>{{ $product->category?->name }}</td>
                     <td class="text-xs text-slate-500 tabular-nums" dir="ltr">@if ($isParent)<span dir="rtl">{{ __('على المتغيرات') }}</span>@endif{{ $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join(', ') }}</td>
                     <td class="text-end tabular-nums whitespace-nowrap">@if ($isParent && $vPrices->isNotEmpty() && $vPrices->min() != $vPrices->max()){{ number_format($vPrices->min(), 2) }} – {{ number_format($vPrices->max(), 2) }}@else{{ number_format($isParent && $vPrices->isNotEmpty() ? $vPrices->min() : $product->price, 2) }}@endif<span class="text-xs text-slate-500"> / {{ App\Models\Product::unitLabel($product->unit) }}</span>
@@ -78,17 +79,26 @@
     </div>
 
     <x-form-dialog id="dlg-product" :label="__('صنف')" :action="route('products.store')" :hint="__('الاسم والرمز والوحدة والسعر تكفي للبيع — الباقي اختياري.')" wide tabs>
-        <div class="fd-sec">{{ __('البيانات الأساسية') }}</div>
+        <div class="fd-sec">{{ __('التعريف') }}</div>
+        {{-- نوع الصنف أولًا (TAS-2887): بطاقات اختيار، وكل نوع تظهر حقوله فقط --}}
+        <fieldset class="min-w-0 sm:col-span-2" data-type-cards>
+            <legend class="label">{{ __('نوع الصنف') }}</legend>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                @foreach (\App\Models\Product::TYPES as $k => [$tLabel, $tHint])
+                    <label class="pick-card"><input type="radio" name="type" value="{{ $k }}" class="sr-only" required @checked($k === 'stock')><span class="block text-sm font-semibold">{{ __($tLabel) }}</span><span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ __($tHint) }}</span></label>
+                @endforeach
+            </div>
+        </fieldset>
         <div><label class="label">{{ __('اسم الصنف') }}</label><input name="name" class="input" required></div>
         <div><label class="label">{{ __('الاسم بالإنجليزي') }}</label><input name="name_en" class="input" dir="ltr"></div>
-        <div class="sm:col-span-2"><label class="label">{{ __('الوصف') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><textarea name="description" rows="2" class="input" maxlength="5000" dir="auto" placeholder="{{ __('مواصفات الصنف أو ملاحظات عنه') }}"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('يظهر تحت اسم الصنف في نقطة البيع والفاتورة') }}</p></div>
         <div><label class="label">{{ __('رقم الصنف (SKU)') }}</label><input name="sku" class="input" required dir="ltr"></div>
         <div><label class="label">{{ __('التصنيف') }}</label><select name="category_id" class="input"><option value="">—</option>@foreach ($categories as $c)<option value="{{ $c->id }}" title="{{ $c->path_label }}">{{ str_repeat('— ', $c->depth) }}{{ $c->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الماركة') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="brand" class="input" list="brandList" maxlength="100" autocomplete="off" placeholder="{{ __('اكتب أو اختر — تُضاف الجديدة تلقائيًا') }}"><datalist id="brandList">@foreach ($brands as $b)<option value="{{ $b->name }}">@endforeach</datalist></div>
-        <div><label class="label">{{ __('المورد') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><select name="preferred_supplier_id" class="input" data-picker="supplier"><option value="">{{ __('بدون — آخر مورد اشتُري منه') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}">{{ $s->name }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('تطلب منه الطلبيات الذكية عند نقص الصنف') }}</p></div>
-        <div><label class="label">{{ __('النوع') }}</label><select required name="type" class="input"><option value="stock">{{ __('صنف مخزني') }}</option><option value="service">{{ __('خدمة (بدون مخزون)') }}</option><option value="bundle">{{ __('طقم / باقة (يخصم مكوناته عند البيع)') }}</option><option value="made">{{ __('يُحضَّر عند البيع (بلا رصيد، ويخصم وصفته إن وُجدت)') }}</option><option value="digital">{{ __('منتج رقمي (رموز وقسائم، أو ملف، أو ترخيص)') }}</option></select></div>
+        <div><label class="label">{{ __('الوحدة') }}</label><input name="unit" class="input" required placeholder="{{ __('حبة / كرتون / كجم') }}"></div>
+        <div class="sm:col-span-2"><label class="label">{{ __('الوصف') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><textarea name="description" rows="2" class="input" maxlength="5000" dir="auto" placeholder="{{ __('مواصفات الصنف أو ملاحظات عنه') }}"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('يظهر تحت اسم الصنف في نقطة البيع والفاتورة') }}</p></div>
+        <div class="sm:col-span-2" data-simple-only><label class="label">{{ __('باركودات الوحدة الأساسية') }} <span class="text-xs font-normal text-slate-400">({{ __('كل سطر باركود') }})</span></label><div class="relative"><textarea name="barcodes" rows="2" class="input" dir="ltr" data-cam-scan="lines"></textarea></div></div>
         {{-- المنتج الرقمي (TAS-2775): شكله وإعداداته، والرموز والملف من صفحة «المنتجات الرقمية» بعد الحفظ --}}
-        <fieldset class="hidden rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=type]>[value=digital]:checked)_&]:block" data-digital>
+        <fieldset class="hidden rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=type][value=digital]:checked)_&]:block" data-digital>
             <legend class="px-1 text-sm font-semibold">{{ __('المنتج الرقمي') }}</legend>
             <div class="grid gap-3 sm:grid-cols-2">
                 <div class="sm:col-span-2"><label class="label">{{ __('الشكل') }}</label><select name="digital_kind" class="input" data-dkind>@foreach (\App\Services\DigitalGoods::KINDS as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select></div>
@@ -101,17 +111,16 @@
             <p class="mt-2 text-xs text-slate-500">{{ __('بعد الحفظ: استورد الرموز أو ارفع الملف من «المخزون ← المنتجات الرقمية». يُسلَّم المنتج في نقطة البيع بفاتورة قسيمة، وفي المتجر بعد تأكيد الدفع.') }}</p>
         </fieldset>
         {{-- مكونات الطقم في النافذة نفسها: تظهر عند اختيار «طقم» --}}
-        <fieldset class="hidden rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=type]>[value=bundle]:checked)_&]:block [form:has([name=type]>[value=made]:checked)_&]:block" data-bundle>
-            <legend class="px-1 text-sm font-semibold"><span class="[form:has([name=type]>[value=made]:checked)_&]:hidden">{{ __('مكونات الطقم') }}</span><span class="hidden [form:has([name=type]>[value=made]:checked)_&]:inline">{{ __('الوصفة (اختيارية)') }}</span></legend>
-            <p class="mb-2 text-xs text-slate-500 [form:has([name=type]>[value=made]:checked)_&]:hidden">{{ __('مكونات طقم واحد. البيع يخصمها من مخزون موقع البيع، والمرتجع يعيدها، والمتاح = أقل عدد من الأطقم تكفيه المكونات. تكلفة الطقم = مجموع تكلفة مكوناته.') }}</p>
-            <p class="mb-2 hidden text-xs text-slate-500 [form:has([name=type]>[value=made]:checked)_&]:block">{{ __('صنف بلا رصيد يُباع دون فحص الكمية (وجبة، عصير، خدمة طباعة…). إذا أضفت وصفة يخصم البيع مكوناتها من المخزون وتصير تكلفته مجموع تكلفتها، ولا تعود المكونات بالمرتجع لأنها استُهلكت.') }}</p>
+        <fieldset class="hidden rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=type][value=bundle]:checked)_&]:block [form:has([name=type][value=made]:checked)_&]:block" data-bundle>
+            <legend class="px-1 text-sm font-semibold"><span class="[form:has([name=type][value=made]:checked)_&]:hidden">{{ __('مكونات الطقم') }}</span><span class="hidden [form:has([name=type][value=made]:checked)_&]:inline">{{ __('الوصفة (اختيارية)') }}</span></legend>
+            <p class="mb-2 text-xs text-slate-500 [form:has([name=type][value=made]:checked)_&]:hidden">{{ __('مكونات طقم واحد. البيع يخصمها من مخزون موقع البيع، والمرتجع يعيدها، والمتاح = أقل عدد من الأطقم تكفيه المكونات. تكلفة الطقم = مجموع تكلفة مكوناته.') }}</p>
+            <p class="mb-2 hidden text-xs text-slate-500 [form:has([name=type][value=made]:checked)_&]:block">{{ __('صنف بلا رصيد يُباع دون فحص الكمية (وجبة، عصير، خدمة طباعة…). إذا أضفت وصفة يخصم البيع مكوناتها من المخزون وتصير تكلفته مجموع تكلفتها، ولا تعود المكونات بالمرتجع لأنها استُهلكت.') }}</p>
             <div class="space-y-2" id="bundleRows"></div>
             <div class="mt-2 flex items-center justify-between">
                 <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="addBundleRow()">+ {{ __('مكوّن') }}</button>
                 <span class="text-sm text-slate-500">{{ __('تكلفة الطقم:') }} <b class="tabular-nums" id="bundleCost">0.00</b></span>
             </div>
         </fieldset>
-        <div><label class="label">{{ __('الوحدة') }}</label><input name="unit" class="input" required placeholder="{{ __('حبة / كرتون / كجم') }}"></div>
         <div class="fd-sec">{{ __('السعر والضريبة') }}</div>
         <div><label class="label">{{ __('سعر البيع') }}{{ auth()->user()->establishment->prices_include_vat ? ' ('.__('شامل الضريبة').')' : '' }}</label><input name="price" type="number" step="0.01" min="0" class="input" required dir="ltr"></div>
         <div><label class="label">{{ __('أقل سعر بيع') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="min_price" type="number" step="0.01" min="0" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('لا يقبل البيع بسعر أقل منه عند تعديل السعر أو الخصم في نقطة البيع') }}</p></div>
@@ -120,15 +129,28 @@
         <div><label class="label">{{ __('سعر الأونلاين') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input name="online_price" type="number" step="0.01" min="0" class="input" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('سعره في المتجر الإلكتروني — فارغ = نفس سعر المحل') }}</p></div>
         <div><label class="label">{{ __('التكلفة') }}</label><input name="cost" type="number" step="0.0001" min="0" class="input" dir="ltr"></div>
         <div><label class="label">{{ __('نوع الضريبة') }}</label><select name="tax_rate_id" class="input"><option value="">{{ __('الافتراضي للمنشأة') }}</option>@foreach ($taxRates as $t)<option value="{{ $t->id }}">{{ $t->label() }}@if ($t->category !== 'S') — {{ __(\App\Models\TaxRate::CATEGORIES[$t->category]) }}@endif</option>@endforeach</select></div>
-        <div class="fd-sec">{{ __('البيع والتتبع') }}</div>
+        <div class="fd-sec">{{ __('البيع والمخزون') }}</div>
         <label class="fd-check"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked><span><span class="block font-medium">{{ __('مفعّل للبيع') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في نقطة البيع والمتجر') }}</span></span></label>
         <label class="fd-check"><input type="hidden" name="is_sellable" value="0"><input type="checkbox" name="is_sellable" value="1" checked><span><span class="block font-medium">{{ __('يُباع') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في نقطة البيع وعروض الأسعار') }}</span></span></label>
         <label class="fd-check"><input type="hidden" name="is_purchasable" value="0"><input type="checkbox" name="is_purchasable" value="1" checked><span><span class="block font-medium">{{ __('يُشترى') }}</span><span class="text-xs text-slate-500">{{ __('يظهر في فواتير الشراء وأوامره') }}</span></span></label>
-        <label class="fd-check"><input type="hidden" name="track_batches" value="0"><input type="checkbox" name="track_batches" value="1"><span><span class="block font-medium">{{ __('الدفعات والصلاحية') }}</span><span class="text-xs text-slate-500">{{ __('يصرف الأقرب انتهاءً أولًا') }}</span></span></label>
-        <label class="fd-check"><input type="hidden" name="track_serials" value="0"><input type="checkbox" name="track_serials" value="1"><span><span class="block font-medium">{{ __('الرقم التسلسلي / IMEI') }}</span><span class="text-xs text-slate-500">{{ __('لكل قطعة رقم مربوط بالضمان') }}</span></span></label>
+        <div class="sm:col-span-2"><label class="label">{{ __('المورد') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><select name="preferred_supplier_id" class="input" data-picker="supplier"><option value="">{{ __('بدون — آخر مورد اشتُري منه') }}</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}" data-phone="{{ $s->phone }}">{{ $s->name }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('تطلب منه الطلبيات الذكية عند نقص الصنف') }}</p></div>
+        {{-- ظروف التخزين للصنف المخزني (TAS-2887): تظهر في بطاقته وقائمة التجهيز والمتجر، وتُفلتر بها الأصناف والجرد --}}
+        <fieldset class="hidden min-w-0 sm:col-span-2 [form:has([name=type][value=stock]:checked)_&]:block" data-storage>
+            <legend class="label">{{ __('ظروف التخزين') }}</legend>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                @foreach (\App\Models\Product::STORAGE as $k => [$sLabel, $sHint])
+                    <label class="pick-card"><input type="radio" name="storage" value="{{ $k }}" class="sr-only" @checked($k === 'ambient')><span class="block text-sm font-semibold">{{ __($sLabel) }}</span><span class="mt-0.5 block text-xs text-slate-500" dir="auto">{{ __($sHint) }}</span></label>
+                @endforeach
+            </div>
+            @if ($storeOn)
+                <label class="mt-2 flex items-center gap-2 text-sm"><input type="hidden" name="storage_public" value="0"><input type="checkbox" name="storage_public" value="1"> {{ __('أظهرها للعميل في صفحة المنتج بالمتجر') }}</label>
+            @endif
+        </fieldset>
+        <label class="fd-check [form:has([name=type]:not([value=stock]):checked)_&]:hidden"><input type="hidden" name="track_batches" value="0"><input type="checkbox" name="track_batches" value="1"><span><span class="block font-medium">{{ __('الدفعات والصلاحية') }}</span><span class="text-xs text-slate-500">{{ __('يصرف الأقرب انتهاءً أولًا') }}</span></span></label>
+        <label class="fd-check [form:has([name=type]:not([value=stock]):checked)_&]:hidden"><input type="hidden" name="track_serials" value="0"><input type="checkbox" name="track_serials" value="1"><span><span class="block font-medium">{{ __('الرقم التسلسلي / IMEI') }}</span><span class="text-xs text-slate-500">{{ __('لكل قطعة رقم مربوط بالضمان') }}</span></span></label>
         @if (\App\Support\Addons::on(auth()->user()->establishment, 'scale'))
-        <label class="fd-check"><input type="hidden" name="is_weighed" value="0"><input type="checkbox" name="is_weighed" value="1" data-weighed><span><span class="block font-medium">{{ __('منتج موزون') }}</span><span class="text-xs text-slate-500">{{ __('يباع بالكيلو ويُقرأ وزنه من باركود الميزان') }}</span></span></label>
-        <div class="hidden [form:has([data-weighed]:checked)_&]:block"><label class="label">{{ __('رقم الصنف في الميزان (PLU)') }}</label><input name="scale_code" class="input" dir="ltr" inputmode="numeric" maxlength="6" placeholder="{{ __('مثال: 1024') }}"><p class="mt-1 text-xs text-slate-500">{{ __('الرقم نفسه المبرمج في الميزان') }}</p></div>
+        <label class="fd-check [form:has([name=type]:not([value=stock]):checked)_&]:hidden"><input type="hidden" name="is_weighed" value="0"><input type="checkbox" name="is_weighed" value="1" data-weighed><span><span class="block font-medium">{{ __('منتج موزون') }}</span><span class="text-xs text-slate-500">{{ __('يباع بالكيلو ويُقرأ وزنه من باركود الميزان') }}</span></span></label>
+        <div class="hidden [form:has([data-weighed]:checked)_&]:block [form:has([name=type]:not([value=stock]):checked)_&]:hidden"><label class="label">{{ __('رقم الصنف في الميزان (PLU)') }}</label><input name="scale_code" class="input" dir="ltr" inputmode="numeric" maxlength="6" placeholder="{{ __('مثال: 1024') }}"><p class="mt-1 text-xs text-slate-500">{{ __('الرقم نفسه المبرمج في الميزان') }}</p></div>
         @endif
         {{-- الكمية الافتتاحية: عند الإنشاء فقط، للصنف المخزني بلا دفعات ولا أرقام تسلسلية --}}
         <div data-new-only data-opening class="grid grid-cols-2 gap-2 sm:col-span-2">
@@ -137,7 +159,6 @@
             <p class="col-span-2 text-xs text-slate-500">{{ __('تُسجَّل رصيدًا أول بتكلفة الصنف، ويمكن تعديلها لاحقًا بالجرد.') }}</p>
         </div>
         <label class="fd-check" data-new-only><input type="checkbox" name="with_variants" value="1"><span><span class="block font-medium">{{ __('صنف بمتغيرات') }}</span><span class="text-xs text-slate-500">{{ __('لون، مقاس، سعة… لكل تركيبة رمز وباركود ومخزون') }}</span></span></label>
-        <div class="sm:col-span-2" data-simple-only><label class="label">{{ __('باركودات الوحدة الأساسية') }} <span class="text-xs font-normal text-slate-400">({{ __('كل سطر باركود') }})</span></label><div class="relative"><textarea name="barcodes" rows="2" class="input" dir="ltr" data-cam-scan="lines"></textarea></div></div>
         @include('partials.custom-fields', ['entity' => 'product'])
         @if ($menuOn)
             <div class="fd-sec">{{ __('قائمة الطعام') }}</div>
@@ -157,7 +178,22 @@
         @if ($storeOn)
             <div class="fd-sec">{{ __('المتجر الإلكتروني') }}</div>
             <input type="hidden" name="store_form" value="1">
-            <div class="sm:col-span-2"><label class="label" for="p-specs">{{ __('المواصفات') }} <span class="text-xs font-normal text-slate-400">({{ __('سطر لكل مواصفة: الاسم: القيمة') }})</span></label><textarea id="p-specs" name="specs" rows="4" class="input" maxlength="6000" dir="auto" placeholder="{{ __('الحجم: 100 مل') }}&#10;{{ __('بلد الصنع: فرنسا') }}"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('تظهر جدولًا في صفحة المنتج بالمتجر مع الماركة والرمز والوحدة') }}</p></div>
+            {{-- المواصفات جدولًا (TAS-2887): صف لكل مواصفة بالعربية والإنجليزية، وترتيب بالسحب، وقوالب جاهزة حسب القسم --}}
+            <div class="min-w-0 sm:col-span-2" data-specs-box>
+                <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <span class="label !mb-0">{{ __('المواصفات') }}</span>
+                    <div class="flex items-center gap-2">
+                        <select class="input !w-auto !py-1.5 text-sm" data-spec-tpl aria-label="{{ __('قالب جاهز') }}"><option value="">{{ __('قالب جاهز…') }}</option>@foreach (\App\Models\Product::SPEC_TEMPLATES as $k => [$tplLabel])<option value="{{ $k }}">{{ __($tplLabel) }}</option>@endforeach</select>
+                        <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="addSpecRow({}, true)">+ {{ __('مواصفة') }}</button>
+                    </div>
+                </div>
+                <div class="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
+                    <div class="hidden grid-cols-[1.5rem_1fr_1.5rem] gap-2 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-500 sm:grid dark:bg-slate-800/60"><span></span><span class="grid grid-cols-4 gap-2"><span>{{ __('الاسم') }}</span><span>{{ __('القيمة') }}</span><span>{{ __('الاسم بالإنجليزي') }}</span><span>{{ __('القيمة بالإنجليزي') }}</span></span><span></span></div>
+                    <div id="specRows" class="divide-y divide-slate-100 dark:divide-slate-800"></div>
+                    <p class="px-3 py-4 text-center text-sm text-slate-500" data-spec-empty>{{ __('لا مواصفات بعد — أضف صفًا أو اختر قالبًا جاهزًا.') }}</p>
+                </div>
+                <p class="mt-1 text-xs text-slate-500">{{ __('تظهر جدولًا في صفحة المنتج بالمتجر مع الماركة والرمز والوحدة، وبالإنجليزية لمن يتصفح بها. الصف بلا قيمة لا يُحفظ.') }}</p>
+            </div>
             <div class="sm:col-span-2" id="galleryBox">
                 <div class="label">{{ __('صور إضافية لصفحة المنتج') }}</div>
                 <p class="text-xs text-slate-500" data-new-only>{{ __('احفظ الصنف أولًا ثم أضف الصور من «تعديل».') }}</p>
@@ -256,7 +292,7 @@
             if (f.has_units[1].checked && !document.querySelector('#unitRows [data-k]')) addUnitRow();
             renderBranchPrices();
         }
-        (window.FD_REOPEN ||= {})['dlg-product'] = (v, action) => openProduct({...v, has_units: v.has_units == 1, branch_pricing: v.branch_pricing == 1, units: Object.values(v.units || {}), bundle_rows: Object.values(v.components || {})}, action);
+        (window.FD_REOPEN ||= {})['dlg-product'] = (v, action) => openProduct({...v, has_units: v.has_units == 1, branch_pricing: v.branch_pricing == 1, units: Object.values(v.units || {}), bundle_rows: Object.values(v.components || {}), spec_rows: Array.isArray(v.specs) || typeof v.specs === 'object' ? Object.values(v.specs || {}) : []}, action);
         // صفوف مكونات الطقم (نفس أصناف الوصفة: المخزنية فقط)
         let bN = 0;
         async function addBundleRow(row = {}) {
@@ -309,15 +345,69 @@
             f.dataset.productId = action ? (action.match(/products\/(\d+)/) || [])[1] || '' : '';
             document.getElementById('bundleRows').innerHTML = ''; bN = 0;
             (values.bundle_rows || []).forEach(r => addBundleRow(r));
+            if (document.getElementById('specRows')) { document.getElementById('specRows').innerHTML = ''; (values.spec_rows || []).forEach(r => addSpecRow(r)); syncSpecs(); }
             syncBundle(f);
             f.querySelectorAll('[data-simple-only]').forEach(el => el.hidden = !!values.has_variants);
-            f.type.closest('div').hidden = !!values.has_variants;
+            f.querySelector('[data-type-cards]').hidden = !!values.has_variants;
             f.querySelector('[data-units]').closest('fieldset').hidden = !!values.has_variants;
             f.querySelector('[data-branch]').closest('fieldset').hidden = !!values.has_variants;
         }
+        // جدول المواصفات (TAS-2887): الأسماء تُعاد ترقيمها بعد كل سحب أو حذف فيصل الترتيب كما يظهر
+        const SPEC_TPL = @json(collect(\App\Models\Product::SPEC_TEMPLATES)->map(fn ($t) => $t[1]));
+        function syncSpecs() {
+            const rows = [...document.querySelectorAll('#specRows > [data-spec]')];
+            rows.forEach((row, i) => row.querySelectorAll('[data-k]').forEach(el => el.name = `specs[${i}][${el.dataset.k}]`));
+            document.querySelector('[data-spec-empty]').hidden = rows.length > 0;
+        }
+        function addSpecRow(r = {}, focus = false) {
+            const row = document.createElement('div');
+            row.dataset.spec = '';
+            row.className = 'grid grid-cols-[1.5rem_1fr_1.5rem] items-start gap-2 bg-white px-2 py-2 dark:bg-slate-900';
+            const inp = (k, ph, ltr) => `<input data-k="${k}" value="${escA(r[k] ?? '')}" maxlength="${k.startsWith('label') ? 60 : 200}" class="input !py-1.5 text-sm" placeholder="${ph}" aria-label="${ph}" ${ltr ? 'dir="ltr"' : 'dir="auto"'}>`;
+            row.innerHTML = `<button type="button" class="mt-1.5 cursor-grab touch-none select-none text-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" data-drag title="${__('اسحب لتغيير الترتيب، أو استعمل الأسهم')}" aria-label="${__('تغيير الترتيب')}">⋮⋮</button>`
+                + `<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">${inp('label', __('الاسم'))}${inp('value', __('القيمة'))}${inp('label_en', 'Name', true)}${inp('value_en', 'Value', true)}</div>`
+                + `<button type="button" class="mt-1.5 text-slate-400 hover:text-rose-600" onclick="this.closest('[data-spec]').remove(); syncSpecs()" aria-label="${__('حذف')}">✕</button>`;
+            document.getElementById('specRows').append(row);
+            syncSpecs();
+            if (focus) row.querySelector('input').focus();
+            return row;
+        }
+        addEventListener('DOMContentLoaded', () => {
+            const box = document.getElementById('specRows');
+            if (!box) return;
+            document.querySelector('[data-spec-tpl]').addEventListener('change', (e) => {
+                const have = [...box.querySelectorAll('[data-k=label]')].map(i => i.value.trim());
+                (SPEC_TPL[e.target.value] || []).filter(([ar]) => !have.includes(ar)).forEach(([ar, en]) => addSpecRow({label: ar, label_en: en}));
+                e.target.value = '';
+                box.querySelector('[data-spec]:last-child')?.scrollIntoView({block: 'nearest'});
+            });
+            // السحب بالمؤشر (فأرة أو لمس)، والأسهم أعلى/أسفل من لوحة المفاتيح
+            box.addEventListener('pointerdown', (e) => {
+                const handle = e.target.closest('[data-drag]');
+                if (!handle) return;
+                const row = handle.closest('[data-spec]');
+                e.preventDefault(); handle.setPointerCapture(e.pointerId); row.classList.add('opacity-60', 'relative', 'z-10', 'shadow-lg');
+                const move = (ev) => {
+                    const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#specRows > [data-spec]');
+                    if (!over || over === row) return;
+                    const r = over.getBoundingClientRect();
+                    box.insertBefore(row, ev.clientY > r.top + r.height / 2 ? over.nextSibling : over);
+                };
+                const up = () => { handle.removeEventListener('pointermove', move); row.classList.remove('opacity-60', 'relative', 'z-10', 'shadow-lg'); syncSpecs(); };
+                handle.addEventListener('pointermove', move);
+                handle.addEventListener('pointerup', up, {once: true}); handle.addEventListener('pointercancel', up, {once: true});
+            });
+            box.addEventListener('keydown', (e) => {
+                const handle = e.target.closest('[data-drag]');
+                if (!handle || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+                e.preventDefault();
+                const row = handle.closest('[data-spec]'), sib = e.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
+                if (sib) { e.key === 'ArrowUp' ? box.insertBefore(row, sib) : box.insertBefore(sib, row); syncSpecs(); handle.focus(); }
+            });
+        });
         // «+ منتج رقمي» من صفحة المنتجات الرقمية
         addEventListener('DOMContentLoaded', () => { if (new URLSearchParams(location.search).get('new') === 'digital') openProduct({type: 'digital', digital_kind: 'codes'}); });
-        addEventListener('DOMContentLoaded', () => { pf().unit.addEventListener('input', syncUnits); pf().type.addEventListener('change', () => syncBundle(pf())); });
+        addEventListener('DOMContentLoaded', () => { pf().unit.addEventListener('input', syncUnits); pf().addEventListener('change', (e) => { if (e.target.name === 'type') syncBundle(pf()); }); });
         // الكمية الافتتاحية للصنف المخزني الجديد فقط (الدفعات والأرقام التسلسلية تُدخل بفاتورة مشتريات)
         function syncOpening(f) {
             const box = f.querySelector('[data-opening]'), on = f.elements._method.value !== 'PUT' && f.type.value === 'stock' && !f.track_batches?.checked && !f.track_serials?.checked && !f.with_variants?.checked;

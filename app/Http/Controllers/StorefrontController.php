@@ -1105,8 +1105,9 @@ class StorefrontController extends Controller
     /** جدول المواصفات: ما كتبه التاجر والماركة والضمان والسعرات مع الرمز والوحدة، ولا يظهر إن لم يكتب التاجر شيئًا من ذلك (TAS-2786) */
     private function specs(Product $head, Product $selected): array
     {
-        $written = (array) ($selected->specs ?: $head->specs ?: []);
-        if (! $written && ! $head->brand?->name && ! $head->warranty_months && ! $head->calories) {
+        $written = Product::localizedSpecs($selected->specs ?: $head->specs ?: []);
+        $storage = $head->storage_public ? $head->storageLabel() : null;
+        if (! $written && ! $head->brand?->name && ! $head->warranty_months && ! $head->calories && ! $storage) {
             return [];
         }
         $rows = array_filter([
@@ -1115,9 +1116,10 @@ class StorefrontController extends Controller
             __('الوحدة') => Product::unitLabel($selected->unit),
             __('الضمان') => $head->warranty_months ? trans_choice('{1} شهر|{2} شهران|[3,10] :count أشهر|[11,*] :count شهرًا', $head->warranty_months) : null,
             __('السعرات الحرارية') => $head->calories ? $head->calories.' '.__('سعرة') : null,
+            __('التخزين') => $storage ? $storage.' — '.__(Product::STORAGE[$head->storage][1]) : null,
         ]);
-        foreach ($written as $s) {
-            $rows[$s['label']] = $s['value'];
+        foreach ($written as $label => $value) {
+            $rows[$label] = $value;
         }
 
         return $rows;

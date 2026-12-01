@@ -85,7 +85,7 @@ class OnlineOrderController extends Controller
     public function show(Request $request, OnlineOrder $order): View
     {
         $this->authorizeOrder($request, $order);
-        $order->load('items.product:id,public_id,sku', 'carrier', 'store', 'branch', 'location', 'party', 'invoice', 'processor:id,public_id,name', 'driver:id,public_id,name,phone', 'settlement:id,public_id,number');
+        $order->load('items.product:id,public_id,sku,storage', 'carrier', 'store', 'branch', 'location', 'party', 'invoice', 'processor:id,public_id,name', 'driver:id,public_id,name,phone', 'settlement:id,public_id,number');
 
         return view('online-orders.show', [
             'order' => $order,

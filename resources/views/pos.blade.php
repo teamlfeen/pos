@@ -100,7 +100,7 @@
             <div class="card sticky top-[calc(var(--stick,0px)+1rem)]">
                 @if ($restaurant) @include('pos.restaurant-bar') @endif
                 <div class="mb-3 flex flex-wrap items-center gap-2">
-                    <select id="party" class="input" data-picker="customer" data-picker-plus="0">
+                    <select id="party" class="input" data-picker="customer">
                         <option value="">{{ __('عميل نقدي') }}</option>
                         @foreach ($parties as $p)
                             <option value="{{ $p->id }}" data-phone="{{ $p->phone }}" data-kind="{{ $p->kind }}" data-vat="{{ $p->vat_number }}" @if ($p->kind === 'company' && ! ($taxFree ?? false)) data-gaps="{{ implode(__('، و'), \App\Services\Tax::buyerGaps($p)) }}" data-file="{{ route('parties.show', $p) }}" @endif data-deposit="{{ (float) $p->deposit_balance }}" data-points="{{ (int) $p->loyalty_points }}" data-pl="{{ $p->price_list_id ?: $p->group_price_list_id }}" @isset($partyTiers[$p->id]) data-tier="{{ $partyTiers[$p->id]['name'] }}" data-tier-pct="{{ $partyTiers[$p->id]['discount'] }}" data-tier-mult="{{ $partyTiers[$p->id]['multiplier'] }}" @endisset>{{ $p->name }}{{ $p->kind === 'company' ? ' ('.__('شركة').')' : '' }}{{ (float) $p->deposit_balance > 0 ? ' · '.__('عربون').' '.number_format((float) $p->deposit_balance, 2) : '' }}{{ $loyalty && $p->loyalty_points > 0 ? ' · '.number_format($p->loyalty_points).' '.__('نقطة') : '' }}</option>

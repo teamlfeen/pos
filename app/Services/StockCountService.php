@@ -27,6 +27,7 @@ class StockCountService
             $location->loadMissing('branch');
             $open = StockCount::where('location_id', $location->id)->where('status', 'open')
                 ->when(($data['scope'] ?? 'full') === 'category', fn ($q) => $q->where(fn ($w) => $w->where('scope', 'full')->orWhere('category_id', $data['category_id'] ?? 0)))
+                ->when(($data['scope'] ?? 'full') === 'storage', fn ($q) => $q->where(fn ($w) => $w->where('scope', 'full')->orWhere('storage', $data['storage'] ?? '')))
                 ->value('number');
             if ($open) {
                 throw ValidationException::withMessages(['location_id' => __('يوجد جرد مفتوح على هذا الموقع (:open)؛ اعتمده أو ألغه أولًا.', ['open' => $open])]);
@@ -34,9 +35,11 @@ class StockCountService
 
             $products = Product::where('establishment_id', $location->branch->establishment_id)->where('type', 'stock')->where('is_active', true)
                 ->when(($data['scope'] ?? 'full') === 'category', fn ($q) => $q->whereIn('category_id', Category::subtree((int) $data['category_id'])))
+                // ظروف التخزين (TAS-2887): «عادي» = غير المحدد
+                ->when(($data['scope'] ?? 'full') === 'storage', fn ($q) => ($data['storage'] ?? '') === 'ambient' ? $q->where(fn ($w) => $w->whereNull('storage')->orWhere('storage', 'ambient')) : $q->where('storage', $data['storage'] ?? ''))
                 ->orderBy('name')->get(['id', 'cost']);
             if ($products->isEmpty()) {
-                throw ValidationException::withMessages(['category_id' => __('لا توجد أصناف مخزنية في النطاق المختار.')]);
+                throw ValidationException::withMessages([($data['scope'] ?? 'full') === 'storage' ? 'storage' : 'category_id' => __('لا توجد أصناف مخزنية في النطاق المختار.')]);
             }
             $levels = DB::table('stock_levels')->where('location_id', $location->id)->whereIn('product_id', $products->pluck('id'))->pluck('quantity', 'product_id');
 
@@ -48,6 +51,7 @@ class StockCountService
                 'status' => 'open',
                 'scope' => $data['scope'] ?? 'full',
                 'category_id' => ($data['scope'] ?? 'full') === 'category' ? $data['category_id'] : null,
+                'storage' => ($data['scope'] ?? 'full') === 'storage' ? $data['storage'] : null,
                 'blind' => (bool) ($data['blind'] ?? false),
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $user->id,

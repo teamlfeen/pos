@@ -2,7 +2,7 @@
     use App\Models\Product;
     $f = fn ($v) => number_format((float) $v, 2);
     $tz = config('app.display_timezone');
-    $type = match ($product->type) { 'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), 'bundle' => __('طقم / باقة'), default => __('صنف مخزني') };
+    $type = match ($product->type) { 'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), 'bundle' => __('طقم / باقة'), 'digital' => __('منتج رقمي'), default => __('صنف مخزني') };
     $price = (float) $product->price;
     $cost = (float) $product->cost;
     $margin = $price > 0 && $cost > 0 ? round(($price - $cost) / $price * 100, 1) : null;
@@ -24,7 +24,7 @@
     $place = fn ($l) => $l ? ($multi && $l->branch ? $l->branch->name.' · ' : '').$l->name : '';
 @endphp
 <x-peek :title="$product->name" :avatar="$img ? null : mb_substr($product->name, 0, 1)" :badge="$badge" :tone="$tone"
-    :subtitle="'#'.$product->sku.' · '.$type.($product->category ? ' · '.$product->category->name : '').($product->brand ? ' · '.$product->brand->name : '')">
+    :subtitle="'#'.$product->sku.' · '.$type.($product->storageLabel() ? ' · '.$product->storageLabel() : '').($product->category ? ' · '.$product->category->name : '').($product->brand ? ' · '.$product->brand->name : '')">
     @if ($img || $product->description)
         <section class="flex items-start gap-3">
             @if ($img)<img src="{{ $img }}" alt="" class="size-20 shrink-0 rounded-xl border border-slate-200 object-cover dark:border-slate-800">@endif

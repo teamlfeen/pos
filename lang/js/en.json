@@ -1068,5 +1068,7 @@
     "تعذّر البحث — حاول مرة أخرى.": "Search failed — try again.",
     "لا يوجد عميل بهذا الرقم الضريبي في ملفاتك.": "No customer with this VAT number in your records.",
     "جلب بيانات المنشأة بالرقم الضريبي": "Fetch business details by VAT number",
-    "لا يوجد اتصال بالخادم — البحث يحتاج إلى اتصال بالإنترنت.": "No connection to the server — search needs an internet connection."
+    "لا يوجد اتصال بالخادم — البحث يحتاج إلى اتصال بالإنترنت.": "No connection to the server — search needs an internet connection.",
+    "اسحب لتغيير الترتيب، أو استعمل الأسهم": "Drag to reorder, or use the arrow keys",
+    "تغيير الترتيب": "Reorder"
 }

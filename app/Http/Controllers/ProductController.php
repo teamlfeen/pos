@@ -84,6 +84,7 @@ class ProductController extends Controller
             ->when($request->query('brand'), fn ($q, $v) => $q->where('brand_id', $v))
             ->when($request->query('supplier'), fn ($q, $v) => $q->where('preferred_supplier_id', $v))
             ->when($request->query('agent'), fn ($q, $v) => $q->where('warranty_agent_id', $v))
+            ->when($request->query('storage'), fn ($q, $v) => $v === 'ambient' ? $q->where('type', 'stock')->where(fn ($w) => $w->whereNull('storage')->orWhere('storage', 'ambient')) : $q->where('storage', $v))
             ->tap(fn ($q) => CustomField::applyFilters($q, $cf, $request->query('cf')))
             ->when($request->boolean('low'), fn ($q) => $q->whereIn('id', DB::table('stock_levels')->join('products as p', 'p.id', '=', 'stock_levels.product_id')
                 ->whereColumn('stock_levels.quantity', '<=', 'stock_levels.reorder_level')->selectRaw('COALESCE(p.parent_id, p.id)')))
@@ -109,6 +110,7 @@ class ProductController extends Controller
                 'manufactured' => DB::table('product_components')->join('products', 'products.id', '=', 'product_components.product_id')->where('products.establishment_id', $est->id)->distinct()->count('product_components.product_id'),
             ],
             'products' => $products,
+            'storageCounts' => $estProducts()->where('type', 'stock')->whereNotNull('storage')->groupBy('storage')->selectRaw('storage, COUNT(*) as n')->pluck('n', 'storage'),
             'branches' => Branch::where('establishment_id', $est->id)->orderBy('code')->get(['id', 'public_id', 'code', 'name']),
             'locations' => Location::with('branch')->whereIn('branch_id', $request->user()->branchIds())->orderBy('branch_id')->get(),
             'categories' => CategoryTree::flat($est->id, Category::where('establishment_id', $est->id)->withCount('products')->orderBy('sort')->orderBy('name')->get()),
@@ -475,7 +477,12 @@ class ProductController extends Controller
             'menu_tags' => ['nullable', 'array'],
             'menu_tags.*' => [Rule::in(array_keys(Product::MENU_TAGS))],
             'calories' => ['nullable', 'integer', 'min:0', 'max:9999'],
-            'specs' => ['nullable', 'string', 'max:6000'],
+            // جدول المواصفات صفوف (TAS-2887)، والنص القديم «الاسم: القيمة» سطرًا سطرًا ما زال مقبولًا
+            'specs' => is_array($request->input('specs')) ? ['nullable', 'array', 'max:60'] : ['nullable', 'string', 'max:6000'],
+            'specs.*' => ['array'],
+            'specs.*.*' => ['nullable', 'string', 'max:200'],
+            'storage' => ['nullable', Rule::in(array_keys(Product::STORAGE))],
+            'storage_public' => ['nullable', 'boolean'],
             'store_note' => ['nullable', 'boolean'],
             'store_gift' => ['nullable', 'boolean'],
             'preorder' => ['nullable', 'boolean'],
@@ -574,10 +581,10 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'store_note', 'store_gift', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions'])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'store_note', 'store_gift', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions'])->all(),
             ...$this->digitalAttributes($data, $product),
             // مواصفات صفحة المنتج تأتي من قسم «المتجر الإلكتروني» في النافذة حين تكون إضافته مفعّلة
-            ...($request->has('store_form') ? ['specs' => Product::parseSpecs($data['specs'] ?? null), 'store_note' => $request->boolean('store_note'), 'store_gift' => $request->boolean('store_gift')] : []),
+            ...($request->has('store_form') ? ['specs' => is_array($data['specs'] ?? null) ? Product::cleanSpecs($data['specs']) : Product::parseSpecs($data['specs'] ?? null), 'store_note' => $request->boolean('store_note'), 'store_gift' => $request->boolean('store_gift')] : []),
             // الشراء المسبق (TAS-2878) من قسم المتجر أيضًا
             ...($request->has('store_form') ? ['preorder' => $request->boolean('preorder'), 'preorder_eta' => $data['preorder_eta'] ?? null, 'preorder_pay' => $data['preorder_pay'] ?? 'full',
                 'preorder_deposit' => ($data['preorder_pay'] ?? null) === 'deposit' ? (int) $data['preorder_deposit'] : null, 'preorder_limit' => isset($data['preorder_limit']) ? (float) $data['preorder_limit'] : null] : []),
@@ -594,6 +601,9 @@ class ProductController extends Controller
             'is_purchasable' => $request->has('is_purchasable') ? $request->boolean('is_purchasable') : ($product?->is_purchasable ?? true),
             'track_batches' => $data['type'] === 'stock' && $request->boolean('track_batches'),
             'track_serials' => $data['type'] === 'stock' && $request->boolean('track_serials'),
+            // ظروف التخزين للصنف المخزني فقط، والإضافة السريعة لا ترسلها فتبقى كما هي
+            'storage' => $data['type'] !== 'stock' ? null : ($request->has('storage') ? (($data['storage'] ?? 'ambient') === 'ambient' ? null : $data['storage']) : $product?->storage),
+            'storage_public' => $data['type'] === 'stock' && ($request->has('storage_public') ? $request->boolean('storage_public') : (bool) $product?->storage_public),
             'branch_pricing' => $request->boolean('branch_pricing'),
             // الموزون صنف مخزني بوحدة كيلو، ورقم الميزان بدون أصفار بادئة (نفس قراءة الباركود)
             // بلا إضافة الميزان لا تظهر الخانتان في النافذة، فتبقى قيمتا الصنف كما هما

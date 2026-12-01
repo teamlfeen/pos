@@ -503,8 +503,8 @@ const picker = (() => {
             <button type="button" class="pk-clear" aria-label="${__('مسح الاختيار')}" hidden>✕</button>
             <svg class="size-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>`;
         wrap.append(b);
-        // زر الإضافة ظاهر بجانب الحقل لا داخله (data-picker-plus="0": الإضافة من نافذة البحث فقط، مثل عميل نقطة البيع)
-        if (s.dataset.pickerAdd !== '0' && s.dataset.pickerPlus !== '0') {
+        // الإضافة من نافذة البحث نفسها (طلب حسن 02/12: لا زر «+» بجانب الحقل)، وdata-picker-plus="1" يُظهره حيث يلزم
+        if (s.dataset.pickerAdd !== '0' && s.dataset.pickerPlus === '1') {
             wrap.classList.add('flex', 'gap-1.5');
             b.classList.add('flex-1', 'min-w-0');
             const plus = document.createElement('button');
