@@ -864,6 +864,13 @@ class OnlineOrderController extends Controller
             'bnav.accent' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'bnav.opacity' => ['nullable', 'integer', 'min:30', 'max:100'],
             'bnav.radius' => ['nullable', 'integer', 'min:0', 'max:32'],
+            'bnav.center' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_CENTER))],
+            'bnav.auto_fg' => ['nullable', 'boolean'],
+            'bnav.fg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'bnav.icon_size' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_ICON_SIZES))],
+            'bnav.shadow' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_SHADOWS))],
+            'bnav.border' => ['nullable', 'boolean'],
+            'bnav.inset' => ['nullable', 'integer', 'min:0', 'max:32'],
             'bnav.items' => ['nullable', 'array', 'max:'.count(OnlineStore::NAV_ITEMS)],
             'bnav.items.*.key' => ['required', 'distinct', Rule::in(array_keys(OnlineStore::NAV_ITEMS))],
             'bnav.items.*.on' => ['nullable', 'boolean'],
@@ -961,7 +968,10 @@ class OnlineOrderController extends Controller
         return ['on' => $on, 'style' => $n['style'] ?? 'docked', 'labels' => (bool) ($n['labels'] ?? false), 'items' => $items,
             'active' => $n['active'] ?? null, 'height' => $n['height'] ?? null, 'logo' => $n['logo'] ?? null, 'cart_place' => $n['cart_place'] ?? null,
             'bg' => empty($n['theme_colors']) ? ($n['bg'] ?? null) : null, 'accent' => empty($n['brand_active']) ? ($n['accent'] ?? null) : null,
-            'opacity' => isset($n['opacity']) ? (int) $n['opacity'] : null, 'radius' => isset($n['radius']) ? (int) $n['radius'] : null];
+            'opacity' => isset($n['opacity']) ? (int) $n['opacity'] : null, 'radius' => isset($n['radius']) ? (int) $n['radius'] : null,
+            // TAS-2870: «لون الأيقونات تلقائي» = بلا لون محفوظ
+            'center' => $n['center'] ?? null, 'fg' => empty($n['auto_fg']) ? ($n['fg'] ?? null) : null, 'icon_size' => $n['icon_size'] ?? null,
+            'shadow' => $n['shadow'] ?? null, 'border' => (bool) ($n['border'] ?? true), 'inset' => isset($n['inset']) ? (int) $n['inset'] : null];
     }
 
     private function footerFrom(array $f): array

@@ -74,7 +74,8 @@
             $bnav['on'] = false;
         }
         // السلة في الجوال إما في الشريط السفلي أو في الرأس أو فيهما، بأيقونة الرأس نفسها (طلب حسن 01/12)
-        $cartInBnav = $bnav['on'] && $bnav['cart_place'] !== 'top' && collect($bnav['items'])->firstWhere('key', 'cart')['on'];
+        // والسلة في الزر الأوسط (TAS-2870) تُحسب في الشريط
+        $cartInBnav = $bnav['on'] && $bnav['cart_place'] !== 'top' && (collect($bnav['items'])->firstWhere('key', 'cart')['on'] || \App\Models\OnlineStore::navCenterKey($bnav) === 'cart');
         $menuInBnav = $bnav['on'] && (collect($bnav['items'])->firstWhere('key', 'categories')['on'] ?? false) && $navCats->isNotEmpty();
     @endphp
     {{-- app-top: الشريط العلوي يأخذ لون «الشريط الجانبي والعلوي» من تخصيص المظهر كما في الكاشير والمعاينة --}}

@@ -21,6 +21,7 @@
             </div>
         </fieldset>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="bnav[labels]" value="0"><input type="checkbox" name="bnav[labels]" value="1" @checked($nav['labels'])> {{ __('الأسماء تحت الأيقونات') }}</label>
+        <div><label class="label" for="bnavIcon">{{ __('حجم الأيقونات') }}</label><select id="bnavIcon" name="bnav[icon_size]" class="input !py-1.5 text-sm">@foreach ($S::NAV_ICON_SIZES as $k => $l)<option value="{{ $k }}" @selected($nav['icon_size'] === $k)>{{ __($l) }}</option>@endforeach</select></div>
         {{-- TAS-2835: إبراز النشط، والارتفاع والحواف، والألوان والشفافية، والشعار --}}
         <fieldset>
             <legend class="label">{{ __('إبراز العنصر النشط') }}</legend>
@@ -33,23 +34,35 @@
         <div class="grid gap-3 sm:grid-cols-2">
             <div><label class="label" for="bnavHeight">{{ __('الارتفاع') }}</label><select id="bnavHeight" name="bnav[height]" class="input !py-1.5 text-sm">@foreach ($S::NAV_HEIGHTS as $k => $l)<option value="{{ $k }}" @selected($nav['height'] === $k)>{{ __($l) }}</option>@endforeach</select></div>
             <div data-bnav-radius><label class="label" for="bnavRadius">{{ __('استدارة الحواف') }} <span class="tabular-nums text-slate-500" data-out="radius">{{ $nav['radius'] }}</span></label><input id="bnavRadius" type="range" name="bnav[radius]" min="0" max="32" step="2" value="{{ $nav['radius'] }}" class="w-full"></div>
+            {{-- TAS-2870: المسافة من حواف الشاشة للأشكال العائمة، والظل والحدود --}}
+            <div data-bnav-inset><label class="label" for="bnavInset">{{ __('المسافة من الحواف') }} <span class="tabular-nums text-slate-500" data-out="inset">{{ $nav['inset'] }}</span></label><input id="bnavInset" type="range" name="bnav[inset]" min="0" max="32" step="2" value="{{ $nav['inset'] }}" class="w-full"></div>
+            <div><label class="label" for="bnavShadow">{{ __('الظل') }}</label><select id="bnavShadow" name="bnav[shadow]" class="input !py-1.5 text-sm">@foreach ($S::NAV_SHADOWS as $k => $l)<option value="{{ $k }}" @selected($nav['shadow'] === $k)>{{ __($l) }}</option>@endforeach</select></div>
         </div>
+        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="bnav[border]" value="0"><input type="checkbox" name="bnav[border]" value="1" @checked($nav['border'])> {{ __('حد رفيع حول الشريط') }}</label>
         <fieldset class="space-y-2">
             <legend class="label">{{ __('الألوان') }}</legend>
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="bnav[theme_colors]" value="0"><input type="checkbox" name="bnav[theme_colors]" value="1" @checked(! $nav['bg']) data-bnav-theme> {{ __('خلفية المظهر (فاتح وداكن تلقائيًا)') }}</label>
             <label class="flex items-center gap-2 text-sm" data-bnav-bg @if (! $nav['bg']) hidden @endif>{{ __('لون الخلفية') }}<input type="color" name="bnav[bg]" value="{{ $nav['bg'] ?? '#ffffff' }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-600 dark:bg-slate-900"></label>
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="bnav[brand_active]" value="0"><input type="checkbox" name="bnav[brand_active]" value="1" @checked(! $nav['accent']) data-bnav-brand> {{ __('العنصر النشط بلون المتجر') }}</label>
             <label class="flex items-center gap-2 text-sm" data-bnav-accent @if (! $nav['accent']) hidden @endif>{{ __('لون العنصر النشط') }}<input type="color" name="bnav[accent]" value="{{ $nav['accent'] ?? '#2563eb' }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-600 dark:bg-slate-900"></label>
+            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="bnav[auto_fg]" value="0"><input type="checkbox" name="bnav[auto_fg]" value="1" @checked(! $nav['fg']) data-bnav-autofg> {{ __('لون الأيقونات تلقائي حسب الخلفية') }}</label>
+            <label class="flex items-center gap-2 text-sm" data-bnav-fg @if (! $nav['fg']) hidden @endif>{{ __('لون الأيقونات') }}<input type="color" name="bnav[fg]" value="{{ $nav['fg'] ?? '#64748b' }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-600 dark:bg-slate-900"></label>
             <div><label class="label" for="bnavOpacity">{{ __('عتامة الخلفية') }} <span class="tabular-nums text-slate-500" data-out="opacity">{{ $nav['opacity'] }}%</span></label><input id="bnavOpacity" type="range" name="bnav[opacity]" min="30" max="100" step="5" value="{{ $nav['opacity'] }}" class="w-full"><p class="text-xs text-slate-500">{{ __('أقل من 100% يجعل المحتوى يظهر خلف الشريط مموّهًا، وهو أوضح في النمط الزجاجي.') }}</p></div>
         </fieldset>
         <fieldset>
-            <legend class="label">{{ __('شعار المتجر في الشريط') }}</legend>
-            <div class="flex flex-wrap gap-2">
+            <legend class="label">{{ __('الزر الأوسط') }}</legend>
+            <div class="flex flex-wrap gap-2" data-bnav-logo>
                 @foreach ($S::NAV_LOGO as $k => $l)
                     <label class="chip"><input type="radio" name="bnav[logo]" value="{{ $k }}" class="sr-only" @checked($nav['logo'] === $k)>{{ __($l) }}</label>
                 @endforeach
             </div>
-            <p class="mt-1 text-xs text-slate-500">{{ __('يفتح الرئيسية، ولا يُحسب من حد العناصر.') }}</p>
+            <div class="mt-2 flex flex-wrap items-center gap-2" data-bnav-center>
+                <span class="text-sm">{{ __('محتواه') }}</span>
+                @foreach ($S::NAV_CENTER as $k => $l)
+                    <label class="chip"><input type="radio" name="bnav[center]" value="{{ $k }}" class="sr-only" @checked($nav['center'] === $k)>{{ __($l) }}</label>
+                @endforeach
+            </div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('لا يُحسب من حد العناصر، والعنصر الذي تضعه فيه لا يتكرر في الشريط. الشكل المنحني يجعله بارزًا دائمًا.') }}</p>
         </fieldset>
         <fieldset>
             <legend class="label">{{ __('مكان السلة في الجوال') }}</legend>
@@ -136,18 +149,30 @@
             const f = new FormData(document.getElementById('designForm')), g = k => f.getAll('bnav[' + k + ']').pop();
             const style = g('style') || 'docked', themed = panel.querySelector('[data-bnav-theme]').checked, brand = panel.querySelector('[data-bnav-brand]').checked;
             panel.querySelector('[data-bnav-bg]').hidden = themed; panel.querySelector('[data-bnav-accent]').hidden = brand;
-            panel.querySelector('[data-bnav-radius]').hidden = style === 'docked';
-            panel.querySelector('[data-out=radius]').textContent = g('radius'); panel.querySelector('[data-out=opacity]').textContent = g('opacity') + '%';
-            const h = {compact: 3.5, normal: 4, tall: 4.75}[g('height')] || 4, labels = g('labels') === '1', logo = g('logo') || 'none';
+            const autoFg = panel.querySelector('[data-bnav-autofg]').checked, edge = style === 'docked' || style === 'notch';
+            panel.querySelector('[data-bnav-fg]').hidden = autoFg;
+            panel.querySelector('[data-bnav-radius]').hidden = style === 'docked'; panel.querySelector('[data-bnav-inset]').hidden = edge;
+            panel.querySelector('[data-out=radius]').textContent = g('radius'); panel.querySelector('[data-out=opacity]').textContent = g('opacity') + '%'; panel.querySelector('[data-out=inset]').textContent = g('inset');
+            const h = {compact: 3.5, normal: 4, tall: 4.75}[g('height')] || 4, active = g('active') || 'line', expand = active === 'expand', labels = g('labels') === '1';
+            const logo = style === 'notch' ? 'raised' : (g('logo') || 'none'), center = logo === 'none' ? null : (g('center') || 'logo');
+            panel.querySelector('[data-bnav-logo]').hidden = style === 'notch'; panel.querySelector('[data-bnav-center]').hidden = !center;
             let vars = `--bn-h:${h}rem;--bn-r:${g('radius')}px;--bn-op:${g('opacity')}%`;
-            if (!themed) { const fg = on(g('bg')); vars += `;--bn-base:${g('bg')};--bn-fg:color-mix(in srgb,${fg} 68%,transparent);--bn-line:color-mix(in srgb,${fg} 14%,transparent)` + (brand ? `;--bn-active:${fg}` : ''); }
-            if (!brand) vars += `;--bn-active:${g('accent')}`;
-            const items = [...list.children].filter(li => li.querySelector('input[type=checkbox][data-bn=on]').checked && !(li.dataset.bnavRow === 'cart' && g('cart_place') === 'top')).map(li => ({
-                icon: li.querySelector('[data-icon-now]').innerHTML, label: li.querySelector('[data-bn=label]').value.trim() || li.querySelector('[data-bn=label]').placeholder}));
-            if (logo !== 'none') items.splice(Math.floor(items.length / 2), 0, {logo: true});
-            const cell = (it, i) => it.logo ? `<li class="min-w-0"><span class="store-bnav-item store-bnav-logo"><b>${LOGO ? `<img src="${esc(LOGO)}" alt="">` : `<span>${esc(NAME.slice(0, 1))}</span>`}</b></span></li>`
-                : `<li class="min-w-0"><span class="store-bnav-item" ${i === 0 ? 'aria-current="page"' : ''}><span class="relative">${it.icon}</span>${labels ? `<span class="store-bnav-label">${esc(it.label)}</span>` : ''}</span></li>`;
-            panel.querySelector('[data-bnav-preview]').innerHTML = `<nav class="store-bnav store-bnav-${style} store-bnav-ind-${g('active')} ${logo === 'raised' ? 'store-bnav-raised' : ''} ${labels ? '' : 'store-bnav-icons'}" style="${vars}"><ul class="store-bnav-bar grid" style="grid-template-columns:repeat(${items.length},minmax(0,1fr))">${items.map(cell).join('')}</ul></nav>`;
+            if (!themed) { const fg = on(g('bg')); vars += `;--bn-base:${g('bg')};--bn-fg:color-mix(in srgb,${fg} 68%,transparent);--bn-line:color-mix(in srgb,${fg} 14%,transparent)` + (brand ? `;--bn-active:${fg};--bn-on:${g('bg')}` : ''); }
+            if (!brand) vars += `;--bn-active:${g('accent')};--bn-on:${on(g('accent'))}`;
+            if (!autoFg) vars += `;--bn-fg:${g('fg')}`;
+            vars += `;--bn-ic:${{sm: '1.25rem', md: '1.5rem', lg: '1.75rem'}[g('icon_size')] || '1.5rem'};--bn-in:${g('inset')}px`;
+            const action = center && center !== 'logo' && !(center === 'cart' && g('cart_place') === 'top') ? center : null, row = k => list.querySelector(`[data-bnav-row="${k}"]`);
+            const meta = li => ({key: li.dataset.bnavRow, icon: li.querySelector('[data-icon-now]').innerHTML, label: li.querySelector('[data-bn=label]').value.trim() || li.querySelector('[data-bn=label]').placeholder});
+            const items = [...list.children].filter(li => li.querySelector('input[type=checkbox][data-bn=on]').checked && li.dataset.bnavRow !== action && !(li.dataset.bnavRow === 'cart' && g('cart_place') === 'top')).map(meta);
+            const mid = Math.floor(items.length / 2);
+            if (logo !== 'none') items.splice(mid, 0, {logo: true, action: action && meta(row(action))});
+            let cols = `repeat(${items.length},${style === 'island' ? 'var(--bn-cell)' : 'minmax(0,1fr)'})`;
+            if (logo !== 'none' && style !== 'island') { const a = mid, b = items.length - 1 - mid; cols = [a ? `repeat(${a},minmax(0,${Math.max(b, 1)}fr))` : '', 'var(--bn-cw)', b ? `repeat(${b},minmax(0,${Math.max(a, 1)}fr))` : ''].join(' ').trim(); }
+            const cell = (it, i) => it.logo ? (it.action ? `<li class="min-w-0"><span class="store-bnav-item store-bnav-logo store-bnav-center"><b>${it.action.icon}</b></span></li>`
+                    : `<li class="min-w-0"><span class="store-bnav-item store-bnav-logo"><b>${LOGO ? `<img src="${esc(LOGO)}" alt="">` : `<span>${esc(NAME.slice(0, 1))}</span>`}</b></span></li>`)
+                : `<li class="min-w-0"><span class="store-bnav-item" ${i === 0 ? 'aria-current="page"' : ''}><span class="relative">${it.icon}</span>${labels || expand ? `<span class="store-bnav-label">${esc(it.label)}</span>` : ''}</span></li>`;
+            const cls = ['store-bnav', 'store-bnav-' + style, 'store-bnav-ind-' + active, 'store-bnav-shadow-' + (g('shadow') || 'none'), logo === 'raised' ? 'store-bnav-raised' : '', labels || expand ? '' : 'store-bnav-icons', g('border') === '1' ? '' : 'store-bnav-noborder'].join(' ');
+            panel.querySelector('[data-bnav-preview]').innerHTML = `<nav class="${cls}" style="${vars}"><ul class="store-bnav-bar grid" style="grid-template-columns:${cols}">${items.map(cell).join('')}</ul></nav>`;
         }
         panel.addEventListener('input', preview); panel.addEventListener('change', preview); panel.addEventListener('click', e => { if (e.target.closest('[data-bn-move]')) setTimeout(preview); });
         panel.querySelector('[data-bnav-dark]').addEventListener('click', e => { const b = e.currentTarget, d = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', d); const ph = panel.querySelector('[data-bnav-phone]'); ph.classList.toggle('dark', d); ph.classList.toggle('bg-white', !d); ph.classList.toggle('bg-slate-900', d); });

@@ -234,4 +234,69 @@ class StoreBottomNavTest extends TestCase
             ->assertSee('id="panel-nav"', false)->assertSee('name="bnav[style]"', false)->assertSee('data-bnav-row="branches"', false)->assertSee('شريط التنقل السفلي')
             ->assertSee('name="bnav[active]"', false)->assertSee('name="bnav[logo]"', false)->assertSee('data-bnav-preview', false);
     }
+
+    /** TAS-2870: أشكال وتنسيقات أكثر — الحافة المنحنية حول زر أوسط فيه السلة، والكبسولة، والنقطة والتمدد، والظل والحدود والمسافة ولون الأيقونات وحجمها */
+    public function test_notch_style_with_cart_in_the_raised_center_button(): void
+    {
+        $this->save(['on' => 1, 'style' => 'notch', 'labels' => 1, 'active' => 'dot', 'logo' => 'none', 'center' => 'cart', 'shadow' => 'strong',
+            'auto_fg' => 0, 'fg' => '#334155', 'icon_size' => 'lg',
+            'items' => [['key' => 'home', 'on' => 1], ['key' => 'categories', 'on' => 1], ['key' => 'cart', 'on' => 1], ['key' => 'search', 'on' => 1], ['key' => 'account', 'on' => 1]]])->assertSessionHasNoErrors();
+        $nav = $this->store->fresh()->designed()['bottomnav'];
+        // المنحني يجعل الزر الأوسط بارزًا دائمًا
+        $this->assertSame(['notch', 'dot', 'raised', 'cart', 'strong', '#334155', 'lg'], [$nav['style'], $nav['active'], $nav['logo'], $nav['center'], $nav['shadow'], $nav['fg'], $nav['icon_size']]);
+
+        $html = $this->get('/s/nav-shop')->assertOk()->getContent();
+        // السلة انتقلت إلى الوسط بعددها ولا تتكرر بين العناصر، والانحناء عند عمودها (الثالث من خمسة = الوسط)
+        $this->assertSame(['home', 'categories', 'cart', 'search', 'account'], $this->items($html));
+        $this->assertMatchesRegularExpression('/store-bnav-center" aria-label="السلة" data-bnav-item="cart"><b>.*?data-cart-count/s', $html);
+        $this->assertMatchesRegularExpression('/class="[^"]*store-bnav-notch[^"]*store-bnav-ind-dot[^"]*store-bnav-raised[^"]*store-bnav-shadow-strong/', $html);
+        $this->assertStringContainsString(';--bn-fg:#334155;--bn-ic:1.75rem"', $html);
+        $this->assertStringContainsString('grid-template-columns: repeat(2, minmax(0, 2fr)) var(--bn-cw) repeat(2, minmax(0, 2fr))', $html);
+        // ملاصق للحافة: شريط الشراء يلاصقه
+        $this->assertStringContainsString('--bnav-h: calc(4rem + 1px + env(safe-area-inset-bottom)); --bb-gap: 0px;', $html);
+
+        // ثلاثة عناصر: الزر يبقى في منتصف الشاشة، والنصفان متساويان (عنصر بكسرين مقابل عنصرين بكسر)
+        $this->save(['on' => 1, 'style' => 'notch', 'labels' => 1, 'center' => 'search',
+            'items' => [['key' => 'home', 'on' => 1], ['key' => 'categories', 'on' => 1], ['key' => 'cart', 'on' => 1], ['key' => 'search', 'on' => 1], ['key' => 'account', 'on' => 0]]])->assertSessionHasNoErrors();
+        $html = $this->get('/s/nav-shop')->getContent();
+        $this->assertSame(['home', 'search', 'categories', 'cart'], $this->items($html));
+        $this->assertStringContainsString('grid-template-columns: repeat(1, minmax(0, 2fr)) var(--bn-cw) repeat(2, minmax(0, 1fr))', $html);
+
+        // السلة في أعلى الصفحة: الزر الأوسط يعود شعارًا ولا تظهر السلة في الشريط
+        $this->save(['on' => 1, 'style' => 'notch', 'labels' => 1, 'center' => 'cart', 'cart_place' => 'top',
+            'items' => [['key' => 'home', 'on' => 1], ['key' => 'cart', 'on' => 1], ['key' => 'account', 'on' => 1], ['key' => 'categories', 'on' => 0], ['key' => 'search', 'on' => 0]]])->assertSessionHasNoErrors();
+        $this->assertSame(['home', 'logo', 'account'], $this->items($this->get('/s/nav-shop')->getContent()));
+    }
+
+    public function test_island_with_expanding_active_item_inset_border_and_no_shadow(): void
+    {
+        $this->save(['on' => 1, 'style' => 'island', 'labels' => 0, 'active' => 'expand', 'inset' => 20, 'border' => 0, 'shadow' => 'none', 'auto_fg' => 1, 'fg' => '#000000',
+            'items' => [['key' => 'home', 'on' => 1], ['key' => 'search', 'on' => 1], ['key' => 'cart', 'on' => 1], ['key' => 'categories', 'on' => 0], ['key' => 'account', 'on' => 0]]])->assertSessionHasNoErrors();
+        $nav = $this->store->fresh()->designed()['bottomnav'];
+        $this->assertSame([20, false, 'none', null, 'logo'], [$nav['inset'], $nav['border'], $nav['shadow'], $nav['fg'], $nav['center']]);
+
+        $html = $this->get('/s/nav-shop')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/class="[^"]*store-bnav-island[^"]*store-bnav-ind-expand[^"]*store-bnav-shadow-none[^"]*store-bnav-noborder/', $html);
+        // التمدد يكتب الأسماء ليظهر اسم النشط وحده، والكبسولة بأعمدة بعرض ثابت
+        $this->assertDoesNotMatchRegularExpression('/<nav class="[^"]*store-bnav-icons/', $html);
+        $this->assertMatchesRegularExpression('/data-bnav-item="home">.*?store-bnav-label/s', $html);
+        $this->assertStringContainsString('repeat(3, var(--bn-cell))', $html);
+        $this->assertStringContainsString('--bn-in:20px', $html);
+        $this->assertStringContainsString('--bnav-h: calc(4rem + 20px + 2px + env(safe-area-inset-bottom)); --bb-gap: .625rem;', $html);
+
+        // القيم غير المعروفة مرفوضة
+        $this->save(['on' => 1, 'style' => 'island', 'shadow' => 'huge', 'center' => 'orders', 'icon_size' => 'xl', 'inset' => 40, 'fg' => 'red',
+            'items' => [['key' => 'home', 'on' => 1]]])->assertSessionHasErrors(['bnav.shadow', 'bnav.center', 'bnav.icon_size', 'bnav.inset', 'bnav.fg']);
+    }
+
+    public function test_old_saved_bars_keep_their_look_with_the_new_options(): void
+    {
+        $this->store->update(['design' => ['bottomnav' => ['on' => true, 'style' => 'floating', 'labels' => true, 'logo' => 'raised']]]);
+        $nav = $this->store->fresh()->designed()['bottomnav'];
+        $this->assertSame(['logo', null, 'md', 'soft', true, 12], [$nav['center'], $nav['fg'], $nav['icon_size'], $nav['shadow'], $nav['border'], $nav['inset']]);
+        $html = $this->get('/s/nav-shop')->assertOk()->getContent();
+        $this->assertStringContainsString('data-bnav-item="logo"', $html);
+        $this->assertStringContainsString('style="--bn-h:4rem;--bn-r:24px;--bn-op:96%"', $html);
+        $this->assertStringContainsString('+ .75rem + 2px', $html);
+    }
 }

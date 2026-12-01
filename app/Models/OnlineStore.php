@@ -431,15 +431,23 @@ class OnlineStore extends Model
     /** شكل أشرطة الإعلان (TAS-2832) */
     public const ANNOUNCE_SHAPES = ['full' => 'بعرض الشاشة', 'inset' => 'حبة مستديرة بهامش'];
 
-    public const NAV_STYLES = ['docked' => 'كلاسيكي ملاصق للأسفل', 'floating' => 'عائم بحواف مستديرة', 'glass' => 'زجاجي شفاف'];
+    /** أشكال الشريط (TAS-2804، TAS-2870): notch حافة منحنية حول زر أوسط بارز دائمًا، وisland كبسولة بعرض عناصرها في الوسط */
+    public const NAV_STYLES = ['docked' => 'كلاسيكي ملاصق للأسفل', 'floating' => 'عائم بحواف مستديرة', 'glass' => 'زجاجي شفاف', 'notch' => 'منحنٍ حول الزر الأوسط', 'island' => 'كبسولة صغيرة في الوسط'];
 
-    /** إبراز العنصر النشط في شريط التنقل (TAS-2835) */
-    public const NAV_ACTIVE = ['line' => 'خط', 'pill' => 'حبة خلفية', 'color' => 'اللون فقط'];
+    /** إبراز العنصر النشط في شريط التنقل (TAS-2835، TAS-2870): expand = النشط يتمدد بأيقونته واسمه والباقي أيقونات */
+    public const NAV_ACTIVE = ['line' => 'خط', 'pill' => 'حبة خلفية', 'dot' => 'نقطة', 'expand' => 'يتمدد بنصه', 'color' => 'اللون فقط'];
+
+    /** محتوى الزر الأوسط (TAS-2870)؛ العنصر الذي فيه لا يتكرر بين العناصر */
+    public const NAV_CENTER = ['logo' => 'شعار المتجر', 'cart' => 'السلة', 'search' => 'البحث', 'home' => 'الرئيسية'];
+
+    public const NAV_SHADOWS = ['none' => 'بلا ظل', 'soft' => 'خفيف', 'strong' => 'واضح'];
+
+    public const NAV_ICON_SIZES = ['sm' => 'صغيرة', 'md' => 'متوسطة', 'lg' => 'كبيرة'];
 
     public const NAV_HEIGHTS = ['compact' => 'منخفض', 'normal' => 'متوسط', 'tall' => 'مرتفع'];
 
-    /** شعار المتجر في الشريط: بلا، أو في الوسط بين العناصر، أو زر بارز فوق الشريط */
-    public const NAV_LOGO = ['none' => 'بلا شعار', 'center' => 'في الوسط', 'raised' => 'زر بارز في الوسط'];
+    /** الزر الأوسط في الشريط: بلا، أو في الوسط بين العناصر، أو زر بارز فوق الشريط (المحتوى من NAV_CENTER) */
+    public const NAV_LOGO = ['none' => 'بلا زر أوسط', 'center' => 'في الوسط', 'raised' => 'زر بارز في الوسط'];
 
     /** مكان السلة في الجوال حين يكون الشريط السفلي ظاهرًا (طلب حسن 01/12): الافتراضي في الشريط وحده بلا تكرار في الرأس */
     public const NAV_CART_PLACES = ['bottom' => 'في الشريط السفلي', 'top' => 'في أعلى الصفحة', 'both' => 'في الأعلى والأسفل'];
@@ -811,6 +819,7 @@ class OnlineStore extends Model
 
         $style = isset(self::NAV_STYLES[$n['style'] ?? '']) ? $n['style'] : 'docked';
         $color = fn ($c) => preg_match('/^#[0-9a-f]{6}$/i', (string) $c) ? strtolower($c) : null;
+        $logo = isset(self::NAV_LOGO[$n['logo'] ?? '']) ? $n['logo'] : 'none';
 
         return [
             'on' => (bool) ($n['on'] ?? true),
@@ -824,9 +833,23 @@ class OnlineStore extends Model
             'opacity' => isset($n['opacity']) ? max(30, min(100, (int) $n['opacity'])) : ($style === 'glass' ? 60 : 96),
             'height' => isset(self::NAV_HEIGHTS[$n['height'] ?? '']) ? $n['height'] : 'normal',
             'radius' => isset($n['radius']) ? max(0, min(32, (int) $n['radius'])) : 24,
-            'logo' => isset(self::NAV_LOGO[$n['logo'] ?? '']) ? $n['logo'] : 'none',
+            // الشكل المنحني قائم على الزر البارز
+            'logo' => $style === 'notch' ? 'raised' : $logo,
             'cart_place' => isset(self::NAV_CART_PLACES[$n['cart_place'] ?? '']) ? $n['cart_place'] : 'bottom',
+            // TAS-2870: محتوى الزر الأوسط، ولون الأيقونات (null = تلقائي)، وحجمها، والظل، والحدود، والمسافة من الحواف px
+            'center' => isset(self::NAV_CENTER[$n['center'] ?? '']) ? $n['center'] : 'logo',
+            'fg' => $color($n['fg'] ?? null),
+            'icon_size' => isset(self::NAV_ICON_SIZES[$n['icon_size'] ?? '']) ? $n['icon_size'] : 'md',
+            'shadow' => isset(self::NAV_SHADOWS[$n['shadow'] ?? '']) ? $n['shadow'] : (in_array($style, ['docked', 'notch'], true) ? 'none' : 'soft'),
+            'border' => (bool) ($n['border'] ?? true),
+            'inset' => isset($n['inset']) ? max(0, min(32, (int) $n['inset'])) : 12,
         ];
+    }
+
+    /** عنصر الشريط الذي انتقل إلى الزر الأوسط (cart، search، home) أو null */
+    public static function navCenterKey(array $bnav): ?string
+    {
+        return $bnav['logo'] !== 'none' && $bnav['center'] !== 'logo' ? $bnav['center'] : null;
     }
 
     /** اسم عنصر الشريط بلغة الزائر: ما كتبه التاجر، وإلا الاسم الافتراضي */

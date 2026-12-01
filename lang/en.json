@@ -10069,5 +10069,21 @@
     "نُسخت إعدادات :from إلى :to.": "The :from settings were copied to :to.",
     "صار :to يتبع الإعدادات المشتركة.": ":to now follows the shared settings.",
     "السلة الفارغة": "Empty cart",
-    "ابحث عن منتج أو قسم أو ماركة…": "Search products, categories or brands…"
+    "ابحث عن منتج أو قسم أو ماركة…": "Search products, categories or brands…",
+    "منحنٍ حول الزر الأوسط": "Curved around the center button",
+    "كبسولة صغيرة في الوسط": "Small centered capsule",
+    "يتمدد بنصه": "Expands with its label",
+    "شعار المتجر": "Store logo",
+    "خفيف": "Soft",
+    "واضح": "Strong",
+    "صغيرة": "Small",
+    "بلا زر أوسط": "No center button",
+    "حجم الأيقونات": "Icon size",
+    "المسافة من الحواف": "Distance from the edges",
+    "حد رفيع حول الشريط": "Thin border around the bar",
+    "لون الأيقونات تلقائي حسب الخلفية": "Automatic icon color based on the background",
+    "لون الأيقونات": "Icon color",
+    "الزر الأوسط": "Center button",
+    "محتواه": "Content",
+    "لا يُحسب من حد العناصر، والعنصر الذي تضعه فيه لا يتكرر في الشريط. الشكل المنحني يجعله بارزًا دائمًا.": "It does not count toward the item limit, and the item you put in it is not repeated in the bar. The curved style always raises it."
 }
