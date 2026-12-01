@@ -4,13 +4,31 @@
     @else
     <x-slot:subtitle>{{ $register->branch->name }} · {{ __('البيع من: :location', ['location' => $register->location?->name]) }}</x-slot:subtitle>
     <x-slot:actions>
+        @if ($register->openSession)
+        {{-- الجوال (طلب حسن 01/12): كل أزرار الرأس في قائمة واحدة «الإجراءات» بجانب العنوان، والشاشات الأوسع كما هي --}}
+        <details class="relative sm:hidden" data-dropdown>
+            <summary class="btn btn-ghost list-none !py-1.5 text-sm" aria-label="{{ __('الإجراءات') }}">
+                <span class="size-2 rounded-full bg-emerald-500" aria-hidden="true"></span>{{ __('الإجراءات') }}
+                <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </summary>
+            <div class="absolute end-0 z-40 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900" data-pos-actions>
+                <div class="px-3 pb-2 pt-1.5 text-xs text-slate-500"><b class="text-sm text-slate-900 dark:text-white">{{ $register->name }}</b><br>{{ __('وردية مفتوحة منذ :time', ['time' => $register->openSession->opened_at->timezone(config('app.display_timezone'))->format('H:i')]) }}</div>
+                <a href="{{ route('pos') }}" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" data-ws="same">{{ __('تغيير الصندوق') }}</a>
+                @can('return')<button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.returns()">{{ __('مرتجع / استبدال') }}</button>@endcan
+                @can('manage-cash')<button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.cashDlg()">{{ __('حركة نقدية') }}</button>@endcan
+                <button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.screens()">{{ __('شاشة العميل') }}</button>
+                <a href="{{ route('sessions.show', $register->openSession) }}" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('الوردية / الإغلاق') }}</a>
+            </div>
+        </details>
+        @endif
+        @if ($register->openSession)<button type="button" id="netBadge" class="badge hidden items-center gap-1.5 whitespace-nowrap" onclick="POS.syncDlg()" aria-live="polite"></button>@endif
+        <div @class(['contents', 'max-sm:hidden' => (bool) $register->openSession])>
         {{-- الصندوق الحالي، والتبديل من شاشة اختيار الصناديق --}}
         <a href="{{ route('pos') }}" class="btn btn-ghost" data-ws="same" title="{{ __('تغيير الصندوق') }}">
             <svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 7h18v12H3zM3 11h18M7 15h2M16 3H8l-2 4h12z"/></svg>{{ $register->name }}
         </a>
         @if ($register->openSession)
             <span class="badge self-center bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ __('وردية مفتوحة منذ :time', ['time' => $register->openSession->opened_at->timezone(config('app.display_timezone'))->format('H:i')]) }}</span>
-            <button type="button" id="netBadge" class="badge hidden items-center gap-1.5 whitespace-nowrap" onclick="POS.syncDlg()" aria-live="polite"></button>
             @can('return')<button type="button" class="btn btn-ghost" onclick="POS.returns()" title="{{ __('امسح باركود الإيصال') }}">{{ __('مرتجع / استبدال') }} <kbd class="kbd">F10</kbd></button>@endcan
             @can('manage-cash')<button type="button" class="btn btn-ghost" onclick="POS.cashDlg()" title="{{ __('سحب أو إيداع نقدي أو مصروف من الدرج') }}">{{ __('حركة نقدية') }} <kbd class="kbd">F12</kbd></button>@endcan
             <button type="button" class="btn btn-ghost" onclick="POS.screens()" title="{{ __('اعرضها على شاشة ثانية موصولة بالجهاز أو اربط جهازًا آخر') }}">{{ __('شاشة العميل') }} <span id="scrBadge" class="{{ $remoteScreens ? '' : 'hidden' }} size-2 rounded-full bg-emerald-500" title="{{ __('شاشة مربوطة') }}"></span></button>
@@ -22,6 +40,7 @@
                 <a href="{{ route('pos', ['open' => $register->id]) }}" class="btn btn-primary" data-ws="same">{{ __('فتح وردية بجرد الدرج') }}</a>
             @endif
         @endif
+        </div>
     </x-slot:actions>
     {{-- صف واحد: تابات الفواتير (أكثر من فاتورة مفتوحة على نفس الصندوق؛ Alt+N جديدة، Alt+1..8 تنقل)، ثم أزرار الطلبات.
          على الشاشات الأضيق من xl تنتقل الأزرار إلى قائمة «المزيد» في الصف نفسه --}}
