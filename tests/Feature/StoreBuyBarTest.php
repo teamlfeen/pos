@@ -87,7 +87,7 @@ class StoreBuyBarTest extends TestCase
                 ['key' => 'applepay', 'on' => 0],
             ],
             'radius' => 'sm', 'qty' => 0, 'sticky' => 0,
-        ])->assertSessionHasNoErrors()->assertRedirect(route('online-stores.design', [$this->store, 'tab' => 'product']));
+        ])->assertSessionHasNoErrors()->assertRedirect(route('online-stores.design', [$this->store, 'device' => 'general', 'tab' => 'product']));
 
         $d = $this->store->fresh()->designed()['buybar'];
         $this->assertSame(['buy', 'add', 'applepay'], array_column($d['buttons'], 'key'));

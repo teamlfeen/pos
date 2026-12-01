@@ -4,7 +4,7 @@
     $S = \App\Models\OnlineStore::class;
     $co = $design['checkout'];
 @endphp
-<div class="grid gap-5 lg:grid-cols-5" role="tabpanel" id="panel-checkout" aria-labelledby="tab-checkout" data-panel="checkout" @if ($tab !== 'checkout') hidden @endif>
+<div class="grid gap-5 lg:grid-cols-5" id="panel-checkout" data-panel="checkout">
     <input type="hidden" name="co_form" value="1">
     <div class="space-y-5 lg:col-span-3">
         <section class="card space-y-4">

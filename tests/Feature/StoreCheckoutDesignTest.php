@@ -67,7 +67,7 @@ class StoreCheckoutDesignTest extends TestCase
     {
         $this->save(['layout' => 'stacked', 'summary' => 'start', 'flow' => 'open', 'notes' => 0, 'trust' => 0, 'thumbs' => 0,
             'notice' => 'الطلبات بعد العاشرة تُجهَّز صباحًا', 'notice_en' => 'Late orders ship tomorrow', 'tone' => 'warning',
-            'footnote' => 'الاستبدال خلال 7 أيام'])->assertRedirect(route('online-stores.design', [$this->store, 'tab' => 'checkout']))->assertSessionHasNoErrors();
+            'footnote' => 'الاستبدال خلال 7 أيام'])->assertRedirect(route('online-stores.design', [$this->store, 'device' => 'general', 'tab' => 'checkout']))->assertSessionHasNoErrors();
 
         $co = $this->store->fresh()->designed()['checkout'];
         $this->assertSame(['stacked', 'open', false, false, 'warning'], [$co['layout'], $co['flow'], $co['notes'], $co['trust'], $co['tone']]);
@@ -113,7 +113,7 @@ class StoreCheckoutDesignTest extends TestCase
     public function test_design_page_has_the_checkout_tab_with_documented_class_names(): void
     {
         $html = $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'checkout']))->assertOk()->getContent();
-        $this->assertStringContainsString('id="tab-checkout"', $html);
+        $this->assertStringContainsString('id="h-checkout"', $html);
         $this->assertMatchesRegularExpression('/data-panel="checkout"(?![^>]*hidden)/', $html);
         foreach (['.co-step[data-step][data-state]', '.co-confirm-btn', '.co-summary', '.co-bar', '.co-carrier'] as $cls) {
             $this->assertStringContainsString('<code>'.$cls.'</code>', $html);

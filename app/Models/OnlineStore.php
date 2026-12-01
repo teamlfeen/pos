@@ -467,10 +467,61 @@ class OnlineStore extends Model
     /** قيمة الاستدارة في CSS لكل خيار */
     public const BUY_RADIUS_CSS = ['none' => '0', 'sm' => '.5rem', 'md' => '.875rem', 'full' => '9999px'];
 
-    /** التصميم بعد التطبيع: كل الأقسام بالترتيب المحفوظ (الجديدة في آخره) وقيمها */
-    public function designed(): array
+    /** أقسام صفحة التصميم (TAS-2862): لكل جهاز هويته، والمشترك بينهما في «عام» */
+    public const DESIGN_DEVICES = ['desktop' => 'سطح المكتب', 'mobile' => 'الجوال'];
+
+    /** مفاتيح التصميم التي يحفظها كل جهاز مستقلة؛ والباقي مشترك (الألوان والتذييل وإتمام الطلب والنوافذ…) */
+    public const DEVICE_KEYS = ['sections', 'announcements', 'announce_mode', 'announce_shape', 'announce_close', 'banners', 'hero',
+        'catrow', 'listing', 'buybar', 'pdp', 'icons', 'toplinks', 'strip', 'bottomnav'];
+
+    /**
+     * جهاز الزائر في صفحات المتجر: ?device= (للمعاينة) وإلا من المتصفح. خارج المتجر null = الإعدادات المشتركة.
+     */
+    public static function viewDevice(): ?string
+    {
+        $r = request();
+        if (! $r || ! $r->route()?->named('store.*')) {
+            return null;
+        }
+        $q = $r->query('device');
+
+        return isset(self::DESIGN_DEVICES[$q]) ? $q : (preg_match('/Mobi|Android|iPhone|iPod|Opera Mini|IEMobile/i', (string) $r->userAgent()) ? 'mobile' : 'desktop');
+    }
+
+    /** التصميم الخام لجهاز: إعداداته الخاصة فوق المشتركة، ومن لم يغيّر جهازه يأخذ المشتركة (المتاجر القديمة) */
+    public function rawDesign(?string $device = null): array
     {
         $d = (array) ($this->design ?? []);
+        $own = $device ? (array) ($d['devices'][$device] ?? []) : [];
+        unset($d['devices']);
+
+        return array_replace($d, array_intersect_key($own, array_flip(self::DEVICE_KEYS)));
+    }
+
+    /** هل للجهاز إعدادات خاصة به */
+    public function hasDeviceDesign(string $device): bool
+    {
+        return ! empty(((array) ($this->design ?? []))['devices'][$device] ?? null);
+    }
+
+    /** كل صور التصميم في كل الأجهزة (البنرات وصف الأقسام والنوافذ) */
+    public function designImages(?array $design = null): array
+    {
+        $out = [];
+        $design ??= (array) ($this->design ?? []);
+        array_walk_recursive($design, function ($v, $k) use (&$out) {
+            if ($k === 'image' && is_string($v) && $v !== '') {
+                $out[] = $v;
+            }
+        });
+
+        return array_values(array_unique($out));
+    }
+
+    /** التصميم بعد التطبيع: كل الأقسام بالترتيب المحفوظ (الجديدة في آخره) وقيمها. الجهاز الافتراضي جهاز زائر المتجر */
+    public function designed(?string $device = null): array
+    {
+        $d = $this->rawDesign($device ?? self::viewDevice());
         $saved = collect($d['sections'] ?? [])->filter(fn ($s) => isset(self::SECTIONS[$s['key'] ?? '']))->keyBy('key');
         $order = $saved->keys()->merge(array_keys(self::SECTIONS))->unique()->values();
         // البنرات الإعلانية (TAS-2838) تأتي بعد البنرات في الترتيب المحفوظ قبلها

@@ -14,7 +14,7 @@
     ];
     $pv = 'grid size-9 shrink-0 place-items-center rounded-full text-slate-700 dark:text-slate-200';
 @endphp
-<div class="space-y-5" role="tabpanel" id="panel-icons" aria-labelledby="tab-icons" data-panel="icons" @if ($tab !== 'icons') hidden @endif>
+<div class="space-y-5" id="panel-icons" data-panel="icons">
     <input type="hidden" name="icons_form" value="1">
 
     {{-- المعاينة: رأس المتجر على سطح المكتب والجوال كما سيظهر بعد الحفظ --}}

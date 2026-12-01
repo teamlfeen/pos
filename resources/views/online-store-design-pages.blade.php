@@ -1,5 +1,5 @@
 {{-- تصميم المتجر ← الصفحات (TAS-2785): صفحات يكتبها التاجر («من نحن»، «الأسئلة الشائعة»…) ويربطها من التذييل --}}
-<section class="card" role="tabpanel" id="panel-pages" aria-labelledby="tab-pages" data-panel="pages" @if ($tab !== 'pages') hidden @endif>
+<section class="card" id="panel-pages" data-panel="pages">
     <div class="flex flex-wrap items-center gap-2">
         <div class="min-w-0 flex-1">
             <h2 class="text-base font-bold">{{ __('صفحات المتجر') }}</h2>

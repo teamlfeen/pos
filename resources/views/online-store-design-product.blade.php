@@ -5,7 +5,7 @@
     $bb = $design['buybar'];
     $bbIconSvg = fn ($k) => view('store.icon', ['icon' => $k, 'class' => 'h-3.5 w-3.5 shrink-0'])->render();
 @endphp
-<div class="grid gap-5 lg:grid-cols-5" role="tabpanel" id="panel-product" aria-labelledby="tab-product" data-panel="product" @if ($tab !== 'product') hidden @endif>
+<div class="grid gap-5 lg:grid-cols-5" id="panel-product" data-panel="product">
     <input type="hidden" name="bb_form" value="1">
     <section class="card space-y-4 lg:col-span-3">
         <div>

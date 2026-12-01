@@ -3,7 +3,7 @@
     $shapeClass = ['circle' => 'rounded-full', 'rounded' => 'rounded-2xl', 'square' => 'rounded-none'];
     $catsOn = collect($design['sections'])->firstWhere('key', 'categories')['on'] ?? true;
 @endphp
-<div class="grid gap-5 lg:grid-cols-5" role="tabpanel" id="panel-categories" aria-labelledby="tab-categories" data-panel="categories" @if ($tab !== 'categories') hidden @endif>
+<div class="grid gap-5 lg:grid-cols-5" id="panel-categories" data-panel="categories">
     <input type="hidden" name="catrow_form" value="1">
     <section class="card space-y-4 lg:col-span-2 lg:self-start">
         <div>

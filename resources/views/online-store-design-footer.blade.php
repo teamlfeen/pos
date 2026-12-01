@@ -9,7 +9,7 @@
         'product' => $products->map(fn ($p) => ['v' => $p['pid'], 't' => $p['name']])->values(),
     ];
 @endphp
-<div class="grid gap-5 lg:grid-cols-2" role="tabpanel" id="panel-footer" aria-labelledby="tab-footer" data-panel="footer" @if ($tab !== 'footer') hidden @endif>
+<div class="grid gap-5 lg:grid-cols-2" id="panel-footer" data-panel="footer">
     <input type="hidden" name="footer_form" value="1">
     <div class="space-y-5">
         <section class="card space-y-3">

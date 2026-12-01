@@ -91,7 +91,7 @@ class StoreFooterCategoriesTest extends TestCase
         $this->save(['footer_form' => 1, 'footer' => ['social' => ['instagram' => 'instagram.com/x']] + $footer])->assertSessionHasErrors('footer.social.instagram');
         $this->save(['footer_form' => 1, 'footer' => ['groups' => [['title' => 'x', 'links' => [['kind' => 'page']]]]] + $footer])->assertSessionHasErrors('footer.groups.0.links.0.target');
 
-        $this->save(['footer_form' => 1, 'footer' => $footer, 'tab' => 'footer'])->assertRedirect(route('online-stores.design', [$this->store, 'tab' => 'footer']));
+        $this->save(['footer_form' => 1, 'footer' => $footer, 'tab' => 'footer'])->assertRedirect(route('online-stores.design', [$this->store, 'device' => 'general', 'tab' => 'footer']));
         auth()->logout();
 
         $html = $this->get('/s/foot-shop')->assertOk()

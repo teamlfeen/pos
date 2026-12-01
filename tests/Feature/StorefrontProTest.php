@@ -230,7 +230,7 @@ class StorefrontProTest extends TestCase
             'announcement_text' => 'خصم 10% هذا الأسبوع', 'announcement_link' => '/s/pro-shop/products',
             'banners' => [['file' => UploadedFile::fake()->image('b.jpg', 1600, 600), 'title' => 'تشكيلة الشتاء', 'link' => 'https://example.com/x']],
             'featured' => [$this->product->id, $foreign],
-        ])->assertRedirect(route('online-stores.design', $this->store));
+        ])->assertRedirect(route('online-stores.design', [$this->store, 'device' => 'general']));
 
         $design = $this->store->fresh()->designed();
         $this->assertSame([$this->product->id], $design['featured']);

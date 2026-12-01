@@ -10,7 +10,7 @@
     ];
     $field = 'input !py-1.5 text-sm';
 @endphp
-<div class="grid gap-5 lg:grid-cols-5" role="tabpanel" id="panel-popups" aria-labelledby="tab-popups" data-panel="popups" @if ($tab !== 'popups') hidden @endif>
+<div class="grid gap-5 lg:grid-cols-5" id="panel-popups" data-panel="popups">
     <input type="hidden" name="pp_form" value="1">
     <section class="space-y-3 lg:col-span-3">
         <div class="card">

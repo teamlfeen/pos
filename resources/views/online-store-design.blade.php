@@ -9,22 +9,71 @@
     @if ($errors->any())<div class="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
 
     @php
-        $tabs = ['home' => __('الرئيسية'), 'categories' => __('صف الأقسام'), 'listing' => __('صفحة الأقسام والبحث'), 'product' => __('صفحة المنتج'), 'footer' => __('التذييل'), 'nav' => __('شريط التنقل'), 'icons' => __('الأيقونات والشريط العلوي'), 'checkout' => __('إتمام الطلب'), 'popups' => __('النوافذ المنبثقة'), 'pages' => __('الصفحات')];
         $f = $design['footer'];
         $row = $design['catrow'];
+        $isDevice = $device !== 'general';
+        $titles = ['home' => __('الرئيسية: أقسامها والبنرات وشريط الإعلان'), 'categories' => __('صف الأقسام'), 'listing' => __('صفحة الأقسام والبحث'), 'product' => __('صفحة المنتج وشريط الشراء'),
+            'icons' => __('الرأس: الأيقونات والشريط العلوي'), 'nav' => __('شريط التنقل السفلي'), 'featured' => __('أصناف مميزة والتوفر في الفروع'), 'footer' => __('التذييل'),
+            'checkout' => __('إتمام الطلب'), 'popups' => __('النوافذ المنبثقة'), 'pages' => __('الصفحات')];
+        $sectionsNav = [
+            'desktop' => [__('سطح المكتب'), __('الشاشات الكبيرة: الرأس والبنرات وترتيب الرئيسية وأعمدة المنتجات.'), 'M3 5h18v11H3zM8 20h8M12 16v4'],
+            'mobile' => [__('الجوال'), __('الشاشات الصغيرة: شريط التنقل السفلي والبنرات وترتيب الرئيسية وأعمدة المنتجات.'), 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2'],
+            'general' => [__('عام'), __('للجهازين معًا: الأصناف المميزة والتذييل وإتمام الطلب والنوافذ والصفحات.'), 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
+        ];
+        $other = $device === 'mobile' ? 'desktop' : 'mobile';
+        $own = $isDevice && $store->hasDeviceDesign($device);
+        $previewUrl = $store->url().'?device='.($device === 'general' ? 'desktop' : $device);
     @endphp
-    {{-- التبويبات ثابتة تحت عنوان الصفحة عند التمرير (طلب حسن 01/12)؛ --stick2 = الرأس + العنوان الثابت (app.js) --}}
-    <div class="sticky top-[var(--stick2,0px)] z-20 -mx-6 mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 px-6 2xl:-mx-10 2xl:px-10 dark:border-slate-800 dark:bg-slate-950" role="tablist" data-design-tabs>
-        @foreach ($tabs as $k => $label)
-            <button type="button" role="tab" id="tab-{{ $k }}" aria-controls="panel-{{ $k }}" aria-selected="{{ $tab === $k ? 'true' : 'false' }}" data-tab="{{ $k }}" class="-mb-px shrink-0 border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-900 aria-selected:border-slate-900 aria-selected:text-slate-900 dark:hover:text-white dark:aria-selected:border-white dark:aria-selected:text-white">{{ $label }}</button>
+
+    {{-- ثلاثة أقسام (TAS-2862): لكل جهاز هويته وإعداداته، والمشترك في «عام» --}}
+    <nav class="mb-4 grid grid-cols-3 gap-2 sm:gap-3" aria-label="{{ __('أقسام التصميم') }}" data-design-devices>
+        @foreach ($sectionsNav as $k => [$label, $hint, $icon])
+            <a href="{{ route('online-stores.design', [$store, 'device' => $k]) }}" @if ($device === $k) aria-current="page" @endif
+               class="flex flex-col items-center gap-2 rounded-2xl border p-3 text-center transition sm:flex-row sm:items-start sm:gap-3 sm:p-4 sm:text-start {{ $device === $k ? 'border-slate-900 bg-white ring-1 ring-slate-900 dark:border-white dark:bg-slate-900 dark:ring-white' : 'border-slate-200 bg-white/60 hover:border-slate-400 dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-slate-600' }}">
+                <span class="grid size-10 shrink-0 place-items-center rounded-xl {{ $device === $k ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' }}"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ $icon }}"/></svg></span>
+                <span class="min-w-0">
+                    <span class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 font-bold sm:justify-start">{{ $label }}
+                        @if ($k !== 'general')<span class="whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium sm:text-[11px] {{ $store->hasDeviceDesign($k) ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' }}">{{ $store->hasDeviceDesign($k) ? __('إعدادات خاصة') : __('يتبع المشترك') }}</span>@endif
+                    </span>
+                    <span class="mt-1 hidden text-xs text-slate-500 sm:block">{{ $hint }}</span>
+                </span>
+            </a>
+        @endforeach
+    </nav>
+
+    @if ($isDevice)
+        <div class="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900" data-device-bar>
+            <p class="min-w-0 flex-1 basis-full text-slate-600 sm:basis-64 dark:text-slate-300">{{ $own ? __('يرى زوار :device هذه الإعدادات، وتغييرها لا يمسّ :other.', ['device' => __(\App\Models\OnlineStore::DESIGN_DEVICES[$device]), 'other' => __(\App\Models\OnlineStore::DESIGN_DEVICES[$other])])
+                : __(':device يتبع الإعدادات المشتركة الآن، وأول حفظ هنا يجعلها خاصة به دون أن يمسّ :other.', ['device' => __(\App\Models\OnlineStore::DESIGN_DEVICES[$device]), 'other' => __(\App\Models\OnlineStore::DESIGN_DEVICES[$other])]) }}</p>
+            <form method="post" action="{{ route('online-stores.design.device', $store) }}" data-confirm="{{ __('ستحلّ إعدادات :other محل إعدادات :device الحالية. هل تريد المتابعة؟', ['device' => __(\App\Models\OnlineStore::DESIGN_DEVICES[$device]), 'other' => __(\App\Models\OnlineStore::DESIGN_DEVICES[$other])]) }}">
+                @csrf @method('PUT')<input type="hidden" name="device" value="{{ $device }}"><input type="hidden" name="action" value="copy">
+                <button class="btn btn-ghost !py-1.5 text-sm">{{ $device === 'mobile' ? __('انسخ من سطح المكتب') : __('انسخ من الجوال') }}</button>
+            </form>
+            @if ($own)
+                <form method="post" action="{{ route('online-stores.design.device', $store) }}" data-confirm="{{ __('ستُحذف إعدادات :device الخاصة ويعود إلى الإعدادات المشتركة. هل تريد المتابعة؟', ['device' => __(\App\Models\OnlineStore::DESIGN_DEVICES[$device])]) }}">
+                    @csrf @method('PUT')<input type="hidden" name="device" value="{{ $device }}"><input type="hidden" name="action" value="reset">
+                    <button class="btn btn-ghost !py-1.5 text-sm">{{ __('أعِده إلى المشترك') }}</button>
+                </form>
+            @endif
+        </div>
+    @endif
+
+    <div class="grid items-start gap-5 {{ $isDevice ? '2xl:grid-cols-[minmax(0,1fr)_22rem]' : '' }}">
+    <div class="min-w-0">
+    {{-- فهرس القسم: كل الإعدادات ظاهرة بالترتيب، والفهرس ينقل إليها --}}
+    <div class="sticky top-[var(--stick2,0px)] z-20 -mx-6 mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 px-6 py-2 2xl:-mx-0 2xl:px-0 dark:border-slate-800 dark:bg-slate-950" data-design-index>
+        @foreach ($panels as $k)
+            <a href="#panel-{{ $k }}" class="shrink-0 rounded-full px-3 py-1.5 text-sm text-slate-600 aria-[current=true]:bg-slate-900 aria-[current=true]:text-white dark:aria-[current=true]:bg-white dark:aria-[current=true]:text-slate-900 hover:bg-slate-200 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white" data-index-link="{{ $k }}">{{ $titles[$k] }}</a>
         @endforeach
     </div>
 
     <form method="post" action="{{ route('online-stores.design.update', $store) }}" enctype="multipart/form-data" id="designForm">
         @csrf @method('PUT')
-        <input type="hidden" name="tab" value="{{ $tab }}" data-tab-field>
-        <div class="grid gap-5 lg:grid-cols-5" role="tabpanel" id="panel-home" aria-labelledby="tab-home" data-panel="home" @if ($tab !== 'home') hidden @endif>
-        <div class="space-y-5 lg:col-span-3">
+        <input type="hidden" name="device" value="{{ $isDevice ? $device : '' }}">
+        <input type="hidden" name="tab" value="{{ $jump }}" data-tab-field>
+        @if (in_array('home', $panels, true))
+        <h2 class="design-h" id="h-home">{{ $titles['home'] }}</h2>
+        <div class="space-y-5" id="panel-home" data-panel="home">
             <section class="card">
                 <h2 class="text-base font-bold">{{ __('أقسام الرئيسية') }}</h2>
                 <p class="mt-1 text-xs text-slate-500">{{ __('بالترتيب الذي تظهر به. غيّر العنوان أو اتركه فارغًا للعنوان الافتراضي.') }}</p>
@@ -49,9 +98,13 @@
 
             @include('online-store-design-hero')
         </div>
+        @endif
 
-        <div class="space-y-5 lg:col-span-2">
+        @if (in_array('featured', $panels, true))
+        <h2 class="design-h" id="h-featured">{{ $titles['featured'] }}</h2>
+        <div class="grid gap-5 lg:grid-cols-2" id="panel-featured" data-panel="featured">
             <section class="card">
+                <input type="hidden" name="featured_form" value="1">
                 <div class="flex items-center justify-between gap-2"><h2 class="text-base font-bold">{{ __('أصناف مميزة') }}</h2><span class="text-xs text-slate-500"><span id="featCount" class="tabular-nums">{{ count($design['featured']) }}</span> / {{ \App\Models\OnlineStore::MAX_FEATURED }}</span></div>
                 <p class="mt-1 text-xs text-slate-500">{{ __('تظهر في قسم «أصناف مميزة» بترتيب اختيارها.') }}</p>
                 <input id="featFilter" class="input mt-3 !py-1.5 text-sm" placeholder="{{ __('ابحث عن صنف…') }}" aria-label="{{ __('بحث') }}">
@@ -72,51 +125,84 @@
                 </div>
             </section>
         </div>
-        </div>
+        @endif
 
         @include('online-store-icon-picker')
-        @include('online-store-design-catrow')
-        @include('online-store-design-footer')
-        @include('online-store-design-nav')
-        @include('online-store-design-icons')
-        @include('online-store-design-listing')
-        @include('online-store-design-product')
-        @include('online-store-design-checkout')
-        @include('online-store-design-popups')
+        @foreach (['categories' => 'catrow', 'listing' => 'listing', 'product' => 'product', 'icons' => 'icons', 'nav' => 'nav', 'footer' => 'footer', 'checkout' => 'checkout', 'popups' => 'popups'] as $k => $view)
+            @if (in_array($k, $panels, true))
+                <h2 class="design-h" id="h-{{ $k }}">{{ $titles[$k] }}</h2>
+                @include('online-store-design-'.$view)
+            @endif
+        @endforeach
 
-        <div class="sticky bottom-4 mt-5 flex justify-end" data-save-bar @if ($tab === 'pages') hidden @endif><button class="btn btn-primary px-6 shadow-lg">{{ __('حفظ التصميم') }}</button></div>
+        <div class="sticky bottom-4 mt-5 flex justify-end" data-save-bar><button class="btn btn-primary px-6 shadow-lg">{{ $isDevice ? __('حفظ تصميم :device', ['device' => __(\App\Models\OnlineStore::DESIGN_DEVICES[$device])]) : __('حفظ التصميم') }}</button></div>
     </form>
 
-    @include('online-store-design-pages')
+    @if (in_array('pages', $panels, true))
+        <h2 class="design-h" id="h-pages">{{ $titles['pages'] }}</h2>
+        @include('online-store-design-pages')
+    @endif
+    </div>
+
+    @if ($isDevice)
+        {{-- معاينة المتجر كما يراه زائر هذا الجهاز، بعد آخر حفظ --}}
+        <aside class="card hidden 2xl:sticky 2xl:top-[calc(var(--stick2,0px)+1rem)] 2xl:block" data-device-preview="{{ $device }}">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-base font-bold">{{ __('معاينة :device', ['device' => __(\App\Models\OnlineStore::DESIGN_DEVICES[$device])]) }}</h2>
+                <span class="flex gap-1">
+                    <button type="button" class="btn btn-ghost !px-2 !py-1 text-xs" data-preview-reload aria-label="{{ __('تحديث المعاينة') }}">↻</button>
+                    <a href="{{ $previewUrl }}" target="_blank" class="btn btn-ghost !px-2 !py-1 text-xs">{{ __('فتح') }} ↗</a>
+                </span>
+            </div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('تعرض آخر ما حُفظ، وتتحدّث بعد كل حفظ.') }}</p>
+            @php [$pw, $ph] = $device === 'mobile' ? [390, 780] : [1280, 800]; @endphp
+            <div class="mx-auto mt-3 overflow-hidden {{ $device === 'mobile' ? 'rounded-[2rem] border-[6px] border-slate-900 dark:border-slate-700' : 'rounded-lg border border-slate-200 dark:border-slate-700' }}" data-preview-box style="aspect-ratio: {{ $pw }} / {{ $ph }}">
+                <iframe src="{{ $previewUrl }}" title="{{ __('معاينة') }}" loading="lazy" class="origin-top-left bg-white rtl:origin-top-right" style="width: {{ $pw }}px; height: {{ $ph }}px" data-preview-frame tabindex="-1"></iframe>
+            </div>
+        </aside>
+    @endif
+    </div>
+
+    <style>
+        .design-h { margin: 1.75rem 0 .75rem; scroll-margin-top: calc(var(--stick2, 0px) + 3.5rem); font-size: .8125rem; font-weight: 700; color: rgb(100 116 139); }
+        .design-h:first-of-type { margin-top: 0; }
+        [data-panel] { scroll-margin-top: calc(var(--stick2, 0px) + 3.5rem); }
+    </style>
 
     <script>
         // ترتيب الأقسام: الأسماء تُبنى عند الإرسال بالترتيب الظاهر
         const list = document.getElementById('sections');
-        list.addEventListener('click', e => {
+        list?.addEventListener('click', e => {
             const b = e.target.closest('[data-move]'); if (!b) return;
             const li = b.closest('li'), to = +b.dataset.move < 0 ? li.previousElementSibling : li.nextElementSibling?.nextElementSibling;
             if (+b.dataset.move < 0 && !to) return;
             list.insertBefore(li, to || null);
         });
         const MAXF = {{ \App\Models\OnlineStore::MAX_FEATURED }};
-        document.getElementById('featFilter').addEventListener('input', e => { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll('#featList label').forEach(l => l.hidden = q && !l.dataset.name.includes(q)); });
-        document.getElementById('featList').addEventListener('change', e => {
+        document.getElementById('featFilter')?.addEventListener('input', e => { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll('#featList label').forEach(l => l.hidden = q && !l.dataset.name.includes(q)); });
+        document.getElementById('featList')?.addEventListener('change', e => {
             const n = document.querySelectorAll('#featList input:checked').length;
             if (n > MAXF) { e.target.checked = false; window.toast(@js(__('الحد :n أصناف مميزة.', ['n' => \App\Models\OnlineStore::MAX_FEATURED])), 'warning'); }
             document.getElementById('featCount').textContent = document.querySelectorAll('#featList input:checked').length;
         });
-        // التبويبات: الحالي في الرابط (?tab=) ليبقى بعد الحفظ
-        document.querySelector('[data-design-tabs]').addEventListener('click', e => {
-            const b = e.target.closest('[data-tab]'); if (!b) return;
-            const k = b.dataset.tab;
-            document.querySelectorAll('[data-tab]').forEach(t => t.setAttribute('aria-selected', t === b ? 'true' : 'false'));
-            document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel !== k);
-            document.querySelector('[data-save-bar]').hidden = k === 'pages';
-            document.querySelector('[data-tab-field]').value = k;
-            history.replaceState(null, '', '?tab=' + k);
-        });
+        // الفهرس ينقل إلى عنوان الإعداد، ويُبرز ما على الشاشة الآن
+        const links = [...document.querySelectorAll('[data-index-link]')];
+        links.forEach(a => a.addEventListener('click', e => { e.preventDefault(); document.getElementById('h-' + a.dataset.indexLink)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+        const mark = k => { links.forEach(a => a.setAttribute('aria-current', a.dataset.indexLink === k ? 'true' : 'false')); document.querySelector('[data-tab-field]').value = k; };
+        const spy = new IntersectionObserver(es => es.filter(x => x.isIntersecting).forEach(x => mark(x.target.id.slice(2))), { rootMargin: '-20% 0px -70% 0px' });
+        document.querySelectorAll('.design-h').forEach(h => spy.observe(h));
+        mark(@js($jump ?? $panels[0]));
+        @if ($jump) document.getElementById('h-{{ $jump }}')?.scrollIntoView({ block: 'start' }); @endif
+        // المعاينة: الإطار بعرض شاشة الجهاز الحقيقي مصغّرًا داخل الصندوق
+        const box = document.querySelector('[data-preview-box]'), frame = document.querySelector('[data-preview-frame]');
+        if (box && frame) {
+            const fit = () => frame.style.transform = `scale(${box.clientWidth / frame.offsetWidth})`;
+            new ResizeObserver(fit).observe(box); fit();
+            document.querySelector('[data-preview-reload]').addEventListener('click', () => frame.src = frame.src);
+        }
+        document.querySelectorAll('form[data-confirm]').forEach(f => f.addEventListener('submit', e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
         document.getElementById('designForm').addEventListener('submit', () => {
-            [...list.children].forEach((li, i) => li.querySelectorAll('[data-name]').forEach(el => el.name = `sections[${i}][${el.dataset.name}]`));
+            if (list) [...list.children].forEach((li, i) => li.querySelectorAll('[data-name]').forEach(el => el.name = `sections[${i}][${el.dataset.name}]`));
             // البنرات وأشرطة الإعلان: الأسماء بالترتيب الظاهر
             [['#banners [data-banner]', 'banners'], ['#announcements [data-announce-row]', 'announcements']].forEach(([sel, key]) => document.querySelectorAll(sel).forEach((b, i) => {
                 b.querySelectorAll(`[name^="${key}["]`).forEach(el => el.name = el.name.replace(/^\w+\[\d+\]/, `${key}[${i}]`));

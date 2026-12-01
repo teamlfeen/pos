@@ -1076,6 +1076,7 @@ Route::middleware('auth')->group(function () {
             Route::put('/online-stores/{store}', 'saveStore')->name('online-stores.update');
             Route::get('/online-stores/{store}/design', 'design')->name('online-stores.design');
             Route::put('/online-stores/{store}/design', 'saveDesign')->name('online-stores.design.update');
+            Route::put('/online-stores/{store}/design/device', 'designDevice')->name('online-stores.design.device');
             Route::post('/online-stores/{store}/pages', 'savePage')->name('online-stores.pages.store');
             Route::put('/online-stores/{store}/pages/{page}', 'savePage')->name('online-stores.pages.update');
             Route::delete('/online-stores/{store}/pages/{page}', 'deletePage')->name('online-stores.pages.destroy');

@@ -4,7 +4,7 @@
     $S = \App\Models\OnlineStore::class;
     $ls = $design['listing'];
 @endphp
-<div class="grid gap-5 lg:grid-cols-5" role="tabpanel" id="panel-listing" aria-labelledby="tab-listing" data-panel="listing" @if ($tab !== 'listing') hidden @endif>
+<div class="grid gap-5 lg:grid-cols-5" id="panel-listing" data-panel="listing">
     <input type="hidden" name="ls_form" value="1">
     <section class="card space-y-4 lg:col-span-2">
         <div>

@@ -532,7 +532,8 @@ class StorefrontController extends Controller
     {
         $store = $this->store($slug);
         // صور البنرات والنوافذ المنبثقة (TAS-2833)
-        $path = collect($store->designed()['banners'])->pluck('image')->merge(array_column($store->designed()['popups'], 'image'))->filter()->first(fn ($p) => basename($p) === $file);
+        // في تصميم أي جهاز (TAS-2862)
+        $path = collect($store->designImages())->first(fn ($p) => basename($p) === $file);
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
@@ -542,7 +543,7 @@ class StorefrontController extends Controller
     public function catImage(string $slug, string $file): BinaryFileResponse
     {
         $store = $this->store($slug);
-        $path = collect($store->designed()['catrow']['items'])->pluck('image')->filter()->first(fn ($p) => basename($p) === $file);
+        $path = collect($store->designImages())->first(fn ($p) => basename($p) === $file);
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);

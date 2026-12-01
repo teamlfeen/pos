@@ -3,7 +3,7 @@
     $S = \App\Models\OnlineStore::class;
     $nav = $design['bottomnav'];
 @endphp
-<div class="grid gap-5 lg:grid-cols-5" role="tabpanel" id="panel-nav" aria-labelledby="tab-nav" data-panel="nav" @if ($tab !== 'nav') hidden @endif>
+<div class="grid gap-5 lg:grid-cols-5" id="panel-nav" data-panel="nav">
     <input type="hidden" name="bnav_form" value="1">
     <div class="space-y-5 lg:col-span-2">
     <section class="card space-y-4" data-bnav-form>

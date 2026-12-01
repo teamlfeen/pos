@@ -62,7 +62,7 @@ class StorePopupTest extends TestCase
                 'trigger' => 'delay', 'delay' => 8, 'repeat' => 'days', 'days' => 3, 'pages' => ['home', 'product'], 'devices' => 'mobile',
                 'starts_at' => '2026-12-01T10:00', 'ends_at' => '2026-12-20T23:59', 'file' => UploadedFile::fake()->image('p.jpg', 1200, 750)],
             ['on' => 0, 'title' => 'أهلًا', 'action' => 'link', 'link' => '/s/popup-shop/products', 'trigger' => 'enter'],
-        ])->assertSessionHasNoErrors()->assertRedirect(route('online-stores.design', [$this->store, 'tab' => 'popups']));
+        ])->assertSessionHasNoErrors()->assertRedirect(route('online-stores.design', [$this->store, 'device' => 'general', 'tab' => 'popups']));
 
         [$a, $b] = $this->store->fresh()->designed()['popups'];
         $this->assertMatchesRegularExpression('/^[a-z0-9]{8}$/', $a['id']);

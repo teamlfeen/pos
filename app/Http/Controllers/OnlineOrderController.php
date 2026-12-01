@@ -418,7 +418,12 @@ class OnlineOrderController extends Controller
     {
         abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
         $products = OnlineOrderService::catalogQuery($store)->with('parent:id,name')->orderBy('name')->get(['id', 'public_id', 'name', 'parent_id', 'variant_values']);
-        $design = $store->designed();
+        // قسم الصفحة (TAS-2862): سطح المكتب أو الجوال أو «عام»، والروابط القديمة ?tab= تذهب إلى قسمها
+        $general = ['featured', 'footer', 'checkout', 'popups', 'pages'];
+        $device = $request->query('device');
+        $device = in_array($device, ['desktop', 'mobile', 'general'], true) ? $device : (in_array($request->query('tab'), $general, true) ? 'general' : ($request->query('tab') === 'nav' ? 'mobile' : 'desktop'));
+        $panels = $device === 'general' ? $general : array_merge(['home', 'categories', 'listing', 'product', 'icons'], $device === 'mobile' ? ['nav'] : []);
+        $design = $store->designed($device === 'general' ? null : $device);
         // صف الأقسام: الأقسام التي فيها منتجات في المتجر، بترتيب التاجر ثم البقية بترتيبها في الكتالوج
         // عدد كل قسم يشمل فروعه (TAS-2788)، والقائمة بترتيب الشجرة مع مسار القسم
         $direct = OnlineOrderService::catalogQuery($store)->whereNotNull('category_id')->selectRaw('category_id, count(distinct coalesce(parent_id, id)) as n')->reorder()->groupBy('category_id')->pluck('n', 'category_id'); // المتغيرات بطاقة واحدة كما في المتجر
@@ -435,7 +440,7 @@ class OnlineOrderController extends Controller
             ->sortBy(fn ($c) => ($i = $saved->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
 
         return view('online-store-design', ['store' => $store, 'design' => $design, 'cats' => $cats, 'pages' => $store->pages()->get(),
-            'tab' => in_array($request->query('tab'), ['home', 'categories', 'listing', 'product', 'footer', 'nav', 'checkout', 'icons', 'popups', 'pages'], true) ? $request->query('tab') : 'home',
+            'device' => $device, 'panels' => $panels, 'jump' => in_array($request->query('tab'), $panels, true) ? $request->query('tab') : null,
             'branches' => Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']),
             'products' => $products->map(fn ($p) => ['id' => $p->id, 'pid' => $p->public_id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])]);
     }
@@ -443,9 +448,15 @@ class OnlineOrderController extends Controller
     public function saveDesign(Request $request, OnlineStore $store): RedirectResponse
     {
         abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        // قسم الجهاز (TAS-2862): يُحفظ لذلك الجهاز وحده، و«عام» يحفظ المشترك
+        $device = isset(OnlineStore::DESIGN_DEVICES[$request->input('device')]) ? $request->input('device') : null;
+        $before = (array) ($store->design ?? []);
+        $live = $store;
+        $store = clone $live;
+        $store->design = $live->rawDesign($device);
         $link = ['nullable', 'string', 'max:300', 'regex:#^(https?://|/)#i'];
         $data = $request->validate([
-            'sections' => ['required', 'array'],
+            'sections' => ['nullable', 'array'],
             'sections.*.key' => ['required', Rule::in(array_keys(OnlineStore::SECTIONS))],
             'sections.*.on' => ['nullable', 'boolean'],
             'sections.*.title' => ['nullable', 'string', 'max:60'],
@@ -485,7 +496,13 @@ class OnlineOrderController extends Controller
 
         $old = collect($store->designed()['banners'])->keyBy(fn ($b) => basename($b['image']));
         $banners = [];
-        foreach ($data['banners'] ?? [] as $i => $b) {
+        $bannersSent = $request->has('hero_form') || $request->has('banners');
+        foreach ($bannersSent ? $data['banners'] ?? [] : $old->values()->all() as $i => $b) {
+            if (! $bannersSent) { // بلا قسم البنرات في الطلب تبقى كما هي
+                $banners[] = $b;
+
+                continue;
+            }
             $kept = $old[$b['keep'] ?? ''] ?? null;
             if (! empty($b['remove'])) {
                 continue;
@@ -497,23 +514,20 @@ class OnlineOrderController extends Controller
                     'starts_at' => $this->riyadhTime($b['starts_at'] ?? null), 'ends_at' => $this->riyadhTime($b['ends_at'] ?? null)];
             }
         }
-        // الصور التي لم تعد مستعملة تُحذف من القرص
-        $used = array_column($banners, 'image');
-        Storage::disk('local')->delete($old->pluck('image')->reject(fn ($p) => in_array($p, $used, true))->values()->all());
 
         $popups = $request->has('pp_form') ? $this->popupsFrom($request, $store, $data['popups'] ?? []) : ($store->design['popups'] ?? []);
 
         $ids = OnlineOrderService::catalogQuery($store)->whereIn('id', $data['featured'] ?? [])->pluck('id')->all();
-        $store->update(['design' => [
-            'sections' => collect($data['sections'])->unique('key')->map(fn ($s) => ['key' => $s['key'], 'on' => (bool) ($s['on'] ?? false), 'title' => filled($s['title'] ?? null) ? trim($s['title']) : null])->values()->all(),
-            'announcement' => ['text' => $data['announcement_text'] ?? null, 'link' => $data['announcement_link'] ?? null],
+        $design = [
+            'sections' => ! isset($data['sections']) ? ($store->design['sections'] ?? []) : collect($data['sections'])->unique('key')->map(fn ($s) => ['key' => $s['key'], 'on' => (bool) ($s['on'] ?? false), 'title' => filled($s['title'] ?? null) ? trim($s['title']) : null])->values()->all(),
+            'announcement' => $request->has('announcement_text') ? ['text' => $data['announcement_text'] ?? null, 'link' => $data['announcement_link'] ?? null] : ($store->design['announcement'] ?? null),
             // أشرطة الإعلان (TAS-2802): من النموذج الجديد، أو الحقل القديم الواحد، وإلا تبقى كما هي
             'announcements' => $request->has('an_form') ? $this->announcementsFrom($data['announcements'] ?? [])
                 : ($request->has('announcement_text') ? $this->announcementsFrom([['text' => $data['announcement_text'] ?? null, 'link' => $data['announcement_link'] ?? null, 'brand' => 1]]) : $store->designed()['announcements']),
             'announce_mode' => $data['announce_mode'] ?? $store->designed()['announce_mode'],
             'banners' => $banners,
             'hero' => $request->has('hero_form') ? $this->heroFrom($data) : ($store->design['hero'] ?? null),
-            'featured' => array_values(array_filter(array_map('intval', $data['featured'] ?? []), fn ($id) => in_array($id, $ids, true))),
+            'featured' => ! $request->has('featured_form') && ! $request->has('featured') ? ($store->design['featured'] ?? []) : array_values(array_filter(array_map('intval', $data['featured'] ?? []), fn ($id) => in_array($id, $ids, true))),
             // الفروع غير المختارة تُخفى من «التوفر في الفروع» في صفحة المنتج (بلا الحقل = كما هي)
             'hidden_branches' => $request->has('branches_form') ? Branch::where('establishment_id', $store->establishment_id)->whereNotIn('id', array_map('intval', $data['branches_shown'] ?? []))->pluck('id')->all() : $store->designed()['hidden_branches'],
             // صف الأقسام والتذييل (TAS-2785): بلا حقولهما في الطلب يبقيان كما هما
@@ -539,9 +553,52 @@ class OnlineOrderController extends Controller
             'announce_close' => $request->has('an_form') ? $request->boolean('announce_close') : $store->designed()['announce_close'],
             // النوافذ المنبثقة (TAS-2833)
             'popups' => $popups,
-        ]]);
+        ];
+        if ($device) {
+            $after = $before;
+            $after['devices'][$device] = array_intersect_key($design, array_flip($this->deviceKeys($device)));
+        } else {
+            $after = $design + (isset($before['devices']) ? ['devices' => $before['devices']] : []);
+        }
+        $this->storeDesign($live, $before, $after);
 
-        return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer', 'nav', 'checkout', 'icons', 'listing', 'product', 'popups'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
+        // يعود إلى القسم والإعداد الذي كان أمام التاجر
+        $tab = in_array($request->input('tab'), ['home', 'categories', 'listing', 'product', 'icons', 'nav', 'featured', 'footer', 'checkout', 'popups'], true) ? $request->input('tab') : null;
+
+        return redirect()->route('online-stores.design', array_filter([$live, 'device' => $device ?? 'general', 'tab' => $tab]))->with('status', __('تم حفظ تصميم المتجر.'));
+    }
+
+    /** ما يحفظه الجهاز لنفسه: شريط التنقل السفلي للجوال وحده */
+    private function deviceKeys(string $device): array
+    {
+        return $device === 'mobile' ? OnlineStore::DEVICE_KEYS : array_values(array_diff(OnlineStore::DEVICE_KEYS, ['bottomnav']));
+    }
+
+    /** يحفظ التصميم ويحذف من القرص الصور التي لم يعد أي جهاز يستعملها */
+    private function storeDesign(OnlineStore $store, array $before, array $after): void
+    {
+        $store->update(['design' => $after]);
+        Storage::disk('local')->delete(array_values(array_diff($store->designImages($before), $store->designImages($after))));
+    }
+
+    /** نسخ إعدادات جهاز من الآخر، أو إعادته إلى المشتركة (TAS-2862) */
+    public function designDevice(Request $request, OnlineStore $store): RedirectResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        $data = $request->validate(['device' => ['required', Rule::in(array_keys(OnlineStore::DESIGN_DEVICES))], 'action' => ['required', Rule::in(['copy', 'reset'])]]);
+        $before = $after = (array) ($store->design ?? []);
+        $from = $data['device'] === 'mobile' ? 'desktop' : 'mobile';
+        if ($data['action'] === 'copy') {
+            $after['devices'][$data['device']] = array_intersect_key($store->rawDesign($from), array_flip($this->deviceKeys($data['device'])))
+                + array_intersect_key($store->rawDesign($data['device']), ['bottomnav' => 1]);
+        } else {
+            unset($after['devices'][$data['device']]);
+        }
+        $this->storeDesign($store, $before, $after);
+
+        return redirect()->route('online-stores.design', [$store, 'device' => $data['device']])->with('status', $data['action'] === 'copy'
+            ? __('نُسخت إعدادات :from إلى :to.', ['from' => __(OnlineStore::DESIGN_DEVICES[$from]), 'to' => __(OnlineStore::DESIGN_DEVICES[$data['device']])])
+            : __('صار :to يتبع الإعدادات المشتركة.', ['to' => __(OnlineStore::DESIGN_DEVICES[$data['device']])]));
     }
 
     private function heroRules(): array
@@ -627,8 +684,6 @@ class OnlineOrderController extends Controller
                 + ['starts_at' => $this->riyadhTime($p['starts_at'] ?? null), 'ends_at' => $this->riyadhTime($p['ends_at'] ?? null)];
         }
         $list = \App\Services\StorePopups::all($list);
-        $used = array_column($list, 'image');
-        Storage::disk('local')->delete($old->pluck('image')->filter()->reject(fn ($p) => in_array($p, $used, true))->values()->all());
 
         return $list;
     }
@@ -745,8 +800,6 @@ class OnlineOrderController extends Controller
             $image = $file ? ProductImage::storeCategoryImage($store->establishment_id, $file) : (empty($row['remove_image']) ? $old[$row['cat']]['image'] ?? null : null);
             $items[$row['cat']] = ['cat' => $row['cat'], 'image' => $image, 'on' => (bool) ($row['on'] ?? false)];
         }
-        $used = array_filter(array_column($items, 'image'));
-        Storage::disk('local')->delete($old->pluck('image')->filter()->reject(fn ($p) => in_array($p, $used, true))->values()->all());
 
         return ['shape' => $data['catrow_shape'] ?? 'circle', 'size' => $data['catrow_size'] ?? 'md', 'count' => (bool) ($data['catrow_count'] ?? false),
             'arrows' => (bool) ($data['catrow_arrows'] ?? false), 'layout' => $data['catrow_layout'] ?? 'row', 'tone' => $data['catrow_tone'] ?? 'plain',

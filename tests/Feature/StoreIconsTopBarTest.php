@@ -69,7 +69,7 @@ class StoreIconsTopBarTest extends TestCase
     {
         $this->save(['icons' => ['search' => 'scan', 'cart' => 'basket', 'favorites' => 'star', 'lang' => 'translate', 'account' => 'user-circle',
             'menu' => 'apps', 'theme' => 'contrast', 'branches' => 'map', 'categories' => 'layers', 'orders' => 'receipt']])
-            ->assertSessionHasNoErrors()->assertRedirect(route('online-stores.design', [$this->store, 'tab' => 'icons']));
+            ->assertSessionHasNoErrors()->assertRedirect(route('online-stores.design', [$this->store, 'device' => 'general', 'tab' => 'icons']));
 
         $html = $this->get('/s/icon-shop')->assertOk()->getContent();
         $this->assertSame('scan', $this->iconOf($html, 'data-search-open aria-haspopup'));
