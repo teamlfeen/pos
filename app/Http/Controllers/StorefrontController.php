@@ -874,9 +874,37 @@ class StorefrontController extends Controller
         return back()->with('status', $msg);
     }
 
+    /** [store_id, design] لمعاينة تعديل المساعد */
+    private ?array $previewDesign = null;
+
+    /**
+     * معاينة تعديل معلّق من المساعد الذكي (TAS-2839) برابط موقّع لساعتين: تصميم المتجر على الرئيسية، أو الصفحة قبل حفظها.
+     */
+    public function mcpPreview(Request $request, string $slug, string $change): View
+    {
+        abort_unless($request->hasValidSignature(), 403);
+        $store = OnlineStore::where('slug', $slug)->firstOrFail();
+        $c = \App\Models\McpChange::where('establishment_id', $store->establishment_id)->where('public_id', $change)->where('status', 'pending')->firstOrFail();
+        if ($c->target_type === 'store_design' && $c->target_id === $store->id) {
+            $this->previewDesign = [$store->id, $c->after];
+
+            return $this->show($slug);
+        }
+        abort_unless($c->target_type === 'page' && ($c->after['online_store_id'] ?? null) === $store->id, 404);
+        $page = ($c->target_id ? \App\Models\StorePage::find($c->target_id) : null) ?? new \App\Models\StorePage;
+        $page->forceFill(array_diff_key($c->after, ['online_store_id' => 1]))->setRelation('store', $store);
+
+        return $this->pageView($this->store($slug), $page, true);
+    }
+
     private function store(string $slug): OnlineStore
     {
         $store = OnlineStore::with('establishment', 'branch', 'location')->where('slug', $slug)->firstOrFail();
+        // معاينة تعديل تصميم معلّق من المساعد الذكي (TAS-2839): في الذاكرة فقط
+        if ($this->previewDesign && $this->previewDesign[0] === $store->id) {
+            $store->design = $this->previewDesign[1];
+            $store->syncOriginalAttribute('design');
+        }
         // المتجر على فرع سحابي بلا محل يُستلم منه (TAS-2866): لا يُعرض الاستلام في أي صفحة (للعرض فقط، لا يُحفظ)
         if ($store->pickup && ! $store->offersPickup()) {
             $store->pickup = false;

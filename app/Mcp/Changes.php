@@ -1,0 +1,169 @@
+<?php
+
+namespace App\Mcp;
+
+use App\Models\Category;
+use App\Models\Establishment;
+use App\Models\McpChange;
+use App\Models\McpGrant;
+use App\Models\OnlineStore;
+use App\Models\Product;
+use App\Models\StorePage;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
+use RuntimeException;
+
+/**
+ * سجل تعديلات المساعد الذكي (TAS-2839). كل تعديل لقطة «قبل» و«بعد» لهدف واحد:
+ * store_design (تصميم متجر كامل)، theme (ألوان الهوية)، page وproduct وcategory (حقول السجل؛ before = null للجديد)،
+ * categories_order ({id: sort}). الربط الذي يحتاج موافقة يحفظ التعديل pending حتى يعتمده التاجر.
+ */
+class Changes
+{
+    public const MODELS = ['page' => StorePage::class, 'product' => Product::class, 'category' => Category::class];
+
+    public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات'];
+
+    /** يسجل التعديل وينشره، أو يتركه بانتظار الموافقة */
+    public static function record(McpGrant $grant, string $tool, string $summary, string $type, ?int $id, ?array $before, ?array $after): McpChange
+    {
+        $change = McpChange::create([
+            'establishment_id' => $grant->establishment_id, 'mcp_grant_id' => $grant->id, 'tool' => $tool, 'summary' => mb_substr($summary, 0, 255),
+            'target_type' => $type, 'target_id' => $id, 'before' => $before, 'after' => $after, 'status' => $grant->needs_approval ? 'pending' : 'applied',
+        ]);
+        if (! $grant->needs_approval) {
+            DB::transaction(fn () => self::write($change, $after));
+        }
+
+        return $change;
+    }
+
+    /**
+     * الحالة التي يبني عليها التعديل التالي: آخر تعديل معلّق للهدف نفسه (حتى لا يضيع عند الاعتماد)، وإلا الحالة الحالية.
+     */
+    public static function base(McpGrant $grant, string $type, ?int $id, callable $live): ?array
+    {
+        $pending = $id ? McpChange::where('establishment_id', $grant->establishment_id)->where('status', 'pending')->where('target_type', $type)->where('target_id', $id)->latest('id')->first() : null;
+
+        return $pending ? $pending->after : $live();
+    }
+
+    public static function approve(McpChange $change, User $by): void
+    {
+        self::assertStatus($change, 'pending');
+        DB::transaction(function () use ($change, $by) {
+            self::write($change, $change->after);
+            $change->forceFill(['status' => 'applied', 'decided_by' => $by->id, 'decided_at' => now()])->save();
+        });
+    }
+
+    public static function reject(McpChange $change, User $by): void
+    {
+        self::assertStatus($change, 'pending');
+        $change->forceFill(['status' => 'rejected', 'decided_by' => $by->id, 'decided_at' => now()])->save();
+    }
+
+    /** التراجع يعيد «قبل»، بشرط ألا يكون الهدف قد تغيّر بعد التعديل (وإلا يضيع ما بعده) */
+    public static function undo(McpChange $change, ?User $by = null): void
+    {
+        self::assertStatus($change, 'applied');
+        if (! self::unchangedSince($change)) {
+            throw new RuntimeException(__('تغيّر هذا العنصر بعد التعديل، فلا يمكن التراجع عنه تلقائيًا.'));
+        }
+        DB::transaction(function () use ($change, $by) {
+            self::write($change, $change->before);
+            $change->forceFill(['status' => 'undone', 'decided_by' => $by?->id, 'decided_at' => now()])->save();
+        });
+    }
+
+    /** رابط معاينة موقّع (ساعتان) لتعديل التصميم أو الصفحة قبل اعتماده */
+    public static function previewUrl(McpChange $change): ?string
+    {
+        $store = match ($change->target_type) {
+            'store_design' => OnlineStore::find($change->target_id),
+            'page' => OnlineStore::find($change->after['online_store_id'] ?? 0),
+            default => null,
+        };
+
+        return $store && $change->status === 'pending' ? URL::temporarySignedRoute('store.mcp-preview', now()->addHours(2), [$store->slug, $change->public_id]) : null;
+    }
+
+    private static function assertStatus(McpChange $change, string $status): void
+    {
+        if ($change->status !== $status) {
+            throw new RuntimeException(__('حالة التعديل لا تسمح بهذا الإجراء.'));
+        }
+    }
+
+    private static function unchangedSince(McpChange $change): bool
+    {
+        return self::current($change) == $change->after;
+    }
+
+    /** الحالة الحالية للهدف بالشكل المحفوظ في السجل (للمقارنة قبل التراجع) */
+    private static function current(McpChange $change): ?array
+    {
+        $after = (array) $change->after;
+
+        return match ($change->target_type) {
+            'store_design' => OnlineStore::find($change->target_id)?->design,
+            'theme' => Establishment::find($change->target_id)?->settings['theme'] ?? null,
+            'categories_order' => Category::whereIn('id', array_keys($after))->pluck('sort', 'id')->map(fn ($s) => (int) $s)->all(),
+            default => ($m = self::MODELS[$change->target_type]::find($change->target_id))
+                ? array_intersect_key(self::attributes($m), $after ?: array_flip(array_keys((array) $change->before))) : null,
+        };
+    }
+
+    private static function attributes($model): array
+    {
+        return collect($model->attributesToArray())->map(fn ($v) => is_float($v) ? round($v, 4) : $v)->all();
+    }
+
+    /** يكتب لقطة على الهدف: null = حذف (أو إيقاف المنتج الذي له حركة)، والسجل غير الموجود يُنشأ */
+    private static function write(McpChange $change, ?array $state): void
+    {
+        switch ($change->target_type) {
+            case 'store_design':
+                OnlineStore::whereKey($change->target_id)->firstOrFail()->forceFill(['design' => $state])->save();
+
+                return;
+            case 'theme':
+                $est = Establishment::findOrFail($change->target_id);
+                $settings = $est->settings ?? [];
+                if ($state === null) {
+                    unset($settings['theme']);
+                } else {
+                    $settings['theme'] = $state;
+                }
+                $est->update(['settings' => $settings]);
+
+                return;
+            case 'categories_order':
+                foreach ((array) $state as $id => $sort) {
+                    Category::where('establishment_id', $change->establishment_id)->whereKey($id)->update(['sort' => (int) $sort]);
+                }
+
+                return;
+        }
+        $class = self::MODELS[$change->target_type];
+        $model = $change->target_id ? $class::where('id', $change->target_id)->first() : null;
+        if ($state === null) {
+            if ($model instanceof Product && DB::table('invoice_items')->where('product_id', $model->id)->exists()) {
+                $model->update(['is_active' => false]); // منتج بيع فعلًا لا يُحذف، يُوقف
+            } else {
+                $model?->delete();
+            }
+
+            return;
+        }
+        if ($model) {
+            $model->fill($state)->save();
+
+            return;
+        }
+        $model = (new $class)->forceFill($state); // اللقطة فيها مالكها (establishment_id أو online_store_id)
+        $model->save();
+        $change->forceFill(['target_id' => $model->id])->save();
+    }
+}

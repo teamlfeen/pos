@@ -156,6 +156,7 @@ class Permissions
             'taxes' => ['الضرائب', ['taxes'], ['settings']],
             'tourist' => ['وضع السائح', ['tourist'], ['settings']],
             'appearance' => ['تخصيص المظهر', ['appearance'], ['settings']],
+            'ai-assistants' => ['المساعدات الذكية', ['ai-assistants', 'mcp.oauth'], ['settings']],
             'zatca' => ['الفوترة الإلكترونية', ['zatca'], ['settings']],
             'addons' => ['الإضافات', ['addons'], ['settings']],
             'online-stores' => ['المتجر الإلكتروني', ['online-stores'], ['settings']],

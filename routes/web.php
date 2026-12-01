@@ -304,6 +304,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/pb/go/{banner}', [StorePromoController::class, 'click'])->where('banner', '[A-Za-z0-9]{20}')->name('promo-click');
         Route::post('/pb/seen', [StorePromoController::class, 'seen'])->middleware('throttle:60,1,store-promo-seen')->name('promo-seen');
         Route::get('/cat-image/{file}', [StorefrontController::class, 'catImage'])->where('file', '[a-z0-9]{16}\.webp')->name('cat-image');
+        Route::get('/mcp-preview/{change}', [StorefrontController::class, 'mcpPreview'])->wherePublicId('change')->name('mcp-preview');
         Route::get('/page/{page}', [StorefrontController::class, 'page'])->where('page', '[a-z0-9-]{1,60}')->name('page');
         Route::get('/pg/{file}', [StorefrontController::class, 'pageImage'])->where('file', '[a-z0-9]{16}\.webp')->name('page-image');
         Route::get('/login', [StoreAccountController::class, 'login'])->name('login');
@@ -365,6 +366,22 @@ Route::get('/brand/{establishment}/logo', [UserPreferenceController::class, 'bra
     ->middleware('throttle:120,1')->name('brand.logo');
 
 Route::post('/locale', [UserPreferenceController::class, 'locale'])->middleware('throttle:30,1')->name('locale');
+
+// ربط المساعدات الذكية (TAS-2839): بيانات OAuth وتسجيل العميل والرموز وخادم MCP (بلا CSRF: طلبات آلية)، والموافقة لمن سجّل دخوله
+Route::controller(\App\Http\Controllers\McpOAuthController::class)->middleware('throttle:60,1')->group(function () {
+    Route::get('/.well-known/oauth-protected-resource/{path?}', 'resource')->where('path', 'mcp')->name('mcp.resource');
+    Route::get('/.well-known/oauth-authorization-server/{path?}', 'metadata')->where('path', 'mcp');
+    Route::get('/.well-known/openid-configuration', 'metadata');
+    Route::post('/oauth/register', 'register')->middleware('throttle:10,1')->name('mcp.oauth.register');
+    Route::post('/oauth/token', 'token')->name('mcp.oauth.token');
+    Route::post('/oauth/revoke', 'revoke')->name('mcp.oauth.revoke');
+    Route::middleware('auth')->group(function () {
+        Route::get('/oauth/authorize', 'authorize')->name('mcp.oauth.authorize');
+        Route::post('/oauth/authorize', 'approve')->name('mcp.oauth.approve');
+    });
+});
+Route::post('/mcp', [\App\Http\Controllers\McpController::class, 'handle'])->middleware('throttle:120,1')->name('mcp');
+Route::get('/mcp', [\App\Http\Controllers\McpController::class, 'stream']);
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
@@ -1007,6 +1024,13 @@ Route::middleware('auth')->group(function () {
         Route::put('/establishment', [ManageController::class, 'establishment'])->name('manage.establishment');
         // النطاقات والبيع والسياسات صفحتان مستقلتان في القائمة (TAS-2769)
         Route::get('/domains', [DomainController::class, 'index'])->middleware('can:settings')->name('domains.index');
+        // المساعدات الذكية عبر MCP (TAS-2839)
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\AiAssistantController::class)->group(function () {
+            Route::get('/ai-assistants', 'index')->name('ai-assistants.index');
+            Route::put('/ai-assistants/{grant}', 'update')->name('ai-assistants.update');
+            Route::delete('/ai-assistants/{grant}', 'destroy')->name('ai-assistants.destroy');
+            Route::post('/ai-assistants/changes/{change}', 'decide')->name('ai-assistants.changes');
+        });
         Route::put('/establishment/domain', [DomainController::class, 'save'])->name('manage.domain');
         Route::post('/establishment/domain/{domain}/verify', [DomainController::class, 'verify'])->name('manage.domain.verify');
         Route::get('/establishment/domain/{domain}/status', [DomainController::class, 'status'])->middleware('throttle:30,1')->name('manage.domain.status');
