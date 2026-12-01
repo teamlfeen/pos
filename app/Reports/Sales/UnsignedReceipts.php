@@ -7,7 +7,7 @@ use App\Reports\Report;
 use App\Reports\ReportContext;
 use Illuminate\Support\Collection;
 
-/** سندات استلام العميل التي لم يوقَّع استلامها بعد (TAS-2757)، بتاريخ الفاتورة في الفترة */
+/** سندات استلام العميل التي لم يوقَّع استلامها بعد (TAS-2757): كل المعلّق أيًّا كان تاريخه، الأقدم أولًا */
 class UnsignedReceipts extends Report
 {
     public static function key(): string { return 'unsigned-receipts'; }
@@ -18,7 +18,7 @@ class UnsignedReceipts extends Report
 
     public static function description(): string { return __('الفواتير التي لها سند استلام ولم يوقّع العميل استلامها بعد: رقم السند والفاتورة، والعميل، والسبب، والمبلغ، وعدد الأيام منذ البيع.'); }
 
-    public function filters(): array { return ['range', 'branch']; }
+    public function filters(): array { return ['branch']; }
 
     public function columns(ReportContext $ctx): array
     {
@@ -29,7 +29,7 @@ class UnsignedReceipts extends Report
     public function rows(ReportContext $ctx): Collection
     {
         return DeliveryReceipt::query()->whereNull('signed_at')->where('delivery_receipts.establishment_id', $ctx->estId)
-            ->whereHas('invoice', fn ($q) => $q->whereIn('branch_id', $ctx->branchIds)->where('status', 'issued')->whereBetween('issued_at', $ctx->range->between()))
+            ->whereHas('invoice', fn ($q) => $q->whereIn('branch_id', $ctx->branchIds)->where('status', 'issued'))
             ->with('invoice:id,number,issued_at,buyer_name,party_id,branch_id,total', 'invoice.party:id,phone', 'invoice.branch:id,name')
             ->get()
             ->sortBy(fn ($r) => $r->invoice->issued_at)
