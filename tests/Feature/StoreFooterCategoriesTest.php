@@ -137,7 +137,7 @@ class StoreFooterCategoriesTest extends TestCase
         $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'categories']))->assertOk()
             ->assertSee('صف الأقسام')->assertSee('id="panel-categories"', false)->assertSee($a->label());
 
-        $this->save(['catrow_form' => 1, 'catrow_shape' => 'square', 'catrow_size' => 'lg', 'catrow_count' => 0, 'catrow_arrows' => 1, 'catrow' => [
+        $this->save(['catrow_form' => 1, 'catrow_shape' => 'square', 'catrow_size' => 'lg', 'catrow_count' => 0, 'catrow_arrows' => 1, 'catrow_subs' => 1, 'catrow' => [
             ['cat' => $c->public_id, 'on' => 1, 'file' => UploadedFile::fake()->image('c.jpg', 600, 600)],
             ['cat' => $foreign, 'on' => 1],
             ['cat' => $a->public_id, 'on' => 1],

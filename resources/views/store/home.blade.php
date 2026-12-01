@@ -67,42 +67,83 @@
 
             @case('categories')
                 @php
-                    // صف الأقسام بالصور (TAS-2785): ترتيب التاجر وصوره وإظهاره، والأقسام الجديدة بعدها
+                    // قسم «الأقسام» (TAS-2785 وTAS-2788): ترتيب التاجر وإظهاره، والرئيسية فقط أو مع الفروع، بقالب ولون يختارهما
                     $row = $design['catrow'];
                     $setup = collect($row['items'])->keyBy('cat');
-                    $rowCats = collect($cats)->where('cat', '!=', '')->filter(fn ($c) => $setup[$c['cat']]['on'] ?? true)
+                    $rowCats = collect($cats)->when(! $row['subs'], fn ($c) => $c->where('parent', ''))->filter(fn ($c) => $setup[$c['cat']]['on'] ?? true)
                         ->sortBy(fn ($c) => ($i = $setup->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
                     $shape = ['circle' => 'rounded-full', 'rounded' => 'rounded-2xl', 'square' => 'rounded-none'][$row['shape']];
+                    $layout = $row['layout'];
+                    // overlay والشبكة بطاقات مستطيلة، فالدائرة فيها حواف مستديرة
+                    $cardShape = $layout === 'row' ? $shape : ($row['shape'] === 'square' ? 'rounded-none' : 'rounded-2xl');
                     $width = ['sm' => 'w-20 sm:w-24', 'md' => 'w-24 sm:w-32', 'lg' => 'w-28 sm:w-40'][$row['size']];
+                    $cols = $layout === 'overlay'
+                        ? ['sm' => 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6', 'md' => 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4', 'lg' => 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'][$row['size']]
+                        : ['sm' => 'grid-cols-3 sm:grid-cols-5 lg:grid-cols-8', 'md' => 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-6', 'lg' => 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'][$row['size']];
+                    // لون البطاقة، ولون النص المقروء عليه حين يختاره التاجر
+                    $tone = ['plain' => 'border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900', 'soft' => 'bg-slate-100 dark:bg-slate-800', 'brand' => 'bg-brand-600 text-on-brand', 'custom' => ''][$row['tone']];
+                    $toneStyle = '';
+                    if ($row['tone'] === 'custom') {
+                        [$cr, $cg, $cb] = sscanf($row['color'], '#%02x%02x%02x');
+                        $toneStyle = 'background-color: '.$row['color'].'; color: '.((0.299 * $cr + 0.587 * $cg + 0.114 * $cb) > 150 ? '#18181b' : '#ffffff');
+                    }
+                    $logoUrl = $est->logoUrl();
+                    $countText = fn ($n) => app()->isLocale('en') ? $n.' '.($n == 1 ? 'item' : 'items') : $n.' منتج';
                 @endphp
                 @if ($rowCats->count() > 1)
-                <section data-section="categories" data-catrow>
+                <section class="store-cats-section" data-section="categories" data-catrow data-layout="{{ $layout }}" data-tone="{{ $row['tone'] }}">
                     <div class="mb-4 flex items-center justify-between gap-3">
                         <h2 class="text-xl font-bold">{{ $s['title'] }}</h2>
-                        @if ($row['arrows'])
+                        @if ($row['arrows'] && $layout === 'row')
                             <div class="flex items-center gap-2" data-cr-nav hidden>
                                 <span class="text-xs text-slate-500 tabular-nums" data-cr-count data-tpl="{{ __(':from–:to من :total') }}" aria-live="polite"></span>
                                 <button type="button" class="grid size-8 place-items-center rounded-full border border-slate-300 bg-white transition hover:border-slate-900 disabled:opacity-40 disabled:hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-white" data-cr-step="-1" aria-label="{{ __('السابق') }}"><svg class="h-4 w-4 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
                                 <button type="button" class="grid size-8 place-items-center rounded-full border border-slate-300 bg-white transition hover:border-slate-900 disabled:opacity-40 disabled:hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-white" data-cr-step="1" aria-label="{{ __('التالي') }}"><svg class="h-4 w-4 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
                             </div>
+                        @elseif ($layout !== 'row')
+                            <button type="button" class="text-sm font-medium text-slate-500 hover:underline" data-cat-search-open aria-haspopup="dialog" aria-controls="catSearch">{{ __('بحث متقدم في الأقسام') }}</button>
                         @endif
                     </div>
-                    <ul class="-mx-4 flex snap-x gap-4 overflow-x-auto scroll-smooth px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:gap-5 sm:px-0" data-cr-track>
-                        @foreach ($rowCats as $c)
-                            @php $img = isset($setup[$c['cat']]) && $setup[$c['cat']]['image'] ? $store->catImageUrl($setup[$c['cat']]['image']) : null; @endphp
-                            <li class="{{ $width }} shrink-0 snap-start" data-cr-item>
-                                <a href="{{ $r('products', ['c' => $c['cat']]) }}" class="group flex flex-col items-center gap-2 text-center">
-                                    <span class="flex aspect-square w-full items-center justify-center overflow-hidden border border-slate-200 bg-white transition group-hover:border-slate-900 group-hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:group-hover:border-white {{ $shape }}">
-                                        @if ($img)<img src="{{ $img }}" alt="" loading="lazy" class="h-full w-full object-cover transition group-hover:scale-105" data-cr-image>
-                                        @elseif ($c['img'])<img src="{{ $c['img'] }}" alt="" loading="lazy" class="h-full w-full object-contain p-3 transition group-hover:scale-105">
-                                        @else<span class="text-2xl font-bold text-slate-300 dark:text-slate-600">{{ mb_substr($c['name'], 0, 1) }}</span>@endif
+                    @if ($layout === 'chips')
+                        <ul class="flex flex-wrap gap-2" role="list">
+                            @foreach ($rowCats as $c)
+                                <li class="store-cat-card" data-cr-item><a href="{{ $r('products', ['c' => $c['cat']]) }}" class="flex items-center gap-2 rounded-full py-1.5 pe-4 ps-1.5 text-sm font-medium transition hover:opacity-85 hover:shadow-md {{ $tone }}" @if ($toneStyle) style="{{ $toneStyle }}" @endif>
+                                    @include('store.cat-thumb', ['c' => $c, 'class' => 'size-8 rounded-full'])
+                                    <span class="store-cat-name">{{ $c['name'] }}</span>@if ($row['count'])<span class="store-cat-count text-xs opacity-70 tabular-nums">{{ $c['count'] }}</span>@endif
+                                </a></li>
+                            @endforeach
+                        </ul>
+                    @elseif ($layout === 'overlay')
+                        <ul class="grid gap-3 sm:gap-4 {{ $cols }}" role="list">
+                            @foreach ($rowCats as $c)
+                                <li class="store-cat-card" data-cr-item><a href="{{ $r('products', ['c' => $c['cat']]) }}" class="group relative block aspect-[4/3] overflow-hidden {{ $cardShape }} {{ $tone }}" @if ($toneStyle) style="{{ $toneStyle }}" @endif>
+                                    @if ($c['img'])<img src="{{ $c['img'] }}" alt="" loading="lazy" class="store-cat-img absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-105" data-cr-image>
+                                    @elseif ($logoUrl)<img src="{{ $logoUrl }}" alt="" loading="lazy" @class(['store-cat-img absolute inset-0 m-auto h-1/2 w-1/2 object-contain opacity-70', 'logo-mono' => $est->logoMono()])>
+                                    @else<span class="store-cat-img absolute inset-0 grid place-items-center pb-10 text-6xl font-extrabold opacity-20 sm:text-7xl" aria-hidden="true">{{ mb_substr($c['name'], 0, 1) }}</span>@endif
+                                    <span class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-3 pt-10 text-white sm:p-4 sm:pt-12">
+                                        <span class="store-cat-name block truncate text-base font-bold sm:text-lg">{{ $c['name'] }}</span>
+                                        @if ($row['count'] || $c['children'])<span class="store-cat-count mt-0.5 block text-xs text-white/80">@if ($row['count']){{ $countText($c['count']) }}@endif @if ($c['children'] && $row['count'])·@endif @if ($c['children']){{ __('أقسام فرعية: :count', ['count' => $c['children']]) }}@endif</span>@endif
                                     </span>
-                                    <span class="line-clamp-2 text-sm font-medium leading-5">{{ $c['name'] }}</span>
-                                    @if ($row['count'])<span class="-mt-1.5 text-[11px] text-slate-500 tabular-nums">{{ app()->isLocale('en') ? $c['count'].' '.($c['count'] == 1 ? 'item' : 'items') : $c['count'].' منتج' }}</span>@endif
-                                </a>
-                            </li>
-                        @endforeach
-                    </ul>
+                                </a></li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <ul @class(['-mx-4 flex snap-x gap-4 overflow-x-auto scroll-smooth px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:gap-5 sm:px-0' => $layout === 'row', 'grid gap-4 sm:gap-5 '.$cols => $layout === 'grid']) @if ($layout === 'row') data-cr-track @endif role="list">
+                            @foreach ($rowCats as $c)
+                                <li @class(['store-cat-card', $width.' shrink-0 snap-start' => $layout === 'row']) data-cr-item>
+                                    <a href="{{ $r('products', ['c' => $c['cat']]) }}" class="group flex flex-col items-center gap-2 text-center">
+                                        <span class="store-cat-img flex aspect-square w-full items-center justify-center overflow-hidden transition group-hover:shadow-md {{ $cardShape }} {{ $tone }}" @if ($toneStyle) style="{{ $toneStyle }}" @endif>
+                                            @if ($c['img'])<img src="{{ $c['img'] }}" alt="" loading="lazy" class="h-full w-full object-cover transition group-hover:scale-105" data-cr-image>
+                                            @elseif ($logoUrl)<img src="{{ $logoUrl }}" alt="" loading="lazy" @class(['h-1/2 w-1/2 object-contain opacity-70 transition group-hover:scale-105', 'logo-mono' => $est->logoMono()])>
+                                            @else<span class="text-2xl font-bold opacity-40">{{ mb_substr($c['name'], 0, 1) }}</span>@endif
+                                        </span>
+                                        <span class="store-cat-name line-clamp-2 text-sm font-medium leading-5">{{ $c['name'] }}</span>
+                                        @if ($row['count'])<span class="store-cat-count -mt-1.5 text-[11px] text-slate-500 tabular-nums">{{ $countText($c['count']) }}</span>@endif
+                                    </a>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
                 </section>
                 @endif
                 @break

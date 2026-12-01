@@ -265,6 +265,15 @@ class OnlineStore extends Model
 
     public const CAT_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير'];
 
+    /** قوالب قسم «الأقسام» في الرئيسية (TAS-2788): صف يمرّ، وشبكة بطاقات، وبطاقات بالاسم فوق الصورة، وشرائح */
+    public const CAT_LAYOUTS = ['row' => 'صف يمرّ أفقيًا', 'grid' => 'شبكة بطاقات', 'overlay' => 'بطاقات بالاسم فوق الصورة', 'chips' => 'شرائح مختصرة'];
+
+    /** لون خلفية بطاقة القسم: بلا لون، وهادئ، ولون الهوية، ولون يختاره التاجر */
+    public const CAT_TONES = ['plain' => 'أبيض (السطح)', 'soft' => 'رمادي هادئ', 'brand' => 'لون الهوية', 'custom' => 'لون أختاره'];
+
+    /** مكان زر «الأقسام» في رأس المتجر (#81) */
+    public const CAT_NAV = ['start' => 'بجانب الشعار', 'end' => 'في الطرف بجانب البحث', 'hidden' => 'مخفي'];
+
     /** التذييل (TAS-2785): حسابات التواصل الاجتماعي، وشعارات الدفع، وأنواع الروابط */
     public const SOCIALS = ['instagram' => 'إنستغرام', 'x' => 'إكس', 'tiktok' => 'تيك توك', 'snapchat' => 'سناب شات', 'youtube' => 'يوتيوب', 'facebook' => 'فيسبوك', 'linkedin' => 'لينكدإن'];
 
@@ -309,6 +318,12 @@ class OnlineStore extends Model
             'size' => isset(self::CAT_SIZES[$c['size'] ?? '']) ? $c['size'] : 'md',
             'count' => (bool) ($c['count'] ?? true),
             'arrows' => (bool) ($c['arrows'] ?? true),
+            'layout' => isset(self::CAT_LAYOUTS[$c['layout'] ?? '']) ? $c['layout'] : 'row',
+            'tone' => isset(self::CAT_TONES[$c['tone'] ?? '']) ? $c['tone'] : 'plain',
+            'color' => preg_match('/^#[0-9a-f]{6}$/i', (string) ($c['color'] ?? '')) ? strtolower($c['color']) : '#f1f5f9',
+            'subs' => (bool) ($c['subs'] ?? false), // الأقسام الفرعية أيضًا، لا الرئيسية فقط
+            'nav' => isset(self::CAT_NAV[$c['nav'] ?? '']) ? $c['nav'] : 'start',
+            'nav_top' => (bool) ($c['nav_top'] ?? true), // أكثر الأقسام منتجات بجانب الزر على الشاشات الواسعة
             'items' => array_values(array_filter(array_map(fn ($i) => ['cat' => (string) ($i['cat'] ?? ''), 'image' => $i['image'] ?? null, 'on' => (bool) ($i['on'] ?? true)], (array) ($c['items'] ?? [])), fn ($i) => $i['cat'] !== '')),
         ];
     }

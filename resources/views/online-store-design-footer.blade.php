@@ -5,7 +5,7 @@
     $linkData = [
         'kinds' => collect($S::LINK_KINDS)->map(fn ($l) => __($l)),
         'page' => $pages->map(fn ($p) => ['v' => $p->slug, 't' => $p->title.($p->is_active ? '' : ' ('.__('مخفية').')')])->values(),
-        'category' => $cats->map(fn ($c) => ['v' => $c['cat'], 't' => $c['name']])->values(),
+        'category' => $cats->map(fn ($c) => ['v' => $c['cat'], 't' => $c['path']])->values(),
         'product' => $products->map(fn ($p) => ['v' => $p['pid'], 't' => $p['name']])->values(),
     ];
 @endphp

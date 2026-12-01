@@ -296,13 +296,33 @@ class StorefrontController extends Controller
         ]);
     }
 
-    /** أقسام رأس المتجر في الصفحات التي لا تحمّل الكتالوج (طلباتي، والسياسات): من استعلام خفيف بلا أسعار ولا أرصدة */
-    private function navCategories(OnlineStore $store): Collection
+    /**
+     * شجرة أقسام المتجر (TAS-2788): كل تصنيف في فرعه منتجات، بترتيب الشجرة. العدد بطاقات المنتجات في القسم وفروعه،
+     * والصورة صورة التاجر في «صف الأقسام» ثم صورة التصنيف (والعرض يضع شعار المنشأة حين لا توجد).
+     * بلا كتالوج (طلباتي، والسياسات) تُحسب من استعلام خفيف بلا أسعار ولا أرصدة.
+     */
+    private function categoryNodes(OnlineStore $store, ?array $products): Collection
     {
-        return OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name,name_en')->get(['id', 'category_id'])
-            ->groupBy(fn (Product $p) => $p->category?->public_id ?? '')
-            ->map(fn ($g, $cat) => ['cat' => $cat, 'name' => $g->first()->category?->label() ?? __('أخرى'), 'count' => $g->count(), 'img' => null])
-            ->sortBy('name')->values();
+        $all = Category::where('establishment_id', $store->establishment_id)->orderBy('sort')->orderBy('name')->get();
+        $publicIds = $all->pluck('public_id', 'id');
+        if ($products === null) {
+            $rows = OnlineOrderService::catalogQuery($store)->get(['id', 'parent_id', 'category_id']);
+            CategoryTree::ancestorsOf($rows->pluck('category_id')->filter()->all());
+            $products = $rows->map(fn (Product $p) => ['head' => $p->parent_id ?? $p->id, 'cats' => array_values(array_filter(array_map(fn ($id) => $publicIds[$id] ?? null, CategoryTree::ancestorIds($p->category_id))))])->all();
+        }
+        $count = [];
+        foreach (collect($products)->unique('head') as $p) {
+            foreach ($p['cats'] as $c) {
+                $count[$c] = ($count[$c] ?? 0) + 1;
+            }
+        }
+        $images = collect($store->designed()['catrow']['items'])->filter(fn ($i) => $i['image'])->mapWithKeys(fn ($i) => [$i['cat'] => $store->catImageUrl($i['image'])]);
+        $nodes = CategoryTree::flat($store->establishment_id, $all)->filter(fn (Category $c) => isset($count[$c->public_id]))
+            ->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label(), 'parent' => $publicIds[$c->parent_id] ?? '', 'depth' => (int) $c->depth,
+                'path' => $c->path_label, 'count' => $count[$c->public_id], 'img' => $images[$c->public_id] ?? $c->imageUrl()])->values();
+        $children = $nodes->countBy('parent');
+
+        return $nodes->map(fn ($n) => $n + ['children' => $children[$n['cat']] ?? 0]);
     }
 
     /** سياسات المتجر (TAS-2769): المرتجع والاستبدال من سياسة المنشأة، ثم الشحن والضمان والخصوصية كما كتبها التاجر */
@@ -571,8 +591,7 @@ class StorefrontController extends Controller
     private function shared(OnlineStore $store, ?array $products): array
     {
         $zones = $store->delivery ? $store->activeZones->each->setRelation('store', $store) : collect();
-        $cats = $products === null ? $this->navCategories($store) : collect($products)->groupBy('cat')->map(fn ($g, $cat) => ['cat' => $cat, 'name' => $g->first()['category'], 'count' => $g->count(), 'img' => $g->first(fn ($p) => $p['thumb'])['thumb'] ?? null])
-            ->sortBy('name')->values();
+        $cats = $this->categoryNodes($store, $products);
 
         return ['store' => $store, 'est' => $store->establishment, 'products' => $products ?? [], 'zones' => $zones, 'cats' => $cats,
             'customer' => $customer = StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'loginRequired' => ! $customer && StoreCustomers::required($store), 'cur' => Currency::symbol($store->establishment->currency),

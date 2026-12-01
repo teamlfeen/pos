@@ -284,10 +284,18 @@ class OnlineOrderController extends Controller
         $products = OnlineOrderService::catalogQuery($store)->with('parent:id,name')->orderBy('name')->get(['id', 'public_id', 'name', 'parent_id', 'variant_values']);
         $design = $store->designed();
         // صف الأقسام: الأقسام التي فيها منتجات في المتجر، بترتيب التاجر ثم البقية بترتيبها في الكتالوج
-        $counts = OnlineOrderService::catalogQuery($store)->whereNotNull('category_id')->selectRaw('category_id, count(*) as n')->reorder()->groupBy('category_id')->pluck('n', 'category_id');
+        // عدد كل قسم يشمل فروعه (TAS-2788)، والقائمة بترتيب الشجرة مع مسار القسم
+        $direct = OnlineOrderService::catalogQuery($store)->whereNotNull('category_id')->selectRaw('category_id, count(distinct coalesce(parent_id, id)) as n')->reorder()->groupBy('category_id')->pluck('n', 'category_id'); // المتغيرات بطاقة واحدة كما في المتجر
+        $counts = [];
+        foreach (\App\Services\CategoryTree::ancestorsOf($direct->keys()->all()) as $id => $chain) {
+            foreach ($chain as $a) {
+                $counts[$a] = ($counts[$a] ?? 0) + $direct[$id];
+            }
+        }
         $saved = collect($design['catrow']['items'])->keyBy('cat');
-        $cats = \App\Models\Category::where('establishment_id', $store->establishment_id)->orderBy('sort')->orderBy('name')->get()
-            ->map(fn ($c) => ['cat' => $c->public_id, 'name' => $c->label(), 'count' => (int) ($counts[$c->id] ?? 0), 'image' => $saved[$c->public_id]['image'] ?? null, 'on' => $saved[$c->public_id]['on'] ?? true])
+        $cats = \App\Services\CategoryTree::flat($store->establishment_id)
+            ->map(fn ($c) => ['cat' => $c->public_id, 'name' => $c->label(), 'path' => $c->path_label, 'depth' => (int) $c->depth, 'count' => (int) ($counts[$c->id] ?? 0),
+                'image' => $saved[$c->public_id]['image'] ?? null, 'own' => $c->imageUrl(), 'on' => $saved[$c->public_id]['on'] ?? true])
             ->sortBy(fn ($c) => ($i = $saved->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
 
         return view('online-store-design', ['store' => $store, 'design' => $design, 'cats' => $cats, 'pages' => $store->pages()->get(),
@@ -361,6 +369,12 @@ class OnlineOrderController extends Controller
             'catrow_size' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_SIZES))],
             'catrow_count' => ['nullable', 'boolean'],
             'catrow_arrows' => ['nullable', 'boolean'],
+            'catrow_layout' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_LAYOUTS))],
+            'catrow_tone' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_TONES))],
+            'catrow_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'catrow_subs' => ['nullable', 'boolean'],
+            'catrow_nav' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_NAV))],
+            'catrow_nav_top' => ['nullable', 'boolean'],
             'catrow' => ['nullable', 'array', 'max:200'],
             'catrow.*.cat' => ['required', 'string', 'max:40'],
             'catrow.*.on' => ['nullable', 'boolean'],
@@ -419,7 +433,9 @@ class OnlineOrderController extends Controller
         Storage::disk('local')->delete($old->pluck('image')->filter()->reject(fn ($p) => in_array($p, $used, true))->values()->all());
 
         return ['shape' => $data['catrow_shape'] ?? 'circle', 'size' => $data['catrow_size'] ?? 'md', 'count' => (bool) ($data['catrow_count'] ?? false),
-            'arrows' => (bool) ($data['catrow_arrows'] ?? false), 'items' => array_values($items)];
+            'arrows' => (bool) ($data['catrow_arrows'] ?? false), 'layout' => $data['catrow_layout'] ?? 'row', 'tone' => $data['catrow_tone'] ?? 'plain',
+            'color' => strtolower($data['catrow_color'] ?? '#f1f5f9'), 'subs' => (bool) ($data['catrow_subs'] ?? false), 'nav' => $data['catrow_nav'] ?? 'start',
+            'nav_top' => (bool) ($data['catrow_nav_top'] ?? false), 'items' => array_values($items)];
     }
 
     /** التذييل كما يحفظ: الروابط الخارجية https فقط، والمجموعة بلا روابط ولا عنوان تسقط */
