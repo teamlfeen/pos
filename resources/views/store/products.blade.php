@@ -38,6 +38,8 @@
     @endif
     <div class="min-w-0 flex-1">
     <nav class="mb-3 hidden text-xs text-slate-500 sm:block" aria-label="{{ __('مسار التنقل') }}"><a href="{{ $store->url() }}" class="hover:underline">{{ __('الرئيسية') }}</a> /@foreach ($trail->slice(0, $q ? null : -1) as $t) <a href="{{ \App\Support\StoreDomain::route('store.products', [$store->slug, 'c' => $t['cat']]) }}" class="hover:underline">{{ $t['name'] }}</a> /@endforeach <span>{{ $q ? __('نتائج البحث عن «:q»', ['q' => $q]) : $heading }}</span></nav>
+    {{-- على الجوال: الرأس والبحث وشريط الأدوات ثابتة أعلى الشاشة عند التمرير (تحت شريط المتجر العلوي إن كان ظاهرًا: ‎--store-top-h) --}}
+    <div class="max-lg:sticky max-lg:top-[var(--store-top-h,0px)] max-lg:z-20 max-lg:-mx-4 max-lg:mb-4 max-lg:bg-slate-50 max-lg:px-4 max-lg:pb-2 max-lg:pt-2 dark:max-lg:bg-slate-950" data-cat-sticky>
     {{-- رأس صفحة القسم (TAS-2821): رجوع إلى القسم الأب أو الرئيسية، واسم القسم وعدد منتجاته --}}
     <header class="mb-4 flex items-center gap-2" data-cat-head>
         <a href="{{ $back }}" class="icon-btn -ms-2 shrink-0" aria-label="{{ __('رجوع') }}" data-back><svg class="h-6 w-6 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
@@ -59,7 +61,7 @@
     @endif
 
     {{-- شريط الأدوات: «ترتيب حسب» قائمة منسدلة، وزر التصفية، والتبديل بين الشبكة والقائمة. شكله من تصميم المتجر --}}
-    <div @class(['mb-5 flex items-center gap-2', 'border-y border-slate-200 py-1.5 dark:border-slate-800' => ! $boxed]) data-toolbar="{{ $listing['toolbar'] }}">
+    <div @class(['mb-5 flex items-center gap-2 max-lg:mb-0', 'border-y border-slate-200 py-1.5 dark:border-slate-800' => ! $boxed]) data-toolbar="{{ $listing['toolbar'] }}">
         <form method="get" @class(['relative flex min-w-0 items-center gap-1 text-sm', 'rounded-full border border-slate-300 ps-3 dark:border-slate-700' => $boxed]) data-filters>
             @foreach (request()->except(['sort', 'page']) as $k => $v)
                 @foreach ((array) $v as $kk => $vv)
@@ -91,6 +93,11 @@
             @endif
         </div>
     </div>
+    </div>
+    <script>
+        // ارتفاع شريط المتجر العلوي الظاهر (الثابت) ليبدأ الرأس الثابت تحته
+        (() => { const h = document.querySelector('[data-store-header]'), set = () => document.documentElement.style.setProperty('--store-top-h', (h && h.offsetHeight && getComputedStyle(h).position === 'sticky' ? h.offsetHeight : 0) + 'px'); set(); h && new ResizeObserver(set).observe(h); addEventListener('resize', set); })();
+    </script>
 
     @if ($chosenCount)
         {{-- الفلاتر المختارة شرائح يُزال كل منها بنقرة، و«مسح الكل» --}}
