@@ -9,9 +9,19 @@ use App\Models\McpGrant;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Product;
+use App\Models\Location;
+use App\Models\StoreBanner;
 use App\Models\StorePage;
+use App\Services\DigitalGoods;
+use App\Services\OnlineOrderService;
+use App\Services\StoreBanners;
 use App\Services\StorePageBlocks;
+use App\Support\Addons;
 use App\Support\CustomTheme;
+use App\Support\ProductImage;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -29,6 +39,13 @@ class Tools
     /** مفاتيح التصميم التي يعدّلها المساعد (بلا الصور والبنرات والنوافذ: تُرفع من لوحة التحكم) */
     public const DESIGN_KEYS = ['sections', 'announcements', 'announce_mode', 'announce_shape', 'announce_close', 'hero', 'strip', 'toplinks',
         'listing', 'buybar', 'pdp', 'icons', 'bottomnav', 'footer', 'checkout'];
+
+    /** إعدادات المتجر التي يعدّلها المساعد (TAS-2905) */
+    public const SETTINGS_KEYS = ['name', 'slug', 'tagline', 'notice', 'phone', 'pickup', 'delivery', 'delivery_fee', 'free_delivery_over', 'min_order', 'prep_minutes', 'require_login', 'is_active'];
+
+    public const MAX_IMAGE_KB = 8192;
+
+    public const MAX_FILE_KB = 51200;
 
     public function __construct(private McpGrant $grant) {}
 
@@ -66,6 +83,24 @@ class Tools
                     'sku' => ['type' => 'string'], 'is_active' => ['type' => 'boolean'], 'is_sellable' => ['type' => 'boolean']], []],
             'reorder_categories' => ['products.order', false, 'ترتيب التصنيفات: قائمة معرّفاتها بالترتيب المطلوب (غير المذكورة بعدها).', ['order' => ['type' => 'array', 'items' => ['type' => 'string']]], ['order']],
             'set_featured_products' => ['products.order', false, 'الأصناف المميزة في رئيسية المتجر بالترتيب (قسم featured).', ['store' => $store, 'products' => ['type' => 'array', 'items' => ['type' => 'string']]], ['products']],
+            'create_store' => ['store.manage', false, 'ينشئ متجرًا إلكترونيًا للمنشأة (يحتاج إضافة «المتجر الإلكتروني» مفعّلة). الفرع وموقع التجهيز اختياريان (الأول افتراضيًا). يُنشأ موقوفًا ما لم تمرّر is_active=true.',
+                ['name' => ['type' => 'string'], 'slug' => ['type' => 'string', 'description' => 'رابط المتجر: حروف إنجليزية صغيرة وأرقام وشرطة (يُولَّد من الاسم إن تُرك)'],
+                    'branch' => $id('رقم الفرع'), 'location' => $id('رقم موقع التجهيز'), 'tagline' => ['type' => 'string'], 'phone' => ['type' => 'string'],
+                    'pickup' => ['type' => 'boolean'], 'delivery' => ['type' => 'boolean'], 'delivery_fee' => ['type' => 'number', 'minimum' => 0], 'min_order' => ['type' => 'number', 'minimum' => 0],
+                    'is_active' => ['type' => 'boolean']], ['name']],
+            'update_store_settings' => ['store.manage', false, 'يعدّل إعدادات المتجر: '.implode('، ', self::SETTINGS_KEYS).'. is_active=true يفتح المتجر للعملاء.',
+                ['store' => $store, 'name' => ['type' => 'string'], 'slug' => ['type' => 'string'], 'tagline' => ['type' => 'string'], 'notice' => ['type' => 'string'], 'phone' => ['type' => 'string'],
+                    'pickup' => ['type' => 'boolean'], 'delivery' => ['type' => 'boolean'], 'delivery_fee' => ['type' => 'number', 'minimum' => 0], 'free_delivery_over' => ['type' => 'number', 'minimum' => 0],
+                    'min_order' => ['type' => 'number', 'minimum' => 0], 'prep_minutes' => ['type' => 'integer', 'minimum' => 0], 'require_login' => ['type' => 'boolean'], 'is_active' => ['type' => 'boolean']], []],
+            'upload_store_media' => ['store.media', false, 'يرفع صورة (JPG أو PNG أو WebP حتى 8 ميغابايت) من content_base64 أو رابط https عام: kind=logo شعار المنشأة، أو banner بنر جديد في المتجر، أو product_image الصورة الرئيسية لمنتج، أو product_gallery صورة إضافية له.',
+                ['kind' => ['type' => 'string', 'enum' => ['logo', 'banner', 'product_image', 'product_gallery']], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'],
+                    'store' => $store, 'product' => $id('للصورة: معرّف المنتج'), 'title' => ['type' => 'string', 'description' => 'للبنر'], 'placement' => ['type' => 'string', 'enum' => array_keys(StoreBanner::PLACEMENTS)],
+                    'link_product' => $id('للبنر: منتج يفتحه'), 'link_category' => $id('للبنر: تصنيف يفتحه')], ['kind']],
+            'upload_digital_product' => ['digital.write', false, 'محتوى منتج رقمي: ملف للتحميل (content_base64 أو رابط https، حتى 50 ميغابايت) لمنتج شكله file، أو رموز (codes: سطر لكل رمز) لمنتج شكله codes. اضبط الشكل أولًا بـ configure_digital_delivery.',
+                ['product' => $id('معرّف المنتج'), 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'], 'codes' => ['type' => 'string'], 'cost' => ['type' => 'number', 'minimum' => 0]], ['product']],
+            'configure_digital_delivery' => ['digital.write', false, 'يجعل المنتج رقميًا ويضبط تسليمه بعد الدفع: kind (codes رموز، file ملف، license ترخيص يُولَّد)، وعدد مرات التحميل ومدة الرابط بالأيام وتعليمات الاستخدام وقالب الترخيص وحد تنبيه الرموز.',
+                ['product' => $id('معرّف المنتج'), 'kind' => ['type' => 'string', 'enum' => array_keys(DigitalGoods::KINDS)], 'max_downloads' => ['type' => 'integer', 'minimum' => 1], 'link_days' => ['type' => 'integer', 'minimum' => 1],
+                    'instructions' => ['type' => 'string'], 'pattern' => ['type' => 'string', 'description' => 'قالب الترخيص مثل XXXX-XXXX'], 'low_at' => ['type' => 'integer', 'minimum' => 0]], ['product', 'kind']],
             'undo_change' => [null, false, 'يتراجع عن تعديل منشور أجراه المساعد (من list_changes).', ['change' => $id('معرّف التعديل')], ['change']],
         ];
     }
@@ -73,7 +108,7 @@ class Tools
     /** الأدوات المتاحة للربط بصلاحياته (list_changes دائمًا، وundo_change لمن له صلاحية كتابة) */
     public function available(): array
     {
-        $writer = (bool) array_intersect($this->grant->scopes ?? [], ['store.design', 'products.write', 'products.order']);
+        $writer = (bool) array_intersect($this->grant->scopes ?? [], ['store.design', 'products.write', 'products.order', 'store.manage', 'store.media', 'digital.write']);
 
         return array_filter(self::definitions(), fn ($d, $name) => $d[0] ? $this->grant->allows($d[0]) : ($name === 'list_changes' || $writer), ARRAY_FILTER_USE_BOTH);
     }
@@ -352,6 +387,271 @@ class Tools
         $change = Changes::record($this->grant, 'set_featured_products', __('الأصناف المميزة في «:store» (:n)', ['store' => $store->title(), 'n' => count($ids)]), 'store_design', $store->id, $before, $after);
 
         return $this->changeResult($change);
+    }
+
+    // ───────────── المتجر والصور والمنتجات الرقمية (TAS-2905) ─────────────
+
+    private function createStore(array $a): array
+    {
+        $est = $this->grant->establishment;
+        if (! Addons::on($est, 'online_store')) {
+            throw new RuntimeException(__('إضافة «المتجر الإلكتروني» غير مفعّلة لهذه المنشأة. يفعّلها التاجر من الإعدادات ← الإضافات، ثم أعد المحاولة.'));
+        }
+        $d = $this->validate($a, array_merge($this->storeRules(null), ['name' => ['required', 'string', 'max:120']]));
+        $branch = filled($a['branch'] ?? null) ? $est->branches()->whereKey((int) $a['branch'])->first() : $est->branches()->orderBy('id')->first();
+        $branch ?? throw new RuntimeException(__('الفرع غير موجود.'));
+        $location = Location::where('branch_id', $branch->id)->where('type', '!=', 'service_center')->when(filled($a['location'] ?? null), fn ($q) => $q->whereKey((int) $a['location']))->orderBy('id')->first()
+            ?? throw new RuntimeException(__('لا يوجد موقع تجهيز في الفرع.'));
+        $slug = $d['slug'] ?? null;
+        if (! $slug) {
+            $base = Str::limit(Str::slug($d['name']) ?: 'store-'.$est->id, 36, '');
+            for ($slug = strlen($base) >= 3 ? $base : 'store-'.$est->id, $n = 2; OnlineStore::where('slug', $slug)->exists(); $n++) {
+                $slug = $base.'-'.$n;
+            }
+        }
+        $after = $this->storeAttributes($d) + ['establishment_id' => $est->id, 'branch_id' => $branch->id, 'location_id' => $location->id, 'slug' => $slug,
+            'name' => $d['name'], 'stock_source' => 'location', 'is_active' => (bool) ($d['is_active'] ?? false), 'pickup' => (bool) ($d['pickup'] ?? true), 'delivery' => (bool) ($d['delivery'] ?? false)];
+        if (! $after['pickup'] && ! $after['delivery']) {
+            throw new RuntimeException(__('فعّل الاستلام أو التوصيل على الأقل.'));
+        }
+        $change = Changes::record($this->grant, 'create_store', __('متجر جديد «:name»', ['name' => $d['name']]), 'store', null, null, $after);
+        $store = $change->target_id ? OnlineStore::find($change->target_id) : null;
+
+        return $this->changeResult($change) + ['store_id' => $store?->public_id, 'url' => $store?->url(), 'slug' => $slug];
+    }
+
+    private function updateStoreSettings(array $a): array
+    {
+        $store = $this->store($a);
+        $d = $this->validate($a, $this->storeRules($store));
+        $after = $this->storeAttributes($d);
+        foreach (['name', 'slug', 'pickup', 'delivery', 'is_active', 'require_login'] as $k) {
+            if (array_key_exists($k, $d)) {
+                $after[$k] = in_array($k, ['name', 'slug'], true) ? $d[$k] : (bool) $d[$k];
+            }
+        }
+        if (! $after) {
+            throw new RuntimeException(__('لا يوجد ما يُعدَّل. الحقول: :keys.', ['keys' => implode(', ', self::SETTINGS_KEYS)]));
+        }
+        if (! ($after['pickup'] ?? $store->pickup) && ! ($after['delivery'] ?? $store->delivery)) {
+            throw new RuntimeException(__('فعّل الاستلام أو التوصيل على الأقل.'));
+        }
+        $before = array_intersect_key($store->attributesToArray(), $after);
+        $change = Changes::record($this->grant, 'update_store_settings', __('إعدادات «:store»: :keys', ['store' => $store->title(), 'keys' => implode('، ', array_keys($after))]), 'store', $store->id, $before, $after);
+
+        return $this->changeResult($change) + ['url' => $store->fresh()->url()];
+    }
+
+    private function storeRules(?OnlineStore $store): array
+    {
+        return [
+            'name' => ['sometimes', 'string', 'max:120'],
+            'slug' => ['sometimes', 'nullable', 'string', 'min:3', 'max:40', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/', Rule::unique('online_stores', 'slug')->ignore($store?->id)],
+            'tagline' => ['nullable', 'string', 'max:255'], 'notice' => ['nullable', 'string', 'max:500'], 'phone' => ['nullable', 'string', 'max:20'],
+            'pickup' => ['nullable', 'boolean'], 'delivery' => ['nullable', 'boolean'], 'require_login' => ['nullable', 'boolean'], 'is_active' => ['nullable', 'boolean'],
+            'delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:1000'], 'free_delivery_over' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'min_order' => ['nullable', 'numeric', 'min:0', 'max:9999999'], 'prep_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
+        ];
+    }
+
+    /** الحقول النصية والرقمية المرسلة فقط (الجوال بالصيغة الموحّدة) */
+    private function storeAttributes(array $d): array
+    {
+        $out = [];
+        foreach (['tagline', 'notice', 'phone'] as $k) {
+            if (array_key_exists($k, $d)) {
+                $out[$k] = filled($d[$k]) ? trim($d[$k]) : null;
+            }
+        }
+        if (filled($out['phone'] ?? null)) {
+            $out['phone'] = OnlineOrderService::phone($out['phone']) ?? $out['phone'];
+        }
+        foreach (['delivery_fee', 'free_delivery_over', 'min_order'] as $k) {
+            if (array_key_exists($k, $d)) {
+                $out[$k] = $d[$k] === null ? ($k === 'free_delivery_over' ? null : 0) : round((float) $d[$k], 2);
+            }
+        }
+        if (array_key_exists('prep_minutes', $d)) {
+            $out['prep_minutes'] = (int) ($d['prep_minutes'] ?? 30);
+        }
+
+        return $out;
+    }
+
+    private function uploadStoreMedia(array $a): array
+    {
+        $kind = (string) ($a['kind'] ?? '');
+        $est = $this->grant->establishment;
+        $file = $this->incomingFile($a, ['jpg', 'jpeg', 'png', 'webp'], self::MAX_IMAGE_KB);
+        try {
+            switch ($kind) {
+                case 'logo':
+                    $path = 'logos/est-'.$est->id.'-'.time().'-'.Str::lower(Str::random(6)).'.png';
+                    $src = @imagecreatefromstring((string) file_get_contents($file->getRealPath())) ?: throw new RuntimeException(__('الملف ليس صورة صالحة (JPG أو PNG أو WebP).'));
+                    imagesavealpha($src, true);
+                    ob_start();
+                    imagepng($src);
+                    Storage::disk('local')->put($path, (string) ob_get_clean());
+                    imagedestroy($src);
+                    $before = ['logo' => $est->settings['invoice']['logo'] ?? null];
+                    $change = Changes::record($this->grant, 'upload_store_media', __('شعار المنشأة'), 'logo', $est->id, $before, ['logo' => $path]);
+
+                    return $this->changeResult($change) + ['logo_url' => $change->status === 'applied' ? $est->fresh()->logoUrl() : null];
+                case 'banner':
+                    $store = $this->store($a);
+                    if (StoreBanner::where('online_store_id', $store->id)->count() >= StoreBanner::MAX_PER_STORE) {
+                        throw new RuntimeException(__('وصل المتجر إلى الحد الأقصى من البنرات (:n).', ['n' => StoreBanner::MAX_PER_STORE]));
+                    }
+                    [$type, $target] = filled($a['link_product'] ?? null) ? ['product', $this->product($a['link_product'])->id] : (filled($a['link_category'] ?? null) ? ['category', $this->category($a['link_category'])->id] : ['none', null]);
+                    if ($type !== 'none' && ! StoreBanners::validTarget($store, $type, $target)) {
+                        throw new RuntimeException(__('وجهة البنر غير متاحة في هذا المتجر.'));
+                    }
+                    $placement = isset(StoreBanner::PLACEMENTS[$a['placement'] ?? '']) ? $a['placement'] : 'home';
+                    $title = filled($a['title'] ?? null) ? mb_substr(trim($a['title']), 0, 120) : null;
+                    $after = ['online_store_id' => $store->id, 'name' => $title ?? __('بنر من المساعد الذكي'), 'image' => ProductImage::storeBanner($est->id, $file), 'placement' => $placement, 'kind' => 'free',
+                        'title' => $title, 'target_type' => $type, 'target_id' => $target, 'is_active' => true,
+                        'sort' => (int) StoreBanner::where('online_store_id', $store->id)->max('sort') + 1];
+                    $change = Changes::record($this->grant, 'upload_store_media', __('بنر جديد في «:store»', ['store' => $store->title()]), 'banner', null, null, $after);
+
+                    return $this->changeResult($change) + ['banner_id' => $change->target_id];
+                case 'product_image':
+                case 'product_gallery':
+                    $p = $this->product($a['product'] ?? null);
+                    $path = 'product-images/'.$p->establishment_id.'/'.$p->id.'-'.Str::lower(Str::random(10)).'.webp';
+                    Storage::disk('local')->put($path, ProductImage::encode($file, ProductImage::MAX));
+                    if ($kind === 'product_gallery') {
+                        $gallery = (array) ($p->gallery ?? []);
+                        if (count($gallery) >= ProductImage::MAX_GALLERY) {
+                            throw new RuntimeException(__('الحد :n صور إضافية للصنف.', ['n' => ProductImage::MAX_GALLERY]));
+                        }
+                        $after = ['gallery' => [...$gallery, $path]];
+                    } else {
+                        $after = ['image_path' => $path];
+                    }
+                    $change = Changes::record($this->grant, 'upload_store_media', __('صورة المنتج «:name»', ['name' => $p->name]), 'product', $p->id, array_intersect_key($p->attributesToArray(), $after), $after);
+
+                    return $this->changeResult($change) + ['image_url' => $change->status === 'applied' ? route('products.image', basename($path)) : null];
+            }
+            throw new RuntimeException(__('نوع غير معروف: logo أو banner أو product_image أو product_gallery.'));
+        } finally {
+            @unlink($file->getRealPath());
+        }
+    }
+
+    private function configureDigitalDelivery(array $a): array
+    {
+        $p = $this->product($a['product'] ?? null);
+        $d = $this->validate($a, ['kind' => ['required', Rule::in(array_keys(DigitalGoods::KINDS))], 'max_downloads' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'link_days' => ['nullable', 'integer', 'min:1', 'max:365'], 'instructions' => ['nullable', 'string', 'max:2000'], 'pattern' => ['nullable', 'string', 'max:60', 'regex:/^[X0-9A-Z-]+$/'],
+            'low_at' => ['nullable', 'integer', 'min:0', 'max:100000']]);
+        if ($p->isDigital() && $p->digital_kind !== $d['kind'] && \App\Models\DigitalDelivery::where('product_id', $p->id)->exists()) {
+            throw new RuntimeException(__('بيع هذا المنتج من قبل، فلا يتغير شكله — أنشئ صنفًا جديدًا.'));
+        }
+        $keep = array_intersect_key($p->digital ?? [], array_flip(['file', 'file_name', 'file_size']));
+        $after = ['type' => 'digital', 'digital_kind' => $d['kind'], 'digital' => $keep + array_filter([
+            'max_downloads' => $d['max_downloads'] ?? $p->digital['max_downloads'] ?? null, 'link_days' => $d['link_days'] ?? $p->digital['link_days'] ?? null,
+            'low_at' => $d['low_at'] ?? $p->digital['low_at'] ?? null, 'pattern' => $d['pattern'] ?? $p->digital['pattern'] ?? null,
+            'instructions' => filled($d['instructions'] ?? null) ? trim($d['instructions']) : ($p->digital['instructions'] ?? null),
+        ], fn ($v) => $v !== null)];
+        $change = Changes::record($this->grant, 'configure_digital_delivery', __('تسليم رقمي للمنتج «:name»: :kind', ['name' => $p->name, 'kind' => __(DigitalGoods::KINDS[$d['kind']])]), 'product', $p->id,
+            array_intersect_key($p->attributesToArray(), $after), $after);
+
+        return $this->changeResult($change) + ['next' => match ($d['kind']) {
+            'file' => __('ارفع الملف بـ upload_digital_product.'), 'codes' => __('أضف الرموز بـ upload_digital_product (codes).'), default => __('يُولَّد الترخيص تلقائيًا عند البيع.'),
+        }];
+    }
+
+    private function uploadDigitalProduct(array $a): array
+    {
+        $p = $this->product($a['product'] ?? null);
+        if (! $p->isDigital()) {
+            throw new RuntimeException(__('المنتج ليس رقميًا بعد: اضبطه أولًا بـ configure_digital_delivery.'));
+        }
+        if ($p->digital_kind === 'codes') {
+            // الرموز سرية: تُستورد مباشرة ولا تُحفظ في سجل التعديلات، فلا تمر بالموافقة ولا يُتراجع عنها
+            if ($this->grant->needs_approval) {
+                throw new RuntimeException(__('هذا الربط يحتاج موافقة التاجر على كل تعديل، والرموز السرية لا تُحفظ بانتظار الموافقة. يستوردها التاجر من صفحة المنتج.'));
+            }
+            $codes = trim((string) ($a['codes'] ?? '')) ?: throw new RuntimeException(__('اكتب الرموز في codes: سطر لكل رمز.'));
+            $r = app(DigitalGoods::class)->import($p, $codes, isset($a['cost']) ? (float) $a['cost'] : null, null, $this->grant->user);
+            Changes::log($this->grant, 'upload_digital_product', __('رموز للمنتج «:name»: :n', ['name' => $p->name, 'n' => $r['added']]), $p->id);
+
+            return $r + ['available' => DigitalGoods::stockOf($p->fresh())];
+        }
+        if ($p->digital_kind !== 'file') {
+            throw new RuntimeException(__('منتج الترخيص لا يحتاج ملفًا: يُولَّد المفتاح عند البيع.'));
+        }
+        $file = $this->incomingFile($a, ['pdf', 'zip', 'epub', 'mp3', 'mp4', 'm4a', 'png', 'jpg', 'jpeg', 'webp', 'docx', 'xlsx', 'pptx', 'txt', 'psd', 'ai', 'svg'], self::MAX_FILE_KB);
+        try {
+            $path = 'digital/'.$p->establishment_id.'/'.$p->id.'-'.Str::lower(Str::random(16)).'.'.($file->getClientOriginalExtension() ?: 'bin');
+            Storage::disk(DigitalGoods::DISK)->put($path, (string) file_get_contents($file->getRealPath()));
+            $after = ['digital' => array_replace($p->digital ?? [], ['file' => $path, 'file_name' => mb_substr($file->getClientOriginalName(), 0, 120), 'file_size' => $file->getSize()])];
+            $change = Changes::record($this->grant, 'upload_digital_product', __('ملف المنتج «:name»: :file', ['name' => $p->name, 'file' => $after['digital']['file_name']]), 'product', $p->id,
+                array_intersect_key($p->attributesToArray(), $after), $after);
+
+            return $this->changeResult($change) + ['file_name' => $after['digital']['file_name'], 'file_size' => DigitalGoods::size($after['digital']['file_size'])];
+        } finally {
+            @unlink($file->getRealPath());
+        }
+    }
+
+    /**
+     * الملف الوارد من المساعد: content_base64، أو رابط https عام (بلا عناوين داخلية ولا تحويل، والاتصال مثبت على العنوان
+     * الذي فُحص حتى لا يتغير بين الفحص والتحميل). يعيد ملفًا مؤقتًا بالامتداد المسموح والحجم المسموح.
+     */
+    private function incomingFile(array $a, array $extensions, int $maxKb): UploadedFile
+    {
+        $name = basename(str_replace('\\', '/', (string) ($a['filename'] ?? '')));
+        if (filled($a['content_base64'] ?? null)) {
+            $b64 = preg_replace('~^data:[^,]*,~', '', (string) $a['content_base64']);
+            if (strlen($b64) > $maxKb * 1024 * 4 / 3 + 16) {
+                throw new RuntimeException(__('الملف أكبر من المسموح (:n ميغابايت).', ['n' => round($maxKb / 1024)]));
+            }
+            $bytes = base64_decode($b64, true);
+            $bytes === false && throw new RuntimeException(__('content_base64 غير صالح.'));
+        } elseif (filled($a['url'] ?? null)) {
+            $url = (string) $a['url'];
+            $parts = parse_url($url);
+            if (($parts['scheme'] ?? '') !== 'https' || empty($parts['host']) || isset($parts['user'])) {
+                throw new RuntimeException(__('الرابط يجب أن يبدأ بـ https://'));
+            }
+            $ips = gethostbynamel($parts['host']) ?: [];
+            $ip = $ips[0] ?? null;
+            if (! $ip || collect($ips)->contains(fn ($i) => ! filter_var($i, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE))) {
+                throw new RuntimeException(__('لا يمكن التحميل من هذا الرابط.'));
+            }
+            $port = $parts['port'] ?? 443;
+            try {
+                $res = Http::timeout(30)->withOptions(['allow_redirects' => false, 'curl' => [CURLOPT_RESOLVE => [$parts['host'].':'.$port.':'.$ip]]])->get($url);
+            } catch (Throwable) {
+                throw new RuntimeException(__('تعذّر تحميل الملف من الرابط.'));
+            }
+            if (! $res->successful()) {
+                throw new RuntimeException(__('تعذّر تحميل الملف من الرابط (:code).', ['code' => $res->status()]));
+            }
+            $bytes = $res->body();
+            $name = $name ?: basename((string) ($parts['path'] ?? ''));
+        } else {
+            throw new RuntimeException(__('أرسل الملف في content_base64 أو رابطه في url.'));
+        }
+        if (strlen($bytes) > $maxKb * 1024) {
+            throw new RuntimeException(__('الملف أكبر من المسموح (:n ميغابايت).', ['n' => round($maxKb / 1024)]));
+        }
+        if ($bytes === '') {
+            throw new RuntimeException(__('الملف فارغ.'));
+        }
+        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        if (! $ext) {
+            $ext = match (true) { str_starts_with($bytes, "\x89PNG") => 'png', str_starts_with($bytes, "\xFF\xD8") => 'jpg', str_starts_with($bytes, 'RIFF') => 'webp', str_starts_with($bytes, '%PDF') => 'pdf', str_starts_with($bytes, "PK\x03\x04") => 'zip', default => '' };
+            $name = ($name ?: 'file').'.'.$ext;
+        }
+        if (! in_array($ext, $extensions, true)) {
+            throw new RuntimeException(__('نوع الملف غير مسموح. المسموح: :list.', ['list' => implode(', ', $extensions)]));
+        }
+        $tmp = tempnam(sys_get_temp_dir(), 'mcp');
+        file_put_contents($tmp, $bytes);
+
+        return new UploadedFile($tmp, mb_substr($name, 0, 120), null, null, true);
     }
 
     private function undoChange(array $a): array

@@ -167,7 +167,7 @@ class ProductImage
         }
     }
 
-    private static function encode(UploadedFile $file, int $max, bool $transparent = false): string
+    public static function encode(UploadedFile $file, int $max, bool $transparent = false): string
     {
         $src = @imagecreatefromstring((string) file_get_contents($file->getRealPath()));
         if (! $src) {

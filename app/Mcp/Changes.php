@@ -6,8 +6,10 @@ use App\Models\Category;
 use App\Models\Establishment;
 use App\Models\McpChange;
 use App\Models\McpGrant;
+use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Product;
+use App\Models\StoreBanner;
 use App\Models\StorePage;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -17,13 +19,24 @@ use RuntimeException;
 /**
  * سجل تعديلات المساعد الذكي (TAS-2839). كل تعديل لقطة «قبل» و«بعد» لهدف واحد:
  * store_design (تصميم متجر كامل)، theme (ألوان الهوية)، page وproduct وcategory (حقول السجل؛ before = null للجديد)،
- * categories_order ({id: sort}). الربط الذي يحتاج موافقة يحفظ التعديل pending حتى يعتمده التاجر.
+ * categories_order ({id: sort})، store وbanner (حقول المتجر والبنر، TAS-2905)، logo ({logo: مسار}).
+ * digital_codes سجل فقط (الرموز سرية لا تُحفظ، فلا تراجع). الربط الذي يحتاج موافقة يحفظ التعديل pending حتى يعتمده التاجر.
  */
 class Changes
 {
-    public const MODELS = ['page' => StorePage::class, 'product' => Product::class, 'category' => Category::class];
+    public const MODELS = ['page' => StorePage::class, 'product' => Product::class, 'category' => Category::class, 'store' => OnlineStore::class, 'banner' => StoreBanner::class];
 
-    public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات'];
+    public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات',
+        'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية'];
+
+    /** تعديل نُفّذ مباشرة ويُسجَّل للاطلاع فقط (بلا قبل وبعد، ولا تراجع) */
+    public static function log(McpGrant $grant, string $tool, string $summary, ?int $id): McpChange
+    {
+        return McpChange::create([
+            'establishment_id' => $grant->establishment_id, 'mcp_grant_id' => $grant->id, 'tool' => $tool, 'summary' => mb_substr($summary, 0, 255),
+            'target_type' => 'digital_codes', 'target_id' => $id, 'before' => null, 'after' => null, 'status' => 'applied',
+        ]);
+    }
 
     /** يسجل التعديل وينشره، أو يتركه بانتظار الموافقة */
     public static function record(McpGrant $grant, string $tool, string $summary, string $type, ?int $id, ?array $before, ?array $after): McpChange
@@ -68,6 +81,12 @@ class Changes
     public static function undo(McpChange $change, ?User $by = null): void
     {
         self::assertStatus($change, 'applied');
+        if ($change->target_type === 'digital_codes') {
+            throw new RuntimeException(__('الرموز المستوردة لا يُتراجع عنها من هنا: ألغِها من صفحة المنتج.'));
+        }
+        if ($change->target_type === 'store' && $change->before === null && OnlineOrder::where('online_store_id', $change->target_id)->exists()) {
+            throw new RuntimeException(__('في المتجر طلبات، فلا يُحذف. أوقفه بدلًا من ذلك.'));
+        }
         if (! self::unchangedSince($change)) {
             throw new RuntimeException(__('تغيّر هذا العنصر بعد التعديل، فلا يمكن التراجع عنه تلقائيًا.'));
         }
@@ -109,6 +128,7 @@ class Changes
         return match ($change->target_type) {
             'store_design' => OnlineStore::find($change->target_id)?->design,
             'theme' => Establishment::find($change->target_id)?->settings['theme'] ?? null,
+            'logo' => ['logo' => Establishment::find($change->target_id)?->settings['invoice']['logo'] ?? null],
             'categories_order' => Category::whereIn('id', array_keys($after))->pluck('sort', 'id')->map(fn ($s) => (int) $s)->all(),
             default => ($m = self::MODELS[$change->target_type]::find($change->target_id))
                 ? array_intersect_key(self::attributes($m), $after ?: array_flip(array_keys((array) $change->before))) : null,
@@ -136,6 +156,13 @@ class Changes
                 } else {
                     $settings['theme'] = $state;
                 }
+                $est->update(['settings' => $settings]);
+
+                return;
+            case 'logo':
+                $est = Establishment::findOrFail($change->target_id);
+                $settings = $est->settings ?? [];
+                $settings['invoice'] = array_merge($settings['invoice'] ?? [], ['logo' => $state['logo'] ?? null]);
                 $est->update(['settings' => $settings]);
 
                 return;
