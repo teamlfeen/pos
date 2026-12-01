@@ -50,6 +50,10 @@
         // مواقع الفروع على خريطة Google حين يُضبط مفتاحها من لوحة المنصة (TAS-2777)، وإلا روابط الاتجاهات
         $mapsOn = \App\Support\GoogleMaps::enabled();
         $bnav = $store->designed()['bottomnav'];
+        // أيقونات الرأس وعناصر الشريط العلوي من «تصميم المتجر» (TAS-2790)
+        $ic = $store->designed()['icons'];
+        $topBar = $store->topBar();
+        $icon = fn (string $slot, string $class = 'h-5 w-5') => view('store.icon', ['icon' => $ic[$slot], 'class' => $class])->render();
         // إتمام الطلب (TAS-2789): شريط التأكيد الثابت مكان شريط التنقل
         if (request()->routeIs('store.checkout')) {
             $bnav['on'] = false;
@@ -58,7 +62,7 @@
     {{-- app-top: الشريط العلوي يأخذ لون «الشريط الجانبي والعلوي» من تخصيص المظهر كما في الكاشير والمعاينة --}}
     <header class="app-top sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" data-store-header>
         <div class="mx-auto flex h-16 max-w-none items-center gap-2 px-4 lg:gap-3 lg:px-8 2xl:px-12">
-            <button type="button" class="icon-btn -ms-2 lg:hidden" data-menu-open aria-label="{{ __('القائمة') }}" aria-controls="storeMenu"><svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+            <button type="button" class="icon-btn -ms-2 lg:hidden" data-menu-open aria-label="{{ __('القائمة') }}" aria-controls="storeMenu">{!! $icon('menu', 'h-6 w-6') !!}</button>
             <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5 lg:shrink-0" data-store-home>
                 @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" @class(['logo-img h-10 w-auto max-w-28 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif
                 <span @class(['min-w-0 truncate text-lg font-extrabold tracking-tight sm:text-xl lg:max-w-[16rem]', 'max-lg:sr-only' => $logo]) data-store-title>{{ $store->title() }}</span>
@@ -67,10 +71,13 @@
             {{-- البحث: أيقونة تفتح نافذة البحث السريع ( / أو Ctrl+K ) --}}
             <div class="ms-auto flex shrink-0 items-center gap-0.5">
                 @if ($navCats->isNotEmpty() && $catNav['nav'] === 'end')@include('store.cats-nav')@endif
-                <button type="button" class="icon-btn" data-search-open aria-haspopup="dialog" aria-label="{{ __('بحث') }}" title="{{ __('بحث') }} ( / )" aria-controls="storeSearch"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
-                <button type="button" class="icon-btn max-sm:hidden" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+                @foreach ($topBar as $t)
+                    <a href="{{ $t['href'] }}" @class(['store-top-link icon-btn shrink-0 gap-1.5 text-sm font-semibold', 'max-lg:hidden' => $t['devices'] === 'desktop', 'lg:hidden' => $t['devices'] === 'mobile']) @if (! $t['icon'] || ! $t['text']) aria-label="{{ $t['label'] }}" @endif title="{{ $t['label'] }}" @if ($t['external']) target="_blank" rel="noopener" @endif @if ($t['kind'] === 'orders' && ! $customer && $loginOn) data-login="{{ $t['href'] }}" @endif data-top-link="{{ $t['kind'] }}">@if ($t['icon'])@include('store.icon', ['icon' => $t['icon'], 'class' => 'h-5 w-5'])@endif @if (! $t['icon'] || $t['text'])<span @class(['max-w-36 truncate', 'max-lg:sr-only' => $t['icon']])>{{ $t['label'] }}</span>@endif</a>
+                @endforeach
+                <button type="button" class="icon-btn" data-search-open aria-haspopup="dialog" aria-label="{{ __('بحث') }}" title="{{ __('بحث') }} ( / )" aria-controls="storeSearch">{!! $icon('search') !!}</button>
+                <button type="button" class="icon-btn max-sm:hidden" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">@if ($ic['theme'] === 'moon'){!! $icon('theme', 'h-5 w-5 dark:hidden') !!}@include('store.icon', ['icon' => 'sun', 'class' => 'hidden h-5 w-5 dark:block'])@else{!! $icon('theme') !!}@endif</button>
                 {{-- اللغة والعملة (TAS-2760): الزر يحفظ الاختيار في الجلسة ويعود إلى الصفحة نفسها --}}
-                <a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" class="icon-btn lang-btn gap-2 text-sm font-semibold max-sm:hidden" data-lang-switch title="{{ $other === 'en' ? 'English' : 'العربية' }}">@include('store.lang-flag', ['lang' => $other])<span class="hidden sm:inline">{{ $other === 'en' ? 'English' : 'العربية' }}</span><span class="sm:hidden">{{ $other === 'en' ? 'EN' : 'ع' }}</span></a>
+                <a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" class="icon-btn lang-btn gap-2 text-sm font-semibold max-sm:hidden" data-lang-switch title="{{ $other === 'en' ? 'English' : 'العربية' }}">@if ($ic['lang'] === 'flag')@include('store.lang-flag', ['lang' => $other])@else{!! $icon('lang') !!}@endif<span class="hidden sm:inline">{{ $other === 'en' ? 'English' : 'العربية' }}</span><span class="sm:hidden">{{ $other === 'en' ? 'EN' : 'ع' }}</span></a>
                 <span class="hidden h-8 items-center gap-1 rounded-full border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 sm:inline-flex dark:border-slate-700 dark:text-slate-300" data-currency title="{{ \App\Support\Currency::name($curCode) }}"><span class="text-sm">{{ $cur }}</span><span dir="ltr">{{ $curCode }}</span></span>
                 @if ($customer)
                     {{-- قائمة الحساب: الاسم والجوال، وطلباتي، وبياناتي، والخروج --}}
@@ -86,11 +93,11 @@
                                 <div class="mt-0.5 text-sm text-slate-500"><span dir="ltr">{{ $customer->phone }}</span></div>
                             </div>
                             <nav class="p-1.5 text-sm">
-                                <a href="{{ $r('orders') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"><svg class="h-4 w-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>{{ __('طلباتي') }}</a>
-                                <a href="{{ $r('favorites') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"><svg class="h-4 w-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20s-7-4.4-9.2-8.6C1.2 8.3 3 4.5 6.6 4.5c2.1 0 3.5 1.2 5.4 3.2 1.9-2 3.3-3.2 5.4-3.2 3.6 0 5.4 3.8 3.8 6.9C19 15.6 12 20 12 20z"/></svg>{{ __('المفضلة') }}</a>
+                                <a href="{{ $r('orders') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{!! $icon('orders', 'h-4 w-4 text-slate-500') !!}{{ __('طلباتي') }}</a>
+                                <a href="{{ $r('favorites') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{!! $icon('favorites', 'h-4 w-4 text-slate-500') !!}{{ __('المفضلة') }}</a>
                                 @if ($hasDigital ?? false)<a href="{{ $r('digital') }}" class="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800" data-digital-link><svg class="h-4 w-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4"/><path d="M5 19h14"/></svg>{{ __('مشترياتي الرقمية') }}</a>@endif
-                                <a href="{{ $r('orders') }}#addresses" class="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"><svg class="h-4 w-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-7.2-7-12a7 7 0 0 1 14 0c0 4.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>{{ __('عناويني') }}</a>
-                                <a href="{{ $r('orders') }}#profile" class="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800"><svg class="h-4 w-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>{{ __('بياناتي') }}</a>
+                                <a href="{{ $r('orders') }}#addresses" class="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{!! $icon('branches', 'h-4 w-4 text-slate-500') !!}{{ __('عناويني') }}</a>
+                                <a href="{{ $r('orders') }}#profile" class="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{!! $icon('account', 'h-4 w-4 text-slate-500') !!}{{ __('بياناتي') }}</a>
                                 <form method="post" action="{{ $r('logout') }}" class="mt-1 border-t border-slate-100 pt-1 dark:border-slate-800">@csrf
                                     <button class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start text-red-600 hover:bg-slate-100 dark:text-red-400 dark:hover:bg-slate-800"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>{{ __('تسجيل الخروج') }}</button>
                                 </form>
@@ -99,17 +106,17 @@
                     </details>
                 @elseif ($loginOn)
                     <a href="{{ $r('login') }}" class="icon-btn gap-1.5" data-account data-login aria-label="{{ __('تسجيل الدخول') }}">
-                        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+                        {!! $icon('account') !!}
                         <span class="hidden text-sm font-medium lg:inline">{{ __('دخول') }}</span>
                     </a>
                 @endif
-                @if ($mapsOn)<a href="{{ $r('branches') }}" class="icon-btn max-lg:hidden" aria-label="{{ __('مواقع الفروع') }}" title="{{ __('مواقع الفروع') }}" data-branches-link><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg></a>@endif
+                @if ($mapsOn)<a href="{{ $r('branches') }}" class="icon-btn max-lg:hidden" aria-label="{{ __('مواقع الفروع') }}" title="{{ __('مواقع الفروع') }}" data-branches-link>{!! $icon('branches') !!}</a>@endif
                 <a href="{{ $r('favorites') }}" class="icon-btn relative max-sm:hidden" aria-label="{{ __('المفضلة') }}" data-fav-link>
-                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20s-7-4.4-9.2-8.6C1.2 8.3 3 4.5 6.6 4.5c2.1 0 3.5 1.2 5.4 3.2 1.9-2 3.3-3.2 5.4-3.2 3.6 0 5.4 3.8 3.8 6.9C19 15.6 12 20 12 20z"/></svg>
+                    {!! $icon('favorites') !!}
                     <span data-fav-count class="absolute -top-0.5 -end-0.5 hidden min-w-5 rounded-full bg-slate-900 px-1 text-center text-[11px] font-bold leading-5 text-white tabular-nums dark:bg-white dark:text-slate-900">0</span>
                 </a>
                 <a href="{{ $r('cart') }}" class="icon-btn relative" aria-label="{{ __('السلة') }}" data-cart-link>
-                    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
+                    {!! $icon('cart') !!}
                     <span data-cart-count class="absolute -top-0.5 -end-0.5 hidden min-w-5 rounded-full bg-brand-600 px-1 text-center text-[11px] font-bold leading-5 text-on-brand tabular-nums">0</span>
                 </a>
             </div>
@@ -153,17 +160,20 @@
         <nav class="p-2 text-sm" aria-label="{{ __('الأقسام') }}">
             <a href="{{ $home }}" class="block rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('الرئيسية') }}</a>
             <a href="{{ $r('products') }}" class="block rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('كل المنتجات') }}</a>
+            @foreach ($topBar as $t)
+                <a href="{{ $t['href'] }}" class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 font-medium hover:bg-slate-100 dark:hover:bg-slate-800" @if ($t['external']) target="_blank" rel="noopener" @endif data-menu-top-link>@if ($t['icon'])@include('store.icon', ['icon' => $t['icon'], 'class' => 'h-5 w-5 text-slate-500'])@endif{{ $t['label'] }}</a>
+            @endforeach
             @if ($navCats->isNotEmpty())
                 <div class="mt-2 px-3 pb-1 text-xs font-semibold text-slate-500">{{ __('الأقسام') }}</div>
                 <div class="store-cats-menu -mx-0.5 flex flex-col rounded-xl border border-slate-200 dark:border-slate-800" data-menu-cats>@include('store.cat-browser')</div>
             @endif
             <div class="mt-2 border-t border-slate-200 pt-2 dark:border-slate-800">
-                @if ($mapsOn)<a href="{{ $r('branches') }}" class="block rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('مواقع الفروع') }}</a>@endif
-                <a href="{{ $r('favorites') }}" class="flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('المفضلة') }}<span data-fav-count class="hidden text-xs text-slate-400 tabular-nums">0</span></a>
-                @if ($loginOn || $customer)<a href="{{ $r('orders') }}" @if (! $customer) data-login="{{ $r('orders') }}" @endif class="block rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('طلباتي') }}</a>@endif
-                <button type="button" class="block w-full rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-slate-800" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'">{{ __('الوضع الداكن') }}</button>
+                @if ($mapsOn)<a href="{{ $r('branches') }}" class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{!! $icon('branches', 'h-5 w-5 text-slate-500') !!}{{ __('مواقع الفروع') }}</a>@endif
+                <a href="{{ $r('favorites') }}" class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{!! $icon('favorites', 'h-5 w-5 text-slate-500') !!}<span class="flex-1">{{ __('المفضلة') }}</span><span data-fav-count class="hidden text-xs text-slate-400 tabular-nums">0</span></a>
+                @if ($loginOn || $customer)<a href="{{ $r('orders') }}" @if (! $customer) data-login="{{ $r('orders') }}" @endif class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{!! $icon('orders', 'h-5 w-5 text-slate-500') !!}{{ __('طلباتي') }}</a>@endif
+                <button type="button" class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-slate-800" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'">{!! $icon('theme', 'h-5 w-5 text-slate-500') !!}{{ __('الوضع الداكن') }}</button>
                 {{-- اللغة هنا على الجوال بدل الرأس (TAS-2804) --}}
-                <a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800" data-menu-lang>@include('store.lang-flag', ['lang' => $other]){{ $other === 'en' ? 'English' : 'العربية' }}</a>
+                <a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800" data-menu-lang>@if ($ic['lang'] === 'flag')@include('store.lang-flag', ['lang' => $other])@else{!! $icon('lang') !!}@endif{{ $other === 'en' ? 'English' : 'العربية' }}</a>
             </div>
         </nav>
     </dialog>

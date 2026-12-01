@@ -21,6 +21,7 @@ use App\Shipping\Carrier;
 use App\Support\Barcode;
 use App\Support\ProductImage;
 use App\Support\StoreDomain;
+use App\Support\StoreIcons;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -300,7 +301,7 @@ class OnlineOrderController extends Controller
             ->sortBy(fn ($c) => ($i = $saved->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
 
         return view('online-store-design', ['store' => $store, 'design' => $design, 'cats' => $cats, 'pages' => $store->pages()->get(),
-            'tab' => in_array($request->query('tab'), ['home', 'categories', 'footer', 'nav', 'checkout', 'pages'], true) ? $request->query('tab') : 'home',
+            'tab' => in_array($request->query('tab'), ['home', 'categories', 'footer', 'nav', 'checkout', 'icons', 'pages'], true) ? $request->query('tab') : 'home',
             'branches' => Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']),
             'products' => $products->map(fn ($p) => ['id' => $p->id, 'pid' => $p->public_id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])]);
     }
@@ -340,7 +341,7 @@ class OnlineOrderController extends Controller
             'featured.*' => ['integer'],
             'branches_shown' => ['nullable', 'array'],
             'branches_shown.*' => ['integer'],
-            ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(), ...$this->checkoutRules(),
+            ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(), ...$this->checkoutRules(), ...$this->iconRules(),
         ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'announcements.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.')]);
         $this->assertPeriods($data);
 
@@ -382,9 +383,12 @@ class OnlineOrderController extends Controller
             'bottomnav' => $request->has('bnav_form') ? $this->bottomNavFrom($data['bnav'] ?? []) : ($store->design['bottomnav'] ?? null),
             // صفحة إتمام الطلب (TAS-2789)
             'checkout' => $request->has('co_form') ? $this->checkoutFrom($data['co'] ?? []) : ($store->design['checkout'] ?? null),
+            // أيقونات الرأس وعناصر الشريط العلوي (TAS-2790)
+            'icons' => $request->has('icons_form') ? OnlineStore::iconSet($data['icons'] ?? []) : ($store->design['icons'] ?? null),
+            'toplinks' => $request->has('icons_form') ? $this->topLinksFrom($data['toplinks'] ?? []) : ($store->design['toplinks'] ?? []),
         ]]);
 
-        return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer', 'nav', 'checkout'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
+        return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer', 'nav', 'checkout', 'icons'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
     }
 
     private function heroRules(): array
@@ -536,8 +540,45 @@ class OnlineOrderController extends Controller
             'bnav.items.*.on' => ['nullable', 'boolean'],
             'bnav.items.*.label' => ['nullable', 'string', 'max:20'],
             'bnav.items.*.label_en' => ['nullable', 'string', 'max:20'],
-            'bnav.items.*.icon' => ['nullable', Rule::in(OnlineStore::NAV_ICONS)],
+            'bnav.items.*.icon' => ['nullable', Rule::in(StoreIcons::keys())],
         ];
+    }
+
+    private function iconRules(): array
+    {
+        $icon = ['nullable', Rule::in(StoreIcons::keys())];
+
+        return [
+            'icons' => ['nullable', 'array'],
+            ...collect(OnlineStore::ICON_SLOTS)->mapWithKeys(fn ($s, $k) => ["icons.$k" => $k === 'lang' ? ['nullable', Rule::in([...StoreIcons::keys(), 'flag'])] : $icon])->all(),
+            'toplinks' => ['nullable', 'array', 'max:'.OnlineStore::MAX_TOP_LINKS],
+            'toplinks.*.on' => ['nullable', 'boolean'],
+            'toplinks.*.icon' => $icon,
+            'toplinks.*.label' => ['nullable', 'string', 'max:30'],
+            'toplinks.*.label_en' => ['nullable', 'string', 'max:30'],
+            'toplinks.*.text' => ['nullable', 'boolean'],
+            'toplinks.*.kind' => ['required', Rule::in(array_keys(OnlineStore::TOP_LINK_KINDS))],
+            'toplinks.*.target' => ['nullable', 'string', 'max:300', 'required_if:toplinks.*.kind,page,category,product,url'],
+            'toplinks.*.devices' => ['nullable', Rule::in(array_keys(OnlineStore::TOP_DEVICES))],
+        ];
+    }
+
+    /** عناصر الشريط العلوي كما رتّبها التاجر: الخارجي https فقط، والعنصر يحتاج أيقونة أو اسمًا */
+    private function topLinksFrom(array $links): array
+    {
+        $out = [];
+        foreach (array_values($links) as $i => $l) {
+            $target = trim((string) ($l['target'] ?? ''));
+            if ($l['kind'] === 'url' && ! preg_match('#^https?://#i', $target)) {
+                throw ValidationException::withMessages(["toplinks.$i.target" => __('الرابط الخارجي يبدأ بـ https://')]);
+            }
+            if (blank($l['icon'] ?? null) && blank($l['label'] ?? null) && $l['kind'] === 'url') {
+                throw ValidationException::withMessages(["toplinks.$i.label" => __('اختر أيقونة أو اكتب اسمًا للعنصر.')]);
+            }
+            $out[] = OnlineStore::topLink(['target' => $target ?: null] + $l);
+        }
+
+        return array_values(array_filter($out));
     }
 
     private function checkoutRules(): array

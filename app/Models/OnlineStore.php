@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\HasPublicId;
 use App\Services\Reservations;
 use App\Support\StoreDomain;
+use App\Support\StoreIcons;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -320,8 +321,26 @@ class OnlineStore extends Model
         'branches' => ['label' => 'الفروع', 'icon' => 'pin', 'on' => false],
     ];
 
-    /** الأيقونات المتاحة لعناصر الشريط (resources/views/store/nav-icon) */
-    public const NAV_ICONS = ['home', 'grid', 'search', 'bag', 'cart', 'user', 'heart', 'receipt', 'pin', 'tag', 'star', 'gift', 'menu'];
+    /** أيقونات الرأس التي يغيّرها التاجر (TAS-2790): الموضع => [الاسم، الأيقونة الافتراضية] من App\Support\StoreIcons. اللغة تقبل أيضًا علم اللغة flag */
+    public const ICON_SLOTS = [
+        'menu' => ['القائمة', 'menu'],
+        'categories' => ['الأقسام', 'list'],
+        'search' => ['البحث', 'search'],
+        'theme' => ['الوضع الداكن', 'moon'],
+        'lang' => ['اللغة', 'flag'], // العلم أحدث طلب لحسن (01/12)، والترجمة 文A في المكتبة
+        'account' => ['الحساب', 'user'],
+        'orders' => ['طلباتي', 'bag'],
+        'branches' => ['مواقع الفروع', 'pin'],
+        'favorites' => ['المفضلة', 'heart'],
+        'cart' => ['السلة', 'bag'],
+    ];
+
+    /** عناصر يضيفها التاجر إلى الشريط العلوي: الوجهة (أنواع روابط التذييل مع صفحات المتجر الأساسية) ومكان الظهور */
+    public const TOP_LINK_KINDS = ['home' => 'الرئيسية', 'products' => 'كل المنتجات', 'favorites' => 'المفضلة', 'orders' => 'طلباتي'] + self::LINK_KINDS;
+
+    public const TOP_DEVICES = ['all' => 'الجوال وسطح المكتب', 'desktop' => 'سطح المكتب فقط', 'mobile' => 'الجوال فقط'];
+
+    public const MAX_TOP_LINKS = 6;
 
     public const NAV_STYLES = ['docked' => 'ملاصق للأسفل', 'floating' => 'عائم بحواف دائرية'];
 
@@ -361,7 +380,51 @@ class OnlineStore extends Model
             'footer' => $this->footerDesign((array) ($d['footer'] ?? [])),
             'bottomnav' => $this->bottomNav((array) ($d['bottomnav'] ?? [])),
             'checkout' => $this->checkoutDesign((array) ($d['checkout'] ?? [])),
+            'icons' => self::iconSet((array) ($d['icons'] ?? [])),
+            'toplinks' => array_values(array_filter(array_map(fn ($l) => self::topLink((array) $l), (array) ($d['toplinks'] ?? [])))),
         ];
+    }
+
+    /** أيقونة لكل موضع في الرأس: اختيار التاجر إن كان في المكتبة، وإلا الافتراضية */
+    public static function iconSet(array $saved): array
+    {
+        return collect(self::ICON_SLOTS)->map(function ($slot, $k) use ($saved) {
+            $v = $saved[$k] ?? null;
+
+            return StoreIcons::has($v) || ($k === 'lang' && $v === 'flag') ? $v : $slot[1];
+        })->all();
+    }
+
+    /** عنصر الشريط العلوي بعد التطبيع؛ بلا وجهة صالحة أو بلا أيقونة ولا اسم يسقط */
+    public static function topLink(array $l): ?array
+    {
+        $str = fn ($v) => filled($v) ? trim((string) $v) : null;
+        $icon = StoreIcons::has($l['icon'] ?? null) ? $l['icon'] : null;
+        $kind = isset(self::TOP_LINK_KINDS[$l['kind'] ?? '']) ? $l['kind'] : null;
+        if (! $kind || (! $icon && ! $str($l['label'] ?? null) && in_array($kind, ['url'], true))) {
+            return null;
+        }
+
+        return [
+            'on' => (bool) ($l['on'] ?? true),
+            'icon' => $icon,
+            'label' => $str($l['label'] ?? null), 'label_en' => $str($l['label_en'] ?? null),
+            'text' => $icon ? (bool) ($l['text'] ?? true) : true, // بلا أيقونة يظهر الاسم دائمًا
+            'kind' => $kind, 'target' => $str($l['target'] ?? null),
+            'devices' => isset(self::TOP_DEVICES[$l['devices'] ?? '']) ? $l['devices'] : 'all',
+        ];
+    }
+
+    /** عناصر الشريط العلوي الظاهرة جاهزة للعرض: [{icon, label, text, href, external, devices, kind}] */
+    public function topBar(?array $design = null): array
+    {
+        $items = array_values(array_filter(($design ?? $this->designed())['toplinks'], fn ($l) => $l['on']));
+        if (! $items) {
+            return [];
+        }
+        $resolved = $this->resolveLinks($items);
+
+        return array_values(array_filter(array_map(fn ($l, $r) => $r ? ['icon' => $l['icon'], 'label' => $r['label'], 'text' => $l['text'], 'href' => $r['href'], 'external' => $r['external'], 'devices' => $l['devices'], 'kind' => $l['kind']] : null, $items, $resolved)));
     }
 
     /** صفحة إتمام الطلب: الافتراضي عمودان والملخص بعد الخطوات، وخطوة بعد خطوة، والملاحظات وشارات الثقة ظاهرة */
@@ -472,7 +535,7 @@ class OnlineStore extends Model
                 'on' => $on,
                 'label' => filled($s['label'] ?? null) ? trim($s['label']) : null,
                 'label_en' => filled($s['label_en'] ?? null) ? trim($s['label_en']) : null,
-                'icon' => in_array($s['icon'] ?? null, self::NAV_ICONS, true) ? $s['icon'] : self::NAV_ITEMS[$k]['icon'],
+                'icon' => StoreIcons::has($s['icon'] ?? null) ? $s['icon'] : self::NAV_ITEMS[$k]['icon'],
             ];
         })->values()->all();
 
@@ -560,35 +623,53 @@ class OnlineStore extends Model
     {
         $footer ??= $this->designed()['footer'];
         $groups = $footer['groups'] ?? [['title' => __('روابط مهمة'), 'links' => [['kind' => 'policies'], ['kind' => 'privacy'], ['kind' => 'terms']]]];
-        $links = collect($groups)->pluck('links')->flatten(1);
-        $want = fn ($kind) => $links->where('kind', $kind)->pluck('target')->filter()->unique()->values()->all();
-        $pages = $this->pages()->where('is_active', true)->whereIn('slug', $want('page'))->get()->keyBy('slug');
-        $cats = Category::where('establishment_id', $this->establishment_id)->whereIn('public_id', $want('category'))->get()->keyBy('public_id');
-        $products = \App\Services\OnlineOrderService::catalogQuery($this)->whereIn('public_id', $want('product'))->get()->keyBy('public_id');
-        $policyOn = \App\Support\SalesPolicy::for($this->establishment)['store']['show'];
-        $route = fn ($name, $params = []) => StoreDomain::route('store.'.$name, [$this->slug, ...$params]);
+        $resolved = $this->resolveLinks(collect($groups)->pluck('links')->flatten(1)->all());
+        $i = 0;
 
-        return collect($groups)->map(function ($g) use ($pages, $cats, $products, $policyOn, $route) {
-            $out = collect($g['links'])->map(function ($l) use ($pages, $cats, $products, $policyOn, $route) {
-                $t = (string) ($l['target'] ?? '');
-                [$href, $name] = match ($l['kind'] ?? '') {
-                    'page' => isset($pages[$t]) ? [$pages[$t]->url($this), $pages[$t]->label()] : [null, null],
-                    'policies' => $policyOn ? [$route('policies'), __('سياسات المتجر')] : [null, null],
-                    'privacy' => [route('privacy'), __('سياسة الخصوصية')],
-                    'terms' => [route('terms'), __('الشروط والأحكام')],
-                    'branches' => [$route('branches'), __('مواقع الفروع')],
-                    'category' => isset($cats[$t]) ? [$route('products', ['c' => $t]), $cats[$t]->label()] : [null, null],
-                    'product' => isset($products[$t]) ? [$route('product', [$t]), $products[$t]->label()] : [null, null],
-                    'url' => preg_match('#^https?://#i', $t) ? [$t, $t] : [null, null],
-                    default => [null, null],
-                };
-                $label = app()->isLocale('en') && filled($l['label_en'] ?? null) ? $l['label_en'] : ($l['label'] ?? null);
-
-                return $href ? ['label' => filled($label) ? $label : $name, 'href' => $href, 'kind' => $l['kind'], 'external' => $l['kind'] === 'url'] : null;
-            })->filter()->values()->all();
+        return collect($groups)->map(function ($g) use ($resolved, &$i) {
+            $out = [];
+            foreach ($g['links'] as $l) {
+                if ($r = $resolved[$i++]) {
+                    $out[] = $r;
+                }
+            }
 
             return $out ? ['title' => app()->isLocale('en') && filled($g['title_en'] ?? null) ? $g['title_en'] : $g['title'], 'links' => $out] : null;
         })->filter()->values()->all();
+    }
+
+    /** روابط التاجر (التذييل والشريط العلوي) بالترتيب نفسه: {label, href, kind, external} أو null حين تكون الوجهة محذوفة أو غير متاحة */
+    public function resolveLinks(array $links): array
+    {
+        $links = collect($links);
+        $want = fn ($kind) => $links->where('kind', $kind)->pluck('target')->filter()->unique()->values()->all();
+        $pages = $want('page') ? $this->pages()->where('is_active', true)->whereIn('slug', $want('page'))->get()->keyBy('slug') : collect();
+        $cats = $want('category') ? Category::where('establishment_id', $this->establishment_id)->whereIn('public_id', $want('category'))->get()->keyBy('public_id') : collect();
+        $products = $want('product') ? \App\Services\OnlineOrderService::catalogQuery($this)->whereIn('public_id', $want('product'))->get()->keyBy('public_id') : collect();
+        $policyOn = $links->contains('kind', 'policies') && \App\Support\SalesPolicy::for($this->establishment)['store']['show'];
+        $route = fn ($name, $params = []) => StoreDomain::route('store.'.$name, [$this->slug, ...$params]);
+
+        return $links->map(function ($l) use ($pages, $cats, $products, $policyOn, $route) {
+            $t = (string) ($l['target'] ?? '');
+            [$href, $name] = match ($l['kind'] ?? '') {
+                'home' => [$this->url(), __('الرئيسية')],
+                'products' => [$route('products'), __('كل المنتجات')],
+                'favorites' => [$route('favorites'), __('المفضلة')],
+                'orders' => [$route('orders'), __('طلباتي')],
+                'page' => isset($pages[$t]) ? [$pages[$t]->url($this), $pages[$t]->label()] : [null, null],
+                'policies' => $policyOn ? [$route('policies'), __('سياسات المتجر')] : [null, null],
+                'privacy' => [route('privacy'), __('سياسة الخصوصية')],
+                'terms' => [route('terms'), __('الشروط والأحكام')],
+                'branches' => [$route('branches'), __('مواقع الفروع')],
+                'category' => isset($cats[$t]) ? [$route('products', ['c' => $t]), $cats[$t]->label()] : [null, null],
+                'product' => isset($products[$t]) ? [$route('product', [$t]), $products[$t]->label()] : [null, null],
+                'url' => preg_match('#^https?://#i', $t) ? [$t, $t] : [null, null],
+                default => [null, null],
+            };
+            $label = app()->isLocale('en') && filled($l['label_en'] ?? null) ? $l['label_en'] : ($l['label'] ?? null);
+
+            return $href ? ['label' => filled($label) ? $label : $name, 'href' => $href, 'kind' => $l['kind'], 'external' => $l['kind'] === 'url'] : null;
+        })->values()->all();
     }
 
     /** رابط واتساب لرقم سعودي أو دولي (05… أو 5… أو +966…) */

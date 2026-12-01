@@ -29,16 +29,10 @@
             @foreach ($nav['items'] as $i => $it)
                 <li class="flex flex-wrap items-center gap-2 p-2.5" data-bnav-row="{{ $it['key'] }}">
                     <input type="hidden" data-bn="key" name="bnav[items][{{ $i }}][key]" value="{{ $it['key'] }}">
-                    <input type="hidden" data-bn="icon" name="bnav[items][{{ $i }}][icon]" value="{{ $it['icon'] }}">
                     <label class="flex items-center gap-2"><input type="hidden" data-bn="on" name="bnav[items][{{ $i }}][on]" value="0"><input type="checkbox" data-bn="on" name="bnav[items][{{ $i }}][on]" value="1" @checked($it['on']) aria-label="{{ __('إظهار :item', ['item' => __($S::NAV_ITEMS[$it['key']]['label'])]) }}"></label>
-                    {{-- الأيقونة: قائمة صغيرة بكل الأيقونات --}}
                     <details class="relative" data-icon-pick>
                         <summary class="grid size-9 cursor-pointer list-none place-items-center rounded-lg border border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 [&::-webkit-details-marker]:hidden" aria-label="{{ __('الأيقونة') }}" data-icon-now>@include('store.nav-icon', ['icon' => $it['icon'], 'class' => 'h-5 w-5'])</summary>
-                        <div class="absolute start-0 top-full z-20 mt-1 grid w-56 grid-cols-5 gap-1 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-                            @foreach ($S::NAV_ICONS as $ic)
-                                <button type="button" data-icon="{{ $ic }}" aria-pressed="{{ $ic === $it['icon'] ? 'true' : 'false' }}" aria-label="{{ $ic }}" class="grid size-9 place-items-center rounded-lg hover:bg-slate-100 aria-pressed:bg-slate-900 aria-pressed:text-white dark:hover:bg-slate-800 dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900">@include('store.nav-icon', ['icon' => $ic, 'class' => 'h-5 w-5'])</button>
-                            @endforeach
-                        </div>
+                        <input type="hidden" data-bn="icon" data-icon-value name="bnav[items][{{ $i }}][icon]" value="{{ $it['icon'] }}">
                     </details>
                     <span class="w-20 shrink-0 text-sm font-medium">{{ __($S::NAV_ITEMS[$it['key']]['label']) }}</span>
                     <input data-bn="label" name="bnav[items][{{ $i }}][label]" value="{{ $it['label'] }}" class="input min-w-0 flex-1 !py-1.5 text-sm" dir="rtl" lang="ar" maxlength="20" placeholder="{{ $S::NAV_ITEMS[$it['key']]['label'] }}" aria-label="{{ __('الاسم') }}">
@@ -66,14 +60,6 @@
                 list.insertBefore(li, to || null);
                 return;
             }
-            const ic = e.target.closest('[data-icon]');
-            if (ic) {
-                const li = ic.closest('li'), d = ic.closest('details');
-                li.querySelector('[data-bn=icon]').value = ic.dataset.icon;
-                d.querySelectorAll('[data-icon]').forEach((b) => b.setAttribute('aria-pressed', b === ic ? 'true' : 'false'));
-                d.querySelector('[data-icon-now]').innerHTML = ic.innerHTML;
-                d.removeAttribute('open');
-            }
         });
         list.addEventListener('change', (e) => {
             if (e.target.matches('input[type=checkbox]') && e.target.checked && count() > MAX) {
@@ -82,7 +68,6 @@
             }
             document.querySelector('[data-bnav-count]').textContent = count();
         });
-        document.addEventListener('click', (e) => list.querySelectorAll('details[open]').forEach((d) => d.contains(e.target) || d.removeAttribute('open')));
         // الأسماء تُبنى عند الإرسال بالترتيب الظاهر
         document.getElementById('designForm').addEventListener('submit', () => {
             [...list.children].forEach((li, i) => li.querySelectorAll('[data-bn]').forEach((el) => el.name = `bnav[items][${i}][${el.dataset.bn}]`));
