@@ -3,12 +3,12 @@
 namespace App\Services;
 
 use App\Models\AccountTransfer;
+use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\DigitalDelivery;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
-use App\Models\Branch;
 use App\Models\Location;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
@@ -21,9 +21,12 @@ use App\Models\User;
 use App\Notifications\StaffUpdate;
 use App\Shipping\Carrier;
 use App\Shipping\Carriers;
+use App\Shipping\PlatformTorod;
 use App\Shipping\ShippingException;
 use App\Support\Alerts;
+use App\Support\Countries;
 use App\Support\DocumentNumber;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -71,7 +74,7 @@ class OnlineOrderService
                 throw ValidationException::withMessages(['address' => __('اكتب عنوان التوصيل أو حدّد موقعك.')]);
             }
         }
-        $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => \App\Support\Countries::invalidMessage()]);
+        $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => Countries::invalidMessage()]);
         // الدفع الإلكتروني (TAS-2771): الطلب ينتظر الدفع ولا يصل التاجر حتى يتأكد. وLFEEN Pay (TAS-2824): يدفعه شخص آخر من رابط يرسله العميل
         $pay = in_array($data['payment'] ?? null, [...array_keys(StorePayments::METHODS), 'lfeen_pay'], true) ? $data['payment'] : null;
         if ($pay && ! ($pay === 'lfeen_pay' ? app(LfeenPay::class)->forCustomers($store) : in_array($pay, app(StorePayments::class)->methods($store), true))) {
@@ -123,9 +126,17 @@ class OnlineOrderService
         }
         $weight = $carrier?->weightFor(array_sum(array_column($items, 'quantity')));
         $fee = $fulfilment === 'delivery' ? ($carrier ? $carrier->rateFor($subtotal, $weight) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
+        // شحن سبيل (TAS-2858): شركة الشحن الفعلية التي اختارها العميل بسعرها الآن (لا يُقبل سعر من المتصفح)
+        $courier = null;
+        if ($carrier && Carriers::live($carrier)) {
+            $q = PlatformTorod::quote($carrier->setRelation('store', $store), $data['city'] ?? null, array_sum(array_column($items, 'quantity')), $subtotal, ! $pay);
+            $courier = collect($q['options'])->firstWhere('id', (string) ($data['courier_id'] ?? ''))
+                ?? throw ValidationException::withMessages(['courier_id' => $q['error'] ?? __('اختر شركة الشحن.')]);
+            $fee = $courier['fee'];
+        }
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
 
-        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $weight, $pin, $items, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay) {
+        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay) {
             $loc = $this->fulfilmentLocation($store, $lines, $pickupBranch);
             // الطلب يحجز استخدام العرض (حد الاستخدام)، ويُعاد إذا أُلغي الطلب قبل فوترته
             Promotions::consume(array_column($lines, 'promotion_id'));
@@ -152,7 +163,8 @@ class OnlineOrderService
                 'zone_name' => $zone?->name,
                 'eta_minutes' => $zone?->eta_minutes,
                 'shipping_carrier_id' => $carrier?->id,
-                'carrier_name' => $carrier?->displayName(),
+                'carrier_name' => $courier ? mb_substr($courier['name'], 0, 80) : $carrier?->displayName(),
+                'courier_id' => $courier['id'] ?? null,
                 'city' => $carrier ? trim((string) $data['city']) : null,
                 'weight' => $weight,
                 'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null,
@@ -184,11 +196,11 @@ class OnlineOrderService
         if (! in_array($order->status, ['accepted', 'ready'], true)) {
             throw ValidationException::withMessages(['order' => __('اقبل الطلب وجهّزه قبل شحنه.')]);
         }
-        $driver = Carriers::driver($carrier)->choose($service);
+        $driver = Carriers::driver($carrier)->choose($service ?? $order->courier_id);
         if ($driver->automatic()) {
             try {
                 $res = $driver->create($order);
-            } catch (ShippingException|\Illuminate\Http\Client\ConnectionException $e) {
+            } catch (ShippingException|ConnectionException $e) {
                 throw ValidationException::withMessages(['awb' => $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.')]);
             }
         } else {
@@ -215,6 +227,9 @@ class OnlineOrderService
             $o->shipment_events = [['at' => now()->toIso8601String(), 'text' => Carrier::STATUSES['created']]];
             $o->ready_at ??= now();
             $o->out_at = $o->shipped_at = $o->tracked_at = now();
+            if ($o->carrier?->code === PlatformTorod::CODE) {
+                PlatformTorod::charge($o, (float) ($res['cost'] ?? 0));
+            }
         });
     }
 
@@ -224,7 +239,7 @@ class OnlineOrderService
         $carrier = $order->carrier ?? throw ValidationException::withMessages(['order' => __('الطلب لا يُشحن عبر شركة.')]);
         try {
             return Carriers::driver($carrier)->quotes($order) ?? [];
-        } catch (ShippingException|\Illuminate\Http\Client\ConnectionException $e) {
+        } catch (ShippingException|ConnectionException $e) {
             throw ValidationException::withMessages(['awb' => $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.')]);
         }
     }
@@ -247,7 +262,7 @@ class OnlineOrderService
         }
         try {
             $driver->cancel($order);
-        } catch (ShippingException|\Illuminate\Http\Client\ConnectionException $e) {
+        } catch (ShippingException|ConnectionException $e) {
             throw ValidationException::withMessages(['awb' => $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.')]);
         }
         $this->clearShipment($order, __('أُلغيت الشحنة :awb', ['awb' => $order->awb]));
@@ -257,6 +272,9 @@ class OnlineOrderService
 
     private function clearShipment(OnlineOrder $order, string $note): void
     {
+        if ($order->carrier?->code === PlatformTorod::CODE) {
+            PlatformTorod::refund($order);
+        }
         if ($order->label_path && ! str_starts_with($order->label_path, 'https://')) {
             Storage::disk('local')->delete($order->label_path);
         }
@@ -282,7 +300,7 @@ class OnlineOrderService
         } else {
             try {
                 $res = $driver->track($order->awb);
-            } catch (ShippingException|\Illuminate\Http\Client\ConnectionException $e) {
+            } catch (ShippingException|ConnectionException $e) {
                 $order->forceFill(['tracked_at' => now()])->save();
                 throw ValidationException::withMessages(['awb' => $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.')]);
             }
@@ -495,7 +513,7 @@ class OnlineOrderService
             try {
                 $driver->cancel($order);
                 $this->clearShipment($order, __('أُلغيت الشحنة :awb', ['awb' => $order->awb]));
-            } catch (ShippingException|\Illuminate\Http\Client\ConnectionException) {
+            } catch (ShippingException|ConnectionException) {
                 $order->forceFill(['notes' => trim(($order->notes ? $order->notes.' — ' : '').'تعذّر إلغاء الشحنة لدى شركة الشحن، ألغها من لوحتها.')])->save();
             }
         }
@@ -561,6 +579,9 @@ class OnlineOrderService
             $carrier = $o->shipping_carrier_id ? ShippingCarrier::find($o->shipping_carrier_id) : null;
             $weight = $carrier?->weightFor(array_sum(array_column($keep, 'quantity')));
             $fee = $o->fulfilment === 'delivery' ? ($carrier ? $carrier->rateFor($subtotal, $weight) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
+            if ($carrier && Carriers::live($carrier)) {
+                $fee = (float) $o->delivery_fee; // سعر شركة الشحن المختارة عند الطلب
+            }
             $total = round($subtotal + ($fee > 0 ? $this->deliveryLine($est, $branch, $fee)['line_total'] : 0.0), 2);
             if ($total > (float) $o->total + 0.004) {
                 throw ValidationException::withMessages(['items' => __('بعد الإلغاء يزيد إجمالي طلبك (تغيّر العرض أو رسوم التوصيل) — للتعديل تواصل مع المتجر.')]);
@@ -734,7 +755,7 @@ class OnlineOrderService
         return $ids && Product::where('establishment_id', $establishmentId)->whereIn('id', $ids)->where('type', 'digital')->count() === count($ids);
     }
 
-        public static function deliveryProduct(int $establishmentId): Product
+    public static function deliveryProduct(int $establishmentId): Product
     {
         return Product::firstOrCreate(['establishment_id' => $establishmentId, 'sku' => 'DELIVERY'], ['name' => 'رسوم التوصيل', 'name_en' => 'Delivery fee', 'type' => 'service', 'unit' => 'pcs', 'price' => 0]);
     }
@@ -750,7 +771,7 @@ class OnlineOrderService
     /** الجوال بصيغة واحدة (TAS-2831): السعودي 05xxxxxxxx، ودول المنصة المفعّلة ‎+<رمز><رقم> */
     public static function phone(string $raw, ?string $country = null): ?string
     {
-        return \App\Support\Countries::normalize($raw, $country);
+        return Countries::normalize($raw, $country);
     }
 
     /** $to null = نفس الحالة (تعديل بدون انتقال) */

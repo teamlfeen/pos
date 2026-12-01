@@ -90,7 +90,7 @@
                         <td><a class="underline" href="{{ route('admin.stores.show', $p->establishment) }}">{{ $p->establishment->name }}</a></td>
                         <td class="text-sm">{{ $p->holder }}<div><bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $p->iban }}</bdi></div></td>
                         <td class="text-end tabular-nums">{{ $f($p->gross) }}</td>
-                        <td class="text-end tabular-nums">{{ $f($p->fees) }}</td>
+                        <td class="text-end tabular-nums">{{ $f($p->fees) }}@if ((float) $p->shipping)<div class="text-xs text-slate-500">شحن {{ $f($p->shipping) }}</div>@endif</td>
                         <td class="text-end font-bold tabular-nums">{{ $f($p->net) }}</td>
                         <td><span class="badge {{ $p->statusBadge() }}">{{ $p->statusLabel() }}</span>@if ($p->reference)<div class="text-xs text-slate-500"><bdi dir="ltr">{{ $p->reference }}</bdi></div>@endif</td>
                         <td class="text-end">

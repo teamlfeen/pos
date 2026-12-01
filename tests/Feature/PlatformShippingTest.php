@@ -1,0 +1,235 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\OnlineOrder;
+use App\Models\OnlineStore;
+use App\Models\Party;
+use App\Models\PlatformAdmin;
+use App\Models\PlatformSetting;
+use App\Models\Product;
+use App\Models\ShippingCarrier;
+use App\Models\StoreWalletEntry;
+use App\Models\User;
+use App\Services\StorePayments;
+use App\Shipping\PlatformTorod;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
+use Tests\TestCase;
+
+/** شحن سبيل عبر حساب طرود للمنصة (TAS-2858) */
+class PlatformShippingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private OnlineStore $store;
+
+    private Product $product;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        Http::preventStrayRequests();
+        Storage::fake('local');
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $register = CashRegister::whereHas('openSession')->firstOrFail();
+        $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
+            'slug' => 'sabeel-ship', 'name' => 'متجر الشحن', 'is_active' => true, 'pickup' => true, 'delivery' => true]);
+        $this->product = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->where('track_serials', false)->where('track_batches', false)
+            ->where('has_variants', false)->whereNull('parent_id')->firstOrFail();
+        $this->product->update(['price' => 50, 'tax_rate_id' => null, 'vat_rate' => null]);
+        DB::table('stock_levels')->updateOrInsert(['location_id' => $this->store->location_id, 'product_id' => $this->product->id], ['quantity' => 100]);
+        $this->actingAs($this->owner)->put(route('online-stores.addons.update', [$this->store, 'store_shipping']), ['on' => 1])->assertRedirect();
+    }
+
+    private function platformKeys(): void
+    {
+        PlatformSetting::put('torod', ['client_id' => Crypt::encryptString('plat-id'), 'client_secret' => Crypt::encryptString('plat-sec'), 'test_mode' => true, 'active' => true]);
+    }
+
+    private function enable(float $margin = 5): ShippingCarrier
+    {
+        $this->platformKeys();
+
+        return $this->store->shippingCarriers()->create(['establishment_id' => $this->store->establishment_id, 'code' => PlatformTorod::CODE, 'base_fee' => 0, 'base_weight' => 1, 'per_kg' => 0,
+            'item_weight' => 0.5, 'test_mode' => false, 'is_active' => true, 'settings' => ['margin' => $margin, 'type' => 'normal']]);
+    }
+
+    private function fakeTorod(): void
+    {
+        $ok = fn (array $data = [], string $msg = 'ok') => Http::response(['status' => true, 'code' => 200, 'message' => $msg, 'data' => $data]);
+        $partners = [
+            ['id' => 22, 'title' => 'Adwar Express', 'title_arabic' => 'أدوار اكسبرس', 'carrier_logo' => 'https://demo.stage.torod.co/webshome/CarrierLogo/Adwar.png', 'approximate_delivery_time_arabic' => '24 ساعة', 'rate' => 21, 'cod_fee' => 0, 'is_own' => 0],
+            ['id' => 18, 'title' => 'Najiz', 'title_arabic' => 'ناجز إكسبرس', 'carrier_logo' => 'javascript:alert(1)', 'approximate_delivery_time_arabic' => 'يومان', 'rate' => 19, 'cod_fee' => 3, 'is_own' => 0],
+        ];
+        Http::fake([
+            '*/token' => $ok(['bearer_token' => 'tok-p', 'expires_in' => '24 Hours']),
+            '*/regions*' => $ok([['region_id' => 2, 'region_name' => 'Makkah']]),
+            '*/cities*' => $ok([['id' => 14, 'cities_id' => 14, 'city_name' => 'Jeddah', 'city_name_ar' => 'جدة']]),
+            '*/create/address' => $ok(['id' => 9, 'warehouse' => 'WH-PLAT']),
+            '*/courier/partners/list' => $ok($partners),
+            '*/order/create' => $ok(['order_id' => '880011']),
+            '*/api/courier/partners' => $ok($partners),
+            '*/order/ship/process' => $ok(['tracking_id' => 'TR-5501', 'aws_label' => 'https://demo.stage.torod.co/en/downloadLabel/1']),
+            '*/downloadLabel/*' => Http::response('%PDF-1.4 label', 200),
+            '*/get-all/courier/partners' => $ok([['id' => 18, 'title' => 'Najiz', 'title_arabic' => 'ناجز إكسبرس', 'carrier_logo' => 'https://demo.stage.torod.co/webshome/CarrierLogo/Najiz.png', 'approximate_delivery_time' => '2 Days', 'pickup_status' => 'Yes']]),
+            '*/shipments/cancel' => Http::response(['status' => true, 'code' => 200, 'message' => 'Shipment cancelled successfully.']),
+        ]);
+    }
+
+    private function quote(ShippingCarrier $c, ?string $city, ?string $courier = null): TestResponse
+    {
+        return $this->postJson(route('store.quote', $this->store->slug), ['fulfilment' => 'delivery', 'carrier_id' => $c->id, 'courier_id' => $courier, 'city' => $city,
+            'items' => [['product_id' => $this->product->id, 'quantity' => 2]]])->assertOk();
+    }
+
+    public function test_platform_admin_saves_encrypted_torod_keys_and_checks_connection(): void
+    {
+        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('حساب طرود للمنصة')->assertSee('بلا مفاتيح');
+        $this->put(route('admin.shipping.update'), ['client_id' => '', 'client_secret' => ''])->assertSessionHasErrors(['client_id', 'client_secret']);
+        $this->put(route('admin.shipping.update'), ['client_id' => 'plat-id', 'client_secret' => 'plat-sec', 'test_mode' => 1, 'active' => 1])->assertSessionHasNoErrors();
+        $raw = (string) DB::table('platform_settings')->where('key', 'torod')->value('value');
+        $this->assertStringNotContainsString('plat-sec', $raw);
+        $this->assertTrue(PlatformTorod::enabled());
+
+        $this->fakeTorod();
+        $this->post(route('admin.shipping.check'))->assertSessionHas('status', fn ($s) => str_contains($s, '1 شركة شحن'));
+        $this->assertSame('ناجز إكسبرس', PlatformTorod::settings()['partners'][0]['name_ar']);
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), 'demo.stage.torod.co/en/api/token') && $r['client_id'] === 'plat-id' && $r['client_secret'] === 'plat-sec');
+        $this->get(route('admin.shipping.edit'))->assertSee('متاح للمتاجر')->assertSee('ناجز إكسبرس')->assertSee(route('shipping.torod-platform-webhook'));
+
+        // حفظ دون مفاتيح يُبقيها، والإيقاف يخفيه عن المتاجر
+        $this->put(route('admin.shipping.update'), ['test_mode' => 1])->assertSessionHasNoErrors();
+        $this->assertFalse(PlatformTorod::enabled());
+        $this->assertNotEmpty(PlatformTorod::settings()['client_secret']);
+    }
+
+    public function test_store_enables_sabeel_shipping_with_one_click_and_no_keys(): void
+    {
+        // قبل مفاتيح المنصة: لا عرض ولا تفعيل
+        $this->get(route('online-stores.addons', $this->store))->assertOk()->assertDontSee('data-sabeel-offer', false);
+        $this->post(route('online-stores.carriers.store', $this->store), ['code' => PlatformTorod::CODE, 'is_active' => 1])->assertSessionHas('error');
+        $this->assertFalse($this->store->shippingCarriers()->exists());
+
+        $this->platformKeys();
+        PlatformSetting::put('torod', PlatformTorod::settings() + ['partners' => [['id' => '18', 'name' => 'Najiz', 'name_ar' => 'ناجز إكسبرس', 'logo' => null, 'eta' => null, 'eta_ar' => null, 'pickup' => true]]]);
+        $this->get(route('online-stores.addons', $this->store))->assertSee('data-sabeel-offer', false)->assertSee('تفعيل شحن سبيل')->assertSee('ناجز إكسبرس');
+        $this->post(route('online-stores.carriers.store', $this->store), ['code' => PlatformTorod::CODE, 'is_active' => 1, 'item_weight' => 0.5])
+            ->assertSessionHasNoErrors()->assertSessionHas('status', fn ($s) => str_contains($s, 'فُعّل شحن سبيل'));
+        $c = $this->store->shippingCarriers()->firstOrFail();
+        $this->assertSame([PlatformTorod::CODE, null, false], [$c->code, $c->credentials, $c->test_mode]);
+        $this->get(route('online-stores.addons', $this->store))->assertDontSee('data-sabeel-offer', false)->assertSee('حساب المنصة')->assertSee('شركات الشحن المتاحة عبر');
+
+        // الهامش من التعديل، وعناوين الاستلام المسجّلة تبقى
+        $c->forceFill(['settings' => ['warehouses' => ['test' => [1 => 'WH-1']]]])->save();
+        $this->put(route('online-stores.carriers.update', [$this->store, $c]), ['is_active' => 1, 'free_over' => 300, 'settings' => ['margin' => -2.5, 'type' => 'cold']])->assertSessionHasNoErrors();
+        $c->refresh();
+        $this->assertSame([-2.5, 'cold', 'WH-1'], [(float) $c->settings['margin'], $c->settings['type'], $c->settings['warehouses']['test'][1]]);
+        $this->assertEquals(300, $c->free_over);
+    }
+
+    public function test_customer_sees_actual_carriers_with_prices_and_margin(): void
+    {
+        $c = $this->enable(5);
+        $this->fakeTorod();
+
+        // بلا عنوان: لا أسعار بعد، والشركة مطلوبة
+        $q = $this->quote($c, null)->json();
+        $this->assertSame([], $q['couriers'][$c->id]['options']);
+        $this->assertTrue($q['courier_required']);
+
+        // بالمدينة: كل شركة بسعرها (السعر + رسوم الاستلام + هامش المتجر)، من الأرخص، والشعار بـ https فقط
+        $q = $this->quote($c, 'جدة')->json();
+        $opts = $q['couriers'][$c->id]['options'];
+        $this->assertSame(['أدوار اكسبرس', 'ناجز إكسبرس'], array_column($opts, 'name'));
+        $this->assertEquals([26, 27], array_column($opts, 'fee'));
+        $this->assertEquals([21, 22], array_column($opts, 'cost'));
+        $this->assertNull($opts[1]['logo']);
+        $this->assertStringStartsWith('https://', $opts[0]['logo']);
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/courier/partners/list') && (int) $r['customer_city_id'] === 14 && $r['payment'] === 'COD'
+            && $r['warehouse'] === 'WH-PLAT' && (int) $r['weight'] === 1 && (int) $r['order_total'] === 100 && $r->header('Authorization')[0] === 'Bearer tok-p');
+
+        // اختيار الشركة يحسب رسوم التوصيل في السلة، والأسعار مخزّنة مؤقتًا
+        $q = $this->quote($c, 'جدة', '18')->json();
+        $this->assertFalse($q['courier_required']);
+        $this->assertEquals(27, $q['delivery']);
+        $this->assertSame(1, collect(Http::recorded())->filter(fn ($p) => str_ends_with($p[0]->url(), '/courier/partners/list'))->count());
+
+        // الدفع الإلكتروني = Prepaid، ومدينة غير معروفة = رسالة للعميل
+        $this->postJson(route('store.quote', $this->store->slug), ['fulfilment' => 'delivery', 'carrier_id' => $c->id, 'city' => 'جدة', 'payment' => 'card', 'items' => [['product_id' => $this->product->id, 'quantity' => 2]]])->assertOk();
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/courier/partners/list') && $r['payment'] === 'Prepaid');
+        $this->assertStringContainsString('لا يصل الشحن', $this->quote($c, 'مدينة الخيال')->json('couriers.'.$c->id.'.error'));
+
+        // المجاني فوق حد المتجر
+        $c->update(['free_over' => 50]);
+        $this->assertEquals(0, $this->quote($c, 'جدة', '18')->json('delivery'));
+
+        $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertSee('data-live="'.$c->id.'"', false)->assertSee('أضف عنوان التوصيل لعرض شركات الشحن وأسعارها.');
+    }
+
+    public function test_order_ships_with_customer_chosen_carrier_and_cost_hits_store_wallet(): void
+    {
+        $c = $this->enable(5);
+        $this->fakeTorod();
+        $body = ['name' => 'سارة', 'phone' => '0551112233', 'fulfilment' => 'delivery', 'consent' => 1, 'carrier_id' => $c->id,
+            'city' => 'جدة', 'address' => 'حي الروضة', 'items' => [['product_id' => $this->product->id, 'quantity' => 2]]];
+        // بلا شركة أو بشركة غير متاحة: يُرفض
+        $this->postJson(route('store.order', $this->store->slug), $body)->assertUnprocessable()->assertJsonValidationErrors('courier_id');
+        $this->postJson(route('store.order', $this->store->slug), $body + ['courier_id' => '999'])->assertUnprocessable()->assertJsonValidationErrors('courier_id');
+
+        $this->postJson(route('store.order', $this->store->slug), $body + ['courier_id' => '18'])->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $this->assertSame(['ناجز إكسبرس', '18'], [$order->carrier_name, $order->courier_id]);
+        $this->assertEquals(27, $order->delivery_fee);
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('ناجز إكسبرس');
+
+        $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'accept']))->assertSessionHasNoErrors();
+        $this->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame(['TR-5501', 'ناجز إكسبرس'], [$order->awb, $order->carrier_service]);
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/order/ship/process') && $r['courier_partner_id'] === '18' && $r->header('Authorization')[0] === 'Bearer tok-p');
+
+        // التكلفة على المتجر: حركة شحن متاحة فورًا تُخصم من رصيده
+        $e = StoreWalletEntry::where('online_order_id', $order->id)->where('kind', 'shipping')->firstOrFail();
+        $this->assertEquals(-22, $e->amount);
+        $this->assertEquals(-22, StorePayments::balances($this->owner->establishment_id)['available']);
+
+        // إلغاء الشحنة قبل الاستلام يرد التكلفة مرة واحدة، والشحن من جديد بالشركة نفسها يخصمها مرة أخرى
+        $this->post(route('online-orders.action', [$order, 'cancel-shipment']))->assertSessionHasNoErrors();
+        $this->assertEquals(0, StorePayments::balances($this->owner->establishment_id)['available']);
+        $this->assertSame('18', $order->fresh()->courier_id);
+        $this->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasNoErrors();
+        $this->assertEquals(-22, StorePayments::balances($this->owner->establishment_id)['available']);
+        $this->post(route('online-orders.action', [$order, 'cancel']), ['reason' => 'طلب العميل'])->assertSessionHasNoErrors();
+        $this->assertEquals(0, StorePayments::balances($this->owner->establishment_id)['available']);
+        $this->assertSame(2, StoreWalletEntry::where('online_order_id', $order->id)->where('kind', 'ship_void')->count());
+
+        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('تكلفة شحنة')->assertSee($order->number)->assertSee('متجر الشحن');
+    }
+
+    public function test_platform_webhook_updates_orders_of_stores_using_sabeel_shipping(): void
+    {
+        $c = $this->enable();
+        $order = OnlineOrder::create(['establishment_id' => $this->store->establishment_id, 'online_store_id' => $this->store->id, 'branch_id' => $this->store->branch_id, 'location_id' => $this->store->location_id,
+            'party_id' => Party::where('establishment_id', $this->store->establishment_id)->value('id'), 'number' => 'WEB-T1', 'customer_name' => 'سارة', 'customer_phone' => '0551112233',
+            'fulfilment' => 'delivery', 'shipping_carrier_id' => $c->id, 'awb' => 'TR-77', 'status' => 'out_for_delivery', 'shipment_status' => 'created', 'subtotal' => 10, 'total' => 10]);
+        $hook = route('shipping.torod-platform-webhook');
+        $this->postJson($hook, ['tracking_id' => 'TR-77', 'status' => 'DELIVERED'], ['Authorization' => 'wrong'])->assertUnauthorized();
+        $this->postJson($hook, ['tracking_id' => 'TR-77', 'status' => 'DELIVERED', 'torod_description_ar' => 'تم التسليم'], ['Authorization' => 'plat-sec'])->assertOk()->assertJson(['matched' => true]);
+        $this->assertSame('delivered', $order->fresh()->shipment_status);
+    }
+}

@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Shipping;
+
+use App\Models\OnlineOrder;
+use App\Models\OnlineStore;
+use App\Models\PlatformSetting;
+use App\Models\ShippingCarrier;
+use App\Models\StoreWalletEntry;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
+
+/**
+ * شحن سبيل (TAS-2858): طرود بحساب المنصة، فيفعّله المتجر دون مفاتيح. العميل يرى في إتمام الطلب شركات الشحن الفعلية
+ * (ناجز، أدوار، برق…) بسعرها لمدينته ووزن طلبه + هامش المتجر، والبوليصة بالشركة التي اختارها.
+ * تكلفة كل شحنة على المتجر: حركة «شحن» في محفظة مدفوعاته تُخصم في التسوية، وتُرد إذا أُلغيت الشحنة قبل استلامها.
+ * المفاتيح في لوحة المنصة (PlatformSetting «torod»: client_id وclient_secret مشفّران، وtest_mode، وقائمة الشركات).
+ */
+class PlatformTorod extends Torod
+{
+    public const CODE = 'sabeel';
+
+    public static function settings(): array
+    {
+        return PlatformSetting::get('torod');
+    }
+
+    /** حساب المنصة جاهز: مفاتيح محفوظة ولم يوقفه المشرف */
+    public static function enabled(): bool
+    {
+        $s = self::settings();
+
+        return filled($s['client_id'] ?? null) && filled($s['client_secret'] ?? null) && ($s['active'] ?? true);
+    }
+
+    /** سائق لحساب المنصة نفسه (فحص الربط من لوحة المنصة) */
+    public static function platform(): self
+    {
+        return new self(new ShippingCarrier(['code' => self::CODE]));
+    }
+
+    /** قبل تغيير المفاتيح أو البيئة: يُنسى رمز الدخول المخزّن */
+    public static function flushToken(): void
+    {
+        Cache::forget(self::platform()->tokenKey());
+    }
+
+    protected function cred(string $key, ?string $default = null): ?string
+    {
+        $v = self::settings()[$key] ?? null;
+        if (! filled($v)) {
+            return $default;
+        }
+        try {
+            return Crypt::decryptString($v);
+        } catch (DecryptException) {
+            return $default;
+        }
+    }
+
+    protected function testMode(): bool
+    {
+        return (bool) (self::settings()['test_mode'] ?? true);
+    }
+
+    protected function account(): string
+    {
+        return 'platform';
+    }
+
+    protected function missingKeys(): string
+    {
+        return __('شحن سبيل غير متاح الآن — تواصل مع دعم المنصة.');
+    }
+
+    /** الشركة التي اختارها العميل؛ وإلا (طلب قديم) الأرخص */
+    protected function setting(string $key, mixed $default = null): mixed
+    {
+        return $key === 'courier' ? 'cheapest' : parent::setting($key, $default);
+    }
+
+    /** فحص المنصة: تُحفظ قائمة الشركات في إعدادها لتظهر للمشرف وللمتاجر */
+    public function check(): array
+    {
+        Cache::forget($this->tokenKey());
+        $partners = $this->catalog();
+        PlatformSetting::put('torod', ['partners' => $partners, 'checked_at' => now()->toIso8601String()] + self::settings());
+
+        return ['cities' => count($this->cities()), 'partners' => count($partners)];
+    }
+
+    /**
+     * خيارات الشحن للعميل: كل شركة بسعرها للعميل (تكلفة طرود + هامش المتجر، ومجاني فوق حد المتجر)، مخزّنة 10 دقائق.
+     *
+     * @return array{options: list<array{id:string, name:string, logo:?string, eta:?string, cost:float, fee:float}>, error: ?string}
+     */
+    public static function quote(ShippingCarrier $carrier, ?string $city, float $pieces, float $subtotal, bool $cod): array
+    {
+        $city = trim((string) $city);
+        if ($city === '') {
+            return ['options' => [], 'error' => null];
+        }
+        $store = $carrier->store ?? OnlineStore::find($carrier->online_store_id);
+        $weight = $carrier->weightFor($pieces);
+        $key = 'torod:rates:'.md5(implode('|', [(int) (self::settings()['test_mode'] ?? true), $carrier->id, $store->branch_id, Torod::normalize($city), (int) ceil($weight), (int) ceil($subtotal), (int) $cod, ($carrier->settings['type'] ?? 'normal'), app()->getLocale()]));
+        try {
+            $rates = Cache::remember($key, now()->addMinutes(10), fn () => (new self($carrier))->rates($store->branch, $city, $weight, $subtotal, $cod));
+        } catch (ShippingException $e) {
+            return ['options' => [], 'error' => $e->getMessage()];
+        } catch (ConnectionException) {
+            return ['options' => [], 'error' => __('تعذّر جلب أسعار الشحن الآن — حاول بعد قليل.')];
+        }
+        $free = $carrier->free_over !== null && $subtotal >= (float) $carrier->free_over;
+        $margin = (float) ($carrier->settings['margin'] ?? 0);
+
+        return ['options' => array_map(fn ($r) => [
+            'id' => $r['id'], 'name' => $r['name'], 'logo' => $r['logo'], 'eta' => $r['eta'],
+            'cost' => round($r['rate'] + $r['cod_fee'], 2), 'fee' => $free ? 0.0 : round(max(0, $r['rate'] + $r['cod_fee'] + $margin), 2),
+        ], $rates), 'error' => $rates ? null : __('لا توجد شركة شحن تصل إلى «:city» لهذا الطلب.', ['city' => $city])];
+    }
+
+    /** تكلفة الشحنة على المتجر بعد إنشاء البوليصة: تُخصم من محفظة مدفوعاته (متاحة فورًا للتسوية) */
+    public static function charge(OnlineOrder $order, float $cost): void
+    {
+        if ($cost <= 0) {
+            return;
+        }
+        StoreWalletEntry::create(['establishment_id' => $order->establishment_id, 'online_order_id' => $order->id, 'kind' => 'shipping', 'amount' => -round($cost, 2),
+            'available_at' => now(), 'description' => mb_substr(__('شحن الطلب :n — :c :awb', ['n' => $order->number, 'c' => $order->carrier_service, 'awb' => $order->awb]), 0, 160)]);
+    }
+
+    /** إلغاء الشحنة قبل استلامها: تُرد تكلفتها للمتجر (طرود ترد المبلغ لحساب المنصة) */
+    public static function refund(OnlineOrder $order): void
+    {
+        $net = (float) StoreWalletEntry::where('online_order_id', $order->id)->whereIn('kind', ['shipping', 'ship_void'])->sum('amount');
+        if ($net < -0.004) {
+            StoreWalletEntry::create(['establishment_id' => $order->establishment_id, 'online_order_id' => $order->id, 'kind' => 'ship_void', 'amount' => round(-$net, 2),
+                'available_at' => now(), 'description' => mb_substr(__('رد تكلفة شحنة ملغاة — الطلب :n', ['n' => $order->number]), 0, 160)]);
+        }
+    }
+}

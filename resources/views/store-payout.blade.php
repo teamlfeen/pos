@@ -43,6 +43,7 @@
                 <div class="flex justify-between"><dt class="text-slate-500">{{ __('مدفوعات العملاء') }}</dt><dd class="tabular-nums">{{ $f($payout->gross) }}</dd></div>
                 @if ((float) $payout->refunds)<div class="flex justify-between"><dt class="text-slate-500">{{ __('المسترد') }}</dt><dd class="tabular-nums" dir="ltr">-{{ $f($payout->refunds) }}</dd></div>@endif
                 <div class="flex justify-between"><dt class="text-slate-500">{{ __('الرسوم') }}</dt><dd class="tabular-nums" dir="ltr">-{{ $f($payout->fees) }}</dd></div>
+                @if ((float) $payout->shipping)<div class="flex justify-between"><dt class="text-slate-500">{{ __('تكلفة الشحنات') }}</dt><dd class="tabular-nums" dir="ltr">-{{ $f($payout->shipping) }}</dd></div>@endif
                 <div class="flex justify-between border-t border-slate-200 pt-1.5 text-base font-bold dark:border-slate-800"><dt>{{ __('الصافي المحوَّل') }}</dt><dd class="tabular-nums">{{ $f($payout->net) }} <x-sar /></dd></div>
             </dl>
         </div>

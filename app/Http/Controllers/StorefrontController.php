@@ -9,29 +9,35 @@ use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\Promotion;
+use App\Models\StoreCart;
 use App\Payments\HyperPay;
 use App\Services\CategoryTree;
 use App\Services\DigitalGoods;
-use App\Services\Modifiers;
 use App\Services\Influencers;
+use App\Services\LfeenPay;
+use App\Services\Modifiers;
 use App\Services\OnlineOrderService;
 use App\Services\PriceLists;
 use App\Services\Pricing;
+use App\Services\ProductProof;
 use App\Services\ProductReviews;
 use App\Services\Promotions;
 use App\Services\SaleService;
 use App\Services\StockAlerts;
-use App\Services\StoreCarts;
 use App\Services\StoreAddresses;
+use App\Services\StoreCarts;
 use App\Services\StoreCustomers;
 use App\Services\StoreFavorites;
-use App\Services\LfeenPay;
 use App\Services\StorePayments;
+use App\Services\StorePopups;
 use App\Services\Tax;
+use App\Shipping\Carriers;
+use App\Shipping\PlatformTorod;
 use App\Support\Addons;
 use App\Support\Barcode;
 use App\Support\Currency;
 use App\Support\GoogleMaps;
+use App\Support\RichText;
 use App\Support\SalesPolicy;
 use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
@@ -41,6 +47,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -208,9 +215,9 @@ class StorefrontController extends Controller
             'branches' => $store->pickup && $variants->contains(fn ($p) => $p['stock'] !== null) ? $store->pickupBranches($variants->where('stock', '!==', null)->pluck('id')->all()) : [],
             // المشابهة: القسم نفسه أولًا، ثم ما يشاركه أقرب أب (TAS-2798)
             // التقييمات (TAS-2843): الملخص وأول صفحة، وnull حين أوقفها التاجر
-            'reviews' => \App\Services\ProductReviews::on($store) ? \App\Services\ProductReviews::summary($source->id) + ['rows' => \App\Services\ProductReviews::page($source->id)] : null,
+            'reviews' => ProductReviews::on($store) ? ProductReviews::summary($source->id) + ['rows' => ProductReviews::page($source->id)] : null,
             // المبيعات وآخر شراء ونقاط الولاء والتقسيط (TAS-2842)
-            'proof' => \App\Services\ProductProof::for($store, $variants->pluck('id')->all()),
+            'proof' => ProductProof::for($store, $variants->pluck('id')->all()),
             'lightbox' => true,
             'similar' => $tiles->reject(fn ($t) => $t['key'] === $key)->map(fn ($t) => $t + ['rank' => $this->sharedDepth($selected['cats'], $t['cats'])])
                 ->where('rank', '>', 0)->sortByDesc('rank')->take(8)->values(),
@@ -232,17 +239,17 @@ class StorefrontController extends Controller
             'name' => $source->label(),
             'brand' => $head->brand?->name,
             'url' => StoreDomain::route('store.product', [$store->slug, $source->public_id]),
-            'desc' => $desc === '' ? null : \Illuminate\Support\Str::limit(\App\Support\RichText::plain($desc), 280),
+            'desc' => $desc === '' ? null : Str::limit(RichText::plain($desc), 280),
             'selected' => $selected['id'],
             'variants' => $variants->map(fn ($p) => ['id' => $p['id'], 'pid' => $p['pid'], 'label' => $p['variant'] ?: $p['name'], 'price' => $p['price'], 'offer' => $p['offer'], 'stock' => $p['stock']])->values(),
             'images' => $variants->mapWithKeys(fn ($p) => [$p['id'] => array_slice($models[$p['id']]->galleryUrls() ?: $source->galleryUrls(), 0, 8)]),
             'groups' => $models->map(fn (Product $m) => $this->optionGroups($store, $m)),
             // عناصر صفحة المنتج نفسها (TAS-2842): المعرض، والمبيعات وآخر شراء، والولاء، والتقسيط، والتقييم، والمعرّف للمفضلة والمشاركة
             'pid' => $source->public_id,
-            'proof_html' => view('store.product-proof', ['proof' => $proof = \App\Services\ProductProof::for($store, $variants->pluck('id')->all()),
+            'proof_html' => view('store.product-proof', ['proof' => $proof = ProductProof::for($store, $variants->pluck('id')->all()),
                 'price' => $selected['offer']['price'] ?? $selected['price'], 'cur' => Currency::symbol($store->establishment->currency)])->render(),
             'zoom' => $proof['design']['zoom'], 'lightbox' => $proof['design']['lightbox'], 'stock_status' => $proof['design']['stock'],
-            'rating' => $proof['design']['float_rating'] && \App\Services\ProductReviews::on($store) && $source->rating_count ? ['avg' => round((float) $source->rating_avg, 1), 'count' => (int) $source->rating_count, 'url' => StoreDomain::route('store.product', [$store->slug, $source->public_id]).'#reviews'] : null,
+            'rating' => $proof['design']['float_rating'] && ProductReviews::on($store) && $source->rating_count ? ['avg' => round((float) $source->rating_avg, 1), 'count' => (int) $source->rating_count, 'url' => StoreDomain::route('store.product', [$store->slug, $source->public_id]).'#reviews'] : null,
         ]);
     }
 
@@ -322,7 +329,7 @@ class StorefrontController extends Controller
     {
         $store = $this->store($slug);
         $data = $request->validate(['popup' => ['required', 'string', 'regex:/^[a-z0-9]{8}$/'], 'phone' => ['required', 'string', 'max:20']], ['phone.required' => __('اكتب رقم جوالك.')]);
-        [, $already] = \App\Services\StorePopups::subscribe($store, $data['popup'], $data['phone'], StoreCustomers::current($store->establishment_id), $request->ip());
+        [, $already] = StorePopups::subscribe($store, $data['popup'], $data['phone'], StoreCustomers::current($store->establishment_id), $request->ip());
 
         return response()->json(['ok' => true, 'already' => $already]);
     }
@@ -346,7 +353,7 @@ class StorefrontController extends Controller
     public function restoreCart(string $slug, string $token): View|RedirectResponse
     {
         $store = $this->store($slug);
-        $cart = \App\Models\StoreCart::where('online_store_id', $store->id)->where('token', $token)->first();
+        $cart = StoreCart::where('online_store_id', $store->id)->where('token', $token)->first();
         if (! $cart || $cart->online_order_id) {
             return redirect(StoreDomain::route('store.cart', $store->slug));
         }
@@ -382,7 +389,7 @@ class StorefrontController extends Controller
         if (! $customer && StoreCustomers::required($store)) {
             return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'checkout']));
         }
-        $last = $customer ? OnlineOrder::where('party_id', $customer->id)->where('online_store_id', $store->id)->where('fulfilment', 'delivery')->latest('id')->first(['address', 'zone_id', 'lat', 'lng', 'city', 'shipping_carrier_id']) : null;
+        $last = $customer ? OnlineOrder::where('party_id', $customer->id)->where('online_store_id', $store->id)->where('fulfilment', 'delivery')->latest('id')->first(['address', 'zone_id', 'lat', 'lng', 'city', 'shipping_carrier_id', 'courier_id']) : null;
 
         return view('store.checkout', $this->shared($store, $this->catalog($store)) + [
             'hasCodes' => Addons::storeOn($store, 'store_coupons') && Promotion::where('establishment_id', $store->establishment_id)->where('is_active', true)->whereNotNull('code')->exists(),
@@ -541,7 +548,8 @@ class StorefrontController extends Controller
     public function quote(Request $request, string $slug, SaleService $sales): JsonResponse
     {
         $store = $this->store($slug);
-        $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], ...self::LINE_RULES, 'fulfilment' => ['nullable', 'in:pickup,delivery,digital'], 'zone_id' => ['nullable', 'integer'], 'carrier_id' => ['nullable', 'integer'], 'promo_code' => ['nullable', 'string', 'max:40']]);
+        $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], ...self::LINE_RULES, 'fulfilment' => ['nullable', 'in:pickup,delivery,digital'], 'zone_id' => ['nullable', 'integer'], 'carrier_id' => ['nullable', 'integer'], 'promo_code' => ['nullable', 'string', 'max:40'],
+            'city' => ['nullable', 'string', 'max:80'], 'courier_id' => ['nullable', 'string', 'max:20'], 'payment' => ['nullable', 'string', 'max:20']]);
         if (! Addons::storeOn($store, 'store_coupons')) {
             unset($data['promo_code']);
         }
@@ -566,6 +574,20 @@ class StorefrontController extends Controller
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
         $pieces = array_sum(array_map(fn ($i) => (float) $i['quantity'], $items));
         $fee = $fulfilment === 'delivery' && ! ($zoned && ! $zone) ? ($carrier ? $carrier->rateFor($subtotal, $carrier->weightFor($pieces)) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
+        // شحن سبيل (TAS-2858): شركات الشحن الفعلية بأسعارها لمدينة العميل ووزن السلة، والدفع عند الاستلام قد يضيف رسومًا
+        $couriers = [];
+        if ($fulfilment === 'delivery') {
+            $cod = ! in_array($data['payment'] ?? 'on_delivery', [...array_keys(StorePayments::METHODS), 'lfeen_pay'], true);
+            foreach ($store->carriers() as $c) {
+                if (Carriers::live($c)) {
+                    $couriers[$c->id] = PlatformTorod::quote($c, $data['city'] ?? null, $pieces, $subtotal, $cod);
+                }
+            }
+        }
+        $courier = $carrier && isset($couriers[$carrier->id]) ? collect($couriers[$carrier->id]['options'])->firstWhere('id', (string) ($data['courier_id'] ?? '')) : null;
+        if ($carrier && isset($couriers[$carrier->id])) {
+            $fee = (float) ($courier['fee'] ?? 0);
+        }
         $feeLine = $fee > 0 ? $sales->priceLines($store->establishment, [['product_id' => OnlineOrderService::deliveryProduct($store->establishment_id)->id, 'quantity' => 1, 'price' => $fee]], (int) $store->branch_id)[0] : null;
         $feeTotal = $feeLine ? $feeLine['line_total'] : 0.0;
 
@@ -581,6 +603,8 @@ class StorefrontController extends Controller
             // فروع الاستلام والمتاح فيها من أصناف السلة المخزنية (نافذة «تغيير» فرع الاستلام)
             'pickup' => $store->pickup ? $store->pickupBranches(collect($lines)->filter(fn ($l) => $l['product']->isStocked())->pluck('product_id')->unique()->values()->all()) : [],
             'zone_required' => $zoned && ! $zone,
+            'couriers' => (object) $couriers,
+            'courier_required' => $carrier && isset($couriers[$carrier->id]) && ! $courier,
             'code' => filled($data['promo_code'] ?? null) ? ['ok' => ! $codeError, 'message' => $codeError ?? __('تم تطبيق «:name».', ['name' => $promo->name])] : null,
         ]);
     }
@@ -606,6 +630,7 @@ class StorefrontController extends Controller
             'address' => ['nullable', 'string', 'max:500'],
             'zone_id' => ['nullable', 'integer'],
             'carrier_id' => ['nullable', 'integer'],
+            'courier_id' => ['nullable', 'string', 'max:20'],
             'city' => ['nullable', 'string', 'max:80'],
             'lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:lng'],
             'lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:lat'],

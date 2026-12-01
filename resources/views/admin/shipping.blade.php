@@ -1,0 +1,112 @@
+@php
+    $f = fn ($v) => number_format((float) $v, 2);
+    $partners = $settings['partners'] ?? [];
+    $tz = config('app.display_timezone', 'Asia/Riyadh');
+@endphp
+<x-layouts.admin title="شحن سبيل" subtitle="حساب طرود للمنصة: يفعّل المتجر الشحن بضغطة دون مفاتيح، ويرى العميل شركات الشحن الفعلية بأسعارها، وتُخصم تكلفة كل شحنة من محفظة مدفوعات المتجر.">
+    <div class="grid gap-5 lg:grid-cols-3">
+        <form method="POST" action="{{ route('admin.shipping.update') }}" class="card space-y-4 lg:col-span-2" data-torod-account>
+            @csrf @method('PUT')
+            <h2 class="font-bold">حساب طرود للمنصة</h2>
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <label class="label" for="t-id">معرّف العميل (Client ID)</label>
+                    <input id="t-id" name="client_id" class="input font-mono" dir="ltr" autocomplete="off" @required(! $hasKeys) placeholder="{{ $hasKeys ? '•••••••• محفوظ' : '' }}">
+                    @error('client_id')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                </div>
+                <div>
+                    <label class="label" for="t-secret">المفتاح السري (Client Secret)</label>
+                    <input id="t-secret" name="client_secret" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" @required(! $hasKeys) placeholder="{{ $hasKeys ? '•••••••• محفوظ' : '' }}">
+                    @error('client_secret')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                </div>
+            </div>
+            <div class="flex flex-wrap gap-5 text-sm">
+                <label class="flex items-center gap-2"><input type="checkbox" name="test_mode" value="1" @checked($settings['test_mode'] ?? true)> بيئة التجربة (demo.stage.torod.co)</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="active" value="1" @checked($settings['active'] ?? true)> متاح للمتاجر</label>
+            </div>
+            <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
+                <li>من لوحة طرود: الإعدادات ← API. المفاتيح تُحفظ مشفّرة ولا تُعرض بعد الحفظ، والحقل الفارغ يُبقي المحفوظ.</li>
+                <li>عنوان استلام كل فرع يُسجَّل في حساب المنصة لدى طرود تلقائيًا أول مرة، وشركات الشحن المفعّلة في حساب المنصة هي التي تظهر للعملاء.</li>
+                <li>ربط كل التجار بحساب المنصة رسميًا يحتاج اتفاقًا تجاريًا مع طرود (حساب منصة)، ويمكن التجربة الآن بحساب التجربة.</li>
+            </ul>
+            <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+                @if ($hasKeys)<button form="t-check" class="btn btn-ghost">{{ $partners ? 'تحديث قائمة الشركات' : 'فحص الربط' }}</button>@endif
+                <button class="btn btn-primary">حفظ</button>
+            </div>
+        </form>
+        <form id="t-check" method="POST" action="{{ route('admin.shipping.check') }}" class="hidden">@csrf</form>
+
+        <div class="space-y-5">
+            <div class="card">
+                <h2 class="font-bold">الحالة</h2>
+                <dl class="mt-3 space-y-2 text-sm">
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">شحن سبيل</dt><dd><span class="badge {{ $enabled ? 'badge-good' : 'badge-warn' }}">{{ $enabled ? 'متاح للمتاجر' : ($hasKeys ? 'موقوف' : 'بلا مفاتيح') }}</span>@if ($enabled && ($settings['test_mode'] ?? true)) <span class="badge badge-warn">تجربة</span>@endif</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">متاجر فعّلته</dt><dd class="font-bold tabular-nums">{{ $stores->count() }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">شحنات هذا الشهر</dt><dd class="font-bold tabular-nums">{{ $month['count'] }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">تكلفتها على المتاجر</dt><dd class="font-bold tabular-nums"><bdi>{{ $f($month['cost']) }}</bdi> <x-sar /></dd></div>
+                    @if (! empty($settings['checked_at']))<div class="flex justify-between gap-3"><dt class="text-slate-500">آخر فحص</dt><dd><bdi dir="ltr">{{ \Illuminate\Support\Carbon::parse($settings['checked_at'])->timezone($tz)->format('Y-m-d H:i') }}</bdi></dd></div>@endif
+                </dl>
+            </div>
+            <div class="card">
+                <h2 class="font-bold">رابط تحديث الحالة (Webhook)</h2>
+                <input class="input mt-2 font-mono text-xs" dir="ltr" readonly value="{{ $webhook }}" onclick="this.select()">
+                <p class="mt-1 text-xs leading-5 text-slate-500">ضعه في لوحة حساب المنصة لدى طرود لتصل حالة الشحنات فورًا، إضافة إلى التحديث كل ساعة.</p>
+            </div>
+        </div>
+    </div>
+
+    <section class="card mt-5" data-platform-partners>
+        <div class="mb-3 flex items-center gap-2"><h2 class="font-bold">شركات الشحن في حساب المنصة</h2>@if ($partners)<span class="badge">{{ count($partners) }}</span>@endif</div>
+        @if ($partners)
+            <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                @foreach ($partners as $p)
+                    <li class="flex items-center gap-3 rounded-xl border border-slate-200 p-2.5 dark:border-slate-800">
+                        <span class="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700"><span class="text-xs font-bold uppercase text-slate-500" aria-hidden="true">{{ mb_substr($p['name'], 0, 2) }}</span>@if ($p['logo'])<img src="{{ $p['logo'] }}" alt="" class="absolute inset-0 size-full bg-white object-contain p-1" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">@endif</span>
+                        <span class="min-w-0"><span class="block truncate text-sm font-semibold">{{ $p['name_ar'] ?: $p['name'] }}</span>@if ($p['eta_ar'] ?: $p['eta'])<span class="block truncate text-xs text-slate-500">{{ $p['eta_ar'] ?: $p['eta'] }}</span>@endif</span>
+                    </li>
+                @endforeach
+            </ul>
+        @else
+            <p class="text-sm text-slate-500">احفظ مفاتيح حساب المنصة ثم اضغط «فحص الربط» لتظهر هنا شركات الشحن المتاحة.</p>
+        @endif
+    </section>
+
+    <section class="card mt-5 overflow-x-auto p-0" data-platform-shipments>
+        <h2 class="p-4 pb-2 font-bold">آخر الشحنات على حساب المنصة</h2>
+        <table class="table">
+            <thead><tr><th>التاريخ</th><th>المتجر</th><th>الطلب</th><th>البيان</th><th class="text-end">المبلغ على المتجر</th></tr></thead>
+            <tbody>
+            @forelse ($entries as $e)
+                <tr class="whitespace-nowrap">
+                    <td><bdi dir="ltr">{{ $e->created_at->timezone($tz)->format('Y-m-d H:i') }}</bdi></td>
+                    <td>{{ $e->order?->store?->name ?? '—' }}</td>
+                    <td><bdi dir="ltr">{{ $e->order?->number ?? '—' }}</bdi>@if ($e->order?->carrier_name)<div class="text-xs text-slate-500">{{ $e->order->carrier_name }}</div>@endif</td>
+                    <td class="text-sm">{{ \App\Models\StoreWalletEntry::KINDS[$e->kind] ?? $e->kind }}<div class="text-xs text-slate-500">{{ $e->description }}</div></td>
+                    <td class="text-end font-semibold tabular-nums"><bdi dir="ltr">{{ $f(-$e->amount) }}</bdi></td>
+                </tr>
+            @empty
+                <x-empty-row cols="5" compact>لا توجد شحنات بعد.</x-empty-row>
+            @endforelse
+            </tbody>
+        </table>
+    </section>
+
+    <section class="card mt-5 overflow-x-auto p-0" data-platform-stores>
+        <h2 class="p-4 pb-2 font-bold">المتاجر التي فعّلت شحن سبيل</h2>
+        <table class="table">
+            <thead><tr><th>المتجر</th><th>هامش المتجر</th><th>مجاني فوق</th><th>الحالة</th></tr></thead>
+            <tbody>
+            @forelse ($stores as $c)
+                <tr class="whitespace-nowrap">
+                    <td class="font-semibold">{{ $c->store?->name ?? '—' }}</td>
+                    <td class="tabular-nums"><bdi dir="ltr">{{ $f($c->settings['margin'] ?? 0) }}</bdi></td>
+                    <td class="tabular-nums">{{ $c->free_over !== null ? $f($c->free_over) : '—' }}</td>
+                    <td><span class="badge {{ $c->is_active ? 'badge-good' : '' }}">{{ $c->is_active ? 'مفعّل' : 'متوقف' }}</span></td>
+                </tr>
+            @empty
+                <x-empty-row cols="4" compact>لم يفعّله متجر بعد.</x-empty-row>
+            @endforelse
+            </tbody>
+        </table>
+    </section>
+</x-layouts.admin>

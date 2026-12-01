@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
@@ -275,7 +276,9 @@ class StorePayments
 
         return [
             'orderNumber' => $order->number, 'storeName' => $store->title(), 'amount' => round((float) $p->amount, 2), 'currencyCode' => $p->currency,
-            'method' => $p->method, 'methodLabel' => $p->method === 'applepay' ? 'Apple Pay' : __(OnlinePayment::METHODS[$p->method] ?? self::METHODS[$p->method][0] ?? $p->method), 'provider' => match ($p->provider) { 'hyperpay' => 'HyperPay', 'tabby' => 'Tabby', 'tamara' => 'Tamara', default => $p->provider },
+            'method' => $p->method, 'methodLabel' => $p->method === 'applepay' ? 'Apple Pay' : __(OnlinePayment::METHODS[$p->method] ?? self::METHODS[$p->method][0] ?? $p->method), 'provider' => match ($p->provider) {
+                'hyperpay' => 'HyperPay', 'tabby' => 'Tabby', 'tamara' => 'Tamara', default => $p->provider
+            },
             'hyperPayBrands' => $p->provider === 'hyperpay' ? (HyperPay::BRANDS[$p->method] ?? 'VISA MASTER') : null,
             'status' => $status, 'canPay' => $reason === null, 'expiresAtUtc' => $p->link_expires_at?->utc()->toIso8601ZuluString(),
             'requiredPayerFields' => [], 'applePay' => $applePay, 'unavailableReasonCode' => $reason, 'unavailableReason' => $reason ? $messages[$reason] : null,
@@ -566,7 +569,7 @@ class StorePayments
     /** حساب استلام التسويات للمنشأة (حساب بنكي فيه IBAN) */
     public static function payoutAccount(int $estId): ?FinancialAccount
     {
-        $id = \App\Models\Establishment::find($estId)?->settings['store_payout_account_id'] ?? null;
+        $id = Establishment::find($estId)?->settings['store_payout_account_id'] ?? null;
 
         return $id ? FinancialAccount::where('establishment_id', $estId)->where('type', 'bank')->where('is_active', true)->find($id) : null;
     }
@@ -596,7 +599,7 @@ class StorePayments
                 $payout = StorePayout::create([
                     'establishment_id' => $id, 'number' => 'PO-'.now()->format('ymd').'-'.str_pad((string) (StorePayout::where('establishment_id', $id)->count() + 1), 3, '0', STR_PAD_LEFT),
                     'period_from' => $entries->min('created_at'), 'period_to' => now()->toDateString(),
-                    'gross' => $sum(['payment']), 'fees' => -$sum(['fee', 'fee_refund']), 'refunds' => -$sum(['refund']), 'net' => $net,
+                    'gross' => $sum(['payment']), 'fees' => -$sum(['fee', 'fee_refund']), 'shipping' => -$sum(['shipping', 'ship_void']), 'refunds' => -$sum(['refund']), 'net' => $net,
                     'iban' => $account->iban, 'bank_name' => $account->bank_name, 'holder' => $account->name,
                 ]);
                 StoreWalletEntry::whereKey($entries->pluck('id'))->update(['store_payout_id' => $payout->id]);
@@ -630,7 +633,7 @@ class StorePayments
             if ($owner && $bank) {
                 $wallet = FinancialAccount::firstOrCreate(['establishment_id' => $p->establishment_id, 'system_key' => 'store_wallet'], ['type' => 'wallet', 'name' => 'محفظة مدفوعات المتجر الإلكتروني', 'is_active' => true, 'all_branches' => true]);
                 $transfer = app(AccountTransferService::class)->create([
-                    'from_account_id' => $wallet->id, 'to_account_id' => $bank->id, 'amount' => (float) $p->net, 'fee' => (float) $p->fees,
+                    'from_account_id' => $wallet->id, 'to_account_id' => $bank->id, 'amount' => (float) $p->net, 'fee' => round((float) $p->fees + (float) $p->shipping, 2),
                     'reference' => Str::limit($reference, 60, ''), 'notes' => 'تسوية مدفوعات المتجر الإلكتروني '.$p->number,
                 ], $owner, true);
             }

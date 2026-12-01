@@ -140,6 +140,11 @@
                             <div class="grid gap-2" role="radiogroup" aria-label="{{ __('طريقة التوصيل') }}">
                                 @if ($ownDelivery)<label class="ff co-option co-carrier flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm"><input type="radio" name="carrier_id" value="" class="sr-only" @checked(! $last?->shipping_carrier_id)><span class="co-radio" aria-hidden="true"></span><span class="co-carrier-logo grid h-11 w-14 shrink-0 place-items-center rounded-lg bg-slate-100 dark:bg-slate-800">{!! $ic($I['truck'], 'h-6 w-6') !!}</span><span class="min-w-0 flex-1"><b class="block" data-carrier-name>{{ __('مندوب المتجر') }}</b><span class="text-xs text-slate-500">{{ __('توصيل مباشر من :store', ['store' => $store->title()]) }}</span></span><span class="co-price text-end text-sm font-semibold tabular-nums" data-fee="">{{ $zones->isNotEmpty() ? $deliveryFrom : ((float) $store->delivery_fee ? $f($store->delivery_fee).' '.$cur : __('مجاني')) }}</span></label>@endif
                                 @foreach ($carriers as $c)
+                                    @if (\App\Shipping\Carriers::live($c))
+                                    {{-- شحن سبيل (TAS-2858): شركات الشحن الفعلية بأسعارها لمدينة العنوان المختار، يملؤها السكربت من حساب السلة --}}
+                                    <div class="co-live grid gap-2" data-live="{{ $c->id }}"><p class="rounded-xl border border-dashed border-slate-300 p-3 text-sm text-slate-500 dark:border-slate-700">{{ __('أضف عنوان التوصيل لعرض شركات الشحن وأسعارها.') }}</p></div>
+                                    @continue
+                                    @endif
                                     <label class="ff co-option co-carrier flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm" data-carrier="{{ $c->code }}"><input type="radio" name="carrier_id" value="{{ $c->id }}" class="sr-only" @checked($last?->shipping_carrier_id === $c->id || (! $ownDelivery && $loop->first && ! $last?->shipping_carrier_id))><span class="co-radio" aria-hidden="true"></span>
                                         <span class="co-carrier-logo grid h-11 w-14 shrink-0 place-items-center rounded-lg bg-slate-100 px-1 text-center text-[11px] font-extrabold uppercase leading-tight tracking-tight dark:bg-slate-800" dir="ltr">{{ ['smsa' => 'SMSA', 'aramex' => 'aramex', 'spl' => 'SPL', 'jt' => 'J&T', 'test' => 'TEST'][$c->code] ?? mb_substr($c->displayName(), 0, 6) }}</span>
                                         <span class="min-w-0 flex-1"><b class="block" data-carrier-name>{{ $c->displayName() }}</b><span class="text-xs text-slate-500">{{ $c->eta ? __('التوصيل خلال :eta', ['eta' => $c->eta]) : __('شحن إلى عنوانك') }}</span></span>
@@ -279,6 +284,24 @@ const CO = (() => {
         if (cod && other) { cod.closest('label')?.classList.add('hidden'); if (cod.checked) other.checked = true; }
     }
     const carrier = () => fulfilment() === 'delivery' ? (document.querySelector('[name=carrier_id]:checked')?.value || '') : '';
+    // شحن سبيل: الشركة الفعلية المختارة (رقمها لدى طرود)
+    const courier = () => carrier() ? (document.querySelector('[name=carrier_id]:checked')?.dataset.courier || '') : '';
+    let courierPick = {{ Illuminate\Support\Js::from($last?->courier_id) }};
+    function liveCarriers() {
+        Object.entries(quote?.couriers || {}).forEach(([cid, q]) => {
+            const box = document.querySelector(`[data-live="${cid}"]`); if (!box) return;
+            const sig = JSON.stringify(q); if (box.dataset.sig === sig) return; box.dataset.sig = sig;
+            const cur = document.querySelector('[name=carrier_id]:checked')?.dataset.courier || courierPick;
+            if (!q.options.length) { box.innerHTML = `<p class="rounded-xl border border-dashed border-slate-300 p-3 text-sm text-slate-500 dark:border-slate-700" data-live-msg>${esc(q.error || __('أضف عنوان التوصيل لعرض شركات الشحن وأسعارها.'))}</p>`; return; }
+            box.innerHTML = q.options.map(o => `<label class="ff co-option co-carrier flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm"><input type="radio" name="carrier_id" value="${esc(cid)}" data-courier="${esc(o.id)}" class="sr-only" ${o.id === cur ? 'checked' : ''}><span class="co-radio" aria-hidden="true"></span>
+                <span class="co-carrier-logo relative grid h-11 w-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-white px-1 text-center text-[11px] font-extrabold leading-tight ring-1 ring-slate-200 dark:ring-slate-700" dir="auto"><span class="text-xs uppercase text-slate-500" aria-hidden="true">${esc([...o.name].slice(0, 2).join(''))}</span>${o.logo ? `<img src="${esc(o.logo)}" alt="" class="absolute inset-0 h-full w-full bg-white object-contain p-1" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>
+                <span class="min-w-0 flex-1"><b class="block" data-carrier-name>${esc(o.name)}</b><span class="text-xs text-slate-500">${o.eta ? esc(__('التوصيل خلال :eta').replace(':eta', o.eta)) : esc(__('شحن إلى عنوانك'))}</span></span>
+                <span class="co-price text-end text-sm font-semibold tabular-nums">${o.fee > 0 ? money(o.fee) + ' ' + esc(CUR) : `<span class="rounded-md bg-emerald-600 px-2 py-0.5 text-xs text-white">${__('مجاني')}</span>`}</span></label>`).join('');
+            box.querySelectorAll('input').forEach(r => r.addEventListener('change', () => { courierPick = r.dataset.courier; syncFulfilment(); refresh(); }));
+            // بلا اختيار سابق ولا مندوب للمتجر: الأرخص مختار
+            if (!document.querySelector('[name=carrier_id]:checked') && !document.querySelector('[name=carrier_id][value=""]')) { const first = box.querySelector('input'); first.checked = true; courierPick = first.dataset.courier; syncFulfilment(); refresh(); }
+        });
+    }
 
     // أسطر الملخص: الصورة والاسم والخيارات، وتعديل الكمية أو الحذف
     function lineHtml(r, p, l) {
@@ -314,6 +337,7 @@ const CO = (() => {
         $('tDelRow').classList.toggle('hidden', !del); $('tDelRow').classList.toggle('flex', del);
         $('tDel').textContent = needZone ? __('اختر المنطقة') : quote && quote.delivery > 0 ? money(quote.delivery) : __('مجاني');
         // سعر كل شركة شحن: المجاني يظهر بجانب السعر الأصلي مشطوبًا
+        liveCarriers();
         (quote?.carriers || []).forEach(c => { const el = document.querySelector(`[data-fee="${c.id}"]`); if (el) el.innerHTML = c.fee > 0 ? money(c.fee) + ' ' + esc(CUR) : (c.base > 0 ? `<s class="me-1 text-xs font-normal text-slate-400">${money(c.base)}</s>` : '') + `<span class="rounded-md bg-emerald-600 px-2 py-0.5 text-xs text-white">${__('مجاني')}</span>`; });
         const hints = [];
         if (quote && quote.min_order > sub) hints.push(__('أقل طلب :min — أضف :amount').replace(':min', money(quote.min_order) + ' ' + CUR).replace(':amount', money(quote.min_order - sub)));
@@ -332,7 +356,8 @@ const CO = (() => {
         if (!Object.keys(c).length) return;
         timer = setTimeout(async () => {
             const res = await fetch({{ Illuminate\Support\Js::from(route('store.quote', $store->slug, false)) }}, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf()},
-                body: JSON.stringify({fulfilment: fulfilment(), zone_id: $('c-zone')?.value || null, carrier_id: carrier() || null, promo_code: promo, items: Cart.items()})}).catch(() => null);
+                body: JSON.stringify({fulfilment: fulfilment(), zone_id: $('c-zone')?.value || null, carrier_id: carrier() || null, courier_id: courier() || null, city: addrs.find(x => x.id === pick)?.city || null,
+                    payment: document.querySelector('[name=payment]:checked')?.value || null, promo_code: promo, items: Cart.items()})}).catch(() => null);
             if (res?.ok) { quote = await res.json(); render(); }
         }, 200);
     }
@@ -375,6 +400,7 @@ const CO = (() => {
     }
     // منطقة التوصيل حسب العنوان المختار: المنطقة التي تذكر الحي أو المدينة في اسمها أو أحيائها
     function autoZone() {
+        if (document.querySelector('[data-live]')) refresh(); // أسعار شركات الشحن لمدينة العنوان
         const a = addrs.find(x => x.id === pick), sel = $('c-zone');
         if (!a || !sel) return;
         const norm = t => String(t || '').replace(/^حي\s+/, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').trim().toLowerCase();
@@ -408,6 +434,7 @@ const CO = (() => {
             if (fulfilment() === 'delivery') {
                 if (!addrs.find(x => x.id === pick)) return __('أضف عنوان التوصيل.');
                 if ($('shipBox') && !document.querySelector('[name=carrier_id]:checked')) return __('اختر طريقة التوصيل.');
+                if (quote?.courier_required) return __('اختر شركة الشحن.');
                 if (quote?.zone_required || ($('c-zone')?.required && !$('c-zone').value)) return __('اختر منطقة التوصيل.');
             } else if (pk && !pk.ok && !document.querySelector('#pickupRow [name=split]')?.checked) return __('فرع الاستلام لا يغطي طلبك كله: اختر فرعًا آخر، أو وافق على تجهيز طلبك من أكثر من فرع.');
             if (GIFT && !$('giftBox').classList.contains('hidden') && !$('g-name').value.trim()) return __('اكتب اسم مستلم الهدية.');
@@ -479,7 +506,7 @@ const CO = (() => {
     document.querySelectorAll('[name=fulfilment]').forEach(r => r.addEventListener('change', () => { syncFulfilment(); refresh(); }));
     // الدفع الإلكتروني: الزر يصير «الانتقال إلى الدفع» (TAS-2771)
     const sendLabel = () => ({on_delivery: __('تأكيد الطلب'), lfeen_pay: __('أنشئ رابط الدفع')})[document.querySelector('[name=payment]:checked')?.value] || __('الانتقال إلى الدفع');
-    document.querySelectorAll('[name=payment]').forEach(r => r.addEventListener('change', () => { $('sendBtn').textContent = sendLabel(); steps(); }));
+    document.querySelectorAll('[name=payment]').forEach(r => r.addEventListener('change', () => { $('sendBtn').textContent = sendLabel(); steps(); if (document.querySelector('[data-live]')) refresh(); }));
     $('sendBtn').textContent = sendLabel();
     $('c-zone')?.addEventListener('change', () => { zoneInfo(); refresh(); });
     document.querySelectorAll('[name=carrier_id]').forEach(r => r.addEventListener('change', () => { syncFulfilment(); refresh(); }));
@@ -502,6 +529,7 @@ const CO = (() => {
         if (DIGITAL) body.fulfilment = 'digital';
         delete body.address_pick; delete body.split;
         if (!body.carrier_id) delete body.carrier_id; else delete body.zone_id;
+        if (courier()) body.courier_id = courier();
         if (body.fulfilment === 'delivery') {
             const a = addrs.find(x => x.id === pick);
             if (LOGGED) body.address_id = a.id; else body.addr = Object.fromEntries(['label', 'short_address', 'region', 'city', 'district', 'street', 'building', 'additional_number', 'postal_code', 'details', 'lat', 'lng'].map(k => [k, a[k] ?? null]));

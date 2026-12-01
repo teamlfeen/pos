@@ -2,8 +2,10 @@
 
 namespace App\Shipping;
 
+use App\Models\Branch;
 use App\Models\OnlineOrder;
 use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -21,25 +23,42 @@ class Torod extends Carrier
 
     public const TYPES = ['normal' => 'عادي', 'cold' => 'مبرّد', 'quick' => 'سريع'];
 
-    private function base(): string
+    /** بيئة التجربة لدى طرود: من إعداد الشركة (وفي شحن سبيل من حساب المنصة) */
+    protected function testMode(): bool
     {
-        return rtrim(config($this->carrier->test_mode ? 'services.torod.sandbox' : 'services.torod.url'), '/');
+        return (bool) $this->carrier->test_mode;
     }
 
-    private function setting(string $key, mixed $default = null): mixed
+    /** مفتاح الحساب في التخزين المؤقت للرمز */
+    protected function account(): string
+    {
+        return 'c'.$this->carrier->id;
+    }
+
+    protected function missingKeys(): string
+    {
+        return __('أدخل معرّف العميل والمفتاح السري لحساب طرود في إعداد الشركة.');
+    }
+
+    private function base(): string
+    {
+        return rtrim(config($this->testMode() ? 'services.torod.sandbox' : 'services.torod.url'), '/');
+    }
+
+    protected function setting(string $key, mixed $default = null): mixed
     {
         return $this->carrier->settings[$key] ?? $default;
     }
 
-    private function tokenKey(): string
+    protected function tokenKey(): string
     {
-        return 'torod:token:'.$this->carrier->id.':'.md5($this->cred('client_id').'|'.(int) $this->carrier->test_mode);
+        return 'torod:token:'.$this->account().':'.md5($this->cred('client_id').'|'.(int) $this->testMode());
     }
 
-    private function token(): string
+    protected function token(): string
     {
         if (! $this->cred('client_id') || ! $this->cred('client_secret')) {
-            throw new ShippingException(__('أدخل معرّف العميل والمفتاح السري لحساب طرود في إعداد الشركة.'));
+            throw new ShippingException($this->missingKeys());
         }
 
         return Cache::remember($this->tokenKey(), now()->addHours(23), function () {
@@ -84,7 +103,7 @@ class Torod extends Carrier
     /** مدن طرود في السعودية: [cities_id => [ar, en]]، مخزّنة أسبوعًا لكل بيئة */
     public function cities(): array
     {
-        return Cache::remember('torod:cities:'.(int) $this->carrier->test_mode, now()->addWeek(), function () {
+        return Cache::remember('torod:cities:'.(int) $this->testMode(), now()->addWeek(), function () {
             $out = [];
             foreach ($this->call('get', 'regions', ['country_id' => 1])['data'] ?? [] as $r) {
                 for ($page = 1; $page <= 20; $page++) {
@@ -144,7 +163,12 @@ class Torod extends Carrier
 
     private function email(OnlineOrder $order): string
     {
-        return (string) (User::where('establishment_id', $order->establishment_id)->whereNotNull('email')->orderBy('id')->value('email')
+        return $this->emailFor($order->establishment_id);
+    }
+
+    private function emailFor(int $establishmentId): string
+    {
+        return (string) (User::where('establishment_id', $establishmentId)->whereNotNull('email')->orderBy('id')->value('email')
             ?: 'orders@'.(parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'example.com'));
     }
 
@@ -152,16 +176,26 @@ class Torod extends Carrier
     public function warehouse(OnlineOrder $order): string
     {
         $order->loadMissing('branch');
-        $env = $this->carrier->test_mode ? 'test' : 'live';
+
+        return $this->warehouseFor($order->branch);
+    }
+
+    /** عنوان الاستلام لفرع (إتمام الطلب يسعّر من فرع المتجر قبل وجود الطلب) */
+    public function warehouseFor(Branch $b): string
+    {
+        $env = $this->testMode() ? 'test' : 'live';
         $saved = $this->setting('warehouses', []);
-        if ($code = $saved[$env][$order->branch_id] ?? null) {
+        if ($code = $saved[$env][$b->id] ?? null) {
             return $code;
         }
-        $from = $this->shipper($order);
-        $code = 'sb'.$order->branch->public_id;
-        $b = $order->branch;
+        $b->loadMissing('establishment');
+        $a = $b->sellerAddress();
+        $store = $this->carrier->store;
+        $from = ['name' => $b->establishment->displayName(), 'phone' => (string) ($store?->phone ?: ($b->phone ?: $b->establishment->phone)),
+            'city' => (string) ($a['city'] ?? ''), 'address' => Branch::addressLine($a)];
+        $code = 'sb'.$b->public_id;
         $body = ['warehouse_name' => mb_substr($from['name'].' — '.$b->name, 0, 90), 'warehouse' => $code, 'contact_name' => mb_substr($from['name'], 0, 90),
-            'phone_number' => self::phone($from['phone']), 'email' => $this->email($order)]
+            'phone_number' => self::phone($from['phone']), 'email' => $this->emailFor($b->establishment_id)]
             + ($b->lat && $b->lng ? ['type' => 'latlong', 'latitude' => $b->lat, 'longitude' => $b->lng]
                 : ['type' => 'address', 'locate_address' => trim($from['address'].'، '.$from['city'].'، السعودية', '، ')]);
         if (! $b->lat && blank($from['address']) && blank($from['city'])) {
@@ -175,7 +209,7 @@ class Torod extends Carrier
                 throw $e;
             }
         }
-        $saved[$env][$order->branch_id] = $code;
+        $saved[$env][$b->id] = $code;
         $this->carrier->forceFill(['settings' => ['warehouses' => $saved] + ($this->carrier->settings ?? [])])->save();
 
         return $code;
@@ -213,14 +247,37 @@ class Torod extends Carrier
             'order_id' => $this->torodOrder($order), 'warehouse' => $this->warehouse($order),
             'type' => ucfirst($this->setting('type', 'normal')), 'filter_by' => $filter, 'is_insurance' => 0,
         ])['data'] ?? [];
+
+        return self::options($rows);
+    }
+
+    /** أسعار طرود بشكل موحّد بلغة الواجهة (الشعار بـ https فقط) */
+    protected static function options(mixed $rows): array
+    {
         $ar = app()->getLocale() === 'ar';
 
         return array_values(array_map(fn ($p) => [
             'id' => (string) $p['id'], 'name' => (string) (($ar ? ($p['title_arabic'] ?? null) : null) ?: ($p['title'] ?? $p['method'] ?? $p['id'])),
             'rate' => (float) ($p['rate'] ?? 0), 'cod_fee' => (float) ($p['cod_fee'] ?? 0),
             'eta' => ($ar ? ($p['approximate_delivery_time_arabic'] ?? null) : null) ?: ($p['approximate_delivery_time'] ?? null),
-            'logo' => $p['carrier_logo'] ?? null, 'is_own' => (int) ($p['is_own'] ?? 0),
-        ], array_filter((array) $rows, 'is_array')));
+            'logo' => is_string($p['carrier_logo'] ?? null) && str_starts_with($p['carrier_logo'], 'https://') ? $p['carrier_logo'] : null, 'is_own' => (int) ($p['is_own'] ?? 0),
+        ], array_filter((array) $rows, fn ($p) => is_array($p) && isset($p['id']))));
+    }
+
+    /**
+     * أسعار شركات الشحن دون طلب مسبق (courier/partners/list): من فرع المتجر إلى مدينة العميل بالوزن وقيمة الطلب،
+     * مرتبة من الأرخص. المدينة خارج قائمة طرود = خطأ يُعرض للعميل.
+     */
+    public function rates(Branch $from, string $city, float $weight, float $total, bool $cod): array
+    {
+        $cityId = $this->cityId($city) ?? throw new ShippingException(__('لا يصل الشحن إلى «:city» — تأكد من المدينة في العنوان.', ['city' => $city]));
+        $rows = $this->call('post', 'courier/partners/list', [
+            'warehouse' => $this->warehouseFor($from), 'customer_city_id' => $cityId, 'payment' => $cod ? 'COD' : 'Prepaid',
+            'weight' => max(1, (int) ceil($weight)), 'order_total' => (int) ceil($total), 'no_of_box' => 1,
+            'type' => ucfirst($this->setting('type', 'normal')), 'filter_by' => 'cheapest', 'is_insurance' => 0,
+        ])['data'] ?? [];
+
+        return collect(self::options($rows))->sortBy(fn ($o) => $o['rate'] + $o['cod_fee'])->values()->all();
     }
 
     public function quotes(OnlineOrder $order): array
@@ -266,7 +323,7 @@ class Torod extends Carrier
             if ($res->successful() && str_starts_with($res->body(), '%PDF')) {
                 return ['label' => $res->body(), 'label_url' => $url];
             }
-        } catch (\Illuminate\Http\Client\ConnectionException) {
+        } catch (ConnectionException) {
         }
 
         return ['label_url' => $url];

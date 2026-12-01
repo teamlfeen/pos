@@ -7,34 +7,44 @@ use App\Http\Controllers\Api\CustomerAccountController;
 use App\Http\Controllers\Api\DeliveryController;
 use App\Http\Controllers\Api\InvoiceRequestController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\PaymentLinkController;
 use App\Http\Controllers\Api\PurchaseRequestController;
 use App\Http\Controllers\Api\QuotationController;
 use App\Http\Controllers\Api\RestaurantController;
 use App\Http\Controllers\Api\TransferRequestController;
+use App\Http\Controllers\PaymentAttachmentController;
+use App\Http\Controllers\ShippingWebhookController;
 use App\Http\Controllers\StoreIntegrationController;
+use App\Http\Controllers\Wallet\AppleWalletController;
+use App\Support\StoreDomain;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // إشعارات المتاجر الخارجية (زد، سلة): الرمز السري في الرابط
 // Caddy (on_demand_tls ask) يسأل قبل إصدار شهادة: 200 لنطاق مفعّل لمتجر، وإلا 404 فلا تُصدر شهادة لنطاق غريب
-Route::get('/caddy/ask', fn (\Illuminate\Http\Request $request) => \App\Support\StoreDomain::establishmentFor(\App\Support\StoreDomain::normalize($request->query('domain')))
+Route::get('/caddy/ask', fn (Request $request) => StoreDomain::establishmentFor(StoreDomain::normalize($request->query('domain')))
     ? response('ok') : response('unknown', 404))->middleware('throttle:120,1')->name('caddy.ask');
 
 Route::post('/hooks/{provider}/{token}', [StoreIntegrationController::class, 'webhook'])
     ->where(['provider' => 'zid|salla', 'token' => '[A-Za-z0-9]{48}'])->middleware('throttle:240,1')->name('integrations.webhook');
 
+// شحن سبيل (TAS-2858): رابط واحد لحساب طرود للمنصة، والمفتاح السري للمنصة في ترويسة Authorization
+Route::post('/shipping/torod-platform', [ShippingWebhookController::class, 'platform'])
+    ->middleware('throttle:240,1')->name('shipping.torod-platform-webhook');
+
 // تحديث حالة الشحنة من طرود (TAS-2845): رابط لكل شركة شحن، والمفتاح السري في ترويسة Authorization
-Route::post('/shipping/torod/{carrier}', [\App\Http\Controllers\ShippingWebhookController::class, 'torod'])
+Route::post('/shipping/torod/{carrier}', [ShippingWebhookController::class, 'torod'])
     ->wherePublicId('carrier')->middleware('throttle:240,1')->name('shipping.torod-webhook');
 
 // رابط الدفع العام بشكل باك إقامتك (TAS-2822): التفاصيل، وفتح الجلسة، والنتيجة
-Route::prefix('payments')->where(['token' => '[A-Za-z0-9_-]{43}'])->controller(\App\Http\Controllers\Api\PaymentLinkController::class)->middleware('throttle:60,1')->group(function () {
+Route::prefix('payments')->where(['token' => '[A-Za-z0-9_-]{43}'])->controller(PaymentLinkController::class)->middleware('throttle:60,1')->group(function () {
     Route::get('/link/{token}', 'show')->name('api.payments.link');
     Route::post('/checkout/{token}', 'checkout')->middleware('throttle:10,1')->name('api.payments.checkout');
     Route::get('/verify/{token}', 'verify')->name('api.payments.verify');
 });
 
 // خدمة تحديث Apple Wallet (webServiceURL = /api/wallet/apple)
-Route::prefix('wallet/apple/v1')->controller(\App\Http\Controllers\Wallet\AppleWalletController::class)->middleware('throttle:120,1')->group(function () {
+Route::prefix('wallet/apple/v1')->controller(AppleWalletController::class)->middleware('throttle:120,1')->group(function () {
     Route::post('/devices/{device}/registrations/{type}/{serial}', 'register')->name('wallet.apple.register');
     Route::delete('/devices/{device}/registrations/{type}/{serial}', 'unregister');
     Route::get('/devices/{device}/registrations/{type}', 'serials');
@@ -61,7 +71,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/customers/{party}/payments', [CustomerAccountController::class, 'collect'])->middleware('throttle:30,1');
         // طرق الدفع بحقولها ومرفقاتها، ورفع المرفق قبل إرسال الدفعة (TAS-2696)
         Route::get('/payment-methods', [CustomerAccountController::class, 'paymentMethods']);
-        Route::post('/payment-attachments', [\App\Http\Controllers\PaymentAttachmentController::class, 'store'])->middleware('throttle:60,1');
+        Route::post('/payment-attachments', [PaymentAttachmentController::class, 'store'])->middleware('throttle:60,1');
         Route::get('/suppliers', [CustomerAccountController::class, 'suppliers']);
         Route::get('/suppliers/{party}/account', [CustomerAccountController::class, 'show']);
         Route::get('/collections/mine', [CustomerAccountController::class, 'mine']);

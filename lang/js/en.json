@@ -993,5 +993,9 @@
     "التقييم :avg من 5، :n تقييم": "Rated :avg out of 5, :n reviews",
     "تم نسخ الرابط.": "Link copied.",
     "حذف الحملة؟": "Delete this campaign?",
-    "حذف التسوية؟": "Delete this payout?"
+    "حذف التسوية؟": "Delete this payout?",
+    "أضف عنوان التوصيل لعرض شركات الشحن وأسعارها.": "Add your delivery address to see the carriers and their prices.",
+    "اختر شركة الشحن.": "Choose a carrier.",
+    "التوصيل خلال :eta": "Delivery within :eta",
+    "شحن إلى عنوانك": "Shipped to your address"
 }

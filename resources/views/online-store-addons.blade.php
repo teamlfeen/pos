@@ -55,6 +55,20 @@
                 <span class="text-sm text-slate-500">{{ __('يختار العميل الشركة عند إتمام الطلب، ويرى سعرها حسب وزن طلبه.') }}</span>
                 <button type="button" class="btn btn-primary ms-auto" onclick="openForm('dlg-carrier', {is_active: 1, test_mode: 1, base_weight: 1, item_weight: 0.5})">+ {{ __('شركة شحن') }}</button>
             </div>
+            @php $sabeelOn = \App\Shipping\PlatformTorod::enabled(); $sabeelPartners = \App\Shipping\PlatformTorod::settings()['partners'] ?? []; @endphp
+            @if ($sabeelOn && ! $carriers->contains('code', \App\Shipping\PlatformTorod::CODE))
+                <div class="card mb-3 flex flex-wrap items-center gap-4" data-sabeel-offer>
+                    <span class="grid size-12 shrink-0 place-items-center rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900">{!! '<svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.5"/><circle cx="17" cy="17.5" r="1.5"/></svg>' !!}</span>
+                    <div class="min-w-0 flex-1">
+                        <h3 class="font-bold">{{ __('شحن سبيل') }}</h3>
+                        <p class="text-sm text-slate-500">{{ __('فعّله بضغطة دون أي مفاتيح: يرى عميلك شركات الشحن الفعلية بأسعارها لمدينته ويختار منها، وتُخصم تكلفة كل شحنة من محفظة مدفوعاتك.') }}</p>
+                        @if ($sabeelPartners)<div class="mt-2 flex flex-wrap gap-1.5">@foreach (array_slice($sabeelPartners, 0, 10) as $p)<span class="rounded-md bg-slate-100 px-2 py-0.5 text-xs dark:bg-slate-800">{{ (app()->getLocale() === 'ar' ? $p['name_ar'] : null) ?: $p['name'] }}</span>@endforeach @if (count($sabeelPartners) > 10)<span class="px-1 text-xs text-slate-500">+{{ count($sabeelPartners) - 10 }}</span>@endif</div>@endif
+                    </div>
+                    <form method="POST" action="{{ route('online-stores.carriers.store', $store) }}">@csrf
+                        <input type="hidden" name="code" value="{{ \App\Shipping\PlatformTorod::CODE }}"><input type="hidden" name="is_active" value="1"><input type="hidden" name="item_weight" value="0.5">
+                        <button class="btn btn-primary">{{ __('تفعيل شحن سبيل') }}</button></form>
+                </div>
+            @endif
             @unless ($store->delivery)
                 <div class="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ __('التوصيل متوقف في هذا المتجر، فلا تظهر شركات الشحن للعميل. فعّل «توصيل» من إعداد المتجر.') }}</div>
             @endunless
@@ -63,20 +77,21 @@
                     <thead><tr><th>{{ __('الشركة') }}</th><th>{{ __('السعر') }}</th><th>{{ __('مدة التوصيل') }}</th><th>{{ __('الربط') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
                     <tbody>
                         @forelse ($carriers as $c)
-                            @php $auto = Carriers::driver($c)->automatic(); $fields = Carriers::LIST[$c->code][2] ?? []; @endphp
+                            @php $auto = Carriers::driver($c)->automatic(); $fields = Carriers::LIST[$c->code][2] ?? []; $live = Carriers::live($c); @endphp
                             <tr>
                                 <td class="whitespace-nowrap"><div class="font-semibold">{{ $c->displayName() }}</div>@if ($c->label)<div class="text-xs text-slate-500">{{ __(Carriers::name($c->code)) }}</div>@endif</td>
-                                <td class="whitespace-nowrap text-sm"><bdi class="tabular-nums">{{ $f($c->base_fee) }}</bdi> <x-sar /> {{ __('حتى :kg كجم', ['kg' => rtrim(rtrim((string) $c->base_weight, '0'), '.')]) }}@if ((float) $c->per_kg > 0)<span class="text-slate-500"> · +<bdi class="tabular-nums">{{ $f($c->per_kg) }}</bdi> {{ __('لكل كجم') }}</span>@endif @if ($c->free_over !== null)<div class="text-xs text-slate-500">{{ __('مجاني فوق :v', ['v' => $f($c->free_over)]) }}</div>@endif</td>
-                                <td class="whitespace-nowrap text-sm">{{ $c->eta ?: '—' }}</td>
+                                <td class="whitespace-nowrap text-sm">@if ($live){{ __('سعر شركة الشحن') }}@if ((float) ($c->settings['margin'] ?? 0)) <span class="text-slate-500">{{ (float) $c->settings['margin'] > 0 ? '+' : '−' }}<bdi class="tabular-nums">{{ $f(abs((float) $c->settings['margin'])) }}</bdi> {{ __('هامشك') }}</span>@endif @if ($c->free_over !== null)<div class="text-xs text-slate-500">{{ __('مجاني فوق :v', ['v' => $f($c->free_over)]) }}</div>@endif @else<bdi class="tabular-nums">{{ $f($c->base_fee) }}</bdi> <x-sar /> {{ __('حتى :kg كجم', ['kg' => rtrim(rtrim((string) $c->base_weight, '0'), '.')]) }}@if ((float) $c->per_kg > 0)<span class="text-slate-500"> · +<bdi class="tabular-nums">{{ $f($c->per_kg) }}</bdi> {{ __('لكل كجم') }}</span>@endif @if ($c->free_over !== null)<div class="text-xs text-slate-500">{{ __('مجاني فوق :v', ['v' => $f($c->free_over)]) }}</div>@endif @endif</td>
+                                <td class="whitespace-nowrap text-sm">{{ $live ? __('حسب الشركة') : ($c->eta ?: '—') }}</td>
                                 <td class="whitespace-nowrap text-sm">
-                                    @if (! $auto)<span class="text-slate-500" title="{{ __('رقم البوليصة من موقع الشركة') }}">{{ __('يدوي') }}</span>
+                                    @if ($live)<span class="badge badge-good">{{ __('حساب المنصة') }}</span>@unless ($sabeelOn) <span class="badge badge-bad">{{ __('غير متاح الآن') }}</span>@endunless
+                                    @elseif (! $auto)<span class="text-slate-500" title="{{ __('رقم البوليصة من موقع الشركة') }}">{{ __('يدوي') }}</span>
                                     @elseif ($fields && count(array_filter($c->credentials ?? [])) < count($fields))<span class="badge badge-bad">{{ __('بيانات الاعتماد ناقصة') }}</span>
                                     @else<span class="badge badge-good">{{ __('آلي') }}</span>@if ($c->test_mode) <span class="badge badge-warn">{{ __('تجربة') }}</span>@endif
                                     @endif
                                 </td>
                                 <td><span class="badge {{ $c->is_active ? 'badge-good' : '' }}">{{ $c->is_active ? __('متاحة') : __('متوقفة') }}</span></td>
                                 <td class="whitespace-nowrap text-end text-sm">
-                                    <button type="button" class="underline" onclick="openForm('dlg-carrier', {{ json_encode($c->only(['code', 'label', 'eta', 'sort']) + ['base_fee' => (float) $c->base_fee, 'base_weight' => (float) $c->base_weight, 'per_kg' => (float) $c->per_kg, 'item_weight' => (float) $c->item_weight, 'free_over' => $c->free_over, 'is_active' => $c->is_active, 'test_mode' => $c->test_mode, 'settings[courier]' => $c->settings['courier'] ?? 'cheapest', 'settings[type]' => $c->settings['type'] ?? 'normal', 'webhook' => $c->code === 'torod' ? route('shipping.torod-webhook', $c) : '']) }}, '{{ route('online-stores.carriers.update', [$store, $c]) }}')">{{ __('تعديل') }}</button>
+                                    <button type="button" class="underline" onclick="openForm('dlg-carrier', {{ json_encode($c->only(['code', 'label', 'eta', 'sort']) + ['base_fee' => (float) $c->base_fee, 'base_weight' => (float) $c->base_weight, 'per_kg' => (float) $c->per_kg, 'item_weight' => (float) $c->item_weight, 'free_over' => $c->free_over, 'is_active' => $c->is_active, 'test_mode' => $c->test_mode, 'settings[courier]' => $c->settings['courier'] ?? 'cheapest', 'settings[type]' => $c->settings['type'] ?? 'normal', 'settings[margin]' => $c->settings['margin'] ?? 0, 'webhook' => $c->code === 'torod' ? route('shipping.torod-webhook', $c) : '']) }}, '{{ route('online-stores.carriers.update', [$store, $c]) }}')">{{ __('تعديل') }}</button>
                                     @if ($c->code === 'torod')<form method="POST" action="{{ route('online-stores.carriers.check', [$store, $c]) }}" class="inline" data-carrier-check>@csrf<button class="ms-2 underline">{{ __('فحص الربط') }}</button></form>@endif
                                     <form method="POST" action="{{ route('online-stores.carriers.destroy', [$store, $c]) }}" class="inline" onsubmit="return confirm(@js(__('حذف :name؟', ['name' => $c->displayName()])))">@csrf @method('DELETE')<button class="ms-2 text-rose-600 underline">{{ __('حذف') }}</button></form>
                                 </td>
@@ -87,14 +102,14 @@
                     </tbody>
                 </table>
             </div>
-            @foreach ($carriers->where('code', 'torod') as $c)
-                @php $partners = $c->settings['partners'] ?? []; $ar = app()->getLocale() === 'ar'; @endphp
+            @foreach ($carriers->whereIn('code', ['torod', \App\Shipping\PlatformTorod::CODE]) as $c)
+                @php $sb = $c->code === \App\Shipping\PlatformTorod::CODE; $partners = $sb ? $sabeelPartners : ($c->settings['partners'] ?? []); $ar = app()->getLocale() === 'ar'; @endphp
                 <div class="card mt-3" data-torod-partners>
                     <div class="mb-3 flex flex-wrap items-center gap-2">
                         <h3 class="font-bold">{{ __('شركات الشحن المتاحة عبر :name', ['name' => $c->displayName()]) }}</h3>
                         @if ($partners)<span class="badge">{{ count($partners) }}</span>@endif
                         @if (! empty($c->settings['checked_at']))<span class="text-xs text-slate-500">{{ __('آخر فحص: :t', ['t' => \Illuminate\Support\Carbon::parse($c->settings['checked_at'])->timezone('Asia/Riyadh')->format('Y-m-d H:i')]) }}</span>@endif
-                        <form method="POST" action="{{ route('online-stores.carriers.check', [$store, $c]) }}" class="ms-auto">@csrf<button class="btn btn-ghost">{{ $partners ? __('تحديث القائمة') : __('فحص الربط') }}</button></form>
+                        @unless ($sb)<form method="POST" action="{{ route('online-stores.carriers.check', [$store, $c]) }}" class="ms-auto">@csrf<button class="btn btn-ghost">{{ $partners ? __('تحديث القائمة') : __('فحص الربط') }}</button></form>@endunless
                     </div>
                     @if ($partners)
                         <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -106,7 +121,7 @@
                                 </li>
                             @endforeach
                         </ul>
-                        <p class="mt-2 text-xs text-slate-500">{{ __('السعر الفعلي لكل شركة يظهر في صفحة الطلب عند «عرض الأسعار» حسب المدينة والوزن، وتفعيل الشركات أو إيقافها من لوحة طرود.') }}</p>
+                        <p class="mt-2 text-xs text-slate-500">{{ $sb ? __('يرى العميل في إتمام الطلب الشركات التي تصل مدينته بسعرها (سعر الشركة + هامشك)، وتُنشأ البوليصة بالشركة التي اختارها. تكلفة الشحنة تُخصم من محفظة مدفوعاتك، وتُرد إذا ألغيت الشحنة قبل استلامها.') : __('السعر الفعلي لكل شركة يظهر في صفحة الطلب عند «عرض الأسعار» حسب المدينة والوزن، وتفعيل الشركات أو إيقافها من لوحة طرود.') }}</p>
                     @else
                         <p class="text-sm text-slate-500">{{ __('اضغط «فحص الربط» بعد إدخال مفاتيح طرود لتظهر هنا شركات الشحن المتاحة لحسابك.') }}</p>
                     @endif
@@ -118,7 +133,7 @@
         <x-form-dialog id="dlg-carrier" :label="__('شركة شحن')" :action="route('online-stores.carriers.store', $store)" wide :tabs="true">
             <div class="fd-sec">{{ __('الشركة') }}</div>
             <div><label class="label" for="cr-code">{{ __('الشركة') }}</label>
-                <select id="cr-code" name="code" class="input" required data-on-open onchange="carrierUi(this.form)">@foreach (Carriers::LIST as $code => [$cn])<option value="{{ $code }}">{{ __($cn) }}</option>@endforeach</select></div>
+                <select id="cr-code" name="code" class="input" required data-on-open onchange="carrierUi(this.form)">@foreach (Carriers::LIST as $code => [$cn])<option value="{{ $code }}" @if ($code === \App\Shipping\PlatformTorod::CODE && ! $sabeelOn) hidden @endif>{{ __($cn) }}</option>@endforeach</select></div>
             <div><label class="label" for="cr-label">{{ __('الاسم الظاهر للعميل') }}</label><input id="cr-label" name="label" class="input" maxlength="80" placeholder="{{ __('اسم الشركة') }}"></div>
             <div><label class="label" for="cr-eta">{{ __('مدة التوصيل') }}</label><input id="cr-eta" name="eta" class="input" maxlength="40" placeholder="{{ __('مثال: 2–4 أيام عمل') }}"></div>
             <div><label class="label" for="cr-sort">{{ __('الترتيب') }}</label><input id="cr-sort" name="sort" type="number" min="0" max="999" class="input" dir="ltr" placeholder="0"></div>
@@ -127,9 +142,11 @@
                 <label class="flex items-center gap-2 text-sm" data-auto-only><input type="hidden" name="test_mode" value="0"><input type="checkbox" name="test_mode" value="1" checked> {{ __('وضع التجربة (بيئة الشركة التجريبية)') }}</label>
             </div>
             <div class="fd-sec">{{ __('السعر') }}</div>
-            <div><label class="label" for="cr-fee">{{ __('السعر الأساسي') }}</label><input id="cr-fee" name="base_fee" type="number" step="0.01" min="0" class="input" dir="ltr" required placeholder="0"></div>
-            <div><label class="label" for="cr-bw">{{ __('يشمل حتى (كجم)') }}</label><input id="cr-bw" name="base_weight" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="1"></div>
-            <div><label class="label" for="cr-kg">{{ __('لكل كجم زائد') }}</label><input id="cr-kg" name="per_kg" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0"></div>
+            <div data-sabeel hidden><label class="label" for="cr-margin">{{ __('هامشك على سعر الشركة') }}</label><input id="cr-margin" name="settings[margin]" type="number" step="0.01" min="-1000" max="1000" class="input" dir="ltr" placeholder="0">
+                <p class="mt-1 text-xs text-slate-500">{{ __('يُضاف إلى سعر كل شركة للعميل. اكتبه سالبًا لتتحمل جزءًا من الشحن عنه.') }}</p></div>
+            <div data-fixed-price><label class="label" for="cr-fee">{{ __('السعر الأساسي') }}</label><input id="cr-fee" name="base_fee" type="number" step="0.01" min="0" class="input" dir="ltr" required placeholder="0"></div>
+            <div data-fixed-price><label class="label" for="cr-bw">{{ __('يشمل حتى (كجم)') }}</label><input id="cr-bw" name="base_weight" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="1"></div>
+            <div data-fixed-price><label class="label" for="cr-kg">{{ __('لكل كجم زائد') }}</label><input id="cr-kg" name="per_kg" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0"></div>
             <div><label class="label" for="cr-iw">{{ __('وزن القطعة التقديري (كجم)') }}</label><input id="cr-iw" name="item_weight" type="number" step="0.001" min="0.001" class="input" dir="ltr" placeholder="0.5"></div>
             <div><label class="label" for="cr-free">{{ __('شحن مجاني فوق') }}</label><input id="cr-free" name="free_over" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('بدون') }}"></div>
             <div class="fd-sec">{{ __('بيانات الاعتماد') }}</div>
@@ -141,7 +158,7 @@
             <p class="text-xs text-slate-500 sm:col-span-2" data-creds-note></p>
             <div data-torod hidden><label class="label" for="cr-courier">{{ __('اختيار شركة الشحن عبر طرود') }}</label>
                 <select id="cr-courier" name="settings[courier]" class="input">@foreach (\App\Shipping\Torod::COURIER as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
-            <div data-torod hidden><label class="label" for="cr-type">{{ __('نوع الشحنة') }}</label>
+            <div data-torod-type hidden><label class="label" for="cr-type">{{ __('نوع الشحنة') }}</label>
                 <select id="cr-type" name="settings[type]" class="input">@foreach (\App\Shipping\Torod::TYPES as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
             <div data-torod hidden class="sm:col-span-2 text-xs text-slate-500">{{ __('عنوان الاستلام هو فرع الطلب: يُسجَّل لدى طرود تلقائيًا أول مرة يُشحن منه، فتأكد من عنوان الفرع أو موقعه على الخريطة. ومدينة العميل تُطابَق مع قائمة مدن طرود.') }}</div>
             <div data-torod-hook hidden class="sm:col-span-2"><label class="label" for="cr-webhook">{{ __('رابط تحديث الحالة (Webhook)') }}</label>
@@ -150,14 +167,18 @@
         </x-form-dialog>
         <script>
             function carrierUi(form) {
-                const code = form.code.value, editing = form.elements._method.value === 'PUT';
+                const code = form.code.value, editing = form.elements._method.value === 'PUT', sb = code === @js(\App\Shipping\PlatformTorod::CODE);
                 form.code.disabled = editing;
                 form.querySelectorAll('[data-creds]').forEach(d => { const on = d.dataset.creds === code; d.hidden = !on; d.querySelector('input').disabled = !on; d.querySelector('input').required = on && !editing; });
                 const fields = form.querySelectorAll(`[data-creds="${code}"]`).length, auto = @js(collect(Carriers::LIST)->reject(fn ($c) => $c[1] === \App\Shipping\Manual::class)->keys()).includes(code);
-                form.querySelector('[data-auto-only]').hidden = !auto || code === 'test';
+                form.querySelector('[data-auto-only]').hidden = !auto || code === 'test' || sb;
                 form.querySelectorAll('[data-torod]').forEach(d => { d.hidden = code !== 'torod'; d.querySelectorAll('select').forEach(x => x.disabled = code !== 'torod'); });
+                form.querySelectorAll('[data-torod-type]').forEach(d => { d.hidden = code !== 'torod' && !sb; d.querySelector('select').disabled = d.hidden; });
+                form.querySelectorAll('[data-sabeel]').forEach(d => { d.hidden = !sb; d.querySelector('input').disabled = !sb; });
+                form.querySelectorAll('[data-fixed-price]').forEach(d => { d.hidden = sb; d.querySelector('input').disabled = sb; });
+                form.base_fee.required = !sb;
                 form.querySelector('[data-torod-hook]').hidden = code !== 'torod' || !editing || !form.webhook.value;
-                form.querySelector('[data-creds-note]').textContent = !auto ? @js(__('لا ربط آلي بعد: أنشئ البوليصة في موقع الشركة واكتب رقمها في الطلب، وحدّث حالتها يدويًا.'))
+                form.querySelector('[data-creds-note]').textContent = sb ? @js(__('بلا مفاتيح: الشحن عبر حساب المنصة لدى طرود، وعنوان الاستلام هو فرع الطلب.')) : !auto ? @js(__('لا ربط آلي بعد: أنشئ البوليصة في موقع الشركة واكتب رقمها في الطلب، وحدّث حالتها يدويًا.'))
                     : code === 'test' ? @js(__('بلا اتصال خارجي: بوليصة برقم تجريبي، والتتبع يتقدم مرحلة مع كل تحديث.'))
                     : editing ? @js(__('الحقول تُحفظ مشفّرة. اترك الحقل فارغًا لإبقاء القيمة المحفوظة.')) : @js(__('من لوحة حسابك لدى الشركة. تُحفظ مشفّرة.'));
             }

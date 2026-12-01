@@ -5,12 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\OnlineStore;
 use App\Models\PaymentCard;
 use App\Models\ShippingCarrier;
+use App\Payments\Bnpl;
 use App\Payments\HyperPay;
 use App\Services\LfeenPay;
 use App\Services\StoreApproval;
 use App\Services\StorePayments;
 use App\Shipping\Carriers;
+use App\Shipping\PlatformTorod;
+use App\Shipping\ShippingException;
+use App\Shipping\Torod;
 use App\Support\Addons;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -61,10 +66,14 @@ class StoreAddonController extends Controller
         $this->own($request, $store);
         abort_if($carrier && $carrier->online_store_id !== $store->id, 404);
         $code = $carrier?->code ?? (string) $request->input('code');
+        $platform = $code === PlatformTorod::CODE;
+        if ($platform && ! $carrier && ! PlatformTorod::enabled()) {
+            return back()->with('error', __('شحن سبيل غير متاح الآن — تواصل مع دعم المنصة.'));
+        }
         $data = $request->validate([
             'code' => [$carrier ? 'exclude' : 'required', Rule::in(array_keys(Carriers::LIST)), Rule::unique('shipping_carriers', 'code')->where('online_store_id', $store->id)],
             'label' => ['nullable', 'string', 'max:80'],
-            'base_fee' => ['required', 'numeric', 'min:0', 'max:10000'],
+            'base_fee' => [$platform ? 'nullable' : 'required', 'numeric', 'min:0', 'max:10000'],
             'base_weight' => ['nullable', 'numeric', 'min:0', 'max:1000'],
             'per_kg' => ['nullable', 'numeric', 'min:0', 'max:1000'],
             'item_weight' => ['nullable', 'numeric', 'min:0.001', 'max:1000'],
@@ -73,8 +82,9 @@ class StoreAddonController extends Controller
             'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
             'credentials' => ['nullable', 'array'],
             'credentials.*' => ['nullable', 'string', 'max:255'],
-            'settings.courier' => ['nullable', Rule::in(array_keys(\App\Shipping\Torod::COURIER))],
-            'settings.type' => ['nullable', Rule::in(array_keys(\App\Shipping\Torod::TYPES))],
+            'settings.courier' => ['nullable', Rule::in(array_keys(Torod::COURIER))],
+            'settings.type' => ['nullable', Rule::in(array_keys(Torod::TYPES))],
+            'settings.margin' => ['nullable', 'numeric', 'min:-1000', 'max:1000'],
         ], ['code.unique' => __('الشركة مضافة لهذا المتجر — عدّلها من القائمة.')]);
         // الحقول السرية الفارغة عند التعديل تُبقي القيمة المحفوظة
         $creds = $carrier?->credentials ?? [];
@@ -86,7 +96,7 @@ class StoreAddonController extends Controller
         }
         $data = [
             'label' => $data['label'] ?? null,
-            'base_fee' => (float) $data['base_fee'],
+            'base_fee' => (float) ($data['base_fee'] ?? 0),
             'base_weight' => (float) ($data['base_weight'] ?? 1),
             'per_kg' => (float) ($data['per_kg'] ?? 0),
             'item_weight' => (float) ($data['item_weight'] ?? 0.5),
@@ -95,16 +105,20 @@ class StoreAddonController extends Controller
             'sort' => (int) ($data['sort'] ?? 0),
             'credentials' => $creds ?: null,
             // طرود: طريقة اختيار شركة الشحن ونوع الشحنة، مع إبقاء عناوين الاستلام المسجّلة لديها
-            'settings' => $code === 'torod' ? ['courier' => $data['settings']['courier'] ?? 'cheapest', 'type' => $data['settings']['type'] ?? 'normal']
-                + array_intersect_key($carrier?->settings ?? [], ['warehouses' => 1, 'partners' => 1, 'checked_at' => 1]) : $carrier?->settings,
-            'test_mode' => $request->boolean('test_mode'),
+            // شحن سبيل: هامش المتجر على سعر الشركة (سالب = يتحمل جزءًا عن العميل) ونوع الشحنة
+            'settings' => $platform ? ['margin' => round((float) ($data['settings']['margin'] ?? 0), 2), 'type' => $data['settings']['type'] ?? 'normal']
+                + array_intersect_key($carrier?->settings ?? [], ['warehouses' => 1])
+                : ($code === 'torod' ? ['courier' => $data['settings']['courier'] ?? 'cheapest', 'type' => $data['settings']['type'] ?? 'normal']
+                + array_intersect_key($carrier?->settings ?? [], ['warehouses' => 1, 'partners' => 1, 'checked_at' => 1]) : $carrier?->settings),
+            'test_mode' => ! $platform && $request->boolean('test_mode'),
             'is_active' => $request->boolean('is_active'),
         ];
         $carrier
             ? $carrier->update($data)
             : $store->shippingCarriers()->create($data + ['establishment_id' => $store->establishment_id, 'code' => $code]);
 
-        return redirect()->route('online-stores.addons', $store)->with('status', __('تم حفظ شركة الشحن.'));
+        return redirect()->route('online-stores.addons', $store)->with('status', $platform && ! $carrier
+            ? __('فُعّل شحن سبيل: يرى عملاؤك شركات الشحن بأسعارها عند إتمام الطلب، وتُخصم تكلفة كل شحنة من محفظة مدفوعاتك.') : __('تم حفظ شركة الشحن.'));
     }
 
     /** فحص ربط الشركة بمفاتيحها (طرود: الدخول وقائمة المدن) */
@@ -113,11 +127,11 @@ class StoreAddonController extends Controller
         $this->own($request, $store);
         abort_if($carrier->online_store_id !== $store->id, 404);
         $driver = Carriers::driver($carrier);
-        abort_unless($driver instanceof \App\Shipping\Torod, 404);
+        abort_unless($driver instanceof Torod, 404);
         try {
             $res = $driver->check();
-        } catch (\App\Shipping\ShippingException|\Illuminate\Http\Client\ConnectionException $e) {
-            return back()->with('error', $e instanceof \App\Shipping\ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.'));
+        } catch (ShippingException|ConnectionException $e) {
+            return back()->with('error', $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.'));
         }
 
         return back()->with('status', __('الربط مع :name يعمل: :p شركة شحن و:n مدينة متاحة.', ['name' => $carrier->displayName(), 'p' => $res['partners'], 'n' => $res['cities']]));
@@ -157,7 +171,7 @@ class StoreAddonController extends Controller
             $new[$k] = trim((string) ($data[$k] ?? '')) ?: ($old[$k] ?? null);
         }
         if ($new['mode'] === 'own' && $new['on']) {
-            $missing = $method === 'card' ? (blank($new['token']) || ! array_filter((array) ($new['entities'] ?? []))) : collect(\App\Payments\Bnpl::PROVIDERS[$method]::fields())->contains(fn ($f) => blank($new[$f] ?? null));
+            $missing = $method === 'card' ? (blank($new['token']) || ! array_filter((array) ($new['entities'] ?? []))) : collect(Bnpl::PROVIDERS[$method]::fields())->contains(fn ($f) => blank($new[$f] ?? null));
             if ($missing) {
                 return back()->withErrors(['mode' => __('أكمل بيانات حسابك لدى :provider، أو اختر «حساب المنصة».', ['provider' => __(StorePayments::METHODS[$method][0])])])->withInput();
             }

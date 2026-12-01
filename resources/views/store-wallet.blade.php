@@ -65,7 +65,7 @@
                             <td class="whitespace-nowrap font-semibold"><bdi dir="ltr">{{ $p->number }}</bdi></td>
                             <td class="whitespace-nowrap text-sm"><bdi dir="ltr">{{ $p->period_from?->format('Y-m-d') }} → {{ $p->period_to?->format('Y-m-d') }}</bdi></td>
                             <td class="whitespace-nowrap text-end tabular-nums">{{ $f($p->gross) }}</td>
-                            <td class="whitespace-nowrap text-end tabular-nums">{{ $f($p->fees) }}</td>
+                            <td class="whitespace-nowrap text-end tabular-nums">{{ $f($p->fees) }}@if ((float) $p->shipping)<div class="text-xs text-slate-500">{{ __('شحن') }} {{ $f($p->shipping) }}</div>@endif</td>
                             <td class="whitespace-nowrap text-end font-bold tabular-nums">{{ $f($p->net) }}</td>
                             <td class="whitespace-nowrap"><span class="badge {{ $p->statusBadge() }}">{{ $p->statusLabel() }}</span>@if ($p->paid_at)<div class="text-xs text-slate-500"><bdi dir="ltr">{{ $p->paid_at->tz($tz)->format('Y-m-d') }}</bdi></div>@endif</td>
                             <td class="whitespace-nowrap text-end text-sm"><a class="underline" href="{{ route('online-stores.wallet.payout', $p) }}">{{ __('الكشف') }}</a></td>
