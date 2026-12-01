@@ -71,7 +71,7 @@
         </details>
     </div>
 
-    <div class="grid gap-4 max-lg:pb-36 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
+    <div class="grid gap-4 max-lg:pb-24 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
         <section class="min-w-0">
             {{-- البحث: قائمة نتائج تحت الخانة (الأسهم + Enter)، ومسح الباركود يضيف مباشرة. المعرض بالصور للمطاعم (مرحلة ثانية) --}}
             <div class="card relative z-20 mb-3 !p-3">
@@ -192,35 +192,38 @@
         </section>
     </div>
 
-    {{-- التابلت العمودي والجوال (طلب حسن 01/12): كل أزرار بطاقة الدفع في شريط ثابت بصفّين — الإجمالي وفحص السعر والمسح،
-         ثم تعليق والمعلقة بعددها والإصدار المباشر نقدًا والدفع (وفي المطعم: للمطبخ). الملخص (العميل، الدفعات، الملاحظة) تحت السلة --}}
-    <div class="fixed inset-x-0 bottom-0 z-30 space-y-2.5 border-t border-slate-200 bg-white/95 px-4 pt-2.5 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-950/95" style="padding-bottom: max(.75rem, env(safe-area-inset-bottom))" data-pos-bar>
-        <div class="flex items-center gap-2">
-            <button type="button" class="min-w-0 flex-1 text-start" onclick="document.getElementById('posSide').scrollIntoView({behavior: 'smooth', block: 'start'})" title="{{ __('العميل والدفعات والملاحظة') }}">
-                <span class="flex items-center gap-1 text-xs text-slate-500"><span>{{ __('الأصناف') }} <span id="mCount" class="tabular-nums">0</span></span><span aria-hidden="true">·</span><span class="underline underline-offset-2">{{ __('الملخص') }}</span></span>
-                <span class="block whitespace-nowrap text-2xl font-bold leading-tight"><span id="mTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span>
-            </button>
-            <button type="button" class="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 transition active:scale-[.97] dark:border-slate-700 dark:text-slate-300" onclick="POS.priceCheck()" title="{{ __('فحص السعر') }}">
-                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>{{ __('فحص السعر') }}
-            </button>
-            <button type="button" class="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 transition active:scale-[.97] dark:border-slate-700 dark:text-slate-300 hover:text-rose-600" onclick="POS.clearAsk()" aria-label="{{ __('مسح الفاتورة الحالية') }}" title="{{ __('مسح الفاتورة الحالية') }}">
-                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>{{ __('مسح') }}
-            </button>
-        </div>
-        <div class="grid {{ $restaurant ? 'grid-cols-6' : 'grid-cols-5' }} gap-2">
-            @if ($restaurant)
-            <button type="button" class="flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-1 py-1.5 text-[11px] font-semibold leading-none text-slate-700 transition active:scale-[.97] disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" onclick="POS.rSend()">
-                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19h16M5 16a7 7 0 0 1 14 0zM12 6v3"/></svg>{{ __('للمطبخ') }}</button>
-            @endif
-            <button type="button" class="flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-1 py-1.5 text-[11px] font-semibold leading-none text-slate-700 transition active:scale-[.97] disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" onclick="POS.park()">
-                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M10 9v6M14 9v6"/></svg>{{ __('تعليق') }}</button>
-            <button type="button" class="flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-1 py-1.5 text-[11px] font-semibold leading-none text-slate-700 transition active:scale-[.97] disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 relative" onclick="POS.parked()">
-                <span class="absolute end-1 top-1 badge !min-w-0 !px-1.5 !py-0 !text-[10px] tabular-nums [&:not(.badge-warn)]:hidden" data-park-count>0</span>
-                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>{{ __('المعلقة') }}</button>
-            <button type="button" class="flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-1 py-1.5 text-[11px] font-semibold leading-none text-slate-700 transition active:scale-[.97] disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" onclick="POS.direct()" title="{{ __('إصدار الفاتورة مباشرة والباقي نقدًا') }}" @disabled(! $register->openSession)>
-                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>{{ __('نقدًا') }}</button>
-            <button type="button" id="mPayBtn" class="btn btn-primary col-span-2 !min-h-0 py-3 text-base font-bold" onclick="POS.quickPay()" @disabled(! $register->openSession)>{{ __('الدفع') }}</button>
-        </div>
+    {{-- التابلت العمودي والجوال (طلب حسن 01/12): صف واحد — الإجمالي، و«المزيد» (العميل وتعليق والمعلقة والإصدار المباشر نقدًا
+         وفحص السعر ومسح الفاتورة، وفي المطعم «للمطبخ»)، و«الدفع». الملخص (العميل، الدفعات، الملاحظة) تحت السلة --}}
+    <div class="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-slate-200 bg-white/95 px-4 pt-2.5 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-950/95" style="padding-bottom: max(.625rem, env(safe-area-inset-bottom))" data-pos-bar>
+        <button type="button" class="min-w-0 flex-1 text-start" onclick="document.getElementById('posSide').scrollIntoView({behavior: 'smooth', block: 'start'})" title="{{ __('العميل والدفعات والملاحظة') }}">
+            <span class="flex items-center gap-1 text-xs text-slate-500"><span>{{ __('الأصناف') }} <span id="mCount" class="tabular-nums">0</span></span><span aria-hidden="true">·</span><span class="underline underline-offset-2">{{ __('الملخص') }}</span></span>
+            <span class="block whitespace-nowrap text-2xl font-bold leading-tight"><span id="mTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span>
+        </button>
+        <details class="relative shrink-0" data-dropdown>
+            <summary class="btn btn-ghost relative list-none !min-h-0 py-3 text-base">{{ __('المزيد') }}
+                <span class="badge !min-w-0 !px-1.5 !py-0 !text-[10px] tabular-nums [&:not(.badge-warn)]:hidden" data-park-count>0</span>
+                <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></summary>
+            <div class="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5rem)] z-40 rounded-2xl sm:absolute sm:inset-x-auto sm:bottom-full sm:end-0 sm:mb-2 sm:w-72 border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900" data-pos-more>
+                <button type="button" class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; document.getElementById('party-pk')?.click()">
+                    <svg class="size-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path stroke-linecap="round" d="M3 20a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg>{{ __('العميل: اختيار أو إضافة') }}</button>
+                @if ($restaurant)
+                <button type="button" class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.rSend()">
+                    <svg class="size-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19h16M5 16a7 7 0 0 1 14 0zM12 6v3"/></svg>{{ __('إرسال للمطبخ') }}</button>
+                @endif
+                <button type="button" class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.park()">
+                    <svg class="size-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M10 9v6M14 9v6"/></svg>{{ __('تعليق الفاتورة') }}</button>
+                <button type="button" class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.parked()">
+                    <svg class="size-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h10"/></svg><span class="flex-1">{{ __('الفواتير المعلقة') }}</span><span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
+                <button type="button" class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.direct()" @disabled(! $register->openSession)>
+                    <svg class="size-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>{{ __('إصدار مباشر نقدًا') }}</button>
+                <button type="button" class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.priceCheck()">
+                    <svg class="size-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>{{ __('فحص السعر') }}</button>
+                <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+                <button type="button" class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 text-rose-600 dark:text-rose-400" onclick="this.closest('details').open = false; POS.clearAsk()">
+                    <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>{{ __('مسح الفاتورة الحالية') }}</button>
+            </div>
+        </details>
+        <button type="button" id="mPayBtn" class="btn btn-primary min-w-28 shrink-0 !min-h-0 py-3 text-base font-bold" onclick="POS.quickPay()" @disabled(! $register->openSession)>{{ __('الدفع') }}</button>
     </div>
 
     {{-- شاشة العميل: نافذة على هذا الجهاز، أو ربط جهاز آخر برمز QR ثم اختيار الرقم الظاهر عليه من ثلاثة أرقام --}}
@@ -431,6 +434,11 @@
                 <div class="whitespace-nowrap text-4xl font-bold"><span id="qDue" class="tabular-nums"></span> <x-sar class="text-[0.7em]" /></div>
                 {{-- تجاهل الكسور: خصم على الفاتورة بقدر الهللات فيصير الإجمالي رقمًا صحيحًا --}}
                 <button type="button" id="fracBtn" class="mt-1 hidden text-xs text-slate-500 underline-offset-2 hover:underline" onclick="POS.ignoreFraction()"></button>
+            </div>
+            {{-- العميل في نافذة الدفع (طلب حسن 01/12): يُختار أو يُضاف هنا أيضًا، لأن الكاشير يتذكره غالبًا عند الدفع --}}
+            <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700">
+                <span class="shrink-0 text-slate-500">{{ __('العميل') }}</span>
+                <span class="flex min-w-0 items-center gap-3"><b id="qParty" class="truncate"></b><button type="button" class="shrink-0 font-semibold underline underline-offset-2" onclick="document.getElementById('party-pk')?.click()">{{ __('تغيير') }}</button></span>
             </div>
             {{-- نوع الفاتورة: العميل الشركة لمنشأة مسجلة ضريبيًا فاتورته ضريبية (B2B) دائمًا (Tax::invoiceType)، ويظهر هنا مع ما ينقص ملفه. الفرد والعميل النقدي مبسطة --}}
             <div id="qType" class="hidden rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
@@ -2073,6 +2081,7 @@
             renderPays(); qRefresh(); qMethod(qm);
         }
         function quickPay() {
+            qParty();
             if (!cart.length) return flash(__('السلة فارغة'));
             if ($('payBtn').disabled) return flash(__('افتح وردية أولًا'));
             const short = Object.values(shortages());
@@ -2660,7 +2669,8 @@
             $('qTypeHint').classList.toggle('hidden', !gaps);
             if (gaps) { $('qTypeGaps').textContent = __('ينقص ملف العميل لإصدار الفاتورة الضريبية: :gaps.').replace(':gaps', gaps); $('qTypeFile').href = $('party').selectedOptions[0].dataset.file; }
         }
-        $('party').addEventListener('change', () => { $('type').value = autoType(); syncType(); syncDeposit(); render(); renderHits(); loadGoal(); syncPartyPay(); });
+        $('party').addEventListener('change', () => { $('type').value = autoType(); syncType(); syncDeposit(); render(); renderHits(); loadGoal(); syncPartyPay(); qParty(); });
+        function qParty() { $('qParty').textContent = $('party').selectedOptions[0]?.textContent.trim() || __('عميل نقدي'); }
         // الآجل يظهر فقط مع عميل محدد
         function syncPartyPay() { document.querySelectorAll('[data-needs-party]').forEach(b => b.hidden = !$('party').value); if ($('payDlg').open && !split) qMethod(qm); }
         syncPartyPay();
