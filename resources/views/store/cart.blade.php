@@ -5,6 +5,8 @@
     <h1 class="mb-5 text-2xl font-bold">{{ __('سلة التسوق') }}</h1>
     @include('store.promo-banners', ['place' => 'cart', 'class' => 'mb-5'.($promos->count() > 1 ? ' sm:grid-cols-2' : '')])
     <div id="emptyCart" class="card hidden py-12 text-center">
+        {{-- أيقونة السلة الفارغة يختارها التاجر من «أيقونات المتجر» --}}
+        <div class="mx-auto mb-4 grid size-20 place-items-center rounded-full bg-brand-600/10 text-brand-600 dark:bg-brand-600/20" data-empty-cart-icon>@include('store.icon', ['icon' => $store->designed()['icons']['cart_empty'], 'class' => 'h-10 w-10'])</div>
         <div class="text-lg font-bold">{{ __('سلتك فارغة') }}</div>
         <p class="mt-1 text-sm text-slate-500">{{ __('تصفّح المنتجات وأضف ما يعجبك.') }}</p>
         <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="btn btn-primary mt-5">{{ __('تسوّق الآن') }}</a>

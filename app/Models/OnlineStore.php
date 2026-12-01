@@ -415,6 +415,7 @@ class OnlineStore extends Model
         'branches' => ['مواقع الفروع', 'pin'],
         'favorites' => ['المفضلة', 'heart'],
         'cart' => ['السلة', 'bag'],
+        'cart_empty' => ['السلة الفارغة', 'bag'], // صفحة السلة بلا منتجات (طلب حسن 01/12)؛ بلا اختيار = أيقونة السلة
     ];
 
     /** عناصر يضيفها التاجر إلى الشريط العلوي: الوجهة (أنواع روابط التذييل مع صفحات المتجر الأساسية) ومكان الظهور */
@@ -529,11 +530,16 @@ class OnlineStore extends Model
     /** أيقونة لكل موضع في الرأس: اختيار التاجر إن كان في المكتبة، وإلا الافتراضية */
     public static function iconSet(array $saved): array
     {
-        return collect(self::ICON_SLOTS)->map(function ($slot, $k) use ($saved) {
+        $set = collect(self::ICON_SLOTS)->map(function ($slot, $k) use ($saved) {
             $v = $saved[$k] ?? null;
 
             return StoreIcons::has($v) || ($k === 'lang' && $v === 'flag') ? $v : $slot[1];
         })->all();
+        if (! StoreIcons::has($saved['cart_empty'] ?? null)) {
+            $set['cart_empty'] = $set['cart'];
+        }
+
+        return $set;
     }
 
     /** عنصر الشريط العلوي بعد التطبيع؛ بلا وجهة صالحة أو بلا أيقونة ولا اسم يسقط */

@@ -77,7 +77,8 @@ class StoreIconsTopBarTest extends TestCase
         $this->assertSame('star', $this->iconOf($html, 'data-fav-link'));
         $this->assertSame('translate', $this->iconOf($html, 'data-lang-switch'));
         $this->assertSame('translate', $this->iconOf($html, 'data-menu-lang'));
-        $this->assertSame('apps', $this->iconOf($html, 'data-menu-open aria-label'));
+        // زر القائمة في الرأس يختفي ما دام «الأقسام» في الشريط السفلي، وأيقونته محفوظة لمن يوقف الشريط
+        $this->assertSame('apps', $this->store->fresh()->designed()['icons']['menu']);
         $this->assertSame('layers', $this->iconOf($html, 'store-cats-btn'));
         $this->assertStringNotContainsString('data-flag="us"', $html);
         $this->assertStringNotContainsString('data-store-icon="sun"', $html);

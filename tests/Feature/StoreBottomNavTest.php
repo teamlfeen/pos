@@ -125,7 +125,7 @@ class StoreBottomNavTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/max-lg:sr-only[^>]*data-store-title/', $html);
         $this->assertMatchesRegularExpression('/max-sm:hidden[^>]*data-lang-switch/', $html);
         $this->assertStringContainsString('data-menu-lang', $html);
-        $this->assertMatchesRegularExpression('/data-menu-open aria-label/', $html); // زر القائمة دائمًا في الجوال
+        $this->assertMatchesRegularExpression('/data-bnav-item="categories"[^>]*data-menu-open|data-menu-open[^>]*data-bnav-item="categories"/', $html); // القائمة من «الأقسام» في الشريط
 
         $est = $this->owner->establishment;
         $est->update(['settings' => array_replace_recursive((array) $est->settings, ['invoice' => ['logo' => 'logos/x.png']])]);
@@ -199,6 +199,27 @@ class StoreBottomNavTest extends TestCase
         $this->assertStringNotContainsString('max-lg:hidden', $headerCart($this->get('/s/nav-shop')->getContent()));
 
         $this->save(['on' => 1, 'cart_place' => 'side', 'items' => $items])->assertSessionHasErrors('bnav.cart_place');
+    }
+
+    public function test_header_menu_button_hides_while_the_bar_has_categories(): void
+    {
+        $menu = '/<header.*?data-menu-open.*?<\/header>/s';
+        $this->assertDoesNotMatchRegularExpression($menu, $this->get('/s/nav-shop')->assertOk()->getContent());
+        // بلا «الأقسام» في الشريط، أو بلا الشريط، يعود زر القائمة إلى الرأس
+        $this->save(['on' => 1, 'items' => [['key' => 'home', 'on' => 1], ['key' => 'categories', 'on' => 0], ['key' => 'cart', 'on' => 1]]])->assertSessionHasNoErrors();
+        $this->assertMatchesRegularExpression($menu, $this->get('/s/nav-shop')->getContent());
+        $this->save(['on' => 0])->assertSessionHasNoErrors();
+        $this->assertMatchesRegularExpression($menu, $this->get('/s/nav-shop')->getContent());
+    }
+
+    public function test_empty_cart_shows_the_icon_the_owner_picks(): void
+    {
+        $this->get('/s/nav-shop/cart')->assertOk()->assertSee('data-empty-cart-icon', false)->assertSee('data-store-icon="bag"', false);
+        $this->actingAs($this->owner)->put(route('online-stores.design.update', $this->store), ['sections' => [['key' => 'all', 'on' => 1]], 'icons_form' => 1, 'icons' => ['cart' => 'cart']])->assertSessionHasNoErrors();
+        $this->assertSame('cart', $this->store->fresh()->designed()['icons']['cart_empty']); // بلا اختيار يتبع أيقونة السلة
+        $this->put(route('online-stores.design.update', $this->store), ['sections' => [['key' => 'all', 'on' => 1]], 'icons_form' => 1, 'icons' => ['cart' => 'cart', 'cart_empty' => 'heart']])->assertSessionHasNoErrors();
+        $this->assertSame('heart', $this->store->fresh()->designed()['icons']['cart_empty']);
+        $this->assertMatchesRegularExpression('/data-empty-cart-icon>.*?data-store-icon="heart"/s', $this->get('/s/nav-shop/cart')->assertOk()->getContent());
     }
 
     public function test_design_page_has_the_navigation_tab(): void

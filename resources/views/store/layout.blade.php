@@ -75,6 +75,7 @@
         }
         // السلة في الجوال إما في الشريط السفلي أو في الرأس أو فيهما، بأيقونة الرأس نفسها (طلب حسن 01/12)
         $cartInBnav = $bnav['on'] && $bnav['cart_place'] !== 'top' && collect($bnav['items'])->firstWhere('key', 'cart')['on'];
+        $menuInBnav = $bnav['on'] && (collect($bnav['items'])->firstWhere('key', 'categories')['on'] ?? false) && $navCats->isNotEmpty();
     @endphp
     {{-- app-top: الشريط العلوي يأخذ لون «الشريط الجانبي والعلوي» من تخصيص المظهر كما في الكاشير والمعاينة --}}
     @if ($stripOn)
@@ -103,7 +104,8 @@
     {{-- صفحة لها رأسها الخاص بزر رجوع (القسم والبحث، TAS-2821) تخفي الشريط العلوي على الجوال ما دام شريط التنقل السفلي ظاهرًا --}}
     <header @class(['app-top sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95', 'max-lg:hidden' => $__env->hasSection('own_head') && $bnav['on']]) data-store-header>
         <div class="mx-auto flex h-16 max-w-none items-center gap-2 px-4 lg:gap-3 lg:px-8 2xl:px-12">
-            <button type="button" class="icon-btn -ms-2 lg:hidden" data-menu-open aria-label="{{ __('القائمة') }}" aria-controls="storeMenu">{!! $icon('menu', 'h-6 w-6') !!}</button>
+            {{-- زر «الأقسام» في الشريط السفلي يفتح القائمة نفسها، فلا يتكرر في الرأس (طلب حسن 01/12) --}}
+            @unless ($menuInBnav)<button type="button" class="icon-btn -ms-2 lg:hidden" data-menu-open aria-label="{{ __('القائمة') }}" aria-controls="storeMenu">{!! $icon('menu', 'h-6 w-6') !!}</button>@endunless
             <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5 lg:shrink-0" data-store-home>
                 @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" @class(['logo-img h-10 w-auto max-w-28 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif
                 <span @class(['min-w-0 truncate text-lg font-extrabold tracking-tight sm:text-xl lg:max-w-[16rem]', 'max-lg:sr-only' => $logo]) data-store-title>{{ $store->title() }}</span>
@@ -304,8 +306,11 @@
             const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
             let timer, seq = 0, active = -1;
             const open = () => { if (!dlg.open) dlg.showModal(); active = -1; q.focus(); q.select(); if (q.value.trim()) run(); };
-            document.querySelectorAll('[data-search-open]').forEach((b) => b.addEventListener('click', open));
-            document.querySelectorAll('[data-menu-open]').forEach((b) => b.addEventListener('click', () => menu.showModal()));
+            // بالتفويض: أزرار الشريط السفلي تأتي بعد هذا السكربت في آخر الصفحة
+            document.addEventListener('click', (e) => {
+                if (e.target.closest('[data-search-open]')) open();
+                else if (e.target.closest('[data-menu-open]')) menu.showModal();
+            });
             // النقر خارج اللوحة يغلقها
             [dlg, menu].forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
             document.addEventListener('keydown', (e) => {
