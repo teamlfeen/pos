@@ -8,7 +8,7 @@
     @if ($errors->any())<div class="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
 
     @php
-        $tabs = ['home' => __('الرئيسية'), 'categories' => __('صف الأقسام'), 'footer' => __('التذييل'), 'pages' => __('الصفحات')];
+        $tabs = ['home' => __('الرئيسية'), 'categories' => __('صف الأقسام'), 'footer' => __('التذييل'), 'nav' => __('شريط التنقل'), 'pages' => __('الصفحات')];
         $f = $design['footer'];
         $row = $design['catrow'];
     @endphp
@@ -102,6 +102,7 @@
 
         @include('online-store-design-catrow')
         @include('online-store-design-footer')
+        @include('online-store-design-nav')
 
         <div class="sticky bottom-4 mt-5 flex justify-end" data-save-bar @if ($tab === 'pages') hidden @endif><button class="btn btn-primary px-6 shadow-lg">{{ __('حفظ التصميم') }}</button></div>
     </form>

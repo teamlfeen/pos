@@ -299,7 +299,7 @@ class OnlineOrderController extends Controller
             ->sortBy(fn ($c) => ($i = $saved->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
 
         return view('online-store-design', ['store' => $store, 'design' => $design, 'cats' => $cats, 'pages' => $store->pages()->get(),
-            'tab' => in_array($request->query('tab'), ['home', 'categories', 'footer', 'pages'], true) ? $request->query('tab') : 'home',
+            'tab' => in_array($request->query('tab'), ['home', 'categories', 'footer', 'nav', 'pages'], true) ? $request->query('tab') : 'home',
             'branches' => Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']),
             'products' => $products->map(fn ($p) => ['id' => $p->id, 'pid' => $p->public_id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])]);
     }
@@ -326,7 +326,7 @@ class OnlineOrderController extends Controller
             'featured.*' => ['integer'],
             'branches_shown' => ['nullable', 'array'],
             'branches_shown.*' => ['integer'],
-            ...$this->catRowRules(), ...$this->footerRules(),
+            ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(),
         ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.')]);
 
         $old = collect($store->designed()['banners'])->keyBy(fn ($b) => basename($b['image']));
@@ -357,9 +357,11 @@ class OnlineOrderController extends Controller
             // صف الأقسام والتذييل (TAS-2785): بلا حقولهما في الطلب يبقيان كما هما
             'catrow' => $request->has('catrow_form') ? $this->saveCatRow($request, $store, $data) : ($store->design['catrow'] ?? null),
             'footer' => $request->has('footer_form') ? $this->footerFrom($data['footer'] ?? []) : ($store->design['footer'] ?? null),
+            // شريط التنقل السفلي (TAS-2804)
+            'bottomnav' => $request->has('bnav_form') ? $this->bottomNavFrom($data['bnav'] ?? []) : ($store->design['bottomnav'] ?? null),
         ]]);
 
-        return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
+        return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer', 'nav'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
     }
 
     private function catRowRules(): array
@@ -439,6 +441,36 @@ class OnlineOrderController extends Controller
     }
 
     /** التذييل كما يحفظ: الروابط الخارجية https فقط، والمجموعة بلا روابط ولا عنوان تسقط */
+    private function bottomNavRules(): array
+    {
+        return [
+            'bnav' => ['nullable', 'array'],
+            'bnav.on' => ['nullable', 'boolean'],
+            'bnav.style' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_STYLES))],
+            'bnav.labels' => ['nullable', 'boolean'],
+            'bnav.items' => ['nullable', 'array', 'max:'.count(OnlineStore::NAV_ITEMS)],
+            'bnav.items.*.key' => ['required', 'distinct', Rule::in(array_keys(OnlineStore::NAV_ITEMS))],
+            'bnav.items.*.on' => ['nullable', 'boolean'],
+            'bnav.items.*.label' => ['nullable', 'string', 'max:20'],
+            'bnav.items.*.label_en' => ['nullable', 'string', 'max:20'],
+            'bnav.items.*.icon' => ['nullable', Rule::in(OnlineStore::NAV_ICONS)],
+        ];
+    }
+
+    /** الشريط كما رتّبه التاجر؛ الحد MAX_NAV_ITEMS عنصرًا ظاهرًا وعنصر واحد على الأقل حين يكون مفعّلًا */
+    private function bottomNavFrom(array $n): array
+    {
+        $items = array_map(fn ($i) => ['key' => $i['key'], 'on' => (bool) ($i['on'] ?? false), 'label' => filled($i['label'] ?? null) ? trim($i['label']) : null,
+            'label_en' => filled($i['label_en'] ?? null) ? trim($i['label_en']) : null, 'icon' => $i['icon'] ?? null], array_values($n['items'] ?? []));
+        $shown = count(array_filter($items, fn ($i) => $i['on']));
+        $on = (bool) ($n['on'] ?? false);
+        if ($shown > OnlineStore::MAX_NAV_ITEMS || ($on && $items && ! $shown)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['bnav.items' => __('اختر من عنصر إلى :n عناصر للشريط.', ['n' => OnlineStore::MAX_NAV_ITEMS])]);
+        }
+
+        return ['on' => $on, 'style' => $n['style'] ?? 'docked', 'labels' => (bool) ($n['labels'] ?? false), 'items' => $items];
+    }
+
     private function footerFrom(array $f): array
     {
         $groups = [];

@@ -1,0 +1,141 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\Category;
+use App\Models\OnlineStore;
+use App\Models\Product;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Tests\TestCase;
+
+/** TAS-2804: رأس الجوال المختصر، وشريط التنقل السفلي الذي يخصصه التاجر */
+class StoreBottomNavTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private OnlineStore $store;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $est = $this->owner->establishment_id;
+        $register = CashRegister::whereHas('openSession')->firstOrFail();
+        $this->store = OnlineStore::create(['establishment_id' => $est, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
+            'slug' => 'nav-shop', 'name' => 'متجر الشريط', 'is_active' => true, 'pickup' => true]);
+        $cat = Category::create(['establishment_id' => $est, 'name' => 'عطور']);
+        Product::create(['establishment_id' => $est, 'sku' => 'NAV-1', 'name' => 'عطر', 'price' => 10, 'category_id' => $cat->id, 'type' => 'service', 'is_active' => true]);
+    }
+
+    private function save(array $bnav)
+    {
+        return $this->actingAs($this->owner)->put(route('online-stores.design.update', $this->store), ['bnav_form' => 1, 'bnav' => $bnav,
+            'sections' => [['key' => 'all', 'on' => 1]]]);
+    }
+
+    /** مفاتيح عناصر الشريط الظاهرة بترتيبها */
+    private function items(string $html): array
+    {
+        preg_match('/<nav[^>]*data-bnav[ >].*?<\/nav>/s', $html, $m);
+        preg_match_all('/data-bnav-item="([a-z]+)"/', $m[0] ?? '', $k);
+
+        return $k[1];
+    }
+
+    public function test_bar_is_on_by_default_with_five_items_and_marks_the_current_page(): void
+    {
+        $html = $this->get('/s/nav-shop')->assertOk()->getContent();
+        $this->assertSame(['home', 'categories', 'search', 'cart', 'account'], $this->items($html));
+        $this->assertStringContainsString('data-bnav-style="docked"', $html);
+        $this->assertMatchesRegularExpression('/aria-current="page"[^>]*data-bnav-item="home"/', $html);
+        // السلة في الشريط تحمل العدد، والأقسام تفتح القائمة والبحث نافذته
+        $this->assertMatchesRegularExpression('/data-bnav-item="cart".*?data-cart-count/s', $html);
+        $this->assertMatchesRegularExpression('/data-menu-open[^>]*data-bnav-item="categories"/', $html);
+        $this->assertMatchesRegularExpression('/data-search-open[^>]*data-bnav-item="search"/', $html);
+
+        $html = $this->get('/s/nav-shop/cart')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/aria-current="page"[^>]*data-bnav-item="cart"/', $html);
+    }
+
+    public function test_owner_orders_names_icons_and_style_of_the_bar(): void
+    {
+        $this->save(['on' => 1, 'style' => 'floating', 'labels' => 0, 'items' => [
+            ['key' => 'cart', 'on' => 1, 'label' => 'حقيبتي', 'label_en' => 'Bag', 'icon' => 'cart'],
+            ['key' => 'home', 'on' => 1],
+            ['key' => 'favorites', 'on' => 1, 'icon' => 'star'],
+            ['key' => 'search', 'on' => 0],
+            ['key' => 'categories', 'on' => 0],
+        ]])->assertSessionHasNoErrors();
+
+        $nav = $this->store->fresh()->designed()['bottomnav'];
+        $this->assertSame(['floating', false], [$nav['style'], $nav['labels']]);
+        $this->assertSame(['cart', 'home', 'favorites', 'search', 'categories', 'account', 'orders', 'branches'], array_column($nav['items'], 'key'));
+        $this->assertSame(['حقيبتي', 'Bag', 'cart'], [$nav['items'][0]['label'], $nav['items'][0]['label_en'], $nav['items'][0]['icon']]);
+        // العناصر غير المحفوظة تبقى بقيمتها الافتراضية (الحساب ظاهر)
+        $this->assertTrue($nav['items'][5]['on']);
+
+        $html = $this->get('/s/nav-shop')->assertOk()->getContent();
+        $this->assertSame(['cart', 'home', 'favorites', 'account'], $this->items($html));
+        $this->assertStringContainsString('store-bnav-floating', $html);
+        $this->assertStringContainsString('aria-label="حقيبتي"', $html); // بلا أسماء: الاسم للقارئ الصوتي
+        $this->assertStringNotContainsString('class="store-bnav-label"', $html);
+
+        $this->followingRedirects()->get('/s/nav-shop?lang=en')->assertOk()->assertSee('aria-label="Bag"', false)->assertSee('aria-label="Wishlist"', false);
+    }
+
+    public function test_turning_the_bar_off_hides_it(): void
+    {
+        $this->save(['on' => 0, 'style' => 'docked', 'labels' => 1])->assertSessionHasNoErrors();
+        $this->assertFalse($this->store->fresh()->designed()['bottomnav']['on']);
+        $this->get('/s/nav-shop')->assertOk()->assertDontSee('data-bnav-style', false);
+    }
+
+    public function test_bar_rejects_more_than_five_items_unknown_keys_and_icons(): void
+    {
+        $six = collect(array_keys(OnlineStore::NAV_ITEMS))->take(6)->map(fn ($k) => ['key' => $k, 'on' => 1])->all();
+        $this->save(['on' => 1, 'items' => $six])->assertSessionHasErrors('bnav.items');
+        $this->save(['on' => 1, 'items' => [['key' => 'home', 'on' => 0]]])->assertSessionHasErrors('bnav.items');
+        $this->save(['on' => 1, 'style' => 'pill', 'items' => [['key' => 'wallet', 'on' => 1], ['key' => 'home', 'on' => 1, 'icon' => 'rocket']]])
+            ->assertSessionHasErrors(['bnav.style', 'bnav.items.0.key', 'bnav.items.1.icon']);
+        $this->save(['on' => 1, 'items' => [['key' => 'home', 'on' => 1], ['key' => 'home', 'on' => 1]]])->assertSessionHasErrors('bnav.items.0.key');
+    }
+
+    public function test_items_that_do_not_fit_the_store_are_dropped(): void
+    {
+        // الفروع بلا خريطة Google، والحساب حين يكون دخول العملاء متوقفًا
+        $this->save(['on' => 1, 'labels' => 1, 'items' => [['key' => 'home', 'on' => 1], ['key' => 'branches', 'on' => 1], ['key' => 'account', 'on' => 1],
+            ['key' => 'categories', 'on' => 0], ['key' => 'search', 'on' => 0], ['key' => 'cart', 'on' => 0]]])->assertSessionHasNoErrors();
+        $items = $this->items($this->get('/s/nav-shop')->getContent());
+        $this->assertNotContains('branches', $items);
+        $this->assertContains('home', $items);
+    }
+
+    public function test_mobile_header_hides_the_name_next_to_a_logo_and_moves_language_to_the_menu(): void
+    {
+        $html = $this->get('/s/nav-shop')->assertOk()->getContent();
+        // بلا شعار: الاسم ظاهر
+        $this->assertDoesNotMatchRegularExpression('/max-lg:sr-only[^>]*data-store-title/', $html);
+        $this->assertMatchesRegularExpression('/max-sm:hidden[^>]*data-lang-switch/', $html);
+        $this->assertStringContainsString('data-menu-lang', $html);
+        $this->assertMatchesRegularExpression('/data-menu-open aria-label/', $html); // زر القائمة دائمًا في الجوال
+
+        $est = $this->owner->establishment;
+        $est->update(['settings' => array_replace_recursive((array) $est->settings, ['invoice' => ['logo' => 'logos/x.png']])]);
+        $html = $this->get('/s/nav-shop')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/max-lg:sr-only[^>]*data-store-title/', $html);
+    }
+
+    public function test_design_page_has_the_navigation_tab(): void
+    {
+        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'nav']))->assertOk()
+            ->assertSee('id="panel-nav"', false)->assertSee('name="bnav[style]"', false)->assertSee('data-bnav-row="branches"', false)->assertSee('شريط التنقل السفلي');
+    }
+}

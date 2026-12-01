@@ -168,7 +168,7 @@
         </section>
     @endif
 
-    <div class="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 p-3 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
+    <div class="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 p-3 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/95" data-bottom-bar>
         <button type="button" class="btn btn-primary w-full !py-3 text-base" onclick="document.getElementById('addBtn').click()"><span id="barLead"><span id="barPrice" class="tabular-nums">{{ $f($price) }}</span>&nbsp;{{ $cur }} — </span><span id="barLabel">{{ __('أضف للسلة') }}</span></button>
     </div>
     <div class="h-16 lg:hidden"></div>

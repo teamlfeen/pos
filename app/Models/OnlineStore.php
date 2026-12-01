@@ -287,6 +287,25 @@ class OnlineStore extends Model
 
     public const MAX_FEATURED = 12;
 
+    /** شريط التنقل السفلي في الجوال (TAS-2804): العناصر بترتيبها الافتراضي وأيقونتها، والظاهر منها افتراضيًا أول خمسة */
+    public const NAV_ITEMS = [
+        'home' => ['label' => 'الرئيسية', 'icon' => 'home', 'on' => true],
+        'categories' => ['label' => 'الأقسام', 'icon' => 'grid', 'on' => true],
+        'search' => ['label' => 'البحث', 'icon' => 'search', 'on' => true],
+        'cart' => ['label' => 'السلة', 'icon' => 'bag', 'on' => true],
+        'account' => ['label' => 'حسابي', 'icon' => 'user', 'on' => true],
+        'favorites' => ['label' => 'المفضلة', 'icon' => 'heart', 'on' => false],
+        'orders' => ['label' => 'طلباتي', 'icon' => 'receipt', 'on' => false],
+        'branches' => ['label' => 'الفروع', 'icon' => 'pin', 'on' => false],
+    ];
+
+    /** الأيقونات المتاحة لعناصر الشريط (resources/views/store/nav-icon) */
+    public const NAV_ICONS = ['home', 'grid', 'search', 'bag', 'cart', 'user', 'heart', 'receipt', 'pin', 'tag', 'star', 'gift', 'menu'];
+
+    public const NAV_STYLES = ['docked' => 'ملاصق للأسفل', 'floating' => 'عائم بحواف دائرية'];
+
+    public const MAX_NAV_ITEMS = 5;
+
     /** التصميم بعد التطبيع: كل الأقسام بالترتيب المحفوظ (الجديدة في آخره) وقيمها */
     public function designed(): array
     {
@@ -307,7 +326,43 @@ class OnlineStore extends Model
             'hidden_branches' => array_values(array_map('intval', $d['hidden_branches'] ?? [])), // لا تظهر في «التوفر في الفروع»
             'catrow' => $this->catRow((array) ($d['catrow'] ?? [])),
             'footer' => $this->footerDesign((array) ($d['footer'] ?? [])),
+            'bottomnav' => $this->bottomNav((array) ($d['bottomnav'] ?? [])),
         ];
+    }
+
+    /** شريط التنقل السفلي: items بترتيب التاجر [{key, on, label, label_en, icon}] والعناصر الجديدة بعدها، ولا يظهر أكثر من MAX_NAV_ITEMS */
+    private function bottomNav(array $n): array
+    {
+        $saved = collect($n['items'] ?? [])->filter(fn ($i) => isset(self::NAV_ITEMS[$i['key'] ?? '']))->keyBy('key');
+        $shown = 0;
+        $items = $saved->keys()->merge(array_keys(self::NAV_ITEMS))->unique()->map(function ($k) use ($saved, &$shown) {
+            $s = $saved[$k] ?? [];
+            $on = (bool) ($s['on'] ?? self::NAV_ITEMS[$k]['on']) && $shown < self::MAX_NAV_ITEMS;
+            $shown += (int) $on;
+
+            return [
+                'key' => $k,
+                'on' => $on,
+                'label' => filled($s['label'] ?? null) ? trim($s['label']) : null,
+                'label_en' => filled($s['label_en'] ?? null) ? trim($s['label_en']) : null,
+                'icon' => in_array($s['icon'] ?? null, self::NAV_ICONS, true) ? $s['icon'] : self::NAV_ITEMS[$k]['icon'],
+            ];
+        })->values()->all();
+
+        return [
+            'on' => (bool) ($n['on'] ?? true),
+            'style' => isset(self::NAV_STYLES[$n['style'] ?? '']) ? $n['style'] : 'docked',
+            'labels' => (bool) ($n['labels'] ?? true),
+            'items' => $items,
+        ];
+    }
+
+    /** اسم عنصر الشريط بلغة الزائر: ما كتبه التاجر، وإلا الاسم الافتراضي */
+    public static function navLabel(array $item): string
+    {
+        $en = app()->getLocale() === 'en';
+
+        return ($en ? ($item['label_en'] ?? null) : null) ?? (! $en ? $item['label'] : null) ?? __(self::NAV_ITEMS[$item['key']]['label']);
     }
 
     /** صف الأقسام: items بالترتيب الذي اختاره التاجر [{cat: public_id, image: مسار|null, on}]، والأقسام الجديدة تظهر بعدها */

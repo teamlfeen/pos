@@ -39,7 +39,8 @@
 </head>
 <body class="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     @yield('announcement')
-    {{-- رأس المتجر بصف واحد (TAS-2773): القائمة على الجوال، والشعار، والأقسام، والبحث، ثم الوضع واللغة والعملة والحساب والسلة --}}
+    {{-- رأس المتجر بصف واحد (TAS-2773): القائمة على الجوال، والشعار، والأقسام، والبحث، ثم الوضع واللغة والعملة والحساب والسلة.
+         على الجوال (TAS-2804): القائمة والشعار (بلا الاسم إن وُجد الشعار) والبحث والحساب والسلة فقط، واللغة في القائمة الجانبية --}}
     @php
         $navCats = collect($cats);
         // مكان زر «الأقسام» واختصارات أكثر الأقسام الرئيسية منتجات على الشاشات الواسعة، من «تصميم المتجر» (TAS-2788)
@@ -48,16 +49,15 @@
         $curCat = request()->routeIs('store.products') ? (string) request('c') : null;
         // مواقع الفروع على خريطة Google حين يُضبط مفتاحها من لوحة المنصة (TAS-2777)، وإلا روابط الاتجاهات
         $mapsOn = \App\Support\GoogleMaps::enabled();
+        $bnav = $store->designed()['bottomnav'];
     @endphp
     {{-- app-top: الشريط العلوي يأخذ لون «الشريط الجانبي والعلوي» من تخصيص المظهر كما في الكاشير والمعاينة --}}
     <header class="app-top sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" data-store-header>
         <div class="mx-auto flex h-16 max-w-none items-center gap-2 px-4 lg:gap-3 lg:px-8 2xl:px-12">
-            @if ($navCats->isNotEmpty())
-                <button type="button" class="icon-btn -ms-2 lg:hidden" data-menu-open aria-label="{{ __('القائمة') }}" aria-controls="storeMenu"><svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-            @endif
+            <button type="button" class="icon-btn -ms-2 lg:hidden" data-menu-open aria-label="{{ __('القائمة') }}" aria-controls="storeMenu"><svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
             <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5 lg:shrink-0" data-store-home>
                 @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" @class(['logo-img h-10 w-auto max-w-28 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif
-                <span class="min-w-0 truncate text-lg font-extrabold tracking-tight sm:text-xl lg:max-w-[16rem]" data-store-title>{{ $store->title() }}</span>
+                <span @class(['min-w-0 truncate text-lg font-extrabold tracking-tight sm:text-xl lg:max-w-[16rem]', 'max-lg:sr-only' => $logo]) data-store-title>{{ $store->title() }}</span>
             </a>
             @if ($navCats->isNotEmpty() && $catNav['nav'] === 'start')@include('store.cats-nav')@endif
             {{-- البحث: أيقونة تفتح نافذة البحث السريع ( / أو Ctrl+K ) --}}
@@ -66,7 +66,7 @@
                 <button type="button" class="icon-btn" data-search-open aria-haspopup="dialog" aria-label="{{ __('بحث') }}" title="{{ __('بحث') }} ( / )" aria-controls="storeSearch"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
                 <button type="button" class="icon-btn max-sm:hidden" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
                 {{-- اللغة والعملة (TAS-2760): الزر يحفظ الاختيار في الجلسة ويعود إلى الصفحة نفسها --}}
-                <a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" class="icon-btn lang-btn gap-2 text-sm font-semibold" data-lang-switch title="{{ $other === 'en' ? 'English' : 'العربية' }}">@include('store.lang-flag', ['lang' => $other])<span class="hidden sm:inline">{{ $other === 'en' ? 'English' : 'العربية' }}</span><span class="sm:hidden">{{ $other === 'en' ? 'EN' : 'ع' }}</span></a>
+                <a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" class="icon-btn lang-btn gap-2 text-sm font-semibold max-sm:hidden" data-lang-switch title="{{ $other === 'en' ? 'English' : 'العربية' }}">@include('store.lang-flag', ['lang' => $other])<span class="hidden sm:inline">{{ $other === 'en' ? 'English' : 'العربية' }}</span><span class="sm:hidden">{{ $other === 'en' ? 'EN' : 'ع' }}</span></a>
                 <span class="hidden h-8 items-center gap-1 rounded-full border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 sm:inline-flex dark:border-slate-700 dark:text-slate-300" data-currency title="{{ \App\Support\Currency::name($curCode) }}"><span class="text-sm">{{ $cur }}</span><span dir="ltr">{{ $curCode }}</span></span>
                 @if ($customer)
                     {{-- قائمة الحساب: الاسم والجوال، وطلباتي، وبياناتي، والخروج --}}
@@ -111,6 +111,7 @@
             </div>
         </div>
     </header>
+    @if ($bnav['on'])@include('store.bottom-nav')@endif
 
     {{-- البحث السريع (TAS-2773): حقل واحد بلا إطار، والقسم شرائح تحته، ونتائج فورية، وEnter يفتح صفحة النتائج --}}
     <dialog id="storeSearch" aria-label="{{ __('بحث') }}" class="mx-auto mt-0 mb-auto w-full max-w-none overflow-hidden bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/40 backdrop:backdrop-blur-sm sm:mt-20 sm:w-[min(40rem,calc(100%-2rem))] sm:rounded-2xl dark:bg-slate-900 dark:text-slate-100" data-search-url="{{ $r('search') }}">
@@ -157,6 +158,8 @@
                 <a href="{{ $r('favorites') }}" class="flex items-center justify-between rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('المفضلة') }}<span data-fav-count class="hidden text-xs text-slate-400 tabular-nums">0</span></a>
                 @if ($loginOn || $customer)<a href="{{ $r('orders') }}" @if (! $customer) data-login="{{ $r('orders') }}" @endif class="block rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('طلباتي') }}</a>@endif
                 <button type="button" class="block w-full rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-slate-800" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'">{{ __('الوضع الداكن') }}</button>
+                {{-- اللغة هنا على الجوال بدل الرأس (TAS-2804) --}}
+                <a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800" data-menu-lang>@include('store.lang-flag', ['lang' => $other]){{ $other === 'en' ? 'English' : 'العربية' }}</a>
             </div>
         </nav>
     </dialog>
@@ -344,6 +347,32 @@
             .icon-btn.lang-btn { border: 1px solid transparent; transition: background-color .15s, color .15s; }
             .icon-btn.lang-btn:hover { background: var(--color-slate-900); color: var(--color-white); }
             .dark .icon-btn.lang-btn:hover { background: var(--color-white); color: var(--color-slate-900); }
+            /* شريط التنقل السفلي (TAS-2804): ملاصق أو عائم، ويراعي المنطقة الآمنة في iPhone */
+            .store-bnav-bar { background: color-mix(in srgb, var(--color-white) 96%, transparent); backdrop-filter: blur(12px); }
+            .dark .store-bnav-bar { background: color-mix(in srgb, var(--color-slate-900) 96%, transparent); }
+            .store-bnav-docked .store-bnav-bar { border-top: 1px solid var(--color-slate-200); padding-bottom: env(safe-area-inset-bottom); }
+            .dark .store-bnav-docked .store-bnav-bar { border-color: var(--color-slate-800); }
+            .store-bnav-floating { padding: 0 .75rem calc(.75rem + env(safe-area-inset-bottom)); }
+            .store-bnav-floating .store-bnav-bar { border: 1px solid var(--color-slate-200); border-radius: 1.5rem; box-shadow: 0 10px 30px -10px rgb(15 23 42 / .25); padding: 0 .25rem; }
+            .dark .store-bnav-floating .store-bnav-bar { border-color: var(--color-slate-700); box-shadow: 0 10px 30px -10px rgb(0 0 0 / .6); }
+            .store-bnav-item { position: relative; display: flex; width: 100%; height: 4rem; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; font-size: 11px; font-weight: 500; color: var(--color-slate-500); }
+            .dark .store-bnav-item { color: var(--color-slate-400); }
+            .store-bnav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 .25rem; }
+            .store-bnav-item[aria-current] { color: var(--color-brand-600); font-weight: 700; }
+            .store-bnav-item[aria-current]::before { content: ''; position: absolute; top: 0; width: 1.75rem; height: 3px; border-radius: 0 0 3px 3px; background: var(--color-brand-600); }
+            .store-bnav-floating .store-bnav-item[aria-current]::before { top: auto; bottom: .4rem; width: .3rem; height: .3rem; border-radius: 9999px; }
+            .store-bnav-floating:not(.store-bnav-icons) .store-bnav-item[aria-current]::before { display: none; }
+        }
+        /* ما فوق الشريط يرتفع بقدره: الصفحة وزر واتساب وأزرار صفحة المنتج والتنبيه */
+        body:has(> [data-bnav]) { --bnav-h: calc(4rem + 1px + env(safe-area-inset-bottom)); }
+        body:has(> .store-bnav-floating) { --bnav-h: calc(4.75rem + 2px + env(safe-area-inset-bottom)); }
+        @media (max-width: 1023.98px) {
+            body:has(main [data-bottom-bar]) .store-wa-float { bottom: 5.5rem; }
+            body:has(> [data-bnav]) { padding-bottom: var(--bnav-h); }
+            body:has(> [data-bnav]) .store-wa-float { bottom: calc(var(--bnav-h) + 1rem); }
+            body:has(> [data-bnav]) [data-bottom-bar] { bottom: var(--bnav-h); }
+            body:has(> [data-bnav]) #storeToast { bottom: calc(var(--bnav-h) + 1rem); }
+            body:has(> [data-bnav] ~ main [data-bottom-bar]) .store-wa-float { bottom: calc(var(--bnav-h) + 5.5rem); }
         }
         /* القلب ممتلئ حين يكون الصنف في المفضلة (خارج الطبقة ليغلب لون الأدوات) */
         [data-fav][aria-pressed="true"] { color: rgb(15 23 42); }

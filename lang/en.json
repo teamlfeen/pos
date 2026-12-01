@@ -8769,5 +8769,21 @@
     "بجانب الشعار": "Next to the logo",
     "في الطرف بجانب البحث": "At the end, next to search",
     "لون البطاقة": "Card color",
-    "زر «الأقسام» في رأس المتجر": "The “Categories” button in the store header"
+    "زر «الأقسام» في رأس المتجر": "The “Categories” button in the store header",
+    "شريط التنقل السفلي": "Bottom navigation bar",
+    "يظهر ثابتًا أسفل الشاشة في الجوال والأجهزة اللوحية، والعنصر النشط بلون متجرك. يرتفع فوقه زر واتساب وزر الإضافة للسلة.": "Stays fixed at the bottom of the screen on phones and tablets, with the active item in your store colour. The WhatsApp button and the add to cart button move up above it.",
+    "إظهار الشريط": "Show the bar",
+    "الأسماء تحت الأيقونات": "Names under the icons",
+    "العناصر": "Items",
+    "بالترتيب الذي تظهر به من البداية. اختر حتى :n عناصر، واترك الاسم فارغًا للاسم الافتراضي.": "In the order they appear from the start. Choose up to :n items, and leave the name empty for the default name.",
+    "إظهار :item": "Show :item",
+    "الأيقونة": "Icon",
+    "الأقسام تفتح قائمة الأقسام، والبحث يفتح نافذة البحث. لا يظهر عنصر لا يناسب متجرك، مثل الحساب حين يكون الدخول متوقفًا أو الفروع بلا خريطة.": "Categories opens the category menu and Search opens the search window. An item that does not fit your store is not shown, such as Account when sign in is off or Branches without a map.",
+    "الحد :n عناصر في الشريط.": "The bar holds up to :n items.",
+    "التنقل": "Navigation",
+    "شريط التنقل": "Navigation bar",
+    "اختر من عنصر إلى :n عناصر للشريط.": "Choose from one to :n items for the bar.",
+    "البحث": "Search",
+    "ملاصق للأسفل": "Docked to the bottom",
+    "عائم بحواف دائرية": "Floating with rounded corners"
 }
