@@ -465,11 +465,15 @@
             </div>
             {{-- العميل في نافذة الدفع (طلب حسن 01/12): يُختار أو يُضاف هنا أيضًا، لأن الكاشير يتذكره غالبًا عند الدفع --}}
             {{-- الاسم بجانب عنوانه في بداية السطر (لا في الطرف المقابل)، وزر التغيير في النهاية --}}
-            <button type="button" class="flex w-full items-center gap-3 rounded-xl border border-slate-200 px-3 py-2 text-start text-sm transition hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500" onclick="document.getElementById('party-pk')?.click()" aria-label="{{ __('تغيير العميل') }}">
-                <span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" d="M4 20a8 8 0 0 1 16 0"/></svg></span>
-                <span class="min-w-0 flex-1"><span class="block text-xs text-slate-500">{{ __('العميل') }}</span><b id="qParty" class="block truncate"></b></span>
-                <span class="shrink-0 rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold dark:border-slate-700">{{ __('تغيير') }}</span>
-            </button>
+            {{-- وتحت الاسم جواله ونقاطه وعربونه، وزرّا «استخدام النقاط» و«استخدام العربون» حين تسمح إعدادات الولاء (طلب حسن 02/12) --}}
+            <div class="rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700">
+                <div class="flex items-center gap-3">
+                    <span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" d="M4 20a8 8 0 0 1 16 0"/></svg></span>
+                    <button type="button" class="min-w-0 flex-1 text-start" onclick="document.getElementById('party-pk')?.click()"><span class="block text-xs text-slate-500">{{ __('العميل') }}</span><b id="qParty" class="block truncate"></b><span id="qPartyMeta" class="block truncate text-xs text-slate-500"></span></button>
+                    <button type="button" class="shrink-0 rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500" onclick="document.getElementById('party-pk')?.click()" aria-label="{{ __('تغيير العميل') }}">{{ __('تغيير') }}</button>
+                </div>
+                <div id="qPartyUse" class="mt-2 hidden flex-wrap gap-1.5 border-t border-slate-100 pt-2 dark:border-slate-800"></div>
+            </div>
             {{-- نوع الفاتورة: العميل الشركة لمنشأة مسجلة ضريبيًا فاتورته ضريبية (B2B) دائمًا (Tax::invoiceType)، ويظهر هنا مع ما ينقص ملفه. الفرد والعميل النقدي مبسطة --}}
             <div id="qType" class="hidden rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
                 <div class="flex items-center justify-between gap-2 text-sm"><span class="text-slate-500">{{ __('نوع الفاتورة') }}</span><b>{{ __('فاتورة ضريبية (B2B)') }}</b></div>
@@ -2180,7 +2184,7 @@
             }
             if (k !== qDraftKey) { qDraft = {details: {}, attachments: {}}; qDraftKey = k; }
             qReqRender();
-            $('qAddPay').classList.toggle('hidden', panel === 'credit' || qDue() <= 0);
+            qMoreSync();
             if (qm === 'credit') document.querySelector('#payDlg [data-panel="credit"]').innerHTML = `${__('يُسجَّل المبلغ')} <b class="tabular-nums">${money(qDue())}</b> ${__('على حساب')} <b>${esc($('party').selectedOptions[0]?.textContent.split(' · ')[0])}</b>.`;
             $('qErr').classList.add('hidden');
             const f = panel === 'cash' ? $('qTender') : panel === 'card' ? $('qCardAmt') : panel === 'transfer' ? $('qTrAmt') : $('qBtn');
@@ -2214,8 +2218,13 @@
             $('qChangeL').textContent = d < 0 ? __('ناقص') : __('الباقي للعميل');
             $('qChange').textContent = money(Math.abs(d));
             $('qChange').className = 'text-2xl font-bold tabular-nums ' + (d < -0.004 ? 'text-rose-600' : d > 0.004 ? 'text-emerald-600' : '');
+            qMoreSync();
             cast();
         }
+        // «+ إضافة طريقة دفع أخرى» يظهر فقط حين يكون المبلغ المكتوب أقل من المطلوب، ويختفي حين يغطيه (طلب حسن 02/12)
+        function qAmt() { const m = QMx(qm).m; return m === 'cash' ? num($('qTender').value || 0) : m === 'card' ? num($('qCardAmt').value || 0) : m === 'transfer' ? num($('qTrAmt').value || 0) : qDue(); }
+        function qMoreSync() { const due = qDue(); $('qAddPay').classList.toggle('hidden', split || QMx(qm).m === 'credit' || due <= 0 || qAmt() + 0.004 >= due); }
+        ['qCardAmt', 'qTrAmt'].forEach(id => $(id).addEventListener('input', qMoreSync));
         // تجاهل المبالغ العشرية: خصم مبلغ على الفاتورة بقدر الكسر (مع تصحيح هللة التقريب إن لزم)
         const fracOf = () => { const t = r2(totals().total); return r2(t - Math.floor(t + 0.0001)); };
         function ignoreFraction() {
@@ -2258,6 +2267,7 @@
         // المطلوب بعد الدفعات المسبقة (عربون/نقاط/بطاقة) وأزرار الفئات
         function qRefresh() {
             const due = qDue(), pre = pays.filter(isPre);
+            qParty();
             $('qDue').textContent = money(due);
             const frac = fracOf(); $('fracBtn').classList.toggle('hidden', !(FRACTION_OK && frac > 0 && invDisc?.type !== 'pct'));
             $('fracBtn').textContent = __('تجاهل الكسور') + ' (' + money(frac) + ')';
@@ -2290,6 +2300,7 @@
             $('qQuick').classList.toggle('hidden', on); $('qSplit').classList.toggle('hidden', !on);
             $('qHint').classList.toggle('hidden', on);
             $('qErr').classList.add('hidden');
+            qMoreSync();
             cast();
         }
         // ===== حقل طريقة الدفع (TAS-2900) =====
@@ -2463,7 +2474,7 @@
         function splitPay() {
             if (split) { pays = pays.filter(isPre); setSplit(false); qRefresh(); return $('qTender').focus(); }
             const due = qDue(), pre = pays.filter(isPre);
-            const m = QMx(qm).m, first = {k: qm, method: m, amount: money(m === 'cash' ? Math.min(due, num($('qTender').value || 0)) : due), payment_terminal_id: terminals[0]?.id, financial_account_id: accounts[0]?.id, touched: true};
+            const m = QMx(qm).m, first = {k: qm, method: m, amount: money(Math.min(due, qAmt() || due)), amtSet: qAmt() + 0.004 < due, payment_terminal_id: terminals[0]?.id, financial_account_id: accounts[0]?.id, touched: true};
             if (m === 'card') first.payment_terminal_id = +$('qTerm').value;
             if (m === 'transfer') first.financial_account_id = +$('qAcc').value;
             pays = [...pre, first];
@@ -2938,7 +2949,17 @@
             if (gaps) { $('qTypeGaps').textContent = __('ينقص ملف العميل لإصدار الفاتورة الضريبية: :gaps.').replace(':gaps', gaps); $('qTypeFile').href = $('party').selectedOptions[0].dataset.file; }
         }
         $('party').addEventListener('change', () => { $('type').value = autoType(); syncType(); syncDeposit(); render(); renderHits(); loadGoal(); syncPartyPay(); qParty(); });
-        function qParty() { $('qParty').textContent = $('party').selectedOptions[0]?.textContent.trim() || __('عميل نقدي'); }
+        function qParty() {
+            const o = $('party').selectedOptions[0], on = !!o?.value;
+            $('qParty').textContent = on ? o.textContent.split(' · ')[0].trim() : __('عميل نقدي');
+            const meta = on ? [o.dataset.phone ? `<span dir="ltr">${esc(o.dataset.phone)}</span>` : '', LOY && +o.dataset.points ? `${(+o.dataset.points).toLocaleString('en')} ${__('نقطة')}` : '', +o.dataset.deposit ? `${__('عربون')} ${money(+o.dataset.deposit)}` : ''].filter(Boolean) : [];
+            $('qPartyMeta').innerHTML = meta.join(' · '); $('qPartyMeta').classList.toggle('hidden', !meta.length);
+            // استخدام النقاط والعربون من هنا مباشرة (حدود الولاء: الحد الأدنى للاستبدال ونسبته من الفاتورة)
+            const chip = (act, label, val) => `<button type="button" data-quse="${act}" class="inline-flex items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1 text-xs font-semibold hover:border-slate-500 dark:border-slate-600 dark:hover:border-slate-400">${ico(act, 'size-3.5')} ${label} <span class="tabular-nums text-slate-500">${money(val)}</span></button>`;
+            const use = on ? [pointsMax() > 0 && !pays.some(p => p.method === 'points') ? chip('points', __('استخدام النقاط حتى'), pointsMax()) : '', depositOf() > 0 && !pays.some(p => p.method === 'deposit') ? chip('deposit', __('استخدام العربون'), depositOf()) : ''].filter(Boolean) : [];
+            $('qPartyUse').innerHTML = use.join(''); $('qPartyUse').classList.toggle('hidden', !use.length); $('qPartyUse').classList.toggle('flex', !!use.length);
+        }
+        $('qPartyUse').addEventListener('click', e => { const b = e.target.closest('[data-quse]'); if (!b) return; addPay(b.dataset.quse); if (split) renderPays(); qParty(); qMethod(qm); });
         // الآجل يظهر فقط مع عميل محدد
         function syncPartyPay() { document.querySelectorAll('[data-needs-party]').forEach(b => b.hidden = !$('party').value); if ($('payDlg').open && !split) qMethod(qm); }
         syncPartyPay();
