@@ -8,6 +8,7 @@
     $sel = $selected;
     $price = $sel['offer']['price'] ?? $sel['price'];
     $buyBar = $store->designed()['buybar'];
+    $pdp = $proof['design']; // عناصر الصفحة التي يختارها التاجر (TAS-2842)
 @endphp
 @section('title', $name.' — '.$store->title())
 @section('description', \Illuminate\Support\Str::limit($desc ?: __(':name من :store', ['name' => $name, 'store' => $store->title()]), 160))
@@ -47,8 +48,14 @@
     <div class="grid gap-8 lg:grid-cols-2" data-product="{{ $head->public_id }}">
         {{-- معرض الصور --}}
         <div>
-            <div class="relative overflow-hidden rounded-3xl border border-slate-200 bg-white dark:border-slate-800">
-                <img id="mainImg" src="{{ $img }}" alt="{{ $name }}" class="aspect-square w-full object-contain p-6 {{ $img ? '' : 'hidden' }}">
+            {{-- تكبير عند المرور، والنقر يفتح المعرض بملء الشاشة (TAS-2842) --}}
+            <div class="relative overflow-hidden rounded-3xl border border-slate-200 bg-white dark:border-slate-800" id="mainBox" @if ($pdp['zoom']) data-zoom @endif>
+                <img id="mainImg" src="{{ $img }}" alt="{{ $name }}" class="aspect-square w-full object-contain p-6 {{ $img ? '' : 'hidden' }} {{ $pdp['lightbox'] ? 'cursor-zoom-in' : '' }}">
+                @if ($pdp['lightbox'])
+                    <button type="button" id="lbOpen" class="absolute bottom-3 end-3 grid h-10 w-10 place-items-center rounded-full bg-white/90 text-slate-700 shadow ring-1 ring-slate-200 transition hover:text-slate-900 {{ $img ? '' : 'hidden' }}" aria-label="{{ __('عرض الصور بملء الشاشة') }}" title="{{ __('عرض الصور بملء الشاشة') }}">
+                        <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                    </button>
+                @endif
                 <div id="noImg" class="aspect-square items-center justify-center text-8xl font-bold text-slate-200 {{ $img ? 'hidden' : 'flex' }}">{{ mb_substr(trim($name), 0, 1) }}</div>
                 <span id="offerBadge" class="absolute start-4 top-4 rounded-full bg-brand-600 px-3 py-1 text-xs font-bold text-on-brand {{ $sel['offer'] ? '' : 'hidden' }}">{{ __('Sale') }}</span>
             </div>
@@ -107,6 +114,9 @@
                     <p class="mt-1 text-xs text-slate-500">{{ __('تصل ملاحظتك إلى المتجر مع الطلب.') }}</p>
                 </details>
             @endif
+
+            {{-- المبيعات وآخر شراء ونقاط الولاء والتقسيط (TAS-2842) --}}
+            <div class="mt-6 empty:hidden" id="proofBox">@include('store.product-proof', ['price' => $price])</div>
 
             {{-- التوفر فوق أزرار الشراء: فرع الاستلام وتغييره، أو حالة المخزون للتوصيل فقط --}}
             <div class="mt-6">
@@ -207,6 +217,14 @@
         </section>
     @endif
 
+ @if ($reviews && $reviews['count'] && $pdp['float_rating'])
+        {{-- شارة التقييم العائمة (TAS-2842): تظهر بعد تجاوز العنوان وتختفي عند قسم التقييمات، والنقر ينقل إليه --}}
+        <a href="#reviews" id="rateFloat" class="rate-float fixed start-4 z-30 inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-sm font-semibold shadow-lg ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" aria-label="{{ __('التقييم :avg من 5، :n تقييم', ['avg' => number_format($reviews['avg'], 1), 'n' => $reviews['count']]) }}" data-rate-float>
+            <svg class="h-4 w-4 text-amber-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 1.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L10 14.8l-5.2 2.8 1-5.8L1.5 7.7l5.9-.8z"/></svg>
+            <span class="tabular-nums">{{ number_format($reviews['avg'], 1) }}</span><span class="font-normal text-slate-500 tabular-nums">({{ $reviews['count'] }})</span>
+        </a>
+    @endif
+
     @if ($buyBar['sticky'])<div class="lg:hidden" style="height: var(--buybar-h, 0px)" aria-hidden="true"></div>@endif
 
     @if ($head->store_gift)
@@ -232,6 +250,9 @@
         .opt:has(input:disabled:not(:checked)) { opacity: .45; cursor: not-allowed; }
         .dark .opt { border-color: rgb(51 65 85); }
         .dark .opt:has(input:checked) { border-color: #fff; }
+        .rate-float { bottom: 1.5rem; opacity: 0; translate: 0 .75rem; pointer-events: none; transition: opacity .2s, translate .2s; }
+        .rate-float.is-on { opacity: 1; translate: none; pointer-events: auto; }
+        @media (max-width: 1023.98px) { .rate-float { bottom: calc(var(--bnav-h, 0px) + var(--buybar-h, 0px) + 1rem); } }
         [data-group].is-invalid { outline: 2px solid rgb(225 29 72); outline-offset: 6px; border-radius: .75rem; }
     </style>
 @endsection
@@ -272,13 +293,13 @@
     const PAY = {{ Illuminate\Support\Js::from(\App\Support\StoreDomain::route('store.checkout', $store->slug)) }}, GROUPS = {{ Illuminate\Support\Js::from($groups) }}, SLUG = @json($store->slug);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
-    let cur = V.find(v => v.id === {{ $sel['id'] }}) || V[0];
-    const ADD_HTML = $('addBtn').innerHTML;
+    let cur = V.find(v => v.id === {{ $sel['id'] }}) || V[0], imgAt = 0;
+    const ADD_HTML = $('addBtn').innerHTML, STOCK = @json($pdp['stock']);
 
     function images() {
         const list = IMG[cur.id] || [];
         $('mainImg').classList.toggle('hidden', !list.length); $('noImg').classList.toggle('hidden', !!list.length); $('noImg').classList.toggle('flex', !list.length);
-        if (list.length) $('mainImg').src = list[0];
+        if (list.length) $('mainImg').src = list[0]; imgAt = 0; $('lbOpen')?.classList.toggle('hidden', !list.length);
         $('thumbs').innerHTML = list.length > 1 ? list.map((u, i) => `<button type="button" data-img="${esc(u)}" class="h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-white ${i ? 'border-transparent' : 'border-slate-900 dark:border-white'}"><img src="${esc(u)}" alt="" class="h-full w-full object-contain p-1"></button>`).join('') : '';
     }
     // فرع الاستلام: التوفر للخيار المختار بالكمية المطلوبة
@@ -320,13 +341,14 @@
         const list = picked();
         return {mods: list.map(p => p.o.id), note: ($('lineNote')?.value || '').trim().slice(0, 300), label: list.map(p => p.o.name).join(__('، ')), plus: plus()};
     }
+    const unitPrice = () => cur.offer ? (cur.price + plus()) * cur.offer.price / cur.price : cur.price + plus();
     function render() {
         // العرض الترويجي يشمل زيادة الخيارات بنسبته (كما يحسبها الخادم)
-        const out = cur.stock !== null && cur.stock <= 0, price = cur.offer ? (cur.price + plus()) * cur.offer.price / cur.price : cur.price + plus();
+        const out = cur.stock !== null && cur.stock <= 0, price = unitPrice();
         $('price').textContent = money(price);
         $('was').textContent = money(cur.price + plus()); $('was').classList.toggle('hidden', !cur.offer); $('offerBadge').classList.toggle('hidden', !cur.offer);
         $('offerName').textContent = cur.offer?.name || ''; $('offerName').classList.toggle('hidden', !cur.offer);
-        if ($('stockMsg')) $('stockMsg').textContent = cur.stock === null ? __('متوفر') : out ? __('نفدت الكمية') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
+        if ($('stockMsg')) $('stockMsg').textContent = out ? __('نفدت الكمية') : !STOCK ? '' : cur.stock === null ? __('متوفر') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
         if ($('stockMsg')) $('stockMsg').className = 'text-sm font-medium ' + (out ? 'text-rose-600' : cur.stock !== null && cur.stock <= 5 ? 'text-amber-600' : 'text-emerald-700 dark:text-emerald-400');
         // النافد: زر «نبّهني عند التوفر» للخيار المختار بدل الإضافة (TAS-2781)
         if ($('buyBtn')) $('buyBtn').disabled = out;
@@ -336,7 +358,7 @@
         Notify.paint();
         document.querySelectorAll('[data-variant]').forEach(b => b.setAttribute('aria-checked', +b.dataset.variant === cur.id ? 'true' : 'false'));
         const q = $('qty'); if (cur.stock !== null) q.max = Math.max(1, cur.stock); if (cur.stock !== null && +q.value > cur.stock) q.value = Math.max(1, cur.stock);
-        images(); branches();
+        images(); branches(); Proof.update($('proofBox'), price, qty());
         if ($('appleBtn')) $('appleBtn').disabled = out;
         if ($('giftBtn')) $('giftBtn').disabled = out;
     }
@@ -344,12 +366,26 @@
         const v = e.target.closest('[data-variant]');
         if (v) { cur = V.find(x => x.id === +v.dataset.variant); history.replaceState(null, '', '?v=' + cur.pid); renderMods(); render(); }
         const t = e.target.closest('[data-img]');
-        if (t) { $('mainImg').src = t.dataset.img; document.querySelectorAll('[data-img]').forEach(b => { b.classList.toggle('border-transparent', b !== t); b.classList.toggle('border-slate-900', b === t); b.classList.toggle('dark:border-white', b === t); }); }
+        if (t) { $('mainImg').src = t.dataset.img; imgAt = (IMG[cur.id] || []).indexOf(t.dataset.img); document.querySelectorAll('[data-img]').forEach(b => { b.classList.toggle('border-transparent', b !== t); b.classList.toggle('border-slate-900', b === t); b.classList.toggle('dark:border-white', b === t); }); }
     });
     const qty = () => Math.max(1, parseInt($('qty').value, 10) || 1);
-    if ($('qMinus')) $('qMinus').onclick = () => { $('qty').value = Math.max(1, qty() - 1); branches(); };
-    if ($('qPlus')) $('qPlus').onclick = () => { $('qty').value = cur.stock !== null ? Math.min(cur.stock, qty() + 1) : qty() + 1; branches(); };
-    $('qty').addEventListener('input', branches);
+    if ($('qMinus')) $('qMinus').onclick = () => { $('qty').value = Math.max(1, qty() - 1); branches(); render(); };
+    if ($('qPlus')) $('qPlus').onclick = () => { $('qty').value = cur.stock !== null ? Math.min(cur.stock, qty() + 1) : qty() + 1; branches(); render(); };
+    $('qty').addEventListener('input', () => { branches(); Proof.update($('proofBox'), unitPrice(), qty()); });
+    // المعرض بملء الشاشة من الصورة الرئيسية أو زر التكبير (TAS-2842)
+    if (@json($pdp['lightbox'])) {
+        const lb = () => (IMG[cur.id] || []).length && Lightbox.open(IMG[cur.id], imgAt, document.querySelector('h1').textContent.trim());
+        $('mainImg').addEventListener('click', lb); $('lbOpen')?.addEventListener('click', lb);
+    }
+    // شارة التقييم العائمة: بعد تجاوز تقييم العنوان، وقبل الوصول إلى قسم التقييمات
+    const rf = $('rateFloat');
+    if (rf) {
+        const head = document.querySelector('[data-rating-link]') || document.querySelector('h1'), sec = $('reviews');
+        const seen = {head: true, sec: false}, paint = () => rf.classList.toggle('is-on', !seen.head && !seen.sec && head.getBoundingClientRect().top < 0);
+        new IntersectionObserver(es => es.forEach(e => { seen.head = e.isIntersecting; paint(); })).observe(head);
+        // القسم يُعد ظاهرًا حين يدخل أعلى 60% من الشاشة، فتبقى الشارة ما دام في أسفلها فقط
+        new IntersectionObserver(es => es.forEach(e => { seen.sec = e.isIntersecting; paint(); }), {rootMargin: '0px 0px -40% 0px'}).observe(sec);
+    }
     $('mods').addEventListener('change', e => { const box = e.target.closest('[data-group]'); box?.classList.remove('is-invalid'); box?.querySelector('[data-group-err]')?.classList.add('hidden'); limits(); render(); });
     // زر الاختيار في مجموعة اختيارية يُلغى بالضغط عليه مرة أخرى
     $('mods').addEventListener('pointerdown', e => { const i = e.target.closest('label.opt')?.querySelector('input[type=radio]'); if (i) i.dataset.was = i.checked ? '1' : ''; });

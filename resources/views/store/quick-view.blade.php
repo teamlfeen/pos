@@ -13,11 +13,27 @@
             <div class="flex min-w-0 flex-col">
                 <div class="text-xs uppercase tracking-wide text-slate-500" data-qv-brand></div>
                 <h2 id="qvName" class="pe-10 text-xl font-bold leading-8 sm:pe-8"></h2>
+                {{-- التقييم (يفتح قسم التقييمات)، والمشاركة والمفضلة (TAS-2842) --}}
+                <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <a href="#" class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700" data-qv-rating hidden>
+                        <svg class="h-4 w-4 text-amber-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 1.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L10 14.8l-5.2 2.8 1-5.8L1.5 7.7l5.9-.8z"/></svg>
+                        <span class="tabular-nums" data-qv-avg></span><span class="font-normal text-slate-500 tabular-nums" data-qv-count></span>
+                    </a>
+                    <span class="ms-auto flex items-center gap-1.5">
+                        <button type="button" class="grid h-9 w-9 place-items-center rounded-full border border-slate-200 text-slate-600 transition hover:border-slate-400 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:text-white" data-qv-share aria-label="{{ __('مشاركة') }}" title="{{ __('مشاركة') }}">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
+                        </button>
+                        <button type="button" data-fav="" aria-pressed="false" class="grid h-9 w-9 place-items-center rounded-full border border-slate-200 text-slate-600 transition hover:border-slate-400 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:text-white" data-qv-fav aria-label="{{ __('أضف إلى المفضلة') }}">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20s-7-4.4-9.2-8.6C1.2 8.3 3 4.5 6.6 4.5c2.1 0 3.5 1.2 5.4 3.2 1.9-2 3.3-3.2 5.4-3.2 3.6 0 5.4 3.8 3.8 6.9C19 15.6 12 20 12 20z"/></svg>
+                        </button>
+                    </span>
+                </div>
                 <div class="mt-2 flex flex-wrap items-baseline gap-x-2">
                     <span class="whitespace-nowrap"><span class="text-2xl font-bold tabular-nums" data-qv-price></span> <span class="text-sm text-slate-500">{{ $cur }}</span></span>
                     <span class="text-base text-slate-400 line-through tabular-nums" data-qv-was></span>
                 </div>
                 <div class="mt-1 text-sm font-medium" data-qv-stock></div>
+                <div class="mt-3 empty:hidden" data-qv-proof></div>
                 <p class="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300" dir="auto" data-qv-desc></p>
                 <fieldset class="mt-4" data-qv-variants-box><legend class="mb-2 text-sm font-bold">{{ __('الخيارات') }}</legend><div class="flex flex-wrap gap-2" role="radiogroup" data-qv-variants></div></fieldset>
                 <div class="mt-4 space-y-4 empty:hidden" data-qv-mods></div>
@@ -57,7 +73,7 @@
     const qty = () => Math.max(1, parseInt(q('[data-qv-qty]').value, 10) || 1);
     function images() {
         const list = d.images[cur.id] || [];
-        q('[data-qv-imgs]').innerHTML = list.length ? list.map(u => `<img src="${esc(u)}" alt="${esc(d.name)}" class="h-56 w-full shrink-0 snap-center object-contain p-4 sm:aspect-square sm:h-auto" loading="lazy">`).join('')
+        q('[data-qv-imgs]').innerHTML = list.length ? list.map((u, i) => `<div class="w-full shrink-0 snap-center overflow-hidden" ${d.zoom ? 'data-zoom' : ''}><img src="${esc(u)}" alt="${esc(d.name)}" class="h-56 w-full object-contain p-4 sm:aspect-square sm:h-auto ${d.lightbox ? 'cursor-zoom-in' : ''}" data-qv-img="${i}" loading="lazy"></div>`).join('')
             : `<div class="grid h-56 w-full place-items-center text-7xl font-bold text-slate-200 sm:aspect-square sm:h-auto">${esc(d.name.trim().charAt(0))}</div>`;
         q('[data-qv-dots]').innerHTML = list.length > 1 ? list.map((_, i) => `<button type="button" class="h-2 w-2 rounded-full ${i ? 'bg-slate-300 dark:bg-slate-600' : 'bg-slate-900 dark:bg-white'}" data-qv-dot="${i}" aria-label="${i + 1}"></button>`).join('') : '';
         q('[data-qv-imgs]').scrollLeft = 0;
@@ -82,13 +98,14 @@
         q('[data-qv-price]').textContent = money(price);
         q('[data-qv-was]').textContent = cur.offer ? money(cur.price + plus()) : '';
         const st = q('[data-qv-stock]');
-        st.textContent = cur.stock === null ? __('متوفر') : out ? __('نفدت الكمية') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
+        st.textContent = out ? __('نفدت الكمية') : d.stock_status === false ? '' : cur.stock === null ? __('متوفر') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
         st.className = 'mt-1 text-sm font-medium ' + (out ? 'text-rose-600' : cur.stock !== null && cur.stock <= 5 ? 'text-amber-600' : 'text-emerald-700 dark:text-emerald-400');
         q('[data-qv-add]').disabled = out;
         q('[data-qv-add]').textContent = out ? __('نفدت الكمية') : __('أضف للسلة');
         q('[data-qv-variants]').querySelectorAll('[data-qv-variant]').forEach(b => b.setAttribute('aria-checked', +b.dataset.qvVariant === cur.id ? 'true' : 'false'));
         q('[data-qv-full]').href = d.url + (d.variants.length > 1 ? '?v=' + cur.pid : '');
         if (cur.stock !== null && qty() > cur.stock) q('[data-qv-qty]').value = Math.max(1, cur.stock);
+        Proof.update(q('[data-qv-proof]'), price, qty());
     }
     function show(data) {
         d = data; cur = d.variants.find(v => v.id === d.selected) || d.variants[0];
@@ -98,6 +115,10 @@
         q('[data-qv-variants-box]').hidden = d.variants.length < 2;
         q('[data-qv-variants]').innerHTML = d.variants.length < 2 ? '' : d.variants.map(v => `<button type="button" role="radio" data-qv-variant="${v.id}" aria-checked="false" class="rounded-xl border px-3 py-1.5 text-sm font-medium transition aria-checked:border-slate-900 aria-checked:bg-slate-900 aria-checked:text-white dark:border-slate-700 dark:aria-checked:border-white dark:aria-checked:bg-white dark:aria-checked:text-slate-900 ${v.stock !== null && v.stock <= 0 ? 'text-slate-400 line-through' : 'border-slate-300'}">${esc(v.label)}</button>`).join('');
         q('[data-qv-qty]').value = 1;
+        q('[data-qv-proof]').innerHTML = d.proof_html || '';
+        const rt = q('[data-qv-rating]'); rt.hidden = !d.rating;
+        if (d.rating) { rt.href = d.rating.url; q('[data-qv-avg]').textContent = d.rating.avg.toFixed(1); q('[data-qv-count]').textContent = `(${d.rating.count})`; rt.setAttribute('aria-label', __('التقييم :avg من 5، :n تقييم').replace(':avg', d.rating.avg.toFixed(1)).replace(':n', d.rating.count)); }
+        q('[data-qv-fav]').dataset.fav = d.pid || ''; q('[data-qv-fav]').hidden = !d.pid || !window.Fav; window.Fav?.paint?.();
         images(); mods(); render();
         q('[data-qv-loading]').classList.add('hidden'); q('[data-qv-body]').classList.remove('hidden'); q('[data-qv-body]').classList.add('grid');
     }
@@ -121,8 +142,16 @@
     });
     q('[data-qv-imgs]').addEventListener('scroll', e => { const i = Math.round(Math.abs(e.target.scrollLeft) / e.target.clientWidth); q('[data-qv-dots]').querySelectorAll('[data-qv-dot]').forEach((b, n) => { b.classList.toggle('bg-slate-900', n === i); b.classList.toggle('dark:bg-white', n === i); b.classList.toggle('bg-slate-300', n !== i); b.classList.toggle('dark:bg-slate-600', n !== i); }); }, {passive: true});
     q('[data-qv-mods]').addEventListener('change', e => { e.target.closest('[data-qv-group]')?.classList.remove('is-invalid'); limits(); render(); });
-    q('[data-qv-minus]').onclick = () => { q('[data-qv-qty]').value = Math.max(1, qty() - 1); };
-    q('[data-qv-plus]').onclick = () => { q('[data-qv-qty]').value = cur.stock !== null ? Math.min(cur.stock, qty() + 1) : qty() + 1; };
+    q('[data-qv-minus]').onclick = () => { q('[data-qv-qty]').value = Math.max(1, qty() - 1); render(); };
+    q('[data-qv-plus]').onclick = () => { q('[data-qv-qty]').value = cur.stock !== null ? Math.min(cur.stock, qty() + 1) : qty() + 1; render(); };
+    q('[data-qv-qty]').addEventListener('input', render);
+    // الصورة تفتح المعرض بملء الشاشة، والمشاركة برابط المنتج (TAS-2842)
+    q('[data-qv-imgs]').addEventListener('click', e => { const im = e.target.closest('[data-qv-img]'); if (im && d.lightbox) Lightbox.open(d.images[cur.id] || [], +im.dataset.qvImg, d.name); });
+    q('[data-qv-share]').onclick = async () => {
+        const url = d.url + (d.variants.length > 1 ? '?v=' + cur.pid : '');
+        if (navigator.share) { try { await navigator.share({title: d.name, url}); } catch {} return; }
+        try { await navigator.clipboard.writeText(url); Cart.toast(__('نُسخ رابط المنتج')); } catch { prompt(__('انسخ الرابط'), url); }
+    };
     q('[data-qv-add]').onclick = () => {
         // المجموعات الإجبارية قبل الإضافة
         const miss = groups().find(g => q(`[data-qv-group="${g.id}"]`).querySelectorAll('input:checked').length < g.min);

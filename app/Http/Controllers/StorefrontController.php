@@ -208,6 +208,9 @@ class StorefrontController extends Controller
             // المشابهة: القسم نفسه أولًا، ثم ما يشاركه أقرب أب (TAS-2798)
             // التقييمات (TAS-2843): الملخص وأول صفحة، وnull حين أوقفها التاجر
             'reviews' => \App\Services\ProductReviews::on($store) ? \App\Services\ProductReviews::summary($source->id) + ['rows' => \App\Services\ProductReviews::page($source->id)] : null,
+            // المبيعات وآخر شراء ونقاط الولاء والتقسيط (TAS-2842)
+            'proof' => \App\Services\ProductProof::for($store, $variants->pluck('id')->all()),
+            'lightbox' => true,
             'similar' => $tiles->reject(fn ($t) => $t['key'] === $key)->map(fn ($t) => $t + ['rank' => $this->sharedDepth($selected['cats'], $t['cats'])])
                 ->where('rank', '>', 0)->sortByDesc('rank')->take(8)->values(),
         ]);
@@ -233,6 +236,12 @@ class StorefrontController extends Controller
             'variants' => $variants->map(fn ($p) => ['id' => $p['id'], 'pid' => $p['pid'], 'label' => $p['variant'] ?: $p['name'], 'price' => $p['price'], 'offer' => $p['offer'], 'stock' => $p['stock']])->values(),
             'images' => $variants->mapWithKeys(fn ($p) => [$p['id'] => array_slice($models[$p['id']]->galleryUrls() ?: $source->galleryUrls(), 0, 8)]),
             'groups' => $models->map(fn (Product $m) => $this->optionGroups($store, $m)),
+            // عناصر صفحة المنتج نفسها (TAS-2842): المعرض، والمبيعات وآخر شراء، والولاء، والتقسيط، والتقييم، والمعرّف للمفضلة والمشاركة
+            'pid' => $source->public_id,
+            'proof_html' => view('store.product-proof', ['proof' => $proof = \App\Services\ProductProof::for($store, $variants->pluck('id')->all()),
+                'price' => $selected['offer']['price'] ?? $selected['price'], 'cur' => Currency::symbol($store->establishment->currency)])->render(),
+            'zoom' => $proof['design']['zoom'], 'lightbox' => $proof['design']['lightbox'], 'stock_status' => $proof['design']['stock'],
+            'rating' => $proof['design']['float_rating'] && \App\Services\ProductReviews::on($store) && $source->rating_count ? ['avg' => round((float) $source->rating_avg, 1), 'count' => (int) $source->rating_count, 'url' => StoreDomain::route('store.product', [$store->slug, $source->public_id]).'#reviews'] : null,
         ]);
     }
 
@@ -252,7 +261,8 @@ class StorefrontController extends Controller
                 $offers[$l['product_id']] = ['price' => round($l['line_total'], 2), 'name' => $l['promotion_name']];
             }
         }
-        $variants = $variants->map(fn ($p) => $p + ['offer' => $offers[$p['id']] ?? null])->values();
+        // يحل محل سعر العرض الرقمي الذي يضعه الكتالوج للبطاقات (TAS-2841) — الصفحة تحتاج {price, name}
+        $variants = $variants->map(fn ($p) => array_merge($p, ['offer' => $offers[$p['id']] ?? null]))->values();
 
         return ['model' => $model, 'head' => $head, 'source' => $head->has_variants ? $head : $model, 'variants' => $variants,
             'selected' => $variants->firstWhere('id', $selected['id']), 'models' => Product::with('modifierGroups', 'taxRate')->whereIn('id', $variants->pluck('id'))->get()->keyBy('id')];

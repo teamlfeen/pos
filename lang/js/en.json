@@ -989,5 +989,6 @@
     "تعذّر تشغيل الكاميرا. أغلق التطبيقات التي تستخدمها ثم أعد المحاولة.": "Couldn’t start the camera. Close other apps that are using it, then try again.",
     "تعذّر تحميل قارئ الباركود. تحقق من الاتصال ثم أعد المحاولة.": "Couldn’t load the barcode reader. Check your connection, then try again.",
     "لا يوجد صنف بالباركود «:x»": "No item with barcode “:x”",
-    "تمت الإضافة: :x — امسح التالي": "Added: :x — scan the next one"
+    "تمت الإضافة: :x — امسح التالي": "Added: :x — scan the next one",
+    "التقييم :avg من 5، :n تقييم": "Rated :avg out of 5, :n reviews"
 }

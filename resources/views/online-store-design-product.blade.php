@@ -51,6 +51,32 @@
         </div>
     </section>
 
+    {{-- عناصر صفحة المنتج والعرض السريع (TAS-2842): المعرض، والإثبات الاجتماعي، والولاء، والتقسيط، وشارة التقييم --}}
+    @php $pdp = $design['pdp']; @endphp
+    <section class="card space-y-4 lg:order-last lg:col-span-3" data-pdp>
+        <input type="hidden" name="pdp_form" value="1">
+        <div>
+            <h2 class="text-base font-bold">{{ __('عناصر صفحة المنتج') }}</h2>
+            <p class="mt-1 text-xs text-slate-500">{{ __('ما يظهر للعميل في صفحة المنتج والعرض السريع ليشجعه على الشراء. يظهر كل عنصر فقط حين تتوفر بياناته.') }}</p>
+        </div>
+        <div class="grid gap-2 sm:grid-cols-2">
+            @foreach ($S::PDP_SHOW as $k => $label)
+                <label class="flex items-start gap-2 rounded-xl border border-slate-200 p-2.5 text-sm dark:border-slate-700"><input type="hidden" name="pdp[{{ $k }}]" value="0"><input type="checkbox" name="pdp[{{ $k }}]" value="1" class="mt-0.5" @checked($pdp[$k]) data-pdp-show="{{ $k }}"> <span>{{ __($label) }}</span></label>
+            @endforeach
+        </div>
+        <div class="grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2 dark:border-slate-700">
+            <div>
+                <label class="label" for="pdp-sold-min">{{ __('أقل عدد مبيعات يظهر') }}</label>
+                <select id="pdp-sold-min" name="pdp[sold_min]" class="input">@foreach ($S::CARD_SOLD_MIN as $n)<option value="{{ $n }}" @selected($pdp['sold_min'] === $n)>{{ $n }}</option>@endforeach</select>
+            </div>
+            <div>
+                <label class="label" for="pdp-last-days">{{ __('أقدم شراء يظهر في «آخر شراء»') }}</label>
+                <select id="pdp-last-days" name="pdp[last_days]" class="input">@foreach ($S::PDP_LAST_DAYS as $n)<option value="{{ $n }}" @selected($pdp['last_days'] === $n)>{{ match (true) { $n === 1 => __('آخر 24 ساعة'), $n <= 10 => __('آخر :n أيام', ['n' => $n]), default => __('آخر :n يومًا', ['n' => $n]) } }}</option>@endforeach</select>
+            </div>
+        </div>
+        <p class="text-xs text-slate-500">{{ __('آخر شراء يعرض الحرف الأول من اسم العميل فقط ووقت الشراء. نقاط الولاء تظهر حين يكون برنامج الولاء مفعّلًا، والتقسيط حين تكون تابي أو تمارا مفعّلة في الدفع الإلكتروني.') }}</p>
+    </section>
+
     {{-- معاينة فورية: الشريط على الجوال (ثابتًا فوق شريط التنقل أو داخل الصفحة) وعلى الشاشة الواسعة داخل عمود المنتج --}}
     <section class="card lg:col-span-2">
         <div class="flex items-center justify-between gap-2">

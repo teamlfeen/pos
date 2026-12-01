@@ -344,6 +344,17 @@ class OnlineStore extends Model
 
     public const CARD_ALIGN = ['start' => 'بمحاذاة البداية', 'center' => 'في الوسط'];
 
+    /** عناصر صفحة المنتج والعرض السريع (TAS-2842): المعرض، والإثبات الاجتماعي، ونقاط الولاء، والتقسيط، وشارة التقييم العائمة */
+    public const PDP_SHOW = ['zoom' => 'تكبير الصورة عند مرور المؤشر', 'lightbox' => 'فتح الصور بملء الشاشة مع التنقل والسحب', 'sold' => 'عدد المبيعات «تم شراؤه N مرة»',
+        'last_buy' => 'آخر شراء «اشترى ح*** هذا المنتج منذ…» بلا بيانات شخصية', 'stock' => 'حالة المخزون («متوفر»، «بقي N فقط»)', 'loyalty' => 'نقاط الولاء التي يكسبها العميل',
+        'installments' => 'التقسيط على 4 دفعات مع تابي وتمارا', 'float_rating' => 'شارة التقييم العائمة'];
+
+    /** أقدم شراء يظهر في «آخر شراء»، بالأيام */
+    public const PDP_LAST_DAYS = [1, 3, 7, 30];
+
+    /** عدد دفعات التقسيط المعروضة لتابي وتمارا */
+    public const BNPL_PARTS = 4;
+
     public const CARD_RADIUS = ['none' => 'حادة', 'md' => 'متوسطة', 'lg' => 'دائرية'];
 
     public const CARD_SHADOW = ['none' => 'بلا ظل', 'hover' => 'ظل عند المرور', 'always' => 'ظل دائم'];
@@ -475,6 +486,7 @@ class OnlineStore extends Model
             'checkout' => $this->checkoutDesign((array) ($d['checkout'] ?? [])),
             'listing' => self::listingDesign((array) ($d['listing'] ?? [])),
             'buybar' => self::buyBarDesign((array) ($d['buybar'] ?? [])),
+            'pdp' => self::pdpDesign((array) ($d['pdp'] ?? [])),
             'icons' => self::iconSet((array) ($d['icons'] ?? [])),
             'toplinks' => array_values(array_filter(array_map(fn ($l) => self::topLink((array) $l), (array) ($d['toplinks'] ?? [])))),
         ];
@@ -574,6 +586,15 @@ class OnlineStore extends Model
             'radius' => $pick('radius', self::CARD_RADIUS, 'lg'),
             'shadow' => $pick('shadow', self::CARD_SHADOW, 'hover'),
             'ratio' => $pick('ratio', self::CARD_RATIOS, 'square'),
+        ];
+    }
+
+    /** صفحة المنتج بعد التطبيع (TAS-2842): كل العناصر ظاهرة افتراضيًا، والمبيعات بحد أدنى 10، وآخر شراء خلال 7 أيام */
+    public static function pdpDesign(array $p): array
+    {
+        return collect(self::PDP_SHOW)->map(fn ($_, $k) => (bool) ($p[$k] ?? true))->all() + [
+            'sold_min' => in_array((int) ($p['sold_min'] ?? 0), self::CARD_SOLD_MIN, true) ? (int) $p['sold_min'] : 10,
+            'last_days' => in_array((int) ($p['last_days'] ?? 0), self::PDP_LAST_DAYS, true) ? (int) $p['last_days'] : 7,
         ];
     }
 

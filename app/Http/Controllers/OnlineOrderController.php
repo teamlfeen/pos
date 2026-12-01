@@ -517,6 +517,8 @@ class OnlineOrderController extends Controller
             'listing' => $request->has('ls_form') ? $this->listingFrom($data['ls'] ?? []) : ($store->design['listing'] ?? null),
             // شريط الشراء في صفحة المنتج (TAS-2816)
             'buybar' => $request->has('bb_form') ? $this->buyBarFrom($data['bb'] ?? []) : ($store->design['buybar'] ?? null),
+            // عناصر صفحة المنتج والعرض السريع (TAS-2842)
+            'pdp' => $request->has('pdp_form') ? OnlineStore::pdpDesign(collect(OnlineStore::PDP_SHOW)->map(fn ($_, $k) => (bool) ($data['pdp'][$k] ?? false))->all() + (array) ($data['pdp'] ?? [])) : ($store->design['pdp'] ?? null),
             // أيقونات الرأس وعناصر الشريط العلوي (TAS-2790)
             'icons' => $request->has('icons_form') ? OnlineStore::iconSet($data['icons'] ?? []) : ($store->design['icons'] ?? null),
             'toplinks' => $request->has('icons_form') ? $this->topLinksFrom($data['toplinks'] ?? []) : ($store->design['toplinks'] ?? []),
@@ -767,6 +769,8 @@ class OnlineOrderController extends Controller
             'bb.radius' => ['nullable', Rule::in(array_keys(OnlineStore::BUY_RADII))],
             'bb.qty' => ['nullable', 'boolean'],
             'bb.sticky' => ['nullable', 'boolean'],
+            'pdp' => ['nullable', 'array'],
+            'pdp.*' => ['nullable', 'integer', 'min:0', 'max:1000'],
         ];
     }
 
