@@ -1027,5 +1027,9 @@
     "آخر قطعة": "Last piece",
     "اكتب الإيجار السنوي والمدة لتظهر الدفعات.": "Enter the annual rent and the term to see the installments.",
     ":n دفعة، الأولى :first ر.س، وإجمالي العقد :total ر.س.": ":n installments, the first SAR :first, contract total SAR :total.",
-    "دفع": "Pay"
+    "دفع": "Pay",
+    "سم": "cm",
+    "اختر أو اكتب": "Pick or type",
+    "لا خيارات تفصيل لهذه القطعة. اكتبها في «تفصيلات أخرى».": "No style options for this garment. Write them in “Other details”.",
+    "— مقاس جديد —": "— New measurement —"
 }

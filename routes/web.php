@@ -101,6 +101,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserPreferenceController;
 use App\Http\Controllers\Wallet\WalletController;
 use App\Http\Controllers\WarrantyController;
+use App\Http\Controllers\TailoringController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\ZatcaController;
 use App\Http\Middleware\StoreLocale;
@@ -595,6 +596,7 @@ Route::middleware('auth')->group(function () {
     Route::controller(WorkOrderController::class)->prefix('work-orders')->name('work-orders.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
+        Route::get('/{order}/tailor', 'tailorCard')->wherePublicId('order')->name('tailor');
         Route::get('/{order}', 'show')->wherePublicId('order')->name('show');
         Route::put('/{order}', 'update')->wherePublicId('order')->name('update');
         Route::post('/{order}/status', 'status')->wherePublicId('order')->name('status');
@@ -608,6 +610,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/{order}/approval', 'approval')->wherePublicId('order')->name('approval');
         Route::post('/{order}/approval', 'approve')->wherePublicId('order')->name('approve');
         Route::put('/terms', 'terms')->name('terms');
+    });
+    // محلات الخياطة: مقاسات العميل وقوالب القطع (تحت إضافة الورشة باسم work-orders.*)
+    Route::controller(TailoringController::class)->prefix('work-orders/tailoring')->name('work-orders.')->group(function () {
+        Route::put('/templates', 'templates')->name('tailoring.templates');
+        Route::get('/customers/{party}', 'measurements')->wherePublicId('party')->name('measurements');
+        Route::post('/customers/{party}', 'store')->wherePublicId('party')->name('measurements.store');
+        Route::put('/measurements/{measurement}', 'update')->wherePublicId('measurement')->name('measurements.update');
+        Route::delete('/measurements/{measurement}', 'destroy')->wherePublicId('measurement')->name('measurements.destroy');
     });
     // إيجار المعدات (إضافة rental)
     Route::controller(RentalController::class)->prefix('rentals')->name('rentals.')->group(function () {

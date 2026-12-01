@@ -192,6 +192,11 @@ class PartyController extends Controller
             'rows' => $rows,
             'registers' => CashRegister::with('branch', 'openSession', 'terminals')->forUser($user)->where('is_active', true)->get(),
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->get(),
+            // محل الخياطة: مقاسات العميل وأوامر التفصيل
+            'tailoring' => $tailoring = $party->is_customer && ($user->can('sell') || $user->can('request-invoice')) && \App\Support\Tailoring::on($user->establishment),
+            'templates' => $tailoring ? \App\Support\Tailoring::templates($user->establishment) : [],
+            'measurements' => $tailoring ? \App\Models\CustomerMeasurement::where('party_id', $party->id)->latest('updated_at')->latest('id')->get() : collect(),
+            'tailorOrders' => $tailoring ? \App\Models\WorkOrder::where('party_id', $party->id)->where('kind', 'tailoring')->whereIn('branch_id', $user->branchIds())->latest('id')->limit(20)->get() : collect(),
         ]);
     }
 

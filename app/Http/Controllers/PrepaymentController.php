@@ -67,10 +67,14 @@ class PrepaymentController extends Controller
             'purpose' => ['nullable', 'string', 'max:255'],
             'expires_on' => ['nullable', 'date', 'after_or_equal:today'],
             'taxable' => ['nullable', 'boolean'],
+            'work_order_id' => ['nullable', Rule::exists('work_orders', 'id')->where('establishment_id', $u->establishment_id)->where('party_id', $request->input('party_id'))->whereNotIn('status', ['delivered', 'cancelled'])],
             'quotation_id' => ['nullable', Rule::exists('quotations', 'id')->where('establishment_id', $u->establishment_id)->where('party_id', $request->input('party_id'))->whereIn('status', ['draft', 'sent', 'accepted', 'order_draft', 'ordered'])],
             ...$this->payRules($request),
-        ], ['reference.required_if' => __('اكتب رقم التحويل.'), 'party_id.required' => __('اختر العميل.'), 'quotation_id.exists' => __('العرض لا يخص هذا العميل أو أنه مغلق.')], ['expires_on' => __('تاريخ الصلاحية')]);
+        ], ['reference.required_if' => __('اكتب رقم التحويل.'), 'party_id.required' => __('اختر العميل.'), 'quotation_id.exists' => __('العرض لا يخص هذا العميل أو أنه مغلق.'), 'work_order_id.exists' => __('الأمر لا يخص هذا العميل أو أنه مغلق.')], ['expires_on' => __('تاريخ الصلاحية')]);
         $deposit = $this->service->receiveDeposit($this->register($request, $data), $data, $u);
+        if ($deposit->work_order_id) {
+            return redirect()->route('work-orders.show', $deposit->workOrder)->with('status', __('تم قبض العربون :number على الأمر.', ['number' => $deposit->number]))->with('print_deposit', $deposit->id);
+        }
         if ($deposit->quotation_id) {
             return redirect()->route('quotations.show', $deposit->quotation)->with('status', __('تم قبض العربون :number على الطلب.', ['number' => $deposit->number]))->with('print_deposit', $deposit->id);
         }

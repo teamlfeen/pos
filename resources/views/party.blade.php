@@ -95,6 +95,7 @@
             @if ($showLoyalty)<button type="button" role="tab" class="tab" data-tab="loyalty">{{ __('نقاط الولاء') }}</button>@endif
             @if ($showPerf)<button type="button" role="tab" class="tab" data-tab="perf">{{ __('أداء المورد') }}</button>@endif
             @foreach ($addrTabs as $tabKey => [$aKind, $aTitle])<button type="button" role="tab" class="tab" data-tab="{{ $tabKey }}">{{ $aTitle }} <span class="tab-count">{{ $party->addresses->where('kind', $aKind)->count() }}</span></button>@endforeach
+            @if ($tailoring)<button type="button" role="tab" class="tab" data-tab="measurements">{{ __('المقاسات') }} <span class="tab-count">{{ $measurements->count() }}</span></button>@endif
             <button type="button" role="tab" class="tab" data-tab="payment-methods">{{ __('طرق الدفع') }} <span class="tab-count">{{ $party->paymentMethods->count() }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="share">{{ __('رابط الكشف') }}</button>
         </div>
@@ -347,6 +348,10 @@
                 </div>
             @endif
         </section>
+
+        @if ($tailoring)
+            @include('parties._measurements')
+        @endif
 
         <section data-panel="share" role="tabpanel" hidden class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">

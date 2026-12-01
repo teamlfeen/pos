@@ -62,7 +62,8 @@ class StoreProvisioner
                 'business_kind' => $kind,
                 // المنشأة الجديدة تبدأ بالأساس وتضيف ما تحتاجه من قسم الإضافات
                 'addons' => $food ? \App\Support\Addons::STARTER_RESTAURANT
-                    : (\App\Support\ActivityCatalog::sectorOf($kind) === 'rental' ? array_values(array_unique([...\App\Support\Addons::STARTER, ...\App\Support\Addons::STARTER_RENTAL])) : \App\Support\Addons::STARTER),
+                    : (\App\Support\ActivityCatalog::sectorOf($kind) === 'rental' ? array_values(array_unique([...\App\Support\Addons::STARTER, ...\App\Support\Addons::STARTER_RENTAL]))
+                        : (in_array($kind, \App\Support\Tailoring::KINDS, true) ? array_values(array_unique([...\App\Support\Addons::STARTER, ...\App\Support\Addons::STARTER_TAILORING])) : \App\Support\Addons::STARTER)),
             ]);
 
             TaxRate::seedDefaults($est->id);
@@ -92,6 +93,10 @@ class StoreProvisioner
             $department = $branch->departments()->create(['code' => 'D1', 'name' => $food ? 'المطعم' : 'عام', 'location_id' => $showroom->id]);
             if ($food) {
                 self::restaurant($est, $branch);
+            }
+            // محل الخياطة: مشغل تُفتح عليه أوامر التفصيل
+            if (in_array($kind, \App\Support\Tailoring::KINDS, true)) {
+                $branch->locations()->create(['type' => 'service_center', 'service_kind' => 'tailoring', 'code' => 'TL1', 'name' => 'المشغل', 'is_sellable' => false]);
             }
             // تصنيفات البداية حسب النشاط (قالبه)، يعدّلها المالك لاحقًا
             foreach (Activity::starterCategories($kind) ?: ($food ? self::MENU_CATEGORIES : []) as $i => $name) {

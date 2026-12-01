@@ -27,12 +27,16 @@ class WorkOrder extends Model
     public const TASK_TYPES = ['fault' => 'فحص وتشخيص', 'repair' => 'إصلاح', 'addition' => 'تركيب وإضافة', 'maintenance' => 'صيانة دورية', 'other' => 'أخرى'];
 
     /** نوع مركز الخدمة: يحدد حقول الاستلام */
-    public const KINDS = ['vehicle' => 'سيارات', 'device' => 'أجهزة وجوالات', 'general' => 'عام'];
+    public const KINDS = ['vehicle' => 'سيارات', 'device' => 'أجهزة وجوالات', 'tailoring' => 'خياطة وتفصيل', 'general' => 'عام'];
+
+    /** مصدر القماش في أمر التفصيل */
+    public const FABRIC_SOURCES = ['shop' => 'من المحل', 'customer' => 'من العميل'];
 
     /** الملحقات الشائعة عند الاستلام (تُختار بنقرة، ويُكتب غيرها) */
     public const ACCESSORIES = [
         'vehicle' => ['الإطار الاحتياطي', 'الرافعة والعدة', 'مثلث التحذير', 'طفاية الحريق', 'الفرش', 'الاستمارة', 'مفتاح احتياطي', 'شاشة الراديو'],
         'device' => ['الشاحن', 'الكابل', 'الغطاء', 'الشريحة', 'بطاقة الذاكرة', 'العلبة', 'السماعة', 'القلم'],
+        'tailoring' => [],
         'general' => [],
     ];
 
@@ -63,11 +67,12 @@ class WorkOrder extends Model
         return is_array($t) && $t ? $t : self::DEFAULT_TERMS;
     }
 
-    /** النوع الافتراضي لأمر جديد: نوع أول مركز صيانة للمنشأة، وإلا عام */
+    /** النوع الافتراضي لأمر جديد: نوع أول مركز صيانة للمنشأة، وإلا الخياطة لنشاطها، وإلا عام */
     public static function defaultKind(Establishment $est): string
     {
         return Location::whereHas('branch', fn ($b) => $b->where('establishment_id', $est->id))->where('type', 'service_center')->where('is_active', true)
-            ->whereNotNull('service_kind')->orderBy('id')->value('service_kind') ?? 'general';
+            ->whereNotNull('service_kind')->orderBy('id')->value('service_kind')
+            ?? (in_array($est->business_kind, \App\Support\Tailoring::KINDS, true) ? 'tailoring' : 'general');
     }
 
     /** رابط رفع الصور من الهاتف ما زال صالحًا */
@@ -106,6 +111,23 @@ class WorkOrder extends Model
     public function identifierLabel(): string
     {
         return __(match ($this->kind) { 'vehicle' => 'رقم اللوحة', 'device' => 'الرقم التسلسلي / IMEI', default => 'الرقم المميز' });
+    }
+
+    /** تسمية ما استُلم حسب النوع */
+    public function itemLabel(): string
+    {
+        return __(match ($this->kind) { 'vehicle' => 'المركبة', 'device' => 'الجهاز', 'tailoring' => 'القطعة', default => 'الجهاز / المركبة' });
+    }
+
+    public function isTailoring(): bool
+    {
+        return $this->kind === 'tailoring';
+    }
+
+    /** العربون المقبوض على أمر التفصيل */
+    public function deposits(): HasMany
+    {
+        return $this->hasMany(CustomerDeposit::class);
     }
 
     /**

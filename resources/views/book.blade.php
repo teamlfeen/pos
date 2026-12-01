@@ -2,7 +2,7 @@
 @php
     $tz = config('app.display_timezone');
     $dayNames = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-    $kindItem = match ($center->service_kind) { 'vehicle' => __('المركبة'), 'device' => __('الجهاز'), default => __('الجهاز / المركبة') };
+    $kindItem = match ($center->service_kind) { 'vehicle' => __('المركبة'), 'device' => __('الجهاز'), 'tailoring' => __('القطعة'), default => __('الجهاز / المركبة') };
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">

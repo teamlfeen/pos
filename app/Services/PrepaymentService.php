@@ -55,7 +55,7 @@ class PrepaymentService
                 'received_on' => now($this->tz())->toDateString(), 'amount' => $amount,
                 'taxable' => $rate > 0, 'vat_rate' => $rate, 'vat' => $rate > 0 ? round($amount * $rate / (100 + $rate), 2) : 0,
                 'purpose' => $d['purpose'] ?? null, 'expires_on' => $d['expires_on'] ?? null, 'user_id' => $user->id, 'status' => 'open',
-                'quotation_id' => $d['quotation_id'] ?? null,
+                'quotation_id' => $d['quotation_id'] ?? null, 'work_order_id' => $d['work_order_id'] ?? null,
             ]);
             $movement = $this->payments->record($register, 'in', $d, 'customer_deposit', $user, $deposit, $party->id,
                 'عربون '.$deposit->number.' — '.$party->name.(! empty($d['purpose']) ? ' — '.$d['purpose'] : ''));
