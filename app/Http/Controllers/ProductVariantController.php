@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Location;
 use App\Models\Product;
 use App\Services\VariantService;
+use App\Support\ProductImage;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /** شاشة متغيرات الصنف: الخيارات، جدول المتغيرات (رمز/باركود/سعر/تكلفة)، ومصفوفة الرصيد */
@@ -65,6 +68,59 @@ class ProductVariantController extends Controller
         $this->variants->saveRows($product, $data['variants']);
 
         return back()->with('status', __('تم حفظ المتغيرات.'));
+    }
+
+    /** الخيار الذي تُربط به الصور (اللون عادةً)، أو إيقاف الصور حسب الخيار (TAS-2871) */
+    public function imageOption(Request $request, Product $product): JsonResponse
+    {
+        $this->authorizeProduct($request, $product, true);
+        $names = collect($product->variant_options ?? [])->pluck('name')->all();
+        $data = $request->validate(['option' => ['nullable', 'string', Rule::in($names)]]);
+        $map = (array) ($product->option_images ?? []);
+        $product->forceFill(['option_images' => ['option' => $data['option'] ?? null, 'values' => $map['values'] ?? []]])->save();
+
+        return response()->json($this->imagesPayload($product));
+    }
+
+    /** يرفع صورة لقيمة خيار؛ transparent يبقي الشفافية بعد إزالة الخلفية، وoriginal أصل الصورة قبل إزالتها */
+    public function addImage(Request $request, Product $product): JsonResponse
+    {
+        $this->authorizeProduct($request, $product, true);
+        $option = collect($product->variant_options ?? [])->firstWhere('name', $product->option_images['option'] ?? null);
+        abort_unless($option, 422, __('اختر الخيار الذي تتبعه الصور أولًا.'));
+        $rule = ['file', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:8192'];
+        $data = $request->validate([
+            'value' => ['required', 'string', Rule::in($option['values'])],
+            'image' => ['required', ...$rule],
+            'original' => ['nullable', ...$rule],
+            'transparent' => ['nullable', 'boolean'],
+        ], ['image.max' => __('الصورة أكبر من 8 ميغابايت.'), 'original.max' => __('الصورة أكبر من 8 ميغابايت.')]);
+        ProductImage::addOptionImage($product, $data['value'], $request->file('image'), $request->boolean('transparent'), $request->file('original'));
+
+        return response()->json($this->imagesPayload($product));
+    }
+
+    public function removeImage(Request $request, Product $product, string $file): JsonResponse
+    {
+        $this->authorizeProduct($request, $product, true);
+        ProductImage::removeOptionImage($product, $file);
+
+        return response()->json($this->imagesPayload($product));
+    }
+
+    /** ترتيب صور قيمة: الأولى غلاف اللون في المتجر ونقطة البيع */
+    public function orderImages(Request $request, Product $product): JsonResponse
+    {
+        $this->authorizeProduct($request, $product, true);
+        $data = $request->validate(['value' => ['required', 'string', 'max:60'], 'files' => ['required', 'array', 'max:'.ProductImage::MAX_GALLERY], 'files.*' => ['string', 'max:40']]);
+        ProductImage::orderOptionImages($product, $data['value'], $data['files']);
+
+        return response()->json($this->imagesPayload($product));
+    }
+
+    private function imagesPayload(Product $product): array
+    {
+        return ['option' => $product->option_images['option'] ?? null, 'images' => (object) $product->optionImageItems()];
     }
 
     private function authorizeProduct(Request $request, Product $product, bool $edit = false): void

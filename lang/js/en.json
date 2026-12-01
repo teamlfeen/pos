@@ -1014,5 +1014,14 @@
     "لا توجد نتائج مطابقة تمامًا، وهذه أقرب النتائج.": "No exact matches — here are the closest results.",
     "تبديل الكاميرا": "Switch camera",
     "تكبير": "Zoom",
-    "وجّه الكاميرا إلى الباركود أو رمز QR داخل الإطار": "Point the camera at the barcode or QR code inside the frame"
+    "وجّه الكاميرا إلى الباركود أو رمز QR داخل الإطار": "Point the camera at the barcode or QR code inside the frame",
+    ":n صورة": ":n images",
+    "بلا صور": "No images",
+    "الغلاف": "Cover",
+    "غلاف": "Cover",
+    "إضافة صورة": "Add image",
+    "اختر الخيار الذي تتبعه الصور، مثل اللون.": "Choose the option the images follow, such as color.",
+    "تحميل أداة الإزالة… :p%": "Loading the removal tool… :p%",
+    "جارٍ إزالة الخلفية…": "Removing background…",
+    "تعذرت إزالة الخلفية. تحقق من الاتصال وحاول مرة أخرى.": "Could not remove the background. Check your connection and try again."
 }

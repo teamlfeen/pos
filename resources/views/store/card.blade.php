@@ -21,7 +21,9 @@
 
     // الخيارات على البطاقة: قيم أول خيار (اللون مثلًا)، ولكل قيمة أول متغير متوفر بها. حتى 5 ثم +N
     $variants = collect($t['variants'] ?? []);
-    $optName = $c['swatches'] && $variants->count() > 1 ? array_key_first($t['opts'] ?? []) : null;
+    // الدوائر على خيار الصور إن حدده التاجر (TAS-2871)، وإلا أول خيار
+    $optName = $c['swatches'] && $variants->count() > 1 ? (isset($t['opts'][$t['img_opt'] ?? '']) ? $t['img_opt'] : array_key_first($t['opts'] ?? [])) : null;
+    $imgSwatch = $optName !== null && $optName === ($t['img_opt'] ?? null);
     $swatches = $optName ? collect($t['opts'][$optName])->map(function ($val) use ($variants, $optName) {
         $of = $variants->filter(fn ($v) => (string) ($v['vals'][$optName] ?? '') === (string) $val);
         $v = $of->first(fn ($v) => $v['stock'] === null || $v['stock'] > 0) ?? $of->first();
@@ -97,7 +99,11 @@
             <div @class(['mt-2 flex flex-wrap items-center gap-1.5', 'justify-center' => $center]) role="radiogroup" aria-label="{{ $optName }}" data-card-swatches>
                 @foreach ($swatches->take(5) as $s)
                     @php $sOut = $s['v']['stock'] !== null && $s['v']['stock'] <= 0; @endphp
-                    @if ($s['color'])
+                    @if (! $s['color'] && $imgSwatch && $s['v']['img'])
+                        {{-- لون بلا اسم معروف وله صورة: مصغرة الصورة في الدائرة --}}
+                        <button type="button" role="radio" aria-checked="false" data-swatch="{{ $s['v']['id'] }}" title="{{ $s['val'] }}" aria-label="{{ $s['val'] }}{{ $sOut ? ' — '.__('نفدت الكمية') : '' }}"
+                            @class(['store-swatch h-6 w-6 overflow-hidden rounded-full bg-white ring-1 ring-slate-300 ring-offset-2 ring-offset-white transition aria-checked:ring-2 aria-checked:ring-slate-900 dark:ring-slate-600 dark:ring-offset-slate-900 dark:aria-checked:ring-white', 'opacity-40' => $sOut])><img src="{{ $s['v']['img'] }}" alt="" loading="lazy" class="h-full w-full object-cover"></button>
+                    @elseif ($s['color'])
                         <button type="button" role="radio" aria-checked="false" data-swatch="{{ $s['v']['id'] }}" title="{{ $s['val'] }}" aria-label="{{ $s['val'] }}{{ $sOut ? ' — '.__('نفدت الكمية') : '' }}"
                             @class(['store-swatch h-5 w-5 rounded-full ring-1 ring-slate-300 ring-offset-2 ring-offset-white transition aria-checked:ring-2 aria-checked:ring-slate-900 dark:ring-slate-600 dark:ring-offset-slate-900 dark:aria-checked:ring-white', 'opacity-40' => $sOut]) style="background: {{ $s['color'] }}"></button>
                     @else

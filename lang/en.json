@@ -10085,5 +10085,17 @@
     "لون الأيقونات": "Icon color",
     "الزر الأوسط": "Center button",
     "محتواه": "Content",
-    "لا يُحسب من حد العناصر، والعنصر الذي تضعه فيه لا يتكرر في الشريط. الشكل المنحني يجعله بارزًا دائمًا.": "It does not count toward the item limit, and the item you put in it is not repeated in the bar. The curved style always raises it."
+    "لا يُحسب من حد العناصر، والعنصر الذي تضعه فيه لا يتكرر في الشريط. الشكل المنحني يجعله بارزًا دائمًا.": "It does not count toward the item limit, and the item you put in it is not repeated in the bar. The curved style always raises it.",
+    "الحد :n صور لكل قيمة.": "Up to :n images per value.",
+    "اختر الخيار الذي تتبعه الصور أولًا.": "Choose the option the images follow first.",
+    "الصور حسب الخيار": "Images by option",
+    "الصور تتبع": "Images follow",
+    "لا شيء (صور الصنف للكل)": "None (product images for all)",
+    "ارفع صور كل لون مرة واحدة، فتظهر لكل متغيراته في المتجر ونقطة البيع والتطبيق، وتتبدل في صفحة المنتج عند اختياره. الصورة الأولى غلاف اللون، والمتغير الذي له صوره الخاصة يبقى عليها.": "Upload each color's images once and they show for all its variants in the store, POS and app, and switch on the product page when it is chosen. The first image is the color's cover; a variant with its own images keeps them.",
+    "أزل الخلفية إن أردت، ثم احفظ. يُحفظ الأصل مع الصورة.": "Remove the background if you like, then save. The original is kept with the image.",
+    "جارٍ إزالة الخلفية…": "Removing background…",
+    "إزالة الخلفية": "Remove background",
+    "الرجوع للأصل": "Back to original",
+    "بيضاء": "White",
+    "شفافة": "Transparent"
 }

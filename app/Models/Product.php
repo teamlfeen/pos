@@ -64,6 +64,7 @@ class Product extends Model
             'menu_tags' => 'array',
             'specs' => 'array',
             'gallery' => 'array',
+            'option_images' => 'array',
             'digital' => 'array',
         ];
     }
@@ -257,13 +258,16 @@ class Product extends Model
     {
         $own = $this->image_path ?: (((array) ($this->gallery ?? []))[0] ?? null);
 
-        return $own ?: ($this->parent_id && $this->parent ? $this->parent->coverPath() : null);
+        // القالب بلا صورة يأخذ أول صورة لون
+        $own = $own ?: (collect($this->option_images['values'] ?? [])->flatten()->first());
+
+        return $own ?: ($this->optionPaths()[0] ?? ($this->parent_id && $this->parent ? $this->parent->coverPath() : null));
     }
 
     /** صور صفحة المنتج: الرئيسية ثم المعرض (المتغير بلا معرض يأخذ معرض الأب) */
     public function galleryUrls(): array
     {
-        $extra = $this->gallery ?: ($this->parent_id ? (array) ($this->parent?->gallery ?? []) : []);
+        $extra = $this->inheritedGallery();
 
         return array_values(array_unique(array_filter([$this->imageUrl(), ...array_map(fn ($p) => route('products.image', basename($p)), $extra)])));
     }
@@ -271,7 +275,7 @@ class Product extends Model
     /** الصورة الثانية للبطاقة عند المرور (TAS-2841): أول صورة بعد الغلاف من المعرض (أو معرض الأب للمتغير) */
     public function hoverThumbUrl(): ?string
     {
-        $extra = $this->gallery ?: ($this->parent_id ? (array) ($this->parent?->gallery ?? []) : []);
+        $extra = $this->inheritedGallery();
         $cover = $this->coverPath();
         foreach ((array) $extra as $path) {
             if ($path && $path !== $cover) {
@@ -280,6 +284,27 @@ class Product extends Model
         }
 
         return null;
+    }
+
+    /** معرض المتغير: معرضه، وإلا صور قيمة خياره (اللون)، وإلا معرض الأب */
+    private function inheritedGallery(): array
+    {
+        return (array) ($this->gallery ?: ($this->optionPaths() ?: ($this->parent_id ? (array) ($this->parent?->gallery ?? []) : [])));
+    }
+
+    /** صور قيمة الخيار لهذا المتغير من قالبه (TAS-2871)، مثل صور «أحمر» لكل مقاسات الأحمر */
+    public function optionPaths(): array
+    {
+        $map = $this->parent_id ? ($this->parent?->option_images ?? null) : null;
+        $value = $map ? (((array) $this->variant_values)[$map['option'] ?? ''] ?? null) : null;
+
+        return $value !== null ? array_values((array) ($map['values'][$value] ?? [])) : [];
+    }
+
+    /** صور الخيارات لصفحة المتغيرات: {القيمة: [{file, url}]} */
+    public function optionImageItems(): array
+    {
+        return collect($this->option_images['values'] ?? [])->map(fn ($paths) => array_map(fn ($p) => ['file' => basename($p), 'url' => route('products.thumb', basename($p))], array_values((array) $paths)))->all();
     }
 
     /** صور المعرض لنافذة الصنف: [{file, url}] */
@@ -291,7 +316,7 @@ class Product extends Model
     /** المسار على القرص لملف صورة باسمه (الرئيسية أو من المعرض) */
     public function imagePathFor(string $file): ?string
     {
-        foreach ([$this->image_path, ...(array) ($this->gallery ?? [])] as $p) {
+        foreach ([$this->image_path, ...(array) ($this->gallery ?? []), ...collect($this->option_images['values'] ?? [])->flatten()->all()] as $p) {
             if ($p && basename($p) === $file) {
                 return $p;
             }

@@ -257,6 +257,7 @@ class StorefrontController extends Controller
             'selected' => $selected['id'],
             'variants' => $variants->map(fn ($p) => ['id' => $p['id'], 'pid' => $p['pid'], 'label' => $p['variant'] ?: $p['name'], 'price' => $p['price'], 'offer' => $p['offer'], 'stock' => $p['stock']])->values(),
             'images' => $variants->mapWithKeys(fn ($p) => [$p['id'] => array_slice($models[$p['id']]->galleryUrls() ?: $source->galleryUrls(), 0, 8)]),
+            'swatches' => ! empty($source->option_images['option']) && ! empty($source->option_images['values']), // صورة اللون على زر المتغير (TAS-2871)
             'groups' => $models->map(fn (Product $m) => $this->optionGroups($store, $m)),
             // عناصر صفحة المنتج نفسها (TAS-2842): المعرض، والمبيعات وآخر شراء، والولاء، والتقسيط، والتقييم، والمعرّف للمفضلة والمشاركة
             'pid' => $source->public_id,
@@ -810,7 +811,7 @@ class StorefrontController extends Controller
     private function catalog(OnlineStore $store): array
     {
         $est = $store->establishment;
-        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name,name_en', 'brand:id,name', 'taxRate', 'branchPrices', 'parent:id,public_id,name,name_en,image_path,gallery,rating_avg,rating_count,created_at', 'components', 'modifierGroups')->orderBy('name')->get()
+        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name,name_en', 'brand:id,name', 'taxRate', 'branchPrices', 'parent:id,public_id,name,name_en,image_path,gallery,option_images,rating_avg,rating_count,created_at', 'components', 'modifierGroups')->orderBy('name')->get()
             ->reject(fn (Product $p) => $p->isBundle() && $p->components->isEmpty());
         $stocked = $products->filter(fn (Product $p) => $p->isStocked())->pluck('id')->all();
         $avail = $stocked ? $store->stockAvailable($stocked) : [];
@@ -840,6 +841,7 @@ class StorefrontController extends Controller
                 'crumbs' => $chain->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label()])->values()->all(), 'brand' => $p->brand?->name, 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
                 'created' => ($p->parent ?? $p)->created_at?->timestamp ?? 0, 'desc' => $p->parent_id ? null : $p->descriptionLabel(),
                 'vals' => $p->parent_id ? array_filter(array_map('strval', (array) $p->variant_values), 'strlen') : [], // قيم المتغير لفلتر الخيارات
+                'img_opt' => $p->parent?->option_images['option'] ?? null, // الخيار الذي تتبعه الصور (TAS-2871): دوائر البطاقة تُبنى عليه
                 'stock' => $stock, // null = خدمة بدون مخزون
                 'digital' => $p->isDigital(),
                 // خيار إجباري (مقاس، نوع تغليف…) يُختار من صفحة المنتج، فلا يُضاف من البطاقة مباشرة
@@ -936,6 +938,7 @@ class StorefrontController extends Controller
                 // أسماء المتغيرات والماركة والقسم وآبائه: «إلكترونيات» تجد الكيبلات والشواحن (TAS-2867)
                 'search' => $g->pluck('name')->join(' ').' '.$first['brand'].' '.collect($first['crumbs'])->pluck('name')->join(' '),
                 // قيم الخيارات في متغيرات البطاقة: {اللون: [أسود، أبيض]، المقاس: [42، 43]}
+                'img_opt' => $first['img_opt'] ?? null,
                 'opts' => $g->flatMap(fn ($p) => collect($p['vals'] ?? [])->map(fn ($v, $k) => [$k, $v])->values())->groupBy(0)->map(fn ($r) => $r->pluck(1)->unique()->values()->all())->all(),
                 // البطاقة (TAS-2841): الصورة الثانية، والتقييم، والمبيعات، والسعر بعد العرض (الأقل بين الخيارات)
                 'img2' => $g->first(fn ($p) => $p['img2'])['img2'] ?? null,

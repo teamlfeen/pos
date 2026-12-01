@@ -60,6 +60,59 @@ class ProductImage
         }
     }
 
+    /**
+     * صورة لقيمة خيار في قالب المتغيرات (TAS-2871)، مثل صور اللون الأحمر لكل مقاساته.
+     * $transparent يحفظ الشفافية (صورة أُزيلت خلفيتها)، و$original أصل الصورة قبل إزالة الخلفية يُحفظ بجانبها للرجوع إليه.
+     */
+    public static function addOptionImage(Product $product, string $value, UploadedFile $file, bool $transparent = false, ?UploadedFile $original = null): string
+    {
+        $map = (array) ($product->option_images ?? []);
+        $list = (array) ($map['values'][$value] ?? []);
+        if (count($list) >= self::MAX_GALLERY) {
+            throw ValidationException::withMessages(['image' => __('الحد :n صور لكل قيمة.', ['n' => self::MAX_GALLERY])]);
+        }
+        $path = 'product-images/'.$product->establishment_id.'/'.$product->id.'-'.Str::lower(Str::random(10)).'.webp';
+        Storage::disk('local')->put($path, self::encode($file, self::MAX, $transparent));
+        if ($original) {
+            Storage::disk('local')->put(dirname($path).'/originals/'.basename($path), self::encode($original, 1600));
+        }
+        $map['values'][$value] = [...$list, $path];
+        $product->forceFill(['option_images' => $map])->save();
+
+        return $path;
+    }
+
+    public static function removeOptionImage(Product $product, string $file): void
+    {
+        $map = (array) ($product->option_images ?? []);
+        foreach ((array) ($map['values'] ?? []) as $value => $paths) {
+            $path = collect($paths)->first(fn ($p) => basename($p) === $file);
+            if ($path) {
+                $dir = dirname($path);
+                Storage::disk('local')->delete([$path, $dir.'/thumbs/'.basename($path), $dir.'/originals/'.basename($path)]);
+                $rest = array_values(array_filter($paths, fn ($p) => $p !== $path));
+                if ($rest) {
+                    $map['values'][$value] = $rest;
+                } else {
+                    unset($map['values'][$value]);
+                }
+                $product->forceFill(['option_images' => $map])->save();
+
+                return;
+            }
+        }
+    }
+
+    /** يغيّر ترتيب صور قيمة (الأولى غلاف اللون) */
+    public static function orderOptionImages(Product $product, string $value, array $files): void
+    {
+        $map = (array) ($product->option_images ?? []);
+        $paths = collect($map['values'][$value] ?? []);
+        $sorted = collect($files)->map(fn ($f) => $paths->first(fn ($p) => basename($p) === $f))->filter();
+        $map['values'][$value] = $sorted->merge($paths->diff($sorted))->values()->all();
+        $product->forceFill(['option_images' => $map])->save();
+    }
+
     /** بنر رئيسية المتجر (عرض حتى 1600 بكسل) */
     public static function storeBanner(int $establishmentId, UploadedFile $file): string
     {
@@ -105,13 +158,13 @@ class ProductImage
         }
     }
 
-    private static function encode(UploadedFile $file, int $max): string
+    private static function encode(UploadedFile $file, int $max, bool $transparent = false): string
     {
         $src = @imagecreatefromstring((string) file_get_contents($file->getRealPath()));
         if (! $src) {
             throw ValidationException::withMessages(['image' => __('الملف ليس صورة صالحة (JPG أو PNG أو WebP).')]);
         }
-        $bytes = self::webp($src, $max);
+        $bytes = self::webp($src, $max, $transparent);
         imagedestroy($src);
 
         return $bytes;
@@ -134,14 +187,21 @@ class ProductImage
         return $thumb;
     }
 
-    private static function webp(\GdImage $src, int $max): string
+    private static function webp(\GdImage $src, int $max, bool $transparent = false): string
     {
         [$w, $h] = [imagesx($src), imagesy($src)];
         $scale = min(1, $max / max($w, $h));
         [$nw, $nh] = [max(1, (int) round($w * $scale)), max(1, (int) round($h * $scale))];
         $dst = imagecreatetruecolor($nw, $nh);
-        // خلفية بيضاء للصور الشفافة (تطلع نظيفة في الوضع الفاتح والداكن)
-        imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+        if ($transparent) {
+            // صورة أُزيلت خلفيتها وطلب التاجر إبقاءها شفافة
+            imagealphablending($dst, false);
+            imagesavealpha($dst, true);
+            imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 255, 255, 255, 127));
+        } else {
+            // خلفية بيضاء للصور الشفافة (تطلع نظيفة في الوضع الفاتح والداكن)
+            imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+        }
         imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
         ob_start();
         imagewebp($dst, null, 82);

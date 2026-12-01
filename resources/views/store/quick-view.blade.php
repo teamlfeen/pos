@@ -114,7 +114,7 @@
         q('[data-qv-brand]').textContent = d.brand || ''; q('[data-qv-brand]').hidden = !d.brand;
         q('[data-qv-desc]').textContent = d.desc || ''; q('[data-qv-desc]').hidden = !d.desc;
         q('[data-qv-variants-box]').hidden = d.variants.length < 2;
-        q('[data-qv-variants]').innerHTML = d.variants.length < 2 ? '' : d.variants.map(v => `<button type="button" role="radio" data-qv-variant="${v.id}" aria-checked="false" class="rounded-xl border px-3 py-1.5 text-sm font-medium transition aria-checked:border-slate-900 aria-checked:bg-slate-900 aria-checked:text-white dark:border-slate-700 dark:aria-checked:border-white dark:aria-checked:bg-white dark:aria-checked:text-slate-900 ${v.stock !== null && v.stock <= 0 ? 'text-slate-400 line-through' : 'border-slate-300'}">${esc(v.label)}</button>`).join('');
+        q('[data-qv-variants]').innerHTML = d.variants.length < 2 ? '' : d.variants.map(v => { const sw = d.swatches && (d.images[v.id] || [])[0]; return `<button type="button" role="radio" data-qv-variant="${v.id}" aria-checked="false" class="${sw ? 'inline-flex items-center gap-2 !py-1 !ps-1 ' : ''}rounded-xl border px-3 py-1.5 text-sm font-medium transition aria-checked:border-slate-900 aria-checked:bg-slate-900 aria-checked:text-white dark:border-slate-700 dark:aria-checked:border-white dark:aria-checked:bg-white dark:aria-checked:text-slate-900 ${v.stock !== null && v.stock <= 0 ? 'text-slate-400 line-through' : 'border-slate-300'}">${sw ? `<img src="${esc(sw)}" alt="" class="h-8 w-8 rounded-lg bg-white object-contain">` : ''}${esc(v.label)}</button>`; }).join('');
         q('[data-qv-qty]').value = 1;
         q('[data-qv-proof]').innerHTML = d.proof_html || '';
         const rt = q('[data-qv-rating]'); rt.hidden = !d.rating;

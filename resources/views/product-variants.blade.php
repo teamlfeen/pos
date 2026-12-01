@@ -23,6 +23,9 @@
                 <button type="button" role="tab" class="tab" data-tab="variants">{{ __('المتغيرات') }} <span class="tab-count">{{ $variants->count() }}</span></button>
                 <button type="button" role="tab" class="tab" data-tab="stock">{{ __('الرصيد') }} <span class="tab-count">{{ $q($levels->flatten()->sum('quantity')) }}</span></button>
             @endif
+            @if ($product->has_variants && $options->isNotEmpty())
+                <button type="button" role="tab" class="tab" data-tab="images">{{ __('الصور حسب الخيار') }}</button>
+            @endif
             <button type="button" role="tab" class="tab" data-tab="options">{{ __('الخيارات') }} <span class="tab-count">{{ $options->count() }}</span></button>
         </div>
 
@@ -116,6 +119,50 @@
             @endif
         </section>
 
+        {{-- صور لكل قيمة خيار (TAS-2871): تُرفع مرة للون فتظهر لكل مقاساته، وتتبدل في المتجر عند اختياره --}}
+        @if ($product->has_variants && $options->isNotEmpty())
+            @php $imgOption = $product->option_images['option'] ?? null; @endphp
+            <section data-panel="images" role="tabpanel" class="min-w-0" id="optImages">
+                <div class="mb-4 flex flex-wrap items-end gap-3">
+                    <label class="text-sm">
+                        <span class="mb-1 block font-medium">{{ __('الصور تتبع') }}</span>
+                        <select id="imgOption" class="input w-48" @disabled(! $canEdit)>
+                            <option value="">{{ __('لا شيء (صور الصنف للكل)') }}</option>
+                            @foreach ($options as $o)<option value="{{ $o['name'] }}" @selected($imgOption === $o['name'])>{{ $o['name'] }}</option>@endforeach
+                        </select>
+                    </label>
+                    <p class="max-w-xl flex-1 text-xs leading-5 text-slate-500">{{ __('ارفع صور كل لون مرة واحدة، فتظهر لكل متغيراته في المتجر ونقطة البيع والتطبيق، وتتبدل في صفحة المنتج عند اختياره. الصورة الأولى غلاف اللون، والمتغير الذي له صوره الخاصة يبقى عليها.') }}</p>
+                </div>
+                <div id="imgRows" class="divide-y divide-slate-200 dark:divide-slate-800"></div>
+            </section>
+
+            {{-- معاينة الصورة قبل الرفع وإزالة خلفيتها في المتصفح --}}
+            <dialog id="dlg-bg" class="m-auto w-full max-w-lg overflow-clip rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+                <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+                    <div class="min-w-0"><h3 class="text-lg font-bold">{{ __('صورة') }} <span id="bgValue"></span></h3><p class="mt-0.5 text-xs text-slate-500">{{ __('أزل الخلفية إن أردت، ثم احفظ. يُحفظ الأصل مع الصورة.') }}</p></div>
+                    <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+                </div>
+                <div class="space-y-4 px-6 py-5">
+                    <div id="bgStage" class="relative grid aspect-square place-items-center overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
+                        <img id="bgImg" alt="" class="max-h-full max-w-full object-contain">
+                        <div id="bgBusy" class="absolute inset-0 hidden place-items-center bg-white/80 text-sm font-medium dark:bg-slate-900/80"><span><span class="me-2 inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent align-middle"></span><span id="bgBusyText">{{ __('جارٍ إزالة الخلفية…') }}</span></span></div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" id="bgRemove" class="btn btn-ghost">{{ __('إزالة الخلفية') }}</button>
+                        <button type="button" id="bgUndo" class="btn btn-ghost hidden">{{ __('الرجوع للأصل') }}</button>
+                        <div id="bgFill" class="ms-auto hidden items-center gap-1 rounded-xl border border-slate-200 p-1 text-sm dark:border-slate-700" role="radiogroup" aria-label="{{ __('الخلفية') }}">
+                            <button type="button" role="radio" data-fill="white" aria-checked="true" class="rounded-lg px-3 py-1 aria-checked:bg-slate-900 aria-checked:text-white dark:aria-checked:bg-white dark:aria-checked:text-slate-900">{{ __('بيضاء') }}</button>
+                            <button type="button" role="radio" data-fill="none" aria-checked="false" class="rounded-lg px-3 py-1 aria-checked:bg-slate-900 aria-checked:text-white dark:aria-checked:bg-white dark:aria-checked:text-slate-900">{{ __('شفافة') }}</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-3 dark:border-slate-800 dark:bg-slate-900/60">
+                    <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button>
+                    <button type="button" id="bgSave" class="btn btn-primary min-w-24">{{ __('حفظ') }}</button>
+                </div>
+            </dialog>
+        @endif
+
         {{-- الخيارات --}}
         <section data-panel="options" role="tabpanel" class="max-w-2xl">
             <p class="mb-3 text-xs text-slate-500">{{ __('مثل: اللون — أسود، أبيض، كحلي / المقاس — 40، 41، 42. كل تركيبة تصبح متغيرًا له رمزه وباركوده وسعره ومخزونه. حذف قيمة يوقف متغيراتها ولا يحذفها.') }}</p>
@@ -178,6 +225,78 @@
                     el.value = d + ((10 - sum % 10) % 10);
                 });
             }
+        </script>
+    @endif
+    @if ($product->has_variants && $options->isNotEmpty())
+        <script>
+            (() => {
+                const OPT = @json($options->mapWithKeys(fn ($o) => [$o['name'] => array_values($o['values'])]));
+                const URL_BASE = @js(route('products.variants', $product));
+                const CAN = @json($canEdit);
+                let state = {option: @json($product->option_images['option'] ?? null), images: @json((object) $product->optionImageItems())};
+                const $ = id => document.getElementById(id);
+                const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+                async function call(path, method, body) {
+                    const res = await fetch(URL_BASE + path, {method, body, headers: {Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content, ...(body instanceof FormData || !body ? {} : {'Content-Type': 'application/json'})}});
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) { window.toast(Object.values(data.errors || {}).flat()[0] || data.message || __('تعذر الحفظ'), 'error'); return false; }
+                    state = data; render(); return true;
+                }
+                function render() {
+                    const values = OPT[state.option] || [];
+                    $('imgRows').innerHTML = values.length ? values.map(v => {
+                        const list = state.images[v] || [];
+                        return `<div class="flex flex-wrap items-center gap-3 py-3" data-value="${esc(v)}">
+                            <div class="w-28 shrink-0 font-medium">${esc(v)}<div class="text-xs font-normal text-slate-500">${list.length ? __(':n صورة').replace(':n', list.length) : __('بلا صور')}</div></div>
+                            <div class="flex flex-1 flex-wrap gap-2">${list.map((g, i) => `<div class="relative"><img src="${esc(g.url)}" alt="" class="h-20 w-20 rounded-lg border bg-white object-contain ${i ? 'border-slate-200 dark:border-slate-700' : 'border-slate-900 dark:border-white'}" title="${i ? '' : esc(__('الغلاف'))}">${CAN ? `${i ? `<button type="button" class="absolute -bottom-1.5 start-1/2 -translate-x-1/2 rounded-full bg-white px-1.5 text-[11px] shadow ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700 rtl:translate-x-1/2" data-cover="${esc(g.file)}">${esc(__('غلاف'))}</button>` : ''}<button type="button" class="absolute -end-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-xs text-white dark:bg-white dark:text-slate-900" data-del="${esc(g.file)}" aria-label="${esc(__('حذف'))}">✕</button>` : ''}</div>`).join('')}
+                            ${CAN && list.length < {{ App\Support\ProductImage::MAX_GALLERY }} ? `<label class="grid h-20 w-20 cursor-pointer place-items-center rounded-lg border-2 border-dashed border-slate-300 text-2xl text-slate-400 hover:border-slate-500 hover:text-slate-700 dark:border-slate-700 dark:hover:text-slate-200" title="${esc(__('إضافة صورة'))}">+<input type="file" accept="image/*" class="sr-only" data-add></label>` : ''}</div></div>`;
+                    }).join('') : `<div class="py-8 text-center text-sm text-slate-500">${esc(__('اختر الخيار الذي تتبعه الصور، مثل اللون.'))}</div>`;
+                }
+                $('imgOption').addEventListener('change', e => call('/image-option', 'PUT', JSON.stringify({option: e.target.value || null})));
+                $('imgRows').addEventListener('click', e => {
+                    const row = e.target.closest('[data-value]');
+                    const del = e.target.closest('[data-del]'), cover = e.target.closest('[data-cover]');
+                    if (del) call('/images/' + del.dataset.del, 'DELETE');
+                    if (cover) { const files = (state.images[row.dataset.value] || []).map(g => g.file); call('/images/order', 'PUT', JSON.stringify({value: row.dataset.value, files: [cover.dataset.cover, ...files.filter(f => f !== cover.dataset.cover)]})); }
+                });
+                $('imgRows').addEventListener('change', e => { if (e.target.matches('[data-add]') && e.target.files[0]) { openBg(e.target.closest('[data-value]').dataset.value, e.target.files[0]); e.target.value = ''; } });
+
+                // المعاينة وإزالة الخلفية: نموذج يعمل في متصفح التاجر (WebAssembly) ولا تخرج الصورة من جهازه
+                let bg = {};
+                const CHECKER = 'background-image:conic-gradient(#e2e8f0 25%,#fff 0 50%,#e2e8f0 0 75%,#fff 0);background-size:16px 16px';
+                function showBg() {
+                    const cut = !!bg.cut;
+                    $('bgImg').src = URL.createObjectURL(cut ? bg.cut : bg.file);
+                    $('bgStage').style.cssText = cut && bg.fill === 'none' ? CHECKER : 'background:#fff';
+                    $('bgRemove').classList.toggle('hidden', cut); $('bgUndo').classList.toggle('hidden', !cut);
+                    $('bgFill').classList.toggle('hidden', !cut); $('bgFill').classList.toggle('flex', cut);
+                    $('bgFill').querySelectorAll('[data-fill]').forEach(b => b.setAttribute('aria-checked', b.dataset.fill === bg.fill ? 'true' : 'false'));
+                }
+                function openBg(value, file) { bg = {value, file, cut: null, fill: 'white'}; $('bgValue').textContent = '— ' + value; showBg(); $('dlg-bg').showModal(); }
+                let lib = null;
+                $('bgRemove').addEventListener('click', async () => {
+                    $('bgBusy').classList.replace('hidden', 'grid'); $('bgRemove').disabled = true;
+                    try {
+                        lib ||= import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm');
+                        const {removeBackground} = await lib;
+                        bg.cut = await removeBackground(bg.file, {output: {format: 'image/png'}, progress: (k, cur, total) => { if (k.startsWith('fetch') && total) $('bgBusyText').textContent = __('تحميل أداة الإزالة… :p%').replace(':p', Math.round(cur / total * 100)); else $('bgBusyText').textContent = __('جارٍ إزالة الخلفية…'); }});
+                        showBg();
+                    } catch (err) { lib = null; window.toast(__('تعذرت إزالة الخلفية. تحقق من الاتصال وحاول مرة أخرى.'), 'error'); }
+                    $('bgBusy').classList.replace('grid', 'hidden'); $('bgRemove').disabled = false;
+                });
+                $('bgUndo').addEventListener('click', () => { bg.cut = null; showBg(); });
+                $('bgFill').addEventListener('click', e => { const b = e.target.closest('[data-fill]'); if (b) { bg.fill = b.dataset.fill; showBg(); } });
+                $('bgSave').addEventListener('click', async () => {
+                    const fd = new FormData();
+                    fd.append('value', bg.value);
+                    fd.append('image', bg.cut || bg.file, 'image.png');
+                    if (bg.cut) { fd.append('original', bg.file); fd.append('transparent', bg.fill === 'none' ? '1' : '0'); }
+                    $('bgSave').disabled = true;
+                    if (await call('/images', 'POST', fd)) $('dlg-bg').close();
+                    $('bgSave').disabled = false;
+                });
+                render();
+            })();
         </script>
     @endif
 </x-layouts.app>

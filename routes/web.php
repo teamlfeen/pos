@@ -401,6 +401,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/products/{product}/variants', [ProductVariantController::class, 'show'])->name('products.variants');
     Route::put('/products/{product}/variants/options', [ProductVariantController::class, 'options'])->name('products.variants.options');
     Route::put('/products/{product}/variants', [ProductVariantController::class, 'update'])->name('products.variants.update');
+    Route::put('/products/{product}/variants/image-option', [ProductVariantController::class, 'imageOption'])->name('products.variants.image-option');
+    Route::post('/products/{product}/variants/images', [ProductVariantController::class, 'addImage'])->name('products.variants.images.store');
+    Route::put('/products/{product}/variants/images/order', [ProductVariantController::class, 'orderImages'])->name('products.variants.images.order');
+    Route::delete('/products/{product}/variants/images/{file}', [ProductVariantController::class, 'removeImage'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.variants.images.destroy');
     Route::post('/categories', [ProductController::class, 'storeCategory'])->name('categories.store');
     Route::put('/categories/{category}', [ProductController::class, 'updateCategory'])->name('categories.update');
     Route::delete('/categories/{category}', [ProductController::class, 'destroyCategory'])->name('categories.destroy');

@@ -9,6 +9,7 @@
     $price = $sel['offer']['price'] ?? $sel['price'];
     $buyBar = $store->designed()['buybar'];
     $pdp = $proof['design']; // عناصر الصفحة التي يختارها التاجر (TAS-2842)
+    $swatches = ! empty($head->option_images['option']) && ! empty($head->option_images['values']); // صورة اللون على زر المتغير (TAS-2871)
 @endphp
 @section('title', $name.' — '.$store->title())
 @section('description', \Illuminate\Support\Str::limit($desc ?: __(':name من :store', ['name' => $name, 'store' => $store->title()]), 160))
@@ -96,8 +97,9 @@
                     <legend class="mb-2 text-sm font-bold">{{ __('الخيارات') }}</legend>
                     <div class="flex flex-wrap gap-2" id="variants" role="radiogroup">
                         @foreach ($variants as $v)
+                            @php $sw = $swatches ? ($images[$v['id']][0] ?? null) : null; @endphp
                             <button type="button" role="radio" data-variant="{{ $v['id'] }}" aria-checked="{{ $v['id'] === $sel['id'] ? 'true' : 'false' }}"
-                                class="rounded-xl border px-4 py-2 text-sm font-medium transition aria-checked:border-slate-900 aria-checked:bg-slate-900 aria-checked:text-white dark:border-slate-700 dark:aria-checked:border-white dark:aria-checked:bg-white dark:aria-checked:text-slate-900 {{ $v['stock'] !== null && $v['stock'] <= 0 ? 'text-slate-400 line-through' : 'border-slate-300' }}">{{ $v['variant'] ?: $v['name'] }}</button>
+                                class="{{ $sw ? 'inline-flex items-center gap-2 !py-1 !ps-1' : '' }} rounded-xl border px-4 py-2 text-sm font-medium transition aria-checked:border-slate-900 aria-checked:bg-slate-900 aria-checked:text-white dark:border-slate-700 dark:aria-checked:border-white dark:aria-checked:bg-white dark:aria-checked:text-slate-900 {{ $v['stock'] !== null && $v['stock'] <= 0 ? 'text-slate-400 line-through' : 'border-slate-300' }}">@if ($sw)<img src="{{ $sw }}" alt="" loading="lazy" class="h-9 w-9 rounded-lg bg-white object-contain">@endif{{ $v['variant'] ?: $v['name'] }}</button>
                         @endforeach
                     </div>
                 </fieldset>
