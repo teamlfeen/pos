@@ -60,6 +60,11 @@
         // أيقونات الرأس وعناصر الشريط العلوي من «تصميم المتجر» (TAS-2790)
         $ic = $store->designed()['icons'];
         $topBar = $store->topBar();
+        // الشريط العلوي الخفيف (TAS-2832): عناصره التي مكانها strip، واللغة والعملة تنتقلان إليه إن اختارهما التاجر
+        $strip = $store->designed()['strip'];
+        $stripLinks = array_values(array_filter($topBar, fn ($t) => $t['place'] === 'strip'));
+        $topBar = array_values(array_filter($topBar, fn ($t) => $t['place'] !== 'strip'));
+        $stripOn = $stripLinks || $strip['lang'] || $strip['currency'] || $strip['contact'];
         $icon = fn (string $slot, string $class = 'h-5 w-5') => view('store.icon', ['icon' => $ic[$slot], 'class' => $class])->render();
         // إتمام الطلب (TAS-2789): شريط التأكيد الثابت مكان شريط التنقل
         if (request()->routeIs('store.checkout')) {
@@ -67,6 +72,29 @@
         }
     @endphp
     {{-- app-top: الشريط العلوي يأخذ لون «الشريط الجانبي والعلوي» من تخصيص المظهر كما في الكاشير والمعاينة --}}
+    @if ($stripOn)
+        @php
+            $stripStyle = $strip['bg'] ? 'background:'.$strip['bg'].';color:'.($strip['fg'] ?? \App\Support\CustomTheme::onColor($strip['bg'])) : null;
+            $contactHref = $strip['contact'] ? (str_contains($strip['contact'], '@') ? 'mailto:'.$strip['contact'] : (preg_match('/^[+\d\s-]{7,}$/', $strip['contact']) ? 'tel:'.preg_replace('/[^\d+]/', '', $strip['contact']) : null)) : null;
+        @endphp
+        {{-- الشريط العلوي الخفيف (TAS-2832): روابط نصية، والتواصل، واللغة والعملة --}}
+        <div @class(['store-strip border-b text-xs', 'max-sm:hidden' => $strip['devices'] === 'desktop', 'max-lg:hidden' => $__env->hasSection('own_head') && $bnav['on'], 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300' => ! $strip['bg'], 'border-black/10' => (bool) $strip['bg']]) @if ($stripStyle) style="{{ $stripStyle }}" @endif data-store-strip>
+            <div class="mx-auto flex h-9 max-w-none items-center gap-4 overflow-x-auto px-4 lg:px-8 2xl:px-12 [scrollbar-width:none]">
+                <nav class="flex shrink-0 items-center" aria-label="{{ __('روابط سريعة') }}">
+                    @foreach ($stripLinks as $n => $t)
+                        @if ($n)<span class="mx-3 h-3 w-px shrink-0 bg-current opacity-25" aria-hidden="true"></span>@endif
+                        <a href="{{ $t['href'] }}" @class(['shrink-0 whitespace-nowrap hover:underline', 'max-lg:hidden' => $t['devices'] === 'desktop', 'lg:hidden' => $t['devices'] === 'mobile']) @if ($t['external']) target="_blank" rel="noopener" @endif @if ($t['kind'] === 'orders' && ! $customer && $loginOn) data-login="{{ $t['href'] }}" @endif data-strip-link="{{ $t['kind'] }}">{{ $t['label'] }}</a>
+                    @endforeach
+                </nav>
+                <div class="ms-auto flex shrink-0 items-center gap-3">
+                    @if ($strip['lang'])<a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" class="flex items-center gap-1.5 whitespace-nowrap font-medium hover:underline" data-strip-lang>@if ($ic['lang'] === 'flag')@include('store.lang-flag', ['lang' => $other])@endif{{ $other === 'en' ? 'English' : 'العربية' }}</a>@endif
+                    @if ($strip['lang'] && $strip['currency'])<span class="h-3 w-px bg-current opacity-25" aria-hidden="true"></span>@endif
+                    @if ($strip['currency'])<span class="flex items-center gap-1 whitespace-nowrap" title="{{ \App\Support\Currency::name($curCode) }}" data-strip-currency>{{ \App\Support\Currency::name($curCode) }} <span class="text-sm">{{ $cur }}</span></span>@endif
+                    @if ($strip['contact'])<a @if ($contactHref) href="{{ $contactHref }}" @endif class="flex items-center gap-1.5 whitespace-nowrap hover:underline" dir="ltr" data-strip-contact><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">@if (str_contains($strip['contact'], '@'))<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>@else<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/>@endif</svg>{{ $strip['contact'] }}</a>@endif
+                </div>
+            </div>
+        </div>
+    @endif
     {{-- صفحة لها رأسها الخاص بزر رجوع (القسم والبحث، TAS-2821) تخفي الشريط العلوي على الجوال ما دام شريط التنقل السفلي ظاهرًا --}}
     <header @class(['app-top sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95', 'max-lg:hidden' => $__env->hasSection('own_head') && $bnav['on']]) data-store-header>
         <div class="mx-auto flex h-16 max-w-none items-center gap-2 px-4 lg:gap-3 lg:px-8 2xl:px-12">
@@ -85,8 +113,8 @@
                 <button type="button" class="icon-btn" data-search-open aria-haspopup="dialog" aria-label="{{ __('بحث') }}" title="{{ __('بحث') }} ( / )" aria-controls="storeSearch">{!! $icon('search') !!}</button>
                 <button type="button" class="icon-btn max-sm:hidden" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">@if ($ic['theme'] === 'moon'){!! $icon('theme', 'h-5 w-5 dark:hidden') !!}@include('store.icon', ['icon' => 'sun', 'class' => 'hidden h-5 w-5 dark:block'])@else{!! $icon('theme') !!}@endif</button>
                 {{-- اللغة والعملة (TAS-2760): الزر يحفظ الاختيار في الجلسة ويعود إلى الصفحة نفسها --}}
-                <a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" class="icon-btn lang-btn gap-2 text-sm font-semibold max-sm:hidden" data-lang-switch title="{{ $other === 'en' ? 'English' : 'العربية' }}">@if ($ic['lang'] === 'flag')@include('store.lang-flag', ['lang' => $other])@else{!! $icon('lang') !!}@endif<span class="hidden sm:inline">{{ $other === 'en' ? 'English' : 'العربية' }}</span><span class="sm:hidden">{{ $other === 'en' ? 'EN' : 'ع' }}</span></a>
-                <span class="hidden h-8 items-center gap-1 rounded-full border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 sm:inline-flex dark:border-slate-700 dark:text-slate-300" data-currency title="{{ \App\Support\Currency::name($curCode) }}"><span class="text-sm">{{ $cur }}</span><span dir="ltr">{{ $curCode }}</span></span>
+                @unless ($stripOn && $strip['lang'] && $strip['devices'] === 'all')<a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" @class(['icon-btn lang-btn gap-2 text-sm font-semibold max-sm:hidden', 'sm:hidden' => $stripOn && $strip['lang']]) data-lang-switch title="{{ $other === 'en' ? 'English' : 'العربية' }}">@if ($ic['lang'] === 'flag')@include('store.lang-flag', ['lang' => $other])@else{!! $icon('lang') !!}@endif<span class="hidden sm:inline">{{ $other === 'en' ? 'English' : 'العربية' }}</span><span class="sm:hidden">{{ $other === 'en' ? 'EN' : 'ع' }}</span></a>@endunless
+                <span @class(['hidden h-8 items-center gap-1 rounded-full border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300', 'sm:inline-flex' => ! ($stripOn && $strip['currency'])]) data-currency title="{{ \App\Support\Currency::name($curCode) }}"><span class="text-sm">{{ $cur }}</span><span dir="ltr">{{ $curCode }}</span></span>
                 @if ($customer)
                     {{-- قائمة الحساب: الاسم والجوال، وطلباتي، وبياناتي، والخروج --}}
                     <details class="relative" data-account>

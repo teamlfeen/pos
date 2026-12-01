@@ -14,13 +14,33 @@
 
 @section('announcement')
     @if ($bars)
-        <div class="store-announce" data-section="announcement" data-announce-mode="{{ $rotate ? 'rotate' : 'stack' }}">
+        {{-- أشرطة الإعلان (TAS-2802): بعرض الشاشة أو حبة مستديرة، وزر دعوة لكل شريط، وإغلاق يتذكره المتصفح حتى يتغير النص (TAS-2832) --}}
+        @php
+            $inset = $design['announce_shape'] === 'inset';
+            $anKey = 'store-an:'.$store->slug.':'.substr(md5(json_encode(array_column($bars, 'text'))), 0, 8);
+        @endphp
+        <div @class(['store-announce relative', 'px-2 pt-2 sm:px-4' => $inset]) data-section="announcement" data-announce-mode="{{ $rotate ? 'rotate' : 'stack' }}" data-announce-shape="{{ $design['announce_shape'] }}" @if ($design['announce_close']) data-announce-key="{{ $anKey }}" @endif>
+            @if ($design['announce_close'])<script>if (localStorage.getItem(@js($anKey))) document.currentScript.parentElement.hidden = true;</script>@endif
             @foreach ($bars as $i => $a)
-                @php $text = app()->isLocale('en') && filled($a['text_en']) ? $a['text_en'] : $a['text']; @endphp
-                <div @class(['store-announce__bar px-4 py-2 text-center text-sm font-medium', 'bg-brand-600 text-on-brand' => ! $a['bg']]) @if ($a['bg']) style="background:{{ $a['bg'] }};color:{{ $a['fg'] ?? \App\Support\CustomTheme::onColor($a['bg']) }}" @endif data-announce="{{ $i }}" @if ($rotate && $i) hidden @endif>
-                    @if (filled($a['link']))<a href="{{ $a['link'] }}" class="underline-offset-4 hover:underline">{{ $text }}</a>@else{{ $text }}@endif
+                @php
+                    $text = app()->isLocale('en') && filled($a['text_en']) ? $a['text_en'] : $a['text'];
+                    $cta = filled($a['link']) ? (app()->isLocale('en') && filled($a['cta_en'] ?? null) ? $a['cta_en'] : ($a['cta'] ?? null)) : null;
+                    $fg = $a['bg'] ? ($a['fg'] ?? \App\Support\CustomTheme::onColor($a['bg'])) : null;
+                @endphp
+                <div @class(['store-announce__bar flex min-h-10 items-center justify-center gap-3 px-10 py-2 text-center text-sm font-medium', 'bg-brand-600 text-on-brand' => ! $a['bg'], 'rounded-2xl' => $inset, 'mt-2' => $inset && $i && ! $rotate]) @if ($a['bg']) style="background:{{ $a['bg'] }};color:{{ $fg }}" @endif data-announce="{{ $i }}" @if ($rotate && $i) hidden @endif>
+                    @if ($cta)
+                        <span>{{ $text }}</span>
+                        <a href="{{ $a['link'] }}" @class(['shrink-0 rounded-full px-3.5 py-1 text-xs font-bold', 'bg-white text-slate-900' => ! $a['bg']]) @if ($a['bg']) style="background:{{ $fg }};color:{{ $a['bg'] }}" @endif data-announce-cta>{{ $cta }}</a>
+                    @elseif (filled($a['link']))<a href="{{ $a['link'] }}" class="underline-offset-4 hover:underline">{{ $text }}</a>
+                    @else{{ $text }}@endif
                 </div>
             @endforeach
+            @if ($design['announce_close'])
+                <button type="button" @class(['absolute top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full bg-black/20 text-white hover:bg-black/30', 'end-2' => ! $inset, 'end-4 sm:end-6 mt-1' => $inset]) aria-label="{{ __('إغلاق الإعلان') }}" data-announce-close
+                    onclick="localStorage.setItem(@js($anKey), 1); this.closest('[data-section=announcement]').hidden = true">
+                    <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            @endif
         </div>
     @endif
 @endsection

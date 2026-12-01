@@ -109,10 +109,18 @@
     <h2 class="text-base font-bold">{{ __('شريط الإعلان') }}</h2>
     <p class="mt-1 text-xs text-slate-500">{{ __('حتى :n أشرطة أعلى الرئيسية، مثل «توصيل مجاني فوق 200 ريال». تظهر حين يكون قسمها مفعّلًا، ويُخفى المنتهي منها تلقائيًا.', ['n' => OnlineStore::MAX_ANNOUNCEMENTS]) }}</p>
     <input type="hidden" name="an_form" value="1">
-    <div class="mt-3 max-w-xs">
-        <label class="label" for="an-mode">{{ __('طريقة العرض') }}</label>
-        <select id="an-mode" name="announce_mode" class="input">@foreach (OnlineStore::ANNOUNCE_MODES as $k => $v)<option value="{{ $k }}" @selected($design['announce_mode'] === $k)>{{ __($v) }}</option>@endforeach</select>
+    <div class="mt-3 grid gap-3 sm:grid-cols-3">
+        <div>
+            <label class="label" for="an-mode">{{ __('طريقة العرض') }}</label>
+            <select id="an-mode" name="announce_mode" class="input">@foreach (OnlineStore::ANNOUNCE_MODES as $k => $v)<option value="{{ $k }}" @selected($design['announce_mode'] === $k)>{{ __($v) }}</option>@endforeach</select>
+        </div>
+        <div>
+            <label class="label" for="an-shape">{{ __('الشكل') }}</label>
+            <select id="an-shape" name="announce_shape" class="input">@foreach (OnlineStore::ANNOUNCE_SHAPES as $k => $v)<option value="{{ $k }}" @selected($design['announce_shape'] === $k)>{{ __($v) }}</option>@endforeach</select>
+        </div>
+        <label class="flex items-center gap-2 self-end pb-2.5 text-sm"><input type="hidden" name="announce_close" value="0"><input type="checkbox" name="announce_close" value="1" @checked($design['announce_close'])> {{ __('زر إغلاق للزائر') }}</label>
     </div>
+    <p class="mt-1 text-xs text-slate-500">{{ __('زر الدعوة يظهر بجانب النص حين تكتب نصه ورابطه، بلون معاكس للشريط. والإغلاق يتذكره متصفح الزائر حتى تغيّر نص الشريط.') }}</p>
     <div id="announcements" class="mt-3 space-y-3">
         @foreach ($design['announcements'] as $a)
             @include('online-store-design-announce', ['a' => $a, 'stateOf' => $state($a)])

@@ -6,6 +6,7 @@
     $topData = [
         'kinds' => collect($S::TOP_LINK_KINDS)->map(fn ($l) => __($l)),
         'devices' => collect($S::TOP_DEVICES)->map(fn ($l) => __($l)),
+        'places' => collect($S::TOP_PLACES)->map(fn ($l) => __($l)),
         'page' => $pages->map(fn ($p) => ['v' => $p->slug, 't' => $p->title.($p->is_active ? '' : ' ('.__('مخفية').')')])->values(),
         'category' => $cats->map(fn ($c) => ['v' => $c['cat'], 't' => $c['path']])->values(),
         'product' => $products->map(fn ($p) => ['v' => $p['pid'], 't' => $p['name']])->values(),
@@ -74,6 +75,32 @@
             <p class="mt-2 rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500 dark:border-slate-700" data-top-empty @if ($tops) hidden @endif>{{ __('لا توجد عناصر بعد. أضف رابطًا مثل «العروض» أو «تتبع الطلب».') }}</p>
             <button type="button" class="btn btn-ghost mt-2 text-sm" data-top-add>+ {{ __('إضافة عنصر') }}</button>
         </section>
+
+        {{-- الشريط العلوي الخفيف فوق الرأس (TAS-2832) --}}
+        @php $st = $design['strip']; @endphp
+        <section class="card lg:col-span-3" data-strip-form>
+            <h2 class="text-base font-bold">{{ __('الشريط العلوي الخفيف') }}</h2>
+            <p class="mt-1 text-xs text-slate-500">{{ __('شريط رفيع فوق رأس المتجر لروابط مثل السياسات والمدونة، والتواصل، واللغة والعملة. أضف إليه روابط من «عناصر الشريط العلوي» باختيار مكانها «في الشريط العلوي الخفيف».') }}</p>
+            <div class="mt-3 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
+                <div class="flex h-9 items-center gap-4 border-b border-slate-200 bg-white px-4 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300" data-strip-pv @if ($st['bg']) style="background:{{ $st['bg'] }};color:{{ $st['fg'] ?? \App\Support\CustomTheme::onColor($st['bg']) }}" @endif>
+                    <span class="min-w-0 truncate" data-strip-pv-links></span><span class="ms-auto shrink-0" data-strip-pv-end></span>
+                </div>
+                <p class="p-3 text-center text-xs text-slate-500" data-strip-empty>{{ __('لا يظهر الشريط حتى تضيف إليه رابطًا أو تختار اللغة أو العملة أو التواصل.') }}</p>
+            </div>
+            <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                <label class="flex items-center gap-2 text-sm"><input type="hidden" name="strip[lang]" value="0"><input type="checkbox" name="strip[lang]" value="1" @checked($st['lang'])> {{ __('زر اللغة') }}</label>
+                <label class="flex items-center gap-2 text-sm"><input type="hidden" name="strip[currency]" value="0"><input type="checkbox" name="strip[currency]" value="1" @checked($st['currency'])> {{ __('العملة') }}</label>
+                <div class="sm:col-span-2"><label class="label" for="strip-contact">{{ __('التواصل (بريد أو جوال، اختياري)') }}</label><input id="strip-contact" name="strip[contact]" value="{{ $st['contact'] }}" class="input" dir="ltr" maxlength="80" placeholder="info@example.com"></div>
+                <div><label class="label" for="strip-dev">{{ __('يظهر على') }}</label><select id="strip-dev" name="strip[devices]" class="input"><option value="desktop" @selected($st['devices'] === 'desktop')>{{ __('سطح المكتب فقط') }}</option><option value="all" @selected($st['devices'] === 'all')>{{ __('الجوال وسطح المكتب') }}</option></select></div>
+                <div class="flex flex-wrap items-center gap-3 self-end pb-1.5 text-sm">
+                    <label class="flex items-center gap-2"><input type="hidden" name="strip[neutral]" value="0"><input type="checkbox" name="strip[neutral]" value="1" @checked(! $st['bg'])> {{ __('ألوان محايدة') }}</label>
+                    <span class="flex items-center gap-3" data-strip-colors @if (! $st['bg']) hidden @endif>
+                        <label class="flex items-center gap-1.5">{{ __('الخلفية') }}<input type="color" name="strip[bg]" value="{{ $st['bg'] ?? '#f5efe6' }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-600 dark:bg-slate-900"></label>
+                        <label class="flex items-center gap-1.5">{{ __('النص') }}<input type="color" name="strip[fg]" value="{{ $st['fg'] ?? (($st['bg'] ?? null) ? \App\Support\CustomTheme::onColor($st['bg']) : '#334155') }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-600 dark:bg-slate-900"></label>
+                    </span>
+                </div>
+            </div>
+        </section>
     </div>
 </div>
 
@@ -103,6 +130,7 @@
             </div>
         </div>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <select data-t="place" class="input !w-auto !py-1.5 text-sm" aria-label="{{ __('المكان') }}"></select>
             <select data-t="devices" class="input !w-auto !py-1.5 text-sm" aria-label="{{ __('يظهر على') }}"></select>
             <label class="flex items-center gap-2"><input type="checkbox" data-t="text" value="1" checked> {{ __('الاسم بجانب الأيقونة') }}</label>
         </div>
@@ -132,7 +160,8 @@
             const row = tpl.content.firstElementChild.cloneNode(true);
             Object.entries(D.kinds).forEach(([v, t]) => val(row, 'kind').add(new Option(t, v)));
             Object.entries(D.devices).forEach(([v, t]) => val(row, 'devices').add(new Option(t, v)));
-            val(row, 'kind').value = l.kind; val(row, 'devices').value = l.devices || 'all';
+            Object.entries(D.places).forEach(([v, t]) => val(row, 'place').add(new Option(t, v)));
+            val(row, 'kind').value = l.kind; val(row, 'devices').value = l.devices || 'all'; val(row, 'place').value = l.place || 'header';
             val(row, 'on').checked = l.on !== false; val(row, 'text').checked = l.text !== false;
             val(row, 'icon').value = l.icon || ''; val(row, 'label').value = l.label || ''; val(row, 'label_en').value = l.label_en || '';
             row.querySelector('[data-icon-now]').innerHTML = l.icon ? svg(l.icon) : '<span class="text-[10px] text-slate-400">—</span>';
@@ -168,7 +197,7 @@
             });
             document.querySelectorAll('[data-ic-bar]').forEach((bar) => {
                 const dev = bar.dataset.icBar, box = bar.querySelector('[data-pv-links]');
-                box.innerHTML = [...list.children].filter((r) => val(r, 'on').checked && [dev, 'all'].includes(val(r, 'devices').value)).map((r) => {
+                box.innerHTML = [...list.children].filter((r) => val(r, 'on').checked && val(r, 'place').value !== 'strip' && [dev, 'all'].includes(val(r, 'devices').value)).map((r) => {
                     const icon = svg(val(r, 'icon').value), kind = val(r, 'kind').value, sel = val(r, 'target-select');
                     const name = val(r, 'label').value.trim() || (lists[kind] ? sel.selectedOptions[0]?.text : '') || (kind === 'url' ? val(r, 'target-url').value : D.names[kind]) || '';
                     const showText = !icon || (val(r, 'text').checked && dev === 'desktop');
@@ -176,14 +205,34 @@
                 }).join('');
             });
         }
-        preview(); count();
+        // معاينة الشريط العلوي الخفيف (TAS-2832): عناصره وألوانه وما يظهر فيه
+        function stripPreview() {
+            const f = document.querySelector('[data-strip-form]'), pv = document.querySelector('[data-strip-pv]');
+            if (!f || !pv) return;
+            const neutral = f.querySelector('[name="strip[neutral]"]:checked'), bg = f.querySelector('[name="strip[bg]"]').value, fg = f.querySelector('[name="strip[fg]"]').value;
+            f.querySelector('[data-strip-colors]').hidden = !!neutral;
+            pv.style.background = neutral ? '' : bg; pv.style.color = neutral ? '' : fg;
+            const links = [...list.children].filter((r) => val(r, 'on').checked && val(r, 'place').value === 'strip').map((r) => {
+                const kind = val(r, 'kind').value, sel = val(r, 'target-select');
+                return esc(val(r, 'label').value.trim() || (lists[kind] ? sel.selectedOptions[0]?.text : '') || (kind === 'url' ? val(r, 'target-url').value : D.names[kind]) || '');
+            });
+            const end = [f.querySelector('[name="strip[lang]"]:checked') ? @js(app()->isLocale('en') ? 'العربية' : 'English') : '', f.querySelector('[name="strip[currency]"]:checked') ? @js(\App\Support\Currency::name(\App\Support\Currency::code($store->establishment->currency))) : '', esc(f.querySelector('[name="strip[contact]"]').value.trim())].filter(Boolean);
+            pv.querySelector('[data-strip-pv-links]').innerHTML = links.join('<span class="mx-2 opacity-30">|</span>');
+            pv.querySelector('[data-strip-pv-end]').innerHTML = end.join('<span class="mx-2 opacity-30">|</span>');
+            pv.hidden = !links.length && !end.length;
+            document.querySelector('[data-strip-empty]').hidden = !pv.hidden;
+        }
+        document.querySelector('[data-strip-form]')?.addEventListener('input', stripPreview);
+        document.querySelector('[data-strip-form]')?.addEventListener('change', stripPreview);
+        list.addEventListener('change', stripPreview); list.addEventListener('input', stripPreview);
+        preview(); count(); stripPreview();
 
         // الأسماء تُبنى عند الإرسال بالترتيب الظاهر
         document.getElementById('designForm').addEventListener('submit', () => {
             [...list.children].forEach((li, i) => {
                 const p = `toplinks[${i}]`, kind = val(li, 'kind').value;
                 li.querySelectorAll('[data-t]').forEach((el) => el.removeAttribute('name'));
-                ['icon', 'label', 'label_en', 'kind', 'devices'].forEach((k) => val(li, k).name = `${p}[${k}]`);
+                ['icon', 'label', 'label_en', 'kind', 'devices', 'place'].forEach((k) => val(li, k).name = `${p}[${k}]`);
                 const on = val(li, 'on'), text = val(li, 'text');
                 li.insertAdjacentHTML('beforeend', `<input type="hidden" name="${p}[on]" value="${on.checked ? 1 : 0}"><input type="hidden" name="${p}[text]" value="${text.checked ? 1 : 0}">`);
                 if (lists[kind]) val(li, 'target-select').name = `${p}[target]`;

@@ -361,6 +361,12 @@ class OnlineStore extends Model
 
     public const MAX_TOP_LINKS = 6;
 
+    /** مكان عنصر الرأس (TAS-2832): في الرأس نفسه، أو في الشريط العلوي الخفيف فوقه */
+    public const TOP_PLACES = ['header' => 'في الرأس', 'strip' => 'في الشريط العلوي الخفيف'];
+
+    /** شكل أشرطة الإعلان (TAS-2832) */
+    public const ANNOUNCE_SHAPES = ['full' => 'بعرض الشاشة', 'inset' => 'حبة مستديرة بهامش'];
+
     public const NAV_STYLES = ['docked' => 'ملاصق للأسفل', 'floating' => 'عائم بحواف دائرية'];
 
     public const MAX_NAV_ITEMS = 5;
@@ -403,6 +409,9 @@ class OnlineStore extends Model
             'announcement' => ['text' => $d['announcement']['text'] ?? null, 'link' => $d['announcement']['link'] ?? null],
             'announcements' => $this->announcements($d),
             'announce_mode' => isset(self::ANNOUNCE_MODES[$d['announce_mode'] ?? '']) ? $d['announce_mode'] : 'rotate',
+            'announce_shape' => isset(self::ANNOUNCE_SHAPES[$d['announce_shape'] ?? '']) ? $d['announce_shape'] : 'full',
+            'announce_close' => (bool) ($d['announce_close'] ?? false),
+            'strip' => self::stripDesign((array) ($d['strip'] ?? [])),
             'banners' => array_values(array_map(fn ($b) => $b + ['starts_at' => null, 'ends_at' => null], array_filter($d['banners'] ?? [], fn ($b) => filled($b['image'] ?? null)))),
             'hero' => $this->hero((array) ($d['hero'] ?? [])),
             'featured' => array_values(array_map('intval', $d['featured'] ?? [])),
@@ -415,6 +424,23 @@ class OnlineStore extends Model
             'buybar' => self::buyBarDesign((array) ($d['buybar'] ?? [])),
             'icons' => self::iconSet((array) ($d['icons'] ?? [])),
             'toplinks' => array_values(array_filter(array_map(fn ($l) => self::topLink((array) $l), (array) ($d['toplinks'] ?? [])))),
+        ];
+    }
+
+    /**
+     * الشريط العلوي الخفيف فوق الرأس (TAS-2832): ألوانه (null = محايد فاتح/داكن)، واللغة والعملة، ونص تواصل (بريد أو جوال)،
+     * ويظهر على سطح المكتب فقط أو على الكل. عناصره هي عناصر الرأس التي مكانها strip.
+     */
+    public static function stripDesign(array $s): array
+    {
+        $color = fn ($c) => preg_match('/^#[0-9a-f]{6}$/i', (string) $c) ? strtolower($c) : null;
+        $contact = trim((string) ($s['contact'] ?? ''));
+
+        return [
+            'bg' => $color($s['bg'] ?? null), 'fg' => $color($s['fg'] ?? null),
+            'lang' => (bool) ($s['lang'] ?? false), 'currency' => (bool) ($s['currency'] ?? false),
+            'contact' => $contact !== '' ? mb_substr($contact, 0, 80) : null,
+            'devices' => in_array($s['devices'] ?? null, ['all', 'desktop'], true) ? $s['devices'] : 'desktop',
         ];
     }
 
@@ -445,6 +471,7 @@ class OnlineStore extends Model
             'text' => $icon ? (bool) ($l['text'] ?? true) : true, // بلا أيقونة يظهر الاسم دائمًا
             'kind' => $kind, 'target' => $str($l['target'] ?? null),
             'devices' => isset(self::TOP_DEVICES[$l['devices'] ?? '']) ? $l['devices'] : 'all',
+            'place' => isset(self::TOP_PLACES[$l['place'] ?? '']) ? $l['place'] : 'header',
         ];
     }
 
@@ -457,7 +484,7 @@ class OnlineStore extends Model
         }
         $resolved = $this->resolveLinks($items);
 
-        return array_values(array_filter(array_map(fn ($l, $r) => $r ? ['icon' => $l['icon'], 'label' => $r['label'], 'text' => $l['text'], 'href' => $r['href'], 'external' => $r['external'], 'devices' => $l['devices'], 'kind' => $l['kind']] : null, $items, $resolved)));
+        return array_values(array_filter(array_map(fn ($l, $r) => $r ? ['icon' => $l['icon'], 'label' => $r['label'], 'text' => $l['text'], 'href' => $r['href'], 'external' => $r['external'], 'devices' => $l['devices'], 'place' => $l['place'] ?? 'header', 'kind' => $l['kind']] : null, $items, $resolved)));
     }
 
     /** صفحة إتمام الطلب: الافتراضي عمودان والملخص بعد الخطوات، وخطوة بعد خطوة، والملاحظات وشارات الثقة ظاهرة */
@@ -575,6 +602,7 @@ class OnlineStore extends Model
         return array_values(array_slice(array_map(fn ($a) => [
             'text' => trim((string) $a['text']), 'text_en' => filled($a['text_en'] ?? null) ? trim($a['text_en']) : null, 'link' => filled($a['link'] ?? null) ? $a['link'] : null,
             'bg' => $color($a['bg'] ?? null), 'fg' => $color($a['fg'] ?? null),
+            'cta' => filled($a['cta'] ?? null) ? trim($a['cta']) : null, 'cta_en' => filled($a['cta_en'] ?? null) ? trim($a['cta_en']) : null,
             'starts_at' => $a['starts_at'] ?? null, 'ends_at' => $a['ends_at'] ?? null,
         ], array_filter($list, fn ($a) => filled($a['text'] ?? null))), 0, self::MAX_ANNOUNCEMENTS));
     }

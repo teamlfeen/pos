@@ -9429,5 +9429,21 @@
     "إن لم يظهر ملف شركة الشحن هنا فافتحه في نافذة جديدة.": "If the carrier's file does not show here, open it in a new window.",
     "فتح في نافذة جديدة": "Open in a new window",
     "رمز الدولة": "Country code",
-    "رقم الجوال غير صحيح للدولة المختارة.": "The mobile number is not valid for the selected country."
+    "رقم الجوال غير صحيح للدولة المختارة.": "The mobile number is not valid for the selected country.",
+    "نص الزر (اختياري)، مثل «اطلبه الآن»": "Button text (optional), e.g. \"Order now\"",
+    "نص الزر": "Button text",
+    "نص الزر بالإنجليزية (اختياري)": "Button text in English (optional)",
+    "زر إغلاق للزائر": "Close button for visitors",
+    "زر الدعوة يظهر بجانب النص حين تكتب نصه ورابطه، بلون معاكس للشريط. والإغلاق يتذكره متصفح الزائر حتى تغيّر نص الشريط.": "The button appears beside the text when you set its text and link, in the bar's inverse colour. Closing is remembered by the visitor's browser until you change the bar text.",
+    "الشريط العلوي الخفيف": "Light top strip",
+    "شريط رفيع فوق رأس المتجر لروابط مثل السياسات والمدونة، والتواصل، واللغة والعملة. أضف إليه روابط من «عناصر الشريط العلوي» باختيار مكانها «في الشريط العلوي الخفيف».": "A thin strip above the store header for links such as policies and the blog, contact, language and currency. Add links from \"Top bar items\" by setting their place to \"In the light top strip\".",
+    "لا يظهر الشريط حتى تضيف إليه رابطًا أو تختار اللغة أو العملة أو التواصل.": "The strip appears once you add a link or choose language, currency or contact.",
+    "زر اللغة": "Language button",
+    "التواصل (بريد أو جوال، اختياري)": "Contact (email or phone, optional)",
+    "ألوان محايدة": "Neutral colours",
+    "إغلاق الإعلان": "Close announcement",
+    "روابط سريعة": "Quick links",
+    "في الرأس": "In the header",
+    "في الشريط العلوي الخفيف": "In the light top strip",
+    "حبة مستديرة بهامش": "Rounded pill with margin"
 }

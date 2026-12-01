@@ -419,6 +419,10 @@ class OnlineOrderController extends Controller
             'announcements.*.starts_at' => ['nullable', 'date'],
             'announcements.*.ends_at' => ['nullable', 'date'],
             'announce_mode' => ['nullable', Rule::in(array_keys(OnlineStore::ANNOUNCE_MODES))],
+            'announce_shape' => ['nullable', Rule::in(array_keys(OnlineStore::ANNOUNCE_SHAPES))],
+            'announce_close' => ['nullable', 'boolean'],
+            'announcements.*.cta' => ['nullable', 'string', 'max:30'],
+            'announcements.*.cta_en' => ['nullable', 'string', 'max:30'],
             ...$this->heroRules(),
             'featured' => ['nullable', 'array', 'max:'.OnlineStore::MAX_FEATURED],
             'featured.*' => ['integer'],
@@ -473,6 +477,11 @@ class OnlineOrderController extends Controller
             // أيقونات الرأس وعناصر الشريط العلوي (TAS-2790)
             'icons' => $request->has('icons_form') ? OnlineStore::iconSet($data['icons'] ?? []) : ($store->design['icons'] ?? null),
             'toplinks' => $request->has('icons_form') ? $this->topLinksFrom($data['toplinks'] ?? []) : ($store->design['toplinks'] ?? []),
+            // الشريط العلوي الخفيف (TAS-2832): «ألوان محايدة» = بلا لون محفوظ
+            'strip' => $request->has('icons_form') ? OnlineStore::stripDesign(! empty($data['strip']['neutral']) ? array_diff_key($data['strip'] ?? [], ['bg' => 1, 'fg' => 1]) : ($data['strip'] ?? [])) : ($store->design['strip'] ?? null),
+            // شكل أشرطة الإعلان وإغلاقها (TAS-2832)
+            'announce_shape' => $request->has('an_form') ? ($data['announce_shape'] ?? 'full') : $store->designed()['announce_shape'],
+            'announce_close' => $request->has('an_form') ? $request->boolean('announce_close') : $store->designed()['announce_close'],
         ]]);
 
         return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer', 'nav', 'checkout', 'icons', 'listing', 'product'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
@@ -512,6 +521,7 @@ class OnlineOrderController extends Controller
             'text' => trim($a['text']), 'text_en' => filled($a['text_en'] ?? null) ? trim($a['text_en']) : null, 'link' => $a['link'] ?? null,
             // «ألوان الهوية» = بلا لون محفوظ فيتبع المظهر
             'bg' => empty($a['brand']) && isset($a['bg']) ? strtolower($a['bg']) : null, 'fg' => empty($a['brand']) && isset($a['fg']) ? strtolower($a['fg']) : null,
+            'cta' => filled($a['cta'] ?? null) ? trim($a['cta']) : null, 'cta_en' => filled($a['cta_en'] ?? null) ? trim($a['cta_en']) : null,
             'starts_at' => $this->riyadhTime($a['starts_at'] ?? null), 'ends_at' => $this->riyadhTime($a['ends_at'] ?? null),
         ], array_filter($rows, fn ($a) => filled($a['text'] ?? null))));
     }
@@ -699,6 +709,16 @@ class OnlineOrderController extends Controller
             'toplinks.*.kind' => ['required', Rule::in(array_keys(OnlineStore::TOP_LINK_KINDS))],
             'toplinks.*.target' => ['nullable', 'string', 'max:300', 'required_if:toplinks.*.kind,page,category,product,url'],
             'toplinks.*.devices' => ['nullable', Rule::in(array_keys(OnlineStore::TOP_DEVICES))],
+            'toplinks.*.place' => ['nullable', Rule::in(array_keys(OnlineStore::TOP_PLACES))],
+            // الشريط العلوي الخفيف (TAS-2832)
+            'strip' => ['nullable', 'array'],
+            'strip.neutral' => ['nullable', 'boolean'],
+            'strip.bg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'strip.fg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'strip.lang' => ['nullable', 'boolean'],
+            'strip.currency' => ['nullable', 'boolean'],
+            'strip.contact' => ['nullable', 'string', 'max:80'],
+            'strip.devices' => ['nullable', Rule::in(['all', 'desktop'])],
         ];
     }
 

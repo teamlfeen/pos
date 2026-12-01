@@ -16,6 +16,8 @@
         <input data-n="text" value="{{ $a['text'] ?? '' }}" class="input !py-1.5 text-sm" maxlength="160" required placeholder="{{ __('النص') }}" aria-label="{{ __('النص') }}">
         <input data-n="text_en" value="{{ $a['text_en'] ?? '' }}" class="input !py-1.5 text-sm" maxlength="160" dir="ltr" placeholder="{{ __('النص بالإنجليزية (اختياري)') }}" aria-label="{{ __('النص بالإنجليزية (اختياري)') }}">
         <input data-n="link" value="{{ $a['link'] ?? '' }}" class="input !py-1.5 text-sm sm:col-span-2" dir="ltr" maxlength="300" placeholder="{{ __('الرابط (اختياري)') }} https://…" aria-label="{{ __('الرابط (اختياري)') }}">
+        <input data-n="cta" value="{{ $a['cta'] ?? '' }}" class="input !py-1.5 text-sm" maxlength="30" placeholder="{{ __('نص الزر (اختياري)، مثل «اطلبه الآن»') }}" aria-label="{{ __('نص الزر') }}">
+        <input data-n="cta_en" value="{{ $a['cta_en'] ?? '' }}" class="input !py-1.5 text-sm" maxlength="30" dir="ltr" placeholder="{{ __('نص الزر بالإنجليزية (اختياري)') }}" aria-label="{{ __('نص الزر بالإنجليزية (اختياري)') }}">
         <div class="flex flex-wrap items-center gap-3 text-xs sm:col-span-2">
             <label class="flex items-center gap-1.5"><input type="checkbox" data-n="brand" value="1" @checked($brand)> {{ __('ألوان الهوية') }}</label>
             <span class="flex items-center gap-3" data-an-colors @if ($brand) hidden @endif>
