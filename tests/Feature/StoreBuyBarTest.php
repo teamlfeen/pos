@@ -124,6 +124,20 @@ class StoreBuyBarTest extends TestCase
         $this->assertStringContainsString('id="buyBtn"', $html);
     }
 
+    /** طلب حسن (01/12): المنتج النافد يُظهر «نبّهني عند التوفر» وحده، بلا «اشترِ الآن» ولا Apple Pay ولا حقل الكمية */
+    public function test_out_of_stock_hides_buy_now_apple_pay_and_quantity(): void
+    {
+        $this->save(['buttons' => [['key' => 'add', 'on' => 1], ['key' => 'buy', 'on' => 1]], 'qty' => 1])->assertSessionHasNoErrors();
+        $bar = fn () => \Illuminate\Support\Str::betweenFirst($this->page(), 'id="buyBar"', '>');
+        $this->assertStringNotContainsString('bb-out', $bar());
+
+        DB::table('stock_levels')->where('product_id', $this->product->id)->update(['quantity' => 0]);
+        $this->assertStringContainsString('bb-out', $bar());
+        $html = $this->page();
+        $this->assertStringContainsString('.bb-out .bb-qty, .bb-out [data-bb="buy"], .bb-out [data-bb="applepay"] { display: none !important; }', $html);
+        $this->assertStringContainsString("\$('buyBar').classList.toggle('bb-out', out)", $html); // تغيير الخيار يعيد الحكم
+    }
+
     public function test_invalid_values_are_rejected(): void
     {
         $this->save(['buttons' => [['key' => 'wishlist', 'on' => 1]]])->assertSessionHasErrors('bb.buttons.0.key');

@@ -6,7 +6,7 @@
     $bbIcons = ['add' => 'cart', 'buy' => 'wallet'];
     $bbLabels = ['add' => __('أضف للسلة'), 'buy' => __('اشترِ الآن')];
 @endphp
-<div id="buyBar" data-buy-bar @if ($buyBar['sticky']) data-bottom-bar @endif @class(['buy-bar mt-3', 'buy-bar-sticky' => $buyBar['sticky']]) style="--bb-r: {{ $S::BUY_RADIUS_CSS[$buyBar['radius']] }}">
+<div id="buyBar" data-buy-bar @if ($buyBar['sticky']) data-bottom-bar @endif @class(['buy-bar mt-3', 'buy-bar-sticky' => $buyBar['sticky'], 'bb-out' => $sel['stock'] !== null && $sel['stock'] <= 0]) style="--bb-r: {{ $S::BUY_RADIUS_CSS[$buyBar['radius']] }}">
     <div class="flex items-center justify-between gap-3">
         <div class="min-w-0">
             <div class="flex flex-wrap items-baseline gap-x-2">
@@ -54,6 +54,7 @@
     .buy-bar { border-radius: 1rem; background: var(--color-white); padding: 1rem; box-shadow: 0 0 0 1px var(--color-slate-200); }
     .dark .buy-bar { background: var(--color-slate-900); box-shadow: 0 0 0 1px var(--color-slate-800); }
     .bb-btn, .bb-qty { border-radius: var(--bb-r); }
+    .bb-out .bb-qty, .bb-out [data-bb="buy"], .bb-out [data-bb="applepay"] { display: none !important; }
     .bb-btn.is-tight [data-store-icon] { display: none; }
     /* على الشاشات الواسعة يلتصق بأسفل الشاشة داخل عمود المنتج حتى يصل مكانه، فيبقى السعر والأزرار ظاهرين */
     @media (min-width: 1024px) { .buy-bar { position: sticky; bottom: 1rem; z-index: 10; box-shadow: 0 0 0 1px var(--color-slate-200), 0 12px 30px -16px rgb(15 23 42 / .3); } .dark .buy-bar { box-shadow: 0 0 0 1px var(--color-slate-800), 0 12px 30px -16px rgb(0 0 0 / .6); } }

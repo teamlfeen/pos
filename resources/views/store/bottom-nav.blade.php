@@ -39,7 +39,7 @@
     <ul class="store-bnav-bar grid" style="grid-template-columns: repeat({{ $bnavItems->count() }}, minmax(0, 1fr))">
         @foreach ($bnavItems as $i)
             @if ($i['key'] === 'logo')
-                <li class="min-w-0"><a href="{{ $home }}" class="store-bnav-item store-bnav-logo" aria-label="{{ $store->title() }}" data-bnav-item="logo"><b>@if ($logo)<img src="{{ $logo }}" alt="">@else<span>{{ mb_substr($store->title(), 0, 1) }}</span>@endif</b></a></li>
+                <li class="min-w-0"><a href="{{ $home }}" class="store-bnav-item store-bnav-logo" aria-label="{{ $store->title() }}" data-bnav-item="logo"><b>@if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img', 'logo-mono' => $est->logoMono()])>@else<span>{{ mb_substr($store->title(), 0, 1) }}</span>@endif</b></a></li>
                 @continue
             @endif
             @php

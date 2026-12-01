@@ -39,7 +39,7 @@
                 <div class="mt-4 space-y-4 empty:hidden" data-qv-mods></div>
                 <a href="#" class="mt-4 text-center text-sm font-bold underline underline-offset-4 sm:order-last" data-qv-full>{{ __('عرض التفاصيل الكاملة') }}</a>
                 <div class="sticky bottom-0 -mx-4 mt-5 flex items-center gap-3 border-t border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:dark:bg-transparent">
-                    <div class="flex shrink-0 items-center rounded-full border border-slate-300 dark:border-slate-700" dir="ltr" role="group" aria-label="{{ __('الكمية') }}">
+                    <div class="flex shrink-0 items-center rounded-full border border-slate-300 dark:border-slate-700" dir="ltr" role="group" aria-label="{{ __('الكمية') }}" data-qv-qty-box>
                         <button type="button" class="h-11 w-10 text-xl" data-qv-minus aria-label="{{ __('إنقاص') }}">−</button>
                         <input type="number" min="1" value="1" inputmode="numeric" class="h-11 w-10 border-0 bg-transparent p-0 text-center text-lg font-bold tabular-nums [appearance:textfield] focus:ring-0" data-qv-qty aria-label="{{ __('الكمية') }}">
                         <button type="button" class="h-11 w-10 text-xl" data-qv-plus aria-label="{{ __('زيادة') }}">+</button>
@@ -101,6 +101,7 @@
         st.textContent = out ? __('نفدت الكمية') : d.stock_status === false ? '' : cur.stock === null ? __('متوفر') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
         st.className = 'mt-1 text-sm font-medium ' + (out ? 'text-rose-600' : cur.stock !== null && cur.stock <= 5 ? 'text-amber-600' : 'text-emerald-700 dark:text-emerald-400');
         q('[data-qv-add]').disabled = out;
+        q('[data-qv-qty-box]').classList.toggle('hidden', out); q('[data-qv-qty-box]').classList.toggle('flex', !out);
         q('[data-qv-add]').textContent = out ? __('نفدت الكمية') : __('أضف للسلة');
         q('[data-qv-variants]').querySelectorAll('[data-qv-variant]').forEach(b => b.setAttribute('aria-checked', +b.dataset.qvVariant === cur.id ? 'true' : 'false'));
         q('[data-qv-full]').href = d.url + (d.variants.length > 1 ? '?v=' + cur.pid : '');

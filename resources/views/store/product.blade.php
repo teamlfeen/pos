@@ -352,6 +352,8 @@
         if ($('stockMsg')) $('stockMsg').className = 'text-sm font-medium ' + (out ? 'text-rose-600' : cur.stock !== null && cur.stock <= 5 ? 'text-amber-600' : 'text-emerald-700 dark:text-emerald-400');
         // النافد: زر «نبّهني عند التوفر» للخيار المختار بدل الإضافة (TAS-2781)
         if ($('buyBtn')) $('buyBtn').disabled = out;
+        // النافد (طلب حسن 01/12): لا «اشترِ الآن» ولا Apple Pay ولا حقل الكمية، و«نبّهني عند التوفر» وحده
+        $('buyBar').classList.toggle('bb-out', out);
         // النافد: «أضف» يصير «نبّهني عند التوفر» ويظهر حتى لو أخفاه التاجر من الشريط
         if (out) $('addBtn').dataset.notify = cur.pid; else { delete $('addBtn').dataset.notify; $('addBtn').removeAttribute('aria-pressed'); $('addBtn').innerHTML = ADD_HTML; }
         $('addBtn').classList.toggle('hidden', !out && $('addBtn').hasAttribute('data-bb-off')); $('addBtn').classList.toggle('flex', out || !$('addBtn').hasAttribute('data-bb-off'));
