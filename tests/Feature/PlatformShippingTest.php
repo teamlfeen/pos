@@ -232,4 +232,40 @@ class PlatformShippingTest extends TestCase
         $this->postJson($hook, ['tracking_id' => 'TR-77', 'status' => 'DELIVERED', 'torod_description_ar' => 'تم التسليم'], ['Authorization' => 'plat-sec'])->assertOk()->assertJson(['matched' => true]);
         $this->assertSame('delivered', $order->fresh()->shipment_status);
     }
+
+    public function test_platform_stops_torod_per_store_or_for_all_own_accounts(): void
+    {
+        $sabeel = $this->enable();
+        $own = $this->store->shippingCarriers()->create(['establishment_id' => $this->store->establishment_id, 'code' => 'torod', 'base_fee' => 25, 'base_weight' => 1, 'per_kg' => 0,
+            'item_weight' => 0.5, 'test_mode' => true, 'is_active' => true, 'credentials' => ['client_id' => 'cid', 'client_secret' => 'sec'], 'settings' => ['courier' => 'cheapest', 'type' => 'normal']]);
+        $ids = fn () => $this->store->fresh()->carriers()->pluck('id')->all();
+        $this->assertEqualsCanonicalizing([$sabeel->id, $own->id], $ids());
+
+        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('تكامل طرود (حساب المتجر)')->assertSee('شحن سبيل (حساب المنصة)');
+
+        // إيقاف تكامل المتجر وحده: يختفي من إتمام الطلب، ويبقى إيقافه بعد أن يحفظ المتجر إعداده
+        $this->post(route('admin.shipping.toggle', $own))->assertSessionHas('status');
+        $this->assertSame([$sabeel->id], $ids());
+        $this->actingAs($this->owner)->put(route('online-stores.carriers.update', [$this->store, $own]), ['base_fee' => 30, 'is_active' => 1, 'test_mode' => 1, 'settings' => ['courier' => 'cheapest']])->assertSessionHasNoErrors();
+        $this->assertTrue($own->fresh()->settings['platform_stopped']);
+        $this->get(route('online-stores.addons', $this->store))->assertSee('أوقفتها المنصة');
+        $this->postJson(route('store.order', $this->store->slug), ['name' => 'سارة', 'phone' => '0551112233', 'fulfilment' => 'delivery', 'consent' => 1, 'carrier_id' => $own->id,
+            'city' => 'جدة', 'address' => 'حي الروضة', 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->assertJsonValidationErrors('carrier_id');
+        $this->actingAs($admin, 'platform')->post(route('admin.shipping.toggle', $own));
+        $this->assertCount(2, $ids());
+
+        // إيقاف ربط طرود بحسابات المتاجر كلها: لا يظهر ولا يُضاف جديد، وشحن سبيل باقٍ
+        $this->put(route('admin.shipping.own'), ['own' => 0])->assertSessionHas('status');
+        $this->assertSame([$sabeel->id], $ids());
+        $own->delete();
+        $this->actingAs($this->owner)->post(route('online-stores.carriers.store', $this->store), ['code' => 'torod', 'base_fee' => 20, 'credentials' => ['client_id' => 'a', 'client_secret' => 'b']])->assertSessionHas('error');
+        $this->assertFalse($this->store->shippingCarriers()->where('code', 'torod')->exists());
+        $this->actingAs($admin, 'platform')->put(route('admin.shipping.own'), ['own' => 1]);
+        $this->assertTrue(PlatformTorod::ownAllowed());
+
+        // إيقاف حساب المنصة يخفي شحن سبيل
+        $this->put(route('admin.shipping.update'), ['test_mode' => 1])->assertSessionHasNoErrors();
+        $this->assertSame([], $ids());
+    }
 }

@@ -89,7 +89,7 @@
                                     @else<span class="badge badge-good">{{ __('آلي') }}</span>@if ($c->test_mode) <span class="badge badge-warn">{{ __('تجربة') }}</span>@endif
                                     @endif
                                 </td>
-                                <td><span class="badge {{ $c->is_active ? 'badge-good' : '' }}">{{ $c->is_active ? __('متاحة') : __('متوقفة') }}</span></td>
+                                <td>@if ($c->platformStopped())<span class="badge badge-bad" title="{{ __('لا تظهر لعملائك حتى تعيدها المنصة. الشحنات القائمة تكمل.') }}">{{ __('أوقفتها المنصة') }}</span>@else<span class="badge {{ $c->is_active ? 'badge-good' : '' }}">{{ $c->is_active ? __('متاحة') : __('متوقفة') }}</span>@endif</td>
                                 <td class="whitespace-nowrap text-end text-sm">
                                     <button type="button" class="underline" onclick="openForm('dlg-carrier', {{ json_encode($c->only(['code', 'label', 'eta', 'sort']) + ['base_fee' => (float) $c->base_fee, 'base_weight' => (float) $c->base_weight, 'per_kg' => (float) $c->per_kg, 'item_weight' => (float) $c->item_weight, 'free_over' => $c->free_over, 'is_active' => $c->is_active, 'test_mode' => $c->test_mode, 'settings[courier]' => $c->settings['courier'] ?? 'cheapest', 'settings[type]' => $c->settings['type'] ?? 'normal', 'settings[margin]' => $c->settings['margin'] ?? 0, 'webhook' => $c->code === 'torod' ? route('shipping.torod-webhook', $c) : '']) }}, '{{ route('online-stores.carriers.update', [$store, $c]) }}')">{{ __('تعديل') }}</button>
                                     @if ($c->code === 'torod')<form method="POST" action="{{ route('online-stores.carriers.check', [$store, $c]) }}" class="inline" data-carrier-check>@csrf<button class="ms-2 underline">{{ __('فحص الربط') }}</button></form>@endif
@@ -133,7 +133,7 @@
         <x-form-dialog id="dlg-carrier" :label="__('شركة شحن')" :action="route('online-stores.carriers.store', $store)" wide :tabs="true">
             <div class="fd-sec">{{ __('الشركة') }}</div>
             <div><label class="label" for="cr-code">{{ __('الشركة') }}</label>
-                <select id="cr-code" name="code" class="input" required data-on-open onchange="carrierUi(this.form)">@foreach (Carriers::LIST as $code => [$cn])<option value="{{ $code }}" @if ($code === \App\Shipping\PlatformTorod::CODE && ! $sabeelOn) hidden @endif>{{ __($cn) }}</option>@endforeach</select></div>
+                <select id="cr-code" name="code" class="input" required data-on-open onchange="carrierUi(this.form)">@foreach (Carriers::LIST as $code => [$cn])<option value="{{ $code }}" @if (($code === \App\Shipping\PlatformTorod::CODE && ! $sabeelOn) || ($code === 'torod' && ! \App\Shipping\PlatformTorod::ownAllowed())) hidden @endif>{{ __($cn) }}</option>@endforeach</select></div>
             <div><label class="label" for="cr-label">{{ __('الاسم الظاهر للعميل') }}</label><input id="cr-label" name="label" class="input" maxlength="80" placeholder="{{ __('اسم الشركة') }}"></div>
             <div><label class="label" for="cr-eta">{{ __('مدة التوصيل') }}</label><input id="cr-eta" name="eta" class="input" maxlength="40" placeholder="{{ __('مثال: 2–4 أيام عمل') }}"></div>
             <div><label class="label" for="cr-sort">{{ __('الترتيب') }}</label><input id="cr-sort" name="sort" type="number" min="0" max="999" class="input" dir="ltr" placeholder="0"></div>

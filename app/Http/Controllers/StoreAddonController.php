@@ -70,6 +70,9 @@ class StoreAddonController extends Controller
         if ($platform && ! $carrier && ! PlatformTorod::enabled()) {
             return back()->with('error', __('شحن سبيل غير متاح الآن — تواصل مع دعم المنصة.'));
         }
+        if ($code === 'torod' && ! $carrier && ! PlatformTorod::ownAllowed()) {
+            return back()->with('error', __('أوقفت المنصة ربط طرود بحسابات المتاجر — تواصل مع دعم المنصة.'));
+        }
         $data = $request->validate([
             'code' => [$carrier ? 'exclude' : 'required', Rule::in(array_keys(Carriers::LIST)), Rule::unique('shipping_carriers', 'code')->where('online_store_id', $store->id)],
             'label' => ['nullable', 'string', 'max:80'],
@@ -107,9 +110,9 @@ class StoreAddonController extends Controller
             // طرود: طريقة اختيار شركة الشحن ونوع الشحنة، مع إبقاء عناوين الاستلام المسجّلة لديها
             // شحن سبيل: هامش المتجر على سعر الشركة (سالب = يتحمل جزءًا عن العميل) ونوع الشحنة
             'settings' => $platform ? ['margin' => round((float) ($data['settings']['margin'] ?? 0), 2), 'type' => $data['settings']['type'] ?? 'normal']
-                + array_intersect_key($carrier?->settings ?? [], ['warehouses' => 1])
+                + array_intersect_key($carrier?->settings ?? [], ['warehouses' => 1, 'platform_stopped' => 1])
                 : ($code === 'torod' ? ['courier' => $data['settings']['courier'] ?? 'cheapest', 'type' => $data['settings']['type'] ?? 'normal']
-                + array_intersect_key($carrier?->settings ?? [], ['warehouses' => 1, 'partners' => 1, 'checked_at' => 1]) : $carrier?->settings),
+                + array_intersect_key($carrier?->settings ?? [], ['warehouses' => 1, 'partners' => 1, 'checked_at' => 1, 'platform_stopped' => 1]) : $carrier?->settings),
             'test_mode' => ! $platform && $request->boolean('test_mode'),
             'is_active' => $request->boolean('is_active'),
         ];

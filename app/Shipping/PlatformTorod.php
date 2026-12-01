@@ -35,6 +35,12 @@ class PlatformTorod extends Torod
         return filled($s['client_id'] ?? null) && filled($s['client_secret'] ?? null) && ($s['active'] ?? true);
     }
 
+    /** ربط المتاجر طرود بحساباتها الخاصة (تكامل): مسموح ما لم يوقفه المشرف */
+    public static function ownAllowed(): bool
+    {
+        return (bool) (self::settings()['own'] ?? true);
+    }
+
     /** سائق لحساب المنصة نفسه (فحص الربط من لوحة المنصة) */
     public static function platform(): self
     {

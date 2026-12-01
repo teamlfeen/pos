@@ -26,7 +26,8 @@ class ShippingSettingsController extends Controller
         return view('admin.shipping', [
             'settings' => $s, 'enabled' => PlatformTorod::enabled(), 'hasKeys' => filled($s['client_id'] ?? null) && filled($s['client_secret'] ?? null),
             'webhook' => route('shipping.torod-platform-webhook'),
-            'stores' => ShippingCarrier::where('code', PlatformTorod::CODE)->with('store:id,name,slug,establishment_id')->latest('id')->get(),
+            'stores' => ShippingCarrier::whereIn('code', [PlatformTorod::CODE, 'torod'])->with('store:id,name,slug,establishment_id')->orderByRaw('code = ? desc', [PlatformTorod::CODE])->latest('id')->get(),
+            'own' => PlatformTorod::ownAllowed(),
             'month' => [
                 'count' => StoreWalletEntry::where('kind', 'shipping')->where('created_at', '>=', $month)->count(),
                 'cost' => round(-(float) StoreWalletEntry::whereIn('kind', $kinds)->where('created_at', '>=', $month)->sum('amount'), 2),
@@ -56,6 +57,26 @@ class ShippingSettingsController extends Controller
         ], fn ($v) => $v !== null));
 
         return back()->with('status', $changed ? 'حُفظ حساب طرود للمنصة. اضغط «فحص الربط» لتحميل شركات الشحن.' : 'حُفظ الإعداد.');
+    }
+
+    /** ربط المتاجر طرود بحساباتها الخاصة (تكامل): يُسمح به أو يُوقف للجميع */
+    public function own(Request $request): RedirectResponse
+    {
+        $on = $request->boolean('own');
+        PlatformSetting::put('torod', ['own' => $on] + PlatformTorod::settings());
+
+        return back()->with('status', $on ? 'صار ربط طرود بحسابات المتاجر متاحًا.' : 'أُوقف ربط طرود بحسابات المتاجر: لا يظهر للعملاء، والشحنات القائمة تكمل.');
+    }
+
+    /** إيقاف طرود (تكامل المتجر أو شحن سبيل) لمتجر بعينه، أو إعادته */
+    public function toggle(ShippingCarrier $carrier): RedirectResponse
+    {
+        abort_unless(in_array($carrier->code, [PlatformTorod::CODE, 'torod'], true), 404);
+        $stop = ! ($carrier->settings['platform_stopped'] ?? false);
+        $carrier->forceFill(['settings' => ['platform_stopped' => $stop] + ($carrier->settings ?? [])])->save();
+        $store = $carrier->store?->name;
+
+        return back()->with('status', ($stop ? 'أُوقف ' : 'أُعيد ').$carrier->displayName().' في '.$store.'.');
     }
 
     public function check(): RedirectResponse

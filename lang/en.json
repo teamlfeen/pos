@@ -9978,5 +9978,8 @@
     "هامشك على سعر الشركة": "Your margin on the carrier price",
     "يُضاف إلى سعر كل شركة للعميل. اكتبه سالبًا لتتحمل جزءًا من الشحن عنه.": "Added to each carrier’s price for the customer. Enter a negative value to cover part of the shipping for them.",
     "بلا مفاتيح: الشحن عبر حساب المنصة لدى طرود، وعنوان الاستلام هو فرع الطلب.": "No keys: shipping goes through the platform’s Torod account, and the pickup address is the order’s branch.",
-    "أضف عنوان التوصيل لعرض شركات الشحن وأسعارها.": "Add your delivery address to see the carriers and their prices."
+    "أضف عنوان التوصيل لعرض شركات الشحن وأسعارها.": "Add your delivery address to see the carriers and their prices.",
+    "أوقفت المنصة ربط طرود بحسابات المتاجر — تواصل مع دعم المنصة.": "The platform has turned off Torod connections with store accounts — contact platform support.",
+    "لا تظهر لعملائك حتى تعيدها المنصة. الشحنات القائمة تكمل.": "Hidden from your customers until the platform turns it back on. Existing shipments continue.",
+    "أوقفتها المنصة": "Stopped by the platform"
 }

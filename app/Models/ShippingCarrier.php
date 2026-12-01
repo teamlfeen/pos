@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
 use App\Shipping\Carriers;
+use App\Shipping\PlatformTorod;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -32,6 +33,17 @@ class ShippingCarrier extends Model
     public function displayName(): string
     {
         return $this->label ?: __(Carriers::name($this->code));
+    }
+
+    /**
+     * موقوفة من المنصة (TAS-2858): أوقفها مشرف المنصة لهذا المتجر، أو أوقف ربط طرود بحسابات المتاجر كلها،
+     * أو شحن سبيل غير متاح الآن. لا تظهر للعميل حتى تعود، والشحنات القائمة تكمل.
+     */
+    public function platformStopped(): bool
+    {
+        return (bool) ($this->settings['platform_stopped'] ?? false)
+            || ($this->code === 'torod' && ! PlatformTorod::ownAllowed())
+            || ($this->code === PlatformTorod::CODE && ! PlatformTorod::enabled());
     }
 
     /** وزن تقديري للطلب بعدد القطع */

@@ -47,6 +47,14 @@
                     @if (! empty($settings['checked_at']))<div class="flex justify-between gap-3"><dt class="text-slate-500">آخر فحص</dt><dd><bdi dir="ltr">{{ \Illuminate\Support\Carbon::parse($settings['checked_at'])->timezone($tz)->format('Y-m-d H:i') }}</bdi></dd></div>@endif
                 </dl>
             </div>
+            <form method="POST" action="{{ route('admin.shipping.own') }}" class="card space-y-3" data-own-torod>
+                @csrf @method('PUT')
+                <h2 class="font-bold">تكامل طرود بحساب المتجر</h2>
+                <p class="text-sm leading-6 text-slate-500">المتجر الذي له حساب في طرود يربطه بمفاتيحه من إعداد شركات الشحن. أوقفه هنا لكل المتاجر، أو لمتجر بعينه من الجدول أدناه.</p>
+                <input type="hidden" name="own" value="{{ $own ? 0 : 1 }}">
+                <div class="flex items-center justify-between gap-3"><span class="badge {{ $own ? 'badge-good' : 'badge-bad' }}">{{ $own ? 'متاح للمتاجر' : 'موقوف' }}</span>
+                    <button class="btn {{ $own ? 'btn-ghost text-red-600' : 'btn-primary' }}" @if ($own) onclick="return confirm('إيقاف ربط طرود بحسابات المتاجر كلها؟')" @endif>{{ $own ? 'إيقاف للجميع' : 'إتاحته للمتاجر' }}</button></div>
+            </form>
             <div class="card">
                 <h2 class="font-bold">رابط تحديث الحالة (Webhook)</h2>
                 <input class="input mt-2 font-mono text-xs" dir="ltr" readonly value="{{ $webhook }}" onclick="this.select()">
@@ -92,19 +100,28 @@
     </section>
 
     <section class="card mt-5 overflow-x-auto p-0" data-platform-stores>
-        <h2 class="p-4 pb-2 font-bold">المتاجر التي فعّلت شحن سبيل</h2>
+        <h2 class="p-4 pb-2 font-bold">المتاجر التي تشحن عبر طرود</h2>
+        <p class="px-4 pb-3 text-xs text-slate-500">الإيقاف يخفي الطريقة عن عملاء المتجر فورًا، ولا يستطيع المتجر إعادتها بنفسه. والشحنات القائمة تكمل تتبعها.</p>
         <table class="table">
-            <thead><tr><th>المتجر</th><th>هامش المتجر</th><th>مجاني فوق</th><th>الحالة</th></tr></thead>
+            <thead><tr><th>المتجر</th><th>الطريقة</th><th>هامش المتجر</th><th>مجاني فوق</th><th>الحالة</th><th></th></tr></thead>
             <tbody>
             @forelse ($stores as $c)
-                <tr class="whitespace-nowrap">
+                @php $sb = $c->code === \App\Shipping\PlatformTorod::CODE; $stopped = $c->settings['platform_stopped'] ?? false; @endphp
+                <tr class="whitespace-nowrap" data-store-carrier="{{ $c->public_id }}">
                     <td class="font-semibold">{{ $c->store?->name ?? '—' }}</td>
-                    <td class="tabular-nums"><bdi dir="ltr">{{ $f($c->settings['margin'] ?? 0) }}</bdi></td>
+                    <td>{{ $sb ? 'شحن سبيل (حساب المنصة)' : 'تكامل طرود (حساب المتجر)' }}</td>
+                    <td class="tabular-nums">{{ $sb ? $f($c->settings['margin'] ?? 0) : '—' }}</td>
                     <td class="tabular-nums">{{ $c->free_over !== null ? $f($c->free_over) : '—' }}</td>
-                    <td><span class="badge {{ $c->is_active ? 'badge-good' : '' }}">{{ $c->is_active ? 'مفعّل' : 'متوقف' }}</span></td>
+                    <td>
+                        @if ($stopped)<span class="badge badge-bad">أوقفته المنصة</span>
+                        @elseif (! $c->is_active)<span class="badge">أوقفه المتجر</span>
+                        @elseif ($c->platformStopped())<span class="badge badge-warn">{{ $sb ? 'شحن سبيل موقوف' : 'ربط المتاجر موقوف' }}</span>
+                        @else<span class="badge badge-good">يعمل</span>@endif
+                    </td>
+                    <td class="text-end"><form method="POST" action="{{ route('admin.shipping.toggle', $c) }}" @unless ($stopped) onsubmit="return confirm(@js('إيقاف '.($sb ? 'شحن سبيل' : 'تكامل طرود').' في '.$c->store?->name.'؟ لن يظهر لعملائه.'))" @endunless>@csrf<button class="btn {{ $stopped ? 'btn-primary' : 'btn-ghost text-red-600' }} !py-1.5 text-sm">{{ $stopped ? 'إعادة التشغيل' : 'إيقاف' }}</button></form></td>
                 </tr>
             @empty
-                <x-empty-row cols="4" compact>لم يفعّله متجر بعد.</x-empty-row>
+                <x-empty-row cols="6" compact>لا يشحن أي متجر عبر طرود بعد.</x-empty-row>
             @endforelse
             </tbody>
         </table>

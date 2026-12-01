@@ -3,12 +3,18 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Services\OnlineOrderService;
 use App\Services\Reservations;
+use App\Services\StorePayments;
+use App\Services\StorePopups;
+use App\Support\Addons;
+use App\Support\SalesPolicy;
 use App\Support\StoreDomain;
 use App\Support\StoreIcons;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /** متجر إلكتروني لفرع: كتالوج عام بالرابط /s/{slug}، والطلبات تتجهز من موقعه أو من مواقع مصدر مخزونه */
@@ -29,7 +35,7 @@ class OnlineStore extends Model
     }
 
     /** سجل طلبات اعتماد الدفع الإلكتروني وقرارات المنصة (TAS-2774) */
-    public function paymentReviews(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function paymentReviews(): HasMany
     {
         return $this->hasMany(StorePaymentReview::class);
     }
@@ -192,13 +198,14 @@ class OnlineStore extends Model
     }
 
     /** شركات الشحن المتاحة للعميل: إضافة الشحن مفعّلة والتوصيل مفعّل */
-    public function carriers(): \Illuminate\Support\Collection
+    public function carriers(): Collection
     {
-        if (! $this->delivery || ! \App\Support\Addons::storeOn($this, 'store_shipping')) {
+        if (! $this->delivery || ! Addons::storeOn($this, 'store_shipping')) {
             return collect();
         }
 
-        return once(fn () => $this->shippingCarriers()->where('is_active', true)->get()->each->setRelation('store', $this));
+        // ما أوقفته المنصة لا يظهر للعميل (TAS-2858)
+        return once(fn () => $this->shippingCarriers()->where('is_active', true)->get()->reject->platformStopped()->values()->each->setRelation('store', $this));
     }
 
     /** التوصيل بمندوب المتجر (مناطقه ورسومه): مفعّل، أو لا توجد شركة شحن بديلة */
@@ -475,7 +482,7 @@ class OnlineStore extends Model
             'announce_shape' => isset(self::ANNOUNCE_SHAPES[$d['announce_shape'] ?? '']) ? $d['announce_shape'] : 'full',
             'announce_close' => (bool) ($d['announce_close'] ?? false),
             'strip' => self::stripDesign((array) ($d['strip'] ?? [])),
-            'popups' => \App\Services\StorePopups::all((array) ($d['popups'] ?? [])),
+            'popups' => StorePopups::all((array) ($d['popups'] ?? [])),
             'banners' => array_values(array_map(fn ($b) => $b + ['starts_at' => null, 'ends_at' => null], array_filter($d['banners'] ?? [], fn ($b) => filled($b['image'] ?? null)))),
             'hero' => $this->hero((array) ($d['hero'] ?? [])),
             'featured' => array_values(array_map('intval', $d['featured'] ?? [])),
@@ -788,7 +795,7 @@ class OnlineStore extends Model
      */
     public function livePaymentLogos(): array
     {
-        $pay = app(\App\Services\StorePayments::class);
+        $pay = app(StorePayments::class);
         $methods = rescue(fn () => $pay->methods($this), [], false);
         $brands = in_array('card', $methods, true) ? rescue(fn () => $pay->cardBrands($this), [], false) : [];
         $map = ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']];
@@ -853,8 +860,8 @@ class OnlineStore extends Model
         $want = fn ($kind) => $links->where('kind', $kind)->pluck('target')->filter()->unique()->values()->all();
         $pages = $want('page') ? $this->pages()->where('is_active', true)->whereIn('slug', $want('page'))->get()->keyBy('slug') : collect();
         $cats = $want('category') ? Category::where('establishment_id', $this->establishment_id)->whereIn('public_id', $want('category'))->get()->keyBy('public_id') : collect();
-        $products = $want('product') ? \App\Services\OnlineOrderService::catalogQuery($this)->whereIn('public_id', $want('product'))->get()->keyBy('public_id') : collect();
-        $policyOn = $links->contains('kind', 'policies') && \App\Support\SalesPolicy::for($this->establishment)['store']['show'];
+        $products = $want('product') ? OnlineOrderService::catalogQuery($this)->whereIn('public_id', $want('product'))->get()->keyBy('public_id') : collect();
+        $policyOn = $links->contains('kind', 'policies') && SalesPolicy::for($this->establishment)['store']['show'];
         $route = fn ($name, $params = []) => StoreDomain::route('store.'.$name, [$this->slug, ...$params]);
 
         return $links->map(function ($l) use ($pages, $cats, $products, $policyOn, $route) {
