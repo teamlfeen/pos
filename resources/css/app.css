@@ -133,6 +133,8 @@
     .tile-cat { @apply shrink-0 rounded-full border border-slate-200 px-4 py-2 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300; }
     .tile-cat-on { @apply border-brand-600 bg-brand-600 font-semibold text-on-brand dark:border-brand-600 dark:text-on-brand; }
     .pos-touch .kbd, .pos-touch .pos-keys-only { display: none; }
+    /* اختصارات لوحة المفاتيح لا تفيد على الجوال والتابلت باللمس (طلب حسن 01/12) */
+    @media (pointer: coarse) and (max-width: 1023.98px) { .kbd, .pos-keys-only { display: none; } }
     .pos-touch #cart > tr > td { @apply py-3; }
     .pos-touch #cart [data-step] { @apply px-3.5 text-2xl; }
     .pos-touch #cart input[aria-label="الكمية"], .pos-touch #cart input[data-f="discount"] { @apply cursor-pointer py-2 text-base; }

@@ -9777,5 +9777,7 @@
     "حالة المخزون («متوفر»، «بقي N فقط»)": "Stock status (“In stock”, “Only N left”)",
     "نقاط الولاء التي يكسبها العميل": "Loyalty points the customer earns",
     "التقسيط على 4 دفعات مع تابي وتمارا": "Pay in 4 with Tabby and Tamara",
-    "شارة التقييم العائمة": "Floating rating badge"
+    "شارة التقييم العائمة": "Floating rating badge",
+    "الملخص": "Summary",
+    "إصدار الفاتورة مباشرة والباقي نقدًا": "Issue the invoice now with the rest in cash"
 }
