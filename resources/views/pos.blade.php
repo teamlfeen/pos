@@ -14,6 +14,8 @@
             <div class="absolute end-0 z-40 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900" data-pos-actions>
                 <div class="px-3 pb-2 pt-1.5 text-xs text-slate-500"><b class="text-sm text-slate-900 dark:text-white">{{ $register->name }}</b><br>{{ __('وردية مفتوحة منذ :time', ['time' => $register->openSession->opened_at->timezone(config('app.display_timezone'))->format('H:i')]) }}</div>
                 <a href="{{ route('pos') }}" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" data-ws="same">{{ __('تغيير الصندوق') }}</a>
+                <button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.invoices()">{{ __('الفواتير') }}</button>
+                <button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.reprintLast()">{{ __('طباعة آخر فاتورة') }}</button>
                 @can('return')<button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.returns()">{{ __('مرتجع / استبدال') }}</button>@endcan
                 @can('manage-cash')<button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.cashDlg()">{{ __('حركة نقدية') }}</button>@endcan
                 <button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.screens()">{{ __('شاشة العميل') }}</button>
@@ -21,29 +23,21 @@
             </div>
         </details>
         @endif
-        @if ($register->openSession)<button type="button" id="netBadge" class="badge hidden items-center gap-1.5 whitespace-nowrap" onclick="POS.syncDlg()" aria-live="polite"></button>@endif
-        <div @class(['contents', 'max-sm:hidden' => (bool) $register->openSession])>
+        @unless ($register->openSession)
+        <div class="contents">
         {{-- الصندوق الحالي، والتبديل من شاشة اختيار الصناديق --}}
         <a href="{{ route('pos') }}" class="btn btn-ghost" data-ws="same" title="{{ __('تغيير الصندوق') }}">
             <svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 7h18v12H3zM3 11h18M7 15h2M16 3H8l-2 4h12z"/></svg>{{ $register->name }}
         </a>
-        @if ($register->openSession)
-            <span class="badge self-center bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ __('وردية مفتوحة منذ :time', ['time' => $register->openSession->opened_at->timezone(config('app.display_timezone'))->format('H:i')]) }}</span>
-            @can('return')<button type="button" class="btn btn-ghost" onclick="POS.returns()" title="{{ __('امسح باركود الإيصال') }}">{{ __('مرتجع / استبدال') }} <kbd class="kbd">F10</kbd></button>@endcan
-            @can('manage-cash')<button type="button" class="btn btn-ghost" onclick="POS.cashDlg()" title="{{ __('سحب أو إيداع نقدي أو مصروف من الدرج') }}">{{ __('حركة نقدية') }} <kbd class="kbd">F12</kbd></button>@endcan
-            <button type="button" class="btn btn-ghost" onclick="POS.screens()" title="{{ __('اعرضها على شاشة ثانية موصولة بالجهاز أو اربط جهازًا آخر') }}">{{ __('شاشة العميل') }} <span id="scrBadge" class="{{ $remoteScreens ? '' : 'hidden' }} size-2 rounded-full bg-emerald-500" title="{{ __('شاشة مربوطة') }}"></span></button>
-            <a href="{{ route('sessions.show', $register->openSession) }}" class="btn btn-ghost">{{ __('الوردية / الإغلاق') }}</a>
-        @else
             @if ($register->is_locked)
                 <span class="badge badge-bad self-center">🔒 {{ __('الصندوق مقفل من الإدارة') }}</span>
             @elseif (auth()->user()->can('open-registers'))
                 <a href="{{ route('pos', ['open' => $register->id]) }}" class="btn btn-primary" data-ws="same">{{ __('فتح وردية بجرد الدرج') }}</a>
             @endif
-        @endif
         </div>
+        @endunless
     </x-slot:actions>
-    {{-- صف واحد: تابات الفواتير (أكثر من فاتورة مفتوحة على نفس الصندوق؛ Alt+N جديدة، Alt+1..8 تنقل)، ثم أزرار الطلبات.
-         على الشاشات الأضيق من xl تنتقل الأزرار إلى قائمة «المزيد» في الصف نفسه --}}
+    {{-- تابات الفواتير: أكثر من فاتورة مفتوحة على نفس الصندوق (Alt+N جديدة، Alt+1..8 تنقل) --}}
     @php
         $reqBtns = [
             ...($restaurant ? [['onclick' => 'POS.tables()', 'title' => 'Alt+T', 'label' => __('الطاولات والطلبات'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-rest-count>0</span>']] : []),
@@ -53,23 +47,55 @@
         if (auth()->user()->can('sell')) $reqBtns[] = ['onclick' => 'POS.salesOrders()', 'title' => '', 'label' => __('أوامر البيع'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-so-count>0</span>'];
         if (auth()->user()->can('sell')) $reqBtns[] = ['onclick' => 'POS.onlineOrders()', 'title' => '', 'label' => __('طلبات المتجر الإلكتروني'), 'badge' => '<span class="badge !px-1.5 tabular-nums" data-online-count>0</span>'];
     @endphp
-    <div class="mb-3 flex items-center gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+    @php
+        $since = $register->openSession?->opened_at->timezone(config('app.display_timezone'))->format('H:i');
+        $mi = 'flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800';
+        $menu = 'absolute end-0 z-40 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900';
+        $chev = '<svg class="size-4 shrink-0 transition [[open]>summary>&]:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+    @endphp
+    {{-- صف واحد (TAS-2891): تابات الفواتير و«+ فاتورة» أولًا، ثم القوائم: «الطلبات» بمجموع عداداتها، و«العمليات»، والصندوق مع حالة الوردية
+         شارة واحدة تفتح قائمة «الوردية». على الجوال يبقى «المزيد» هنا و«الإجراءات» بجانب العنوان. القوائم تُفتح بـ Enter وتُتنقل بالأسهم --}}
+    <div class="mb-3 flex items-center gap-2 border-b border-slate-200 pb-3 dark:border-slate-800" id="posBar">
         <div id="invTabs" class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5" role="tablist" aria-label="{{ __('الفواتير المفتوحة') }}"></div>
-        <div class="hidden shrink-0 items-center gap-2 xl:flex">
-            @foreach ($reqBtns as $b)
-                <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="{{ $b['onclick'] }}" @if ($b['title']) title="{{ $b['title'] }}" @endif>{{ $b['label'] }} {!! $b['badge'] !!}</button>
-            @endforeach
-        </div>
-        <details class="relative shrink-0 xl:hidden" data-dropdown>
-            <summary class="btn btn-ghost list-none !py-1.5 text-sm" aria-label="{{ __('المزيد') }}">{{ __('المزيد') }} <span class="badge !px-1.5 tabular-nums" data-req-total>0</span>
-                <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></summary>
-            <div class="absolute end-0 z-40 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+        @if ($register->openSession)<button type="button" id="netBadge" class="badge hidden shrink-0 items-center gap-1.5 whitespace-nowrap" onclick="POS.syncDlg()" aria-live="polite"></button>@endif
+        {{-- الطلبات: المعلقة وطلبات الموظفين وأوامر البيع والمتجر الإلكتروني (والطاولات في المطعم) --}}
+        <details class="relative shrink-0" data-dropdown data-pos-menu="requests">
+            <summary class="btn btn-ghost list-none !py-1.5 text-sm" aria-haspopup="menu"><span class="max-sm:hidden">{{ __('الطلبات') }}</span><span class="sm:hidden">{{ __('المزيد') }}</span> <span class="badge !px-1.5 tabular-nums" data-req-total>0</span>{!! $chev !!}</summary>
+            <div class="{{ $menu }}" role="menu">
                 @foreach ($reqBtns as $b)
-                    <button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; {{ $b['onclick'] }}">{{ $b['label'] }} {!! $b['badge'] !!}</button>
+                    <button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; {{ $b['onclick'] }}"><span>{{ $b['label'] }}@if ($b['title']) <kbd class="kbd ms-1">{{ $b['title'] }}</kbd>@endif</span> {!! $b['badge'] !!}</button>
                 @endforeach
             </div>
         </details>
+        @if ($register->openSession)
+            {{-- العمليات: الفواتير السابقة وإعادة الطباعة (TAS-2892)، والمرتجع، والحركة النقدية، وشاشة العميل --}}
+            <details class="relative shrink-0 max-sm:hidden" data-dropdown data-pos-menu="ops">
+                <summary class="btn btn-ghost list-none !py-1.5 text-sm" aria-haspopup="menu">{{ __('العمليات') }}{!! $chev !!}</summary>
+                <div class="{{ $menu }}" role="menu">
+                    <button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; POS.invoices()"><span>{{ __('الفواتير') }}</span><kbd class="kbd">Alt+I</kbd></button>
+                    <button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; POS.reprintLast()"><span>{{ __('طباعة آخر فاتورة') }}</span><kbd class="kbd">Alt+P</kbd></button>
+                    <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+                    @can('return')<button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; POS.returns()"><span>{{ __('مرتجع / استبدال') }}</span><kbd class="kbd">F10</kbd></button>@endcan
+                    @can('manage-cash')<button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; POS.cashDlg()"><span>{{ __('حركة نقدية') }}</span><kbd class="kbd">F12</kbd></button>@endcan
+                    <button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; POS.screens()"><span>{{ __('شاشة العميل') }}</span><span id="scrBadge" class="{{ $remoteScreens ? '' : 'hidden' }} badge badge-good">{{ __('مربوطة') }}</span></button>
+                </div>
+            </details>
+            {{-- الصندوق وحالة الوردية شارة واحدة، ومنها تفاصيل الوردية وإغلاقها وتغيير الصندوق --}}
+            <details class="relative shrink-0 max-sm:hidden" data-dropdown data-pos-menu="shift">
+                <summary class="btn btn-ghost list-none !py-1.5 text-sm" aria-haspopup="menu" title="{{ __('وردية مفتوحة منذ :time', ['time' => $since]) }}">
+                    <span class="size-2 rounded-full bg-emerald-500" aria-hidden="true"></span><span class="max-w-32 truncate">{{ $register->name }}</span><span class="text-xs text-slate-500 tabular-nums max-lg:hidden">{{ $since }}</span>{!! $chev !!}
+                </summary>
+                <div class="{{ $menu }}" role="menu">
+                    <div class="px-3 pb-2 pt-1.5 text-xs text-slate-500"><b class="text-sm text-slate-900 dark:text-white">{{ $register->name }}</b><br>{{ $register->branch->name }} · {{ __('البيع من: :location', ['location' => $register->location?->name]) }}<br><span class="text-emerald-700 dark:text-emerald-400">{{ __('وردية مفتوحة منذ :time', ['time' => $since]) }}</span></div>
+                    <a role="menuitem" href="{{ route('sessions.show', $register->openSession) }}" class="{{ $mi }}">{{ __('تفاصيل الوردية') }}</a>
+                    <a role="menuitem" href="{{ route('sessions.show', $register->openSession) }}#close-form" class="{{ $mi }}">{{ __('إغلاق الوردية') }}</a>
+                    <a role="menuitem" href="{{ route('pos') }}" class="{{ $mi }}" data-ws="same">{{ __('تغيير الصندوق') }}</a>
+                </div>
+            </details>
+        @endif
     </div>
+    {{-- مع وردية مفتوحة يغني هذا الصف عن رأس الصفحة على الشاشات من sm (العنوان في تبويب مساحة العمل) --}}
+    @if ($register->openSession)<style>@media (min-width: 640px) { #pageHead { display: none } }</style>@endif
 
     <div class="grid gap-4 max-lg:pb-24 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
         <section class="min-w-0">
@@ -449,14 +475,24 @@
                 <div class="flex items-center justify-between gap-2 text-sm"><span class="text-slate-500">{{ __('نوع الفاتورة') }}</span><b>{{ __('فاتورة ضريبية (B2B)') }}</b></div>
                 <div id="qTypeHint" class="mt-1.5 hidden text-xs text-amber-700 dark:text-amber-400"><span id="qTypeGaps"></span> <a id="qTypeFile" class="font-semibold underline underline-offset-2" target="_blank" rel="noopener">{{ __('فتح ملف العميل') }}</a></div>
             </div>
-            <div id="qQuick" class="space-y-4">
-            {{-- طرق الدفع كلها في شبكة واحدة. المبلغ الأقل من المطلوب يُسجَّل دفعة، ويكمل الباقي بطريقة أخرى تلقائيًا --}}
-            <div class="grid grid-cols-3 gap-1.5 sm:grid-cols-4" role="tablist" aria-label="{{ __('طريقة الدفع') }}">
-                <div id="qMethods" class="contents"></div>
-                @if (\App\Support\Addons::on(auth()->user()->establishment, 'gift_cards'))<button type="button" id="giftBtn" class="btn btn-ghost !px-2" onclick="POS.giftDialog()" title="F8">{{ __('بطاقة هدية') }}</button>@endif
-                <button type="button" id="ptsBtn" class="btn btn-ghost hidden !px-2" onclick="POS.addPay('points')">{{ __('نقاط الولاء') }}</button>
-                <button type="button" id="depBtn" class="btn btn-ghost hidden !px-2" onclick="POS.addPay('deposit')">{{ __('العربون') }}</button>
+            {{-- طريقة الدفع (TAS-2900): حقل اختيار واحد بدل صف الأزرار، يعرض المتاح فقط بترتيب أنواع الحسابات، ومنه «تقسيم على أكثر من طريقة».
+                 الأسهم ↑ ↓ تغيّر الطريقة والقائمة مغلقة، والمسافة أو Alt+↓ تفتحها. أرصدة العميل (بطاقة هدية، نقاط، عربون) مجموعة في آخرها --}}
+            <div class="relative" id="qPickBox">
+                <div class="mb-1 flex items-center justify-between gap-2"><span class="label !mb-0" id="qPickL">{{ __('طريقة الدفع') }}</span><span class="hidden text-[11px] text-slate-500 sm:inline"><kbd class="kbd">Space</kbd> {{ __('القائمة') }}</span></div>
+                <button type="button" id="qPick" class="flex w-full items-center gap-3 rounded-xl border border-slate-300 bg-white px-3 py-2 text-start transition hover:border-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:hover:border-slate-400 dark:focus-visible:outline-white" aria-haspopup="listbox" aria-expanded="false" aria-controls="qList" aria-labelledby="qPickL qPickName">
+                    <span id="qPickIco" class="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900" aria-hidden="true"></span>
+                    <span class="min-w-0 flex-1"><b id="qPickName" class="block truncate"></b><span id="qPickSub" class="block truncate text-xs text-slate-500"></span></span>
+                    <svg class="size-4 shrink-0 text-slate-500 transition [[aria-expanded=true]>&]:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div id="qList" class="absolute inset-x-0 top-full z-30 mt-1 hidden max-h-[22rem] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900" role="listbox" aria-labelledby="qPickL" tabindex="-1"></div>
+                {{-- أزرار الأرصدة باقية مخفية: syncPoints وsyncDeposit تحدد ظهورها، والقائمة تقرأ حالتها --}}
+                <div class="hidden" aria-hidden="true">
+                    @if (\App\Support\Addons::on(auth()->user()->establishment, 'gift_cards'))<button type="button" id="giftBtn" tabindex="-1" onclick="POS.giftDialog()"></button>@endif
+                    <button type="button" id="ptsBtn" class="hidden" tabindex="-1" onclick="POS.addPay('points')"></button>
+                    <button type="button" id="depBtn" class="hidden" tabindex="-1" onclick="POS.addPay('deposit')"></button>
+                </div>
             </div>
+            <div id="qQuick" class="space-y-4">
             {{-- طرق النوع المختار (البنوك تحت التحويل، والأجهزة تحت الشبكة، وتابي وتمارا تحت الدفع الآجل) --}}
             <div id="qLeaf" class="hidden flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-800" role="radiogroup" aria-label="{{ __('الطريقة') }}"></div>
             {{-- جدول الدفعات المسجلة تحت طرق الدفع (بطاقة، نقاط، عربون، أو مبلغ جزئي): تُحذف بـ ✕، والمطلوب أعلاه هو الباقي بعدها --}}
@@ -480,15 +516,9 @@
             {{-- حقول الطريقة ومرفقاتها كما حددها المالك في «طرق الدفع» --}}
             <div id="qReq" class="hidden grid-cols-2 gap-2"></div>
             </div>
-            {{-- تقسيم المبلغ على أكثر من طريقة --}}
+            {{-- تقسيم المبلغ على أكثر من طريقة: سطر لكل طريقة مختارة بمبلغها، وآخر سطر لم يُكتب مبلغه يأخذ الباقي تلقائيًا --}}
             <div id="qSplit" class="hidden space-y-2">
                 <div class="space-y-2" id="pays"></div>
-                <div class="flex flex-wrap gap-1.5">
-                    <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('cash')">{{ __('+ نقد') }}</button>
-                    @if (count($terminals))<button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('card')">{{ __('+ شبكة') }}</button>@endif
-                    @if (count($accounts))<button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick="POS.addPay('transfer')">{{ __('+ تحويل') }}</button>@endif
-                    <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" data-needs-party onclick="POS.addPay('credit')">{{ __('+ على الحساب') }}</button>
-                </div>
                 <div class="space-y-1 rounded-xl border border-slate-200 px-4 py-3 text-sm dark:border-slate-700">
                     <div class="flex justify-between"><span>{{ __('المدفوع') }}</span><span class="whitespace-nowrap"><span id="tPaid" class="tabular-nums">0.00</span> <x-sar class="opacity-70" /></span></div>
                     <div class="flex justify-between text-base font-semibold"><span id="lRest">{{ __('المتبقي') }}</span><span class="whitespace-nowrap"><span id="tRest" class="tabular-nums">0.00</span> <x-sar class="opacity-70" /></span></div>
@@ -507,6 +537,38 @@
             </div>
             <p id="qHint" class="text-center text-[11px] text-slate-500"><kbd class="kbd">↑</kbd> <kbd class="kbd">↓</kbd> {{ __('تغيير طريقة الدفع · المبلغ الأقل من المطلوب يُكمَل بطريقة أخرى') }}</p>
         </form>
+    </dialog>
+
+    {{-- الفواتير (TAS-2892): آخر فاتورة على الصندوق بزر طباعة بارز، ثم فواتير الوردية الحالية (أو اليوم أو الصندوق كله) مع البحث.
+         إعادة الطباعة تحمل علامة «نسخة» وتُسجَّل في سجل الفاتورة --}}
+    <dialog id="invDlg" class="m-auto w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="ivTitle">
+        <div class="mb-3 flex items-center justify-between gap-3"><h3 id="ivTitle" class="text-lg font-bold">{{ __('الفواتير') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+        <div id="ivLast" class="mb-4 hidden items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60"></div>
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+            <div class="relative min-w-0 flex-1 basis-56">
+                <svg class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="m20 20-3.5-3.5"/></svg>
+                <input id="ivQ" type="search" class="input !ps-9" autocomplete="off" placeholder="{{ __('رقم الفاتورة أو العميل أو الجوال') }}" aria-label="{{ __('بحث في الفواتير') }}">
+            </div>
+            <div class="flex shrink-0 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800" role="radiogroup" aria-label="{{ __('النطاق') }}" id="ivScope">
+                @foreach (['shift' => 'الوردية', 'today' => 'اليوم', 'register' => 'الصندوق'] as $k => $l)
+                    <button type="button" role="radio" data-scope="{{ $k }}" class="rounded-lg px-3 py-1.5 text-sm text-slate-500 aria-checked:bg-white aria-checked:font-semibold aria-checked:text-slate-900 aria-checked:shadow-sm dark:aria-checked:bg-slate-950 dark:aria-checked:text-white">{{ __($l) }}</button>
+                @endforeach
+            </div>
+        </div>
+        <div id="ivList" class="max-h-[50vh] divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700" aria-live="polite"></div>
+        <button type="button" id="ivMore" class="btn btn-ghost mt-2 hidden w-full text-sm">{{ __('عرض المزيد') }}</button>
+    </dialog>
+
+    {{-- الدفع بلا عميل (TAS-2889): خطوة قصيرة قبل نافذة الدفع حسب «الدفع في نقطة البيع». Enter يتابع، وA يفتح البحث عن عميل أو إضافته --}}
+    <dialog id="custAsk" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="caTitle" aria-describedby="caText">
+        <div class="mb-4 flex items-start gap-3">
+            <span class="grid size-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"><svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path stroke-linecap="round" d="M3 20a7 7 0 0 1 12.5-4.3M19 14v6M16 17h6"/></svg></span>
+            <div class="min-w-0"><h3 id="caTitle" class="text-lg font-bold">{{ __('لم تُضف عميلًا للفاتورة') }}</h3><p id="caText" class="mt-1 text-sm text-slate-500">{{ __('أضف العميل لتظهر الفاتورة في سجله ويكسب نقاطه، أو تابع الدفع كعميل نقدي.') }}</p></div>
+        </div>
+        <div class="grid gap-2">
+            <button type="button" id="caGo" class="btn btn-primary w-full justify-between py-3">{{ __('متابعة بلا عميل') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">Enter</kbd></button>
+            <button type="button" id="caAdd" class="btn btn-ghost w-full justify-between py-3">{{ __('إضافة عميل') }} <kbd class="kbd">A</kbd></button>
+        </div>
     </dialog>
 
     @if ($restaurant) @include('pos.restaurant-dialog') @endif
@@ -566,7 +628,7 @@
     <dialog id="keysDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">{{ __('اختصارات لوحة المفاتيح') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <div class="grid gap-x-6 sm:grid-cols-2">
-            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['Alt+N', 'فاتورة جديدة في تبويب'], ['Alt+1..8', 'التنقل بين الفواتير المفتوحة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقدًا)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['Alt+D', 'خصم على إجمالي الفاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], [__('5 ثم Enter'), 'كمية البند الحالي = 5'], ['2*', 'اختيار البند رقم 2'], ['2*5', 'زيادة البند 2 بمقدار 5'], ['+ / −', 'زيادة/إنقاص البند الحالي'], ['Delete', 'حذف البند الحالي (وخانة البحث فارغة)'], ['Esc', 'إغلاق النافذة'], ...($restaurant ? [['Alt+K', 'إرسال الطلب إلى المطبخ'], ['Alt+T', 'الطاولات والطلبات']] : [])] as [$k, $label])
+            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['Alt+N', 'فاتورة جديدة في تبويب'], ['Alt+1..8', 'التنقل بين الفواتير المفتوحة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقدًا)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['Alt+D', 'خصم على إجمالي الفاتورة'], ['Alt+I', 'الفواتير السابقة'], ['Alt+P', 'طباعة آخر فاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], [__('5 ثم Enter'), 'كمية البند الحالي = 5'], ['2*', 'اختيار البند رقم 2'], ['2*5', 'زيادة البند 2 بمقدار 5'], ['+ / −', 'زيادة/إنقاص البند الحالي'], ['Delete', 'حذف البند الحالي (وخانة البحث فارغة)'], ['Esc', 'إغلاق النافذة'], ...($restaurant ? [['Alt+K', 'إرسال الطلب إلى المطبخ'], ['Alt+T', 'الطاولات والطلبات']] : [])] as [$k, $label])
                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ __($label) }}</span><kbd class="kbd whitespace-nowrap" dir="ltr">{{ $k }}</kbd></div>
             @endforeach
         </div>
@@ -700,6 +762,23 @@
         const LISTS = @json($priceLists);
         const CAN_PRICE = @json($canPriceList); // تعديل سعر السطر (والصنف بلا سعر يكتب سعره أي بائع)
         const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
+        const PAY_POL = @json(\App\Support\SalesPolicy::for(auth()->user()->establishment)['pos']); // إظهار «على الحساب» و«الدفع الآجل» وتنبيه الدفع بلا عميل (TAS-2900، TAS-2889)
+        // نوع الدفعة في القائمة (التحويل حسب نوع حسابه: بنك أو محفظة أو آجل)
+        const kOf = p => p.k || (p.method === 'transfer' ? (accounts.find(a => a.id === +p.financial_account_id)?.type || 'bank') : p.method);
+        const ICONS = {
+            cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/>',
+            card: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
+            bank: '<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+            wallet: '<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a1 1 0 0 1-1-1V7Zm0 0 11-3v3"/><circle cx="16" cy="13.5" r="1.2"/>',
+            bnpl: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M12 14h2M16 14h0"/>',
+            credit: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0M17 8h4M19 6v4"/>',
+            split: '<path d="M4 6h7l3 6-3 6H4M14 12h6M17 9l3 3-3 3"/>',
+            gift: '<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M12 9v11M3.5 13h17M12 9S10.5 4 8 5s0 4 4 4Zm0 0s1.5-5 4-4 0 4-4 4Z"/>',
+            points: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z"/>',
+            deposit: '<path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/>',
+        };
+        const ico = (k, cls = 'size-5') => `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ICONS.cash}</svg>`;
+        let custOk = false, custWait = false; // تنبيه الدفع بلا عميل: قرار الفاتورة الحالية، وانتظار اختيار عميل
         const FRACTION_OK = {{ \App\Support\SalesPolicy::for(auth()->user()->establishment)['rounding']['fraction'] ? 'true' : 'false' }}; // زر «تجاهل الكسور» من «البيع والسياسات»
         const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
         // وضع الشاشة (لمس أو لوحة مفاتيح) والطباعة الفورية: من تفضيلات المستخدم إن اختارها، وإلا من إعدادات الصندوق (TAS-2768)
@@ -1257,14 +1336,20 @@
             const owe = Math.round((totals().total - pays.reduce((s, p) => s + (+p.amount || 0), 0)) * 100) / 100; // المتبقي قبل الرسم: زر «الباقي» يكمّل عليه
             $('pays').innerHTML = pays.map((p, i) => `
                 <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
-                    <span class="min-w-12 whitespace-nowrap text-sm font-semibold">${esc(p.method === 'gift_card' && p.label ? p.label : names[p.method])}</span>${p.method === 'deposit' ? `<span class="text-xs text-slate-500">${__('المتاح')} ${money(depositOf())}</span>` : ''}${p.method === 'points' ? `<span class="text-xs text-slate-500">${__('الحد')} ${money(pointsMax())}</span>` : ''}${p.method === 'gift_card' ? `<span class="text-xs text-slate-500" dir="ltr">${esc(p.masked)} · ${__('الرصيد')} ${money(p.balance)}</span>` : ''}
+                    <span class="flex min-w-12 items-center gap-1.5 whitespace-nowrap text-sm font-semibold">${['deposit', 'points', 'gift_card', 'online'].includes(p.method) ? '' : ico(kOf(p), 'size-4 text-slate-500')}${esc(p.method === 'gift_card' && p.label ? p.label : p.k && QMx(p.k).k === p.k ? QMx(p.k).n : names[p.method])}</span>${p.method === 'deposit' ? `<span class="text-xs text-slate-500">${__('المتاح')} ${money(depositOf())}</span>` : ''}${p.method === 'points' ? `<span class="text-xs text-slate-500">${__('الحد')} ${money(pointsMax())}</span>` : ''}${p.method === 'gift_card' ? `<span class="text-xs text-slate-500" dir="ltr">${esc(p.masked)} · ${__('الرصيد')} ${money(p.balance)}</span>` : ''}
                     <input type="number" min="0" step="0.01" value="${p.amount}" data-p="${i}" data-f="amount" class="input w-28 !py-1 tabular-nums" ${p.method === 'online' ? 'readonly' : ''}>
-                    ${p.method === 'card' ? `<select data-p="${i}" data-f="payment_terminal_id" class="input w-48 !py-1">${opt(terminals, p.payment_terminal_id, t => t.name + ' · ' + t.terminal_id + (t.integration === 'integrated' ? __(' (مربوط)') : ''))}</select>` : ''}
-                    ${p.method === 'transfer' ? `<select data-p="${i}" data-f="financial_account_id" class="input w-48 !py-1">${opt(accounts, p.financial_account_id, a => a.name)}</select>` : ''}
+                    ${p.method === 'card' && terminals.length > 1 ? `<select data-p="${i}" data-f="payment_terminal_id" class="input w-48 !py-1">${opt(terminals, p.payment_terminal_id, t => t.name + ' · ' + t.terminal_id + (t.integration === 'integrated' ? __(' (مربوط)') : ''))}</select>` : ''}
+                    ${p.method === 'transfer' ? (() => { const accs = (p.k && QMx(p.k).accs) || accounts.filter(a => PAY_POL.bnpl || a.type !== 'bnpl'); return accs.length > 1 ? `<select data-p="${i}" data-f="financial_account_id" class="input w-48 !py-1">${opt(accs, p.financial_account_id, a => a.name)}</select>` : `<span class="text-xs text-slate-500">${esc(accs[0]?.name || '')}</span>`; })() : ''}
                     ${['cash', 'card', 'transfer'].includes(p.method) ? reqHtml(reqOf(p), p, i, true) : ''}
                     ${owe > 0.004 && !["deposit", "points", "gift_card"].includes(p.method) ? `<button type="button" data-pfill="${i}" class="rounded-md border border-dashed border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:border-slate-500 dark:border-slate-600 dark:text-slate-300" title="${__('إضافة المتبقي لهذه الدفعة')}">${__('+ الباقي')} <span class="tabular-nums">${money(owe)}</span></button>` : ''}
                     ${p.method === 'online' ? '' : `<button type="button" data-pdel="${i}" class="ms-auto text-rose-600" aria-label="${__('حذف الدفعة')}">✕</button>`}
                 </div>`).join('');
+            payTotals();
+            syncPoints();
+            cast();
+        }
+        function payTotals() {
+            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة'), online: __('مدفوع في المتجر')};
             const t = totals().total, paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
             $('tPaid').textContent = money(paid);
             // الجانب: ملخص الدفعات لو فيها أكثر من طريقة أو دفعة مسبقة
@@ -1275,8 +1360,6 @@
             $('lRest').textContent = rest < 0 ? __('الباقي للعميل') : __('المتبقي');
             $('tRest').textContent = money(Math.abs(rest));
             $('tRest').className = 'tabular-nums ' + (rest < -0.004 ? 'text-emerald-600' : rest > 0.004 ? 'text-rose-600' : '');
-            syncPoints();
-            cast();
         }
 
         // شاشة العميل: نافذة ثانية على نفس الجهاز (BroadcastChannel)، وشاشات مربوطة على أجهزة أخرى عبر الخادم
@@ -1526,11 +1609,72 @@
         let rInv = null, rM = 'exchange', exCredit = null;
         const RM = [{k: 'exchange', n: __('استبدال')}, {k: 'cash', n: __('نقد')}, {k: 'card', n: __('شبكة')}, {k: 'transfer', n: __('تحويل')}, {k: 'credit', n: __('على الحساب')}, {k: 'gift_card', n: __('قسيمة رصيد')}];
         const qty3 = n => String(Math.round(n * 1000) / 1000);
-        function returns() {
+        function returns(number = null) {
             if (!$('retDlg')) return;
             rInv = null; $('rFind').reset(); ['rErr', 'rForm', 'rDone'].forEach(id => $(id).classList.add('hidden')); $('rFind').classList.remove('hidden'); $('rHint').classList.remove('hidden');
             $('retDlg').showModal(); $('rQ').focus();
+            if (typeof number === 'string' && number) { $('rQ').value = number; $('rFind').requestSubmit(); } // من نافذة الفواتير
         }
+
+        // ===== الفواتير وإعادة الطباعة (TAS-2892) =====
+        let ivScope = 'shift', ivPage = 1, ivT = null, ivRows = [];
+        const ivUrl = (extra = {}) => `{{ route('pos.invoices') }}?` + new URLSearchParams({register, scope: ivScope, q: $('ivQ').value.trim(), page: ivPage, ...extra});
+        const ivFetch = async url => { const r = await fetch(url, {headers: {Accept: 'application/json'}}); if (!r.ok) throw new Error(__('تعذّر تحميل الفواتير')); return r.json(); };
+        const ivBtn = 'rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500';
+        function ivRow(v) {
+            const i = ivRows.push(v) - 1;
+            return `<div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+                <div class="min-w-0 flex-1 basis-40"><div class="flex items-center gap-2"><b dir="ltr" class="tabular-nums">${esc(v.number)}</b>${v.kind === 'credit_note' ? `<span class="badge">${__('إشعار دائن')}</span>` : ''}${v.reprints ? `<span class="text-[11px] text-slate-500">${__('طُبعت نسخة')} ×${v.reprints}</span>` : ''}</div>
+                    <div class="truncate text-xs text-slate-500">${v.today ? '' : esc(v.date) + ' · '}<span class="tabular-nums">${esc(v.time)}</span> · ${esc(v.party || __('عميل نقدي'))}${v.phone ? ' · <span dir="ltr">' + esc(v.phone) + '</span>' : ''}${ivScope === 'shift' ? '' : ' · ' + esc(v.register || '')}</div></div>
+                <div class="shrink-0 text-end font-bold">${sarHtml(v.total)}</div>
+                <div class="flex shrink-0 flex-wrap gap-1.5">
+                    <button type="button" class="${ivBtn}" data-iv="${i}" data-do="thermal">${__('حراري')}</button>
+                    <button type="button" class="${ivBtn}" data-iv="${i}" data-do="a4">A4</button>
+                    <a class="${ivBtn}" href="${esc(v.show_url)}" target="_blank" rel="noopener">${__('عرض')}</a>
+                    <button type="button" class="${ivBtn}" data-iv="${i}" data-do="wa">${__('واتساب')}</button>
+                    ${v.can_return ? `<button type="button" class="${ivBtn}" data-iv="${i}" data-do="ret">${__('مرتجع')}</button>` : ''}
+                </div></div>`;
+        }
+        async function ivLoad(append = false) {
+            if (!append) { ivPage = 1; ivRows = []; $('ivList').innerHTML = `<p class="p-6 text-center text-sm text-slate-500">${__('جارٍ التحميل…')}</p>`; }
+            document.querySelectorAll('#ivScope [data-scope]').forEach(b => b.setAttribute('aria-checked', b.dataset.scope === ivScope));
+            try {
+                const d = await ivFetch(ivUrl());
+                if (d.last && !append) {
+                    const l = d.last, li = ivRows.push(l) - 1;
+                    $('ivLast').innerHTML = `<span class="grid size-10 shrink-0 place-items-center rounded-lg bg-slate-900 text-white dark:bg-white dark:text-slate-900"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></svg></span>
+                        <div class="min-w-0 flex-1"><div class="text-xs text-slate-500">${__('آخر فاتورة على هذا الصندوق')}</div><div class="truncate"><b dir="ltr" class="tabular-nums">${esc(l.number)}</b> · <span class="tabular-nums">${esc(l.time)}</span> · ${esc(l.party || __('عميل نقدي'))} · <b>${sarHtml(l.total)}</b></div></div>
+                        <button type="button" class="btn btn-primary shrink-0 !px-4" data-iv="${li}" data-do="print">${__('طباعة آخر فاتورة')} <kbd class="kbd !border-current/40 !bg-transparent !text-current max-sm:hidden">Alt+P</kbd></button>`;
+                }
+                if (!append) { $('ivLast').classList.toggle('hidden', !d.last); $('ivLast').classList.toggle('flex', !!d.last); }
+                const html = d.items.map(ivRow).join('');
+                if (append) $('ivList').insertAdjacentHTML('beforeend', html);
+                else $('ivList').innerHTML = html || `<p class="p-6 text-center text-sm text-slate-500">${$('ivQ').value.trim() ? __('لا توجد فواتير مطابقة.') : ivScope === 'shift' ? __('لا فواتير في هذه الوردية بعد.') : __('لا توجد فواتير.')}</p>`;
+                $('ivMore').classList.toggle('hidden', !d.more);
+            } catch (e) { $('ivList').innerHTML = `<p class="p-6 text-center text-sm text-rose-600">${esc(e.message)}</p>`; }
+        }
+        function invoices() { $('ivQ').value = ''; ivScope = OPEN ? 'shift' : 'register'; $('invDlg').showModal(); $('ivQ').focus(); ivLoad(); }
+        function ivPrint(url, number) { printFrame(url); window.toast?.(__('أُرسلت نسخة الفاتورة :n إلى الطابعة.').replace(':n', number), 'success'); }
+        async function reprintLast() {
+            try {
+                const d = await ivFetch(`{{ route('pos.invoices') }}?` + new URLSearchParams({register, scope: 'register', page: 1}));
+                if (!d.last) return window.toast?.(__('لا توجد فاتورة سابقة على هذا الصندوق.'), 'warning');
+                ivPrint(d.last.print_url, d.last.number);
+            } catch (e) { window.toast?.(e.message, 'error'); }
+        }
+        $('ivQ').addEventListener('input', () => { clearTimeout(ivT); ivT = setTimeout(() => ivLoad(), 300); });
+        $('ivQ').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(ivT); ivLoad(); } });
+        $('ivScope').addEventListener('click', e => { const b = e.target.closest('[data-scope]'); if (b) { ivScope = b.dataset.scope; ivLoad(); } });
+        $('ivMore').addEventListener('click', () => { ivPage++; ivLoad(true); });
+        $('invDlg').addEventListener('click', e => {
+            const b = e.target.closest('[data-iv]'); if (!b) return;
+            const v = ivRows[+b.dataset.iv];
+            if (b.dataset.do === 'print') return ivPrint(v.print_url, v.number);
+            if (b.dataset.do === 'thermal') return ivPrint(v.thermal_url, v.number);
+            if (b.dataset.do === 'a4') return window.open(v.a4_url, '_blank', 'noopener');
+            if (b.dataset.do === 'wa') return window.open(`https://wa.me/${v.wa.phone}?text=${encodeURIComponent(v.wa.text)}`, '_blank', 'noopener');
+            if (b.dataset.do === 'ret') { $('invDlg').close(); returns(v.number); }
+        });
         $('rFind')?.addEventListener('submit', async e => {
             e.preventDefault();
             const q = $('rQ').value.trim(); if (!q) return;
@@ -1640,7 +1784,7 @@
             render();
         }
 
-        function clear() { invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) { $('plSel').value = ''; $('plSel').hidden = true; if ($('plToggle')) $('plToggle').hidden = false; } $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
+        function clear() { custOk = false; invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) { $('plSel').value = ''; $('plSel').hidden = true; if ($('plToggle')) $('plToggle').hidden = false; } $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائيًا) =====
         // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
@@ -2008,8 +2152,8 @@
             ...(terminals.length ? [{k: 'card', m: 'card', n: __('شبكة')}] : []),
             ...(accOf('bank').length ? [{k: 'bank', m: 'transfer', n: __('تحويل بنكي'), accs: accOf('bank'), acc: __('إلى حساب'), ref: __('رقم التحويل')}] : []),
             ...(accOf('wallet').length ? [{k: 'wallet', m: 'transfer', n: __('محفظة إلكترونية'), accs: accOf('wallet'), acc: __('المحفظة'), ref: __('رقم العملية')}] : []),
-            ...(accOf('bnpl').length ? [{k: 'bnpl', m: 'transfer', n: __('الدفع الآجل'), accs: accOf('bnpl'), acc: __('المزود'), ref: __('رقم الطلب')}] : []),
-            {k: 'credit', m: 'credit', n: __('على الحساب'), party: true},
+            ...(PAY_POL.bnpl && accOf('bnpl').length ? [{k: 'bnpl', m: 'transfer', n: __('الدفع الآجل'), accs: accOf('bnpl'), acc: __('المزود'), ref: __('رقم الطلب')}] : []),
+            ...(PAY_POL.credit ? [{k: 'credit', m: 'credit', n: __('على الحساب'), party: true}] : []),
         ];
         const qmList = () => QM_ALL.filter(x => !x.party || $('party').value);
         const QMx = k => QM_ALL.find(x => x.k === k) || QM_ALL[0];
@@ -2026,7 +2170,7 @@
         function qMethod(k) {
             if (!qmList().some(x => x.k === k)) k = 'cash';
             qm = k; const x = QMx(k), panel = x.m;
-            $('qMethods').innerHTML = qmList().map(o => `<button type="button" role="tab" aria-selected="${o.k === qm}" data-qm="${o.k}" class="btn ${o.k === qm ? 'btn-primary' : 'btn-ghost'} !px-2 truncate">${esc(o.n)}</button>`).join('');
+            qPickRender();
             document.querySelectorAll('#payDlg [data-panel]').forEach(el => { const on = el.dataset.panel === panel; el.classList.toggle('hidden', !on); if (el.dataset.panel !== 'cash' && el.dataset.panel !== 'credit') el.classList.toggle('grid', on); });
             if (panel === 'transfer') {
                 const keep = $('qAcc').value;
@@ -2084,9 +2228,20 @@
             }
             renderPays(); qRefresh(); qMethod(qm);
         }
+        // تنبيه الدفع بلا عميل (TAS-2889): دائمًا، أو من مبلغ معين، أو لا. القرار يُحفظ للفاتورة الحالية (يُمسح مع clear)
+        const custAskNeeded = () => !custOk && !$('party').value && PAY_POL.customer_prompt !== 'off'
+            && (PAY_POL.customer_prompt === 'always' || totals().total + 0.004 >= (PAY_POL.customer_prompt_min || 0));
+        $('caGo').addEventListener('click', () => { custOk = true; $('custAsk').close(); quickPay(); });
+        $('caAdd').addEventListener('click', () => { custWait = true; $('custAsk').close(); document.getElementById('party-pk')?.click(); });
+        $('custAsk').addEventListener('keydown', e => {
+            if (e.key === 'a' || e.key === 'A' || e.key === 'ش') { e.preventDefault(); $('caAdd').click(); }
+        });
+        // بعد اختيار العميل من البحث تكمل نافذة الدفع مباشرة
+        $('party').addEventListener('change', () => { if (custWait && $('party').value) { custWait = false; queueMicrotask(quickPay); } });
         function quickPay() {
             qParty();
             if (!cart.length) return flash(__('السلة فارغة'));
+            if (!$('payBtn').disabled && custAskNeeded() && !Object.keys(shortages()).length) { custWait = false; $('custAsk').showModal(); return $('caGo').focus(); }
             if ($('payBtn').disabled) return flash(__('افتح وردية أولًا'));
             const short = Object.values(shortages());
             if (short.length) return flash(__('الكمية غير كافية: ') + short.map(p => `${p.name} (${__('المتوفر')} ${Math.max(0, p.stock)})`).join(__('، ')));
@@ -2137,12 +2292,116 @@
             $('qErr').classList.add('hidden');
             cast();
         }
-        $('qMethods').addEventListener('click', e => { const b = e.target.closest('[data-qm]'); if (b && !b.disabled) qMethod(b.dataset.qm); });
+        // ===== حقل طريقة الدفع (TAS-2900) =====
+        // الوصف تحت اسم الطريقة: الحسابات أو الأجهزة المتاحة تحتها، أو العميل للآجل
+        const qSub = x => x.m === 'card' ? (terminals.length > 1 ? terminals.length + ' ' + __('أجهزة') : terminals[0]?.name || '')
+            : x.accs ? x.accs.map(a => a.name).join(__('، ')) : x.m === 'credit' ? __('على حساب') + ' ' + ($('party').selectedOptions[0]?.textContent.split(' · ')[0] || '') : __('الدرج');
+        const splitRows = () => pays.filter(p => !PRE.includes(p.method));
+        // أرصدة العميل في آخر القائمة: تظهر حين تظهر أزرارها (syncPoints وsyncDeposit)، والمضاف منها يظهر في الجدول أعلاه
+        const qExtras = () => [
+            ...($('giftBtn') ? [{a: 'gift', n: __('بطاقة هدية'), sub: 'F8'}] : []),
+            ...(!$('ptsBtn').classList.contains('hidden') && !pays.some(p => p.method === 'points') ? [{a: 'points', n: __('نقاط الولاء'), sub: __('حتى') + ' ' + money(pointsMax())}] : []),
+            ...(!$('depBtn').classList.contains('hidden') && !pays.some(p => p.method === 'deposit') ? [{a: 'deposit', n: __('العربون'), sub: __('المتاح') + ' ' + money(depositOf())}] : []),
+        ];
+        let qOpen = false, qAct = 0;
+        function qPickRender() {
+            const rows = splitRows(), x = QMx(qm);
+            if (split && rows.length) {
+                const ks = [...new Set(rows.map(kOf))];
+                $('qPickIco').innerHTML = ico(ks.length > 1 ? 'split' : ks[0]);
+                $('qPickName').textContent = ks.map(k => QMx(k).k === k ? QMx(k).n : k).join(' + ');
+                $('qPickSub').textContent = (rows.length === 1 ? __('طريقة واحدة') : rows.length === 2 ? __('مقسّم على طريقتين') : __('مقسّم على :n طرق').replace(':n', rows.length));
+            } else {
+                $('qPickIco').innerHTML = ico(x.k);
+                $('qPickName').textContent = x.n;
+                $('qPickSub').textContent = qSub(x);
+            }
+            if (qOpen) qListRender();
+        }
+        function qListRender() {
+            const sel = split ? new Set(splitRows().map(kOf)) : new Set([qm]), list = qmList(), ex = qExtras();
+            const box = c => c === null ? '<span class="size-5 shrink-0"></span>' : split
+                ? `<span class="grid size-5 shrink-0 place-items-center rounded border ${c ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-300 dark:border-slate-600'}">${c ? '<svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5 9-10"/></svg>' : ''}</span>`
+                : `<span class="grid size-5 shrink-0 place-items-center">${c ? '<svg class="size-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5 9-10"/></svg>' : ''}</span>`;
+            const opt = (i, attrs, k, n, sub, on) => `<div role="option" id="qOpt${i}" ${attrs} aria-selected="${!!on}" class="flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 ${i === qAct ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}">
+                    ${box(on)}<span class="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">${ico(k, 'size-[18px]')}</span>
+                    <span class="min-w-0 flex-1"><span class="block truncate text-sm font-semibold">${esc(n)}</span>${sub ? `<span class="block truncate text-xs text-slate-500">${esc(sub)}</span>` : ''}</span></div>`;
+            let i = 0;
+            $('qList').setAttribute('aria-multiselectable', split ? 'true' : 'false');
+            $('qList').innerHTML =
+                `<button type="button" role="switch" aria-checked="${split}" data-qsplit class="mb-1 flex w-full items-center justify-between gap-3 rounded-lg border-b border-slate-100 px-2.5 py-2 text-start text-sm dark:border-slate-800">
+                    <span><span class="block font-semibold">${__('أكثر من طريقة دفع')}</span><span class="block text-xs text-slate-500">${__('مبلغ لكل طريقة، والباقي يُحسب تلقائيًا')}</span></span>
+                    <span class="relative h-5 w-9 shrink-0 rounded-full transition ${split ? 'bg-slate-900 dark:bg-white' : 'bg-slate-300 dark:bg-slate-600'}"><span class="absolute top-0.5 size-4 rounded-full bg-white transition-all dark:bg-slate-900 ${split ? 'start-[1.125rem]' : 'start-0.5'}"></span></span></button>`
+                + list.map(o => opt(i++, `data-opt="${o.k}"`, o.k, o.n, qSub(o), sel.has(o.k))).join('')
+                + (ex.length ? `<div class="mt-1 border-t border-slate-100 px-2.5 pb-1 pt-2 text-[11px] font-semibold text-slate-500 dark:border-slate-800">${__('من رصيد العميل')}</div>` + ex.map(e => opt(i++, `data-act="${e.a}"`, e.a, e.n, e.sub, null)).join('') : '');
+            $('qPick').setAttribute('aria-activedescendant', 'qOpt' + qAct);
+            $('qOpt' + qAct)?.scrollIntoView({block: 'nearest'});
+        }
+        function qListOpen(on = !qOpen) {
+            qOpen = on;
+            $('qList').classList.toggle('hidden', !on); $('qPick').setAttribute('aria-expanded', on);
+            if (on) {
+                const opts = qmList(), cur = split ? splitRows().map(kOf)[0] : qm;
+                qAct = Math.max(0, opts.findIndex(o => o.k === cur));
+                qListRender();
+            } else $('qPick').removeAttribute('aria-activedescendant');
+        }
+        // تقسيم: كل طريقة مختارة سطر بمبلغها. الإضافة تأخذ الباقي، وحذف آخر سطر يرجع للطريقة الواحدة
+        function qToggle(k) {
+            const x = QMx(k);
+            if (!split) { splitPay(); if (kOf(splitRows()[0] || {}) === k) return qListRender(); }
+            const i = pays.findIndex(p => !PRE.includes(p.method) && kOf(p) === k);
+            if (i >= 0) {
+                pays.splice(i, 1);
+                if (!splitRows().length) { setSplit(false); qRefresh(); qMethod(k === qm ? 'cash' : qm); return; }
+                autoRest();
+            } else {
+                const paid = pays.reduce((t, p) => t + (+p.amount || 0), 0);
+                pays.push({k, method: x.m, amount: money(Math.max(0, totals().total - paid)), payment_terminal_id: terminals[0]?.id, financial_account_id: x.accs?.[0]?.id, touched: true});
+            }
+            renderPays(); qPickRender();
+            const first = document.querySelector('#pays input[data-f="amount"]:not([readonly])');
+            if (!qOpen && first) { first.focus(); first.select(); }
+        }
+        // آخر سطر لم يكتب الكاشير مبلغه يأخذ باقي الإجمالي
+        function autoRest(except = -1) {
+            const j = pays.findLastIndex((p, idx) => idx !== except && !PRE.includes(p.method) && !p.amtSet);
+            if (j < 0) return null;
+            const others = pays.reduce((t, p, idx) => idx === j ? t : t + (+p.amount || 0), 0);
+            pays[j].amount = money(Math.max(0, totals().total - others));
+            return j;
+        }
+        function qChoose(el) {
+            if (!el) return;
+            if (el.dataset.qsplit !== undefined) { splitPay(); qPickRender(); return qListRender(); }
+            if (el.dataset.act) {
+                qListOpen(false);
+                if (el.dataset.act === 'gift') return giftDialog();
+                addPay(el.dataset.act); if (split) renderPays(); return qPickRender();
+            }
+            const k = el.dataset.opt;
+            if (split) return qToggle(k);
+            qListOpen(false); qMethod(k);
+        }
+        $('qPick').addEventListener('click', () => qListOpen());
+        $('qList').addEventListener('mousedown', e => e.preventDefault()); // التركيز يبقى على الحقل
+        $('qList').addEventListener('click', e => qChoose(e.target.closest('[data-opt],[data-act],[data-qsplit]')));
+        document.addEventListener('pointerdown', e => { if (qOpen && !$('qPickBox').contains(e.target)) qListOpen(false); });
+        $('payDlg').addEventListener('cancel', e => { if (qOpen) { e.preventDefault(); qListOpen(false); $('qPick').focus(); } }); // Esc يغلق القائمة لا النافذة
         $('qNotes').addEventListener('click', e => { const b = e.target.closest('[data-note]'); if (b) { $('qTender').value = money(+b.dataset.note); qTouched = true; qChange(); $('qTender').focus(); } });
         $('qTender').addEventListener('input', () => { qTouched = true; qChange(); });
         $('payDlg').addEventListener('close', () => cast());
         $('qPre').addEventListener('click', e => { const b = e.target.closest('[data-qdel]'); if (!b) return; pays.splice(+b.dataset.qdel, 1); renderPays(); qRefresh(); qMethod(qm); });
         $('payDlg').addEventListener('keydown', e => {
+            if (qOpen) {
+                const opts = [...$('qList').querySelectorAll('[role=option]')];
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); qAct = (qAct + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length; return qListRender(); }
+                if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); qAct = e.key === 'Home' ? 0 : opts.length - 1; return qListRender(); }
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); return qChoose(opts[qAct]); }
+                if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') e.preventDefault(); return qListOpen(false); }
+                return;
+            }
+            if (e.target === $('qPick') && (e.key === ' ' || e.key === 'Enter' || (e.altKey && e.key === 'ArrowDown'))) { e.preventDefault(); return qListOpen(true); }
             if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
             if (split || e.target.tagName === 'SELECT') return;
             e.preventDefault();
@@ -2180,10 +2439,10 @@
                 const pay = {method: 'cash', amount: money(got), reference: qDraft.reference, details: {...qDraft.details}, attachments: {...qDraft.attachments}}, miss = reqMissing(pay);
                 return miss ? {err: miss, el: $('qReq').querySelector('input')} : {pay};
             }
-            if (x.m === 'credit') return {pay: {method: 'credit', amount: money(due)}};
+            if (x.m === 'credit') return {pay: {k: 'credit', method: 'credit', amount: money(due)}};
             const el = x.m === 'card' ? $('qCardAmt') : $('qTrAmt'), amt = Math.min(due, num(el.value || 0));
             if (!(amt > 0)) return {err: __('أدخل المبلغ.'), el};
-            const pay = {...(x.m === 'card' ? {method: 'card', amount: money(amt), payment_terminal_id: +$('qTerm').value, reference: $('qCardRef').value.trim()}
+            const pay = {k: qm, ...(x.m === 'card' ? {method: 'card', amount: money(amt), payment_terminal_id: +$('qTerm').value, reference: $('qCardRef').value.trim()}
                 : {method: 'transfer', amount: money(amt), financial_account_id: +$('qAcc').value, reference: $('qTrRef').value.trim()}), details: {...qDraft.details}, attachments: {...qDraft.attachments}};
             // المرجع والحقول والمرفقات حسب إعداد الطريقة (والخادم يتحقق منها كذلك)
             const miss = reqMissing(pay);
@@ -2195,12 +2454,8 @@
             pays = [...pays.filter(isPre), {...pay, fixed: true, touched: true}]; qDraft = {details: {}, attachments: {}}; qDraftKey = null; renderPays(); qRefresh();
             qMethod(QMx(qm).m === 'card' ? 'card' : qm !== 'cash' ? 'cash' : (qmList().find(x => x.k !== 'cash')?.k || 'cash'));
         }
-        $('qAddPay').addEventListener('click', () => {
-            const due = qDue(), r = qRead(), fail = (msg, el) => { $('qErr').textContent = msg; $('qErr').classList.remove('hidden'); el?.focus(); };
-            if (r.err) return fail(r.err, r.el);
-            if (+r.pay.amount + 0.004 >= due) return fail(__('المبلغ يغطي المطلوب كله. اكتب الجزء المدفوع بهذه الطريقة، ثم اختر طريقة الباقي.'), QMx(qm).m === 'cash' ? $('qTender') : QMx(qm).m === 'card' ? $('qCardAmt') : $('qTrAmt'));
-            $('qErr').classList.add('hidden'); qPartial(r.pay);
-        });
+        // «+ إضافة طريقة دفع أخرى»: يفتح القائمة باختيار أكثر من طريقة (الطريقة الحالية أول سطر)
+        $('qAddPay').addEventListener('click', () => { if (!split) splitPay(); qPickRender(); qListOpen(true); $('qPick').focus(); });
         $('qNoteBtn').addEventListener('click', () => { $('qNoteRow').classList.remove('hidden'); $('qNoteBtn').classList.add('hidden'); $('qNote').focus(); });
         $('qNote').addEventListener('input', () => { $('note').value = $('qNote').value; syncNote(); });
         $('qNote').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('payForm').requestSubmit(); } });
@@ -2208,7 +2463,7 @@
         function splitPay() {
             if (split) { pays = pays.filter(isPre); setSplit(false); qRefresh(); return $('qTender').focus(); }
             const due = qDue(), pre = pays.filter(isPre);
-            const m = QMx(qm).m, first = {method: m, amount: money(m === 'cash' ? Math.min(due, num($('qTender').value || 0)) : due), payment_terminal_id: terminals[0]?.id, financial_account_id: accounts[0]?.id, touched: true};
+            const m = QMx(qm).m, first = {k: qm, method: m, amount: money(m === 'cash' ? Math.min(due, num($('qTender').value || 0)) : due), payment_terminal_id: terminals[0]?.id, financial_account_id: accounts[0]?.id, touched: true};
             if (m === 'card') first.payment_terminal_id = +$('qTerm').value;
             if (m === 'transfer') first.financial_account_id = +$('qAcc').value;
             pays = [...pre, first];
@@ -2658,12 +2913,19 @@
         $('cart').addEventListener('change', e => { const i = e.target.dataset.snadd; if (i !== undefined && e.target.value) { cart[i].serials.push(e.target.value); cart[i].qty = cart[i].serials.length + cart[i].loose; render(); } });
         $('cart').addEventListener('click', e => { const i = e.target.dataset.snrm; if (i !== undefined) { const l = cart[i], before = snap(l); l.serials = l.serials.filter(s => s !== e.target.dataset.sn); l.qty = l.serials.length + l.loose; if (!l.qty) cart.splice(i, 1); auditLine({...l, item: l.name + ' · ' + e.target.dataset.sn}, before); render(); } });
         $('cart').addEventListener('click', e => { const lb = e.target.closest('[data-loc]'); if (lb) return pickLoc(+lb.dataset.loc); const i = e.target.dataset.del; if (i !== undefined) { const l = cart[i], before = snap(l); cart.splice(i, 1); auditLine({...l, qty: 0}, before); render(); } });
+        // كتابة مبلغ سطر: آخر سطر لم يُكتب مبلغه يأخذ الباقي فورًا (بلا إعادة رسم حتى لا يضيع التركيز)
+        $('pays').addEventListener('input', e => {
+            if (e.target.dataset.f !== 'amount') return;
+            const i = +e.target.dataset.p; pays[i].amount = e.target.value; pays[i].amtSet = true; pays[i].touched = true;
+            const j = autoRest(i); if (j !== null) { const el = document.querySelector(`#pays input[data-f="amount"][data-p="${j}"]`); if (el) el.value = pays[j].amount; }
+            payTotals();
+        });
         $('pays').addEventListener('input', e => { const i = e.target.dataset.rq; if (i !== undefined && e.target.dataset.d) { reqInput(e.target, pays[+i], () => {}); pays[+i].touched = true; } });
         $('pays').addEventListener('change', e => { const r = e.target.dataset.rq; if (r !== undefined) { if (e.target.dataset.a) reqInput(e.target, pays[+r], renderPays); return; } const i = e.target.dataset.p; if (i !== undefined) { pays[i][e.target.dataset.f] = e.target.value; pays[i].touched = true; renderPays(); } });
         $('pays').addEventListener('click', e => {
             const f = e.target.closest('[data-pfill]');
             if (f) { const p = pays[+f.dataset.pfill], t = totals().total, paid = pays.reduce((s, x) => s + (+x.amount || 0), 0); p.amount = money((+p.amount || 0) + Math.max(0, t - paid)); p.touched = true; return renderPays(); }
-            const i = e.target.dataset.pdel; if (i !== undefined) { pays.splice(i, 1); renderPays(); }
+            const i = e.target.closest('[data-pdel]')?.dataset.pdel; if (i !== undefined) { pays.splice(i, 1); if (split && !splitRows().length) { setSplit(false); qRefresh(); qMethod(qm); return; } autoRest(); renderPays(); if (split) qPickRender(); }
         });
         // نوع الفاتورة حسب العميل: الشركة ⇒ ضريبية (B2B) دائمًا، وغيرها مبسطة. ما ينقص ملف الشركة يظهر في نافذة الدفع ويرفضه الخادم برسالة واضحة
         const autoType = () => { const o = $('party').selectedOptions[0]; return !TAX_FREE && o?.value && o.dataset.kind === 'company' ? 'standard' : 'simplified'; };
@@ -2730,6 +2992,8 @@
             const act = {F2: () => { $('scan').focus(); $('scan').select(); }, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: direct, F10: returns, F11: priceCheck, F12: cashDlg}[e.key];
             if (act) { e.preventDefault(); return act(); }
             if (e.altKey && (e.code === 'KeyN')) { e.preventDefault(); return newTab(); }
+            if (e.altKey && e.code === 'KeyI') { e.preventDefault(); return invoices(); }
+            if (e.altKey && e.code === 'KeyP') { e.preventDefault(); return reprintLast(); }
             if (RST && e.altKey && e.code === 'KeyK') { e.preventDefault(); return RST.send(); }
             if (RST && e.altKey && e.code === 'KeyT') { e.preventDefault(); return RST.tables(); }
             if (e.altKey && /^Digit[1-8]$/.test(e.code)) { const t = tabs.list[+e.code.slice(5) - 1]; if (t) { e.preventDefault(); return switchTab(t.id); } }
@@ -2879,7 +3143,7 @@
             $('tourDlg').close(); render();
             flash(__('فاتورة سائح: السلع المعفاة بلا ضريبة.'), 'success');
         });
-        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), giftDialog, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
+        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), giftDialog, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

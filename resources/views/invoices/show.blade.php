@@ -134,6 +134,8 @@
                     @if ($view['prepaid']->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="prepaid">{{ __('الدفعات المقدمة') }} <span class="tab-count">{{ $view['prepaid']->count() }}</span></button>@endif
                     @if ($digital->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="digital">{{ __('المنتجات الرقمية') }} <span class="tab-count">{{ $digital->count() }}</span></button>@endif
                     @if ($creditNotes->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="returns">{{ __('المرتجعات') }} <span class="tab-count">{{ $creditNotes->count() }}</span></button>@endif
+                    @php $reprints = $invoice->meta['reprints'] ?? []; @endphp
+                    @if ($reprints)<button type="button" role="tab" class="tab" data-tab="reprints">{{ __('سجل الطباعة') }} <span class="tab-count">{{ count($reprints) }}</span></button>@endif
                     <button type="button" role="tab" class="tab" data-tab="zatca">{{ __('الفوترة الإلكترونية') }}</button>
                 </div>
 
@@ -265,6 +267,18 @@
                     @foreach ($creditNotes as $cn)
                         <a href="{{ route('invoices.show', $cn) }}" class="flex justify-between py-1 text-sm hover:text-brand-600"><span dir="ltr">{{ $cn->number }}</span><span class="tabular-nums text-rose-600">{{ V::money($cn->total) }}</span></a>
                     @endforeach
+                </section>
+                @endif
+
+                {{-- إعادة الطباعة من نقطة البيع (TAS-2892): من طبع النسخة ومتى وبأي مقاس --}}
+                @if ($reprints)
+                <section data-panel="reprints" role="tabpanel" hidden>
+                    <p class="mb-2 text-sm text-slate-500">{{ __('نُسخ أُعيدت طباعتها بعلامة «نسخة».') }}</p>
+                    <table class="w-full text-sm"><tbody>
+                        @foreach (array_reverse($reprints) as $r)
+                            <tr class="border-b border-slate-100 dark:border-slate-800"><td class="py-1.5">{{ $r['name'] }}</td><td class="py-1.5 text-slate-500">{{ $r['format'] === 'a4' ? 'A4' : __('حراري') }}</td><td class="py-1.5 text-end tabular-nums" dir="ltr">{{ \Carbon\Carbon::parse($r['at'])->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td></tr>
+                        @endforeach
+                    </tbody></table>
                 </section>
                 @endif
 

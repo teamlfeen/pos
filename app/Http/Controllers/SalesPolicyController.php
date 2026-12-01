@@ -10,6 +10,7 @@ use App\Support\SalesPolicy;
 use App\Support\ScaleBarcode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -70,6 +71,21 @@ class SalesPolicyController extends Controller
                 $data = $request->validate(['fraction' => ['boolean']]);
                 $policies['rounding'] = ['fraction' => (bool) ($data['fraction'] ?? false)];
                 $msg = __('تم حفظ إعدادات التقريب.');
+                break;
+            case 'pos':
+                $data = $request->validate([
+                    'credit' => ['boolean'],
+                    'bnpl' => ['boolean'],
+                    'customer_prompt' => ['required', Rule::in(array_keys(SalesPolicy::CUSTOMER_PROMPTS))],
+                    'customer_prompt_min' => ['nullable', 'required_if:customer_prompt,above', 'numeric', 'min:0', 'max:9999999'],
+                ], ['customer_prompt_min.required_if' => __('اكتب المبلغ الذي يبدأ عنده التنبيه.')]);
+                $policies['pos'] = [
+                    'credit' => (bool) ($data['credit'] ?? false),
+                    'bnpl' => (bool) ($data['bnpl'] ?? false),
+                    'customer_prompt' => $data['customer_prompt'],
+                    'customer_prompt_min' => $data['customer_prompt'] === 'above' ? round((float) $data['customer_prompt_min'], 2) : null,
+                ];
+                $msg = __('تم حفظ إعدادات الدفع في نقطة البيع.');
                 break;
             default: // store
                 $rules = ['show' => ['boolean']] + collect(SalesPolicy::STORE_TEXTS)->map(fn () => ['nullable', 'string', 'max:2000'])->all();

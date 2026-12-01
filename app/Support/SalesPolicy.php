@@ -21,7 +21,7 @@ class SalesPolicy
     ];
 
     /**
-     * @return array{discount_cap: ?float, returns: array{enabled: bool, days: ?int, exchange_days: ?int, conditions: ?string, print: bool}, rounding: array{fraction: bool}, store: array{show: bool, shipping: ?string, warranty: ?string, privacy: ?string}}
+     * @return array{discount_cap: ?float, returns: array{enabled: bool, days: ?int, exchange_days: ?int, conditions: ?string, print: bool}, rounding: array{fraction: bool}, pos: array{credit: bool, bnpl: bool, customer_prompt: string, customer_prompt_min: ?float}, store: array{show: bool, shipping: ?string, warranty: ?string, privacy: ?string}}
      */
     public static function for(?Establishment $est): array
     {
@@ -39,7 +39,29 @@ class SalesPolicy
                 'print' => (bool) ($p['returns']['print'] ?? false),
             ],
             'rounding' => ['fraction' => (bool) ($p['rounding']['fraction'] ?? true)],
+            'pos' => self::pos($p['pos'] ?? []),
             'store' => ['show' => (bool) ($p['store']['show'] ?? true)] + collect(self::STORE_TEXTS)->map(fn ($l, $k) => $text($p['store'][$k] ?? null))->all(),
+        ];
+    }
+
+    /** خيارات تنبيه الدفع بلا عميل (TAS-2889) */
+    public const CUSTOMER_PROMPTS = ['always' => 'دائمًا', 'above' => 'للفواتير فوق مبلغ معين', 'off' => 'لا تنبيه'];
+
+    /**
+     * الدفع في نقطة البيع (TAS-2900، TAS-2889): إظهار «على الحساب» و«الدفع الآجل» (تابي وتمارا)،
+     * وتنبيه الكاشير حين يدفع بلا عميل.
+     *
+     * @return array{credit: bool, bnpl: bool, customer_prompt: string, customer_prompt_min: ?float}
+     */
+    private static function pos(array $p): array
+    {
+        $mode = $p['customer_prompt'] ?? 'always';
+
+        return [
+            'credit' => (bool) ($p['credit'] ?? true),
+            'bnpl' => (bool) ($p['bnpl'] ?? true),
+            'customer_prompt' => isset(self::CUSTOMER_PROMPTS[$mode]) ? $mode : 'always',
+            'customer_prompt_min' => isset($p['customer_prompt_min']) && $p['customer_prompt_min'] !== '' ? (float) $p['customer_prompt_min'] : null,
         ];
     }
 

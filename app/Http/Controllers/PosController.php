@@ -599,6 +599,78 @@ class PosController extends Controller
     }
 
     /** رسالة الفاتورة للعميل: اسم البراند (أو المنشأة) والفرع، ورقم الفاتورة ومبلغها */
+    /**
+     * فواتير نقطة البيع (TAS-2892): آخر فاتورة على الصندوق، والقائمة حسب النطاق — الوردية الحالية (الافتراضي)،
+     * أو اليوم في الفرع، أو الصندوق كله — مع البحث برقم الفاتورة أو اسم العميل أو جواله. إعادة الطباعة بعلامة «نسخة».
+     */
+    public function invoices(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can('sell'), 403);
+        $data = $request->validate([
+            'register' => ['required', 'integer'],
+            'scope' => ['nullable', Rule::in(['shift', 'today', 'register'])],
+            'q' => ['nullable', 'string', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1', 'max:500'],
+        ]);
+        $register = CashRegister::with('openSession')->forUser($user)->findOrFail($data['register']);
+        $scope = $data['scope'] ?? 'shift';
+        $base = fn () => Invoice::query()->with('party:id,name,phone', 'cashRegister:id,name')
+            ->where('establishment_id', $user->establishment_id)->where('branch_id', $register->branch_id)->whereIn('kind', Invoice::SALES_KINDS);
+
+        $query = $base();
+        match ($scope) {
+            'shift' => $register->openSession ? $query->where('register_session_id', $register->openSession->id) : $query->whereRaw('1 = 0'),
+            'today' => $query->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay()->timezone(config('app.timezone'))),
+            default => $query->where('cash_register_id', $register->id),
+        };
+        if ($q = trim((string) ($data['q'] ?? ''))) {
+            $digits = preg_replace('/\D/', '', $q);
+            $query->where(fn ($w) => $w->where('number', 'like', "%$q%")
+                ->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%$q%")->when(strlen($digits) >= 3, fn ($p) => $p->orWhere('phone', 'like', "%$digits%"))));
+        }
+        $per = 25;
+        $page = (int) ($data['page'] ?? 1);
+        $rows = $query->orderByDesc('id')->skip(($page - 1) * $per)->take($per + 1)->get();
+        $last = $base()->where('cash_register_id', $register->id)->where('kind', 'sale')->latest('id')->first();
+        $canReturn = $user->can('return');
+
+        return response()->json([
+            'last' => $last ? $this->invoiceRow($last, $canReturn) : null,
+            'items' => $rows->take($per)->map(fn ($i) => $this->invoiceRow($i, $canReturn))->values(),
+            'more' => $rows->count() > $per,
+            'page' => $page,
+        ]);
+    }
+
+    private function invoiceRow(Invoice $i, bool $canReturn): array
+    {
+        $tz = config('app.display_timezone');
+        $at = ($i->issued_at ?? $i->created_at)->timezone($tz);
+        $phone = preg_replace('/\D/', '', (string) $i->party?->phone);
+
+        return [
+            'id' => $i->id,
+            'number' => $i->number,
+            'kind' => $i->kind,
+            'status' => $i->status,
+            'date' => $at->format('Y-m-d'),
+            'time' => $at->format('H:i'),
+            'today' => $at->isToday(),
+            'party' => $i->party?->name,
+            'phone' => $i->party?->phone,
+            'register' => $i->cashRegister?->name,
+            'total' => round((float) $i->total, 2),
+            'reprints' => count($i->meta['reprints'] ?? []),
+            'show_url' => route('invoices.show', $i),
+            'print_url' => route('invoices.print', [$i, 'copy' => 'reprint', 'autoprint' => 1]), // مقاس طابعة الصندوق
+            'thermal_url' => route('invoices.print', [$i, 'format' => 'thermal', 'copy' => 'reprint', 'autoprint' => 1]),
+            'a4_url' => route('invoices.print', [$i, 'format' => 'a4', 'copy' => 'reprint']),
+            'wa' => ['phone' => $phone ? preg_replace('/^0/', '966', $phone) : '', 'text' => self::shareText($i)],
+            'can_return' => $canReturn && $i->kind === 'sale' && $i->status === 'issued',
+        ];
+    }
+
     public static function shareText(Invoice $invoice): string
     {
         $est = $invoice->establishment;

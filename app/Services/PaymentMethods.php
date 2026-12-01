@@ -298,7 +298,38 @@ class PaymentMethods
     /** @param list<array> $payments */
     public function checkAll(CashRegister $register, array $payments, User $user, bool $offline = false): array
     {
+        if (! $offline) {
+            self::assertShown($register, $payments);
+        }
+
         return array_map(fn ($p) => $this->check($register, $p, $user, 'payments', $offline), $payments);
+    }
+
+    /**
+     * الطرق التي أخفاها التاجر من نقطة البيع (TAS-2900): «على الحساب» و«الدفع الآجل» (حساب من نوع bnpl).
+     * الفاتورة التي بيعت دون اتصال تُقبل كما هي، لأن البيع تم فعلًا قبل المزامنة.
+     */
+    public static function assertShown(CashRegister $register, array $payments): void
+    {
+        $register->loadMissing('branch.establishment');
+        $pos = \App\Support\SalesPolicy::for($register->branch->establishment)['pos'];
+        if ($pos['credit'] && $pos['bnpl']) {
+            return;
+        }
+        $bnpl = $pos['bnpl'] ? [] : FinancialAccount::query()->where('establishment_id', $register->branch->establishment_id)
+            ->where('type', 'bnpl')->pluck('id')->all();
+        foreach ($payments as $i => $p) {
+            $method = $p['method'] ?? null;
+            if ((float) ($p['amount'] ?? 0) <= 0) {
+                continue;
+            }
+            if ($method === 'credit' && ! $pos['credit']) {
+                throw ValidationException::withMessages(["payments.$i.method" => __('الدفع «على الحساب» غير مفعّل في نقطة البيع.')]);
+            }
+            if ($method === 'transfer' && in_array((int) ($p['financial_account_id'] ?? 0), $bnpl, true)) {
+                throw ValidationException::withMessages(["payments.$i.method" => __('«الدفع الآجل» غير مفعّل في نقطة البيع.')]);
+            }
+        }
     }
 
     /** يرفع ملفًا ويرجعه غير مرتبط (يُربط عند حفظ الدفعة) */

@@ -529,6 +529,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/tickets/{ticket}', 'update')->name('tickets.update');
         Route::post('/sold-out', 'soldOut')->name('sold-out');
     });
+    Route::get('/pos/invoices', [PosController::class, 'invoices'])->name('pos.invoices');
     Route::get('/pos/returns/lookup', [PosReturnController::class, 'lookup'])->name('pos.returns.lookup');
     Route::post('/pos/returns', [PosReturnController::class, 'store'])->name('pos.returns.store');
 
@@ -1053,7 +1054,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/establishment/domain/{domain}/redirect', [DomainController::class, 'redirect'])->name('manage.domain.redirect');
         Route::delete('/establishment/domain/{domain}', [DomainController::class, 'destroy'])->name('manage.domain.destroy');
         Route::get('/sales-policies', [SalesPolicyController::class, 'index'])->middleware('can:settings')->name('sales-policies.index');
-        Route::put('/sales-policies/{section}', [SalesPolicyController::class, 'update'])->whereIn('section', ['discount', 'returns', 'rounding', 'store'])->name('sales-policies.update');
+        Route::put('/sales-policies/{section}', [SalesPolicyController::class, 'update'])->whereIn('section', ['discount', 'returns', 'rounding', 'pos', 'store'])->name('sales-policies.update');
         Route::put('/activities/{mode}', [ManageController::class, 'activityMode'])->whereIn('mode', ['retail', 'restaurant'])->name('manage.activity-mode');
         Route::put('/establishment/sales', [ManageController::class, 'salesSettings'])->name('manage.sales-settings');
         Route::put('/establishment/invoice', [ManageController::class, 'invoiceSettings'])->name('manage.invoice-settings');

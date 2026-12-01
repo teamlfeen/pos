@@ -11,7 +11,7 @@
     $edit = fn (string $dlg, array $values, string $url) => $isOwner ? '<button type="button" class="btn btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1 text-sm" onclick=\'openForm('.e(json_encode($dlg)).', '.e(json_encode($values)).', '.e(json_encode($url)).')\'>'.e(__('تعديل')).'</button>' : '';
     $sections = array_filter([
         'rules' => __('قواعد البيع'), 'scale' => $scaleOn ? __('الميزان') : null, 'discount' => __('الخصم'), 'returns' => __('المرتجع والاستبدال'),
-        'rounding' => __('التقريب'), 'warranty' => __('الضمان'), 'terms' => __('شروط الفاتورة'), 'store' => __('سياسات المتجر'),
+        'rounding' => __('التقريب'), 'pos' => __('الدفع في نقطة البيع'), 'warranty' => __('الضمان'), 'terms' => __('شروط الفاتورة'), 'store' => __('سياسات المتجر'),
     ]);
 @endphp
 <x-layouts.app :title="__('البيع والسياسات')">
@@ -98,6 +98,18 @@
                 <p class="mt-2 text-xs text-slate-500">{{ __('تجاهل الكسور يحذف الهللات من إجمالي الفاتورة بخصم مسجَّل عليها، فتبقى الفاتورة والضريبة صحيحتين.') }}</p>
             </section>
 
+            {{-- الدفع في نقطة البيع (TAS-2900، TAS-2889): الطرق التي تظهر للكاشير، وتنبيه الدفع بلا عميل --}}
+            @php $pos = $policy['pos']; @endphp
+            <section id="pos" class="card scroll-mt-20" data-policy="pos">
+                <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('الدفع في نقطة البيع') }}</h2>{!! $edit('dlg-pos', $pos, route('sales-policies.update', 'pos')) !!}</div>
+                <dl class="space-y-2 text-sm">
+                    {!! $row(__('«على الحساب» (البيع الآجل لعميل)'), $pos['credit'] ? __('ظاهر') : __('مخفي')) !!}
+                    {!! $row(__('«الدفع الآجل» (تابي وتمارا)'), $pos['bnpl'] ? __('ظاهر') : __('مخفي')) !!}
+                    {!! $row(__('تنبيه الدفع بلا عميل'), $pos['customer_prompt'] === 'above' ? __('للفواتير من :x', ['x' => number_format($pos['customer_prompt_min'] ?? 0, 2)]) : __(SalesPolicy::CUSTOMER_PROMPTS[$pos['customer_prompt']])) !!}
+                </dl>
+                <p class="mt-2 text-xs text-slate-500">{{ __('الطريقة المخفية لا تظهر في نافذة الدفع، ويرفضها الخادم كذلك. ويبقى العميل إجباريًا حين يلزم: على الحساب، والعربون، ونقاط الولاء.') }}</p>
+            </section>
+
             {{-- الضمان --}}
             <section id="warranty" class="card scroll-mt-20" data-policy="warranty">
                 <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('الضمان') }}</h2>@if ($warrantyOn)<a href="{{ route('warranty.index') }}" class="btn btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1 text-sm">{{ __('الضمانات') }}</a>@endif</div>
@@ -167,6 +179,13 @@
 
     <x-form-dialog id="dlg-rounding" :label="__('التقريب')" :action="route('sales-policies.update', 'rounding')">
         <label class="fd-check sm:col-span-2"><input type="hidden" name="fraction" value="0"><input type="checkbox" name="fraction" value="1"><span><span class="block font-medium">{{ __('إظهار زر «تجاهل الكسور» في نقطة البيع') }}</span><span class="text-xs text-slate-500">{{ __('يحذف الهللات من الإجمالي بخصم مسجَّل') }}</span></span></label>
+    </x-form-dialog>
+
+    <x-form-dialog id="dlg-pos" :label="__('الدفع في نقطة البيع')" :action="route('sales-policies.update', 'pos')">
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="credit" value="0"><input type="checkbox" name="credit" value="1"><span><span class="block font-medium">{{ __('إظهار «على الحساب»') }}</span><span class="text-xs text-slate-500">{{ __('يُسجَّل المبلغ دينًا على العميل المختار') }}</span></span></label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="bnpl" value="0"><input type="checkbox" name="bnpl" value="1"><span><span class="block font-medium">{{ __('إظهار «الدفع الآجل»') }}</span><span class="text-xs text-slate-500">{{ __('حسابات «اشتر الآن وادفع لاحقًا» مثل تابي وتمارا') }}</span></span></label>
+        <div><label class="label">{{ __('تنبيه الدفع بلا عميل') }}</label><select name="customer_prompt" class="input" required>@foreach (SalesPolicy::CUSTOMER_PROMPTS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('من مبلغ') }}</label><input name="customer_prompt_min" type="number" class="input" min="0" step="0.01" inputmode="decimal" placeholder="{{ __('مثل 1000') }}"></div>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-store-policies" :label="__('سياسات المتجر')" :action="route('sales-policies.update', 'store')" wide :hint="__('تظهر في صفحة «السياسات» بالمتجر الإلكتروني، ومعها سياسة المرتجع والاستبدال.')">

@@ -99,6 +99,11 @@ class InvoiceController extends Controller
             'releaseGroups' => ReleaseSlips::for($invoice),
             'coupons' => [],
         ] : [];
+        // إعادة طباعة من نقطة البيع (TAS-2892): علامة «نسخة» على المطبوع، وتُسجَّل في سجل الفاتورة (من طبع ومتى وبأي مقاس)
+        if ($request->query('copy') === 'reprint') {
+            $accounting = ['copyLabel' => __('نسخة — إعادة طباعة')];
+            $this->logReprint($request, $invoice);
+        }
 
         // قالب الطباعة: ?tpl لقالب بعينه، وpreview خيارات غير محفوظة للمعاينة الحية (لصاحب إعدادات الطباعة)
         $tplKey = $request->filled('tpl') ? (string) $request->query('tpl') : null;
@@ -107,7 +112,7 @@ class InvoiceController extends Controller
         if ($format === 'a4') {
             return view('invoices.a4', $accounting + InvoiceView::printable($invoice, 'a4', false, $tplKey, $preview) + [
                 'pdfUrl' => route('invoices.pdf', [$invoice, 'download' => 1, 'tpl' => $tplKey]),
-                'formats' => $this->printFormats($invoice, 'a4', (bool) $accounting),
+                'formats' => $this->printFormats($invoice, 'a4', (string) $request->query('copy')),
             ]);
         }
 
@@ -119,14 +124,28 @@ class InvoiceController extends Controller
             'width' => $width,
             'pdfUrl' => route('invoices.pdf', [$invoice, 'format' => (string) $width, 'download' => 1, 'tpl' => $tplKey]),
             'backUrl' => route('invoices.show', $invoice),
-            'formats' => $this->printFormats($invoice, (string) $width, (bool) $accounting),
+            'formats' => $this->printFormats($invoice, (string) $width, (string) $request->query('copy')),
         ]);
     }
 
     /** مقاسات الطباعة (A4 والحراري 80 و58): أزرار في شريط الصفحة، وتنقلها نافذة المعاينة إلى رأسها */
-    private function printFormats(Invoice $invoice, string $current, bool $accounting): array
+    /** سجل إعادة الطباعة في meta.reprints (آخر 50)؛ تحديث معاينة الطباعة نفسها خلال دقيقة لا يُكرر السطر */
+    private function logReprint(Request $request, Invoice $invoice): void
     {
-        $copy = $accounting ? ['copy' => 'accounting'] : [];
+        $meta = $invoice->meta ?? [];
+        $log = $meta['reprints'] ?? [];
+        $format = $request->query('format') === 'a4' ? 'a4' : 'thermal';
+        $prev = end($log) ?: null;
+        if ($prev && $prev['user_id'] === $request->user()->id && $prev['format'] === $format && now()->diffInSeconds(\Carbon\Carbon::parse($prev['at'])->addMinute(), false) > 0) {
+            return;
+        }
+        $log[] = ['user_id' => $request->user()->id, 'name' => $request->user()->name, 'at' => now()->toIso8601String(), 'format' => $format];
+        $invoice->forceFill(['meta' => ['reprints' => array_slice($log, -50)] + $meta])->saveQuietly();
+    }
+
+    private function printFormats(Invoice $invoice, string $current, string $copyOf): array
+    {
+        $copy = in_array($copyOf, ['accounting', 'reprint'], true) ? ['copy' => $copyOf] : [];
 
         return collect(['a4' => 'A4', '80' => 'حراري 80 ملم', '58' => 'حراري 58 ملم'])->map(fn ($label, $key) => [
             'label' => __($label),

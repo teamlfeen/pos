@@ -975,6 +975,16 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') document.querySelectorAll('details[data-dropdown][open]').forEach((d) => { d.open = false; });
+    // الأسهم تتنقل بين عناصر القائمة (وسهم لأسفل على العنوان يفتحها)، وHome/End للأول والأخير
+    const d = e.target.closest?.('details[data-dropdown]');
+    if (!d || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) || e.target.matches('input, textarea, select')) return;
+    e.preventDefault();
+    const wasOpen = d.open;
+    d.open = true;
+    const items = [...d.querySelectorAll(':scope > :not(summary) :is(a[href], button):not([disabled])')].filter((el) => el.getClientRects().length);
+    const i = wasOpen ? items.indexOf(document.activeElement) : -1;
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : i < 0 ? (e.key === 'ArrowUp' ? items.length - 1 : 0) : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    items[next]?.focus();
 });
 
 // طباعة صفحة في إطار مخفي بدل فتح تبويب: الصفحة تطبع نفسها عند التحميل (autoprint). للطباعة الصامتة بلا نافذة الطباعة
