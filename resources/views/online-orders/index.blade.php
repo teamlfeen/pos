@@ -58,7 +58,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ request('q') ? __('لا توجد طلبات تطابق البحث.') : __('لا توجد طلبات في هذا التبويب.') }}@if ($stores->isEmpty()) @can('settings')<a href="{{ route('online-stores.index') }}" class="underline">{{ __('أنشئ متجر الفرع') }}</a> {{ __('وشارك رابطه مع عملائك.') }}@endcan @endif</td></tr>
+                <x-empty-row cols="7">{{ __('لا توجد طلبات في هذا التبويب') }}<x-slot:action>@if ($stores->isEmpty()) @can('settings')<a href="{{ route('online-stores.index') }}" class="btn btn-primary">{{ __('أنشئ متجر الفرع') }}</a>@endcan @endif</x-slot:action></x-empty-row>
             @endforelse
             </tbody>
         </table>

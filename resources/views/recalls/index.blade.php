@@ -30,7 +30,7 @@
                     <td class="text-center"><span @class(['badge whitespace-nowrap', 'badge-warn' => $r->isOpen(), 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' => ! $r->isOpen()])>{{ $r->isOpen() ? __('مفتوح') : __('مغلق') }}</span>@if ($r->isOpen() && $r->block_sales)<div class="mt-1 text-[11px] text-rose-600 dark:text-rose-400">{{ __('البيع موقوف') }}</div>@endif</td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ __('لا توجد استدعاءات.') }}@if ($canEdit) {{ __('أنشئ استدعاءً عندما يبلّغك المورد أو الوكيل بعيب في صنف.') }}@endif</td></tr>
+                <x-empty-row cols="7">{{ __('لا توجد استدعاءات.') }}@if ($canEdit) {{ __('أنشئ استدعاءً عندما يبلّغك المورد أو الوكيل بعيب في صنف.') }}@endif</x-empty-row>
             @endforelse
             </tbody>
         </table>

@@ -147,7 +147,7 @@
                         @forelse ($q->invoices as $inv)
                             <tr><td dir="ltr" class="text-start"><a href="{{ route('invoices.show', $inv) }}" class="font-medium hover:underline">{{ $inv->number }}</a></td><td class="tabular-nums text-slate-500" dir="ltr">{{ $inv->issued_at?->timezone($tz)->format('Y-m-d H:i') }}</td><td class="text-end tabular-nums">{{ $f($inv->total) }}</td></tr>
                         @empty
-                            <tr><td colspan="3" class="py-6 text-center text-slate-500">{{ __('لم تصدر فواتير من هذا الأمر بعد.') }}</td></tr>
+                            <x-empty-row cols="3">{{ __('لم تصدر فواتير من هذا الأمر بعد.') }}</x-empty-row>
                         @endforelse
                         </tbody>
                     </table>

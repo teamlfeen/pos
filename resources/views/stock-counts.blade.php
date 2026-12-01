@@ -34,7 +34,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="10" class="py-6 text-center text-slate-500">{{ __('لا توجد جلسات جرد في الفترة.') }}</td></tr>
+                <x-empty-row cols="10">{{ __('لا توجد جلسات جرد في الفترة.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

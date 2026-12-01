@@ -112,7 +112,7 @@
                         <td class="text-end tabular-nums">{{ number_format((float) $t->value, 2) }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="py-6 text-center text-slate-500">{{ __('لا توجد حركات نقاط بعد.') }}</td></tr>
+                    <x-empty-row cols="6">{{ __('لا توجد حركات نقاط بعد.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>

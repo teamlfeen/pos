@@ -52,7 +52,7 @@
                     <td class="whitespace-nowrap text-sm"><a href="{{ route('gift-cards.print', $c) }}" target="_blank" class="act" title="{{ __('طباعة') }}" aria-label="{{ __('طباعة') }}"><x-icon name="print" class="size-4" /></a></td>
                 </tr>
             @empty
-                <tr><td colspan="9" class="py-10 text-center text-slate-500">{{ request('q') ? __('لا توجد بطاقات تطابق البحث.') : __('لا توجد بطاقات.') }}</td></tr>
+                <x-empty-row cols="9">{{ request('q') ? __('لا توجد بطاقات تطابق البحث.') : __('لا توجد بطاقات.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

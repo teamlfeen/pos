@@ -46,7 +46,7 @@
                             @if ($r->transfer)<div class="text-xs text-slate-500" dir="ltr">{{ $r->transfer->number }}</div>@endif</td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ $tab !== 'all' ? __('لا توجد طلبات هنا.') : __('لا توجد طلبات.') }} {{ __('اطلب أصنافًا لفرعك من مستودع أو فرع آخر (من هنا أو من التطبيق)، ليصرفها أمين المخزون هناك بتحويل.') }}</td></tr>
+                    <x-empty-row cols="7">{{ $tab !== 'all' ? __('لا توجد طلبات هنا.') : __('لا توجد طلبات.') }} {{ __('اطلب أصنافًا لفرعك من مستودع أو فرع آخر (من هنا أو من التطبيق)، ليصرفها أمين المخزون هناك بتحويل.') }}</x-empty-row>
                 @endforelse
             </tbody>
         </table>

@@ -34,7 +34,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="py-10 text-center text-slate-500">{{ __('لا توجد حقول إضافية :for — أضف أول حقل.', ['for' => CustomField::ENTITIES[$entity] === 'الأصناف' ? __('للأصناف') : __('لـ:entity', ['entity' => __(CustomField::ENTITIES[$entity])])]) }}</td></tr>
+                <x-empty-row cols="8">{{ __('لا توجد حقول إضافية :for — أضف أول حقل.', ['for' => CustomField::ENTITIES[$entity] === 'الأصناف' ? __('للأصناف') : __('لـ:entity', ['entity' => __(CustomField::ENTITIES[$entity])])]) }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

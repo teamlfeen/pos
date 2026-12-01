@@ -81,7 +81,7 @@ class BranchesTableTest extends TestCase
         $this->get(route('branches.index', ['status' => 'inactive']))->assertOk()
             ->assertSee('data-branch-row="'.$this->north->id.'"', false)->assertDontSee('data-branch-row="'.$this->main->id.'"', false);
         $this->get(route('branches.index', ['activity' => $this->main->activity_id, 'q' => 'لا يوجد فرع بهذا']))->assertOk()
-            ->assertSee('لا توجد فروع تطابق الفلتر.');
+            ->assertSee('data-empty="filtered"', false)->assertSee('مسح الفلاتر');
     }
 
     public function test_sort_by_columns(): void

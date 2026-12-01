@@ -65,7 +65,7 @@
                         @endforeach
                     </tr>
                 @empty
-                    <tr><td colspan="{{ count($columns) }}" class="py-10 text-center text-slate-500">{{ __('لا توجد بيانات مطابقة لخيارات التصفية.') }}</td></tr>
+                    <x-empty-row :cols="count($columns)">{{ __('لا توجد بيانات مطابقة لخيارات التصفية.') }}</x-empty-row>
                 @endforelse
             </tbody>
             @if ($totals)

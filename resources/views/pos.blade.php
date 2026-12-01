@@ -72,7 +72,7 @@
                         <thead><tr><th class="w-6">#</th><th class="min-w-44">{{ __('الصنف') }}</th><th class="w-28">{{ __('الوحدة') }}</th><th class="w-20 text-end">{{ __('السعر') }}</th><th class="w-28 text-center">{{ __('الكمية') }}</th><th class="w-20">{{ __('الخصم') }}</th><th class="w-24 text-end">{{ __('الإجمالي') }}</th><th class="w-6"></th></tr></thead>
                         <tbody id="cart"></tbody>
                     </table>
-                    <div id="empty" class="py-16 text-center text-sm text-slate-500">{{ __('الفاتورة فارغة — امسح الباركود أو ابحث عن صنف للبدء') }}</div>
+                    <x-empty id="empty" icon="receipt" :filtered="false" class="!py-16" :hint="__('امسح الباركود أو ابحث عن صنف لبدء الفاتورة.')">{{ __('الفاتورة فارغة') }}<x-slot:action><span class="pos-keys-only flex flex-wrap max-md:!hidden justify-center gap-x-3 gap-y-1 text-xs text-slate-500"><span><kbd class="kbd">F2</kbd> {{ __('البحث') }}</span><span><kbd class="kbd">F4</kbd> {{ __('الدفع') }}</span></span></x-slot:action></x-empty>
                 </div>
             </div>
         </section>

@@ -115,7 +115,7 @@
                         <td class="text-end font-semibold tabular-nums">{{ $f($r['balance']) }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $multiBranch ? 7 : 6 }}" class="py-6 text-center text-slate-500">{{ __('لا توجد حركات.') }}</td></tr>
+                    <x-empty-row :cols="$multiBranch ? 7 : 6">{{ __('لا توجد حركات.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>
@@ -173,7 +173,7 @@
                             <td class="whitespace-nowrap"><span class="{{ \App\Models\Quotation::TONES[$st] }}">{{ __(\App\Models\Quotation::STATUSES[$st]) }}</span></td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="py-6 text-center text-slate-500">{{ __('لا توجد عروض أسعار لهذا العميل.') }} <a href="{{ route('quotations.create', ['party' => $party->id]) }}" class="underline">{{ __('أنشئ عرض سعر') }}</a>.</td></tr>
+                        <x-empty-row cols="4">{{ __('لا توجد عروض أسعار لهذا العميل.') }} <a href="{{ route('quotations.create', ['party' => $party->id]) }}" class="underline">{{ __('أنشئ عرض سعر') }}</a>.</x-empty-row>
                     @endforelse
                     </tbody>
                 </table>

@@ -178,7 +178,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-6 text-center text-slate-500">{{ __('لا توجد فواتير معلّقة أو مرفوضة.') }}</td></tr>
+                <x-empty-row cols="7">{{ __('لا توجد فواتير معلّقة أو مرفوضة.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

@@ -91,7 +91,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="11" class="py-8 text-center text-sm text-slate-500">{{ $filtered ? __('لا توجد فروع تطابق الفلتر.') : __('لا توجد فروع بعد.') }}</td></tr>
+                        <x-empty-row cols="11" compact>{{ $filtered ? __('لا توجد فروع تطابق الفلتر.') : __('لا توجد فروع بعد.') }}</x-empty-row>
                     @endforelse
                 </tbody>
             </table>

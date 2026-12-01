@@ -37,7 +37,7 @@
                     <td class="text-end tabular-nums">@if ($r->available === null)<span class="text-slate-400">—</span>@elseif ($r->available > 0)<span class="badge badge-good">{{ $q($r->available) }}</span>@else<span class="badge badge-bad">{{ __('نافد') }}</span>@endif</td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="py-10 text-center text-slate-500">{{ __('لا توجد طلبات تنبيه بعد. حين ينفد صنف يظهر لعملاء المتجر زر «نبّهني عند التوفر».') }}</td></tr>
+                <x-empty-row cols="6">{{ __('لا توجد طلبات تنبيه بعد. حين ينفد صنف يظهر لعملاء المتجر زر «نبّهني عند التوفر».') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

@@ -71,7 +71,7 @@
                         <td class="whitespace-nowrap">@if ($d = $duty[$e->id] ?? null)<span class="badge {{ $d['badge'] }}" @if ($d['note']) title="{{ $d['note'] }}" @endif>{{ $d['label'] }}</span>@else<span class="text-slate-400">—</span>@endif</td>
                     </tr>
                 @empty
-                    <tr><td colspan="12" class="py-10 text-center text-slate-500">{{ __('لا يوجد موظفون مطابقون للبحث.') }}</td></tr>
+                    <x-empty-row cols="12">{{ __('لا يوجد موظفون مطابقون للبحث.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>

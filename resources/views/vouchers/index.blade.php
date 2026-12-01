@@ -75,7 +75,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-8 text-center text-slate-500">{{ __('لا توجد سندات في هذه الفترة.') }}</td></tr>
+                <x-empty-row cols="7">{{ __('لا توجد سندات في هذه الفترة.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

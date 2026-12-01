@@ -43,7 +43,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="10" class="py-8 text-center text-slate-500">{{ $status === 'open' ? __('لا يوجد عربون قائم.') : __('لا يوجد عربون.') }}</td></tr>
+                <x-empty-row cols="10">{{ $status === 'open' ? __('لا يوجد عربون قائم.') : __('لا يوجد عربون.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

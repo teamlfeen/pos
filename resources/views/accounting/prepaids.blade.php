@@ -41,7 +41,7 @@
                     <td><span class="{{ PrepaidExpense::TONES[$p->status] }}">{{ __(PrepaidExpense::STATUSES[$p->status]) }}</span></td>
                 </tr>
             @empty
-                <tr><td colspan="10" class="py-8 text-center text-slate-500">{{ __('لا توجد مصروفات مقدمة.') }}</td></tr>
+                <x-empty-row cols="10">{{ __('لا توجد مصروفات مقدمة.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

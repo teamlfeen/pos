@@ -31,7 +31,7 @@
                     <td class="text-end"><a href="{{ route('digital.product', $p) }}" class="text-sm font-medium text-brand-600 hover:underline">{{ $p->digital_kind === 'codes' ? __('الرموز') : ($p->digital_kind === 'file' ? __('الملف') : __('التسليمات')) }}</a></td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ __('لا توجد منتجات رقمية — أضف صنفًا نوعه «منتج رقمي» من الأصناف.') }}</td></tr>
+                <x-empty-row cols="7">{{ __('لا توجد منتجات رقمية — أضف صنفًا نوعه «منتج رقمي» من الأصناف.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>
@@ -51,7 +51,7 @@
                     <td><span class="badge whitespace-nowrap">{{ $d->statusLabel() }}</span></td>
                 </tr>
             @empty
-                <tr><td colspan="5" class="py-8 text-center text-slate-500">{{ __('لا توجد تسليمات بعد.') }}</td></tr>
+                <x-empty-row cols="5">{{ __('لا توجد تسليمات بعد.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

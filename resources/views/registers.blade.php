@@ -91,7 +91,7 @@
                             </tr>
                         @endif
                     @empty
-                        <tr><td colspan="9" class="py-6 text-center text-slate-500">{{ __('لا توجد أجهزة.') }}</td></tr>
+                        <x-empty-row cols="9">{{ __('لا توجد أجهزة.') }}</x-empty-row>
                     @endforelse
                     </tbody>
                 </table>

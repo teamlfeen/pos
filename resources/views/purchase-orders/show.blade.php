@@ -129,7 +129,7 @@
                             <td><span class="badge">{{ __(['paid' => 'مدفوع', 'partial' => 'جزئي', 'unpaid' => 'آجل'][$p->payment_status] ?? $p->payment_status) }}</span>@if ($p->advance_applied > 0)<div class="mt-0.5 text-xs text-slate-500">{{ __('منها دفعة مقدمة') }} {{ $f($p->advance_applied) }}</div>@endif</td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="py-6 text-center text-sm text-slate-500">{{ __('لم يُستلم شيء بعد. عند وصول البضاعة اضغط «استلام بضاعة» — يمكنك الاستلام على دفعات.') }}</td></tr>
+                        <x-empty-row cols="6" compact>{{ __('لم يُستلم شيء بعد. عند وصول البضاعة اضغط «استلام بضاعة» — يمكنك الاستلام على دفعات.') }}</x-empty-row>
                     @endforelse
                 </tbody>
             </table>

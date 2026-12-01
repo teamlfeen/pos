@@ -83,7 +83,7 @@
                             <td class="text-end font-semibold">{{ Money::show($e->total) }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="py-6 text-center text-slate-500">{{ __('لا توجد قيود بعد.') }}</td></tr>
+                        <x-empty-row cols="4">{{ __('لا توجد قيود بعد.') }}</x-empty-row>
                     @endforelse
                     </tbody>
                 </table>

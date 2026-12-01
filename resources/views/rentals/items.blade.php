@@ -34,7 +34,7 @@
                         <td class="text-end"><button type="button" class="btn btn-ghost" onclick='rentItemEdit(@json($edit), "{{ route('rentals.items.update', $i) }}")'>{{ __('تعديل') }}</button></td>
                     </tr>
                 @empty
-                    <tr><td colspan="8" class="py-10 text-center text-slate-500">{{ __('لا توجد معدات بعد.') }} <button type="button" class="font-semibold underline" onclick="rentItemNew()">{{ __('أضف أول معدة') }}</button></td></tr>
+                    <x-empty-row cols="8">{{ __('لا توجد معدات بعد.') }} <button type="button" class="font-semibold underline" onclick="rentItemNew()">{{ __('أضف أول معدة') }}</button></x-empty-row>
                 @endforelse
                 </tbody>
             </table>

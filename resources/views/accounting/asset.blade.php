@@ -33,7 +33,7 @@
                         <td class="whitespace-nowrap text-xs">{{ $r['posted'] ? __('مرحّل ✓') : __('متوقع') }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="py-6 text-center text-slate-500">{{ __('لا يوجد إهلاك (الأصل مُهلك بالكامل أو قيمته تساوي قيمة الخردة).') }}</td></tr>
+                    <x-empty-row cols="5">{{ __('لا يوجد إهلاك (الأصل مُهلك بالكامل أو قيمته تساوي قيمة الخردة).') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>

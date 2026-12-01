@@ -45,7 +45,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="py-6 text-center text-slate-500">{{ __('لا توجد طلبات.') }}</td></tr>
+                    <x-empty-row cols="7">{{ __('لا توجد طلبات.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>

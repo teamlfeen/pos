@@ -136,7 +136,7 @@
             @forelse ($store->branches as $b)
                 <tr><td dir="ltr" class="text-end">{{ $b->code }}</td><td>{{ $b->name }}</td><td dir="ltr" class="text-end">{{ $b->phone ?? '—' }}</td></tr>
             @empty
-                <tr><td colspan="3" class="py-6 text-center text-slate-500">لا توجد فروع.</td></tr>
+                <x-empty-row cols="3">لا توجد فروع.</x-empty-row>
             @endforelse
             </tbody>
         </table>
@@ -158,7 +158,7 @@
                     <td>{{ $p->recorder?->name ?? ($p->online_payment_id ? 'الدفع الإلكتروني' : '—') }}</td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-6 text-center text-slate-500">لا توجد مدفوعات.</td></tr>
+                <x-empty-row cols="7">لا توجد مدفوعات.</x-empty-row>
             @endforelse
             </tbody>
         </table>
@@ -192,7 +192,7 @@
                     <td dir="ltr" class="text-end font-mono text-xs">{{ $o->merchant_reference }}</td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-6 text-center text-slate-500">لا توجد مدفوعات إلكترونية.</td></tr>
+                <x-empty-row cols="7">لا توجد مدفوعات إلكترونية.</x-empty-row>
             @endforelse
             </tbody>
         </table>

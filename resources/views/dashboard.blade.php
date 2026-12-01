@@ -259,7 +259,7 @@
                         <td @class(['whitespace-nowrap text-end font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $m->direction === 'in', 'text-rose-600 dark:text-rose-400' => $m->direction === 'out'])>{{ $m->direction === 'in' ? '+' : '−' }}{{ $f($m->amount) }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="py-6 text-center text-slate-500">{{ __('لا توجد حركات.') }}</td></tr>
+                    <x-empty-row cols="6">{{ __('لا توجد حركات.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>

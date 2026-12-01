@@ -113,7 +113,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="{{ $customer ? 11 : 10 }}" class="py-6 text-center text-slate-500">{{ $q ? __('لا توجد نتائج لبحثك.') : ($customer ? __('لا يوجد عملاء بعد.') : __('لا يوجد موردون بعد.')) }}</td></tr>
+                <x-empty-row :cols="$customer ? 11 : 10" :icon="$customer ? 'users' : 'truck'" :hint="$customer ? __('أضف عملاءك أو استوردهم، أو سجّلهم أثناء البيع.') : __('أضف مورديك لتسجيل المشتريات وأوامر الشراء.')">{{ $customer ? __('لا يوجد عملاء بعد') : __('لا يوجد موردون بعد') }}<x-slot:action><button type="button" class="btn btn-primary" onclick='openForm("{{ $dlg }}")'>+ {{ $customer ? __('عميل') : __('مورد') }}</button></x-slot:action></x-empty-row>
             @endforelse
             </tbody>
         </table>

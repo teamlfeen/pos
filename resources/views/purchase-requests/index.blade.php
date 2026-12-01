@@ -49,7 +49,7 @@
                             <td><span class="badge {{ PR::TONES[$r->status] }} whitespace-nowrap">{{ __(PR::STATUSES[$r->status]) }}</span>@if ($r->purchaseOrder)<div class="text-xs"><a href="{{ route('purchase-orders.show', $r->purchaseOrder) }}" class="text-slate-500 hover:underline" dir="ltr">{{ $r->purchaseOrder->number }}</a></div>@endif</td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ $tab !== 'all' ? __('لا توجد طلبات هنا.') : __('لا توجد طلبات.') }} {{ __('يطلب الموظف الأصناف التي يحتاجها فرعه (من هنا أو من التطبيق)، ويعتمدها مسؤول المشتريات ويحوّلها إلى أمر شراء للمورد.') }}</td></tr>
+                        <x-empty-row cols="7">{{ $tab !== 'all' ? __('لا توجد طلبات هنا.') : __('لا توجد طلبات.') }} {{ __('يطلب الموظف الأصناف التي يحتاجها فرعه (من هنا أو من التطبيق)، ويعتمدها مسؤول المشتريات ويحوّلها إلى أمر شراء للمورد.') }}</x-empty-row>
                     @endforelse
                 </tbody>
             </table>

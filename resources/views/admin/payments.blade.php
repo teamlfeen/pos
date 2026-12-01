@@ -37,7 +37,7 @@
                     <td dir="ltr" class="text-end font-mono text-xs">{{ $o->merchant_reference }}</td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="py-8 text-center text-slate-500">لا توجد مدفوعات.</td></tr>
+                <x-empty-row cols="8">لا توجد مدفوعات.</x-empty-row>
             @endforelse
             </tbody>
         </table>

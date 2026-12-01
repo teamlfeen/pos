@@ -60,6 +60,17 @@
     .table { @apply w-full text-sm; }
     .table th { @apply whitespace-nowrap border-b border-slate-200 bg-slate-50 px-3 py-2.5 text-start text-xs font-semibold text-slate-500 first:rounded-s-lg last:rounded-e-lg dark:bg-slate-800/50 dark:border-slate-800 dark:text-slate-400; }
     .table td { @apply border-b border-slate-100 px-3 py-2 dark:border-slate-800/60; }
+    /* الحالة الفارغة الموحّدة (x-empty / x-empty-row) وزر «الأعمدة» داخل رأس الجدول */
+    .empty-state { @apply flex flex-col items-center gap-1.5 px-4 text-center; }
+    .empty-state-icon { @apply mb-1.5 grid size-14 place-items-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400; }
+    .empty-state-title { @apply text-sm font-semibold text-slate-800 dark:text-slate-100; }
+    .empty-state-hint { @apply max-w-sm text-xs leading-relaxed text-slate-500 dark:text-slate-400; }
+    .table .empty-row td, .table .empty-row:hover td { @apply border-b-0 bg-transparent; }
+    /* الجدول الأعرض من الشاشة: الحالة الفارغة تبقى في الجزء الظاهر (عرضها من --empty-w الذي يكتبه app.js) */
+    .empty-row .empty-state { position: sticky; inset-inline-start: 0; width: var(--empty-w, auto); }
+    .cols-btn { @apply inline-grid size-7 cursor-pointer list-none place-items-center rounded-lg text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-brand-500 dark:hover:bg-slate-700 dark:hover:text-slate-100; }
+    .cols-btn::-webkit-details-marker { display: none; }
+    .cols-btn[data-on] { @apply text-brand-600; }
     /* إجراء صف في جدول: زر أيقوني دائري (النص في title وaria-label) */
     .act { @apply inline-grid size-8 place-items-center rounded-full border border-slate-200 text-slate-500 transition hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:text-slate-400 dark:hover:border-slate-500 dark:hover:bg-slate-800 dark:hover:text-white; }
     .act + .act, form:has(> .act) + .act, .act + form:has(> .act) { @apply ms-1; }

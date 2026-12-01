@@ -34,7 +34,7 @@
                     <td class="whitespace-nowrap text-end"><a href="{{ route('invoices.print', $inv) }}" target="_blank" class="act" title="{{ __('طباعة') }}" aria-label="{{ __('طباعة') }}"><x-icon name="print" class="size-4" /></a></td>
                 </tr>
             @empty
-                <tr><td colspan="10" class="py-6 text-center text-slate-500">{{ __('لا توجد فواتير.') }}</td></tr>
+                <x-empty-row cols="10">{{ __('لا توجد فواتير بعد') }}<x-slot:action>@can('sell')<a href="{{ route('pos') }}" class="btn btn-primary">{{ __('فتح نقطة البيع') }}</a>@endcan</x-slot:action></x-empty-row>
             @endforelse
             </tbody>
         </table>

@@ -49,7 +49,7 @@
                             <td class="whitespace-nowrap"><span class="badge {{ $st }}">{{ $sl }}</span>@if ($e->payout) <a class="text-xs underline" href="{{ route('online-stores.wallet.payout', $e->payout) }}">{{ $e->payout->number }}</a>@elseif ($e->state() === 'pending' && $e->available_at)<div class="text-xs text-slate-500">{{ __('متاح في :d', ['d' => $e->available_at->tz($tz)->format('Y-m-d')]) }}</div>@elseif ($e->state() === 'pending')<div class="text-xs text-slate-500">{{ __('حتى يكتمل الطلب') }}</div>@endif</td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="py-8 text-center text-sm text-slate-500">{{ __('لا توجد حركات بعد. تظهر هنا مدفوعات العملاء بالبطاقات البنكية أو بالتقسيط عبر حساب المنصة.') }}</td></tr>
+                        <x-empty-row cols="5" compact>{{ __('لا توجد حركات بعد. تظهر هنا مدفوعات العملاء بالبطاقات البنكية أو بالتقسيط عبر حساب المنصة.') }}</x-empty-row>
                     @endforelse
                 </tbody>
             </table>
@@ -71,7 +71,7 @@
                             <td class="whitespace-nowrap text-end text-sm"><a class="underline" href="{{ route('online-stores.wallet.payout', $p) }}">{{ __('الكشف') }}</a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="py-8 text-center text-sm text-slate-500">{{ __('لا توجد تسويات بعد.') }}</td></tr>
+                        <x-empty-row cols="7" compact>{{ __('لا توجد تسويات بعد.') }}</x-empty-row>
                     @endforelse
                 </tbody>
             </table>

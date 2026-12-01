@@ -104,7 +104,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="8" class="py-8 text-center text-sm text-slate-500">لا توجد تسويات بعد. تُنشأ كل {{ $days[(int) $settings['payout_weekday']] }} للمنشآت التي لها رصيد متاح وحساب استلام.</td></tr>
+                    <x-empty-row cols="8" compact>لا توجد تسويات بعد. تُنشأ كل {{ $days[(int) $settings['payout_weekday']] }} للمنشآت التي لها رصيد متاح وحساب استلام.</x-empty-row>
                 @endforelse
                 </tbody>
             </table>
@@ -124,7 +124,7 @@
                         <td class="text-sm">@if ($w['account']){{ $w['account']->name }} <bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $w['account']->iban }}</bdi>@else<span class="badge badge-warn">لم يحدده</span>@endif</td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="py-8 text-center text-sm text-slate-500">لا توجد مدفوعات عبر حساب المنصة بعد.</td></tr>
+                    <x-empty-row cols="5" compact>لا توجد مدفوعات عبر حساب المنصة بعد.</x-empty-row>
                 @endforelse
                 </tbody>
             </table>
@@ -147,7 +147,7 @@
                         <td><bdi dir="ltr" class="font-mono text-xs">{{ $o->merchant_reference }}</bdi></td>
                     </tr>
                 @empty
-                    <tr><td colspan="9" class="py-8 text-center text-sm text-slate-500">لا توجد مدفوعات من المتاجر بعد.</td></tr>
+                    <x-empty-row cols="9" compact>لا توجد مدفوعات من المتاجر بعد.</x-empty-row>
                 @endforelse
                 </tbody>
             </table>

@@ -81,7 +81,7 @@
                             <td class="text-end tabular-nums">{{ $qty($p->stock_qty) }}@if ($p->cover_months !== null)<div class="text-xs text-slate-500">{{ __('يكفي :n شهر', ['n' => $qty($p->cover_months)]) }}</div>@endif</td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="py-10 text-center text-slate-500">{{ __('لا توجد مبيعات للتحليل.') }}@if ($canImport) {{ __('استورد سجل المبيعات السابق لتظهر الموسمية من اليوم الأول.') }}@endif</td></tr>
+                        <x-empty-row cols="6">{{ __('لا توجد مبيعات للتحليل.') }}@if ($canImport) {{ __('استورد سجل المبيعات السابق لتظهر الموسمية من اليوم الأول.') }}@endif</x-empty-row>
                     @endforelse
                     </tbody>
                 </table>

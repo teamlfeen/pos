@@ -776,7 +776,7 @@ const secTabs = (dlg) => {
 const bootSecTabs = () => document.querySelectorAll('dialog[data-sec-tabs]').forEach(secTabs);
 document.readyState === 'loading' ? addEventListener('DOMContentLoaded', bootSecTabs) : bootSecTabs();
 
-// تخصيص أعمدة القوائم: <table data-cols="مفتاح"> يضيف زر «الأعمدة» (في [data-cols-slot="مفتاح"] لو موجود، وإلا فوق الجدول)
+// تخصيص أعمدة القوائم: <table data-cols="مفتاح"> يضيف زر «الأعمدة» (في [data-cols-slot="مفتاح"] لو موجود، وإلا أيقونة في آخر خلية من رأس الجدول)
 // يخفي/يظهر الأعمدة بعناوينها، والاختيار ينحفظ على حساب المستخدم (window.TABLE_COLS من الخادم). أول عمود ثابت، و th[data-col-fixed] ما يتخفى.
 // كل جداول القوائم (5 أعمدة فأكثر) تحصل على الزر تلقائيًا بمفتاح اسم المسار؛ data-cols="off" يستثني جدولًا
 const autoCols = () => {
@@ -800,11 +800,20 @@ const colTables = () => (autoCols(), document.querySelectorAll('table[data-cols]
     const hidden = new Set((saved || defaults).filter((l) => labels.includes(l)));
     const style = document.createElement('style');
     document.head.append(style);
+    // الزر أيقونة صغيرة في آخر خلية ظاهرة من رأس الجدول، أو زر بنص داخل شريط أدوات الصفحة ([data-cols-slot]) حين يوجد
+    const slot = document.querySelector(`[data-cols-slot="${key}"]`);
+    const icon = '<svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 4h16v16H4zM10 4v16M15 4v16"/></svg>';
     const box = document.createElement('details');
-    box.className = 'relative print:hidden';
-    box.innerHTML = '<summary class="btn btn-ghost cursor-pointer list-none select-none"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" d="M9 4v16M15 4v16M4 4h16v16H4z"/></svg>' + __('الأعمدة') + '<span data-n class="tab-count hidden"></span></summary>'
-        + '<div class="absolute end-0 z-30 mt-1 max-h-80 w-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"><div data-list></div>'
+    box.className = slot ? 'relative print:hidden' : 'cols-head float-end -my-1 ms-2 print:hidden';
+    box.dataset.colsMenu = key;
+    box.innerHTML = (slot
+        ? '<summary class="btn btn-ghost cursor-pointer list-none select-none">' + icon + __('الأعمدة') + '<span data-n class="tab-count hidden"></span></summary>'
+        : '<summary class="cols-btn" role="button"><span data-n class="hidden"></span>' + icon + '</summary>')
+        + '<div data-menu class="fixed z-50 max-h-80 w-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 text-start text-sm font-normal text-slate-700 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"><p class="px-2 pb-1 pt-0.5 text-xs font-semibold text-slate-500">' + __('الأعمدة الظاهرة') + '</p><div data-list></div>'
         + '<button type="button" data-reset class="mt-1 w-full rounded-lg px-2 py-1.5 text-start text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">' + __('الأعمدة الافتراضية') + '</button></div>';
+    const summary = box.querySelector('summary'), menu = box.querySelector('[data-menu]');
+    summary.setAttribute('aria-label', __('الأعمدة'));
+    summary.title = __('الأعمدة');
     const list = box.querySelector('[data-list]'), n = box.querySelector('[data-n]');
     const checks = [];
     let timer;
@@ -816,12 +825,21 @@ const colTables = () => (autoCols(), document.querySelectorAll('table[data-cols]
             body: JSON.stringify({ table: key, hidden: [...hidden], custom: hidden.size !== defaults.length || defaults.some((l) => !hidden.has(l)) }),
         }).then(() => { (window.TABLE_COLS ||= {})[key] = [...hidden]; }), 400);
     };
+    // في الرأس: الزر يسكن آخر عمود ظاهر (لو أخفى المستخدم العمود الأخير ينتقل إلى ما قبله)
+    const dock = () => {
+        if (slot) return;
+        const last = heads.filter((th, i) => !hidden.has(labels[i])).pop();
+        if (last && box.parentElement !== last) last.append(box);
+    };
     const apply = () => {
         style.textContent = labels.map((l, i) => (hidden.has(l) ? `table[data-cols="${key}"] tr > :nth-child(${i + 1}){display:none}` : '')).join('');
         n.textContent = hidden.size ? __f(':count مخفي', { count: hidden.size }) : '';
-        n.classList.toggle('hidden', !hidden.size);
+        n.classList.toggle('hidden', !hidden.size || !slot);
+        summary.toggleAttribute('data-on', !!hidden.size);
+        if (!slot) summary.title = __('الأعمدة') + (hidden.size ? ' · ' + n.textContent : '');
         checks.forEach(([cb, l]) => (cb.checked = !hidden.has(l)));
-        place(); // عرض الزر يتغير مع عدد المخفي
+        dock();
+        place();
     };
     labels.forEach((l, i) => {
         if (i === 0 || !l || heads[i].hasAttribute('data-col-fixed') || labels.indexOf(l) !== i) return;
@@ -837,29 +855,37 @@ const colTables = () => (autoCols(), document.querySelectorAll('table[data-cols]
     if (!checks.length) return;
     box.querySelector('[data-reset]').addEventListener('click', () => { hidden.clear(); defaults.forEach((l) => hidden.add(l)); apply(); save(); });
     document.addEventListener('click', (e) => { if (box.open && !box.contains(e.target)) box.open = false; });
-    // القائمة تفتح لجهة فيها مساحة (ما تطلع برا الشاشة على الجوال)
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape' && box.open) { e.stopPropagation(); box.open = false; summary.focus(); } });
+    // القائمة ثابتة الموضع (fixed) تحت الزر، فلا يقصّها التمرير الأفقي للجدول، وتفتح لجهة فيها مساحة
     const place = () => {
-        const menu = box.lastElementChild;
-        menu.style.insetInlineStart = menu.style.insetInlineEnd = '';
-        const r = menu.getBoundingClientRect(); // المحتوى المقفول له مقاس برضه (content-visibility)، فنضبطه من البداية
-        if (r.left < 8 || r.right > innerWidth - 8) { menu.style.insetInlineEnd = 'auto'; menu.style.insetInlineStart = '0'; }
+        if (!box.open) return;
+        const b = summary.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
+        const rtl = getComputedStyle(box).direction === 'rtl';
+        let left = rtl ? b.left : b.right - w;
+        left = Math.max(8, Math.min(left, innerWidth - w - 8));
+        const below = b.bottom + 4 + h <= innerHeight - 8 || b.top < h + 12;
+        menu.style.left = left + 'px';
+        menu.style.top = (below ? b.bottom + 4 : b.top - h - 4) + 'px';
     };
-    box.addEventListener('toggle', place);
+    box.addEventListener('toggle', () => { place(); if (box.open) menu.querySelector('input')?.focus({ preventScroll: true }); });
     addEventListener('resize', place);
-    const slot = document.querySelector(`[data-cols-slot="${key}"]`);
+    addEventListener('scroll', (e) => { if (box.open && !menu.contains(e.target)) place(); }, true);
     if (slot) slot.append(box);
-    else {
-        const bar = document.createElement('div');
-        bar.className = 'mb-2 flex justify-end print:hidden';
-        bar.append(box);
-        // البطاقة داخل شبكة أو صف: الزر داخلها (وإلا صار خانة في الشبكة ودفع ما بعده)
-        const card = table.closest('.card');
-        if (card && /grid|flex/.test(getComputedStyle(card.parentElement).display)) card.prepend(bar);
-        else (card || table).before(bar);
-    }
     apply();
 }));
 document.readyState === 'loading' ? addEventListener('DOMContentLoaded', colTables) : colTables();
+
+// الحالة الفارغة داخل جدول يتمرر أفقيًا: عرضها = عرض الجزء الظاهر من الجدول، فلا تتوسط عرض الجدول كله وتنقص على الجوال
+const fitEmpty = () => document.querySelectorAll('.empty-row .empty-state').forEach((el) => {
+    const td = el.parentElement;
+    let box = td.closest('table').parentElement;
+    while (box && box !== document.body && box.scrollWidth <= box.clientWidth + 1) box = box.parentElement;
+    const visible = box && box !== document.body ? box.clientWidth : innerWidth;
+    const pad = parseFloat(getComputedStyle(td).paddingInlineStart) + parseFloat(getComputedStyle(td).paddingInlineEnd);
+    el.style.setProperty('--empty-w', Math.max(0, Math.min(td.clientWidth, visible) - pad) + 'px');
+});
+document.readyState === 'loading' ? addEventListener('DOMContentLoaded', fitEmpty) : fitEmpty();
+addEventListener('resize', fitEmpty);
 
 // القوائم المنسدلة (<details data-dropdown>): تُغلق بالضغط خارجها أو بـ Esc، وفتح واحدة يغلق الأخرى
 document.addEventListener('click', (e) => {

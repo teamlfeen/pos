@@ -38,7 +38,7 @@
                     <td><bdi>{{ $fmt($e->created_at) }}</bdi></td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="py-8 text-center text-slate-500">لا توجد متاجر مطابقة.</td></tr>
+                <x-empty-row cols="8">لا توجد متاجر مطابقة.</x-empty-row>
             @endforelse
             </tbody>
         </table>

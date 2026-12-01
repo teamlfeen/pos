@@ -60,7 +60,7 @@
                         <td class="whitespace-nowrap text-end">@can('stock')<button type="button" class="me-3 text-sm text-slate-500 hover:text-brand-600" data-reveal="{{ route('digital.reveal', $c->id) }}">{{ __('إظهار والسجل') }}</button>@if ($c->status === 'available')<button type="button" class="text-sm text-rose-600 hover:underline" onclick="act('dlg-void', '{{ route('digital.void', $c->id) }}')">{{ __('إلغاء') }}</button>@endif @endcan</td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ $n('available') + $n('sold') + $n('void') + $n('reserved') ? __('لا توجد رموز بهذه الحالة.') : __('لا توجد رموز بعد — استوردها بلصقها أو من ملف CSV.') }}</td></tr>
+                    <x-empty-row cols="7">{{ $n('available') + $n('sold') + $n('void') + $n('reserved') ? __('لا توجد رموز بهذه الحالة.') : __('لا توجد رموز بعد — استوردها بلصقها أو من ملف CSV.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>
@@ -90,7 +90,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="py-8 text-center text-slate-500">{{ __('لا توجد تسليمات بعد.') }}</td></tr>
+                <x-empty-row cols="6">{{ __('لا توجد تسليمات بعد.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

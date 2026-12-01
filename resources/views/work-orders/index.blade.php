@@ -38,7 +38,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="py-10 text-center text-slate-500">{{ __('لا توجد أوامر شغل.') }} <button type="button" class="font-semibold underline" onclick="openForm('dlg-wo')">{{ __('أنشئ أول أمر') }}</button></td></tr>
+                    <x-empty-row cols="6">{{ __('لا توجد أوامر شغل.') }} <button type="button" class="font-semibold underline" onclick="openForm('dlg-wo')">{{ __('أنشئ أول أمر') }}</button></x-empty-row>
                 @endforelse
                 </tbody>
             </table>
