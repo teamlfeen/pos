@@ -122,7 +122,7 @@
                         <img data-logo src="{{ $logo }}" alt="" @class(['max-h-8 max-w-8 object-contain', 'hidden' => ! $logo])>
                     </span>
                     <span class="min-w-0 text-right" dir="auto">
-                        <span class="block truncate text-[10px] font-semibold uppercase" style="color: var(--c-label)" data-t="title"></span>
+                        <span class="block truncate text-[10px] font-semibold uppercase" style="color: var(--c-label)" data-t="title" dir="auto"></span>
                         <span class="block truncate text-sm">{{ $store }}</span>
                     </span>
                 </div>
@@ -148,7 +148,7 @@
                     <span class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-white"><img data-logo src="{{ $logo }}" alt="" @class(['max-h-7 max-w-7 object-contain', 'hidden' => ! $logo])></span>
                     <span class="truncate text-sm">{{ $store }}</span>
                 </div>
-                <div class="px-4 pb-2 pt-3 text-xl font-medium" data-t="title"></div>
+                <div class="px-4 pb-2 pt-3 text-xl font-medium" data-t="title" dir="auto"></div>
                 <div class="grid grid-cols-2 gap-3 px-4 py-2 text-sm">
                     <div data-gf="points"><div class="text-xs opacity-80">{{ __('النقاط') }}</div><div class="text-lg tabular-nums">{{ number_format($sample['points']) }}</div></div>
                     <div data-gf="value"><div class="text-xs opacity-80">{{ __('قيمة النقاط') }}</div><div class="text-lg tabular-nums" dir="ltr">SAR {{ $money($sample['value']) }}</div></div>
@@ -158,7 +158,7 @@
                     <div data-gf="balance"><div class="text-xs opacity-80">{{ __('رصيدك') }}</div><div class="tabular-nums">{{ $money($sample['balance']) }} {{ __('ر.س') }}</div></div>
                 </div>
                 <div class="flex justify-center py-3"><div class="rounded-xl bg-white p-2">{!! $qr !!}</div></div>
-                <div class="px-4 pb-3 text-xs opacity-90" data-t="footer"></div>
+                <div class="px-4 pb-3 text-xs opacity-90" data-t="footer" dir="auto"></div>
                 <div class="aspect-[1032/336] w-full" data-strip></div>
             </div>
 
@@ -168,7 +168,7 @@
                 <div class="relative aspect-[1.586] overflow-hidden rounded-2xl p-5 shadow-xl" style="background: var(--c-bg); color: var(--c-fg)">
                     <div class="pointer-events-none absolute inset-0 opacity-40" data-strip></div>
                     <div class="relative flex items-start justify-between gap-2">
-                        <div class="text-lg font-bold" data-t="title"></div>
+                        <div class="text-lg font-bold" data-t="title" dir="auto"></div>
                         <img data-logo src="{{ $logo }}" alt="" @class(['max-h-8 max-w-16 object-contain', 'hidden' => ! $logo])>
                     </div>
                     <div class="relative mt-1 truncate text-sm opacity-80" data-pf="name">{{ $sample['name'] }}</div>
@@ -187,7 +187,7 @@
                     </div>
                 </div>
                 <div class="card !p-3 text-center text-sm" data-pf="balance">{{ __('رصيدك') }}: <b class="tabular-nums">{{ $money($sample['balance']) }}</b> {{ __('ر.س') }}</div>
-                <p class="text-center text-xs text-slate-500" data-t="footer"></p>
+                <p class="text-center text-xs text-slate-500" data-t="footer" dir="auto"></p>
             </div>
             <p class="text-center text-xs text-slate-500">{!! __('معاينة تقريبية ببيانات :name. الشكل النهائي يحدده تطبيق المحفظة في الجوال.', ['name' => '<bdi>'.e($sample['name']).'</bdi>']) !!}</p>
         </aside>
@@ -229,8 +229,8 @@
                 if (sw) { sw.style.background = c.bg; sw.children[0].style.background = c.label; sw.children[1].style.background = c.fg; }
 
                 const title = el('title').value.trim() || defaultTitle, footer = el('footer').value.trim();
-                pv.querySelectorAll('[data-t="title"]').forEach(e => e.textContent = title);
-                pv.querySelectorAll('[data-t="footer"]').forEach(e => { e.textContent = footer; e.classList.toggle('hidden', !footer); });
+                pv.querySelectorAll('[data-t="title" dir="auto"]').forEach(e => e.textContent = title);
+                pv.querySelectorAll('[data-t="footer" dir="auto"]').forEach(e => { e.textContent = footer; e.classList.toggle('hidden', !footer); });
 
                 // الشريط: نقش من لون البطاقة (كما يُرسم في الخادم)، أو صورة التاجر، أو لا شيء
                 const bgImg = strip === 'image' && stripImage ? `center/cover no-repeat url("${stripImage}")`

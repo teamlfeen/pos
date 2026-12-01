@@ -29,7 +29,7 @@
                 <img src="{{ route('wallet.strip', [$pass->serial, 'v' => substr(md5(json_encode([$d, $col])), 0, 8)]) }}" alt="" class="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-40">
             @endif
             <div class="relative flex items-start justify-between gap-2">
-                <div class="text-lg font-bold">{{ $c['title'] }}</div>
+                <div class="text-lg font-bold" dir="auto">{{ $c['title'] }}</div>
                 @if ($c['status'])<span class="rounded-full border border-current px-2 py-0.5 text-xs opacity-80">{{ $c['status'] }}</span>@endif
             </div>
             @if ($on('name'))<div class="relative mt-1 truncate text-sm opacity-80">{{ $c['holder'] }}</div>@endif
@@ -55,7 +55,7 @@
             <p class="text-sm text-slate-500">{{ __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.') }}</p>
         </div>
         @include('wallet.buttons', ['pass' => $pass])
-        @if ($c['footer'])<p class="text-center text-sm">{{ $c['footer'] }}</p>@endif
+        @if ($c['footer'])<p class="text-center text-sm" dir="auto">{{ $c['footer'] }}</p>@endif
         <p class="text-center text-xs text-slate-500">{{ __('بطاقتك في أي فرع من فروع :name. يتحدث رصيد النقاط في المحفظة تلقائيًا بعد كل عملية.', ['name' => $est->name]) }}</p>
     </div>
 </body>
