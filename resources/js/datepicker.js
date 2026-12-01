@@ -477,7 +477,7 @@ function enhance(input) {
         if (document.activeElement !== proxy || !proxy.value || st) proxy.value = st ? display(kind, st) : '';
         proxy.setCustomValidity('');
         if (hint) { hint.textContent = st?.d && calPref() === 'h' ? `${t('يوافق')} ${hijriLabel(st.d)}` : ''; hint.hidden = !hint.textContent; }
-        if (state?.field === input) Object.assign(state, st ?? { d: null });
+        if (state?.field === input) { Object.assign(state, st ?? { d: null }); render(); } // نافذته مفتوحة: تُعاد بالقيمة الجديدة
     };
     // السكربتات التي تكتب القيمة أو تغيّر الإلزام والتعطيل تبقى تعمل على الحقل الأصلي
     Object.defineProperty(input, 'value', { configurable: true, get() { return NATIVE_VALUE.get.call(this); }, set(v) { NATIVE_VALUE.set.call(this, v); this._dpSync(); } });
