@@ -438,10 +438,12 @@
                 <button type="button" id="fracBtn" class="mt-1 hidden text-xs text-slate-500 underline-offset-2 hover:underline" onclick="POS.ignoreFraction()"></button>
             </div>
             {{-- العميل في نافذة الدفع (طلب حسن 01/12): يُختار أو يُضاف هنا أيضًا، لأن الكاشير يتذكره غالبًا عند الدفع --}}
-            <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700">
-                <span class="shrink-0 text-slate-500">{{ __('العميل') }}</span>
-                <span class="flex min-w-0 items-center gap-3"><b id="qParty" class="truncate"></b><button type="button" class="shrink-0 font-semibold underline underline-offset-2" onclick="document.getElementById('party-pk')?.click()">{{ __('تغيير') }}</button></span>
-            </div>
+            {{-- الاسم بجانب عنوانه في بداية السطر (لا في الطرف المقابل)، وزر التغيير في النهاية --}}
+            <button type="button" class="flex w-full items-center gap-3 rounded-xl border border-slate-200 px-3 py-2 text-start text-sm transition hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500" onclick="document.getElementById('party-pk')?.click()" aria-label="{{ __('تغيير العميل') }}">
+                <span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" d="M4 20a8 8 0 0 1 16 0"/></svg></span>
+                <span class="min-w-0 flex-1"><span class="block text-xs text-slate-500">{{ __('العميل') }}</span><b id="qParty" class="block truncate"></b></span>
+                <span class="shrink-0 rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold dark:border-slate-700">{{ __('تغيير') }}</span>
+            </button>
             {{-- نوع الفاتورة: العميل الشركة لمنشأة مسجلة ضريبيًا فاتورته ضريبية (B2B) دائمًا (Tax::invoiceType)، ويظهر هنا مع ما ينقص ملفه. الفرد والعميل النقدي مبسطة --}}
             <div id="qType" class="hidden rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
                 <div class="flex items-center justify-between gap-2 text-sm"><span class="text-slate-500">{{ __('نوع الفاتورة') }}</span><b>{{ __('فاتورة ضريبية (B2B)') }}</b></div>

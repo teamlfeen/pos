@@ -28,6 +28,11 @@ class FinancialAccount extends Model
 
     protected $guarded = ['id'];
 
+    protected static function booted(): void
+    {
+        static::saved(fn (self $a) => PaymentTerminal::ensureManualFor($a));
+    }
+
     protected function casts(): array
     {
         return ['balance' => 'decimal:2', 'is_active' => 'boolean', 'all_branches' => 'boolean', 'requirements' => 'array'];
