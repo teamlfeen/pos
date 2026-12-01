@@ -38,7 +38,7 @@ class StockAlerts
             throw ValidationException::withMessages(['product' => __('المنتج متوفر الآن — أضفه إلى السلة.')]);
         }
 
-        $phone = $phone !== null && $phone !== '' ? OnlineOrderService::phone($phone) ?? throw ValidationException::withMessages(['phone' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).')]) : null;
+        $phone = $phone !== null && $phone !== '' ? OnlineOrderService::phone($phone) ?? throw ValidationException::withMessages(['phone' => \App\Support\Countries::invalidMessage()]) : null;
         $email = $email !== null && $email !== '' ? mb_strtolower(trim($email)) : null;
         if ($party && ! $phone && ! $email) {
             $phone = $party->phone ? OnlineOrderService::phone($party->phone) : null;

@@ -53,4 +53,23 @@
             </form>
         </div>
     </div>
+
+    {{-- دول أرقام الجوال في المتاجر (TAS-2831): السعودية دائمًا، والباقي اختياري --}}
+    @php $phoneOn = \App\Support\Countries::enabled(); @endphp
+    <form method="POST" action="{{ route('admin.sms.countries') }}" class="card mt-5 space-y-4" id="countries" data-phone-countries>
+        @csrf @method('PUT')
+        <div>
+            <h2 class="font-bold">دول أرقام الجوال</h2>
+            <p class="mt-1 text-sm text-slate-500">تظهر في حقل الجوال بالمتاجر (الدخول، والإتمام، وطلب التوفر) بعلم كل دولة ورمزها. السعودية مفعّلة دائمًا، وإذا لم تختر غيرها يظهر رمزها وحده دون قائمة.</p>
+        </div>
+        <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            @foreach (\App\Support\Countries::ALL as $code => [$ar, $en, $dial])
+                <label @class(['flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700', 'opacity-70' => $code === 'SA'])>
+                    <input type="checkbox" name="codes[]" value="{{ $code }}" @checked(in_array($code, $phoneOn, true)) @disabled($code === 'SA')>
+                    <span aria-hidden="true">{{ \App\Support\Countries::flag($code) }}</span><span class="flex-1">{{ $ar }}</span><span class="tabular-nums text-slate-500" dir="ltr">+{{ $dial }}</span>
+                </label>
+            @endforeach
+        </div>
+        <div class="flex justify-end"><button class="btn btn-primary">حفظ الدول</button></div>
+    </form>
 </x-layouts.admin>

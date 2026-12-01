@@ -47,6 +47,16 @@ class SmsSettingsController extends Controller
         return back()->with('status', blank($data['driver'] ?? null) ? 'أُوقف مزوّد الرسائل.' : 'حُفظت إعدادات الرسائل.');
     }
 
+    /** دول أرقام الجوال في المتاجر (TAS-2831): السعودية دائمًا، والباقي من القائمة */
+    public function countries(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['codes' => ['nullable', 'array'], 'codes.*' => ['string', \Illuminate\Validation\Rule::in(array_keys(\App\Support\Countries::ALL))]]);
+        $codes = array_values(array_diff(array_unique($data['codes'] ?? []), ['SA']));
+        PlatformSetting::put('phone_countries', $codes ? ['codes' => $codes] : null);
+
+        return redirect()->to(route('admin.sms.edit').'#countries')->with('status', $codes ? 'حُفظت دول أرقام الجوال.' : 'يظهر رمز السعودية وحده في حقل الجوال.');
+    }
+
     public function test(Request $request): RedirectResponse
     {
         $data = $request->validate(['phone' => ['required', 'regex:/^05\d{8}$/']], ['phone.regex' => 'اكتب جوالًا سعوديًا بصيغة 05xxxxxxxx.'], ['phone' => 'الجوال']);

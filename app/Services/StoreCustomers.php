@@ -25,7 +25,7 @@ class StoreCustomers
     /** يرسل رمزًا جديدًا، ويرجع الرمز (للاختبار وبيئة التطوير فقط يُعرض للعميل) */
     public static function sendCode(OnlineStore $store, string $rawPhone, ?string $ip = null): array
     {
-        $phone = OnlineOrderService::phone($rawPhone) ?? throw ValidationException::withMessages(['phone' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).')]);
+        $phone = OnlineOrderService::phone($rawPhone) ?? throw ValidationException::withMessages(['phone' => \App\Support\Countries::invalidMessage()]);
         $est = $store->establishment_id;
         $recent = DB::table('store_login_codes')->where('establishment_id', $est)->where('phone', $phone)->where('created_at', '>=', now()->subHour());
         $last = (clone $recent)->max('created_at');
@@ -50,7 +50,7 @@ class StoreCustomers
     /** يتحقق من الرمز ويرجع العميل الموجود بهذا الجوال (أو null لعميل جديد) */
     public static function verify(OnlineStore $store, string $rawPhone, string $code): ?Party
     {
-        $phone = OnlineOrderService::phone($rawPhone) ?? throw ValidationException::withMessages(['phone' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).')]);
+        $phone = OnlineOrderService::phone($rawPhone) ?? throw ValidationException::withMessages(['phone' => \App\Support\Countries::invalidMessage()]);
         $row = DB::table('store_login_codes')->where('establishment_id', $store->establishment_id)->where('phone', $phone)
             ->whereNull('used_at')->where('expires_at', '>', now())->orderByDesc('id')->first();
         if (! $row || $row->attempts >= self::MAX_ATTEMPTS) {

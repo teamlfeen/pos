@@ -71,7 +71,7 @@ class OnlineOrderService
                 throw ValidationException::withMessages(['address' => __('اكتب عنوان التوصيل أو حدّد موقعك.')]);
             }
         }
-        $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => __('يجب أن يكون رقم الجوال سعوديًا (05xxxxxxxx).')]);
+        $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => \App\Support\Countries::invalidMessage()]);
         // الدفع الإلكتروني (TAS-2771): الطلب ينتظر الدفع ولا يصل التاجر حتى يتأكد. وLFEEN Pay (TAS-2824): يدفعه شخص آخر من رابط يرسله العميل
         $pay = in_array($data['payment'] ?? null, [...array_keys(StorePayments::METHODS), 'lfeen_pay'], true) ? $data['payment'] : null;
         if ($pay && ! ($pay === 'lfeen_pay' ? app(LfeenPay::class)->forCustomers($store) : in_array($pay, app(StorePayments::class)->methods($store), true))) {
@@ -687,15 +687,10 @@ class OnlineOrderService
     }
 
     /** 05xxxxxxxx من أي صيغة (+9665، 9665، 5، مسافات) */
-    public static function phone(string $raw): ?string
+    /** الجوال بصيغة واحدة (TAS-2831): السعودي 05xxxxxxxx، ودول المنصة المفعّلة ‎+<رمز><رقم> */
+    public static function phone(string $raw, ?string $country = null): ?string
     {
-        $d = preg_replace('/\D+/', '', strtr($raw, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']));
-        $d = preg_replace('/^(00966|966)/', '0', $d);
-        if (preg_match('/^5\d{8}$/', $d)) {
-            $d = '0'.$d;
-        }
-
-        return preg_match('/^05\d{8}$/', $d) ? $d : null;
+        return \App\Support\Countries::normalize($raw, $country);
     }
 
     /** $to null = نفس الحالة (تعديل بدون انتقال) */

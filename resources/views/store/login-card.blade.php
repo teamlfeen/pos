@@ -3,7 +3,7 @@
 <h1 @class(['font-bold', 'text-2xl' => ! $dialog, 'text-xl' => $dialog]) @if ($dialog) id="loginTitle" @endif>{{ __('تسجيل الدخول') }}</h1>
 <p class="mt-1 text-sm text-slate-500" id="l-note" data-default="{{ __('ادخل برقم جوالك لمتابعة طلباتك.') }}" data-checkout="{{ __('سجّل الدخول برقم جوالك لإتمام طلبك ومتابعته من «طلباتي».') }}">{{ ($checkout ?? false) ? __('سجّل الدخول برقم جوالك لإتمام طلبك ومتابعته من «طلباتي».') : __('ادخل برقم جوالك لمتابعة طلباتك.') }}</p>
 <form id="stepPhone" class="mt-6 space-y-3" onsubmit="StoreLogin.send(event)">
-    <div><label class="label" for="l-phone">{{ __('رقم الجوال') }}</label><input id="l-phone" class="input text-lg tracking-wide" required inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="tel" maxlength="20"></div>
+    <div><label class="label" for="l-phone">{{ __('رقم الجوال') }}</label>@include('store.phone-input', ['id' => 'l-phone', 'class' => 'text-lg tracking-wide', 'required' => true])</div>
     <button class="btn btn-primary w-full !py-3 text-base" id="sendBtn">{{ __('إرسال رمز التحقق') }}</button>
 </form>
 <form id="stepCode" class="mt-6 hidden space-y-3" onsubmit="StoreLogin.verify(event)">
@@ -56,7 +56,7 @@ window.StoreLogin = (() => {
     function done() { if (next && next !== location.href) location.href = next; else location.reload(); }
     async function send(e) {
         e.preventDefault(); $('sendBtn').disabled = true;
-        const data = await post('/code', {phone: $('l-phone').value});
+        const data = await post('/code', {phone: phoneVal($('l-phone'))});
         $('sendBtn').disabled = false;
         if (data) shown(data);
     }

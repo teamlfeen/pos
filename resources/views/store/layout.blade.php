@@ -347,7 +347,7 @@
                 <div><h2 id="notifyTitle" class="text-lg font-bold">{{ __('نبّهني عند التوفر') }}</h2><p class="mt-1 text-sm text-slate-500">{{ __('نرسل لك رسالة واحدة فيها رابط المنتج حين يعود متوفرًا.') }}</p></div>
                 <button type="button" class="icon-btn shrink-0" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
             </div>
-            <div data-via="phone"><label class="label" for="nt-phone">{{ __('رقم الجوال') }}</label><input id="nt-phone" class="input" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="tel" maxlength="20"></div>
+            <div data-via="phone"><label class="label" for="nt-phone">{{ __('رقم الجوال') }}</label>@include('store.phone-input', ['id' => 'nt-phone'])</div>
             <div data-via="email" class="hidden"><label class="label" for="nt-email">{{ __('البريد الإلكتروني') }}</label><input id="nt-email" type="email" class="input" dir="ltr" placeholder="name@example.com" autocomplete="email" maxlength="150"></div>
             <button type="button" class="text-sm underline" data-via-switch>{{ __('أفضّل البريد الإلكتروني') }}</button>
             <p data-notify-error role="alert" class="hidden text-sm text-rose-600"></p>
@@ -545,7 +545,7 @@
         dlg.querySelector('[data-via-switch]').onclick = () => setVia(via === 'phone' ? 'email' : 'phone');
         form.addEventListener('submit', async e => {
             e.preventDefault();
-            const value = document.getElementById(via === 'phone' ? 'nt-phone' : 'nt-email').value.trim(), err = dlg.querySelector('[data-notify-error]');
+            const value = via === 'phone' ? phoneVal(document.getElementById('nt-phone')) : document.getElementById('nt-email').value.trim(), err = dlg.querySelector('[data-notify-error]');
             if (!value) { err.textContent = via === 'phone' ? __('اكتب رقم جوالك.') : __('اكتب بريدك الإلكتروني.'); err.classList.remove('hidden'); return; }
             const btn = form.querySelector('[type=submit]'); btn.disabled = true;
             try {

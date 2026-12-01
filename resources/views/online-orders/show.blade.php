@@ -3,7 +3,7 @@
     $f = fn ($v) => number_format((float) $v, 2);
     $tz = config('app.display_timezone');
     $track = \App\Support\StoreDomain::route('store.track', $order->public_token);
-    $wa = '966'.substr($order->customer_phone, 1);
+    $wa = \App\Support\Countries::intl($order->customer_phone);
     $waText = __('مرحبًا :name، طلبك :number من :store — :status. تتبّع الطلب: :url', ['name' => $order->customer_name, 'number' => $order->number, 'store' => $order->store->name, 'status' => $order->statusLabel(), 'url' => $track]);
     $reached = array_search($order->status, array_column($order->timeline(), 0), true);
 @endphp

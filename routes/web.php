@@ -179,6 +179,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/sms', [Admin\SmsSettingsController::class, 'edit'])->name('sms.edit');
         Route::put('/sms', [Admin\SmsSettingsController::class, 'update'])->name('sms.update');
         Route::post('/sms/test', [Admin\SmsSettingsController::class, 'test'])->middleware('throttle:5,1')->name('sms.test');
+        Route::put('/sms/countries', [Admin\SmsSettingsController::class, 'countries'])->name('sms.countries');
         Route::get('/maps', [Admin\MapsSettingsController::class, 'edit'])->name('maps.edit');
         Route::put('/maps', [Admin\MapsSettingsController::class, 'update'])->name('maps.update');
         Route::post('/maps/locate', [Admin\MapsSettingsController::class, 'locate'])->middleware('throttle:5,1')->name('maps.locate');

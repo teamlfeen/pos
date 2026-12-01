@@ -108,7 +108,7 @@
                         @else
                             <div class="grid gap-3 sm:grid-cols-2">
                                 <div><label class="label" for="c-name">{{ __('الاسم') }}</label><input id="c-name" name="name" class="input" required minlength="2" maxlength="120" autocomplete="name"></div>
-                                <div><label class="label" for="c-phone">{{ __('الجوال') }}</label><input id="c-phone" name="phone" class="input" required inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" autocomplete="tel"></div>
+                                <div><label class="label" for="c-phone">{{ __('الجوال') }}</label>@include('store.phone-input', ['id' => 'c-phone', 'name' => 'phone', 'required' => true])</div>
                             </div>
                             @if ($loginOn)<p class="mt-2 text-xs text-slate-500">{{ __('لديك حساب؟') }} <a class="underline" href="{{ \App\Support\StoreDomain::route('store.login', [$store->slug, 'next' => 'checkout']) }}" data-login data-login-checkout>{{ __('سجّل الدخول برقم جوالك') }}</a> {{ __('لمتابعة طلباتك.') }}</p>@endif
                         @endif
@@ -393,7 +393,7 @@ const CO = (() => {
     const ORDER = ['customer', 'fulfilment', 'payment'], sec = k => document.querySelector(`[data-step=${k}]`);
     const confirmed = new Set(LOGGED ? ['customer'] : []);
     if (DIGITAL) confirmed.add('fulfilment');
-    const phoneOk = v => String(v || '').replace(/\D/g, '').length >= 9;
+    const phoneOk = v => String(v || '').replace(/\D/g, '').length >= 7;
     // سبب تعذّر إكمال الخطوة (فارغ = جاهزة)
     function why(k) {
         if (k === 'customer') {
@@ -498,6 +498,7 @@ const CO = (() => {
         if (bad) { $('err').textContent = why(bad); $('err').classList.remove('hidden'); if (GUIDED) go(bad); else sec(bad).scrollIntoView({block: 'start', behavior: 'smooth'}); return; }
         if (!form.reportValidity()) return;
         const body = Object.fromEntries(new FormData(form).entries());
+        if ('phone' in body) body.phone = phoneVal($('c-phone'));
         if (DIGITAL) body.fulfilment = 'digital';
         delete body.address_pick; delete body.split;
         if (!body.carrier_id) delete body.carrier_id; else delete body.zone_id;

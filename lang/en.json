@@ -9427,5 +9427,7 @@
     "اشترِ الآن وادفع لاحقًا": "Buy now, pay later",
     "البوليصة": "Waybill",
     "إن لم يظهر ملف شركة الشحن هنا فافتحه في نافذة جديدة.": "If the carrier's file does not show here, open it in a new window.",
-    "فتح في نافذة جديدة": "Open in a new window"
+    "فتح في نافذة جديدة": "Open in a new window",
+    "رمز الدولة": "Country code",
+    "رقم الجوال غير صحيح للدولة المختارة.": "The mobile number is not valid for the selected country."
 }

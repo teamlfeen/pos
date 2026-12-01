@@ -65,7 +65,7 @@ class Sms
     public static function attempt(string $phone, string $text): array
     {
         $s = self::settings();
-        $intl = '966'.substr($phone, 1);
+        $intl = Countries::intl($phone);
 
         try {
             $res = match (self::driver()) {
