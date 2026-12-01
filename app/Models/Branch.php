@@ -27,6 +27,13 @@ class Branch extends Model
         static::replicating(fn (self $m) => $m->menu_token = null); // النسخة تأخذ رمزًا جديدًا
         // الإحداثيات من رابط الخريطة عند تغييره أو تغيّر العنوان (TAS-2777)، والرابط المختصر أو العنوان وحده في الطابور
         static::saving(function (self $b) {
+            // الفرع السحابي (TAS-2866) بلا عنوان ولا موقع: فواتيره بعنوان المنشأة، ولا يظهر للعملاء موقعًا
+            if ($b->isCloud()) {
+                $b->address = null;
+                $b->map_url = $b->lat = $b->lng = null;
+
+                return;
+            }
             if ($b->isDirty(['map_url', 'address']) && ! $b->isDirty(['lat', 'lng'])) {
                 [$b->lat, $b->lng] = MapLink::coords($b->map_url) ?? [null, null];
             }
@@ -56,6 +63,14 @@ class Branch extends Model
     protected function casts(): array
     {
         return ['address' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'owned_since' => DateOnly::class, 'property_value' => 'decimal:2'];
+    }
+
+    /** نوع الفرع (TAS-2866): محل له موقع فعلي، أو سحابي بلا محل يبيع إلكترونيًا أو منتجات رقمية */
+    public const SITE_TYPES = ['store' => 'محل', 'cloud' => 'سحابي'];
+
+    public function isCloud(): bool
+    {
+        return $this->site_type === 'cloud';
     }
 
     /** ملكية مقر الفرع (TAS-2865) */
@@ -88,7 +103,7 @@ class Branch extends Model
     /** للفرع عنوانه الخاص (أي حقل من العنوان الوطني مكتوب) */
     public function hasOwnAddress(): bool
     {
-        return collect(array_diff(self::ADDRESS_KEYS, ['note']))->contains(fn ($k) => filled(($this->address ?? [])[$k] ?? null));
+        return ! $this->isCloud() && collect(array_diff(self::ADDRESS_KEYS, ['note']))->contains(fn ($k) => filled(($this->address ?? [])[$k] ?? null));
     }
 
     /**
@@ -113,13 +128,16 @@ class Branch extends Model
     {
         $a = $withSellerAddress ? $this->sellerAddress() : (array) ($this->address ?? []);
 
-        return $this->only(['activity_id', 'code', 'name', 'phone', 'is_active', 'map_url'])
+        return $this->only(['activity_id', 'code', 'name', 'phone', 'is_active', 'map_url']) + ['site_type' => $this->site_type ?? 'store']
             + collect(self::ADDRESS_KEYS)->mapWithKeys(fn ($k) => ['address['.$k.']' => $a[$k] ?? ''])->all();
     }
 
     /** رابط الاتجاهات (TAS-2744): الموقع المحفوظ على الخريطة، وإلا بحث في Google Maps باسم المنشأة وعنوان الفرع */
     public function directionsUrl(): ?string
     {
+        if ($this->isCloud()) {
+            return null;
+        }
         if ($this->map_url) {
             return $this->map_url;
         }

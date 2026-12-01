@@ -119,6 +119,7 @@ class OnlineStore extends Model
         $ids = $this->stockLocationIds();
         $branchOf = Location::whereIn('id', $ids)->pluck('branch_id', 'id');
         $hidden = array_diff($this->designed()['hidden_branches'], [(int) $this->branch_id]);
+        $hidden = [...$hidden, ...self::cloudBranchIds($branchOf->all())]; // الفرع السحابي لا استلام منه (TAS-2866)
         $out = [];
         foreach ($this->stockByLocation($productIds, $exceptOrderId, $ids) as $loc => $avail) {
             $branch = (int) ($branchOf[$loc] ?? 0);
@@ -132,6 +133,30 @@ class OnlineStore extends Model
         }
 
         return $out;
+    }
+
+    /** الفروع السحابية (بلا محل) من قائمة الفروع */
+    private static function cloudBranchIds(array $branchIds): array
+    {
+        return $branchIds ? Branch::whereIn('id', array_unique($branchIds))->where('site_type', 'cloud')->pluck('id')->map(fn ($id) => (int) $id)->all() : [];
+    }
+
+    /**
+     * هل يُعرض «الاستلام من الفرع» (TAS-2866): مفعّل في المتجر ولفرع من فروع مصدر المخزون محل فعلي ظاهر للعميل.
+     * المتجر على فرع سحابي بمخزون موقعه فقط لا استلام فيه.
+     */
+    public function offersPickup(): bool
+    {
+        if (! $this->pickup) {
+            return false;
+        }
+        if (! $this->branch?->isCloud()) {
+            return true;
+        }
+        $hidden = $this->designed()['hidden_branches'];
+        $branches = Location::whereIn('id', $this->stockLocationIds())->pluck('branch_id')->map(fn ($id) => (int) $id)->unique()->diff($hidden);
+
+        return Branch::whereIn('id', $branches->all() ?: [0])->where('site_type', '!=', 'cloud')->where('is_active', true)->exists();
     }
 
     /** فروع الاستلام للعرض: الاسم والمدينة ورابط الاتجاهات والمتاح من كل صنف */
@@ -155,13 +180,13 @@ class OnlineStore extends Model
 
     /**
      * فروع المنشأة الظاهرة للعملاء (TAS-2777)، فرع المتجر أولًا: {id,name,address,phone,map,lat,lng,store}.
-     * الفرع بلا عنوان خاص لا يأخذ عنوان المنشأة إلا فرع المتجر (كما في pickupBranches).
+     * الفرع بلا عنوان خاص لا يأخذ عنوان المنشأة إلا فرع المتجر (كما في pickupBranches)، والفرع السحابي لا يظهر.
      */
     public function locations(): array
     {
         $hidden = array_diff($this->designed()['hidden_branches'], [(int) $this->branch_id]);
 
-        return Branch::with('establishment')->where('establishment_id', $this->establishment_id)->where('is_active', true)->whereNotIn('id', $hidden ?: [0])
+        return Branch::with('establishment')->where('establishment_id', $this->establishment_id)->where('is_active', true)->where('site_type', '!=', 'cloud')->whereNotIn('id', $hidden ?: [0])
             ->get(['id', 'establishment_id', 'name', 'phone', 'map_url', 'address', 'lat', 'lng'])
             ->sortBy(fn (Branch $b) => [$b->id === (int) $this->branch_id ? 0 : 1, $b->name])->values()
             ->map(function (Branch $b) {

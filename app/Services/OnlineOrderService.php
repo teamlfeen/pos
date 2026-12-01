@@ -53,7 +53,7 @@ class OnlineOrderService
         }
         // السلة كلها منتجات رقمية (TAS-2775): لا استلام ولا توصيل، وتُسلَّم بعد الدفع في صفحة الطلب وبالبريد
         $fulfilment = self::allDigital($store->establishment_id, $data['items'] ?? []) ? 'digital' : $data['fulfilment'];
-        if ($fulfilment !== 'digital' && ! ($fulfilment === 'pickup' ? $store->pickup : $store->delivery)) {
+        if ($fulfilment !== 'digital' && ! ($fulfilment === 'pickup' ? $store->offersPickup() : $store->delivery)) {
             throw ValidationException::withMessages(['fulfilment' => __('طريقة الاستلام غير متاحة في هذا المتجر.')]);
         }
         // التوصيل بشركة شحن (إضافة store_shipping) أو بمندوب المتجر حسب مناطقه
@@ -115,6 +115,10 @@ class OnlineOrderService
         $lines = $this->sales->priceLines($est, $items, (int) $store->branch_id, PriceLists::resolve($est->id, $party, (int) $store->branch_id) ?? PriceLists::forStore($est->id, (int) $store->branch_id), null, $code);
         $this->assertStock($store, $lines);
         // فرع الاستلام الذي اختاره العميل: يغطي الطلب، أو يقبل العميل تجهيزه من أكثر من فرع
+        // فرع المتجر السحابي لا يُستلم منه (TAS-2866): يختار العميل فرعًا له محل
+        if ($fulfilment === 'pickup' && blank($data['pickup_branch_id'] ?? null) && $store->branch->isCloud()) {
+            throw ValidationException::withMessages(['pickup_branch_id' => __('اختر فرع الاستلام.')]);
+        }
         [$pickupBranch, $split] = $fulfilment === 'pickup' && filled($data['pickup_branch_id'] ?? null)
             ? $this->pickupBranch($store, $lines, (int) $data['pickup_branch_id'], (bool) ($data['split'] ?? false))
             : [null, false];

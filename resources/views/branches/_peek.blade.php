@@ -11,6 +11,9 @@
         'locations' => [__('المواقع والمخازن'), $branch->locations->count()],
         'staff' => [__('الموظفون'), $staff->count()],
     ];
+    if ($branch->isCloud()) {
+        unset($tabs['property']); // الفرع السحابي بلا مقر (TAS-2866)
+    }
     if ($profit) {
         $tabs['profit'] = [__('الربح والخسارة'), null];
     }
@@ -34,7 +37,7 @@
             {!! $cell(__('فئة النشاط'), e($act?->categoryLabel() ?? '—')) !!}
             {!! $cell(__('النشاط'), $act ? e($act->name) : '<span class="font-normal text-slate-400">'.e(__('بدون نشاط')).'</span>') !!}
             {!! $cell(__('العنوان الوطني'), ($address !== '' ? e($address) : '<span class="font-normal text-slate-400">'.e(__('لم يُكتب بعد')).'</span>')
-                .($ownAddress ? '' : '<span class="ms-1 text-xs font-normal text-slate-500">('.e(__('عنوان المنشأة')).')</span>')
+                .($ownAddress ? '' : '<span class="ms-1 text-xs font-normal text-slate-500">('.e($branch->isCloud() ? __('فرع سحابي: عنوان المنشأة') : __('عنوان المنشأة')).')</span>')
                 .(filled($branch->address['note'] ?? null) ? '<span class="mt-0.5 block text-xs font-normal text-slate-500">'.e($branch->address['note']).'</span>' : ''), true) !!}
         </dl>
     </section>

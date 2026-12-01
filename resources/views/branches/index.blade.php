@@ -32,7 +32,7 @@
 <x-layouts.app :title="__('الفروع')">
     <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
         <p class="max-w-2xl text-sm text-slate-500">{{ __('اضغط على الفرع لمعاينة بياناته وأقسامه ووثائقه وصناديقه ومواقعه وموظفيه.') }}</p>
-        @if ($isOwner)<button type="button" class="btn btn-primary" onclick='openForm("dlg-branch", {is_active: 1})'>+ {{ __('فرع') }}</button>@endif
+        @if ($isOwner)<button type="button" class="btn btn-primary" onclick='openForm("dlg-branch", {is_active: 1, site_type: "store"})'>+ {{ __('فرع') }}</button>@endif
     </div>
 
     <div class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -75,7 +75,7 @@
                     @forelse ($rows as $r)
                         @php $b = $r['b']; @endphp
                         <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" data-branch-row="{{ $b->id }}" data-peek="{{ route('branches.show', $b) }}">
-                            <td><div class="font-semibold">{{ $b->name }}</div>@if ($b->phone)<div class="text-xs text-slate-500" dir="ltr" style="text-align:start">{{ $b->phone }}</div>@endif</td>
+                            <td><div class="font-semibold">{{ $b->name }}@if ($b->isCloud()) <span class="badge ms-1 align-middle">{{ __('سحابي') }}</span>@endif</div>@if ($b->phone)<div class="text-xs text-slate-500" dir="ltr" style="text-align:start">{{ $b->phone }}</div>@endif</td>
                             <td class="font-mono text-sm" dir="ltr" style="text-align:start">{{ $b->code }}</td>
                             <td>{{ $r['city'] ?: '—' }}@if ($r['city'] && ! $r['own_city'])<div class="text-xs text-slate-500">{{ __('عنوان المنشأة') }}</div>@endif</td>
                             <td>@if ($r['activity'])<div class="whitespace-nowrap font-medium">{{ $r['activity']->name }}</div><div class="text-xs text-slate-500">{{ $r['activity']->categoryLabel() }}</div>@else<span class="badge badge-warn">{{ __('بدون نشاط') }}</span>@endif</td>

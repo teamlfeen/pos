@@ -876,7 +876,14 @@ class StorefrontController extends Controller
 
     private function store(string $slug): OnlineStore
     {
-        return OnlineStore::with('establishment', 'branch', 'location')->where('slug', $slug)->firstOrFail();
+        $store = OnlineStore::with('establishment', 'branch', 'location')->where('slug', $slug)->firstOrFail();
+        // المتجر على فرع سحابي بلا محل يُستلم منه (TAS-2866): لا يُعرض الاستلام في أي صفحة (للعرض فقط، لا يُحفظ)
+        if ($store->pickup && ! $store->offersPickup()) {
+            $store->pickup = false;
+            $store->syncOriginalAttribute('pickup');
+        }
+
+        return $store;
     }
 
     /** الأصناف للعرض: السعر شامل الضريبة، والمتوفر في مصدر مخزون المتجر بعد المحجوز (الطقم: مجموع ما يكفيه كل موقع) */

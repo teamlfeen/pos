@@ -4,9 +4,10 @@
     <div><label class="label">{{ __('النشاط') }}</label><select name="activity_id" class="input">@foreach ($est->activities->where('is_active', true)->groupBy('mode') as $mode => $acts)<optgroup label="{{ __(\App\Models\Activity::MODES[$mode] ?? $mode) }}">@foreach ($acts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</optgroup>@endforeach</select></div>
     <div><label class="label">{{ __('رمز الفرع') }}</label><input name="code" class="input" required dir="ltr" placeholder="DMM"></div>
     <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
+    <div class="sm:col-span-2"><label class="label">{{ __('نوع الفرع') }}</label><select name="site_type" class="input" required>@foreach (\App\Models\Branch::SITE_TYPES as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('السحابي فرع بلا محل لبيع المنتجات الرقمية أو البيع عبر الإنترنت: بلا عنوان ولا موقع، وفواتيره بعنوان المنشأة، ولا يظهر في «مواقع الفروع» ولا «الاستلام من الفرع» في المتجر.') }}</p></div>
     <div><label class="label">{{ __('الهاتف') }}</label><input name="phone" class="input" dir="ltr"></div>
     <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
-    <div class="fd-sec">{{ __('العنوان الوطني') }}</div>
+    <div class="fd-sec" data-when="site_type=store">{{ __('العنوان الوطني') }}</div>
     <p class="-mt-1 text-xs text-slate-500 sm:col-span-2">{{ __('اختياري: يظهر في فواتير الفرع ويُرسل إلى هيئة الزكاة بدل عنوان المنشأة. اتركه فارغًا ليُستخدم عنوان المنشأة.') }}</p>
     <div><label class="label">{{ __('المدينة') }}</label><input name="address[city]" class="input"></div>
     <div><label class="label">{{ __('الحي') }}</label><input name="address[district]" class="input"></div>

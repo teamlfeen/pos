@@ -10379,5 +10379,11 @@
     "مبيعات التعادل الشهرية": "Monthly break-even sales",
     "الإيجار من إطفاء دفعات العقد شهريًا، والخدمات من فواتيرها، والرواتب من مسير كل موظف بفرعه. مبيعات التعادل = (التكاليف الثابتة + المصروفات الأخرى) ÷ نسبة مجمل الربح؛ إذا قلّت المبيعات عنها خسر الفرع (بالأحمر).": "Rent comes from the monthly amortization of lease installments, utilities from their bills, and salaries from each employee's payroll by branch. Break-even sales = (fixed costs + other expenses) ÷ gross margin ratio; below it the branch makes a loss (in red).",
     "ربح الفروع": "Branch profit",
-    "ربح الفروع ودفع إيجارها وفواتير خدماتها": "Branch profit, rent payments and utility bills"
+    "ربح الفروع ودفع إيجارها وفواتير خدماتها": "Branch profit, rent payments and utility bills",
+    "نوع الفرع": "Branch type",
+    "محل": "Shop",
+    "السحابي فرع بلا محل لبيع المنتجات الرقمية أو البيع عبر الإنترنت: بلا عنوان ولا موقع، وفواتيره بعنوان المنشأة، ولا يظهر في «مواقع الفروع» ولا «الاستلام من الفرع» في المتجر.": "A cloud branch has no premises, for selling digital products or online only: no address or map location, its invoices carry the establishment address, and it does not appear in the store’s “Branch locations” or “Pick up from a branch”.",
+    "فرع سحابي: عنوان المنشأة": "Cloud branch: establishment address",
+    "اختر فرع الاستلام.": "Choose the pickup branch.",
+    "الفرع السحابي لا يُستلم منه: يظهر «الاستلام من الفرع» للعميل فقط حين يكون في مصدر المخزون فرع له محل.": "Orders cannot be picked up from a cloud branch: customers see “Pick up from a branch” only when the stock source includes a branch with premises."
 }
