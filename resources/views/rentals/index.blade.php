@@ -33,15 +33,33 @@
                 <input name="q" value="{{ request('q') }}" class="input" type="search" placeholder="{{ __('رقم العقد أو العميل أو الجوال أو الرقم التسلسلي') }}" aria-label="{{ __('بحث') }}">
             </form>
         </div>
+        {{-- الفلاتر: الفترة على تاريخ الإصدار أو بداية الإيجار، والفرع، والتسليم، والترتيب (تُحفظ في الرابط) --}}
+        @php $fOn = collect($filters)->except(['by', 'sort'])->filter()->isNotEmpty() || $filters['sort'] !== 'urgent'; @endphp
+        <details class="mb-3 rounded-xl border border-slate-200 dark:border-slate-700" @if ($fOn) open @endif>
+            <summary class="cursor-pointer select-none px-3 py-2 text-sm font-semibold">{{ __('تصفية وترتيب') }}@if ($fOn) <span class="badge ms-1">{{ __('مفعّلة') }}</span>@endif</summary>
+            <form method="GET" class="grid gap-3 border-t border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-6 dark:border-slate-700">
+                <input type="hidden" name="state" value="{{ $state }}">@if (request('q'))<input type="hidden" name="q" value="{{ request('q') }}">@endif
+                <div><label class="label" for="rf-by">{{ __('التاريخ حسب') }}</label><select id="rf-by" name="by" class="input"><option value="issued" @selected($filters['by'] === 'issued')>{{ __('تاريخ الإصدار') }}</option><option value="starts" @selected($filters['by'] === 'starts')>{{ __('بداية الإيجار') }}</option></select></div>
+                <div><label class="label" for="rf-from">{{ __('من') }}</label><input id="rf-from" name="from" type="date" class="input" value="{{ $filters['from'] }}"></div>
+                <div><label class="label" for="rf-to">{{ __('إلى') }}</label><input id="rf-to" name="to" type="date" class="input" value="{{ $filters['to'] }}"></div>
+                @if ($branches->count() > 1)
+                    <div><label class="label" for="rf-branch">{{ __('الفرع') }}</label><select id="rf-branch" name="branch" class="input"><option value="">{{ __('كل الفروع') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}" @selected($filters['branch'] === $b->id)>{{ $b->name }}</option>@endforeach</select></div>
+                @endif
+                <div><label class="label" for="rf-ful">{{ __('التسليم') }}</label><select id="rf-ful" name="fulfilment" class="input"><option value="">{{ __('الكل') }}</option>@foreach (\App\Models\RentalContract::FULFILMENT as $k => $l)<option value="{{ $k }}" @selected($filters['fulfilment'] === $k)>{{ __($l) }}</option>@endforeach</select></div>
+                <div><label class="label" for="rf-sort">{{ __('الترتيب') }}</label><select id="rf-sort" name="sort" class="input">@foreach (['urgent' => __('الأهم أولًا (المتأخر ثم المحجوز)'), 'newest' => __('الأحدث إصدارًا'), 'oldest' => __('الأقدم إصدارًا'), 'return' => __('الإرجاع الأقرب')] as $k => $l)<option value="{{ $k }}" @selected($filters['sort'] === $k)>{{ $l }}</option>@endforeach</select></div>
+                <div class="flex items-end gap-2 sm:col-span-2 lg:col-span-6 lg:justify-end"><a href="{{ route('rentals.index', ['state' => $state]) }}" class="btn btn-ghost">{{ __('مسح') }}</a><button class="btn btn-primary">{{ __('تطبيق') }}</button></div>
+            </form>
+        </details>
         <div class="overflow-x-auto">
             <table class="table" data-cols="rentals">
-                <thead><tr><th>{{ __('العقد') }}</th><th>{{ __('العميل') }}</th><th>{{ __('المعدات') }}</th><th>{{ __('المدة') }}</th><th class="text-end">{{ __('الإيجار') }}</th><th>{{ __('الحالة') }}</th></tr></thead>
+                <thead><tr><th>{{ __('العقد') }}</th><th>{{ __('تاريخ الإصدار') }}</th><th>{{ __('العميل') }}</th><th>{{ __('المعدات') }}</th><th>{{ __('فترة الإيجار') }}</th><th class="text-end">{{ __('الإيجار') }}</th><th>{{ __('الحالة') }}</th></tr></thead>
                 <tbody>
                 @forelse ($contracts as $c)
                     @php $s = $c->state(); @endphp
                     <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" onclick="if (!event.target.closest('a')) this.querySelector('a').click()">
                         <td dir="ltr" class="whitespace-nowrap text-start"><a href="{{ route('rentals.show', $c) }}" class="font-semibold hover:underline">{{ $c->number }}</a>
                             <div class="text-xs text-slate-500">{{ $c->fulfilment === 'delivery' ? __('توصيل') : __('استلام من الفرع') }}</div></td>
+                        <td class="whitespace-nowrap text-sm tabular-nums"><bdi dir="ltr">{{ $c->created_at->timezone($tz)->format('Y-m-d') }}</bdi><div class="text-xs text-slate-500" dir="ltr">{{ $c->created_at->timezone($tz)->format('H:i') }}</div></td>
                         <td>{{ $c->party->name }}@if ($c->party->phone)<div class="text-xs text-slate-500" dir="ltr">{{ $c->party->phone }}</div>@endif</td>
                         <td class="max-w-64">
                             @foreach ($c->lines->groupBy('rental_item_id')->take(3) as $g)
@@ -49,13 +67,14 @@
                             @endforeach
                             @if ($c->lines->groupBy('rental_item_id')->count() > 3)<div class="text-xs text-slate-500">{{ __('و:n غيرها', ['n' => $c->lines->groupBy('rental_item_id')->count() - 3]) }}</div>@endif
                         </td>
-                        <td class="whitespace-nowrap text-sm"><bdi dir="ltr">{{ $c->starts_at->timezone($tz)->format('m-d H:i') }}</bdi> ← <bdi dir="ltr" @class(['font-semibold text-rose-600' => $s === 'overdue'])>{{ $c->ends_at->timezone($tz)->format('m-d H:i') }}</bdi>
+                        <td class="whitespace-nowrap text-sm"><bdi dir="ltr">{{ $c->starts_at->timezone($tz)->format('Y-m-d H:i') }}</bdi> ← <bdi dir="ltr" @class(['font-semibold text-rose-600' => $s === 'overdue'])>{{ $c->ends_at->timezone($tz)->format('Y-m-d H:i') }}</bdi>
+                            <div class="text-xs text-slate-500">{{ $c->starts_at->diffForHumans($c->ends_at, ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 2]) }}</div>
                             @if ($s === 'overdue')<div class="text-xs text-rose-600">{{ __('متأخر :time', ['time' => $c->ends_at->diffForHumans(now(), ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 2])]) }}</div>@endif</td>
                         <td class="text-end tabular-nums">{{ number_format((float) $c->rent_total - (float) $c->discount, 2) }}</td>
                         <td><span class="badge whitespace-nowrap {{ $c->badgeClass() }}">{{ __($st[$s]) }}</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="py-10 text-center text-slate-500">
+                    <tr><td colspan="7" class="py-10 text-center text-slate-500">
                         @if ($rentalItems->isEmpty())
                             {{ __('أضف المعدات وأسعارها أولًا.') }} @if (auth()->user()->can('stock') || auth()->user()->can('settings'))<a href="{{ route('rentals.items') }}" class="font-semibold underline">{{ __('المعدات وأسعارها') }}</a>@endif
                         @else

@@ -140,6 +140,10 @@ class RentalTest extends TestCase
         $this->assertSame('maintenance', $gl->unit->fresh()->status);
         $this->assertSame(9, (int) $scaffold->fresh()->quantity);
         $this->assertStringContainsString($c->number, $invoice->notes);
+        // صفحة العقد: الفاتورة وسند العربون يُطبعان في نافذة الصفحة (رابط طباعة في target=_blank)، و«فتح» ينقل إلى المستند
+        $this->get(route('rentals.show', $c))->assertOk()
+            ->assertSee(route('invoices.print', $invoice).'" target="_blank"', false)->assertSee(route('invoices.show', $invoice), false)
+            ->assertSee(route('deposits.voucher', CustomerDeposit::findOrFail($c->customer_deposit_id)).'" target="_blank"', false);
 
         // القيود: الإيراد في إيرادات التأجير، والتأمين التزام صفّاه الخصم، والدفاتر متوازنة
         $acc = fn ($k) => LedgerAccount::where('establishment_id', $this->owner->establishment_id)->where('system_key', $k)->value('id');
@@ -153,6 +157,29 @@ class RentalTest extends TestCase
         $this->get(route('rentals.calendar'))->assertOk()->assertSee('GEN-2');
         $this->get(route('reports.show', ['rental-revenue', 'range' => 'today']))->assertOk()->assertSee('سقالة حديد')->assertSee('560.00');
         $this->get(route('reports.show', ['rental-utilization', 'range' => 'month']))->assertOk()->assertSee('مولد كهربائي');
+    }
+
+    public function test_contracts_list_shows_the_issue_date_and_filters(): void
+    {
+        [$scaffold] = $this->items();
+        $from = now()->addHour()->startOfHour();
+        $this->contract([['item_id' => $scaffold->id, 'quantity' => 1]], $from, $from->copy()->addDay())->assertSessionHasNoErrors();
+        $this->contract([['item_id' => $scaffold->id, 'quantity' => 1]], $from->copy()->addDays(20), $from->copy()->addDays(22), ['fulfilment' => 'delivery', 'delivery_address' => 'حي الملقا'])->assertSessionHasNoErrors();
+        [$near, $far] = RentalContract::orderBy('id')->get()->all();
+        $far->forceFill(['created_at' => now()->subDays(40)])->save();
+        $tz = config('app.display_timezone');
+        $today = now($tz)->toDateString();
+
+        $this->get(route('rentals.index', ['state' => 'all']))->assertOk()->assertSee('تاريخ الإصدار')->assertSee($near->created_at->timezone($tz)->format('Y-m-d'))->assertSee('تصفية وترتيب');
+        // الإصدار اليوم: الأول فقط، وبداية الإيجار بعد 15 يومًا: الثاني فقط
+        $this->get(route('rentals.index', ['state' => 'all', 'from' => $today, 'to' => $today]))->assertSee($near->number)->assertDontSee($far->number);
+        $this->get(route('rentals.index', ['state' => 'all', 'by' => 'starts', 'from' => now($tz)->addDays(15)->toDateString()]))->assertSee($far->number)->assertDontSee($near->number);
+        $this->get(route('rentals.index', ['state' => 'all', 'fulfilment' => 'delivery']))->assertSee($far->number)->assertDontSee($near->number);
+        // الترتيب: الأحدث إصدارًا أولًا
+        $this->get(route('rentals.index', ['state' => 'all', 'sort' => 'newest']))->assertSeeInOrder([$near->number, $far->number]);
+        $this->get(route('rentals.index', ['state' => 'all', 'sort' => 'oldest']))->assertSeeInOrder([$far->number, $near->number]);
+        // قيم غير صالحة تُتجاهل
+        $this->get(route('rentals.index', ['state' => 'all', 'from' => 'x', 'sort' => 'x', 'fulfilment' => 'x']))->assertOk()->assertSee($near->number)->assertSee($far->number);
     }
 
     public function test_on_time_return_refunds_the_rest_of_the_security(): void

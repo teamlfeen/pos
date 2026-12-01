@@ -10649,5 +10649,13 @@
     "حجز الكمية": "Reserve quantity",
     "عند وصول الطلب: لا تُباع الكمية نفسها لعميل آخر قبل قبوله، ويُفك الحجز إذا رُفض الطلب أو أُلغي.": "On order arrival: the same quantity cannot be sold to another customer before acceptance, and it is released if the order is rejected or cancelled.",
     "عند وصول الطلب": "When the order arrives",
-    "عند قبول الطلب": "When the order is accepted"
+    "عند قبول الطلب": "When the order is accepted",
+    "تصفية وترتيب": "Filter and sort",
+    "التاريخ حسب": "Date by",
+    "الأهم أولًا (المتأخر ثم المحجوز)": "Most urgent first (overdue, then reserved)",
+    "الأحدث إصدارًا": "Newest issued",
+    "الأقدم إصدارًا": "Oldest issued",
+    "الإرجاع الأقرب": "Soonest return",
+    "فترة الإيجار": "Rental period",
+    "سند العربون :number": "Deposit voucher :number"
 }

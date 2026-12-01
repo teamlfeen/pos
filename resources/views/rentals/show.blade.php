@@ -123,8 +123,15 @@
                     @if ((float) $c->security_refunded > 0)<dt>{{ __('رُدّ للعميل') }}</dt><dd>{{ number_format((float) $c->security_refunded, 2) }}</dd>@endif
                     <dt class="font-semibold">{{ __('التأمين لدينا') }}</dt><dd class="font-semibold">{{ number_format($c->securityHeld(), 2) }}</dd>
                 </dl>
-                @if ($c->invoice)<a href="{{ route('invoices.show', $c->invoice) }}" class="btn btn-ghost mt-3 w-full">{{ __('الفاتورة :number', ['number' => $c->invoice->number]) }}</a>@endif
-                @if ($c->deposit)<a href="{{ route('deposits.index', ['q' => $c->deposit->number]) }}" class="mt-2 block text-center text-xs text-slate-500 hover:underline">{{ __('العربون :number', ['number' => $c->deposit->number]) }}</a>@endif
+                {{-- الضغط يطبع في نافذة الصفحة نفسها، و«فتح» ينقل إلى المستند --}}
+                @if ($c->invoice)
+                    <div class="mt-3 flex gap-2"><a href="{{ route('invoices.print', $c->invoice) }}" target="_blank" class="btn btn-ghost min-w-0 flex-1" title="{{ __('طباعة') }}"><svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a1 1 0 01-1-1v-6a1 1 0 011-1h16a1 1 0 011 1v6a1 1 0 01-1 1h-2M6 14h12v7H6z"/></svg> <span class="truncate">{{ __('الفاتورة :number', ['number' => $c->invoice->number]) }}</span></a>
+                        <a href="{{ route('invoices.show', $c->invoice) }}" class="btn btn-ghost shrink-0">{{ __('فتح') }}</a></div>
+                @endif
+                @if ($c->deposit)
+                    <div class="mt-2 flex items-center justify-center gap-3 text-xs text-slate-500"><a href="{{ route('deposits.voucher', $c->deposit) }}" target="_blank" class="hover:underline">🖨 {{ __('سند العربون :number', ['number' => $c->deposit->number]) }}</a>
+                        <a href="{{ route('deposits.index', ['q' => $c->deposit->number]) }}" class="underline">{{ __('فتح') }}</a></div>
+                @endif
             </div>
             @if ($c->status === 'reserved')
                 <form method="POST" action="{{ route('rentals.cancel', $c) }}" onsubmit="return confirm(@js(__('إلغاء الحجز؟')))">@csrf<button class="btn btn-ghost w-full text-rose-600">{{ __('إلغاء الحجز') }}</button></form>

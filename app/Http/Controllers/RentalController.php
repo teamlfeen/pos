@@ -63,6 +63,15 @@ class RentalController extends Controller
         $state = (string) $request->query('state', 'open');
         $q = trim((string) $request->query('q'));
         $counts = collect(array_keys(RentalContract::STATUSES))->mapWithKeys(fn ($s) => [$s => $this->scoped($u)->state($s)->count()]);
+        // الفلاتر: الفترة على تاريخ الإصدار أو بداية الإيجار (بتوقيت العرض)، والفرع، والتسليم، والترتيب
+        $tz = config('app.display_timezone');
+        $by = $request->query('by') === 'starts' ? 'starts_at' : 'created_at';
+        $day = fn ($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? \Carbon\Carbon::parse($v, $tz) : null;
+        $from = $day($request->query('from'));
+        $to = $day($request->query('to'));
+        $branch = $request->integer('branch') ?: null;
+        $fulfilment = isset(RentalContract::FULFILMENT[$request->query('fulfilment')]) ? $request->query('fulfilment') : null;
+        $sort = in_array($request->query('sort'), ['newest', 'oldest', 'return'], true) ? $request->query('sort') : 'urgent';
 
         return view('rentals.index', [
             'state' => $state,
@@ -74,8 +83,16 @@ class RentalController extends Controller
                 ->when($q !== '', fn ($x) => $x->where(fn ($w) => $w->where('number', 'like', "%{$q}%")
                     ->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%"))
                     ->orWhereHas('lines.unit', fn ($p) => $p->where('serial', 'like', "%{$q}%"))))
-                ->orderByRaw("CASE WHEN status = 'active' AND ends_at < ? THEN 0 WHEN status = 'reserved' THEN 1 WHEN status = 'active' THEN 2 ELSE 3 END", [now()])
-                ->orderBy('starts_at')->paginate(25)->withQueryString(),
+                ->when($from, fn ($x) => $x->where($by, '>=', $from->copy()->startOfDay()->timezone(config('app.timezone'))))
+                ->when($to, fn ($x) => $x->where($by, '<', $to->copy()->addDay()->startOfDay()->timezone(config('app.timezone'))))
+                ->when($branch, fn ($x) => $x->where('branch_id', $branch))
+                ->when($fulfilment, fn ($x) => $x->where('fulfilment', $fulfilment))
+                ->when($sort === 'urgent', fn ($x) => $x->orderByRaw("CASE WHEN status = 'active' AND ends_at < ? THEN 0 WHEN status = 'reserved' THEN 1 WHEN status = 'active' THEN 2 ELSE 3 END", [now()])->orderBy('starts_at'))
+                ->when($sort === 'newest', fn ($x) => $x->latest('created_at')->latest('id'))
+                ->when($sort === 'oldest', fn ($x) => $x->oldest('created_at')->oldest('id'))
+                ->when($sort === 'return', fn ($x) => $x->orderBy('ends_at'))
+                ->paginate(25)->withQueryString(),
+            'filters' => ['by' => $by === 'starts_at' ? 'starts' : 'issued', 'from' => $from?->toDateString(), 'to' => $to?->toDateString(), 'branch' => $branch, 'fulfilment' => $fulfilment, 'sort' => $sort],
         ] + $this->formData($u) + $this->payOptions($u));
     }
 
