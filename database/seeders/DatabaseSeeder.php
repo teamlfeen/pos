@@ -57,6 +57,8 @@ use App\Services\HrService;
 use App\Services\InvoiceRequestService;
 use App\Services\Loyalty;
 use App\Services\OnlineOrderService;
+use App\Services\StoreCarts;
+use App\Support\Addons;
 use App\Services\PartyAddressService;
 use App\Services\PartyVoucherService;
 use App\Services\PosApprovalService;
@@ -1450,6 +1452,23 @@ class DatabaseSeeder extends Seeder
         $svc->place($store, ['name' => 'هيا السبيعي', 'phone' => '0552227788', 'fulfilment' => 'pickup', 'items' => [['product_id' => $gift->id, 'quantity' => 1,
             'modifiers' => [$wrap->options[1]->id, $more->options[0]->id, $more->options[1]->id], 'note' => 'اكتبوا على البطاقة: مبروك التخرج']],
             'gift' => ['name' => 'نورة', 'phone' => '0558889900', 'message' => 'مبروك التخرج يا نورة، فخورون بك', 'hide_price' => true]]);
+        // السلة المتروكة (TAS-2754): متروكتان (إحداهما ذُكّرت بواتساب)، ومستعادة بطلب، ونشطة الآن
+        $store->update(['addons' => [...Addons::STORE_DEFAULT, StoreCarts::ADDON], 'cart_recovery' => ['delay' => 60, 'auto' => 1, 'second' => 24, 'code' => null]]);
+        $cust = fn (string $name, string $phone) => Party::firstOrCreate(['establishment_id' => $est->id, 'phone' => $phone, 'is_customer' => true], ['kind' => 'individual', 'name' => $name, 'code' => 'C-'.substr($phone, -5)]);
+        $cart = function (Party $p, array $lines, int $hoursAgo, array $more = []) use ($store, $ids) {
+            $c = StoreCarts::sync($store, $p, array_map(fn ($l) => ['product_id' => $ids[$l[0]], 'quantity' => $l[1]], $lines));
+            $at = now()->subHours($hoursAgo);
+            $c->forceFill(['last_activity_at' => $at, 'created_at' => $at] + $more)->save();
+
+            return $c;
+        };
+        $cart($cust('ريم القحطاني', '0553334411'), [[0, 1], [2, 2]], 5, ['abandoned_at' => now()->subHours(4)]);
+        $cart($cust('فهد الدوسري', '0507778822'), [[1, 3]], 30, ['abandoned_at' => now()->subHours(29), 'reminders' => 1, 'last_reminded_at' => now()->subHours(26), 'last_reminder_via' => 'whatsapp']);
+        $back = $cust('لمى الشهري', '0564449911');
+        $c = $cart($back, [[3, 2]], 50, ['abandoned_at' => now()->subHours(49), 'reminders' => 1, 'last_reminded_at' => now()->subHours(48), 'last_reminder_via' => 'sms', 'restored_at' => now()->subHours(30)]);
+        $o = $svc->place($store, ['name' => $back->name, 'phone' => $back->phone, 'fulfilment' => 'pickup', 'items' => [['product_id' => $ids[3], 'quantity' => 2]]], $back);
+        $c->update(['online_order_id' => $o->id, 'recovered_at' => now()->subHours(30), 'recovered_total' => $o->total]);
+        $cart($cust('عبدالله المالكي', '0598881133'), [[4, 1]], 0);
         // تحصيل المندوب من شركة الأفق (نقد في عهدته لين يسلّمه للكاشير)
         if ($company = Party::where('establishment_id', $est->id)->where('balance', '>', 300)->where('kind', 'company')->orderBy('id')->first()) {
             $col = app(CustomerCollection::class);

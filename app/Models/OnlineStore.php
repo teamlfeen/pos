@@ -23,7 +23,7 @@ class OnlineStore extends Model
         return [
             'is_active' => 'boolean', 'pickup' => 'boolean', 'delivery' => 'boolean',
             'delivery_fee' => 'decimal:2', 'free_delivery_over' => 'decimal:2', 'min_order' => 'decimal:2',
-            'design' => 'array', 'require_login' => 'boolean', 'customer_cancel_items' => 'boolean', 'customer_cancel_order' => 'boolean', 'customer_notes' => 'boolean', 'stock_excluded' => 'array', 'addons' => 'array', 'own_delivery' => 'boolean', 'payment_settings' => 'encrypted:array',
+            'design' => 'array', 'require_login' => 'boolean', 'customer_cancel_items' => 'boolean', 'customer_cancel_order' => 'boolean', 'customer_notes' => 'boolean', 'stock_excluded' => 'array', 'addons' => 'array', 'cart_recovery' => 'array', 'own_delivery' => 'boolean', 'payment_settings' => 'encrypted:array',
             'payments_requested_at' => 'datetime', 'payments_reviewed_at' => 'datetime',
         ];
     }

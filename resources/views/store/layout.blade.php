@@ -417,8 +417,17 @@
             localStorage.setItem(KEY, JSON.stringify(c));
             const x = extras(); Object.keys(x).forEach(k => { if (!(k in c)) delete x[k]; }); localStorage.setItem(XKEY, JSON.stringify(x));
             if (!Object.keys(c).length) localStorage.removeItem(GKEY);
-            badge();
+            badge(); sync();
         };
+        // السلة المتروكة (TAS-2754): سلة العميل الداخل تُحفظ في الخادم بعد كل تغيير (مرة كل ثانيتين على الأكثر)
+        const SYNC = @json(($cartSync ?? false) ? $r('cart.sync') : null);
+        let st = null;
+        function sync() {
+            if (!SYNC) return;
+            clearTimeout(st);
+            st = setTimeout(() => fetch(SYNC, {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content},
+                body: JSON.stringify({items: lines().map(l => ({product_id: l.id, quantity: l.qty, key: l.key, ...(l.mods.length ? {modifiers: l.mods, label: l.label, plus: l.plus} : {}), ...(l.note ? {note: l.note} : {})}))})}).catch(() => {}), 2000);
+        }
         const count = () => Object.values(read()).reduce((s, q) => s + (+q || 0), 0);
         const ofProduct = (c, id) => Object.entries(c).filter(([k]) => pid(k) === +id).reduce((s, [, q]) => s + (+q || 0), 0);
         function lineKey(id, e) {
@@ -453,6 +462,8 @@
             if (b) { e.preventDefault(); add(+b.dataset.add, 1, b.dataset.stock === '' || b.dataset.stock === undefined ? null : +b.dataset.stock); }
         });
         badge();
+        // أول صفحة بعد الدخول: ما في الجهاز يُحفظ في الحساب
+        if (SYNC && count() && !sessionStorage.getItem(KEY + '.synced')) { sessionStorage.setItem(KEY + '.synced', '1'); sync(); }
         return {read, write, add, set, count, badge, lines, items, gift, pid, ofProduct, clear: () => { localStorage.removeItem(KEY); localStorage.removeItem(XKEY); localStorage.removeItem(GKEY); badge(); }, toast};
     })();
 

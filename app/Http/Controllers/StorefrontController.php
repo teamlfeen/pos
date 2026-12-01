@@ -19,6 +19,7 @@ use App\Services\Pricing;
 use App\Services\Promotions;
 use App\Services\SaleService;
 use App\Services\StockAlerts;
+use App\Services\StoreCarts;
 use App\Services\StoreAddresses;
 use App\Services\StoreCustomers;
 use App\Services\StoreFavorites;
@@ -251,6 +252,36 @@ class StorefrontController extends Controller
         $alert = StockAlerts::subscribe($store, $data['product'], $customer, $data['phone'] ?? null, $data['email'] ?? null, $request->ip());
 
         return response()->json(['ok' => true, 'via' => $alert->phone ? 'phone' : 'email', 'ids' => $customer ? StockAlerts::ids($store, $customer) : null]);
+    }
+
+    /** السلة المتروكة (TAS-2754): سلة العميل الداخل تُحفظ في الخادم مع كل تغيير */
+    public function syncCart(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['items' => ['present', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], ...self::LINE_RULES,
+            'items.*.label' => ['nullable', 'string', 'max:300'], 'items.*.plus' => ['nullable', 'numeric', 'min:0', 'max:100000']]);
+        $customer = StoreCustomers::current($store->establishment_id);
+        abort_unless($customer, 401);
+        $items = array_map(fn ($i) => array_filter(['product_id' => (int) $i['product_id'], 'quantity' => (float) $i['quantity'], 'key' => $i['key'] ?? null, 'modifiers' => $i['modifiers'] ?? null,
+            'note' => $i['note'] ?? null, 'label' => $i['label'] ?? null, 'plus' => isset($i['plus']) ? (float) $i['plus'] : null], fn ($v) => $v !== null && $v !== '' && $v !== []), $data['items']);
+        $cart = StoreCarts::sync($store, $customer, $items, app()->getLocale());
+
+        return response()->json(['ok' => true, 'saved' => (bool) $cart]);
+    }
+
+    /** رابط التذكير: يعيد أصناف السلة إلى الجهاز وكود الخصم إن وُجد، ثم يفتح السلة */
+    public function restoreCart(string $slug, string $token): View|RedirectResponse
+    {
+        $store = $this->store($slug);
+        $cart = \App\Models\StoreCart::where('online_store_id', $store->id)->where('token', $token)->first();
+        if (! $cart || $cart->online_order_id) {
+            return redirect(StoreDomain::route('store.cart', $store->slug));
+        }
+        $cart->restored_at ??= now();
+        $cart->save();
+        [$items, $extras] = StoreCarts::payload($cart);
+
+        return view('store.cart-restore', ['store' => $store, 'items' => $items, 'extras' => $extras, 'code' => StoreCarts::code($store), 'to' => StoreDomain::route('store.cart', $store->slug)]);
     }
 
     /** مواقع الفروع (TAS-2777): قائمة الفروع الظاهرة، وخريطة Google حين يُضبط مفتاحها من لوحة المنصة */
@@ -533,6 +564,7 @@ class StorefrontController extends Controller
         $brand = $data['brand'] ?? null;
         unset($data['brand']);
         $order = $this->orders->place($store, $data, $customer);
+        StoreCarts::converted($store, $customer, $order);
         if ($order->status !== 'pending_payment') {
             return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.track', $order->public_token)], 201);
         }
@@ -667,7 +699,8 @@ class StorefrontController extends Controller
 
         return ['store' => $store, 'est' => $store->establishment, 'products' => $products ?? [], 'zones' => $zones, 'cats' => $cats,
             'customer' => $customer = StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'loginRequired' => ! $customer && StoreCustomers::required($store), 'cur' => Currency::symbol($store->establishment->currency),
-            'hasDigital' => $customer && DigitalDelivery::where('party_id', $customer->id)->exists(), 'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null, 'alertIds' => $customer ? StockAlerts::ids($store, $customer) : null];
+            'hasDigital' => $customer && DigitalDelivery::where('party_id', $customer->id)->exists(), 'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null, 'alertIds' => $customer ? StockAlerts::ids($store, $customer) : null,
+            'cartSync' => $customer && StoreCarts::on($store)];
     }
 
     /** عمق ما يشترك فيه مساران من الجذر (0 = لا شيء، وبلا تصنيف يتشابه مع بلا تصنيف) */

@@ -17,6 +17,8 @@ use App\Models\StockAlert;
 use App\Models\User;
 use App\Services\OnlineOrderService;
 use App\Services\StockAlerts;
+use App\Services\StoreCarts;
+use App\Models\StoreCart;
 use App\Shipping\Carrier;
 use App\Support\Barcode;
 use App\Support\ProductImage;
@@ -209,6 +211,83 @@ class OnlineOrderController extends Controller
             'stores' => OnlineStore::with('branch', 'location', 'zones')->where('establishment_id', $user->establishment_id)->withCount(['orders', 'orders as open_count' => fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING])])->get(),
             'branches' => $user->establishment->branches()->with(['locations' => fn ($q) => $q->where('is_active', true)])->where('is_active', true)->get(),
         ]);
+    }
+
+    /** السلال المتروكة (TAS-2754): المتروكة والمستعادة لكل متجر فيه الإضافة، مع إحصاءات الفترة والتذكير */
+    public function abandonedCarts(Request $request): View
+    {
+        $est = $request->user()->establishment_id;
+        $all = OnlineStore::with('establishment')->where('establishment_id', $est)->orderBy('id')->get();
+        $stores = $all->filter(fn (OnlineStore $s) => StoreCarts::on($s))->keyBy('id');
+        $store = $stores->get((int) $request->query('store'));
+        $tab = in_array($request->query('tab'), ['abandoned', 'recovered', 'active'], true) ? $request->query('tab') : 'abandoned';
+        $days = in_array((int) $request->query('days'), [7, 30, 90], true) ? (int) $request->query('days') : 30;
+        $ids = $store ? [$store->id] : $stores->keys()->all();
+        $since = now()->subDays($days);
+        $base = fn () => StoreCart::whereIn('online_store_id', $ids);
+        $stats = [
+            'abandoned' => $base()->whereNotNull('abandoned_at')->where('abandoned_at', '>=', $since)->count(),
+            'open' => $base()->whereNull('online_order_id')->whereNotNull('abandoned_at')->sum('total'),
+            'recovered' => $base()->whereNotNull('recovered_at')->where('recovered_at', '>=', $since)->count(),
+            'recovered_total' => $base()->whereNotNull('recovered_at')->where('recovered_at', '>=', $since)->sum('recovered_total'),
+            'reminded' => $base()->where('reminders', '>', 0)->where('abandoned_at', '>=', $since)->count(),
+        ];
+        $stats['rate'] = $stats['abandoned'] ? round($stats['recovered'] / $stats['abandoned'] * 100) : 0;
+        $counts = [
+            'abandoned' => $base()->whereNull('online_order_id')->whereNotNull('abandoned_at')->count(),
+            'recovered' => $base()->whereNotNull('recovered_at')->count(),
+            'active' => $base()->whereNull('online_order_id')->whereNull('abandoned_at')->count(),
+        ];
+        $carts = $base()->with('party:id,name,phone', 'order:id,public_id,number', 'store.establishment')
+            ->when($tab === 'abandoned', fn ($q) => $q->whereNull('online_order_id')->whereNotNull('abandoned_at')->orderByDesc('last_activity_at'))
+            ->when($tab === 'recovered', fn ($q) => $q->whereNotNull('recovered_at')->orderByDesc('recovered_at'))
+            ->when($tab === 'active', fn ($q) => $q->whereNull('online_order_id')->whereNull('abandoned_at')->orderByDesc('last_activity_at'))
+            ->paginate(25)->withQueryString();
+
+        return view('online-stores-carts', ['all' => $all, 'stores' => $stores, 'store' => $store, 'tab' => $tab, 'days' => $days, 'stats' => $stats, 'counts' => $counts, 'carts' => $carts,
+            'codes' => StoreCarts::codes($est), 'smsOn' => \App\Support\Sms::available()]);
+    }
+
+    /** إعدادات السلة المتروكة للمتجر: مدة الترك، والتذكير التلقائي، وكود الخصم */
+    public function cartRecovery(Request $request, OnlineStore $store): RedirectResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        $data = $request->validate([
+            'delay' => ['required', 'integer', Rule::in(StoreCarts::DELAYS)],
+            'auto' => ['required', 'integer', 'in:0,1,2'],
+            'second' => ['required', 'integer', 'min:1', 'max:168'],
+            'code' => ['nullable', 'string', Rule::exists('promotions', 'code')->where('establishment_id', $store->establishment_id)],
+        ]);
+        $store->update(['cart_recovery' => ['delay' => (int) $data['delay'], 'auto' => (int) $data['auto'], 'second' => (int) $data['second'], 'code' => $data['code'] ?: null]]);
+
+        return back()->with('status', __('حُفظت إعدادات السلة المتروكة.'));
+    }
+
+    /** تذكير العميل بسلته: رسالة نصية الآن، أو واتساب يفتح من جهاز التاجر برسالة جاهزة */
+    public function remindCart(Request $request, int $cart): RedirectResponse
+    {
+        $cart = StoreCart::with('store.establishment', 'party')->findOrFail($cart);
+        abort_if($cart->store->establishment_id !== $request->user()->establishment_id, 404);
+        $via = $request->validate(['via' => ['required', 'in:sms,whatsapp']])['via'];
+        if ($cart->online_order_id) {
+            return back()->with('warning', __('طلب العميل هذه السلة، فلا حاجة للتذكير.'));
+        }
+        if ($cart->reminders >= StoreCarts::MAX_REMINDERS) {
+            return back()->with('warning', __('وصلت هذه السلة إلى الحد الأقصى للتذكير (:n مرات).', ['n' => StoreCarts::MAX_REMINDERS]));
+        }
+        if ($via === 'whatsapp') {
+            $url = StoreCarts::whatsapp($cart);
+            if (! $url) {
+                return back()->with('error', __('جوال العميل غير صالح للتذكير.'));
+            }
+            StoreCarts::remind($cart, 'whatsapp');
+
+            return redirect()->away($url);
+        }
+
+        return StoreCarts::remind($cart, 'sms')
+            ? back()->with('status', __('أُرسل التذكير إلى :phone.', ['phone' => $cart->party->phone]))
+            : back()->with('error', __('تعذّر إرسال الرسالة. تأكد من ضبط مزوّد الرسائل أو استخدم واتساب.'));
     }
 
     /** طلبات «نبّهني عند التوفر» (TAS-2781): لكل صنف في كل متجر — المعلّق والمرسَل وآخر طلب والمتاح الآن */

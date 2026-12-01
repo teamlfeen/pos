@@ -127,6 +127,13 @@ Artisan::command('stock-alerts:check', function () {
 })->purpose('إرسال تنبيهات التوفر لطلبات المتجر الإلكتروني');
 Schedule::command('stock-alerts:check')->everyThirtyMinutes()->withoutOverlapping();
 
+// السلة المتروكة (TAS-2754): تعليم السلال بلا نشاط بعد مدة كل متجر، ثم التذكير التلقائي إن فعّله التاجر
+Artisan::command('carts:abandon', function () {
+    [$marked, $sent] = App\Services\StoreCarts::sweep();
+    $this->info(__('سلال متروكة جديدة: :m، وتذكيرات: :s', ['m' => $marked, 's' => $sent]));
+})->purpose('تعليم السلال المتروكة في المتجر الإلكتروني وإرسال التذكير التلقائي');
+Schedule::command('carts:abandon')->everyFifteenMinutes()->withoutOverlapping();
+
 // نقل قاعدة SQLite القديمة إلى القاعدة الحالية (MySQL): المخطط من الترحيلات ثم البيانات كما هي
 Artisan::command('db:import-sqlite {path : ملف database.sqlite} {--fresh : تشغيل migrate:fresh على القاعدة الحالية أولًا} {--force}', function () {
     $to = DB::connection();

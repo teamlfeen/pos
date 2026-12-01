@@ -12,6 +12,10 @@
         @if ($stores->contains(fn ($s) => \App\Support\Addons::storeOn($s, 'store_online_payment') || \App\Support\Addons::storeOn($s, 'store_bnpl')) || \App\Models\StoreWalletEntry::where('establishment_id', auth()->user()->establishment_id)->exists())
             <a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost" data-wallet-link>{{ __('محفظة المدفوعات') }}</a>
         @endif
+        @if ($stores->contains(fn ($s) => App\Services\StoreCarts::on($s)))
+            @php $cartsWaiting = App\Models\StoreCart::whereIn('online_store_id', $stores->pluck('id'))->whereNull('online_order_id')->whereNotNull('abandoned_at')->where('reminders', 0)->count(); @endphp
+            <a href="{{ route('online-stores.carts') }}" class="btn btn-ghost" data-carts-link>{{ __('السلال المتروكة') }}@if ($cartsWaiting) <span class="badge badge-warn tabular-nums">{{ $cartsWaiting }}</span>@endif</a>
+        @endif
         <a href="{{ route('online-stores.stock-alerts') }}" class="btn btn-ghost" data-stock-alerts-link>{{ __('طلبات التنبيه') }}@if ($alertsWaiting) <span class="badge badge-warn tabular-nums">{{ $alertsWaiting }}</span>@endif</a>
         <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {is_active: 1, pickup: 1, require_login: 1, customer_cancel_items: 1, customer_cancel_order: 1, customer_notes: 1, prep_minutes: 30, stock_source: 'location', stock_included: {{ json_encode($sellLocs) }}})">+ {{ __('متجر') }}</button>
     </x-slot:actions>
