@@ -15,10 +15,17 @@ class Strip
 
     private const SS = 4;
 
-    /** @return array<string, string> strip.png وstrip@2x.png وstrip@3x.png */
-    public static function apple(array $c): array
+    /**
+     * @param  array|null  $design  تصميم بطاقة العميل (null لبطاقة الهدية): strip = pattern|image|none
+     * @param  array|null  $colors  ألوان البطاقة، فيُرسم النقش من خلفيتها
+     * @return array<string, string> strip.png وstrip@2x.png وstrip@3x.png (لا شيء بلا شريط)
+     */
+    public static function apple(array $c, ?array $design = null, ?array $colors = null): array
     {
-        $big = self::draw($c);
+        $big = self::image($c, $design, $colors);
+        if (! $big) {
+            return [];
+        }
         $out = [];
         foreach (['strip.png' => 1, 'strip@2x.png' => 2, 'strip@3x.png' => 3] as $name => $scale) {
             $img = imagecreatetruecolor(self::W * $scale, self::H * $scale);
@@ -31,24 +38,50 @@ class Strip
         return $out;
     }
 
-    private static function draw(array $c): \GdImage
+    /** الشريط بأكبر مقاس (@3x) لصورة Google Wallet العريضة وصفحة البطاقة، أو null بلا شريط */
+    public static function png(array $c, ?array $design = null, ?array $colors = null): ?string
+    {
+        return self::apple($c, $design, $colors)['strip@3x.png'] ?? null;
+    }
+
+    private static function image(array $c, ?array $design, ?array $colors): ?\GdImage
+    {
+        $mode = $design['strip'] ?? 'pattern';
+        if ($mode === 'none') {
+            return null;
+        }
+        if ($mode === 'image' && ($img = @imagecreatefromstring((string) \Illuminate\Support\Facades\Storage::disk('local')->get($design['strip_image'])))) {
+            if ($c['voided'] ?? false) {
+                imagefilledrectangle($img, 0, 0, imagesx($img), imagesy($img), imagecolorallocatealpha($img, 0, 0, 0, 50));
+            }
+
+            return $img;
+        }
+
+        return self::draw($c, $design !== null ? $colors : null);
+    }
+
+    private static function draw(array $c, ?array $colors = null): \GdImage
     {
         [$w, $h] = [self::W * self::SS, self::H * self::SS];
         $img = imagecreatetruecolor($w, $h);
-        // تدرج من الرمادي الفحمي إلى الأسود، وخطوط مائلة رفيعة
+        $rgb = fn (string $hex) => array_map(fn ($i) => hexdec(substr($hex, $i, 2)), [1, 3, 5]);
+        // تدرج من الرمادي الفحمي إلى الأسود (أو من لون البطاقة أفتح قليلًا إلى أغمق)، وخطوط مائلة رفيعة بلون النص
+        $from = $colors ? $rgb(\App\Support\CustomTheme::mix($colors['bg'], $colors['fg'], 0.12)) : [34, 34, 36];
+        $to = $colors ? $rgb(\App\Support\CustomTheme::mix($colors['bg'], '#000000', 0.18)) : [10, 10, 12];
         for ($y = 0; $y < $h; $y++) {
             $t = $y / $h;
-            $v = (int) round(34 - 24 * $t);
-            imageline($img, 0, $y, $w, $y, imagecolorallocate($img, $v, $v, $v + 2));
+            imageline($img, 0, $y, $w, $y, imagecolorallocate($img, ...array_map(fn ($a, $b) => (int) round($a + ($b - $a) * $t), $from, $to)));
         }
-        $line = imagecolorallocatealpha($img, 255, 255, 255, 122);
+        [$fr, $fgc, $fb] = $colors ? $rgb($colors['fg']) : [255, 255, 255];
+        $line = imagecolorallocatealpha($img, $fr, $fgc, $fb, 122);
         imagesetthickness($img, 2 * self::SS);
         for ($x = -$h; $x < $w; $x += 26 * self::SS) {
             imageline($img, $x, $h, $x + $h, 0, $line);
         }
         imagesetthickness($img, 1);
         // علامة مائية كبيرة تتجاوز حافة الشريط
-        self::riyal($img, (int) (-0.06 * $w), (int) (1.25 * $h), (int) (1.55 * $h), imagecolorallocatealpha($img, 255, 255, 255, 112));
+        self::riyal($img, (int) (-0.06 * $w), (int) (1.25 * $h), (int) (1.55 * $h), imagecolorallocatealpha($img, $fr, $fgc, $fb, 112));
 
         $white = imagecolorallocate($img, 255, 255, 255);
         $grey = imagecolorallocate($img, 161, 161, 170);

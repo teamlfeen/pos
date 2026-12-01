@@ -10,21 +10,24 @@ use Illuminate\Support\Facades\Storage;
 class Images
 {
     /** @return array<string, string> اسم الملف في البطاقة => محتوى PNG. بلا شعار مرفوع: أيقونة داكنة سادة، ولا شعار في رأس البطاقة (لا يظهر شعار المنصة) */
-    public static function apple(Establishment $est): array
+    public static function apple(Establishment $est, ?string $logo = null): array
     {
-        if (! self::storeLogo($est)) {
+        if (! self::storeLogo($est, $logo)) {
             return ['icon.png' => self::plainIcon(29), 'icon@2x.png' => self::plainIcon(58), 'icon@3x.png' => self::plainIcon(87)];
         }
 
         return [
-            'icon.png' => self::fit($est, 29, 29, true), 'icon@2x.png' => self::fit($est, 58, 58, true), 'icon@3x.png' => self::fit($est, 87, 87, true),
-            'logo.png' => self::tile($est, 50), 'logo@2x.png' => self::tile($est, 100), 'logo@3x.png' => self::tile($est, 150),
+            'icon.png' => self::fit($est, 29, 29, true, $logo), 'icon@2x.png' => self::fit($est, 58, 58, true, $logo), 'icon@3x.png' => self::fit($est, 87, 87, true, $logo),
+            'logo.png' => self::tile($est, 50, $logo), 'logo@2x.png' => self::tile($est, 100, $logo), 'logo@3x.png' => self::tile($est, 150, $logo),
         ];
     }
 
-    /** شعار المنشأة المرفوع (نافذة بيانات المنشأة) إن وُجد */
-    private static function storeLogo(Establishment $est): ?string
+    /** شعار البطاقة الخاص (تصميم بطاقة العميل) أو شعار المنشأة المرفوع (نافذة بيانات المنشأة) إن وُجد */
+    private static function storeLogo(Establishment $est, ?string $override = null): ?string
     {
+        if ($override && Storage::disk('local')->exists($override)) {
+            return $override;
+        }
         $logo = $est->settings['invoice']['logo'] ?? null;
 
         return $logo && Storage::disk('local')->exists($logo) ? $logo : null;
@@ -41,14 +44,14 @@ class Images
     }
 
     /** شعار مربع لصفحة Google Wallet (رابط عام) */
-    public static function square(Establishment $est, int $size = 660): string
+    public static function square(Establishment $est, int $size = 660, ?string $logo = null): string
     {
-        return self::fit($est, $size, $size, true);
+        return self::fit($est, $size, $size, true, $logo);
     }
 
-    private static function source(Establishment $est, bool $square): string
+    private static function source(Establishment $est, bool $square, ?string $override = null): string
     {
-        if ($logo = self::storeLogo($est)) {
+        if ($logo = self::storeLogo($est, $override)) {
             return Storage::disk('local')->get($logo);
         }
 
@@ -59,9 +62,10 @@ class Images
      * شعار البطاقة الداكنة: الشعار أحادي اللون يظهر أبيض بلا خلفية ولا إطار (طلب حسن)،
      * والملوّن داخل مربع أبيض بزوايا مستديرة وخارجه شفاف (حتى لا يضيع على الخلفية السوداء).
      */
-    private static function tile(Establishment $est, int $size): string
+    private static function tile(Establishment $est, int $size, ?string $override = null): string
     {
-        if ($est->logoMono() && ($white = LogoBackground::invert(self::source($est, true)))) {
+        $custom = self::storeLogo($est, $override) === $override && $override;
+        if (($custom ? CardDesign::logoIsMono($override) : $est->logoMono()) && ($white = LogoBackground::invert(self::source($est, true, $override)))) {
             return self::transparentFit($white, $size);
         }
         $ss = 4;
@@ -78,7 +82,7 @@ class Images
         foreach ([[$r, $r], [$big - $r - 1, $r], [$r, $big - $r - 1], [$big - $r - 1, $big - $r - 1]] as [$cx, $cy]) {
             imagefilledellipse($canvas, $cx, $cy, 2 * $r, 2 * $r, $white);
         }
-        $logo = imagecreatefromstring(self::fit($est, $big, $big, true));
+        $logo = imagecreatefromstring(self::fit($est, $big, $big, true, $override));
         $pad = (int) round($big * 0.06);
         imagecopyresampled($canvas, $logo, $pad, $pad, 0, 0, $big - 2 * $pad, $big - 2 * $pad, $big, $big);
         $out = imagecreatetruecolor($size, $size);
@@ -110,9 +114,9 @@ class Images
     }
 
     /** يضع الشعار في الوسط بنسبة أبعاده داخل لوحة w×h */
-    private static function fit(Establishment $est, int $w, int $h, bool $square): string
+    private static function fit(Establishment $est, int $w, int $h, bool $square, ?string $override = null): string
     {
-        $src = @imagecreatefromstring(self::source($est, $square)) ?: imagecreatefromstring((string) file_get_contents(public_path('brand/apple-touch-icon.png')));
+        $src = @imagecreatefromstring(self::source($est, $square, $override)) ?: imagecreatefromstring((string) file_get_contents(public_path('brand/apple-touch-icon.png')));
         $canvas = imagecreatetruecolor($w, $h);
         imagefill($canvas, 0, 0, imagecolorallocate($canvas, 255, 255, 255));
         [$sw, $sh] = [imagesx($src), imagesy($src)];

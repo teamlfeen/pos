@@ -1,5 +1,6 @@
 @php $n = fn ($v) => number_format((int) $v); @endphp
 <x-layouts.app :title="__('برنامج الولاء')">
+    <x-slot:actions><a href="{{ route('loyalty.card') }}" class="btn btn-ghost">{{ __('تصميم البطاقة') }}</a></x-slot:actions>
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <x-stat :label="__('حالة البرنامج')" :value="$settings['enabled'] ? __('مفعّل') : __('موقوف')" :tone="$settings['enabled'] ? 'good' : 'warn'" :hint="__(':count عميل لديه رصيد', ['count' => $n($stats['members'])])" />
         <x-stat :label="__('التزام النقاط القائم')" :value="$stats['liability']" money :hint="__(':count نقطة غير مستبدلة (ح/2108)', ['count' => $n($stats['outstanding'])])" />

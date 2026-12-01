@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Loyalty;
+use App\Wallet\CardDesign;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -79,27 +80,33 @@ class WalletPass extends Model
     }
 
     /**
-     * ألوان البطاقة من هوية المتجر (TAS-2864): الخلفية = اللون الأساسي (الفاتح) إن كان داكنًا يُقرأ عليه الأبيض،
-     * وإلا الأسود كما كانت (فالشعار مهيأ لخلفية داكنة)، والتسميات بالثانوي إن كان مقروءًا عليها.
+     * ألوان البطاقة: بطاقة العميل من تصميمها (TAS-2874)، وبطاقة الهدية من هوية المتجر (TAS-2864).
      *
      * @return array{bg: string, fg: string, label: string}
      */
     public function colors(): array
     {
-        $T = \App\Support\CustomTheme::class;
-        $r = $T::resolve($T::settingsFor($this->establishment, 'store')['light'], 'light');
-        $bg = $T::contrast($r['primary'], '#ffffff') >= 4.5 ? $r['primary'] : '#09090b';
-        // بلا هوية مخصصة تبقى التسميات رمادية كما كانت
-        $label = $r['secondary'] !== $T::DEFAULTS['light']['secondary'] && $T::contrast($r['secondary'], $bg) >= 3 ? $r['secondary'] : ($bg === '#09090b' ? '#a1a1aa' : $T::mix($bg, '#ffffff', 0.62));
+        return $this->kind === 'member' ? CardDesign::colors($this->establishment) : CardDesign::brandColors($this->establishment);
+    }
 
-        return ['bg' => $bg, 'fg' => '#ffffff', 'label' => $label];
+    /** تصميم بطاقة العميل (null لبطاقة الهدية) */
+    public function design(): ?array
+    {
+        return $this->kind === 'member' ? CardDesign::for($this->establishment) : null;
+    }
+
+    /** شعار البطاقة الخاص بها إن رُفع (وإلا شعار المنشأة) */
+    public function logoPath(): ?string
+    {
+        return $this->design()['logo'] ?? null;
     }
 
     /**
      * محتوى البطاقة الموحّد للمنصتين.
      *
      * @return array{kind: string, title: string, store: string, holder: ?string, code: string, display_code: string, balance: ?float,
-     *     points: ?int, points_value: ?float, expires: ?\Carbon\CarbonInterface, voided: bool, status: ?string, message: ?string}
+     *     points: ?int, points_value: ?float, expires: ?\Carbon\CarbonInterface, voided: bool, status: ?string, message: ?string,
+     *     fields?: list<string>, tier?: ?string, credit?: ?float, footer?: ?string}
      */
     public function content(): array
     {
@@ -118,13 +125,20 @@ class WalletPass extends Model
         }
         $party = $this->party()->withTrashed()->first();
         $loyalty = Loyalty::enabled($est) ? Loyalty::settings($est) : null;
+        $d = CardDesign::for($est);
+        $show = fn (string $f) => in_array($f, $d['fields'], true);
 
         return [
-            'kind' => 'member', 'title' => __('بطاقة العميل'), 'store' => $est->brand_name ?: $est->name, 'holder' => $party->name,
+            'kind' => 'member', 'title' => $d['title'] ?? __('بطاقة العميل'), 'store' => $est->brand_name ?: $est->name, 'holder' => $party->name,
             'code' => $party->code, 'display_code' => $party->code, 'balance' => null,
             'points' => $loyalty ? (int) $party->loyalty_points : null,
             'points_value' => $loyalty ? round($party->loyalty_points * $loyalty['point_value'], 2) : null,
             'expires' => null, 'voided' => $party->trashed(), 'status' => $party->trashed() ? __('موقوفة') : null, 'message' => null,
+            // من التصميم: الحقول الظاهرة، والمستوى، والرصيد المستحق للعميل (الرصيد الدائن فقط، فالمديونية لا تظهر على بطاقته)، والتذييل
+            'fields' => $d['fields'],
+            'tier' => $show('tier') ? (Loyalty::tierFor($party, $est)['name'] ?? null) : null,
+            'credit' => $show('balance') ? round(max(0, -(float) $party->balance), 2) : null,
+            'footer' => $d['footer'],
         ];
     }
 

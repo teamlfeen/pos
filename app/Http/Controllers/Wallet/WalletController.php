@@ -8,6 +8,7 @@ use App\Models\WalletPass;
 use App\Wallet\ApplePass;
 use App\Wallet\GoogleWallet;
 use App\Wallet\Images;
+use App\Wallet\Strip;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -45,7 +46,19 @@ class WalletController extends Controller
 
     public function logo(string $serial): Response
     {
-        return response(Images::square($this->find($serial)->establishment), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+        $pass = $this->find($serial);
+
+        return response(Images::square($pass->establishment, 660, $pass->logoPath()), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+    }
+
+    /** شريط البطاقة (صورة Google Wallet العريضة وصفحة البطاقة) */
+    public function strip(string $serial): Response
+    {
+        $pass = $this->find($serial);
+        $png = Strip::png($pass->content(), $pass->design(), $pass->colors());
+        abort_unless($png, 404);
+
+        return response($png, 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=3600']);
     }
 
     /** من ملف العميل: يفتح بطاقته العامة، أو يرسل رابطها عبر واتساب */

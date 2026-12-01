@@ -33,6 +33,7 @@ use App\Http\Controllers\KitchenStationController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LabelTemplateController;
 use App\Http\Controllers\LfeenPayController;
+use App\Http\Controllers\LoyaltyCardController;
 use App\Http\Controllers\LoyaltyController;
 use App\Http\Controllers\MailAccountController;
 use App\Http\Controllers\MailController;
@@ -231,6 +232,7 @@ Route::middleware('throttle:60,1')->group(function () {
         Route::get('/apple', 'apple')->name('apple');
         Route::get('/google', 'google')->name('google');
         Route::get('/logo.png', 'logo')->name('logo');
+        Route::get('/strip.png', 'strip')->name('strip');
     });
     Route::get('/g/{token}', [GiftCardController::class, 'public'])->where('token', '[A-Za-z0-9]{32}')->name('gift-cards.public');
     Route::get('/i/{token}/pdf', [InvoiceController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public.pdf');
@@ -1150,6 +1152,8 @@ Route::middleware('auth')->group(function () {
         });
         Route::get('/loyalty', [LoyaltyController::class, 'index'])->name('loyalty.index');
         Route::put('/loyalty', [LoyaltyController::class, 'update'])->name('loyalty.update');
+        Route::get('/loyalty/card', [LoyaltyCardController::class, 'index'])->name('loyalty.card');
+        Route::put('/loyalty/card', [LoyaltyCardController::class, 'update'])->name('loyalty.card.update');
         Route::post('/loyalty/goals', [LoyaltyController::class, 'saveGoal'])->name('loyalty.goals.store');
         Route::put('/loyalty/goals/{key}', [LoyaltyController::class, 'saveGoal'])->name('loyalty.goals.update');
         Route::delete('/loyalty/goals/{key}', [LoyaltyController::class, 'destroyGoal'])->name('loyalty.goals.destroy');

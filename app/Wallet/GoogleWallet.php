@@ -47,6 +47,19 @@ class GoogleWallet
         return $r->successful();
     }
 
+    /** تحديث فئة البطاقات بعد تغيير التصميم (الألوان والعنوان والشعار والشريط) — 404 = لم تُحفظ أي بطاقة بعد */
+    public static function updateClass(WalletPass $pass): bool
+    {
+        if (! self::enabled()) {
+            return false;
+        }
+        $type = self::type($pass);
+        $r = Http::withToken(self::token())->timeout(10)
+            ->patch(config('wallet.google.api_url')."/{$type}Class/".self::classId($pass), self::classBody($pass));
+
+        return $r->successful();
+    }
+
     public static function objectId(WalletPass $pass): string
     {
         return config('wallet.google.issuer_id').'.'.$pass->kind.'-'.$pass->serial;
@@ -62,18 +75,23 @@ class GoogleWallet
         return config('wallet.google.issuer_id').'.est'.$pass->establishment_id.'-'.$pass->kind;
     }
 
-    private static function classBody(WalletPass $pass): array
+    public static function classBody(WalletPass $pass): array
     {
         $c = $pass->content();
         $logo = ['sourceUri' => ['uri' => route('wallet.logo', $pass->serial)], 'contentDescription' => ['defaultValue' => ['language' => 'ar', 'value' => $c['store']]]];
         $body = ['id' => self::classId($pass), 'issuerName' => $c['store'], 'reviewStatus' => 'UNDER_REVIEW', 'hexBackgroundColor' => $pass->colors()['bg'], 'programLogo' => $logo];
+        // الشريط (نقش أو صورة التاجر) صورة عريضة أسفل البطاقة، والرابط يتغير مع التصميم فيُجلب من جديد
+        if ($pass->kind === 'member' && ($pass->design()['strip'] ?? 'none') !== 'none') {
+            $body['heroImage'] = ['sourceUri' => ['uri' => route('wallet.strip', [$pass->serial, 'v' => substr(md5(json_encode([$pass->design(), $pass->colors()])), 0, 8)])],
+                'contentDescription' => ['defaultValue' => ['language' => 'ar', 'value' => $c['title']]]];
+        }
 
         return $pass->kind === 'gift'
             ? $body + ['merchantName' => $c['store'], 'cardNumberLabel' => __('رقم البطاقة')]
             : $body + ['programName' => $c['title'], 'accountIdLabel' => __('رقم العميل'), 'accountNameLabel' => __('العميل')];
     }
 
-    private static function objectBody(WalletPass $pass): array
+    public static function objectBody(WalletPass $pass): array
     {
         $c = $pass->content();
         $body = [
@@ -92,11 +110,25 @@ class GoogleWallet
                 'balanceUpdateTime' => ['date' => now()->toIso8601String()],
             ];
         }
-        $body += ['accountId' => $c['code'], 'accountName' => (string) $c['holder']];
-        if ($c['points'] !== null) {
+        // الحقول الظاهرة من تصميم البطاقة
+        $on = fn (string $f) => in_array($f, $c['fields'] ?? array_keys(CardDesign::FIELDS), true);
+        if ($on('code')) {
+            $body['accountId'] = $c['code'];
+        }
+        if ($on('name')) {
+            $body['accountName'] = (string) $c['holder'];
+        }
+        if ($c['points'] !== null && $on('points')) {
             $body['loyaltyPoints'] = ['label' => __('النقاط'), 'balance' => ['int' => $c['points']]];
+        }
+        if ($c['points_value'] !== null && $on('value')) {
             $body['secondaryLoyaltyPoints'] = ['label' => __('قيمة النقاط'), 'balance' => ['money' => ['micros' => (int) round($c['points_value'] * 1_000_000), 'currencyCode' => 'SAR']]];
         }
+        $body['textModulesData'] = array_values(array_filter([
+            ! empty($c['tier']) && $on('tier') ? ['id' => 'tier', 'header' => __('المستوى'), 'body' => $c['tier']] : null,
+            ($c['credit'] ?? null) !== null && $on('balance') ? ['id' => 'credit', 'header' => __('رصيدك'), 'body' => number_format($c['credit'], 2).' '.__('ر.س')] : null,
+            ! empty($c['footer']) ? ['id' => 'footer', 'header' => $c['title'], 'body' => $c['footer']] : null,
+        ]));
 
         return $body;
     }
