@@ -25,6 +25,7 @@ use App\Services\Promotions;
 use App\Services\SaleService;
 use App\Services\StockAlerts;
 use App\Services\StoreAddresses;
+use App\Services\StoreBanners;
 use App\Services\StoreCarts;
 use App\Services\StoreCustomers;
 use App\Services\StoreFavorites;
@@ -92,8 +93,13 @@ class StorefrontController extends Controller
         $listing = $store->designed()['listing'];
         $q = mb_strtolower(trim((string) $request->query('q')));
         $cat = (string) $request->query('c');
+        // وجهة بنر العرض الترويجي (TAS-2838): منتجات العرض الساري فقط
+        $promo = $request->filled('promo') ? Promotion::where('establishment_id', $store->establishment_id)->find($request->integer('promo')) : null;
+        $promoIds = $promo && $promo->state() === 'active'
+            ? Product::whereIn('id', collect($products)->pluck('id'))->get()->filter(fn (Product $p) => $promo->appliesTo($p))->pluck('id')->all() : null;
         $base = $this->tiles($products)
             ->when($cat !== '', fn ($c) => $c->filter(fn ($t) => in_array($cat, $t['cats'], true))) // التصنيف وكل فروعه
+            ->when($promo, fn ($c) => $c->filter(fn ($t) => array_intersect($t['ids'], $promoIds ?? []) !== []))
             ->when($q !== '', fn ($c) => $c->filter(fn ($t) => str_contains(mb_strtolower($t['name'].' '.$t['search']), $q)));
 
         $facets = $this->facets($base, ['rating' => $listing['filters']['rating'] && ProductReviews::on($store)] + $listing['filters']);
@@ -130,7 +136,12 @@ class StorefrontController extends Controller
         };
 
         return view('store.products', $this->shared($store, $products) + ['page' => $page, 'q' => $request->query('q'), 'cat' => $cat, 'sort' => $sort, 'trail' => $trail, 'back' => $back,
-            'listing' => $listing, 'facets' => $facets, 'chosen' => $chosen, 'chosenCount' => $this->chosenCount($chosen)]);
+            'listing' => $listing, 'facets' => $facets, 'chosen' => $chosen, 'chosenCount' => $this->chosenCount($chosen), 'promo' => $promo,
+            // البنرات الإعلانية (TAS-2838): للقسم المفتوح وآبائه، ولا تظهر في نتائج البحث العام
+            'promos' => $q !== '' && $cat === '' ? ['category_top' => collect(), 'category_grid' => collect()] : [
+                'category_top' => StoreBanners::live($store, 'category_top', $trail->pluck('cat')->all()),
+                'category_grid' => StoreBanners::live($store, 'category_grid', $trail->pluck('cat')->all()),
+            ]]);
     }
 
     /** خيارات الفلاتر وأعدادها من البطاقات: مدى السعر، والماركات، والمتوفر، وقيم كل خيار متغيرات له قيمتان فأكثر */
@@ -205,6 +216,7 @@ class StorefrontController extends Controller
 
         return view('store.product', $this->shared($store, $products) + [
             'head' => $source,
+            'promos' => StoreBanners::live($store, 'product', $selected['cats'] ?? []), // البنرات الإعلانية لصفحة المنتج (TAS-2838)
             'name' => $source->label(),
             'variants' => $variants,
             'selected' => $selected,
@@ -377,6 +389,7 @@ class StorefrontController extends Controller
         $store = $this->store($slug);
 
         return view('store.cart', $this->shared($store, $this->catalog($store)) + [
+            'promos' => StoreBanners::live($store, 'cart'),
             'hasCodes' => Promotion::where('establishment_id', $store->establishment_id)->where('is_active', true)->whereNotNull('code')->exists(),
         ]);
     }

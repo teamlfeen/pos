@@ -3,6 +3,7 @@
 
 @section('content')
     <h1 class="mb-5 text-2xl font-bold">{{ __('سلة التسوق') }}</h1>
+    @include('store.promo-banners', ['place' => 'cart', 'class' => 'mb-5'.($promos->count() > 1 ? ' sm:grid-cols-2' : '')])
     <div id="emptyCart" class="card hidden py-12 text-center">
         <div class="text-lg font-bold">{{ __('سلتك فارغة') }}</div>
         <p class="mt-1 text-sm text-slate-500">{{ __('تصفّح المنتجات وأضف ما يعجبك.') }}</p>

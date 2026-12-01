@@ -14,7 +14,9 @@
         : [3 => 'sm:grid-cols-3', 4 => 'sm:grid-cols-3 lg:grid-cols-4', 5 => 'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5', 6 => 'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'][$listing['cols']]);
     // البحث داخل قسم يبقي اسم القسم عنوانًا (TAS-2821)، والبحث العام عنوانه النتائج
     $catName = $trail->last()['name'] ?? $current['name'] ?? null;
-    $heading = $catName ?? ($q ? __('نتائج البحث عن «:q»', ['q' => $q]) : __('كل المنتجات'));
+    $heading = $catName ?? $promo?->name ?? ($q ? __('نتائج البحث عن «:q»', ['q' => $q]) : __('كل المنتجات'));
+    // البنرات بين المنتجات (TAS-2838): موضعها بعد الصف N بأعمدة سطح المكتب، ويضبطها السكربت حسب أعمدة الشاشة الفعلية
+    $gridPromos = $promos['category_grid']->groupBy(fn ($b) => max(1, $b->after_row) * $listing['cols']);
     $boxed = $listing['toolbar'] === 'boxed';
 @endphp
 @section('title', $heading.' — '.$store->title())
@@ -139,6 +141,8 @@
         </div>
     @endif
 
+    @include('store.promo-banners', ['promos' => $promos['category_top'], 'place' => 'category_top', 'class' => 'mb-6'])
+
     @php $subs = $q || ! $listing['subcats'] ? collect() : collect($cats)->where('parent', (string) $cat)->values(); @endphp
     @if ($subs->count() > ($cat ? 0 : 1))
         {{-- الأقسام الفرعية للقسم المفتوح (أو الرئيسية في «كل المنتجات») بصورها، والمسار أعلاه للرجوع (TAS-2788) --}}
@@ -160,8 +164,31 @@
         </div>
     @else
         <div class="store-grid grid gap-3 {{ $gridCols }}" data-cols="{{ $listing['cols'] }}" data-view="{{ $listing['view'] }}" data-store-grid>
-            @foreach ($page as $t)@include('store.card', ['t' => $t])@endforeach
+            @foreach ($page as $t)@include('store.card', ['t' => $t])
+                @foreach ($gridPromos[$loop->iteration] ?? ($loop->last ? $gridPromos->filter(fn ($_, $n) => $n > $loop->iteration)->flatten() : []) as $b)
+                    <div class="col-span-full" data-promo-row data-after-row="{{ max(1, $b->after_row) }}">@include('store.promo-banners', ['promos' => collect([$b]), 'place' => 'category_grid'])</div>
+                @endforeach
+            @endforeach
         </div>
+        @if ($gridPromos->isNotEmpty())
+            <script>
+                // البنر بعد الصف N حسب عدد الأعمدة الظاهر فعلًا (الجوال، والقائمة، وسطح المكتب)
+                (() => {
+                    const grid = document.querySelector('[data-store-grid]');
+                    const place = () => {
+                        const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+                        const cards = [...grid.children].filter((el) => !el.hasAttribute('data-promo-row'));
+                        [...grid.querySelectorAll(':scope > [data-promo-row]')].forEach((row) => {
+                            const at = Math.min(cards.length, +row.dataset.afterRow * cols);
+                            cards[at - 1]?.after(row);
+                        });
+                    };
+                    place();
+                    new ResizeObserver(place).observe(grid);
+                    new MutationObserver(place).observe(grid, {attributes: true, attributeFilter: ['data-view']});
+                })();
+            </script>
+        @endif
         @if ($listing['view_toggle'])
             {{-- اختيار الزائر محفوظ لكل متجر، ويُطبق قبل الرسم حتى لا يومض العرض الافتراضي --}}
             <script>

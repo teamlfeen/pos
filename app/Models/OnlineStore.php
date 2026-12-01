@@ -277,6 +277,7 @@ class OnlineStore extends Model
     public const SECTIONS = [
         'announcement' => 'شريط الإعلان',
         'banners' => 'البنرات',
+        'promos' => 'البنرات الإعلانية',
         'categories' => 'تسوّق حسب التصنيف',
         'featured' => 'أصناف مميزة',
         'best' => 'الأكثر مبيعًا',
@@ -468,6 +469,12 @@ class OnlineStore extends Model
         $d = (array) ($this->design ?? []);
         $saved = collect($d['sections'] ?? [])->filter(fn ($s) => isset(self::SECTIONS[$s['key'] ?? '']))->keyBy('key');
         $order = $saved->keys()->merge(array_keys(self::SECTIONS))->unique()->values();
+        // البنرات الإعلانية (TAS-2838) تأتي بعد البنرات في الترتيب المحفوظ قبلها
+        if ($saved->isNotEmpty() && ! $saved->has('promos')) {
+            $rest = $order->reject(fn ($k) => $k === 'promos')->values();
+            $at = $rest->search('banners');
+            $order = $at === false ? $order : collect($rest->slice(0, $at + 1)->all())->push('promos')->merge($rest->slice($at + 1)->all())->values();
+        }
 
         return [
             'sections' => $order->map(fn ($k) => [

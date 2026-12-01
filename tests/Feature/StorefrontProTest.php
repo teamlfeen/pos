@@ -73,7 +73,8 @@ class StorefrontProTest extends TestCase
             ->assertSee('الدفع عند الاستلام')->assertSee($this->url('cart'), false)->getContent();
         $this->assertLessThan(strpos($html, 'data-section="featured"'), strpos($html, 'data-section="all"'));
         // الأقسام غير المحفوظة تأتي بعد المحفوظة بترتيبها الافتراضي
-        $this->assertSame(['all', 'announcement', 'featured', 'categories', 'banners', 'best', 'new'], array_column($this->store->fresh()->designed()['sections'], 'key'));
+        // والبنرات الإعلانية (TAS-2838) تأتي بعد البنرات مباشرة
+        $this->assertSame(['all', 'announcement', 'featured', 'categories', 'banners', 'promos', 'best', 'new'], array_column($this->store->fresh()->designed()['sections'], 'key'));
     }
 
     public function test_header_shows_the_brand_without_the_establishment_name_and_no_letter_box_without_logo(): void
@@ -233,8 +234,8 @@ class StorefrontProTest extends TestCase
 
         $design = $this->store->fresh()->designed();
         $this->assertSame([$this->product->id], $design['featured']);
-        $this->assertSame('اختياراتنا', $design['sections'][1]['title']);
-        $this->assertFalse($design['sections'][2]['on']);
+        $this->assertSame('اختياراتنا', collect($design['sections'])->firstWhere('key', 'featured')['title']);
+        $this->assertFalse(collect($design['sections'])->firstWhere('key', 'all')['on']);
         $this->assertCount(1, $design['banners']);
         $image = $design['banners'][0]['image'];
         Storage::disk('local')->assertExists($image);

@@ -108,6 +108,14 @@
                 </section>
                 @break
 
+            @case('promos')
+                {{-- البنرات الإعلانية للرئيسية (TAS-2838) --}}
+                @php $promos = \App\Services\StoreBanners::live($store, 'home'); @endphp
+                @if ($promos->isNotEmpty())
+                    <section data-section="promos">@include('store.promo-banners', ['place' => 'home', 'class' => $promos->count() > 1 ? 'sm:grid-cols-2' : ''])</section>
+                @endif
+                @break
+
             @case('categories')
                 @php
                     // قسم «الأقسام» (TAS-2785 وTAS-2788): ترتيب التاجر وإظهاره، والرئيسية فقط أو مع الفروع، بقالب ولون يختارهما

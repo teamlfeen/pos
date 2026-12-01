@@ -85,6 +85,7 @@
                     <span class="text-slate-500">{{ __(':count طلب · :open مفتوح', ['count' => $s->orders_count, 'open' => $s->open_count]) }}</span>
                     <span class="ms-auto"></span>
                     <a href="{{ route('online-stores.design', $s) }}" class="btn btn-ghost !py-1" data-design-link>{{ __('تصميم المتجر') }}</a>
+                    <a href="{{ route('online-stores.banners', $s) }}" class="btn btn-ghost !py-1" data-banners-link>{{ __('البنرات الإعلانية') }}</a>
                     <a href="{{ route('online-stores.addons', $s) }}" class="btn btn-ghost !py-1" data-addons-link>{{ __('الإضافات') }}@if ($n = count(\App\Support\Addons::storeEnabled($s))) <span class="tabular-nums text-slate-500">{{ $n }}</span>@endif</a>
                     <button type="button" class="btn btn-ghost !py-1" onclick="navigator.clipboard?.writeText('{{ $s->url() }}').then(() => this.textContent = '{{ __('تم النسخ') }} ✓')">{{ __('نسخ الرابط') }}</button>
                     <a href="https://wa.me/?text={{ rawurlencode(($s->delivery ? __('اطلب من :store عبر الإنترنت واستلم من الفرع أو بالتوصيل', ['store' => $s->name]) : __('اطلب من :store عبر الإنترنت واستلم من الفرع', ['store' => $s->name])).': '.$s->url()) }}" target="_blank" class="btn btn-ghost !py-1">{{ __('مشاركة واتساب') }}</a>

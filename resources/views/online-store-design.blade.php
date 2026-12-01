@@ -1,6 +1,7 @@
 <x-layouts.app :title="__('تصميم المتجر').' — '.$store->name" :subtitle="__('رتّب أقسام الرئيسية وأظهرها أو أخفها، وأضف البنرات وشريط الإعلان، واختر الأصناف المميزة. الألوان والخط من «تخصيص المظهر».')">
     <x-slot:actions>
         <a href="{{ route('online-stores.index') }}" class="btn btn-ghost">{{ __('المتاجر') }}</a>
+        <a href="{{ route('online-stores.banners', $store) }}" class="btn btn-ghost">{{ __('البنرات الإعلانية') }}</a>
         @if (\App\Support\Addons::on(auth()->user()->establishment, 'online_store'))<a href="{{ route('appearance.index', ['surface' => 'store']) }}" class="btn btn-ghost">{{ __('الألوان والخط') }}</a>@endif
         <a href="{{ $store->url() }}" target="_blank" class="btn btn-ghost">{{ __('فتح المتجر') }} ↗</a>
     </x-slot:actions>

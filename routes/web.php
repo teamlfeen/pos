@@ -80,6 +80,8 @@ use App\Http\Controllers\StockOrderController;
 use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\StoreAddonController;
+use App\Http\Controllers\StoreBannerController;
+use App\Http\Controllers\StorePromoController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\StorePaymentController;
@@ -296,6 +298,10 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/cart/restore/{token}', [StorefrontController::class, 'restoreCart'])->where('token', '[A-Za-z0-9]{32}')->name('cart.restore');
         Route::get('/search', [StorefrontController::class, 'search'])->name('search');
         Route::get('/banner/{file}', [StorefrontController::class, 'banner'])->where('file', '[a-z0-9]{16}\.webp')->name('banner');
+        // البنرات الإعلانية (TAS-2838): الصورة، والنقر يمر على العدّاد ثم يحوّل، والظهور من المتصفح مرة لكل جلسة
+        Route::get('/pb/{file}', [StorePromoController::class, 'image'])->where('file', '[a-z0-9]{16}\.webp')->name('promo-image');
+        Route::get('/pb/go/{banner}', [StorePromoController::class, 'click'])->where('banner', '[A-Za-z0-9]{20}')->name('promo-click');
+        Route::post('/pb/seen', [StorePromoController::class, 'seen'])->middleware('throttle:60,1,store-promo-seen')->name('promo-seen');
         Route::get('/cat-image/{file}', [StorefrontController::class, 'catImage'])->where('file', '[a-z0-9]{16}\.webp')->name('cat-image');
         Route::get('/page/{page}', [StorefrontController::class, 'page'])->where('page', '[a-z0-9-]{1,60}')->name('page');
         Route::get('/login', [StoreAccountController::class, 'login'])->name('login');
@@ -1049,6 +1055,15 @@ Route::middleware('auth')->group(function () {
             Route::post('/reviews/{review}/status', 'status')->wherePublicId('review')->name('.status');
             Route::post('/reviews/{review}/reply', 'reply')->wherePublicId('review')->name('.reply');
             Route::get('/reviews/{review}/photo', 'photo')->wherePublicId('review')->name('.photo');
+        });
+        // البنرات الإعلانية لكل متجر (TAS-2838)
+        Route::middleware('can:settings')->controller(StoreBannerController::class)->prefix('online-stores/{store}/banners')->name('online-stores.banners')->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'store')->name('.store');
+            Route::put('/{banner}', 'update')->wherePublicId('banner')->name('.update');
+            Route::delete('/{banner}', 'destroy')->wherePublicId('banner')->name('.destroy');
+            Route::post('/{banner}/toggle', 'toggle')->wherePublicId('banner')->name('.toggle');
+            Route::post('/{banner}/reset', 'resetStats')->wherePublicId('banner')->name('.reset');
         });
         // محفظة مدفوعات المتجر الإلكتروني وتسوياتها (TAS-2771)
         Route::middleware('can:settings')->controller(StoreWalletController::class)->group(function () {

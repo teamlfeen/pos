@@ -161,6 +161,8 @@
             </details>
     </div>
 
+    @include('store.promo-banners', ['place' => 'product', 'class' => 'mt-10'.($promos->count() > 1 ? ' sm:grid-cols-2' : '')])
+
     @if ($reviews)
         {{-- التقييمات (TAS-2843): المتوسط وتوزيع النجوم، والقائمة بالترتيب والتصفية --}}
         <section class="mt-10 scroll-mt-24" id="reviews" data-section="reviews" data-reviews-url="{{ \App\Support\StoreDomain::route('store.reviews', [$store->slug, $head->public_id]) }}">

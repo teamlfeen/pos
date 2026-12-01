@@ -82,6 +82,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /** بيانات تجريبية لعرض النظام */
 class DatabaseSeeder extends Seeder
@@ -259,6 +260,7 @@ class DatabaseSeeder extends Seeder
             $this->seedWorkOrders($est, $owner, $cashier);
             $this->seedRentals($est, $owner);
             $this->seedInfluencers($est, $owner);
+            $this->seedStoreBanners($est);
         }
         // الماركات (المتغيرات تاخذ ماركة الأب)
         foreach (['1001' => 'Anker', '1002' => 'Anker', '1003' => 'Baseus', 'KIT-CHARGE' => 'Anker', '1004' => 'Philips', 'PHONE-A15' => 'Samsung', 'SHOE' => 'Adidas', 'DATES-1KG' => 'تمور القصيم'] as $sku => $brand) {
@@ -1604,6 +1606,53 @@ class DatabaseSeeder extends Seeder
 
     /** إيجار المعدات (TAS-2755): معدات بالكمية وبالأرقام التسلسلية، وعقود محجوزة ومؤجَّرة ومتأخرة ومُرجعة بفاتورتها */
     /** المؤثرون (TAS-2848): مؤثران بكود ورابط، وحملتان (ناجحة وغير ناجحة)، وإسناد بعض فواتير الأسبوع وزيارات */
+    /** بنرات إعلانية تجريبية (TAS-2838): صور متدرجة بالأبيض والأسود والنص فوقها، في كل مكان */
+    private function seedStoreBanners(Establishment $est): void
+    {
+        $store = OnlineStore::where('establishment_id', $est->id)->orderBy('id')->first();
+        // الاختبارات تشغّل السيدر كثيرًا: لا تكتب صورًا على القرص فيها
+        if (! $store || ! function_exists('imagewebp') || app()->runningUnitTests()) {
+            return;
+        }
+        $image = function (int $w, int $h, array $from, array $to) use ($est) {
+            $im = imagecreatetruecolor($w, $h);
+            for ($x = 0; $x < $w; $x++) {
+                $t = $x / max(1, $w - 1);
+                imageline($im, $x, 0, $x, $h, imagecolorallocate($im, ...array_map(fn ($a, $b) => (int) round($a + ($b - $a) * $t), $from, $to)));
+            }
+            for ($i = 0; $i < 6; $i++) { // دوائر زخرفية خفيفة
+                imagefilledellipse($im, (int) ($w * (0.55 + $i * 0.08)), (int) ($h * ($i % 2 ? 0.3 : 0.75)), (int) ($h * 0.6), (int) ($h * 0.6), imagecolorallocatealpha($im, 255, 255, 255, 112));
+            }
+            ob_start();
+            imagewebp($im, null, 82);
+            $path = 'store-banners/'.$est->id.'/'.Str::lower(Str::random(16)).'.webp';
+            Storage::disk('local')->put($path, ob_get_clean());
+
+            return $path;
+        };
+        $dark = [[15, 23, 42], [71, 85, 105]];
+        $light = [[226, 232, 240], [148, 163, 184]];
+        $cat = Category::where('establishment_id', $est->id)->whereNull('parent_id')->whereHas('products')->orderBy('id')->first();
+        $product = OnlineOrderService::catalogQuery($store)->whereNotNull('category_id')->orderBy('id')->first();
+        $promo = Promotion::where('establishment_id', $est->id)->where('is_active', true)->whereNull('code')->orderBy('id')->first();
+        $rows = [
+            ['name' => 'عرض نهاية الأسبوع', 'placement' => 'home', 'target_type' => $promo ? 'promotion' : 'none', 'target_id' => $promo?->id, 'image' => $image(1600, 500, ...$dark), 'image_mobile' => $image(900, 900, ...$dark),
+                'title' => 'عروض نهاية الأسبوع', 'title_en' => 'Weekend deals', 'subtitle' => 'خصومات على أصناف مختارة حتى الأحد', 'subtitle_en' => 'Discounts on selected items until Sunday', 'button' => 'تسوّق العرض', 'button_en' => 'Shop the deal'],
+            ['name' => 'وصل حديثًا', 'placement' => 'home', 'target_type' => $cat ? 'category' : 'none', 'target_id' => $cat?->id, 'image' => $image(1600, 500, ...$light),
+                'title' => $cat ? 'جديد '.$cat->name : 'وصل حديثًا', 'subtitle' => 'اكتشف أحدث المنتجات', 'subtitle_en' => 'Discover the newest products', 'button' => 'اكتشف', 'button_en' => 'Explore'],
+            ['name' => 'بنر القسم', 'placement' => 'category_top', 'category_id' => $cat?->id, 'target_type' => $product ? 'product' : 'none', 'target_id' => $product?->id, 'image' => $image(1600, 360, ...$dark),
+                'title' => $product ? 'الأكثر طلبًا: '.$product->name : 'الأكثر طلبًا', 'button' => 'اطلبه الآن', 'button_en' => 'Order now'],
+            ['name' => 'بين المنتجات', 'placement' => 'category_grid', 'after_row' => 1, 'target_type' => 'none', 'image' => $image(1600, 300, ...$light),
+                'title' => 'توصيل مجاني فوق 400 ر.س', 'title_en' => 'Free delivery over SAR 400', 'subtitle' => 'داخل الرياض', 'subtitle_en' => 'Within Riyadh'],
+            ['name' => 'صفحة المنتج', 'placement' => 'product', 'target_type' => $cat ? 'category' : 'none', 'target_id' => $cat?->id, 'image' => $image(1600, 400, ...$dark),
+                'title' => 'أكمل طلبك بأصناف مشابهة', 'title_en' => 'Complete your order', 'button' => 'تصفّح', 'button_en' => 'Browse'],
+            ['name' => 'السلة', 'placement' => 'cart', 'target_type' => 'none', 'image' => $image(1600, 260, ...$light), 'title' => 'أضف 50 ر.س واحصل على توصيل مجاني', 'title_en' => 'Add SAR 50 for free delivery'],
+        ];
+        foreach ($rows as $i => $r) {
+            \App\Models\StoreBanner::create($r + ['online_store_id' => $store->id, 'sort' => $i, 'impressions' => 120 + $i * 37, 'clicks' => 9 + $i * 3]);
+        }
+    }
+
     private function seedInfluencers(Establishment $est, User $owner): void
     {
         $tz = config('app.display_timezone');
