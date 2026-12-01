@@ -63,6 +63,26 @@ class OnlineStore extends Model
         return $this->belongsTo(Location::class);
     }
 
+    /** متى تُحجز كمية الطلب (والمنصة تستطيع تثبيته لكل المتاجر وإخفاءه عن التاجر: platform_settings.online_reserve.lock) */
+    public const RESERVE_ON = [
+        'order' => 'عند وصول الطلب',
+        'accept' => 'عند قبول الطلب',
+    ];
+
+    /** ما ثبّتته المنصة لكل المتاجر (null = يختار التاجر) */
+    public static function reserveLock(): ?string
+    {
+        $lock = PlatformSetting::get('online_reserve')['lock'] ?? null;
+
+        return isset(self::RESERVE_ON[$lock]) ? $lock : null;
+    }
+
+    /** وقت الحجز الفعلي لهذا المتجر */
+    public function reserveOn(): string
+    {
+        return self::reserveLock() ?? (isset(self::RESERVE_ON[$this->reserve_on]) ? $this->reserve_on : 'order');
+    }
+
     /** مصدر المخزون: ما يُعرض للعميل ويُحجز ويُخصم منه */
     public const STOCK_SOURCES = [
         'location' => 'موقع التجهيز فقط',

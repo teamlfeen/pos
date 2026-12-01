@@ -77,7 +77,9 @@ class Alerts
         if ($u->can('sell')) {
             $add('requests', 'warn', __('طلبات فواتير بانتظار الصندوق'), __('من تطبيق الموظفين'), InvoiceRequest::whereIn('branch_id', $branches)->where('status', 'pending')->count(), route('invoice-requests.index'));
             $online = OnlineOrder::where('establishment_id', $est)->whereIn('branch_id', $branches);
-            $add('online_new', 'bad', __('طلبات إلكترونية جديدة بانتظار القبول'), __('اقبلها لحجز الكمية وبدء التجهيز'), (clone $online)->where('status', 'new')->count(), route('online-orders.index', ['tab' => 'new']));
+            // الطلب الذي حجز كميته من وصوله لا يحتاج القبول لحجزها
+            $held = (clone $online)->where('status', 'new')->where(fn ($w) => $w->where('holds_stock', true)->orWhereNotNull('source'))->exists();
+            $add('online_new', 'bad', __('طلبات إلكترونية جديدة بانتظار القبول'), $held ? __('كميتها محجوزة، فاقبلها وابدأ التجهيز') : __('اقبلها لحجز الكمية وبدء التجهيز'), (clone $online)->where('status', 'new')->count(), route('online-orders.index', ['tab' => 'new']));
             $add('online_ready', 'info', __('طلبات إلكترونية جاهزة للتسليم'), __('حصّلها من نقطة البيع عند الاستلام'), (clone $online)->where('status', 'ready')->whereNull('invoice_id')->count(), route('online-orders.index', ['tab' => 'ready']));
             $bd = Birthdays::upcoming($est, 0)->where('greeted', false)->count();
             $add('birthdays', 'info', __('أعياد ميلاد عملاء اليوم'), __('هنّئهم برسالة واتساب جاهزة'), $bd, route('customers', ['tab' => 'birthdays']));

@@ -103,7 +103,7 @@ class OnlineStoreStockSourceTest extends TestCase
 
         $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'accept']))->assertSessionHasNoErrors();
         $this->assertEquals(3, Reservations::reserved($this->warehouse->id)[$this->product->id]);
-        $this->assertSame(4.0, $this->shownStock()); // 7 − 3 المحجوزة (الطلب الصغير لم يُقبل بعد)
+        $this->assertSame(3.0, $this->shownStock()); // 7 − 3 − 1: المتجر يحجز عند وصول الطلب، فالطلب الصغير محجوز قبل قبوله
 
         // الفاتورة تخصم من المستودع وبقيود البيع العادية
         $this->actingAs($this->owner)->post(route('online-orders.action', [$order, 'ready']))->assertSessionHasNoErrors();

@@ -376,6 +376,7 @@ class OnlineOrderController extends Controller
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('establishment_id', $est->id)],
             'location_id' => ['required', 'integer', Rule::exists('locations', 'id')->where('branch_id', $request->integer('branch_id'))],
             'stock_source' => ['nullable', Rule::in(array_keys(OnlineStore::STOCK_SOURCES))],
+            'reserve_on' => ['nullable', Rule::in(array_keys(OnlineStore::RESERVE_ON))],
             'stock_excluded' => ['nullable', 'array'],
             'stock_excluded.*' => ['integer', Rule::exists('locations', 'id')->whereIn('branch_id', $est->branches()->pluck('id')->all())],
             'stock_included' => ['nullable', 'array'],
@@ -395,6 +396,10 @@ class OnlineOrderController extends Controller
             return back()->withErrors(['pickup' => __('فعّل الاستلام أو التوصيل على الأقل.')])->withInput();
         }
         $data['stock_source'] ??= 'location';
+        // ما ثبّتته المنصة لا يغيّره التاجر (الحقل مخفي عنه)
+        if (OnlineStore::reserveLock() || ! isset($data['reserve_on'])) {
+            unset($data['reserve_on']);
+        }
         // النافذة ترسل المواقع المؤشَّرة (يُباع منها)، والمستثنى = بقية مواقع المنشأة
         if ($request->boolean('stock_included_sent')) {
             $all = \App\Models\Location::whereIn('branch_id', $est->branches()->pluck('id'))->where('type', '!=', 'service_center')->pluck('id')->map(fn ($id) => (int) $id)->all();

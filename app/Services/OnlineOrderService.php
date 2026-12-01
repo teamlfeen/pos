@@ -141,6 +141,12 @@ class OnlineOrderService
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
 
         return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay) {
+            // الحجز عند الطلب: طلب واحد في كل مرة للمتجر نفسه، ويُعاد فحص المتوفر داخل القفل حتى لا تُباع الكمية نفسها مرتين
+            $holds = $store->reserveOn() === 'order';
+            if ($holds) {
+                OnlineStore::whereKey($store->id)->lockForUpdate()->first();
+                $this->assertStock($store, $lines);
+            }
             $loc = $this->fulfilmentLocation($store, $lines, $pickupBranch);
             // الطلب يحجز استخدام العرض (حد الاستخدام)، ويُعاد إذا أُلغي الطلب قبل فوترته
             Promotions::consume(array_column($lines, 'promotion_id'));
@@ -155,6 +161,7 @@ class OnlineOrderService
                 'location_id' => $loc->id,
                 'party_id' => $party->id,
                 'number' => DocumentNumber::next($est->id, $store->branch_id, 'online_order', $store->branch->code),
+                'holds_stock' => $holds,
                 'customer_name' => trim($data['name']),
                 'customer_phone' => $phone,
                 'fulfilment' => $fulfilment,

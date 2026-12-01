@@ -10643,5 +10643,11 @@
     "عدد القطع: :n": "Pieces: :n",
     "الخياط": "Tailor",
     "الخياط والموعد": "Tailor and dates",
-    "ما تم (القص، والبروفة، والتعديلات)": "Work done (cutting, fitting, alterations)"
+    "ما تم (القص، والبروفة، والتعديلات)": "Work done (cutting, fitting, alterations)",
+    "كميتها محجوزة، فاقبلها وابدأ التجهيز": "Their quantity is reserved; accept them and start preparing",
+    "الحجز:": "Reservation:",
+    "حجز الكمية": "Reserve quantity",
+    "عند وصول الطلب: لا تُباع الكمية نفسها لعميل آخر قبل قبوله، ويُفك الحجز إذا رُفض الطلب أو أُلغي.": "On order arrival: the same quantity cannot be sold to another customer before acceptance, and it is released if the order is rejected or cancelled.",
+    "عند وصول الطلب": "When the order arrives",
+    "عند قبول الطلب": "When the order is accepted"
 }

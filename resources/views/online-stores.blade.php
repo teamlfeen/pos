@@ -24,7 +24,7 @@
         @if (\App\Models\StoreSubscriber::whereIn('online_store_id', $stores->pluck('id'))->exists() || $stores->contains(fn ($s) => $s->designed()['popups']))
             <a href="{{ route('online-stores.subscribers') }}" class="btn btn-ghost" data-subscribers-link>{{ __('مشتركو العروض') }}</a>
         @endif
-        <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {is_active: 1, pickup: 1, require_login: 1, customer_cancel_items: 1, customer_cancel_order: 1, customer_notes: 1, prep_minutes: 30, stock_source: 'location', stock_included: {{ json_encode($sellLocs) }}})">+ {{ __('متجر') }}</button>
+        <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {is_active: 1, pickup: 1, require_login: 1, customer_cancel_items: 1, customer_cancel_order: 1, customer_notes: 1, prep_minutes: 30, stock_source: 'location', reserve_on: 'order', stock_included: {{ json_encode($sellLocs) }}})">+ {{ __('متجر') }}</button>
     </x-slot:actions>
 
     @if ($errors->any())<div class="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
@@ -39,7 +39,7 @@
                     <img src="{{ Barcode::qrDataUri($s->url(), 200) }}" alt="QR {{ $s->name }}" class="h-20 w-20 shrink-0 rounded-lg bg-white p-1 sm:h-28 sm:w-28 sm:p-1.5">
                     <div class="min-w-0 flex-1 space-y-1">
                         <div class="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 class="text-lg font-bold leading-6">{{ $s->name }}</h3><span class="{{ $s->is_active ? 'badge badge-good' : 'badge' }} whitespace-nowrap">{{ $s->is_active ? __('يستقبل طلبات') : __('مغلق') }}</span></div>
-                        <div class="text-sm text-slate-500">{{ $s->branch->name }} · {{ __('التجهيز من :location', ['location' => $s->location->name]) }} ({{ __(Location::TYPES[$s->location->type] ?? $s->location->type) }}) · {{ __('المخزون:') }} {{ __(\App\Models\OnlineStore::STOCK_SOURCES[$s->stock_source] ?? '') }}</div>
+                        <div class="text-sm text-slate-500">{{ $s->branch->name }} · {{ __('التجهيز من :location', ['location' => $s->location->name]) }} ({{ __(Location::TYPES[$s->location->type] ?? $s->location->type) }}) · {{ __('المخزون:') }} {{ __(\App\Models\OnlineStore::STOCK_SOURCES[$s->stock_source] ?? '') }} · {{ __('الحجز:') }} {{ __(\App\Models\OnlineStore::RESERVE_ON[$s->reserveOn()]) }}</div>
                         <a href="{{ $s->url() }}" target="_blank" class="block truncate text-sm underline" dir="ltr" style="text-align:right">{{ $s->url() }}</a>
                         <div class="flex flex-wrap gap-1 pt-1 text-xs">
                             @if ($s->pickup)<span class="badge">{{ __('استلام') }}</span>@endif
@@ -90,7 +90,7 @@
                     <button type="button" class="btn btn-ghost !py-1" onclick="navigator.clipboard?.writeText('{{ $s->url() }}').then(() => this.textContent = '{{ __('تم النسخ') }} ✓')">{{ __('نسخ الرابط') }}</button>
                     <a href="https://wa.me/?text={{ rawurlencode(($s->delivery ? __('اطلب من :store عبر الإنترنت واستلم من الفرع أو بالتوصيل', ['store' => $s->name]) : __('اطلب من :store عبر الإنترنت واستلم من الفرع', ['store' => $s->name])).': '.$s->url()) }}" target="_blank" class="btn btn-ghost !py-1">{{ __('مشاركة واتساب') }}</a>
                     <a href="{{ Barcode::qrDataUri($s->url(), 600) }}" download="qr-{{ $s->slug }}.svg" class="btn btn-ghost !py-1">{{ __('تحميل QR') }}</a>
-                    <button type="button" class="btn btn-ghost !py-1" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_included' => array_values(array_diff($sellLocs, array_map('intval', $s->stock_excluded ?? []))), 'is_active' => $s->is_active, 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'customer_cancel_items' => $s->customer_cancel_items, 'customer_cancel_order' => $s->customer_cancel_order, 'customer_notes' => $s->customer_notes, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
+                    <button type="button" class="btn btn-ghost !py-1" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source', 'reserve_on', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_included' => array_values(array_diff($sellLocs, array_map('intval', $s->stock_excluded ?? []))), 'is_active' => $s->is_active, 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'customer_cancel_items' => $s->customer_cancel_items, 'customer_cancel_order' => $s->customer_cancel_order, 'customer_notes' => $s->customer_notes, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
                 </div>
             </div>
         @empty
@@ -109,6 +109,10 @@
         <div class="fd-sec">{{ __('المخزون') }}</div>
         @php $srcHelp = ['location' => __('يُعرض رصيد موقع التجهيز وحده، ومنه يُحجز ويُخصم.'), 'branch' => __('يُعرض مجموع المتاح في كل مواقع الفرع، ويُجهَّز الطلب من الموقع الذي يغطيه.'), 'all' => __('يُعرض مجموع المتاح في كل الفروع النشطة، ويُجهَّز الطلب من موقع التجهيز إن غطّاه، وإلا من الموقع الذي يغطيه بأكبر رصيد، ويمكن تحويله من صفحة الطلب.')]; @endphp
         <div><label class="label" for="st-src">{{ __('مصدر المخزون') }}</label><select id="st-src" name="stock_source" class="input" data-on-open onchange="stockSourceUi(this.form)">@foreach (\App\Models\OnlineStore::STOCK_SOURCES as $k => $label)<option value="{{ $k }}" data-help="{{ $srcHelp[$k] }}">{{ __($label) }}</option>@endforeach</select><div id="st-src-help" class="mt-1 text-xs text-slate-500">{{ $srcHelp['location'] }}</div></div>
+        @unless (\App\Models\OnlineStore::reserveLock())
+            <div><label class="label" for="st-reserve">{{ __('حجز الكمية') }}</label><select id="st-reserve" name="reserve_on" class="input">@foreach (\App\Models\OnlineStore::RESERVE_ON as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select>
+                <p class="mt-1 text-xs text-slate-500">{{ __('عند وصول الطلب: لا تُباع الكمية نفسها لعميل آخر قبل قبوله، ويُفك الحجز إذا رُفض الطلب أو أُلغي.') }}</p></div>
+        @endunless
         <div><label class="label" for="st-loc">{{ __('موقع التجهيز') }}</label><select id="st-loc" name="location_id" class="input" required onchange="stockSourceUi(this.form)"><option value="">{{ __('اختر') }}</option>@foreach ($branches as $b)@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}">{{ $l->name }} ({{ __(Location::TYPES[$l->type] ?? $l->type) }})</option>@endforeach @endforeach</select><div class="mt-1 text-xs text-slate-500">{{ __('المعرض أو المستودع الأساسي للطلبات في الفرع المختار.') }}</div></div>
         <fieldset id="st-excl" class="sm:col-span-2" hidden>
             <legend class="label">{{ __('المواقع التي يُباع منها أونلاين') }}</legend><input type="hidden" name="stock_included_sent" value="1">
