@@ -13,6 +13,7 @@ use App\Models\SubscriptionPayment;
 use App\Platform\PlanLimits;
 use App\Platform\StoreProvisioner;
 use App\Platform\SubscriptionBilling;
+use App\Services\LegalVerification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +32,7 @@ class StoreController extends Controller
             ->withCount(['branches', 'users'])
             ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('vat_number', 'like', "%{$q}%")
                 ->orWhereHas('users', fn ($u) => $u->where('email', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%"))))
+            ->when($request->query('legal') === 'pending', fn ($b) => $b->where('legal_status', 'pending'))
             ->when($request->filled('plan'), fn ($b) => $b->whereHas('subscription', fn ($s) => $s->where('plan_id', $request->integer('plan'))))
             ->latest('id')->get();
         if ($state) {
@@ -151,6 +153,30 @@ class StoreController extends Controller
         $store->subscription->update(['status' => 'suspended', 'suspend_reason' => $data['reason']]);
 
         return back()->with('status', 'تم إيقاف المتجر. لا يستطيع مستخدموه الدخول إلى النظام.');
+    }
+
+    /** توثيق المنشأة (TAS-2787): الأدمن يصحّح نوع الكيان وأرقامه، ثم يعتمد الشارات الصحيحة أو يرفض بسبب */
+    public function legal(Request $request, Establishment $store, LegalVerification $verification): RedirectResponse
+    {
+        $data = $request->validate([
+            'action' => ['required', Rule::in(['approve', 'reject'])],
+            'legal_type' => ['required', Rule::in(array_keys(Establishment::LEGAL_TYPES))],
+            'cr_number' => ['nullable', 'string', 'max:20'],
+            'freelance_number' => ['nullable', 'required_if:legal_type,freelance', 'string', 'max:20', 'regex:/^\s*(FL)?[\s-]*\d{6,12}\s*$/i'],
+            'sbc_url' => ['nullable', 'string', 'max:300', function ($attr, $value, $fail) {
+                LegalVerification::sbcUrlValid($value) || $fail('رابط التوثيق ليس من موقع المركز السعودي للأعمال.');
+            }],
+            'badges' => ['array', 'required_if:action,approve'],
+            'badges.*' => [Rule::in(['sbc', 'freelance', 'cr', 'vat'])],
+            'note' => ['nullable', 'string', 'max:300', 'required_if:action,reject'],
+        ], [
+            'badges.required_if' => 'اختر شارة واحدة على الأقل للاعتماد.',
+            'note.required_if' => 'اكتب سبب عدم الاعتماد ليصل إلى التاجر.',
+            'freelance_number.regex' => 'رقم وثيقة العمل الحر مثل FL-891075461.',
+        ]);
+        $verification->decide($store, $data['action'], $data, (int) auth('platform')->id());
+
+        return back()->with('status', $store->legal_status === 'approved' ? 'اعتُمدت شارات التوثيق، وأُبلغ المالك.' : 'لم يُعتمد التوثيق، وأُبلغ المالك بالسبب.');
     }
 
     public function resume(Establishment $store): RedirectResponse

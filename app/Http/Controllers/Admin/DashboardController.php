@@ -20,6 +20,7 @@ class DashboardController extends Controller
 
         return view('admin.dashboard', [
             'total' => Establishment::count(),
+            'legalPending' => Establishment::where('legal_status', 'pending')->count(),
             'states' => $states,
             'mrr' => $mrr,
             'revenueMonth' => (float) SubscriptionPayment::where('created_at', '>=', now()->startOfMonth())->sum('amount'),

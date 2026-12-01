@@ -24,6 +24,7 @@
                 <div><dt class="text-slate-500">البريد</dt><dd dir="ltr" class="text-end">{{ $owner?->email ?? '—' }}</dd></div>
                 <div><dt class="text-slate-500">الجوال</dt><dd dir="ltr" class="text-end">{{ $owner?->phone ?? '—' }}</dd></div>
                 <div><dt class="text-slate-500">الرقم الضريبي</dt><dd dir="ltr" class="text-end">{{ $store->vat_number ?? '—' }}</dd></div>
+                <div><dt class="text-slate-500">نوع الكيان</dt><dd>{{ \App\Models\Establishment::LEGAL_TYPES[$store->legal_type] ?? '—' }} · <a href="#legal" class="hover:underline">{{ \App\Models\Establishment::LEGAL_STATES[$store->legal_status][0] ?? '' }}</a></dd></div>
                 <div><dt class="text-slate-500">آخر دخول</dt><dd><bdi>{{ $stats['last_login'] ? \Illuminate\Support\Carbon::parse($stats['last_login'])->timezone($tz)->format('Y-m-d H:i') : '—' }}</bdi></dd></div>
             </dl>
         </section>
@@ -74,6 +75,58 @@
             ]) }}, '{{ route('admin.stores.subscription', $store) }}')">تعديل الاشتراك</button>
         </section>
     </div>
+
+    {{-- توثيق المنشأة (TAS-2787): القيم كما كتبها التاجر قابلة للتصحيح، والشارات المختارة وحدها تظهر في متجره --}}
+    @php
+        $approvedLegal = (array) $store->legal_approved;
+        $claims = \App\Services\LegalVerification::claims($store);
+        $badgeNames = ['sbc' => 'موثّق لدى منصة الأعمال', 'freelance' => 'وثيقة العمل الحر', 'cr' => 'السجل التجاري', 'vat' => 'الرقم الضريبي'];
+    @endphp
+    <section class="card mt-4" id="legal" data-admin-legal="{{ $store->legal_status }}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold">التوثيق وشارات المتجر</h2>
+            <span class="badge {{ $store->legalStateBadge() }}">{{ \App\Models\Establishment::LEGAL_STATES[$store->legal_status][0] ?? '' }}</span>
+        </div>
+        <p class="mt-1 text-xs text-slate-500">
+            @if ($store->legal_submitted_at)أُرسل للمراجعة <bdi>{{ $store->legal_submitted_at->timezone($tz)->format('Y-m-d H:i') }}</bdi>.@endif
+            @if ($store->legal_reviewed_at) آخر قرار <bdi>{{ $store->legal_reviewed_at->timezone($tz)->format('Y-m-d H:i') }}</bdi>.@endif
+            @if ($store->legal_status === 'rejected' && $store->legal_note) السبب: {{ $store->legal_note }}@endif
+            تحقق من الأرقام في مصادرها، وافتح رابط منصة الأعمال وتأكد أن الشهادة باسم هذه المنشأة قبل الاعتماد.
+        </p>
+        <form method="POST" action="{{ route('admin.stores.legal', $store) }}" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            @csrf
+            <div class="sm:col-span-2 lg:col-span-4"><span class="label">نوع الكيان</span>
+                <div class="flex flex-wrap gap-4 text-sm">
+                    @foreach (\App\Models\Establishment::LEGAL_TYPES as $k => $label)
+                        <label class="flex items-center gap-2"><input type="radio" name="legal_type" value="{{ $k }}" required @checked(old('legal_type', $store->legal_type) === $k)> {{ $label }}</label>
+                    @endforeach
+                </div>
+            </div>
+            <div><label class="label" for="lg-cr">السجل التجاري</label><input id="lg-cr" name="cr_number" value="{{ old('cr_number', $store->cr_number) }}" class="input" dir="ltr" maxlength="20"></div>
+            <div><label class="label" for="lg-fl">رقم وثيقة العمل الحر</label><input id="lg-fl" name="freelance_number" value="{{ old('freelance_number', $store->freelance_number) }}" class="input" dir="ltr" maxlength="20" placeholder="FL-891075461"></div>
+            <div><span class="label">الرقم الضريبي</span><div class="input flex items-center bg-slate-50 dark:bg-slate-800/50" dir="ltr">{{ $store->vat_number ?: '—' }}</div></div>
+            <div><label class="label" for="lg-sbc">رابط منصة الأعمال</label>
+                <div class="flex gap-1"><input id="lg-sbc" name="sbc_url" value="{{ old('sbc_url', $store->sbc_url) }}" class="input min-w-0 flex-1" dir="ltr" maxlength="300">
+                    @if ($store->sbc_url)<a href="{{ $store->sbc_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost shrink-0 border border-slate-300 !px-2 dark:border-slate-700" title="فتح الرابط">فتح</a>@endif</div>
+            </div>
+            <div class="sm:col-span-2 lg:col-span-4"><span class="label">الشارات المعتمدة في المتجر</span>
+                <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    @foreach ($badgeNames as $k => $label)
+                        <label @class(['fd-check min-w-0', 'opacity-50' => ! isset($claims[$k])])>
+                            <input type="checkbox" name="badges[]" value="{{ $k }}" @checked(isset($claims[$k]) && (isset($approvedLegal[$k]) || $store->legal_status === 'pending')) @disabled(! isset($claims[$k]))>
+                            <span class="min-w-0 flex-1"><span class="block font-medium">{{ $label }}</span><span class="block truncate text-start text-xs text-slate-500" dir="ltr" title="{{ $claims[$k] ?? '' }}">{{ $claims[$k] ?? 'غير مُدخل' }}</span>
+                                @if (isset($approvedLegal[$k]))<span class="text-xs font-semibold">معتمدة حاليًا</span>@endif</span>
+                        </label>
+                    @endforeach
+                </div>
+            </div>
+            <div class="sm:col-span-2 lg:col-span-4"><label class="label" for="lg-note">سبب عدم الاعتماد (يصل إلى التاجر)</label><input id="lg-note" name="note" value="{{ old('note') }}" class="input" maxlength="300" placeholder="مثل: رابط منصة الأعمال لشهادة منشأة أخرى"></div>
+            <div class="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
+                <button name="action" value="approve" class="btn btn-primary">اعتماد الشارات المختارة</button>
+                <button name="action" value="reject" class="btn btn-ghost border border-slate-300 dark:border-slate-700">عدم الاعتماد</button>
+            </div>
+        </form>
+    </section>
 
     <section class="card mt-4 overflow-x-auto p-0">
         <h2 class="px-5 pt-4 font-bold">الفروع</h2>

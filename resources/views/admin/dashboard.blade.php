@@ -1,5 +1,11 @@
 <x-layouts.admin title="نظرة عامة" subtitle="حالة المتاجر والاشتراكات في المنصة.">
     @php $fmt = fn ($d) => $d?->timezone(config('app.display_timezone'))->format('Y-m-d'); @endphp
+    @if ($legalPending)
+        <a href="{{ route('admin.stores.index', ['legal' => 'pending']) }}" class="card mb-4 flex items-center justify-between gap-3 py-3 hover:border-slate-400" data-legal-pending>
+            <span class="font-semibold">طلبات توثيق بانتظار المراجعة: <span class="tabular-nums">{{ $legalPending }}</span></span>
+            <span class="text-sm text-slate-500">راجع الأرقام ورابط منصة الأعمال ←</span>
+        </a>
+    @endif
     <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <x-stat label="كل المتاجر" :value="$total" :hint="'جديدة هذا الشهر: '.$signupsMonth" />
         <x-stat label="فعالة" :value="$states['active'] ?? 0" tone="good" />

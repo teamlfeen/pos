@@ -313,6 +313,25 @@ class OnlineStore extends Model
         ];
     }
 
+    /**
+     * شعارات الدفع قبل أن يختارها التاجر في التذييل: الاستلام، ثم ما فعّله فعلًا (بطاقات HyperPay بوسائلها، وتابي وتمارا) (#122)
+     *
+     * @return list<string>
+     */
+    public function livePaymentLogos(): array
+    {
+        $pay = app(\App\Services\StorePayments::class);
+        $methods = rescue(fn () => $pay->methods($this), [], false);
+        $brands = in_array('card', $methods, true) ? rescue(fn () => $pay->cardBrands($this), [], false) : [];
+        $map = ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']];
+        $logos = ['cod', ...collect($brands)->flatMap(fn ($b) => $map[$b] ?? [])->all(), ...array_intersect(['tabby', 'tamara'], $methods)];
+
+        return array_values(array_intersect(array_keys(self::PAY_LOGOS), $logos));
+    }
+
+    /** شارات التوثيق الممكنة في التذييل بترتيب العرض (Establishment::legalBadges) */
+    public const BADGE_KEYS = ['sbc', 'freelance', 'cr', 'vat'];
+
     /** التذييل بعد التطبيع. groups = null حين لم يحفظه التاجر بعد (تظهر «روابط مهمة» الافتراضية) */
     private function footerDesign(array $f): array
     {
@@ -331,10 +350,8 @@ class OnlineStore extends Model
                 'email' => $str($f['contact']['email'] ?? null),
             ],
             'groups' => isset($f['groups']) ? array_values(array_map(fn ($g) => ['title' => $str($g['title'] ?? null), 'title_en' => $str($g['title_en'] ?? null), 'links' => array_values((array) ($g['links'] ?? []))], (array) $f['groups'])) : null,
-            'badges' => [
-                'sbc' => ['number' => $str($f['badges']['sbc']['number'] ?? null), 'link' => $str($f['badges']['sbc']['link'] ?? null)],
-                'freelance' => ['number' => $str($f['badges']['freelance']['number'] ?? null), 'link' => $str($f['badges']['freelance']['link'] ?? null)],
-            ],
+            // شارات التوثيق المعتمدة التي يعرضها التاجر (TAS-2787)؛ قيمها من بيانات المنشأة بعد اعتماد المنصة
+            'badges' => isset($f['badges']) && array_is_list((array) $f['badges']) ? array_values(array_intersect(self::BADGE_KEYS, (array) $f['badges'])) : self::BADGE_KEYS,
             'payments' => array_values(array_intersect(array_keys(self::PAY_LOGOS), (array) ($f['payments'] ?? ['cod', 'mada', 'visa', 'mastercard', 'applepay']))),
             'copyright' => $str($f['copyright'] ?? null),
             'whatsapp_float' => (bool) ($f['whatsapp_float'] ?? false),

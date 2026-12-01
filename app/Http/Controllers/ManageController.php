@@ -13,6 +13,7 @@ use App\Models\PaymentTerminal;
 use App\Models\WorkOrder;
 use App\Payments\Terminals\TerminalManager;
 use App\Platform\PlanLimits;
+use App\Services\LegalVerification;
 use App\Services\PaymentMethods;
 use App\Support\InvoiceTerms;
 use App\Support\MapLink;
@@ -131,6 +132,12 @@ class ManageController extends Controller
             'brand_name_en' => ['nullable', 'string', 'max:120'],
             'vat_number' => ['nullable', 'digits:15'],
             'cr_number' => ['nullable', 'string', 'max:20'],
+            // التوثيق (TAS-2787): يصير «قيد المراجعة» حتى يعتمده أدمن المنصة
+            'legal_type' => ['sometimes', Rule::in(array_keys(Establishment::LEGAL_TYPES))],
+            'freelance_number' => ['nullable', 'required_if:legal_type,freelance', 'string', 'max:20', 'regex:/^\s*(FL)?[\s-]*\d{6,12}\s*$/i'],
+            'sbc_url' => ['nullable', 'string', 'max:300', function ($attr, $value, $fail) {
+                LegalVerification::sbcUrlValid($value) || $fail(__('رابط التوثيق يجب أن يكون من موقع المركز السعودي للأعمال (https://…saudibusiness.gov.sa).'));
+            }],
             'address.city' => ['nullable', 'string', 'max:100'],
             'address.district' => ['nullable', 'string', 'max:100'],
             'address.street' => ['nullable', 'string', 'max:150'],
@@ -152,8 +159,17 @@ class ManageController extends Controller
             'modes.required_with' => __('فعّل فئة واحدة على الأقل.'),
             'address.short_address.regex' => __('العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.'),
             'address.business_category_en.regex' => __('اكتب النشاط بالإنجليزية، مثل Retail.'),
+            'freelance_number.regex' => __('رقم وثيقة العمل الحر مثل FL-891075461.'),
+            'freelance_number.required_if' => __('اكتب رقم وثيقة العمل الحر.'),
         ]);
         $est = $request->user()->establishment;
+        if (array_key_exists('legal_type', $data)) {
+            $data['freelance_number'] = $data['legal_type'] === 'freelance' ? LegalVerification::freelanceNumber($data['freelance_number'] ?? null) : null;
+            $data['sbc_url'] = filled($data['sbc_url'] ?? null) ? trim($data['sbc_url']) : null;
+        } else {
+            unset($data['freelance_number'], $data['sbc_url']);
+        }
+        $legalBefore = $est->only(LegalVerification::FIELDS);
         $address = array_merge((array) $est->address, $data['address'] ?? []);
         if (! empty($address['short_address'])) {
             $address['short_address'] = strtoupper($address['short_address']);
@@ -177,6 +193,7 @@ class ManageController extends Controller
             $primary && Activity::query()->findOrFail($primary)->makePrimary();
             $off && Activity::query()->where('establishment_id', $est->id)->whereIn('mode', $off)->update(['is_active' => false]);
         });
+        app(LegalVerification::class)->submitted($est->refresh(), $legalBefore);
 
         return back()->with('status', __('تم حفظ بيانات المنشأة.'));
     }

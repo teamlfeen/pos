@@ -50,13 +50,28 @@
         </section>
 
         <section class="card">
-            <h2 class="text-base font-bold">{{ __('شارات التوثيق') }}</h2>
-            <p class="mt-1 text-xs text-slate-500">{{ __('تظهر الشارة حين تكتب رقمها. الرابط (اختياري) لصفحة التحقق.') }}</p>
-            <div class="mt-3 grid gap-3 sm:grid-cols-2">
-                <div><label class="label" for="ft-sbc">{{ __('رقم التوثيق في المركز السعودي للأعمال') }}</label><input id="ft-sbc" name="footer[badges][sbc][number]" value="{{ $f['badges']['sbc']['number'] }}" class="input" dir="ltr" maxlength="40"></div>
-                <div><label class="label" for="ft-sbc-l">{{ __('رابط التحقق') }}</label><input id="ft-sbc-l" name="footer[badges][sbc][link]" value="{{ $f['badges']['sbc']['link'] }}" class="input" dir="ltr" maxlength="300" placeholder="https://…"></div>
-                <div><label class="label" for="ft-fl">{{ __('رقم وثيقة العمل الحر') }}</label><input id="ft-fl" name="footer[badges][freelance][number]" value="{{ $f['badges']['freelance']['number'] }}" class="input" dir="ltr" maxlength="40"></div>
-                <div><label class="label" for="ft-fl-l">{{ __('رابط التحقق') }}</label><input id="ft-fl-l" name="footer[badges][freelance][link]" value="{{ $f['badges']['freelance']['link'] }}" class="input" dir="ltr" maxlength="300" placeholder="https://…"></div>
+            @php
+                $legalEst = $store->establishment;
+                $legalApproved = (array) $legalEst->legal_approved;
+                $badgeInfo = ['sbc' => [__('موثّق لدى منصة الأعمال'), $legalEst->sbc_url], 'freelance' => [__('وثيقة العمل الحر'), $legalEst->legal_type === 'freelance' ? $legalEst->freelance_number : null], 'cr' => [__('السجل التجاري'), $legalEst->legal_type === 'freelance' ? null : $legalEst->cr_number], 'vat' => [__('الرقم الضريبي'), $legalEst->vat_number]];
+            @endphp
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-base font-bold">{{ __('شارات التوثيق') }}</h2>
+                <span class="badge {{ $legalEst->legalStateBadge() }}" data-legal-state="{{ $legalEst->legal_status }}">{{ $legalEst->legalStateLabel() }}</span>
+            </div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('تُكتب الأرقام ورابط منصة الأعمال في «بيانات المنشأة ← تعديل المنشأة ← التوثيق»، وتظهر الشارة في المتجر بعد أن تعتمدها إدارة المنصة. اختر هنا ما يظهر منها.') }} <a href="{{ route('structure') }}" class="font-semibold underline-offset-4 hover:underline">{{ __('بيانات المنشأة') }}</a></p>
+            @if ($legalEst->legal_status === 'rejected' && $legalEst->legal_note)<p class="mt-1 text-xs font-semibold">{{ __('سبب عدم الاعتماد: :reason', ['reason' => $legalEst->legal_note]) }}</p>@endif
+            <input type="hidden" name="footer[badges][]" value="">
+            <div class="mt-3 grid gap-2 sm:grid-cols-2" data-footer-badge-picks>
+                @foreach ($badgeInfo as $k => [$label, $value])
+                    @php $ok = isset($legalApproved[$k]); @endphp
+                    <label class="fd-check min-w-0">
+                        <input type="checkbox" name="footer[badges][]" value="{{ $k }}" @checked(in_array($k, $f['badges'], true))>
+                        <span class="min-w-0 flex-1"><span class="block font-medium">{{ $label }}</span>
+                            <span class="block truncate text-xs text-slate-500" dir="ltr">{{ $ok && $k !== 'sbc' ? $legalApproved[$k] : ($value ?: '—') }}</span>
+                            <span class="text-xs {{ $ok ? 'font-semibold' : 'text-slate-500' }}">{{ $ok ? __('معتمدة') : ($value ? __('بانتظار الاعتماد') : __('غير مُدخلة')) }}</span></span>
+                    </label>
+                @endforeach
             </div>
         </section>
 
@@ -67,7 +82,7 @@
             <div class="mt-3 flex flex-wrap gap-2">
                 @foreach ($S::PAY_LOGOS as $k => $label)
                     <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white">
-                        <input type="checkbox" name="footer[payments][]" value="{{ $k }}" @checked(in_array($k, $f['payments'], true))>
+                        <input type="checkbox" name="footer[payments][]" value="{{ $k }}" @checked(in_array($k, $f['saved'] ? $f['payments'] : $store->livePaymentLogos(), true))>
                         @if ($k === 'cod'){{ __($label) }}@else @include('store.pay-icons', ['only' => [$k]])@endif
                     </label>
                 @endforeach

@@ -18,6 +18,17 @@ class Establishment extends Model
 
     protected $guarded = ['id'];
 
+    /** نوع الكيان (TAS-2787) */
+    public const LEGAL_TYPES = ['company' => 'منشأة بسجل تجاري', 'freelance' => 'عمل حر (وثيقة العمل الحر)'];
+
+    /** حالة التوثيق: [التسمية، الشارة] */
+    public const LEGAL_STATES = [
+        'none' => ['بلا توثيق', 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'],
+        'pending' => ['قيد المراجعة', 'border border-slate-400 text-slate-700 dark:border-slate-500 dark:text-slate-200'],
+        'approved' => ['موثّقة', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'],
+        'rejected' => ['لم يُعتمد', 'border border-dashed border-slate-400 text-slate-600 dark:text-slate-300'],
+    ];
+
     protected function casts(): array
     {
         return [
@@ -26,6 +37,9 @@ class Establishment extends Model
             'addons' => 'array',
             'vat_rate' => 'decimal:2',
             'prices_include_vat' => 'boolean',
+            'legal_approved' => 'array',
+            'legal_submitted_at' => 'datetime',
+            'legal_reviewed_at' => 'datetime',
         ];
     }
 
@@ -179,7 +193,7 @@ class Establishment extends Model
     /** قيم نافذة المنشأة (dlg-est) */
     public function formValues(): array
     {
-        return $this->only(['name', 'name_en', 'brand_name', 'brand_name_en', 'vat_number', 'cr_number'])
+        return $this->only(['name', 'name_en', 'brand_name', 'brand_name_en', 'vat_number', 'cr_number', 'legal_type', 'freelance_number', 'sbc_url'])
             + collect(['city', 'district', 'street', 'building_number', 'additional_number', 'postal_code', 'short_address', 'business_category_en', 'note'])
                 ->mapWithKeys(fn ($k) => ['address['.$k.']' => $this->address[$k] ?? ''])->all()
             + $this->activityFormValues();
@@ -194,5 +208,39 @@ class Establishment extends Model
             'primary_activity_id' => ($active->firstWhere('is_primary', true) ?? $active->sortBy('id')->first())?->id,
             'modes' => $active->pluck('mode')->unique()->values()->all(),
         ];
+    }
+
+    /**
+     * شارات التوثيق المعتمدة من المنصة (TAS-2787) بالترتيب: منصة الأعمال، ثم وثيقة العمل الحر أو السجل التجاري، ثم الرقم الضريبي.
+     * من اللقطة المعتمدة فقط، فما لم يُعتمد أو تغيّر بعد الاعتماد لا يظهر. [{key, label, number, link}]
+     */
+    public function legalBadges(): array
+    {
+        $a = (array) $this->legal_approved;
+        $out = [];
+        if (! empty($a['sbc'])) {
+            $out[] = ['key' => 'sbc', 'label' => __('موثّق لدى منصة الأعمال'), 'number' => null, 'hint' => __('تحقق من الشهادة'), 'link' => $a['sbc']];
+        }
+        if (! empty($a['freelance'])) {
+            $out[] = ['key' => 'freelance', 'label' => __('وثيقة العمل الحر'), 'number' => $a['freelance'], 'link' => null];
+        }
+        if (! empty($a['cr'])) {
+            $out[] = ['key' => 'cr', 'label' => __('السجل التجاري'), 'number' => $a['cr'], 'link' => null];
+        }
+        if (! empty($a['vat'])) {
+            $out[] = ['key' => 'vat', 'label' => __('الرقم الضريبي'), 'number' => $a['vat'], 'link' => null];
+        }
+
+        return $out;
+    }
+
+    public function legalStateLabel(): string
+    {
+        return __(self::LEGAL_STATES[$this->legal_status ?? 'none'][0] ?? 'بلا توثيق');
+    }
+
+    public function legalStateBadge(): string
+    {
+        return self::LEGAL_STATES[$this->legal_status ?? 'none'][1] ?? self::LEGAL_STATES['none'][1];
     }
 }

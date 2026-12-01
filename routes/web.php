@@ -154,6 +154,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/stores/{store}/payments', [Admin\StoreController::class, 'payment'])->name('stores.payment');
         Route::post('/stores/{store}/suspend', [Admin\StoreController::class, 'suspend'])->name('stores.suspend');
         Route::post('/stores/{store}/resume', [Admin\StoreController::class, 'resume'])->name('stores.resume');
+        Route::post('/stores/{store}/legal', [Admin\StoreController::class, 'legal'])->name('stores.legal');
         Route::get('/plans', [Admin\PlanController::class, 'index'])->name('plans.index');
         Route::post('/plans', [Admin\PlanController::class, 'store'])->name('plans.store');
         Route::put('/plans/{plan}', [Admin\PlanController::class, 'update'])->name('plans.update');
@@ -487,6 +488,7 @@ Route::middleware('auth')->group(function () {
             'smart_reorder' => route('smart-reorder.index'),
             'ledger_audit' => route('accounting.home'),
             'subscription' => route('subscription.show'),
+            'legal' => route('structure'),
             'store_payments' => ($st = \App\Models\OnlineStore::find($n->data['ref_id'])) && $st->establishment_id === $request->user()->establishment_id ? route('online-stores.addons', $st).'#payments' : route('dashboard'),
             default => route('dashboard'),
         });

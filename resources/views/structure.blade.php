@@ -27,10 +27,12 @@
                 <dt class="text-slate-500">{{ __('الضريبة') }}</dt><dd><a href="{{ route('taxes.index') }}" class="hover:underline">{{ $est->vat_number ? (float) $est->vat_rate.'%' : __('غير مسجل') }} · {{ $est->prices_include_vat ? __('الأسعار شاملة') : __('الأسعار غير شاملة') }}</a></dd>
                 <dt class="text-slate-500">{{ __('العنوان الوطني') }}</dt><dd>{{ collect([$est->address['short_address'] ?? null, $est->address['building_number'] ?? null, $est->address['postal_code'] ?? null])->filter()->implode(' · ') ?: '—' }}</dd>
                 <dt class="text-slate-500">{{ __('العملة') }}</dt><dd>{{ $est->currency }}</dd>
+                <dt class="text-slate-500">{{ __('نوع الكيان') }}</dt><dd>{{ __(\App\Models\Establishment::LEGAL_TYPES[$est->legal_type] ?? '') }}@if ($est->legal_type === 'freelance' && $est->freelance_number) · <bdi dir="ltr">{{ $est->freelance_number }}</bdi>@endif</dd>
+                <dt class="text-slate-500">{{ __('التوثيق') }}</dt><dd data-legal-badge><span class="badge {{ $est->legalStateBadge() }}">{{ $est->legalStateLabel() }}</span>@if ($est->legal_status === 'rejected' && $est->legal_note)<span class="block text-xs text-slate-500">{{ $est->legal_note }}</span>@endif</dd>
             </dl>
             @if ($isOwner)
                 <div class="flex gap-2">
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-est", {{ json_encode(["name" => $est->name, "name_en" => $est->name_en, "brand_name" => $est->brand_name, "brand_name_en" => $est->brand_name_en, "vat_number" => $est->vat_number, "cr_number" => $est->cr_number, "address[city]" => $est->address["city"] ?? "", "address[district]" => $est->address["district"] ?? "", "address[street]" => $est->address["street"] ?? ""] + $est->activityFormValues() + collect(["building_number", "additional_number", "postal_code", "short_address", "business_category_en", "note"])->mapWithKeys(fn ($k) => ["address[$k]" => $est->address[$k] ?? ""])->all()) }}, "{{ route('manage.establishment') }}")'>{{ __('تعديل المنشأة') }}</button>
+                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-est", {{ json_encode($est->formValues(), JSON_HEX_APOS) }}, "{{ route('manage.establishment') }}")'>{{ __('تعديل المنشأة') }}</button>
                 </div>
             @endif
         </div>

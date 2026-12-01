@@ -1,0 +1,153 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\Establishment;
+use App\Models\OnlineStore;
+use App\Models\PlatformAdmin;
+use App\Models\User;
+use App\Notifications\LegalDecision;
+use App\Notifications\PlatformEvent;
+use App\Services\LegalVerification;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Notification;
+use Tests\TestCase;
+
+/** TAS-2787: نوع الكيان وأرقام التوثيق ورابط منصة الأعمال، واعتمادها من المنصة، وشاراتها في تذييل المتجر */
+class StoreLegalBadgesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const SBC = 'https://eauthenticate.saudibusiness.gov.sa/certificate-details/0000123456';
+
+    private User $owner;
+
+    private PlatformAdmin $admin;
+
+    private Establishment $est;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        Notification::fake();
+        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->est = $this->owner->establishment;
+        $register = CashRegister::whereHas('openSession')->firstOrFail();
+        OnlineStore::create(['establishment_id' => $this->est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
+            'slug' => 'legal-shop', 'name' => 'متجر التوثيق', 'is_active' => true, 'pickup' => true]);
+    }
+
+    private function saveEst(array $legal)
+    {
+        return $this->actingAs($this->owner->fresh())->from(route('structure'))->put(route('manage.establishment'), $legal + [
+            'name' => $this->est->name, 'vat_number' => $this->est->vat_number, 'cr_number' => $this->est->cr_number,
+        ]);
+    }
+
+    private function decide(array $data)
+    {
+        return $this->actingAs($this->admin, 'platform')->from(route('admin.stores.show', $this->est))->post(route('admin.stores.legal', $this->est), $data);
+    }
+
+    /** MySQL يرتّب مفاتيح JSON بطريقته، فالمقارنة بعد ترتيب المفاتيح */
+    private function sorted(?array $a): ?array
+    {
+        $a === null || ksort($a);
+
+        return $a;
+    }
+
+    public function test_sbc_link_must_be_on_the_official_domain(): void
+    {
+        foreach (['http://eauthenticate.saudibusiness.gov.sa/x', 'https://saudibusiness.gov.sa.evil.com/x', 'https://evil.com/saudibusiness.gov.sa', 'https://user@saudibusiness.gov.sa/x', 'javascript:alert(1)'] as $bad) {
+            $this->assertFalse(LegalVerification::sbcUrlValid($bad), $bad);
+            $this->saveEst(['legal_type' => 'company', 'sbc_url' => $bad])->assertSessionHasErrors('sbc_url');
+        }
+        $this->assertTrue(LegalVerification::sbcUrlValid(self::SBC));
+        $this->assertTrue(LegalVerification::sbcUrlValid('https://saudibusiness.gov.sa/verify/1'));
+
+        $this->saveEst(['legal_type' => 'freelance', 'freelance_number' => ''])->assertSessionHasErrors('freelance_number');
+        $this->saveEst(['legal_type' => 'freelance', 'freelance_number' => 'ABC-12'])->assertSessionHasErrors('freelance_number');
+        $this->assertSame('none', $this->est->fresh()->legal_status);
+    }
+
+    public function test_merchant_submits_admin_approves_and_the_store_shows_only_approved_badges(): void
+    {
+        // التاجر: عمل حر برقم الوثيقة ورابط منصة الأعمال → قيد المراجعة، والمنصة تُبلَّغ، والمتجر بلا شارات
+        $this->saveEst(['legal_type' => 'freelance', 'freelance_number' => 'fl 891075461', 'sbc_url' => self::SBC])->assertSessionHasNoErrors();
+        $est = $this->est->fresh();
+        $this->assertSame(['freelance', 'FL-891075461', 'pending'], [$est->legal_type, $est->freelance_number, $est->legal_status]);
+        Notification::assertSentTo($this->admin, PlatformEvent::class);
+        $this->get('/s/legal-shop')->assertOk()->assertDontSee('data-footer-badges', false);
+        $this->actingAs($this->owner->fresh())->get(route('structure'))->assertOk()->assertSee('قيد المراجعة')->assertSee('FL-891075461');
+
+        // لوحة المنصة: تنبيه في النظرة العامة، وتصفية المتاجر، وقسم التوثيق في صفحة المتجر
+        $this->actingAs($this->admin, 'platform')->get(route('admin.dashboard'))->assertOk()->assertSee('data-legal-pending', false);
+        $this->get(route('admin.stores.index', ['legal' => 'pending']))->assertOk()->assertSee($est->name);
+        $this->get(route('admin.stores.show', $est))->assertOk()->assertSee('data-admin-legal="pending"', false)->assertSee(self::SBC, false);
+
+        // الاعتماد يحتاج شارة واحدة على الأقل، والرفض يحتاج سببًا
+        $this->decide(['action' => 'approve', 'legal_type' => 'freelance', 'freelance_number' => 'FL-891075461', 'sbc_url' => self::SBC])->assertSessionHasErrors('badges');
+        $this->decide(['action' => 'reject', 'legal_type' => 'freelance', 'freelance_number' => 'FL-891075461', 'sbc_url' => self::SBC])->assertSessionHasErrors('note');
+
+        // الأدمن يعتمد منصة الأعمال ووثيقة العمل الحر (والرقم الضريبي غير مختار فلا يظهر)
+        $this->decide(['action' => 'approve', 'legal_type' => 'freelance', 'freelance_number' => 'FL-891075461', 'sbc_url' => self::SBC, 'badges' => ['sbc', 'freelance']])->assertSessionHasNoErrors();
+        $est->refresh();
+        $this->assertSame('approved', $est->legal_status);
+        $this->assertSame(['freelance' => 'FL-891075461', 'sbc' => self::SBC], $this->sorted($est->legal_approved));
+        Notification::assertSentTo($this->owner, LegalDecision::class, fn ($n) => $n->status === 'approved');
+        auth()->logout();
+        auth('platform')->logout();
+
+        $html = $this->get('/s/legal-shop')->assertOk()->assertSee('data-footer-badges', false)
+            ->assertSee('موثّق لدى منصة الأعمال')->assertSee('وثيقة العمل الحر')->assertSee('FL-891075461')
+            ->assertDontSee('data-badge="vat"', false)->assertDontSee('data-badge="cr"', false)->getContent();
+        $this->assertMatchesRegularExpression('#href="'.preg_quote(self::SBC, '#').'"[^>]*target="_blank" rel="noopener noreferrer"#', $html);
+        $this->get('/s/legal-shop?lang=en');
+        $this->get('/s/legal-shop')->assertOk()->assertSee('Verified by Saudi Business Center')->assertSee('Freelance certificate');
+        $this->get('/s/legal-shop?lang=ar');
+
+        // التاجر يغيّر الرابط → شارة منصة الأعمال تختفي حتى تُعتمد من جديد، ووثيقة العمل الحر المعتمدة تبقى
+        $this->saveEst(['legal_type' => 'freelance', 'freelance_number' => 'FL-891075461', 'sbc_url' => 'https://saudibusiness.gov.sa/other'])->assertSessionHasNoErrors();
+        $est->refresh();
+        $this->assertSame('pending', $est->legal_status);
+        $this->assertSame(['freelance' => 'FL-891075461'], $est->legal_approved);
+        auth()->logout();
+        $this->get('/s/legal-shop')->assertSee('data-badge="freelance"', false)->assertDontSee('data-badge="sbc"', false);
+
+        // عدم الاعتماد يسحب كل الشارات ويصل السبب للتاجر
+        $this->decide(['action' => 'reject', 'legal_type' => 'freelance', 'freelance_number' => 'FL-891075461', 'sbc_url' => 'https://saudibusiness.gov.sa/other', 'note' => 'الشهادة لمنشأة أخرى'])->assertSessionHasNoErrors();
+        $this->assertNull($est->fresh()->legal_approved);
+        Notification::assertSentTo($this->owner, LegalDecision::class, fn ($n) => $n->status === 'rejected' && $n->reason === 'الشهادة لمنشأة أخرى');
+        auth('platform')->logout();
+        $this->get('/s/legal-shop')->assertDontSee('data-footer-badges', false);
+        $this->actingAs($this->owner->fresh())->get(route('structure'))->assertSee('لم يُعتمد')->assertSee('الشهادة لمنشأة أخرى');
+    }
+
+    public function test_company_badges_follow_the_footer_choice_and_vat_is_not_repeated(): void
+    {
+        $this->est->update(['cr_number' => '1010123456', 'vat_number' => '300000000000003']);
+        $this->decide(['action' => 'approve', 'legal_type' => 'company', 'cr_number' => '1010123456', 'badges' => ['cr', 'vat', 'freelance']])->assertSessionHasNoErrors();
+        // العمل الحر لا يُعتمد لمنشأة بسجل تجاري حتى لو اختير
+        $this->assertSame(['cr' => '1010123456', 'vat' => '300000000000003'], $this->sorted($this->est->fresh()->legal_approved));
+        auth('platform')->logout();
+
+        $html = $this->get('/s/legal-shop')->assertSee('data-badge="cr"', false)->assertSee('data-badge="vat"', false)->assertSee('1010123456')->getContent();
+        $this->assertSame(1, substr_count($html, '300000000000003'), 'الرقم الضريبي في الشارة فقط، لا يتكرر في سطر الحقوق');
+
+        // التاجر يخفي شارة الرقم الضريبي من تبويب التذييل → يعود الرقم إلى سطر الحقوق
+        $store = OnlineStore::where('slug', 'legal-shop')->first();
+        $this->actingAs($this->owner->fresh())->put(route('online-stores.design.update', $store), ['footer_form' => 1, 'footer' => ['badges' => ['', 'cr']],
+            'sections' => [['key' => 'categories', 'on' => 1], ['key' => 'all', 'on' => 1]]])->assertSessionHasNoErrors();
+        $this->assertSame(['cr'], $store->fresh()->designed()['footer']['badges']);
+        $this->actingAs($this->owner->fresh())->get(route('online-stores.design', [$store, 'tab' => 'footer']))->assertOk()->assertSee('data-footer-badge-picks', false)->assertSee('معتمدة');
+        auth()->logout();
+        $this->get('/s/legal-shop')->assertSee('data-badge="cr"', false)->assertDontSee('data-badge="vat"', false)->assertSee('300000000000003');
+    }
+}

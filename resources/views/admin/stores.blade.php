@@ -3,7 +3,7 @@
         <button type="button" class="btn btn-primary" onclick="openForm('dlg-store')">إضافة متجر</button>
     </x-slot:actions>
     @php $fmt = fn ($d) => $d?->timezone(config('app.display_timezone'))->format('Y-m-d'); @endphp
-    <form method="GET" class="card mb-4 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto]">
+    <form method="GET" class="card mb-4 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto_auto]">
         <input type="search" name="q" value="{{ $q }}" class="input" placeholder="ابحث بالاسم أو البريد أو الجوال أو الرقم الضريبي">
         <select name="plan" class="input" aria-label="الباقة">
             <option value="">كل الباقات</option>
@@ -13,6 +13,10 @@
             <option value="">كل الحالات</option>
             @foreach (\App\Models\Subscription::STATES as $k => [$label]) <option value="{{ $k }}" @selected($state === $k)>{{ $label }}</option>@endforeach
             <option value="none" @selected($state === 'none')>بلا اشتراك</option>
+        </select>
+        <select name="legal" class="input" aria-label="التوثيق">
+            <option value="">كل حالات التوثيق</option>
+            <option value="pending" @selected(request('legal') === 'pending')>توثيق قيد المراجعة</option>
         </select>
         <button class="btn btn-ghost border border-slate-300 dark:border-slate-700">تصفية</button>
     </form>
@@ -24,7 +28,7 @@
             @forelse ($stores as $e)
                 @php $sub = $e->subscription; $owner = $e->users->first(); @endphp
                 <tr>
-                    <td><a href="{{ route('admin.stores.show', $e) }}" class="font-medium hover:underline">{{ $e->name }}</a></td>
+                    <td><a href="{{ route('admin.stores.show', $e) }}" class="font-medium hover:underline">{{ $e->name }}</a>@if ($e->legal_status === 'pending')<span class="badge ms-1 {{ $e->legalStateBadge() }}">توثيق قيد المراجعة</span>@endif</td>
                     <td class="text-sm">{{ $owner?->name }}<div class="text-xs text-slate-500" dir="ltr">{{ $owner?->email }}</div></td>
                     <td>{{ $sub?->plan?->name ?? '—' }}</td>
                     <td>@if ($sub)<span class="badge {{ $sub->stateBadge() }}">{{ $sub->stateLabel() }}</span>@else <span class="badge">بلا اشتراك</span> @endif</td>

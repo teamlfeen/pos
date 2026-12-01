@@ -78,7 +78,7 @@ class StoreFooterCategoriesTest extends TestCase
                 ]],
                 ['title' => 'فارغة', 'links' => [['kind' => 'page', 'target' => 'gone']]],
             ],
-            'badges' => ['sbc' => ['number' => '0000123456', 'link' => 'https://eauthenticate.saudibusiness.gov.sa/x'], 'freelance' => ['number' => 'FL-998877']],
+            'badges' => ['sbc', 'freelance'],
             'payments' => ['cod', 'mada', 'tabby'],
             'copyright' => '© متجر التذييل',
             'whatsapp_float' => 1,
@@ -99,11 +99,14 @@ class StoreFooterCategoriesTest extends TestCase
             ->assertSee('https://wa.me/966559998877', false)->assertSee('tel:920000000', false)->assertSee('https://t.me/shop_sa', false)->assertSee('mailto:hi@shop.sa', false)
             ->assertSee($page->url($this->store), false)->assertSee('من نحن')->assertDontSee('مسودة')->assertSee('سياساتنا')
             ->assertSee('?c='.$cat->public_id, false)->assertSee($cat->label())->assertSee('/p/'.$product->public_id, false)
-            ->assertSee('موثّق في المركز السعودي للأعمال')->assertSee('0000123456')->assertSee('FL-998877')
+            ->assertDontSee('data-footer-badges', false) // الشارات تظهر بعد اعتماد المنصة فقط (StoreLegalBadgesTest)
             ->assertSee('data-wa-float', false)->assertSee('© متجر التذييل')->assertDontSee('فارغة')->getContent();
         // الرابط الخارجي في تبويب جديد بلا وصول للصفحة الأصلية
         $this->assertMatchesRegularExpression('#href="https://maroof\.sa/1"[^>]*target="_blank" rel="noopener"#', $html);
         $this->assertStringContainsString('aria-label="mada"', $html);
+        // شعارات الدفع الأصلية داخل عمود النبذة أعلى التذييل، لا في شريط مستقل (#122)
+        $this->assertStringContainsString('images/pay/tabby.png', $html);
+        $this->assertMatchesRegularExpression('#data-footer-about[\s\S]*?data-payment-methods[\s\S]*?aria-label="تسوّق"#', $html);
         $this->assertStringNotContainsString('aria-label="Mastercard"', $html);
 
         // بالإنجليزية: العناوين والنبذة والأسماء بالإنجليزية
