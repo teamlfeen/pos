@@ -65,6 +65,7 @@ class Product extends Model
             'specs' => 'array',
             'gallery' => 'array',
             'option_images' => 'array',
+            'size_guide' => 'array',
             'digital' => 'array',
         ];
     }

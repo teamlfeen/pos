@@ -27,6 +27,9 @@
                 <button type="button" role="tab" class="tab" data-tab="images">{{ __('الصور حسب الخيار') }}</button>
             @endif
             <button type="button" role="tab" class="tab" data-tab="options">{{ __('الخيارات') }} <span class="tab-count">{{ $options->count() }}</span></button>
+            @if ($product->has_variants)
+                <button type="button" role="tab" class="tab" data-tab="guide">{{ __('دليل المقاسات') }}@if ($product->size_guide) <span class="tab-count">✓</span>@endif</button>
+            @endif
         </div>
 
         @if ($variants->isNotEmpty())
@@ -171,6 +174,25 @@
             @elseif ($canEdit)
                 <form method="POST" action="{{ route('products.variants.options', $product) }}" class="space-y-3" id="optForm">
                     @csrf @method('PUT')
+                    {{-- قوالب جاهزة حسب النشاط (TAS-2872): نقرة تملأ الخيارات بقيمها بالترتيب القياسي، ويعدّلها التاجر قبل الحفظ --}}
+                    <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50" data-presets>
+                        <div class="mb-2 text-xs font-bold text-slate-500">{{ __('قوالب جاهزة') }}</div>
+                        <div class="flex flex-wrap gap-2">
+                            @foreach (collect($presets)->where('suggested', true) as $p)
+                                <button type="button" class="chip" data-preset="{{ $p['key'] }}">{{ $p['label'] }}</button>
+                            @endforeach
+                        </div>
+                        <details class="mt-2" @if (collect($presets)->where('suggested', true)->isEmpty()) open @endif>
+                            <summary class="cursor-pointer text-xs text-slate-500">{{ collect($presets)->where('suggested', true)->isEmpty() ? __('اختر قالبًا') : __('قوالب أنشطة أخرى') }}</summary>
+                            <div class="mt-2 flex flex-wrap gap-2">
+                                @foreach (collect($presets)->where('suggested', false) as $p)
+                                    <button type="button" class="chip" data-preset="{{ $p['key'] }}">{{ $p['label'] }}</button>
+                                @endforeach
+                            </div>
+                        </details>
+                        <input type="hidden" name="guide_preset" id="guidePreset" value="">
+                        <p class="mt-2 hidden text-xs text-slate-500" id="presetHint">{{ __('سيُضاف جدول المقاسات الخاص بالقالب إلى «دليل المقاسات» عند الحفظ إن لم يكن للصنف جدول.') }}</p>
+                    </div>
                     <div id="optRows" class="space-y-3"></div>
                     <button type="button" class="btn btn-ghost w-full" id="addOpt" onclick="addOpt()">+ {{ __('خيار') }}</button>
                     @error('options')<div class="text-sm text-rose-600">{{ $message }}</div>@enderror
@@ -183,6 +205,45 @@
                 @foreach ($options as $o)<div class="mb-2 text-sm"><b>{{ $o['name'] }}:</b> {{ implode('، ', $o['values']) }}</div>@endforeach
             @endif
         </section>
+
+        {{-- دليل المقاسات (TAS-2872): جدول بالسنتيمتر يظهر في صفحة المنتج بزر «دليل المقاسات» ومبدّل سم/إنش --}}
+        @if ($product->has_variants)
+            <section data-panel="guide" role="tabpanel">
+                <p class="mb-3 text-xs text-slate-500">{{ __('يظهر في صفحة المنتج بزر «دليل المقاسات». اكتب القياسات بالسنتيمتر وعلّم أعمدة القياس، فيحوّلها المتجر إلى إنش عند الطلب.') }}</p>
+                @if ($canEdit)
+                    <form method="POST" action="{{ route('products.variants.size-guide', $product) }}" id="guideForm" class="space-y-3">
+                        @csrf @method('PUT')
+                        <input type="hidden" name="guide" id="guideJson">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label for="guideTpl" class="text-sm">{{ __('ابدأ من جدول جاهز') }}</label>
+                            <select id="guideTpl" class="input !w-auto">
+                                <option value="">—</option>
+                                @foreach ($guides as $g)<option value="{{ $g['key'] }}">{{ $g['label'] }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+                            <table class="w-full text-sm" id="guideTable"></table>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-ghost" id="guideRow">+ {{ __('صف') }}</button>
+                            <button type="button" class="btn btn-ghost" id="guideCol">+ {{ __('عمود') }}</button>
+                        </div>
+                        <div>
+                            <label for="guideNote" class="label">{{ __('طريقة القياس') }}</label>
+                            <textarea id="guideNote" rows="2" maxlength="300" class="input" placeholder="{{ __('مثال: قِس محيط الصدر من أعرض نقطة.') }}"></textarea>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                            @if ($product->size_guide)<button type="submit" class="btn btn-ghost text-rose-600" data-guide-off>{{ __('إيقاف الدليل') }}</button>@else<span></span>@endif
+                            <button class="btn btn-primary">{{ __('حفظ الدليل') }}</button>
+                        </div>
+                    </form>
+                @elseif ($product->size_guide)
+                    @include('store.size-guide-table', ['guide' => $product->size_guide])
+                @else
+                    <p class="text-sm text-slate-500">{{ __('لا يوجد دليل مقاسات.') }}</p>
+                @endif
+            </section>
+        @endif
     </div>
     @if ($errors->has('options') || $errors->has('options.*'))<script>history.replaceState(null, '', '#tab-options')</script>@endif
 
@@ -208,6 +269,17 @@
                 document.getElementById('addOpt').hidden = rows.length >= {{ App\Services\VariantService::MAX_OPTIONS }};
             }
             (OPTS.length ? OPTS : [{}]).forEach(o => addOpt(o));
+            const PRESETS = @json(collect($presets)->keyBy('key'));
+            document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
+                const p = PRESETS[b.dataset.preset];
+                const filled = [...document.querySelectorAll('[data-opt] textarea')].some(t => t.value.trim());
+                if (filled && !confirm(@js(__('استبدال الخيارات الحالية بالقالب؟')))) return;
+                document.getElementById('optRows').innerHTML = '';
+                p.options.forEach(o => addOpt(o));
+                document.getElementById('guidePreset').value = p.guide ? p.key : '';
+                document.getElementById('presetHint').classList.toggle('hidden', !p.guide || {{ $product->size_guide ? 'true' : 'false' }});
+                document.querySelectorAll('[data-preset]').forEach(x => x.classList.toggle('chip-on', x === b));
+            }));
         </script>
     @endif
     @if ($variants->isNotEmpty() && $canEdit)
@@ -296,6 +368,47 @@
                     $('bgSave').disabled = false;
                 });
                 render();
+            })();
+        </script>
+    @endif
+    @if ($product->has_variants && $canEdit)
+        <script>
+            (() => {
+                const GUIDES = @json(collect($guides)->keyBy('key'));
+                const blank = {cols: [@js(__('المقاس')), @js(__('الصدر')), @js(__('الخصر')), @js(__('الطول'))], measure: [1, 2, 3], rows: [['', '', '', '']], note: ''};
+                let g = JSON.parse(JSON.stringify(@json($product->size_guide) || blank));
+                const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+                const table = document.getElementById('guideTable'), note = document.getElementById('guideNote');
+                const cell = 'input !rounded-lg !px-2 !py-1 min-w-20';
+                function draw() {
+                    const x = i => g.cols.length > 2 ? `<button type="button" class="ms-1 text-rose-600" data-del-col="${i}" title="{{ __('حذف العمود') }}">✕</button>` : '';
+                    table.innerHTML = `<thead class="bg-slate-50 dark:bg-slate-800/50"><tr>${g.cols.map((c, i) => `<th class="p-2 text-start align-top"><div class="flex items-center"><input class="${cell} font-bold" data-col="${i}" value="${esc(c)}" maxlength="30" aria-label="{{ __('اسم العمود') }}">${i ? x(i) : ''}</div>${i ? `<label class="mt-1 flex items-center gap-1 text-xs font-normal text-slate-500"><input type="checkbox" data-measure="${i}" ${g.measure.includes(i) ? 'checked' : ''}> {{ __('قياس بالسنتيمتر') }}</label>` : ''}</th>`).join('')}<th></th></tr></thead>`
+                        + `<tbody>${g.rows.map((r, ri) => `<tr class="border-t border-slate-100 dark:border-slate-800">${g.cols.map((_, ci) => `<td class="p-1.5"><input class="${cell}" data-cell="${ri}:${ci}" value="${esc(r[ci])}" maxlength="30"></td>`).join('')}<td class="p-1.5"><button type="button" class="px-2 text-rose-600" data-del-row="${ri}" title="{{ __('حذف') }}">✕</button></td></tr>`).join('')}</tbody>`;
+                    note.value = g.note || '';
+                }
+                table.addEventListener('input', e => {
+                    const t = e.target;
+                    if (t.dataset.col) g.cols[+t.dataset.col] = t.value;
+                    if (t.dataset.cell) { const [r, c] = t.dataset.cell.split(':').map(Number); g.rows[r][c] = t.value; }
+                    if (t.dataset.measure) { const i = +t.dataset.measure; g.measure = t.checked ? [...new Set([...g.measure, i])] : g.measure.filter(m => m !== i); }
+                });
+                table.addEventListener('click', e => {
+                    const r = e.target.closest('[data-del-row]'), c = e.target.closest('[data-del-col]');
+                    if (r) { g.rows.splice(+r.dataset.delRow, 1); if (!g.rows.length) g.rows.push(g.cols.map(() => '')); draw(); }
+                    if (c) { const i = +c.dataset.delCol; g.cols.splice(i, 1); g.rows.forEach(row => row.splice(i, 1)); g.measure = g.measure.filter(m => m !== i).map(m => m > i ? m - 1 : m); draw(); }
+                });
+                document.getElementById('guideRow').onclick = () => { g.rows.push(g.cols.map(() => '')); draw(); table.querySelector('tbody tr:last-child input')?.focus(); };
+                document.getElementById('guideCol').onclick = () => { if (g.cols.length >= {{ App\Support\OptionPresets::MAX_COLS }}) return; g.cols.push(''); g.measure.push(g.cols.length - 1); g.rows.forEach(row => row.push('')); draw(); };
+                document.getElementById('guideTpl').onchange = e => {
+                    const t = GUIDES[e.target.value]; if (!t) return;
+                    if (g.rows.some(r => r.join('').trim()) && !confirm(@js(__('استبدال الجدول الحالي بالجدول الجاهز؟')))) { e.target.value = ''; return; }
+                    g = JSON.parse(JSON.stringify({cols: t.cols, measure: t.measure, rows: t.rows, note: t.note})); draw();
+                };
+                document.getElementById('guideForm').addEventListener('submit', e => {
+                    g.note = note.value;
+                    document.getElementById('guideJson').value = e.submitter?.dataset.guideOff !== undefined ? '' : JSON.stringify(g);
+                });
+                draw();
             })();
         </script>
     @endif

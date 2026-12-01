@@ -35,7 +35,7 @@
                 <div class="mt-1 text-sm font-medium" data-qv-stock></div>
                 <div class="mt-3 empty:hidden" data-qv-proof></div>
                 <p class="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300" dir="auto" data-qv-desc></p>
-                <fieldset class="mt-4" data-qv-variants-box><legend class="mb-2 text-sm font-bold">{{ __('الخيارات') }}</legend><div class="flex flex-wrap gap-2" role="radiogroup" data-qv-variants></div></fieldset>
+                <fieldset class="mt-4" data-qv-variants-box><legend class="mb-2 text-sm font-bold">{{ __('الخيارات') }}</legend><div class="flex flex-wrap gap-2" role="radiogroup" data-qv-variants></div></fieldset><div class="mt-4 empty:hidden" data-qv-picker></div>
                 <div class="mt-4 space-y-4 empty:hidden" data-qv-mods></div>
                 <a href="#" class="mt-4 text-center text-sm font-bold underline underline-offset-4 sm:order-last" data-qv-full>{{ __('عرض التفاصيل الكاملة') }}</a>
                 <div class="sticky bottom-0 -mx-4 mt-5 flex items-center gap-3 border-t border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:dark:bg-transparent">
@@ -98,7 +98,7 @@
         q('[data-qv-price]').textContent = money(price);
         q('[data-qv-was]').textContent = cur.offer ? money(cur.price + plus()) : '';
         const st = q('[data-qv-stock]');
-        st.textContent = out ? __('نفدت الكمية') : d.stock_status === false ? '' : cur.stock === null ? __('متوفر') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
+        st.textContent = out ? __('نفدت الكمية') : d.stock_status === false ? '' : cur.stock === null ? __('متوفر') : cur.stock === 1 ? __('آخر قطعة') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
         st.className = 'mt-1 text-sm font-medium ' + (out ? 'text-rose-600' : cur.stock !== null && cur.stock <= 5 ? 'text-amber-600' : 'text-emerald-700 dark:text-emerald-400');
         q('[data-qv-add]').disabled = out;
         q('[data-qv-qty-box]').classList.toggle('hidden', out); q('[data-qv-qty-box]').classList.toggle('flex', !out);
@@ -113,7 +113,11 @@
         q('#qvName').textContent = d.name;
         q('[data-qv-brand]').textContent = d.brand || ''; q('[data-qv-brand]').hidden = !d.brand;
         q('[data-qv-desc]').textContent = d.desc || ''; q('[data-qv-desc]').hidden = !d.desc;
-        q('[data-qv-variants-box]').hidden = d.variants.length < 2;
+        q('[data-qv-variants-box]').hidden = d.variants.length < 2 || !!d.picker;
+        // صف لكل خيار (TAS-2872) بالقالب نفسه في صفحة المنتج
+        q('[data-qv-picker]').innerHTML = d.picker || '';
+        const pk = d.picker && VariantPicker.bind(q('[data-qv-picker] [data-opt-picker]'), d.variants, v => { cur = v; images(); mods(); render(); });
+        if (pk) pk.paint(cur);
         q('[data-qv-variants]').innerHTML = d.variants.length < 2 ? '' : d.variants.map(v => { const sw = d.swatches && (d.images[v.id] || [])[0]; return `<button type="button" role="radio" data-qv-variant="${v.id}" aria-checked="false" class="${sw ? 'inline-flex items-center gap-2 !py-1 !ps-1 ' : ''}rounded-xl border px-3 py-1.5 text-sm font-medium transition aria-checked:border-slate-900 aria-checked:bg-slate-900 aria-checked:text-white dark:border-slate-700 dark:aria-checked:border-white dark:aria-checked:bg-white dark:aria-checked:text-slate-900 ${v.stock !== null && v.stock <= 0 ? 'text-slate-400 line-through' : 'border-slate-300'}">${sw ? `<img src="${esc(sw)}" alt="" class="h-8 w-8 rounded-lg bg-white object-contain">` : ''}${esc(v.label)}</button>`; }).join('');
         q('[data-qv-qty]').value = 1;
         q('[data-qv-proof]').innerHTML = d.proof_html || '';

@@ -92,7 +92,9 @@
                 </div>
             @endif
 
-            @if ($variants->count() > 1)
+            @if ($optRows->isNotEmpty())
+                <div class="mt-6">@include('store.variant-options', ['rows' => $optRows, 'selVals' => $sel['vals'], 'guide' => (bool) $sizeGuide])</div>
+            @elseif ($variants->count() > 1)
                 <fieldset class="mt-6">
                     <legend class="mb-2 text-sm font-bold">{{ __('الخيارات') }}</legend>
                     <div class="flex flex-wrap gap-2" id="variants" role="radiogroup">
@@ -104,6 +106,10 @@
                     </div>
                 </fieldset>
             @endif
+            @if ($sizeGuide && $optRows->isEmpty())
+                <button type="button" class="mt-3 text-sm font-medium underline underline-offset-4" data-open-guide>{{ __('دليل المقاسات') }}</button>
+            @endif
+            @if ($sizeGuide)@include('store.size-guide', ['guide' => $sizeGuide])@endif
 
             {{-- خيارات المنتج وخدماته الإضافية (إضافات الصنف): اختيار واحد أو متعدد بحدوده، والزيادة تُضاف إلى السعر --}}
             <div id="mods" class="mt-6 space-y-5 empty:hidden" data-mods></div>
@@ -292,7 +298,7 @@
     chip.querySelector('[data-stars-clear]').addEventListener('click', () => setStars(stars));
 })();
 (() => {
-    const V = {{ Illuminate\Support\Js::from($variants->map(fn ($v) => ['id' => $v['id'], 'pid' => $v['pid'], 'price' => $v['price'], 'offer' => $v['offer'], 'stock' => $v['stock']])) }};
+    const V = {{ Illuminate\Support\Js::from($variants->map(fn ($v) => ['id' => $v['id'], 'pid' => $v['pid'], 'price' => $v['price'], 'offer' => $v['offer'], 'stock' => $v['stock'], 'vals' => (object) $v['vals'], 'label' => $v['variant'] ?: $v['name']])) }};
     const IMG = {{ Illuminate\Support\Js::from($images) }}, BR = {{ Illuminate\Support\Js::from($branches) }};
     const PAY = {{ Illuminate\Support\Js::from(\App\Support\StoreDomain::route('store.checkout', $store->slug)) }}, GROUPS = {{ Illuminate\Support\Js::from($groups) }}, SLUG = @json($store->slug);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -311,7 +317,7 @@
     function branches() {
         if (!pickup) return;
         const out = cur.stock !== null && cur.stock <= 0;
-        pickup.update({need: cur.stock === null ? {} : {[cur.id]: qty()}, out: () => out ? __('نفدت الكمية') : '', hint: `${__('التوفر الآن لـ«:name»').replace(':name', document.querySelector('h1').textContent.trim())}${V.length > 1 ? ' — ' + (document.querySelector(`[data-variant="${cur.id}"]`)?.textContent.trim() || '') : ''}`});
+        pickup.update({need: cur.stock === null ? {} : {[cur.id]: qty()}, out: () => out ? __('نفدت الكمية') : '', hint: `${__('التوفر الآن لـ«:name»').replace(':name', document.querySelector('h1').textContent.trim())}${V.length > 1 ? ' — ' + cur.label : ''}`});
     }
     // خيارات المنتج: مجموعة الاختيار الواحد أزرار اختيار، والمتعددة مربعات بحدها الأعلى، والخيار الافتراضي مختار مسبقًا
     const groups = () => GROUPS[cur.id] || [];
@@ -352,7 +358,7 @@
         $('price').textContent = money(price);
         $('was').textContent = money(cur.price + plus()); $('was').classList.toggle('hidden', !cur.offer); $('offerBadge').classList.toggle('hidden', !cur.offer);
         $('offerName').textContent = cur.offer?.name || ''; $('offerName').classList.toggle('hidden', !cur.offer);
-        if ($('stockMsg')) $('stockMsg').textContent = out ? __('نفدت الكمية') : !STOCK ? '' : cur.stock === null ? __('متوفر') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
+        if ($('stockMsg')) $('stockMsg').textContent = out ? __('نفدت الكمية') : !STOCK ? '' : cur.stock === null ? __('متوفر') : cur.stock === 1 ? __('آخر قطعة') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
         if ($('stockMsg')) $('stockMsg').className = 'text-sm font-medium ' + (out ? 'text-rose-600' : cur.stock !== null && cur.stock <= 5 ? 'text-amber-600' : 'text-emerald-700 dark:text-emerald-400');
         // النافد: زر «نبّهني عند التوفر» للخيار المختار بدل الإضافة (TAS-2781)
         if ($('buyBtn')) $('buyBtn').disabled = out;
@@ -374,6 +380,9 @@
         const t = e.target.closest('[data-img]');
         if (t) { $('mainImg').src = t.dataset.img; imgAt = (IMG[cur.id] || []).indexOf(t.dataset.img); document.querySelectorAll('[data-img]').forEach(b => { b.classList.toggle('border-transparent', b !== t); b.classList.toggle('border-slate-900', b === t); b.classList.toggle('dark:border-white', b === t); }); }
     });
+    // صف لكل خيار (TAS-2872): التركيبة المختارة تحدد المتغير
+    const picker = document.querySelector('[data-opt-picker]') && VariantPicker.bind(document.querySelector('[data-opt-picker]'), V, v => { cur = v; history.replaceState(null, '', '?v=' + cur.pid); renderMods(); render(); });
+    if (picker) picker.paint(cur);
     const qty = () => Math.max(1, parseInt($('qty').value, 10) || 1);
     if ($('qMinus')) $('qMinus').onclick = () => { $('qty').value = Math.max(1, qty() - 1); branches(); render(); };
     if ($('qPlus')) $('qPlus').onclick = () => { $('qty').value = cur.stock !== null ? Math.min(cur.stock, qty() + 1) : qty() + 1; branches(); render(); };

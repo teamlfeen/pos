@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Location;
 use App\Models\Product;
 use App\Services\VariantService;
+use App\Support\OptionPresets;
 use App\Support\ProductImage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -36,6 +37,9 @@ class ProductVariantController extends Controller
             'matrix' => $this->variants->matrix($product, $variants, $stock),
             'canEdit' => $request->user()->can('stock'),
             'convertible' => $product->has_variants || ! $this->variants->hasHistory($product),
+            // قوالب الخيارات المناسبة لنشاط المنشأة أولًا، وجداول المقاسات الجاهزة (TAS-2872)
+            'presets' => OptionPresets::forEstablishment($request->user()->establishment?->loadMissing('activities')),
+            'guides' => OptionPresets::guides(),
         ]);
     }
 
@@ -49,6 +53,11 @@ class ProductVariantController extends Controller
         ]);
         $before = Product::where('parent_id', $product->id)->count();
         $this->variants->saveOptions($product, $data['options']);
+        // القالب الجاهز يضيف جدول مقاساته إن لم يكن للصنف دليل (TAS-2872)
+        $preset = OptionPresets::PRESETS[(string) $request->input('guide_preset')]['guide'] ?? null;
+        if ($preset && ! $product->size_guide) {
+            $product->forceFill(['size_guide' => OptionPresets::guide($preset)])->save();
+        }
         $added = Product::where('parent_id', $product->id)->count() - $before;
 
         return redirect()->route('products.variants', $product)->with('status', $added > 0 ? __('تم توليد :count متغير جديد — راجع الرموز والباركود والأسعار.', ['count' => $added]) : __('تم حفظ الخيارات.'));
@@ -68,6 +77,19 @@ class ProductVariantController extends Controller
         $this->variants->saveRows($product, $data['variants']);
 
         return back()->with('status', __('تم حفظ المتغيرات.'));
+    }
+
+    /** دليل المقاسات (TAS-2872): جدول يعدّله التاجر ويظهر في صفحة المنتج، وguide فارغ يوقفه */
+    public function sizeGuide(Request $request, Product $product): RedirectResponse
+    {
+        $this->authorizeProduct($request, $product, true);
+        $data = $request->validate([
+            'guide' => ['nullable', 'json', 'max:20000'],
+        ]);
+        $guide = OptionPresets::cleanGuide(json_decode((string) ($data['guide'] ?? ''), true) ?: null);
+        $product->forceFill(['size_guide' => $guide])->save();
+
+        return redirect()->to(route('products.variants', $product).'#tab-guide')->with('status', $guide ? __('تم حفظ دليل المقاسات.') : __('أُوقف دليل المقاسات.'));
     }
 
     /** الخيار الذي تُربط به الصور (اللون عادةً)، أو إيقاف الصور حسب الخيار (TAS-2871) */

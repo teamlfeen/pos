@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Product;
+use App\Support\OptionPresets;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -24,7 +25,8 @@ class VariantService
             'name' => trim((string) ($o['name'] ?? '')),
             'values' => collect(is_array($o['values'] ?? null) ? $o['values'] : preg_split('/[\n,،]+/u', (string) ($o['values'] ?? '')))
                 ->map(fn ($v) => trim((string) $v))->filter(fn ($v) => $v !== '')->unique()->values()->all(),
-        ])->filter(fn ($o) => $o['name'] !== '' && $o['values'])->values();
+        ])->map(fn ($o) => ['name' => $o['name'], 'values' => OptionPresets::sortValues($o['values'])]) // المقاسات بترتيبها القياسي (TAS-2872)
+            ->filter(fn ($o) => $o['name'] !== '' && $o['values'])->values();
 
         if ($options->isEmpty()) {
             throw ValidationException::withMessages(['options' => __('أضف خيارًا واحدًا على الأقل بقيمه (مثل: اللون — أسود، أبيض).')]);

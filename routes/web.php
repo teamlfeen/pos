@@ -401,6 +401,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/products/{product}/variants', [ProductVariantController::class, 'show'])->name('products.variants');
     Route::put('/products/{product}/variants/options', [ProductVariantController::class, 'options'])->name('products.variants.options');
     Route::put('/products/{product}/variants', [ProductVariantController::class, 'update'])->name('products.variants.update');
+    Route::put('/products/{product}/variants/size-guide', [ProductVariantController::class, 'sizeGuide'])->name('products.variants.size-guide');
     Route::put('/products/{product}/variants/image-option', [ProductVariantController::class, 'imageOption'])->name('products.variants.image-option');
     Route::post('/products/{product}/variants/images', [ProductVariantController::class, 'addImage'])->name('products.variants.images.store');
     Route::put('/products/{product}/variants/images/order', [ProductVariantController::class, 'orderImages'])->name('products.variants.images.order');

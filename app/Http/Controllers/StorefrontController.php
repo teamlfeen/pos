@@ -38,6 +38,7 @@ use App\Support\Addons;
 use App\Support\Barcode;
 use App\Support\Currency;
 use App\Support\GoogleMaps;
+use App\Support\OptionPresets;
 use App\Support\RichText;
 use App\Support\SalesPolicy;
 use App\Support\SearchMatch;
@@ -168,10 +169,12 @@ class StorefrontController extends Controller
             'price' => $on['price'] && $tiles->isNotEmpty() && $tiles->min('price') < $tiles->max('price_max') ? ['min' => (float) floor($tiles->min('price')), 'max' => (float) ceil($tiles->max('price_max'))] : null,
             'brands' => $on['brand'] ? $tiles->pluck('brand')->filter()->countBy()->sortKeys(SORT_NATURAL | SORT_FLAG_CASE)->all() : [],
             'stock' => $on['stock'] && $tiles->contains(fn ($t) => $t['stock'] === 0) ? $tiles->filter(fn ($t) => $t['stock'] === null || $t['stock'] > 0)->count() : null,
+            // القيم بترتيبها القياسي (XS قبل S، و500 غ قبل 1 كغ…) وإلا أبجديًا (TAS-2872)
             'options' => $on['options'] ? collect($options)->filter(fn ($vals) => count($vals) > 1)->map(function ($vals) {
-                uksort($vals, 'strnatcasecmp');
+                $keys = array_map('strval', array_keys($vals));
+                natcasesort($keys);
 
-                return $vals;
+                return collect(OptionPresets::sortValues(array_values($keys)))->mapWithKeys(fn ($k) => [$k => $vals[$k]])->all();
             })->all() : [],
             'rating' => $rating,
             'cats' => count($cats) > 1 ? $cats : [],
@@ -215,6 +218,7 @@ class StorefrontController extends Controller
         ['model' => $model, 'head' => $head, 'source' => $source, 'variants' => $variants, 'selected' => $selected, 'models' => $models] = $this->productContext($request, $store, $products, $product, $sales);
         $tiles = $this->tiles($products);
         $key = $head->has_variants ? 'g'.$head->id : 'p'.$model->id;
+        $images = $variants->mapWithKeys(fn ($p) => [$p['id'] => $models[$p['id']]->galleryUrls() ?: $source->galleryUrls()]);
 
         return view('store.product', $this->shared($store, $products) + [
             'head' => $source,
@@ -222,7 +226,10 @@ class StorefrontController extends Controller
             'name' => $source->label(),
             'variants' => $variants,
             'selected' => $selected,
-            'images' => $variants->mapWithKeys(fn ($p) => [$p['id'] => $models[$p['id']]->galleryUrls() ?: $source->galleryUrls()]),
+            'images' => $images,
+            'optRows' => $this->optionRows($source, $variants, $images->all()),
+            'sizeGuide' => $source->has_variants ? $source->size_guide : null,
+            'picker' => true,
             'specs' => $this->specs($source, $models[$selected['id']]),
             'groups' => $models->map(fn (Product $m) => $this->optionGroups($store, $m)),
             'applePay' => in_array('card', app(StorePayments::class)->methods($store), true) && in_array('applepay', app(StorePayments::class)->cardBrands($store), true),
@@ -255,8 +262,11 @@ class StorefrontController extends Controller
             'url' => StoreDomain::route('store.product', [$store->slug, $source->public_id]),
             'desc' => $desc === '' ? null : Str::limit(RichText::plain($desc), 280),
             'selected' => $selected['id'],
-            'variants' => $variants->map(fn ($p) => ['id' => $p['id'], 'pid' => $p['pid'], 'label' => $p['variant'] ?: $p['name'], 'price' => $p['price'], 'offer' => $p['offer'], 'stock' => $p['stock']])->values(),
+            'variants' => $variants->map(fn ($p) => ['id' => $p['id'], 'pid' => $p['pid'], 'label' => $p['variant'] ?: $p['name'], 'price' => $p['price'], 'offer' => $p['offer'], 'stock' => $p['stock'], 'vals' => (object) $p['vals']])->values(),
             'images' => $variants->mapWithKeys(fn ($p) => [$p['id'] => array_slice($models[$p['id']]->galleryUrls() ?: $source->galleryUrls(), 0, 8)]),
+            // صف لكل خيار (TAS-2872) بالقالب نفسه في صفحة المنتج، وnull = أزرار المتغيرات
+            'picker' => ($rows = $this->optionRows($source, $variants, $variants->mapWithKeys(fn ($p) => [$p['id'] => $models[$p['id']]->galleryUrls() ?: $source->galleryUrls()])->all()))->isNotEmpty()
+                ? view('store.variant-options', ['rows' => $rows, 'selVals' => $selected['vals'], 'guide' => false, 'lastPiece' => false, 'prefix' => 'q'])->render() : null,
             'swatches' => ! empty($source->option_images['option']) && ! empty($source->option_images['values']), // صورة اللون على زر المتغير (TAS-2871)
             'groups' => $models->map(fn (Product $m) => $this->optionGroups($store, $m)),
             // عناصر صفحة المنتج نفسها (TAS-2842): المعرض، والمبيعات وآخر شراء، والولاء، والتقسيط، والتقييم، والمعرّف للمفضلة والمشاركة
@@ -273,7 +283,7 @@ class StorefrontController extends Controller
     {
         $model = Product::withTemplates()->with('brand:id,name', 'parent.brand:id,name')->where('establishment_id', $store->establishment_id)->where('public_id', $product)->firstOrFail();
         $head = $model->has_variants ? $model : ($model->parent ?? $model);
-        $variants = collect($products)->filter(fn ($p) => $head->has_variants ? $p['parent_id'] === $head->id : $p['id'] === $model->id)->values();
+        $variants = collect($products)->filter(fn ($p) => $head->has_variants ? $p['parent_id'] === $head->id : $p['id'] === $model->id)->sortBy('vsort')->values();
         abort_if($variants->isEmpty(), 404);
         $selected = $variants->firstWhere('pid', (string) $request->query('v')) ?? $variants->firstWhere('id', $model->id) ?? $variants->first(fn ($p) => $p['stock'] === null || $p['stock'] > 0) ?? $variants->first();
 
@@ -289,6 +299,29 @@ class StorefrontController extends Controller
 
         return ['model' => $model, 'head' => $head, 'source' => $head->has_variants ? $head : $model, 'variants' => $variants,
             'selected' => $variants->firstWhere('id', $selected['id']), 'models' => Product::with('modifierGroups', 'taxRate')->whereIn('id', $variants->pluck('id'))->get()->keyBy('id')];
+    }
+
+    /**
+     * صفوف اختيار المتغير (TAS-2872): خيارات القالب بترتيبها القياسي وقيمها الموجودة في المتغيرات المعروضة، وصورة اللون على قيمته.
+     * فارغة لغير القوالب أو إن نقص متغيرًا قيمةُ خيار (فتبقى أزرار المتغيرات).
+     */
+    private function optionRows(Product $head, Collection $variants, array $images): Collection
+    {
+        if (! $head->has_variants || $variants->count() < 2) {
+            return collect();
+        }
+        $rows = collect($head->variant_options ?? [])->map(fn ($o) => [
+            'name' => (string) $o['name'],
+            'values' => collect(OptionPresets::sortValues(array_map('strval', (array) $o['values'])))
+                ->filter(fn ($v) => $variants->contains(fn ($p) => ($p['vals'][$o['name']] ?? null) === $v))->values()->all(),
+        ])->filter(fn ($r) => $r['values'])->values();
+        if ($rows->isEmpty() || $variants->contains(fn ($p) => $rows->contains(fn ($r) => ! isset($p['vals'][$r['name']])))) {
+            return collect();
+        }
+        $imgOption = ! empty($head->option_images['values']) ? ($head->option_images['option'] ?? null) : null;
+
+        return $rows->map(fn ($r) => $r + ['swatches' => $r['name'] !== $imgOption ? [] : collect($r['values'])
+            ->mapWithKeys(fn ($v) => [$v => $images[$variants->first(fn ($p) => $p['vals'][$r['name']] === $v)['id']][0] ?? null])->filter()->all()]);
     }
 
     /** المفضلة (TAS-2776): للعميل من حسابه، وللزائر من جهازه (?ids=) — بالأسعار الحالية والتوفر، وتنبيه بما عاد متوفرًا */
@@ -841,6 +874,7 @@ class StorefrontController extends Controller
                 'crumbs' => $chain->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label()])->values()->all(), 'brand' => $p->brand?->name, 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
                 'created' => ($p->parent ?? $p)->created_at?->timestamp ?? 0, 'desc' => $p->parent_id ? null : $p->descriptionLabel(),
                 'vals' => $p->parent_id ? array_filter(array_map('strval', (array) $p->variant_values), 'strlen') : [], // قيم المتغير لفلتر الخيارات
+                'vsort' => (int) $p->variant_sort, // ترتيب المتغير في قالبه (المقاسات بترتيبها القياسي، TAS-2872)
                 'img_opt' => $p->parent?->option_images['option'] ?? null, // الخيار الذي تتبعه الصور (TAS-2871): دوائر البطاقة تُبنى عليه
                 'stock' => $stock, // null = خدمة بدون مخزون
                 'digital' => $p->isDigital(),
@@ -945,7 +979,7 @@ class StorefrontController extends Controller
                 'rating_avg' => $first['rating_avg'] !== null ? (float) $first['rating_avg'] : null, 'rating_count' => $first['rating_count'] ?? 0,
                 'sold' => $g->sum('sold'),
                 'offer' => $g->contains(fn ($p) => $p['offer'] !== null) ? $g->min(fn ($p) => $p['offer'] ?? $p['price']) : null,
-                'variants' => $first['parent_id'] ? $g->map(fn ($p) => ['id' => $p['id'], 'vals' => $p['vals'], 'label' => $p['variant'], 'img' => $p['thumb'], 'price' => $p['price'], 'offer' => $p['offer'],
+                'variants' => $first['parent_id'] ? $g->sortBy('vsort')->map(fn ($p) => ['id' => $p['id'], 'vals' => $p['vals'], 'label' => $p['variant'], 'img' => $p['thumb'], 'price' => $p['price'], 'offer' => $p['offer'],
                     'stock' => $p['stock'], 'url' => $p['url'], 'add' => $p['choose'] ? null : $p['id']])->values()->all() : [],
             ];
         })->values();

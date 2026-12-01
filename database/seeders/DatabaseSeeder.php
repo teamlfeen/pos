@@ -1217,6 +1217,7 @@ class DatabaseSeeder extends Seeder
             'name' => 'حذاء رياضي', 'price' => 239, 'cost' => 130, 'unit' => 'زوج',
         ]);
         app(VariantService::class)->saveOptions($shoe, [['name' => 'اللون', 'values' => ['أسود', 'أبيض', 'رمادي']], ['name' => 'المقاس', 'values' => ['40', '41', '42', '43', '44']]]);
+        $shoe->forceFill(['size_guide' => \App\Support\OptionPresets::guide('shoes')])->save(); // دليل المقاسات (TAS-2872)
         foreach ($shoe->variants()->get() as $i => $v) {
             $v->barcodes()->create(['establishment_id' => $est->id, 'barcode' => '62820000'.str_pad((string) ($i + 1), 5, '0', STR_PAD_LEFT)]);
             if ($v->variant_values['المقاس'] === '44') {

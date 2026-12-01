@@ -752,6 +752,7 @@
     })();
     </script>
     @if (($quickView ?? false) || ($lightbox ?? false))@include('store.lightbox')@endif
+    @if (($quickView ?? false) || ($picker ?? false))@include('store.variant-picker')@endif
     @if ($quickView ?? false)@include('store.quick-view')@endif
     @stack('scripts')
 </body>
