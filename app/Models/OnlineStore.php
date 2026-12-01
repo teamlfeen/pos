@@ -260,6 +260,27 @@ class OnlineStore extends Model
 
     public const MAX_BANNERS = 5;
 
+    /** مقاس البنر وشكله (TAS-2802): الارتفاع لكل شاشة، و«auto» = النسبة القديمة (16:9 للجوال و21:8 لسطح المكتب) */
+    public const HERO_SIZES = ['auto' => 'تلقائي (نسبة الصورة الحالية)', 'sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير', 'full' => 'ملء الشاشة', 'custom' => 'ارتفاع مخصص'];
+
+    /** الارتفاع بالبكسل لكل مقاس [جوال، سطح مكتب] */
+    public const HERO_HEIGHTS = ['sm' => [160, 260], 'md' => [220, 380], 'lg' => [300, 520]];
+
+    public const HERO_LIMITS = ['mobile' => [100, 800], 'desktop' => [120, 1000]];
+
+    public const HERO_FITS = ['cover' => 'ملء مع قص', 'contain' => 'الصورة كاملة بخلفية'];
+
+    public const HERO_POSITIONS = ['top' => 'أعلى الصورة', 'center' => 'وسط الصورة', 'bottom' => 'أسفل الصورة'];
+
+    public const HERO_RADII = ['none' => 'بلا استدارة', 'sm' => 'خفيفة', 'md' => 'متوسطة', 'lg' => 'كبيرة'];
+
+    public const HERO_WIDTHS = ['content' => 'بعرض المحتوى', 'full' => 'بعرض الشاشة'];
+
+    /** أشرطة الإعلان (TAS-2802): حتى ثلاثة، تتناوب أو تظهر كلها بالترتيب */
+    public const MAX_ANNOUNCEMENTS = 3;
+
+    public const ANNOUNCE_MODES = ['rotate' => 'تتناوب في مكان واحد', 'stack' => 'تظهر كلها بالترتيب'];
+
     /** صف الأقسام بالصور (TAS-2785): الشكل والحجم */
     public const CAT_SHAPES = ['circle' => 'دائرة', 'rounded' => 'مربع بحواف مستديرة', 'square' => 'مربع'];
 
@@ -321,13 +342,85 @@ class OnlineStore extends Model
                 'default_title' => __(self::SECTIONS[$k]),
             ])->all(),
             'announcement' => ['text' => $d['announcement']['text'] ?? null, 'link' => $d['announcement']['link'] ?? null],
-            'banners' => array_values(array_filter($d['banners'] ?? [], fn ($b) => filled($b['image'] ?? null))),
+            'announcements' => $this->announcements($d),
+            'announce_mode' => isset(self::ANNOUNCE_MODES[$d['announce_mode'] ?? '']) ? $d['announce_mode'] : 'rotate',
+            'banners' => array_values(array_map(fn ($b) => $b + ['starts_at' => null, 'ends_at' => null], array_filter($d['banners'] ?? [], fn ($b) => filled($b['image'] ?? null)))),
+            'hero' => $this->hero((array) ($d['hero'] ?? [])),
             'featured' => array_values(array_map('intval', $d['featured'] ?? [])),
             'hidden_branches' => array_values(array_map('intval', $d['hidden_branches'] ?? [])), // لا تظهر في «التوفر في الفروع»
             'catrow' => $this->catRow((array) ($d['catrow'] ?? [])),
             'footer' => $this->footerDesign((array) ($d['footer'] ?? [])),
             'bottomnav' => $this->bottomNav((array) ($d['bottomnav'] ?? [])),
         ];
+    }
+
+    /** مقاس البنر وشكله: القيم الافتراضية تُبقي شكل المتاجر القائمة (نسبة تلقائية، وملء مع قص، وحواف كبيرة، وبعرض المحتوى) */
+    private function hero(array $h): array
+    {
+        $px = function ($v, string $screen, int $default) {
+            [$min, $max] = self::HERO_LIMITS[$screen];
+
+            return is_numeric($v) ? max($min, min($max, (int) $v)) : $default;
+        };
+
+        return [
+            'mobile' => isset(self::HERO_SIZES[$h['mobile'] ?? '']) ? $h['mobile'] : 'auto',
+            'desktop' => isset(self::HERO_SIZES[$h['desktop'] ?? '']) ? $h['desktop'] : 'auto',
+            'mobile_px' => $px($h['mobile_px'] ?? null, 'mobile', 220),
+            'desktop_px' => $px($h['desktop_px'] ?? null, 'desktop', 420),
+            'fit' => isset(self::HERO_FITS[$h['fit'] ?? '']) ? $h['fit'] : 'cover',
+            'position' => isset(self::HERO_POSITIONS[$h['position'] ?? '']) ? $h['position'] : 'center',
+            'bg' => preg_match('/^#[0-9a-f]{6}$/i', (string) ($h['bg'] ?? '')) ? strtolower($h['bg']) : null, // خلفية «الصورة كاملة»، وبلا لون = لون السطح
+            'radius' => isset(self::HERO_RADII[$h['radius'] ?? '']) ? $h['radius'] : 'lg',
+            'width' => isset(self::HERO_WIDTHS[$h['width'] ?? '']) ? $h['width'] : 'content',
+        ];
+    }
+
+    /** ارتفاع البنر بالبكسل لشاشة (null = تلقائي أو ملء الشاشة) */
+    public static function heroPx(array $hero, string $screen): ?int
+    {
+        $size = $hero[$screen];
+
+        return match ($size) {
+            'custom' => $hero[$screen.'_px'],
+            'sm', 'md', 'lg' => self::HERO_HEIGHTS[$size][$screen === 'mobile' ? 0 : 1],
+            default => null,
+        };
+    }
+
+    /**
+     * أشرطة الإعلان [{text, text_en, link, bg, fg, starts_at, ends_at}]. الشريط القديم الواحد (announcement) يصير أولها.
+     * bg/fg = null يعني لون الهوية، والأوقات نصوص «Y-m-d H:i» بتوقيت الرياض (null = دائم).
+     */
+    private function announcements(array $d): array
+    {
+        $list = array_key_exists('announcements', $d) ? (array) $d['announcements'] : (filled($d['announcement']['text'] ?? null) ? [$d['announcement']] : []);
+        $color = fn ($c) => preg_match('/^#[0-9a-f]{6}$/i', (string) $c) ? strtolower($c) : null;
+
+        return array_values(array_slice(array_map(fn ($a) => [
+            'text' => trim((string) $a['text']), 'text_en' => filled($a['text_en'] ?? null) ? trim($a['text_en']) : null, 'link' => filled($a['link'] ?? null) ? $a['link'] : null,
+            'bg' => $color($a['bg'] ?? null), 'fg' => $color($a['fg'] ?? null),
+            'starts_at' => $a['starts_at'] ?? null, 'ends_at' => $a['ends_at'] ?? null,
+        ], array_filter($list, fn ($a) => filled($a['text'] ?? null))), 0, self::MAX_ANNOUNCEMENTS));
+    }
+
+    /** هل العنصر ظاهر الآن؟ بلا بداية أو نهاية = دائم، والمقارنة بتوقيت الرياض */
+    public static function isLive(array $item, ?string $now = null): bool
+    {
+        $now ??= now('Asia/Riyadh')->format('Y-m-d H:i');
+
+        return (blank($item['starts_at'] ?? null) || $item['starts_at'] <= $now) && (blank($item['ends_at'] ?? null) || $item['ends_at'] > $now);
+    }
+
+    /** البنرات وأشرطة الإعلان الظاهرة الآن في المتجر */
+    public function liveBanners(?array $design = null): array
+    {
+        return array_values(array_filter(($design ?? $this->designed())['banners'], fn ($b) => self::isLive($b)));
+    }
+
+    public function liveAnnouncements(?array $design = null): array
+    {
+        return array_values(array_filter(($design ?? $this->designed())['announcements'], fn ($a) => self::isLive($a)));
     }
 
     /** شريط التنقل السفلي: items بترتيب التاجر [{key, on, label, label_en, icon}] والعناصر الجديدة بعدها، ولا يظهر أكثر من MAX_NAV_ITEMS */

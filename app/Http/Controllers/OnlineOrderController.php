@@ -28,6 +28,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** لوحة طلبات المتجر الإلكتروني للفرع: قبول ← تجهيز ← توصيل، والتسليم يصير فاتورة من نقطة البيع */
@@ -322,12 +323,26 @@ class OnlineOrderController extends Controller
             'banners.*.subtitle' => ['nullable', 'string', 'max:140'],
             'banners.*.link' => $link,
             'banners.*.remove' => ['nullable', 'boolean'],
+            'banners.*.starts_at' => ['nullable', 'date'],
+            'banners.*.ends_at' => ['nullable', 'date'],
+            'announcements' => ['nullable', 'array', 'max:'.OnlineStore::MAX_ANNOUNCEMENTS],
+            'announcements.*.text' => ['nullable', 'string', 'max:160'],
+            'announcements.*.text_en' => ['nullable', 'string', 'max:160'],
+            'announcements.*.link' => $link,
+            'announcements.*.brand' => ['nullable', 'boolean'],
+            'announcements.*.bg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'announcements.*.fg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'announcements.*.starts_at' => ['nullable', 'date'],
+            'announcements.*.ends_at' => ['nullable', 'date'],
+            'announce_mode' => ['nullable', Rule::in(array_keys(OnlineStore::ANNOUNCE_MODES))],
+            ...$this->heroRules(),
             'featured' => ['nullable', 'array', 'max:'.OnlineStore::MAX_FEATURED],
             'featured.*' => ['integer'],
             'branches_shown' => ['nullable', 'array'],
             'branches_shown.*' => ['integer'],
             ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(),
-        ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.')]);
+        ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'announcements.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.')]);
+        $this->assertPeriods($data);
 
         $old = collect($store->designed()['banners'])->keyBy(fn ($b) => basename($b['image']));
         $banners = [];
@@ -339,7 +354,8 @@ class OnlineOrderController extends Controller
             $file = $request->file("banners.$i.file");
             $image = $file ? ProductImage::storeBanner($store->establishment_id, $file) : $kept['image'] ?? null;
             if ($image) {
-                $banners[] = ['image' => $image, 'title' => $b['title'] ?? null, 'subtitle' => $b['subtitle'] ?? null, 'link' => $b['link'] ?? null];
+                $banners[] = ['image' => $image, 'title' => $b['title'] ?? null, 'subtitle' => $b['subtitle'] ?? null, 'link' => $b['link'] ?? null,
+                    'starts_at' => $this->riyadhTime($b['starts_at'] ?? null), 'ends_at' => $this->riyadhTime($b['ends_at'] ?? null)];
             }
         }
         // الصور التي لم تعد مستعملة تُحذف من القرص
@@ -350,7 +366,12 @@ class OnlineOrderController extends Controller
         $store->update(['design' => [
             'sections' => collect($data['sections'])->unique('key')->map(fn ($s) => ['key' => $s['key'], 'on' => (bool) ($s['on'] ?? false), 'title' => filled($s['title'] ?? null) ? trim($s['title']) : null])->values()->all(),
             'announcement' => ['text' => $data['announcement_text'] ?? null, 'link' => $data['announcement_link'] ?? null],
+            // أشرطة الإعلان (TAS-2802): من النموذج الجديد، أو الحقل القديم الواحد، وإلا تبقى كما هي
+            'announcements' => $request->has('an_form') ? $this->announcementsFrom($data['announcements'] ?? [])
+                : ($request->has('announcement_text') ? $this->announcementsFrom([['text' => $data['announcement_text'] ?? null, 'link' => $data['announcement_link'] ?? null, 'brand' => 1]]) : $store->designed()['announcements']),
+            'announce_mode' => $data['announce_mode'] ?? $store->designed()['announce_mode'],
             'banners' => $banners,
+            'hero' => $request->has('hero_form') ? $this->heroFrom($data) : ($store->design['hero'] ?? null),
             'featured' => array_values(array_filter(array_map('intval', $data['featured'] ?? []), fn ($id) => in_array($id, $ids, true))),
             // الفروع غير المختارة تُخفى من «التوفر في الفروع» في صفحة المنتج (بلا الحقل = كما هي)
             'hidden_branches' => $request->has('branches_form') ? Branch::where('establishment_id', $store->establishment_id)->whereNotIn('id', array_map('intval', $data['branches_shown'] ?? []))->pluck('id')->all() : $store->designed()['hidden_branches'],
@@ -362,6 +383,66 @@ class OnlineOrderController extends Controller
         ]]);
 
         return redirect()->route('online-stores.design', [$store, 'tab' => in_array($request->input('tab'), ['categories', 'footer', 'nav'], true) ? $request->input('tab') : null])->with('status', __('تم حفظ تصميم المتجر.'));
+    }
+
+    private function heroRules(): array
+    {
+        $size = ['nullable', Rule::in(array_keys(OnlineStore::HERO_SIZES))];
+
+        return [
+            'hero_mobile' => $size, 'hero_desktop' => $size,
+            'hero_mobile_px' => ['nullable', 'required_if:hero_mobile,custom', 'integer', 'between:'.implode(',', OnlineStore::HERO_LIMITS['mobile'])],
+            'hero_desktop_px' => ['nullable', 'required_if:hero_desktop,custom', 'integer', 'between:'.implode(',', OnlineStore::HERO_LIMITS['desktop'])],
+            'hero_fit' => ['nullable', Rule::in(array_keys(OnlineStore::HERO_FITS))],
+            'hero_position' => ['nullable', Rule::in(array_keys(OnlineStore::HERO_POSITIONS))],
+            'hero_bg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'hero_bg_auto' => ['nullable', 'boolean'],
+            'hero_radius' => ['nullable', Rule::in(array_keys(OnlineStore::HERO_RADII))],
+            'hero_width' => ['nullable', Rule::in(array_keys(OnlineStore::HERO_WIDTHS))],
+        ];
+    }
+
+    private function heroFrom(array $data): array
+    {
+        return [
+            'mobile' => $data['hero_mobile'] ?? 'auto', 'desktop' => $data['hero_desktop'] ?? 'auto',
+            'mobile_px' => isset($data['hero_mobile_px']) ? (int) $data['hero_mobile_px'] : null, 'desktop_px' => isset($data['hero_desktop_px']) ? (int) $data['hero_desktop_px'] : null,
+            'fit' => $data['hero_fit'] ?? 'cover', 'position' => $data['hero_position'] ?? 'center',
+            'bg' => empty($data['hero_bg_auto']) && isset($data['hero_bg']) ? strtolower($data['hero_bg']) : null,
+            'radius' => $data['hero_radius'] ?? 'lg', 'width' => $data['hero_width'] ?? 'content',
+        ];
+    }
+
+    private function announcementsFrom(array $rows): array
+    {
+        return array_values(array_map(fn ($a) => [
+            'text' => trim($a['text']), 'text_en' => filled($a['text_en'] ?? null) ? trim($a['text_en']) : null, 'link' => $a['link'] ?? null,
+            // «ألوان الهوية» = بلا لون محفوظ فيتبع المظهر
+            'bg' => empty($a['brand']) && isset($a['bg']) ? strtolower($a['bg']) : null, 'fg' => empty($a['brand']) && isset($a['fg']) ? strtolower($a['fg']) : null,
+            'starts_at' => $this->riyadhTime($a['starts_at'] ?? null), 'ends_at' => $this->riyadhTime($a['ends_at'] ?? null),
+        ], array_filter($rows, fn ($a) => filled($a['text'] ?? null))));
+    }
+
+    /** التاريخ والوقت كما أدخله التاجر بتوقيت الرياض، محفوظًا «Y-m-d H:i» */
+    private function riyadhTime(?string $v): ?string
+    {
+        return filled($v) ? Carbon::parse($v, 'Asia/Riyadh')->format('Y-m-d H:i') : null;
+    }
+
+    /** نهاية المدة بعد بدايتها، لكل بنر وشريط */
+    private function assertPeriods(array $data): void
+    {
+        $errors = [];
+        foreach (['banners', 'announcements'] as $list) {
+            foreach ($data[$list] ?? [] as $i => $row) {
+                if (filled($row['starts_at'] ?? null) && filled($row['ends_at'] ?? null) && $this->riyadhTime($row['ends_at']) <= $this->riyadhTime($row['starts_at'])) {
+                    $errors["$list.$i.ends_at"] = __('وقت الانتهاء بعد وقت البداية.');
+                }
+            }
+        }
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     private function catRowRules(): array
@@ -465,7 +546,7 @@ class OnlineOrderController extends Controller
         $shown = count(array_filter($items, fn ($i) => $i['on']));
         $on = (bool) ($n['on'] ?? false);
         if ($shown > OnlineStore::MAX_NAV_ITEMS || ($on && $items && ! $shown)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['bnav.items' => __('اختر من عنصر إلى :n عناصر للشريط.', ['n' => OnlineStore::MAX_NAV_ITEMS])]);
+            throw ValidationException::withMessages(['bnav.items' => __('اختر من عنصر إلى :n عناصر للشريط.', ['n' => OnlineStore::MAX_NAV_ITEMS])]);
         }
 
         return ['on' => $on, 'style' => $n['style'] ?? 'docked', 'labels' => (bool) ($n['labels'] ?? false), 'items' => $items];
@@ -479,7 +560,7 @@ class OnlineOrderController extends Controller
             foreach ($g['links'] ?? [] as $li => $l) {
                 $target = trim((string) ($l['target'] ?? ''));
                 if ($l['kind'] === 'url' && ! preg_match('#^https?://#i', $target)) {
-                    throw \Illuminate\Validation\ValidationException::withMessages(["footer.groups.$gi.links.$li.target" => __('الرابط الخارجي يبدأ بـ https://')]);
+                    throw ValidationException::withMessages(["footer.groups.$gi.links.$li.target" => __('الرابط الخارجي يبدأ بـ https://')]);
                 }
                 $links[] = array_filter(['kind' => $l['kind'], 'target' => $target ?: null, 'label' => $l['label'] ?? null, 'label_en' => $l['label_en'] ?? null], fn ($v) => $v !== null && $v !== '');
             }

@@ -4,15 +4,23 @@
     $minFee = $zones->min(fn ($z) => (float) $z->fee);
     $deliveryFrom = $zones->isEmpty() ? '' : ($minFee > 0 ? ($zones->max(fn ($z) => (float) $z->fee) > $minFee ? __('من :amount', ['amount' => $f($minFee).' '.$cur]) : $f($minFee).' '.$cur) : __('مجاني لبعض المناطق'));
     $sections = collect($design['sections'])->where('on', true);
-    $announcement = $sections->contains('key', 'announcement') && filled($design['announcement']['text']) ? $design['announcement'] : null;
+    // أشرطة الإعلان والبنرات الظاهرة الآن فقط (TAS-2802: لكل منها مدة بتوقيت الرياض)
+    $bars = $sections->contains('key', 'announcement') ? $store->liveAnnouncements($design) : [];
+    $rotate = $design['announce_mode'] === 'rotate' && count($bars) > 1;
+    $banners = $store->liveBanners($design);
     $r = fn ($name, $params = []) => \App\Support\StoreDomain::route('store.'.$name, [$store->slug, ...$params]);
 @endphp
 @section('title', $store->title().($store->tagline ? ' — '.$store->tagline : ''))
 
 @section('announcement')
-    @if ($announcement)
-        <div class="bg-brand-600 px-4 py-2 text-center text-sm font-medium text-on-brand" data-section="announcement">
-            @if (filled($announcement['link']))<a href="{{ $announcement['link'] }}" class="underline-offset-4 hover:underline">{{ $announcement['text'] }}</a>@else{{ $announcement['text'] }}@endif
+    @if ($bars)
+        <div class="store-announce" data-section="announcement" data-announce-mode="{{ $rotate ? 'rotate' : 'stack' }}">
+            @foreach ($bars as $i => $a)
+                @php $text = app()->isLocale('en') && filled($a['text_en']) ? $a['text_en'] : $a['text']; @endphp
+                <div @class(['store-announce__bar px-4 py-2 text-center text-sm font-medium', 'bg-brand-600 text-on-brand' => ! $a['bg']]) @if ($a['bg']) style="background:{{ $a['bg'] }};color:{{ $a['fg'] ?? \App\Support\CustomTheme::onColor($a['bg']) }}" @endif data-announce="{{ $i }}" @if ($rotate && $i) hidden @endif>
+                    @if (filled($a['link']))<a href="{{ $a['link'] }}" class="underline-offset-4 hover:underline">{{ $text }}</a>@else{{ $text }}@endif
+                </div>
+            @endforeach
         </div>
     @endif
 @endsection
@@ -27,13 +35,28 @@
         @switch($s['key'])
             @case('banners')
                 <section data-section="banners">
-                    @if (count($design['banners']))
-                        <div class="relative overflow-hidden rounded-3xl" id="hero">
+                    @if (count($banners))
+                        @php
+                            // مقاس البنر وشكله (TAS-2802): الارتفاع لكل شاشة بمتغيرين، و«تلقائي» = النسبة القديمة
+                            $hero = $design['hero'];
+                            $heroH = fn ($screen) => $hero[$screen] === 'full' ? 'calc(100svh - 4rem'.($screen === 'mobile' ? ' - var(--bnav-h, 0px)' : '').')' : \App\Models\OnlineStore::heroPx($hero, $screen).'px';
+                            $heroImg = [
+                                $hero['mobile'] === 'auto' ? 'aspect-[16/9]' : 'h-[var(--hero-m)]',
+                                $hero['desktop'] === 'auto' ? 'sm:aspect-[21/8] sm:h-auto' : 'sm:aspect-auto sm:h-[var(--hero-d)]',
+                                $hero['fit'] === 'contain' ? 'object-contain' : 'object-cover',
+                                ['top' => 'object-top', 'center' => 'object-center', 'bottom' => 'object-bottom'][$hero['position']],
+                                'bg-slate-100 dark:bg-slate-900' => $hero['fit'] === 'contain' && ! $hero['bg'],
+                            ];
+                            $heroVars = collect(['mobile' => '--hero-m', 'desktop' => '--hero-d'])->filter(fn ($v, $k) => $hero[$k] !== 'auto')->map(fn ($v, $k) => $v.':'.$heroH($k))->implode(';')
+                                .($hero['fit'] === 'contain' && $hero['bg'] ? ';--hero-bg:'.$hero['bg'] : '');
+                        @endphp
+                        <div @class(['store-hero relative overflow-hidden', ['none' => 'rounded-none', 'sm' => 'rounded-lg', 'md' => 'rounded-2xl', 'lg' => 'rounded-3xl'][$hero['radius']], '-mx-4 lg:-mx-8 2xl:-mx-12' => $hero['width'] === 'full']) id="hero" style="{{ $heroVars }}"
+                            data-hero-mobile="{{ $hero['mobile'] }}" data-hero-desktop="{{ $hero['desktop'] }}" data-hero-fit="{{ $hero['fit'] }}" data-hero-width="{{ $hero['width'] }}">
                             <div class="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]" id="heroTrack">
-                                @foreach ($design['banners'] as $i => $b)
+                                @foreach ($banners as $i => $b)
                                     @php $tag = filled($b['link'] ?? null) ? 'a' : 'div'; @endphp
                                     <{{ $tag }} @if ($tag === 'a') href="{{ $b['link'] }}" @endif class="relative block w-full shrink-0 snap-center">
-                                        <img src="{{ $store->bannerUrl($b['image']) }}" alt="{{ $b['title'] ?? $store->title() }}" class="aspect-[16/9] w-full object-cover sm:aspect-[21/8]" @if ($i) loading="lazy" @endif>
+                                        <img src="{{ $store->bannerUrl($b['image']) }}" alt="{{ $b['title'] ?? $store->title() }}" @class(['store-hero__img block w-full', ...$heroImg]) @if ($hero['fit'] === 'contain' && $hero['bg']) style="background:var(--hero-bg)" @endif @if ($i) loading="lazy" @endif>
                                         @if (filled($b['title'] ?? null) || filled($b['subtitle'] ?? null))
                                             <span class="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/60 via-black/10 to-transparent p-5 text-white sm:p-10">
                                                 @if (filled($b['title'] ?? null))<span class="text-2xl font-bold sm:text-4xl">{{ $b['title'] }}</span>@endif
@@ -43,8 +66,8 @@
                                     </{{ $tag }}>
                                 @endforeach
                             </div>
-                            @if (count($design['banners']) > 1)
-                                <div class="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">@foreach ($design['banners'] as $i => $b)<button type="button" class="h-2 w-2 rounded-full bg-white/60 aria-[current=true]:w-5 aria-[current=true]:bg-white" data-dot="{{ $i }}" aria-label="{{ __('البنر :n', ['n' => $i + 1]) }}"></button>@endforeach</div>
+                            @if (count($banners) > 1)
+                                <div class="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">@foreach ($banners as $i => $b)<button type="button" class="h-2 w-2 rounded-full bg-white/60 aria-[current=true]:w-5 aria-[current=true]:bg-white" data-dot="{{ $i }}" aria-label="{{ __('البنر :n', ['n' => $i + 1]) }}"></button>@endforeach</div>
                             @endif
                         </div>
                     @else
@@ -191,6 +214,26 @@
         dots.forEach((d, i) => d.addEventListener('click', () => go(i)));
         track.addEventListener('scroll', mark, {passive: true}); mark();
         setInterval(() => { if (!document.hidden) go((at() + 1) % dots.length); }, 5000);
+    })();
+    // «ملء الشاشة»: الارتفاع = ما بقي من الشاشة تحت أشرطة الإعلان والرأس، وفوق شريط التنقل في الجوال
+    (() => {
+        const hero = document.getElementById('hero');
+        if (!hero || (hero.dataset.heroMobile !== 'full' && hero.dataset.heroDesktop !== 'full')) return;
+        const fit = () => {
+            const desk = matchMedia('(min-width: 640px)').matches;
+            if (hero.dataset[desk ? 'heroDesktop' : 'heroMobile'] !== 'full') return;
+            const nav = document.querySelector('body > [data-bnav]'), below = nav && getComputedStyle(nav).display !== 'none' ? nav.offsetHeight : 0;
+            const top = hero.getBoundingClientRect().top + scrollY;
+            hero.style.setProperty(desk ? '--hero-d' : '--hero-m', Math.max(innerHeight - top - below, 200) + 'px');
+        };
+        fit(); addEventListener('resize', fit);
+    })();
+    // أشرطة الإعلان المتناوبة: شريط كل 5 ثوانٍ
+    (() => {
+        const bars = [...document.querySelectorAll('[data-announce-mode="rotate"] [data-announce]')];
+        if (bars.length < 2) return;
+        let at = 0;
+        setInterval(() => { if (document.hidden) return; bars[at].hidden = true; at = (at + 1) % bars.length; bars[at].hidden = false; }, 5000);
     })();
     // صف الأقسام: العدّاد «1–7 من 15» والأسهم تتبع ما يظهر، والأسهم تمرر صفحة كاملة
     document.querySelectorAll('[data-catrow]').forEach(sec => {

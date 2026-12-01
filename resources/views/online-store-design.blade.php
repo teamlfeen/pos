@@ -45,35 +45,7 @@
                 </ol>
             </section>
 
-            <section class="card">
-                <h2 class="text-base font-bold">{{ __('البنرات') }}</h2>
-                <p class="mt-1 text-xs text-slate-500">{{ __('حتى :n بنرات تتبدّل تلقائيًا. المقاس المناسب 1600×600 بكسل (أو 16:9 للجوال).', ['n' => \App\Models\OnlineStore::MAX_BANNERS]) }}</p>
-                <div id="banners" class="mt-3 space-y-3">
-                    @foreach ($design['banners'] as $i => $b)
-                        <div class="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-[10rem_1fr] dark:border-slate-700" data-banner>
-                            <img src="{{ $store->bannerUrl($b['image']) }}" alt="" class="aspect-[16/9] w-full rounded-lg bg-slate-100 object-cover dark:bg-slate-800">
-                            <div class="grid gap-2 sm:grid-cols-2">
-                                <input type="hidden" name="banners[{{ $i }}][keep]" value="{{ basename($b['image']) }}">
-                                <input name="banners[{{ $i }}][title]" value="{{ $b['title'] ?? '' }}" class="input !py-1.5 text-sm" maxlength="80" placeholder="{{ __('العنوان (اختياري)') }}" aria-label="{{ __('العنوان') }}">
-                                <input name="banners[{{ $i }}][subtitle]" value="{{ $b['subtitle'] ?? '' }}" class="input !py-1.5 text-sm" maxlength="140" placeholder="{{ __('النص الفرعي (اختياري)') }}" aria-label="{{ __('النص الفرعي') }}">
-                                <input name="banners[{{ $i }}][link]" value="{{ $b['link'] ?? '' }}" class="input !py-1.5 text-sm" dir="ltr" maxlength="300" placeholder="https://… {{ __('أو') }} /s/{{ $store->slug }}/products" aria-label="{{ __('الرابط') }}">
-                                <label class="flex items-center gap-3 text-xs"><span class="btn btn-ghost !py-1 text-xs">{{ __('تغيير الصورة') }}<input type="file" name="banners[{{ $i }}][file]" accept="image/*" class="sr-only"></span>
-                                    <span class="flex items-center gap-1"><input type="checkbox" name="banners[{{ $i }}][remove]" value="1"> {{ __('حذف') }}</span></label>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-                <button type="button" class="btn btn-ghost mt-3 !py-1.5 text-sm" id="addBanner">+ {{ __('بنر') }}</button>
-            </section>
-
-            <section class="card">
-                <h2 class="text-base font-bold">{{ __('شريط الإعلان') }}</h2>
-                <p class="mt-1 text-xs text-slate-500">{{ __('سطر أعلى كل صفحة بلون العلامة، مثل «توصيل مجاني فوق 200 ريال». يظهر حين يكون قسمه مفعّلًا.') }}</p>
-                <div class="mt-3 grid gap-3 sm:grid-cols-2">
-                    <div><label class="label" for="an-text">{{ __('النص') }}</label><input id="an-text" name="announcement_text" value="{{ old('announcement_text', $design['announcement']['text']) }}" class="input" maxlength="160"></div>
-                    <div><label class="label" for="an-link">{{ __('الرابط (اختياري)') }}</label><input id="an-link" name="announcement_link" value="{{ old('announcement_link', $design['announcement']['link']) }}" class="input" dir="ltr" maxlength="300" placeholder="https://…"></div>
-                </div>
-            </section>
+            @include('online-store-design-hero')
         </div>
 
         <div class="space-y-5 lg:col-span-2">
@@ -109,18 +81,6 @@
 
     @include('online-store-design-pages')
 
-    <template id="bannerTpl">
-        <div class="grid gap-3 rounded-xl border border-dashed border-slate-300 p-3 sm:grid-cols-[10rem_1fr] dark:border-slate-600" data-banner>
-            <label class="flex aspect-[16/9] cursor-pointer items-center justify-center rounded-lg bg-slate-100 text-xs text-slate-500 dark:bg-slate-800"><img alt="" class="hidden h-full w-full rounded-lg object-cover"><span>{{ __('اختر صورة') }}</span><input type="file" data-n="file" accept="image/*" class="sr-only" required></label>
-            <div class="grid gap-2 sm:grid-cols-2">
-                <input data-n="title" class="input !py-1.5 text-sm" maxlength="80" placeholder="{{ __('العنوان (اختياري)') }}" aria-label="{{ __('العنوان') }}">
-                <input data-n="subtitle" class="input !py-1.5 text-sm" maxlength="140" placeholder="{{ __('النص الفرعي (اختياري)') }}" aria-label="{{ __('النص الفرعي') }}">
-                <input data-n="link" class="input !py-1.5 text-sm" dir="ltr" maxlength="300" placeholder="https://…" aria-label="{{ __('الرابط') }}">
-                <button type="button" class="justify-self-start text-xs text-slate-500 underline" onclick="this.closest('[data-banner]').remove(); syncBanners()">{{ __('إلغاء') }}</button>
-            </div>
-        </div>
-    </template>
-
     <script>
         // ترتيب الأقسام: الأسماء تُبنى عند الإرسال بالترتيب الظاهر
         const list = document.getElementById('sections');
@@ -130,14 +90,7 @@
             if (+b.dataset.move < 0 && !to) return;
             list.insertBefore(li, to || null);
         });
-        const MAXB = {{ \App\Models\OnlineStore::MAX_BANNERS }}, MAXF = {{ \App\Models\OnlineStore::MAX_FEATURED }};
-        function syncBanners() { document.getElementById('addBanner').classList.toggle('hidden', document.querySelectorAll('[data-banner]').length >= MAXB); }
-        document.getElementById('addBanner').onclick = () => {
-            const el = document.getElementById('bannerTpl').content.firstElementChild.cloneNode(true);
-            el.querySelector('input[type=file]').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const img = el.querySelector('img'); img.src = URL.createObjectURL(f); img.classList.remove('hidden'); img.nextElementSibling.classList.add('hidden'); });
-            document.getElementById('banners').append(el); syncBanners();
-        };
-        syncBanners();
+        const MAXF = {{ \App\Models\OnlineStore::MAX_FEATURED }};
         document.getElementById('featFilter').addEventListener('input', e => { const q = e.target.value.trim().toLowerCase(); document.querySelectorAll('#featList label').forEach(l => l.hidden = q && !l.dataset.name.includes(q)); });
         document.getElementById('featList').addEventListener('change', e => {
             const n = document.querySelectorAll('#featList input:checked').length;
@@ -156,10 +109,11 @@
         });
         document.getElementById('designForm').addEventListener('submit', () => {
             [...list.children].forEach((li, i) => li.querySelectorAll('[data-name]').forEach(el => el.name = `sections[${i}][${el.dataset.name}]`));
-            document.querySelectorAll('#banners [data-banner]').forEach((b, i) => {
-                b.querySelectorAll('[name^="banners["]').forEach(el => el.name = el.name.replace(/^banners\[\d+\]/, `banners[${i}]`));
-                b.querySelectorAll('[data-n]').forEach(el => el.name = `banners[${i}][${el.dataset.n}]`);
-            });
+            // البنرات وأشرطة الإعلان: الأسماء بالترتيب الظاهر
+            [['#banners [data-banner]', 'banners'], ['#announcements [data-announce-row]', 'announcements']].forEach(([sel, key]) => document.querySelectorAll(sel).forEach((b, i) => {
+                b.querySelectorAll(`[name^="${key}["]`).forEach(el => el.name = el.name.replace(/^\w+\[\d+\]/, `${key}[${i}]`));
+                b.querySelectorAll('[data-n]').forEach(el => el.name = `${key}[${i}][${el.dataset.n}]`);
+            }));
         });
     </script>
 </x-layouts.app>
