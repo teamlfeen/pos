@@ -64,7 +64,7 @@
         .dark .buy-bar-sticky { background: color-mix(in srgb, var(--color-slate-900) 96%, transparent); box-shadow: 0 -1px 0 var(--color-slate-800), 0 -10px 30px -12px rgb(0 0 0 / .6); }
         body:has(> [data-bnav]) .buy-bar-sticky { padding-bottom: .75rem; }
         /* مع شريط التنقل العائم يطفو الشريط فوقه بحواف دائرية (كالمرجع) */
-        body:has(> .store-bnav-floating, > .store-bnav-glass) .buy-bar-sticky { inset-inline: .75rem; bottom: calc(var(--bnav-h) + .5rem); border-radius: 1.5rem; box-shadow: 0 0 0 1px var(--color-slate-200), 0 10px 30px -10px rgb(15 23 42 / .25); }
-        .dark body:has(> .store-bnav-floating, > .store-bnav-glass) .buy-bar-sticky { box-shadow: 0 0 0 1px var(--color-slate-700), 0 10px 30px -10px rgb(0 0 0 / .6); }
+        body:has(> .store-bnav-floating, > .store-bnav-glass) .buy-bar-sticky { inset-inline: .75rem; bottom: calc(var(--bnav-h) + var(--bb-gap, .625rem)); border-radius: 1.5rem; background: var(--color-white); backdrop-filter: none; box-shadow: 0 0 0 1px var(--color-slate-200), 0 10px 30px -10px rgb(15 23 42 / .25); }
+        .dark body:has(> .store-bnav-floating, > .store-bnav-glass) .buy-bar-sticky { background: var(--color-slate-900); box-shadow: 0 0 0 1px var(--color-slate-700), 0 10px 30px -10px rgb(0 0 0 / .6); }
     }
 </style>

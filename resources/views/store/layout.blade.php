@@ -496,9 +496,9 @@
             body:has(main [data-bottom-bar]) .store-wa-float { bottom: calc(var(--buybar-h, 4.5rem) + 1rem); }
             body:has(main [data-bottom-bar]) #storeToast { bottom: calc(var(--buybar-h, 4.5rem) + 1rem); }
             body:has(> [data-bnav]) .store-wa-float { bottom: calc(var(--bnav-h) + 1rem); }
-            body:has(> [data-bnav]) [data-bottom-bar] { bottom: var(--bnav-h); }
+            body:has(> [data-bnav]) [data-bottom-bar] { bottom: calc(var(--bnav-h) + var(--bb-gap, 0px)); }
             body:has(> [data-bnav]) #storeToast { bottom: calc(var(--bnav-h) + 1rem); }
-            body:has(> [data-bnav]):has(main [data-bottom-bar]) :is(.store-wa-float, #storeToast) { bottom: calc(var(--bnav-h) + var(--buybar-h, 4.5rem) + 1rem); }
+            body:has(> [data-bnav]):has(main [data-bottom-bar]) :is(.store-wa-float, #storeToast) { bottom: calc(var(--bnav-h) + var(--bb-gap, 0px) + var(--buybar-h, 4.5rem) + 1rem); }
         }
         /* القلب ممتلئ حين يكون الصنف في المفضلة (خارج الطبقة ليغلب لون الأدوات) */
         [data-fav][aria-pressed="true"] { color: rgb(15 23 42); }

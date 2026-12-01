@@ -149,7 +149,13 @@ class StoreBottomNavTest extends TestCase
         $this->assertStringContainsString('--bn-h:4.75rem;--bn-r:28px;--bn-op:55%;--bn-base:#111827', $html);
         $this->assertStringContainsString('--bn-active:#f59e0b', $html);
         // ما فوق الشريط يرتفع بقدر الشريط العائم
-        $this->assertStringContainsString('--bnav-h: calc(4.75rem + .75rem + 2px + env(safe-area-inset-bottom))', $html);
+        $this->assertStringContainsString('--bnav-h: calc(4.75rem + .75rem + 2px + env(safe-area-inset-bottom)); --bb-gap: .625rem;', $html);
+        // شريط الشراء يطفو فوق الشريط العائم بمسافة، ولا قاعدة تلغيها (طلب حسن #56)
+        $this->assertStringContainsString('[data-bottom-bar] { bottom: calc(var(--bnav-h) + var(--bb-gap, 0px)); }', $html);
+
+        // الملتصق بالحافة: بلا مسافة
+        $this->save(['on' => 1, 'style' => 'docked', 'labels' => 1])->assertSessionHasNoErrors();
+        $this->assertStringContainsString('--bb-gap: 0px;', $this->get('/s/nav-shop')->getContent());
     }
 
     public function test_theme_colors_and_defaults_keep_the_previous_look(): void
