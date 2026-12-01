@@ -19,7 +19,7 @@ class ShippingCarrier extends Model
     protected function casts(): array
     {
         return [
-            'credentials' => 'encrypted:array', 'test_mode' => 'boolean', 'is_active' => 'boolean',
+            'credentials' => 'encrypted:array', 'settings' => 'array', 'test_mode' => 'boolean', 'is_active' => 'boolean',
             'base_fee' => 'decimal:2', 'base_weight' => 'decimal:2', 'per_kg' => 'decimal:2', 'item_weight' => 'decimal:3', 'free_over' => 'decimal:2',
         ];
     }

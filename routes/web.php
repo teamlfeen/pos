@@ -545,8 +545,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{order}', 'show')->wherePublicId('order')->name('show');
         Route::post('/{order}/invoice', 'invoice')->wherePublicId('order')->name('invoice');
-        Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'assign', 'deliver', 'cancel', 'relocate', 'ship', 'track'])->name('action');
+        Route::post('/{order}/{action}', 'action')->wherePublicId('order')->whereIn('action', ['accept', 'ready', 'dispatch', 'assign', 'deliver', 'cancel', 'relocate', 'ship', 'track', 'cancel-shipment'])->name('action');
         Route::get('/{order}/shipping-label', 'label')->wherePublicId('order')->name('shipping-label');
+        Route::get('/{order}/shipping-quotes', 'quotes')->wherePublicId('order')->name('shipping-quotes');
         Route::post('/{order}/lfeen-pay', [LfeenPayController::class, 'merchantSend'])->wherePublicId('order')->name('lfeen-pay');
         Route::post('/{order}/lfeen-pay/{payRequest}/cancel', [LfeenPayController::class, 'merchantCancel'])->wherePublicId('order')->whereNumber('payRequest')->name('lfeen-pay.cancel');
         Route::get('/drivers', 'drivers')->name('drivers');
@@ -1068,6 +1069,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/carriers', 'saveCarrier')->name('carriers.store');
             Route::put('/carriers/{carrier}', 'saveCarrier')->name('carriers.update');
             Route::delete('/carriers/{carrier}', 'deleteCarrier')->name('carriers.destroy');
+            Route::post('/carriers/{carrier}/check', 'checkCarrier')->name('carriers.check');
             Route::put('/payments/{method}', 'savePayment')->whereIn('method', ['card', 'tabby', 'tamara'])->name('payments.update');
             Route::post('/payments/approval', 'requestApproval')->name('payments.approval');
             Route::put('/lfeen-pay', 'saveLfeenPay')->name('lfeen-pay.update');

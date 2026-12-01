@@ -22,6 +22,10 @@ Route::get('/caddy/ask', fn (\Illuminate\Http\Request $request) => \App\Support\
 Route::post('/hooks/{provider}/{token}', [StoreIntegrationController::class, 'webhook'])
     ->where(['provider' => 'zid|salla', 'token' => '[A-Za-z0-9]{48}'])->middleware('throttle:240,1')->name('integrations.webhook');
 
+// تحديث حالة الشحنة من طرود (TAS-2845): رابط لكل شركة شحن، والمفتاح السري في ترويسة Authorization
+Route::post('/shipping/torod/{carrier}', [\App\Http\Controllers\ShippingWebhookController::class, 'torod'])
+    ->wherePublicId('carrier')->middleware('throttle:240,1')->name('shipping.torod-webhook');
+
 // رابط الدفع العام بشكل باك إقامتك (TAS-2822): التفاصيل، وفتح الجلسة، والنتيجة
 Route::prefix('payments')->where(['token' => '[A-Za-z0-9_-]{43}'])->controller(\App\Http\Controllers\Api\PaymentLinkController::class)->middleware('throttle:60,1')->group(function () {
     Route::get('/link/{token}', 'show')->name('api.payments.link');

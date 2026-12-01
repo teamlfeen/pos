@@ -76,7 +76,8 @@
                                 </td>
                                 <td><span class="badge {{ $c->is_active ? 'badge-good' : '' }}">{{ $c->is_active ? __('متاحة') : __('متوقفة') }}</span></td>
                                 <td class="whitespace-nowrap text-end text-sm">
-                                    <button type="button" class="underline" onclick="openForm('dlg-carrier', {{ json_encode($c->only(['code', 'label', 'eta', 'sort']) + ['base_fee' => (float) $c->base_fee, 'base_weight' => (float) $c->base_weight, 'per_kg' => (float) $c->per_kg, 'item_weight' => (float) $c->item_weight, 'free_over' => $c->free_over, 'is_active' => $c->is_active, 'test_mode' => $c->test_mode]) }}, '{{ route('online-stores.carriers.update', [$store, $c]) }}')">{{ __('تعديل') }}</button>
+                                    <button type="button" class="underline" onclick="openForm('dlg-carrier', {{ json_encode($c->only(['code', 'label', 'eta', 'sort']) + ['base_fee' => (float) $c->base_fee, 'base_weight' => (float) $c->base_weight, 'per_kg' => (float) $c->per_kg, 'item_weight' => (float) $c->item_weight, 'free_over' => $c->free_over, 'is_active' => $c->is_active, 'test_mode' => $c->test_mode, 'settings[courier]' => $c->settings['courier'] ?? 'cheapest', 'settings[type]' => $c->settings['type'] ?? 'normal', 'webhook' => $c->code === 'torod' ? route('shipping.torod-webhook', $c) : '']) }}, '{{ route('online-stores.carriers.update', [$store, $c]) }}')">{{ __('تعديل') }}</button>
+                                    @if ($c->code === 'torod')<form method="POST" action="{{ route('online-stores.carriers.check', [$store, $c]) }}" class="inline" data-carrier-check>@csrf<button class="ms-2 underline">{{ __('فحص الربط') }}</button></form>@endif
                                     <form method="POST" action="{{ route('online-stores.carriers.destroy', [$store, $c]) }}" class="inline" onsubmit="return confirm(@js(__('حذف :name؟', ['name' => $c->displayName()])))">@csrf @method('DELETE')<button class="ms-2 text-rose-600 underline">{{ __('حذف') }}</button></form>
                                 </td>
                             </tr>
@@ -109,10 +110,18 @@
             <div class="fd-sec">{{ __('بيانات الاعتماد') }}</div>
             @foreach (Carriers::LIST as $code => [$cn, $cls, $fields])
                 @foreach ($fields as $k => $label)
-                    <div data-creds="{{ $code }}" hidden><label class="label" for="cr-{{ $code }}-{{ $k }}">{{ __($label) }}</label><input id="cr-{{ $code }}-{{ $k }}" name="credentials[{{ $k }}]" class="input" dir="ltr" maxlength="255" autocomplete="off" @if (in_array($k, ['password', 'api_key', 'account_pin'], true)) type="password" @endif data-cred></div>
+                    <div data-creds="{{ $code }}" hidden><label class="label" for="cr-{{ $code }}-{{ $k }}">{{ __($label) }}</label><input id="cr-{{ $code }}-{{ $k }}" name="credentials[{{ $k }}]" class="input" dir="ltr" maxlength="255" autocomplete="off" @if (in_array($k, ['password', 'api_key', 'account_pin', 'client_secret'], true)) type="password" @endif data-cred></div>
                 @endforeach
             @endforeach
             <p class="text-xs text-slate-500 sm:col-span-2" data-creds-note></p>
+            <div data-torod hidden><label class="label" for="cr-courier">{{ __('اختيار شركة الشحن عبر طرود') }}</label>
+                <select id="cr-courier" name="settings[courier]" class="input">@foreach (\App\Shipping\Torod::COURIER as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
+            <div data-torod hidden><label class="label" for="cr-type">{{ __('نوع الشحنة') }}</label>
+                <select id="cr-type" name="settings[type]" class="input">@foreach (\App\Shipping\Torod::TYPES as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
+            <div data-torod hidden class="sm:col-span-2 text-xs text-slate-500">{{ __('عنوان الاستلام هو فرع الطلب: يُسجَّل لدى طرود تلقائيًا أول مرة يُشحن منه، فتأكد من عنوان الفرع أو موقعه على الخريطة. ومدينة العميل تُطابَق مع قائمة مدن طرود.') }}</div>
+            <div data-torod-hook hidden class="sm:col-span-2"><label class="label" for="cr-webhook">{{ __('رابط تحديث الحالة (Webhook)') }}</label>
+                <div class="flex gap-2"><input id="cr-webhook" name="webhook" class="input font-mono text-xs" dir="ltr" readonly disabled><button type="button" class="btn btn-ghost whitespace-nowrap" onclick="navigator.clipboard.writeText(this.form.webhook.value); toast(@js(__('نُسخ الرابط.')), 'success')">{{ __('نسخ') }}</button></div>
+                <p class="mt-1 text-xs text-slate-500">{{ __('ضعه في لوحة طرود (الإعدادات ← Webhook) لتصلك حالة الشحنة فور تغيّرها، إضافة إلى التحديث كل ساعة.') }}</p></div>
         </x-form-dialog>
         <script>
             function carrierUi(form) {
@@ -121,6 +130,8 @@
                 form.querySelectorAll('[data-creds]').forEach(d => { const on = d.dataset.creds === code; d.hidden = !on; d.querySelector('input').disabled = !on; d.querySelector('input').required = on && !editing; });
                 const fields = form.querySelectorAll(`[data-creds="${code}"]`).length, auto = @js(collect(Carriers::LIST)->reject(fn ($c) => $c[1] === \App\Shipping\Manual::class)->keys()).includes(code);
                 form.querySelector('[data-auto-only]').hidden = !auto || code === 'test';
+                form.querySelectorAll('[data-torod]').forEach(d => { d.hidden = code !== 'torod'; d.querySelectorAll('select').forEach(x => x.disabled = code !== 'torod'); });
+                form.querySelector('[data-torod-hook]').hidden = code !== 'torod' || !editing || !form.webhook.value;
                 form.querySelector('[data-creds-note]').textContent = !auto ? @js(__('لا ربط آلي بعد: أنشئ البوليصة في موقع الشركة واكتب رقمها في الطلب، وحدّث حالتها يدويًا.'))
                     : code === 'test' ? @js(__('بلا اتصال خارجي: بوليصة برقم تجريبي، والتتبع يتقدم مرحلة مع كل تحديث.'))
                     : editing ? @js(__('الحقول تُحفظ مشفّرة. اترك الحقل فارغًا لإبقاء القيمة المحفوظة.')) : @js(__('من لوحة حسابك لدى الشركة. تُحفظ مشفّرة.'));

@@ -1,0 +1,325 @@
+<?php
+
+namespace App\Shipping;
+
+use App\Models\OnlineOrder;
+use App\Models\User;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+
+/**
+ * طرود (Torod) — مجمِّع شركات شحن (docs.torod.co): رمز دخول من client id/secret صالح 24 ساعة، ثم طلب لدى طرود (order/create)
+ * من الطلب الإلكتروني، وأسعار الشركات له (courier/partners)، والشحن بالشركة المختارة أو الأرخص/الأسرع تلقائيًا (order/ship/process)
+ * تُرجع رقم التتبع ورابط البوليصة PDF، والتتبع (order/track)، والإلغاء (shipments/cancel)، وwebhook لتحديث الحالة.
+ * عنوان الاستلام = فرع الطلب، يُسجَّل لدى طرود مرة لكل فرع (create/address)، والمدينة من قائمة مدن طرود.
+ */
+class Torod extends Carrier
+{
+    public const COURIER = ['cheapest' => 'الأرخص تلقائيًا', 'fastest' => 'الأسرع تلقائيًا', 'manual' => 'أختارها من الأسعار عند الشحن'];
+
+    public const TYPES = ['normal' => 'عادي', 'cold' => 'مبرّد', 'quick' => 'سريع'];
+
+    private function base(): string
+    {
+        return rtrim(config($this->carrier->test_mode ? 'services.torod.sandbox' : 'services.torod.url'), '/');
+    }
+
+    private function setting(string $key, mixed $default = null): mixed
+    {
+        return $this->carrier->settings[$key] ?? $default;
+    }
+
+    private function tokenKey(): string
+    {
+        return 'torod:token:'.$this->carrier->id.':'.md5($this->cred('client_id').'|'.(int) $this->carrier->test_mode);
+    }
+
+    private function token(): string
+    {
+        if (! $this->cred('client_id') || ! $this->cred('client_secret')) {
+            throw new ShippingException(__('أدخل معرّف العميل والمفتاح السري لحساب طرود في إعداد الشركة.'));
+        }
+
+        return Cache::remember($this->tokenKey(), now()->addHours(23), function () {
+            $res = Http::acceptJson()->timeout(25)->asForm()->post($this->base().'/token', ['client_id' => $this->cred('client_id'), 'client_secret' => $this->cred('client_secret')]);
+            $token = $res->json('data.bearer_token');
+            if (! $res->successful() || ! $res->json('status') || ! $token) {
+                throw new ShippingException(__('طرود رفضت الدخول: :msg', ['msg' => self::error($res)]));
+            }
+
+            return (string) $token;
+        });
+    }
+
+    /** نداء بالرمز؛ عند 401 يُجدَّد الرمز مرة واحدة */
+    private function call(string $method, string $path, array $data = [], bool $retry = true): array
+    {
+        $http = Http::withToken($this->token())->acceptJson()->timeout(30);
+        $url = $this->base().'/'.ltrim($path, '/');
+        $res = $method === 'get' ? $http->get($url, $data) : $http->asForm()->post($url, $data);
+        if ($res->status() === 401 && $retry) {
+            Cache::forget($this->tokenKey());
+
+            return $this->call($method, $path, $data, false);
+        }
+        if (! $res->successful() || $res->json('status') === false) {
+            throw new ShippingException(__('طرود: :msg', ['msg' => self::error($res)]));
+        }
+
+        return (array) $res->json();
+    }
+
+    public static function error(Response $res): string
+    {
+        $m = $res->json('message') ?? $res->json('errors') ?? $res->json('error');
+        if (is_array($m)) {
+            $m = collect($m)->flatten()->filter(fn ($v) => is_string($v) && $v !== '')->implode(' — ');
+        }
+
+        return filled($m) ? (string) $m : 'HTTP '.$res->status();
+    }
+
+    /** مدن طرود في السعودية: [cities_id => [ar, en]]، مخزّنة أسبوعًا لكل بيئة */
+    public function cities(): array
+    {
+        return Cache::remember('torod:cities:'.(int) $this->carrier->test_mode, now()->addWeek(), function () {
+            $out = [];
+            foreach ($this->call('get', 'regions', ['country_id' => 1])['data'] ?? [] as $r) {
+                for ($page = 1; $page <= 20; $page++) {
+                    $rows = $this->call('get', 'cities', ['region_id' => $r['region_id'], 'page' => $page])['data'] ?? [];
+                    foreach ($rows as $c) {
+                        $out[(int) ($c['cities_id'] ?? $c['id'])] = [(string) ($c['city_name_ar'] ?? ''), (string) ($c['city_name'] ?? '')];
+                    }
+                    if (count($rows) < 50) {
+                        break;
+                    }
+                }
+            }
+            if (! $out) {
+                throw new ShippingException(__('طرود لم تُرجع قائمة المدن.'));
+            }
+
+            return $out;
+        });
+    }
+
+    public static function normalize(string $city): string
+    {
+        $c = Str::lower(trim(preg_replace('/[\x{064B}-\x{0652}\x{0640}]/u', '', $city)));
+        $c = strtr($c, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي']);
+        $c = preg_replace('/^(ال|al[ -]|al-)/u', '', $c);
+
+        return preg_replace('/[^\p{L}\p{N}]+/u', '', $c);
+    }
+
+    /** رقم مدينة الطلب في قائمة طرود (بالاسم العربي أو الإنجليزي)، أو null */
+    public function cityId(string $city): ?int
+    {
+        $n = self::normalize($city);
+        if ($n === '') {
+            return null;
+        }
+        foreach ($this->cities() as $id => [$ar, $en]) {
+            if (self::normalize($ar) === $n || self::normalize($en) === $n) {
+                return (int) $id;
+            }
+        }
+
+        return null;
+    }
+
+    private static function phone(?string $p): string
+    {
+        $d = preg_replace('/\D/', '', (string) $p);
+
+        return match (true) {
+            str_starts_with($d, '966') => $d,
+            str_starts_with($d, '05') => '966'.substr($d, 1),
+            str_starts_with($d, '5') && strlen($d) === 9 => '966'.$d,
+            default => $d,
+        };
+    }
+
+    private function email(OnlineOrder $order): string
+    {
+        return (string) (User::where('establishment_id', $order->establishment_id)->whereNotNull('email')->orderBy('id')->value('email')
+            ?: 'orders@'.(parse_url((string) config('app.url'), PHP_URL_HOST) ?: 'example.com'));
+    }
+
+    /** عنوان الاستلام لدى طرود = فرع الطلب، يُسجَّل مرة ويُحفظ رمزه في إعداد الشركة */
+    public function warehouse(OnlineOrder $order): string
+    {
+        $order->loadMissing('branch');
+        $env = $this->carrier->test_mode ? 'test' : 'live';
+        $saved = $this->setting('warehouses', []);
+        if ($code = $saved[$env][$order->branch_id] ?? null) {
+            return $code;
+        }
+        $from = $this->shipper($order);
+        $code = 'sb'.$order->branch->public_id;
+        $b = $order->branch;
+        $body = ['warehouse_name' => mb_substr($from['name'].' — '.$b->name, 0, 90), 'warehouse' => $code, 'contact_name' => mb_substr($from['name'], 0, 90),
+            'phone_number' => self::phone($from['phone']), 'email' => $this->email($order)]
+            + ($b->lat && $b->lng ? ['type' => 'latlong', 'latitude' => $b->lat, 'longitude' => $b->lng]
+                : ['type' => 'address', 'locate_address' => trim($from['address'].'، '.$from['city'].'، السعودية', '، ')]);
+        if (! $b->lat && blank($from['address']) && blank($from['city'])) {
+            throw new ShippingException(__('أكمل عنوان الفرع «:name» (المدينة والعنوان أو موقع الخريطة) ليكون عنوان الاستلام لدى طرود.', ['name' => $b->name]));
+        }
+        try {
+            $code = (string) ($this->call('post', 'create/address', $body)['data']['warehouse'] ?? $code);
+        } catch (ShippingException $e) {
+            // مسجّل من قبل (مثلًا بعد حذف الشركة وإعادة إضافتها): يُستعمل رمزه نفسه
+            if (! collect($this->call('get', 'address/list')['data'] ?? [])->contains('warehouse', $code)) {
+                throw $e;
+            }
+        }
+        $saved[$env][$order->branch_id] = $code;
+        $this->carrier->forceFill(['settings' => ['warehouses' => $saved] + ($this->carrier->settings ?? [])])->save();
+
+        return $code;
+    }
+
+    /** طلب الشحن لدى طرود (يُنشأ مرة ويُحفظ رقمه في الطلب) */
+    public function torodOrder(OnlineOrder $order): string
+    {
+        if ($order->carrier_ref) {
+            return $order->carrier_ref;
+        }
+        $order->loadMissing('items');
+        $cod = $this->cod($order);
+        $city = $this->cityId((string) $order->city);
+        $body = [
+            'name' => mb_substr((string) $order->customer_name, 0, 90), 'email' => $this->email($order), 'phone_number' => self::phone($order->customer_phone),
+            'item_description' => mb_substr($order->items->map(fn ($i) => $i->name.' × '.(float) $i->quantity)->implode('، '), 0, 250) ?: $order->number,
+            'order_total' => round((float) $order->total, 2), 'payment' => $cod > 0 ? 'COD' : 'Prepaid',
+            'weight' => max(1, (int) ceil($this->weight($order))), 'no_of_box' => 1,
+        ] + ($city
+            ? ['type' => 'address_city', 'city_id' => $city, 'address' => mb_substr((string) $order->address, 0, 250) ?: (string) $order->city]
+            : ['type' => 'address', 'locate_address' => mb_substr(trim($order->address.'، '.$order->city.'، السعودية', '، '), 0, 250)]);
+        $id = $this->call('post', 'order/create', $body)['data']['order_id'] ?? null;
+        if (! $id) {
+            throw new ShippingException(__('طرود لم تُرجع رقم الطلب.'));
+        }
+        $order->forceFill(['carrier_ref' => (string) $id])->save();
+
+        return (string) $id;
+    }
+
+    private function partners(OnlineOrder $order, string $filter): array
+    {
+        $rows = $this->call('post', 'courier/partners', [
+            'order_id' => $this->torodOrder($order), 'warehouse' => $this->warehouse($order),
+            'type' => ucfirst($this->setting('type', 'normal')), 'filter_by' => $filter, 'is_insurance' => 0,
+        ])['data'] ?? [];
+        $ar = app()->getLocale() === 'ar';
+
+        return array_values(array_map(fn ($p) => [
+            'id' => (string) $p['id'], 'name' => (string) (($ar ? ($p['title_arabic'] ?? null) : null) ?: ($p['title'] ?? $p['method'] ?? $p['id'])),
+            'rate' => (float) ($p['rate'] ?? 0), 'cod_fee' => (float) ($p['cod_fee'] ?? 0),
+            'eta' => ($ar ? ($p['approximate_delivery_time_arabic'] ?? null) : null) ?: ($p['approximate_delivery_time'] ?? null),
+            'logo' => $p['carrier_logo'] ?? null, 'is_own' => (int) ($p['is_own'] ?? 0),
+        ], array_filter((array) $rows, 'is_array')));
+    }
+
+    public function quotes(OnlineOrder $order): array
+    {
+        $mode = $this->setting('courier', 'cheapest');
+
+        return $this->partners($order, $mode === 'fastest' ? 'fastest' : 'cheapest');
+    }
+
+    public function create(OnlineOrder $order): array
+    {
+        $mode = $this->setting('courier', 'cheapest');
+        $list = $this->partners($order, $mode === 'fastest' ? 'fastest' : 'cheapest');
+        if (! $list) {
+            throw new ShippingException(__('لا توجد شركة شحن متاحة لدى طرود لهذا الطلب (المدينة أو الوزن).'));
+        }
+        if ($this->service !== null) {
+            $pick = collect($list)->firstWhere('id', $this->service) ?? throw new ShippingException(__('شركة الشحن المختارة لم تعد متاحة — حدّث الأسعار واختر من جديد.'));
+        } elseif ($mode === 'manual') {
+            throw new ShippingException(__('اختر شركة الشحن من الأسعار.'));
+        } else {
+            $pick = $list[0]; // مرتبة من طرود حسب المعيار
+        }
+        $data = $this->call('post', 'order/ship/process', [
+            'order_id' => $order->carrier_ref, 'warehouse' => $this->warehouse($order), 'type' => $this->setting('type', 'normal'),
+            'courier_partner_id' => $pick['id'], 'is_own' => $pick['is_own'], 'is_insurance' => 0,
+        ])['data'] ?? [];
+        if (empty($data['tracking_id'])) {
+            throw new ShippingException(__('طرود لم تُرجع رقم التتبع.'));
+        }
+
+        return ['awb' => (string) $data['tracking_id'], 'service' => $pick['name'], 'cost' => $pick['rate'] + $pick['cod_fee']] + $this->label($data['aws_label'] ?? null);
+    }
+
+    /** ملف البوليصة: يُنزَّل ويُحفظ محليًا للمعاينة والطباعة، وإلا يبقى الرابط */
+    private function label(?string $url): array
+    {
+        if (! $url || ! str_starts_with($url, 'https://')) {
+            return [];
+        }
+        try {
+            $res = Http::withToken($this->token())->timeout(30)->get($url);
+            if ($res->successful() && str_starts_with($res->body(), '%PDF')) {
+                return ['label' => $res->body(), 'label_url' => $url];
+            }
+        } catch (\Illuminate\Http\Client\ConnectionException) {
+        }
+
+        return ['label_url' => $url];
+    }
+
+    public function track(string $awb): array
+    {
+        $data = $this->call('post', 'order/track', ['tracking_id' => $awb])['data'] ?? [];
+        $events = collect($data['tracking_data'] ?? [])->filter(fn ($e) => is_array($e))->map(fn ($e) => [
+            'at' => $e['date_time'] ?? $e['date'] ?? $e['created_at'] ?? null,
+            'text' => (string) ($e['torod_description_ar'] ?? $e['description'] ?? $e['status'] ?? $e['current_status'] ?? ''),
+            'city' => $e['city'] ?? $e['location'] ?? null,
+        ])->filter(fn ($e) => $e['text'] !== '')->sortBy(fn ($e) => (string) $e['at'])->values()->all();
+        if (! $events && filled($data['current_status'] ?? null)) {
+            $events = [['at' => now()->toIso8601String(), 'text' => (string) $data['current_status']]];
+        }
+
+        return ['status' => filled($data['shipment_status'] ?? null) ? self::status((string) $data['shipment_status']) : null, 'events' => $events];
+    }
+
+    /** حالة طرود (مثل READY_FOR_PICKUP وIN_TRANSIT وDELIVERED) → الحالة الموحدة؛ null للإلغاء */
+    public static function status(string $s): ?string
+    {
+        $s = strtoupper(str_replace([' ', '-'], '_', trim($s)));
+
+        return match (true) {
+            str_contains($s, 'CANCEL') => null,
+            str_contains($s, 'RETURN') || str_contains($s, 'RTO') => 'returned',
+            str_contains($s, 'UNDELIVER') || str_contains($s, 'NOT_DELIVER') || str_contains($s, 'FAIL') || str_contains($s, 'EXCEPTION') => 'failed',
+            str_contains($s, 'OUT_FOR_DELIVERY') => 'out_for_delivery',
+            str_contains($s, 'DELIVERED') => 'delivered',
+            str_contains($s, 'PICKED') || str_contains($s, 'SHIPPED') => 'picked_up',
+            in_array($s, ['PENDING', 'CREATED', 'NEW', 'READY_FOR_PICKUP', 'PICKUP_SCHEDULED', 'PROCESSING'], true) => 'created',
+            default => 'in_transit',
+        };
+    }
+
+    public function cancellable(): bool
+    {
+        return true;
+    }
+
+    public function cancel(OnlineOrder $order): void
+    {
+        $this->call('post', 'shipments/cancel', ['tracking_or_order_id' => $order->awb ?: $order->carrier_ref]);
+    }
+
+    /** فحص الربط من الإعداد: الدخول وعدد المدن */
+    public function check(): array
+    {
+        Cache::forget($this->tokenKey());
+        $this->token();
+
+        return ['cities' => count($this->cities())];
+    }
+}

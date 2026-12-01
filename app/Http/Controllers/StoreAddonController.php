@@ -73,6 +73,8 @@ class StoreAddonController extends Controller
             'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
             'credentials' => ['nullable', 'array'],
             'credentials.*' => ['nullable', 'string', 'max:255'],
+            'settings.courier' => ['nullable', Rule::in(array_keys(\App\Shipping\Torod::COURIER))],
+            'settings.type' => ['nullable', Rule::in(array_keys(\App\Shipping\Torod::TYPES))],
         ], ['code.unique' => __('الشركة مضافة لهذا المتجر — عدّلها من القائمة.')]);
         // الحقول السرية الفارغة عند التعديل تُبقي القيمة المحفوظة
         $creds = $carrier?->credentials ?? [];
@@ -92,6 +94,9 @@ class StoreAddonController extends Controller
             'eta' => $data['eta'] ?? null,
             'sort' => (int) ($data['sort'] ?? 0),
             'credentials' => $creds ?: null,
+            // طرود: طريقة اختيار شركة الشحن ونوع الشحنة، مع إبقاء عناوين الاستلام المسجّلة لديها
+            'settings' => $code === 'torod' ? ['courier' => $data['settings']['courier'] ?? 'cheapest', 'type' => $data['settings']['type'] ?? 'normal']
+                + array_intersect_key($carrier?->settings ?? [], ['warehouses' => 1]) : $carrier?->settings,
             'test_mode' => $request->boolean('test_mode'),
             'is_active' => $request->boolean('is_active'),
         ];
@@ -100,6 +105,22 @@ class StoreAddonController extends Controller
             : $store->shippingCarriers()->create($data + ['establishment_id' => $store->establishment_id, 'code' => $code]);
 
         return redirect()->route('online-stores.addons', $store)->with('status', __('تم حفظ شركة الشحن.'));
+    }
+
+    /** فحص ربط الشركة بمفاتيحها (طرود: الدخول وقائمة المدن) */
+    public function checkCarrier(Request $request, OnlineStore $store, ShippingCarrier $carrier): RedirectResponse
+    {
+        $this->own($request, $store);
+        abort_if($carrier->online_store_id !== $store->id, 404);
+        $driver = Carriers::driver($carrier);
+        abort_unless($driver instanceof \App\Shipping\Torod, 404);
+        try {
+            $res = $driver->check();
+        } catch (\App\Shipping\ShippingException|\Illuminate\Http\Client\ConnectionException $e) {
+            return back()->with('error', $e instanceof \App\Shipping\ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.'));
+        }
+
+        return back()->with('status', __('الربط مع :name يعمل: :n مدينة متاحة للشحن.', ['name' => $carrier->displayName(), 'n' => $res['cities']]));
     }
 
     public function deleteCarrier(Request $request, OnlineStore $store, ShippingCarrier $carrier): RedirectResponse

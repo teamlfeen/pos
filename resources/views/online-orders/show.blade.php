@@ -154,6 +154,7 @@
                     @if ($order->city)<div><span class="text-slate-500">{{ __('المدينة:') }}</span> {{ $order->city }}@if ($order->weight) · <span class="text-slate-500">{{ __('الوزن التقديري:') }}</span> <bdi class="tabular-nums">{{ rtrim(rtrim(number_format($order->weight, 3), '0'), '.') }}</bdi> {{ __('كجم') }}@endif</div>@endif
                     @if ($order->awb)
                         <div><span class="text-slate-500">{{ __('رقم البوليصة:') }}</span> <bdi class="font-mono font-semibold" dir="ltr">{{ $order->awb }}</bdi>@if ($u = $order->trackingUrl()) · <a href="{{ $u }}" target="_blank" rel="noopener" class="underline">{{ __('التتبع لدى الشركة') }}</a>@endif</div>
+                        @if ($order->carrier_service)<div data-carrier-service><span class="text-slate-500">{{ __('شركة الشحن:') }}</span> {{ $order->carrier_service }}@if ($order->shipping_cost !== null) · <span class="text-slate-500">{{ __('التكلفة:') }}</span> <bdi class="tabular-nums">{{ number_format((float) $order->shipping_cost, 2) }}</bdi> <x-sar />@endif</div>@endif
                         @if ($order->shipment_events)
                             <ol class="space-y-1 border-s-2 border-slate-200 ps-3 text-xs dark:border-slate-700">
                                 @foreach (array_slice(array_reverse($order->shipment_events), 0, 5) as $e)
@@ -165,6 +166,9 @@
                             <button type="button" class="btn btn-ghost !py-1.5" onclick="labelPreview()" data-label-open>{{ __('طباعة البوليصة') }}</button>
                             @if ($order->isOpen() && $driver?->automatic())
                                 <form method="POST" action="{{ route('online-orders.action', [$order, 'track']) }}">@csrf<button class="btn btn-ghost !py-1.5">{{ __('تحديث الحالة') }}</button></form>
+                            @endif
+                            @if ($order->status === 'out_for_delivery' && $driver?->cancellable() && in_array($order->shipment_status, [null, 'created'], true))
+                                <form method="POST" action="{{ route('online-orders.action', [$order, 'cancel-shipment']) }}" onsubmit="return confirm(@js(__('إلغاء الشحنة :awb لدى شركة الشحن؟ يعود الطلب «جاهزًا» لتشحنه من جديد.', ['awb' => $order->awb])))" data-cancel-shipment>@csrf<button class="btn btn-ghost !py-1.5 text-rose-600">{{ __('إلغاء الشحنة') }}</button></form>
                             @endif
                         </div>
                         @if ($order->isOpen() && $driver && ! $driver->automatic())
@@ -251,6 +255,18 @@
                                 <input name="awb" class="input font-mono" dir="ltr" required maxlength="60" placeholder="{{ __('رقم البوليصة') }}" aria-label="{{ __('رقم البوليصة من موقع :name', ['name' => $order->carrier_name]) }}">
                                 <button class="btn btn-primary w-full">{{ __('حفظ البوليصة وتسليم الشحنة') }}</button>
                             @else
+                                @if ($order->carrier->code === 'torod')
+                                    @php $mode = $order->carrier->settings['courier'] ?? 'cheapest'; @endphp
+                                    <div data-torod-quotes data-url="{{ route('online-orders.shipping-quotes', $order) }}">
+                                        <label class="label" for="ship-service">{{ __('شركة الشحن عبر طرود') }}</label>
+                                        <div class="space-y-2">
+                                            <select id="ship-service" name="service" class="input w-full" @required($mode === 'manual')>
+                                                @if ($mode === 'manual')<option value="">{{ __('اعرض الأسعار ثم اختر') }}</option>@else<option value="">{{ $mode === 'fastest' ? __('الأسرع تلقائيًا') : __('الأرخص تلقائيًا') }}</option>@endif
+                                            </select>
+                                            <button type="button" class="btn btn-ghost w-full" onclick="torodQuotes(this)">{{ __('عرض الأسعار') }}</button>
+                                        </div>
+                                    </div>
+                                @endif
                                 <button class="btn btn-primary w-full">{{ __('إنشاء البوليصة لدى :name', ['name' => $order->carrier_name]) }}</button>
                             @endif
                         </form>
@@ -333,4 +349,26 @@
             <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('رجوع') }}</button><button class="btn btn-primary">{{ __('إلغاء الطلب') }}</button></div>
         </form>
     </dialog>
+    @if ($order->carrier?->code === 'torod' && ! $order->awb)
+        <script>
+            // أسعار شركات الشحن عبر طرود: تُملأ في القائمة (الاسم — السعر · المدة)، والأولى هي الأرخص أو الأسرع حسب الإعداد
+            async function torodQuotes(btn) {
+                const box = btn.closest('[data-torod-quotes]'), sel = box.querySelector('select');
+                btn.disabled = true; btn.textContent = @js(__('جارٍ جلب الأسعار…'));
+                try {
+                    const r = await fetch(box.dataset.url, { headers: { Accept: 'application/json' } }), j = await r.json();
+                    if (!r.ok) throw new Error(Object.values(j.errors || {})[0]?.[0] || j.message || r.status);
+                    if (!j.quotes.length) throw new Error(@js(__('لا توجد شركة شحن متاحة لدى طرود لهذا الطلب (المدينة أو الوزن).')));
+                    [...sel.options].slice(1).forEach(o => o.remove());
+                    for (const q of j.quotes) {
+                        const fee = (q.rate + q.cod_fee).toFixed(2);
+                        sel.add(new Option(`${q.name} — ${fee} ${j.cur}${q.eta ? ' · ' + q.eta : ''}`, q.id));
+                    }
+                    if (sel.required) sel.value = j.quotes[0].id;
+                    sel.focus();
+                } catch (e) { toast(e.message, 'error'); }
+                btn.disabled = false; btn.textContent = @js(__('تحديث الأسعار'));
+            }
+        </script>
+    @endif
 </x-layouts.app>

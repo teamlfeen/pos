@@ -65,5 +65,9 @@ return [
         'url' => env('ARAMEX_API_URL', 'https://ws.aramex.net/ShippingAPI.V2'),
         'sandbox' => env('ARAMEX_SANDBOX_URL', 'https://ws.sbx.aramex.net/ShippingAPI.V2'),
     ],
+    'torod' => [
+        'url' => env('TOROD_API_URL', 'https://torod.co/en/api'),
+        'sandbox' => env('TOROD_SANDBOX_URL', 'https://demo.stage.torod.co/en/api'),
+    ],
 
 ];

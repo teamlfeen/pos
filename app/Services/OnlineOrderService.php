@@ -175,7 +175,7 @@ class OnlineOrderService
      * شحن الطلب بشركته: البوليصة من واجهة الشركة (أو رقمها يكتبه الموظف للشركات بلا ربط)، وملصقها يُحفظ،
      * والطلب يصير «مع شركة الشحن». التحصيل والفاتورة بعد ذلك من نقطة البيع كباقي الطلبات.
      */
-    public function ship(OnlineOrder $order, User $user, ?string $awb = null): OnlineOrder
+    public function ship(OnlineOrder $order, User $user, ?string $awb = null, ?string $service = null): OnlineOrder
     {
         $carrier = $order->carrier ?? throw ValidationException::withMessages(['order' => __('الطلب لا يُشحن عبر شركة.')]);
         if ($order->awb) {
@@ -184,7 +184,7 @@ class OnlineOrderService
         if (! in_array($order->status, ['accepted', 'ready'], true)) {
             throw ValidationException::withMessages(['order' => __('اقبل الطلب وجهّزه قبل شحنه.')]);
         }
-        $driver = Carriers::driver($carrier);
+        $driver = Carriers::driver($carrier)->choose($service);
         if ($driver->automatic()) {
             try {
                 $res = $driver->create($order);
@@ -208,12 +208,62 @@ class OnlineOrderService
 
         return $this->move($order, ['accepted', 'ready'], 'out_for_delivery', $user, function (OnlineOrder $o) use ($res, $label) {
             $o->awb = $res['awb'];
+            $o->carrier_service = isset($res['service']) ? mb_substr($res['service'], 0, 80) : null;
+            $o->shipping_cost = $res['cost'] ?? null;
             $o->label_path = $label;
             $o->shipment_status = 'created';
             $o->shipment_events = [['at' => now()->toIso8601String(), 'text' => Carrier::STATUSES['created']]];
             $o->ready_at ??= now();
             $o->out_at = $o->shipped_at = $o->tracked_at = now();
         });
+    }
+
+    /** أسعار شركات الشحن للطلب لدى المجمِّع (طرود) قبل إنشاء البوليصة */
+    public function shippingQuotes(OnlineOrder $order): array
+    {
+        $carrier = $order->carrier ?? throw ValidationException::withMessages(['order' => __('الطلب لا يُشحن عبر شركة.')]);
+        try {
+            return Carriers::driver($carrier)->quotes($order) ?? [];
+        } catch (ShippingException|\Illuminate\Http\Client\ConnectionException $e) {
+            throw ValidationException::withMessages(['awb' => $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.')]);
+        }
+    }
+
+    /**
+     * إلغاء الشحنة لدى الشركة قبل أن تستلمها: تُحذف البوليصة ويعود الطلب «جاهزًا» لشحنه من جديد (بالشركة نفسها أو غيرها).
+     */
+    public function cancelShipment(OnlineOrder $order, User $user): OnlineOrder
+    {
+        $carrier = $order->carrier;
+        if (! $carrier || ! $order->awb || $order->status !== 'out_for_delivery') {
+            throw ValidationException::withMessages(['order' => __('لا توجد شحنة مفتوحة لهذا الطلب.')]);
+        }
+        if (! in_array($order->shipment_status, [null, 'created'], true)) {
+            throw ValidationException::withMessages(['order' => __('استلمت شركة الشحن الطلب، فلا تُلغى الشحنة من هنا — تواصل معها.')]);
+        }
+        $driver = Carriers::driver($carrier);
+        if (! $driver->cancellable()) {
+            throw ValidationException::withMessages(['order' => __('إلغاء الشحنة غير متاح لدى هذه الشركة — ألغها من موقعها.')]);
+        }
+        try {
+            $driver->cancel($order);
+        } catch (ShippingException|\Illuminate\Http\Client\ConnectionException $e) {
+            throw ValidationException::withMessages(['awb' => $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بشركة الشحن — حاول بعد قليل.')]);
+        }
+        $this->clearShipment($order, __('أُلغيت الشحنة :awb', ['awb' => $order->awb]));
+
+        return $this->move($order, ['out_for_delivery'], 'ready', $user, fn (OnlineOrder $o) => $o->out_at = null);
+    }
+
+    private function clearShipment(OnlineOrder $order, string $note): void
+    {
+        if ($order->label_path && ! str_starts_with($order->label_path, 'https://')) {
+            Storage::disk('local')->delete($order->label_path);
+        }
+        $order->forceFill([
+            'awb' => null, 'carrier_ref' => null, 'carrier_service' => null, 'shipping_cost' => null, 'label_path' => null, 'shipment_status' => null, 'shipped_at' => null,
+            'shipment_events' => [...($order->shipment_events ?? []), ['at' => now()->toIso8601String(), 'text' => $note]],
+        ])->save();
     }
 
     /** تحديث حالة الشحنة: من واجهة الشركة، أو يدويًا ($status) للشركات بلا ربط */
@@ -440,6 +490,15 @@ class OnlineOrderService
             $o->cancelled_at = now();
             LfeenPay::closed($o);
         });
+        // شحنة لم تستلمها الشركة بعد تُلغى لديها آليًا (طرود)؛ إن تعذّر يبقى ظاهرًا للتاجر
+        if ($order->awb && $order->carrier && in_array($order->shipment_status, [null, 'created'], true) && ($driver = Carriers::driver($order->carrier))->cancellable()) {
+            try {
+                $driver->cancel($order);
+                $this->clearShipment($order, __('أُلغيت الشحنة :awb', ['awb' => $order->awb]));
+            } catch (ShippingException|\Illuminate\Http\Client\ConnectionException) {
+                $order->forceFill(['notes' => trim(($order->notes ? $order->notes.' — ' : '').'تعذّر إلغاء الشحنة لدى شركة الشحن، ألغها من لوحتها.')])->save();
+            }
+        }
         // المدفوع إلكترونيًا يُسترد آليًا من المزود (TAS-2771)؛ إن تعذّر يبقى ظاهرًا للتاجر ليسترده يدويًا
         if ($order->paid_online && $order->online_payment_id && ! app(StorePayments::class)->refundOrder($order, 'إلغاء الطلب '.$order->number.': '.$reason)) {
             $order->forceFill(['notes' => trim(($order->notes ? $order->notes.' — ' : '').'تعذّر استرداد المبلغ آليًا، استرده من لوحة المزود.')])->save();

@@ -88,6 +88,15 @@ class OnlineOrderController extends Controller
     }
 
     /** ملصق الشحنة: ملف الشركة (PDF أو رابطها)، وإلا ملصق من النظام برقم البوليصة وباركودها */
+    /** أسعار شركات الشحن عبر طرود للطلب (JSON لنافذة الشحن) */
+    public function quotes(Request $request, OnlineOrder $order): JsonResponse
+    {
+        $this->authorizeOrder($request, $order);
+        abort_unless($order->carrier && $order->status !== 'cancelled' && ! $order->awb, 404);
+
+        return response()->json(['quotes' => $this->service->shippingQuotes($order), 'cur' => __('ر.س')]);
+    }
+
     public function label(Request $request, OnlineOrder $order): Response|RedirectResponse|View
     {
         $this->authorizeOrder($request, $order);
@@ -116,10 +125,11 @@ class OnlineOrderController extends Controller
             'deliver' => $this->service->deliver($order, $user, ...array_values($request->validate(['method' => ['required', 'in:cash,card'], 'payment_terminal_id' => ['nullable', 'integer', 'required_if:method,card']]) + ['payment_terminal_id' => null])),
             'cancel' => $this->service->cancel($order, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $user),
             'relocate' => $this->service->relocate($order, $user, (int) $request->validate(['location_id' => ['required', 'integer']])['location_id']),
-            'ship' => $this->service->ship($order, $user, $request->validate(['awb' => ['nullable', 'string', 'max:60']])['awb'] ?? null),
+            'ship' => $this->service->ship($order, $user, ...$request->validate(['awb' => ['nullable', 'string', 'max:60'], 'service' => ['nullable', 'string', 'max:40']])),
+            'cancel-shipment' => $this->service->cancelShipment($order, $user),
             'track' => $this->service->track($order, $request->validate(['status' => ['nullable', Rule::in(array_keys(Carrier::STATUSES))]])['status'] ?? null),
         };
-        $done = ['accept' => __('تم قبول الطلب وحجز الكمية.'), 'ready' => __('الطلب جاهز.'), 'dispatch' => __('الطلب مع المندوب.'), 'assign' => __('تم تعيين المندوب وإشعاره.'), 'deliver' => __('تم التسليم وصدرت الفاتورة.'), 'cancel' => __('تم إلغاء الطلب وفك الحجز.'), 'relocate' => __('حُوّل الطلب إلى موقع التجهيز الجديد.'), 'ship' => __('أُنشئت البوليصة، والطلب مع شركة الشحن.'), 'track' => __('حُدّثت حالة الشحنة.')];
+        $done = ['accept' => __('تم قبول الطلب وحجز الكمية.'), 'ready' => __('الطلب جاهز.'), 'dispatch' => __('الطلب مع المندوب.'), 'assign' => __('تم تعيين المندوب وإشعاره.'), 'deliver' => __('تم التسليم وصدرت الفاتورة.'), 'cancel' => __('تم إلغاء الطلب وفك الحجز.'), 'relocate' => __('حُوّل الطلب إلى موقع التجهيز الجديد.'), 'ship' => __('أُنشئت البوليصة، والطلب مع شركة الشحن.'), 'track' => __('حُدّثت حالة الشحنة.'), 'cancel-shipment' => __('أُلغيت الشحنة، والطلب جاهز للشحن من جديد.')];
 
         if ($action === 'relocate' && ! $user->canAccessBranch($order->fresh()->branch_id)) {
             return redirect()->route('online-orders.index')->with('status', $order->number.': '.$done[$action]);

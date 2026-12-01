@@ -42,6 +42,37 @@ abstract class Carrier
     /** @return array{status:?string, events:list<array{at:?string, text:string, city?:?string}>} */
     abstract public function track(string $awb): array;
 
+    /**
+     * أسعار شركات الشحن للطلب لدى المجمِّع (طرود)؛ null = الشركة نفسها بلا خيارات.
+     *
+     * @return list<array{id:string, name:string, rate:float, cod_fee:float, eta:?string, logo:?string}>|null
+     */
+    public function quotes(OnlineOrder $order): ?array
+    {
+        return null;
+    }
+
+    /** شركة الشحن المختارة من الأسعار لإنشاء البوليصة التالية (null = حسب إعداد المتجر) */
+    protected ?string $service = null;
+
+    public function choose(?string $service): static
+    {
+        $this->service = filled($service) ? $service : null;
+
+        return $this;
+    }
+
+    /** هل تُلغى الشحنة لدى الشركة من هنا */
+    public function cancellable(): bool
+    {
+        return false;
+    }
+
+    public function cancel(OnlineOrder $order): void
+    {
+        throw new ShippingException(__('إلغاء الشحنة غير متاح لدى هذه الشركة — ألغها من موقعها.'));
+    }
+
     /** رابط التتبع العام لدى الشركة */
     public function trackingUrl(string $awb): ?string
     {
