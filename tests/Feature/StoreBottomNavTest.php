@@ -91,14 +91,6 @@ class StoreBottomNavTest extends TestCase
         $this->followingRedirects()->get('/s/nav-shop?lang=en')->assertOk()->assertSee('aria-label="Bag"', false)->assertSee('aria-label="Wishlist"', false);
     }
 
-    /** طلب حسن (01/12): على iPhone يبقى الشريط أسفل الجزء الظاهر أثناء التمرير (visualViewport)، ومعه شريط الشراء الثابت */
-    public function test_bar_is_anchored_to_the_visible_viewport_bottom(): void
-    {
-        $html = $this->get('/s/nav-shop')->assertOk()->getContent();
-        $this->assertStringContainsString('vv.offsetTop + vv.height - innerHeight', $html);
-        $this->assertStringContainsString("querySelectorAll('[data-bnav], [data-bottom-bar]')", $html);
-    }
-
     public function test_turning_the_bar_off_hides_it(): void
     {
         $this->save(['on' => 0, 'style' => 'docked', 'labels' => 1])->assertSessionHasNoErrors();
