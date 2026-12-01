@@ -163,7 +163,6 @@
         </div>
         @if ($catMenu === 'bar' && $navCats->isNotEmpty())@include('store.cats-bar')@endif
     </header>
-    @if ($bnav['on'])@include('store.bottom-nav')@endif
 
     {{-- البحث السريع (TAS-2773): حقل واحد بلا إطار، والقسم شرائح تحته، ونتائج فورية، وEnter يفتح صفحة النتائج --}}
     <dialog id="storeSearch" aria-label="{{ __('بحث') }}" class="mx-auto mt-0 mb-auto w-full max-w-none overflow-hidden bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/40 backdrop:backdrop-blur-sm sm:mt-20 sm:w-[min(40rem,calc(100%-2rem))] sm:rounded-2xl dark:bg-slate-900 dark:text-slate-100" data-search-url="{{ $r('search') }}">
@@ -352,6 +351,8 @@
     </main>
 
     @include('store.footer')
+    {{-- آخر عنصر في الصفحة وملتصق بأسفلها (sticky): ‏fixed يرتفع إلى وسط الشاشة في Safari على iOS 26 أثناء التمرير (طلب حسن #45) --}}
+    @if ($bnav['on'])@include('store.bottom-nav')@endif
 
     @if ($store->pickup)
         <dialog id="pickupDlg" aria-labelledby="pickupTitle" class="m-auto w-[min(30rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
@@ -412,11 +413,10 @@
         @media (max-width: 1023.98px) {
             body:has(main [data-bottom-bar]) .store-wa-float { bottom: calc(var(--buybar-h, 4.5rem) + 1rem); }
             body:has(main [data-bottom-bar]) #storeToast { bottom: calc(var(--buybar-h, 4.5rem) + 1rem); }
-            body:has(> [data-bnav]) { padding-bottom: var(--bnav-h); }
             body:has(> [data-bnav]) .store-wa-float { bottom: calc(var(--bnav-h) + 1rem); }
             body:has(> [data-bnav]) [data-bottom-bar] { bottom: var(--bnav-h); }
             body:has(> [data-bnav]) #storeToast { bottom: calc(var(--bnav-h) + 1rem); }
-            body:has(> [data-bnav] ~ main [data-bottom-bar]) .store-wa-float, body:has(> [data-bnav] ~ main [data-bottom-bar]) #storeToast { bottom: calc(var(--bnav-h) + var(--buybar-h, 4.5rem) + 1rem); }
+            body:has(> [data-bnav]):has(main [data-bottom-bar]) :is(.store-wa-float, #storeToast) { bottom: calc(var(--bnav-h) + var(--buybar-h, 4.5rem) + 1rem); }
         }
         /* القلب ممتلئ حين يكون الصنف في المفضلة (خارج الطبقة ليغلب لون الأدوات) */
         [data-fav][aria-pressed="true"] { color: rgb(15 23 42); }

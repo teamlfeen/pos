@@ -35,7 +35,7 @@
 @if ($bnavItems->isNotEmpty())
 {{-- ما فوق الشريط يرتفع بقدره (الصفحة وزر واتساب وشريط الشراء والتنبيه) --}}
 <style>body:has(> [data-bnav]) { --bnav-h: calc({{ $bnavH }}rem {{ $bnav['style'] === 'docked' ? '+ 1px' : '+ .75rem + 2px' }} + env(safe-area-inset-bottom)); }</style>
-<nav @class(['store-bnav fixed inset-x-0 bottom-0 z-30 lg:hidden', 'store-bnav-'.$bnav['style'], 'store-bnav-ind-'.$bnav['active'], 'store-bnav-raised' => $bnav['logo'] === 'raised', 'store-bnav-icons' => ! $bnav['labels']]) style="{{ $bnavVars }}" aria-label="{{ __('التنقل') }}" data-bnav data-bnav-style="{{ $bnav['style'] }}">
+<nav @class(['store-bnav sticky bottom-0 z-30 lg:hidden', 'store-bnav-'.$bnav['style'], 'store-bnav-ind-'.$bnav['active'], 'store-bnav-raised' => $bnav['logo'] === 'raised', 'store-bnav-icons' => ! $bnav['labels']]) style="{{ $bnavVars }}" aria-label="{{ __('التنقل') }}" data-bnav data-bnav-style="{{ $bnav['style'] }}">
     <ul class="store-bnav-bar grid" style="grid-template-columns: repeat({{ $bnavItems->count() }}, minmax(0, 1fr))">
         @foreach ($bnavItems as $i)
             @if ($i['key'] === 'logo')
