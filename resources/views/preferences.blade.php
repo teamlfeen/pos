@@ -80,6 +80,13 @@
                         'long' => $sample->locale(app()->getLocale())->translatedFormat(app()->isLocale('ar') ? 'j F Y' : 'j M Y'),
                     ]) !!}</div>
                 </div>
+                <div class="space-y-2">
+                    <div class="label">{{ __('تنسيق الوقت') }}</div>
+                    <div class="flex flex-wrap gap-2" data-raw>{!! $choice('time_format', [
+                        '12' => $sample->copy()->setTime(14, 30)->format('h:i').' '.__('م'),
+                        '24' => $sample->copy()->setTime(14, 30)->format('H:i'),
+                    ]) !!}</div>
+                </div>
                 @if (app()->isLocale('ar'))
                     <div class="space-y-2">
                         <div class="label">{{ __('الأرقام') }}</div>

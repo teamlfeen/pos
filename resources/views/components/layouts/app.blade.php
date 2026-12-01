@@ -26,7 +26,7 @@
     @php $storeName = auth()->user()?->establishment?->displayBrand() ?? config('app.name'); @endphp
     <title>{{ $storeName }}</title>
     {{-- تفضيلات المستخدم (TAS-2768، UserPrefs): الوضع، والقائمة المطوية وطريقة توسعها، وحجم الخط والكثافة، وتنسيق التاريخ والأرقام — قبل الرسم فلا يومض شيء --}}
-    @php $prefsJs = \Illuminate\Support\Arr::only(\App\Support\UserPrefs::get(auth()->user()), ['theme', 'nav_collapsed', 'nav_expand', 'date_format', 'digits', 'bell_sound', 'pos_sounds']); @endphp
+    @php $prefsJs = \Illuminate\Support\Arr::only(\App\Support\UserPrefs::get(auth()->user()), ['theme', 'nav_collapsed', 'nav_expand', 'date_format', 'time_format', 'digits', 'bell_sound', 'pos_sounds']); @endphp
     <script>
         window.PREFS = @json($prefsJs);
         (() => {

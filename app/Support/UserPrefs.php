@@ -19,6 +19,7 @@ class UserPrefs
         'font_size' => 'md',             // sm | md | lg
         'density' => 'comfortable',      // comfortable | compact
         'date_format' => 'ymd',          // ymd 2026-11-30 | dmy 30/11/2026 | long 30 نوفمبر 2026
+        'time_format' => '12',           // 12 (02:30 م) | 24 (14:30) في حقول الوقت
         'digits' => 'latn',              // latn 123 | arab ١٢٣ (في الواجهة العربية)
         'pos_mode' => 'register',        // register (إعداد الصندوق) | touch | keys
         'pos_sounds' => true,
@@ -34,6 +35,7 @@ class UserPrefs
         'font_size' => ['sm', 'md', 'lg'],
         'density' => ['comfortable', 'compact'],
         'date_format' => ['ymd', 'dmy', 'long'],
+        'time_format' => ['12', '24'],
         'digits' => ['latn', 'arab'],
         'pos_mode' => ['register', 'touch', 'keys'],
         'pos_auto_print' => ['register', 'on', 'off'],

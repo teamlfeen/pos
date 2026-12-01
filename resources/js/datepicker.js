@@ -1,5 +1,6 @@
-// منتقي التاريخ الموحّد في كل النظام.
-// - كل input[type=date] يصير حقلًا نصيًا بتقويم عربي (القيمة تبقى Y-m-d، فلا يتغير شيء في الخادم أو openForm).
+// منتقي التاريخ والوقت الموحّد في كل النظام (TAS-2877).
+// - كل input[type=date|datetime-local|time|month] يُعرض بتنسيق المستخدم (التاريخ YYYY-MM-DD أو يوم/شهر/سنة، والوقت 12 أو 24 ساعة)
+//   مع تقويم عربي أو إنجليزي، والحقل الأصلي يبقى مخفيًا بالصيغة نفسها للخادم، فلا يتغير تحقق ولا سكربت.
 // - [data-date-range] حقل فترة واحد بدل «من/إلى»: اختصارات (اليوم، أمس، آخر 7 أيام…) وتقويم يُختار فيه يوم البداية ثم النهاية.
 // النافذة popover في الطبقة العليا حتى تظهر فوق النوافذ (dialog).
 
@@ -146,13 +147,95 @@ function place() {
     Object.assign(pop.style, { position: 'fixed', inset: 'auto', left: left + 'px', top: Math.max(8, Math.min(top, vh - h - 8)) + 'px' });
 }
 
-function calendar(view, a, b, min, max, cal = 'g') {
+// ───────────── التنسيق: التاريخ حسب تفضيل المستخدم، والوقت 12 أو 24 ساعة ─────────────
+const PREFS = window.PREFS ?? {};
+const DMY = PREFS.date_format === 'dmy' || PREFS.date_format === 'long';
+const H12 = (PREFS.time_format ?? '12') === '12';
+const AMPM = LANG === 'ar' ? ['ص', 'م'] : ['AM', 'PM'];
+const RTL = document.documentElement.dir === 'rtl';
+const COARSE = matchMedia('(pointer: coarse)').matches;
+const showDate = (d) => (DMY ? `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}` : iso(d));
+const showTime = (h, m) => (H12 ? `${pad(h % 12 || 12)}:${pad(m)} ${AMPM[h >= 12 ? 1 : 0]}` : `${pad(h)}:${pad(m)}`);
+const PLACEHOLDER = {
+    date: DMY ? 'DD/MM/YYYY' : 'YYYY-MM-DD',
+    'datetime-local': `${DMY ? 'DD/MM/YYYY' : 'YYYY-MM-DD'} ${H12 ? 'hh:mm' : 'HH:mm'}`,
+    time: H12 ? 'hh:mm' : 'HH:mm',
+    month: LANG === 'ar' ? 'الشهر والسنة' : 'Month year',
+};
+
+/** يقرأ 14:30 أو 2:30 م أو 2:30pm أو 1430 (وبالأرقام العربية) → [ساعة، دقيقة] */
+export function parseTime(s) {
+    s = digits(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const m = s.match(/^(\d{1,2})(?:[:.]?(\d{2}))?(?::\d{2})?\s*(ص|م|am|pm|a|p)?$/);
+    if (!m) return null;
+    let h = +m[1];
+    const mi = +(m[2] ?? 0), ap = m[3];
+    if (ap) {
+        if (h < 1 || h > 12) return null;
+        h = (h % 12) + (ap === 'م' || ap[0] === 'p' ? 12 : 0);
+    }
+    return h < 24 && mi < 60 ? [h, mi] : null;
+}
+
+/** «ديسمبر 2026» أو 12/2026 أو 2026-12 → أول يوم في الشهر */
+function parseMonth(s) {
+    s = digits(s || '').trim();
+    let m = s.match(/^(\d{4})[-/.](\d{1,2})$/);
+    if (m) return valid(+m[1], +m[2], 1);
+    m = s.match(/^(\d{1,2})[-/.](\d{4})$/);
+    if (m) return valid(+m[2], +m[1], 1);
+    m = s.match(/^(.+?)\s+(\d{4})$/);
+    const i = m ? MONTHS.findIndex((x) => x.toLowerCase() === m[1].toLowerCase()) : -1;
+    return i >= 0 ? new Date(+m[2], i, 1) : null;
+}
+
+// قيمة الحقل الأصلي (ما يُرسل) ↔ الحالة {d, h, m} ↔ النص المعروض
+function readValue(kind, v) {
+    v = (v || '').trim();
+    if (!v) return null;
+    if (kind === 'date') { const d = parseDate(v); return d && { d }; }
+    if (kind === 'month') { const d = parseMonth(v); return d && { d }; }
+    if (kind === 'time') { const t = parseTime(v); return t && { h: t[0], m: t[1] }; }
+    const m = v.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})/);
+    const d = m && parseDate(m[1]);
+    return d && { d, h: +m[2], m: +m[3] };
+}
+function writeValue(kind, s) {
+    if (kind === 'date') return iso(s.d);
+    if (kind === 'month') return iso(s.d).slice(0, 7);
+    if (kind === 'time') return `${pad(s.h)}:${pad(s.m)}`;
+    return `${iso(s.d)}T${pad(s.h)}:${pad(s.m)}`;
+}
+function display(kind, s) {
+    if (kind === 'date') return showDate(s.d);
+    if (kind === 'month') return `${MONTHS[s.d.getMonth()]} ${s.d.getFullYear()}`;
+    if (kind === 'time') return showTime(s.h, s.m);
+    return `${showDate(s.d)} ${showTime(s.h, s.m)}`;
+}
+function parseShown(kind, text, prev) {
+    text = digits(text || '').trim();
+    if (!text) return null;
+    if (kind === 'date') { const d = parseDate(text); return d && { d }; }
+    if (kind === 'month') { const d = parseMonth(text); return d && { d }; }
+    if (kind === 'time') { const t = parseTime(text); return t && { h: t[0], m: t[1] }; }
+    const m = text.match(/^(\S+)(?:\s+|T)(.+)$/);
+    const d = parseDate(m ? m[1] : text), tm = m ? parseTime(m[2]) : [prev?.h ?? 0, prev?.m ?? 0];
+    return d && tm && { d, h: tm[0], m: tm[1] };
+}
+
+/** الوقت الافتراضي لحقل فارغ: الآن مقرّبًا إلى الخطوة التالية */
+function nowTime(step) {
+    const n = new Date(), t = Math.ceil((n.getHours() * 60 + n.getMinutes()) / step) * step;
+    return t >= 1440 ? [23, 60 - step] : [Math.floor(t / 60), t % 60];
+}
+
+function calendar(view, a, b, min, max, cal = 'g', cursor = null) {
     const H = cal === 'h';
     const first = H ? hFirst(view) : new Date(view.getFullYear(), view.getMonth(), 1);
     const start = addDays(first, -first.getDay());
     const [hy, hm] = H ? hijri(first) : [];
     const sameMonth = (d) => (H ? hijri(d)[1] === hm : d.getMonth() === view.getMonth());
-    const tod = iso(today());
+    const tod = iso(today()), cur = cursor && iso(cursor);
     const lo = a && b && a > b ? b : a, hi = a && b && a > b ? a : b;
     let cells = '';
     for (let i = 0; i < 42; i++) {
@@ -167,20 +250,20 @@ function calendar(view, a, b, min, max, cal = 'g') {
                 : inside ? 'rounded-none bg-slate-100 dark:bg-slate-800'
                 : 'hover:bg-slate-100 dark:hover:bg-slate-800',
             out && !isEdge ? 'text-slate-300 dark:text-slate-600' : '',
-            k === tod && !isEdge ? 'ring-1 ring-inset ring-slate-400 dark:ring-slate-500' : '',
+            k === cur ? 'ring-2 ring-inset ring-slate-900 dark:ring-white'
+                : k === tod && !isEdge ? 'ring-1 ring-inset ring-slate-400 dark:ring-slate-500' : '',
             disabled ? 'pointer-events-none opacity-30' : '',
         ].join(' ');
         cells += `<button type="button" class="${cls}" data-d="${k}"${H ? ` title="${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}"` : ''}>${H ? hijri(d)[2] : d.getDate()}</button>`;
     }
-    const arrow = (dir, path) => `<button type="button" class="grid size-8 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" data-nav="${dir}" aria-label="${dir > 0 ? t('الشهر التالي') : t('الشهر السابق')}"><svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${path}"/></svg></button>`;
     return `<div class="w-64">
         <div class="mb-2 flex items-center justify-between">
-            ${arrow(-1, 'M15 19l-7-7 7-7')}
+            ${arrow(-1, 'nav', t('الشهر السابق'))}
             <div class="flex items-center gap-1 text-sm font-semibold">
                 <select data-month class="dp-sel">${(H ? H_MONTHS : MONTHS).map((m, i) => `<option value="${i}" ${i === (H ? hm - 1 : view.getMonth()) ? 'selected' : ''}>${m}</option>`).join('')}</select>
                 <input data-year class="dp-sel w-16 text-center tabular-nums" inputmode="numeric" maxlength="4" value="${H ? hy : view.getFullYear()}">
             </div>
-            ${arrow(1, 'M9 5l7 7-7 7')}
+            ${arrow(1, 'nav', t('الشهر التالي'))}
         </div>
         <div class="grid grid-cols-7 text-center text-xs text-slate-400">${DAYS.map((d) => `<div class="py-1">${d}</div>`).join('')}</div>
         <div class="grid grid-cols-7 gap-y-0.5">${cells}</div>
@@ -188,19 +271,68 @@ function calendar(view, a, b, min, max, cal = 'g') {
     </div>`;
 }
 
+function arrow(dir, key, label) {
+    const path = dir > 0 ? 'M9 5l7 7-7 7' : 'M15 19l-7-7 7-7';
+    return `<button type="button" class="grid size-8 place-items-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" data-${key}="${dir}" aria-label="${label}"><svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${path}"/></svg></button>`;
+}
+
+const btn = (attr, text, strong = false) => `<button type="button" ${attr} class="rounded-lg px-2 py-1 ${strong ? 'font-medium' : 'text-slate-500'} hover:bg-slate-100 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-slate-800">${text}</button>`;
+
+/** صف الوقت: الساعة والدقيقة (بخطوة الحقل) وص/م */
+function timeRow(s) {
+    const [lo, hi] = [s.min?.slice(-5), s.max?.slice(-5)].map((x) => (x && /^\d{2}:\d{2}$/.test(x) ? +x.slice(0, 2) * 60 + +x.slice(3) : null));
+    const inRange = (mins) => (s.mode !== 'time' || ((lo == null || mins >= lo) && (hi == null || mins <= hi)));
+    const base = s.mode === 'time' && lo != null ? lo % s.step : 0;
+    const hours = Array.from({ length: 24 }, (_, h) => h).filter((h) => h === s.h || Array.from({ length: 60 }, (_, m) => m).some((m) => (m - base) % s.step === 0 && inRange(h * 60 + m)));
+    const shown = H12 ? [...new Set(hours.map((h) => h % 12))].sort((a, b) => a - b) : hours;
+    const mins = Array.from({ length: 60 }, (_, m) => m).filter((m) => ((m - base) % s.step === 0 && m >= 0) || m === s.m);
+    const hSel = `<select data-hour class="dp-sel tabular-nums" aria-label="${t('الساعة')}">${shown.map((h) => `<option value="${h}" ${h === (H12 ? s.h % 12 : s.h) ? 'selected' : ''}>${H12 ? pad(h || 12) : pad(h)}</option>`).join('')}</select>`;
+    const mSel = `<select data-minute class="dp-sel tabular-nums" aria-label="${t('الدقيقة')}">${mins.map((m) => `<option value="${m}" ${m === s.m ? 'selected' : ''}>${pad(m)}</option>`).join('')}</select>`;
+    const ap = H12 ? `<div class="ms-1 flex rounded-lg bg-slate-100 p-0.5 text-xs dark:bg-slate-800">${AMPM.map((x, i) => `<button type="button" data-ap="${i}" class="rounded-md px-2 py-1 ${(s.h >= 12 ? 1 : 0) === i ? 'bg-white font-semibold shadow-sm dark:bg-slate-700' : 'text-slate-500'}">${x}</button>`).join('')}</div>` : '';
+    return `<div class="flex items-center justify-center gap-1 text-sm font-semibold" dir="ltr">
+        <svg class="me-1 size-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 7v5l3 2"/></svg>
+        ${hSel}<span>:</span>${mSel}${ap}
+    </div>`;
+}
+
+/** شبكة الأشهر لحقل الشهر */
+function monthGrid(s) {
+    const y = s.view.getFullYear(), sel = s.d && iso(s.d).slice(0, 7), now = iso(today()).slice(0, 7);
+    const cells = MONTHS.map((m, i) => {
+        const k = `${y}-${pad(i + 1)}`, off = (s.min && k < s.min.slice(0, 7)) || (s.max && k > s.max.slice(0, 7));
+        const cls = k === sel ? 'bg-slate-900 font-semibold text-white dark:bg-white dark:text-slate-900' : `hover:bg-slate-100 dark:hover:bg-slate-800 ${k === now ? 'ring-1 ring-inset ring-slate-400' : ''}`;
+        return `<button type="button" data-mo="${i}" class="rounded-lg px-1 py-2 text-sm ${cls} ${off ? 'pointer-events-none opacity-30' : ''}">${m}</button>`;
+    }).join('');
+    return `<div class="w-64">
+        <div class="mb-2 flex items-center justify-between">${arrow(-1, 'ynav', t('السنة السابقة'))}<span class="font-semibold tabular-nums">${y}</span>${arrow(1, 'ynav', t('السنة التالية'))}</div>
+        <div class="grid grid-cols-3 gap-1">${cells}</div>
+    </div>`;
+}
+
 function render() {
     const s = state;
-    if (s.mode === 'single') {
-        const tab = (c, l) => `<button type="button" data-cal="${c}" class="flex-1 rounded-md px-2 py-1 ${s.cal === c ? 'bg-white font-semibold shadow-sm dark:bg-slate-700' : 'text-slate-500'}">${l}</button>`;
-        pop.innerHTML = `<div class="mb-2 flex rounded-lg bg-slate-100 p-0.5 text-sm dark:bg-slate-800">${tab('g', t('ميلادي'))}${tab('h', t('هجري'))}</div>`
-            + calendar(s.view, s.a, null, s.min, s.max, s.cal)
-            + (s.a ? `<div class="mt-1 text-center text-xs text-slate-500">${s.cal === 'h' ? `${t('يوافق')} ${s.a.getDate()} ${MONTHS[s.a.getMonth()]} ${s.a.getFullYear()}` : `${t('يوافق')} ${hijriLabel(s.a)}`}</div>` : '') + `
-            <div class="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 text-sm dark:border-slate-800">
-                <button type="button" class="rounded-lg px-2 py-1 font-medium hover:bg-slate-100 dark:hover:bg-slate-800" data-today>${t('اليوم')}</button>
-                ${s.anchor.required ? '' : `<button type="button" class="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" data-clear>${t('مسح')}</button>`}
-            </div>`;
+    if (s.mode === 'range') return renderRange(s);
+    const clear = s.proxy.required ? '' : btn('data-clear', t('مسح'));
+    const day = (n) => { const d = addDays(today(), n), k = iso(d); return (s.min && k < s.min.slice(0, 10)) || (s.max && k > s.max.slice(0, 10)) ? 'disabled' : ''; };
+    const quick = `<div class="flex gap-1">${btn(`data-q="0" ${day(0)}`, t('اليوم'), true)}${btn(`data-q="1" ${day(1)}`, t('غدًا'), true)}${btn(`data-q="7" ${day(7)}`, t('بعد أسبوع'), true)}</div>`;
+    const foot = (a, b) => `<div class="mt-2 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-sm dark:border-slate-800">${a}<div class="flex gap-1">${b}</div></div>`;
+    const done = `<button type="button" data-done class="btn btn-primary !px-3 !py-1 text-sm">${t('تم')}</button>`;
+    if (s.mode === 'time') {
+        pop.innerHTML = `<div class="w-64">${timeRow(s)}</div>` + foot(btn('data-now', t('الآن'), true), clear + done);
         return;
     }
+    if (s.mode === 'month') {
+        pop.innerHTML = monthGrid(s) + foot(btn('data-q="m"', t('هذا الشهر'), true), clear);
+        return;
+    }
+    const tab = (c, l) => `<button type="button" data-cal="${c}" class="flex-1 rounded-md px-2 py-1 ${s.cal === c ? 'bg-white font-semibold shadow-sm dark:bg-slate-700' : 'text-slate-500'}">${l}</button>`;
+    const other = s.d ? `<div class="mt-1 text-center text-xs text-slate-500">${s.cal === 'h' ? `${t('يوافق')} ${s.d.getDate()} ${MONTHS[s.d.getMonth()]} ${s.d.getFullYear()}` : `${t('يوافق')} ${hijriLabel(s.d)}`}</div>` : '';
+    pop.innerHTML = `<div class="mb-2 flex rounded-lg bg-slate-100 p-0.5 text-sm dark:bg-slate-800">${tab('g', t('ميلادي'))}${tab('h', t('هجري'))}</div>`
+        + calendar(s.view, s.d, null, s.min?.slice(0, 10), s.max?.slice(0, 10), s.cal, s.cursor) + other
+        + (s.mode === 'datetime-local' ? `<div class="mt-2 border-t border-slate-100 pt-2 dark:border-slate-800">${timeRow(s)}</div>` + foot(quick, clear + done) : foot(quick, clear));
+}
+
+function renderRange(s) {
     const cur = s.a && s.b ? [iso(s.a), iso(s.b)].join() : '';
     const on = presets().findIndex(([, a, b]) => cur === [iso(a), iso(b)].join()); // أول اختصار مطابق فقط (الأحد: «اليوم» = «هذا الأسبوع»)
     const list = presets().map(([l], i) => `<button type="button" data-preset="${i}" class="w-full rounded-lg px-3 py-2 text-start text-sm ${i === on ? 'bg-slate-900 font-semibold text-white dark:bg-white dark:text-slate-900' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}">${l}</button>`).join('');
@@ -218,49 +350,64 @@ function render() {
     </div>`;
 }
 
+/** يوم مختار في التقويم: التاريخ يُغلق، والتاريخ والوقت يبقى مفتوحًا لضبط الوقت */
+function chooseDay(d) {
+    const s = state;
+    s.d = d; s.view = d; s.cursor = null;
+    commit(s);
+    if (s.mode === 'date') close(); else render();
+}
+
 function onClick(e) {
     const s = state, el = e.target.closest('button');
     if (!s || !el) return;
     if (el.dataset.cal) { s.cal = el.dataset.cal; localStorage.setItem('dp.cal', s.cal); return render(); }
     if (el.dataset.nav) {
-        s.view = s.cal === 'h' && s.mode === 'single'
+        s.view = s.cal === 'h' && s.mode !== 'range'
             ? hFirst(+el.dataset.nav > 0 ? addDays(hFirst(s.view), 32) : addDays(hFirst(s.view), -1))
             : new Date(s.view.getFullYear(), s.view.getMonth() + +el.dataset.nav, 1);
         return render();
     }
+    if (el.dataset.ynav) { s.view = new Date(s.view.getFullYear() + +el.dataset.ynav, 0, 1); return render(); }
     if (el.dataset.d) {
         const d = parseDate(el.dataset.d);
-        if (s.mode === 'single') return pick(d);
+        if (s.mode !== 'range') return chooseDay(d);
         if (!s.a || s.b) { s.a = d; s.b = null; } else { s.b = d; if (s.b < s.a) [s.a, s.b] = [s.b, s.a]; }
         return render();
     }
-    if ('today' in el.dataset) return pick(today());
-    if ('clear' in el.dataset) return pick(null);
+    if (el.dataset.mo) { s.d = new Date(s.view.getFullYear(), +el.dataset.mo, 1); commit(s); return close(); }
+    if (el.dataset.q === 'm') { s.d = new Date(today().getFullYear(), today().getMonth(), 1); commit(s); return close(); }
+    if (el.dataset.q) return chooseDay(addDays(today(), +el.dataset.q));
+    if (el.dataset.ap) { s.h = (s.h % 12) + (+el.dataset.ap ? 12 : 0); commit(s); return render(); }
+    if ('now' in el.dataset) { [s.h, s.m] = nowTime(s.step); commit(s); return render(); }
+    if ('done' in el.dataset) { commit(s); return close(); }
+    if ('clear' in el.dataset) { s.d = null; commit(s, true); return close(); }
     if ('cancel' in el.dataset) return close();
     if (el.dataset.preset) { const [, a, b] = presets()[+el.dataset.preset]; s.a = a; s.b = b; return apply(); }
     if ('apply' in el.dataset) { s.b ||= s.a; return apply(); }
 }
 
-// تغيير الشهر أو السنة من القائمة
+// تغيير الشهر أو السنة أو الساعة أو الدقيقة من القوائم
 document.addEventListener('change', (e) => {
-    if (!state || !pop?.contains(e.target)) return;
-    if (state.cal === 'h' && state.mode === 'single') {
-        const [hy, hm] = hijri(hFirst(state.view));
-        if (e.target.matches('[data-month]')) state.view = fromHijri(hy, +e.target.value + 1, 1) || state.view;
-        if (e.target.matches('[data-year]')) { const y = +digits(e.target.value); if (y > 1300 && y < 1600) state.view = fromHijri(y, hm, 1) || state.view; }
+    const s = state;
+    if (!s || !pop?.contains(e.target)) return;
+    if (e.target.matches('[data-hour]')) { const h = +e.target.value; s.h = H12 ? h + (s.h >= 12 ? 12 : 0) : h; commit(s); return render(); }
+    if (e.target.matches('[data-minute]')) { s.m = +e.target.value; commit(s); return render(); }
+    if (s.cal === 'h' && s.mode !== 'range') {
+        const [hy, hm] = hijri(hFirst(s.view));
+        if (e.target.matches('[data-month]')) s.view = fromHijri(hy, +e.target.value + 1, 1) || s.view;
+        if (e.target.matches('[data-year]')) { const y = +digits(e.target.value); if (y > 1300 && y < 1600) s.view = fromHijri(y, hm, 1) || s.view; }
         return render();
     }
-    if (e.target.matches('[data-month]')) state.view = new Date(state.view.getFullYear(), +e.target.value, 1);
-    if (e.target.matches('[data-year]')) { const y = +digits(e.target.value); if (y > 1900 && y < 2200) state.view = new Date(y, state.view.getMonth(), 1); }
+    if (e.target.matches('[data-month]')) s.view = new Date(s.view.getFullYear(), +e.target.value, 1);
+    if (e.target.matches('[data-year]')) { const y = +digits(e.target.value); if (y > 1900 && y < 2200) s.view = new Date(y, s.view.getMonth(), 1); }
     render();
 });
 
-function pick(d) {
-    const input = state.anchor;
-    input.value = d ? iso(d) : '';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-    close();
+/** يكتب حالة النافذة في الحقل الأصلي (التاريخ والوقت يحتاج يومًا، والوقت وحده لا) */
+function commit(s, clear = false) {
+    const st = clear ? null : s.mode === 'time' ? { h: s.h, m: s.m } : s.d && { d: s.d, h: s.h, m: s.m };
+    if (st || clear) setField(s.field, st);
 }
 
 function apply() {
@@ -273,35 +420,127 @@ function apply() {
     if (root.hasAttribute('data-submit')) root.closest('form')?.requestSubmit();
 }
 
-// ───────────── حقل التاريخ المفرد ─────────────
-function enhanceDate(input) {
+// ───────────── حقول التاريخ والوقت المفردة ─────────────
+// الحقل الأصلي يبقى في النموذج مخفيًا بقيمته بصيغة الخادم (Y-m-d، وY-m-dTH:i، وH:i، وY-m)، فلا يتغير تحقق ولا سكربت يقرأه أو يكتبه.
+// وأمامه حقل عرض بتنسيق المستخدم، يُكتب فيه يدويًا أو يُختار من النافذة.
+const NATIVE_VALUE = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+const NATIVE_REQUIRED = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'required');
+const NATIVE_DISABLED = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'disabled');
+const KINDS = ['date', 'datetime-local', 'time', 'month'];
+const SELECTOR = KINDS.map((k) => `input[type=${k}]`).join(', ');
+
+/** قيمة جديدة للحقل الأصلي مع حدثَي input وchange إن تغيّرت */
+function setField(input, st) {
+    const v = st ? writeValue(input.dataset.dp, st) : '';
+    if (v === NATIVE_VALUE.get.call(input)) return input._dpSync();
+    input.value = v;
+    input._dpCommitted = v;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function enhance(input) {
     if (input.dataset.dp || input.dataset.native !== undefined) return;
-    input.dataset.dp = '1';
-    input.type = 'text';
-    input.dir = 'ltr';
-    input.autocomplete = 'off';
-    input.inputMode = 'numeric';
-    input.placeholder ||= 'YYYY-MM-DD';
-    input.classList.add('dp-input');
-    const min = input.getAttribute('min'), max = input.getAttribute('max');
-    const show = () => { const d = parseDate(input.value); open({ mode: 'single', anchor: input, a: d, view: d || today(), min, max, cal: calPref() }); };
-    // في نماذج الإدخال (حقل له عنوان): سطر «يوافق … هـ» تحت الحقل لمن يفضّل الهجري
-    if (input.parentElement?.querySelector('label, .label')) {
-        const hint = document.createElement('p');
-        hint.className = 'dp-hint mt-1 text-xs text-slate-500';
-        input.after(hint);
-        const sync = () => { const d = parseDate(input.value); hint.textContent = d && calPref() === 'h' ? `${t('يوافق')} ${hijriLabel(d)}` : ''; hint.hidden = !hint.textContent; };
-        input.addEventListener('change', sync);
-        input.addEventListener('input', sync);
-        sync();
+    const kind = input.type;
+    input.dataset.dp = kind;
+    const proxy = document.createElement('input');
+    proxy.type = 'text';
+    proxy.className = `${input.className} dp-input`;
+    proxy.dir = kind === 'month' ? 'auto' : 'ltr';
+    proxy.autocomplete = 'off';
+    proxy.inputMode = COARSE ? 'none' : kind === 'month' || (kind !== 'date' && H12) ? 'text' : 'numeric'; // باللمس: النافذة بدل لوحة المفاتيح
+    proxy.placeholder = input.placeholder || PLACEHOLDER[kind];
+    proxy.required = input.required;
+    proxy.disabled = input.disabled;
+    for (const a of ['form', 'title', 'aria-label', 'aria-describedby']) if (input.hasAttribute(a)) proxy.setAttribute(a, input.getAttribute(a));
+    if (input.id) {
+        proxy.id = `${input.id}-dp`;
+        document.querySelectorAll(`label[for="${CSS.escape(input.id)}"]`).forEach((l) => { l.htmlFor = proxy.id; });
     }
-    input.addEventListener('click', show);
-    input.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowDown' || (e.key === ' ' && !input.value)) { e.preventDefault(); show(); }
-        if (e.key === 'Tab' || e.key === 'Enter') close();
+    input.required = false;
+    input.type = 'text';
+    input.hidden = true;
+    input.tabIndex = -1;
+    input.after(proxy);
+    input._dpProxy = proxy;
+    const step = Math.max(1, Math.round((+input.getAttribute('step') || 300) / 60)); // خطوة الدقائق (الافتراضي 5)
+
+    // سطر «يوافق … هـ» تحت حقول التاريخ في نماذج الإدخال لمن يفضّل الهجري
+    let hint = null;
+    if ((kind === 'date' || kind === 'datetime-local') && input.parentElement?.querySelector('label, .label')) {
+        hint = document.createElement('p');
+        hint.className = 'dp-hint mt-1 text-xs text-slate-500';
+        proxy.after(hint);
+    }
+    input._dpSync = () => {
+        const st = readValue(kind, NATIVE_VALUE.get.call(input));
+        if (document.activeElement !== proxy || !proxy.value || st) proxy.value = st ? display(kind, st) : '';
+        proxy.setCustomValidity('');
+        if (hint) { hint.textContent = st?.d && calPref() === 'h' ? `${t('يوافق')} ${hijriLabel(st.d)}` : ''; hint.hidden = !hint.textContent; }
+        if (state?.field === input) Object.assign(state, st ?? { d: null });
+    };
+    // السكربتات التي تكتب القيمة أو تغيّر الإلزام والتعطيل تبقى تعمل على الحقل الأصلي
+    Object.defineProperty(input, 'value', { configurable: true, get() { return NATIVE_VALUE.get.call(this); }, set(v) { NATIVE_VALUE.set.call(this, v); this._dpSync(); } });
+    Object.defineProperty(input, 'required', { configurable: true, get: () => proxy.required, set: (v) => { proxy.required = !!v; } });
+    Object.defineProperty(input, 'disabled', { configurable: true, get() { return NATIVE_DISABLED.get.call(this); }, set(v) { NATIVE_DISABLED.set.call(this, v); proxy.disabled = !!v; } });
+    new MutationObserver(() => {
+        if (input.hasAttribute('required')) { proxy.required = true; NATIVE_REQUIRED.set.call(input, false); }
+        proxy.disabled = NATIVE_DISABLED.get.call(input);
+        proxy.hidden = input.style.display === 'none';
+        input.hasAttribute('aria-invalid') ? proxy.setAttribute('aria-invalid', input.getAttribute('aria-invalid')) : proxy.removeAttribute('aria-invalid'); // خطأ التحقق من الخادم
+    }).observe(input, { attributes: true, attributeFilter: ['required', 'disabled', 'style', 'aria-invalid'] });
+    input.form?.addEventListener('reset', () => setTimeout(input._dpSync));
+    input._dpSync();
+    input._dpCommitted = input.value;
+
+    const show = () => {
+        if (proxy.disabled || proxy.readOnly) return;
+        const st = readValue(kind, input.value) ?? {};
+        const [h, m] = st.h != null ? [st.h, st.m] : nowTime(step);
+        open({ mode: kind, anchor: proxy, proxy, field: input, d: st.d ?? null, h, m, step, view: st.d || today(), cursor: null,
+            min: input.getAttribute('min'), max: input.getAttribute('max'), cal: calPref() });
+    };
+    proxy.addEventListener('click', () => (state?.field === input ? null : show()));
+    proxy.addEventListener('focus', () => { input._dpCommitted = input.value; });
+    // كتابة يدوية: تُحدَّث القيمة مع الكتابة، وتُوحَّد صيغتها عند الخروج
+    proxy.addEventListener('input', () => {
+        const st = parseShown(kind, proxy.value, readValue(kind, input.value));
+        proxy.setCustomValidity('');
+        if (!st && proxy.value.trim()) return;
+        NATIVE_VALUE.set.call(input, st ? writeValue(kind, st) : '');
+        if (state?.field === input) { Object.assign(state, st ?? { d: null }); if (st?.d) state.view = st.d; render(); }
+        input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    // كتابة يدوية بأي صيغة تُوحَّد عند الخروج
-    input.addEventListener('blur', () => { const d = parseDate(input.value); if (d && iso(d) !== input.value) { input.value = iso(d); input.dispatchEvent(new Event('change', { bubbles: true })); } });
+    proxy.addEventListener('blur', () => {
+        const text = proxy.value.trim(), st = parseShown(kind, text, readValue(kind, input.value));
+        if (text && !st) { proxy.setCustomValidity(kind === 'time' ? t('وقت غير صحيح') : t('تاريخ غير صحيح')); return; }
+        NATIVE_VALUE.set.call(input, st ? writeValue(kind, st) : '');
+        input._dpSync();
+        if (input.value !== input._dpCommitted) { input._dpCommitted = input.value; input.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
+    proxy.addEventListener('keydown', (e) => {
+        const s = state?.field === input ? state : null;
+        if (!s) {
+            if (e.key === 'ArrowDown' || (e.key === ' ' && !proxy.value) || (e.key === 'Enter' && e.altKey)) { e.preventDefault(); show(); }
+            return;
+        }
+        if (e.key === 'Tab') return close();
+        if (kind === 'date' || kind === 'datetime-local') {
+            // الأسهم تتنقل بين الأيام (أعلى وأسفل أولًا، ثم يمين ويسار)، وPageUp/PageDown بين الأشهر، وEnter يختار
+            const horiz = { ArrowLeft: RTL ? 1 : -1, ArrowRight: RTL ? -1 : 1 }[e.key];
+            const delta = { ArrowUp: -7, ArrowDown: 7 }[e.key] ?? (s.cursor ? horiz : undefined);
+            if (delta) { e.preventDefault(); s.cursor = addDays(s.cursor || s.d || today(), s.cursor || s.d ? delta : 0); s.view = s.cursor; return render(); }
+            if (e.key === 'PageUp' || e.key === 'PageDown') {
+                e.preventDefault();
+                const c = s.cursor || s.d || today();
+                s.cursor = new Date(c.getFullYear(), c.getMonth() + (e.key === 'PageDown' ? 1 : -1), Math.min(c.getDate(), 28));
+                s.view = s.cursor;
+                return render();
+            }
+            if (e.key === 'Enter' && s.cursor) { e.preventDefault(); return chooseDay(s.cursor); }
+        }
+        if (e.key === 'Enter') { e.preventDefault(); proxy.blur(); proxy.focus(); close(); }
+    });
 }
 
 // ───────────── حقل الفترة ─────────────
@@ -322,11 +561,12 @@ function enhanceRange(root) {
     });
 }
 
+
 function scan(node) {
     if (node.nodeType !== 1) return;
-    if (node.matches('input[type=date]')) enhanceDate(node);
+    if (node.matches(SELECTOR)) enhance(node);
     if (node.matches('[data-date-range]')) enhanceRange(node);
-    node.querySelectorAll?.('input[type=date]').forEach(enhanceDate);
+    node.querySelectorAll?.(SELECTOR).forEach(enhance);
     node.querySelectorAll?.('[data-date-range]').forEach(enhanceRange);
 }
 
@@ -334,7 +574,7 @@ if (HTMLElement.prototype.showPopover) {
     scan(document.body);
     new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach(scan))).observe(document.body, { childList: true, subtree: true });
 } else {
-    // متصفح قديم بلا popover: حقل الفترة يعود حقلين من منتقي المتصفح
+    // متصفح قديم بلا popover: تبقى حقول المتصفح، وحقل الفترة يعود حقلين
     document.querySelectorAll('[data-date-range]').forEach((r) => {
         r.querySelector('[data-open]').remove();
         r.querySelectorAll('[data-from], [data-to]').forEach((i) => { i.type = 'date'; i.className = 'input !w-40'; });

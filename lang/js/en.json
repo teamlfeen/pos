@@ -1031,5 +1031,13 @@
     "سم": "cm",
     "اختر أو اكتب": "Pick or type",
     "لا خيارات تفصيل لهذه القطعة. اكتبها في «تفصيلات أخرى».": "No style options for this garment. Write them in “Other details”.",
-    "— مقاس جديد —": "— New measurement —"
+    "— مقاس جديد —": "— New measurement —",
+    "غدًا": "Tomorrow",
+    "بعد أسبوع": "In a week",
+    "الساعة": "Hour",
+    "الدقيقة": "Minute",
+    "السنة السابقة": "Previous year",
+    "السنة التالية": "Next year",
+    "وقت غير صحيح": "Invalid time",
+    "تاريخ غير صحيح": "Invalid date"
 }

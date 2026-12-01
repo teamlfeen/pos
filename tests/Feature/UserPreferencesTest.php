@@ -18,7 +18,7 @@ class UserPreferencesTest extends TestCase
         return $over + [
             'nav_collapsed' => '0', 'nav_expand' => 'hover', 'nav_pos_collapse' => '1',
             'theme' => 'system', 'font_size' => 'md', 'density' => 'comfortable',
-            'locale' => 'ar', 'date_format' => 'ymd', 'digits' => 'latn',
+            'locale' => 'ar', 'date_format' => 'ymd', 'time_format' => '12', 'digits' => 'latn',
             'pos_mode' => 'register', 'pos_auto_print' => 'register', 'pos_sounds' => '1',
             'bell_sound' => '0', 'home' => 'dashboard',
         ];
@@ -38,15 +38,16 @@ class UserPreferencesTest extends TestCase
 
         $this->put(route('preferences.update'), $this->form([
             'nav_collapsed' => '1', 'nav_expand' => 'click', 'font_size' => 'lg', 'density' => 'compact', 'theme' => 'dark',
-            'date_format' => 'dmy', 'locale' => 'en', 'pos_mode' => 'touch', 'pos_sounds' => '0', 'bell_hide' => ['stock', 'stock', 'team'],
+            'date_format' => 'dmy', 'time_format' => '24', 'locale' => 'en', 'pos_mode' => 'touch', 'pos_sounds' => '0', 'bell_hide' => ['stock', 'stock', 'team'],
         ]))->assertRedirect();
         $p = UserPrefs::get($owner->fresh());
         $this->assertTrue($p['nav_collapsed']);
         $this->assertSame(['click', 'lg', 'compact', 'dark', 'dmy', 'touch'], [$p['nav_expand'], $p['font_size'], $p['density'], $p['theme'], $p['date_format'], $p['pos_mode']]);
+        $this->assertSame('24', $p['time_format']);
         $this->assertFalse($p['pos_sounds']);
         $this->assertSame(['stock', 'team'], $p['bell_hide']);
         $this->assertSame('en', $owner->fresh()->ui_prefs['locale']);
-        $this->assertEqualsCanonicalizing(['nav_collapsed', 'nav_expand', 'theme', 'font_size', 'density', 'date_format', 'pos_mode', 'pos_sounds', 'bell_hide'], array_keys($owner->fresh()->ui_prefs['p']));
+        $this->assertEqualsCanonicalizing(['nav_collapsed', 'nav_expand', 'theme', 'font_size', 'density', 'date_format', 'time_format', 'pos_mode', 'pos_sounds', 'bell_hide'], array_keys($owner->fresh()->ui_prefs['p']));
 
         // القالب: الفئات على <html> قبل الرسم، والتفضيلات للسكربت
         $this->get(route('dashboard'))->assertOk()
