@@ -79,10 +79,22 @@ window.StoreLogin = (() => {
         dlg.showModal(); (phone ? $('l-code') : $('l-phone')).focus();
     }
     if (dlg) {
+        // وأي رابط آخر إلى صفحة الدخول أو إلى صفحة تحتاج الدخول (روابط الشريط العلوي والقوائم التي يضيفها التاجر)
+        const path = u => { try { const x = new URL(u, location.href); return x.origin === location.origin ? x.pathname.replace(/\/$/, '') : null; } catch { return null; } };
+        const loginPath = path({{ Illuminate\Support\Js::from(\App\Support\StoreDomain::route('store.login', $store->slug)) }});
+        const guarded = {{ Illuminate\Support\Js::from(collect(['store.orders', 'store.digital'])->map(fn ($r) => \App\Support\StoreDomain::route($r, $store->slug))->values()) }}.map(path);
         document.addEventListener('click', e => {
+            if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             const a = e.target.closest('[data-login]');
-            if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-            e.preventDefault(); open(a.dataset.login, 'loginCheckout' in a.dataset);
+            if (a) { e.preventDefault(); open(a.dataset.login, 'loginCheckout' in a.dataset); return; }
+            const l = e.target.closest('a[href]'), p = l && !l.target && path(l.href);
+            if (!p || l.hasAttribute('download')) return;
+            if (p === loginPath) {
+                e.preventDefault();
+                const n = new URL(l.href).searchParams.get('next');
+                const to = guarded.find(g => g && n && g.endsWith('/' + n));
+                open(to ? new URL(to, location.href).href : '');
+            } else if (guarded.includes(p)) { e.preventDefault(); open(l.href); }
         });
         dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
     }

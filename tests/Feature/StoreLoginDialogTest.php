@@ -62,6 +62,14 @@ class StoreLoginDialogTest extends TestCase
         $this->get($this->url('cart'))->assertDontSee('data-login-checkout', false);
     }
 
+    public function test_any_link_to_the_login_page_or_pages_that_need_it_opens_the_dialog(): void
+    {
+        // روابط بلا data-login (الشريط العلوي والقوائم التي يضيفها التاجر) تُعترض أيضًا: صفحة الدخول وطلباتي ومشترياتي الرقمية
+        $html = $this->get(route('store.show', $this->store->slug, false))->assertOk()->getContent();
+        $this->assertStringContainsString('const loginPath = path(', $html);
+        $this->assertMatchesRegularExpression('#const guarded = .*'.$this->store->slug.'.{1,8}orders.*'.$this->store->slug.'.{1,8}digital#', $html);
+    }
+
     public function test_the_login_page_stays_for_direct_links_without_a_second_dialog(): void
     {
         $html = $this->get($this->url('login', ['next' => 'checkout']))->assertOk()
