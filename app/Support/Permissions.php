@@ -77,6 +77,7 @@ class Permissions
             ]],
             'price-lists' => ['قوائم الأسعار والمجموعات', ['price-lists', 'customer-groups'], ['settings']],
             'promotions' => ['العروض الترويجية والأهداف', ['promotions', 'sales-targets'], ['settings']],
+            'influencers' => ['المؤثرون والتسويق بالعمولة', ['influencers'], ['settings']],
             'mail' => ['البريد الإلكتروني (الوارد والمرسل)', ['mail'], ['sell', 'quote', 'purchase', 'settings']],
         ]],
         'service' => ['الصيانة والضمان', [

@@ -122,6 +122,7 @@
             ['customers', 'العملاء', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1', $u->can('sell') || $u->can('reports') || $u->can('manage-cash')],
             ['price-lists.index', 'قوائم الأسعار والمجموعات', 'M4 6h16M4 12h10M4 18h7M17 15l2 2 4-4', $u->can('settings')],
             ['promotions.index', 'العروض الترويجية', 'M7 7h.01M3 11V4a1 1 0 011-1h7l10 10-8 8L3 11z', $u->can('settings')],
+            ['influencers.index', 'المؤثرون والتسويق بالعمولة', 'M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13', $u->can('settings')],
             ['mail.index', 'البريد الإلكتروني', 'M3 6h18v12H3zM3 7l9 6 9-6', $u->can('mail.view')],
         ],
         'إيجار المعدات' => [

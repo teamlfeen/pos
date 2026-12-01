@@ -77,6 +77,7 @@ use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\LfeenPayController;
 use App\Http\Controllers\StoreAddonController;
+use App\Http\Controllers\InfluencerController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StoreReviewController;
 use App\Http\Controllers\ProductReviewController;
@@ -99,6 +100,7 @@ use App\Http\Controllers\RentalController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\ZatcaController;
 use App\Http\Middleware\StoreLocale;
+use App\Http\Middleware\TrackInfluencerRef;
 use App\Models\OnlineStore;
 use App\Models\PurchaseRequest;
 use App\Models\TransferRequest;
@@ -264,7 +266,7 @@ Route::get('/m/{token}', [TableMenuController::class, 'branch'])->where('token',
 Route::get('/m/{token}/logo.png', [TableMenuController::class, 'logo'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.logo');
 
 // المتجر الإلكتروني العام (بدون دخول)
-Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
+Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::class])->group(function () {
     Route::get('/s/{slug}', [StorefrontController::class, 'show'])->where('slug', '[a-z0-9-]{3,40}')->name('store.show');
     Route::prefix('s/{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->name('store.')->group(function () {
         Route::get('/products', [StorefrontController::class, 'products'])->name('products');
@@ -820,6 +822,20 @@ Route::middleware('auth')->group(function () {
         Route::post('/promotions', [PromotionController::class, 'store'])->name('promotions.store');
         Route::put('/promotions/{promotion}', [PromotionController::class, 'update'])->name('promotions.update');
         Route::post('/promotions/{promotion}/toggle', [PromotionController::class, 'toggle'])->name('promotions.toggle');
+        Route::controller(InfluencerController::class)->prefix('influencers')->name('influencers.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/export', 'exportAll')->name('export-all');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{influencer}', 'show')->name('show');
+            Route::put('/{influencer}', 'update')->name('update');
+            Route::post('/{influencer}/toggle', 'toggle')->name('toggle');
+            Route::get('/{influencer}/export', 'export')->name('export');
+            Route::post('/{influencer}/campaigns', 'storeCampaign')->name('campaigns.store');
+            Route::put('/{influencer}/campaigns/{campaign}', 'updateCampaign')->name('campaigns.update');
+            Route::delete('/{influencer}/campaigns/{campaign}', 'destroyCampaign')->name('campaigns.destroy');
+            Route::post('/{influencer}/payouts', 'storePayout')->name('payouts.store');
+            Route::delete('/{influencer}/payouts/{payout}', 'destroyPayout')->name('payouts.destroy');
+        });
         Route::controller(PriceListController::class)->prefix('price-lists')->name('price-lists.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->name('store');

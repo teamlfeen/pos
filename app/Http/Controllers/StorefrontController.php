@@ -13,6 +13,7 @@ use App\Payments\HyperPay;
 use App\Services\CategoryTree;
 use App\Services\DigitalGoods;
 use App\Services\Modifiers;
+use App\Services\Influencers;
 use App\Services\OnlineOrderService;
 use App\Services\PriceLists;
 use App\Services\Pricing;
@@ -637,6 +638,7 @@ class StorefrontController extends Controller
         }
         $brand = $data['brand'] ?? null;
         unset($data['brand']);
+        $data['ref_influencer_id'] = Influencers::fromCookie($request, $store);
         $order = $this->orders->place($store, $data, $customer);
         StoreCarts::converted($store, $customer, $order);
         if ($order->status !== 'pending_payment') {

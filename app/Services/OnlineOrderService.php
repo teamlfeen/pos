@@ -158,6 +158,7 @@ class OnlineOrderService
                 'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null,
                 'gift' => self::gift($data['gift'] ?? null),
                 'promo_code' => $code && in_array(true, array_map(fn ($l) => $l['promotion_id'] !== null, $lines), true) ? $code : null,
+                'influencer_id' => Influencers::attribute($est, $code, $data['ref_influencer_id'] ?? null),
                 'subtotal' => $subtotal,
                 'delivery_fee' => $fee,
                 'total' => round($subtotal + $feeTotal, 2),
@@ -562,7 +563,7 @@ class OnlineOrderService
                 'items' => $items,
                 'payments' => $payments,
                 'notes' => trim('طلب إلكتروني '.$locked->number.($locked->fulfilment === 'delivery' ? ' — توصيل'.($locked->zone_name ? ' ('.$locked->zone_name.')' : '').': '.$locked->address : ' — استلام من الفرع').($locked->notes ? ' — '.$locked->notes : '')),
-            ], $cashier, ['online_order_id' => $locked->id] + array_intersect_key($overrides, ['custody_account_id' => 1]));
+            ], $cashier, ['online_order_id' => $locked->id] + array_filter(['influencer_id' => $locked->influencer_id]) + array_intersect_key($overrides, ['custody_account_id' => 1]));
 
             $locked->update(['status' => 'completed', 'invoice_id' => $invoice->id, 'completed_at' => now(), 'processed_by' => $cashier->id,
                 'accepted_at' => $locked->accepted_at ?? now()]);

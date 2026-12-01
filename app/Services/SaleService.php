@@ -146,7 +146,7 @@ class SaleService
             }
         }
 
-        return DB::transaction(function () use ($register, $est, $party, $type, $lines, $total, $payments, $charged, $locationId, $allowNegative, $data, $user, $extra, $approval) {
+        return DB::transaction(function () use ($register, $est, $party, $type, $lines, $total, $payments, $charged, $locationId, $allowNegative, $data, $user, $extra, $approval, $code) {
             // حد استخدام العروض: يُحجز داخل المعاملة نفسها فلا يتجاوزه بيعان متزامنان
             Promotions::consume(array_column($lines, 'promotion_id'), array_column(array_filter($lines, fn ($l) => $l['promotion_locked']), 'promotion_id'));
             $invoice = Invoice::create([
@@ -171,6 +171,8 @@ class SaleService
                 'user_id' => $user->id,
                 'discount_approved_by' => $approval?->approver_id,
                 'issued_at' => now(),
+                // المؤثر (TAS-2848): من طلب المتجر، أو من كوده في نقطة البيع
+                'influencer_id' => Influencers::attribute($est, $code),
                 ...array_diff_key($extra, ['custody_account_id' => 1]),
             ]);
             if ($approval) {

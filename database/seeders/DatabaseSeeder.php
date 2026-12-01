@@ -258,6 +258,7 @@ class DatabaseSeeder extends Seeder
             $this->seedOnlineStore($est, $cashier);
             $this->seedWorkOrders($est, $owner, $cashier);
             $this->seedRentals($est, $owner);
+            $this->seedInfluencers($est, $owner);
         }
         // الماركات (المتغيرات تاخذ ماركة الأب)
         foreach (['1001' => 'Anker', '1002' => 'Anker', '1003' => 'Baseus', 'KIT-CHARGE' => 'Anker', '1004' => 'Philips', 'PHONE-A15' => 'Samsung', 'SHOE' => 'Adidas', 'DATES-1KG' => 'تمور القصيم'] as $sku => $brand) {
@@ -1602,6 +1603,34 @@ class DatabaseSeeder extends Seeder
     }
 
     /** إيجار المعدات (TAS-2755): معدات بالكمية وبالأرقام التسلسلية، وعقود محجوزة ومؤجَّرة ومتأخرة ومُرجعة بفاتورتها */
+    /** المؤثرون (TAS-2848): مؤثران بكود ورابط، وحملتان (ناجحة وغير ناجحة)، وإسناد بعض فواتير الأسبوع وزيارات */
+    private function seedInfluencers(Establishment $est, User $owner): void
+    {
+        $tz = config('app.display_timezone');
+        $make = function (string $name, string $code, float $pct, string $type, float $value, array $accounts) use ($est, $owner) {
+            $promo = \App\Models\Promotion::create(['establishment_id' => $est->id, 'name' => 'كود المؤثر '.$name, 'code' => $code, 'type' => 'percent', 'value' => $pct, 'scope' => 'all', 'is_active' => true, 'created_by' => $owner->id]);
+
+            return \App\Models\Influencer::create(['establishment_id' => $est->id, 'name' => $name, 'phone' => '0550000'.random_int(100, 999), 'accounts' => $accounts,
+                'ref' => strtolower($code), 'promotion_id' => $promo->id, 'commission_type' => $type, 'commission_value' => $value, 'is_active' => true]);
+        };
+        $noura = $make('نورة القحطاني', 'NOURA10', 10, 'percent', 8, ['snapchat' => '@noura.q', 'instagram' => '@noura.q']);
+        $fahad = $make('فهد العتيبي', 'FAHAD5', 5, 'fixed', 10, ['tiktok' => '@fahad.reviews']);
+        $start = now($tz)->subDays(6)->toDateString();
+        $noura->campaigns()->create(['name' => 'سناب الأسبوع', 'starts_on' => $start, 'ends_on' => now($tz)->addDay()->toDateString(), 'ad_cost' => 300, 'target_roas' => 2]);
+        $fahad->campaigns()->create(['name' => 'مراجعة تيك توك', 'starts_on' => $start, 'ends_on' => now($tz)->toDateString(), 'ad_cost' => 5000, 'target_roas' => 3]);
+        $ids = \App\Models\Invoice::where('establishment_id', $est->id)->where('kind', 'sale')->where('status', 'issued')
+            ->where('issued_at', '>=', now()->subDays(6))->orderBy('id')->pluck('id');
+        \App\Models\Invoice::whereIn('id', $ids->filter(fn ($id, $k) => $k % 4 === 0))->update(['influencer_id' => $noura->id]);
+        \App\Models\Invoice::whereIn('id', $ids->filter(fn ($id, $k) => $k % 9 === 1))->update(['influencer_id' => $fahad->id]);
+        foreach (range(0, 6) as $d) {
+            DB::table('influencer_visits')->insert([
+                ['influencer_id' => $noura->id, 'day' => now($tz)->subDays($d)->toDateString(), 'visits' => 20 + $d * 7],
+                ['influencer_id' => $fahad->id, 'day' => now($tz)->subDays($d)->toDateString(), 'visits' => 6 + $d],
+            ]);
+        }
+        $noura->payouts()->create(['amount' => 50, 'paid_on' => now($tz)->subDay()->toDateString(), 'reference' => 'TRX-2024', 'created_by' => $owner->id]);
+    }
+
     private function seedRentals(Establishment $est, User $owner): void
     {
         $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $owner->branchIds())->orderBy('id')->first();
