@@ -1063,5 +1063,10 @@
     "اعتماد": "Apply",
     "المقاس": "Size",
     "الجزء المختار أصغر من المقاس المقترح (:w×:h)، فقد تظهر الصورة غير حادة.": "The selected area is smaller than the suggested size (:w×:h), so the image may look blurry.",
-    "اقتصاص الصورة": "Crop image"
+    "اقتصاص الصورة": "Crop image",
+    "طباعة": "Print",
+    "تعذّر البحث — حاول مرة أخرى.": "Search failed — try again.",
+    "لا يوجد عميل بهذا الرقم الضريبي في ملفاتك.": "No customer with this VAT number in your records.",
+    "جلب بيانات المنشأة بالرقم الضريبي": "Fetch business details by VAT number",
+    "لا يوجد اتصال بالخادم — البحث يحتاج إلى اتصال بالإنترنت.": "No connection to the server — search needs an internet connection."
 }

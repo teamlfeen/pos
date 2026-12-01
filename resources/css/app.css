@@ -339,3 +339,12 @@ html.density-compact main { padding-top: .5rem; }
 .store-grid[data-view="list"] .store-card-body { min-width: 0; padding-inline-end: 3.25rem; }
 .store-grid[data-view="list"] .store-card-body > a { min-height: 0; }
 .store-grid[data-view="list"] .store-card-actions { max-width: 18rem; padding-top: 0.75rem; }
+
+/* عناصر المتصفح الأصلية (قوائم الاقتراحات datalist، والقوائم المنسدلة، وأشرطة التمرير) بلون الواجهة لا بلون نظام الجهاز (طلب حسن 02/12) */
+:root { color-scheme: light; }
+:root.dark { color-scheme: dark; }
+
+/* بلا سهمي الزيادة والنقصان في حقول الأرقام (طلب حسن 02/12): الكمية لها أزرارها، والسعر يُكتب */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type='number'] { -moz-appearance: textfield; appearance: textfield; }

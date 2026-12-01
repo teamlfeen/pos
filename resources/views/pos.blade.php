@@ -353,14 +353,16 @@
         </form>
     </dialog>
 
-    <dialog id="giftDlg" class="m-auto w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="gTitle">
-        <form id="giftForm" class="space-y-3">
-            <div class="flex items-center justify-between"><h3 id="gTitle" class="text-lg font-bold">{{ __('الدفع ببطاقة هدية') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
-            <div><label class="label" for="gCode">{{ __('رقم البطاقة') }}</label><input id="gCode" class="input text-lg tracking-wider" dir="ltr" autocomplete="off" placeholder="{{ __('امسح الباركود أو اكتب الرقم') }}" required></div>
-            <div id="gPinBox" class="hidden"><label class="label" for="gPin">{{ __('الرمز السري') }}</label><input id="gPin" class="input" dir="ltr" inputmode="numeric" maxlength="8" autocomplete="off"></div>
-            <div id="gInfo" class="hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"></div>
-            <div id="gErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
-            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button id="gBtn" class="btn btn-primary">{{ __('تحقق وأضف') }}</button></div>
+    <dialog id="giftDlg" class="m-auto w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="gTitle">
+        <form id="giftForm">
+            <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-6 py-4 dark:border-slate-800"><h3 id="gTitle" class="text-lg font-bold">{{ __('الدفع ببطاقة هدية') }}</h3><button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            <div class="space-y-3 px-6 py-5">
+                <div><label class="label" for="gCode">{{ __('رقم البطاقة') }}</label><input id="gCode" class="input text-lg tracking-wider" dir="ltr" autocomplete="off" placeholder="{{ __('امسح الباركود أو اكتب الرقم') }}" required></div>
+                <div id="gPinBox" class="hidden"><label class="label" for="gPin">{{ __('الرمز السري') }}</label><input id="gPin" class="input" dir="ltr" inputmode="numeric" maxlength="8" autocomplete="off"></div>
+                <div id="gInfo" class="hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"></div>
+                <div id="gErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
+            </div>
+            <div class="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-3 dark:border-slate-800 dark:bg-slate-900/60"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button id="gBtn" class="btn btn-primary min-w-28">{{ __('تحقق وأضف') }}</button></div>
         </form>
     </dialog>
 
