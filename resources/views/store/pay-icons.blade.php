@@ -1,8 +1,8 @@
 {{-- رموز شبكات الدفع (TAS-2771) بشعاراتها الأصلية (public/images/pay، من نظام إقامتك) بلا اسم المزوّد: $only = قائمة الرموز المطلوبة (mada، visa، mastercard، applepay، tabby، tamara) --}}
 @php
     $only ??= ['mada', 'visa', 'mastercard', 'applepay'];
-    // الخلفية بيضاء في الوضعين حتى تبقى ألوان الشعار الأصلية واضحة
-    $chip = 'inline-flex h-7 min-w-11 items-center justify-center rounded-md border border-slate-200 bg-white px-1.5 text-slate-900 shadow-xs dark:border-slate-600';
+    // بلا إطار (#130)، والخلفية بيضاء في الوضعين حتى تبقى ألوان الشعار الأصلية واضحة
+    $chip = 'inline-flex h-7 min-w-11 items-center justify-center rounded-md bg-white px-1.5 text-slate-900';
     $img = fn (string $file, string $h = 'h-4') => '<img src="'.asset('images/pay/'.$file).'" alt="" class="'.$h.' w-auto" loading="lazy" decoding="async" draggable="false">';
 @endphp
 <span class="inline-flex max-w-full shrink-0 flex-wrap items-center gap-1.5" dir="ltr" style="direction: ltr" data-pay-icons>

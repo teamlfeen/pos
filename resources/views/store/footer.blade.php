@@ -38,7 +38,7 @@
                 <div class="mt-5" data-payment-methods>
                     <div class="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400">{{ __('طرق دفع آمنة') }}</div>
                     <div class="flex flex-wrap items-center gap-1.5">
-                        @if (in_array('cod', $payLogos, true))<span class="inline-flex h-7 items-center rounded-md border border-slate-300 px-2 text-[11px] font-medium dark:border-slate-600">{{ __('الدفع عند الاستلام') }}</span>@endif
+                        @if (in_array('cod', $payLogos, true))<span class="inline-flex h-7 items-center rounded-md bg-slate-100 px-2 text-[11px] font-medium dark:bg-slate-800">{{ __('الدفع عند الاستلام') }}</span>@endif
                         @if ($logos)@include('store.pay-icons', ['only' => $logos])@endif
                     </div>
                 </div>
