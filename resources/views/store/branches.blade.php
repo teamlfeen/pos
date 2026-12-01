@@ -38,13 +38,14 @@
                             <div class="flex flex-wrap items-center gap-2">
                                 <h2 class="font-bold">{{ $b['name'] }}</h2>
                                 @if ($b['store'])<span class="rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white dark:bg-white dark:text-slate-900">{{ __('الفرع الرئيسي للمتجر') }}</span>@endif
-                                <span class="ms-auto hidden text-xs font-semibold tabular-nums text-slate-500" data-distance></span>
                             </div>
                             @if ($b['address'])<p class="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-300">{{ $b['address'] }}</p>@endif
-                            <div class="mt-3 flex flex-wrap gap-2 text-sm">
-                                @if ($b['map'])<a href="{{ $b['map'] }}" target="_blank" rel="noopener" class="btn btn-ghost !px-3 !py-1.5 text-sm" data-directions>{{ __('الاتجاهات') }}</a>@endif
-                                @if ($b['phone'])<a href="tel:{{ $b['phone'] }}" class="btn btn-ghost !px-3 !py-1.5 text-sm" dir="ltr">{{ $b['phone'] }}</a>@endif
-                            </div>
+                            @if ($b['phone'])<a href="tel:{{ $b['phone'] }}" class="mt-1 inline-block text-sm text-slate-500 underline-offset-4 hover:underline" dir="ltr">{{ $b['phone'] }}</a>@endif
+                        </div>
+                        {{-- المسافة ثم زر الاتجاهات تحتها في عمود الطرف (طلب حسن #133) --}}
+                        <div class="flex shrink-0 flex-col items-end gap-2 self-stretch">
+                            <span class="hidden text-xs font-semibold tabular-nums text-slate-500" data-distance></span>
+                            @if ($b['map'])<a href="{{ $b['map'] }}" target="_blank" rel="noopener" class="btn btn-ghost mt-auto !px-3 !py-1.5 text-sm" data-directions>{{ __('الاتجاهات') }}</a>@endif
                         </div>
                     </div>
                 </li>
