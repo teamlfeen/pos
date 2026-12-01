@@ -72,7 +72,7 @@
                     </div>
                 </div>
                 <div class="flex justify-center overflow-hidden rounded-xl bg-slate-100 p-2 dark:bg-slate-900" data-preview-box>
-                    <iframe name="pgPreview" id="pgPreview" title="{{ __('المعاينة') }}" class="h-[75vh] w-full rounded-lg border-0 bg-white shadow transition-[width] dark:bg-slate-950"></iframe>
+                    <iframe name="pgPreview" id="pgPreview" title="{{ __('المعاينة') }}" class="h-[75vh] w-full max-w-none shrink-0 rounded-lg border-0 bg-white shadow dark:bg-slate-950"></iframe>
                 </div>
             </div>
         </div>
@@ -264,7 +264,17 @@
             const on = b.getAttribute(attr) === value;
             b.classList.toggle('bg-slate-900', on); b.classList.toggle('text-white', on); b.classList.toggle('dark:bg-white', on); b.classList.toggle('dark:text-slate-900', on); b.setAttribute('aria-pressed', on);
         });
-        const setDevice = (d) => { device = d; localStorage.pgDevice = d; frame.style.width = d === 'mobile' ? '390px' : '100%'; seg('[data-device-switch]', 'data-device', d); };
+        // سطح المكتب يُعرض بعرض 1280 حقيقي ثم يُصغَّر ليسع الإطار، فيظهر تخطيط الشاشة الكبيرة لا تخطيط الجوال
+        const box = document.querySelector('[data-preview-box]');
+        const fit = () => {
+            const h = innerHeight * 0.75;
+            if (device === 'mobile') { Object.assign(frame.style, { width: '390px', height: h + 'px', transform: '', marginBottom: '' }); return; }
+            const k = Math.min(1, (box.clientWidth - 16) / 1280);
+            Object.assign(frame.style, { width: '1280px', height: h / k + 'px', transform: `scale(${k})`, transformOrigin: document.dir === 'rtl' ? 'top right' : 'top left', marginBottom: (h - h / k) + 'px' });
+            box.style.justifyContent = k < 1 ? 'flex-start' : 'center';
+        };
+        addEventListener('resize', fit);
+        const setDevice = (d) => { device = d; localStorage.pgDevice = d; fit(); seg('[data-device-switch]', 'data-device', d); };
         const setLang = (l) => { lang = l; seg('[data-lang-switch]', 'data-lang', l); document.querySelector('[data-en-hint]').classList.toggle('hidden', l !== 'en'); render(); preview(); };
         document.querySelectorAll('[data-device]').forEach(b => b.addEventListener('click', () => setDevice(b.dataset.device)));
         document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));

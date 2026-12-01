@@ -42,6 +42,8 @@
                 $muted = $s['bg'] === '' && ! $s['color'] ? 'text-slate-600 dark:text-slate-300' : 'opacity-85';
                 // الزر عكس خلفية القسم: على لون المتجر بلون نصه (يبقى ظاهرًا حين يصير لون المتجر فاتحًا في الوضع الداكن)
                 $btnClass = ['brand' => 'bg-on-brand text-brand-600 hover:opacity-90', 'dark' => 'bg-white text-slate-900 hover:bg-slate-100'][$s['bg']] ?? 'bg-brand-600 text-on-brand hover:bg-brand-700';
+                // بطاقات داخل قسم ملوّن: شفافة على الداكن ولون المتجر، وبيضاء شبه معتمة على الفاتح والمخصص
+                $cardBg = in_array($s['bg'], ['dark', 'brand'], true) ? 'bg-white/10' : 'bg-white/70 dark:bg-white/10';
                 $h = $firstHeading ? 'h1' : 'h2';
                 $title = $t($b, 'title');
                 if ($title) { $firstHeading = false; }
@@ -80,7 +82,7 @@
                         @if ($x = $t($b, 'text'))<p class="-mt-3 mb-5 {{ $muted }}">{{ $x }}</p>@endif
                         <div @class(['grid gap-3 sm:gap-4', 'sm:grid-cols-2' => true, 'lg:grid-cols-3' => $b['cols'] >= 3, 'lg:grid-cols-4' => $b['cols'] === 4])>
                             @foreach ($b['items'] as $it)
-                                <div @class(['rounded-2xl p-5', 'border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900' => ! $styled, 'bg-white/10' => $styled, $aligns[$s['align']]]) data-feature>
+                                <div @class(['rounded-2xl p-5', 'border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900' => ! $styled, $cardBg => $styled, $aligns[$s['align']]]) data-feature>
                                     @if ($it['icon'])<span @class(['mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl', 'bg-slate-100 dark:bg-slate-800' => ! $styled, 'bg-white/15' => $styled])>@include('store.icon', ['icon' => $it['icon'], 'class' => 'h-6 w-6'])</span>@endif
                                     @if ($v = $t($it, 'title'))<div class="font-bold">{{ $v }}</div>@endif
                                     @if ($v = $t($it, 'text'))<p class="mt-1 text-sm leading-7 {{ $muted }}">{{ $v }}</p>@endif
@@ -105,7 +107,7 @@
                         @break
                     @case('faq')
                         @if ($title)<{{ $h }} class="mb-4 text-xl font-bold sm:text-2xl">{{ $title }}</{{ $h }}>@endif
-                        <div @class(['divide-y overflow-hidden rounded-2xl text-start', 'divide-slate-200 border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900' => ! $styled, 'divide-current/10 bg-white/10' => $styled, 'mx-auto max-w-3xl' => $s['align'] === 'center'])>
+                        <div @class(['divide-y overflow-hidden rounded-2xl text-start', 'divide-slate-200 border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900' => ! $styled, 'divide-current/10 '.$cardBg => $styled, 'mx-auto max-w-3xl' => $s['align'] === 'center'])>
                             @foreach ($b['items'] as $it)
                                 <details class="group" data-faq>
                                     <summary class="flex cursor-pointer list-none items-center gap-3 px-5 py-4 font-semibold [&::-webkit-details-marker]:hidden">
@@ -165,13 +167,13 @@
                             @endphp
                             <div class="grid grid-cols-2 gap-3 text-start sm:grid-cols-3 {{ $lgCols[min(6, count($cards))] }}" data-loyalty-rates>
                                 @foreach ($cards as [$label, $value])
-                                    <div @class(['rounded-2xl p-4', 'border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900' => ! $styled, 'bg-white/60 dark:bg-white/10' => $styled])><div class="text-xs {{ $muted }}">{{ $label }}</div><div class="mt-1 text-base font-extrabold sm:text-lg">{{ $value }}</div></div>
+                                    <div @class(['rounded-2xl p-4', 'border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900' => ! $styled, $cardBg => $styled])><div class="text-xs {{ $muted }}">{{ $label }}</div><div class="mt-1 text-base font-extrabold sm:text-lg">{{ $value }}</div></div>
                                 @endforeach
                             </div>
                             @if ($b['tiers'] && $loyalty['tiers'])
                                 <div class="mt-6 grid gap-3 text-start sm:grid-cols-2 {{ $lgCols[min(5, count($loyalty['tiers']))] }}" data-loyalty-tiers>
                                     @foreach ($loyalty['tiers'] as $i => $tier)
-                                        <div @class(['rounded-2xl p-5', 'border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900' => ! $styled, 'bg-white/60 dark:bg-white/10' => $styled])>
+                                        <div @class(['rounded-2xl p-5', 'border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900' => ! $styled, $cardBg => $styled])>
                                             <div class="flex items-center gap-2"><span class="inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-on-brand">{{ $i + 1 }}</span><span class="text-lg font-extrabold">{{ $tier['name'] }}</span></div>
                                             <ul class="mt-3 space-y-1.5 text-sm {{ $muted }}">
                                                 <li>{{ $tier['min'] > 0 ? __('عند مشتريات :amount في السنة', ['amount' => number_format($tier['min']).' '.$cur]) : __('من أول طلب') }}</li>
