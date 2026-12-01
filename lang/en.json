@@ -9362,5 +9362,14 @@
     "العرض الافتراضي": "Default view",
     "يبدّل الزائر بين الشبكة والقائمة": "Visitors can switch between grid and list",
     "يُحفظ اختيار الزائر في جهازه ويبقى في كل الأقسام.": "The visitor’s choice is saved on their device and kept across categories.",
-    "شكل شريط الأدوات": "Toolbar style"
+    "شكل شريط الأدوات": "Toolbar style",
+    "البطاقة البنكية": "Bank card",
+    "دفعة سابقة لهذا الطلب قيد التأكيد. انتظر نتيجتها قبل محاولة أخرى.": "An earlier payment for this order is being confirmed. Wait for its result before trying again.",
+    "انتهت صلاحية رابط الدفع.": "This payment link has expired.",
+    "عولج هذا الدفع من قبل.": "This payment has already been processed.",
+    "Apple Pay غير متاح الآن في هذا المتجر.": "Apple Pay is not available in this store right now.",
+    "تغيّر مبلغ الطلب. افتح الدفع من جديد.": "The order amount has changed. Start the payment again.",
+    "المتابعة إلى :name": "Continue to :name",
+    "رابط الدفع غير موجود.": "Payment link not found.",
+    "كل دفعة": "Each payment"
 }

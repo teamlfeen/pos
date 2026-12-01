@@ -147,3 +147,17 @@ curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'A
 - `order`: `{id, number, service, service_label, place, table_id, guests, party, notes, items[{key, product_id, name, unit, quantity, sent, note, modifiers[]}], total, revision, user, minutes}`.
 - الطاولة المشغولة بطلب آخر، أو الإضافة الإجبارية الناقصة = 422 برسالة واضحة.
 
+
+## رابط الدفع العام (بلا دخول، بشكل باك إقامتك — TAS-2822)
+كل دفعة إلكترونية لطلب المتجر لها رابط موحّد `/pay/{token}` (الرمز 43 حرفًا base64url، صلاحيته 30 دقيقة، والطريقة مقفلة عليه). رابط واحد مفتوح لكل طلب: الجديد يُنهي الأقدم، ويُرفض ما دامت دفعة سابقة قيد التأكيد. الرمز لا يُسجَّل، بل بصمته (أول 8 من SHA-256).
+
+| الطلب | الوصف |
+|---|---|
+| `GET /api/payments/link/{token}` | للقراءة فقط ولا يفتح جلسة. يرد `orderNumber, storeName, amount, currencyCode, method (mada\|card\|applepay\|tabby\|tamara), methodLabel, provider (HyperPay\|Tabby\|Tamara), hyperPayBrands, status, canPay, expiresAtUtc, requiredPayerFields ([]), applePay, unavailableReasonCode, unavailableReason`. الرابط المنتهي أو المعالج يرد 200 مع `canPay=false`، والمجهول 404 `LINK_NOT_FOUND`. |
+| `POST /api/payments/checkout/{token}` | يفتح جلسة المزود، والاستدعاء المكرر يعيد الجلسة نفسها. يرد `checkoutId, checkoutWidgetUrl, integrity, hyperPayBrands, shopperResultUrl` للبطاقات (ضع `hyperPayBrands` في `data-brands` لنموذج COPYandPAY)، و`checkoutUrl` لتابي وتمارا، مع `amount, currencyCode, orderNumber, provider`. |
+| `GET /api/payments/verify/{token}` | قابل للتكرار: النتيجة النهائية من القاعدة، و«قيد التأكيد» لا يغيّر شيئًا. يرد `isSuccessful, paymentStatus, method, amount, currencyCode, orderNumber, orderConfirmed, errorMessage, requiresReconciliation, orderUrl`. |
+
+- `status` و`paymentStatus`: `Pending` (لم تُفتح جلسة)، `CheckoutCreated`، `Expired`، `Processing` (قيد التأكيد لدى المزود)، `Paid`، `Failed`.
+- رموز الرفض (`errorCode`): `TOKEN_EXPIRED` (410)، و`ALREADY_PROCESSED`، و`ORDER_INVALID`، و`METHOD_DISABLED`، و`APPLE_PAY_NOT_AVAILABLE`، و`AMOUNT_CHANGED` (409، والرابط يُنهى)، و`GATEWAY_ERROR` (502، والدفعة تُغلق مرفوضة).
+- الحد: 60 طلبًا في الدقيقة، و10 لفتح الجلسة. نتائج البطاقات تُطابق أيضًا كل دقيقتين (`store-payments:reconcile`) للدفعات بين 10 دقائق و48 ساعة، احتياطًا مع الـ webhook.
+- طرق الدفع للعميل شجرة (`StorePayments::methodTree`): «البطاقة البنكية» ← مدى / فيزا وماستركارد / Apple Pay، و«ادفع لاحقًا» ← تابي / تمارا؛ الأب المعطّل يخفي أبناءه. فيزا وماستركارد تستخدم `HYPERPAY_ENTITY_DEFAULT` إن لم يكن لها Entity خاص.

@@ -22,6 +22,13 @@ Route::get('/caddy/ask', fn (\Illuminate\Http\Request $request) => \App\Support\
 Route::post('/hooks/{provider}/{token}', [StoreIntegrationController::class, 'webhook'])
     ->where(['provider' => 'zid|salla', 'token' => '[A-Za-z0-9]{48}'])->middleware('throttle:240,1')->name('integrations.webhook');
 
+// رابط الدفع العام بشكل باك إقامتك (TAS-2822): التفاصيل، وفتح الجلسة، والنتيجة
+Route::prefix('payments')->where(['token' => '[A-Za-z0-9_-]{43}'])->controller(\App\Http\Controllers\Api\PaymentLinkController::class)->middleware('throttle:60,1')->group(function () {
+    Route::get('/link/{token}', 'show')->name('api.payments.link');
+    Route::post('/checkout/{token}', 'checkout')->middleware('throttle:10,1')->name('api.payments.checkout');
+    Route::get('/verify/{token}', 'verify')->name('api.payments.verify');
+});
+
 // خدمة تحديث Apple Wallet (webServiceURL = /api/wallet/apple)
 Route::prefix('wallet/apple/v1')->controller(\App\Http\Controllers\Wallet\AppleWalletController::class)->middleware('throttle:120,1')->group(function () {
     Route::post('/devices/{device}/registrations/{type}/{serial}', 'register')->name('wallet.apple.register');

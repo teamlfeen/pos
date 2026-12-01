@@ -308,6 +308,12 @@ Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
         Route::get('/{payment}/result', 'result')->name('.result');
         Route::get('/{payment}/{outcome}', 'back')->whereIn('outcome', ['success', 'cancel', 'failure'])->name('.back');
     });
+    // رابط الدفع الموحّد كما في باك إقامتك (TAS-2822)
+    Route::prefix('pay/{token}')->where(['token' => '[A-Za-z0-9_-]{43}'])->controller(StorePaymentController::class)->name('store.link')->group(function () {
+        Route::get('/', 'link');
+        Route::post('/', 'linkStart')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('.start');
+        Route::get('/result', 'linkResult')->name('.result');
+    });
     Route::get('/o/sim/{id}', [StorePaymentController::class, 'simulate'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.simulate');
     Route::post('/o/sim/{id}', [StorePaymentController::class, 'decide'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.decide');
 });

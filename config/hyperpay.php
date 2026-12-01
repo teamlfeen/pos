@@ -20,6 +20,7 @@ return [
         'mada' => env('HYPERPAY_ENTITY_MADA'),
         'card' => env('HYPERPAY_ENTITY_CARD'), // فيزا وماستركارد
         'applepay' => env('HYPERPAY_ENTITY_APPLEPAY'),
+        'default' => env('HYPERPAY_ENTITY_DEFAULT'), // اختياري: نموذج متعدد العلامات، يُستخدم لفيزا وماستركارد إن لم يكن لها Entity خاص
     ],
 
     // Entity للخصم المتكرر من البطاقة المحفوظة (MIT) إن أعطتكم HyperPay واحدًا خاصًا به، وإلا يُستخدم Entity وسيلة البطاقة نفسها

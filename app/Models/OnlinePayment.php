@@ -30,6 +30,7 @@ class OnlinePayment extends Model
             'recurring' => 'boolean',
             'save_card' => 'boolean',
             'paid_at' => 'datetime',
+            'link_expires_at' => 'datetime',
             'fee' => 'decimal:2',
             'refunded_amount' => 'decimal:2',
             'refunded_at' => 'datetime',

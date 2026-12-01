@@ -23,7 +23,7 @@ class ResolveStoreDomain
     private const SHARED = ['terms', 'privacy', 'cookies', 'en/terms', 'en/privacy', 'en/cookies', 'locale', 'brand/*', 'media/products/*', 'up', '.well-known/apple-developer-merchantid-domain-association'];
 
     /** مسارات نطاق كل غرض (مسارات PURPOSE_ROUTES في StoreDomain) */
-    private const PATHS = ['store' => ['s/*', 'o/*'], 'menu' => ['m/*', 't/*']];
+    private const PATHS = ['store' => ['s/*', 'o/*', 'pay/*'], 'menu' => ['m/*', 't/*']];
 
     public function handle(Request $request, Closure $next): Response
     {

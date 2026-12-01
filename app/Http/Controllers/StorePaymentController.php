@@ -8,6 +8,7 @@ use App\Models\OnlineStore;
 use App\Payments\BnplSimulator;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
+use App\Payments\PaymentLinkException;
 use App\Services\StorePayments;
 use App\Support\Currency;
 use App\Services\StoreCustomers;
@@ -28,26 +29,77 @@ class StorePaymentController extends Controller
 {
     public function __construct(private readonly StorePayments $payments) {}
 
-    /** صفحة الدفع: اختيار الطريقة، ونموذج البطاقة (COPYandPAY) حين تُختار وسيلة بطاقة */
+    /** صفحة الدفع: اختيار الطريقة (شجرة كما في إقامتك)، ونموذج البطاقة (COPYandPAY) لدفعة قديمة بـ ?p= */
     public function page(Request $request, string $token): View|RedirectResponse
     {
         $order = $this->order($token);
         if ($order->status !== 'pending_payment') {
             return redirect(StoreDomain::route('store.track', $token));
         }
-        $store = $order->store;
         $payment = $request->filled('p') ? OnlinePayment::where('online_order_id', $order->id)->where('public_id', (string) $request->query('p'))->first() : null;
         $payment = $payment && $payment->provider === 'hyperpay' && $payment->status === 'initiated' && $payment->checkout_id ? $payment : null;
+
+        return $this->payView($order, $payment);
+    }
+
+    /** رابط الدفع الموحّد /pay/{token} (TAS-2822): البطاقة تفتح نموذجها مباشرة، وتابي وتمارا زر المتابعة إلى المزود */
+    public function link(Request $request, string $token): View|RedirectResponse
+    {
+        $p = StorePayments::byLink($token) ?? abort(404);
+        $order = $p->order;
+        if ($order->status !== 'pending_payment' || $p->status !== 'initiated') {
+            return redirect(StoreDomain::route('store.track', $order->public_token));
+        }
+        if ($p->provider === 'hyperpay') {
+            try {
+                $p = $this->payments->checkout($p, $request->ip());
+            } catch (PaymentLinkException $e) {
+                return redirect(StoreDomain::route('store.pay', $order->public_token))->with('error', $e->getMessage());
+            }
+        } elseif ($p->link_expires_at?->isPast()) {
+            return redirect(StoreDomain::route('store.pay', $order->public_token))->with('error', __('انتهت صلاحية رابط الدفع.'));
+        }
+
+        return $this->payView($order, $p);
+    }
+
+    /** متابعة رابط تابي أو تمارا إلى صفحة المزود */
+    public function linkStart(Request $request, string $token): RedirectResponse
+    {
+        $p = StorePayments::byLink($token) ?? abort(404);
+        try {
+            $p = $this->payments->checkout($p, $request->ip());
+        } catch (PaymentLinkException $e) {
+            return redirect(StoreDomain::route('store.pay', $p->order->public_token))->with('error', $e->getMessage());
+        }
+
+        return $p->redirect_url ? redirect()->away($p->redirect_url) : redirect(StoreDomain::route('store.link', $token));
+    }
+
+    /** الرجوع من نموذج البطاقة على رابط الدفع: النتيجة من الخادم */
+    public function linkResult(string $token): RedirectResponse
+    {
+        $p = StorePayments::byLink($token) ?? abort(404);
+
+        return $this->finish($p->order, $this->payments->verify($p));
+    }
+
+    private function payView(OnlineOrder $order, ?OnlinePayment $payment): View
+    {
+        $store = $order->store;
         $gateway = $this->payments->gateway($store);
+        $card = $payment && $payment->provider === 'hyperpay';
 
         return view('store.pay', [
             'order' => $order, 'store' => $store, 'est' => $store->establishment, 'customer' => StoreCustomers::current($order->establishment_id),
             'cur' => Currency::symbol($store->establishment->currency),
-            'methods' => $this->payments->methods($store), 'brands' => in_array('card', $this->payments->methods($store), true) ? $this->payments->cardBrands($store) : [],
-            'payment' => $payment, 'widget' => $payment ? $gateway->widgetUrl($payment->checkout_id) : null,
-            'widgetBrands' => $payment ? HyperPay::BRANDS[$payment->method] ?? 'VISA MASTER' : null,
+            'methods' => $this->payments->methods($store), 'tree' => $this->payments->methodTree($store),
+            'brands' => in_array('card', $this->payments->methods($store), true) ? $this->payments->cardBrands($store) : [],
+            'payment' => $payment, 'widget' => $card ? $gateway->widgetUrl($payment->checkout_id) : null,
+            'widgetBrands' => $card ? HyperPay::BRANDS[$payment->method] ?? 'VISA MASTER' : null,
+            'resultUrl' => $card ? ($payment->link_token ? StoreDomain::route('store.link.result', $payment->link_token) : StoreDomain::route('store.pay.result', [$order->public_token, $payment->public_id])) : null,
             'simulator' => $gateway->mode() === 'simulator', 'live' => $gateway->isLive(),
-            'expiresAt' => $order->created_at->copy()->addMinutes(StorePayments::EXPIRE_MINUTES),
+            'expiresAt' => $payment?->link_expires_at && ! $payment->checkout_id ? $payment->link_expires_at : $order->created_at->copy()->addMinutes(StorePayments::EXPIRE_MINUTES),
         ]);
     }
 
@@ -64,7 +116,7 @@ class StorePaymentController extends Controller
             return redirect(StoreDomain::route('store.pay', $token))->with('error', __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.'));
         }
 
-        return $p->provider === 'hyperpay' ? redirect(StoreDomain::route('store.pay', [$token, 'p' => $p->public_id])) : redirect()->away($p->redirect_url);
+        return $p->provider === 'hyperpay' ? redirect(StoreDomain::route('store.link', $p->link_token)) : redirect()->away($p->redirect_url);
     }
 
     /** الرجوع من نموذج البطاقة (shopperResultUrl): النتيجة من الخادم لا من رابط المتصفح */

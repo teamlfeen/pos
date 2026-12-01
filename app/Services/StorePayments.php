@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Payments\Bnpl;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
+use App\Payments\PaymentLinkException;
 use App\Support\Addons;
 use App\Support\StoreDomain;
 use Illuminate\Support\Carbon;
@@ -34,6 +35,9 @@ class StorePayments
 
     /** الطلب المتروك بلا دفع يُغلق بعد هذه المدة (صفحة HyperPay تنتهي بعد 30 دقيقة) */
     public const EXPIRE_MINUTES = 40;
+
+    /** صلاحية رابط الدفع /pay/{token} كما في إقامتك */
+    public const LINK_MINUTES = 30;
 
     public const DEFAULTS = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1.0, 'bnpl_fee_percent' => 7.0, 'hold_days' => 3, 'payout_weekday' => 0];
 
@@ -96,11 +100,46 @@ class StorePayments
     }
 
     /**
-     * يبدأ دفعة للطلب: البطاقات تهيّئ صفحة HyperPay بوسيلتها، وتابي وتمارا تنشئ جلسة ويُحوَّل العميل إلى رابطها.
+     * طرق الدفع للعميل شجرةً كما في إقامتك: البطاقة البنكية ← مدى / فيزا وماستركارد / Apple Pay، و«ادفع لاحقًا» ← تابي / تمارا.
+     * الأب المعطّل يخفي أبناءه، والمجموعة بلا أبناء لا تظهر.
+     *
+     * @return list<array{key:string, label:string, children:list<array{method:string, brand:?string, label:string}>}>
+     */
+    public function methodTree(OnlineStore $store): array
+    {
+        $on = $this->methods($store);
+        $tree = [
+            ['key' => 'bank_card', 'label' => __('البطاقة البنكية'), 'children' => in_array('card', $on, true)
+                ? array_map(fn ($b) => ['method' => 'card', 'brand' => $b, 'label' => $b === 'applepay' ? 'Apple Pay' : __(OnlinePayment::METHODS[$b])], $this->cardBrands($store)) : []],
+            ['key' => 'pay_later', 'label' => __('ادفع لاحقًا'), 'children' => array_values(array_map(fn ($m) => ['method' => $m, 'brand' => null, 'label' => __(self::METHODS[$m][0])],
+                array_filter(['tabby', 'tamara'], fn ($m) => in_array($m, $on, true))))],
+        ];
+
+        return array_values(array_filter($tree, fn ($g) => $g['children'] !== []));
+    }
+
+    /**
+     * يبدأ دفعة للطلب: رابط دفع بطريقته ثم جلسة المزود (البطاقات تهيّئ صفحة HyperPay، وتابي وتمارا رابط التحويل).
      *
      * @throws GatewayException|ValidationException
      */
     public function start(OnlineOrder $order, string $method, ?string $brand = null, ?string $ip = null): OnlinePayment
+    {
+        $payment = $this->createLink($order, $method, $brand);
+        try {
+            return $this->checkout($payment, $ip);
+        } catch (PaymentLinkException $e) {
+            throw $e->errorCode === 'GATEWAY_ERROR' ? new GatewayException($e->getMessage()) : ValidationException::withMessages(['payment' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * رابط دفع موحّد للطلب (/pay/{token}، صلاحيته 30 دقيقة) بطريقة واحدة مقفلة عليه، كما في إقامتك.
+     * رابط واحد مفتوح لكل طلب: الجديد يُنهي الأقدم، ويُرفض ما دام دفعٌ سابق قيد التأكيد لدى المزود.
+     *
+     * @throws ValidationException
+     */
+    public function createLink(OnlineOrder $order, string $method, ?string $brand = null): OnlinePayment
     {
         $store = $order->store;
         if ($order->status !== 'pending_payment') {
@@ -112,14 +151,59 @@ class StorePayments
         if ($method === 'card') {
             $brand = in_array($brand, $this->cardBrands($store), true) ? $brand : ($this->cardBrands($store)[0] ?? 'card');
         }
+        if (OnlinePayment::where('online_order_id', $order->id)->where('status', 'pending')->exists()) {
+            throw ValidationException::withMessages(['payment' => __('دفعة سابقة لهذا الطلب قيد التأكيد. انتظر نتيجتها قبل محاولة أخرى.')]);
+        }
         $s = self::setting($store, $method);
-        $payment = OnlinePayment::create([
-            'establishment_id' => $order->establishment_id, 'purpose' => 'store_order', 'online_order_id' => $order->id,
-            'provider' => $method === 'card' ? 'hyperpay' : $method, 'mode' => ($s['mode'] ?? 'platform') === 'own' ? 'own' : 'platform',
-            'method' => $method === 'card' ? $brand : $method, 'amount' => $order->total, 'currency' => config('hyperpay.currency'),
-            'merchant_reference' => 'SBS'.now()->format('ymd').strtoupper(Str::random(10)), 'source' => 'store',
-        ]);
-        $order->update(['payment_method' => $method, 'online_payment_id' => $payment->id]);
+
+        return DB::transaction(function () use ($order, $method, $brand, $s) {
+            OnlinePayment::where('online_order_id', $order->id)->where('status', 'initiated')->where('link_expires_at', '>', now())->update(['link_expires_at' => now()]);
+            $payment = OnlinePayment::create([
+                'establishment_id' => $order->establishment_id, 'purpose' => 'store_order', 'online_order_id' => $order->id,
+                'provider' => $method === 'card' ? 'hyperpay' : $method, 'mode' => ($s['mode'] ?? 'platform') === 'own' ? 'own' : 'platform',
+                'method' => $method === 'card' ? $brand : $method, 'amount' => $order->total, 'currency' => config('hyperpay.currency'),
+                'merchant_reference' => 'SBS'.now()->format('ymd').strtoupper(Str::random(10)), 'source' => 'store', 'status' => 'initiated',
+                'link_token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), 'link_expires_at' => now()->addMinutes(self::LINK_MINUTES),
+            ]);
+            $order->update(['payment_method' => $method, 'online_payment_id' => $payment->id]);
+
+            return $payment;
+        });
+    }
+
+    /**
+     * يفتح جلسة المزود لرابط الدفع. يُعاد الفحص في كل استدعاء (الصلاحية، والحالة، والطلب، والطريقة، والمبلغ)،
+     * والاستدعاء المكرر يعيد الجلسة نفسها.
+     *
+     * @throws PaymentLinkException
+     */
+    public function checkout(OnlinePayment $payment, ?string $ip = null): OnlinePayment
+    {
+        $order = $payment->order;
+        $store = $order?->store;
+        if ($payment->link_expires_at && $payment->link_expires_at->isPast()) {
+            throw new PaymentLinkException('TOKEN_EXPIRED', __('انتهت صلاحية رابط الدفع.'), 410);
+        }
+        if ($payment->status !== 'initiated') {
+            throw new PaymentLinkException('ALREADY_PROCESSED', __('عولج هذا الدفع من قبل.'));
+        }
+        if (! $order || $order->status !== 'pending_payment') {
+            throw new PaymentLinkException('ORDER_INVALID', __('هذا الطلب لا ينتظر الدفع.'));
+        }
+        $method = $payment->provider === 'hyperpay' ? 'card' : $payment->provider;
+        if (! in_array($method, $this->methods($store), true) || ($method === 'card' && ! in_array($payment->method, $this->cardBrands($store), true))) {
+            throw $payment->method === 'applepay'
+                ? new PaymentLinkException('APPLE_PAY_NOT_AVAILABLE', __('Apple Pay غير متاح الآن في هذا المتجر.'))
+                : new PaymentLinkException('METHOD_DISABLED', __('طريقة الدفع غير متاحة الآن.'));
+        }
+        if (abs((float) $payment->amount - (float) $order->total) > 0.005) {
+            $payment->update(['link_expires_at' => now()]);
+
+            throw new PaymentLinkException('AMOUNT_CHANGED', __('تغيّر مبلغ الطلب. افتح الدفع من جديد.'));
+        }
+        if ($payment->checkout_id || $payment->redirect_url) {
+            return $payment;
+        }
 
         try {
             if ($method === 'card') {
@@ -131,12 +215,71 @@ class StorePayments
             }
         } catch (\Throwable $e) {
             report($e);
+            Log::warning('Store payment link: checkout failed', ['payment' => $payment->id, 'link' => self::fingerprint($payment->link_token)]);
             $payment->update(['status' => 'failed', 'result_code' => Str::limit((string) ($e instanceof GatewayException ? $e->resultCode : 'ERROR'), 20, ''), 'result_message' => Str::limit($e->getMessage(), 250)]);
 
-            throw $e instanceof GatewayException ? $e : new GatewayException($e->getMessage());
+            throw new PaymentLinkException('GATEWAY_ERROR', __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.'), 502);
         }
 
         return $payment;
+    }
+
+    /** دفعة رابط /pay/{token} لطلب متجر، أو null */
+    public static function byLink(string $token): ?OnlinePayment
+    {
+        return OnlinePayment::with('order.store.establishment')->where('purpose', 'store_order')->where('link_token', $token)->first();
+    }
+
+    /** بصمة الرمز للسجل بدل الرمز نفسه (أول 8 من SHA-256) */
+    public static function fingerprint(?string $token): ?string
+    {
+        return $token ? substr(hash('sha256', $token), 0, 8) : null;
+    }
+
+    /**
+     * حالة الرابط للعرض كما في إقامتك: Pending | CheckoutCreated | Expired | Processing | Paid | Failed.
+     * انتهاء الصلاحية للعرض فقط؛ جلسة فُتحت قبل الانتهاء تبقى تحت المتابعة.
+     */
+    public static function linkStatus(OnlinePayment $p): string
+    {
+        return match ($p->status) {
+            'paid' => 'Paid',
+            'pending' => 'Processing',
+            'failed' => 'Failed',
+            'expired' => 'Expired',
+            default => $p->link_expires_at?->isPast() ? 'Expired' : ($p->checkout_id || $p->redirect_url ? 'CheckoutCreated' : 'Pending'),
+        };
+    }
+
+    /** تفاصيل الرابط (GET api/payments/link/{token}): للقراءة فقط ولا تفتح جلسة لدى المزود */
+    public function linkDetails(OnlinePayment $p): array
+    {
+        $order = $p->order;
+        $store = $order->store;
+        $status = self::linkStatus($p);
+        $reason = match (true) {
+            in_array($status, ['Paid', 'Processing', 'Failed'], true) => 'ALREADY_PROCESSED',
+            $status === 'Expired' => 'TOKEN_EXPIRED',
+            $order->status !== 'pending_payment' => 'ORDER_INVALID',
+            abs((float) $p->amount - (float) $order->total) > 0.005 => 'AMOUNT_CHANGED',
+            ! in_array($p->provider === 'hyperpay' ? 'card' : $p->provider, $this->methods($store), true)
+                || ($p->provider === 'hyperpay' && ! in_array($p->method, $this->cardBrands($store), true)) => $p->method === 'applepay' ? 'APPLE_PAY_NOT_AVAILABLE' : 'METHOD_DISABLED',
+            default => null,
+        };
+        $messages = ['ALREADY_PROCESSED' => __('عولج هذا الدفع من قبل.'), 'TOKEN_EXPIRED' => __('انتهت صلاحية رابط الدفع.'), 'ORDER_INVALID' => __('هذا الطلب لا ينتظر الدفع.'),
+            'AMOUNT_CHANGED' => __('تغيّر مبلغ الطلب. افتح الدفع من جديد.'), 'APPLE_PAY_NOT_AVAILABLE' => __('Apple Pay غير متاح الآن في هذا المتجر.'), 'METHOD_DISABLED' => __('طريقة الدفع غير متاحة الآن.')];
+        $applePay = $p->method === 'applepay' ? [
+            'brand' => 'APPLEPAY', 'entityId' => $p->entity_id, 'version' => 3, 'displayName' => $store->title(), 'countryCode' => 'SA', 'currencyCode' => $p->currency,
+            'supportedNetworks' => ['mada', 'masterCard', 'visa'], 'merchantCapabilities' => ['supports3DS'], 'checkAvailability' => 'canMakePayments',
+        ] : null;
+
+        return [
+            'orderNumber' => $order->number, 'storeName' => $store->title(), 'amount' => round((float) $p->amount, 2), 'currencyCode' => $p->currency,
+            'method' => $p->method, 'methodLabel' => $p->method === 'applepay' ? 'Apple Pay' : __(OnlinePayment::METHODS[$p->method] ?? self::METHODS[$p->method][0] ?? $p->method), 'provider' => match ($p->provider) { 'hyperpay' => 'HyperPay', 'tabby' => 'Tabby', 'tamara' => 'Tamara', default => $p->provider },
+            'hyperPayBrands' => $p->provider === 'hyperpay' ? (HyperPay::BRANDS[$p->method] ?? 'VISA MASTER') : null,
+            'status' => $status, 'canPay' => $reason === null, 'expiresAtUtc' => $p->link_expires_at?->utc()->toIso8601ZuluString(),
+            'requiredPayerFields' => [], 'applePay' => $applePay, 'unavailableReasonCode' => $reason, 'unavailableReason' => $reason ? $messages[$reason] : null,
+        ];
     }
 
     /** نتيجة البطاقة من الخادم (صفحة الرجوع أو المتابعة)، كما في دفع الاشتراك */
@@ -367,7 +510,8 @@ class StorePayments
                 $n++;
                 foreach (OnlinePayment::where('online_order_id', $order->id)->whereIn('status', ['initiated', 'pending'])->get() as $p) {
                     $p = $this->verify($p);
-                    if (! $p->isFinal()) {
+                    // «قيد التأكيد» لدى المزود تبقى تحت المتابعة حتى 48 ساعة (sweep أدناه)
+                    if ($p->status === 'initiated') {
                         $p->update(['status' => 'expired']);
                     }
                 }
@@ -379,6 +523,24 @@ class StorePayments
                     }
                 });
             });
+
+        return $n + $this->sweep();
+    }
+
+    /**
+     * مطابقة دورية لدفعات البطاقات احتياطًا مع الـ webhook، كما في إقامتك: أقدم من 10 دقائق وأحدث من 48 ساعة.
+     * ما بقي قيد التأكيد بعد 48 ساعة يُغلق منتهيًا.
+     */
+    public function sweep(): int
+    {
+        $n = 0;
+        OnlinePayment::where('purpose', 'store_order')->where('provider', 'hyperpay')->whereIn('status', ['initiated', 'pending'])->whereNotNull('checkout_id')
+            ->whereBetween('created_at', [now()->subHours(48), now()->subMinutes(10)])->orderBy('id')->limit(200)
+            ->each(function (OnlinePayment $p) use (&$n) {
+                $n++;
+                $this->verify($p);
+            });
+        OnlinePayment::where('purpose', 'store_order')->where('status', 'pending')->where('created_at', '<', now()->subHours(48))->update(['status' => 'expired']);
 
         return $n;
     }

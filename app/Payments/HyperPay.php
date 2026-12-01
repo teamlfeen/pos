@@ -68,7 +68,7 @@ class HyperPay
             return array_keys(self::BRANDS);
         }
 
-        return array_values(array_filter(array_keys(self::BRANDS), fn ($m) => filled($this->cfg('entities.'.$m))));
+        return array_values(array_filter(array_keys(self::BRANDS), fn ($m) => filled($this->entityFor($m))));
     }
 
     /** تحفظ البطاقة للخصم المتكرر (Apple Pay لا يعطي رمزًا صالحًا للتجديد هنا) */
@@ -77,9 +77,15 @@ class HyperPay
         return in_array($method, ['mada', 'card'], true);
     }
 
+    /** Entity الوسيلة، وفيزا وماستركارد تستخدم Entity العام (default، نموذج متعدد العلامات) إن لم يكن لها خاص، كما في إقامتك */
+    private function entityFor(string $method): ?string
+    {
+        return $this->cfg('entities.'.$method) ?: ($method === 'card' ? $this->cfg('entities.default') : null);
+    }
+
     public function entity(string $method, bool $recurring = false): string
     {
-        $id = ($recurring ? $this->cfg('recurring_entities.'.$method) : null) ?: $this->cfg('entities.'.$method);
+        $id = ($recurring ? $this->cfg('recurring_entities.'.$method) : null) ?: $this->entityFor($method);
         if (! $id && $this->mode() === 'simulator') {
             $id = 'sim-'.$method;
         }

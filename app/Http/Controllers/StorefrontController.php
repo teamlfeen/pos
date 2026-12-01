@@ -606,7 +606,7 @@ class StorefrontController extends Controller
         // الدفع الإلكتروني (TAS-2771): تابي وتمارا إلى صفحتهما مباشرة، والبطاقة إلى نموذجها، والفشل إلى صفحة الدفع لاختيار طريقة أخرى
         try {
             $p = app(StorePayments::class)->start($order, $order->payment_method, $brand, $request->ip());
-            $url = $p->provider === 'hyperpay' ? StoreDomain::route('store.pay', [$order->public_token, 'p' => $p->public_id]) : $p->redirect_url;
+            $url = $p->provider === 'hyperpay' ? StoreDomain::route('store.link', $p->link_token) : $p->redirect_url;
         } catch (\Throwable $e) {
             report($e);
             session()->flash('error', __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.'));

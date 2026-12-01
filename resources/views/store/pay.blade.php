@@ -1,8 +1,10 @@
-{{-- صفحة دفع طلب المتجر (TAS-2771): البطاقات البنكية (نموذج البوابة الآمن داخل الصفحة) أو التقسيط بتابي أو تمارا --}}
+{{-- صفحة دفع طلب المتجر (TAS-2771): البطاقات البنكية (نموذج البوابة الآمن داخل الصفحة) أو التقسيط بتابي أو تمارا.
+     الطرق شجرة كما في إقامتك (TAS-2822)، والدفعة المختارة تُفتح على رابطها الموحّد /pay/{token} --}}
 @php
     use App\Support\StoreDomain;
     $f = fn ($v) => number_format((float) $v, 2);
     $brandIcons = ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']];
+    $installments = ['tabby' => 4, 'tamara' => 3];
     $brandNames = ['mada' => __('مدى'), 'card' => __('فيزا وماستركارد'), 'applepay' => 'Apple Pay'];
     $mins = max(1, (int) ceil(now()->diffInSeconds($expiresAt, false) / 60));
 @endphp
@@ -37,7 +39,7 @@
             <div class="text-end text-xs text-slate-500" data-expires>{{ __('أكمل الدفع خلال :n دقيقة', ['n' => $mins]) }}<span class="mt-0.5 block">{{ __('لا يصل طلبك إلى المتجر قبل الدفع.') }}</span></div>
         </div>
 
-        @if ($payment)
+        @if ($payment && $payment->provider === 'hyperpay')
             {{-- نموذج البطاقة --}}
             <section class="card" data-card-form>
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -72,32 +74,44 @@
                 </script>
                 <script src="{{ $widget }}" @if ($payment->integrity) integrity="{{ $payment->integrity }}" crossorigin="anonymous" @endif></script>
                 <p data-loading class="py-8 text-center text-sm text-slate-500">{{ __('جارٍ تحميل نموذج الدفع…') }}</p>
-                <form action="{{ StoreDomain::route('store.pay.result', [$order->public_token, $payment->public_id]) }}" class="paymentWidgets" data-brands="{{ $widgetBrands }}"></form>
+                <form action="{{ $resultUrl }}" class="paymentWidgets" data-brands="{{ $widgetBrands }}"></form>
                 <p class="mt-4 text-xs text-slate-500">{{ __('تُدخل بيانات البطاقة في نموذج الدفع الآمن مباشرة، ولا تصل إلى المتجر ولا تُحفظ.') }}</p>
+            </section>
+            @if (count($methods) > 1)<a href="{{ StoreDomain::route('store.pay', $order->public_token) }}" class="btn btn-ghost w-full border border-slate-300 dark:border-slate-700">{{ __('طريقة دفع أخرى') }}</a>@endif
+        @elseif ($payment)
+            {{-- رابط تابي أو تمارا: متابعة إلى صفحة المزود --}}
+            <section class="card space-y-3" data-bnpl-link>
+                <div class="flex items-center gap-3"><span class="flex-1 font-bold">{{ __('قسّمها على :n دفعات', ['n' => $installments[$payment->method] ?? 4]) }}</span>@include('store.pay-icons', ['only' => [$payment->method]])</div>
+                <p class="text-sm text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} · <span class="whitespace-nowrap">{{ __('كل دفعة') }} <bdi class="tabular-nums">{{ $f($payment->amount / ($installments[$payment->method] ?? 4)) }}</bdi> {{ $cur }}</span></p>
+                <form method="POST" action="{{ StoreDomain::route('store.link.start', $payment->link_token) }}">@csrf
+                    <button class="btn btn-primary w-full">{{ __('المتابعة إلى :name', ['name' => __(\App\Services\StorePayments::METHODS[$payment->method][0])]) }}</button>
+                </form>
             </section>
             @if (count($methods) > 1)<a href="{{ StoreDomain::route('store.pay', $order->public_token) }}" class="btn btn-ghost w-full border border-slate-300 dark:border-slate-700">{{ __('طريقة دفع أخرى') }}</a>@endif
         @else
             <section class="card" data-pay-methods>
                 <h1 class="mb-3 font-bold">{{ __('اختر طريقة الدفع') }}</h1>
-                @if (! $methods)
+                @if (! $tree)
                     <p class="text-sm text-slate-500">{{ __('الدفع الإلكتروني غير متاح الآن في هذا المتجر.') }}</p>
                 @endif
-                <div class="grid gap-2">
-                    @if (in_array('card', $methods, true))
-                        @foreach ($brands as $b)
-                            <form method="POST" action="{{ StoreDomain::route('store.pay.start', $order->public_token) }}">@csrf
-                                <input type="hidden" name="method" value="card"><input type="hidden" name="brand" value="{{ $b }}">
-                                <button class="flex w-full items-center gap-3 rounded-xl border border-slate-300 p-3 text-start text-sm hover:border-slate-900 dark:border-slate-700 dark:hover:border-white" data-pay="{{ $b }}"><span class="flex-1"><b>{{ $brandNames[$b] }}</b><span class="block text-xs text-slate-500">{{ __('البطاقات البنكية') }}</span></span>@include('store.pay-icons', ['only' => $brandIcons[$b]])</button>
-                            </form>
-                        @endforeach
-                    @endif
-                    @foreach (['tabby' => 4, 'tamara' => 3] as $bnpl => $n)
-                        @if (in_array($bnpl, $methods, true))
-                            <form method="POST" action="{{ StoreDomain::route('store.pay.start', $order->public_token) }}">@csrf
-                                <input type="hidden" name="method" value="{{ $bnpl }}">
-                                <button class="flex w-full items-center gap-3 rounded-xl border border-slate-300 p-3 text-start text-sm hover:border-slate-900 dark:border-slate-700 dark:hover:border-white" data-pay="{{ $bnpl }}"><span class="flex-1"><b>{{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} · {{ __('الدفعة') }} <bdi class="tabular-nums">{{ $f($order->total / $n) }}</bdi> {{ $cur }}</span></span>@include('store.pay-icons', ['only' => [$bnpl]])</button>
-                            </form>
-                        @endif
+                <div class="space-y-4">
+                    @foreach ($tree as $group)
+                        <div data-pay-group="{{ $group['key'] }}">
+                            <h2 class="mb-2 text-xs font-semibold text-slate-500">{{ $group['label'] }}</h2>
+                            <div class="grid gap-2">
+                                @foreach ($group['children'] as $c)
+                                    <form method="POST" action="{{ StoreDomain::route('store.pay.start', $order->public_token) }}">@csrf
+                                        <input type="hidden" name="method" value="{{ $c['method'] }}">@if ($c['brand'])<input type="hidden" name="brand" value="{{ $c['brand'] }}">@endif
+                                        @if ($c['brand'])
+                                            <button class="flex w-full items-center gap-3 rounded-xl border border-slate-300 p-3 text-start text-sm hover:border-slate-900 dark:border-slate-700 dark:hover:border-white" data-pay="{{ $c['brand'] }}"><b class="flex-1">{{ $c['label'] }}</b>@include('store.pay-icons', ['only' => $brandIcons[$c['brand']]])</button>
+                                        @else
+                                            @php($n = $installments[$c['method']])
+                                            <button class="flex w-full items-center gap-3 rounded-xl border border-slate-300 p-3 text-start text-sm hover:border-slate-900 dark:border-slate-700 dark:hover:border-white" data-pay="{{ $c['method'] }}"><span class="flex-1"><b>{{ $c['label'] }} — {{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} · <span class="whitespace-nowrap">{{ __('كل دفعة') }} <bdi class="tabular-nums">{{ $f($order->total / $n) }}</bdi> {{ $cur }}</span></span></span>@include('store.pay-icons', ['only' => [$c['method']]])</button>
+                                        @endif
+                                    </form>
+                                @endforeach
+                            </div>
+                        </div>
                     @endforeach
                 </div>
             </section>

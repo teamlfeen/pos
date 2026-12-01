@@ -189,7 +189,7 @@ Schedule::command('billing:renew')->hourly()->withoutOverlapping();
 Artisan::command('store-payments:reconcile', function (\App\Services\StorePayments $payments) {
     $this->info('الطلبات المتابعة: '.$payments->reconcile());
 })->purpose('متابعة دفعات طلبات المتجر الإلكتروني');
-Schedule::command('store-payments:reconcile')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('store-payments:reconcile')->everyTwoMinutes()->withoutOverlapping();
 Artisan::command('store-payouts:prepare {--force : بلا انتظار يوم التسوية}', function (\App\Services\StorePayments $payments) {
     if (! $this->option('force') && ! \App\Services\StorePayments::payoutDay()) {
         return $this->line('ليس يوم التسوية.');
