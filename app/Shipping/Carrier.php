@@ -111,6 +111,6 @@ abstract class Carrier
     /** الدفع عند الاستلام: الشركة تحصّل قيمة الطلب ما لم يُدفع إلكترونيًا */
     protected function cod(OnlineOrder $order): float
     {
-        return $order->paid_online ? 0.0 : (float) $order->total;
+        return $order->dueOnDelivery(); // بعد العربون الإلكتروني: الباقي (TAS-2878)
     }
 }

@@ -34,7 +34,8 @@
         <div class="card flex items-center justify-between gap-3">
             <div>
                 <div class="text-xs text-slate-500">{{ __('طلب :number', ['number' => '']) }}<bdi dir="ltr" class="tabular-nums">{{ $order->number }}</bdi></div>
-                <div class="mt-0.5 text-2xl font-extrabold tabular-nums">{{ $f($order->total) }} <span class="text-sm font-normal text-slate-500">{{ $cur }}</span></div>
+                <div class="mt-0.5 text-2xl font-extrabold tabular-nums">{{ $f($order->payNow()) }} <span class="text-sm font-normal text-slate-500">{{ $cur }}</span></div>
+                @if ($order->pay_amount !== null)<div class="mt-0.5 text-xs text-slate-500" data-deposit-note>{{ __('عربون الطلب المسبق، والباقي :amount عند الاستلام.', ['amount' => $f((float) $order->total - $order->payNow()).' '.$cur]) }}</div>@endif
             </div>
             <div class="text-end text-xs text-slate-500" data-expires>{{ __('أكمل الدفع خلال :n دقيقة', ['n' => $mins]) }}<span class="mt-0.5 block">{{ __('لا يصل طلبك إلى المتجر قبل الدفع.') }}</span></div>
         </div>
@@ -106,7 +107,7 @@
                                             <button class="flex w-full items-center gap-3 rounded-xl border border-slate-300 p-3 text-start text-sm hover:border-slate-900 dark:border-slate-700 dark:hover:border-white" data-pay="{{ $c['brand'] }}"><b class="flex-1">{{ $c['label'] }}</b>@include('store.pay-icons', ['only' => $brandIcons[$c['brand']]])</button>
                                         @else
                                             @php($n = $installments[$c['method']])
-                                            <button class="flex w-full items-center gap-3 rounded-xl border border-slate-300 p-3 text-start text-sm hover:border-slate-900 dark:border-slate-700 dark:hover:border-white" data-pay="{{ $c['method'] }}"><span class="flex-1"><b>{{ $c['label'] }} — {{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} · <span class="whitespace-nowrap">{{ __('كل دفعة') }} <bdi class="tabular-nums">{{ $f($order->total / $n) }}</bdi> {{ $cur }}</span></span></span>@include('store.pay-icons', ['only' => [$c['method']]])</button>
+                                            <button class="flex w-full items-center gap-3 rounded-xl border border-slate-300 p-3 text-start text-sm hover:border-slate-900 dark:border-slate-700 dark:hover:border-white" data-pay="{{ $c['method'] }}"><span class="flex-1"><b>{{ $c['label'] }} — {{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} · <span class="whitespace-nowrap">{{ __('كل دفعة') }} <bdi class="tabular-nums">{{ $f($order->payNow() / $n) }}</bdi> {{ $cur }}</span></span></span>@include('store.pay-icons', ['only' => [$c['method']]])</button>
                                         @endif
                                     </form>
                                 @endforeach

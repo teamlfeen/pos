@@ -133,6 +133,8 @@
                 @else
                     <div id="stockMsg" class="text-sm font-medium"></div>
                 @endif
+                {{-- الشراء المسبق (TAS-2878): موعد الوصول وطريقة الدفع --}}
+                <div id="preBox" class="mt-3 hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" data-preorder></div>
             </div>
             @include('store.buy-bar')
             @if ($head->store_gift)
@@ -298,13 +300,13 @@
     chip.querySelector('[data-stars-clear]').addEventListener('click', () => setStars(stars));
 })();
 (() => {
-    const V = {{ Illuminate\Support\Js::from($variants->map(fn ($v) => ['id' => $v['id'], 'pid' => $v['pid'], 'price' => $v['price'], 'offer' => $v['offer'], 'stock' => $v['stock'], 'vals' => (object) $v['vals'], 'label' => $v['variant'] ?: $v['name']])) }};
+    const V = {{ Illuminate\Support\Js::from($variants->map(fn ($v) => ['id' => $v['id'], 'pid' => $v['pid'], 'price' => $v['price'], 'offer' => $v['offer'], 'stock' => $v['stock'], 'pre' => $v['pre'] ?? null, 'vals' => (object) $v['vals'], 'label' => $v['variant'] ?: $v['name']])) }};
     const IMG = {{ Illuminate\Support\Js::from($images) }}, BR = {{ Illuminate\Support\Js::from($branches) }};
     const PAY = {{ Illuminate\Support\Js::from(\App\Support\StoreDomain::route('store.checkout', $store->slug)) }}, GROUPS = {{ Illuminate\Support\Js::from($groups) }}, SLUG = @json($store->slug);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
     let cur = V.find(v => v.id === {{ $sel['id'] }}) || V[0], imgAt = 0;
-    const ADD_HTML = $('addBtn').innerHTML, STOCK = @json($pdp['stock']);
+    const ADD_HTML = $('addBtn').innerHTML, ADD_ARIA = $('addBtn').getAttribute('aria-label'), STOCK = @json($pdp['stock']);
 
     function images() {
         const list = IMG[cur.id] || [];
@@ -358,7 +360,15 @@
         $('price').textContent = money(price);
         $('was').textContent = money(cur.price + plus()); $('was').classList.toggle('hidden', !cur.offer); $('offerBadge').classList.toggle('hidden', !cur.offer);
         $('offerName').textContent = cur.offer?.name || ''; $('offerName').classList.toggle('hidden', !cur.offer);
-        if ($('stockMsg')) $('stockMsg').textContent = out ? __('نفدت الكمية') : !STOCK ? '' : cur.stock === null ? __('متوفر') : cur.stock === 1 ? __('آخر قطعة') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
+        const pre = cur.pre;
+        if ($('stockMsg')) $('stockMsg').textContent = pre ? (out ? __('اكتملت الطلبات المسبقة') : cur.stock !== null && cur.stock <= 10 ? __('بقي :n للطلب المسبق').replace(':n', cur.stock) : '') : out ? __('نفدت الكمية') : !STOCK ? '' : cur.stock === null ? __('متوفر') : cur.stock === 1 ? __('آخر قطعة') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
+        $('preBox').classList.toggle('hidden', !pre);
+        if (pre) {
+            const pay = {full: __('تدفع قيمته كاملة عند الطلب.'), deposit: __('تدفع عربونًا :pct٪ عند الطلب، والباقي عند الاستلام.').replace(':pct', pre.pct), later: __('تدفع عند الاستلام.')}[pre.pay];
+            $('preBox').innerHTML = `<div class="font-bold">${esc(__('طلب مسبق'))}</div><div class="mt-1 text-slate-600 dark:text-slate-300">${pre.eta_label ? esc(__('الوصول المتوقع :date، ونجهّز طلبك فور وصوله.').replace(':date', pre.eta_label)) : esc(__('نجهّز طلبك فور وصول المنتج.'))} ${esc(pay)}</div>`;
+        }
+        $('buyBar').classList.toggle('bb-pre', !!pre);
+        $('pickupRow')?.classList.toggle('hidden', !!pre); // توفر الفروع لا يعني شيئًا لمنتج لم يصل
         if ($('stockMsg')) $('stockMsg').className = 'text-sm font-medium ' + (out ? 'text-rose-600' : cur.stock !== null && cur.stock <= 5 ? 'text-amber-600' : 'text-emerald-700 dark:text-emerald-400');
         // النافد: زر «نبّهني عند التوفر» للخيار المختار بدل الإضافة (TAS-2781)
         if ($('buyBtn')) $('buyBtn').disabled = out;
@@ -366,7 +376,10 @@
         $('buyBar').classList.toggle('bb-out', out);
         // النافد: «أضف» يصير «نبّهني عند التوفر» ويظهر حتى لو أخفاه التاجر من الشريط
         if (out) $('addBtn').dataset.notify = cur.pid; else { delete $('addBtn').dataset.notify; $('addBtn').removeAttribute('aria-pressed'); $('addBtn').innerHTML = ADD_HTML; }
-        $('addBtn').classList.toggle('hidden', !out && $('addBtn').hasAttribute('data-bb-off')); $('addBtn').classList.toggle('flex', out || !$('addBtn').hasAttribute('data-bb-off'));
+        // المسبق: «أضف» يصير «اطلب مسبقًا» ويظهر دائمًا، ولا «اشترِ الآن» ولا Apple Pay
+        if (pre && !out) { const l = $('addBtn').querySelector('span'); if (l) l.textContent = __('اطلب مسبقًا'); $('addBtn').setAttribute('aria-label', __('اطلب مسبقًا')); } else if (!out) { if (ADD_ARIA) $('addBtn').setAttribute('aria-label', ADD_ARIA); else $('addBtn').removeAttribute('aria-label'); }
+        const showAdd = out || !!pre || !$('addBtn').hasAttribute('data-bb-off');
+        $('addBtn').classList.toggle('hidden', !showAdd); $('addBtn').classList.toggle('flex', showAdd);
         Notify.paint();
         document.querySelectorAll('[data-variant]').forEach(b => b.setAttribute('aria-checked', +b.dataset.variant === cur.id ? 'true' : 'false'));
         const q = $('qty'); if (cur.stock !== null) q.max = Math.max(1, cur.stock); if (cur.stock !== null && +q.value > cur.stock) q.value = Math.max(1, cur.stock);

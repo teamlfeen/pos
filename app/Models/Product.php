@@ -53,6 +53,7 @@ class Product extends Model
             'no_discount' => 'boolean',
             'store_note' => 'boolean',
             'store_gift' => 'boolean',
+            'preorder' => 'boolean', 'preorder_eta' => 'date', 'preorder_limit' => 'float', 'preorder_deposit' => 'integer',
             'tourist_excluded' => 'boolean',
             'is_purchasable' => 'boolean',
             'branch_pricing' => 'boolean',
@@ -161,7 +162,8 @@ class Product extends Model
     {
         $index = $this->units->values()->mapWithKeys(fn ($u, $i) => [$u->id => $i]);
 
-        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'type', 'price', 'min_price', 'no_discount', 'store_note', 'store_gift', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms', 'digital_kind']) + [
+        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'type', 'price', 'min_price', 'no_discount', 'store_note', 'store_gift', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms', 'digital_kind', 'preorder', 'preorder_pay', 'preorder_deposit', 'preorder_limit']) + [
+            'preorder_eta' => $this->preorder_eta?->toDateString(),
             'digital_max_downloads' => $this->digital['max_downloads'] ?? null, 'digital_link_days' => $this->digital['link_days'] ?? null,
             'digital_low_at' => $this->digital['low_at'] ?? null, 'digital_pattern' => $this->digital['pattern'] ?? null, 'digital_instructions' => $this->digital['instructions'] ?? null,
             'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),

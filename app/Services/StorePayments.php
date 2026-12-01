@@ -162,7 +162,7 @@ class StorePayments
             $payment = OnlinePayment::create([
                 'establishment_id' => $order->establishment_id, 'purpose' => 'store_order', 'online_order_id' => $order->id,
                 'provider' => $method === 'card' ? 'hyperpay' : $method, 'mode' => ($s['mode'] ?? 'platform') === 'own' ? 'own' : 'platform',
-                'method' => $method === 'card' ? $brand : $method, 'amount' => $order->total, 'currency' => config('hyperpay.currency'),
+                'method' => $method === 'card' ? $brand : $method, 'amount' => $order->payNow(), 'currency' => config('hyperpay.currency'),
                 'merchant_reference' => 'SBS'.now()->format('ymd').strtoupper(Str::random(10)), 'source' => 'store', 'status' => 'initiated',
                 'link_token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), 'link_expires_at' => now()->addMinutes(self::LINK_MINUTES),
             ]);
@@ -197,7 +197,7 @@ class StorePayments
                 ? new PaymentLinkException('APPLE_PAY_NOT_AVAILABLE', __('Apple Pay غير متاح الآن في هذا المتجر.'))
                 : new PaymentLinkException('METHOD_DISABLED', __('طريقة الدفع غير متاحة الآن.'));
         }
-        if (abs((float) $payment->amount - (float) $order->total) > 0.005) {
+        if (abs((float) $payment->amount - $order->payNow()) > 0.005) {
             $payment->update(['link_expires_at' => now()]);
 
             throw new PaymentLinkException('AMOUNT_CHANGED', __('تغيّر مبلغ الطلب. افتح الدفع من جديد.'));
@@ -262,7 +262,7 @@ class StorePayments
             in_array($status, ['Paid', 'Processing', 'Failed'], true) => 'ALREADY_PROCESSED',
             $status === 'Expired' => 'TOKEN_EXPIRED',
             $order->status !== 'pending_payment' => 'ORDER_INVALID',
-            abs((float) $p->amount - (float) $order->total) > 0.005 => 'AMOUNT_CHANGED',
+            abs((float) $p->amount - $order->payNow()) > 0.005 => 'AMOUNT_CHANGED',
             ! in_array($p->provider === 'hyperpay' ? 'card' : $p->provider, $this->methods($store), true)
                 || ($p->provider === 'hyperpay' && ! in_array($p->method, $this->cardBrands($store), true)) => $p->method === 'applepay' ? 'APPLE_PAY_NOT_AVAILABLE' : 'METHOD_DISABLED',
             default => null,
@@ -387,7 +387,7 @@ class StorePayments
             }
             // «لم يكتمل الدفع» ثم وصلت الدفعة متأخرة: يعود الطلب جديدًا ويُراجع المخزون عند قبوله كباقي الطلبات
             LfeenPay::paid($order);
-            $order->update(['status' => 'new', 'paid_online' => true, 'online_payment_id' => $p->id, 'payment_method' => $p->provider === 'hyperpay' ? 'card' : $p->provider, 'cancelled_at' => null, 'cancel_reason' => null, 'cancelled_by' => null]);
+            $order->update(['status' => Preorders::statusAfterPayment($order), 'paid_online' => true, 'online_payment_id' => $p->id, 'payment_method' => $p->provider === 'hyperpay' ? 'card' : $p->provider, 'cancelled_at' => null, 'cancel_reason' => null, 'cancelled_by' => null]);
             // المنتجات الرقمية تُسلَّم فور تأكيد الدفع (TAS-2775)
             app(DigitalGoods::class)->deliverOrder($order);
             if ($p->mode === 'platform') {
@@ -443,7 +443,7 @@ class StorePayments
             return null;
         }
 
-        return ['method' => 'transfer', 'amount' => (float) $order->total, 'financial_account_id' => self::account($p)->id, 'reference' => Str::limit(self::label($p).' '.$p->merchant_reference, 100, '')];
+        return ['method' => 'transfer', 'amount' => $order->prepaid(), 'financial_account_id' => self::account($p)->id, 'reference' => Str::limit(self::label($p).' '.$p->merchant_reference, 100, '')];
     }
 
     /** إلغاء طلب مدفوع: يُسترد المبلغ من المزود، وتُعكس حركته في المحفظة */
@@ -665,6 +665,9 @@ class StorePayments
         $items = $order->items->map(fn ($i) => ['name' => Str::limit($i->name, 100, ''), 'sku' => (string) ($i->product?->sku ?: $i->product_id), 'quantity' => (float) $i->quantity, 'price' => round((float) $i->line_total / max(0.001, (float) $i->quantity), 2)])->all();
         if ((float) $order->delivery_fee > 0) {
             $items[] = ['name' => 'رسوم التوصيل', 'sku' => 'delivery', 'quantity' => 1.0, 'price' => round((float) $order->total - (float) $order->subtotal, 2)];
+        }
+        if ($order->pay_amount !== null) { // عربون الطلب المسبق (TAS-2878): سطر واحد بمبلغه
+            $items = [['name' => 'عربون الطلب المسبق '.$order->number, 'sku' => 'deposit', 'quantity' => 1.0, 'price' => $order->payNow()]];
         }
 
         return [

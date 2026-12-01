@@ -179,6 +179,18 @@
                 @endif
                 <p class="mt-1 text-xs text-slate-500">{{ __('يختار منها العميل في صفحة المنتج، والسعر الإضافي يُضاف إلى سعر المنتج.') }} <a href="{{ route('restaurant.modifiers.index') }}" class="underline" target="_blank">{{ __('إدارة مجموعات الخيارات') }}</a></p>
             </fieldset>
+            {{-- الشراء المسبق (TAS-2878): يُطلب قبل وصوله، والطلب ينتظر «وصل المنتج» في الطلبات الإلكترونية --}}
+            <label class="fd-check sm:col-span-2"><input type="hidden" name="preorder" value="0"><input type="checkbox" name="preorder" value="1"><span><span class="block font-medium">{{ __('شراء مسبق') }}</span><span class="text-xs text-slate-500">{{ __('منتج لم يصل بعد: يظهر في المتجر بزر «اطلب مسبقًا» بدل «أضف للسلة»، ولا يحتاج إلى رصيد') }}</span></span></label>
+            <fieldset class="hidden min-w-0 rounded-xl border border-slate-200 p-3 sm:col-span-2 dark:border-slate-700 [form:has([name=preorder]:checked)_&]:block" data-preorder-fields>
+                <legend class="px-1 text-sm font-semibold">{{ __('الشراء المسبق') }}</legend>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div><label class="label" for="p-pre-eta">{{ __('الوصول المتوقع') }}</label><input id="p-pre-eta" name="preorder_eta" type="date" class="input" dir="ltr"></div>
+                    <div><label class="label" for="p-pre-limit">{{ __('أقصى كمية للطلب المسبق') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="p-pre-limit" name="preorder_limit" type="number" min="0" step="any" class="input" dir="ltr" placeholder="{{ __('بلا حد') }}"></div>
+                    <div><label class="label" for="p-pre-pay">{{ __('الدفع') }}</label><select id="p-pre-pay" name="preorder_pay" class="input">@foreach (\App\Services\Preorders::PAY as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+                    <div class="hidden [form:has([name=preorder_pay]>[value=deposit]:checked)_&]:block"><label class="label" for="p-pre-dep">{{ __('نسبة العربون') }} (%)</label><input id="p-pre-dep" name="preorder_deposit" type="number" min="1" max="99" step="1" class="input" dir="ltr" placeholder="30"></div>
+                </div>
+                <p class="mt-2 text-xs text-slate-500">{{ __('الدفع الكامل والعربون إلكترونيان عند الطلب، فإن لم يكن في المتجر دفع إلكتروني يدفع العميل عند الاستلام. وعند وصول المنتج اضغط «وصل المنتج» في الطلبات الإلكترونية ← طلبات مسبقة.') }}</p>
+            </fieldset>
             <label class="fd-check"><input type="hidden" name="store_note" value="0"><input type="checkbox" name="store_note" value="1"><span><span class="block font-medium">{{ __('ملاحظة العميل') }}</span><span class="text-xs text-slate-500">{{ __('حقل «إضافة ملاحظة» في صفحة المنتج تصل مع الطلب') }}</span></span></label>
             <label class="fd-check"><input type="hidden" name="store_gift" value="0"><input type="checkbox" name="store_gift" value="1"><span><span class="block font-medium">{{ __('أرسل كهدية') }}</span><span class="text-xs text-slate-500">{{ __('زر يرسل المنتج هدية باسم المستلم وجواله ورسالة') }}</span></span></label>
         @endif

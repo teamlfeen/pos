@@ -2,6 +2,7 @@
 window.__ = (s) => (window.I18N && window.I18N[s]) || s;
 import './datepicker.js';
 import './logo-editor.js';
+import './image-crop.js';
 import './address-map.js';
 import './geo-picker.js';
 import './prefs-format.js';

@@ -32,7 +32,8 @@
     })->filter()->values() : collect();
     $oneOption = count($t['opts'] ?? []) === 1; // بخيار واحد يُضاف المتغير المختار إلى السلة من البطاقة مباشرة
 
-    $cartLabel = $out ? __('نبّهني عند التوفر') : ($t['add'] ? __('أضف للسلة') : __('اختر الخيارات'));
+    $pre = $t['pre'] ?? null; // طلب مسبق (TAS-2878)
+    $cartLabel = $out ? __('نبّهني عند التوفر') : ($t['add'] ? ($pre ? __('اطلب مسبقًا') : __('أضف للسلة')) : __('اختر الخيارات'));
     $cartIcon = '<svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20.5" r="1"/><circle cx="17" cy="20.5" r="1"/></svg>';
     $bellIcon = '<svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>';
 @endphp
@@ -51,9 +52,10 @@
             @if ($out)
                 @if ($c['badge_out'])<span class="rounded-full bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-white">{{ __('نفدت الكمية') }}</span>@endif
             @else
+                @if ($pre)<span class="rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white dark:bg-white dark:text-slate-900" data-badge="preorder">{{ __('طلب مسبق') }}@if ($pre['eta_label']) · {{ $pre['eta_label'] }}@endif</span>@endif
                 @if ($c['badge_sale'] && $pct > 0)<span class="rounded-full bg-accent-600 px-2 py-0.5 text-[11px] font-bold text-on-accent tabular-nums" data-badge="sale">{{ __('خصم :n٪', ['n' => $pct]) }}</span>@endif
                 @if ($c['badge_new'] && $isNew)<span class="rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-white dark:bg-white dark:text-slate-900" data-badge="new">{{ __('جديد') }}</span>@endif
-                @if ($t['stock'] !== null && $t['stock'] <= 5)<span class="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900/90 dark:text-slate-200 dark:ring-slate-700">{{ __('كمية محدودة') }}</span>@endif
+                @if (! $pre && $t['stock'] !== null && $t['stock'] <= 5)<span class="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900/90 dark:text-slate-200 dark:ring-slate-700">{{ __('كمية محدودة') }}</span>@endif
             @endif
         </div>
         @if ($c['cart'] === 'image')

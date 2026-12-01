@@ -98,11 +98,11 @@
         q('[data-qv-price]').textContent = money(price);
         q('[data-qv-was]').textContent = cur.offer ? money(cur.price + plus()) : '';
         const st = q('[data-qv-stock]');
-        st.textContent = out ? __('نفدت الكمية') : d.stock_status === false ? '' : cur.stock === null ? __('متوفر') : cur.stock === 1 ? __('آخر قطعة') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
+        st.textContent = cur.pre ? (out ? __('اكتملت الطلبات المسبقة') : __('طلب مسبق') + (cur.pre.eta_label ? ' · ' + __('الوصول المتوقع :date').replace(':date', cur.pre.eta_label) : '')) : out ? __('نفدت الكمية') : d.stock_status === false ? '' : cur.stock === null ? __('متوفر') : cur.stock === 1 ? __('آخر قطعة') : cur.stock <= 5 ? __('بقي :n فقط').replace(':n', cur.stock) : __('متوفر');
         st.className = 'mt-1 text-sm font-medium ' + (out ? 'text-rose-600' : cur.stock !== null && cur.stock <= 5 ? 'text-amber-600' : 'text-emerald-700 dark:text-emerald-400');
         q('[data-qv-add]').disabled = out;
         q('[data-qv-qty-box]').classList.toggle('hidden', out); q('[data-qv-qty-box]').classList.toggle('flex', !out);
-        q('[data-qv-add]').textContent = out ? __('نفدت الكمية') : __('أضف للسلة');
+        q('[data-qv-add]').textContent = out ? __('نفدت الكمية') : cur.pre ? __('اطلب مسبقًا') : __('أضف للسلة');
         q('[data-qv-variants]').querySelectorAll('[data-qv-variant]').forEach(b => b.setAttribute('aria-checked', +b.dataset.qvVariant === cur.id ? 'true' : 'false'));
         q('[data-qv-full]').href = d.url + (d.variants.length > 1 ? '?v=' + cur.pid : '');
         if (cur.stock !== null && qty() > cur.stock) q('[data-qv-qty]').value = Math.max(1, cur.stock);

@@ -20,6 +20,7 @@ class OnlineOrder extends Model
         'out_for_delivery' => 'مع المندوب',
         'completed' => 'مكتمل',
         'cancelled' => 'ملغي',
+        'preorder' => 'طلب مسبق', // ينتظر وصول المنتج (TAS-2878)
         'pending_payment' => 'بانتظار الدفع', // لا يصل التاجر حتى يتأكد الدفع الإلكتروني (TAS-2771)
         'unpaid' => 'لم يكتمل الدفع',
     ];
@@ -27,7 +28,7 @@ class OnlineOrder extends Model
     public const TONES = [
         'new' => 'badge badge-warn', 'accepted' => 'badge', 'ready' => 'badge badge-good',
         'out_for_delivery' => 'badge', 'completed' => 'badge badge-good', 'cancelled' => 'badge badge-bad',
-        'pending_payment' => 'badge badge-warn', 'unpaid' => 'badge',
+        'pending_payment' => 'badge badge-warn', 'unpaid' => 'badge', 'preorder' => 'badge',
     ];
 
     public const FULFILMENTS = ['pickup' => 'استلام من الفرع', 'delivery' => 'توصيل', 'digital' => 'تسليم رقمي'];
@@ -54,6 +55,7 @@ class OnlineOrder extends Model
             'assigned_at' => 'datetime', 'delivered_at' => 'datetime', 'settled_at' => 'datetime', 'collected_amount' => 'decimal:2',
             'pickup_split' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'weight' => 'float', 'shipment_events' => 'array', 'address_meta' => 'array', 'shipped_at' => 'datetime', 'tracked_at' => 'datetime',
             'accepted_at' => 'datetime', 'ready_at' => 'datetime', 'out_at' => 'datetime', 'arrived_at' => 'datetime', 'completed_at' => 'datetime', 'cancelled_at' => 'datetime', 'removed_items' => 'array', 'customer_notes' => 'array', 'gift' => 'array',
+            'preorder' => 'boolean', 'preorder_eta' => 'date', 'pay_amount' => 'decimal:2', 'preorder_arrived_at' => 'datetime',
         ];
     }
 
@@ -196,6 +198,24 @@ class OnlineOrder extends Model
         return $this->hasMany(OnlineOrderItem::class);
     }
 
+    /** ما يُدفع إلكترونيًا عند الطلب: العربون في الطلب المسبق (TAS-2878)، وإلا الإجمالي */
+    public function payNow(): float
+    {
+        return $this->pay_amount !== null ? (float) $this->pay_amount : (float) $this->total;
+    }
+
+    /** المدفوع إلكترونيًا مسبقًا */
+    public function prepaid(): float
+    {
+        return $this->paid_online ? min((float) $this->total, $this->payNow()) : 0.0;
+    }
+
+    /** ما يُحصَّل عند الاستلام */
+    public function dueOnDelivery(): float
+    {
+        return round(max(0, (float) $this->total - $this->prepaid()), 2);
+    }
+
     public function isOpen(): bool
     {
         return ! in_array($this->status, ['completed', 'cancelled'], true);
@@ -209,6 +229,11 @@ class OnlineOrder extends Model
             $steps[] = ['out_for_delivery', $this->shipping_carrier_id ? __('مع شركة الشحن') : __('مع المندوب'), $this->out_at];
         }
         $steps[] = ['completed', $this->fulfilment === 'delivery' ? __('تم التوصيل') : __('تم الاستلام'), $this->completed_at];
+        // الطلب المسبق (TAS-2878): يبدأ بانتظار وصول المنتج
+        if ($this->preorder) {
+            $steps[0] = ['new', __('وصل المنتج'), $this->preorder_arrived_at];
+            array_unshift($steps, ['preorder', __('استلمنا طلبك المسبق'), $this->created_at]);
+        }
 
         return $steps;
     }

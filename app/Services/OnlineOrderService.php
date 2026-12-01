@@ -113,7 +113,12 @@ class OnlineOrderService
             throw ValidationException::withMessages(['promo_code' => $err]);
         }
         $lines = $this->sales->priceLines($est, $items, (int) $store->branch_id, PriceLists::resolve($est->id, $party, (int) $store->branch_id) ?? PriceLists::forStore($est->id, (int) $store->branch_id), null, $code);
-        $this->assertStock($store, $lines);
+        // الشراء المسبق (TAS-2878): المنتج المسبق لا يُفحص مخزونه بل حده، والطلب ينتظر وصوله
+        $pre = Preorders::check($store, $lines, $pay);
+        $stockLines = array_values(array_filter($lines, fn ($l) => ! Preorders::on($l['product'])));
+        if ($stockLines) {
+            $this->assertStock($store, $stockLines);
+        }
         // فرع الاستلام الذي اختاره العميل: يغطي الطلب، أو يقبل العميل تجهيزه من أكثر من فرع
         // فرع المتجر السحابي لا يُستلم منه (TAS-2866): يختار العميل فرعًا له محل
         if ($fulfilment === 'pickup' && blank($data['pickup_branch_id'] ?? null) && $store->branch->isCloud()) {
@@ -140,12 +145,17 @@ class OnlineOrderService
         }
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
 
-        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay) {
+        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay, $pre, $stockLines) {
             // الحجز عند الطلب: طلب واحد في كل مرة للمتجر نفسه، ويُعاد فحص المتوفر داخل القفل حتى لا تُباع الكمية نفسها مرتين
-            $holds = $store->reserveOn() === 'order';
-            if ($holds) {
+            $holds = $store->reserveOn() === 'order' && ! $pre['preorder'];
+            if ($holds || $pre['preorder']) {
                 OnlineStore::whereKey($store->id)->lockForUpdate()->first();
-                $this->assertStock($store, $lines);
+                if ($holds && $stockLines) {
+                    $this->assertStock($store, $stockLines);
+                }
+                if ($pre['preorder']) {
+                    Preorders::check($store, $lines, $pay); // حد الكمية داخل القفل
+                }
             }
             $loc = $this->fulfilmentLocation($store, $lines, $pickupBranch);
             // الطلب يحجز استخدام العرض (حد الاستخدام)، ويُعاد إذا أُلغي الطلب قبل فوترته
@@ -185,8 +195,11 @@ class OnlineOrderService
                 'subtotal' => $subtotal,
                 'delivery_fee' => $fee,
                 'total' => round($subtotal + $feeTotal, 2),
-                'status' => $pay ? 'pending_payment' : 'new',
+                'status' => $pay ? 'pending_payment' : ($pre['preorder'] ? 'preorder' : 'new'),
                 'payment_method' => $pay,
+                'preorder' => $pre['preorder'],
+                'preorder_eta' => $pre['eta'],
+                'pay_amount' => $pre['deposit'] > 0 && $pre['deposit'] < round($subtotal + $feeTotal, 2) ? $pre['deposit'] : null,
             ]);
             $this->saveItems($order, $lines, array_column($items, 'note'));
 
@@ -403,7 +416,7 @@ class OnlineOrderService
      */
     public function deliver(OnlineOrder $order, User $user, string $method, ?int $terminalId = null): Invoice
     {
-        if ($order->paid_online) {
+        if ($order->paid_online && $order->dueOnDelivery() <= 0) {
             $method = 'online'; // دفعه العميل في المتجر: لا تحصيل عند التسليم
         } elseif (! in_array($method, ['cash', 'card'], true)) {
             throw ValidationException::withMessages(['method' => __('طريقة التحصيل نقد أو شبكة.')]);
@@ -416,7 +429,7 @@ class OnlineOrderService
             throw ValidationException::withMessages(['order' => __('عيّن مندوبًا للطلب أولًا.')]);
         }
         $register = $this->deliveryRegister($order);
-        $payment = ['method' => $method, 'amount' => (float) $order->total];
+        $payment = ['method' => $method, 'amount' => $order->paid_online ? $order->dueOnDelivery() : (float) $order->total]; // بعد العربون: الباقي فقط
         if ($method === 'card') {
             $payment['payment_terminal_id'] = $terminalId ?: throw ValidationException::withMessages(['payment_terminal_id' => __('اختر جهاز الشبكة.')]);
         }
@@ -496,13 +509,13 @@ class OnlineOrderService
     private function notifyDriver(OnlineOrder $order, User $driver, User $by): void
     {
         StaffUpdate::send($driver, $by, new StaffUpdate('delivery', 'توصيل جديد '.$order->number,
-            $order->customer_name.($order->zone_name ? ' — '.$order->zone_name : '').' · حصّل '.number_format((float) $order->total, 2).' ر.س', 'online_order', $order->id, 'warn'));
+            $order->customer_name.($order->zone_name ? ' — '.$order->zone_name : '').' · حصّل '.number_format($order->dueOnDelivery(), 2).' ر.س', 'online_order', $order->id, 'warn'));
     }
 
     public function cancel(OnlineOrder $order, string $reason, ?User $user = null, bool $external = false): OnlineOrder
     {
         // العميل يلغي قبل أن يبدأ التجهيز فقط، أما الإلغاء من المتجر الخارجي (زد/سلة) فيسري على أي طلب لم يُفوتر
-        $from = $user || $external ? ['new', 'accepted', 'ready', 'out_for_delivery'] : ['new', 'pending_payment'];
+        $from = $user || $external ? ['new', 'preorder', 'accepted', 'ready', 'out_for_delivery'] : ['new', 'preorder', 'pending_payment'];
         if (! $user && ! $external && ! $order->store->customer_cancel_order) {
             throw ValidationException::withMessages(['order' => __('سياسة المتجر لا تسمح بإلغاء الطلب من هنا — تواصل مع المتجر.')]);
         }
@@ -642,7 +655,8 @@ class OnlineOrderService
             }
             if ($online = StorePayments::invoicePayment($locked)) {
                 // دفعه العميل في المتجر (TAS-2771): على الحساب الوسيط لمدفوعات المنصة أو مستحقات المزود حتى يُحوَّل
-                $payments = [$online];
+                // والعربون (TAS-2878): الباقي بما حصّله الكاشير أو المندوب
+                $payments = $locked->dueOnDelivery() > 0 ? [$online, ...array_values(array_filter($payments, fn ($p) => ($p['method'] ?? null) !== 'online'))] : [$online];
             } elseif ($locked->paid_online && ($account = StoreIntegration::where('establishment_id', $locked->establishment_id)->where('provider', $locked->source)->value('settlement_account_id'))) {
                 // دفعه العميل في المتجر الخارجي: المبلغ مستحق على المتجر (زد/سلة) حتى يحوّله
                 $payments = [['method' => 'transfer', 'amount' => (float) $locked->total, 'financial_account_id' => $account, 'reference' => StoreIntegration::PROVIDERS[$locked->source].' '.$locked->external_number]];

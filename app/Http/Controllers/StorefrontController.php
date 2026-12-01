@@ -17,6 +17,7 @@ use App\Services\Influencers;
 use App\Services\LfeenPay;
 use App\Services\Modifiers;
 use App\Services\OnlineOrderService;
+use App\Services\Preorders;
 use App\Services\PriceLists;
 use App\Services\Pricing;
 use App\Services\ProductProof;
@@ -262,7 +263,7 @@ class StorefrontController extends Controller
             'url' => StoreDomain::route('store.product', [$store->slug, $source->public_id]),
             'desc' => $desc === '' ? null : Str::limit(RichText::plain($desc), 280),
             'selected' => $selected['id'],
-            'variants' => $variants->map(fn ($p) => ['id' => $p['id'], 'pid' => $p['pid'], 'label' => $p['variant'] ?: $p['name'], 'price' => $p['price'], 'offer' => $p['offer'], 'stock' => $p['stock'], 'vals' => (object) $p['vals']])->values(),
+            'variants' => $variants->map(fn ($p) => ['id' => $p['id'], 'pid' => $p['pid'], 'label' => $p['variant'] ?: $p['name'], 'price' => $p['price'], 'offer' => $p['offer'], 'stock' => $p['stock'], 'pre' => $p['pre'], 'vals' => (object) $p['vals']])->values(),
             'images' => $variants->mapWithKeys(fn ($p) => [$p['id'] => array_slice($models[$p['id']]->galleryUrls() ?: $source->galleryUrls(), 0, 8)]),
             // صف لكل خيار (TAS-2872) بالقالب نفسه في صفحة المنتج، وnull = أزرار المتغيرات
             'picker' => ($rows = $this->optionRows($source, $variants, $variants->mapWithKeys(fn ($p) => [$p['id'] => $models[$p['id']]->galleryUrls() ?: $source->galleryUrls()])->all()))->isNotEmpty()
@@ -476,7 +477,7 @@ class StorefrontController extends Controller
     /** تبويبات «طلباتي» (TAS-2783): الحالات في كل تبويب */
     private const MAX_CUSTOMER_NOTES = 10;
 
-    private const ORDER_TABS = ['open' => ['new', 'accepted', 'ready', 'out_for_delivery'], 'pending' => ['pending_payment'], 'done' => ['completed'], 'cancelled' => ['cancelled', 'unpaid']];
+    private const ORDER_TABS = ['open' => ['preorder', 'new', 'accepted', 'ready', 'out_for_delivery'], 'pending' => ['pending_payment'], 'done' => ['completed'], 'cancelled' => ['cancelled', 'unpaid']];
 
     private function customerOrders(int $establishmentId, int $partyId)
     {
@@ -709,8 +710,18 @@ class StorefrontController extends Controller
         }
         $feeLine = $fee > 0 ? $sales->priceLines($store->establishment, [['product_id' => OnlineOrderService::deliveryProduct($store->establishment_id)->id, 'quantity' => 1, 'price' => $fee]], (int) $store->branch_id)[0] : null;
         $feeTotal = $feeLine ? $feeLine['line_total'] : 0.0;
+        // الشراء المسبق (TAS-2878): العربون الذي يُدفع الآن، ورسالة حد الكمية
+        $pre = ['preorder' => false, 'deposit' => 0.0, 'pay' => null];
+        $preError = null;
+        try {
+            $pre = Preorders::check($store, $lines, 'card');
+        } catch (ValidationException $e) {
+            $preError = collect($e->errors())->flatten()->first();
+        }
+        $online = in_array($data['payment'] ?? null, [...array_keys(StorePayments::METHODS), 'lfeen_pay'], true);
 
         return response()->json([
+            'preorder' => $pre['preorder'] ? ['pay' => $pre['pay'], 'pay_now' => $online && $pre['deposit'] > 0 && $pre['deposit'] < round($subtotal + $feeTotal, 2) ? $pre['deposit'] : null, 'error' => $preError] : ($preError ? ['error' => $preError] : null),
             'lines' => array_map(fn ($l, $i) => ['product_id' => $l['product_id'], 'key' => $i['key'] ?? (string) $l['product_id'], 'total' => $l['line_total'], 'promo' => $l['promotion_name'], 'saving' => $l['promotion_discount'],
                 'mods' => Modifiers::text($l['modifiers']) ?: null], $lines, $items),
             'subtotal' => $subtotal, 'delivery' => $feeTotal, 'total' => round($subtotal + $feeTotal, 2),
@@ -918,8 +929,10 @@ class StorefrontController extends Controller
     private function catalog(OnlineStore $store): array
     {
         $est = $store->establishment;
-        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name,name_en', 'brand:id,name', 'taxRate', 'branchPrices', 'parent:id,public_id,name,name_en,image_path,gallery,option_images,rating_avg,rating_count,created_at', 'components', 'modifierGroups')->orderBy('name')->get()
+        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name,name_en', 'brand:id,name', 'taxRate', 'branchPrices', 'parent:id,public_id,name,name_en,image_path,gallery,option_images,rating_avg,rating_count,created_at,preorder,preorder_eta,preorder_pay,preorder_deposit,preorder_limit', 'components', 'modifierGroups')->orderBy('name')->get()
             ->reject(fn (Product $p) => $p->isBundle() && $p->components->isEmpty());
+        // الشراء المسبق (TAS-2878): المتاح = الباقي من حده (بلا حد = بلا قيد)، لا مخزونه
+        $preLeft = Preorders::remaining($products->filter(fn (Product $p) => Preorders::on($p))->pluck('id')->all());
         $stocked = $products->filter(fn (Product $p) => $p->isStocked())->pluck('id')->all();
         $avail = $stocked ? $store->stockAvailable($stocked) : [];
         $levels = DB::table('stock_levels')->whereIn('location_id', $store->stockLocationIds())->get(['location_id', 'product_id', 'quantity'])
@@ -933,13 +946,16 @@ class StorefrontController extends Controller
         $sold = $this->soldCounts($store, $products->pluck('id')->all());
         $offers = $this->offerPrices($store, $products->pluck('id')->all());
 
-        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows, $sold, $offers) {
+        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows, $sold, $offers, $preLeft) {
             $chain = collect(array_reverse(CategoryTree::ancestorIds($p->category_id)))->map(fn ($id) => $catRows[$id] ?? null)->filter();
 
             $base = $p->salePrice(null, (int) $store->branch_id);
             $price = $list?->priceFor($p, null, 1, $base)['price'] ?? $base;
             $gross = Pricing::line(1, $price, 0, Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat)['line_total'];
             $stock = $p->isBundle() ? $levels->sum(fn ($l) => $p->bundleAvailable($l)) : ($p->isStocked() ? max(0, $avail[$p->id] ?? 0) : ($p->digital_kind === 'codes' ? $codes[$p->id] ?? 0 : null));
+            if ($pre = Preorders::info($p, $store)) {
+                $stock = $preLeft[$p->id] ?? null;
+            }
 
             return [
                 'id' => $p->id, 'name' => $p->label(), 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'parent_id' => $p->parent_id, 'group' => $p->parent?->label(), 'variant' => $p->parent_id ? $p->variantLabel() : null,
@@ -951,6 +967,7 @@ class StorefrontController extends Controller
                 'vsort' => (int) $p->variant_sort, // ترتيب المتغير في قالبه (المقاسات بترتيبها القياسي، TAS-2872)
                 'img_opt' => $p->parent?->option_images['option'] ?? null, // الخيار الذي تتبعه الصور (TAS-2871): دوائر البطاقة تُبنى عليه
                 'stock' => $stock, // null = خدمة بدون مخزون
+                'pre' => $pre, // طلب مسبق: {eta, eta_label, pay, pct} أو null
                 'digital' => $p->isDigital(),
                 // خيار إجباري (مقاس، نوع تغليف…) يُختار من صفحة المنتج، فلا يُضاف من البطاقة مباشرة
                 'choose' => $p->modifierGroups->contains(fn ($g) => $g->min_select > 0 && $g->options->isNotEmpty()),
@@ -1041,7 +1058,7 @@ class StorefrontController extends Controller
             return [
                 'key' => $key, 'pid' => $first['head'], 'ids' => $g->pluck('id')->all(), 'name' => $first['group'] ?? $first['name'], 'url' => $first['parent_id'] ? strtok($first['url'], '?') : $first['url'],
                 'img' => $g->first(fn ($p) => $p['thumb'])['thumb'] ?? null, 'price' => $g->min('price'), 'price_max' => $g->max('price'),
-                'stock' => $stock, 'options' => $first['parent_id'] ? $g->count() : 0, 'add' => $first['parent_id'] || $first['choose'] ? null : $first['id'],
+                'stock' => $stock, 'pre' => $first['pre'] ?? null, 'options' => $first['parent_id'] ? $g->count() : 0, 'add' => $first['parent_id'] || $first['choose'] ? null : $first['id'],
                 'cat' => $first['cat'], 'cats' => $first['cats'], 'category' => $first['category'], 'brand' => $first['brand'], 'created' => $first['created'],
                 // أسماء المتغيرات والماركة والقسم وآبائه: «إلكترونيات» تجد الكيبلات والشواحن (TAS-2867)
                 'search' => $g->pluck('name')->join(' ').' '.$first['brand'].' '.collect($first['crumbs'])->pluck('name')->join(' '),

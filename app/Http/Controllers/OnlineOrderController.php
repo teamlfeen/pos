@@ -30,6 +30,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
+use App\Services\SaleService;
+use App\Services\Preorders;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -38,7 +40,7 @@ use Illuminate\View\View;
 class OnlineOrderController extends Controller
 {
     /** تبويبات اللوحة: active = كل المفتوح */
-    public const TABS = ['active' => 'المفتوحة', 'new' => 'جديدة', 'accepted' => 'قيد التجهيز', 'ready' => 'جاهزة', 'out_for_delivery' => 'مع المندوب', 'completed' => 'مكتملة', 'cancelled' => 'ملغاة'];
+    public const TABS = ['active' => 'المفتوحة', 'new' => 'جديدة', 'accepted' => 'قيد التجهيز', 'ready' => 'جاهزة', 'out_for_delivery' => 'مع المندوب', 'preorder' => 'طلبات مسبقة', 'completed' => 'مكتملة', 'cancelled' => 'ملغاة'];
 
     public function __construct(private readonly OnlineOrderService $service) {}
 
@@ -62,11 +64,22 @@ class OnlineOrderController extends Controller
                 ->when(in_array($tab, ['completed', 'cancelled'], true), fn ($q) => $q->latest('updated_at'), fn ($q) => $q->oldest())
                 ->paginate(30)->withQueryString(),
             'stores' => OnlineStore::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())->get(),
+            // الشراء المسبق (TAS-2878): المنتجات المسبقة وطلباتها المنتظرة، و«وصل المنتج»
+            'preorders' => $tab === 'preorder' ? Preorders::summary($user->establishment_id) : collect(),
             'today' => [
                 'count' => (clone $scoped)->where('created_at', '>=', $today)->where('status', '!=', 'cancelled')->count(),
                 'sales' => (float) (clone $scoped)->where('completed_at', '>=', $today)->where('status', 'completed')->sum('total'),
             ],
         ]);
+    }
+
+    /** وصل المنتج المسبق: تتحوّل طلباته المنتظرة إلى طلبات جديدة ويصل العملاء تنبيه */
+    public function arrive(Request $request, Product $product, Preorders $preorders): RedirectResponse
+    {
+        abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
+        $n = $preorders->arrive($product, $request->user());
+
+        return back()->with('status', $n ? __('وصل «:name»: تحوّل :n طلب إلى «جديد» ووصل أصحابها تنبيه.', ['name' => $product->label(), 'n' => $n]) : __('أُوقف الشراء المسبق لـ«:name».', ['name' => $product->label()]));
     }
 
     public function show(Request $request, OnlineOrder $order): View
@@ -198,10 +211,12 @@ class OnlineOrderController extends Controller
             'cash_register_id' => ['required', 'integer'],
             'party_id' => ['nullable', 'integer'],
             'type' => ['nullable', 'in:simplified,standard'],
+            'payments.*.method' => ['required', Rule::in([...SaleService::METHODS, 'online'])],
             'items' => ['nullable', 'array'], 'items.*.product_id' => ['nullable', 'integer'], 'items.*.serials' => ['nullable', 'array'], 'items.*.serials.*' => ['string', 'max:60'],
-            ...array_intersect_key(PosController::saleRules(), array_flip(['payments', 'payments.*.method', 'payments.*.amount', 'payments.*.payment_terminal_id', 'payments.*.terminal_transaction', 'payments.*.financial_account_id', 'payments.*.reference', 'payments.*.gift_card', 'payments.*.gift_card_pin'])),
+            ...array_intersect_key(PosController::saleRules(), array_flip(['payments', 'payments.*.amount', 'payments.*.payment_terminal_id', 'payments.*.terminal_transaction', 'payments.*.financial_account_id', 'payments.*.reference', 'payments.*.gift_card', 'payments.*.gift_card_pin'])),
         ]);
         $register = CashRegister::forUser($request->user())->findOrFail($data['cash_register_id']);
+        $data['payments'] = array_values(array_filter($data['payments'], fn ($p) => $p['method'] !== 'online')); // المدفوع في المتجر يضيفه الخادم من دفعته
         $invoice = $this->service->invoice($order, $register, $data['payments'], $request->user(), array_filter([
             'party_id' => $data['party_id'] ?? null, 'type' => $data['type'] ?? null,
             'serials' => collect($data['items'] ?? [])->filter(fn ($i) => ! empty($i['serials']))->mapWithKeys(fn ($i) => [(int) $i['product_id'] => $i['serials']])->all(),

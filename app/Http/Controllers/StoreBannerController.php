@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\OnlineStore;
+use App\Models\Product;
 use App\Models\StoreBanner;
+use App\Services\Preorders;
 use App\Services\StoreBanners;
 use App\Support\ProductImage;
 use Illuminate\Http\RedirectResponse;
@@ -79,6 +81,9 @@ class StoreBannerController extends Controller
         $image = ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'];
         $d = $request->validate([
             'name' => ['required', 'string', 'max:80'],
+            'kind' => ['nullable', Rule::in(array_keys(StoreBanner::KINDS))],
+            'advertiser' => ['nullable', 'required_if:kind,paid', 'string', 'max:80'],
+            'ad_price' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'placement' => ['required', Rule::in(array_keys(StoreBanner::PLACEMENTS))],
             'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')->where('establishment_id', $store->establishment_id)],
             'after_row' => ['nullable', 'integer', 'min:1', 'max:20'],
@@ -102,10 +107,20 @@ class StoreBannerController extends Controller
             'image_file.required' => __('اختر صورة البنر.'),
             'target_url.regex' => __('الرابط يبدأ بـ https:// أو /.'),
             'target_url.required_if' => __('اكتب الرابط.'),
+            'advertiser.required_if' => __('اكتب اسم المعلن.'),
             'image_file.max' => __('الصورة أكبر من 8 ميغابايت.'),
             'mobile_file.max' => __('الصورة أكبر من 8 ميغابايت.'),
         ]);
 
+        $kind = $d['kind'] ?? 'free';
+        // إعلان الشراء المسبق يفتح منتجًا مفعّلًا له الشراء المسبق
+        if ($kind === 'preorder') {
+            $d['target_type'] = 'product';
+            $pre = Product::where('establishment_id', $store->establishment_id)->find((int) ($d['target_id'] ?? 0));
+            if (! $pre || ! Preorders::on($pre)) {
+                throw ValidationException::withMessages(['target_id' => __('اختر منتجًا مفعّلًا له الشراء المسبق (من نافذة الصنف ← المتجر الإلكتروني).')]);
+            }
+        }
         $type = $d['target_type'];
         $targetId = in_array($type, ['none', 'url'], true) ? null : (int) ($d['target_id'] ?? 0);
         if (! StoreBanners::validTarget($store, $type, $targetId)) {
@@ -119,6 +134,9 @@ class StoreBannerController extends Controller
 
         $out = [
             'name' => trim($d['name']),
+            'kind' => $kind,
+            'advertiser' => $kind === 'paid' ? trim($d['advertiser']) : null,
+            'ad_price' => $kind === 'paid' && isset($d['ad_price']) ? round((float) $d['ad_price'], 2) : null,
             'placement' => $d['placement'],
             // القسم لأماكن الأقسام وصفحة المنتج فقط
             'category_id' => in_array($d['placement'], StoreBanner::CATEGORY_PLACEMENTS, true) ? ($d['category_id'] ?? null) : null,

@@ -180,6 +180,7 @@
                 <section class="co-step card" data-step="payment" data-state="locked">
                     {!! $stepHead('payment', 3, __('كل المعاملات آمنة ومشفّرة.')) !!}
                     <div class="co-step-body mt-4" data-step-body>
+                        <div id="preNote" class="mb-3 hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" data-pre-note></div>
                         <div class="co-payments grid gap-2" data-pay-options role="radiogroup" aria-label="{{ __('طريقة الدفع') }}">
                             @if (in_array('card', $payMethods, true))
                                 @php $icons = collect($cardBrands)->flatMap(fn ($b) => ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']][$b] ?? [])->all(); @endphp
@@ -254,7 +255,7 @@
 @push('scripts')
 <script>
 const CO = (() => {
-    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital']))) }};
+    const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'pre']))) }};
     const ZONES = {{ Illuminate\Support\Js::from($zones->map->payload()->values()) }};
     const PROMO = 'store.promo.' + @json($store->slug), ME = 'store.me', LOGGED = @json((bool) $customer), GUIDED = @json($guided);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -282,6 +283,22 @@ const CO = (() => {
         document.querySelector('[data-step=fulfilment] .co-step-sub')?.remove();
         const cod = document.querySelector('[name=payment][value=on_delivery]'), other = document.querySelector('[name=payment]:not([value=on_delivery])');
         if (cod && other) { cod.closest('label')?.classList.add('hidden'); if (cod.checked) other.checked = true; }
+    }
+    // الشراء المسبق (TAS-2878): الدفع الكامل أو العربون يحتاج دفعًا إلكترونيًا، والطلب يُجهَّز عند وصول المنتج
+    const PRE = (() => {
+        const list = Cart.lines().map(r => products.find(p => p.id === r.id)?.pre).filter(Boolean);
+        if (!list.length) return null;
+        const last = list.filter(p => p.eta).sort((a, b) => a.eta < b.eta ? -1 : 1).pop();
+        return {pay: list.some(p => p.pay === 'full') ? 'full' : list.some(p => p.pay === 'deposit') ? 'deposit' : 'later', eta_label: last?.eta_label || null};
+    })();
+    if (PRE) {
+        if (PRE.pay !== 'later') {
+            const cod = document.querySelector('[name=payment][value=on_delivery]'), other = document.querySelector('[name=payment]:not([value=on_delivery])');
+            if (cod && other) { cod.closest('label')?.classList.add('hidden'); if (cod.checked) other.checked = true; }
+        }
+        const pay = {full: __('يُدفع الطلب كاملًا الآن.'), deposit: __('تدفع الآن عربون المنتجات المطلوبة مسبقًا، والباقي عند الاستلام.'), later: __('تدفع عند الاستلام.')}[PRE.pay];
+        $('preNote').innerHTML = `<b>${__('طلب مسبق')}</b><span class="mt-1 block text-slate-600 dark:text-slate-300">${PRE.eta_label ? __('الوصول المتوقع :date، ونجهّز طلبك كاملًا فور وصوله.').replace(':date', PRE.eta_label) : __('نجهّز طلبك كاملًا فور وصول المنتج.')} ${pay}</span>`;
+        $('preNote').classList.remove('hidden');
     }
     const carrier = () => fulfilment() === 'delivery' ? (document.querySelector('[name=carrier_id]:checked')?.value || '') : '';
     // شحن سبيل: الشركة الفعلية المختارة (رقمها لدى طرود)
@@ -324,6 +341,10 @@ const CO = (() => {
         const local = rows.reduce((s, r) => s + (products.find(p => p.id === r.id).price + r.plus) * r.qty, 0);
         const sub = quote ? quote.subtotal : local, total = quote ? quote.total : local, save = quote ? quote.lines.reduce((s, l) => s + (+l.saving || 0), 0) : 0;
         $('tSub').textContent = money(sub + save); $('tTotal').textContent = money(total);
+        const now = quote?.preorder?.pay_now ?? null;
+        $('tNowRow').classList.toggle('hidden', now === null); $('tNowRow').classList.toggle('flex', now !== null);
+        $('tLaterRow').classList.toggle('hidden', now === null); $('tLaterRow').classList.toggle('flex', now !== null);
+        if (now !== null) { $('tNow').textContent = money(now); $('tLater').textContent = money(total - now); }
         document.querySelectorAll('[data-total-copy]').forEach(el => el.textContent = money(total));
         const vat = +(quote?.vat || 0); $('tVat').textContent = money(vat); $('tVatRow').classList.toggle('hidden', !(vat > 0)); $('tVatRow').classList.toggle('flex', vat > 0);
         document.querySelectorAll('[data-inst]').forEach(el => el.textContent = total > 0 ? '· ' + __('الدفعة') + ' ' + money(total / +el.dataset.inst) + ' ' + window.CUR : '');
@@ -342,8 +363,9 @@ const CO = (() => {
         const hints = [];
         if (quote && quote.min_order > sub) hints.push(__('أقل طلب :min — أضف :amount').replace(':min', money(quote.min_order) + ' ' + CUR).replace(':amount', money(quote.min_order - sub)));
         if (del && quote?.free_over && quote.delivery > 0) hints.push(__('أضف :amount والتوصيل مجاني').replace(':amount', money(quote.free_over - sub)));
+        if (quote?.preorder?.error) hints.push(quote.preorder.error);
         $('tHint').textContent = hints.join(' · '); $('tHint').classList.toggle('hidden', !hints.length);
-        blocked = !ids.length || !!(quote && quote.min_order > sub) || needZone;
+        blocked = !ids.length || !!(quote && quote.min_order > sub) || needZone || !!quote?.preorder?.error;
         const m = $('codeMsg'), cm = quote?.code;
         if (m) { m.classList.toggle('hidden', !cm); if (cm) { m.textContent = cm.message; m.className = 'mt-1 text-xs ' + (cm.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600'); } }
         document.querySelectorAll('[data-code-applied]').forEach(el => el.textContent = cm?.ok ? promo : '');

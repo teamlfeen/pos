@@ -23,10 +23,12 @@
                     <span class="badge">{{ __(OnlineOrder::FULFILMENTS[$order->fulfilment]) }}</span>
                     @if ($order->source)<span class="badge">{{ __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? $order->source) }} <bdi>#{{ $order->external_number }}</bdi></span>@endif
                     <span class="badge {{ $order->paid_online ? 'badge-good' : '' }}" data-order-paid>{{ $order->paid_online && $order->payment_method ? __('مدفوع').' — '.$order->paymentLabel() : ($order->paid_online ? __('مدفوع في :store', ['store' => __(\App\Models\StoreIntegration::PROVIDERS[$order->source] ?? 'المتجر')]) : __('الدفع عند الاستلام')) }}</span>
+                    @if ($order->preorder)<span class="badge" data-order-preorder>{{ __('طلب مسبق') }}@if ($order->preorder_eta) · {{ __('المتوقع :date', ['date' => \App\Services\Preorders::etaLabel($order->preorder_eta)]) }}@endif</span>@endif
+                    @if ($order->pay_amount !== null && $order->paid_online)<span class="badge">{{ __('عربون :x، والباقي :y عند الاستلام', ['x' => number_format((float) $order->pay_amount, 2), 'y' => number_format($order->dueOnDelivery(), 2)]) }}</span>@endif
                     @if ($order->invoice)<a href="{{ route('invoices.show', $order->invoice) }}" class="badge badge-good" dir="ltr">{{ $order->invoice->number }}</a>@endif
                     <span class="ms-auto text-sm text-slate-500 tabular-nums">{{ $order->created_at->timezone($tz)->format('Y-m-d H:i') }}</span>
                 </div>
-                <ol @class(['grid gap-2', 'sm:grid-cols-5' => $order->fulfilment === 'delivery', 'sm:grid-cols-4' => $order->fulfilment !== 'delivery'])>
+                <ol @class(['grid gap-2', 'sm:grid-cols-6' => count($order->timeline()) === 6, 'sm:grid-cols-5' => count($order->timeline()) === 5, 'sm:grid-cols-4' => count($order->timeline()) === 4])>
                     @foreach ($order->timeline() as $n => [$key, $label, $at])
                         @php $on = $order->status !== 'cancelled' && $reached !== false && $n <= $reached; @endphp
                         <li @class(['rounded-xl border p-2 text-center text-sm', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => $on, 'border-slate-200 text-slate-400 dark:border-slate-800' => ! $on])>
@@ -243,6 +245,10 @@
             @if ($order->isOpen())
                 <div class="card space-y-2 print:hidden">
                     <div class="font-bold">{{ __('الإجراء التالي') }}</div>
+                    @if ($order->status === 'preorder')
+                        <p class="text-sm text-slate-600 dark:text-slate-300">{{ __('ينتظر وصول المنتج المطلوب مسبقًا. عند وصوله اضغط «وصل المنتج» في تبويب «طلبات مسبقة»، فيصير الطلب جديدًا ويصل العميل تنبيه.') }}</p>
+                        <a href="{{ route('online-orders.index', ['tab' => 'preorder']) }}" class="btn btn-ghost w-full">{{ __('طلبات مسبقة') }}</a>
+                    @endif
                     @if ($order->status === 'new')
                         <form method="POST" action="{{ route('online-orders.action', [$order, 'accept']) }}">@csrf<button class="btn btn-primary w-full">{{ __('قبول وبدء التجهيز') }}</button></form>
                     @endif
@@ -290,7 +296,7 @@
                             <div class="text-xs text-slate-500">{{ __('يسجّله المندوب عادةً من تطبيقه. يدخل النقد في عهدته حتى يسلّمه إلى الصندوق من «عهدة المندوبين».') }}</div>
                         </form>
                     @endif
-                    <div class="border-t border-slate-200 pt-2 dark:border-slate-800">
+                    <div @class(['border-t border-slate-200 pt-2 dark:border-slate-800', 'hidden' => $order->status === 'preorder'])>
                         <div class="mb-1 text-xs text-slate-500">{{ __('التسليم والتحصيل يصدر فاتورة بالأسعار نفسها من صندوق الفرع:') }}</div>
                         @forelse ($registers as $r)
                             <a href="{{ route('pos', ['register' => $r->id, 'online' => $order->id]) }}" class="btn btn-primary mb-1 w-full">{{ __('تحصيل في :name', ['name' => $r->name]) }}</a>

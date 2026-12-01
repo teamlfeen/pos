@@ -593,6 +593,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/{order}/lfeen-pay', [LfeenPayController::class, 'merchantSend'])->wherePublicId('order')->name('lfeen-pay');
         Route::post('/{order}/lfeen-pay/{payRequest}/cancel', [LfeenPayController::class, 'merchantCancel'])->wherePublicId('order')->whereNumber('payRequest')->name('lfeen-pay.cancel');
         Route::get('/drivers', 'drivers')->name('drivers');
+        Route::post('/preorders/{product}/arrive', 'arrive')->wherePublicId('product')->name('preorders.arrive');
         Route::post('/drivers/{driver}/settle', 'settle')->wherePublicId('driver')->middleware('can:manage-cash')->name('drivers.settle');
     });
     // أوامر الشغل للورش (إضافة workshop)

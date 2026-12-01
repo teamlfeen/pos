@@ -1249,17 +1249,17 @@
 
         function renderPays() {
             const opt = (list, sel, label) => list.map(x => `<option value="${x.id}" ${+sel === x.id ? 'selected' : ''}>${esc(label(x))}</option>`).join('');
-            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة')};
+            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة'), online: __('مدفوع في المتجر')};
             const owe = Math.round((totals().total - pays.reduce((s, p) => s + (+p.amount || 0), 0)) * 100) / 100; // المتبقي قبل الرسم: زر «الباقي» يكمّل عليه
             $('pays').innerHTML = pays.map((p, i) => `
                 <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
                     <span class="min-w-12 whitespace-nowrap text-sm font-semibold">${esc(p.method === 'gift_card' && p.label ? p.label : names[p.method])}</span>${p.method === 'deposit' ? `<span class="text-xs text-slate-500">${__('المتاح')} ${money(depositOf())}</span>` : ''}${p.method === 'points' ? `<span class="text-xs text-slate-500">${__('الحد')} ${money(pointsMax())}</span>` : ''}${p.method === 'gift_card' ? `<span class="text-xs text-slate-500" dir="ltr">${esc(p.masked)} · ${__('الرصيد')} ${money(p.balance)}</span>` : ''}
-                    <input type="number" min="0" step="0.01" value="${p.amount}" data-p="${i}" data-f="amount" class="input w-28 !py-1 tabular-nums">
+                    <input type="number" min="0" step="0.01" value="${p.amount}" data-p="${i}" data-f="amount" class="input w-28 !py-1 tabular-nums" ${p.method === 'online' ? 'readonly' : ''}>
                     ${p.method === 'card' ? `<select data-p="${i}" data-f="payment_terminal_id" class="input w-48 !py-1">${opt(terminals, p.payment_terminal_id, t => t.name + ' · ' + t.terminal_id + (t.integration === 'integrated' ? __(' (مربوط)') : ''))}</select>` : ''}
                     ${p.method === 'transfer' ? `<select data-p="${i}" data-f="financial_account_id" class="input w-48 !py-1">${opt(accounts, p.financial_account_id, a => a.name)}</select>` : ''}
                     ${['cash', 'card', 'transfer'].includes(p.method) ? reqHtml(reqOf(p), p, i, true) : ''}
                     ${owe > 0.004 && !["deposit", "points", "gift_card"].includes(p.method) ? `<button type="button" data-pfill="${i}" class="rounded-md border border-dashed border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:border-slate-500 dark:border-slate-600 dark:text-slate-300" title="${__('إضافة المتبقي لهذه الدفعة')}">${__('+ الباقي')} <span class="tabular-nums">${money(owe)}</span></button>` : ''}
-                    <button type="button" data-pdel="${i}" class="ms-auto text-rose-600" aria-label="${__('حذف الدفعة')}">✕</button>
+                    ${p.method === 'online' ? '' : `<button type="button" data-pdel="${i}" class="ms-auto text-rose-600" aria-label="${__('حذف الدفعة')}">✕</button>`}
                 </div>`).join('');
             const t = totals().total, paid = pays.reduce((s, p) => s + (+p.amount || 0), 0);
             $('tPaid').textContent = money(paid);
@@ -1303,7 +1303,7 @@
         // ما يظهر للعميل من الدفع: الدفعات المسجلة فعلًا فقط (الافتراضي «نقد بكامل المبلغ» لا يُعد مدفوعًا)،
         // ومع نافذة الدفع الطريقة المختارة، والنقد بالمبلغ الذي استلمه الكاشير بعد كتابته
         function payName(p) {
-            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة هدية')};
+            const names = {cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), credit: __('على الحساب'), deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة هدية'), online: __('مدفوع في المتجر')};
             return p.method === 'transfer' ? (accounts.find(a => a.id === +p.financial_account_id)?.name || names.transfer) : (p.method === 'gift_card' && p.label ? p.label : names[p.method]);
         }
         function castPays() {
@@ -1994,7 +1994,7 @@
         }
 
         // ===== الدفع السريع =====
-        const PRE = ['deposit', 'points', 'gift_card']; // دفعات محجوزة مسبقًا تبقى كما هي
+        const PRE = ['deposit', 'points', 'gift_card', 'online']; // دفعات محجوزة مسبقًا تبقى كما هي (online = دفعه العميل في المتجر، TAS-2878)
         const isPre = p => PRE.includes(p.method) || p.fixed; // fixed = مبلغ جزئي سجّله الكاشير بطريقة، والباقي بطريقة أخرى
         // طرق الدفع المتاحة فعلًا بترتيب أنواع الحسابات: نقد، شبكة (إن وُجد جهاز)، تحويل بنكي، محفظة إلكترونية،
         // ثم زر لكل مزود «اشترِ الآن وادفع لاحقًا» (تابي، تمارا)، ثم الآجل عند اختيار عميل. لا يظهر غير المتاح
@@ -2103,12 +2103,12 @@
             const frac = fracOf(); $('fracBtn').classList.toggle('hidden', !(FRACTION_OK && frac > 0 && invDisc?.type !== 'pct'));
             $('fracBtn').textContent = __('تجاهل الكسور') + ' (' + money(frac) + ')';
             $('qDueL').textContent = pre.length ? __('المتبقي') : __('المطلوب');
-            const names = {deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة'), cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل')};
+            const names = {deposit: __('عربون'), points: __('نقاط'), gift_card: __('بطاقة'), cash: __('نقد'), card: __('شبكة'), transfer: __('تحويل'), online: __('مدفوع في المتجر')};
             const paidPre = pre.reduce((t, p) => t + (+p.amount || 0), 0);
             $('qPre').innerHTML = pre.length ? `<table class="w-full text-sm"><tbody>${pre.map(p => `<tr class="border-b border-slate-100 dark:border-slate-800">
                     <td class="px-3 py-2 font-medium">${p.method === 'transfer' ? esc(accounts.find(a => a.id === +p.financial_account_id)?.name || names.transfer) : esc(p.method === 'gift_card' && p.label ? p.label : names[p.method])}${p.masked ? ' <span class="text-xs text-slate-500" dir="ltr">' + esc(p.masked) + '</span>' : ''}${p.method === 'card' && terminals.length > 1 ? ' <span class="text-xs text-slate-500">' + esc(terminals.find(t => t.id === +p.payment_terminal_id)?.name || '') + '</span>' : ''}${p.reference ? ' <span class="text-xs text-slate-500" dir="ltr">#' + esc(p.reference) + '</span>' : ''}</td>
                     <td class="px-3 py-2 text-end font-semibold">${sarHtml(+p.amount)}</td>
-                    <td class="w-10 px-2 text-center"><button type="button" data-qdel="${pays.indexOf(p)}" class="text-rose-600" aria-label="${__('حذف الدفعة')}">✕</button></td></tr>`).join('')}</tbody>
+                    <td class="w-10 px-2 text-center">${p.method === 'online' ? '' : `<button type="button" data-qdel="${pays.indexOf(p)}" class="text-rose-600" aria-label="${__('حذف الدفعة')}">✕</button>`}</td></tr>`).join('')}</tbody>
                 <tfoot class="bg-slate-50 dark:bg-slate-800/60"><tr><td class="px-3 py-1.5 text-slate-500">${__('الإجمالي')}</td><td class="px-3 py-1.5 text-end">${sarHtml(totals().total)}</td><td></td></tr>
                 <tr><td class="px-3 py-1.5 text-slate-500">${__('المدفوع')}</td><td class="px-3 py-1.5 text-end">${sarHtml(paidPre)}</td><td></td></tr>
                 <tr class="font-bold"><td class="px-3 py-1.5">${__('المتبقي')}</td><td class="px-3 py-1.5 text-end">${sarHtml(due)}</td><td></td></tr></tfoot></table>` : '';
@@ -2467,6 +2467,8 @@
             $('party').value = r.party_id || '';
             // طلب الأونلاين: السعر مثبّت وقت الطلب (i.price)؛ طلب الموظف بالسعر الحالي
             r.items.forEach(i => { const p = products.find(x => x.id === i.product_id); if (!p) return; if (p.track) { for (let k = 0; k < Math.round(+i.quantity * (p.units.find(u => u.id === i.unit_id)?.factor ?? 1)); k++) addSerial(p, i.serials?.[k] ?? null); const t = cart.find(l => l.id === p.id && l.track); t.discount = +i.discount || 0; if (i.price != null) Object.assign(t, {price: +i.price, base: +i.price, fixed: true, locked: true}); return; } add(p, +i.quantity, i.price ?? null, p.units.find(u => u.id === i.unit_id) ?? null, null, null); Object.assign(cart[cart.length - 1], {discount: +i.discount || 0, locked: i.price != null}); });
+            // المدفوع في المتجر (كاملًا أو عربونًا): دفعة ثابتة، والكاشير يحصّل الباقي فقط
+            if (+r.prepaid > 0) pays = [{method: 'online', amount: money(+r.prepaid), touched: true}];
             $('reqBadge').textContent = (r.key?.startsWith('w') ? __('تسليم طلب إلكتروني ') : r.key?.startsWith('q') ? __('إقفال أمر البيع ') : __('تحصيل طلب ')) + r.number + (r.customer ? ' · ' + r.customer : ''); $('reqBadge').classList.remove('hidden');
             render();
         }

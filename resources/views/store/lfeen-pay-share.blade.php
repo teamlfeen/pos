@@ -3,7 +3,7 @@
     $lpState = $payRequest?->state();
     $lpOpen = $lpState === 'open';
     $lpUrl = $lpOpen ? \App\Support\StoreDomain::route('store.lfeen', $payRequest->token) : null;
-    $lpText = $lpOpen ? __('هل تدفع عني طلبي من :store؟ المبلغ :amount. ادفع بأمان من هنا: :url', ['store' => $store->title(), 'amount' => number_format((float) $order->total, 2), 'url' => $lpUrl]) : null;
+    $lpText = $lpOpen ? __('هل تدفع عني طلبي من :store؟ المبلغ :amount. ادفع بأمان من هنا: :url', ['store' => $store->title(), 'amount' => number_format($order->payNow(), 2), 'url' => $lpUrl]) : null;
 @endphp
 <div class="mt-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-700" id="lfeen-pay" data-lfeen-share="{{ $lpState ?? 'none' }}">
     <div class="flex flex-wrap items-center gap-2">

@@ -31,7 +31,7 @@
     <section id="orders" data-panel>
         {{-- تبويبات الحالة بعدّاداتها --}}
         @php
-            $tabs = ['' => [__('الكل'), $counts->sum()], 'open' => [__('الجارية'), $counts->only(['new', 'accepted', 'ready', 'out_for_delivery'])->sum()], 'pending' => [__('بانتظار الدفع'), $counts['pending_payment'] ?? 0],
+            $tabs = ['' => [__('الكل'), $counts->sum()], 'open' => [__('الجارية'), $counts->only(['preorder', 'new', 'accepted', 'ready', 'out_for_delivery'])->sum()], 'pending' => [__('بانتظار الدفع'), $counts['pending_payment'] ?? 0],
                 'done' => [__('المكتملة'), $counts['completed'] ?? 0], 'cancelled' => [__('الملغاة'), $counts->only(['cancelled', 'unpaid'])->sum()]];
         @endphp
         <div class="mb-4 flex gap-2 overflow-x-auto [scrollbar-width:none]" role="tablist" data-order-tabs>

@@ -34,11 +34,18 @@ class StoreBanner extends Model
         'url' => 'رابط',
     ];
 
+    /** نوع البنر (TAS-2878): عادي للمتجر، أو إعلان مدفوع لمعلن، أو إعلان شراء مسبق لمنتج لم يصل */
+    public const KINDS = [
+        'free' => 'عادي (مجاني)',
+        'paid' => 'إعلان مدفوع',
+        'preorder' => 'إعلان شراء مسبق',
+    ];
+
     public const MAX_PER_STORE = 40;
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'after_row' => 'integer', 'impressions' => 'integer', 'clicks' => 'integer'];
+        return ['is_active' => 'boolean', 'after_row' => 'integer', 'impressions' => 'integer', 'clicks' => 'integer', 'ad_price' => 'decimal:2'];
     }
 
     public function store(): BelongsTo

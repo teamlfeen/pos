@@ -478,6 +478,11 @@ class ProductController extends Controller
             'specs' => ['nullable', 'string', 'max:6000'],
             'store_note' => ['nullable', 'boolean'],
             'store_gift' => ['nullable', 'boolean'],
+            'preorder' => ['nullable', 'boolean'],
+            'preorder_eta' => ['nullable', 'date'],
+            'preorder_pay' => ['nullable', Rule::in(array_keys(\App\Services\Preorders::PAY))],
+            'preorder_deposit' => ['nullable', Rule::requiredIf(fn () => $request->boolean('preorder') && $request->input('preorder_pay') === 'deposit'), 'integer', 'min:1', 'max:99'],
+            'preorder_limit' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'modifier_groups' => ['nullable', 'array', 'max:30'],
             'modifier_groups.*' => ['integer'],
             'brand' => ['nullable', 'string', 'max:100'],
@@ -569,10 +574,13 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'store_note', 'store_gift', 'modifier_groups', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions'])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'store_note', 'store_gift', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions'])->all(),
             ...$this->digitalAttributes($data, $product),
             // مواصفات صفحة المنتج تأتي من قسم «المتجر الإلكتروني» في النافذة حين تكون إضافته مفعّلة
             ...($request->has('store_form') ? ['specs' => Product::parseSpecs($data['specs'] ?? null), 'store_note' => $request->boolean('store_note'), 'store_gift' => $request->boolean('store_gift')] : []),
+            // الشراء المسبق (TAS-2878) من قسم المتجر أيضًا
+            ...($request->has('store_form') ? ['preorder' => $request->boolean('preorder'), 'preorder_eta' => $data['preorder_eta'] ?? null, 'preorder_pay' => $data['preorder_pay'] ?? 'full',
+                'preorder_deposit' => ($data['preorder_pay'] ?? null) === 'deposit' ? (int) $data['preorder_deposit'] : null, 'preorder_limit' => isset($data['preorder_limit']) ? (float) $data['preorder_limit'] : null] : []),
             ...($request->has('custom') ? ['custom_fields' => CustomField::merge(CustomField::for($request->user()->establishment_id, 'product'), $request->input('custom'), $product?->custom_fields)] : []),
             'establishment_id' => $request->user()->establishment_id,
             ...($request->has('brand') ? ['brand_id' => Brand::resolve($request->user()->establishment_id, $data['brand'] ?? null)] : []),

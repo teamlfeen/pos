@@ -25,6 +25,8 @@ class StoreBanners
             ->orderBy('sort')->orderBy('id')->get()
             ->filter(fn (StoreBanner $b) => $b->state($now) === 'active')
             ->filter(fn (StoreBanner $b) => ! $b->category_id || in_array($b->category?->public_id, $cats, true))
+            // إعلان الشراء المسبق يختفي حين يصل المنتج (TAS-2878)
+            ->filter(fn (StoreBanner $b) => $b->kind !== 'preorder' || (($p = Product::withTemplates()->with('parent')->find($b->target_id)) && Preorders::on($p)))
             ->values();
     }
 
@@ -56,6 +58,9 @@ class StoreBanners
             'promotion' => Promotion::where('establishment_id', $estId)->where('is_active', true)->orderBy('name')->get()
                 ->map(fn (Promotion $p) => ['id' => $p->id, 'name' => $p->name.($p->code ? ' ('.$p->code.')' : '')])->all(),
             'page' => StorePage::where('online_store_id', $store->id)->orderBy('title')->get()->map(fn (StorePage $p) => ['id' => $p->id, 'name' => $p->title])->all(),
+            // منتجات الشراء المسبق لإعلانه (TAS-2878)
+            'preorder' => OnlineOrderService::catalogQuery($store)->with('parent')->orderBy('name')->get()->filter(fn (Product $p) => Preorders::on($p))
+                ->map(fn (Product $p) => ['id' => $p->id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])->values()->all(),
         ];
     }
 

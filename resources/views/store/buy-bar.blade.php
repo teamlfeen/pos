@@ -55,6 +55,7 @@
     .dark .buy-bar { background: var(--color-slate-900); box-shadow: 0 0 0 1px var(--color-slate-800); }
     .bb-btn, .bb-qty { border-radius: var(--bb-r); }
     .bb-out .bb-qty, .bb-out [data-bb="buy"], .bb-out [data-bb="applepay"] { display: none !important; }
+    .bb-pre [data-bb="buy"], .bb-pre [data-bb="applepay"] { display: none !important; }
     .bb-btn.is-tight [data-store-icon] { display: none; }
     /* على الشاشات الواسعة يلتصق بأسفل الشاشة داخل عمود المنتج حتى يصل مكانه، فيبقى السعر والأزرار ظاهرين */
     @media (min-width: 1024px) { .buy-bar { position: sticky; bottom: 1rem; z-index: 10; box-shadow: 0 0 0 1px var(--color-slate-200), 0 12px 30px -16px rgb(15 23 42 / .3); } .dark .buy-bar { box-shadow: 0 0 0 1px var(--color-slate-800), 0 12px 30px -16px rgb(0 0 0 / .6); } }
