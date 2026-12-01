@@ -20,6 +20,17 @@
     <meta property="product:price:amount" content="{{ number_format($price, 2, '.', '') }}">
     <meta property="product:price:currency" content="SAR">
     <link rel="canonical" href="{{ $url }}">
+    {{-- بيانات منظمة لمحركات البحث: المنتج والسعر، والتقييم المجمّع وأحدث التقييمات (TAS-2843) --}}
+    <script type="application/ld+json">{!! json_encode(array_filter([
+        '@context' => 'https://schema.org', '@type' => 'Product', 'name' => $name, 'url' => $url, 'image' => $img ?: null,
+        'description' => $desc !== '' ? \Illuminate\Support\Str::limit($desc, 500) : null, 'sku' => $head->sku ?: null,
+        'brand' => $head->brand?->name ? ['@type' => 'Brand', 'name' => $head->brand->name] : null,
+        'offers' => ['@type' => 'Offer', 'price' => number_format($price, 2, '.', ''), 'priceCurrency' => $est->currency ?: 'SAR', 'url' => $url,
+            'availability' => 'https://schema.org/'.($sel['stock'] === null || $sel['stock'] > 0 ? 'InStock' : 'OutOfStock')],
+        'aggregateRating' => $reviews && $reviews['count'] ? ['@type' => 'AggregateRating', 'ratingValue' => $reviews['avg'], 'reviewCount' => $reviews['count'], 'bestRating' => 5, 'worstRating' => 1] : null,
+        'review' => $reviews && $reviews['count'] ? $reviews['rows']->getCollection()->take(5)->map(fn ($r) => array_filter(['@type' => 'Review', 'author' => ['@type' => 'Person', 'name' => $r->maskedAuthor()],
+            'datePublished' => $r->created_at->toDateString(), 'reviewBody' => $r->body, 'reviewRating' => ['@type' => 'Rating', 'ratingValue' => $r->rating, 'bestRating' => 5]]))->values()->all() : null,
+    ]), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}</script>
 @endsection
 
 @section('content')
@@ -62,6 +73,9 @@
                     </button>
                 </div>
             </div>
+            @if ($reviews && $reviews['count'])
+                <a href="#reviews" class="mt-2 inline-flex items-center gap-2 text-sm hover:underline" data-rating-link>@include('store.stars', ['v' => $reviews['avg']])<span class="font-semibold tabular-nums">{{ number_format($reviews['avg'], 1) }}</span><span class="text-slate-500">({{ __(':n تقييم', ['n' => $reviews['count']]) }})</span></a>
+            @endif
             {{-- الوصف مختصرًا بأسطر قليلة و«اقرأ المزيد» يفتحه كاملًا، بتنسيق التاجر (غامق، عناوين، قوائم) (TAS-2786) --}}
             @if ($descRaw !== '')
                 <div class="mt-4" data-desc>
@@ -137,6 +151,53 @@
             </details>
     </div>
 
+    @if ($reviews)
+        {{-- التقييمات (TAS-2843): المتوسط وتوزيع النجوم، والقائمة بالترتيب والتصفية --}}
+        <section class="mt-10 scroll-mt-24" id="reviews" data-section="reviews" data-reviews-url="{{ \App\Support\StoreDomain::route('store.reviews', [$store->slug, $head->public_id]) }}">
+            <h2 class="mb-4 text-xl font-bold">{{ __('تقييمات العملاء') }}@if ($reviews['count']) <span class="text-base font-normal text-slate-500 tabular-nums">({{ $reviews['count'] }})</span>@endif</h2>
+            @if (! $reviews['count'])
+                <div class="card flex flex-col items-center gap-2 py-8 text-center" data-reviews-empty>
+                    @include('store.stars', ['v' => 0, 'size' => 'h-6 w-6'])
+                    <p class="font-semibold">{{ __('لا توجد تقييمات بعد') }}</p>
+                    <p class="text-sm text-slate-500">{{ __('يقيّم المنتج من اشتراه بعد استلام طلبه.') }}</p>
+                </div>
+            @else
+                <div class="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+                    <div class="card h-fit lg:sticky lg:top-24" data-reviews-summary>
+                        <div class="flex items-end gap-3">
+                            <span class="text-5xl font-bold tabular-nums leading-none" data-reviews-avg>{{ number_format($reviews['avg'], 1) }}</span>
+                            <div class="pb-1">@include('store.stars', ['v' => $reviews['avg'], 'size' => 'h-5 w-5'])<div class="mt-1 text-xs text-slate-500">{{ __('من :n تقييم', ['n' => $reviews['count']]) }}</div></div>
+                        </div>
+                        <div class="mt-5 space-y-1.5" role="group" aria-label="{{ __('تصفية بالنجوم') }}">
+                            @foreach ($reviews['dist'] as $s => $n)
+                                <button type="button" class="group flex w-full items-center gap-2 rounded-lg px-1 py-1 text-sm transition hover:bg-slate-100 disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent aria-pressed:bg-slate-100 dark:hover:bg-slate-800 dark:aria-pressed:bg-slate-800" data-stars-filter="{{ $s }}" aria-pressed="false" @disabled(! $n)>
+                                    <span class="w-3 tabular-nums">{{ $s }}</span><svg class="h-3.5 w-3.5 text-amber-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 1.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L10 14.8l-5.2 2.8 1-5.8L1.5 7.7l5.9-.8z"/></svg>
+                                    <span class="h-2 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><span class="block h-full rounded-full bg-amber-400" style="width: {{ round($n / $reviews['count'] * 100) }}%"></span></span>
+                                    <span class="w-8 text-end tabular-nums text-slate-500">{{ $n }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+                            <div class="flex flex-wrap items-center gap-2 text-sm">
+                                <span class="hidden text-slate-500" data-stars-chip><button type="button" class="badge gap-1 !px-2.5 !py-1" data-stars-clear aria-label="{{ __('مسح الفلاتر') }}"><span class="tabular-nums" data-stars-n></span><span class="text-amber-400" aria-hidden="true">★</span> <span aria-hidden="true">×</span></button></span>
+                            </div>
+                            <label class="flex items-center gap-2 text-sm"><span class="text-slate-500">{{ __('ترتيب حسب:') }}</span>
+                                <select class="input !w-auto !py-1.5 text-sm" data-reviews-sort>
+                                    @foreach (\App\Services\ProductReviews::SORTS as $k => $label)<option value="{{ $k }}" @disabled($k === 'photos' && ! $reviews['photos'])>{{ __($label) }}</option>@endforeach
+                                </select>
+                            </label>
+                        </div>
+                        <div class="divide-y divide-slate-100 dark:divide-slate-800" data-reviews-list aria-live="polite">@include('store.review-items', ['rows' => $reviews['rows']])</div>
+                        <p class="hidden py-8 text-center text-sm text-slate-500" data-reviews-none>{{ __('لا توجد تقييمات مطابقة.') }}</p>
+                        <button type="button" class="btn btn-ghost mt-2 w-full @unless ($reviews['rows']->hasMorePages()) hidden @endunless" data-reviews-more data-next="{{ $reviews['rows']->hasMorePages() ? 2 : '' }}">{{ __('عرض المزيد من التقييمات') }}</button>
+                    </div>
+                </div>
+            @endif
+        </section>
+    @endif
+
     @if ($similar->isNotEmpty())
         <section class="mt-10" data-section="similar">
             <h2 class="mb-4 text-xl font-bold">{{ __('منتجات مشابهة') }}</h2>
@@ -177,6 +238,34 @@
 
 @push('scripts')
 <script>
+// تقييمات المنتج (TAS-2843): الترتيب والتصفية بالنجوم و«المزيد» تُحمّل من الخادم
+(() => {
+    const box = document.querySelector('[data-section="reviews"][data-reviews-url]'), list = box?.querySelector('[data-reviews-list]');
+    if (!list) return;
+    const sort = box.querySelector('[data-reviews-sort]'), more = box.querySelector('[data-reviews-more]'), none = box.querySelector('[data-reviews-none]'), chip = box.querySelector('[data-stars-chip]');
+    let stars = 0, busy = false;
+    const load = async (page) => {
+        if (busy) return; busy = true;
+        const q = new URLSearchParams({sort: sort.value, page}); if (stars) q.set('stars', stars);
+        try {
+            const r = await fetch(box.dataset.reviewsUrl + '?' + q, {headers: {Accept: 'application/json'}});
+            const d = await r.json();
+            page === 1 ? list.innerHTML = d.html : list.insertAdjacentHTML('beforeend', d.html);
+            more.classList.toggle('hidden', !d.next); more.dataset.next = d.next || '';
+            none.classList.toggle('hidden', d.total > 0);
+        } finally { busy = false; }
+    };
+    sort.addEventListener('change', () => load(1));
+    more.addEventListener('click', () => more.dataset.next && load(+more.dataset.next));
+    const setStars = (n) => {
+        stars = stars === n ? 0 : n;
+        box.querySelectorAll('[data-stars-filter]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.starsFilter === stars)));
+        chip.classList.toggle('hidden', !stars); chip.querySelector('[data-stars-n]').textContent = stars || '';
+        load(1);
+    };
+    box.querySelectorAll('[data-stars-filter]').forEach(b => b.addEventListener('click', () => setStars(+b.dataset.starsFilter)));
+    chip.querySelector('[data-stars-clear]').addEventListener('click', () => setStars(stars));
+})();
 (() => {
     const V = {{ Illuminate\Support\Js::from($variants->map(fn ($v) => ['id' => $v['id'], 'pid' => $v['pid'], 'price' => $v['price'], 'offer' => $v['offer'], 'stock' => $v['stock']])) }};
     const IMG = {{ Illuminate\Support\Js::from($images) }}, BR = {{ Illuminate\Support\Js::from($branches) }};

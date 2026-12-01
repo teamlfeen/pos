@@ -55,6 +55,7 @@
                         $track = \App\Support\StoreDomain::route('store.track', $o->public_token);
                         $thumbs = $o->items->take(4);
                         $pieces = (float) $o->items_sum_quantity;
+                        $reviewsOn ??= \App\Services\ProductReviews::on($store);
                     @endphp
                     <article class="card !p-0 transition hover:shadow-md" data-order="{{ $o->number }}">
                         <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-slate-100 px-4 py-3 text-sm dark:border-slate-800">
@@ -81,7 +82,10 @@
                             <div class="flex items-center justify-between gap-3 border-t border-slate-100 pt-3 sm:justify-end sm:border-0 sm:pt-0 dark:border-slate-800">
                                 <div class="text-end"><div class="text-lg font-bold tabular-nums">{{ $f($o->total) }} <span class="text-xs font-normal text-slate-500">{{ $cur }}</span></div></div>
                                 @if ($o->status === 'pending_payment')<a href="{{ \App\Support\StoreDomain::route('store.pay', $o->public_token) }}" class="btn btn-primary !py-2 text-sm" data-pay-link>{{ __('أكمل الدفع') }}</a>
-                                @else<a href="{{ $track }}" class="btn btn-ghost !py-2 text-sm">{{ $open ? __('تتبع الطلب') : __('التفاصيل') }}</a>@endif
+                                @else
+                                    @if ($o->status === 'completed' && ! $o->source && $reviewsOn)<a href="{{ \App\Support\StoreDomain::route('store.review', $o->public_token) }}" class="btn btn-ghost !py-2 text-sm" data-review-link><span aria-hidden="true">★</span> {{ __('قيّم') }}</a>@endif
+                                    <a href="{{ $track }}" class="btn btn-ghost !py-2 text-sm">{{ $open ? __('تتبع الطلب') : __('التفاصيل') }}</a>
+                                @endif
                             </div>
                         </div>
                     </article>

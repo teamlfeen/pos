@@ -42,7 +42,7 @@ class Product extends Model
     protected function casts(): array
     {
         return [
-            'custom_fields' => 'array',
+            'custom_fields' => 'array', 'rating_avg' => 'float',
             'price' => 'decimal:2',
             'min_price' => 'decimal:2',
             'cost' => 'decimal:4',

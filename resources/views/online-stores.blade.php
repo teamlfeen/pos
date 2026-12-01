@@ -17,6 +17,10 @@
             <a href="{{ route('online-stores.carts') }}" class="btn btn-ghost" data-carts-link>{{ __('السلال المتروكة') }}@if ($cartsWaiting) <span class="badge badge-warn tabular-nums">{{ $cartsWaiting }}</span>@endif</a>
         @endif
         <a href="{{ route('online-stores.stock-alerts') }}" class="btn btn-ghost" data-stock-alerts-link>{{ __('طلبات التنبيه') }}@if ($alertsWaiting) <span class="badge badge-warn tabular-nums">{{ $alertsWaiting }}</span>@endif</a>
+        @if ($stores->isNotEmpty())
+            @php $reviewsWaiting = \App\Models\ProductReview::whereIn('online_store_id', $stores->pluck('id'))->where('status', 'pending')->count(); @endphp
+            <a href="{{ route('online-stores.reviews') }}" class="btn btn-ghost" data-reviews-link>{{ __('التقييمات') }}@if ($reviewsWaiting) <span class="badge badge-warn tabular-nums">{{ $reviewsWaiting }}</span>@endif</a>
+        @endif
         @if (\App\Models\StoreSubscriber::whereIn('online_store_id', $stores->pluck('id'))->exists() || $stores->contains(fn ($s) => $s->designed()['popups']))
             <a href="{{ route('online-stores.subscribers') }}" class="btn btn-ghost" data-subscribers-link>{{ __('مشتركو العروض') }}</a>
         @endif

@@ -78,6 +78,8 @@ use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\LfeenPayController;
 use App\Http\Controllers\StoreAddonController;
 use App\Http\Controllers\StorefrontController;
+use App\Http\Controllers\StoreReviewController;
+use App\Http\Controllers\ProductReviewController;
 use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\StorePaymentController;
 use App\Http\Controllers\StoreWalletController;
@@ -268,6 +270,9 @@ Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
         Route::get('/products', [StorefrontController::class, 'products'])->name('products');
         Route::get('/p/{product}', [StorefrontController::class, 'product'])->wherePublicId('product')->name('product');
         Route::get('/q/{product}', [StorefrontController::class, 'quick'])->wherePublicId('product')->name('quick');
+        // تقييمات المنتج (TAS-2843): صفحات القائمة وصور التقييمات
+        Route::get('/p/{product}/reviews', [StoreReviewController::class, 'list'])->wherePublicId('product')->name('reviews');
+        Route::get('/rp/{file}', [StoreReviewController::class, 'photo'])->where('file', '[a-z0-9]{16}\.webp')->name('review-photo');
         Route::get('/cart', [StorefrontController::class, 'cart'])->name('cart');
         Route::get('/checkout', [StorefrontController::class, 'checkout'])->name('checkout');
         Route::get('/orders', [StorefrontController::class, 'orders'])->name('orders');
@@ -302,6 +307,9 @@ Route::middleware(['throttle:store', StoreLocale::class])->group(function () {
     Route::post('/s/{slug}/order', [StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');
     Route::get('/o/{token}', [StorefrontController::class, 'track'])->where('token', '[A-Za-z0-9]{40}')->name('store.track');
     Route::post('/o/{token}/cancel', [StorefrontController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel');
+    // تقييم المشتريات بعد اكتمال الطلب (TAS-2843)
+    Route::get('/o/{token}/review', [StoreReviewController::class, 'form'])->where('token', '[A-Za-z0-9]{40}')->name('store.review');
+    Route::post('/o/{token}/review', [StoreReviewController::class, 'save'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.review.save');
     Route::post('/o/{token}/note', [StorefrontController::class, 'addNote'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.note');
     Route::post('/o/{token}/items/cancel', [StorefrontController::class, 'cancelItems'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel-items');
     // الدفع الإلكتروني للطلب (TAS-2771)
@@ -1010,6 +1018,14 @@ Route::middleware('auth')->group(function () {
             Route::get('/online-stores/abandoned-carts', 'abandonedCarts')->name('online-stores.carts');
             Route::put('/online-stores/{store}/cart-recovery', 'cartRecovery')->name('online-stores.cart-recovery');
             Route::post('/online-stores/abandoned-carts/{cart}/remind', 'remindCart')->whereNumber('cart')->middleware('throttle:30,1')->name('online-stores.carts.remind');
+        });
+        // تقييمات المنتجات (TAS-2843): المراجعة والنشر والإخفاء والرد، وإعدادات كل متجر
+        Route::middleware('can:settings')->controller(ProductReviewController::class)->prefix('online-stores')->name('online-stores.reviews')->group(function () {
+            Route::get('/reviews', 'index');
+            Route::put('/{store}/reviews', 'settings')->name('.settings');
+            Route::post('/reviews/{review}/status', 'status')->wherePublicId('review')->name('.status');
+            Route::post('/reviews/{review}/reply', 'reply')->wherePublicId('review')->name('.reply');
+            Route::get('/reviews/{review}/photo', 'photo')->wherePublicId('review')->name('.photo');
         });
         // محفظة مدفوعات المتجر الإلكتروني وتسوياتها (TAS-2771)
         Route::middleware('can:settings')->controller(StoreWalletController::class)->group(function () {

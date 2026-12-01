@@ -192,6 +192,8 @@ class StorefrontController extends Controller
             'applePay' => in_array('card', app(StorePayments::class)->methods($store), true) && in_array('applepay', app(StorePayments::class)->cardBrands($store), true),
             'branches' => $store->pickup && $variants->contains(fn ($p) => $p['stock'] !== null) ? $store->pickupBranches($variants->where('stock', '!==', null)->pluck('id')->all()) : [],
             // المشابهة: القسم نفسه أولًا، ثم ما يشاركه أقرب أب (TAS-2798)
+            // التقييمات (TAS-2843): الملخص وأول صفحة، وnull حين أوقفها التاجر
+            'reviews' => \App\Services\ProductReviews::on($store) ? \App\Services\ProductReviews::summary($source->id) + ['rows' => \App\Services\ProductReviews::page($source->id)] : null,
             'similar' => $tiles->reject(fn ($t) => $t['key'] === $key)->map(fn ($t) => $t + ['rank' => $this->sharedDepth($selected['cats'], $t['cats'])])
                 ->where('rank', '>', 0)->sortByDesc('rank')->take(8)->values(),
         ]);
@@ -745,6 +747,12 @@ class StorefrontController extends Controller
                 'choose' => $p->modifierGroups->contains(fn ($g) => $g->min_select > 0 && $g->options->isNotEmpty()),
             ];
         })->filter(fn ($p) => $p['price'] > 0)->values()->all();
+    }
+
+    /** بيانات تصميم المتجر لصفحات خارج هذا الكونترولر (صفحة التقييم TAS-2843) */
+    public function sharedFor(OnlineStore $store): array
+    {
+        return $this->shared($store, null);
     }
 
     /** بيانات كل الصفحات: المتجر والمنشأة والعميل والتصنيفات وبيانات الكتالوج للسلة */

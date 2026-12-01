@@ -56,7 +56,16 @@
                         <a href="{{ \App\Support\StoreDomain::route('store.pay', $order->public_token) }}" class="btn btn-primary mt-3 w-full" data-pay-link>{{ __('أكمل الدفع') }}</a>
                     @elseif ($order->status === 'unpaid')<p class="mt-3 text-sm text-slate-500">{{ __('انتهت مهلة الدفع فأُغلق الطلب. يمكنك الطلب من جديد.') }}</p>
                     @elseif ($order->status === 'cancelled')<p class="mt-3 text-sm text-rose-600">{{ __('أُلغي الطلب') }} — {{ $order->cancel_reason }}</p>
-                    @else<p class="mt-3 text-sm text-slate-500">{{ __('شكرًا لك! تم التسليم.') }}</p>@endif
+                    @else<p class="mt-3 text-sm text-slate-500">{{ __('شكرًا لك! تم التسليم.') }}</p>
+                        @if (\App\Services\ProductReviews::reviewable($order))
+                            @php $rl = \App\Services\ProductReviews::lines($order); $done = $rl->whereNotNull('review')->count(); @endphp
+                            @if ($rl->isNotEmpty())
+                                <a href="{{ \App\Support\StoreDomain::route('store.review', $order->public_token) }}" class="{{ $done < $rl->count() ? 'btn btn-primary' : 'btn btn-ghost' }} mt-3 w-full" data-review-link>
+                                    <span aria-hidden="true">★</span> {{ $done < $rl->count() ? __('قيّم مشترياتك') : __('تقييماتك') }}@if ($done && $done < $rl->count()) <span class="tabular-nums opacity-70">({{ $done }}/{{ $rl->count() }})</span>@endif
+                                </a>
+                            @endif
+                        @endif
+                    @endif
                 @if ($payRequest || $lfeenOn)
                     @include('store.lfeen-pay-share')
                 @endif

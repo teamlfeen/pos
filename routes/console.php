@@ -137,6 +137,12 @@ Artisan::command('carts:abandon', function () {
 })->purpose('تعليم السلال المتروكة في المتجر الإلكتروني وإرسال التذكير التلقائي');
 Schedule::command('carts:abandon')->everyFifteenMinutes()->withoutOverlapping();
 
+// طلب تقييم المشتريات (TAS-2843): رسالة نصية بعد اكتمال الطلب بالمدة التي يضبطها التاجر، مرة لكل طلب
+Artisan::command('reviews:request', function () {
+    $this->info(__('أُرسل :n طلب تقييم', ['n' => app(App\Services\ProductReviews::class)->sendRequests()]));
+})->purpose('إرسال رسائل طلب تقييم المنتجات بعد اكتمال طلبات المتجر الإلكتروني');
+Schedule::command('reviews:request')->everyThirtyMinutes()->withoutOverlapping();
+
 // نقل قاعدة SQLite القديمة إلى القاعدة الحالية (MySQL): المخطط من الترحيلات ثم البيانات كما هي
 Artisan::command('db:import-sqlite {path : ملف database.sqlite} {--fresh : تشغيل migrate:fresh على القاعدة الحالية أولًا} {--force}', function () {
     $to = DB::connection();
