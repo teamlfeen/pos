@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Invoice;
 use App\Models\McpChange;
 use App\Models\McpGrant;
+use App\Models\McpUpload;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Product;
@@ -94,12 +95,12 @@ class Tools
                 ['store' => $store, 'name' => ['type' => 'string'], 'slug' => ['type' => 'string'], 'tagline' => ['type' => 'string'], 'notice' => ['type' => 'string'], 'phone' => ['type' => 'string'],
                     'pickup' => ['type' => 'boolean'], 'delivery' => ['type' => 'boolean'], 'delivery_fee' => ['type' => 'number', 'minimum' => 0], 'free_delivery_over' => ['type' => 'number', 'minimum' => 0],
                     'min_order' => ['type' => 'number', 'minimum' => 0], 'prep_minutes' => ['type' => 'integer', 'minimum' => 0], 'require_login' => ['type' => 'boolean'], 'is_active' => ['type' => 'boolean']], []],
-            'upload_store_media' => ['store.media', false, 'يرفع صورة (JPG أو PNG أو WebP حتى 8 ميغابايت) من content_base64 أو رابط https عام: kind=logo شعار المنشأة، أو banner بنر جديد في المتجر، أو product_image الصورة الرئيسية لمنتج، أو product_gallery صورة إضافية له.',
-                ['kind' => ['type' => 'string', 'enum' => ['logo', 'banner', 'product_image', 'product_gallery']], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'],
+            'upload_store_media' => ['store.media', false, 'يرفع صورة (JPG أو PNG أو WebP حتى 8 ميغابايت) من upload (ملف رفعه المستخدم برابط create_upload_link، وهو الطريق لصور المحادثة) أو content_base64 أو رابط https عام: kind=logo شعار المنشأة، أو banner بنر جديد في المتجر، أو product_image الصورة الرئيسية لمنتج، أو product_gallery صورة إضافية له.',
+                ['kind' => ['type' => 'string', 'enum' => ['logo', 'banner', 'product_image', 'product_gallery']], 'upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'],
                     'store' => $store, 'product' => $id('للصورة: معرّف المنتج'), 'title' => ['type' => 'string', 'description' => 'للبنر'], 'placement' => ['type' => 'string', 'enum' => array_keys(StoreBanner::PLACEMENTS)],
                     'link_product' => $id('للبنر: منتج يفتحه'), 'link_category' => $id('للبنر: تصنيف يفتحه')], ['kind']],
-            'upload_digital_product' => ['digital.write', false, 'محتوى منتج رقمي: ملف للتحميل (content_base64 أو رابط https، حتى 50 ميغابايت) لمنتج شكله file، أو رموز (codes: سطر لكل رمز) لمنتج شكله codes. اضبط الشكل أولًا بـ configure_digital_delivery.',
-                ['product' => $id('معرّف المنتج'), 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'], 'codes' => ['type' => 'string'], 'cost' => ['type' => 'number', 'minimum' => 0]], ['product']],
+            'upload_digital_product' => ['digital.write', false, 'محتوى منتج رقمي: ملف للتحميل (upload من create_upload_link، أو content_base64 أو رابط https، حتى 50 ميغابايت) لمنتج شكله file، أو رموز (codes: سطر لكل رمز) لمنتج شكله codes. اضبط الشكل أولًا بـ configure_digital_delivery.',
+                ['product' => $id('معرّف المنتج'), 'upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'], 'codes' => ['type' => 'string'], 'cost' => ['type' => 'number', 'minimum' => 0]], ['product']],
             'configure_digital_delivery' => ['digital.write', false, 'يجعل المنتج رقميًا ويضبط تسليمه بعد الدفع: kind (codes رموز، file ملف، license ترخيص يُولَّد)، وعدد مرات التحميل ومدة الرابط بالأيام وتعليمات الاستخدام وقالب الترخيص وحد تنبيه الرموز.',
                 ['product' => $id('معرّف المنتج'), 'kind' => ['type' => 'string', 'enum' => array_keys(DigitalGoods::KINDS)], 'max_downloads' => ['type' => 'integer', 'minimum' => 1], 'link_days' => ['type' => 'integer', 'minimum' => 1],
                     'instructions' => ['type' => 'string'], 'pattern' => ['type' => 'string', 'description' => 'قالب الترخيص مثل XXXX-XXXX'], 'low_at' => ['type' => 'integer', 'minimum' => 0]], ['product', 'kind']],
@@ -108,8 +109,8 @@ class Tools
             'get_store_preview' => ['store.read', true, 'جاهزية المتجر قبل فتحه للعملاء: الرابط، والحالة، وقائمة تحقق (الشعار، والبنرات، والمنتجات المعروضة وصورها، وطرق الاستلام، والدفع) مع ما ينقص.', ['store' => $store], []],
             'list_media' => ['store.read', true, 'مكتبة الوسائط: الشعار، وبنرات المتجر، وصور المنتجات (الرئيسية والإضافية) مع روابطها، 50 منتجًا في الصفحة.',
                 ['store' => $store, 'page' => ['type' => 'integer', 'minimum' => 1], 'without_image' => ['type' => 'boolean', 'description' => 'المنتجات التي بلا صورة فقط']], []],
-            'upload_product_images' => ['store.media', false, 'يرفع عدة صور لمنتج دفعة واحدة (حتى 10، JPG أو PNG أو WebP حتى 8 ميغابايت لكل صورة): الأولى رئيسية إن لم تكن له صورة أو set_main=true، والباقي في صوره الإضافية.',
-                ['product' => $id('معرّف المنتج'), 'images' => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'object', 'properties' => ['content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string']]]],
+            'upload_product_images' => ['store.media', false, 'يرفع عدة صور لمنتج دفعة واحدة (حتى 10، JPG أو PNG أو WebP حتى 8 ميغابايت لكل صورة، كل صورة upload+upload_file من create_upload_link أو content_base64 أو url): الأولى رئيسية إن لم تكن له صورة أو set_main=true، والباقي في صوره الإضافية.',
+                ['product' => $id('معرّف المنتج'), 'images' => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'object', 'properties' => ['upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string']]]],
                     'set_main' => ['type' => 'boolean']], ['product', 'images']],
             'delete_media' => ['store.media', false, 'يحذف وسيطًا (يمكن التراجع عنه بـ undo_change): kind=banner (banner)، أو product_image (الصورة الرئيسية لـ product)، أو product_gallery (file من صور product الإضافية)، أو logo.',
                 ['kind' => ['type' => 'string', 'enum' => ['banner', 'product_image', 'product_gallery', 'logo']], 'store' => $store, 'banner' => $id('رقم البنر من list_media'), 'product' => $id('معرّف المنتج'), 'file' => ['type' => 'string', 'description' => 'اسم الصورة الإضافية من list_media']], ['kind']],
@@ -119,6 +120,11 @@ class Tools
             'list_online_orders' => ['orders.read', true, 'طلبات المتجر الإلكتروني (الأحدث أولًا، 30 في الصفحة) مع تصفية بالحالة أو رقم الطلب أو جوال العميل.',
                 ['store' => ['type' => 'string', 'description' => 'معرّف المتجر (اختياري: كل المتاجر)'], 'status' => ['type' => 'string', 'enum' => array_keys(OnlineOrder::STATUSES)], 'search' => ['type' => 'string'], 'page' => ['type' => 'integer', 'minimum' => 1]], []],
             'get_online_order' => ['orders.read', true, 'تفاصيل طلب إلكتروني: العميل، والاستلام أو التوصيل وعنوانه، والأصناف، والمبالغ، والدفع، والحالة وتواريخها، والفاتورة.', ['order' => $id('رقم الطلب (number) من list_online_orders')], ['order']],
+            // TAS-2913: ملفات المحادثة لا تصل إلى الأدوات، فالمستخدم يرفعها برابط مؤقت ثم تُستعمل بـ upload
+            'create_upload_link' => [['store.media', 'digital.write'], false, 'ينشئ رابط رفع مؤقتًا (ساعة) أرسله للمستخدم ليرفع منه الصور أو الملفات من جهازه، لأن الملفات المرفقة في المحادثة لا تصل إلى أدوات الرفع. بعد أن يرفعها تحقق بـ get_upload_status، ثم مرّر upload (وupload_file) إلى upload_store_media أو upload_product_images أو upload_digital_product. الملفات تبقى صالحة يومًا.',
+                ['purpose' => ['type' => 'string', 'enum' => array_keys(McpUpload::PURPOSES), 'description' => 'logo شعار، banner بنرات، product_images صور منتجات (JPG أو PNG أو WebP حتى 8 ميغابايت)، digital_files ملفات رقمية (PDF وWord وPowerPoint وExcel وZIP… حتى 50 ميغابايت)'],
+                    'note' => ['type' => 'string', 'description' => 'ما يرفعه المستخدم، يظهر في الصفحة (مثل: الشعار بخلفية شفافة)'], 'max_files' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 10]], ['purpose']],
+            'get_upload_status' => [['store.media', 'digital.write'], true, 'حالة رابط رفع: waiting (لم يرفع بعد)، أو received مع قائمة الملفات (الرقم والاسم والحجم والنوع)، أو expired.', ['upload' => ['type' => 'string']], ['upload']],
             'undo_change' => [null, false, 'يتراجع عن تعديل منشور أجراه المساعد (من list_changes).', ['change' => $id('معرّف التعديل')], ['change']],
         ];
     }
@@ -128,7 +134,7 @@ class Tools
     {
         $writer = (bool) array_intersect($this->grant->scopes ?? [], self::WRITE_SCOPES);
 
-        return array_filter(self::definitions(), fn ($d, $name) => $d[0] ? $this->grant->allows($d[0]) : ($name === 'list_changes' || $writer), ARRAY_FILTER_USE_BOTH);
+        return array_filter(self::definitions(), fn ($d, $name) => $d[0] ? collect((array) $d[0])->contains(fn ($scope) => $this->grant->allows($scope)) : ($name === 'list_changes' || $writer), ARRAY_FILTER_USE_BOTH);
     }
 
     public function listing(): array
@@ -500,7 +506,7 @@ class Tools
     {
         $kind = (string) ($a['kind'] ?? '');
         $est = $this->grant->establishment;
-        $file = $this->incomingFile($a, ['jpg', 'jpeg', 'png', 'webp'], self::MAX_IMAGE_KB);
+        $file = $this->incomingFile($a, McpUpload::IMAGE_EXT, self::MAX_IMAGE_KB);
         try {
             switch ($kind) {
                 case 'logo':
@@ -599,7 +605,7 @@ class Tools
         if ($p->digital_kind !== 'file') {
             throw new RuntimeException(__('منتج الترخيص لا يحتاج ملفًا: يُولَّد المفتاح عند البيع.'));
         }
-        $file = $this->incomingFile($a, ['pdf', 'zip', 'rar', '7z', 'epub', 'mp3', 'mp4', 'm4a', 'png', 'jpg', 'jpeg', 'webp', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'psd', 'ai', 'svg'], self::MAX_FILE_KB);
+        $file = $this->incomingFile($a, McpUpload::FILE_EXT, self::MAX_FILE_KB);
         try {
             $path = 'digital/'.$p->establishment_id.'/'.$p->id.'-'.Str::lower(Str::random(16)).'.'.($file->getClientOriginalExtension() ?: 'bin');
             Storage::disk(DigitalGoods::DISK)->put($path, (string) file_get_contents($file->getRealPath()));
@@ -620,7 +626,12 @@ class Tools
     private function incomingFile(array $a, array $extensions, int $maxKb): UploadedFile
     {
         $name = basename(str_replace('\\', '/', (string) ($a['filename'] ?? '')));
-        if (filled($a['content_base64'] ?? null)) {
+        if (filled($a['upload'] ?? null)) {
+            $up = $this->upload((string) $a['upload']);
+            $f = $up->file($a['upload_file'] ?? null) ?? throw new RuntimeException(__('الملف غير موجود في هذا الرفع. اعرض الملفات بـ get_upload_status.'));
+            $bytes = $up->bytes($f);
+            $name = $name ?: $f['name'];
+        } elseif (filled($a['content_base64'] ?? null)) {
             $b64 = preg_replace('~^data:[^,]*,~', '', (string) $a['content_base64']);
             if (strlen($b64) > $maxKb * 1024 * 4 / 3 + 16) {
                 throw new RuntimeException(__('الملف أكبر من المسموح (:n ميغابايت).', ['n' => round($maxKb / 1024)]));
@@ -650,7 +661,7 @@ class Tools
             $bytes = $res->body();
             $name = $name ?: basename((string) ($parts['path'] ?? ''));
         } else {
-            throw new RuntimeException(__('أرسل الملف في content_base64 أو رابطه في url.'));
+            throw new RuntimeException(__('أرسل الملف في upload (من create_upload_link) أو content_base64 أو رابطه في url.'));
         }
         if (strlen($bytes) > $maxKb * 1024) {
             throw new RuntimeException(__('الملف أكبر من المسموح (:n ميغابايت).', ['n' => round($maxKb / 1024)]));
@@ -673,6 +684,41 @@ class Tools
     }
 
     // ───────────── TAS-2907 ─────────────
+
+    // ───────────── رابط الرفع (TAS-2913) ─────────────
+
+    private function createUploadLink(array $a): array
+    {
+        $purpose = (string) ($a['purpose'] ?? '');
+        isset(McpUpload::PURPOSES[$purpose]) || throw new RuntimeException(__('الغرض غير معروف. المتاح: :list.', ['list' => implode(', ', array_keys(McpUpload::PURPOSES))]));
+        $scope = $purpose === 'digital_files' ? 'digital.write' : 'store.media';
+        $this->grant->allows($scope) || throw new RuntimeException(__('هذا الربط لا يملك صلاحية هذه الأداة. يغيّرها التاجر من الإعدادات ← المساعدات الذكية.'));
+        $up = McpUpload::open($this->grant, $purpose, $a['note'] ?? null, (int) ($a['max_files'] ?? ($purpose === 'logo' ? 1 : 10)));
+
+        return ['upload' => $up->ref, 'url' => $up->url(), 'expires_at' => $up->expires_at->toIso8601String(), 'max_files' => $up->max_files,
+            'allowed' => $up->extensions(), 'max_mb' => intdiv($up->maxKb(), 1024),
+            'next' => __('أرسل الرابط للمستخدم ليفتحه ويرفع الملفات، ثم استدعِ get_upload_status، ثم مرّر upload=:ref إلى أداة الرفع.', ['ref' => $up->ref])];
+    }
+
+    private function getUploadStatus(array $a): array
+    {
+        $up = $this->upload((string) ($a['upload'] ?? ''), false);
+
+        return ['upload' => $up->ref, 'status' => $up->status(), 'purpose' => $up->purpose, 'url' => $up->canUpload() ? $up->url() : null,
+            'files' => collect($up->files ?? [])->values()->map(fn ($f, $i) => ['upload_file' => $i + 1, 'name' => $f['name'], 'size' => DigitalGoods::size($f['size']), 'type' => $f['ext'], 'uploaded_at' => $f['at']])->all()];
+    }
+
+    /** رفع من المنشأة نفسها، وملفاته ما زالت صالحة */
+    private function upload(string $ref, bool $usable = true): McpUpload
+    {
+        $up = McpUpload::where('establishment_id', $this->grant->establishment_id)->where('ref', strtolower(trim($ref)))->first()
+            ?? throw new RuntimeException(__('معرّف الرفع غير موجود. أنشئ رابطًا بـ create_upload_link.'));
+        if ($usable && ! $up->usable()) {
+            throw new RuntimeException(__('انتهت صلاحية ملفات هذا الرفع. أنشئ رابطًا جديدًا بـ create_upload_link.'));
+        }
+
+        return $up;
+    }
 
     private function getStoreSettings(array $a): array
     {
@@ -739,7 +785,7 @@ class Tools
         $results = [];
         foreach ($images as $i => $img) {
             $kind = $i === 0 && $main ? 'product_image' : 'product_gallery';
-            [$r, $error] = rescue(fn () => [$this->uploadStoreMedia(['kind' => $kind, 'product' => $p->public_id] + array_intersect_key($img, array_flip(['content_base64', 'url', 'filename']))), null],
+            [$r, $error] = rescue(fn () => [$this->uploadStoreMedia(['kind' => $kind, 'product' => $p->public_id] + array_intersect_key($img, array_flip(['upload', 'upload_file', 'content_base64', 'url', 'filename']))), null],
                 fn (Throwable $e) => [null, $e instanceof RuntimeException ? $e->getMessage() : __('تعذّر رفع الصورة.')], false);
             $results[] = ['index' => $i, 'as' => $kind === 'product_image' ? 'main' : 'gallery'] + ($error ? ['error' => $error] : ['change_id' => $r['change_id'], 'status' => $r['status'], 'image_url' => $r['image_url']]);
             $p->refresh();

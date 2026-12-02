@@ -214,3 +214,9 @@ Artisan::command('mail:sync', function (\App\Mailbox\InboxSync $inbox) {
     }
 })->purpose('جلب البريد الوارد (IMAP)');
 Schedule::command('mail:sync')->everyFiveMinutes()->withoutOverlapping();
+
+// TAS-2913: حذف روابط رفع المساعد الذكي وملفاتها بعد يوم من إنشائها
+Artisan::command('mcp:prune-uploads', function () {
+    $this->info('روابط محذوفة: '.\App\Models\McpUpload::prune());
+})->purpose('حذف روابط رفع المساعد الذكي المنتهية وملفاتها');
+Schedule::command('mcp:prune-uploads')->dailyAt('04:10')->timezone(config('app.display_timezone'));

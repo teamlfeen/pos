@@ -386,6 +386,11 @@ Route::controller(\App\Http\Controllers\McpOAuthController::class)->middleware('
         Route::post('/oauth/authorize', 'approve')->name('mcp.oauth.approve');
     });
 });
+// رابط الرفع المؤقت للمساعد الذكي (TAS-2913)
+Route::prefix('u/{token}')->where(['token' => '[A-Za-z0-9]{48}'])->controller(\App\Http\Controllers\McpUploadController::class)->middleware('throttle:30,1')->name('mcp-upload.')->group(function () {
+    Route::get('/', 'show')->name('show');
+    Route::post('/', 'store')->name('store');
+});
 Route::post('/mcp', [\App\Http\Controllers\McpController::class, 'handle'])->middleware('throttle:120,1')->name('mcp');
 Route::get('/mcp', [\App\Http\Controllers\McpController::class, 'stream']);
 
