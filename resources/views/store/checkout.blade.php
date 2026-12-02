@@ -203,7 +203,7 @@
             </div>
 
             @if ($split)
-                <aside @class(['co-side space-y-4 lg:sticky lg:top-28 lg:h-fit', 'lg:order-first' => $co['summary'] === 'start'])>
+                <aside @class(['co-side space-y-4 lg:sticky lg:top-[calc(7rem+var(--closed-h,0px))] lg:h-fit', 'lg:order-first' => $co['summary'] === 'start'])>
                     @include('store.checkout-summary', $part + ['collapsible' => false])
                     @include('store.checkout-confirm', $part)
                 </aside>

@@ -7,9 +7,12 @@
     $switch = request()->fullUrlWithQuery(['lang' => $other]);
     $cur ??= \App\Support\Currency::symbol($est->currency);
     $curCode = \App\Support\Currency::code($est->currency);
+    // حالة المتجر (TAS-2920): المغلق يُعرض بشريط رفيع ثابت أعلى الصفحة قبل الرأس، والتاجر يرى شريط المعاينة (والصيانة لا يصل إليها العميل: StoreGate)
+    $storeState = $store->state();
+    $storePreview = $storeState !== 'open' && \App\Http\Middleware\StoreGate::previewing($store);
 @endphp
 <!DOCTYPE html>
-<html lang="{{ $lang }}" dir="{{ $lang === 'ar' ? 'rtl' : 'ltr' }}">
+<html lang="{{ $lang }}" dir="{{ $lang === 'ar' ? 'rtl' : 'ltr' }}"@if ($storeState !== 'open') style="--closed-h:2rem"@endif>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -38,6 +41,13 @@
     @include('partials.surface-theme', ['surface' => 'store'])
 </head>
 <body class="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
+    @if ($storeState !== 'open')
+        <div class="sticky top-0 z-40 flex h-8 items-center justify-center gap-2 overflow-hidden bg-slate-900 px-3 text-center text-xs font-medium text-white sm:text-sm dark:bg-white dark:text-slate-900" data-store-state="{{ $storeState }}" @if ($storePreview) data-store-preview @endif>
+            <span class="truncate">@if ($storePreview){{ $storeState === 'maintenance' ? __('معاينة: المتجر في الصيانة، والعملاء يرون صفحة الصيانة') : __('معاينة: المتجر مغلق للعملاء') }}@else{{ __('المتجر مغلق حاليًا، ونستقبل الطلبات قريبًا') }}@endif</span>
+            @if ($storePreview && $storeState === 'maintenance')<a href="{{ $r('show') }}?maintenance=1" class="shrink-0 font-bold underline underline-offset-2" data-preview-maintenance>{{ __('صفحة الصيانة') }}</a>
+            @elseif (! $storePreview && $store->phone)<a href="tel:{{ $store->phone }}" class="shrink-0 font-bold underline underline-offset-2 max-sm:hidden" dir="ltr">{{ $store->phone }}</a>@endif
+        </div>
+    @endif
     @yield('announcement')
     {{-- رأس المتجر بصف واحد (TAS-2773): القائمة على الجوال، والشعار، والأقسام، والبحث، ثم الوضع واللغة والعملة والحساب والسلة.
          على الجوال (TAS-2804): القائمة والشعار (بلا الاسم إن وُجد الشعار) والبحث والحساب والسلة فقط، واللغة في القائمة الجانبية --}}
@@ -109,7 +119,7 @@
         </div>
     @endif
     {{-- صفحة لها رأسها الخاص بزر رجوع (القسم والبحث، TAS-2821) تخفي الشريط العلوي على الجوال ما دام شريط التنقل السفلي ظاهرًا --}}
-    <header @class(['app-top sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95', 'max-lg:hidden' => $__env->hasSection('own_head') && $bnav['on']]) data-store-header>
+    <header @class(['app-top sticky top-[var(--closed-h,0px)] z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95', 'max-lg:hidden' => $__env->hasSection('own_head') && $bnav['on']]) data-store-header>
         <div class="mx-auto flex h-16 max-w-none items-center gap-2 px-4 lg:gap-3 lg:px-8 2xl:px-12">
             {{-- زر «الأقسام» في الشريط السفلي يفتح القائمة نفسها، فلا يتكرر في الرأس (طلب حسن 01/12) --}}
             @unless ($menuInBnav)<button type="button" class="icon-btn -ms-2 lg:hidden" data-menu-open aria-label="{{ __('القائمة') }}" aria-controls="storeMenu">{!! $icon('menu', 'h-6 w-6') !!}</button>@endunless

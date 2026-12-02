@@ -264,17 +264,17 @@ class StoreDomain
     }
 
     /** رابط موقّع (رمز QR للانضمام والحجز): التوقيع يشمل النطاق، فيُبنى بجذر نطاقه */
-    public static function signedRoute(string $name, mixed $parameters = [], ?Establishment $est = null): string
+    public static function signedRoute(string $name, mixed $parameters = [], ?Establishment $est = null, mixed $expiration = null): string
     {
         $root = self::targetRoot($name, $est);
         if (! $root) {
-            return URL::signedRoute($name, $parameters);
+            return URL::signedRoute($name, $parameters, $expiration);
         }
         // البروتوكول يُفرض أيضًا لأن forceRootUrl يأخذ بروتوكول الطلب الحالي
         URL::forceRootUrl($root);
         URL::forceScheme(parse_url($root, PHP_URL_SCHEME) ?: 'https');
         try {
-            return URL::signedRoute($name, $parameters);
+            return URL::signedRoute($name, $parameters, $expiration);
         } finally {
             URL::forceRootUrl(null);
             URL::forceScheme(null);

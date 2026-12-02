@@ -473,6 +473,9 @@ class Tools
         if (! $after) {
             throw new RuntimeException(__('لا يوجد ما يُعدَّل. الحقول: :keys.', ['keys' => implode(', ', self::SETTINGS_KEYS)]));
         }
+        if (($after['is_active'] ?? null) === true && $store->maintenance) {
+            $after['maintenance'] = false; // الفتح يُنهي الصيانة أيضًا (TAS-2920)
+        }
         if (! ($after['pickup'] ?? $store->pickup) && ! ($after['delivery'] ?? $store->delivery)) {
             throw new RuntimeException(__('فعّل الاستلام أو التوصيل على الأقل.'));
         }

@@ -25,7 +25,7 @@
 @section('content')
 <div @class(['lg:flex lg:items-start lg:gap-8' => $aside])>
     @if ($aside)
-        <aside class="store-aside sticky top-24 hidden max-h-[calc(100vh-7rem)] w-64 shrink-0 overflow-y-auto pe-1 lg:block xl:w-72" aria-label="{{ __('الأقسام والتصفية') }}" data-aside>
+        <aside class="store-aside sticky top-[calc(6rem+var(--closed-h,0px))] hidden max-h-[calc(100vh-7rem-var(--closed-h,0px))] w-64 shrink-0 overflow-y-auto pe-1 lg:block xl:w-72" aria-label="{{ __('الأقسام والتصفية') }}" data-aside>
             @if ($sideTree)
                 <nav class="store-side-cats mb-6 text-sm" aria-label="{{ __('الأقسام') }}" data-side-cats>
                     <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" @class(['mb-1 flex items-center gap-2 rounded-lg px-2 py-1.5 font-bold hover:bg-slate-100 dark:hover:bg-slate-800', 'bg-slate-100 dark:bg-slate-800' => $cat === '' && ! $q])>{{ __('كل المنتجات') }}</a>
@@ -41,7 +41,7 @@
     <div class="min-w-0 flex-1">
     <nav class="mb-3 hidden text-xs text-slate-500 sm:block" aria-label="{{ __('مسار التنقل') }}"><a href="{{ $store->url() }}" class="hover:underline">{{ __('الرئيسية') }}</a> /@foreach ($trail->slice(0, $q ? null : -1) as $t) <a href="{{ \App\Support\StoreDomain::route('store.products', [$store->slug, 'c' => $t['cat']]) }}" class="hover:underline">{{ $t['name'] }}</a> /@endforeach <span>{{ $q ? __('نتائج البحث عن «:q»', ['q' => $q]) : $heading }}</span></nav>
     {{-- على الجوال: الرأس والبحث وشريط الأدوات ثابتة أعلى الشاشة عند التمرير (تحت شريط المتجر العلوي إن كان ظاهرًا: ‎--store-top-h) --}}
-    <div class="max-lg:sticky max-lg:top-[var(--store-top-h,0px)] max-lg:z-20 max-lg:-mx-4 max-lg:mb-4 max-lg:bg-slate-50 max-lg:px-4 max-lg:pb-2 max-lg:pt-2 dark:max-lg:bg-slate-950" data-cat-sticky>
+    <div class="max-lg:sticky max-lg:top-[calc(var(--store-top-h,0px)+var(--closed-h,0px))] max-lg:z-20 max-lg:-mx-4 max-lg:mb-4 max-lg:bg-slate-50 max-lg:px-4 max-lg:pb-2 max-lg:pt-2 dark:max-lg:bg-slate-950" data-cat-sticky>
     {{-- رأس صفحة القسم (TAS-2821): رجوع إلى القسم الأب أو الرئيسية، واسم القسم وعدد منتجاته --}}
     <header class="mb-4 flex items-center gap-2" data-cat-head>
         <a href="{{ $back }}" class="icon-btn -ms-2 shrink-0" aria-label="{{ __('رجوع') }}" data-back><svg class="h-6 w-6 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>

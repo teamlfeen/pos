@@ -197,7 +197,7 @@
             @endif
         </div>
 
-        <aside class="space-y-5 lg:sticky lg:top-24">
+        <aside class="space-y-5 lg:sticky lg:top-[calc(6rem+var(--closed-h,0px))]">
             {{-- الملخص --}}
             <section class="card" data-track-summary>
                 <h2 class="mb-3 font-bold">{{ __('ملخص الطلب') }}</h2>

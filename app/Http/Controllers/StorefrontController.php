@@ -383,6 +383,27 @@ class StorefrontController extends Controller
         return response()->json(['ok' => true, 'already' => $already]);
     }
 
+    /** «أبلغني عند الافتتاح» من صفحة الصيانة (TAS-2920) */
+    public function openAlert(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        abort_if($store->state() === 'open' || ! $store->maintenancePage()['notify'], 404);
+        $data = $request->validate(['phone' => ['required', 'string', 'max:20']], ['phone.required' => __('اكتب رقم جوالك.')]);
+        [, $already] = \App\Services\StoreOpenAlerts::subscribe($store, $data['phone'], StoreCustomers::current($store->establishment_id)?->id, $request->ip());
+
+        return response()->json(['ok' => true, 'already' => $already, 'message' => $already ? __('رقمك مسجّل من قبل، وسنرسل لك رسالة عند الافتتاح.') : __('سجّلنا رقمك، وسنرسل لك رسالة عند الافتتاح.')]);
+    }
+
+    /** رابط «معاينة المتجر» الموقّع (TAS-2920): يفتح للتاجر المتجر المغلق أو الذي في الصيانة في هذه الجلسة */
+    public function preview(Request $request, string $slug): RedirectResponse
+    {
+        abort_unless($request->hasValidSignature(), 403);
+        $store = $this->store($slug);
+        \App\Http\Middleware\StoreGate::startPreview($store, $request);
+
+        return redirect($store->url().($request->query('to') === 'maintenance' ? '?maintenance=1' : ''));
+    }
+
     /** السلة المتروكة (TAS-2754): سلة العميل الداخل تُحفظ في الخادم مع كل تغيير */
     public function syncCart(Request $request, string $slug): JsonResponse
     {
@@ -600,7 +621,7 @@ class StorefrontController extends Controller
         $store = $this->store($slug);
         // صور البنرات والنوافذ المنبثقة (TAS-2833)
         // في تصميم أي جهاز (TAS-2862)
-        $path = collect($store->designImages())->first(fn ($p) => basename($p) === $file);
+        $path = collect([...$store->designImages(), $store->maintenancePage()['image']])->filter()->first(fn ($p) => basename($p) === $file); // وصورة صفحة الصيانة (TAS-2920)
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);

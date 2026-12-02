@@ -185,7 +185,7 @@
                 </div>
             @else
                 <div class="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
-                    <div class="card h-fit lg:sticky lg:top-24" data-reviews-summary>
+                    <div class="card h-fit lg:sticky lg:top-[calc(6rem+var(--closed-h,0px))]" data-reviews-summary>
                         <div class="flex items-end gap-3">
                             <span class="text-5xl font-bold tabular-nums leading-none" data-reviews-avg>{{ number_format($reviews['avg'], 1) }}</span>
                             <div class="pb-1">@include('store.stars', ['v' => $reviews['avg'], 'size' => 'h-5 w-5'])<div class="mt-1 text-xs text-slate-500">{{ __('من :n تقييم', ['n' => $reviews['count']]) }}</div></div>

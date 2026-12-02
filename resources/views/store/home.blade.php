@@ -46,10 +46,6 @@
 @endsection
 
 @section('content')
-    @if (! $store->is_active)
-        <div class="card text-center"><div class="text-lg font-bold">{{ __('المتجر مغلق حاليًا') }}</div><div class="mt-1 text-sm text-slate-500">{{ __('نستقبل الطلبات قريبًا.') }}@if ($store->phone) {{ __('للتواصل:') }} <a href="tel:{{ $store->phone }}" class="underline" dir="ltr">{{ $store->phone }}</a>@endif</div></div>
-    @endif
-
     <div class="space-y-10">
     @foreach ($sections as $s)
         @switch($s['key'])

@@ -403,10 +403,15 @@ class OnlineOrderController extends Controller
             'free_delivery_over' => ['nullable', 'numeric', 'min:0'],
             'min_order' => ['nullable', 'numeric', 'min:0'],
             'prep_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
+            'state' => ['nullable', Rule::in(array_keys(OnlineStore::STATES))],
         ], ['slug.regex' => __('الرابط حروف إنجليزية صغيرة وأرقام وشرطة فقط.')]);
         $data += ['is_active' => $request->boolean('is_active'), 'pickup' => $request->boolean('pickup'), 'delivery' => $request->boolean('delivery'), 'own_delivery' => $request->boolean('own_delivery', true), 'require_login' => $request->boolean('require_login'),
             // سياسة تعديل الطلب: ما يستطيعه العميل في صفحة طلبه قبل التجهيز
             'customer_cancel_items' => $request->boolean('customer_cancel_items', true), 'customer_cancel_order' => $request->boolean('customer_cancel_order', true), 'customer_notes' => $request->boolean('customer_notes', true)];
+        // حالة المتجر (TAS-2920): مفتوح أو مغلق مؤقتًا أو صيانة، و«يستقبل طلبات» القديم = مفتوح أو مغلق
+        $data = array_merge($data, OnlineStore::stateFields($data['state'] ?? ($data['is_active'] ? 'open' : 'closed')));
+        unset($data['state']);
+        $wasOpen = $store?->state() === 'open';
         if (! $data['pickup'] && ! $data['delivery']) {
             return back()->withErrors(['pickup' => __('فعّل الاستلام أو التوصيل على الأقل.')])->withInput();
         }
@@ -429,8 +434,54 @@ class OnlineOrderController extends Controller
             $data['phone'] = OnlineOrderService::phone($data['phone']) ?? $data['phone'];
         }
         $store ? $store->update($data) : OnlineStore::create($data + ['establishment_id' => $est->id]);
+        $sent = $store && ! $wasOpen ? \App\Services\StoreOpenAlerts::notify($store) : 0;
 
-        return redirect()->route('online-stores.index')->with('status', __('تم حفظ المتجر.'));
+        return redirect()->route('online-stores.index')->with('status', $sent ? __('تم حفظ المتجر، وأُبلغ :n ممن طلبوا التنبيه بالافتتاح.', ['n' => $sent]) : __('تم حفظ المتجر.'));
+    }
+
+    /** صفحة الصيانة التي يراها العملاء حين يكون المتجر في «صيانة»، وحالة المتجر، ومن ينتظرون الافتتاح (TAS-2920) */
+    public function maintenance(Request $request, OnlineStore $store): View
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+
+        return view('online-store-maintenance', [
+            'store' => $store,
+            'page' => $store->maintenancePage(),
+            'waiting' => $store->openAlerts()->whereNull('notified_at')->count(),
+            'alerts' => $store->openAlerts()->latest('id')->limit(50)->get(),
+        ]);
+    }
+
+    public function saveMaintenance(Request $request, OnlineStore $store): RedirectResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        $d = $request->validate([
+            'state' => ['required', Rule::in(array_keys(OnlineStore::STATES))],
+            'title' => ['nullable', 'string', 'max:120'], 'title_en' => ['nullable', 'string', 'max:120'],
+            'text' => ['nullable', 'string', 'max:1000'], 'text_en' => ['nullable', 'string', 'max:1000'],
+            'image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'return_at' => ['nullable', 'date'],
+            'phone' => ['nullable', 'string', 'max:20'], 'whatsapp' => ['nullable', 'string', 'max:20'],
+        ], ['image.max' => __('الصورة أكبر من 8 ميغابايت.')]);
+        $old = $store->maintenancePage();
+        $page = [
+            'title' => $d['title'] ?? null, 'title_en' => $d['title_en'] ?? null, 'text' => $d['text'] ?? null, 'text_en' => $d['text_en'] ?? null,
+            'image' => $old['image'], 'logo' => $request->boolean('logo'), 'countdown' => $request->boolean('countdown'), 'notify' => $request->boolean('notify'),
+            'return_at' => filled($d['return_at'] ?? null) ? \Illuminate\Support\Carbon::parse($d['return_at'])->format('Y-m-d H:i') : null,
+            'phone' => filled($d['phone'] ?? null) ? (OnlineOrderService::phone($d['phone']) ?? $d['phone']) : null,
+            'whatsapp' => filled($d['whatsapp'] ?? null) ? (OnlineOrderService::phone($d['whatsapp']) ?? $d['whatsapp']) : null,
+        ];
+        if ($request->hasFile('image') || $request->boolean('remove_image')) {
+            if ($old['image']) {
+                \Illuminate\Support\Facades\Storage::disk('local')->delete($old['image']);
+            }
+            $page['image'] = $request->hasFile('image') ? \App\Support\ProductImage::storeBanner($store->establishment_id, $request->file('image')) : null;
+        }
+        $wasOpen = $store->state() === 'open';
+        $store->update(['maintenance_page' => $page] + OnlineStore::stateFields($d['state']));
+        $sent = ! $wasOpen ? \App\Services\StoreOpenAlerts::notify($store) : 0;
+
+        return redirect()->route('online-stores.maintenance', $store)->with('status', $sent ? __('تم الحفظ، وأُبلغ :n ممن طلبوا التنبيه بالافتتاح.', ['n' => $sent]) : __('تم الحفظ.'));
     }
 
     /** تصميم رئيسية المتجر: ترتيب الأقسام وإظهارها وعناوينها، وشريط الإعلان، والبنرات، والأصناف المميزة */

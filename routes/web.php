@@ -283,7 +283,7 @@ Route::get('/m/{token}/status', [TableMenuController::class, 'branchStatus'])->w
 Route::get('/m/{token}/logo.png', [TableMenuController::class, 'logo'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.logo');
 
 // المتجر الإلكتروني العام (بدون دخول)
-Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::class])->group(function () {
+Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::class, \App\Http\Middleware\StoreGate::class])->group(function () {
     Route::get('/s/{slug}', [StorefrontController::class, 'show'])->where('slug', '[a-z0-9-]{3,40}')->name('store.show');
     Route::prefix('s/{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->name('store.')->group(function () {
         Route::get('/products', [StorefrontController::class, 'products'])->name('products');
@@ -312,6 +312,9 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/pb/go/{banner}', [StorePromoController::class, 'click'])->where('banner', '[A-Za-z0-9]{20}')->name('promo-click');
         Route::post('/pb/seen', [StorePromoController::class, 'seen'])->middleware('throttle:60,1,store-promo-seen')->name('promo-seen');
         Route::get('/cat-image/{file}', [StorefrontController::class, 'catImage'])->where('file', '[a-z0-9]{16}\.webp')->name('cat-image');
+        // حالة المتجر (TAS-2920): رابط «معاينة المتجر» الموقّع للتاجر، و«أبلغني عند الافتتاح» من صفحة الصيانة
+        Route::get('/preview', [StorefrontController::class, 'preview'])->name('preview');
+        Route::post('/notify-open', [StorefrontController::class, 'openAlert'])->middleware('throttle:10,1,store-open-alert')->name('open-alert');
         Route::get('/mcp-preview/{change}', [StorefrontController::class, 'mcpPreview'])->wherePublicId('change')->name('mcp-preview');
         Route::get('/page/{page}', [StorefrontController::class, 'page'])->where('page', '[a-z0-9-]{1,60}')->name('page');
         Route::get('/pg/{file}', [StorefrontController::class, 'pageImage'])->where('file', '[a-z0-9]{16}\.webp')->name('page-image');
@@ -1154,6 +1157,9 @@ Route::middleware('auth')->group(function () {
             Route::post('/online-stores', 'saveStore')->name('online-stores.store');
             Route::put('/online-stores/{store}', 'saveStore')->name('online-stores.update');
             Route::get('/online-stores/{store}/design', 'design')->name('online-stores.design');
+            // صفحة الصيانة وحالة المتجر (TAS-2920)
+            Route::get('/online-stores/{store}/maintenance', 'maintenance')->name('online-stores.maintenance');
+            Route::put('/online-stores/{store}/maintenance', 'saveMaintenance')->name('online-stores.maintenance.update');
             Route::put('/online-stores/{store}/design', 'saveDesign')->name('online-stores.design.update');
             Route::put('/online-stores/{store}/design/device', 'designDevice')->name('online-stores.design.device');
             Route::post('/online-stores/{store}/pages', 'savePage')->name('online-stores.pages.store');

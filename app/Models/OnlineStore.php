@@ -29,7 +29,7 @@ class OnlineStore extends Model
     protected function casts(): array
     {
         return [
-            'is_active' => 'boolean', 'pickup' => 'boolean', 'delivery' => 'boolean',
+            'is_active' => 'boolean', 'maintenance' => 'boolean', 'maintenance_page' => 'array', 'pickup' => 'boolean', 'delivery' => 'boolean',
             'delivery_fee' => 'decimal:2', 'free_delivery_over' => 'decimal:2', 'min_order' => 'decimal:2',
             'design' => 'array', 'require_login' => 'boolean', 'customer_cancel_items' => 'boolean', 'customer_cancel_order' => 'boolean', 'customer_notes' => 'boolean', 'stock_excluded' => 'array', 'addons' => 'array', 'cart_recovery' => 'array', 'reviews' => 'array', 'own_delivery' => 'boolean', 'payment_settings' => 'encrypted:array',
             'payments_requested_at' => 'datetime', 'payments_reviewed_at' => 'datetime',
@@ -84,6 +84,9 @@ class OnlineStore extends Model
     }
 
     /** مصدر المخزون: ما يُعرض للعميل ويُحجز ويُخصم منه */
+    /** حالة المتجر للعملاء (TAS-2920): مفتوح، أو مغلق مؤقتًا (يُعرض ولا يُطلب منه)، أو صيانة (صفحة الصيانة فقط) */
+    public const STATES = ['open' => 'مفتوح', 'closed' => 'مغلق مؤقتًا', 'maintenance' => 'صيانة'];
+
     public const STOCK_SOURCES = [
         'location' => 'موقع التجهيز فقط',
         'branch' => 'كل مواقع الفرع',
@@ -1064,6 +1067,56 @@ class OnlineStore extends Model
     public function bannerUrl(string $path): string
     {
         return StoreDomain::route('store.banner', [$this->slug, basename($path)]);
+    }
+
+    public function state(): string
+    {
+        return $this->maintenance ? 'maintenance' : ($this->is_active ? 'open' : 'closed');
+    }
+
+    /** الحالة إلى الحقلين: الطلب يتبع is_active وحده (OnlineOrderService)، والصيانة تُغلقه أيضًا */
+    public static function stateFields(string $state): array
+    {
+        return ['is_active' => $state === 'open', 'maintenance' => $state === 'maintenance'];
+    }
+
+    /** صفحة الصيانة بقيمها الافتراضية (القالب الجاهز) */
+    public function maintenancePage(): array
+    {
+        $p = (array) ($this->maintenance_page ?? []);
+
+        return [
+            'title' => $p['title'] ?? null, 'title_en' => $p['title_en'] ?? null,
+            'text' => $p['text'] ?? null, 'text_en' => $p['text_en'] ?? null,
+            'image' => $p['image'] ?? null, 'logo' => (bool) ($p['logo'] ?? true),
+            'return_at' => $p['return_at'] ?? null, 'countdown' => (bool) ($p['countdown'] ?? true),
+            'phone' => $p['phone'] ?? null, 'whatsapp' => $p['whatsapp'] ?? null,
+            'notify' => (bool) ($p['notify'] ?? true),
+        ];
+    }
+
+    /** نص صفحة الصيانة بلغة الزائر، وإلا القالب الافتراضي */
+    public function maintenanceText(string $key): string
+    {
+        $p = $this->maintenancePage();
+        $en = app()->isLocale('en');
+        $own = $en ? ($p[$key.'_en'] ?: null) : ($p[$key] ?: null);
+
+        return $own ?? ($key === 'title' ? __('نعود قريبًا') : __('نجهّز المتجر لتجربة أفضل. شكرًا لصبرك، وسنعود خلال وقت قصير.'));
+    }
+
+    /** موعد العودة إن كان في المستقبل */
+    public function returnAt(): ?\Illuminate\Support\Carbon
+    {
+        $at = $this->maintenancePage()['return_at'];
+        $at = $at ? rescue(fn () => \Illuminate\Support\Carbon::parse($at), null, false) : null;
+
+        return $at?->isFuture() ? $at : null;
+    }
+
+    public function openAlerts(): HasMany
+    {
+        return $this->hasMany(StoreOpenAlert::class);
     }
 
     /** اسم المتجر للعميل: العلامة التجارية للمنشأة إن وُجدت (بلا اسم المنشأة)، وإلا اسم المتجر — طلب حسن 30/11 */

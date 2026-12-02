@@ -59,7 +59,7 @@ class StoreCategoryPageTest extends TestCase
     public function test_header_shows_category_name_count_and_back_to_parent_or_home(): void
     {
         $this->get('/s/wear/products?c='.$this->shoes->public_id)->assertOk()
-            ->assertSee('data-cat-head', false)->assertSee('max-lg:sticky max-lg:top-[var(--store-top-h,0px)]', false)->assertSee('data-cat-sticky', false)->assertSee('<h1 class="truncate text-xl font-bold sm:text-2xl">أحذية</h1>', false)->assertSee('2 منتج')
+            ->assertSee('data-cat-head', false)->assertSee('max-lg:sticky max-lg:top-[calc(var(--store-top-h,0px)+var(--closed-h,0px))]', false)->assertSee('data-cat-sticky', false)->assertSee('<h1 class="truncate text-xl font-bold sm:text-2xl">أحذية</h1>', false)->assertSee('2 منتج')
             ->assertViewHas('back', fn ($url) => str_contains($url, 'c='.$this->wear->public_id));
         $this->get('/s/wear/products?c='.$this->wear->public_id)->assertViewHas('back', $this->store->url());
         $this->get('/s/wear/products?q='.urlencode('صيفي'))->assertViewHas('back', $this->store->url())->assertSee('نتائج البحث عن «صيفي»');

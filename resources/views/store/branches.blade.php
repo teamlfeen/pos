@@ -24,7 +24,7 @@
             {{-- الخريطة: فوق القائمة على الجوال، وبجانبها على الشاشات الواسعة --}}
             {{-- التثبيت على الغلاف: Google تضع position: relative على حاوية الخريطة --}}
             {{-- الجوال (TAS-2803): الخريطة ثابتة تحت الرأس والقائمة تمر تحتها، فيبقى الفرع المحدد ظاهرًا على الخريطة --}}
-            <div class="sticky top-16 z-10 -mx-4 bg-slate-50 px-4 pb-3 lg:top-24 lg:order-last lg:mx-0 lg:self-start lg:bg-transparent lg:p-0 dark:bg-slate-950 lg:dark:bg-transparent" data-map-wrap>
+            <div class="sticky top-[calc(4rem+var(--closed-h,0px))] z-10 -mx-4 bg-slate-50 px-4 pb-3 lg:top-[calc(6rem+var(--closed-h,0px))] lg:order-last lg:mx-0 lg:self-start lg:bg-transparent lg:p-0 dark:bg-slate-950 lg:dark:bg-transparent" data-map-wrap>
                 <div id="branchMap" class="h-56 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:h-80 lg:h-[calc(100vh-8rem)] dark:border-slate-800 dark:bg-slate-900" role="region" aria-label="{{ __('خريطة الفروع') }}"></div>
             </div>
         @endif

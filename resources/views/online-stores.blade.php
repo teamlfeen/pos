@@ -24,7 +24,7 @@
         @if (\App\Models\StoreSubscriber::whereIn('online_store_id', $stores->pluck('id'))->exists() || $stores->contains(fn ($s) => $s->designed()['popups']))
             <a href="{{ route('online-stores.subscribers') }}" class="btn btn-ghost" data-subscribers-link>{{ __('مشتركو العروض') }}</a>
         @endif
-        <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {is_active: 1, pickup: 1, require_login: 1, customer_cancel_items: 1, customer_cancel_order: 1, customer_notes: 1, prep_minutes: 30, stock_source: 'location', reserve_on: 'order', stock_included: {{ json_encode($sellLocs) }}})">+ {{ __('متجر') }}</button>
+        <button type="button" class="btn btn-primary" onclick="openForm('dlg-store', {state: 'open', pickup: 1, require_login: 1, customer_cancel_items: 1, customer_cancel_order: 1, customer_notes: 1, prep_minutes: 30, stock_source: 'location', reserve_on: 'order', stock_included: {{ json_encode($sellLocs) }}})">+ {{ __('متجر') }}</button>
     </x-slot:actions>
 
     @if ($errors->any())<div class="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{{ $errors->first() }}</div>@endif
@@ -38,7 +38,7 @@
                 <div class="flex items-start gap-4">
                     <img src="{{ Barcode::qrDataUri($s->url(), 200) }}" alt="QR {{ $s->name }}" class="h-20 w-20 shrink-0 rounded-lg bg-white p-1 sm:h-28 sm:w-28 sm:p-1.5">
                     <div class="min-w-0 flex-1 space-y-1">
-                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 class="text-lg font-bold leading-6">{{ $s->name }}</h3><span class="{{ $s->is_active ? 'badge badge-good' : 'badge' }} whitespace-nowrap">{{ $s->is_active ? __('يستقبل طلبات') : __('مغلق') }}</span></div>
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 class="text-lg font-bold leading-6">{{ $s->name }}</h3><span class="{{ $s->is_active ? 'badge badge-good' : 'badge' }} whitespace-nowrap" data-state-badge="{{ $s->state() }}">{{ ['open' => __('يستقبل طلبات'), 'closed' => __('مغلق مؤقتًا'), 'maintenance' => __('صيانة')][$s->state()] }}</span></div>
                         <div class="text-sm text-slate-500">{{ $s->branch->name }} · {{ __('التجهيز من :location', ['location' => $s->location->name]) }} ({{ __(Location::TYPES[$s->location->type] ?? $s->location->type) }}) · {{ __('المخزون:') }} {{ __(\App\Models\OnlineStore::STOCK_SOURCES[$s->stock_source] ?? '') }} · {{ __('الحجز:') }} {{ __(\App\Models\OnlineStore::RESERVE_ON[$s->reserveOn()]) }}</div>
                         <a href="{{ $s->url() }}" target="_blank" class="block truncate text-sm underline" dir="ltr" style="text-align:right">{{ $s->url() }}</a>
                         <div class="flex flex-wrap gap-1 pt-1 text-xs">
@@ -84,13 +84,15 @@
                 <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
                     <span class="text-slate-500">{{ __(':count طلب · :open مفتوح', ['count' => $s->orders_count, 'open' => $s->open_count]) }}</span>
                     <span class="ms-auto"></span>
+                    @if ($s->state() !== 'open')<a href="{{ \App\Http\Middleware\StoreGate::previewUrl($s) }}" target="_blank" class="btn btn-ghost !py-1" data-preview-link>{{ __('معاينة المتجر') }}</a>@endif
+                    <a href="{{ route('online-stores.maintenance', $s) }}" class="btn btn-ghost !py-1" data-maintenance-link>{{ __('صفحة الصيانة') }}@if ($n = $s->openAlerts()->whereNull('notified_at')->count()) <span class="tabular-nums text-slate-500" title="{{ __('ينتظرون الافتتاح') }}">{{ $n }}</span>@endif</a>
                     <a href="{{ route('online-stores.design', $s) }}" class="btn btn-ghost !py-1" data-design-link>{{ __('تصميم المتجر') }}</a>
                     <a href="{{ route('online-stores.banners', $s) }}" class="btn btn-ghost !py-1" data-banners-link>{{ __('البنرات الإعلانية') }}</a>
                     <a href="{{ route('online-stores.addons', $s) }}" class="btn btn-ghost !py-1" data-addons-link>{{ __('الإضافات') }}@if ($n = count(\App\Support\Addons::storeEnabled($s))) <span class="tabular-nums text-slate-500">{{ $n }}</span>@endif</a>
                     <button type="button" class="btn btn-ghost !py-1" onclick="navigator.clipboard?.writeText('{{ $s->url() }}').then(() => this.textContent = '{{ __('تم النسخ') }} ✓')">{{ __('نسخ الرابط') }}</button>
                     <a href="https://wa.me/?text={{ rawurlencode(($s->delivery ? __('اطلب من :store عبر الإنترنت واستلم من الفرع أو بالتوصيل', ['store' => $s->name]) : __('اطلب من :store عبر الإنترنت واستلم من الفرع', ['store' => $s->name])).': '.$s->url()) }}" target="_blank" class="btn btn-ghost !py-1">{{ __('مشاركة واتساب') }}</a>
                     <a href="{{ Barcode::qrDataUri($s->url(), 600) }}" download="qr-{{ $s->slug }}.svg" class="btn btn-ghost !py-1">{{ __('تحميل QR') }}</a>
-                    <button type="button" class="btn btn-ghost !py-1" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source', 'reserve_on', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_included' => array_values(array_diff($sellLocs, array_map('intval', $s->stock_excluded ?? []))), 'is_active' => $s->is_active, 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'customer_cancel_items' => $s->customer_cancel_items, 'customer_cancel_order' => $s->customer_cancel_order, 'customer_notes' => $s->customer_notes, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
+                    <button type="button" class="btn btn-ghost !py-1" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source', 'reserve_on', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_included' => array_values(array_diff($sellLocs, array_map('intval', $s->stock_excluded ?? []))), 'state' => $s->state(), 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'customer_cancel_items' => $s->customer_cancel_items, 'customer_cancel_order' => $s->customer_cancel_order, 'customer_notes' => $s->customer_notes, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
                 </div>
             </div>
         @empty
@@ -124,9 +126,9 @@
             <div class="mt-1 text-xs text-slate-500">{{ __('أزل العلامة عن موقع لا تريد البيع منه، مثل مستودع المرتجعات أو التالف: لا يدخل رصيده في المعروض ولا يُجهَّز منه.') }}</div>
         </fieldset>
         <div class="fd-sec">{{ __('الطلبات والتوصيل') }}</div>
+        <div class="sm:col-span-2"><label class="label" for="st-state">{{ __('حالة المتجر') }}</label><select id="st-state" name="state" class="input" data-on-open onchange="document.getElementById('st-state-help').textContent = this.selectedOptions[0].dataset.help">@foreach (\App\Models\OnlineStore::STATES as $k => $label)<option value="{{ $k }}" data-help="{{ ['open' => __('يرى العملاء المتجر ويطلبون منه.'), 'closed' => __('يرى العملاء المتجر ومنتجاته مع شريط «المتجر مغلق»، ولا يستطيعون الطلب.'), 'maintenance' => __('يرى العملاء صفحة الصيانة فقط، وأنت ترى المتجر كاملًا برابط «معاينة المتجر».')][$k] }}">{{ __($label) }}</option>@endforeach</select><div id="st-state-help" class="mt-1 text-xs text-slate-500">{{ __('يرى العملاء المتجر ويطلبون منه.') }}</div></div>
         <div class="flex flex-wrap items-center gap-4 sm:col-span-2">
-            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('يستقبل طلبات') }}</label>
-            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="pickup" value="0"><input type="checkbox" name="pickup" value="1" checked> {{ __('استلام من الفرع') }}</label>
+                        <label class="flex items-center gap-2 text-sm"><input type="hidden" name="pickup" value="0"><input type="checkbox" name="pickup" value="1" checked> {{ __('استلام من الفرع') }}</label>
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="delivery" value="0"><input type="checkbox" name="delivery" value="1"> {{ __('توصيل') }}</label>
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="own_delivery" value="0"><input type="checkbox" name="own_delivery" value="1" checked> {{ __('بمندوب المتجر') }}</label>
         </div>

@@ -16,7 +16,7 @@
             <div id="lines" class="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900"></div>
             <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="mt-3 inline-block text-sm font-medium hover:underline"><span class="inline-block ltr:-scale-x-100" aria-hidden="true">→</span> {{ __('متابعة التسوق') }}</a>
         </section>
-        <aside class="h-fit rounded-2xl border border-slate-200 bg-white p-5 lg:sticky lg:top-32 dark:border-slate-800 dark:bg-slate-900">
+        <aside class="h-fit rounded-2xl border border-slate-200 bg-white p-5 lg:sticky lg:top-[calc(8rem+var(--closed-h,0px))] dark:border-slate-800 dark:bg-slate-900">
             <h2 class="text-lg font-bold">{{ __('ملخص الطلب') }}</h2>
             @if ($hasCodes)
                 <div class="mt-4"><label class="label" for="c-code">{{ __('كود الخصم') }}</label>
