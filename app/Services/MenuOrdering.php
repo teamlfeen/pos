@@ -154,6 +154,7 @@ class MenuOrdering
     {
         $method = $data['method'];
         $s = self::settings($branch)[$method];
+        BranchMenu::assertOpen($branch);
         $phone = isset($data['phone']) ? preg_replace('/\s+/', '', $data['phone']) : null;
         if ($phone && TableRequest::query()->where(['branch_id' => $branch->id, 'kind' => 'order', 'status' => 'pending'])->whereNotNull('service')
             ->where('contact->phone', $phone)->count() >= self::MAX_PENDING) {

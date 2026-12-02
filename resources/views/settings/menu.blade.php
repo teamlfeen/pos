@@ -23,6 +23,7 @@
                 </select>
             </form>
         @endif
+        @if ($branch && $addon)<a href="{{ route('menu-settings.layout', ['branch' => $branch->id]) }}" class="btn btn-ghost border border-slate-300 dark:border-slate-700" data-menu-layout-link>{{ __('أقسام المنيو ومنتجاته') }}</a>@endif
         @if ($branch && $addon)<a href="{{ $branch->menuUrl() }}" target="_blank" rel="noopener" class="btn btn-primary">{{ __('فتح المنيو') }} ↗</a>@endif
     </x-slot:actions>
 
@@ -134,6 +135,7 @@
                 </section>
                 <section class="card space-y-2 text-sm">
                     <h2 class="font-bold">{{ __('روابط مرتبطة') }}</h2>
+                    <a href="{{ route('menu-settings.layout', ['branch' => $branch->id]) }}" class="block hover:underline">{{ __('أقسام المنيو ومنتجاته وساعات الطلب') }}</a>
                     <a href="{{ route('restaurant.tables.index', ['branch' => $branch->id]) }}" class="block hover:underline">{{ __('الطاولات ورموزها ووقت الدفع') }}</a>
                     <a href="{{ route('restaurant.stations.index') }}" class="block hover:underline">{{ __('أقسام المطبخ') }}</a>
                     <a href="{{ route('domains.index') }}#domain-menu" class="block hover:underline">{{ __('نطاق خاص للمنيو') }}</a>

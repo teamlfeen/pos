@@ -2,7 +2,7 @@
     $f = fn ($v) => number_format((float) $v, 2); $brand = $est->displayBrand(); $en = app()->getLocale() === 'en';
     $tags = collect(\App\Models\Product::MENU_TAGS)->map(fn ($t) => __($t));
     // قائمة الفرع بطرق طلب مفعّلة: يختار الزبون الطريقة أولًا ثم الأصناف
-    $ways = $methods['methods'] ?? []; $wayIcons = [
+    $ways = $ordering ? ($methods['methods'] ?? []) : []; $wayIcons = [
         'dine_in' => 'M4 10h16M6 10v10M18 10v10M8 6h8', 'pickup' => 'M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2',
         'curbside' => 'M5 16h14v-4l-2-5H7l-2 5zM5 16v2M19 16v2M8 13h.01M16 13h.01', 'delivery' => 'M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z',
     ];
@@ -49,7 +49,15 @@
             @endif
             <div class="min-w-0 flex-1">
                 <h1 class="truncate text-lg font-bold leading-6">{{ $brand }}</h1>
-                <div class="truncate text-xs text-slate-500">@if ($table){{ $tableName }}@if ($table->area) · {{ __($table->area) }}@endif @else{{ __($branch->name) }}@endif</div>
+                @if ($switch)
+                    {{-- تبديل الفرع (TAS-2947): لكل فرع منيوه ورابطه --}}
+                    <label class="sr-only" for="mBranch">{{ __('الفرع') }}</label>
+                    <select id="mBranch" class="-ms-1 max-w-full truncate rounded-md border-0 bg-transparent py-0 ps-1 pe-6 text-xs text-slate-500 focus:ring-1" onchange="location.href = this.value" data-branch-switch>
+                        @foreach ($switch as $b)<option value="{{ $b['url'] }}" @selected($b['current'])>{{ $b['name'] }}</option>@endforeach
+                    </select>
+                @else
+                    <div class="truncate text-xs text-slate-500">@if ($table){{ $tableName }}@if ($table->area) · {{ __($table->area) }}@endif @else{{ __($branch->name) }}@endif</div>
+                @endif
             </div>
             <a href="{{ request()->url() }}?lang={{ $en ? 'ar' : 'en' }}" class="btn btn-ghost !px-3 text-sm font-bold" lang="{{ $en ? 'ar' : 'en' }}" hreflang="{{ $en ? 'ar' : 'en' }}">{{ $en ? 'عربي' : 'EN' }}</a>
             <button type="button" class="btn btn-ghost !px-3" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">◐</button>
@@ -75,6 +83,11 @@
                 <span class="min-w-0 flex-1"><span class="block text-xs text-slate-500">{{ __('طريقة الطلب') }}</span><b id="mWayName" class="block truncate"></b><span id="mWayMeta" class="block truncate text-xs text-slate-500"></span></span>
                 <span class="shrink-0 text-sm font-semibold text-slate-600 dark:text-slate-300">{{ __('تغيير') }}</span>
             </button>
+        @endif
+        @if ($preview)
+            <p class="mb-4 rounded-2xl border border-dashed border-slate-400 p-3 text-center text-sm font-semibold dark:border-slate-600" data-menu-preview>{{ __('معاينة: هذا المنيو لم يُحفظ بعد، والطلب منه متوقف.') }}</p>
+        @elseif ($closed)
+            <p class="mb-4 rounded-2xl bg-white p-3 text-center text-sm dark:bg-slate-900" data-menu-closed>{{ __('الطلب من المنيو متاح :hours. يمكنك تصفح القائمة الآن.', ['hours' => $closed]) }}</p>
         @endif
         <section id="mStatus" class="mb-4 hidden space-y-2" aria-live="polite"></section>
         <p id="mNone" class="mb-4 hidden rounded-2xl bg-white p-8 text-center text-slate-500 dark:bg-slate-900">{{ __('لا يوجد صنف بهذا الاسم.') }}</p>

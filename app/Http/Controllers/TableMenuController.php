@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\DiningTable;
 use App\Models\OnlineStore;
 use App\Models\TableRequest;
+use App\Services\BranchMenu;
 use App\Services\MenuOrdering;
 use App\Services\RestaurantOrders;
 use App\Services\TableRequests;
@@ -100,13 +101,16 @@ class TableMenuController extends Controller
         return response(Images::square($branch->establishment, 600), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
     }
 
-    private function render(Branch $branch, ?DiningTable $table): View
+    /** @param  ?array  $layout  معاينة إعداد منيو لم يُحفظ بعد (من صفحة الإعداد)، فلا طلب منها */
+    public function render(Branch $branch, ?DiningTable $table, ?array $layout = null): View
     {
         $est = $branch->establishment;
-        $menu = $this->requests->menu($branch);
+        $menu = $this->requests->menu($branch, $layout);
         $byId = collect($menu)->pluck('items')->flatten(1)->keyBy('id');
-        $methods = $table ? null : MenuOrdering::forMenu($branch);
-        $ordering = $table ? TableRequests::ordering($branch) : (bool) $methods['methods'];
+        $methods = $table || $layout ? null : MenuOrdering::forMenu($branch);
+        // خارج ساعات المنيو (TAS-2947) يُتصفح المنيو بلا طلب
+        $open = BranchMenu::openNow($branch);
+        $ordering = $layout === null && $open && ($table ? TableRequests::ordering($branch) : (bool) $methods['methods']);
         $store = $table ? null : OnlineStore::query()->where(['branch_id' => $branch->id, 'is_active' => true])->first();
         $address = Branch::addressLine($branch->sellerAddress());
         $logo = $est->settings['invoice']['logo'] ?? null;
@@ -115,6 +119,8 @@ class TableMenuController extends Controller
         return view('restaurant.menu', [
             'popular' => collect(TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->take(6)->values()->all(),
             'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl : null, 'shareImage' => $logoUrl, 'address' => $address,
+            'closed' => $open ? null : BranchMenu::hoursText($branch), 'preview' => $layout !== null,
+            'switch' => $table || $layout ? [] : (count($sib = BranchMenu::siblings($branch)) > 1 ? $sib : []),
             'menu' => $menu, 'ordering' => $ordering, 'direct' => $table && TableRequests::mode($branch) === 'auto', 'methods' => $methods,
             'contact' => $table ? null : array_filter([
                 'phone' => $branch->phone ?: $store?->phone,

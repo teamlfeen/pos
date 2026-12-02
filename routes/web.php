@@ -1057,6 +1057,10 @@ Route::middleware('auth')->group(function () {
         // المنيو الإلكتروني: رابط قائمة كل فرع ورمزها، وطرق الطلب منها بشروطها
         Route::middleware('can:settings')->controller(\App\Http\Controllers\MenuSettingsController::class)->prefix('menu')->name('menu-settings.')->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/layout', 'layout')->name('layout');
+            Route::put('/layout', 'saveLayout')->name('layout.save');
+            Route::post('/layout/preview', 'previewLayout')->name('layout.preview');
+            Route::post('/layout/copy', 'copyLayout')->name('layout.copy');
             Route::put('/{branch}', 'update')->wherePublicId('branch')->name('update');
         });
         // أقسام المطبخ: تذكرة وشاشة لكل قسم حسب تصنيف القائمة

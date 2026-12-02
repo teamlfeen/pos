@@ -50,7 +50,7 @@ class TableRequests
      *
      * @return list<array{id: ?int, name: string, items: list<array>}>
      */
-    public function menu(Branch $branch): array
+    public function menu(Branch $branch, ?array $layout = null): array
     {
         $est = $branch->establishment;
         $out = SoldOutItem::ids($branch->id);
@@ -91,7 +91,8 @@ class TableRequests
             $menu[] = ['id' => null, 'name' => __('أخرى'), 'items' => $groups[0]];
         }
 
-        return $menu;
+        // منيو الفرع (TAS-2947): المخفي فيه لا يظهر، والأقسام بترتيبه
+        return BranchMenu::apply($menu, $layout ?? BranchMenu::for($branch));
     }
 
     /** @return list<int> الأكثر طلبًا في الفرع آخر 30 يومًا (فواتير البيع، بلا المرتجعات) */
@@ -110,6 +111,7 @@ class TableRequests
     {
         $branch = $table->branch;
         $est = $branch->establishment;
+        BranchMenu::assertOpen($branch);
         if (TableRequest::query()->where(['dining_table_id' => $table->id, 'kind' => 'order', 'status' => 'pending'])->count() >= self::MAX_PENDING) {
             throw ValidationException::withMessages(['items' => __('لديك طلبات بانتظار التأكيد. انتظر قليلًا أو اطلب النادل.')]);
         }
@@ -143,10 +145,12 @@ class TableRequests
         $products = Product::with('branchPrices', 'taxRate', 'modifierGroups')->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])
             ->whereIn('id', array_column($lines, 'product_id'))->get()->keyBy('id');
         $out = SoldOutItem::ids($branch->id);
+        $layout = BranchMenu::for($branch);
         $items = [];
         $total = 0.0;
         foreach ($lines as $l) {
             $p = $products[(int) $l['product_id']] ?? throw ValidationException::withMessages(['items' => __('صنف لم يعد في القائمة. حدّث الصفحة.')]);
+            BranchMenu::assertVisible($branch, $p, $layout);
             if (in_array($p->id, $out, true)) {
                 throw ValidationException::withMessages(['items' => __('«:name» نفد اليوم. احذفه من السلة.', ['name' => $p->name])]);
             }

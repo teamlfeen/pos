@@ -4,6 +4,7 @@ namespace App\Mcp;
 
 use App\Http\Controllers\GiftingController;
 use App\Models\CashRegister;
+use App\Models\Branch;
 use App\Models\Category;
 use App\Models\DigitalDelivery;
 use App\Models\Invoice;
@@ -19,7 +20,9 @@ use App\Models\Product;
 use App\Models\StoreBanner;
 use App\Models\StorePage;
 use App\Models\VehicleLead;
+use App\Services\BranchMenu;
 use App\Services\CategoryTree;
+use App\Services\TableRequests;
 use App\Services\DigitalGoods;
 use App\Services\OnlineOrderService;
 use App\Services\OrderForms;
@@ -198,6 +201,8 @@ class Tools
                 ['store' => $store, 'on' => ['type' => 'boolean'], 'cats' => ['type' => 'array', 'items' => ['type' => 'string']], 'fields' => ['type' => 'object'], 'diff' => ['type' => 'boolean'],
                     'recent' => ['type' => 'boolean'], 'recent_count' => ['type' => 'integer', 'enum' => StoreCompare::RECENT_COUNTS], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
             // TAS-2934: محل الهدايا والورد (مواعيد التسليم، وبطاقة الإهداء، والمناسبات، وجدول التوصيل)
+            'get_branch_menu' => ['products.read', true, 'المنيو الإلكتروني لكل فرع (TAS-2947): بلا branch يعيد المنيو الافتراضي (يتبعه كل فرع بلا منيو خاص) وقائمة الفروع (id، name، custom، menu_url)؛ ومع branch (معرّف الفرع أو default) يعيد إعداده الفعلي: hidden_categories وhidden_products (معرّفات عامة)، وorder ترتيب الأقسام، وhours {on, from, to بصيغة HH:MM، days 0 = الأحد … 6 = السبت}، وopen_now، وأقسام المنيو كما يراها الزبون بأسماء منتجاتها وأسعارها. سعر الفرع الخاص يُضبط من سعر الفرع للصنف.', [], []],
+            'update_branch_menu' => ['products.order', false, 'يعدّل منيو فرع أو المنيو الافتراضي (branch = معرّف الفرع أو default). المرسل فقط يُدمج: hidden_categories وhidden_products وorder (قوائم كاملة بالمعرّفات العامة)، وhours. follow_default=true يعيد الفرع إلى المنيو الافتراضي، وأي تعديل على فرع يتبع الافتراضي يبدأ من الافتراضي ويجعله منيوًا خاصًا. dry_run=true يعيد النتيجة دون حفظ.', [], []],
             'get_gifting_settings' => ['store.read', true, 'إعدادات الهدايا والورد (تعمل حين تكون إضافة «الهدايا والورد» مفعّلة): windows نوافذ التسليم [{from, to} بصيغة HH:MM]، وlead_hours مدة التجهيز، وdays_ahead أيام الحجز المسبق، وclosed_days أيام الأسبوع المغلقة (0 = الأحد … 6 = السبت)، وcapacity أقصى طلبات للنافذة (null = بلا حد)، وrequired موعد التسليم إجباري لطلب الهدية، وcards قوالب بطاقة الإهداء المتاحة ('.implode('|', array_keys(Gifting::CARDS)).')، وanonymous، وphoto (صورة التسليم للمرسل)، وoccasions [{key, name, name_en, from MM-DD, to MM-DD, category (معرّف القسم العام), card, hidden}]، مع قائمة الأقسام. خيارات الباقة (اللون والحجم والتغليف والإضافات) مجموعات إضافات تُربط بالمنتج.', [], []],
             'update_gifting_settings' => ['store.manage', false, 'يعدّل إعدادات الهدايا والورد (المرسل فقط يُدمج) بالشكل الذي تعيده get_gifting_settings. occasions القائمة الكاملة (احتفظ بمفاتيح key القائمة). dry_run=true يعيد النتيجة دون حفظ.',
                 ['windows' => ['type' => 'array', 'items' => ['type' => 'object']], 'lead_hours' => ['type' => 'integer'], 'days_ahead' => ['type' => 'integer'], 'closed_days' => ['type' => 'array', 'items' => ['type' => 'integer']],
@@ -1549,6 +1554,89 @@ class Tools
         }, $s['occasions']);
 
         return $s;
+    }
+
+    /** الفرع من معرّفه العام، أو null للمنيو الافتراضي */
+    private function menuBranch(?string $id): ?Branch
+    {
+        if ($id === null || $id === '' || $id === 'default') {
+            return null;
+        }
+
+        return Branch::where(['establishment_id' => $this->grant->establishment_id, 'public_id' => $id])->first()
+            ?? throw new RuntimeException(__('فرع غير موجود: :id. خذ المعرّفات من get_branch_menu.', ['id' => $id]));
+    }
+
+    private function branchMenuOut(array $l): array
+    {
+        $cats = Category::where('establishment_id', $this->grant->establishment_id)->pluck('public_id', 'id');
+        $prods = Product::withTemplates()->where('establishment_id', $this->grant->establishment_id)->whereIn('id', $l['hidden_products'])->pluck('public_id', 'id');
+
+        return [
+            'hidden_categories' => array_values(array_filter(array_map(fn ($id) => $cats[$id] ?? null, $l['hidden_categories']))),
+            'hidden_products' => array_values(array_filter(array_map(fn ($id) => $prods[$id] ?? null, $l['hidden_products']))),
+            'order' => array_values(array_filter(array_map(fn ($id) => $cats[$id] ?? null, $l['order']))),
+            'hours' => $l['hours'],
+        ];
+    }
+
+    private function getBranchMenu(array $a): array
+    {
+        $est = $this->grant->establishment;
+        $branch = $this->menuBranch($a['branch'] ?? null);
+        $out = ['branch' => $branch ? ['id' => $branch->public_id, 'name' => $branch->name, 'custom' => BranchMenu::custom($branch), 'menu_url' => $branch->menuUrl(), 'open_now' => BranchMenu::openNow($branch)] : 'default',
+            'layout' => $this->branchMenuOut($branch ? BranchMenu::for($branch) : BranchMenu::defaults($est))];
+        if ($branch) {
+            $catIds = Category::where('establishment_id', $est->id)->pluck('public_id', 'id');
+            $prodIds = Product::where('establishment_id', $est->id)->pluck('public_id', 'id');
+            $out['menu'] = array_map(fn ($c) => ['category' => $c['id'] ? ($catIds[$c['id']] ?? null) : null, 'name' => $c['name'],
+                'items' => array_map(fn ($p) => ['id' => $prodIds[$p['id']] ?? null, 'name' => $p['name'], 'price' => $p['price'], 'sold_out' => $p['out']], $c['items'])], app(TableRequests::class)->menu($branch));
+        } else {
+            $out['branches'] = Branch::with('activity:id,mode')->where(['establishment_id' => $est->id, 'is_active' => true])->orderBy('name')->get()
+                ->filter(fn ($b) => $b->activity?->mode === 'restaurant')
+                ->map(fn ($b) => ['id' => $b->public_id, 'name' => $b->name, 'custom' => BranchMenu::custom($b), 'menu_url' => $b->menuUrl()])->values()->all();
+            $out['categories'] = CategoryTree::flat($est->id)->map(fn ($c) => ['id' => $c->public_id, 'path' => $c->path_label])->values()->all();
+        }
+
+        return $out + ['settings_url' => route('menu-settings.layout', ['branch' => $branch?->id ?? 'default'])];
+    }
+
+    private function updateBranchMenu(array $a): array
+    {
+        $est = $this->grant->establishment;
+        $branch = $this->menuBranch($a['branch'] ?? null);
+        [$type, $id] = $branch ? ['branch_menu', $branch->id] : ['menu_default', $est->id];
+        $before = Changes::base($this->grant, $type, $id, fn () => $branch ? ['layout' => $branch->menu_layout] : (array) ($est->settings['menu_layout'] ?? []));
+        if ($branch && ! empty($a['follow_default'])) {
+            $after = ['layout' => null];
+        } else {
+            $cur = $branch ? (is_array($before['layout'] ?? null) ? BranchMenu::clean($before['layout']) : BranchMenu::defaults($est)) : BranchMenu::clean((array) $before);
+            $cats = Category::where('establishment_id', $est->id)->pluck('id', 'public_id');
+            $mapCats = fn ($list) => array_map(fn ($pid) => $cats[$pid] ?? throw new RuntimeException(__('قسم غير موجود: :id. خذ المعرّفات من get_branch_menu.', ['id' => $pid])), (array) $list);
+            foreach (['hidden_categories', 'order'] as $k) {
+                if (array_key_exists($k, $a)) {
+                    $cur[$k] = $mapCats($a[$k]);
+                }
+            }
+            if (array_key_exists('hidden_products', $a)) {
+                $cur['hidden_products'] = array_map(fn ($pid) => $this->product($pid)->id, (array) $a['hidden_products']);
+            }
+            if (isset($a['hours'])) {
+                $cur['hours'] = array_merge($cur['hours'], array_intersect_key((array) $a['hours'], array_flip(['on', 'from', 'to', 'days'])));
+                if ($cur['hours']['on'] && (! preg_match('/^\d\d:\d\d$/', (string) $cur['hours']['from']) || ! preg_match('/^\d\d:\d\d$/', (string) $cur['hours']['to']) || $cur['hours']['from'] === $cur['hours']['to'] || ! $cur['hours']['days'])) {
+                    throw new RuntimeException(__('ساعات الطلب تحتاج from وto مختلفين بصيغة HH:MM ويومًا واحدًا على الأقل.'));
+                }
+            }
+            $layout = BranchMenu::clean($cur);
+            $after = $branch ? ['layout' => $layout] : $layout;
+        }
+        $result = $branch ? ($after['layout'] ?? BranchMenu::defaults($est)) : $after;
+        if (! empty($a['dry_run'])) {
+            return ['dry_run' => true, 'layout' => $this->branchMenuOut($result)];
+        }
+        $change = Changes::record($this->grant, 'update_branch_menu', $a['summary'] ?? __('تعديل المنيو الإلكتروني'), $type, $id, $before, $after);
+
+        return $this->changeResult($change) + ['layout' => $this->branchMenuOut($result), 'follows_default' => $branch && $after['layout'] === null];
     }
 
     private function getGiftingSettings(): array

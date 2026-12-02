@@ -1,0 +1,182 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Branch;
+use App\Models\Category;
+use App\Models\Establishment;
+use App\Models\Product;
+use App\Models\ProductBranchPrice;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * المنيو الإلكتروني لكل فرع (TAS-2947): منيو افتراضي للمنشأة (settings.menu_layout) يتبعه كل فرع بلا تخصيص،
+ * وتخصيص للفرع (branches.menu_layout): أقسام ومنتجات مخفية، وترتيب الأقسام، وساعات الطلب من المنيو.
+ * السعر الخاص بالفرع هو سعر الفرع نفسه (product_branch_prices) الذي تستعمله نقطة البيع.
+ */
+class BranchMenu
+{
+    /** أيام الأسبوع بترتيب Carbon (0 = الأحد) */
+    public const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+    public const EMPTY = ['hidden_categories' => [], 'hidden_products' => [], 'order' => [], 'hours' => ['on' => false, 'from' => '08:00', 'to' => '23:00', 'days' => [0, 1, 2, 3, 4, 5, 6]]];
+
+    /** المنيو الافتراضي للمنشأة */
+    public static function defaults(Establishment $est): array
+    {
+        return self::clean((array) ($est->settings['menu_layout'] ?? []));
+    }
+
+    /** للفرع تخصيص خاص به (وإلا يتبع الافتراضي) */
+    public static function custom(Branch $branch): bool
+    {
+        return is_array($branch->menu_layout);
+    }
+
+    /** الإعداد الفعلي للفرع: تخصيصه، وإلا الافتراضي */
+    public static function for(Branch $branch): array
+    {
+        return self::custom($branch) ? self::clean($branch->menu_layout) : self::defaults($branch->establishment);
+    }
+
+    public static function clean(array $l): array
+    {
+        $ids = fn ($v) => array_values(array_unique(array_map('intval', array_filter((array) $v, fn ($x) => is_numeric($x) && (int) $x > 0))));
+        $h = (array) ($l['hours'] ?? []);
+        $time = fn ($v, $d) => is_string($v) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v) ? $v : $d;
+
+        return [
+            'hidden_categories' => $ids($l['hidden_categories'] ?? []),
+            'hidden_products' => $ids($l['hidden_products'] ?? []),
+            'order' => $ids($l['order'] ?? []),
+            'hours' => [
+                'on' => (bool) ($h['on'] ?? false),
+                'from' => $time($h['from'] ?? null, self::EMPTY['hours']['from']),
+                'to' => $time($h['to'] ?? null, self::EMPTY['hours']['to']),
+                'days' => array_values(array_unique(array_map('intval', array_filter((array) ($h['days'] ?? self::EMPTY['hours']['days']), fn ($d) => is_numeric($d) && $d >= 0 && $d <= 6)))),
+            ],
+        ];
+    }
+
+    /** يحفظ الإعداد للفرع، أو للمنيو الافتراضي حين $branch = null. $follow = يعود الفرع إلى الافتراضي */
+    public static function save(Establishment $est, ?Branch $branch, array $layout, bool $follow = false): void
+    {
+        $layout = self::clean($layout);
+        if ($branch) {
+            $branch->forceFill(['menu_layout' => $follow ? null : $layout])->save();
+
+            return;
+        }
+        $s = (array) $est->settings;
+        $s['menu_layout'] = $layout;
+        $est->forceFill(['settings' => $s])->save();
+    }
+
+    /** أسعار الفرع للوحدة الأساسية: [product_id => price|null]؛ null أو '' يحذف السعر الخاص فيعود الصنف إلى سعره العام */
+    public static function savePrices(Branch $branch, array $prices): void
+    {
+        $valid = Product::query()->where('establishment_id', $branch->establishment_id)->whereIn('id', array_map('intval', array_keys($prices)))->pluck('id')->all();
+        foreach ($prices as $pid => $price) {
+            if (! in_array((int) $pid, $valid, true)) {
+                continue;
+            }
+            $where = ['product_id' => (int) $pid, 'branch_id' => $branch->id, 'product_unit_id' => null];
+            if ($price === null || $price === '') {
+                ProductBranchPrice::query()->where($where)->delete();
+            } else {
+                ProductBranchPrice::query()->updateOrCreate($where, ['price' => round((float) $price, 2)]);
+            }
+        }
+    }
+
+    /** يطبق الإعداد على أقسام المنيو (من TableRequests::menu): يحذف المخفي ويرتب الأقسام، والقسم «أخرى» آخرًا */
+    public static function apply(array $menu, array $layout): array
+    {
+        $hiddenP = array_flip($layout['hidden_products']);
+        $hiddenC = array_flip($layout['hidden_categories']);
+        $out = [];
+        foreach ($menu as $c) {
+            if ($c['id'] !== null && isset($hiddenC[$c['id']])) {
+                continue;
+            }
+            $c['items'] = array_values(array_filter($c['items'], fn ($p) => ! isset($hiddenP[$p['id']])));
+            if ($c['items']) {
+                $out[] = $c;
+            }
+        }
+        $rank = array_flip($layout['order']);
+        $pos = array_flip(array_keys($out));
+        uksort($out, fn ($a, $b) => [$out[$a]['id'] === null ? 1 : 0, $rank[$out[$a]['id']] ?? PHP_INT_MAX, $pos[$a]] <=> [$out[$b]['id'] === null ? 1 : 0, $rank[$out[$b]['id']] ?? PHP_INT_MAX, $pos[$b]]);
+
+        return array_values($out);
+    }
+
+    /** يرفض صنفًا مخفيًا في الفرع (بنفسه أو بقسمه) */
+    public static function assertVisible(Branch $branch, Product $p, ?array $layout = null): void
+    {
+        $layout ??= self::for($branch);
+        if (in_array($p->id, $layout['hidden_products'], true) || ($p->category_id && in_array((int) $p->category_id, $layout['hidden_categories'], true))) {
+            throw ValidationException::withMessages(['items' => __('«:name» غير متاح في هذا الفرع. احذفه من السلة.', ['name' => $p->name])]);
+        }
+    }
+
+    /** الطلب من المنيو متاح الآن حسب الساعات (بلا ساعات = متاح دائمًا). الفترة قد تتجاوز منتصف الليل */
+    public static function openNow(Branch $branch, ?Carbon $now = null): bool
+    {
+        $h = self::for($branch)['hours'];
+        if (! $h['on']) {
+            return true;
+        }
+        $now = ($now ?? now())->copy()->tz(config('app.display_timezone'));
+        $t = $now->format('H:i');
+        if ($h['from'] <= $h['to']) {
+            return in_array($now->dayOfWeek, $h['days'], true) && $t >= $h['from'] && $t < $h['to'];
+        }
+
+        // بعد منتصف الليل تُحسب الفترة لليوم السابق
+        return $t >= $h['from'] ? in_array($now->dayOfWeek, $h['days'], true) : ($t < $h['to'] && in_array(($now->dayOfWeek + 6) % 7, $h['days'], true));
+    }
+
+    public static function assertOpen(Branch $branch): void
+    {
+        if (! self::openNow($branch)) {
+            throw ValidationException::withMessages(['items' => __('الطلب من المنيو متاح :hours. يمكنك تصفح القائمة الآن.', ['hours' => self::hoursText($branch)])]);
+        }
+    }
+
+    /** «من 08:00 إلى 23:00، الأحد إلى الخميس» */
+    public static function hoursText(Branch $branch): string
+    {
+        $h = self::for($branch)['hours'];
+        $days = count($h['days']) === 7 ? __('كل يوم') : implode(__('، '), array_map(fn ($d) => __(self::DAYS[$d]), $h['days']));
+
+        return __('من :from إلى :to، :days', ['from' => $h['from'], 'to' => $h['to'], 'days' => $days]);
+    }
+
+    /** فروع المنشأة التي لها منيو (نشاطها مطعم)، للتبديل بينها في الصفحة العامة */
+    public static function siblings(Branch $branch): array
+    {
+        return Branch::query()->with('activity:id,mode')->where(['establishment_id' => $branch->establishment_id, 'is_active' => true])->orderBy('name')->get()
+            ->filter(fn ($b) => $b->activity?->mode === 'restaurant')
+            ->map(fn ($b) => ['id' => $b->id, 'name' => __($b->name), 'url' => $b->menuUrl(), 'current' => $b->id === $branch->id])->values()->all();
+    }
+
+    /** أقسام المنشأة ومنتجات كل قسم لمحرر المنيو، بسعر الفرع (أو السعر العام في الافتراضي) */
+    public static function editor(Establishment $est, ?Branch $branch): array
+    {
+        $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'name']);
+        $products = Product::with('branchPrices')->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->orderBy('name')
+            ->get(['id', 'name', 'category_id', 'price', 'parent_id']);
+        $byCat = $products->groupBy(fn ($p) => $p->category_id && $cats->contains('id', $p->category_id) ? (int) $p->category_id : 0);
+        $rows = $cats->filter(fn ($c) => isset($byCat[$c->id]))->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'products' => $byCat[$c->id]])->values()->all();
+        if (isset($byCat[0])) {
+            $rows[] = ['id' => null, 'name' => __('أخرى'), 'products' => $byCat[0]];
+        }
+
+        return array_map(fn ($r) => array_merge($r, ['products' => $r['products']->map(fn ($p) => [
+            'id' => $p->id, 'name' => $p->name, 'price' => (float) $p->price,
+            'branch_price' => $branch ? $p->branchPrices->first(fn ($bp) => (int) $bp->branch_id === $branch->id && $bp->product_unit_id === null)?->price : null,
+        ])->all()]), $rows);
+    }
+}
