@@ -22,17 +22,18 @@ abstract class TestCase extends BaseTestCase
      */
     protected function signupStore(array $data): TestResponse
     {
-        session()->forget([Signup::SESSION, 'signup_debug_code', 'signup_debug_link']);
+        session()->forget([Signup::SESSION, 'signup_debug_code', 'signup_debug_email_code', 'signup_debug_link']);
         $pick = fn (array $keys) => array_intersect_key($data, array_flip($keys));
         $r = $this->post('/signup', $pick(['store_name', 'store_name_other', 'owner_name', 'email', 'phone', 'plan', 'cycle', 'business_mode', 'terms', 'lang']));
-        if (! $r->isRedirect(route('signup.phone'))) {
+        if (! $r->isRedirect(route('signup.verification'))) {
             return $r;
         }
+        // صفحة «التحقق»: رمز الجوال ثم رمز البريد
         $r = $this->post('/signup/phone', ['code' => (string) session('signup_debug_code')]);
-        if (! $r->isRedirect(route('signup.email'))) {
+        if (! $r->isRedirect(route('signup.verification'))) {
             return $r;
         }
-        $this->get((string) session('signup_debug_link'))->assertRedirect(route('signup.password'));
+        $this->post('/signup/email', ['email_code' => (string) session('signup_debug_email_code')])->assertRedirect(route('signup.password'));
         $r = $this->post('/signup/password', $pick(['password', 'password_confirmation']));
         if (! $r->isRedirect(route('signup.method'))) {
             return $r;

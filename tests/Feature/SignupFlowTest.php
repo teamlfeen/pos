@@ -12,7 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
-/** التسجيل على مراحل (TAS-2919): البيانات ← الجوال ← البريد ← كلمة المرور ← الطريقة ← الإعداد، مع الاستئناف */
+/** التسجيل على مراحل (TAS-2919): البيانات ← التحقق (الجوال والبريد في صفحة واحدة، #130) ← كلمة المرور ← الطريقة ← الإعداد، مع الاستئناف */
 class SignupFlowTest extends TestCase
 {
     use RefreshDatabase;
@@ -34,28 +34,36 @@ class SignupFlowTest extends TestCase
     public function test_each_step_leads_to_the_next_and_the_store_is_created_only_at_the_end(): void
     {
         Mail::fake();
-        $this->get('/signup')->assertOk()->assertSee('الخطوة 1 من 6')->assertSee('name="phone"', false)->assertDontSee('name="password"', false);
-        $this->post('/signup', self::DETAILS)->assertRedirect(route('signup.phone'));
-        $this->assertSame('phone', $this->req()->step());
+        $this->get('/signup')->assertOk()->assertSee('الخطوة 1 من 5')->assertSee('name="phone"', false)->assertDontSee('name="password"', false)
+            ->assertSee('التالي: التحقق');
+        $this->post('/signup', self::DETAILS)->assertRedirect(route('signup.verification'));
+        $this->assertSame('verify', $this->req()->step());
         $this->assertFalse(User::where('email', 'saad@tailor.test')->exists());
-
-        // لا قفز فوق خطوة لم تكتمل
-        foreach (['email', 'password', 'method', 'setup'] as $step) {
-            $this->get(route('signup.'.$step))->assertRedirect(route('signup.phone'));
-        }
-        $this->post(route('signup.password.save'), ['password' => 'Secret123', 'password_confirmation' => 'Secret123'])->assertRedirect(route('signup.phone'));
-
+        // رمز الجوال ورمز البريد يُرسلان معًا
         $code = session('signup_debug_code');
+        $emailCode = session('signup_debug_email_code');
         $this->assertMatchesRegularExpression('/^\d{6}$/', $code);
-        $this->get(route('signup.phone'))->assertOk()->assertSee('الخطوة 2 من 6')->assertSee('05••••••67')->assertSee($code);
-        $this->post(route('signup.phone.verify'), ['code' => '٠٠٠٠٠٠'])->assertSessionHasErrors('code');
-        $this->post(route('signup.phone.verify'), ['code' => $code])->assertRedirect(route('signup.email'));
-        $this->assertNotNull($this->req()->phone_verified_at);
-        Mail::assertSent(SignupVerify::class, fn ($m) => $m->hasTo('saad@tailor.test') && str_contains($m->url, '/signup/verify/'));
-        $this->get(route('signup.email'))->assertOk()->assertSee('sa••@tailor.test')->assertSee('data-debug-link', false);
+        Mail::assertSent(SignupVerify::class, fn ($m) => $m->hasTo('saad@tailor.test') && $m->code === $emailCode && str_contains($m->url, '/signup/verify/'));
 
-        $link = session('signup_debug_link');
-        $this->get($link)->assertRedirect(route('signup.password'));
+        // لا قفز فوق خطوة لم تكتمل، والروابط القديمة تفتح صفحة التحقق
+        foreach (['password', 'method', 'setup'] as $step) {
+            $this->get(route('signup.'.$step))->assertRedirect(route('signup.verification'));
+        }
+        $this->get('/signup/phone')->assertRedirect(route('signup.verification'));
+        $this->get('/signup/email')->assertRedirect(route('signup.verification'));
+        $this->post(route('signup.password.save'), ['password' => 'Secret123', 'password_confirmation' => 'Secret123'])->assertRedirect(route('signup.verification'));
+
+        $this->get(route('signup.verification'))->assertOk()->assertSee('الخطوة 2 من 5')->assertSee('<h1', false)->assertSee('التحقق')
+            ->assertSee('0551234567')->assertSee('saad@tailor.test')->assertSee($code)->assertSee($emailCode)
+            ->assertSee('data-verify="phone"', false)->assertSee('data-verify="email"', false);
+        $this->post(route('signup.phone.verify'), ['code' => '٠٠٠٠٠٠'])->assertSessionHasErrors('code');
+        $this->post(route('signup.phone.verify'), ['code' => $code])->assertRedirect(route('signup.verification'));
+        $this->assertNotNull($this->req()->phone_verified_at);
+        $this->get(route('signup.verification'))->assertSee('تم التحقق');
+        $this->post(route('signup.email.verify'), ['email_code' => '111111'])->assertSessionHasErrors('email_code');
+        $this->post(route('signup.email.verify'), ['email_code' => $emailCode])->assertRedirect(route('signup.password'));
+        $this->assertNotNull($this->req()->email_verified_at);
+
         $this->get(route('signup.password'))->assertOk()->assertSee('عيّن كلمة المرور');
         $this->post(route('signup.password.save'), ['password' => 'short', 'password_confirmation' => 'short'])->assertSessionHasErrors('password');
         $this->post(route('signup.password.save'), ['password' => 'Secret123', 'password_confirmation' => 'Secret123'])->assertRedirect(route('signup.method'));
@@ -63,7 +71,7 @@ class SignupFlowTest extends TestCase
 
         $this->post(route('signup.method.save'), [])->assertSessionHasErrors('method');
         $this->post(route('signup.method.save'), ['method' => 'manual'])->assertRedirect(route('signup.setup'));
-        $this->get(route('signup.setup'))->assertOk()->assertSee('الخطوة 6 من 6')->assertSee('name="site_type" value="cloud"', false)->assertDontSee('data-ai-box', false);
+        $this->get(route('signup.setup'))->assertOk()->assertSee('الخطوة 5 من 5')->assertSee('name="site_type" value="cloud"', false)->assertDontSee('data-ai-box', false);
         // الرجوع لتغيير الطريقة مسموح
         $this->get(route('signup.method'))->assertOk();
 
@@ -79,9 +87,32 @@ class SignupFlowTest extends TestCase
         $this->assertSame('yearly', $est->subscription->requested_cycle);
         $this->assertNotNull($this->req()->completed_at);
         $this->assertSame($owner->id, $this->req()->user_id);
-        // الطلب المكتمل لا يُفتح من رابطه مرة أخرى
-        auth()->logout();
-        $this->get($link)->assertOk()->assertSee('الرابط غير صالح');
+    }
+
+    public function test_contact_details_are_edited_on_the_verification_page(): void
+    {
+        Mail::fake();
+        $this->post('/signup', self::DETAILS);
+        $this->post(route('signup.phone.verify'), ['code' => session('signup_debug_code')]);
+        $this->travel(61)->seconds();
+
+        // تعديل البريد: يُصفَّر توثيقه ويُرسل رمز جديد، ويبقى الجوال موثقًا
+        $this->post(route('signup.contact'), ['field' => 'email', 'value' => 'admin@sabeel.test'])->assertSessionHasErrors('value');
+        $this->post(route('signup.contact'), ['field' => 'email', 'value' => 'new@tailor.test'])->assertRedirect(route('signup.verification'))->assertSessionHas('status');
+        $req = $this->req();
+        $this->assertSame('new@tailor.test', $req->email);
+        $this->assertNotNull($req->phone_verified_at);
+        Mail::assertSent(SignupVerify::class, fn ($m) => $m->hasTo('new@tailor.test'));
+        $this->get(route('signup.verification', ['edit' => 'email']))->assertOk()->assertSee('new@tailor.test');
+
+        // تعديل الجوال بعد توثيقه يعيد التحقق منه برمز جديد
+        $this->post(route('signup.contact'), ['field' => 'phone', 'value' => '123'])->assertSessionHasErrors('value');
+        $this->post(route('signup.contact'), ['field' => 'phone', 'value' => '0559998877'])->assertRedirect(route('signup.verification'));
+        $this->assertSame('0559998877', $this->req()->phone);
+        $this->assertNull($this->req()->phone_verified_at);
+        $this->post(route('signup.phone.verify'), ['code' => session('signup_debug_code')])->assertRedirect(route('signup.verification'));
+        $this->post(route('signup.email.verify'), ['email_code' => session('signup_debug_email_code')])->assertRedirect(route('signup.password'));
+        $this->assertSame(1, SignupRequest::count());
     }
 
     public function test_resumes_from_the_last_step_and_the_email_link_works_on_another_device(): void
@@ -89,22 +120,23 @@ class SignupFlowTest extends TestCase
         $this->post('/signup', self::DETAILS);
         $this->post(route('signup.phone.verify'), ['code' => session('signup_debug_code')]);
         $link = session('signup_debug_link');
-        // العودة إلى /signup في الجلسة نفسها تكمل من خطوة البريد
-        $this->get('/signup')->assertRedirect(route('signup.email'));
+        // العودة إلى /signup في الجلسة نفسها تكمل من صفحة التحقق
+        $this->get('/signup')->assertRedirect(route('signup.verification'));
         // تعديل البيانات بلا تغيير الجوال يبقي التحقق ويعود إلى الخطوة نفسها
         $this->get('/signup?edit=1')->assertOk()->assertSee('value="خياط الأناقة"', false);
-        $this->post('/signup', ['store_name' => 'خياط الأناقة الحديث'] + self::DETAILS)->assertRedirect(route('signup.email'));
+        $this->post('/signup', ['store_name' => 'خياط الأناقة الحديث'] + self::DETAILS)->assertRedirect(route('signup.verification'));
         $this->assertSame('خياط الأناقة الحديث', $this->req()->store_name);
 
-        // جهاز آخر: جلسة جديدة بلا طلب، والرابط يعيده ويفتح كلمة المرور
+        // جهاز آخر: جلسة جديدة بلا طلب، ورابط البريد البديل يعيده ويفتح كلمة المرور
         $this->flushSession();
         $this->get(route('signup.password'))->assertRedirect(route('signup'));
         $this->get($link)->assertRedirect(route('signup.password'));
         $this->get('/signup')->assertRedirect(route('signup.password'));
 
         // تغيير الجوال يعيد التحقق منه
-        $this->post('/signup', ['phone' => '0559998877'] + self::DETAILS)->assertRedirect(route('signup.phone'));
+        $this->post('/signup', ['phone' => '0559998877'] + self::DETAILS)->assertRedirect(route('signup.verification'));
         $this->assertNull($this->req()->phone_verified_at);
+        $this->assertNotNull($this->req()->email_verified_at);
         $this->assertSame(1, SignupRequest::count());
     }
 
@@ -112,18 +144,34 @@ class SignupFlowTest extends TestCase
     {
         $this->post('/signup', self::DETAILS);
         $this->post(route('signup.phone.resend'))->assertSessionHasErrors('code');
+        $this->post(route('signup.email.resend'))->assertSessionHasErrors('email_code');
         foreach (range(1, Signup::MAX_ATTEMPTS) as $i) {
             $this->post(route('signup.phone.verify'), ['code' => '000000'])->assertSessionHasErrors('code');
+            $this->post(route('signup.email.verify'), ['email_code' => '000000'])->assertSessionHasErrors('email_code');
         }
         $this->post(route('signup.phone.verify'), ['code' => session('signup_debug_code')])
             ->assertSessionHasErrors(['code' => 'انتهت صلاحية الرمز — اطلب رمزًا جديدًا.']);
+        $this->post(route('signup.email.verify'), ['email_code' => session('signup_debug_email_code')])
+            ->assertSessionHasErrors(['email_code' => 'انتهت صلاحية الرمز — اطلب رمزًا جديدًا.']);
         $this->travel(61)->seconds();
         $this->post(route('signup.phone.resend'))->assertSessionHasNoErrors();
-        $this->post(route('signup.phone.verify'), ['code' => session('signup_debug_code')])->assertRedirect(route('signup.email'));
+        $this->post(route('signup.email.resend'))->assertSessionHasNoErrors();
+        $this->post(route('signup.phone.verify'), ['code' => session('signup_debug_code')])->assertRedirect(route('signup.verification'));
 
-        // الرمز ينتهي بعد عشر دقائق، والرابط بعد 48 ساعة
+        // رمز البريد ينتهي بعد نصف ساعة، والرابط بعد 48 ساعة
+        $this->travel(Signup::EMAIL_CODE_MINUTES + 1)->minutes();
+        $this->post(route('signup.email.verify'), ['email_code' => session('signup_debug_email_code')])->assertSessionHasErrors('email_code');
         $this->travel(Signup::LINK_HOURS + 1)->hours();
         $this->get(session('signup_debug_link'))->assertOk()->assertSee('الرابط غير صالح');
+    }
+
+    public function test_the_other_language_name_shows_only_when_asked(): void
+    {
+        $hidden = '/data-other-wrap\s+hidden/';
+        $this->assertMatchesRegularExpression($hidden, $this->get('/signup')->assertOk()->assertSee('إضافة الاسم بالإنجليزية')->getContent());
+        $this->post('/signup', ['store_name_other' => 'Elegance Tailor'] + self::DETAILS);
+        $html = $this->get('/signup?edit=1')->assertOk()->assertSee('value="Elegance Tailor"', false)->getContent();
+        $this->assertDoesNotMatchRegularExpression($hidden, $html);
     }
 
     public function test_a_taken_email_is_refused_at_the_first_step(): void
@@ -155,12 +203,12 @@ class SignupFlowTest extends TestCase
 
     public function test_english_flow_keeps_its_language(): void
     {
-        $this->get('/en/signup')->assertOk()->assertSee('Step 1 of 6')->assertSee('Next: verify your mobile');
-        $this->post('/signup', ['lang' => 'en'] + self::DETAILS)->assertRedirect(route('signup.phone'));
+        $this->get('/en/signup')->assertOk()->assertSee('Step 1 of 5')->assertSee('Next: verification')->assertSee('Add the English name');
+        $this->post('/signup', ['lang' => 'en'] + self::DETAILS)->assertRedirect(route('signup.verification'));
         $this->assertSame('en', $this->req()->locale);
-        $this->get(route('signup.phone'))->assertSee('lang="en" dir="ltr"', false)->assertSee('Verify your mobile');
+        $this->get(route('signup.verification'))->assertSee('lang="en" dir="ltr"', false)->assertSee('Verification')->assertSee('Resend code');
         // التبديل إلى العربية من داخل الخطوة يحفظ لغة الطلب
-        $this->get(route('signup.phone', ['lang' => 'ar']))->assertSee('dir="rtl"', false)->assertSee('تحقق من جوالك');
+        $this->get(route('signup.verification', ['lang' => 'ar']))->assertSee('dir="rtl"', false)->assertSee('إعادة إرسال الرمز');
         $this->assertSame('ar', $this->req()->locale);
     }
 }

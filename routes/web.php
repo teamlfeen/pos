@@ -142,15 +142,18 @@ Route::middleware('guest')->group(function () {
     Route::post('/reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
     Route::get('/invite/{token}', [PasswordResetController::class, 'showInvite'])->name('invite.show');
     Route::post('/invite', [PasswordResetController::class, 'acceptInvite'])->middleware('throttle:10,1')->name('invite.accept');
-    // التسجيل على مراحل (TAS-2919): البيانات ← الجوال ← البريد ← كلمة المرور ← طريقة الإعداد ← الإعداد
+    // التسجيل على مراحل (TAS-2919): البيانات ← التحقق (الجوال والبريد في صفحة واحدة، #130) ← كلمة المرور ← طريقة الإعداد ← الإعداد
     Route::controller(SignupController::class)->prefix('signup')->name('signup')->group(function () {
         Route::get('/', 'details')->name('');
         Route::post('/', 'storeDetails')->middleware('throttle:5,1,signup')->name('.store');
-        Route::get('/phone', 'phone')->name('.phone');
+        Route::get('/verification', 'verification')->name('.verification');
+        Route::get('/phone', 'legacyStep');
+        Route::get('/email', 'legacyStep');
         Route::post('/phone', 'verifyPhone')->middleware('throttle:10,1,signup-code')->name('.phone.verify');
         Route::post('/phone/resend', 'resendCode')->middleware('throttle:5,1,signup-resend')->name('.phone.resend');
-        Route::get('/email', 'email')->name('.email');
+        Route::post('/email', 'verifyEmailCode')->middleware('throttle:10,1,signup-mail-code')->name('.email.verify');
         Route::post('/email/resend', 'resendEmail')->middleware('throttle:5,1,signup-mail')->name('.email.resend');
+        Route::post('/contact', 'contact')->middleware('throttle:5,1,signup-contact')->name('.contact');
         Route::get('/verify/{token}', 'verify')->middleware('throttle:10,1,signup-link')->name('.verify');
         Route::get('/password', 'password')->name('.password');
         Route::post('/password', 'savePassword')->name('.password.save');

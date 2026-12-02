@@ -17,13 +17,13 @@ use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
 /**
- * تسجيل متجر جديد على مراحل (TAS-2919): البيانات ← رمز الجوال ← رابط البريد ← كلمة المرور ← يدوي أو بالذكاء الاصطناعي ← الإعداد.
+ * تسجيل متجر جديد على مراحل (TAS-2919): البيانات ← التحقق (رمز الجوال ورمز البريد في صفحة واحدة، #130) ← كلمة المرور ← يدوي أو بالذكاء الاصطناعي ← الإعداد.
  * كل صفحة تتحقق أن الطلب وصل إلى خطوتها، وإلا تعيده إلى خطوته الحالية (الاستئناف).
  */
 class SignupController extends Controller
 {
     private const ROUTES = [
-        'details' => 'signup', 'phone' => 'signup.phone', 'email' => 'signup.email',
+        'details' => 'signup', 'verify' => 'signup.verification',
         'password' => 'signup.password', 'method' => 'signup.method', 'setup' => 'signup.setup',
     ];
 
@@ -76,46 +76,75 @@ class SignupController extends Controller
         try {
             [$req] = Signup::start($data, $request->ip());
         } catch (\Illuminate\Validation\ValidationException $e) {
-            // تعذّر إرسال الرمز: الطلب محفوظ، وصفحة الجوال تعرض الخطأ وزر إعادة الإرسال
-            return redirect()->route('signup.phone')->withErrors($e->errors());
+            // تعذّر إرسال رمز: الطلب محفوظ، وصفحة التحقق تعرض الخطأ وزر إعادة الإرسال
+            return redirect()->route('signup.verification')->withErrors($e->errors());
         }
 
         // تعديل البيانات بعد التحقق يعود إلى الخطوة التي وصلها الطلب
         return $this->toStep($req);
     }
 
-    public function phone(Request $request): View|RedirectResponse
+    /** صفحة «التحقق» (#130): رمز الجوال ورمز البريد معًا، مع تعديل أي منهما من الصفحة نفسها */
+    public function verification(Request $request): View|RedirectResponse
     {
-        return $this->page($request, 'phone', fn (SignupRequest $req) => [
+        $wait = fn ($at) => $at ? max(0, Signup::RESEND_SECONDS - (int) $at->diffInSeconds(now(), true)) : 0;
+
+        return $this->page($request, 'verify', fn (SignupRequest $req) => [
             'debugCode' => Sms::exposesCode() ? session('signup_debug_code') : null,
-            'wait' => $req->phone_code_sent_at ? max(0, Signup::RESEND_SECONDS - (int) $req->phone_code_sent_at->diffInSeconds(now(), true)) : 0,
+            // بيئة التطوير وحدها: رمز البريد ورابطه ظاهران للتجربة بلا بريد
+            'debugEmailCode' => app()->isProduction() ? null : session('signup_debug_email_code'),
+            'debugLink' => app()->isProduction() ? null : session('signup_debug_link'),
+            'phoneWait' => $wait($req->phone_code_sent_at),
+            'emailWait' => $wait($req->email_sent_at),
+            'editing' => $request->query('edit'),
         ]);
+    }
+
+    /** الروابط القديمة لخطوتي الجوال والبريد تفتح صفحة التحقق */
+    public function legacyStep(): RedirectResponse
+    {
+        return redirect()->route('signup.verification');
     }
 
     public function verifyPhone(Request $request): RedirectResponse
     {
-        $req = $this->at($request, 'phone');
+        $req = $this->at($request, 'verify');
         if ($req instanceof RedirectResponse) {
             return $req;
         }
         $data = $request->validate(['code' => ['required', 'string', 'max:12']], [], ['code' => __('رمز التحقق')]);
-        try {
+        if ($req->phone_verified_at === null) {
             Signup::verifyPhone($req, $data['code']);
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            // خطأ رمز الجوال يبقى في صفحته، وخطأ إرسال البريد يظهر في صفحة البريد
-            if (isset($e->errors()['code'])) {
-                throw $e;
-            }
-
-            return redirect()->route('signup.email')->withErrors($e->errors());
         }
 
-        return redirect()->route('signup.email')->with('status', __('تحققنا من جوالك، وأرسلنا رابط التوثيق إلى بريدك.'));
+        return $this->afterVerify($req, __('تحققنا من جوالك.'));
+    }
+
+    public function verifyEmailCode(Request $request): RedirectResponse
+    {
+        $req = $this->at($request, 'verify');
+        if ($req instanceof RedirectResponse) {
+            return $req;
+        }
+        $data = $request->validate(['email_code' => ['required', 'string', 'max:12']], [], ['email_code' => __('رمز البريد')]);
+        if ($req->email_verified_at === null) {
+            Signup::verifyEmailCode($req, $data['email_code']);
+        }
+
+        return $this->afterVerify($req, __('وثّقنا بريدك.'));
+    }
+
+    /** بعد كل رمز: يبقى في صفحة التحقق حتى يكتمل الاثنان، ثم ينتقل إلى كلمة المرور */
+    private function afterVerify(SignupRequest $req, string $done): RedirectResponse
+    {
+        return $req->step() === 'verify'
+            ? redirect()->route('signup.verification')->with('status', $done)
+            : $this->toStep($req)->with('status', __('اكتمل التحقق. عيّن كلمة المرور لحسابك.'));
     }
 
     public function resendCode(Request $request): RedirectResponse
     {
-        $req = $this->at($request, 'phone');
+        $req = $this->at($request, 'verify');
         if ($req instanceof RedirectResponse) {
             return $req;
         }
@@ -124,24 +153,43 @@ class SignupController extends Controller
         return back()->with('status', __('أرسلنا رمزًا جديدًا إلى جوالك.'));
     }
 
-    public function email(Request $request): View|RedirectResponse
-    {
-        return $this->page($request, 'email', fn (SignupRequest $req) => [
-            'wait' => $req->email_sent_at ? max(0, Signup::RESEND_SECONDS - (int) $req->email_sent_at->diffInSeconds(now(), true)) : 0,
-            // بيئة التطوير وحدها: رابط التوثيق ظاهر للتجربة بلا بريد
-            'debugLink' => app()->isProduction() ? null : session('signup_debug_link'),
-        ]);
-    }
-
     public function resendEmail(Request $request): RedirectResponse
     {
-        $req = $this->at($request, 'email');
+        $req = $this->at($request, 'verify');
         if ($req instanceof RedirectResponse) {
             return $req;
         }
-        Signup::sendEmailLink($req);
+        Signup::sendEmailCode($req);
 
-        return back()->with('status', __('أرسلنا رابطًا جديدًا إلى بريدك.'));
+        return back()->with('status', __('أرسلنا رمزًا جديدًا إلى بريدك.'));
+    }
+
+    /** تعديل الجوال أو البريد من صفحة التحقق، فيُرسل إليه رمز جديد */
+    public function contact(Request $request): RedirectResponse
+    {
+        $req = $this->at($request, 'verify');
+        if ($req instanceof RedirectResponse) {
+            return $req;
+        }
+        $field = $request->input('field') === 'email' ? 'email' : 'phone';
+        $data = $request->validate([
+            'value' => $field === 'phone' ? ['required', 'regex:/^05\d{8}$/'] : ['required', 'email:rfc', 'max:190', Rule::unique('users', 'email')],
+        ], [
+            'value.regex' => __('اكتب رقم الجوال بالصيغة 05XXXXXXXX.'),
+            'value.unique' => __('هذا البريد مسجل مسبقًا. سجّل الدخول بدلًا من ذلك.'),
+        ], ['value' => $field === 'phone' ? __('رقم الجوال') : __('البريد الإلكتروني')]);
+        $value = $field === 'phone' ? Signup::digits($data['value']) : strtolower(trim($data['value']));
+        if ($value === $req->{$field}) {
+            return redirect()->route('signup.verification');
+        }
+        try {
+            Signup::changeContact($req, $field, $value);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return redirect()->route('signup.verification')->withErrors($e->errors());
+        }
+
+        return redirect()->route('signup.verification')->with('status', $field === 'phone'
+            ? __('حدّثنا رقم الجوال، وأرسلنا إليه رمزًا جديدًا.') : __('حدّثنا البريد، وأرسلنا إليه رمزًا جديدًا.'));
     }
 
     /** رابط البريد: يوثّقه ويفتح خطوة كلمة المرور على أي جهاز */
@@ -155,7 +203,7 @@ class SignupController extends Controller
             return view('platform.signup.expired');
         }
 
-        return $this->toStep($req)->with('status', __('وثّقنا بريدك. عيّن كلمة المرور لحسابك.'));
+        return $this->toStep($req)->with('status', $req->step() === 'verify' ? __('وثّقنا بريدك. بقي التحقق من جوالك.') : __('وثّقنا بريدك. عيّن كلمة المرور لحسابك.'));
     }
 
     public function password(Request $request): View|RedirectResponse
@@ -245,7 +293,7 @@ class SignupController extends Controller
             $req->forceFill(['description' => $data['description']])->save();
         }
         $owner = Signup::complete($req, $data, $provisioner);
-        $request->session()->forget([Signup::SESSION, 'signup_debug_code', 'signup_debug_link']);
+        $request->session()->forget([Signup::SESSION, 'signup_debug_code', 'signup_debug_email_code', 'signup_debug_link']);
         Auth::login($owner);
         $request->session()->regenerate();
         // من سجّل بالإنجليزية تبقى واجهته بالإنجليزية

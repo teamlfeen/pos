@@ -6,17 +6,16 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * طلب تسجيل متجر على مراحل (TAS-2919): البيانات ← رمز الجوال ← رابط البريد ← كلمة المرور ← طريقة الإعداد ← الإعداد.
+ * طلب تسجيل متجر على مراحل (TAS-2919): البيانات ← التحقق (رمز الجوال ورمز البريد في صفحة واحدة، #130) ← كلمة المرور ← طريقة الإعداد ← الإعداد.
  * لا يُنشأ المتجر ولا المستخدم إلا في الخطوة الأخيرة (App\Platform\Signup::complete).
  */
 class SignupRequest extends Model
 {
-    public const STEPS = ['details', 'phone', 'email', 'password', 'method', 'setup'];
+    public const STEPS = ['details', 'verify', 'password', 'method', 'setup'];
 
     public const LABELS = [
         'details' => 'بياناتك',
-        'phone' => 'الجوال',
-        'email' => 'البريد',
+        'verify' => 'التحقق',
         'password' => 'كلمة المرور',
         'method' => 'الطريقة',
         'setup' => 'التجهيز',
@@ -24,7 +23,7 @@ class SignupRequest extends Model
 
     protected $guarded = ['id'];
 
-    protected $hidden = ['password', 'phone_code_hash', 'email_token_hash'];
+    protected $hidden = ['password', 'phone_code_hash', 'email_token_hash', 'email_code_hash'];
 
     protected function casts(): array
     {
@@ -44,8 +43,7 @@ class SignupRequest extends Model
     public function step(): string
     {
         return match (true) {
-            $this->phone_verified_at === null => 'phone',
-            $this->email_verified_at === null => 'email',
+            $this->phone_verified_at === null, $this->email_verified_at === null => 'verify',
             $this->password === null => 'password',
             $this->setup_method === null => 'method',
             default => 'setup',

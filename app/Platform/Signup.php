@@ -17,7 +17,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * تسجيل المتجر على مراحل (TAS-2919). الطلب في الجلسة (signup_request = رمزه)، ورابط البريد يعيده إلى أي جهاز،
+ * تسجيل المتجر على مراحل (TAS-2919). الطلب في الجلسة (signup_request = رمزه)، والتحقق من الجوال والبريد برمزين في صفحة واحدة (#130)،
+ * ورابط البريد البديل يعيده إلى أي جهاز،
  * فيُستأنف من آخر خطوة. المتجر يُنشأ في الخطوة الأخيرة فقط بالبيانات الموثقة.
  */
 class Signup
@@ -34,6 +35,9 @@ class Signup
 
     public const LINK_HOURS = 48;
 
+    /** صلاحية رمز البريد (أطول من رمز الجوال لأن البريد قد يتأخر) */
+    public const EMAIL_CODE_MINUTES = 30;
+
     public const KEEP_DAYS = 7;
 
     /** الطلب الجاري في هذه الجلسة (غير مكتمل وحديث) */
@@ -45,7 +49,10 @@ class Signup
             ->where('created_at', '>=', now()->subDays(self::KEEP_DAYS))->first() : null;
     }
 
-    /** الخطوة الأولى: طلب جديد، أو تحديث الطلب الجاري، ثم يُرسل رمز الجوال إن لم يُتحقق منه */
+    /**
+     * الخطوة الأولى: طلب جديد أو تحديث الطلب الجاري، ثم يُرسل رمز الجوال ورمز البريد معًا لما لم يُتحقق منه،
+     * فيكمل المالك التحقق من الاثنين في صفحة واحدة (#130). خطأ الإرسال لا يُضيّع الطلب: يُرمى بعد حفظه.
+     */
     public static function start(array $data, ?string $ip = null): array
     {
         // طلب الجلسة نفسها فقط: طلب آخر بالبريد والجوال نفسيهما لا يُفتح من جلسة غريبة لأن تحققه قد اكتمل
@@ -53,23 +60,69 @@ class Signup
         $fields = collect($data)->only(['store_name', 'store_name_other', 'owner_name', 'email', 'phone', 'plan', 'cycle', 'business_mode', 'locale'])->all();
         if ($req) {
             // تغيير الجوال أو البريد يعيد التحقق منه
-            if ($req->phone !== $fields['phone']) {
-                $fields += ['phone_verified_at' => null, 'phone_code_hash' => null, 'phone_attempts' => 0, 'phone_sends' => 0, 'phone_code_sent_at' => null];
-            }
-            if ($req->email !== $fields['email']) {
-                $fields += ['email_verified_at' => null, 'email_token_hash' => null, 'email_sent_at' => null];
-            }
+            $fields += self::resetFor($req, $fields['phone'], $fields['email']);
             $req->fill($fields + ['ip' => $ip])->save();
         } else {
             $req = SignupRequest::create($fields + ['token' => Str::random(48), 'ip' => $ip]);
         }
         session()->put(self::SESSION, $req->token);
+
+        return [$req, self::sendPending($req)];
+    }
+
+    /** يرسل رمز الجوال ورمز البريد لما لم يُتحقق منه ولم يُرسل له رمز قبل دقيقة. يرجع رمز الجوال (للاختبار) */
+    public static function sendPending(SignupRequest $req): ?string
+    {
+        $errors = [];
         $code = null;
-        if ($req->phone_verified_at === null && ($req->phone_code_sent_at === null || $req->phone_code_sent_at->diffInSeconds(now(), true) >= self::RESEND_SECONDS)) {
-            $code = self::sendCode($req);
+        $due = fn ($at) => $at === null || $at->diffInSeconds(now(), true) >= self::RESEND_SECONDS;
+        if ($req->phone_verified_at === null && $due($req->phone_code_sent_at)) {
+            try {
+                $code = self::sendCode($req);
+            } catch (ValidationException $e) {
+                $errors += $e->errors();
+            }
+        }
+        if ($req->email_verified_at === null && $due($req->email_sent_at)) {
+            try {
+                self::sendEmailCode($req, force: true);
+            } catch (ValidationException $e) {
+                $errors += $e->errors();
+            }
+        }
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
         }
 
-        return [$req, $code];
+        return $code;
+    }
+
+    /** الحقول التي تُصفَّر حين يتغير الجوال أو البريد */
+    private static function resetFor(SignupRequest $req, string $phone, string $email): array
+    {
+        $reset = [];
+        if ($req->phone !== $phone) {
+            $reset += ['phone_verified_at' => null, 'phone_code_hash' => null, 'phone_attempts' => 0, 'phone_sends' => 0, 'phone_code_sent_at' => null];
+        }
+        if ($req->email !== $email) {
+            $reset += ['email_verified_at' => null, 'email_token_hash' => null, 'email_code_hash' => null, 'email_attempts' => 0, 'email_sends' => 0, 'email_sent_at' => null];
+        }
+
+        return $reset;
+    }
+
+    /** تعديل الجوال أو البريد من صفحة التحقق: يعيد التحقق منه ويرسل له رمزًا جديدًا */
+    public static function changeContact(SignupRequest $req, string $field, string $value): void
+    {
+        $phone = $field === 'phone' ? $value : $req->phone;
+        $email = $field === 'email' ? $value : $req->email;
+        $reset = self::resetFor($req, $phone, $email);
+        if (! $reset) {
+            return;
+        }
+        $req->forceFill([$field => $value] + $reset)->save();
+        session()->forget($field === 'phone' ? 'signup_debug_code' : ['signup_debug_email_code', 'signup_debug_link']);
+        $field === 'phone' ? self::sendCode($req) : self::sendEmailCode($req, force: true);
     }
 
     /** يرسل رمز التحقق (6 أرقام) إلى الجوال، ويرجعه للاختبار وبيئة التطوير */
@@ -96,7 +149,7 @@ class Signup
         return $code;
     }
 
-    /** يتحقق من رمز الجوال، ثم يرسل رابط توثيق البريد */
+    /** يتحقق من رمز الجوال */
     public static function verifyPhone(SignupRequest $req, string $code): void
     {
         if (! $req->phone_code_hash || ! $req->phone_code_sent_at || $req->phone_code_sent_at->lt(now()->subMinutes(self::CODE_MINUTES)) || $req->phone_attempts >= self::MAX_ATTEMPTS) {
@@ -109,33 +162,57 @@ class Signup
         }
         $req->forceFill(['phone_verified_at' => now(), 'phone_code_hash' => null])->save();
         session()->forget('signup_debug_code');
-        self::sendEmailLink($req, force: true);
     }
 
-    /** رابط توثيق البريد (صالح 48 ساعة). الرابط الجديد يُبطل السابق */
-    public static function sendEmailLink(SignupRequest $req, bool $force = false): string
+    /**
+     * رسالة توثيق البريد: رمز من 6 أرقام يُكتب في صفحة التحقق (صالح EMAIL_CODE_MINUTES)، ورابط بديل يفتح على أي جهاز
+     * (صالح LINK_HOURS). الرسالة الجديدة تُبطل السابقة.
+     */
+    public static function sendEmailCode(SignupRequest $req, bool $force = false): string
     {
         if (! $force && $req->email_sent_at && $req->email_sent_at->diffInSeconds(now(), true) < self::RESEND_SECONDS) {
-            throw ValidationException::withMessages(['email' => __('أُرسل الرابط قبل قليل — انتظر دقيقة ثم أعد الإرسال.')]);
+            throw ValidationException::withMessages(['email_code' => __('أُرسل رمز قبل قليل — انتظر دقيقة ثم أعد الإرسال.')]);
         }
+        if ($req->email_sends >= self::MAX_SENDS && $req->email_sent_at?->gt(now()->subHour())) {
+            throw ValidationException::withMessages(['email_code' => __('طلبت رموزًا كثيرة — حاول بعد ساعة.')]);
+        }
+        $code = (string) random_int(100000, 999999);
         $token = Str::random(48);
-        $req->forceFill(['email_token_hash' => self::hash($token), 'email_sent_at' => now()])->save();
+        $req->forceFill([
+            'email_token_hash' => self::hash($token), 'email_code_hash' => self::hash($code), 'email_attempts' => 0, 'email_sent_at' => now(),
+            'email_sends' => $req->email_sent_at?->gt(now()->subHour()) ? $req->email_sends + 1 : 1,
+        ])->save();
         $locale = app()->getLocale();
         app()->setLocale($req->locale);
         try {
-            Mail::to($req->email)->send(new SignupVerify($req->owner_name, $req->store_name, route('signup.verify', $token)));
+            Mail::to($req->email)->send(new SignupVerify($req->owner_name, $req->store_name, route('signup.verify', $token), $code));
         } catch (\Throwable $e) {
             report($e);
-            throw ValidationException::withMessages(['email' => __('تعذر إرسال رسالة التوثيق — تأكد من البريد أو حاول بعد قليل.')]);
+            throw ValidationException::withMessages(['email_code' => __('تعذر إرسال رمز البريد — تأكد من البريد أو حاول بعد قليل.')]);
         } finally {
             app()->setLocale($locale);
         }
-        // بيئة التطوير وحدها: الرابط ظاهر في صفحة البريد للتجربة بلا صندوق بريد
+        // بيئة التطوير وحدها: الرمز والرابط ظاهران في صفحة التحقق للتجربة بلا صندوق بريد
         if (! app()->isProduction()) {
-            session()->put('signup_debug_link', route('signup.verify', $token));
+            session()->put(['signup_debug_email_code' => $code, 'signup_debug_link' => route('signup.verify', $token)]);
         }
 
-        return $token;
+        return $code;
+    }
+
+    /** يتحقق من رمز البريد */
+    public static function verifyEmailCode(SignupRequest $req, string $code): void
+    {
+        if (! $req->email_code_hash || ! $req->email_sent_at || $req->email_sent_at->lt(now()->subMinutes(self::EMAIL_CODE_MINUTES)) || $req->email_attempts >= self::MAX_ATTEMPTS) {
+            throw ValidationException::withMessages(['email_code' => __('انتهت صلاحية الرمز — اطلب رمزًا جديدًا.')]);
+        }
+        if (! hash_equals($req->email_code_hash, self::hash(preg_replace('/\D/', '', self::digits($code))))) {
+            $req->increment('email_attempts');
+            $left = self::MAX_ATTEMPTS - $req->email_attempts;
+            throw ValidationException::withMessages(['email_code' => $left > 0 ? trans_choice('{1} الرمز غير صحيح — بقيت محاولة واحدة.|{2} الرمز غير صحيح — بقيت محاولتان.|[3,*] الرمز غير صحيح — بقيت :count محاولات.', $left) : __('انتهت المحاولات — اطلب رمزًا جديدًا.')]);
+        }
+        $req->forceFill(['email_verified_at' => now(), 'email_code_hash' => null])->save();
+        session()->forget(['signup_debug_email_code', 'signup_debug_link']);
     }
 
     /** فتح رابط البريد: يوثّقه ويعيد الطلب إلى الجلسة (ولو من جهاز آخر) */
@@ -143,10 +220,11 @@ class Signup
     {
         $req = SignupRequest::query()->where('email_token_hash', self::hash($token))->whereNull('completed_at')
             ->where('email_sent_at', '>=', now()->subHours(self::LINK_HOURS))->first();
-        if (! $req || $req->phone_verified_at === null) {
+        if (! $req) {
             return null;
         }
         $req->email_verified_at ??= now();
+        $req->email_code_hash = null;
         $req->save();
         session()->put(self::SESSION, $req->token);
 

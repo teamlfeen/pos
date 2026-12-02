@@ -310,7 +310,7 @@ class PlatformTest extends TestCase
         Plan::where('code', Plan::SINGLE)->update(['name_en' => null, 'features_en' => null]);
         $this->get('/en')->assertSee('الاشتراك الكامل')->assertSee('نقطة بيع سريعة باللمس والباركود');
         $this->get('/en/signup')->assertOk()->assertSee('Register your store')->assertSee('name="lang" value="en"', false)
-            ->assertSee('refund policy')->assertSee('Step 1 of 6');
+            ->assertSee('refund policy')->assertSee('Step 1 of 5');
 
         // رسائل التحقق بلغة النموذج
         $this->from('/en/signup')->signup(['lang' => 'en', 'store_name' => '', 'phone' => '1'])
