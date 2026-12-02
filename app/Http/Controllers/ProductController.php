@@ -26,6 +26,7 @@ use App\Services\VariantService;
 use App\Support\Addons;
 use App\Support\Alerts;
 use App\Support\ProductImage;
+use App\Support\ProductVideo;
 use App\Support\Spreadsheet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -449,6 +450,39 @@ class ProductController extends Controller
         return response()->json(['gallery' => $product->galleryItems()]);
     }
 
+    /** فيديو الصنف (TAS-2970): واحد، دقيقة على الأكثر، وreplace=1 يستبدل الحالي */
+    public function storeVideo(Request $request, Product $product): JsonResponse
+    {
+        abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
+        $request->validate([
+            'video' => ['required', 'file', 'mimetypes:video/mp4,application/mp4,video/webm,video/quicktime', 'max:'.Product::VIDEO_KB],
+            'poster' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'replace' => ['nullable', 'boolean'],
+        ], ['video.max' => __('الفيديو أكبر من 50 ميغابايت.'), 'video.mimetypes' => __('الفيديو بصيغة MP4 أو WebM أو MOV.')]);
+        ProductVideo::store($product, $request->file('video'), $request->file('poster'), $request->boolean('replace'));
+
+        return response()->json(['video' => $product->refresh()->videoInfo()]);
+    }
+
+    public function removeVideo(Request $request, Product $product): JsonResponse
+    {
+        abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
+        ProductVideo::remove($product);
+
+        return response()->json(['video' => null]);
+    }
+
+    /** بث فيديو الصنف من القرص، والطلب الجزئي (Range) يدعمه BinaryFileResponse */
+    public function video(string $file): BinaryFileResponse
+    {
+        $product = Product::withoutGlobalScopes()->whereKey((int) $file)->firstOrFail();
+        abort_unless($product->video_path && basename($product->video_path) === $file, 404);
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($product->video_path), 404);
+
+        return response()->file($disk->path($product->video_path), ['Content-Type' => str_ends_with($file, '.webm') ? 'video/webm' : 'video/mp4', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
     public function removeImage(Request $request, Product $product): RedirectResponse
     {
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
@@ -492,6 +526,16 @@ class ProductController extends Controller
             'menu_tags' => ['nullable', 'array'],
             'menu_tags.*' => [Rule::in(array_keys(Product::MENU_TAGS))],
             'calories' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            // البقالة والسوبرماركت (TAS-2970): المسببات الحساسية، والحجم الصافي، وقواعد الكمية، والقيمة الغذائية لكل 100
+            'allergens' => ['nullable', 'array'],
+            'allergens.*' => [Rule::in(array_keys(Product::ALLERGENS))],
+            'net_amount' => ['nullable', 'numeric', 'gt:0', 'max:999999'],
+            'net_unit' => ['nullable', 'required_with:net_amount', Rule::in(array_keys(Product::NET_UNITS))],
+            'pack_count' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'order_step' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
+            'order_min' => ['nullable', 'numeric', 'gt:0', 'max:100000'],
+            'order_max' => ['nullable', 'numeric', 'gt:0', 'max:100000', 'gte:order_min'],
+            ...collect(Product::NUTRIENTS)->mapWithKeys(fn ($n, $k) => ['nutrition_'.$k => ['nullable', 'numeric', 'min:0', 'max:99999']])->all(),
             // جدول المواصفات صفوف (TAS-2887)، والنص القديم «الاسم: القيمة» سطرًا سطرًا ما زال مقبولًا
             'specs' => is_array($request->input('specs')) ? ['nullable', 'array', 'max:60'] : ['nullable', 'string', 'max:6000'],
             'specs.*' => ['array'],
@@ -566,6 +610,8 @@ class ProductController extends Controller
             'digital_kind.required_if' => __('اختر شكل المنتج الرقمي.'),
             'digital_pattern.regex' => __('قالب الترخيص: X لحرف، و9 لرقم، والشرطة فاصل (مثل XXXX-9999).'),
             'min_price.lte' => __('أقل سعر بيع يجب ألا يتجاوز سعر البيع.'),
+            'order_max.gte' => __('أعلى كمية يجب ألا تقل عن أقل كمية.'),
+            'net_unit.required_with' => __('اختر وحدة الحجم أو الوزن.'),
             'min_price.numeric' => __('أقل سعر بيع يجب أن يكون رقمًا.'),
             'units.*.factor.required_with' => __('حدد عدد الوحدات الأساسية في كل وحدة.'),
             'units.*.factor.gt' => __('يجب أن يكون معامل الوحدة أكبر من صفر.'),
@@ -595,10 +641,25 @@ class ProductController extends Controller
         }
     }
 
+    /** حقول البقالة من قسمها في النافذة: ما لم يُكتب يصير فارغًا */
+    private function groceryAttributes(array $data): array
+    {
+        $num = fn ($k) => isset($data[$k]) && $data[$k] !== '' ? (float) $data[$k] : null;
+        $nutrition = collect(Product::NUTRIENTS)->keys()->mapWithKeys(fn ($k) => [$k => $num('nutrition_'.$k)])->filter(fn ($v) => $v !== null)->all();
+
+        return [
+            'allergens' => array_values(array_intersect(array_keys(Product::ALLERGENS), (array) ($data['allergens'] ?? []))) ?: null,
+            'net_amount' => $num('net_amount'), 'net_unit' => $num('net_amount') ? ($data['net_unit'] ?? null) : null,
+            'pack_count' => isset($data['pack_count']) ? (int) $data['pack_count'] : null,
+            'order_step' => $num('order_step'), 'order_min' => $num('order_min'), 'order_max' => $num('order_max'),
+            'nutrition' => $nutrition ?: null,
+        ];
+    }
+
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions'])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS))])->all(),
             ...$this->digitalAttributes($data, $product),
             // مواصفات صفحة المنتج تأتي من قسم «المتجر الإلكتروني» في النافذة حين تكون إضافته مفعّلة
             ...($request->has('store_form') ? ['specs' => is_array($data['specs'] ?? null) ? Product::cleanSpecs($data['specs']) : Product::parseSpecs($data['specs'] ?? null), 'store_note' => $request->boolean('store_note'), 'store_gift' => $request->boolean('store_gift')] : []),
@@ -611,6 +672,7 @@ class ProductController extends Controller
             'cost' => $data['cost'] ?? 0,
             'is_active' => $request->boolean('is_active'),
             // حقول قائمة الطعام تأتي من نافذة الصنف حين تكون إضافة المطعم مفعّلة، وإلا تبقى كما هي
+            ...($request->has('grocery_form') ? $this->groceryAttributes($data) : []),
             ...($request->has('menu_form') ? ['menu_tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $data['menu_tags'] ?? [])) ?: null] : []),
             // الإضافة السريعة لا ترسلهما: يبقى الصنف قابلًا للبيع والشراء
             'is_sellable' => $request->has('is_sellable') ? $request->boolean('is_sellable') : ($product?->is_sellable ?? true),

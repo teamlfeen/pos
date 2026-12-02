@@ -1,0 +1,150 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Product;
+use App\Models\User;
+use App\Support\VideoProbe;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/** المنيو الإلكتروني للبقالة والسوبرماركت (TAS-2970): بيانات الصنف وفيديوه، والمنيو لنشاط التجزئة */
+class GroceryMenuTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private Product $product;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        Storage::fake('local');
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $this->product = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->where('has_variants', false)->whereNull('parent_id')->firstOrFail();
+    }
+
+    /** MP4 مصغّر: ftyp ثم moov › mvhd (الإصدار 0) بالمدة المطلوبة */
+    public static function mp4(float $seconds): string
+    {
+        $box = fn (string $type, string $body) => pack('N', 8 + strlen($body)).$type.$body;
+        $mvhd = $box('mvhd', "\0\0\0\0".pack('N4', 0, 0, 1000, (int) round($seconds * 1000)).str_repeat("\0", 80));
+
+        return $box('ftyp', 'isom'.pack('N', 512).'isomiso2mp41').$box('moov', $mvhd).$box('mdat', str_repeat("\0", 64));
+    }
+
+    /** WebM مصغّر: رأس EBML (webm) ثم Segment بحجم مجهول › Info فيه TimecodeScale وDuration */
+    public static function webm(float $seconds): string
+    {
+        $el = fn (string $id, string $body) => $id.chr(0x80 | strlen($body)).$body;
+        $header = $el("\x1A\x45\xDF\xA3", $el("\x42\x82", 'webm').$el("\x42\x87", "\x04").$el("\x42\x85", "\x02"));
+        $info = $el("\x15\x49\xA9\x66", $el("\x2A\xD7\xB1", "\x0F\x42\x40").$el("\x44\x89", pack('E', $seconds * 1000)));
+
+        return $header."\x18\x53\x80\x67\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF".$info.$el("\x1F\x43\xB6\x75", str_repeat("\0", 20));
+    }
+
+    public function test_probe_reads_mp4_and_webm_duration(): void
+    {
+        $dir = sys_get_temp_dir();
+        file_put_contents($a = $dir.'/probe-a.mp4', self::mp4(42.5));
+        file_put_contents($b = $dir.'/probe-b.webm', self::webm(61));
+        file_put_contents($c = $dir.'/probe-c.mp4', 'not a video at all');
+
+        $this->assertEqualsWithDelta(42.5, VideoProbe::seconds($a), 0.01);
+        $this->assertEqualsWithDelta(61, VideoProbe::seconds($b), 0.01);
+        $this->assertNull(VideoProbe::seconds($c));
+    }
+
+    public function test_one_video_up_to_a_minute_with_replace_and_delete(): void
+    {
+        $url = route('products.video.store', $this->product);
+        $video = fn (float $s, string $name = 'clip.mp4') => UploadedFile::fake()->createWithContent($name, self::mp4($s));
+
+        // أطول من دقيقة يُرفض
+        $this->actingAs($this->owner)->postJson($url, ['video' => $video(75)])->assertUnprocessable()->assertJsonValidationErrors('video');
+        $this->assertNull($this->product->refresh()->video_path);
+
+        $res = $this->postJson($url, ['video' => $video(30), 'poster' => UploadedFile::fake()->image('cover.jpg', 600, 400)])->assertOk();
+        $this->product->refresh();
+        $this->assertSame(30, $this->product->video_seconds);
+        Storage::disk('local')->assertExists([$this->product->video_path, $this->product->video_poster]);
+        $this->assertNotNull($res->json('video.poster'));
+        $first = $this->product->video_path;
+        $poster = $this->product->video_poster;
+
+        // البث عام ويدعم الطلب الجزئي، والغلاف يُعرض من رابط الصور
+        $this->get($res->json('video.url'))->assertOk()->assertHeader('Accept-Ranges', 'bytes');
+        $this->get($res->json('video.poster'))->assertOk();
+
+        // الفيديو الثاني يُرفض، والاستبدال يمسح القديم وغلافه
+        $this->postJson($url, ['video' => $video(10)])->assertUnprocessable()->assertJsonValidationErrors('video');
+        $this->postJson($url, ['video' => UploadedFile::fake()->createWithContent('clip.webm', self::webm(12)), 'replace' => 1])->assertOk();
+        $this->product->refresh();
+        $this->assertStringEndsWith('.webm', $this->product->video_path);
+        $this->assertNull($this->product->video_poster);
+        Storage::disk('local')->assertMissing([$first, $poster]);
+
+        $this->deleteJson(route('products.video.destroy', $this->product))->assertOk();
+        Storage::disk('local')->assertMissing($this->product->video_path);
+        $this->assertNull($this->product->refresh()->video_path);
+    }
+
+    public function test_video_belongs_to_its_establishment(): void
+    {
+        $other = User::where('establishment_id', '!=', $this->owner->establishment_id)->first();
+        if (! $other) {
+            $this->markTestSkipped('لا توجد منشأة أخرى في البيانات التجريبية.');
+        }
+        $this->actingAs($other)->postJson(route('products.video.store', $this->product), ['video' => UploadedFile::fake()->createWithContent('a.mp4', self::mp4(5))])->assertForbidden();
+    }
+
+    public function test_grocery_fields_are_saved_from_the_product_dialog(): void
+    {
+        $values = collect($this->product->load('units', 'barcodes', 'branchPrices', 'components')->formValues())
+            ->only(['name', 'name_en', 'sku', 'type', 'unit', 'price', 'cost', 'category_id'])->all();
+        $this->actingAs($this->owner)->put(route('products.update', $this->product), $values + [
+            'is_active' => 1, 'grocery_form' => 1,
+            'allergens' => ['milk', 'nuts', 'bogus'],
+        ])->assertSessionHasErrors('allergens.2');
+
+        $this->put(route('products.update', $this->product), $values + [
+            'is_active' => 1, 'grocery_form' => 1,
+            'allergens' => ['nuts', 'milk'], 'net_amount' => 500, 'net_unit' => 'g', 'pack_count' => 6,
+            'order_step' => 2, 'order_min' => 2, 'order_max' => 12,
+            'nutrition_energy' => 520, 'nutrition_sugars' => 48.5, 'nutrition_salt' => '',
+        ])->assertSessionHasNoErrors();
+
+        $p = $this->product->refresh();
+        $this->assertSame(['milk', 'nuts'], $p->allergens); // بالترتيب المعتمد
+        $this->assertSame('6 × 500 '.__('غ'), $p->sizeLabel());
+        $this->assertEquals(['energy' => 520, 'sugars' => 48.5], $p->nutrition);
+        $this->assertSame(['step' => 2.0, 'min' => 2.0, 'max' => 12.0, 'weighed' => false], $p->orderRules());
+
+        // أعلى كمية أقل من أدناها تُرفض
+        $this->put(route('products.update', $this->product), $values + ['is_active' => 1, 'grocery_form' => 1, 'order_min' => 5, 'order_max' => 3])->assertSessionHasErrors('order_max');
+    }
+
+    public function test_order_quantity_rules(): void
+    {
+        $p = $this->product;
+        $p->forceFill(['is_weighed' => true, 'order_step' => null, 'order_min' => 0.5, 'order_max' => 3])->save();
+        $p->assertOrderQuantity(0.75);
+        $this->assertSame(['step' => 0.25, 'min' => 0.5, 'max' => 3.0, 'weighed' => true], $p->orderRules());
+
+        foreach ([0.25, 3.25, 0.6] as $bad) {
+            try {
+                $p->assertOrderQuantity($bad);
+                $this->fail('كمية مقبولة خطأً: '.$bad);
+            } catch (\Illuminate\Validation\ValidationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+}

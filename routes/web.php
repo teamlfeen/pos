@@ -309,6 +309,8 @@ Route::prefix('dl/{token}')->where(['token' => '[A-Za-z0-9]{40}'])->controller(D
 Route::get('/media/products/{file}', [ProductController::class, 'image'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.image');
 Route::get('/media/categories/{file}', [ProductController::class, 'categoryImage'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('categories.image');
 Route::get('/media/products/t/{file}', [ProductController::class, 'thumb'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.thumb');
+// فيديو الصنف (TAS-2970): عام، والاسم فيه رمز عشوائي، ويدعم الطلب الجزئي (Range)
+Route::get('/media/products/v/{file}', [ProductController::class, 'video'])->where('file', '[0-9]+-[a-z0-9]{16}\.(mp4|webm)')->middleware('throttle:120,1')->name('products.video');
 
 // قائمة الطاولة العامة من رمز QR (بلا دخول): العرض، والطلب (ينتظر تأكيد الكاشير أو النادل)، واستدعاء النادل وطلب الحساب
 Route::prefix('t/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(TableMenuController::class)->name('table.')->group(function () {
@@ -508,6 +510,8 @@ Route::middleware('auth')->group(function () {
     Route::delete('/products/{product}/image', [ProductController::class, 'removeImage'])->name('products.image.remove');
     Route::post('/products/{product}/gallery', [ProductController::class, 'addGalleryImage'])->name('products.gallery.store');
     Route::delete('/products/{product}/gallery/{file}', [ProductController::class, 'removeGalleryImage'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.gallery.destroy');
+    Route::post('/products/{product}/video', [ProductController::class, 'storeVideo'])->middleware('throttle:20,1')->name('products.video.store');
+    Route::delete('/products/{product}/video', [ProductController::class, 'removeVideo'])->name('products.video.destroy');
     Route::get('/products/{product}/order-form', [ProductOrderFormController::class, 'show'])->name('products.order-form');
     Route::put('/products/{product}/order-form', [ProductOrderFormController::class, 'update'])->name('products.order-form.update');
     Route::get('/products/{product}/variants', [ProductVariantController::class, 'show'])->name('products.variants');
