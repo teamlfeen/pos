@@ -23,7 +23,7 @@ class AddonPriceController extends Controller
             'prices' => ['array'],
             'prices.*.monthly' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'prices.*.yearly' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
-        ], [], ['prices.*.monthly' => 'السعر الشهري', 'prices.*.yearly' => 'السعر السنوي']);
+        ], [], ['prices.*.monthly' => __('السعر الشهري'), 'prices.*.yearly' => __('السعر السنوي')]);
         foreach ($data['prices'] ?? [] as $key => $p) {
             if (! isset(Addons::catalog()[$key])) {
                 continue;
@@ -33,6 +33,6 @@ class AddonPriceController extends Controller
 
         \Illuminate\Support\Once::flush(); // Addons::prices محفوظة لهذا الطلب
 
-        return back()->with('status', 'حُفظت أسعار الإضافات.');
+        return back()->with('status', __('حُفظت أسعار الإضافات.'));
     }
 }

@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Platform;
+
+use App\Models\DataRequest;
+use App\Models\Establishment;
+use App\Models\OnlineStore;
+use App\Models\StorePayout;
+use App\Models\Subscription;
+
+/**
+ * القائمة الجانبية للوحة المنصة (TAS-2948): مجموعات الصفحات، وعدد ما ينتظر الإجراء بجانب كل صفحة.
+ * العدادات تُحسب مرة لكل طلب، فتتغير فور أي إجراء.
+ */
+class AdminNav
+{
+    /** [المجموعة => [[المسار، التسمية، الأيقونة، مفتاح العداد أو null]]] — المجموعة '' بلا عنوان */
+    public static function groups(): array
+    {
+        return [
+            '' => [
+                ['admin.dashboard', 'نظرة عامة', 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z', null],
+            ],
+            'المتاجر والاشتراكات' => [
+                ['admin.stores.index', 'المتاجر', 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6', 'stores'],
+                ['admin.plans.index', 'الباقات والأسعار', 'M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8zM7.5 7.5h.01', null],
+                ['admin.addons.index', 'أسعار الإضافات', 'M12 4v16m8-8H4', null],
+            ],
+            'المدفوعات' => [
+                ['admin.payments.index', 'المدفوعات الإلكترونية', 'M3 6h18v12H3zM3 10h18M7 15h3', null],
+                ['admin.store-payments.index', 'مدفوعات المتاجر', 'M12 8c-2 0-3 .9-3 2s1 2 3 2 3 .9 3 2-1 2-3 2m0-8V6m0 10v2M4 4h16v16H4z', 'store_payments'],
+            ],
+            'التكاملات' => [
+                ['admin.shipping.edit', 'الشحن (طرود)', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zm10 0a2 2 0 100-4 2 2 0 000 4z', null],
+                ['admin.sms.edit', 'الرسائل النصية', 'M4 5h16v11H8l-4 4z', null],
+                ['admin.maps.edit', 'الخرائط', 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14', null],
+            ],
+            'الإعدادات' => [
+                ['admin.store-settings.edit', 'إعدادات المتاجر', 'M10.3 4.3c.4-1.7 3-1.7 3.4 0a1.7 1.7 0 002.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 001 2.5c1.8.5 1.8 3 0 3.5a1.7 1.7 0 00-1 2.5c.9 1.6-.9 3.3-2.4 2.4a1.7 1.7 0 00-2.6 1.1c-.4 1.7-3 1.7-3.4 0a1.7 1.7 0 00-2.6-1.1c-1.5.9-3.3-.8-2.4-2.4a1.7 1.7 0 00-1-2.5c-1.8-.5-1.8-3 0-3.5a1.7 1.7 0 001-2.5c-.9-1.6.9-3.3 2.4-2.4a1.7 1.7 0 002.6-1.1zM15 12a3 3 0 11-6 0 3 3 0 016 0z', null],
+                ['admin.data-requests.index', 'طلبات البيانات', 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z', 'data_requests'],
+            ],
+        ];
+    }
+
+    /**
+     * ما ينتظر الإجراء: stores = طلبات اشتراك وتغيير باقة وإلغاء وتوثيق، store_payments = متاجر تنتظر اعتماد الدفع وتسويات مستحقة،
+     * data_requests = طلبات بيانات جديدة. ومعها التفصيل لصفحة النظرة العامة.
+     */
+    public static function counts(): array
+    {
+        $attrs = request()->attributes;
+        if ($attrs->has('admin_nav_counts')) {
+            return $attrs->get('admin_nav_counts');
+        }
+        $detail = [
+            'subscription_requests' => Subscription::whereNotNull('requested_plan_id')->count(),
+            'cancellations' => Subscription::whereNotNull('cancel_requested_at')->where('status', '!=', 'cancelled')->count(),
+            'legal' => Establishment::where('legal_status', 'pending')->count(),
+            'payments_review' => OnlineStore::where('payments_status', 'pending')->count(),
+            'payouts_due' => StorePayout::where('status', 'pending')->count(),
+            'data_requests' => DataRequest::where('status', 'new')->count(),
+        ];
+
+        $counts = [
+            'stores' => $detail['subscription_requests'] + $detail['cancellations'] + $detail['legal'],
+            'store_payments' => $detail['payments_review'] + $detail['payouts_due'],
+            'data_requests' => $detail['data_requests'],
+            'detail' => $detail,
+        ];
+        $attrs->set('admin_nav_counts', $counts);
+
+        return $counts;
+    }
+
+    /** المسار النشط = أطول بادئة مطابقة (admin.store-payments.show → «مدفوعات المتاجر» لا «المتاجر») */
+    public static function active(?string $current): ?string
+    {
+        $current = (string) $current;
+
+        return collect(self::groups())->flatten(1)->pluck(0)
+            ->map(fn ($r) => [$r, $current === $r ? 1000 : (str_starts_with($current, ($base = preg_replace('/\.(index|edit)$/', '', $r)).'.') ? strlen($base) : -1)])
+            ->filter(fn ($x) => $x[1] >= 0)->sortByDesc(1)->first()[0] ?? null;
+    }
+}

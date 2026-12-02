@@ -87,7 +87,7 @@ class StorePaymentController extends Controller
         }
         PlatformSetting::put('store_payments', $out);
 
-        return back()->with('status', 'تم حفظ إعداد مدفوعات المتاجر.');
+        return back()->with('status', __('تم حفظ إعداد مدفوعات المتاجر.'));
     }
 
     /** مفاتيح HyperPay لحساب المنصة (TAS-2949): الأسرار مشفّرة، والحقل الفارغ يبقي المحفوظ، وما لم يُحفظ يبقى من .env */
@@ -102,7 +102,7 @@ class StorePaymentController extends Controller
             ...array_fill_keys(array_map(fn ($k) => 'hp.'.str_replace('.', '_', $k), array_filter($fields, fn ($k) => str_contains($k, 'entities'))), ['nullable', 'string', 'max:64', 'regex:/^[0-9A-Za-z]+$/']),
             'clear' => ['array'],
             'clear.*' => [Rule::in(array_map(fn ($k) => str_replace('.', '_', $k), $fields))],
-        ], ['hp.webhook_secret.regex' => 'سر الـ Webhook بصيغة hex كما في لوحة HyperPay.', 'hp.*.regex' => 'المعرّف حروف إنجليزية وأرقام فقط.']);
+        ], ['hp.webhook_secret.regex' => __('سر الـ Webhook بصيغة hex كما في لوحة HyperPay.'), 'hp.*.regex' => __('المعرّف حروف إنجليزية وأرقام فقط.')]);
         $input = [];
         foreach ($fields as $k) {
             $input[$k] = data_get($data, 'hp.'.str_replace('.', '_', $k));
@@ -110,7 +110,7 @@ class StorePaymentController extends Controller
         $clear = array_values(array_filter($fields, fn ($k) => in_array(str_replace('.', '_', $k), $data['clear'] ?? [], true)));
         HyperPaySettings::save($data['mode'] ?? null, $input, $clear);
 
-        return redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('hyperpay')->with('status', 'تم حفظ مفاتيح HyperPay.');
+        return redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('hyperpay')->with('status', __('تم حفظ مفاتيح HyperPay.'));
     }
 
     /** زر «تحقق»: صفحة دفع تجريبية بريال لكل وسيلة لها معرّف، بالمفاتيح الفعلية (المحفوظة أو من .env) */
@@ -118,10 +118,10 @@ class StorePaymentController extends Controller
     {
         $back = redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('hyperpay');
         if ($hp->mode() !== 'simulator' && blank(HyperPaySettings::value('token'))) {
-            return $back->with('error', 'أدخل رمز الوصول (Access token) أولًا.');
+            return $back->with('error', __('أدخل رمز الوصول (Access token) أولًا.'));
         }
         if ($hp->methods() === []) {
-            return $back->with('error', 'أدخل معرّف وسيلة واحدة على الأقل (مدى أو البطاقات أو Apple Pay).');
+            return $back->with('error', __('أدخل معرّف وسيلة واحدة على الأقل (مدى أو البطاقات أو Apple Pay).'));
         }
         $results = [];
         foreach ($hp->methods() as $m) {
@@ -130,7 +130,7 @@ class StorePaymentController extends Controller
         $failed = count(array_filter($results, fn ($r) => ! $r['ok']));
 
         return $back->with('hp_check', ['mode' => $hp->mode(), 'results' => $results])
-            ->with($failed ? 'warning' : 'status', $failed ? 'رفضت HyperPay بعض المعرّفات. التفاصيل في قسم HyperPay.' : 'المفاتيح صحيحة: أنشأت HyperPay صفحة دفع تجريبية لكل وسيلة.');
+            ->with($failed ? 'warning' : 'status', $failed ? __('رفضت HyperPay بعض المعرّفات. التفاصيل في قسم HyperPay.') : __('المفاتيح صحيحة: أنشأت HyperPay صفحة دفع تجريبية لكل وسيلة.'));
     }
 
     /** رفع ملف توثيق نطاق Apple Pay الذي يعطيه HyperPay، أو حذفه */
@@ -139,16 +139,16 @@ class StorePaymentController extends Controller
         if ($request->boolean('remove')) {
             PlatformSetting::put('apple_pay', []);
 
-            return back()->with('status', 'تم حذف ملف توثيق Apple Pay.');
+            return back()->with('status', __('تم حذف ملف توثيق Apple Pay.'));
         }
         $request->validate(['domain_file' => ['required', 'file', 'max:64']]);
         $content = trim((string) file_get_contents($request->file('domain_file')->getRealPath()));
         if ($content === '' || ! mb_check_encoding($content, 'UTF-8') || preg_match('/[^\x20-\x7E\r\n\t]/', $content)) {
-            throw ValidationException::withMessages(['domain_file' => 'الملف غير صالح: يجب أن يكون ملف التوثيق النصي الذي يعطيه HyperPay كما هو.']);
+            throw ValidationException::withMessages(['domain_file' => __('الملف غير صالح: يجب أن يكون ملف التوثيق النصي الذي يعطيه HyperPay كما هو.')]);
         }
         PlatformSetting::put('apple_pay', ['domain_file' => $content, 'name' => $request->file('domain_file')->getClientOriginalName(), 'uploaded_at' => now()->toIso8601String()]);
 
-        return back()->with('status', 'تم حفظ ملف توثيق Apple Pay، وصار متاحًا على كل النطاقات.');
+        return back()->with('status', __('تم حفظ ملف توثيق Apple Pay، وصار متاحًا على كل النطاقات.'));
     }
 
     /** يقدّم ملف التوثيق على أي نطاق (المنصة ونطاقات المنشآت) لتتحقق منه Apple */
@@ -197,9 +197,9 @@ class StorePaymentController extends Controller
         $approval->decide($store, $data['action'], $data['reason'] ?? null, auth('platform')->id());
 
         return back()->with('status', match ($data['action']) {
-            'approved' => 'اعتُمد «'.$store->name.'»، وتظهر طرق الدفع الإلكتروني لعملائه الآن.',
-            'rejected' => 'رُفض طلب «'.$store->name.'»، وأُبلغ التاجر بالسبب.',
-            default => 'أُوقف الدفع الإلكتروني في «'.$store->name.'»، وبقي الدفع عند الاستلام.',
+            'approved' => __('اعتُمد «:name»، وتظهر طرق الدفع الإلكتروني لعملائه الآن.', ['name' => $store->name]),
+            'rejected' => __('رُفض طلب «:name»، وأُبلغ التاجر بالسبب.', ['name' => $store->name]),
+            default => __('أُوقف الدفع الإلكتروني في «:name»، وبقي الدفع عند الاستلام.', ['name' => $store->name]),
         });
     }
 
@@ -207,20 +207,20 @@ class StorePaymentController extends Controller
     {
         $n = $payments->preparePayouts();
 
-        return redirect()->route('admin.store-payments.index', ['tab' => 'payouts'])->with('status', $n ? "أُنشئت {$n} تسوية مستحقة." : 'لا توجد أرصدة متاحة لمنشآت حددت حساب الاستلام.');
+        return redirect()->route('admin.store-payments.index', ['tab' => 'payouts'])->with('status', $n ? __('أُنشئت :n تسوية مستحقة.', ['n' => $n]) : __('لا توجد أرصدة متاحة لمنشآت حددت حساب الاستلام.'));
     }
 
     /** تنفيذ التسوية بعد التحويل البنكي: رقم الحوالة، ويُسجَّل سند التحويل في دفاتر المنشأة */
     public function pay(Request $request, StorePayout $payout, StorePayments $payments): RedirectResponse
     {
-        $data = $request->validate(['reference' => ['required', 'string', 'max:80']], [], ['reference' => 'رقم الحوالة']);
+        $data = $request->validate(['reference' => ['required', 'string', 'max:80']], [], ['reference' => __('رقم الحوالة')]);
         try {
             $payments->markPaid($payout, $data['reference'], auth('platform')->id());
         } catch (ValidationException $e) {
             return back()->with('error', collect($e->errors())->flatten()->first());
         }
 
-        return back()->with('status', "نُفّذت التسوية {$payout->number}.");
+        return back()->with('status', __('نُفّذت التسوية :number.', ['number' => $payout->number]));
     }
 
     public function cancel(StorePayout $payout): RedirectResponse
@@ -229,7 +229,7 @@ class StorePaymentController extends Controller
         StoreWalletEntry::where('store_payout_id', $payout->id)->update(['store_payout_id' => null]);
         $payout->update(['status' => 'cancelled']);
 
-        return back()->with('status', "أُلغيت التسوية {$payout->number}، وعادت حركاتها إلى الرصيد المتاح.");
+        return back()->with('status', __('أُلغيت التسوية :number، وعادت حركاتها إلى الرصيد المتاح.', ['number' => $payout->number]));
     }
 
     public function show(StorePayout $payout): View

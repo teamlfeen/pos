@@ -26,6 +26,6 @@ class StoreSettingsController extends Controller
         $data = $request->validate(['reserve' => ['required', Rule::in(['merchant', ...array_keys(OnlineStore::RESERVE_ON)])]]);
         PlatformSetting::put('online_reserve', $data['reserve'] === 'merchant' ? null : ['lock' => $data['reserve']]);
 
-        return back()->with('status', $data['reserve'] === 'merchant' ? 'يختار كل تاجر وقت حجز الكمية من إعدادات متجره.' : 'ثُبّت وقت حجز الكمية لكل المتاجر وأُخفي الخيار عن التجار.');
+        return back()->with('status', $data['reserve'] === 'merchant' ? __('يختار كل تاجر وقت حجز الكمية من إعدادات متجره.') : __('ثُبّت وقت حجز الكمية لكل المتاجر وأُخفي الخيار عن التجار.'));
     }
 }

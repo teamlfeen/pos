@@ -42,7 +42,7 @@ class ShippingSettingsController extends Controller
         $data = $request->validate([
             'client_id' => [filled($s['client_id'] ?? null) ? 'nullable' : 'required', 'string', 'max:255'],
             'client_secret' => [filled($s['client_secret'] ?? null) ? 'nullable' : 'required', 'string', 'max:255'],
-        ], [], ['client_id' => 'معرّف العميل', 'client_secret' => 'المفتاح السري']);
+        ], [], ['client_id' => __('معرّف العميل'), 'client_secret' => __('المفتاح السري')]);
         // الحقل الفارغ يُبقي القيمة المحفوظة، وتغيير الحساب أو البيئة يمسح قائمة الشركات حتى الفحص التالي
         $id = trim((string) ($data['client_id'] ?? ''));
         $secret = trim((string) ($data['client_secret'] ?? ''));
@@ -56,7 +56,7 @@ class ShippingSettingsController extends Controller
             'partners' => $changed ? null : ($s['partners'] ?? null), 'checked_at' => $changed ? null : ($s['checked_at'] ?? null),
         ], fn ($v) => $v !== null));
 
-        return back()->with('status', $changed ? 'حُفظ حساب طرود للمنصة. اضغط «فحص الربط» لتحميل شركات الشحن.' : 'حُفظ الإعداد.');
+        return back()->with('status', $changed ? __('حُفظ حساب طرود للمنصة. اضغط «فحص الربط» لتحميل شركات الشحن.') : __('حُفظ الإعداد.'));
     }
 
     /** ربط المتاجر طرود بحساباتها الخاصة (تكامل): يُسمح به أو يُوقف للجميع */
@@ -65,7 +65,7 @@ class ShippingSettingsController extends Controller
         $on = $request->boolean('own');
         PlatformSetting::put('torod', ['own' => $on] + PlatformTorod::settings());
 
-        return back()->with('status', $on ? 'صار ربط طرود بحسابات المتاجر متاحًا.' : 'أُوقف ربط طرود بحسابات المتاجر: لا يظهر للعملاء، والشحنات القائمة تكمل.');
+        return back()->with('status', $on ? __('صار ربط طرود بحسابات المتاجر متاحًا.') : __('أُوقف ربط طرود بحسابات المتاجر: لا يظهر للعملاء، والشحنات القائمة تكمل.'));
     }
 
     /** إيقاف طرود (تكامل المتجر أو شحن سبيل) لمتجر بعينه، أو إعادته */
@@ -76,7 +76,7 @@ class ShippingSettingsController extends Controller
         $carrier->forceFill(['settings' => ['platform_stopped' => $stop] + ($carrier->settings ?? [])])->save();
         $store = $carrier->store?->name;
 
-        return back()->with('status', ($stop ? 'أُوقف ' : 'أُعيد ').$carrier->displayName().' في '.$store.'.');
+        return back()->with('status', __($stop ? 'أُوقف :name في :store.' : 'أُعيد :name في :store.', ['name' => $carrier->displayName(), 'store' => (string) $store]));
     }
 
     public function check(): RedirectResponse
@@ -84,9 +84,9 @@ class ShippingSettingsController extends Controller
         try {
             $res = PlatformTorod::platform()->check();
         } catch (ShippingException|ConnectionException $e) {
-            return back()->with('error', $e instanceof ShippingException ? $e->getMessage() : 'تعذّر الاتصال بطرود — حاول بعد قليل.');
+            return back()->with('error', $e instanceof ShippingException ? $e->getMessage() : __('تعذّر الاتصال بطرود — حاول بعد قليل.'));
         }
 
-        return back()->with('status', 'الربط مع طرود يعمل: '.$res['partners'].' شركة شحن و'.$res['cities'].' مدينة.');
+        return back()->with('status', __('الربط مع طرود يعمل: :partners شركة شحن و:cities مدينة.', ['partners' => $res['partners'], 'cities' => $res['cities']]));
     }
 }

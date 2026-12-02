@@ -79,12 +79,12 @@ class StoreController extends Controller
             'trial_days' => ['required', 'integer', 'min:0', 'max:365'],
             'business_mode' => ['nullable', Rule::in(['retail', 'restaurant'])],
             'business_kind' => ['nullable', Rule::in(array_keys(\App\Models\Activity::kinds((string) ($request->input('business_mode') ?: 'retail'))))],
-        ], ['phone.regex' => 'اكتب رقم الجوال بالصيغة 05XXXXXXXX.']);
+        ], ['phone.regex' => __('اكتب رقم الجوال بالصيغة 05XXXXXXXX.')]);
         $owner = $provisioner->create($data, Plan::findOrFail($data['plan_id']), $data['cycle'], $data['trial_days']);
-        $status = 'تم إنشاء المتجر «'.$data['store_name'].'».';
+        $status = __('تم إنشاء المتجر «:name».', ['name' => $data['store_name']]);
         if ($owner->isPendingInvite()) {
             $link = \App\Services\UserInvitation::send($owner);
-            $status .= ' وأُرسلت إلى المالك دعوة على '.$owner->email.' ليعيّن كلمة مروره (الرابط صالح 7 أيام): '.$link;
+            $status .= ' '.__('وأُرسلت إلى المالك دعوة على :email ليعيّن كلمة مروره (الرابط صالح 7 أيام): :link', ['email' => $owner->email, 'link' => $link]);
         }
 
         return redirect()->route('admin.stores.show', $owner->establishment)->with('status', $status);
@@ -101,11 +101,11 @@ class StoreController extends Controller
             'trial_ends_at' => ['nullable', 'date', 'required_if:status,trial'],
             'ends_at' => ['nullable', 'date'],
             'admin_notes' => ['nullable', 'string', 'max:2000'],
-        ], ['trial_ends_at.required_if' => 'حدد نهاية المهلة.', 'pay_by.required_if' => 'حدد آخر موعد للدفع.']);
+        ], ['trial_ends_at.required_if' => __('حدد نهاية المهلة.'), 'pay_by.required_if' => __('حدد آخر موعد للدفع.')]);
         $sub = $store->subscription ?? new Subscription(['establishment_id' => $store->id]);
         $sub->fill($data + ['suspend_reason' => null])->save();
 
-        return back()->with('status', 'تم تحديث الاشتراك.');
+        return back()->with('status', __('تم تحديث الاشتراك.'));
     }
 
     /** تسجيل دفعة: تمدد الفترة من نهايتها الحالية (أو من اليوم إذا انتهت) وتفعّل الاشتراك */
@@ -125,7 +125,7 @@ class StoreController extends Controller
 
         app(SubscriptionBilling::class)->record($sub, $data, $request->user('platform')->id);
 
-        return back()->with('status', 'تم تسجيل الدفعة وتفعيل الاشتراك.');
+        return back()->with('status', __('تم تسجيل الدفعة وتفعيل الاشتراك.'));
     }
 
     /** تنفيذ طلب الإلغاء بالضمان: يُسجَّل المبلغ المحوَّل ومرجعه، ويُلغى الاشتراك فيتوقف الدخول */
@@ -137,13 +137,13 @@ class StoreController extends Controller
             'amount' => ['required', 'numeric', 'min:0', 'max:'.$sub->paidTotal()],
             'reference' => ['required', 'string', 'max:100'],
             'note' => ['nullable', 'string', 'max:2000'],
-        ], [], ['amount' => 'المبلغ المسترد', 'reference' => 'مرجع التحويل']);
+        ], [], ['amount' => __('المبلغ المسترد'), 'reference' => __('مرجع التحويل')]);
         $sub->update([
             'status' => 'cancelled', 'cancelled_at' => now(), 'refunded_at' => now(), 'refund_amount' => $data['amount'], 'refund_reference' => $data['reference'],
             'admin_notes' => trim(($sub->admin_notes ? $sub->admin_notes."\n" : '').($data['note'] ?? '')) ?: null,
         ]);
 
-        return back()->with('status', 'تم تسجيل الاسترداد وإلغاء الاشتراك.');
+        return back()->with('status', __('تم تسجيل الاسترداد وإلغاء الاشتراك.'));
     }
 
     public function suspend(Request $request, Establishment $store): RedirectResponse
@@ -152,7 +152,7 @@ class StoreController extends Controller
         abort_unless($store->subscription, 404);
         $store->subscription->update(['status' => 'suspended', 'suspend_reason' => $data['reason']]);
 
-        return back()->with('status', 'تم إيقاف المتجر. لا يستطيع مستخدموه الدخول إلى النظام.');
+        return back()->with('status', __('تم إيقاف المتجر. لا يستطيع مستخدموه الدخول إلى النظام.'));
     }
 
     /** توثيق المنشأة (TAS-2787): الأدمن يصحّح نوع الكيان وأرقامه، ثم يعتمد الشارات الصحيحة أو يرفض بسبب */
@@ -164,19 +164,19 @@ class StoreController extends Controller
             'cr_number' => ['nullable', 'string', 'max:20'],
             'freelance_number' => ['nullable', 'required_if:legal_type,freelance', 'string', 'max:20', 'regex:/^\s*(FL)?[\s-]*\d{6,12}\s*$/i'],
             'sbc_url' => ['nullable', 'string', 'max:300', function ($attr, $value, $fail) {
-                LegalVerification::sbcUrlValid($value) || $fail('رابط التوثيق ليس من موقع المركز السعودي للأعمال.');
+                LegalVerification::sbcUrlValid($value) || $fail(__('رابط التوثيق ليس من موقع المركز السعودي للأعمال.'));
             }],
             'badges' => ['array', 'required_if:action,approve'],
             'badges.*' => [Rule::in(['sbc', 'freelance', 'cr', 'vat'])],
             'note' => ['nullable', 'string', 'max:300', 'required_if:action,reject'],
         ], [
-            'badges.required_if' => 'اختر شارة واحدة على الأقل للاعتماد.',
-            'note.required_if' => 'اكتب سبب عدم الاعتماد ليصل إلى التاجر.',
-            'freelance_number.regex' => 'رقم وثيقة العمل الحر مثل FL-891075461.',
+            'badges.required_if' => __('اختر شارة واحدة على الأقل للاعتماد.'),
+            'note.required_if' => __('اكتب سبب عدم الاعتماد ليصل إلى التاجر.'),
+            'freelance_number.regex' => __('رقم وثيقة العمل الحر مثل FL-891075461.'),
         ]);
         $verification->decide($store, $data['action'], $data, (int) auth('platform')->id());
 
-        return back()->with('status', $store->legal_status === 'approved' ? 'اعتُمدت شارات التوثيق، وأُبلغ المالك.' : 'لم يُعتمد التوثيق، وأُبلغ المالك بالسبب.');
+        return back()->with('status', $store->legal_status === 'approved' ? __('اعتُمدت شارات التوثيق، وأُبلغ المالك.') : __('لم يُعتمد التوثيق، وأُبلغ المالك بالسبب.'));
     }
 
     public function resume(Establishment $store): RedirectResponse
@@ -187,6 +187,6 @@ class StoreController extends Controller
         $paid = $sub->ends_at || $store->subscriptionPayments()->exists();
         $sub->update(['status' => $paid ? 'active' : ($sub->pay_by ? 'pending' : 'trial'), 'suspend_reason' => null]);
 
-        return back()->with('status', 'تم تشغيل المتجر.');
+        return back()->with('status', __('تم تشغيل المتجر.'));
     }
 }

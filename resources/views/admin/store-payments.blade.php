@@ -2,32 +2,32 @@
     @php
         $fmt = fn ($d) => $d?->timezone(config('app.display_timezone'))->format('Y-m-d H:i');
         $f = fn ($v) => number_format((float) $v, 2);
-        $days = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+        $days = array_map(fn ($d) => __($d), ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']);
     @endphp
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-admin-pay-stats>
-        <div class="card"><p class="text-sm text-slate-500">معلّق في المحافظ</p><p class="mt-1 text-2xl font-extrabold"><bdi>{{ $f($totals['pending']) }}</bdi> <x-sar /></p><p class="mt-1 text-xs text-slate-500">طلبات لم تكتمل أو في مدة الحجز ({{ $settings['hold_days'] }} أيام)</p></div>
-        <div class="card"><p class="text-sm text-slate-500">متاح للتسوية</p><p class="mt-1 text-2xl font-extrabold"><bdi>{{ $f($totals['available']) }}</bdi> <x-sar /></p><p class="mt-1 text-xs text-slate-500">يوم التسوية: {{ $days[(int) $settings['payout_weekday']] }}</p></div>
-        <div class="card"><p class="text-sm text-slate-500">تسويات مستحقة</p><p class="mt-1 text-2xl font-extrabold"><bdi>{{ $f($totals['due']) }}</bdi> <x-sar /></p><p class="mt-1 text-xs text-slate-500">حوّلها بنكيًا ثم سجّل رقم الحوالة</p></div>
-        <div class="card"><p class="text-sm text-slate-500">رسوم المنصة</p><p class="mt-1 text-2xl font-extrabold"><bdi>{{ $f($totals['fees']) }}</bdi> <x-sar /></p><p class="mt-1 text-xs text-slate-500">البطاقات {{ rtrim(rtrim((string) $settings['card_fee_percent'], '0'), '.') }}% + {{ $f($settings['card_fee_fixed']) }}، والتقسيط {{ rtrim(rtrim((string) $settings['bnpl_fee_percent'], '0'), '.') }}%</p></div>
+        <div class="card"><p class="text-sm text-slate-500">{{ __('معلّق في المحافظ') }}</p><p class="mt-1 text-2xl font-extrabold"><bdi>{{ $f($totals['pending']) }}</bdi> <x-sar /></p><p class="mt-1 text-xs text-slate-500">{{ __('طلبات لم تكتمل أو في مدة الحجز (:n أيام)', ['n' => $settings['hold_days']]) }}</p></div>
+        <div class="card"><p class="text-sm text-slate-500">{{ __('متاح للتسوية') }}</p><p class="mt-1 text-2xl font-extrabold"><bdi>{{ $f($totals['available']) }}</bdi> <x-sar /></p><p class="mt-1 text-xs text-slate-500">{{ __('يوم التسوية: :day', ['day' => $days[(int) $settings['payout_weekday']]]) }}</p></div>
+        <div class="card"><p class="text-sm text-slate-500">{{ __('تسويات مستحقة') }}</p><p class="mt-1 text-2xl font-extrabold"><bdi>{{ $f($totals['due']) }}</bdi> <x-sar /></p><p class="mt-1 text-xs text-slate-500">{{ __('حوّلها بنكيًا ثم سجّل رقم الحوالة') }}</p></div>
+        <div class="card"><p class="text-sm text-slate-500">{{ __('رسوم المنصة') }}</p><p class="mt-1 text-2xl font-extrabold"><bdi>{{ $f($totals['fees']) }}</bdi> <x-sar /></p><p class="mt-1 text-xs text-slate-500">{{ __('البطاقات :card% + :fixed، والتقسيط :bnpl%', ['card' => rtrim(rtrim((string) $settings['card_fee_percent'], '0'), '.'), 'fixed' => $f($settings['card_fee_fixed']), 'bnpl' => rtrim(rtrim((string) $settings['bnpl_fee_percent'], '0'), '.')]) }}</p></div>
     </div>
 
     <div class="mt-4 flex flex-wrap items-center gap-2" role="tablist">
         @foreach (\App\Http\Controllers\Admin\StorePaymentController::TABS as $k => $label)
-            <a href="?tab={{ $k }}" role="tab" aria-selected="{{ $tab === $k ? 'true' : 'false' }}" @class(['btn !py-1.5 text-sm', 'btn-primary' => $tab === $k, 'btn-ghost' => $tab !== $k])>{{ $label }}@if ($k === 'approvals' && $pendingCount)<span class="ms-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white" data-approvals-count>{{ $pendingCount }}</span>@endif</a>
+            <a href="?tab={{ $k }}" role="tab" aria-selected="{{ $tab === $k ? 'true' : 'false' }}" @class(['btn !py-1.5 text-sm', 'btn-primary' => $tab === $k, 'btn-ghost' => $tab !== $k])>{{ __($label) }}@if ($k === 'approvals' && $pendingCount)<span class="ms-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white" data-approvals-count>{{ $pendingCount }}</span>@endif</a>
         @endforeach
         @if ($tab === 'payouts')
-            <form method="POST" action="{{ route('admin.store-payments.prepare') }}" class="ms-auto">@csrf<button class="btn btn-ghost border border-slate-300 dark:border-slate-700">إنشاء التسويات المستحقة الآن</button></form>
+            <form method="POST" action="{{ route('admin.store-payments.prepare') }}" class="ms-auto">@csrf<button class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('إنشاء التسويات المستحقة الآن') }}</button></form>
         @endif
     </div>
 
     @if ($tab === 'approvals')
         @php $st = \App\Services\StoreApproval::STATUSES; $acts = \App\Services\StoreApproval::ACTIONS; @endphp
         <div class="mt-4 flex flex-wrap items-center gap-2 text-sm" data-approval-filter>
-            <a href="?tab=approvals" @class(['rounded-full border px-3 py-1', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => ! $status, 'border-slate-300 dark:border-slate-700' => $status])>الكل</a>
+            <a href="?tab=approvals" @class(['rounded-full border px-3 py-1', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => ! $status, 'border-slate-300 dark:border-slate-700' => $status])>{{ __('الكل') }}</a>
             @foreach ($st as $k => [$label])
-                <a href="?tab=approvals&status={{ $k }}" @class(['rounded-full border px-3 py-1', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => $status === $k, 'border-slate-300 dark:border-slate-700' => $status !== $k])>{{ $label }}</a>
+                <a href="?tab=approvals&status={{ $k }}" @class(['rounded-full border px-3 py-1', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => $status === $k, 'border-slate-300 dark:border-slate-700' => $status !== $k])>{{ __($label) }}</a>
             @endforeach
-            <span class="ms-auto text-xs text-slate-500">الاعتماد شرط للدفع الإلكتروني بحساب المنصة فقط، والمتجر بحسابه الخاص لا يحتاجه.</span>
+            <span class="ms-auto text-xs text-slate-500">{{ __('الاعتماد شرط للدفع الإلكتروني بحساب المنصة فقط، والمتجر بحسابه الخاص لا يحتاجه.') }}</span>
         </div>
         <div class="mt-3 space-y-3" data-approvals>
             @forelse ($stores as $s)
@@ -37,52 +37,52 @@
                         <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-2">
                                 <h2 class="font-bold">{{ $s->name }}</h2>
-                                <span class="badge {{ $st[$s->payments_status][1] ?? 'badge' }}">{{ $st[$s->payments_status][0] ?? $s->payments_status }}</span>
+                                <span class="badge {{ $st[$s->payments_status][1] ?? 'badge' }}">{{ __($st[$s->payments_status][0] ?? $s->payments_status) }}</span>
                             </div>
                             <p class="mt-0.5 text-sm text-slate-500"><a class="underline" href="{{ route('admin.stores.show', $s->establishment) }}">{{ $s->establishment->name }}</a> · <a class="underline" href="{{ $pr['url'] }}" target="_blank" rel="noopener"><bdi dir="ltr">{{ preg_replace('#^https?://#', '', $pr['url']) }}</bdi></a></p>
                         </div>
-                        <p class="text-xs text-slate-500">طلب في <bdi>{{ $fmt($s->payments_requested_at) ?? '—' }}</bdi>@if ($s->payments_reviewed_at)<br>آخر قرار <bdi>{{ $fmt($s->payments_reviewed_at) }}</bdi>@endif</p>
+                        <p class="text-xs text-slate-500">{{ __('طلب في') }} <bdi>{{ $fmt($s->payments_requested_at) ?? '—' }}</bdi>@if ($s->payments_reviewed_at)<br>{{ __('آخر قرار') }} <bdi>{{ $fmt($s->payments_reviewed_at) }}</bdi>@endif</p>
                     </div>
                     <dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-5">
-                        <div><dt class="text-xs text-slate-500">السجل التجاري</dt><dd>@if ($pr['cr'])<bdi dir="ltr" class="font-mono">{{ $pr['cr'] }}</bdi>@else<span class="badge badge-warn">غير مسجّل</span>@endif</dd></div>
-                        <div><dt class="text-xs text-slate-500">الرقم الضريبي</dt><dd>@if ($pr['vat'])<bdi dir="ltr" class="font-mono">{{ $pr['vat'] }}</bdi>@else<span class="badge badge-warn">غير مسجّل</span>@endif</dd></div>
-                        <div><dt class="text-xs text-slate-500">حساب التسوية</dt><dd>@if ($pr['account']){{ $pr['account']['name'] }}<br><bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $pr['account']['iban'] }}</bdi>@else<span class="badge badge-bad">لم يحدده</span>@endif</dd></div>
-                        <div><dt class="text-xs text-slate-500">المنتجات المعروضة للبيع</dt><dd class="tabular-nums">{{ $pr['products'] }}</dd></div>
-                        <div><dt class="text-xs text-slate-500">الطرق بحساب المنصة</dt><dd>{{ $methods ? collect($methods)->map(fn ($m) => \App\Services\StorePayments::METHODS[$m][0])->join('، ') : '—' }}</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('السجل التجاري') }}</dt><dd>@if ($pr['cr'])<bdi dir="ltr" class="font-mono">{{ $pr['cr'] }}</bdi>@else<span class="badge badge-warn">{{ __('غير مسجّل') }}</span>@endif</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('الرقم الضريبي') }}</dt><dd>@if ($pr['vat'])<bdi dir="ltr" class="font-mono">{{ $pr['vat'] }}</bdi>@else<span class="badge badge-warn">{{ __('غير مسجّل') }}</span>@endif</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('حساب التسوية') }}</dt><dd>@if ($pr['account']){{ $pr['account']['name'] }}<br><bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $pr['account']['iban'] }}</bdi>@else<span class="badge badge-bad">{{ __('لم يحدده') }}</span>@endif</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('المنتجات المعروضة للبيع') }}</dt><dd class="tabular-nums">{{ $pr['products'] }}</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('الطرق بحساب المنصة') }}</dt><dd>{{ $methods ? collect($methods)->map(fn ($m) => __(\App\Services\StorePayments::METHODS[$m][0]))->join('، ') : '—' }}</dd></div>
                     </dl>
-                    @if ($s->payments_reason)<p class="mt-3 rounded-lg bg-slate-100 p-2 text-sm dark:bg-slate-800">السبب المُبلغ للتاجر: {{ $s->payments_reason }}</p>@endif
+                    @if ($s->payments_reason)<p class="mt-3 rounded-lg bg-slate-100 p-2 text-sm dark:bg-slate-800">{{ __('السبب المُبلغ للتاجر: :reason', ['reason' => $s->payments_reason]) }}</p>@endif
                     <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
                         @if (in_array($s->payments_status, ['pending', 'rejected', 'suspended'], true))
-                            <form method="POST" action="{{ route('admin.store-payments.review', $s) }}" data-approve>@csrf<input type="hidden" name="action" value="approved"><button class="btn btn-primary !py-1.5 text-sm">{{ $s->payments_status === 'pending' ? 'اعتماد' : 'إعادة الاعتماد' }}</button></form>
+                            <form method="POST" action="{{ route('admin.store-payments.review', $s) }}" data-approve>@csrf<input type="hidden" name="action" value="approved"><button class="btn btn-primary !py-1.5 text-sm">{{ $s->payments_status === 'pending' ? __('اعتماد') : __('إعادة الاعتماد') }}</button></form>
                         @endif
                         @if (in_array($s->payments_status, ['pending', 'approved'], true))
                             <form method="POST" action="{{ route('admin.store-payments.review', $s) }}" class="flex min-w-0 flex-1 items-center gap-2" data-{{ $s->payments_status === 'pending' ? 'reject' : 'suspend' }}>@csrf
                                 <input type="hidden" name="action" value="{{ $s->payments_status === 'pending' ? 'rejected' : 'suspended' }}">
-                                <input name="reason" class="input min-w-0 flex-1 !py-1.5 text-sm" required maxlength="500" placeholder="{{ $s->payments_status === 'pending' ? 'سبب الرفض (يصل التاجر)' : 'سبب الإيقاف (يصل التاجر)' }}" aria-label="السبب">
-                                <button class="btn btn-ghost border border-rose-300 !py-1.5 text-sm text-rose-700 dark:border-rose-800 dark:text-rose-300" @if ($s->payments_status === 'approved') onclick="return confirm('إيقاف الدفع الإلكتروني في هذا المتجر فورًا؟')" @endif>{{ $s->payments_status === 'pending' ? 'رفض' : 'إيقاف' }}</button>
+                                <input name="reason" class="input min-w-0 flex-1 !py-1.5 text-sm" required maxlength="500" placeholder="{{ $s->payments_status === 'pending' ? __('سبب الرفض (يصل التاجر)') : __('سبب الإيقاف (يصل التاجر)') }}" aria-label="{{ __('السبب') }}">
+                                <button class="btn btn-ghost border border-rose-300 !py-1.5 text-sm text-rose-700 dark:border-rose-800 dark:text-rose-300" @if ($s->payments_status === 'approved') onclick="return confirm(@js(__('إيقاف الدفع الإلكتروني في هذا المتجر فورًا؟')))" @endif>{{ $s->payments_status === 'pending' ? __('رفض') : __('إيقاف') }}</button>
                             </form>
                         @endif
                     </div>
                     @if ($s->paymentReviews->isNotEmpty())
                         <details class="mt-3 text-sm" data-approval-log>
-                            <summary class="cursor-pointer text-slate-500">سجل القرارات ({{ $s->paymentReviews->count() }})</summary>
+                            <summary class="cursor-pointer text-slate-500">{{ __('سجل القرارات (:n)', ['n' => $s->paymentReviews->count()]) }}</summary>
                             <ol class="mt-2 space-y-1.5 border-s border-slate-200 ps-4 dark:border-slate-700">
                                 @foreach ($s->paymentReviews as $r)
-                                    <li><span class="font-medium">{{ $acts[$r->action] ?? $r->action }}</span> · <span class="text-slate-500">{{ $r->admin?->name ?? $r->user?->name ?? '—' }} · <bdi>{{ $fmt($r->created_at) }}</bdi></span>@if ($r->reason)<div class="text-slate-600 dark:text-slate-300">{{ $r->reason }}</div>@endif</li>
+                                    <li><span class="font-medium">{{ __($acts[$r->action] ?? $r->action) }}</span> · <span class="text-slate-500">{{ $r->admin?->name ?? $r->user?->name ?? '—' }} · <bdi>{{ $fmt($r->created_at) }}</bdi></span>@if ($r->reason)<div class="text-slate-600 dark:text-slate-300">{{ $r->reason }}</div>@endif</li>
                                 @endforeach
                             </ol>
                         </details>
                     @endif
                 </section>
             @empty
-                <div class="card py-8 text-center text-sm text-slate-500">لا توجد طلبات اعتماد{{ $status ? ' بهذه الحالة' : '' }}. يرسل التاجر الطلب من «إضافات المتجر» حين يفعّل الدفع الإلكتروني بحساب المنصة.</div>
+                <div class="card py-8 text-center text-sm text-slate-500">{{ $status ? __('لا توجد طلبات اعتماد بهذه الحالة. يرسل التاجر الطلب من «إضافات المتجر» حين يفعّل الدفع الإلكتروني بحساب المنصة.') : __('لا توجد طلبات اعتماد. يرسل التاجر الطلب من «إضافات المتجر» حين يفعّل الدفع الإلكتروني بحساب المنصة.') }}</div>
             @endforelse
         </div>
         <div class="mt-3">{{ $stores->links() }}</div>
     @elseif ($tab === 'payouts')
         <section class="card mt-4 overflow-x-auto p-0">
             <table class="table">
-                <thead><tr><th>التسوية</th><th>المنشأة</th><th>الحساب المستلم</th><th class="text-end">المدفوعات</th><th class="text-end">الرسوم</th><th class="text-end">الصافي</th><th>الحالة</th><th></th></tr></thead>
+                <thead><tr><th>{{ __('التسوية') }}</th><th>{{ __('المنشأة') }}</th><th>{{ __('الحساب المستلم') }}</th><th class="text-end">{{ __('المدفوعات') }}</th><th class="text-end">{{ __('الرسوم') }}</th><th class="text-end">{{ __('الصافي') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
                 <tbody>
                 @forelse ($payouts as $p)
                     <tr class="whitespace-nowrap">
@@ -90,21 +90,21 @@
                         <td><a class="underline" href="{{ route('admin.stores.show', $p->establishment) }}">{{ $p->establishment->name }}</a></td>
                         <td class="text-sm">{{ $p->holder }}<div><bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $p->iban }}</bdi></div></td>
                         <td class="text-end tabular-nums">{{ $f($p->gross) }}</td>
-                        <td class="text-end tabular-nums">{{ $f($p->fees) }}@if ((float) $p->shipping)<div class="text-xs text-slate-500">شحن {{ $f($p->shipping) }}</div>@endif</td>
+                        <td class="text-end tabular-nums">{{ $f($p->fees) }}@if ((float) $p->shipping)<div class="text-xs text-slate-500">{{ __('شحن :amount', ['amount' => $f($p->shipping)]) }}</div>@endif</td>
                         <td class="text-end font-bold tabular-nums">{{ $f($p->net) }}</td>
                         <td><span class="badge {{ $p->statusBadge() }}">{{ $p->statusLabel() }}</span>@if ($p->reference)<div class="text-xs text-slate-500"><bdi dir="ltr">{{ $p->reference }}</bdi></div>@endif</td>
                         <td class="text-end">
                             @if ($p->status === 'pending')
                                 <form method="POST" action="{{ route('admin.store-payments.pay', $p) }}" class="flex items-center justify-end gap-1" data-payout-pay>@csrf
-                                    <input name="reference" class="input !w-36 !py-1 text-xs" dir="ltr" required placeholder="رقم الحوالة" aria-label="رقم الحوالة">
-                                    <button class="btn btn-primary !py-1 text-xs">تنفيذ</button>
+                                    <input name="reference" class="input !w-36 !py-1 text-xs" dir="ltr" required placeholder="{{ __('رقم الحوالة') }}" aria-label="{{ __('رقم الحوالة') }}">
+                                    <button class="btn btn-primary !py-1 text-xs">{{ __('تنفيذ') }}</button>
                                 </form>
-                                <form method="POST" action="{{ route('admin.store-payments.cancel', $p) }}" class="mt-1" onsubmit="return confirm('إلغاء التسوية؟ تعود حركاتها إلى الرصيد المتاح.')">@csrf<button class="text-xs text-rose-600 underline">إلغاء</button></form>
+                                <form method="POST" action="{{ route('admin.store-payments.cancel', $p) }}" class="mt-1" onsubmit="return confirm(@js(__('إلغاء التسوية؟ تعود حركاتها إلى الرصيد المتاح.')))">@csrf<button class="text-xs text-rose-600 underline">{{ __('إلغاء') }}</button></form>
                             @endif
                         </td>
                     </tr>
                 @empty
-                    <x-empty-row cols="8" compact>لا توجد تسويات بعد. تُنشأ كل {{ $days[(int) $settings['payout_weekday']] }} للمنشآت التي لها رصيد متاح وحساب استلام.</x-empty-row>
+                    <x-empty-row cols="8" compact>{{ __('لا توجد تسويات بعد. تُنشأ كل :day للمنشآت التي لها رصيد متاح وحساب استلام.', ['day' => $days[(int) $settings['payout_weekday']]]) }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>
@@ -113,7 +113,7 @@
     @elseif ($tab === 'wallets')
         <section class="card mt-4 overflow-x-auto p-0">
             <table class="table">
-                <thead><tr><th>المنشأة</th><th class="text-end">معلّق</th><th class="text-end">متاح</th><th class="text-end">حُوّل</th><th>حساب الاستلام</th></tr></thead>
+                <thead><tr><th>{{ __('المنشأة') }}</th><th class="text-end">{{ __('معلّق') }}</th><th class="text-end">{{ __('متاح') }}</th><th class="text-end">{{ __('حُوّل') }}</th><th>{{ __('حساب الاستلام') }}</th></tr></thead>
                 <tbody>
                 @forelse ($wallets as $w)
                     <tr class="whitespace-nowrap">
@@ -121,10 +121,10 @@
                         <td class="text-end tabular-nums">{{ $f($w['b']['pending']) }}</td>
                         <td class="text-end font-bold tabular-nums">{{ $f($w['b']['available']) }}</td>
                         <td class="text-end tabular-nums">{{ $f($w['b']['paid']) }}</td>
-                        <td class="text-sm">@if ($w['account']){{ $w['account']->name }} <bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $w['account']->iban }}</bdi>@else<span class="badge badge-warn">لم يحدده</span>@endif</td>
+                        <td class="text-sm">@if ($w['account']){{ $w['account']->name }} <bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $w['account']->iban }}</bdi>@else<span class="badge badge-warn">{{ __('لم يحدده') }}</span>@endif</td>
                     </tr>
                 @empty
-                    <x-empty-row cols="5" compact>لا توجد مدفوعات عبر حساب المنصة بعد.</x-empty-row>
+                    <x-empty-row cols="5" compact>{{ __('لا توجد مدفوعات عبر حساب المنصة بعد.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>
@@ -132,22 +132,22 @@
     @elseif ($tab === 'payments')
         <section class="card mt-4 overflow-x-auto p-0">
             <table class="table">
-                <thead><tr><th>التاريخ</th><th>المنشأة</th><th>الطلب</th><th>الطريقة</th><th>الحساب</th><th class="text-end">المبلغ</th><th class="text-end">الرسوم</th><th>الحالة</th><th>المرجع</th></tr></thead>
+                <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('المنشأة') }}</th><th>{{ __('الطلب') }}</th><th>{{ __('الطريقة') }}</th><th>{{ __('الحساب') }}</th><th class="text-end">{{ __('المبلغ') }}</th><th class="text-end">{{ __('الرسوم') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('المرجع') }}</th></tr></thead>
                 <tbody>
                 @forelse ($payments as $o)
                     <tr class="whitespace-nowrap">
                         <td><bdi>{{ $fmt($o->created_at) }}</bdi></td>
                         <td>{{ $o->establishment?->name }}</td>
                         <td><bdi dir="ltr">{{ $o->order?->number ?? '—' }}</bdi></td>
-                        <td>{{ \App\Services\StorePayments::label($o) }}</td>
-                        <td>{{ $o->mode === 'own' ? 'حساب المتجر' : 'المنصة' }}</td>
-                        <td class="text-end tabular-nums">{{ $f($o->amount) }}@if ((float) $o->refunded_amount > 0)<div class="text-xs text-rose-600">مسترد {{ $f($o->refunded_amount) }}</div>@endif</td>
+                        <td>{{ __(\App\Services\StorePayments::label($o)) }}</td>
+                        <td>{{ $o->mode === 'own' ? __('حساب المتجر') : __('المنصة') }}</td>
+                        <td class="text-end tabular-nums">{{ $f($o->amount) }}@if ((float) $o->refunded_amount > 0)<div class="text-xs text-rose-600">{{ __('مسترد :amount', ['amount' => $f($o->refunded_amount)]) }}</div>@endif</td>
                         <td class="text-end tabular-nums">{{ $f($o->fee) }}</td>
                         <td><span class="badge {{ $o->statusBadge() }}">{{ $o->statusLabel() }}</span></td>
                         <td><bdi dir="ltr" class="font-mono text-xs">{{ $o->merchant_reference }}</bdi></td>
                     </tr>
                 @empty
-                    <x-empty-row cols="9" compact>لا توجد مدفوعات من المتاجر بعد.</x-empty-row>
+                    <x-empty-row cols="9" compact>{{ __('لا توجد مدفوعات من المتاجر بعد.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>
@@ -157,33 +157,33 @@
         <form method="POST" action="{{ route('admin.store-payments.update') }}" class="mt-4 grid gap-5 lg:grid-cols-2" data-admin-pay-settings>
             @csrf @method('PUT')
             <section class="card space-y-4">
-                <h2 class="font-bold">العمولات والتسوية</h2>
+                <h2 class="font-bold">{{ __('العمولات والتسوية') }}</h2>
                 <div class="grid gap-3 sm:grid-cols-3">
-                    <div><label class="label" for="sp-cp">البطاقات (%)</label><input id="sp-cp" name="card_fee_percent" type="number" step="0.01" min="0" max="20" class="input" dir="ltr" value="{{ $settings['card_fee_percent'] }}" required></div>
-                    <div><label class="label" for="sp-cf">+ لكل عملية (ر.س)</label><input id="sp-cf" name="card_fee_fixed" type="number" step="0.01" min="0" max="100" class="input" dir="ltr" value="{{ $settings['card_fee_fixed'] }}" required></div>
-                    <div><label class="label" for="sp-bp">التقسيط (%)</label><input id="sp-bp" name="bnpl_fee_percent" type="number" step="0.01" min="0" max="30" class="input" dir="ltr" value="{{ $settings['bnpl_fee_percent'] }}" required></div>
-                    <div><label class="label" for="sp-hd">مدة الحجز (أيام)</label><input id="sp-hd" name="hold_days" type="number" min="0" max="60" class="input" dir="ltr" value="{{ $settings['hold_days'] }}" required></div>
-                    <div class="sm:col-span-2"><label class="label" for="sp-wd">يوم التسوية الأسبوعي</label><select id="sp-wd" name="payout_weekday" class="input">@foreach ($days as $i => $d)<option value="{{ $i }}" @selected((int) $settings['payout_weekday'] === $i)>{{ $d }}</option>@endforeach</select></div>
+                    <div><label class="label" for="sp-cp">{{ __('البطاقات (%)') }}</label><input id="sp-cp" name="card_fee_percent" type="number" step="0.01" min="0" max="20" class="input" dir="ltr" value="{{ $settings['card_fee_percent'] }}" required></div>
+                    <div><label class="label" for="sp-cf">{{ __('+ لكل عملية (ر.س)') }}</label><input id="sp-cf" name="card_fee_fixed" type="number" step="0.01" min="0" max="100" class="input" dir="ltr" value="{{ $settings['card_fee_fixed'] }}" required></div>
+                    <div><label class="label" for="sp-bp">{{ __('التقسيط (%)') }}</label><input id="sp-bp" name="bnpl_fee_percent" type="number" step="0.01" min="0" max="30" class="input" dir="ltr" value="{{ $settings['bnpl_fee_percent'] }}" required></div>
+                    <div><label class="label" for="sp-hd">{{ __('مدة الحجز (أيام)') }}</label><input id="sp-hd" name="hold_days" type="number" min="0" max="60" class="input" dir="ltr" value="{{ $settings['hold_days'] }}" required></div>
+                    <div class="sm:col-span-2"><label class="label" for="sp-wd">{{ __('يوم التسوية الأسبوعي') }}</label><select id="sp-wd" name="payout_weekday" class="input">@foreach ($days as $i => $d)<option value="{{ $i }}" @selected((int) $settings['payout_weekday'] === $i)>{{ $d }}</option>@endforeach</select></div>
                 </div>
-                <p class="text-xs leading-5 text-slate-500">الرسوم تُخصم من محفظة المنشأة مع كل دفعة عبر حساب المنصة، وتُرد إن استُرد الطلب. المبلغ يصير متاحًا بعد اكتمال الطلب ومرور مدة الحجز، وتُنشأ التسويات في يومها لكل منشأة حددت حساب الاستلام.</p>
+                <p class="text-xs leading-5 text-slate-500">{{ __('الرسوم تُخصم من محفظة المنشأة مع كل دفعة عبر حساب المنصة، وتُرد إن استُرد الطلب. المبلغ يصير متاحًا بعد اكتمال الطلب ومرور مدة الحجز، وتُنشأ التسويات في يومها لكل منشأة حددت حساب الاستلام.') }}</p>
             </section>
             <section class="card space-y-4">
-                <h2 class="font-bold">تابي وتمارا (حساب المنصة)</h2>
+                <h2 class="font-bold">{{ __('تابي وتمارا (حساب المنصة)') }}</h2>
                 <div class="grid gap-3 sm:grid-cols-2">
-                    <div><label class="label" for="sp-tb-sk">تابي: المفتاح السري</label><input id="sp-tb-sk" name="tabby[secret_key]" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ filled($settings['tabby']['secret_key'] ?? null) ? '•••••••• محفوظ' : 'sk_…' }}"></div>
-                    <div><label class="label" for="sp-tb-mc">تابي: رمز التاجر</label><input id="sp-tb-mc" name="tabby[merchant_code]" class="input font-mono" dir="ltr" value="{{ $settings['tabby']['merchant_code'] ?? '' }}"></div>
-                    <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="tabby[live]" value="0"><input type="checkbox" name="tabby[live]" value="1" @checked($settings['tabby']['live'] ?? false)> حساب تابي الحقيقي</label>
-                    <div><label class="label" for="sp-tm-t">تمارا: رمز الواجهة</label><input id="sp-tm-t" name="tamara[token]" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ filled($settings['tamara']['token'] ?? null) ? '•••••••• محفوظ' : 'eyJ…' }}"></div>
-                    <div><label class="label" for="sp-tm-n">تمارا: مفتاح الإشعارات</label><input id="sp-tm-n" name="tamara[notification_key]" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ filled($settings['tamara']['notification_key'] ?? null) ? '•••••••• محفوظ' : '' }}"></div>
-                    <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="tamara[live]" value="0"><input type="checkbox" name="tamara[live]" value="1" @checked($settings['tamara']['live'] ?? false)> حساب تمارا الحقيقي (وإلا بيئة التجربة)</label>
+                    <div><label class="label" for="sp-tb-sk">{{ __('تابي: المفتاح السري') }}</label><input id="sp-tb-sk" name="tabby[secret_key]" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ filled($settings['tabby']['secret_key'] ?? null) ? '•••••••• '.__('محفوظ') : 'sk_…' }}"></div>
+                    <div><label class="label" for="sp-tb-mc">{{ __('تابي: رمز التاجر') }}</label><input id="sp-tb-mc" name="tabby[merchant_code]" class="input font-mono" dir="ltr" value="{{ $settings['tabby']['merchant_code'] ?? '' }}"></div>
+                    <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="tabby[live]" value="0"><input type="checkbox" name="tabby[live]" value="1" @checked($settings['tabby']['live'] ?? false)> {{ __('حساب تابي الحقيقي') }}</label>
+                    <div><label class="label" for="sp-tm-t">{{ __('تمارا: رمز الواجهة') }}</label><input id="sp-tm-t" name="tamara[token]" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ filled($settings['tamara']['token'] ?? null) ? '•••••••• '.__('محفوظ') : 'eyJ…' }}"></div>
+                    <div><label class="label" for="sp-tm-n">{{ __('تمارا: مفتاح الإشعارات') }}</label><input id="sp-tm-n" name="tamara[notification_key]" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ filled($settings['tamara']['notification_key'] ?? null) ? '•••••••• '.__('محفوظ') : '' }}"></div>
+                    <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="tamara[live]" value="0"><input type="checkbox" name="tamara[live]" value="1" @checked($settings['tamara']['live'] ?? false)> {{ __('حساب تمارا الحقيقي (وإلا بيئة التجربة)') }}</label>
                 </div>
                 <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
-                    <li>البطاقات البنكية ومدى وApple Pay تعمل بحساب HyperPay للمنصة، ومفاتيحه في قسم «HyperPay» أدناه.</li>
-                    <li>رابط الإشعارات: تابي <bdi dir="ltr" class="font-mono">{{ route('payments.bnpl.notify', 'tabby') }}</bdi>، وتمارا <bdi dir="ltr" class="font-mono">{{ route('payments.bnpl.notify', 'tamara') }}</bdi>.</li>
-                    <li>المفاتيح تُحفظ مشفّرة ولا تُعرض بعد الحفظ. اترك الحقل فارغًا لإبقاء المحفوظ.</li>
+                    <li>{{ __('البطاقات البنكية ومدى وApple Pay تعمل بحساب HyperPay للمنصة، ومفاتيحه في قسم «HyperPay» أدناه.') }}</li>
+                    <li>{{ __('رابط الإشعارات: تابي') }} <bdi dir="ltr" class="font-mono">{{ route('payments.bnpl.notify', 'tabby') }}</bdi>{{ __('، وتمارا') }} <bdi dir="ltr" class="font-mono">{{ route('payments.bnpl.notify', 'tamara') }}</bdi>.</li>
+                    <li>{{ __('المفاتيح تُحفظ مشفّرة ولا تُعرض بعد الحفظ. اترك الحقل فارغًا لإبقاء المحفوظ.') }}</li>
                 </ul>
             </section>
-            <div class="lg:col-span-2 flex justify-end"><button class="btn btn-primary">حفظ</button></div>
+            <div class="lg:col-span-2 flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
         </form>
 
         {{-- HyperPay (TAS-2949): مفاتيح حساب المنصة للبطاقات ومدى وApple Pay. المحفوظ هنا يتقدّم على .env، وزر «تحقق» ينشئ صفحة دفع تجريبية --}}
@@ -199,8 +199,8 @@
                 'recurring_entities.card' => ['البطاقات: معرّف الخصم المتكرر (اختياري)', false, ''],
                 'webhook_secret' => ['سر الـ Webhook (hex)', true, ''],
             ];
-            $modeNames = ['live' => 'حقيقية', 'test' => 'تجريبية', 'simulator' => 'المحاكي'];
-            $methodNames = ['mada' => 'مدى', 'card' => 'البطاقات', 'applepay' => 'Apple Pay'];
+            $modeNames = ['live' => __('حقيقية'), 'test' => __('تجريبية'), 'simulator' => __('المحاكي')];
+            $methodNames = ['mada' => __('مدى'), 'card' => __('البطاقات'), 'applepay' => 'Apple Pay'];
             $check = session('hp_check');
         @endphp
         <section id="hyperpay" class="card mt-5 space-y-4 scroll-mt-20" data-hyperpay>
@@ -209,8 +209,8 @@
                 @foreach ($methodNames as $m => $label)
                     <span class="badge {{ in_array($m, $hp['methods'], true) ? 'badge-good' : 'badge-warn' }}" data-hp-method="{{ $m }}">{{ in_array($m, $hp['methods'], true) ? '✓' : '✗' }} {{ $label }}</span>
                 @endforeach
-                <span class="text-xs text-slate-500" data-hp-mode="{{ $hp['mode'] }}">البيئة: {{ $modeNames[$hp['mode']] ?? $hp['mode'] }}</span>
-                <form method="POST" action="{{ route('admin.store-payments.hyperpay.check') }}" class="ms-auto">@csrf<button class="btn btn-ghost border border-slate-300 !py-1.5 text-sm dark:border-slate-700" data-hp-check>تحقق من المفاتيح</button></form>
+                <span class="text-xs text-slate-500" data-hp-mode="{{ $hp['mode'] }}">{{ __('البيئة: :mode', ['mode' => $modeNames[$hp['mode']] ?? $hp['mode']]) }}</span>
+                <form method="POST" action="{{ route('admin.store-payments.hyperpay.check') }}" class="ms-auto">@csrf<button class="btn btn-ghost border border-slate-300 !py-1.5 text-sm dark:border-slate-700" data-hp-check>{{ __('تحقق من المفاتيح') }}</button></form>
             </div>
             @if ($check)
                 <ul class="divide-y divide-slate-200 rounded-lg border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800" data-hp-results>
@@ -226,37 +226,37 @@
                 @csrf @method('PUT')
                 <div class="grid gap-3 sm:grid-cols-2">
                     <div class="sm:col-span-2">
-                        <label class="label" for="hp-mode">البيئة</label>
+                        <label class="label" for="hp-mode">{{ __('البيئة') }}</label>
                         <select id="hp-mode" name="mode" class="input">
-                            <option value="" @selected(! $sv['mode'])>من إعداد الخادم ({{ $modeNames[config('hyperpay.mode')] ?? config('hyperpay.mode') }})</option>
-                            <option value="test" @selected($sv['mode'] === 'test')>تجريبية (eu-test.oppwa.com)</option>
-                            <option value="live" @selected($sv['mode'] === 'live')>حقيقية (eu-prod.oppwa.com)</option>
+                            <option value="" @selected(! $sv['mode'])>{{ __('من إعداد الخادم (:mode)', ['mode' => $modeNames[config('hyperpay.mode')] ?? config('hyperpay.mode')]) }}</option>
+                            <option value="test" @selected($sv['mode'] === 'test')>{{ __('تجريبية') }} (eu-test.oppwa.com)</option>
+                            <option value="live" @selected($sv['mode'] === 'live')>{{ __('حقيقية') }} (eu-prod.oppwa.com)</option>
                         </select>
                     </div>
                     @foreach ($hpFields as $k => [$label, $secret, $ph])
                         @php $name = str_replace('.', '_', $k); $isSaved = $sv['saved'][$k] ?? false; $fromEnv = ! $isSaved && ($sv['env'][$k] ?? false); @endphp
                         <div data-hp-field="{{ $name }}">
                             <div class="flex items-center justify-between gap-2">
-                                <label class="label" for="hp-{{ $name }}">{{ $label }}</label>
+                                <label class="label" for="hp-{{ $name }}">{{ __($label) }}</label>
                                 @if ($isSaved)
-                                    <label class="flex items-center gap-1 text-xs text-slate-500"><input type="checkbox" name="clear[]" value="{{ $name }}"> حذف المحفوظ</label>
+                                    <label class="flex items-center gap-1 text-xs text-slate-500"><input type="checkbox" name="clear[]" value="{{ $name }}"> {{ __('حذف المحفوظ') }}</label>
                                 @elseif ($fromEnv)
-                                    <span class="text-xs text-slate-500">من إعداد الخادم</span>
+                                    <span class="text-xs text-slate-500">{{ __('من إعداد الخادم') }}</span>
                                 @endif
                             </div>
                             <input id="hp-{{ $name }}" name="hp[{{ $name }}]" @if ($secret) type="password" autocomplete="new-password" @endif class="input font-mono" dir="ltr"
-                                @if ($secret) placeholder="{{ $isSaved ? '•••••••• محفوظ' : ($fromEnv ? '•••••••• من إعداد الخادم' : $ph) }}" @else value="{{ old('hp.'.$name, $sv['values'][$k]) }}" placeholder="{{ $fromEnv ? config('hyperpay.'.$k) : '' }}" @endif>
+                                @if ($secret) placeholder="{{ $isSaved ? '•••••••• '.__('محفوظ') : ($fromEnv ? '•••••••• '.__('من إعداد الخادم') : $ph) }}" @else value="{{ old('hp.'.$name, $sv['values'][$k]) }}" placeholder="{{ $fromEnv ? config('hyperpay.'.$k) : '' }}" @endif>
                             @error('hp.'.$name)<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
                         </div>
                     @endforeach
                 </div>
                 <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
-                    <li>تُعطيك HyperPay معرّفًا منفصلًا لكل وسيلة. الوسيلة بلا معرّف لا تظهر للعملاء، والبطاقات تستخدم المعرّف العام إن لم يكن لها معرّف خاص.</li>
-                    <li>الرمز والسر يُحفظان مشفّرين ولا يُعرضان بعد الحفظ. الحقل الفارغ يبقي المحفوظ، وما لم يُحفظ هنا يُؤخذ من إعداد الخادم.</li>
-                    <li>رابط الـ Webhook في لوحة HyperPay: <bdi dir="ltr" class="font-mono break-all">{{ $hp['webhook'] }}</bdi></li>
-                    <li>«تحقق من المفاتيح» ينشئ صفحة دفع بريال واحد لكل وسيلة دون أي خصم، فيتأكد أن الرمز والمعرّفات صحيحة في البيئة المختارة. احفظ قبل التحقق.</li>
+                    <li>{{ __('تُعطيك HyperPay معرّفًا منفصلًا لكل وسيلة. الوسيلة بلا معرّف لا تظهر للعملاء، والبطاقات تستخدم المعرّف العام إن لم يكن لها معرّف خاص.') }}</li>
+                    <li>{{ __('الرمز والسر يُحفظان مشفّرين ولا يُعرضان بعد الحفظ. الحقل الفارغ يبقي المحفوظ، وما لم يُحفظ هنا يُؤخذ من إعداد الخادم.') }}</li>
+                    <li>{{ __('رابط الـ Webhook في لوحة HyperPay:') }} <bdi dir="ltr" class="font-mono break-all">{{ $hp['webhook'] }}</bdi></li>
+                    <li>{{ __('«تحقق من المفاتيح» ينشئ صفحة دفع بريال واحد لكل وسيلة دون أي خصم، فيتأكد أن الرمز والمعرّفات صحيحة في البيئة المختارة. احفظ قبل التحقق.') }}</li>
                 </ul>
-                <div class="flex justify-end"><button class="btn btn-primary">حفظ مفاتيح HyperPay</button></div>
+                <div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ مفاتيح HyperPay') }}</button></div>
             </form>
         </section>
 
@@ -265,46 +265,46 @@
         <section class="card mt-5 space-y-4" data-apple-pay>
             <div class="flex flex-wrap items-center gap-2">
                 <h2 class="font-bold"><bdi dir="ltr">Apple Pay</bdi></h2>
-                @foreach ([['بوابة HyperPay', $ap['gateway']], ['معرّف Apple Pay في البوابة', $ap['entity']], ['ملف توثيق النطاق', filled($file['domain_file'] ?? null)]] as [$label, $ok])
+                @foreach ([[__('بوابة HyperPay'), $ap['gateway']], [__('معرّف Apple Pay في البوابة'), $ap['entity']], [__('ملف توثيق النطاق'), filled($file['domain_file'] ?? null)]] as [$label, $ok])
                     <span class="badge {{ $ok ? 'badge-good' : 'badge-warn' }}" data-ap-check="{{ $ok ? 'ok' : 'missing' }}">{{ $ok ? '✓' : '✗' }} {{ $label }}</span>
                 @endforeach
-                <span class="text-xs text-slate-500">البيئة: {{ ['live' => 'حقيقية', 'test' => 'تجريبية', 'simulator' => 'المحاكي'][$ap['mode']] ?? $ap['mode'] }}</span>
+                <span class="text-xs text-slate-500">{{ __('البيئة: :mode', ['mode' => $modeNames[$ap['mode']] ?? $ap['mode']]) }}</span>
             </div>
             <div class="grid gap-5 lg:grid-cols-2">
                 <div class="space-y-3">
                     <form method="POST" action="{{ route('admin.store-payments.apple-pay') }}" enctype="multipart/form-data" class="space-y-3" data-ap-upload>
                         @csrf @method('PUT')
                         <div>
-                            <label class="label" for="ap-file">ملف توثيق النطاق</label>
+                            <label class="label" for="ap-file">{{ __('ملف توثيق النطاق') }}</label>
                             <input id="ap-file" name="domain_file" type="file" class="input" required>
                             @error('domain_file')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
                         </div>
                         @if (filled($file['domain_file'] ?? null))
-                            <p class="text-xs text-slate-500" data-ap-file>المحفوظ: <bdi dir="ltr" class="font-mono">{{ $file['name'] ?? 'apple-developer-merchantid-domain-association' }}</bdi>، رُفع {{ \Illuminate\Support\Carbon::parse($file['uploaded_at'])->timezone('Asia/Riyadh')->format('Y-m-d H:i') }}.</p>
+                            <p class="text-xs text-slate-500" data-ap-file>{{ __('المحفوظ:') }} <bdi dir="ltr" class="font-mono">{{ $file['name'] ?? 'apple-developer-merchantid-domain-association' }}</bdi>{{ __('، رُفع :at.', ['at' => \Illuminate\Support\Carbon::parse($file['uploaded_at'])->timezone('Asia/Riyadh')->format('Y-m-d H:i')]) }}</p>
                         @endif
                         <div class="flex flex-wrap justify-end gap-2">
-                            <button class="btn btn-primary">رفع الملف</button>
+                            <button class="btn btn-primary">{{ __('رفع الملف') }}</button>
                         </div>
                     </form>
                     @if (filled($file['domain_file'] ?? null))
-                        <form method="POST" action="{{ route('admin.store-payments.apple-pay') }}" class="flex justify-end" onsubmit="return confirm('حذف ملف التوثيق؟ يتوقف Apple Pay على النطاقات الجديدة.')">@csrf @method('PUT')<input type="hidden" name="remove" value="1"><button class="text-xs text-rose-600 underline">حذف الملف</button></form>
+                        <form method="POST" action="{{ route('admin.store-payments.apple-pay') }}" class="flex justify-end" onsubmit="return confirm(@js(__('حذف ملف التوثيق؟ يتوقف Apple Pay على النطاقات الجديدة.')))">@csrf @method('PUT')<input type="hidden" name="remove" value="1"><button class="text-xs text-rose-600 underline">{{ __('حذف الملف') }}</button></form>
                     @endif
                     <ol class="list-decimal space-y-1 ps-5 text-xs leading-5 text-slate-500">
-                        <li>يُفعَّل Apple Pay في حساب HyperPay، ويُضبط معرّفه في قسم «HyperPay» أعلاه مع الرمز ومعرّفات مدى والبطاقات.</li>
-                        <li>يُرفع هنا ملف التوثيق الذي يعطيه HyperPay، فيُقدَّم على <bdi dir="ltr" class="font-mono">/.well-known/apple-developer-merchantid-domain-association</bdi> في كل نطاق.</li>
-                        <li>تُرسل النطاقات المقابلة إلى HyperPay ليسجلها لدى Apple. وكل نطاق جديد توثقه منشأة يظهر في القائمة ويحتاج تسجيلًا.</li>
+                        <li>{{ __('يُفعَّل Apple Pay في حساب HyperPay، ويُضبط معرّفه في قسم «HyperPay» أعلاه مع الرمز ومعرّفات مدى والبطاقات.') }}</li>
+                        <li>{{ __('يُرفع هنا ملف التوثيق الذي يعطيه HyperPay، فيُقدَّم على') }} <bdi dir="ltr" class="font-mono">/.well-known/apple-developer-merchantid-domain-association</bdi> {{ __('في كل نطاق.') }}</li>
+                        <li>{{ __('تُرسل النطاقات المقابلة إلى HyperPay ليسجلها لدى Apple. وكل نطاق جديد توثقه منشأة يظهر في القائمة ويحتاج تسجيلًا.') }}</li>
                     </ol>
                 </div>
                 <div>
-                    <h3 class="mb-2 text-sm font-semibold">النطاقات التي يظهر فيها زر Apple Pay ({{ count($ap['domains']) }})</h3>
+                    <h3 class="mb-2 text-sm font-semibold">{{ __('النطاقات التي يظهر فيها زر Apple Pay (:n)', ['n' => count($ap['domains'])]) }}</h3>
                     <ul class="divide-y divide-slate-200 rounded-lg border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800" data-ap-domains>
                         @forelse ($ap['domains'] as $d)
                             <li class="flex items-center justify-between gap-3 px-3 py-2">
                                 <a href="https://{{ $d['domain'] }}/.well-known/apple-developer-merchantid-domain-association" target="_blank" rel="noopener" class="truncate font-mono underline-offset-2 hover:underline" dir="ltr">{{ $d['domain'] }}</a>
-                                <span class="shrink-0 text-xs text-slate-500">{{ $d['owner'] ?? 'المنصة' }}</span>
+                                <span class="shrink-0 text-xs text-slate-500">{{ $d['owner'] ?? __('المنصة') }}</span>
                             </li>
                         @empty
-                            <li class="px-3 py-4 text-center text-xs text-slate-500">لا توجد نطاقات بعد: نطاق المنصة يُضبط في APP_URL وPOS_MAIN_HOSTS، ونطاقات المنشآت تظهر بعد توثيقها.</li>
+                            <li class="px-3 py-4 text-center text-xs text-slate-500">{{ __('لا توجد نطاقات بعد: نطاق المنصة يُضبط في APP_URL وPOS_MAIN_HOSTS، ونطاقات المنشآت تظهر بعد توثيقها.') }}</li>
                         @endforelse
                     </ul>
                 </div>

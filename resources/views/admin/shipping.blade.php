@@ -7,64 +7,64 @@
     <div class="grid gap-5 lg:grid-cols-3">
         <form method="POST" action="{{ route('admin.shipping.update') }}" class="card space-y-4 lg:col-span-2" data-torod-account>
             @csrf @method('PUT')
-            <h2 class="font-bold">حساب طرود للمنصة</h2>
+            <h2 class="font-bold">{{ __('حساب طرود للمنصة') }}</h2>
             <div class="grid gap-4 sm:grid-cols-2">
                 <div>
-                    <label class="label" for="t-id">معرّف العميل (Client ID)</label>
-                    <input id="t-id" name="client_id" class="input font-mono" dir="ltr" autocomplete="off" @required(! $hasKeys) placeholder="{{ $hasKeys ? '•••••••• محفوظ' : '' }}">
+                    <label class="label" for="t-id">{{ __('معرّف العميل (Client ID)') }}</label>
+                    <input id="t-id" name="client_id" class="input font-mono" dir="ltr" autocomplete="off" @required(! $hasKeys) placeholder="{{ $hasKeys ? __('•••••••• محفوظ') : '' }}">
                     @error('client_id')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
                 </div>
                 <div>
-                    <label class="label" for="t-secret">المفتاح السري (Client Secret)</label>
-                    <input id="t-secret" name="client_secret" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" @required(! $hasKeys) placeholder="{{ $hasKeys ? '•••••••• محفوظ' : '' }}">
+                    <label class="label" for="t-secret">{{ __('المفتاح السري (Client Secret)') }}</label>
+                    <input id="t-secret" name="client_secret" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" @required(! $hasKeys) placeholder="{{ $hasKeys ? __('•••••••• محفوظ') : '' }}">
                     @error('client_secret')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
                 </div>
             </div>
             <div class="flex flex-wrap gap-5 text-sm">
-                <label class="flex items-center gap-2"><input type="checkbox" name="test_mode" value="1" @checked($settings['test_mode'] ?? true)> بيئة التجربة (demo.stage.torod.co)</label>
-                <label class="flex items-center gap-2"><input type="checkbox" name="active" value="1" @checked($settings['active'] ?? true)> متاح للمتاجر</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="test_mode" value="1" @checked($settings['test_mode'] ?? true)> {{ __('بيئة التجربة (demo.stage.torod.co)') }}</label>
+                <label class="flex items-center gap-2"><input type="checkbox" name="active" value="1" @checked($settings['active'] ?? true)> {{ __('متاح للمتاجر') }}</label>
             </div>
             <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
-                <li>من لوحة طرود: الإعدادات ← API. المفاتيح تُحفظ مشفّرة ولا تُعرض بعد الحفظ، والحقل الفارغ يُبقي المحفوظ.</li>
-                <li>عنوان استلام كل فرع يُسجَّل في حساب المنصة لدى طرود تلقائيًا أول مرة، وشركات الشحن المفعّلة في حساب المنصة هي التي تظهر للعملاء.</li>
-                <li>ربط كل التجار بحساب المنصة رسميًا يحتاج اتفاقًا تجاريًا مع طرود (حساب منصة)، ويمكن التجربة الآن بحساب التجربة.</li>
+                <li>{{ __('من لوحة طرود: الإعدادات ← API. المفاتيح تُحفظ مشفّرة ولا تُعرض بعد الحفظ، والحقل الفارغ يُبقي المحفوظ.') }}</li>
+                <li>{{ __('عنوان استلام كل فرع يُسجَّل في حساب المنصة لدى طرود تلقائيًا أول مرة، وشركات الشحن المفعّلة في حساب المنصة هي التي تظهر للعملاء.') }}</li>
+                <li>{{ __('ربط كل التجار بحساب المنصة رسميًا يحتاج اتفاقًا تجاريًا مع طرود (حساب منصة)، ويمكن التجربة الآن بحساب التجربة.') }}</li>
             </ul>
             <div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
-                @if ($hasKeys)<button form="t-check" class="btn btn-ghost">{{ $partners ? 'تحديث قائمة الشركات' : 'فحص الربط' }}</button>@endif
-                <button class="btn btn-primary">حفظ</button>
+                @if ($hasKeys)<button form="t-check" class="btn btn-ghost">{{ $partners ? __('تحديث قائمة الشركات') : __('فحص الربط') }}</button>@endif
+                <button class="btn btn-primary">{{ __('حفظ') }}</button>
             </div>
         </form>
         <form id="t-check" method="POST" action="{{ route('admin.shipping.check') }}" class="hidden">@csrf</form>
 
         <div class="space-y-5">
             <div class="card">
-                <h2 class="font-bold">الحالة</h2>
+                <h2 class="font-bold">{{ __('الحالة') }}</h2>
                 <dl class="mt-3 space-y-2 text-sm">
-                    <div class="flex justify-between gap-3"><dt class="text-slate-500">شحن سبيل</dt><dd><span class="badge {{ $enabled ? 'badge-good' : 'badge-warn' }}">{{ $enabled ? 'متاح للمتاجر' : ($hasKeys ? 'موقوف' : 'بلا مفاتيح') }}</span>@if ($enabled && ($settings['test_mode'] ?? true)) <span class="badge badge-warn">تجربة</span>@endif</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-slate-500">متاجر فعّلته</dt><dd class="font-bold tabular-nums">{{ $stores->count() }}</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-slate-500">شحنات هذا الشهر</dt><dd class="font-bold tabular-nums">{{ $month['count'] }}</dd></div>
-                    <div class="flex justify-between gap-3"><dt class="text-slate-500">تكلفتها على المتاجر</dt><dd class="font-bold tabular-nums"><bdi>{{ $f($month['cost']) }}</bdi> <x-sar /></dd></div>
-                    @if (! empty($settings['checked_at']))<div class="flex justify-between gap-3"><dt class="text-slate-500">آخر فحص</dt><dd><bdi dir="ltr">{{ \Illuminate\Support\Carbon::parse($settings['checked_at'])->timezone($tz)->format('Y-m-d H:i') }}</bdi></dd></div>@endif
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('شحن سبيل') }}</dt><dd><span class="badge {{ $enabled ? 'badge-good' : 'badge-warn' }}">{{ $enabled ? __('متاح للمتاجر') : ($hasKeys ? __('موقوف') : __('بلا مفاتيح')) }}</span>@if ($enabled && ($settings['test_mode'] ?? true)) <span class="badge badge-warn">{{ __('تجربة') }}</span>@endif</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('متاجر فعّلته') }}</dt><dd class="font-bold tabular-nums">{{ $stores->count() }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('شحنات هذا الشهر') }}</dt><dd class="font-bold tabular-nums">{{ $month['count'] }}</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('تكلفتها على المتاجر') }}</dt><dd class="font-bold tabular-nums"><bdi>{{ $f($month['cost']) }}</bdi> <x-sar /></dd></div>
+                    @if (! empty($settings['checked_at']))<div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('آخر فحص') }}</dt><dd><bdi dir="ltr">{{ \Illuminate\Support\Carbon::parse($settings['checked_at'])->timezone($tz)->format('Y-m-d H:i') }}</bdi></dd></div>@endif
                 </dl>
             </div>
             <form method="POST" action="{{ route('admin.shipping.own') }}" class="card space-y-3" data-own-torod>
                 @csrf @method('PUT')
-                <h2 class="font-bold">تكامل طرود بحساب المتجر</h2>
-                <p class="text-sm leading-6 text-slate-500">المتجر الذي له حساب في طرود يربطه بمفاتيحه من إعداد شركات الشحن. أوقفه هنا لكل المتاجر، أو لمتجر بعينه من الجدول أدناه.</p>
+                <h2 class="font-bold">{{ __('تكامل طرود بحساب المتجر') }}</h2>
+                <p class="text-sm leading-6 text-slate-500">{{ __('المتجر الذي له حساب في طرود يربطه بمفاتيحه من إعداد شركات الشحن. أوقفه هنا لكل المتاجر، أو لمتجر بعينه من الجدول أدناه.') }}</p>
                 <input type="hidden" name="own" value="{{ $own ? 0 : 1 }}">
-                <div class="flex items-center justify-between gap-3"><span class="badge {{ $own ? 'badge-good' : 'badge-bad' }}">{{ $own ? 'متاح للمتاجر' : 'موقوف' }}</span>
-                    <button class="btn {{ $own ? 'btn-ghost text-red-600' : 'btn-primary' }}" @if ($own) onclick="return confirm('إيقاف ربط طرود بحسابات المتاجر كلها؟')" @endif>{{ $own ? 'إيقاف للجميع' : 'إتاحته للمتاجر' }}</button></div>
+                <div class="flex items-center justify-between gap-3"><span class="badge {{ $own ? 'badge-good' : 'badge-bad' }}">{{ $own ? __('متاح للمتاجر') : __('موقوف') }}</span>
+                    <button class="btn {{ $own ? 'btn-ghost text-red-600' : 'btn-primary' }}" @if ($own) onclick="return confirm(@js(__('إيقاف ربط طرود بحسابات المتاجر كلها؟')))" @endif>{{ $own ? __('إيقاف للجميع') : __('إتاحته للمتاجر') }}</button></div>
             </form>
             <div class="card">
-                <h2 class="font-bold">رابط تحديث الحالة (Webhook)</h2>
+                <h2 class="font-bold">{{ __('رابط تحديث الحالة (Webhook)') }}</h2>
                 <input class="input mt-2 font-mono text-xs" dir="ltr" readonly value="{{ $webhook }}" onclick="this.select()">
-                <p class="mt-1 text-xs leading-5 text-slate-500">ضعه في لوحة حساب المنصة لدى طرود لتصل حالة الشحنات فورًا، إضافة إلى التحديث كل ساعة.</p>
+                <p class="mt-1 text-xs leading-5 text-slate-500">{{ __('ضعه في لوحة حساب المنصة لدى طرود لتصل حالة الشحنات فورًا، إضافة إلى التحديث كل ساعة.') }}</p>
             </div>
         </div>
     </div>
 
     <section class="card mt-5" data-platform-partners>
-        <div class="mb-3 flex items-center gap-2"><h2 class="font-bold">شركات الشحن في حساب المنصة</h2>@if ($partners)<span class="badge">{{ count($partners) }}</span>@endif</div>
+        <div class="mb-3 flex items-center gap-2"><h2 class="font-bold">{{ __('شركات الشحن في حساب المنصة') }}</h2>@if ($partners)<span class="badge">{{ count($partners) }}</span>@endif</div>
         @if ($partners)
             <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 @foreach ($partners as $p)
@@ -75,53 +75,53 @@
                 @endforeach
             </ul>
         @else
-            <p class="text-sm text-slate-500">احفظ مفاتيح حساب المنصة ثم اضغط «فحص الربط» لتظهر هنا شركات الشحن المتاحة.</p>
+            <p class="text-sm text-slate-500">{{ __('احفظ مفاتيح حساب المنصة ثم اضغط «فحص الربط» لتظهر هنا شركات الشحن المتاحة.') }}</p>
         @endif
     </section>
 
     <section class="card mt-5 overflow-x-auto p-0" data-platform-shipments>
-        <h2 class="p-4 pb-2 font-bold">آخر الشحنات على حساب المنصة</h2>
+        <h2 class="p-4 pb-2 font-bold">{{ __('آخر الشحنات على حساب المنصة') }}</h2>
         <table class="table">
-            <thead><tr><th>التاريخ</th><th>المتجر</th><th>الطلب</th><th>البيان</th><th class="text-end">المبلغ على المتجر</th></tr></thead>
+            <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('المتجر') }}</th><th>{{ __('الطلب') }}</th><th>{{ __('البيان') }}</th><th class="text-end">{{ __('المبلغ على المتجر') }}</th></tr></thead>
             <tbody>
             @forelse ($entries as $e)
                 <tr class="whitespace-nowrap">
                     <td><bdi dir="ltr">{{ $e->created_at->timezone($tz)->format('Y-m-d H:i') }}</bdi></td>
                     <td>{{ $e->order?->store?->name ?? '—' }}</td>
                     <td><bdi dir="ltr">{{ $e->order?->number ?? '—' }}</bdi>@if ($e->order?->carrier_name)<div class="text-xs text-slate-500">{{ $e->order->carrier_name }}</div>@endif</td>
-                    <td class="text-sm">{{ \App\Models\StoreWalletEntry::KINDS[$e->kind] ?? $e->kind }}<div class="text-xs text-slate-500">{{ $e->description }}</div></td>
+                    <td class="text-sm">{{ isset(\App\Models\StoreWalletEntry::KINDS[$e->kind]) ? __(\App\Models\StoreWalletEntry::KINDS[$e->kind]) : $e->kind }}<div class="text-xs text-slate-500">{{ $e->description }}</div></td>
                     <td class="text-end font-semibold tabular-nums"><bdi dir="ltr">{{ $f(-$e->amount) }}</bdi></td>
                 </tr>
             @empty
-                <x-empty-row cols="5" compact>لا توجد شحنات بعد.</x-empty-row>
+                <x-empty-row cols="5" compact>{{ __('لا توجد شحنات بعد.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>
     </section>
 
     <section class="card mt-5 overflow-x-auto p-0" data-platform-stores>
-        <h2 class="p-4 pb-2 font-bold">المتاجر التي تشحن عبر طرود</h2>
-        <p class="px-4 pb-3 text-xs text-slate-500">الإيقاف يخفي الطريقة عن عملاء المتجر فورًا، ولا يستطيع المتجر إعادتها بنفسه. والشحنات القائمة تكمل تتبعها.</p>
+        <h2 class="p-4 pb-2 font-bold">{{ __('المتاجر التي تشحن عبر طرود') }}</h2>
+        <p class="px-4 pb-3 text-xs text-slate-500">{{ __('الإيقاف يخفي الطريقة عن عملاء المتجر فورًا، ولا يستطيع المتجر إعادتها بنفسه. والشحنات القائمة تكمل تتبعها.') }}</p>
         <table class="table">
-            <thead><tr><th>المتجر</th><th>الطريقة</th><th>هامش المتجر</th><th>مجاني فوق</th><th>الحالة</th><th></th></tr></thead>
+            <thead><tr><th>{{ __('المتجر') }}</th><th>{{ __('الطريقة') }}</th><th>{{ __('هامش المتجر') }}</th><th>{{ __('مجاني فوق') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
             <tbody>
             @forelse ($stores as $c)
                 @php $sb = $c->code === \App\Shipping\PlatformTorod::CODE; $stopped = $c->settings['platform_stopped'] ?? false; @endphp
                 <tr class="whitespace-nowrap" data-store-carrier="{{ $c->public_id }}">
                     <td class="font-semibold">{{ $c->store?->name ?? '—' }}</td>
-                    <td>{{ $sb ? 'شحن سبيل (حساب المنصة)' : 'تكامل طرود (حساب المتجر)' }}</td>
+                    <td>{{ $sb ? __('شحن سبيل (حساب المنصة)') : __('تكامل طرود (حساب المتجر)') }}</td>
                     <td class="tabular-nums">{{ $sb ? $f($c->settings['margin'] ?? 0) : '—' }}</td>
                     <td class="tabular-nums">{{ $c->free_over !== null ? $f($c->free_over) : '—' }}</td>
                     <td>
-                        @if ($stopped)<span class="badge badge-bad">أوقفته المنصة</span>
-                        @elseif (! $c->is_active)<span class="badge">أوقفه المتجر</span>
-                        @elseif ($c->platformStopped())<span class="badge badge-warn">{{ $sb ? 'شحن سبيل موقوف' : 'ربط المتاجر موقوف' }}</span>
-                        @else<span class="badge badge-good">يعمل</span>@endif
+                        @if ($stopped)<span class="badge badge-bad">{{ __('أوقفته المنصة') }}</span>
+                        @elseif (! $c->is_active)<span class="badge">{{ __('أوقفه المتجر') }}</span>
+                        @elseif ($c->platformStopped())<span class="badge badge-warn">{{ $sb ? __('شحن سبيل موقوف') : __('ربط المتاجر موقوف') }}</span>
+                        @else<span class="badge badge-good">{{ __('يعمل') }}</span>@endif
                     </td>
-                    <td class="text-end"><form method="POST" action="{{ route('admin.shipping.toggle', $c) }}" @unless ($stopped) onsubmit="return confirm(@js('إيقاف '.($sb ? 'شحن سبيل' : 'تكامل طرود').' في '.$c->store?->name.'؟ لن يظهر لعملائه.'))" @endunless>@csrf<button class="btn {{ $stopped ? 'btn-primary' : 'btn-ghost text-red-600' }} !py-1.5 text-sm">{{ $stopped ? 'إعادة التشغيل' : 'إيقاف' }}</button></form></td>
+                    <td class="text-end"><form method="POST" action="{{ route('admin.shipping.toggle', $c) }}" @unless ($stopped) onsubmit="return confirm(@js(__('إيقاف :what في :store؟ لن يظهر لعملائه.', ['what' => $sb ? __('شحن سبيل') : __('تكامل طرود'), 'store' => (string) $c->store?->name])))" @endunless>@csrf<button class="btn {{ $stopped ? 'btn-primary' : 'btn-ghost text-red-600' }} !py-1.5 text-sm">{{ $stopped ? __('إعادة التشغيل') : __('إيقاف') }}</button></form></td>
                 </tr>
             @empty
-                <x-empty-row cols="6" compact>لا يشحن أي متجر عبر طرود بعد.</x-empty-row>
+                <x-empty-row cols="6" compact>{{ __('لا يشحن أي متجر عبر طرود بعد.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

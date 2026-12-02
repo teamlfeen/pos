@@ -3,33 +3,65 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\DataRequest;
 use App\Models\Establishment;
+use App\Models\StorePayout;
 use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
+use App\Platform\AdminNav;
+use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
-/** نظرة عامة على المنصة: المتاجر حسب الحالة، والإيراد الشهري المتكرر، والطلبات والاشتراكات القريبة من الانتهاء */
+/**
+ * نظرة عامة على المنصة (TAS-2948): المؤشرات (المتاجر النشطة، والاشتراكات المنتظرة، والإيراد الشهري)، وما يحتاج إجراء،
+ * والإيراد المحصّل لستة أشهر، وآخر النشاط (تسجيل متجر، ودفعة اشتراك، وطلب بيانات، وتسوية محوّلة)، والاشتراكات القريبة من الانتهاء.
+ */
 class DashboardController extends Controller
 {
     public function __invoke(): View
     {
+        $tz = config('app.display_timezone');
         $subs = Subscription::with('plan', 'establishment')->get();
         $states = $subs->groupBy(fn ($s) => $s->state())->map->count();
         $mrr = $subs->filter(fn ($s) => $s->state() === 'active' && $s->ends_at)
             ->sum(fn ($s) => $s->plan->perMonth($s->cycle));
 
+        // الإيراد المحصّل لكل شهر من آخر ستة (التجميع في PHP ليعمل على MySQL وSQLite)
+        $from = now($tz)->startOfMonth()->subMonths(5);
+        $paid = SubscriptionPayment::where('created_at', '>=', $from->copy()->utc())->get(['amount', 'created_at'])
+            ->groupBy(fn ($p) => $p->created_at->timezone($tz)->format('Y-m'))->map->sum('amount');
+        $months = collect(range(0, 5))->map(fn ($i) => $from->copy()->addMonths($i))
+            ->map(fn (Carbon $m) => ['key' => $m->format('Y-m'), 'month' => $m, 'amount' => (float) ($paid[$m->format('Y-m')] ?? 0)]);
+
         return view('admin.dashboard', [
             'total' => Establishment::count(),
-            'legalPending' => Establishment::where('legal_status', 'pending')->count(),
+            'counts' => AdminNav::counts(),
             'states' => $states,
             'mrr' => $mrr,
-            'revenueMonth' => (float) SubscriptionPayment::where('created_at', '>=', now()->startOfMonth())->sum('amount'),
-            'signupsMonth' => Establishment::where('created_at', '>=', now()->startOfMonth())->count(),
+            'revenueMonth' => $months->last()['amount'],
+            'months' => $months,
+            'signupsMonth' => Establishment::where('created_at', '>=', now($tz)->startOfMonth()->utc())->count(),
             'requests' => $subs->whereNotNull('requested_plan_id')->sortBy('requested_at')->values()->load('requestedPlan'),
             'refunds' => $subs->filter(fn ($s) => $s->hasOpenCancellation() && $s->cancel_refund)->sortBy('cancel_requested_at')->values(),
             'ending' => $subs->filter(fn ($s) => in_array($s->state(), ['pending', 'trial', 'active', 'grace'], true) && $s->endsOn() && $s->endsOn()->lte(now()->addDays(7)))
                 ->sortBy(fn ($s) => $s->endsOn())->values(),
-            'recent' => Establishment::with('subscription.plan')->latest('id')->limit(8)->get(),
+            'recent' => Establishment::with('subscription.plan')->latest('id')->limit(6)->get(),
+            'activity' => $this->activity(),
         ]);
+    }
+
+    /** آخر النشاط في المنصة: أحدث 10 أحداث من أربعة مصادر، الأحدث أولًا */
+    private function activity()
+    {
+        return collect()
+            ->concat(Establishment::latest('id')->limit(10)->get(['id', 'public_id', 'name', 'created_at'])
+                ->map(fn ($e) => ['kind' => 'signup', 'at' => $e->created_at, 'title' => $e->name, 'text' => __('سجّل متجرًا جديدًا'), 'url' => route('admin.stores.show', $e)]))
+            ->concat(SubscriptionPayment::with('establishment:id,public_id,name')->latest('id')->limit(10)->get()
+                ->map(fn ($p) => ['kind' => 'payment', 'at' => $p->created_at, 'title' => $p->establishment?->name ?? '—', 'text' => __('دفعة اشتراك'), 'amount' => (float) $p->amount, 'url' => $p->establishment ? route('admin.stores.show', $p->establishment) : null]))
+            ->concat(DataRequest::latest('id')->limit(10)->get(['id', 'type', 'name', 'created_at'])
+                ->map(fn ($r) => ['kind' => 'data', 'at' => $r->created_at, 'title' => $r->name, 'text' => __(DataRequest::TYPES[$r->type] ?? $r->type), 'url' => route('admin.data-requests.index')]))
+            ->concat(StorePayout::with('establishment:id,public_id,name')->whereNotNull('paid_at')->latest('paid_at')->limit(10)->get()
+                ->map(fn ($p) => ['kind' => 'payout', 'at' => $p->paid_at, 'title' => $p->establishment?->name ?? '—', 'text' => __('تسوية محوّلة :n', ['n' => $p->number]), 'amount' => (float) $p->net, 'url' => route('admin.store-payments.show', $p)]))
+            ->filter(fn ($a) => $a['at'])->sortByDesc(fn ($a) => $a['at']->getTimestamp())->take(10)->values();
     }
 }

@@ -28,6 +28,6 @@ class DataRequestController extends Controller
         $data = $request->validate(['status' => ['required', Rule::in(array_keys(DataRequest::STATUSES))], 'note' => ['nullable', 'string', 'max:2000']]);
         $dataRequest->update($data + ['handled_at' => $data['status'] === 'new' ? null : now()]);
 
-        return back()->with('status', 'حُدّث الطلب #'.$dataRequest->id.'.');
+        return back()->with('status', __('حُدّث الطلب #:id.', ['id' => $dataRequest->id]));
     }
 }
