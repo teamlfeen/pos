@@ -1223,5 +1223,21 @@
     "رقم وثيقة العمل الحر": "Freelance certificate number",
     "رقم السجل التجاري": "Commercial registration number",
     "الملف": "File",
-    "رقم الهوية": "ID number"
+    "رقم الهوية": "ID number",
+    "بالساعة": "Hourly",
+    "باليوم": "Daily",
+    "بالأسبوع": "Weekly",
+    "بالشهر": "Monthly",
+    "متاح :n": ":n available",
+    "أول قطعة متاحة": "First available unit",
+    "تأمين": "Deposit",
+    "تحقق من الفترة.": "Check the period.",
+    "المدة :n ساعة": "Duration :n hours",
+    "التوفر والأسعار للفترة المختارة.": "Availability and prices for the chosen period.",
+    "لا توجد قطعة متاحة من «:name» في هذه الفترة.": "No unit of “:name” is available in this period.",
+    "ويُحصَّل التأمين :amount كاملًا.": "and the full security deposit of :amount is collected.",
+    "لا تأمين على هذا العقد.": "No security deposit on this contract.",
+    "اختر العميل.": "Choose the customer.",
+    "تحقق من المعدات.": "Check the equipment.",
+    "اكتب موقع التوصيل.": "Enter the delivery location."
 }

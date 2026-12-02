@@ -8,6 +8,7 @@
 @endphp
 <x-layouts.app :title="__('عقود الإيجار')">
     <x-slot:actions>
+        <a href="{{ route('rentals.pos') }}" class="btn btn-ghost">{{ __('نقطة التأجير') }}</a>
         <a href="{{ route('rentals.calendar') }}" class="btn btn-ghost">{{ __('تقويم التوفر') }}</a>
         @if (auth()->user()->can('stock') || auth()->user()->can('settings'))<a href="{{ route('rentals.items') }}" class="btn btn-ghost">{{ __('المعدات وأسعارها') }}</a>@endif
         <button type="button" class="btn btn-primary" onclick="openForm('dlg-rent')" @disabled($rentalItems->isEmpty())>+ {{ __('عقد إيجار') }}</button>

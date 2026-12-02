@@ -176,7 +176,11 @@ class RentalController extends Controller
         $data['use_security'] = $request->boolean('use_security');
         $invoice = $this->rentals->return($contract, $data, $u);
 
-        return redirect()->route('rentals.show', $contract)->with('status', __('أُرجعت المعدات وصدرت الفاتورة :number.', ['number' => $invoice->number]));
+        $msg = __('أُرجعت المعدات وصدرت الفاتورة :number.', ['number' => $invoice->number]);
+
+        return $request->filled('pos') // من نقطة التأجير: يبقى على الصندوق مع العقد المُرجَع
+            ? redirect()->route('rentals.pos', ['register' => $request->integer('pos'), 'q' => $contract->number])->with('status', $msg)->with('rental_print', route('invoices.print', $invoice))
+            : redirect()->route('rentals.show', $contract)->with('status', $msg);
     }
 
     public function cancel(Request $request, RentalContract $contract): RedirectResponse
@@ -194,6 +198,136 @@ class RentalController extends Controller
         $contract->load('party', 'branch', 'lines.item', 'lines.unit', 'invoice:id,number', 'establishment');
 
         return view('rentals.print', ['c' => $contract, 'est' => $contract->establishment, 'terms' => Rentals::settings($contract->establishment)['terms']]);
+    }
+
+    // ───────────────────────── نقطة التأجير (TAS-2881) ─────────────────────────
+
+    /**
+     * نقطة التأجير: تبدأ باختيار صندوق (المغلق يُفتح بجرد الدرج كما في نقطة البيع)، ثم شاشة المعدات وسلة العقد.
+     * ?q=<رقم العقد> يفتح عقدًا قائمًا للتسليم أو التمديد أو الإرجاع على الصندوق نفسه.
+     */
+    public function pos(Request $request): View|RedirectResponse
+    {
+        $u = $this->guard($request);
+        $registers = CashRegister::with('branch', 'location', 'openSession')->forUser($u)->where('is_active', true)->get();
+        if (! $request->filled('register')) {
+            $registers->load('openSession.opener:id,public_id,name', 'locker:id,public_id,name');
+
+            return view('pos-registers', [
+                'registers' => $registers->sortBy([fn ($a, $b) => $a->branch->name <=> $b->branch->name, fn ($a, $b) => $a->name <=> $b->name])->groupBy('branch_id'),
+                'denominations' => \App\Services\RegisterSessionService::DENOMINATIONS,
+                'openId' => $request->integer('open') ?: null,
+                'enter' => 'rentals.pos',
+            ]);
+        }
+        $register = $registers->firstWhere('id', $request->integer('register'));
+        abort_unless($register, 404);
+        if (! $register->openSession) {
+            return redirect()->route('rentals.pos', ['open' => $register->id]);
+        }
+        $q = trim((string) $request->query('q'));
+        $found = collect();
+        $contract = null;
+        if ($q !== '') {
+            $base = $this->scoped($u)->where('branch_id', $register->branch_id)->with('party:id,public_id,name,phone');
+            $contract = (clone $base)->where('number', $q)->first();
+            $found = $contract ? collect() : (clone $base)->where(fn ($w) => $w->where('number', 'like', "%{$q}%")
+                ->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")))
+                ->whereIn('status', RentalContract::HOLDING)->latest('id')->limit(8)->get();
+            if (! $contract && $found->count() === 1) {
+                $contract = $found->first();
+            }
+        }
+        $contract?->load('party', 'branch', 'deposit:id,public_id,number,amount', 'lines.item', 'lines.unit', 'establishment');
+        $items = RentalItem::where('establishment_id', $u->establishment_id)->where('is_active', true)->with(['units' => fn ($x) => $x->where('status', 'available')->orderBy('serial')])
+            ->orderBy('category')->orderBy('name')->get();
+
+        return view('rentals.pos', [
+            'register' => $register,
+            'q' => $q,
+            'found' => $found,
+            'c' => $contract,
+            'late' => $contract?->status === 'active' ? Rentals::lateFees($contract, now()) : [],
+            'done' => $request->filled('done') ? $this->scoped($u)->where('public_id', (string) $request->query('done'))->first() : null,
+            'items' => $items->map(fn (RentalItem $i) => [
+                'id' => $i->id, 'name' => $i->displayName(), 'cat' => $i->category ?: '', 'rates' => $i->rates(), 'deposit' => (float) $i->deposit,
+                'serial' => $i->isSerial(), 'fleet' => $i->fleet(), 'units' => $i->units->map(fn ($x) => ['id' => $x->id, 'serial' => $x->serial])->values(),
+            ])->values(),
+            'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone']),
+            'terminals' => PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->orderBy('name')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(),
+            'registers' => collect([$register]),
+        ]);
+    }
+
+    /** المتاح والسعر لكل المعدات في فترة واحدة (شبكة نقطة التأجير) */
+    public function availability(Request $request): JsonResponse
+    {
+        $u = $this->guard($request);
+        $d = $request->validate(['from' => ['required', 'date'], 'to' => ['required', 'date']]);
+        $from = Rentals::at($d['from']);
+        $to = Rentals::at($d['to']);
+        if ($to->lte($from)) {
+            return response()->json(['error' => __('موعد الإرجاع بعد بداية الإيجار.')], 422);
+        }
+        $out = [];
+        foreach (RentalItem::where('establishment_id', $u->establishment_id)->where('is_active', true)->get() as $item) {
+            $av = Rentals::available($item, $from, $to);
+            try {
+                $q = Rentals::quote($item, $from, $to);
+            } catch (ValidationException) {
+                $q = null;
+            }
+            $out[$item->id] = ['available' => $av['count'], 'units' => $av['units']->pluck('id')->values(), 'amount' => $q['amount'] ?? null, 'breakdown' => $q['breakdown'] ?? null];
+        }
+
+        return response()->json(['hours' => Rentals::hours($from, $to), 'items' => $out]);
+    }
+
+    /** «تحصيل» في نقطة التأجير: يُحجز العقد بالعربون، ويُسلَّم في الحال بتحصيل التأمين إن اختار الموظف ذلك */
+    public function posCheckout(Request $request, CashRegister $register): RedirectResponse
+    {
+        $u = $this->guard($request);
+        abort_unless($u->canUseRegister($register) && $u->branchIds()->contains($register->branch_id), 403);
+        $pay = ['method' => ['required', Rule::in(array_keys(CashMovement::METHODS))],
+            'payment_terminal_id' => ['nullable', 'required_if:method,card', 'integer'],
+            'financial_account_id' => ['nullable', 'required_if:method,transfer', 'integer'],
+            'reference' => ['nullable', 'string', 'max:100', 'required_if:method,transfer']];
+        $data = $request->validate([
+            'party_id' => ['required', 'integer'],
+            'starts_at' => ['required', 'date'],
+            'ends_at' => ['required', 'date'],
+            'fulfilment' => ['required', Rule::in(array_keys(RentalContract::FULFILMENT))],
+            'delivery_address' => ['nullable', 'string', 'max:500'],
+            'delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:999999'],
+            'discount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'security_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'lines' => ['required', 'array', 'min:1', 'max:50'],
+            'lines.*.item_id' => ['required', 'integer'],
+            'lines.*.unit_id' => ['nullable', 'integer'],
+            'lines.*.quantity' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'lines.*.period' => ['nullable', Rule::in(['auto', ...array_keys(RentalItem::PERIODS)])],
+            'down_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'pickup_now' => ['nullable', 'boolean'],
+        ] + ((float) $request->input('down_amount') > 0 || $request->boolean('pickup_now') ? $pay : []));
+        $payment = ['cash_register_id' => $register->id] + collect($data)->only(['method', 'payment_terminal_id', 'financial_account_id', 'reference'])->all();
+        $data['branch_id'] = $register->branch_id;
+        if ((float) ($data['down_amount'] ?? 0) > 0) {
+            $data['down_payment'] = ['amount' => $data['down_amount']] + $payment;
+        }
+        $contract = DB::transaction(function () use ($data, $u, $payment, $request) {
+            $contract = $this->rentals->create($data, $u);
+            if ($request->boolean('pickup_now')) {
+                $this->rentals->pickup($contract, $payment, $u); // التأمين كاملًا بالطريقة نفسها
+            }
+
+            return $contract->fresh();
+        });
+
+        return redirect()->route('rentals.pos', ['register' => $register->id, 'done' => $contract->public_id])
+            ->with('status', $contract->status === 'active' ? __('صدر العقد :number وسُلّمت المعدات.', ['number' => $contract->number]) : __('حُجز العقد :number.', ['number' => $contract->number]))
+            ->with('rental_print', route('rentals.print', $contract));
     }
 
     /** السعر والمتاح لسطر في نافذة العقد */
