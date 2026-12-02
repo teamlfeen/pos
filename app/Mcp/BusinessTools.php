@@ -15,13 +15,19 @@ use App\Models\Product;
 use App\Models\Promotion;
 use App\Models\Role;
 use App\Reports\ReportContext;
+use App\Services\CategoryTree;
 use App\Services\Loyalty;
 use App\Services\Promotions;
+use App\Services\Reservations;
+use App\Support\Addons;
+use App\Support\CustomTheme;
 use App\Support\DateRange;
 use App\Support\SalesPolicy;
+use App\Wallet\CardDesign;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use RuntimeException;
 
@@ -70,6 +76,9 @@ trait BusinessTools
             'update_loyalty_settings' => ['customers.write', false, 'يعدّل إعدادات الولاء (المرسل فقط): enabled، وearn_rate 0–100، وpoint_value أكبر من 0 حتى 100، وmin_redeem، وmax_redeem_pct 1–100، وexpiry_months 0–120 (0 = لا تنتهي)، وbirthday_points. dry_run متاح.',
                 ['enabled' => ['type' => 'boolean'], 'earn_rate' => ['type' => 'number'], 'point_value' => ['type' => 'number'], 'min_redeem' => ['type' => 'integer'], 'max_redeem_pct' => ['type' => 'number'],
                     'expiry_months' => ['type' => 'integer'], 'birthday_points' => ['type' => 'integer'], 'dry_run' => $dry, 'summary' => $summary], []],
+            'get_loyalty_card_design' => ['customers.read', true, 'تصميم بطاقة العميل في Apple Wallet وGoogle Wallet وصفحتها العامة (TAS-2966): design بكل مفاتيحه، وoptions بالقيم المسموحة، وcolors الألوان الفعلية، وsettings_url. fields الحقول الظاهرة بترتيبها، وplaces مكان كل حقل، وlabels تسمياته {ar, en}.', [], []],
+            'update_loyalty_card_design' => ['customers.write', false, 'يعدّل تصميم بطاقة العميل (المرسل فقط يُدمج فوق الحالي) بالمفاتيح التي تعيدها get_loyalty_card_design: template، وbg وfg وlabel وtitle_color وbg2 بصيغة #rrggbb (الألوان المخصصة تعمل مع template=custom)، وbg_style، وstrip، وstrip_text، وlogo_place، وlogo_size، وbrand، وbrand_text، وfont، وfields (بالترتيب)، وplaces {field: place}، وlabels {field: {ar, en}}، وbarcode، وbarcode_text، وbarcode_custom، وcontacts {website, phone, whatsapp, email, instagram, x, tiktok, snapchat, address}، وtitle، وfooter. الصور (logo وstrip_image وbg_image) تُحذف فقط بـ null، والرفع من صفحة التصميم. يصل التعديل إلى البطاقات المضافة إلى المحافظ تلقائيًا. dry_run متاح.',
+                ['design' => ['type' => 'object'], 'dry_run' => $dry, 'summary' => $summary], ['design']],
             // الفروع والصناديق ونقطة البيع
             'list_branches' => ['branches.read', true, 'الفروع (الرمز والاسم والهاتف والعنوان والنوع والحالة) ومواقعها وصناديقها (الرمز والاسم ونوع الشاشة والطابعة والطباعة التلقائية والحالة).', [], []],
             'update_branch' => ['branches.write', false, 'يعدّل فرعًا (المرسل فقط): name، وphone، وmap_url، وaddress {city, district, street, building_number, additional_number, postal_code, short_address}. dry_run متاح.',
@@ -111,7 +120,7 @@ trait BusinessTools
     {
         $user = $this->grant->user;
 
-        return collect(ReportController::REPORTS)->filter(fn ($c) => $user->can(ReportController::permission($c)) && (! $c::addon() || \App\Support\Addons::on($user->establishment, $c::addon()))
+        return collect(ReportController::REPORTS)->filter(fn ($c) => $user->can(ReportController::permission($c)) && (! $c::addon() || Addons::on($user->establishment, $c::addon()))
             && (! $this->personalReport($c) || $this->grant->unlocked('customers')));
     }
 
@@ -153,7 +162,7 @@ trait BusinessTools
             }
         } elseif (! empty($a['category']) && isset($a['percent'])) {
             $cat = Category::where('establishment_id', $est)->where('public_id', $a['category'])->first() ?? throw new RuntimeException(__('التصنيف غير موجود.'));
-            $ids = \App\Services\CategoryTree::subtree($cat->id)->pluck('descendant_id')->all();
+            $ids = CategoryTree::subtree($cat->id)->pluck('descendant_id')->all();
             $round = (float) ($a['round'] ?? 0);
             foreach (Product::where('establishment_id', $est)->whereIn('category_id', $ids)->where('has_variants', false)->get(['id', 'price']) as $p) {
                 $new = (float) $p->price * (1 + (float) $a['percent'] / 100);
@@ -195,7 +204,7 @@ trait BusinessTools
         $rows = $q->orderBy('p.name')->orderBy('l.name')->offset(($page - 1) * 100)->limit(100)->get();
         $reserved = [];
         foreach ($rows->groupBy('location_id') as $loc => $group) {
-            $reserved[$loc] = \App\Services\Reservations::available((int) $loc, $group->pluck('product_id')->all());
+            $reserved[$loc] = Reservations::available((int) $loc, $group->pluck('product_id')->all());
         }
 
         return ['page' => $page, 'total' => $total, 'stock' => $rows->map(fn ($r) => ['product' => $r->product, 'name' => $r->name, 'sku' => $r->sku, 'location' => $r->location, 'location_name' => $r->location_name, 'branch' => $r->branch,
@@ -392,6 +401,60 @@ trait BusinessTools
         return $this->estChange('update_loyalty_settings', $after, $a, __('إعدادات برنامج الولاء'), fn () => $this->getLoyaltySettings());
     }
 
+    private function getLoyaltyCardDesign(): array
+    {
+        $est = $this->grant->establishment;
+        $d = CardDesign::for($est);
+
+        return [
+            'design' => $d,
+            'colors' => CardDesign::colors($est, $d),
+            'options' => [
+                'template' => array_keys(CardDesign::TEMPLATES), 'bg_style' => array_keys(CardDesign::BACKGROUNDS), 'strip' => array_keys(CardDesign::STRIPS),
+                'logo_place' => array_keys(CardDesign::LOGO_PLACES), 'logo_size' => array_keys(CardDesign::LOGO_SIZES), 'font' => array_keys(CustomTheme::FONTS),
+                'fields' => array_keys(CardDesign::FIELDS), 'places' => array_keys(CardDesign::PLACES), 'place_limits' => CardDesign::PLACE_LIMITS,
+                'barcode' => array_keys(CardDesign::BARCODES), 'barcode_text' => array_keys(CardDesign::BARCODE_TEXTS), 'contacts' => array_keys(CardDesign::CONTACTS),
+            ],
+            'settings_url' => route('loyalty.card'),
+        ];
+    }
+
+    private function updateLoyaltyCardDesign(array $a): array
+    {
+        $in = (array) ($a['design'] ?? []);
+        $in || throw new RuntimeException(__('لا يوجد ما يُعدَّل.'));
+        $hex = ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'];
+        $keys = fn (array $list) => Rule::in(array_keys($list));
+        $this->validate($in, [
+            'template' => ['sometimes', $keys(CardDesign::TEMPLATES)], 'bg' => $hex, 'fg' => $hex, 'label' => $hex, 'title_color' => $hex, 'bg2' => $hex,
+            'bg_style' => ['sometimes', $keys(CardDesign::BACKGROUNDS)], 'strip' => ['sometimes', $keys(CardDesign::STRIPS)], 'strip_text' => ['nullable', 'string', 'max:40'],
+            'logo_place' => ['sometimes', $keys(CardDesign::LOGO_PLACES)], 'logo_size' => ['sometimes', $keys(CardDesign::LOGO_SIZES)], 'brand' => ['sometimes', 'boolean'],
+            'brand_text' => ['nullable', 'string', 'max:40'], 'font' => ['sometimes', $keys(CustomTheme::FONTS)],
+            'fields' => ['sometimes', 'array'], 'fields.*' => [$keys(CardDesign::FIELDS)], 'places' => ['sometimes', 'array'], 'places.*' => [$keys(CardDesign::PLACES)],
+            'labels' => ['sometimes', 'array'], 'labels.*.ar' => ['nullable', 'string', 'max:24'], 'labels.*.en' => ['nullable', 'string', 'max:24'],
+            'barcode' => ['sometimes', $keys(CardDesign::BARCODES)], 'barcode_text' => ['sometimes', $keys(CardDesign::BARCODE_TEXTS)], 'barcode_custom' => ['nullable', 'string', 'max:40'],
+            'contacts' => ['sometimes', 'array'], 'contacts.email' => ['nullable', 'email'], 'title' => ['nullable', 'string', 'max:40'], 'footer' => ['nullable', 'string', 'max:160'],
+        ]);
+        foreach (['logo', 'strip_image', 'bg_image'] as $k) {
+            if (($in[$k] ?? null) !== null) {
+                throw new RuntimeException(__('الصور تُرفع من صفحة التصميم، ومن هنا تُحذف فقط بالقيمة null.'));
+            }
+        }
+        $cur = CardDesign::for($this->grant->establishment);
+        // المصفوفات الفرعية تُدمج مفتاحًا مفتاحًا، والقوائم (fields) تُستبدل
+        foreach (['places', 'labels', 'contacts'] as $k) {
+            if (isset($in[$k]) && is_array($in[$k])) {
+                $in[$k] = array_replace($cur[$k], $in[$k]);
+            }
+        }
+        $design = CardDesign::normalize(array_replace($cur, $in));
+        if ($design['template'] === 'custom' && ! $design['bg']) {
+            throw new RuntimeException(__('القالب المخصص يحتاج لون الخلفية bg.'));
+        }
+
+        return $this->estChange('update_loyalty_card_design', ['settings.loyalty.card' => $design], $a, __('تصميم بطاقة العميل'), fn () => $this->getLoyaltyCardDesign());
+    }
+
     // ───────────── الفروع والصناديق ونقطة البيع ─────────────
 
     private function listBranches(): array
@@ -535,7 +598,7 @@ trait BusinessTools
 
         return ['name' => $e->name, 'name_en' => $e->name_en, 'brand_name' => $e->brand_name, 'brand_name_en' => $e->brand_name_en, 'address' => $e->address, 'currency' => $e->currency,
             'vat_rate' => (float) $e->vat_rate, 'prices_include_vat' => (bool) $e->prices_include_vat, 'vat_number' => $e->vat_number, 'cr_number' => $e->cr_number, 'business_mode' => $e->business_mode,
-            'logo' => ($e->settings['invoice']['logo'] ?? null) ? \Illuminate\Support\Facades\Storage::disk('public')->url($e->settings['invoice']['logo']) : null];
+            'logo' => ($e->settings['invoice']['logo'] ?? null) ? Storage::disk('public')->url($e->settings['invoice']['logo']) : null];
     }
 
     private function updateBusinessSettings(array $a): array

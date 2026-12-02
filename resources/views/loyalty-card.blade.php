@@ -2,15 +2,21 @@
     $D = \App\Wallet\CardDesign::class;
     $tpl = old('template', $design['template']);
     $fields = old('fields', $design['fields']);
+    // ترتيب القائمة: الظاهر بترتيبه ثم المخفي
+    $order = old('order', array_values(array_unique([...$design['fields'], ...array_keys($D::FIELDS)])));
+    $places = old('places', $design['places']);
+    $labels = old('labels', $design['labels']);
+    $contacts = old('contacts', $design['contacts']);
     $custom = [
         'bg' => old('bg', $design['bg'] ?? $colors['bg']),
         'fg' => old('fg', $design['fg'] ?? $colors['fg']),
         'label' => old('label', $design['label'] ?? $colors['label']),
     ];
-    $strip = old('strip', $design['strip']);
+    $val = fn (string $k) => old($k, $design[$k]);
     $money = fn ($v) => number_format((float) $v, 2);
-    $qr = \App\Support\Barcode::qrSvg($sample['code'], 96);
-    $dir = \App\Support\Locales::dir();
+    $locale = app()->getLocale();
+    $jsText = ['title' => __('بطاقة العميل'), 'back' => __('خلف البطاقة'), 'show' => __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.')];
+    $radio = fn (string $name, string $value, string $text, $current, bool $required = false) => '<label class="chip cursor-pointer"><input type="radio" name="'.$name.'" value="'.e($value).'" class="sr-only"'.($current === $value ? ' checked' : '').($required ? ' required' : '').'>'.e($text).'</label>';
 @endphp
 <x-layouts.app :title="__('تصميم بطاقة العميل')">
     <x-slot:subtitle>{{ __('شكل بطاقة العميل في Apple Wallet وGoogle Wallet وفي صفحتها العامة. التصميم الجديد يصل إلى البطاقات المضافة إلى المحافظ تلقائيًا.') }}</x-slot:subtitle>
@@ -24,10 +30,13 @@
 
     <form method="POST" action="{{ route('loyalty.card.update') }}" enctype="multipart/form-data" id="cardForm" class="grid items-start gap-6 lg:grid-cols-5">
         @csrf @method('PUT')
-        <div class="space-y-6 lg:col-span-3">
-            {{-- القوالب الجاهزة --}}
+        <div class="min-w-0 space-y-6 lg:col-span-3">
+            {{-- القوالب الجاهزة ثم الألوان بحرية --}}
             <section class="card space-y-3">
-                <div class="font-bold">{{ __('القالب') }}</div>
+                <div>
+                    <div class="font-bold">{{ __('القالب والألوان') }}</div>
+                    <p class="text-xs text-slate-500">{{ __('ابدأ بقالب جاهز ثم عدّل أي لون، فتتحول البطاقة إلى ألوانك.') }}</p>
+                </div>
                 <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     @foreach ($D::TEMPLATES as $key => $t)
                         @php $p = $palettes[$key] ?? $custom; @endphp
@@ -43,20 +52,44 @@
                         </label>
                     @endforeach
                 </div>
-                <div id="customColors" @class(['grid gap-3 border-t border-slate-200 pt-3 sm:grid-cols-3 dark:border-slate-800', 'hidden' => $tpl !== 'custom'])>
+                <div class="grid gap-3 border-t border-slate-200 pt-3 sm:grid-cols-2 dark:border-slate-800">
                     @foreach (['bg' => __('لون الخلفية'), 'fg' => __('لون النص'), 'label' => __('لون التسميات')] as $k => $l)
                         <label class="flex items-center gap-2 text-sm">
-                            <input type="color" name="{{ $k }}" value="{{ $custom[$k] }}" class="h-9 w-12 shrink-0 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-950">
+                            <input type="color" name="{{ $k }}" value="{{ $custom[$k] }}" data-color class="h-9 w-12 shrink-0 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-950">
                             <span class="font-medium">{{ $l }}</span>
                         </label>
                     @endforeach
-                    <p id="contrastWarn" class="hidden text-xs text-amber-700 sm:col-span-3 dark:text-amber-300">{{ __('بعض الألوان غير مقروءة على الخلفية، فسيُستخدم بدلها لون تلقائي.') }}</p>
+                    <div class="flex items-center gap-2 text-sm">
+                        <input type="color" name="title_color" value="{{ $val('title_color') ?? $custom['fg'] }}" @disabled(! $val('title_color')) class="h-9 w-12 shrink-0 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-950" aria-label="{{ __('لون العنوان') }}">
+                        <label class="inline-flex items-center gap-2 font-medium"><input type="checkbox" id="titleColorOn" @checked($val('title_color'))> {{ __('لون خاص للعنوان') }}</label>
+                    </div>
+                    <p id="contrastWarn" class="hidden text-xs text-amber-700 sm:col-span-2 dark:text-amber-300">{{ __('بعض الألوان غير مقروءة على الخلفية، فسيُستخدم بدلها لون تلقائي.') }}</p>
                 </div>
             </section>
 
-            {{-- الشعار والشريط --}}
+            {{-- الخلفية --}}
+            <section class="card space-y-3">
+                <div class="font-bold">{{ __('الخلفية') }}</div>
+                <div class="flex flex-wrap gap-2">
+                    @foreach ($D::BACKGROUNDS as $k => $l){!! $radio('bg_style', $k, __($l), $val('bg_style')) !!}@endforeach
+                </div>
+                <label data-when-bg="gradient" class="flex items-center gap-2 text-sm">
+                    <input type="color" name="bg2" value="{{ $val('bg2') ?? \App\Support\CustomTheme::mix($custom['bg'], '#000000', 0.35) }}" class="h-9 w-12 shrink-0 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-950">
+                    <span class="font-medium">{{ __('اللون الثاني للتدرج') }}</span>
+                </label>
+                <div data-when-bg="image">
+                    <input type="file" id="bg_file" name="bg_file" accept="image/png,image/jpeg,image/webp" class="input" aria-label="{{ __('صورة الخلفية') }}">
+                    <p class="mt-1 text-xs text-slate-500">{{ __('صورة بنسبة البطاقة (مثل 1012×638)، وتُقص من الوسط، وتُغطّى بطبقة من لون الخلفية لتبقى الكتابة مقروءة.') }}</p>
+                    @if ($design['bg_image'])
+                        <label class="mt-2 inline-flex items-center gap-2 text-sm"><input type="checkbox" name="remove_bg" value="1"> {{ __('حذف صورة الخلفية') }}</label>
+                    @endif
+                </div>
+                <p class="text-xs text-slate-500">{{ __('تطبيقا المحفظة يقبلان لون خلفية واحدًا، فيظهر فيهما اللون الأول، والتدرج في الشريط. أما الصورة فتظهر كاملة في الصفحة العامة، ولإظهارها في المحفظة ارفعها صورةً للشريط.') }}</p>
+            </section>
+
+            {{-- الشعار والعلامة والخط --}}
             <section class="card space-y-4">
-                <div class="font-bold">{{ __('الشعار والشريط') }}</div>
+                <div class="font-bold">{{ __('الشعار والعلامة') }}</div>
                 <div>
                     <label class="label" for="logo_file">{{ __('شعار البطاقة') }}</label>
                     <input type="file" id="logo_file" name="logo_file" accept="image/png,image/jpeg,image/webp" class="input">
@@ -65,29 +98,90 @@
                         <label class="mt-2 inline-flex items-center gap-2 text-sm"><input type="checkbox" name="remove_logo" value="1"> {{ __('حذف الشعار الخاص والرجوع إلى شعار المنشأة') }}</label>
                     @endif
                 </div>
-                <div>
-                    <div class="label">{{ __('الشريط') }}</div>
-                    <div class="flex flex-wrap gap-2">
-                        @foreach ($D::STRIPS as $k => $l)
-                            <label class="cursor-pointer"><input type="radio" name="strip" value="{{ $k }}" required class="peer sr-only" @checked($strip === $k)><span class="chip peer-checked:border-brand-600 peer-checked:bg-brand-600 peer-checked:font-semibold peer-checked:text-on-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand-100">{{ __($l) }}</span></label>
-                        @endforeach
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <div class="label">{{ __('مكان الشعار') }}</div>
+                        <div class="flex flex-wrap gap-2">@foreach ($D::LOGO_PLACES as $k => $l){!! $radio('logo_place', $k, __($l), $val('logo_place')) !!}@endforeach</div>
                     </div>
-                    <div id="stripUpload" @class(['mt-3', 'hidden' => $strip !== 'image'])>
-                        <input type="file" id="strip_file" name="strip_file" accept="image/png,image/jpeg,image/webp" class="input" aria-label="{{ __('صورة الشريط') }}">
-                        <p class="mt-1 text-xs text-slate-500">{{ __('صورة عريضة بنسبة 375×144 تقريبًا (مثل 1125×432)، وتُقص من الوسط.') }}</p>
+                    <div>
+                        <div class="label">{{ __('حجم الشعار') }}</div>
+                        <div class="flex flex-wrap gap-2">@foreach ($D::LOGO_SIZES as $k => $l){!! $radio('logo_size', $k, __($l), $val('logo_size')) !!}@endforeach</div>
+                    </div>
+                </div>
+                <p class="-mt-2 text-xs text-slate-500">{{ __('مكان الشعار وحجمه للصفحة العامة؛ فتطبيقا المحفظة يضعان الشعار في مكانه الثابت.') }}</p>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <input type="hidden" name="brand" value="0">
+                        <label class="label inline-flex items-center gap-2"><input type="checkbox" name="brand" value="1" @checked($val('brand'))> {{ __('إظهار اسم العلامة') }}</label>
+                        <input type="text" name="brand_text" value="{{ $val('brand_text') }}" maxlength="40" dir="auto" class="input" placeholder="{{ $store }}" aria-label="{{ __('اسم العلامة') }}">
+                    </div>
+                    <div>
+                        <label class="label" for="font">{{ __('الخط') }}</label>
+                        <select id="font" name="font" class="input">
+                            @foreach (\App\Support\CustomTheme::FONTS as $k => [$n])<option value="{{ $k }}" @selected($val('font') === $k)>{{ __($n) }}</option>@endforeach
+                        </select>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('للصفحة العامة؛ وخط المحفظة يحدده الجوال.') }}</p>
                     </div>
                 </div>
             </section>
 
-            {{-- الحقول الظاهرة --}}
+            {{-- الشريط --}}
             <section class="card space-y-3">
-                <div class="font-bold">{{ __('الحقول الظاهرة') }}</div>
-                <div class="flex flex-wrap gap-2">
-                    @foreach ($D::FIELDS as $k => $l)
-                        <label class="cursor-pointer"><input type="checkbox" name="fields[]" value="{{ $k }}" class="peer sr-only" @checked(in_array($k, $fields, true))><span class="chip peer-checked:border-brand-600 peer-checked:bg-brand-600 peer-checked:font-semibold peer-checked:text-on-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand-100">{{ __($l) }}</span></label>
-                    @endforeach
+                <div class="font-bold">{{ __('الشريط') }}</div>
+                <div class="flex flex-wrap gap-2">@foreach ($D::STRIPS as $k => $l){!! $radio('strip', $k, __($l), $val('strip'), true) !!}@endforeach</div>
+                <div id="stripUpload" @class(['hidden' => $val('strip') !== 'image'])>
+                    <input type="file" id="strip_file" name="strip_file" accept="image/png,image/jpeg,image/webp" class="input" aria-label="{{ __('صورة الشريط') }}">
+                    <p class="mt-1 text-xs text-slate-500">{{ __('صورة عريضة بنسبة 375×144 تقريبًا (مثل 1125×432)، وتُقص من الوسط.') }}</p>
                 </div>
-                <p class="text-xs text-slate-500">{{ __('رمز QR يظهر دائمًا. في Apple Wallet تظهر النقاط بخط كبير، ثم أربعة حقول على الأكثر بهذا الترتيب. والرصيد هو المستحق للعميل لدى المتجر.') }}</p>
+                <div>
+                    <label class="label" for="strip_text">{{ __('النص على الشريط') }}</label>
+                    <input type="text" id="strip_text" name="strip_text" value="{{ $val('strip_text') }}" maxlength="40" dir="auto" class="input" placeholder="{{ __('مثال: نقاطك في نادي القهوة') }}">
+                    <p class="mt-1 text-xs text-slate-500">{{ __('يظهر على الشريط فوق الحقل الرئيسي بدل تسميته، أو وحده بخط كبير إن لم يكن هناك حقل رئيسي.') }}</p>
+                </div>
+            </section>
+
+            {{-- الحقول: الظهور والترتيب والمكان والتسمية --}}
+            <section class="card space-y-3">
+                <div>
+                    <div class="font-bold">{{ __('الحقول') }}</div>
+                    <p class="text-xs text-slate-500">{{ __('اختر الحقول الظاهرة ورتّبها بالسهمين، وحدد مكان كل حقل وتسميته. في Apple Wallet: حقلان في الرأس، وحقل رئيسي واحد، وأربعة حقول ثانوية، والزائد ينتقل إلى المكان التالي.') }}</p>
+                </div>
+                <ol id="fieldRows" class="divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                    @foreach ($order as $k)
+                        @continue(! isset($D::FIELDS[$k]))
+                        <li class="grid items-center gap-2 p-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]" data-row="{{ $k }}">
+                            <input type="hidden" name="order[]" value="{{ $k }}">
+                            <label class="flex min-w-0 items-center gap-2 text-sm font-medium">
+                                <input type="checkbox" name="fields[]" value="{{ $k }}" @checked(in_array($k, $fields, true))>
+                                <span class="truncate">{{ __($D::FIELDS[$k]) }}</span>
+                            </label>
+                            <div class="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-[minmax(9.5rem,1.3fr)_1fr_1fr]">
+                                <select name="places[{{ $k }}]" class="input col-span-2 !py-1 text-sm sm:col-span-1" aria-label="{{ __('مكان الحقل') }}">
+                                    @foreach ($D::PLACES as $pk => $pl)<option value="{{ $pk }}" @selected(($places[$k] ?? 'secondary') === $pk)>{{ __($pl) }}</option>@endforeach
+                                </select>
+                                <input type="text" name="labels[{{ $k }}][ar]" value="{{ $labels[$k]['ar'] ?? '' }}" maxlength="24" dir="rtl" class="input !py-1 text-sm" placeholder="{{ $D::FIELD_LABELS[$k] }}" aria-label="{{ __('التسمية بالعربية') }}">
+                                <input type="text" name="labels[{{ $k }}][en]" value="{{ $labels[$k]['en'] ?? '' }}" maxlength="24" dir="ltr" style="direction: ltr" class="input !py-1 text-sm" placeholder="{{ __($D::FIELD_LABELS[$k], [], 'en') }}" aria-label="{{ __('التسمية بالإنجليزية') }}">
+                            </div>
+                            <div class="flex gap-1">
+                                <button type="button" class="btn btn-ghost !px-2 !py-1" data-move="-1" aria-label="{{ __('أعلى') }}" title="{{ __('أعلى') }}">↑</button>
+                                <button type="button" class="btn btn-ghost !px-2 !py-1" data-move="1" aria-label="{{ __('أسفل') }}" title="{{ __('أسفل') }}">↓</button>
+                            </div>
+                        </li>
+                    @endforeach
+                </ol>
+                <p class="text-xs text-slate-500">{{ __('الرصيد هو المستحق للعميل لدى المتجر. والتسمية الفارغة تعني التسمية الافتراضية.') }}</p>
+            </section>
+
+            {{-- الرمز --}}
+            <section class="card space-y-3">
+                <div class="font-bold">{{ __('الرمز') }}</div>
+                <div class="flex flex-wrap gap-2">@foreach ($D::BARCODES as $k => $l){!! $radio('barcode', $k, __($l), $val('barcode')) !!}@endforeach</div>
+                <div data-when-code>
+                    <div class="label">{{ __('النص تحت الرمز') }}</div>
+                    <div class="flex flex-wrap gap-2">@foreach ($D::BARCODE_TEXTS as $k => $l){!! $radio('barcode_text', $k, __($l), $val('barcode_text')) !!}@endforeach</div>
+                    <input type="text" name="barcode_custom" value="{{ $val('barcode_custom') }}" maxlength="40" dir="auto" data-when-custom class="input mt-2" placeholder="{{ __('مثال: امسح لتجمع النقاط') }}" aria-label="{{ __('النص تحت الرمز') }}">
+                </div>
+                <p class="text-xs text-slate-500">{{ __('بلا رمز لا يستطيع الكاشير مسح البطاقة، فيبحث عن العميل برقمه أو جواله.') }}</p>
             </section>
 
             {{-- النصوص --}}
@@ -104,109 +198,66 @@
                 </div>
             </section>
 
+            {{-- التواصل على ظهر البطاقة --}}
+            <section class="card space-y-3">
+                <div>
+                    <div class="font-bold">{{ __('التواصل') }}</div>
+                    <p class="text-xs text-slate-500">{{ __('روابط وأرقام تظهر خلف البطاقة في Apple Wallet، وروابط في Google Wallet، وأسفل الصفحة العامة.') }}</p>
+                </div>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    @foreach ($D::CONTACTS as $k => [$l, $type])
+                        <div @class(['sm:col-span-2' => $k === 'address'])>
+                            <label class="label" for="ct_{{ $k }}">{{ __($l) }}</label>
+                            <input id="ct_{{ $k }}" name="contacts[{{ $k }}]" value="{{ $contacts[$k] ?? '' }}" @class(['input', 'text-start' => $type !== 'text']) dir="{{ $k === 'address' ? 'auto' : 'ltr' }}"
+                                type="{{ ['url' => 'text', 'tel' => 'tel', 'email' => 'email'][$type] ?? 'text' }}" maxlength="{{ $k === 'address' ? 160 : 120 }}"
+                                placeholder="{{ ['website' => 'example.com', 'phone' => '+9665XXXXXXXX', 'whatsapp' => '+9665XXXXXXXX', 'email' => 'hello@example.com', 'address' => __('الرياض، حي العليا'), 'instagram' => '@store', 'x' => '@store', 'tiktok' => '@store', 'snapchat' => 'store'][$k] }}">
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+
             <div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ التصميم') }}</button></div>
         </div>
 
-        {{-- المعاينة الحية --}}
-        <aside class="space-y-5 lg:sticky lg:top-4 lg:col-span-2" id="cardPreview" style="--c-bg: {{ $colors['bg'] }}; --c-fg: {{ $colors['fg'] }}; --c-label: {{ $colors['label'] }}">
+        {{-- المعاينة الحية: يبنيها السكربت من النموذج بالقواعد نفسها التي تبني بها الخادم البطاقة --}}
+        <aside class="min-w-0 space-y-4 lg:sticky lg:top-4 lg:col-span-2" id="cardPreview">
             <div class="flex gap-1 rounded-full bg-slate-100 p-1 text-sm dark:bg-slate-800" role="tablist">
                 @foreach (['apple' => 'Apple Wallet', 'google' => 'Google Wallet', 'page' => __('الصفحة العامة')] as $k => $l)
                     <button type="button" data-pv-tab="{{ $k }}" @class(['flex-1 rounded-full px-3 py-1.5 font-medium', 'bg-white shadow-sm dark:bg-slate-950' => $loop->first])>{{ $l }}</button>
                 @endforeach
             </div>
-
-            {{-- Apple Wallet: الشعار يسار الرأس والعنوان واسم المتجر يمينه، ثم الشريط وعليه النقاط، ثم الحقول، ثم الرمز --}}
-            <div data-pv="apple" class="mx-auto w-full max-w-[340px] overflow-hidden rounded-2xl shadow-xl ring-1 ring-black/10" style="background: var(--c-bg); color: var(--c-fg)" dir="ltr">
-                <div class="flex items-center justify-between gap-3 px-3 py-2.5">
-                    <span class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg" data-logo-box>
-                        <img data-logo src="{{ $logo }}" alt="" @class(['max-h-8 max-w-8 object-contain', 'hidden' => ! $logo])>
-                    </span>
-                    <span class="min-w-0 text-right" dir="auto">
-                        <span class="block truncate text-[10px] font-semibold uppercase" style="color: var(--c-label)" data-t="title" dir="auto"></span>
-                        <span class="block truncate text-sm">{{ $store }}</span>
-                    </span>
-                </div>
-                <div class="relative aspect-[375/144] w-full" data-strip>
-                    <div class="absolute inset-x-3 bottom-2 text-start" dir="{{ $dir }}" data-primary>
-                        <div class="text-[10px] font-semibold" style="color: var(--c-label)" data-primary-label></div>
-                        <div class="text-3xl font-light tabular-nums" data-primary-value></div>
-                    </div>
-                </div>
-                <div class="grid grid-cols-2 gap-x-3 gap-y-2 px-3 py-3 text-start" dir="{{ $dir }}" data-apple-rest>
-                    <div data-af="name"><div class="text-[10px] font-semibold" style="color: var(--c-label)">{{ __('العميل') }}</div><div class="truncate text-sm">{{ $sample['name'] }}</div></div>
-                    <div data-af="tier"><div class="text-[10px] font-semibold" style="color: var(--c-label)">{{ __('المستوى') }}</div><div class="truncate text-sm">{{ $sample['tier'] }}</div></div>
-                    <div data-af="value"><div class="text-[10px] font-semibold" style="color: var(--c-label)">{{ __('قيمة النقاط') }}</div><div class="text-sm tabular-nums" dir="ltr">SAR {{ $money($sample['value']) }}</div></div>
-                    <div data-af="balance"><div class="text-[10px] font-semibold" style="color: var(--c-label)">{{ __('رصيدك') }}</div><div class="text-sm tabular-nums" dir="ltr">SAR {{ $money($sample['balance']) }}</div></div>
-                    <div data-af="code"><div class="text-[10px] font-semibold" style="color: var(--c-label)">{{ __('رقم العميل') }}</div><div class="truncate font-mono text-sm">{{ $sample['code'] }}</div></div>
-                </div>
-                <div class="flex justify-center pb-4"><div class="rounded-lg bg-white p-2 text-center text-[10px] text-slate-700">{!! $qr !!}<div class="mt-0.5 font-mono">{{ $sample['code'] }}</div></div></div>
-            </div>
-
-            {{-- Google Wallet: الشعار والمتجر، ثم العنوان، ثم صفوف الحقول، ثم الرمز، والشريط صورة عريضة أسفلها --}}
-            <div data-pv="google" class="mx-auto hidden w-full max-w-[340px] overflow-hidden rounded-3xl shadow-xl ring-1 ring-black/10" style="background: var(--c-bg); color: var(--c-fg)">
-                <div class="flex items-center gap-2 px-4 pt-4">
-                    <span class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-white"><img data-logo src="{{ $logo }}" alt="" @class(['max-h-7 max-w-7 object-contain', 'hidden' => ! $logo])></span>
-                    <span class="truncate text-sm">{{ $store }}</span>
-                </div>
-                <div class="px-4 pb-2 pt-3 text-xl font-medium" data-t="title" dir="auto"></div>
-                <div class="grid grid-cols-2 gap-3 px-4 py-2 text-sm">
-                    <div data-gf="points"><div class="text-xs opacity-80">{{ __('النقاط') }}</div><div class="text-lg tabular-nums">{{ number_format($sample['points']) }}</div></div>
-                    <div data-gf="value"><div class="text-xs opacity-80">{{ __('قيمة النقاط') }}</div><div class="text-lg tabular-nums" dir="ltr">SAR {{ $money($sample['value']) }}</div></div>
-                    <div data-gf="name"><div class="text-xs opacity-80">{{ __('العميل') }}</div><div class="truncate">{{ $sample['name'] }}</div></div>
-                    <div data-gf="code"><div class="text-xs opacity-80">{{ __('رقم العميل') }}</div><div class="font-mono">{{ $sample['code'] }}</div></div>
-                    <div data-gf="tier"><div class="text-xs opacity-80">{{ __('المستوى') }}</div><div class="truncate">{{ $sample['tier'] }}</div></div>
-                    <div data-gf="balance"><div class="text-xs opacity-80">{{ __('رصيدك') }}</div><div class="tabular-nums">{{ $money($sample['balance']) }} {{ __('ر.س') }}</div></div>
-                </div>
-                <div class="flex justify-center py-3"><div class="rounded-xl bg-white p-2">{!! $qr !!}</div></div>
-                <div class="px-4 pb-3 text-xs opacity-90" data-t="footer" dir="auto"></div>
-                <div class="aspect-[1032/336] w-full" data-strip></div>
-            </div>
-
-            {{-- الصفحة العامة /w/{serial} --}}
-            <div data-pv="page" class="mx-auto hidden w-full max-w-[340px] space-y-3 rounded-2xl bg-slate-100 p-4 dark:bg-slate-950">
-                <div class="text-center text-sm font-semibold">{{ $store }}</div>
-                <div class="relative aspect-[1.586] overflow-hidden rounded-2xl p-5 shadow-xl" style="background: var(--c-bg); color: var(--c-fg)">
-                    <div class="pointer-events-none absolute inset-0 opacity-40" data-strip></div>
-                    <div class="relative flex items-start justify-between gap-2">
-                        <div class="text-lg font-bold" data-t="title" dir="auto"></div>
-                        <img data-logo src="{{ $logo }}" alt="" @class(['max-h-8 max-w-16 object-contain', 'hidden' => ! $logo])>
-                    </div>
-                    <div class="relative mt-1 truncate text-sm opacity-80" data-pf="name">{{ $sample['name'] }}</div>
-                    <div class="absolute inset-x-5 bottom-5">
-                        <div data-pf="points">
-                            <div class="text-xs" style="color: var(--c-label)">{{ __('رصيد النقاط') }}</div>
-                            <div class="flex items-baseline justify-between gap-2">
-                                <div class="text-4xl font-bold tabular-nums" dir="ltr">{{ number_format($sample['points']) }}</div>
-                                <div class="text-sm tabular-nums opacity-80" dir="ltr" data-pf="value">≈ {{ $money($sample['value']) }} <span class="text-xs opacity-60">SAR</span></div>
-                            </div>
-                        </div>
-                        <div class="mt-2 flex items-center justify-between gap-2 text-sm">
-                            <span class="font-mono tracking-widest" dir="ltr" data-pf="code">{{ $sample['code'] }}</span>
-                            <span data-pf="tier" class="rounded-full border border-current px-2 py-0.5 text-xs">{{ $sample['tier'] }}</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="card !p-3 text-center text-sm" data-pf="balance">{{ __('رصيدك') }}: <b class="tabular-nums">{{ $money($sample['balance']) }}</b> {{ __('ر.س') }}</div>
-                <p class="text-center text-xs text-slate-500" data-t="footer" dir="auto"></p>
-            </div>
+            <div data-pv="apple"></div>
+            <div data-pv="google" class="hidden"></div>
+            <div data-pv="page" class="hidden"></div>
             <p class="text-center text-xs text-slate-500">{!! __('معاينة تقريبية ببيانات :name. الشكل النهائي يحدده تطبيق المحفظة في الجوال.', ['name' => '<bdi>'.e($sample['name']).'</bdi>']) !!}</p>
         </aside>
     </form>
 
+    <template id="qrSample">{!! \App\Support\Barcode::qrSvg($sample['code'], 96) !!}</template>
+    <template id="barSample">{!! \App\Support\Barcode::code128Svg($sample['code'], 44) !!}</template>
+
     <script>
         (() => {
             const form = document.getElementById('cardForm'), pv = document.getElementById('cardPreview');
-            const palettes = @json($palettes), defaultTitle = @json(__('بطاقة العميل'));
-            const labels = {points: @json(__('النقاط')), code: @json(__('رقم العميل'))};
+            const palettes = @json($palettes), store = @json($store), locale = @json($locale), dir = @json(\App\Support\Locales::dir());
+            const T = @json($jsText);
+            const defaults = @json(collect($D::FIELD_LABELS)->map(fn ($l) => __($l)));
+            const contactLabels = @json(collect($D::CONTACTS)->map(fn ($c) => __($c[0])));
+            const limits = @json($D::PLACE_LIMITS);
+            const fonts = @json(collect(\App\Support\CustomTheme::FONTS)->map(fn ($f) => $f[1]));
             const sample = @json($sample);
-            const storeLogo = @json($storeLogo);
-            let logo = @json($logo), stripImage = @json($stripImage);
+            const storeLogo = @json($storeLogo), savedLogo = @json($logo);
+            let logo = savedLogo, stripImage = @json($stripImage), bgImage = @json($bgImage);
+            const qr = document.getElementById('qrSample').innerHTML, bar = document.getElementById('barSample').innerHTML;
             const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
             const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
             const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t).toString(16).padStart(2, '0')).join('');
             const rgba = (h, a) => `rgba(${[1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)).join(',')},${a})`;
+            const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
             const el = n => form.elements.namedItem(n);
             const val = n => form.querySelector(`[name="${n}"]:checked`)?.value;
+            const text = n => (form.querySelector(`[name="${n}"]`)?.value || '').trim();
+            const money = v => Number(v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
             // ألوان القالب، والمخصص بنفس قاعدة الخادم (CardDesign::colors)
             function colors() {
@@ -215,47 +266,116 @@
                 const bg = el('bg').value, best = contrast('#ffffff', bg) >= contrast('#09090b', bg) ? '#ffffff' : '#09090b';
                 const fg = contrast(el('fg').value, bg) >= 4.5 ? el('fg').value : best;
                 const label = contrast(el('label').value, bg) >= 3 ? el('label').value : mix(fg, bg, .35);
-                document.getElementById('contrastWarn').classList.toggle('hidden', fg === el('fg').value && label === el('label').value);
                 return {bg, fg, label};
             }
 
+            // الحقول بأماكنها كما في CardDesign::entries: الظاهر بالترتيب، والزائد عن حد المكان ينتقل إلى التالي
+            function entries() {
+                const out = {header: [], primary: [], secondary: [], back: []};
+                const values = {points: sample.points, value: sample.value, tier: sample.tier, balance: sample.balance, name: sample.name, code: sample.code};
+                const types = {points: 'int', value: 'money', balance: 'money', tier: 'text', name: 'text', code: 'text'};
+                form.querySelectorAll('[data-row]').forEach(r => {
+                    const f = r.dataset.row;
+                    if (!r.querySelector('[name="fields[]"]').checked || values[f] == null) return;
+                    let place = r.querySelector(`[name="places[${f}]"]`).value;
+                    while (limits[place] !== undefined && out[place].length >= limits[place]) place = place === 'secondary' ? 'back' : 'secondary';
+                    const own = text(`labels[${f}][${locale === 'en' ? 'en' : 'ar'}]`);
+                    out[place].push({field: f, label: own || defaults[f], value: values[f], type: types[f]});
+                });
+                return out;
+            }
+            const shown = x => x.type === 'int' ? Number(x.value).toLocaleString('en') : x.type === 'money' ? `SAR ${money(x.value)}` : x.value;
+
+            function contacts() {
+                return Object.keys(contactLabels).map(k => ({k, label: contactLabels[k], v: text(`contacts[${k}]`)})).filter(c => c.v);
+            }
+
+            function code(size) {
+                const kind = val('barcode'), t = val('barcode_text');
+                if (kind === 'none') return '';
+                const alt = t === 'none' ? '' : t === 'custom' ? (text('barcode_custom') || sample.code) : sample.code;
+                return `<div class="inline-block rounded-lg bg-white p-2 text-center text-[10px] text-slate-700 ${size}">${kind === 'code128' ? bar : qr}${alt ? `<div class="mt-0.5 ${alt === sample.code ? 'font-mono' : ''}" dir="auto">${esc(alt)}</div>` : ''}</div>`;
+            }
+
             function render() {
-                const c = colors(), t = val('template'), strip = val('strip');
-                const fields = new Set([...form.querySelectorAll('[name="fields[]"]:checked')].map(i => i.value));
-                document.getElementById('customColors').classList.toggle('hidden', t !== 'custom');
+                const c = colors(), strip = val('strip'), bgStyle = val('bg_style'), e = entries();
+                const title = text('title') || T.title, footer = text('footer'), stripText = text('strip_text');
+                const brand = form.querySelector('[name="brand"][type="checkbox"]').checked ? (text('brand_text') || store) : '';
+                const titleColor = document.getElementById('titleColorOn').checked ? el('title_color').value : c.fg;
+                const bg2 = el('bg2').value;
+                document.getElementById('contrastWarn').classList.toggle('hidden', val('template') !== 'custom' || (c.fg === el('fg').value && c.label === el('label').value));
                 document.getElementById('stripUpload').classList.toggle('hidden', strip !== 'image');
-                pv.style.setProperty('--c-bg', c.bg); pv.style.setProperty('--c-fg', c.fg); pv.style.setProperty('--c-label', c.label);
+                form.querySelectorAll('[data-when-bg]').forEach(x => x.classList.toggle('hidden', x.dataset.whenBg !== bgStyle));
+                form.querySelector('[data-when-code]').classList.toggle('hidden', val('barcode') === 'none');
+                form.querySelector('[data-when-custom]').classList.toggle('hidden', val('barcode_text') !== 'custom');
+                el('title_color').disabled = !document.getElementById('titleColorOn').checked;
                 const sw = form.querySelector('[data-swatch="custom"]');
-                if (sw) { sw.style.background = c.bg; sw.children[0].style.background = c.label; sw.children[1].style.background = c.fg; }
+                if (sw) { const k = val('template') === 'custom' ? c : {bg: el('bg').value, fg: el('fg').value, label: el('label').value}; sw.style.background = k.bg; sw.children[0].style.background = k.label; sw.children[1].style.background = k.fg; }
 
-                const title = el('title').value.trim() || defaultTitle, footer = el('footer').value.trim();
-                pv.querySelectorAll('[data-t="title" dir="auto"]').forEach(e => e.textContent = title);
-                pv.querySelectorAll('[data-t="footer" dir="auto"]').forEach(e => { e.textContent = footer; e.classList.toggle('hidden', !footer); });
+                // الشريط: نقش من لون البطاقة (أو بتدرج الخلفية)، أو صورة التاجر، أو لا شيء
+                const stripBg = strip === 'image' && stripImage ? `center/cover no-repeat url("${stripImage}")`
+                    : `repeating-linear-gradient(135deg, transparent 0 24px, ${rgba(c.fg, .05)} 24px 26px), linear-gradient(180deg, ${bgStyle === 'gradient' ? c.bg : mix(c.bg, c.fg, .12)}, ${bgStyle === 'gradient' ? bg2 : mix(c.bg, '#000000', .18)})`;
+                const lbl = s => `<div class="text-[10px] font-semibold" style="color:${c.label}">${esc(s)}</div>`;
+                const logoImg = cls => logo ? `<img src="${logo}" alt="" class="${cls} object-contain">` : '';
+                const primary = e.primary[0];
 
-                // الشريط: نقش من لون البطاقة (كما يُرسم في الخادم)، أو صورة التاجر، أو لا شيء
-                const bgImg = strip === 'image' && stripImage ? `center/cover no-repeat url("${stripImage}")`
-                    : `repeating-linear-gradient(135deg, transparent 0 24px, ${rgba(c.fg, .05)} 24px 26px), linear-gradient(180deg, ${mix(c.bg, c.fg, .12)}, ${mix(c.bg, '#000000', .18)})`;
-                pv.querySelectorAll('[data-strip]').forEach(e => {
-                    const isApple = e.closest('[data-pv="apple"]');
-                    e.style.background = strip === 'none' ? 'none' : bgImg;
-                    if (!isApple) e.classList.toggle('hidden', strip === 'none');
-                });
-                const apple = pv.querySelector('[data-pv="apple"] [data-strip]');
-                apple.classList.toggle('aspect-[375/144]', strip !== 'none');
+                // Apple Wallet: الشعار يسار الرأس، والعنوان والعلامة وحقول الرأس يمينه، ثم الشريط وعليه الرئيسي، ثم الحقول، ثم الرمز
+                const head = [`<span class="min-w-0 text-right" dir="auto">${lbl(brand ? title : '')}<span class="block truncate text-sm">${esc(brand || title)}</span></span>`,
+                    ...e.header.map(x => `<span class="min-w-0 text-right">${lbl(x.label)}<span class="block truncate text-sm"><bdi>${esc(shown(x))}</bdi></span></span>`)].join('');
+                const rest = e.secondary.slice(0, 4);
+                pv.querySelector('[data-pv="apple"]').innerHTML = `
+                    <div class="mx-auto w-full max-w-[340px] overflow-hidden rounded-2xl shadow-xl ring-1 ring-black/10" style="background:${c.bg};color:${c.fg}" dir="ltr">
+                        <div class="flex items-center justify-between gap-3 px-3 py-2.5"><span class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden">${logoImg('max-h-8 max-w-8')}</span><span class="flex min-w-0 gap-3">${head}</span></div>
+                        <div class="relative w-full ${strip === 'none' ? '' : 'aspect-[375/144]'}" style="background:${strip === 'none' ? 'none' : stripBg}">
+                            ${primary || stripText ? `<div class="${strip === 'none' ? 'px-3 pb-1' : 'absolute inset-x-3 bottom-2'} text-start" dir="${dir}">${primary ? lbl(stripText || primary.label) + `<div class="text-3xl font-light tabular-nums"><bdi>${esc(shown(primary))}</bdi></div>` : `<div class="text-2xl font-light" dir="auto">${esc(stripText)}</div>`}</div>` : ''}
+                        </div>
+                        ${rest.length ? `<div class="grid grid-cols-2 gap-x-3 gap-y-2 px-3 py-3 text-start" dir="${dir}">${rest.map(x => `<div class="min-w-0">${lbl(x.label)}<div class="truncate text-sm ${x.field === 'code' ? 'font-mono' : ''}"><bdi>${esc(shown(x))}</bdi></div></div>`).join('')}</div>` : ''}
+                        <div class="flex justify-center pb-4 pt-1">${code('')}</div>
+                    </div>
+                    ${backPanel(e, footer, title)}`;
 
-                // Apple: النقاط رئيسية (أو رقم العميل)، ثم أربعة حقول على الأكثر
-                const pts = fields.has('points');
-                pv.querySelector('[data-primary]').classList.toggle('hidden', !pts && !fields.has('code'));
-                pv.querySelector('[data-primary-label]').textContent = pts ? labels.points : labels.code;
-                pv.querySelector('[data-primary-value]').textContent = pts ? Number(sample.points).toLocaleString('en') : sample.code;
-                let shown = 0;
-                pv.querySelectorAll('[data-af]').forEach(e => {
-                    const k = e.dataset.af, on = fields.has(k) && (k !== 'code' || pts) && shown < 4;
-                    if (on) shown++;
-                    e.classList.toggle('hidden', !on);
-                });
-                pv.querySelectorAll('[data-gf], [data-pf]').forEach(e => e.classList.toggle('hidden', !fields.has(e.dataset.gf || e.dataset.pf)));
-                pv.querySelectorAll('[data-logo]').forEach(e => { if (logo) e.src = logo; e.classList.toggle('hidden', !logo); });
+                // Google Wallet: الشعار والعلامة، ثم العنوان، ثم الرئيسي وحقل الرأس، ثم الحقول، ثم الرمز، والشريط صورة عريضة أسفلها
+                const gTop = [primary && {...primary, label: stripText || primary.label}, e.header[0]].filter(Boolean);
+                const gRest = [...e.header.slice(1), ...e.secondary, ...e.back];
+                pv.querySelector('[data-pv="google"]').innerHTML = `
+                    <div class="mx-auto w-full max-w-[340px] overflow-hidden rounded-3xl shadow-xl ring-1 ring-black/10" style="background:${c.bg};color:${c.fg}">
+                        <div class="flex items-center gap-2 px-4 pt-4"><span class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-white">${logoImg('max-h-7 max-w-7')}</span><span class="truncate text-sm">${esc(brand || store)}</span></div>
+                        <div class="px-4 pb-2 pt-3 text-xl font-medium" dir="auto">${esc(title)}</div>
+                        ${gTop.length ? `<div class="grid grid-cols-2 gap-3 px-4 py-2">${gTop.map(x => `<div><div class="text-xs opacity-80">${esc(x.label)}</div><div class="text-lg tabular-nums"><bdi>${esc(shown(x))}</bdi></div></div>`).join('')}</div>` : ''}
+                        ${gRest.length ? `<div class="grid grid-cols-2 gap-3 px-4 py-2 text-sm">${gRest.map(x => `<div class="min-w-0"><div class="text-xs opacity-80">${esc(x.label)}</div><div class="truncate"><bdi>${esc(shown(x))}</bdi></div></div>`).join('')}</div>` : ''}
+                        <div class="flex justify-center py-3">${code('rounded-xl')}</div>
+                        ${footer ? `<div class="px-4 pb-3 text-xs opacity-90" dir="auto">${esc(footer)}</div>` : ''}
+                        ${contacts().length ? `<div class="space-y-1 px-4 pb-3 text-xs">${contacts().map(x => `<div class="truncate underline decoration-dotted">${esc(x.label)} — <bdi>${esc(x.v)}</bdi></div>`).join('')}</div>` : ''}
+                        ${strip === 'none' ? '' : `<div class="aspect-[1032/336] w-full" style="background:${stripBg}"></div>`}
+                    </div>`;
+
+                // الصفحة العامة: الخلفية بلونها أو تدرجها أو صورتها، والشعار في مكانه وبحجمه، والخط
+                const place = val('logo_place'), size = {sm: 'max-h-6 max-w-14', md: 'max-h-9 max-w-20', lg: 'max-h-12 max-w-28'}[val('logo_size')];
+                const pageBg = bgStyle === 'gradient' ? `linear-gradient(135deg, ${c.bg}, ${bg2})`
+                    : bgStyle === 'image' && bgImage ? `linear-gradient(${rgba(c.bg, .55)}, ${rgba(c.bg, .55)}), center/cover no-repeat url("${bgImage}") ${c.bg}` : c.bg;
+                const pHead = `<div class="min-w-0 ${place === 'center' ? 'order-2' : ''}"><div class="text-lg font-bold leading-tight" dir="auto" style="color:${titleColor}">${esc(title)}</div>${brand ? `<div class="truncate text-xs opacity-80" dir="auto">${esc(brand)}</div>` : ''}</div>${logoImg(size + ' shrink-0')}`;
+                pv.querySelector('[data-pv="page"]').innerHTML = `
+                    <div class="mx-auto w-full max-w-[340px] space-y-3 rounded-2xl bg-slate-100 p-4 dark:bg-slate-950">
+                        <div class="text-center text-sm font-semibold">${esc(store)}</div>
+                        <div class="relative flex aspect-[1.586] flex-col overflow-hidden rounded-2xl p-5 shadow-xl" style="background:${pageBg};color:${c.fg};font-family:${fonts[el('font').value]}">
+                            ${strip !== 'none' && bgStyle !== 'image' ? `<div class="pointer-events-none absolute inset-0 opacity-40" style="background:${stripBg}"></div>` : ''}
+                            <div class="relative flex gap-2 ${place === 'center' ? 'flex-col items-center text-center' : 'items-start justify-between'} ${place === 'start' ? 'flex-row-reverse' : ''}">${pHead}</div>
+                            ${e.header.length ? `<div class="relative mt-2 flex flex-wrap gap-1.5 text-xs ${place === 'center' ? 'justify-center' : ''}">${e.header.map(x => `<span class="rounded-full border border-current px-2 py-0.5"><span style="color:${c.label}">${esc(x.label)}</span> <b>${esc(shown(x))}</b></span>`).join('')}</div>` : ''}
+                            <div class="relative mt-auto">${primary ? `<div class="text-xs" style="color:${c.label}">${esc(stripText || primary.label)}</div><div class="text-4xl font-bold tabular-nums"><bdi>${esc(shown(primary))}</bdi></div>` : stripText ? `<div class="text-2xl font-bold" dir="auto">${esc(stripText)}</div>` : ''}</div>
+                        </div>
+                        ${e.secondary.length ? `<div class="card grid grid-cols-2 gap-3 !p-3 text-sm">${e.secondary.map(x => `<div class="min-w-0"><div class="text-xs text-slate-500">${esc(x.label)}</div><div class="truncate font-semibold">${esc(shown(x))}</div></div>`).join('')}</div>` : ''}
+                        ${val('barcode') !== 'none' ? `<div class="card flex flex-col items-center gap-2 !p-3 text-center">${code('rounded-xl')}<p class="text-xs text-slate-500">${esc(T.show)}</p></div>` : ''}
+                        ${footer || e.back.length || contacts().length ? `<div class="card space-y-2 !p-3 text-sm">${footer ? `<p dir="auto">${esc(footer)}</p>` : ''}${e.back.map(x => `<div class="flex justify-between gap-3"><span class="text-slate-500">${esc(x.label)}</span><b>${esc(shown(x))}</b></div>`).join('')}${contacts().length ? `<div class="flex flex-wrap gap-1.5">${contacts().map(x => `<span class="chip !text-xs"><span class="text-slate-500">${esc(x.label)}</span> <bdi>${esc(x.v)}</bdi></span>`).join('')}</div>` : ''}</div>` : ''}
+                    </div>`;
+            }
+
+            // خلف بطاقة Apple: الحقول المنقولة، والتذييل، وروابط التواصل
+            function backPanel(e, footer, title) {
+                const rows = [...e.back.map(x => [x.label, shown(x)]), ...(footer ? [[title, footer]] : []), ...contacts().map(x => [x.label, x.v])];
+                if (!rows.length) return '';
+                return `<div class="mx-auto mt-3 w-full max-w-[340px] rounded-2xl bg-white p-3 text-sm shadow ring-1 ring-black/5 dark:bg-slate-900">
+                    <div class="mb-2 text-xs font-semibold text-slate-500">${esc(T.back)}</div>
+                    ${rows.map(([l, v]) => `<div class="border-t border-slate-100 py-1.5 first:border-0 dark:border-slate-800"><div class="text-[11px] text-slate-500">${esc(l)}</div><div dir="auto" class="break-words">${esc(v)}</div></div>`).join('')}</div>`;
             }
 
             const preview = (input, set) => input?.addEventListener('change', () => {
@@ -264,7 +384,22 @@
             });
             preview(el('logo_file'), u => logo = u);
             preview(el('strip_file'), u => { stripImage = u; form.querySelector('[name="strip"][value="image"]').checked = true; });
-            el('remove_logo')?.addEventListener('change', e => { logo = e.target.checked ? storeLogo : @json($logo); render(); });
+            preview(el('bg_file'), u => { bgImage = u; form.querySelector('[name="bg_style"][value="image"]').checked = true; });
+            el('remove_logo')?.addEventListener('change', e => { logo = e.target.checked ? storeLogo : savedLogo; });
+            // اختيار قالب يملأ الألوان به، وتعديل أي لون يحوّل البطاقة إلى ألوانك
+            form.querySelectorAll('[name="template"]').forEach(r => r.addEventListener('change', () => {
+                const p = palettes[r.value];
+                if (p) ['bg', 'fg', 'label'].forEach(k => el(k).value = p[k]);
+            }));
+            form.querySelectorAll('[data-color]').forEach(i => i.addEventListener('input', () => { form.querySelector('[name="template"][value="custom"]').checked = true; }));
+            // ترتيب الحقول بالسهمين
+            form.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () => {
+                const row = b.closest('[data-row]'), to = b.dataset.move === '-1' ? row.previousElementSibling : row.nextElementSibling?.nextElementSibling;
+                if (b.dataset.move === '-1' && to) row.parentNode.insertBefore(row, to);
+                if (b.dataset.move === '1' && row.nextElementSibling) row.parentNode.insertBefore(row, to || null);
+                b.focus();
+                render();
+            }));
             form.addEventListener('input', render);
             form.addEventListener('change', render);
             pv.querySelectorAll('[data-pv-tab]').forEach(b => b.addEventListener('click', () => {

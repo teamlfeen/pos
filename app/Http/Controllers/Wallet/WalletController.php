@@ -12,6 +12,7 @@ use App\Wallet\Strip;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 /** صفحة بطاقة العميل العامة، وتنزيل البطاقة لـ Apple Wallet، ورابط الحفظ في Google Wallet، وشعار البطاقة */
@@ -49,6 +50,26 @@ class WalletController extends Controller
         $pass = $this->find($serial);
 
         return response(Images::square($pass->establishment, 660, $pass->logoPath()), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+    }
+
+    /** شعار البطاقة كما رُفع (شفاف) لصفحتها العامة: الخاص بها أو شعار المنشأة */
+    public function mark(string $serial): Response
+    {
+        $pass = $this->find($serial);
+        $path = $pass->logoPath() ?? ($pass->establishment->settings['invoice']['logo'] ?? null);
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return response(Storage::disk('local')->get($path), 200, ['Content-Type' => Storage::disk('local')->mimeType($path) ?: 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+    }
+
+    /** صورة خلفية بطاقة العميل في صفحتها العامة (TAS-2966) */
+    public function background(string $serial): Response
+    {
+        $pass = $this->find($serial);
+        $path = $pass->design()['bg_image'] ?? null;
+        abort_unless($path, 404);
+
+        return response(Storage::disk('local')->get($path), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
     }
 
     /** شريط البطاقة (صورة Google Wallet العريضة وصفحة البطاقة) */

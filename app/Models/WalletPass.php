@@ -2,8 +2,11 @@
 
 namespace App\Models;
 
+use App\Jobs\RefreshWalletPass;
 use App\Services\Loyalty;
+use App\Support\StoreDomain;
 use App\Wallet\CardDesign;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -76,7 +79,7 @@ class WalletPass extends Model
     /** الرابط العام: صفحة بطاقة الهدية الموجودة، أو صفحة بطاقة العميل */
     public function publicUrl(): string
     {
-        return $this->kind === 'gift' ? \App\Support\StoreDomain::route('gift-cards.public', $this->giftCard->public_token, true, $this->establishment) : \App\Support\StoreDomain::route('wallet.member', $this->serial, true, $this->establishment);
+        return $this->kind === 'gift' ? StoreDomain::route('gift-cards.public', $this->giftCard->public_token, true, $this->establishment) : StoreDomain::route('wallet.member', $this->serial, true, $this->establishment);
     }
 
     /**
@@ -95,6 +98,12 @@ class WalletPass extends Model
         return $this->kind === 'member' ? CardDesign::for($this->establishment) : null;
     }
 
+    /** رقم نسخة التصميم لروابط الصور (الشعار والشريط والخلفية)، فتُجلب من جديد بعد أي تعديل بدل النسخة المخزّنة */
+    public function designVersion(): string
+    {
+        return substr(md5(json_encode([$this->design(), $this->colors(), $this->establishment->settings['invoice']['logo'] ?? null])), 0, 8);
+    }
+
     /** شعار البطاقة الخاص بها إن رُفع (وإلا شعار المنشأة) */
     public function logoPath(): ?string
     {
@@ -105,8 +114,9 @@ class WalletPass extends Model
      * محتوى البطاقة الموحّد للمنصتين.
      *
      * @return array{kind: string, title: string, store: string, holder: ?string, code: string, display_code: string, balance: ?float,
-     *     points: ?int, points_value: ?float, expires: ?\Carbon\CarbonInterface, voided: bool, status: ?string, message: ?string,
-     *     fields?: list<string>, tier?: ?string, credit?: ?float, footer?: ?string}
+     *     points: ?int, points_value: ?float, expires: ?CarbonInterface, voided: bool, status: ?string, message: ?string,
+     *     fields?: list<string>, tier?: ?string, credit?: ?float, footer?: ?string, entries?: array, brand?: ?string, strip_text?: ?string,
+     *     barcode?: string, barcode_text?: ?string, contacts?: list<array>}
      */
     public function content(): array
     {
@@ -127,18 +137,25 @@ class WalletPass extends Model
         $loyalty = Loyalty::enabled($est) ? Loyalty::settings($est) : null;
         $d = CardDesign::for($est);
         $show = fn (string $f) => in_array($f, $d['fields'], true);
+        $points = $loyalty ? (int) $party->loyalty_points : null;
+        $pointsValue = $loyalty ? round($party->loyalty_points * $loyalty['point_value'], 2) : null;
+        $tier = $show('tier') ? (Loyalty::tierFor($party, $est)['name'] ?? null) : null;
+        // الرصيد المستحق للعميل (الرصيد الدائن فقط، فالمديونية لا تظهر على بطاقته)
+        $credit = $show('balance') ? round(max(0, -(float) $party->balance), 2) : null;
+        $store = $est->brand_name ?: $est->name;
 
         return [
-            'kind' => 'member', 'title' => $d['title'] ?? __('بطاقة العميل'), 'store' => $est->brand_name ?: $est->name, 'holder' => $party->name,
+            'kind' => 'member', 'title' => $d['title'] ?? __('بطاقة العميل'), 'store' => $store, 'holder' => $party->name,
             'code' => $party->code, 'display_code' => $party->code, 'balance' => null,
-            'points' => $loyalty ? (int) $party->loyalty_points : null,
-            'points_value' => $loyalty ? round($party->loyalty_points * $loyalty['point_value'], 2) : null,
+            'points' => $points, 'points_value' => $pointsValue,
             'expires' => null, 'voided' => $party->trashed(), 'status' => $party->trashed() ? __('موقوفة') : null, 'message' => null,
-            // من التصميم: الحقول الظاهرة، والمستوى، والرصيد المستحق للعميل (الرصيد الدائن فقط، فالمديونية لا تظهر على بطاقته)، والتذييل
-            'fields' => $d['fields'],
-            'tier' => $show('tier') ? (Loyalty::tierFor($party, $est)['name'] ?? null) : null,
-            'credit' => $show('balance') ? round(max(0, -(float) $party->balance), 2) : null,
-            'footer' => $d['footer'],
+            // من التصميم (TAS-2874، TAS-2966): الحقول بأماكنها وتسمياتها، واسم العلامة، ونص الرمز، والتذييل وروابط التواصل
+            'fields' => $d['fields'], 'tier' => $tier, 'credit' => $credit, 'footer' => $d['footer'],
+            'entries' => CardDesign::entries($d, ['points' => $points, 'value' => $pointsValue, 'tier' => $tier, 'balance' => $credit, 'name' => $party->name, 'code' => $party->code]),
+            'brand' => $d['brand'] ? ($d['brand_text'] ?? $store) : null,
+            'strip_text' => $d['strip_text'],
+            'barcode' => $d['barcode'], 'barcode_text' => CardDesign::barcodeText($d, $party->code),
+            'contacts' => CardDesign::contactLinks($d),
         ];
     }
 
@@ -150,7 +167,7 @@ class WalletPass extends Model
         }
         $pass = static::where($source instanceof GiftCard ? 'gift_card_id' : 'party_id', $source->id)->first();
         if ($pass) {
-            \App\Jobs\RefreshWalletPass::dispatch($pass->id)->afterCommit();
+            RefreshWalletPass::dispatch($pass->id)->afterCommit();
         }
     }
 }

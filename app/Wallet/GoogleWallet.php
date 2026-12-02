@@ -78,17 +78,17 @@ class GoogleWallet
     public static function classBody(WalletPass $pass): array
     {
         $c = $pass->content();
-        $logo = ['sourceUri' => ['uri' => route('wallet.logo', $pass->serial)], 'contentDescription' => ['defaultValue' => ['language' => 'ar', 'value' => $c['store']]]];
-        $body = ['id' => self::classId($pass), 'issuerName' => $c['store'], 'reviewStatus' => 'UNDER_REVIEW', 'hexBackgroundColor' => $pass->colors()['bg'], 'programLogo' => $logo];
+        $logo = ['sourceUri' => ['uri' => route('wallet.logo', [$pass->serial, 'v' => $pass->designVersion()])], 'contentDescription' => ['defaultValue' => ['language' => 'ar', 'value' => $c['store']]]];
+        $body = ['id' => self::classId($pass), 'issuerName' => $c['brand'] ?? $c['store'], 'reviewStatus' => 'UNDER_REVIEW', 'hexBackgroundColor' => $pass->colors()['bg'], 'programLogo' => $logo];
         // الشريط (نقش أو صورة التاجر) صورة عريضة أسفل البطاقة، والرابط يتغير مع التصميم فيُجلب من جديد
         if ($pass->kind === 'member' && ($pass->design()['strip'] ?? 'none') !== 'none') {
-            $body['heroImage'] = ['sourceUri' => ['uri' => route('wallet.strip', [$pass->serial, 'v' => substr(md5(json_encode([$pass->design(), $pass->colors()])), 0, 8)])],
+            $body['heroImage'] = ['sourceUri' => ['uri' => route('wallet.strip', [$pass->serial, 'v' => $pass->designVersion()])],
                 'contentDescription' => ['defaultValue' => ['language' => 'ar', 'value' => $c['title']]]];
         }
 
         return $pass->kind === 'gift'
             ? $body + ['merchantName' => $c['store'], 'cardNumberLabel' => __('رقم البطاقة')]
-            : $body + ['programName' => $c['title'], 'accountIdLabel' => __('رقم العميل'), 'accountNameLabel' => __('العميل')];
+            : $body + ['programName' => $c['title'], 'accountIdLabel' => CardDesign::label($pass->design(), 'code'), 'accountNameLabel' => CardDesign::label($pass->design(), 'name')];
     }
 
     public static function objectBody(WalletPass $pass): array
@@ -97,9 +97,14 @@ class GoogleWallet
         $body = [
             'id' => self::objectId($pass), 'classId' => self::classId($pass),
             'state' => $c['voided'] ? ($c['expires']?->isPast() ? 'EXPIRED' : 'INACTIVE') : 'ACTIVE',
-            'barcode' => ['type' => 'QR_CODE', 'value' => $c['code'], 'alternateText' => $c['display_code']],
             'linksModuleData' => ['uris' => [['uri' => $pass->publicUrl(), 'description' => __('تفاصيل البطاقة'), 'id' => 'details']]],
         ];
+        // الرمز من تصميم بطاقة العميل: QR أو Code 128 أو بلا رمز، ونص تحته
+        $type = ['qr' => 'QR_CODE', 'code128' => 'CODE_128'][$c['barcode'] ?? 'qr'] ?? null;
+        if ($type) {
+            $alt = array_key_exists('barcode_text', $c) ? $c['barcode_text'] : $c['display_code'];
+            $body['barcode'] = array_filter(['type' => $type, 'value' => $c['code'], 'alternateText' => $alt], fn ($v) => $v !== null);
+        }
         if ($c['expires']) {
             $body['validTimeInterval'] = ['end' => ['date' => $c['expires']->copy()->endOfDay()->toIso8601String()]];
         }
@@ -110,25 +115,41 @@ class GoogleWallet
                 'balanceUpdateTime' => ['date' => now()->toIso8601String()],
             ];
         }
-        // الحقول الظاهرة من تصميم البطاقة
-        $on = fn (string $f) => in_array($f, $c['fields'] ?? array_keys(CardDesign::FIELDS), true);
-        if ($on('code')) {
-            $body['accountId'] = $c['code'];
+        // الحقول من تصميم البطاقة (TAS-2966): الرئيسي نقاط الولاء، وأول حقل في الرأس بجانبه، والاسم والرقم في مكانيهما،
+        // والباقي وحقول الخلف وحدات نصية بالترتيب، وروابط التواصل في وحدة الروابط
+        $e = $c['entries'];
+        $balance = fn (array $x) => match ($x['type']) {
+            'int' => ['int' => (int) $x['value']],
+            'money' => ['money' => ['micros' => (int) round($x['value'] * 1_000_000), 'currencyCode' => 'SAR']],
+            default => ['string' => (string) $x['value']],
+        };
+        $modules = [];
+        $text = fn (array $x) => ['id' => ['balance' => 'credit'][$x['field']] ?? $x['field'], 'header' => $x['label'],
+            'body' => $x['type'] === 'money' ? number_format($x['value'], 2).' '.__('ر.س') : (string) $x['value']];
+        if ($p = $e['primary'][0] ?? null) {
+            $body['loyaltyPoints'] = ['label' => $c['strip_text'] ?? $p['label'], 'balance' => $balance($p)];
         }
-        if ($on('name')) {
-            $body['accountName'] = (string) $c['holder'];
+        if ($h = $e['header'][0] ?? null) {
+            $body['secondaryLoyaltyPoints'] = ['label' => $h['label'], 'balance' => $balance($h)];
         }
-        if ($c['points'] !== null && $on('points')) {
-            $body['loyaltyPoints'] = ['label' => __('النقاط'), 'balance' => ['int' => $c['points']]];
+        foreach ([...array_slice($e['header'], 1), ...$e['secondary'], ...$e['back']] as $x) {
+            match ($x['field']) {
+                'name' => $body['accountName'] = (string) $x['value'],
+                'code' => $body['accountId'] = (string) $x['value'],
+                default => $modules[] = $text($x),
+            };
         }
-        if ($c['points_value'] !== null && $on('value')) {
-            $body['secondaryLoyaltyPoints'] = ['label' => __('قيمة النقاط'), 'balance' => ['money' => ['micros' => (int) round($c['points_value'] * 1_000_000), 'currencyCode' => 'SAR']]];
+        if (! empty($c['footer'])) {
+            $modules[] = ['id' => 'footer', 'header' => $c['title'], 'body' => $c['footer']];
         }
-        $body['textModulesData'] = array_values(array_filter([
-            ! empty($c['tier']) && $on('tier') ? ['id' => 'tier', 'header' => __('المستوى'), 'body' => $c['tier']] : null,
-            ($c['credit'] ?? null) !== null && $on('balance') ? ['id' => 'credit', 'header' => __('رصيدك'), 'body' => number_format($c['credit'], 2).' '.__('ر.س')] : null,
-            ! empty($c['footer']) ? ['id' => 'footer', 'header' => $c['title'], 'body' => $c['footer']] : null,
-        ]));
+        foreach ($c['contacts'] as $l) {
+            if ($l['url']) {
+                $body['linksModuleData']['uris'][] = ['uri' => $l['url'], 'description' => $l['label'].' — '.$l['value'], 'id' => 'c_'.$l['key']];
+            } else {
+                $modules[] = ['id' => 'c_'.$l['key'], 'header' => $l['label'], 'body' => $l['value']];
+            }
+        }
+        $body['textModulesData'] = $modules;
 
         return $body;
     }

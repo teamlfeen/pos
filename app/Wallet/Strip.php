@@ -2,6 +2,9 @@
 
 namespace App\Wallet;
 
+use App\Support\CustomTheme;
+use Illuminate\Support\Facades\Storage;
+
 /**
  * الشريط العلوي لبطاقة Apple Wallet (strip): خلفية داكنة متدرجة، ورمز الريال الجديد علامةً مائية،
  * ورصيد بطاقة الهدية بخط كبير مع رمز الريال (لا يدعمه خط المحفظة نصًّا، فيُرسم من مسار SVG).
@@ -50,7 +53,7 @@ class Strip
         if ($mode === 'none') {
             return null;
         }
-        if ($mode === 'image' && ($img = @imagecreatefromstring((string) \Illuminate\Support\Facades\Storage::disk('local')->get($design['strip_image'])))) {
+        if ($mode === 'image' && ($img = @imagecreatefromstring((string) Storage::disk('local')->get($design['strip_image'])))) {
             if ($c['voided'] ?? false) {
                 imagefilledrectangle($img, 0, 0, imagesx($img), imagesy($img), imagecolorallocatealpha($img, 0, 0, 0, 50));
             }
@@ -58,17 +61,21 @@ class Strip
             return $img;
         }
 
-        return self::draw($c, $design !== null ? $colors : null);
+        return self::draw($c, $design !== null ? $colors : null, $design);
     }
 
-    private static function draw(array $c, ?array $colors = null): \GdImage
+    private static function draw(array $c, ?array $colors = null, ?array $design = null): \GdImage
     {
         [$w, $h] = [self::W * self::SS, self::H * self::SS];
         $img = imagecreatetruecolor($w, $h);
         $rgb = fn (string $hex) => array_map(fn ($i) => hexdec(substr($hex, $i, 2)), [1, 3, 5]);
         // تدرج من الرمادي الفحمي إلى الأسود (أو من لون البطاقة أفتح قليلًا إلى أغمق)، وخطوط مائلة رفيعة بلون النص
-        $from = $colors ? $rgb(\App\Support\CustomTheme::mix($colors['bg'], $colors['fg'], 0.12)) : [34, 34, 36];
-        $to = $colors ? $rgb(\App\Support\CustomTheme::mix($colors['bg'], '#000000', 0.18)) : [10, 10, 12];
+        $from = $colors ? $rgb(CustomTheme::mix($colors['bg'], $colors['fg'], 0.12)) : [34, 34, 36];
+        $to = $colors ? $rgb(CustomTheme::mix($colors['bg'], '#000000', 0.18)) : [10, 10, 12];
+        // خلفية البطاقة المتدرجة (TAS-2966): المحفظة تقبل لونًا واحدًا، فيظهر التدرج في الشريط
+        if ($colors && ($design['bg_style'] ?? null) === 'gradient') {
+            [$from, $to] = [$rgb($colors['bg']), $rgb(CardDesign::gradientEnd($design, $colors))];
+        }
         for ($y = 0; $y < $h; $y++) {
             $t = $y / $h;
             imageline($img, 0, $y, $w, $y, imagecolorallocate($img, ...array_map(fn ($a, $b) => (int) round($a + ($b - $a) * $t), $from, $to)));

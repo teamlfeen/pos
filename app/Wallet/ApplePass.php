@@ -44,6 +44,7 @@ class ApplePass
             [$header, $primary, $secondary, $auxiliary] = self::memberFields($c, $money);
         }
         $back = array_values(array_filter([
+            ...($c['kind'] === 'member' ? self::memberBack($c, $money) : []),
             $c['kind'] === 'gift' ? ['key' => 'balance', 'label' => __('الرصيد'), 'changeMessage' => __('رصيد البطاقة الآن %@'), ...$money($c['balance'])] : null,
             $c['message'] ? ['key' => 'message', 'label' => __('الرسالة'), 'value' => $c['message']] : null,
             ! empty($c['footer']) ? ['key' => 'footer', 'label' => $c['title'], 'value' => $c['footer']] : null,
@@ -67,34 +68,65 @@ class ApplePass
             'authenticationToken' => $pass->auth_token,
             'expirationDate' => $c['expires']?->copy()->endOfDay()->toIso8601String(),
             'voided' => $c['voided'] ?: null,
-            'barcodes' => [['format' => 'PKBarcodeFormatQR', 'message' => $c['code'], 'messageEncoding' => 'iso-8859-1', 'altText' => $c['display_code']]],
+            'barcodes' => self::barcodes($c),
             'storeCard' => ['headerFields' => $header, 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
         ], fn ($v) => $v !== null);
     }
 
     /**
-     * حقول بطاقة العميل حسب تصميمها: العنوان تسمية فوق اسم المتجر في الرأس، والنقاط رئيسية (أو رقم العميل إن لم تظهر)،
-     * ثم الحقول الأخرى بالترتيب في الصفين الثانوي والإضافي (أربعة معًا على الأكثر، والحالة أولًا).
+     * حقول بطاقة العميل حسب تصميمها (TAS-2966): الرأس (العنوان فوق اسم العلامة، ثم حقول الرأس)، والرئيسي على الشريط
+     * (وتسميته نص الشريط إن كُتب، أو نص الشريط وحده بلا حقل رئيسي)، ثم الحقول الثانوية في صفين (أربعة معًا على الأكثر، والحالة أولًا).
      */
     private static function memberFields(array $c, \Closure $money): array
     {
-        $on = fn (string $f) => in_array($f, $c['fields'] ?? array_keys(CardDesign::FIELDS), true);
-        $header = [['key' => 'brand', 'label' => $c['title'], 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']];
-        $points = $c['points'] !== null && $on('points');
-        $primary = $points
-            ? [['key' => 'points', 'label' => __('النقاط'), 'value' => $c['points'], 'changeMessage' => __('رصيد نقاطك الآن %@')]]
-            : ($on('code') ? [['key' => 'code', 'label' => __('رقم العميل'), 'value' => $c['display_code']]] : []);
-        $rest = array_values(array_filter([
-            $c['status'] ? ['key' => 'status', 'label' => __('الحالة'), 'value' => $c['status']] : null,
-            $c['holder'] && $on('name') ? ['key' => 'holder', 'label' => __('العميل'), 'value' => $c['holder']] : null,
-            ! empty($c['tier']) && $on('tier') ? ['key' => 'tier', 'label' => __('المستوى'), 'value' => $c['tier'], 'changeMessage' => __('مستواك الآن %@')] : null,
-            $c['points_value'] !== null && $on('value') ? ['key' => 'value', 'label' => __('قيمة النقاط'), ...$money($c['points_value'])] : null,
-            ($c['credit'] ?? null) !== null && $on('balance') ? ['key' => 'credit', 'label' => __('رصيدك'), 'changeMessage' => __('رصيدك الآن %@'), ...$money($c['credit'])] : null,
-            $points && $on('code') ? ['key' => 'number', 'label' => __('رقم العميل'), 'value' => $c['display_code']] : null,
-        ]));
+        $e = $c['entries'];
+        $field = function (array $x, string $place) use ($money) {
+            $key = ['balance' => 'credit', 'name' => 'holder', 'code' => $place === 'primary' ? 'code' : 'number'][$x['field']] ?? $x['field'];
+            $f = ['key' => $key, 'label' => $x['label']] + ($x['type'] === 'money' ? $money((float) $x['value']) : ['value' => $x['value']]);
+            $change = ['points' => __('رصيد نقاطك الآن %@'), 'tier' => __('مستواك الآن %@'), 'balance' => __('رصيدك الآن %@')][$x['field']] ?? null;
+
+            return $change ? $f + ['changeMessage' => $change] : $f;
+        };
+        $header = [$c['brand'] !== null
+            ? ['key' => 'brand', 'label' => $c['title'], 'value' => $c['brand'], 'textAlignment' => 'PKTextAlignmentRight']
+            : ['key' => 'brand', 'label' => '', 'value' => $c['title'], 'textAlignment' => 'PKTextAlignmentRight']];
+        foreach ($e['header'] as $x) {
+            $header[] = $field($x, 'header');
+        }
+        $primary = array_map(fn ($x) => $field($x, 'primary'), $e['primary']);
+        if ($c['strip_text']) {
+            $primary = $primary ? [['label' => $c['strip_text']] + $primary[0]] : [['key' => 'strip', 'label' => '', 'value' => $c['strip_text']]];
+        }
+        $rest = [...($c['status'] ? [['key' => 'status', 'label' => __('الحالة'), 'value' => $c['status']]] : []), ...array_map(fn ($x) => $field($x, 'secondary'), $e['secondary'])];
         $rest = array_slice($rest, 0, 4);
 
         return [$header, $primary, array_slice($rest, 0, 2), array_slice($rest, 2)];
+    }
+
+    /** حقول خلف بطاقة العميل: الحقول المنقولة إلى الخلف، ثم روابط التواصل (يتعرف عليها الآيفون فتُفتح بلمسة) */
+    private static function memberBack(array $c, \Closure $money): array
+    {
+        $back = [];
+        foreach ($c['entries']['back'] as $x) {
+            $back[] = ['key' => 'b_'.$x['field'], 'label' => $x['label']] + ($x['type'] === 'money' ? $money((float) $x['value']) : ['value' => $x['value']]);
+        }
+        foreach ($c['contacts'] as $l) {
+            $back[] = ['key' => 'c_'.$l['key'], 'label' => $l['label'], 'value' => $l['url'] && ! str_starts_with($l['url'], 'tel:') && ! str_starts_with($l['url'], 'mailto:') ? $l['url'] : $l['value']];
+        }
+
+        return $back;
+    }
+
+    /** الرمز: QR أو باركود Code 128 أو بلا رمز (بطاقة العميل)، ونص تحته من التصميم */
+    private static function barcodes(array $c): ?array
+    {
+        $format = ['qr' => 'PKBarcodeFormatQR', 'code128' => 'PKBarcodeFormatCode128'][$c['barcode'] ?? 'qr'] ?? null;
+        if (! $format) {
+            return null;
+        }
+        $alt = array_key_exists('barcode_text', $c) ? $c['barcode_text'] : $c['display_code'];
+
+        return [array_filter(['format' => $format, 'message' => $c['code'], 'messageEncoding' => 'iso-8859-1', 'altText' => $alt], fn ($v) => $v !== null)];
     }
 
     /** ملف ‎.pkpass: الملفات، وmanifest.json ببصمات SHA-1، وsignature (CMS منفصل بصيغة DER) */

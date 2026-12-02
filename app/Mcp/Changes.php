@@ -2,17 +2,24 @@
 
 namespace App\Mcp;
 
+use App\Jobs\RefreshLoyaltyCards;
+use App\Models\Branch;
+use App\Models\CashRegister;
 use App\Models\Category;
 use App\Models\Establishment;
 use App\Models\McpChange;
 use App\Models\McpGrant;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
+use App\Models\OnlineStoreZone;
 use App\Models\Product;
+use App\Models\Promotion;
+use App\Models\Role;
 use App\Models\StoreBanner;
 use App\Models\StorePage;
 use App\Models\User;
 use App\Services\StorePayments;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use RuntimeException;
@@ -27,7 +34,7 @@ use RuntimeException;
 class Changes
 {
     public const MODELS = ['page' => StorePage::class, 'product' => Product::class, 'category' => Category::class, 'store' => OnlineStore::class, 'banner' => StoreBanner::class,
-        'promotion' => \App\Models\Promotion::class, 'branch' => \App\Models\Branch::class, 'register' => \App\Models\CashRegister::class, 'role' => \App\Models\Role::class, 'zone' => \App\Models\OnlineStoreZone::class];
+        'promotion' => Promotion::class, 'branch' => Branch::class, 'register' => CashRegister::class, 'role' => Role::class, 'zone' => OnlineStoreZone::class];
 
     /** سجلات TAS-2967: تُقارن بقيمها الخام (التواريخ نص، وJSON مفكوك) */
     public const RAW_MODELS = ['promotion', 'branch', 'register', 'role', 'zone'];
@@ -150,9 +157,9 @@ class Changes
             'vehicle_settings' => (array) (Establishment::find($change->target_id)?->settings['vehicles'] ?? []),
             'store_compare' => OnlineStore::find($change->target_id)?->compare_settings,
             'gifting_settings' => (array) (Establishment::find($change->target_id)?->settings['gifting'] ?? []),
-            'branch_menu' => ['layout' => \App\Models\Branch::find($change->target_id)?->menu_layout],
+            'branch_menu' => ['layout' => Branch::find($change->target_id)?->menu_layout],
             'menu_default' => (array) (Establishment::find($change->target_id)?->settings['menu_layout'] ?? []),
-            'branch_menu_design' => ['design' => \App\Models\Branch::find($change->target_id)?->menu_design],
+            'branch_menu_design' => ['design' => Branch::find($change->target_id)?->menu_design],
             'menu_design' => (array) (Establishment::find($change->target_id)?->settings['menu_design'] ?? []),
             'prices' => Product::withTemplates()->where('establishment_id', $change->establishment_id)->whereIn('id', array_keys($after))->pluck('price', 'id')->map(fn ($v) => round((float) $v, 2))->all(),
             'reorder_levels' => self::reorderLevels(array_keys($after)),
@@ -182,7 +189,7 @@ class Changes
         $settings = $est->settings ?? [];
         foreach ($state as $path => $value) {
             if (str_starts_with($path, 'settings.')) {
-                $value === null ? \Illuminate\Support\Arr::forget($settings, substr($path, 9)) : data_set($settings, substr($path, 9), $value);
+                $value === null ? Arr::forget($settings, substr($path, 9)) : data_set($settings, substr($path, 9), $value);
             } else {
                 $est->setAttribute($path, $value);
             }
@@ -263,11 +270,11 @@ class Changes
 
                 return;
             case 'branch_menu':
-                \App\Models\Branch::whereKey($change->target_id)->firstOrFail()->forceFill(['menu_layout' => $state['layout'] ?? null])->save();
+                Branch::whereKey($change->target_id)->firstOrFail()->forceFill(['menu_layout' => $state['layout'] ?? null])->save();
 
                 return;
             case 'branch_menu_design':
-                \App\Models\Branch::whereKey($change->target_id)->firstOrFail()->forceFill(['menu_design' => $state['design'] ?? null])->save();
+                Branch::whereKey($change->target_id)->firstOrFail()->forceFill(['menu_design' => $state['design'] ?? null])->save();
 
                 return;
             case 'menu_design':
@@ -328,6 +335,10 @@ class Changes
                 $est = Establishment::whereKey($change->target_id)->firstOrFail();
                 self::applyEstPaths($est, (array) $state);
                 $est->save();
+                // تصميم بطاقة العميل: تتحدث البطاقات المضافة إلى المحافظ (وعند التراجع أيضًا)
+                if (array_key_exists('settings.loyalty.card', (array) $state)) {
+                    RefreshLoyaltyCards::dispatch($est->id)->afterCommit();
+                }
 
                 return;
             case 'categories_order':

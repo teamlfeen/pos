@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Jobs\RefreshLoyaltyCards;
 use App\Models\Party;
 use App\Services\Loyalty;
+use App\Support\CustomTheme;
 use App\Wallet\CardDesign;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,6 +34,7 @@ class LoyaltyCardController extends Controller
             'logo' => CardDesign::dataUri($design['logo']) ?? CardDesign::dataUri($est->settings['invoice']['logo'] ?? null),
             'storeLogo' => CardDesign::dataUri($est->settings['invoice']['logo'] ?? null),
             'stripImage' => CardDesign::dataUri($design['strip_image']),
+            'bgImage' => CardDesign::dataUri($design['bg_image']),
             'enabled' => Loyalty::enabled($est),
             'sample' => [
                 'name' => $party?->name ?? __('محمد العتيبي'), 'code' => $party?->code ?? 'C-00042', 'points' => $points,
@@ -52,35 +54,87 @@ class LoyaltyCardController extends Controller
             'bg' => [...$hex, 'required_if:template,custom'],
             'fg' => $hex,
             'label' => $hex,
+            'title_color' => $hex,
+            'bg_style' => ['nullable', Rule::in(array_keys(CardDesign::BACKGROUNDS))],
+            'bg2' => $hex,
+            'bg_file' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:6144'],
+            'remove_bg' => ['nullable', 'boolean'],
             'strip' => ['required', Rule::in(array_keys(CardDesign::STRIPS))],
+            'strip_text' => ['nullable', 'string', 'max:40'],
             'logo_file' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
             'strip_file' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:6144'],
             'remove_logo' => ['nullable', 'boolean'],
+            'logo_place' => ['nullable', Rule::in(array_keys(CardDesign::LOGO_PLACES))],
+            'logo_size' => ['nullable', Rule::in(array_keys(CardDesign::LOGO_SIZES))],
+            'brand' => ['nullable', 'boolean'],
+            'brand_text' => ['nullable', 'string', 'max:40'],
+            'font' => ['nullable', Rule::in(array_keys(CustomTheme::FONTS))],
             'fields' => ['nullable', 'array'],
             'fields.*' => [Rule::in(array_keys(CardDesign::FIELDS))],
+            'order' => ['nullable', 'array'],
+            'order.*' => [Rule::in(array_keys(CardDesign::FIELDS))],
+            'places' => ['nullable', 'array'],
+            'places.*' => [Rule::in(array_keys(CardDesign::PLACES))],
+            'labels' => ['nullable', 'array'],
+            'labels.*.ar' => ['nullable', 'string', 'max:24'],
+            'labels.*.en' => ['nullable', 'string', 'max:24'],
+            'barcode' => ['nullable', Rule::in(array_keys(CardDesign::BARCODES))],
+            'barcode_text' => ['nullable', Rule::in(array_keys(CardDesign::BARCODE_TEXTS))],
+            'barcode_custom' => ['nullable', 'string', 'max:40', 'required_if:barcode_text,custom'],
+            'contacts' => ['nullable', 'array'],
+            'contacts.website' => ['nullable', 'string', 'max:120', 'regex:~^(https?://)?[^\s/$.?#][^\s]*\.[^\s]{2,}$~i'],
+            'contacts.phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?[\d\s-]{6,20}$/'],
+            'contacts.whatsapp' => ['nullable', 'string', 'max:20', 'regex:/^\+?[\d\s-]{6,20}$/'],
+            'contacts.email' => ['nullable', 'email', 'max:120'],
+            'contacts.instagram' => ['nullable', 'string', 'max:120'],
+            'contacts.x' => ['nullable', 'string', 'max:120'],
+            'contacts.tiktok' => ['nullable', 'string', 'max:120'],
+            'contacts.snapchat' => ['nullable', 'string', 'max:120'],
+            'contacts.address' => ['nullable', 'string', 'max:160'],
             'title' => ['nullable', 'string', 'max:40'],
             'footer' => ['nullable', 'string', 'max:160'],
         ], [], [
-            'template' => __('القالب'), 'bg' => __('لون الخلفية'), 'fg' => __('لون النص'), 'label' => __('لون التسميات'),
-            'strip' => __('الشريط'), 'logo_file' => __('شعار البطاقة'), 'strip_file' => __('صورة الشريط'),
-            'fields' => __('الحقول الظاهرة'), 'title' => __('عنوان البطاقة'), 'footer' => __('نص التذييل'),
+            'template' => __('القالب'), 'bg' => __('لون الخلفية'), 'fg' => __('لون النص'), 'label' => __('لون التسميات'), 'title_color' => __('لون العنوان'),
+            'bg_style' => __('الخلفية'), 'bg2' => __('اللون الثاني للتدرج'), 'bg_file' => __('صورة الخلفية'),
+            'strip' => __('الشريط'), 'strip_text' => __('النص على الشريط'), 'logo_file' => __('شعار البطاقة'), 'strip_file' => __('صورة الشريط'),
+            'logo_place' => __('مكان الشعار'), 'logo_size' => __('حجم الشعار'), 'brand_text' => __('اسم العلامة'), 'font' => __('الخط'),
+            'fields' => __('الحقول الظاهرة'), 'places.*' => __('مكان الحقل'), 'labels.*.ar' => __('التسمية بالعربية'), 'labels.*.en' => __('التسمية بالإنجليزية'),
+            'barcode' => __('الرمز'), 'barcode_text' => __('النص تحت الرمز'), 'barcode_custom' => __('النص تحت الرمز'),
+            'contacts.website' => __('الموقع الإلكتروني'), 'contacts.phone' => __('الهاتف'), 'contacts.whatsapp' => __('واتساب'), 'contacts.email' => __('البريد الإلكتروني'),
+            'contacts.address' => __('العنوان'), 'title' => __('عنوان البطاقة'), 'footer' => __('نص التذييل'),
         ]);
         $est = $request->user()->establishment;
         $old = CardDesign::for($est);
+        // الحقول الظاهرة بترتيب التاجر في القائمة
+        $order = array_values(array_unique([...($data['order'] ?? []), ...array_keys(CardDesign::FIELDS)]));
+        $fields = array_values(array_intersect($order, $data['fields'] ?? []));
         $new = ['template' => $data['template'], 'bg' => $data['bg'] ?? null, 'fg' => $data['fg'] ?? null, 'label' => $data['label'] ?? null,
-            'strip' => $data['strip'], 'fields' => $data['fields'] ?? [], 'title' => $data['title'] ?? null, 'footer' => $data['footer'] ?? null,
-            'logo' => $request->boolean('remove_logo') ? null : $old['logo'], 'strip_image' => $old['strip_image']];
+            'title_color' => $data['title_color'] ?? null, 'bg_style' => $data['bg_style'] ?? 'solid', 'bg2' => $data['bg2'] ?? null,
+            'strip' => $data['strip'], 'strip_text' => $data['strip_text'] ?? null, 'fields' => $fields, 'title' => $data['title'] ?? null, 'footer' => $data['footer'] ?? null,
+            'logo_place' => $data['logo_place'] ?? 'end', 'logo_size' => $data['logo_size'] ?? 'md',
+            'brand' => $request->has('brand') ? $request->boolean('brand') : $old['brand'], 'brand_text' => $data['brand_text'] ?? null, 'font' => $data['font'] ?? 'cairo',
+            'places' => $data['places'] ?? [], 'labels' => $data['labels'] ?? [],
+            'barcode' => $data['barcode'] ?? 'qr', 'barcode_text' => $data['barcode_text'] ?? 'code', 'barcode_custom' => $data['barcode_custom'] ?? null,
+            'contacts' => $data['contacts'] ?? [],
+            'logo' => $request->boolean('remove_logo') ? null : $old['logo'], 'strip_image' => $old['strip_image'],
+            'bg_image' => $request->boolean('remove_bg') ? null : $old['bg_image']];
         if ($request->hasFile('logo_file')) {
             $new['logo'] = CardDesign::storeImage($est, $request->file('logo_file'), 'logo') ?? $new['logo'];
         }
         if ($request->hasFile('strip_file')) {
             $new['strip_image'] = CardDesign::storeImage($est, $request->file('strip_file'), 'strip') ?? $new['strip_image'];
         }
+        if ($request->hasFile('bg_file')) {
+            $new['bg_image'] = CardDesign::storeImage($est, $request->file('bg_file'), 'bg') ?? $new['bg_image'];
+        }
         if ($new['strip'] === 'image' && ! $new['strip_image']) {
             return back()->withInput()->withErrors(['strip_file' => __('ارفع صورة الشريط أو اختر نوعًا آخر.')]);
         }
+        if ($new['bg_style'] === 'image' && ! $new['bg_image']) {
+            return back()->withInput()->withErrors(['bg_file' => __('ارفع صورة الخلفية أو اختر نوعًا آخر.')]);
+        }
         // الصورة المستبدلة أو المحذوفة لا تبقى في التخزين
-        foreach (['logo', 'strip_image'] as $k) {
+        foreach (['logo', 'strip_image', 'bg_image'] as $k) {
             if ($old[$k] && $old[$k] !== $new[$k]) {
                 Storage::disk('local')->delete($old[$k]);
             }

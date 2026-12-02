@@ -2,22 +2,30 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\RefreshLoyaltyCards;
 use App\Mcp\Access;
+use App\Models\Branch;
+use App\Models\CashRegister;
 use App\Models\Employee;
+use App\Models\Location;
 use App\Models\McpCall;
 use App\Models\McpChange;
+use App\Models\McpClient;
 use App\Models\McpGrant;
 use App\Models\OnlineStore;
+use App\Models\OnlineStoreZone;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\Promotion;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Alerts;
+use App\Wallet\CardDesign;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 /** TAS-2967: صلاحيات المساعد بالأقسام، وأقفال البيانات الحساسة، والإيقاف، وسجل النشاط، وأدوات الأقسام الجديدة */
@@ -239,6 +247,31 @@ class McpAccessTest extends TestCase
         $this->assertNull(Promotion::where('code', 'WINTER-15')->first());
     }
 
+    /** TAS-2966: المساعد يقرأ تصميم بطاقة العميل ويعدّله، فتتحدث بطاقات المحافظ، ويتراجع عنه */
+    public function test_loyalty_card_design_tools(): void
+    {
+        Queue::fake();
+        [$token] = $this->connect('full');
+        $g = $this->ok($token, 'get_loyalty_card_design');
+        $this->assertContains('code128', $g['options']['barcode']);
+        $this->assertSame('pattern', $g['design']['strip']);
+
+        $this->assertTrue($this->tool($token, 'update_loyalty_card_design', ['design' => ['barcode' => 'pdf417']])['error']);
+        $this->assertTrue($this->tool($token, 'update_loyalty_card_design', ['design' => ['logo' => 'wallet-cards/x.png']])['error']);
+        $dry = $this->ok($token, 'update_loyalty_card_design', ['design' => ['title' => 'نادي التجربة'], 'dry_run' => true]);
+        $this->assertSame('نادي التجربة', $dry['result']['design']['title']);
+        $this->assertNull(CardDesign::for($this->owner->establishment->fresh())['title']);
+
+        $r = $this->ok($token, 'update_loyalty_card_design', ['design' => ['template' => 'custom', 'bg' => '#123456', 'bg_style' => 'gradient', 'fields' => ['code', 'points'],
+            'places' => ['code' => 'header'], 'labels' => ['points' => ['en' => 'Stars']], 'contacts' => ['website' => 'store.sa'], 'barcode' => 'code128']]);
+        $d = CardDesign::for($this->owner->establishment->fresh());
+        $this->assertSame(['custom', '#123456', 'gradient', ['code', 'points'], 'header', 'primary', 'Stars', 'https://store.sa', 'code128'],
+            [$d['template'], $d['bg'], $d['bg_style'], $d['fields'], $d['places']['code'], $d['places']['points'], $d['labels']['points']['en'], $d['contacts']['website'], $d['barcode']]);
+        Queue::assertPushed(RefreshLoyaltyCards::class);
+        $this->ok($token, 'undo_change', ['change' => $r['change_id']]);
+        $this->assertSame('brand', CardDesign::for($this->owner->establishment->fresh())['template']);
+    }
+
     public function test_settings_tools_for_loyalty_pos_branch_register_and_zone(): void
     {
         [$token] = $this->connect('full');
@@ -256,19 +289,19 @@ class McpAccessTest extends TestCase
         $branches = $this->ok($token, 'list_branches')['branches'];
         $shop = collect($branches)->firstWhere('cloud', false);
         $this->ok($token, 'update_branch', ['branch' => $shop['id'], 'phone' => '0555555555', 'address' => ['city' => 'جدة']]);
-        $this->assertSame('جدة', \App\Models\Branch::where('public_id', $shop['id'])->first()->address['city']);
+        $this->assertSame('جدة', Branch::where('public_id', $shop['id'])->first()->address['city']);
         if ($cloud = collect($branches)->firstWhere('cloud', true)) {
             $this->assertTrue($this->tool($token, 'update_branch', ['branch' => $cloud['id'], 'address' => ['city' => 'جدة']])['error']);
         }
         $reg = collect($branches)->flatMap(fn ($b) => $b['registers'])->first();
         $this->ok($token, 'update_register', ['register' => $reg['id'], 'pos_mode' => 'touch']);
-        $this->assertSame('touch', \App\Models\CashRegister::where('public_id', $reg['id'])->value('pos_mode'));
+        $this->assertSame('touch', CashRegister::where('public_id', $reg['id'])->value('pos_mode'));
 
         if ($store = OnlineStore::where('establishment_id', $this->owner->establishment_id)->first()) {
             $z = $this->ok($token, 'save_shipping_zone', ['store' => $store->public_id, 'name' => 'شمال الرياض', 'fee' => 20, 'free_over' => 300]);
-            $this->assertSame(1, \App\Models\OnlineStoreZone::where('online_store_id', $store->id)->where('name', 'شمال الرياض')->count());
+            $this->assertSame(1, OnlineStoreZone::where('online_store_id', $store->id)->where('name', 'شمال الرياض')->count());
             $this->ok($token, 'undo_change', ['change' => $z['change_id']]);
-            $this->assertSame(0, \App\Models\OnlineStoreZone::where('online_store_id', $store->id)->where('name', 'شمال الرياض')->count());
+            $this->assertSame(0, OnlineStoreZone::where('online_store_id', $store->id)->where('name', 'شمال الرياض')->count());
         }
     }
 
@@ -279,7 +312,7 @@ class McpAccessTest extends TestCase
         $this->assertNotEmpty($stock['stock']);
         $row = $stock['stock'][0];
         $r = $this->ok($token, 'set_reorder_levels', ['items' => [['product' => $row['product'], 'location' => $row['location'], 'reorder_level' => 7]]]);
-        $loc = \App\Models\Location::where('public_id', $row['location'])->value('id');
+        $loc = Location::where('public_id', $row['location'])->value('id');
         $prod = Product::where('public_id', $row['product'])->value('id');
         $this->assertEquals(7, (float) DB::table('stock_levels')->where(['location_id' => $loc, 'product_id' => $prod])->value('reorder_level'));
         $this->ok($token, 'undo_change', ['change' => $r['change_id']]);
@@ -306,7 +339,7 @@ class McpAccessTest extends TestCase
     public function test_legacy_grant_keeps_exact_scopes_until_saved(): void
     {
         $client = $this->postJson('/oauth/register', ['client_name' => 'Old', 'redirect_uris' => [self::REDIRECT]])->json('client_id');
-        $grant = McpGrant::create(['establishment_id' => $this->owner->establishment_id, 'user_id' => $this->owner->id, 'mcp_client_id' => \App\Models\McpClient::where('client_id', $client)->value('id'), 'scopes' => ['products.order', 'orders.fulfil']]);
+        $grant = McpGrant::create(['establishment_id' => $this->owner->establishment_id, 'user_id' => $this->owner->id, 'mcp_client_id' => McpClient::where('client_id', $client)->value('id'), 'scopes' => ['products.order', 'orders.fulfil']]);
         $this->assertTrue($grant->allows('products.order'));
         $this->assertFalse($grant->allows('products.write')); // لا يتوسع قبل الحفظ
         $this->assertSame('write', $grant->mode('catalog'));

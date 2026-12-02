@@ -35,6 +35,7 @@ use App\Http\Controllers\KitchenController;
 use App\Http\Controllers\KitchenStationController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LabelTemplateController;
+use App\Http\Controllers\LegalRequestController;
 use App\Http\Controllers\LfeenPayController;
 use App\Http\Controllers\LoyaltyCardController;
 use App\Http\Controllers\LoyaltyController;
@@ -55,7 +56,6 @@ use App\Http\Controllers\PartyPaymentMethodController;
 use App\Http\Controllers\PartyVoucherController;
 use App\Http\Controllers\PaymentAttachmentController;
 use App\Http\Controllers\PaymentMethodController;
-use App\Http\Controllers\LegalRequestController;
 use App\Http\Controllers\PayoutAccountController;
 use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\PosController;
@@ -83,10 +83,10 @@ use App\Http\Controllers\RestaurantController;
 use App\Http\Controllers\SalesPolicyController;
 use App\Http\Controllers\SalesTargetController;
 use App\Http\Controllers\SeasonalityController;
-use App\Http\Controllers\SignupController;
 use App\Http\Controllers\SerialNumberController;
 use App\Http\Controllers\ServiceAppointmentController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\SignupController;
 use App\Http\Controllers\SmartReorderController;
 use App\Http\Controllers\StockBatchController;
 use App\Http\Controllers\StockCountController;
@@ -98,6 +98,7 @@ use App\Http\Controllers\StoreBannerController;
 use App\Http\Controllers\StoreCompareController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StoreIntegrationController;
+use App\Http\Controllers\StoreOverviewController;
 use App\Http\Controllers\StorePaymentController;
 use App\Http\Controllers\StorePromoController;
 use App\Http\Controllers\StoreReviewController;
@@ -276,6 +277,8 @@ Route::middleware('throttle:60,1')->group(function () {
         Route::get('/google', 'google')->name('google');
         Route::get('/logo.png', 'logo')->name('logo');
         Route::get('/strip.png', 'strip')->name('strip');
+        Route::get('/mark.png', 'mark')->name('mark');
+        Route::get('/bg.png', 'background')->name('bg');
     });
     Route::get('/g/{token}', [GiftCardController::class, 'public'])->where('token', '[A-Za-z0-9]{32}')->name('gift-cards.public');
     Route::get('/i/{token}/pdf', [InvoiceController::class, 'publicPdf'])->where('token', '[A-Za-z0-9]{40}')->name('invoices.public.pdf');
@@ -1263,7 +1266,7 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:settings')->controller(OnlineOrderController::class)->group(function () {
             Route::get('/online-stores', 'stores')->name('online-stores.index');
             // قسم المتجر في الإعدادات (TAS-2954): نظرة عامة بالحالة والجاهزية وأقسام المتجر
-            Route::get('/online-stores/overview', [\App\Http\Controllers\StoreOverviewController::class, 'show'])->name('online-stores.overview');
+            Route::get('/online-stores/overview', [StoreOverviewController::class, 'show'])->name('online-stores.overview');
             Route::get('/online-stores/stock-alerts', 'stockAlerts')->name('online-stores.stock-alerts');
             // مشتركو العروض من النوافذ المنبثقة (TAS-2833)
             Route::get('/online-stores/subscribers', 'subscribers')->name('online-stores.subscribers');

@@ -187,10 +187,111 @@ class LoyaltyCardDesignTest extends TestCase
         Queue::fake();
         $this->customer->forceFill(['loyalty_points' => 75, 'balance' => -20])->save();
         $pass = WalletPass::for($this->customer);
-        $this->save(['template' => 'plum', 'fields' => ['points', 'balance'], 'title' => 'نادي الورد', 'footer' => 'هدية في عيد ميلادك']);
+        $this->save(['template' => 'plum', 'fields' => ['points', 'balance'], 'title' => 'نادي الورد', 'footer' => 'هدية في عيد ميلادك', 'barcode_text' => 'none']);
 
         $this->get(route('wallet.member', $pass->serial))->assertOk()
             ->assertSee('نادي الورد')->assertSee('هدية في عيد ميلادك')->assertSee('background: #4a044e', false)
             ->assertSee('20.00')->assertDontSee($this->customer->code)->assertSee(route('wallet.strip', $pass->serial));
+    }
+
+    /** TAS-2966: سبب «عدلت التصميم وما انعكس» كان محددًا معطوبًا في سكربت المعاينة أوقفها بعد الألوان */
+    public function test_settings_page_has_every_section_and_no_broken_preview_selector(): void
+    {
+        $html = $this->actingAs($this->owner)->get(route('loyalty.card'))->assertOk()
+            ->assertSee('name="bg_style"', false)->assertSee('name="logo_place"', false)->assertSee('name="font"', false)->assertSee('name="strip_text"', false)
+            ->assertSee('name="places[points]"', false)->assertSee('name="labels[code][en]"', false)->assertSee('name="barcode"', false)
+            ->assertSee('name="contacts[whatsapp]"', false)->getContent();
+        $this->assertDoesNotMatchRegularExpression('/querySelector(All)?\(\'[^\']*" dir=/', $html);
+    }
+
+    /** الهوية الكاملة: ترتيب الحقول وأماكنها وتسمياتها، ونص الشريط، والعلامة، والرمز ونصه، والتواصل، في Apple وGoogle */
+    public function test_full_identity_reaches_apple_and_google(): void
+    {
+        Queue::fake();
+        $this->customer->forceFill(['loyalty_points' => 640, 'balance' => -12])->save();
+        $pass = WalletPass::for($this->customer);
+        $this->save([
+            'template' => 'custom', 'bg' => '#0b3d2e', 'fg' => '#ffffff', 'label' => '#facc15', 'title' => 'نادي الهيل',
+            'order' => ['tier', 'points', 'name', 'balance', 'code', 'value'], 'fields' => ['points', 'tier', 'name', 'balance', 'code'],
+            'places' => ['tier' => 'secondary', 'points' => 'primary', 'name' => 'header', 'balance' => 'back', 'code' => 'secondary'],
+            'labels' => ['points' => ['ar' => 'حبات الهيل', 'en' => 'Beans'], 'name' => ['ar' => 'العضو']],
+            'strip_text' => 'رصيدك من الحبات', 'brand' => '1', 'brand_text' => 'هيل وزعفران',
+            'barcode' => 'code128', 'barcode_text' => 'custom', 'barcode_custom' => 'امسح لتجمع',
+            'contacts' => ['website' => 'hail.sa', 'whatsapp' => '+966 55 123 4567', 'instagram' => 'https://instagram.com/hail.sa', 'address' => 'الرياض، حي الملقا'],
+        ])->assertSessionHasNoErrors();
+        $d = $this->design();
+        $this->assertSame(['tier', 'points', 'name', 'balance', 'code'], $d['fields']);
+        $this->assertSame(['https://hail.sa', '+966551234567', 'hail.sa'], [$d['contacts']['website'], $d['contacts']['whatsapp'], $d['contacts']['instagram']]);
+
+        $json = ApplePass::json($pass->fresh());
+        $card = $json['storeCard'];
+        $this->assertSame(['نادي الهيل', 'هيل وزعفران'], [$card['headerFields'][0]['label'], $card['headerFields'][0]['value']]);
+        $this->assertSame(['holder', 'العضو', $this->customer->name], [$card['headerFields'][1]['key'], $card['headerFields'][1]['label'], $card['headerFields'][1]['value']]);
+        $this->assertSame(['points', 'رصيدك من الحبات', 640], [$card['primaryFields'][0]['key'], $card['primaryFields'][0]['label'], $card['primaryFields'][0]['value']]);
+        $keys = array_column([...$card['secondaryFields'], ...$card['auxiliaryFields']], 'key');
+        $this->assertSame('number', end($keys));
+        $back = collect($card['backFields'])->keyBy('key');
+        $this->assertSame(12.0, (float) $back['b_balance']['value']);
+        $this->assertSame(['https://hail.sa', 'https://wa.me/966551234567', 'https://instagram.com/hail.sa', 'الرياض، حي الملقا'], [$back['c_website']['value'], $back['c_whatsapp']['value'], $back['c_instagram']['value'], $back['c_address']['value']]);
+        $this->assertSame(['PKBarcodeFormatCode128', 'امسح لتجمع'], [$json['barcodes'][0]['format'], $json['barcodes'][0]['altText']]);
+
+        $class = GoogleWallet::classBody($pass->fresh());
+        $this->assertSame(['هيل وزعفران', 'العضو'], [$class['issuerName'], $class['accountNameLabel']]);
+        $this->assertStringContainsString('v='.$pass->fresh()->designVersion(), $class['programLogo']['sourceUri']['uri']);
+        $o = GoogleWallet::objectBody($pass->fresh());
+        $this->assertSame(['رصيدك من الحبات', 640], [$o['loyaltyPoints']['label'], $o['loyaltyPoints']['balance']['int']]);
+        $this->assertSame(['العضو', $this->customer->name], [$o['secondaryLoyaltyPoints']['label'], $o['secondaryLoyaltyPoints']['balance']['string']]);
+        $this->assertSame($this->customer->code, $o['accountId']);
+        $this->assertSame(['credit', 'c_address'], array_values(array_diff(array_column($o['textModulesData'], 'id'), ['tier'])));
+        $this->assertSame(['details', 'c_website', 'c_whatsapp', 'c_instagram'], array_column($o['linksModuleData']['uris'], 'id'));
+        $this->assertSame('https://wa.me/966551234567', $o['linksModuleData']['uris'][2]['uri']);
+        $this->assertSame(['CODE_128', 'امسح لتجمع'], [$o['barcode']['type'], $o['barcode']['alternateText']]);
+
+        // التسمية الإنجليزية في الواجهة الإنجليزية، وبلا رمز لا barcode
+        app()->setLocale('en');
+        $this->assertSame('Beans', CardDesign::label($d, 'points'));
+        $this->assertSame('Customer no.', CardDesign::label($d, 'code'));
+        app()->setLocale('ar');
+        $this->save(['barcode' => 'none', 'fields' => ['code']]);
+        $this->assertArrayNotHasKey('barcodes', ApplePass::json($pass->fresh()));
+        $this->assertArrayNotHasKey('barcode', GoogleWallet::objectBody($pass->fresh()));
+    }
+
+    /** الحقول الزائدة عن حد مكانها تنتقل إلى المكان التالي: الرأس والرئيسي إلى الحقول، والحقول إلى خلف البطاقة */
+    public function test_overflowing_places_move_to_the_next_place(): void
+    {
+        $d = CardDesign::normalize(['fields' => array_keys(CardDesign::FIELDS), 'places' => array_fill_keys(array_keys(CardDesign::FIELDS), 'primary')]);
+        $e = CardDesign::entries($d, ['points' => 1, 'value' => 2.5, 'tier' => 'ذهبي', 'balance' => 3.0, 'name' => 'سارة', 'code' => 'C-1']);
+        $this->assertSame(['points'], array_column($e['primary'], 'field'));
+        $this->assertSame(['value', 'tier', 'balance', 'name'], array_column($e['secondary'], 'field'));
+        $this->assertSame(['code'], array_column($e['back'], 'field'));
+        // القيمة الفارغة لا تشغل مكانًا
+        $e = CardDesign::entries($d, ['points' => null, 'value' => null, 'tier' => null, 'balance' => 3.0, 'name' => 'سارة', 'code' => 'C-1']);
+        $this->assertSame(['balance'], array_column($e['primary'], 'field'));
+    }
+
+    /** الصفحة العامة: التدرج، والشعار في مكانه، والخط، وصورة الخلفية، وحقول الخلف، وروابط التواصل */
+    public function test_public_page_renders_background_logo_font_and_contacts(): void
+    {
+        Queue::fake();
+        $pass = WalletPass::for($this->customer);
+        $this->save(['bg_style' => 'image'])->assertSessionHasErrors('bg_file');
+        $this->save(['template' => 'navy', 'bg_style' => 'gradient', 'bg2' => '#0a0a0a', 'font' => 'naskh', 'logo_place' => 'center', 'logo_size' => 'lg',
+            'logo_file' => UploadedFile::fake()->image('l.png', 300, 300), 'fields' => ['points', 'code'], 'places' => ['code' => 'back'],
+            'contacts' => ['phone' => '0112345678', 'email' => 'hi@hail.sa']])->assertSessionHasNoErrors();
+        $this->get(route('wallet.member', $pass->serial))->assertOk()
+            ->assertSee('linear-gradient(135deg, #172554, #0a0a0a)', false)->assertSee('Noto Naskh Arabic', false)->assertSee('max-h-12', false)
+            ->assertSee(route('wallet.mark', [$pass->serial, 'v' => $pass->fresh()->designVersion()]), false)
+            ->assertSee('href="tel:0112345678"', false)->assertSee('href="mailto:hi@hail.sa"', false)->assertSee($this->customer->code);
+        $this->get(route('wallet.mark', $pass->serial))->assertOk();
+
+        $this->save(['bg_style' => 'image', 'bg_file' => UploadedFile::fake()->image('b.jpg', 1600, 1600)])->assertSessionHasNoErrors();
+        $d = $this->design();
+        $this->assertSame([1012, 638], array_slice(getimagesizefromstring(Storage::disk('local')->get($d['bg_image'])), 0, 2));
+        $this->get(route('wallet.member', $pass->serial))->assertSee(route('wallet.bg', [$pass->serial, 'v' => $pass->fresh()->designVersion()]), false);
+        $this->get(route('wallet.bg', $pass->serial))->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->save(['remove_bg' => 1]);
+        Storage::disk('local')->assertMissing($d['bg_image']);
+        $this->assertSame('solid', $this->design()['bg_style']);
     }
 }

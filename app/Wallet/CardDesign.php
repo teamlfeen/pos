@@ -14,6 +14,8 @@ use Illuminate\Support\Str;
  * تصميم بطاقة العميل (الولاء) في Apple Wallet وGoogle Wallet وصفحتها العامة /w/{serial} (TAS-2874):
  * قالب ألوان (من هوية المتجر أو جاهز أو مخصص)، وشعار خاص بالبطاقة، والشريط (نقش أو صورة أو بلا)،
  * والحقول الظاهرة، ونصا العنوان والتذييل. يُحفظ في establishment.settings.loyalty.card.
+ * TAS-2966: الخلفية (لون أو تدرج أو صورة)، ومكان الشعار وحجمه، واسم العلامة، والخط، ومكان كل حقل وتسميته بالعربية والإنجليزية،
+ * ونص الشريط، ونوع الرمز ونصه، وروابط التواصل على ظهر البطاقة.
  */
 class CardDesign
 {
@@ -30,7 +32,7 @@ class CardDesign
         'custom' => ['name' => 'ألوان مخصصة'],
     ];
 
-    /** الحقول الظاهرة على البطاقة بترتيبها */
+    /** الحقول الظاهرة على البطاقة، وتسميتها الافتراضية */
     public const FIELDS = [
         'points' => 'النقاط',
         'value' => 'قيمة النقاط',
@@ -40,7 +42,32 @@ class CardDesign
         'code' => 'رقم العميل',
     ];
 
+    /** التسمية الافتراضية لكل حقل على البطاقة نفسها */
+    public const FIELD_LABELS = ['points' => 'النقاط', 'value' => 'قيمة النقاط', 'tier' => 'المستوى', 'balance' => 'رصيدك', 'name' => 'العميل', 'code' => 'رقم العميل'];
+
+    /** أماكن الحقول (TAS-2966): الرأس بجانب الاسم، والرئيسي بخط كبير على الشريط، والحقول تحته، وخلف البطاقة */
+    public const PLACES = ['header' => 'رأس البطاقة', 'primary' => 'الحقل الرئيسي', 'secondary' => 'الحقول الثانوية', 'back' => 'خلف البطاقة'];
+
+    /** أقصى عدد في كل مكان (حدود Apple Wallet)، والزائد ينتقل إلى المكان التالي */
+    public const PLACE_LIMITS = ['header' => 2, 'primary' => 1, 'secondary' => 4];
+
     public const STRIPS = ['pattern' => 'نقش من لون البطاقة', 'image' => 'صورة', 'none' => 'بلا شريط'];
+
+    public const BACKGROUNDS = ['solid' => 'لون واحد', 'gradient' => 'تدرج', 'image' => 'صورة'];
+
+    public const LOGO_PLACES = ['start' => 'في البداية', 'center' => 'في الوسط', 'end' => 'في النهاية'];
+
+    public const LOGO_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير'];
+
+    public const BARCODES = ['qr' => 'رمز QR', 'code128' => 'باركود', 'none' => 'بلا رمز'];
+
+    public const BARCODE_TEXTS = ['code' => 'رقم العميل', 'custom' => 'نص من اختيارك', 'none' => 'بلا نص'];
+
+    /** روابط وأرقام التواصل على ظهر البطاقة: [التسمية، نوع الحقل] */
+    public const CONTACTS = [
+        'website' => ['الموقع الإلكتروني', 'url'], 'phone' => ['الهاتف', 'tel'], 'whatsapp' => ['واتساب', 'tel'], 'email' => ['البريد الإلكتروني', 'email'],
+        'instagram' => ['إنستغرام', 'text'], 'x' => ['إكس (تويتر)', 'text'], 'tiktok' => ['تيك توك', 'text'], 'snapchat' => ['سناب شات', 'text'], 'address' => ['العنوان', 'text'],
+    ];
 
     private const DEFAULT_FIELDS = ['points', 'value', 'tier', 'name', 'code'];
 
@@ -48,23 +75,56 @@ class CardDesign
      * التصميم المحفوظ بعد التطبيع.
      *
      * @return array{template: string, bg: ?string, fg: ?string, label: ?string, logo: ?string, strip: string, strip_image: ?string,
-     *     fields: list<string>, title: ?string, footer: ?string}
+     *     fields: list<string>, title: ?string, footer: ?string, bg_style: string, bg2: ?string, bg_image: ?string, title_color: ?string,
+     *     logo_place: string, logo_size: string, brand: bool, brand_text: ?string, font: string, strip_text: ?string,
+     *     places: array<string, string>, labels: array<string, array{ar: ?string, en: ?string}>, barcode: string, barcode_text: string,
+     *     barcode_custom: ?string, contacts: array<string, ?string>}
      */
     public static function for(Establishment $est): array
     {
         return self::normalize($est->settings['loyalty']['card'] ?? []);
     }
 
-    /** تطبيع أي مدخل: قالب معروف، وألوان سداسية، وحقول من القائمة فقط، ونصوص مقصوصة، والصورة غير الموجودة تُهمل */
+    /** تطبيع أي مدخل: قالب معروف، وألوان سداسية، وحقول من القائمة فقط بترتيبها، ونصوص مقصوصة، والصورة غير الموجودة تُهمل */
     public static function normalize(array $d): array
     {
         $hex = fn ($v) => is_string($v) && preg_match('/^#[0-9a-f]{6}$/i', $v) ? strtolower($v) : null;
         $text = fn ($v, int $max) => is_string($v) && trim($v) !== '' ? Str::limit(trim(preg_replace('/\s+/u', ' ', $v)), $max, '') : null;
         $file = fn ($v) => is_string($v) && $v !== '' && Storage::disk('local')->exists($v) ? $v : null;
+        $pick = fn (array $list, $v, string $def) => is_string($v) && isset($list[$v]) ? $v : $def;
         $template = isset(self::TEMPLATES[$d['template'] ?? null]) ? $d['template'] : 'brand';
-        $fields = array_key_exists('fields', $d) && is_array($d['fields']) ? array_values(array_intersect(array_keys(self::FIELDS), $d['fields'])) : self::DEFAULT_FIELDS;
+        // الحقول بترتيب التاجر، بلا تكرار ولا مفاتيح غريبة
+        $fields = array_key_exists('fields', $d) && is_array($d['fields'])
+            ? array_values(array_unique(array_filter($d['fields'], fn ($f) => is_string($f) && isset(self::FIELDS[$f])))) : self::DEFAULT_FIELDS;
         $stripImage = $file($d['strip_image'] ?? null);
-        $strip = isset(self::STRIPS[$d['strip'] ?? null]) ? $d['strip'] : 'pattern';
+        $strip = $pick(self::STRIPS, $d['strip'] ?? null, 'pattern');
+        $bgImage = $file($d['bg_image'] ?? null);
+        $bgStyle = $pick(self::BACKGROUNDS, $d['bg_style'] ?? null, 'solid');
+        // المكان الافتراضي كما كان قبل TAS-2966: النقاط رئيسية، أو رقم العميل إن لم تظهر النقاط، والباقي تحتها
+        $places = [];
+        foreach (array_keys(self::FIELDS) as $f) {
+            $places[$f] = $pick(self::PLACES, $d['places'][$f] ?? null,
+                $f === 'points' || ($f === 'code' && ! in_array('points', $fields, true)) ? 'primary' : 'secondary');
+        }
+        $labels = [];
+        foreach (array_keys(self::FIELDS) as $f) {
+            $l = ['ar' => $text($d['labels'][$f]['ar'] ?? null, 24), 'en' => $text($d['labels'][$f]['en'] ?? null, 24)];
+            if ($l['ar'] || $l['en']) {
+                $labels[$f] = $l;
+            }
+        }
+        $contacts = [];
+        foreach (self::CONTACTS as $k => [, $type]) {
+            $v = $text($d['contacts'][$k] ?? null, $k === 'address' ? 160 : 120);
+            $contacts[$k] = match (true) {
+                $v === null => null,
+                $type === 'url' => preg_match('~^https?://~i', $v) ? $v : 'https://'.ltrim($v, '/'),
+                $type === 'tel' => preg_replace('/[^\d+]/', '', $v) ?: null,
+                $type === 'email' => filter_var($v, FILTER_VALIDATE_EMAIL) ? $v : null,
+                $k === 'address' => $v,
+                default => ltrim(preg_replace('~^https?://[^/]+/~i', '', $v), '@/') ?: null,
+            };
+        }
 
         return [
             'template' => $template,
@@ -76,7 +136,98 @@ class CardDesign
             'fields' => $fields,
             'title' => $text($d['title'] ?? null, 40),
             'footer' => $text($d['footer'] ?? null, 160),
+            'bg_style' => $bgStyle === 'image' && ! $bgImage ? 'solid' : $bgStyle,
+            'bg2' => $hex($d['bg2'] ?? null),
+            'bg_image' => $bgImage,
+            'title_color' => $hex($d['title_color'] ?? null),
+            'logo_place' => $pick(self::LOGO_PLACES, $d['logo_place'] ?? null, 'end'),
+            'logo_size' => $pick(self::LOGO_SIZES, $d['logo_size'] ?? null, 'md'),
+            'brand' => (bool) ($d['brand'] ?? true),
+            'brand_text' => $text($d['brand_text'] ?? null, 40),
+            'font' => $pick(CustomTheme::FONTS, $d['font'] ?? null, 'cairo'),
+            'strip_text' => $text($d['strip_text'] ?? null, 40),
+            'places' => $places,
+            'labels' => $labels,
+            'barcode' => $pick(self::BARCODES, $d['barcode'] ?? null, 'qr'),
+            'barcode_text' => $pick(self::BARCODE_TEXTS, $d['barcode_text'] ?? null, 'code'),
+            'barcode_custom' => $text($d['barcode_custom'] ?? null, 40),
+            'contacts' => $contacts,
         ];
+    }
+
+    /** تسمية الحقل بلغة العرض: تسمية التاجر بهذه اللغة، ثم العربية في الواجهة العربية، ثم الافتراضية */
+    public static function label(array $d, string $field, ?string $locale = null): string
+    {
+        $locale ??= app()->getLocale();
+        $own = $d['labels'][$field] ?? [];
+
+        return ($locale === 'en' ? $own['en'] ?? null : $own['ar'] ?? null) ?? __(self::FIELD_LABELS[$field]);
+    }
+
+    /**
+     * حقول البطاقة بقيمها في أماكنها، للمنصات الثلاث (Apple وGoogle والصفحة): الظاهر فقط بترتيب التاجر،
+     * والقيمة الفارغة تُهمل، والزائد عن حد المكان ينتقل إلى التالي (الرأس والرئيسي إلى الحقول، والحقول إلى الخلف).
+     *
+     * @param  array  $v  القيم: points, value, tier, balance, name, code (null = لا تظهر)
+     * @return array<string, list<array{field: string, label: string, value: int|float|string, type: string}>>
+     */
+    public static function entries(array $d, array $v): array
+    {
+        $out = ['header' => [], 'primary' => [], 'secondary' => [], 'back' => []];
+        $types = ['points' => 'int', 'value' => 'money', 'balance' => 'money', 'tier' => 'text', 'name' => 'text', 'code' => 'text'];
+        foreach ($d['fields'] as $f) {
+            if (($v[$f] ?? null) === null || $v[$f] === '') {
+                continue;
+            }
+            $place = $d['places'][$f] ?? 'secondary';
+            while (isset(self::PLACE_LIMITS[$place]) && count($out[$place]) >= self::PLACE_LIMITS[$place]) {
+                $place = $place === 'secondary' ? 'back' : 'secondary';
+            }
+            $out[$place][] = ['field' => $f, 'label' => self::label($d, $f), 'value' => $v[$f], 'type' => $types[$f]];
+        }
+
+        return $out;
+    }
+
+    /**
+     * روابط التواصل الجاهزة للعرض: [key, label, value (النص الظاهر), url (null للعنوان)]
+     *
+     * @return list<array{key: string, label: string, value: string, url: ?string}>
+     */
+    public static function contactLinks(array $d): array
+    {
+        $out = [];
+        foreach (self::CONTACTS as $k => [$label]) {
+            $v = $d['contacts'][$k] ?? null;
+            if (! $v) {
+                continue;
+            }
+            $url = match ($k) {
+                'website' => $v, 'phone' => 'tel:'.$v, 'whatsapp' => 'https://wa.me/'.ltrim($v, '+'), 'email' => 'mailto:'.$v,
+                'instagram' => 'https://instagram.com/'.$v, 'x' => 'https://x.com/'.$v, 'tiktok' => 'https://www.tiktok.com/@'.$v,
+                'snapchat' => 'https://www.snapchat.com/add/'.$v, default => null,
+            };
+            $shown = match ($k) {
+                'website' => preg_replace('~^https?://(www\.)?~i', '', rtrim($v, '/')), 'instagram', 'x', 'tiktok', 'snapchat' => '@'.$v, default => $v,
+            };
+            $out[] = ['key' => $k, 'label' => __($label), 'value' => $shown, 'url' => $url];
+        }
+
+        return $out;
+    }
+
+    /** نص تحت الرمز: رقم العميل، أو نص التاجر، أو لا شيء */
+    public static function barcodeText(array $d, string $code): ?string
+    {
+        return match ($d['barcode_text']) {
+            'none' => null, 'custom' => $d['barcode_custom'] ?? $code, default => $code,
+        };
+    }
+
+    /** اللون الثاني للتدرج: المختار، أو لون البطاقة أغمق */
+    public static function gradientEnd(array $d, array $colors): string
+    {
+        return $d['bg2'] ?? CustomTheme::mix($colors['bg'], '#000000', 0.35);
     }
 
     /**
@@ -146,7 +297,7 @@ class CardDesign
         return Cache::rememberForever('logo-mono:'.md5($path), fn () => LogoBackground::isMonochrome(Storage::disk('local')->get($path)));
     }
 
-    /** يحفظ صورة مرفوعة بصيغة PNG بعد تصغيرها: الشعار داخل 660 بكسل، والشريط مقصوص إلى 1125×432 (نسبة شريط Apple) */
+    /** يحفظ صورة مرفوعة بصيغة PNG بعد تصغيرها: الشعار داخل 660 بكسل، والشريط مقصوص إلى 1125×432 (نسبة شريط Apple)، والخلفية إلى 1012×638 (نسبة البطاقة) */
     public static function storeImage(Establishment $est, UploadedFile $file, string $kind): ?string
     {
         $src = @imagecreatefromstring((string) file_get_contents($file->getRealPath()));
@@ -154,8 +305,8 @@ class CardDesign
             return null;
         }
         [$sw, $sh] = [imagesx($src), imagesy($src)];
-        if ($kind === 'strip') {
-            [$w, $h] = [1125, 432];
+        if ($kind === 'strip' || $kind === 'bg') {
+            [$w, $h] = $kind === 'strip' ? [1125, 432] : [1012, 638];
             $scale = max($w / $sw, $h / $sh);
             [$cw, $ch] = [(int) round($w / $scale), (int) round($h / $scale)];
             $out = imagecreatetruecolor($w, $h);
