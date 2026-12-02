@@ -128,6 +128,11 @@ class TableMenuController extends Controller
         $preview = $layout !== null || $design !== null;
         $design = MenuDesign::clean($design ?? MenuDesign::for($branch));
         $menu = $this->requests->menu($branch, $layout);
+        // الاسم الثاني والأيقونة (TAS-2973) فقط حين يعرضهما التصميم
+        $drop = array_keys(array_filter(['name2' => ! $design['art']['name2'], 'icon' => ! $design['art']['icons']]));
+        if ($drop) {
+            $menu = array_map(fn ($c) => ['items' => array_map(fn ($p) => array_diff_key($p, array_flip($drop)), $c['items'])] + $c, $menu);
+        }
         $byId = collect($menu)->pluck('items')->flatten(1)->keyBy('id');
         $methods = $table || $preview ? null : MenuOrdering::forMenu($branch);
         // خارج ساعات المنيو (TAS-2947) يُتصفح المنيو بلا طلب

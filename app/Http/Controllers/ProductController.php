@@ -537,6 +537,7 @@ class ProductController extends Controller
             'menu_tags' => ['nullable', 'array'],
             'menu_tags.*' => [Rule::in(array_keys(Product::MENU_TAGS))],
             'calories' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'menu_icon' => ['nullable', Rule::in(\App\Support\MenuArt::iconKeys())],
             // البقالة والسوبرماركت (TAS-2970): المسببات الحساسية، والحجم الصافي، وقواعد الكمية، والقيمة الغذائية لكل 100
             'allergens' => ['nullable', 'array'],
             'allergens.*' => [Rule::in(array_keys(Product::ALLERGENS))],
@@ -684,7 +685,7 @@ class ProductController extends Controller
             'is_active' => $request->boolean('is_active'),
             // حقول قائمة الطعام تأتي من نافذة الصنف حين تكون إضافة المطعم مفعّلة، وإلا تبقى كما هي
             ...($request->has('grocery_form') ? $this->groceryAttributes($data) : []),
-            ...($request->has('menu_form') ? ['menu_tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $data['menu_tags'] ?? [])) ?: null] : []),
+            ...($request->has('menu_form') ? ['menu_tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $data['menu_tags'] ?? [])) ?: null, 'menu_icon' => $data['menu_icon'] ?? null] : []),
             // الإضافة السريعة لا ترسلهما: يبقى الصنف قابلًا للبيع والشراء
             'is_sellable' => $request->has('is_sellable') ? $request->boolean('is_sellable') : ($product?->is_sellable ?? true),
             'no_discount' => $request->has('no_discount') ? $request->boolean('no_discount') : ($product?->no_discount ?? false),

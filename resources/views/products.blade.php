@@ -292,6 +292,16 @@
                     @endforeach
                 </div>
             </fieldset>
+            {{-- المنيو الإبداعي (TAS-2973): أيقونة صغيرة بجانب اسم الصنف حين يفعّلها تصميم المنيو --}}
+            <fieldset class="sm:col-span-2 min-w-0">
+                <legend class="label">{{ __('أيقونة الصنف في المنيو') }}</legend>
+                <div class="flex flex-wrap gap-1.5" data-menu-icons>
+                    <label class="grid h-9 min-w-9 cursor-pointer place-items-center rounded-lg border border-slate-300 px-2 text-xs has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900"><input type="radio" name="menu_icon" value="" class="sr-only" checked>{{ __('بلا') }}</label>
+                    @foreach (\App\Support\MenuArt::iconOptions() as $k => [$n, $svg])
+                        <label class="grid size-9 cursor-pointer place-items-center rounded-lg border border-slate-300 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" title="{{ $n }}"><input type="radio" name="menu_icon" value="{{ $k }}" class="sr-only" aria-label="{{ $n }}">{!! $svg !!}</label>
+                    @endforeach
+                </div>
+            </fieldset>
             <div><label class="label" for="p-cal">{{ __('السعرات الحرارية') }}</label><input id="p-cal" name="calories" type="number" min="0" max="9999" step="1" class="input" dir="ltr" placeholder="{{ __('مثال: 450') }}"></div>
         @endif
         @if ($groceryOn)

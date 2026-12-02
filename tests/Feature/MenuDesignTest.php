@@ -179,6 +179,106 @@ class MenuDesignTest extends TestCase
         $this->assertNull($this->jeddah->fresh()->menu_design);
     }
 
+    /** نموذج قالب بكل عناصر المنيو الإبداعي (TAS-2973) */
+    private function creative(string $template, array $over = []): array
+    {
+        $d = MenuDesign::preset($template);
+
+        return $this->form(array_replace_recursive([
+            'template' => $template, 'font_title' => $d['font_title'],
+            'cover' => ['on' => (int) $d['cover']['on'], 'style' => $d['cover']['style'], 'spaced' => (int) $d['cover']['spaced'], 'logo' => (int) $d['cover']['logo']],
+            'art' => array_map(fn ($v) => is_bool($v) ? (int) $v : $v, $d['art']), 'decor' => $d['decor'], 'bg' => ['kind' => $d['bg']['kind']],
+            'features' => ['on' => (int) $d['features']['on'], 'items' => $d['features']['items']], 'order' => $d['order'],
+        ], $over));
+    }
+
+    public function test_creative_menu_renders_frames_price_badges_icons_features_and_decor(): void
+    {
+        $this->actingAs($this->owner)->put(route('products.update', $this->burger), ['name' => 'برجر لحم', 'name_en' => 'Beef Burger', 'sku' => 'B1', 'type' => 'service', 'unit' => 'حبة', 'price' => 30, 'is_active' => 1, 'menu_form' => 1, 'menu_icon' => 'burger'])->assertSessionHasNoErrors();
+        $this->assertSame('burger', $this->burger->fresh()->menu_icon);
+        $this->put(route('products.update', $this->burger), ['name' => 'برجر لحم', 'sku' => 'B1', 'type' => 'service', 'unit' => 'حبة', 'price' => 30, 'is_active' => 1, 'menu_form' => 1, 'menu_icon' => 'rocket'])->assertSessionHasErrors('menu_icon');
+        $this->put(route('menu-settings.design.save'), $this->creative('homemade', ['cover' => ['title' => 'Cookie Me', 'tagline' => 'Homemade cookies']]))->assertSessionHasNoErrors();
+        $d = MenuDesign::defaults($this->owner->establishment->fresh());
+        $this->assertSame(['homemade', 'arch', 'flower', 'playfair', 'plain', 3], [$d['template'], $d['art']['frame'], $d['art']['price'], $d['font_title'], $d['cover']['style'], count($d['features']['items'])]);
+
+        auth()->logout();
+        $html = $this->menu($this->riyadh)->assertOk()
+            ->assertSee('data-cover-style="plain"', false)->assertSee('Cookie Me')->assertSee('md-spaced', false)
+            ->assertSee('data-decor-top="bow"', false)->assertSee('data-decor-bottom="gingham_bow"', false)
+            ->assertSee('md-frame md-frame-arch', false)->assertSee('md-price md-price-flower', false)->assertSee('ريال')
+            ->assertSee('Beef Burger')->assertSee('md-icon', false)->assertSee("font-family:'Playfair Display'", false)
+            ->assertSee('محضّر منزليًا بكل حب')->getContent();
+        // شريط المزايا بعد الأصناف في هذا القالب، والسعر الصحيح بلا كسور
+        $this->assertGreaterThan(strpos($html, 'id="c0"'), strpos($html, 'data-menu-features'));
+        $this->assertMatchesRegularExpression('#data-price-badge>\s*<b class="md-t tabular-nums">30</b>#', $html);
+
+        // المنيو الإنجليزي: نص الميزة بالإنجليزية، والاسم العربي تحت الإنجليزي
+        $this->withHeader('Accept-Language', 'en')->menu($this->riyadh)->assertSee('Homemade with love')->assertSee('برجر لحم')->assertSee('SAR');
+    }
+
+    public function test_creative_options_off_hide_second_name_and_icons_and_order_moves_blocks(): void
+    {
+        $this->burger->forceFill(['name_en' => 'Beef Burger', 'menu_icon' => 'burger'])->save();
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->creative('homemade', [
+            'art' => ['name2' => 0, 'icons' => 0], 'note' => ['text' => 'نخبز كل صباح'], 'order' => ['note', 'features', 'menu', 'popular', 'cats'],
+        ]))->assertSessionHasNoErrors();
+        auth()->logout();
+        $html = $this->menu($this->riyadh)->assertOk()->assertDontSee('Beef Burger')->assertDontSee('md-icon size-6', false)->assertSee('نخبز كل صباح')->getContent();
+        $this->assertLessThan(strpos($html, 'data-menu-features'), strpos($html, 'data-menu-note'));
+        $this->assertLessThan(strpos($html, 'id="c0"'), strpos($html, 'data-menu-features'));
+    }
+
+    public function test_clean_caps_features_rejects_bad_values_and_template_keeps_merchant_text(): void
+    {
+        $d = MenuDesign::clean([
+            'art' => ['frame' => 'star', 'price' => 'flower', 'price_pos' => 'nowhere'], 'decor' => ['top' => 'x', 'bottom' => 'wave'], 'bg' => ['kind' => 'video', 'image' => '../../.env'],
+            'font_head' => 'comic', 'font_title' => 'ruqaa',
+            'features' => ['on' => 1, 'items' => array_fill(0, 6, ['icon' => 'nope', 'text' => '  توصيل   سريع ']) + [2 => ['text' => '']]],
+            'order' => ['menu', 'hack', 'menu', 'note'],
+        ]);
+        $this->assertSame(['none', 'flower', 'start', 'none', 'wave', 'plain', null, 'cairo', 'ruqaa'], [$d['art']['frame'], $d['art']['price'], $d['art']['price_pos'], $d['decor']['top'], $d['decor']['bottom'], $d['bg']['kind'], $d['bg']['image'], $d['font_head'], $d['font_title']]);
+        $this->assertCount(MenuDesign::FEATURES_MAX, $d['features']['items']);
+        $this->assertSame(['icon' => 'star', 'text' => 'توصيل سريع', 'text_en' => null], $d['features']['items'][0]);
+        $this->assertSame(['menu', 'note', 'features', 'popular', 'cats'], $d['order']);
+
+        // تبديل القالب يبقي مزايا التاجر ونصه، والمزايا الفارغة تُملأ بنماذج القالب الجديد
+        $mine = MenuDesign::applyTemplate(['features' => ['items' => [['icon' => 'gift', 'text' => 'تغليف هدايا']]], 'note' => ['text' => 'أهلًا']], 'grocery');
+        $this->assertSame(['grocery', 'تغليف هدايا', 'أهلًا'], [$mine['template'], $mine['features']['items'][0]['text'], $mine['note']['text']]);
+        $this->assertSame('توصيل سريع', MenuDesign::applyTemplate([], 'grocery')['features']['items'][0]['text']);
+    }
+
+    public function test_background_image_uploads_shows_and_is_removed(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->creative('cafe', ['bg' => ['kind' => 'image'], 'bg_image' => UploadedFile::fake()->image('bg.jpg', 1200, 1600)]))->assertSessionHasNoErrors();
+        $path = MenuDesign::defaults($this->owner->establishment->fresh())['bg']['image'];
+        Storage::disk('local')->assertExists($path);
+        auth()->logout();
+        $this->menu($this->riyadh)->assertSee(route('menu.media', basename($path)), false)->assertSee("font-family:'Reem Kufi'", false);
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->creative('cafe', ['bg_image_remove' => 1]))->assertSessionHasNoErrors();
+        Storage::disk('local')->assertMissing($path);
+        $this->put(route('menu-settings.design.save'), $this->creative('cafe', ['bg' => ['kind' => 'marble'], 'features' => ['items' => [['icon' => 'x', 'text' => 'a']]]]))->assertSessionHasErrors(['bg.kind', 'features.items.0.icon']);
+        $this->get(route('menu-settings.design'))->assertOk()->assertSee('شريط المزايا')->assertSee('data-order', false)->assertSee('data-undo', false);
+    }
+
+    public function test_assistant_sets_creative_design_and_item_icon(): void
+    {
+        $token = $this->connect(['products.read', 'products.order', 'products.write']);
+        $get = $this->ok($token, 'get_menu_design');
+        $this->assertContains('homemade', $get['options']['template']);
+        $this->assertContains('flower', $get['options']['art.price']);
+        $this->ok($token, 'update_menu_design', ['template' => 'homemade', 'design' => ['features' => ['items' => [['icon' => 'gift', 'text' => 'تغليف مجاني']]], 'order' => ['features', 'menu'], 'art' => ['price' => 'circle']]]);
+        $d = MenuDesign::defaults($this->owner->establishment->fresh());
+        $this->assertSame([['icon' => 'gift', 'text' => 'تغليف مجاني', 'text_en' => null]], $d['features']['items']);
+        $this->assertSame(['features', 'menu', 'popular', 'cats', 'note'], $d['order']);
+        $this->assertSame(['circle', 'arch'], [$d['art']['price'], $d['art']['frame']]);
+
+        $this->ok($token, 'save_product', ['product' => $this->burger->public_id, 'menu_icon' => 'fire']);
+        $this->assertSame('fire', $this->burger->fresh()->menu_icon);
+        $this->ok($token, 'save_product', ['product' => $this->burger->public_id, 'menu_icon' => 'none']);
+        $this->assertNull($this->burger->fresh()->menu_icon);
+    }
+
     private function connect(array $scopes): string
     {
         $redirect = 'https://chatgpt.com/connector_platform_oauth_redirect';

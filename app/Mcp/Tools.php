@@ -38,6 +38,7 @@ use App\Services\StorePageBlocks;
 use App\Services\StorePayments;
 use App\Support\Addons;
 use App\Support\CustomTheme;
+use App\Support\MenuArt;
 use App\Support\MenuDesign;
 use App\Support\Gifting;
 use App\Support\ProductImage;
@@ -135,6 +136,8 @@ class Tools
                     'pack_count' => ['type' => 'integer', 'minimum' => 0, 'description' => 'عدد الحبات في العبوة (كرتون 12)'],
                     'order_step' => ['type' => 'number', 'minimum' => 0, 'description' => 'خطوة كمية الطلب (الموزون بالكيلو، مثل 0.25)'], 'order_min' => ['type' => 'number', 'minimum' => 0], 'order_max' => ['type' => 'number', 'minimum' => 0],
                     'nutrition' => ['type' => 'object', 'description' => 'القيمة الغذائية لكل 100 غ أو مل بمفاتيح: '.implode(', ', array_keys(Product::NUTRIENTS)).' ({} يمسحها)'],
+                    // المنيو الإبداعي (TAS-2973)
+                    'menu_icon' => ['type' => 'string', 'enum' => [...MenuArt::iconKeys(), 'none'], 'description' => 'أيقونة الصنف بجانب اسمه في المنيو الإلكتروني (none يمسحها)'],
                     'digital_kind' => ['type' => 'string', 'enum' => array_keys(DigitalGoods::KINDS), 'description' => 'لمنتج رقمي جديد: codes رموز، file ملف، license ترخيص. اضبط التفاصيل بعدها بـ configure_digital_delivery']], []],
             'reorder_categories' => ['products.order', false, 'ترتيب التصنيفات: قائمة معرّفاتها بالترتيب المطلوب (غير المذكورة بعدها).', ['order' => ['type' => 'array', 'items' => ['type' => 'string']]], ['order']],
             'set_featured_products' => ['products.order', false, 'الأصناف المميزة في رئيسية المتجر بالترتيب (قسم featured).', ['store' => $store, 'products' => ['type' => 'array', 'items' => ['type' => 'string']]], ['products']],
@@ -222,7 +225,7 @@ class Tools
             'update_branch_menu' => ['products.order', false, 'يعدّل منيو فرع أو المنيو الافتراضي (branch = معرّف الفرع أو default). المرسل فقط يُدمج: hidden_categories وhidden_products وorder (قوائم كاملة بالمعرّفات العامة)، وhours. follow_default=true يعيد الفرع إلى المنيو الافتراضي، وأي تعديل على فرع يتبع الافتراضي يبدأ من الافتراضي ويجعله منيوًا خاصًا. dry_run=true يعيد النتيجة دون حفظ.', [], []],
             'get_menu_design' => ['products.read', true, 'تصميم المنيو الإلكتروني (TAS-2963) للمنيو العام (branch فارغ أو default، ويتبعه كل فرع بلا تصميم خاص ورموز طاولاته) أو لفرع (معرّفه من get_branch_menu): design بكل مفاتيحه، وcustom، وروابط صورة الغلاف وفيديوه، وoptions بالقيم المسموحة لكل مفتاح، وpresets إعدادات كل قالب، وsettings_url.',
                 ['branch' => ['type' => 'string', 'description' => 'معرّف الفرع أو default']], []],
-            'update_menu_design' => ['products.order', false, 'يعدّل تصميم المنيو العام أو تصميم فرع. template (اختياري) يطبّق قالبًا أولًا ('.implode('|', array_keys(MenuDesign::TEMPLATES)).') ويبقي نصوص الغلاف ووسائطه، ثم design يُدمج فوقه بالمفاتيح نفسها التي يعيدها get_menu_design: mode ('.implode('|', array_keys(MenuDesign::MODES)).')، وlight وdark {bg, card, text, accent} بصيغة #rrggbb أو null = ألوان النظام، وfont وfont_head ('.implode('|', array_keys(CustomTheme::FONTS)).')، وradius ('.implode('|', array_keys(MenuDesign::RADII)).')، وshadow ('.implode('|', array_keys(MenuDesign::SHADOWS)).')، وcover {on, logo, title, title_en, tagline, tagline_en, height ('.implode('|', array_keys(MenuDesign::COVER_HEIGHTS)).'), overlay 0–80، وimage/video = null لحذفهما فقط (الرفع من صفحة التصميم)}، وcats ('.implode('|', array_keys(MenuDesign::CATS)).')، وitems ('.implode('|', array_keys(MenuDesign::ITEMS)).')، وshow {'.implode(', ', array_keys(MenuDesign::SHOW)).'}، وbadges {'.implode(', ', array_keys(MenuDesign::BADGES)).'}. تعديل فرع يتبع العام يبدأ من التصميم العام ويجعله خاصًا، وfollow_default=true يعيده إلى العام. dry_run=true يعيد النتيجة دون حفظ.',
+            'update_menu_design' => ['products.order', false, 'يعدّل تصميم المنيو العام أو تصميم فرع. template (اختياري) يطبّق قالبًا أولًا ('.implode('|', array_keys(MenuDesign::TEMPLATES)).') ويبقي نصوص الغلاف ووسائطه، ثم design يُدمج فوقه بالمفاتيح نفسها التي يعيدها get_menu_design: mode ('.implode('|', array_keys(MenuDesign::MODES)).')، وlight وdark {bg, card, text, accent} بصيغة #rrggbb أو null = ألوان النظام، وfont وfont_head ('.implode('|', array_keys(CustomTheme::FONTS)).')، وradius ('.implode('|', array_keys(MenuDesign::RADII)).')، وshadow ('.implode('|', array_keys(MenuDesign::SHADOWS)).')، وcover {on, logo, title, title_en, tagline, tagline_en, height ('.implode('|', array_keys(MenuDesign::COVER_HEIGHTS)).'), overlay 0–80، وimage/video = null لحذفهما فقط (الرفع من صفحة التصميم)}، وcats ('.implode('|', array_keys(MenuDesign::CATS)).')، وitems ('.implode('|', array_keys(MenuDesign::ITEMS)).')، وshow {'.implode(', ', array_keys(MenuDesign::SHOW)).'}، وbadges {'.implode(', ', array_keys(MenuDesign::BADGES)).'}. والمنيو الإبداعي (TAS-2973): font_title خط اسم المنيو (font_head وfont_title يقبلان أيضًا '.implode('|', array_keys(MenuDesign::DISPLAY_FONTS)).')، وcover.style ('.implode('|', array_keys(MenuDesign::COVER_STYLES)).') وcover.spaced (العبارة بحروف متباعدة)، وart {frame ('.implode('|', array_keys(MenuDesign::FRAMES)).')، card ('.implode('|', array_keys(MenuDesign::CARD_STYLES)).')، price ('.implode('|', array_keys(MenuDesign::PRICES)).')، price_pos ('.implode('|', array_keys(MenuDesign::PRICE_POS)).')، name2 الاسم باللغة الأخرى تحت الاسم، icons أيقونة الصنف (تُختار لكل صنف بـ save_product.menu_icon)، strokes لمسات حول الصور}، وdecor {top ('.implode('|', array_keys(MenuArt::TOP)).')، bottom ('.implode('|', array_keys(MenuArt::BOTTOM)).')}، وbg {kind ('.implode('|', array_keys(MenuDesign::BACKGROUNDS)).')، image = null لحذفها}، وfeatures {on، items حتى '.MenuDesign::FEATURES_MAX.' [{icon, text, text_en}] تُستبدل كاملة}، وnote {text, text_en} نص حر، وorder ترتيب الكتل ('.implode('|', array_keys(MenuDesign::BLOCKS)).'). تعديل فرع يتبع العام يبدأ من التصميم العام ويجعله خاصًا، وfollow_default=true يعيده إلى العام. dry_run=true يعيد النتيجة دون حفظ.',
                 ['branch' => ['type' => 'string'], 'template' => ['type' => 'string', 'enum' => array_keys(MenuDesign::TEMPLATES)], 'design' => ['type' => 'object'], 'follow_default' => ['type' => 'boolean'], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
             'get_gifting_settings' => ['store.read', true, 'إعدادات الهدايا والورد (تعمل حين تكون إضافة «الهدايا والورد» مفعّلة): windows نوافذ التسليم [{from, to} بصيغة HH:MM]، وlead_hours مدة التجهيز، وdays_ahead أيام الحجز المسبق، وclosed_days أيام الأسبوع المغلقة (0 = الأحد … 6 = السبت)، وcapacity أقصى طلبات للنافذة (null = بلا حد)، وrequired موعد التسليم إجباري لطلب الهدية، وcards قوالب بطاقة الإهداء المتاحة ('.implode('|', array_keys(Gifting::CARDS)).')، وanonymous، وphoto (صورة التسليم للمرسل)، وoccasions [{key, name, name_en, from MM-DD, to MM-DD, category (معرّف القسم العام), card, hidden}]، مع قائمة الأقسام. خيارات الباقة (اللون والحجم والتغليف والإضافات) مجموعات إضافات تُربط بالمنتج.', [], []],
             'update_gifting_settings' => ['store.manage', false, 'يعدّل إعدادات الهدايا والورد (المرسل فقط يُدمج) بالشكل الذي تعيده get_gifting_settings. occasions القائمة الكاملة (احتفظ بمفاتيح key القائمة). dry_run=true يعيد النتيجة دون حفظ.',
@@ -661,9 +664,13 @@ class Tools
             'net_amount' => ['nullable', 'numeric', 'min:0', 'max:999999'], 'net_unit' => ['nullable', Rule::in(array_keys(Product::NET_UNITS))], 'pack_count' => ['nullable', 'integer', 'min:0', 'max:10000'],
             'order_step' => ['nullable', 'numeric', 'min:0', 'max:10000'], 'order_min' => ['nullable', 'numeric', 'min:0', 'max:10000'], 'order_max' => ['nullable', 'numeric', 'min:0', 'max:10000'],
             'nutrition' => ['nullable', 'array'], 'nutrition.*' => ['numeric', 'min:0', 'max:99999'],
+            'menu_icon' => ['nullable', Rule::in([...MenuArt::iconKeys(), 'none'])],
         ]);
         $after = collect($d)->only(['name', 'name_en', 'description', 'description_en', 'price', 'cost', 'is_active', 'is_sellable', 'sku'])->all();
         // البقالة: الصفر والقائمة الفارغة يمسحان القيمة
+        if (array_key_exists('menu_icon', $a)) {
+            $after['menu_icon'] = ($d['menu_icon'] ?? 'none') === 'none' ? null : $d['menu_icon'];
+        }
         if (array_key_exists('allergens', $d)) {
             $after['allergens'] = array_values(array_unique((array) $d['allergens'])) ?: null;
         }
@@ -1772,7 +1779,7 @@ class Tools
 
     private function menuDesignOut(array $d): array
     {
-        return $d + ['cover_urls' => ['image' => MenuDesign::mediaUrl($d['cover']['image']), 'video' => MenuDesign::mediaUrl($d['cover']['video'])]];
+        return $d + ['cover_urls' => ['image' => MenuDesign::mediaUrl($d['cover']['image']), 'video' => MenuDesign::mediaUrl($d['cover']['video'])], 'bg_url' => MenuDesign::mediaUrl($d['bg']['image'])];
     }
 
     private function getMenuDesign(array $a): array
@@ -1787,6 +1794,10 @@ class Tools
                 'template' => array_keys(MenuDesign::TEMPLATES), 'mode' => array_keys(MenuDesign::MODES), 'font' => array_keys(CustomTheme::FONTS), 'radius' => array_keys(MenuDesign::RADII),
                 'shadow' => array_keys(MenuDesign::SHADOWS), 'cover.height' => array_keys(MenuDesign::COVER_HEIGHTS), 'cats' => array_keys(MenuDesign::CATS), 'items' => array_keys(MenuDesign::ITEMS),
                 'show' => array_keys(MenuDesign::SHOW), 'badges' => array_keys(MenuDesign::BADGES),
+                'font_head' => array_keys(MenuDesign::headFonts()), 'font_title' => array_keys(MenuDesign::headFonts()), 'cover.style' => array_keys(MenuDesign::COVER_STYLES),
+                'art.frame' => array_keys(MenuDesign::FRAMES), 'art.card' => array_keys(MenuDesign::CARD_STYLES), 'art.price' => array_keys(MenuDesign::PRICES), 'art.price_pos' => array_keys(MenuDesign::PRICE_POS),
+                'decor.top' => array_keys(MenuArt::TOP), 'decor.bottom' => array_keys(MenuArt::BOTTOM), 'bg.kind' => array_keys(MenuDesign::BACKGROUNDS),
+                'icons' => MenuArt::iconKeys(), 'order' => array_keys(MenuDesign::BLOCKS),
             ],
             'presets' => collect(MenuDesign::TEMPLATES)->map(fn ($n, $k) => ['name' => $n] + MenuDesign::preset($k))->all(),
             'settings_url' => route('menu-settings.design', ['branch' => $branch?->id ?? 'default']),
@@ -1814,7 +1825,17 @@ class Tools
                     $in['cover'][$k] = $in['cover'][$k] === null ? null : $cur['cover'][$k];
                 }
             }
+            if (array_key_exists('image', (array) ($in['bg'] ?? []))) {
+                $in['bg']['image'] = $in['bg']['image'] === null ? null : $cur['bg']['image'];
+            }
             $merged = array_replace_recursive($cur, $in);
+            // القوائم تُستبدل كاملة (لا دمج بالموضع)
+            if (isset($in['features']['items'])) {
+                $merged['features']['items'] = (array) $in['features']['items'];
+            }
+            if (isset($in['order'])) {
+                $merged['order'] = (array) $in['order'];
+            }
             foreach (['light', 'dark'] as $m) {
                 foreach ((array) ($in[$m] ?? []) as $k => $v) {
                     if ($v !== null && ! (is_string($v) && preg_match('/^#[0-9a-fA-F]{6}$/', $v))) {

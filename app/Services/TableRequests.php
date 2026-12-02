@@ -76,6 +76,8 @@ class TableRequests
                 'id' => $p->id, 'name' => $p->parent_id ? trim(($p->parent ? $tr($p->parent) : '').' — '.$p->variantLabel(), ' —') : $tr($p),
                 'desc' => ($d = $tr($p, 'description')) ? mb_substr($d, 0, 240) : null, 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'price' => $price, 'out' => in_array($p->id, $out, true),
                 'tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $p->menu_tags ?? [])), 'cal' => $p->calories,
+                // المنيو الإبداعي (TAS-2973): الاسم باللغة الأخرى تحت الاسم، وأيقونة الصنف
+                'name2' => $p->parent_id ? null : (($o = $en ? $p->name : $p->name_en) && $o !== $tr($p) ? $o : null), 'icon' => $p->menu_icon,
                 // البقالة (TAS-2970): ما كُتب فقط، فتبقى صفحة المطعم خفيفة
                 ...array_filter([
                     'gallery' => count($g = $p->galleryUrls()) > 1 ? $g : null, 'video' => $p->videoInfo(), 'size' => $p->sizeLabel(),

@@ -8,6 +8,7 @@ use App\Services\BranchMenu;
 use App\Services\MenuOrdering;
 use App\Support\Addons;
 use App\Support\CustomTheme;
+use App\Support\MenuArt;
 use App\Support\MenuDesign;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -143,7 +144,7 @@ class MenuSettingsController extends Controller
         return view('settings.menu-design', [
             'branches' => $branches, 'branch' => $branch, 'custom' => $branch ? MenuDesign::custom($branch) : true,
             'design' => $design, 'presets' => $presets, 'preview' => $branch ?? $branches->first(),
-            'media' => ['image' => MenuDesign::mediaUrl($design['cover']['image']), 'video' => MenuDesign::mediaUrl($design['cover']['video'])],
+            'media' => ['image' => MenuDesign::mediaUrl($design['cover']['image']), 'video' => MenuDesign::mediaUrl($design['cover']['video']), 'bg' => MenuDesign::mediaUrl($design['bg']['image'])],
             'following' => $branches->filter(fn ($b) => ! MenuDesign::custom($b))->pluck('name')->all(),
         ]);
     }
@@ -186,7 +187,8 @@ class MenuSettingsController extends Controller
             'mode' => ['required', Rule::in(array_keys(MenuDesign::MODES))],
             'light' => ['array'], 'dark' => ['array'],
             ...collect(MenuDesign::COLORS)->keys()->flatMap(fn ($k) => ["light.$k" => $color, "dark.$k" => $color, "light.{$k}_on" => ['nullable', 'boolean'], "dark.{$k}_on" => ['nullable', 'boolean']])->all(),
-            'font' => ['required', Rule::in(array_keys(CustomTheme::FONTS))], 'font_head' => ['required', Rule::in(array_keys(CustomTheme::FONTS))],
+            'font' => ['required', Rule::in(array_keys(CustomTheme::FONTS))], 'font_head' => ['required', Rule::in(array_keys(MenuDesign::headFonts()))],
+            'font_title' => ['nullable', Rule::in(array_keys(MenuDesign::headFonts()))],
             'radius' => ['required', Rule::in(array_keys(MenuDesign::RADII))], 'shadow' => ['required', Rule::in(array_keys(MenuDesign::SHADOWS))],
             'cover' => ['array'], 'cover.on' => ['nullable', 'boolean'], 'cover.logo' => ['nullable', 'boolean'],
             'cover.title' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX], 'cover.title_en' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX],
@@ -197,9 +199,23 @@ class MenuSettingsController extends Controller
             'cover_image_remove' => ['nullable', 'boolean'], 'cover_video_remove' => ['nullable', 'boolean'],
             'cats' => ['required', Rule::in(array_keys(MenuDesign::CATS))], 'items' => ['required', Rule::in(array_keys(MenuDesign::ITEMS))],
             'show' => ['array'], 'show.*' => ['boolean'], 'badges' => ['array'], 'badges.*' => ['boolean'],
+            // المنيو الإبداعي (TAS-2973)
+            'cover.style' => ['nullable', Rule::in(array_keys(MenuDesign::COVER_STYLES))], 'cover.spaced' => ['nullable', 'boolean'],
+            'art' => ['array'], 'art.frame' => ['nullable', Rule::in(array_keys(MenuDesign::FRAMES))], 'art.card' => ['nullable', Rule::in(array_keys(MenuDesign::CARD_STYLES))],
+            'art.price' => ['nullable', Rule::in(array_keys(MenuDesign::PRICES))], 'art.price_pos' => ['nullable', Rule::in(array_keys(MenuDesign::PRICE_POS))],
+            'art.name2' => ['nullable', 'boolean'], 'art.icons' => ['nullable', 'boolean'], 'art.strokes' => ['nullable', 'boolean'],
+            'decor' => ['array'], 'decor.top' => ['nullable', Rule::in(array_keys(MenuArt::TOP))], 'decor.bottom' => ['nullable', Rule::in(array_keys(MenuArt::BOTTOM))],
+            'bg' => ['array'], 'bg.kind' => ['nullable', Rule::in(array_keys(MenuDesign::BACKGROUNDS))],
+            'bg_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:'.MenuDesign::IMAGE_KB], 'bg_image_remove' => ['nullable', 'boolean'],
+            'features' => ['array'], 'features.on' => ['nullable', 'boolean'], 'features.items' => ['nullable', 'array', 'max:'.MenuDesign::FEATURES_MAX],
+            'features.items.*.icon' => ['nullable', Rule::in(MenuArt::iconKeys())],
+            'features.items.*.text' => ['nullable', 'string', 'max:'.MenuDesign::FEATURE_MAX], 'features.items.*.text_en' => ['nullable', 'string', 'max:'.MenuDesign::FEATURE_MAX],
+            'note' => ['array'], 'note.text' => ['nullable', 'string', 'max:'.MenuDesign::NOTE_MAX], 'note.text_en' => ['nullable', 'string', 'max:'.MenuDesign::NOTE_MAX],
+            'order' => ['nullable', 'array'], 'order.*' => [Rule::in(array_keys(MenuDesign::BLOCKS))],
         ], [], [
             'cover.title' => __('اسم الغلاف'), 'cover.title_en' => __('اسم الغلاف بالإنجليزية'), 'cover.tagline' => __('العبارة'), 'cover.tagline_en' => __('العبارة بالإنجليزية'),
             'cover_image' => __('صورة الغلاف'), 'cover_video' => __('فيديو الغلاف'), 'cover.overlay' => __('تعتيم الغلاف'),
+            'bg_image' => __('صورة الخلفية'), 'features.items.*.text' => __('نص الميزة'), 'features.items.*.text_en' => __('نص الميزة بالإنجليزية'), 'note.text' => __('النص الحر'), 'note.text_en' => __('النص الحر بالإنجليزية'),
         ]);
         $branch = $this->target($request);
         $saved = $branch ? MenuDesign::for($branch) : MenuDesign::defaults($est);
@@ -216,6 +232,11 @@ class MenuSettingsController extends Controller
             }
             $data['cover'][$kind] = $path;
         }
+        $bg = $request->boolean('bg_image_remove') ? null : $saved['bg']['image'];
+        if ($store && $request->hasFile('bg_image')) {
+            $bg = MenuDesign::storeMedia($est, $request->file('bg_image'), 'image');
+        }
+        $data['bg']['image'] = $bg;
 
         return MenuDesign::clean($data);
     }
