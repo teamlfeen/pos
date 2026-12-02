@@ -15,6 +15,7 @@ use App\Payments\Terminals\TerminalManager;
 use App\Platform\PlanLimits;
 use App\Services\LegalVerification;
 use App\Services\PaymentMethods;
+use App\Support\ActivityCatalog;
 use App\Support\InvoiceTerms;
 use App\Support\MapLink;
 use App\Support\ScaleBarcode;
@@ -360,6 +361,34 @@ class ManageController extends Controller
             : [];
     }
 
+    /**
+     * نوع الفرع أو الموقع يناسب النشاط (طلب حسن 02/12: لا مركز صيانة لبقالة)، أو هو نوعه المحفوظ من قبل.
+     * النشاط: نشاط الفرع المختار، وإلا أنشطة المنشأة
+     */
+    private function fitsActivity(Request $request, int $estId, ?Model $model, ?int $activityId, ?int $branchId = null): \Closure
+    {
+        return function ($attr, $value, $fail) use ($request, $estId, $model, $activityId, $branchId) {
+            if ($model && in_array($value, [$model->site_type ?? null, $model->type ?? null], true)) {
+                return;
+            }
+            if ($value === 'service_center' && \App\Support\Addons::chosen($request->user()->establishment, 'workshop')) {
+                return; // فعّل التاجر الورشة وأوامر الشغل
+            }
+            if ($branchId) { // موقع داخل الفرع: المعرض (صالة البيع) والمستودع لكل نشاط، ومركز الصيانة حسب النشاط
+                if ($value !== 'service_center') {
+                    return;
+                }
+                $kinds = Branch::where('establishment_id', $estId)->find($branchId)?->activityKinds() ?? [];
+            } else {
+                $kind = $activityId ? Activity::where('establishment_id', $estId)->whereKey($activityId)->value('kind') : null;
+                $kinds = $kind ? [$kind] : Activity::where('establishment_id', $estId)->where('is_active', true)->pluck('kind')->filter()->all();
+            }
+            if (! ActivityCatalog::allowsSite((string) $value, $kinds)) {
+                $fail(__('هذا النوع لا يناسب نشاط الفرع.'));
+            }
+        };
+    }
+
     private function validated(Request $request, string $type, ?Model $model = null): array
     {
         $estId = $request->user()->establishment_id;
@@ -384,7 +413,7 @@ class ManageController extends Controller
                 'code' => ['required', 'alpha_dash', 'max:20', Rule::unique('branches', 'code')->where('establishment_id', $estId)->ignore($model?->id)],
                 'name' => ['required', 'string', 'max:255'],
                 'phone' => ['nullable', 'string', 'max:20'],
-                'site_type' => ['sometimes', 'required', Rule::in(array_keys(Branch::SITE_TYPES))], // محل أو سحابي (TAS-2866)
+                'site_type' => ['sometimes', 'required', Rule::in(array_keys(Branch::SITE_TYPES)), $this->fitsActivity($request, $estId, $model, (int) $request->input('activity_id', $model?->activity_id))], // محل أو سحابي (TAS-2866)
                 // العنوان الوطني للفرع (اختياري): يظهر في فواتيره ويُرسل للهيئة بدل عنوان المنشأة
                 'address.street' => ['nullable', 'string', 'max:150'],
                 'address.district' => ['nullable', 'string', 'max:100'],
@@ -405,7 +434,7 @@ class ManageController extends Controller
             ],
             'location' => [
                 'branch_id' => ['required', $branch],
-                'type' => ['required', Rule::in(array_keys(Location::TYPES))],
+                'type' => ['required', Rule::in(array_keys(Location::TYPES)), $this->fitsActivity($request, $estId, $model, null, $branchId)],
                 'service_kind' => ['nullable', 'required_if:type,service_center', Rule::in(array_keys(WorkOrder::KINDS))],
                 'code' => ['required', 'alpha_dash', 'max:20', $uniqueInBranch('locations', 'code')],
                 'name' => ['required', 'string', 'max:255'],

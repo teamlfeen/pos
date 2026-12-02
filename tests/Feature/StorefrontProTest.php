@@ -74,7 +74,7 @@ class StorefrontProTest extends TestCase
         $this->assertLessThan(strpos($html, 'data-section="featured"'), strpos($html, 'data-section="all"'));
         // الأقسام غير المحفوظة تأتي بعد المحفوظة بترتيبها الافتراضي
         // والبنرات الإعلانية (TAS-2838) تأتي بعد البنرات مباشرة
-        $this->assertSame(['all', 'announcement', 'featured', 'categories', 'banners', 'promos', 'best', 'new'], array_column($this->store->fresh()->designed()['sections'], 'key'));
+        $this->assertSame(['all', 'announcement', 'featured', 'categories', 'banners', 'promos', 'best', 'new', 'payments'], array_column($this->store->fresh()->designed()['sections'], 'key'));
     }
 
     public function test_header_shows_the_brand_without_the_establishment_name_and_no_letter_box_without_logo(): void

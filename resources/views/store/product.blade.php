@@ -159,6 +159,13 @@
                 <div id="preBox" class="mt-3 hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" data-preorder></div>
             </div>
             @include('store.buy-bar')
+            {{-- شريط الثقة (TAS-2976) --}}
+            @if ($pdp['trust']['on'])
+                @php $trust = \App\Models\OnlineStore::trustItems($pdp['trust']); @endphp
+                <ul class="mt-4 grid divide-x divide-slate-200 rounded-2xl border border-slate-200 text-center text-xs font-medium rtl:divide-x-reverse dark:divide-slate-800 dark:border-slate-800 sm:text-sm" style="grid-template-columns: repeat({{ count($trust) }}, minmax(0, 1fr))" data-trust>
+                    @foreach ($trust as $t)<li class="flex flex-col items-center gap-1.5 px-2 py-3">@include('store.icon', ['icon' => $t['icon'], 'class' => 'h-6 w-6 text-brand-600 dark:text-brand-400'])<span class="leading-snug">{{ $t['text'] }}</span></li>@endforeach
+                </ul>
+            @endif
             @if ($head->store_gift)
                 <button type="button" id="giftBtn" class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 py-3 text-sm font-semibold transition hover:border-slate-500 dark:border-slate-600 dark:hover:border-slate-400" data-gift-open>
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z"/></svg>

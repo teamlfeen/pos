@@ -22,7 +22,7 @@
                 @foreach ($fonts as $k => [$name, $stack])<option value="{{ $k }}" data-stack="{{ $stack }}" @selected($st['font'] === $k)>{{ __($name) }}</option>@endforeach
             </select>
         </div>
-        @foreach (['scale' => [$L::TEXT_SCALES, __('حجم النص'), __('كل نصوص المتجر وأزراره تكبر أو تصغر معًا.')], 'heading' => [$L::HEADING_SIZES, __('حجم عناوين الأقسام'), __('عناوين أقسام الرئيسية مثل «الأكثر مبيعًا».')], 'mode' => [$L::THEME_MODES, __('الوضع الفاتح والداكن'), __('«زر للتبديل» يُظهر زر القمر في الرأس والقائمة. الخيارات الأخرى تخفيه: حسب إعداد جهاز العميل، أو وضع ثابت.')]] as $k => [$list, $label, $hint])
+        @foreach (['scale' => [$L::TEXT_SCALES, __('حجم النص'), __('كل نصوص المتجر وأزراره تكبر أو تصغر معًا.')], 'heading' => [$L::HEADING_SIZES, __('حجم عناوين الأقسام'), __('عناوين أقسام الرئيسية مثل «الأكثر مبيعًا».')], 'head_align' => [$L::HEAD_ALIGN, __('محاذاة عناوين الأقسام'), __('العنوان وعنوانه الفرعي في بداية السطر أو في وسطه.')], 'more_at' => [$L::MORE_PLACES, __('رابط «عرض الكل»'), __('بجانب عنوان القسم، أو تحته، أو زر بعد منتجات القسم.')], 'mode' => [$L::THEME_MODES, __('الوضع الفاتح والداكن'), __('«زر للتبديل» يُظهر زر القمر في الرأس والقائمة. الخيارات الأخرى تخفيه: حسب إعداد جهاز العميل، أو وضع ثابت.')]] as $k => [$list, $label, $hint])
             <fieldset>
                 <legend class="label">{{ $label }}</legend>
                 <div class="flex flex-wrap gap-2">@foreach ($list as $v => $l)<label class="chip"><input type="radio" name="style[{{ $k }}]" value="{{ $v }}" class="sr-only" @checked($st[$k] === $v) data-st="{{ $k }}">{{ __($l) }}</label>@endforeach</div>
@@ -35,7 +35,10 @@
         <div class="mt-3 grid gap-3" aria-hidden="true">
             @foreach (['light', 'dark'] as $mode)
                 <div @class(['rounded-xl border p-4', 'border-slate-200 bg-slate-50 text-slate-800' => $mode === 'light', 'border-slate-700 bg-slate-950 text-slate-100' => $mode === 'dark']) data-st-pv="{{ $mode }}">
-                    <div class="font-bold" data-st-h>{{ __('الأكثر مبيعًا') }}</div>
+                    <div class="flex items-end justify-between gap-2" data-st-head>
+                        <div><div class="font-bold" data-st-h>{{ __('الأكثر مبيعًا') }}</div><div class="text-xs opacity-60">{{ __('عروض بأسعار مخفضة') }}</div></div>
+                        <span class="text-xs opacity-60" data-st-more>{{ __('عرض الكل') }}</span>
+                    </div>
                     <div class="mt-2 grid grid-cols-2 gap-2">
                         @for ($i = 0; $i < 2; $i++)
                             <div @class(['rounded-xl border p-2', 'border-slate-200 bg-white' => $mode === 'light', 'border-slate-800 bg-slate-900' => $mode === 'dark'])>
@@ -45,6 +48,7 @@
                             </div>
                         @endfor
                     </div>
+                    <div class="mt-2 text-center text-xs" data-st-more-bottom hidden><span class="inline-block rounded-full border border-current px-3 py-1 opacity-70">{{ __('عرض الكل') }}</span></div>
                 </div>
             @endforeach
         </div>
@@ -62,6 +66,12 @@
                 const box = document.querySelector(`[data-st-pv="${m}"]`);
                 box.style.backgroundColor = col(k) || ''; box.style.fontFamily = font;
                 box.querySelector('[data-st-h]').style.fontSize = (h * scale) + 'rem';
+                // محاذاة العنوان ومكان «عرض الكل»
+                const mid = card.querySelector('[data-st="head_align"]:checked')?.value === 'center', at = card.querySelector('[data-st="more_at"]:checked')?.value || 'side';
+                const head = box.querySelector('[data-st-head]');
+                head.style.flexDirection = mid || at === 'under' ? 'column' : ''; head.style.alignItems = mid ? 'center' : (at === 'under' ? 'flex-start' : '');
+                head.style.textAlign = mid ? 'center' : ''; head.style.gap = mid || at === 'under' ? '0.25rem' : '';
+                box.querySelector('[data-st-more]').hidden = at === 'bottom'; box.querySelector('[data-st-more-bottom]').hidden = at !== 'bottom';
                 box.querySelectorAll('[data-st-t]').forEach(t => t.style.fontSize = (0.875 * scale) + 'rem');
             });
         };

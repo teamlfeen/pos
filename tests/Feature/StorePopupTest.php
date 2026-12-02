@@ -185,4 +185,47 @@ class StorePopupTest extends TestCase
         }
         $this->assertContains($this->actingAs($other)->delete(route('online-stores.subscribers.destroy', StoreSubscriber::firstOrFail()->id))->status(), [403, 404]);
     }
+    /** TAS-2976: الشكل (وسط، شريط سفلي، صفحة كاملة)، ولمن تظهر، و«سجّل واحصل على الكود»، والإحصاءات */
+    public function test_shapes_audience_signup_coupon_and_stats(): void
+    {
+        $this->save([
+            ['on' => 1, 'title' => 'أهلًا بك', 'action' => 'signup', 'coupon' => 'join10', 'shape' => 'full', 'audience' => 'guests', 'trigger' => 'enter'],
+            ['on' => 1, 'title' => 'شريط العروض', 'action' => 'link', 'link' => '/s/popup-shop/products', 'shape' => 'sheet', 'trigger' => 'delay'],
+        ])->assertSessionHasNoErrors();
+        [$a, $b] = $this->store->fresh()->designed()['popups'];
+        $this->assertSame(['full', 'guests', 'signup', 'JOIN10', 'sheet', 'all'], [$a['shape'], $a['audience'], $a['action'], $a['coupon'], $b['shape'], $b['audience']]);
+        $this->save([['on' => 1, 'title' => 'x', 'action' => 'signup', 'coupon' => '']])->assertSessionHasErrors('popups.0.coupon');
+        $this->save([['on' => 1, 'title' => 'x', 'action' => 'link', 'link' => '/', 'shape' => 'corner']])->assertSessionHasErrors('popups.0.shape');
+        $this->save([
+            ['on' => 1, 'title' => 'أهلًا بك', 'action' => 'signup', 'coupon' => 'join10', 'shape' => 'full', 'audience' => 'all', 'trigger' => 'enter'],
+            ['on' => 1, 'title' => 'للزوار فقط', 'action' => 'none', 'audience' => 'guests', 'trigger' => 'enter'],
+        ])->assertSessionHasNoErrors();
+
+        // الزائر: زر التسجيل بلا الكود، والنافذتان ظاهرتان
+        $html = $this->page('store.show');
+        $this->assertStringContainsString('data-shape="full"', $html);
+        $this->assertStringContainsString('data-pp-signup data-login', $html);
+        $this->assertStringNotContainsString('JOIN10', $html);
+        $this->assertStringContainsString('للزوار فقط', $html);
+
+        // بعد الدخول: الكود نفسه للنسخ، ونافذة «الزوار فقط» لا تظهر
+        $customer = Party::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'سارة', 'phone' => '0551112233', 'is_customer' => true]);
+        $in = $this->withSession(['store_customer.'.$this->store->establishment_id.'.id' => $customer->id])->get(route('store.show', $this->store->slug, false))->assertOk()->getContent();
+        $this->assertStringContainsString('data-pp-copy="JOIN10"', $in);
+        $this->assertStringNotContainsString('data-pp-signup data-login', $in);
+        $this->assertStringNotContainsString('للزوار فقط', $in);
+
+        // الإحصاءات: حدث لنافذة موجودة فقط، وحدث غير معروف مرفوض
+        $id = $this->store->fresh()->designed()['popups'][0]['id'];
+        foreach (['view', 'view', 'click', 'convert'] as $e) {
+            $this->postJson(route('store.popup-event', $this->store->slug, false), ['popup' => $id, 'event' => $e])->assertOk();
+        }
+        $this->postJson(route('store.popup-event', $this->store->slug, false), ['popup' => 'zzzzzzzz', 'event' => 'view'])->assertOk();
+        $this->postJson(route('store.popup-event', $this->store->slug, false), ['popup' => $id, 'event' => 'hover'])->assertUnprocessable();
+        $stats = \App\Services\StorePopups::stats($this->store->fresh());
+        $this->assertSame(['views' => 2, 'clicks' => 1, 'converts' => 1, 'orders' => 0], $stats[$id]);
+        $this->assertSame(1, \Illuminate\Support\Facades\DB::table('store_popup_stats')->count());
+        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'device' => 'general', 'tab' => 'popups']))->assertOk()
+            ->assertSee('data-pp-stats', false)->assertSee(__('ظهرت :v · نقرات :c · تحويل :t', ['v' => 2, 'c' => 1, 't' => 1]));
+    }
 }

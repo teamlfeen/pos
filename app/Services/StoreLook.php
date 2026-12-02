@@ -40,6 +40,9 @@ class StoreLook
 
     public const LOGO_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير', 'xl' => 'كبير جدًا'];
 
+    /** موضع الشعار في الرأس (TAS-2976): البداية (يمين الصفحة العربية)، أو الوسط بين القائمة والأيقونات، أو النهاية */
+    public const LOGO_PLACES = ['start' => 'في البداية', 'center' => 'في الوسط', 'end' => 'في النهاية'];
+
     /** ارتفاع الشعار وأقصى عرضه بالبكسل، وارتفاع الرأس */
     public const LOGO_PX = ['sm' => [32, 96, 64], 'md' => [40, 112, 64], 'lg' => [48, 144, 72], 'xl' => [60, 180, 84]];
 
@@ -63,6 +66,17 @@ class StoreLook
 
     /** حجم الخط الأساسي بالبكسل (كل أحجام الواجهة تتبعه) */
     public const TEXT_PX = ['sm' => 15, 'md' => 16, 'lg' => 17, 'xl' => 18];
+
+    /** عناوين أقسام الرئيسية (TAS-2976): محاذاتها، ومكان رابط «عرض الكل» بجانب العنوان أو تحته أو زرًا بعد المنتجات */
+    public const CARD_BTN_STYLES = ['solid' => 'مصمت', 'outline' => 'بإطار فقط'];
+
+    public const CARD_BTN_SHAPES = ['auto' => 'مثل أزرار المتجر', 'pill' => 'دائري', 'rounded' => 'زوايا ناعمة', 'square' => 'زوايا حادة'];
+
+    private const CARD_BTN_RADIUS = ['pill' => '9999px', 'rounded' => '.5rem', 'square' => '0'];
+
+    public const HEAD_ALIGN = ['start' => 'في البداية', 'center' => 'في الوسط'];
+
+    public const MORE_PLACES = ['side' => 'بجانب العنوان', 'under' => 'تحت العنوان', 'bottom' => 'زر بعد المنتجات'];
 
     public const HEADING_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير', 'xl' => 'كبير جدًا'];
 
@@ -149,6 +163,7 @@ class StoreLook
             'bg' => self::color($h['bg'] ?? null), 'fg' => self::color($h['fg'] ?? null),
             'bg_dark' => self::color($h['bg_dark'] ?? null), 'fg_dark' => self::color($h['fg_dark'] ?? null),
             'logo' => self::pick($h, 'logo', self::LOGO_SIZES, 'md'),
+            'logo_at' => self::pick($h, 'logo_at', self::LOGO_PLACES, 'start'),
             'name' => (bool) ($h['name'] ?? true), // اسم العلامة بجوار الشعار على هذا الجهاز (الجوال أيضًا منذ #75)
             // نص مختصر لكل لغة بدل الاسم الكامل حين يطول، وبلا نص: اسم العلامة بلغة الصفحة
             'name_text' => self::text($h, 'name_text', self::NAME_MAX), 'name_text_en' => self::text($h, 'name_text_en', self::NAME_MAX),
@@ -167,6 +182,8 @@ class StoreLook
             'scale' => self::pick($s, 'scale', self::TEXT_SCALES, 'md'),
             'heading' => self::pick($s, 'heading', self::HEADING_SIZES, 'md'),
             'mode' => self::pick($s, 'mode', self::THEME_MODES, 'toggle'),
+            'head_align' => self::pick($s, 'head_align', self::HEAD_ALIGN, 'start'),
+            'more_at' => self::pick($s, 'more_at', self::MORE_PLACES, 'side'),
         ];
     }
 
@@ -184,6 +201,10 @@ class StoreLook
             'fg' => self::color($c['fg'] ?? null), 'border' => self::color($c['border'] ?? null),
             'pad' => self::pick($c, 'pad', self::CARD_PADS, 'md'),
             'fit' => self::pick($c, 'fit', self::CARD_FITS, 'contain'),
+            // زر «أضف للسلة» (TAS-2976): لونه لكل وضع (بلا لون = لون الهوية)، ومصمت أو بإطار، وشكل زواياه (auto = شكل أزرار المتجر)
+            'btn_bg' => self::color($c['btn_bg'] ?? null), 'btn_bg_dark' => self::color($c['btn_bg_dark'] ?? null),
+            'btn' => self::pick($c, 'btn', self::CARD_BTN_STYLES, 'solid'),
+            'btn_shape' => self::pick($c, 'btn_shape', self::CARD_BTN_SHAPES, 'auto'),
         ];
     }
 
@@ -287,6 +308,21 @@ class StoreLook
         }
         if ($c['pad'] !== 'md') {
             $out[] = '.store-card-body{padding:'.self::CARD_PAD_REM[$c['pad']].'rem!important}';
+        }
+        // زر «أضف للسلة» على البطاقة (لا يشمل «اختر الخيارات»)
+        $btn = '.store-card [data-add]:not([data-add=""])';
+        foreach (['html:not(.dark) ' => $c['btn_bg'], '.dark ' => $c['btn_bg_dark'] ?? $c['btn_bg']] as $pre => $color) {
+            if ($color) {
+                $out[] = $pre.$btn.($c['btn'] === 'outline'
+                    ? '{background-color:transparent!important;border:1.5px solid '.$color.'!important;color:'.$color.'!important}'
+                    : '{background-color:'.$color.'!important;border-color:'.$color.'!important;color:'.CustomTheme::onColor($color).'!important}');
+            }
+        }
+        if ($c['btn'] === 'outline' && ! $c['btn_bg']) {
+            $out[] = $btn.'{background-color:transparent!important;border:1.5px solid currentColor!important;color:inherit!important}';
+        }
+        if ($c['btn_shape'] !== 'auto') {
+            $out[] = $btn.'{border-radius:'.self::CARD_BTN_RADIUS[$c['btn_shape']].'!important}';
         }
         if ($c['fit'] === 'cover') {
             $out[] = '.store-card-img,.store-card-img2{object-fit:cover!important;padding:0!important}';

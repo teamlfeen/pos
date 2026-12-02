@@ -134,6 +134,35 @@ class ActivityCatalog
     ];
 
     /** القطاعات حسب طريقة البيع (null = الكل) */
+    /**
+     * أنواع الفروع والمواقع الخاصة بأنشطة دون غيرها (طلب حسن 02/12): المعرض ومركز الصيانة والمصنع أو المطبخ المركزي
+     * تظهر فقط للأنشطة التي تناسبها (لا مركز صيانة لبقالة). والمحل والمستودع والمكتب والسحابي لكل نشاط
+     */
+    public const SITE_FOR = [
+        'showroom' => ['sectors' => ['automotive', 'electronics', 'fashion', 'home', 'building', 'gifts', 'sports', 'rental'], 'kinds' => ['wholesale']],
+        'service_center' => ['kinds' => ['auto_parts', 'tires', 'batteries', 'oils', 'car_wash', 'auto_repair', 'motorcycles', 'car_dealer', 'electronics', 'mobiles', 'computers',
+            'appliances', 'cameras', 'gaming', 'device_repair', 'optics', 'jewelry', 'watches', 'bicycles', 'key_shop', 'equipment_rental', 'tools_rental']],
+        'factory' => ['sectors' => ['food', 'food_service', 'fashion', 'home', 'building', 'beauty'], 'kinds' => ['wholesale', 'printing', 'packaging']],
+    ];
+
+    /** هل يناسب نوعُ الفرع أو الموقع أحدَ الأنشطة؟ نشاط غير معروف (أو بلا نشاط) يقبل كل الأنواع */
+    public static function allowsSite(string $type, array $kinds): bool
+    {
+        $rule = self::SITE_FOR[$type] ?? null;
+        $kinds = array_values(array_filter($kinds, fn ($k) => self::sectorOf($k)));
+        if (! $rule || ! $kinds) {
+            return true;
+        }
+
+        return collect($kinds)->contains(fn ($k) => in_array($k, $rule['kinds'] ?? [], true) || in_array(self::sectorOf($k), $rule['sectors'] ?? [], true));
+    }
+
+    /** مفاتيح الأنواع المناسبة من قائمة أنواع ([key => label]) */
+    public static function siteTypes(array $types, array $kinds): array
+    {
+        return array_values(array_filter(array_keys($types), fn ($t) => self::allowsSite($t, $kinds)));
+    }
+
     public static function sectors(?string $mode = null): array
     {
         return array_filter(self::SECTORS, fn ($s) => $mode === null || $s['mode'] === $mode);

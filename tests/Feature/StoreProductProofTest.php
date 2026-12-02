@@ -208,6 +208,20 @@ class StoreProductProofTest extends TestCase
         $this->assertSame(['price' => 80, 'name' => 'خصم الصيف'], $this->quick()['variants'][0]['offer']);
     }
 
+    /** TAS-2976: «خصم لفترة محدودة» على البطاقة للعرض الذي له تاريخ انتهاء فقط، ويُخفى من تصميم البطاقة */
+    public function test_limited_time_badge_only_for_offers_with_an_end_date(): void
+    {
+        $promo = \App\Models\Promotion::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'خصم دائم', 'type' => 'percent', 'value' => 10, 'scope' => 'all', 'is_active' => true]);
+        $home = fn () => $this->get('/s/'.$this->store->slug)->assertOk();
+        $home()->assertSee('data-badge="sale"', false)->assertDontSee('data-badge="limited"', false);
+
+        $promo->update(['ends_at' => now()->addDays(3)]);
+        $home()->assertSee('data-badge="limited"', false)->assertSee('خصم لفترة محدودة');
+
+        $this->actingAs($this->owner)->put(route('online-stores.design.update', $this->store), ['ls_form' => 1, 'ls' => ['card' => ['badge_limited' => 0, 'badge_sale' => 1]]])->assertSessionHasNoErrors();
+        $home()->assertDontSee('data-badge="limited"', false);
+    }
+
     public function test_english_interface(): void
     {
         $this->sell(12);

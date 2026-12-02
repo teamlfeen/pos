@@ -30,8 +30,9 @@
             </div>
         </div>
         <div id="ppList" class="space-y-3">
+            @php $ppStats = \App\Services\StorePopups::stats($store); @endphp
             @foreach ($popups as $p)
-                @include('online-store-design-popup-row', ['p' => $p])
+                @include('online-store-design-popup-row', ['p' => $p, 'stat' => $ppStats[$p['id']] ?? null])
             @endforeach
         </div>
         <p class="card py-8 text-center text-sm text-slate-500 @if ($popups) hidden @endif" data-pp-empty>{{ __('لا توجد نوافذ بعد. اختر قالبًا لتبدأ، ثم عدّل الصورة والنص والزر.') }}</p>

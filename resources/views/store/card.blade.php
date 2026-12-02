@@ -109,6 +109,8 @@
         @else
             <a href="{{ $t['url'] }}" class="line-clamp-2 min-h-10 text-sm font-medium leading-5 hover:underline" data-product-link>{{ $t['name'] }}</a>
         @endif
+        {{-- عرض له تاريخ انتهاء (TAS-2976) --}}
+        @if ($c['badge_limited'] && $was && ($t['offer_ends'] ?? null))<div class="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-accent-600 dark:text-accent-400" data-badge="limited" title="{{ __('ينتهي :date', ['date' => \Illuminate\Support\Carbon::createFromTimestamp($t['offer_ends'], 'Asia/Riyadh')->translatedFormat('j F')]) }}">@include('store.icon', ['icon' => 'clock', 'class' => 'h-3.5 w-3.5'])<span>{{ __('خصم لفترة محدودة') }}</span></div>@endif
         @if ($rated)
             {{-- نجمة والمتوسط من 5 وبجوارها عدد التقييمات --}}
             <div class="mt-1 flex items-center gap-1 text-xs" data-card-rating aria-label="{{ __('التقييم :n من 5', ['n' => number_format($t['rating_avg'], 1)]) }}{{ $c['rating_count'] ? ' — '.__(':n تقييم', ['n' => $t['rating_count']]) : '' }}">

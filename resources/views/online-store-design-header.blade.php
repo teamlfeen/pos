@@ -1,4 +1,4 @@
-{{-- رأس المتجر (TAS-2923): الخلفية ولون النص في الوضعين الفاتح والداكن، وحجم الشعار، واسم العلامة بجواره بنصه وحجمه (#75)، مع معاينة فورية --}}
+{{-- رأس المتجر (TAS-2923): الخلفية ولون النص في الوضعين الفاتح والداكن، وحجم الشعار وموضعه (TAS-2976)، واسم العلامة بجواره بنصه وحجمه (#75)، مع معاينة فورية --}}
 @php
     $L = \App\Services\StoreLook::class;
     $hd = $design['header'];
@@ -13,9 +13,12 @@
             <div>
                 <p class="mb-1 text-xs font-medium text-slate-500">{{ $modeLabel }}</p>
                 <div @class(['flex items-center gap-2 overflow-hidden rounded-xl border px-3', 'border-slate-200 bg-white text-slate-800' => $mode === 'light', 'border-slate-700 bg-slate-900 text-slate-100' => $mode === 'dark']) data-hd-pv="{{ $mode }}">
-                    @if ($hLogo)<img src="{{ $hLogo }}" alt="" class="w-auto object-contain" data-hd-logo>@endif
-                    <span class="truncate font-extrabold" data-hd-name data-default="{{ $store->establishment->displayBrand('ar') }}">{{ \App\Services\StoreLook::brandName($hd, $store->title()) }}</span>
-                    <span class="ms-auto flex gap-2 opacity-70"><span class="size-4 rounded-full border-2 border-current"></span><span class="size-4 rounded border-2 border-current"></span></span>
+                    <span class="flex shrink-0 flex-col gap-0.5 opacity-70" data-hd-menu><span class="h-0.5 w-4 rounded bg-current"></span><span class="h-0.5 w-4 rounded bg-current"></span><span class="h-0.5 w-4 rounded bg-current"></span></span>
+                    <span class="flex min-w-0 items-center gap-2" data-hd-brand>
+                        @if ($hLogo)<img src="{{ $hLogo }}" alt="" class="w-auto object-contain" data-hd-logo>@endif
+                        <span class="truncate font-extrabold" data-hd-name data-default="{{ $store->establishment->displayBrand('ar') }}">{{ \App\Services\StoreLook::brandName($hd, $store->title()) }}</span>
+                    </span>
+                    <span class="flex gap-2 opacity-70" data-hd-icons><span class="size-4 rounded-full border-2 border-current"></span><span class="size-4 rounded border-2 border-current"></span></span>
                 </div>
             </div>
         @endforeach
@@ -32,6 +35,11 @@
         <fieldset class="mt-2">
             <legend class="label">{{ __('حجم الشعار') }}</legend>
             <div class="flex flex-wrap gap-2">@foreach ($L::LOGO_SIZES as $v => $l)<label class="chip"><input type="radio" name="header[logo]" value="{{ $v }}" class="sr-only" @checked($hd['logo'] === $v) data-hd-size>{{ __($l) }}</label>@endforeach</div>
+        </fieldset>
+        <fieldset class="mt-2 sm:col-span-2">
+            <legend class="label">{{ __('موضع الشعار') }}</legend>
+            <div class="flex flex-wrap gap-2">@foreach ($L::LOGO_PLACES as $v => $l)<label class="chip"><input type="radio" name="header[logo_at]" value="{{ $v }}" class="sr-only" @checked($hd['logo_at'] === $v) data-hd-at>{{ __($l) }}</label>@endforeach</div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('البداية يمين الصفحة العربية ويسار الإنجليزية. في الوسط يبقى زر القائمة في جانب والأيقونات في الجانب الآخر.') }}</p>
         </fieldset>
         <fieldset class="mt-2">
             <legend class="label">{{ __('حجم الاسم') }}</legend>
@@ -79,6 +87,12 @@
                 const box = card.querySelector(`[data-hd-pv="${m}"]`), bg = col(b), fg = col(f) || (bg ? onColor(bg) : null);
                 box.style.backgroundColor = bg || ''; box.style.color = fg || ''; box.style.height = (size[2] * 0.75) + 'px';
                 const logo = box.querySelector('[data-hd-logo]'); if (logo) { logo.style.height = (size[0] * 0.75) + 'px'; logo.style.maxWidth = (size[1] * 0.75) + 'px'; }
+                // موضع الشعار: الوسط بجانبين متساويين، والنهاية بعد الأيقونات
+                const at = card.querySelector('[data-hd-at]:checked')?.value || 'start', menu = box.querySelector('[data-hd-menu]'), icons = box.querySelector('[data-hd-icons]'), brand = box.querySelector('[data-hd-brand]');
+                menu.style.flex = icons.style.flex = at === 'center' ? '1 1 0' : '';
+                icons.style.justifyContent = at === 'center' ? 'flex-end' : '';
+                icons.style.marginInlineStart = at === 'start' ? 'auto' : '';
+                brand.style.order = at === 'end' ? '1' : ''; brand.style.marginInlineStart = at === 'end' ? 'auto' : '';
                 const name = box.querySelector('[data-hd-name]');
                 name.hidden = !card.querySelector('[data-hd-name-on]').checked;
                 name.textContent = card.querySelector('[data-hd-name-text]').value.trim() || name.dataset.default;

@@ -134,6 +134,20 @@
                 <select id="pdp-last-days" name="pdp[last_days]" class="input">@foreach ($S::PDP_LAST_DAYS as $n)<option value="{{ $n }}" @selected($pdp['last_days'] === $n)>{{ match (true) { $n === 1 => __('آخر 24 ساعة'), $n <= 10 => __('آخر :n أيام', ['n' => $n]), default => __('آخر :n يومًا', ['n' => $n]) } }}</option>@endforeach</select>
             </div>
         </div>
+        {{-- شريط الثقة تحت زر الشراء (TAS-2976) --}}
+        @php $trust = $pdp['trust']; @endphp
+        <fieldset class="space-y-2 border-t border-slate-200 pt-4 dark:border-slate-700" data-trust-form>
+            <label class="flex items-center gap-2 text-sm font-medium"><input type="hidden" name="pdp[trust][on]" value="0"><input type="checkbox" name="pdp[trust][on]" value="1" @checked($trust['on'])> {{ __('شريط الثقة تحت زر الشراء') }}</label>
+            <p class="text-xs text-slate-500">{{ __('حتى 4 عبارات بأيقونة. اتركها فارغة ليظهر: تسوّق آمن، وتوصيل سريع، وخدمة العملاء.') }}</p>
+            @for ($i = 0; $i < \App\Models\OnlineStore::TRUST_MAX; $i++)
+                @php $it = $trust['items'][$i] ?? ['icon' => ['shield', 'truck', 'headset', 'return'][$i], 'text' => null, 'text_en' => null]; @endphp
+                <div class="grid gap-2 sm:grid-cols-[9rem_1fr_1fr]">
+                    <select name="pdp[trust][items][{{ $i }}][icon]" class="input !py-1.5 text-sm" aria-label="{{ __('الأيقونة') }}">@foreach (\App\Models\OnlineStore::TRUST_ICONS as $ic)<option value="{{ $ic }}" @selected($it['icon'] === $ic)>{{ __(\App\Support\StoreIcons::ALL[$ic][1]) }}</option>@endforeach</select>
+                    <input name="pdp[trust][items][{{ $i }}][text]" value="{{ $it['text'] }}" maxlength="40" dir="rtl" class="input !py-1.5 text-sm" placeholder="{{ [__('تسوّق آمن'), __('توصيل سريع'), __('خدمة العملاء'), __('استرجاع سهل')][$i] }}" aria-label="{{ __('العبارة') }}">
+                    <input name="pdp[trust][items][{{ $i }}][text_en]" value="{{ $it['text_en'] }}" maxlength="40" dir="ltr" class="input !py-1.5 text-sm" placeholder="{{ __('بالإنجليزية') }}" aria-label="{{ __('بالإنجليزية') }}">
+                </div>
+            @endfor
+        </fieldset>
         <p class="text-xs text-slate-500">{{ __('آخر شراء يعرض الحرف الأول من اسم العميل فقط ووقت الشراء. نقاط الولاء تظهر حين يكون برنامج الولاء مفعّلًا، والتقسيط حين تكون تابي أو تمارا مفعّلة في الدفع الإلكتروني.') }}</p>
     </section>
 

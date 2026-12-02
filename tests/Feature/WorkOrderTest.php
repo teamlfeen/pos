@@ -201,6 +201,7 @@ class WorkOrderTest extends TestCase
         $branch = $owner->branchIds()->first();
         $register = CashRegister::where('branch_id', $branch)->where('is_active', true)->first();
         $part = Product::where('establishment_id', $owner->establishment_id)->where('is_active', true)->where('price', '>', 0)->first();
+        $owner->establishment->update(['addons' => array_keys(\App\Support\Addons::ALL)]); // الورشة مختارة صراحة: مركز الصيانة لنشاط السوبر ماركت
 
         // مركز صيانة سيارات نوعًا للموقع
         $this->actingAs($owner)->post(route('manage.store', 'location'), ['branch_id' => $branch, 'type' => 'service_center', 'code' => 'SC1', 'name' => 'ورشة السيارات', 'is_sellable' => 1, 'is_active' => 1])

@@ -76,14 +76,14 @@
         <div class="space-y-5" id="panel-home" data-panel="home">
             <section class="card">
                 <h2 class="text-base font-bold">{{ __('أقسام الرئيسية') }}</h2>
-                <p class="mt-1 text-xs text-slate-500">{{ __('بالترتيب الذي تظهر به. غيّر العنوان أو اتركه فارغًا للعنوان الافتراضي.') }}</p>
+                <p class="mt-1 text-xs text-slate-500">{{ __('بالترتيب الذي تظهر به. غيّر العنوان أو اتركه فارغًا للعنوان الافتراضي، وأضف عنوانًا فرعيًا يظهر تحته.') }}</p>
                 <ol id="sections" class="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
                     @foreach ($design['sections'] as $i => $s)
                         <li class="flex flex-wrap items-center gap-3 p-3" data-key="{{ $s['key'] }}">
                             <input type="hidden" data-name="key" value="{{ $s['key'] }}">
                             <label class="flex min-w-36 items-center gap-2 text-sm font-medium"><input type="hidden" data-name="on" value="0"><input type="checkbox" data-name="on" value="1" @checked($s['on'])> {{ $s['default_title'] }}</label>
                             @if (! in_array($s['key'], ['announcement', 'banners'], true))
-                                <input data-name="title" value="{{ $s['title'] !== $s['default_title'] ? $s['title'] : '' }}" class="input !w-auto flex-1 !py-1.5 text-sm" maxlength="60" placeholder="{{ $s['default_title'] }}" aria-label="{{ __('عنوان القسم') }}">
+                                <input data-name="title" value="{{ $s['title_ar'] }}" class="input !w-auto flex-1 !py-1.5 text-sm" maxlength="60" dir="rtl" placeholder="{{ $s['default_title'] }}" aria-label="{{ __('عنوان القسم') }}">
                             @else
                                 <span class="flex-1"></span>
                             @endif
@@ -91,6 +91,14 @@
                                 <button type="button" class="btn btn-ghost !px-2 !py-1" data-move="-1" aria-label="{{ __('أعلى') }}">↑</button>
                                 <button type="button" class="btn btn-ghost !px-2 !py-1" data-move="1" aria-label="{{ __('أسفل') }}">↓</button>
                             </span>
+                            {{-- العنوان بالإنجليزية والعنوان الفرعي تحت العنوان (TAS-2976) --}}
+                            @unless (in_array($s['key'], ['announcement', 'banners', 'promos'], true))
+                                <div class="grid basis-full gap-2 sm:grid-cols-3">
+                                    <input data-name="title_en" value="{{ $s['title_en'] }}" class="input !py-1.5 text-sm" maxlength="60" dir="ltr" placeholder="{{ __('العنوان بالإنجليزية') }}" aria-label="{{ __('العنوان بالإنجليزية') }}">
+                                    <input data-name="subtitle" value="{{ $s['subtitle_ar'] }}" class="input !py-1.5 text-sm" maxlength="120" dir="rtl" placeholder="{{ __('عنوان فرعي (اختياري)') }}" aria-label="{{ __('العنوان الفرعي') }}">
+                                    <input data-name="subtitle_en" value="{{ $s['subtitle_en'] }}" class="input !py-1.5 text-sm" maxlength="120" dir="ltr" placeholder="{{ __('العنوان الفرعي بالإنجليزية') }}" aria-label="{{ __('العنوان الفرعي بالإنجليزية') }}">
+                                </div>
+                            @endunless
                         </li>
                     @endforeach
                 </ol>

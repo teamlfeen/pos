@@ -163,4 +163,25 @@ class StoreBuyBarTest extends TestCase
             ->assertSee('id="panel-product"', false)->assertSee('data-bb-preview', false)->assertSee('name="bb_form"', false)
             ->assertSee('data-bb-row="applepay"', false)->assertSee(__('تثبيت الشريط أسفل الشاشة على الجوال'));
     }
+    /** TAS-2976: شريط الثقة تحت زر الشراء — مطفأ افتراضيًا، وبلا عبارات يظهر الافتراضي، وعبارات التاجر بلغة الصفحة */
+    public function test_trust_bar_under_the_buy_button(): void
+    {
+        $this->assertStringNotContainsString('data-trust>', $this->page());
+        $put = fn (array $trust) => $this->actingAs($this->owner)->put(route('online-stores.design.update', $this->store), ['sections' => [['key' => 'all', 'on' => 1]], 'tab' => 'product', 'pdp_form' => 1, 'pdp' => ['trust' => $trust]]);
+
+        $put(['on' => 1, 'items' => [['icon' => 'shield', 'text' => ''], ['icon' => 'truck', 'text' => '']]])->assertSessionHasNoErrors();
+        $this->assertSame([], $this->store->fresh()->designed()['pdp']['trust']['items']);
+        $html = $this->page();
+        $this->assertStringContainsString('data-trust>', $html);
+        $this->assertStringContainsString('تسوّق آمن', $html);
+        $this->assertStringContainsString('خدمة العملاء', $html);
+
+        $put(['on' => 1, 'items' => [['icon' => 'return', 'text' => 'استرجاع خلال 14 يومًا', 'text_en' => '14-day returns'], ['icon' => 'card', 'text' => 'ادفع بتابي']]])->assertSessionHasNoErrors();
+        $this->assertSame(['return', 'card'], array_column($this->store->fresh()->designed()['pdp']['trust']['items'], 'icon'));
+        $this->assertStringContainsString('استرجاع خلال 14 يومًا', $this->page());
+        $this->followingRedirects()->get(route('store.product', [$this->store->slug, $this->product->public_id]).'?lang=en')->assertSee('14-day returns')->assertDontSee('استرجاع خلال 14 يومًا');
+
+        $put(['on' => 1, 'items' => [['icon' => 'rocket', 'text' => 'x']]])->assertSessionHasErrors('pdp.trust.items.0.icon');
+        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'tab' => 'product']))->assertSee('data-trust-form', false)->assertSee('name="pdp[trust][items][0][text]"', false);
+    }
 }

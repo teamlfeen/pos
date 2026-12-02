@@ -116,9 +116,9 @@ class StoreLookTest extends TestCase
         $this->save(['style_form' => 1, 'style' => ['bg' => '#F5F5F4', 'bg_on' => 1, 'bg_dark_on' => 0, 'font' => 'naskh', 'scale' => 'lg', 'heading' => 'xl']], 'general')->assertSessionHasNoErrors();
 
         $d = $this->store->fresh()->designed('desktop');
-        $this->assertSame(['#1e3a8a', null, '#000000', '#facc15', 'xl', false, null, null, 'md', false, 'avatar', 'dark'], array_values($d['header']));
+        $this->assertSame(['#1e3a8a', null, '#000000', '#facc15', 'xl', 'start', false, null, null, 'md', false, 'avatar', 'dark'], array_values($d['header']));
         $this->assertSame(['#fff7ed', '#fdba74', 'lg', 'cover', 'md'], [$d['listing']['card']['bg'], $d['listing']['card']['border'], $d['listing']['card']['pad'], $d['listing']['card']['fit'], $d['listing']['card']['radius']]);
-        $this->assertSame(['#f5f5f4', null, 'naskh', 'lg', 'xl', 'toggle'], array_values($d['style']));
+        $this->assertSame(['#f5f5f4', null, 'naskh', 'lg', 'xl', 'toggle', 'start', 'side'], array_values($d['style']));
 
         $this->get('/s/haa?device=desktop')->assertOk()->assertSee('id="store-look"', false)
             ->assertSee('html:not(.dark) [data-store-header]{background-color:#1e3a8a!important', false)->assertSee('color:#ffffff!important', false)
@@ -161,6 +161,61 @@ class StoreLookTest extends TestCase
             $this->get('/s/haa?device=desktop')->assertSee('"'.$mode.'"', false)->assertDontSee('localStorage.theme = document.documentElement', false);
         }
         $this->save(['style_form' => 1, 'style' => ['mode' => 'night']], 'general')->assertSessionHasErrors('style.mode');
+    }
+
+    /** TAS-2976: موضع الشعار لكل جهاز — البداية افتراضيًا، والوسط بجانبين متساويين، والنهاية بعد الأيقونات */
+    public function test_logo_position_per_device(): void
+    {
+        $this->assertSame('start', $this->store->designed('mobile')['header']['logo_at']);
+        $this->get('/s/haa?device=mobile')->assertSee('data-logo-at="start"', false);
+
+        $this->save(['header_form' => 1, 'header' => ['logo' => 'md', 'logo_at' => 'center']], 'mobile')->assertSessionHasNoErrors();
+        $this->save(['header_form' => 1, 'header' => ['logo' => 'md', 'logo_at' => 'end']], 'desktop')->assertSessionHasNoErrors();
+        $this->assertSame(['center', 'end'], [$this->store->fresh()->designed('mobile')['header']['logo_at'], $this->store->fresh()->designed('desktop')['header']['logo_at']]);
+        $this->get('/s/haa?device=mobile')->assertSee('max-w-[45%] justify-center" data-store-home data-logo-at="center"', false)
+            ->assertSee('flex shrink-0 items-center gap-0.5 flex-1 basis-0 justify-end', false);
+        $this->get('/s/haa?device=desktop')->assertSee('order-last ms-auto" data-store-home data-logo-at="end"', false);
+
+        $this->save(['header_form' => 1, 'header' => ['logo_at' => 'top']], 'mobile')->assertSessionHasErrors('header.logo_at');
+        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'device' => 'mobile']))->assertSee('name="header[logo_at]" value="center" class="sr-only" checked', false);
+    }
+
+    /** TAS-2976: عنوان فرعي وعنوان إنجليزي لكل قسم، ومحاذاة العناوين ومكان «عرض الكل» */
+    public function test_section_subtitles_alignment_and_view_all_place(): void
+    {
+        $sections = [['key' => 'best', 'on' => 1, 'title' => 'الأكثر طلبًا', 'title_en' => 'Most wanted', 'subtitle' => 'بكجات بأسعار مخفضة', 'subtitle_en' => ''], ['key' => 'all', 'on' => 1, 'title_en' => 'Everything', 'subtitle' => 'كل ما في المتجر']];
+        $this->save(['sections' => $sections], 'desktop')->assertSessionHasNoErrors();
+        $best = collect($this->store->fresh()->designed('desktop')['sections'])->firstWhere('key', 'best');
+        $this->assertSame(['الأكثر طلبًا', 'Most wanted', 'بكجات بأسعار مخفضة', null], [$best['title_ar'], $best['title_en'], $best['subtitle_ar'], $best['subtitle_en']]);
+
+        $this->get('/s/haa?device=desktop')->assertSee('data-sec-head="start"', false)->assertSee('data-sec-more="side"', false);
+        $this->followingRedirects()->get('/s/haa?device=desktop&lang=en')->assertSee('Everything')->assertSee('كل ما في المتجر');
+
+        $this->save(['style_form' => 1, 'style' => ['head_align' => 'center', 'more_at' => 'bottom', 'scale' => 'md', 'heading' => 'md']], 'general')->assertSessionHasNoErrors();
+        $this->get('/s/haa?device=desktop')->assertSee('data-sec-head="center"', false)->assertSee('data-sec-more="bottom"', false)->assertDontSee('data-sec-more="side"', false);
+        $this->save(['style_form' => 1, 'style' => ['more_at' => 'top']], 'general')->assertSessionHasErrors('style.more_at');
+        $this->save(['sections' => [['key' => 'best', 'on' => 1, 'subtitle' => str_repeat('ا', 121)]]], 'desktop')->assertSessionHasErrors('sections.0.subtitle');
+
+        // بنر طرق الدفع: مطفأ افتراضيًا، ويظهر بالدفع عند الاستلام على الأقل حين يفعّله التاجر
+        $this->get('/s/haa?device=desktop')->assertDontSee('data-section="payments"', false);
+        $this->save(['sections' => [['key' => 'payments', 'on' => 1, 'subtitle' => 'ادفع كما تحب']]], 'desktop')->assertSessionHasNoErrors();
+        $this->get('/s/haa?device=desktop')->assertSee('data-section="payments"', false)->assertSee('Many secure ways to pay')->assertSee('ادفع كما تحب'); // الجلسة بالإنجليزية من الطلب السابق
+    }
+
+    /** TAS-2976: لون زر «أضف للسلة» وشكله على البطاقة */
+    public function test_card_cart_button_color_and_shape(): void
+    {
+        $this->save(['ls_form' => 1, 'ls' => ['card' => ['btn_bg' => '#FACC15', 'btn_bg_on' => 1, 'btn_bg_dark_on' => 0, 'btn' => 'solid', 'btn_shape' => 'square']]])->assertSessionHasNoErrors();
+        $c = $this->store->fresh()->designed('desktop')['listing']['card'];
+        $this->assertSame(['#facc15', null, 'solid', 'square'], [$c['btn_bg'], $c['btn_bg_dark'], $c['btn'], $c['btn_shape']]);
+        $this->get('/s/haa?device=desktop')
+            ->assertSee('html:not(.dark) .store-card [data-add]:not([data-add=""]){background-color:#facc15!important;border-color:#facc15!important;color:#09090b!important}', false)
+            ->assertSee('.dark .store-card [data-add]:not([data-add=""]){background-color:#facc15', false)
+            ->assertSee('.store-card [data-add]:not([data-add=""]){border-radius:0!important}', false);
+
+        $this->save(['ls_form' => 1, 'ls' => ['card' => ['btn' => 'outline', 'btn_shape' => 'auto']]])->assertSessionHasNoErrors();
+        $this->get('/s/haa?device=desktop')->assertSee('{background-color:transparent!important;border:1.5px solid currentColor!important;color:inherit!important}', false)->assertDontSee('border-radius:0!important', false);
+        $this->save(['ls_form' => 1, 'ls' => ['card' => ['btn' => 'ghost']]])->assertSessionHasErrors('ls.card.btn');
     }
 
     public function test_design_page_shows_the_new_panels_in_both_languages(): void

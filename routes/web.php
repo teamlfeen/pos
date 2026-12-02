@@ -370,6 +370,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::post('/favorites/sync', [StorefrontController::class, 'syncFavorites'])->middleware('throttle:20,1,store-fav-sync')->name('favorites.sync');
         Route::post('/stock-alert', [StorefrontController::class, 'stockAlert'])->middleware('throttle:10,1,store-alert')->name('stock-alert');
         Route::post('/subscribe', [StorefrontController::class, 'subscribe'])->middleware('throttle:10,1,store-subscribe')->name('subscribe');
+        Route::post('/popup-event', [StorefrontController::class, 'popupEvent'])->middleware('throttle:60,1,store-popup-event')->name('popup-event');
         Route::post('/cart/sync', [StorefrontController::class, 'syncCart'])->middleware('throttle:30,1,store-cart')->name('cart.sync');
         Route::get('/cart/restore/{token}', [StorefrontController::class, 'restoreCart'])->where('token', '[A-Za-z0-9]{32}')->name('cart.restore');
         Route::get('/search', [StorefrontController::class, 'search'])->name('search');

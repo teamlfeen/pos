@@ -343,6 +343,7 @@ class OnlineStore extends Model
         'best' => 'الأكثر مبيعًا',
         'new' => 'وصل حديثًا',
         'all' => 'كل الأصناف',
+        'payments' => 'طرق دفع متعددة وآمنة', // شعارات طرق الدفع المفعّلة (TAS-2976)، مطفأ افتراضيًا
     ];
 
     public const MAX_BANNERS = 5;
@@ -416,7 +417,7 @@ class OnlineStore extends Model
 
     /** مصمم بطاقة المنتج (TAS-2841): ما يظهر فيها وشكلها */
     public const CARD_SHOW = ['rating' => 'التقييم بالنجوم', 'rating_count' => 'عدد التقييمات', 'sold' => 'عدد المبيعات «تم شراؤه N مرة»', 'free_ship' => 'شارة الشحن المجاني', 'from' => '«يبدأ من» للمنتج متعدد الخيارات',
-        'badge_new' => 'شارة «جديد»', 'badge_sale' => 'شارة الخصم', 'badge_out' => 'شارة «نفدت الكمية»', 'fav' => 'زر المفضلة على الصورة', 'hover' => 'صورة ثانية عند المرور', 'swatches' => 'الخيارات على البطاقة (الألوان والمقاسات)'];
+        'badge_new' => 'شارة «جديد»', 'badge_sale' => 'شارة الخصم', 'badge_limited' => '«خصم لفترة محدودة» للعروض التي لها تاريخ انتهاء', 'badge_out' => 'شارة «نفدت الكمية»', 'fav' => 'زر المفضلة على الصورة', 'hover' => 'صورة ثانية عند المرور', 'swatches' => 'الخيارات على البطاقة (الألوان والمقاسات)'];
 
     public const CARD_SHOW_OFF = ['sold'];
 
@@ -659,12 +660,22 @@ class OnlineStore extends Model
         }
 
         return [
-            'sections' => $order->map(fn ($k) => [
-                'key' => $k,
-                'on' => (bool) ($saved[$k]['on'] ?? ! in_array($k, ['announcement', 'featured'], true)),
-                'title' => filled($saved[$k]['title'] ?? null) ? $saved[$k]['title'] : __(self::SECTIONS[$k]),
-                'default_title' => __(self::SECTIONS[$k]),
-            ])->all(),
+            // عنوان القسم وعنوانه الفرعي بلغة الصفحة (TAS-2976)، والإنجليزية تعود إلى العربي إن لم تُكتب. title_ar وtitle_en وsubtitle_ar وsubtitle_en نصوص التاجر كما هي
+            'sections' => $order->map(function ($k) use ($saved) {
+                $s = $saved[$k] ?? [];
+                $raw = fn ($f) => filled($s[$f] ?? null) ? trim($s[$f]) : null;
+                $en = app()->isLocale('en');
+
+                return [
+                    'key' => $k,
+                    'on' => (bool) ($s['on'] ?? ! in_array($k, ['announcement', 'featured', 'payments'], true)),
+                    'title' => ($en ? $raw('title_en') : null) ?? $raw('title') ?? __(self::SECTIONS[$k]),
+                    'default_title' => __(self::SECTIONS[$k]),
+                    'title_ar' => $raw('title'), 'title_en' => $raw('title_en'),
+                    'subtitle' => ($en ? $raw('subtitle_en') : null) ?? $raw('subtitle'),
+                    'subtitle_ar' => $raw('subtitle'), 'subtitle_en' => $raw('subtitle_en'),
+                ];
+            })->all(),
             'announcement' => ['text' => $d['announcement']['text'] ?? null, 'link' => $d['announcement']['link'] ?? null],
             'announcements' => $this->announcements($d),
             'announce_mode' => isset(self::ANNOUNCE_MODES[$d['announce_mode'] ?? '']) ? $d['announce_mode'] : 'rotate',
@@ -847,7 +858,40 @@ class OnlineStore extends Model
             'open' => self::pdpOpen($p['open'] ?? null) ?? 'page',
             // المحفوظ بترتيبه، والأقسام غير المذكورة بعده بالترتيب الافتراضي
             'order' => collect((array) ($p['order'] ?? []))->filter(fn ($k) => is_string($k) && isset(self::PDP_SECTIONS[$k]))->merge(array_keys(self::PDP_SECTIONS))->unique()->values()->all(),
+            'trust' => self::trustBar((array) ($p['trust'] ?? [])),
         ];
+    }
+
+    /** أيقونات شريط الثقة من مكتبة أيقونات المتجر */
+    public const TRUST_ICONS = ['shield', 'truck', 'headset', 'return', 'card', 'clock', 'gift', 'star', 'box', 'wallet'];
+
+    public const TRUST_MAX = 4;
+
+    /**
+     * شريط الثقة في صفحة المنتج تحت زر الشراء (TAS-2976): حتى 4 عبارات بأيقونة، مطفأ افتراضيًا.
+     * بلا عبارات يظهر الافتراضي: تسوّق آمن، وتوصيل سريع، وخدمة العملاء
+     */
+    public static function trustBar(array $t): array
+    {
+        $items = [];
+        foreach (array_slice((array) ($t['items'] ?? []), 0, self::TRUST_MAX) as $it) {
+            $text = trim((string) ($it['text'] ?? ''));
+            if ($text !== '') {
+                $items[] = ['icon' => in_array($it['icon'] ?? '', self::TRUST_ICONS, true) ? $it['icon'] : 'shield',
+                    'text' => mb_substr($text, 0, 40), 'text_en' => filled($it['text_en'] ?? null) ? mb_substr(trim($it['text_en']), 0, 40) : null];
+            }
+        }
+
+        return ['on' => (bool) ($t['on'] ?? false), 'items' => $items];
+    }
+
+    /** عبارات شريط الثقة الظاهرة بلغة الزائر */
+    public static function trustItems(array $trust): array
+    {
+        $items = $trust['items'] ?: [['icon' => 'shield', 'text' => 'تسوّق آمن', 'text_en' => null], ['icon' => 'truck', 'text' => 'توصيل سريع', 'text_en' => null], ['icon' => 'headset', 'text' => 'خدمة العملاء', 'text_en' => null]];
+        $default = ! $trust['items'];
+
+        return array_map(fn ($i) => ['icon' => $i['icon'], 'text' => $default ? __($i['text']) : (app()->isLocale('en') && $i['text_en'] ? $i['text_en'] : $i['text'])], $items);
     }
 
     /** صفحة المنتج معروضة داخل لوحة المتجر الجانبية أو نافذته (TAS-2925): بلا رأس ولا تذييل، والروابط تفتح في الصفحة الأصلية */

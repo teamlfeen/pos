@@ -1,11 +1,21 @@
 {{-- النوافذ المنبثقة (TAS-2833): واحدة على الأكثر في كل صفحة، أول نافذة تنطبق على الجهاز ولم يحن تكرارها.
      لا تظهر في إتمام الطلب أو الدفع (StorePopups::pageKind)، ولا فوق نافذة أخرى مفتوحة، والإغلاق بالزر أو Esc أو خارجها.
      زر «إعادة الفتح» في الرأس يظهر بعد إغلاقها إن كتب له التاجر نصًا. --}}
+{{-- الشكل (TAS-2976): في الوسط، أو شريط سفلي لا يغطي الصفحة (يُفتح بلا خلفية معتمة)، أو صفحة كاملة بصورتها خلفيةً --}}
 @foreach ($popups as $p)
-    <dialog id="pp-{{ $p['id'] }}" aria-labelledby="pp-{{ $p['id'] }}-t" class="store-popup m-auto w-[min(26rem,calc(100%-2rem))] overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100" data-popup="{{ $p['id'] }}">
+    @php $shape = $p['shape'] ?? 'center'; $full = $shape === 'full' && $p['image']; @endphp
+    <dialog id="pp-{{ $p['id'] }}" aria-labelledby="pp-{{ $p['id'] }}-t" @class([
+        'store-popup overflow-hidden bg-white p-0 text-slate-900 shadow-2xl dark:bg-slate-900 dark:text-slate-100',
+        'm-auto w-[min(26rem,calc(100%-2rem))] rounded-2xl backdrop:bg-black/50' => $shape === 'center',
+        'fixed inset-x-0 bottom-[var(--bnav-h,0px)] top-auto z-50 m-0 max-h-[70dvh] w-full max-w-none overflow-y-auto rounded-t-2xl border-t border-slate-200 dark:border-slate-800 sm:inset-x-auto sm:bottom-4 sm:start-4 sm:w-[26rem] sm:rounded-2xl sm:border' => $shape === 'sheet',
+        'm-0 h-dvh max-h-none w-full max-w-none rounded-none backdrop:bg-black/60' => $shape === 'full',
+        'text-white dark:text-white' => $full,
+    ]) data-popup="{{ $p['id'] }}" data-shape="{{ $shape }}">
         <button type="button" class="absolute end-3 top-3 z-10 grid size-9 place-items-center rounded-full bg-white/90 text-slate-700 shadow hover:bg-white dark:bg-slate-800/90 dark:text-slate-200" data-pp-close aria-label="{{ __('إغلاق') }}"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-        @if ($p['image'])<img src="{{ $p['image'] }}" alt="" class="aspect-[16/10] w-full object-cover" loading="lazy">@endif
-        <div @class(['space-y-3 p-6 text-center', 'pt-12' => ! $p['image']])>
+        @if ($full)
+            <img src="{{ $p['image'] }}" alt="" class="absolute inset-0 h-full w-full object-cover" loading="lazy"><span class="absolute inset-0 bg-black/55" aria-hidden="true"></span>
+        @elseif ($p['image'] && $shape !== 'sheet')<img src="{{ $p['image'] }}" alt="" @class(['w-full object-cover', 'aspect-[16/10]' => $shape === 'center', 'h-[45dvh]' => $shape === 'full']) loading="lazy">@endif
+        <div @class(['relative space-y-3 p-6 text-center', 'pt-12' => ! $p['image'] || $shape === 'sheet', 'mx-auto flex max-w-xl flex-col justify-center sm:p-10' => $shape === 'full', 'min-h-full' => $shape === 'full', '[&_p]:!text-white/85' => $full])>
             @if ($p['title'])<h2 id="pp-{{ $p['id'] }}-t" class="text-xl font-bold leading-snug">{{ $p['title'] }}</h2>@endif
             @if ($p['body'])<p class="whitespace-pre-line text-sm leading-relaxed text-slate-600 dark:text-slate-300">{{ $p['body'] }}</p>@endif
             @switch($p['action'])
@@ -24,6 +34,10 @@
                         <span class="font-mono text-lg font-bold tracking-widest" dir="ltr" data-pp-code>{{ $p['coupon'] }}</span>
                         <button type="button" class="btn btn-primary !py-2" data-pp-copy="{{ $p['coupon'] }}">{{ $p['button'] }}</button>
                     </div>
+                    @break
+                @case('signup')
+                    {{-- الكود يظهر بعد الدخول (StorePopups::live يعيد النافذة نفسها بالكود) --}}
+                    <a href="{{ \App\Support\StoreDomain::route('store.login', $store->slug) }}?next={{ urlencode(request()->getRequestUri()) }}" class="btn btn-primary w-full !py-3" data-pp-signup data-login="{{ request()->fullUrl() }}">{{ $p['button'] }}</a>
                     @break
                 @case('link')
                     <a href="{{ $p['link'] }}" class="btn btn-primary w-full !py-3" data-pp-link @if (str_starts_with((string) $p['link'], 'http')) target="_blank" rel="noopener" @endif>{{ $p['button'] }}</a>
@@ -53,10 +67,14 @@
             return p.repeat === 'days' && Date.now() - s.t > p.days * 864e5;
         }
         const dlg = p => document.getElementById('pp-' + p.id);
+        // الإحصاءات (TAS-2976): ظهور ونقرة وتحويل
+        const EV = @json(\App\Support\StoreDomain::route('store.popup-event', $store->slug));
+        const track = (id, event) => fetch(EV, {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}, body: JSON.stringify({popup: id, event})}).catch(() => {});
         function open(p, tries = 0) {
             if (!dlg(p)) return;
             if (document.querySelector('dialog[open]')) { if (tries < 20) setTimeout(() => open(p, tries + 1), 3000); return; }
-            dlg(p).showModal();
+            if (p.shape === 'sheet') dlg(p).show(); else dlg(p).showModal();
+            track(p.id, 'view');
             save(p.id, {v: p.ver, t: Date.now()}); sessionStorage.setItem(KEY + '.' + p.id, p.ver);
             reopenBtns(false);
         }
@@ -91,6 +109,8 @@
             if (r) { const p = LIST.find(x => x.id === r.dataset.ppReopen); p && open(p); return; }
             const d = e.target.closest('dialog[data-popup]');
             if (!d) return;
+            if (e.target.closest('[data-pp-link], [data-pp-copy], [data-pp-signup], .btn[data-pp-close]')) track(d.dataset.popup, 'click');
+            if (e.target.closest('[data-pp-signup]')) { d.close(); return; }
             if (e.target === d || e.target.closest('[data-pp-close]')) { d.close(); return; }
             const c = e.target.closest('[data-pp-copy]');
             if (c) {
@@ -98,11 +118,14 @@
                 navigator.clipboard?.writeText(c.dataset.ppCopy).catch(() => {});
                 sessionStorage.setItem(PROMO, c.dataset.ppCopy);
                 save(d.dataset.popup, {done: LIST.find(x => x.id === d.dataset.popup).ver});
+                track(d.dataset.popup, 'convert');
                 c.textContent = __('نُسخ ✓');
                 window.Cart?.toast?.(__('نُسخ الكود — يُطبّق تلقائيًا عند إتمام الطلب'));
             }
         });
         document.querySelectorAll('dialog[data-popup]').forEach(d => d.addEventListener('close', () => reopenBtns(true)));
+        // الشريط السفلي يُفتح بلا خلفية معتمة، فيُغلق بـ Esc هنا
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('dialog[data-shape="sheet"][open]').forEach(d => d.close()); });
         document.querySelectorAll('[data-pp-subscribe]').forEach(f => f.addEventListener('submit', async e => {
             e.preventDefault();
             const d = f.closest('dialog'), id = d.dataset.popup, err = f.querySelector('[data-pp-error]'), input = f.querySelector('input[inputmode=tel]');
@@ -114,6 +137,7 @@
                 const j = await r.json().catch(() => ({}));
                 if (!r.ok) throw new Error(j.errors ? Object.values(j.errors)[0][0] : (r.status === 429 ? __('طلبات كثيرة — حاول بعد قليل.') : __('تعذّر الحفظ — حاول مرة أخرى')));
                 save(id, {done: LIST.find(x => x.id === id).ver});
+                track(id, 'convert');
                 f.hidden = true; d.querySelector('[data-pp-done]').classList.remove('hidden');
             } catch (x) { err.textContent = x.message; err.classList.remove('hidden'); }
             btn.disabled = false;

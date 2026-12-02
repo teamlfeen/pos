@@ -134,16 +134,20 @@
     @unless ($embed)
     <header @class(['app-top sticky top-[var(--closed-h,0px)] z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95', 'max-lg:hidden' => $__env->hasSection('own_head') && $bnav['on']]) data-store-header>
         <div class="mx-auto flex h-16 max-w-none items-center gap-2 px-4 lg:gap-3 lg:px-8 2xl:px-12">
+            {{-- موضع الشعار (TAS-2976): في الوسط يأخذ الجانبان عرضًا متساويًا (زر القائمة يمينًا والأيقونات يسارًا)، وفي النهاية يأتي بعد الأيقونات --}}
+            @php $logoAt = $look['header']['logo_at']; @endphp
+            @if ($logoAt === 'center')<div class="flex min-w-0 flex-1 basis-0 items-center gap-2 lg:gap-3">@endif
             {{-- زر «الأقسام» في الشريط السفلي يفتح القائمة نفسها، فلا يتكرر في الرأس (طلب حسن 01/12) --}}
             @unless ($menuInBnav)<button type="button" class="icon-btn -ms-2 lg:hidden" data-menu-open aria-label="{{ __('القائمة') }}" aria-controls="storeMenu">{!! $icon('menu', 'h-6 w-6') !!}</button>@endunless
-            <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5 lg:shrink-0" data-store-home>
+            @if ($logoAt === 'center')@if ($showCatBtn && $catNav['nav'] === 'start')@include('store.cats-nav')@endif</div>@endif
+            <a href="{{ $home }}" @class(['flex min-w-0 items-center gap-2.5 lg:shrink-0', 'max-w-[45%] justify-center' => $logoAt === 'center', 'order-last ms-auto' => $logoAt === 'end']) data-store-home data-logo-at="{{ $logoAt }}">
                 @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" @class(['logo-img h-10 w-auto max-w-28 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif
                 {{-- اسم العلامة بجوار الشعار في كل الشاشات حين يختاره التاجر (#75)، بنص مختصر لكل لغة إن وُجد --}}
                 <span @class(['min-w-0 truncate text-lg font-extrabold tracking-tight sm:text-xl lg:max-w-[20rem]', 'sr-only' => $logo && ! $look['header']['name']]) data-store-title>{{ \App\Services\StoreLook::brandName($look['header'], $store->title()) }}</span>
             </a>
-            @if ($showCatBtn && $catNav['nav'] === 'start')@include('store.cats-nav')@endif
+            @if ($logoAt !== 'center' && $showCatBtn && $catNav['nav'] === 'start')@include('store.cats-nav')@endif
             {{-- البحث: أيقونة تفتح نافذة البحث السريع ( / أو Ctrl+K ) --}}
-            <div class="ms-auto flex shrink-0 items-center gap-0.5">
+            <div @class(['flex shrink-0 items-center gap-0.5', 'ms-auto' => $logoAt === 'start', 'flex-1 basis-0 justify-end' => $logoAt === 'center'])>
                 @if ($showCatBtn && $catNav['nav'] === 'end')@include('store.cats-nav')@endif
                 @foreach ($topBar as $t)
                     <a href="{{ $t['href'] }}" @class(['store-top-link icon-btn shrink-0 gap-1.5 text-sm font-semibold', 'max-lg:hidden' => $t['devices'] === 'desktop', 'lg:hidden' => $t['devices'] === 'mobile']) @if (! $t['icon'] || ! $t['text']) aria-label="{{ $t['label'] }}" @endif title="{{ $t['label'] }}" @if ($t['external']) target="_blank" rel="noopener" @endif @if ($t['kind'] === 'orders' && ! $customer && $loginOn) data-login="{{ $t['href'] }}" @endif data-top-link="{{ $t['kind'] }}">@if ($t['icon'])@include('store.icon', ['icon' => $t['icon'], 'class' => 'h-5 w-5'])@endif @if (! $t['icon'] || $t['text'])<span @class(['max-w-36 truncate', 'max-lg:sr-only' => $t['icon']])>{{ $t['label'] }}</span>@endif</a>

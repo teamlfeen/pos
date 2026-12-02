@@ -94,7 +94,8 @@ class CloudBranchTest extends TestCase
 
         $this->get(route('branches.index'))->assertOk()->assertSee('سحابي');
 
-        // الأنواع الفعلية (#108): مستودع ومركز صيانة لهما عنوان، وليسا سحابيين، ويظهر النوع في القائمة
+        // الأنواع الفعلية (#108): مستودع ومركز صيانة لهما عنوان، وليسا سحابيين، ويظهر النوع في القائمة (مركز الصيانة لسوبر ماركت يحتاج الورشة مختارة)
+        $this->owner->establishment->update(['addons' => array_keys(\App\Support\Addons::ALL)]);
         foreach (['warehouse' => 'مستودع', 'service_center' => 'مركز صيانة'] as $type => $label) {
             $this->post(route('manage.store', 'branch'), ['code' => strtoupper(substr($type, 0, 3)), 'name' => 'فرع '.$label, 'site_type' => $type, 'is_active' => 1, 'address' => ['city' => 'جدة']])->assertSessionHasNoErrors();
             $b = Branch::where('name', 'فرع '.$label)->firstOrFail();

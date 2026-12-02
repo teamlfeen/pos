@@ -148,7 +148,7 @@
                 <section class="store-cats-section" data-section="categories" data-catrow data-layout="{{ $layout }}" data-tone="{{ $row['tone'] }}" data-align="{{ $row['align'] }}">
                     {{-- في الوسط (#76): العنوان في المنتصف والعدّاد والأسهم في طرفه --}}
                     <div @class(['mb-4 flex items-center gap-3', 'justify-between' => ! $mid, 'relative flex-col justify-center text-center sm:flex-row' => $mid])>
-                        <h2 class="store-h text-xl font-bold">{{ $s['title'] }}</h2>
+                        <div class="min-w-0"><h2 class="store-h text-xl font-bold">{{ $s['title'] }}</h2>@if ($s['subtitle'])<p class="mt-1 text-sm text-slate-500 dark:text-slate-400" data-sec-sub>{{ $s['subtitle'] }}</p>@endif</div>
                         @if ($row['arrows'] && $layout === 'row')
                             <div @class(['flex items-center gap-2', 'sm:absolute sm:end-0' => $mid]) data-cr-nav hidden>
                                 <span class="text-xs text-slate-500 tabular-nums" data-cr-count data-tpl="{{ __(':from–:to من :total') }}" aria-live="polite"></span>
@@ -209,17 +209,18 @@
                 @php $list = ['featured' => $featured, 'best' => $best, 'new' => $newest][$s['key']]; @endphp
                 @if ($list->isNotEmpty())
                 <section data-section="{{ $s['key'] }}">
-                    <div class="mb-4 flex items-end justify-between gap-3"><h2 class="store-h text-xl font-bold">{{ $s['title'] }}</h2><a href="{{ $r('products', $s['key'] === 'new' ? ['sort' => 'new'] : []) }}" class="text-sm font-medium text-slate-500 hover:underline">{{ __('عرض الكل') }}</a></div>
+                    @include('store.section-head', ['more' => $r('products', $s['key'] === 'new' ? ['sort' => 'new'] : []), 'moreText' => __('عرض الكل')])
                     <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:thin] sm:mx-0 sm:px-0" @if ($gs = \App\Models\OnlineStore::gridStyle($grid)) style="{{ $gs }}" @endif>
                         @foreach ($list as $t)<div class="{{ \App\Models\OnlineStore::rowItemClass($grid) }} shrink-0 snap-start">@include('store.card', ['t' => $t])</div>@endforeach
                     </div>
+                    @include('store.section-head', ['part' => 'foot', 'more' => $r('products', $s['key'] === 'new' ? ['sort' => 'new'] : []), 'moreText' => __('عرض الكل')])
                 </section>
                 @endif
                 @break
 
             @case('all')
                 <section data-section="all">
-                    <div class="mb-4 flex items-end justify-between gap-3"><h2 class="store-h text-xl font-bold">{{ $s['title'] }}</h2><a href="{{ $r('products') }}" class="text-sm font-medium text-slate-500 hover:underline">{{ __('عرض الكل (:count)', ['count' => $tiles->count()]) }}</a></div>
+                    @include('store.section-head', ['more' => $r('products'), 'moreText' => __('عرض الكل (:count)', ['count' => $tiles->count()])])
                     @if ($tiles->isEmpty())
                         <div class="card text-center text-slate-500">{{ __('لا توجد منتجات بعد.') }}</div>
                     @else
@@ -227,7 +228,23 @@
                             @foreach ($tiles->sortBy('name')->take(20) as $t)@include('store.card', ['t' => $t])@endforeach
                         </div>
                     @endif
+                    @include('store.section-head', ['part' => 'foot', 'more' => $tiles->isEmpty() ? null : $r('products'), 'moreText' => __('عرض الكل (:count)', ['count' => $tiles->count()])])
                 </section>
+                @break
+
+            @case('payments')
+                {{-- بنر طرق الدفع (TAS-2976): الشعارات المفعّلة في المتجر، والعنوان والعنوان الفرعي من أقسام الرئيسية --}}
+                @php $payLogos = $store->livePaymentLogos(); $logos = array_values(array_diff($payLogos, ['cod'])); @endphp
+                @if ($payLogos)
+                <section class="rounded-3xl border border-slate-200 bg-white px-5 py-6 text-center dark:border-slate-800 dark:bg-slate-900 sm:py-8" data-section="payments">
+                    <h2 class="store-h text-xl font-bold">{{ $s['title'] }}</h2>
+                    @if ($s['subtitle'])<p class="mt-1 text-sm text-slate-500 dark:text-slate-400" data-sec-sub>{{ $s['subtitle'] }}</p>@endif
+                    <div class="mt-4 flex flex-wrap items-center justify-center gap-2 [&_[data-pay-icons]>span]:h-9 [&_[data-pay-icons]>span]:min-w-14 [&_[data-pay-icons]_img]:h-5">
+                        @if ($logos)@include('store.pay-icons', ['only' => $logos])@endif
+                        @if (in_array('cod', $payLogos, true))<span class="inline-flex h-9 items-center rounded-md bg-slate-100 px-3 text-xs font-medium dark:bg-slate-800">{{ __('الدفع عند الاستلام') }}</span>@endif
+                    </div>
+                </section>
+                @endif
                 @break
         @endswitch
         {{-- مناسبات محل الهدايا الجارية (TAS-2934) بعد أول قسم --}}

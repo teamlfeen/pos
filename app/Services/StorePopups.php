@@ -18,7 +18,17 @@ class StorePopups
 {
     public const MAX = 5;
 
-    public const ACTIONS = ['link' => 'زر برابط', 'subscribe' => 'اشتراك برقم الجوال (رسائل واتساب)', 'coupon' => 'كود خصم يُنسخ', 'none' => 'زر يغلق النافذة'];
+    public const ACTIONS = ['link' => 'زر برابط', 'subscribe' => 'اشتراك برقم الجوال (رسائل واتساب)', 'coupon' => 'كود خصم يُنسخ',
+        'signup' => 'سجّل واحصل على كود الخصم', 'none' => 'زر يغلق النافذة'];
+
+    /** شكل النافذة (TAS-2976): في الوسط، أو شريط من أسفل الشاشة لا يغطي الصفحة، أو صفحة كاملة */
+    public const SHAPES = ['center' => 'نافذة في الوسط', 'sheet' => 'شريط في أسفل الشاشة', 'full' => 'صفحة كاملة'];
+
+    /** لمن تظهر: كل الزوار، أو من لم يسجّل دخوله فقط */
+    public const AUDIENCES = ['all' => 'كل الزوار', 'guests' => 'الزوار غير المسجلين فقط'];
+
+    /** أحداث الإحصاءات: ظهور، ونقرة على الزر، وتحويل (نسخ الكود أو الاشتراك أو التسجيل) */
+    public const EVENTS = ['view', 'click', 'convert'];
 
     public const TRIGGERS = ['enter' => 'عند الدخول', 'delay' => 'بعد ثوانٍ', 'exit' => 'عند محاولة المغادرة'];
 
@@ -56,7 +66,9 @@ class StorePopups
                 'note' => $str($p['note'] ?? null, 120), 'note_en' => $str($p['note_en'] ?? null, 120),
                 'action' => $action, 'button' => $str($p['button'] ?? null, 30), 'button_en' => $str($p['button_en'] ?? null, 30),
                 'link' => $action === 'link' ? $str($p['link'] ?? null, 300) : null,
-                'coupon' => $action === 'coupon' ? $str(mb_strtoupper((string) ($p['coupon'] ?? '')), 30) : null,
+                'coupon' => in_array($action, ['coupon', 'signup'], true) ? $str(mb_strtoupper((string) ($p['coupon'] ?? '')), 30) : null,
+                'shape' => isset(self::SHAPES[$p['shape'] ?? '']) ? $p['shape'] : 'center',
+                'audience' => isset(self::AUDIENCES[$p['audience'] ?? '']) ? $p['audience'] : 'all',
                 'trigger' => isset(self::TRIGGERS[$p['trigger'] ?? '']) ? $p['trigger'] : 'delay',
                 'delay' => max(1, min(120, (int) ($p['delay'] ?? 5))),
                 'repeat' => isset(self::REPEATS[$p['repeat'] ?? '']) ? $p['repeat'] : 'once',
@@ -99,17 +111,51 @@ class StorePopups
         }
         $en = app()->getLocale() === 'en';
         $pick = fn ($p, $k) => $en && filled($p[$k.'_en'] ?? null) ? $p[$k.'_en'] : $p[$k];
+        // «سجّل واحصل على الكود»: الزائر يرى زر الدخول، وبعد دخوله تظهر النافذة مرة أخرى بالكود (نسخة أخرى)، وبلا دخول العملاء: الكود مباشرة
+        $loginOn = StoreCustomers::enabled();
+        $customer = StoreCustomers::current($store->establishment_id);
+        $act = fn ($p) => $p['action'] === 'signup' && ($customer || ! $loginOn) ? 'coupon' : $p['action'];
 
         return array_values(array_map(fn ($p) => [
-            'id' => $p['id'], 'ver' => substr(md5(json_encode([$p['title'], $p['body'], $p['action'], $p['coupon'], $p['image']])), 0, 8),
+            'id' => $p['id'], 'ver' => substr(md5(json_encode([$p['title'], $p['body'], $act($p), $p['coupon'], $p['image']])), 0, 8),
+            'shape' => $p['shape'],
             'image' => $p['image'] ? \App\Support\StoreDomain::route('store.banner', [$store->slug, basename($p['image'])]) : null,
             // بالإنجليزية: الزر بلا ترجمة يأخذ النص الافتراضي، والملاحظة بلا ترجمة تُخفى، والعنوان والنص يبقيان بالعربية
             'title' => $pick($p, 'title'), 'body' => $pick($p, 'body'), 'note' => $en ? $p['note_en'] : $p['note'],
-            'action' => $p['action'], 'button' => ($en ? $p['button_en'] : $p['button']) ?: self::defaultButton($p['action']), 'link' => $p['link'], 'coupon' => $p['coupon'],
+            'action' => $act($p), 'button' => ($p['action'] !== $act($p) ? null : ($en ? $p['button_en'] : $p['button'])) ?: self::defaultButton($act($p)), 'link' => $p['link'], 'coupon' => $act($p) === 'signup' ? null : $p['coupon'],
             'trigger' => $p['trigger'], 'delay' => $p['delay'], 'repeat' => $p['repeat'], 'days' => $p['days'], 'devices' => $p['devices'],
             'reopen' => $pick($p, 'reopen'),
-        ], array_filter($store->designed()['popups'], fn ($p) => $p['on'] && ($p['title'] || $p['body'] || $p['image'])
+        ], array_filter($store->designed()['popups'], fn ($p) => $p['on'] && ($p['title'] || $p['body'] || $p['image']) && ! ($p['audience'] === 'guests' && $customer)
             && (! $p['pages'] || in_array($page, $p['pages'], true)) && OnlineStore::isLive($p))));
+    }
+
+    /** حدث من المتجر: يزيد عدّاد اليوم (بتوقيت الرياض) لنافذة موجودة فقط */
+    public static function record(OnlineStore $store, string $popup, string $event): void
+    {
+        if (! in_array($event, self::EVENTS, true) || ! collect($store->designed()['popups'])->contains('id', $popup)) {
+            return;
+        }
+        $key = ['online_store_id' => $store->id, 'popup' => $popup, 'day' => now('Asia/Riyadh')->toDateString()];
+        DB::table('store_popup_stats')->insertOrIgnore($key);
+        DB::table('store_popup_stats')->where($key)->increment(['view' => 'views', 'click' => 'clicks', 'convert' => 'converts'][$event]);
+    }
+
+    /**
+     * إحصاءات كل نافذة في آخر $days يومًا: [id => {views, clicks, converts, orders}]، وorders = الطلبات الإلكترونية بكود النافذة
+     */
+    public static function stats(OnlineStore $store, int $days = 30): array
+    {
+        $from = now('Asia/Riyadh')->subDays($days - 1)->toDateString();
+        $rows = DB::table('store_popup_stats')->where('online_store_id', $store->id)->where('day', '>=', $from)
+            ->groupBy('popup')->selectRaw('popup, SUM(views) AS views, SUM(clicks) AS clicks, SUM(converts) AS converts')->get()->keyBy('popup');
+        $out = [];
+        foreach ($store->designed()['popups'] as $p) {
+            $r = $rows[$p['id']] ?? null;
+            $out[$p['id']] = ['views' => (int) ($r->views ?? 0), 'clicks' => (int) ($r->clicks ?? 0), 'converts' => (int) ($r->converts ?? 0),
+                'orders' => $p['coupon'] ? DB::table('online_orders')->where('online_store_id', $store->id)->where('promo_code', $p['coupon'])->where('created_at', '>=', now()->subDays($days))->count() : null];
+        }
+
+        return $out;
     }
 
     public static function defaultButton(string $action): string
@@ -118,6 +164,7 @@ class StorePopups
             'subscribe' => __('اشترك'),
             'coupon' => __('انسخ الكود'),
             'link' => __('تسوّق الآن'),
+            'signup' => __('سجّل واحصل على الكود'),
             default => __('حسنًا'),
         };
     }

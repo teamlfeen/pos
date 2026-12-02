@@ -74,6 +74,14 @@ class Branch extends Model
         'office' => 'مكتب إداري', 'factory' => 'مصنع أو مطبخ مركزي', 'cloud' => 'سحابي',
     ];
 
+    /** نشاط الفرع الفعلي: نشاطه، وإلا أنشطة المنشأة كلها (للأنواع المناسبة، ActivityCatalog::SITE_FOR) */
+    public function activityKinds(): array
+    {
+        $kind = $this->activity?->kind;
+
+        return $kind ? [$kind] : $this->establishment->activities->where('is_active', true)->pluck('kind')->filter()->values()->all();
+    }
+
     public function siteTypeLabel(): string
     {
         return __(self::SITE_TYPES[$this->site_type ?? 'store'] ?? self::SITE_TYPES['store']);

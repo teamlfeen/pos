@@ -495,6 +495,16 @@ class StorefrontController extends Controller
         return response()->json(['ok' => true, 'already' => $already]);
     }
 
+    /** إحصاءات النوافذ المنبثقة (TAS-2976): ظهور أو نقرة أو تحويل */
+    public function popupEvent(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['popup' => ['required', 'string', 'regex:/^[a-z0-9]{8}$/'], 'event' => ['required', Rule::in(StorePopups::EVENTS)]]);
+        StorePopups::record($store, $data['popup'], $data['event']);
+
+        return response()->json(['ok' => true]);
+    }
+
     /** «أبلغني عند الافتتاح» من صفحة الصيانة (TAS-2920) */
     public function openAlert(Request $request, string $slug): JsonResponse
     {
@@ -1233,9 +1243,9 @@ class StorefrontController extends Controller
         CategoryTree::ancestorsOf($products->pluck('category_id')->all());
         $catRows = Category::where('establishment_id', $store->establishment_id)->get(['id', 'public_id', 'name', 'name_en'])->keyBy('id');
         $sold = $this->soldCounts($store, $products->pluck('id')->all());
-        $offers = $this->offerPrices($store, $products->pluck('id')->all());
+        [$offers, $offerEnds] = $this->offerPrices($store, $products->pluck('id')->all());
 
-        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows, $sold, $offers, $preLeft) {
+        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows, $sold, $offers, $offerEnds, $preLeft) {
             $chain = collect(array_reverse(CategoryTree::ancestorIds($p->category_id)))->map(fn ($id) => $catRows[$id] ?? null)->filter();
 
             $base = $p->salePrice(null, (int) $store->branch_id);
@@ -1262,7 +1272,7 @@ class StorefrontController extends Controller
                 'choose' => $p->modifierGroups->contains(fn ($g) => $g->min_select > 0 && $g->options->isNotEmpty()) || OrderForms::needsInput(OrderForms::of($p)),
                 // للبطاقة (TAS-2841): الصورة الثانية، وتقييم المنتج (على الأب للمتغير)، والمبيعات، والسعر بعد العرض التلقائي
                 'img2' => $p->hoverThumbUrl(), 'rating_avg' => ($p->parent ?? $p)->rating_avg, 'rating_count' => (int) ($p->parent ?? $p)->rating_count,
-                'sold' => $sold[$p->id] ?? 0, 'offer' => $offers[$p->id] ?? null,
+                'sold' => $sold[$p->id] ?? 0, 'offer' => $offers[$p->id] ?? null, 'offer_ends' => $offerEnds[$p->id] ?? null,
             ];
         })->filter(fn ($p) => $p['price'] > 0)->values()->all();
     }
@@ -1282,24 +1292,30 @@ class StorefrontController extends Controller
     }
 
     /** سعر الوحدة بعد العروض التلقائية الجارية (لا شيء إن لم يكن هناك عرض) — للسعر المشطوب وشارة الخصم في البطاقة */
+    /** سعر الصنف بعد العروض التلقائية، ونهاية العرض (unix) حين يكون له تاريخ انتهاء — لشارة «لفترة محدودة» (TAS-2976) */
     private function offerPrices(OnlineStore $store, array $ids): array
     {
-        if (! $ids || Promotions::running($store->establishment_id, (int) $store->branch_id)->isEmpty()) {
-            return [];
+        $running = $ids ? Promotions::running($store->establishment_id, (int) $store->branch_id) : collect();
+        if ($running->isEmpty()) {
+            return [[], []];
         }
         try {
             $lines = app(SaleService::class)->priceLines($store->establishment, array_map(fn ($id) => ['product_id' => $id, 'quantity' => 1], $ids), (int) $store->branch_id, PriceLists::forStore($store->establishment_id, (int) $store->branch_id));
         } catch (ValidationException) {
-            return []; // صنف موقوف (استدعاء) في الكتالوج: تظهر الأسعار بلا عروض
+            return [[], []]; // صنف موقوف (استدعاء) في الكتالوج: تظهر الأسعار بلا عروض
         }
-        $out = [];
+        $ends = $running->keyBy('id')->map(fn ($p) => $p->ends_at?->timestamp);
+        $out = $until = [];
         foreach ($lines as $l) {
             if ($l['promotion_discount'] > 0 && $l['line_total'] > 0) {
                 $out[$l['product_id']] = round($l['line_total'], 2);
+                if ($end = $ends[$l['promotion_id'] ?? 0] ?? null) {
+                    $until[$l['product_id']] = $end;
+                }
             }
         }
 
-        return $out;
+        return [$out, $until];
     }
 
     /** بيانات تصميم المتجر لصفحات خارج هذا الكونترولر (صفحة التقييم TAS-2843) */
@@ -1361,6 +1377,7 @@ class StorefrontController extends Controller
                 'rating_avg' => $first['rating_avg'] !== null ? (float) $first['rating_avg'] : null, 'rating_count' => $first['rating_count'] ?? 0,
                 'sold' => $g->sum('sold'),
                 'offer' => $g->contains(fn ($p) => $p['offer'] !== null) ? $g->min(fn ($p) => $p['offer'] ?? $p['price']) : null,
+                'offer_ends' => $g->max('offer_ends'), // أي خيار عليه عرض له تاريخ انتهاء (TAS-2976)
                 'variants' => $first['parent_id'] ? $g->sortBy('vsort')->map(fn ($p) => ['id' => $p['id'], 'vals' => $p['vals'], 'label' => $p['variant'], 'img' => $p['thumb'], 'price' => $p['price'], 'offer' => $p['offer'],
                     'stock' => $p['stock'], 'url' => $p['url'], 'add' => $p['choose'] ? null : $p['id']])->values()->all() : [],
             ];

@@ -154,6 +154,18 @@
                 @include('online-store-color-field', ['base' => 'ls[card]', 'key' => 'border', 'value' => $cd['border'], 'label' => __('الإطار'), 'default' => '#e4e4e7'])
             </div>
         </fieldset>
+        {{-- زر «أضف للسلة» (TAS-2976) --}}
+        <fieldset>
+            <legend class="label">{{ __('زر «أضف للسلة»') }}</legend>
+            <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                @include('online-store-color-field', ['base' => 'ls[card]', 'key' => 'btn_bg', 'value' => $cd['btn_bg'], 'label' => __('اللون (فاتح)'), 'default' => '#111111'])
+                @include('online-store-color-field', ['base' => 'ls[card]', 'key' => 'btn_bg_dark', 'value' => $cd['btn_bg_dark'], 'label' => __('اللون (داكن)'), 'default' => '#ffffff'])
+            </div>
+            @foreach (['btn' => \App\Services\StoreLook::CARD_BTN_STYLES, 'btn_shape' => \App\Services\StoreLook::CARD_BTN_SHAPES] as $k => $list)
+                <div class="mt-2 flex flex-wrap gap-2">@foreach ($list as $v => $l)<label class="chip"><input type="radio" name="ls[card][{{ $k }}]" value="{{ $v }}" class="sr-only" @checked($cd[$k] === $v) data-cd-{{ $k }}>{{ __($l) }}</label>@endforeach</div>
+            @endforeach
+            <p class="mt-1 text-xs text-slate-500">{{ __('بلا لون يتبع لون الهوية. لون النص يُحسب تلقائيًا ليبقى مقروءًا.') }}</p>
+        </fieldset>
         <p class="text-xs text-slate-500">{{ __('الخيارات على البطاقة يغيّر اختيارها الصورة والسعر. للمنتج بخيار واحد يضيف الزائر المتغير المختار إلى السلة من البطاقة.') }}</p>
     </section>
     <section class="card lg:col-span-3">
@@ -169,7 +181,7 @@
                             @if ($x['new'])<span class="rounded-full bg-slate-900 px-1.5 text-white dark:bg-white dark:text-slate-900" data-pc-new>{{ __('جديد') }}</span>@endif
                         </div>
                         <div class="absolute end-1.5 top-1.5 flex flex-col gap-1" data-pc-acts="image"><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-fav>♡</span><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-quick>!</span></div>
-                        <span class="absolute inset-x-1.5 bottom-1.5 rounded-lg bg-slate-900 py-1 text-center text-[11px] font-semibold text-white dark:bg-white dark:text-slate-900" data-pc-cart-image>{{ $x['variants'] ? __('اختر الخيارات') : __('أضف للسلة') }}</span>
+                        <span class="absolute inset-x-1.5 bottom-1.5 rounded-lg bg-slate-900 py-1 text-center text-[11px] font-semibold text-white dark:bg-white dark:text-slate-900" data-pc-cart-image @unless ($x['variants']) data-pc-btn @endunless>{{ $x['variants'] ? __('اختر الخيارات') : __('أضف للسلة') }}</span>
                     </div>
                     <div class="flex flex-1 flex-col p-2 text-xs" data-pc-body>
                         <span class="flex items-start gap-1" data-pc-name><span class="min-w-0 flex-1 font-medium">{{ $x['name'] }}</span><span class="flex shrink-0 gap-0.5" data-pc-acts="name"><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-fav>♡</span><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-quick>!</span></span></span>
@@ -178,7 +190,7 @@
                         @if (isset($x['sizes']))<span class="mt-1 flex flex-wrap items-center gap-1 text-[10px]" data-pc-swatches>@foreach ($x['sizes'] as $sz)<span class="rounded border border-slate-300 px-1 dark:border-slate-600" data-pc-sw="text">{{ $sz }}</span>@endforeach<bdi dir="ltr" class="text-slate-500" data-pc-more></bdi></span>@endif
                         <span class="mt-1 flex items-center gap-1 font-bold tabular-nums" data-pc-price-row><span class="flex-1">@if ($x['variants'])<span class="font-normal text-slate-500" data-pc-from>{{ __('يبدأ من') }} </span>@endif{{ $x['price'] }}@if ($x['was']) <s class="font-normal text-slate-400">{{ $x['was'] }}</s>@endif</span><span class="grid size-6 place-items-center rounded-full bg-slate-900 text-[10px] text-white dark:bg-white dark:text-slate-900" data-pc-cart-icon>+</span></span>
                         <span class="text-[10px] text-slate-500"><span data-pc-sold>{{ __('تم شراؤه :n مرة', ['n' => 320]) }}</span> <span class="text-emerald-700 dark:text-emerald-400" data-pc-free>{{ __('شحن مجاني') }}</span></span>
-                        <span class="mt-2 rounded-lg py-1 text-center text-[11px] font-semibold {{ $x['variants'] ? 'border border-slate-300 dark:border-slate-600' : 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' }}" data-pc-cart-below>{{ $x['variants'] ? __('اختر الخيارات') : __('أضف للسلة') }}</span>
+                        <span class="mt-2 rounded-lg py-1 text-center text-[11px] font-semibold {{ $x['variants'] ? 'border border-slate-300 dark:border-slate-600' : 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' }}" data-pc-cart-below @unless ($x['variants']) data-pc-btn @endunless>{{ $x['variants'] ? __('اختر الخيارات') : __('أضف للسلة') }}</span>
                     </div>
                 </div>
             @endforeach
@@ -234,6 +246,14 @@
                 body.style.padding = {sm: '.5rem', md: '', lg: '1rem'}[val('pad')] || '';
                 if (frame === 'none') body.style.paddingInline = '0';
                 c.querySelector('[data-pc-img]').style.inset = val('fit') === 'cover' ? '0' : '';
+                // زر «أضف للسلة» (TAS-2976)
+                const bc = col(dark ? 'btn_bg_dark' : 'btn_bg') || (dark ? col('btn_bg') : null), outline = val('btn') === 'outline';
+                c.querySelectorAll('[data-pc-btn]').forEach((b) => {
+                    b.style.backgroundColor = outline ? 'transparent' : (bc || '');
+                    b.style.border = outline ? `1.5px solid ${bc || 'currentColor'}` : '';
+                    b.style.color = outline ? (bc || 'inherit') : (bc ? onColor(bc) : '');
+                    b.style.borderRadius = {pill: '999px', rounded: '.5rem', square: '0'}[val('btn_shape')] || '';
+                });
                 // الخيارات على البطاقة (TAS-2936): الشكل والحجم والحد، وعلى الصورة أو تحت الاسم
                 const sw = c.querySelector('[data-pc-swatches]');
                 if (sw) {
@@ -254,6 +274,7 @@
                 }
             });
         };
+        const onColor = (hex) => { const n = parseInt(hex.slice(1), 16), l = (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; return l > 0.6 ? '#111111' : '#ffffff'; };
         const col = (k) => document.querySelector(`[name="ls[card][${k}_on]"]`)?.checked ? document.querySelector(`[name="ls[card][${k}]"]`).value : null;
         document.getElementById('designForm').addEventListener('change', draw);
         document.getElementById('designForm').addEventListener('input', draw);

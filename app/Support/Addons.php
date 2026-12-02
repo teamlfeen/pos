@@ -142,6 +142,12 @@ final class Addons
         return $on === null ? array_keys(self::ALL) : array_values(array_intersect(array_keys(self::ALL), $on));
     }
 
+    /** اختارها التاجر صراحة (لا تُحسب «الكل» للمنشآت القديمة null) — مثل الورشة تفتح «مركز صيانة» لأي نشاط */
+    public static function chosen(?Establishment $est, string $key): bool
+    {
+        return is_array($est?->addons) && in_array($key, $est->addons, true);
+    }
+
     /** مفعّلة للمنشأة، والمدفوعة منها تحتاج اشتراكًا فعّالًا فيها */
     public static function on(?Establishment $est, string $key): bool
     {

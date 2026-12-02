@@ -531,7 +531,8 @@ class OnlineOrderController extends Controller
             'sections' => ['nullable', 'array'],
             'sections.*.key' => ['required', Rule::in(array_keys(OnlineStore::SECTIONS))],
             'sections.*.on' => ['nullable', 'boolean'],
-            'sections.*.title' => ['nullable', 'string', 'max:60'],
+            'sections.*.title' => ['nullable', 'string', 'max:60'], 'sections.*.title_en' => ['nullable', 'string', 'max:60'],
+            'sections.*.subtitle' => ['nullable', 'string', 'max:120'], 'sections.*.subtitle_en' => ['nullable', 'string', 'max:120'],
             'announcement_text' => ['nullable', 'string', 'max:160'],
             'announcement_link' => $link,
             'banners' => ['nullable', 'array', 'max:'.OnlineStore::MAX_BANNERS],
@@ -592,7 +593,7 @@ class OnlineOrderController extends Controller
 
         $ids = OnlineOrderService::catalogQuery($store)->whereIn('id', $data['featured'] ?? [])->pluck('id')->all();
         $design = [
-            'sections' => ! isset($data['sections']) ? ($store->design['sections'] ?? []) : collect($data['sections'])->unique('key')->map(fn ($s) => ['key' => $s['key'], 'on' => (bool) ($s['on'] ?? false), 'title' => filled($s['title'] ?? null) ? trim($s['title']) : null])->values()->all(),
+            'sections' => ! isset($data['sections']) ? ($store->design['sections'] ?? []) : collect($data['sections'])->unique('key')->map(fn ($s) => ['key' => $s['key'], 'on' => (bool) ($s['on'] ?? false)] + collect(['title', 'title_en', 'subtitle', 'subtitle_en'])->mapWithKeys(fn ($f) => [$f => filled($s[$f] ?? null) ? trim($s[$f]) : null])->all())->values()->all(),
             'announcement' => $request->has('announcement_text') ? ['text' => $data['announcement_text'] ?? null, 'link' => $data['announcement_link'] ?? null] : ($store->design['announcement'] ?? null),
             // أشرطة الإعلان (TAS-2802): من النموذج الجديد، أو الحقل القديم الواحد، وإلا تبقى كما هي
             'announcements' => $request->has('an_form') ? $this->announcementsFrom($data['announcements'] ?? [])
@@ -725,13 +726,13 @@ class OnlineOrderController extends Controller
             'perks.style' => $in(StoreLook::PERK_STYLES), 'perks.align' => $in(StoreLook::INTRO_ALIGN),
             'header' => ['nullable', 'array'],
             ...$this->colorRules('header', ['bg', 'fg', 'bg_dark', 'fg_dark']),
-            'header.logo' => $in(StoreLook::LOGO_SIZES), 'header.name' => ['nullable', 'boolean'], 'header.name_size' => $in(StoreLook::NAME_SIZES),
+            'header.logo' => $in(StoreLook::LOGO_SIZES), 'header.logo_at' => $in(StoreLook::LOGO_PLACES), 'header.name' => ['nullable', 'boolean'], 'header.name_size' => $in(StoreLook::NAME_SIZES),
             'header.search' => ['nullable', 'boolean'], 'header.account' => $in(StoreLook::ACCOUNT_STYLES), 'header.account_tone' => $in(StoreLook::ACCOUNT_TONES),
             'header.name_text' => ['nullable', 'string', 'max:'.StoreLook::NAME_MAX], 'header.name_text_en' => ['nullable', 'string', 'max:'.StoreLook::NAME_MAX],
             'style' => ['nullable', 'array'],
             ...$this->colorRules('style', ['bg', 'bg_dark']),
             'style.font' => ['nullable', Rule::in(array_keys(\App\Support\CustomTheme::FONTS))],
-            'style.scale' => $in(StoreLook::TEXT_SCALES), 'style.heading' => $in(StoreLook::HEADING_SIZES), 'style.mode' => $in(StoreLook::THEME_MODES),
+            'style.scale' => $in(StoreLook::TEXT_SCALES), 'style.heading' => $in(StoreLook::HEADING_SIZES), 'style.head_align' => $in(StoreLook::HEAD_ALIGN), 'style.more_at' => $in(StoreLook::MORE_PLACES), 'style.mode' => $in(StoreLook::THEME_MODES),
         ];
     }
 
@@ -815,7 +816,8 @@ class OnlineOrderController extends Controller
             'popups.*.action' => ['nullable', Rule::in(array_keys($S::ACTIONS))],
             'popups.*.button' => ['nullable', 'string', 'max:30'], 'popups.*.button_en' => ['nullable', 'string', 'max:30'],
             'popups.*.link' => ['nullable', 'string', 'max:300', 'regex:#^(https?://|/)#i', 'required_if:popups.*.action,link'],
-            'popups.*.coupon' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9_-]+$/', 'required_if:popups.*.action,coupon'],
+            'popups.*.coupon' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9_-]+$/', 'required_if:popups.*.action,coupon,signup'],
+            'popups.*.shape' => ['nullable', Rule::in(array_keys($S::SHAPES))], 'popups.*.audience' => ['nullable', Rule::in(array_keys($S::AUDIENCES))],
             'popups.*.trigger' => ['nullable', Rule::in(array_keys($S::TRIGGERS))],
             'popups.*.delay' => ['nullable', 'integer', 'min:1', 'max:120'],
             'popups.*.repeat' => ['nullable', Rule::in(array_keys($S::REPEATS))],
@@ -836,7 +838,7 @@ class OnlineOrderController extends Controller
             $id = isset($p['id'], $old[$p['id']]) ? $p['id'] : strtolower(\Illuminate\Support\Str::random(8));
             $file = $request->file("popups.$i.file");
             $image = $file ? ProductImage::storeBanner($store->establishment_id, $file) : (empty($p['remove_image']) ? $old[$id]['image'] ?? null : null);
-            $list[] = ['id' => $id, 'on' => (bool) ($p['on'] ?? false), 'image' => $image] + array_intersect_key($p, array_flip(['name', 'title', 'title_en', 'body', 'body_en', 'note', 'note_en', 'action', 'button', 'button_en', 'link', 'coupon', 'trigger', 'delay', 'repeat', 'days', 'pages', 'devices', 'reopen', 'reopen_en']))
+            $list[] = ['id' => $id, 'on' => (bool) ($p['on'] ?? false), 'image' => $image] + array_intersect_key($p, array_flip(['name', 'title', 'title_en', 'body', 'body_en', 'note', 'note_en', 'action', 'button', 'button_en', 'link', 'coupon', 'trigger', 'delay', 'repeat', 'days', 'pages', 'devices', 'reopen', 'reopen_en', 'shape', 'audience']))
                 + ['starts_at' => $this->riyadhTime($p['starts_at'] ?? null), 'ends_at' => $this->riyadhTime($p['ends_at'] ?? null)];
         }
         $list = \App\Services\StorePopups::all($list);
@@ -914,7 +916,8 @@ class OnlineOrderController extends Controller
             'ls.card.sw_max' => ['nullable', Rule::in(OnlineStore::SW_MAX)],
             'ls.card.sw_switch' => ['nullable', Rule::in(array_keys(OnlineStore::SW_SWITCH))],
             // ألوان البطاقة وأبعادها (TAS-2923)
-            ...$this->colorRules('ls.card', ['bg', 'bg_dark', 'fg', 'border']),
+            ...$this->colorRules('ls.card', ['bg', 'bg_dark', 'fg', 'border', 'btn_bg', 'btn_bg_dark']),
+            'ls.card.btn' => ['nullable', Rule::in(array_keys(StoreLook::CARD_BTN_STYLES))], 'ls.card.btn_shape' => ['nullable', Rule::in(array_keys(StoreLook::CARD_BTN_SHAPES))],
             'ls.card.pad' => ['nullable', Rule::in(array_keys(StoreLook::CARD_PADS))],
             'ls.card.fit' => ['nullable', Rule::in(array_keys(StoreLook::CARD_FITS))],
             'catrow' => ['nullable', 'array', 'max:200'],
@@ -987,7 +990,7 @@ class OnlineOrderController extends Controller
         $ls['quick'] ??= false;
         $ls['search'] ??= false;
         $ls['view_toggle'] ??= false;
-        $ls['card'] = self::colorsFrom((array) ($ls['card'] ?? []), ['bg', 'bg_dark', 'fg', 'border']);
+        $ls['card'] = self::colorsFrom((array) ($ls['card'] ?? []), ['bg', 'bg_dark', 'fg', 'border', 'btn_bg', 'btn_bg_dark']);
 
         return OnlineStore::listingDesign($ls);
     }
@@ -1012,6 +1015,10 @@ class OnlineOrderController extends Controller
             'pdp.open' => ['nullable', Rule::in(array_keys(OnlineStore::PDP_OPEN))],
             'pdp.order' => ['nullable', 'array', 'max:'.count(OnlineStore::PDP_SECTIONS)],
             'pdp.order.*' => ['string', Rule::in(array_keys(OnlineStore::PDP_SECTIONS))],
+            'pdp.trust' => ['nullable', 'array'], 'pdp.trust.on' => ['nullable', 'boolean'],
+            'pdp.trust.items' => ['nullable', 'array', 'max:'.OnlineStore::TRUST_MAX],
+            'pdp.trust.items.*.icon' => ['nullable', Rule::in(OnlineStore::TRUST_ICONS)],
+            'pdp.trust.items.*.text' => ['nullable', 'string', 'max:40'], 'pdp.trust.items.*.text_en' => ['nullable', 'string', 'max:40'],
         ];
     }
 
