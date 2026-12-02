@@ -147,8 +147,8 @@ Route::middleware('guest')->group(function () {
         Route::get('/', 'details')->name('');
         Route::post('/', 'storeDetails')->middleware('throttle:5,1,signup')->name('.store');
         Route::get('/verification', 'verification')->name('.verification');
-        Route::get('/phone', 'legacyStep');
-        Route::get('/email', 'legacyStep');
+        Route::get('/phone', 'legacyStep')->name('.phone');
+        Route::get('/email', 'legacyStep')->name('.email');
         Route::post('/phone', 'verifyPhone')->middleware('throttle:10,1,signup-code')->name('.phone.verify');
         Route::post('/phone/resend', 'resendCode')->middleware('throttle:5,1,signup-resend')->name('.phone.resend');
         Route::post('/email', 'verifyEmailCode')->middleware('throttle:10,1,signup-mail-code')->name('.email.verify');
