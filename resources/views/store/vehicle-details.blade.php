@@ -173,7 +173,7 @@
         let head, sub = '', tone;
         if (here.a) { head = __('متوفرة في فرعك') + cnt(here.a); tone = 'bg-emerald-500'; sub = names[branch]; }
         else if (here.t) { head = __('في الطريق إلى فرعك') + cnt(here.t); tone = 'bg-amber-500'; sub = __('تصل خلال :d').replace(':d', S.transfer); }
-        else if (others.length) { head = __('متوفرة في :branch').replace(':branch', others.map(b => b.name).join('، ')); tone = 'bg-amber-500'; sub = S.transfer_on ? __('ننقلها إلى فرعك خلال :d').replace(':d', S.transfer) : ''; }
+        else if (others.length) { head = __('متوفرة في :branch').replace(':branch', others.map(b => b.name).join('، ')); tone = 'bg-amber-500'; sub = ''; }
         else { head = __('بالطلب من الوكيل'); tone = 'bg-slate-400'; sub = __('مدة التوريد :d تقريبًا').replace(':d', S.order); }
         $('vsHead').textContent = head; $('vsSub').textContent = sub; $('vsDot').className = 'mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ' + tone;
         const mv = $('vsMove');
