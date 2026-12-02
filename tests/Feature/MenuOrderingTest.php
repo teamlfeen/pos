@@ -98,7 +98,7 @@ class MenuOrderingTest extends TestCase
     {
         $this->enable(['pickup' => ['on' => 1, 'schedule' => 1]]);
         $this->order(['method' => 'pickup', 'name' => 'أحمد'])->assertStatus(422)->assertJsonValidationErrors('phone');
-        $id = $this->order(['method' => 'pickup', 'name' => 'أحمد', 'phone' => '055 123 4567', 'time' => '19:30', 'notes' => 'صوص إضافي'])->assertCreated()->json('id');
+        $id = $this->order(['method' => 'pickup', 'name' => 'أحمد', 'phone' => '055 123 4567', 'notes' => 'صوص إضافي'])->assertCreated()->json('id');
         $req = TableRequest::findOrFail($id);
         $this->assertSame(['pending', 'pickup', null], [$req->status, $req->service, $req->dining_table_id]);
         $this->assertEquals(60.0, (float) $req->total);
@@ -108,14 +108,14 @@ class MenuOrderingTest extends TestCase
 
         $this->actingAs($this->owner)->getJson(route('restaurant.orders', ['register' => $this->register->id]))->assertOk()
             ->assertJsonPath('requests.0.table', 'استلام من المحل')->assertJsonPath('requests.0.service', 'pickup')
-            ->assertJsonPath('requests.0.contact', 'أحمد — 0551234567 — الاستلام 19:30');
+            ->assertJsonPath('requests.0.contact', 'أحمد — 0551234567');
         auth()->logout();
         $this->getJson(route('branch.menu.status', $this->register->branch->menu_token).'?ids='.$id)->assertJsonPath('requests.0.status', 'pending');
 
         $order = RestaurantOrder::findOrFail($this->accept($id)->json('order.id'));
         $this->assertSame('pickup', $order->service);
         $this->assertNull($order->dining_table_id);
-        $this->assertEquals(['name' => 'أحمد', 'phone' => '0551234567', 'time' => '19:30'], $order->delivery);
+        $this->assertEquals(['name' => 'أحمد', 'phone' => '0551234567'], $order->delivery);
         $this->assertStringContainsString('صوص إضافي', $order->notes);
         $this->assertSame(1, KitchenTicket::where('restaurant_order_id', $order->id)->count());
         auth()->logout();

@@ -28,6 +28,15 @@ Artisan::command('zatca:report {--limit=50} {--invoice=}', function (Reporter $r
 })->purpose('إبلاغ/اعتماد الفواتير المعلقة لدى هيئة الزكاة');
 
 Schedule::command('zatca:report')->everyMinute()->withoutOverlapping();
+
+// طلبات المنيو المجدولة تصل المطبخ قبل موعدها بمدة التحضير (TAS-2965)
+Artisan::command('restaurant:release-scheduled', function (\App\Services\RestaurantOrders $orders) {
+    $n = $orders->releaseScheduled();
+    if ($n) {
+        $this->info("أُرسل إلى المطبخ {$n} طلب مجدول");
+    }
+})->purpose('إرسال طلبات المنيو المجدولة إلى المطبخ في وقت تحضيرها');
+Schedule::command('restaurant:release-scheduled')->everyMinute()->withoutOverlapping();
 // النطاقات غير المكتملة كل 5 دقائق، والمكتملة يوميًا (تحديث حالة الشهادة دون زر، TAS-2769)
 Schedule::command('domains:refresh')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('domains:refresh --all')->dailyAt('04:10')->timezone(config('app.display_timezone'));

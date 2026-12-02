@@ -20,6 +20,11 @@ class TableRequest extends Model
         return ['items' => 'array', 'contact' => 'array', 'total' => 'decimal:2', 'handled_at' => 'datetime'];
     }
 
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
     public function diningTable(): BelongsTo
     {
         return $this->belongsTo(DiningTable::class);

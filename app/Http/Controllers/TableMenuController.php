@@ -55,7 +55,7 @@ class TableMenuController extends Controller
         $branch = $this->menuBranch($token);
         $methods = MenuOrdering::enabled($branch);
         abort_unless($methods, 403, __('الطلب من المنيو غير متاح. اطلب عند الصندوق.'));
-        $data = $request->validate(MenuOrdering::orderRules($methods), [], MenuOrdering::orderAttributes());
+        $data = $request->validate(MenuOrdering::orderRules($methods, $branch), [], MenuOrdering::orderAttributes());
         $req = $ordering->order($branch, $data);
 
         return response()->json(['id' => $req->id, 'number' => $req->public_id], 201);

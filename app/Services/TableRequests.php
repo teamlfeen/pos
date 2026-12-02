@@ -13,6 +13,7 @@ use App\Models\SoldOutItem;
 use App\Models\TableRequest;
 use App\Models\User;
 use App\Notifications\StaffUpdate;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -237,12 +238,24 @@ class TableRequests
         $data = [
             'service' => $service, 'guests' => $req->guests, 'items' => $lines, 'total' => (float) $req->total,
             'delivery' => $service === 'dine_in' ? null : array_intersect_key($c, array_flip(['name', 'phone', 'time', 'car', 'spot', 'address', 'map'])),
-            'notes' => mb_substr(implode(' — ', array_filter([__('طلب من المنيو (:m)', ['m' => $label]), $service === 'dine_in' ? ($c['name'] ?? null) : null, $req->notes])), 0, 500),
+            'notes' => mb_substr(implode(' — ', array_filter([__('طلب من المنيو (:m)', ['m' => $label]), $service === 'dine_in' ? MenuOrdering::line($req) : self::extras($c), $req->notes])), 0, 500),
         ];
+        // المجدول يصل المطبخ قبل موعده بمدة التحضير، لا لحظة التأكيد
+        if ($c['at'] ?? null) {
+            $minutes = MenuOrdering::settings($req->branch)[$req->service]['minutes'] ?? 0;
+            $data['release_at'] = Carbon::createFromFormat('Y-m-d H:i', $c['at'], config('app.display_timezone'))->subMinutes($minutes)->tz(config('app.timezone'));
+        }
         [$order, $tickets] = $this->orders->save($user, $register, $data, null, $cashier);
         $this->close($req, 'accepted', $user, $order->id);
 
         return [$order, $tickets];
+    }
+
+    /** ما لا تحمله بيانات التوصيل في طلب المطعم: الموعد المجدول، ونقطة الاستلام، ومنطقة التوصيل */
+    private static function extras(array $c): ?string
+    {
+        return collect([($c['at'] ?? null) ? __('مجدول: :time', ['time' => $c['time'] ?? $c['at']]) : null,
+            ($c['point'] ?? null) ? __('نقطة الاستلام: :p', ['p' => $c['point']]) : null, ($c['zone'] ?? null) ? __('المنطقة: :z', ['z' => $c['zone']]) : null])->filter()->implode(' — ') ?: null;
     }
 
     public function reject(TableRequest $req, User $user, CashRegister $register): void

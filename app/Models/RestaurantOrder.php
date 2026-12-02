@@ -28,7 +28,7 @@ class RestaurantOrder extends Model
 
     protected function casts(): array
     {
-        return ['items' => 'array', 'delivery' => 'array', 'total' => 'decimal:2', 'closed_at' => 'datetime', 'held' => 'boolean'];
+        return ['items' => 'array', 'delivery' => 'array', 'total' => 'decimal:2', 'closed_at' => 'datetime', 'release_at' => 'datetime', 'held' => 'boolean'];
     }
 
     /** @return array<string, 'before'|'after'> قاعدة الدفع لكل نوع طلب (establishments.settings.restaurant_pay) */

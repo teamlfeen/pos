@@ -130,6 +130,11 @@ class RestaurantOrders
             // «الدفع قبل التحضير» لنوع الطلب: يُحفظ ولا يصل المطبخ حتى يُدفع (ما وصل المطبخ قبلها لا يُحجز)
             $wasHeld = (bool) $order->held;
             $hold = RestaurantOrder::payFirst($register->branch->establishment, $order->service) && ($wasHeld || ! $order->exists || ! $order->tickets()->exists());
+            // الطلب المجدول من المنيو: يُحجز حتى موعد إرساله إلى المطبخ (الموعد ناقص مدة التحضير)
+            if (array_key_exists('release_at', $data)) {
+                $order->release_at = $data['release_at'];
+            }
+            $hold = $hold || ($order->release_at && $order->release_at->isFuture() && ($wasHeld || ! $order->exists));
             [$items, $ticketLines] = $this->diff($register->branch->establishment_id, $wasHeld ? [] : ($order->items ?? []), $data['items']);
             $this->assertAvailable($register->branch_id, $ticketLines);
             if (! $hold && $ticketLines && ! $cashier && self::cashierSends($register->branch)) {
@@ -149,6 +154,39 @@ class RestaurantOrders
 
             return [$order, $hold ? [] : $this->ticket($order, $ticketLines, $user)];
         });
+    }
+
+    /**
+     * يرسل إلى المطبخ الطلبات المجدولة التي حان وقت تحضيرها (الأمر restaurant:release-scheduled كل دقيقة).
+     * المحجوز حتى الدفع يبقى محجوزًا حتى يُدفع.
+     *
+     * @return int عدد الطلبات المرسلة
+     */
+    public function releaseScheduled(): int
+    {
+        $n = 0;
+        RestaurantOrder::query()->with('branch.establishment')->where(['status' => 'open', 'held' => true])->whereNotNull('release_at')
+            ->where('release_at', '<=', now())->orderBy('release_at')->limit(200)->get()
+            ->each(function (RestaurantOrder $o) use (&$n) {
+                if (RestaurantOrder::payFirst($o->branch->establishment, $o->service)) {
+                    return;
+                }
+                DB::transaction(function () use ($o, &$n) {
+                    $order = RestaurantOrder::query()->lockForUpdate()->find($o->id);
+                    if (! $order || ! $order->held || $order->status !== 'open') {
+                        return;
+                    }
+                    $lines = array_map(fn ($i) => array_filter(['product_id' => $i['product_id'], 'unit_id' => $i['unit_id'] ?? null, 'quantity' => $i['quantity'],
+                        'price' => $i['price'] ?? null, 'discount' => $i['discount'] ?? null, 'note' => $i['note'] ?? null,
+                        'modifiers' => isset($i['modifiers']) ? array_column($i['modifiers'], 'id') : null], fn ($v) => $v !== null), $order->items ?? []);
+                    [$items, $ticketLines] = $this->diff($order->establishment_id, [], $lines);
+                    $order->fill(['items' => $items, 'held' => false, 'revision' => $order->revision + 1])->save();
+                    $this->ticket($order, $ticketLines, null);
+                    $n++;
+                });
+            });
+
+        return $n;
     }
 
     /** بعد إصدار فاتورة البيع: يُغلق الطلب ويُرسل إلى المطبخ ما لم يُرسل (السفري المدفوع مباشرة يصل المطبخ هنا) @return list<KitchenTicket> */
@@ -322,7 +360,7 @@ class RestaurantOrders
     private function delivery(RestaurantOrder $order, array $data, string $service = 'delivery'): ?array
     {
         $in = array_key_exists('delivery', $data) ? (array) $data['delivery'] : ($order->delivery ?? []);
-        $keys = $service === 'pickup' ? ['name', 'phone', 'time', 'car', 'spot'] : ['name', 'phone', 'address', 'map']; // car وspot للاستلام من السيارة، وmap موقع الزبون من المنيو
+        $keys = $service === 'pickup' ? ['name', 'phone', 'time', 'car', 'spot'] : ['name', 'phone', 'address', 'map', 'time']; // car وspot للاستلام من السيارة، وmap موقع الزبون من المنيو
         $d = array_map(fn ($k) => is_string($in[$k] ?? null) ? (trim($in[$k]) ?: null) : null, array_combine($keys, $keys));
         $party = $order->party_id ? Party::query()->with('deliveryAddresses')->find($order->party_id) : null;
         if ($party) {
