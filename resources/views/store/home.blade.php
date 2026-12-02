@@ -134,7 +134,9 @@
                         [$cr, $cg, $cb] = sscanf($row['color'], '#%02x%02x%02x');
                         $toneStyle = 'background-color: '.$row['color'].'; color: '.((0.299 * $cr + 0.587 * $cg + 0.114 * $cb) > 150 ? '#18181b' : '#ffffff');
                     }
-                    $logoUrl = $est->logoUrl();
+                    // الصورة تملأ الشكل كله أو تظهر كاملة بهامش (TAS-2922)، وبلا صورة: الشعار مقصوصًا يملأ الشكل (بهامش إن كان عريضًا)
+                    $imgFit = $row['fit'] === 'contain' ? 'object-contain p-[10%]' : 'object-cover';
+                    $logoFill = $est->logoFill();
                     $countText = fn ($n) => app()->isLocale('en') ? $n.' '.($n == 1 ? 'item' : 'items') : $n.' منتج';
                 @endphp
                 @if ($rowCats->count() > 1)
@@ -155,7 +157,7 @@
                         <ul class="flex flex-wrap gap-2" role="list">
                             @foreach ($rowCats as $c)
                                 <li class="store-cat-card" data-cr-item><a href="{{ $r('products', ['c' => $c['cat']]) }}" class="flex items-center gap-2 rounded-full py-1.5 pe-4 ps-1.5 text-sm font-medium transition hover:opacity-85 hover:shadow-md {{ $tone }}" @if ($toneStyle) style="{{ $toneStyle }}" @endif>
-                                    @include('store.cat-thumb', ['c' => $c, 'class' => 'size-8 rounded-full'])
+                                    @include('store.cat-thumb', ['c' => $c, 'class' => 'size-8 rounded-full', 'fit' => $row['fit']])
                                     <span class="store-cat-name">{{ $c['name'] }}</span>@if ($row['count'])<span class="store-cat-count text-xs opacity-70 tabular-nums">{{ $c['count'] }}</span>@endif
                                 </a></li>
                             @endforeach
@@ -164,8 +166,8 @@
                         <ul class="grid gap-3 sm:gap-4 {{ $cols }}" role="list">
                             @foreach ($rowCats as $c)
                                 <li class="store-cat-card" data-cr-item><a href="{{ $r('products', ['c' => $c['cat']]) }}" class="group relative block aspect-[4/3] overflow-hidden {{ $cardShape }} {{ $tone }}" @if ($toneStyle) style="{{ $toneStyle }}" @endif>
-                                    @if ($c['img'])<img src="{{ $c['img'] }}" alt="" loading="lazy" class="store-cat-img absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-105" data-cr-image>
-                                    @elseif ($logoUrl)<img src="{{ $logoUrl }}" alt="" loading="lazy" @class(['store-cat-img absolute inset-0 m-auto h-1/2 w-1/2 object-contain opacity-70', 'logo-mono' => $est->logoMono()])>
+                                    @if ($c['img'])<img src="{{ $c['img'] }}" alt="" loading="lazy" class="store-cat-img absolute inset-0 h-full w-full {{ $imgFit }} transition duration-300 group-hover:scale-105" data-cr-image>
+                                    @elseif ($logoFill)<img src="{{ $logoFill['url'] }}" alt="" loading="lazy" @class(['store-cat-img absolute inset-x-0 top-0 bottom-12 m-auto h-3/5 w-3/5 object-contain', 'logo-mono' => $est->logoMono()]) data-cr-logo>
                                     @else<span class="store-cat-img absolute inset-0 grid place-items-center pb-10 text-6xl font-extrabold opacity-20 sm:text-7xl" aria-hidden="true">{{ mb_substr($c['name'], 0, 1) }}</span>@endif
                                     <span class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-3 pt-10 text-white sm:p-4 sm:pt-12">
                                         <span class="store-cat-name block truncate text-base font-bold sm:text-lg">{{ $c['name'] }}</span>
@@ -180,8 +182,8 @@
                                 <li @class(['store-cat-card', $width.' shrink-0 snap-start' => $layout === 'row']) data-cr-item>
                                     <a href="{{ $r('products', ['c' => $c['cat']]) }}" class="group flex flex-col items-center gap-2 text-center">
                                         <span class="store-cat-img flex aspect-square w-full items-center justify-center overflow-hidden transition group-hover:shadow-md {{ $cardShape }} {{ $tone }}" @if ($toneStyle) style="{{ $toneStyle }}" @endif>
-                                            @if ($c['img'])<img src="{{ $c['img'] }}" alt="" loading="lazy" class="h-full w-full object-cover transition group-hover:scale-105" data-cr-image>
-                                            @elseif ($logoUrl)<img src="{{ $logoUrl }}" alt="" loading="lazy" @class(['h-1/2 w-1/2 object-contain opacity-70 transition group-hover:scale-105', 'logo-mono' => $est->logoMono()])>
+                                            @if ($c['img'])<img src="{{ $c['img'] }}" alt="" loading="lazy" class="h-full w-full {{ $imgFit }} transition group-hover:scale-105" data-cr-image>
+                                            @elseif ($logoFill)<img src="{{ $logoFill['url'] }}" alt="" loading="lazy" @class(['h-full w-full object-contain transition group-hover:scale-105', 'p-[14%]' => ! $logoFill['square'], 'logo-mono' => $est->logoMono()]) data-cr-logo>
                                             @else<span class="text-2xl font-bold opacity-40">{{ mb_substr($c['name'], 0, 1) }}</span>@endif
                                         </span>
                                         <span class="store-cat-name line-clamp-2 text-sm font-medium leading-5">{{ $c['name'] }}</span>

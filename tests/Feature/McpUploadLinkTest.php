@@ -240,7 +240,7 @@ class McpUploadLinkTest extends TestCase
         }
         $up = McpUpload::where('ref', $r['upload'])->firstOrFail();
         $this->assertSame(['logo', 1, 'upload_store_media'], [$up->purpose, $up->max_files, $up->apply['tool']]);
-        $this->get($r['upload_url'])->assertOk()->assertSee('يُطبَّق في المتجر تلقائيًا');
+        $this->get($r['upload_url'])->assertOk()->assertSee('يُطبَّق في المتجر تلقائيًا')->assertSee('rel="icon"', false); // أيقونة التبويب: شعار المنشأة أو حرفها (TAS-2922)
 
         $this->post($r['upload_url'], ['files' => [$this->png('logo.png')]])->assertRedirect()->assertSessionHas('status', 'تم رفع الملف ووضعه في المتجر. ارجع إلى المحادثة وأخبر المساعد.');
         $logo = $est->fresh()->settings['invoice']['logo'] ?? null;

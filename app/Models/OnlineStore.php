@@ -363,6 +363,9 @@ class OnlineStore extends Model
 
     public const CAT_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير'];
 
+    /** امتلاء صورة القسم (TAS-2922): تملأ الشكل كله (قص الأطراف)، أو تظهر كاملة بهامش (صور المنتجات المفرّغة) */
+    public const CAT_FITS = ['cover' => 'تملأ الشكل كله', 'contain' => 'كاملة بهامش'];
+
     /** قوالب قسم «الأقسام» في الرئيسية (TAS-2788): صف يمرّ، وشبكة بطاقات، وبطاقات بالاسم فوق الصورة، وشرائح */
     public const CAT_LAYOUTS = ['row' => 'صف يمرّ أفقيًا', 'grid' => 'شبكة بطاقات', 'overlay' => 'بطاقات بالاسم فوق الصورة', 'chips' => 'شرائح مختصرة'];
 
@@ -918,6 +921,7 @@ class OnlineStore extends Model
         return [
             'shape' => isset(self::CAT_SHAPES[$c['shape'] ?? '']) ? $c['shape'] : 'circle',
             'size' => isset(self::CAT_SIZES[$c['size'] ?? '']) ? $c['size'] : 'md',
+            'fit' => isset(self::CAT_FITS[$c['fit'] ?? '']) ? $c['fit'] : 'cover',
             'count' => (bool) ($c['count'] ?? true),
             'arrows' => (bool) ($c['arrows'] ?? true),
             'layout' => isset(self::CAT_LAYOUTS[$c['layout'] ?? '']) ? $c['layout'] : 'row',

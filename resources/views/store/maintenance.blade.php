@@ -18,7 +18,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex">
     <title>{{ $store->maintenanceText('title') }} — {{ $store->title() }}</title>
-    @if ($logo)<link rel="icon" type="image/png" href="{{ $est->tabIconUrl('light') }}" media="(prefers-color-scheme: light)"><link rel="icon" type="image/png" href="{{ $est->tabIconUrl('dark') }}" media="(prefers-color-scheme: dark)">@endif
+    @include('partials.tab-icon', ['est' => $est])
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');

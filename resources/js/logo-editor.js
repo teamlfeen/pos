@@ -163,7 +163,7 @@ function trimBox() {
 }
 
 /** يجعل لون الخلفية شفافًا: المتصل بالحواف، وكذلك الفراغات داخل الشعار بلون الخلفية نفسه (مثل فتحة حرف P) — طلب حسن 30/11 */
-function clearBackground(cv) {
+export function clearBackground(cv) {
     const w = cv.width, h = cv.height, cx = cv.getContext('2d', { willReadFrequently: true });
     const im = cx.getImageData(0, 0, w, h), d = im.data;
     const corners = [0, w - 1, (h - 1) * w, h * w - 1].map((p) => p * 4).filter((i) => d[i + 3] > 200);

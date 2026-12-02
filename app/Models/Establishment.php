@@ -54,12 +54,46 @@ class Establishment extends Model
         return $path && $this->public_id ? route('brand.logo', ['establishment' => $this->public_id, 'v' => substr(md5($path), 0, 8)]) : null;
     }
 
+    /** إصدار رسم الأيقونة: يتغير مع كل تعديل في LogoBackground::tabIcon فيتجدد رابطها المخزّن سنة في المتصفح */
+    public const TAB_ICON_VERSION = 2;
+
     /** أيقونة التبويب لشريط فاتح أو داكن (LogoBackground::tabIcon) */
     public function tabIconUrl(string $theme): ?string
     {
         $url = $this->logoUrl();
 
-        return $url ? $url.'&theme='.($theme === 'dark' ? 'dark' : 'light') : null;
+        return $url ? $url.'&theme='.($theme === 'dark' ? 'dark' : 'light').'&i='.self::TAB_ICON_VERSION : null;
+    }
+
+    /**
+     * الشعار مقصوصًا بلا خلفية ليملأ صورة القسم التي لا صورة لها (LogoBackground::fill)، ويُحفظ مرة لكل شعار.
+     *
+     * @return array{url: string, square: bool}|null
+     */
+    public function logoFill(): ?array
+    {
+        return once(function () {
+            $url = $this->logoUrl();
+            if (! $url) {
+                return null;
+            }
+            $path = $this->settings['invoice']['logo'];
+            $square = Cache::rememberForever('logo-fill-square:'.md5($path), fn () => (bool) (self::logoFillPng($path)['square'] ?? false));
+
+            return ['url' => $url.'&theme=fill', 'square' => $square];
+        });
+    }
+
+    /** @return array{png: string, square: bool}|null */
+    public static function logoFillPng(string $path): ?array
+    {
+        $cached = Cache::rememberForever('logo-fill:'.md5($path), function () use ($path) {
+            $fill = Storage::disk('local')->exists($path) ? LogoBackground::fill(Storage::disk('local')->get($path)) : null;
+
+            return $fill ? ['png' => base64_encode($fill['png']), 'square' => $fill['square']] : [];
+        });
+
+        return $cached ? ['png' => base64_decode($cached['png']), 'square' => $cached['square']] : null;
     }
 
     /** اسم العلامة التجارية بلغة الواجهة (عنوان التبويب وصفحة الدخول على نطاقها)، وإلا اسم المنشأة */

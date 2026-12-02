@@ -31,7 +31,7 @@
             <legend class="label">{{ __('الصورة أعلى النافذة') }}</legend>
             <div class="flex flex-wrap items-center gap-3">
                 <span data-pp-img data-src="{{ $img }}">@if ($img)<img src="{{ $img }}" alt="" class="h-16 w-24 rounded-lg object-cover">@endif</span>
-                <input type="file" data-pp="file" accept="image/jpeg,image/png,image/webp" class="text-sm" aria-label="{{ __('الصورة') }}">
+                <input type="file" data-pp="file" accept="image/jpeg,image/png,image/webp" class="text-sm" data-crop="1200x800,1080x1080" data-crop-shape="rounded" data-crop-title="{{ __('صورة النافذة') }}" aria-label="{{ __('الصورة') }}">
                 <button type="button" class="text-xs text-rose-600 underline" data-pp-noimg>{{ __('بلا صورة') }}</button>
             </div>
             <p class="text-xs text-slate-500">{{ __('بنسبة 16:10 تقريبًا (مثل 1200×750). اختيارية.') }}</p>

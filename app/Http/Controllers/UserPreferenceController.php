@@ -120,10 +120,18 @@ class UserPreferenceController extends Controller
             return response($png, 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=31536000, immutable']);
         }
 
+        // ?theme=fill: الشعار مقصوصًا بلا خلفية لصور الأقسام (Establishment::logoFill)
+        if (request()->query('theme') === 'fill') {
+            $fill = \App\Models\Establishment::logoFillPng($path);
+            abort_unless($fill, 404);
+
+            return response($fill['png'], 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+        }
+
         // ?theme=light|dark: أيقونة التبويب المناسبة لوضع المتصفح (تُبنى مرة لكل شعار وتُحفظ)
         $theme = request()->query('theme');
         if (in_array($theme, ['light', 'dark'], true)) {
-            $png = \Illuminate\Support\Facades\Cache::rememberForever('tab-icon:'.md5($path).':'.$theme, fn () => base64_encode(
+            $png = \Illuminate\Support\Facades\Cache::rememberForever('tab-icon:'.\App\Models\Establishment::TAB_ICON_VERSION.':'.md5($path).':'.$theme, fn () => base64_encode(
                 (string) \App\Support\LogoBackground::tabIcon(\Illuminate\Support\Facades\Storage::disk('local')->get($path), $theme === 'dark')));
             abort_if($png === '', 404);
 

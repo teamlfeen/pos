@@ -12,6 +12,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
+    @include('partials.tab-icon', ['est' => $est])
     <title>{{ __('رفع الملفات للمساعد الذكي') }} — {{ $est?->name }}</title>
     <script>if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark');</script>
     @vite(['resources/css/app.css'])

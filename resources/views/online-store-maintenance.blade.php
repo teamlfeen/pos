@@ -37,7 +37,7 @@
                     @if ($page['image'])
                         <div class="mb-2 flex items-center gap-3"><img src="{{ $store->bannerUrl($page['image']) }}" alt="" class="h-16 w-28 rounded-lg object-cover"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="remove_image" value="1"> {{ __('حذف الصورة') }}</label></div>
                     @endif
-                    <input id="m-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="input">
+                    <input id="m-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="input" data-crop="1600x900,1600x600,1200x1200" data-crop-title="{{ __('صورة صفحة الصيانة') }}">
                     <p class="mt-1 text-xs text-slate-500">{{ __('صورة عريضة تظهر أعلى الصفحة. بلا صورة يظهر شعار المنشأة.') }}</p>
                 </div>
                 <label class="fd-check sm:col-span-2"><input type="hidden" name="logo" value="0"><input type="checkbox" name="logo" value="1" @checked(old('logo', $page['logo']))><span><span class="block font-medium">{{ __('إظهار الشعار حين لا توجد صورة') }}</span></span></label>

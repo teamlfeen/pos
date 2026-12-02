@@ -5,18 +5,8 @@
     @php
         $estLogo = auth()->user()?->establishment?->logoUrl();
         $estLogoMono = $estLogo && auth()->user()->establishment->logoMono();
-        $estInitial = mb_substr(auth()->user()?->establishment?->displayBrand() ?? config('app.name'), 0, 1);
-        // بلا شعار: الحرف الأول، داكن على شريط فاتح وفاتح على شريط داكن
-        $letterIcon = 'data:image/svg+xml,'.rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><style>rect{fill:#0f172a}text{fill:#fff}@media (prefers-color-scheme:dark){rect{fill:#fff}text{fill:#0f172a}}</style><rect width="64" height="64" rx="14"/><text x="32" y="44" font-family="Arial,sans-serif" font-size="34" font-weight="700" text-anchor="middle">'.e($estInitial).'</text></svg>');
     @endphp
-    @if ($estLogo)
-        {{-- نسختان حسب وضع المتصفح: الشعار يبقى واضحًا على شريط التبويبات الفاتح والداكن --}}
-        <link rel="icon" type="image/png" href="{{ auth()->user()->establishment->tabIconUrl('light') }}" media="(prefers-color-scheme: light)">
-        <link rel="icon" type="image/png" href="{{ auth()->user()->establishment->tabIconUrl('dark') }}" media="(prefers-color-scheme: dark)">
-    @else
-        <link rel="icon" href="{{ $letterIcon }}">
-    @endif
-    @if ($estLogo)<link rel="apple-touch-icon" href="{{ $estLogo }}">@endif
+    @include('partials.tab-icon', ['est' => auth()->user()?->establishment])
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">

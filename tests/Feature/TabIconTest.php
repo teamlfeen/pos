@@ -44,23 +44,59 @@ class TabIconTest extends TestCase
         [$r, , , $a] = $this->pixel(LogoBackground::tabIcon($black, true), 32, 32);
         $this->assertGreaterThan(200, $r); // أبيض على الداكن
         $this->assertSame(0, $a);
-        $this->assertSame(127, $this->pixel(LogoBackground::tabIcon($black, true), 2, 2)[3]); // الخلفية تبقى شفافة
+        $this->assertSame(127, $this->pixel(LogoBackground::tabIcon($black, true), 0, 0)[3]); // الخلفية تبقى شفافة
 
         $white = $this->logo(240, 240, 240);
         $this->assertLessThan(50, $this->pixel(LogoBackground::tabIcon($white, false), 32, 32)[0]); // الأبيض يصير داكنًا على الفاتح
         $this->assertSame(240, $this->pixel(LogoBackground::tabIcon($white, true), 32, 32)[0]);
     }
 
-    public function test_colored_logo_gets_a_white_chip_on_dark(): void
+    public function test_filled_colored_logo_fills_the_icon_without_a_white_square(): void
     {
-        $red = $this->logo(220, 30, 30);
-        $light = LogoBackground::tabIcon($red, false);
-        $this->assertSame([220, 30, 30, 0], $this->pixel($light, 32, 32));
-        $this->assertSame(127, $this->pixel($light, 32, 4)[3]);
-        $dark = LogoBackground::tabIcon($red, true);
-        $this->assertSame([220, 30, 30, 0], $this->pixel($dark, 32, 32));
-        $this->assertSame([255, 255, 255, 0], $this->pixel($dark, 32, 4)); // الشريحة البيضاء
+        $red = $this->logo(220, 30, 30); // مربع 60×60 داخل 100×100: الحواف الشفافة تُقص
+        foreach ([false, true] as $dark) {
+            $icon = LogoBackground::tabIcon($red, $dark);
+            $this->assertSame([220, 30, 30, 0], $this->pixel($icon, 32, 32));
+            $this->assertSame([220, 30, 30, 0], $this->pixel($icon, 32, 3)); // يملأ المربع حتى الحافة
+            $this->assertSame([220, 30, 30, 0], $this->pixel($icon, 3, 3)); // بلا شريحة بيضاء مستديرة
+        }
+    }
+
+    public function test_thin_dark_colored_logo_gets_a_white_chip_on_dark(): void
+    {
+        // إطار رفيع أزرق داكن على شفاف: يختفي على الشريط الداكن لولا الشريحة
+        $img = imagecreatetruecolor(100, 100);
+        imagealphablending($img, false);
+        imagesavealpha($img, true);
+        imagefill($img, 0, 0, imagecolorallocatealpha($img, 0, 0, 0, 127));
+        imagesetthickness($img, 6);
+        imagerectangle($img, 10, 10, 89, 89, imagecolorallocate($img, 20, 30, 120));
+        ob_start();
+        imagepng($img);
+        $thin = (string) ob_get_clean();
+
+        $this->assertSame(127, $this->pixel(LogoBackground::tabIcon($thin, false), 32, 32)[3]); // الفاتح بلا شريحة
+        $dark = LogoBackground::tabIcon($thin, true);
+        $this->assertSame([255, 255, 255, 0], $this->pixel($dark, 32, 32)); // الشريحة البيضاء
         $this->assertSame(127, $this->pixel($dark, 0, 0)[3]); // الزاوية مستديرة
+    }
+
+    public function test_white_background_is_removed_and_the_logo_trimmed(): void
+    {
+        // شعار JPG: دائرة خضراء على خلفية بيضاء معتمة
+        $img = imagecreatetruecolor(200, 200);
+        imagefill($img, 0, 0, imagecolorallocate($img, 255, 255, 255));
+        imagefilledellipse($img, 100, 100, 120, 120, imagecolorallocate($img, 20, 110, 60));
+        ob_start();
+        imagejpeg($img, null, 95);
+        $jpg = (string) ob_get_clean();
+
+        foreach ([false, true] as $dark) {
+            $icon = LogoBackground::tabIcon($jpg, $dark);
+            $this->assertSame(127, $this->pixel($icon, 1, 1)[3]); // الزاوية شفافة: لا مربع أبيض
+            $this->assertLessThan(10, $this->pixel($icon, 32, 2)[3]); // الدائرة تلمس الحافة بعد القص
+            $this->assertLessThan(60, $this->pixel($icon, 32, 32)[0]);
+        }
     }
 
     public function test_page_links_an_icon_per_color_scheme(): void

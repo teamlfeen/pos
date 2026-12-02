@@ -35,7 +35,7 @@
                     @foreach ($kids as $c)
                         <li class="store-cat-item flex items-center gap-1" data-cat="{{ $c['cat'] }}">
                             <a href="{{ $r('products', ['c' => $c['cat']]) }}" @class(['flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800', 'bg-slate-100 font-semibold dark:bg-slate-800' => $curCat === $c['cat']]) @if ($curCat === $c['cat']) aria-current="page" @endif>
-                                @include('store.cat-thumb', ['c' => $c, 'class' => 'size-10 rounded-lg', 'logoUrl' => $logo])
+                                @include('store.cat-thumb', ['c' => $c, 'class' => 'size-10 rounded-lg'])
                                 <span class="store-cat-name min-w-0 flex-1 truncate">{{ $c['name'] }}</span>
                                 <span class="store-cat-count text-xs text-slate-400 tabular-nums">{{ $c['count'] }}</span>
                             </a>

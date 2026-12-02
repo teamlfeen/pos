@@ -126,7 +126,7 @@ class ProductImage
     public static function storePageImage(int $establishmentId, UploadedFile $file): string
     {
         $path = 'store-pages/'.$establishmentId.'/'.Str::lower(Str::random(16)).'.webp';
-        Storage::disk('local')->put($path, self::encode($file, 1600));
+        Storage::disk('local')->put($path, self::encode($file, 1600, self::isTransparent($file)));
 
         return $path;
     }
@@ -144,7 +144,7 @@ class ProductImage
     public static function storeCategoryImage(int $establishmentId, UploadedFile $file): string
     {
         $path = 'store-cats/'.$establishmentId.'/'.Str::lower(Str::random(16)).'.webp';
-        Storage::disk('local')->put($path, self::encode($file, 480));
+        Storage::disk('local')->put($path, self::encode($file, 480, self::isTransparent($file)));
 
         return $path;
     }
@@ -153,7 +153,7 @@ class ProductImage
     public static function storeCategory(Category $category, UploadedFile $file): string
     {
         $path = 'category-images/'.$category->establishment_id.'/'.$category->id.'-'.Str::lower(Str::random(10)).'.webp';
-        Storage::disk('local')->put($path, self::encode($file, 480));
+        Storage::disk('local')->put($path, self::encode($file, 480, self::isTransparent($file)));
         self::deleteCategoryImage($category->image_path);
         $category->forceFill(['image_path' => $path])->saveQuietly();
 
@@ -165,6 +165,27 @@ class ProductImage
         if ($path) {
             Storage::disk('local')->delete($path);
         }
+    }
+
+    /** صورة فيها شفافية (PNG أو WebP أُزيلت خلفيتها في نافذة القص)؟ تُحفظ شفافة بدل خلفية بيضاء (TAS-2922) */
+    public static function isTransparent(UploadedFile $file): bool
+    {
+        $img = @imagecreatefromstring((string) file_get_contents($file->getRealPath()));
+        if (! $img) {
+            return false;
+        }
+        [$w, $h] = [imagesx($img), imagesy($img)];
+        $step = max(1, (int) floor(max($w, $h) / 60));
+        for ($y = 0; $y < $h; $y += $step) {
+            for ($x = 0; $x < $w; $x += $step) {
+                $c = imagecolorsforindex($img, imagecolorat($img, $x, $y));
+                if ($c['alpha'] > 100) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     public static function encode(UploadedFile $file, int $max, bool $transparent = false): string

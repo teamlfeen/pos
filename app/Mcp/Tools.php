@@ -39,7 +39,7 @@ class Tools
 {
     /** مفاتيح التصميم التي يعدّلها المساعد (بلا الصور والبنرات والنوافذ: تُرفع من لوحة التحكم) */
     public const DESIGN_KEYS = ['sections', 'announcements', 'announce_mode', 'announce_shape', 'announce_close', 'hero', 'strip', 'toplinks',
-        'listing', 'buybar', 'pdp', 'icons', 'bottomnav', 'footer', 'checkout'];
+        'catrow', 'listing', 'buybar', 'pdp', 'icons', 'bottomnav', 'footer', 'checkout'];
 
     /** إعدادات المتجر التي يعدّلها المساعد (TAS-2905) */
     public const SETTINGS_KEYS = ['name', 'slug', 'tagline', 'notice', 'phone', 'pickup', 'delivery', 'delivery_fee', 'free_delivery_over', 'min_order', 'prep_minutes', 'require_login', 'is_active'];
@@ -51,7 +51,7 @@ class Tools
     /** تحليل اسم النطاق إلى عناوين (يُستبدل في الاختبارات) */
     public static ?\Closure $resolve = null;
 
-    public const FILE_PARAMS = ['upload_store_media' => ['file'], 'upload_digital_product' => ['file'], 'upload_product_images' => ['files']];
+    public const FILE_PARAMS = ['upload_store_media' => ['file'], 'upload_category_image' => ['file'], 'upload_digital_product' => ['file'], 'upload_product_images' => ['files']];
 
     public const WRITE_SCOPES = ['store.design', 'products.write', 'products.order', 'store.manage', 'store.media', 'digital.write'];
 
@@ -83,7 +83,7 @@ class Tools
             'dashboard_summary' => ['dashboard.read', true, 'ملخص المبيعات (الصافي وعدد الفواتير ومتوسطها) وطلبات المتجر الجديدة والأكثر مبيعًا لفترة.',
                 ['period' => ['type' => 'string', 'enum' => ['today', 'week', 'month']]], []],
             'list_changes' => [null, true, 'سجل تعديلات المساعد: المنشورة والمعلّقة بانتظار موافقة التاجر والمتراجع عنها.', ['status' => ['type' => 'string', 'enum' => array_keys(McpChange::STATUSES)]], []],
-            'update_store_design' => ['store.design', false, 'يعدّل مفاتيح من تصميم المتجر (دمج على المفتاح كله، بالشكل نفسه الذي تعيده get_store_design). المفاتيح: '.implode('، ', self::DESIGN_KEYS).'. dry_run=true يعيد النتيجة دون حفظ.',
+            'update_store_design' => ['store.design', false, 'يعدّل مفاتيح من تصميم المتجر (دمج على المفتاح كله، بالشكل نفسه الذي تعيده get_store_design). المفاتيح: '.implode('، ', self::DESIGN_KEYS).'. catrow (بطاقات التصنيفات) يُدمج مع الحالي: shape ('.implode('|', array_keys(OnlineStore::CAT_SHAPES)).')، وsize ('.implode('|', array_keys(OnlineStore::CAT_SIZES)).')، وfit (cover تملأ الصورة الشكل كله، contain كاملة بهامش)، وlayout ('.implode('|', array_keys(OnlineStore::CAT_LAYOUTS)).')، وtone وcolor وcount وsubs وmenu، وitems [{cat, on}] للترتيب والإظهار (الصور تبقى، وتُرفع بـ upload_category_image). dry_run=true يعيد النتيجة دون حفظ.',
                 ['store' => $store, 'device' => ['type' => 'string', 'enum' => ['general', 'desktop', 'mobile'], 'description' => 'general = المشترك (الافتراضي)'],
                     'design' => ['type' => 'object', 'description' => 'المفاتيح الجديدة وقيمها'], 'summary' => ['type' => 'string', 'description' => 'وصف قصير للتعديل يراه التاجر'], 'dry_run' => ['type' => 'boolean']], ['design']],
             'set_brand_colors' => ['store.design', false, 'لونا الهوية (الأساسي والثانوي) بصيغة #RRGGBB، للوضع الفاتح أو الداكن أو كليهما. الثانوي اختياري (يُشتق تلقائيًا).',
@@ -112,6 +112,9 @@ class Tools
                 ['kind' => ['type' => 'string', 'enum' => ['logo', 'banner', 'product_image', 'product_gallery']], 'file' => $chatFile, 'upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'],
                     'store' => $store, 'product' => $id('للصورة: معرّف المنتج'), 'title' => ['type' => 'string', 'description' => 'للبنر'], 'placement' => ['type' => 'string', 'enum' => array_keys(StoreBanner::PLACEMENTS)],
                     'link_product' => $id('للبنر: منتج يفتحه'), 'link_category' => $id('للبنر: تصنيف يفتحه')], ['kind']],
+            'upload_category_image' => ['store.media', false, 'صورة مستقلة لتصنيف في المتجر (JPG أو PNG أو WebP حتى 8 ميغابايت، تُقص مربعة 480×480): من file (المرفقة في المحادثة)، أو upload من create_upload_link، أو content_base64، أو رابط https. تظهر في بطاقات التصنيفات وقوائمها بدل الشعار. remove=true يحذف صورة التصنيف فيعود الشعار.',
+                ['category' => $id('معرّف التصنيف (من list_categories)'), 'store' => $store, 'file' => $chatFile, 'upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'],
+                    'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'], 'remove' => ['type' => 'boolean']], ['category']],
             'upload_digital_product' => ['digital.write', false, 'محتوى منتج رقمي: ملف للتحميل (file المرفق في المحادثة، أو upload من create_upload_link، أو content_base64 أو رابط https، حتى 50 ميغابايت) لمنتج شكله file، أو رموز (codes: سطر لكل رمز) لمنتج شكله codes. اضبط الشكل أولًا بـ configure_digital_delivery.',
                 ['product' => $id('معرّف المنتج'), 'file' => $chatFile, 'upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'], 'codes' => ['type' => 'string'], 'cost' => ['type' => 'number', 'minimum' => 0]], ['product']],
             'configure_digital_delivery' => ['digital.write', false, 'يجعل المنتج رقميًا ويضبط تسليمه بعد الدفع: kind (codes رموز، file ملف، license ترخيص يُولَّد)، وعدد مرات التحميل ومدة الرابط بالأيام وتعليمات الاستخدام وقالب الترخيص وحد تنبيه الرموز.',
@@ -135,8 +138,8 @@ class Tools
                 ['store' => ['type' => 'string', 'description' => 'معرّف المتجر (اختياري: كل المتاجر)'], 'status' => ['type' => 'string', 'enum' => array_keys(OnlineOrder::STATUSES)], 'search' => ['type' => 'string'], 'page' => ['type' => 'integer', 'minimum' => 1]], []],
             'get_online_order' => ['orders.read', true, 'تفاصيل طلب إلكتروني: العميل، والاستلام أو التوصيل وعنوانه، والأصناف، والمبالغ، والدفع، والحالة وتواريخها، والفاتورة.', ['order' => $id('رقم الطلب (number) من list_online_orders')], ['order']],
             // TAS-2913: ملفات المحادثة لا تصل إلى الأدوات، فالمستخدم يرفعها برابط مؤقت ثم تُستعمل بـ upload
-            'create_upload_link' => [['store.media', 'digital.write'], false, 'بديل حين لا تصل ملفات المحادثة إلى أدوات الرفع (مثل Claude): ينشئ رابط رفع مؤقتًا (ساعة) أرسله للمستخدم ليرفع منه الصور أو الملفات من جهازه. بعد أن يرفعها تحقق بـ get_upload_status، ثم مرّر upload (وupload_file) إلى upload_store_media أو upload_product_images أو upload_digital_product. الملفات تبقى صالحة يومًا.',
-                ['purpose' => ['type' => 'string', 'enum' => array_keys(McpUpload::PURPOSES), 'description' => 'logo شعار، banner بنرات، product_images صور منتجات (JPG أو PNG أو WebP حتى 8 ميغابايت)، digital_files ملفات رقمية (PDF وWord وPowerPoint وExcel وZIP… حتى 50 ميغابايت)'],
+            'create_upload_link' => [['store.media', 'digital.write'], false, 'بديل حين لا تصل ملفات المحادثة إلى أدوات الرفع (مثل Claude): ينشئ رابط رفع مؤقتًا (ساعة) أرسله للمستخدم ليرفع منه الصور أو الملفات من جهازه. بعد أن يرفعها تحقق بـ get_upload_status، ثم مرّر upload (وupload_file) إلى upload_store_media أو upload_category_image أو upload_product_images أو upload_digital_product. الملفات تبقى صالحة يومًا.',
+                ['purpose' => ['type' => 'string', 'enum' => array_keys(McpUpload::PURPOSES), 'description' => 'logo شعار، banner بنرات، product_images صور منتجات، category_image صورة تصنيف (JPG أو PNG أو WebP حتى 8 ميغابايت)، digital_files ملفات رقمية (PDF وWord وPowerPoint وExcel وZIP… حتى 50 ميغابايت)'],
                     'note' => ['type' => 'string', 'description' => 'ما يرفعه المستخدم، يظهر في الصفحة (مثل: الشعار بخلفية شفافة)'], 'max_files' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 10]], ['purpose']],
             'get_upload_status' => [['store.media', 'digital.write'], true, 'حالة رابط رفع: waiting (لم يرفع بعد)، أو received مع قائمة الملفات (الرقم والاسم والحجم والنوع)، أو expired.', ['upload' => ['type' => 'string']], ['upload']],
             'undo_change' => [null, false, 'يتراجع عن تعديل منشور أجراه المساعد (من list_changes).', ['change' => $id('معرّف التعديل')], ['change']],
@@ -297,6 +300,9 @@ class Tools
         if (strlen(json_encode($patch)) > 60000) {
             throw new RuntimeException(__('التعديل أكبر من المسموح.'));
         }
+        if (isset($patch['catrow'])) {
+            $patch['catrow'] = $this->mergeCatRow($store, $device, (array) $patch['catrow']);
+        }
         $before = Changes::base($this->grant, 'store_design', $store->id, fn () => $store->design);
         $after = (array) ($before ?? []);
         foreach ($patch as $key => $value) {
@@ -319,6 +325,67 @@ class Tools
         $change = Changes::record($this->grant, 'update_store_design', $a['summary'] ?? __('تعديل تصميم «:store»: :keys', ['store' => $store->title(), 'keys' => implode('، ', array_keys($patch))]), 'store_design', $store->id, $before, $after);
 
         return $this->changeResult($change) + ['result' => $result];
+    }
+
+    /**
+     * بطاقات التصنيفات من المساعد (TAS-2922): الإعدادات المرسلة فوق الحالية، والترتيب والإظهار من items بتصنيفات المنشأة فقط،
+     * وصورة كل تصنيف تبقى كما هي (لا يكتب المساعد مسار ملف؛ الصور من upload_category_image)
+     */
+    private function mergeCatRow(OnlineStore $store, ?string $device, array $patch): array
+    {
+        $cur = $store->designed($device)['catrow'];
+        $out = array_replace($cur, array_intersect_key($patch, array_flip(['shape', 'size', 'fit', 'count', 'arrows', 'layout', 'tone', 'color', 'subs', 'nav', 'nav_top', 'menu'])));
+        if (isset($patch['items']) && is_array($patch['items'])) {
+            $old = collect($cur['items'])->keyBy('cat');
+            $valid = Category::where('establishment_id', $store->establishment_id)->pluck('public_id')->flip();
+            $items = [];
+            foreach ($patch['items'] as $i) {
+                $cat = (string) (is_array($i) ? ($i['cat'] ?? '') : $i);
+                if (isset($valid[$cat]) && ! isset($items[$cat])) {
+                    $items[$cat] = ['cat' => $cat, 'image' => $old[$cat]['image'] ?? null, 'on' => (bool) (is_array($i) ? ($i['on'] ?? true) : true)];
+                }
+            }
+            $out['items'] = array_values($items + $old->except(array_keys($items))->all());
+        }
+
+        return $out;
+    }
+
+    /** صورة تصنيف في صف التصنيفات: تُحفظ في catrow.items للتصميم المشترك ولكل جهاز له نسخته (TAS-2922) */
+    private function uploadCategoryImage(array $a): array
+    {
+        $store = $this->store($a);
+        $cat = $this->category($a['category'] ?? null);
+        $remove = (bool) ($a['remove'] ?? false);
+        $path = null;
+        if (! $remove) {
+            $file = $this->incomingFile($a, McpUpload::IMAGE_EXT, self::MAX_IMAGE_KB);
+            try {
+                $path = ProductImage::storeCategoryImage($store->establishment_id, $file);
+            } finally {
+                @unlink($file->getRealPath());
+            }
+        }
+        $before = Changes::base($this->grant, 'store_design', $store->id, fn () => $store->design);
+        $after = (array) ($before ?? []);
+        $set = function (?string $device) use ($store, &$after, $cat, $path) {
+            $row = (clone $store)->forceFill(['design' => $after])->designed($device)['catrow'];
+            $items = collect($row['items'])->keyBy('cat');
+            $items[$cat->public_id] = ['cat' => $cat->public_id, 'image' => $path, 'on' => $items[$cat->public_id]['on'] ?? true];
+            $row['items'] = $items->values()->all();
+
+            return $row;
+        };
+        $after['catrow'] = $set(null);
+        foreach (array_keys(OnlineStore::DESIGN_DEVICES) as $device) {
+            if (isset($after['devices'][$device]['catrow'])) {
+                $after['devices'][$device]['catrow'] = $set($device);
+            }
+        }
+        $summary = $remove ? __('حذف صورة التصنيف «:name»', ['name' => $cat->name]) : __('صورة التصنيف «:name»', ['name' => $cat->name]);
+        $change = Changes::record($this->grant, 'upload_category_image', $summary, 'store_design', $store->id, $before, $after);
+
+        return $this->changeResult($change) + ['image_url' => $path && $change->status === 'applied' ? $store->catImageUrl($path) : null];
     }
 
     private function setBrandColors(array $a): array
@@ -759,6 +826,7 @@ class Tools
         $kind = $args['kind'] ?? null;
         $purpose = match ($tool) {
             'upload_digital_product' => 'digital_files',
+            'upload_category_image' => 'category_image',
             'upload_store_media' => in_array($kind, ['logo', 'banner'], true) ? $kind : 'product_images',
             default => 'product_images',
         };

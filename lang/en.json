@@ -11062,5 +11062,17 @@
     "معاينة صفحة الصيانة": "Maintenance page preview",
     "تتحدث بعد الحفظ": "Updates after saving",
     "حين تختار «مفتوح» وتحفظ، تصل رسالة لكل من سجّل جواله.": "When you choose “Open” and save, everyone who left their number gets a text.",
-    "أُبلغ :at": "Notified :at"
+    "أُبلغ :at": "Notified :at",
+    "امتلاء الصورة": "Image fill",
+    "تملأ الشكل كله": "Fill the whole shape",
+    "كاملة بهامش": "Whole image with margin",
+    "«تملأ الشكل كله» للصور العادية، و«كاملة بهامش» لصور المنتجات المفرّغة على خلفية بيضاء.": "Use “Fill the whole shape” for regular photos, and “Whole image with margin” for cut-out product photos on white.",
+    "صورة القسم": "Category image",
+    "صورة التصنيف": "Category image",
+    "صورة صفحة الصيانة": "Maintenance page image",
+    "صورة الواجهة": "Hero image",
+    "صورة النافذة": "Pop-up image",
+    "صورة القسم في الصفحة": "Page section image",
+    "حذف صورة التصنيف «:name»": "Remove the image of category “:name”",
+    "صورة التصنيف «:name»": "Image for category “:name”"
 }

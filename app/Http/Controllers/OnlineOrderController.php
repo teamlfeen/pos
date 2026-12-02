@@ -788,6 +788,7 @@ class OnlineOrderController extends Controller
         return [
             'catrow_shape' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_SHAPES))],
             'catrow_size' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_SIZES))],
+            'catrow_fit' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_FITS))],
             'catrow_count' => ['nullable', 'boolean'],
             'catrow_arrows' => ['nullable', 'boolean'],
             'catrow_layout' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_LAYOUTS))],
@@ -875,7 +876,7 @@ class OnlineOrderController extends Controller
             $items[$row['cat']] = ['cat' => $row['cat'], 'image' => $image, 'on' => (bool) ($row['on'] ?? false)];
         }
 
-        return ['shape' => $data['catrow_shape'] ?? 'circle', 'size' => $data['catrow_size'] ?? 'md', 'count' => (bool) ($data['catrow_count'] ?? false),
+        return ['shape' => $data['catrow_shape'] ?? 'circle', 'size' => $data['catrow_size'] ?? 'md', 'fit' => $data['catrow_fit'] ?? 'cover', 'count' => (bool) ($data['catrow_count'] ?? false),
             'arrows' => (bool) ($data['catrow_arrows'] ?? false), 'layout' => $data['catrow_layout'] ?? 'row', 'tone' => $data['catrow_tone'] ?? 'plain',
             'color' => strtolower($data['catrow_color'] ?? '#f1f5f9'), 'subs' => (bool) ($data['catrow_subs'] ?? false), 'nav' => $data['catrow_nav'] ?? 'start',
             'nav_top' => (bool) ($data['catrow_nav_top'] ?? false), 'menu' => $data['catrow_menu'] ?? 'button', 'items' => array_values($items)];

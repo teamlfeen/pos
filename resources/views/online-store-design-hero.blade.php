@@ -93,7 +93,7 @@
                     <input name="banners[{{ $i }}][title]" value="{{ $b['title'] ?? '' }}" class="input !py-1.5 text-sm" maxlength="80" placeholder="{{ __('العنوان (اختياري)') }}" aria-label="{{ __('العنوان') }}">
                     <input name="banners[{{ $i }}][subtitle]" value="{{ $b['subtitle'] ?? '' }}" class="input !py-1.5 text-sm" maxlength="140" placeholder="{{ __('النص الفرعي (اختياري)') }}" aria-label="{{ __('النص الفرعي') }}">
                     <input name="banners[{{ $i }}][link]" value="{{ $b['link'] ?? '' }}" class="input !py-1.5 text-sm" dir="ltr" maxlength="300" placeholder="https://… {{ __('أو') }} /s/{{ $store->slug }}/products" aria-label="{{ __('الرابط') }}">
-                    <label class="flex items-center gap-3 text-xs"><span class="btn btn-ghost !py-1 text-xs">{{ __('تغيير الصورة') }}<input type="file" name="banners[{{ $i }}][file]" accept="image/*" class="sr-only"></span>
+                    <label class="flex items-center gap-3 text-xs"><span class="btn btn-ghost !py-1 text-xs">{{ __('تغيير الصورة') }}<input type="file" name="banners[{{ $i }}][file]" accept="image/*" class="sr-only" data-crop="1920x1080,1600x600,1080x1350" data-crop-title="{{ __('صورة الواجهة') }}"></span>
                         <span class="flex items-center gap-1"><input type="checkbox" name="banners[{{ $i }}][remove]" value="1"> {{ __('حذف') }}</span></label>
                     <label class="text-xs text-slate-500">{{ __('يبدأ (فارغ = الآن)') }}<input type="datetime-local" name="banners[{{ $i }}][starts_at]" value="{{ $local($b['starts_at']) }}" class="input mt-0.5 !py-1.5 text-sm" dir="ltr"></label>
                     <label class="text-xs text-slate-500">{{ __('ينتهي (فارغ = دائم)') }}<input type="datetime-local" name="banners[{{ $i }}][ends_at]" value="{{ $local($b['ends_at']) }}" class="input mt-0.5 !py-1.5 text-sm" dir="ltr"></label>
@@ -131,7 +131,7 @@
 
 <template id="bannerTpl">
     <div class="grid gap-3 rounded-xl border border-dashed border-slate-300 p-3 sm:grid-cols-[10rem_1fr] dark:border-slate-600" data-banner>
-        <label class="flex aspect-[16/9] cursor-pointer items-center justify-center rounded-lg bg-slate-100 text-xs text-slate-500 dark:bg-slate-800"><img alt="" class="hidden h-full w-full rounded-lg object-cover" data-banner-img><span>{{ __('اختر صورة') }}</span><input type="file" data-n="file" accept="image/*" class="sr-only" required></label>
+        <label class="flex aspect-[16/9] cursor-pointer items-center justify-center rounded-lg bg-slate-100 text-xs text-slate-500 dark:bg-slate-800"><img alt="" class="hidden h-full w-full rounded-lg object-cover" data-banner-img><span>{{ __('اختر صورة') }}</span><input type="file" data-n="file" accept="image/*" class="sr-only" required data-crop="1920x1080,1600x600,1080x1350" data-crop-title="{{ __('صورة الواجهة') }}"></label>
         <div class="grid gap-2 sm:grid-cols-2">
             <input data-n="title" class="input !py-1.5 text-sm" maxlength="80" placeholder="{{ __('العنوان (اختياري)') }}" aria-label="{{ __('العنوان') }}">
             <input data-n="subtitle" class="input !py-1.5 text-sm" maxlength="140" placeholder="{{ __('النص الفرعي (اختياري)') }}" aria-label="{{ __('النص الفرعي') }}">

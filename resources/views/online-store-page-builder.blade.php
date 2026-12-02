@@ -7,7 +7,7 @@
         'value' => __('الرقم'), 'label' => __('الوصف'), 'source' => __('المنتجات'), 'category' => __('القسم'), 'products' => __('اختر المنتجات'), 'limit' => __('العدد'),
         'tiers' => __('اعرض المستويات'), 'bg' => __('الخلفية'), 'bg_color' => __('لون الخلفية'), 'color' => __('لون النص'), 'align' => __('المحاذاة'), 'pad' => __('المسافات'),
         'addItem' => __('+ عنصر'), 'remove' => __('حذف'), 'up' => __('أعلى'), 'down' => __('أسفل'), 'copy' => __('نسخ'), 'edit' => __('تعديل'), 'hide' => __('إخفاء'),
-        'upload' => __('اختر صورة'), 'uploading' => __('جارٍ الرفع…'), 'noImage' => __('بلا صورة'), 'customColor' => __('لون مخصص'), 'search' => __('ابحث…'),
+        'upload' => __('اختر صورة'), 'uploading' => __('جارٍ الرفع…'), 'noImage' => __('بلا صورة'), 'cropTitle' => __('صورة القسم في الصفحة'), 'customColor' => __('لون مخصص'), 'search' => __('ابحث…'),
         'sideStart' => __('الصورة أولًا'), 'sideEnd' => __('الصورة ثانيًا'), 'none' => __('بلا'), 'empty' => __('لا أقسام بعد. أضف قسمًا لتبدأ.'),
         'richHint' => __('**نص عريض**، وسطر يبدأ بـ - قائمة، وسطر يبدأ بـ ## عنوان.'), 'linkHint' => __('اختر صفحة أو قسمًا، أو الصق رابطًا يبدأ بـ https://'),
         'loyaltyOff' => __('برنامج الولاء غير مفعّل، فلن يظهر هذا القسم لزوار المتجر.'), 'enHint' => __('تحرر الآن النصوص الإنجليزية، والفارغ منها يظهر بالعربية.'),
@@ -156,7 +156,7 @@
                 }
                 case 'image': {
                     const u = imgUrl(v);
-                    return `<div class="sm:col-span-2">${label}<div class="flex items-center gap-3"><span class="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-xs text-slate-400 dark:bg-slate-800">${u ? `<img src="${u}" alt="" class="h-full w-full object-cover">` : esc(L.noImage)}</span><label class="btn btn-ghost h-9 cursor-pointer px-3 text-xs">${esc(L.upload)}<input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" ${data} data-upload></label>${u ? `<button type="button" class="text-xs text-rose-600 underline" data-clear="${path}" data-clear-key="${name}">${esc(L.remove)}</button>` : ''}</div></div>`;
+                    return `<div class="sm:col-span-2">${label}<div class="flex items-center gap-3"><span class="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-xs text-slate-400 dark:bg-slate-800">${u ? `<img src="${u}" alt="" class="h-full w-full object-cover">` : esc(L.noImage)}</span><label class="btn btn-ghost h-9 cursor-pointer px-3 text-xs">${esc(L.upload)}<input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" ${data} data-upload data-crop="1600x900,1200x1200,1600x600,900x1200" data-crop-clear data-crop-title="${esc(L.cropTitle)}"></label>${u ? `<button type="button" class="text-xs text-rose-600 underline" data-clear="${path}" data-clear-key="${name}">${esc(L.remove)}</button>` : ''}</div></div>`;
                 }
             }
             return '';

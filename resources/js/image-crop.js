@@ -2,6 +2,10 @@
 // اختيار الصورة يفتح نافذة: الإطار ثابت بنسبة المقاس والصورة تتحرك تحته (سحب، وعجلة الفأرة أو قرصة الإصبعين للتكبير، وشريط التكبير)،
 // و«اعتماد» يضع الصورة المقصوصة بالمقاس نفسه (WebP) في الحقل ويطلق change من جديد، فتعمل المعاينات وسكربتات الصفحة كما هي.
 // «إلغاء» يفرّغ الحقل. data-crop-title عنوان النافذة (اختياري).
+// TAS-2922: معاينة حيّة بجانب الإطار بالشكل الذي تظهر به في المتجر (data-crop-shape="circle|rounded|rect")، فاتحًا وداكنًا،
+// وdata-crop-clear يعرض «خلفية شفافة» (لون الزوايا يُزال كما في محرر الشعار، والناتج PNG).
+
+import { clearBackground } from './logo-editor.js';
 
 const t = (s) => (window.__ ? window.__(s) : s);
 const MAX_ZOOM = 5;
@@ -23,7 +27,7 @@ function build() {
                 <p class="mt-0.5 text-xs text-slate-500">${t('اسحب الصورة لتحريكها، وكبّرها بالشريط أو بعجلة الفأرة أو بإصبعين، فيظهر داخل الإطار ما سيُحفظ.')}</p></div>
                 <button type="button" data-x class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" aria-label="${t('إغلاق')}">✕</button>
             </div>
-            <div class="flex-1 overflow-y-auto px-6 py-5">
+            <div class="grid flex-1 gap-5 overflow-y-auto px-6 py-5 md:grid-cols-[1fr_13rem]"><div class="min-w-0">
                 <div data-sizes class="mb-3 flex flex-wrap gap-2"></div>
                 <div data-stage dir="ltr" class="relative h-64 touch-none select-none overflow-hidden rounded-xl bg-slate-900 sm:h-80" style="cursor:grab">
                     <img data-img alt="" draggable="false" class="pointer-events-none absolute max-w-none origin-top-left">
@@ -37,8 +41,17 @@ function build() {
                     <span class="text-sm text-slate-500" aria-hidden="true">+</span>
                     <button type="button" class="btn btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1 text-xs" data-fit>${t('ملء الإطار')}</button>
                 </div>
+                <label class="mt-3 flex items-center gap-2 text-sm" data-clear-wrap hidden><input type="checkbox" data-clear> ${t('خلفية شفافة')}</label>
                 <p data-info class="mt-2 text-xs text-slate-500" dir="auto"></p>
             </div>
+            <div class="space-y-2" data-preview>
+                <div class="text-sm font-bold">${t('المعاينة')}</div>
+                <div class="grid grid-cols-2 overflow-hidden rounded-lg border border-slate-200 md:grid-cols-1 dark:border-slate-700">
+                    <div class="flex h-32 items-center justify-center bg-white p-3"><span data-pv-frame class="block overflow-hidden bg-slate-100"><img data-pv alt="" class="h-full w-full object-cover"></span></div>
+                    <div class="flex h-32 items-center justify-center bg-slate-900 p-3"><span data-pv-frame class="block overflow-hidden bg-slate-800"><img data-pv alt="" class="h-full w-full object-cover"></span></div>
+                </div>
+                <p class="text-xs text-slate-500">${t('كما تظهر في المتجر: الوضع الفاتح والداكن.')}</p>
+            </div></div>
             <div class="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-3 dark:border-slate-800 dark:bg-slate-900/60">
                 <button type="button" class="btn btn-ghost" data-x>${t('إلغاء')}</button>
                 <button type="button" class="btn btn-primary min-w-24" data-ok>${t('اعتماد')}</button>
@@ -54,6 +67,7 @@ function build() {
     dlg.addEventListener('close', () => { if (state && !state.done) { state.input.value = ''; state.input.dispatchEvent(new CustomEvent('crop:cancel', { bubbles: true })); } });
     dlg.querySelector('[data-ok]').addEventListener('click', apply);
     dlg.querySelector('[data-fit]').addEventListener('click', () => { state.z = 1; center(); });
+    dlg.querySelector('[data-clear]').addEventListener('change', preview);
     zoom.addEventListener('input', () => zoomAt(+zoom.value));
     stage.addEventListener('pointerdown', down);
     stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(state.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08), e); }, { passive: false });
@@ -92,8 +106,41 @@ function draw() {
     // الدقة الفعلية: كم بكسلًا من الصورة الأصلية داخل الإطار
     const [W, H] = state.size, srcW = Math.round(state.f.w / s), srcH = Math.round(state.f.h / s);
     const low = srcW < W * 0.75;
-    info.textContent = `${t('المقاس')}: ${W}×${H}` + (low ? ` — ${t('الجزء المختار أصغر من المقاس المقترح (:w×:h)، فقد تظهر الصورة غير حادة.').replace(':w', srcW).replace(':h', srcH)}` : '');
+    info.textContent = `${t('المقاس')}: \u2066${W}×${H}\u2069` + (low ? ` — ${t('الجزء المختار أصغر من المقاس المقترح (:w×:h)، فقد تظهر الصورة غير حادة.').replace(':w×:h', `\u2066${srcW}×${srcH}\u2069`).replace(':w', srcW).replace(':h', srcH)}` : '');
     info.classList.toggle('text-amber-600', low);
+    preview();
+}
+
+/** الجزء الظاهر في الإطار على canvas بعرض أقصى، مع إزالة الخلفية إن اختيرت */
+function crop(maxW) {
+    const s = state.base * state.z, [W, H] = state.size;
+    const sx = (state.f.x - state.x) / s, sy = (state.f.y - state.y) / s, sw = state.f.w / s, sh = state.f.h / s;
+    const k = Math.min(1, sw / W, maxW / W); // لا تكبير لصورة أصغر من المقاس
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k));
+    const g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(state.el, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    if (clearOn()) clearBackground(c);
+    return c;
+}
+
+const clearOn = () => !dlg.querySelector('[data-clear-wrap]').hidden && dlg.querySelector('[data-clear]').checked;
+
+let pvFrame = 0;
+function preview() {
+    cancelAnimationFrame(pvFrame);
+    pvFrame = requestAnimationFrame(() => {
+        if (!state?.f) return;
+        const url = crop(320).toDataURL('image/png'), [W, H] = state.size, side = 96;
+        const shape = { circle: 'rounded-full', rounded: 'rounded-2xl' }[state.input.dataset.cropShape] || 'rounded-md';
+        dlg.querySelectorAll('[data-pv]').forEach((p) => { p.src = url; });
+        dlg.querySelectorAll('[data-pv-frame]').forEach((f) => {
+            Object.assign(f.style, { width: `${W >= H ? side * (W / H > 2 ? 1.6 : 1) : side * W / H}px`, height: `${W >= H ? side * (W / H > 2 ? 1.6 : 1) * H / W : side}px` });
+            f.classList.remove('rounded-full', 'rounded-2xl', 'rounded-md');
+            f.classList.add(shape);
+        });
+    });
 }
 
 /** التكبير حول نقطة (مؤشر الفأرة أو وسط الإطار) */
@@ -150,17 +197,10 @@ function pickSize(i) {
 
 /** القص بالمقاس المطلوب (أو أصغر إن كانت الصورة أصغر)، ثم يحل محل ملف الحقل */
 function apply() {
-    const s = state.base * state.z, [W, H] = state.size;
-    const sx = (state.f.x - state.x) / s, sy = (state.f.y - state.y) / s, sw = state.f.w / s, sh = state.f.h / s;
-    const k = Math.min(1, sw / W); // لا تكبير لصورة أصغر من المقاس
-    const c = document.createElement('canvas');
-    c.width = Math.round(W * k); c.height = Math.round(H * k);
-    const g = c.getContext('2d');
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(state.el, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    const [W, H] = state.size, clear = clearOn(), c = crop(W);
     c.toBlob((blob) => {
         if (!blob) return;
-        const name = (state.file.name.replace(/\.[^.]+$/, '') || 'image') + '.' + (blob.type === 'image/webp' ? 'webp' : 'jpg');
+        const name = (state.file.name.replace(/\.[^.]+$/, '') || 'image') + '.' + ({ 'image/webp': 'webp', 'image/png': 'png' }[blob.type] || 'jpg');
         const dt = new DataTransfer();
         dt.items.add(new File([blob], name, { type: blob.type }));
         const input = state.input;
@@ -171,7 +211,7 @@ function apply() {
         dlg.close();
         input.dispatchEvent(new Event('change', { bubbles: true }));
         input.dispatchEvent(new CustomEvent('crop:done', { bubbles: true, detail: { width: W, height: H } }));
-    }, 'image/webp', 0.92);
+    }, clear ? 'image/png' : 'image/webp', 0.92);
 }
 
 function open(input, file) {
@@ -182,6 +222,8 @@ function open(input, file) {
         state = { input, file, el, iw: el.naturalWidth, ih: el.naturalHeight, sizes: list, z: 1, x: 0, y: 0, done: false };
         img.src = el.src;
         dlg.querySelector('[data-title]').textContent = input.dataset.cropTitle || t('اقتصاص الصورة');
+        dlg.querySelector('[data-clear-wrap]').hidden = !('cropClear' in input.dataset);
+        dlg.querySelector('[data-clear]').checked = false;
         const box = dlg.querySelector('[data-sizes]');
         box.innerHTML = list.length > 1 ? list.map(([w, h], i) => `<button type="button" data-size="${i}" class="btn btn-ghost !px-3 !py-1 text-xs tabular-nums aria-pressed:!border-slate-900 aria-pressed:!bg-slate-900 aria-pressed:!text-white dark:aria-pressed:!bg-white dark:aria-pressed:!text-slate-900" dir="ltr">${w}×${h}</button>`).join('') : '';
         box.querySelectorAll('[data-size]').forEach((b) => b.addEventListener('click', () => pickSize(+b.dataset.size)));

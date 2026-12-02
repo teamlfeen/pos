@@ -29,7 +29,7 @@
         <meta property="og:locale" content="{{ $lang === 'ar' ? 'ar_SA' : 'en_US' }}">
         @if ($logo)<meta property="og:image" content="{{ $logo }}">@endif
     @endif
-    @if ($logo)<link rel="icon" type="image/png" href="{{ $est->tabIconUrl('light') }}" media="(prefers-color-scheme: light)"><link rel="icon" type="image/png" href="{{ $est->tabIconUrl('dark') }}" media="(prefers-color-scheme: dark)">@endif
+    @include('partials.tab-icon', ['est' => $est])
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
@@ -259,7 +259,7 @@
                 @php $trailText = \Illuminate\Support\Str::beforeLast($c['path'], ' › '); @endphp
                 <li role="option" aria-selected="false" class="store-cat-result" data-cat-row data-key="{{ $c['path'] }}">
                     <a href="{{ $r('products', ['c' => $c['cat']]) }}" class="flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-800" style="padding-inline-start: {{ 0.75 + min($c['depth'], 4) * 1.25 }}rem" data-indent="{{ 0.75 + min($c['depth'], 4) * 1.25 }}">
-                        @include('store.cat-thumb', ['c' => $c, 'class' => 'size-10 rounded-lg', 'logoUrl' => $logo])
+                        @include('store.cat-thumb', ['c' => $c, 'class' => 'size-10 rounded-lg'])
                         <span class="min-w-0 flex-1">
                             <span class="block truncate font-medium">{{ $c['name'] }}</span>
                             @if ($c['depth'])<span class="block truncate text-xs text-slate-500" data-cat-trail hidden>{{ $trailText }}</span>@endif

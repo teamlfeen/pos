@@ -30,6 +30,7 @@ class McpUpload extends Model
         'logo' => ['شعار المتجر', self::IMAGE_EXT, self::IMAGE_KB],
         'banner' => ['بنرات المتجر', self::IMAGE_EXT, self::IMAGE_KB],
         'product_images' => ['صور المنتجات', self::IMAGE_EXT, self::IMAGE_KB],
+        'category_image' => ['صورة التصنيف', self::IMAGE_EXT, self::IMAGE_KB],
         'digital_files' => ['ملفات المنتجات الرقمية', self::FILE_EXT, self::FILE_KB],
     ];
 

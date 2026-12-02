@@ -58,6 +58,11 @@
             <label class="label" for="cr-size">{{ __('الحجم') }}</label>
             <select id="cr-size" name="catrow_size" class="input">@foreach (\App\Models\OnlineStore::CAT_SIZES as $k => $label)<option value="{{ $k }}" @selected($row['size'] === $k)>{{ __($label) }}</option>@endforeach</select>
         </div>
+        <div>
+            <label class="label" for="cr-fit">{{ __('امتلاء الصورة') }}</label>
+            <select id="cr-fit" name="catrow_fit" class="input">@foreach (\App\Models\OnlineStore::CAT_FITS as $k => $label)<option value="{{ $k }}" @selected($row['fit'] === $k)>{{ __($label) }}</option>@endforeach</select>
+            <p class="mt-1 text-xs text-slate-500">{{ __('«تملأ الشكل كله» للصور العادية، و«كاملة بهامش» لصور المنتجات المفرّغة على خلفية بيضاء.') }}</p>
+        </div>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="catrow_count" value="0"><input type="checkbox" name="catrow_count" value="1" @checked($row['count'])> {{ __('عدد المنتجات تحت اسم القسم') }}</label>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="catrow_arrows" value="0"><input type="checkbox" name="catrow_arrows" value="1" @checked($row['arrows'])> {{ __('العدّاد وأسهم التمرير (في الصف الأفقي)') }}</label>
         <label class="flex items-center gap-2 text-sm"><input type="hidden" name="catrow_subs" value="0"><input type="checkbox" name="catrow_subs" value="1" @checked($row['subs'])> {{ __('الأقسام الفرعية أيضًا، لا الرئيسية فقط') }}</label>
@@ -127,7 +132,7 @@
                                 <img src="{{ $c['image'] ? $store->catImageUrl($c['image']) : ($c['own'] ?? '') }}" alt="" @class(['h-full w-full object-cover', 'hidden' => ! $c['image'] && ! $c['own']])>
                                 <span @class(['text-lg font-bold text-slate-300', 'hidden' => $c['image'] || $c['own']])>{{ mb_substr($c['name'], 0, 1) }}</span>
                             </span>
-                            <input type="file" data-n="file" accept="image/*" class="sr-only">
+                            <input type="file" data-n="file" accept="image/*" class="sr-only" data-crop="480x480" data-crop-shape="{{ $row['shape'] }}" data-crop-clear data-crop-title="{{ __('صورة القسم') }}">
                         </label>
                         <div class="min-w-0 flex-1">
                             <div class="truncate text-sm font-medium">{{ $c['name'] }}@if ($c['depth'])<span class="ms-1.5 text-xs font-normal text-slate-400">{{ \Illuminate\Support\Str::beforeLast($c['path'], ' › ') }}</span>@endif</div>

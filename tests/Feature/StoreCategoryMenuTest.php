@@ -146,6 +146,38 @@ class StoreCategoryMenuTest extends TestCase
         $this->assertStringContainsString('data-menu-cats', $html); // قائمة الجوال تبقى
     }
 
+    /** TAS-2922: صورة القسم تملأ الشكل أو تظهر كاملة بهامش، وبلا صورة يملؤه الشعار مقصوصًا بلا خلفية (لا شعار صغير في دائرة) */
+    public function test_category_images_fill_the_shape_and_the_logo_fallback_is_trimmed(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        // شعار JPG: دائرة على خلفية بيضاء بهامش واسع
+        $img = imagecreatetruecolor(300, 300);
+        imagefill($img, 0, 0, imagecolorallocate($img, 255, 255, 255));
+        imagefilledellipse($img, 150, 150, 120, 120, imagecolorallocate($img, 20, 110, 60));
+        ob_start();
+        imagejpeg($img, null, 95);
+        \Illuminate\Support\Facades\Storage::disk('local')->put('logos/haa.jpg', (string) ob_get_clean());
+        $est = $this->owner->establishment;
+        $est->update(['settings' => array_replace_recursive($est->settings ?? [], ['invoice' => ['logo' => 'logos/haa.jpg']])]);
+
+        $this->saveDesign(['catrow_layout' => 'row', 'catrow_shape' => 'circle'])->assertSessionHasNoErrors();
+        $this->assertSame('cover', $this->store->fresh()->designed()['catrow']['fit']);
+        $fill = $est->fresh()->logoFill();
+        $this->assertTrue($fill['square']);
+        $html = $this->get('/s/oil-shop')->assertOk()->getContent();
+        $this->assertStringContainsString('src="'.e($fill['url']).'"', $html);
+        $this->assertMatchesRegularExpression('/class="h-full w-full object-contain transition group-hover:scale-105" data-cr-logo/', $html); // بلا هامش ولا شفافية
+        $this->assertStringNotContainsString('h-1/2 w-1/2', $html);
+
+        $png = imagecreatefromstring($this->get($fill['url'])->assertOk()->assertHeader('Content-Type', 'image/png')->getContent());
+        $this->assertEqualsWithDelta(120, imagesx($png), 4); // الهامش الأبيض مقصوص
+        $this->assertSame(127, (imagecolorat($png, 0, 0) >> 24) & 0x7F); // والخلفية شفافة
+
+        $this->saveDesign(['catrow_fit' => 'contain'])->assertSessionHasNoErrors();
+        $this->assertSame('contain', $this->store->fresh()->designed()['catrow']['fit']);
+        $this->saveDesign(['catrow_fit' => 'stretch'])->assertSessionHasErrors('catrow_fit');
+    }
+
     public function test_design_rejects_unknown_layout_and_bad_colour(): void
     {
         $this->saveDesign(['catrow_layout' => 'carousel', 'catrow_color' => 'red', 'catrow_nav' => 'middle'])->assertSessionHasErrors(['catrow_layout', 'catrow_color', 'catrow_nav']);

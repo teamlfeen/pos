@@ -195,8 +195,9 @@ class LogoBackground
     }
 
     /**
-     * أيقونة التبويب (64×64 شفافة) لشريط تبويبات فاتح أو داكن: الشعار أحادي اللون يُعكس متى كان لونه قريبًا من لون الشريط
-     * (الداكن على الداكن أو الفاتح على الفاتح)، والملوّن يوضع على شريحة بيضاء مستديرة في الوضع الداكن.
+     * أيقونة التبويب (64×64 شفافة) لشريط تبويبات فاتح أو داكن (TAS-2922): الخلفية البيضاء المعتمة تُزال، وتُقص الحواف الفارغة
+     * فيملأ الشعار المربع. الشعار أحادي اللون يُعكس متى كان لونه قريبًا من لون الشريط، والملوّن يبقى كما هو بلا مربع أبيض،
+     * إلا الشعار الداكن الرفيع بلا تعبئة (خطوط على شفاف) فيوضع على شريحة بيضاء مستديرة في الوضع الداكن كي لا يختفي.
      */
     public static function tabIcon(string $bytes, bool $dark): ?string
     {
@@ -204,11 +205,16 @@ class LogoBackground
         if (! $src) {
             return null;
         }
+        if (self::hasWhiteBackground($src) && ($cleared = self::clear($bytes))) {
+            $bytes = $cleared;
+            $src = imagecreatefromstring($bytes);
+        }
         imagepalettetotruecolor($src);
+        $src = self::trim($src);
         $mono = self::isMonochrome($bytes);
-        $chip = $dark && ! $mono;
+        $chip = $dark && ! $mono && self::isDarkInk($src) && self::coverage($src) < 0.5;
         $size = 256; // يُرسم بأربعة أضعاف ثم يُصغَّر إلى 64 فتنعم الحواف
-        $pad = $chip ? 32 : 8;
+        $pad = $chip ? 32 : 4;
         $icon = imagecreatetruecolor($size, $size);
         imagealphablending($icon, false);
         imagesavealpha($icon, true);
@@ -234,6 +240,88 @@ class LogoBackground
         imagepng($out);
 
         return (string) ob_get_clean();
+    }
+
+    /**
+     * الشعار صورةً بديلة تملأ إطارها (TAS-2922، صور الأقسام بلا صورة): بلا خلفية بيضاء وبلا حواف فارغة، وأطول ضلع 512 بكسل.
+     *
+     * @return array{png: string, square: bool}|null square: قريب من المربع (الشارة والدائرة) فيملأ الإطار بلا هامش
+     */
+    public static function fill(string $bytes): ?array
+    {
+        $src = @imagecreatefromstring($bytes);
+        if (! $src) {
+            return null;
+        }
+        if (self::hasWhiteBackground($src) && ($cleared = self::clear($bytes))) {
+            $src = imagecreatefromstring($cleared);
+        }
+        imagepalettetotruecolor($src);
+        $src = self::trim($src);
+        [$w, $h] = [imagesx($src), imagesy($src)];
+        $k = min(1, 512 / max($w, $h));
+        $out = imagecreatetruecolor(max(1, (int) round($w * $k)), max(1, (int) round($h * $k)));
+        imagealphablending($out, false);
+        imagesavealpha($out, true);
+        imagefill($out, 0, 0, imagecolorallocatealpha($out, 0, 0, 0, 127));
+        imagecopyresampled($out, $src, 0, 0, 0, 0, imagesx($out), imagesy($out), $w, $h);
+        ob_start();
+        imagepng($out);
+
+        return ['png' => (string) ob_get_clean(), 'square' => $w / $h > 0.85 && $w / $h < 1.18];
+    }
+
+    /** الزوايا الأربع معتمة وقريبة من الأبيض؟ (شعار JPG أو PNG بخلفية بيضاء لم تُزل) */
+    private static function hasWhiteBackground(\GdImage $img): bool
+    {
+        [$w, $h] = [imagesx($img), imagesy($img)];
+        foreach ([[0, 0], [$w - 1, 0], [0, $h - 1], [$w - 1, $h - 1]] as [$x, $y]) {
+            $c = imagecolorsforindex($img, imagecolorat($img, $x, $y));
+            if ($c['alpha'] > 20 || min($c['red'], $c['green'], $c['blue']) < 230) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** الصورة مقصوصة إلى مستطيل البكسلات الظاهرة (بلا الحواف الشفافة) */
+    public static function trim(\GdImage $img): \GdImage
+    {
+        [$w, $h] = [imagesx($img), imagesy($img)];
+        [$x0, $y0, $x1, $y1] = [$w, $h, -1, -1];
+        for ($y = 0; $y < $h; $y++) {
+            for ($x = 0; $x < $w; $x++) {
+                if (((imagecolorat($img, $x, $y) >> 24) & 0x7F) < 100) {
+                    [$x0, $x1, $y0, $y1] = [min($x0, $x), max($x1, $x), min($y0, $y), max($y1, $y)];
+                }
+            }
+        }
+        if ($x1 < 0 || ($x0 === 0 && $y0 === 0 && $x1 === $w - 1 && $y1 === $h - 1)) {
+            return $img;
+        }
+        $out = imagecreatetruecolor($x1 - $x0 + 1, $y1 - $y0 + 1);
+        imagealphablending($out, false);
+        imagesavealpha($out, true);
+        imagecopy($out, $img, 0, 0, $x0, $y0, $x1 - $x0 + 1, $y1 - $y0 + 1);
+
+        return $out;
+    }
+
+    /** نسبة البكسلات الظاهرة من مساحة الصورة (الشعار المعبّأ كالشارة والدائرة قريب من 0.8، والخطوط الرفيعة أقل من 0.3) */
+    private static function coverage(\GdImage $img): float
+    {
+        [$w, $h] = [imagesx($img), imagesy($img)];
+        $step = max(1, (int) floor(max($w, $h) / 120));
+        $n = $vis = 0;
+        for ($y = 0; $y < $h; $y += $step) {
+            for ($x = 0; $x < $w; $x += $step) {
+                $n++;
+                $vis += ((imagecolorat($img, $x, $y) >> 24) & 0x7F) < 100 ? 1 : 0;
+            }
+        }
+
+        return $n ? $vis / $n : 0;
     }
 
     /** متوسط سطوع البكسلات الظاهرة أقل من النصف؟ (حبر داكن) */

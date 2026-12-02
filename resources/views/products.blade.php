@@ -536,7 +536,7 @@
                 <div class="flex min-w-0 items-center gap-2">
                     <label for="c-image" class="btn btn-ghost cursor-pointer !py-1.5 text-sm">{{ __('اختيار صورة') }}</label>
                     <span class="min-w-0 truncate text-xs text-slate-500" data-cat-file></span>
-                    <input id="c-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only">
+                    <input id="c-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" data-crop="480x480" data-crop-shape="circle" data-crop-clear data-crop-title="{{ __('صورة التصنيف') }}">
                 </div>
                 <p class="text-xs text-slate-500">{{ __('تُصغَّر وتُحفظ بصيغة WebP. تظهر في نقطة البيع والمتجر الإلكتروني وقائمة الطعام.') }}</p>
                 <label class="hidden items-center gap-2 text-sm" data-cat-remove><input type="checkbox" name="remove_image" value="1"> {{ __('حذف الصورة الحالية') }}</label>

@@ -222,4 +222,36 @@ class McpStoreManagementToolsTest extends TestCase
         }
         $this->assertTrue($this->tool($token, 'upload_digital_product', ['product' => $product->public_id, 'content_base64' => base64_encode('x'), 'filename' => 'run.exe'])['error']);
     }
+
+    /** TAS-2922: صورة مستقلة لكل تصنيف، وإعدادات بطاقات التصنيفات من update_store_design دون أن تضيع الصور */
+    public function test_category_image_tool_and_catrow_settings(): void
+    {
+        $token = $this->connect(self::ALL);
+        $store = $this->storeWith($token);
+        $cats = \App\Models\Category::where('establishment_id', $this->owner->establishment_id)->orderBy('id')->take(2)->get();
+        [$a, $b] = [$cats[0]->public_id, $cats[1]->public_id];
+
+        $r = $this->ok($token, 'upload_category_image', ['store' => $store->public_id, 'category' => $a, 'content_base64' => $this->png(), 'filename' => 'c.png']);
+        $this->assertSame('applied', $r['status']);
+        $items = collect($store->fresh()->designed()['catrow']['items'])->keyBy('cat');
+        $this->assertStringStartsWith('store-cats/', $items[$a]['image']);
+        $this->assertTrue($items[$a]['on']);
+        $this->get($r['image_url'])->assertOk()->assertHeader('Content-Type', 'image/webp');
+
+        // الإعدادات تُدمج، والصورة تبقى، والتصنيف الغريب يُتجاهل، والمسار الذي يكتبه المساعد لا يُقبل
+        $this->ok($token, 'update_store_design', ['store' => $store->public_id, 'design' => ['catrow' => ['shape' => 'rounded', 'fit' => 'contain', 'size' => 'lg',
+            'items' => [['cat' => $b, 'on' => false], ['cat' => $a, 'image' => 'logos/other.png'], ['cat' => 'nope']]]]]);
+        $row = $store->fresh()->designed()['catrow'];
+        $this->assertSame(['rounded', 'contain', 'lg', 'row'], [$row['shape'], $row['fit'], $row['size'], $row['layout']]);
+        $this->assertSame([$b, $a], array_column($row['items'], 'cat'));
+        $this->assertFalse($row['items'][0]['on']);
+        $this->assertSame($items[$a]['image'], $row['items'][1]['image']);
+
+        $this->ok($token, 'upload_category_image', ['store' => $store->public_id, 'category' => $a, 'remove' => true]);
+        $this->assertNull(collect($store->fresh()->designed()['catrow']['items'])->keyBy('cat')[$a]['image']);
+        $this->assertTrue($this->tool($token, 'upload_category_image', ['store' => $store->public_id, 'category' => 'nope', 'remove' => true])['error']);
+
+        $tools = collect($this->withHeader('Authorization', 'Bearer '.$token)->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])->json('result.tools'))->keyBy('name');
+        $this->assertSame(['file'], $tools['upload_category_image']['_meta']['openai/fileParams']);
+    }
 }
