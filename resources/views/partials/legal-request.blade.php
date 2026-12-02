@@ -8,7 +8,7 @@
     $lgMask = fn (?string $v) => $v ? substr($v, 0, 2).str_repeat('•', max(strlen($v) - 4, 0)).substr($v, -2) : '—';
     $lgBadges = $lgEst->legalBadges();
     $lgChecklist = [
-        'number' => $lgFree ? __('رقم وثيقة العمل الحر') : __('رقم السجل التجاري (10 أرقام)'),
+        'number' => $lgFree ? __('رقم وثيقة العمل الحر') : __('الرقم الموحد للمنشأة (10 أرقام)'),
         'document' => $lgFree ? __('ملف وثيقة العمل الحر') : __('ملف السجل التجاري'),
         'id_number' => __('رقم هوية المالك أو المفوض'),
         'id_name' => __('الاسم كما في الهوية'),
@@ -36,7 +36,7 @@
     @if ($lgSent)
         <dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div><dt class="text-xs text-slate-500">{{ __('نوع الكيان') }}</dt><dd>{{ __(\App\Models\Establishment::LEGAL_TYPES[$lgEst->legal_type] ?? '—') }}</dd></div>
-            <div class="min-w-0"><dt class="text-xs text-slate-500">{{ $lgFree ? __('وثيقة العمل الحر') : __('السجل التجاري') }}</dt>
+            <div class="min-w-0"><dt class="text-xs text-slate-500">{{ $lgFree ? __('وثيقة العمل الحر') : __('الرقم الموحد') }}</dt>
                 <dd><bdi dir="ltr" class="font-mono">{{ ($lgFree ? $lgEst->freelance_number : $lgEst->cr_number) ?: '—' }}</bdi>
                     @if ($lgEst->legal_doc_path) · <a data-preview class="underline" href="{{ route('legal-request.document') }}" target="_blank" rel="noopener" data-legal-doc>{{ __('عرض الملف') }}</a>@endif</dd></div>
             <div><dt class="text-xs text-slate-500">{{ \App\Support\SaudiId::kind($lgEst->legal_id_number) ?? __('الهوية') }} · {{ __(\App\Services\LegalVerification::ID_ROLES[$lgEst->legal_id_role] ?? 'المالك') }}</dt><dd><bdi dir="ltr" class="font-mono">{{ $lgMask($lgEst->legal_id_number) }}</bdi></dd></div>
@@ -82,9 +82,9 @@
 
             <div class="fd-sec" data-when="legal_type=company">{{ __('السجل التجاري') }}</div>
             <div class="sm:col-span-2">
-                <label class="label" for="lg-cr">{{ __('رقم السجل التجاري') }}</label>
-                <input id="lg-cr" name="cr_number" class="input font-mono" dir="ltr" required inputmode="numeric" maxlength="10" pattern="[0-9٠-٩]{10}" placeholder="1010123456" autocomplete="off">
-                <p class="mt-1 text-xs text-slate-500">{{ __('عشرة أرقام كما في شهادة السجل التجاري أو الرقم الموحد للمنشأة.') }}</p>
+                <label class="label" for="lg-cr">{{ __('الرقم الموحد للمنشأة') }}</label>
+                <input id="lg-cr" name="cr_number" class="input font-mono" dir="ltr" required inputmode="numeric" maxlength="10" pattern="[0-9٠-٩]{10}" placeholder="7012345678" autocomplete="off">
+                <p class="mt-1 text-xs text-slate-500">{{ __('عشرة أرقام تبدأ عادةً بـ7، كما في شهادة السجل التجاري.') }}</p>
             </div>
             <div class="sm:col-span-2">
                 <label class="label" for="lg-cr-file">{{ __('ملف السجل التجاري') }}</label>
@@ -154,7 +154,7 @@
                     const file = [...form.querySelectorAll('input[name=document]')].find((el) => !el.disabled);
                     const rows = [
                         [__('نوع الكيان'), free ? __('عمل حر') : __('مؤسسة أو شركة')],
-                        [free ? __('رقم وثيقة العمل الحر') : __('رقم السجل التجاري'), free ? f.freelance_number.value : f.cr_number.value, true],
+                        [free ? __('رقم وثيقة العمل الحر') : __('الرقم الموحد للمنشأة'), free ? f.freelance_number.value : f.cr_number.value, true],
                         [__('الملف'), file?.files[0]?.name || (file?.required ? '—' : __('الملف الحالي'))],
                         [__('صاحب الهوية'), [...f.id_role].find((r) => r.checked)?.closest('label').textContent.trim() || '—'],
                         [__('رقم الهوية'), digits(f.id_number.value), true],

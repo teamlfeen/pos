@@ -53,7 +53,7 @@
             @php
                 $legalEst = $store->establishment;
                 $legalApproved = (array) $legalEst->legal_approved;
-                $badgeInfo = ['sbc' => [__('موثّق لدى منصة الأعمال'), $legalEst->sbc_url], 'freelance' => [__('وثيقة العمل الحر'), $legalEst->legal_type === 'freelance' ? $legalEst->freelance_number : null], 'cr' => [__('السجل التجاري'), $legalEst->legal_type === 'freelance' ? null : $legalEst->cr_number], 'vat' => [__('الرقم الضريبي'), $legalEst->vat_number]];
+                $badgeInfo = ['sbc' => [__('موثّق لدى منصة الأعمال'), $legalEst->sbc_url], 'freelance' => [__('وثيقة العمل الحر'), $legalEst->legal_type === 'freelance' ? $legalEst->freelance_number : null], 'cr' => [__('الرقم الموحد'), $legalEst->legal_type === 'freelance' ? null : $legalEst->cr_number], 'vat' => [__('الرقم الضريبي'), $legalEst->vat_number]];
             @endphp
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h2 class="text-base font-bold">{{ __('شارات التوثيق') }}</h2>

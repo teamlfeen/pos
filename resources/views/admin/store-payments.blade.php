@@ -44,7 +44,7 @@
                         <p class="text-xs text-slate-500">{{ __('طلب في') }} <bdi>{{ $fmt($s->payments_requested_at) ?? '—' }}</bdi>@if ($s->payments_reviewed_at)<br>{{ __('آخر قرار') }} <bdi>{{ $fmt($s->payments_reviewed_at) }}</bdi>@endif</p>
                     </div>
                     <dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-5">
-                        <div><dt class="text-xs text-slate-500">{{ __('السجل التجاري') }}</dt><dd>@if ($pr['cr'])<bdi dir="ltr" class="font-mono">{{ $pr['cr'] }}</bdi>@else<span class="badge badge-warn">{{ __('غير مسجّل') }}</span>@endif</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('الرقم الموحد') }}</dt><dd>@if ($pr['cr'])<bdi dir="ltr" class="font-mono">{{ $pr['cr'] }}</bdi>@else<span class="badge badge-warn">{{ __('غير مسجّل') }}</span>@endif</dd></div>
                         <div><dt class="text-xs text-slate-500">{{ __('الرقم الضريبي') }}</dt><dd>@if ($pr['vat'])<bdi dir="ltr" class="font-mono">{{ $pr['vat'] }}</bdi>@else<span class="badge badge-warn">{{ __('غير مسجّل') }}</span>@endif</dd></div>
                         <div><dt class="text-xs text-slate-500">{{ __('حساب التسوية') }}</dt><dd>@if ($pr['account']){{ $pr['account']['name'] }}<br><bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $pr['account']['iban'] }}</bdi><br><a href="?tab=accounts" class="badge {{ \App\Models\StorePayoutAccount::STATUSES[$pr['account']['status']][1] }}">{{ __(\App\Models\StorePayoutAccount::STATUSES[$pr['account']['status']][0]) }}</a>@else<span class="badge badge-bad">{{ __('لم يحدده') }}</span>@endif</dd></div>
                         <div><dt class="text-xs text-slate-500">{{ __('المنتجات المعروضة للبيع') }}</dt><dd class="tabular-nums">{{ $pr['products'] }}</dd></div>
@@ -128,7 +128,7 @@
                                 <h2 class="font-bold"><a class="hover:underline" href="{{ route('admin.stores.show', $a->establishment) }}">{{ $a->establishment->name }}</a></h2>
                                 <span class="badge {{ $a->statusBadge() }}">{{ $a->statusLabel() }}</span>
                             </div>
-                            @if ($a->establishment->cr_number)<p class="mt-0.5 text-sm text-slate-500">{{ __('السجل التجاري') }} <bdi dir="ltr" class="font-mono">{{ $a->establishment->cr_number }}</bdi></p>@endif
+                            @if ($a->establishment->cr_number)<p class="mt-0.5 text-sm text-slate-500">{{ __('الرقم الموحد') }} <bdi dir="ltr" class="font-mono">{{ $a->establishment->cr_number }}</bdi></p>@endif
                         </div>
                         <p class="text-xs text-slate-500">{{ __('أُرسل في') }} <bdi>{{ $fmt($a->submitted_at) ?? '—' }}</bdi>@if ($a->reviewed_at)<br>{{ __('آخر قرار') }} <bdi>{{ $fmt($a->reviewed_at) }}</bdi>@endif</p>
                     </div>

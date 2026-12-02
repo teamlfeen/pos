@@ -80,7 +80,7 @@
     @php
         $approvedLegal = (array) $store->legal_approved;
         $claims = \App\Services\LegalVerification::claims($store);
-        $badgeNames = ['sbc' => 'موثّق لدى منصة الأعمال', 'freelance' => 'وثيقة العمل الحر', 'cr' => 'السجل التجاري', 'vat' => 'الرقم الضريبي'];
+        $badgeNames = ['sbc' => 'موثّق لدى منصة الأعمال', 'freelance' => 'وثيقة العمل الحر', 'cr' => 'الرقم الموحد', 'vat' => 'الرقم الضريبي'];
     @endphp
     <section class="card mt-4" id="legal" data-admin-legal="{{ $store->legal_status }}">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -103,7 +103,7 @@
             $lgNo = 'badge border border-dashed border-slate-400 text-slate-600 dark:text-slate-300';
         @endphp
         <div class="mt-4 grid gap-3 rounded-xl border border-slate-200 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800" data-admin-legal-request>
-            <div class="min-w-0"><div class="text-xs text-slate-500">{{ $store->legal_type === 'freelance' ? __('وثيقة العمل الحر') : __('السجل التجاري') }}</div>
+            <div class="min-w-0"><div class="text-xs text-slate-500">{{ $store->legal_type === 'freelance' ? __('وثيقة العمل الحر') : __('الرقم الموحد') }}</div>
                 <div><bdi dir="ltr" class="font-mono">{{ ($store->legal_type === 'freelance' ? $store->freelance_number : $store->cr_number) ?: '—' }}</bdi></div>
                 @if ($store->legal_doc_path)
                     <a data-preview href="{{ route('admin.stores.legal.document', $store) }}" target="_blank" rel="noopener" class="mt-1 inline-block underline" data-admin-legal-doc>{{ __('فتح الملف') }}</a>
@@ -140,7 +140,7 @@
                     @endforeach
                 </div>
             </div>
-            <div><label class="label" for="lg-cr">{{ __('السجل التجاري') }}</label><input id="lg-cr" name="cr_number" value="{{ old('cr_number', $store->cr_number) }}" class="input" dir="ltr" maxlength="10" inputmode="numeric"></div>
+            <div><label class="label" for="lg-cr">{{ __('الرقم الموحد') }}</label><input id="lg-cr" name="cr_number" value="{{ old('cr_number', $store->cr_number) }}" class="input" dir="ltr" maxlength="10" inputmode="numeric"></div>
             <div><label class="label" for="lg-fl">{{ __('رقم وثيقة العمل الحر') }}</label><input id="lg-fl" name="freelance_number" value="{{ old('freelance_number', $store->freelance_number) }}" class="input" dir="ltr" maxlength="20" placeholder="FL-891075461"></div>
             <div><span class="label">{{ __('الرقم الضريبي') }}</span><div class="input flex items-center bg-slate-50 dark:bg-slate-800/50" dir="ltr">{{ $store->vat_number ?: '—' }}</div></div>
             <div><label class="label" for="lg-sbc">{{ __('رابط منصة الأعمال') }}</label>

@@ -37,7 +37,7 @@ class LegalVerification
         $free = $est->legal_type === 'freelance';
         $out = [];
         if ($free ? ! preg_match('/^FL-\d{6,12}$/', (string) $est->freelance_number) : ! preg_match('/^\d{10}$/', (string) $est->cr_number)) {
-            $out['number'] = $free ? __('رقم وثيقة العمل الحر') : __('رقم السجل التجاري (10 أرقام)');
+            $out['number'] = $free ? __('رقم وثيقة العمل الحر') : __('الرقم الموحد للمنشأة (10 أرقام)');
         }
         if (! $est->legal_doc_path || $est->legal_doc_type !== ($est->legal_type ?: 'company')) {
             $out['document'] = $free ? __('ملف وثيقة العمل الحر') : __('ملف السجل التجاري');
@@ -117,7 +117,7 @@ class LegalVerification
         $free = $est->legal_type === 'freelance';
         $admins->isNotEmpty() && rescue(fn () => Notification::send($admins, new PlatformEvent($est, 'طلب توثيق منشأة', [
             'نوع الكيان: '.(Establishment::LEGAL_TYPES[$est->legal_type] ?? $est->legal_type).'.',
-            ($free ? 'وثيقة العمل الحر: '.$est->freelance_number : 'السجل التجاري: '.$est->cr_number).'.',
+            ($free ? 'وثيقة العمل الحر: '.$est->freelance_number : 'الرقم الموحد: '.$est->cr_number).'.',
             'هوية '.(self::ID_ROLES[$est->legal_id_role] ?? 'المالك').': '.$est->legal_id_number.' ('.$est->legal_id_name.').',
             'راجع الوثيقة والهوية ومطابقة الاسم ثم اعتمد الشارات الصحيحة من صفحة المتجر.',
         ])));

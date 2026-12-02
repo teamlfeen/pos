@@ -39,8 +39,8 @@ class LegalRequestController extends Controller
             }],
             'confirm' => ['accepted'],
         ], [
-            'cr_number.digits' => __('رقم السجل التجاري عشرة أرقام.'),
-            'cr_number.required_if' => __('اكتب رقم السجل التجاري.'),
+            'cr_number.digits' => __('الرقم الموحد عشرة أرقام.'),
+            'cr_number.required_if' => __('اكتب الرقم الموحد.'),
             'freelance_number.regex' => __('رقم وثيقة العمل الحر مثل FL-891075461.'),
             'freelance_number.required_if' => __('اكتب رقم وثيقة العمل الحر.'),
             'document.required' => $type === 'freelance' ? __('أرفق ملف وثيقة العمل الحر.') : __('أرفق ملف السجل التجاري.'),

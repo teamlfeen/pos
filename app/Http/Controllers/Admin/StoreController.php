@@ -175,7 +175,7 @@ class StoreController extends Controller
             'badges.required_if' => __('اختر شارة واحدة على الأقل للاعتماد.'),
             'note.required_if' => __('اكتب سبب عدم الاعتماد ليصل إلى التاجر.'),
             'freelance_number.regex' => __('رقم وثيقة العمل الحر مثل FL-891075461.'),
-            'cr_number.digits' => __('رقم السجل التجاري عشرة أرقام.'),
+            'cr_number.digits' => __('الرقم الموحد عشرة أرقام.'),
         ]);
         $verification->decide($store, $data['action'], $data, (int) auth('platform')->id());
 

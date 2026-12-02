@@ -143,7 +143,8 @@ class StoreLegalBadgesTest extends TestCase
         $this->assertSame(['cr' => '1010123456', 'vat' => '300000000000003'], $this->sorted($this->est->fresh()->legal_approved));
         auth('platform')->logout();
 
-        $html = $this->get('/s/legal-shop')->assertSee('data-badge="cr"', false)->assertSee('data-badge="vat"', false)->assertSee('1010123456')->getContent();
+        $html = $this->get('/s/legal-shop')->assertSee('data-badge="cr"', false)->assertSee('data-badge="vat"', false)->assertSee('1010123456')
+            ->assertSee('الرقم الموحد')->assertSee('images/mc-emblem.svg', false)->getContent(); // الرقم الموحد بشعار وزارة التجارة (طلب حسن #114)
         $this->assertSame(1, substr_count($html, '300000000000003'), 'الرقم الضريبي في الشارة فقط، لا يتكرر في سطر الحقوق');
 
         // التاجر يخفي شارة الرقم الضريبي من تبويب التذييل → يعود الرقم إلى سطر الحقوق

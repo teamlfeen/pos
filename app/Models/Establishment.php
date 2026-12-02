@@ -269,7 +269,7 @@ class Establishment extends Model
     }
 
     /**
-     * شارات التوثيق المعتمدة من المنصة (TAS-2787) بالترتيب: منصة الأعمال، ثم وثيقة العمل الحر أو السجل التجاري، ثم الرقم الضريبي.
+     * شارات التوثيق المعتمدة من المنصة (TAS-2787) بالترتيب: منصة الأعمال، ثم وثيقة العمل الحر أو الرقم الموحد (السجل التجاري بشعار وزارة التجارة)، ثم الرقم الضريبي.
      * من اللقطة المعتمدة فقط، فما لم يُعتمد أو تغيّر بعد الاعتماد لا يظهر. [{key, label, number, link}]
      */
     public function legalBadges(): array
@@ -283,7 +283,7 @@ class Establishment extends Model
             $out[] = ['key' => 'freelance', 'label' => __('وثيقة العمل الحر'), 'number' => $a['freelance'], 'link' => null];
         }
         if (! empty($a['cr'])) {
-            $out[] = ['key' => 'cr', 'label' => __('السجل التجاري'), 'number' => $a['cr'], 'link' => null];
+            $out[] = ['key' => 'cr', 'label' => __('الرقم الموحد'), 'number' => $a['cr'], 'link' => null];
         }
         if (! empty($a['vat'])) {
             $out[] = ['key' => 'vat', 'label' => __('الرقم الضريبي'), 'number' => $a['vat'], 'link' => null];

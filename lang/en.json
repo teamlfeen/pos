@@ -12556,5 +12556,12 @@
     "ويُحصَّل التأمين :amount كاملًا.": "and the full security deposit of :amount is collected.",
     "لا تأمين على هذا العقد.": "No security deposit on this contract.",
     "أسبوع واحد": "1 week",
-    "شهر واحد": "1 month"
+    "شهر واحد": "1 month",
+    "الرقم الموحد": "Unified number",
+    "الرقم الموحد للمنشأة": "Business unified number",
+    "الرقم الموحد للمنشأة (10 أرقام)": "Business unified number (10 digits)",
+    "عشرة أرقام تبدأ عادةً بـ7، كما في شهادة السجل التجاري.": "Ten digits, usually starting with 7, as on the commercial registration certificate.",
+    "الرقم الموحد عشرة أرقام.": "The unified number is ten digits.",
+    "اكتب الرقم الموحد.": "Enter the unified number.",
+    "وزارة التجارة": "Ministry of Commerce"
 }

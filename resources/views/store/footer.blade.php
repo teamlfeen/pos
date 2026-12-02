@@ -87,6 +87,9 @@
                         <li><{{ $tag }} @if ($b['link']) href="{{ $b['link'] }}" target="_blank" rel="noopener noreferrer" title="{{ __('التحقق من التوثيق في منصة الأعمال') }}" @endif @class(['inline-flex items-center gap-2.5 rounded-xl border border-slate-200 px-3 py-2 text-start dark:border-slate-700', 'transition hover:border-slate-400 dark:hover:border-slate-500' => $b['link']]) data-badge="{{ $b['key'] }}">
                             @if ($b['key'] === 'sbc')
                                 <svg class="h-7 w-7 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.8 8 10 4.6-1.2 8-5 8-10v-6l-8-3z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+                            @elseif ($b['key'] === 'cr')
+                                {{-- الرقم الموحد: شعار وزارة التجارة (طلب حسن #114) --}}
+                                <img src="{{ asset('images/mc-emblem.svg') }}" alt="{{ __('وزارة التجارة') }}" title="{{ __('وزارة التجارة') }}" class="h-8 w-8 shrink-0" width="32" height="32" loading="lazy">
                             @elseif ($b['key'] === 'vat')
                                 <svg class="h-7 w-7 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="m9.5 14.5 5-5"/><circle cx="9.75" cy="9.75" r=".9"/><circle cx="14.25" cy="14.25" r=".9"/></svg>
                             @else
