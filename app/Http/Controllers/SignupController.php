@@ -264,7 +264,9 @@ class SignupController extends Controller
         $data = $request->validate(['description' => ['required', 'string', 'min:3', 'max:500']], [], ['description' => __('وصف النشاط')]);
         $req->forceFill(['description' => $data['description']])->save();
 
-        return response()->json(Signup::suggest($data['description']));
+        $s = Signup::suggest($data['description']);
+
+        return response()->json($s + ['html' => view('platform.signup.advice', ['s' => $s])->render()]);
     }
 
     public function complete(Request $request, StoreProvisioner $provisioner): RedirectResponse

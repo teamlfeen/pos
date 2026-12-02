@@ -5,11 +5,14 @@ namespace App\Platform;
 use App\Mail\SignupVerify;
 use App\Models\Activity;
 use App\Models\Branch;
+use App\Models\Category;
+use App\Models\DiningTable;
+use App\Models\Establishment;
+use App\Models\ModifierGroup;
 use App\Models\Plan;
 use App\Models\SignupRequest;
 use App\Models\Subscription;
 use App\Models\User;
-use App\Support\ActivityCatalog;
 use App\Support\Sms;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -231,58 +234,10 @@ class Signup
         return $req;
     }
 
-    /**
-     * الإعداد بالذكاء الاصطناعي: من وصف المالك لنشاطه يقترح الفئة والنشاط ونوع الفرع (سحابي أو محل).
-     * المطابقة على أسماء الأنشطة وتصنيفاتها ومرادفات شائعة، وأفضل ثلاثة أنشطة مرتبة.
-     */
+    /** الإعداد بالذكاء الاصطناعي: خطة الإعداد من وصف المالك (SetupAdvisor) */
     public static function suggest(string $text): array
     {
-        $t = ' '.self::normalize($text).' ';
-        $scores = [];
-        foreach (ActivityCatalog::SECTORS as $sector) {
-            foreach ($sector['kinds'] as $kind => $def) {
-                $score = 0;
-                $label = self::normalize(preg_replace('/[()]/u', ' ', $def[0]));
-                if (str_contains($t, $label)) {
-                    $score += 6;
-                }
-                foreach (preg_split('/\s+/u', $label) as $w) {
-                    $w = preg_replace('/^(ال|و)/u', '', $w);
-                    if (mb_strlen($w) >= 3 && str_contains($t, $w)) {
-                        $score += 2;
-                    }
-                }
-                foreach ($def[1] ?? [] as $cat) {
-                    foreach (preg_split('/\s+/u', self::normalize($cat)) as $w) {
-                        $w = preg_replace('/^(ال|و)/u', '', $w);
-                        if (mb_strlen($w) >= 4 && str_contains($t, $w)) {
-                            $score += 1;
-                        }
-                    }
-                }
-                foreach (self::SYNONYMS[$kind] ?? [] as $syn) {
-                    if (str_contains($t, self::normalize($syn))) {
-                        $score += 5;
-                    }
-                }
-                if ($score > 0) {
-                    $scores[$kind] = $score;
-                }
-            }
-        }
-        arsort($scores);
-        $kinds = array_slice(array_keys($scores), 0, 3);
-        $food = preg_match('/مطعم|مقهي|كافيه|كوفي|وجبات|اكل|طعام|restaurant|cafe|coffee|food/u', $t);
-        $mode = $kinds ? ActivityCatalog::modeOf($kinds[0]) : ($food ? 'restaurant' : 'retail');
-        $cloud = (bool) preg_match('/(بدون|بلا|ما عندي|ليس لدي|لا يوجد) (محل|فرع|مقر)|اونلاين|أونلاين|الكتروني فقط|متجر الكتروني|سحابي|من البيت|من المنزل|online|e-?commerce/u', $t);
-
-        return [
-            'mode' => $mode,
-            'kind' => $kinds[0] ?? Activity::defaultKind($mode),
-            'kinds' => array_map(fn ($k) => ['kind' => $k, 'mode' => ActivityCatalog::modeOf($k), 'label' => __(Activity::kindLabel($k))], $kinds),
-            'site' => $cloud ? 'cloud' : 'store',
-            'matched' => $kinds !== [],
-        ];
+        return SetupAdvisor::analyze($text);
     }
 
     /** الخطوة الأخيرة: ينشئ المتجر والمالك بالبيانات الموثقة ويُغلق الطلب */
@@ -304,12 +259,74 @@ class Signup
             if (($setup['site_type'] ?? 'store') === 'cloud') {
                 Branch::query()->where('establishment_id', $owner->establishment_id)->update(['site_type' => 'cloud']);
             }
+            if ($req->setup_method === 'ai' && filled($req->description)) {
+                self::applyAdvice($owner->establishment, SetupAdvisor::analyze($req->description), $setup, $req);
+            }
             $owner->forceFill(['email_verified_at' => $req->email_verified_at])->save();
             $req->forceFill(['user_id' => $owner->id, 'completed_at' => now(), 'plan' => $plan->code, 'cycle' => $setup['cycle'], 'business_mode' => $setup['business_mode']])->save();
             app(Reminders::class)->newStore($owner->establishment, $owner, $plan->name.' — '.Subscription::CYCLES[$setup['cycle']].' ('.number_format($plan->price($setup['cycle']), 2).' ريال) · '.Activity::MODES[$setup['business_mode']].' › '.$owner->establishment->activities()->value('name'));
 
             return $owner;
         });
+    }
+
+    /**
+     * يطبّق خطة المستشار على المتجر الجديد: الإضافات، والتصنيفات من منتجات الوصف بدل تصنيفات القالب، ومجموعات
+     * الخيارات (للمطاعم)، وبلا طاولات للمطبخ السحابي، ثم يحفظ موجزًا جاهزًا للمساعد الذكي ليكمل الأصناف.
+     */
+    private static function applyAdvice(Establishment $est, array $advice, array $setup, SignupRequest $req): void
+    {
+        $food = $setup['business_mode'] === 'restaurant';
+        if ($est->addons !== null && $advice['addons']) {
+            $est->addons = array_values(array_unique([...$est->addons, ...$advice['addons']]));
+        }
+        if ($food && ($setup['site_type'] ?? 'store') === 'cloud') {
+            DiningTable::query()->where('establishment_id', $est->id)->delete();
+        }
+        if ($advice['categories']) {
+            Category::query()->where('establishment_id', $est->id)->delete();
+            foreach ($advice['categories'] as $i => $c) {
+                Category::create(['establishment_id' => $est->id, 'name' => $c['name'], 'name_en' => $c['name_en'], 'sort' => $i + 1]);
+            }
+        }
+        if ($food) {
+            foreach ($advice['options'] as $i => $o) {
+                $group = ModifierGroup::create(['establishment_id' => $est->id, 'name' => $o['name'], 'name_en' => $o['name_en'], 'min_select' => 1, 'max_select' => 1, 'sort' => $i + 1]);
+                foreach ($o['options'] as $j => $v) {
+                    $group->options()->create(['name' => $v['name'], 'name_en' => $v['name_en'], 'price' => 0, 'is_default' => $j === 0, 'sort' => $j + 1]);
+                }
+            }
+        }
+        $settings = (array) $est->settings;
+        $settings['onboarding']['brief'] = self::brief($est, $advice, $req->description, $food);
+        $est->settings = $settings;
+        $est->save();
+    }
+
+    /** نص جاهز يلصقه المالك في مساعده الذكي (Claude أو ChatGPT) بعد ربطه، فيكمل الإعداد من الوصف نفسه */
+    private static function brief(Establishment $est, array $advice, string $description, bool $food): string
+    {
+        $en = app()->getLocale() === 'en';
+        $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->get()->map(fn ($c) => $en ? ($c->name_en ?: $c->name) : $c->name)->implode($en ? ', ' : '، ');
+        $lines = [
+            __('متجري في نظام الكاشير: «:store». نشاطي: «:desc».', ['store' => $est->name, 'desc' => trim($description)]),
+            __('المجهّز الآن: :plan.', ['plan' => implode($en ? '; ' : '، ', array_column(array_filter($advice['plan'], fn ($p) => ($p['key'] ?? null) !== 'categories'), 'title'))]),
+            __('أكمل الإعداد معي عبر أدوات المتجر، واعرض عليّ كل خطوة قبل الحفظ:'),
+            '1. '.__('اقترح 10 أصناف أولى مناسبة لوصفي في التصنيفات (:cats)، بأسماء عربية وإنجليزية وأسعار واقعية للسوق السعودي ووصف قصير لكل صنف.', ['cats' => $cats]),
+        ];
+        $n = 2;
+        if ($food && $advice['options']) {
+            $lines[] = $n++.'. '.__('اربط خيار «:name» بالأصناف التي تناسبه، وفرق السعر إن وُجد.', ['name' => implode($en ? '», «' : '» و«', array_map(fn ($o) => $en ? $o['name_en'] : $o['name'], $advice['options']))]);
+        }
+        if (in_array('deposits', $advice['addons'], true)) {
+            $lines[] = $n++.'. '.__('اقترح نسبة العربون ومدة التجهيز المناسبة للطلب المسبق.');
+        }
+        if (in_array('online_store', $advice['addons'], true)) {
+            $lines[] = $n++.'. '.__('جهّز المتجر الإلكتروني: الصفحة الرئيسية والأقسام وطرق الاستلام والتوصيل، بنصوص قصيرة احترافية.');
+        }
+        $lines[] = $n.'. '.__('في النهاية لخّص ما أُنجز وما بقي عليّ.');
+
+        return implode("\n", $lines);
     }
 
     /** الأرقام الهندية إلى لاتينية */
@@ -322,48 +339,4 @@ class Signup
     {
         return hash_hmac('sha256', $value, (string) config('app.key'));
     }
-
-    /** توحيد الهمزات والتاء المربوطة والياء والتشكيل للمطابقة */
-    private static function normalize(string $s): string
-    {
-        $s = mb_strtolower($s);
-        $s = preg_replace('/[\x{064B}-\x{0652}\x{0640}]/u', '', $s);
-        $s = strtr($s, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ؤ' => 'و', 'ئ' => 'ي']);
-
-        return preg_replace('/\s+/u', ' ', $s);
-    }
-
-    /** مرادفات شائعة يكتبها المالك ولا تطابق اسم النشاط حرفيًا */
-    private const SYNONYMS = [
-        'cafe' => ['كوفي', 'كافيه', 'قهوة مختصة', 'coffee', 'cafe'],
-        'restaurant' => ['مطعم', 'restaurant'],
-        'fast_food' => ['برجر', 'برغر', 'burger', 'بروستد'],
-        'grill' => ['مشاوي', 'مندي', 'مظبي'],
-        'bakery' => ['مخبوزات', 'فطائر', 'bakery'],
-        'sweets' => ['كيك', 'حلا', 'شوكولاتة'],
-        'juice' => ['عصير'],
-        'supermarket' => ['سوبرماركت', 'هايبر'],
-        'grocery' => ['بقاله', 'دكان'],
-        'mobiles' => ['جوال', 'موبايل', 'phones', 'mobile'],
-        'electronics' => ['electronics'],
-        'clothing' => ['ملابس', 'أزياء', 'fashion', 'clothes'],
-        'abayas' => ['عباية', 'عبايات'],
-        'menswear' => ['ثياب رجالية', 'شماغ', 'أشمغة'],
-        'tailoring' => ['خياط', 'تفصيل', 'ثياب', 'tailor'],
-        'perfumes' => ['عطر', 'عطور', 'perfume'],
-        'oud' => ['بخور', 'دهن عود'],
-        'pharmacy' => ['صيدليه', 'ادوية', 'pharmacy'],
-        'barber' => ['حلاق', 'barber'],
-        'salon' => ['مشغل نسائي', 'كوافير', 'salon'],
-        'flowers' => ['ورد', 'زهور', 'flowers'],
-        'jewelry' => ['ذهب', 'مجوهرات', 'jewelry'],
-        'auto_parts' => ['قطع غيار', 'spare parts'],
-        'laundry' => ['غسيل ملابس', 'مغسلة', 'laundry'],
-        'stationery' => ['قرطاسية', 'مكتبة'],
-        'furniture' => ['اثاث', 'furniture'],
-        'pets' => ['قطط', 'حيوانات', 'pets'],
-        'toys_gifts' => ['العاب', 'هدايا', 'toys', 'gifts'],
-        'equipment_rental' => ['تأجير معدات', 'rental'],
-        'building' => ['مواد بناء'],
-    ];
 }

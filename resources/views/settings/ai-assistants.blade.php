@@ -13,6 +13,23 @@
 <x-layouts.app :title="__('المساعدات الذكية')">
     <x-slot:subtitle>{{ __('اربط Claude أو ChatGPT بمنشأتك ليصمم متجرك ويسجل منتجاتك ويرتبها ويقرأ ملخص مبيعاتك، بالصلاحيات التي تختارها، مع مراجعة كل تعديل قبل نشره.') }}</x-slot:subtitle>
 
+    {{-- موجز البداية من وصف التسجيل (#14): يلصقه المالك في مساعده بعد ربطه فيكمل الأصناف والمتجر من الوصف نفسه --}}
+    @php $brief = $isOwner ? (auth()->user()->establishment->settings['onboarding']['brief'] ?? null) : null; @endphp
+    @if (filled($brief))
+        <section class="{{ $box }} mb-6" aria-labelledby="mcp-brief" data-ai-brief>
+            <h2 id="mcp-brief" class="text-lg font-bold">{{ __('ابدأ مع مساعدك') }}</h2>
+            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ __('بعد ربط المساعد، انسخ هذا النص وألصقه في محادثة جديدة معه. كتبناه من وصفك لنشاطك، فيكمل الأصناف والمتجر ويعرض عليك كل خطوة قبل الحفظ.') }}</p>
+            <pre class="mt-3 max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 font-sans text-sm leading-6 dark:bg-slate-900" data-brief-text>{{ $brief }}</pre>
+            <button type="button" class="btn btn-primary mt-3" data-copy-brief data-done="{{ __('نُسخ') }}">{{ __('نسخ النص') }}</button>
+        </section>
+        <script>
+            document.querySelector('[data-copy-brief]').addEventListener('click', async (e) => {
+                const b = e.currentTarget, label = b.textContent;
+                try { await navigator.clipboard.writeText(document.querySelector('[data-brief-text]').textContent); b.textContent = b.dataset.done; setTimeout(() => { b.textContent = label; }, 1500); } catch { window.getSelection().selectAllChildren(document.querySelector('[data-brief-text]')); }
+            });
+        </script>
+    @endif
+
     {{-- الإيقاف الفوري (TAS-2967): يوقف كل المساعدات دون إلغاء روابطها --}}
     <section @class(['mb-6 flex flex-wrap items-center gap-3 rounded-xl border p-4', 'border-rose-300 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/40' => $paused, 'border-slate-200 dark:border-slate-800' => ! $paused]) data-mcp-kill>
         <span @class(['grid size-10 shrink-0 place-items-center rounded-full', 'bg-rose-600 text-white' => $paused, 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200' => ! $paused])>

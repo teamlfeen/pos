@@ -192,13 +192,52 @@ class SignupFlowTest extends TestCase
         $this->postJson(route('signup.suggest'), ['description' => 'شيء غير معروف'])->assertJson(['matched' => false, 'kinds' => []]);
         // الوصف محفوظ، فالاستئناف يعيد الاقتراح
         $this->postJson(route('signup.suggest'), ['description' => 'أبيع عطور أونلاين بدون محل']);
-        $this->get(route('signup.setup'))->assertSee('value="cloud" class="mt-1" checked', false)->assertSee('data-pick-kind="perfumes"', false);
+        $this->get(route('signup.setup'))->assertSee('value="cloud" class="mt-1" checked', false)->assertSee('ما سنجهّزه لمتجرك')->assertSee('متجر سحابي بلا محل');
 
         $this->post(route('signup.complete'), ['business_mode' => 'retail', 'business_kind' => 'perfumes', 'site_type' => 'cloud', 'plan' => Plan::SINGLE, 'cycle' => 'monthly'])
             ->assertRedirect(route('ai-assistants.index'));
         $est = User::where('email', 'saad@tailor.test')->firstOrFail()->establishment;
         $this->assertTrue($est->branches()->first()->isCloud());
         $this->assertSame('perfumes', $est->business_kind);
+    }
+
+    /** #14 (حسن 03/12): الوصف يُفهم بكلماته الكاملة، والخطة تُعرض بأسبابها وتُطبَّق على المتجر، والمساعد يستلم موجزًا جاهزًا */
+    public function test_ai_setup_reads_a_home_sweets_description_and_applies_the_plan(): void
+    {
+        $text = 'أبيع حلا كوكيز أبيع حسب الطلب ساخن او مفرزن من بيتي';
+        $this->signupStore(self::DETAILS + ['password' => 'Secret123', 'password_confirmation' => 'Secret123', 'method' => 'ai', 'until' => 'setup'])->assertOk();
+
+        $res = $this->postJson(route('signup.suggest'), ['description' => $text])->assertOk()
+            ->assertJson(['mode' => 'restaurant', 'kind' => 'sweets', 'site' => 'cloud', 'matched' => true, 'addons' => ['deposits', 'online_store']])
+            ->assertJsonPath('kinds.0.kind', 'sweets')->assertJsonCount(1, 'kinds')
+            ->assertJsonPath('categories.0.name', 'الكوكيز')
+            ->assertJsonPath('options.0.name', 'طريقة التقديم')->assertJsonPath('options.0.options.1.name', 'مفرزن');
+        // «أبيع» لا تطابق «بيع بالجملة»، و«من بيتي» مشروع منزلي
+        $this->assertStringNotContainsString('wholesale', $res->getContent());
+        $this->assertStringContainsString('من وصفك: «بيتي»', $res->json('html'));
+        $this->assertStringContainsString('من وصفك: «حسب الطلب»', $res->json('html'));
+        $this->get(route('signup.setup'))->assertSee('الطلب المسبق بعربون')->assertSee('ساخن · مفرزن');
+
+        $this->post(route('signup.complete'), ['business_mode' => 'restaurant', 'business_kind' => 'sweets', 'site_type' => 'cloud', 'plan' => Plan::SINGLE, 'cycle' => 'monthly'])
+            ->assertRedirect(route('ai-assistants.index'));
+        $est = User::where('email', 'saad@tailor.test')->firstOrFail()->establishment;
+        $this->assertContains('deposits', $est->addons);
+        $this->assertContains('online_store', $est->addons);
+        $this->assertSame(0, \App\Models\DiningTable::where('establishment_id', $est->id)->count());
+        $this->assertSame(['الكوكيز'], \App\Models\Category::where('establishment_id', $est->id)->pluck('name')->all());
+        $group = \App\Models\ModifierGroup::where('establishment_id', $est->id)->where('name', 'طريقة التقديم')->firstOrFail();
+        $this->assertSame(['ساخن', 'مفرزن'], $group->options()->orderBy('sort')->pluck('name')->all());
+        $this->assertStringContainsString('أكمل الإعداد معي', $est->settings['onboarding']['brief']);
+        $this->get(route('ai-assistants.index'))->assertOk()->assertSee('ابدأ مع مساعدك')->assertSee('الكوكيز')->assertSee('data-copy-brief', false);
+    }
+
+    public function test_manual_setup_keeps_the_activity_template(): void
+    {
+        $this->signupStore(self::DETAILS + ['password' => 'Secret123', 'password_confirmation' => 'Secret123', 'method' => 'manual', 'until' => 'setup'])->assertOk();
+        $this->post(route('signup.complete'), ['business_mode' => 'restaurant', 'business_kind' => 'sweets', 'site_type' => 'store', 'plan' => Plan::SINGLE, 'cycle' => 'monthly']);
+        $est = User::where('email', 'saad@tailor.test')->firstOrFail()->establishment;
+        $this->assertSame(10, \App\Models\DiningTable::where('establishment_id', $est->id)->count());
+        $this->assertNull($est->settings['onboarding']['brief'] ?? null);
     }
 
     public function test_english_flow_keeps_its_language(): void

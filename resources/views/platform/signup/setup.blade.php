@@ -18,15 +18,9 @@
                 <textarea id="description" name="description" rows="3" maxlength="500" class="input" placeholder="{{ __('مثال: محل خياطة ثياب رجالية في الرياض، وأبيع أقمشة أيضًا') }}">{{ old('description', $req->description) }}</textarea>
                 <div class="mt-3 flex flex-wrap items-center gap-3">
                     <button type="button" class="btn btn-primary" data-ai-suggest data-url="{{ route('signup.suggest') }}">{{ __('اقترح الإعداد') }}</button>
-                    <p class="text-sm text-slate-500" data-ai-result aria-live="polite">
-                        @if ($suggestion){{ $suggestion['matched'] ? __('اقترحنا الإعداد من وصفك، فراجعه.') : __('لم نتعرف على النشاط من الوصف، فاختره من القائمة.') }}@endif
-                    </p>
+                    <p class="text-sm text-slate-500" data-ai-status aria-live="polite"></p>
                 </div>
-                <div class="mt-3 flex flex-wrap gap-2" data-ai-kinds>
-                    @foreach ($suggestion['kinds'] ?? [] as $k)
-                        <button type="button" class="badge cursor-pointer" data-pick-kind="{{ $k['kind'] }}" data-pick-mode="{{ $k['mode'] }}">{{ $k['label'] }}</button>
-                    @endforeach
-                </div>
+                <div class="mt-4 border-t border-slate-200 pt-4 empty:hidden dark:border-slate-700" data-ai-result aria-live="polite">@if ($suggestion)@include('platform.signup.advice', ['s' => $suggestion])@endif</div>
             </div>
         @endif
 
@@ -114,29 +108,27 @@
     @if ($ai)
     <script>
         (() => {
-            const form = document.querySelector('[data-signup-setup]'), btn = form.querySelector('[data-ai-suggest]'), out = form.querySelector('[data-ai-result]'), chips = form.querySelector('[data-ai-kinds]');
-            const t = {{ \Illuminate\Support\Js::from(['wait' => __('نحلل الوصف…'), 'ok' => __('اقترحنا الإعداد من وصفك، فراجعه.'), 'none' => __('لم نتعرف على النشاط من الوصف، فاختره من القائمة.'), 'fail' => __('تعذر الاقتراح — اختر الإعداد يدويًا.')]) }};
-            const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+            const form = document.querySelector('[data-signup-setup]'), btn = form.querySelector('[data-ai-suggest]'), out = form.querySelector('[data-ai-result]'), status = form.querySelector('[data-ai-status]');
+            const t = {{ \Illuminate\Support\Js::from(['wait' => __('نحلل الوصف…'), 'fail' => __('تعذر الاقتراح — اختر الإعداد يدويًا.')]) }};
             const pick = (mode, kind) => {
                 const radio = form.querySelector(`[name="business_mode"][value="${mode}"]`);
                 if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); }
                 const sel = form.querySelector('[data-business-kind]');
                 if (sel && kind) { sel.value = kind; sel.dispatchEvent(new Event('change', { bubbles: true })); }
             };
-            chips.addEventListener('click', (e) => { const b = e.target.closest('[data-pick-kind]'); if (b) pick(b.dataset.pickMode, b.dataset.pickKind); });
+            out.addEventListener('click', (e) => { const b = e.target.closest('[data-pick-kind]'); if (b) pick(b.dataset.pickMode, b.dataset.pickKind); });
             btn.addEventListener('click', async () => {
                 const text = form.querySelector('[name="description"]').value.trim();
                 if (text.length < 3) { form.querySelector('[name="description"]').focus(); return; }
-                btn.disabled = true; out.textContent = t.wait;
+                btn.disabled = true; status.textContent = t.wait;
                 try {
                     const res = await fetch(btn.dataset.url, { method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': form.querySelector('[name=_token]').value }, body: JSON.stringify({ description: text }) });
                     if (!res.ok) throw new Error();
                     const s = await res.json();
                     pick(s.mode, s.kind);
                     const site = form.querySelector(`[name="site_type"][value="${s.site}"]`); if (site) site.checked = true;
-                    chips.innerHTML = s.kinds.map((k) => `<button type="button" class="badge cursor-pointer" data-pick-kind="${esc(k.kind)}" data-pick-mode="${esc(k.mode)}">${esc(k.label)}</button>`).join('');
-                    out.textContent = s.matched ? t.ok : t.none;
-                } catch { out.textContent = t.fail; }
+                    out.innerHTML = s.html; status.textContent = '';
+                } catch { status.textContent = t.fail; }
                 btn.disabled = false;
             });
         })();
