@@ -284,7 +284,7 @@ class RestaurantOrders
     private function delivery(RestaurantOrder $order, array $data, string $service = 'delivery'): ?array
     {
         $in = array_key_exists('delivery', $data) ? (array) $data['delivery'] : ($order->delivery ?? []);
-        $keys = $service === 'pickup' ? ['name', 'phone', 'time'] : ['name', 'phone', 'address'];
+        $keys = $service === 'pickup' ? ['name', 'phone', 'time', 'car', 'spot'] : ['name', 'phone', 'address', 'map']; // car وspot للاستلام من السيارة، وmap موقع الزبون من المنيو
         $d = array_map(fn ($k) => is_string($in[$k] ?? null) ? (trim($in[$k]) ?: null) : null, array_combine($keys, $keys));
         $party = $order->party_id ? Party::query()->with('deliveryAddresses')->find($order->party_id) : null;
         if ($party) {
@@ -396,11 +396,11 @@ class RestaurantOrders
         $route = Product::query()->whereIn('products.id', array_unique(array_column($lines, 'pid')))
             ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
             ->leftJoin('kitchen_stations', fn ($j) => $j->on('kitchen_stations.id', '=', 'categories.kitchen_station_id')->where('kitchen_stations.is_active', true))
-            ->get(['products.id', 'categories.skip_kitchen', 'kitchen_stations.id as station_id', 'kitchen_stations.sort as station_sort'])->keyBy('id');
+            ->get(['products.id', 'products.sku', 'categories.skip_kitchen', 'kitchen_stations.id as station_id', 'kitchen_stations.sort as station_sort'])->keyBy('id');
         $groups = [];
         foreach ($lines as $l) {
             $r = $route[$l['pid']] ?? null;
-            if ($r?->skip_kitchen) {
+            if ($r?->skip_kitchen || $r?->sku === 'DELIVERY') { // رسوم التوصيل ليست صنفًا يُحضَّر
                 continue;
             }
             $sid = $r?->station_id ? (int) $r->station_id : 0;

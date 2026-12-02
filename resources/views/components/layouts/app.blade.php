@@ -87,6 +87,7 @@
             ['zatca.index', 'الفوترة الإلكترونية', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5zM9 9h6M9 13h6', $u->can('settings')],
         ],
         'المبيعات' => [
+            ['menu-settings.index', 'المنيو الإلكتروني', 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h3', $u->can('settings')],
             ['restaurant.tables.index', 'الطاولات', 'M4 10h16M6 10v10M18 10v10M8 6h8', $food && $u->can('settings')],
             ['restaurant.stations.index', 'أقسام المطبخ', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h16v7H4z', $food && $u->can('settings')],
             ['restaurant.modifiers.index', 'إضافات الأصناف', 'M12 5v14M5 12h14M4 4h4M16 20h4', $food && $u->can('settings')],
@@ -108,6 +109,7 @@
         'المبيعات' => [
             ['pos', 'نقطة البيع', 'M3 3h18v4H3zM5 7v13h14V7M9 11h6', $u->can('sell')],
             ['kitchen.index', 'شاشة المطبخ', 'M7 3v8a2 2 0 002 2v8M5 3v5a2 2 0 002 2M9 3v5a2 2 0 01-2 2M17 21V3c-2 0-4 2-4 6v5h4', $food && $u->can('kitchen')],
+            ['menu-settings.index', 'المنيو الإلكتروني', 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h3', $food && $u->can('settings')],
             ['invoices.index', 'الفواتير والمرتجعات', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5z', $u->can('sell') || $u->can('reports')],
             ['quotations.index', 'عروض الأسعار والطلبات', 'M9 5h6M9 3h6v4H9zM6 5H5v16h14V5h-1M8 12h8M8 16h5', $u->can('quote')],
             ['deposits.index', 'العربون والدفعات المقدمة', 'M12 8c-2 0-3 .9-3 2s1 2 3 2 3 .9 3 2-1 2-3 2m0-8V6m0 10v2M3 6h18v12H3z', $u->can('sell') || $u->can('manage-cash')],

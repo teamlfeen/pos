@@ -278,6 +278,8 @@ Route::prefix('t/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(Ta
 
 // قائمة الفرع العامة (بلا طاولة، للعرض): للسفري ووسائل التواصل
 Route::get('/m/{token}', [TableMenuController::class, 'branch'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu');
+Route::post('/m/{token}/order', [TableMenuController::class, 'branchOrder'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:6,1,menu-order')->name('branch.menu.order');
+Route::get('/m/{token}/status', [TableMenuController::class, 'branchStatus'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.status');
 Route::get('/m/{token}/logo.png', [TableMenuController::class, 'logo'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.logo');
 
 // المتجر الإلكتروني العام (بدون دخول)
@@ -970,6 +972,11 @@ Route::middleware('auth')->group(function () {
             Route::post('/qr-mode', 'qrMode')->name('qr-mode');
             Route::post('/menu-qr', 'renewMenuQr')->name('menu-qr.renew');
             Route::post('/pay-rules', 'payRules')->name('pay-rules');
+        });
+        // المنيو الإلكتروني: رابط قائمة كل فرع ورمزها، وطرق الطلب منها بشروطها
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\MenuSettingsController::class)->prefix('menu')->name('menu-settings.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::put('/{branch}', 'update')->wherePublicId('branch')->name('update');
         });
         // أقسام المطبخ: تذكرة وشاشة لكل قسم حسب تصنيف القائمة
         Route::middleware('can:settings')->controller(KitchenStationController::class)->prefix('kitchen-stations')->name('restaurant.stations.')->group(function () {

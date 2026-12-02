@@ -113,25 +113,7 @@ class TableRequests
         if (TableRequest::query()->where(['dining_table_id' => $table->id, 'kind' => 'order', 'status' => 'pending'])->count() >= self::MAX_PENDING) {
             throw ValidationException::withMessages(['items' => __('لديك طلبات بانتظار التأكيد. انتظر قليلًا أو اطلب النادل.')]);
         }
-        $products = Product::with('branchPrices', 'taxRate', 'modifierGroups')->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])
-            ->whereIn('id', array_column($data['items'], 'product_id'))->get()->keyBy('id');
-        $out = SoldOutItem::ids($branch->id);
-        $items = [];
-        $total = 0.0;
-        foreach ($data['items'] as $l) {
-            $p = $products[(int) $l['product_id']] ?? throw ValidationException::withMessages(['items' => __('صنف لم يعد في القائمة. حدّث الصفحة.')]);
-            if (in_array($p->id, $out, true)) {
-                throw ValidationException::withMessages(['items' => __('«:name» نفد اليوم. احذفه من السلة.', ['name' => $p->name])]);
-            }
-            $mods = Modifiers::resolve($p, (array) ($l['modifiers'] ?? []));
-            $qty = (int) $l['quantity'];
-            $unit = Pricing::line($qty, $p->salePrice(null, $branch->id) + Modifiers::extra($mods), 0, (float) Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat)['line_total'];
-            $total += $unit;
-            $items[] = array_filter([
-                'product_id' => $p->id, 'name' => $p->name, 'quantity' => $qty, 'total' => $unit,
-                'modifiers' => array_column($mods, 'id') ?: null, 'mods' => Modifiers::text($mods) ?: null, 'note' => trim((string) ($l['note'] ?? '')) ?: null,
-            ], fn ($v) => $v !== null);
-        }
+        [$items, $total] = $this->lines($branch, $data['items']);
         $req = TableRequest::create([
             'establishment_id' => $est->id, 'branch_id' => $branch->id, 'dining_table_id' => $table->id, 'kind' => 'order',
             'items' => $items, 'total' => round($total, 2), 'guests' => $data['guests'] ?? null, 'notes' => trim((string) ($data['notes'] ?? '')) ?: null,
@@ -148,6 +130,37 @@ class TableRequests
         $this->notify($req, __('طلب جديد من «:t»', ['t' => $table->name]), $what);
 
         return $req;
+    }
+
+    /**
+     * أصناف طلب الضيف بعد التحقق: موجودة في القائمة وغير نافدة، والإضافات صحيحة، والسعر شامل الضريبة بسعر الفرع.
+     *
+     * @return array{0: list<array>, 1: float}
+     */
+    public function lines(Branch $branch, array $lines): array
+    {
+        $est = $branch->establishment;
+        $products = Product::with('branchPrices', 'taxRate', 'modifierGroups')->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])
+            ->whereIn('id', array_column($lines, 'product_id'))->get()->keyBy('id');
+        $out = SoldOutItem::ids($branch->id);
+        $items = [];
+        $total = 0.0;
+        foreach ($lines as $l) {
+            $p = $products[(int) $l['product_id']] ?? throw ValidationException::withMessages(['items' => __('صنف لم يعد في القائمة. حدّث الصفحة.')]);
+            if (in_array($p->id, $out, true)) {
+                throw ValidationException::withMessages(['items' => __('«:name» نفد اليوم. احذفه من السلة.', ['name' => $p->name])]);
+            }
+            $mods = Modifiers::resolve($p, (array) ($l['modifiers'] ?? []));
+            $qty = (int) $l['quantity'];
+            $unit = Pricing::line($qty, $p->salePrice(null, $branch->id) + Modifiers::extra($mods), 0, (float) Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat)['line_total'];
+            $total += $unit;
+            $items[] = array_filter([
+                'product_id' => $p->id, 'name' => $p->name, 'quantity' => $qty, 'total' => $unit,
+                'modifiers' => array_column($mods, 'id') ?: null, 'mods' => Modifiers::text($mods) ?: null, 'note' => trim((string) ($l['note'] ?? '')) ?: null,
+            ], fn ($v) => $v !== null);
+        }
+
+        return [$items, $total];
     }
 
     /** استدعاء النادل أو طلب الحساب: الطلب المعلّق من النوع نفسه لا يتكرر */
@@ -178,6 +191,9 @@ class TableRequests
 
                 return [null, []];
             }
+            if ($req->service && ! $req->dining_table_id) {
+                return $this->acceptMenu($req, $user, $register);
+            }
             $order = RestaurantOrder::query()->where(['dining_table_id' => $req->dining_table_id, 'status' => 'open'])->lockForUpdate()->first();
             $lines = array_map(fn ($i) => array_filter([
                 'product_id' => $i['product_id'], 'unit_id' => $i['unit_id'] ?? null, 'quantity' => $i['quantity'], 'price' => $i['price'] ?? null, 'discount' => $i['discount'] ?? null,
@@ -186,7 +202,7 @@ class TableRequests
             foreach ($req->items as $i) {
                 $lines[] = ['product_id' => $i['product_id'], 'quantity' => $i['quantity'], 'note' => $i['note'] ?? null, 'modifiers' => $i['modifiers'] ?? []];
             }
-            $note = $req->notes ? __('ملاحظة الطاولة: :n', ['n' => $req->notes]) : null;
+            $note = implode(' — ', array_filter([$req->service ? __('من المنيو: :c', ['c' => MenuOrdering::line($req)]) : null, $req->notes ? __('ملاحظة الطاولة: :n', ['n' => $req->notes]) : null])) ?: null;
             $data = [
                 'service' => 'dine_in', 'table_id' => $req->dining_table_id, 'guests' => $order?->guests ?? $req->guests, 'items' => $lines,
                 'total' => round((float) ($order?->total ?? 0) + (float) $req->total, 2), 'revision' => $order?->revision,
@@ -198,6 +214,32 @@ class TableRequests
         });
     }
 
+    /**
+     * طلب المنيو بلا طاولة (استلام، أو من السيارة، أو توصيل، أو محلي بلا طاولة): طلب مطعم جديد بنوعه وبيانات الزبون،
+     * ورسوم التوصيل سطر بصنف «رسوم التوصيل» (لا يصل المطبخ).
+     *
+     * @return array{0: RestaurantOrder, 1: list<KitchenTicket>}
+     */
+    private function acceptMenu(TableRequest $req, ?User $user, CashRegister $register): array
+    {
+        $c = (array) $req->contact;
+        $service = MenuOrdering::SERVICE[$req->service] ?? 'takeaway';
+        $lines = array_map(fn ($i) => ['product_id' => $i['product_id'], 'quantity' => $i['quantity'], 'note' => $i['note'] ?? null, 'modifiers' => $i['modifiers'] ?? []], $req->items ?? []);
+        if (($c['fee'] ?? 0) > 0) {
+            $lines[] = ['product_id' => OnlineOrderService::deliveryProduct($req->establishment_id)->id, 'quantity' => 1, 'price' => (float) $c['fee']];
+        }
+        $label = __(MenuOrdering::METHODS[$req->service] ?? $req->service);
+        $data = [
+            'service' => $service, 'guests' => $req->guests, 'items' => $lines, 'total' => (float) $req->total,
+            'delivery' => $service === 'dine_in' ? null : array_intersect_key($c, array_flip(['name', 'phone', 'time', 'car', 'spot', 'address', 'map'])),
+            'notes' => mb_substr(implode(' — ', array_filter([__('طلب من المنيو (:m)', ['m' => $label]), $service === 'dine_in' ? ($c['name'] ?? null) : null, $req->notes])), 0, 500),
+        ];
+        [$order, $tickets] = $this->orders->save($user, $register, $data, null);
+        $this->close($req, 'accepted', $user, $order->id);
+
+        return [$order, $tickets];
+    }
+
     public function reject(TableRequest $req, User $user, CashRegister $register): void
     {
         DB::transaction(fn () => $this->close($this->pending($req, $register), 'rejected', $user));
@@ -207,7 +249,10 @@ class TableRequests
     public static function payload(TableRequest $r): array
     {
         return [
-            'id' => $r->id, 'key' => $r->public_id, 'kind' => $r->kind, 'kind_label' => $r->kindLabel(), 'table_id' => $r->dining_table_id, 'table' => $r->diningTable?->name,
+            'id' => $r->id, 'key' => $r->public_id, 'kind' => $r->kind, 'kind_label' => $r->kindLabel(), 'table_id' => $r->dining_table_id,
+            'table' => $r->diningTable?->name ?? ($r->service ? __(MenuOrdering::METHODS[$r->service] ?? $r->service) : null),
+            'service' => $r->service, 'service_label' => $r->service ? __(MenuOrdering::METHODS[$r->service] ?? $r->service) : null,
+            'contact' => $r->service ? MenuOrdering::line($r) : null, 'map' => $r->contact['map'] ?? null,
             'items' => $r->items ?? [], 'total' => (float) $r->total, 'guests' => $r->guests, 'notes' => $r->notes, 'minutes' => (int) $r->created_at->diffInMinutes(now()),
         ];
     }
@@ -229,6 +274,11 @@ class TableRequests
     }
 
     /** إشعار من يبيع في الفرع (جرس الويب وتطبيق النادل) */
+    public function announce(TableRequest $req, string $title, string $body): void
+    {
+        $this->notify($req, $title, $body);
+    }
+
     private function notify(TableRequest $req, string $title, string $body): void
     {
         User::query()->where(['establishment_id' => $req->establishment_id, 'is_active' => true])->get()

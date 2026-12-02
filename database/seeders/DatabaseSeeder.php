@@ -406,6 +406,11 @@ class DatabaseSeeder extends Seeder
         foreach ($parts as $part) {
             app(StockService::class)->move($register->location_id, $part, 200, 'manual_fill', null, $owner, (float) $part->cost);
         }
+        // المنيو الإلكتروني بطرق الطلب الأربع
+        \App\Services\MenuOrdering::save($register->branch, [
+            'dine_in' => ['on' => true, 'minutes' => 15], 'pickup' => ['on' => true, 'minutes' => 20, 'schedule' => true], 'curbside' => ['on' => true, 'minutes' => 20],
+            'delivery' => ['on' => true, 'minutes' => 45, 'fee' => 15, 'min' => 40, 'area' => 'أحياء شمال الرياض'],
+        ]);
         $table = DiningTable::where(['branch_id' => $register->branch_id, 'name' => 'طاولة 3'])->first();
         $orders = app(RestaurantOrders::class);
         $orders->save($owner, $register, ['service' => 'dine_in', 'table_id' => $table->id, 'guests' => 4, 'total' => 159, 'items' => [

@@ -62,7 +62,7 @@ class Branch extends Model
 
     protected function casts(): array
     {
-        return ['address' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'owned_since' => DateOnly::class, 'property_value' => 'decimal:2'];
+        return ['address' => 'array', 'menu_ordering' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'owned_since' => DateOnly::class, 'property_value' => 'decimal:2'];
     }
 
     /** نوع الفرع (TAS-2866): محل له موقع فعلي، أو سحابي بلا محل يبيع إلكترونيًا أو منتجات رقمية */

@@ -62,6 +62,13 @@
                         @endif
                     </div>
                     <p class="mb-4 text-sm text-slate-500">{{ __($desc) }}</p>
+                    @if ($purpose === 'menu')
+                        @php $menuBranch = \App\Models\Branch::with('activity:id,mode')->where(['establishment_id' => auth()->user()->establishment_id, 'is_active' => true])->orderBy('id')->get()->first(fn ($b) => $b->activity?->mode === 'restaurant'); @endphp
+                        <div class="mb-4 flex flex-wrap items-center gap-2" data-menu-links>
+                            @if ($menuBranch)<a href="{{ $menuBranch->menuUrl() }}" target="_blank" rel="noopener" class="btn btn-primary">{{ __('فتح المنيو') }} ↗</a>@endif
+                            <a href="{{ route('menu-settings.index') }}" class="btn btn-ghost">{{ __('إعدادات المنيو وطرق الطلب') }}</a>
+                        </div>
+                    @endif
 
                     @if ($d)
                         {{-- خطوات الربط بحالتها --}}

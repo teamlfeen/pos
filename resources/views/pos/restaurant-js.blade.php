@@ -93,7 +93,8 @@
                 const list = data.requests || [];
                 $('rReqWrap').classList.toggle('hidden', !list.length);
                 $('rReqs').innerHTML = list.map(x => `<div class="rounded-xl border-2 border-slate-900 p-3 dark:border-white">
-                    <div class="flex items-center justify-between gap-2"><b>${esc(x.table)} · ${esc(x.kind_label)}</b><span class="text-xs text-slate-500">${ago(x.minutes)}</span></div>
+                    <div class="flex items-center justify-between gap-2"><b>${esc(x.table)} · ${esc(x.service ? __('من المنيو') : x.kind_label)}</b><span class="text-xs text-slate-500">${ago(x.minutes)}</span></div>
+                    ${x.contact ? `<div class="mt-0.5 text-sm font-semibold">${esc(x.contact)}${x.map ? ` · <a href="${esc(x.map)}" target="_blank" rel="noopener" class="underline">${__('الموقع')}</a>` : ''}</div>` : ''}
                     ${x.kind === 'order' ? `<ul class="mt-1.5 space-y-0.5 text-sm">${x.items.map(i => `<li>${+i.quantity} × ${esc(i.name)}${i.mods ? ` <span class="text-xs text-slate-500">(${esc(i.mods)})</span>` : ''}${i.note ? ` <span class="text-xs text-slate-500">— ${esc(i.note)}</span>` : ''}</li>`).join('')}</ul>
                         <div class="mt-1 text-xs text-slate-500">${[x.guests ? __(':n أشخاص').replace(':n', x.guests) : '', x.notes ? esc(x.notes) : '', __('الإجمالي التقديري') + ' ' + money(x.total)].filter(Boolean).join(' · ')}</div>` : ''}
                     <div class="mt-2 flex gap-2">

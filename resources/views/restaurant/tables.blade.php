@@ -35,11 +35,11 @@
                 <option value="menu" @selected($qrMode === 'menu')>{{ __('القائمة للعرض فقط') }}</option>
             </select>
         </form>
-        {{-- قائمة الفرع بلا طاولة: رابط ثابت للسفري ووسائل التواصل وواجهة المحل، للعرض فقط --}}
+        {{-- قائمة الفرع بلا طاولة: رابط ثابت للسفري ووسائل التواصل وواجهة المحل، وطرق الطلب منها في صفحة المنيو الإلكتروني --}}
         <div class="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 !p-4">
             <div class="min-w-0 flex-1 basis-72">
                 <div class="font-semibold">{{ __('رابط قائمة الفرع') }}</div>
-                <p class="text-sm text-slate-500">{{ __('قائمة للعرض بلا طاولة: ضعها في حسابات التواصل وخرائط Google، أو اطبع رمزها على الواجهة والكاونتر. فيها الاتصال والموقع، و«اطلب أونلاين» إن كان للفرع متجر إلكتروني.') }}</p>
+                <p class="text-sm text-slate-500">{{ __('قائمة بلا طاولة: ضعها في حسابات التواصل وخرائط Google، أو اطبع رمزها على الواجهة والكاونتر. يُفعَّل الطلب منها (محلي، استلام، من السيارة، توصيل) من صفحة «المنيو الإلكتروني».') }} <a href="{{ route('menu-settings.index', ['branch' => $branch->id]) }}" class="font-semibold underline">{{ __('المنيو الإلكتروني') }}</a></p>
                 <div class="mt-2 flex max-w-xl items-center gap-2">
                     <label class="sr-only" for="bMenuUrl">{{ __('رابط قائمة الفرع') }}</label>
                     <input id="bMenuUrl" class="input min-w-0 flex-1 !py-1.5 text-sm" dir="ltr" readonly value="{{ $branch->menuUrl() }}" onfocus="this.select()">

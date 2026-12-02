@@ -1127,5 +1127,7 @@
     "تمت إضافة العنوان «:label».": "Address “:label” added.",
     "تعذّر حفظ العنوان.": "Couldn't save the address.",
     "+ سائح (بلا ضريبة)": "+ Tourist (tax-free)",
-    "فاتورة سائح": "Tourist invoice"
+    "فاتورة سائح": "Tourist invoice",
+    "من المنيو": "From the menu",
+    "الموقع": "Location"
 }

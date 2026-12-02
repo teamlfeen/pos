@@ -1,6 +1,11 @@
 @php
     $f = fn ($v) => number_format((float) $v, 2); $brand = $est->displayBrand(); $en = app()->getLocale() === 'en';
     $tags = collect(\App\Models\Product::MENU_TAGS)->map(fn ($t) => __($t));
+    // قائمة الفرع بطرق طلب مفعّلة: يختار الزبون الطريقة أولًا ثم الأصناف
+    $ways = $methods['methods'] ?? []; $wayIcons = [
+        'dine_in' => 'M4 10h16M6 10v10M18 10v10M8 6h8', 'pickup' => 'M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2',
+        'curbside' => 'M5 16h14v-4l-2-5H7l-2 5zM5 16v2M19 16v2M8 13h.01M16 13h.01', 'delivery' => 'M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z',
+    ];
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
@@ -34,7 +39,7 @@
     @vite(['resources/css/app.css'])
     @include('partials.surface-theme', ['surface' => 'menu'])
 </head>
-<body class="min-h-screen bg-slate-100 {{ $table || $contact ? 'pb-28' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
+<body class="min-h-screen bg-slate-100 {{ $table || $contact || $ordering ? 'pb-28' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
         <div class="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
             @if ($logo)
@@ -63,6 +68,14 @@
     </header>
 
     <main class="mx-auto max-w-3xl px-4 py-4">
+        @if ($ways)
+            {{-- طريقة الطلب المختارة، وتُغيَّر بالضغط --}}
+            <button type="button" id="mWayChip" onclick="M.way()" class="mb-4 flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-start dark:bg-slate-900">
+                <svg id="mWayIco" class="size-7 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d=""/></svg>
+                <span class="min-w-0 flex-1"><span class="block text-xs text-slate-500">{{ __('طريقة الطلب') }}</span><b id="mWayName" class="block truncate"></b><span id="mWayMeta" class="block truncate text-xs text-slate-500"></span></span>
+                <span class="shrink-0 text-sm font-semibold text-slate-600 dark:text-slate-300">{{ __('تغيير') }}</span>
+            </button>
+        @endif
         <section id="mStatus" class="mb-4 hidden space-y-2" aria-live="polite"></section>
         <p id="mNone" class="mb-4 hidden rounded-2xl bg-white p-8 text-center text-slate-500 dark:bg-slate-900">{{ __('لا يوجد صنف بهذا الاسم.') }}</p>
 
@@ -110,7 +123,18 @@
     </main>
 
     {{-- الشريط السفلي: استدعاء النادل وطلب الحساب والسلة (الطاولة)، أو الاتصال والموقع والطلب أونلاين (قائمة الفرع) --}}
-    @if (! $table)
+    @if (! $table && $ordering)
+        <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" style="padding-bottom: env(safe-area-inset-bottom)">
+            <div class="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3">
+                @if (! empty($contact['phone']))<a href="tel:{{ preg_replace('/[^0-9+]/', '', $contact['phone']) }}" class="btn btn-ghost shrink-0 !px-3 text-sm">{{ __('اتصل بنا') }}</a>@endif
+                @include('partials.branch-location', ['url' => $contact['map'] ?? null, 'title' => $brand.' — '.$branch->name, 'class' => 'btn btn-ghost shrink-0 !px-3 text-sm'])
+                <button type="button" id="mCartBtn" class="btn btn-primary hidden flex-1 justify-between !px-3" onclick="M.cart()">
+                    <span>{{ __('السلة') }} <span id="mCount" class="tabular-nums">0</span></span><b id="mSum" class="tabular-nums"></b>
+                </button>
+                <span id="mCartHint" class="flex-1 text-center text-sm text-slate-500">{{ __('اختر أصنافك من القائمة') }}</span>
+            </div>
+        </div>
+    @elseif (! $table)
         @if ($contact)
             <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" style="padding-bottom: env(safe-area-inset-bottom)">
                 <div class="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3">
@@ -163,16 +187,57 @@
     <dialog id="mCart" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mCartTitle">
         <form method="dialog" id="mCartForm">
             <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
-                <h3 id="mCartTitle" class="text-lg font-bold">{{ __('طلبك — :t', ['t' => $tableName]) }}</h3>
+                <h3 id="mCartTitle" class="text-lg font-bold">{{ $table ? __('طلبك — :t', ['t' => $tableName]) : __('طلبك') }}</h3>
                 <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
             </div>
             <div class="max-h-[60vh] overflow-y-auto px-5 py-3">
                 <ul id="mLines" class="divide-y divide-slate-100 dark:divide-slate-800"></ul>
+                @if ($ways)
+                    {{-- بيانات الطريقة المختارة: تظهر حقول الطريقة فقط، وتُحفظ على الجهاز للطلب التالي --}}
+                    <div class="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800" id="mFields">
+                        <button type="button" onclick="M.way()" class="flex w-full items-center justify-between rounded-xl bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"><span><span class="text-slate-500">{{ __('طريقة الطلب') }}:</span> <b data-way-name></b></span><span class="font-semibold">{{ __('تغيير') }}</span></button>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div><label class="label" for="fName">{{ __('الاسم') }}</label><input id="fName" class="input" maxlength="60" autocomplete="name" required></div>
+                            <div data-for="pickup curbside delivery dine_in"><label class="label" for="fPhone">{{ __('الجوال') }}</label><input id="fPhone" type="tel" class="input" dir="ltr" maxlength="16" autocomplete="tel" inputmode="tel" placeholder="05xxxxxxxx"></div>
+                        </div>
+                        <div data-for="dine_in" class="grid grid-cols-3 gap-3">
+                            @if ($methods['tables'] ?? [])
+                                <div class="col-span-2"><label class="label" for="fTable">{{ __('الطاولة') }}</label>
+                                    <select id="fTable" class="input"><option value="">{{ __('بلا طاولة (أخبر الموظف بمكانك)') }}</option>@foreach ($methods['tables'] as $t)<option value="{{ $t['id'] }}">{{ $t['name'] }}@if ($t['area']) · {{ $t['area'] }}@endif</option>@endforeach</select></div>
+                            @endif
+                            <div><label class="label" for="mGuests">{{ __('عدد الأشخاص') }}</label><input id="mGuests" type="number" min="1" max="50" class="input" dir="ltr" inputmode="numeric"></div>
+                        </div>
+                        @if (! empty($ways['pickup']['schedule']))
+                            <div data-for="pickup"><span class="label">{{ __('وقت الاستلام') }}</span>
+                                <div class="flex items-center gap-2">
+                                    <label class="flex flex-1 items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="fWhen" value="asap" checked> {{ __('في أقرب وقت') }}</label>
+                                    <label class="flex flex-1 items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="fWhen" value="at"> {{ __('وقت محدد') }}</label>
+                                    <label class="sr-only" for="fTime">{{ __('الوقت') }}</label><input id="fTime" type="time" class="input !w-28" dir="ltr">
+                                </div>
+                            </div>
+                        @endif
+                        <div data-for="curbside" class="grid grid-cols-3 gap-3">
+                            <div><label class="label" for="fCar">{{ __('نوع السيارة') }}</label><input id="fCar" class="input" maxlength="40" placeholder="{{ __('كامري') }}"></div>
+                            <div><label class="label" for="fColor">{{ __('اللون') }}</label><input id="fColor" class="input" maxlength="20" placeholder="{{ __('أبيض') }}"></div>
+                            <div><label class="label" for="fPlate">{{ __('رقم اللوحة') }}</label><input id="fPlate" class="input" dir="ltr" maxlength="20" placeholder="ABC 1234"></div>
+                            <div class="col-span-3"><label class="label" for="fSpot">{{ __('موقع الوقوف (اختياري)') }}</label><input id="fSpot" class="input" maxlength="40" placeholder="{{ __('أمام المدخل، الموقف 4…') }}"></div>
+                        </div>
+                        <div data-for="delivery" class="space-y-2">
+                            <div><label class="label" for="fAddress">{{ __('العنوان') }}</label><textarea id="fAddress" rows="2" class="input" maxlength="300" autocomplete="street-address" placeholder="{{ __('الحي، الشارع، رقم المبنى، علامة مميزة') }}"></textarea></div>
+                            <button type="button" id="fLoc" class="btn btn-ghost w-full text-sm">{{ __('أرسل موقعي من الجوال') }}</button>
+                            @if (! empty($ways['delivery']['area']))<p class="text-xs text-slate-500">{{ __('نوصل إلى: :a', ['a' => $ways['delivery']['area']]) }}</p>@endif
+                        </div>
+                        <div><label class="label" for="mNotes">{{ __('ملاحظة (اختياري)') }}</label><input id="mNotes" class="input" maxlength="300"></div>
+                        <dl class="space-y-1 text-sm" id="mTotals"></dl>
+                    </div>
+                    <p class="mt-3 text-xs text-slate-500">{{ __('يصل طلبك إلى المطعم ويؤكده الموظف، ثم يُحضَّر. الدفع عند الاستلام.') }}</p>
+                @else
                 <div class="mt-3 grid grid-cols-3 gap-3">
                     <div><label class="label" for="mGuests">{{ __('عدد الأشخاص') }}</label><input id="mGuests" type="number" min="1" max="50" class="input" dir="ltr" inputmode="numeric"></div>
                     <div class="col-span-2"><label class="label" for="mNotes">{{ __('ملاحظة (اختياري)') }}</label><input id="mNotes" class="input" maxlength="300"></div>
                 </div>
                 <p class="mt-3 text-xs text-slate-500">{{ $direct ? __('يصل طلبك إلى المطبخ مباشرة ويُحضَر إلى طاولتك، والدفع عند الصندوق أو مع النادل.') : __('يصل طلبك إلى المطبخ بعد أن يؤكده الموظف، والدفع عند الصندوق أو مع النادل.') }}</p>
+                @endif
                 <p id="mCartErr" class="mt-2 hidden text-sm font-semibold text-rose-600" role="alert"></p>
             </div>
             <div class="border-t border-slate-200 px-5 py-3 dark:border-slate-800">
@@ -182,12 +247,49 @@
     </dialog>
     @endif
 
+    @if ($ways)
+    {{-- اختيار طريقة الطلب: أول ما يراه الزبون، ويُحفظ على جهازه --}}
+    <dialog id="mWay" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/60 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mWayTitle">
+        <div class="px-5 pb-2 pt-5 text-center">
+            @if ($logo)<img src="{{ $logo }}" alt="" class="mx-auto mb-2 size-14 rounded-2xl bg-white object-contain p-1">@endif
+            <h3 id="mWayTitle" class="text-xl font-bold">{{ __('كيف تحب أن تطلب؟') }}</h3>
+            <p class="text-sm text-slate-500">{{ __($branch->name) }}</p>
+        </div>
+        <div class="grid gap-2 px-5 pb-5 pt-2">
+            @foreach ($ways as $k => $w)
+                <button type="button" data-way="{{ $k }}" class="flex items-center gap-3 rounded-2xl border-2 border-slate-200 p-4 text-start hover:border-slate-900 dark:border-slate-700 dark:hover:border-white">
+                    <svg class="size-8 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $wayIcons[$k] }}"/></svg>
+                    <span class="min-w-0 flex-1">
+                        <b class="block text-base">{{ $w['label'] }}</b>
+                        <span class="block text-xs text-slate-500">
+                            @if ($w['minutes']){{ $k === 'delivery' ? __('يصل خلال :n دقيقة تقريبًا', ['n' => $w['minutes']]) : __('جاهز خلال :n دقيقة تقريبًا', ['n' => $w['minutes']]) }}@endif
+                            @if ($k === 'delivery')@if ($w['fee'] > 0) · {{ __('الرسوم :f ⃁', ['f' => $f($w['fee'])]) }}@else · {{ __('توصيل مجاني') }}@endif @if ($w['min'] > 0) · {{ __('الحد الأدنى :m ⃁', ['m' => $f($w['min'])]) }}@endif @endif
+                            @if ($k === 'curbside') · {{ __('نوصله إلى سيارتك') }}@endif
+                        </span>
+                    </span>
+                    <span class="text-xl text-slate-400" aria-hidden="true">{{ app()->getLocale() === 'en' ? '›' : '‹' }}</span>
+                </button>
+            @endforeach
+            <button type="button" class="mt-1 text-sm text-slate-500 hover:underline" onclick="this.closest('dialog').close()">{{ __('تصفح القائمة فقط') }}</button>
+        </div>
+    </dialog>
+    @endif
+
     <div id="mToast" class="pointer-events-none fixed inset-x-4 top-4 z-50 mx-auto hidden max-w-sm rounded-xl bg-slate-900 px-4 py-3 text-center text-sm font-semibold text-white shadow-lg dark:bg-white dark:text-slate-900" role="status"></div>
 
     <script>
         const M = (() => {
             const MENU = @js(collect($menu)->pluck('items')->flatten(1)->keyBy('id'));
-            const URL = @js($table ? ['order' => route('table.order', $table->qr_token), 'call' => route('table.call', $table->qr_token), 'status' => route('table.status', $table->qr_token)] : null);
+            const URL = @js($table ? ['order' => route('table.order', $table->qr_token), 'call' => route('table.call', $table->qr_token), 'status' => route('table.status', $table->qr_token)]
+                : ($ways ? ['order' => route('branch.menu.order', $branch->menu_token, false), 'status' => route('branch.menu.status', $branch->menu_token, false)] : null));
+            const WAYS = @js($ways ?: null), ICONS = @js($wayIcons);
+            const WT = @js([
+                'accepted' => __('أكّد المطعم طلبك رقم :n، ويُحضَّر الآن'), 'pending' => __('طلبك بانتظار تأكيد المطعم'), 'rejected' => __('اعتذر المطعم عن طلبك. اتصل بنا للتفاصيل.'),
+                'ready' => ['dine_in' => __('طلبك رقم :n جاهز ويُقدَّم إليك'), 'pickup' => __('طلبك رقم :n جاهز. استلمه من الكاونتر'), 'curbside' => __('طلبك رقم :n جاهز، ويوصله الموظف إلى سيارتك'), 'delivery' => __('طلبك رقم :n جاهز وفي طريقه إليك')],
+                'ready_in' => __('جاهز خلال :n دقيقة تقريبًا'), 'arrive_in' => __('يصل خلال :n دقيقة تقريبًا'), 'fee' => __('رسوم التوصيل'), 'free' => __('توصيل مجاني'), 'sub' => __('الأصناف'), 'total' => __('الإجمالي'),
+                'min' => __('الحد الأدنى لطلب التوصيل :m ⃁. أضف أصنافًا أخرى.'), 'loc' => __('حُدد موقعك ✓'), 'loc_err' => __('تعذّر تحديد الموقع. اكتب العنوان.'), 'pick_way' => __('اختر طريقة الطلب أولًا.'), 'choose' => __('اختر طريقة الطلب'),
+                'need' => __('أكمل: :f'), 'name' => __('الاسم'), 'phone' => __('الجوال'), 'car' => __('بيانات السيارة'), 'address' => __('العنوان'),
+            ]);
             const T = @js([
                 'pending' => __('طلبك بانتظار تأكيد الموظف'), 'accepted' => __('وصل طلبك إلى المطبخ ويُحضَّر الآن'), 'rejected' => __('اعتذر المطعم عن طلبك. اسأل النادل.'),
                 'waiter' => __('أُبلغ النادل، وسيأتيك قريبًا'), 'bill' => __('طلبت الحساب، وسيحضره النادل'), 'sent' => $direct ? __('وصل طلبك إلى المطبخ') : __('أُرسل طلبك'), 'called' => __('وصل طلبك إلى الموظفين'),
@@ -204,6 +306,8 @@
             let cart = JSON.parse(localStorage.getItem(CK) || '[]').filter(l => MENU[l.id] && !MENU[l.id].out);
             let mine = JSON.parse(localStorage.getItem(SK) || '[]'); // [{id, kind, at}] طلبات هذا الجهاز
             let cur = null, qty = 1;
+            const WK = SK + '.way', ME = 'menu.me';
+            let way = WAYS && WAYS[localStorage.getItem(WK)] ? localStorage.getItem(WK) : null, me = JSON.parse(localStorage.getItem(ME) || '{}'), loc = null;
             const toast = t => { const el = $('mToast'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add('hidden'), 3500); };
             const save = () => { localStorage.setItem(CK, JSON.stringify(cart)); localStorage.setItem(SK, JSON.stringify(mine.slice(-20))); };
             const lineSum = l => (MENU[l.id].price + l.mods.reduce((s, o) => s + o.price, 0)) * l.qty;
@@ -211,8 +315,13 @@
             function paintCart() {
                 const n = cart.reduce((s, l) => s + l.qty, 0), sum = cart.reduce((s, l) => s + lineSum(l), 0);
                 const btn = $('mCartBtn'); if (!btn) return;
-                btn.classList.toggle('hidden', !n); btn.classList.toggle('flex', !!n);
+                btn.classList.toggle('hidden', !n); btn.classList.toggle('flex', !!n); $('mCartHint')?.classList.toggle('hidden', !!n);
                 $('mCount').textContent = n; $('mSum').textContent = money(sum); $('mCartSum').textContent = money(sum);
+                if (WAYS && $('mTotals')) {
+                    const fee = way === 'delivery' ? +WAYS.delivery.fee || 0 : 0;
+                    $('mTotals').innerHTML = way === 'delivery' ? `<div class="flex justify-between"><dt class="text-slate-500">${esc(WT.sub)}</dt><dd class="tabular-nums">${money(sum)}</dd></div><div class="flex justify-between"><dt class="text-slate-500">${esc(WT.fee)}</dt><dd class="tabular-nums">${fee ? money(fee) : esc(WT.free)}</dd></div>` : '';
+                    $('mCartSum').textContent = money(sum + fee);
+                }
                 $('mLines').innerHTML = cart.map((l, i) => `<li class="flex items-start gap-3 py-2.5">
                     <div class="min-w-0 flex-1"><div class="font-semibold">${esc(MENU[l.id].name)}</div>${l.mods.length ? `<div class="text-xs text-slate-500">${esc(l.mods.map(o => o.name).join(@js(__('، '))))}</div>` : ''}${l.note ? `<div class="text-xs text-slate-500">${esc(l.note)}</div>` : ''}<b class="text-sm tabular-nums">${money(lineSum(l))}</b></div>
                     <div class="flex items-center rounded-lg border border-slate-300 dark:border-slate-700"><button type="button" class="size-8" data-l="${i}" data-d="-1" aria-label="${l.qty > 1 ? '−' : T.remove}">${l.qty > 1 ? '−' : '✕'}</button><span class="w-6 text-center text-sm font-bold tabular-nums">${l.qty}</span><button type="button" class="size-8" data-l="${i}" data-d="1" aria-label="+">+</button></div>
@@ -224,6 +333,35 @@
                 if (l.qty < 1) cart.splice(+b.dataset.l, 1);
                 save(); paintCart(); if (!cart.length) $('mCart').close();
             });
+
+            // طريقة الطلب: تظهر حقولها فقط في السلة، والشريحة أعلى القائمة تعرضها مع وقتها
+            function paintWay() {
+                if (!WAYS) return;
+                const w = WAYS[way];
+                $('mWayName').textContent = w ? w.label : WT.choose;
+                $('mWayIco').querySelector('path').setAttribute('d', w ? ICONS[way] : 'M4 6h16M4 12h16M4 18h16');
+                $('mWayMeta').textContent = w ? [w.minutes ? (way === 'delivery' ? WT.arrive_in : WT.ready_in).replace(':n', w.minutes) : '', way === 'delivery' ? (+w.fee ? WT.fee + ' ' + money(w.fee) : WT.free) : ''].filter(Boolean).join(' · ') : '';
+                document.querySelectorAll('[data-way-name]').forEach(e => e.textContent = w ? w.label : '');
+                document.querySelectorAll('#mFields [data-for]').forEach(e => e.classList.toggle('hidden', !e.dataset.for.split(' ').includes(way)));
+                const phoneReq = way && way !== 'dine_in';
+                if ($('fPhone')) $('fPhone').required = phoneReq;
+                ['fCar', 'fColor', 'fPlate'].forEach(id => { if ($(id)) $(id).required = way === 'curbside'; });
+                if ($('fAddress')) $('fAddress').required = way === 'delivery';
+                paintCart();
+            }
+            document.querySelectorAll('[data-way]').forEach(b => b.addEventListener('click', () => {
+                way = b.dataset.way; localStorage.setItem(WK, way); $('mWay').close(); paintWay();
+                if ($('mCart')?.dataset.reopen) { delete $('mCart').dataset.reopen; $('mCart').showModal(); }
+            }));
+            if (WAYS) {
+                const fill = {fName: me.name, fPhone: me.phone, fCar: me.car, fColor: me.color, fPlate: me.plate, fAddress: me.address};
+                Object.entries(fill).forEach(([id, v]) => { if ($(id) && v) $(id).value = v; });
+                $('fLoc')?.addEventListener('click', () => {
+                    if (!navigator.geolocation) return toast(WT.loc_err);
+                    navigator.geolocation.getCurrentPosition(p => { loc = {lat: p.coords.latitude, lng: p.coords.longitude}; $('fLoc').textContent = WT.loc; }, () => toast(WT.loc_err), {enableHighAccuracy: true, timeout: 10000});
+                });
+                $('fTime')?.addEventListener('input', () => { const r = document.querySelector('[name=fWhen][value=at]'); if (r) r.checked = true; });
+            }
 
             // نافذة الصنف: كل مجموعة إضافات بخياراتها (واحد فقط = اختيار واحد، وإلا مربعات)
             function openItem(id) {
@@ -271,10 +409,27 @@
             $('mCartForm')?.addEventListener('submit', async e => {
                 e.preventDefault();
                 if (!cart.length) return toast(T.empty);
+                if (WAYS && !way) { $('mCart').dataset.reopen = 1; $('mCart').close(); return $('mWay').showModal(); }
                 $('mSend').disabled = true; $('mCartErr').classList.add('hidden');
                 try {
-                    const d = await post(URL.order, {items: cart.map(l => ({product_id: l.id, quantity: l.qty, modifiers: l.mods.map(o => o.id), note: l.note || undefined})), guests: +$('mGuests').value || undefined, notes: $('mNotes').value.trim() || undefined});
-                    mine.push({id: d.id, kind: 'order', at: Date.now()}); cart = []; save(); paintCart();
+                    const items = cart.map(l => ({product_id: l.id, quantity: l.qty, modifiers: l.mods.map(o => o.id), note: l.note || undefined}));
+                    let body = {items, guests: +$('mGuests')?.value || undefined, notes: $('mNotes').value.trim() || undefined};
+                    if (WAYS) {
+                        const v = id => ($(id)?.value || '').trim();
+                        const sub = cart.reduce((s, l) => s + lineSum(l), 0);
+                        if (way === 'delivery' && +WAYS.delivery.min && sub < +WAYS.delivery.min) throw new Error(WT.min.replace(':m', (+WAYS.delivery.min).toFixed(2)));
+                        const miss = [!v('fName') && WT.name, way !== 'dine_in' && !v('fPhone') && WT.phone, way === 'curbside' && !(v('fCar') && v('fColor') && v('fPlate')) && WT.car, way === 'delivery' && !v('fAddress') && WT.address].filter(Boolean);
+                        if (miss.length) throw new Error(WT.need.replace(':f', miss.join(@js(__('، ')))));
+                        const at = document.querySelector('[name=fWhen]:checked')?.value === 'at' && v('fTime');
+                        body = {...body, method: way, name: v('fName'), phone: v('fPhone') || undefined, table_id: way === 'dine_in' && v('fTable') ? +v('fTable') : undefined,
+                            guests: way === 'dine_in' ? body.guests : undefined, time: way === 'pickup' && at ? at : undefined,
+                            car: way === 'curbside' ? {model: v('fCar'), color: v('fColor'), plate: v('fPlate')} : undefined, spot: way === 'curbside' ? v('fSpot') || undefined : undefined,
+                            address: way === 'delivery' ? v('fAddress') : undefined, lat: way === 'delivery' ? loc?.lat : undefined, lng: way === 'delivery' ? loc?.lng : undefined};
+                        me = {...me, name: v('fName'), phone: v('fPhone') || me.phone, ...(way === 'curbside' ? {car: v('fCar'), color: v('fColor'), plate: v('fPlate')} : {}), ...(way === 'delivery' ? {address: v('fAddress')} : {})};
+                        localStorage.setItem(ME, JSON.stringify(me));
+                    }
+                    const d = await post(URL.order, body);
+                    mine.push({id: d.id, kind: 'order', way, at: Date.now()}); cart = []; save(); paintCart();
                     $('mCart').close(); $('mNotes').value = ''; toast(T.sent); status();
                 } catch (err) { $('mCartErr').textContent = err.message; $('mCartErr').classList.remove('hidden'); }
                 finally { $('mSend').disabled = false; }
@@ -293,11 +448,14 @@
                 let d;
                 try { const r = await fetch(URL.status + '?ids=' + mine.map(x => x.id).join(','), {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (!r.ok) return; d = await r.json(); } catch { return; }
                 const st = Object.fromEntries(d.requests.map(x => [x.id, x]));
-                const rows = mine.filter(x => st[x.id] && !(x.kind !== 'order' && st[x.id].status !== 'pending') && !(x.kind === 'order' && st[x.id].status === 'accepted' && Date.now() - x.at > 1800e3)).slice(-3).map(x => {
-                    const s = st[x.id].status, text = x.kind === 'order' ? (s === 'accepted' && d.order?.held ? T.held : T[s]) : T[x.kind];
+                const rows = mine.filter(x => st[x.id] && !(x.kind !== 'order' && st[x.id].status !== 'pending') && !(x.kind === 'order' && st[x.id].status === 'accepted' && Date.now() - x.at > (WAYS ? 7200e3 : 1800e3))).slice(-3).map(x => {
+                    const s = st[x.id].status, n = st[x.id].number;
+                    const text = WAYS ? (s === 'accepted' ? (st[x.id].ready ? WT.ready[st[x.id].service] : WT.accepted).replace(':n', n) : WT[s])
+                        : x.kind === 'order' ? (s === 'accepted' && d.order?.held ? T.held : T[s]) : T[x.kind];
                     return `<div class="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${s === 'rejected' ? 'border-rose-300 text-rose-700 dark:border-rose-800 dark:text-rose-300' : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'}">${s === 'pending' ? '<span class="size-2 shrink-0 animate-pulse rounded-full bg-current"></span>' : ''}${esc(text)}</div>`;
                 });
                 const o = d.order;
+                if (WAYS) { $('mStatus').innerHTML = rows.join(''); $('mStatus').classList.toggle('hidden', !rows.length); save(); return; }
                 if (o?.items?.length) rows.push(`<details class="rounded-xl bg-white px-3 py-2 text-sm dark:bg-slate-900"><summary class="flex cursor-pointer items-center justify-between font-semibold"><span>${esc(T.table.replace(':n', o.number))}</span><span class="tabular-nums">${esc(T.total)}: ${money(o.total)}</span></summary>
                     <ul class="mt-2 space-y-1 text-slate-600 dark:text-slate-300">${o.items.map(i => `<li>${+i.quantity} × ${esc(i.name)}${i.mods ? ` <span class="text-xs text-slate-500">(${esc(i.mods)})</span>` : ''}</li>`).join('')}</ul></details>`);
                 $('mStatus').innerHTML = rows.join(''); $('mStatus').classList.toggle('hidden', !rows.length);
@@ -327,9 +485,10 @@
                 $('mTop')?.classList.toggle('hidden', words.length > 0);
                 $('mNone').classList.toggle('hidden', any);
             });
-            paintCart(); status();
+            paintCart(); paintWay(); status();
+            if (WAYS && !way) $('mWay').showModal();
             setInterval(() => { if (!document.hidden) status(); }, 15000);
-            return {cart: () => { paintCart(); $('mCart').showModal(); }};
+            return {cart: () => { paintCart(); $('mCart').showModal(); }, way: () => $('mWay').showModal()};
         })();
     </script>
 </body>

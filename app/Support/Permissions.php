@@ -163,7 +163,7 @@ class Permissions
             'integrations' => ['ربط زد وسلة', ['integrations'], ['settings']],
             'loyalty' => ['برنامج الولاء', ['loyalty', 'parties.loyalty'], ['settings']],
             'imports' => ['استيراد البيانات', ['imports'], null],
-            'restaurant' => ['الطاولات وأقسام المطبخ والإضافات', ['restaurant.tables', 'restaurant.stations', 'restaurant.modifiers'], ['settings']],
+            'restaurant' => ['الطاولات وأقسام المطبخ والإضافات والمنيو الإلكتروني', ['restaurant.tables', 'restaurant.stations', 'restaurant.modifiers', 'menu-settings'], ['settings']],
         ]],
         'access' => ['المستخدمون والصلاحيات', [
             'users' => ['المستخدمون', ['users'], ['users']],

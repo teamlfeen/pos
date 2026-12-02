@@ -13,7 +13,7 @@
         <p id="rHint" class="mb-3 hidden rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-600" role="status"></p>
         {{-- طلبات الضيوف من رمز QR الطاولة: التأكيد يضيفها إلى طلب الطاولة ويرسلها إلى المطبخ --}}
         <div id="rReqWrap" class="mb-4 hidden">
-            <h4 class="mb-2 text-sm font-semibold text-slate-500">{{ __('طلبات من الطاولات') }}</h4>
+            <h4 class="mb-2 text-sm font-semibold text-slate-500">{{ __('طلبات الضيوف') }}</h4>
             <div id="rReqs" class="grid gap-2 sm:grid-cols-2"></div>
         </div>
         <div id="rTables"></div>

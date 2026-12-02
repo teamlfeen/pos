@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\DiningTable;
 use App\Models\OnlineStore;
 use App\Models\TableRequest;
+use App\Services\MenuOrdering;
 use App\Services\RestaurantOrders;
 use App\Services\TableRequests;
 use App\Wallet\Images;
@@ -46,6 +47,51 @@ class TableMenuController extends Controller
         return $this->render($branch, null);
     }
 
+    /** طلب الزبون من قائمة الفرع بالطريقة التي اختارها (محلي، استلام، من السيارة، توصيل) — ينتظر تأكيد الكاشير */
+    public function branchOrder(Request $request, string $token, MenuOrdering $ordering): JsonResponse
+    {
+        $branch = $this->menuBranch($token);
+        $methods = MenuOrdering::enabled($branch);
+        abort_unless($methods, 403, __('الطلب من المنيو غير متاح. اطلب عند الصندوق.'));
+        $data = $request->validate(MenuOrdering::orderRules($methods), [], MenuOrdering::orderAttributes());
+        $req = $ordering->order($branch, $data);
+
+        return response()->json(['id' => $req->id, 'number' => $req->public_id], 201);
+    }
+
+    /** حالة طلبات هذا الجهاز من قائمة الفرع (أرقامها محفوظة فيه)، ورقم طلب المطعم بعد التأكيد */
+    public function branchStatus(Request $request, string $token): JsonResponse
+    {
+        $branch = $this->menuBranch($token);
+        $ids = array_slice(array_filter(array_map('intval', explode(',', (string) $request->query('ids')))), 0, 20);
+
+        return response()->json([
+            'requests' => $ids ? TableRequest::with('restaurantOrder:id,number,status')->where('branch_id', $branch->id)->whereNotNull('service')->whereIn('id', $ids)->get()
+                ->map(fn ($r) => ['id' => $r->id, 'kind' => 'order', 'service' => $r->service, 'status' => $r->status, 'number' => $r->restaurantOrder?->number, 'ready' => self::ready($r)])->values() : [],
+        ]);
+    }
+
+    /** الطلب جاهز: وصل المطبخ وكل تذاكره جاهزة أو قُدّمت، أو دُفع وأُغلق */
+    private static function ready(TableRequest $r): bool
+    {
+        $o = $r->restaurantOrder;
+        if (! $o) {
+            return false;
+        }
+        $statuses = $o->tickets()->pluck('status');
+
+        return $statuses->isNotEmpty() && $statuses->every(fn ($s) => in_array($s, ['ready', 'served'], true));
+    }
+
+    private function menuBranch(string $token): Branch
+    {
+        self::locale(request());
+        $branch = Branch::with('establishment', 'activity')->where(['menu_token' => $token, 'is_active' => true])->firstOrFail();
+        abort_unless(RestaurantOrders::branchOn($branch), 404);
+
+        return $branch;
+    }
+
     /** شعار المنشأة مربعًا (PNG) برابط عام: لرأس القائمة ولمعاينة الرابط عند مشاركته (og:image) */
     public function logo(string $token): Response
     {
@@ -59,7 +105,8 @@ class TableMenuController extends Controller
         $est = $branch->establishment;
         $menu = $this->requests->menu($branch);
         $byId = collect($menu)->pluck('items')->flatten(1)->keyBy('id');
-        $ordering = $table && TableRequests::ordering($branch);
+        $methods = $table ? null : MenuOrdering::forMenu($branch);
+        $ordering = $table ? TableRequests::ordering($branch) : (bool) $methods['methods'];
         $store = $table ? null : OnlineStore::query()->where(['branch_id' => $branch->id, 'is_active' => true])->first();
         $address = Branch::addressLine($branch->sellerAddress());
         $logo = $est->settings['invoice']['logo'] ?? null;
@@ -68,7 +115,7 @@ class TableMenuController extends Controller
         return view('restaurant.menu', [
             'popular' => collect(TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->take(6)->values()->all(),
             'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl : null, 'shareImage' => $logoUrl, 'address' => $address,
-            'menu' => $menu, 'ordering' => $ordering, 'direct' => TableRequests::mode($branch) === 'auto',
+            'menu' => $menu, 'ordering' => $ordering, 'direct' => $table && TableRequests::mode($branch) === 'auto', 'methods' => $methods,
             'contact' => $table ? null : array_filter([
                 'phone' => $branch->phone ?: $store?->phone,
                 'map' => $branch->directionsUrl(),
