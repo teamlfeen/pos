@@ -478,7 +478,7 @@ class OnlineStore extends Model
     public const CARD_NEW_DAYS = 14;
 
     /** عرض المنتجات في صفحة القسم (TAS-2821): شبكة بطاقات أو قائمة بصورة صغيرة جانبية */
-    public const LIST_VIEWS = ['grid' => 'شبكة', 'list' => 'قائمة'];
+    public const LIST_VIEWS = ['grid' => 'عرض الشبكة', 'list' => 'عرض القائمة'];
 
     /** شكل شريط الأدوات (الترتيب والتصفية والعرض): نص بلا إطار كما في التطبيقات، أو أزرار بإطار */
     public const LIST_TOOLBARS = ['plain' => 'نص بلا إطار', 'boxed' => 'أزرار بإطار'];
