@@ -60,7 +60,7 @@ class StorePaymentApprovalTest extends TestCase
         $payments = app(StorePayments::class);
         $this->assertSame([], $payments->methods($this->store));
         $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertDontSee('البطاقات البنكية')->assertDontSee('قسّمها على');
-        $this->actingAs($this->owner)->get(route('online-stores.addons', $this->store))->assertOk()
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()
             ->assertSee('data-approval-box="none"', false)->assertSee('يحتاج اعتماد المنصة')->assertSee('حدّد حساب التسوية (الآيبان) أولًا');
 
         // بلا حساب تسوية لا يُقبل الطلب
@@ -73,7 +73,7 @@ class StorePaymentApprovalTest extends TestCase
         $this->assertSame('pending', $this->store->payments_status);
         $this->assertSame([], $payments->methods($this->store));
         $this->actingAs($this->owner)->post(route('online-stores.payments.approval', $this->store))->assertSessionHasErrors('approval'); // لا طلب مكرر
-        $this->actingAs($this->owner)->get(route('online-stores.addons', $this->store))->assertOk()->assertSee('طلب الاعتماد قيد المراجعة لدى المنصة')->assertSee('بانتظار اعتماد المنصة');
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('طلب الاعتماد قيد المراجعة لدى المنصة')->assertSee('بانتظار اعتماد المنصة');
 
         // لوحة المنصة: الطلب ببياناته
         $this->actingAs($this->admin, 'platform')->get(route('admin.store-payments.index'))->assertOk()
@@ -99,7 +99,7 @@ class StorePaymentApprovalTest extends TestCase
         $this->store->refresh();
         $this->assertSame(['rejected', 'أضف السجل التجاري في بيانات المنشأة'], [$this->store->payments_status, $this->store->payments_reason]);
         Notification::assertSentTo($this->owner, StorePaymentDecision::class, fn ($n) => $n->action === 'rejected' && str_contains($n->body(), 'أضف السجل التجاري'));
-        $this->actingAs($this->owner)->get(route('online-stores.addons', $this->store))->assertOk()
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()
             ->assertSee('لم تعتمد المنصة طلبك')->assertSee('أضف السجل التجاري في بيانات المنشأة')->assertSee('إعادة طلب الاعتماد');
         $this->review('suspended', 'x')->assertSessionHasErrors('action'); // لا إيقاف لمتجر غير معتمد
 
@@ -119,7 +119,7 @@ class StorePaymentApprovalTest extends TestCase
         $this->assertSame('suspended', $this->store->payments_status);
         $this->assertSame([], $payments->methods($this->store));
         $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertDontSee('البطاقات البنكية');
-        $this->actingAs($this->owner)->get(route('online-stores.addons', $this->store))->assertOk()->assertSee('أوقفت المنصة الدفع الإلكتروني في متجرك')->assertSee('شكاوى متكررة من العملاء');
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('أوقفت المنصة الدفع الإلكتروني في متجرك')->assertSee('شكاوى متكررة من العملاء');
         $this->assertSame(1, StorePaymentReview::where('action', 'suspended')->count());
 
         // إعادة الاعتماد من المنصة
@@ -148,6 +148,6 @@ class StorePaymentApprovalTest extends TestCase
         $this->review('approved')->assertSessionHasNoErrors();
         $n = $this->owner->notifications()->latest()->firstOrFail();
         $this->assertSame('store_payments', $n->data['ref_type']);
-        $this->actingAs($this->owner)->get(route('my-notifications.open', $n->id))->assertRedirect(route('online-stores.addons', $this->store).'#payments');
+        $this->actingAs($this->owner)->get(route('my-notifications.open', $n->id))->assertRedirect(route('online-stores.payments', $this->store));
     }
 }

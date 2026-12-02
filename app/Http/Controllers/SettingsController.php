@@ -59,6 +59,11 @@ class SettingsController extends Controller
                 ['loyalty.index', 'برنامج الولاء', 'نقاط للعميل على كل فاتورة تُستبدل في نقطة البيع: نسبة الكسب، قيمة النقطة، حد الاستبدال، والصلاحية.', 'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8 6.7 19.6l1-6L3.3 9.4l6-.9z', $u->can('settings'),
                     [[(int) DB::table('parties')->where('establishment_id', $est)->sum('loyalty_points'), Loyalty::enabled($u->establishment) ? 'نقطة قائمة' : 'نقطة (البرنامج موقوف)'], [DB::table('parties')->where('establishment_id', $est)->where('loyalty_points', '>', 0)->count(), 'عميل برصيد']]],
             ],
+            'المتجر الإلكتروني' => [
+                ['online-stores.overview', 'المتجر الإلكتروني', 'الحالة وما ينقص لإطلاقه، والتصميم والصفحات، والدفع والشحن، والعملاء والرسائل والسياسات وإضافات المتجر.', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5',
+                    $u->can('settings') && Addons::on($u->establishment, 'online_store'),
+                    [[$count('online_stores'), 'متجر'], [$count('online_stores', ['is_active' => true, 'maintenance' => false]), 'يستقبل طلبات']]],
+            ],
             'الوصول' => [
                 ['users.index', 'المستخدمين', 'الموظفين وفروعهم وأدوارهم، والإيقاف والتفعيل.', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1', $u->can('users'),
                     [[DB::table('users')->where('establishment_id', $est)->count(), 'مستخدم']]],

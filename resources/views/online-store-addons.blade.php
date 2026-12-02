@@ -6,13 +6,27 @@
     $shippingOn = in_array('store_shipping', $enabled, true);
     $payOn = array_values(array_filter(array_keys(StorePayments::METHODS), fn ($m) => in_array(StorePayments::METHODS[$m][1], $enabled, true)));
 @endphp
-<x-layouts.app :title="__('إضافات المتجر').' — '.$store->name" :subtitle="__('فعّل ما يحتاجه متجرك الإلكتروني من الإضافات. المدفوعة منها باشتراك المنشأة، وتُفعَّل لكل متجر على حدة.')">
+@php
+    // الصفحات الثلاث من قالب واحد (TAS-2954): الإضافات، والدفع الإلكتروني، والشحن والتوصيل
+    $part ??= 'addons';
+    [$pTitle, $pSub] = [
+        'addons' => [__('إضافات المتجر'), __('فعّل ما يحتاجه متجرك الإلكتروني من الإضافات. المدفوعة منها باشتراك المنشأة، وتُفعَّل لكل متجر على حدة.')],
+        'payments' => [__('الدفع الإلكتروني'), __('طرق الدفع في متجرك: البطاقات وApple Pay وتابي وتمارا، بحساب المنصة أو بحسابك الخاص.')],
+        'shipping' => [__('الشحن والتوصيل'), __('الاستلام من الفرع، ومناطق التوصيل برسومها، وشركات الشحن بأسعارها.')],
+    ][$part];
+    $needAddon = fn (string $msg) => '<div class="card flex flex-wrap items-center gap-3" data-need-addon><p class="min-w-0 flex-1 text-sm text-slate-600 dark:text-slate-300">'.e($msg).'</p><a href="'.route('online-stores.addons', $store).'" class="btn btn-ghost">'.e(__('إضافات المتجر')).'</a></div>';
+@endphp
+<x-layouts.app :title="$pTitle.' — '.$store->name" :subtitle="$pSub">
     <x-slot:actions>
-        <a href="{{ route('online-stores.index') }}" class="btn btn-ghost">{{ __('المتاجر') }}</a>
-        <a href="{{ route('online-stores.design', $store) }}" class="btn btn-ghost">{{ __('تصميم المتجر') }}</a>
+        <a href="{{ route('online-stores.overview', ['store' => $store->public_id]) }}" class="btn btn-ghost">{{ __('نظرة عامة') }}</a>
         <a href="{{ $store->url() }}" target="_blank" class="btn btn-ghost">{{ __('فتح المتجر') }} ↗</a>
     </x-slot:actions>
 
+    @if ($part === 'addons')
+    {{-- الروابط القديمة (addons#payments و#lfeen-pay و#carriers) تنتقل إلى صفحاتها الجديدة --}}
+    <script>
+        { const to = {'#payments': @js(route('online-stores.payments', $store)), '#lfeen-pay': @js(route('online-stores.payments', $store).'#lfeen-pay'), '#carriers': @js(route('online-stores.shipping', $store))}[location.hash]; if (to) location.replace(to); }
+    </script>
     <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-store-addons>
         @foreach (\App\Support\Addons::STORE as $key => [$name, $desc, $cat, $icon, $ready])
             @php
@@ -47,9 +61,14 @@
             </div>
         @endforeach
     </div>
+    @endif
 
-    @if ($shippingOn)
-        <section class="mt-6" data-carriers>
+    @if ($part === 'shipping')
+        @include('online-store-zones')
+        @unless ($shippingOn)<section class="mt-6"><h2 class="mb-3 text-lg font-bold">{{ __('شركات الشحن') }}</h2>{!! $needAddon(__('فعّل إضافة «شركات الشحن» لربط سمسا وأرامكس وطرود وغيرها، ويرى العميل سعر الشحن عند إتمام الطلب.')) !!}</section>@endunless
+    @endif
+    @if ($part === 'shipping' && $shippingOn)
+        <section class="mt-6" id="carriers" data-carriers>
             <div class="mb-3 flex flex-wrap items-center gap-2">
                 <h2 class="text-lg font-bold">{{ __('شركات الشحن') }}</h2>
                 <span class="text-sm text-slate-500">{{ __('يختار العميل الشركة عند إتمام الطلب، ويرى سعرها حسب وزن طلبه.') }}</span>
@@ -184,8 +203,11 @@
             }
         </script>
     @endif
-    @if ($payOn)
-        <section class="mt-6 scroll-mt-20" id="payments" data-store-payments>
+    @if ($part === 'payments' && ! $payOn)
+        {!! $needAddon(__('فعّل إضافة «الدفع الإلكتروني» أو «تابي وتمارا» ليدفع عملاؤك بالبطاقة أو Apple Pay أو تابي أو تمارا.')) !!}
+    @endif
+    @if ($part === 'payments' && $payOn)
+        <section class="scroll-mt-20" id="payments" data-store-payments>
             <div class="mb-3 flex flex-wrap items-center gap-2">
                 <h2 class="text-lg font-bold">{{ __('الدفع الإلكتروني') }}</h2>
                 <span class="text-sm text-slate-500">{{ __('حساب المنصة: المبالغ في محفظة مدفوعاتك وتُحوَّل إلى بنكك أسبوعيًا. حسابك الخاص: تصلك المبالغ مباشرة من المزود.') }}</span>
@@ -296,7 +318,7 @@
             document.querySelectorAll('#dlg-pay [name=mode]').forEach(r => r.addEventListener('change', () => payUi(r.form)));
         </script>
     @endif
-    @if (in_array(\App\Services\LfeenPay::ADDON, $enabled, true))
+    @if ($part === 'payments' && in_array(\App\Services\LfeenPay::ADDON, $enabled, true))
         {{-- LFEEN Pay (TAS-2824): الطرق المسموحة في الرابط وصلاحيته، ومن يرسله --}}
         @php
             $lp = \App\Services\LfeenPay::settings($store);

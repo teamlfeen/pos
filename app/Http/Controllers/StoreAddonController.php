@@ -26,10 +26,31 @@ class StoreAddonController extends Controller
 {
     public function index(Request $request, OnlineStore $store): View
     {
+        return $this->page($request, $store, 'addons');
+    }
+
+    /** الدفع الإلكتروني للمتجر (TAS-2954): صفحته في قسم المتجر بعد أن كانت أسفل الإضافات */
+    public function payments(Request $request, OnlineStore $store): View
+    {
+        return $this->page($request, $store, 'payments');
+    }
+
+    /** الشحن والتوصيل (TAS-2954): مناطق التوصيل وشركات الشحن في صفحة واحدة */
+    public function shipping(Request $request, OnlineStore $store): View
+    {
+        $store->load('zones');
+
+        return $this->page($request, $store, 'shipping');
+    }
+
+    /** صفحات المتجر الثلاث من قالب واحد: part = addons|payments|shipping */
+    private function page(Request $request, OnlineStore $store, string $part): View
+    {
         $this->own($request, $store);
         $est = $store->establishment;
 
         return view('online-store-addons', [
+            'part' => $part,
             'store' => $store,
             'est' => $est,
             'enabled' => Addons::storeEnabled($store),
@@ -120,7 +141,7 @@ class StoreAddonController extends Controller
             ? $carrier->update($data)
             : $store->shippingCarriers()->create($data + ['establishment_id' => $store->establishment_id, 'code' => $code]);
 
-        return redirect()->route('online-stores.addons', $store)->with('status', $platform && ! $carrier
+        return redirect()->route('online-stores.shipping', $store)->with('status', $platform && ! $carrier
             ? __('فُعّل شحن سبيل: يرى عملاؤك شركات الشحن بأسعارها عند إتمام الطلب، وتُخصم تكلفة كل شحنة من محفظة مدفوعاتك.') : __('تم حفظ شركة الشحن.'));
     }
 
@@ -181,7 +202,7 @@ class StoreAddonController extends Controller
         }
         $store->update(['payment_settings' => [$method => $new] + (array) ($store->payment_settings ?? [])]);
 
-        return redirect()->route('online-stores.addons', $store)->with('status', __('تم حفظ إعداد «:name».', ['name' => __(StorePayments::METHODS[$method][0])]));
+        return redirect()->route('online-stores.payments', $store)->with('status', __('تم حفظ إعداد «:name».', ['name' => __(StorePayments::METHODS[$method][0])]));
     }
 
     /** إعداد LFEEN Pay (TAS-2824): الطرق المسموحة في الرابط، وصلاحيته، وإرسال العميل له من طلبه */
@@ -196,7 +217,7 @@ class StoreAddonController extends Controller
         $store->update(['payment_settings' => ['lfeen_pay' => ['methods' => array_values(array_unique($data['methods'])), 'hours' => (int) $data['hours'], 'customer' => $request->boolean('customer')]]
             + (array) ($store->payment_settings ?? [])]);
 
-        return redirect()->to(route('online-stores.addons', $store).'#lfeen-pay')->with('status', __('تم حفظ إعداد «:name».', ['name' => 'LFEEN Pay']));
+        return redirect()->to(route('online-stores.payments', $store).'#lfeen-pay')->with('status', __('تم حفظ إعداد «:name».', ['name' => 'LFEEN Pay']));
     }
 
     /** طلب اعتماد المنصة للدفع الإلكتروني بحسابها (TAS-2774) */
@@ -206,7 +227,7 @@ class StoreAddonController extends Controller
         abort_unless($request->user()->isOwner(), 403);
         $approval->request($store, $request->user());
 
-        return redirect()->to(route('online-stores.addons', $store).'#payments')->with('status', __('أُرسل طلب الاعتماد إلى المنصة، وسيصلك تنبيه بالقرار.'));
+        return redirect()->to(route('online-stores.payments', $store))->with('status', __('أُرسل طلب الاعتماد إلى المنصة، وسيصلك تنبيه بالقرار.'));
     }
 
     private function own(Request $request, OnlineStore $store): void

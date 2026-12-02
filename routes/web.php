@@ -639,7 +639,7 @@ Route::middleware('auth')->group(function () {
             'subscription' => route('subscription.show'),
             'legal' => route('structure'),
             'payout_account' => route('structure').'#payout-account',
-            'store_payments' => ($st = OnlineStore::find($n->data['ref_id'])) && $st->establishment_id === $request->user()->establishment_id ? route('online-stores.addons', $st).'#payments' : route('dashboard'),
+            'store_payments' => ($st = OnlineStore::find($n->data['ref_id'])) && $st->establishment_id === $request->user()->establishment_id ? route('online-stores.payments', $st) : route('dashboard'),
             default => route('dashboard'),
         });
     })->whereUuid('id')->name('my-notifications.open');
@@ -1224,6 +1224,8 @@ Route::middleware('auth')->group(function () {
         });
         Route::middleware('can:settings')->controller(OnlineOrderController::class)->group(function () {
             Route::get('/online-stores', 'stores')->name('online-stores.index');
+            // قسم المتجر في الإعدادات (TAS-2954): نظرة عامة بالحالة والجاهزية وأقسام المتجر
+            Route::get('/online-stores/overview', [\App\Http\Controllers\StoreOverviewController::class, 'show'])->name('online-stores.overview');
             Route::get('/online-stores/stock-alerts', 'stockAlerts')->name('online-stores.stock-alerts');
             // مشتركو العروض من النوافذ المنبثقة (TAS-2833)
             Route::get('/online-stores/subscribers', 'subscribers')->name('online-stores.subscribers');
@@ -1284,6 +1286,8 @@ Route::middleware('auth')->group(function () {
         // متجر إضافات المتجر الإلكتروني وشركات الشحن (TAS-2741)
         Route::middleware('can:settings')->controller(StoreAddonController::class)->prefix('online-stores/{store}')->name('online-stores.')->group(function () {
             Route::get('/addons', 'index')->name('addons');
+            Route::get('/payments', 'payments')->name('payments');
+            Route::get('/shipping', 'shipping')->name('shipping');
             Route::put('/addons/{key}', 'toggle')->where('key', '[a-z_]+')->name('addons.update');
             Route::post('/carriers', 'saveCarrier')->name('carriers.store');
             Route::put('/carriers/{carrier}', 'saveCarrier')->name('carriers.update');

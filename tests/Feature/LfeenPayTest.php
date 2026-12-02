@@ -120,7 +120,7 @@ class LfeenPayTest extends TestCase
     {
         $this->actingAs($this->owner)->put(route('online-stores.lfeen-pay.update', $this->store), ['methods' => [], 'hours' => 24])->assertSessionHasErrors('methods');
         $this->actingAs($this->owner)->put(route('online-stores.lfeen-pay.update', $this->store), ['methods' => ['card'], 'hours' => 5])->assertSessionHasErrors('hours');
-        $this->actingAs($this->owner)->get(route('online-stores.addons', $this->store))->assertOk()->assertSee('data-lfeen-settings', false);
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('data-lfeen-settings', false);
         $this->settings(['methods' => ['card'], 'hours' => 24, 'customer' => 0]);
 
         $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertDontSee('data-pay="lfeen_pay"', false);

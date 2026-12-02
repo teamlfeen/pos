@@ -228,7 +228,7 @@ class StoreOnlinePaymentTest extends TestCase
 
         $invoice = $this->invoiceOrder($order->fresh());
         $this->assertSame('store_card', FinancialAccount::find($invoice->payments()->sole()->financial_account_id)->system_key);
-        $this->actingAs($this->owner)->get(route('online-stores.addons', $this->store))->assertOk()->assertSee('حسابي الخاص')->assertDontSee('OWN-TOKEN');
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('حسابي الخاص')->assertDontSee('OWN-TOKEN');
     }
 
     public function test_cancelling_a_paid_order_refunds_it_and_reverses_the_wallet(): void
@@ -284,7 +284,7 @@ class StoreOnlinePaymentTest extends TestCase
         foreach (['payouts', 'wallets', 'payments', 'settings'] as $tab) {
             $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => $tab]))->assertOk();
         }
-        $this->actingAs($this->owner)->get(route('online-stores.addons', $this->store))->assertOk()->assertSee('الدفع الإلكتروني')->assertSee('محفظة المدفوعات');
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('الدفع الإلكتروني')->assertSee('محفظة المدفوعات');
         $this->actingAs($this->owner)->get(route('online-stores.wallet'))->assertOk()->assertSee('الرصيد المعلّق')->assertSee('لم تحدد حساب التسوية بعد');
     }
 }

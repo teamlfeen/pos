@@ -120,18 +120,18 @@ class PlatformShippingTest extends TestCase
     public function test_store_enables_sabeel_shipping_with_one_click_and_no_keys(): void
     {
         // قبل مفاتيح المنصة: لا عرض ولا تفعيل
-        $this->get(route('online-stores.addons', $this->store))->assertOk()->assertDontSee('data-sabeel-offer', false);
+        $this->get(route('online-stores.shipping', $this->store))->assertOk()->assertDontSee('data-sabeel-offer', false);
         $this->post(route('online-stores.carriers.store', $this->store), ['code' => PlatformTorod::CODE, 'is_active' => 1])->assertSessionHas('error');
         $this->assertFalse($this->store->shippingCarriers()->exists());
 
         $this->platformKeys();
         PlatformSetting::put('torod', PlatformTorod::settings() + ['partners' => [['id' => '18', 'name' => 'Najiz', 'name_ar' => 'ناجز إكسبرس', 'logo' => null, 'eta' => null, 'eta_ar' => null, 'pickup' => true]]]);
-        $this->get(route('online-stores.addons', $this->store))->assertSee('data-sabeel-offer', false)->assertSee('تفعيل شحن سبيل')->assertSee('ناجز إكسبرس');
+        $this->get(route('online-stores.shipping', $this->store))->assertSee('data-sabeel-offer', false)->assertSee('تفعيل شحن سبيل')->assertSee('ناجز إكسبرس');
         $this->post(route('online-stores.carriers.store', $this->store), ['code' => PlatformTorod::CODE, 'is_active' => 1, 'item_weight' => 0.5])
             ->assertSessionHasNoErrors()->assertSessionHas('status', fn ($s) => str_contains($s, 'فُعّل شحن سبيل'));
         $c = $this->store->shippingCarriers()->firstOrFail();
         $this->assertSame([PlatformTorod::CODE, null, false], [$c->code, $c->credentials, $c->test_mode]);
-        $this->get(route('online-stores.addons', $this->store))->assertDontSee('data-sabeel-offer', false)->assertSee('حساب المنصة')->assertSee('شركات الشحن المتاحة عبر');
+        $this->get(route('online-stores.shipping', $this->store))->assertDontSee('data-sabeel-offer', false)->assertSee('حساب المنصة')->assertSee('شركات الشحن المتاحة عبر');
 
         // الهامش من التعديل، وعناوين الاستلام المسجّلة تبقى
         $c->forceFill(['settings' => ['warehouses' => ['test' => [1 => 'WH-1']]]])->save();
@@ -249,7 +249,7 @@ class PlatformShippingTest extends TestCase
         $this->assertSame([$sabeel->id], $ids());
         $this->actingAs($this->owner)->put(route('online-stores.carriers.update', [$this->store, $own]), ['base_fee' => 30, 'is_active' => 1, 'test_mode' => 1, 'settings' => ['courier' => 'cheapest']])->assertSessionHasNoErrors();
         $this->assertTrue($own->fresh()->settings['platform_stopped']);
-        $this->get(route('online-stores.addons', $this->store))->assertSee('أوقفتها المنصة');
+        $this->get(route('online-stores.shipping', $this->store))->assertSee('أوقفتها المنصة');
         $this->postJson(route('store.order', $this->store->slug), ['name' => 'سارة', 'phone' => '0551112233', 'fulfilment' => 'delivery', 'consent' => 1, 'carrier_id' => $own->id,
             'city' => 'جدة', 'address' => 'حي الروضة', 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->assertJsonValidationErrors('carrier_id');
         $this->actingAs($admin, 'platform')->post(route('admin.shipping.toggle', $own));

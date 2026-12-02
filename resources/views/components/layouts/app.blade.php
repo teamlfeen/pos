@@ -56,7 +56,8 @@
     $cars = \App\Support\Vehicles::on($u->establishment); // قسم السيارات لمعرض السيارات (TAS-2931)
     $gifts = \App\Support\Gifting::on($u->establishment); // محل الهدايا والورد (TAS-2934)
     $food = \App\Models\Activity::query()->where(['establishment_id' => $u->establishment_id, 'mode' => 'restaurant', 'is_active' => true])->exists();
-    // [route, label, icon, visible]
+    // [route, label, icon, visible, params?]، و[null, label] عنوان فرعي داخل القسم
+    $storeCtx = $inSettings && \App\Support\Addons::on($u->establishment, 'online_store') ? \App\Support\StoreNav::current($u) : null;
     $groups = $inSettings ? [
         '' => [
             ['settings.home', 'نظرة عامة', 'M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z', true],
@@ -83,12 +84,13 @@
             ['restaurant.tables.index', 'الطاولات', 'M4 10h16M6 10v10M18 10v10M8 6h8', $food && $u->can('settings')],
             ['restaurant.stations.index', 'أقسام المطبخ', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h16v7H4z', $food && $u->can('settings')],
             ['restaurant.modifiers.index', 'إضافات الأصناف', 'M12 5v14M5 12h14M4 4h4M16 20h4', $food && $u->can('settings')],
-            ['online-stores.index', 'المتجر الإلكتروني', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5', $u->can('settings')],
             ['integrations.index', 'ربط زد وسلة', 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1', $u->can('settings')],
             ['ai-assistants.index', 'المساعدات الذكية', 'M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z', $u->can('settings')],
             ['tourist.index', 'وضع السائح', 'M12 21a9 9 0 100-18 9 9 0 000 18zM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18', $u->can('settings')],
             ['loyalty.index', 'برنامج الولاء', 'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8 6.7 19.6l1-6L3.3 9.4l6-.9z', $u->can('settings')],
         ],
+        // المتجر الإلكتروني قسم مستقل بعناوينه الفرعية (TAS-2954)، وروابطه على المتجر الحالي
+        'المتجر الإلكتروني' => \App\Support\StoreNav::sidebar($u, $storeCtx),
         'الوصول' => [
             ['users.index', 'المستخدمين', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1', $u->can('users')],
             ['roles.index', 'الأدوار والصلاحيات', 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z', $u->can('users')],
@@ -182,6 +184,7 @@
     ];
     // أيقونة رأس كل قسم (تظهر لوحدها في السايد بار المختصر على التابلت)
     $groupIcons = [
+        'المتجر الإلكتروني' => 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5',
         'المبيعات' => 'M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0',
         'العملاء والعروض' => 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1M17 3l4 4M21 3l-4 4',
         'الصيانة والضمان' => 'M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z',
@@ -195,12 +198,17 @@
         'الوصول' => 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z',
     ];
     // الإضافات غير المفعّلة لا تظهر شاشاتها (قسم «الإضافات» في الإعدادات يفعّلها)، ولا الصفحات التي لا يملك الدور عرضها
-    $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i) => $i[3] && $u->canRoute($i[0]) && \App\Support\Addons::routeOn($u->establishment, $i[0]))), $groups));
+    $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i) => $i[0] === null || ($i[3] && $u->canRoute($i[0]) && \App\Support\Addons::routeOn($u->establishment, $i[0])))), $groups));
+    // العنوان الفرعي يبقى فقط إن تبعه رابط، والقسم الذي فيه عناوين بلا روابط يُحذف
+    $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i, $k) => $i[0] !== null || (($items[$k + 1][0] ?? null) !== null), ARRAY_FILTER_USE_BOTH)), $groups));
+    $navHref = fn (array $i) => route($i[0], $i[4] ?? []);
     // الرابط النشط = أدق تطابق (hr.eos.voucher → «نهاية الخدمة» مو «الموظفين» hr.*)
     $current = (string) request()->route()?->getName();
-    $activeRoute = collect($groups)->flatten(1)->pluck(0)->map(fn ($r) => [$r, $current === $r ? 1000 : (str_starts_with($current, ($base = str_replace('.index', '', $r)).'.') || $current === $base ? strlen($base) : -1)])
+    // صفحات بلا عنصر خاص تتبع أقرب عنصر: محرر صفحات المتجر يتبع «تصميم المتجر»
+    $current = ['online-stores.pages.edit' => 'online-stores.design'][$current] ?? $current;
+    $activeRoute = collect($groups)->flatten(1)->pluck(0)->filter()->map(fn ($r) => [$r, $current === $r ? 1000 : (str_starts_with($current, ($base = str_replace('.index', '', $r)).'.') || $current === $base ? strlen($base) : -1)])
         ->filter(fn ($x) => $x[1] >= 0)->sortByDesc(1)->first()[0] ?? null;
-    $isActive = fn ($route) => $route === $activeRoute;
+    $isActive = fn ($route) => $route !== null && $route === $activeRoute;
     // عدد ما ينتظر الإجراء بجانب عنصر القائمة (من التنبيهات المخزنة 20 ثانية)، ومجموعه على القسم
     $navCounts = collect(\App\Support\Alerts::for($u))->pluck('count', 'key');
     $navCount = fn ($route) => (int) ($navCounts[['online-orders.index' => 'online_new', 'invoice-requests.index' => 'requests', 'transfer-requests.index' => 'trq_pending', 'purchase-requests.index' => 'pr_pending'][$route] ?? ''] ?? 0);
@@ -235,8 +243,10 @@
                         </button>
                     @endif
                     <div @class(['space-y-0.5', 'nav-items' => (bool) $group]) data-nav-items @if (! $open) hidden @endif>
-                        @foreach ($items as [$route, $label, $icon])
-                            <a href="{{ route($route) }}" @class(['nav-link', 'active' => $isActive($route)]) title="{{ __($label) }}" @if ($isActive($route)) aria-current="page" @endif>
+                        @foreach ($items as $item)
+                            @php [$route, $label, $icon] = $item + [2 => null]; @endphp
+                            @if ($route === null)<div class="nav-sub rail-text px-3 pb-0.5 pt-2 text-[11px] font-semibold text-slate-400 dark:text-slate-500">{{ __($label) }}</div>@continue @endif
+                            <a href="{{ $navHref($item) }}" @class(['nav-link', 'active' => $isActive($route)]) title="{{ __($label) }}" @if ($isActive($route)) aria-current="page" @endif>
                                 <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
                                 <span class="rail-text flex-1 truncate">{{ __($label) }}</span>
                                 {!! $navBadge($navCount($route)) !!}
@@ -280,8 +290,10 @@
                 <nav class="fixed inset-x-3 top-16 z-20 max-h-[75vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900" aria-label="{{ __('القائمة') }}">
                     @foreach ($groups as $group => $items)
                         @if ($group)<div class="px-3 pb-1 pt-3 text-xs font-semibold text-slate-500 dark:text-slate-400">{{ __($group) }}</div>@endif
-                        @foreach ($items as [$route, $label, $icon])
-                            <a href="{{ route($route) }}" @class(['nav-link', 'active' => $isActive($route)]) @if ($isActive($route)) aria-current="page" @endif>
+                        @foreach ($items as $item)
+                            @php [$route, $label, $icon] = $item + [2 => null]; @endphp
+                            @if ($route === null)<div class="px-3 pb-0.5 pt-2 text-[11px] font-semibold text-slate-400 dark:text-slate-500">{{ __($label) }}</div>@continue @endif
+                            <a href="{{ $navHref($item) }}" @class(['nav-link', 'active' => $isActive($route)]) @if ($isActive($route)) aria-current="page" @endif>
                                 <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>
                                 <span class="flex-1 truncate">{{ __($label) }}</span>
                                 {!! $navBadge($navCount($route)) !!}
@@ -384,8 +396,9 @@
             </div>
         </header>
         <nav id="mobileNav" class="app-top print:hidden hidden gap-1 sm:flex overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 lg:hidden dark:border-slate-800 dark:bg-slate-900">
-            @foreach (collect($groups)->flatten(1) as [$route, $label])
-                <a href="{{ route($route) }}" @class(['nav-link shrink-0', 'active' => $isActive($route)])>{{ __($label) }}{!! $navBadge($navCount($route)) !!}</a>
+            @foreach (collect($groups)->flatten(1)->filter(fn ($i) => $i[0] !== null) as $item)
+                @php [$route, $label] = $item; @endphp
+                <a href="{{ $navHref($item) }}" @class(['nav-link shrink-0', 'active' => $isActive($route)])>{{ __($label) }}{!! $navBadge($navCount($route)) !!}</a>
             @endforeach
         </nav>
 

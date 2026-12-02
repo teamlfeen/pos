@@ -42,7 +42,7 @@ class StorePaymentDecision extends Notification
             ->greeting(__('مرحبًا :name', ['name' => $notifiable->name]))
             ->line($this->title().'.')
             ->line($this->body())
-            ->action(__('إضافات المتجر'), route('online-stores.addons', $this->store).'#payments')
+            ->action(__('الدفع الإلكتروني'), route('online-stores.payments', $this->store))
             ->salutation(__('فريق :app', ['app' => config('app.name')]));
     }
 

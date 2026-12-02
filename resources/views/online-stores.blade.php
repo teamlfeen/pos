@@ -50,43 +50,15 @@
                         </div>
                     </div>
                 </div>
-                @if ($s->delivery)
-                    <div class="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800">
-                        <div class="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1"><h4 class="font-semibold">{{ __('مناطق التوصيل') }}</h4><span class="text-xs text-slate-500">{{ $s->zones->isEmpty() ? __('بدون مناطق: رسوم واحدة لكل العناوين') : __('العميل يختار منطقته، والرسوم حسبها') }}</span><button type="button" class="btn btn-ghost ms-auto !py-1 text-sm" onclick="openForm('dlg-zone', {is_active: 1}, '{{ route('online-stores.zones.store', $s) }}', 'POST')">+ {{ __('منطقة') }}</button></div>
-                        @if ($s->zones->isNotEmpty())
-                            <ul class="divide-y divide-slate-100 text-sm dark:divide-slate-800">
-                                @foreach ($s->zones as $z)
-                                    @php
-                                        $zMin = $z->min_order !== null && (float) $z->min_order > (float) $s->min_order ? $f($z->min_order) : ((float) $s->min_order ? $f($s->min_order) : null);
-                                        $zFree = $z->free_over !== null ? $f($z->free_over) : ($s->free_delivery_over !== null ? $f($s->free_delivery_over) : null);
-                                    @endphp
-                                    <li @class(['flex flex-wrap items-start gap-x-3 gap-y-1 py-2', 'opacity-50' => ! $z->is_active])>
-                                        <div class="min-w-0 flex-1">
-                                            <div class="font-medium">{{ $z->name }}@unless ($z->is_active) <span class="badge">{{ __('متوقفة') }}</span>@endunless</div>
-                                            @if ($z->areas)<div class="truncate text-xs text-slate-500" title="{{ $z->areas }}">{{ $z->areas }}</div>@endif
-                                            <div class="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">
-                                                <span>{{ __('الرسوم') }} <b class="tabular-nums text-slate-800 dark:text-slate-100">{{ (float) $z->fee ? $f($z->fee) : __('مجاني') }}</b></span>
-                                                @if ($zMin)<span>{{ __('أقل طلب') }} <span class="tabular-nums">{{ $zMin }}</span></span>@endif
-                                                @if ($zFree && (float) $z->fee)<span>{{ __('مجاني فوق') }} <span class="tabular-nums">{{ $zFree }}</span></span>@endif
-                                                @if ($z->eta_minutes)<span>{{ __(':count دقيقة', ['count' => $z->eta_minutes]) }}</span>@endif
-                                            </div>
-                                        </div>
-                                        <div class="flex shrink-0 items-center gap-3 text-xs">
-                                            <button type="button" class="underline" onclick="openForm('dlg-zone', {{ json_encode($z->only(['name', 'areas', 'eta_minutes', 'sort']) + ['fee' => (float) $z->fee, 'min_order' => $z->min_order, 'free_over' => $z->free_over, 'is_active' => $z->is_active]) }}, '{{ route('online-stores.zones.update', [$s, $z]) }}')">{{ __('تعديل') }}</button>
-                                            <form method="POST" action="{{ route('online-stores.zones.destroy', [$s, $z]) }}" onsubmit="return confirm('{{ __('حذف منطقة :name؟', ['name' => $z->name]) }}')">@csrf @method('DELETE')<button class="text-rose-600 underline">{{ __('حذف') }}</button></form>
-                                        </div>
-                                    </li>
-                                @endforeach
-                            </ul>
-                        @endif
-                    </div>
-                @endif
                 <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
                     <span class="text-slate-500">{{ __(':count طلب · :open مفتوح', ['count' => $s->orders_count, 'open' => $s->open_count]) }}</span>
                     <span class="ms-auto"></span>
                     @if ($s->state() !== 'open')<a href="{{ \App\Http\Middleware\StoreGate::previewUrl($s) }}" target="_blank" class="btn btn-ghost !py-1" data-preview-link>{{ __('معاينة المتجر') }}</a>@endif
                     <a href="{{ route('online-stores.maintenance', $s) }}" class="btn btn-ghost !py-1" data-maintenance-link>{{ __('صفحة الصيانة') }}@if ($n = $s->openAlerts()->whereNull('notified_at')->count()) <span class="tabular-nums text-slate-500" title="{{ __('ينتظرون الافتتاح') }}">{{ $n }}</span>@endif</a>
+                    <a href="{{ route('online-stores.overview', ['store' => $s->public_id]) }}" class="btn btn-ghost !py-1" data-overview-link>{{ __('نظرة عامة') }}</a>
                     <a href="{{ route('online-stores.design', $s) }}" class="btn btn-ghost !py-1" data-design-link>{{ __('تصميم المتجر') }}</a>
+                    <a href="{{ route('online-stores.shipping', $s) }}" class="btn btn-ghost !py-1" data-shipping-link>{{ __('الشحن والتوصيل') }}@if ($s->delivery && ($n = $s->zones->where('is_active', true)->count())) <span class="tabular-nums text-slate-500">{{ $n }}</span>@endif</a>
+                    <a href="{{ route('online-stores.payments', $s) }}" class="btn btn-ghost !py-1" data-payments-link>{{ __('الدفع الإلكتروني') }}</a>
                     <a href="{{ route('online-stores.compare', $s) }}" class="btn btn-ghost !py-1" data-compare-link>{{ __('المقارنة') }}@if (\App\Services\StoreCompare::settings($s)['on']) <span class="text-slate-500">✓</span>@endif</a>
                     <a href="{{ route('online-stores.banners', $s) }}" class="btn btn-ghost !py-1" data-banners-link>{{ __('البنرات الإعلانية') }}</a>
                     <a href="{{ route('online-stores.addons', $s) }}" class="btn btn-ghost !py-1" data-addons-link>{{ __('الإضافات') }}@if ($n = count(\App\Support\Addons::storeEnabled($s))) <span class="tabular-nums text-slate-500">{{ $n }}</span>@endif</a>
@@ -147,17 +119,6 @@
         <label class="fd-check sm:col-span-2"><input type="hidden" name="customer_notes" value="0"><input type="checkbox" name="customer_notes" value="1" checked><span><span class="block font-medium">{{ __('إضافة ملاحظة على الطلب') }}</span><span class="text-xs text-slate-500">{{ __('ما دام الطلب مفتوحًا، وتظهر لك في صفحة الطلب بوقتها.') }}</span></span></label>
     </x-form-dialog>
 
-    <x-form-dialog id="dlg-zone" :label="__('منطقة توصيل')" :action="'#'">
-        <div class="sm:col-span-2"><label class="label" for="z-name">{{ __('اسم المنطقة') }}</label><input id="z-name" name="name" class="input" required maxlength="120" placeholder="{{ __('مثال: شمال الرياض') }}"></div>
-        <div class="sm:col-span-2"><label class="label" for="z-areas">{{ __('الأحياء') }}</label><input id="z-areas" name="areas" class="input" maxlength="500" placeholder="{{ __('الملقا، الياسمين، النرجس، حطين') }}"><div class="mt-1 text-xs text-slate-500">{{ __('تظهر للعميل تحت المنطقة ليعرف منطقته.') }}</div></div>
-        <div><label class="label" for="z-fee">{{ __('رسوم التوصيل') }}</label><input id="z-fee" name="fee" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('0 = مجاني') }}"></div>
-        <div><label class="label" for="z-eta">{{ __('مدة التوصيل (دقيقة)') }}</label><input id="z-eta" name="eta_minutes" type="number" min="0" max="1440" class="input" dir="ltr" placeholder="{{ __('بعد التجهيز') }}"></div>
-        <div><label class="label" for="z-min">{{ __('أقل قيمة للطلب') }}</label><input id="z-min" name="min_order" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('حد المتجر') }}"></div>
-        <div><label class="label" for="z-free">{{ __('توصيل مجاني فوق') }}</label><input id="z-free" name="free_over" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="{{ __('حد المتجر') }}"></div>
-        <div><label class="label" for="z-sort">{{ __('الترتيب') }}</label><input id="z-sort" name="sort" type="number" min="0" max="999" class="input" dir="ltr" placeholder="{{ __('تلقائي') }}"></div>
-        <label class="flex items-center gap-2 self-end pb-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('التوصيل متاح لها') }}</label>
-        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('الحقل الفارغ يأخذ شرط المتجر العام. لا يقل أقل طلب للمنطقة عن حد المتجر.') }}</p>
-    </x-form-dialog>
     <script>
         // مصدر المخزون: شرح الخيار، وقائمة المواقع المستثناة (مواقع الفرع فقط في «كل مواقع الفرع»، وموقع التجهيز لا يُستثنى)
         function stockSourceUi(f) {

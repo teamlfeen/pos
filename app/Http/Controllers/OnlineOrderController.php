@@ -1294,7 +1294,7 @@ class OnlineOrderController extends Controller
         $data['is_active'] = $request->boolean('is_active');
         $zone ? $zone->update($data) : $store->zones()->create($data);
 
-        return redirect()->route('online-stores.index')->with('status', __('تم حفظ منطقة «:name».', ['name' => $data['name']]));
+        return redirect()->route('online-stores.shipping', $store)->with('status', __('تم حفظ منطقة «:name».', ['name' => $data['name']]));
     }
 
     /** الحذف: المنطقة اللي عليها طلبات تتوقف بدل ما تنحذف (الطلبات القديمة تحتفظ باسمها) */
@@ -1304,10 +1304,10 @@ class OnlineOrderController extends Controller
         if (OnlineOrder::where('zone_id', $zone->id)->exists()) {
             $zone->update(['is_active' => false]);
 
-            return redirect()->route('online-stores.index')->with('status', __('المنطقة عليها طلبات سابقة — تم إيقافها بدل الحذف.'));
+            return redirect()->route('online-stores.shipping', $store)->with('status', __('المنطقة عليها طلبات سابقة — تم إيقافها بدل الحذف.'));
         }
         $zone->delete();
 
-        return redirect()->route('online-stores.index')->with('status', __('تم حذف المنطقة.'));
+        return redirect()->route('online-stores.shipping', $store)->with('status', __('تم حذف المنطقة.'));
     }
 }
