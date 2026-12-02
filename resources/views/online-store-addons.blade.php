@@ -194,7 +194,7 @@
             @php
                 $apSt = $store->payments_status;
                 $apNeed = \App\Services\StoreApproval::platformMethods($store);
-                $apAccount = StorePayments::payoutAccount($store->establishment_id);
+                $apAccount = \App\Services\PayoutAccounts::for($store->establishment_id);
             @endphp
             @if ($apNeed || $apSt)
                 <div @class(['card mb-3 flex flex-col gap-3 sm:flex-row sm:items-start', 'border-emerald-300 dark:border-emerald-800' => $apSt === 'approved', 'border-amber-300 dark:border-amber-800' => $apSt === 'pending' || ! $apSt, 'border-rose-300 dark:border-rose-800' => in_array($apSt, ['rejected', 'suspended'], true)]) data-approval-box="{{ $apSt ?? 'none' }}">
@@ -217,8 +217,8 @@
                                 @default {{ __('تراجع المنصة رابط المتجر والسجل التجاري والرقم الضريبي وحساب التسوية والمنتجات، ثم تظهر طرق الدفع لعملائك. الدفع بحسابك الخاص لا يحتاج الاعتماد.') }}
                             @endswitch
                         </p>
-                        @if (\App\Services\StoreApproval::canRequest($store) && ! $apAccount)
-                            <p class="mt-2 text-sm text-rose-600 dark:text-rose-400">{{ __('حدّد الحساب البنكي لاستلام التسويات أولًا:') }} <a class="underline" href="{{ route('online-stores.wallet') }}">{{ __('محفظة المدفوعات') }}</a></p>
+                        @if (\App\Services\StoreApproval::canRequest($store) && (! $apAccount || $apAccount->status === 'rejected'))
+                            <p class="mt-2 text-sm text-rose-600 dark:text-rose-400">{{ $apAccount ? __('صحّح حساب التسوية المرفوض أولًا:') : __('حدّد حساب التسوية (الآيبان) أولًا:') }} <a class="underline" href="{{ route('structure') }}#payout-account">{{ __('بيانات المنشأة') }}</a></p>
                         @endif
                     </div>
                     @if ($isOwner && \App\Services\StoreApproval::canRequest($store))

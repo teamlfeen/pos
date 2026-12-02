@@ -6,6 +6,7 @@ use App\Models\DataRequest;
 use App\Models\Establishment;
 use App\Models\OnlineStore;
 use App\Models\StorePayout;
+use App\Models\StorePayoutAccount;
 use App\Models\Subscription;
 
 /**
@@ -43,7 +44,7 @@ class AdminNav
     }
 
     /**
-     * ما ينتظر الإجراء: stores = طلبات اشتراك وتغيير باقة وإلغاء وتوثيق، store_payments = متاجر تنتظر اعتماد الدفع وتسويات مستحقة،
+     * ما ينتظر الإجراء: stores = طلبات اشتراك وتغيير باقة وإلغاء وتوثيق، store_payments = متاجر تنتظر اعتماد الدفع وحسابات تسوية تنتظر المراجعة وتسويات مستحقة،
      * data_requests = طلبات بيانات جديدة. ومعها التفصيل لصفحة النظرة العامة.
      */
     public static function counts(): array
@@ -58,12 +59,13 @@ class AdminNav
             'legal' => Establishment::where('legal_status', 'pending')->count(),
             'payments_review' => OnlineStore::where('payments_status', 'pending')->count(),
             'payouts_due' => StorePayout::where('status', 'pending')->count(),
+            'payout_accounts' => StorePayoutAccount::where('status', 'pending')->count(),
             'data_requests' => DataRequest::where('status', 'new')->count(),
         ];
 
         $counts = [
             'stores' => $detail['subscription_requests'] + $detail['cancellations'] + $detail['legal'],
-            'store_payments' => $detail['payments_review'] + $detail['payouts_due'],
+            'store_payments' => $detail['payments_review'] + $detail['payouts_due'] + $detail['payout_accounts'],
             'data_requests' => $detail['data_requests'],
             'detail' => $detail,
         ];

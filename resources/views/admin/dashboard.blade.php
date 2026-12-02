@@ -9,6 +9,7 @@
             [$d['cancellations'], __('طلبات إلغاء'), route('admin.stores.index')],
             [$d['legal'], __('طلبات توثيق'), route('admin.stores.index', ['legal' => 'pending'])],
             [$d['payments_review'], __('متاجر تنتظر اعتماد الدفع'), route('admin.store-payments.index', ['status' => 'pending'])],
+            [$d['payout_accounts'], __('حسابات تسوية تنتظر المراجعة'), route('admin.store-payments.index', ['tab' => 'accounts'])],
             [$d['payouts_due'], __('تسويات مستحقة التحويل'), route('admin.store-payments.index', ['tab' => 'payouts'])],
             [$d['data_requests'], __('طلبات بيانات جديدة'), route('admin.data-requests.index')],
         ], fn ($t) => $t[0] > 0);

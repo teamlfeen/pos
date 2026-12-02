@@ -53,11 +53,11 @@ class StoreApproval
     public static function profile(OnlineStore $store): array
     {
         $est = $store->establishment;
-        $account = StorePayments::payoutAccount($est->id);
+        $account = PayoutAccounts::for($est->id);
 
         return [
             'url' => $store->url(), 'cr' => $est->cr_number, 'vat' => $est->vat_number,
-            'account' => $account ? ['name' => $account->name, 'iban' => $account->iban] : null,
+            'account' => $account ? ['name' => $account->holder, 'iban' => $account->ibanFormatted(), 'bank' => $account->bank_name, 'status' => $account->status] : null,
             'products' => Product::query()->where('establishment_id', $est->id)->where('is_sellable', true)->count(),
         ];
     }
@@ -68,8 +68,10 @@ class StoreApproval
         if (! self::canRequest($store)) {
             throw ValidationException::withMessages(['approval' => __('طلب الاعتماد مرسل من قبل.')]);
         }
-        if (! StorePayments::payoutAccount($store->establishment_id)) {
-            throw ValidationException::withMessages(['approval' => __('حدّد الحساب البنكي لاستلام التسويات من «محفظة المدفوعات» أولًا.')]);
+        // يكفي حساب مرسل للمراجعة (تراجعه المنصة مع طلب الاعتماد)، والمرفوض يُصحَّح أولًا
+        $account = PayoutAccounts::for($store->establishment_id);
+        if (! $account || $account->status === 'rejected') {
+            throw ValidationException::withMessages(['approval' => $account ? __('صحّح حساب التسوية المرفوض في «بيانات المنشأة» أولًا.') : __('حدّد حساب التسوية (الآيبان) في «بيانات المنشأة» أولًا.')]);
         }
         DB::transaction(function () use ($store, $user) {
             $store->update(['payments_status' => 'pending', 'payments_reason' => null, 'payments_requested_at' => now()]);

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
@@ -16,7 +15,9 @@ use App\Payments\GatewayException;
 use App\Payments\HyperPay;
 use App\Payments\PaymentLinkException;
 use App\Support\Addons;
+use App\Support\Iban;
 use App\Support\StoreDomain;
+use App\Support\Vehicles;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -389,7 +390,7 @@ class StorePayments
             LfeenPay::paid($order);
             $order->update(['status' => Preorders::statusAfterPayment($order), 'paid_online' => true, 'online_payment_id' => $p->id, 'payment_method' => $p->provider === 'hyperpay' ? 'card' : $p->provider, 'cancelled_at' => null, 'cancel_reason' => null, 'cancelled_by' => null]);
             // حجز السيارة بعربون (TAS-2931) يُحسب من وقت الدفع
-            \App\Support\Vehicles::extend($order);
+            Vehicles::extend($order);
             // المنتجات الرقمية تُسلَّم فور تأكيد الدفع (TAS-2775)
             app(DigitalGoods::class)->deliverOrder($order);
             if ($p->mode === 'platform') {
@@ -568,12 +569,13 @@ class StorePayments
         ];
     }
 
-    /** حساب استلام التسويات للمنشأة (حساب بنكي فيه IBAN) */
+    /** الحساب البنكي في دفاتر المنشأة لحساب التسوية المعتمد من المنصة (TAS-2953)، وإلا null */
     public static function payoutAccount(int $estId): ?FinancialAccount
     {
-        $id = Establishment::find($estId)?->settings['store_payout_account_id'] ?? null;
+        $account = PayoutAccounts::for($estId);
 
-        return $id ? FinancialAccount::where('establishment_id', $estId)->where('type', 'bank')->where('is_active', true)->find($id) : null;
+        return $account?->isApproved() && $account->financial_account_id
+            ? FinancialAccount::where('establishment_id', $estId)->where('type', 'bank')->where('is_active', true)->find($account->financial_account_id) : null;
     }
 
     /**
@@ -587,9 +589,9 @@ class StorePayments
         $ids = StoreWalletEntry::whereNull('store_payout_id')->whereNotNull('available_at')->where('available_at', '<=', now())
             ->when($estId, fn ($q) => $q->where('establishment_id', $estId))->distinct()->pluck('establishment_id');
         foreach ($ids as $id) {
-            $account = self::payoutAccount($id);
-            if (! $account || StorePayout::where('establishment_id', $id)->where('status', 'pending')->exists()) {
-                continue; // بلا حساب استلام، أو تسوية سابقة لم تُنفّذ بعد (تُضم حركاتها الجديدة للدورة التالية)
+            $account = PayoutAccounts::for($id);
+            if (! $account?->isApproved() || ! self::payoutAccount($id) || StorePayout::where('establishment_id', $id)->where('status', 'pending')->exists()) {
+                continue; // بلا حساب تسوية معتمد، أو تسوية سابقة لم تُنفّذ بعد (تُضم حركاتها الجديدة للدورة التالية)
             }
             DB::transaction(function () use ($id, $account, &$n) {
                 $entries = StoreWalletEntry::where('establishment_id', $id)->whereNull('store_payout_id')->whereNotNull('available_at')->where('available_at', '<=', now())->lockForUpdate()->get();
@@ -602,7 +604,7 @@ class StorePayments
                     'establishment_id' => $id, 'number' => 'PO-'.now()->format('ymd').'-'.str_pad((string) (StorePayout::where('establishment_id', $id)->count() + 1), 3, '0', STR_PAD_LEFT),
                     'period_from' => $entries->min('created_at'), 'period_to' => now()->toDateString(),
                     'gross' => $sum(['payment']), 'fees' => -$sum(['fee', 'fee_refund']), 'shipping' => -$sum(['shipping', 'ship_void']), 'refunds' => -$sum(['refund']), 'net' => $net,
-                    'iban' => $account->iban, 'bank_name' => $account->bank_name, 'holder' => $account->name,
+                    'iban' => $account->iban, 'bank_name' => $account->bank_name, 'holder' => $account->holder,
                 ]);
                 StoreWalletEntry::whereKey($entries->pluck('id'))->update(['store_payout_id' => $payout->id]);
                 $n++;
@@ -630,7 +632,9 @@ class StorePayments
                 throw ValidationException::withMessages(['payout' => __('التسوية ليست مستحقة.')]);
             }
             $owner = User::where('establishment_id', $p->establishment_id)->where('role', 'owner')->orderBy('id')->first();
-            $bank = self::payoutAccount($p->establishment_id);
+            // السند على الحساب الذي حُوّل إليه فعلًا (آيبان التسوية)، ولو تغيّر حساب التسوية بعد إنشائها
+            $bank = FinancialAccount::where('establishment_id', $p->establishment_id)->where('type', 'bank')->get()->first(fn ($a) => Iban::normalize($a->iban) === Iban::normalize($p->iban))
+                ?? self::payoutAccount($p->establishment_id);
             $transfer = null;
             if ($owner && $bank) {
                 $wallet = FinancialAccount::firstOrCreate(['establishment_id' => $p->establishment_id, 'system_key' => 'store_wallet'], ['type' => 'wallet', 'name' => 'محفظة مدفوعات المتجر الإلكتروني', 'is_active' => true, 'all_branches' => true]);

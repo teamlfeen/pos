@@ -1207,5 +1207,8 @@
     "حذف النافذة": "Remove window",
     "صورة الخيار (تظهر في المتجر)": "Option image (shown in the store)",
     "متبقٍ :n": ":n left",
-    "مكتمل": "Full"
+    "مكتمل": "Full",
+    "آيبان صحيح": "Valid IBAN",
+    "الآيبان غير صحيح: يبدأ بـ SA ويليه 22 رقمًا، وتحقّق من الأرقام.": "Invalid IBAN: it starts with SA followed by 22 digits. Check the digits.",
+    "البنك: :bank": "Bank: :bank"
 }

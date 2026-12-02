@@ -88,6 +88,8 @@
         @include('org-documents._tab')
     </div>
 
+    @include('partials.payout-account')
+
     {{-- النطاقات والبيع والسياسات صارت صفحات مستقلة في القائمة (TAS-2769) --}}
     <div class="grid gap-4 sm:grid-cols-2">
         <a href="{{ route('domains.index') }}" class="card !p-4 transition hover:border-slate-400 dark:hover:border-slate-600" data-link="domains">

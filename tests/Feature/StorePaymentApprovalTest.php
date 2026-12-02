@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\CashRegister;
-use App\Models\FinancialAccount;
 use App\Models\OnlineStore;
 use App\Models\PlatformAdmin;
 use App\Models\StorePaymentReview;
@@ -12,9 +11,11 @@ use App\Notifications\StorePaymentDecision;
 use App\Services\StorePayments;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /** اعتماد المتجر من المنصة قبل الدفع الإلكتروني بحسابها (TAS-2774) */
@@ -45,8 +46,8 @@ class StorePaymentApprovalTest extends TestCase
 
     private function setPayoutAccount(): void
     {
-        $bank = FinancialAccount::create(['establishment_id' => $this->owner->establishment_id, 'type' => 'bank', 'name' => 'الراجحي', 'iban' => 'SA0380000000608010167519', 'is_active' => true, 'all_branches' => true]);
-        $this->actingAs($this->owner)->put(route('online-stores.wallet.account'), ['account_id' => $bank->id])->assertSessionHasNoErrors();
+        Storage::fake('local');
+        $this->actingAs($this->owner)->put(route('payout-account.update'), ['iban' => 'SA0380000000608010167519', 'holder' => 'سبيل', 'certificate' => UploadedFile::fake()->create('iban.pdf', 40, 'application/pdf')])->assertSessionHasNoErrors();
     }
 
     private function review(string $action, ?string $reason = null)
@@ -60,7 +61,7 @@ class StorePaymentApprovalTest extends TestCase
         $this->assertSame([], $payments->methods($this->store));
         $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertDontSee('البطاقات البنكية')->assertDontSee('قسّمها على');
         $this->actingAs($this->owner)->get(route('online-stores.addons', $this->store))->assertOk()
-            ->assertSee('data-approval-box="none"', false)->assertSee('يحتاج اعتماد المنصة')->assertSee('حدّد الحساب البنكي لاستلام التسويات أولًا');
+            ->assertSee('data-approval-box="none"', false)->assertSee('يحتاج اعتماد المنصة')->assertSee('حدّد حساب التسوية (الآيبان) أولًا');
 
         // بلا حساب تسوية لا يُقبل الطلب
         $this->actingAs($this->owner)->post(route('online-stores.payments.approval', $this->store))->assertSessionHasErrors('approval');
@@ -76,7 +77,7 @@ class StorePaymentApprovalTest extends TestCase
 
         // لوحة المنصة: الطلب ببياناته
         $this->actingAs($this->admin, 'platform')->get(route('admin.store-payments.index'))->assertOk()
-            ->assertSee('data-approval="'.$this->store->public_id.'"', false)->assertSee('SA0380000000608010167519')->assertSee('data-approvals-count', false)->assertSee('الطرق بحساب المنصة');
+            ->assertSee('data-approval="'.$this->store->public_id.'"', false)->assertSee('SA03 8000 0000 6080 1016 7519')->assertSee('data-approvals-count', false)->assertSee('الطرق بحساب المنصة');
 
         Notification::fake();
         $this->review('approved')->assertSessionHasNoErrors();

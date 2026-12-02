@@ -13,17 +13,21 @@ use App\Models\PlatformAdmin;
 use App\Models\PlatformSetting;
 use App\Models\Product;
 use App\Models\StorePayout;
+use App\Models\StorePayoutAccount;
 use App\Models\StoreWalletEntry;
+use App\Models\SubscriptionPayment;
 use App\Models\User;
 use App\Payments\HyperPay;
 use App\Services\StorePayments;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /** الدفع الإلكتروني في المتجر الإلكتروني: البطاقات البنكية وتابي وتمارا، ومحفظة المدفوعات والتسويات (TAS-2771) */
@@ -118,8 +122,11 @@ class StoreOnlinePaymentTest extends TestCase
         // بلا حساب استلام لا تُنشأ تسوية
         $this->travel(4)->days();
         $this->assertSame(0, app(StorePayments::class)->preparePayouts());
-        $bank = FinancialAccount::create(['establishment_id' => $order->establishment_id, 'type' => 'bank', 'name' => 'الراجحي', 'iban' => 'SA0380000000608010167519', 'is_active' => true, 'all_branches' => true]);
-        $this->actingAs($this->owner)->put(route('online-stores.wallet.account'), ['account_id' => $bank->id])->assertSessionHasNoErrors();
+        Storage::fake('local');
+        $this->actingAs($this->owner)->put(route('online-stores.wallet.account'), ['iban' => 'SA03 8000 0000 6080 1016 7519', 'holder' => 'سبيل', 'certificate' => UploadedFile::fake()->create('iban.pdf', 40, 'application/pdf')])->assertSessionHasNoErrors();
+        // بانتظار مراجعة المنصة: لا تسوية حتى يُعتمد (TAS-2953)
+        $this->assertSame(0, app(StorePayments::class)->preparePayouts());
+        $this->actingAs(PlatformAdmin::query()->firstOrFail(), 'platform')->post(route('admin.store-payments.account', $this->owner->establishment), ['action' => 'approve'])->assertSessionHasNoErrors();
         $this->assertSame(1, app(StorePayments::class)->preparePayouts());
         $payout = StorePayout::sole();
         $this->assertEquals([200.0, 6.0, 194.0], [(float) $payout->gross, (float) $payout->fees, (float) $payout->net]);
@@ -134,7 +141,8 @@ class StoreOnlinePaymentTest extends TestCase
         $transfer = AccountTransfer::findOrFail($payout->account_transfer_id);
         $this->assertEquals([194.0, 6.0], [(float) $transfer->amount, (float) $transfer->fee]);
         $this->assertEquals(0.0, (float) $wallet->fresh()->balance);
-        $this->assertEquals(194.0, (float) $bank->fresh()->balance);
+        $bank = FinancialAccount::findOrFail(StorePayoutAccount::sole()->financial_account_id);
+        $this->assertSame([$bank->id, 'SA0380000000608010167519'], [$transfer->to_account_id, $bank->iban]); // آيبان التسوية = حساب بنكي قائم في الدفاتر فيُعاد استعماله
         $this->assertEquals(['pending' => 0.0, 'available' => 0.0, 'paid' => 194.0], StorePayments::balances($order->establishment_id));
     }
 
@@ -262,7 +270,7 @@ class StoreOnlinePaymentTest extends TestCase
         }
         $this->assertSame('new', $order->fresh()->status);
         $this->assertSame(1, StoreWalletEntry::where('kind', 'payment')->count());
-        $this->assertNull(\App\Models\SubscriptionPayment::where('online_payment_id', $p->id)->first());
+        $this->assertNull(SubscriptionPayment::where('online_payment_id', $p->id)->first());
     }
 
     public function test_admin_settings_and_owner_pages(): void
@@ -277,6 +285,6 @@ class StoreOnlinePaymentTest extends TestCase
             $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => $tab]))->assertOk();
         }
         $this->actingAs($this->owner)->get(route('online-stores.addons', $this->store))->assertOk()->assertSee('الدفع الإلكتروني')->assertSee('محفظة المدفوعات');
-        $this->actingAs($this->owner)->get(route('online-stores.wallet'))->assertOk()->assertSee('الرصيد المعلّق')->assertSee('لم تحدد حساب استلام التسويات');
+        $this->actingAs($this->owner)->get(route('online-stores.wallet'))->assertOk()->assertSee('الرصيد المعلّق')->assertSee('لم تحدد حساب التسوية بعد');
     }
 }

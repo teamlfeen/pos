@@ -1,0 +1,81 @@
+{{-- حساب التسوية للمدفوعات الإلكترونية (TAS-2953): مصدر واحد في «بيانات المنشأة» و«محفظة المدفوعات». تحدده المنشأة وتعتمده المنصة --}}
+@php
+    $payAcc = \App\Services\PayoutAccounts::for(auth()->user()->establishment_id);
+    $payEst = auth()->user()->establishment;
+    $payOwner = auth()->user()->isOwner();
+@endphp
+<section id="payout-account" class="card mb-6 min-w-0 scroll-mt-20" data-payout-account @if ($payAcc) data-status="{{ $payAcc->status }}" @endif>
+    <div class="flex flex-wrap items-start gap-3">
+        <svg class="mt-0.5 size-6 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M3 21h18M12 3l9 5H3z"/></svg>
+        <div class="min-w-0 flex-1 basis-64">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="font-bold">{{ __('حساب التسوية') }}</h2>
+                @if ($payAcc)<span class="badge {{ $payAcc->statusBadge() }}" data-payout-status>{{ $payAcc->statusLabel() }}</span>@endif
+            </div>
+            <p class="mt-0.5 text-sm text-slate-500">{{ __('الحساب البنكي الذي تحوّل إليه المنصة مدفوعات متجرك الإلكتروني (البطاقات وتابي وتمارا) بعد خصم رسومها.') }}</p>
+        </div>
+        @if ($payOwner)
+            <button type="button" class="btn {{ $payAcc ? 'btn-ghost' : 'btn-primary' }} shrink-0 max-sm:w-full" data-payout-edit
+                onclick='openForm("dlg-payout-account", {{ json_encode(["iban" => $payAcc?->ibanFormatted(), "holder" => $payAcc->holder ?? $payEst->name], JSON_HEX_APOS | JSON_UNESCAPED_UNICODE) }}, "{{ route('payout-account.update') }}")'>{{ $payAcc ? __('تغيير الحساب') : __('إضافة حساب التسوية') }}</button>
+        @endif
+    </div>
+
+    @if ($payAcc)
+        <dl class="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('الآيبان') }}</dt><dd><bdi dir="ltr" class="font-mono break-all">{{ $payAcc->ibanFormatted() }}</bdi></dd></div>
+            <div><dt class="text-xs text-slate-500">{{ __('البنك') }}</dt><dd>{{ $payAcc->bank_name ? __($payAcc->bank_name) : '—' }}</dd></div>
+            <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('صاحب الحساب') }}</dt><dd class="break-words">{{ $payAcc->holder }}</dd></div>
+            <div><dt class="text-xs text-slate-500">{{ __('شهادة الآيبان') }}</dt><dd>@if ($payAcc->certificate_path)<a class="underline" href="{{ route('payout-account.certificate') }}" target="_blank" rel="noopener">{{ __('عرض الشهادة') }}</a>@else—@endif</dd></div>
+        </dl>
+        @if ($payAcc->status === 'pending')
+            <p class="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{{ __('تراجع المنصة الحساب وشهادته، ولا تُنفَّذ تسوية حتى يُعتمد. يبقى رصيدك محفوظًا في محفظة المدفوعات.') }}</p>
+        @elseif ($payAcc->status === 'rejected')
+            <p class="mt-3 rounded-lg bg-rose-50 p-2.5 text-sm text-rose-800 dark:bg-rose-500/10 dark:text-rose-200" data-payout-reason>{{ __('لم تعتمد المنصة الحساب. السبب: :reason', ['reason' => $payAcc->reason]) }} {{ __('صحّح البيانات أو أرفق الشهادة الصحيحة ثم احفظ.') }}</p>
+        @endif
+    @else
+        <p class="mt-3 rounded-lg bg-slate-100 p-2.5 text-sm dark:bg-slate-800">{{ __('لم تحدد حساب التسوية بعد، فلا تُنشأ لك تسوية حتى تحدده وتعتمده المنصة.') }}</p>
+    @endif
+</section>
+
+@if ($payOwner)
+    @once
+        <x-form-dialog id="dlg-payout-account" :label="__('حساب التسوية')" :title="__('حساب التسوية')" :action="route('payout-account.update')" multipart :hint="__('يُرسل إلى المنصة للمراجعة، وتغييره لاحقًا يعيده إلى المراجعة.')">
+            <div class="sm:col-span-2">
+                <label class="label" for="pa-iban">{{ __('الآيبان') }}</label>
+                <input id="pa-iban" name="iban" class="input font-mono" dir="ltr" required maxlength="40" autocomplete="off" inputmode="text" placeholder="SA00 0000 0000 0000 0000 0000" data-iban-input>
+                <p class="mt-1 text-xs text-slate-500" data-iban-bank aria-live="polite">{{ __('يبدأ بـ SA ويليه 22 رقمًا، ويُستنتج البنك منه.') }}</p>
+            </div>
+            <div class="sm:col-span-2">
+                <label class="label" for="pa-holder">{{ __('اسم صاحب الحساب') }}</label>
+                <input id="pa-holder" name="holder" class="input" required minlength="3" maxlength="150">
+                <p class="mt-1 text-xs text-slate-500">{{ __('كما في شهادة الآيبان، ويطابق اسم المنشأة أو السجل التجاري (:name).', ['name' => $payEst->name]) }}</p>
+            </div>
+            <div class="sm:col-span-2">
+                <label class="label" for="pa-cert">{{ __('شهادة الآيبان') }}</label>
+                <input id="pa-cert" type="file" name="certificate" class="input" accept=".pdf,.jpg,.jpeg,.png,.webp" @if (! $payAcc?->certificate_path) required @endif>
+                <p class="mt-1 text-xs text-slate-500">{{ $payAcc?->certificate_path ? __('اتركها فارغة لإبقاء الشهادة الحالية. PDF أو صورة حتى 5 ميجابايت.') : __('من تطبيق البنك أو موقعه. PDF أو صورة حتى 5 ميجابايت.') }}</p>
+            </div>
+        </x-form-dialog>
+        <script>
+            (() => {
+                const banks = @json(collect(\App\Models\PartyPaymentMethod::SA_BANKS)->map(fn ($b) => __($b)));
+                const input = document.querySelector('[data-iban-input]'), out = document.querySelector('[data-iban-bank]'), hint = out?.textContent;
+                const valid = v => {
+                    if (!/^SA\d{22}$/.test(v)) return false;
+                    const d = (v.slice(4) + v.slice(0, 4)).replace(/[A-Z]/g, c => c.charCodeAt(0) - 55);
+                    let r = 0; for (let i = 0; i < d.length; i += 7) r = Number(String(r) + d.slice(i, i + 7)) % 97;
+                    return r === 1;
+                };
+                const check = () => {
+                    const v = input.value.replace(/[\s-]+/g, '').toUpperCase();
+                    if (!v) { out.textContent = hint; input.setCustomValidity(''); return; }
+                    const ok = valid(v), bank = banks[v.slice(4, 6)];
+                    input.setCustomValidity(ok || v.length < 24 ? '' : __('الآيبان غير صحيح: يبدأ بـ SA ويليه 22 رقمًا، وتحقّق من الأرقام.'));
+                    out.textContent = ok ? (bank ? __('البنك: :bank').replace(':bank', bank) : __('آيبان صحيح')) : (v.length < 24 ? hint : __('الآيبان غير صحيح: يبدأ بـ SA ويليه 22 رقمًا، وتحقّق من الأرقام.'));
+                };
+                input?.addEventListener('input', check);
+                input?.addEventListener('change', check);
+            })();
+        </script>
+    @endonce
+@endif

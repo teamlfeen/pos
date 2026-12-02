@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountingController;
 use App\Http\Controllers\AccountTransferController;
 use App\Http\Controllers\AddonController;
 use App\Http\Controllers\Admin;
+use App\Http\Controllers\AiAssistantController;
 use App\Http\Controllers\AppearanceController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\BranchCostController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CashMovementController;
 use App\Http\Controllers\ChequeController;
+use App\Http\Controllers\CustomerAccountController;
 use App\Http\Controllers\CustomerGroupController;
 use App\Http\Controllers\CustomerJoinController;
 use App\Http\Controllers\CustomerScreenController;
@@ -24,6 +26,7 @@ use App\Http\Controllers\DigitalGoodsController;
 use App\Http\Controllers\DomainController;
 use App\Http\Controllers\EndOfServiceController;
 use App\Http\Controllers\GiftCardController;
+use App\Http\Controllers\GiftingController;
 use App\Http\Controllers\HrController;
 use App\Http\Controllers\InfluencerController;
 use App\Http\Controllers\InvoiceController;
@@ -38,8 +41,13 @@ use App\Http\Controllers\LoyaltyController;
 use App\Http\Controllers\MailAccountController;
 use App\Http\Controllers\MailController;
 use App\Http\Controllers\ManageController;
+use App\Http\Controllers\McpController;
+use App\Http\Controllers\McpOAuthController;
+use App\Http\Controllers\McpUploadController;
+use App\Http\Controllers\MenuSettingsController;
 use App\Http\Controllers\ModifierGroupController;
 use App\Http\Controllers\OnlineOrderController;
+use App\Http\Controllers\OrderFileController;
 use App\Http\Controllers\OrgDocumentController;
 use App\Http\Controllers\PartyAddressController;
 use App\Http\Controllers\PartyController;
@@ -47,6 +55,7 @@ use App\Http\Controllers\PartyPaymentMethodController;
 use App\Http\Controllers\PartyVoucherController;
 use App\Http\Controllers\PaymentAttachmentController;
 use App\Http\Controllers\PaymentMethodController;
+use App\Http\Controllers\PayoutAccountController;
 use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PosOrderController;
@@ -56,6 +65,7 @@ use App\Http\Controllers\PriceListController;
 use App\Http\Controllers\PrintTemplateController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductOrderFormController;
 use App\Http\Controllers\ProductReviewController;
 use App\Http\Controllers\ProductVariantController;
 use App\Http\Controllers\PromotionController;
@@ -83,6 +93,7 @@ use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\StoreAddonController;
 use App\Http\Controllers\StoreBannerController;
+use App\Http\Controllers\StoreCompareController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\StorePaymentController;
@@ -92,6 +103,7 @@ use App\Http\Controllers\StoreWalletController;
 use App\Http\Controllers\StructureController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\TableMenuController;
+use App\Http\Controllers\TailoringController;
 use App\Http\Controllers\TaxController;
 use App\Http\Controllers\TerminalBridgeController;
 use App\Http\Controllers\TerminalChargeController;
@@ -99,11 +111,12 @@ use App\Http\Controllers\TouristController;
 use App\Http\Controllers\TransferRequestController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserPreferenceController;
+use App\Http\Controllers\VehicleController;
 use App\Http\Controllers\Wallet\WalletController;
 use App\Http\Controllers\WarrantyController;
-use App\Http\Controllers\TailoringController;
 use App\Http\Controllers\WorkOrderController;
 use App\Http\Controllers\ZatcaController;
+use App\Http\Middleware\StoreGate;
 use App\Http\Middleware\StoreLocale;
 use App\Http\Middleware\TrackInfluencerRef;
 use App\Models\OnlineStore;
@@ -183,6 +196,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/store-payments/hyperpay/check', [Admin\StorePaymentController::class, 'hyperpayCheck'])->middleware('throttle:6,1')->name('store-payments.hyperpay.check');
         Route::put('/store-payments/apple-pay', [Admin\StorePaymentController::class, 'applePay'])->name('store-payments.apple-pay');
         Route::post('/store-payments/stores/{store}/review', [Admin\StorePaymentController::class, 'review'])->wherePublicId('store')->name('store-payments.review');
+        Route::post('/store-payments/accounts/{store}/decide', [Admin\StorePaymentController::class, 'decideAccount'])->wherePublicId('store')->name('store-payments.account');
+        Route::get('/store-payments/accounts/{store}/certificate', [Admin\StorePaymentController::class, 'accountCertificate'])->wherePublicId('store')->name('store-payments.account.certificate');
         Route::post('/store-payments/prepare', [Admin\StorePaymentController::class, 'prepare'])->name('store-payments.prepare');
         Route::get('/store-payments/payouts/{payout}', [Admin\StorePaymentController::class, 'show'])->wherePublicId('payout')->name('store-payments.show');
         Route::post('/store-payments/payouts/{payout}/pay', [Admin\StorePaymentController::class, 'pay'])->wherePublicId('payout')->name('store-payments.pay');
@@ -286,7 +301,7 @@ Route::get('/m/{token}/logo.png', [TableMenuController::class, 'logo'])->where('
 
 // حساب العميل الموحّد على المنصة (TAS-2926): «حسابي» (بياناته، وعناوينه، وطلباته في كل المتاجر، والمتاجر التي شاركها بياناته)،
 // ونقل الجلسة إلى النطاقات الخاصة للمتاجر وإليها برمز لمرة واحدة
-Route::middleware([StoreLocale::class])->prefix('my-account')->name('customer.')->controller(\App\Http\Controllers\CustomerAccountController::class)->group(function () {
+Route::middleware([StoreLocale::class])->prefix('my-account')->name('customer.')->controller(CustomerAccountController::class)->group(function () {
     Route::get('/', 'show')->name('account');
     Route::post('/login/code', 'sendCode')->middleware('throttle:5,1,store-code')->name('login.code');
     Route::post('/login/verify', 'verify')->middleware('throttle:10,1,store-verify')->name('login.verify');
@@ -301,7 +316,7 @@ Route::middleware([StoreLocale::class])->prefix('my-account')->name('customer.')
 });
 
 // المتجر الإلكتروني العام (بدون دخول)
-Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::class, \App\Http\Middleware\StoreGate::class])->group(function () {
+Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::class, StoreGate::class])->group(function () {
     Route::get('/s/{slug}', [StorefrontController::class, 'show'])->where('slug', '[a-z0-9-]{3,40}')->name('store.show');
     Route::prefix('s/{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->name('store.')->group(function () {
         Route::get('/products', [StorefrontController::class, 'products'])->name('products');
@@ -364,7 +379,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
     Route::post('/s/{slug}/quote', [StorefrontController::class, 'quote'])->where('slug', '[a-z0-9-]{3,40}')->name('store.quote');
     Route::post('/s/{slug}/order', [StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');
     Route::get('/o/{token}', [StorefrontController::class, 'track'])->where('token', '[A-Za-z0-9]{40}')->name('store.track');
-    Route::get('/mo/{file}', [\App\Http\Controllers\ModifierGroupController::class, 'image'])->where('file', '[0-9]+/[a-z0-9]{16}\.webp')->name('modifier-image');
+    Route::get('/mo/{file}', [ModifierGroupController::class, 'image'])->where('file', '[0-9]+/[a-z0-9]{16}\.webp')->name('modifier-image');
     Route::get('/o/{token}/gift-photo', [StorefrontController::class, 'giftPhoto'])->where('token', '[A-Za-z0-9]{40}')->name('store.gift-photo');
     Route::get('/o/file/{token}', [StorefrontController::class, 'deliverable'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('store.deliverable');
     Route::post('/o/{token}/cancel', [StorefrontController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel');
@@ -412,7 +427,7 @@ Route::get('/brand/{establishment}/logo', [UserPreferenceController::class, 'bra
 Route::post('/locale', [UserPreferenceController::class, 'locale'])->middleware('throttle:30,1')->name('locale');
 
 // ربط المساعدات الذكية (TAS-2839): بيانات OAuth وتسجيل العميل والرموز وخادم MCP (بلا CSRF: طلبات آلية)، والموافقة لمن سجّل دخوله
-Route::controller(\App\Http\Controllers\McpOAuthController::class)->middleware('throttle:60,1')->group(function () {
+Route::controller(McpOAuthController::class)->middleware('throttle:60,1')->group(function () {
     Route::get('/.well-known/oauth-protected-resource/{path?}', 'resource')->where('path', 'mcp')->name('mcp.resource');
     Route::get('/.well-known/oauth-authorization-server/{path?}', 'metadata')->where('path', 'mcp');
     Route::get('/.well-known/openid-configuration', 'metadata');
@@ -425,12 +440,12 @@ Route::controller(\App\Http\Controllers\McpOAuthController::class)->middleware('
     });
 });
 // رابط الرفع المؤقت للمساعد الذكي (TAS-2913)
-Route::prefix('u/{token}')->where(['token' => '[A-Za-z0-9]{48}'])->controller(\App\Http\Controllers\McpUploadController::class)->middleware('throttle:30,1')->name('mcp-upload.')->group(function () {
+Route::prefix('u/{token}')->where(['token' => '[A-Za-z0-9]{48}'])->controller(McpUploadController::class)->middleware('throttle:30,1')->name('mcp-upload.')->group(function () {
     Route::get('/', 'show')->name('show');
     Route::post('/', 'store')->name('store');
 });
-Route::post('/mcp', [\App\Http\Controllers\McpController::class, 'handle'])->middleware('throttle:120,1')->name('mcp');
-Route::get('/mcp', [\App\Http\Controllers\McpController::class, 'stream']);
+Route::post('/mcp', [McpController::class, 'handle'])->middleware('throttle:120,1')->name('mcp');
+Route::get('/mcp', [McpController::class, 'stream']);
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
@@ -452,7 +467,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/cash/budget-check', [CashMovementController::class, 'budgetCheck'])->name('cash.budget-check');
     Route::post('/payment-attachments', [PaymentAttachmentController::class, 'store'])->middleware('throttle:60,1')->name('payment-attachments.store');
     Route::get('/payment-attachments/{paymentAttachment}', [PaymentAttachmentController::class, 'show'])->name('payment-attachments.show');
-    Route::get('/order-files/{token}', [\App\Http\Controllers\OrderFileController::class, 'show'])->where('token', '[A-Za-z0-9]{20,40}')->middleware('signed')->name('online-orders.file');
+    Route::get('/order-files/{token}', [OrderFileController::class, 'show'])->where('token', '[A-Za-z0-9]{20,40}')->middleware('signed')->name('online-orders.file');
     Route::post('/terminals/{terminal}/charge', TerminalChargeController::class)->name('terminals.charge');
     Route::post('/terminals/{terminal:id}/bridge', [TerminalBridgeController::class, 'start'])->middleware('throttle:60,1')->name('terminals.bridge.start');
     Route::post('/terminal-transactions/{uuid}/result', [TerminalBridgeController::class, 'result'])->whereUuid('uuid')->name('terminals.bridge.result');
@@ -467,8 +482,8 @@ Route::middleware('auth')->group(function () {
     Route::delete('/products/{product}/image', [ProductController::class, 'removeImage'])->name('products.image.remove');
     Route::post('/products/{product}/gallery', [ProductController::class, 'addGalleryImage'])->name('products.gallery.store');
     Route::delete('/products/{product}/gallery/{file}', [ProductController::class, 'removeGalleryImage'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.gallery.destroy');
-    Route::get('/products/{product}/order-form', [\App\Http\Controllers\ProductOrderFormController::class, 'show'])->name('products.order-form');
-    Route::put('/products/{product}/order-form', [\App\Http\Controllers\ProductOrderFormController::class, 'update'])->name('products.order-form.update');
+    Route::get('/products/{product}/order-form', [ProductOrderFormController::class, 'show'])->name('products.order-form');
+    Route::put('/products/{product}/order-form', [ProductOrderFormController::class, 'update'])->name('products.order-form.update');
     Route::get('/products/{product}/variants', [ProductVariantController::class, 'show'])->name('products.variants');
     Route::put('/products/{product}/variants/options', [ProductVariantController::class, 'options'])->name('products.variants.options');
     Route::put('/products/{product}/variants', [ProductVariantController::class, 'update'])->name('products.variants.update');
@@ -623,6 +638,7 @@ Route::middleware('auth')->group(function () {
             'ledger_audit' => route('accounting.home'),
             'subscription' => route('subscription.show'),
             'legal' => route('structure'),
+            'payout_account' => route('structure').'#payout-account',
             'store_payments' => ($st = OnlineStore::find($n->data['ref_id'])) && $st->establishment_id === $request->user()->establishment_id ? route('online-stores.addons', $st).'#payments' : route('dashboard'),
             default => route('dashboard'),
         });
@@ -673,7 +689,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/measurements/{measurement}', 'destroy')->wherePublicId('measurement')->name('measurements.destroy');
     });
     // الهدايا والورد (إضافة gifting، TAS-2934): جدول التوصيل، والإعدادات، وبطاقة الإهداء، وصورة التسليم
-    Route::controller(\App\Http\Controllers\GiftingController::class)->prefix('gifting')->name('gifting.')->group(function () {
+    Route::controller(GiftingController::class)->prefix('gifting')->name('gifting.')->group(function () {
         Route::middleware('can:settings')->group(function () {
             Route::get('/settings', 'settings')->name('settings');
             Route::put('/settings', 'save')->name('settings.save');
@@ -687,7 +703,7 @@ Route::middleware('auth')->group(function () {
         });
     });
     // معرض السيارات (إضافة vehicles، TAS-2931): الإعدادات قبل صفحة السيارة
-    Route::controller(\App\Http\Controllers\VehicleController::class)->prefix('vehicles')->name('vehicles.')->group(function () {
+    Route::controller(VehicleController::class)->prefix('vehicles')->name('vehicles.')->group(function () {
         Route::middleware('can:settings')->group(function () {
             Route::get('/settings', 'settings')->name('settings');
             Route::put('/settings/groups', 'saveGroups')->name('settings.groups');
@@ -1055,7 +1071,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/pay-rules', 'payRules')->name('pay-rules');
         });
         // المنيو الإلكتروني: رابط قائمة كل فرع ورمزها، وطرق الطلب منها بشروطها
-        Route::middleware('can:settings')->controller(\App\Http\Controllers\MenuSettingsController::class)->prefix('menu')->name('menu-settings.')->group(function () {
+        Route::middleware('can:settings')->controller(MenuSettingsController::class)->prefix('menu')->name('menu-settings.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/layout', 'layout')->name('layout');
             Route::put('/layout', 'saveLayout')->name('layout.save');
@@ -1122,6 +1138,11 @@ Route::middleware('auth')->group(function () {
             Route::post('/{account}/sync', 'sync')->wherePublicId('account')->middleware('throttle:10,1')->name('sync');
         });
         Route::get('/', StructureController::class)->name('structure');
+        // حساب التسوية للمدفوعات الإلكترونية (TAS-2953): مصدر واحد في «بيانات المنشأة» و«محفظة المدفوعات»
+        Route::middleware('can:settings')->controller(PayoutAccountController::class)->group(function () {
+            Route::put('/payout-account', 'update')->name('payout-account.update');
+            Route::get('/payout-account/certificate', 'certificate')->name('payout-account.certificate');
+        });
         Route::middleware('can:settings')->group(function () {
             Route::get('/branches', [BranchController::class, 'index'])->name('branches.index');
             Route::get('/branches/{branch}', [BranchController::class, 'show'])->wherePublicId('branch')->name('branches.show');
@@ -1141,7 +1162,7 @@ Route::middleware('auth')->group(function () {
         // النطاقات والبيع والسياسات صفحتان مستقلتان في القائمة (TAS-2769)
         Route::get('/domains', [DomainController::class, 'index'])->middleware('can:settings')->name('domains.index');
         // المساعدات الذكية عبر MCP (TAS-2839)
-        Route::middleware('can:settings')->controller(\App\Http\Controllers\AiAssistantController::class)->group(function () {
+        Route::middleware('can:settings')->controller(AiAssistantController::class)->group(function () {
             Route::get('/ai-assistants', 'index')->name('ai-assistants.index');
             Route::put('/ai-assistants/{grant}', 'update')->name('ai-assistants.update');
             Route::delete('/ai-assistants/{grant}', 'destroy')->name('ai-assistants.destroy');
@@ -1232,11 +1253,11 @@ Route::middleware('auth')->group(function () {
         // محفظة مدفوعات المتجر الإلكتروني وتسوياتها (TAS-2771)
         Route::middleware('can:settings')->controller(StoreWalletController::class)->group(function () {
             Route::get('/online-stores/wallet', 'index')->name('online-stores.wallet');
-            Route::put('/online-stores/wallet/account', 'account')->name('online-stores.wallet.account');
+            Route::put('/online-stores/wallet/account', [PayoutAccountController::class, 'update'])->name('online-stores.wallet.account');
             Route::get('/online-stores/wallet/payouts/{payout}', 'payout')->wherePublicId('payout')->name('online-stores.wallet.payout');
         });
         // مقارنة المنتجات و«شوهدت مؤخرًا» (TAS-2936)
-        Route::middleware('can:settings')->controller(\App\Http\Controllers\StoreCompareController::class)->group(function () {
+        Route::middleware('can:settings')->controller(StoreCompareController::class)->group(function () {
             Route::get('/online-stores/{store}/compare', 'edit')->name('online-stores.compare');
             Route::put('/online-stores/{store}/compare', 'update')->name('online-stores.compare.update');
         });

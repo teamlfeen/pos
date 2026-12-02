@@ -13,7 +13,7 @@
 
     <div class="mt-4 flex flex-wrap items-center gap-2" role="tablist">
         @foreach (\App\Http\Controllers\Admin\StorePaymentController::TABS as $k => $label)
-            <a href="?tab={{ $k }}" role="tab" aria-selected="{{ $tab === $k ? 'true' : 'false' }}" @class(['btn !py-1.5 text-sm', 'btn-primary' => $tab === $k, 'btn-ghost' => $tab !== $k])>{{ __($label) }}@if ($k === 'approvals' && $pendingCount)<span class="ms-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white" data-approvals-count>{{ $pendingCount }}</span>@endif</a>
+            <a href="?tab={{ $k }}" role="tab" aria-selected="{{ $tab === $k ? 'true' : 'false' }}" @class(['btn !py-1.5 text-sm', 'btn-primary' => $tab === $k, 'btn-ghost' => $tab !== $k])>{{ __($label) }}@if ($k === 'approvals' && $pendingCount)<span class="ms-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white" data-approvals-count>{{ $pendingCount }}</span>@endif @if ($k === 'accounts' && $accountsPending)<span class="ms-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white" data-accounts-count>{{ $accountsPending }}</span>@endif</a>
         @endforeach
         @if ($tab === 'payouts')
             <form method="POST" action="{{ route('admin.store-payments.prepare') }}" class="ms-auto">@csrf<button class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('إنشاء التسويات المستحقة الآن') }}</button></form>
@@ -46,7 +46,7 @@
                     <dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-5">
                         <div><dt class="text-xs text-slate-500">{{ __('السجل التجاري') }}</dt><dd>@if ($pr['cr'])<bdi dir="ltr" class="font-mono">{{ $pr['cr'] }}</bdi>@else<span class="badge badge-warn">{{ __('غير مسجّل') }}</span>@endif</dd></div>
                         <div><dt class="text-xs text-slate-500">{{ __('الرقم الضريبي') }}</dt><dd>@if ($pr['vat'])<bdi dir="ltr" class="font-mono">{{ $pr['vat'] }}</bdi>@else<span class="badge badge-warn">{{ __('غير مسجّل') }}</span>@endif</dd></div>
-                        <div><dt class="text-xs text-slate-500">{{ __('حساب التسوية') }}</dt><dd>@if ($pr['account']){{ $pr['account']['name'] }}<br><bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $pr['account']['iban'] }}</bdi>@else<span class="badge badge-bad">{{ __('لم يحدده') }}</span>@endif</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('حساب التسوية') }}</dt><dd>@if ($pr['account']){{ $pr['account']['name'] }}<br><bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $pr['account']['iban'] }}</bdi><br><a href="?tab=accounts" class="badge {{ \App\Models\StorePayoutAccount::STATUSES[$pr['account']['status']][1] }}">{{ __(\App\Models\StorePayoutAccount::STATUSES[$pr['account']['status']][0]) }}</a>@else<span class="badge badge-bad">{{ __('لم يحدده') }}</span>@endif</dd></div>
                         <div><dt class="text-xs text-slate-500">{{ __('المنتجات المعروضة للبيع') }}</dt><dd class="tabular-nums">{{ $pr['products'] }}</dd></div>
                         <div><dt class="text-xs text-slate-500">{{ __('الطرق بحساب المنصة') }}</dt><dd>{{ $methods ? collect($methods)->map(fn ($m) => __(\App\Services\StorePayments::METHODS[$m][0]))->join('، ') : '—' }}</dd></div>
                     </dl>
@@ -110,6 +110,53 @@
             </table>
         </section>
         <div class="mt-3">{{ $payouts->links() }}</div>
+    @elseif ($tab === 'accounts')
+        {{-- حسابات التسوية (TAS-2953): المراجع يطابق الآيبان واسم صاحبه مع الشهادة واسم المنشأة، ثم يعتمد أو يرفض بسبب --}}
+        <div class="mt-4 flex flex-wrap items-center gap-2 text-sm" data-account-filter>
+            <a href="?tab=accounts" @class(['rounded-full border px-3 py-1', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => ! $status, 'border-slate-300 dark:border-slate-700' => $status])>{{ __('الكل') }}</a>
+            @foreach (\App\Models\StorePayoutAccount::STATUSES as $k => [$label])
+                <a href="?tab=accounts&status={{ $k }}" @class(['rounded-full border px-3 py-1', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => $status === $k, 'border-slate-300 dark:border-slate-700' => $status !== $k])>{{ __($label) }}</a>
+            @endforeach
+            <span class="ms-auto text-xs text-slate-500">{{ __('لا تُنشأ تسوية إلا لحساب معتمد، وتغيير الحساب يعيده إلى المراجعة.') }}</span>
+        </div>
+        <div class="mt-3 space-y-3" data-accounts>
+            @forelse ($accounts as $a)
+                <section class="card" data-account="{{ $a->establishment->public_id }}">
+                    <div class="flex flex-wrap items-start gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="font-bold"><a class="hover:underline" href="{{ route('admin.stores.show', $a->establishment) }}">{{ $a->establishment->name }}</a></h2>
+                                <span class="badge {{ $a->statusBadge() }}">{{ $a->statusLabel() }}</span>
+                            </div>
+                            @if ($a->establishment->cr_number)<p class="mt-0.5 text-sm text-slate-500">{{ __('السجل التجاري') }} <bdi dir="ltr" class="font-mono">{{ $a->establishment->cr_number }}</bdi></p>@endif
+                        </div>
+                        <p class="text-xs text-slate-500">{{ __('أُرسل في') }} <bdi>{{ $fmt($a->submitted_at) ?? '—' }}</bdi>@if ($a->reviewed_at)<br>{{ __('آخر قرار') }} <bdi>{{ $fmt($a->reviewed_at) }}</bdi>@endif</p>
+                    </div>
+                    <dl class="mt-3 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-[max-content_1fr_1.5fr_1fr]">
+                        <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('الآيبان') }}</dt><dd><bdi dir="ltr" class="font-mono sm:whitespace-nowrap">{{ $a->ibanFormatted() }}</bdi></dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('البنك') }}</dt><dd>{{ $a->bank_name ? __($a->bank_name) : '—' }}</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('صاحب الحساب') }}</dt><dd>{{ $a->holder }} @if ($a->holderMatches())<span class="badge badge-good">{{ __('يطابق اسم المنشأة') }}</span>@else<span class="badge badge-warn">{{ __('يختلف عن اسم المنشأة') }}</span>@endif</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('شهادة الآيبان') }}</dt><dd>@if ($a->certificate_path)<a class="underline" href="{{ route('admin.store-payments.account.certificate', $a->establishment) }}" target="_blank" rel="noopener" data-certificate>{{ __('فتح الشهادة') }}</a>@else<span class="badge badge-warn">{{ __('لم تُرفق') }}</span>@endif</dd></div>
+                    </dl>
+                    @if ($a->status === 'rejected' && $a->reason)<p class="mt-3 rounded-lg bg-slate-100 p-2 text-sm dark:bg-slate-800">{{ __('السبب المُبلغ للتاجر: :reason', ['reason' => $a->reason]) }}</p>@endif
+                    <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                        @if ($a->status !== 'approved')
+                            <form method="POST" action="{{ route('admin.store-payments.account', $a->establishment) }}" data-approve-account>@csrf<input type="hidden" name="action" value="approve"><button class="btn btn-primary !py-1.5 text-sm">{{ __('اعتماد الحساب') }}</button></form>
+                        @endif
+                        @if ($a->status !== 'rejected')
+                            <form method="POST" action="{{ route('admin.store-payments.account', $a->establishment) }}" class="flex min-w-0 flex-1 items-center gap-2" data-reject-account>@csrf
+                                <input type="hidden" name="action" value="reject">
+                                <input name="reason" class="input min-w-0 flex-1 !py-1.5 text-sm" maxlength="300" required placeholder="{{ __('سبب الرفض (يصل إلى التاجر)') }}" aria-label="{{ __('سبب الرفض') }}">
+                                <button class="btn btn-ghost shrink-0 border border-slate-300 !py-1.5 text-sm dark:border-slate-700">{{ __('رفض') }}</button>
+                            </form>
+                        @endif
+                    </div>
+                </section>
+            @empty
+                <div class="card text-center text-sm text-slate-500">{{ __('لا توجد حسابات تسوية بعد.') }}</div>
+            @endforelse
+        </div>
+        <div class="mt-3">{{ $accounts->links() }}</div>
     @elseif ($tab === 'wallets')
         <section class="card mt-4 overflow-x-auto p-0">
             <table class="table">
@@ -121,7 +168,7 @@
                         <td class="text-end tabular-nums">{{ $f($w['b']['pending']) }}</td>
                         <td class="text-end font-bold tabular-nums">{{ $f($w['b']['available']) }}</td>
                         <td class="text-end tabular-nums">{{ $f($w['b']['paid']) }}</td>
-                        <td class="text-sm">@if ($w['account']){{ $w['account']->name }} <bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $w['account']->iban }}</bdi>@else<span class="badge badge-warn">{{ __('لم يحدده') }}</span>@endif</td>
+                        <td class="text-sm">@if ($w['account']){{ $w['account']->holder }} <bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $w['account']->ibanFormatted() }}</bdi> <span class="badge {{ $w['account']->statusBadge() }}">{{ $w['account']->statusLabel() }}</span>@else<span class="badge badge-warn">{{ __('لم يحدده') }}</span>@endif</td>
                     </tr>
                 @empty
                     <x-empty-row cols="5" compact>{{ __('لا توجد مدفوعات عبر حساب المنصة بعد.') }}</x-empty-row>

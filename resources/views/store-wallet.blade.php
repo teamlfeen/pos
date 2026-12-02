@@ -10,7 +10,6 @@
 <x-layouts.app :title="__('محفظة المدفوعات')" :subtitle="__('مدفوعات عملاء المتجر الإلكتروني عبر حساب المنصة. المبلغ يبقى معلّقًا حتى يكتمل الطلب ثم تمضي مدة الحجز، ثم يُحوَّل المتاح إلى بنكك في دورة التسوية.')">
     <x-slot:actions>
         <a href="{{ route('online-stores.index') }}" class="btn btn-ghost">{{ __('المتجر الإلكتروني') }}</a>
-        @if (auth()->user()->isOwner())<button type="button" class="btn btn-primary" onclick="openForm('dlg-payout-account', {account_id: @js($account?->id)}, '{{ route('online-stores.wallet.account') }}')">{{ __('حساب الاستلام') }}</button>@endif
     </x-slot:actions>
 
     <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3" data-wallet-stats>
@@ -19,15 +18,8 @@
         <x-stat :label="__('حُوّل إلى بنكك')" :value="$f($balances['paid'])" money :hint="__('مجموع التسويات المنفّذة')" />
     </div>
 
-    <div class="card mb-4 flex flex-wrap items-center gap-3 text-sm" data-payout-account>
-        <svg class="size-5 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M3 21h18M12 3l9 5H3z"/></svg>
-        @if ($account)
-            <span>{{ __('تُحوَّل التسويات إلى') }} <b>{{ $account->name }}</b> <bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $account->iban }}</bdi></span>
-        @else
-            <span class="text-amber-700 dark:text-amber-300">{{ __('لم تحدد حساب استلام التسويات بعد، فلا تُنشأ لك تسوية حتى تحدده.') }}</span>
-        @endif
-        <span class="ms-auto text-xs text-slate-500">{{ __('الرسوم: البطاقات :p% + :x ر.س للعملية، والتقسيط :b%', ['p' => rtrim(rtrim(number_format((float) $platform['card_fee_percent'], 2), '0'), '.'), 'x' => $f($platform['card_fee_fixed']), 'b' => rtrim(rtrim(number_format((float) $platform['bnpl_fee_percent'], 2), '0'), '.')]) }}</span>
-    </div>
+    @include('partials.payout-account')
+    <p class="-mt-3 mb-4 text-xs text-slate-500" data-wallet-fees>{{ __('الرسوم: البطاقات :p% + :x ر.س للعملية، والتقسيط :b%', ['p' => rtrim(rtrim(number_format((float) $platform['card_fee_percent'], 2), '0'), '.'), 'x' => $f($platform['card_fee_fixed']), 'b' => rtrim(rtrim(number_format((float) $platform['bnpl_fee_percent'], 2), '0'), '.')]) }}</p>
 
     <div class="mb-3 flex gap-2" role="tablist">
         <a href="?tab=entries" role="tab" aria-selected="{{ $tab === 'entries' ? 'true' : 'false' }}" @class(['btn !py-1.5 text-sm', 'btn-primary' => $tab === 'entries', 'btn-ghost' => $tab !== 'entries'])>{{ __('الحركات') }}</a>
@@ -79,12 +71,4 @@
         <div class="mt-3">{{ $payouts->links() }}</div>
     @endif
 
-    @if (auth()->user()->isOwner())
-        <x-form-dialog id="dlg-payout-account" :label="__('حساب استلام التسويات')" :action="route('online-stores.wallet.account')">
-            <div class="sm:col-span-2"><label class="label" for="po-acc">{{ __('الحساب البنكي') }}</label>
-                <select id="po-acc" name="account_id" class="input" required><option value="">{{ __('اختر') }}</option>@foreach ($banks as $b)<option value="{{ $b->id }}">{{ $b->name }}{{ $b->iban ? ' — '.$b->iban : '' }}</option>@endforeach</select>
-                <p class="mt-1 text-xs text-slate-500">{{ __('الحسابات البنكية من «الحسابات المالية». تُسجَّل كل تسوية في دفاترك سند تحويل من «محفظة مدفوعات المتجر الإلكتروني» إلى هذا الحساب، والرسوم مصروفًا.') }}</p>
-            </div>
-        </x-form-dialog>
-    @endif
 </x-layouts.app>

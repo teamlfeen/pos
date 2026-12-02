@@ -9,9 +9,11 @@ use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
 use App\Models\PlatformSetting;
 use App\Models\StorePayout;
+use App\Models\StorePayoutAccount;
 use App\Models\StoreWalletEntry;
 use App\Payments\HyperPay;
 use App\Payments\HyperPaySettings;
+use App\Services\PayoutAccounts;
 use App\Services\StoreApproval;
 use App\Services\StorePayments;
 use App\Support\StoreDomain;
@@ -19,9 +21,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * مدفوعات المتاجر الإلكترونية في لوحة المنصة (TAS-2771): التسويات المستحقة وتنفيذها، وأرصدة المحافظ،
@@ -29,14 +33,15 @@ use Illuminate\View\View;
  */
 class StorePaymentController extends Controller
 {
-    public const TABS = ['approvals' => 'اعتماد المتاجر', 'payouts' => 'التسويات', 'wallets' => 'أرصدة المنشآت', 'payments' => 'مدفوعات العملاء', 'settings' => 'الإعداد'];
+    public const TABS = ['approvals' => 'اعتماد المتاجر', 'accounts' => 'حسابات التسوية', 'payouts' => 'التسويات', 'wallets' => 'أرصدة المنشآت', 'payments' => 'مدفوعات العملاء', 'settings' => 'الإعداد'];
 
     public function index(Request $request): View
     {
         $pendingCount = OnlineStore::where('payments_status', 'pending')->count();
-        // تفتح على طلبات الاعتماد حين يوجد طلب ينتظر، وإلا على التسويات
-        $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : ($pendingCount ? 'approvals' : 'payouts');
-        $status = array_key_exists((string) $request->query('status'), StoreApproval::STATUSES) ? $request->query('status') : null;
+        $accountsPending = StorePayoutAccount::where('status', 'pending')->count();
+        // تفتح على طلبات الاعتماد حين يوجد طلب ينتظر، ثم حسابات التسوية بانتظار المراجعة، وإلا على التسويات
+        $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : ($pendingCount ? 'approvals' : ($accountsPending ? 'accounts' : 'payouts'));
+        $status = array_key_exists((string) $request->query('status'), StoreApproval::STATUSES + StorePayoutAccount::STATUSES) ? $request->query('status') : null;
         $now = now();
 
         return view('admin.store-payments', [
@@ -51,13 +56,17 @@ class StorePaymentController extends Controller
                 'fees' => (float) -StoreWalletEntry::whereIn('kind', ['fee', 'fee_refund'])->sum('amount'),
             ],
             'pendingCount' => $pendingCount,
+            'accountsPending' => $accountsPending,
+            'accounts' => $tab === 'accounts' ? StorePayoutAccount::with('establishment:id,public_id,name,name_en,cr_number')
+                ->when($status && isset(StorePayoutAccount::STATUSES[$status]), fn ($q) => $q->where('status', $status))
+                ->orderByRaw("CASE status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END")->latest('submitted_at')->paginate(30)->withQueryString() : null,
             'status' => $status,
             'stores' => $tab === 'approvals' ? OnlineStore::with(['establishment:id,public_id,name,cr_number,vat_number,settings', 'paymentReviews' => fn ($q) => $q->with('user:id,name', 'admin:id,name')->latest('id')])
                 ->whereNotNull('payments_status')->when($status, fn ($q) => $q->where('payments_status', $status))
                 ->orderByRaw("CASE payments_status WHEN 'pending' THEN 0 ELSE 1 END")->orderByDesc('payments_requested_at')->paginate(30)->withQueryString() : null,
             'payouts' => $tab === 'payouts' ? StorePayout::with('establishment:id,public_id,name')->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->latest('id')->paginate(30)->withQueryString() : null,
             'wallets' => $tab === 'wallets' ? Establishment::whereIn('id', StoreWalletEntry::distinct()->pluck('establishment_id'))->orderBy('name')->get(['id', 'public_id', 'name', 'settings'])
-                ->map(fn ($e) => ['est' => $e, 'b' => StorePayments::balances($e->id), 'account' => StorePayments::payoutAccount($e->id)]) : null,
+                ->map(fn ($e) => ['est' => $e, 'b' => StorePayments::balances($e->id), 'account' => PayoutAccounts::for($e->id)]) : null,
             'payments' => $tab === 'payments' ? OnlinePayment::with('establishment:id,public_id,name', 'order:id,public_id,number')->where('purpose', 'store_order')->latest('id')->paginate(40)->withQueryString() : null,
         ]);
     }
@@ -203,11 +212,31 @@ class StorePaymentController extends Controller
         });
     }
 
+    /** اعتماد حساب التسوية أو رفضه بسبب (TAS-2953) */
+    public function decideAccount(Request $request, Establishment $store, PayoutAccounts $accounts): RedirectResponse
+    {
+        $account = PayoutAccounts::for($store->id) ?? abort(404);
+        $data = $request->validate(['action' => ['required', Rule::in(['approve', 'reject'])], 'reason' => ['nullable', 'string', 'max:300']]);
+        $accounts->decide($account, $data['action'], $data['reason'] ?? null, auth('platform')->id());
+
+        return back()->with('status', $data['action'] === 'approve'
+            ? __('اعتُمد حساب التسوية لـ«:name»، وتُنشأ تسوياته من الدورة القادمة.', ['name' => $store->name])
+            : __('رُفض حساب التسوية لـ«:name»، وأُبلغ المالك بالسبب.', ['name' => $store->name]));
+    }
+
+    public function accountCertificate(Establishment $store): StreamedResponse
+    {
+        $account = PayoutAccounts::for($store->id);
+        abort_unless($account?->certificate_path && Storage::disk('local')->exists($account->certificate_path), 404);
+
+        return Storage::disk('local')->response($account->certificate_path, $account->certificate_name ?: 'iban-certificate', [], 'inline');
+    }
+
     public function prepare(StorePayments $payments): RedirectResponse
     {
         $n = $payments->preparePayouts();
 
-        return redirect()->route('admin.store-payments.index', ['tab' => 'payouts'])->with('status', $n ? __('أُنشئت :n تسوية مستحقة.', ['n' => $n]) : __('لا توجد أرصدة متاحة لمنشآت حددت حساب الاستلام.'));
+        return redirect()->route('admin.store-payments.index', ['tab' => 'payouts'])->with('status', $n ? __('أُنشئت :n تسوية مستحقة.', ['n' => $n]) : __('لا توجد أرصدة متاحة لمنشآت لها حساب تسوية معتمد.'));
     }
 
     /** تنفيذ التسوية بعد التحويل البنكي: رقم الحوالة، ويُسجَّل سند التحويل في دفاتر المنشأة */
