@@ -58,6 +58,8 @@
     $food = \App\Models\Activity::query()->where(['establishment_id' => $u->establishment_id, 'mode' => 'restaurant', 'is_active' => true])->exists();
     // [route, label, icon, visible, params?]، و[null, label] عنوان فرعي داخل القسم
     $storeCtx = $inSettings && \App\Support\Addons::on($u->establishment, 'online_store') ? \App\Support\StoreNav::current($u) : null;
+    // بلا رقم ضريبي لا تظهر الضرائب ولا الفوترة الإلكترونية (طلب حسن #120): تظهران بعد إضافته في بيانات المنشأة
+    $hasVat = filled($u->establishment?->vat_number);
     $groups = $inSettings ? [
         '' => [
             ['settings.home', 'نظرة عامة', 'M4 5h7v7H4zM13 5h7v4h-7zM13 11h7v8h-7zM4 14h7v5H4z', true],
@@ -75,8 +77,8 @@
             ['sales-policies.index', 'البيع والسياسات', 'M9 12l2 2 4-4M7 3h10l2 2v16H5V5z', $u->can('settings')],
             ['registers', 'الصناديق وأجهزة الشبكة', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings')],
             ['accounts', 'طرق الدفع', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('settings')],
-            ['taxes.index', 'الضرائب', 'M19 5L5 19M7.5 8a1.5 1.5 0 100-3 1.5 1.5 0 000 3zm9 11a1.5 1.5 0 100-3 1.5 1.5 0 000 3z', $u->can('settings')],
-            ['zatca.index', 'الفوترة الإلكترونية', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5zM9 9h6M9 13h6', $u->can('settings')],
+            ['taxes.index', 'الضرائب', 'M19 5L5 19M7.5 8a1.5 1.5 0 100-3 1.5 1.5 0 000 3zm9 11a1.5 1.5 0 100-3 1.5 1.5 0 000 3z', $u->can('settings') && $hasVat],
+            ['zatca.index', 'الفوترة الإلكترونية', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5zM9 9h6M9 13h6', $u->can('settings') && $hasVat],
             ['loyalty.index', 'برنامج الولاء', 'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8 6.7 19.6l1-6L3.3 9.4l6-.9z', $u->can('settings')],
             ['tourist.index', 'وضع السائح', 'M12 21a9 9 0 100-18 9 9 0 000 18zM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18', $u->can('settings')],
         ],

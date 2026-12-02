@@ -189,6 +189,11 @@ class BranchCostsTest extends TestCase
         $this->assertSame('rented', $this->branch->fresh()->ownership);
         // أقسام القائمة الجانبية للإعدادات (طلب حسن #115)
         $this->get(route('structure'))->assertOk()->assertSeeInOrder(['المنشأة', 'بيانات المنشأة', 'الفروع', 'البيع والمدفوعات', 'طرق الدفع', 'الطباعة والتواصل', 'التخصيص']);
+        // بلا رقم ضريبي لا تظهر الضرائب ولا الفوترة الإلكترونية (طلب حسن #120)
+        $this->get(route('structure'))->assertSee(route('zatca.index'), false)->assertSee(route('taxes.index'), false);
+        $this->owner->establishment->update(['vat_number' => null]);
+        $this->get(route('settings.home'))->assertOk()->assertDontSee(route('zatca.index'), false);
+        $this->get(route('branches.index'))->assertOk()->assertDontSee(route('zatca.index'), false)->assertDontSee(route('taxes.index'), false);
     }
 
     public function test_permissions_and_tenant_isolation(): void

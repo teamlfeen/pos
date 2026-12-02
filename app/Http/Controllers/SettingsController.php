@@ -50,9 +50,9 @@ class SettingsController extends Controller
                     [[$count('financial_accounts') + $count('payment_terminals'), 'طريقة']]],
             ],
             'الضريبة والفوترة' => [
-                ['taxes.index', 'الضرائب', 'أنواع الضريبة (أساسية، صفرية، معفاة، خارج النطاق) وأسباب الإعفاء، وهل الأسعار شاملة الضريبة.', 'M19 5L5 19M7.5 8a1.5 1.5 0 100-3 1.5 1.5 0 000 3zm9 11a1.5 1.5 0 100-3 1.5 1.5 0 000 3z', $u->can('settings'),
+                ['taxes.index', 'الضرائب', 'أنواع الضريبة (أساسية، صفرية، معفاة، خارج النطاق) وأسباب الإعفاء، وهل الأسعار شاملة الضريبة.', 'M19 5L5 19M7.5 8a1.5 1.5 0 100-3 1.5 1.5 0 000 3zm9 11a1.5 1.5 0 100-3 1.5 1.5 0 000 3z', $u->can('settings') && filled($u->establishment->vat_number),
                     [[$count('tax_rates', ['is_active' => true]), 'نوع مفعّل']]],
-                ['zatca.index', 'الفوترة الإلكترونية (فاتورة)', 'ربط كل فرع ببوابة الهيئة (المرحلة الثانية): التسجيل، الفحوصات، التفعيل، وحالة إرسال الفواتير.', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5zM9 9h6M9 13h6', $u->can('settings'),
+                ['zatca.index', 'الفوترة الإلكترونية (فاتورة)', 'ربط كل فرع ببوابة الهيئة (المرحلة الثانية): التسجيل، الفحوصات، التفعيل، وحالة إرسال الفواتير.', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5zM9 9h6M9 13h6', $u->can('settings') && filled($u->establishment->vat_number),
                     [[$count('zatca_egs_units', ['status' => 'active']), 'فرع مفعّل'], [DB::table('invoices')->where('establishment_id', $est)->whereIn('zatca_status', ['pending_report', 'pending_clearance', 'retry', 'rejected'])->count(), 'فاتورة تحتاج متابعة']]],
             ],
             'المبيعات' => [
