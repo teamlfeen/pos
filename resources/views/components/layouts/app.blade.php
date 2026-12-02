@@ -84,6 +84,7 @@
         ],
         'المطعم والمنيو' => [
             ['menu-settings.index', 'المنيو الإلكتروني', 'M6 3h12v18H6zM9 7h6M9 11h6M9 15h3', $u->can('settings')],
+            ['menu-settings.design', 'تصميم المنيو', 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3M4 4h6M4 8h3', $food && $u->can('settings')],
             ['restaurant.tables.index', 'الطاولات', 'M4 10h16M6 10v10M18 10v10M8 6h8', $food && $u->can('settings')],
             ['restaurant.stations.index', 'أقسام المطبخ', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h16v7H4z', $food && $u->can('settings')],
             ['restaurant.modifiers.index', 'إضافات الأصناف', 'M12 5v14M5 12h14M4 4h4M16 20h4', $food && $u->can('settings')],

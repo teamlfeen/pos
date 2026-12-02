@@ -34,6 +34,7 @@ use App\Services\StorePageBlocks;
 use App\Services\StorePayments;
 use App\Support\Addons;
 use App\Support\CustomTheme;
+use App\Support\MenuDesign;
 use App\Support\Gifting;
 use App\Support\ProductImage;
 use App\Support\StoreDomain;
@@ -203,6 +204,10 @@ class Tools
             // TAS-2934: محل الهدايا والورد (مواعيد التسليم، وبطاقة الإهداء، والمناسبات، وجدول التوصيل)
             'get_branch_menu' => ['products.read', true, 'المنيو الإلكتروني لكل فرع (TAS-2947): بلا branch يعيد المنيو الافتراضي (يتبعه كل فرع بلا منيو خاص) وقائمة الفروع (id، name، custom، menu_url)؛ ومع branch (معرّف الفرع أو default) يعيد إعداده الفعلي: hidden_categories وhidden_products (معرّفات عامة)، وorder ترتيب الأقسام، وhours {on, from, to بصيغة HH:MM، days 0 = الأحد … 6 = السبت}، وopen_now، وأقسام المنيو كما يراها الزبون بأسماء منتجاتها وأسعارها. سعر الفرع الخاص يُضبط من سعر الفرع للصنف.', [], []],
             'update_branch_menu' => ['products.order', false, 'يعدّل منيو فرع أو المنيو الافتراضي (branch = معرّف الفرع أو default). المرسل فقط يُدمج: hidden_categories وhidden_products وorder (قوائم كاملة بالمعرّفات العامة)، وhours. follow_default=true يعيد الفرع إلى المنيو الافتراضي، وأي تعديل على فرع يتبع الافتراضي يبدأ من الافتراضي ويجعله منيوًا خاصًا. dry_run=true يعيد النتيجة دون حفظ.', [], []],
+            'get_menu_design' => ['products.read', true, 'تصميم المنيو الإلكتروني (TAS-2963) للمنيو العام (branch فارغ أو default، ويتبعه كل فرع بلا تصميم خاص ورموز طاولاته) أو لفرع (معرّفه من get_branch_menu): design بكل مفاتيحه، وcustom، وروابط صورة الغلاف وفيديوه، وoptions بالقيم المسموحة لكل مفتاح، وpresets إعدادات كل قالب، وsettings_url.',
+                ['branch' => ['type' => 'string', 'description' => 'معرّف الفرع أو default']], []],
+            'update_menu_design' => ['products.order', false, 'يعدّل تصميم المنيو العام أو تصميم فرع. template (اختياري) يطبّق قالبًا أولًا ('.implode('|', array_keys(MenuDesign::TEMPLATES)).') ويبقي نصوص الغلاف ووسائطه، ثم design يُدمج فوقه بالمفاتيح نفسها التي يعيدها get_menu_design: mode ('.implode('|', array_keys(MenuDesign::MODES)).')، وlight وdark {bg, card, text, accent} بصيغة #rrggbb أو null = ألوان النظام، وfont وfont_head ('.implode('|', array_keys(CustomTheme::FONTS)).')، وradius ('.implode('|', array_keys(MenuDesign::RADII)).')، وshadow ('.implode('|', array_keys(MenuDesign::SHADOWS)).')، وcover {on, logo, title, title_en, tagline, tagline_en, height ('.implode('|', array_keys(MenuDesign::COVER_HEIGHTS)).'), overlay 0–80، وimage/video = null لحذفهما فقط (الرفع من صفحة التصميم)}، وcats ('.implode('|', array_keys(MenuDesign::CATS)).')، وitems ('.implode('|', array_keys(MenuDesign::ITEMS)).')، وshow {'.implode(', ', array_keys(MenuDesign::SHOW)).'}، وbadges {'.implode(', ', array_keys(MenuDesign::BADGES)).'}. تعديل فرع يتبع العام يبدأ من التصميم العام ويجعله خاصًا، وfollow_default=true يعيده إلى العام. dry_run=true يعيد النتيجة دون حفظ.',
+                ['branch' => ['type' => 'string'], 'template' => ['type' => 'string', 'enum' => array_keys(MenuDesign::TEMPLATES)], 'design' => ['type' => 'object'], 'follow_default' => ['type' => 'boolean'], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
             'get_gifting_settings' => ['store.read', true, 'إعدادات الهدايا والورد (تعمل حين تكون إضافة «الهدايا والورد» مفعّلة): windows نوافذ التسليم [{from, to} بصيغة HH:MM]، وlead_hours مدة التجهيز، وdays_ahead أيام الحجز المسبق، وclosed_days أيام الأسبوع المغلقة (0 = الأحد … 6 = السبت)، وcapacity أقصى طلبات للنافذة (null = بلا حد)، وrequired موعد التسليم إجباري لطلب الهدية، وcards قوالب بطاقة الإهداء المتاحة ('.implode('|', array_keys(Gifting::CARDS)).')، وanonymous، وphoto (صورة التسليم للمرسل)، وoccasions [{key, name, name_en, from MM-DD, to MM-DD, category (معرّف القسم العام), card, hidden}]، مع قائمة الأقسام. خيارات الباقة (اللون والحجم والتغليف والإضافات) مجموعات إضافات تُربط بالمنتج.', [], []],
             'update_gifting_settings' => ['store.manage', false, 'يعدّل إعدادات الهدايا والورد (المرسل فقط يُدمج) بالشكل الذي تعيده get_gifting_settings. occasions القائمة الكاملة (احتفظ بمفاتيح key القائمة). dry_run=true يعيد النتيجة دون حفظ.',
                 ['windows' => ['type' => 'array', 'items' => ['type' => 'object']], 'lead_hours' => ['type' => 'integer'], 'days_ahead' => ['type' => 'integer'], 'closed_days' => ['type' => 'array', 'items' => ['type' => 'integer']],
@@ -1637,6 +1642,70 @@ class Tools
         $change = Changes::record($this->grant, 'update_branch_menu', $a['summary'] ?? __('تعديل المنيو الإلكتروني'), $type, $id, $before, $after);
 
         return $this->changeResult($change) + ['layout' => $this->branchMenuOut($result), 'follows_default' => $branch && $after['layout'] === null];
+    }
+
+    private function menuDesignOut(array $d): array
+    {
+        return $d + ['cover_urls' => ['image' => MenuDesign::mediaUrl($d['cover']['image']), 'video' => MenuDesign::mediaUrl($d['cover']['video'])]];
+    }
+
+    private function getMenuDesign(array $a): array
+    {
+        $est = $this->grant->establishment;
+        $branch = $this->menuBranch($a['branch'] ?? null);
+
+        return [
+            'branch' => $branch ? ['id' => $branch->public_id, 'name' => $branch->name, 'custom' => MenuDesign::custom($branch), 'menu_url' => $branch->menuUrl()] : 'default',
+            'design' => $this->menuDesignOut($branch ? MenuDesign::for($branch) : MenuDesign::defaults($est)),
+            'options' => [
+                'template' => array_keys(MenuDesign::TEMPLATES), 'mode' => array_keys(MenuDesign::MODES), 'font' => array_keys(CustomTheme::FONTS), 'radius' => array_keys(MenuDesign::RADII),
+                'shadow' => array_keys(MenuDesign::SHADOWS), 'cover.height' => array_keys(MenuDesign::COVER_HEIGHTS), 'cats' => array_keys(MenuDesign::CATS), 'items' => array_keys(MenuDesign::ITEMS),
+                'show' => array_keys(MenuDesign::SHOW), 'badges' => array_keys(MenuDesign::BADGES),
+            ],
+            'presets' => collect(MenuDesign::TEMPLATES)->map(fn ($n, $k) => ['name' => $n] + MenuDesign::preset($k))->all(),
+            'settings_url' => route('menu-settings.design', ['branch' => $branch?->id ?? 'default']),
+        ];
+    }
+
+    private function updateMenuDesign(array $a): array
+    {
+        $est = $this->grant->establishment;
+        $branch = $this->menuBranch($a['branch'] ?? null);
+        [$type, $id] = $branch ? ['branch_menu_design', $branch->id] : ['menu_design', $est->id];
+        $before = Changes::base($this->grant, $type, $id, fn () => $branch ? ['design' => $branch->menu_design] : (array) ($est->settings['menu_design'] ?? []));
+        if ($branch && ! empty($a['follow_default'])) {
+            $after = ['design' => null];
+        } else {
+            $cur = $branch ? (is_array($before['design'] ?? null) ? MenuDesign::clean($before['design']) : MenuDesign::defaults($est)) : MenuDesign::clean((array) $before);
+            if (isset($a['template'])) {
+                isset(MenuDesign::TEMPLATES[$a['template']]) || throw new RuntimeException(__('قالب غير معروف: :t.', ['t' => $a['template']]));
+                $cur = MenuDesign::applyTemplate($cur, $a['template']);
+            }
+            $in = array_intersect_key((array) ($a['design'] ?? []), MenuDesign::BASE);
+            foreach (['image', 'video'] as $k) {
+                // الوسائط تُحذف فقط من هنا، والرفع من صفحة التصميم
+                if (array_key_exists($k, (array) ($in['cover'] ?? []))) {
+                    $in['cover'][$k] = $in['cover'][$k] === null ? null : $cur['cover'][$k];
+                }
+            }
+            $merged = array_replace_recursive($cur, $in);
+            foreach (['light', 'dark'] as $m) {
+                foreach ((array) ($in[$m] ?? []) as $k => $v) {
+                    if ($v !== null && ! (is_string($v) && preg_match('/^#[0-9a-fA-F]{6}$/', $v))) {
+                        throw new RuntimeException(__('اللون :k يحتاج صيغة #rrggbb أو null.', ['k' => "$m.$k"]));
+                    }
+                }
+            }
+            $design = MenuDesign::clean($merged);
+            $after = $branch ? ['design' => $design] : $design;
+        }
+        $result = $branch ? ($after['design'] ?? MenuDesign::defaults($est)) : $after;
+        if (! empty($a['dry_run'])) {
+            return ['dry_run' => true, 'design' => $this->menuDesignOut($result)];
+        }
+        $change = Changes::record($this->grant, 'update_menu_design', $a['summary'] ?? __('تعديل تصميم المنيو'), $type, $id, $before, $after);
+
+        return $this->changeResult($change) + ['design' => $this->menuDesignOut($result), 'follows_default' => $branch && $after['design'] === null, 'menu_url' => ($branch ?? Branch::where('establishment_id', $est->id)->first())?->menuUrl()];
     }
 
     private function getGiftingSettings(): array

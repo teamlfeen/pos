@@ -6,6 +6,20 @@
         'dine_in' => 'M4 10h16M6 10v10M18 10v10M8 6h8', 'pickup' => 'M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2',
         'curbside' => 'M5 16h14v-4l-2-5H7l-2 5zM5 16v2M19 16v2M8 13h.01M16 13h.01', 'delivery' => 'M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z',
     ];
+    // تصميم المنيو (TAS-2963): شكل الأقسام والأصناف، وما يظهر على الصنف، والغلاف
+    $d = $design; $show = $d['show']; $style = $d['items']; $imgs = $show['images'] && $style !== 'text';
+    $side = $d['cats'] === 'side' && count($menu) > 1;
+    $wrap = in_array($style, ['card', 'large'], true) || $side ? 'max-w-5xl' : 'max-w-3xl';
+    $cover = $d['cover']; $coverImg = $cover['on'] ? \App\Support\MenuDesign::mediaUrl($cover['image']) : null; $coverVid = $cover['on'] ? \App\Support\MenuDesign::mediaUrl($cover['video']) : null;
+    $coverTitle = ($en ? $cover['title_en'] : null) ?: $cover['title'] ?: $brand; $coverLine = ($en ? $cover['tagline_en'] : null) ?: ($en ? null : $cover['tagline']);
+    $popularIds = array_flip($popularIds ?? []);
+    // الشارات المسموحة في التصميم: «الأكثر طلبًا» من المبيعات، ثم وسوم الصنف
+    $badgesOf = fn ($p) => array_values(array_filter([
+        ...(isset($popularIds[$p['id']]) ? ['popular'] : []),
+        ...array_filter($p['tags'], fn ($t) => $d['badges'][in_array($t, ['new', 'spicy'], true) ? $t : 'other']),
+    ]));
+    $badgeLabel = fn ($t) => $t === 'popular' ? __('الأكثر طلبًا') : ($t === 'spicy' ? '🌶 '.$tags[$t] : $tags[$t]);
+    $solid = ['new', 'chef', 'popular'];
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
@@ -31,24 +45,55 @@
     <meta name="twitter:card" content="summary">
     <link rel="icon" href="{{ $shareImage }}">
     <script>
+        @if ($d['mode'] === 'toggle')
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
         }
+        @elseif ($d['mode'] === 'dark')
+        document.documentElement.classList.add('dark');
+        @endif
     </script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
     @include('partials.surface-theme', ['surface' => 'menu'])
+    <style id="menu-design">
+        .md-card{border-radius:var(--md-r);box-shadow:var(--md-sh);overflow:hidden}
+        .md-img{border-radius:calc(var(--md-r) * .7)}
+        .md-chip{border-radius:999px}
+        .md-accent{color:var(--md-accent)}
+        .md-leader{flex:1;min-width:1.5rem;border-bottom:2px dotted currentColor;opacity:.3;transform:translateY(-.35em)}
+        .md-cover video,.md-cover img.md-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+        {!! \App\Support\MenuDesign::css($d) !!}
+    </style>
 </head>
-<body class="min-h-screen bg-slate-100 {{ $table || $contact || $ordering ? 'pb-28' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
+<body class="md md-{{ $d['template'] }} min-h-screen bg-slate-100 {{ $table || $contact || $ordering ? 'pb-28' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-menu-design="{{ $d['template'] }}" data-items="{{ $style }}" data-cats="{{ $d['cats'] }}">
+    @if ($cover['on'])
+        {{-- الغلاف: صورة أو فيديو قصير بتعتيم، والشعار في الوسط، والاسم والعبارة --}}
+        <section class="md-cover relative isolate grid place-items-center overflow-hidden px-6 py-8 text-center {{ $coverImg || $coverVid ? 'text-white' : 'bg-brand-600 text-on-brand' }}" style="min-height: {{ \App\Support\MenuDesign::COVER_HEIGHTS[$cover['height']][1] }}px" data-menu-cover>
+            @if ($coverVid)
+                <video autoplay muted loop playsinline preload="metadata" @if ($coverImg) poster="{{ $coverImg }}" @endif aria-hidden="true" data-cover-video><source src="{{ $coverVid }}"></video>
+            @elseif ($coverImg)
+                <img src="{{ $coverImg }}" alt="" class="md-bg" fetchpriority="high" data-cover-image>
+            @endif
+            @if ($coverImg || $coverVid)<div class="absolute inset-0 -z-10 bg-black" style="opacity: {{ $cover['overlay'] / 100 }}"></div>@endif
+            <div class="max-w-xl">
+                @if ($cover['logo'])
+                    @if ($logo)<img src="{{ $logo }}" alt="" class="mx-auto mb-3 size-20 rounded-2xl bg-white object-contain p-1 shadow-lg sm:size-24">@else<div class="mx-auto mb-3 grid size-20 place-items-center rounded-2xl bg-white text-3xl font-bold text-slate-900 shadow-lg">{{ mb_substr($brand, 0, 1) }}</div>@endif
+                @endif
+                <p class="md-h text-3xl font-bold leading-tight sm:text-4xl">{{ $coverTitle }}</p>
+                @if ($coverLine)<p class="mt-2 text-sm opacity-90 sm:text-base">{{ $coverLine }}</p>@endif
+            </div>
+        </section>
+    @endif
     <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
-        <div class="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
+        <div class="mx-auto flex {{ $wrap }} items-center gap-3 px-4 py-3">
             @if ($logo)
                 <img src="{{ $logo }}" alt="" class="size-10 shrink-0 rounded-xl bg-white object-contain p-0.5">
             @else
                 <div class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">{{ mb_substr($brand, 0, 1) }}</div>
             @endif
             <div class="min-w-0 flex-1">
-                <h1 class="truncate text-lg font-bold leading-6">{{ $brand }}</h1>
+                <h1 class="md-h truncate text-lg font-bold leading-6">{{ $brand }}</h1>
                 @if ($switch)
                     {{-- تبديل الفرع (TAS-2947): لكل فرع منيوه ورابطه --}}
                     <label class="sr-only" for="mBranch">{{ __('الفرع') }}</label>
@@ -60,22 +105,33 @@
                 @endif
             </div>
             <a href="{{ request()->url() }}?lang={{ $en ? 'ar' : 'en' }}" class="btn btn-ghost !px-3 text-sm font-bold" lang="{{ $en ? 'ar' : 'en' }}" hreflang="{{ $en ? 'ar' : 'en' }}">{{ $en ? 'عربي' : 'EN' }}</a>
-            <button type="button" class="btn btn-ghost !px-3" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">◐</button>
+            <button type="button" @class(['btn btn-ghost !px-3', 'hidden' => $d['mode'] !== 'toggle']) onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">◐</button>
         </div>
-        <div class="mx-auto max-w-3xl px-4 pb-2">
+        <div class="mx-auto {{ $wrap }} px-4 pb-2">
             <label class="sr-only" for="mQ">{{ __('ابحث في القائمة') }}</label>
             <input id="mQ" type="text" inputmode="search" class="input !rounded-full !py-2" placeholder="{{ __('ابحث في القائمة') }}" autocomplete="off" enterkeyhint="search">
         </div>
         @if (count($menu) > 1)
-            <nav class="mx-auto flex max-w-3xl gap-2 overflow-x-auto px-4 pb-3" aria-label="{{ __('التصنيفات') }}" id="mCats">
+            <nav @class(['mx-auto flex gap-2 overflow-x-auto px-4 pb-3', $wrap, 'lg:hidden' => $side]) aria-label="{{ __('التصنيفات') }}" id="mCats">
                 @foreach ($menu as $i => $c)
-                    <a href="#c{{ $i }}" data-cat="{{ $i }}" class="shrink-0 whitespace-nowrap rounded-full border border-slate-300 px-3 py-1 text-sm font-semibold dark:border-slate-700">{{ $c['name'] }}</a>
+                    <a href="#c{{ $i }}" data-cat="{{ $i }}" class="md-chip shrink-0 whitespace-nowrap border border-slate-300 px-3 py-1 text-sm font-semibold dark:border-slate-700">{{ $c['name'] }}</a>
                 @endforeach
             </nav>
         @endif
     </header>
 
-    <main class="mx-auto max-w-3xl px-4 py-4">
+    <main @class(['mx-auto px-4 py-4', $wrap, 'lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8' => $side])>
+        @if ($side)
+            {{-- الأقسام في قائمة جانبية على الشاشات الواسعة، وشرائح أعلى القائمة على الجوال --}}
+            <aside class="hidden lg:block">
+                <nav class="sticky top-40 space-y-1" aria-label="{{ __('التصنيفات') }}" data-side-cats>
+                    @foreach ($menu as $i => $c)
+                        <a href="#c{{ $i }}" data-cat="{{ $i }}" class="md-h md-img block truncate border border-transparent px-3 py-2 font-semibold hover:bg-slate-200/60 dark:hover:bg-slate-800/60">{{ $c['name'] }}</a>
+                    @endforeach
+                </nav>
+            </aside>
+        @endif
+        <div class="min-w-0">
         @if ($ways)
             {{-- طريقة الطلب المختارة، وتُغيَّر بالضغط --}}
             <button type="button" id="mWayChip" onclick="M.way()" class="mb-4 flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-start dark:bg-slate-900">
@@ -94,11 +150,12 @@
 
         @if ($popular)
             <section id="mTop" class="mb-6">
-                <h2 class="mb-2 text-lg font-bold">{{ __('الأكثر طلبًا') }}</h2>
+                <h2 class="md-h mb-2 text-lg font-bold">{{ __('الأكثر طلبًا') }}</h2>
                 <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
                     @foreach ($popular as $p)
-                        <button type="button" data-p="{{ $p['id'] }}" class="w-36 shrink-0 snap-start overflow-hidden rounded-2xl bg-white text-start dark:bg-slate-900">
-                            @if ($p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="h-24 w-full object-cover">@else<div class="grid h-24 place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($p['name'], 0, 1) }}</div>@endif
+                        <button type="button" data-p="{{ $p['id'] }}" class="md-card w-36 shrink-0 snap-start bg-white text-start dark:bg-slate-900">
+                            @if (! $imgs)
+                            @elseif ($p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="h-24 w-full object-cover">@else<div class="grid h-24 place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($p['name'], 0, 1) }}</div>@endif
                             <div class="p-2.5"><div class="truncate text-sm font-semibold">{{ $p['name'] }}</div><b class="text-sm tabular-nums">{{ $f($p['price']) }} ⃁</b></div>
                         </button>
                     @endforeach
@@ -106,39 +163,91 @@
             </section>
         @endif
 
+        @if ($d['cats'] === 'grid' && count($menu) > 1)
+            {{-- الأقسام شبكة بصور: تنقل إلى القسم --}}
+            <section class="mb-6 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6" aria-label="{{ __('التصنيفات') }}" data-cat-grid>
+                @foreach ($menu as $i => $c)
+                    <a href="#c{{ $i }}" class="md-card block bg-white text-center dark:bg-slate-900">
+                        @if ($c['img'] ?? null)<img src="{{ $c['img'] }}" alt="" loading="lazy" decoding="async" class="aspect-square w-full object-cover">@else<div class="grid aspect-square place-items-center bg-slate-200 text-3xl font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($c['name'], 0, 1) }}</div>@endif
+                        <span class="block truncate px-2 py-2 text-sm font-semibold">{{ $c['name'] }}</span>
+                    </a>
+                @endforeach
+            </section>
+        @endif
+
         @forelse ($menu as $i => $c)
-            <section id="c{{ $i }}" class="mb-6 scroll-mt-32">
-                <h2 class="mb-2 text-lg font-bold">{{ $c['name'] }}</h2>
-                <div class="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white dark:divide-slate-800 dark:bg-slate-900">
+            <section id="c{{ $i }}" class="mb-8 scroll-mt-40">
+                <h2 @class(['md-h mb-3 font-bold', 'text-lg' => $style !== 'text', 'border-b-2 pb-2 text-center text-2xl md-accent' => $style === 'text'])>{{ $c['name'] }}</h2>
+                @if ($style === 'card')
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                @elseif ($style === 'large')
+                    <div class="grid gap-4 sm:grid-cols-2">
+                @elseif ($style === 'text')
+                    <div class="space-y-1">
+                @else
+                    <div class="md-card divide-y divide-slate-100 bg-white dark:divide-slate-800 dark:bg-slate-900">
+                @endif
                     @foreach ($c['items'] as $p)
-                        <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] && $ordering) class="flex w-full items-start gap-3 p-3 text-start enabled:hover:bg-slate-50 disabled:cursor-default dark:enabled:hover:bg-slate-800/60 {{ $p['out'] ? 'opacity-50' : '' }}">
-                            <div class="min-w-0 flex-1">
-                                <div class="font-semibold">{{ $p['name'] }}</div>
-                                @if ($p['tags'])<div class="mt-1 flex flex-wrap gap-1">@foreach ($p['tags'] as $t)<span @class(['rounded-full px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => in_array($t, ['new', 'chef'], true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, ['new', 'chef'], true)])>{{ $tags[$t] }}</span>@endforeach</div>@endif
-                                @if ($p['desc'])<p class="mt-0.5 line-clamp-2 text-sm text-slate-500">{{ $p['desc'] }}</p>@endif
-                                <div class="mt-1.5 flex items-center gap-2 text-sm">
-                                    <b class="tabular-nums">{{ $f($p['price']) }} ⃁</b>
-                                    @if ($p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
-                                    @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@elseif ($p['mods'])<span class="text-xs text-slate-500">{{ __('بخيارات') }}</span>@endif
+                        @php $bs = $badgesOf($p); @endphp
+                        @if ($style === 'card' || $style === 'large')
+                            <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] && $ordering) class="md-card flex flex-col bg-white text-start disabled:cursor-default dark:bg-slate-900 {{ $p['out'] ? 'opacity-50' : '' }}">
+                                @if ($imgs)
+                                    @if ($p['img'])<img src="{{ $style === 'large' ? $p['img'] : $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="{{ $style === 'large' ? 'aspect-[16/10]' : 'aspect-[4/3]' }} w-full object-cover">@else<div class="grid {{ $style === 'large' ? 'h-24' : 'h-20' }} w-full place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800" data-no-image>{{ mb_substr($p['name'], 0, 1) }}</div>@endif
+                                @endif
+                                <div class="flex flex-1 flex-col {{ $style === 'large' ? 'p-4' : 'p-3' }}">
+                                    <div class="{{ $style === 'large' ? 'text-lg' : 'text-sm sm:text-base' }} font-semibold leading-snug">{{ $p['name'] }}</div>
+                                    @if ($bs)<div class="mt-1 flex flex-wrap gap-1">@foreach ($bs as $t)<span @class(['md-chip px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-brand-600 text-on-brand' => in_array($t, $solid, true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, $solid, true)])>{{ $badgeLabel($t) }}</span>@endforeach</div>@endif
+                                    @if ($show['desc'] && $p['desc'])<p class="mt-1 {{ $style === 'large' ? 'line-clamp-3' : 'line-clamp-2' }} text-xs text-slate-500 sm:text-sm">{{ $p['desc'] }}</p>@endif
+                                    <div class="mt-auto flex items-center gap-2 pt-2 text-sm">
+                                        <b class="md-accent tabular-nums {{ $style === 'large' ? 'text-base' : '' }}">{{ $f($p['price']) }} ⃁</b>
+                                        @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
+                                        @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@endif
+                                        @if ($ordering && ! $p['out'])<span class="ms-auto grid size-8 shrink-0 place-items-center rounded-full bg-brand-600 text-lg font-bold text-on-brand" aria-hidden="true">+</span>@endif
+                                    </div>
                                 </div>
-                            </div>
-                            @if ($p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="size-20 shrink-0 rounded-xl object-cover">@endif
-                            @if ($ordering && ! $p['out'])<span class="grid size-8 shrink-0 place-items-center self-center rounded-full bg-brand-600 text-lg font-bold text-on-brand" aria-hidden="true">+</span>@endif
-                        </button>
+                            </button>
+                        @elseif ($style === 'text')
+                            <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] && $ordering) class="block w-full py-3 text-start disabled:cursor-default {{ $p['out'] ? 'opacity-50' : '' }}">
+                                <span class="flex items-baseline gap-2">
+                                    <span class="md-h text-lg font-semibold">{{ $p['name'] }}</span>
+                                    @foreach ($bs as $t)<span class="md-accent text-[11px] font-bold uppercase tracking-wide">{{ $badgeLabel($t) }}</span>@endforeach
+                                    <span class="md-leader" aria-hidden="true"></span>
+                                    <b class="md-accent shrink-0 text-lg tabular-nums">{{ $f($p['price']) }}</b>
+                                </span>
+                                @if ($show['desc'] && $p['desc'])<span class="mt-0.5 block text-sm italic text-slate-500">{{ $p['desc'] }}</span>@endif
+                                @if (($show['cal'] && $p['cal']) || $p['out'])<span class="mt-0.5 block text-xs text-slate-500">@if ($show['cal'] && $p['cal']){{ __(':n سعرة', ['n' => $p['cal']]) }}@endif @if ($p['out'])· {{ __('نفد اليوم') }}@endif</span>@endif
+                            </button>
+                        @else
+                            <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] && $ordering) class="flex w-full items-start gap-3 p-3 text-start enabled:hover:bg-slate-50 disabled:cursor-default dark:enabled:hover:bg-slate-800/60 {{ $p['out'] ? 'opacity-50' : '' }}">
+                                <div class="min-w-0 flex-1">
+                                    <div class="font-semibold">{{ $p['name'] }}</div>
+                                    @if ($bs)<div class="mt-1 flex flex-wrap gap-1">@foreach ($bs as $t)<span @class(['md-chip px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-brand-600 text-on-brand' => in_array($t, $solid, true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, $solid, true)])>{{ $badgeLabel($t) }}</span>@endforeach</div>@endif
+                                    @if ($show['desc'] && $p['desc'])<p class="mt-0.5 line-clamp-2 text-sm text-slate-500">{{ $p['desc'] }}</p>@endif
+                                    <div class="mt-1.5 flex items-center gap-2 text-sm">
+                                        <b class="md-accent tabular-nums">{{ $f($p['price']) }} ⃁</b>
+                                        @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
+                                        @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@elseif ($p['mods'])<span class="text-xs text-slate-500">{{ __('بخيارات') }}</span>@endif
+                                    </div>
+                                </div>
+                                @if ($imgs && $p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="md-img size-20 shrink-0 object-cover">@endif
+                                @if ($ordering && ! $p['out'])<span class="grid size-8 shrink-0 place-items-center self-center rounded-full bg-brand-600 text-lg font-bold text-on-brand" aria-hidden="true">+</span>@endif
+                            </button>
+                        @endif
                     @endforeach
                 </div>
             </section>
         @empty
-            <div class="rounded-2xl bg-white p-10 text-center text-slate-500 dark:bg-slate-900">{{ __('القائمة غير متاحة الآن.') }}</div>
+            <div class="md-card bg-white p-10 text-center text-slate-500 dark:bg-slate-900">{{ __('القائمة غير متاحة الآن.') }}</div>
         @endforelse
         <p class="text-center text-xs text-slate-500">{{ __('الأسعار بالريال السعودي شاملة ضريبة القيمة المضافة.') }}</p>
         @if (! empty($contact['address']))<p class="mt-1 text-center text-xs text-slate-500">{{ $branch->name }} — {{ $contact['address'] }}</p>@endif
+        </div>
     </main>
 
     {{-- الشريط السفلي: استدعاء النادل وطلب الحساب والسلة (الطاولة)، أو الاتصال والموقع والطلب أونلاين (قائمة الفرع) --}}
     @if (! $table && $ordering)
         <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" style="padding-bottom: env(safe-area-inset-bottom)">
-            <div class="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3">
+            <div class="mx-auto flex {{ $wrap }} items-center gap-2 px-4 py-3">
                 @if (! empty($contact['phone']))<a href="tel:{{ preg_replace('/[^0-9+]/', '', $contact['phone']) }}" class="btn btn-ghost shrink-0 !px-3 text-sm">{{ __('اتصل بنا') }}</a>@endif
                 @include('partials.branch-location', ['url' => $contact['map'] ?? null, 'title' => $brand.' — '.$branch->name, 'class' => 'btn btn-ghost shrink-0 !px-3 text-sm'])
                 <button type="button" id="mCartBtn" class="btn btn-primary hidden flex-1 justify-between !px-3" onclick="M.cart()">
@@ -150,7 +259,7 @@
     @elseif (! $table)
         @if ($contact)
             <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" style="padding-bottom: env(safe-area-inset-bottom)">
-                <div class="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3">
+                <div class="mx-auto flex {{ $wrap }} items-center gap-2 px-4 py-3">
                     @if (! empty($contact['phone']))<a href="tel:{{ preg_replace('/[^0-9+]/', '', $contact['phone']) }}" class="btn btn-ghost flex-1 !px-2 text-sm">{{ __('اتصل بنا') }}</a>@endif
                     @include('partials.branch-location', ['url' => $contact['map'] ?? null, 'title' => $brand.' — '.$branch->name, 'class' => 'btn btn-ghost flex-1 !px-2 text-sm'])
                     @if (! empty($contact['store']))<a href="{{ $contact['store'] }}" class="btn btn-primary flex-[1.4] !px-3 text-sm">{{ __('اطلب أونلاين') }}</a>@endif
@@ -159,7 +268,7 @@
         @endif
     @else
     <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" style="padding-bottom: env(safe-area-inset-bottom)">
-        <div class="mx-auto flex max-w-3xl items-center gap-2 px-4 py-3">
+        <div class="mx-auto flex {{ $wrap }} items-center gap-2 px-4 py-3">
             <button type="button" class="btn btn-ghost flex-1 whitespace-nowrap !px-2 text-sm" data-call="waiter">{{ __('استدعاء النادل') }}</button>
             <button type="button" class="btn btn-ghost flex-1 whitespace-nowrap !px-2 text-sm" data-call="bill">{{ __('اطلب الحساب') }}</button>
             @if ($ordering)
@@ -310,7 +419,7 @@
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
                 'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
-            const TAGS = @js($tags);
+            const TAGS = @js($tags), SHOW = @js($show), BADGES = @js($d['badges']);
             const SK = 'tq.' + @js($table?->qr_token ?? 'm'.$branch->menu_token), CK = SK + '.cart';
             const csrf = document.querySelector('meta[name=csrf-token]').content;
             const $ = id => document.getElementById(id);
@@ -380,10 +489,10 @@
             function openItem(id) {
                 cur = MENU[id]; qty = 1;
                 $('mItemName').textContent = cur.name; $('mItemDesc').textContent = cur.desc || '';
-                $('mItemTags').innerHTML = (cur.tags || []).map(t => `<span class="rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-bold dark:border-slate-600">${esc(TAGS[t])}</span>`).join('');
-                $('mItemCal').textContent = cur.cal ? T.cal.replace(':n', cur.cal) : '';
+                $('mItemTags').innerHTML = (cur.tags || []).filter(t => BADGES[['new', 'spicy'].includes(t) ? t : 'other']).map(t => `<span class="rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-bold dark:border-slate-600">${esc(TAGS[t])}</span>`).join('');
+                $('mItemCal').textContent = cur.cal && SHOW.cal ? T.cal.replace(':n', cur.cal) : '';
                 if ($('mViewHint')) $('mViewHint').textContent = cur.out ? T.out : T.ask;
-                $('mItemImg').classList.toggle('hidden', !cur.img); if (cur.img) $('mItemImg').src = cur.img; else $('mItemImg').removeAttribute('src'); $('mNote').value = ''; $('mItemErr').classList.add('hidden');
+                $('mItemImg').classList.toggle('hidden', !cur.img || !SHOW.images); if (cur.img && SHOW.images) $('mItemImg').src = cur.img; else $('mItemImg').removeAttribute('src'); $('mNote').value = ''; $('mItemErr').classList.add('hidden');
                 $('mMods').innerHTML = cur.mods.map(g => {
                     const single = g.max === 1;
                     return `<fieldset data-g="${g.id}"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${g.min ? T.req : T.opt}${single ? ' · ' + T.one : g.max ? ' · ' + T.upto.replace(':n', g.max) : ''}</span></legend>
@@ -492,7 +601,7 @@
                 let any = false;
                 document.querySelectorAll('main section[id^=c]').forEach(sec => {
                     let shown = 0;
-                    sec.querySelectorAll('[data-p]').forEach(b => { const p = MENU[b.dataset.p], hay = norm(p.name + ' ' + (p.desc || '') + ' ' + (p.tags || []).map(t => TAGS[t]).join(' ')), ok = words.every(w => hay.includes(w)); b.classList.toggle('hidden', !ok); b.classList.toggle('flex', ok); shown += ok; });
+                    sec.querySelectorAll('[data-p]').forEach(b => { const p = MENU[b.dataset.p], hay = norm(p.name + ' ' + (p.desc || '') + ' ' + (p.tags || []).map(t => TAGS[t]).join(' ')), ok = words.every(w => hay.includes(w)); b.style.display = ok ? '' : 'none'; shown += ok; });
                     sec.classList.toggle('hidden', !shown); any ||= shown > 0;
                 });
                 $('mTop')?.classList.toggle('hidden', words.length > 0);

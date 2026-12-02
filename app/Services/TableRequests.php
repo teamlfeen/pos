@@ -57,7 +57,7 @@ class TableRequests
         $incl = (bool) $est->prices_include_vat;
         $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en', 'modifierGroups')
             ->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get();
-        $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'public_id', 'name', 'name_en'])->keyBy('id');
+        $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'public_id', 'name', 'name_en', 'image_path'])->keyBy('id');
         // الأسماء بلغة القائمة: الإنجليزي إن كُتب، وإلا العربي
         $en = app()->getLocale() === 'en';
         $tr = fn ($m, string $f = 'name') => $en && filled($m->{$f.'_en'}) ? $m->{$f.'_en'} : $m->{$f};
@@ -84,11 +84,11 @@ class TableRequests
         $menu = [];
         foreach ($cats as $id => $c) {
             if (isset($groups[$id])) {
-                $menu[] = ['id' => $id, 'name' => $tr($c), 'items' => $groups[$id]];
+                $menu[] = ['id' => $id, 'name' => $tr($c), 'img' => $c->imageUrl() ?? collect($groups[$id])->firstWhere('img')['thumb'] ?? null, 'items' => $groups[$id]];
             }
         }
         if (isset($groups[0])) {
-            $menu[] = ['id' => null, 'name' => __('أخرى'), 'items' => $groups[0]];
+            $menu[] = ['id' => null, 'name' => __('أخرى'), 'img' => collect($groups[0])->firstWhere('img')['thumb'] ?? null, 'items' => $groups[0]];
         }
 
         // منيو الفرع (TAS-2947): المخفي فيه لا يظهر، والأقسام بترتيبه

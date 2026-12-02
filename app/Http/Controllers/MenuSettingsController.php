@@ -7,6 +7,8 @@ use App\Models\TableRequest;
 use App\Services\BranchMenu;
 use App\Services\MenuOrdering;
 use App\Support\Addons;
+use App\Support\CustomTheme;
+use App\Support\MenuDesign;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -124,6 +126,98 @@ class MenuSettingsController extends Controller
         return redirect()->route('menu-settings.layout', ['branch' => $to?->id ?? 'default'])->with('status', __('نُسخ منيو «:from» إلى «:to».', [
             'from' => $from?->name ?? __('المنيو الافتراضي'), 'to' => $to?->name ?? __('المنيو الافتراضي'),
         ]));
+    }
+
+    /**
+     * تصميم المنيو (TAS-2963): قالب جاهز ثم تعديله، بمعاينة حية للجوال والكمبيوتر.
+     * التصميم للمنشأة (?branch=default) يتبعه كل فرع بلا تصميم خاص، ولكل فرع تصميمه.
+     */
+    public function design(Request $request): View
+    {
+        $est = $request->user()->establishment;
+        $branches = $this->menuBranches($request);
+        $branch = $request->query('branch') === 'default' || ! $request->filled('branch') ? null : ($branches->firstWhere('id', $request->integer('branch')) ?? null);
+        $design = $branch ? MenuDesign::for($branch) : MenuDesign::defaults($est);
+        $presets = collect(MenuDesign::TEMPLATES)->map(fn ($n, $k) => MenuDesign::preset($k))->all();
+
+        return view('settings.menu-design', [
+            'branches' => $branches, 'branch' => $branch, 'custom' => $branch ? MenuDesign::custom($branch) : true,
+            'design' => $design, 'presets' => $presets, 'preview' => $branch ?? $branches->first(),
+            'media' => ['image' => MenuDesign::mediaUrl($design['cover']['image']), 'video' => MenuDesign::mediaUrl($design['cover']['video'])],
+            'following' => $branches->filter(fn ($b) => ! MenuDesign::custom($b))->pluck('name')->all(),
+        ]);
+    }
+
+    public function saveDesign(Request $request): RedirectResponse
+    {
+        $est = $request->user()->establishment;
+        $branch = $this->target($request);
+        $follow = $branch && $request->input('mode_follow') === 'default';
+        $design = $follow ? [] : $this->designInput($request, true);
+        MenuDesign::save($est, $branch, $design, $follow);
+
+        return redirect()->route('menu-settings.design', ['branch' => $branch?->id ?? 'default'])->with('status', match (true) {
+            ! $branch => __('حُفظ تصميم المنيو، ويظهر في منيو كل فرع لا يملك تصميمًا خاصًا وفي رموز طاولاته.'),
+            $follow => __('صار منيو «:b» يتبع تصميم المنيو العام.', ['b' => $branch->name]),
+            default => __('حُفظ تصميم منيو «:b».', ['b' => $branch->name]),
+        });
+    }
+
+    /** معاينة التصميم قبل الحفظ: المنيو العام بالتصميم المرسل (بلا طلب)، وبلغة المعاينة المختارة */
+    public function previewDesign(Request $request, TableMenuController $menu): View
+    {
+        $branch = $this->target($request) ?? $this->menuBranches($request)->first() ?? abort(404);
+        $design = $this->target($request) && $request->input('mode_follow') === 'default'
+            ? MenuDesign::defaults($request->user()->establishment) : $this->designInput($request, false);
+        if (in_array($request->input('lang'), ['ar', 'en'], true)) {
+            app()->setLocale($request->input('lang'));
+        }
+
+        return $menu->render($branch, null, null, $design);
+    }
+
+    /** التصميم من النموذج. $store = يحفظ الملفات المرفوعة (وفي المعاينة يبقى الملف المحفوظ) */
+    private function designInput(Request $request, bool $store): array
+    {
+        $est = $request->user()->establishment;
+        $color = ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'];
+        $data = $request->validate([
+            'template' => ['required', Rule::in(array_keys(MenuDesign::TEMPLATES))],
+            'mode' => ['required', Rule::in(array_keys(MenuDesign::MODES))],
+            'light' => ['array'], 'dark' => ['array'],
+            ...collect(MenuDesign::COLORS)->keys()->flatMap(fn ($k) => ["light.$k" => $color, "dark.$k" => $color, "light.{$k}_on" => ['nullable', 'boolean'], "dark.{$k}_on" => ['nullable', 'boolean']])->all(),
+            'font' => ['required', Rule::in(array_keys(CustomTheme::FONTS))], 'font_head' => ['required', Rule::in(array_keys(CustomTheme::FONTS))],
+            'radius' => ['required', Rule::in(array_keys(MenuDesign::RADII))], 'shadow' => ['required', Rule::in(array_keys(MenuDesign::SHADOWS))],
+            'cover' => ['array'], 'cover.on' => ['nullable', 'boolean'], 'cover.logo' => ['nullable', 'boolean'],
+            'cover.title' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX], 'cover.title_en' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX],
+            'cover.tagline' => ['nullable', 'string', 'max:'.MenuDesign::TAGLINE_MAX], 'cover.tagline_en' => ['nullable', 'string', 'max:'.MenuDesign::TAGLINE_MAX],
+            'cover.height' => ['required', Rule::in(array_keys(MenuDesign::COVER_HEIGHTS))], 'cover.overlay' => ['required', 'integer', 'between:0,80'],
+            'cover_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:'.MenuDesign::IMAGE_KB],
+            'cover_video' => ['nullable', 'file', 'mimetypes:video/mp4,video/webm', 'max:'.MenuDesign::VIDEO_KB],
+            'cover_image_remove' => ['nullable', 'boolean'], 'cover_video_remove' => ['nullable', 'boolean'],
+            'cats' => ['required', Rule::in(array_keys(MenuDesign::CATS))], 'items' => ['required', Rule::in(array_keys(MenuDesign::ITEMS))],
+            'show' => ['array'], 'show.*' => ['boolean'], 'badges' => ['array'], 'badges.*' => ['boolean'],
+        ], [], [
+            'cover.title' => __('اسم الغلاف'), 'cover.title_en' => __('اسم الغلاف بالإنجليزية'), 'cover.tagline' => __('العبارة'), 'cover.tagline_en' => __('العبارة بالإنجليزية'),
+            'cover_image' => __('صورة الغلاف'), 'cover_video' => __('فيديو الغلاف'), 'cover.overlay' => __('تعتيم الغلاف'),
+        ]);
+        $branch = $this->target($request);
+        $saved = $branch ? MenuDesign::for($branch) : MenuDesign::defaults($est);
+        foreach (['light', 'dark'] as $m) {
+            foreach (MenuDesign::COLORS as $k => $_) {
+                $data[$m][$k] = ! empty($data[$m]["{$k}_on"]) ? ($data[$m][$k] ?? null) : null;
+                unset($data[$m]["{$k}_on"]);
+            }
+        }
+        foreach (['image', 'video'] as $kind) {
+            $path = $request->boolean("cover_{$kind}_remove") ? null : $saved['cover'][$kind];
+            if ($store && $request->hasFile("cover_$kind")) {
+                $path = MenuDesign::storeMedia($est, $request->file("cover_$kind"), $kind);
+            }
+            $data['cover'][$kind] = $path;
+        }
+
+        return MenuDesign::clean($data);
     }
 
     /** @return Collection<int, Branch> فروع المستخدم التي نشاطها مطعم */

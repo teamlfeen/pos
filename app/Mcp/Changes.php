@@ -30,7 +30,7 @@ class Changes
 
     public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات',
         'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع', 'order_form' => 'نموذج طلب منتج', 'order' => 'طلب', 'access' => 'صلاحيات الربط',
-        'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل', 'vehicle_lead' => 'طلب سيارة', 'store_compare' => 'مقارنة المنتجات', 'gifting_settings' => 'إعدادات الهدايا والتوصيل', 'branch_menu' => 'منيو الفرع', 'menu_default' => 'المنيو الافتراضي'];
+        'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل', 'vehicle_lead' => 'طلب سيارة', 'store_compare' => 'مقارنة المنتجات', 'gifting_settings' => 'إعدادات الهدايا والتوصيل', 'branch_menu' => 'منيو الفرع', 'menu_default' => 'المنيو الافتراضي', 'branch_menu_design' => 'تصميم منيو الفرع', 'menu_design' => 'تصميم المنيو'];
 
     /** أنواع تُسجَّل للاطلاع فقط ولا يُتراجع عنها: الرموز السرية، وتنفيذ الطلبات (TAS-2928)، وتغيير التاجر للصلاحيات */
     public const LOG_ONLY = ['digital_codes', 'order', 'access', 'vehicle_lead'];
@@ -147,6 +147,8 @@ class Changes
             'gifting_settings' => (array) (Establishment::find($change->target_id)?->settings['gifting'] ?? []),
             'branch_menu' => ['layout' => \App\Models\Branch::find($change->target_id)?->menu_layout],
             'menu_default' => (array) (Establishment::find($change->target_id)?->settings['menu_layout'] ?? []),
+            'branch_menu_design' => ['design' => \App\Models\Branch::find($change->target_id)?->menu_design],
+            'menu_design' => (array) (Establishment::find($change->target_id)?->settings['menu_design'] ?? []),
             default => ($m = self::MODELS[$change->target_type]::find($change->target_id))
                 ? array_intersect_key(self::attributes($m), $after ?: array_flip(array_keys((array) $change->before))) : null,
         };
@@ -213,6 +215,21 @@ class Changes
                 return;
             case 'branch_menu':
                 \App\Models\Branch::whereKey($change->target_id)->firstOrFail()->forceFill(['menu_layout' => $state['layout'] ?? null])->save();
+
+                return;
+            case 'branch_menu_design':
+                \App\Models\Branch::whereKey($change->target_id)->firstOrFail()->forceFill(['menu_design' => $state['design'] ?? null])->save();
+
+                return;
+            case 'menu_design':
+                $est = Establishment::whereKey($change->target_id)->firstOrFail();
+                $settings = $est->settings ?? [];
+                if ($state) {
+                    $settings['menu_design'] = $state;
+                } else {
+                    unset($settings['menu_design']);
+                }
+                $est->forceFill(['settings' => $settings])->save();
 
                 return;
             case 'menu_default':

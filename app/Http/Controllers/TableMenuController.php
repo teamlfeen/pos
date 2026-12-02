@@ -11,6 +11,7 @@ use App\Services\BranchMenu;
 use App\Services\MenuOrdering;
 use App\Services\RestaurantOrders;
 use App\Services\TableRequests;
+use App\Support\MenuDesign;
 use App\Wallet\Images;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -101,26 +102,43 @@ class TableMenuController extends Controller
         return response(Images::square($branch->establishment, 600), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
     }
 
-    /** @param  ?array  $layout  معاينة إعداد منيو لم يُحفظ بعد (من صفحة الإعداد)، فلا طلب منها */
-    public function render(Branch $branch, ?DiningTable $table, ?array $layout = null): View
+    /** صورة غلاف المنيو أو الفيديو (TAS-2963): عامة، والاسم فيه رمز عشوائي فتُخزّن سنة، والفيديو يدعم الطلب الجزئي (Range) */
+    public function media(string $file): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    {
+        $path = 'menu-media/'.$file;
+        abort_unless(Storage::disk('local')->exists($path), 404);
+        $type = match (pathinfo($file, PATHINFO_EXTENSION)) { 'mp4' => 'video/mp4', 'webm' => 'video/webm', default => 'image/webp' };
+
+        return response()->file(Storage::disk('local')->path($path), ['Content-Type' => $type, 'Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
+    /**
+     * @param  ?array  $layout  معاينة إعداد منيو لم يُحفظ بعد (من صفحة الإعداد)، فلا طلب منها
+     * @param  ?array  $design  معاينة تصميم لم يُحفظ بعد (TAS-2963)
+     */
+    public function render(Branch $branch, ?DiningTable $table, ?array $layout = null, ?array $design = null): View
     {
         $est = $branch->establishment;
+        $preview = $layout !== null || $design !== null;
+        $design = MenuDesign::clean($design ?? MenuDesign::for($branch));
         $menu = $this->requests->menu($branch, $layout);
         $byId = collect($menu)->pluck('items')->flatten(1)->keyBy('id');
-        $methods = $table || $layout ? null : MenuOrdering::forMenu($branch);
+        $methods = $table || $preview ? null : MenuOrdering::forMenu($branch);
         // خارج ساعات المنيو (TAS-2947) يُتصفح المنيو بلا طلب
         $open = BranchMenu::openNow($branch);
-        $ordering = $layout === null && $open && ($table ? TableRequests::ordering($branch) : (bool) $methods['methods']);
+        $ordering = ! $preview && $open && ($table ? TableRequests::ordering($branch) : (bool) $methods['methods']);
         $store = $table ? null : OnlineStore::query()->where(['branch_id' => $branch->id, 'is_active' => true])->first();
         $address = Branch::addressLine($branch->sellerAddress());
         $logo = $est->settings['invoice']['logo'] ?? null;
         $logoUrl = route('branch.menu.logo', ['token' => $branch->menu_token ?: tap($branch)->renewMenuToken()->menu_token, 'v' => substr(md5((string) $logo), 0, 8)]);
 
+        $popular = collect(TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->take(6)->values();
+
         return view('restaurant.menu', [
-            'popular' => collect(TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->take(6)->values()->all(),
+            'design' => $design, 'popular' => $design['show']['popular_row'] ? $popular->all() : [], 'popularIds' => $design['badges']['popular'] ? $popular->pluck('id')->all() : [],
             'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl : null, 'shareImage' => $logoUrl, 'address' => $address,
             'closed' => $open ? null : BranchMenu::hoursText($branch), 'preview' => $layout !== null,
-            'switch' => $table || $layout ? [] : (count($sib = BranchMenu::siblings($branch)) > 1 ? $sib : []),
+            'switch' => $table || $preview ? [] : (count($sib = BranchMenu::siblings($branch)) > 1 ? $sib : []),
             'menu' => $menu, 'ordering' => $ordering, 'direct' => $table && TableRequests::mode($branch) === 'auto', 'methods' => $methods,
             'contact' => $table ? null : array_filter([
                 'phone' => $branch->phone ?: $store?->phone,

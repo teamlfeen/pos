@@ -300,6 +300,7 @@ Route::get('/m/{token}', [TableMenuController::class, 'branch'])->where('token',
 Route::post('/m/{token}/order', [TableMenuController::class, 'branchOrder'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:6,1,menu-order')->name('branch.menu.order');
 Route::get('/m/{token}/status', [TableMenuController::class, 'branchStatus'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.status');
 Route::get('/m/{token}/logo.png', [TableMenuController::class, 'logo'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.logo');
+Route::get('/media/menu/{file}', [TableMenuController::class, 'media'])->where('file', '[0-9]+-[a-z0-9]{16}\.(webp|mp4|webm)')->name('menu.media');
 
 // حساب العميل الموحّد على المنصة (TAS-2926): «حسابي» (بياناته، وعناوينه، وطلباته في كل المتاجر، والمتاجر التي شاركها بياناته)،
 // ونقل الجلسة إلى النطاقات الخاصة للمتاجر وإليها برمز لمرة واحدة
@@ -1082,6 +1083,10 @@ Route::middleware('auth')->group(function () {
             Route::put('/layout', 'saveLayout')->name('layout.save');
             Route::post('/layout/preview', 'previewLayout')->name('layout.preview');
             Route::post('/layout/copy', 'copyLayout')->name('layout.copy');
+            // تصميم المنيو (TAS-2963): القالب والألوان والخطوط والغلاف وشكل الأقسام والأصناف، بمعاينة حية
+            Route::get('/design', 'design')->name('design');
+            Route::put('/design', 'saveDesign')->name('design.save');
+            Route::post('/design/preview', 'previewDesign')->name('design.preview');
             Route::put('/{branch}', 'update')->wherePublicId('branch')->name('update');
         });
         // أقسام المطبخ: تذكرة وشاشة لكل قسم حسب تصنيف القائمة
