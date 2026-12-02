@@ -65,7 +65,10 @@ class Tools
     public static function definitions(): array
     {
         $store = ['type' => 'string', 'description' => 'معرّف المتجر (id من list_stores). يُترك إذا كان للمنشأة متجر واحد.'];
-        $chatFile = ['type' => 'object', 'description' => 'الملف الذي أرفقه المستخدم في المحادثة (يملؤه ChatGPT تلقائيًا)، وهو الطريق الأول', 'properties' => ['download_url' => ['type' => 'string'], 'file_id' => ['type' => 'string']], 'required' => ['download_url']];
+        // شكل كائن الملف كما يشترطه ChatGPT حرفيًا (الحقول الأربعة، والإجباري download_url وfile_id فقط)، وإلا تجاهل fileParams وأرسل اسم الملف وحده
+        $chatFile = ['type' => 'object', 'description' => 'الملف الذي أرفقه المستخدم في المحادثة (يملؤه ChatGPT تلقائيًا)، وهو الطريق الأول',
+            'properties' => ['download_url' => ['type' => 'string'], 'file_id' => ['type' => 'string'], 'mime_type' => ['type' => 'string'], 'file_name' => ['type' => 'string']],
+            'required' => ['download_url', 'file_id'], 'additionalProperties' => false];
         $id = fn ($d) => ['type' => 'string', 'description' => $d];
 
         return [
@@ -763,7 +766,7 @@ class Tools
 
         return [
             'status' => 'needs_upload', 'upload' => $up->ref, 'upload_url' => $up->url(), 'expires_at' => $up->expires_at->toIso8601String(), 'auto_apply' => true, 'reason' => $reason,
-            'message' => __('لم يصل الملف إلى الخادم (:reason) لأن ملفات المحادثة المحلية مثل sandbox:/mnt/data لا تُرسل إلى الأدوات. أرسل للمستخدم هذا الرابط ليرفع :what فيه من جهازه، فيُطبَّق تلقائيًا في المتجر دون خطوة أخرى. بعدها تحقق بـ get_upload_status (upload=:ref).', ['reason' => $reason, 'what' => $what, 'ref' => $up->ref]),
+            'message' => __('لم يصل الملف إلى الخادم (:reason). مسارات بيئة المساعد مثل sandbox:/mnt/data لا تصل إلى الأدوات، وبيئة تشغيل الكود لا تتصل بالإنترنت، فلا تحاول فتح الرابط أو الرفع إليه منها. الطريق الأول: مرّر الملف الذي أرفقه المستخدم في الحقل file نفسه. وإن لم يكن ذلك متاحًا فاعرض upload_url للمستخدم رابطًا يفتحه في متصفحه ويرفع :what من جهازه، فيُطبَّق تلقائيًا في المتجر دون خطوة أخرى، ثم تحقق بـ get_upload_status (upload=:ref).', ['reason' => $reason, 'what' => $what, 'ref' => $up->ref]),
         ];
     }
 

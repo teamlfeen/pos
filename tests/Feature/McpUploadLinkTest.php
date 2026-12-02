@@ -186,8 +186,14 @@ class McpUploadLinkTest extends TestCase
         $this->assertSame(['files'], $tools['upload_product_images']['_meta']['openai/fileParams']);
         $this->assertSame(['file'], $tools['upload_digital_product']['_meta']['openai/fileParams']);
         $this->assertArrayNotHasKey('_meta', $tools['list_media']);
+        // شكل كائن الملف حرفيًا كما يشترطه ChatGPT، وإلا يتجاهل fileParams ويرسل اسم الملف وحده (#60)
+        $spec = ['type' => 'object', 'properties' => ['download_url' => ['type' => 'string'], 'file_id' => ['type' => 'string'], 'mime_type' => ['type' => 'string'], 'file_name' => ['type' => 'string']], 'required' => ['download_url', 'file_id'], 'additionalProperties' => false];
+        foreach ([$tools['upload_store_media']['inputSchema']['properties']['file'], $tools['upload_digital_product']['inputSchema']['properties']['file'], $tools['upload_product_images']['inputSchema']['properties']['files']['items']] as $schema) {
+            $this->assertSame($spec, array_intersect_key($schema, $spec));
+            $this->assertEqualsCanonicalizing(array_keys($spec['properties']), array_keys($schema['properties']));
+        }
 
-        $this->ok($token, 'upload_store_media', ['kind' => 'logo', 'file' => ['download_url' => 'https://files.oaiusercontent.com/file-logo?sig=1', 'file_id' => 'file-logo']]);
+        $this->ok($token, 'upload_store_media', ['kind' => 'logo', 'file' => ['download_url' => 'https://files.oaiusercontent.com/file-logo?sig=1', 'file_id' => 'file-logo', 'mime_type' => 'image/png', 'file_name' => 'haa-logo.png']]);
         $this->assertNotNull($this->owner->establishment->fresh()->logoUrl());
 
         $product = Product::where('establishment_id', $this->owner->establishment_id)->whereNull('parent_id')->where('type', 'stock')->orderBy('id')->firstOrFail();
