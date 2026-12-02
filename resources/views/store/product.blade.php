@@ -341,8 +341,9 @@
     function vehSwitch(p) {
         if (!VEH) return;
         window.VEH_PRICE = () => p;
+        window.VEH_CUR = () => cur; window.VEH_V = V;
         document.querySelectorAll('[data-veh-for]').forEach(el => el.hidden = !el.dataset.vehFor.split(',').includes(String(cur.id)));
-        window.VEH_CALC?.();
+        window.VEH_CALC?.(); window.VEH_STOCK?.();
     }
     function images() {
         const all = IMG[cur.id] || [], order = VEH ? Object.keys(VEH.cats) : [];
@@ -573,6 +574,8 @@
     $('addBtn').onclick = () => { if (!$('addBtn').dataset.notify) put(); };
     // «اشترِ الآن» يضيف المنتج ويفتح إتمام الطلب مباشرة
     $('buyBtn')?.addEventListener('click', () => { if (put()) goPay(); });
+    // «احجزها بعربون» (TAS-2931): السيارة إلى السلة ثم إتمام الطلب، والعربون يُحسب هناك ويحجز رقم الهيكل
+    window.VEH_BOOK = () => { if (put()) goPay(); };
     // الشريط الثابت على الجوال: ارتفاعه يرفع زر واتساب والتنبيه ويحجز مكانه أسفل الصفحة
     const bar = $('buyBar');
     if (bar.hasAttribute('data-bottom-bar')) {

@@ -25,6 +25,7 @@ use App\Shipping\Carriers;
 use App\Shipping\PlatformTorod;
 use App\Shipping\ShippingException;
 use App\Support\Alerts;
+use App\Support\Vehicles;
 use App\Support\Countries;
 use App\Support\DocumentNumber;
 use Illuminate\Http\Client\ConnectionException;
@@ -124,7 +125,11 @@ class OnlineOrderService
         $lines = $this->sales->priceLines($est, $items, (int) $store->branch_id, PriceLists::resolve($est->id, $party, (int) $store->branch_id) ?? PriceLists::forStore($est->id, (int) $store->branch_id), null, $code);
         // الشراء المسبق (TAS-2878): المنتج المسبق لا يُفحص مخزونه بل حده، والطلب ينتظر وصوله
         $pre = Preorders::check($store, $lines, $pay);
-        $stockLines = array_values(array_filter($lines, fn ($l) => ! Preorders::on($l['product'])));
+        // حجز السيارة بعربون (TAS-2931): يُدفع العربون إلكترونيًا إن اختار العميل الدفع، وإلا يُحجز رقم الهيكل ويُحصَّل العربون في المعرض
+        $carDeposit = $pay ? Vehicles::orderDeposit($est, $lines) : 0.0;
+        // السيارة برقم الهيكل (TAS-2931) لا يُفحص مخزون فرع المتجر لها: الحجز يأخذ رقمًا متاحًا من أي فرع فتُنقل إليه
+        $cars = array_map(fn ($l) => $l['product']->id, Vehicles::carLines($est, $lines));
+        $stockLines = array_values(array_filter($lines, fn ($l) => ! Preorders::on($l['product']) && ! in_array($l['product']->id, $cars, true)));
         if ($stockLines) {
             $this->assertStock($store, $stockLines);
         }
@@ -154,7 +159,7 @@ class OnlineOrderService
         }
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
 
-        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay, $pre, $stockLines) {
+        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay, $pre, $stockLines, $carDeposit) {
             // الحجز عند الطلب: طلب واحد في كل مرة للمتجر نفسه، ويُعاد فحص المتوفر داخل القفل حتى لا تُباع الكمية نفسها مرتين
             $holds = $store->reserveOn() === 'order' && ! $pre['preorder'];
             if ($holds || $pre['preorder']) {
@@ -208,9 +213,10 @@ class OnlineOrderService
                 'payment_method' => $pay,
                 'preorder' => $pre['preorder'],
                 'preorder_eta' => $pre['eta'],
-                'pay_amount' => $pre['deposit'] > 0 && $pre['deposit'] < round($subtotal + $feeTotal, 2) ? $pre['deposit'] : null,
+                'pay_amount' => ($dep = round($pre['deposit'] + $carDeposit, 2)) > 0 && $dep < round($subtotal + $feeTotal, 2) ? $dep : null,
             ]);
             $this->saveItems($order, $lines, array_column($items, 'note'));
+            Vehicles::reserve($order, $lines);
             // المرفقات المستعملة في الأسطر تُربط بالطلب (فلا تُحذف ولا تُستعمل في طلب آخر)
             $used = collect($lines)->flatMap(fn ($l) => collect($l['form']['fields'] ?? [])->flatMap(fn ($f) => array_column($f['files'] ?? [], 'token')))->unique()->values()->all();
             if ($used) {
@@ -539,6 +545,7 @@ class OnlineOrderService
 
         $order = $this->move($order, $from, 'cancelled', $user, function (OnlineOrder $o) use ($reason, $user) {
             Promotions::release($o->items()->pluck('promotion_id')->all());
+            Vehicles::release($o);
             app(RestaurantOrders::class)->cancelOnline($o, $user);
             app(DigitalGoods::class)->cancelOrder($o, $user);
             $o->cancel_reason = $reason;
@@ -663,6 +670,8 @@ class OnlineOrderService
             if (! in_array($locked->status, ['new', ...OnlineOrder::HOLDING], true) || $locked->invoice_id) {
                 throw ValidationException::withMessages(['order' => __('الطلب :status — لا يمكن إصدار فاتورته.', ['status' => __(OnlineOrder::STATUSES[$locked->status])])]);
             }
+            // أرقام الهيكل المحجوزة بعربون (TAS-2931) هي المباعة ما لم يختر الكاشير غيرها
+            $overrides['serials'] = ($overrides['serials'] ?? []) + Vehicles::reservedSerials($locked);
             $items = array_map(fn ($i) => isset($overrides['serials'][$i['product_id']]) ? $i + ['serials' => $overrides['serials'][$i['product_id']]] : $i, $locked->saleItems());
             if ((float) $locked->delivery_fee > 0) {
                 $items[] = ['product_id' => self::deliveryProduct($locked->establishment_id)->id, 'quantity' => 1, 'price' => (float) $locked->delivery_fee];

@@ -55,6 +55,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -728,6 +729,77 @@ class StorefrontController extends Controller
         return response()->json(['token' => $token, 'name' => $name, 'size' => (int) $file->getSize()], 201);
     }
 
+    /**
+     * طلب العميل من صفحة السيارة (TAS-2931): تجربة قيادة أو تمويل أو نقلها إلى فرعه. يصل إلى «طلبات السيارات» في اللوحة.
+     * التمويل يحفظ الجهة والدفعة والمدة والقسط التقديري كما حسبها الخادم (لا يُقبل قسط من المتصفح).
+     */
+    public function vehicleLead(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $est = $store->establishment;
+        abort_unless(Vehicles::on($est), 404);
+        $set = Vehicles::settings($est);
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(array_keys(\App\Models\VehicleLead::KINDS))],
+            'product_id' => ['required', 'integer'],
+            'branch_id' => ['nullable', 'integer'],
+            'name' => ['required', 'string', 'max:80'],
+            'phone' => ['required', 'string', 'regex:/^(05\d{8}|\+?9665\d{8})$/'],
+            'preferred_on' => ['nullable', 'date', 'after_or_equal:today', 'before:+3 months'],
+            'preferred_time' => ['nullable', Rule::in(array_keys(\App\Models\VehicleLead::TIMES))],
+            'provider' => ['nullable', 'integer', 'min:0', 'max:20'],
+            'down' => ['nullable', 'numeric', 'min:0', 'max:90'],
+            'term' => ['nullable', 'integer', 'min:6', 'max:120'],
+            'salary' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'employer' => ['nullable', 'string', 'max:80'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ], ['phone.regex' => __('اكتب رقم جوال سعوديًا (05xxxxxxxx).')], ['name' => __('الاسم'), 'phone' => __('الجوال'), 'preferred_on' => __('اليوم المفضل')]);
+        $product = OnlineOrderService::catalogQuery($store)->with('parent')->find($data['product_id']) ?? abort(404);
+        $head = $product->parent_id ? $product->parent : $product;
+        abort_unless(Vehicles::isVehicle($head), 404);
+        if ($data['kind'] === 'test_drive' && ! $set['test_drive']) {
+            abort(404);
+        }
+        if ($data['kind'] === 'transfer' && empty($set['stock']['transfer_on'])) {
+            abort(404);
+        }
+        $branch = filled($data['branch_id'] ?? null) ? Vehicles::branches($est)->firstWhere('id', (int) $data['branch_id']) : null;
+        if ($data['kind'] === 'transfer' && ! $branch) {
+            throw ValidationException::withMessages(['branch_id' => __('اختر فرعك.')]);
+        }
+        $details = null;
+        if ($data['kind'] === 'finance') {
+            $fin = Vehicles::finance($est) ?? abort(404);
+            $pv = $fin['providers'][(int) ($data['provider'] ?? 0)] ?? $fin['providers'][0];
+            $price = (float) $product->price;
+            $down = max((float) ($pv['min_down'] ?? 0), (float) ($data['down'] ?? $fin['down']));
+            $term = min((int) ($data['term'] ?? 60), (int) ($pv['max_term'] ?? 60));
+            $details = ['provider' => $pv['name'], 'rate' => (float) $pv['rate'], 'price' => $price, 'down_pct' => $down, 'down' => round($price * $down / 100, 2), 'term' => $term,
+                'monthly' => Vehicles::monthly($price, $price * $down / 100, (float) $pv['rate'], $term),
+                'salary' => isset($data['salary']) ? (float) $data['salary'] : null, 'employer' => filled($data['employer'] ?? null) ? trim($data['employer']) : null];
+        }
+        $phone = preg_replace('/^\+?966/', '0', $data['phone']);
+        // حد بسيط للإغراق: طلب واحد من النوع نفسه للسيارة نفسها لكل رقم في اليوم
+        $dup = \App\Models\VehicleLead::where(['establishment_id' => $est->id, 'kind' => $data['kind'], 'product_id' => $head->id, 'phone' => $phone])->where('created_at', '>', now()->subDay())->exists();
+        if (! $dup) {
+            \App\Models\VehicleLead::create([
+                'establishment_id' => $est->id, 'online_store_id' => $store->id, 'kind' => $data['kind'], 'product_id' => $head->id,
+                'variant_id' => $product->parent_id ? $product->id : null, 'branch_id' => $branch?->id,
+                'party_id' => StoreCustomers::current($est->id)?->id,
+                'name' => trim($data['name']), 'phone' => $phone,
+                'preferred_on' => $data['kind'] === 'test_drive' ? ($data['preferred_on'] ?? null) : null,
+                'preferred_time' => $data['kind'] === 'test_drive' ? ($data['preferred_time'] ?? null) : null,
+                'details' => $details, 'note' => filled($data['note'] ?? null) ? trim($data['note']) : null,
+            ]);
+        }
+
+        return response()->json(['ok' => true, 'message' => match ($data['kind']) {
+            'test_drive' => __('وصل طلب تجربة القيادة، وسيتواصل معك المعرض لتأكيد الموعد.'),
+            'finance' => __('وصل طلب التمويل، وسيتواصل معك المعرض بالعرض النهائي من جهة التمويل.'),
+            default => __('وصل طلب النقل إلى :branch، وسيتواصل معك المعرض بموعد وصول السيارة.', ['branch' => $branch->name]),
+        }], $dup ? 200 : 201);
+    }
+
     /** حساب السلة على الخادم (العروض ورسوم التوصيل) — نفس اللي بينحفظ في الطلب */
     public function quote(Request $request, string $slug, SaleService $sales): JsonResponse
     {
@@ -783,9 +855,13 @@ class StorefrontController extends Controller
             $preError = collect($e->errors())->flatten()->first();
         }
         $online = in_array($data['payment'] ?? null, [...array_keys(StorePayments::METHODS), 'lfeen_pay'], true);
+        // عربون حجز السيارة (TAS-2931) يُدفع الآن مع عربون الطلب المسبق، والباقي في المعرض
+        $carDep = $online ? Vehicles::orderDeposit($store->establishment, $lines) : 0.0;
+        $now = round($pre['deposit'] + $carDep, 2);
+        $payNow = $online && $now > 0 && $now < round($subtotal + $feeTotal, 2) ? $now : null;
 
         return response()->json([
-            'preorder' => $pre['preorder'] ? ['pay' => $pre['pay'], 'pay_now' => $online && $pre['deposit'] > 0 && $pre['deposit'] < round($subtotal + $feeTotal, 2) ? $pre['deposit'] : null, 'error' => $preError] : ($preError ? ['error' => $preError] : null),
+            'preorder' => $pre['preorder'] || $carDep > 0 ? ['pay' => $pre['pay'] ?? 'deposit', 'pay_now' => $payNow, 'error' => $preError] : ($preError ? ['error' => $preError] : null),
             'lines' => array_map(fn ($l, $i) => ['product_id' => $l['product_id'], 'key' => $i['key'] ?? (string) $l['product_id'], 'total' => $l['line_total'], 'promo' => $l['promotion_name'], 'saving' => $l['promotion_discount'],
                 'mods' => Modifiers::text($l['modifiers']) ?: null], $lines, $items),
             'subtotal' => $subtotal, 'delivery' => $feeTotal, 'total' => round($subtotal + $feeTotal, 2),
@@ -1201,6 +1277,13 @@ class StorefrontController extends Controller
             'finance' => Vehicles::finance($est),
             'deposit' => Vehicles::settings($est)['deposit'],
             'test_drive' => Vehicles::settings($est)['test_drive'],
+            // التوفر حسب الفرع (#89): الفروع التي لها محل، ولكل متغير عدد المتاح والقادم في كل فرع
+            'stock' => [
+                'branches' => Vehicles::branches($est)->map(fn ($b) => ['id' => $b->id, 'name' => $b->name])->values()->all(),
+                'avail' => (object) Vehicles::availability($head),
+                'store_branch' => (int) $store->branch_id,
+            ] + ['transfer' => __(($st = Vehicles::settings($est)['stock'])['transfer']), 'order' => __($st['order'])] + $st,
+            'lead_url' => \App\Support\StoreDomain::route('store.vehicle-lead', $store->slug),
         ];
     }
 

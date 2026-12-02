@@ -2,8 +2,13 @@
 
 namespace App\Support;
 
+use App\Models\Branch;
 use App\Models\Establishment;
+use App\Models\OnlineOrder;
 use App\Models\Product;
+use App\Models\SerialNumber;
+use App\Models\StockTransfer;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Collection;
 
 /**
@@ -155,6 +160,9 @@ class Vehicles
     public const DEPOSIT = ['on' => true, 'type' => 'amount', 'value' => 2000, 'hold_days' => 3, 'refund' => 'full',
         'policy' => 'يُخصم العربون من سعر السيارة، ويُسترد كاملًا إن لم تتم الصفقة خلال مدة الحجز.'];
 
+    /** التوفر حسب الفرع (#89): مدة النقل بين الفروع، ومدة الطلب من الوكيل للون غير المتوفر، وإظهار العدد للعميل */
+    public const STOCK = ['transfer' => '3–5 أيام', 'order' => '6–8 أسابيع', 'counts' => true, 'transfer_on' => true];
+
     public const REFUND = ['full' => 'يُسترد كاملًا', 'partial' => 'يُسترد بعد خصم رسوم', 'none' => 'لا يُسترد'];
 
     /** هل المنشأة معرض سيارات (نشاط من أنشطة السيارات، أو الإضافة مفعّلة صراحة) */
@@ -191,6 +199,7 @@ class Vehicles
             'finance' => array_merge(self::FINANCE, (array) ($s['finance'] ?? [])),
             'deposit' => array_merge(self::DEPOSIT, (array) ($s['deposit'] ?? [])),
             'test_drive' => (bool) ($s['test_drive'] ?? true),
+            'stock' => array_merge(self::STOCK, (array) ($s['stock'] ?? [])),
         ];
     }
 
@@ -447,7 +456,7 @@ class Vehicles
      */
     public static function trims(Product $car): Collection
     {
-        $colour = $car->option_images['option'] ?? collect((array) $car->variant_options)->pluck('name')->first(fn ($n) => preg_match('/لون|colou?r/iu', (string) $n));
+        $colour = self::colourOption($car);
 
         // بترتيب خيارات القالب (MySQL يعيد ترتيب مفاتيح JSON)
         $names = array_values(array_filter(collect((array) $car->variant_options)->pluck('name')->all(), fn ($n) => $n !== $colour));
@@ -464,6 +473,12 @@ class Vehicles
             'features' => self::data($g->first())['features_set'] ? self::data($g->first())['features'] : null,
             'price' => (float) $g->min('price'),
         ])->mapWithKeys(fn ($t) => [md5($t['label']) => $t]);
+    }
+
+    /** اسم خيار اللون في متغيرات السيارة: خيار صور الألوان، أو الخيار الذي اسمه «اللون» */
+    public static function colourOption(Product $car): ?string
+    {
+        return $car->option_images['option'] ?? collect((array) $car->variant_options)->pluck('name')->first(fn ($n) => preg_match('/لون|colou?r/iu', (string) $n));
     }
 
     /** كل صور السيارة: الرئيسية والمعرض وصور كل لون، ولكل صورة تصنيفها ولونها */
@@ -488,5 +503,137 @@ class Vehicles
         }
 
         return array_values($out);
+    }
+
+    /**
+     * مخزون السيارة برقم الهيكل (#89): كل قطعة في المخزون أو في الطريق، بمتغيرها (اللون والفئة) وفرعها وحالتها.
+     * المنقولة تُحسب على فرع الوصول. الحالة: available | reserved | transit.
+     *
+     * @return list<array{id:int, serial:string, variant:int, branch:?int, state:string, until:?string, order:?int, days:?int, received:?string}>
+     */
+    public static function units(Product $car): array
+    {
+        $ids = $car->variants->pluck('id')->all() ?: [$car->id];
+        $rows = SerialNumber::with('location:id,branch_id')->whereIn('product_id', $ids)->whereIn('status', ['in_stock', 'in_transit'])
+            ->orderBy('received_on')->orderBy('id')->get();
+        // فرع الوصول للمنقولة: من آخر خروج لها على تحويل مخزون
+        $transit = $rows->where('status', 'in_transit')->pluck('id')->all();
+        $to = $transit ? \App\Models\SerialMove::query()->join('stock_movements', 'stock_movements.id', '=', 'serial_moves.stock_movement_id')
+            ->whereIn('serial_moves.serial_number_id', $transit)->where('serial_moves.direction', -1)
+            ->where('stock_movements.source_type', (new StockTransfer)->getMorphClass())
+            ->orderBy('serial_moves.id')->pluck('stock_movements.source_id', 'serial_moves.serial_number_id') : collect();
+        $dest = $to->isNotEmpty() ? StockTransfer::with('toLocation:id,branch_id')->whereIn('id', $to->unique()->values())->get()->mapWithKeys(fn ($t) => [$t->id => $t->toLocation?->branch_id]) : collect();
+        $today = now(config('app.display_timezone'))->startOfDay();
+
+        return $rows->map(fn (SerialNumber $s) => [
+            'id' => $s->id, 'serial' => $s->serial, 'variant' => $s->product_id,
+            'branch' => $s->status === 'in_transit' ? ($dest[$to[$s->id] ?? 0] ?? null) : $s->location?->branch_id,
+            'state' => $s->status === 'in_transit' ? 'transit' : ($s->isReserved() ? 'reserved' : 'available'),
+            'until' => $s->isReserved() ? $s->reserved_until->toIso8601String() : null,
+            'order' => $s->isReserved() ? $s->reserved_order_id : null,
+            'days' => $s->received_on ? (int) $s->received_on->diffInDays($today) : null,
+            'received' => $s->received_on?->toDateString(),
+        ])->values()->all();
+    }
+
+    /** الفروع الظاهرة للعملاء والتاجر في التوفر: الفروع الفعّالة التي لها محل (لا السحابية) */
+    public static function branches(Establishment $est): Collection
+    {
+        return Branch::where('establishment_id', $est->id)->where('is_active', true)->orderBy('id')->get(['id', 'name', 'establishment_id', 'site_type'])
+            ->reject(fn (Branch $b) => $b->isCloud())->values();
+    }
+
+    /**
+     * التوفر للمتجر: {variant: {branch: {a: متاحة, t: في الطريق}}}، والمحجوزة لا تظهر متاحة.
+     * يُرسل العدد دائمًا ويخفيه المتصفح إن أوقف التاجر «إظهار العدد».
+     */
+    public static function availability(Product $car): array
+    {
+        $out = [];
+        foreach (self::units($car) as $u) {
+            if (! $u['branch'] || $u['state'] === 'reserved') {
+                continue;
+            }
+            $k = $u['state'] === 'transit' ? 't' : 'a';
+            $out[$u['variant']][$u['branch']][$k] = ($out[$u['variant']][$u['branch']][$k] ?? 0) + 1;
+        }
+
+        return $out;
+    }
+
+    /** أسطر السيارات في الطلب (المتغير المتتبَّع برقم الهيكل) */
+    public static function carLines(Establishment $est, array $lines): array
+    {
+        if (! self::on($est)) {
+            return [];
+        }
+
+        return array_values(array_filter($lines, function ($l) {
+            $p = $l['product'];
+            $head = $p->parent_id ? $p->parent : $p;
+
+            return $p->track_serials && self::isVehicle($head);
+        }));
+    }
+
+    /** عربون السيارات في الطلب: عربون كل سيارة × عددها، و0 إن أوقف التاجر العربون أو لا سيارات */
+    public static function orderDeposit(Establishment $est, array $lines): float
+    {
+        $sum = 0.0;
+        foreach (self::carLines($est, $lines) as $l) {
+            $qty = max(1, (int) round($l['quantity'] * $l['unit_factor']));
+            $d = self::deposit($est, (float) $l['line_total'] / $qty);
+            $sum += $d ? $d['amount'] * $qty : 0;
+        }
+
+        return round($sum, 2);
+    }
+
+    /**
+     * يحجز لكل سيارة في الطلب رقم هيكل متاحًا من متغيرها (داخل معاملة الطلب): في فرع الطلب أولًا، ثم أي فرع (فتُنقل إليه).
+     * الحجز حتى انتهاء مدة العربون، ويُمدَّد عند الدفع. وإن لم تتوفر سيارة لا يُقبل الطلب.
+     */
+    public static function reserve(OnlineOrder $order, array $lines): void
+    {
+        $est = $order->establishment ?? Establishment::find($order->establishment_id);
+        $cars = self::carLines($est, $lines);
+        if (! $cars) {
+            return;
+        }
+        $hold = (int) self::settings($est)['deposit']['hold_days'];
+        $branchOf = \App\Models\Location::whereIn('branch_id', Branch::where('establishment_id', $est->id)->select('id'))->pluck('branch_id', 'id');
+        foreach ($cars as $l) {
+            $p = $l['product'];
+            $need = max(1, (int) round($l['quantity'] * $l['unit_factor']));
+            $free = SerialNumber::where(['product_id' => $p->id, 'status' => 'in_stock'])
+                ->where(fn ($q) => $q->whereNull('reserved_until')->orWhere('reserved_until', '<=', now()))
+                ->lockForUpdate()->orderBy('received_on')->orderBy('id')->get()
+                ->sortBy(fn ($s) => (int) ($branchOf[$s->location_id] ?? 0) === (int) $order->branch_id ? 0 : 1)->take($need);
+            if ($free->count() < $need) {
+                throw ValidationException::withMessages(['items' => __('«:name» غير متوفرة الآن للحجز — اختر لونًا أو فئة أخرى أو تواصل مع المعرض.', ['name' => $p->label()])]);
+            }
+            SerialNumber::whereIn('id', $free->pluck('id'))->update(['reserved_order_id' => $order->id, 'reserved_until' => now()->addDays(max(1, $hold))]);
+        }
+    }
+
+    /** يمدّد حجز الطلب من وقت الدفع (مدة العربون كاملة) */
+    public static function extend(OnlineOrder $order): void
+    {
+        $est = Establishment::find($order->establishment_id);
+        SerialNumber::where('reserved_order_id', $order->id)->where('status', 'in_stock')
+            ->update(['reserved_until' => now()->addDays(max(1, (int) self::settings($est)['deposit']['hold_days']))]);
+    }
+
+    /** يفك حجز الطلب (الإلغاء) */
+    public static function release(OnlineOrder $order): void
+    {
+        SerialNumber::where('reserved_order_id', $order->id)->update(['reserved_order_id' => null, 'reserved_until' => null]);
+    }
+
+    /** أرقام الهيكل المحجوزة للطلب لكل متغير (تُقترح عند الفوترة): {product_id: [serial…]} */
+    public static function reservedSerials(OnlineOrder $order): array
+    {
+        return SerialNumber::where('reserved_order_id', $order->id)->where('status', 'in_stock')->get(['product_id', 'serial'])
+            ->groupBy('product_id')->map(fn ($g) => $g->pluck('serial')->all())->all();
     }
 }

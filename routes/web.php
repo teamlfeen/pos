@@ -351,6 +351,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::delete('/addresses/{address}', [StoreAccountController::class, 'addressDestroy'])->wherePublicId('address')->middleware('throttle:30,1,store-addr')->name('addresses.destroy');
         Route::post('/addresses/{address}/default', [StoreAccountController::class, 'addressDefault'])->wherePublicId('address')->middleware('throttle:30,1,store-addr')->name('addresses.default');
     });
+    Route::post('/s/{slug}/vehicle-lead', [StorefrontController::class, 'vehicleLead'])->where('slug', '[a-z0-9-]{3,40}')->middleware('throttle:10,1')->name('store.vehicle-lead');
     Route::post('/s/{slug}/form-upload', [StorefrontController::class, 'formUpload'])->where('slug', '[a-z0-9-]{3,40}')->middleware('throttle:30,1')->name('store.form-upload');
     Route::post('/s/{slug}/quote', [StorefrontController::class, 'quote'])->where('slug', '[a-z0-9-]{3,40}')->name('store.quote');
     Route::post('/s/{slug}/order', [StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');
@@ -672,6 +673,9 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:stock')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->name('store');
+            Route::get('/leads', 'leads')->name('leads');
+            Route::put('/leads/{lead}', 'leadUpdate')->wherePublicId('lead')->name('leads.update');
+            Route::post('/{product}/track', 'track')->wherePublicId('product')->name('track');
             Route::get('/{product}', 'show')->wherePublicId('product')->name('show');
             Route::put('/{product}', 'update')->wherePublicId('product')->name('update');
             Route::put('/{product}/trim', 'trim')->wherePublicId('product')->name('trim');

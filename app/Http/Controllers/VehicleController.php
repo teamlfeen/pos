@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\VehicleLead;
 use App\Support\Vehicles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -59,7 +60,54 @@ class VehicleController extends Controller
             'library' => Vehicles::featureLibrary($est),
             'trims' => Vehicles::trims($product),
             'photos' => Vehicles::photos($product),
+            'units' => $units = Vehicles::units($product),
+            'branches' => Vehicles::branches($est),
+            'orders' => \App\Models\OnlineOrder::whereIn('id', array_filter(array_column($units, 'order')))->get(['id', 'public_id', 'number'])->keyBy('id'),
         ]);
+    }
+
+    /** يفعّل رقم الهيكل (الرقم التسلسلي) للسيارة وكل متغيراتها: شرط التوفر حسب الفرع والحجز بعربون */
+    public function track(Request $request, Product $product): RedirectResponse
+    {
+        $this->own($request, $product);
+        Product::withTemplates()->where('id', $product->id)->orWhere('parent_id', $product->id)->update(['track_serials' => true]);
+
+        return redirect()->to(route('vehicles.show', $product).'#tab-stock')->with('status', __('فُعّل رقم الهيكل. سجّل أرقام السيارات عند استلامها في فاتورة الشراء.'));
+    }
+
+    /** طلبات العملاء من صفحات السيارات: تجربة قيادة، وتمويل، ونقل إلى فرع */
+    public function leads(Request $request): View
+    {
+        $est = $request->user()->establishment;
+        $tab = in_array($request->query('tab'), ['open', 'done', 'all'], true) ? $request->query('tab') : 'open';
+        $kind = array_key_exists((string) $request->query('kind'), VehicleLead::KINDS) ? $request->query('kind') : null;
+        $branches = $request->user()->branchIds()->all();
+        $base = VehicleLead::where('establishment_id', $est->id)->where(fn ($w) => $w->whereNull('branch_id')->orWhereIn('branch_id', $branches));
+        $q = (clone $base)->with(['product:id,public_id,name,name_en', 'variant:id,public_id,variant_values', 'branch:id,name', 'handler:id,name'])
+            ->when($kind, fn ($w) => $w->where('kind', $kind))
+            ->when($tab === 'open', fn ($w) => $w->whereIn('status', VehicleLead::OPEN))
+            ->when($tab === 'done', fn ($w) => $w->whereNotIn('status', VehicleLead::OPEN));
+
+        return view('vehicles.leads', [
+            'leads' => $q->latest('id')->paginate(30)->withQueryString(),
+            'tab' => $tab, 'kind' => $kind,
+            'counts' => (clone $base)->whereIn('status', VehicleLead::OPEN)->selectRaw('kind, count(*) as n')->groupBy('kind')->pluck('n', 'kind'),
+        ]);
+    }
+
+    public function leadUpdate(Request $request, VehicleLead $lead): RedirectResponse
+    {
+        abort_unless($lead->establishment_id === $request->user()->establishment_id, 404);
+        abort_if($lead->branch_id && ! $request->user()->branchIds()->contains($lead->branch_id), 403);
+        $data = $request->validate([
+            'status' => ['required', Rule::in(array_keys(VehicleLead::STATUSES))],
+            'preferred_on' => ['nullable', 'date'],
+            'staff_note' => ['nullable', 'string', 'max:500'],
+        ], [], ['status' => __('الحالة'), 'staff_note' => __('ملاحظة الموظف')]);
+        $lead->update(['status' => $data['status'], 'staff_note' => filled($data['staff_note'] ?? null) ? trim($data['staff_note']) : null, 'handled_by' => $request->user()->id]
+            + ($lead->kind === 'test_drive' && filled($data['preferred_on'] ?? null) ? ['preferred_on' => $data['preferred_on']] : []));
+
+        return back()->with('status', __('حُدّث الطلب.'));
     }
 
     /** الحالة والمواصفات العامة والمزايا المشتركة */
@@ -213,6 +261,10 @@ class VehicleController extends Controller
             'refund' => ['required', Rule::in(array_keys(Vehicles::REFUND))],
             'policy' => ['nullable', 'string', 'max:500'],
             'test_drive' => ['nullable', 'boolean'],
+            'stock_transfer' => ['nullable', 'string', 'max:30'],
+            'stock_order' => ['nullable', 'string', 'max:30'],
+            'stock_counts' => ['nullable', 'boolean'],
+            'stock_transfer_on' => ['nullable', 'boolean'],
         ], [], ['down' => __('الدفعة الأولى'), 'deposit_value' => __('العربون'), 'hold_days' => __('مدة الحجز')]);
         if ($data['deposit_type'] === 'percent' && $data['deposit_value'] > 100) {
             return back()->withErrors(['deposit_value' => __('نسبة العربون لا تزيد على 100%.')])->withInput();
@@ -227,6 +279,8 @@ class VehicleController extends Controller
             'deposit' => ['on' => $request->boolean('deposit_on'), 'type' => $data['deposit_type'], 'value' => (float) $data['deposit_value'], 'hold_days' => (int) $data['hold_days'],
                 'refund' => $data['refund'], 'policy' => trim((string) ($data['policy'] ?? ''))],
             'test_drive' => $request->boolean('test_drive'),
+            'stock' => ['transfer' => trim((string) ($data['stock_transfer'] ?? '')) ?: Vehicles::STOCK['transfer'], 'order' => trim((string) ($data['stock_order'] ?? '')) ?: Vehicles::STOCK['order'],
+                'counts' => $request->boolean('stock_counts'), 'transfer_on' => $request->boolean('stock_transfer_on')],
         ])])]);
 
         return redirect()->to(route('vehicles.settings').'#tab-sales')->with('status', __('حُفظت إعدادات التمويل والعربون.'));

@@ -3,7 +3,29 @@
     $fin = $vehicle['finance'];
     $dep = $vehicle['deposit'];
     $wa = $store->phone ? 'https://wa.me/'.preg_replace('/\D/', '', $store->phone).'?text=' : null;
+    $stk = $vehicle['stock'];
 @endphp
+{{-- التوفر حسب الفرع (#89): فرع العميل يُحفظ في جهازه، وحال اللون والفئة المختارين فيه وفي باقي الفروع --}}
+@if ($stk['branches'])
+    <div class="card" data-veh-stock>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-lg font-bold">{{ __('التوفر في الفروع') }}</h2>
+            <label class="flex items-center gap-2 text-sm"><span class="text-slate-500">{{ __('فرعك') }}</span>
+                <select id="vsB" class="input !w-auto !py-1.5">@foreach ($stk['branches'] as $b)<option value="{{ $b['id'] }}">{{ $b['name'] }}</option>@endforeach</select>
+            </label>
+        </div>
+        <div class="mt-3 flex items-start gap-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
+            <span id="vsDot" class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" aria-hidden="true"></span>
+            <div class="min-w-0 flex-1">
+                <div class="font-bold" id="vsHead"></div>
+                <div class="text-sm text-slate-600 dark:text-slate-300" id="vsSub"></div>
+                @if ($stk['transfer_on'])<button type="button" class="btn btn-ghost mt-2 hidden" id="vsMove" data-veh-lead="transfer"></button>@endif
+            </div>
+        </div>
+        <div class="mt-3 hidden text-sm" id="vsAlt"></div>
+        <ul class="mt-3 divide-y divide-slate-100 text-sm dark:divide-slate-800" id="vsList"></ul>
+    </div>
+@endif
 @foreach ($vehicle['sheets'] as $s)
     <div class="space-y-3" data-veh-for="{{ implode(',', $s['ids']) }}" @if (! in_array($sel['id'], $s['ids'], true)) hidden @endif>
         @foreach ($s['sheet']['groups'] as $g)
@@ -36,7 +58,7 @@
     </div>
 @endforeach
 
-@if ($fin || ($dep['on'] && (float) $dep['value'] > 0) || ($vehicle['test_drive'] && $wa))
+@if ($fin || ($dep['on'] && (float) $dep['value'] > 0) || $vehicle['test_drive'])
     <div class="card" data-veh-finance>
         <h2 class="text-lg font-bold">{{ $fin ? __('احسب التمويل') : __('الحجز') }}</h2>
         @if ($fin)
@@ -65,6 +87,7 @@
                 </dl>
             </div>
             <p class="mt-2 text-xs text-slate-500" id="vfNote">{{ __('تقدير بالنسبة الثابتة السنوية، والقرار النهائي والقسط الفعلي لجهة التمويل.') }}</p>
+            <button type="button" class="btn btn-ghost mt-2 w-full sm:w-auto" data-veh-lead="finance">{{ __('قدّم طلب التمويل') }}</button>
         @endif
         @if ($dep['on'] && (float) $dep['value'] > 0)
             <div class="mt-4 rounded-xl border border-slate-200 p-4 text-sm dark:border-slate-700" data-veh-deposit>
@@ -73,11 +96,12 @@
                     <span class="text-xs text-slate-500">{{ __('تُحجز لك :n أيام', ['n' => $dep['hold_days']]) }} · {{ __(\App\Support\Vehicles::REFUND[$dep['refund']]) }}</span>
                 </div>
                 @if ($dep['policy'])<p class="mt-1 text-slate-600 dark:text-slate-300">{{ __($dep['policy']) }}</p>@endif
-                @if ($wa)<a href="{{ $wa.rawurlencode(__('أرغب في حجز :name', ['name' => $name])) }}" target="_blank" rel="noopener" class="btn btn-primary mt-3 w-full sm:w-auto" data-veh-book>{{ __('تواصل للحجز') }}</a>@endif
+                <button type="button" class="btn btn-primary mt-3 w-full sm:w-auto" data-veh-book onclick="window.VEH_BOOK?.()">{{ __('احجزها الآن بالعربون') }}</button>
+                <p class="mt-2 hidden text-xs text-slate-500" id="vdNone">{{ __('هذا اللون وهذه الفئة غير متوفرين الآن للحجز — اختر غيرهما أو اطلبها من المعرض.') }}</p>
             </div>
         @endif
-        @if ($vehicle['test_drive'] && $wa)
-            <a href="{{ $wa.rawurlencode(__('أرغب في تجربة قيادة :name', ['name' => $name])) }}" target="_blank" rel="noopener" class="btn btn-ghost mt-3 w-full sm:w-auto" data-veh-drive>@include('vehicles._icon', ['i' => 'drive']) {{ __('احجز تجربة قيادة') }}</a>
+        @if ($vehicle['test_drive'])
+            <button type="button" class="btn btn-ghost mt-3 w-full sm:w-auto" data-veh-drive data-veh-lead="test_drive">@include('vehicles._icon', ['i' => 'drive']) {{ __('احجز تجربة قيادة') }}</button>
         @endif
     </div>
     <script>
@@ -104,3 +128,96 @@
     })();
     </script>
 @endif
+
+{{-- نافذة طلب العميل: تجربة قيادة، أو تمويل، أو نقل إلى فرعه --}}
+<dialog id="vlDlg" class="w-[min(28rem,calc(100vw-2rem))] rounded-2xl bg-white p-0 text-slate-900 backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="vlTitle">
+    <form id="vlForm" class="space-y-3 p-5" novalidate>
+        <div class="flex items-center justify-between gap-2"><h2 class="text-lg font-bold" id="vlTitle"></h2><button type="button" class="btn btn-ghost !px-2" data-vl-close aria-label="{{ __('إغلاق') }}">✕</button></div>
+        <p class="text-sm text-slate-600 dark:text-slate-300" id="vlSub"></p>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <div><label class="label" for="vl-name">{{ __('الاسم') }}</label><input id="vl-name" class="input" maxlength="80" autocomplete="name" required></div>
+            <div><label class="label" for="vl-phone">{{ __('الجوال') }}</label><input id="vl-phone" class="input" dir="ltr" inputmode="tel" maxlength="14" placeholder="05xxxxxxxx" autocomplete="tel" required></div>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2" data-vl-for="test_drive">
+            <div><label class="label" for="vl-day">{{ __('اليوم المفضل') }}</label><input id="vl-day" type="date" class="input" min="{{ now(config('app.display_timezone'))->toDateString() }}" max="{{ now(config('app.display_timezone'))->addMonths(2)->toDateString() }}"></div>
+            <div><label class="label" for="vl-time">{{ __('الوقت') }}</label><select id="vl-time" class="input"><option value="">{{ __('أي وقت') }}</option>@foreach (\App\Models\VehicleLead::TIMES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2" data-vl-for="finance">
+            <div><label class="label" for="vl-salary">{{ __('الراتب الشهري') }}</label><input id="vl-salary" type="number" min="0" step="100" class="input" inputmode="numeric"></div>
+            <div><label class="label" for="vl-employer">{{ __('جهة العمل') }}</label><input id="vl-employer" class="input" maxlength="80"></div>
+        </div>
+        <div><label class="label" for="vl-note">{{ __('ملاحظة') }}</label><textarea id="vl-note" class="input" rows="2" maxlength="500"></textarea></div>
+        <p class="hidden text-sm text-rose-600" id="vl-err" role="alert"></p>
+        <button class="btn btn-primary w-full" id="vl-send">{{ __('أرسل الطلب') }}</button>
+    </form>
+</dialog>
+<script>
+(() => {
+    const S = {{ Illuminate\Support\Js::from($stk) }}, URL_ = @json($vehicle['lead_url']), DEP = @json($dep['on'] && (float) $dep['value'] > 0), $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+    const KEY = 'veh.branch.' + @json($store->slug), names = Object.fromEntries(S.branches.map(b => [b.id, b.name]));
+    const cnt = n => S.counts ? ' (' + n + ')' : '';
+    const at = (vid, bid) => (S.avail[vid] || {})[bid] || {};
+    const total = vid => Object.values(S.avail[vid] || {}).reduce((s, x) => s + (x.a || 0), 0);
+    let branch = +localStorage.getItem(KEY) || 0;
+    if (!names[branch]) branch = names[S.store_branch] ? S.store_branch : (S.branches[0]?.id || 0);
+    if ($('vsB')) { $('vsB').value = branch; $('vsB').addEventListener('change', () => { branch = +$('vsB').value; localStorage.setItem(KEY, branch); paint(); }); }
+    function paint() {
+        const cur = window.VEH_CUR?.(); if (!cur) return;
+        // زر الحجز: لا يُحجز ما ليس له رقم هيكل متاح في أي فرع
+        const free = total(cur.id) > 0;
+        document.querySelectorAll('[data-veh-book]').forEach(b => { b.disabled = !free; b.classList.toggle('opacity-50', !free); });
+        $('vdNone')?.classList.toggle('hidden', free || !DEP);
+        if (!$('vsB')) return;
+        const here = at(cur.id, branch), others = S.branches.filter(b => b.id !== branch && (at(cur.id, b.id).a || 0) > 0);
+        let head, sub = '', tone;
+        if (here.a) { head = __('متوفرة في فرعك') + cnt(here.a); tone = 'bg-emerald-500'; sub = names[branch]; }
+        else if (here.t) { head = __('في الطريق إلى فرعك') + cnt(here.t); tone = 'bg-amber-500'; sub = __('تصل خلال :d').replace(':d', S.transfer); }
+        else if (others.length) { head = __('متوفرة في :branch').replace(':branch', others.map(b => b.name).join('، ')); tone = 'bg-amber-500'; sub = S.transfer_on ? __('ننقلها إلى فرعك خلال :d').replace(':d', S.transfer) : ''; }
+        else { head = __('بالطلب من الوكيل'); tone = 'bg-slate-400'; sub = __('مدة التوريد :d تقريبًا').replace(':d', S.order); }
+        $('vsHead').textContent = head; $('vsSub').textContent = sub; $('vsDot').className = 'mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ' + tone;
+        const mv = $('vsMove');
+        if (mv) { const show = !here.a && !here.t && others.length > 0; mv.classList.toggle('hidden', !show); mv.textContent = __('انقلها إلى :branch (:d)').replace(':branch', names[branch] || '').replace(':d', S.transfer); }
+        // بديل متوفر في فرعك من الفئة نفسها (لون آخر)، أو من أي فئة
+        const alt = !here.a ? (window.VEH_V || []).filter(v => v.id !== cur.id && (at(v.id, branch).a || 0) > 0) : [];
+        $('vsAlt').classList.toggle('hidden', !alt.length);
+        $('vsAlt').innerHTML = alt.length ? esc(__('متوفر في فرعك:')) + ' ' + alt.slice(0, 4).map(v => `<button type="button" class="ms-1 rounded-lg border border-slate-200 px-2 py-0.5 dark:border-slate-700" data-veh-alt="${v.id}">${esc(v.label)}${esc(cnt(at(v.id, branch).a))}</button>`).join('') : '';
+        $('vsList').innerHTML = S.branches.map(b => { const x = at(cur.id, b.id); const t = x.a ? __('متوفرة') + cnt(x.a) : x.t ? __('في الطريق') + cnt(x.t) : __('غير متوفرة');
+            return `<li class="flex items-center justify-between gap-2 py-2"><span>${esc(b.name)}${b.id === branch ? ' <span class="text-xs text-slate-500">· ' + esc(__('فرعك')) + '</span>' : ''}</span><span class="${x.a ? 'font-semibold' : 'text-slate-500'}">${esc(t)}</span></li>`; }).join('');
+    }
+    // اختيار البديل يفتح صفحة متغيره
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-veh-alt]'); if (!b) return;
+        const v = (window.VEH_V || []).find(x => x.id === +b.dataset.vehAlt); if (v) location.search = '?v=' + v.pid;
+    });
+    window.VEH_STOCK = paint;
+    // نافذة الطلب
+    const dlg = $('vlDlg'); let kind = '';
+    const TITLES = {test_drive: __('احجز تجربة قيادة'), finance: __('قدّم طلب التمويل'), transfer: __('انقلها إلى فرعك')};
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-veh-lead]'); if (!b) return;
+        kind = b.dataset.vehLead; const cur = window.VEH_CUR?.();
+        $('vlTitle').textContent = TITLES[kind];
+        $('vlSub').textContent = [cur?.label, kind === 'transfer' ? names[branch] : '', kind === 'finance' && $('vfM') ? __('القسط التقديري :m شهريًا').replace(':m', $('vfM').textContent) : ''].filter(Boolean).join(' · ');
+        dlg.querySelectorAll('[data-vl-for]').forEach(el => el.classList.toggle('hidden', el.dataset.vlFor !== kind));
+        $('vl-err').classList.add('hidden'); dlg.showModal();
+    });
+    dlg.querySelector('[data-vl-close]').addEventListener('click', () => dlg.close());
+    $('vlForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const cur = window.VEH_CUR?.(), err = $('vl-err'), btn = $('vl-send');
+        const body = {kind, product_id: cur?.id, branch_id: branch || null, name: $('vl-name').value.trim(), phone: $('vl-phone').value.replace(/\s+/g, ''), note: $('vl-note').value.trim() || null};
+        if (kind === 'test_drive') Object.assign(body, {preferred_on: $('vl-day').value || null, preferred_time: $('vl-time').value || null});
+        if (kind === 'finance') Object.assign(body, {provider: +($('vfP')?.value || 0), down: +($('vfD')?.value || 0), term: +(document.querySelector('#vfT .bg-slate-900')?.dataset.term || 0) || null, salary: $('vl-salary').value || null, employer: $('vl-employer').value.trim() || null});
+        if (!body.name || !/^(05\d{8}|\+?9665\d{8})$/.test(body.phone)) { err.textContent = !body.name ? __('اكتب اسمك.') : __('اكتب رقم جوال سعوديًا (05xxxxxxxx).'); err.classList.remove('hidden'); return; }
+        btn.disabled = true;
+        try {
+            const r = await fetch(URL_, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}, body: JSON.stringify(body)});
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok) { err.textContent = j.errors ? Object.values(j.errors).flat()[0] : (j.message || __('تعذّر الإرسال، حاول مرة أخرى.')); err.classList.remove('hidden'); return; }
+            dlg.close(); window.Cart?.toast(j.message);
+        } finally { btn.disabled = false; }
+    });
+    document.addEventListener('DOMContentLoaded', paint); paint();
+})();
+</script>

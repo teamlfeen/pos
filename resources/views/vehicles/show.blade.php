@@ -9,6 +9,7 @@
 <x-layouts.app :title="$car->name">
     <x-slot:subtitle>{{ $car->brand?->name ? $car->brand->name.' · ' : '' }}{{ __(Vehicles::CONDITIONS[$data['condition']]) }}@if ($car->variants->isNotEmpty()) · {{ __(':n فئة', ['n' => $trims->count()]) }} · {{ __(':n متغير', ['n' => $car->variants->count()]) }}@endif</x-slot:subtitle>
     <x-slot:actions>
+        <a href="{{ route('vehicles.leads') }}" class="btn btn-ghost">{{ __('طلبات العملاء') }}</a>
         <a href="{{ route('products.show', $car) }}" class="btn btn-ghost">{{ __('بطاقة الصنف') }}</a>
         <x-menu :label="__('المزيد')">
             <form method="POST" action="{{ route('vehicles.destroy', $car) }}" onsubmit="return confirm(@js(__('يخرج الصنف من قسم السيارات وتُحذف مواصفاته ومزاياه وتصنيف صوره، ويبقى صنفًا عاديًا. متابعة؟')))">
@@ -24,6 +25,7 @@
             @if ($trims->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="trims">{{ __('فئات السيارة') }} <span class="tab-count">{{ $trims->count() }}</span></button>@endif
             <button type="button" role="tab" class="tab" data-tab="photos">{{ __('الصور') }} <span class="tab-count">{{ count($photos) }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="features">{{ __('المزايا') }} <span class="tab-count">{{ count($data['features']) }}</span></button>
+            <button type="button" role="tab" class="tab" data-tab="stock">{{ __('المخزون والفروع') }} <span class="tab-count">{{ count($units) }}</span></button>
         </div>
 
         {{-- المواصفات العامة: تنطبق على كل الفئات، وما يختلف بين الفئات يُكتب في تبويب «فئات السيارة» --}}
@@ -156,6 +158,10 @@
                 </div>
                 <div class="mt-4 flex justify-end"><button class="btn btn-primary">{{ __('حفظ المزايا') }}</button></div>
             </form>
+        </section>
+        {{-- المخزون والفروع (#89): كل سيارة برقم هيكلها في موقع فرعها، وجدول اللون × الفرع لكل فئة --}}
+        <section data-panel="stock" role="tabpanel" hidden>
+            @include('vehicles._stock')
         </section>
     </div>
 

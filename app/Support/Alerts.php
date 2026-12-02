@@ -87,6 +87,12 @@ class Alerts
             $add('zatca_rejected', 'bad', __('فواتير رفضتها هيئة الزكاة'), __('راجعها وأعد إرسالها'), $rejected->count(), route('invoices.index', ['zatca_status' => 'rejected']));
         }
 
+        if ($u->can('stock') && Vehicles::on($u->establishment)) {
+            // طلبات العملاء من صفحة السيارة (TAS-2931): تجربة قيادة وتمويل ونقل
+            $leads = \App\Models\VehicleLead::where('establishment_id', $est)->where('status', 'new')->where(fn ($w) => $w->whereNull('branch_id')->orWhereIn('branch_id', $branches));
+            $add('vehicle_leads', 'warn', __('طلبات سيارات جديدة'), __('تجربة قيادة أو تمويل أو نقل — تواصل مع العميل'), $leads->count(), route('vehicles.leads'));
+        }
+
         if ($u->can('sell') || $u->can('manage-cash')) {
             $expired = CustomerDeposit::where('establishment_id', $est)->whereIn('branch_id', $branches)->where('status', 'open')->whereNotNull('expires_on')->where('expires_on', '<', $today);
             $add('deposits_expired', 'warn', __('عربون منتهي الصلاحية ولم يُستخدم'), __('استخدمه في فاتورة أو رده للعميل'), $expired->count(), route('deposits.index'));

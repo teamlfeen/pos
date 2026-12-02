@@ -388,6 +388,8 @@ class StorePayments
             // «لم يكتمل الدفع» ثم وصلت الدفعة متأخرة: يعود الطلب جديدًا ويُراجع المخزون عند قبوله كباقي الطلبات
             LfeenPay::paid($order);
             $order->update(['status' => Preorders::statusAfterPayment($order), 'paid_online' => true, 'online_payment_id' => $p->id, 'payment_method' => $p->provider === 'hyperpay' ? 'card' : $p->provider, 'cancelled_at' => null, 'cancel_reason' => null, 'cancelled_by' => null]);
+            // حجز السيارة بعربون (TAS-2931) يُحسب من وقت الدفع
+            \App\Support\Vehicles::extend($order);
             // المنتجات الرقمية تُسلَّم فور تأكيد الدفع (TAS-2775)
             app(DigitalGoods::class)->deliverOrder($order);
             if ($p->mode === 'platform') {

@@ -103,9 +103,9 @@
                         @foreach ([...$fin['providers'], ['name' => '', 'rate' => '', 'min_down' => '', 'max_term' => 60]] as $i => $p)
                             <div class="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_8rem_8rem_8rem_auto]" data-pv-row>
                                 <input name="providers[{{ $i }}][name]" class="input col-span-2 sm:col-span-1" maxlength="60" value="{{ $p['name'] }}" placeholder="{{ __('اسم الجهة') }}" aria-label="{{ __('اسم الجهة') }}">
-                                <label class="relative"><span class="sr-only">{{ __('النسبة السنوية') }}</span><input name="providers[{{ $i }}][rate]" type="number" min="0" max="30" step="0.01" class="input pe-14" value="{{ $p['rate'] }}" placeholder="{{ __('النسبة') }}"><span class="pointer-events-none absolute inset-y-0 end-3 grid place-items-center text-xs text-slate-500">{{ __('% سنويًا') }}</span></label>
-                                <label class="relative"><span class="sr-only">{{ __('أقل دفعة أولى') }}</span><input name="providers[{{ $i }}][min_down]" type="number" min="0" max="90" step="1" class="input pe-14" value="{{ $p['min_down'] }}" placeholder="{{ __('أقل دفعة') }}"><span class="pointer-events-none absolute inset-y-0 end-3 grid place-items-center text-xs text-slate-500">{{ __('% دفعة') }}</span></label>
-                                <label class="relative"><span class="sr-only">{{ __('أطول مدة') }}</span><input name="providers[{{ $i }}][max_term]" type="number" min="6" max="120" step="1" class="input pe-12" value="{{ $p['max_term'] }}" placeholder="{{ __('المدة') }}"><span class="pointer-events-none absolute inset-y-0 end-3 grid place-items-center text-xs text-slate-500">{{ __('شهرًا') }}</span></label>
+                                <label class="relative"><span class="sr-only">{{ __('النسبة السنوية') }}</span><input name="providers[{{ $i }}][rate]" type="number" min="0" max="30" step="0.01" class="input pe-14" value="{{ $p['rate'] }}"><span class="pointer-events-none absolute inset-y-0 end-3 grid place-items-center text-xs text-slate-500">{{ __('% سنويًا') }}</span></label>
+                                <label class="relative"><span class="sr-only">{{ __('أقل دفعة أولى') }}</span><input name="providers[{{ $i }}][min_down]" type="number" min="0" max="90" step="1" class="input pe-14" value="{{ $p['min_down'] }}"><span class="pointer-events-none absolute inset-y-0 end-3 grid place-items-center text-xs text-slate-500">{{ __('% دفعة') }}</span></label>
+                                <label class="relative"><span class="sr-only">{{ __('أطول مدة') }}</span><input name="providers[{{ $i }}][max_term]" type="number" min="6" max="120" step="1" class="input pe-12" value="{{ $p['max_term'] }}"><span class="pointer-events-none absolute inset-y-0 end-3 grid place-items-center text-xs text-slate-500">{{ __('شهرًا') }}</span></label>
                                 <button type="button" class="btn btn-ghost !px-2 text-rose-600" onclick="this.closest('[data-pv-row]').remove()" aria-label="{{ __('حذف') }}">✕</button>
                             </div>
                         @endforeach
@@ -146,7 +146,19 @@
 
                 <div class="border-t border-slate-200 pt-5 dark:border-slate-800">
                     <label class="flex items-center gap-2 font-bold"><input type="hidden" name="test_drive" value="0"><input type="checkbox" name="test_drive" value="1" class="rounded" @checked($settings['test_drive'])> {{ __('«احجز تجربة قيادة» في صفحة السيارة') }}</label>
+                    <p class="mt-1 text-sm text-slate-500">{{ __('يختار العميل اليوم والوقت، ويصل الطلب إلى «طلبات السيارات».') }}</p>
                 </div>
+                @php $stk = $settings['stock']; @endphp
+                <fieldset class="border-t border-slate-200 pt-5 dark:border-slate-800" data-stock-settings>
+                    <legend class="font-bold">{{ __('التوفر في الفروع') }}</legend>
+                    <p class="mb-3 text-sm text-slate-500">{{ __('يختار العميل فرعه في صفحة السيارة، فيرى حال اللون والفئة فيه وفي باقي الفروع حسب أرقام الهيكل في المخزون.') }}</p>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div><label class="label" for="st-transfer">{{ __('مدة النقل بين الفروع') }}</label><input id="st-transfer" name="stock_transfer" class="input" maxlength="30" value="{{ $stk['transfer'] }}"></div>
+                        <div><label class="label" for="st-order">{{ __('مدة الطلب من الوكيل') }}</label><input id="st-order" name="stock_order" class="input" maxlength="30" value="{{ $stk['order'] }}"></div>
+                    </div>
+                    <label class="mt-3 flex items-center gap-2"><input type="hidden" name="stock_transfer_on" value="0"><input type="checkbox" name="stock_transfer_on" value="1" class="rounded" @checked($stk['transfer_on'])> {{ __('«انقلها إلى فرعك» حين تكون السيارة في فرع آخر') }}</label>
+                    <label class="mt-2 flex items-center gap-2"><input type="hidden" name="stock_counts" value="0"><input type="checkbox" name="stock_counts" value="1" class="rounded" @checked($stk['counts'])> {{ __('إظهار عدد السيارات المتوفرة للعميل') }}</label>
+                </fieldset>
                 <div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
             </form>
         </section>
