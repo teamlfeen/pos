@@ -423,6 +423,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
     Route::post('/s/{slug}/form-upload', [StorefrontController::class, 'formUpload'])->where('slug', '[a-z0-9-]{3,40}')->middleware('throttle:30,1')->name('store.form-upload');
     Route::post('/s/{slug}/quote', [StorefrontController::class, 'quote'])->where('slug', '[a-z0-9-]{3,40}')->name('store.quote');
     Route::post('/s/{slug}/order', [StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');
+    Route::post('/s/{slug}/referral', [StorefrontController::class, 'referral'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-referral')->name('store.referral');
     Route::get('/o/{token}', [StorefrontController::class, 'track'])->where('token', '[A-Za-z0-9]{40}')->name('store.track');
     Route::get('/mo/{file}', [ModifierGroupController::class, 'image'])->where('file', '[0-9]+/[a-z0-9]{16}\.webp')->name('modifier-image');
     Route::get('/o/{token}/gift-photo', [StorefrontController::class, 'giftPhoto'])->where('token', '[A-Za-z0-9]{40}')->name('store.gift-photo');
@@ -1372,6 +1373,7 @@ Route::middleware('auth')->group(function () {
         });
         Route::get('/loyalty', [LoyaltyController::class, 'index'])->name('loyalty.index');
         Route::put('/loyalty', [LoyaltyController::class, 'update'])->name('loyalty.update');
+        Route::put('/loyalty/referral', [LoyaltyController::class, 'referral'])->name('loyalty.referral');
         Route::get('/loyalty/card', [LoyaltyCardController::class, 'index'])->name('loyalty.card');
         Route::put('/loyalty/card', [LoyaltyCardController::class, 'update'])->name('loyalty.card.update');
         Route::post('/loyalty/goals', [LoyaltyController::class, 'saveGoal'])->name('loyalty.goals.store');

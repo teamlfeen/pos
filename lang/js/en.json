@@ -1277,5 +1277,10 @@
     "سعر مقترح": "Suggested price",
     "من مكتبة المنتجات — يُضاف إلى أصنافك عند اختياره": "From the product library — added to your items when you pick it",
     "أُضيف «:x» إلى أصنافك بسعر :p. عدّل السعر من صفحة الصنف متى شئت.": "“:x” was added to your items at :p. Change the price on the item page at any time.",
-    "أُضيف «:x» إلى أصنافك بسعر :p. عدّل السعر من صفحة الأصناف متى شئت.": "“:x” was added to your items at :p. Change the price on the items page at any time."
+    "أُضيف «:x» إلى أصنافك بسعر :p. عدّل السعر من صفحة الأصناف متى شئت.": "“:x” was added to your items at :p. Change the price on the items page at any time.",
+    "جارٍ التحقق…": "Checking…",
+    "جارٍ قراءة الصورة…": "Reading the photo…",
+    "تعذّر التحقق الآن، حاول مرة أخرى.": "Could not check right now, please try again.",
+    "لم نجد رمزًا في الصورة. صوّر البطاقة بوضوح أو اكتب رقمها.": "No code found in the photo. Take a clear photo of the card or type its number.",
+    "محاولات كثيرة. انتظر دقيقة ثم أعد المحاولة.": "Too many attempts. Wait a minute and try again."
 }

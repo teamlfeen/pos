@@ -227,6 +227,7 @@ class OnlineOrderService
             ]);
             $this->saveItems($order, $lines, array_column($items, 'note'));
             Vehicles::reserve($order, $lines);
+            Referrals::attach($order, $party, $data['referral_code'] ?? null, $est); // الإحالة بالعمولة (TAS-2974)
             // المرفقات المستعملة في الأسطر تُربط بالطلب (فلا تُحذف ولا تُستعمل في طلب آخر)
             $used = collect($lines)->flatMap(fn ($l) => collect($l['form']['fields'] ?? [])->flatMap(fn ($f) => array_column($f['files'] ?? [], 'token')))->unique()->values()->all();
             if ($used) {
@@ -706,6 +707,7 @@ class OnlineOrderService
             $locked->update(['status' => 'completed', 'invoice_id' => $invoice->id, 'completed_at' => now(), 'processed_by' => $cashier->id,
                 'accepted_at' => $locked->accepted_at ?? now()]);
             app(RestaurantOrders::class)->closeOnline($locked, $invoice, $cashier);
+            app(Referrals::class)->reward($locked, $cashier); // مكافأة المحيل عند الاكتمال لا عند الطلب
             app(StorePayments::class)->released($locked);
             Alerts::forget($cashier);
 

@@ -178,6 +178,7 @@ class ReturnService
             ];
             $this->sales->applyPayments($note, $register, $refunds, [], $original->party, $user, 'out', 'sale_return');
             $loyalty->reverseEarned($note, $original, $user);
+            app(\App\Services\Referrals::class)->reverse($note, $original, $user); // مكافأة الإحالة من صاحب البطاقة نفسه (TAS-2974)
             $note->zatca_qr = ZatcaQr::forInvoice($note->setRelation('establishment', $original->establishment));
             app(Invoicer::class)->issue($note); // المرحلة الثانية لو الفرع مسجّل (يستبدل QR)
             $note->save();

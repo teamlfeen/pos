@@ -26,6 +26,22 @@
                 </div>
             </details>
         @endif
+        @if ($referral)
+            {{-- بطاقة عميل أو رمز إحالة (TAS-2974): تصوير البطاقة أو رفع صورتها أو كتابة رقمها، فتذهب مكافأة الطلب لصاحبها --}}
+            <details class="co-coupon mt-3 rounded-xl border border-dashed border-slate-300 px-3 py-2 dark:border-slate-700" data-ref-box @if ($referral['code']) open @endif>
+                <summary class="flex cursor-pointer list-none items-center gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">{!! $ic($I['idcard'], 'h-4 w-4 text-slate-500') !!}<span class="flex-1">{{ __('لديك بطاقة عميل أو رمز إحالة؟') }}</span><span class="truncate text-xs text-emerald-700 dark:text-emerald-400" data-ref-applied>{{ $referral['name'] }}</span>{!! $ic($I['chev'], 'h-4 w-4 text-slate-400') !!}</summary>
+                <div class="mt-2">
+                    <p class="mb-2 text-xs text-slate-500">{{ __('صوّر بطاقة صديقك أو ارفع صورتها، فيكسب صاحبها نقاط هذا الطلب.') }}</p>
+                    <label class="label" for="c-ref">{{ __('رقم البطاقة أو رمز الإحالة') }}</label>
+                    <div class="flex gap-2"><input id="c-ref" class="input font-mono uppercase tracking-wider" dir="ltr" maxlength="200" autocomplete="off" placeholder="C-0012" value="{{ $referral['code'] }}" data-cam-scan="fill"><button type="button" id="refBtn" class="btn btn-ghost shrink-0">{{ __('تطبيق') }}</button></div>
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" data-ref-cam>{!! $ic($I['cam'], 'h-4 w-4') !!}{{ __('تصوير البطاقة') }}</button>
+                        <label class="btn btn-ghost cursor-pointer !px-3 !py-1.5 text-sm">{!! $ic($I['img'], 'h-4 w-4') !!}{{ __('رفع صورة البطاقة') }}<input type="file" accept="image/*" class="sr-only" data-ref-file></label>
+                    </div>
+                    <p id="refMsg" @class(['mt-2 text-xs', 'text-emerald-700 dark:text-emerald-400' => $referral['message'], 'hidden' => ! $referral['message']]) role="status" aria-live="polite">{{ $referral['message'] }}</p>
+                </div>
+            </details>
+        @endif
     </div>
     <dl class="co-totals mt-4 space-y-1.5 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
         <div class="flex justify-between"><dt class="text-slate-500">{{ __('المنتجات') }}</dt><dd id="tSub" class="tabular-nums">0.00</dd></div>

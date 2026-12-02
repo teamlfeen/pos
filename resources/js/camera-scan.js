@@ -285,4 +285,17 @@ const boot = () => {
 };
 document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', boot) : boot();
 
-window.camScan = { open: openScanner, supported: camSupported };
+// قراءة باركود أو QR من صورة محفوظة (صورة بطاقة العميل في المتجر، TAS-2974): الرمز أو null
+export async function scanImage(file) {
+    await decoder();
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d', { willReadFrequently: true }).drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close?.();
+    const code = detector ? (await detector.detect(c))[0]?.rawValue ?? null : await zx(c);
+    return code ? String(code).trim() : null;
+}
+
+window.camScan = { open: openScanner, supported: camSupported, image: scanImage };

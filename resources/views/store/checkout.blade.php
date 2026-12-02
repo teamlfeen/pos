@@ -33,6 +33,9 @@
         'chev' => '<path d="M6 9l6 6 6-6"/>',
         'back' => '<path d="M9 6l6 6-6 6"/>',
         'tag' => '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
+        'idcard' => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.5 1.7-2.2 3-2.2s2.4.7 3 2.2M15 10h3M15 13h3"/>',
+        'cam' => '<path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+        'img' => '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.6"/><path d="M21 16l-5-5-9 9"/>',
         'gift' => '<rect x="3" y="8" width="18" height="4"/><path d="M5 12v9h14v-9M12 8v13M12 8S10.5 3 8 4s0 4 4 4zm0 0s1.5-5 4-4 0 4-4 4z"/>',
         'info' => '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
     ];
@@ -91,7 +94,7 @@
         @endif
 
         <form id="checkout" @class(['co-grid', 'grid gap-6' => $split, 'lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_26rem]' => $split && $co['summary'] !== 'start', 'lg:grid-cols-[24rem_minmax(0,1fr)] xl:grid-cols-[26rem_minmax(0,1fr)]' => $split && $co['summary'] === 'start', 'space-y-5' => ! $split]) onsubmit="CO.submit(event)" novalidate>
-            @php $part = compact('logo', 'co', 'ic', 'I', 'hasCodes', 'payIcons', 'policyOn', 'footnote'); @endphp
+            @php $part = compact('logo', 'co', 'ic', 'I', 'hasCodes', 'payIcons', 'policyOn', 'footnote', 'referral'); @endphp
 
             @if (! $split)@include('store.checkout-summary', $part + ['collapsible' => true])@endif
 
@@ -286,6 +289,7 @@
 @endsection
 
 @push('scripts')
+@if ($referral)@vite('resources/js/store-scan.js')@endif
 <script>
 const CO = (() => {
     const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'pre']))) }};
@@ -601,6 +605,34 @@ const CO = (() => {
     $('sendBtn').textContent = sendLabel();
     $('c-zone')?.addEventListener('change', () => { zoneInfo(); refresh(); });
     document.querySelectorAll('[name=carrier_id]').forEach(r => r.addEventListener('change', () => { syncFulfilment(); refresh(); }));
+    // بطاقة العميل أو رمز الإحالة (TAS-2974): يُتحقق منه ويُرسل مع الطلب إن كان صالحًا
+    let refCode = $('c-ref')?.value || null;
+    const refMsg = (text, ok) => { const m = $('refMsg'); m.textContent = text; m.classList.remove('hidden'); m.classList.toggle('text-emerald-700', ok); m.classList.toggle('dark:text-emerald-400', ok); m.classList.toggle('text-rose-600', !ok); m.classList.toggle('dark:text-rose-400', !ok); };
+    async function refApply(raw) {
+        const code = String(raw || '').trim();
+        refCode = null; document.querySelector('[data-ref-applied]').textContent = '';
+        if (!code) { $('refMsg').classList.add('hidden'); return; }
+        refMsg(__('جارٍ التحقق…'), true);
+        try {
+            const res = await fetch({{ Illuminate\Support\Js::from(route('store.referral', $store->slug, false)) }}, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf()}, body: JSON.stringify({code})});
+            const j = await res.json().catch(() => ({}));
+            if (res.ok && j.ok) { refCode = j.code; $('c-ref').value = j.code; document.querySelector('[data-ref-applied]').textContent = j.name; }
+            refMsg(res.status === 429 ? __('محاولات كثيرة. انتظر دقيقة ثم أعد المحاولة.') : (j.message || __('تعذّر التحقق الآن، حاول مرة أخرى.')), !!(res.ok && j.ok));
+        } catch { refMsg(__('تعذّر التحقق الآن، حاول مرة أخرى.'), false); }
+    }
+    if ($('c-ref')) {
+        $('refBtn').addEventListener('click', () => refApply($('c-ref').value));
+        $('c-ref').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); refApply($('c-ref').value); } });
+        $('c-ref').addEventListener('change', () => refApply($('c-ref').value)); // بعد المسح بالكاميرا
+        document.querySelector('[data-ref-cam]').addEventListener('click', () => window.camScan?.open($('c-ref')));
+        document.querySelector('[data-ref-file]').addEventListener('change', async e => {
+            const f = e.target.files[0]; e.target.value = '';
+            if (!f) return;
+            refMsg(__('جارٍ قراءة الصورة…'), true);
+            const code = await window.camScan?.image(f).catch(() => null);
+            if (code) { $('c-ref').value = code; refApply(code); } else refMsg(__('لم نجد رمزًا في الصورة. صوّر البطاقة بوضوح أو اكتب رقمها.'), false);
+        });
+    }
     $('codeBtn')?.addEventListener('click', () => { promo = $('c-code').value.replace(/\s+/g, '').toUpperCase() || null; promo ? sessionStorage.setItem(PROMO, promo) : sessionStorage.removeItem(PROMO); refresh(); });
     $('c-code')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('codeBtn').click(); } });
     if (promo && document.querySelector('[data-coupon]')) document.querySelector('[data-coupon]').open = true;
@@ -635,6 +667,7 @@ const CO = (() => {
         if (slot.date && slot.window && !DIGITAL) { body.deliver_on = slot.date; body.deliver_window = slot.window; }
         if (APPLE && body.payment === 'card') body.brand = 'applepay';
         if (quote?.code?.ok) body.promo_code = promo;
+        if (refCode) body.referral_code = refCode;
         btn.disabled = true; btn.textContent = __('جارٍ الإرسال…'); $('err').classList.add('hidden');
         try {
             const res = await fetch({{ Illuminate\Support\Js::from(route('store.order', $store->slug, false)) }}, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf()}, body: JSON.stringify(body)});

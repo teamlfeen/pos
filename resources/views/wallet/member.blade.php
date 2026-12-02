@@ -84,6 +84,7 @@
             </div>
         @endif
         @include('wallet.buttons', ['pass' => $pass])
+        @if ($pass->party)@include('partials.referral-share', ['party' => $pass->party])@endif
         @if ($e['back'] || $c['contacts'] || $c['footer'])
             <div class="card space-y-3 !p-4 text-sm">
                 @if ($c['footer'])<p dir="auto">{{ $c['footer'] }}</p>@endif

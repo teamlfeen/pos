@@ -66,6 +66,7 @@ class Party extends Model
             'address' => 'array',
             'custom_fields' => 'array',
             'marketing_opt_in_at' => 'datetime',
+            'referred_at' => 'datetime',
             'credit_limit' => 'decimal:2',
             'payment_terms_days' => 'integer',
             'balance' => 'decimal:2',

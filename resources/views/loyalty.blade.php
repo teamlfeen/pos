@@ -96,6 +96,34 @@
                 <p class="text-sm text-slate-500">{{ __('لا توجد أهداف. أضف هدفًا يكافئ العميل عند بلوغ مبلغ مشتريات، أو بطاقة أختام تكافئه بعد عدد من الزيارات أو القطع (مثل: اشترِ 9 واحصل على العاشرة هدية).') }}</p>
             @endforelse
         </div>
+
+        {{-- الإحالة بالعمولة (TAS-2974): العميل يسوّق للمتجر برمزه أو رابطه أو بطاقته، ويكسب نقاطًا عن كل عميل جديد --}}
+        @php
+            $refForm = $referral + ['on' => (int) $referral['on']];
+            $refRule = match ($referral['reward']) {
+                'fixed' => __(':n نقطة عن كل عميل جديد', ['n' => $n($referral['points'])]),
+                'first_pct' => __(':pct% من أول طلب نقاطًا', ['pct' => rtrim(rtrim(number_format($referral['pct'], 2), '0'), '.')]),
+                default => __(':pct% من طلباته خلال :days يومًا', ['pct' => rtrim(rtrim(number_format($referral['pct'], 2), '0'), '.'), 'days' => $referral['days']]),
+            };
+        @endphp
+        <div class="card space-y-3" id="referral">
+            <div class="flex items-center justify-between gap-2">
+                <div class="font-bold">🤝 {{ __('برنامج الإحالة') }} @unless ($referral['on'])<span class="badge">{{ __('موقوف') }}</span>@endunless</div>
+                <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" onclick='openForm("dlg-referral", {{ json_encode($refForm) }}, "{{ route('loyalty.referral') }}"); refReward({{ json_encode($referral['reward']) }})'>{{ __('الإعداد') }}</button>
+            </div>
+            <p class="text-sm text-slate-500">{{ __('لكل عميل رمز ورابط في بطاقته وحسابه بالمتجر. حين يطلب عميل جديد من المتجر الإلكتروني برابطه أو بتصوير بطاقته، يكسب صاحب البطاقة نقاطًا عند اكتمال الطلب، وتُسحب إن أُرجع.') }}</p>
+            <dl class="space-y-1.5 text-sm">
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('المكافأة') }}</dt><dd class="text-end font-medium">{{ $refRule }}</dd></div>
+                @if ($referral['new_bonus'] > 0)<div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('ترحيب العميل الجديد') }}</dt><dd class="font-medium tabular-nums">{{ __(':n نقطة', ['n' => $n($referral['new_bonus'])]) }}</dd></div>@endif
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الحد الشهري للمحيل') }}</dt><dd class="font-medium tabular-nums">{{ $referral['monthly_cap'] > 0 ? __(':n نقطة', ['n' => $n($referral['monthly_cap'])]) : __('بلا حد') }}</dd></div>
+                @if ($referral['min_order'] > 0)<div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('أقل قيمة للطلب') }}</dt><dd class="font-medium tabular-nums">{{ number_format($referral['min_order'], 2) }}</dd></div>@endif
+            </dl>
+            <div class="grid grid-cols-3 gap-2 border-t border-slate-200 pt-3 text-center text-sm dark:border-slate-700">
+                <div><div class="text-lg font-bold tabular-nums">{{ $n($refTotals['referred']) }}</div><div class="text-xs text-slate-500">{{ __('عميل مُحال') }}</div></div>
+                <div><div class="text-lg font-bold tabular-nums">{{ number_format($refTotals['sales'], 0) }}</div><div class="text-xs text-slate-500">{{ __('مبيعاتهم') }}</div></div>
+                <div><div class="text-lg font-bold tabular-nums">{{ $n($refTotals['points']) }}</div><div class="text-xs text-slate-500">{{ __('نقاط المحيلين') }}</div></div>
+            </div>
+        </div>
         </div>
 
         <div class="card overflow-x-auto xl:col-span-2">
@@ -108,7 +136,7 @@
                         <td class="whitespace-nowrap tabular-nums text-slate-500">{{ $t->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
                         <td><a href="{{ route('parties.show', $t->party) }}" class="hover:underline">{{ $t->party?->name }}</a></td>
                         <td>{{ __($t->label()) }}@if ($t->note)<div class="text-xs text-slate-500">{{ $t->note }}</div>@endif</td>
-                        <td dir="ltr" class="text-start">@if ($t->invoice)<a href="{{ route('invoices.show', $t->invoice) }}" class="hover:underline">{{ $t->invoice->number }}</a>@else<span class="text-slate-400">—</span>@endif</td>
+                        <td dir="ltr" class="text-start">@if ($t->invoice)<a href="{{ route('invoices.show', $t->invoice) }}" class="hover:underline">{{ $t->invoice->number }}</a>@elseif ($t->onlineOrder)<a href="{{ route('online-orders.show', $t->onlineOrder) }}" class="hover:underline">{{ $t->onlineOrder->number }}</a>@else<span class="text-slate-400">—</span>@endif</td>
                         <td @class(['text-end font-semibold tabular-nums', 'text-emerald-600 dark:text-emerald-400' => $t->points > 0, 'text-rose-600 dark:text-rose-400' => $t->points < 0])><bdi dir="ltr">{{ ($t->points > 0 ? '+' : '').$n($t->points) }}</bdi></td>
                         <td class="text-end tabular-nums">{{ number_format((float) $t->value, 2) }}</td>
                     </tr>
@@ -138,6 +166,41 @@
             </table>
         </div>
     @endif
+
+    @if ($referrers->isNotEmpty())
+        <div class="card mt-6 overflow-x-auto" id="referrers">
+            <div class="mb-3 font-bold">{{ __('المحيلون') }}</div>
+            <table class="table">
+                <thead><tr><th>{{ __('العميل') }}</th><th>{{ __('الرمز') }}</th><th class="text-end">{{ __('عملاء جدد') }}</th><th class="text-end">{{ __('طلبات مكتملة') }}</th><th class="text-end">{{ __('المبيعات') }}</th><th class="text-end">{{ __('النقاط') }}</th></tr></thead>
+                <tbody>
+                @foreach ($referrers as $r)
+                    <tr>
+                        <td><a href="{{ route('parties.show', $r->party) }}" class="font-medium hover:underline">{{ $r->party->name }}</a><div dir="ltr" class="text-start text-xs text-slate-500">{{ $r->party->phone }}</div></td>
+                        <td dir="ltr" class="text-start font-mono text-xs">{{ $r->party->referral_code ?? '—' }}</td>
+                        <td class="text-end tabular-nums">{{ $n($r->customers) }}</td>
+                        <td class="text-end tabular-nums">{{ $n($r->orders) }}</td>
+                        <td class="text-end tabular-nums">{{ number_format($r->sales, 2) }}</td>
+                        <td class="text-end font-semibold tabular-nums"><bdi dir="ltr">{{ $n($r->points) }}</bdi></td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    <x-form-dialog id="dlg-referral" :label="__('برنامج الإحالة')" :action="route('loyalty.referral')">
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="on" value="0"><input type="checkbox" name="on" value="1"><span><span class="block font-medium">{{ __('الإحالة مفعّلة') }}</span><span class="text-xs text-slate-500">{{ __('تعمل مع برنامج الولاء في المتجر الإلكتروني') }}</span></span></label>
+        <div class="sm:col-span-2"><label class="label">{{ __('نوع المكافأة') }}</label>
+            <select name="reward" class="input" required onchange="refReward(this.value)">@foreach (\App\Services\Referrals::REWARDS as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select></div>
+        <div data-r="fixed"><label class="label">{{ __('نقاط عن كل عميل جديد') }}</label><input name="points" type="number" min="0" step="1" class="input tabular-nums"></div>
+        <div data-r="pct" hidden><label class="label">{{ __('النسبة %') }}</label><input name="pct" type="number" min="0" max="100" step="0.5" class="input tabular-nums">
+            <p class="mt-1 text-xs text-slate-500">{{ __('من قيمة المنتجات، تُمنح نقاطًا بقيمتها حسب قيمة النقطة') }}</p></div>
+        <div data-r="period_pct" hidden><label class="label">{{ __('المدة بالأيام') }}</label><input name="days" type="number" min="1" max="3650" step="1" class="input tabular-nums"></div>
+        <div><label class="label">{{ __('نقاط ترحيب للعميل الجديد') }}</label><input name="new_bonus" type="number" min="0" step="1" class="input tabular-nums" placeholder="0"></div>
+        <div><label class="label">{{ __('الحد الشهري للمحيل (نقاط، 0 = بلا حد)') }}</label><input name="monthly_cap" type="number" min="0" step="1" class="input tabular-nums" placeholder="0"></div>
+        <div class="sm:col-span-2"><label class="label">{{ __('أقل قيمة للطلب (ر.س)') }}</label><input name="min_order" type="number" min="0" step="1" class="input tabular-nums" placeholder="0"></div>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('لا تُحتسب إحالة العميل لنفسه، ولا العميل الذي له طلبات أو فواتير سابقة.') }}</p>
+    </x-form-dialog>
 
     <x-form-dialog id="dlg-rules" :label="__('قواعد البرنامج')" :action="route('loyalty.update')">
         <label class="fd-check sm:col-span-2"><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1"><span><span class="block font-medium">{{ __('البرنامج مفعّل') }}</span><span class="text-xs text-slate-500">{{ __('يكسب العملاء النقاط ويستبدلونها في نقطة البيع') }}</span></span></label>
@@ -188,6 +251,9 @@
             document.getElementById('goalAmtLabel').textContent = {spend: __('مبلغ الهدف (ر.س)'), visits: __('عدد الزيارات (الأختام)'), items: __('عدد القطع (الأختام)')}[m];
             const inv = f.querySelector('[name=period] option[value=invoice]'); if (inv) { inv.disabled = m === 'visits'; if (m === 'visits' && inv.selected) f.querySelector('[name=period]').value = 'lifetime'; }
             goalScope(m === 'items' ? f.querySelector('[name=scope]').value : 'all');
+        }
+        function refReward(r) {
+            document.querySelectorAll('#dlg-referral [data-r]').forEach(el => el.hidden = !(el.dataset.r === r || (el.dataset.r === 'pct' && r !== 'fixed')));
         }
         function goalScope(s) { document.querySelectorAll('#dlg-goal [data-s]').forEach(el => el.hidden = el.dataset.s !== s); }
     </script>

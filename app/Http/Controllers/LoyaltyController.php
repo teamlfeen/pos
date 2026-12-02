@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\WalletPass;
 use App\Services\CustomerGoals;
 use App\Services\Loyalty;
+use App\Services\Referrals;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +32,9 @@ class LoyaltyController extends Controller
 
         return view('loyalty', [
             'settings' => Loyalty::settings($est),
+            'referral' => Referrals::settings($est),
+            'referrers' => Referrals::report($est->id),
+            'refTotals' => Referrals::totals($est->id),
             'goals' => CustomerGoals::all($est),
             'tiers' => collect($est->settings['loyalty']['tiers'] ?? [])->sortBy('min')->values(),
             'tierCounts' => ($ts = Loyalty::tiers($est)) ? collect(Loyalty::yearSpend($est->id))->map(fn ($v) => Loyalty::tierOf($ts, $v)['key'] ?? null)->filter()->countBy()->all() : [],
@@ -41,13 +45,13 @@ class LoyaltyController extends Controller
                 'members' => Party::where('establishment_id', $est->id)->where('loyalty_points', '>', 0)->count(),
                 'outstanding' => (int) Party::where('establishment_id', $est->id)->sum('loyalty_points'),
                 'liability' => Loyalty::liability($est->id),
-                'earned_month' => $sum(['earn', 'reverse'], $since),
+                'earned_month' => $sum(['earn', 'reverse', 'referral', 'referral_bonus', 'referral_reverse'], $since),
                 'redeemed_month' => -$sum(['redeem', 'refund'], $since),
                 'expired' => -$sum(['expire']),
                 'expiring' => (int) (clone $tx)->where('remaining', '>', 0)->whereNotNull('expires_on')->where('expires_on', '<=', $soon)->sum('remaining'),
             ],
             'top' => Party::where('establishment_id', $est->id)->where('loyalty_points', '>', 0)->orderByDesc('loyalty_points')->limit(10)->get(['id', 'public_id', 'name', 'phone', 'loyalty_points']),
-            'recent' => (clone $tx)->with('party:id,public_id,name', 'invoice:id,public_id,number', 'user:id,public_id,name')->latest('id')->limit(15)->get(),
+            'recent' => (clone $tx)->with('party:id,public_id,name', 'invoice:id,public_id,number', 'onlineOrder:id,public_id,number', 'user:id,public_id,name')->latest('id')->limit(15)->get(),
         ]);
     }
 
@@ -92,6 +96,32 @@ class LoyaltyController extends Controller
         }
 
         return back()->with('status', $data['enabled'] ? __('تم حفظ برنامج الولاء وهو مفعّل في نقطة البيع.') : __('تم حفظ برنامج الولاء (موقوف).'));
+    }
+
+    /** إعداد الإحالة بالعمولة (TAS-2974) */
+    public function referral(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings'), 403);
+        $data = $request->validate([
+            'on' => ['nullable', 'boolean'],
+            'reward' => ['required', Rule::in(array_keys(Referrals::REWARDS))],
+            'points' => ['nullable', 'required_if:reward,fixed', 'integer', 'min:0', 'max:1000000'],
+            'pct' => ['nullable', 'required_unless:reward,fixed', 'numeric', 'min:0', 'max:100'],
+            'days' => ['nullable', 'required_if:reward,period_pct', 'integer', 'min:1', 'max:3650'],
+            'new_bonus' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'monthly_cap' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            'min_order' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
+        ], [], [
+            'reward' => __('نوع المكافأة'), 'points' => __('نقاط عن كل عميل جديد'), 'pct' => __('النسبة %'), 'days' => __('المدة بالأيام'),
+            'new_bonus' => __('نقاط ترحيب للعميل الجديد'), 'monthly_cap' => __('الحد الشهري للمحيل'), 'min_order' => __('أقل قيمة للطلب'),
+        ]);
+        $data['on'] = $request->boolean('on');
+        $est = $request->user()->establishment;
+        $loyalty = $est->settings['loyalty'] ?? [];
+        $loyalty['referral'] = array_merge(Referrals::DEFAULTS, $loyalty['referral'] ?? [], array_map(fn ($v) => $v ?? 0, $data));
+        $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => $loyalty])]);
+
+        return back()->with('status', $data['on'] ? __('تم حفظ برنامج الإحالة وهو مفعّل في المتجر الإلكتروني.') : __('تم حفظ برنامج الإحالة (موقوف).'));
     }
 
     /** إضافة هدف شراء أو تعديله ($key) */

@@ -9,6 +9,7 @@ use App\Models\McpChange;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
+use App\Models\Party;
 use App\Models\OrderDeliverable;
 use App\Models\OrderUpload;
 use App\Models\Product;
@@ -21,6 +22,7 @@ use App\Services\CategoryTree;
 use App\Services\CustomerAccounts;
 use App\Services\DigitalGoods;
 use App\Services\Influencers;
+use App\Services\Referrals;
 use App\Services\LfeenPay;
 use App\Services\Modifiers;
 use App\Services\OnlineOrderService;
@@ -597,6 +599,7 @@ class StorefrontController extends Controller
             'lfeenPay' => app(LfeenPay::class)->forCustomers($store),
             'cardBrands' => app(StorePayments::class)->cardBrands($store),
             'gifting' => self::giftingFor($store),
+            'referral' => self::referralFor($store, $customer),
         ]);
     }
 
@@ -1123,6 +1126,7 @@ class StorefrontController extends Controller
             'deliver_on' => ['nullable', 'date_format:Y-m-d'],
             'deliver_window' => ['nullable', 'string', 'max:11'],
             'promo_code' => ['nullable', 'string', 'max:40'],
+            'referral_code' => ['nullable', 'string', 'max:200'],
             'pickup_branch_id' => ['nullable', 'integer'],
             'split' => ['nullable', 'boolean'],
             'address_id' => ['nullable', 'string', 'max:30'],
@@ -1142,6 +1146,7 @@ class StorefrontController extends Controller
         unset($data['brand']);
         $data['ref_influencer_id'] = Influencers::fromCookie($request, $store);
         $data['ref_page_id'] = StoreLanding::fromCookie($request, $store);
+        $data['referral_code'] = Referrals::normalize($data['referral_code'] ?? null) ?? Referrals::fromCookie($request, $store);
         $order = $this->orders->place($store, $data, $customer);
         StoreCarts::converted($store, $customer, $order);
         if ($order->status !== 'pending_payment') {
@@ -1164,6 +1169,29 @@ class StorefrontController extends Controller
         }
 
         return response()->json(['number' => $order->number, 'url' => $url, 'pay' => true], 201);
+    }
+
+    /** الإحالة في صفحة الدفع: الرمز المحفوظ من رابط ‎?r= مع اسم صاحبه إن كان صالحًا لهذا المشتري */
+    private static function referralFor(OnlineStore $store, ?Party $customer): ?array
+    {
+        if (! Referrals::on($store->establishment)) {
+            return null;
+        }
+        $code = Referrals::fromCookie(request(), $store);
+        $r = $code ? Referrals::check($store->establishment, $code, $customer) : null;
+
+        return ['code' => $r && $r['ok'] ? $code : null, 'name' => $r && $r['ok'] ? Referrals::maskedName($r['party']) : null, 'message' => $r && $r['ok'] ? $r['message'] : null];
+    }
+
+    /** فحص بطاقة العميل أو رمز الإحالة في صفحة الدفع (TAS-2974): اسم صاحبها مختصرًا، أو سبب الرفض */
+    public function referral(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['code' => ['required', 'string', 'max:200']]);
+        $r = Referrals::check($store->establishment, $data['code'], StoreCustomers::current($store->establishment_id));
+
+        return response()->json(['ok' => $r['ok'], 'code' => $r['ok'] ? Referrals::normalize($data['code']) : null,
+            'name' => $r['party'] ? Referrals::maskedName($r['party']) : null, 'message' => $r['message']], $r['ok'] ? 200 : 422);
     }
 
     /** ملف سلّمه التاجر أو المساعد لطلب (TAS-2928): رمزه 40 حرفًا لا يُخمَّن مثل رابط تتبع الطلب نفسه */

@@ -30,6 +30,8 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\Lang::handleMissingKeysUsing(fn ($key, $replace, $locale) => in_array($locale, ['hi', 'bn'], true) ? __($key, [], 'en') : $key);
         // المتجر الإلكتروني العام: التصفح وحساب السلة بحد واسع، وإرسال الطلب بحد ضيق — كل واحد بمفتاحه
         \Illuminate\Support\Facades\RateLimiter::for('store', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(120)->by('store|'.$r->ip()));
+        // فحص بطاقة العميل في صفحة الدفع (TAS-2974): حد مستقل لا يزاحم إرسال الطلب، ويمنع تخمين الأرقام
+        \Illuminate\Support\Facades\RateLimiter::for('store-referral', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(15)->by('store-referral|'.$r->ip()));
         \Illuminate\Support\Facades\RateLimiter::for('store-order', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(6)->by('store-order|'.$r->ip()));
         Relation::enforceMorphMap([
             'rental_contract' => \App\Models\RentalContract::class,
