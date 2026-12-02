@@ -179,6 +179,11 @@ class KitchenFlowTest extends TestCase
         $id = $this->postJson(route('table.order', $t->qr_token), ['items' => [['product_id' => $this->coffee->id, 'quantity' => 1]]])->assertCreated()->json('id');
         $this->assertSame('pending', TableRequest::findOrFail($id)->status);
         $this->assertSame(0, $this->tickets()->count());
+
+        // النادل يقبله من التطبيق: يُضاف إلى طلب الطاولة وينتظر الكاشير
+        Sanctum::actingAs($this->waiter);
+        $this->postJson('/api/v1/restaurant/requests/'.TableRequest::findOrFail($id)->public_id.'/accept', ['register' => $this->register->id])->assertOk()->assertJsonPath('order.waiting', true);
+        $this->assertSame(0, $this->tickets()->count());
     }
 
     public function test_printer_sends_straight_away_and_the_cashier_does_not_print(): void

@@ -52,7 +52,7 @@ class RestaurantController extends Controller
     {
         abort_unless($request->user()->can('sell'), 403);
         $register = $this->register($request, (int) $request->validate(['register' => ['required', 'integer']])['register']);
-        [$order, $tickets] = $service->accept($tableRequest, $request->user(), $register);
+        [$order, $tickets] = $service->accept($tableRequest, $request->user(), $register, $this->cashier);
         $order?->load('diningTable:id,public_id,name', 'user:id,public_id,name', 'party:id,public_id,name');
 
         return response()->json(['ok' => true, 'order' => $order ? self::payload($order) : null] + self::ticketUrls($tickets));

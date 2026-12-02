@@ -187,9 +187,9 @@ class TableRequests
      *
      * @return array{0: ?RestaurantOrder, 1: list<KitchenTicket>}
      */
-    public function accept(TableRequest $req, ?User $user, CashRegister $register): array
+    public function accept(TableRequest $req, ?User $user, CashRegister $register, bool $cashier = true): array
     {
-        return DB::transaction(function () use ($req, $user, $register) {
+        return DB::transaction(function () use ($req, $user, $register, $cashier) {
             $req = $this->pending($req, $register);
             if ($req->kind !== 'order') {
                 $this->close($req, 'done', $user);
@@ -197,7 +197,7 @@ class TableRequests
                 return [null, []];
             }
             if ($req->service && ! $req->dining_table_id) {
-                return $this->acceptMenu($req, $user, $register);
+                return $this->acceptMenu($req, $user, $register, $cashier);
             }
             $order = RestaurantOrder::query()->where(['dining_table_id' => $req->dining_table_id, 'status' => 'open'])->lockForUpdate()->first();
             $lines = array_map(fn ($i) => array_filter([
@@ -212,7 +212,7 @@ class TableRequests
                 'service' => 'dine_in', 'table_id' => $req->dining_table_id, 'guests' => $order?->guests ?? $req->guests, 'items' => $lines,
                 'total' => round((float) ($order?->total ?? 0) + (float) $req->total, 2), 'revision' => $order?->revision,
             ] + ($note ? ['notes' => mb_substr(implode(' — ', array_filter([$order?->notes, $note])), 0, 500)] : []);
-            [$order, $tickets] = $this->orders->save($user, $register, $data, $order);
+            [$order, $tickets] = $this->orders->save($user, $register, $data, $order, $cashier);
             $this->close($req, 'accepted', $user, $order->id);
 
             return [$order, $tickets];
@@ -225,7 +225,7 @@ class TableRequests
      *
      * @return array{0: RestaurantOrder, 1: list<KitchenTicket>}
      */
-    private function acceptMenu(TableRequest $req, ?User $user, CashRegister $register): array
+    private function acceptMenu(TableRequest $req, ?User $user, CashRegister $register, bool $cashier = true): array
     {
         $c = (array) $req->contact;
         $service = MenuOrdering::SERVICE[$req->service] ?? 'takeaway';
@@ -239,7 +239,7 @@ class TableRequests
             'delivery' => $service === 'dine_in' ? null : array_intersect_key($c, array_flip(['name', 'phone', 'time', 'car', 'spot', 'address', 'map'])),
             'notes' => mb_substr(implode(' — ', array_filter([__('طلب من المنيو (:m)', ['m' => $label]), $service === 'dine_in' ? ($c['name'] ?? null) : null, $req->notes])), 0, 500),
         ];
-        [$order, $tickets] = $this->orders->save($user, $register, $data, null);
+        [$order, $tickets] = $this->orders->save($user, $register, $data, null, $cashier);
         $this->close($req, 'accepted', $user, $order->id);
 
         return [$order, $tickets];
