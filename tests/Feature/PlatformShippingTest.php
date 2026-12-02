@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
-/** شحن سبيل عبر حساب طرود للمنصة (TAS-2858) */
+/** شحن لفين عبر حساب طرود للمنصة (TAS-2858) */
 class PlatformShippingTest extends TestCase
 {
     use RefreshDatabase;
@@ -126,9 +126,9 @@ class PlatformShippingTest extends TestCase
 
         $this->platformKeys();
         PlatformSetting::put('torod', PlatformTorod::settings() + ['partners' => [['id' => '18', 'name' => 'Najiz', 'name_ar' => 'ناجز إكسبرس', 'logo' => null, 'eta' => null, 'eta_ar' => null, 'pickup' => true]]]);
-        $this->get(route('online-stores.shipping', $this->store))->assertSee('data-sabeel-offer', false)->assertSee('تفعيل شحن سبيل')->assertSee('ناجز إكسبرس');
+        $this->get(route('online-stores.shipping', $this->store))->assertSee('data-sabeel-offer', false)->assertSee('تفعيل شحن لفين')->assertSee('ناجز إكسبرس');
         $this->post(route('online-stores.carriers.store', $this->store), ['code' => PlatformTorod::CODE, 'is_active' => 1, 'item_weight' => 0.5])
-            ->assertSessionHasNoErrors()->assertSessionHas('status', fn ($s) => str_contains($s, 'فُعّل شحن سبيل'));
+            ->assertSessionHasNoErrors()->assertSessionHas('status', fn ($s) => str_contains($s, 'فُعّل شحن لفين'));
         $c = $this->store->shippingCarriers()->firstOrFail();
         $this->assertSame([PlatformTorod::CODE, null, false], [$c->code, $c->credentials, $c->test_mode]);
         $this->get(route('online-stores.shipping', $this->store))->assertDontSee('data-sabeel-offer', false)->assertSee('حساب المنصة')->assertSee('شركات الشحن المتاحة عبر');
@@ -242,7 +242,7 @@ class PlatformShippingTest extends TestCase
         $this->assertEqualsCanonicalizing([$sabeel->id, $own->id], $ids());
 
         $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
-        $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('تكامل طرود (حساب المتجر)')->assertSee('شحن سبيل (حساب المنصة)');
+        $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('تكامل طرود (حساب المتجر)')->assertSee('شحن لفين (حساب المنصة)');
 
         // إيقاف تكامل المتجر وحده: يختفي من إتمام الطلب، ويبقى إيقافه بعد أن يحفظ المتجر إعداده
         $this->post(route('admin.shipping.toggle', $own))->assertSessionHas('status');
@@ -255,7 +255,7 @@ class PlatformShippingTest extends TestCase
         $this->actingAs($admin, 'platform')->post(route('admin.shipping.toggle', $own));
         $this->assertCount(2, $ids());
 
-        // إيقاف ربط طرود بحسابات المتاجر كلها: لا يظهر ولا يُضاف جديد، وشحن سبيل باقٍ
+        // إيقاف ربط طرود بحسابات المتاجر كلها: لا يظهر ولا يُضاف جديد، وشحن لفين باقٍ
         $this->put(route('admin.shipping.own'), ['own' => 0])->assertSessionHas('status');
         $this->assertSame([$sabeel->id], $ids());
         $own->delete();
@@ -264,7 +264,7 @@ class PlatformShippingTest extends TestCase
         $this->actingAs($admin, 'platform')->put(route('admin.shipping.own'), ['own' => 1]);
         $this->assertTrue(PlatformTorod::ownAllowed());
 
-        // إيقاف حساب المنصة يخفي شحن سبيل
+        // إيقاف حساب المنصة يخفي شحن لفين
         $this->put(route('admin.shipping.update'), ['test_mode' => 1])->assertSessionHasNoErrors();
         $this->assertSame([], $ids());
     }

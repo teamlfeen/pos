@@ -45,7 +45,7 @@ return [
     'abandoned_after_minutes' => (int) env('HYPERPAY_ABANDONED_AFTER_MINUTES', 35),
 
     // اسم المتجر في نافذة Apple Pay
-    'display_name' => env('HYPERPAY_DISPLAY_NAME', env('APP_NAME', 'roydigi')),
+    'display_name' => env('HYPERPAY_DISPLAY_NAME', env('APP_NAME', 'LFEEN')),
 
     // التجديد التلقائي: أول محاولة قبل نهاية الفترة بكذا ساعة، ثم إعادة المحاولة بعد كذا ساعة من كل فشل
     'renew_before_hours' => (int) env('HYPERPAY_RENEW_BEFORE_HOURS', 24),

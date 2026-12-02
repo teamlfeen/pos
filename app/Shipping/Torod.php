@@ -23,7 +23,7 @@ class Torod extends Carrier
 
     public const TYPES = ['normal' => 'عادي', 'cold' => 'مبرّد', 'quick' => 'سريع'];
 
-    /** بيئة التجربة لدى طرود: من إعداد الشركة (وفي شحن سبيل من حساب المنصة) */
+    /** بيئة التجربة لدى طرود: من إعداد الشركة (وفي شحن لفين من حساب المنصة) */
     protected function testMode(): bool
     {
         return (bool) $this->carrier->test_mode;

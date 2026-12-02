@@ -1,6 +1,6 @@
 @php
     $en = app()->getLocale() === 'en';
-    $app = config('app.name');
+    $app = \App\Support\Brand::name();
     // التواصل: بريد الدعم، وإلا جواله، وإلا صفحة طلب البيانات
     $email = config('platform.support_email') ?: (config('platform.support_phone') ?: route($en ? 'data-request.en' : 'data-request'));
     // الأقسام: [المعرّف، العنوان، الفقرات]. النص الرسمي بالعربية، والإنجليزي ترجمة له

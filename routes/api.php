@@ -21,8 +21,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // إشعارات المتاجر الخارجية (زد، سلة): الرمز السري في الرابط
-// Caddy (on_demand_tls ask) يسأل قبل إصدار شهادة: 200 لنطاق مفعّل لمتجر، وإلا 404 فلا تُصدر شهادة لنطاق غريب
-Route::get('/caddy/ask', fn (Request $request) => StoreDomain::establishmentFor(StoreDomain::normalize($request->query('domain')))
+// Caddy (on_demand_tls ask) يسأل قبل إصدار شهادة: 200 لنطاق مفعّل لمتجر أو لنطاق المنصة (config/brand)، وإلا 404 فلا تُصدر شهادة لنطاق غريب
+Route::get('/caddy/ask', fn (Request $request) => in_array($d = StoreDomain::normalize($request->query('domain')), \App\Support\Brand::hosts(), true) || StoreDomain::establishmentFor($d)
     ? response('ok') : response('unknown', 404))->middleware('throttle:120,1')->name('caddy.ask');
 
 Route::post('/hooks/{provider}/{token}', [StoreIntegrationController::class, 'webhook'])

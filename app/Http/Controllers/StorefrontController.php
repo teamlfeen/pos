@@ -960,7 +960,7 @@ class StorefrontController extends Controller
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
         $pieces = array_sum(array_map(fn ($i) => (float) $i['quantity'], $items));
         $fee = $fulfilment === 'delivery' && ! ($zoned && ! $zone) ? ($carrier ? $carrier->rateFor($subtotal, $carrier->weightFor($pieces)) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
-        // شحن سبيل (TAS-2858): شركات الشحن الفعلية بأسعارها لمدينة العميل ووزن السلة، والدفع عند الاستلام قد يضيف رسومًا
+        // شحن لفين (TAS-2858): شركات الشحن الفعلية بأسعارها لمدينة العميل ووزن السلة، والدفع عند الاستلام قد يضيف رسومًا
         $couriers = [];
         if ($fulfilment === 'delivery') {
             $cod = ! in_array($data['payment'] ?? 'on_delivery', [...array_keys(StorePayments::METHODS), 'lfeen_pay'], true);

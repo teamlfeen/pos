@@ -18,7 +18,7 @@ return [
     'support_phone' => env('PLATFORM_SUPPORT_PHONE'),
     // بيانات الجهة المشغّلة للمنصة في تذييل الصفحات العامة والسياسات (يظهر المضبوط منها فقط)
     'company' => [
-        'name' => env('PLATFORM_COMPANY_NAME', 'RoyDigi'),
+        'name' => env('PLATFORM_COMPANY_NAME', 'LFEEN'),
         'cr' => env('PLATFORM_COMPANY_CR'),
         'vat' => env('PLATFORM_COMPANY_VAT'),
         'address' => env('PLATFORM_COMPANY_ADDRESS'),
@@ -28,10 +28,10 @@ return [
     'domain_ip' => env('POS_DOMAIN_IP'),
     'domain_cname' => env('POS_DOMAIN_CNAME'),
     'main_hosts' => env('POS_MAIN_HOSTS', ''),
-    'reserved_suffix' => env('POS_RESERVED_SUFFIX', 'roydigi.com'),
+    'reserved_suffix' => env('POS_RESERVED_SUFFIX', 'lfeen.com,roydigi.com'),
     'bank' => [
         'name' => env('PLATFORM_BANK_NAME', 'مصرف الراجحي'),
-        'holder' => env('PLATFORM_BANK_HOLDER', 'RoyDigi'),
+        'holder' => env('PLATFORM_BANK_HOLDER', 'LFEEN'),
         'iban' => env('PLATFORM_BANK_IBAN', 'SA0000000000000000000000'),
     ],
 ];

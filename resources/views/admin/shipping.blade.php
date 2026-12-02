@@ -40,7 +40,7 @@
             <div class="card">
                 <h2 class="font-bold">{{ __('الحالة') }}</h2>
                 <dl class="mt-3 space-y-2 text-sm">
-                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('شحن سبيل') }}</dt><dd><span class="badge {{ $enabled ? 'badge-good' : 'badge-warn' }}">{{ $enabled ? __('متاح للمتاجر') : ($hasKeys ? __('موقوف') : __('بلا مفاتيح')) }}</span>@if ($enabled && ($settings['test_mode'] ?? true)) <span class="badge badge-warn">{{ __('تجربة') }}</span>@endif</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('شحن لفين') }}</dt><dd><span class="badge {{ $enabled ? 'badge-good' : 'badge-warn' }}">{{ $enabled ? __('متاح للمتاجر') : ($hasKeys ? __('موقوف') : __('بلا مفاتيح')) }}</span>@if ($enabled && ($settings['test_mode'] ?? true)) <span class="badge badge-warn">{{ __('تجربة') }}</span>@endif</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('متاجر فعّلته') }}</dt><dd class="font-bold tabular-nums">{{ $stores->count() }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('شحنات هذا الشهر') }}</dt><dd class="font-bold tabular-nums">{{ $month['count'] }}</dd></div>
                     <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('تكلفتها على المتاجر') }}</dt><dd class="font-bold tabular-nums"><bdi>{{ $f($month['cost']) }}</bdi> <x-sar /></dd></div>
@@ -109,16 +109,16 @@
                 @php $sb = $c->code === \App\Shipping\PlatformTorod::CODE; $stopped = $c->settings['platform_stopped'] ?? false; @endphp
                 <tr class="whitespace-nowrap" data-store-carrier="{{ $c->public_id }}">
                     <td class="font-semibold">{{ $c->store?->name ?? '—' }}</td>
-                    <td>{{ $sb ? __('شحن سبيل (حساب المنصة)') : __('تكامل طرود (حساب المتجر)') }}</td>
+                    <td>{{ $sb ? __('شحن لفين (حساب المنصة)') : __('تكامل طرود (حساب المتجر)') }}</td>
                     <td class="tabular-nums">{{ $sb ? $f($c->settings['margin'] ?? 0) : '—' }}</td>
                     <td class="tabular-nums">{{ $c->free_over !== null ? $f($c->free_over) : '—' }}</td>
                     <td>
                         @if ($stopped)<span class="badge badge-bad">{{ __('أوقفته المنصة') }}</span>
                         @elseif (! $c->is_active)<span class="badge">{{ __('أوقفه المتجر') }}</span>
-                        @elseif ($c->platformStopped())<span class="badge badge-warn">{{ $sb ? __('شحن سبيل موقوف') : __('ربط المتاجر موقوف') }}</span>
+                        @elseif ($c->platformStopped())<span class="badge badge-warn">{{ $sb ? __('شحن لفين موقوف') : __('ربط المتاجر موقوف') }}</span>
                         @else<span class="badge badge-good">{{ __('يعمل') }}</span>@endif
                     </td>
-                    <td class="text-end"><form method="POST" action="{{ route('admin.shipping.toggle', $c) }}" @unless ($stopped) onsubmit="return confirm(@js(__('إيقاف :what في :store؟ لن يظهر لعملائه.', ['what' => $sb ? __('شحن سبيل') : __('تكامل طرود'), 'store' => (string) $c->store?->name])))" @endunless>@csrf<button class="btn {{ $stopped ? 'btn-primary' : 'btn-ghost text-red-600' }} !py-1.5 text-sm">{{ $stopped ? __('إعادة التشغيل') : __('إيقاف') }}</button></form></td>
+                    <td class="text-end"><form method="POST" action="{{ route('admin.shipping.toggle', $c) }}" @unless ($stopped) onsubmit="return confirm(@js(__('إيقاف :what في :store؟ لن يظهر لعملائه.', ['what' => $sb ? __('شحن لفين') : __('تكامل طرود'), 'store' => (string) $c->store?->name])))" @endunless>@csrf<button class="btn {{ $stopped ? 'btn-primary' : 'btn-ghost text-red-600' }} !py-1.5 text-sm">{{ $stopped ? __('إعادة التشغيل') : __('إيقاف') }}</button></form></td>
                 </tr>
             @empty
                 <x-empty-row cols="6" compact>{{ __('لا يشحن أي متجر عبر طرود بعد.') }}</x-empty-row>

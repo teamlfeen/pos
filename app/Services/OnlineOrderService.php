@@ -156,7 +156,7 @@ class OnlineOrderService
         }
         $weight = $carrier?->weightFor(array_sum(array_column($items, 'quantity')));
         $fee = $fulfilment === 'delivery' ? ($carrier ? $carrier->rateFor($subtotal, $weight) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
-        // شحن سبيل (TAS-2858): شركة الشحن الفعلية التي اختارها العميل بسعرها الآن (لا يُقبل سعر من المتصفح)
+        // شحن لفين (TAS-2858): شركة الشحن الفعلية التي اختارها العميل بسعرها الآن (لا يُقبل سعر من المتصفح)
         $courier = null;
         if ($carrier && Carriers::live($carrier)) {
             $q = PlatformTorod::quote($carrier->setRelation('store', $store), $data['city'] ?? null, array_sum(array_column($items, 'quantity')), $subtotal, ! $pay);

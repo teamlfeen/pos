@@ -29,7 +29,7 @@ class ShippingWebhookController extends Controller
         return $this->apply($request, [$c->id]);
     }
 
-    /** شحن سبيل (TAS-2858): رابط واحد لحساب المنصة، وطلبات كل المتاجر التي فعّلته */
+    /** شحن لفين (TAS-2858): رابط واحد لحساب المنصة، وطلبات كل المتاجر التي فعّلته */
     public function platform(Request $request): JsonResponse
     {
         $s = PlatformTorod::settings();

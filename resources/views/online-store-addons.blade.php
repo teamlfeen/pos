@@ -79,13 +79,13 @@
                 <div class="card mb-3 flex flex-wrap items-center gap-4" data-sabeel-offer>
                     <span class="grid size-12 shrink-0 place-items-center rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900">{!! '<svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.5"/><circle cx="17" cy="17.5" r="1.5"/></svg>' !!}</span>
                     <div class="min-w-0 flex-1">
-                        <h3 class="font-bold">{{ __('شحن سبيل') }}</h3>
+                        <h3 class="font-bold">{{ __('شحن لفين') }}</h3>
                         <p class="text-sm text-slate-500">{{ __('فعّله بضغطة دون أي مفاتيح: يرى عميلك شركات الشحن الفعلية بأسعارها لمدينته ويختار منها، وتُخصم تكلفة كل شحنة من محفظة مدفوعاتك.') }}</p>
                         @if ($sabeelPartners)<div class="mt-2 flex flex-wrap gap-1.5">@foreach (array_slice($sabeelPartners, 0, 10) as $p)<span class="rounded-md bg-slate-100 px-2 py-0.5 text-xs dark:bg-slate-800">{{ (app()->getLocale() === 'ar' ? $p['name_ar'] : null) ?: $p['name'] }}</span>@endforeach @if (count($sabeelPartners) > 10)<span class="px-1 text-xs text-slate-500">+{{ count($sabeelPartners) - 10 }}</span>@endif</div>@endif
                     </div>
                     <form method="POST" action="{{ route('online-stores.carriers.store', $store) }}">@csrf
                         <input type="hidden" name="code" value="{{ \App\Shipping\PlatformTorod::CODE }}"><input type="hidden" name="is_active" value="1"><input type="hidden" name="item_weight" value="0.5">
-                        <button class="btn btn-primary">{{ __('تفعيل شحن سبيل') }}</button></form>
+                        <button class="btn btn-primary">{{ __('تفعيل شحن لفين') }}</button></form>
                 </div>
             @endif
             @unless ($store->delivery)

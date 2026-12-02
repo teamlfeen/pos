@@ -313,7 +313,7 @@ class CustomTheme
         return [
             '$schema' => self::SCHEMA,
             'name' => $name,
-            'instructions' => __('قالب ألوان نظام سبيل. عدّل القيم داخل theme فقط، واحفظ المفاتيح كما هي. الألوان بصيغة #rrggbb، والقيمة null تعني أن النظام يحسب اللون تلقائيًا بتباين مقروء. primary وbackground إجباريان. اجعل تباين text مع surface وbackground ‏4.5:1 على الأقل. font واحد من fonts. css اختياري (CSS فقط بلا @import ولا روابط خارجية). أعد الملف كاملًا بصيغة JSON صحيحة.'),
+            'instructions' => __('قالب ألوان نظام لفين. عدّل القيم داخل theme فقط، واحفظ المفاتيح كما هي. الألوان بصيغة #rrggbb، والقيمة null تعني أن النظام يحسب اللون تلقائيًا بتباين مقروء. primary وbackground إجباريان. اجعل تباين text مع surface وbackground ‏4.5:1 على الأقل. font واحد من fonts. css اختياري (CSS فقط بلا @import ولا روابط خارجية). أعد الملف كاملًا بصيغة JSON صحيحة.'),
             'tokens' => $tokens,
             'fonts' => array_map(fn ($f) => __($f[0]), self::FONTS),
             'theme' => [

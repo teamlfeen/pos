@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Support;
+
+/**
+ * هوية المنصة ونطاقاتها الافتراضية (config/brand.php، TAS-2915).
+ * الأغراض: pos (اللوحة ونقطة البيع)، وadmin (لوحة المنصة)، وstore (المتجر: store.lfeen.com/{slug})،
+ * وmenu (المنيو: menu.lfeen.com/{token})، وmcp (خادم المساعدات الذكية). الغرض بلا نطاق يعمل على مضيف الطلب.
+ */
+class Brand
+{
+    public const PURPOSES = ['pos', 'admin', 'store', 'menu', 'mcp'];
+
+    /** اسم المنصة بلغة الواجهة */
+    public static function name(?string $locale = null): string
+    {
+        return ($locale ?? app()->getLocale()) === 'en' ? (string) config('brand.name_en') : (string) config('brand.name');
+    }
+
+    /** مضيف الغرض (pos.lfeen.com) أو null إن لم يُضبط */
+    public static function host(string $purpose): ?string
+    {
+        $h = strtolower(trim((string) config('brand.hosts.'.$purpose)));
+
+        return $h !== '' ? $h : null;
+    }
+
+    /** جذر الغرض (https://store.lfeen.com) أو null */
+    public static function root(string $purpose): ?string
+    {
+        $h = self::host($purpose);
+
+        return $h ? 'https://'.$h : null;
+    }
+
+    /** غرض المضيف إن كان من نطاقات المنصة الجديدة */
+    public static function purposeOf(string $host): ?string
+    {
+        $host = strtolower($host);
+        foreach (self::PURPOSES as $p) {
+            if (self::host($p) === $host) {
+                return $p;
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<string> */
+    public static function legacyHosts(): array
+    {
+        return array_values(array_filter(array_map(fn ($h) => strtolower(trim($h)), explode(',', (string) config('brand.legacy_hosts')))));
+    }
+
+    public static function isLegacy(string $host): bool
+    {
+        return in_array(strtolower($host), self::legacyHosts(), true);
+    }
+
+    /** كل نطاقات المنصة (الجديدة والقديمة): تُعامل نطاق منصة لا نطاق متجر، وتصدر شهاداتها @return list<string> */
+    public static function hosts(): array
+    {
+        return array_values(array_unique([...array_filter(array_map(self::host(...), self::PURPOSES)), ...self::legacyHosts()]));
+    }
+
+    /**
+     * الرابط المختصر على نطاق المتجر أو المنيو: ‎/s/{slug}/…‎ ← ‎/{slug}/…‎ و‎/m/{token}…‎ ← ‎/{token}…‎
+     * (والوسيط PlatformHosts يعيدها إلى مساراتها). غير ذلك يبقى كما هو.
+     */
+    public static function shortPath(string $purpose, string $path): string
+    {
+        $prefix = ['store' => '/s/', 'menu' => '/m/'][$purpose] ?? null;
+
+        return $prefix && str_starts_with($path, $prefix) ? substr($path, strlen($prefix) - 1) : $path;
+    }
+
+    /** رابط خادم MCP الذي يُلصق في Claude وChatGPT */
+    public static function mcpUrl(): string
+    {
+        return (self::root('mcp') ?? rtrim(url('/'), '/')).'/mcp';
+    }
+}

@@ -89,7 +89,7 @@ class StoreAddonController extends Controller
         $code = $carrier?->code ?? (string) $request->input('code');
         $platform = $code === PlatformTorod::CODE;
         if ($platform && ! $carrier && ! PlatformTorod::enabled()) {
-            return back()->with('error', __('شحن سبيل غير متاح الآن — تواصل مع دعم المنصة.'));
+            return back()->with('error', __('شحن لفين غير متاح الآن — تواصل مع دعم المنصة.'));
         }
         if ($code === 'torod' && ! $carrier && ! PlatformTorod::ownAllowed()) {
             return back()->with('error', __('أوقفت المنصة ربط طرود بحسابات المتاجر — تواصل مع دعم المنصة.'));
@@ -129,7 +129,7 @@ class StoreAddonController extends Controller
             'sort' => (int) ($data['sort'] ?? 0),
             'credentials' => $creds ?: null,
             // طرود: طريقة اختيار شركة الشحن ونوع الشحنة، مع إبقاء عناوين الاستلام المسجّلة لديها
-            // شحن سبيل: هامش المتجر على سعر الشركة (سالب = يتحمل جزءًا عن العميل) ونوع الشحنة
+            // شحن لفين: هامش المتجر على سعر الشركة (سالب = يتحمل جزءًا عن العميل) ونوع الشحنة
             'settings' => $platform ? ['margin' => round((float) ($data['settings']['margin'] ?? 0), 2), 'type' => $data['settings']['type'] ?? 'normal']
                 + array_intersect_key($carrier?->settings ?? [], ['warehouses' => 1, 'platform_stopped' => 1])
                 : ($code === 'torod' ? ['courier' => $data['settings']['courier'] ?? 'cheapest', 'type' => $data['settings']['type'] ?? 'normal']
@@ -142,7 +142,7 @@ class StoreAddonController extends Controller
             : $store->shippingCarriers()->create($data + ['establishment_id' => $store->establishment_id, 'code' => $code]);
 
         return redirect()->route('online-stores.shipping', $store)->with('status', $platform && ! $carrier
-            ? __('فُعّل شحن سبيل: يرى عملاؤك شركات الشحن بأسعارها عند إتمام الطلب، وتُخصم تكلفة كل شحنة من محفظة مدفوعاتك.') : __('تم حفظ شركة الشحن.'));
+            ? __('فُعّل شحن لفين: يرى عملاؤك شركات الشحن بأسعارها عند إتمام الطلب، وتُخصم تكلفة كل شحنة من محفظة مدفوعاتك.') : __('تم حفظ شركة الشحن.'));
     }
 
     /** فحص ربط الشركة بمفاتيحها (طرود: الدخول وقائمة المدن) */

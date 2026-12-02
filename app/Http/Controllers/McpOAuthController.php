@@ -23,7 +23,7 @@ class McpOAuthController extends Controller
     public function resource(): JsonResponse
     {
         return $this->json(['resource' => url('/mcp'), 'authorization_servers' => [url('/')], 'scopes_supported' => array_keys(Scopes::ALL),
-            'bearer_methods_supported' => ['header'], 'resource_name' => config('app.name')]);
+            'bearer_methods_supported' => ['header'], 'resource_name' => \App\Support\Brand::name()]);
     }
 
     public function metadata(): JsonResponse

@@ -4,7 +4,7 @@
 @include('partials.tab-icon', ['est' => $store])
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ $title }} — {{ $store ? $store->brandLabel() : config('app.name') }}</title>
+<title>{{ $title }} — {{ $store ? $store->brandLabel() : \App\Support\Brand::name() }}</title>
 <script>
     if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
         document.documentElement.classList.add('dark');

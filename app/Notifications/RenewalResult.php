@@ -66,12 +66,12 @@ class RenewalResult extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject($this->title().' — '.config('app.name'))
+            ->subject($this->title().' — '.\App\Support\Brand::name())
             ->greeting(__('مرحبًا :name', ['name' => $notifiable->name]))
             ->line($this->title().'.')
             ->line($this->body())
             ->action(__('الاشتراك والدفع'), route('subscription.show'))
-            ->salutation(__('فريق :app', ['app' => config('app.name')]));
+            ->salutation(__('فريق :app', ['app' => \App\Support\Brand::name()]));
     }
 
     public function toArray(object $notifiable): array

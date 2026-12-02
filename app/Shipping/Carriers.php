@@ -13,8 +13,8 @@ final class Carriers
             'username' => 'اسم المستخدم', 'password' => 'كلمة المرور', 'account_number' => 'رقم الحساب',
             'account_pin' => 'الرقم السري للحساب (PIN)', 'account_entity' => 'الكيان (مثل RUH)', 'account_country' => 'رمز الدولة (SA)',
         ], 'https://www.aramex.com/sa/ar/track/results?ShipmentNumber={awb}'],
-        // شحن سبيل (TAS-2858): طرود بحساب المنصة، بلا مفاتيح للمتجر
-        PlatformTorod::CODE => ['شحن سبيل (شركات شحن متعددة)', PlatformTorod::class, [], null],
+        // شحن لفين (TAS-2858): طرود بحساب المنصة، بلا مفاتيح للمتجر
+        PlatformTorod::CODE => ['شحن لفين (شركات شحن متعددة)', PlatformTorod::class, [], null],
         'torod' => ['طرود (شركات شحن متعددة)', Torod::class, ['client_id' => 'معرّف العميل (Client ID)', 'client_secret' => 'المفتاح السري (Client Secret)'], null],
         'spl' => ['سبل (البريد السعودي)', Manual::class, [], 'https://splonline.com.sa/ar/shipment-tracking/?tid={awb}'],
         'jt' => ['جي آند تي إكسبريس', Manual::class, [], 'https://www.jtexpress.sa/trajectoryQuery?waybillNo={awb}'],

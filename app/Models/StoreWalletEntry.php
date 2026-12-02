@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** حركة في محفظة مدفوعات المتجر الإلكتروني: دفعة عميل، ورسوم المنصة، واسترداد (TAS-2771)، وتكلفة شحنات «شحن سبيل» (TAS-2858) */
+/** حركة في محفظة مدفوعات المتجر الإلكتروني: دفعة عميل، ورسوم المنصة، واسترداد (TAS-2771)، وتكلفة شحنات «شحن لفين» (TAS-2858) */
 class StoreWalletEntry extends Model
 {
     protected $guarded = ['id'];

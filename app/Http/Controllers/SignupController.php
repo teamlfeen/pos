@@ -252,7 +252,7 @@ class SignupController extends Controller
         $owner->forceFill(['last_login_at' => now(), 'ui_prefs' => ['locale' => $req->locale] + ($owner->ui_prefs ?? [])])->save();
         $request->session()->put('locale', $req->locale);
         app()->setLocale($req->locale);
-        $status = __('مرحبًا بك في :app. متجرك جاهز، وأكمل دفع الاشتراك خلال :days أيام ليستمر الدخول.', ['app' => config('app.name'), 'days' => config('platform.payment_days')]);
+        $status = __('مرحبًا بك في :app. متجرك جاهز، وأكمل دفع الاشتراك خلال :days أيام ليستمر الدخول.', ['app' => \App\Support\Brand::name(), 'days' => config('platform.payment_days')]);
 
         // بالذكاء الاصطناعي: صفحة ربط المساعد ليكمل الأصناف والإعدادات، واليدوي: صفحة الاشتراك والدفع
         return $req->setup_method === 'ai'

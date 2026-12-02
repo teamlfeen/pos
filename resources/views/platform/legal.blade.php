@@ -1,7 +1,7 @@
 {{-- صفحة قانونية عامة (الشروط، والخصوصية، والكوكيز): $title و$intro و$sections [المعرّف، العنوان، الفقرات] و$route (اسم مسار العربية، والإنجليزية route.en) و$boxed (قسم بإطار) --}}
 @php
     $en = app()->getLocale() === 'en';
-    $app = config('app.name');
+    $app = \App\Support\Brand::name();
 @endphp
 @if (request()->header('X-Peek'))
 {{-- داخل النظام وصفحات الدخول: الرابط [data-peek] يفتح النص في نافذة منبثقة بدل صفحة جديدة --}}
@@ -48,8 +48,8 @@
 <header class="border-b border-slate-200 dark:border-slate-800">
     <div class="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
         <a href="{{ route($en ? 'welcome.en' : 'welcome') }}" class="flex items-center gap-2 font-bold">
-            <x-brand-mark class="grid size-9 place-items-center rounded-xl bg-brand-600 text-lg text-on-brand" />
-            <span>{{ $app }}</span>
+            <x-lfeen-logo class="h-7 w-auto text-slate-950 dark:text-white" />
+            <span class="sr-only">{{ \App\Support\Brand::name() }}</span>
         </a>
         <a href="{{ route($en ? $route : $route.'.en') }}" hreflang="{{ $en ? 'ar' : 'en' }}" lang="{{ $en ? 'ar' : 'en' }}" class="ms-auto rounded-full px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">{{ $en ? 'العربية' : 'English' }}</a>
     </div>

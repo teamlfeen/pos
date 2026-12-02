@@ -68,7 +68,7 @@ class McpController extends Controller
             'initialize' => $this->result($id, [
                 'protocolVersion' => in_array($params['protocolVersion'] ?? null, self::VERSIONS, true) ? $params['protocolVersion'] : self::VERSIONS[0],
                 'capabilities' => ['tools' => ['listChanged' => false]],
-                'serverInfo' => ['name' => 'sabeel-pos', 'title' => config('app.name'), 'version' => '1.0.0'],
+                'serverInfo' => ['name' => 'sabeel-pos', 'title' => \App\Support\Brand::name(), 'version' => '1.0.0'],
                 'instructions' => __('أنت متصل بمنشأة «:name» في نظام نقاط البيع. ابدأ بـ get_store_design أو list_products لتعرف الوضع الحالي، واكتب نصوص المتجر بعربية فصحى واضحة مع ترجمتها الإنجليزية في حقول _en. كل تعديل يُسجَّل ويمكن التراجع عنه، وقد يحتاج موافقة التاجر قبل ظهوره للعملاء (status=pending مع رابط معاينة).', ['name' => $grant->establishment?->name]),
             ]),
             'ping' => $this->result($id, (object) []),

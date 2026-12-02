@@ -106,13 +106,13 @@ class StoreLoginPageTest extends TestCase
         $this->est->forceFill(['settings' => array_replace_recursive($this->est->settings ?? [], ['theme' => ['light' => ['primary' => '#0f766e']]])])->save();
 
         $this->get('http://localhost/login')->assertOk()
-            ->assertSee('<title>'.__('تسجيل الدخول').' — '.config('app.name').'</title>', false)
+            ->assertSee('<title>'.__('تسجيل الدخول').' — '.\App\Support\Brand::name().'</title>', false)
             ->assertSee('brand/favicon.png', false)
             ->assertSee('سجّل متجرك')
             ->assertSee('أدر متجرك بثقة من شاشة واحدة')
             ->assertDontSee('data-store-brand', false)
             ->assertDontSee('est-custom-css', false);
         $this->get('http://localhost/signup')->assertOk();
-        $this->get('http://localhost/forgot-password')->assertOk()->assertSee('— '.config('app.name').'</title>', false);
+        $this->get('http://localhost/forgot-password')->assertOk()->assertSee('— '.\App\Support\Brand::name().'</title>', false);
     }
 }

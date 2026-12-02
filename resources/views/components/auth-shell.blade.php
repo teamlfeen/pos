@@ -14,9 +14,8 @@
         <div aria-hidden="true" class="pointer-events-none absolute inset-0 opacity-[.07]" style="background-image:radial-gradient(circle at 1px 1px,#fff 1px,transparent 0);background-size:22px 22px"></div>
         <div aria-hidden="true" class="pointer-events-none absolute -bottom-40 -end-40 size-[28rem] rounded-full border border-white/10"></div>
         <div aria-hidden="true" class="pointer-events-none absolute -bottom-24 -end-24 size-[18rem] rounded-full border border-white/10"></div>
-        <a href="{{ route($en ? 'welcome.en' : 'welcome') }}" class="relative flex items-center gap-3">
-            <x-brand-mark class="grid size-11 place-items-center rounded-xl bg-white text-slate-950" />
-            <span class="text-xl font-bold tracking-tight">{{ config('app.name') }}</span>
+        <a href="{{ route($en ? 'welcome.en' : 'welcome') }}" class="relative self-start" aria-label="{{ \App\Support\Brand::name() }}">
+            <x-lfeen-logo class="h-9 w-auto" />
         </a>
         <div class="relative max-w-md">
             <h2 class="text-4xl font-extrabold leading-tight">{{ __('أدر متجرك بثقة من شاشة واحدة') }}</h2>
@@ -27,7 +26,7 @@
                 @endforeach
             </ul>
         </div>
-        <p class="relative text-xs text-slate-500">© {{ now()->year }} roydigi.com</p>
+        <p class="relative text-xs text-slate-500" dir="ltr">© {{ now()->year }} {{ config('brand.site') }}</p>
     </aside>
     @endunless
 
@@ -36,9 +35,8 @@
             @if ($store)
                 <span></span>
             @else
-            <a href="{{ route($en ? 'welcome.en' : 'welcome') }}" class="flex items-center gap-2 font-bold lg:invisible">
-                <x-brand-mark class="grid size-9 place-items-center rounded-xl bg-slate-950 text-white dark:bg-white dark:text-slate-950" />
-                <span>{{ config('app.name') }}</span>
+            <a href="{{ route($en ? 'welcome.en' : 'welcome') }}" class="text-slate-950 lg:invisible dark:text-white" aria-label="{{ \App\Support\Brand::name() }}">
+                <x-lfeen-logo class="h-7 w-auto" />
             </a>
             @endif
             <div class="flex items-center gap-2">

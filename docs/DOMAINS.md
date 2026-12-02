@@ -11,3 +11,10 @@
 - `EnsureDomainUser`: مستخدم منشأة أخرى على نطاق متجر يُسجَّل خروجه. والكوكيز مقيدة بالمضيف، فجلسة كل نطاق مستقلة.
 - الروابط العامة (الفاتورة، والعرض، والسند، والكشف، والمتجر، والقائمة، والطاولة، والمحفظة، والحجز، ورفع صور أمر الشغل) تُبنى بـ `StoreDomain::route()`، والموقّعة (الانضمام والحجز) بـ `StoreDomain::signedRoute()`. يأخذ النطاق من المستخدم الحالي، أو من منشأة تُمرَّر صراحة (بطاقات المحفظة في المهام الخلفية). **رابط عام جديد**: ابنِه بـ `StoreDomain::route` لا `route`.
 - واجهة API (تطبيق الموظف) لا تتأثر.
+
+## نطاقات المنصة وهويتها (TAS-2915)
+- الاسم والموقع والنطاقات في `config/brand.php` و`App\Support\Brand` (‏`Brand::name()` بلغة الواجهة: لفين / LFEEN). الشعار مكوّن `<x-lfeen-logo>` (‏SVG بلون النص، فيتبع الفاتح والداكن)، والأيقونات في `public/brand` (‏favicon وapple-touch-icon وicon-192/512 وmark.png قناع الرمز وlogo.png الأبيض لبطاقات المحفظة، وملفات SVG ‏lfeen*.svg).
+- الإنتاج: `APP_URL=https://pos.lfeen.com` و`BRAND_HOST_POS=pos.lfeen.com` و`BRAND_HOST_ADMIN=adminpos.lfeen.com` و`BRAND_HOST_STORE=store.lfeen.com` و`BRAND_HOST_MENU=menu.lfeen.com` و`BRAND_HOST_MCP=msps.lfeen.com` و`BRAND_LEGACY_HOSTS=pos.roydigi.com`. فارغة = يعمل كل شيء على مضيف الطلب (التطوير والاختبارات).
+- `PlatformHosts` (وسيط عام قبل التوجيه): ‏`store.lfeen.com/{slug}…` يُخدم بمسار `/s/{slug}…`، و`menu.lfeen.com/{token}…` بمسار `/m/{token}…`. كل نطاق يعرض صفحاته والمشتركة فقط، وصفحة GET من غيرها تُحوَّل 301 إلى نطاق غرضها (‏/admin إلى adminpos، و/s و/m من نطاق اللوحة إلى نطاقيهما). msps يعرض MCP وOAuth والدخول فقط.
+- النطاق القديم: كل صفحة GET تُحوَّل 301 بالمسار نفسه، عدا `api/*` (التطبيق وخدمة بطاقات Apple Wallet) و`mcp` و`oauth/*` و`.well-known/*` و`payments/*` والروابط الموقّعة وكل طلب غير GET. فالمساعدات المربوطة بالرابط القديم تبقى تعمل، والربط الجديد من «المساعدات الذكية» يعرض `https://msps.lfeen.com/mcp`.
+- `StoreDomain::route` بلا نطاق خاص يبني روابط المتجر والمنيو بنطاق المنصة المختصر، والروابط الأخرى بنطاق اللوحة. ونقطة `api/caddy/ask` تقبل نطاقات المنصة فتصدر شهاداتها عند أول زيارة، و`lfeen.com` محجوز فلا يأخذه متجر.

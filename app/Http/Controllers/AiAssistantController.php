@@ -19,7 +19,7 @@ class AiAssistantController extends Controller
         $est = $request->user()->establishment_id;
 
         return view('settings.ai-assistants', [
-            'url' => url('/mcp'),
+            'url' => \App\Support\Brand::mcpUrl(),
             'grants' => McpGrant::with('client', 'user:id,name')->where('establishment_id', $est)->whereNull('revoked_at')->latest('id')->get(),
             'pending' => McpChange::with('grant.client')->where('establishment_id', $est)->where('status', 'pending')->latest('id')->get(),
             'history' => McpChange::with('grant.client', 'grant.user:id,name')->where('establishment_id', $est)->where('status', '!=', 'pending')->latest('id')->limit(50)->get(),

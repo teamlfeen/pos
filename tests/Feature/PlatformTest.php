@@ -316,7 +316,7 @@ class PlatformTest extends TestCase
         $this->from('/en/signup')->signup(['lang' => 'en', 'store_name' => '', 'phone' => '1'])
             ->assertRedirect('/en/signup')->assertSessionHasErrors(['store_name' => 'The Store name field is required.', 'phone' => 'Enter the mobile number as 05XXXXXXXX.']);
         $this->signup(['lang' => 'en'])->assertRedirect(route('subscription.show'))
-            ->assertSessionHas('status', 'Welcome to '.config('app.name').'. Your store is ready; complete the subscription payment within '.config('platform.payment_days').' days to keep access.');
+            ->assertSessionHas('status', 'Welcome to '.\App\Support\Brand::name('en').'. Your store is ready; complete the subscription payment within '.config('platform.payment_days').' days to keep access.');
         $this->assertAuthenticated();
     }
 

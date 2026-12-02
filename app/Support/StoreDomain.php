@@ -70,6 +70,7 @@ class StoreDomain
     {
         $hosts = array_map('trim', explode(',', (string) config('platform.main_hosts')));
         $hosts[] = parse_url((string) config('app.url'), PHP_URL_HOST);
+        array_push($hosts, ...Brand::hosts());
 
         return array_values(array_filter(array_unique(array_map('strtolower', [...$hosts, 'localhost', '127.0.0.1']))));
     }
@@ -96,8 +97,8 @@ class StoreDomain
         if (! preg_match('/^(?=.{4,190}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/', $domain)) {
             return __('اكتب النطاق كاملًا مثل pos.mystore.com، بلا http ولا مسار.');
         }
-        $reserved = strtolower((string) config('platform.reserved_suffix'));
-        if (self::isMainHost($domain) || ($reserved && ($domain === $reserved || str_ends_with($domain, '.'.$reserved)))) {
+        $reserved = array_filter(array_map('trim', explode(',', strtolower((string) config('platform.reserved_suffix')))));
+        if (self::isMainHost($domain) || collect($reserved)->contains(fn ($r) => $domain === $r || str_ends_with($domain, '.'.$r))) {
             return __('هذا النطاق تابع للمنصة، فاختر نطاقًا تملكه.');
         }
 
@@ -223,14 +224,15 @@ class StoreDomain
 
     /**
      * جذر روابط غرض (https://shop.mystore.com) أو null إن لم يُفعَّل له نطاق.
-     * المتجر والمنيو بلا نطاق خاص يأخذان النطاق الأساسي إن وُجد.
+     * المتجر والمنيو بلا نطاق خاص يأخذان النطاق الأساسي إن وُجد، وإلا نطاق المنصة لغرضهما (store.lfeen.com وmenu.lfeen.com)،
+     * والأساسي نطاق اللوحة (pos.lfeen.com) — TAS-2915.
      */
     public static function rootFor(?Establishment $est = null, string $purpose = 'main'): ?string
     {
         $est ??= self::$context ?? self::$current ?? auth()->user()?->establishment;
         $d = $est?->verifiedDomain($purpose) ?? ($purpose !== 'main' ? $est?->verifiedDomain('main') : null);
 
-        return $d ? 'https://'.$d->domain : null;
+        return $d ? 'https://'.$d->domain : Brand::root($purpose === 'main' ? 'pos' : $purpose);
     }
 
     /**
@@ -259,8 +261,14 @@ class StoreDomain
             return route($name, $parameters, false);
         }
         $root = self::targetRoot($name, $est);
+        if (! $root) {
+            return route($name, $parameters);
+        }
+        // على نطاق المنصة للمتجر أو المنيو يُختصر الرابط: store.lfeen.com/{slug} وmenu.lfeen.com/{token}
+        $purpose = self::purposeOf($name);
+        $path = route($name, $parameters, false);
 
-        return $root ? $root.route($name, $parameters, false) : route($name, $parameters);
+        return $root.($purpose !== 'main' && $root === Brand::root($purpose) ? Brand::shortPath($purpose, $path) : $path);
     }
 
     /** رابط موقّع (رمز QR للانضمام والحجز): التوقيع يشمل النطاق، فيُبنى بجذر نطاقه */

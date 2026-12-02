@@ -141,7 +141,7 @@
                                 @if ($ownDelivery)<label class="ff co-option co-carrier flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm"><input type="radio" name="carrier_id" value="" class="sr-only" @checked(! $last?->shipping_carrier_id)><span class="co-radio" aria-hidden="true"></span><span class="co-carrier-logo grid h-11 w-14 shrink-0 place-items-center rounded-lg bg-slate-100 dark:bg-slate-800">{!! $ic($I['truck'], 'h-6 w-6') !!}</span><span class="min-w-0 flex-1"><b class="block" data-carrier-name>{{ __('مندوب المتجر') }}</b><span class="text-xs text-slate-500">{{ __('توصيل مباشر من :store', ['store' => $store->title()]) }}</span></span><span class="co-price text-end text-sm font-semibold tabular-nums" data-fee="">{{ $zones->isNotEmpty() ? $deliveryFrom : ((float) $store->delivery_fee ? $f($store->delivery_fee).' '.$cur : __('مجاني')) }}</span></label>@endif
                                 @foreach ($carriers as $c)
                                     @if (\App\Shipping\Carriers::live($c))
-                                    {{-- شحن سبيل (TAS-2858): شركات الشحن الفعلية بأسعارها لمدينة العنوان المختار، يملؤها السكربت من حساب السلة --}}
+                                    {{-- شحن لفين (TAS-2858): شركات الشحن الفعلية بأسعارها لمدينة العنوان المختار، يملؤها السكربت من حساب السلة --}}
                                     <div class="co-live grid gap-2" data-live="{{ $c->id }}"><p class="rounded-xl border border-dashed border-slate-300 p-3 text-sm text-slate-500 dark:border-slate-700">{{ __('أضف عنوان التوصيل لعرض شركات الشحن وأسعارها.') }}</p></div>
                                     @continue
                                     @endif
@@ -368,7 +368,7 @@ const CO = (() => {
         $('preNote').classList.remove('hidden');
     }
     const carrier = () => fulfilment() === 'delivery' ? (document.querySelector('[name=carrier_id]:checked')?.value || '') : '';
-    // شحن سبيل: الشركة الفعلية المختارة (رقمها لدى طرود)
+    // شحن لفين: الشركة الفعلية المختارة (رقمها لدى طرود)
     const courier = () => carrier() ? (document.querySelector('[name=carrier_id]:checked')?.dataset.courier || '') : '';
     let courierPick = {{ Illuminate\Support\Js::from($last?->courier_id) }};
     function liveCarriers() {

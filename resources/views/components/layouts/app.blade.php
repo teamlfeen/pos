@@ -13,7 +13,7 @@
     {{-- مفتاح خرائط Google للمتصفح (نافذة الموقع في عناوين العملاء، resources/js/geo-picker.js) --}}
     @if ($mapsKey = \App\Support\GoogleMaps::key())<meta name="maps-key" content="{{ $mapsKey }}">@endif
     {{-- عنوان التبويب باسم العلامة التجارية للمنشأة (أو اسمها)، لا باسم المنصة --}}
-    @php $storeName = auth()->user()?->establishment?->displayBrand() ?? config('app.name'); @endphp
+    @php $storeName = auth()->user()?->establishment?->displayBrand() ?? \App\Support\Brand::name(); @endphp
     <title>{{ $storeName }}</title>
     {{-- تفضيلات المستخدم (TAS-2768، UserPrefs): الوضع، والقائمة المطوية وطريقة توسعها، وحجم الخط والكثافة، وتنسيق التاريخ والأرقام — قبل الرسم فلا يومض شيء --}}
     @php $prefsJs = \Illuminate\Support\Arr::only(\App\Support\UserPrefs::get(auth()->user()), ['theme', 'nav_collapsed', 'nav_expand', 'date_format', 'time_format', 'digits', 'bell_sound', 'pos_sounds']); @endphp
@@ -291,7 +291,7 @@
                 @if ($estLogo)
                     <img src="{{ $estLogo }}" alt="" class="logo-img {{ $estLogoMono ? 'logo-mono' : '' }} max-h-9 max-w-full object-contain">
                 @else
-                    <span class="truncate text-sm font-extrabold leading-tight">{{ $u->establishment?->shortBrand() ?? config('app.name') }}</span>
+                    <span class="truncate text-sm font-extrabold leading-tight">{{ $u->establishment?->shortBrand() ?? \App\Support\Brand::name() }}</span>
                 @endif
             </a>
             @php

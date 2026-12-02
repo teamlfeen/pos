@@ -61,7 +61,7 @@ class SmsSettingsController extends Controller
     {
         $data = $request->validate(['phone' => ['required', 'regex:/^05\d{8}$/']], ['phone.regex' => __('اكتب جوالًا سعوديًا بصيغة 05xxxxxxxx.')], ['phone' => __('الجوال')]);
         abort_if(Sms::driver() === 'log', 422, __('اضبط المزوّد أولًا.'));
-        $r = Sms::attempt($data['phone'], __('رسالة تجريبية من منصة سبيل — مزوّد الرسائل يعمل.'));
+        $r = Sms::attempt($data['phone'], __('رسالة تجريبية من منصة لفين — مزوّد الرسائل يعمل.'));
 
         return back()->with($r['ok'] ? 'status' : 'error', $r['ok'] ? __('أُرسلت الرسالة التجريبية إلى :phone.', ['phone' => $data['phone']]) : __('تعذّر الإرسال: :error', ['error' => (string) $r['error']]));
     }

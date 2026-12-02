@@ -14,7 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\View\View;
 
-/** شحن سبيل (TAS-2858): حساب طرود للمنصة (مفاتيح مشفّرة، وتجربة/إنتاج، وفحص الربط)، والمتاجر المفعّلة، وتكلفة شحناتها */
+/** شحن لفين (TAS-2858): حساب طرود للمنصة (مفاتيح مشفّرة، وتجربة/إنتاج، وفحص الربط)، والمتاجر المفعّلة، وتكلفة شحناتها */
 class ShippingSettingsController extends Controller
 {
     public function edit(): View
@@ -68,7 +68,7 @@ class ShippingSettingsController extends Controller
         return back()->with('status', $on ? __('صار ربط طرود بحسابات المتاجر متاحًا.') : __('أُوقف ربط طرود بحسابات المتاجر: لا يظهر للعملاء، والشحنات القائمة تكمل.'));
     }
 
-    /** إيقاف طرود (تكامل المتجر أو شحن سبيل) لمتجر بعينه، أو إعادته */
+    /** إيقاف طرود (تكامل المتجر أو شحن لفين) لمتجر بعينه، أو إعادته */
     public function toggle(ShippingCarrier $carrier): RedirectResponse
     {
         abort_unless(in_array($carrier->code, [PlatformTorod::CODE, 'torod'], true), 404);

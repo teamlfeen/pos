@@ -6,7 +6,7 @@
     <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ config('app.name') }} — {{ __('نظام نقاط البيع والمخزون للمتاجر') }}</title>
+    <title>{{ \App\Support\Brand::name() }} — {{ __('نظام نقاط البيع والمخزون للمتاجر') }}</title>
     <meta name="description" content="{{ __('نظام سحابي لنقاط البيع والمخزون والمحاسبة، متوافق مع الفوترة الإلكترونية لهيئة الزكاة والضريبة والجمارك.') }}">
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
@@ -45,8 +45,8 @@
 <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
     <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
         <a href="{{ $to('welcome') }}" class="flex items-center gap-2 font-bold">
-            <x-brand-mark class="grid size-9 place-items-center rounded-xl bg-brand-600 text-lg text-on-brand" />
-            <span class="max-sm:hidden">{{ config('app.name') }}</span>
+            <x-lfeen-logo class="h-7 w-auto text-slate-950 dark:text-white" />
+            <span class="sr-only">{{ \App\Support\Brand::name() }}</span>
         </a>
         <nav class="ms-6 hidden gap-5 text-sm text-slate-600 md:flex dark:text-slate-300">
             <a href="#features" class="hover:text-slate-900 dark:hover:text-white">{{ __('المزايا') }}</a>

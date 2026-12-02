@@ -141,7 +141,7 @@ class Establishment extends Model
         $locale ??= app()->getLocale();
         $name = $locale === 'ar' ? $this->name : ($this->name_en ?: $this->name);
 
-        return trim((string) $name) ?: (string) config('app.name');
+        return trim((string) $name) ?: (string) \App\Support\Brand::name();
     }
 
     /**

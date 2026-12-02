@@ -14,7 +14,7 @@
             <a class="hover:text-slate-900 hover:underline dark:hover:text-white" href="{{ route('data-request'.$sfx) }}">{{ __('طلب حذف البيانات') }}</a>
         </nav>
         <div class="flex flex-wrap justify-center gap-x-3 gap-y-1">
-            <span>© {{ now()->year }} {{ $co['name'] ?: config('app.name') }}</span>
+            <span>© {{ now()->year }} {{ $co['name'] ?: \App\Support\Brand::name() }}</span>
             @if ($co['cr'])<span>{{ __('السجل التجاري') }} <bdi dir="ltr">{{ $co['cr'] }}</bdi></span>@endif
             @if ($co['vat'])<span>{{ __('الرقم الضريبي') }} <bdi dir="ltr">{{ $co['vat'] }}</bdi></span>@endif
             @if ($co['address'])<span>{{ $co['address'] }}</span>@endif
