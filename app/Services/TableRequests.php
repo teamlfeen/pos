@@ -56,7 +56,7 @@ class TableRequests
         $est = $branch->establishment;
         $out = SoldOutItem::ids($branch->id);
         $incl = (bool) $est->prices_include_vat;
-        $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en', 'modifierGroups')
+        $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en,gallery,option_images', 'modifierGroups', 'brand:id,name')
             ->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get();
         $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'public_id', 'name', 'name_en', 'image_path'])->keyBy('id');
         // الأسماء بلغة القائمة: الإنجليزي إن كُتب، وإلا العربي
@@ -76,6 +76,13 @@ class TableRequests
                 'id' => $p->id, 'name' => $p->parent_id ? trim(($p->parent ? $tr($p->parent) : '').' — '.$p->variantLabel(), ' —') : $tr($p),
                 'desc' => ($d = $tr($p, 'description')) ? mb_substr($d, 0, 240) : null, 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'price' => $price, 'out' => in_array($p->id, $out, true),
                 'tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $p->menu_tags ?? [])), 'cal' => $p->calories,
+                // البقالة (TAS-2970): ما كُتب فقط، فتبقى صفحة المطعم خفيفة
+                ...array_filter([
+                    'gallery' => count($g = $p->galleryUrls()) > 1 ? $g : null, 'video' => $p->videoInfo(), 'size' => $p->sizeLabel(),
+                    'allergens' => array_column($p->allergenList(), 'code') ?: null, 'nutrition' => $p->nutritionRows() ?: null,
+                    'specs' => Product::localizedSpecs($p->specs) ?: null, 'brand' => $p->brand?->name,
+                ]),
+                'q' => $p->orderRules(),
                 'mods' => $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
                     'id' => $g->id, 'name' => $tr($g), 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null,
                     'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $tr($o), 'price' => (float) $o->price > 0 ? $gross((float) $o->price, $vat) : 0.0, 'def' => (bool) $o->is_default])->values()->all(),
@@ -157,7 +164,8 @@ class TableRequests
                 throw ValidationException::withMessages(['items' => __('«:name» نفد اليوم. احذفه من السلة.', ['name' => $p->name])]);
             }
             $mods = Modifiers::resolve($p, (array) ($l['modifiers'] ?? []));
-            $qty = (int) $l['quantity'];
+            $qty = round((float) $l['quantity'], 3);
+            $p->assertOrderQuantity($qty); // خطوة الكمية وحدّاها (TAS-2970): الحبة بالعدد الصحيح، والموزون بخطوته
             $unit = Pricing::line($qty, $p->salePrice(null, $branch->id) + Modifiers::extra($mods), 0, (float) Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat)['line_total'];
             $total += $unit;
             $items[] = array_filter([

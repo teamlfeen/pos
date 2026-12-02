@@ -167,7 +167,7 @@ class TableMenuController extends Controller
         $data = $request->validate([
             'items' => ['required', 'array', 'min:1', 'max:40'],
             'items.*.product_id' => ['required', 'integer'],
-            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:50'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:500'], // الموزون بالكيلو بكسوره، والحدود لكل صنف في lines (TAS-2970)
             'items.*.modifiers' => ['nullable', 'array', 'max:20'],
             'items.*.modifiers.*' => ['integer'],
             'items.*.note' => ['nullable', 'string', 'max:120'],

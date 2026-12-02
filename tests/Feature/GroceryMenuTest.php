@@ -147,4 +147,24 @@ class GroceryMenuTest extends TestCase
             }
         }
     }
+
+    public function test_menu_items_carry_grocery_details_only_when_written(): void
+    {
+        $branch = \App\Models\Branch::where('establishment_id', $this->owner->establishment_id)->firstOrFail();
+        $this->product->forceFill(['allergens' => ['sesame', 'gluten'], 'net_amount' => 1, 'net_unit' => 'l', 'nutrition' => ['energy' => 44],
+            'video_path' => 'product-videos/1/'.$this->product->id.'-abcdefghijklmnop.mp4', 'video_seconds' => 20, 'is_weighed' => false, 'order_max' => 24])->save();
+
+        $items = collect(app(\App\Services\TableRequests::class)->menu($branch))->pluck('items')->flatten(1)->keyBy('id');
+        $item = $items[$this->product->id];
+        $this->assertSame(['gluten', 'sesame'], $item['allergens']);
+        $this->assertSame('1 '.__('لتر'), $item['size']);
+        $this->assertSame(20, $item['video']['seconds']);
+        $this->assertSame(24.0, $item['q']['max']);
+        $this->assertSame('energy', $item['nutrition'][0]['code']);
+
+        // صنف بلا بيانات بقالة لا يحمل مفاتيحها
+        $plain = $items->first(fn ($i) => $i['id'] !== $this->product->id);
+        $this->assertArrayNotHasKey('allergens', $plain);
+        $this->assertArrayNotHasKey('video', $plain);
+    }
 }
