@@ -142,6 +142,48 @@
             @endfragment
         </table>
         @fragment('pager')<div id="listPager" class="px-5 py-3 empty:hidden">{{ $products->links() }}</div>@endfragment
+        {{-- مكتبة المنتجات (TAS-2978): نتائجها عند البحث، وبطاقة تفعيل مكتبة النشاط بلا بحث --}}
+        @fragment('library')
+        <div id="listExtra" class="empty:hidden">@if ($libraryHits->isNotEmpty())
+            <section class="border-t border-slate-200 px-5 py-4 dark:border-slate-800" data-library-hits>
+                <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <h2 class="font-bold">{{ __('من مكتبة المنتجات') }}</h2>
+                    <p class="text-xs text-slate-500">{{ __('ليست في أصنافك بعد. أضفها بالسعر المقترح أو بسعرك، وعدّلها لاحقًا كأي صنف.') }}</p>
+                </div>
+                <div class="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+                    @foreach ($libraryHits as $item)
+                        <form method="POST" action="{{ route('products.library.adopt', $item) }}" class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-library-item>
+                            @csrf
+                            @if ($item->imageUrl())<img src="{{ $item->imageUrl() }}" alt="" loading="lazy" class="size-12 shrink-0 rounded-lg bg-white object-contain">@else<span class="grid size-12 shrink-0 place-items-center rounded-lg border border-dashed border-slate-300 font-bold text-slate-400 dark:border-slate-600" aria-hidden="true">{{ mb_substr($item->label(), 0, 1) }}</span>@endif
+                            <div class="min-w-0 flex-1">
+                                <div class="truncate font-medium">{{ $item->label() }}</div>
+                                <div class="truncate text-xs text-slate-500">{{ collect([$item->sizeLabel(), $item->categoryLabel()])->filter()->join(' · ') }}@if ($item->barcode) · <bdi dir="ltr">{{ $item->barcode }}</bdi>@endif</div>
+                            </div>
+                            <label class="w-24 shrink-0"><span class="sr-only">{{ __('سعر البيع') }}</span><input name="price" type="number" step="0.01" min="0" required value="{{ app(\App\Services\ProductLibrary::class)->priceFor(auth()->user()->establishment, $item) }}" class="input !py-1.5 text-sm tabular-nums" dir="ltr" title="{{ __('السعر المقترح من السوق — عدّله قبل الإضافة إن شئت') }}"></label>
+                            <button class="btn btn-primary shrink-0 !px-3 !py-1.5 text-sm">{{ __('إضافة') }}</button>
+                        </form>
+                    @endforeach
+                </div>
+            </section>
+        @elseif ($search === '' && $libraries->isNotEmpty() && ($libraries->contains('enabled', true) || $libraries->contains('suggested', true)))
+            <section class="flex flex-wrap items-center gap-3 border-t border-slate-200 px-5 py-4 dark:border-slate-800" data-library-card>
+                <svg class="size-6 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19.5V5a2 2 0 012-2h3v18H6a2 2 0 01-2-1.5zM9 3h4v18H9zM14.5 4.2l3.8-1 3.6 16.6-3.8 1z"/></svg>
+                <div class="min-w-0 flex-1 basis-60">
+                    <h2 class="font-bold">{{ __('مكتبة المنتجات الجاهزة') }}</h2>
+                    <p class="text-sm text-slate-500">{{ __('أصناف جاهزة بأسمائها وتصنيفاتها وأحجامها وأسعار مقترحة من السوق. فعّل مكتبة نشاطك، ثم ابحث عن أي منتج هنا أو في نقطة البيع ليُضاف إلى أصنافك فورًا.') }}</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    @foreach ($libraries->filter(fn ($l) => $l->enabled || $l->suggested) as $lib)
+                        <form method="POST" action="{{ route('products.library.toggle', $lib) }}" class="flex items-center gap-2 rounded-full border border-slate-200 py-1 pe-1 ps-3 text-sm dark:border-slate-700">
+                            @csrf <input type="hidden" name="on" value="{{ $lib->enabled ? 0 : 1 }}">
+                            <span>{{ $lib->label() }} <span class="text-xs text-slate-500">({{ trans_choice('{1} صنف واحد|{2} صنفان|[3,10] :count أصناف|[11,*] :count صنفًا', $lib->items_count, ['count' => $lib->items_count]) }})</span></span>
+                            <button @class(['btn !rounded-full !px-3 !py-1 text-xs', 'btn-primary' => ! $lib->enabled, 'btn-ghost' => $lib->enabled])>{{ $lib->enabled ? __('مفعّلة · إيقاف') : __('تفعيل') }}</button>
+                        </form>
+                    @endforeach
+                </div>
+            </section>
+        @endif</div>
+        @endfragment
     </div>
 
     <x-form-dialog id="dlg-product" :label="__('صنف')" :action="route('products.store')" :hint="__('الاسم والرمز والوحدة والسعر تكفي للبيع — الباقي اختياري.')" wide tabs>

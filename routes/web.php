@@ -67,6 +67,7 @@ use App\Http\Controllers\PriceListController;
 use App\Http\Controllers\PrintTemplateController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductLibraryController;
 use App\Http\Controllers\ProductOrderFormController;
 use App\Http\Controllers\ProductReviewController;
 use App\Http\Controllers\ProductVariantController;
@@ -242,6 +243,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/maps', [Admin\MapsSettingsController::class, 'edit'])->name('maps.edit');
         Route::put('/maps', [Admin\MapsSettingsController::class, 'update'])->name('maps.update');
         Route::post('/maps/locate', [Admin\MapsSettingsController::class, 'locate'])->middleware('throttle:5,1')->name('maps.locate');
+        Route::get('/libraries', [Admin\ProductLibraryController::class, 'index'])->name('libraries.index');
+        Route::post('/libraries', [Admin\ProductLibraryController::class, 'store'])->name('libraries.store');
+        Route::get('/libraries/{library}', [Admin\ProductLibraryController::class, 'show'])->name('libraries.show');
+        Route::put('/libraries/{library}', [Admin\ProductLibraryController::class, 'update'])->name('libraries.update');
+        Route::post('/libraries/{library}/import', [Admin\ProductLibraryController::class, 'import'])->middleware('throttle:10,1')->name('libraries.import');
+        Route::post('/libraries/{library}/items', [Admin\ProductLibraryController::class, 'storeItem'])->name('libraries.items.store');
+        Route::put('/libraries/{library}/items/{item}', [Admin\ProductLibraryController::class, 'updateItem'])->name('libraries.items.update');
+        Route::delete('/libraries/{library}/items/{item}', [Admin\ProductLibraryController::class, 'destroyItem'])->name('libraries.items.destroy');
         Route::get('/data-requests', [Admin\DataRequestController::class, 'index'])->name('data-requests.index');
         Route::put('/data-requests/{dataRequest}', [Admin\DataRequestController::class, 'update'])->name('data-requests.update');
     });
@@ -311,6 +320,8 @@ Route::get('/media/products/{file}', [ProductController::class, 'image'])->where
 Route::get('/media/categories/{file}', [ProductController::class, 'categoryImage'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('categories.image');
 Route::get('/media/products/t/{file}', [ProductController::class, 'thumb'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.thumb');
 // فيديو الصنف (TAS-2970): عام، والاسم فيه رمز عشوائي، ويدعم الطلب الجزئي (Range)
+// صور أصناف مكتبة المنتجات (TAS-2978)
+Route::get('/media/library/{file}', [ProductLibraryController::class, 'image'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('library.image');
 Route::get('/media/products/v/{file}', [ProductController::class, 'video'])->where('file', '[0-9]+-[a-z0-9]{16}\.(mp4|webm)')->middleware('throttle:120,1')->name('products.video');
 
 // قائمة الطاولة العامة من رمز QR (بلا دخول): العرض، والطلب (ينتظر تأكيد الكاشير أو النادل)، واستدعاء النادل وطلب الحساب
@@ -508,6 +519,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/products', [ProductController::class, 'index'])->name('products');
     Route::get('/products/stock-options', [ProductController::class, 'stockOptions'])->name('products.stock-options');
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
+    Route::get('/library/search', [ProductLibraryController::class, 'search'])->middleware('throttle:120,1')->name('products.library.search');
+    Route::post('/library/items/{item}', [ProductLibraryController::class, 'adopt'])->middleware('throttle:60,1')->name('products.library.adopt');
+    Route::post('/library/{library}/toggle', [ProductLibraryController::class, 'toggle'])->name('products.library.toggle');
     Route::post('/products/quick', [ProductController::class, 'quick'])->middleware('throttle:30,1')->name('products.quick');
     Route::get('/products/{product}', [ProductController::class, 'show'])->wherePublicId('product')->name('products.show');
     Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
@@ -613,6 +627,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/pos/signups', [PosController::class, 'signups'])->name('pos.signups');
     Route::get('/pos/goal', [PosController::class, 'goal'])->name('pos.goal');
     Route::get('/pos/availability/{product:id}', [PosController::class, 'availability'])->name('pos.availability');
+    Route::post('/pos/{register}/library/{item}', [PosController::class, 'libraryProduct'])->middleware('throttle:60,1')->name('pos.library');
     Route::post('/pos/{register}/products', [PosController::class, 'quickProduct'])->middleware('throttle:30,1')->name('pos.products.quick');
     Route::get('/pos/ping', [PosController::class, 'ping'])->name('pos.ping');
     Route::get('/pos/parties/{party:id}/addresses', [PosController::class, 'addresses'])->name('pos.addresses');

@@ -568,6 +568,34 @@ const productFinder = (() => {
     const money = (v) => (+v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     let dlg, cfg, rows = [], hi = 0, added = new Map();
     const $ = (s) => dlg.querySelector(s);
+    // مكتبة المنتجات (TAS-2978): نتائجها بعد أصناف المتجر، والاختيار ينشئ الصنف في الحساب بسعره المقترح
+    const LIB = document.querySelector('meta[name=product-library]')?.content, libCache = {};
+    let libTimer;
+    const libHits = (q) => {
+        const k = norm(q);
+        if (!LIB || !cfg.add || k.length < 2) return [];
+        if (k in libCache) return libCache[k];
+        clearTimeout(libTimer);
+        libTimer = setTimeout(async () => {
+            try {
+                const r = await fetch(LIB + '?q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                libCache[k] = r.ok ? ((await r.json()).items || []).map((x) => ({ ...x, lib: true })) : [];
+            } catch { libCache[k] = []; }
+            if (dlg?.open && norm($('[data-pf-q]').value) === k) list();
+        }, 250);
+        return [];
+    };
+    const adopt = async (x) => {
+        try {
+            const r = await fetch(LIB.replace(/search$/, 'items/' + x.id), { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '' } });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) return window.toast?.(Object.values(d.errors || {})[0]?.[0] || d.message || __('لم يُحفظ — حاول مرة أخرى.'), 'error');
+            Object.keys(libCache).forEach((k) => delete libCache[k]);
+            const all = cfg.items(), p = all.find((y) => y.id === d.product.id) || (all.push(d.product), cfg.onCreate?.(d.product), d.product);
+            window.toast?.(__f('أُضيف «:x» إلى أصنافك بسعر :p. عدّل السعر من صفحة الأصناف متى شئت.', { x: p.name, p: money(p.price) }), 'success');
+            choose(p);
+        } catch { window.toast?.(__('لا يوجد اتصال بالخادم — الإضافة تحتاج إلى اتصال بالإنترنت.'), 'error'); }
+    };
     const hay = (p) => p._hay ??= norm([p.name, p.sku, p.barcode, ...(p.codes || []), ...(p.units || []).map((u) => u.code || u.barcode)].filter(Boolean).join(' '));
     const defMeta = (p) => [p.sku && '#' + p.sku, p.unit, p.price != null && cfg.price !== false ? money(p.price) + ' ⃁' : null, p.stock != null ? __f('المتوفر :qty', { qty: +p.stock }) : null].filter(Boolean).join(' · ');
 
@@ -632,9 +660,18 @@ const productFinder = (() => {
     const list = () => {
         const words = norm($('[data-pf-q]').value).split(' ').filter(Boolean), items = cfg.items();
         rows = (words.length ? items.filter((p) => words.every((w) => hay(p).includes(w))) : items).slice(0, 100);
+        if (words.length) rows = [...rows, ...libHits($('[data-pf-q]').value.trim()).filter((x) => !items.some((p) => p.name === x.name))];
         $('[data-pf-count]').textContent = words.length ? __f(':found نتيجة من :total', { found: rows.length >= 100 ? '+100' : rows.length, total: items.length }) : __f(':count صنف', { count: items.length });
         const q = esc($('[data-pf-q]').value);
         $('[data-pf-list]').innerHTML = rows.length ? rows.map((p, i) => {
+            if (p.lib) {
+                return `${rows[i - 1]?.lib ? '' : `<li class="${i ? 'mt-1 border-t pt-2' : 'pt-1'} border-slate-200 px-3 pb-1 text-[11px] font-bold text-slate-500 dark:border-slate-700" data-pf-lib-head>${__('من مكتبة المنتجات — يُضاف إلى أصنافك عند اختياره')}</li>`}
+                <li role="option" data-i="${i}" class="pk-row" data-pf-lib>
+                    <span class="grid size-9 shrink-0 place-items-center rounded-lg border border-dashed border-slate-300 text-sm font-bold dark:border-slate-600">${esc(p.name.slice(0, 1))}</span>
+                    <span class="min-w-0 flex-1"><span class="block truncate font-medium">${esc(p.name)} <span class="badge">${__('المكتبة')}</span></span><span class="block truncate text-xs text-slate-500" dir="auto">${esc([p.size, p.category, p.barcode, __('سعر مقترح') + ' ' + money(p.price)].filter(Boolean).join(' · '))}</span></span>
+                    <span class="shrink-0 text-lg text-slate-300 dark:text-slate-600">＋</span>
+                </li>`;
+            }
             const n = added.get(p.id), meta = (cfg.meta || defMeta)(p);
             return `<li role="option" data-i="${i}" class="pk-row${n ? ' pk-cur' : ''}">
                 <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-sm font-bold dark:bg-slate-800">${esc(p.name.slice(0, 1))}</span>
@@ -658,6 +695,7 @@ const productFinder = (() => {
         $('[data-pf-done-note]').textContent = n ? __f(n === 1 ? 'أضفت :n سطر — تابع أو اضغط «تم».' : 'أضفت :n أسطر — تابع أو اضغط «تم».', { n }) : __('اضغط على الصنف لإضافته — تبقى النافذة مفتوحة لإضافة صنف آخر.');
     };
     const choose = (p) => {
+        if (p.lib) return adopt(p);
         cfg.onPick(p); added.set(p.id, (added.get(p.id) || 0) + 1); doneNote();
         const q = $('[data-pf-q]'); q.select(); list(); q.focus();
     };
@@ -978,7 +1016,7 @@ const liveList = () => {
                 const t = document.createElement('template');
                 // الصفوف داخل <table> حتى لا يُسقط المحلّل <tbody> الآتي بعد <div>
                 t.innerHTML = html.replace(/<tbody[\s\S]*<\/tbody>/, '<table>$&</table>');
-                ['listChips', 'listRows', 'listPager'].forEach((id) => { const n = t.content.getElementById(id); n && document.getElementById(id)?.replaceWith(n); });
+                ['listChips', 'listRows', 'listPager', 'listExtra'].forEach((id) => { const n = t.content.getElementById(id); n && document.getElementById(id)?.replaceWith(n); });
                 history.replaceState(history.state, '', to);
                 const ex = document.getElementById('listExport');
                 if (ex) { const u = new URL(to, location.href); u.searchParams.delete('page'); u.searchParams.set('export', 'xlsx'); ex.href = u.pathname + u.search; }

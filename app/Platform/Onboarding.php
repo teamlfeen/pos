@@ -23,7 +23,7 @@ class Onboarding
         'activity' => ['نوع النشاط', 'اخترته عند التسجيل، وجهّزنا لك حسبه التصنيفات والصندوق والإضافات المناسبة.', 'bag'],
         'identity' => ['الشعار والهوية', 'شعارك واسمك التجاري ورقمك الضريبي تظهر في الفواتير والمتجر والمنيو.', 'star'],
         'branch' => ['الفرع والصندوق', 'اسم فرعك وعنوانه وموقعه على الخريطة، والصندوق الذي تبيع منه.', 'M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5'],
-        'products' => ['أول المنتجات', 'أضف أول أصنافك بسرعة هنا، أو استوردها من ملف، أو دع مساعدك الذكي يضيفها.', 'box'],
+        'products' => ['أول المنتجات', 'فعّل مكتبة المنتجات الجاهزة لنشاطك، أو أضف أول أصنافك بسرعة هنا، أو استوردها من ملف، أو دع مساعدك الذكي يضيفها.', 'box'],
         'payments' => ['طرق الدفع', 'جهاز الشبكة والتحويل البنكي وتابي وتمارا، إضافة إلى النقد الجاهز.', 'wallet'],
         'channel' => ['المتجر أو المنيو', 'افتح متجرك الإلكتروني أو صمّم منيو المطعم ليطلب عملاؤك عبر الإنترنت.', 'cart'],
         'sale' => ['أول عملية بيع', 'جرّب نقطة البيع وأصدر أول فاتورة.', 'receipt'],
@@ -111,7 +111,7 @@ class Onboarding
             'activity' => Activity::where('establishment_id', $est->id)->where('is_active', true)->exists(),
             'identity' => filled($est->settings['invoice']['logo'] ?? null),
             'branch' => ($b = $this->mainBranch()) !== null && (filled($b->address['city'] ?? null) || filled($b->map_url)),
-            'products' => Product::where('establishment_id', $est->id)->exists(),
+            'products' => Product::where('establishment_id', $est->id)->exists() || ! empty(data_get($est->settings, 'product_libraries')),
             'payments' => FinancialAccount::where('establishment_id', $est->id)->where('is_active', true)->whereIn('type', ['bank', 'wallet', 'network', 'bnpl'])->exists()
                 || PaymentTerminal::whereIn('branch_id', Branch::where('establishment_id', $est->id)->select('id'))->exists(),
             'channel' => OnlineStore::where('establishment_id', $est->id)->exists()

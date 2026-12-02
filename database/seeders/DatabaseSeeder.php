@@ -298,6 +298,10 @@ class DatabaseSeeder extends Seeder
         Party::where('establishment_id', $est->id)->where('is_customer', true)->orderBy('id')->limit(4)->get()
             ->each(fn ($c, $i) => $c->update(['custom_fields' => [$source->id => $source->options[$i % 5]]]));
 
+        // مكتبات المنتجات الجاهزة (TAS-2978)، ومكتبة البقالة مفعّلة للمتجر التجريبي
+        $this->call(ProductLibrarySeeder::class);
+        app(\App\Services\ProductLibrary::class)->enable($est->refresh(), \App\Models\ProductLibrary::where('key', 'grocery')->firstOrFail());
+
         // القيود التلقائية + المخزون الافتتاحي (أرصدة أُضيفت بدون حركات)
         app(Ledger::class)->rebuild($est->id);
         if (! $this->brief()) {

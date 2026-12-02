@@ -17,7 +17,10 @@ use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OrderDeliverable;
 use App\Models\OrderUpload;
+use App\Models\Establishment;
 use App\Models\Product;
+use App\Models\ProductLibraryItem;
+use App\Services\ProductLibrary;
 use App\Models\StoreBanner;
 use App\Models\StorePage;
 use App\Models\VehicleLead;
@@ -117,6 +120,10 @@ class Tools
                 ['store' => $store, 'page' => $id('رقم الصفحة للتعديل (يُترك للجديدة)'), 'title' => ['type' => 'string'], 'title_en' => ['type' => 'string'],
                     'blocks' => ['type' => 'array', 'items' => ['type' => 'object']], 'show_in' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => array_keys(StorePageBlocks::SHOW_IN)]],
                     'is_active' => ['type' => 'boolean'], 'hide_chrome' => ['type' => 'boolean', 'description' => 'صفحة هبوط بلا رأس المتجر وتذييله']], ['title', 'blocks']],
+            'library_search' => ['products.read', true, 'البحث في مكتبة المنتجات الجاهزة المفعّلة للمنشأة (أصناف بأسمائها وتصنيفاتها وأحجامها وأسعار مقترحة من السوق، ليست في أصناف التاجر بعد). بالاسم أو الباركود كاملًا. وبلا مكتبة مفعّلة تعيد المكتبات المتاحة ليفعّلها التاجر من صفحة الأصناف.',
+                ['search' => ['type' => 'string']], ['search']],
+            'library_add' => ['products.write', false, 'يضيف صنفًا من مكتبة المنتجات إلى أصناف التاجر بسعره المقترح أو بالسعر المعطى (بطريقة تسعير المنشأة)، مع تصنيفه (إن وُجد عند التاجر) وحجمه، والباركود والصورة حين يُنشر فورًا. يمر بموافقة التاجر مثل save_product.',
+                ['item' => $id('معرّف صنف المكتبة من library_search'), 'price' => ['type' => 'number', 'minimum' => 0]], ['item']],
             'save_category' => ['products.write', false, 'ينشئ تصنيفًا أو يعدّل اسمه وأبه.', ['category' => $id('للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'parent' => $id('التصنيف الأب')], ['name']],
             'save_product' => [['products.write', 'orders.fulfil'], false, 'ينشئ منتجًا (مخزني أو خدمة، أو رقمي مع digital_kind) أو يعدّل اسمه ووصفه وسعره وتصنيفه وحالته. الأسعار بالريال شاملة حسب إعداد المنشأة. ربط «تنفيذ الطلبات» وحده ينشئ المنتجات الرقمية ويعدّلها فقط.',
                 ['product' => $id('للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'description' => ['type' => 'string'], 'description_en' => ['type' => 'string'],
@@ -688,6 +695,47 @@ class Tools
         $change = Changes::record($this->grant, 'save_product', ($p ? __('تعديل منتج') : __('منتج جديد')).' «'.($after['name'] ?? $p->name).'»', 'product', $p?->id, $before, $after);
 
         return $this->changeResult($change) + ['product_id' => $change->target_id ? Product::withTemplates()->find($change->target_id)?->public_id : null];
+    }
+
+    /** مكتبة المنتجات الجاهزة (TAS-2978) */
+    private function librarySearch(array $a): array
+    {
+        $est = Establishment::findOrFail($this->grant->establishment_id);
+        $lib = app(ProductLibrary::class);
+        if (! $lib->enabledIds($est)) {
+            return ['enabled' => false, 'note' => __('لا توجد مكتبة منتجات مفعّلة. يفعّلها التاجر من صفحة الأصناف أو من «ابدأ هنا».'),
+                'libraries' => $lib->available($est)->map(fn ($l) => ['name' => $l->label(), 'items' => $l->items_count, 'for_this_business' => $l->suggested])->values()->all()];
+        }
+
+        return ['enabled' => true, 'items' => $lib->search($est, (string) ($a['search'] ?? ''), 20)->map(fn ($i) => ['item' => $i->id, 'name' => $i->name, 'name_en' => $i->name_en,
+            'barcode' => $i->barcode, 'category' => $i->category, 'size' => $i->sizeLabel(), 'suggested_price' => $lib->priceFor($est, $i)])->values()->all()];
+    }
+
+    private function libraryAdd(array $a): array
+    {
+        $est = Establishment::findOrFail($this->grant->establishment_id);
+        $lib = app(ProductLibrary::class);
+        $item = ProductLibraryItem::query()->whereIn('product_library_id', $lib->enabledIds($est))->find((int) ($a['item'] ?? 0))
+            ?? throw new RuntimeException(__('صنف المكتبة غير موجود أو مكتبته غير مفعّلة. ابحث أولًا بـ library_search.'));
+        if ($lib->search($est, $item->barcode ?: $item->name, 20)->doesntContain('id', $item->id)) {
+            throw new RuntimeException(__('«:name» موجود في أصناف التاجر من قبل.', ['name' => $item->name]));
+        }
+        $after = ['establishment_id' => $est->id, 'name' => $item->name, 'name_en' => $item->name_en, 'price' => isset($a['price']) ? round((float) $a['price'], 2) : $lib->priceFor($est, $item),
+            'category_id' => $item->category ? Category::where('establishment_id', $est->id)->where('name', $item->category)->value('id') : null,
+            'net_amount' => $item->net_amount, 'net_unit' => $item->net_amount ? $item->net_unit : null, 'type' => 'stock', 'unit' => $item->unit ?: 'pcs', 'cost' => 0,
+            'is_active' => true, 'is_sellable' => true, 'is_purchasable' => true, 'sku' => $this->nextSku()];
+        $change = Changes::record($this->grant, 'save_product', __('منتج جديد من المكتبة').' «'.$item->name.'»', 'product', null, null, $after);
+        if ($change->status === 'applied' && ($product = Product::find($change->target_id))) {
+            if ($item->barcode && ! DB::table('product_barcodes')->where('establishment_id', $est->id)->where('barcode', $item->barcode)->exists()) {
+                $product->barcodes()->create(['establishment_id' => $est->id, 'barcode' => $item->barcode, 'quantity' => 1]);
+            }
+            if ($item->image_path) {
+                ProductImage::copyFrom($product, $item->image_path);
+            }
+            ProductLibraryItem::query()->whereKey($item->id)->increment('adopted');
+        }
+
+        return $this->changeResult($change) + ['product_id' => $change->target_id ? Product::find($change->target_id)?->public_id : null];
     }
 
     private function reorderCategories(array $a): array

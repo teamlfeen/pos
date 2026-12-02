@@ -142,6 +142,25 @@
                                 </ul>
                             </div>
                         @endif
+                        @if ($libraries->isNotEmpty())
+                            {{-- مكتبة المنتجات الجاهزة (TAS-2978): لا تُنسخ، وكل منتج يبحث عنه التاجر يُضاف بسعره المقترح --}}
+                            <div class="mb-4 rounded-xl border border-slate-200 p-4 dark:border-slate-700" data-library-step>
+                                <div class="text-sm font-semibold">{{ __('ابدأ بمكتبة منتجات جاهزة') }}</div>
+                                <p class="mt-1 text-xs text-slate-500">{{ __('لا تُنسخ المنتجات إلى حسابك. ابحث عن أي منتج في نقطة البيع أو صفحة الأصناف، أو امسح باركوده، فيُضاف إلى أصنافك بسعره المقترح من السوق، وتعدّل السعر متى شئت.') }}</p>
+                                <div class="mt-3 space-y-2">
+                                    @foreach ($libraries as $lib)
+                                        <form method="POST" action="{{ route('products.library.toggle', $lib) }}" class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
+                                            @csrf <input type="hidden" name="on" value="{{ $lib->enabled ? 0 : 1 }}">
+                                            <div class="min-w-0 flex-1 basis-48">
+                                                <div class="text-sm font-medium">{{ $lib->label() }} @if ($lib->suggested)<span class="badge">{{ __('لنشاطك') }}</span>@endif</div>
+                                                <div class="text-xs text-slate-500">{{ trans_choice('{1} صنف واحد|{2} صنفان|[3,10] :count أصناف|[11,*] :count صنفًا', $lib->items_count, ['count' => $lib->items_count]) }}@if ($lib->description && app()->getLocale() !== 'en') · {{ $lib->description }}@endif</div>
+                                            </div>
+                                            <button @class(['btn !py-1.5 text-sm', 'btn-primary' => ! $lib->enabled, 'btn-ghost' => $lib->enabled])>{{ $lib->enabled ? __('مفعّلة · إيقاف') : __('تفعيل المكتبة') }}</button>
+                                        </form>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
                         <form method="POST" action="{{ route('onboarding.products') }}" class="space-y-2" data-step-form data-quick-products>
                             @csrf
                             <div class="hidden grid-cols-12 gap-2 text-xs font-medium text-slate-500 sm:grid">

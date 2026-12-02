@@ -23,6 +23,7 @@ use App\Models\Party;
 use App\Models\PartyAddress;
 use App\Models\PosVoid;
 use App\Models\Product;
+use App\Models\ProductLibraryItem;
 use App\Models\Promotion;
 use App\Models\Quotation;
 use App\Models\RestaurantOrder;
@@ -47,6 +48,7 @@ use App\Services\Reservations;
 use App\Services\RestaurantOrders;
 use App\Services\SaleService;
 use App\Services\StockService;
+use App\Services\ProductLibrary;
 use App\Services\Tax;
 use App\Services\TouristSales;
 use App\Support\Barcode;
@@ -144,6 +146,8 @@ class PosController extends Controller
         $partyTiers = $tiers ? collect(Loyalty::yearSpend($user->establishment_id))->map(fn ($spend) => Loyalty::tierOf($tiers, $spend))->filter()->all() : [];
 
         return view('pos', [
+            // مكتبة المنتجات المفعّلة (TAS-2978): نتائجها تظهر بعد أصناف المتجر
+            'libraryOn' => $register && $user->can('stock') && app(ProductLibrary::class)->enabledIds($user->establishment) !== [],
             'partyTiers' => $partyTiers,
             'registers' => $registers,
             'register' => $register,
@@ -575,17 +579,34 @@ class PosController extends Controller
         if ($qty > 0 && $product->isStocked()) {
             DB::transaction(fn () => $stock->move((int) $register->location_id, $product, $qty, 'manual_fill', null, $user, (float) $product->cost));
         }
-        $product->load('barcodes');
-        $est = $user->establishment;
+        return response()->json(['product' => $this->posRow($product, $register, $qty)], 201);
+    }
 
-        return response()->json(['product' => [
-            'id' => $product->id, 'name' => $product->name, 'sku' => $product->sku, 'img' => null, 'price' => $product->salePrice(null, (int) $register->branch_id),
+    /** صنف من مكتبة المنتجات (TAS-2978): يُنشأ في حساب التاجر بسعره المقترح ويُعاد بشكل أصناف الشاشة */
+    public function libraryProduct(Request $request, CashRegister $register, ProductLibraryItem $item, ProductLibrary $library): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->can('stock'), 403, __('إضافة الأصناف تحتاج صلاحية المخزون.'));
+        abort_unless($user->branchIds()->contains($register->branch_id), 404);
+        $product = $library->adopt($user->establishment, $item);
+
+        return response()->json(['product' => $this->posRow($product, $register, (float) DB::table('stock_levels')->where('product_id', $product->id)->where('location_id', $register->location_id)->value('quantity'))], 201);
+    }
+
+    /** صنف جديد بشكل أصناف الشاشة (بلا وحدات ولا متغيرات) */
+    private function posRow(Product $product, CashRegister $register, float $qty): array
+    {
+        $product->load('barcodes');
+        $est = $product->establishment ?? request()->user()->establishment;
+
+        return [
+            'id' => $product->id, 'name' => $product->name, 'sku' => $product->sku, 'img' => $product->imageUrl(), 'price' => $product->salePrice(null, (int) $register->branch_id),
             'unit' => Product::unitLabel($product->unit), 'min' => null, 'parent_id' => null, 'group' => null, 'variant' => null, 'vsort' => 0, 'units' => [],
-            'vat' => Tax::forSale($product, $est)['vat_rate'], 'tfx' => TouristSales::excluded($product), 'category' => null, 'category_id' => null,
+            'vat' => Tax::forSale($product, $est)['vat_rate'], 'tfx' => TouristSales::excluded($product), 'category' => $product->category?->name, 'category_id' => $product->category_id,
             'stocked' => $product->isStocked(), 'stock' => $product->isStocked() ? $qty : 0, 'bundle' => null, 'reserved' => 0,
             'weighed' => false, 'plu' => null, 'track' => false, 'sn' => [], 'warranty' => null,
             'barcodes' => $product->barcodes->map(fn ($b) => ['code' => $b->barcode, 'qty' => (float) $b->quantity, 'price' => $b->price ? (float) $b->price : null])->values(),
-        ]], 201);
+        ];
     }
 
     public function availability(Request $request, Product $product): JsonResponse

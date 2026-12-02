@@ -26,6 +26,7 @@ class AdminNav
                 ['admin.stores.index', 'المتاجر', 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6', 'stores'],
                 ['admin.plans.index', 'الباقات والأسعار', 'M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8zM7.5 7.5h.01', null],
                 ['admin.addons.index', 'أسعار الإضافات', 'M12 4v16m8-8H4', null],
+                ['admin.libraries.index', 'مكتبات المنتجات', 'M4 19.5V5a2 2 0 012-2h3v18H6a2 2 0 01-2-1.5zM9 3h4v18H9zM14.5 4.2l3.8-1 3.6 16.6-3.8 1z', null],
             ],
             'المدفوعات' => [
                 ['admin.payments.index', 'المدفوعات الإلكترونية', 'M3 6h18v12H3zM3 10h18M7 15h3', null],

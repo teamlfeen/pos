@@ -875,6 +875,8 @@
         const SOUNDS = @json($up['pos_sounds']); // أصوات نقطة البيع: طلب جديد، وإتمام البيع، والرمز غير الموجود
         function focusScan() { if (!TOUCH) $('scan').focus(); } // في اللمس ما نفتح كيبورد الشاشة بدون طلب
         const SCALE = @json($scale), byCode = {}, byPlu = {}, CAN_ADD = @json(auth()->user()->can('stock'));
+        // مكتبة المنتجات (TAS-2978): البحث فيها بعد أصناف المتجر، والاختيار ينشئ الصنف في الحساب بسعره المقترح
+        const LIB = {{ Js::from(($libraryOn ?? false) ? ['search' => route('products.library.search'), 'add' => route('pos.library', [$register, '__ID__'])] : null) }}, libCache = {};
         // رقم الصنف والباركود بلا حساسية لحالة الأحرف وبالأرقام العربية أيضًا (ch-20w = CH-20W، ١٠٠١ = 1001)
         const normCode = v => String(v ?? '').trim().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).toLowerCase();
         const codeHit = v => byCode[v] || byCode[normCode(v)];
@@ -1116,12 +1118,52 @@
             }
             return list;
         }
+        // نتائج المكتبة: من الذاكرة، أو تُطلب بعد توقف الكتابة ثم تُعرض القائمة من جديد
+        let libTimer;
+        function libHits(q) {
+            const k = fold(q);
+            if (!LIB || k.length < 2) return [];
+            if (k in libCache) return libCache[k];
+            clearTimeout(libTimer);
+            libTimer = setTimeout(async () => {
+                try {
+                    const r = await fetch(LIB.search + '?q=' + encodeURIComponent(q), {credentials: 'same-origin', headers: {Accept: 'application/json'}});
+                    libCache[k] = r.ok ? ((await r.json()).items || []).map(x => ({...x, lib: true})) : [];
+                } catch { libCache[k] = []; }
+                if (fold($('scan').value.trim().replace(/^\d+(?:[.,]\d+)?\s*[*×xX]\s*/, '')) === k) renderHits();
+            }, 250);
+            return [];
+        }
+        async function adoptLib(x, times = 1) {
+            $('scan').value = ''; hi = 0; renderHits();
+            try {
+                const r = await fetch(LIB.add.replace('__ID__', x.id), {method: 'POST', credentials: 'same-origin', headers: {Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}});
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) return flash(Object.values(d.errors || {})[0]?.[0] || d.message || __('لم يُحفظ — حاول مرة أخرى.'));
+                let p = products.find(y => y.id === d.product.id);
+                if (!p) { p = d.product; products.push(p); indexProduct(p); }
+                Object.keys(libCache).forEach(k => delete libCache[k]);
+                add(p, times); focusScan();
+                window.toast?.(__('أُضيف «:x» إلى أصنافك بسعر :p. عدّل السعر من صفحة الصنف متى شئت.').replace(':x', p.name).replace(':p', money(p.price)), 'success');
+            } catch { flash(__('لا يوجد اتصال بالخادم — إضافة الأصناف تحتاج إلى اتصال بالإنترنت.')); }
+        }
+        // باركود غير معروف: يُبحث عنه في المكتبة أولًا، وإلا نافذة الصنف الجديد
+        async function libScan(v, times) {
+            $('scan').value = ''; renderHits();
+            try {
+                const r = await fetch(LIB.search + '?q=' + encodeURIComponent(v), {credentials: 'same-origin', headers: {Accept: 'application/json'}});
+                const x = r.ok ? ((await r.json()).items || [])[0] : null;
+                if (x) return adoptLib(x, times > 0 ? times : 1);
+            } catch {}
+            newProduct(v);
+        }
         function renderHits() {
             const raw = $('scan').value.trim(), q = raw.replace(/^\d+(?:[.,]\d+)?\s*[*×xX]\s*/, '').trim(), exact = codeHit(q);
             // الرمز الكامل (رقم الصنف أو الباركود) يظهر صنفه وحده، وEnter يضيفه
             // رقم قصير والفاتورة فيها بنود = كمية، فلا قائمة بحث له
             const qtyOnly = cart.length && (SHORT_QTY.test(normCode(raw)) || /^\d{1,3}\s*[*×xX]\s*(\d{1,2}(?:[.,]\d{1,3})?)?$/.test(normCode(raw)));
             hitList = qtyOnly ? [] : exact ? [exact.p] : searchList(q);
+            if (!qtyOnly && !exact && !/^\d{6,}$/.test(q)) hitList = [...hitList, ...libHits(q).filter(x => !products.some(p => p.name === x.name))];
             if (qtyOnly) { $('hits').classList.add('hidden'); $('scan').setAttribute('aria-expanded', false); return; }
             hi = Math.min(hi, Math.max(0, hitList.length - 1));
             const box = $('hits'), open = raw !== '' && (hitList.length > 0 || q.length > 1);
@@ -1129,7 +1171,16 @@
             if (!open) return;
             if (!hitList.length) { box.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"><span class="text-slate-500">${__('لا يوجد صنف بـ«:q»').replace(':q', esc(q))}</span>${CAN_ADD ? `<button type="button" data-new class="btn btn-primary !py-1.5 text-sm">${__('+ إضافة «:q» كصنف جديد').replace(':q', esc(q.length > 24 ? q.slice(0, 24) + '…' : q))} <kbd class="kbd">Enter</kbd></button>` : ''}</div>`; return; }
             const stockTxt = p => !p.stocked ? `<span class="text-slate-400">${__('خدمة')}</span>` : `<span class="${p.stock <= 0 ? 'font-semibold text-rose-600' : ''}">${__('متوفر')} ${p.stock} ${esc(p.unit)}</span>${p.reserved ? ` · ${__('محجوز')} ${p.reserved}` : ''}`;
-            box.innerHTML = hitList.map((p, i) => `
+            const libRow = (p, i) => `${hitList[i - 1]?.lib ? '' : `<div class="${i ? 'mt-1 border-t pt-2' : 'pt-1'} border-slate-200 px-3 pb-1 text-[11px] font-bold text-slate-500 dark:border-slate-700" data-lib-head>${__('من مكتبة المنتجات — يُضاف إلى أصنافك عند اختياره')}</div>`}
+                <div role="option" id="hit${i}" data-hit="${i}" data-lib-item aria-selected="${i === hi}" class="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 ${i === hi ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}">
+                    ${HAS_IMG ? (p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" class="size-10 shrink-0 rounded-md bg-white object-contain">` : `<div class="flex size-10 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-300 font-bold text-slate-400 dark:border-slate-600">${esc(p.name.trim().charAt(0))}</div>`) : ''}
+                    <div class="min-w-0 flex-1">
+                        <div class="truncate font-medium">${esc(p.name)} <span class="badge">${__('المكتبة')}</span></div>
+                        <div class="truncate text-xs text-slate-500">${[p.size, p.category, p.barcode ? `<span dir="ltr">${esc(p.barcode)}</span>` : ''].filter(Boolean).map(x => x.startsWith?.('<') ? x : esc(x)).join(' · ')}</div>
+                    </div>
+                    <div class="shrink-0 text-end"><div class="font-bold tabular-nums">${money(p.price)}</div><div class="text-[10px] text-slate-500">${__('سعر مقترح')}</div></div>
+                </div>`;
+            box.innerHTML = hitList.map((p, i) => p.lib ? libRow(p, i) : `
                 <div role="option" id="hit${i}" data-hit="${i}" aria-selected="${i === hi}" class="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 ${i === hi ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}">
                     ${HAS_IMG ? (p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" class="size-10 shrink-0 rounded-md bg-white object-contain">` : `<div class="flex size-10 shrink-0 items-center justify-center rounded-md bg-slate-100 font-bold text-slate-400 dark:bg-slate-800">${esc(p.name.trim().charAt(0))}</div>`) : ''}
                     <div class="min-w-0 flex-1">
@@ -1142,6 +1193,7 @@
         }
         function pickHit(i, times = 1) {
             const p = hitList[i]; if (!p) return;
+            if (p.lib) return adoptLib(p, times);
             if (p.group === true) pickVariant(p.id);
             else if (p.track) { add(p); for (let k = 1; k < Math.round(times); k++) addSerial(p); }
             else if (p.weighed && times === 1) { $('scan').value = ''; hi = 0; renderHits(); return askWeight(p); }
@@ -2881,7 +2933,7 @@
             if (!m && v) { const sc = scaleHit(v); if (sc?.miss) return flash(__('ملصق ميزان لصنف رقم :x — لا يوجد صنف موزون بهذا الرقم').replace(':x', sc.miss)); if (sc) m = sc; }
             if (!m && v) { const sn = v.toUpperCase().replace(/\s+/g, ''); const p = products.find(x => x.sn.includes(sn)); if (p) m = {p, qty: 1, serial: sn}; }
             if (!m && hitList.length) return pickHit(hi, times > 0 ? times : 1); // مو باركود: المحدد من القائمة
-            if (!m && v && CAN_ADD) return newProduct(v); // البحث ما لقى شي: إضافة سريعة
+            if (!m && v && CAN_ADD) return LIB && /^\d{6,}$/.test(v) ? libScan(v, times) : newProduct(v); // البحث ما لقى شي: المكتبة ثم الإضافة السريعة
             if (!m) { if (v && SOUNDS) window.prefBeep?.('err'); return v && flash(__('لا يوجد صنف بالرمز «:x»').replace(':x', v)); }
             if (!(times > 0)) return flash(__('الكمية غير صحيحة'));
             if (m.p.track) { add(m.p, 1, null, null, m.serial); for (let k = 1; k < Math.round(times); k++) addSerial(m.p); }

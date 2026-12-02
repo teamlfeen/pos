@@ -42,6 +42,7 @@ class OnboardingController extends Controller
             'categories' => Category::where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'name']),
             'products' => Product::where('establishment_id', $est->id)->latest('id')->limit(5)->get(['id', 'name', 'price']),
             'productCount' => Product::where('establishment_id', $est->id)->count(),
+            'libraries' => app(\App\Services\ProductLibrary::class)->available($est)->filter(fn ($l) => $l->items_count > 0)->values(),
         ]);
     }
 

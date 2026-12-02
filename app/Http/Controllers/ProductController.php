@@ -12,10 +12,12 @@ use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Location;
 use App\Models\ModifierGroup;
+use App\Models\Establishment;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\TaxRate;
 use App\Models\WarrantyAgent;
+use App\Services\ProductLibrary;
 use App\Services\CategoryTree;
 use App\Services\DigitalGoods;
 use App\Services\PriceLists;
@@ -130,6 +132,9 @@ class ProductController extends Controller
             'brands' => Brand::where('establishment_id', $est->id)->withCount('products')->orderBy('name')->get(),
             'taxRates' => TaxRate::where('establishment_id', $est->id)->where('is_active', true)->orderByDesc('is_default')->orderBy('category')->get(),
             'search' => $search,
+            // مكتبة المنتجات (TAS-2978): المكتبات المتاحة، ونتائج البحث فيها بعد أصناف المتجر
+            'libraries' => $request->user()->can('stock') ? app(ProductLibrary::class)->available($est)->filter(fn ($l) => $l->items_count > 0)->values() : collect(),
+            'libraryHits' => $request->user()->can('stock') && $search !== '' ? app(ProductLibrary::class)->search($est, $search, 12) : collect(),
             'agents' => WarrantyAgent::where('establishment_id', $est->id)->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name', 'brand']),
             // المطعم (بلا نشاط تجزئة فعّال): الصنف الجديد «يُحضَّر عند البيع» افتراضيًا
             'defaultType' => Activity::where(['establishment_id' => $est->id, 'is_active' => true])->pluck('mode')->unique()->values()->all() === ['restaurant'] ? 'made' : 'stock',
@@ -142,7 +147,7 @@ class ProductController extends Controller
         ]);
 
         // البحث والفلترة الفورية (X-Live): الشرائح والصفوف والترقيم فقط، بلا إعادة تحميل الصفحة
-        return $request->header('X-Live') ? response($view->fragments(['chips', 'rows', 'pager'])) : $view;
+        return $request->header('X-Live') ? response($view->fragments(['chips', 'rows', 'pager', 'library'])) : $view;
     }
 
     /** أصناف المخزون لمكونات الطقم والوصفة: تُطلب عند فتح النافذة بدل تضمينها في كل فتح لصفحة الأصناف */
@@ -230,14 +235,18 @@ class ProductController extends Controller
 
             return $product;
         });
-        $est = $request->user()->establishment;
+        return response()->json(['product' => self::pickerRow($product, $request->user()->establishment)], 201);
+    }
 
-        return response()->json(['product' => [
-            'id' => $product->id, 'name' => $product->name, 'sku' => $product->sku, 'barcode' => $data['barcodes'] ?: null, 'type' => $product->type,
+    /** الصنف الجديد بشكل نافذة اختيار الأصناف في المحررات (الإضافة السريعة ومكتبة المنتجات) */
+    public static function pickerRow(Product $product, Establishment $est): array
+    {
+        return [
+            'id' => $product->id, 'name' => $product->name, 'sku' => $product->sku, 'barcode' => $product->barcodes()->value('barcode'), 'type' => $product->type,
             'price' => (float) $product->price, 'cost' => (float) $product->cost, 'unit' => Product::unitLabel($product->unit), 'units' => [],
             'vat' => Tax::forPurchase($product, $est, new Party(['vat_number' => 'x']))['vat_rate'],
             'stock' => 0, 'reorder' => 0, 'src' => 0, 'dst' => 0, 'track_serials' => false, 'batches' => false, 'serials' => false,
-        ]], 201);
+        ];
     }
 
     public function update(Request $request, Product $product): RedirectResponse

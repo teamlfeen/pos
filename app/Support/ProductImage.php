@@ -218,6 +218,31 @@ class ProductImage
         return $bytes;
     }
 
+    /** صورة من بايتات (صورة صنف المكتبة المرفوعة أو المنزّلة من رابط)، أو null إن لم تكن صورة */
+    public static function encodeBytes(string $bytes, int $max = self::MAX): ?string
+    {
+        $src = $bytes !== '' ? @imagecreatefromstring($bytes) : false;
+        if (! $src) {
+            return null;
+        }
+        $out = self::webp($src, $max);
+        imagedestroy($src);
+
+        return $out;
+    }
+
+    /** نسخ صورة جاهزة (من مكتبة المنتجات) لتصبح صورة الصنف */
+    public static function copyFrom(Product $product, string $path): void
+    {
+        $disk = Storage::disk('local');
+        if (! $disk->exists($path)) {
+            return;
+        }
+        $dst = 'product-images/'.$product->establishment_id.'/'.$product->id.'-'.Str::lower(Str::random(10)).'.webp';
+        $disk->copy($path, $dst);
+        $product->forceFill(['image_path' => $dst])->save();
+    }
+
     /** مسار المصغرة (تُولَّد من الأصلية عند أول طلب وتُحفظ بجانبها، وتُحذف معها) */
     public static function thumb(string $path): ?string
     {
