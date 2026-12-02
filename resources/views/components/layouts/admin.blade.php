@@ -28,7 +28,7 @@
         ['admin.store-payments.index', 'مدفوعات المتاجر'],
         ['admin.store-settings.edit', 'إعدادات المتاجر'],
         ['admin.sms.edit', 'الرسائل النصية'],
-        ['admin.shipping.edit', 'شحن سبيل'],
+        ['admin.shipping.edit', 'الشحن (طرود)'],
         ['admin.maps.edit', 'الخرائط'],
         ['admin.data-requests.index', 'طلبات البيانات'],
     ];

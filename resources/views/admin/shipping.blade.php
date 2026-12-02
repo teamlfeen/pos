@@ -3,7 +3,7 @@
     $partners = $settings['partners'] ?? [];
     $tz = config('app.display_timezone', 'Asia/Riyadh');
 @endphp
-<x-layouts.admin title="شحن سبيل" subtitle="حساب طرود للمنصة: يفعّل المتجر الشحن بضغطة دون مفاتيح، ويرى العميل شركات الشحن الفعلية بأسعارها، وتُخصم تكلفة كل شحنة من محفظة مدفوعات المتجر.">
+<x-layouts.admin title="الشحن (طرود)" subtitle="مفاتيح حساب طرود للمنصة (Client ID وClient Secret): يفعّل المتجر الشحن بضغطة دون مفاتيح، ويرى العميل شركات الشحن الفعلية بأسعارها، وتُخصم تكلفة كل شحنة من محفظة مدفوعات المتجر.">
     <div class="grid gap-5 lg:grid-cols-3">
         <form method="POST" action="{{ route('admin.shipping.update') }}" class="card space-y-4 lg:col-span-2" data-torod-account>
             @csrf @method('PUT')
