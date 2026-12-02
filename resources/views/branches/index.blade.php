@@ -113,7 +113,6 @@
             const root = document.querySelector('.pv-dlg [data-btabs]:not([data-ready])');
             if (! root) return;
             root.dataset.ready = '1';
-            root.closest('.pv-dlg').style.width = 'min(58rem, 100vw)'; // ستة تبويبات تتسع بلا تمرير
             (root.querySelector(`[data-btab="${sessionStorage.branchTab}"]`) || root.querySelector('[data-btab]'))?.click();
         }).observe(document.body, { childList: true, subtree: true });
         document.addEventListener('submit', () => {

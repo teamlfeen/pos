@@ -29,7 +29,7 @@
     $cell = fn ($label, $value, $wide = false) => '<div class="min-w-0 bg-white px-3 py-2.5 dark:bg-slate-900'.($wide ? ' col-span-full' : '').'"><dt class="text-xs text-slate-500">'.e($label).'</dt><dd class="mt-0.5 break-words text-sm font-semibold">'.$value.'</dd></div>';
     $empty = fn ($text) => '<p class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">'.e($text).'</p>';
 @endphp
-<x-peek :title="$branch->name" :badge="$branch->is_active ? __('يعمل') : __('موقوف')" :tone="$branch->is_active ? 'good' : 'bad'">
+<x-peek :title="$branch->name" wide :badge="$branch->is_active ? __('يعمل') : __('موقوف')" :tone="$branch->is_active ? 'good' : 'bad'">
     <section aria-label="{{ __('البيانات الأساسية') }}">
         <dl class="grid grid-cols-2 gap-px sm:grid-cols-4 overflow-hidden rounded-xl border border-slate-200 bg-slate-200 dark:border-slate-800 dark:bg-slate-800">
             {!! $cell(__('رمز الفرع'), '<span class="font-mono" dir="ltr">'.e($branch->code).'</span>') !!}
@@ -42,14 +42,14 @@
         </dl>
     </section>
 
-    <div data-btabs data-branch-peek="{{ route('branches.show', $branch, false) }}">
-        <div class="tabs -mx-5 mb-4 px-5" role="tablist" aria-label="{{ __('أقسام الفرع') }}">
+    <div data-btabs data-branch-peek="{{ route('branches.show', $branch, false) }}" class="md:flex md:items-start md:gap-6">
+        <div class="tabs side-tabs -mx-5 mb-4 px-5" role="tablist" aria-label="{{ __('أقسام الفرع') }}">
             @foreach ($tabs as $key => [$label, $count])
                 <button type="button" role="tab" class="tab whitespace-nowrap" data-btab="{{ $key }}">{{ $label }}@if ($key === 'utilities' && $billsDue)<span class="tab-count !bg-amber-500 !text-white" title="{{ __('فواتير لم تُسجَّل') }}">{{ $billsDue }}</span>@elseif ($count !== null) <span @class(['tab-count', '!bg-rose-600 !text-white' => $key === 'documents' && $docAlerts])>{{ $key === 'documents' && $docAlerts ? $docAlerts : $count }}</span>@elseif ($key === 'property' && $leaseAlerts)<span class="tab-count !bg-rose-600 !text-white">{{ $leaseAlerts }}</span>@endif</button>
             @endforeach
         </div>
 
-        <section data-bpanel="departments" role="tabpanel" hidden>
+        <section class="min-w-0 md:flex-1" data-bpanel="departments" role="tabpanel" hidden>
             <div class="mb-3 flex items-center justify-between gap-2">
                 <p class="text-xs text-slate-500">{{ __('كل قسم يبيع من مكانه، وله مدير وفريق من الموظفين.') }}</p>
                 <button type="button" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm" onclick='openForm("dlg-department", {branch_id: {{ $branch->id }}, type: "sales", is_active: 1})'>+ {{ __('قسم') }}</button>
@@ -70,7 +70,7 @@
 
         @include('branches._costs')
 
-        <section data-bpanel="documents" role="tabpanel" hidden>
+        <section class="min-w-0 md:flex-1" data-bpanel="documents" role="tabpanel" hidden>
             <div class="mb-3 flex items-center justify-between gap-2">
                 <p class="text-xs text-slate-500">{{ __('السجل التجاري الفرعي، ورخصة البلدية، والدفاع المدني… مع تنبيه قبل الانتهاء.') }}</p>
                 <a href="{{ route('structure', ['doc_owner' => $branch->id]) }}#documents" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm">{{ __('إدارة الوثائق') }}</a>
@@ -91,7 +91,7 @@
             @endif
         </section>
 
-        <section data-bpanel="registers" role="tabpanel" hidden>
+        <section class="min-w-0 md:flex-1" data-bpanel="registers" role="tabpanel" hidden>
             <div class="mb-3 flex items-center justify-between gap-2">
                 <span class="text-sm font-semibold">{{ __('الصناديق') }}</span>
                 <a href="{{ route('registers') }}" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm">{{ __('إدارة الصناديق والأجهزة') }}</a>
@@ -125,7 +125,7 @@
             @endif
         </section>
 
-        <section data-bpanel="locations" role="tabpanel" hidden>
+        <section class="min-w-0 md:flex-1" data-bpanel="locations" role="tabpanel" hidden>
             <div class="mb-3 flex items-center justify-between gap-2">
                 <p class="text-xs text-slate-500">{{ __('المعرض يُباع منه، والمستودع للتخزين، ومركز الصيانة يستقبل أوامر الشغل.') }}</p>
                 <button type="button" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm" onclick='openForm("dlg-location", {branch_id: {{ $branch->id }}, type: "warehouse", is_sellable: 0, is_active: 1})'>+ {{ __('موقع') }}</button>
@@ -147,7 +147,7 @@
             @endif
         </section>
 
-        <section data-bpanel="staff" role="tabpanel" hidden>
+        <section class="min-w-0 md:flex-1" data-bpanel="staff" role="tabpanel" hidden>
             @if ($staff->isEmpty())
                 {!! $empty(__('لا يوجد موظفون نشطون في هذا الفرع.')) !!}
             @else

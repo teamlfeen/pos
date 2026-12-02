@@ -10,7 +10,7 @@
     $newLease = ['frequency' => 'annual', 'notice_days' => 60, 'starts_on' => now(config('app.display_timezone'))->startOfMonth()->toDateString(), 'ends_on' => now(config('app.display_timezone'))->startOfMonth()->addYear()->subDay()->toDateString(), 'status' => 'active'];
 @endphp
 
-<section data-bpanel="property" role="tabpanel" hidden>
+<section class="min-w-0 md:flex-1" data-bpanel="property" role="tabpanel" hidden>
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p class="text-sm">{{ __('مقر الفرع') }}:
             @if ($branch->ownership)<span class="badge {{ $branch->ownership === 'owned' ? 'badge-good' : '' }}">{{ __(Branch::OWNERSHIP[$branch->ownership]) }}</span>@else<span class="badge badge-warn">{{ __('لم تُحدَّد الملكية') }}</span>@endif</p>
@@ -99,7 +99,7 @@
     @endif
 </section>
 
-<section data-bpanel="utilities" role="tabpanel" hidden>
+<section class="min-w-0 md:flex-1" data-bpanel="utilities" role="tabpanel" hidden>
     <div class="mb-3 flex items-center justify-between gap-2">
         <p class="text-xs text-slate-500">{{ __('الكهرباء والماء والصرف الصحي والاتصالات: الحساب والعداد، وتُسجَّل فاتورة كل شهر مصروفًا على الفرع.') }}</p>
         <button type="button" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm" onclick='openForm("dlg-utility", {type: "electricity", is_active: 1, due_day: 10}, "{{ route('branches.utilities.store', $branch) }}", "POST")'>+ {{ __('خدمة') }}</button>
@@ -150,7 +150,7 @@
 </section>
 
 @if ($profit)
-    <section data-bpanel="profit" role="tabpanel" hidden>
+    <section class="min-w-0 md:flex-1" data-bpanel="profit" role="tabpanel" hidden>
         <div class="mb-3 flex items-center justify-between gap-2">
             <p class="text-xs text-slate-500">{{ __('من القيود المحاسبية للفرع. المصروفات العامة غير الموزعة على فرع لا تظهر هنا (وزّعها في التقرير).') }}</p>
             <a href="{{ route('accounting.branch-profit') }}" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm">{{ __('تقرير الفروع') }}</a>

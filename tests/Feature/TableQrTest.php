@@ -269,7 +269,10 @@ class TableQrTest extends TestCase
         $t = $this->table();
         $old = $t->qr_token;
         $this->actingAs($this->owner)->get(route('restaurant.tables.index'))->assertOk()->assertSee('طباعة رموز QR')->assertSee($t->menuUrl(), false);
-        $this->actingAs($this->owner)->get(route('restaurant.tables.qr', ['branch' => $this->register->branch_id]))->assertOk()->assertSee('طاولة 10')->assertSee('data:image/svg+xml', false);
+        $this->actingAs($this->owner)->get(route('restaurant.tables.qr', ['branch' => $this->register->branch_id]))->assertOk()->assertSee('طاولة 10')->assertSee('data:image/svg+xml', false)
+            ->assertSee('class="mark"', false); // الشعار في وسط الرمز (طلب حسن #119)
+        $qr = \App\Support\Barcode::qrSvg('https://example.test/t/abc', 320, true);
+        $this->assertGreaterThan(strlen(\App\Support\Barcode::qrSvg('https://example.test/t/abc', 320)), strlen($qr)); // تصحيح عالٍ = وحدات أكثر
         $this->actingAs($this->owner)->get(route('restaurant.tables.qr', ['branch' => $this->register->branch_id, 'table' => $t->id]))->assertOk()->assertSee('طاولة 1')->assertDontSee('طاولة 2');
         $this->actingAs($this->owner)->post(route('restaurant.tables.qr.renew', $t))->assertRedirect();
         $this->assertNotSame($old, $t->fresh()->qr_token);
