@@ -9,6 +9,7 @@ use App\Models\McpGrant;
 use App\Models\McpUpload;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
+use App\Models\OrderDeliverable;
 use App\Models\Product;
 use App\Models\Location;
 use App\Models\StoreBanner;
@@ -56,9 +57,9 @@ class Tools
     /** تحليل اسم النطاق إلى عناوين (يُستبدل في الاختبارات) */
     public static ?\Closure $resolve = null;
 
-    public const FILE_PARAMS = ['upload_store_media' => ['file'], 'upload_category_image' => ['file'], 'upload_digital_product' => ['file'], 'upload_product_images' => ['files']];
+    public const FILE_PARAMS = ['upload_store_media' => ['file'], 'upload_category_image' => ['file'], 'upload_digital_product' => ['file'], 'upload_product_images' => ['files'], 'deliver_order_file' => ['file']];
 
-    public const WRITE_SCOPES = ['store.design', 'products.write', 'products.order', 'store.manage', 'store.media', 'digital.write'];
+    public const WRITE_SCOPES = ['store.design', 'products.write', 'products.order', 'store.manage', 'store.media', 'digital.write', 'orders.fulfil'];
 
     public const MAX_IMAGE_KB = 8192;
 
@@ -82,9 +83,9 @@ class Tools
                 ['store' => $store, 'device' => ['type' => 'string', 'enum' => ['general', 'desktop', 'mobile']]], []],
             'list_pages' => ['store.read', true, 'صفحات المتجر (من نحن، الولاء…) بأقسامها.', ['store' => $store, 'page' => $id('رقم الصفحة لعرض أقسامها كاملة')], []],
             'list_categories' => ['products.read', true, 'التصنيفات بترتيبها وعدد منتجاتها.', [], []],
-            'list_products' => ['products.read', true, 'المنتجات (بحث بالاسم أو الرمز، وتصفية بالتصنيف)، 50 في الصفحة.',
+            'list_products' => [['products.read', 'orders.fulfil'], true, 'المنتجات (بحث بالاسم أو الرمز، وتصفية بالتصنيف)، 50 في الصفحة.',
                 ['search' => ['type' => 'string'], 'category' => $id('معرّف التصنيف'), 'page' => ['type' => 'integer', 'minimum' => 1]], []],
-            'get_product' => ['products.read', true, 'تفاصيل منتج.', ['product' => $id('معرّف المنتج')], ['product']],
+            'get_product' => [['products.read', 'orders.fulfil'], true, 'تفاصيل منتج.', ['product' => $id('معرّف المنتج')], ['product']],
             'dashboard_summary' => ['dashboard.read', true, 'ملخص المبيعات (الصافي وعدد الفواتير ومتوسطها) وطلبات المتجر الجديدة والأكثر مبيعًا لفترة.',
                 ['period' => ['type' => 'string', 'enum' => ['today', 'week', 'month']]], []],
             'list_changes' => [null, true, 'سجل تعديلات المساعد: المنشورة والمعلّقة بانتظار موافقة التاجر والمتراجع عنها.', ['status' => ['type' => 'string', 'enum' => array_keys(McpChange::STATUSES)]], []],
@@ -98,10 +99,11 @@ class Tools
                     'blocks' => ['type' => 'array', 'items' => ['type' => 'object']], 'show_in' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => array_keys(StorePageBlocks::SHOW_IN)]],
                     'is_active' => ['type' => 'boolean']], ['title', 'blocks']],
             'save_category' => ['products.write', false, 'ينشئ تصنيفًا أو يعدّل اسمه وأبه.', ['category' => $id('للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'parent' => $id('التصنيف الأب')], ['name']],
-            'save_product' => ['products.write', false, 'ينشئ منتجًا (مخزني أو خدمة) أو يعدّل اسمه ووصفه وسعره وتصنيفه وحالته. الأسعار بالريال شاملة حسب إعداد المنشأة.',
+            'save_product' => [['products.write', 'orders.fulfil'], false, 'ينشئ منتجًا (مخزني أو خدمة، أو رقمي مع digital_kind) أو يعدّل اسمه ووصفه وسعره وتصنيفه وحالته. الأسعار بالريال شاملة حسب إعداد المنشأة. ربط «تنفيذ الطلبات» وحده ينشئ المنتجات الرقمية ويعدّلها فقط.',
                 ['product' => $id('للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'description' => ['type' => 'string'], 'description_en' => ['type' => 'string'],
                     'price' => ['type' => 'number', 'minimum' => 0], 'cost' => ['type' => 'number', 'minimum' => 0], 'category' => $id('معرّف التصنيف'), 'type' => ['type' => 'string', 'enum' => ['stock', 'service']],
-                    'sku' => ['type' => 'string'], 'is_active' => ['type' => 'boolean'], 'is_sellable' => ['type' => 'boolean']], []],
+                    'sku' => ['type' => 'string'], 'is_active' => ['type' => 'boolean'], 'is_sellable' => ['type' => 'boolean'],
+                    'digital_kind' => ['type' => 'string', 'enum' => array_keys(DigitalGoods::KINDS), 'description' => 'لمنتج رقمي جديد: codes رموز، file ملف، license ترخيص. اضبط التفاصيل بعدها بـ configure_digital_delivery']], []],
             'reorder_categories' => ['products.order', false, 'ترتيب التصنيفات: قائمة معرّفاتها بالترتيب المطلوب (غير المذكورة بعدها).', ['order' => ['type' => 'array', 'items' => ['type' => 'string']]], ['order']],
             'set_featured_products' => ['products.order', false, 'الأصناف المميزة في رئيسية المتجر بالترتيب (قسم featured).', ['store' => $store, 'products' => ['type' => 'array', 'items' => ['type' => 'string']]], ['products']],
             'create_store' => ['store.manage', false, 'ينشئ متجرًا إلكترونيًا للمنشأة (يحتاج إضافة «المتجر الإلكتروني» مفعّلة). الفرع وموقع التجهيز اختياريان (الأول افتراضيًا). يُنشأ موقوفًا ما لم تمرّر is_active=true.',
@@ -120,9 +122,9 @@ class Tools
             'upload_category_image' => ['store.media', false, 'صورة مستقلة لتصنيف في المتجر (JPG أو PNG أو WebP حتى 8 ميغابايت، تُقص مربعة 480×480): من file (المرفقة في المحادثة)، أو upload من create_upload_link، أو content_base64، أو رابط https. تظهر في بطاقات التصنيفات وقوائمها بدل الشعار. remove=true يحذف صورة التصنيف فيعود الشعار.',
                 ['category' => $id('معرّف التصنيف (من list_categories)'), 'store' => $store, 'file' => $chatFile, 'upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'],
                     'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'], 'remove' => ['type' => 'boolean']], ['category']],
-            'upload_digital_product' => ['digital.write', false, 'محتوى منتج رقمي: ملف للتحميل (file المرفق في المحادثة، أو upload من create_upload_link، أو content_base64 أو رابط https، حتى 50 ميغابايت) لمنتج شكله file، أو رموز (codes: سطر لكل رمز) لمنتج شكله codes. اضبط الشكل أولًا بـ configure_digital_delivery.',
+            'upload_digital_product' => [['digital.write', 'orders.fulfil'], false, 'محتوى منتج رقمي: ملف للتحميل (file المرفق في المحادثة، أو upload من create_upload_link، أو content_base64 أو رابط https، حتى 50 ميغابايت) لمنتج شكله file، أو رموز (codes: سطر لكل رمز) لمنتج شكله codes. اضبط الشكل أولًا بـ configure_digital_delivery.',
                 ['product' => $id('معرّف المنتج'), 'file' => $chatFile, 'upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'], 'codes' => ['type' => 'string'], 'cost' => ['type' => 'number', 'minimum' => 0]], ['product']],
-            'configure_digital_delivery' => ['digital.write', false, 'يجعل المنتج رقميًا ويضبط تسليمه بعد الدفع: kind (codes رموز، file ملف، license ترخيص يُولَّد)، وعدد مرات التحميل ومدة الرابط بالأيام وتعليمات الاستخدام وقالب الترخيص وحد تنبيه الرموز.',
+            'configure_digital_delivery' => [['digital.write', 'orders.fulfil'], false, 'يجعل المنتج رقميًا ويضبط تسليمه بعد الدفع: kind (codes رموز، file ملف، license ترخيص يُولَّد)، وعدد مرات التحميل ومدة الرابط بالأيام وتعليمات الاستخدام وقالب الترخيص وحد تنبيه الرموز.',
                 ['product' => $id('معرّف المنتج'), 'kind' => ['type' => 'string', 'enum' => array_keys(DigitalGoods::KINDS)], 'max_downloads' => ['type' => 'integer', 'minimum' => 1], 'link_days' => ['type' => 'integer', 'minimum' => 1],
                     'instructions' => ['type' => 'string'], 'pattern' => ['type' => 'string', 'description' => 'قالب الترخيص مثل XXXX-XXXX'], 'low_at' => ['type' => 'integer', 'minimum' => 0]], ['product', 'kind']],
             // TAS-2907: قراءة الإعدادات والوسائط والمعاينة والدفع والطلبات
@@ -139,16 +141,24 @@ class Tools
             'get_payment_settings' => ['store.read', true, 'طرق الدفع في المتجر: الدفع عند الاستلام، والبطاقات (مدى وفيزا وماستركارد وApple Pay)، وتابي، وتمارا. لكل طريقة: التفعيل، والحساب (المنصة أو حساب المتجر)، وجاهزيتها، وما ينقصها. بلا أي مفاتيح سرية.', ['store' => $store], []],
             'update_payment_settings' => ['store.manage', false, 'يشغّل طرق الدفع الإلكتروني في المتجر أو يوقفها (card وtabby وtamara: true أو false). مفاتيح الحسابات الخاصة وطلب اعتماد المنصة من لوحة التحكم فقط.',
                 ['store' => $store, 'card' => ['type' => 'boolean'], 'tabby' => ['type' => 'boolean'], 'tamara' => ['type' => 'boolean']], []],
-            'list_online_orders' => ['orders.read', true, 'طلبات المتجر الإلكتروني (الأحدث أولًا، 30 في الصفحة) مع تصفية بالحالة أو رقم الطلب أو جوال العميل.',
+            'list_online_orders' => [['orders.read', 'orders.fulfil'], true, 'طلبات المتجر الإلكتروني (الأحدث أولًا، 30 في الصفحة) مع تصفية بالحالة أو رقم الطلب أو جوال العميل. ربط «تنفيذ الطلبات» يرى رمز العميل (customer_code) فقط ويبحث برقم الطلب.',
                 ['store' => ['type' => 'string', 'description' => 'معرّف المتجر (اختياري: كل المتاجر)'], 'status' => ['type' => 'string', 'enum' => array_keys(OnlineOrder::STATUSES)], 'search' => ['type' => 'string'], 'page' => ['type' => 'integer', 'minimum' => 1]], []],
-            'get_online_order' => ['orders.read', true, 'تفاصيل طلب إلكتروني: العميل، والاستلام أو التوصيل وعنوانه، والأصناف، والمبالغ، والدفع، والحالة وتواريخها، والفاتورة.', ['order' => $id('رقم الطلب (number) من list_online_orders')], ['order']],
+            'get_online_order' => [['orders.read', 'orders.fulfil'], true, 'تفاصيل طلب إلكتروني: العميل، والاستلام أو التوصيل وعنوانه، والأصناف ونموذج الطلب، والمبالغ، والدفع، والحالة وتواريخها، والفاتورة، والملفات المسلَّمة. ربط «تنفيذ الطلبات» يرى رمز العميل فقط بلا اسمه وجواله وبريده وعنوانه، والمرفقات بصلاحية «مرفقات العملاء».', ['order' => $id('رقم الطلب (number) من list_online_orders')], ['order']],
+            // TAS-2928: تنفيذ الطلبات بلا بيانات العميل
+            'update_order_status' => ['orders.fulfil', false, 'ينقل الطلب إلى accepted (قبول وحجز الكمية) أو ready (جاهز). الإكمال بـ complete_order.',
+                ['order' => $id('رقم الطلب'), 'status' => ['type' => 'string', 'enum' => ['accepted', 'ready']]], ['order', 'status']],
+            'deliver_order_file' => ['orders.fulfil', false, 'يسلّم العميل ملفًا (file المرفق في المحادثة، أو upload من create_upload_link بغرض digital_files، أو content_base64 أو رابط https للتحميل، حتى 50 ميغابايت) أو رابطًا (link: https يفتحه العميل كما هو، مثل مجلد مشترك أو جلسة). يظهر في صفحة طلب العميل وفي صفحة الطلب عند التاجر. item رقم البند (يبدأ من 1) اختياري، وnote ملاحظة قصيرة للعميل.',
+                ['order' => $id('رقم الطلب'), 'item' => ['type' => 'integer', 'minimum' => 1], 'file' => $chatFile, 'upload' => ['type' => 'string'], 'upload_file' => ['type' => 'string'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string', 'description' => 'رابط https لتحميل الملف منه'], 'filename' => ['type' => 'string'],
+                    'link' => ['type' => 'string', 'description' => 'رابط https يُسلَّم كما هو (بدل الملف)'], 'name' => ['type' => 'string', 'description' => 'اسم يظهر للعميل'], 'note' => ['type' => 'string']], ['order']],
+            'complete_order' => ['orders.fulfil', false, 'يُكمل طلبًا مدفوعًا بالكامل في المتجر: تصدر فاتورته من صندوق مفتوح في فرعه، وتُسلَّم المنتجات الرقمية، ويصير «مكتمل». الطلب الذي فيه خدمة تسليمها رقمي يحتاج ملفًا أو رابطًا مسلَّمًا أولًا. غير المدفوع يُكمله التاجر من لوحة التحكم.',
+                ['order' => $id('رقم الطلب')], ['order']],
             // TAS-2913: ملفات المحادثة لا تصل إلى الأدوات، فالمستخدم يرفعها برابط مؤقت ثم تُستعمل بـ upload
-            'create_upload_link' => [['store.media', 'digital.write'], false, 'بديل حين لا تصل ملفات المحادثة إلى أدوات الرفع (مثل Claude): ينشئ رابط رفع مؤقتًا (ساعة) أرسله للمستخدم ليرفع منه الصور أو الملفات من جهازه. بعد أن يرفعها تحقق بـ get_upload_status، ثم مرّر upload (وupload_file) إلى upload_store_media أو upload_category_image أو upload_product_images أو upload_digital_product. الملفات تبقى صالحة يومًا.',
+            'create_upload_link' => [['store.media', 'digital.write', 'orders.fulfil'], false, 'بديل حين لا تصل ملفات المحادثة إلى أدوات الرفع (مثل Claude): ينشئ رابط رفع مؤقتًا (ساعة) أرسله للمستخدم ليرفع منه الصور أو الملفات من جهازه. بعد أن يرفعها تحقق بـ get_upload_status، ثم مرّر upload (وupload_file) إلى upload_store_media أو upload_category_image أو upload_product_images أو upload_digital_product. الملفات تبقى صالحة يومًا.',
                 ['purpose' => ['type' => 'string', 'enum' => array_keys(McpUpload::PURPOSES), 'description' => 'logo شعار، banner بنرات، product_images صور منتجات، category_image صورة تصنيف (JPG أو PNG أو WebP حتى 8 ميغابايت)، digital_files ملفات رقمية (PDF وWord وPowerPoint وExcel وZIP… حتى 50 ميغابايت)'],
                     'note' => ['type' => 'string', 'description' => 'ما يرفعه المستخدم، يظهر في الصفحة (مثل: الشعار بخلفية شفافة)'], 'max_files' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 10]], ['purpose']],
-            'get_upload_status' => [['store.media', 'digital.write'], true, 'حالة رابط رفع: waiting (لم يرفع بعد)، أو received مع قائمة الملفات (الرقم والاسم والحجم والنوع)، أو expired.', ['upload' => ['type' => 'string']], ['upload']],
+            'get_upload_status' => [['store.media', 'digital.write', 'orders.fulfil'], true, 'حالة رابط رفع: waiting (لم يرفع بعد)، أو received مع قائمة الملفات (الرقم والاسم والحجم والنوع)، أو expired.', ['upload' => ['type' => 'string']], ['upload']],
             // TAS-2924: نموذج الطلب لكل منتج (الحقول والخدمات الإضافية وإعدادات التنفيذ)، وكل تعديل لقطة واحدة يمكن التراجع عنها
-            'get_order_form' => ['products.read', true, 'نموذج الطلب لمنتج: الحقول (key وtype وlabel وrequired وoptions بأسعارها وshow_if)، والخدمات الإضافية (key وpricing وprice)، وإعدادات التنفيذ. المفاتيح (key) هي ما تمرّره لأدوات التعديل والترتيب.',
+            'get_order_form' => [['products.read', 'orders.fulfil'], true, 'نموذج الطلب لمنتج: الحقول (key وtype وlabel وrequired وoptions بأسعارها وshow_if)، والخدمات الإضافية (key وpricing وprice)، وإعدادات التنفيذ. المفاتيح (key) هي ما تمرّره لأدوات التعديل والترتيب.',
                 ['product' => $id('معرّف المنتج')], ['product']],
             'save_order_field' => ['products.write', false, 'يضيف حقلًا إلى نموذج طلب المنتج أو يعدّله (مع field = مفتاحه؛ تُدمج الخصائص المرسلة فقط). type: '.implode('|', array_keys(OrderForms::TYPES)).'. لقائمة الاختيار والاختيار المتعدد options [{label, label_en, price}] (price زيادة على السعر، 0 = مجانًا؛ مرّر key للخيار الموجود ليبقى). min وmax للرقم، وmax لعدد الملفات (حتى '.OrderForms::MAX_FILES.'). show_if {field: مفتاح حقل اختيار قبله، values: [مفاتيح خياراته]} يُظهر الحقل حسب اختيار العميل، وnull يلغيه. position (يبدأ من 1) لمكان الحقل الجديد.',
                 ['product' => $id('معرّف المنتج'), 'field' => $id('مفتاح الحقل للتعديل (يُترك للجديد)'), 'type' => ['type' => 'string', 'enum' => array_keys(OrderForms::TYPES)],
@@ -514,7 +524,13 @@ class Tools
     {
         $est = $this->grant->establishment_id;
         $p = filled($a['product'] ?? null) ? $this->product($a['product']) : null;
+        // ربط «تنفيذ الطلبات» بلا تسجيل المنتجات (TAS-2928): المنتجات الرقمية فقط
+        $digitalOnly = ! $this->grant->allows('products.write');
+        if ($digitalOnly && ($p ? ! $p->isDigital() : blank($a['digital_kind'] ?? null))) {
+            throw new RuntimeException($p ? __('هذا الربط يعدّل المنتجات الرقمية فقط.') : __('هذا الربط ينشئ المنتجات الرقمية فقط: مرّر digital_kind.'));
+        }
         $d = $this->validate($a, [
+            'digital_kind' => ['nullable', Rule::in(array_keys(DigitalGoods::KINDS))],
             'name' => [$p ? 'sometimes' : 'required', 'string', 'max:255'], 'name_en' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'], 'description_en' => ['nullable', 'string', 'max:5000'],
             'price' => [$p ? 'sometimes' : 'required', 'numeric', 'min:0', 'max:9999999'], 'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
@@ -528,6 +544,9 @@ class Tools
         if (! $p) {
             $after += ['establishment_id' => $est, 'type' => $d['type'] ?? 'stock', 'unit' => 'pcs', 'cost' => 0, 'is_active' => true, 'is_sellable' => true, 'is_purchasable' => true,
                 'sku' => $after['sku'] ?? $this->nextSku()];
+            if (filled($d['digital_kind'] ?? null)) {
+                $after = array_replace($after, ['type' => 'digital', 'digital_kind' => $d['digital_kind'], 'is_purchasable' => false, 'digital' => array_intersect_key(DigitalGoods::DEFAULTS, array_flip(['max_downloads', 'link_days', 'low_at']))]);
+            }
         }
         if (! $after) {
             throw new RuntimeException(__('لا يوجد ما يُعدَّل.'));
@@ -881,6 +900,9 @@ class Tools
     private function configureDigitalDelivery(array $a): array
     {
         $p = $this->product($a['product'] ?? null);
+        if (! $this->grant->allows('digital.write') && ! $p->isDigital()) {
+            throw new RuntimeException(__('ربط «تنفيذ الطلبات» يعدّل المنتجات الرقمية فقط، ولا يحوّل منتجًا قائمًا إلى رقمي. أنشئ منتجًا رقميًا بـ save_product مع digital_kind.'));
+        }
         $d = $this->validate($a, ['kind' => ['required', Rule::in(array_keys(DigitalGoods::KINDS))], 'max_downloads' => ['nullable', 'integer', 'min:1', 'max:100'],
             'link_days' => ['nullable', 'integer', 'min:1', 'max:365'], 'instructions' => ['nullable', 'string', 'max:2000'], 'pattern' => ['nullable', 'string', 'max:60', 'regex:/^[X0-9A-Z-]+$/'],
             'low_at' => ['nullable', 'integer', 'min:0', 'max:100000']]);
@@ -1033,8 +1055,8 @@ class Tools
     {
         $purpose = (string) ($a['purpose'] ?? '');
         isset(McpUpload::PURPOSES[$purpose]) || throw new RuntimeException(__('الغرض غير معروف. المتاح: :list.', ['list' => implode(', ', array_keys(McpUpload::PURPOSES))]));
-        $scope = $purpose === 'digital_files' ? 'digital.write' : 'store.media';
-        $this->grant->allows($scope) || throw new RuntimeException(__('هذا الربط لا يملك صلاحية هذه الأداة. يغيّرها التاجر من الإعدادات ← المساعدات الذكية.'));
+        $scopes = $purpose === 'digital_files' ? ['digital.write', 'orders.fulfil'] : ['store.media'];
+        collect($scopes)->contains(fn ($s) => $this->grant->allows($s)) || throw new RuntimeException(__('هذا الربط لا يملك صلاحية هذه الأداة. يغيّرها التاجر من الإعدادات ← المساعدات الذكية.'));
         $up = McpUpload::open($this->grant, $purpose, $a['note'] ?? null, (int) ($a['max_files'] ?? ($purpose === 'logo' ? 1 : 10)));
 
         return ['upload' => $up->ref, 'url' => $up->url(), 'expires_at' => $up->expires_at->toIso8601String(), 'max_files' => $up->max_files,
@@ -1055,7 +1077,7 @@ class Tools
     {
         $kind = $args['kind'] ?? null;
         $purpose = match ($tool) {
-            'upload_digital_product' => 'digital_files',
+            'upload_digital_product', 'deliver_order_file' => 'digital_files',
             'upload_category_image' => 'category_image',
             'upload_store_media' => in_array($kind, ['logo', 'banner'], true) ? $kind : ($kind === 'hero' ? 'banner' : 'product_images'),
             default => 'product_images',
@@ -1250,32 +1272,160 @@ class Tools
         $q = OnlineOrder::with('store:id,public_id,name,slug')->where('establishment_id', $this->grant->establishment_id)
             ->when(filled($a['store'] ?? null), fn ($q) => $q->where('online_store_id', $this->store($a)->id))
             ->when(filled($a['status'] ?? null), fn ($q) => $q->where('status', $a['status']))
-            ->when(filled($a['search'] ?? null), fn ($q) => $q->where(fn ($w) => $w->where('number', 'like', '%'.$a['search'].'%')->orWhere('customer_phone', 'like', '%'.preg_replace('/\D/', '', (string) $a['search']).'%')))
+            ->when(filled($a['search'] ?? null), fn ($q) => $q->where(fn ($w) => $w->where('number', 'like', '%'.$a['search'].'%')
+                ->when(! $this->masked() && filled($digits = preg_replace('/\D/', '', (string) $a['search'])), fn ($w) => $w->orWhere('customer_phone', 'like', '%'.$digits.'%'))))
+            ->whereNotIn('status', $this->masked() ? OnlineOrder::UNPAID : [])
             ->latest('id');
         $page = max(1, (int) ($a['page'] ?? 1));
         $total = (clone $q)->count();
 
         return ['total' => $total, 'page' => $page, 'pages' => (int) ceil($total / 30), 'orders' => $q->forPage($page, 30)->get()->map(fn (OnlineOrder $o) => [
             'number' => $o->number, 'store' => $o->store?->name, 'status' => $o->status, 'status_label' => __(OnlineOrder::STATUSES[$o->status] ?? $o->status),
-            'customer' => $o->customer_name, 'phone' => $o->customer_phone, 'fulfilment' => $o->fulfilment, 'total' => (float) $o->total, 'paid_online' => (bool) $o->paid_online,
+            ...($this->masked() ? ['customer_code' => $this->customerCode($o)] : ['customer' => $o->customer_name, 'phone' => $o->customer_phone]), 'fulfilment' => $o->fulfilment, 'total' => (float) $o->total, 'paid_online' => (bool) $o->paid_online,
             'created_at' => $o->created_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i')])->all()];
     }
 
     private function getOnlineOrder(array $a): array
     {
-        $o = OnlineOrder::with('items', 'store:id,public_id,name,slug', 'invoice:id,number')->where('establishment_id', $this->grant->establishment_id)
-            ->where('number', (string) ($a['order'] ?? ''))->first() ?? throw new RuntimeException(__('الطلب غير موجود.'));
+        $o = $this->order($a, ['items', 'store:id,public_id,name,slug', 'invoice:id,number', 'deliverables.item']);
         $tz = config('app.display_timezone');
         $at = fn ($t) => $t?->timezone($tz)->format('Y-m-d H:i');
+        $masked = $this->masked();
+        $text = fn (?string $t) => $masked ? $this->redact($t, $o) : $t;
+        // مرفقات العميل: أسماؤها للربط الكامل، وروابطها (30 دقيقة) بصلاحية «مرفقات العملاء» فقط؛ والمُقنَّع يرى عددها فقط
+        $uploads = $this->grant->allows('orders.files') ? \App\Models\OrderUpload::where('online_order_id', $o->id)->get()->keyBy('token') : collect();
+        $files = function (array $rows) use ($masked, $uploads) {
+            if ($uploads->isNotEmpty()) {
+                return array_map(fn ($f) => ['name' => $f['name'] ?? '', 'url' => $uploads->get($f['token'] ?? '')?->url()], $rows);
+            }
+
+            return $masked ? trans_choice('{1} ملف مرفق (مخفي)|[2,*] :count ملفات مرفقة (مخفية)', count($rows)) : implode(__('، '), array_column($rows, 'name'));
+        };
 
         return ['number' => $o->number, 'store' => $o->store?->name, 'status' => $o->status, 'status_label' => __(OnlineOrder::STATUSES[$o->status] ?? $o->status),
-            'customer' => ['name' => $o->customer_name, 'phone' => $o->customer_phone], 'fulfilment' => $o->fulfilment, 'fulfilment_label' => __(OnlineOrder::FULFILMENTS[$o->fulfilment] ?? $o->fulfilment),
-            'address' => $o->address, 'notes' => $o->notes,
-            'items' => $o->items->map(fn ($i) => ['name' => $i->name, 'unit' => $i->unit_name, 'quantity' => (float) $i->quantity, 'price' => (float) $i->price, 'discount' => (float) $i->discount, 'total' => (float) $i->line_total]
-                + ($i->modifiers ? ['options' => $i->modifiersText()] : []) + ($i->form ? ['order_form' => array_map(fn ($r) => ['label' => $r['label'], 'value' => $r['value'] ?? implode(__('، '), array_column($r['files'], 'name'))], OrderForms::rows($i->form))] : []))->all(),
-            'subtotal' => (float) $o->subtotal, 'delivery_fee' => (float) $o->delivery_fee, 'total' => (float) $o->total, 'paid_online' => (bool) $o->paid_online,
-            'cancel_reason' => $o->cancel_reason, 'invoice' => $o->invoice?->number,
+            ...($masked ? ['customer_code' => $this->customerCode($o)] : ['customer' => ['name' => $o->customer_name, 'phone' => $o->customer_phone], 'address' => $o->address]),
+            'fulfilment' => $o->fulfilment, 'fulfilment_label' => __(OnlineOrder::FULFILMENTS[$o->fulfilment] ?? $o->fulfilment),
+            'notes' => $text($o->notes),
+            'items' => $o->items->values()->map(fn ($i, $n) => ['item' => $n + 1, 'name' => $i->name, 'unit' => $i->unit_name, 'quantity' => (float) $i->quantity, 'price' => (float) $i->price, 'discount' => (float) $i->discount, 'total' => (float) $i->line_total]
+                + ($i->modifiers ? ['options' => $i->modifiersText()] : [])
+                + ($i->form ? ['order_form' => array_map(fn ($r) => ['label' => $r['label']] + ($r['files'] ? ['files' => $files($r['files'])] : ['value' => $text($r['value'])]), OrderForms::rows($i->form))] : []))->all(),
+            'subtotal' => (float) $o->subtotal, 'delivery_fee' => (float) $o->delivery_fee, 'total' => (float) $o->total, 'paid_online' => (bool) $o->paid_online, 'due_on_delivery' => $o->dueOnDelivery(),
+            'cancel_reason' => $text($o->cancel_reason), 'invoice' => $o->invoice?->number,
+            'delivered_files' => $o->deliverables->map(fn ($d) => ['kind' => $d->kind, 'name' => $d->name, 'item' => $d->item?->name, 'note' => $d->note, 'downloads' => $d->downloads, 'at' => $at($d->created_at)])->all(),
             'times' => array_filter(['created' => $at($o->created_at), 'accepted' => $at($o->accepted_at), 'ready' => $at($o->ready_at), 'out' => $at($o->out_at), 'completed' => $at($o->completed_at), 'cancelled' => $at($o->cancelled_at)])];
+    }
+
+    // ───────────── تنفيذ الطلبات (TAS-2928) ─────────────
+
+    private function updateOrderStatus(array $a): array
+    {
+        $o = $this->order($a);
+        $status = (string) ($a['status'] ?? '');
+        $service = app(OnlineOrderService::class);
+        try {
+            $o = match ($status) {
+                'accepted' => $service->accept($o, $this->grant->user),
+                'ready' => $service->ready($o, $this->grant->user),
+                default => throw new RuntimeException(__('الحالة accepted أو ready، والإكمال بـ complete_order.')),
+            };
+        } catch (ValidationException $e) {
+            throw new RuntimeException(collect($e->errors())->flatten()->first());
+        }
+        Changes::log($this->grant, 'update_order_status', __('الطلب :number: :status', ['number' => $o->number, 'status' => __(OnlineOrder::STATUSES[$o->status])]), $o->id, 'order');
+
+        return ['order' => $o->number, 'status' => $o->status, 'status_label' => __(OnlineOrder::STATUSES[$o->status])];
+    }
+
+    private function deliverOrderFile(array $a): array
+    {
+        $o = $this->order($a, ['items']);
+        if (in_array($o->status, ['cancelled', ...OnlineOrder::UNPAID], true)) {
+            throw new RuntimeException(__('الطلب :status، فلا يُسلَّم له شيء.', ['status' => __(OnlineOrder::STATUSES[$o->status])]));
+        }
+        $d = $this->validate($a, ['item' => ['nullable', 'integer', 'min:1', 'max:'.max(1, $o->items->count())], 'link' => ['nullable', 'string', 'max:500'], 'name' => ['nullable', 'string', 'max:150'], 'note' => ['nullable', 'string', 'max:500']]);
+        $item = isset($d['item']) ? $o->items->values()[$d['item'] - 1] : null;
+        if (OrderDeliverable::where('online_order_id', $o->id)->count() >= 30) {
+            throw new RuntimeException(__('سُلِّم لهذا الطلب 30 ملفًا ورابطًا، وهو الحد.'));
+        }
+        $row = ['establishment_id' => $o->establishment_id, 'online_order_id' => $o->id, 'online_order_item_id' => $item?->id, 'note' => filled($d['note'] ?? null) ? trim($d['note']) : null,
+            'mcp_grant_id' => $this->grant->id, 'user_id' => $this->grant->user_id];
+        if (filled($d['link'] ?? null)) {
+            self::isHttps($d['link']) || throw new RuntimeException(__('الرابط يجب أن يبدأ بـ https://.'));
+            $del = OrderDeliverable::create($row + ['kind' => 'link', 'url' => $d['link'], 'name' => filled($d['name'] ?? null) ? trim($d['name']) : (parse_url($d['link'], PHP_URL_HOST) ?: $d['link'])]);
+        } else {
+            $file = $this->incomingFile($a, McpUpload::FILE_EXT, self::MAX_FILE_KB);
+            try {
+                $path = 'deliverables/'.$o->establishment_id.'/'.$o->id.'-'.Str::lower(Str::random(16)).'.'.($file->getClientOriginalExtension() ?: 'bin');
+                Storage::disk('local')->put($path, (string) file_get_contents($file->getRealPath()));
+                $del = OrderDeliverable::create($row + ['kind' => 'file', 'path' => $path, 'size' => (int) $file->getSize(),
+                    'name' => mb_substr(filled($d['name'] ?? null) ? trim($d['name']) : $file->getClientOriginalName(), 0, 190)]);
+            } finally {
+                @unlink($file->getRealPath());
+            }
+        }
+        Changes::log($this->grant, 'deliver_order_file', __('تسليم «:name» للطلب :number', ['name' => $del->name, 'number' => $o->number]), $o->id, 'order');
+
+        return ['order' => $o->number, 'delivered' => ['kind' => $del->kind, 'name' => $del->name, 'size' => $del->kind === 'file' ? DigitalGoods::size($del->size) : null],
+            'message' => __('يظهر للعميل في صفحة طلبه. أكمل الطلب بـ complete_order حين ينتهي.')];
+    }
+
+    private function completeOrder(array $a): array
+    {
+        $o = $this->order($a, ['items.product']);
+        if (! in_array($o->status, ['new', ...OnlineOrder::HOLDING], true) || $o->invoice_id) {
+            throw new RuntimeException(__('الطلب :status — لا يمكن إكماله.', ['status' => __(OnlineOrder::STATUSES[$o->status])]));
+        }
+        // خدمة تسليمها ملفات (نموذج الطلب) تحتاج ما يُسلَّم قبل الإكمال
+        $needsFiles = $o->items->contains(fn ($i) => ($i->form['delivery'] ?? null) === 'digital' && ! $i->product?->isDigital());
+        if ($needsFiles && ! OrderDeliverable::where('online_order_id', $o->id)->exists()) {
+            throw new RuntimeException(__('في الطلب خدمة تسليمها رقمي: سلّم الملف أو الرابط أولًا بـ deliver_order_file.'));
+        }
+        if (! $o->paid_online || $o->dueOnDelivery() > 0) {
+            throw new RuntimeException(__('الطلب غير مدفوع بالكامل في المتجر، فيُكمله التاجر من لوحة التحكم بعد التحصيل.'));
+        }
+        $register = \App\Models\CashRegister::where('branch_id', $o->branch_id)->where('is_active', true)->whereHas('openSession')->orderBy('id')->first()
+            ?? throw new RuntimeException(__('لا يوجد صندوق مفتوح في فرع الطلب لإصدار الفاتورة. يفتح التاجر وردية، أو يُكمل الطلب من لوحة التحكم.'));
+        try {
+            $invoice = app(OnlineOrderService::class)->invoice($o, $register, [], $this->grant->user);
+        } catch (ValidationException $e) {
+            throw new RuntimeException(collect($e->errors())->flatten()->first());
+        }
+        Changes::log($this->grant, 'complete_order', __('إكمال الطلب :number (فاتورة :invoice)', ['number' => $o->number, 'invoice' => $invoice->number]), $o->id, 'order');
+
+        return ['order' => $o->number, 'status' => 'completed', 'status_label' => __(OnlineOrder::STATUSES['completed']), 'invoice' => $invoice->number];
+    }
+
+    /** طلب المنشأة برقمه */
+    private function order(array $a, array $with = []): OnlineOrder
+    {
+        return OnlineOrder::with($with)->where('establishment_id', $this->grant->establishment_id)->where('number', (string) ($a['order'] ?? ''))
+            ->when($this->masked(), fn ($q) => $q->whereNotIn('status', OnlineOrder::UNPAID))->first() ?? throw new RuntimeException(__('الطلب غير موجود.'));
+    }
+
+    /** ربط بلا صلاحية تكشف بيانات العميل: يرى رمزه فقط */
+    private function masked(): bool
+    {
+        return ! collect(Scopes::PERSONAL)->contains(fn ($s) => $this->grant->allows($s));
+    }
+
+    /** رمز العميل في المنشأة (C-0001)، أو رمز ثابت للزائر بلا حساب لا يكشف جواله */
+    private function customerCode(OnlineOrder $o): string
+    {
+        return $o->party?->code ?? 'G-'.strtoupper(substr(hash('sha256', $o->establishment_id.'|'.$o->customer_phone), 0, 8));
+    }
+
+    /** يحذف من النص الحر ما قد يكشف العميل: الجوال والبريد واسمه وعنوانه */
+    private function redact(?string $t, OnlineOrder $o): ?string
+    {
+        if (blank($t)) {
+            return $t;
+        }
+        $t = preg_replace(['/[\w.+-]+@[\w-]+(\.[\w-]+)+/u', '/(?:\+|00)?[\d٠-٩][\d٠-٩\s-]{6,}[\d٠-٩]/u'], ['[***]', '[***]'], $t);
+        foreach (array_filter([$o->customer_name, $o->address, $o->party?->email]) as $secret) {
+            $t = str_ireplace($secret, '[***]', $t);
+        }
+
+        return $t;
     }
 
     private function undoChange(array $a): array

@@ -95,7 +95,7 @@
                             <td class="text-sm">{{ $c->grant?->client?->name ?? '—' }}</td>
                             <td class="text-sm"><bdi dir="ltr">{{ $c->created_at->format('Y-m-d H:i') }}</bdi></td>
                             <td><span @class(['badge', $tone[$c->status] ?? ''])>{{ __(McpChange::STATUSES[$c->status]) }}</span></td>
-                            <td>@if ($c->status === 'applied')<form method="POST" action="{{ route('ai-assistants.changes', $c) }}">@csrf<button name="action" value="undo" class="btn btn-ghost !px-3 !py-1 text-sm">{{ __('تراجع') }}</button></form>@endif</td>
+                            <td>@if ($c->status === 'applied' && ! in_array($c->target_type, Changes::LOG_ONLY, true))<form method="POST" action="{{ route('ai-assistants.changes', $c) }}">@csrf<button name="action" value="undo" class="btn btn-ghost !px-3 !py-1 text-sm">{{ __('تراجع') }}</button></form>@endif</td>
                         </tr>
                     @endforeach
                 </tbody>

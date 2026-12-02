@@ -38,18 +38,25 @@
 | `store.media` | رفع الشعار والبنرات وصور المنتجات |
 | `digital.write` | رفع ملفات المنتجات الرقمية ورموزها وإعداد تسليمها |
 | `orders.read` | قراءة طلبات المتجر وتفاصيلها، وفيها بيانات العميل (TAS-2907) |
+| `orders.fulfil` | تنفيذ الطلبات بلا بيانات العملاء (TAS-2928): المنتجات الرقمية فقط (إنشاء وتعديل وضبط ورفع)، وقراءة الطلبات مُقنَّعة، و`update_order_status` و`deliver_order_file` و`complete_order` |
+| `orders.files` | روابط مؤقتة (30 دقيقة) لمرفقات العميل في نموذج الطلب |
+
+### الطلبات بلا بيانات العملاء (TAS-2928)
+- الإخفاء في الخادم: الربط الذي لا يملك صلاحية من `Scopes::PERSONAL` (اليوم `orders.read`) يأخذ من `list_online_orders` و`get_online_order` الحقل `customer_code` (رمز العميل في المنشأة `C-0001`، أو `G-` وبصمة ثابتة للزائر) بدل الاسم والجوال والعنوان، ولا يبحث بالجوال، ولا يرى الطلبات التي لم يكتمل دفعها. والنص الحر (الملاحظات، وقيم نموذج الطلب، وسبب الإلغاء) يُحذف منه الجوال والبريد واسم العميل وعنوانه (`[***]`). ومرفقات العميل تظهر عددًا فقط، إلا مع `orders.files`.
+- `update_order_status` (accepted|ready)، و`deliver_order_file` (ملف بالطرق نفسها لـ `upload_digital_product`، أو `link` https؛ حتى 30 لكل طلب، الجدول `order_deliverables`، والعميل يحمّله من صفحة طلبه `/o/file/{token}`، والتاجر يراه في صفحة الطلب)، و`complete_order` (للمدفوع بالكامل في المتجر فقط: فاتورة من أول صندوق مفتوح في فرع الطلب بـ `OnlineOrderService::invoice`؛ والخدمة التي تسليمها `digital` في نموذج الطلب تحتاج تسليمًا قبلها).
+- هذه الخطوات تُنفَّذ مباشرة (حتى مع «أراجع التعديلات») وتُسجَّل في السجل بنوع `order`، وتغيير التاجر للصلاحيات أو إلغاؤه الربط بنوع `access`. الأنواع في `Changes::LOG_ONLY` لا يُتراجع عنها.
 
 `tools/list` يعرض المسموح فقط، واستدعاء غيره يعيد `isError`. يغيّر التاجر الصلاحيات أو يلغي الربط من **الإعدادات ← المساعدات الذكية** (`/settings/ai-assistants`)، ويسري ذلك فورًا. والمساعد يحفظ قائمة الأدوات وقت الربط (الخادم بلا جلسات، فلا يرسل `notifications/tools/list_changed`)، فبعد تعديل الصلاحيات أو إضافة أدوات جديدة يُحدّث التاجر الموصل: في ChatGPT من الإعدادات ← التطبيقات والموصلات ← «تحديث»، وفي Claude بإعادة الاتصال. وتعرض صفحة الإعدادات عدد الأدوات المتاحة لكل ربط.
 
 ## الأدوات (`App\Mcp\Tools`)
 
-القراءة: `list_stores`، `get_store_design` (device: general|desktop|mobile)، `list_pages`، `list_categories`، `list_products` (search، category، page)، `get_product`، `dashboard_summary` (today|week|month)، `list_changes`، `get_store_settings`، `get_store_preview` (قائمة جاهزية: الشعار والمنتجات وصورها والبنرات والاستلام والجوال والدفع والتفعيل، ولكل بند ما يصلحه)، `list_media` (الشعار والبنرات وصور المنتجات، وwithout_image)، `get_payment_settings` (الدفع عند الاستلام والبطاقات وتابي وتمارا: التفعيل والحساب والجاهزية وما ينقص، بلا مفاتيح)، `list_online_orders` و`get_online_order` (بصلاحية `orders.read`).
+القراءة: `list_stores`، `get_store_design` (device: general|desktop|mobile)، `list_pages`، `list_categories`، `list_products` (search، category، page)، `get_product`، `dashboard_summary` (today|week|month)، `list_changes`، `get_store_settings`، `get_store_preview` (قائمة جاهزية: الشعار والمنتجات وصورها والبنرات والاستلام والجوال والدفع والتفعيل، ولكل بند ما يصلحه)، `list_media` (الشعار والبنرات وصور المنتجات، وwithout_image)، `get_payment_settings` (الدفع عند الاستلام والبطاقات وتابي وتمارا: التفعيل والحساب والجاهزية وما ينقص، بلا مفاتيح)، `list_online_orders` و`get_online_order` (بصلاحية `orders.read`، أو مُقنَّعة بـ `orders.fulfil`).
 
 الكتابة:
 - `update_store_design` — مفاتيح `Tools::DESIGN_KEYS` فقط (الأقسام، الإعلانات، الشريط العلوي، القوائم، صفحة المنتج، الأيقونات، الشريط السفلي، التذييل، إتمام الطلب). البنرات والصور والنوافذ تُرفع من لوحة التحكم. مفاتيح الجهاز تُحفظ في `design.devices[device]`. الروابط داخلية أو http(s)/tel/mailto فقط. يُجرَّب التصميم بـ `OnlineStore::designed()` قبل الحفظ، و`dry_run` يعيد النتيجة دون حفظ.
 - `set_brand_colors` — الأساسي والثانوي (#RRGGBB) للوضع الفاتح أو الداكن أو كليهما، ويعيد تحذيرات التباين.
 - `save_page` — صفحة بأقسام `StorePageBlocks` (المطبّعة بـ `normalize`).
-- `save_category`، `save_product` (مخزني أو خدمة؛ الرمز يُولَّد إن لم يُرسل)، `reorder_categories`، `set_featured_products`.
+- `save_category`، `save_product` (مخزني أو خدمة، أو رقمي مع `digital_kind`؛ الرمز يُولَّد إن لم يُرسل)، `reorder_categories`، `set_featured_products`.
 - `create_store` — متجر جديد (يحتاج إضافة `online_store` مفعّلة): الاسم، والرابط (يُولَّد من الاسم)، والفرع وموقع التجهيز (الأول افتراضيًا)، والاستلام والتوصيل ورسومه. يُنشأ موقوفًا ما لم يُرسل `is_active=true`.
 - `update_store_settings` — `Tools::SETTINGS_KEYS` (الاسم والرابط والعبارة والتنبيه والجوال والاستلام والتوصيل ورسومه والحد الأدنى ووقت التجهيز وطلب الدخول والتفعيل). الاستلام أو التوصيل واحد على الأقل.
 - `upload_store_media` — kind: `logo` (شعار المنشأة PNG)، `banner` (بنر جديد مع المكان والوجهة)، `hero` (صورة الواجهة الرئيسية)، `product_image`، `product_gallery`. صور JPG/PNG/WebP حتى 8 ميغابايت.

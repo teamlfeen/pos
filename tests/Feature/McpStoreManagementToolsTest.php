@@ -24,7 +24,7 @@ class McpStoreManagementToolsTest extends TestCase
 
     private const REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
 
-    private const ALL = ['store.read', 'store.design', 'products.read', 'products.write', 'products.order', 'dashboard.read', 'store.manage', 'store.media', 'digital.write', 'orders.read'];
+    private const ALL = ['store.read', 'store.design', 'products.read', 'products.write', 'products.order', 'dashboard.read', 'store.manage', 'store.media', 'digital.write', 'orders.read', 'orders.fulfil', 'orders.files'];
 
     protected function setUp(): void
     {

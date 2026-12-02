@@ -882,9 +882,19 @@ class StorefrontController extends Controller
         return response()->json(['number' => $order->number, 'url' => $url, 'pay' => true], 201);
     }
 
+    /** ملف سلّمه التاجر أو المساعد لطلب (TAS-2928): رمزه 40 حرفًا لا يُخمَّن مثل رابط تتبع الطلب نفسه */
+    public function deliverable(string $token): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $d = \App\Models\OrderDeliverable::where('token', $token)->where('kind', 'file')->firstOrFail();
+        abort_unless($d->path && Storage::disk('local')->exists($d->path), 404);
+        $d->increment('downloads');
+
+        return Storage::disk('local')->download($d->path, $d->name);
+    }
+
     public function track(string $token): View
     {
-        $order = OnlineOrder::with('items.product.parent', 'branch', 'store.establishment', 'store.branch', 'store.location', 'invoice:id,public_id,public_token,number')->where('public_token', $token)->firstOrFail();
+        $order = OnlineOrder::with('items.product.parent', 'deliverables.item', 'branch', 'store.establishment', 'store.branch', 'store.location', 'invoice:id,public_id,public_token,number')->where('public_token', $token)->firstOrFail();
 
         // داخل تصميم المتجر (TAS-2783): رأسه وأقسامه، والمنتجات بصورها
         return view('store.track', $this->shared($order->store, null) + ['order' => $order, 'payment' => $order->online_payment_id ? OnlinePayment::find($order->online_payment_id) : null,

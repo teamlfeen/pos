@@ -355,6 +355,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
     Route::post('/s/{slug}/quote', [StorefrontController::class, 'quote'])->where('slug', '[a-z0-9-]{3,40}')->name('store.quote');
     Route::post('/s/{slug}/order', [StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');
     Route::get('/o/{token}', [StorefrontController::class, 'track'])->where('token', '[A-Za-z0-9]{40}')->name('store.track');
+    Route::get('/o/file/{token}', [StorefrontController::class, 'deliverable'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('store.deliverable');
     Route::post('/o/{token}/cancel', [StorefrontController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel');
     // تقييم المشتريات بعد اكتمال الطلب (TAS-2843)
     Route::get('/o/{token}/review', [StoreReviewController::class, 'form'])->where('token', '[A-Za-z0-9]{40}')->name('store.review');

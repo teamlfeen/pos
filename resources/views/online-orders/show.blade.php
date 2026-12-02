@@ -87,6 +87,22 @@
                     </div>
                 @endif
             </div>
+            @if ($order->deliverables->isNotEmpty())
+                {{-- TAS-2928: ما سُلِّم للعميل في صفحة طلبه --}}
+                <div class="card text-sm" data-order-files>
+                    <h2 class="mb-2 font-bold">{{ __('ملفات سُلِّمت للعميل') }}</h2>
+                    <ul class="divide-y divide-slate-200 dark:divide-slate-800">
+                        @foreach ($order->deliverables as $d)
+                            <li class="flex flex-wrap items-center gap-2 py-2">
+                                <div class="min-w-0 flex-1"><a href="{{ $d->href() }}" target="_blank" rel="noopener" class="break-words font-medium underline"><bdi>{{ $d->name }}</bdi></a>
+                                    <div class="text-xs text-slate-500">{{ __(\App\Models\OrderDeliverable::KINDS[$d->kind]) }}@if ($d->item) · {{ $d->item->name }}@endif · {{ $d->grant ? $d->grant->client?->name : $d->user?->name }} · <bdi dir="ltr">{{ $d->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</bdi>@if ($d->kind === 'file') · {{ __('حُمّل :n مرة', ['n' => $d->downloads]) }}@endif</div>
+                                    @if ($d->note)<div class="text-xs text-slate-500">{{ $d->note }}</div>@endif
+                                </div>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
         </section>
 
         <aside class="space-y-4">

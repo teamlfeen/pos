@@ -195,6 +195,24 @@
             @elseif ($order->fulfilment === 'digital' && in_array($order->status, OnlineOrder::UNPAID, true))
                 <section class="card text-sm text-slate-500">{{ __('تصلك منتجاتك الرقمية هنا فور تأكيد الدفع.') }}</section>
             @endif
+
+            @if ($order->deliverables->isNotEmpty())
+                {{-- TAS-2928: ملفات وروابط سلّمها المتجر لطلبك --}}
+                <section class="card" data-track-files>
+                    <h2 class="mb-3 font-bold">{{ __('ملفات طلبك') }}</h2>
+                    <ul class="divide-y divide-slate-200 dark:divide-slate-800">
+                        @foreach ($order->deliverables as $d)
+                            <li class="flex flex-wrap items-center gap-3 py-2">
+                                <div class="min-w-0 flex-1">
+                                    <div class="break-words font-medium"><bdi>{{ $d->name }}</bdi></div>
+                                    <div class="text-xs text-slate-500">{{ $d->item?->name }}@if ($d->item && $d->note) · @endif{{ $d->note }}</div>
+                                </div>
+                                <a href="{{ $d->href() }}" @if ($d->kind === 'link') target="_blank" rel="noopener nofollow" @endif class="btn btn-ghost !px-3 !py-1 text-sm">{{ $d->kind === 'link' ? __('فتح الرابط') : __('تحميل') }}</a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
+            @endif
         </div>
 
         <aside class="space-y-5 lg:sticky lg:top-[calc(6rem+var(--closed-h,0px))]">

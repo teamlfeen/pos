@@ -33,7 +33,19 @@ class AiAssistantController extends Controller
         if (! $scopes) {
             return back()->with('error', __('اختر صلاحية واحدة على الأقل، أو ألغِ الربط.'));
         }
+        $before = ['scopes' => $grant->scopes ?? [], 'needs_approval' => (bool) $grant->needs_approval];
         $grant->update(['scopes' => $scopes, 'needs_approval' => $request->boolean('needs_approval')]);
+        // سجل المساعد (TAS-2928): ما أضافه التاجر من صلاحيات وما سحبه
+        $added = array_diff($scopes, $before['scopes']);
+        $removed = array_diff($before['scopes'], $scopes);
+        if ($added || $removed || $before['needs_approval'] !== (bool) $grant->needs_approval) {
+            $label = fn ($k) => __(Scopes::ALL[$k][0] ?? $k);
+            $summary = collect([$added ? __('أضاف: :list', ['list' => implode(__('، '), array_map($label, $added))]) : null,
+                $removed ? __('سحب: :list', ['list' => implode(__('، '), array_map($label, $removed))]) : null,
+                $before['needs_approval'] !== (bool) $grant->needs_approval ? ($grant->needs_approval ? __('مراجعة التعديلات قبل نشرها') : __('نشر التعديلات مباشرة')) : null])->filter()->join(' — ');
+            Changes::log($grant, 'update_access', __(':user غيّر صلاحيات «:name»: :what', ['user' => $request->user()->name, 'name' => $grant->client->name, 'what' => $summary]), $grant->id, 'access', ['scopes' => $scopes, 'needs_approval' => (bool) $grant->needs_approval])
+                ->forceFill(['before' => $before, 'decided_by' => $request->user()->id, 'decided_at' => now()])->save();
+        }
 
         return back()->with('status', __('حُفظت صلاحيات «:name». حدّث قائمة الأدوات في المساعد لتظهر التغييرات.', ['name' => $grant->client->name]));
     }
@@ -42,6 +54,8 @@ class AiAssistantController extends Controller
     {
         $this->own($request, $grant);
         $grant->revoke();
+        Changes::log($grant, 'revoke', __(':user ألغى ربط «:name»', ['user' => $request->user()->name, 'name' => $grant->client->name]), $grant->id, 'access')
+            ->forceFill(['decided_by' => $request->user()->id, 'decided_at' => now()])->save();
 
         return back()->with('status', __('أُلغي ربط «:name»، ولم يعد يصل إلى منشأتك.', ['name' => $grant->client->name]));
     }

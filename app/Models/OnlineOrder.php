@@ -193,6 +193,12 @@ class OnlineOrder extends Model
         return $this->hasMany(PayRequest::class);
     }
 
+    /** ملفات وروابط سُلِّمت للعميل (TAS-2928) */
+    public function deliverables(): HasMany
+    {
+        return $this->hasMany(OrderDeliverable::class)->orderBy('id');
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(OnlineOrderItem::class);

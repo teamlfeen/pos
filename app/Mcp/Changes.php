@@ -28,14 +28,17 @@ class Changes
     public const MODELS = ['page' => StorePage::class, 'product' => Product::class, 'category' => Category::class, 'store' => OnlineStore::class, 'banner' => StoreBanner::class];
 
     public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات',
-        'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع', 'order_form' => 'نموذج طلب منتج'];
+        'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع', 'order_form' => 'نموذج طلب منتج', 'order' => 'طلب', 'access' => 'صلاحيات الربط'];
+
+    /** أنواع تُسجَّل للاطلاع فقط ولا يُتراجع عنها: الرموز السرية، وتنفيذ الطلبات (TAS-2928)، وتغيير التاجر للصلاحيات */
+    public const LOG_ONLY = ['digital_codes', 'order', 'access'];
 
     /** تعديل نُفّذ مباشرة ويُسجَّل للاطلاع فقط (بلا قبل وبعد، ولا تراجع) */
-    public static function log(McpGrant $grant, string $tool, string $summary, ?int $id): McpChange
+    public static function log(McpGrant $grant, string $tool, string $summary, ?int $id, string $type = 'digital_codes', ?array $after = null): McpChange
     {
         return McpChange::create([
             'establishment_id' => $grant->establishment_id, 'mcp_grant_id' => $grant->id, 'tool' => $tool, 'summary' => mb_substr($summary, 0, 255),
-            'target_type' => 'digital_codes', 'target_id' => $id, 'before' => null, 'after' => null, 'status' => 'applied',
+            'target_type' => $type, 'target_id' => $id, 'before' => null, 'after' => $after, 'status' => 'applied',
         ]);
     }
 
@@ -84,6 +87,9 @@ class Changes
         self::assertStatus($change, 'applied');
         if ($change->target_type === 'digital_codes') {
             throw new RuntimeException(__('الرموز المستوردة لا يُتراجع عنها من هنا: ألغِها من صفحة المنتج.'));
+        }
+        if (in_array($change->target_type, self::LOG_ONLY, true)) {
+            throw new RuntimeException(__('هذا سجل للاطلاع، ولا يُتراجع عنه من هنا.'));
         }
         if ($change->target_type === 'store' && $change->before === null && OnlineOrder::where('online_store_id', $change->target_id)->exists()) {
             throw new RuntimeException(__('في المتجر طلبات، فلا يُحذف. أوقفه بدلًا من ذلك.'));
