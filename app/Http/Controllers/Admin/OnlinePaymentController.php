@@ -25,7 +25,7 @@ class OnlinePaymentController extends Controller
 
         return view('admin.payments', [
             'payments' => $payments, 'status' => $status, 'q' => $q,
-            'gateway' => ['mode' => $gateway->mode(), 'enabled' => $gateway->enabled(), 'methods' => $gateway->methods(), 'webhook' => filled(config('hyperpay.webhook_secret'))],
+            'gateway' => ['mode' => $gateway->mode(), 'enabled' => $gateway->enabled(), 'methods' => $gateway->methods(), 'webhook' => filled(\App\Payments\HyperPaySettings::value('webhook_secret'))],
             'month' => [
                 'paid' => (float) OnlinePayment::query()->where('purpose', '!=', 'store_order')->where('status', 'paid')->where('paid_at', '>=', $today)->sum('amount'),
                 'count' => OnlinePayment::query()->where('purpose', '!=', 'store_order')->where('status', 'paid')->where('paid_at', '>=', $today)->count(),

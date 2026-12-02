@@ -179,6 +179,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // مدفوعات المتاجر الإلكترونية وتسوياتها (TAS-2771)
         Route::get('/store-payments', [Admin\StorePaymentController::class, 'index'])->name('store-payments.index');
         Route::put('/store-payments', [Admin\StorePaymentController::class, 'update'])->name('store-payments.update');
+        Route::put('/store-payments/hyperpay', [Admin\StorePaymentController::class, 'hyperpay'])->name('store-payments.hyperpay');
+        Route::post('/store-payments/hyperpay/check', [Admin\StorePaymentController::class, 'hyperpayCheck'])->middleware('throttle:6,1')->name('store-payments.hyperpay.check');
         Route::put('/store-payments/apple-pay', [Admin\StorePaymentController::class, 'applePay'])->name('store-payments.apple-pay');
         Route::post('/store-payments/stores/{store}/review', [Admin\StorePaymentController::class, 'review'])->wherePublicId('store')->name('store-payments.review');
         Route::post('/store-payments/prepare', [Admin\StorePaymentController::class, 'prepare'])->name('store-payments.prepare');

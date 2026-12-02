@@ -32,7 +32,7 @@ class HyperPay
 
     private function cfg(string $key): mixed
     {
-        return $this->own === null ? config('hyperpay.'.$key) : data_get($this->own, $key);
+        return $this->own === null ? HyperPaySettings::value($key) : data_get($this->own, $key);
     }
 
     public function mode(): string
@@ -40,7 +40,7 @@ class HyperPay
         if ($this->own !== null) {
             return ! empty($this->own['live']) ? 'live' : 'test';
         }
-        $mode = (string) config('hyperpay.mode');
+        $mode = (string) HyperPaySettings::value('mode');
 
         return $mode === 'simulator' && ! app()->environment('local', 'testing') ? 'test' : $mode;
     }
@@ -139,6 +139,28 @@ class HyperPay
         }
 
         return ['id' => $data['id'], 'integrity' => $data['integrity'] ?? null, 'entity' => $entity];
+    }
+
+    /**
+     * فحص المفاتيح (زر «تحقق» في لوحة المنصة): ينشئ صفحة دفع بريال واحد بمعرّف الوسيلة دون أن يدفع أحد،
+     * فنجاح الإنشاء (000.200.*) يعني أن الرمز والمعرّف صحيحان في هذه البيئة. الصفحة تنتهي وحدها بعد 30 دقيقة.
+     *
+     * @return array{ok: bool, code: ?string, message: string}
+     */
+    public function probe(string $method): array
+    {
+        try {
+            $res = $this->client()->asForm()->post($this->baseUrl().'/v1/checkouts', [
+                'entityId' => $this->entity($method), 'amount' => '1.00', 'currency' => config('hyperpay.currency'), 'paymentType' => 'DB',
+                'merchantTransactionId' => 'probe-'.$method.'-'.now()->format('YmdHis'),
+            ] + $this->testParams($method));
+        } catch (\Illuminate\Http\Client\ConnectionException) {
+            return ['ok' => false, 'code' => null, 'message' => 'تعذّر الوصول إلى HyperPay.'];
+        }
+        $code = $res->json('result.code');
+        $ok = $res->successful() && filled($res->json('id')) && self::classify($code) !== 'failed';
+
+        return ['ok' => $ok, 'code' => $code, 'message' => (string) ($res->json('result.description') ?? 'HTTP '.$res->status())];
     }
 
     /** نتيجة الدفع من الخادم (لا يُعتمد على ما يعود في رابط المتصفح)، بالـ entity الذي أُنشئت به الصفحة */
@@ -275,7 +297,7 @@ class HyperPay
      */
     public static function decryptWebhook(string $body, ?string $iv, ?string $tag, ?string $secret = null): ?array
     {
-        $secret ??= (string) config('hyperpay.webhook_secret');
+        $secret ??= (string) HyperPaySettings::value('webhook_secret');
         if ($secret === '' || ! $iv || ! $tag || ! ctype_xdigit($secret.$iv.$tag) || ! ctype_xdigit(trim($body))) {
             return null;
         }

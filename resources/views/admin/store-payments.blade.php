@@ -178,13 +178,87 @@
                     <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="tamara[live]" value="0"><input type="checkbox" name="tamara[live]" value="1" @checked($settings['tamara']['live'] ?? false)> حساب تمارا الحقيقي (وإلا بيئة التجربة)</label>
                 </div>
                 <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
-                    <li>البطاقات البنكية تعمل بحساب HyperPay للمنصة (المفاتيح في إعداد الخادم، وحالتها في «المدفوعات الإلكترونية»).</li>
+                    <li>البطاقات البنكية ومدى وApple Pay تعمل بحساب HyperPay للمنصة، ومفاتيحه في قسم «HyperPay» أدناه.</li>
                     <li>رابط الإشعارات: تابي <bdi dir="ltr" class="font-mono">{{ route('payments.bnpl.notify', 'tabby') }}</bdi>، وتمارا <bdi dir="ltr" class="font-mono">{{ route('payments.bnpl.notify', 'tamara') }}</bdi>.</li>
                     <li>المفاتيح تُحفظ مشفّرة ولا تُعرض بعد الحفظ. اترك الحقل فارغًا لإبقاء المحفوظ.</li>
                 </ul>
             </section>
             <div class="lg:col-span-2 flex justify-end"><button class="btn btn-primary">حفظ</button></div>
         </form>
+
+        {{-- HyperPay (TAS-2949): مفاتيح حساب المنصة للبطاقات ومدى وApple Pay. المحفوظ هنا يتقدّم على .env، وزر «تحقق» ينشئ صفحة دفع تجريبية --}}
+        @php
+            $hp = $hyperpay; $sv = $hp['saved'];
+            $hpFields = [
+                'token' => ['رمز الوصول (Access token)', true, 'OGE4…'],
+                'entities.mada' => ['معرّف مدى (Entity ID)', false, ''],
+                'entities.card' => ['معرّف البطاقات: فيزا وماستركارد', false, ''],
+                'entities.applepay' => ['معرّف Apple Pay', false, ''],
+                'entities.default' => ['المعرّف العام (اختياري)', false, ''],
+                'recurring_entities.mada' => ['مدى: معرّف الخصم المتكرر (اختياري)', false, ''],
+                'recurring_entities.card' => ['البطاقات: معرّف الخصم المتكرر (اختياري)', false, ''],
+                'webhook_secret' => ['سر الـ Webhook (hex)', true, ''],
+            ];
+            $modeNames = ['live' => 'حقيقية', 'test' => 'تجريبية', 'simulator' => 'المحاكي'];
+            $methodNames = ['mada' => 'مدى', 'card' => 'البطاقات', 'applepay' => 'Apple Pay'];
+            $check = session('hp_check');
+        @endphp
+        <section id="hyperpay" class="card mt-5 space-y-4 scroll-mt-20" data-hyperpay>
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="font-bold"><bdi dir="ltr">HyperPay</bdi></h2>
+                @foreach ($methodNames as $m => $label)
+                    <span class="badge {{ in_array($m, $hp['methods'], true) ? 'badge-good' : 'badge-warn' }}" data-hp-method="{{ $m }}">{{ in_array($m, $hp['methods'], true) ? '✓' : '✗' }} {{ $label }}</span>
+                @endforeach
+                <span class="text-xs text-slate-500" data-hp-mode="{{ $hp['mode'] }}">البيئة: {{ $modeNames[$hp['mode']] ?? $hp['mode'] }}</span>
+                <form method="POST" action="{{ route('admin.store-payments.hyperpay.check') }}" class="ms-auto">@csrf<button class="btn btn-ghost border border-slate-300 !py-1.5 text-sm dark:border-slate-700" data-hp-check>تحقق من المفاتيح</button></form>
+            </div>
+            @if ($check)
+                <ul class="divide-y divide-slate-200 rounded-lg border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800" data-hp-results>
+                    @foreach ($check['results'] as $m => $r)
+                        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2" data-hp-result="{{ $m }}" data-ok="{{ $r['ok'] ? 1 : 0 }}">
+                            <span class="badge {{ $r['ok'] ? 'badge-good' : 'badge-bad' }}">{{ $r['ok'] ? '✓' : '✗' }} {{ $methodNames[$m] ?? $m }}</span>
+                            <span class="min-w-0 flex-1 break-words text-xs text-slate-600 dark:text-slate-400"><bdi dir="ltr" class="font-mono">{{ $r['code'] ?? '—' }}</bdi> <bdi dir="ltr">{{ $r['message'] }}</bdi></span>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+            <form method="POST" action="{{ route('admin.store-payments.hyperpay') }}" class="space-y-4" data-hp-form>
+                @csrf @method('PUT')
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div class="sm:col-span-2">
+                        <label class="label" for="hp-mode">البيئة</label>
+                        <select id="hp-mode" name="mode" class="input">
+                            <option value="" @selected(! $sv['mode'])>من إعداد الخادم ({{ $modeNames[config('hyperpay.mode')] ?? config('hyperpay.mode') }})</option>
+                            <option value="test" @selected($sv['mode'] === 'test')>تجريبية (eu-test.oppwa.com)</option>
+                            <option value="live" @selected($sv['mode'] === 'live')>حقيقية (eu-prod.oppwa.com)</option>
+                        </select>
+                    </div>
+                    @foreach ($hpFields as $k => [$label, $secret, $ph])
+                        @php $name = str_replace('.', '_', $k); $isSaved = $sv['saved'][$k] ?? false; $fromEnv = ! $isSaved && ($sv['env'][$k] ?? false); @endphp
+                        <div data-hp-field="{{ $name }}">
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="label" for="hp-{{ $name }}">{{ $label }}</label>
+                                @if ($isSaved)
+                                    <label class="flex items-center gap-1 text-xs text-slate-500"><input type="checkbox" name="clear[]" value="{{ $name }}"> حذف المحفوظ</label>
+                                @elseif ($fromEnv)
+                                    <span class="text-xs text-slate-500">من إعداد الخادم</span>
+                                @endif
+                            </div>
+                            <input id="hp-{{ $name }}" name="hp[{{ $name }}]" @if ($secret) type="password" autocomplete="new-password" @endif class="input font-mono" dir="ltr"
+                                @if ($secret) placeholder="{{ $isSaved ? '•••••••• محفوظ' : ($fromEnv ? '•••••••• من إعداد الخادم' : $ph) }}" @else value="{{ old('hp.'.$name, $sv['values'][$k]) }}" placeholder="{{ $fromEnv ? config('hyperpay.'.$k) : '' }}" @endif>
+                            @error('hp.'.$name)<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                        </div>
+                    @endforeach
+                </div>
+                <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
+                    <li>تُعطيك HyperPay معرّفًا منفصلًا لكل وسيلة. الوسيلة بلا معرّف لا تظهر للعملاء، والبطاقات تستخدم المعرّف العام إن لم يكن لها معرّف خاص.</li>
+                    <li>الرمز والسر يُحفظان مشفّرين ولا يُعرضان بعد الحفظ. الحقل الفارغ يبقي المحفوظ، وما لم يُحفظ هنا يُؤخذ من إعداد الخادم.</li>
+                    <li>رابط الـ Webhook في لوحة HyperPay: <bdi dir="ltr" class="font-mono break-all">{{ $hp['webhook'] }}</bdi></li>
+                    <li>«تحقق من المفاتيح» ينشئ صفحة دفع بريال واحد لكل وسيلة دون أي خصم، فيتأكد أن الرمز والمعرّفات صحيحة في البيئة المختارة. احفظ قبل التحقق.</li>
+                </ul>
+                <div class="flex justify-end"><button class="btn btn-primary">حفظ مفاتيح HyperPay</button></div>
+            </form>
+        </section>
 
         {{-- Apple Pay (TAS-2815): ملف توثيق النطاق من HyperPay يُقدَّم على كل النطاقات، وقائمة النطاقات لتسجيلها --}}
         @php $ap = $applePay; $file = $ap['file']; @endphp
@@ -216,7 +290,7 @@
                         <form method="POST" action="{{ route('admin.store-payments.apple-pay') }}" class="flex justify-end" onsubmit="return confirm('حذف ملف التوثيق؟ يتوقف Apple Pay على النطاقات الجديدة.')">@csrf @method('PUT')<input type="hidden" name="remove" value="1"><button class="text-xs text-rose-600 underline">حذف الملف</button></form>
                     @endif
                     <ol class="list-decimal space-y-1 ps-5 text-xs leading-5 text-slate-500">
-                        <li>يُفعَّل Apple Pay في حساب HyperPay، ويُضبط معرّفه في إعداد الخادم (<bdi dir="ltr" class="font-mono">HYPERPAY_ENTITY_APPLEPAY</bdi>) مع التوكن ومعرّفات مدى والبطاقات.</li>
+                        <li>يُفعَّل Apple Pay في حساب HyperPay، ويُضبط معرّفه في قسم «HyperPay» أعلاه مع الرمز ومعرّفات مدى والبطاقات.</li>
                         <li>يُرفع هنا ملف التوثيق الذي يعطيه HyperPay، فيُقدَّم على <bdi dir="ltr" class="font-mono">/.well-known/apple-developer-merchantid-domain-association</bdi> في كل نطاق.</li>
                         <li>تُرسل النطاقات المقابلة إلى HyperPay ليسجلها لدى Apple. وكل نطاق جديد توثقه منشأة يظهر في القائمة ويحتاج تسجيلًا.</li>
                     </ol>

@@ -4,6 +4,8 @@
 
 ## المفاتيح (‎.env)
 
+من TAS-2949 تُدخل المفاتيح من لوحة المنصة (`/admin/store-payments?tab=settings` ← قسم HyperPay): البيئة، والرمز، ومعرّف كل وسيلة ومعرّفا الخصم المتكرر، وسر الـ Webhook. تُحفظ في `platform_settings.hyperpay` (الرمز والسر مشفّران)، وكل حقل محفوظ يتقدّم على ‎.env، والحقل غير المحفوظ يُؤخذ من ‎.env (`App\Payments\HyperPaySettings::value`). زر «تحقق من المفاتيح» ينشئ صفحة دفع بريال لكل وسيلة دون خصم (`HyperPay::probe`).
+
 | المفتاح | من أين | ملاحظات |
 |---|---|---|
 | `HYPERPAY_MODE` | — | `test` (‏eu-test.oppwa.com) أو `live` (‏eu-prod.oppwa.com). و`simulator` للتجربة المحلية بلا مفاتيح، ولا يعمل إلا في `APP_ENV=local`. |

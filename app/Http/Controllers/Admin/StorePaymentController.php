@@ -11,6 +11,7 @@ use App\Models\PlatformSetting;
 use App\Models\StorePayout;
 use App\Models\StoreWalletEntry;
 use App\Payments\HyperPay;
+use App\Payments\HyperPaySettings;
 use App\Services\StoreApproval;
 use App\Services\StorePayments;
 use App\Support\StoreDomain;
@@ -42,6 +43,7 @@ class StorePaymentController extends Controller
             'tab' => $tab,
             'settings' => StorePayments::platform(),
             'applePay' => $tab === 'settings' ? $this->applePayStatus() : null,
+            'hyperpay' => $tab === 'settings' ? $this->hyperpayStatus() : null,
             'totals' => [
                 'pending' => (float) StoreWalletEntry::whereNull('store_payout_id')->where(fn ($q) => $q->whereNull('available_at')->orWhere('available_at', '>', $now))->sum('amount'),
                 'available' => (float) StoreWalletEntry::whereNull('store_payout_id')->whereNotNull('available_at')->where('available_at', '<=', $now)->sum('amount'),
@@ -86,6 +88,49 @@ class StorePaymentController extends Controller
         PlatformSetting::put('store_payments', $out);
 
         return back()->with('status', 'تم حفظ إعداد مدفوعات المتاجر.');
+    }
+
+    /** مفاتيح HyperPay لحساب المنصة (TAS-2949): الأسرار مشفّرة، والحقل الفارغ يبقي المحفوظ، وما لم يُحفظ يبقى من .env */
+    public function hyperpay(Request $request): RedirectResponse
+    {
+        $fields = array_keys(HyperPaySettings::FIELDS);
+        $data = $request->validate([
+            'mode' => ['nullable', Rule::in(HyperPaySettings::MODES)],
+            'hp' => ['array'],
+            'hp.token' => ['nullable', 'string', 'max:600'],
+            'hp.webhook_secret' => ['nullable', 'string', 'max:200', 'regex:/^[0-9A-Fa-f]+$/'],
+            ...array_fill_keys(array_map(fn ($k) => 'hp.'.str_replace('.', '_', $k), array_filter($fields, fn ($k) => str_contains($k, 'entities'))), ['nullable', 'string', 'max:64', 'regex:/^[0-9A-Za-z]+$/']),
+            'clear' => ['array'],
+            'clear.*' => [Rule::in(array_map(fn ($k) => str_replace('.', '_', $k), $fields))],
+        ], ['hp.webhook_secret.regex' => 'سر الـ Webhook بصيغة hex كما في لوحة HyperPay.', 'hp.*.regex' => 'المعرّف حروف إنجليزية وأرقام فقط.']);
+        $input = [];
+        foreach ($fields as $k) {
+            $input[$k] = data_get($data, 'hp.'.str_replace('.', '_', $k));
+        }
+        $clear = array_values(array_filter($fields, fn ($k) => in_array(str_replace('.', '_', $k), $data['clear'] ?? [], true)));
+        HyperPaySettings::save($data['mode'] ?? null, $input, $clear);
+
+        return redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('hyperpay')->with('status', 'تم حفظ مفاتيح HyperPay.');
+    }
+
+    /** زر «تحقق»: صفحة دفع تجريبية بريال لكل وسيلة لها معرّف، بالمفاتيح الفعلية (المحفوظة أو من .env) */
+    public function hyperpayCheck(HyperPay $hp): RedirectResponse
+    {
+        $back = redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('hyperpay');
+        if ($hp->mode() !== 'simulator' && blank(HyperPaySettings::value('token'))) {
+            return $back->with('error', 'أدخل رمز الوصول (Access token) أولًا.');
+        }
+        if ($hp->methods() === []) {
+            return $back->with('error', 'أدخل معرّف وسيلة واحدة على الأقل (مدى أو البطاقات أو Apple Pay).');
+        }
+        $results = [];
+        foreach ($hp->methods() as $m) {
+            $results[$m] = $hp->probe($m) + ['at' => now()->toIso8601String()];
+        }
+        $failed = count(array_filter($results, fn ($r) => ! $r['ok']));
+
+        return $back->with('hp_check', ['mode' => $hp->mode(), 'results' => $results])
+            ->with($failed ? 'warning' : 'status', $failed ? 'رفضت HyperPay بعض المعرّفات. التفاصيل في قسم HyperPay.' : 'المفاتيح صحيحة: أنشأت HyperPay صفحة دفع تجريبية لكل وسيلة.');
     }
 
     /** رفع ملف توثيق نطاق Apple Pay الذي يعطيه HyperPay، أو حذفه */
@@ -134,6 +179,14 @@ class StorePaymentController extends Controller
             'file' => PlatformSetting::get('apple_pay'),
             'domains' => [...array_map(fn ($h) => ['domain' => $h, 'owner' => null], $main), ...$own->map(fn ($d) => ['domain' => $d->domain, 'owner' => $d->establishment?->name])->all()],
         ];
+    }
+
+    /** @return array{mode: string, methods: list<string>, enabled: bool, saved: array<string, mixed>, webhook: string} */
+    private function hyperpayStatus(): array
+    {
+        $hp = app(HyperPay::class);
+
+        return ['mode' => $hp->mode(), 'methods' => $hp->methods(), 'enabled' => $hp->enabled(), 'saved' => HyperPaySettings::saved(), 'webhook' => route('payments.webhook')];
     }
 
     /** إنشاء التسويات المستحقة الآن (بدل انتظار يوم التسوية) */
