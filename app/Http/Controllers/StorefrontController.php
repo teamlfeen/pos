@@ -449,6 +449,7 @@ class StorefrontController extends Controller
     public function branches(string $slug): View
     {
         $store = $this->store($slug);
+        abort_unless($store->showsBranches(), 404);
 
         return view('store.branches', $this->shared($store, null) + ['branches' => $store->locations(), 'mapsKey' => GoogleMaps::key()]);
     }

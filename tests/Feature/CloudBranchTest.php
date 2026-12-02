@@ -148,4 +148,22 @@ class CloudBranchTest extends TestCase
         $q = ['from' => now()->subDay()->toDateString(), 'to' => now()->toDateString()];
         $this->get(route('reports.show', ['sales-by-branch'] + $q))->assertOk()->assertSee($this->cloud->name);
     }
+
+    /** طلب حسن #72: متجر سحابي بلا استلام لا يعرض «مواقع الفروع» ولا صفحتها، ومع الاستلام من محل أو بفرع له محل تظهر */
+    public function test_cloud_store_hides_branch_locations(): void
+    {
+        \App\Models\PlatformSetting::put('maps', ['key' => \Illuminate\Support\Facades\Crypt::encryptString('test-key')]);
+        $store = $this->store('location');
+        $store->update(['pickup' => false]);
+        $this->get(route('store.show', $store->slug))->assertOk()->assertDontSee('data-branches-link', false);
+        $this->get(route('store.branches', $store->slug))->assertNotFound();
+
+        $store->update(['pickup' => true, 'stock_source' => 'all']);
+        $this->get(route('store.branches', $store->slug))->assertOk()->assertSee('محل الشمال');
+
+        $store->update(['pickup' => false]);
+        $this->cloud->update(['site_type' => 'store']);
+        $this->get(route('store.show', $store->slug))->assertOk()->assertSee('data-branches-link', false);
+        $this->get(route('store.branches', $store->slug))->assertOk();
+    }
 }

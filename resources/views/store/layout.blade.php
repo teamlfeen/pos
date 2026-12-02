@@ -68,7 +68,7 @@
         }
         $showCatBtn = $navCats->isNotEmpty() && ($catMenu === 'button' || ($catMenu === 'sidebar' && ! request()->routeIs('store.products')));
         // مواقع الفروع على خريطة Google حين يُضبط مفتاحها من لوحة المنصة (TAS-2777)، وإلا روابط الاتجاهات
-        $mapsOn = \App\Support\GoogleMaps::enabled();
+        $mapsOn = \App\Support\GoogleMaps::enabled() && $store->showsBranches();
         $bnav = $store->designed()['bottomnav'];
         // أيقونات الرأس وعناصر الشريط العلوي من «تصميم المتجر» (TAS-2790)
         $ic = $store->designed()['icons'];

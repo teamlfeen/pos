@@ -206,6 +206,15 @@ class OnlineStore extends Model
      * فروع المنشأة الظاهرة للعملاء (TAS-2777)، فرع المتجر أولًا: {id,name,address,phone,map,lat,lng,store}.
      * الفرع بلا عنوان خاص لا يأخذ عنوان المنشأة إلا فرع المتجر (كما في pickupBranches)، والفرع السحابي لا يظهر.
      */
+    /**
+     * صفحة «مواقع الفروع» وروابطها (طلب حسن 02/12، #72): المتجر السحابي لا يعرضها، إلا إن كان يتيح الاستلام من فرع له محل
+     * (فيحتاج العميل موقعه).
+     */
+    public function showsBranches(): bool
+    {
+        return ! $this->branch?->isCloud() || ($this->offersPickup() && $this->locations() !== []);
+    }
+
     public function locations(): array
     {
         $hidden = array_diff($this->designed()['hidden_branches'], [(int) $this->branch_id]);
