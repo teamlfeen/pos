@@ -9,6 +9,7 @@
 <x-layouts.app :title="$car->name">
     <x-slot:subtitle>{{ $car->brand?->name ? $car->brand->name.' · ' : '' }}{{ __(Vehicles::CONDITIONS[$data['condition']]) }}@if ($car->variants->isNotEmpty()) · {{ __(':n فئة', ['n' => $trims->count()]) }} · {{ __(':n متغير', ['n' => $car->variants->count()]) }}@endif</x-slot:subtitle>
     <x-slot:actions>
+        <button type="button" class="btn btn-ghost" onclick="openForm('dlg-sheet')" data-open-sheet>{{ __('ورقة السعر') }}</button>
         <a href="{{ route('vehicles.leads') }}" class="btn btn-ghost">{{ __('طلبات العملاء') }}</a>
         <a href="{{ route('products.show', $car) }}" class="btn btn-ghost">{{ __('بطاقة الصنف') }}</a>
         <x-menu :label="__('المزيد')">
@@ -171,6 +172,45 @@
             @include('vehicles._stock')
         </section>
     </div>
+
+    {{-- ورقة السعر (TAS-2942): خياراتها، وحالة السيارة عليها تُحفظ للسيارة --}}
+    @php
+        $sheetSet = $settings['sheet'];
+        $sheetStatus = (string) ($car->vehicle['sheet_status'] ?? 'auto');
+        $autoStatus = Vehicles::sheetStatus($car, null, false);
+    @endphp
+    <x-form-dialog id="dlg-sheet" :label="__('ورقة السعر')" :title="__('ورقة السعر')" :submit="__('فتح الورقة')" target="_blank" :action="route('vehicles.price-sheet.open', $car)"
+        :hint="__('صفحة A4 بالأبيض والأسود للعرض في المعرض: الصورة والسعر قبل الضريبة وبعدها، ورمز لصفحة السيارة، والمواصفات والمزايا.')">
+        @if ($car->variants->isNotEmpty())
+            <div class="sm:col-span-2">
+                <label class="label" for="sh-v">{{ __('اللون والفئة') }}</label>
+                <select id="sh-v" name="v" class="input">
+                    @foreach ($car->variants->sortBy('price') as $v)
+                        <option value="{{ $v->public_id }}">{{ Vehicles::variantLabel($car, $v) ?: $v->name }} — {{ number_format((float) $v->price, 2) }}</option>
+                    @endforeach
+                </select>
+            </div>
+        @endif
+        <div>
+            <span class="label">{{ __('لغة الورقة') }}</span>
+            <div class="flex gap-2">
+                @foreach (['ar' => 'العربية', 'en' => 'English'] as $k => $l)
+                    <label class="flex flex-1 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100"><input type="radio" name="lang" value="{{ $k }}" @checked($k === app()->getLocale()) required> {{ $l }}</label>
+                @endforeach
+            </div>
+        </div>
+        <div>
+            <label class="label" for="sh-st">{{ __('الحالة على الورقة') }}</label>
+            <select id="sh-st" name="status" class="input" required>
+                @foreach (Vehicles::SHEET_STATUSES as $k => $l)
+                    <option value="{{ $k }}" @selected($k === $sheetStatus)>{{ __($l) }}@if ($k === 'auto') ({{ __($autoStatus ? Vehicles::SHEET_STATUSES[$autoStatus] : 'معروضة للبيع') }})@endif</option>
+                @endforeach
+            </select>
+        </div>
+        <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="off" value="0"><input type="checkbox" name="off" value="1" class="rounded" @checked($sheetSet['off'])> {{ __('إظهار المزايا غير المتاحة في هذه الفئة') }}</label>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('«تلقائي» يأخذ الحالة من المخزون: محجوزة إن حُجزت كل قطعها بعربون، ومباعة إن بيعت ولم يبق منها شيء. والحالة المختارة تُحفظ للسيارة وتسري على طباعة القائمة.') }}
+            @can('settings')<a href="{{ route('vehicles.settings') }}#tab-sheet" class="underline">{{ __('تخصيص الشريط') }}</a>@endcan</p>
+    </x-form-dialog>
 
     <script>
     (() => {

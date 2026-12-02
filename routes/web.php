@@ -691,11 +691,16 @@ Route::middleware('auth')->group(function () {
             Route::put('/settings/groups', 'saveGroups')->name('settings.groups');
             Route::put('/settings/features', 'saveFeatures')->name('settings.features');
             Route::put('/settings/sales', 'saveSales')->name('settings.sales');
+            Route::put('/settings/sheet', 'saveSheet')->name('settings.sheet');
         });
         Route::middleware('can:stock')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->name('store');
             Route::get('/leads', 'leads')->name('leads');
+            Route::get('/price-sheets', 'priceSheet')->name('price-sheets');
+            Route::post('/price-sheets', 'priceSheetsOpen')->name('price-sheets.open');
+            Route::get('/{product}/price-sheet', 'priceSheet')->wherePublicId('product')->name('price-sheet');
+            Route::post('/{product}/price-sheet', 'priceSheetOpen')->wherePublicId('product')->name('price-sheet.open');
             Route::put('/leads/{lead}', 'leadUpdate')->wherePublicId('lead')->name('leads.update');
             Route::post('/{product}/track', 'track')->wherePublicId('product')->name('track');
             Route::get('/{product}', 'show')->wherePublicId('product')->name('show');

@@ -218,6 +218,8 @@ class Tools
                     'inspection' => ['type' => 'object'], 'remove' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], ['product']],
             'get_vehicle_stock' => ['products.read', true, 'مخزون سيارة برقم الهيكل: كل سيارة (serial) بفئتها ولونها وفرعها وحالتها (available متاحة، reserved محجوزة بعربون حتى until مع رقم الطلب، transit في الطريق) وأيامها في المخزون، وجدول التوفر لكل متغير في كل فرع (available وtransit).',
                 ['product' => $id('معرّف السيارة')], ['product']],
+            'get_vehicle_price_sheet' => ['products.read', true, 'رابط ورقة سعر السيارة للمعرض (A4 للطباعة أو PDF، TAS-2942) مع بياناتها: السعر قبل الضريبة وبعدها، وحالتها على الورقة (reserved|sold أو null)، ورابط صفحتها في المتجر. variant معرّف المتغير (اللون والفئة) والافتراضي الأرخص، وlang ar|en، وoff يظهر المزايا غير المتاحة أو يخفيها (والافتراضي إعداد التاجر). والرابط يفتح من لوحة التحكم بحساب له صلاحية المخزون.',
+                ['product' => $id('معرّف السيارة'), 'variant' => ['type' => 'string'], 'lang' => ['type' => 'string', 'enum' => ['ar', 'en']], 'off' => ['type' => 'boolean']], ['product']],
             'list_vehicle_leads' => ['orders.read', true, 'طلبات العملاء من صفحات السيارات (الأحدث أولًا، 30 في الصفحة): kind '.implode('|', array_keys(VehicleLead::KINDS)).'، وstatus '.implode('|', array_keys(VehicleLead::STATUSES)).' (open = المفتوحة)، مع الاسم والجوال والسيارة والفرع والموعد المفضل وتفاصيل التمويل.',
                 ['kind' => ['type' => 'string', 'enum' => array_keys(VehicleLead::KINDS)], 'status' => ['type' => 'string', 'enum' => ['open', 'all', ...array_keys(VehicleLead::STATUSES)]], 'page' => ['type' => 'integer', 'minimum' => 1]], []],
             'update_vehicle_lead' => ['orders.read', false, 'يحدّث طلب سيارة: status، وstaff_note ملاحظة الموظف (null يمسح)، وpreferred_on موعد تجربة القيادة YYYY-MM-DD.',
@@ -1809,6 +1811,25 @@ class Tools
         }
 
         return Vehicles::cleanInspection($cur, array_column(Vehicles::photos($car), 'file'));
+    }
+
+    private function getVehiclePriceSheet(array $a): array
+    {
+        $car = $this->vehicleCar($a);
+        $car->load(['brand:id,name', 'variants' => fn ($q) => $q->orderBy('id')]);
+        $variant = ! empty($a['variant']) ? ($car->variants->firstWhere('public_id', (string) $a['variant']) ?? throw new RuntimeException(__('المتغير غير موجود في هذه السيارة.'))) : null;
+        $lang = in_array($a['lang'] ?? null, ['ar', 'en'], true) ? $a['lang'] : app()->getLocale();
+        $was = app()->getLocale();
+        app()->setLocale($lang);
+        try {
+            $s = Vehicles::priceSheet($this->grant->establishment, $car, $variant, isset($a['off']) ? (bool) $a['off'] : null);
+        } finally {
+            app()->setLocale($was);
+        }
+
+        return ['url' => route('vehicles.price-sheet', array_filter(['product' => $car->public_id, 'v' => $variant?->public_id, 'lang' => $lang, 'off' => isset($a['off']) ? (int) (bool) $a['off'] : null], fn ($x) => $x !== null)),
+            'name' => $s['name'], 'variant' => $s['variant'], 'price' => $s['net'], 'price_with_vat' => $s['total'], 'vat_rate' => $s['vat_rate'],
+            'status' => $s['status'], 'store_url' => $s['url']];
     }
 
     private function getVehicleStock(array $a): array

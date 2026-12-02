@@ -15,6 +15,7 @@
             <button type="button" role="tab" class="tab" data-tab="specs">{{ __('المواصفات') }} <span class="tab-count">{{ count($settings['groups']) }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="features">{{ __('المزايا') }} <span class="tab-count">{{ collect($library)->sum(fn ($g) => count($g['items'])) }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="sales">{{ __('التمويل والعربون') }}</button>
+            <button type="button" role="tab" class="tab" data-tab="sheet">{{ __('ورقة السعر') }}</button>
         </div>
 
         {{-- المجموعات والحقول: الترتيب بالأسهم، والإخفاء، ونوع كل حقل وأيقونته ومكانه --}}
@@ -159,6 +160,44 @@
                     <label class="mt-3 flex items-center gap-2"><input type="hidden" name="stock_transfer_on" value="0"><input type="checkbox" name="stock_transfer_on" value="1" class="rounded" @checked($stk['transfer_on'])> {{ __('«انقلها إلى فرعك» حين تكون السيارة في فرع آخر') }}</label>
                     <label class="mt-2 flex items-center gap-2"><input type="hidden" name="stock_counts" value="0"><input type="checkbox" name="stock_counts" value="1" class="rounded" @checked($stk['counts'])> {{ __('إظهار عدد السيارات المتوفرة للعميل') }}</label>
                 </fieldset>
+                <div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
+            </form>
+        </section>
+
+        {{-- ورقة السعر (TAS-2942): شريط «مباعة/محجوزة» على ورقة السيارة المحجوزة بعربون أو المباعة --}}
+        @php $sh = $settings['sheet']; @endphp
+        <section data-panel="sheet" role="tabpanel" hidden>
+            <form method="POST" action="{{ route('vehicles.settings.sheet') }}" class="space-y-5">
+                @csrf @method('PUT')
+                <p class="text-sm text-slate-500">{{ __('السيارة المحجوزة بعربون أو المباعة تُطبع ورقتها وعليها شريط بخط كبير يُقرأ من بعيد. والحالة تؤخذ من المخزون تلقائيًا، ويمكن فرضها من نافذة الورقة في صفحة السيارة.') }}</p>
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    @foreach (['sold' => 'نص «مباعة»', 'sold_en' => 'نص «مباعة» بالإنجليزية', 'reserved' => 'نص «محجوزة»', 'reserved_en' => 'نص «محجوزة» بالإنجليزية'] as $k => $l)
+                        <div>
+                            <label class="label" for="sh-{{ $k }}">{{ __($l) }}</label>
+                            <input id="sh-{{ $k }}" name="{{ $k }}" class="input" maxlength="20" value="{{ old($k, $sh[$k]) }}" placeholder="{{ \App\Support\Vehicles::SHEET[$k] }}" dir="{{ str_ends_with($k, '_en') ? 'ltr' : 'rtl' }}">
+                        </div>
+                    @endforeach
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <span class="label">{{ __('موضع الشريط') }}</span>
+                        <div class="flex flex-wrap gap-2">
+                            @foreach (\App\Support\Vehicles::SHEET_PLACES as $k => $l)
+                                <label class="flex flex-1 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100"><input type="radio" name="place" value="{{ $k }}" @checked($sh['place'] === $k) required> {{ __($l) }}</label>
+                            @endforeach
+                        </div>
+                    </div>
+                    <div>
+                        <span class="label">{{ __('حجم الخط') }}</span>
+                        <div class="flex flex-wrap gap-2">
+                            @foreach (\App\Support\Vehicles::SHEET_SIZES as $k => $l)
+                                <label class="flex flex-1 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100"><input type="radio" name="size" value="{{ $k }}" @checked($sh['size'] === $k) required> {{ __($l) }}</label>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+                <label class="flex items-center gap-2 text-sm"><input type="hidden" name="price" value="0"><input type="checkbox" name="price" value="1" class="rounded" @checked($sh['price'])> {{ __('إظهار السعر على ورقة السيارة المحجوزة أو المباعة') }}</label>
+                <label class="flex items-center gap-2 text-sm"><input type="hidden" name="off" value="0"><input type="checkbox" name="off" value="1" class="rounded" @checked($sh['off'])> {{ __('إظهار المزايا غير المتاحة في الفئة (الافتراضي عند الطباعة)') }}</label>
                 <div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
             </form>
         </section>

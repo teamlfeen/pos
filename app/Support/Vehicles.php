@@ -5,9 +5,12 @@ namespace App\Support;
 use App\Models\Branch;
 use App\Models\Establishment;
 use App\Models\OnlineOrder;
+use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\SerialNumber;
 use App\Models\StockTransfer;
+use App\Services\Pricing;
+use App\Services\Tax;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Collection;
 
@@ -163,6 +166,20 @@ class Vehicles
     /** التوفر حسب الفرع (#89): مدة النقل بين الفروع، ومدة الطلب من الوكيل للون غير المتوفر، وإظهار العدد للعميل */
     public const STOCK = ['transfer' => '3–5 أيام', 'order' => '6–8 أسابيع', 'counts' => true, 'transfer_on' => true];
 
+    /**
+     * ورقة السعر للمعرض (TAS-2942): شريط «مباعة/محجوزة» بنصه بلغتين، وموضعه (مائل، أعلى، منتصف)، وحجمه، وإظهار السعر معه،
+     * وإظهار المزايا غير المتاحة افتراضيًا.
+     */
+    public const SHEET = ['sold' => 'مباعة', 'sold_en' => 'SOLD', 'reserved' => 'محجوزة', 'reserved_en' => 'RESERVED',
+        'place' => 'diagonal', 'size' => 'l', 'price' => false, 'off' => true];
+
+    public const SHEET_PLACES = ['diagonal' => 'مائل على الورقة', 'top' => 'أعلى الورقة', 'middle' => 'منتصف الورقة'];
+
+    public const SHEET_SIZES = ['m' => 'كبير', 'l' => 'كبير جدًا', 'xl' => 'يملأ الورقة'];
+
+    /** حالة الورقة المفروضة يدويًا على السيارة (auto = من المخزون والحجوزات) */
+    public const SHEET_STATUSES = ['auto' => 'تلقائي', 'none' => 'معروضة للبيع', 'reserved' => 'محجوزة', 'sold' => 'مباعة'];
+
     public const REFUND = ['full' => 'يُسترد كاملًا', 'partial' => 'يُسترد بعد خصم رسوم', 'none' => 'لا يُسترد'];
 
     /** بنود تقرير الفحص للمستعملة: الأقسام [العربي، الإنجليزي، البنود {المفتاح: [العربي، الإنجليزي]}] */
@@ -240,6 +257,7 @@ class Vehicles
             'deposit' => array_merge(self::DEPOSIT, (array) ($s['deposit'] ?? [])),
             'test_drive' => (bool) ($s['test_drive'] ?? true),
             'stock' => array_merge(self::STOCK, (array) ($s['stock'] ?? [])),
+            'sheet' => array_merge(self::SHEET, (array) ($s['sheet'] ?? [])),
         ];
     }
 
@@ -447,6 +465,88 @@ class Vehicles
         ]));
 
         return ['condition' => $cond, 'badges' => $badges, 'top' => array_slice($top, 0, 8), 'groups' => $groups, 'features' => $feat];
+    }
+
+    /**
+     * حالة السيارة على ورقة السعر: المفروضة يدويًا على السيارة، وإلا من مخزون المتغير (أو كل المتغيرات):
+     * متاحة أو في الطريق = معروضة (null)، وكلها محجوزة بعربون = reserved، ولا مخزون وبيعت قطعة منها = sold.
+     */
+    public static function sheetStatus(Product $car, ?Product $variant = null, bool $manual = true): ?string
+    {
+        $forced = $manual ? (string) ($car->vehicle['sheet_status'] ?? 'auto') : 'auto';
+        if ($forced !== 'auto' && isset(self::SHEET_STATUSES[$forced])) {
+            return $forced === 'none' ? null : $forced;
+        }
+        $ids = $variant && $variant->id !== $car->id ? [$variant->id] : ($car->variants->pluck('id')->all() ?: [$car->id]);
+        $units = array_filter(self::units($car), fn ($u) => in_array($u['variant'], $ids, true));
+        if (array_filter($units, fn ($u) => $u['state'] !== 'reserved')) {
+            return null;
+        }
+        if ($units) {
+            return 'reserved';
+        }
+
+        return SerialNumber::whereIn('product_id', $ids)->where('status', 'sold')->exists() ? 'sold' : null;
+    }
+
+    /** قيم خيارات المتغير «أبيض · Lux» بترتيب خيارات القالب (MySQL يعيد ترتيب مفاتيح JSON) */
+    public static function variantLabel(Product $car, Product $variant): string
+    {
+        $vals = (array) $variant->variant_values;
+        $names = collect((array) $car->variant_options)->pluck('name')->all();
+
+        return implode(' · ', array_filter(array_map(fn ($n) => (string) ($vals[$n] ?? ''), array_unique([...$names, ...array_keys($vals)]))));
+    }
+
+    /**
+     * بيانات ورقة السعر لمتغير واحد (اللون والفئة) بلغة الصفحة الحالية: الاسم، والصورة، والسعر قبل الضريبة وبعدها،
+     * ورابط المتجر، والمواصفات بمجموعات القالب، والمزايا بحالة توفرها، ورقم الهيكل والممشى للمستعملة، والحالة وشريطها.
+     */
+    public static function priceSheet(Establishment $est, Product $car, ?Product $variant = null, ?bool $showOff = null): array
+    {
+        $car->loadMissing(['brand:id,name', 'variants' => fn ($q) => $q->orderBy('id')]);
+        $variant ??= $car->variants->sortBy('price')->first();
+        $variant?->setRelation('parent', $car);
+        $item = $variant ?? $car;
+        $set = self::settings($est)['sheet'];
+        $sheet = self::sheet($est, $car, $variant);
+        $en = app()->getLocale() === 'en';
+        $values = array_merge(self::data($car)['values'], $variant ? self::data($variant)['values'] : []);
+
+        $price = (float) $item->price;
+        $tax = Tax::forSale($item, $est);
+        $calc = Pricing::line(1, $price, 0, (float) $tax['vat_rate'], (bool) $est->prices_include_vat);
+        $store = OnlineStore::where('establishment_id', $est->id)->orderByDesc('is_active')->orderBy('id')->first();
+        $url = $store ? StoreDomain::route('store.product', [$store->slug, $car->public_id]).($variant ? '?v='.$variant->public_id : '') : null;
+        $cover = $item->coverPath() ?: $car->coverPath();
+        $status = self::sheetStatus($car, $variant);
+        $serial = $sheet['condition'] === 'used' ? (collect(self::units($car))->firstWhere('variant', $item->id)['serial'] ?? null) : null;
+        $features = collect($sheet['features'])->map(fn ($g) => array_merge($g, ['items' => array_values(array_filter($g['items'], fn ($i) => $i['on'] || ($showOff ?? (bool) $set['off'])))]))
+            ->filter(fn ($g) => $g['items'])->values()->all();
+        $variantLabel = $variant ? self::variantLabel($car, $variant) : '';
+
+        return [
+            'name' => trim(($car->brand?->name && ! str_contains($car->label(), $car->brand->name) && ! str_contains((string) $car->name, $car->brand->name) ? $car->brand->name.' ' : '').$car->label()),
+            'variant' => $variantLabel,
+            'year' => isset($values['year']) ? (string) $values['year'] : null,
+            'condition' => $sheet['condition'],
+            'badges' => $sheet['badges'],
+            'photo' => $cover ? route('products.image', basename($cover)) : null,
+            'net' => round($calc['unit_price'], 2),
+            'total' => $calc['line_total'],
+            'vat_rate' => (float) $tax['vat_rate'],
+            'url' => $url,
+            'qr' => $url ? \App\Support\Barcode::qrDataUri($url, 220) : null,
+            'groups' => $sheet['groups'],
+            'features' => $features,
+            'serial' => $serial,
+            'mileage' => $sheet['condition'] === 'used' && isset($values['mileage']) ? self::display(self::fields($est)['mileage'] ?? ['type' => 'number', 'key' => 'mileage', 'unit' => 'كم', 'unit_en' => 'km'], $values['mileage']) : null,
+            'status' => $status,
+            'banner' => $status ? ($en ? ($set[$status.'_en'] ?: $set[$status]) : ($set[$status] ?: $set[$status.'_en'])) : null,
+            'place' => $set['place'],
+            'size' => $set['size'],
+            'show_price' => ! $status || (bool) $set['price'],
+        ];
     }
 
     /** تصنيف صور السيارة: {اسم الملف: التصنيف}، وما لم يُصنَّف «خارجية» */

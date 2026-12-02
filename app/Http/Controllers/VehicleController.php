@@ -30,6 +30,7 @@ class VehicleController extends Controller
             'cond' => $cond,
             'choices' => Product::withTemplates()->where('establishment_id', $est->id)->whereNull('parent_id')->whereNull('vehicle')->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name', 'sku']),
             'fields' => Vehicles::fields($est),
+            'sheetOff' => (bool) Vehicles::settings($est)['sheet']['off'],
         ]);
     }
 
@@ -206,6 +207,93 @@ class VehicleController extends Controller
         $this->own($request, $product);
 
         return view('vehicles.inspection-print', ['car' => $product, 'est' => $request->user()->establishment, 'report' => Vehicles::inspectionReport($product, false) ?? abort(404)]);
+    }
+
+    /**
+     * ورقة السعر للمعرض (TAS-2942): A4 لكل سيارة، بلغة مختارة، ولمتغير واحد (v = اللون والفئة) أو لعدة سيارات (ids).
+     * off=0|1 يفرض إخفاء المزايا غير المتاحة أو إظهارها، وإلا فإعداد التاجر.
+     */
+    public function priceSheet(Request $request, ?Product $product = null): View
+    {
+        $est = $request->user()->establishment;
+        $data = $request->validate([
+            'v' => ['nullable', 'string', 'max:40'],
+            'ids' => ['nullable', 'string', 'max:2000'],
+            'lang' => ['nullable', Rule::in(['ar', 'en'])],
+            'off' => ['nullable', 'boolean'],
+        ]);
+        if ($product) {
+            $this->own($request, $product);
+            $cars = collect([$product]);
+        } else {
+            $ids = array_slice(array_filter(explode(',', (string) ($data['ids'] ?? ''))), 0, 50);
+            $cars = Product::withTemplates()->where('establishment_id', $est->id)->whereNull('parent_id')->whereNotNull('vehicle')
+                ->whereIn('public_id', $ids)->get()->sortBy(fn ($p) => array_search($p->public_id, $ids))->values();
+            abort_if($cars->isEmpty(), 404);
+        }
+        if (! empty($data['lang'])) {
+            app()->setLocale($data['lang']);
+        }
+        $off = isset($data['off']) ? (bool) $data['off'] : null;
+        $sheets = $cars->map(function (Product $car) use ($est, $data, $product, $off) {
+            $car->load(['brand:id,name', 'variants' => fn ($q) => $q->orderBy('id')]);
+            $variant = $product && ! empty($data['v']) ? ($car->variants->firstWhere('public_id', $data['v']) ?? abort(404)) : null;
+
+            return Vehicles::priceSheet($est, $car, $variant, $off);
+        });
+
+        return view('vehicles.price-sheet', ['est' => $est, 'sheets' => $sheets]);
+    }
+
+    /** خيارات ورقة السعر من نافذتها: تحفظ حالة السيارة على الورقة (تلقائي أو مفروضة) ثم تفتح الورقة */
+    public function priceSheetOpen(Request $request, Product $product): RedirectResponse
+    {
+        $this->own($request, $product);
+        $data = $request->validate([
+            'v' => ['nullable', 'string', 'max:40'],
+            'lang' => ['required', Rule::in(['ar', 'en'])],
+            'off' => ['nullable', 'boolean'],
+            'status' => ['required', Rule::in(array_keys(Vehicles::SHEET_STATUSES))],
+        ]);
+        $product->update(['vehicle' => array_merge((array) $product->vehicle, ['sheet_status' => $data['status']])]);
+
+        return redirect()->route('vehicles.price-sheet', array_filter(['product' => $product, 'v' => $data['v'] ?? null, 'lang' => $data['lang'], 'off' => $request->boolean('off') ? 1 : 0], fn ($x) => $x !== null));
+    }
+
+    /** طباعة أوراق عدة سيارات من القائمة */
+    public function priceSheetsOpen(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'cars' => ['required', 'array', 'min:1', 'max:50'],
+            'cars.*' => ['string', 'max:40'],
+            'lang' => ['required', Rule::in(['ar', 'en'])],
+            'off' => ['nullable', 'boolean'],
+        ], [], ['cars' => __('اختر السيارات')]);
+
+        return redirect()->route('vehicles.price-sheets', ['ids' => implode(',', $data['cars']), 'lang' => $data['lang'], 'off' => $request->boolean('off') ? 1 : 0]);
+    }
+
+    /** إعدادات ورقة السعر وشريط «مباعة/محجوزة» */
+    public function saveSheet(Request $request): RedirectResponse
+    {
+        $est = $request->user()->establishment;
+        $data = $request->validate([
+            'sold' => ['nullable', 'string', 'max:20'],
+            'sold_en' => ['nullable', 'string', 'max:20'],
+            'reserved' => ['nullable', 'string', 'max:20'],
+            'reserved_en' => ['nullable', 'string', 'max:20'],
+            'place' => ['required', Rule::in(array_keys(Vehicles::SHEET_PLACES))],
+            'size' => ['required', Rule::in(array_keys(Vehicles::SHEET_SIZES))],
+            'price' => ['nullable', 'boolean'],
+            'off' => ['nullable', 'boolean'],
+        ]);
+        $text = fn ($k) => trim((string) ($data[$k] ?? '')) ?: Vehicles::SHEET[$k];
+        $est->update(['settings' => array_merge($est->settings ?? [], ['vehicles' => array_merge((array) ($est->settings['vehicles'] ?? []), [
+            'sheet' => ['sold' => $text('sold'), 'sold_en' => $text('sold_en'), 'reserved' => $text('reserved'), 'reserved_en' => $text('reserved_en'),
+                'place' => $data['place'], 'size' => $data['size'], 'price' => $request->boolean('price'), 'off' => $request->boolean('off')],
+        ])])]);
+
+        return redirect()->to(route('vehicles.settings').'#tab-sheet')->with('status', __('حُفظت إعدادات ورقة السعر.'));
     }
 
     /** إلغاء كونه سيارة (تبقى بيانات الصنف ومخزونه كما هي) */
