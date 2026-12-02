@@ -10,13 +10,17 @@
     // حالة المتجر (TAS-2920): المغلق يُعرض بشريط رفيع ثابت أعلى الصفحة قبل الرأس، والتاجر يرى شريط المعاينة (والصيانة لا يصل إليها العميل: StoreGate)
     $storeState = $store->state();
     $storePreview = $storeState !== 'open' && \App\Http\Middleware\StoreGate::previewing($store);
+    // صفحة المنتج داخل اللوحة الجانبية أو النافذة (TAS-2925): المحتوى وحده بلا رأس ولا تذييل ولا شرائط
+    $embed = \App\Models\OnlineStore::embedded();
+    $pdpOpen = $embed ? 'page' : $store->designed()['pdp']['open'];
 @endphp
 <!DOCTYPE html>
-<html lang="{{ $lang }}" dir="{{ $lang === 'ar' ? 'rtl' : 'ltr' }}"@if ($storeState !== 'open') style="--closed-h:2rem"@endif>
+<html lang="{{ $lang }}" dir="{{ $lang === 'ar' ? 'rtl' : 'ltr' }}"@if ($storeState !== 'open' && ! $embed) style="--closed-h:2rem"@endif{!! $embed ? ' class="store-embed"' : '' !!}>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @if ($embed)<meta name="robots" content="noindex">@endif
     <title>@yield('title', $store->title())</title>
     <meta name="description" content="@yield('description', $store->tagline ?: ($store->delivery ? __('اطلب من :store واستلم من الفرع أو بالتوصيل', ['store' => $store->title()]) : __('اطلب من :store واستلم من الفرع', ['store' => $store->title()])))">
     <link rel="alternate" hreflang="{{ $other }}" href="{{ $switch }}">
@@ -44,14 +48,14 @@
     @if ($lookCss !== '')<style id="store-look">{!! $lookCss !!}</style>@endif
 </head>
 <body class="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-store-body>
-    @if ($storeState !== 'open')
+    @if ($storeState !== 'open' && ! $embed)
         <div class="sticky top-0 z-40 flex h-8 items-center justify-center gap-2 overflow-hidden bg-slate-900 px-3 text-center text-xs font-medium text-white sm:text-sm dark:bg-white dark:text-slate-900" data-store-state="{{ $storeState }}" @if ($storePreview) data-store-preview @endif>
             <span class="truncate">@if ($storePreview){{ $storeState === 'maintenance' ? __('معاينة: المتجر في الصيانة، والعملاء يرون صفحة الصيانة') : __('معاينة: المتجر مغلق للعملاء') }}@else{{ __('المتجر مغلق حاليًا، ونستقبل الطلبات قريبًا') }}@endif</span>
             @if ($storePreview && $storeState === 'maintenance')<a href="{{ $r('show') }}?maintenance=1" class="shrink-0 font-bold underline underline-offset-2" data-preview-maintenance>{{ __('صفحة الصيانة') }}</a>
             @elseif (! $storePreview && $store->phone)<a href="tel:{{ $store->phone }}" class="shrink-0 font-bold underline underline-offset-2 max-sm:hidden" dir="ltr">{{ $store->phone }}</a>@endif
         </div>
     @endif
-    @yield('announcement')
+    @unless ($embed)@yield('announcement')@endunless
     {{-- رأس المتجر بصف واحد (TAS-2773): القائمة على الجوال، والشعار، والأقسام، والبحث، ثم الوضع واللغة والعملة والحساب والسلة.
          على الجوال (TAS-2804): القائمة والشعار (بلا الاسم إن وُجد الشعار) والبحث والحساب والسلة فقط، واللغة في القائمة الجانبية --}}
     @php
@@ -96,6 +100,10 @@
         // والسلة في الزر الأوسط (TAS-2870) تُحسب في الشريط
         $cartInBnav = $bnav['on'] && $bnav['cart_place'] !== 'top' && (collect($bnav['items'])->firstWhere('key', 'cart')['on'] || \App\Models\OnlineStore::navCenterKey($bnav) === 'cart');
         $menuInBnav = $bnav['on'] && (collect($bnav['items'])->firstWhere('key', 'categories')['on'] ?? false) && $navCats->isNotEmpty();
+        if ($embed) {
+            $stripOn = false;
+            $bnav['on'] = false;
+        }
     @endphp
     {{-- app-top: الشريط العلوي يأخذ لون «الشريط الجانبي والعلوي» من تخصيص المظهر كما في الكاشير والمعاينة --}}
     @if ($stripOn)
@@ -122,6 +130,7 @@
         </div>
     @endif
     {{-- صفحة لها رأسها الخاص بزر رجوع (القسم والبحث، TAS-2821) تخفي الشريط العلوي على الجوال ما دام شريط التنقل السفلي ظاهرًا --}}
+    @unless ($embed)
     <header @class(['app-top sticky top-[var(--closed-h,0px)] z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95', 'max-lg:hidden' => $__env->hasSection('own_head') && $bnav['on']]) data-store-header>
         <div class="mx-auto flex h-16 max-w-none items-center gap-2 px-4 lg:gap-3 lg:px-8 2xl:px-12">
             {{-- زر «الأقسام» في الشريط السفلي يفتح القائمة نفسها، فلا يتكرر في الرأس (طلب حسن 01/12) --}}
@@ -187,6 +196,7 @@
         </div>
         @if ($catMenu === 'bar' && $navCats->isNotEmpty())@include('store.cats-bar')@endif
     </header>
+    @endunless
 
     {{-- البحث (TAS-2773، وTAS-2867): على الجوال يملأ الشاشة بزر رجوع وحقل كبير، وعلى سطح المكتب لوحة تحت الرأس بعمودين (اقتراحات ومنتجات).
          قبل الكتابة: عمليات البحث الأخيرة (في المتصفح) والأقسام بصورها والأكثر مبيعًا. أثناء الكتابة: نتائج فورية بالتمييز والأقسام والماركات المطابقة. --}}
@@ -451,11 +461,12 @@
 
     @if (session('status'))<div class="mx-auto mt-4 w-full max-w-none px-4 lg:px-8 2xl:px-12"><div class="rounded-xl border border-slate-200 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-900">{{ session('status') }}</div></div>@endif
 
-    <main class="mx-auto w-full max-w-none flex-1 px-4 lg:px-8 2xl:px-12 py-6">
+    <main @class(['mx-auto w-full max-w-none flex-1 px-4 lg:px-8 2xl:px-12', 'py-6' => ! $embed, 'pt-4 pb-6' => $embed])>
         @yield('content')
     </main>
 
-    @include('store.footer')
+    @unless ($embed)@include('store.footer')@endunless
+    @if ($pdpOpen !== 'page')@include('store.product-panel', ['mode' => $pdpOpen])@endif
     {{-- آخر عنصر في الصفحة وملتصق بأسفلها (sticky): ‏fixed يرتفع إلى وسط الشاشة في Safari على iOS 26 أثناء التمرير (طلب حسن #45) --}}
     @if ($bnav['on'])@include('store.bottom-nav')@endif
 
@@ -494,7 +505,7 @@
         </form>
     </dialog>
 
-    @includeWhen($popups, 'store.popups')
+    @includeWhen($popups && ! $embed, 'store.popups')
 
     <div id="storeToast" role="status" aria-live="polite" class="pointer-events-none fixed inset-x-0 bottom-4 z-50 hidden justify-center px-4">
         <div class="pointer-events-auto flex items-center gap-3 rounded-xl bg-slate-900 px-4 lg:px-8 2xl:px-12 py-3 text-sm text-white shadow-2xl dark:bg-white dark:text-slate-900"><span data-text></span><a href="{{ $r('cart') }}" class="font-bold underline">{{ __('عرض السلة') }}</a></div>
@@ -535,7 +546,7 @@
     // السلة على جهاز العميل: {مفتاح السطر: الكمية}، والأسعار تُحسب على الخادم عند العرض والطلب.
     // المفتاح رقم الصنف، أو «رقم~بصمة» لسطر بخيارات أو ملاحظة (TAS-2786) وتفاصيله في KEY.x: {mods, note, label, plus}
     window.Cart = (() => {
-        const KEY = 'store.cart.' + @json($store->slug), XKEY = KEY + '.x', GKEY = KEY + '.gift';
+        const KEY = 'store.cart.' + @json($store->slug), XKEY = KEY + '.x', GKEY = KEY + '.gift', EMBED = @json($embed) && window.parent !== window;
         const json = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch { return d; } };
         const read = () => json(KEY, {});
         const extras = () => json(XKEY, {});
@@ -571,7 +582,10 @@
             const c = read(), key = lineKey(id, extra);
             if (stock !== null && ofProduct(c, id) + qty > stock) { toast(stock > 0 ? __('المتوفر :n فقط').replace(':n', stock) : __('نفدت الكمية')); return false; }
             if (key !== String(id)) { const x = extras(); x[key] = {mods: extra.mods || [], note: extra.note || '', label: extra.label || '', plus: +extra.plus || 0, ...(extra.form ? {form: extra.form} : {})}; localStorage.setItem(XKEY, JSON.stringify(x)); }
-            c[key] = (c[key] || 0) + qty; write(c); toast(__('أُضيف إلى السلة')); return true;
+            c[key] = (c[key] || 0) + qty; write(c);
+            // داخل اللوحة أو النافذة (TAS-2925): الصفحة الأصلية تعرض التنبيه وتغلقها
+            if (EMBED) parent.postMessage({type: 'store:added', text: __('أُضيف إلى السلة')}, location.origin); else toast(__('أُضيف إلى السلة'));
+            return true;
         }
         function set(key, qty) { const c = read(); if (qty > 0) c[key] = qty; else delete c[key]; write(c); }
         // أسطر السلة بتفاصيلها، وجسم الطلب للخادم
@@ -589,6 +603,8 @@
             if (b) { e.preventDefault(); add(+b.dataset.add, 1, b.dataset.stock === '' || b.dataset.stock === undefined ? null : +b.dataset.stock); }
         });
         badge();
+        // السلة تتغير من صفحة أخرى أو من اللوحة الجانبية (TAS-2925)
+        addEventListener('storage', e => { if (e.key === KEY) badge(); });
         // أول صفحة بعد الدخول: ما في الجهاز يُحفظ في الحساب
         if (SYNC && count() && !sessionStorage.getItem(KEY + '.synced')) { sessionStorage.setItem(KEY + '.synced', '1'); sync(); }
         return {read, write, add, set, count, badge, lines, items, gift, pid, ofProduct, clear: () => { localStorage.removeItem(KEY); localStorage.removeItem(XKEY); localStorage.removeItem(GKEY); badge(); }, toast};
@@ -776,6 +792,20 @@
     @if (($quickView ?? false) || ($lightbox ?? false))@include('store.lightbox')@endif
     @if (($quickView ?? false) || ($picker ?? false))@include('store.variant-picker')@endif
     @if ($quickView ?? false)@include('store.quick-view')@endif
+    @if ($embed)
+        {{-- داخل اللوحة أو النافذة (TAS-2925): الصورة أقصر لتظهر البيانات، والروابط تفتح في الصفحة الأصلية، وEsc يغلق اللوحة --}}
+        <style>.store-embed #mainImg, .store-embed #noImg { max-height: 44vh; } .store-embed [data-product] { row-gap: 1.25rem; } .store-embed #thumbs:empty { display: none; }</style>
+        <script>
+            document.addEventListener('click', e => {
+                if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                const a = e.target.closest('a[href]'), href = a?.getAttribute('href') || '';
+                if (!a || a.target === '_blank' || a.hasAttribute('download') || !href || href.startsWith('#') || /^(javascript|tel|mailto|sms):/i.test(href)) return;
+                try { if (window.top === window || window.top.location.host !== location.host) return; } catch { return; }
+                e.preventDefault(); window.top.location.href = a.href;
+            });
+            addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]') && window.parent !== window) parent.postMessage({type: 'store:close'}, location.origin); });
+        </script>
+    @endif
     @stack('scripts')
 </body>
 </html>

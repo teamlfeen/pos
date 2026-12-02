@@ -73,7 +73,7 @@ class StoreBuyBarTest extends TestCase
         $this->assertStringContainsString('buy-bar-sticky', $bar);
         $this->assertStringContainsString('--bb-r: 9999px', $html);
         // «اشترِ الآن» يفتح إتمام الطلب مباشرة (لا السلة)
-        $this->assertStringContainsString("if (put()) location.href = PAY;", $html);
+        $this->assertStringContainsString("if (put()) goPay();", $html);
         // Apple Pay لا يظهر والبطاقات غير مفعّلة
         $this->assertStringNotContainsString('id="appleBtn"', $html);
     }

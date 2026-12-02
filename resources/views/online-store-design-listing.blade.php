@@ -110,7 +110,7 @@
             <select id="cd-sold-min" name="ls[card][sold_min]" class="input">@foreach ($S::CARD_SOLD_MIN as $n)<option value="{{ $n }}" @selected($cd['sold_min'] === $n)>{{ __(':n مرة فأكثر', ['n' => $n]) }}</option>@endforeach</select>
             <p class="mt-1 text-xs text-slate-500">{{ __('من فواتير المتجر والفروع بعد المرتجعات، ولا يظهر للمنتج الأقل مبيعًا.') }}</p>
         </div>
-        @foreach (['cart' => ['CARD_CART', 'زر السلة'], 'align' => ['CARD_ALIGN', 'المحاذاة'], 'radius' => ['CARD_RADIUS', 'الحواف'], 'shadow' => ['CARD_SHADOW', 'الظل'], 'ratio' => ['CARD_RATIOS', 'نسبة الصورة']] as $k => [$const, $label])
+        @foreach (['cart' => ['CARD_CART', 'زر السلة'], 'align' => ['CARD_ALIGN', 'المحاذاة'], 'radius' => ['CARD_RADIUS', 'الحواف'], 'shadow' => ['CARD_SHADOW', 'الظل'], 'ratio' => ['CARD_RATIOS', 'نسبة الصورة'], 'actions' => ['CARD_ACTIONS', 'زرا المفضلة والعرض السريع']] as $k => [$const, $label])
             <fieldset>
                 <legend class="label">{{ __($label) }}</legend>
                 <div class="flex flex-wrap gap-2">@foreach (constant($S.'::'.$const) as $v => $l)<label class="chip"><input type="radio" name="ls[card][{{ $k }}]" value="{{ $v }}" class="sr-only" @checked($cd[$k] === $v) data-cd-{{ $k }}>{{ __($l) }}</label>@endforeach</div>
@@ -146,11 +146,11 @@
                             @if ($x['sale'])<span class="rounded-full bg-rose-600 px-1.5 font-bold text-white" data-pc-sale>{{ __('خصم :n٪', ['n' => 25]) }}</span>@endif
                             @if ($x['new'])<span class="rounded-full bg-slate-900 px-1.5 text-white dark:bg-white dark:text-slate-900" data-pc-new>{{ __('جديد') }}</span>@endif
                         </div>
-                        <div class="absolute end-1.5 top-1.5 flex flex-col gap-1"><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-fav>♡</span><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-quick>!</span></div>
+                        <div class="absolute end-1.5 top-1.5 flex flex-col gap-1" data-pc-acts="image"><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-fav>♡</span><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-quick>!</span></div>
                         <span class="absolute inset-x-1.5 bottom-1.5 rounded-lg bg-slate-900 py-1 text-center text-[11px] font-semibold text-white dark:bg-white dark:text-slate-900" data-pc-cart-image>{{ $x['variants'] ? __('اختر الخيارات') : __('أضف للسلة') }}</span>
                     </div>
                     <div class="flex flex-1 flex-col p-2 text-xs" data-pc-body>
-                        <span class="font-medium">{{ $x['name'] }}</span>
+                        <span class="flex items-start gap-1" data-pc-name><span class="min-w-0 flex-1 font-medium">{{ $x['name'] }}</span><span class="flex shrink-0 gap-0.5" data-pc-acts="name"><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-fav>♡</span><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-quick>!</span></span></span>
                         <span class="mt-0.5 flex items-center gap-1" data-pc-rating><span class="text-amber-400">★</span><b class="tabular-nums">4.7</b><span class="text-slate-500 tabular-nums" data-pc-rating-count>(128)</span></span>
                         @if (isset($x['colors']))<span class="mt-1 flex gap-1" data-pc-swatches>@foreach ($x['colors'] as $col)<span class="size-3.5 rounded-full ring-1 ring-slate-300 dark:ring-slate-600" style="background: {{ $col }}"></span>@endforeach</span>@endif
                         @if (isset($x['sizes']))<span class="mt-1 flex flex-wrap gap-1 text-[10px]" data-pc-swatches>@foreach (array_slice($x['sizes'], 0, 5) as $sz)<span class="rounded border border-slate-300 px-1 dark:border-slate-600">{{ $sz }}</span>@endforeach<bdi dir="ltr" class="text-slate-500">+{{ count($x['sizes']) - 5 }}</bdi></span>@endif
@@ -161,13 +161,28 @@
                 </div>
             @endforeach
         </div>
+        {{-- البطاقة في عرض القائمة: الصورة صغيرة، والزران على زاويتها أو بجوار الاسم (TAS-2925) --}}
+        <div class="mt-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-950" aria-hidden="true">
+            <div class="mb-1.5 text-[11px] font-semibold text-slate-500">{{ __('عرض القائمة') }}</div>
+            <div class="flex overflow-hidden border border-slate-200 bg-white text-xs dark:border-slate-800 dark:bg-slate-900" data-pc data-pc-row>
+                <div class="relative w-24 shrink-0 bg-slate-100 dark:bg-slate-800" data-pc-media>
+                    <span class="absolute inset-[18%] rounded-xl bg-slate-300 dark:bg-slate-600" data-pc-img></span>
+                    <div class="absolute end-1 top-1 flex flex-col gap-1" data-pc-acts="image"><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-fav>♡</span><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-quick>!</span></div>
+                </div>
+                <div class="flex min-w-0 flex-1 flex-col p-2" data-pc-body>
+                    <span class="flex items-start gap-1" data-pc-name><span class="min-w-0 flex-1 font-medium">{{ __('حقيبة تدريبية متكاملة') }}</span><span class="flex shrink-0 gap-0.5" data-pc-acts="name"><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-fav>♡</span><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-quick>!</span></span></span>
+                    <span class="mt-1 font-bold tabular-nums">400.00</span>
+                    <span class="mt-2 max-w-40 rounded-lg bg-slate-900 py-1 text-center text-[11px] font-semibold text-white dark:bg-white dark:text-slate-900">{{ __('أضف للسلة') }}</span>
+                </div>
+            </div>
+        </div>
         <p class="mt-2 text-xs text-slate-500">{{ __('مرّر المؤشر على البطاقة لترى الصورة الثانية.') }}</p>
     </section>
 </div>
 <script>
     // معاينة بطاقة المنتج (TAS-2841)
     (() => {
-        const box = document.querySelector('[data-cd-preview]');
+        const box = document.querySelector('[data-cd-preview]').closest('section'); // البطاقات وصف عرض القائمة
         const on = (k) => document.querySelector(`[data-cd="${k}"]`).checked;
         const val = (k) => document.querySelector(`[data-cd-${k}]:checked`)?.value;
         const show = (sel, v) => box.querySelectorAll(sel).forEach((el) => { el.hidden = !v; });
@@ -176,11 +191,12 @@
             show('[data-pc-rating]', on('rating')); show('[data-pc-rating-count]', on('rating_count')); show('[data-pc-sold]', on('sold')); show('[data-pc-free]', on('free_ship'));
             show('[data-pc-from]', on('from')); show('[data-pc-new]', on('badge_new')); show('[data-pc-sale]', on('badge_sale')); show('[data-pc-fav]', on('fav'));
             show('[data-pc-img2]', on('hover')); show('[data-pc-swatches]', on('swatches')); show('[data-pc-quick]', document.querySelector('input[type=checkbox][name="ls[quick]"]').checked);
+            show('[data-pc-acts="image"]', val('actions') === 'image'); show('[data-pc-acts="name"]', val('actions') === 'name');
             show('[data-pc-cart-below]', cart === 'below'); show('[data-pc-cart-image]', cart === 'image'); show('[data-pc-cart-icon]', cart === 'icon');
             box.querySelectorAll('[data-pc]').forEach((c) => {
                 c.style.borderRadius = {none: '0', md: '.5rem', lg: '1rem'}[val('radius')];
                 c.style.boxShadow = val('shadow') === 'always' ? '0 4px 12px rgb(0 0 0 / .12)' : '';
-                c.querySelector('[data-pc-media]').style.aspectRatio = {square: '1 / 1', portrait: '3 / 4', landscape: '4 / 3'}[val('ratio')];
+                if (!c.hasAttribute('data-pc-row')) c.querySelector('[data-pc-media]').style.aspectRatio = {square: '1 / 1', portrait: '3 / 4', landscape: '4 / 3'}[val('ratio')];
                 const body = c.querySelector('[data-pc-body]');
                 body.style.textAlign = center ? 'center' : ''; body.style.alignItems = center ? 'center' : '';
                 body.querySelectorAll('[data-pc-swatches]').forEach((s) => { s.style.justifyContent = center ? 'center' : ''; });

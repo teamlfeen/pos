@@ -901,6 +901,7 @@ class OnlineOrderController extends Controller
             'ls.card.radius' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_RADIUS))],
             'ls.card.shadow' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_SHADOW))],
             'ls.card.ratio' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_RATIOS))],
+            'ls.card.actions' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_ACTIONS))],
             // ألوان البطاقة وأبعادها (TAS-2923)
             ...$this->colorRules('ls.card', ['bg', 'bg_dark', 'fg', 'border']),
             'ls.card.pad' => ['nullable', Rule::in(array_keys(StoreLook::CARD_PADS))],
@@ -993,7 +994,13 @@ class OnlineOrderController extends Controller
             'bb.qty' => ['nullable', 'boolean'],
             'bb.sticky' => ['nullable', 'boolean'],
             'pdp' => ['nullable', 'array'],
-            'pdp.*' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            ...collect(OnlineStore::PDP_SHOW)->mapWithKeys(fn ($_, $k) => ['pdp.'.$k => ['nullable', 'boolean']])->all(),
+            'pdp.sold_min' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'pdp.last_days' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            // طريقة فتح المنتج وترتيب أقسام صفحته (TAS-2925)
+            'pdp.open' => ['nullable', Rule::in(array_keys(OnlineStore::PDP_OPEN))],
+            'pdp.order' => ['nullable', 'array', 'max:'.count(OnlineStore::PDP_SECTIONS)],
+            'pdp.order.*' => ['string', Rule::in(array_keys(OnlineStore::PDP_SECTIONS))],
         ];
     }
 

@@ -24,7 +24,7 @@
     <link rel="canonical" href="{{ $url }}">
     {{-- بيانات منظمة لمحركات البحث: المنتج والسعر، والتقييم المجمّع وأحدث التقييمات (TAS-2843) --}}
     <script type="application/ld+json">{!! json_encode(array_filter([
-        '@context' => 'https://schema.org', '@type' => 'Product', 'name' => $name, 'url' => $url, 'image' => $img ?: null,
+        '@'.'context' => 'https://schema.org', '@type' => 'Product', 'name' => $name, 'url' => $url, 'image' => $img ?: null,
         'description' => $desc !== '' ? \Illuminate\Support\Str::limit($desc, 500) : null, 'sku' => $head->sku ?: null,
         'brand' => $head->brand?->name ? ['@type' => 'Brand', 'name' => $head->brand->name] : null,
         'offers' => ['@type' => 'Offer', 'price' => number_format($price, 2, '.', ''), 'priceCurrency' => $est->currency ?: 'SAR', 'url' => $url,
@@ -36,6 +36,7 @@
 @endsection
 
 @section('content')
+    @unless (\App\Models\OnlineStore::embedded())
     <nav class="mb-4 text-xs text-slate-500" aria-label="{{ __('مسار التنقل') }}">
         <a href="{{ $store->url() }}" class="hover:underline">{{ __('الرئيسية') }}</a> /
         @forelse ($sel['crumbs'] as $c)
@@ -45,6 +46,7 @@
         @endforelse
         <span>{{ $name }}</span>
     </nav>
+    @endunless
 
     <div class="grid gap-8 lg:grid-cols-2" data-product="{{ $head->public_id }}">
         {{-- معرض الصور --}}
@@ -63,8 +65,9 @@
             <div id="thumbs" class="mt-3 flex gap-2 overflow-x-auto"></div>
         </div>
 
-        {{-- البيانات والشراء --}}
-        <div>
+        {{-- البيانات والشراء: العنوان أولًا، ثم الأقسام بترتيب التاجر (order في CSS، TAS-2925)، ثم التوفر والشراء --}}
+        @php $ord = array_flip($pdp['order']); $at = fn ($k) => 'order:'.($ord[$k] + 1); @endphp
+        <div class="flex min-w-0 flex-col">
             @if ($head->brand?->name)<div class="text-sm uppercase tracking-wide text-slate-500">{{ $head->brand->name }}</div>@endif
             {{-- العنوان، وبجانبه المشاركة وواتساب والمفضلة (TAS-2776) --}}
             <div class="mt-1 flex items-start justify-between gap-3">
@@ -86,12 +89,13 @@
             @endif
             {{-- الوصف مختصرًا بأسطر قليلة و«اقرأ المزيد» يفتحه كاملًا، بتنسيق التاجر (غامق، عناوين، قوائم) (TAS-2786) --}}
             @if ($descRaw !== '')
-                <div class="mt-4" data-desc>
+                <div class="mt-4" style="{{ $at('desc') }}" data-desc>
                     <div id="descBody" dir="auto" class="desc-clamp text-sm leading-7 text-slate-600 dark:text-slate-300 [&_h3]:mt-2 [&_h3]:font-bold [&_h3]:text-slate-900 dark:[&_h3]:text-white [&_li]:mt-0.5 [&_p+p]:mt-2 [&_p+ul]:mt-1 [&_strong]:font-bold [&_strong]:text-slate-900 dark:[&_strong]:text-white [&_ul+p]:mt-2 [&_ul]:list-disc [&_ul]:ps-5">{{ \App\Support\RichText::render($descRaw) }}</div>
                     <button type="button" id="descMore" class="mt-1 hidden text-sm font-bold underline underline-offset-4" aria-expanded="false" aria-controls="descBody">{{ __('اقرأ المزيد') }}</button>
                 </div>
             @endif
 
+            <div style="{{ $at('options') }}" data-pdp-sec="options">
             @if ($optRows->isNotEmpty())
                 <div class="mt-6">@include('store.variant-options', ['rows' => $optRows, 'selVals' => $sel['vals'], 'guide' => (bool) $sizeGuide])</div>
             @elseif ($variants->count() > 1)
@@ -113,8 +117,10 @@
 
             {{-- خيارات المنتج وخدماته الإضافية (إضافات الصنف): اختيار واحد أو متعدد بحدوده، والزيادة تُضاف إلى السعر --}}
             <div id="mods" class="mt-6 space-y-5 empty:hidden" data-mods></div>
-            @if ($orderForm)@include('store.order-form')@endif
+            </div>
+            @if ($orderForm)@include('store.order-form', ['at' => $at])@endif
 
+            <div style="order:20">
             @if ($head->store_note)
                 <details class="mt-5 rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-700" data-note>
                     <summary class="flex cursor-pointer list-none items-center justify-between text-sm font-bold">{{ __('إضافة ملاحظة') }} <span class="text-slate-400" aria-hidden="true">+</span></summary>
@@ -149,6 +155,7 @@
                 @if ($store->delivery)<li>✓ {{ $zones->isNotEmpty() ? __('توصيل لمناطق محددة') : ((float) $store->delivery_fee ? __('توصيل برسوم :fee', ['fee' => $f($store->delivery_fee).' '.$cur]) : __('توصيل مجاني')) }}</li>@endif
                 <li>✓ {{ __('الدفع عند الاستلام: نقدًا أو بالشبكة') }}</li>
             </ul>
+            </div>
         </div>
     </div>
 
@@ -314,6 +321,8 @@
     const V = {{ Illuminate\Support\Js::from($variants->map(fn ($v) => ['id' => $v['id'], 'pid' => $v['pid'], 'price' => $v['price'], 'offer' => $v['offer'], 'stock' => $v['stock'], 'pre' => $v['pre'] ?? null, 'vals' => (object) $v['vals'], 'label' => $v['variant'] ?: $v['name']])) }};
     const IMG = {{ Illuminate\Support\Js::from($images) }}, BR = {{ Illuminate\Support\Js::from($branches) }};
     const PAY = {{ Illuminate\Support\Js::from(\App\Support\StoreDomain::route('store.checkout', $store->slug)) }}, GROUPS = {{ Illuminate\Support\Js::from($groups) }}, SLUG = @json($store->slug);
+    // داخل لوحة المتجر أو نافذته (TAS-2925) يفتح إتمام الطلب في الصفحة الأصلية
+    const goPay = () => { try { if (window.top !== window && window.top.location.host === location.host) { window.top.location.href = PAY; return; } } catch {} location.href = PAY; };
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
     let cur = V.find(v => v.id === {{ $sel['id'] }}) || V[0], imgAt = 0;
@@ -524,7 +533,7 @@
     const put = () => { const x = extra(); return x && Cart.add(cur.id, qty(), cur.stock, x); };
     $('addBtn').onclick = () => { if (!$('addBtn').dataset.notify) put(); };
     // «اشترِ الآن» يضيف المنتج ويفتح إتمام الطلب مباشرة
-    $('buyBtn')?.addEventListener('click', () => { if (put()) location.href = PAY; });
+    $('buyBtn')?.addEventListener('click', () => { if (put()) goPay(); });
     // الشريط الثابت على الجوال: ارتفاعه يرفع زر واتساب والتنبيه ويحجز مكانه أسفل الصفحة
     const bar = $('buyBar');
     if (bar.hasAttribute('data-bottom-bar')) {
@@ -536,7 +545,7 @@
     new ResizeObserver(tight).observe(bar);
     // Apple Pay: يظهر فقط في المتصفح الذي يدعمه، ويفتح إتمام الطلب مباشرة بالبطاقة وApple Pay
     if ($('appleBtn') && window.ApplePaySession?.canMakePayments?.()) { $('appleBtn').classList.remove('hidden'); $('appleBtn').classList.add('flex'); }
-    $('appleBtn')?.addEventListener('click', () => { if (put()) { sessionStorage.setItem('store.applepay.' + SLUG, '1'); location.href = PAY; } });
+    $('appleBtn')?.addEventListener('click', () => { if (put()) { sessionStorage.setItem('store.applepay.' + SLUG, '1'); goPay(); } });
     // «أرسل كهدية»: بيانات المستلم تُحفظ مع السلة، ثم يُضاف المنتج ويُفتح إتمام الطلب
     const gd = $('giftDlg');
     $('giftBtn')?.addEventListener('click', () => {
@@ -552,7 +561,7 @@
         if (err) { $('gf-err').textContent = err; $('gf-err').classList.remove('hidden'); return; }
         if (!put()) return gd.close();
         Cart.gift({name, phone: phone || null, message: $('gf-msg').value.trim() || null, hide_price: $('gf-hide').checked});
-        location.href = PAY;
+        goPay();
     });
     // الوصف: «اقرأ المزيد» يظهر فقط إن كان الوصف أطول من الأسطر المختصرة
     const db = $('descBody');

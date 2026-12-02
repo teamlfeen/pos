@@ -415,10 +415,23 @@ class OnlineStore extends Model
 
     public const CARD_ALIGN = ['start' => 'بمحاذاة البداية', 'center' => 'في الوسط'];
 
+    /** مكان زري المفضلة والعرض السريع في البطاقة (TAS-2925): على زاوية الصورة، أو صف صغير بجوار الاسم، أو مخفيان */
+    public const CARD_ACTIONS = ['image' => 'على الصورة', 'name' => 'بجوار الاسم', 'off' => 'مخفيان'];
+
     /** عناصر صفحة المنتج والعرض السريع (TAS-2842): المعرض، والإثبات الاجتماعي، ونقاط الولاء، والتقسيط، وشارة التقييم العائمة */
     public const PDP_SHOW = ['zoom' => 'تكبير الصورة عند مرور المؤشر', 'lightbox' => 'فتح الصور بملء الشاشة مع التنقل والسحب', 'sold' => 'عدد المبيعات «تم شراؤه N مرة»',
         'last_buy' => 'آخر شراء «اشترى ح*** هذا المنتج منذ…» بلا بيانات شخصية', 'stock' => 'حالة المخزون («متوفر»، «بقي N فقط»)', 'loyalty' => 'نقاط الولاء التي يكسبها العميل',
         'installments' => 'التقسيط على 4 دفعات مع تابي وتمارا', 'float_rating' => 'شارة التقييم العائمة'];
+
+    /** طريقة فتح المنتج عند الضغط عليه في المتجر (TAS-2925)، لكل جهاز. الرابط المباشر للمنتج يبقى صفحة كاملة */
+    public const PDP_OPEN = ['page' => 'صفحة كاملة', 'right' => 'لوحة جانبية من اليمين', 'left' => 'لوحة جانبية من اليسار', 'modal' => 'نافذة منبثقة في الوسط'];
+
+    /**
+     * أقسام عمود البيانات في صفحة المنتج بترتيب يختاره التاجر (TAS-2925). العنوان أولًا دائمًا، والتوفر وشريط الشراء آخرًا.
+     * الافتراضي: الخيارات، ثم تفاصيل الخدمة ونموذج الطلب، ثم الوصف
+     */
+    public const PDP_SECTIONS = ['options' => 'الخيارات والإضافات', 'of_info' => 'تفاصيل الخدمة (مدة التنفيذ والتعديلات والتسليم)',
+        'of_fields' => 'تفاصيل الطلب والمرفقات', 'of_addons' => 'الخدمات الإضافية وموعد التنفيذ', 'desc' => 'الوصف'];
 
     /** أقدم شراء يظهر في «آخر شراء»، بالأيام */
     public const PDP_LAST_DAYS = [1, 3, 7, 30];
@@ -736,6 +749,7 @@ class OnlineStore extends Model
             'radius' => $pick('radius', self::CARD_RADIUS, 'lg'),
             'shadow' => $pick('shadow', self::CARD_SHADOW, 'hover'),
             'ratio' => $pick('ratio', self::CARD_RATIOS, 'square'),
+            'actions' => $pick('actions', self::CARD_ACTIONS, 'image'),
         ] + StoreLook::card($c);
     }
 
@@ -745,7 +759,16 @@ class OnlineStore extends Model
         return collect(self::PDP_SHOW)->map(fn ($_, $k) => (bool) ($p[$k] ?? true))->all() + [
             'sold_min' => in_array((int) ($p['sold_min'] ?? 0), self::CARD_SOLD_MIN, true) ? (int) $p['sold_min'] : 10,
             'last_days' => in_array((int) ($p['last_days'] ?? 0), self::PDP_LAST_DAYS, true) ? (int) $p['last_days'] : 7,
+            'open' => isset(self::PDP_OPEN[$p['open'] ?? '']) ? $p['open'] : 'page',
+            // المحفوظ بترتيبه، والأقسام غير المذكورة بعده بالترتيب الافتراضي
+            'order' => collect((array) ($p['order'] ?? []))->filter(fn ($k) => is_string($k) && isset(self::PDP_SECTIONS[$k]))->merge(array_keys(self::PDP_SECTIONS))->unique()->values()->all(),
         ];
+    }
+
+    /** صفحة المنتج معروضة داخل لوحة المتجر الجانبية أو نافذته (TAS-2925): بلا رأس ولا تذييل، والروابط تفتح في الصفحة الأصلية */
+    public static function embedded(): bool
+    {
+        return (bool) request()?->routeIs('store.product') && request()->boolean('embed');
     }
 
     /**

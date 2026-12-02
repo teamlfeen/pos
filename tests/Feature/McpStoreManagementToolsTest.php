@@ -256,6 +256,25 @@ class McpStoreManagementToolsTest extends TestCase
     }
 
     /** TAS-2923: الواجهة الرئيسية وعبارات الخدمات والرأس والخلفية والخطوط من المساعد: دمج على الحالي، والصورة بأداة الرفع فقط */
+    public function test_product_open_mode_section_order_and_card_buttons_merge(): void
+    {
+        $token = $this->connect(self::ALL);
+        $store = $this->storeWith($token);
+        $this->ok($token, 'update_store_design', ['store' => $store->public_id, 'device' => 'mobile', 'design' => ['pdp' => ['zoom' => false], 'listing' => ['cols' => 4, 'card' => ['cart' => 'icon']]]]);
+
+        // TAS-2925: مفتاح واحد في pdp أو listing.card يبقي الباقي
+        $r = $this->ok($token, 'update_store_design', ['store' => $store->public_id, 'device' => 'mobile', 'design' => ['pdp' => ['open' => 'left', 'order' => ['desc']], 'listing' => ['card' => ['actions' => 'name']]]]);
+        $this->assertSame('left', $r['result']['pdp']['open']);
+        $d = $store->fresh()->designed('mobile');
+        $this->assertSame(['left', false, ['desc', 'options', 'of_info', 'of_fields', 'of_addons']], [$d['pdp']['open'], $d['pdp']['zoom'], $d['pdp']['order']]);
+        $this->assertSame(['name', 'icon', 4], [$d['listing']['card']['actions'], $d['listing']['card']['cart'], $d['listing']['cols']]);
+        $this->assertSame('page', $store->fresh()->designed('desktop')['pdp']['open']);
+
+        // قيمة غير معروفة تعود إلى الافتراضي
+        $this->ok($token, 'update_store_design', ['store' => $store->public_id, 'device' => 'mobile', 'design' => ['pdp' => ['open' => 'popup']]]);
+        $this->assertSame('page', $store->fresh()->designed('mobile')['pdp']['open']);
+    }
+
     public function test_store_look_through_update_store_design_and_hero_upload(): void
     {
         $token = $this->connect(self::ALL);

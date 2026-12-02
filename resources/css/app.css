@@ -365,7 +365,10 @@ html.density-compact main { padding-top: .5rem; }
 .store-grid[data-view="list"] .store-card-media img, .store-grid[data-view="list"] .store-card-ph { position: absolute; inset: 0; padding: 0.5rem; }
 .store-grid[data-view="list"] .store-card-overlay { display: none; }
 .store-grid[data-view="list"] .store-card[data-cart="image"] .store-card-actions { display: block; }
-.store-grid[data-view="list"] .store-card-body { min-width: 0; padding-inline-end: 3.25rem; }
+.store-grid[data-view="list"] .store-card-body { min-width: 0; }
+/* زرا المفضلة والعرض السريع على الصورة الصغيرة في عرض القائمة (TAS-2925): أصغر قليلًا وعلى زاويتها */
+.store-grid[data-view="list"] .store-card-media .store-card-acts { inset-inline-end: .375rem; top: .375rem; gap: .25rem; }
+.store-grid[data-view="list"] .store-card-media .store-card-acts > button { width: 2rem; height: 2rem; }
 .store-grid[data-view="list"] .store-card-body > a { min-height: 0; }
 .store-grid[data-view="list"] .store-card-actions { max-width: 18rem; padding-top: 0.75rem; }
 

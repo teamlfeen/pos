@@ -12,9 +12,11 @@
     ]);
     $field = function ($f) { return ['data-field' => $f['key'], 'data-type' => $f['type'], 'data-required' => $f['required'] ? '1' : '', 'data-show-if' => $f['show_if'] ? json_encode($f['show_if']) : '', 'data-label' => $f['label']]; };
 @endphp
-<div id="orderForm" class="mt-6 space-y-6" data-order-form>
+{{-- العنصر بلا صندوق (contents): أقسامه تأخذ مكانها في عمود المنتج بترتيب التاجر (TAS-2925)، والسكربت يبقى على #orderForm --}}
+@php $at ??= fn ($k) => ''; @endphp
+<div id="orderForm" class="contents" data-order-form>
     @if ($chips)
-        <ul class="grid gap-2 {{ count($chips) === 3 ? 'grid-cols-3' : (count($chips) === 2 ? 'grid-cols-2' : '') }}" data-of-info>
+        <ul style="{{ $at('of_info') }}" data-pdp-sec="of_info" class="mt-6 grid gap-2 {{ count($chips) === 3 ? 'grid-cols-3' : (count($chips) === 2 ? 'grid-cols-2' : '') }}" data-of-info>
             @foreach ($chips as [$icon, $label, $value])
                 <li class="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 px-2.5 py-2 text-sm dark:border-slate-700 max-sm:flex-col max-sm:items-start max-sm:gap-0.5"><span class="text-base text-slate-400" aria-hidden="true">{{ $icon }}</span><span class="min-w-0"><span class="block text-xs text-slate-500">{{ $label }}</span><span class="block font-semibold">{{ $value }}</span></span></li>
             @endforeach
@@ -22,7 +24,7 @@
     @endif
 
     @if ($inputs->isNotEmpty())
-        <section aria-labelledby="ofDetails" class="space-y-4">
+        <section aria-labelledby="ofDetails" class="mt-6 space-y-4" style="{{ $at('of_fields') }}" data-pdp-sec="of_fields">
             <h2 id="ofDetails" class="text-sm font-bold">{{ __('تفاصيل الطلب') }}</h2>
             @foreach ($inputs as $f)
                 @php $id = 'of-'.$f['key']; $choice = in_array($f['type'], ['select', 'multi'], true); @endphp
@@ -57,7 +59,7 @@
     @endif
 
     @if ($uploads->isNotEmpty())
-        <section aria-labelledby="ofFiles" class="space-y-4">
+        <section aria-labelledby="ofFiles" class="mt-6 space-y-4" style="{{ $at('of_fields') }}">
             <h2 id="ofFiles" class="text-sm font-bold">{{ __('المرفقات') }}</h2>
             @foreach ($uploads as $f)
                 @php $id = 'of-'.$f['key']; @endphp
@@ -78,7 +80,7 @@
     @endif
 
     @if ($of['addons'] || $of['rush'])
-        <section aria-labelledby="ofAddons" class="space-y-2">
+        <section aria-labelledby="ofAddons" class="mt-6 space-y-2" style="{{ $at('of_addons') }}" data-pdp-sec="of_addons">
             <h2 id="ofAddons" class="text-sm font-bold">{{ __('خدمات إضافية') }}</h2>
             @foreach ($of['addons'] as $a)
                 @php $txt = $a['pricing'] === 'percent' ? '+'.rtrim(rtrim(number_format($a['price'], 2), '0'), '.').'٪' : ($a['pricing'] === 'unit' ? ($a['price'] > 0 ? '+'.number_format($a['price'], 2).' '.$cur.' / '.($a['unit'] ?: __('وحدة')) : __('مجانًا')) : $plusTxt($a['price'])); @endphp
@@ -105,7 +107,7 @@
         </section>
     @endif
 
-    <div class="flex items-center justify-between gap-3 rounded-xl bg-slate-100 px-4 py-3 dark:bg-slate-800" data-of-total>
+    <div class="mt-6 flex items-center justify-between gap-3 rounded-xl bg-slate-100 px-4 py-3 dark:bg-slate-800" style="order:19" data-of-total>
         <span><span class="block text-sm font-bold">{{ __('الإجمالي التقديري') }}</span><span class="block text-xs text-slate-500">{{ __('يُحسب السعر النهائي عند إتمام الطلب.') }}</span></span>
         <span class="shrink-0 text-lg font-extrabold tabular-nums"><span id="ofTotal">0.00</span> <span class="text-sm font-semibold">{{ $cur }}</span></span>
     </div>

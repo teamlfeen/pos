@@ -1,4 +1,4 @@
-{{-- تصميم المتجر ← صفحة المنتج (TAS-2816): شريط الشراء — الأزرار الظاهرة وترتيبها، وشكل كل زر (ممتلئ أو بإطار) ومحتواه
+{{-- تصميم المتجر ← صفحة المنتج (TAS-2816، وطريقة الفتح وترتيب الأقسام TAS-2925): شريط الشراء — الأزرار الظاهرة وترتيبها، وشكل كل زر (ممتلئ أو بإطار) ومحتواه
      (أيقونة أو نص أو كلاهما)، واستدارة الحواف، وإظهار الكمية، وتثبيت الشريط أسفل الجوال، مع معاينة فورية --}}
 @php
     $S = \App\Models\OnlineStore::class;
@@ -51,8 +51,68 @@
         </div>
     </section>
 
-    {{-- عناصر صفحة المنتج والعرض السريع (TAS-2842): المعرض، والإثبات الاجتماعي، والولاء، والتقسيط، وشارة التقييم --}}
+    {{-- طريقة فتح المنتج وترتيب أقسام صفحته (TAS-2925)، لكل جهاز، مع معاينة فورية --}}
     @php $pdp = $design['pdp']; @endphp
+    <section class="card space-y-4 lg:col-span-3" data-pp-design>
+        <div>
+            <h2 class="text-base font-bold">{{ __('طريقة فتح المنتج') }}</h2>
+            <p class="mt-1 text-xs text-slate-500">{{ __('ما يحدث حين يضغط العميل على منتج في الرئيسية والأقسام والبحث. لكل جهاز إعداده، والرابط المباشر للمنتج يفتح الصفحة كاملة دائمًا.') }}</p>
+        </div>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="{{ __('طريقة فتح المنتج') }}">
+            @foreach ($S::PDP_OPEN as $k => $label)
+                <label class="pp-opt flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-slate-200 p-2.5 text-center text-xs font-medium dark:border-slate-700">
+                    <input type="radio" name="pdp[open]" value="{{ $k }}" class="sr-only" @checked($pdp['open'] === $k) data-pp-open>
+                    <span class="relative block h-12 w-full overflow-hidden rounded-md bg-slate-100 dark:bg-slate-800" dir="ltr" aria-hidden="true">
+                        <span class="absolute inset-1.5 grid grid-cols-3 gap-1 opacity-60">@for ($i = 0; $i < 6; $i++)<span class="rounded-sm bg-slate-300 dark:bg-slate-600"></span>@endfor</span>
+                        @if ($k === 'page')<span class="absolute inset-0 bg-white p-1.5 dark:bg-slate-900"><span class="block h-full w-2/5 rounded-sm bg-slate-400 dark:bg-slate-500"></span></span>
+                        @elseif ($k === 'modal')<span class="absolute inset-0 bg-black/30"></span><span class="absolute inset-x-[22%] inset-y-1.5 flex gap-1 rounded bg-white p-1.5 ring-1 ring-slate-400 dark:bg-slate-900 dark:ring-slate-500"><span class="w-2/5 rounded-sm bg-slate-300 dark:bg-slate-600"></span><span class="flex flex-1 flex-col gap-1"><span class="h-1 w-3/4 rounded bg-slate-400"></span><span class="h-1 w-1/2 rounded bg-slate-300 dark:bg-slate-600"></span></span></span>
+                        @else<span class="absolute inset-0 bg-black/30"></span><span @class(['absolute inset-y-0 flex w-2/5 flex-col gap-1 bg-white p-1.5 ring-1 ring-slate-400 dark:bg-slate-900 dark:ring-slate-500', 'right-0' => $k === 'right', 'left-0' => $k === 'left'])><span class="h-3 rounded-sm bg-slate-300 dark:bg-slate-600"></span><span class="h-1 w-3/4 rounded bg-slate-400"></span><span class="h-1 w-1/2 rounded bg-slate-300 dark:bg-slate-600"></span></span>@endif
+                    </span>
+                    {{ __($label) }}
+                </label>
+            @endforeach
+        </div>
+        <div class="border-t border-slate-200 pt-4 dark:border-slate-700">
+            <div class="label">{{ __('ترتيب أقسام صفحة المنتج') }}</div>
+            <p class="mb-2 text-xs text-slate-500">{{ __('العنوان أولًا دائمًا، ثم هذه الأقسام بالترتيب، ثم التوفر وشريط الشراء. يظهر القسم فقط حين يكون للمنتج محتوى فيه، وأقسام نموذج الطلب للمنتجات التي لها نموذج.') }}</p>
+            <ol id="pdpOrder" class="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
+                @foreach ($pdp['order'] as $k)
+                    <li class="flex items-center gap-2 p-2.5 text-sm" data-pdp-row="{{ $k }}">
+                        <input type="hidden" name="pdp[order][]" value="{{ $k }}">
+                        <span class="w-5 text-center text-xs text-slate-400 tabular-nums" data-pdp-n>{{ $loop->iteration }}</span>
+                        <span class="min-w-0 flex-1 font-medium">{{ __($S::PDP_SECTIONS[$k]) }}</span>
+                        <span class="flex shrink-0 gap-0.5">
+                            <button type="button" class="icon-btn !min-w-8 !h-8" data-pdp-move="-1" aria-label="{{ __('أعلى') }}">↑</button>
+                            <button type="button" class="icon-btn !min-w-8 !h-8" data-pdp-move="1" aria-label="{{ __('أسفل') }}">↓</button>
+                        </span>
+                    </li>
+                @endforeach
+            </ol>
+            <button type="button" class="mt-2 text-xs font-semibold underline underline-offset-4" data-pdp-reset>{{ __('الترتيب الافتراضي') }}</button>
+        </div>
+    </section>
+
+    {{-- معاينة طريقة الفتح وترتيب الأقسام --}}
+    <section class="card lg:col-span-2" aria-hidden="true">
+        <h2 class="text-base font-bold">{{ __('معاينة فتح المنتج') }}</h2>
+        <div class="relative mt-3 h-72 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 text-[10px] dark:border-slate-700 dark:bg-slate-950" data-pp-preview>
+            <div class="grid h-full grid-cols-3 content-start gap-2 p-3">@for ($i = 0; $i < 6; $i++)<span class="flex flex-col gap-1 rounded-lg bg-white p-1.5 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800"><span class="aspect-square rounded bg-slate-200 dark:bg-slate-700"></span><span class="h-1.5 w-3/4 rounded bg-slate-300 dark:bg-slate-600"></span></span>@endfor</div>
+            <div class="absolute inset-0 bg-black/40" data-pp-dim></div>
+            <div class="absolute flex flex-col overflow-hidden bg-white shadow-xl dark:bg-slate-900" data-pp-box>
+                <div class="flex items-center justify-between border-b border-slate-200 px-2 py-1 dark:border-slate-800" data-pp-bar><span>×</span><span class="font-semibold">{{ __('عرض الصفحة كاملة') }}</span></div>
+                <div class="min-h-0 flex-1 space-y-1.5 overflow-hidden p-2">
+                    <span class="block h-16 rounded-lg bg-slate-200 dark:bg-slate-700"></span>
+                    <span class="block h-2.5 w-2/3 rounded bg-slate-500"></span>
+                    <div class="flex flex-col gap-1" data-pp-secs>
+                        @foreach ($S::PDP_SECTIONS as $k => $label)<span class="truncate rounded border border-dashed border-slate-300 px-1.5 py-1 dark:border-slate-600" data-pp-sec="{{ $k }}">{{ __($label) }}</span>@endforeach
+                    </div>
+                    <span class="block rounded-lg bg-slate-900 py-1 text-center font-semibold text-white dark:bg-white dark:text-slate-900">{{ __('أضف للسلة') }}</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    {{-- عناصر صفحة المنتج والعرض السريع (TAS-2842): المعرض، والإثبات الاجتماعي، والولاء، والتقسيط، وشارة التقييم --}}
     <section class="card space-y-4 lg:order-last lg:col-span-3" data-pdp>
         <input type="hidden" name="pdp_form" value="1">
         <div>
@@ -151,8 +211,34 @@
         }));
         const form = document.getElementById('designForm');
         form.addEventListener('change', draw);
+        // طريقة فتح المنتج وترتيب الأقسام (TAS-2925)
+        const ord = document.getElementById('pdpOrder'), pp = document.querySelector('[data-pp-preview]'), DEF = @js(array_keys($S::PDP_SECTIONS));
+        const drawPp = () => {
+            const mode = document.querySelector('[data-pp-open]:checked')?.value || 'page', box = pp.querySelector('[data-pp-box]');
+            document.querySelectorAll('.pp-opt').forEach((l) => l.classList.toggle('pp-opt-on', l.querySelector('input').checked));
+            pp.querySelector('[data-pp-dim]').hidden = mode === 'page';
+            pp.querySelector('[data-pp-bar]').hidden = mode === 'page';
+            Object.assign(box.style, {top: mode === 'modal' ? '8%' : '0', bottom: mode === 'modal' ? '8%' : '0', left: mode === 'right' ? '45%' : mode === 'modal' ? '14%' : '0', right: mode === 'left' ? '45%' : mode === 'modal' ? '14%' : '0', borderRadius: mode === 'modal' ? '.75rem' : '0'});
+            const secs = pp.querySelector('[data-pp-secs]');
+            [...ord.children].forEach((li, i) => { secs.appendChild(secs.querySelector(`[data-pp-sec="${li.dataset.pdpRow}"]`)); li.querySelector('[data-pdp-n]').textContent = i + 1; });
+        };
+        ord.addEventListener('click', (e) => {
+            const mv = e.target.closest('[data-pdp-move]');
+            if (!mv) return;
+            const li = mv.closest('li'), up = +mv.dataset.pdpMove < 0, to = up ? li.previousElementSibling : li.nextElementSibling?.nextElementSibling;
+            if (up && !to) return;
+            ord.insertBefore(li, to || null); drawPp(); mv.focus();
+        });
+        document.querySelector('[data-pdp-reset]').addEventListener('click', () => { DEF.forEach((k) => ord.appendChild(ord.querySelector(`[data-pdp-row="${k}"]`))); drawPp(); });
+        form.addEventListener('change', drawPp);
+        drawPp();
         // الأسماء تُبنى عند الإرسال بالترتيب الظاهر
         form.addEventListener('submit', () => [...list.children].forEach((li, i) => li.querySelectorAll('[data-bbf]').forEach((el) => el.name = `bb[buttons][${i}][${el.dataset.bbf}]`)));
         draw();
     })();
 </script>
+<style>
+    .pp-opt:has(input:focus-visible) { outline: 2px solid currentColor; outline-offset: 2px; }
+    .pp-opt.pp-opt-on { border-color: var(--color-slate-900); box-shadow: inset 0 0 0 1px var(--color-slate-900); }
+    .dark .pp-opt.pp-opt-on { border-color: #fff; box-shadow: inset 0 0 0 1px #fff; }
+</style>
