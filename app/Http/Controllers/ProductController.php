@@ -136,6 +136,8 @@ class ProductController extends Controller
             'storeOn' => $storeOn = Addons::on($est, 'online_store'),
             'modifierGroups' => $storeOn ? ModifierGroup::with('options')->where('establishment_id', $est->id)->orderBy('sort')->orderBy('id')->get() : collect(),
             'menuOn' => Addons::on($est, 'restaurant') && Activity::where(['establishment_id' => $est->id, 'is_active' => true, 'mode' => 'restaurant'])->exists(),
+            // تفاصيل البقالة والفيديو (TAS-2970): لمن يعرض أصنافه في المتجر أو المنيو
+            'groceryOn' => $storeOn || Addons::on($est, 'digital_menu') || Addons::on($est, 'restaurant'),
             'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
 

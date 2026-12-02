@@ -215,6 +215,23 @@ class McpServerTest extends TestCase
         $this->assertEquals(120, $product->fresh()->price);
         $this->tool($token, 'undo_change', ['change' => $newProduct->public_id]);
         $this->assertNull(Product::withTemplates()->find($product->id));
+        $g = $this->tool($token, 'save_product', ['name' => 'عصير برتقال', 'price' => 4]);
+        $this->assertFalse($g['error'], json_encode($g['data'], JSON_UNESCAPED_UNICODE)); // رمز المحذوف لا يُعاد استخدامه
+        $g0 = $g['data']['product_id'];
+        $gp = Product::where('public_id', $g0)->firstOrFail();
+        // البقالة (TAS-2970): المسببات والحجم وخطوة الكمية والقيمة الغذائية، والقائمة الفارغة تمسح
+        $g = $this->tool($token, 'save_product', ['product' => $g0, 'allergens' => ['milk', 'nuts'], 'net_amount' => 330, 'net_unit' => 'ml', 'pack_count' => 6,
+            'order_step' => 2, 'order_max' => 24, 'nutrition' => ['energy' => 140, 'sugars' => 35, 'bogus' => 1]]);
+        $this->assertFalse($g['error'], json_encode($g['data'], JSON_UNESCAPED_UNICODE));
+        $fresh = $gp->fresh();
+        $this->assertSame(['milk', 'nuts'], $fresh->allergens);
+        $this->assertSame('6 × 330 '.__('مل'), $fresh->sizeLabel());
+        $this->assertEquals(['energy' => 140, 'sugars' => 35], $fresh->nutrition);
+        $this->assertEquals(['step' => 2, 'min' => 2, 'max' => 24, 'weighed' => false], $fresh->orderRules());
+        $this->assertTrue($this->tool($token, 'save_product', ['product' => $g0, 'allergens' => ['plastic']])['error']);
+        $this->tool($token, 'save_product', ['product' => $g0, 'allergens' => [], 'net_amount' => 0]);
+        $this->assertNull($gp->fresh()->allergens);
+        $this->assertNull($gp->fresh()->net_unit);
 
         $this->actingAs($this->owner)->get(route('ai-assistants.index'))->assertOk()->assertSee('Claude')->assertSee(url('/mcp'));
         $this->get(route('ai-assistants.index', ['tab' => 'history']))->assertOk()->assertSee('قصتنا');

@@ -1264,5 +1264,13 @@
     "موقع المحل": "Shop location",
     "نصف القطر (كم)": "Radius (km)",
     "تأكيد (يصل المطبخ في وقت تحضيره)": "Confirm (reaches the kitchen at prep time)",
-    "أُكّد طلب «:t» (الطلب رقم :n)، ويصل المطبخ قبل موعده :s بمدة التحضير.": "Order “:t” confirmed (order no. :n). It reaches the kitchen ahead of :s by the prep time."
+    "أُكّد طلب «:t» (الطلب رقم :n)، ويصل المطبخ قبل موعده :s بمدة التحضير.": "Order “:t” confirmed (order no. :n). It reaches the kitchen ahead of :s by the prep time.",
+    "ث": "s",
+    "حذف الفيديو": "Delete video",
+    "استبدال الفيديو": "Replace video",
+    "إضافة فيديو": "Add video",
+    "حُفظ الفيديو": "Video saved",
+    "حُذف الفيديو": "Video deleted",
+    "حذف فيديو الصنف؟": "Delete the item video?",
+    "صورة الغلاف (اختياري)": "Cover image (optional)"
 }

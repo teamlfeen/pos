@@ -179,7 +179,8 @@
             <section id="c{{ $i }}" class="mb-8 scroll-mt-40">
                 <h2 @class(['md-h mb-3 font-bold', 'text-lg' => $style !== 'text', 'border-b-2 pb-2 text-center text-2xl md-accent' => $style === 'text'])>{{ $c['name'] }}</h2>
                 @if ($style === 'card')
-                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {{-- البقالة (TAS-2970): شبكة أكثف لأصناف كثيرة --}}
+                    <div class="grid {{ $retail ? 'grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5' : 'grid-cols-2 gap-3 sm:grid-cols-3' }}">
                 @elseif ($style === 'large')
                     <div class="grid gap-4 sm:grid-cols-2">
                 @elseif ($style === 'text')
@@ -196,10 +197,11 @@
                                 @endif
                                 <div class="flex flex-1 flex-col {{ $style === 'large' ? 'p-4' : 'p-3' }}">
                                     <div class="{{ $style === 'large' ? 'text-lg' : 'text-sm sm:text-base' }} font-semibold leading-snug">{{ $p['name'] }}</div>
+                                    @if (! empty($p['size']) || ! empty($p['video']))<div class="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">@if (! empty($p['size']))<span>{{ $p['size'] }}</span>@endif @if (! empty($p['video']))<span aria-label="{{ __('فيديو') }}">▶</span>@endif</div>@endif
                                     @if ($bs)<div class="mt-1 flex flex-wrap gap-1">@foreach ($bs as $t)<span @class(['md-chip px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-brand-600 text-on-brand' => in_array($t, $solid, true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, $solid, true)])>{{ $badgeLabel($t) }}</span>@endforeach</div>@endif
                                     @if ($show['desc'] && $p['desc'])<p class="mt-1 {{ $style === 'large' ? 'line-clamp-3' : 'line-clamp-2' }} text-xs text-slate-500 sm:text-sm">{{ $p['desc'] }}</p>@endif
                                     <div class="mt-auto flex items-center gap-2 pt-2 text-sm">
-                                        <b class="md-accent tabular-nums {{ $style === 'large' ? 'text-base' : '' }}">{{ $f($p['price']) }} ⃁</b>
+                                        <b class="md-accent tabular-nums {{ $style === 'large' ? 'text-base' : '' }}">{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>
                                         @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
                                         @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@endif
                                         @if ($ordering && ! $p['out'])<span class="ms-auto grid size-8 shrink-0 place-items-center rounded-full bg-brand-600 text-lg font-bold text-on-brand" aria-hidden="true">+</span>@endif
@@ -224,7 +226,9 @@
                                     @if ($bs)<div class="mt-1 flex flex-wrap gap-1">@foreach ($bs as $t)<span @class(['md-chip px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-brand-600 text-on-brand' => in_array($t, $solid, true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, $solid, true)])>{{ $badgeLabel($t) }}</span>@endforeach</div>@endif
                                     @if ($show['desc'] && $p['desc'])<p class="mt-0.5 line-clamp-2 text-sm text-slate-500">{{ $p['desc'] }}</p>@endif
                                     <div class="mt-1.5 flex items-center gap-2 text-sm">
-                                        <b class="md-accent tabular-nums">{{ $f($p['price']) }} ⃁</b>
+                                        <b class="md-accent tabular-nums">{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>
+                                        @if (! empty($p['size']))<span class="text-xs text-slate-500">{{ $p['size'] }}</span>@endif
+                                        @if (! empty($p['video']))<span class="text-xs text-slate-500" aria-label="{{ __('فيديو') }}">▶</span>@endif
                                         @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
                                         @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@elseif ($p['mods'])<span class="text-xs text-slate-500">{{ __('بخيارات') }}</span>@endif
                                     </div>
@@ -284,11 +288,15 @@
     <dialog id="mItem" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mItemName">
         <form method="dialog" id="mItemForm">
             <img id="mItemImg" alt="" class="hidden h-52 w-full object-cover">
+            {{-- البقالة (TAS-2970): الفيديو بلا صوت مع أدوات التحكم، والمعرض بالصور المصغّرة --}}
+            <video id="mItemVideo" class="hidden h-52 w-full bg-black object-contain" controls muted playsinline preload="metadata"></video>
+            <div id="mThumbs" class="flex gap-1.5 overflow-x-auto px-5 pt-2 empty:hidden"></div>
             <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
                 <div class="min-w-0"><h3 id="mItemName" class="text-lg font-bold"></h3><div id="mItemTags" class="mt-1 flex flex-wrap gap-1 empty:hidden"></div><p id="mItemDesc" class="text-sm text-slate-500"></p><p id="mItemCal" class="mt-0.5 text-xs text-slate-500"></p></div>
                 <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
             </div>
             <div id="mItemBody" class="max-h-[60vh] space-y-4 overflow-y-auto px-5 py-4">
+                <div id="mInfo" class="space-y-3 text-sm empty:hidden"></div>
                 <div id="mMods" class="space-y-4"></div>
                 <div @class(['hidden' => ! $ordering])><label class="label" for="mNote">{{ __('ملاحظة للمطبخ (اختياري)') }}</label><input id="mNote" class="input" maxlength="120" placeholder="{{ __('بدون بصل، حار…') }}"></div>
                 <p id="mItemErr" class="hidden text-sm font-semibold text-rose-600" role="alert"></p>
@@ -296,7 +304,7 @@
             <div class="flex items-center gap-3 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
                 <div @class(['flex items-center rounded-xl border border-slate-300 dark:border-slate-700', '!hidden' => ! $ordering])>
                     <button type="button" class="size-10 text-lg" data-q="-1" aria-label="{{ __('إنقاص') }}">−</button>
-                    <span id="mQty" class="w-8 text-center font-bold tabular-nums">1</span>
+                    <span id="mQty" class="min-w-8 px-1 text-center font-bold tabular-nums">1</span>
                     <button type="button" class="size-10 text-lg" data-q="1" aria-label="{{ __('زيادة') }}">+</button>
                 </div>
                 @if ($ordering)<button class="btn btn-primary flex-1 justify-between"><span>{{ __('أضف إلى السلة') }}</span><b id="mItemSum" class="tabular-nums"></b></button>@else<span id="mViewHint" class="flex-1 text-sm text-slate-500"></span><b class="text-lg tabular-nums" id="mItemSum"></b>@endif
@@ -380,6 +388,10 @@
                         @endif
                         <div data-for="delivery" class="space-y-2">
                             <div><label class="label" for="fAddress">{{ __('العنوان') }}</label><textarea id="fAddress" rows="2" class="input" maxlength="300" autocomplete="street-address" placeholder="{{ __('الحي، الشارع، رقم المبنى، علامة مميزة') }}"></textarea></div>
+                            @if (! empty($ways['delivery']['store_zones']))
+                                <div><label class="label" for="fStoreZone">{{ __('منطقة التوصيل') }}</label>
+                                    <select id="fStoreZone" class="input"><option value="">{{ __('اختر المنطقة') }}</option>@foreach ($ways['delivery']['store_zones'] as $z)<option value="{{ $z['id'] }}" data-fee="{{ $z['fee'] }}" data-min="{{ $z['min'] }}">{{ $z['name'] }} — {{ $z['fee'] > 0 ? number_format($z['fee'], 2).' ⃁' : __('توصيل مجاني') }}</option>@endforeach</select></div>
+                            @endif
                             @if (! empty($ways['delivery']['zones']))
                                 <div>
                                     <span class="label">{{ __('موقعك على الخريطة') }}</span>
@@ -393,7 +405,7 @@
                         <div><label class="label" for="mNotes">{{ __('ملاحظة (اختياري)') }}</label><input id="mNotes" class="input" maxlength="300"></div>
                         <dl class="space-y-1 text-sm" id="mTotals"></dl>
                     </div>
-                    <p class="mt-3 text-xs text-slate-500">{{ __('يصل طلبك إلى المطعم ويؤكده الموظف، ثم يُحضَّر. الدفع عند الاستلام.') }}</p>
+                    <p class="mt-3 text-xs text-slate-500">{{ $retail ? __('يصل طلبك إلى المتجر فيجهّزه، وتتابع حالته من رابط الطلب. الدفع عند الاستلام.') : __('يصل طلبك إلى المطعم ويؤكده الموظف، ثم يُحضَّر. الدفع عند الاستلام.') }}</p>
                 @else
                 <div class="mt-3 grid grid-cols-3 gap-3">
                     <div><label class="label" for="mGuests">{{ __('عدد الأشخاص') }}</label><input id="mGuests" type="number" min="1" max="50" class="input" dir="ltr" inputmode="numeric"></div>
@@ -463,7 +475,9 @@
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
                 'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
-            const TAGS = @js($tags), SHOW = @js($show), BADGES = @js($d['badges']);
+            const TAGS = @js($tags), SHOW = @js($show), BADGES = @js($d['badges']), ALG = @js($allergens);
+            const G = @js(['allergens' => __('مسببات الحساسية'), 'nutrition' => __('القيمة الغذائية لكل 100'), 'specs' => __('المواصفات'), 'kg' => __('كغ'), 'per_kg' => __('السعر للكيلو'),
+                'step' => __('الكمية بخطوة :s'), 'limits' => __('من :min إلى :max'), 'from' => __(':min على الأقل'), 'track' => __('طلبك رقم :n — تابع حالته'), 'zone' => __('منطقة التوصيل')]);
             const SK = 'tq.' + @js($table?->qr_token ?? 'm'.$branch->menu_token), CK = SK + '.cart';
             const csrf = document.querySelector('meta[name=csrf-token]').content;
             const $ = id => document.getElementById(id);
@@ -472,6 +486,10 @@
             let cart = JSON.parse(localStorage.getItem(CK) || '[]').filter(l => MENU[l.id] && !MENU[l.id].out);
             let mine = JSON.parse(localStorage.getItem(SK) || '[]'); // [{id, kind, at}] طلبات هذا الجهاز
             let cur = null, qty = 1;
+            // خطوة الكمية وحدّاها لكل صنف (الموزون بالكيلو بكسوره)، وعرضها بلا أصفار زائدة
+            const Q = id => MENU[id]?.q || {step: 1, min: 1, max: null, weighed: false};
+            const clampQ = (id, v) => { const q = Q(id), hi = q.max || 500; return Math.round(Math.min(hi, Math.max(q.min, Math.round(v / q.step) * q.step)) * 1000) / 1000; };
+            const fmtQ = (id, v) => (+v).toLocaleString('en', {maximumFractionDigits: 3}) + (Q(id).weighed ? ' ' + G.kg : '');
             const WK = SK + '.way', ME = 'menu.me';
             let way = WAYS && WAYS[localStorage.getItem(WK)] ? localStorage.getItem(WK) : null, me = JSON.parse(localStorage.getItem(ME) || '{}'), loc = null, zone = null, mapUi = null;
             const toast = t => { const el = $('mToast'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.add('hidden'), 3500); };
@@ -490,13 +508,13 @@
                 }
                 $('mLines').innerHTML = cart.map((l, i) => `<li class="flex items-start gap-3 py-2.5">
                     <div class="min-w-0 flex-1"><div class="font-semibold">${esc(MENU[l.id].name)}</div>${l.mods.length ? `<div class="text-xs text-slate-500">${esc(l.mods.map(o => o.name).join(@js(__('، '))))}</div>` : ''}${l.note ? `<div class="text-xs text-slate-500">${esc(l.note)}</div>` : ''}<b class="text-sm tabular-nums">${money(lineSum(l))}</b></div>
-                    <div class="flex items-center rounded-lg border border-slate-300 dark:border-slate-700"><button type="button" class="size-8" data-l="${i}" data-d="-1" aria-label="${l.qty > 1 ? '−' : T.remove}">${l.qty > 1 ? '−' : '✕'}</button><span class="w-6 text-center text-sm font-bold tabular-nums">${l.qty}</span><button type="button" class="size-8" data-l="${i}" data-d="1" aria-label="+">+</button></div>
+                    <div class="flex items-center rounded-lg border border-slate-300 dark:border-slate-700"><button type="button" class="size-8" data-l="${i}" data-d="-1" aria-label="${l.qty > Q(l.id).min ? '−' : T.remove}">${l.qty > Q(l.id).min ? '−' : '✕'}</button><span class="min-w-6 px-0.5 text-center text-sm font-bold tabular-nums">${fmtQ(l.id, l.qty)}</span><button type="button" class="size-8" data-l="${i}" data-d="1" aria-label="+">+</button></div>
                 </li>`).join('');
             }
             $('mLines')?.addEventListener('click', e => {
                 const b = e.target.closest('[data-l]'); if (!b) return;
-                const l = cart[+b.dataset.l]; l.qty = Math.min(50, l.qty + +b.dataset.d);
-                if (l.qty < 1) cart.splice(+b.dataset.l, 1);
+                const l = cart[+b.dataset.l], q = Q(l.id), next = Math.round((l.qty + +b.dataset.d * q.step) * 1000) / 1000;
+                if (next < q.min - 1e-9) cart.splice(+b.dataset.l, 1); else l.qty = clampQ(l.id, next);
                 save(); paintCart(); if (!cart.length) $('mCart').close();
             });
 
@@ -574,12 +592,13 @@
 
             // نافذة الصنف: كل مجموعة إضافات بخياراتها (واحد فقط = اختيار واحد، وإلا مربعات)
             function openItem(id) {
-                cur = MENU[id]; qty = 1;
+                cur = MENU[id]; qty = Q(id).min;
                 $('mItemName').textContent = cur.name; $('mItemDesc').textContent = cur.desc || '';
                 $('mItemTags').innerHTML = (cur.tags || []).filter(t => BADGES[['new', 'spicy'].includes(t) ? t : 'other']).map(t => `<span class="rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-bold dark:border-slate-600">${esc(TAGS[t])}</span>`).join('');
                 $('mItemCal').textContent = cur.cal && SHOW.cal ? T.cal.replace(':n', cur.cal) : '';
                 if ($('mViewHint')) $('mViewHint').textContent = cur.out ? T.out : T.ask;
                 $('mItemImg').classList.toggle('hidden', !cur.img || !SHOW.images); if (cur.img && SHOW.images) $('mItemImg').src = cur.img; else $('mItemImg').removeAttribute('src'); $('mNote').value = ''; $('mItemErr').classList.add('hidden');
+                paintMedia(); paintInfo();
                 $('mMods').innerHTML = cur.mods.map(g => {
                     const single = g.max === 1;
                     return `<fieldset data-g="${g.id}"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${g.min ? T.req : T.opt}${single ? ' · ' + T.one : g.max ? ' · ' + T.upto.replace(':n', g.max) : ''}</span></legend>
@@ -588,13 +607,35 @@
                 $('mItemBody').classList.toggle('hidden', !cur.mods.length && !$('mCartBtn')); // العرض فقط بلا إضافات: لا شيء يُختار
                 paintItem(); $('mItem').showModal();
             }
+            // المعرض والفيديو: الفيديو أولًا إن وُجد، ثم الصور، والصورة المصغّرة تبدّل العرض
+            function paintMedia(i = 0) {
+                const media = [...(cur.video ? [{v: cur.video.url, img: cur.video.poster || cur.img}] : []), ...(cur.gallery || (cur.img ? [cur.img] : [])).map(u => ({img: u}))];
+                const m = SHOW.images ? media[i] : null, vid = $('mItemVideo'), img = $('mItemImg');
+                vid.classList.toggle('hidden', !m?.v); img.classList.toggle('hidden', !m || !!m.v);
+                if (m?.v) { if (vid.getAttribute('src') !== m.v) { vid.src = m.v; if (m.img) vid.poster = m.img; } } else { vid.pause(); vid.removeAttribute('src'); }
+                if (m && !m.v) img.src = m.img; else img.removeAttribute('src');
+                $('mThumbs').innerHTML = SHOW.images && media.length > 1 ? media.map((x, k) => `<button type="button" data-m="${k}" class="relative size-14 shrink-0 overflow-hidden rounded-lg border-2 ${k === i ? 'border-slate-900 dark:border-white' : 'border-transparent opacity-70'}" aria-label="${k + 1}">${x.img ? `<img src="${esc(x.img)}" alt="" class="size-full object-cover">` : '<span class="block size-full bg-slate-200 dark:bg-slate-700"></span>'}${x.v ? '<span class="absolute inset-0 grid place-items-center bg-black/30 text-white">▶</span>' : ''}</button>`).join('') : '';
+            }
+            $('mThumbs').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) paintMedia(+b.dataset.m); });
+            // الحجم والعلامة، والمسببات بأيقوناتها، والقيمة الغذائية، والمواصفات، وقاعدة الكمية
+            function paintInfo() {
+                const q = Q(cur.id), out = [];
+                const chips = [cur.brand, cur.size, q.weighed ? G.per_kg : null].filter(Boolean);
+                if (chips.length) out.push(`<div class="flex flex-wrap gap-1.5">${chips.map(c => `<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold dark:bg-slate-800">${esc(c)}</span>`).join('')}</div>`);
+                if (cur.allergens) out.push(`<div><p class="mb-1 text-xs font-bold text-slate-500">${esc(G.allergens)}</p><div class="flex flex-wrap gap-1.5">${cur.allergens.map(a => `<span class="inline-flex items-center gap-1 rounded-full border border-slate-300 px-2 py-0.5 text-xs dark:border-slate-600"><span aria-hidden="true">${ALG[a]?.[1] || ''}</span>${esc(ALG[a]?.[0] || a)}</span>`).join('')}</div></div>`);
+                if (cur.nutrition) out.push(`<details class="rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700"><summary class="cursor-pointer text-xs font-bold">${esc(G.nutrition)}</summary><dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">${cur.nutrition.map(n => `<dt class="text-slate-500">${esc(n.name)}</dt><dd class="text-end tabular-nums">${esc(n.value)} ${esc(n.unit || '')}</dd>`).join('')}</dl></details>`);
+                if (cur.specs) out.push(`<details class="rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700"><summary class="cursor-pointer text-xs font-bold">${esc(G.specs)}</summary><dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">${Object.entries(cur.specs).map(([k, v]) => `<dt class="text-slate-500">${esc(k)}</dt><dd class="text-end">${esc(v)}</dd>`).join('')}</dl></details>`);
+                if (q.step !== 1 || q.min > 1 || q.max) out.push(`<p class="text-xs text-slate-500">${esc([q.step !== 1 ? G.step.replace(':s', fmtQ(cur.id, q.step)) : null, q.max ? G.limits.replace(':min', fmtQ(cur.id, q.min)).replace(':max', fmtQ(cur.id, q.max)) : q.min > 1 ? G.from.replace(':min', fmtQ(cur.id, q.min)) : null].filter(Boolean).join(' · '))}</p>`);
+                $('mInfo').innerHTML = out.join('');
+            }
+            $('mItem').addEventListener('close', () => $('mItemVideo').pause());
             const picked = () => cur.mods.flatMap(g => [...$('mMods').querySelectorAll(`[name=g${g.id}]:checked`)].map(i => g.options.find(o => o.id === +i.value)));
             function paintItem() {
-                $('mQty').textContent = qty;
+                $('mQty').textContent = fmtQ(cur.id, qty);
                 $('mItemSum').textContent = money((cur.price + picked().reduce((s, o) => s + o.price, 0)) * qty);
             }
             $('mMods').addEventListener('change', paintItem);
-            $('mItem').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) { qty = Math.max(1, Math.min(50, qty + +b.dataset.q)); paintItem(); } });
+            $('mItem').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) { qty = clampQ(cur.id, qty + +b.dataset.q * Q(cur.id).step); paintItem(); } });
             $('mItemForm').addEventListener('submit', e => {
                 for (const g of cur.mods) {
                     const n = $('mMods').querySelectorAll(`[name=g${g.id}]:checked`).length;
@@ -604,7 +645,7 @@
                 const mods = picked().map(o => ({id: o.id, name: o.name, price: o.price})), note = $('mNote').value.trim();
                 const key = cur.id + '|' + mods.map(o => o.id).sort().join(',') + '|' + note;
                 const same = cart.find(l => l.key === key);
-                same ? same.qty = Math.min(50, same.qty + qty) : cart.push({key, id: cur.id, qty, mods, note});
+                same ? same.qty = clampQ(cur.id, same.qty + qty) : cart.push({key, id: cur.id, qty, mods, note});
                 save(); paintCart(); toast(cur.name + ' ✓');
             });
             document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => openItem(+b.dataset.p)));
@@ -633,7 +674,7 @@
                         const carMiss = [...document.querySelectorAll('[data-car][data-required]')].some(i => !i.value.trim());
                         const sched = radio('fWhen') === 'scheduled' && !$('fWhenBox').classList.contains('hidden');
                         const miss = [!v('fName') && WT.name, way !== 'dine_in' && !v('fPhone') && WT.phone, way === 'curbside' && carMiss && WT.car, way === 'delivery' && !v('fAddress') && WT.address,
-                            way === 'delivery' && zs.length && !loc && WT.map, sched && !v('fAt') && WT.when,
+                            way === 'delivery' && zs.length && !loc && WT.map, way === 'delivery' && $('fStoreZone') && !v('fStoreZone') && G.zone, sched && !v('fAt') && WT.when,
                             way === 'dine_in' && document.querySelector('[name=fSeating]') && !radio('fSeating') && WT.seating, way === 'dine_in' && document.querySelector('[name=fSession]') && !radio('fSession') && WT.session].filter(Boolean);
                         if (miss.length) throw new Error(WT.need.replace(':f', miss.join(@js(__('، ')))));
                         const carVal = k => (document.querySelector(`[data-car=${k}]`)?.value || '').trim() || undefined;
@@ -641,12 +682,13 @@
                             guests: way === 'dine_in' ? body.guests : undefined, when: sched ? 'scheduled' : 'now', at: sched ? v('fAt') : undefined,
                             seating: way === 'dine_in' ? radio('fSeating') : undefined, session: way === 'dine_in' ? radio('fSession') : undefined,
                             car: way === 'curbside' ? {model: carVal('model'), color: carVal('color'), plate: carVal('plate')} : undefined, spot: way === 'curbside' ? carVal('spot') : undefined,
-                            address: way === 'delivery' ? v('fAddress') : undefined, lat: way === 'delivery' ? loc?.lat : undefined, lng: way === 'delivery' ? loc?.lng : undefined};
+                            address: way === 'delivery' ? v('fAddress') : undefined, lat: way === 'delivery' ? loc?.lat : undefined, lng: way === 'delivery' ? loc?.lng : undefined,
+                            zone_id: way === 'delivery' && v('fStoreZone') ? +v('fStoreZone') : undefined};
                         me = {...me, name: v('fName'), phone: v('fPhone') || me.phone, ...(way === 'curbside' ? {car: v('fCar'), color: v('fColor'), plate: v('fPlate')} : {}), ...(way === 'delivery' ? {address: v('fAddress')} : {})};
                         localStorage.setItem(ME, JSON.stringify(me));
                     }
                     const d = await post(URL.order, body);
-                    mine.push({id: d.id, kind: 'order', way, at: Date.now()}); cart = []; save(); paintCart();
+                    mine.push(d.track ? {id: null, track: d.track, number: d.number, kind: 'order', way, at: Date.now()} : {id: d.id, kind: 'order', way, at: Date.now()}); cart = []; save(); paintCart();
                     $('mCart').close(); $('mNotes').value = ''; toast(T.sent); status();
                 } catch (err) { $('mCartErr').textContent = err.message; $('mCartErr').classList.remove('hidden'); }
                 finally { $('mSend').disabled = false; }
@@ -662,8 +704,11 @@
             async function status() {
                 if (!URL) return;
                 mine = mine.filter(x => Date.now() - x.at < 4 * 3600e3);
+                // طلب منيو التجزئة طلب إلكتروني: رابط متابعته بدل حالة الكاشير
+                const tracked = mine.filter(x => x.track).slice(-3).map(x => `<a href="${esc(x.track)}" class="flex items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold dark:border-slate-700 dark:bg-slate-900"><span>${esc(G.track.replace(':n', x.number))}</span><span aria-hidden="true">›</span></a>`);
+                if (tracked.length && !mine.some(x => x.id)) { $('mStatus').innerHTML = tracked.join(''); $('mStatus').classList.remove('hidden'); save(); return; }
                 let d;
-                try { const r = await fetch(URL.status + '?ids=' + mine.map(x => x.id).join(','), {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (!r.ok) return; d = await r.json(); } catch { return; }
+                try { const r = await fetch(URL.status + '?ids=' + mine.filter(x => x.id).map(x => x.id).join(','), {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (!r.ok) return; d = await r.json(); } catch { return; }
                 const st = Object.fromEntries(d.requests.map(x => [x.id, x]));
                 const rows = mine.filter(x => st[x.id] && !(x.kind !== 'order' && st[x.id].status !== 'pending') && !(x.kind === 'order' && st[x.id].status === 'accepted' && Date.now() - x.at > (WAYS ? 7200e3 : 1800e3))).slice(-3).map(x => {
                     const s = st[x.id].status, n = st[x.id].number;
@@ -672,7 +717,7 @@
                     return `<div class="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${s === 'rejected' ? 'border-rose-300 text-rose-700 dark:border-rose-800 dark:text-rose-300' : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'}">${s === 'pending' ? '<span class="size-2 shrink-0 animate-pulse rounded-full bg-current"></span>' : ''}${esc(text)}</div>`;
                 });
                 const o = d.order;
-                if (WAYS) { $('mStatus').innerHTML = rows.join(''); $('mStatus').classList.toggle('hidden', !rows.length); save(); return; }
+                if (WAYS) { rows.push(...tracked); $('mStatus').innerHTML = rows.join(''); $('mStatus').classList.toggle('hidden', !rows.length); save(); return; }
                 if (o?.items?.length) rows.push(`<details class="rounded-xl bg-white px-3 py-2 text-sm dark:bg-slate-900"><summary class="flex cursor-pointer items-center justify-between font-semibold"><span>${esc(T.table.replace(':n', o.number))}</span><span class="tabular-nums">${esc(T.total)}: ${money(o.total)}</span></summary>
                     <ul class="mt-2 space-y-1 text-slate-600 dark:text-slate-300">${o.items.map(i => `<li>${+i.quantity} × ${esc(i.name)}${i.mods ? ` <span class="text-xs text-slate-500">(${esc(i.mods)})</span>` : ''}</li>`).join('')}</ul></details>`);
                 $('mStatus').innerHTML = rows.join(''); $('mStatus').classList.toggle('hidden', !rows.length);

@@ -122,6 +122,12 @@ class Tools
                 ['product' => $id('للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'description' => ['type' => 'string'], 'description_en' => ['type' => 'string'],
                     'price' => ['type' => 'number', 'minimum' => 0], 'cost' => ['type' => 'number', 'minimum' => 0], 'category' => $id('معرّف التصنيف'), 'type' => ['type' => 'string', 'enum' => ['stock', 'service']],
                     'sku' => ['type' => 'string'], 'is_active' => ['type' => 'boolean'], 'is_sellable' => ['type' => 'boolean'],
+                    // البقالة (TAS-2970): تظهر في المنيو الإلكتروني وصفحة المنتج
+                    'allergens' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => array_keys(Product::ALLERGENS)], 'description' => 'مسببات الحساسية ([] يمسحها)'],
+                    'net_amount' => ['type' => 'number', 'minimum' => 0, 'description' => 'الحجم أو الوزن الصافي للعبوة (0 يمسحه)'], 'net_unit' => ['type' => 'string', 'enum' => array_keys(Product::NET_UNITS)],
+                    'pack_count' => ['type' => 'integer', 'minimum' => 0, 'description' => 'عدد الحبات في العبوة (كرتون 12)'],
+                    'order_step' => ['type' => 'number', 'minimum' => 0, 'description' => 'خطوة كمية الطلب (الموزون بالكيلو، مثل 0.25)'], 'order_min' => ['type' => 'number', 'minimum' => 0], 'order_max' => ['type' => 'number', 'minimum' => 0],
+                    'nutrition' => ['type' => 'object', 'description' => 'القيمة الغذائية لكل 100 غ أو مل بمفاتيح: '.implode(', ', array_keys(Product::NUTRIENTS)).' ({} يمسحها)'],
                     'digital_kind' => ['type' => 'string', 'enum' => array_keys(DigitalGoods::KINDS), 'description' => 'لمنتج رقمي جديد: codes رموز، file ملف، license ترخيص. اضبط التفاصيل بعدها بـ configure_digital_delivery']], []],
             'reorder_categories' => ['products.order', false, 'ترتيب التصنيفات: قائمة معرّفاتها بالترتيب المطلوب (غير المذكورة بعدها).', ['order' => ['type' => 'array', 'items' => ['type' => 'string']]], ['order']],
             'set_featured_products' => ['products.order', false, 'الأصناف المميزة في رئيسية المتجر بالترتيب (قسم featured).', ['store' => $store, 'products' => ['type' => 'array', 'items' => ['type' => 'string']]], ['products']],
@@ -644,8 +650,27 @@ class Tools
             'price' => [$p ? 'sometimes' : 'required', 'numeric', 'min:0', 'max:9999999'], 'cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'type' => ['nullable', 'in:stock,service'], 'is_active' => ['nullable', 'boolean'], 'is_sellable' => ['nullable', 'boolean'],
             'sku' => ['nullable', 'alpha_dash', 'max:50', Rule::unique('products', 'sku')->where('establishment_id', $est)->ignore($p?->id)],
+            'allergens' => ['nullable', 'array'], 'allergens.*' => [Rule::in(array_keys(Product::ALLERGENS))],
+            'net_amount' => ['nullable', 'numeric', 'min:0', 'max:999999'], 'net_unit' => ['nullable', Rule::in(array_keys(Product::NET_UNITS))], 'pack_count' => ['nullable', 'integer', 'min:0', 'max:10000'],
+            'order_step' => ['nullable', 'numeric', 'min:0', 'max:10000'], 'order_min' => ['nullable', 'numeric', 'min:0', 'max:10000'], 'order_max' => ['nullable', 'numeric', 'min:0', 'max:10000'],
+            'nutrition' => ['nullable', 'array'], 'nutrition.*' => ['numeric', 'min:0', 'max:99999'],
         ]);
         $after = collect($d)->only(['name', 'name_en', 'description', 'description_en', 'price', 'cost', 'is_active', 'is_sellable', 'sku'])->all();
+        // البقالة: الصفر والقائمة الفارغة يمسحان القيمة
+        if (array_key_exists('allergens', $d)) {
+            $after['allergens'] = array_values(array_unique((array) $d['allergens'])) ?: null;
+        }
+        if (array_key_exists('nutrition', $d)) {
+            $after['nutrition'] = array_intersect_key(array_map('floatval', (array) $d['nutrition']), Product::NUTRIENTS) ?: null;
+        }
+        foreach (['net_amount', 'pack_count', 'order_step', 'order_min', 'order_max'] as $k) {
+            if (array_key_exists($k, $d)) {
+                $after[$k] = $d[$k] > 0 ? $d[$k] : null;
+            }
+        }
+        if (array_key_exists('net_amount', $after)) {
+            $after['net_unit'] = $after['net_amount'] ? ($d['net_unit'] ?? $p?->net_unit ?? 'g') : null;
+        }
         if (array_key_exists('category', $a)) {
             $after['category_id'] = filled($a['category']) ? $this->category($a['category'])->id : null;
         }
@@ -2171,10 +2196,12 @@ class Tools
 
     private function nextSku(): string
     {
-        $n = Product::withTemplates()->where('establishment_id', $this->grant->establishment_id)->count() + 1;
+        // المحذوف (SoftDeletes) يحتفظ برمزه، والقيد الفريد يشمله
+        $all = fn () => Product::withTemplates()->withTrashed()->where('establishment_id', $this->grant->establishment_id);
+        $n = $all()->count() + 1;
         do {
             $sku = 'P'.str_pad((string) $n++, 5, '0', STR_PAD_LEFT);
-        } while (Product::withTemplates()->where('establishment_id', $this->grant->establishment_id)->where('sku', $sku)->exists());
+        } while ($all()->where('sku', $sku)->exists());
 
         return $sku;
     }

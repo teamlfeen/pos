@@ -203,4 +203,20 @@ class GroceryMenuTest extends TestCase
         $this->assertNotNull($res->json('track'));
         $this->assertSame(0, \App\Models\TableRequest::where('branch_id', $branch->id)->count());
     }
+
+    /** نافذة الصنف فيها قسم البقالة والفيديو، وصفحة المنتج في المتجر تعرض الفيديو بلا صوت */
+    public function test_product_dialog_section_and_store_page_video(): void
+    {
+        $register = \App\Models\CashRegister::whereHas('openSession')->firstOrFail();
+        $store = \App\Models\OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
+            'slug' => 'video-shop', 'name' => 'متجر الفيديو', 'is_active' => true, 'pickup' => true]);
+        $this->product->forceFill(['is_active' => true])->save();
+
+        $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertSee('name="grocery_form"', false)->assertSee('id="videoBox"', false)->assertSee('name="allergens[]"', false);
+
+        $page = fn () => $this->get(route('store.product', [$store->slug, $this->product->public_id]));
+        $page()->assertOk()->assertDontSee('data-product-video', false);
+        $this->postJson(route('products.video.store', $this->product), ['video' => UploadedFile::fake()->createWithContent('clip.mp4', self::mp4(20))])->assertOk();
+        $page()->assertOk()->assertSee('data-product-video', false)->assertSee('muted playsinline', false);
+    }
 }

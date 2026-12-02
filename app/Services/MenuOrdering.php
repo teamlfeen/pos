@@ -419,7 +419,7 @@ class MenuOrdering
         return app(OnlineOrderService::class)->place(self::store($branch), [
             'fulfilment' => $data['method'], 'name' => $data['name'], 'phone' => $data['phone'],
             'address' => $data['address'] ?? null, 'lat' => $data['lat'] ?? null, 'lng' => $data['lng'] ?? null, 'zone_id' => $data['zone_id'] ?? null,
-            'notes' => trim(__('من المنيو الإلكتروني').(filled($data['notes'] ?? null) ? ' — '.trim($data['notes']) : '')),
+            'notes' => trim('من المنيو الإلكتروني'.(filled($data['notes'] ?? null) ? ' — '.trim($data['notes']) : '')),
             'items' => array_map(fn ($i) => ['product_id' => (int) $i['product_id'], 'quantity' => (float) $i['quantity'], 'modifiers' => $i['modifiers'] ?? [], 'note' => $i['note'] ?? null], $data['items']),
         ]);
     }

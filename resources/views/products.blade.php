@@ -252,6 +252,42 @@
             </fieldset>
             <div><label class="label" for="p-cal">{{ __('السعرات الحرارية') }}</label><input id="p-cal" name="calories" type="number" min="0" max="9999" step="1" class="input" dir="ltr" placeholder="{{ __('مثال: 450') }}"></div>
         @endif
+        @if ($groceryOn)
+            {{-- البقالة والسوبرماركت (TAS-2970): الحجم، وكمية الطلب، والمسببات، والقيمة الغذائية، وفيديو واحد حتى دقيقة --}}
+            <div class="fd-sec">{{ __('تفاصيل البقالة والفيديو') }}</div>
+            <input type="hidden" name="grocery_form" value="1">
+            <div class="grid grid-cols-[1fr_auto] gap-2"><div><label class="label" for="p-net">{{ __('الحجم أو الوزن الصافي') }}</label><input id="p-net" name="net_amount" type="number" min="0" step="any" class="input" dir="ltr" placeholder="500"></div>
+                <div><label class="label" for="p-net-unit">{{ __('الوحدة') }}</label><select id="p-net-unit" name="net_unit" class="input">@foreach (\App\Models\Product::NET_UNITS as $k => $u)<option value="{{ $k }}">{{ __($u) }}</option>@endforeach</select></div></div>
+            <div><label class="label" for="p-pack">{{ __('عدد الحبات في العبوة') }}</label><input id="p-pack" name="pack_count" type="number" min="1" max="10000" step="1" class="input" dir="ltr" placeholder="{{ __('مثال: 12') }}"></div>
+            <div class="sm:col-span-2 grid grid-cols-3 items-end gap-2">
+                <div><label class="label" for="p-step">{{ __('خطوة الكمية') }}</label><input id="p-step" name="order_step" type="number" min="0" step="any" class="input" dir="ltr" placeholder="1"></div>
+                <div><label class="label" for="p-omin">{{ __('أقل كمية') }}</label><input id="p-omin" name="order_min" type="number" min="0" step="any" class="input" dir="ltr"></div>
+                <div><label class="label" for="p-omax">{{ __('أكثر كمية') }}</label><input id="p-omax" name="order_max" type="number" min="0" step="any" class="input" dir="ltr"></div>
+                <p class="col-span-3 text-xs text-slate-500">{{ __('للطلب من المنيو والمتجر. الموزون يُطلب بالكيلو، وخطوته الافتراضية ربع كيلو.') }}</p>
+            </div>
+            <fieldset class="sm:col-span-2 min-w-0">
+                <legend class="label">{{ __('مسببات الحساسية') }}</legend>
+                <div class="flex flex-wrap gap-2">
+                    @foreach (\App\Models\Product::ALLERGENS as $k => $a)
+                        <label class="flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1.5 text-sm has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900"><input type="checkbox" name="allergens[]" value="{{ $k }}" class="sr-only"><span aria-hidden="true">{{ $a[1] }}</span>{{ __($a[0]) }}</label>
+                    @endforeach
+                </div>
+            </fieldset>
+            <fieldset class="sm:col-span-2 min-w-0">
+                <legend class="label">{{ __('القيمة الغذائية لكل 100 غ أو مل (اختياري)') }}</legend>
+                <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    @foreach (\App\Models\Product::NUTRIENTS as $k => $n)
+                        <div><label class="text-xs text-slate-500" for="p-n-{{ $k }}">{{ __($n[0]) }} ({{ __($n[1] === 'kcal' ? 'سعرة' : 'غ') }})</label><input id="p-n-{{ $k }}" name="nutrition_{{ $k }}" type="number" min="0" step="any" class="input" dir="ltr"></div>
+                    @endforeach
+                </div>
+            </fieldset>
+            <div class="sm:col-span-2">
+                <span class="label">{{ __('فيديو الصنف') }}</span>
+                <div id="videoBox" class="flex flex-wrap items-center gap-3"></div>
+                <p id="videoHint" class="mt-1 text-xs text-slate-500">{{ __('فيديو واحد حتى دقيقة (MP4 أو WebM أو MOV، حتى 50 ميغابايت). اختر صورة الغلاف أولًا إن أردت. يظهر بلا صوت في المنيو والمتجر.') }}</p>
+                <p id="videoSaveFirst" class="mt-1 hidden text-xs text-slate-500">{{ __('احفظ الصنف أولًا ثم أضف الفيديو.') }}</p>
+            </div>
+        @endif
         @if ($storeOn)
             <div class="fd-sec">{{ __('المتجر الإلكتروني') }}</div>
             <input type="hidden" name="store_form" value="1">
@@ -407,10 +443,40 @@
         }
         function galleryUpload(input) { const fd = new FormData(); fd.append('image', input.files[0]); input.value = ''; galleryCall(galleryUrl, 'POST', fd); }
         function galleryRemove(b) { galleryCall(galleryUrl + '/' + b.dataset.file, 'DELETE'); }
+        // فيديو الصنف (TAS-2970): رفع مع غلاف اختياري، واستبدال وحذف
+        let videoUrl = null;
+        function renderVideo(v) {
+            const box = document.getElementById('videoBox');
+            if (!box) return;
+            document.getElementById('videoSaveFirst').classList.toggle('hidden', !!videoUrl);
+            box.innerHTML = !videoUrl ? '' : (v ? `<video src="${v.url}" ${v.poster ? `poster="${v.poster}"` : ''} class="h-24 rounded-lg border border-slate-200 bg-black dark:border-slate-700" controls muted playsinline preload="metadata"></video>
+                <span class="text-xs text-slate-500 tabular-nums">${v.seconds ? v.seconds + ' ' + __('ث') : ''}</span>
+                <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="videoRemove()">${__('حذف الفيديو')}</button>` : '')
+                + `<label class="btn btn-ghost !py-1.5 text-sm">${v ? __('استبدال الفيديو') : '+ ' + __('إضافة فيديو')}<input type="file" accept="video/mp4,video/webm,video/quicktime,.mov" class="sr-only" onchange="videoPick(this)"></label>
+                <label class="btn btn-ghost !py-1.5 text-sm"><span data-poster-name>${__('صورة الغلاف (اختياري)')}</span><input type="file" id="videoPoster" accept="image/*" class="sr-only" onchange="this.previousElementSibling.textContent = this.files[0] ? '🖼 ' + this.files[0].name.slice(0, 24) : __('صورة الغلاف (اختياري)')"></label>`;
+        }
+        async function videoCall(method, body) {
+            const res = await fetch(videoUrl, {method, body, headers: {Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}});
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) return window.toast(Object.values(data.errors || {}).flat()[0] || data.message || __('تعذر الحفظ'), 'error');
+            renderVideo(data.video || null);
+            window.toast(data.video ? __('حُفظ الفيديو') : __('حُذف الفيديو'), 'success');
+        }
+        function videoPick(input) {
+            const file = input.files[0]; input.value = '';
+            if (!file) return;
+            const fd = new FormData(); fd.append('video', file); if (document.getElementById('videoBox').querySelector('video')) fd.append('replace', '1');
+            // صورة الغلاف اختيارية: تُختار قبل الفيديو
+            const poster = document.getElementById('videoPoster');
+            if (poster?.files[0]) fd.append('poster', poster.files[0]);
+            videoCall('POST', fd);
+        }
+        function videoRemove() { if (confirm(__('حذف فيديو الصنف؟'))) videoCall('DELETE'); }
         function openProduct(values, action = null) {
             if (!action && !values.type) values = {...values, type: @js($defaultType)};
             openForm('dlg-product', values, action);
             galleryUrl = action ? (values.gallery_url || null) : null; renderGallery(action ? values.gallery : []);
+            videoUrl = action ? (values.video_url || null) : null; renderVideo(action ? values.video : null);
             const ofl = document.getElementById('p-order-form'); if (ofl) { ofl.classList.toggle('hidden', !(action && values.order_form_url)); ofl.href = values.order_form_url || '#'; const c = ofl.querySelector('[data-order-form-count]'); c.textContent = values.order_form_count || ''; c.classList.toggle('hidden', !values.order_form_count); }
             const f = pf();
             f.has_units[1].checked = !!values.has_units; f.branch_pricing[1].checked = !!values.branch_pricing;

@@ -456,7 +456,7 @@ class Product extends Model
     public function nutritionRows(): array
     {
         return collect(self::NUTRIENTS)->filter(fn ($n, $k) => isset($this->nutrition[$k]))
-            ->map(fn ($n, $k) => ['code' => $k, 'name' => __($n[0]), 'value' => (float) $this->nutrition[$k], 'unit' => $n[1]])->values()->all();
+            ->map(fn ($n, $k) => ['code' => $k, 'name' => __($n[0]), 'value' => (float) $this->nutrition[$k], 'unit' => __($n[1] === 'kcal' ? 'سعرة' : 'غ')])->values()->all();
     }
 
     /**

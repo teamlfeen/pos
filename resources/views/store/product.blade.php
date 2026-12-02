@@ -64,6 +64,13 @@
             </div>
             @if ($vehicle)<div id="vehTabs" class="mt-3 flex gap-1.5 overflow-x-auto" role="tablist" aria-label="{{ __('تصنيف الصور') }}"></div>@endif
             <div id="thumbs" class="mt-3 flex gap-2 overflow-x-auto"></div>
+            {{-- فيديو المنتج (TAS-2970): بلا صوت افتراضيًا ومع أدوات التحكم، ويُبث بدعم Range --}}
+            @if ($video = $head->videoInfo())
+                <figure class="mt-4">
+                    <video src="{{ $video['url'] }}" @if ($video['poster']) poster="{{ $video['poster'] }}" @endif class="aspect-video w-full rounded-3xl border border-slate-200 bg-black object-contain dark:border-slate-800" controls muted playsinline preload="metadata" data-product-video></video>
+                    <figcaption class="mt-1.5 text-xs text-slate-500">{{ __('فيديو المنتج') }}</figcaption>
+                </figure>
+            @endif
         </div>
 
         {{-- البيانات والشراء: العنوان أولًا، ثم الأقسام بترتيب التاجر (order في CSS، TAS-2925)، ثم التوفر والشراء --}}

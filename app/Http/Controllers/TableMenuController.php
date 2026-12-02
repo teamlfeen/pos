@@ -145,6 +145,7 @@ class TableMenuController extends Controller
             'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl : null, 'shareImage' => $logoUrl, 'address' => $address,
             'closed' => $open ? null : BranchMenu::hoursText($branch), 'preview' => $layout !== null,
             'switch' => $table || $preview ? [] : (count($sib = BranchMenu::siblings($branch)) > 1 ? $sib : []),
+            'retail' => ! $table && ! RestaurantOrders::branchOn($branch), 'allergens' => collect(\App\Models\Product::ALLERGENS)->map(fn ($a) => [__($a[0]), $a[1]])->all(),
             'menu' => $menu, 'ordering' => $ordering, 'direct' => $table && TableRequests::mode($branch) === 'auto' && ! \App\Services\RestaurantOrders::cashierSends($branch), 'methods' => $methods,
             'contact' => $table ? null : array_filter([
                 'phone' => $branch->phone ?: $store?->phone,
