@@ -67,7 +67,7 @@
                     <span class="{{ ProductReview::TONES[$r->status] }}">{{ __(ProductReview::STATUSES[$r->status]) }}</span>
                 </div>
                 @if ($r->body)<p dir="auto" class="mt-3 whitespace-pre-line text-sm leading-6">{{ $r->body }}</p>@endif
-                @if ($r->photo)<a href="{{ route('online-stores.reviews.photo', $r) }}" target="_blank" rel="noopener" class="mt-3 inline-block"><img src="{{ route('online-stores.reviews.photo', $r) }}" alt="{{ __('صورة من العميل') }}" class="h-20 w-20 rounded-lg object-cover" loading="lazy"></a>@endif
+                @if ($r->photo)<a data-preview href="{{ route('online-stores.reviews.photo', $r) }}" target="_blank" rel="noopener" class="mt-3 inline-block"><img src="{{ route('online-stores.reviews.photo', $r) }}" alt="{{ __('صورة من العميل') }}" class="h-20 w-20 rounded-lg object-cover" loading="lazy"></a>@endif
                 @if ($r->reply)
                     <div class="mt-3 rounded-lg border-s-2 border-slate-900 bg-slate-50 p-3 text-sm dark:border-white dark:bg-slate-800/60" data-reply>
                         <div class="mb-1 text-xs text-slate-500">{{ __('ردك') }} · {{ $r->replied_at?->timezone($tz)->format('Y-m-d') }}</div>

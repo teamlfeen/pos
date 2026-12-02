@@ -201,7 +201,10 @@ class MailTest extends TestCase
         $this->actingAs($this->owner)->get(route('mail.index'))->assertOk()->assertSee('Re: أمر شراء');
         $this->actingAs($this->owner)->get(route('mail.show', $reply))->assertOk()->assertSee('التوريد يوم الأحد')->assertSee($po->number)->assertSee('عرض السعر.pdf');
         $this->assertNotNull($reply->fresh()->read_at);
-        $this->actingAs($this->owner)->get(route('mail.file', [$reply, 0]))->assertOk();
+        // PDF يُعرض في معاينة الصفحة (inline)، و?download=1 تنزيل
+        $this->assertStringStartsWith('inline', $this->actingAs($this->owner)->get(route('mail.file', [$reply, 0]))->assertOk()->assertHeader('content-type', 'application/pdf')->headers->get('content-disposition'));
+        $this->assertStringStartsWith('attachment', $this->actingAs($this->owner)->get(route('mail.file', [$reply, 0, 'download' => 1]))->headers->get('content-disposition'));
+        $this->actingAs($this->owner)->get(route('mail.show', $reply))->assertSee('data-preview data-preview-group="mail"', false);
 
         // الرد من السلسلة يحمل In-Reply-To وReferences
         $this->actingAs($this->owner)->post(route('mail.reply', $reply), ['body' => 'شكرًا لكم'])->assertSessionHas('status');

@@ -25,7 +25,7 @@
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('الآيبان') }}</dt><dd><bdi dir="ltr" class="font-mono break-all">{{ $payAcc->ibanFormatted() }}</bdi></dd></div>
             <div><dt class="text-xs text-slate-500">{{ __('البنك') }}</dt><dd>{{ $payAcc->bank_name ? __($payAcc->bank_name) : '—' }}</dd></div>
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('صاحب الحساب') }}</dt><dd class="break-words">{{ $payAcc->holder }}</dd></div>
-            <div><dt class="text-xs text-slate-500">{{ __('شهادة الآيبان') }}</dt><dd>@if ($payAcc->certificate_path)<a class="underline" href="{{ route('payout-account.certificate') }}" target="_blank" rel="noopener">{{ __('عرض الشهادة') }}</a>@else—@endif</dd></div>
+            <div><dt class="text-xs text-slate-500">{{ __('شهادة الآيبان') }}</dt><dd>@if ($payAcc->certificate_path)<a data-preview data-preview-title="{{ __('شهادة الآيبان') }}" class="underline" href="{{ route('payout-account.certificate') }}" target="_blank" rel="noopener">{{ __('عرض الشهادة') }}</a>@else—@endif</dd></div>
         </dl>
         @if ($payAcc->status === 'pending')
             <p class="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{{ __('تراجع المنصة الحساب وشهادته، ولا تُنفَّذ تسوية حتى يُعتمد. يبقى رصيدك محفوظًا في محفظة المدفوعات.') }}</p>

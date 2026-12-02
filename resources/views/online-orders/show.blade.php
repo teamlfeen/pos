@@ -83,7 +83,7 @@
                             </div>
                             @if (! empty($order->gift['photo']))
                                 <div class="mt-3 flex items-start gap-3" data-gift-photo>
-                                    <a href="{{ route('gifting.photo.file', $order) }}" target="_blank"><img src="{{ route('gifting.photo.file', $order) }}" alt="{{ __('صورة التسليم') }}" class="h-24 w-24 rounded-lg object-cover"></a>
+                                    <a data-preview href="{{ route('gifting.photo.file', $order) }}" target="_blank"><img src="{{ route('gifting.photo.file', $order) }}" alt="{{ __('صورة التسليم') }}" class="h-24 w-24 rounded-lg object-cover"></a>
                                     <div class="text-xs text-slate-500">{{ __('صورة التسليم يراها المرسل في صفحة طلبه.') }}
                                         <form method="POST" action="{{ route('gifting.photo.destroy', $order) }}" class="mt-1">@csrf @method('DELETE')<button class="text-red-600 underline">{{ __('حذف الصورة') }}</button></form></div>
                                 </div>

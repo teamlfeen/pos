@@ -103,7 +103,12 @@ class MailController extends Controller
         $file = $message->attachments[$n] ?? null;
         abort_unless($file && isset($file['path']) && Storage::disk('local')->exists($file['path']), 404);
 
-        return Storage::disk('local')->download($file['path'], $file['name'], ['Content-Type' => 'application/octet-stream']);
+        // الصور وPDF تُعرض في المعاينة داخل الصفحة، والباقي تنزيل
+        $inline = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', 'gif' => 'image/gif', 'pdf' => 'application/pdf'][strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION))] ?? null;
+
+        return $inline && ! $request->boolean('download')
+            ? Storage::disk('local')->response($file['path'], $file['name'], ['Content-Type' => $inline, 'X-Content-Type-Options' => 'nosniff'], 'inline')
+            : Storage::disk('local')->download($file['path'], $file['name'], ['Content-Type' => 'application/octet-stream']);
     }
 
     public function invoice(Request $request, Invoice $invoice): RedirectResponse

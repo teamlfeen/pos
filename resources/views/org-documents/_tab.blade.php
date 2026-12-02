@@ -63,7 +63,7 @@
                                     <div class="flex flex-wrap gap-2">
                                         @forelse ($d->files as $f)
                                             <span class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900">
-                                                <a href="{{ route('org-documents.file', [$d, $f->id]) }}" target="_blank" rel="noopener" class="max-w-48 truncate hover:underline">{{ $f->isImage() ? '🖼' : '📄' }} {{ $f->name }}</a>
+                                                <a data-preview data-preview-group="doc-{{ $d->id }}" href="{{ route('org-documents.file', [$d, $f->id]) }}" target="_blank" rel="noopener" class="max-w-48 truncate hover:underline">{{ $f->isImage() ? '🖼' : '📄' }} {{ $f->name }}</a>
                                                 <form method="POST" action="{{ route('org-documents.file.destroy', [$d, $f->id]) }}" onsubmit="return confirm(@js(__('حذف المرفق «:name»؟', ['name' => $f->name])))">@csrf @method('DELETE')<button class="px-1 text-slate-400 hover:text-rose-600" aria-label="{{ __('حذف المرفق') }}">✕</button></form>
                                             </span>
                                         @empty
@@ -78,7 +78,7 @@
                                         <li><span class="font-medium">{{ __('الحالية') }}</span> · <bdi dir="ltr">{{ $d->number ?: '—' }}</bdi> · <bdi dir="ltr">{{ $d->issued_on?->format('Y-m-d') ?? '—' }}</bdi> ← <bdi dir="ltr">{{ $d->expires_on?->format('Y-m-d') ?? '—' }}</bdi></li>
                                         @foreach ($d->history() as $old)
                                             <li class="text-slate-500">{{ __('السابقة') }} · <bdi dir="ltr">{{ $old->number ?: '—' }}</bdi> · <bdi dir="ltr">{{ $old->issued_on?->format('Y-m-d') ?? '—' }}</bdi> ← <bdi dir="ltr">{{ $old->expires_on?->format('Y-m-d') ?? '—' }}</bdi>
-                                                @foreach ($old->files as $f)<a href="{{ route('org-documents.file', [$old, $f->id]) }}" target="_blank" rel="noopener" class="ms-1 underline">{{ __('مرفق') }}</a>@endforeach</li>
+                                                @foreach ($old->files as $f)<a data-preview data-preview-group="doc-{{ $old->id }}" href="{{ route('org-documents.file', [$old, $f->id]) }}" target="_blank" rel="noopener" class="ms-1 underline">{{ __('مرفق') }}</a>@endforeach</li>
                                         @endforeach
                                     </ol>
                                 </div>

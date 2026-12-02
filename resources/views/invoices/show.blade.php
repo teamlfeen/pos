@@ -124,7 +124,7 @@
                         </dl>
                         <div class="flex flex-wrap items-end gap-3">
                             @if ($receipt->signature_path)<img src="{{ route('invoices.receipt.file', [$invoice, 'signature']) }}" alt="{{ __('توقيع المستلم') }}" class="h-20 max-w-xs rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700">@endif
-                            @if ($receipt->photo_path)<a href="{{ route('invoices.receipt.file', [$invoice, 'photo']) }}" target="_blank" class="btn btn-ghost !py-1.5 text-sm">{{ __('صورة السند الموقّع') }}</a>@endif
+                            @if ($receipt->photo_path)<a data-preview href="{{ route('invoices.receipt.file', [$invoice, 'photo']) }}" target="_blank" class="btn btn-ghost !py-1.5 text-sm">{{ __('صورة السند الموقّع') }}</a>@endif
                         </div>
                     @else
                         <p class="text-sm text-slate-500">{{ __('لم يوقّع العميل بعد: افتح شاشة التوقيع أمامه، أو اطبع السند ثم ارفع صورته بعد التوقيع.') }}</p>

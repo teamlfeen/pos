@@ -35,7 +35,7 @@
             <header class="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
                 <span class="min-w-0 flex-1 font-semibold">{{ __('عقد الإيجار') }}@if ($lease->contract_number) <span class="font-mono text-xs text-slate-500" dir="ltr">{{ $lease->contract_number }}</span>@endif</span>
                 <span @class(['badge', 'badge-'.$ltone => $ltone])>{{ $ltext }}</span>
-                @if ($lease->file_path)<a href="{{ route('branch-leases.file', $lease) }}" target="_blank" class="btn btn-ghost !px-3 !py-1 text-sm">{{ __('ملف العقد') }}</a>@endif
+                @if ($lease->file_path)<a data-preview href="{{ route('branch-leases.file', $lease) }}" target="_blank" class="btn btn-ghost !px-3 !py-1 text-sm">{{ __('ملف العقد') }}</a>@endif
                 <button type="button" class="btn btn-ghost !px-3 !py-1 text-sm" onclick='openForm("dlg-lease", @json($lease->formValues()), "{{ route('branch-leases.update', $lease) }}")'>{{ __('تعديل') }}</button>
             </header>
             <dl class="grid grid-cols-2 gap-px bg-slate-200 sm:grid-cols-4 dark:bg-slate-800">

@@ -106,7 +106,7 @@
             <div class="min-w-0"><div class="text-xs text-slate-500">{{ $store->legal_type === 'freelance' ? __('وثيقة العمل الحر') : __('السجل التجاري') }}</div>
                 <div><bdi dir="ltr" class="font-mono">{{ ($store->legal_type === 'freelance' ? $store->freelance_number : $store->cr_number) ?: '—' }}</bdi></div>
                 @if ($store->legal_doc_path)
-                    <a href="{{ route('admin.stores.legal.document', $store) }}" target="_blank" rel="noopener" class="mt-1 inline-block underline" data-admin-legal-doc>{{ __('فتح الملف') }}</a>
+                    <a data-preview href="{{ route('admin.stores.legal.document', $store) }}" target="_blank" rel="noopener" class="mt-1 inline-block underline" data-admin-legal-doc>{{ __('فتح الملف') }}</a>
                     <span class="block truncate text-xs text-slate-500" dir="ltr" title="{{ $store->legal_doc_name }}">{{ $store->legal_doc_name }}</span>
                     @if ($store->legal_doc_type !== $store->legal_type)<span class="{{ $lgNo }} mt-1">{{ __('الملف لنوع كيان آخر') }}</span>@endif
                 @else

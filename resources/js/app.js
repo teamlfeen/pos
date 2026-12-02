@@ -1243,6 +1243,16 @@ window.preview = (() => {
         dlg.querySelector('[data-pv-count]').textContent = items.length > 1 ? __(':i من :n').replace(':i', i + 1).replace(':n', items.length) : '';
         const dl = dlg.querySelector('[data-pv-download]');
         dl.href = it.url; dl.setAttribute('download', it.name || '');
+        // رابط بلا امتداد (مثل /payout-account/certificate): النوع من Content-Type بطلب HEAD ثم تُعاد المعاينة
+        if (!it.type && !it.probed) {
+            it.probed = true;
+            stage.innerHTML = '<div class="p-10 text-center text-sm text-slate-500" aria-busy="true">…</div>';
+            fetch(it.url, { method: 'HEAD', credentials: 'same-origin' }).then((r) => {
+                const ct = (r.headers.get('content-type') || '').toLowerCase();
+                it.type = ct.startsWith('image/') ? 'image' : ct.includes('pdf') ? 'pdf' : '';
+            }).catch(() => {}).finally(() => { if (items[i] === it) show(i); });
+            return;
+        }
         stage.innerHTML = it.type === 'image' ? `<img src="${esc(it.url)}" alt="${esc(it.title)}">`
             : it.type === 'pdf' ? `<iframe src="${esc(it.url)}" title="${esc(it.title)}"></iframe>`
             : `<div class="p-10 text-center text-sm text-slate-500">${esc(__('لا تتوفر معاينة لهذا الملف.'))}<div class="mt-3"><a class="btn btn-primary" href="${esc(it.url)}" download>${esc(__('تنزيل'))}</a></div></div>`;

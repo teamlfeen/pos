@@ -31,7 +31,7 @@
                         <div class="mt-3 flex flex-wrap gap-2">
                             @foreach ($m->attachments as $n => $f)
                                 @if (isset($f['path']))
-                                    <a href="{{ route('mail.file', [$m, $n]) }}" class="rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">📎 {{ $f['name'] }} <span class="text-slate-400">{{ max(1, (int) ceil(($f['size'] ?? 0) / 1024)) }} KB</span></a>
+                                    <a data-preview data-preview-group="mail" href="{{ route('mail.file', [$m, $n]) }}" class="rounded-lg border border-slate-200 px-2.5 py-1 text-xs hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">📎 {{ $f['name'] }} <span class="text-slate-400">{{ max(1, (int) ceil(($f['size'] ?? 0) / 1024)) }} KB</span></a>
                                 @else
                                     <span class="rounded-lg border border-slate-200 px-2.5 py-1 text-xs dark:border-slate-700">📎 {{ $f['name'] }}</span>
                                 @endif

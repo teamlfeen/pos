@@ -7,7 +7,7 @@
                 <dd class="min-w-0 whitespace-pre-line break-words font-medium">@if ($r['value'] !== null){{ $r['value'] }}@endif
                     @foreach ($r['files'] as $f)
                         @php $up = isset($uploads) ? ($uploads[$f['token']] ?? null) : null; @endphp
-                        @if ($up)<a href="{{ $up->url() }}" target="_blank" rel="noopener" class="me-2 inline-flex items-center gap-1 underline underline-offset-2" data-order-file>📎 {{ $f['name'] }}</a>@else<span class="me-2 inline-flex items-center gap-1">📎 {{ $f['name'] }}</span>@endif
+                        @if ($up)<a data-preview data-preview-title="{{ $f['name'] }}" href="{{ $up->url() }}" target="_blank" rel="noopener" class="me-2 inline-flex items-center gap-1 underline underline-offset-2" data-order-file>📎 {{ $f['name'] }}</a>@else<span class="me-2 inline-flex items-center gap-1">📎 {{ $f['name'] }}</span>@endif
                     @endforeach
                 </dd>
             </div>
