@@ -270,6 +270,11 @@ class McpStoreManagementToolsTest extends TestCase
         $this->assertSame(['name', 'icon', 4], [$d['listing']['card']['actions'], $d['listing']['card']['cart'], $d['listing']['cols']]);
         $this->assertSame('page', $store->fresh()->designed('desktop')['pdp']['open']);
 
+        // TAS-2935: البطاقات في الصف وإطار البطاقة يُدمجان دون أن يضيع الباقي
+        $this->ok($token, 'update_store_design', ['store' => $store->public_id, 'device' => 'mobile', 'design' => ['listing' => ['cols_mobile' => 1, 'one_layout' => 'side', 'card' => ['frame' => 'none']]]]);
+        $d = $store->fresh()->designed('mobile')['listing'];
+        $this->assertSame([1, 'side', 'none', 'name', 4], [$d['cols_mobile'], $d['one_layout'], $d['card']['frame'], $d['card']['actions'], $d['cols']]);
+
         // #78: الأسماء الشائعة تُفهم (drawer لوحة جانبية، popup نافذة)، والقيمة غير المعروفة تُرفض بدل أن تصير «صفحة» بصمت
         $this->ok($token, 'update_store_design', ['store' => $store->public_id, 'device' => 'mobile', 'design' => ['pdp' => ['open' => 'popup']]]);
         $this->assertSame('modal', $store->fresh()->designed('mobile')['pdp']['open']);

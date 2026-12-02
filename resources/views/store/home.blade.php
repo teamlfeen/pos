@@ -210,8 +210,8 @@
                 @if ($list->isNotEmpty())
                 <section data-section="{{ $s['key'] }}">
                     <div class="mb-4 flex items-end justify-between gap-3"><h2 class="store-h text-xl font-bold">{{ $s['title'] }}</h2><a href="{{ $r('products', $s['key'] === 'new' ? ['sort' => 'new'] : []) }}" class="text-sm font-medium text-slate-500 hover:underline">{{ __('عرض الكل') }}</a></div>
-                    <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:thin] sm:mx-0 sm:px-0">
-                        @foreach ($list as $t)<div class="w-44 shrink-0 snap-start sm:w-56 lg:w-[calc((100%-3.75rem)/6)] 2xl:w-[calc((100%-5.25rem)/8)]">@include('store.card', ['t' => $t])</div>@endforeach
+                    <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:thin] sm:mx-0 sm:px-0" @if ($gs = \App\Models\OnlineStore::gridStyle($grid)) style="{{ $gs }}" @endif>
+                        @foreach ($list as $t)<div class="{{ \App\Models\OnlineStore::rowItemClass($grid) }} shrink-0 snap-start">@include('store.card', ['t' => $t])</div>@endforeach
                     </div>
                 </section>
                 @endif
@@ -223,7 +223,7 @@
                     @if ($tiles->isEmpty())
                         <div class="card text-center text-slate-500">{{ __('لا توجد منتجات بعد.') }}</div>
                     @else
-                        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-6">
+                        <div class="store-grid grid gap-3 {{ \App\Models\OnlineStore::gridClass($grid) }}" @if ($gs = \App\Models\OnlineStore::gridStyle($grid)) style="{{ $gs }}" @endif>
                             @foreach ($tiles->sortBy('name')->take(20) as $t)@include('store.card', ['t' => $t])@endforeach
                         </div>
                     @endif

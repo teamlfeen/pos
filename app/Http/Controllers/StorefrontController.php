@@ -1105,7 +1105,7 @@ class StorefrontController extends Controller
             'cartSync' => $customer && StoreCarts::on($store),
             'quickView' => $store->designed()['listing']['quick'], // زر العرض السريع في البطاقات (TAS-2817)
             // مصمم بطاقة المنتج (TAS-2841): الإعدادات، والتقييمات مفعّلة، وحد الشحن المجاني
-            'card' => $store->designed()['listing']['card'], 'reviewsOn' => ProductReviews::on($store), 'freeOver' => $store->freeShippingOver()];
+            'card' => $store->designed()['listing']['card'], 'grid' => $store->designed()['listing'], 'reviewsOn' => ProductReviews::on($store), 'freeOver' => $store->freeShippingOver()];
     }
 
     /** عمق ما يشترك فيه مساران من الجذر (0 = لا شيء، وبلا تصنيف يتشابه مع بلا تصنيف) */

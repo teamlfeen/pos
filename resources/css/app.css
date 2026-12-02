@@ -372,6 +372,39 @@ html.density-compact main { padding-top: .5rem; }
 .store-grid[data-view="list"] .store-card-body > a { min-height: 0; }
 .store-grid[data-view="list"] .store-card-actions { max-width: 18rem; padding-top: 0.75rem; }
 
+/* بطاقة بلا إطار (TAS-2935): الصورة بحوافها، والنص على خلفية الصفحة بلا مسافة جانبية */
+.store-card-bare .store-card-body { padding-inline: 0; }
+/* بطاقة واحدة في الصف (TAS-2935): أقصى عرض يحدده التاجر في الوسط، والصورة فوق النص أو بجانبه. store-one-m للجوال وstore-one-d للشاشات الواسعة */
+@media (max-width: 639.98px) {
+    .store-one-m { width: 100%; max-width: var(--one-w, none); margin-inline: auto; }
+    .store-one-m.store-one-side:not([data-view="list"]) .store-card { flex-direction: row; }
+    .store-one-m.store-one-side:not([data-view="list"]) .store-card-media { width: 42%; flex-shrink: 0; }
+    .store-one-m.store-one-side:not([data-view="list"]) .store-card-body { min-width: 0; justify-content: center; }
+    .store-one-m.store-one-side:not([data-view="list"]) .store-card-bare .store-card-body { padding-inline: .875rem 0; }
+    /* ثلاث بطاقات في الصف: نص أصغر ومسافة أقل حتى لا يلتف السعر والزر */
+    .store-m3:not([data-view="list"]) { gap: .5rem; }
+    .store-m3:not([data-view="list"]) .store-card-body { padding: .5rem; font-size: .75rem; }
+    .store-m3:not([data-view="list"]) .store-card-bare .store-card-body { padding-inline: 0; }
+    .store-m3:not([data-view="list"]) .store-card-img, .store-m3:not([data-view="list"]) .store-card-img2 { padding: .375rem; }
+    .store-m3:not([data-view="list"]) .store-card-body :where(.text-sm, .text-base) { font-size: .75rem; line-height: 1rem; }
+    .store-m3:not([data-view="list"]) .store-card-body .min-h-10 { min-height: 2rem; }
+    .store-m3:not([data-view="list"]) .store-card-actions { padding-top: .5rem; }
+    .store-m3:not([data-view="list"]) .store-card-actions :where(a, button) { min-height: 0; height: 2rem; padding-inline: .375rem; font-size: .6875rem; }
+    .store-m3:not([data-view="list"]) .store-card-actions .grid { width: 2rem; height: 2rem; }
+    .store-m3:not([data-view="list"]) .store-card-acts > button { width: 1.75rem; height: 1.75rem; }
+    .store-m3:not([data-view="list"]) .store-card-acts svg { width: .875rem; height: .875rem; }
+    .store-m3:not([data-view="list"]) [data-card-badges] > span { font-size: 9px; padding-inline: .3rem; }
+    .store-m3:not([data-view="list"]) [data-card-badges] > span:nth-child(n+3) { display: none; }
+    .store-m3:not([data-view="list"]) .store-swatch { width: 1rem; height: 1rem; }
+}
+@media (min-width: 640px) {
+    .store-one-d { width: 100%; max-width: var(--one-w, none); margin-inline: auto; }
+    .store-one-d.store-one-side:not([data-view="list"]) .store-card { flex-direction: row; }
+    .store-one-d.store-one-side:not([data-view="list"]) .store-card-media { width: 45%; flex-shrink: 0; }
+    .store-one-d.store-one-side:not([data-view="list"]) .store-card-body { min-width: 0; justify-content: center; padding: 1.25rem; }
+    .store-one-d.store-one-side:not([data-view="list"]) .store-card-bare .store-card-body { padding-inline: 1.25rem 0; }
+}
+
 /* عناصر المتصفح الأصلية (قوائم الاقتراحات datalist، والقوائم المنسدلة، وأشرطة التمرير) بلون الواجهة لا بلون نظام الجهاز (طلب حسن 02/12) */
 :root { color-scheme: light; }
 :root.dark { color-scheme: dark; }

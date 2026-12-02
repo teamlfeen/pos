@@ -16,6 +16,10 @@
     $center = $c['align'] === 'center';
     $radius = ['none' => 'rounded-none', 'md' => 'rounded-lg', 'lg' => 'rounded-2xl'][$c['radius']];
     $shadow = ['none' => '', 'hover' => 'hover:shadow-lg', 'always' => 'shadow-md hover:shadow-lg'][$c['shadow']];
+    // إطار البطاقة (TAS-2935): خط، أو بلا إطار (الصورة بحوافها والنص على خلفية الصفحة)، أو ظل ناعم بلا خط
+    $frame = $c['frame'] ?? 'line';
+    $frameCls = ['line' => 'overflow-hidden border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900', 'none' => 'store-card-bare',
+        'shadow' => 'overflow-hidden bg-white shadow-[0_6px_24px_-8px_rgb(15_23_42/.18)] hover:shadow-[0_10px_30px_-8px_rgb(15_23_42/.28)] dark:bg-slate-900 dark:shadow-[0_6px_24px_-8px_rgb(0_0_0/.7)]'][$frame];
     $ratio = ['square' => 'aspect-square', 'portrait' => 'aspect-[3/4]', 'landscape' => 'aspect-[4/3]'][$c['ratio']];
     $img2 = $c['hover'] && $t['img'] ? ($t['img2'] ?? null) : null;
 
@@ -42,9 +46,9 @@
     $cartIcon = '<svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20.5" r="1"/><circle cx="17" cy="20.5" r="1"/></svg>';
     $bellIcon = '<svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>';
 @endphp
-<article @class(['store-card group relative flex flex-col overflow-hidden border border-slate-200 bg-white transition dark:border-slate-800 dark:bg-slate-900', $radius, $shadow]) data-tile="{{ $t['key'] }}" data-cart="{{ $c['cart'] }}"
+<article @class(['store-card group relative flex flex-col transition', $frameCls, $radius => $frame !== 'none', $shadow => $frame === 'line']) data-frame="{{ $frame }}" data-tile="{{ $t['key'] }}" data-cart="{{ $c['cart'] }}"
     @if ($swatches->isNotEmpty()) data-card-variants="{{ json_encode($variants->map(fn ($v) => ['id' => $v['id'], 'img' => $v['img'], 'price' => $money($v['offer'] ?? $v['price']), 'was' => ($v['offer'] ?? null) !== null && $v['price'] > $v['offer'] ? $money($v['price']) : null, 'stock' => $v['stock'], 'url' => $v['url'], 'add' => $oneOption ? $v['add'] : null])->keyBy('id'), JSON_UNESCAPED_UNICODE) }}" @endif>
-    <div @class(['store-card-media relative bg-white dark:bg-slate-800', $ratio])>
+    <div @class(['store-card-media relative bg-white dark:bg-slate-800', $ratio, 'overflow-hidden '.$radius => $frame === 'none'])>
         <a href="{{ $t['url'] }}" class="absolute inset-0 block overflow-hidden" tabindex="-1" aria-hidden="true" data-product-link>
             @if ($t['img'])
                 <img src="{{ $t['img'] }}" alt="" loading="lazy" @class(['store-card-img h-full w-full object-contain p-3 transition duration-300', 'group-hover:scale-105' => ! $img2, 'group-hover:opacity-0' => $img2]) data-card-img>

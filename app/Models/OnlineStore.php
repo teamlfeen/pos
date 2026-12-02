@@ -394,7 +394,17 @@ class OnlineStore extends Model
     /** صفحة الأقسام والبحث (TAS-2756): الترتيب الافتراضي، وعدد الأعمدة، وعدد المنتجات في الصفحة */
     public const LIST_SORTS = ['name' => 'الاسم', 'new' => 'الأحدث', 'best' => 'الأكثر مبيعًا', 'price_asc' => 'السعر: من الأقل', 'price_desc' => 'السعر: من الأعلى'];
 
-    public const LIST_COLS = [3, 4, 5, 6];
+    /** بطاقات الصف على الشاشات الواسعة، وعلى الجوال (TAS-2935: من بطاقة واحدة) */
+    public const LIST_COLS = [1, 2, 3, 4, 5, 6];
+
+    public const LIST_COLS_MOBILE = [1, 2, 3];
+
+    /** البطاقة الواحدة في الصف: أقصى عرض، والصورة فوق النص أو بجانبه */
+    public const ONE_WIDTHS = ['sm' => 'عرض صغير', 'md' => 'عرض متوسط', 'lg' => 'عرض كبير', 'full' => 'بعرض الصفحة'];
+
+    public const ONE_WIDTH_PX = ['sm' => 480, 'md' => 720, 'lg' => 960, 'full' => null];
+
+    public const ONE_LAYOUTS = ['stack' => 'الصورة فوق النص', 'side' => 'الصورة بجانب النص'];
 
     public const LIST_PER_PAGE = [12, 24, 36, 48];
 
@@ -456,6 +466,9 @@ class OnlineStore extends Model
     public const BNPL_PARTS = 4;
 
     public const CARD_RADIUS = ['none' => 'حادة', 'md' => 'متوسطة', 'lg' => 'دائرية'];
+
+    /** إطار البطاقة (TAS-2935): خط حولها، أو بلا إطار (الصورة والنص على خلفية الصفحة)، أو ظل ناعم بلا خط */
+    public const CARD_FRAMES = ['line' => 'خط', 'none' => 'بلا إطار', 'shadow' => 'ظل ناعم'];
 
     public const CARD_SHADOW = ['none' => 'بلا ظل', 'hover' => 'ظل عند المرور', 'always' => 'ظل دائم'];
 
@@ -740,7 +753,9 @@ class OnlineStore extends Model
         return [
             'sort' => isset(self::LIST_SORTS[$l['sort'] ?? '']) ? $l['sort'] : 'name',
             'cols' => in_array((int) ($l['cols'] ?? 0), self::LIST_COLS, true) ? (int) $l['cols'] : 5,
-            'cols_mobile' => (int) ($l['cols_mobile'] ?? 2) === 1 ? 1 : 2,
+            'cols_mobile' => in_array((int) ($l['cols_mobile'] ?? 0), self::LIST_COLS_MOBILE, true) ? (int) $l['cols_mobile'] : 2,
+            'one_width' => isset(self::ONE_WIDTHS[$l['one_width'] ?? '']) ? $l['one_width'] : 'md',
+            'one_layout' => isset(self::ONE_LAYOUTS[$l['one_layout'] ?? '']) ? $l['one_layout'] : 'stack',
             'per_page' => in_array((int) ($l['per_page'] ?? 0), self::LIST_PER_PAGE, true) ? (int) $l['per_page'] : 24,
             'filters' => collect(self::LIST_FILTERS)->map(fn ($_, $k) => (bool) ($filters[$k] ?? true))->all(),
             'subcats' => (bool) ($l['subcats'] ?? true), // شريط الأقسام الفرعية أعلى الصفحة
@@ -763,10 +778,45 @@ class OnlineStore extends Model
             'cart' => $pick('cart', self::CARD_CART, 'below'),
             'align' => $pick('align', self::CARD_ALIGN, 'start'),
             'radius' => $pick('radius', self::CARD_RADIUS, 'lg'),
+            'frame' => $pick('frame', self::CARD_FRAMES, 'line'),
             'shadow' => $pick('shadow', self::CARD_SHADOW, 'hover'),
             'ratio' => $pick('ratio', self::CARD_RATIOS, 'square'),
             'actions' => $pick('actions', self::CARD_ACTIONS, 'image'),
         ] + StoreLook::card($c);
+    }
+
+    /**
+     * كلاسات شبكة بطاقات المنتجات (TAS-2935): الأعمدة على الجوال (أقل من 640) وعلى الشاشات الواسعة كما اختارها التاجر،
+     * وتنقص على المقاسات المتوسطة حتى لا تضيق البطاقة. $aside = عمود جانبي (فلاتر أو شجرة أقسام) بجانب الشبكة.
+     * والبطاقة الواحدة في الصف تأخذ أقصى عرض وتخطيطها (store-one-m للجوال وstore-one-d للواسعة، والعرض في --one-w)
+     */
+    public static function gridClass(array $listing, bool $aside = false): string
+    {
+        $m = [1 => 'grid-cols-1', 2 => 'grid-cols-2', 3 => 'grid-cols-3 store-m3'][$listing['cols_mobile']];
+        $d = $aside
+            ? [1 => 'sm:grid-cols-1', 2 => 'sm:grid-cols-2', 3 => 'sm:grid-cols-3', 4 => 'sm:grid-cols-3 xl:grid-cols-4', 5 => 'sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5', 6 => 'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'][$listing['cols']]
+            : [1 => 'sm:grid-cols-1', 2 => 'sm:grid-cols-2', 3 => 'sm:grid-cols-3', 4 => 'sm:grid-cols-3 lg:grid-cols-4', 5 => 'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5', 6 => 'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'][$listing['cols']];
+        $one = ($listing['cols_mobile'] === 1 ? ' store-one-m' : '').($listing['cols'] === 1 ? ' store-one-d' : '');
+
+        return $m.' '.$d.$one.($one && $listing['one_layout'] === 'side' ? ' store-one-side' : '');
+    }
+
+    /** أقصى عرض للبطاقة الواحدة في الصف (style للشبكة)، أو null بعرض الصفحة */
+    public static function gridStyle(array $listing): ?string
+    {
+        $px = ($listing['cols_mobile'] === 1 || $listing['cols'] === 1) ? self::ONE_WIDTH_PX[$listing['one_width']] : null;
+
+        return $px ? "--one-w:{$px}px" : null;
+    }
+
+    /** عرض البطاقة في الصفوف الأفقية بالرئيسية (المميزة والأكثر مبيعًا والأحدث) حسب عدد البطاقات في الصف */
+    public static function rowItemClass(array $listing): string
+    {
+        $m = [1 => 'w-[82%]', 2 => 'w-44', 3 => 'w-[30%]'][$listing['cols_mobile']];
+        $d = [1 => 'sm:w-[min(100%,var(--one-w,100%))]', 2 => 'sm:w-[calc((100%-0.75rem)/2)]', 3 => 'sm:w-[calc((100%-1.5rem)/3)]', 4 => 'sm:w-56 lg:w-[calc((100%-2.25rem)/4)]',
+            5 => 'sm:w-56 lg:w-[calc((100%-3.75rem)/6)] 2xl:w-[calc((100%-5.25rem)/8)]', 6 => 'sm:w-56 lg:w-[calc((100%-3.75rem)/6)] 2xl:w-[calc((100%-5.25rem)/8)]'][$listing['cols']];
+
+        return $m.' '.$d;
     }
 
     /** صفحة المنتج بعد التطبيع (TAS-2842): كل العناصر ظاهرة افتراضيًا، والمبيعات بحد أدنى 10، وآخر شراء خلال 7 أيام */

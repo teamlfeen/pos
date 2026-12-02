@@ -9,9 +9,7 @@
     for ($at = $current; $at; $at = $at['parent'] !== '' ? $cats->firstWhere('cat', $at['parent']) : null) {
         $openPath[] = $at['cat'];
     }
-    $gridCols = [1 => 'grid-cols-1', 2 => 'grid-cols-2'][$listing['cols_mobile']].' '.($aside
-        ? [3 => 'sm:grid-cols-3', 4 => 'sm:grid-cols-3 xl:grid-cols-4', 5 => 'sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5', 6 => 'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'][$listing['cols']]
-        : [3 => 'sm:grid-cols-3', 4 => 'sm:grid-cols-3 lg:grid-cols-4', 5 => 'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5', 6 => 'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'][$listing['cols']]);
+    $gridCols = \App\Models\OnlineStore::gridClass($listing, $aside); // الأعمدة لكل جهاز والبطاقة الواحدة في الصف (TAS-2935)
     // البحث داخل قسم يبقي اسم القسم عنوانًا (TAS-2821)، والبحث العام عنوانه النتائج
     $catName = $trail->last()['name'] ?? $current['name'] ?? null;
     $heading = $catName ?? $promo?->name ?? ($q ? __('نتائج البحث عن «:q»', ['q' => $q]) : __('كل المنتجات'));
@@ -163,7 +161,7 @@
             <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="btn btn-ghost mt-4">{{ __('عرض كل المنتجات') }}</a>
         </div>
     @else
-        <div class="store-grid grid gap-3 {{ $gridCols }}" data-cols="{{ $listing['cols'] }}" data-view="{{ $listing['view'] }}" data-store-grid>
+        <div class="store-grid grid gap-3 {{ $gridCols }}" @if ($gs = \App\Models\OnlineStore::gridStyle($listing)) style="{{ $gs }}" @endif data-cols="{{ $listing['cols'] }}" data-view="{{ $listing['view'] }}" data-store-grid>
             @foreach ($page as $t)@include('store.card', ['t' => $t])
                 @foreach ($gridPromos[$loop->iteration] ?? ($loop->last ? $gridPromos->filter(fn ($_, $n) => $n > $loop->iteration)->flatten() : []) as $b)
                     <div class="col-span-full" data-promo-row data-after-row="{{ max(1, $b->after_row) }}">@include('store.promo-banners', ['promos' => collect([$b]), 'place' => 'category_grid'])</div>

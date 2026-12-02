@@ -885,7 +885,9 @@ class OnlineOrderController extends Controller
             'ls' => ['nullable', 'array'],
             'ls.sort' => ['nullable', Rule::in(array_keys(OnlineStore::LIST_SORTS))],
             'ls.cols' => ['nullable', Rule::in(OnlineStore::LIST_COLS)],
-            'ls.cols_mobile' => ['nullable', Rule::in([1, 2])],
+            'ls.cols_mobile' => ['nullable', Rule::in(OnlineStore::LIST_COLS_MOBILE)],
+            'ls.one_width' => ['nullable', Rule::in(array_keys(OnlineStore::ONE_WIDTHS))],
+            'ls.one_layout' => ['nullable', Rule::in(array_keys(OnlineStore::ONE_LAYOUTS))],
             'ls.per_page' => ['nullable', Rule::in(OnlineStore::LIST_PER_PAGE)],
             'ls.filters' => ['nullable', 'array'],
             'ls.filters.*' => ['nullable', 'boolean'],
@@ -903,6 +905,7 @@ class OnlineOrderController extends Controller
             'ls.card.align' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_ALIGN))],
             'ls.card.radius' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_RADIUS))],
             'ls.card.shadow' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_SHADOW))],
+            'ls.card.frame' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_FRAMES))],
             'ls.card.ratio' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_RATIOS))],
             'ls.card.actions' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_ACTIONS))],
             // ألوان البطاقة وأبعادها (TAS-2923)

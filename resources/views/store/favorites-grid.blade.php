@@ -6,7 +6,7 @@
         <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="btn btn-primary mt-5">{{ __('تسوّق الآن') }}</a>
     </div>
 
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 @if ($customer) xl:grid-cols-4 2xl:grid-cols-5 @else xl:grid-cols-5 2xl:grid-cols-6 @endif" data-fav-grid>
+    <div class="grid gap-3 {{ \App\Models\OnlineStore::gridClass($grid, (bool) $customer) }}" @if ($gs = \App\Models\OnlineStore::gridStyle($grid)) style="{{ $gs }}" @endif data-fav-grid>
         @foreach ($tiles as $t)
             <div class="relative flex flex-col gap-2" data-fav-item="{{ $t['pid'] }}" data-out="{{ $t['stock'] !== null && $t['stock'] <= 0 ? 1 : 0 }}">
                 <div data-restocked="{{ isset($back[$t['pid']]) ? 1 : 0 }}" class="{{ isset($back[$t['pid']]) ? 'flex' : 'hidden' }} pointer-events-none absolute start-2 top-12 z-[1] items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white shadow dark:bg-white dark:text-slate-900">

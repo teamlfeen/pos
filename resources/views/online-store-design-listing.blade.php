@@ -21,16 +21,23 @@
                 <select id="ls-per" name="ls[per_page]" class="input">@foreach ($S::LIST_PER_PAGE as $n)<option value="{{ $n }}" @selected($ls['per_page'] === $n)>{{ $n }}</option>@endforeach</select>
             </div>
         </div>
+        {{-- عدد البطاقات في الصف لكل جهاز (TAS-2935): من بطاقة واحدة، وللبطاقة الواحدة عرضها وتخطيطها --}}
         <fieldset>
-            <legend class="label">{{ __('الأعمدة على الشاشات الواسعة') }}</legend>
-            <div class="flex flex-wrap gap-2">@foreach ($S::LIST_COLS as $n)<label class="chip"><input type="radio" name="ls[cols]" value="{{ $n }}" class="sr-only" @checked($ls['cols'] === $n) data-ls-cols>{{ $n }}</label>@endforeach</div>
+            <legend class="label">{{ __('البطاقات في الصف على الشاشات الواسعة') }}</legend>
+            <div class="flex flex-wrap gap-2">@foreach ($S::LIST_COLS as $n)<label class="chip min-w-10 justify-center"><input type="radio" name="ls[cols]" value="{{ $n }}" class="sr-only" @checked($ls['cols'] === $n) data-ls-cols>{{ $n }}</label>@endforeach</div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('تقل تلقائيًا على الشاشات المتوسطة حتى لا تضيق البطاقة.') }}</p>
         </fieldset>
         <fieldset>
-            <legend class="label">{{ __('الأعمدة على الجوال') }}</legend>
-            <div class="flex flex-wrap gap-2">
-                <label class="chip"><input type="radio" name="ls[cols_mobile]" value="2" class="sr-only" @checked($ls['cols_mobile'] === 2) data-ls-mcols>{{ __('عمودان') }}</label>
-                <label class="chip"><input type="radio" name="ls[cols_mobile]" value="1" class="sr-only" @checked($ls['cols_mobile'] === 1) data-ls-mcols>{{ __('عمود واحد بصور كبيرة') }}</label>
-            </div>
+            <legend class="label">{{ __('البطاقات في الصف على الجوال') }}</legend>
+            <div class="flex flex-wrap gap-2">@foreach ($S::LIST_COLS_MOBILE as $n)<label class="chip"><input type="radio" name="ls[cols_mobile]" value="{{ $n }}" class="sr-only" @checked($ls['cols_mobile'] === $n) data-ls-mcols>{{ [1 => __('بطاقة واحدة'), 2 => __('بطاقتان'), 3 => __('3 بطاقات')][$n] }}</label>@endforeach</div>
+        </fieldset>
+        <fieldset class="rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-ls-one @if ($ls['cols'] !== 1 && $ls['cols_mobile'] !== 1) hidden @endif>
+            <legend class="px-1 text-sm font-bold">{{ __('البطاقة الواحدة في الصف') }}</legend>
+            <div class="label">{{ __('أقصى عرض للبطاقة') }}</div>
+            <div class="flex flex-wrap gap-2">@foreach ($S::ONE_WIDTHS as $v => $l)<label class="chip"><input type="radio" name="ls[one_width]" value="{{ $v }}" class="sr-only" @checked($ls['one_width'] === $v) data-ls-onew>{{ __($l) }}@if ($px = $S::ONE_WIDTH_PX[$v]) <bdi class="text-[11px] text-slate-500 tabular-nums">{{ $px }}px</bdi>@endif</label>@endforeach</div>
+            <div class="label mt-3">{{ __('التخطيط') }}</div>
+            <div class="flex flex-wrap gap-2">@foreach ($S::ONE_LAYOUTS as $v => $l)<label class="chip"><input type="radio" name="ls[one_layout]" value="{{ $v }}" class="sr-only" @checked($ls['one_layout'] === $v) data-ls-onel>{{ __($l) }}</label>@endforeach</div>
+            <p class="mt-2 text-xs text-slate-500">{{ __('تتوسط البطاقة الصفحة بهذا العرض، ويسري على صفحة المنتجات والأقسام والبحث والمفضلة وأقسام الرئيسية.') }}</p>
         </fieldset>
         <fieldset class="border-t border-slate-200 pt-4 dark:border-slate-700">
             <legend class="text-sm font-bold">{{ __('الفلاتر') }}</legend>
@@ -110,7 +117,7 @@
             <select id="cd-sold-min" name="ls[card][sold_min]" class="input">@foreach ($S::CARD_SOLD_MIN as $n)<option value="{{ $n }}" @selected($cd['sold_min'] === $n)>{{ __(':n مرة فأكثر', ['n' => $n]) }}</option>@endforeach</select>
             <p class="mt-1 text-xs text-slate-500">{{ __('من فواتير المتجر والفروع بعد المرتجعات، ولا يظهر للمنتج الأقل مبيعًا.') }}</p>
         </div>
-        @foreach (['cart' => ['CARD_CART', 'زر السلة'], 'align' => ['CARD_ALIGN', 'المحاذاة'], 'radius' => ['CARD_RADIUS', 'الحواف'], 'shadow' => ['CARD_SHADOW', 'الظل'], 'ratio' => ['CARD_RATIOS', 'نسبة الصورة'], 'actions' => ['CARD_ACTIONS', 'زرا المفضلة والعرض السريع']] as $k => [$const, $label])
+        @foreach (['frame' => ['CARD_FRAMES', 'إطار البطاقة'], 'cart' => ['CARD_CART', 'زر السلة'], 'align' => ['CARD_ALIGN', 'المحاذاة'], 'radius' => ['CARD_RADIUS', 'الحواف'], 'shadow' => ['CARD_SHADOW', 'الظل'], 'ratio' => ['CARD_RATIOS', 'نسبة الصورة'], 'actions' => ['CARD_ACTIONS', 'زرا المفضلة والعرض السريع']] as $k => [$const, $label])
             <fieldset>
                 <legend class="label">{{ __($label) }}</legend>
                 <div class="flex flex-wrap gap-2">@foreach (constant($S.'::'.$const) as $v => $l)<label class="chip"><input type="radio" name="ls[card][{{ $k }}]" value="{{ $v }}" class="sr-only" @checked($cd[$k] === $v) data-cd-{{ $k }}>{{ __($l) }}</label>@endforeach</div>
@@ -195,16 +202,22 @@
             show('[data-pc-cart-below]', cart === 'below'); show('[data-pc-cart-image]', cart === 'image'); show('[data-pc-cart-icon]', cart === 'icon');
             box.querySelectorAll('[data-pc]').forEach((c) => {
                 c.style.borderRadius = {none: '0', md: '.5rem', lg: '1rem'}[val('radius')];
-                c.style.boxShadow = val('shadow') === 'always' ? '0 4px 12px rgb(0 0 0 / .12)' : '';
+                // الإطار (TAS-2935): بلا إطار = الصورة بحوافها والنص بلا خلفية، والظل الناعم بلا خط
+                const frame = val('frame') || 'line', media = c.querySelector('[data-pc-media]');
+                c.style.borderWidth = frame === 'line' ? '' : '0';
+                c.style.overflow = frame === 'none' ? 'visible' : '';
+                media.style.borderRadius = frame === 'none' ? c.style.borderRadius : ''; media.style.overflow = 'hidden';
+                c.style.boxShadow = frame === 'shadow' ? '0 6px 24px -8px rgb(15 23 42 / .25)' : frame === 'line' && val('shadow') === 'always' ? '0 4px 12px rgb(0 0 0 / .12)' : '';
                 if (!c.hasAttribute('data-pc-row')) c.querySelector('[data-pc-media]').style.aspectRatio = {square: '1 / 1', portrait: '3 / 4', landscape: '4 / 3'}[val('ratio')];
                 const body = c.querySelector('[data-pc-body]');
                 body.style.textAlign = center ? 'center' : ''; body.style.alignItems = center ? 'center' : '';
                 body.querySelectorAll('[data-pc-swatches]').forEach((s) => { s.style.justifyContent = center ? 'center' : ''; });
                 // الألوان والمسافة الداخلية (TAS-2923)؛ معاينة الوضع الحالي للوحة
                 const dark = document.documentElement.classList.contains('dark'), bg = col(dark ? 'bg_dark' : 'bg');
-                c.style.backgroundColor = bg || ''; c.style.color = (!dark && col('fg')) || '';
+                c.style.backgroundColor = frame === 'none' ? (bg || 'transparent') : (bg || ''); c.style.color = (!dark && col('fg')) || '';
                 c.style.borderColor = col('border') || '';
                 body.style.padding = {sm: '.5rem', md: '', lg: '1rem'}[val('pad')] || '';
+                if (frame === 'none') body.style.paddingInline = '0';
                 c.querySelector('[data-pc-img]').style.inset = val('fit') === 'cover' ? '0' : '';
             });
         };
@@ -233,7 +246,12 @@
             const cols = list ? (mobile ? 1 : 2) : mobile ? +val('[data-ls-mcols]') : +val('[data-ls-cols]') - (aside ? 1 : 0);
             const grid = pv.querySelector('[data-pv-grid]');
             grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-            grid.querySelectorAll('span').forEach((c) => { c.style.aspectRatio = list ? '4 / 1' : ''; });
+            // البطاقة الواحدة في الصف (TAS-2935): عرضها الأقصى في الوسط، والصورة بجانب النص تجعلها أعرض من طولها
+            const one = !list && cols === 1, mcols = +val('[data-ls-mcols]'), dcols = +val('[data-ls-cols]');
+            document.querySelector('[data-ls-one]').hidden = mcols !== 1 && dcols !== 1;
+            grid.style.maxWidth = one ? {sm: '45%', md: '65%', lg: '85%', full: ''}[val('[data-ls-onew]')] : '';
+            grid.style.marginInline = one ? 'auto' : '';
+            grid.querySelectorAll('span').forEach((c) => { c.style.aspectRatio = list ? '4 / 1' : one && val('[data-ls-onel]') === 'side' ? '5 / 2' : ''; });
             pv.querySelector('[data-pv-search]').hidden = !document.querySelector('[data-ls-search]').checked;
             pv.querySelector('[data-pv-toggle]').hidden = !document.querySelector('[data-ls-toggle]').checked;
             pv.querySelector('[data-pv-toolbar]').classList.toggle('border-y', !boxed);
