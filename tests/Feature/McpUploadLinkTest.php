@@ -11,6 +11,8 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use App\Mcp\Tools;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -150,6 +152,53 @@ class McpUploadLinkTest extends TestCase
         $this->assertSame(0, McpUpload::count());
         $this->assertEmpty(Storage::disk('local')->allFiles($dir));
         $this->get($link['url'])->assertNotFound();
+    }
+
+    protected function tearDown(): void
+    {
+        Tools::$resolve = null;
+        parent::tearDown();
+    }
+
+    private function pngBytes(int $r = 200): string
+    {
+        $im = imagecreatetruecolor(40, 20);
+        imagefill($im, 0, 0, imagecolorallocate($im, $r, 30, 30));
+        ob_start();
+        imagepng($im);
+
+        return (string) ob_get_clean();
+    }
+
+    public function test_chatgpt_passes_chat_attachments_straight_to_the_upload_tools(): void
+    {
+        // ChatGPT يملأ حقل file من الملف المرفق في المحادثة (openai/fileParams) برابط مؤقت قد يحوّل إلى التخزين
+        Tools::$resolve = fn (string $host) => ['files.oaiusercontent.com' => ['104.18.32.1'], 'cdn.oaiusercontent.com' => ['104.18.32.2'], 'evil.test' => ['10.0.0.7']][$host] ?? [];
+        Http::fake([
+            'https://files.oaiusercontent.com/file-logo*' => Http::response('', 302, ['Location' => 'https://cdn.oaiusercontent.com/blob/logo']),
+            'https://cdn.oaiusercontent.com/blob/logo' => Http::response($this->pngBytes(), 200, ['Content-Disposition' => 'attachment; filename="haa-logo.png"']),
+            'https://files.oaiusercontent.com/file-p*' => Http::response($this->pngBytes(120), 200),
+            'https://files.oaiusercontent.com/file-evil' => Http::response('', 302, ['Location' => 'https://evil.test/x']),
+        ]);
+        $token = $this->connect(self::ALL);
+        $tools = collect($this->withHeader('Authorization', 'Bearer '.$token)->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])->json('result.tools'))->keyBy('name');
+        $this->assertSame(['file'], $tools['upload_store_media']['_meta']['openai/fileParams']);
+        $this->assertSame(['files'], $tools['upload_product_images']['_meta']['openai/fileParams']);
+        $this->assertSame(['file'], $tools['upload_digital_product']['_meta']['openai/fileParams']);
+        $this->assertArrayNotHasKey('_meta', $tools['list_media']);
+
+        $this->ok($token, 'upload_store_media', ['kind' => 'logo', 'file' => ['download_url' => 'https://files.oaiusercontent.com/file-logo?sig=1', 'file_id' => 'file-logo']]);
+        $this->assertNotNull($this->owner->establishment->fresh()->logoUrl());
+
+        $product = Product::where('establishment_id', $this->owner->establishment_id)->whereNull('parent_id')->where('type', 'stock')->orderBy('id')->firstOrFail();
+        $r = $this->ok($token, 'upload_product_images', ['product' => $product->public_id, 'set_main' => true, 'files' => [
+            ['download_url' => 'https://files.oaiusercontent.com/file-p1', 'file_id' => 'file-p1'], ['download_url' => 'https://files.oaiusercontent.com/file-p2', 'file_id' => 'file-p2']]]);
+        $this->assertSame(2, $r['uploaded']);
+        $this->assertSame(['main', 'gallery'], array_column($r['results'], 'as'));
+
+        // تحويل إلى عنوان داخلي مرفوض
+        $this->assertTrue($this->tool($token, 'upload_store_media', ['kind' => 'logo', 'file' => ['download_url' => 'https://files.oaiusercontent.com/file-evil']])['error']);
+        Http::assertNotSent(fn ($req) => str_contains($req->url(), 'evil.test'));
     }
 
     public function test_scopes_and_establishment_isolation(): void

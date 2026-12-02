@@ -44,6 +44,15 @@ class Tools
     /** إعدادات المتجر التي يعدّلها المساعد (TAS-2905) */
     public const SETTINGS_KEYS = ['name', 'slug', 'tagline', 'notice', 'phone', 'pickup', 'delivery', 'delivery_fee', 'free_delivery_over', 'min_order', 'prep_minutes', 'require_login', 'is_active'];
 
+    /**
+     * ملفات المحادثة (TAS-2913): ChatGPT يمرّر الملف الذي أرفقه المستخدم إلى هذه الحقول كائنًا فيه download_url مؤقت
+     * (openai/fileParams في _meta الأداة)، فلا يحتاج التاجر إلى رابط ولا رفع آخر
+     */
+    /** تحليل اسم النطاق إلى عناوين (يُستبدل في الاختبارات) */
+    public static ?\Closure $resolve = null;
+
+    public const FILE_PARAMS = ['upload_store_media' => ['file'], 'upload_digital_product' => ['file'], 'upload_product_images' => ['files']];
+
     public const WRITE_SCOPES = ['store.design', 'products.write', 'products.order', 'store.manage', 'store.media', 'digital.write'];
 
     public const MAX_IMAGE_KB = 8192;
@@ -56,6 +65,7 @@ class Tools
     public static function definitions(): array
     {
         $store = ['type' => 'string', 'description' => 'معرّف المتجر (id من list_stores). يُترك إذا كان للمنشأة متجر واحد.'];
+        $chatFile = ['type' => 'object', 'description' => 'الملف الذي أرفقه المستخدم في المحادثة (يملؤه ChatGPT تلقائيًا)، وهو الطريق الأول', 'properties' => ['download_url' => ['type' => 'string'], 'file_id' => ['type' => 'string']], 'required' => ['download_url']];
         $id = fn ($d) => ['type' => 'string', 'description' => $d];
 
         return [
@@ -95,12 +105,12 @@ class Tools
                 ['store' => $store, 'name' => ['type' => 'string'], 'slug' => ['type' => 'string'], 'tagline' => ['type' => 'string'], 'notice' => ['type' => 'string'], 'phone' => ['type' => 'string'],
                     'pickup' => ['type' => 'boolean'], 'delivery' => ['type' => 'boolean'], 'delivery_fee' => ['type' => 'number', 'minimum' => 0], 'free_delivery_over' => ['type' => 'number', 'minimum' => 0],
                     'min_order' => ['type' => 'number', 'minimum' => 0], 'prep_minutes' => ['type' => 'integer', 'minimum' => 0], 'require_login' => ['type' => 'boolean'], 'is_active' => ['type' => 'boolean']], []],
-            'upload_store_media' => ['store.media', false, 'يرفع صورة (JPG أو PNG أو WebP حتى 8 ميغابايت) من upload (ملف رفعه المستخدم برابط create_upload_link، وهو الطريق لصور المحادثة) أو content_base64 أو رابط https عام: kind=logo شعار المنشأة، أو banner بنر جديد في المتجر، أو product_image الصورة الرئيسية لمنتج، أو product_gallery صورة إضافية له.',
-                ['kind' => ['type' => 'string', 'enum' => ['logo', 'banner', 'product_image', 'product_gallery']], 'upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'],
+            'upload_store_media' => ['store.media', false, 'يرفع صورة (JPG أو PNG أو WebP حتى 8 ميغابايت) من file (الصورة التي أرفقها المستخدم في المحادثة)، أو upload (من create_upload_link حين لا يمرّر المساعد ملفات المحادثة)، أو content_base64، أو رابط https عام: kind=logo شعار المنشأة، أو banner بنر جديد في المتجر، أو product_image الصورة الرئيسية لمنتج، أو product_gallery صورة إضافية له.',
+                ['kind' => ['type' => 'string', 'enum' => ['logo', 'banner', 'product_image', 'product_gallery']], 'file' => $chatFile, 'upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'],
                     'store' => $store, 'product' => $id('للصورة: معرّف المنتج'), 'title' => ['type' => 'string', 'description' => 'للبنر'], 'placement' => ['type' => 'string', 'enum' => array_keys(StoreBanner::PLACEMENTS)],
                     'link_product' => $id('للبنر: منتج يفتحه'), 'link_category' => $id('للبنر: تصنيف يفتحه')], ['kind']],
-            'upload_digital_product' => ['digital.write', false, 'محتوى منتج رقمي: ملف للتحميل (upload من create_upload_link، أو content_base64 أو رابط https، حتى 50 ميغابايت) لمنتج شكله file، أو رموز (codes: سطر لكل رمز) لمنتج شكله codes. اضبط الشكل أولًا بـ configure_digital_delivery.',
-                ['product' => $id('معرّف المنتج'), 'upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'], 'codes' => ['type' => 'string'], 'cost' => ['type' => 'number', 'minimum' => 0]], ['product']],
+            'upload_digital_product' => ['digital.write', false, 'محتوى منتج رقمي: ملف للتحميل (file المرفق في المحادثة، أو upload من create_upload_link، أو content_base64 أو رابط https، حتى 50 ميغابايت) لمنتج شكله file، أو رموز (codes: سطر لكل رمز) لمنتج شكله codes. اضبط الشكل أولًا بـ configure_digital_delivery.',
+                ['product' => $id('معرّف المنتج'), 'file' => $chatFile, 'upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'], 'codes' => ['type' => 'string'], 'cost' => ['type' => 'number', 'minimum' => 0]], ['product']],
             'configure_digital_delivery' => ['digital.write', false, 'يجعل المنتج رقميًا ويضبط تسليمه بعد الدفع: kind (codes رموز، file ملف، license ترخيص يُولَّد)، وعدد مرات التحميل ومدة الرابط بالأيام وتعليمات الاستخدام وقالب الترخيص وحد تنبيه الرموز.',
                 ['product' => $id('معرّف المنتج'), 'kind' => ['type' => 'string', 'enum' => array_keys(DigitalGoods::KINDS)], 'max_downloads' => ['type' => 'integer', 'minimum' => 1], 'link_days' => ['type' => 'integer', 'minimum' => 1],
                     'instructions' => ['type' => 'string'], 'pattern' => ['type' => 'string', 'description' => 'قالب الترخيص مثل XXXX-XXXX'], 'low_at' => ['type' => 'integer', 'minimum' => 0]], ['product', 'kind']],
@@ -109,9 +119,10 @@ class Tools
             'get_store_preview' => ['store.read', true, 'جاهزية المتجر قبل فتحه للعملاء: الرابط، والحالة، وقائمة تحقق (الشعار، والبنرات، والمنتجات المعروضة وصورها، وطرق الاستلام، والدفع) مع ما ينقص.', ['store' => $store], []],
             'list_media' => ['store.read', true, 'مكتبة الوسائط: الشعار، وبنرات المتجر، وصور المنتجات (الرئيسية والإضافية) مع روابطها، 50 منتجًا في الصفحة.',
                 ['store' => $store, 'page' => ['type' => 'integer', 'minimum' => 1], 'without_image' => ['type' => 'boolean', 'description' => 'المنتجات التي بلا صورة فقط']], []],
-            'upload_product_images' => ['store.media', false, 'يرفع عدة صور لمنتج دفعة واحدة (حتى 10، JPG أو PNG أو WebP حتى 8 ميغابايت لكل صورة، كل صورة upload+upload_file من create_upload_link أو content_base64 أو url): الأولى رئيسية إن لم تكن له صورة أو set_main=true، والباقي في صوره الإضافية.',
+            'upload_product_images' => ['store.media', false, 'يرفع عدة صور لمنتج دفعة واحدة (حتى 10، JPG أو PNG أو WebP حتى 8 ميغابايت لكل صورة، الصور المرفقة في المحادثة في files، أو images بكل صورة upload+upload_file من create_upload_link أو content_base64 أو url): الأولى رئيسية إن لم تكن له صورة أو set_main=true، والباقي في صوره الإضافية.',
                 ['product' => $id('معرّف المنتج'), 'images' => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'object', 'properties' => ['upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string']]]],
-                    'set_main' => ['type' => 'boolean']], ['product', 'images']],
+                    'files' => ['type' => 'array', 'maxItems' => 10, 'items' => $chatFile, 'description' => 'الصور التي أرفقها المستخدم في المحادثة (يملؤها ChatGPT تلقائيًا)'],
+                    'set_main' => ['type' => 'boolean']], ['product']],
             'delete_media' => ['store.media', false, 'يحذف وسيطًا (يمكن التراجع عنه بـ undo_change): kind=banner (banner)، أو product_image (الصورة الرئيسية لـ product)، أو product_gallery (file من صور product الإضافية)، أو logo.',
                 ['kind' => ['type' => 'string', 'enum' => ['banner', 'product_image', 'product_gallery', 'logo']], 'store' => $store, 'banner' => $id('رقم البنر من list_media'), 'product' => $id('معرّف المنتج'), 'file' => ['type' => 'string', 'description' => 'اسم الصورة الإضافية من list_media']], ['kind']],
             'get_payment_settings' => ['store.read', true, 'طرق الدفع في المتجر: الدفع عند الاستلام، والبطاقات (مدى وفيزا وماستركارد وApple Pay)، وتابي، وتمارا. لكل طريقة: التفعيل، والحساب (المنصة أو حساب المتجر)، وجاهزيتها، وما ينقصها. بلا أي مفاتيح سرية.', ['store' => $store], []],
@@ -121,7 +132,7 @@ class Tools
                 ['store' => ['type' => 'string', 'description' => 'معرّف المتجر (اختياري: كل المتاجر)'], 'status' => ['type' => 'string', 'enum' => array_keys(OnlineOrder::STATUSES)], 'search' => ['type' => 'string'], 'page' => ['type' => 'integer', 'minimum' => 1]], []],
             'get_online_order' => ['orders.read', true, 'تفاصيل طلب إلكتروني: العميل، والاستلام أو التوصيل وعنوانه، والأصناف، والمبالغ، والدفع، والحالة وتواريخها، والفاتورة.', ['order' => $id('رقم الطلب (number) من list_online_orders')], ['order']],
             // TAS-2913: ملفات المحادثة لا تصل إلى الأدوات، فالمستخدم يرفعها برابط مؤقت ثم تُستعمل بـ upload
-            'create_upload_link' => [['store.media', 'digital.write'], false, 'ينشئ رابط رفع مؤقتًا (ساعة) أرسله للمستخدم ليرفع منه الصور أو الملفات من جهازه، لأن الملفات المرفقة في المحادثة لا تصل إلى أدوات الرفع. بعد أن يرفعها تحقق بـ get_upload_status، ثم مرّر upload (وupload_file) إلى upload_store_media أو upload_product_images أو upload_digital_product. الملفات تبقى صالحة يومًا.',
+            'create_upload_link' => [['store.media', 'digital.write'], false, 'بديل حين لا تصل ملفات المحادثة إلى أدوات الرفع (مثل Claude): ينشئ رابط رفع مؤقتًا (ساعة) أرسله للمستخدم ليرفع منه الصور أو الملفات من جهازه. بعد أن يرفعها تحقق بـ get_upload_status، ثم مرّر upload (وupload_file) إلى upload_store_media أو upload_product_images أو upload_digital_product. الملفات تبقى صالحة يومًا.',
                 ['purpose' => ['type' => 'string', 'enum' => array_keys(McpUpload::PURPOSES), 'description' => 'logo شعار، banner بنرات، product_images صور منتجات (JPG أو PNG أو WebP حتى 8 ميغابايت)، digital_files ملفات رقمية (PDF وWord وPowerPoint وExcel وZIP… حتى 50 ميغابايت)'],
                     'note' => ['type' => 'string', 'description' => 'ما يرفعه المستخدم، يظهر في الصفحة (مثل: الشعار بخلفية شفافة)'], 'max_files' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 10]], ['purpose']],
             'get_upload_status' => [['store.media', 'digital.write'], true, 'حالة رابط رفع: waiting (لم يرفع بعد)، أو received مع قائمة الملفات (الرقم والاسم والحجم والنوع)، أو expired.', ['upload' => ['type' => 'string']], ['upload']],
@@ -143,7 +154,7 @@ class Tools
             'name' => $name, 'description' => $d[2],
             'inputSchema' => ['type' => 'object', 'properties' => (object) $d[3], 'required' => $d[4], 'additionalProperties' => $name === 'update_store_design' || $name === 'save_page'],
             'annotations' => ['readOnlyHint' => $d[1], 'destructiveHint' => false, 'openWorldHint' => false],
-        ], $this->available(), array_keys($this->available())));
+        ] + (isset(self::FILE_PARAMS[$name]) ? ['_meta' => ['openai/fileParams' => self::FILE_PARAMS[$name]]] : []), $this->available(), array_keys($this->available())));
     }
 
     /** ينفذ أداة ويعيد [النتيجة، خطأ؟] — أخطاء المدخلات والقواعد تعود رسالة للمساعد لا استثناء */
@@ -620,6 +631,45 @@ class Tools
     }
 
     /**
+     * تحميل من رابط https عام: بلا مستخدم وكلمة مرور، وبلا عناوين داخلية أو محجوزة، والاتصال مثبت على العنوان المفحوص حتى لا يتغير
+     * بين الفحص والتحميل، وحتى 3 تحويلات يُفحص كل منها (روابط ملفات ChatGPT المؤقتة قد تحوّل إلى التخزين). يعيد [المحتوى، اسم الملف].
+     */
+    private function fetchHttps(string $url, int $maxKb, int $hops = 3): array
+    {
+        $parts = parse_url($url);
+        if (($parts['scheme'] ?? '') !== 'https' || empty($parts['host']) || isset($parts['user'])) {
+            throw new RuntimeException(__('الرابط يجب أن يبدأ بـ https://'));
+        }
+        $ips = (self::$resolve ? (self::$resolve)($parts['host']) : gethostbynamel($parts['host'])) ?: [];
+        $ip = $ips[0] ?? null;
+        if (! $ip || collect($ips)->contains(fn ($i) => ! filter_var($i, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE))) {
+            throw new RuntimeException(__('لا يمكن التحميل من هذا الرابط.'));
+        }
+        $port = $parts['port'] ?? 443;
+        try {
+            $res = Http::timeout(60)->withOptions(['allow_redirects' => false, 'curl' => [CURLOPT_RESOLVE => [$parts['host'].':'.$port.':'.$ip]]])->get($url);
+        } catch (Throwable) {
+            throw new RuntimeException(__('تعذّر تحميل الملف من الرابط.'));
+        }
+        if ($res->redirect() && $res->header('Location')) {
+            $hops > 0 || throw new RuntimeException(__('تعذّر تحميل الملف من الرابط (:code).', ['code' => $res->status()]));
+            $next = (string) $res->header('Location');
+            if (str_starts_with($next, '/')) {
+                $next = 'https://'.$parts['host'].($port !== 443 ? ':'.$port : '').$next;
+            }
+
+            return $this->fetchHttps($next, $maxKb, $hops - 1);
+        }
+        if (! $res->successful()) {
+            throw new RuntimeException(__('تعذّر تحميل الملف من الرابط (:code).', ['code' => $res->status()]));
+        }
+        preg_match('~filename\*?=(?:UTF-8\'\')?"?([^";]+)~i', (string) $res->header('Content-Disposition'), $m);
+        $name = isset($m[1]) ? basename(rawurldecode($m[1])) : basename((string) ($parts['path'] ?? ''));
+
+        return [$res->body(), $name];
+    }
+
+    /**
      * الملف الوارد من المساعد: content_base64، أو رابط https عام (بلا عناوين داخلية ولا تحويل، والاتصال مثبت على العنوان
      * الذي فُحص حتى لا يتغير بين الفحص والتحميل). يعيد ملفًا مؤقتًا بالامتداد المسموح والحجم المسموح.
      */
@@ -638,30 +688,14 @@ class Tools
             }
             $bytes = base64_decode($b64, true);
             $bytes === false && throw new RuntimeException(__('content_base64 غير صالح.'));
+        } elseif (is_array($a['file'] ?? null) && filled($a['file']['download_url'] ?? null)) {
+            [$bytes, $fetched] = $this->fetchHttps((string) $a['file']['download_url'], $maxKb);
+            $name = $name ?: basename(str_replace('\\', '/', (string) ($a['file']['name'] ?? $a['file']['file_name'] ?? ''))) ?: $fetched;
         } elseif (filled($a['url'] ?? null)) {
-            $url = (string) $a['url'];
-            $parts = parse_url($url);
-            if (($parts['scheme'] ?? '') !== 'https' || empty($parts['host']) || isset($parts['user'])) {
-                throw new RuntimeException(__('الرابط يجب أن يبدأ بـ https://'));
-            }
-            $ips = gethostbynamel($parts['host']) ?: [];
-            $ip = $ips[0] ?? null;
-            if (! $ip || collect($ips)->contains(fn ($i) => ! filter_var($i, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE))) {
-                throw new RuntimeException(__('لا يمكن التحميل من هذا الرابط.'));
-            }
-            $port = $parts['port'] ?? 443;
-            try {
-                $res = Http::timeout(30)->withOptions(['allow_redirects' => false, 'curl' => [CURLOPT_RESOLVE => [$parts['host'].':'.$port.':'.$ip]]])->get($url);
-            } catch (Throwable) {
-                throw new RuntimeException(__('تعذّر تحميل الملف من الرابط.'));
-            }
-            if (! $res->successful()) {
-                throw new RuntimeException(__('تعذّر تحميل الملف من الرابط (:code).', ['code' => $res->status()]));
-            }
-            $bytes = $res->body();
-            $name = $name ?: basename((string) ($parts['path'] ?? ''));
+            [$bytes, $fetched] = $this->fetchHttps((string) $a['url'], $maxKb);
+            $name = $name ?: $fetched;
         } else {
-            throw new RuntimeException(__('أرسل الملف في upload (من create_upload_link) أو content_base64 أو رابطه في url.'));
+            throw new RuntimeException(__('أرسل الملف المرفق في المحادثة في file، أو upload (من create_upload_link)، أو content_base64، أو رابطه في url.'));
         }
         if (strlen($bytes) > $maxKb * 1024) {
             throw new RuntimeException(__('الملف أكبر من المسموح (:n ميغابايت).', ['n' => round($maxKb / 1024)]));
@@ -777,15 +811,15 @@ class Tools
     private function uploadProductImages(array $a): array
     {
         $p = $this->product($a['product'] ?? null);
-        $images = array_values(array_filter((array) ($a['images'] ?? []), 'is_array'));
+        $images = array_values(array_filter([...array_map(fn ($f) => ['file' => $f], (array) ($a['files'] ?? [])), ...(array) ($a['images'] ?? [])], 'is_array'));
         if (! $images || count($images) > 10) {
-            throw new RuntimeException(__('أرسل من صورة إلى 10 صور في images.'));
+            throw new RuntimeException(__('أرسل من صورة إلى 10 صور في files أو images.'));
         }
         $main = ! empty($a['set_main']) || ! $p->image_path;
         $results = [];
         foreach ($images as $i => $img) {
             $kind = $i === 0 && $main ? 'product_image' : 'product_gallery';
-            [$r, $error] = rescue(fn () => [$this->uploadStoreMedia(['kind' => $kind, 'product' => $p->public_id] + array_intersect_key($img, array_flip(['upload', 'upload_file', 'content_base64', 'url', 'filename']))), null],
+            [$r, $error] = rescue(fn () => [$this->uploadStoreMedia(['kind' => $kind, 'product' => $p->public_id] + array_intersect_key($img, array_flip(['file', 'upload', 'upload_file', 'content_base64', 'url', 'filename']))), null],
                 fn (Throwable $e) => [null, $e instanceof RuntimeException ? $e->getMessage() : __('تعذّر رفع الصورة.')], false);
             $results[] = ['index' => $i, 'as' => $kind === 'product_image' ? 'main' : 'gallery'] + ($error ? ['error' => $error] : ['change_id' => $r['change_id'], 'status' => $r['status'], 'image_url' => $r['image_url']]);
             $p->refresh();

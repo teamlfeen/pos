@@ -10915,6 +10915,7 @@
     "أرسل الرابط للمستخدم ليفتحه ويرفع الملفات، ثم استدعِ get_upload_status، ثم مرّر upload=:ref إلى أداة الرفع.": "Send the link to the user to open and upload the files, then call get_upload_status, then pass upload=:ref to the upload tool.",
     "معرّف الرفع غير موجود. أنشئ رابطًا بـ create_upload_link.": "Upload ID not found. Create a link with create_upload_link.",
     "انتهت صلاحية ملفات هذا الرفع. أنشئ رابطًا جديدًا بـ create_upload_link.": "The files in this upload have expired. Create a new link with create_upload_link.",
-    "أرسل الملف في upload (من create_upload_link) أو content_base64 أو رابطه في url.": "Send the file as upload (from create_upload_link), content_base64 or a link in url.",
-    "طلب المساعد هذه الملفات من أجل «:purpose». ارفعها هنا ثم ارجع إلى المحادثة.": "The assistant asked for these files for “:purpose”. Upload them here, then go back to the chat."
+    "طلب المساعد هذه الملفات من أجل «:purpose». ارفعها هنا ثم ارجع إلى المحادثة.": "The assistant asked for these files for “:purpose”. Upload them here, then go back to the chat.",
+    "أرسل من صورة إلى 10 صور في files أو images.": "Send 1 to 10 images in files or images.",
+    "أرسل الملف المرفق في المحادثة في file، أو upload (من create_upload_link)، أو content_base64، أو رابطه في url.": "Send the file attached in the chat as file, or upload (from create_upload_link), content_base64 or a link in url."
 }
