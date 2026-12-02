@@ -5,11 +5,12 @@
         @foreach ($params as $k => $v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endforeach
         <input type="hidden" name="response_type" value="code">
         <fieldset class="space-y-2">
-            <legend class="label">{{ __('الصلاحيات') }}</legend>
-            @foreach (\App\Mcp\Scopes::ALL as $key => [$label, $hint])
-                <label class="fd-check"><input type="checkbox" name="scopes[]" value="{{ $key }}" @checked(in_array($key, old('scopes', $requested), true))><span><span class="block font-medium">{{ __($label) }}</span><span class="text-xs text-slate-500">{{ __($hint) }}</span></span></label>
+            <legend class="label">{{ __('ماذا يستطيع المساعد أن يفعل؟') }}</legend>
+            @foreach (\App\Mcp\Access::TEMPLATES as $key => [$label, $hint])
+                <label class="fd-check"><input type="radio" name="template" value="{{ $key }}" @checked(old('template', 'read_only') === $key)><span><span class="block font-medium">{{ __($label) }}</span><span class="text-xs text-slate-500">{{ __($hint) }}</span></span></label>
             @endforeach
-            @error('scopes')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
+            @error('template')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
+            <p class="text-xs text-slate-500">{{ __('بيانات العملاء والرقم الموحد والآيبان والهويات مقفلة، ولا تُفتح إلا من الإعدادات ← المساعدات الذكية. وتستطيع ضبط كل قسم وحده هناك.') }}</p>
         </fieldset>
         <label class="fd-check"><input type="hidden" name="needs_approval" value="0"><input type="checkbox" name="needs_approval" value="1" @checked(old('needs_approval', true))><span><span class="block font-medium">{{ __('أراجع التعديلات قبل نشرها') }}</span><span class="text-xs text-slate-500">{{ __('تُحفظ تعديلات المساعد بانتظار موافقتك مع رابط معاينة، ولا يراها العملاء قبل اعتمادها.') }}</span></span></label>
         <p class="text-xs text-slate-500">{{ __('كل تعديل يُسجَّل في سجل التغييرات ويمكن التراجع عنه. لا يصل المساعد إلى المبيعات والعملاء والحسابات إلا بالصلاحيات التي تختارها هنا.') }}</p>

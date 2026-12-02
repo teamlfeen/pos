@@ -92,7 +92,9 @@ class McpStoreManagementToolsTest extends TestCase
         foreach (['get_store_settings', 'get_store_preview', 'list_media', 'upload_product_images', 'delete_media', 'get_payment_settings', 'update_payment_settings', 'list_online_orders', 'get_online_order'] as $t) {
             $this->assertContains($t, $names, $t);
         }
-        $this->assertCount(count(\App\Mcp\Tools::definitions()), $names);
+        // الصلاحيات القديمة كلها تصل إلى كل أداة قديمة (أدوات الأقسام الجديدة في TAS-2967 تحتاج ربطًا بالأقسام)
+        $legacy = array_filter(\App\Mcp\Tools::definitions(), fn ($d) => $d[0] === null || array_intersect((array) $d[0], self::ALL));
+        $this->assertCount(count($legacy), $names);
 
         $noOrders = $this->connect(['store.read', 'store.manage']);
         $this->assertTrue($this->tool($noOrders, 'list_online_orders')['error']);

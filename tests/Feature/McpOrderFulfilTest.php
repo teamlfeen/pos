@@ -246,7 +246,7 @@ class McpOrderFulfilTest extends TestCase
         $this->assertStringContainsString('تنفيذ الطلبات بلا بيانات العملاء', $log->summary);
         $this->assertStringContainsString('طلبات المتجر', $log->summary);
         $this->actingAs($this->owner)->post(route('ai-assistants.changes', $log), ['action' => 'undo'])->assertSessionHas('error');
-        $this->actingAs($this->owner)->get(route('ai-assistants.index'))->assertOk()->assertSee('صلاحيات الربط');
+        $this->actingAs($this->owner)->get(route('ai-assistants.index', ['tab' => 'history']))->assertOk()->assertSee('صلاحيات الربط');
 
         // حفظ بلا تغيير لا يكرر السجل، والإلغاء يُسجَّل
         $this->actingAs($this->owner)->put(route('ai-assistants.update', $grant), ['scopes' => ['orders.fulfil'], 'needs_approval' => 0]);

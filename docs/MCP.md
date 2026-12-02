@@ -24,7 +24,9 @@
 - رمز الدخول ساعة، ورمز التجديد 60 يومًا، ويُحفظ بصمته فقط (`mcp_tokens.token_hash`). الرمز مرة واحدة ويعيش 10 دقائق (Cache).
 - ربط واحد لكل (عميل، مستخدم): الموافقة الجديدة تحدّث صلاحياته. يتوقف الربط إن فقد المستخدم صلاحية الإعدادات أو انتقل لمنشأة أخرى.
 
-## الصلاحيات (`App\Mcp\Scopes`)
+## الصلاحيات القديمة (`App\Mcp\Scopes`)
+
+تبقى للروابط القديمة ولـ OAuth (`scope`)، والجديد بالأقسام (القسم التالي).
 
 | الصلاحية | ما تتيحه |
 |---|---|
@@ -84,6 +86,42 @@
 - الهدايا والورد (TAS-2934، إضافة `gifting`): `get_gifting_settings` (store.read: windows وlead_hours وdays_ahead وclosed_days وcapacity وrequired وcards وanonymous وphoto وoccasions بالقسم `category` بمعرّفه العام، مع قائمة الأقسام)، و`update_gifting_settings` (store.manage: يُدمج المرسل، وoccasions قائمة كاملة، ونافذة واحدة وقالب واحد على الأقل، وdry_run؛ هدفه `gifting_settings` = `establishments.settings.gifting` بتراجع)، و`list_gift_deliveries` (orders.read: طلبات يوم `date` بنوافذها والمستلم والمرسل أو «مجهول» والقالب والمناسبة ورابط طباعة البطاقة). موعد الطلب في `online_orders.deliver_on` و`deliver_window`، وخيارات الباقة المصورة مجموعات إضافات (`modifier_options.image`).
 - الفحص والمخزون والطلبات (TAS-2931 ب): `save_vehicle` يقبل `inspection` يُدمج {on, date, by, note, items {بند: {s: ok|note|fault, n} أو null}, body {جزء: {s: original|scratch|dent|respray|paint|replaced, n, p: ملف صورة من صور السيارة} أو null}}، و`get_vehicle` يعيد `inspection` بنسبته (`score`) و`inspection_keys` (البنود والأجزاء). `get_vehicle_stock` (products.read): السيارات برقم الهيكل وحالتها وفرعها، وجدول التوفر لكل متغير في كل فرع. `list_vehicle_leads` و`update_vehicle_lead` (صلاحية orders.read لأن فيها اسم العميل وجواله): الحالة وملاحظة الموظف وموعد التجربة، ويُسجل كل تحديث في سجل المساعد للاطلاع (`vehicle_lead`، لا يُتراجع عنه).
 - ورقة السعر (TAS-2942): `get_vehicle_price_sheet` (products.read) يعيد رابط ورقة A4 للسيارة (variant وlang وoff اختيارية) مع السعر قبل الضريبة وبعدها وحالتها على الورقة (reserved|sold) ورابط المتجر.
+
+## الأقسام والأقفال (TAS-2967، `App\Mcp\Access`)
+
+الصلاحيات الجديدة بالأقسام لا بالقوائم الدقيقة. لكل ربط في `mcp_grants`:
+- `access` ‏{قسم: وضع}: `off` مخفي (أدواته لا تظهر في `tools/list`)، و`read` قراءة فقط، و`write` قراءة وتعديل، و`approve` تعديل يحفظ `pending` حتى يعتمده المالك (لكل قسم وحده: `McpGrant::needsApproval($tool)`).
+- `unlocks`: الأقفال التي فتحها المالك صراحة (المالك وحده يفتحها من الصفحة). `template`: اسم القالب إن طابقته الأوضاع. `paused_at`: إيقاف هذا الربط مؤقتًا.
+- `access = null` = ربط قديم يبقى على `scopes` بالضبط (لا تتوسع صلاحياته)، وتعرضه الصفحة بأقرب أوضاع (`Access::fromScopes`) حتى يحفظه المالك. و`setAccess()` يكتب `scopes` مرادفة (`Access::toScopes`) لأن `allows()` ما زالت تستخدمها داخل الأدوات.
+
+| القسم | ما يشمله | الأدوات الجديدة |
+|---|---|---|
+| `dashboard` | ملخص المبيعات والتقارير | `list_reports`، `run_report` (أي تقرير من `ReportController::REPORTS` بصلاحيات من ربط، حتى 500 صف) |
+| `catalog` | المنتجات والتصنيفات والأسعار ونماذج الطلب والرقمي والسيارات | `update_prices` (أسعار محددة، أو نسبة لتصنيف وفروعه مع تقريب؛ هدف `prices`) |
+| `inventory` | الأرصدة والنواقص | `get_stock` (الكمية والمتاح بعد الحجز وحد إعادة الطلب)، `set_reorder_levels` (هدف `reorder_levels`). الكميات لا تُعدَّل من المساعد |
+| `menu` | منيو الفروع وتصميمه | الأدوات القائمة (`get/update_branch_menu`، `get/update_menu_design`) |
+| `store` | المتجر الإلكتروني كاملًا | `list_shipping_zones`، `save_shipping_zone` (هدف `zone`، وremove للحذف) |
+| `promotions` | العروض وأكواد الخصم | `list_promotions`، `save_promotion` (هدف `promotion`؛ الكود فريد لكل منشأة) |
+| `orders` | الطلبات وتنفيذها | الأدوات القائمة |
+| `customers` | العملاء والولاء | `list_customers`، `get_customer` (رمز العميل ونقاطه ومشترياته؛ الاسم والجوال مع قفل `customers` مفتوحًا فقط، والبحث بالرمز وحده ما دام مقفلًا)، `get/update_loyalty_settings` |
+| `branches` | الفروع والصناديق ونقطة البيع | `list_branches`، `update_branch` (لا عنوان للفرع السحابي)، `update_register`، `get/update_pos_settings` (سياسات البيع، والمخزون السالب، ونصوص الفاتورة) |
+| `staff` | الموظفون والأدوار | `list_staff` (بلا هوية ولا راتب ولا آيبان)، `list_roles`، `save_role` (لا يعدّل أدوار النظام ولا يمنح `settings` ولا `RESTRICTED`) |
+| `settings` | بيانات المنشأة | `get/update_business_settings` |
+
+التعديلات على إعدادات المنشأة هدفها `establishment` بلقطة مسارات (`settings.loyalty.earn_rate` أو عمود مثل `name`)، فالتراجع يعيد المسارات المعدّلة وحدها. وكل أداة تعديل تقبل `dry_run` و`summary`.
+
+**القوالب** (`Access::TEMPLATES`، تُختار في صفحة الموافقة وفي الإعدادات): قراءة فقط، ومصمم، ومدير متجر، ومحاسب، وكل الأقسام. و«أراجع التعديلات» في صفحة الموافقة يجعل كل قسم `write` في القالب `approve`.
+
+**الأقفال** (`Access::LOCKS`): `customers` (بيانات العملاء)، و`customer_files` (مرفقاتهم)، و`business_ids` (الرقم الموحد والسجل والرقم الضريبي)، و`bank` (الآيبان وحساب التسوية)، و`identity` (الهويات)، و`secrets` (كلمات المرور ومفاتيح الربط، مقفل دائمًا: `Access::FIXED`). كل قفل قائمة مفاتيح:
+- في الردود: `Access::mask` يستبدل قيمة أي مفتاح مقفل بـ `[محجوب]` على كل المستويات، بعد كل أداة (`Tools::call`).
+- في المدخلات: أداة تعديل تحمل مفتاحًا مقفلًا تُرفض كلها (`locked`) قبل التنفيذ.
+- أدوات بياناتها كلها شخصية (`Access::TOOL_LOCKS`: طلبات السيارات وجدول توصيل الهدايا) تختفي حتى يُفتح قفلها، وتقارير العملاء كذلك.
+
+**الإيقاف**: «إيقاف كل المساعدات فورًا» (`establishments.settings.mcp.paused`) أو إيقاف ربط واحد (`paused_at`): كل أداة تعيد خطأ `paused` والروابط باقية.
+
+**سجل النشاط** (`mcp_calls`، `App\Models\McpCall`): كل استدعاء بأداته وقسمه ونوعه (قراءة/تعديل) ونتيجته (`ok`، `error`، `denied`، `locked`، `paused`) ومدته ومدخلاته بعد الحجب والاختصار (4KB). يُحذف بعد 180 يومًا (`model:prune`). أخطاء قاعدة البيانات لا تصل إلى المساعد. والصفحة فيها تبويب «سجل النشاط» بفلاتر المساعد والقسم والنتيجة.
+
+**التنبيهات** (`Alerts`): `mcp_pending` (تعديلات بانتظار الموافقة)، و`mcp_refused` (محاولات على ما أقفله المالك خلال 24 ساعة)، و`mcp_writes` (تعديلات اليوم).
 
 ## سجل التعديلات والموافقة (`App\Mcp\Changes`)
 

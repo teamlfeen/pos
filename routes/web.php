@@ -1202,6 +1202,8 @@ Route::middleware('auth')->group(function () {
             Route::put('/ai-assistants/{grant}', 'update')->name('ai-assistants.update');
             Route::delete('/ai-assistants/{grant}', 'destroy')->name('ai-assistants.destroy');
             Route::post('/ai-assistants/changes/{change}', 'decide')->name('ai-assistants.changes');
+            Route::post('/ai-assistants/pause', 'pauseAll')->name('ai-assistants.pause');
+            Route::post('/ai-assistants/{grant}/pause', 'pause')->name('ai-assistants.pause-one');
         });
         Route::put('/establishment/domain', [DomainController::class, 'save'])->name('manage.domain');
         Route::post('/establishment/domain/{domain}/verify', [DomainController::class, 'verify'])->name('manage.domain.verify');

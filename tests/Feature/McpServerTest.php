@@ -45,7 +45,7 @@ class McpServerTest extends TestCase
         $verifier = str_repeat('v', 50);
         $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
         $params = ['response_type' => 'code', 'client_id' => $client, 'redirect_uri' => self::REDIRECT, 'code_challenge' => $challenge, 'code_challenge_method' => 'S256', 'state' => 'xyz', 'scope' => implode(' ', $scopes)];
-        $this->actingAs($this->owner)->get('/oauth/authorize?'.http_build_query($params))->assertOk()->assertSee('Claude')->assertSee('تصميم المتجر');
+        $this->actingAs($this->owner)->get('/oauth/authorize?'.http_build_query($params))->assertOk()->assertSee('Claude')->assertSee('مدير متجر')->assertSee('بيانات العملاء والرقم الموحد');
         $location = $this->post('/oauth/authorize', $params + ['decision' => 'approve', 'scopes' => $scopes, 'needs_approval' => $approval ? 1 : 0])->assertRedirect()->headers->get('Location');
         $this->assertStringStartsWith(self::REDIRECT.'?', $location);
         parse_str(parse_url($location, PHP_URL_QUERY), $q);
@@ -216,7 +216,8 @@ class McpServerTest extends TestCase
         $this->tool($token, 'undo_change', ['change' => $newProduct->public_id]);
         $this->assertNull(Product::withTemplates()->find($product->id));
 
-        $this->actingAs($this->owner)->get(route('ai-assistants.index'))->assertOk()->assertSee('Claude')->assertSee(url('/mcp'))->assertSee('قصتنا');
+        $this->actingAs($this->owner)->get(route('ai-assistants.index'))->assertOk()->assertSee('Claude')->assertSee(url('/mcp'));
+        $this->get(route('ai-assistants.index', ['tab' => 'history']))->assertOk()->assertSee('قصتنا');
     }
 
     public function test_changes_wait_for_the_merchant_when_approval_is_required(): void

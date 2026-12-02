@@ -9,6 +9,7 @@ use App\Models\Category;
 use App\Models\DigitalDelivery;
 use App\Models\Invoice;
 use App\Models\Location;
+use App\Models\McpCall;
 use App\Models\McpChange;
 use App\Models\McpGrant;
 use App\Models\McpUpload;
@@ -56,6 +57,8 @@ use Throwable;
  */
 class Tools
 {
+    use BusinessTools;
+
     /** مفاتيح التصميم التي يعدّلها المساعد (بلا الصور والبنرات والنوافذ: تُرفع من لوحة التحكم) */
     public const DESIGN_KEYS = ['sections', 'announcements', 'announce_mode', 'announce_shape', 'announce_close', 'hero', 'strip', 'toplinks',
         'catrow', 'listing', 'buybar', 'pdp', 'icons', 'bottomnav', 'footer', 'checkout', 'intro', 'perks', 'header', 'style'];
@@ -234,16 +237,35 @@ class Tools
                 ['kind' => ['type' => 'string', 'enum' => array_keys(VehicleLead::KINDS)], 'status' => ['type' => 'string', 'enum' => ['open', 'all', ...array_keys(VehicleLead::STATUSES)]], 'page' => ['type' => 'integer', 'minimum' => 1]], []],
             'update_vehicle_lead' => ['orders.read', false, 'يحدّث طلب سيارة: status، وstaff_note ملاحظة الموظف (null يمسح)، وpreferred_on موعد تجربة القيادة YYYY-MM-DD.',
                 ['lead' => $id('معرّف الطلب من list_vehicle_leads'), 'status' => ['type' => 'string', 'enum' => array_keys(VehicleLead::STATUSES)], 'staff_note' => ['type' => ['string', 'null']], 'preferred_on' => ['type' => ['string', 'null']]], ['lead']],
+            ...self::businessDefinitions(),
             'undo_change' => [null, false, 'يتراجع عن تعديل منشور أجراه المساعد (من list_changes).', ['change' => $id('معرّف التعديل')], ['change']],
         ];
     }
 
-    /** الأدوات المتاحة للربط بصلاحياته (list_changes دائمًا، وundo_change لمن له صلاحية كتابة) */
+    /**
+     * الأدوات المتاحة للربط (list_changes دائمًا، وundo_change لمن يعدّل). الربط القديم بصلاحياته الدقيقة،
+     * والجديد (TAS-2967) بوضع قسم الأداة: القراءة لأي وضع غير مخفي، والتعديل لـ write أو approve، والأداة المقفلة تختفي حتى يُفتح قفلها.
+     */
     public function available(): array
     {
-        $writer = (bool) array_intersect($this->grant->scopes ?? [], self::WRITE_SCOPES);
+        if ($this->grant->access === null) {
+            $writer = (bool) array_intersect($this->grant->scopes ?? [], self::WRITE_SCOPES);
 
-        return array_filter(self::definitions(), fn ($d, $name) => $d[0] ? collect((array) $d[0])->contains(fn ($scope) => $this->grant->allows($scope)) : ($name === 'list_changes' || $writer), ARRAY_FILTER_USE_BOTH);
+            return array_filter(self::definitions(), fn ($d, $name) => $d[0] ? collect((array) $d[0])->contains(fn ($scope) => $this->grant->allows($scope)) : ($name === 'list_changes' || $writer), ARRAY_FILTER_USE_BOTH);
+        }
+        $writer = collect($this->grant->modes())->contains(fn ($m) => Access::satisfies($m, 'write'));
+
+        return array_filter(self::definitions(), function ($d, $name) use ($writer) {
+            if (! $d[0]) {
+                return $name === 'list_changes' || $writer;
+            }
+            if (isset(Access::TOOL_LOCKS[$name]) && ! $this->grant->unlocked(Access::TOOL_LOCKS[$name])) {
+                return false;
+            }
+            $level = $d[1] ? 'read' : 'write';
+
+            return collect(Access::sectionsOf($name, $d[0]))->contains(fn ($section) => Access::satisfies($this->grant->mode($section), $level));
+        }, ARRAY_FILTER_USE_BOTH);
     }
 
     public function listing(): array
@@ -255,20 +277,51 @@ class Tools
         ] + (isset(self::FILE_PARAMS[$name]) ? ['_meta' => ['openai/fileParams' => self::FILE_PARAMS[$name]]] : []), $this->available(), array_keys($this->available())));
     }
 
-    /** ينفذ أداة ويعيد [النتيجة، خطأ؟] — أخطاء المدخلات والقواعد تعود رسالة للمساعد لا استثناء */
+    /**
+     * ينفذ أداة ويعيد [النتيجة، خطأ؟] — أخطاء المدخلات والقواعد تعود رسالة للمساعد لا استثناء.
+     * قبل التنفيذ: الإيقاف المؤقت، والصلاحية، والحقول المقفلة في المدخلات؛ وبعده حجب الحقول المقفلة في الرد، وكل استدعاء يُسجَّل (TAS-2967).
+     */
     public function call(string $name, array $args): array
     {
+        $started = microtime(true);
+        $def = self::definitions()[$name] ?? null;
+        $locked = Access::lockedKeys($this->grant);
+        $finish = function (array $result, bool $error, string $outcome, ?string $message = null) use ($name, $def, $args, $locked, $started) {
+            McpCall::create(['establishment_id' => $this->grant->establishment_id, 'mcp_grant_id' => $this->grant->id, 'tool' => mb_substr($name, 0, 60),
+                'section' => $def ? Access::sectionOf($name) : null, 'writes' => $def ? ! $def[1] : false, 'outcome' => $outcome,
+                'message' => $message ? mb_substr($message, 0, 255) : null, 'args' => McpCall::clip(Access::mask($args, $locked)), 'ms' => (int) ((microtime(true) - $started) * 1000), 'created_at' => now()]);
+
+            return [$error ? $result : Access::mask($result, $locked), $error];
+        };
+        if ($this->grant->paused()) {
+            return $finish(['error' => __('أوقف المالك المساعد الذكي مؤقتًا. لا يمكن تنفيذ أي أداة حتى يعيد تشغيله من الإعدادات ← المساعدات الذكية.')], true, 'paused');
+        }
         if (! isset($this->available()[$name])) {
-            return [['error' => isset(self::definitions()[$name]) ? __('هذا الربط لا يملك صلاحية هذه الأداة. يغيّرها التاجر من الإعدادات ← المساعدات الذكية.') : __('أداة غير معروفة.')], true];
+            $lock = Access::TOOL_LOCKS[$name] ?? null;
+            $message = ! $def ? __('أداة غير معروفة.') : ($lock && ! $this->grant->unlocked($lock)
+                ? __('هذه الأداة تعرض «:lock»، وهي مقفلة. يفتحها المالك صراحة من الإعدادات ← المساعدات الذكية.', ['lock' => __(Access::LOCKS[$lock][0])])
+                : __('هذا الربط لا يملك صلاحية هذه الأداة. يغيّرها التاجر من الإعدادات ← المساعدات الذكية.'));
+
+            return $finish(['error' => $message], true, $def ? 'denied' : 'error', $message);
+        }
+        if (! $def[1] && ($key = Access::lockedInput($args, $locked))) {
+            $message = __('الحقل «:key» من «:lock»، وهي مقفلة: لا يقرؤها المساعد ولا يعدّلها إلا بإذن صريح من المالك.', ['key' => $key, 'lock' => __(Access::LOCKS[Access::lockOf($key)][0] ?? '')]);
+
+            return $finish(['error' => $message], true, 'locked', $message);
         }
         try {
-            return [$this->{Str::camel($name)}($args), false];
+            $result = $this->{Str::camel($name)}($args);
+
+            return $finish($result, false, 'ok', ! $def[1] && isset($result['summary']) && is_string($result['summary']) ? $result['summary'] : null);
         } catch (NeedsUpload $e) {
-            return [$this->offerUpload($name, $args, $e->getMessage()), false];
+            return $finish($this->offerUpload($name, $args, $e->getMessage()), false, 'ok', $e->getMessage());
         } catch (ValidationException $e) {
-            return [['error' => __('مدخلات غير صحيحة.'), 'fields' => $e->errors()], true];
+            return $finish(['error' => __('مدخلات غير صحيحة.'), 'fields' => $e->errors()], true, 'error', __('مدخلات غير صحيحة.'));
+        } catch (\Illuminate\Database\QueryException $e) {
+            report($e); // لا تصل تفاصيل قاعدة البيانات إلى المساعد
+            return $finish(['error' => __('تعذّر تنفيذ الأداة الآن. حاول مرة أخرى، وإن تكرر فأبلغ المالك.')], true, 'error', mb_substr($e->getMessage(), 0, 200));
         } catch (RuntimeException $e) {
-            return [['error' => $e->getMessage()], true];
+            return $finish(['error' => $e->getMessage()], true, 'error', $e->getMessage());
         }
     }
 
@@ -986,7 +1039,7 @@ class Tools
         }
         if ($p->digital_kind === 'codes') {
             // الرموز سرية: تُستورد مباشرة ولا تُحفظ في سجل التعديلات، فلا تمر بالموافقة ولا يُتراجع عنها
-            if ($this->grant->needs_approval) {
+            if ($this->grant->needsApproval('upload_digital_product')) {
                 throw new RuntimeException(__('هذا الربط يحتاج موافقة التاجر على كل تعديل، والرموز السرية لا تُحفظ بانتظار الموافقة. يستوردها التاجر من صفحة المنتج.'));
             }
             $codes = trim((string) ($a['codes'] ?? '')) ?: throw new RuntimeException(__('اكتب الرموز في codes: سطر لكل رمز.'));
@@ -1462,7 +1515,7 @@ class Tools
     /** ربط بلا صلاحية تكشف بيانات العميل: يرى رمزه فقط */
     private function masked(): bool
     {
-        return ! collect(Scopes::PERSONAL)->contains(fn ($s) => $this->grant->allows($s));
+        return $this->grant->access === null ? ! collect(Scopes::PERSONAL)->contains(fn ($s) => $this->grant->allows($s)) : ! $this->grant->unlocked('customers');
     }
 
     /** رمز العميل في المنشأة (C-0001)، أو رمز ثابت للزائر بلا حساب لا يكشف جواله */

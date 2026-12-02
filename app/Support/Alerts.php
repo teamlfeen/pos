@@ -164,6 +164,13 @@ class Alerts
                 ->where('online_stores.establishment_id', $u->establishment_id)->whereNull('stock_alerts.notified_at')->distinct()->count('stock_alerts.product_id');
             $add('stock_alerts', 'info', __('أصناف نافدة يطلبها عملاء المتجر'), __('عملاء طلبوا تنبيهًا حين تتوفر — اطلبها من المورد'), $wanted, route('online-stores.stock-alerts'));
         }
+        // المساعد الذكي (TAS-2967): تعديلات تنتظر الموافقة، ومحاولات مرفوضة على أقسام أو بيانات مقفلة، وما عدّله اليوم
+        if ($u->can('settings') && \App\Models\McpGrant::where('establishment_id', $u->establishment_id)->whereNull('revoked_at')->exists()) {
+            $est = $u->establishment_id;
+            $add('mcp_pending', 'warn', __('تعديلات المساعد الذكي بانتظار موافقتك'), __('راجعها وانشرها أو ارفضها'), \App\Models\McpChange::where('establishment_id', $est)->where('status', 'pending')->count(), route('ai-assistants.index', ['tab' => 'history']));
+            $add('mcp_refused', 'bad', __('حاول المساعد الذكي الوصول إلى ما أقفلته'), __('خلال 24 ساعة — راجع سجل النشاط'), \App\Models\McpCall::where('establishment_id', $est)->where('created_at', '>=', now()->subDay())->whereIn('outcome', ['denied', 'locked'])->count(), route('ai-assistants.index', ['tab' => 'activity', 'outcome' => 'refused']));
+            $add('mcp_writes', 'info', __('عدّل المساعد الذكي في منشأتك اليوم'), __('كل تعديل مسجل ويمكن التراجع عنه'), \App\Models\McpCall::where('establishment_id', $est)->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay())->where('writes', true)->where('outcome', 'ok')->count(), route('ai-assistants.index', ['tab' => 'activity', 'kind' => 'writes']));
+        }
 
         if ($u->can('purchase')) {
             $poLate = PurchaseOrder::whereIn('branch_id', $branches)->whereIn('status', PurchaseOrder::OPEN)->whereNotNull('expected_on')->where('expected_on', '<', $today)->count();

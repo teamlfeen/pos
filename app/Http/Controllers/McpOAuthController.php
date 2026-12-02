@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mcp\Access;
 use App\Mcp\Scopes;
 use App\Models\McpClient;
 use App\Models\McpGrant;
@@ -74,14 +75,28 @@ class McpOAuthController extends Controller
         if ($request->input('decision') !== 'approve') {
             return $back(['error' => 'access_denied']);
         }
-        $scopes = Scopes::clean((array) $request->input('scopes'));
-        if (! $scopes) {
-            return back()->withErrors(['scopes' => __('اختر صلاحية واحدة على الأقل.')])->withInput();
-        }
         $user = $request->user();
         // ربط واحد لكل عميل ومستخدم: الموافقة الجديدة تحدّث صلاحياته
         $grant = McpGrant::firstOrNew(['establishment_id' => $user->establishment_id, 'user_id' => $user->id, 'mcp_client_id' => $client->id, 'revoked_at' => null]);
-        $grant->fill(['scopes' => $scopes, 'needs_approval' => $request->boolean('needs_approval')])->save();
+        if ($request->has('template')) {
+            // TAS-2967: قالب جاهز بالأقسام، والبيانات الحساسة مقفلة دائمًا عند الربط
+            $template = $request->input('template');
+            if (! isset(Access::TEMPLATES[$template])) {
+                return back()->withErrors(['template' => __('اختر قالب صلاحيات.')])->withInput();
+            }
+            $modes = Access::template($template);
+            if ($request->boolean('needs_approval')) {
+                $modes = array_map(fn ($m) => $m === 'write' ? 'approve' : $m, $modes);
+            }
+            $grant->mcp_client_id = $client->id;
+            $grant->setAccess($modes, [], $template);
+        } else {
+            $scopes = Scopes::clean((array) $request->input('scopes'));
+            if (! $scopes) {
+                return back()->withErrors(['scopes' => __('اختر صلاحية واحدة على الأقل.')])->withInput();
+            }
+            $grant->forceFill(['scopes' => $scopes, 'needs_approval' => $request->boolean('needs_approval'), 'access' => null, 'unlocks' => null, 'template' => null])->save();
+        }
         $code = Str::random(48);
         Cache::put('mcp_code:'.hash('sha256', $code), ['grant' => $grant->id, 'client' => $client->client_id, 'redirect_uri' => $request->input('redirect_uri'),
             'challenge' => $request->input('code_challenge')], now()->addMinutes(10));

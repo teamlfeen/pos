@@ -1,16 +1,47 @@
 @php
     use App\Mcp\Changes;
-    use App\Mcp\Scopes;
+    use App\Mcp\Access;
+    use App\Models\McpCall;
     use App\Models\McpChange;
     // المساعدات الذكية (TAS-2839): رابط MCP وخطوات Claude وChatGPT، والروابط وصلاحياتها، والتعديلات المعلّقة وسجلها
     $box = 'rounded-xl border border-slate-200 p-4 dark:border-slate-800';
     $tone = ['applied' => 'badge-good', 'pending' => 'badge-warn', 'undone' => '', 'rejected' => 'badge-bad'];
+    $outTone = ['ok' => 'badge-good', 'error' => 'badge-warn', 'denied' => 'badge-bad', 'locked' => 'badge-bad', 'paused' => 'badge-bad'];
+    $isOwner = auth()->user()->isOwner();
+    $tabUrl = fn ($t) => route('ai-assistants.index', ['tab' => $t]);
 @endphp
 <x-layouts.app :title="__('المساعدات الذكية')">
     <x-slot:subtitle>{{ __('اربط Claude أو ChatGPT بمنشأتك ليصمم متجرك ويسجل منتجاتك ويرتبها ويقرأ ملخص مبيعاتك، بالصلاحيات التي تختارها، مع مراجعة كل تعديل قبل نشره.') }}</x-slot:subtitle>
 
-    <section class="{{ $box }} space-y-4" aria-labelledby="mcp-connect">
-        <h2 id="mcp-connect" class="text-lg font-bold">{{ __('رابط الربط') }}</h2>
+    {{-- الإيقاف الفوري (TAS-2967): يوقف كل المساعدات دون إلغاء روابطها --}}
+    <section @class(['mb-6 flex flex-wrap items-center gap-3 rounded-xl border p-4', 'border-rose-300 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/40' => $paused, 'border-slate-200 dark:border-slate-800' => ! $paused]) data-mcp-kill>
+        <span @class(['grid size-10 shrink-0 place-items-center rounded-full', 'bg-rose-600 text-white' => $paused, 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200' => ! $paused])>
+            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v9m6.36-5.36a9 9 0 1 1-12.72 0"/></svg>
+        </span>
+        <div class="min-w-0 flex-1 basis-52">
+            <b>{{ $paused ? __('المساعدات الذكية موقوفة') : __('المساعدات الذكية تعمل') }}</b>
+            <p class="text-sm text-slate-600 dark:text-slate-300">{{ $paused ? __('لا تنفذ أي أداة لأي مساعد حتى تعيد تشغيلها. الروابط والصلاحيات باقية كما هي.') : __('تستطيع إيقاف كل المساعدات فورًا بضغطة واحدة إن رأيت ما يقلقك، ثم إعادة تشغيلها متى شئت.') }}</p>
+        </div>
+        <form method="POST" action="{{ route('ai-assistants.pause') }}" class="w-full sm:w-auto [&>button]:w-full sm:[&>button]:w-auto">@csrf
+            <input type="hidden" name="paused" value="{{ $paused ? 0 : 1 }}">
+            @if ($paused)
+                <button class="btn btn-primary">{{ __('إعادة التشغيل') }}</button>
+            @else
+                <button class="btn btn-ghost border border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950" onclick="return confirm(@js(__('إيقاف كل المساعدات الذكية الآن؟')))">{{ __('إيقاف كل المساعدات فورًا') }}</button>
+            @endif
+        </form>
+    </section>
+
+    <div class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <x-stat :label="__('استدعاءات اليوم')" :value="$stats['today']" icon="chart" :href="$tabUrl('activity')" />
+        <x-stat :label="__('تعديلات اليوم')" :value="$stats['writes']" icon="edit" :href="route('ai-assistants.index', ['tab' => 'activity', 'kind' => 'writes'])" />
+        <x-stat :label="__('بانتظار موافقتك')" :value="$pending->count()" :tone="$pending->isNotEmpty() ? 'warn' : null" icon="clock" />
+        <x-stat :label="__('محاولات مرفوضة (7 أيام)')" :value="$stats['refused']" :tone="$stats['refused'] ? 'bad' : null" icon="shield" :href="route('ai-assistants.index', ['tab' => 'activity', 'outcome' => 'refused'])" />
+    </div>
+
+    <details class="{{ $box }} group" aria-labelledby="mcp-connect" @if ($grants->isEmpty()) open @endif>
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-2"><h2 id="mcp-connect" class="text-lg font-bold">{{ __('ربط مساعد جديد') }}</h2><svg class="size-5 text-slate-400 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg></summary>
+        <div class="mt-4 space-y-4">
         <div class="flex flex-wrap items-center gap-2">
             <code class="min-w-0 flex-1 break-all rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-900" dir="ltr" data-mcp-url>{{ $url }}</code>
             <button type="button" class="btn btn-ghost" onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent.trim()).then(() => toast(@js(__('نُسخ الرابط')), 'success'))">{{ __('نسخ') }}</button>
@@ -35,7 +66,8 @@
                 </ol>
             </div>
         </div>
-    </section>
+        </div>
+    </details>
 
     @if ($pending->isNotEmpty())
         <section class="{{ $box }} mt-6" aria-labelledby="mcp-pending">
@@ -52,36 +84,137 @@
         </section>
     @endif
 
-    <section class="{{ $box }} mt-6" aria-labelledby="mcp-grants">
-        <h2 id="mcp-grants" class="mb-3 text-lg font-bold">{{ __('المساعدات المربوطة') }}</h2>
-        <div class="space-y-4">
+
+    <nav class="tabs mb-4 mt-6" aria-label="{{ __('المساعدات الذكية') }}">
+        <a href="{{ $tabUrl('access') }}" @class(['tab', 'tab-on' => $tab === 'access']) @if ($tab === 'access') aria-current="page" @endif>{{ __('الصلاحيات والأقفال') }} <span class="tab-count">{{ $grants->count() }}</span></a>
+        <a href="{{ $tabUrl('activity') }}" @class(['tab', 'tab-on' => $tab === 'activity']) @if ($tab === 'activity') aria-current="page" @endif>{{ __('سجل النشاط') }}</a>
+        <a href="{{ $tabUrl('history') }}" @class(['tab', 'tab-on' => $tab === 'history']) @if ($tab === 'history') aria-current="page" @endif>{{ __('سجل التعديلات') }}</a>
+    </nav>
+
+    @if ($tab === 'access')
+        <div class="space-y-6">
             @forelse ($grants as $g)
-                <form method="POST" action="{{ route('ai-assistants.update', $g) }}" class="rounded-lg border border-slate-200 p-3 dark:border-slate-800" data-mcp-grant="{{ $g->public_id }}">
+                @php $modes = $g->modes(); $legacy = $g->access === null; @endphp
+                <form method="POST" action="{{ route('ai-assistants.update', $g) }}" class="{{ $box }}" data-mcp-grant="{{ $g->public_id }}">
                     @csrf @method('PUT')
-                    <div class="mb-2 flex flex-wrap items-center gap-2">
-                        <b class="min-w-0 flex-1">{{ $g->client->name }}</b>
-                        <span class="text-xs text-slate-500">{{ __('ربطه :name', ['name' => $g->user?->name]) }} · {{ $g->last_used_at ? __('آخر استخدام :t', ['t' => $g->last_used_at->diffForHumans()]) : __('لم يُستخدم بعد') }}</span>
+                    <div class="mb-4 flex flex-wrap items-center gap-2">
+                        <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900"><b>{{ mb_strtoupper(mb_substr($g->client->name, 0, 1)) }}</b></span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2"><b class="text-lg">{{ $g->client->name }}</b>
+                                @if ($g->paused_at)<span class="badge badge-bad">{{ __('موقوف مؤقتًا') }}</span>@elseif ($paused)<span class="badge badge-bad">{{ __('موقوف') }}</span>@else<span class="badge badge-good">{{ __('يعمل') }}</span>@endif
+                                @if ($g->template)<span class="badge">{{ __(Access::TEMPLATES[$g->template][0]) }}</span>@endif
+                            </div>
+                            <span class="text-xs text-slate-500">{{ __('ربطه :name', ['name' => $g->user?->name]) }} · {{ $g->last_used_at ? __('آخر استخدام :t', ['t' => $g->last_used_at->diffForHumans()]) : __('لم يُستخدم بعد') }} · {{ __(':n أداة متاحة', ['n' => count((new \App\Mcp\Tools($g))->available())]) }}</span>
+                        </div>
+                        <button type="submit" form="pause-{{ $g->public_id }}" class="btn btn-ghost !px-3 !py-1 text-sm">{{ $g->paused_at ? __('استئناف') : __('إيقاف مؤقت') }}</button>
+                        <button type="submit" form="revoke-{{ $g->public_id }}" class="btn btn-ghost !px-3 !py-1 text-sm text-rose-600" onclick="return confirm(@js(__('إلغاء الربط؟ سيتوقف المساعد عن الوصول إلى منشأتك فورًا.')))">{{ __('إلغاء الربط') }}</button>
                     </div>
-                    <div class="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-                        @foreach (Scopes::ALL as $key => [$label, $hint])
-                            <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="scopes[]" value="{{ $key }}" class="mt-1" @checked($g->allows($key))><span>{{ __($label) }} <span class="block text-xs text-slate-500">{{ __($hint) }}</span></span></label>
+
+                    @if ($legacy)
+                        <p class="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">{{ __('هذا الربط على الصلاحيات القديمة، وتظهر هنا بأقرب أوضاع للأقسام. احفظها مرة لتعمل بالأقسام والأقفال الجديدة.') }}</p>
+                    @endif
+
+                    <div class="mb-3 flex flex-wrap items-center gap-2" data-mcp-templates>
+                        <span class="text-sm font-medium text-slate-600 dark:text-slate-300">{{ __('قالب جاهز:') }}</span>
+                        @foreach (Access::TEMPLATES as $key => [$label, $hint])
+                            <button type="button" @class(["chip", "chip-on" => $g->template === $key]) title="{{ __($hint) }}" data-template="{{ $key }}" data-modes='@json(Access::template($key))'>{{ __($label) }}</button>
+                        @endforeach
+                        <input type="hidden" name="template" value="{{ $g->template }}">
+                    </div>
+
+                    <h3 class="mb-2 font-semibold">{{ __('أقسام النظام') }}</h3>
+                    <div class="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+                        <div class="hidden grid-cols-[minmax(0,1fr)_auto] gap-4 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500 md:grid dark:bg-slate-900"><span>{{ __('قسم النظام') }}</span><span class="grid w-[26rem] grid-cols-4 text-center">@foreach (Access::MODES as $m => $label)<span>{{ __($label) }}</span>@endforeach</span></div>
+                        @foreach (Access::SECTIONS as $key => [$label, $hint])
+                            <div class="grid gap-2 border-t border-slate-200 px-3 py-2.5 first:border-t-0 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-4 md:first:border-t dark:border-slate-800" data-section="{{ $key }}">
+                                <div class="min-w-0"><div class="font-medium">{{ __($label) }}</div><div class="text-xs text-slate-500">{{ __($hint) }}</div></div>
+                                <div class="grid grid-cols-4 gap-1 rounded-lg bg-slate-100 p-1 md:w-[26rem] dark:bg-slate-900" role="radiogroup" aria-label="{{ __($label) }}">
+                                    @foreach (Access::MODES as $m => $mLabel)
+                                        <label class="flex cursor-pointer"><input type="radio" name="access[{{ $key }}]" value="{{ $m }}" class="peer sr-only" @checked($modes[$key] === $m)>
+                                            <span @class(['flex w-full items-center justify-center rounded-md px-1 py-1.5 text-center text-xs font-medium leading-tight text-slate-600 transition peer-focus-visible:ring-2 peer-focus-visible:ring-slate-400 dark:text-slate-300',
+                                                'peer-checked:bg-white peer-checked:text-slate-900 peer-checked:shadow-sm dark:peer-checked:bg-slate-700 dark:peer-checked:text-white' => $m !== 'off',
+                                                'peer-checked:bg-slate-300 peer-checked:text-slate-800 dark:peer-checked:bg-slate-800 dark:peer-checked:text-slate-200' => $m === 'off'])>{{ __($mLabel) }}</span></label>
+                                    @endforeach
+                                </div>
+                            </div>
                         @endforeach
                     </div>
-                    <p class="mt-2 text-xs text-slate-500">{{ __(':n أداة متاحة بهذه الصلاحيات. بعد تعديلها حدّث قائمة الأدوات في المساعد: في ChatGPT من الإعدادات ← التطبيقات والموصلات ← الموصل ← «تحديث»، وفي Claude أعد الاتصال بالموصل.', ['n' => count((new \App\Mcp\Tools($g))->available())]) }}</p>
-                    <label class="mt-2 flex items-center gap-2 text-sm"><input type="hidden" name="needs_approval" value="0"><input type="checkbox" name="needs_approval" value="1" @checked($g->needs_approval)> {{ __('أراجع التعديلات قبل نشرها') }}</label>
-                    <div class="mt-3 flex flex-wrap gap-2">
-                        <button class="btn btn-primary !px-3 !py-1 text-sm">{{ __('حفظ الصلاحيات') }}</button>
-                        <button type="submit" form="revoke-{{ $g->public_id }}" class="btn btn-ghost !px-3 !py-1 text-sm text-rose-600" onclick="return confirm(@js(__('إلغاء الربط؟ سيتوقف المساعد عن الوصول إلى منشأتك فورًا.')))">{{ __('إلغاء الربط') }}</button>
+
+                    <h3 class="mb-1 mt-5 font-semibold">{{ __('البيانات الحساسة') }}</h3>
+                    <p class="mb-2 text-xs text-slate-500">{{ __('المقفل لا يقرؤه المساعد ولا يعدّله، ويُحجب حتى في الردود. افتح قفلًا فقط إن احتجت إليه.') }} @unless ($isOwner){{ __('فتح الأقفال للمالك وحده.') }}@endunless</p>
+                    <div class="grid gap-2 sm:grid-cols-2">
+                        @foreach (Access::LOCKS as $lock => [$label, $hint])
+                            @php $fixed = in_array($lock, Access::FIXED, true); $open = $g->unlocked($lock); @endphp
+                            <label @class(['flex items-start gap-3 rounded-lg border p-3', 'border-slate-200 dark:border-slate-800' => ! $open, 'border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/30' => $open, 'opacity-80' => $fixed]) data-lock="{{ $lock }}">
+                                <span class="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full {{ $open ? 'bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-200' : 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' }}">
+                                    @if ($open)<svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path stroke-linecap="round" d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>
+                                    @else<svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path stroke-linecap="round" d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>@endif
+                                </span>
+                                <span class="min-w-0 flex-1"><span class="block font-medium">{{ __($label) }}</span><span class="block text-xs text-slate-500">{{ __($hint) }}</span></span>
+                                <span class="flex shrink-0 items-center gap-2 text-xs">
+                                    <span>{{ $fixed ? __('مقفل دائمًا') : ($open ? __('مفتوح') : __('مقفل')) }}</span>
+                                    <input type="checkbox" name="unlocks[]" value="{{ $lock }}" class="size-4 accent-slate-900 dark:accent-white" @checked($open) @disabled($fixed || ! $isOwner) aria-label="{{ __('فتح «:lock»', ['lock' => __($label)]) }}">
+                                </span>
+                            </label>
+                        @endforeach
+                    </div>
+
+                    <div class="mt-4 flex flex-wrap items-center gap-3">
+                        <button class="btn btn-primary">{{ __('حفظ الصلاحيات') }}</button>
+                        <span class="text-xs text-slate-500">{{ __('بعد الحفظ حدّث قائمة الأدوات في المساعد: في ChatGPT من الإعدادات ← التطبيقات والموصلات ← الموصل ← «تحديث»، وفي Claude أعد الاتصال بالموصل.') }}</span>
                     </div>
                 </form>
                 <form id="revoke-{{ $g->public_id }}" method="POST" action="{{ route('ai-assistants.destroy', $g) }}" hidden>@csrf @method('DELETE')</form>
+                <form id="pause-{{ $g->public_id }}" method="POST" action="{{ route('ai-assistants.pause-one', $g) }}" hidden>@csrf<input type="hidden" name="paused" value="{{ $g->paused_at ? 0 : 1 }}"></form>
             @empty
-                <p class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ __('لا يوجد مساعد مربوط بعد. اتبع الخطوات أعلاه.') }}</p>
+                <p class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ __('لا يوجد مساعد مربوط بعد. اتبع خطوات «ربط مساعد جديد» أعلاه.') }}</p>
             @endforelse
         </div>
-    </section>
-
-    <section class="{{ $box }} mt-6" aria-labelledby="mcp-history">
+        <script>
+            // القالب الجاهز يملأ أوضاع الأقسام، وأي تعديل يدوي يلغي اسم القالب
+            document.querySelectorAll('[data-mcp-grant]').forEach(form => {
+                const tpl = form.querySelector('input[name=template]');
+                form.querySelectorAll('[data-template]').forEach(btn => btn.addEventListener('click', () => {
+                    const modes = JSON.parse(btn.dataset.modes);
+                    Object.entries(modes).forEach(([s, m]) => { const r = form.querySelector(`input[name="access[${s}]"][value="${m}"]`); if (r) r.checked = true; });
+                    tpl.value = btn.dataset.template;
+                    form.querySelectorAll('[data-template]').forEach(b => b.classList.toggle('chip-on', b === btn));
+                }));
+                form.querySelectorAll('input[name^="access["]').forEach(r => r.addEventListener('change', () => { tpl.value = ''; form.querySelectorAll('[data-template]').forEach(b => b.classList.remove('chip-on')); }));
+            });
+        </script>
+    @elseif ($tab === 'activity')
+        <x-filter-bar :keep="['tab' => 'activity']">
+            <div class="w-full sm:w-44"><label class="label !text-xs">{{ __('المساعد') }}</label><select name="grant" class="input"><option value="">{{ __('الكل') }}</option>@foreach ($grants as $g)<option value="{{ $g->public_id }}" @selected(request('grant') === $g->public_id)>{{ $g->client->name }}</option>@endforeach</select></div>
+            <div class="w-full sm:w-52"><label class="label !text-xs">{{ __('قسم النظام') }}</label><select name="section" class="input"><option value="">{{ __('الكل') }}</option>@foreach (Access::SECTIONS as $k => [$label])<option value="{{ $k }}" @selected(request('section') === $k)>{{ __($label) }}</option>@endforeach</select></div>
+            <div class="w-full sm:w-48"><label class="label !text-xs">{{ __('النتيجة') }}</label><select name="outcome" class="input"><option value="">{{ __('الكل') }}</option><option value="refused" @selected(request('outcome') === 'refused')>{{ __('كل المرفوض') }}</option>@foreach (McpCall::OUTCOMES as $k => $label)<option value="{{ $k }}" @selected(request('outcome') === $k)>{{ __($label) }}</option>@endforeach</select></div>
+            <div class="w-full sm:w-36"><label class="label !text-xs">{{ __('النوع') }}</label><select name="kind" class="input"><option value="">{{ __('الكل') }}</option><option value="writes" @selected(request('kind') === 'writes')>{{ __('التعديلات فقط') }}</option></select></div>
+        </x-filter-bar>
+        @if ($calls->isEmpty())
+            <x-empty icon="chart">{{ __('لا نشاط بعد. كل ما يطلبه المساعد من منشأتك يظهر هنا: القراءة والتعديل والمحاولات المرفوضة.') }}</x-empty>
+        @else
+            <div class="card overflow-x-auto !p-0"><table class="table" data-cols="off">
+                <thead><tr><th>{{ __('الوقت') }}</th><th>{{ __('المساعد') }}</th><th>{{ __('الأداة') }}</th><th>{{ __('قسم النظام') }}</th><th>{{ __('النتيجة') }}</th><th>{{ __('التفاصيل') }}</th></tr></thead>
+                <tbody>
+                    @foreach ($calls as $c)
+                        <tr data-mcp-call="{{ $c->outcome }}">
+                            <td class="whitespace-nowrap text-sm"><bdi dir="ltr">{{ $c->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i:s') }}</bdi></td>
+                            <td class="text-sm">{{ $c->grant?->client?->name ?? '—' }}</td>
+                            <td><code class="text-xs" dir="ltr">{{ $c->tool }}</code> <span class="badge">{{ $c->writes ? __('تعديل') : __('قراءة') }}</span></td>
+                            <td class="text-sm">{{ $c->section ? __(Access::SECTIONS[$c->section][0] ?? $c->section) : '—' }}</td>
+                            <td><span @class(['badge whitespace-nowrap', $outTone[$c->outcome] ?? ''])>{{ __(McpCall::OUTCOMES[$c->outcome] ?? $c->outcome) }}</span></td>
+                            <td class="max-w-md text-sm">
+                                @if ($c->message)<bdi class="block">{{ $c->message }}</bdi>@endif
+                                @if ($c->args)<details class="mt-1"><summary class="cursor-pointer text-xs text-slate-500">{{ __('المدخلات') }} · {{ __(':ms م.ث', ['ms' => $c->ms]) }}</summary><pre class="mt-1 max-h-48 overflow-auto rounded bg-slate-100 p-2 text-xs dark:bg-slate-900" dir="ltr">{{ json_encode($c->args, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</pre></details>@endif
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table></div>
+            <div class="mt-4">{{ $calls->links() }}</div>
+        @endif
+    @else
+    <section class="{{ $box }}" aria-labelledby="mcp-history">
         <h2 id="mcp-history" class="mb-3 text-lg font-bold">{{ __('سجل التعديلات') }}</h2>
         @if ($history->isEmpty())
             <p class="text-sm text-slate-500">{{ __('لم يعدّل المساعد شيئًا بعد.') }}</p>
@@ -102,4 +235,5 @@
             </table></div>
         @endif
     </section>
+    @endif
 </x-layouts.app>

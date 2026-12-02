@@ -26,11 +26,16 @@ use RuntimeException;
  */
 class Changes
 {
-    public const MODELS = ['page' => StorePage::class, 'product' => Product::class, 'category' => Category::class, 'store' => OnlineStore::class, 'banner' => StoreBanner::class];
+    public const MODELS = ['page' => StorePage::class, 'product' => Product::class, 'category' => Category::class, 'store' => OnlineStore::class, 'banner' => StoreBanner::class,
+        'promotion' => \App\Models\Promotion::class, 'branch' => \App\Models\Branch::class, 'register' => \App\Models\CashRegister::class, 'role' => \App\Models\Role::class, 'zone' => \App\Models\OnlineStoreZone::class];
+
+    /** سجلات TAS-2967: تُقارن بقيمها الخام (التواريخ نص، وJSON مفكوك) */
+    public const RAW_MODELS = ['promotion', 'branch', 'register', 'role', 'zone'];
 
     public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات',
         'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع', 'order_form' => 'نموذج طلب منتج', 'order' => 'طلب', 'access' => 'صلاحيات الربط',
-        'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل', 'vehicle_lead' => 'طلب سيارة', 'store_compare' => 'مقارنة المنتجات', 'gifting_settings' => 'إعدادات الهدايا والتوصيل', 'branch_menu' => 'منيو الفرع', 'menu_default' => 'المنيو الافتراضي', 'branch_menu_design' => 'تصميم منيو الفرع', 'menu_design' => 'تصميم المنيو'];
+        'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل', 'vehicle_lead' => 'طلب سيارة', 'store_compare' => 'مقارنة المنتجات', 'gifting_settings' => 'إعدادات الهدايا والتوصيل', 'prices' => 'أسعار', 'reorder_levels' => 'حدود إعادة الطلب', 'establishment' => 'إعدادات المنشأة', 'promotion' => 'عرض أو كود خصم',
+        'branch' => 'فرع', 'register' => 'صندوق', 'role' => 'دور', 'zone' => 'منطقة توصيل', 'branch_menu' => 'منيو الفرع', 'menu_default' => 'المنيو الافتراضي', 'branch_menu_design' => 'تصميم منيو الفرع', 'menu_design' => 'تصميم المنيو'];
 
     /** أنواع تُسجَّل للاطلاع فقط ولا يُتراجع عنها: الرموز السرية، وتنفيذ الطلبات (TAS-2928)، وتغيير التاجر للصلاحيات */
     public const LOG_ONLY = ['digital_codes', 'order', 'access', 'vehicle_lead'];
@@ -49,9 +54,9 @@ class Changes
     {
         $change = McpChange::create([
             'establishment_id' => $grant->establishment_id, 'mcp_grant_id' => $grant->id, 'tool' => $tool, 'summary' => mb_substr($summary, 0, 255),
-            'target_type' => $type, 'target_id' => $id, 'before' => $before, 'after' => $after, 'status' => $grant->needs_approval ? 'pending' : 'applied',
+            'target_type' => $type, 'target_id' => $id, 'before' => $before, 'after' => $after, 'status' => ($approval = $grant->needsApproval($tool)) ? 'pending' : 'applied',
         ]);
-        if (! $grant->needs_approval) {
+        if (! $approval) {
             DB::transaction(fn () => self::write($change, $after));
         }
 
@@ -149,9 +154,53 @@ class Changes
             'menu_default' => (array) (Establishment::find($change->target_id)?->settings['menu_layout'] ?? []),
             'branch_menu_design' => ['design' => \App\Models\Branch::find($change->target_id)?->menu_design],
             'menu_design' => (array) (Establishment::find($change->target_id)?->settings['menu_design'] ?? []),
-            default => ($m = self::MODELS[$change->target_type]::find($change->target_id))
-                ? array_intersect_key(self::attributes($m), $after ?: array_flip(array_keys((array) $change->before))) : null,
+            'prices' => Product::withTemplates()->where('establishment_id', $change->establishment_id)->whereIn('id', array_keys($after))->pluck('price', 'id')->map(fn ($v) => round((float) $v, 2))->all(),
+            'reorder_levels' => self::reorderLevels(array_keys($after)),
+            'establishment' => ($e = Establishment::find($change->target_id)) ? self::estPaths($e, array_keys($after)) : null,
+            default => in_array($change->target_type, self::RAW_MODELS, true)
+                ? (($m = self::MODELS[$change->target_type]::find($change->target_id)) ? self::raw($m, array_keys($after ?: (array) $change->before)) : null)
+                : (($m = self::MODELS[$change->target_type]::find($change->target_id)) ? array_intersect_key(self::attributes($m), $after ?: array_flip(array_keys((array) $change->before))) : null),
         };
+    }
+
+    /** قيم السجل الخام لمفاتيح محددة (JSON مفكوك) */
+    public static function raw($model, array $keys): array
+    {
+        return collect($model->getAttributes())->only($keys)->map(fn ($v, $k) => $model->hasCast($k, ['array', 'json']) && is_string($v) ? json_decode($v, true) : $v)->all();
+    }
+
+    /** قيم مسارات المنشأة: settings.a.b من الإعدادات، وغيرها أعمدة */
+    public static function estPaths(Establishment $est, array $paths): array
+    {
+        $settings = $est->settings ?? [];
+
+        return collect($paths)->mapWithKeys(fn ($p) => [$p => str_starts_with($p, 'settings.') ? data_get($settings, substr($p, 9)) : $est->getAttribute($p)])->all();
+    }
+
+    public static function applyEstPaths(Establishment $est, array $state): void
+    {
+        $settings = $est->settings ?? [];
+        foreach ($state as $path => $value) {
+            if (str_starts_with($path, 'settings.')) {
+                $value === null ? \Illuminate\Support\Arr::forget($settings, substr($path, 9)) : data_set($settings, substr($path, 9), $value);
+            } else {
+                $est->setAttribute($path, $value);
+            }
+        }
+        $est->setAttribute('settings', $settings);
+    }
+
+    /** حدود إعادة الطلب بمفاتيح "موقع:منتج" */
+    public static function reorderLevels(array $keys): array
+    {
+        $out = [];
+        foreach ($keys as $key) {
+            [$loc, $prod] = array_map('intval', explode(':', $key));
+            $v = DB::table('stock_levels')->where('location_id', $loc)->where('product_id', $prod)->value('reorder_level');
+            $out[$key] = $v === null || (float) $v <= 0 ? null : round((float) $v, 3);
+        }
+
+        return $out;
     }
 
     private static function attributes($model): array
@@ -262,6 +311,25 @@ class Changes
                 Product::withTemplates()->where('establishment_id', $change->establishment_id)->whereKey($change->target_id)->firstOrFail()->forceFill(['order_form' => $state['order_form'] ?? null])->save();
 
                 return;
+            case 'prices':
+                foreach ((array) $state as $id => $price) {
+                    Product::withTemplates()->where('establishment_id', $change->establishment_id)->whereKey((int) $id)->update(['price' => $price]);
+                }
+
+                return;
+            case 'reorder_levels':
+                foreach ((array) $state as $key => $level) {
+                    [$loc, $prod] = array_map('intval', explode(':', $key));
+                    DB::table('stock_levels')->updateOrInsert(['location_id' => $loc, 'product_id' => $prod], ['reorder_level' => $level ?? 0]);
+                }
+
+                return;
+            case 'establishment':
+                $est = Establishment::whereKey($change->target_id)->firstOrFail();
+                self::applyEstPaths($est, (array) $state);
+                $est->save();
+
+                return;
             case 'categories_order':
                 foreach ((array) $state as $id => $sort) {
                     Category::where('establishment_id', $change->establishment_id)->whereKey($id)->update(['sort' => (int) $sort]);
@@ -281,7 +349,7 @@ class Changes
             return;
         }
         if ($model) {
-            $model->fill($state)->save();
+            $model->forceFill($state)->save();
 
             return;
         }
