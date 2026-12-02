@@ -229,7 +229,7 @@ const picker = (() => {
     const norm = (s) => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
         .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s+/g, ' ').trim();
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const T = Object.fromEntries(Object.entries({ customer: ['العميل', 'عميل', 'ابحث بالاسم أو الجوال أو الرقم الضريبي…'], supplier: ['المورد', 'مورد', 'ابحث باسم المورد أو جواله أو رقمه الضريبي…'], any: ['الطرف', 'طرف', 'ابحث بالاسم أو الجوال…'], product: ['الصنف', 'صنف', 'ابحث باسم الصنف أو رمزه…'], account: ['الحساب', 'حساب', 'ابحث برقم الحساب أو اسمه…'], activity: ['النشاط', 'نشاطًا', 'ابحث عن نشاطك، مثل: إطارات أو صيدلية أو مقهى…'] }).map(([k, v]) => [k, v.map((s) => __(s))]));
+    const T = Object.defineProperties({}, Object.fromEntries(Object.entries({ customer: ['العميل', 'عميل', 'ابحث بالاسم أو الجوال أو الرقم الضريبي…'], supplier: ['المورد', 'مورد', 'ابحث باسم المورد أو جواله أو رقمه الضريبي…'], any: ['الطرف', 'طرف', 'ابحث بالاسم أو الجوال…'], product: ['الصنف', 'صنف', 'ابحث باسم الصنف أو رمزه…'], account: ['الحساب', 'حساب', 'ابحث برقم الحساب أو اسمه…'], activity: ['النشاط', 'نشاطًا', 'ابحث عن نشاطك، مثل: إطارات أو صيدلية أو مقهى…'] }).map(([k, v]) => [k, { get: () => v.map((s) => __(s)), enumerable: true }]))); // تُترجم عند الاستعمال: بعض الصفحات تعرّف I18N بعد هذا السكربت
     let dlg, sel, rows = [], hi = 0, editId = null; // editId = الطرف الجاري تعديله من النافذة
 
     const build = () => {
@@ -242,10 +242,13 @@ const picker = (() => {
             </div>
             <div data-pk-find>
                 <div class="p-4 pb-2">
-                    <div class="relative">
+                    <div class="flex gap-2">
+                    <div class="relative min-w-0 flex-1">
                         <svg class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-                        <input type="text" class="input !rounded-xl !py-2.5 !ps-9 !pe-28" data-pk-q autocomplete="off" aria-label="${__('بحث')}">
+                        <input type="text" class="input !h-full !rounded-xl !py-2.5 !ps-9 !pe-28" data-pk-q autocomplete="off" aria-label="${__('بحث')}">
                         <button type="button" class="btn btn-primary absolute end-1.5 top-1/2 !h-8 -translate-y-1/2 !px-3 !py-0 text-xs" data-pk-add>+ ${__('إضافة')}</button>
+                    </div>
+                    <select class="input !w-auto max-w-[45%] shrink-0 !rounded-xl !py-2.5" data-pk-grp aria-label="${__('الفئة')}" hidden></select>
                     </div>
                     <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span data-pk-count></span><span class="hidden sm:inline"><span class="kbd">↑</span> <span class="kbd">↓</span> ${__('للتنقل')} · <span class="kbd">Enter</span> ${__('اختيار')}<span data-pk-addhint> · <span class="kbd">Alt</span>+<span class="kbd">N</span> ${__('إضافة')}</span></span></div>
                 </div>
@@ -292,6 +295,7 @@ const picker = (() => {
         $('[data-pk-close]').onclick = () => dlg.close();
         dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
         $('[data-pk-q]').addEventListener('input', () => { hi = 0; list(); });
+        $('[data-pk-grp]').addEventListener('change', () => { hi = 0; list(); $('[data-pk-q]').focus(); });
         $('[data-pk-q]').addEventListener('keydown', (e) => {
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hi = Math.max(0, Math.min(rows.length - 1, hi + (e.key === 'ArrowDown' ? 1 : -1))); mark(); }
             if (e.key === 'Enter') { e.preventDefault(); rows[hi] ? choose(rows[hi].value) : $('[data-pk-vat]') ? byVat() : addMode(); }
@@ -317,13 +321,19 @@ const picker = (() => {
     });
     // الجوال بأي صيغة: ‎+966 و966 و00966 تصير 0 (والأرقام العربية يوحّدها norm)
     const phoneQ = (w) => (/^(\+|00)?9665\d*$/.test(w) ? w.replace(/^(\+|00)?966/, '0') : w);
+    // عدد الأنشطة بصيغة العدد (نشاط واحد، نشاطان، 3–10 أنشطة، 11+ نشاطًا؛ وبالإنجليزية activity/activities)، وبقية الأنواع كما هي
+    const countText = (n) => sel.dataset.picker !== 'activity' ? `${n} ${T[sel.dataset.picker][1]}`
+        : document.documentElement.lang === 'en' ? (n === 1 ? '1 activity' : `${n} activities`)
+        : (n === 1 ? 'نشاط واحد' : n === 2 ? 'نشاطان' : n % 100 >= 3 && n % 100 <= 10 ? `${n} أنشطة` : `${n} نشاطًا`);
     const editable = () => ['customer', 'supplier', 'any'].includes(sel.dataset.picker) && sel.dataset.pickerAdd !== '0';
     const list = () => {
         const q = norm($('[data-pk-q]').value), words = q.split(' ').filter(Boolean).map(phoneQ);
-        const all = opts();
+        // قائمة الفئة (data-picker-groups="1") تحصر الخيارات في مجموعة واحدة، وتعمل مع البحث معًا
+        const grp = $('[data-pk-grp]').hidden ? '' : $('[data-pk-grp]').value;
+        const all = opts().filter((r) => !grp || r.group === grp);
         rows = all.filter((r) => (r.empty ? !words.length : words.every((w) => r.hay.includes(w)))).slice(0, all.some((r) => r.group) ? 300 : 80);
         const total = all.filter((r) => !r.empty).length, found = rows.filter((r) => !r.empty).length;
-        $('[data-pk-count]').textContent = words.length ? __f(':found نتيجة من :total', { found, total }) : `${total} ${T[sel.dataset.picker][1]}`;
+        $('[data-pk-count]').textContent = words.length ? __f(':found نتيجة من :total', { found, total }) : countText(total);
         const add = sel.dataset.pickerAdd !== '0';
         $('[data-pk-list]').innerHTML = rows.length ? rows.map((r, i) => `${r.group && r.group !== rows[i - 1]?.group ? `<li role="presentation" class="pk-group">${esc(r.group)}</li>` : ''}
             <li role="option" data-v="${esc(r.value)}" data-i="${i}" class="pk-row${r.value === sel.value ? ' pk-cur' : ''}" aria-current="${r.value === sel.value}">
@@ -487,6 +497,10 @@ const picker = (() => {
         $('[data-pk-q]').value = ''; $('[data-pk-q]').placeholder = T[s.dataset.picker][2];
         $('[data-pk-add]').hidden = s.dataset.pickerAdd === '0'; $('[data-pk-addhint]').hidden = s.dataset.pickerAdd === '0';
         $('[data-pk-q]').classList.toggle('!pe-28', s.dataset.pickerAdd !== '0');
+        // الفئة تبدأ «الكل» مع كل فتح، وخياراتها مجموعات الحقل الحالية بعدد خيارات كل منها
+        const groups = s.dataset.pickerGroups === '1' ? [...s.querySelectorAll('optgroup')].filter((g) => g.children.length) : [];
+        $('[data-pk-grp]').hidden = groups.length < 2;
+        $('[data-pk-grp]').innerHTML = `<option value="">${__('الكل')}</option>` + groups.map((g) => `<option value="${esc(g.label)}">${esc(g.label)} (${g.children.length})</option>`).join('');
         findMode(); list(); dlg.showModal(); $('[data-pk-q]').focus();
         const cur = rows.findIndex((r) => r.value === s.value); if (cur > 0) { hi = cur; mark(); }
     };

@@ -22,6 +22,8 @@
     }
 </script>
 <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
+{{-- نصوص السكربت (نافذة الاختيار، ومنتقي التاريخ…) بلغة الصفحة، مثل لوحة التحكم --}}
+<script>window.I18N = {{ Js::from(\App\Support\JsLang::current()) }}; window.__ ??= (s) => (window.I18N && window.I18N[s]) || s;</script>
 @vite(['resources/css/app.css', 'resources/js/app.js'])
 @php $storeCss = $store && ! \App\Support\CustomTheme::off(request()) ? \App\Support\CustomTheme::css($store) : null; @endphp
 @if ($storeCss)<style id="est-custom-css">{!! $storeCss !!}</style>@endif

@@ -5,7 +5,7 @@
         ->map(fn ($s) => [__($s['label']), collect($s['kinds'])->map(fn ($d, $k) => [$k, __($d[0])])->values()])->values());
     $selectedKind = $kind ?? null;
 @endphp
-<select name="business_kind" class="input" data-business-kind data-picker="activity" data-picker-add="0" data-kinds='@json($groups)'>
+<select name="business_kind" class="input" data-business-kind data-picker="activity" data-picker-groups="1" data-picker-add="0" data-kinds='@json($groups)'>
     @foreach (\App\Support\ActivityCatalog::sectors() as $s)
         <optgroup label="{{ __($s['label']) }}">
             @foreach ($s['kinds'] as $k => $d)<option value="{{ $k }}" @selected($selectedKind === $k)>{{ __($d[0]) }}</option>@endforeach
