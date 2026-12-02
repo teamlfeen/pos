@@ -18,4 +18,21 @@
     <div><label class="label">{{ __('العنوان المختصر') }}</label><input name="address[short_address]" class="input uppercase" dir="ltr" maxlength="8" placeholder="RRRD2929"></div>
     <div class="sm:col-span-2"><label class="label">{{ __('وصف العنوان (اختياري)') }}</label><input name="address[note]" class="input" maxlength="200" placeholder="{{ __('مثل: مجمع الياسمين، بجوار البنك الأهلي، الدور الأرضي') }}"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر تحت العنوان في الفاتورة.') }}</p></div>
     <div class="sm:col-span-2"><label class="label">{{ __('الموقع على الخريطة (اختياري)') }}</label><input name="map_url" class="input" dir="ltr" maxlength="500" placeholder="https://maps.app.goo.gl/…"><p class="mt-1 text-xs text-slate-500">{{ __('الصق رابط «مشاركة» من Google Maps أو Apple Maps، أو اكتب الإحداثيات مثل 24.7136, 46.6753. يظهر للعملاء زرّا «الاتجاهات» و«مشاركة الموقع» في المنيو والمتجر الإلكتروني.') }}</p></div>
+    {{-- ملكية المقر (طلب حسن #117): الملك ببياناته، وعقد الإيجار ودفعاته والخدمات في تبويبات الفرع (TAS-2865) --}}
+    <div class="fd-sec" data-when="site_type!=cloud">{{ __('الملكية والخدمات') }}</div>
+    <div class="sm:col-span-2"><label class="label" for="br-own">{{ __('ملكية المقر') }}</label>
+        <select id="br-own" name="ownership" class="input"><option value="">{{ __('لم تُحدَّد') }}</option>@foreach (\App\Models\Branch::OWNERSHIP as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+    <div data-owned><label class="label" for="br-since">{{ __('تاريخ التملك') }}</label><input id="br-since" name="owned_since" type="date" class="input" dir="ltr"></div>
+    <div data-owned><label class="label" for="br-value">{{ __('قيمة العقار') }}</label><input id="br-value" name="property_value" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr"></div>
+    <div data-owned class="sm:col-span-2"><label class="label" for="br-deed">{{ __('رقم الصك') }}</label><input id="br-deed" name="deed_number" class="input" dir="ltr" maxlength="60"></div>
+    <p class="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 sm:col-span-2 dark:bg-slate-800/60 dark:text-slate-300">{{ __('عقد الإيجار ودفعاته وتنبيهات استحقاقه، والخدمات (الكهرباء والماء والاتصالات) وفواتيرها الشهرية، والربح والخسارة: افتح الفرع من القائمة، ثم تبويبات «الملكية والإيجار» و«الخدمات» و«الربح والخسارة».') }}</p>
 </x-form-dialog>
+<script>
+    // بيانات التملك تظهر للمقر المملوك فقط (وتتعطل فلا تُرسل لغيره)
+    (() => {
+        const dlg = document.getElementById('dlg-branch'), sel = document.getElementById('br-own');
+        const sync = () => dlg.querySelectorAll('[data-owned]').forEach((d) => { d.hidden = sel.value !== 'owned'; d.querySelectorAll('input').forEach((i) => { if (!sel.disabled) i.disabled = d.hidden; }); });
+        sel.addEventListener('change', sync);
+        new MutationObserver(() => dlg.open && setTimeout(sync)).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+    })();
+</script>

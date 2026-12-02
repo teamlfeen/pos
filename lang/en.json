@@ -12563,5 +12563,13 @@
     "عشرة أرقام تبدأ عادةً بـ7، كما في شهادة السجل التجاري.": "Ten digits, usually starting with 7, as on the commercial registration certificate.",
     "الرقم الموحد عشرة أرقام.": "The unified number is ten digits.",
     "اكتب الرقم الموحد.": "Enter the unified number.",
-    "وزارة التجارة": "Ministry of Commerce"
+    "وزارة التجارة": "Ministry of Commerce",
+    "البيع والمدفوعات": "Sales & payments",
+    "المطعم والمنيو": "Restaurant & menu",
+    "الطباعة والتواصل": "Printing & email",
+    "التخصيص": "Customisation",
+    "الربط والذكاء": "Integrations & AI",
+    "الملكية والخدمات": "Ownership & services",
+    "لم تُحدَّد": "Not set",
+    "عقد الإيجار ودفعاته وتنبيهات استحقاقه، والخدمات (الكهرباء والماء والاتصالات) وفواتيرها الشهرية، والربح والخسارة: افتح الفرع من القائمة، ثم تبويبات «الملكية والإيجار» و«الخدمات» و«الربح والخسارة».": "The lease, its payments and due-date alerts, the utilities (electricity, water, telecom) and their monthly bills, and profit and loss: open the branch from the list, then the Ownership & lease, Utilities and Profit & loss tabs."
 }

@@ -173,6 +173,24 @@ class BranchCostsTest extends TestCase
         $this->get(route('branches.index'))->assertOk()->assertSee('dlg-lease-pay', false);
     }
 
+    public function test_branch_dialog_sets_ownership_and_settings_menu_has_sections(): void
+    {
+        // نافذة «تعديل فرع» فيها تبويب الملكية والخدمات (طلب حسن #117)
+        $this->actingAs($this->owner)->get(route('branches.index'))->assertOk()->assertSee(__('الملكية والخدمات'))->assertSee('name="ownership"', false);
+        $base = $this->branch->formValues();
+        $this->put(route('manage.update', ['branch', $this->branch->id]), ['ownership' => 'owned', 'owned_since' => '2020-05-01', 'property_value' => 850000, 'deed_number' => '412345678901'] + $base)->assertSessionHasNoErrors();
+        $b = $this->branch->fresh();
+        $this->assertSame(['owned', '2020-05-01', 850000.0, '412345678901'], [$b->ownership, $b->owned_since->toDateString(), (float) $b->property_value, $b->deed_number]);
+        $this->assertSame('owned', $b->formValues()['ownership']);
+        // الإيجار يمسح بيانات التملك، والنموذج بلا الحقل لا يغيّر الملكية
+        $this->put(route('manage.update', ['branch', $this->branch->id]), ['ownership' => 'rented', 'deed_number' => 'x'] + $base)->assertSessionHasNoErrors();
+        $this->assertSame(['rented', null], [$this->branch->fresh()->ownership, $this->branch->fresh()->deed_number]);
+        $this->put(route('manage.update', ['branch', $this->branch->id]), collect($base)->except(['ownership', 'owned_since', 'property_value', 'deed_number'])->all())->assertSessionHasNoErrors();
+        $this->assertSame('rented', $this->branch->fresh()->ownership);
+        // أقسام القائمة الجانبية للإعدادات (طلب حسن #115)
+        $this->get(route('structure'))->assertOk()->assertSeeInOrder(['المنشأة', 'بيانات المنشأة', 'الفروع', 'البيع والمدفوعات', 'طرق الدفع', 'الطباعة والتواصل', 'التخصيص']);
+    }
+
     public function test_permissions_and_tenant_isolation(): void
     {
         $lease = $this->lease(['file' => null]);

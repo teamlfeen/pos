@@ -397,6 +397,11 @@ class ManageController extends Controller
                 // موقع الفرع على الخريطة (TAS-2744): رابط Google Maps أو Apple Maps بـ https، أو «خط العرض، خط الطول»
                 'map_url' => ['nullable', 'string', 'max:500', fn ($a, $v, $fail) => MapLink::normalize($v) === false
                     && $fail(__('الصق رابط الموقع من Google Maps أو Apple Maps (يبدأ بـ https)، أو اكتب الإحداثيات مثل 24.7136, 46.6753.'))],
+                // ملكية المقر من نافذة الفرع نفسها (طلب حسن #117)، وعقد الإيجار والخدمات من تبويبات الفرع (TAS-2865)
+                'ownership' => ['sometimes', 'nullable', Rule::in(array_keys(Branch::OWNERSHIP))],
+                'owned_since' => ['sometimes', 'nullable', 'date'],
+                'property_value' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999'],
+                'deed_number' => ['sometimes', 'nullable', 'string', 'max:60'],
             ],
             'location' => [
                 'branch_id' => ['required', $branch],
@@ -491,6 +496,10 @@ class ManageController extends Controller
                 $address['short_address'] = strtoupper($address['short_address']);
             }
             $data['address'] = $address ?: null;
+            // غير المملوك بلا بيانات تملّك، والسحابي بلا مقر
+            if (array_key_exists('ownership', $data) && (($cloud = ($data['site_type'] ?? $model?->site_type) === 'cloud') || $data['ownership'] !== 'owned')) {
+                $data = ['ownership' => $cloud ? null : $data['ownership'], 'owned_since' => null, 'property_value' => null, 'deed_number' => null] + $data;
+            }
         }
 
         // النماذج ترسل 0 مخفية قبل كل checkbox
