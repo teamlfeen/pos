@@ -30,6 +30,7 @@ use App\Services\StockAlerts;
 use App\Services\StoreAddresses;
 use App\Services\StoreBanners;
 use App\Services\StoreCarts;
+use App\Services\StoreCompare;
 use App\Services\StoreCustomers;
 use App\Services\StoreFavorites;
 use App\Services\StorePayments;
@@ -375,6 +376,46 @@ class StorefrontController extends Controller
         $back = $customer ? StoreFavorites::restocked($store, $customer, $tiles->mapWithKeys(fn ($t) => [$t['pid'] => $t['stock'] !== null && $t['stock'] <= 0])->all()) : [];
 
         return view('store.favorites', $this->shared($store, $products) + ['tiles' => $tiles, 'back' => $back, 'guestIds' => $customer ? null : $ids]);
+    }
+
+    /**
+     * مقارنة المنتجات (TAS-2936): ?ids= بمعرّفات المنتجات العامة (حتى 4)، فالرابط يُشارك. يبقى من القسم نفسه ما يوافق أول منتج،
+     * وما لا يُقارن أو لم يعد في المتجر يسقط. بلا معرّفات تعرض الصفحة حالة فارغة، والسكربت يملؤها مما في شريط المقارنة على الجهاز
+     */
+    public function compare(Request $request, string $slug): View
+    {
+        $store = $this->store($slug);
+        $set = StoreCompare::settings($store);
+        abort_unless($set['on'] && $set['cats'], 404);
+        $products = $this->catalog($store);
+        $tiles = $this->tiles($products)->keyBy('pid');
+        $ids = array_slice(array_values(array_unique(array_filter(explode(',', (string) $request->query('ids')), fn ($v) => preg_match('/^[A-Za-z0-9]{6,40}$/', $v)))), 0, StoreCompare::MAX);
+        $cols = collect($ids)->map(fn ($id) => ($t = $tiles[$id] ?? null) && ($g = StoreCompare::group($set, $t['cats'])) ? $t + ['cmp' => $g] : null)->filter()->values();
+        $group = $cols->first()['cmp'] ?? null;
+        $cols = $cols->where('cmp', $group)->values();
+        $models = Product::withTemplates()->where('establishment_id', $store->establishment_id)->whereIn('public_id', $cols->pluck('pid'))->with('brand:id,name', 'variants')->get()->keyBy('public_id');
+        $shared = $this->shared($store, $products);
+
+        return view('store.compare', $shared + [
+            'cols' => $cols, 'set' => $set,
+            'groupName' => $group ? Category::where('establishment_id', $store->establishment_id)->where('public_id', $group)->first()?->label() : null,
+            'sections' => $cols->count() ? StoreCompare::table($store, $set, $cols, $models, $shared['cur']) : [],
+        ]);
+    }
+
+    /** «شوهدت مؤخرًا» (TAS-2936): بطاقات المنتجات بترتيب ما شاهده العميل على جهازه، بلا المنتج الحالي */
+    public function recent(Request $request, string $slug): View
+    {
+        $store = $this->store($slug);
+        $set = StoreCompare::settings($store);
+        abort_unless($set['recent'], 404);
+        $ids = array_slice(array_values(array_unique(array_filter(explode(',', (string) $request->query('ids')), fn ($v) => preg_match('/^[A-Za-z0-9]{6,40}$/', $v)))), 0, 20);
+        $ids = array_values(array_diff($ids, [(string) $request->query('skip')]));
+        $products = $this->catalog($store);
+        $order = array_flip($ids);
+        $tiles = $this->tiles($products)->filter(fn ($t) => isset($order[$t['pid']]))->sortBy(fn ($t) => $order[$t['pid']])->take($set['recent_count'])->values();
+
+        return view('store.recent', $this->shared($store, $products) + ['tiles' => $tiles]);
     }
 
     /** إضافة صنف إلى مفضلة العميل أو إزالته؛ يرجع القائمة كلها */
@@ -1219,7 +1260,9 @@ class StorefrontController extends Controller
             'cartSync' => $customer && StoreCarts::on($store),
             'quickView' => $store->designed()['listing']['quick'], // زر العرض السريع في البطاقات (TAS-2817)
             // مصمم بطاقة المنتج (TAS-2841): الإعدادات، والتقييمات مفعّلة، وحد الشحن المجاني
-            'card' => $store->designed()['listing']['card'], 'grid' => $store->designed()['listing'], 'reviewsOn' => ProductReviews::on($store), 'freeOver' => $store->freeShippingOver()];
+            'card' => $store->designed()['listing']['card'], 'grid' => $store->designed()['listing'], 'reviewsOn' => ProductReviews::on($store), 'freeOver' => $store->freeShippingOver(),
+            // المقارنة و«شوهدت مؤخرًا» (TAS-2936): null حين لا يقارن المتجر شيئًا
+            'compare' => ($cs = StoreCompare::settings($store))['on'] && $cs['cats'] ? $cs : null, 'recentOn' => $cs['recent']];
     }
 
     /** عمق ما يشترك فيه مساران من الجذر (0 = لا شيء، وبلا تصنيف يتشابه مع بلا تصنيف) */

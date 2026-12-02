@@ -35,6 +35,16 @@
         return $v ? ['val' => (string) $val, 'v' => $v, 'color' => \App\Support\ColorNames::isColorOption($optName) ? \App\Support\ColorNames::css((string) $val) : null] : null;
     })->filter()->values() : collect();
     $oneOption = count($t['opts'] ?? []) === 1; // بخيار واحد يُضاف المتغير المختار إلى السلة من البطاقة مباشرة
+    // شكل الخيارات وحجمها وموضعها وحدها وطريقة التبديل (TAS-2936)
+    $swMax = $c['sw_max'] ?? 5;
+    $swAt = ($c['sw_place'] ?? 'below') === 'image' ? 'image' : 'below';
+    $swThumb = ($c['sw_shape'] ?? 'dot') === 'thumb';
+    $swSize = $c['sw_size'] ?? 'md';
+    $dotCls = ['sm' => 'h-4 w-4', 'md' => 'h-5 w-5', 'lg' => 'h-7 w-7'][$swSize];
+    $thumbCls = ['sm' => 'h-6 w-6', 'md' => 'h-8 w-8', 'lg' => 'h-11 w-11'][$swSize];
+    $textCls = ['sm' => 'min-w-7 px-1 py-0 text-[10px]', 'md' => 'min-w-8 px-1.5 py-0.5 text-[11px]', 'lg' => 'min-w-9 px-2 py-1 text-xs'][$swSize];
+    // المقارنة (TAS-2936): قسم المقارنة الذي ينتمي إليه المنتج، وnull = لا يُقارن
+    $cmpGroup = isset($t['pid']) ? \App\Services\StoreCompare::group($compare ?? null, $t['cats'] ?? []) : null;
 
     // زرا المفضلة والعرض السريع ومكانهما (TAS-2925)
     $favBtn = isset($t['pid']) && $c['fav'] && $c['actions'] !== 'off';
@@ -67,6 +77,12 @@
                 @if (! $pre && $t['stock'] !== null && $t['stock'] <= 5)<span class="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200 dark:bg-slate-900/90 dark:text-slate-200 dark:ring-slate-700">{{ __('كمية محدودة') }}</span>@endif
             @endif
         </div>
+        @if ($swatches->isNotEmpty() && $swAt === 'image')
+            {{-- الخيارات على الصورة: شريط صغير أسفلها (فوق زر السلة إن كان هناك) --}}
+            <div @class(['absolute inset-x-2 z-[1] flex justify-center', 'bottom-14' => $c['cart'] === 'image', 'bottom-2' => $c['cart'] !== 'image'])>
+                <div class="max-w-full rounded-full bg-white/90 px-2 py-1 shadow-sm ring-1 ring-black/5 backdrop-blur dark:bg-slate-900/90 dark:ring-white/10">@include('store.card-swatches', ['onImage' => true])</div>
+            </div>
+        @endif
         @if ($actsAt === 'image')
             <div class="store-card-acts absolute end-2 top-2 z-[1] flex flex-col gap-1.5">@include('store.card-actions', ['t' => $t, 'fav' => $favBtn, 'quick' => $quickBtn])</div>
         @endif
@@ -101,23 +117,8 @@
                 @if ($c['rating_count'])<span class="text-slate-500 tabular-nums" aria-hidden="true">({{ $t['rating_count'] }})</span>@endif
             </div>
         @endif
-        @if ($swatches->isNotEmpty())
-            <div @class(['mt-2 flex flex-wrap items-center gap-1.5', 'justify-center' => $center]) role="radiogroup" aria-label="{{ $optName }}" data-card-swatches>
-                @foreach ($swatches->take(5) as $s)
-                    @php $sOut = $s['v']['stock'] !== null && $s['v']['stock'] <= 0; @endphp
-                    @if (! $s['color'] && $imgSwatch && $s['v']['img'])
-                        {{-- لون بلا اسم معروف وله صورة: مصغرة الصورة في الدائرة --}}
-                        <button type="button" role="radio" aria-checked="false" data-swatch="{{ $s['v']['id'] }}" title="{{ $s['val'] }}" aria-label="{{ $s['val'] }}{{ $sOut ? ' — '.__('نفدت الكمية') : '' }}"
-                            @class(['store-swatch h-6 w-6 overflow-hidden rounded-full bg-white ring-1 ring-slate-300 ring-offset-2 ring-offset-white transition aria-checked:ring-2 aria-checked:ring-slate-900 dark:ring-slate-600 dark:ring-offset-slate-900 dark:aria-checked:ring-white', 'opacity-40' => $sOut])><img src="{{ $s['v']['img'] }}" alt="" loading="lazy" class="h-full w-full object-cover"></button>
-                    @elseif ($s['color'])
-                        <button type="button" role="radio" aria-checked="false" data-swatch="{{ $s['v']['id'] }}" title="{{ $s['val'] }}" aria-label="{{ $s['val'] }}{{ $sOut ? ' — '.__('نفدت الكمية') : '' }}"
-                            @class(['store-swatch h-5 w-5 rounded-full ring-1 ring-slate-300 ring-offset-2 ring-offset-white transition aria-checked:ring-2 aria-checked:ring-slate-900 dark:ring-slate-600 dark:ring-offset-slate-900 dark:aria-checked:ring-white', 'opacity-40' => $sOut]) style="background: {{ $s['color'] }}"></button>
-                    @else
-                        <button type="button" role="radio" aria-checked="false" data-swatch="{{ $s['v']['id'] }}" @class(['min-w-8 rounded-md border border-slate-300 px-1.5 py-0.5 text-[11px] font-medium transition aria-checked:border-slate-900 aria-checked:bg-slate-900 aria-checked:text-white dark:border-slate-600 dark:aria-checked:border-white dark:aria-checked:bg-white dark:aria-checked:text-slate-900', 'text-slate-400 line-through' => $sOut])>{{ $s['val'] }}</button>
-                    @endif
-                @endforeach
-                @if ($swatches->count() > 5)<a href="{{ $t['url'] }}" class="text-[11px] font-semibold text-slate-500 hover:underline" aria-label="{{ __('خيارات أخرى: :n', ['n' => $swatches->count() - 5]) }}"><bdi dir="ltr">+{{ $swatches->count() - 5 }}</bdi></a>@endif
-            </div>
+        @if ($swatches->isNotEmpty() && $swAt === 'below')
+            @include('store.card-swatches')
         @endif
         <div @class(['mt-2 flex w-full items-center gap-2', 'justify-center' => $center && $c['cart'] !== 'icon'])>
             <div class="min-w-0 flex-1 font-bold tabular-nums" data-card-price-row>
@@ -139,6 +140,11 @@
                 @if ($sold)<span data-card-sold>{{ match (true) { $t['sold'] === 1 => __('تم شراؤه مرة واحدة'), $t['sold'] === 2 => __('تم شراؤه مرتين'), $t['sold'] <= 10 => __('تم شراؤه :n مرات', ['n' => $t['sold']]), default => __('تم شراؤه :n مرة', ['n' => number_format($t['sold'])]) } }}</span>@endif
                 @if ($free)<span class="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400" data-card-free><svg class="h-3.5 w-3.5 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h11v9H3zM14 9h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.5"/><circle cx="17" cy="17.5" r="1.5"/></svg>{{ __('شحن مجاني') }}</span>@endif
             </div>
+        @endif
+        @if ($cmpGroup)
+            <label @class(['store-cmp mt-2 inline-flex w-fit cursor-pointer select-none items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300', 'self-center' => $center])>
+                <input type="checkbox" class="size-3.5 accent-slate-900 dark:accent-white" data-cmp="{{ $t['pid'] }}" data-cmp-g="{{ $cmpGroup }}" data-cmp-name="{{ $t['name'] }}" data-cmp-img="{{ $t['img'] }}">{{ __('قارن') }}
+            </label>
         @endif
         @if ($c['cart'] !== 'icon')
             {{-- مع «أسفل الصورة» يظهر هذا الصف في عرض القائمة فقط، لأن الصورة فيه صغيرة --}}

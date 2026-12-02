@@ -88,6 +88,12 @@
             @if ($reviews && $reviews['count'])
                 <a href="#reviews" class="mt-2 inline-flex items-center gap-2 text-sm hover:underline" data-rating-link>@include('store.stars', ['v' => $reviews['avg']])<span class="font-semibold tabular-nums">{{ number_format($reviews['avg'], 1) }}</span><span class="text-slate-500">({{ __(':n تقييم', ['n' => $reviews['count']]) }})</span></a>
             @endif
+            @if ($cmpG = \App\Services\StoreCompare::group($compare ?? null, $selected['cats'] ?? []))
+                {{-- المقارنة (TAS-2936): للمنتجات في الأقسام التي فعّلها التاجر --}}
+                <label class="mt-2 flex w-fit cursor-pointer select-none items-center gap-2 rounded-full border border-slate-200 px-3 py-1.5 text-sm transition has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white" data-cmp-pdp>
+                    <input type="checkbox" class="size-4 accent-slate-900 dark:accent-white" data-cmp="{{ $head->public_id }}" data-cmp-g="{{ $cmpG }}" data-cmp-name="{{ $name }}" data-cmp-img="{{ $head->thumbUrl() }}">{{ __('أضف إلى المقارنة') }}
+                </label>
+            @endif
             @if ($vehicle)@include('store.vehicle-head')@endif
             {{-- الوصف مختصرًا بأسطر قليلة و«اقرأ المزيد» يفتحه كاملًا، بتنسيق التاجر (غامق، عناوين، قوائم) (TAS-2786) --}}
             @if ($descRaw !== '')
@@ -249,6 +255,8 @@
             </div>
         </section>
     @endif
+
+    @if ($recentOn ?? false)<div data-viewed-at="{{ $head->public_id }}"></div>@endif
 
  @if ($reviews && $reviews['count'] && $pdp['float_rating'])
         {{-- شارة التقييم العائمة (TAS-2842): تظهر بعد تجاوز العنوان وتختفي عند قسم التقييمات، والنقر ينقل إليه --}}

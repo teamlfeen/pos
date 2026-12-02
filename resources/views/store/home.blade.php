@@ -231,6 +231,7 @@
                 @break
         @endswitch
     @endforeach
+    @if ($recentOn ?? false)<div data-viewed-at=""></div>@endif
     </div>
 @endsection
 

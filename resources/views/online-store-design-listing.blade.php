@@ -123,6 +123,21 @@
                 <div class="flex flex-wrap gap-2">@foreach (constant($S.'::'.$const) as $v => $l)<label class="chip"><input type="radio" name="ls[card][{{ $k }}]" value="{{ $v }}" class="sr-only" @checked($cd[$k] === $v) data-cd-{{ $k }}>{{ __($l) }}</label>@endforeach</div>
             </fieldset>
         @endforeach
+        {{-- الخيارات على البطاقة: الشكل والحجم والموضع والحد وطريقة التبديل، لكل جهاز (TAS-2936) --}}
+        <fieldset class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-cd-sw>
+            <legend class="px-1 text-sm font-bold">{{ __('الألوان والخيارات على البطاقة') }}</legend>
+            @foreach (['sw_shape' => ['SW_SHAPES', 'الشكل'], 'sw_size' => ['SW_SIZES', 'الحجم'], 'sw_place' => ['SW_PLACES', 'الموضع'], 'sw_switch' => ['SW_SWITCH', 'تبديل الصورة']] as $k => [$const, $label])
+                <div>
+                    <div class="label">{{ __($label) }}</div>
+                    <div class="flex flex-wrap gap-2">@foreach (constant($S.'::'.$const) as $v => $l)<label class="chip"><input type="radio" name="ls[card][{{ $k }}]" value="{{ $v }}" class="sr-only" @checked($cd[$k] === $v) data-cd-{{ $k }}>{{ __($l) }}</label>@endforeach</div>
+                </div>
+            @endforeach
+            <div>
+                <label class="label" for="cd-sw-max">{{ __('أقصى عدد ظاهر') }}</label>
+                <select id="cd-sw-max" name="ls[card][sw_max]" class="input" data-cd-sw-max>@foreach ($S::SW_MAX as $n)<option value="{{ $n }}" @selected($cd['sw_max'] === $n)>{{ __(':n ثم «+الباقي»', ['n' => $n]) }}</option>@endforeach</select>
+            </div>
+            <p class="text-xs text-slate-500">{{ __('«صورة مصغرة» تعرض صورة كل لون إن كانت له صورة، وإلا دائرة اللون. والمقاسات أزرار نصية دائمًا. «بمرور المؤشر» يبدّل الصورة والسعر على الكمبيوتر، ويبقى الضغط على الجوال.') }}</p>
+        </fieldset>
         {{-- أبعاد البطاقة وألوانها (TAS-2923) --}}
         @foreach (['pad' => [\App\Services\StoreLook::CARD_PADS, 'المسافة الداخلية'], 'fit' => [\App\Services\StoreLook::CARD_FITS, 'ملء الصورة']] as $k => [$list, $label])
             <fieldset>
@@ -139,7 +154,7 @@
                 @include('online-store-color-field', ['base' => 'ls[card]', 'key' => 'border', 'value' => $cd['border'], 'label' => __('الإطار'), 'default' => '#e4e4e7'])
             </div>
         </fieldset>
-        <p class="text-xs text-slate-500">{{ __('الخيارات على البطاقة: دوائر للألوان المعروفة وأزرار لغيرها (حتى 5 ثم +N)، ويغيّر اختيارها الصورة والسعر. للمنتج بخيار واحد يضيف الزائر المتغير المختار إلى السلة من البطاقة.') }}</p>
+        <p class="text-xs text-slate-500">{{ __('الخيارات على البطاقة يغيّر اختيارها الصورة والسعر. للمنتج بخيار واحد يضيف الزائر المتغير المختار إلى السلة من البطاقة.') }}</p>
     </section>
     <section class="card lg:col-span-3">
         <h2 class="text-base font-bold">{{ __('معاينة البطاقة') }}</h2>
@@ -159,8 +174,8 @@
                     <div class="flex flex-1 flex-col p-2 text-xs" data-pc-body>
                         <span class="flex items-start gap-1" data-pc-name><span class="min-w-0 flex-1 font-medium">{{ $x['name'] }}</span><span class="flex shrink-0 gap-0.5" data-pc-acts="name"><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-fav>♡</span><span class="grid size-6 place-items-center rounded-full bg-white text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700" data-pc-quick>!</span></span></span>
                         <span class="mt-0.5 flex items-center gap-1" data-pc-rating><span class="text-amber-400">★</span><b class="tabular-nums">4.7</b><span class="text-slate-500 tabular-nums" data-pc-rating-count>(128)</span></span>
-                        @if (isset($x['colors']))<span class="mt-1 flex gap-1" data-pc-swatches>@foreach ($x['colors'] as $col)<span class="size-3.5 rounded-full ring-1 ring-slate-300 dark:ring-slate-600" style="background: {{ $col }}"></span>@endforeach</span>@endif
-                        @if (isset($x['sizes']))<span class="mt-1 flex flex-wrap gap-1 text-[10px]" data-pc-swatches>@foreach (array_slice($x['sizes'], 0, 5) as $sz)<span class="rounded border border-slate-300 px-1 dark:border-slate-600">{{ $sz }}</span>@endforeach<bdi dir="ltr" class="text-slate-500">+{{ count($x['sizes']) - 5 }}</bdi></span>@endif
+                        @if (isset($x['colors']))<span class="mt-1 flex flex-wrap items-center gap-1" data-pc-swatches>@foreach ($x['colors'] as $col)<span class="size-3.5 rounded-full ring-1 ring-slate-300 dark:ring-slate-600" style="background: {{ $col }}" data-pc-sw="color"></span>@endforeach<bdi dir="ltr" class="text-[10px] text-slate-500" data-pc-more></bdi></span>@endif
+                        @if (isset($x['sizes']))<span class="mt-1 flex flex-wrap items-center gap-1 text-[10px]" data-pc-swatches>@foreach ($x['sizes'] as $sz)<span class="rounded border border-slate-300 px-1 dark:border-slate-600" data-pc-sw="text">{{ $sz }}</span>@endforeach<bdi dir="ltr" class="text-slate-500" data-pc-more></bdi></span>@endif
                         <span class="mt-1 flex items-center gap-1 font-bold tabular-nums" data-pc-price-row><span class="flex-1">@if ($x['variants'])<span class="font-normal text-slate-500" data-pc-from>{{ __('يبدأ من') }} </span>@endif{{ $x['price'] }}@if ($x['was']) <s class="font-normal text-slate-400">{{ $x['was'] }}</s>@endif</span><span class="grid size-6 place-items-center rounded-full bg-slate-900 text-[10px] text-white dark:bg-white dark:text-slate-900" data-pc-cart-icon>+</span></span>
                         <span class="text-[10px] text-slate-500"><span data-pc-sold>{{ __('تم شراؤه :n مرة', ['n' => 320]) }}</span> <span class="text-emerald-700 dark:text-emerald-400" data-pc-free>{{ __('شحن مجاني') }}</span></span>
                         <span class="mt-2 rounded-lg py-1 text-center text-[11px] font-semibold {{ $x['variants'] ? 'border border-slate-300 dark:border-slate-600' : 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' }}" data-pc-cart-below>{{ $x['variants'] ? __('اختر الخيارات') : __('أضف للسلة') }}</span>
@@ -219,6 +234,24 @@
                 body.style.padding = {sm: '.5rem', md: '', lg: '1rem'}[val('pad')] || '';
                 if (frame === 'none') body.style.paddingInline = '0';
                 c.querySelector('[data-pc-img]').style.inset = val('fit') === 'cover' ? '0' : '';
+                // الخيارات على البطاقة (TAS-2936): الشكل والحجم والحد، وعلى الصورة أو تحت الاسم
+                const sw = c.querySelector('[data-pc-swatches]');
+                if (sw) {
+                    const max = +document.querySelector('[data-cd-sw-max]').value, items = [...sw.querySelectorAll('[data-pc-sw]')];
+                    const px = {sm: 12, md: 15, lg: 21}[val('sw_size')], thumb = val('sw_shape') === 'thumb';
+                    items.forEach((it, i) => {
+                        it.hidden = i >= max;
+                        if (it.dataset.pcSw === 'color') { it.style.width = it.style.height = (thumb ? px + 5 : px) + 'px'; it.style.borderRadius = thumb ? '4px' : '999px'; }
+                        else it.style.fontSize = {sm: '9px', md: '10px', lg: '12px'}[val('sw_size')];
+                    });
+                    const more = sw.querySelector('[data-pc-more]');
+                    more.textContent = items.length > max ? '+' + (items.length - max) : '';
+                    const onImg = val('sw_place') === 'image', media = c.querySelector('[data-pc-media]');
+                    sw._home ??= sw.parentNode; sw._next ??= sw.nextSibling;
+                    if (onImg && sw.parentNode !== media) media.append(sw); else if (!onImg && sw.parentNode === media) sw._home.insertBefore(sw, sw._next);
+                    Object.assign(sw.style, onImg ? {position: 'absolute', insetInline: '15%', bottom: cart === 'image' ? '2.1rem' : '.4rem', justifyContent: 'center', background: 'rgb(255 255 255 / .9)', borderRadius: '999px', padding: '2px 4px', marginTop: '0', flexWrap: 'nowrap'} : {position: '', insetInline: '', bottom: '', background: '', borderRadius: '', padding: '', marginTop: '', flexWrap: ''});
+                    if (!onImg) sw.style.justifyContent = center ? 'center' : '';
+                }
             });
         };
         const col = (k) => document.querySelector(`[name="ls[card][${k}_on]"]`)?.checked ? document.querySelector(`[name="ls[card][${k}]"]`).value : null;

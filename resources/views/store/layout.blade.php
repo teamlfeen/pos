@@ -470,6 +470,8 @@
     </main>
 
     @unless ($embed)@include('store.footer')@endunless
+    {{-- شريط المقارنة و«شوهدت مؤخرًا» (TAS-2936) --}}
+    @unless ($embed)@include('store.compare-tray', ['compare' => $compare ?? null])@endunless
     @if ($pdpOpen !== 'page')@include('store.product-panel', ['mode' => $pdpOpen])@endif
     {{-- آخر عنصر في الصفحة وملتصق بأسفلها (sticky): ‏fixed يرتفع إلى وسط الشاشة في Safari على iOS 26 أثناء التمرير (طلب حسن #45) --}}
     @if ($bnav['on'])@include('store.bottom-nav')@endif
@@ -615,9 +617,8 @@
     })();
 
     // الخيارات على البطاقة (TAS-2841): اختيار لون أو مقاس يغيّر الصورة والسعر، ومع خيار واحد يصير الزر «أضف للسلة» لذلك المتغير
-    document.addEventListener('click', e => {
-        const sw = e.target.closest('[data-swatch]');
-        if (!sw) return;
+    // والتبديل بمرور المؤشر حين يختاره التاجر (TAS-2936)؛ على اللمس يبقى الضغط
+    const pickSwatch = sw => {
         const card = sw.closest('[data-card-variants]'), v = JSON.parse(card.dataset.cardVariants)[sw.dataset.swatch];
         if (!v) return;
         card.querySelectorAll('[data-swatch]').forEach(b => b.setAttribute('aria-checked', b === sw ? 'true' : 'false'));
@@ -635,6 +636,11 @@
             const label = b.querySelector('[data-card-cart-label]');
             label ? label.textContent = text : b.setAttribute('aria-label', text);
         });
+    };
+    document.addEventListener('click', e => { const sw = e.target.closest('[data-swatch]'); if (sw) pickSwatch(sw); });
+    document.addEventListener('pointerover', e => {
+        const sw = e.pointerType === 'mouse' && e.target.closest('[data-sw-hover] [data-swatch]');
+        if (sw && sw.getAttribute('aria-checked') !== 'true') pickSwatch(sw);
     });
 
     // المفضلة (TAS-2776): للعميل في حسابه، وللزائر على جهازه ثم تُدمج في حسابه عند الدخول. الأزرار [data-fav=<معرّف الصنف>]

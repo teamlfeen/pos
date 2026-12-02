@@ -32,7 +32,7 @@ class OnlineStore extends Model
         return [
             'is_active' => 'boolean', 'maintenance' => 'boolean', 'maintenance_page' => 'array', 'pickup' => 'boolean', 'delivery' => 'boolean',
             'delivery_fee' => 'decimal:2', 'free_delivery_over' => 'decimal:2', 'min_order' => 'decimal:2',
-            'design' => 'array', 'require_login' => 'boolean', 'customer_cancel_items' => 'boolean', 'customer_cancel_order' => 'boolean', 'customer_notes' => 'boolean', 'stock_excluded' => 'array', 'addons' => 'array', 'cart_recovery' => 'array', 'reviews' => 'array', 'own_delivery' => 'boolean', 'payment_settings' => 'encrypted:array',
+            'design' => 'array', 'compare_settings' => 'array', 'require_login' => 'boolean', 'customer_cancel_items' => 'boolean', 'customer_cancel_order' => 'boolean', 'customer_notes' => 'boolean', 'stock_excluded' => 'array', 'addons' => 'array', 'cart_recovery' => 'array', 'reviews' => 'array', 'own_delivery' => 'boolean', 'payment_settings' => 'encrypted:array',
             'payments_requested_at' => 'datetime', 'payments_reviewed_at' => 'datetime',
         ];
     }
@@ -474,6 +474,20 @@ class OnlineStore extends Model
 
     public const CARD_RATIOS = ['square' => 'مربعة 1:1', 'portrait' => 'طولية 3:4', 'landscape' => 'عرضية 4:3'];
 
+    /**
+     * الخيارات على البطاقة (TAS-2936): شكل الدائرة (لون، أو صورة المتغير المصغرة)، وحجمها، وموضعها (تحت الاسم أو على الصورة)،
+     * وأقصى عدد ثم «+N»، والتبديل بالضغط أو بمرور المؤشر. لكل جهاز مع باقي تصميم البطاقة
+     */
+    public const SW_SHAPES = ['dot' => 'دائرة لون', 'thumb' => 'صورة مصغرة'];
+
+    public const SW_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير'];
+
+    public const SW_PLACES = ['below' => 'تحت الاسم', 'image' => 'على الصورة'];
+
+    public const SW_MAX = [3, 4, 5, 6, 8];
+
+    public const SW_SWITCH = ['click' => 'بالضغط', 'hover' => 'بمرور المؤشر'];
+
     /** المنتج «جديد» خلال هذه الأيام من إضافته */
     public const CARD_NEW_DAYS = 14;
 
@@ -782,6 +796,11 @@ class OnlineStore extends Model
             'shadow' => $pick('shadow', self::CARD_SHADOW, 'hover'),
             'ratio' => $pick('ratio', self::CARD_RATIOS, 'square'),
             'actions' => $pick('actions', self::CARD_ACTIONS, 'image'),
+            'sw_shape' => $pick('sw_shape', self::SW_SHAPES, 'dot'),
+            'sw_size' => $pick('sw_size', self::SW_SIZES, 'md'),
+            'sw_place' => $pick('sw_place', self::SW_PLACES, 'below'),
+            'sw_max' => in_array((int) ($c['sw_max'] ?? 0), self::SW_MAX, true) ? (int) $c['sw_max'] : 5,
+            'sw_switch' => $pick('sw_switch', self::SW_SWITCH, 'click'),
         ] + StoreLook::card($c);
     }
 

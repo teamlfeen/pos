@@ -385,7 +385,7 @@ class Vehicles
         return $en && ($parts[1] ?? '') !== '' ? $parts[1] : $parts[0];
     }
 
-    private static function label(array $x): string
+    public static function label(array $x): string
     {
         return app()->getLocale() === 'en' && ! empty($x['label_en']) ? $x['label_en'] : $x['label'];
     }

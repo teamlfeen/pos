@@ -29,7 +29,7 @@ class Changes
 
     public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات',
         'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع', 'order_form' => 'نموذج طلب منتج', 'order' => 'طلب', 'access' => 'صلاحيات الربط',
-        'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل', 'vehicle_lead' => 'طلب سيارة'];
+        'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل', 'vehicle_lead' => 'طلب سيارة', 'store_compare' => 'مقارنة المنتجات'];
 
     /** أنواع تُسجَّل للاطلاع فقط ولا يُتراجع عنها: الرموز السرية، وتنفيذ الطلبات (TAS-2928)، وتغيير التاجر للصلاحيات */
     public const LOG_ONLY = ['digital_codes', 'order', 'access', 'vehicle_lead'];
@@ -142,6 +142,7 @@ class Changes
             'order_form' => ($p = Product::withTemplates()->find($change->target_id)) ? ['order_form' => $p->order_form] : null,
             'vehicle' => ($p = Product::withTemplates()->with('variants')->find($change->target_id)) ? ['head' => $p->vehicle, 'variants' => $p->variants->mapWithKeys(fn ($v) => [$v->id => $v->vehicle])->all()] : null,
             'vehicle_settings' => (array) (Establishment::find($change->target_id)?->settings['vehicles'] ?? []),
+            'store_compare' => OnlineStore::find($change->target_id)?->compare_settings,
             default => ($m = self::MODELS[$change->target_type]::find($change->target_id))
                 ? array_intersect_key(self::attributes($m), $after ?: array_flip(array_keys((array) $change->before))) : null,
         };
@@ -204,6 +205,10 @@ class Changes
                     unset($settings['vehicles']);
                 }
                 $est->forceFill(['settings' => $settings])->save();
+
+                return;
+            case 'store_compare':
+                OnlineStore::whereKey($change->target_id)->where('establishment_id', $change->establishment_id)->firstOrFail()->forceFill(['compare_settings' => $state])->save();
 
                 return;
             case 'order_form':

@@ -908,6 +908,11 @@ class OnlineOrderController extends Controller
             'ls.card.frame' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_FRAMES))],
             'ls.card.ratio' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_RATIOS))],
             'ls.card.actions' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_ACTIONS))],
+            'ls.card.sw_shape' => ['nullable', Rule::in(array_keys(OnlineStore::SW_SHAPES))],
+            'ls.card.sw_size' => ['nullable', Rule::in(array_keys(OnlineStore::SW_SIZES))],
+            'ls.card.sw_place' => ['nullable', Rule::in(array_keys(OnlineStore::SW_PLACES))],
+            'ls.card.sw_max' => ['nullable', Rule::in(OnlineStore::SW_MAX)],
+            'ls.card.sw_switch' => ['nullable', Rule::in(array_keys(OnlineStore::SW_SWITCH))],
             // ألوان البطاقة وأبعادها (TAS-2923)
             ...$this->colorRules('ls.card', ['bg', 'bg_dark', 'fg', 'border']),
             'ls.card.pad' => ['nullable', Rule::in(array_keys(StoreLook::CARD_PADS))],

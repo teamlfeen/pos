@@ -314,6 +314,9 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/orders', [StorefrontController::class, 'orders'])->name('orders');
         Route::get('/policies', [StorefrontController::class, 'policies'])->name('policies');
         Route::get('/favorites', [StorefrontController::class, 'favorites'])->name('favorites');
+        // مقارنة المنتجات و«شوهدت مؤخرًا» (TAS-2936)
+        Route::get('/compare', [StorefrontController::class, 'compare'])->name('compare');
+        Route::get('/recent', [StorefrontController::class, 'recent'])->name('recent');
         Route::get('/digital', [StorefrontController::class, 'digital'])->name('digital');
         Route::get('/branches', [StorefrontController::class, 'branches'])->name('branches');
         Route::post('/favorites', [StorefrontController::class, 'favorite'])->middleware('throttle:60,1,store-fav')->name('favorite');
@@ -1202,6 +1205,11 @@ Route::middleware('auth')->group(function () {
             Route::get('/online-stores/wallet', 'index')->name('online-stores.wallet');
             Route::put('/online-stores/wallet/account', 'account')->name('online-stores.wallet.account');
             Route::get('/online-stores/wallet/payouts/{payout}', 'payout')->wherePublicId('payout')->name('online-stores.wallet.payout');
+        });
+        // مقارنة المنتجات و«شوهدت مؤخرًا» (TAS-2936)
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\StoreCompareController::class)->group(function () {
+            Route::get('/online-stores/{store}/compare', 'edit')->name('online-stores.compare');
+            Route::put('/online-stores/{store}/compare', 'update')->name('online-stores.compare.update');
         });
         Route::middleware('can:settings')->controller(OnlineOrderController::class)->group(function () {
             Route::post('/online-stores', 'saveStore')->name('online-stores.store');

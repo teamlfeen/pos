@@ -17,7 +17,9 @@ use App\Models\StoreBanner;
 use App\Models\StorePage;
 use App\Services\DigitalGoods;
 use App\Services\OnlineOrderService;
+use App\Services\CategoryTree;
 use App\Services\StoreBanners;
+use App\Services\StoreCompare;
 use App\Services\OrderForms;
 use App\Services\StoreLook;
 use App\Services\StorePageBlocks;
@@ -91,7 +93,7 @@ class Tools
             'dashboard_summary' => ['dashboard.read', true, 'ملخص المبيعات (الصافي وعدد الفواتير ومتوسطها) وطلبات المتجر الجديدة والأكثر مبيعًا لفترة.',
                 ['period' => ['type' => 'string', 'enum' => ['today', 'week', 'month']]], []],
             'list_changes' => [null, true, 'سجل تعديلات المساعد: المنشورة والمعلّقة بانتظار موافقة التاجر والمتراجع عنها.', ['status' => ['type' => 'string', 'enum' => array_keys(McpChange::STATUSES)]], []],
-            'update_store_design' => ['store.design', false, 'يعدّل مفاتيح من تصميم المتجر (دمج على المفتاح كله، بالشكل نفسه الذي تعيده get_store_design). المفاتيح: '.implode('، ', self::DESIGN_KEYS).'. intro (الواجهة الرئيسية Hero) يُدمج مع الحالي: show ('.implode('|', array_keys(StoreLook::INTRO_SHOW)).'؛ auto حين لا توجد بنرات)، وtitle وtitle_en وtext وtext_en، وcta_on وcta وcta_en وlink (بلا رابط = صفحة المنتجات)، وalign ('.implode('|', array_keys(StoreLook::INTRO_ALIGN)).') وvalign ('.implode('|', array_keys(StoreLook::INTRO_VALIGN)).') وheight ('.implode('|', array_keys(StoreLook::INTRO_HEIGHTS)).') وtitle_size ('.implode('|', array_keys(StoreLook::INTRO_TITLE_SIZES)).') وoverlay (0–80 بخطوة 10) وbg وfg (#rrggbb أو null)؛ وصورتها تُرفع بـ upload_store_media kind=hero، وimage=null يحذفها. perks (عبارات الخدمات تحت الواجهة) يُدمج: on، وauto {'.implode(', ', array_keys(StoreLook::PERKS)).'} لإظهار التلقائية أو إخفائها، وitems [{text, text_en}] حتى '.StoreLook::MAX_PERKS.' عبارات تظهر أولًا، وstyle (pill|plain) وalign. header (الرأس) يُدمج: bg وfg وbg_dark وfg_dark، وlogo ('.implode('|', array_keys(StoreLook::LOGO_SIZES)).')، وname (اسم العلامة بجوار الشعار على هذا الجهاز، والجوال أيضًا)، وname_text وname_text_en (نص مختصر لكل لغة حتى '.StoreLook::NAME_MAX.' حرفًا بدل الاسم الطويل، وnull = اسم العلامة بلغة الصفحة)، وname_size ('.implode('|', array_keys(StoreLook::NAME_SIZES)).')، وsearch (زر البحث في الرأس)، وaccount (زر العميل بعد الدخول: '.implode('|', array_keys(StoreLook::ACCOUNT_STYLES)).') وaccount_tone ('.implode('|', array_keys(StoreLook::ACCOUNT_TONES)).'). style (مشترك للجهازين، بلا device) يُدمج: bg وbg_dark (خلفية المتجر)، وfont ('.implode('|', array_keys(CustomTheme::FONTS)).' أو null)، وscale وheading ('.implode('|', array_keys(StoreLook::TEXT_SCALES)).')، وmode (وضع العرض: '.implode('|', array_keys(StoreLook::THEME_MODES)).'؛ toggle يُظهر زر الفاتح والداكن، وauto يتبع جهاز العميل بلا زر، وlight أو dark ثابت بلا زر). hero يُدمج أيضًا، وفيه cols (1|2|3 بنرات ظاهرة معًا). listing يُدمج مع الحالي: cols (البطاقات في الصف على الشاشات الواسعة '.implode('|', OnlineStore::LIST_COLS).') وcols_mobile (على الجوال '.implode('|', OnlineStore::LIST_COLS_MOBILE).')، وللبطاقة الواحدة في الصف one_width ('.implode('|', array_keys(OnlineStore::ONE_WIDTHS)).') وone_layout ('.implode('|', array_keys(OnlineStore::ONE_LAYOUTS)).'؛ side = الصورة بجانب النص)، وlisting.card فيه frame (إطار البطاقة: '.implode('|', array_keys(OnlineStore::CARD_FRAMES)).') وbg وbg_dark وfg وborder وpad ('.implode('|', array_keys(StoreLook::CARD_PADS)).') وfit (contain|cover) وactions (مكان زري المفضلة والعرض السريع: '.implode('|', array_keys(OnlineStore::CARD_ACTIONS)).'). pdp (صفحة المنتج، لكل جهاز) يُدمج: open (طريقة فتح المنتج عند الضغط عليه: '.implode('|', array_keys(OnlineStore::PDP_OPEN)).'؛ right وleft لوحة جانبية (drawer تعني right)، وmodal نافذة في الوسط (وورقة من الأسفل على الجوال)، والرابط المباشر صفحة كاملة دائمًا)، وorder (ترتيب أقسام الصفحة بعد العنوان: '.implode('|', array_keys(OnlineStore::PDP_SECTIONS)).'؛ الناقص يُكمل بالترتيب الافتراضي). catrow (بطاقات التصنيفات) يُدمج مع الحالي: shape ('.implode('|', array_keys(OnlineStore::CAT_SHAPES)).')، وsize ('.implode('|', array_keys(OnlineStore::CAT_SIZES)).')، وfit (cover تملأ الصورة الشكل كله، contain كاملة بهامش)، وlayout ('.implode('|', array_keys(OnlineStore::CAT_LAYOUTS)).')، وalign ('.implode('|', array_keys(OnlineStore::CAT_ALIGN)).'؛ center يوسّط العنوان والبطاقات)، وtone وcolor وcount وsubs وmenu، وitems [{cat, on}] للترتيب والإظهار (الصور تبقى، وتُرفع بـ upload_category_image). dry_run=true يعيد النتيجة دون حفظ.',
+            'update_store_design' => ['store.design', false, 'يعدّل مفاتيح من تصميم المتجر (دمج على المفتاح كله، بالشكل نفسه الذي تعيده get_store_design). المفاتيح: '.implode('، ', self::DESIGN_KEYS).'. intro (الواجهة الرئيسية Hero) يُدمج مع الحالي: show ('.implode('|', array_keys(StoreLook::INTRO_SHOW)).'؛ auto حين لا توجد بنرات)، وtitle وtitle_en وtext وtext_en، وcta_on وcta وcta_en وlink (بلا رابط = صفحة المنتجات)، وalign ('.implode('|', array_keys(StoreLook::INTRO_ALIGN)).') وvalign ('.implode('|', array_keys(StoreLook::INTRO_VALIGN)).') وheight ('.implode('|', array_keys(StoreLook::INTRO_HEIGHTS)).') وtitle_size ('.implode('|', array_keys(StoreLook::INTRO_TITLE_SIZES)).') وoverlay (0–80 بخطوة 10) وbg وfg (#rrggbb أو null)؛ وصورتها تُرفع بـ upload_store_media kind=hero، وimage=null يحذفها. perks (عبارات الخدمات تحت الواجهة) يُدمج: on، وauto {'.implode(', ', array_keys(StoreLook::PERKS)).'} لإظهار التلقائية أو إخفائها، وitems [{text, text_en}] حتى '.StoreLook::MAX_PERKS.' عبارات تظهر أولًا، وstyle (pill|plain) وalign. header (الرأس) يُدمج: bg وfg وbg_dark وfg_dark، وlogo ('.implode('|', array_keys(StoreLook::LOGO_SIZES)).')، وname (اسم العلامة بجوار الشعار على هذا الجهاز، والجوال أيضًا)، وname_text وname_text_en (نص مختصر لكل لغة حتى '.StoreLook::NAME_MAX.' حرفًا بدل الاسم الطويل، وnull = اسم العلامة بلغة الصفحة)، وname_size ('.implode('|', array_keys(StoreLook::NAME_SIZES)).')، وsearch (زر البحث في الرأس)، وaccount (زر العميل بعد الدخول: '.implode('|', array_keys(StoreLook::ACCOUNT_STYLES)).') وaccount_tone ('.implode('|', array_keys(StoreLook::ACCOUNT_TONES)).'). style (مشترك للجهازين، بلا device) يُدمج: bg وbg_dark (خلفية المتجر)، وfont ('.implode('|', array_keys(CustomTheme::FONTS)).' أو null)، وscale وheading ('.implode('|', array_keys(StoreLook::TEXT_SCALES)).')، وmode (وضع العرض: '.implode('|', array_keys(StoreLook::THEME_MODES)).'؛ toggle يُظهر زر الفاتح والداكن، وauto يتبع جهاز العميل بلا زر، وlight أو dark ثابت بلا زر). hero يُدمج أيضًا، وفيه cols (1|2|3 بنرات ظاهرة معًا). listing يُدمج مع الحالي: cols (البطاقات في الصف على الشاشات الواسعة '.implode('|', OnlineStore::LIST_COLS).') وcols_mobile (على الجوال '.implode('|', OnlineStore::LIST_COLS_MOBILE).')، وللبطاقة الواحدة في الصف one_width ('.implode('|', array_keys(OnlineStore::ONE_WIDTHS)).') وone_layout ('.implode('|', array_keys(OnlineStore::ONE_LAYOUTS)).'؛ side = الصورة بجانب النص)، وlisting.card فيه frame (إطار البطاقة: '.implode('|', array_keys(OnlineStore::CARD_FRAMES)).') وbg وbg_dark وfg وborder وpad ('.implode('|', array_keys(StoreLook::CARD_PADS)).') وfit (contain|cover) وactions (مكان زري المفضلة والعرض السريع: '.implode('|', array_keys(OnlineStore::CARD_ACTIONS)).')، والخيارات على البطاقة (TAS-2936، لكل جهاز): swatches (إظهارها) وsw_shape ('.implode('|', array_keys(OnlineStore::SW_SHAPES)).'؛ thumb صورة المتغير المصغرة) وsw_size ('.implode('|', array_keys(OnlineStore::SW_SIZES)).') وsw_place ('.implode('|', array_keys(OnlineStore::SW_PLACES)).'؛ image على الصورة) وsw_max ('.implode('|', OnlineStore::SW_MAX).' ثم +N) وsw_switch ('.implode('|', array_keys(OnlineStore::SW_SWITCH)).'). pdp (صفحة المنتج، لكل جهاز) يُدمج: open (طريقة فتح المنتج عند الضغط عليه: '.implode('|', array_keys(OnlineStore::PDP_OPEN)).'؛ right وleft لوحة جانبية (drawer تعني right)، وmodal نافذة في الوسط (وورقة من الأسفل على الجوال)، والرابط المباشر صفحة كاملة دائمًا)، وorder (ترتيب أقسام الصفحة بعد العنوان: '.implode('|', array_keys(OnlineStore::PDP_SECTIONS)).'؛ الناقص يُكمل بالترتيب الافتراضي). catrow (بطاقات التصنيفات) يُدمج مع الحالي: shape ('.implode('|', array_keys(OnlineStore::CAT_SHAPES)).')، وsize ('.implode('|', array_keys(OnlineStore::CAT_SIZES)).')، وfit (cover تملأ الصورة الشكل كله، contain كاملة بهامش)، وlayout ('.implode('|', array_keys(OnlineStore::CAT_LAYOUTS)).')، وalign ('.implode('|', array_keys(OnlineStore::CAT_ALIGN)).'؛ center يوسّط العنوان والبطاقات)، وtone وcolor وcount وsubs وmenu، وitems [{cat, on}] للترتيب والإظهار (الصور تبقى، وتُرفع بـ upload_category_image). dry_run=true يعيد النتيجة دون حفظ.',
                 ['store' => $store, 'device' => ['type' => 'string', 'enum' => ['general', 'desktop', 'mobile'], 'description' => 'general = المشترك (الافتراضي)'],
                     'design' => ['type' => 'object', 'description' => 'المفاتيح الجديدة وقيمها'], 'summary' => ['type' => 'string', 'description' => 'وصف قصير للتعديل يراه التاجر'], 'dry_run' => ['type' => 'boolean']], ['design']],
             'set_brand_colors' => ['store.design', false, 'لونا الهوية (الأساسي والثانوي) بصيغة #RRGGBB، للوضع الفاتح أو الداكن أو كليهما. الثانوي اختياري (يُشتق تلقائيًا).',
@@ -181,6 +183,12 @@ class Tools
                 ['product' => $id('معرّف المنتج'), 'lead_days' => ['type' => ['integer', 'null'], 'minimum' => 0], 'free_revisions' => ['type' => ['integer', 'null'], 'minimum' => 0], 'delivery' => ['type' => ['string', 'null'], 'enum' => [...array_keys(OrderForms::DELIVERY), null]],
                     'rush_on' => ['type' => 'boolean'], 'rush_percent' => ['type' => 'number', 'minimum' => 0], 'rush_days' => ['type' => ['integer', 'null'], 'minimum' => 0],
                     'related' => ['type' => 'array', 'items' => ['type' => 'string']], 'button' => ['type' => ['string', 'null']], 'button_en' => ['type' => ['string', 'null']]], ['product']],
+            // TAS-2936: مقارنة المنتجات و«شوهدت مؤخرًا»
+            'get_store_compare' => ['store.read', true, 'إعداد مقارنة المنتجات في المتجر: on، وcats الأقسام التي تُقارن منتجاتها (معرّفات الأقسام العامة؛ القسم يشمل فروعه، ومنتجات القسم تُقارن معًا فقط، حتى '.StoreCompare::MAX.' منتجات)، وfields صفوف المقارنة ('.implode('، ', array_map(fn ($k, $l) => $k.' = '.$l, array_keys(StoreCompare::FIELDS), StoreCompare::FIELDS)).')، وdiff (تُفتح على «الفروق فقط»)، وrecent وrecent_count («شوهدت مؤخرًا»)، مع قائمة الأقسام بمساراتها وروابط صفحة المقارنة. مواصفات السيارات تُقارن بعلامة compare في update_vehicle_template.',
+                ['store' => $store], []],
+            'update_store_compare' => ['store.design', false, 'يعدّل إعداد المقارنة (المرسل فقط يُدمج): on، وcats القائمة الكاملة لمعرّفات الأقسام (من get_store_compare)، وfields {مفتاح: true|false}، وdiff، وrecent، وrecent_count ('.implode('|', StoreCompare::RECENT_COUNTS).'). التفعيل يحتاج قسمًا واحدًا على الأقل. dry_run=true يعيد النتيجة دون حفظ.',
+                ['store' => $store, 'on' => ['type' => 'boolean'], 'cats' => ['type' => 'array', 'items' => ['type' => 'string']], 'fields' => ['type' => 'object'], 'diff' => ['type' => 'boolean'],
+                    'recent' => ['type' => 'boolean'], 'recent_count' => ['type' => 'integer', 'enum' => StoreCompare::RECENT_COUNTS], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
             // TAS-2931: معرض السيارات (القالب والسيارة وفئاتها)، وكل تعديل لقطة يمكن التراجع عنها
             'get_vehicle_template' => ['products.read', true, 'قالب مواصفات السيارات للمنشأة (يعمل حين تكون إضافة «معرض السيارات» مفعّلة): المجموعات (key وlabel وlabel_en وfor: '.implode('|', array_keys(Vehicles::FOR)).' وhidden) وحقولها (key وlabel وlabel_en وtype: '.implode('|', array_keys(Vehicles::TYPES)).' وunit وunit_en وicon وoptions [{v, en}] وأعلام top أهم المواصفات وtrim حسب الفئة وfilter وcompare وhidden)، ومكتبة المزايا بمفاتيحها، وتصنيفات الصور، والتمويل والعربون وتجربة القيادة، والأيقونات المتاحة.', [], []],
             'update_vehicle_template' => ['store.manage', false, 'يعدّل قالب السيارات (المرسل فقط): groups القائمة الكاملة بالشكل الذي تعيده get_vehicle_template (احتفظ بمفاتيح key القائمة حتى لا تضيع القيم، والجديد بلا key)، وfeatures المزايا المخصصة كاملة [{key?, group: '.implode('|', array_keys(Vehicles::FEATURES)).', label, label_en}]، وfinance يُدمج {on, down, terms [أشهر], providers [{name, rate نسبة سنوية ثابتة, min_down, max_term}]}، وdeposit يُدمج {on, type: amount|percent, value, hold_days, refund: '.implode('|', array_keys(Vehicles::REFUND)).', policy}، وtest_drive، وreset=true يعيد المجموعات الافتراضية.',
@@ -1462,6 +1470,44 @@ class Tools
         if (! Vehicles::on($this->grant->establishment)) {
             throw new RuntimeException(__('قسم السيارات غير مفعّل. يفعّله التاجر من الإعدادات ← الإضافات ← معرض السيارات.'));
         }
+    }
+
+    private function getStoreCompare(array $a): array
+    {
+        $store = $this->store($a);
+
+        return StoreCompare::settings($store) + [
+            'max' => StoreCompare::MAX,
+            'categories' => CategoryTree::flat($store->establishment_id)->map(fn ($c) => ['id' => $c->public_id, 'path' => $c->path_label])->values()->all(),
+            'compare_url' => \App\Support\StoreDomain::route('store.compare', $store->slug),
+            'settings_url' => route('online-stores.compare', $store),
+        ];
+    }
+
+    private function updateStoreCompare(array $a): array
+    {
+        $store = $this->store($a);
+        if (isset($a['cats'])) {
+            $bad = array_diff(array_map('strval', (array) $a['cats']), \App\Models\Category::where('establishment_id', $store->establishment_id)->whereIn('public_id', array_map('strval', (array) $a['cats']))->pluck('public_id')->all());
+            if ($bad) {
+                throw new RuntimeException(__('أقسام غير موجودة: :ids. خذ المعرّفات من get_store_compare.', ['ids' => implode(', ', $bad)]));
+            }
+        }
+        $badFields = array_diff(array_keys((array) ($a['fields'] ?? [])), array_keys(StoreCompare::FIELDS));
+        if ($badFields) {
+            throw new RuntimeException(__('صفوف غير معروفة: :keys. المسموح: :allowed.', ['keys' => implode(', ', $badFields), 'allowed' => implode(', ', array_keys(StoreCompare::FIELDS))]));
+        }
+        $before = Changes::base($this->grant, 'store_compare', $store->id, fn () => $store->compare_settings);
+        $after = StoreCompare::clean((clone $store)->forceFill(['compare_settings' => $before]), array_intersect_key($a, array_flip(['on', 'cats', 'fields', 'diff', 'recent', 'recent_count'])));
+        if ($after['on'] && ! $after['cats']) {
+            throw new RuntimeException(__('اختر قسمًا واحدًا على الأقل لتفعيل المقارنة.'));
+        }
+        if (! empty($a['dry_run'])) {
+            return ['dry_run' => true, 'compare' => $after];
+        }
+        $change = Changes::record($this->grant, 'update_store_compare', $a['summary'] ?? __('تعديل إعداد مقارنة المنتجات'), 'store_compare', $store->id, $before, $after);
+
+        return $this->changeResult($change) + ['compare' => $after];
     }
 
     private function getVehicleTemplate(): array

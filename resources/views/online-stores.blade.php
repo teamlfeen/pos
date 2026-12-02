@@ -87,6 +87,7 @@
                     @if ($s->state() !== 'open')<a href="{{ \App\Http\Middleware\StoreGate::previewUrl($s) }}" target="_blank" class="btn btn-ghost !py-1" data-preview-link>{{ __('معاينة المتجر') }}</a>@endif
                     <a href="{{ route('online-stores.maintenance', $s) }}" class="btn btn-ghost !py-1" data-maintenance-link>{{ __('صفحة الصيانة') }}@if ($n = $s->openAlerts()->whereNull('notified_at')->count()) <span class="tabular-nums text-slate-500" title="{{ __('ينتظرون الافتتاح') }}">{{ $n }}</span>@endif</a>
                     <a href="{{ route('online-stores.design', $s) }}" class="btn btn-ghost !py-1" data-design-link>{{ __('تصميم المتجر') }}</a>
+                    <a href="{{ route('online-stores.compare', $s) }}" class="btn btn-ghost !py-1" data-compare-link>{{ __('المقارنة') }}@if (\App\Services\StoreCompare::settings($s)['on']) <span class="text-slate-500">✓</span>@endif</a>
                     <a href="{{ route('online-stores.banners', $s) }}" class="btn btn-ghost !py-1" data-banners-link>{{ __('البنرات الإعلانية') }}</a>
                     <a href="{{ route('online-stores.addons', $s) }}" class="btn btn-ghost !py-1" data-addons-link>{{ __('الإضافات') }}@if ($n = count(\App\Support\Addons::storeEnabled($s))) <span class="tabular-nums text-slate-500">{{ $n }}</span>@endif</a>
                     <button type="button" class="btn btn-ghost !py-1" onclick="navigator.clipboard?.writeText('{{ $s->url() }}').then(() => this.textContent = '{{ __('تم النسخ') }} ✓')">{{ __('نسخ الرابط') }}</button>
