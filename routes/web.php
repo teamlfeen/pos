@@ -83,6 +83,7 @@ use App\Http\Controllers\RestaurantController;
 use App\Http\Controllers\SalesPolicyController;
 use App\Http\Controllers\SalesTargetController;
 use App\Http\Controllers\SeasonalityController;
+use App\Http\Controllers\SignupController;
 use App\Http\Controllers\SerialNumberController;
 use App\Http\Controllers\ServiceAppointmentController;
 use App\Http\Controllers\SettingsController;
@@ -141,9 +142,25 @@ Route::middleware('guest')->group(function () {
     Route::post('/reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
     Route::get('/invite/{token}', [PasswordResetController::class, 'showInvite'])->name('invite.show');
     Route::post('/invite', [PasswordResetController::class, 'acceptInvite'])->middleware('throttle:10,1')->name('invite.accept');
-    Route::get('/signup', [PlatformController::class, 'signupForm'])->name('signup');
-    Route::post('/signup', [PlatformController::class, 'signup'])->middleware('throttle:5,1');
-    Route::get('/en/signup', [PlatformController::class, 'signupForm'])->defaults('locale', 'en')->name('signup.en');
+    // التسجيل على مراحل (TAS-2919): البيانات ← الجوال ← البريد ← كلمة المرور ← طريقة الإعداد ← الإعداد
+    Route::controller(SignupController::class)->prefix('signup')->name('signup')->group(function () {
+        Route::get('/', 'details')->name('');
+        Route::post('/', 'storeDetails')->middleware('throttle:5,1,signup')->name('.store');
+        Route::get('/phone', 'phone')->name('.phone');
+        Route::post('/phone', 'verifyPhone')->middleware('throttle:10,1,signup-code')->name('.phone.verify');
+        Route::post('/phone/resend', 'resendCode')->middleware('throttle:5,1,signup-resend')->name('.phone.resend');
+        Route::get('/email', 'email')->name('.email');
+        Route::post('/email/resend', 'resendEmail')->middleware('throttle:5,1,signup-mail')->name('.email.resend');
+        Route::get('/verify/{token}', 'verify')->middleware('throttle:10,1,signup-link')->name('.verify');
+        Route::get('/password', 'password')->name('.password');
+        Route::post('/password', 'savePassword')->name('.password.save');
+        Route::get('/method', 'method')->name('.method');
+        Route::post('/method', 'saveMethod')->name('.method.save');
+        Route::get('/setup', 'setup')->name('.setup');
+        Route::post('/setup/suggest', 'suggest')->middleware('throttle:20,1,signup-ai')->name('.suggest');
+        Route::post('/setup', 'complete')->middleware('throttle:5,1,signup-setup')->name('.complete');
+    });
+    Route::get('/en/signup', [SignupController::class, 'details'])->defaults('locale', 'en')->name('signup.en');
     // الدخول ونسيت كلمة المرور بالإنجليزية: يضبطان لغة الجلسة ثم يفتحان الصفحة نفسها
     Route::get('/en/login', fn (Request $request) => tap(redirect()->route('login'), fn () => $request->session()->put('locale', 'en')))->name('login.en');
     Route::get('/en/forgot-password', fn (Request $request) => tap(redirect()->route('password.request'), fn () => $request->session()->put('locale', 'en')))->name('password.request.en');

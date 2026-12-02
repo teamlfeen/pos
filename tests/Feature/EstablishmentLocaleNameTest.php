@@ -97,7 +97,7 @@ class EstablishmentLocaleNameTest extends TestCase
 
         config(['platform.signup_enabled' => true]);
         $this->get('/signup')->assertOk()->assertSee('name="store_name_other"', false)->assertSee('data-other-name', false);
-        $this->post('/signup', [
+        $this->signupStore([
             'store_name' => 'Sunrise Coffee', 'store_name_other' => 'قهوة الشروق', 'owner_name' => 'Sara', 'email' => 'sun@store.test', 'phone' => '0501112288',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'retail',
         ])->assertRedirect(route('subscription.show'));

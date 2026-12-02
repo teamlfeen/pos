@@ -114,7 +114,7 @@ class PlatformRemindersTest extends TestCase
         $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->first();
         $off = PlatformAdmin::create(['name' => 'موقوف', 'email' => 'off@sabeel.test', 'password' => 'Secret123', 'is_active' => false]);
 
-        $this->post('/signup', [
+        $this->signupStore([
             'store_name' => 'متجر التنبيه', 'owner_name' => 'سارة', 'email' => 'alert@store.test', 'phone' => '0501112299', 'city' => 'جدة',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'retail',
         ])->assertRedirect(route('subscription.show'));

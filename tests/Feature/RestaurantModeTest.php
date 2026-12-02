@@ -61,7 +61,7 @@ class RestaurantModeTest extends TestCase
 
     private function signup(string $mode, string $email): TestResponse
     {
-        return $this->post('/signup', [
+        return $this->signupStore([
             'store_name' => 'مطعم الاختبار', 'owner_name' => 'سالم', 'email' => $email, 'phone' => '0501112244',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1',
             'business_mode' => $mode,
@@ -100,10 +100,13 @@ class RestaurantModeTest extends TestCase
     public function test_signup_asks_the_business_type_and_restaurant_starts_ready(): void
     {
         auth()->logout();
-        $this->get('/signup')->assertOk()->assertSee('name="business_mode" value="retail"', false)->assertSee('name="business_mode" value="restaurant"', false)
+        // الفئة في خطوة الإعداد الأخيرة (TAS-2919)، و?type=restaurant من صفحة التعريف يختارها مسبقًا
+        $data = ['store_name' => 'مطعم آخر', 'owner_name' => 'سالم', 'email' => 'other@food.test', 'phone' => '0501112255', 'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'terms' => '1', 'until' => 'setup'];
+        $this->signupStore($data)->assertOk()->assertSee('name="business_mode" value="retail"', false)->assertSee('name="business_mode" value="restaurant"', false)
             ->assertDontSee('value="retail" class="mt-1" checked', false);
-        $this->get('/signup?type=restaurant')->assertSee('value="restaurant" class="mt-1" checked', false);
-        $this->post('/signup', ['store_name' => 'x'])->assertSessionHasErrors('business_mode');
+        $this->get('/signup?restart=1&type=restaurant')->assertOk()->assertSee('name="business_mode" value="restaurant"', false);
+        $this->signupStore(['business_mode' => 'restaurant'] + $data)->assertSee('value="restaurant" class="mt-1" checked', false);
+        $this->post('/signup/setup', ['site_type' => 'store', 'plan' => Plan::SINGLE, 'cycle' => 'monthly'])->assertSessionHasErrors('business_mode');
 
         $est = $this->owner->establishment;
         $this->assertSame('restaurant', $est->business_mode);

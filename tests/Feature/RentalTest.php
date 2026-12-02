@@ -230,7 +230,7 @@ class RentalTest extends TestCase
     public function test_signup_as_equipment_rental_enables_the_addon(): void
     {
         auth()->logout();
-        $this->post('/signup', ['store_name' => 'تأجير الاختبار', 'owner_name' => 'خالد', 'email' => 'rent@store.test', 'phone' => '0501112299',
+        $this->signupStore(['store_name' => 'تأجير الاختبار', 'owner_name' => 'خالد', 'email' => 'rent@store.test', 'phone' => '0501112299',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1',
             'business_mode' => 'retail', 'business_kind' => 'event_rental'])->assertSessionHasNoErrors();
         $est = User::where('email', 'rent@store.test')->firstOrFail()->establishment;

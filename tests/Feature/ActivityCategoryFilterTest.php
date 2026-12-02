@@ -18,8 +18,10 @@ class ActivityCategoryFilterTest extends TestCase
     {
         $this->seed(DatabaseSeeder::class);
 
-        foreach (['signup' => null, 'signup.en' => null] as $route => $_) {
-            $html = $this->get(route($route))->assertOk()->getContent();
+        // قائمة النشاط في خطوة الإعداد الأخيرة من التسجيل (TAS-2919)
+        $data = ['store_name' => 'متجر', 'owner_name' => 'خالد', 'email' => 'pick@store.test', 'phone' => '0501112266', 'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'terms' => '1', 'until' => 'setup'];
+        foreach ([[], ['lang' => 'en']] as $extra) {
+            $html = $this->signupStore($extra + $data)->assertOk()->getContent();
             $this->assertStringContainsString('data-picker="activity" data-picker-groups="1"', $html);
         }
         // صفحة التسجيل الإنجليزية تحمّل نصوص السكربت، فتظهر النافذة وقائمة الفئة بالإنجليزية
@@ -28,7 +30,7 @@ class ActivityCategoryFilterTest extends TestCase
 
         // كل فئة (قطاع) في دليل الأنشطة مجموعة في القائمة، فتصير خيارًا في قائمة الفئة، ولكل فئة تجهيز (التجزئة أو المطاعم) مجموعاتها
         app()->setLocale('ar');
-        $html = $this->get(route('signup'))->getContent();
+        $html = $this->signupStore($data)->getContent();
         foreach (ActivityCatalog::sectors() as $s) {
             $this->assertStringContainsString('<optgroup label="'.e($s['label']).'">', $html);
         }

@@ -1,0 +1,52 @@
+@php $en = app()->getLocale() === 'en'; @endphp
+<x-signup-shell step="details" :req="$req" :heading="__('سجّل متجرك')" :subheading="__('ابدأ ببياناتك، ثم نتحقق من جوالك وبريدك، وبعدها تجهّز متجرك.')">
+    <form method="POST" action="{{ route('signup.store') }}" class="grid gap-x-4 gap-y-5 sm:grid-cols-2" novalidate>
+        @csrf
+        @if ($en)<input type="hidden" name="lang" value="en">@endif
+        @foreach (['plan' => $plan, 'cycle' => $cycle, 'business_mode' => $businessMode] as $k => $v)
+            @if ($v)<input type="hidden" name="{{ $k }}" value="{{ $v }}">@endif
+        @endforeach
+        @if ($errors->any())
+            <div class="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700 sm:col-span-2 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300" role="alert">{{ __('راجع الحقول المظللة ثم أعد المحاولة.') }}</div>
+        @endif
+        @foreach ([
+            ['store_name', 'اسم المتجر', 'text', 'organization', false, true],
+            ['store_name_other', 'اسم المتجر بالإنجليزية (اختياري)', 'text', 'off', false, true],
+            ['owner_name', 'اسم المالك', 'text', 'name', false, true],
+            ['phone', 'رقم الجوال', 'tel', 'tel', true, false],
+            ['email', 'البريد الإلكتروني', 'email', 'email', true, false],
+        ] as [$name, $label, $type, $auto, $ltr, $wide])
+            <div @class(['sm:col-span-2' => $wide])>
+                <label class="label" for="{{ $name }}">{{ __($label) }}</label>
+                <input id="{{ $name }}" name="{{ $name }}" type="{{ $type }}" autocomplete="{{ $auto }}" @if ($ltr) dir="ltr" @endif
+                    value="{{ old($name, $req?->{$name}) }}"
+                    @if ($name === 'phone') placeholder="05XXXXXXXX" inputmode="numeric" maxlength="10" @endif
+                    @if ($name === 'store_name_other') dir="auto" data-other-name @endif
+                    @unless ($name === 'store_name_other') required @endunless
+                    @class(['input py-2.5', 'border-red-500' => $errors->has($name)])>
+                @if ($name === 'store_name')<p class="mt-1 text-xs text-slate-500">{{ __('الاسم الذي يعرفك به عملاؤك (العلامة التجارية)، ويظهر في الفواتير والمتجر.') }}</p>@endif
+                @if ($name === 'phone')<p class="mt-1 text-xs text-slate-500">{{ __('نرسل إليه رمز التحقق.') }}</p>@endif
+                @if ($name === 'email')<p class="mt-1 text-xs text-slate-500">{{ __('نرسل إليه رابط توثيق المتجر.') }}</p>@endif
+                @error($name)<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+            </div>
+        @endforeach
+        <label class="flex items-start gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" name="terms" value="1" class="mt-1" @checked(old('terms', (bool) $req))>
+            <span>{{ __('أوافق على') }} <a href="{{ route($en ? 'terms.en' : 'terms') }}" target="_blank" data-peek="{{ route($en ? 'terms.en' : 'terms') }}" class="font-medium underline">{{ __('الشروط والأحكام وسياسة الاسترداد') }}</a> {{ __('و') }}<a href="{{ route($en ? 'privacy.en' : 'privacy') }}" target="_blank" data-peek="{{ route($en ? 'privacy.en' : 'privacy') }}" class="font-medium underline">{{ __('سياسة الخصوصية') }}</a>، {{ __('وأقر أن عمري 18 عامًا أو أكثر.') }}</span>
+        </label>
+        @error('terms')<p class="-mt-3 text-sm text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
+        <button class="btn btn-primary w-full py-3 sm:col-span-2">{{ __('التالي: التحقق من الجوال') }}</button>
+    </form>
+    <script>
+        // لغة اسم المتجر (TAS-2748): الاسم اللاتيني يجعل الحقل الآخر للاسم العربي، والعكس
+        (() => {
+            const first = document.getElementById('store_name'), other = document.querySelector('[data-other-name]');
+            if (!first || !other) return;
+            const label = document.querySelector('label[for="store_name_other"]');
+            const text = {{ \Illuminate\Support\Js::from(['ar' => __('اسم المتجر بالعربية (اختياري)'), 'en' => __('اسم المتجر بالإنجليزية (اختياري)')]) }};
+            const sync = () => { const latin = first.value.trim() !== '' && !/\p{Script=Arabic}/u.test(first.value); label.textContent = latin ? text.ar : text.en; };
+            first.addEventListener('input', sync); sync();
+        })();
+    </script>
+    <p class="mt-6 text-center text-sm text-slate-500">{{ __('لديك حساب؟') }} <a href="{{ $en ? route('login.en') : route('login') }}" class="font-semibold text-slate-900 underline underline-offset-4 dark:text-white">{{ __('سجّل الدخول') }}</a></p>
+</x-signup-shell>

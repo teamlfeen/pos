@@ -37,7 +37,7 @@ class TableQrTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->post('/signup', [
+        $this->signupStore([
             'store_name' => 'مطعم الرمز', 'owner_name' => 'سالم', 'email' => 'qr@food.test', 'phone' => '0501112255',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
         ])->assertRedirect(route('subscription.show'));
@@ -252,7 +252,7 @@ class TableQrTest extends TestCase
 
         // مستخدم من منشأة أخرى لا يصل إلى طلبات هذه الطاولة
         $req = TableRequest::firstOrFail();
-        $this->post('/signup', [
+        $this->signupStore([
             'store_name' => 'مطعم آخر', 'owner_name' => 'خالد', 'email' => 'other@food.test', 'phone' => '0501112266',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
         ]);

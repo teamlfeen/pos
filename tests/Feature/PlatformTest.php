@@ -26,7 +26,7 @@ class PlatformTest extends TestCase
 
     private function signup(array $over = []): \Illuminate\Testing\TestResponse
     {
-        return $this->post('/signup', $over + [
+        return $this->signupStore($over + [
             'store_name' => 'متجر الاختبار', 'owner_name' => 'خالد', 'email' => 'new@store.test', 'phone' => '0501112233',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'retail',
         ]);
@@ -35,7 +35,8 @@ class PlatformTest extends TestCase
     /** التسجيل: الفئة ثم النشاط تحتها، والنشاط يحدد اسم النشاط وتصنيفات البداية */
     public function test_signup_picks_an_activity_kind_under_the_category(): void
     {
-        $this->get('/signup?type=restaurant')->assertOk()->assertSee('name="business_kind"', false)->assertSee('سوبر ماركت')->assertSee('مخبز');
+        $this->signup(['until' => 'setup', 'business_mode' => 'restaurant'])->assertOk()->assertSee('name="business_kind"', false)->assertSee('سوبر ماركت')->assertSee('مخبز')
+            ->assertSee('name="business_mode" value="restaurant" class="mt-1" checked', false);
         $this->signup(['business_kind' => 'cafe'])->assertSessionHasErrors('business_kind'); // نوع من فئة أخرى
         $this->signup(['business_kind' => 'auto_parts'])->assertSessionHasNoErrors();
         $est = User::where('email', 'new@store.test')->firstOrFail()->establishment;
@@ -75,13 +76,14 @@ class PlatformTest extends TestCase
         $this->assertSame(1, Plan::forPricing()->count());
         $this->get('/')->assertOk()->assertSee('الاشتراك الكامل')->assertSee('اشتراك واحد بكل المزايا')->assertSee('ضمان استرداد كامل لمدة سنتين')
             ->assertSee('/signup?plan='.Plan::SINGLE, false)->assertSee(route('terms'), false)->assertDontSee('ابدأ التجربة المجانية');
-        $this->get('/signup?cycle=yearly')->assertOk()->assertSee('data-single-plan', false)->assertSee('value="yearly" checked', false)
+        $this->get('/signup?cycle=yearly')->assertOk()->assertSee('name="cycle" value="yearly"', false);
+        $this->signup(['until' => 'setup', 'cycle' => 'yearly'])->assertOk()->assertSee('data-single-plan', false)->assertSee('value="yearly" checked', false)
             ->assertSee('name="plan" value="'.Plan::SINGLE.'"', false)->assertDontSee('التجربة');
 
         // لو أضاف المشرف باقات أخرى تُعرض كلها للاختيار
         $this->limitedPlans();
         $this->get('/')->assertSee('الأساسية')->assertSee('المتقدمة')->assertSee('/signup?plan=basic', false);
-        $this->get('/signup?plan=pro&cycle=yearly')->assertOk()->assertSee('value="pro" checked', false);
+        $this->signup(['until' => 'setup', 'plan' => 'pro', 'cycle' => 'yearly'])->assertOk()->assertSee('value="pro" checked', false);
     }
 
     public function test_terms_pages_explain_the_guarantee(): void
@@ -308,11 +310,11 @@ class PlatformTest extends TestCase
         Plan::where('code', Plan::SINGLE)->update(['name_en' => null, 'features_en' => null]);
         $this->get('/en')->assertSee('الاشتراك الكامل')->assertSee('نقطة بيع سريعة باللمس والباركود');
         $this->get('/en/signup')->assertOk()->assertSee('Register your store')->assertSee('name="lang" value="en"', false)
-            ->assertSee('data-single-plan', false)->assertSee('refund policy');
+            ->assertSee('refund policy')->assertSee('Step 1 of 6');
 
         // رسائل التحقق بلغة النموذج
         $this->from('/en/signup')->signup(['lang' => 'en', 'store_name' => '', 'phone' => '1'])
-            ->assertRedirect('/en/signup')->assertSessionHasErrors(['store_name' => 'The Business name field is required.', 'phone' => 'Enter the mobile number as 05XXXXXXXX.']);
+            ->assertRedirect('/en/signup')->assertSessionHasErrors(['store_name' => 'The Store name field is required.', 'phone' => 'Enter the mobile number as 05XXXXXXXX.']);
         $this->signup(['lang' => 'en'])->assertRedirect(route('subscription.show'))
             ->assertSessionHas('status', 'Welcome to '.config('app.name').'. Your store is ready; complete the subscription payment within '.config('platform.payment_days').' days to keep access.');
         $this->assertAuthenticated();
@@ -321,7 +323,7 @@ class PlatformTest extends TestCase
     public function test_validation_messages_are_arabic(): void
     {
         $this->signup(['store_name' => '', 'email' => 'not-an-email'])
-            ->assertSessionHasErrors(['store_name' => 'حقل اسم المنشأة مطلوب.', 'email' => 'اكتب البريد الإلكتروني بصيغة صحيحة.']);
+            ->assertSessionHasErrors(['store_name' => 'حقل اسم المتجر مطلوب.', 'email' => 'اكتب البريد الإلكتروني بصيغة صحيحة.']);
     }
 
     public function test_admin_saves_english_plan_texts(): void
@@ -341,7 +343,7 @@ class PlatformTest extends TestCase
     {
         $this->get('/no-such-page')->assertNotFound()->assertSee('الصفحة غير موجودة')->assertSee('dir="rtl"', false)->assertDontSee('Not Found');
         foreach (range(1, 6) as $i) {
-            $last = $this->post('/signup', []);
+            $last = $this->signupStore([]);
         }
         $last->assertStatus(429)->assertSee('طلبات كثيرة')->assertSee('انتظر دقيقة ثم أعد المحاولة.');
     }
@@ -435,7 +437,7 @@ class PlatformTest extends TestCase
         $this->get('/')->assertOk()->assertSee('data-default="yearly"', false)->assertSee('data-price="biennial"', false)
             ->assertSee('وفّر 40%')->assertSee('2,160 ريال تُدفع مرة واحدة كل سنتين، وتوفّر 1,440 ريال.');
         $this->get('/en')->assertSee('Save 40%')->assertSee('SAR 2,160 billed once every two years, saving you SAR 1,440.');
-        $this->get('/signup?cycle=biennial')->assertSee('value="biennial" checked', false)->assertSee('data-cycle-card="monthly"', false);
+        $this->signup(['until' => 'setup', 'cycle' => 'biennial'])->assertSee('value="biennial" checked', false)->assertSee('data-cycle-card="monthly"', false);
 
         // التسجيل لسنتين، ثم دفعة السنتين تمدد 24 شهرًا
         $this->signup(['cycle' => 'biennial'])->assertRedirect(route('subscription.show'));
@@ -458,15 +460,13 @@ class PlatformTest extends TestCase
         $this->signup(['email' => 'two@store.test', 'phone' => '0501112234', 'cycle' => 'biennial'])->assertSessionHasErrors('cycle');
     }
 
-    public function test_signup_saves_brand_name_and_has_no_city_field(): void
+    public function test_signup_starts_with_the_store_name_and_has_no_city_field(): void
     {
-        $this->get('/signup')->assertOk()->assertSee('اسم المنشأة')->assertSee('name="brand_name"', false)
-            ->assertDontSee('name="city"', false)->assertSee('أدر متجرك بثقة من شاشة واحدة');
+        $this->get('/signup')->assertOk()->assertSee('اسم المتجر')->assertDontSee('name="brand_name"', false)
+            ->assertDontSee('name="city"', false)->assertDontSee('name="password"', false)->assertSee('أدر متجرك بثقة من شاشة واحدة');
 
-        $this->signup(['brand_name' => '  روي  '])->assertRedirect();
-        $est = User::where('email', 'new@store.test')->first()->establishment;
-        $this->assertSame('متجر الاختبار', $est->name);
-        $this->assertSame('روي', $est->brand_name);
+        $this->signup()->assertRedirect();
+        $this->assertSame('متجر الاختبار', User::where('email', 'new@store.test')->first()->establishment->name);
     }
 
     public function test_login_page_uses_new_shell(): void
