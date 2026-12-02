@@ -28,7 +28,7 @@
                 <dt class="text-slate-500">{{ __('العنوان الوطني') }}</dt><dd>{{ collect([$est->address['short_address'] ?? null, $est->address['building_number'] ?? null, $est->address['postal_code'] ?? null])->filter()->implode(' · ') ?: '—' }}</dd>
                 <dt class="text-slate-500">{{ __('العملة') }}</dt><dd>{{ $est->currency }}</dd>
                 <dt class="text-slate-500">{{ __('نوع الكيان') }}</dt><dd>{{ __(\App\Models\Establishment::LEGAL_TYPES[$est->legal_type] ?? '') }}@if ($est->legal_type === 'freelance' && $est->freelance_number) · <bdi dir="ltr">{{ $est->freelance_number }}</bdi>@endif</dd>
-                <dt class="text-slate-500">{{ __('التوثيق') }}</dt><dd data-legal-badge><span class="badge {{ $est->legalStateBadge() }}">{{ $est->legalStateLabel() }}</span>@if ($est->legal_status === 'rejected' && $est->legal_note)<span class="block text-xs text-slate-500">{{ $est->legal_note }}</span>@endif</dd>
+                <dt class="text-slate-500">{{ __('التوثيق') }}</dt><dd><a href="#legal" class="hover:underline"><span class="badge {{ $est->legalStateBadge() }}">{{ $est->legalStateLabel() }}</span></a></dd>
             </dl>
             @if ($isOwner)
                 <div class="flex gap-2">
@@ -87,6 +87,8 @@
         {{-- الوثائق داخل بطاقة المنشأة (TAS-2769) --}}
         @include('org-documents._tab')
     </div>
+
+    @include('partials.legal-request')
 
     @include('partials.payout-account')
 

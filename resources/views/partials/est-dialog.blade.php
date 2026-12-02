@@ -8,7 +8,10 @@
     <div><label class="label">{{ __('اسم العلامة التجارية (اختياري)') }}</label><input name="brand_name" class="input" maxlength="120"></div>
     <div><label class="label">{{ __('اسم العلامة التجارية بالإنجليزي (اختياري)') }}</label><input name="brand_name_en" class="input" maxlength="120" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('يُعرض في الواجهة الإنجليزية، وإلا تُعرض العلامة العربية أو الاسم الإنجليزي.') }}</p></div>
     <div><label class="label">{{ __('الرقم الضريبي (15 رقمًا)') }}</label><input name="vat_number" class="input" dir="ltr" inputmode="numeric"></div>
-    <div><label class="label">{{ __('السجل التجاري') }}</label><input name="cr_number" class="input" dir="ltr"></div>
+    {{-- بعد إرسال طلب التوثيق (TAS-2958) يتغيّر السجل التجاري من الطلب فقط --}}
+    @php($crLocked = auth()->user()->establishment->legal_status !== 'none' && auth()->user()->establishment->legal_type !== 'freelance')
+    <div><label class="label" for="est-cr">{{ __('السجل التجاري') }}</label><input id="est-cr" name="cr_number" class="input" dir="ltr" @if ($crLocked) readonly @endif>
+        @if ($crLocked)<p class="mt-1 text-xs text-slate-500">{{ __('يتغيّر من «طلب التوثيق» ليُراجع مع ملفه.') }}</p>@endif</div>
     <div><label class="label">{{ __('النشاط بالإنجليزي (للهيئة)') }}</label><input name="address[business_category_en]" class="input" dir="ltr" placeholder="Retail"></div>
     {{-- اختيار الصورة يفتح نافذة القص والمعاينة (resources/js/logo-editor.js)، والناتج في input[name=logo] --}}
     <div class="sm:col-span-2" data-logo-field><span class="label">{{ __('شعار المنشأة') }}</span>
@@ -43,22 +46,6 @@
             <label class="fd-check"><input type="checkbox" name="modes[]" value="restaurant"><span><span class="block font-medium">{{ __('المطاعم والمقاهي') }}</span><span class="text-xs text-slate-500">{{ __('الطاولات، والمحلي والسفري والتوصيل، وإرسال الطلب إلى المطبخ وشاشته.') }}</span></span></label>
         </div>
     </div>
-    {{-- التوثيق (TAS-2787): أي تغيير يرسله للمراجعة، والشارات تظهر في المتجر بعد اعتماد المنصة فقط --}}
-    @php($legalEst = auth()->user()->establishment)
-    <div class="fd-sec">{{ __('التوثيق') }}</div>
-    <div class="sm:col-span-2 flex flex-wrap items-center gap-2 text-sm" data-legal-state="{{ $legalEst->legal_status }}">
-        <span class="badge {{ $legalEst->legalStateBadge() }}">{{ $legalEst->legalStateLabel() }}</span>
-        <span class="text-xs text-slate-500">{{ __('تظهر شارات التوثيق في تذييل المتجر الإلكتروني بعد أن تعتمدها إدارة المنصة. تعديل الأرقام أو الرابط يعيدها إلى المراجعة.') }}</span>
-        @if ($legalEst->legal_status === 'rejected' && $legalEst->legal_note)<span class="w-full text-xs font-semibold">{{ __('سبب عدم الاعتماد: :reason', ['reason' => $legalEst->legal_note]) }}</span>@endif
-    </div>
-    <div class="sm:col-span-2"><span class="label">{{ __('نوع الكيان') }}</span>
-        <div class="grid gap-2 sm:grid-cols-2" data-legal-type>
-            <label class="fd-check"><input type="radio" name="legal_type" value="company" checked><span><span class="block font-medium">{{ __('منشأة بسجل تجاري') }}</span><span class="text-xs text-slate-500">{{ __('شركة أو مؤسسة، وتوثَّق بالسجل التجاري والرقم الضريبي.') }}</span></span></label>
-            <label class="fd-check"><input type="radio" name="legal_type" value="freelance"><span><span class="block font-medium">{{ __('عمل حر') }}</span><span class="text-xs text-slate-500">{{ __('فرد يعمل بوثيقة العمل الحر من منصة العمل الحر.') }}</span></span></label>
-        </div>
-    </div>
-    <div class="hidden [form:has([data-legal-type]_[value=freelance]:checked)_&]:block"><label class="label" for="est-fl">{{ __('رقم وثيقة العمل الحر') }}</label><input id="est-fl" name="freelance_number" class="input" dir="ltr" maxlength="20" placeholder="FL-891075461"></div>
-    <div class="sm:col-span-2"><label class="label" for="est-sbc">{{ __('رابط التوثيق في المركز السعودي للأعمال (اختياري)') }}</label><input id="est-sbc" name="sbc_url" class="input" dir="ltr" maxlength="300" inputmode="url" placeholder="https://eauthenticate.saudibusiness.gov.sa/…"><p class="mt-1 text-xs text-slate-500">{{ __('انسخ رابط شهادة التوثيق من منصة الأعمال. يُقبل الرابط من موقعها الرسمي فقط، ويظهر في المتجر شارة «موثّق لدى منصة الأعمال» تفتحه.') }}</p></div>
     <div class="fd-sec">{{ __('العنوان الوطني') }}</div>
     <div><label class="label">{{ __('المدينة') }}</label><input name="address[city]" class="input"></div>
     <div><label class="label">{{ __('الحي') }}</label><input name="address[district]" class="input"></div>

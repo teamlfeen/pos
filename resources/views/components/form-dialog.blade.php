@@ -1,7 +1,8 @@
-@props(['id', 'label', 'action', 'wide' => false, 'hint' => null, 'tabs' => false, 'multipart' => false, 'size' => null, 'title' => null, 'submit' => null, 'target' => null])
+@props(['id', 'label', 'action', 'wide' => false, 'hint' => null, 'tabs' => false, 'multipart' => false, 'size' => null, 'title' => null, 'submit' => null, 'target' => null, 'steps' => false])
 {{-- نافذة إضافة/تعديل: openForm('id') للإضافة، openForm('id', {...}, url) للتعديل.
-     رأس وتذييل ثابتين والمحتوى يتمرر، وداخلها <div class="fd-sec">عنوان القسم</div> يقسمها أقسامًا، ومع :tabs="true" تصير الأقسام تابات --}}
-<dialog id="{{ $id }}" data-label="{{ $label }}" @if ($title) data-fixed-title="{{ $title }}" @endif @if ($tabs) data-sec-tabs @endif class="fd m-auto w-full {{ $size ?? ($wide ? ($tabs ? 'max-w-3xl' : 'max-w-2xl') : 'max-w-lg') }} overflow-clip rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+     رأس وتذييل ثابتين والمحتوى يتمرر، وداخلها <div class="fd-sec">عنوان القسم</div> يقسمها أقسامًا، ومع :tabs="true" تصير الأقسام تابات،
+     ومع :steps="true" خطوات بالترتيب: «التالي» يتحقق من الخطوة، وزر الحفظ في آخرها فقط --}}
+<dialog id="{{ $id }}" data-label="{{ $label }}" @if ($title) data-fixed-title="{{ $title }}" @endif @if ($tabs || $steps) data-sec-tabs @endif @if ($steps) data-sec-steps @endif class="fd m-auto w-full {{ $size ?? ($wide ? ($tabs ? 'max-w-3xl' : 'max-w-2xl') : 'max-w-lg') }} overflow-clip rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
     <form method="POST" action="{{ $action }}" data-store-action="{{ $action }}" class="flex max-h-[90vh] flex-col overflow-clip" @if ($multipart) enctype="multipart/form-data" @endif @if ($target) target="{{ $target }}" @endif>
         @csrf
         <input type="hidden" name="_method" value="POST">

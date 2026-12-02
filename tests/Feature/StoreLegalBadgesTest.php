@@ -12,8 +12,10 @@ use App\Notifications\PlatformEvent;
 use App\Services\LegalVerification;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /** TAS-2787: نوع الكيان وأرقام التوثيق ورابط منصة الأعمال، واعتمادها من المنصة، وشاراتها في تذييل المتجر */
@@ -35,6 +37,7 @@ class StoreLegalBadgesTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         Notification::fake();
+        Storage::fake('local');
         $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
         $this->admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
         $this->est = $this->owner->establishment;
@@ -43,11 +46,12 @@ class StoreLegalBadgesTest extends TestCase
             'slug' => 'legal-shop', 'name' => 'متجر التوثيق', 'is_active' => true, 'pickup' => true]);
     }
 
-    private function saveEst(array $legal)
+    /** طلب التوثيق (TAS-2958): بهوية صحيحة، والملف يُرفق ما لم يُطلب غير ذلك */
+    private function saveEst(array $legal, bool $file = true)
     {
-        return $this->actingAs($this->owner->fresh())->from(route('structure'))->put(route('manage.establishment'), $legal + [
-            'name' => $this->est->name, 'vat_number' => $this->est->vat_number, 'cr_number' => $this->est->cr_number,
-        ]);
+        return $this->actingAs($this->owner->fresh())->from(route('structure'))->put(route('legal-request.update'), $legal + [
+            'id_number' => '1000000008', 'id_name' => 'سالم أحمد', 'id_role' => 'owner', 'confirm' => 1,
+        ] + ($file ? ['document' => UploadedFile::fake()->create('doc.pdf', 40, 'application/pdf')] : []));
     }
 
     private function decide(array $data)
@@ -114,7 +118,7 @@ class StoreLegalBadgesTest extends TestCase
         $this->get('/s/legal-shop?lang=ar');
 
         // التاجر يغيّر الرابط → شارة منصة الأعمال تختفي حتى تُعتمد من جديد، ووثيقة العمل الحر المعتمدة تبقى
-        $this->saveEst(['legal_type' => 'freelance', 'freelance_number' => 'FL-891075461', 'sbc_url' => 'https://saudibusiness.gov.sa/other'])->assertSessionHasNoErrors();
+        $this->saveEst(['legal_type' => 'freelance', 'freelance_number' => 'FL-891075461', 'sbc_url' => 'https://saudibusiness.gov.sa/other'], false)->assertSessionHasNoErrors();
         $est->refresh();
         $this->assertSame('pending', $est->legal_status);
         $this->assertSame(['freelance' => 'FL-891075461'], $est->legal_approved);
@@ -132,7 +136,8 @@ class StoreLegalBadgesTest extends TestCase
 
     public function test_company_badges_follow_the_footer_choice_and_vat_is_not_repeated(): void
     {
-        $this->est->update(['cr_number' => '1010123456', 'vat_number' => '300000000000003']);
+        $this->est->forceFill(['cr_number' => '1010123456', 'vat_number' => '300000000000003', 'legal_doc_path' => 'legal/cr.pdf', 'legal_doc_type' => 'company',
+            'legal_id_number' => '1000000008', 'legal_id_name' => 'سالم أحمد', 'legal_status' => 'pending'])->save();
         $this->decide(['action' => 'approve', 'legal_type' => 'company', 'cr_number' => '1010123456', 'badges' => ['cr', 'vat', 'freelance']])->assertSessionHasNoErrors();
         // العمل الحر لا يُعتمد لمنشأة بسجل تجاري حتى لو اختير
         $this->assertSame(['cr' => '1010123456', 'vat' => '300000000000003'], $this->sorted($this->est->fresh()->legal_approved));

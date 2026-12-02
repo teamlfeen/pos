@@ -93,6 +93,44 @@
             @if ($store->legal_status === 'rejected' && $store->legal_note) {{ __('السبب:') }} {{ $store->legal_note }}@endif
             {{ __('تحقق من الأرقام في مصادرها، وافتح رابط منصة الأعمال وتأكد أن الشهادة باسم هذه المنشأة قبل الاعتماد.') }}
         </p>
+        {{-- طلب التوثيق (TAS-2958): الوثيقة الأساسية وهوية المالك أو المفوض ومطابقة الاسم --}}
+        @php
+            $lgMissing = \App\Services\LegalVerification::missing($store);
+            $lgIdOk = \App\Support\SaudiId::valid($store->legal_id_number);
+            $lgMatchOwner = \App\Services\LegalVerification::idNameMatches($store, $owner?->name);
+            $lgMatchEst = \App\Services\LegalVerification::idNameMatches($store, $store->name) || \App\Services\LegalVerification::idNameMatches($store, $store->name_en);
+            $lgYes = 'badge bg-slate-900 text-white dark:bg-white dark:text-slate-900';
+            $lgNo = 'badge border border-dashed border-slate-400 text-slate-600 dark:text-slate-300';
+        @endphp
+        <div class="mt-4 grid gap-3 rounded-xl border border-slate-200 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800" data-admin-legal-request>
+            <div class="min-w-0"><div class="text-xs text-slate-500">{{ $store->legal_type === 'freelance' ? __('وثيقة العمل الحر') : __('السجل التجاري') }}</div>
+                <div><bdi dir="ltr" class="font-mono">{{ ($store->legal_type === 'freelance' ? $store->freelance_number : $store->cr_number) ?: '—' }}</bdi></div>
+                @if ($store->legal_doc_path)
+                    <a href="{{ route('admin.stores.legal.document', $store) }}" target="_blank" rel="noopener" class="mt-1 inline-block underline" data-admin-legal-doc>{{ __('فتح الملف') }}</a>
+                    <span class="block truncate text-xs text-slate-500" dir="ltr" title="{{ $store->legal_doc_name }}">{{ $store->legal_doc_name }}</span>
+                    @if ($store->legal_doc_type !== $store->legal_type)<span class="{{ $lgNo }} mt-1">{{ __('الملف لنوع كيان آخر') }}</span>@endif
+                @else
+                    <span class="{{ $lgNo }} mt-1">{{ __('بلا ملف') }}</span>
+                @endif
+            </div>
+            <div class="min-w-0"><div class="text-xs text-slate-500">{{ __('هوية') }} {{ __(\App\Services\LegalVerification::ID_ROLES[$store->legal_id_role] ?? 'المالك') }}</div>
+                <div><bdi dir="ltr" class="font-mono">{{ $store->legal_id_number ?: '—' }}</bdi></div>
+                @if ($store->legal_id_number)<span class="{{ $lgIdOk ? $lgYes : $lgNo }} mt-1">{{ $lgIdOk ? \App\Support\SaudiId::kind($store->legal_id_number).' · '.__('رقم صحيح') : __('رقم غير صحيح') }}</span>@endif
+            </div>
+            <div class="min-w-0"><div class="text-xs text-slate-500">{{ __('الاسم كما في الهوية') }}</div>
+                <div class="break-words">{{ $store->legal_id_name ?: '—' }}</div>
+            </div>
+            <div class="min-w-0"><div class="text-xs text-slate-500">{{ __('مطابقة الاسم') }}</div>
+                <div class="mt-0.5 flex flex-wrap gap-1" data-admin-legal-match>
+                    <span class="{{ $lgMatchOwner ? $lgYes : $lgNo }}" title="{{ $owner?->name }}">{{ $lgMatchOwner ? __('يطابق اسم المالك في الحساب') : __('لا يطابق اسم المالك في الحساب') }}</span>
+                    @if ($store->legal_type === 'freelance')<span class="{{ $lgMatchEst ? $lgYes : $lgNo }}">{{ $lgMatchEst ? __('يطابق اسم المنشأة') : __('لا يطابق اسم المنشأة') }}</span>@endif
+                </div>
+                <p class="mt-1 text-xs text-slate-500">{{ $store->legal_type === 'freelance' ? __('وثيقة العمل الحر باسم صاحبها، فيجب أن يطابقها الاسم في الهوية.') : __('طابق الاسم مع المالك أو المفوض في السجل التجاري.') }}</p>
+            </div>
+            @if ($lgMissing)
+                <p class="rounded-lg bg-rose-50 p-2.5 text-rose-800 sm:col-span-2 lg:col-span-4 dark:bg-rose-500/10 dark:text-rose-200" data-admin-legal-missing>{{ __('لا يُعتمد طلب ينقصه: :list.', ['list' => implode('، ', $lgMissing)]) }}</p>
+            @endif
+        </div>
         <form method="POST" action="{{ route('admin.stores.legal', $store) }}" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             @csrf
             <div class="sm:col-span-2 lg:col-span-4"><span class="label">{{ __('نوع الكيان') }}</span>
@@ -102,7 +140,7 @@
                     @endforeach
                 </div>
             </div>
-            <div><label class="label" for="lg-cr">{{ __('السجل التجاري') }}</label><input id="lg-cr" name="cr_number" value="{{ old('cr_number', $store->cr_number) }}" class="input" dir="ltr" maxlength="20"></div>
+            <div><label class="label" for="lg-cr">{{ __('السجل التجاري') }}</label><input id="lg-cr" name="cr_number" value="{{ old('cr_number', $store->cr_number) }}" class="input" dir="ltr" maxlength="10" inputmode="numeric"></div>
             <div><label class="label" for="lg-fl">{{ __('رقم وثيقة العمل الحر') }}</label><input id="lg-fl" name="freelance_number" value="{{ old('freelance_number', $store->freelance_number) }}" class="input" dir="ltr" maxlength="20" placeholder="FL-891075461"></div>
             <div><span class="label">{{ __('الرقم الضريبي') }}</span><div class="input flex items-center bg-slate-50 dark:bg-slate-800/50" dir="ltr">{{ $store->vat_number ?: '—' }}</div></div>
             <div><label class="label" for="lg-sbc">{{ __('رابط منصة الأعمال') }}</label>
@@ -122,7 +160,7 @@
             </div>
             <div class="sm:col-span-2 lg:col-span-4"><label class="label" for="lg-note">{{ __('سبب عدم الاعتماد (يصل إلى التاجر)') }}</label><input id="lg-note" name="note" value="{{ old('note') }}" class="input" maxlength="300" placeholder="{{ __('مثل: رابط منصة الأعمال لشهادة منشأة أخرى') }}"></div>
             <div class="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
-                <button name="action" value="approve" class="btn btn-primary">{{ __('اعتماد الشارات المختارة') }}</button>
+                <button name="action" value="approve" class="btn btn-primary" @disabled($lgMissing)>{{ __('اعتماد الشارات المختارة') }}</button>
                 <button name="action" value="reject" class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('عدم الاعتماد') }}</button>
             </div>
         </form>

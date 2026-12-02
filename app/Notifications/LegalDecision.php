@@ -26,7 +26,7 @@ class LegalDecision extends Notification
     {
         return $this->status === 'approved'
             ? __('تظهر شارات التوثيق المعتمدة الآن في تذييل متجرك الإلكتروني.')
-            : __('السبب: :reason. صحّح البيانات من «بيانات المنشأة ← تعديل المنشأة ← التوثيق» فتُراجع من جديد.', ['reason' => $this->reason]);
+            : __('السبب: :reason. صحّح الطلب من «بيانات المنشأة ← التوثيق» وأرسله فيُراجع من جديد.', ['reason' => $this->reason]);
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -36,7 +36,7 @@ class LegalDecision extends Notification
             ->greeting(__('مرحبًا :name', ['name' => $notifiable->name]))
             ->line($this->title().'.')
             ->line($this->body())
-            ->action(__('بيانات المنشأة'), route('structure'))
+            ->action(__('بيانات المنشأة'), route('structure').'#legal')
             ->salutation(__('فريق :app', ['app' => config('app.name')]));
     }
 

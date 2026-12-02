@@ -17,9 +17,11 @@ use App\Services\LegalVerification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** إدارة المتاجر: القائمة، والتفاصيل، والاشتراك، وتسجيل الدفعات، والإيقاف والتشغيل */
 class StoreController extends Controller
@@ -161,7 +163,7 @@ class StoreController extends Controller
         $data = $request->validate([
             'action' => ['required', Rule::in(['approve', 'reject'])],
             'legal_type' => ['required', Rule::in(array_keys(Establishment::LEGAL_TYPES))],
-            'cr_number' => ['nullable', 'string', 'max:20'],
+            'cr_number' => ['nullable', Rule::requiredIf($request->input('action') === 'approve' && $request->input('legal_type') === 'company'), 'digits:10'],
             'freelance_number' => ['nullable', 'required_if:legal_type,freelance', 'string', 'max:20', 'regex:/^\s*(FL)?[\s-]*\d{6,12}\s*$/i'],
             'sbc_url' => ['nullable', 'string', 'max:300', function ($attr, $value, $fail) {
                 LegalVerification::sbcUrlValid($value) || $fail(__('رابط التوثيق ليس من موقع المركز السعودي للأعمال.'));
@@ -173,10 +175,19 @@ class StoreController extends Controller
             'badges.required_if' => __('اختر شارة واحدة على الأقل للاعتماد.'),
             'note.required_if' => __('اكتب سبب عدم الاعتماد ليصل إلى التاجر.'),
             'freelance_number.regex' => __('رقم وثيقة العمل الحر مثل FL-891075461.'),
+            'cr_number.digits' => __('رقم السجل التجاري عشرة أرقام.'),
         ]);
         $verification->decide($store, $data['action'], $data, (int) auth('platform')->id());
 
         return back()->with('status', $store->legal_status === 'approved' ? __('اعتُمدت شارات التوثيق، وأُبلغ المالك.') : __('لم يُعتمد التوثيق، وأُبلغ المالك بالسبب.'));
+    }
+
+    /** ملف الوثيقة الأساسية في طلب التوثيق (TAS-2958)، من التخزين الخاص */
+    public function legalDocument(Establishment $store): StreamedResponse
+    {
+        abort_unless($store->legal_doc_path && Storage::disk('local')->exists($store->legal_doc_path), 404);
+
+        return Storage::disk('local')->response($store->legal_doc_path, $store->legal_doc_name ?: 'document', [], 'inline');
     }
 
     public function resume(Establishment $store): RedirectResponse

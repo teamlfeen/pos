@@ -55,6 +55,7 @@ use App\Http\Controllers\PartyPaymentMethodController;
 use App\Http\Controllers\PartyVoucherController;
 use App\Http\Controllers\PaymentAttachmentController;
 use App\Http\Controllers\PaymentMethodController;
+use App\Http\Controllers\LegalRequestController;
 use App\Http\Controllers\PayoutAccountController;
 use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\PosController;
@@ -183,6 +184,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/stores/{store}/suspend', [Admin\StoreController::class, 'suspend'])->name('stores.suspend');
         Route::post('/stores/{store}/resume', [Admin\StoreController::class, 'resume'])->name('stores.resume');
         Route::post('/stores/{store}/legal', [Admin\StoreController::class, 'legal'])->name('stores.legal');
+        Route::get('/stores/{store}/legal/document', [Admin\StoreController::class, 'legalDocument'])->name('stores.legal.document');
         Route::get('/plans', [Admin\PlanController::class, 'index'])->name('plans.index');
         Route::post('/plans', [Admin\PlanController::class, 'store'])->name('plans.store');
         Route::put('/plans/{plan}', [Admin\PlanController::class, 'update'])->name('plans.update');
@@ -637,7 +639,7 @@ Route::middleware('auth')->group(function () {
             'smart_reorder' => route('smart-reorder.index'),
             'ledger_audit' => route('accounting.home'),
             'subscription' => route('subscription.show'),
-            'legal' => route('structure'),
+            'legal' => route('structure').'#legal',
             'payout_account' => route('structure').'#payout-account',
             'store_payments' => ($st = OnlineStore::find($n->data['ref_id'])) && $st->establishment_id === $request->user()->establishment_id ? route('online-stores.payments', $st) : route('dashboard'),
             default => route('dashboard'),
@@ -1138,6 +1140,11 @@ Route::middleware('auth')->group(function () {
             Route::post('/{account}/sync', 'sync')->wherePublicId('account')->middleware('throttle:10,1')->name('sync');
         });
         Route::get('/', StructureController::class)->name('structure');
+        // طلب التوثيق (TAS-2958)
+        Route::middleware('can:settings')->controller(LegalRequestController::class)->group(function () {
+            Route::put('/legal-request', 'update')->name('legal-request.update');
+            Route::get('/legal-request/document', 'document')->name('legal-request.document');
+        });
         // حساب التسوية للمدفوعات الإلكترونية (TAS-2953): مصدر واحد في «بيانات المنشأة» و«محفظة المدفوعات»
         Route::middleware('can:settings')->controller(PayoutAccountController::class)->group(function () {
             Route::put('/payout-account', 'update')->name('payout-account.update');

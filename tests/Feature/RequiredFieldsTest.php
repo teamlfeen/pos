@@ -29,6 +29,8 @@ class RequiredFieldsTest extends TestCase
         '/rentals|cash_register_id', '/rentals|method',
         // required_if استقبال البريد: حقول IMAP مطلوبة مع خانة «استقبال الرسائل» فقط (مفعّلة افتراضيًا)
         '/settings/mail|imap_host', '/settings/mail|imap_port', '/settings/mail|imap_encryption',
+        // طلب التوثيق: required_if:legal_type — خطوة السجل التجاري أو وثيقة العمل الحر حسب نوع الكيان (TAS-2958)
+        '/settings/legal-request|cr_number', '/settings/legal-request|freelance_number',
     ];
 
     /** روابط ليست صفحات نماذج (ملفات، طباعة، JSON، روابط عامة…) */

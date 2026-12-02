@@ -1210,5 +1210,18 @@
     "مكتمل": "Full",
     "آيبان صحيح": "Valid IBAN",
     "الآيبان غير صحيح: يبدأ بـ SA ويليه 22 رقمًا، وتحقّق من الأرقام.": "Invalid IBAN: it starts with SA followed by 22 digits. Check the digits.",
-    "البنك: :bank": "Bank: :bank"
+    "البنك: :bank": "Bank: :bank",
+    "إقامة صحيحة": "Valid residence permit (Iqama)",
+    "الاسم كما في الهوية": "Name as on the ID",
+    "الملف الحالي": "Current file",
+    "رقم الهوية غير صحيح: هوية وطنية تبدأ بـ 1 أو إقامة تبدأ بـ 2، بعشرة أرقام، وتحقّق من الأرقام.": "Invalid ID number: a national ID starts with 1 and an Iqama with 2, 10 digits in all; check the digits.",
+    "صاحب الهوية": "ID holder",
+    "مؤسسة أو شركة": "Establishment or company",
+    "هوية وطنية صحيحة": "Valid national ID",
+    "عمل حر": "Freelance",
+    "نوع الكيان": "Entity type",
+    "رقم وثيقة العمل الحر": "Freelance certificate number",
+    "رقم السجل التجاري": "Commercial registration number",
+    "الملف": "File",
+    "رقم الهوية": "ID number"
 }

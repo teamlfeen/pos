@@ -756,8 +756,36 @@ const secTabs = (dlg) => {
         groups.forEach((els, k) => els.forEach((el) => el.classList.toggle('fd-off', k !== i)));
         body.scrollTop = 0;
         const on = bar.querySelector('.tab-on'); if (on) bar.scrollLeft += on.getBoundingClientRect().left < bar.getBoundingClientRect().left || on.getBoundingClientRect().right > bar.getBoundingClientRect().right ? on.getBoundingClientRect().left - bar.getBoundingClientRect().left - 16 : 0;
+        cur = i; dlg.onStep?.(i);
     };
-    bar.addEventListener('click', (e) => { const t = e.target.closest('[role=tab]'); if (t) show(+t.dataset.i); });
+    let cur = 0;
+    // خطوات (data-sec-steps): «التالي» و«السابق»، والانتقال إلى الأمام يتحقق من كل خطوة قبله، وزر الإرسال في آخر خطوة ظاهرة
+    if (dlg.hasAttribute('data-sec-steps')) {
+        const submit = dlg.querySelector('form button.btn-primary:not([type=button])');
+        const back = document.createElement('button'), next = document.createElement('button');
+        back.type = next.type = 'button'; back.className = 'btn btn-ghost'; next.className = 'btn btn-primary min-w-24';
+        back.textContent = __('السابق'); next.textContent = __('التالي'); back.dataset.stepBack = ''; next.dataset.stepNext = '';
+        submit.before(back, next);
+        const visible = () => [...bar.querySelectorAll('[role=tab]')].filter((t) => !t.hidden).map((t) => +t.dataset.i);
+        const bad = (k) => groups[k].flatMap((g) => (g.matches('input,select,textarea') ? [g] : [...g.querySelectorAll('input,select,textarea')])).find((el) => el.willValidate && !el.validity.valid);
+        const go = (i) => {
+            for (const k of visible().filter((k) => k >= cur && k < i)) { const el = bad(k); if (el) { show(k); el.reportValidity(); return; } }
+            show(i);
+        };
+        const sync = (i) => {
+            const v = visible(), last = v[v.length - 1];
+            back.hidden = i === v[0]; next.hidden = i === last; submit.hidden = i !== last;
+            bar.querySelectorAll('[role=tab]').forEach((t) => t.classList.toggle('tab-done', v.includes(+t.dataset.i) && +t.dataset.i < i));
+            v.forEach((k, n) => (bar.querySelector(`[data-i="${k}"] .tab-num`).textContent = (n + 1).toLocaleString(document.documentElement.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en')));
+            dlg.dispatchEvent(new CustomEvent('fd-step', { detail: i }));
+        };
+        dlg.onStep = sync;
+        next.addEventListener('click', () => { const v = visible(); go(v[v.indexOf(cur) + 1] ?? cur); });
+        back.addEventListener('click', () => { const v = visible(); show(v[v.indexOf(cur) - 1] ?? v[0]); });
+        bar.addEventListener('click', (e) => { const t = e.target.closest('[role=tab]'); if (t) go(+t.dataset.i); });
+    } else {
+        bar.addEventListener('click', (e) => { const t = e.target.closest('[role=tab]'); if (t) show(+t.dataset.i); });
+    }
     // التحقق بأنفسنا (المتصفح يشتكي من الحقول المطلوبة في تاب مخفي): أول حقل ناقص يفتح تابه، والتابات اللي فيها نواقص تتعلّم
     const form = dlg.querySelector('form');
     form.noValidate = true;
