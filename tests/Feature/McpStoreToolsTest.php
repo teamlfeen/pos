@@ -141,15 +141,19 @@ class McpStoreToolsTest extends TestCase
         // ليس صورة، ونوع غير مسموح، ولا ملف
         $this->assertTrue($this->tool($token, 'upload_store_media', ['kind' => 'logo', 'content_base64' => base64_encode('not an image'), 'filename' => 'x.png'])['error']);
         $this->assertTrue($this->tool($token, 'upload_store_media', ['kind' => 'logo', 'content_base64' => base64_encode('MZ'), 'filename' => 'x.exe'])['error']);
-        $this->assertTrue($this->tool($token, 'upload_store_media', ['kind' => 'logo'])['error']);
+        $this->assertSame('needs_upload', $this->tool($token, 'upload_store_media', ['kind' => 'logo'])['data']['status']); // بلا ملف: رابط رفع بديل
     }
 
     public function test_url_uploads_reject_internal_addresses_and_redirects(): void
     {
         Http::fake(['*' => Http::response(base64_decode($this->png()), 200)]);
         $token = $this->connect(['store.media']);
-        foreach (['http://example.com/a.png', 'https://127.0.0.1/a.png', 'https://localhost/a.png', 'https://user:pw@example.com/a.png', 'file:///etc/passwd'] as $url) {
+        foreach (['https://127.0.0.1/a.png', 'https://localhost/a.png', 'https://user:pw@example.com/a.png'] as $url) {
             $this->assertTrue($this->tool($token, 'upload_store_media', ['kind' => 'logo', 'url' => $url])['error'], $url);
+        }
+        // غير https لا يُحمَّل أبدًا: يعود رابط رفع بديل
+        foreach (['http://example.com/a.png', 'file:///etc/passwd'] as $url) {
+            $this->assertSame('needs_upload', $this->tool($token, 'upload_store_media', ['kind' => 'logo', 'url' => $url])['data']['status'], $url);
         }
         Http::assertNothingSent();
     }

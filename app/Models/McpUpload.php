@@ -37,7 +37,7 @@ class McpUpload extends Model
 
     protected function casts(): array
     {
-        return ['files' => 'array', 'expires_at' => 'datetime', 'max_files' => 'integer'];
+        return ['files' => 'array', 'apply' => 'array', 'applied' => 'array', 'expires_at' => 'datetime', 'max_files' => 'integer'];
     }
 
     public static function open(McpGrant $grant, string $purpose, ?string $note, int $maxFiles): self
@@ -47,6 +47,35 @@ class McpUpload extends Model
             'purpose' => $purpose, 'note' => $note ? mb_substr($note, 0, 300) : null, 'max_files' => max(1, min(10, $maxFiles)),
             'files' => [], 'expires_at' => now()->addMinutes(self::LINK_MINUTES),
         ]);
+    }
+
+    /**
+     * رفع أنشأته أداة لم يصلها ملف: يُطبَّق كل ملف جديد بالأداة نفسها ومعاملاتها (الشعار، البنر، صور المنتج، الملف الرقمي)،
+     * ويُحفظ الناتج ليقرأه المساعد بـ get_upload_status. يعيد آخر نتيجة [ok، status|error].
+     *
+     * @param  list<int>  $new  أرقام الملفات الجديدة (من 1)
+     */
+    public function applyNow(array $new): ?array
+    {
+        $grant = $this->grant;
+        if (! $this->apply || ! $new || ! $grant || $grant->revoked_at) {
+            return null;
+        }
+        $tools = new \App\Mcp\Tools($grant);
+        $tool = $this->apply['tool'];
+        $calls = $tool === 'upload_product_images'
+            ? [$this->apply['args'] + ['images' => array_map(fn ($i) => ['upload' => $this->ref, 'upload_file' => (string) $i], $new)]]
+            : array_map(fn ($i) => $this->apply['args'] + ['upload' => $this->ref, 'upload_file' => (string) $i], array_slice($new, 0, 1));
+        $applied = $this->applied ?? [];
+        $last = null;
+        foreach ($calls as $args) {
+            [$data, $isError] = $tools->call($tool, $args);
+            $last = ['ok' => ! $isError, 'status' => $data['status'] ?? null, 'error' => $isError ? ($data['error'] ?? __('تعذّر التطبيق.')) : null, 'at' => now()->toIso8601String(), 'result' => $data];
+            $applied[] = $last;
+        }
+        $this->update(['applied' => $applied]);
+
+        return $last;
     }
 
     public function grant(): BelongsTo

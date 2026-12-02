@@ -29,10 +29,14 @@
         <div class="card">
             <h1 class="text-xl font-extrabold">{{ __('رفع الملفات للمساعد الذكي') }}</h1>
             <p class="mt-1 text-sm text-slate-500">{{ __('طلب المساعد هذه الملفات من أجل «:purpose». ارفعها هنا ثم ارجع إلى المحادثة.', ['purpose' => __(\App\Models\McpUpload::PURPOSES[$up->purpose][0])]) }}</p>
+            @if ($up->apply)<p class="mt-3 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700" data-auto>{{ __('ما ترفعه هنا يُطبَّق في المتجر تلقائيًا.') }}</p>@endif
             @if ($up->note)<p class="mt-3 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700" data-note>{{ $up->note }}</p>@endif
 
             @if (session('status'))
                 <div class="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" role="status">{{ session('status') }}</div>
+            @endif
+            @if (session('error'))
+                <div class="mt-4 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300" role="alert">{{ session('error') }}</div>
             @endif
 
             @if ($open)

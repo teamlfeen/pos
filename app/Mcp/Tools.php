@@ -165,6 +165,8 @@ class Tools
         }
         try {
             return [$this->{Str::camel($name)}($args), false];
+        } catch (NeedsUpload $e) {
+            return [$this->offerUpload($name, $args, $e->getMessage()), false];
         } catch (ValidationException $e) {
             return [['error' => __('مدخلات غير صحيحة.'), 'fields' => $e->errors()], true];
         } catch (RuntimeException $e) {
@@ -687,15 +689,18 @@ class Tools
                 throw new RuntimeException(__('الملف أكبر من المسموح (:n ميغابايت).', ['n' => round($maxKb / 1024)]));
             }
             $bytes = base64_decode($b64, true);
-            $bytes === false && throw new RuntimeException(__('content_base64 غير صالح.'));
+            $bytes === false && throw new NeedsUpload(__('content_base64 غير صالح أو مقطوع.'));
         } elseif (is_array($a['file'] ?? null) && filled($a['file']['download_url'] ?? null)) {
+            self::isHttps($a['file']['download_url']) || throw new NeedsUpload(__('رابط الملف ليس https، فلا يصل إلى الخادم.'));
             [$bytes, $fetched] = $this->fetchHttps((string) $a['file']['download_url'], $maxKb);
             $name = $name ?: basename(str_replace('\\', '/', (string) ($a['file']['name'] ?? $a['file']['file_name'] ?? ''))) ?: $fetched;
         } elseif (filled($a['url'] ?? null)) {
+            // مسار من بيئة المساعد (sandbox:/mnt/data/… أو اسم ملف) لا يصل إلى الخادم
+            self::isHttps($a['url']) || throw new NeedsUpload(__('الرابط ليس https، فلا يصل إلى الخادم.'));
             [$bytes, $fetched] = $this->fetchHttps((string) $a['url'], $maxKb);
             $name = $name ?: $fetched;
         } else {
-            throw new RuntimeException(__('أرسل الملف المرفق في المحادثة في file، أو upload (من create_upload_link)، أو content_base64، أو رابطه في url.'));
+            throw new NeedsUpload(__('لم يصل ملف.'));
         }
         if (strlen($bytes) > $maxKb * 1024) {
             throw new RuntimeException(__('الملف أكبر من المسموح (:n ميغابايت).', ['n' => round($maxKb / 1024)]));
@@ -734,12 +739,41 @@ class Tools
             'next' => __('أرسل الرابط للمستخدم ليفتحه ويرفع الملفات، ثم استدعِ get_upload_status، ثم مرّر upload=:ref إلى أداة الرفع.', ['ref' => $up->ref])];
     }
 
+    private static function isHttps(mixed $url): bool
+    {
+        return is_string($url) && str_starts_with(strtolower(trim($url)), 'https://');
+    }
+
+    /**
+     * بديل الملف الذي لم يصل: رابط رفع يحمل الأداة ومعاملاتها، فيرفع المستخدم الملف فيه ويُطبَّق تلقائيًا (McpUpload::applyNow)
+     * دون أن يحتاج المساعد إلى تحديث قائمة أدواته.
+     */
+    private function offerUpload(string $tool, array $args, string $reason): array
+    {
+        $kind = $args['kind'] ?? null;
+        $purpose = match ($tool) {
+            'upload_digital_product' => 'digital_files',
+            'upload_store_media' => in_array($kind, ['logo', 'banner'], true) ? $kind : 'product_images',
+            default => 'product_images',
+        };
+        $keep = array_diff_key($args, array_flip(['file', 'files', 'images', 'upload', 'upload_file', 'content_base64', 'url']));
+        $up = McpUpload::open($this->grant, $purpose, null, $tool === 'upload_product_images' ? 10 : 1);
+        $up->update(['apply' => ['tool' => $tool, 'args' => $keep]]);
+        $what = __(McpUpload::PURPOSES[$purpose][0]);
+
+        return [
+            'status' => 'needs_upload', 'upload' => $up->ref, 'upload_url' => $up->url(), 'expires_at' => $up->expires_at->toIso8601String(), 'auto_apply' => true, 'reason' => $reason,
+            'message' => __('لم يصل الملف إلى الخادم (:reason) لأن ملفات المحادثة المحلية مثل sandbox:/mnt/data لا تُرسل إلى الأدوات. أرسل للمستخدم هذا الرابط ليرفع :what فيه من جهازه، فيُطبَّق تلقائيًا في المتجر دون خطوة أخرى. بعدها تحقق بـ get_upload_status (upload=:ref).', ['reason' => $reason, 'what' => $what, 'ref' => $up->ref]),
+        ];
+    }
+
     private function getUploadStatus(array $a): array
     {
         $up = $this->upload((string) ($a['upload'] ?? ''), false);
 
         return ['upload' => $up->ref, 'status' => $up->status(), 'purpose' => $up->purpose, 'url' => $up->canUpload() ? $up->url() : null,
-            'files' => collect($up->files ?? [])->values()->map(fn ($f, $i) => ['upload_file' => $i + 1, 'name' => $f['name'], 'size' => DigitalGoods::size($f['size']), 'type' => $f['ext'], 'uploaded_at' => $f['at']])->all()];
+            'files' => collect($up->files ?? [])->values()->map(fn ($f, $i) => ['upload_file' => $i + 1, 'name' => $f['name'], 'size' => DigitalGoods::size($f['size']), 'type' => $f['ext'], 'uploaded_at' => $f['at']])->all()]
+            + ($up->apply ? ['auto_apply' => $up->apply['tool'], 'applied' => $up->applied ?? []] : []);
     }
 
     /** رفع من المنشأة نفسها، وملفاته ما زالت صالحة */
@@ -814,6 +848,10 @@ class Tools
         $images = array_values(array_filter([...array_map(fn ($f) => ['file' => $f], (array) ($a['files'] ?? [])), ...(array) ($a['images'] ?? [])], 'is_array'));
         if (! $images || count($images) > 10) {
             throw new RuntimeException(__('أرسل من صورة إلى 10 صور في files أو images.'));
+        }
+        $readable = fn ($img) => filled($img['upload'] ?? null) || filled($img['content_base64'] ?? null) || self::isHttps($img['url'] ?? null) || self::isHttps($img['file']['download_url'] ?? null);
+        if (! array_filter($images, $readable)) {
+            throw new NeedsUpload(__('لم تصل صورة يمكن قراءتها.'));
         }
         $main = ! empty($a['set_main']) || ! $p->image_path;
         $results = [];

@@ -11004,5 +11004,16 @@
     "طلب الزبون": "Customer order",
     "الطاولات وأقسام المطبخ والإضافات والمنيو الإلكتروني": "Tables, kitchen stations, modifiers and digital menu",
     "اختر طريقة الطلب": "Choose an ordering method",
-    "طلبات الضيوف": "Guest orders"
+    "طلبات الضيوف": "Guest orders",
+    "content_base64 غير صالح أو مقطوع.": "content_base64 is invalid or truncated.",
+    "رابط الملف ليس https، فلا يصل إلى الخادم.": "The file link is not https, so it can't reach the server.",
+    "الرابط ليس https، فلا يصل إلى الخادم.": "The link is not https, so it can't reach the server.",
+    "لم يصل ملف.": "No file arrived.",
+    "لم تصل صورة يمكن قراءتها.": "No readable image arrived.",
+    "لم يصل الملف إلى الخادم (:reason) لأن ملفات المحادثة المحلية مثل sandbox:/mnt/data لا تُرسل إلى الأدوات. أرسل للمستخدم هذا الرابط ليرفع :what فيه من جهازه، فيُطبَّق تلقائيًا في المتجر دون خطوة أخرى. بعدها تحقق بـ get_upload_status (upload=:ref).": "The file didn't reach the server (:reason) because local chat files such as sandbox:/mnt/data are not sent to tools. Send the user this link to upload the :what from their device; it is applied to the store automatically with no other step. Then check with get_upload_status (upload=:ref).",
+    "تعذّر التطبيق.": "Couldn't apply it.",
+    "رُفع الملف، لكن تعذّر تطبيقه: :e ارجع إلى المحادثة وأخبر المساعد.": "The file was uploaded but couldn't be applied: :e Go back to the chat and tell the assistant.",
+    "رُفع الملف، وينتظر موافقتك من لوحة التحكم ← المساعدات الذكية قبل أن يظهر للعملاء.": "The file was uploaded and waits for your approval in Dashboard → AI assistants before customers see it.",
+    "تم رفع الملف ووضعه في المتجر. ارجع إلى المحادثة وأخبر المساعد.": "The file was uploaded and placed in the store. Go back to the chat and tell the assistant.",
+    "ما ترفعه هنا يُطبَّق في المتجر تلقائيًا.": "What you upload here is applied to the store automatically."
 }

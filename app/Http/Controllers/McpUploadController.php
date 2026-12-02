@@ -29,7 +29,8 @@ class McpUploadController extends Controller
             'files.*' => ['file', 'max:'.$up->maxKb(), 'extensions:'.implode(',', $up->extensions())],
         ], [], ['files' => __('الملفات'), 'files.*' => __('الملف')]);
 
-        DB::transaction(function () use ($request, $up) {
+        $new = [];
+        DB::transaction(function () use ($request, $up, &$new) {
             $up = McpUpload::whereKey($up->id)->lockForUpdate()->first();
             $files = $up->files ?? [];
             foreach ($request->file('files') as $file) {
@@ -40,11 +41,21 @@ class McpUploadController extends Controller
                 $name = mb_substr(basename(str_replace('\\', '/', $file->getClientOriginalName())), 0, 120);
                 $path = $file->storeAs($up->dir(), (count($files) + 1).'-'.Str::random(8).'.'.$ext, 'local');
                 $files[] = ['name' => $name, 'path' => $path, 'size' => $file->getSize(), 'ext' => $ext, 'at' => now()->toIso8601String()];
+                $new[] = count($files);
             }
             $up->update(['files' => $files]);
         });
 
-        return redirect()->route('mcp-upload.show', [$token] + ($request->query('lang') ? ['lang' => $request->query('lang')] : []))->with('status', __('تم رفع الملفات. ارجع إلى المحادثة وأخبر المساعد.'));
+        // رفع أنشأته أداة لم يصلها الملف: يُطبَّق الآن
+        $r = $up->fresh()->applyNow($new);
+        $msg = match (true) {
+            $r === null => [__('تم رفع الملفات. ارجع إلى المحادثة وأخبر المساعد.'), 'status'],
+            ! $r['ok'] => [__('رُفع الملف، لكن تعذّر تطبيقه: :e ارجع إلى المحادثة وأخبر المساعد.', ['e' => $r['error']]), 'error'],
+            $r['status'] === 'pending' => [__('رُفع الملف، وينتظر موافقتك من لوحة التحكم ← المساعدات الذكية قبل أن يظهر للعملاء.'), 'status'],
+            default => [__('تم رفع الملف ووضعه في المتجر. ارجع إلى المحادثة وأخبر المساعد.'), 'status'],
+        };
+
+        return redirect()->route('mcp-upload.show', [$token] + ($request->query('lang') ? ['lang' => $request->query('lang')] : []))->with($msg[1], $msg[0]);
     }
 
     private function find(Request $request, string $token): McpUpload

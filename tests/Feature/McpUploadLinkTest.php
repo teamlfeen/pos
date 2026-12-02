@@ -220,4 +220,38 @@ class McpUploadLinkTest extends TestCase
         // رمز خاطئ في الرابط
         $this->get('/u/'.str_repeat('a', 48))->assertNotFound();
     }
+
+    public function test_a_file_that_does_not_reach_the_server_returns_a_link_that_applies_the_upload_automatically(): void
+    {
+        $token = $this->connect(self::ALL);
+        $est = Establishment::find($this->owner->establishment_id);
+        // ChatGPT بقائمة أدوات قديمة يرسل مسار ملف من بيئته
+        foreach ([['url' => 'sandbox:/mnt/data/logo.png'], ['file' => ['download_url' => '/mnt/data/logo.png']], ['content_base64' => 'iVBOR*!'], []] as $args) {
+            $r = $this->ok($token, 'upload_store_media', ['kind' => 'logo'] + $args);
+            $this->assertSame('needs_upload', $r['status'], json_encode($args));
+            $this->assertTrue($r['auto_apply']);
+            $this->assertStringContainsString('/u/', $r['upload_url']);
+        }
+        $up = McpUpload::where('ref', $r['upload'])->firstOrFail();
+        $this->assertSame(['logo', 1, 'upload_store_media'], [$up->purpose, $up->max_files, $up->apply['tool']]);
+        $this->get($r['upload_url'])->assertOk()->assertSee('يُطبَّق في المتجر تلقائيًا');
+
+        $this->post($r['upload_url'], ['files' => [$this->png('logo.png')]])->assertRedirect()->assertSessionHas('status', 'تم رفع الملف ووضعه في المتجر. ارجع إلى المحادثة وأخبر المساعد.');
+        $logo = $est->fresh()->settings['invoice']['logo'] ?? null;
+        $this->assertNotNull($logo);
+        Storage::disk('local')->assertExists($logo);
+        $status = $this->ok($token, 'get_upload_status', ['upload' => $r['upload']]);
+        $this->assertSame('upload_store_media', $status['auto_apply']);
+        $this->assertTrue($status['applied'][0]['ok']);
+
+        // صور منتج: الرابط يقبل 10، والصورة الأولى رئيسية والباقي إضافية
+        $p = Product::where('establishment_id', $est->id)->whereNull('image_path')->firstOrFail();
+        $r = $this->ok($token, 'upload_product_images', ['product' => $p->public_id, 'files' => [['download_url' => 'sandbox:/mnt/data/a.png'], ['download_url' => 'sandbox:/mnt/data/b.png']]]);
+        $this->assertSame('needs_upload', $r['status']);
+        $this->assertSame(10, McpUpload::where('ref', $r['upload'])->value('max_files'));
+        $this->post($r['upload_url'], ['files' => [$this->png('a.png'), $this->png('b.png', 90)]])->assertRedirect()->assertSessionHas('status');
+        $p->refresh();
+        $this->assertNotNull($p->image_path);
+        $this->assertCount(1, $p->gallery);
+    }
 }
