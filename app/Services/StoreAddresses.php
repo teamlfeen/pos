@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\CustomerAccountAddress;
 use App\Models\Party;
 use App\Models\PartyAddress;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -40,23 +42,37 @@ class StoreAddresses
         return [$prefix.'short_address.regex' => __('العنوان المختصر 4 أحرف متبوعة بـ 4 أرقام، مثل ABCD1234.'), $prefix.'district.required_without' => __('اكتب الحي أو حدّد الموقع على الخريطة.')];
     }
 
+    /** دفتر العناوين: دفتر حساب المنصة للعميل المرتبط بحساب موحّد (TAS-2926)، وإلا عناوين سجله في المنشأة */
+    public static function book(Party $customer): HasMany
+    {
+        return CustomerAccounts::accountOf($customer)?->addresses() ?? $customer->deliveryAddresses();
+    }
+
     public static function list(Party $customer)
     {
-        return $customer->deliveryAddresses()->get();
+        return self::book($customer)->get();
     }
 
     public static function find(Party $customer, ?string $id): PartyAddress
     {
-        return $customer->deliveryAddresses()->where('public_id', (string) $id)->firstOrFail();
+        return self::book($customer)->where('public_id', (string) $id)->firstOrFail();
     }
 
     public static function save(Party $customer, array $data, ?PartyAddress $address = null): PartyAddress
     {
-        if (! $address && $customer->deliveryAddresses()->count() >= self::MAX) {
+        if (! $address && self::book($customer)->count() >= self::MAX) {
             throw ValidationException::withMessages(['label' => __('الحد :max عنوانًا — احذف عنوانًا لا تستخدمه.', ['max' => self::MAX])]);
+        }
+        if ($account = CustomerAccounts::accountOf($customer)) {
+            return CustomerAccounts::saveAddress($account, $data, $address instanceof CustomerAccountAddress ? $address : null);
         }
 
         return app(PartyAddressService::class)->save($customer, 'address', $data, $address);
+    }
+
+    public static function delete(PartyAddress $address): void
+    {
+        $address instanceof CustomerAccountAddress ? CustomerAccounts::deleteAddress($address) : app(PartyAddressService::class)->delete($address);
     }
 
     /**
@@ -70,7 +86,7 @@ class StoreAddresses
             if (! $customer) {
                 throw ValidationException::withMessages(['address_id' => __('سجّل الدخول لاستخدام عناوينك المحفوظة.')]);
             }
-            $address = $customer->deliveryAddresses()->where('public_id', (string) $data['address_id'])->first()
+            $address = self::book($customer)->where('public_id', (string) $data['address_id'])->first()
                 ?? throw ValidationException::withMessages(['address_id' => __('العنوان غير موجود — اختر عنوانًا آخر.')]);
         } elseif (! empty($data['addr'])) {
             $address = $customer ? self::save($customer, $data['addr'])

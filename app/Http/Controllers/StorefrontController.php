@@ -813,6 +813,9 @@ class StorefrontController extends Controller
         }
         if ($customer) {
             $request->merge(['name' => $customer->name, 'phone' => $customer->phone]);
+            // الحساب الموحّد (TAS-2926): البريد يصل إلى المتجر مع الطلب لإرسال الفاتورة
+            $email = \App\Services\CustomerAccounts::current()?->email;
+            $email && ! $customer->email && $customer->update(['email' => $email]);
         }
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:120'],

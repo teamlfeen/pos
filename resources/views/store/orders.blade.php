@@ -19,10 +19,12 @@
 
     {{-- بياناتي: الاسم والبريد، والجوال ثابت لأنه هوية الدخول --}}
     <section id="profile" class="card hidden" data-panel>
+        @php $acct = \App\Services\CustomerAccounts::current(); @endphp
         <h2 class="font-bold">{{ __('بياناتي') }}</h2>
+        @if ($acct)<p class="mt-1 text-xs text-slate-500">{{ __('بياناتك في حساب :brand الموحّد، وتتحدث في كل المتاجر.', ['brand' => \App\Services\CustomerAccounts::brand()]) }} <a class="underline" href="{{ \App\Services\CustomerAccounts::platformUrl('customer.account') }}">{{ __('حسابي في :brand', ['brand' => \App\Services\CustomerAccounts::brand()]) }}</a></p>@endif
         <form method="post" action="{{ \App\Support\StoreDomain::route('store.profile', $store->slug) }}" class="mt-4 grid gap-4 sm:grid-cols-3">@csrf
             <div><label class="label" for="pf-name">{{ __('الاسم') }}</label><input id="pf-name" name="name" class="input" required minlength="2" maxlength="120" value="{{ old('name', $customer->name) }}">@error('name')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror</div>
-            <div><label class="label" for="pf-email">{{ __('البريد الإلكتروني') }} <span class="font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="pf-email" name="email" type="email" class="input" dir="ltr" maxlength="190" value="{{ old('email', $customer->email) }}">@error('email')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror</div>
+            <div><label class="label" for="pf-email">{{ __('البريد الإلكتروني') }} <span class="font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="pf-email" name="email" type="email" class="input" dir="ltr" maxlength="190" value="{{ old('email', $acct?->email ?? $customer->email) }}">@error('email')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror</div>
             <div><label class="label" for="pf-phone">{{ __('رقم الجوال') }}</label><input id="pf-phone" class="input bg-slate-50 dark:bg-slate-800" dir="ltr" value="{{ $customer->phone }}" disabled></div>
             <div class="sm:col-span-3"><button class="btn btn-primary">{{ __('حفظ البيانات') }}</button></div>
         </form>

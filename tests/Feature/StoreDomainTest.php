@@ -256,9 +256,11 @@ class StoreDomainTest extends TestCase
         $this->get('http://pos.mystore.test/')->assertRedirect('/s/'.$store->slug);
         $home = $this->get('http://pos.mystore.test/s/'.$store->slug)->assertOk();
         // صفحات المتجر الاحترافي على نطاقه، وروابط المنتجات بالنطاق نفسه
-        foreach (['products', 'cart', 'login'] as $page) {
+        foreach (['products', 'cart', 'login?sso=0'] as $page) {
             $this->get('http://pos.mystore.test/s/'.$store->slug.'/'.$page)->assertOk();
         }
+        // الدخول على النطاق الخاص يسأل نطاق المنصة عن جلسة الحساب الموحّد أولًا (TAS-2926)
+        $this->get('http://pos.mystore.test/s/'.$store->slug.'/login')->assertRedirect(\App\Services\CustomerAccounts::platformUrl('customer.sso', ['s' => $store->slug]));
         if ($tile = $home->viewData('tiles')->first()) {
             $this->assertStringStartsWith('http://pos.mystore.test/s/'.$store->slug.'/p/', $tile['url']);
             $this->get($tile['url'])->assertOk();

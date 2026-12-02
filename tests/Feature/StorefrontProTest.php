@@ -151,7 +151,9 @@ class StorefrontProTest extends TestCase
         $this->postJson($this->url('login.name'), ['name' => 'سارة العتيبي', 'email' => 'Sara@Example.com'])->assertOk();
         $party = Party::where('establishment_id', $this->owner->establishment_id)->where('phone', '0551112233')->firstOrFail();
         $this->assertSame('سارة العتيبي', $party->name);
-        $this->assertSame('sara@example.com', $party->email);
+        // الحساب الموحّد (TAS-2926): البريد في الحساب، ولا يصل المتجر إلا مع أول طلب
+        $this->assertNull($party->email);
+        $this->assertSame('sara@example.com', \App\Models\CustomerAccount::where('phone', '0551112233')->value('email'));
 
         $this->get($this->url('checkout'))->assertOk()->assertSee('سارة العتيبي')->assertSee('تأكيد الطلب');
         $number = $this->order(['name' => 'اسم آخر يتجاهله الخادم', 'phone' => '0599999999'])->assertCreated()->json('number');
@@ -159,6 +161,7 @@ class StorefrontProTest extends TestCase
         $this->assertSame($party->id, $order->party_id);
         $this->assertSame('0551112233', $order->customer_phone);
         $this->assertSame('سارة العتيبي', $order->customer_name);
+        $this->assertSame('sara@example.com', $party->fresh()->email);
 
         $this->get($this->url('orders'))->assertOk()->assertSee($number)->assertSee('طلباتي');
         $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('data-track-links', false)->assertSee($this->url('orders'), false);
@@ -295,7 +298,7 @@ class StorefrontProTest extends TestCase
         $this->post($this->url('profile'), ['name' => 'سارة أحمد', 'email' => 'sara@example.com'])->assertRedirect();
         $party = Party::where('phone', '0559998877')->first();
         $this->assertSame('سارة أحمد', $party->name);
-        $this->assertSame('sara@example.com', $party->email);
+        $this->assertSame('sara@example.com', \App\Models\CustomerAccount::where('phone', '0559998877')->value('email'));
         $this->post($this->url('profile'), ['name' => 'س', 'email' => 'x'])->assertSessionHasErrors(['name', 'email']);
 
         $this->post($this->url('logout'))->assertRedirect();

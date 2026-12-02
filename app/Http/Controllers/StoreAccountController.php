@@ -2,20 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CustomerAccount;
 use App\Models\OnlineStore;
 use App\Models\Party;
-use App\Services\PartyAddressService;
+use App\Services\CustomerAccounts;
 use App\Services\StoreAddresses;
 use App\Services\StoreCustomers;
 use App\Support\Currency;
 use App\Support\Sms;
+use App\Support\SplAddress;
 use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
-/** دخول عميل المتجر برقم الجوال ورمز التحقق، وتسجيل اسمه أول مرة */
+/** دخول عميل المتجر بحسابه الموحّد على المنصة (TAS-2926): برقم الجوال ورمز التحقق، أو «متابعة باسم…» لمن دخل متجرًا آخر */
 class StoreAccountController extends Controller
 {
     public function login(Request $request, string $slug): View|RedirectResponse
@@ -25,8 +27,13 @@ class StoreAccountController extends Controller
         if (StoreCustomers::current($store->establishment_id)) {
             return redirect($next);
         }
+        $account = CustomerAccounts::current();
+        // على النطاق الخاص: جلسة الحساب الموحّد على نطاق المنصة، فيُسأل عنها مرة (تحويل سريع بلا واجهة)
+        if (! $account && StoreDomain::current() && StoreCustomers::enabled() && ! $request->has('sso')) {
+            return redirect()->away(CustomerAccounts::platformUrl('customer.sso', ['s' => $store->slug, 'next' => $request->query('next')]));
+        }
 
-        return view('store.login', ['store' => $store, 'est' => $store->establishment, 'next' => $next, 'enabled' => StoreCustomers::enabled(),
+        return view('store.login', ['store' => $store, 'est' => $store->establishment, 'next' => $next, 'enabled' => StoreCustomers::enabled(), 'account' => $account,
             'customer' => null, 'cats' => collect(), 'products' => [], 'cur' => Currency::symbol($store->establishment->currency), 'loginOn' => StoreCustomers::enabled(), 'checkout' => $request->query('next') === 'checkout']);
     }
 
@@ -44,13 +51,12 @@ class StoreAccountController extends Controller
     {
         $store = $this->store($slug);
         $data = $request->validate(['phone' => ['required', 'string', 'max:20'], 'code' => ['required', 'digits:4']], ['code.digits' => __('الرمز 4 أرقام.')]);
-        $party = StoreCustomers::verify($store, $data['phone'], $data['code']);
-        if (! $party) {
+        $account = StoreCustomers::verify($store, $data['phone'], $data['code']);
+        if (! $account) {
             return response()->json(['need_name' => true]);
         }
-        StoreCustomers::login($store->establishment_id, $party);
 
-        return response()->json(['ok' => true, 'name' => $party->name]);
+        return $this->entered($account);
     }
 
     public function register(Request $request, string $slug): JsonResponse
@@ -61,13 +67,47 @@ class StoreAccountController extends Controller
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'email' => ['required', 'email', 'max:190'],
         ], [], ['name' => __('الاسم'), 'email' => __('البريد الإلكتروني')]);
-        $party = StoreCustomers::register($store, $data['name'], $data['email']);
-        StoreCustomers::login($store->establishment_id, $party);
 
-        return response()->json(['ok' => true, 'name' => $party->name]);
+        return $this->entered(StoreCustomers::register($store, $data['name'], $data['email']));
     }
 
-    /** بياناتي: العميل المسجّل يعدّل اسمه وبريده (الجوال هوية الدخول فلا يتغير) */
+    /** صاحب حساب موحّد داخل في الجلسة يوافق على مشاركة اسمه وجواله مع هذا المتجر («متابعة باسم…») */
+    public function continue(string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $account = CustomerAccounts::current() ?? abort(401);
+        CustomerAccounts::link($account, $store->establishment_id);
+
+        return response()->json(['ok' => true, 'name' => $account->name]);
+    }
+
+    /** «ليس أنا»: الخروج من الحساب الموحّد للدخول برقم آخر */
+    public function switchAccount(): JsonResponse
+    {
+        CustomerAccounts::logout();
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** بعد الدخول على نطاق خاص: الجلسة تُنقل إلى نطاق المنصة أيضًا (رمز لمرة واحدة) فيعمل الحساب في المتاجر الأخرى */
+    private function entered(CustomerAccount $account): JsonResponse
+    {
+        return response()->json(['ok' => true, 'name' => $account->name]
+            + (StoreDomain::current() ? ['sync' => CustomerAccounts::platformUrl('customer.adopt', ['t' => CustomerAccounts::issueToken($account)])] : []));
+    }
+
+    /** الدخول القادم من نطاق المنصة إلى النطاق الخاص للمتجر */
+    public function sso(Request $request, string $slug): RedirectResponse
+    {
+        $store = $this->store($slug);
+        if ($account = CustomerAccounts::consumeToken($request->query('t'))) {
+            CustomerAccounts::login($account);
+        }
+
+        return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => $request->query('next'), 'sso' => 1]));
+    }
+
+    /** بياناتي: العميل المسجّل يعدّل اسمه وبريده في حسابه الموحّد (الجوال هوية الدخول فلا يتغير)، والمتجر يرى الاسم الجديد */
     public function profile(Request $request, string $slug): RedirectResponse
     {
         $store = $this->store($slug);
@@ -77,7 +117,12 @@ class StoreAccountController extends Controller
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'email' => ['nullable', 'email', 'max:190'],
         ], [], ['name' => __('الاسم'), 'email' => __('البريد الإلكتروني')]);
-        $party->update(['name' => trim($data['name']), 'email' => $data['email'] ?: null]);
+        if ($account = CustomerAccounts::current()) {
+            $account->update(['name' => trim($data['name']), 'email' => $data['email'] ? strtolower($data['email']) : null]);
+            $party->update(['name' => trim($data['name'])]);
+        } else {
+            $party->update(['name' => trim($data['name']), 'email' => $data['email'] ?: null]);
+        }
 
         return redirect(StoreDomain::route('store.orders', $store->slug).'#profile')->with('status', __('حُفظت بياناتك.'));
     }
@@ -87,7 +132,7 @@ class StoreAccountController extends Controller
     {
         $data = $request->validate(['lat' => ['required', 'numeric', 'between:16,33'], 'lng' => ['required', 'numeric', 'between:34,56']]);
 
-        return response()->json(['address' => \App\Support\SplAddress::lookup((float) $data['lat'], (float) $data['lng'], app()->getLocale())]);
+        return response()->json(['address' => SplAddress::lookup((float) $data['lat'], (float) $data['lng'], app()->getLocale())]);
     }
 
     /** إضافة عنوان إلى دفتر العميل (من «عناويني» أو من نافذة العنوان في الإتمام) */
@@ -110,7 +155,7 @@ class StoreAccountController extends Controller
     public function addressDestroy(string $slug, string $address): JsonResponse
     {
         $customer = $this->customer($slug);
-        app(PartyAddressService::class)->delete(StoreAddresses::find($customer, $address));
+        StoreAddresses::delete(StoreAddresses::find($customer, $address));
 
         return response()->json(['addresses' => $this->addresses($customer)]);
     }

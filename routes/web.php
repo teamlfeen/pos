@@ -282,6 +282,22 @@ Route::post('/m/{token}/order', [TableMenuController::class, 'branchOrder'])->wh
 Route::get('/m/{token}/status', [TableMenuController::class, 'branchStatus'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.status');
 Route::get('/m/{token}/logo.png', [TableMenuController::class, 'logo'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.logo');
 
+// حساب العميل الموحّد على المنصة (TAS-2926): «حسابي» (بياناته، وعناوينه، وطلباته في كل المتاجر، والمتاجر التي شاركها بياناته)،
+// ونقل الجلسة إلى النطاقات الخاصة للمتاجر وإليها برمز لمرة واحدة
+Route::middleware([StoreLocale::class])->prefix('my-account')->name('customer.')->controller(\App\Http\Controllers\CustomerAccountController::class)->group(function () {
+    Route::get('/', 'show')->name('account');
+    Route::post('/login/code', 'sendCode')->middleware('throttle:5,1,store-code')->name('login.code');
+    Route::post('/login/verify', 'verify')->middleware('throttle:10,1,store-verify')->name('login.verify');
+    Route::post('/login/name', 'register')->middleware('throttle:10,1,store-verify')->name('login.name');
+    Route::post('/logout', 'logout')->name('logout');
+    Route::post('/profile', 'profile')->middleware('throttle:10,1')->name('profile');
+    Route::delete('/stores/{link}', 'unlink')->whereNumber('link')->name('unlink');
+    Route::delete('/addresses/{address}', 'addressDestroy')->wherePublicId('address')->name('addresses.destroy');
+    Route::post('/addresses/{address}/default', 'addressDefault')->wherePublicId('address')->name('addresses.default');
+    Route::get('/sso', 'sso')->middleware('throttle:30,1,store-sso')->name('sso');
+    Route::get('/adopt', 'adopt')->middleware('throttle:30,1,store-sso')->name('adopt');
+});
+
 // المتجر الإلكتروني العام (بدون دخول)
 Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::class, \App\Http\Middleware\StoreGate::class])->group(function () {
     Route::get('/s/{slug}', [StorefrontController::class, 'show'])->where('slug', '[a-z0-9-]{3,40}')->name('store.show');
@@ -323,6 +339,10 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::post('/login/verify', [StoreAccountController::class, 'verify'])->middleware('throttle:10,1,store-verify')->name('login.verify');
         Route::post('/login/name', [StoreAccountController::class, 'register'])->middleware('throttle:10,1,store-verify')->name('login.name');
         Route::post('/logout', [StoreAccountController::class, 'logout'])->name('logout');
+        // الحساب الموحّد (TAS-2926): «متابعة باسم…» بموافقة المشاركة، و«ليس أنا»، والدخول القادم من نطاق المنصة
+        Route::post('/login/continue', [StoreAccountController::class, 'continue'])->middleware('throttle:10,1,store-verify')->name('login.continue');
+        Route::post('/login/switch', [StoreAccountController::class, 'switchAccount'])->name('login.switch');
+        Route::get('/sso', [StoreAccountController::class, 'sso'])->middleware('throttle:30,1,store-sso')->name('sso');
         Route::post('/profile', [StoreAccountController::class, 'profile'])->middleware('throttle:10,1')->name('profile');
         // دفتر عناوين العميل (TAS-2772)
         Route::get('/address-lookup', [StoreAccountController::class, 'addressLookup'])->middleware('throttle:30,1,store-addr-lookup')->name('address-lookup');

@@ -2,15 +2,18 @@
 
 namespace App\Services;
 
+use App\Models\CustomerAccount;
 use App\Models\OnlineStore;
 use App\Models\Party;
+use App\Support\Countries;
 use App\Support\Sms;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * حساب عميل المتجر الإلكتروني: الدخول برقم الجوال ورمز تحقق (4 أرقام، 5 دقائق، 5 محاولات)،
- * والعميل هو سجل العميل نفسه في المنشأة (parties)، والجلسة لكل منشأة على حدة.
+ * دخول عميل المتجر الإلكتروني برقم الجوال ورمز تحقق (4 أرقام، 5 دقائق، 5 محاولات).
+ * منذ TAS-2926 الدخول لحساب المنصة الموحّد (CustomerAccounts): يدخل العميل مرة واحدة فيعمل حسابه في كل المتاجر،
+ * والعميل في كل منشأة هو سجل العميل (parties) المرتبط بالحساب بموافقته. $store = null دخول من صفحة «حسابي».
  */
 class StoreCustomers
 {
@@ -22,12 +25,14 @@ class StoreCustomers
 
     public const MAX_PER_HOUR = 5;
 
+    private const VERIFIED = 'customer_verified';
+
     /** يرسل رمزًا جديدًا، ويرجع الرمز (للاختبار وبيئة التطوير فقط يُعرض للعميل) */
-    public static function sendCode(OnlineStore $store, string $rawPhone, ?string $ip = null): array
+    public static function sendCode(?OnlineStore $store, string $rawPhone, ?string $ip = null): array
     {
-        $phone = OnlineOrderService::phone($rawPhone) ?? throw ValidationException::withMessages(['phone' => \App\Support\Countries::invalidMessage()]);
-        $est = $store->establishment_id;
-        $recent = DB::table('store_login_codes')->where('establishment_id', $est)->where('phone', $phone)->where('created_at', '>=', now()->subHour());
+        $phone = OnlineOrderService::phone($rawPhone) ?? throw ValidationException::withMessages(['phone' => Countries::invalidMessage()]);
+        // الحد لكل جوال على المنصة كلها، لأن الحساب واحد
+        $recent = DB::table('store_login_codes')->where('phone', $phone)->where('created_at', '>=', now()->subHour());
         $last = (clone $recent)->max('created_at');
         if ($last && now()->diffInSeconds($last, true) < self::RESEND_SECONDS) {
             throw ValidationException::withMessages(['phone' => __('أُرسل رمز قبل قليل — انتظر دقيقة ثم أعد الإرسال.')]);
@@ -37,21 +42,24 @@ class StoreCustomers
         }
         $code = (string) random_int(1000, 9999);
         DB::table('store_login_codes')->insert([
-            'establishment_id' => $est, 'phone' => $phone, 'code_hash' => self::hash($code), 'ip' => $ip,
+            'establishment_id' => $store?->establishment_id, 'phone' => $phone, 'code_hash' => self::hash($code), 'ip' => $ip,
             'expires_at' => now()->addMinutes(self::TTL_MINUTES), 'created_at' => now(), 'updated_at' => now(),
         ]);
-        if (! Sms::send($phone, __('رمز الدخول إلى :store: :code', ['store' => $store->name, 'code' => $code]))) {
+        if (! Sms::send($phone, __('رمز الدخول إلى :store: :code', ['store' => $store?->name ?? __('حساب :brand', ['brand' => CustomerAccounts::brand()]), 'code' => $code]))) {
             throw ValidationException::withMessages(['phone' => __('تعذر إرسال الرمز — حاول بعد قليل.')]);
         }
 
         return ['phone' => $phone, 'code' => $code];
     }
 
-    /** يتحقق من الرمز ويرجع العميل الموجود بهذا الجوال (أو null لعميل جديد) */
-    public static function verify(OnlineStore $store, string $rawPhone, string $code): ?Party
+    /**
+     * يتحقق من الرمز ويُدخل صاحب الحساب، ويرجع حسابه (أو null لعميل جديد يكمل اسمه وبريده).
+     * عميل المتجر من قبل الحساب الموحّد يأخذ حسابًا باسمه وبريده في هذا المتجر دون أن يُسأل.
+     */
+    public static function verify(?OnlineStore $store, string $rawPhone, string $code): ?CustomerAccount
     {
-        $phone = OnlineOrderService::phone($rawPhone) ?? throw ValidationException::withMessages(['phone' => \App\Support\Countries::invalidMessage()]);
-        $row = DB::table('store_login_codes')->where('establishment_id', $store->establishment_id)->where('phone', $phone)
+        $phone = OnlineOrderService::phone($rawPhone) ?? throw ValidationException::withMessages(['phone' => Countries::invalidMessage()]);
+        $row = DB::table('store_login_codes')->where('phone', $phone)
             ->whereNull('used_at')->where('expires_at', '>', now())->orderByDesc('id')->first();
         if (! $row || $row->attempts >= self::MAX_ATTEMPTS) {
             throw ValidationException::withMessages(['code' => __('انتهت صلاحية الرمز — اطلب رمزًا جديدًا.')]);
@@ -62,45 +70,50 @@ class StoreCustomers
             throw ValidationException::withMessages(['code' => $left > 0 ? trans_choice('{1} الرمز غير صحيح — بقيت محاولة واحدة.|{2} الرمز غير صحيح — بقيت محاولتان.|[3,*] الرمز غير صحيح — بقيت :count محاولات.', $left) : __('انتهت المحاولات — اطلب رمزًا جديدًا.')]);
         }
         DB::table('store_login_codes')->where('id', $row->id)->update(['used_at' => now(), 'updated_at' => now()]);
-        session()->put(self::key($store->establishment_id, 'verified'), $phone);
-
-        return self::customerByPhone($store->establishment_id, $phone);
-    }
-
-    /** عميل جديد بعد التحقق من جواله: يُنشأ باسمه */
-    public static function register(OnlineStore $store, string $name, ?string $email = null): Party
-    {
-        $phone = session(self::key($store->establishment_id, 'verified')) ?? throw ValidationException::withMessages(['name' => __('انتهت الجلسة — أعد إدخال رقم الجوال.')]);
-        $email = $email ? strtolower(trim($email)) : null;
-        $existing = self::customerByPhone($store->establishment_id, $phone);
-        // العميل الموجود بالجوال يأخذ البريد إن لم يكن له بريد
-        if ($existing) {
-            $email && ! $existing->email && $existing->update(['email' => $email]);
-
-            return $existing;
+        $account = CustomerAccounts::byPhone($phone);
+        if (! $account && $store && ($legacy = self::customerByPhone($store->establishment_id, $phone))) {
+            $account = CustomerAccounts::create($phone, $legacy->name, $legacy->email);
         }
+        if (! $account) {
+            session()->put(self::VERIFIED, $phone);
 
-        return Party::create([
-            'establishment_id' => $store->establishment_id, 'kind' => 'individual', 'is_customer' => true,
-            'name' => trim($name), 'phone' => $phone, 'email' => $email, 'notes' => 'من المتجر الإلكتروني',
-        ]);
+            return null;
+        }
+        self::enter($store, $account);
+
+        return $account;
     }
 
-    public static function login(int $establishmentId, Party $party): void
+    /** عميل جديد بعد التحقق من جواله: حساب المنصة باسمه وبريده */
+    public static function register(?OnlineStore $store, string $name, ?string $email = null): CustomerAccount
     {
-        session()->forget(self::key($establishmentId, 'verified'));
-        session()->put(self::key($establishmentId, 'id'), $party->id);
-        session()->regenerate();
+        $phone = session(self::VERIFIED) ?? throw ValidationException::withMessages(['name' => __('انتهت الجلسة — أعد إدخال رقم الجوال.')]);
+        $account = CustomerAccounts::create($phone, $name, $email);
+        session()->forget(self::VERIFIED);
+        self::enter($store, $account);
+
+        return $account;
+    }
+
+    /** دخول الحساب، وفي متجر: موافقته على مشاركة اسمه وجواله معه (نافذة الدخول تعرض ذلك قبل التأكيد) */
+    public static function enter(?OnlineStore $store, CustomerAccount $account): ?Party
+    {
+        CustomerAccounts::login($account);
+
+        return $store ? CustomerAccounts::link($account, $store->establishment_id) : null;
     }
 
     public static function logout(int $establishmentId): void
     {
-        session()->forget([self::key($establishmentId, 'id'), self::key($establishmentId, 'verified')]);
-        session()->regenerateToken();
+        CustomerAccounts::logout();
     }
 
+    /** عميل المنشأة في هذه الجلسة: سجل الحساب الموحّد فيها، أو جلسة متجر قديمة (قبل الحساب الموحّد) */
     public static function current(int $establishmentId): ?Party
     {
+        if ($account = CustomerAccounts::current()) {
+            return CustomerAccounts::partyFor($account, $establishmentId);
+        }
         $id = session(self::key($establishmentId, 'id'));
 
         return $id ? Party::where('establishment_id', $establishmentId)->where('is_customer', true)->find($id) : null;
