@@ -357,8 +357,8 @@
                 pv.querySelector('[data-pv="page"]').innerHTML = `
                     <div class="mx-auto w-full max-w-[340px] space-y-3 rounded-2xl bg-slate-100 p-4 dark:bg-slate-950">
                         <div class="text-center text-sm font-semibold">${esc(store)}</div>
-                        <div class="relative flex aspect-[1.586] flex-col overflow-hidden rounded-2xl p-5 shadow-xl" style="background:${pageBg};color:${c.fg};font-family:${fonts[el('font').value]}">
-                            ${strip !== 'none' && bgStyle !== 'image' ? `<div class="pointer-events-none absolute inset-0 opacity-40" style="background:${stripBg}"></div>` : ''}
+                        <div class="relative flex aspect-[1.586] flex-col rounded-2xl p-5 shadow-xl" style="background:${pageBg};color:${c.fg};font-family:${fonts[el('font').value]}">
+                            ${strip !== 'none' && bgStyle !== 'image' ? `<div class="pointer-events-none absolute inset-0 rounded-2xl opacity-40" style="background:${stripBg}"></div>` : ''}
                             <div class="relative flex gap-2 ${place === 'center' ? 'flex-col items-center text-center' : 'items-start justify-between'} ${place === 'start' ? 'flex-row-reverse' : ''}">${pHead}</div>
                             ${e.header.length ? `<div class="relative mt-2 flex flex-wrap gap-1.5 text-xs ${place === 'center' ? 'justify-center' : ''}">${e.header.map(x => `<span class="rounded-full border border-current px-2 py-0.5"><span style="color:${c.label}">${esc(x.label)}</span> <b>${esc(shown(x))}</b></span>`).join('')}</div>` : ''}
                             <div class="relative mt-auto">${primary ? `<div class="text-xs" style="color:${c.label}">${esc(stripText || primary.label)}</div><div class="text-4xl font-bold tabular-nums"><bdi>${esc(shown(primary))}</bdi></div>` : stripText ? `<div class="text-2xl font-bold" dir="auto">${esc(stripText)}</div>` : ''}</div>

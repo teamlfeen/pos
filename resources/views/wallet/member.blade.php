@@ -35,9 +35,9 @@
 <body class="min-h-screen bg-slate-100 p-4 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <div class="mx-auto max-w-sm space-y-4 py-6">
         <div class="text-center text-sm font-semibold">{{ $est->name }}</div>
-        <div class="relative flex aspect-[1.586] flex-col overflow-hidden rounded-2xl p-5 shadow-xl ring-1 ring-black/10" style="background: {{ $bg }}; color: {{ $col['fg'] }}; font-family: {!! $font !!}">
+        <div class="relative flex aspect-[1.586] flex-col rounded-2xl p-5 shadow-xl ring-1 ring-black/10" style="background: {{ $bg }}; color: {{ $col['fg'] }}; font-family: {!! $font !!}">
             @if ($d['strip'] !== 'none' && $d['bg_style'] !== 'image')
-                <img src="{{ route('wallet.strip', [$pass->serial, 'v' => $v]) }}" alt="" class="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-40">
+                <img src="{{ route('wallet.strip', [$pass->serial, 'v' => $v]) }}" alt="" class="pointer-events-none absolute inset-0 h-full w-full rounded-2xl object-cover opacity-40">
             @endif
             {{-- الرأس: الشعار في مكانه، والعنوان واسم العلامة، وحقول الرأس --}}
             <div @class(['relative flex gap-2', 'flex-col items-center text-center' => $d['logo_place'] === 'center', 'items-start justify-between' => $d['logo_place'] !== 'center', 'flex-row-reverse' => $d['logo_place'] === 'start'])>
