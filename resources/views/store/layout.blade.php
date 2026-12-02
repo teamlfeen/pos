@@ -39,8 +39,11 @@
     @vite(['resources/css/app.css'])
     <script>window.I18N = {{ Js::from(\App\Support\JsLang::current()) }}; window.__ ??= (s) => (window.I18N && window.I18N[s]) || s; window.LANG = @json($lang); window.CUR = @json($cur);</script>
     @include('partials.surface-theme', ['surface' => 'store'])
+    {{-- خلفية المتجر والخط والأحجام وألوان الرأس والبطاقات من «تصميم المتجر» (TAS-2923)، بعد مظهر المنشأة ليغلبه --}}
+    @php $lookCss = \App\Services\StoreLook::css($store->designed()); @endphp
+    @if ($lookCss !== '')<style id="store-look">{!! $lookCss !!}</style>@endif
 </head>
-<body class="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
+<body class="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-store-body>
     @if ($storeState !== 'open')
         <div class="sticky top-0 z-40 flex h-8 items-center justify-center gap-2 overflow-hidden bg-slate-900 px-3 text-center text-xs font-medium text-white sm:text-sm dark:bg-white dark:text-slate-900" data-store-state="{{ $storeState }}" @if ($storePreview) data-store-preview @endif>
             <span class="truncate">@if ($storePreview){{ $storeState === 'maintenance' ? __('معاينة: المتجر في الصيانة، والعملاء يرون صفحة الصيانة') : __('معاينة: المتجر مغلق للعملاء') }}@else{{ __('المتجر مغلق حاليًا، ونستقبل الطلبات قريبًا') }}@endif</span>

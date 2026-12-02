@@ -1,8 +1,5 @@
 @extends('store.layout')
 @php
-    $f = fn ($v) => number_format((float) $v, 2);
-    $minFee = $zones->min(fn ($z) => (float) $z->fee);
-    $deliveryFrom = $zones->isEmpty() ? '' : ($minFee > 0 ? ($zones->max(fn ($z) => (float) $z->fee) > $minFee ? __('من :amount', ['amount' => $f($minFee).' '.$cur]) : $f($minFee).' '.$cur) : __('مجاني لبعض المناطق'));
     $sections = collect($design['sections'])->where('on', true);
     // أشرطة الإعلان والبنرات الظاهرة الآن فقط (TAS-2802: لكل منها مدة بتوقيت الرياض)
     $bars = $sections->contains('key', 'announcement') ? $store->liveAnnouncements($design) : [];
@@ -51,6 +48,14 @@
         @switch($s['key'])
             @case('banners')
                 <section data-section="banners">
+                    @php
+                        // الواجهة الرئيسية (TAS-2923): حين لا توجد بنرات، أو دائمًا فوقها، أو مخفية
+                        $intro = $design['intro'];
+                        $introFirst = $intro['show'] === 'always' || ($intro['show'] === 'auto' && ! count($banners));
+                        $device = \App\Models\OnlineStore::viewDevice();
+                        $perks = \App\Services\StoreLook::perkTexts($store, $design['perks'], $zones, $cur);
+                    @endphp
+                    @if ($introFirst)@include('store.intro')@endif
                     @if (count($banners))
                         @php
                             // مقاس البنر وشكله (TAS-2802): الارتفاع لكل شاشة بمتغيرين، و«تلقائي» = النسبة القديمة
@@ -66,12 +71,12 @@
                             $heroVars = collect(['mobile' => '--hero-m', 'desktop' => '--hero-d'])->filter(fn ($v, $k) => $hero[$k] !== 'auto')->map(fn ($v, $k) => $v.':'.$heroH($k))->implode(';')
                                 .($hero['fit'] === 'contain' && $hero['bg'] ? ';--hero-bg:'.$hero['bg'] : '');
                         @endphp
-                        <div @class(['store-hero relative overflow-hidden', ['none' => 'rounded-none', 'sm' => 'rounded-lg', 'md' => 'rounded-2xl', 'lg' => 'rounded-3xl'][$hero['radius']], '-mx-4 lg:-mx-8 2xl:-mx-12' => $hero['width'] === 'full']) id="hero" style="{{ $heroVars }}"
-                            data-hero-mobile="{{ $hero['mobile'] }}" data-hero-desktop="{{ $hero['desktop'] }}" data-hero-fit="{{ $hero['fit'] }}" data-hero-width="{{ $hero['width'] }}">
-                            <div class="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]" id="heroTrack">
+                        <div @class(['store-hero relative overflow-hidden', 'mt-3' => $introFirst, ['none' => 'rounded-none', 'sm' => 'rounded-lg', 'md' => 'rounded-2xl', 'lg' => 'rounded-3xl'][$hero['radius']], '-mx-4 lg:-mx-8 2xl:-mx-12' => $hero['width'] === 'full']) id="hero" style="{{ $heroVars }}"
+                            data-hero-mobile="{{ $hero['mobile'] }}" data-hero-desktop="{{ $hero['desktop'] }}" data-hero-fit="{{ $hero['fit'] }}" data-hero-width="{{ $hero['width'] }}" data-hero-cols="{{ $hero['cols'] }}">
+                            <div @class(['flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]', 'gap-3' => $hero['cols'] > 1]) id="heroTrack" @if ($hero['cols'] > 1) style="--bcols:{{ $hero['cols'] }}" @endif>
                                 @foreach ($banners as $i => $b)
                                     @php $tag = filled($b['link'] ?? null) ? 'a' : 'div'; @endphp
-                                    <{{ $tag }} @if ($tag === 'a') href="{{ $b['link'] }}" @endif class="relative block w-full shrink-0 snap-center">
+                                    <{{ $tag }} @if ($tag === 'a') href="{{ $b['link'] }}" @endif @class(['relative block w-full shrink-0', 'snap-center' => $hero['cols'] === 1, 'snap-start w-[calc((100%-(var(--bcols)-1)*0.75rem)/var(--bcols))] overflow-hidden rounded-[inherit]' => $hero['cols'] > 1, 'max-sm:!w-full' => $hero['cols'] > 1 && $device !== 'mobile'])>
                                         <img src="{{ $store->bannerUrl($b['image']) }}" alt="{{ $b['title'] ?? $store->title() }}" @class(['store-hero__img block w-full', ...$heroImg]) @if ($hero['fit'] === 'contain' && $hero['bg']) style="background:var(--hero-bg)" @endif @if ($i) loading="lazy" @endif>
                                         @if (filled($b['title'] ?? null) || filled($b['subtitle'] ?? null))
                                             <span class="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/60 via-black/10 to-transparent p-5 text-white sm:p-10">
@@ -86,21 +91,20 @@
                                 <div class="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">@foreach ($banners as $i => $b)<button type="button" class="h-2 w-2 rounded-full bg-white/60 aria-[current=true]:w-5 aria-[current=true]:bg-white" data-dot="{{ $i }}" aria-label="{{ __('البنر :n', ['n' => $i + 1]) }}"></button>@endforeach</div>
                             @endif
                         </div>
-                    @else
-                        <div class="rounded-3xl bg-slate-900 p-6 text-white sm:p-10 dark:bg-white dark:text-slate-900">
-                            <div class="text-2xl font-bold sm:text-4xl">{{ $store->tagline ?: __('اطلب الآن واستلم بسهولة') }}</div>
-                            @if ($store->notice)<div class="mt-2 text-sm opacity-80 sm:text-base">{{ $store->notice }}</div>@endif
-                            <a href="{{ $r('products') }}" class="mt-5 inline-flex rounded-full bg-white px-5 py-2.5 text-sm font-bold text-slate-900 dark:bg-slate-900 dark:text-white">{{ __('تسوّق الآن') }}</a>
+                    @endif
+                    @if ($perks)
+                        {{-- عبارات الخدمات (TAS-2923): عبارات التاجر ثم التلقائية التي لم يخفها --}}
+                        @php $pk = $design['perks']; @endphp
+                        <div @class(['mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300', 'justify-center' => $pk['align'] === 'center', 'justify-end' => $pk['align'] === 'end']) data-perks="{{ $pk['style'] }}">
+                            @foreach ($perks as $n => $text)
+                                @if ($pk['style'] === 'plain')
+                                    @if ($n)<span class="h-3 w-px bg-current opacity-30" aria-hidden="true"></span>@endif<span data-perk>{{ $text }}</span>
+                                @else
+                                    <span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900" data-perk>{{ $text }}</span>
+                                @endif
+                            @endforeach
                         </div>
                     @endif
-                    <div class="mt-3 flex flex-wrap gap-2 text-xs text-slate-600 dark:text-slate-300" data-perks>
-                        @if ($store->pickup)<span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">{{ __('استلام من الفرع') }}</span>@endif
-                        @if ($store->delivery && $zones->isNotEmpty())<span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">{{ app()->isLocale('en') ? 'Delivery to '.$zones->count().' '.($zones->count() === 1 ? 'area' : 'areas') : 'توصيل لـ '.$zones->count().' '.($zones->count() > 2 ? 'مناطق' : 'منطقة') }} · {{ $deliveryFrom }}</span>
-                        @elseif ($store->delivery)<span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">{{ (float) $store->delivery_fee ? __('توصيل :amount', ['amount' => $f($store->delivery_fee).' '.$cur]) : __('توصيل مجاني') }}@if ($store->free_delivery_over !== null && (float) $store->delivery_fee) · {{ __('مجاني فوق :amount', ['amount' => $f($store->free_delivery_over)]) }}@endif</span>@endif
-                        <span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">{{ __('التجهيز خلال :minutes دقيقة تقريبًا', ['minutes' => $store->prep_minutes]) }}</span>
-                        <span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">{{ __('الدفع عند الاستلام') }}</span>
-                        @if ((float) $store->min_order)<span class="rounded-full border border-slate-300 bg-white px-3 py-1.5 dark:border-slate-700 dark:bg-slate-900">{{ __('أقل طلب :amount', ['amount' => $f($store->min_order).' '.$cur]) }}</span>@endif
-                    </div>
                 </section>
                 @break
 
@@ -142,7 +146,7 @@
                 @if ($rowCats->count() > 1)
                 <section class="store-cats-section" data-section="categories" data-catrow data-layout="{{ $layout }}" data-tone="{{ $row['tone'] }}">
                     <div class="mb-4 flex items-center justify-between gap-3">
-                        <h2 class="text-xl font-bold">{{ $s['title'] }}</h2>
+                        <h2 class="store-h text-xl font-bold">{{ $s['title'] }}</h2>
                         @if ($row['arrows'] && $layout === 'row')
                             <div class="flex items-center gap-2" data-cr-nav hidden>
                                 <span class="text-xs text-slate-500 tabular-nums" data-cr-count data-tpl="{{ __(':from–:to من :total') }}" aria-live="polite"></span>
@@ -203,7 +207,7 @@
                 @php $list = ['featured' => $featured, 'best' => $best, 'new' => $newest][$s['key']]; @endphp
                 @if ($list->isNotEmpty())
                 <section data-section="{{ $s['key'] }}">
-                    <div class="mb-4 flex items-end justify-between gap-3"><h2 class="text-xl font-bold">{{ $s['title'] }}</h2><a href="{{ $r('products', $s['key'] === 'new' ? ['sort' => 'new'] : []) }}" class="text-sm font-medium text-slate-500 hover:underline">{{ __('عرض الكل') }}</a></div>
+                    <div class="mb-4 flex items-end justify-between gap-3"><h2 class="store-h text-xl font-bold">{{ $s['title'] }}</h2><a href="{{ $r('products', $s['key'] === 'new' ? ['sort' => 'new'] : []) }}" class="text-sm font-medium text-slate-500 hover:underline">{{ __('عرض الكل') }}</a></div>
                     <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:thin] sm:mx-0 sm:px-0">
                         @foreach ($list as $t)<div class="w-44 shrink-0 snap-start sm:w-56 lg:w-[calc((100%-3.75rem)/6)] 2xl:w-[calc((100%-5.25rem)/8)]">@include('store.card', ['t' => $t])</div>@endforeach
                     </div>
@@ -213,7 +217,7 @@
 
             @case('all')
                 <section data-section="all">
-                    <div class="mb-4 flex items-end justify-between gap-3"><h2 class="text-xl font-bold">{{ $s['title'] }}</h2><a href="{{ $r('products') }}" class="text-sm font-medium text-slate-500 hover:underline">{{ __('عرض الكل (:count)', ['count' => $tiles->count()]) }}</a></div>
+                    <div class="mb-4 flex items-end justify-between gap-3"><h2 class="store-h text-xl font-bold">{{ $s['title'] }}</h2><a href="{{ $r('products') }}" class="text-sm font-medium text-slate-500 hover:underline">{{ __('عرض الكل (:count)', ['count' => $tiles->count()]) }}</a></div>
                     @if ($tiles->isEmpty())
                         <div class="card text-center text-slate-500">{{ __('لا توجد منتجات بعد.') }}</div>
                     @else
@@ -234,12 +238,16 @@
     (() => {
         const track = document.getElementById('heroTrack'), dots = [...document.querySelectorAll('[data-dot]')];
         if (!track || dots.length < 2) return;
+        // بأكثر من عمود (TAS-2923) تتبدّل صفحة بنرات كاملة، والنقاط بعدد الصفحات
+        const per = () => Math.max(1, Math.round(track.clientWidth / (track.firstElementChild.offsetWidth || track.clientWidth)));
+        const pages = () => Math.ceil(dots.length / per());
         const at = () => Math.round(Math.abs(track.scrollLeft) / track.clientWidth);
-        const mark = () => dots.forEach((d, i) => d.setAttribute('aria-current', i === at() ? 'true' : 'false'));
+        const mark = () => dots.forEach((d, i) => { d.setAttribute('aria-current', i === at() ? 'true' : 'false'); d.hidden = i >= pages(); d.parentElement.hidden = pages() < 2; });
         const go = i => track.scrollTo({left: (document.dir === 'rtl' ? -1 : 1) * i * track.clientWidth, behavior: 'smooth'});
         dots.forEach((d, i) => d.addEventListener('click', () => go(i)));
         track.addEventListener('scroll', mark, {passive: true}); mark();
-        setInterval(() => { if (!document.hidden) go((at() + 1) % dots.length); }, 5000);
+        addEventListener('resize', mark);
+        setInterval(() => { if (!document.hidden && pages() > 1) go((at() + 1) % pages()); }, 5000);
     })();
     // «ملء الشاشة»: الارتفاع = ما بقي من الشاشة تحت أشرطة الإعلان والرأس، وفوق شريط التنقل في الجوال
     (() => {

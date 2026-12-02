@@ -254,4 +254,39 @@ class McpStoreManagementToolsTest extends TestCase
         $tools = collect($this->withHeader('Authorization', 'Bearer '.$token)->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])->json('result.tools'))->keyBy('name');
         $this->assertSame(['file'], $tools['upload_category_image']['_meta']['openai/fileParams']);
     }
+
+    /** TAS-2923: الواجهة الرئيسية وعبارات الخدمات والرأس والخلفية والخطوط من المساعد: دمج على الحالي، والصورة بأداة الرفع فقط */
+    public function test_store_look_through_update_store_design_and_hero_upload(): void
+    {
+        $token = $this->connect(self::ALL);
+        $store = $this->storeWith($token);
+
+        $r = $this->ok($token, 'upload_store_media', ['kind' => 'hero', 'store' => $store->public_id, 'content_base64' => $this->png(), 'filename' => 'hero.png']);
+        $image = $store->fresh()->designed('desktop')['intro']['image'];
+        $this->assertStringStartsWith('store-banners/', $image);
+        $this->get($r['image_url'])->assertOk();
+
+        $this->ok($token, 'update_store_design', ['store' => $store->public_id, 'device' => 'desktop', 'design' => [
+            'intro' => ['title' => 'هاء | HAA — مساحتك للتميز التعليمي', 'text' => 'إنجازك يبدأ من هاء', 'cta' => 'اكتشف المنتجات', 'align' => 'center', 'overlay' => 50, 'image' => 'logos/other.png'],
+            'perks' => ['auto' => ['prep' => false, 'pay' => false], 'items' => [['text' => 'منتجات رقمية'], ['text' => 'تصاميم مخصصة'], ['text' => 'دعم ومساعدة']]],
+            'header' => ['bg' => '#1E3A8A', 'logo' => 'lg'],
+            'hero' => ['cols' => 2],
+        ]]);
+        $d = $store->fresh()->designed('desktop');
+        $this->assertSame([$image, 'center', 50, 'center'], [$d['intro']['image'], $d['intro']['align'], $d['intro']['overlay'], $d['intro']['valign']]);
+        $this->assertSame(['pickup' => true, 'delivery' => true, 'prep' => false, 'pay' => false, 'min' => true], $d['perks']['auto']);
+        $this->assertSame(['#1e3a8a', 'lg', 2, 'cover'], [$d['header']['bg'], $d['header']['logo'], $d['hero']['cols'], $d['hero']['fit']]);
+
+        // الدمج: تغيير مفتاح واحد يبقي الباقي، والخلفية والخط مشتركة للجهازين
+        $this->ok($token, 'update_store_design', ['store' => $store->public_id, 'device' => 'desktop', 'design' => ['intro' => ['valign' => 'bottom'], 'style' => ['font' => 'naskh', 'bg' => '#f5f5f4']]]);
+        $d = $store->fresh()->designed('desktop');
+        $this->assertSame(['هاء | HAA — مساحتك للتميز التعليمي', 'bottom', $image], [$d['intro']['title'], $d['intro']['valign'], $d['intro']['image']]);
+        $this->assertSame('naskh', $store->fresh()->designed('mobile')['style']['font']);
+        $this->get($store->url().'?device=desktop')->assertOk()->assertSee('مساحتك للتميز التعليمي')->assertSee('منتجات رقمية')->assertSee('Noto Naskh Arabic', false);
+
+        $this->assertTrue($this->tool($token, 'update_store_design', ['store' => $store->public_id, 'design' => ['intro' => ['link' => 'javascript:alert(1)']]])['error']);
+        $this->ok($token, 'update_store_design', ['store' => $store->public_id, 'device' => 'desktop', 'design' => ['intro' => ['image' => null]]]);
+        $this->assertNull($store->fresh()->designed('desktop')['intro']['image']);
+        $this->assertArrayHasKey('intro', $this->ok($token, 'get_store_design', ['store' => $store->public_id])['design']);
+    }
 }

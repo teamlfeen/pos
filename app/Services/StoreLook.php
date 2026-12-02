@@ -1,0 +1,267 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\OnlineStore;
+use App\Support\CustomTheme;
+
+/**
+ * تحكم التاجر الكامل بشكل المتجر (TAS-2923):
+ * - intro: الواجهة الرئيسية (Hero) بصورة وعنوان ووصف وزر، وموضع النص والتعتيم والألوان والارتفاع. لكل جهاز.
+ * - perks: عبارات الخدمات تحت الواجهة (الاستلام والتوصيل والتجهيز والدفع وأقل طلب) تُخفى أو تُضاف إليها عبارات خاصة. لكل جهاز.
+ * - header: خلفية الرأس ولون نصه (فاتح وداكن) وحجم الشعار وإظهار الاسم. لكل جهاز.
+ * - style: خلفية المتجر (فاتح وداكن) والخط وحجم النص وحجم العناوين. مشترك.
+ * وألوان بطاقة المنتج وحشوتها وملء صورتها في listing.card، وأعمدة البنرات في hero.cols.
+ * كل الألوان تُحقن CSS من css() بقيم مطبّعة فقط (#rrggbb)، فلا يصل نص حر إلى الأنماط.
+ */
+class StoreLook
+{
+    public const INTRO_SHOW = ['auto' => 'حين لا توجد بنرات', 'always' => 'دائمًا فوق البنرات', 'off' => 'مخفية'];
+
+    public const INTRO_ALIGN = ['start' => 'في البداية', 'center' => 'في الوسط', 'end' => 'في النهاية'];
+
+    public const INTRO_VALIGN = ['top' => 'أعلى', 'center' => 'الوسط', 'bottom' => 'أسفل'];
+
+    public const INTRO_HEIGHTS = ['auto' => 'بحسب المحتوى', 'sm' => 'منخفضة', 'md' => 'متوسطة', 'lg' => 'عالية'];
+
+    /** ارتفاع الواجهة بالبكسل [الجوال، سطح المكتب] */
+    public const INTRO_PX = ['sm' => [240, 320], 'md' => [320, 440], 'lg' => [420, 560]];
+
+    public const INTRO_TITLE_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير'];
+
+    public const INTRO_OVERLAYS = [0, 10, 20, 30, 40, 50, 60, 70, 80];
+
+    /** عبارات الخدمات التلقائية بالترتيب الذي تظهر به */
+    public const PERKS = ['pickup' => 'استلام من الفرع', 'delivery' => 'التوصيل ورسومه', 'prep' => 'مدة التجهيز', 'pay' => 'الدفع عند الاستلام', 'min' => 'أقل طلب'];
+
+    public const MAX_PERKS = 8;
+
+    public const PERK_STYLES = ['pill' => 'شارات بإطار', 'plain' => 'نص بفواصل'];
+
+    public const LOGO_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير', 'xl' => 'كبير جدًا'];
+
+    /** ارتفاع الشعار وأقصى عرضه بالبكسل، وارتفاع الرأس */
+    public const LOGO_PX = ['sm' => [32, 96, 64], 'md' => [40, 112, 64], 'lg' => [48, 144, 72], 'xl' => [60, 180, 84]];
+
+    public const TEXT_SCALES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير', 'xl' => 'كبير جدًا'];
+
+    /** حجم الخط الأساسي بالبكسل (كل أحجام الواجهة تتبعه) */
+    public const TEXT_PX = ['sm' => 15, 'md' => 16, 'lg' => 17, 'xl' => 18];
+
+    public const HEADING_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير', 'xl' => 'كبير جدًا'];
+
+    /** حجم عناوين أقسام الرئيسية والصفحات بالـ rem */
+    public const HEADING_REM = ['sm' => 1.125, 'md' => 1.25, 'lg' => 1.5, 'xl' => 1.875];
+
+    public const CARD_PADS = ['sm' => 'ضيقة', 'md' => 'متوسطة', 'lg' => 'واسعة'];
+
+    public const CARD_PAD_REM = ['sm' => .5, 'md' => .75, 'lg' => 1];
+
+    public const CARD_FITS = ['contain' => 'الصورة كاملة بهامش', 'cover' => 'تملأ الإطار'];
+
+    public const BANNER_COLS = [1, 2, 3];
+
+    public static function color($v): ?string
+    {
+        return is_string($v) && preg_match('/^#[0-9a-f]{6}$/i', $v) ? strtolower($v) : null;
+    }
+
+    private static function text(array $a, string $k, int $max): ?string
+    {
+        $v = trim((string) ($a[$k] ?? ''));
+
+        return $v !== '' ? mb_substr($v, 0, $max) : null;
+    }
+
+    private static function pick(array $a, string $k, array $list, string $def): string
+    {
+        return isset($list[$a[$k] ?? '']) ? $a[$k] : $def;
+    }
+
+    /** الرابط: داخلي أو http(s) فقط */
+    public static function link($v): ?string
+    {
+        $v = trim((string) $v);
+
+        return $v !== '' && preg_match('#^(https?://|/(?!/)|\#)#i', $v) ? mb_substr($v, 0, 300) : null;
+    }
+
+    public static function intro(array $i): array
+    {
+        $overlay = (int) ($i['overlay'] ?? 40);
+
+        return [
+            'show' => self::pick($i, 'show', self::INTRO_SHOW, 'auto'),
+            'image' => is_string($i['image'] ?? null) && $i['image'] !== '' ? $i['image'] : null,
+            'title' => self::text($i, 'title', 80), 'title_en' => self::text($i, 'title_en', 80),
+            'text' => self::text($i, 'text', 200), 'text_en' => self::text($i, 'text_en', 200),
+            'cta_on' => (bool) ($i['cta_on'] ?? true),
+            'cta' => self::text($i, 'cta', 30), 'cta_en' => self::text($i, 'cta_en', 30),
+            'link' => self::link($i['link'] ?? null), // بلا رابط = صفحة المنتجات
+            'align' => self::pick($i, 'align', self::INTRO_ALIGN, 'start'),
+            'valign' => self::pick($i, 'valign', self::INTRO_VALIGN, 'center'),
+            'height' => self::pick($i, 'height', self::INTRO_HEIGHTS, 'auto'),
+            'title_size' => self::pick($i, 'title_size', self::INTRO_TITLE_SIZES, 'md'),
+            'overlay' => in_array($overlay, self::INTRO_OVERLAYS, true) ? $overlay : 40,
+            'bg' => self::color($i['bg'] ?? null), 'fg' => self::color($i['fg'] ?? null), // بلا لون = داكن في الفاتح وفاتح في الداكن
+        ];
+    }
+
+    public static function perks(array $p): array
+    {
+        $auto = (array) ($p['auto'] ?? []);
+        $items = [];
+        foreach (array_slice((array) ($p['items'] ?? []), 0, self::MAX_PERKS) as $it) {
+            $it = is_array($it) ? $it : ['text' => $it];
+            if ($t = self::text($it, 'text', 60)) {
+                $items[] = ['text' => $t, 'text_en' => self::text($it, 'text_en', 60)];
+            }
+        }
+
+        return [
+            'on' => (bool) ($p['on'] ?? true),
+            'auto' => collect(self::PERKS)->map(fn ($_, $k) => (bool) ($auto[$k] ?? true))->all(),
+            'items' => $items, // عبارات التاجر تظهر قبل التلقائية
+            'style' => self::pick($p, 'style', self::PERK_STYLES, 'pill'),
+            'align' => self::pick($p, 'align', self::INTRO_ALIGN, 'start'),
+        ];
+    }
+
+    public static function header(array $h): array
+    {
+        return [
+            'bg' => self::color($h['bg'] ?? null), 'fg' => self::color($h['fg'] ?? null),
+            'bg_dark' => self::color($h['bg_dark'] ?? null), 'fg_dark' => self::color($h['fg_dark'] ?? null),
+            'logo' => self::pick($h, 'logo', self::LOGO_SIZES, 'md'),
+            'name' => (bool) ($h['name'] ?? true), // اسم المتجر بجوار الشعار على الشاشات الواسعة
+        ];
+    }
+
+    public static function style(array $s): array
+    {
+        return [
+            'bg' => self::color($s['bg'] ?? null), 'bg_dark' => self::color($s['bg_dark'] ?? null), // بلا لون = خلفية «الألوان والخط»
+            'font' => isset(CustomTheme::FONTS[$s['font'] ?? '']) ? $s['font'] : null, // null = خط «الألوان والخط»
+            'scale' => self::pick($s, 'scale', self::TEXT_SCALES, 'md'),
+            'heading' => self::pick($s, 'heading', self::HEADING_SIZES, 'md'),
+        ];
+    }
+
+    /** ألوان البطاقة وأبعادها فوق cardDesign */
+    public static function card(array $c): array
+    {
+        return [
+            'bg' => self::color($c['bg'] ?? null), 'bg_dark' => self::color($c['bg_dark'] ?? null),
+            'fg' => self::color($c['fg'] ?? null), 'border' => self::color($c['border'] ?? null),
+            'pad' => self::pick($c, 'pad', self::CARD_PADS, 'md'),
+            'fit' => self::pick($c, 'fit', self::CARD_FITS, 'contain'),
+        ];
+    }
+
+    /** عبارات الخدمات الظاهرة الآن بلغة الزائر */
+    public static function perkTexts(OnlineStore $store, array $perks, $zones, string $cur): array
+    {
+        if (! $perks['on']) {
+            return [];
+        }
+        $en = app()->isLocale('en');
+        $f = fn ($v) => number_format((float) $v, 2);
+        $out = array_map(fn ($i) => $en && $i['text_en'] ? $i['text_en'] : $i['text'], $perks['items']);
+        $a = $perks['auto'];
+        if ($a['pickup'] && $store->pickup) {
+            $out[] = __('استلام من الفرع');
+        }
+        if ($a['delivery'] && $store->delivery) {
+            if ($zones->isNotEmpty()) {
+                $min = $zones->min(fn ($z) => (float) $z->fee);
+                $from = $min > 0 ? ($zones->max(fn ($z) => (float) $z->fee) > $min ? __('من :amount', ['amount' => $f($min).' '.$cur]) : $f($min).' '.$cur) : __('مجاني لبعض المناطق');
+                $n = $zones->count();
+                $out[] = ($en ? 'Delivery to '.$n.' '.($n === 1 ? 'area' : 'areas') : 'توصيل لـ '.$n.' '.($n > 2 ? 'مناطق' : 'منطقة')).' · '.$from;
+            } else {
+                $out[] = ((float) $store->delivery_fee ? __('توصيل :amount', ['amount' => $f($store->delivery_fee).' '.$cur]) : __('توصيل مجاني'))
+                    .($store->free_delivery_over !== null && (float) $store->delivery_fee ? ' · '.__('مجاني فوق :amount', ['amount' => $f($store->free_delivery_over)]) : '');
+            }
+        }
+        if ($a['prep']) {
+            $out[] = __('التجهيز خلال :minutes دقيقة تقريبًا', ['minutes' => $store->prep_minutes]);
+        }
+        if ($a['pay']) {
+            $out[] = __('الدفع عند الاستلام');
+        }
+        if ($a['min'] && (float) $store->min_order) {
+            $out[] = __('أقل طلب :amount', ['amount' => $f($store->min_order).' '.$cur]);
+        }
+
+        return $out;
+    }
+
+    /** نص الواجهة بلغة الزائر مع القيم الافتراضية */
+    public static function introText(OnlineStore $store, array $i): array
+    {
+        $loc = fn ($k) => OnlineStore::localText($i, $k);
+
+        return [
+            'title' => $loc('title') ?? ($store->tagline ?: __('اطلب الآن واستلم بسهولة')),
+            'text' => $loc('text') ?? $store->notice,
+            'cta' => $i['cta_on'] ? ($loc('cta') ?? __('تسوّق الآن')) : null,
+        ];
+    }
+
+    /** أنماط المتجر من الإعدادات: الخلفية والخط والأحجام والرأس والبطاقات */
+    public static function css(array $design): string
+    {
+        $s = $design['style'];
+        $h = $design['header'];
+        $c = $design['listing']['card'];
+        $out = [];
+        if ($s['scale'] !== 'md') {
+            $out[] = 'html{font-size:'.self::TEXT_PX[$s['scale']].'px}';
+        }
+        if ($s['font']) {
+            $out[] = ":root{--font-sans:'SaudiRiyal', ".CustomTheme::FONTS[$s['font']][1].'}';
+        }
+        if ($s['heading'] !== 'md') {
+            $out[] = '.store-h{font-size:'.self::HEADING_REM[$s['heading']].'rem!important;line-height:1.3!important}';
+        }
+        if ($s['bg']) {
+            $out[] = 'html:not(.dark) body[data-store-body]{background-color:'.$s['bg'].'!important}';
+        }
+        if ($s['bg_dark']) {
+            $out[] = '.dark body[data-store-body]{background-color:'.$s['bg_dark'].'!important}';
+        }
+        // لون الوضع الفاتح لا يظهر في الداكن (والعكس): بلا لون للوضع يتبع «الألوان والخط»
+        foreach (['html:not(.dark) ' => [$h['bg'], $h['fg']], '.dark ' => [$h['bg_dark'], $h['fg_dark']]] as $pre => [$bg, $fg]) {
+            if ($bg || $fg) {
+                $fg ??= CustomTheme::onColor($bg);
+                $out[] = $pre.'[data-store-header]{'.($bg ? 'background-color:'.$bg.'!important;border-color:color-mix(in srgb,'.$fg.' 14%,transparent)!important;' : '').'color:'.$fg.'!important;--tw-backdrop-blur: }';
+            }
+        }
+        if ($h['logo'] !== 'md') {
+            [$px, $maxw, $row] = self::LOGO_PX[$h['logo']];
+            $out[] = '[data-store-header] .logo-img{height:'.$px.'px!important;max-width:'.$maxw.'px!important}[data-store-header]>div{height:'.$row.'px!important}';
+            $out[] = '@media (max-width:639px){[data-store-header] .logo-img{height:'.min($px, 44).'px!important}[data-store-header]>div{height:'.min($row, 64).'px!important}}';
+        }
+        if (! $h['name']) {
+            $out[] = '@media (min-width:1024px){[data-store-header] [data-store-title]{display:none}}';
+        }
+        foreach (['html:not(.dark) ' => $c['bg'], '.dark ' => $c['bg_dark']] as $pre => $bg) {
+            if ($bg) {
+                $out[] = $pre.'.store-card{background-color:'.$bg.'!important;color:'.($pre === '.dark ' ? CustomTheme::onColor($bg) : ($c['fg'] ?? CustomTheme::onColor($bg))).'}';
+            }
+        }
+        if ($c['fg'] && ! $c['bg']) {
+            $out[] = 'html:not(.dark) .store-card{color:'.$c['fg'].'}';
+        }
+        if ($c['border']) {
+            $out[] = '.store-card{border-color:'.$c['border'].'!important}';
+        }
+        if ($c['pad'] !== 'md') {
+            $out[] = '.store-card-body{padding:'.self::CARD_PAD_REM[$c['pad']].'rem!important}';
+        }
+        if ($c['fit'] === 'cover') {
+            $out[] = '.store-card-img,.store-card-img2{object-fit:cover!important;padding:0!important}';
+        }
+
+        return implode("\n", $out);
+    }
+}

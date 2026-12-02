@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\OnlineOrderService;
 use App\Services\StockAlerts;
 use App\Services\StoreCarts;
+use App\Services\StoreLook;
 use App\Models\StoreCart;
 use App\Shipping\Carrier;
 use App\Support\Barcode;
@@ -490,7 +491,7 @@ class OnlineOrderController extends Controller
         abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
         $products = OnlineOrderService::catalogQuery($store)->with('parent:id,name')->orderBy('name')->get(['id', 'public_id', 'name', 'parent_id', 'variant_values']);
         // قسم الصفحة (TAS-2862): سطح المكتب أو الجوال أو «عام»، والروابط القديمة ?tab= تذهب إلى قسمها
-        $general = ['featured', 'footer', 'checkout', 'popups', 'pages'];
+        $general = ['style', 'featured', 'footer', 'checkout', 'popups', 'pages'];
         $device = $request->query('device');
         $device = in_array($device, ['desktop', 'mobile', 'general'], true) ? $device : (in_array($request->query('tab'), $general, true) ? 'general' : ($request->query('tab') === 'nav' ? 'mobile' : 'desktop'));
         $panels = $device === 'general' ? $general : array_merge(['home', 'categories', 'listing', 'product', 'icons'], $device === 'mobile' ? ['nav'] : []);
@@ -557,7 +558,7 @@ class OnlineOrderController extends Controller
             'announce_close' => ['nullable', 'boolean'],
             'announcements.*.cta' => ['nullable', 'string', 'max:30'],
             'announcements.*.cta_en' => ['nullable', 'string', 'max:30'],
-            ...$this->heroRules(),
+            ...$this->heroRules(), ...$this->lookRules(),
             'featured' => ['nullable', 'array', 'max:'.OnlineStore::MAX_FEATURED],
             'featured.*' => ['integer'],
             'branches_shown' => ['nullable', 'array'],
@@ -599,6 +600,11 @@ class OnlineOrderController extends Controller
             'announce_mode' => $data['announce_mode'] ?? $store->designed()['announce_mode'],
             'banners' => $banners,
             'hero' => $request->has('hero_form') ? $this->heroFrom($data) : ($store->design['hero'] ?? null),
+            // الواجهة الرئيسية وعبارات الخدمات والرأس (لكل جهاز) والخلفية والخطوط (مشتركة) (TAS-2923)
+            'intro' => $request->has('intro_form') ? $this->introFrom($request, $store, $data['intro'] ?? []) : ($store->design['intro'] ?? null),
+            'perks' => $request->has('perks_form') ? $this->perksFrom($data['perks'] ?? []) : ($store->design['perks'] ?? null),
+            'header' => $request->has('header_form') ? StoreLook::header(self::colorsFrom($data['header'] ?? [], ['bg', 'fg', 'bg_dark', 'fg_dark']) + ['name' => $request->boolean('header.name')]) : ($store->design['header'] ?? null),
+            'style' => $request->has('style_form') ? StoreLook::style(self::colorsFrom($data['style'] ?? [], ['bg', 'bg_dark'])) : ($store->design['style'] ?? null),
             'featured' => ! $request->has('featured_form') && ! $request->has('featured') ? ($store->design['featured'] ?? []) : array_values(array_filter(array_map('intval', $data['featured'] ?? []), fn ($id) => in_array($id, $ids, true))),
             // الفروع غير المختارة تُخفى من «التوفر في الفروع» في صفحة المنتج (بلا الحقل = كما هي)
             'hidden_branches' => $request->has('branches_form') ? Branch::where('establishment_id', $store->establishment_id)->whereNotIn('id', array_map('intval', $data['branches_shown'] ?? []))->pluck('id')->all() : $store->designed()['hidden_branches'],
@@ -635,7 +641,7 @@ class OnlineOrderController extends Controller
         $this->storeDesign($live, $before, $after);
 
         // يعود إلى القسم والإعداد الذي كان أمام التاجر
-        $tab = in_array($request->input('tab'), ['home', 'categories', 'listing', 'product', 'icons', 'nav', 'featured', 'footer', 'checkout', 'popups'], true) ? $request->input('tab') : null;
+        $tab = in_array($request->input('tab'), ['home', 'categories', 'listing', 'product', 'icons', 'nav', 'style', 'featured', 'footer', 'checkout', 'popups'], true) ? $request->input('tab') : null;
 
         return redirect()->route('online-stores.design', array_filter([$live, 'device' => $device ?? 'general', 'tab' => $tab]))->with('status', __('تم حفظ تصميم المتجر.'));
     }
@@ -687,7 +693,80 @@ class OnlineOrderController extends Controller
             'hero_bg_auto' => ['nullable', 'boolean'],
             'hero_radius' => ['nullable', Rule::in(array_keys(OnlineStore::HERO_RADII))],
             'hero_width' => ['nullable', Rule::in(array_keys(OnlineStore::HERO_WIDTHS))],
+            'hero_cols' => ['nullable', Rule::in(StoreLook::BANNER_COLS)],
         ];
+    }
+
+    /** حقول الواجهة الرئيسية وعبارات الخدمات والرأس والخلفية والخطوط (TAS-2923) */
+    private function lookRules(): array
+    {
+        $in = fn (array $list) => ['nullable', Rule::in(array_keys($list))];
+
+        return [
+            'intro' => ['nullable', 'array'],
+            'intro.show' => $in(StoreLook::INTRO_SHOW),
+            'intro.file' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'intro.remove_image' => ['nullable', 'boolean'],
+            'intro.title' => ['nullable', 'string', 'max:80'], 'intro.title_en' => ['nullable', 'string', 'max:80'],
+            'intro.text' => ['nullable', 'string', 'max:200'], 'intro.text_en' => ['nullable', 'string', 'max:200'],
+            'intro.cta_on' => ['nullable', 'boolean'],
+            'intro.cta' => ['nullable', 'string', 'max:30'], 'intro.cta_en' => ['nullable', 'string', 'max:30'],
+            'intro.link' => ['nullable', 'string', 'max:300', 'regex:#^(https?://|/(?!/)|\#)#i'],
+            'intro.align' => $in(StoreLook::INTRO_ALIGN), 'intro.valign' => $in(StoreLook::INTRO_VALIGN),
+            'intro.height' => $in(StoreLook::INTRO_HEIGHTS), 'intro.title_size' => $in(StoreLook::INTRO_TITLE_SIZES),
+            'intro.overlay' => ['nullable', Rule::in(StoreLook::INTRO_OVERLAYS)],
+            ...$this->colorRules('intro', ['bg', 'fg']),
+            'perks' => ['nullable', 'array'],
+            'perks.on' => ['nullable', 'boolean'],
+            'perks.auto' => ['nullable', 'array'],
+            'perks.auto.*' => ['nullable', 'boolean'],
+            'perks.items' => ['nullable', 'array', 'max:'.StoreLook::MAX_PERKS],
+            'perks.items.*.text' => ['nullable', 'string', 'max:60'], 'perks.items.*.text_en' => ['nullable', 'string', 'max:60'],
+            'perks.style' => $in(StoreLook::PERK_STYLES), 'perks.align' => $in(StoreLook::INTRO_ALIGN),
+            'header' => ['nullable', 'array'],
+            ...$this->colorRules('header', ['bg', 'fg', 'bg_dark', 'fg_dark']),
+            'header.logo' => $in(StoreLook::LOGO_SIZES), 'header.name' => ['nullable', 'boolean'],
+            'style' => ['nullable', 'array'],
+            ...$this->colorRules('style', ['bg', 'bg_dark']),
+            'style.font' => ['nullable', Rule::in(array_keys(\App\Support\CustomTheme::FONTS))],
+            'style.scale' => $in(StoreLook::TEXT_SCALES), 'style.heading' => $in(StoreLook::HEADING_SIZES),
+        ];
+    }
+
+    /** لون اختياري: الحقل ومعه {k}_on (مخصص)، وبلا _on يُحفظ null فيتبع الألوان التلقائية */
+    private function colorRules(string $prefix, array $keys): array
+    {
+        return collect($keys)->flatMap(fn ($k) => ["$prefix.$k" => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'], "$prefix.{$k}_on" => ['nullable', 'boolean']])->all();
+    }
+
+    private static function colorsFrom(array $a, array $keys): array
+    {
+        foreach ($keys as $k) {
+            $a[$k] = ! empty($a[$k.'_on']) && isset($a[$k]) ? strtolower($a[$k]) : null;
+            unset($a[$k.'_on']);
+        }
+
+        return $a;
+    }
+
+    private function introFrom(Request $request, OnlineStore $store, array $i): array
+    {
+        $old = $store->designed()['intro']['image'];
+        $file = $request->file('intro.file');
+        $i = self::colorsFrom($i, ['bg', 'fg']);
+        $i['image'] = $file ? ProductImage::storeBanner($store->establishment_id, $file) : (empty($i['remove_image']) ? $old : null);
+        $i['cta_on'] = ! empty($i['cta_on']);
+        unset($i['file'], $i['remove_image']);
+
+        return StoreLook::intro($i);
+    }
+
+    private function perksFrom(array $p): array
+    {
+        $p['on'] = ! empty($p['on']);
+        $p['auto'] = collect(StoreLook::PERKS)->map(fn ($_, $k) => ! empty($p['auto'][$k]))->all();
+
+        return StoreLook::perks($p);
     }
 
     private function heroFrom(array $data): array
@@ -698,6 +777,7 @@ class OnlineOrderController extends Controller
             'fit' => $data['hero_fit'] ?? 'cover', 'position' => $data['hero_position'] ?? 'center',
             'bg' => empty($data['hero_bg_auto']) && isset($data['hero_bg']) ? strtolower($data['hero_bg']) : null,
             'radius' => $data['hero_radius'] ?? 'lg', 'width' => $data['hero_width'] ?? 'content',
+            'cols' => (int) ($data['hero_cols'] ?? 1),
         ];
     }
 
@@ -821,6 +901,10 @@ class OnlineOrderController extends Controller
             'ls.card.radius' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_RADIUS))],
             'ls.card.shadow' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_SHADOW))],
             'ls.card.ratio' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_RATIOS))],
+            // ألوان البطاقة وأبعادها (TAS-2923)
+            ...$this->colorRules('ls.card', ['bg', 'bg_dark', 'fg', 'border']),
+            'ls.card.pad' => ['nullable', Rule::in(array_keys(StoreLook::CARD_PADS))],
+            'ls.card.fit' => ['nullable', Rule::in(array_keys(StoreLook::CARD_FITS))],
             'catrow' => ['nullable', 'array', 'max:200'],
             'catrow.*.cat' => ['required', 'string', 'max:40'],
             'catrow.*.on' => ['nullable', 'boolean'],
@@ -891,6 +975,7 @@ class OnlineOrderController extends Controller
         $ls['quick'] ??= false;
         $ls['search'] ??= false;
         $ls['view_toggle'] ??= false;
+        $ls['card'] = self::colorsFrom((array) ($ls['card'] ?? []), ['bg', 'bg_dark', 'fg', 'border']);
 
         return OnlineStore::listingDesign($ls);
     }

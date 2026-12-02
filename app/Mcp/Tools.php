@@ -16,6 +16,7 @@ use App\Models\StorePage;
 use App\Services\DigitalGoods;
 use App\Services\OnlineOrderService;
 use App\Services\StoreBanners;
+use App\Services\StoreLook;
 use App\Services\StorePageBlocks;
 use App\Support\Addons;
 use App\Support\CustomTheme;
@@ -39,7 +40,10 @@ class Tools
 {
     /** مفاتيح التصميم التي يعدّلها المساعد (بلا الصور والبنرات والنوافذ: تُرفع من لوحة التحكم) */
     public const DESIGN_KEYS = ['sections', 'announcements', 'announce_mode', 'announce_shape', 'announce_close', 'hero', 'strip', 'toplinks',
-        'catrow', 'listing', 'buybar', 'pdp', 'icons', 'bottomnav', 'footer', 'checkout'];
+        'catrow', 'listing', 'buybar', 'pdp', 'icons', 'bottomnav', 'footer', 'checkout', 'intro', 'perks', 'header', 'style'];
+
+    /** مفاتيح تُدمج مع الحالية بدل أن تستبدلها (TAS-2923): يرسل المساعد ما يغيّره فقط */
+    public const MERGE_KEYS = ['intro', 'perks', 'header', 'style', 'hero'];
 
     /** إعدادات المتجر التي يعدّلها المساعد (TAS-2905) */
     public const SETTINGS_KEYS = ['name', 'slug', 'tagline', 'notice', 'phone', 'pickup', 'delivery', 'delivery_fee', 'free_delivery_over', 'min_order', 'prep_minutes', 'require_login', 'is_active'];
@@ -83,7 +87,7 @@ class Tools
             'dashboard_summary' => ['dashboard.read', true, 'ملخص المبيعات (الصافي وعدد الفواتير ومتوسطها) وطلبات المتجر الجديدة والأكثر مبيعًا لفترة.',
                 ['period' => ['type' => 'string', 'enum' => ['today', 'week', 'month']]], []],
             'list_changes' => [null, true, 'سجل تعديلات المساعد: المنشورة والمعلّقة بانتظار موافقة التاجر والمتراجع عنها.', ['status' => ['type' => 'string', 'enum' => array_keys(McpChange::STATUSES)]], []],
-            'update_store_design' => ['store.design', false, 'يعدّل مفاتيح من تصميم المتجر (دمج على المفتاح كله، بالشكل نفسه الذي تعيده get_store_design). المفاتيح: '.implode('، ', self::DESIGN_KEYS).'. catrow (بطاقات التصنيفات) يُدمج مع الحالي: shape ('.implode('|', array_keys(OnlineStore::CAT_SHAPES)).')، وsize ('.implode('|', array_keys(OnlineStore::CAT_SIZES)).')، وfit (cover تملأ الصورة الشكل كله، contain كاملة بهامش)، وlayout ('.implode('|', array_keys(OnlineStore::CAT_LAYOUTS)).')، وtone وcolor وcount وsubs وmenu، وitems [{cat, on}] للترتيب والإظهار (الصور تبقى، وتُرفع بـ upload_category_image). dry_run=true يعيد النتيجة دون حفظ.',
+            'update_store_design' => ['store.design', false, 'يعدّل مفاتيح من تصميم المتجر (دمج على المفتاح كله، بالشكل نفسه الذي تعيده get_store_design). المفاتيح: '.implode('، ', self::DESIGN_KEYS).'. intro (الواجهة الرئيسية Hero) يُدمج مع الحالي: show ('.implode('|', array_keys(StoreLook::INTRO_SHOW)).'؛ auto حين لا توجد بنرات)، وtitle وtitle_en وtext وtext_en، وcta_on وcta وcta_en وlink (بلا رابط = صفحة المنتجات)، وalign ('.implode('|', array_keys(StoreLook::INTRO_ALIGN)).') وvalign ('.implode('|', array_keys(StoreLook::INTRO_VALIGN)).') وheight ('.implode('|', array_keys(StoreLook::INTRO_HEIGHTS)).') وtitle_size ('.implode('|', array_keys(StoreLook::INTRO_TITLE_SIZES)).') وoverlay (0–80 بخطوة 10) وbg وfg (#rrggbb أو null)؛ وصورتها تُرفع بـ upload_store_media kind=hero، وimage=null يحذفها. perks (عبارات الخدمات تحت الواجهة) يُدمج: on، وauto {'.implode(', ', array_keys(StoreLook::PERKS)).'} لإظهار التلقائية أو إخفائها، وitems [{text, text_en}] حتى '.StoreLook::MAX_PERKS.' عبارات تظهر أولًا، وstyle (pill|plain) وalign. header (الرأس) يُدمج: bg وfg وbg_dark وfg_dark، وlogo ('.implode('|', array_keys(StoreLook::LOGO_SIZES)).')، وname. style (مشترك للجهازين، بلا device) يُدمج: bg وbg_dark (خلفية المتجر)، وfont ('.implode('|', array_keys(CustomTheme::FONTS)).' أو null)، وscale وheading ('.implode('|', array_keys(StoreLook::TEXT_SCALES)).'). hero يُدمج أيضًا، وفيه cols (1|2|3 بنرات ظاهرة معًا). listing.card فيه bg وbg_dark وfg وborder وpad ('.implode('|', array_keys(StoreLook::CARD_PADS)).') وfit (contain|cover). catrow (بطاقات التصنيفات) يُدمج مع الحالي: shape ('.implode('|', array_keys(OnlineStore::CAT_SHAPES)).')، وsize ('.implode('|', array_keys(OnlineStore::CAT_SIZES)).')، وfit (cover تملأ الصورة الشكل كله، contain كاملة بهامش)، وlayout ('.implode('|', array_keys(OnlineStore::CAT_LAYOUTS)).')، وtone وcolor وcount وsubs وmenu، وitems [{cat, on}] للترتيب والإظهار (الصور تبقى، وتُرفع بـ upload_category_image). dry_run=true يعيد النتيجة دون حفظ.',
                 ['store' => $store, 'device' => ['type' => 'string', 'enum' => ['general', 'desktop', 'mobile'], 'description' => 'general = المشترك (الافتراضي)'],
                     'design' => ['type' => 'object', 'description' => 'المفاتيح الجديدة وقيمها'], 'summary' => ['type' => 'string', 'description' => 'وصف قصير للتعديل يراه التاجر'], 'dry_run' => ['type' => 'boolean']], ['design']],
             'set_brand_colors' => ['store.design', false, 'لونا الهوية (الأساسي والثانوي) بصيغة #RRGGBB، للوضع الفاتح أو الداكن أو كليهما. الثانوي اختياري (يُشتق تلقائيًا).',
@@ -108,8 +112,8 @@ class Tools
                 ['store' => $store, 'name' => ['type' => 'string'], 'slug' => ['type' => 'string'], 'tagline' => ['type' => 'string'], 'notice' => ['type' => 'string'], 'phone' => ['type' => 'string'],
                     'pickup' => ['type' => 'boolean'], 'delivery' => ['type' => 'boolean'], 'delivery_fee' => ['type' => 'number', 'minimum' => 0], 'free_delivery_over' => ['type' => 'number', 'minimum' => 0],
                     'min_order' => ['type' => 'number', 'minimum' => 0], 'prep_minutes' => ['type' => 'integer', 'minimum' => 0], 'require_login' => ['type' => 'boolean'], 'is_active' => ['type' => 'boolean']], []],
-            'upload_store_media' => ['store.media', false, 'يرفع صورة (JPG أو PNG أو WebP حتى 8 ميغابايت) من file (الصورة التي أرفقها المستخدم في المحادثة)، أو upload (من create_upload_link حين لا يمرّر المساعد ملفات المحادثة)، أو content_base64، أو رابط https عام: kind=logo شعار المنشأة، أو banner بنر جديد في المتجر، أو product_image الصورة الرئيسية لمنتج، أو product_gallery صورة إضافية له.',
-                ['kind' => ['type' => 'string', 'enum' => ['logo', 'banner', 'product_image', 'product_gallery']], 'file' => $chatFile, 'upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'],
+            'upload_store_media' => ['store.media', false, 'يرفع صورة (JPG أو PNG أو WebP حتى 8 ميغابايت) من file (الصورة التي أرفقها المستخدم في المحادثة)، أو upload (من create_upload_link حين لا يمرّر المساعد ملفات المحادثة)، أو content_base64، أو رابط https عام: kind=logo شعار المنشأة، أو banner بنر جديد في المتجر، أو hero صورة خلفية الواجهة الرئيسية (intro) لكل الأجهزة، أو product_image الصورة الرئيسية لمنتج، أو product_gallery صورة إضافية له.',
+                ['kind' => ['type' => 'string', 'enum' => ['logo', 'banner', 'hero', 'product_image', 'product_gallery']], 'file' => $chatFile, 'upload' => ['type' => 'string', 'description' => 'معرّف رفع من create_upload_link (بدل content_base64 وurl)'], 'upload_file' => ['type' => 'string', 'description' => 'رقم الملف في الرفع (يبدأ من 1) أو اسمه، والافتراضي الأول'], 'content_base64' => ['type' => 'string'], 'url' => ['type' => 'string'], 'filename' => ['type' => 'string'],
                     'store' => $store, 'product' => $id('للصورة: معرّف المنتج'), 'title' => ['type' => 'string', 'description' => 'للبنر'], 'placement' => ['type' => 'string', 'enum' => array_keys(StoreBanner::PLACEMENTS)],
                     'link_product' => $id('للبنر: منتج يفتحه'), 'link_category' => $id('للبنر: تصنيف يفتحه')], ['kind']],
             'upload_category_image' => ['store.media', false, 'صورة مستقلة لتصنيف في المتجر (JPG أو PNG أو WebP حتى 8 ميغابايت، تُقص مربعة 480×480): من file (المرفقة في المحادثة)، أو upload من create_upload_link، أو content_base64، أو رابط https. تظهر في بطاقات التصنيفات وقوائمها بدل الشعار. remove=true يحذف صورة التصنيف فيعود الشعار.',
@@ -303,6 +307,17 @@ class Tools
         if (isset($patch['catrow'])) {
             $patch['catrow'] = $this->mergeCatRow($store, $device, (array) $patch['catrow']);
         }
+        $current = $store->designed($device);
+        foreach (array_intersect(self::MERGE_KEYS, array_keys($patch)) as $key) {
+            $value = (array) $patch[$key];
+            if ($key === 'intro') { // لا يكتب المساعد مسار صورة: تبقى، وnull يحذفها
+                $value['image'] = array_key_exists('image', $value) && $value['image'] === null ? null : $current['intro']['image'];
+            }
+            if ($key === 'perks' && isset($value['auto'])) {
+                $value['auto'] = array_replace($current['perks']['auto'], (array) $value['auto']);
+            }
+            $patch[$key] = array_replace($current[$key], $value);
+        }
         $before = Changes::base($this->grant, 'store_design', $store->id, fn () => $store->design);
         $after = (array) ($before ?? []);
         foreach ($patch as $key => $value) {
@@ -386,6 +401,23 @@ class Tools
         $change = Changes::record($this->grant, 'upload_category_image', $summary, 'store_design', $store->id, $before, $after);
 
         return $this->changeResult($change) + ['image_url' => $path && $change->status === 'applied' ? $store->catImageUrl($path) : null];
+    }
+
+    /** صورة خلفية الواجهة الرئيسية (TAS-2923): في intro المشترك ولكل جهاز له نسخته */
+    private function uploadHeroImage(OnlineStore $store, $file): array
+    {
+        $path = ProductImage::storeBanner($store->establishment_id, $file);
+        $before = Changes::base($this->grant, 'store_design', $store->id, fn () => $store->design);
+        $after = (array) ($before ?? []);
+        $after['intro'] = ['image' => $path] + (array) ($after['intro'] ?? []);
+        foreach (array_keys(OnlineStore::DESIGN_DEVICES) as $device) {
+            if (isset($after['devices'][$device]['intro'])) {
+                $after['devices'][$device]['intro'] = ['image' => $path] + (array) $after['devices'][$device]['intro'];
+            }
+        }
+        $change = Changes::record($this->grant, 'upload_store_media', __('صورة الواجهة الرئيسية في «:store»', ['store' => $store->title()]), 'store_design', $store->id, $before, $after);
+
+        return $this->changeResult($change) + ['image_url' => $change->status === 'applied' ? $store->bannerUrl($path) : null];
     }
 
     private function setBrandColors(array $a): array
@@ -624,6 +656,8 @@ class Tools
                     $change = Changes::record($this->grant, 'upload_store_media', __('بنر جديد في «:store»', ['store' => $store->title()]), 'banner', null, null, $after);
 
                     return $this->changeResult($change) + ['banner_id' => $change->target_id];
+                case 'hero':
+                    return $this->uploadHeroImage($this->store($a), $file);
                 case 'product_image':
                 case 'product_gallery':
                     $p = $this->product($a['product'] ?? null);
@@ -827,7 +861,7 @@ class Tools
         $purpose = match ($tool) {
             'upload_digital_product' => 'digital_files',
             'upload_category_image' => 'category_image',
-            'upload_store_media' => in_array($kind, ['logo', 'banner'], true) ? $kind : 'product_images',
+            'upload_store_media' => in_array($kind, ['logo', 'banner'], true) ? $kind : ($kind === 'hero' ? 'banner' : 'product_images'),
             default => 'product_images',
         };
         $keep = array_diff_key($args, array_flip(['file', 'files', 'images', 'upload', 'upload_file', 'content_base64', 'url']));

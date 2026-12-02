@@ -70,6 +70,10 @@
                 <label class="label" for="hero-width">{{ __('عرض البنر') }}</label>
                 <select id="hero-width" name="hero_width" class="input" data-hp="width">@foreach (OnlineStore::HERO_WIDTHS as $k => $v)<option value="{{ $k }}" @selected($hero['width'] === $k)>{{ __($v) }}</option>@endforeach</select>
             </div>
+            <div>
+                <label class="label" for="hero-cols">{{ __('بنرات ظاهرة معًا') }}</label>
+                <select id="hero-cols" name="hero_cols" class="input" data-hp="cols">@foreach (\App\Services\StoreLook::BANNER_COLS as $n)<option value="{{ $n }}" @selected($hero['cols'] === $n)>{{ $n === 1 ? __('بنر واحد بعرض كامل') : __(':n بنرات جنبًا إلى جنب', ['n' => $n]) }}</option>@endforeach</select>
+            </div>
             <div class="sm:col-span-2" data-hp-bg-row @if ($hero['fit'] !== 'contain') hidden @endif>
                 <span class="label">{{ __('خلفية الصورة الكاملة') }}</span>
                 <div class="flex flex-wrap items-center gap-3 text-sm">

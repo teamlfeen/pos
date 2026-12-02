@@ -16,6 +16,7 @@
 @endphp
 <div class="space-y-5" id="panel-icons" data-panel="icons">
     <input type="hidden" name="icons_form" value="1">
+    @include('online-store-design-header')
 
     {{-- المعاينة: رأس المتجر على سطح المكتب والجوال كما سيظهر بعد الحفظ --}}
     <section class="card space-y-3" data-ic-preview>

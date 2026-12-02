@@ -116,6 +116,22 @@
                 <div class="flex flex-wrap gap-2">@foreach (constant($S.'::'.$const) as $v => $l)<label class="chip"><input type="radio" name="ls[card][{{ $k }}]" value="{{ $v }}" class="sr-only" @checked($cd[$k] === $v) data-cd-{{ $k }}>{{ __($l) }}</label>@endforeach</div>
             </fieldset>
         @endforeach
+        {{-- أبعاد البطاقة وألوانها (TAS-2923) --}}
+        @foreach (['pad' => [\App\Services\StoreLook::CARD_PADS, 'المسافة الداخلية'], 'fit' => [\App\Services\StoreLook::CARD_FITS, 'ملء الصورة']] as $k => [$list, $label])
+            <fieldset>
+                <legend class="label">{{ __($label) }}</legend>
+                <div class="flex flex-wrap gap-2">@foreach ($list as $v => $l)<label class="chip"><input type="radio" name="ls[card][{{ $k }}]" value="{{ $v }}" class="sr-only" @checked($cd[$k] === $v) data-cd-{{ $k }}>{{ __($l) }}</label>@endforeach</div>
+            </fieldset>
+        @endforeach
+        <fieldset>
+            <legend class="label">{{ __('ألوان البطاقة') }}</legend>
+            <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                @include('online-store-color-field', ['base' => 'ls[card]', 'key' => 'bg', 'value' => $cd['bg'], 'label' => __('الخلفية (فاتح)'), 'default' => '#ffffff'])
+                @include('online-store-color-field', ['base' => 'ls[card]', 'key' => 'bg_dark', 'value' => $cd['bg_dark'], 'label' => __('الخلفية (داكن)'), 'default' => '#18181b'])
+                @include('online-store-color-field', ['base' => 'ls[card]', 'key' => 'fg', 'value' => $cd['fg'], 'label' => __('النص (فاتح)'), 'default' => '#111111'])
+                @include('online-store-color-field', ['base' => 'ls[card]', 'key' => 'border', 'value' => $cd['border'], 'label' => __('الإطار'), 'default' => '#e4e4e7'])
+            </div>
+        </fieldset>
         <p class="text-xs text-slate-500">{{ __('الخيارات على البطاقة: دوائر للألوان المعروفة وأزرار لغيرها (حتى 5 ثم +N)، ويغيّر اختيارها الصورة والسعر. للمنتج بخيار واحد يضيف الزائر المتغير المختار إلى السلة من البطاقة.') }}</p>
     </section>
     <section class="card lg:col-span-3">
@@ -168,9 +184,17 @@
                 const body = c.querySelector('[data-pc-body]');
                 body.style.textAlign = center ? 'center' : ''; body.style.alignItems = center ? 'center' : '';
                 body.querySelectorAll('[data-pc-swatches]').forEach((s) => { s.style.justifyContent = center ? 'center' : ''; });
+                // الألوان والمسافة الداخلية (TAS-2923)؛ معاينة الوضع الحالي للوحة
+                const dark = document.documentElement.classList.contains('dark'), bg = col(dark ? 'bg_dark' : 'bg');
+                c.style.backgroundColor = bg || ''; c.style.color = (!dark && col('fg')) || '';
+                c.style.borderColor = col('border') || '';
+                body.style.padding = {sm: '.5rem', md: '', lg: '1rem'}[val('pad')] || '';
+                c.querySelector('[data-pc-img]').style.inset = val('fit') === 'cover' ? '0' : '';
             });
         };
+        const col = (k) => document.querySelector(`[name="ls[card][${k}_on]"]`)?.checked ? document.querySelector(`[name="ls[card][${k}]"]`).value : null;
         document.getElementById('designForm').addEventListener('change', draw);
+        document.getElementById('designForm').addEventListener('input', draw);
         draw();
     })();
 

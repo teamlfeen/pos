@@ -12,13 +12,13 @@
         $f = $design['footer'];
         $row = $design['catrow'];
         $isDevice = $device !== 'general';
-        $titles = ['home' => __('الرئيسية: أقسامها والبنرات وشريط الإعلان'), 'categories' => __('صف الأقسام'), 'listing' => __('صفحة الأقسام والبحث'), 'product' => __('صفحة المنتج وشريط الشراء'),
-            'icons' => __('الرأس: الأيقونات والشريط العلوي'), 'nav' => __('شريط التنقل السفلي'), 'featured' => __('أصناف مميزة والتوفر في الفروع'), 'footer' => __('التذييل'),
+        $titles = ['home' => __('الرئيسية: الواجهة وأقسامها والبنرات وشريط الإعلان'), 'style' => __('الخلفية والخط والأحجام'), 'categories' => __('صف الأقسام'), 'listing' => __('صفحة الأقسام والبحث'), 'product' => __('صفحة المنتج وشريط الشراء'),
+            'icons' => __('الرأس: ألوانه والشعار والأيقونات والشريط العلوي'), 'nav' => __('شريط التنقل السفلي'), 'featured' => __('أصناف مميزة والتوفر في الفروع'), 'footer' => __('التذييل'),
             'checkout' => __('إتمام الطلب'), 'popups' => __('النوافذ المنبثقة'), 'pages' => __('الصفحات')];
         $sectionsNav = [
             'desktop' => [__('سطح المكتب'), __('الشاشات الكبيرة: الرأس والبنرات وترتيب الرئيسية وأعمدة المنتجات.'), 'M3 5h18v11H3zM8 20h8M12 16v4'],
             'mobile' => [__('الجوال'), __('الشاشات الصغيرة: شريط التنقل السفلي والبنرات وترتيب الرئيسية وأعمدة المنتجات.'), 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2'],
-            'general' => [__('عام'), __('للجهازين معًا: الأصناف المميزة والتذييل وإتمام الطلب والنوافذ والصفحات.'), 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
+            'general' => [__('عام'), __('للجهازين معًا: الخلفية والخط، والأصناف المميزة والتذييل وإتمام الطلب والنوافذ والصفحات.'), 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z'],
         ];
         $other = $device === 'mobile' ? 'desktop' : 'mobile';
         $own = $isDevice && $store->hasDeviceDesign($device);
@@ -96,6 +96,7 @@
                 </ol>
             </section>
 
+            @include('online-store-design-intro')
             @include('online-store-design-hero')
         </div>
         @endif
@@ -128,7 +129,7 @@
         @endif
 
         @include('online-store-icon-picker')
-        @foreach (['categories' => 'catrow', 'listing' => 'listing', 'product' => 'product', 'icons' => 'icons', 'nav' => 'nav', 'footer' => 'footer', 'checkout' => 'checkout', 'popups' => 'popups'] as $k => $view)
+        @foreach (['style' => 'style', 'categories' => 'catrow', 'listing' => 'listing', 'product' => 'product', 'icons' => 'icons', 'nav' => 'nav', 'footer' => 'footer', 'checkout' => 'checkout', 'popups' => 'popups'] as $k => $view)
             @if (in_array($k, $panels, true))
                 <h2 class="design-h" id="h-{{ $k }}">{{ $titles[$k] }}</h2>
                 @include('online-store-design-'.$view)
@@ -200,6 +201,12 @@
             new ResizeObserver(fit).observe(box); fit();
             document.querySelector('[data-preview-reload]').addEventListener('click', () => frame.src = frame.src);
         }
+        // الألوان الاختيارية (TAS-2923): «مخصص» يُظهر منتقي اللون، وبدونه يتبع الألوان التلقائية
+        document.addEventListener('change', e => {
+            const on = e.target.closest('[data-color-on]'); if (!on) return;
+            const f = on.closest('[data-color-field]');
+            f.querySelector('[data-color-input]').hidden = !on.checked; f.querySelector('[data-color-auto]').hidden = on.checked;
+        });
         document.querySelectorAll('form[data-confirm]').forEach(f => f.addEventListener('submit', e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
         document.getElementById('designForm').addEventListener('submit', () => {
             if (list) [...list.children].forEach((li, i) => li.querySelectorAll('[data-name]').forEach(el => el.name = `sections[${i}][${el.dataset.name}]`));

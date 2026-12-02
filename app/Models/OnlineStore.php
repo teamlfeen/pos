@@ -6,6 +6,7 @@ use App\Models\Concerns\HasPublicId;
 use App\Services\OnlineOrderService;
 use App\Services\Reservations;
 use App\Services\StorePayments;
+use App\Services\StoreLook;
 use App\Services\StorePopups;
 use App\Support\Addons;
 use App\Support\SalesPolicy;
@@ -533,7 +534,7 @@ class OnlineStore extends Model
 
     /** مفاتيح التصميم التي يحفظها كل جهاز مستقلة؛ والباقي مشترك (الألوان والتذييل وإتمام الطلب والنوافذ…) */
     public const DEVICE_KEYS = ['sections', 'announcements', 'announce_mode', 'announce_shape', 'announce_close', 'banners', 'hero',
-        'catrow', 'listing', 'buybar', 'pdp', 'icons', 'toplinks', 'strip', 'bottomnav'];
+        'catrow', 'listing', 'buybar', 'pdp', 'icons', 'toplinks', 'strip', 'bottomnav', 'intro', 'perks', 'header'];
 
     /**
      * جهاز الزائر في صفحات المتجر: ?device= (للمعاينة) وإلا من المتصفح. خارج المتجر null = الإعدادات المشتركة.
@@ -608,6 +609,11 @@ class OnlineStore extends Model
             'popups' => StorePopups::all((array) ($d['popups'] ?? [])),
             'banners' => array_values(array_map(fn ($b) => $b + ['starts_at' => null, 'ends_at' => null], array_filter($d['banners'] ?? [], fn ($b) => filled($b['image'] ?? null)))),
             'hero' => $this->hero((array) ($d['hero'] ?? [])),
+            // الواجهة الرئيسية وعبارات الخدمات والرأس والخلفية والخطوط (TAS-2923)
+            'intro' => StoreLook::intro((array) ($d['intro'] ?? [])),
+            'perks' => StoreLook::perks((array) ($d['perks'] ?? [])),
+            'header' => StoreLook::header((array) ($d['header'] ?? [])),
+            'style' => StoreLook::style((array) ($d['style'] ?? [])),
             'featured' => array_values(array_map('intval', $d['featured'] ?? [])),
             'hidden_branches' => array_values(array_map('intval', $d['hidden_branches'] ?? [])), // لا تظهر في «التوفر في الفروع»
             'catrow' => $this->catRow((array) ($d['catrow'] ?? [])),
@@ -721,7 +727,7 @@ class OnlineStore extends Model
             'radius' => $pick('radius', self::CARD_RADIUS, 'lg'),
             'shadow' => $pick('shadow', self::CARD_SHADOW, 'hover'),
             'ratio' => $pick('ratio', self::CARD_RATIOS, 'square'),
-        ];
+        ] + StoreLook::card($c);
     }
 
     /** صفحة المنتج بعد التطبيع (TAS-2842): كل العناصر ظاهرة افتراضيًا، والمبيعات بحد أدنى 10، وآخر شراء خلال 7 أيام */
@@ -800,6 +806,7 @@ class OnlineStore extends Model
             'bg' => preg_match('/^#[0-9a-f]{6}$/i', (string) ($h['bg'] ?? '')) ? strtolower($h['bg']) : null, // خلفية «الصورة كاملة»، وبلا لون = لون السطح
             'radius' => isset(self::HERO_RADII[$h['radius'] ?? '']) ? $h['radius'] : 'lg',
             'width' => isset(self::HERO_WIDTHS[$h['width'] ?? '']) ? $h['width'] : 'content',
+            'cols' => in_array($cols = (int) ($h['cols'] ?? 1), StoreLook::BANNER_COLS, true) ? $cols : 1, // بنرات ظاهرة معًا (TAS-2923)
         ];
     }
 

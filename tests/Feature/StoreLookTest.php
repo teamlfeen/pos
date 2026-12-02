@@ -1,0 +1,148 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\OnlineStore;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/** TAS-2923: الواجهة الرئيسية بصورة ونص وزر، وعبارات الخدمات، والرأس، والبنرات، والبطاقات، والخلفية والخطوط */
+class StoreLookTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private OnlineStore $store;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        $register = CashRegister::whereHas('openSession')->firstOrFail();
+        $this->store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
+            'slug' => 'haa', 'name' => 'هاء', 'tagline' => 'شعار قديم', 'is_active' => true, 'pickup' => true, 'prep_minutes' => 20]);
+    }
+
+    private function save(array $data, string $device = 'desktop')
+    {
+        return $this->actingAs($this->owner)->put(route('online-stores.design.update', $this->store), ['device' => $device, ...$data]);
+    }
+
+    public function test_defaults_keep_the_dark_block_and_the_automatic_perks(): void
+    {
+        $this->get('/s/haa')->assertOk()->assertSee('data-intro', false)->assertSee('bg-slate-900 text-white dark:bg-white', false)
+            ->assertSee('شعار قديم')->assertSee('تسوّق الآن')->assertSee('استلام من الفرع')->assertSee('الدفع عند الاستلام')
+            ->assertDontSee('id="store-look"', false);
+    }
+
+    public function test_owner_designs_the_hero_with_image_text_button_and_position(): void
+    {
+        Storage::fake('local');
+        $this->save(['intro_form' => 1, 'intro' => [
+            'show' => 'auto', 'file' => UploadedFile::fake()->image('h.jpg', 1920, 800),
+            'title' => 'هاء | HAA — مساحتك للتميز التعليمي', 'title_en' => 'HAA — your space to excel', 'text' => 'إنجازك يبدأ من هاء',
+            'cta_on' => 1, 'cta' => 'اكتشف المنتجات', 'cta_en' => 'Discover products', 'link' => '/s/haa/products',
+            'align' => 'center', 'valign' => 'bottom', 'height' => 'lg', 'title_size' => 'lg', 'overlay' => 60,
+            'bg' => '#123456', 'bg_on' => 1, 'fg_on' => 0, 'fg' => '#000000',
+        ]])->assertRedirect()->assertSessionHasNoErrors();
+
+        $intro = $this->store->fresh()->designed('desktop')['intro'];
+        $this->assertStringStartsWith('store-banners/', $intro['image']);
+        $this->assertSame(['center', 'bottom', 'lg', 60, '#123456', null], [$intro['align'], $intro['valign'], $intro['height'], $intro['overlay'], $intro['bg'], $intro['fg']]);
+
+        $page = $this->get('/s/haa?device=desktop')->assertOk()
+            ->assertSee('هاء | HAA — مساحتك للتميز التعليمي')->assertSee('إنجازك يبدأ من هاء')->assertSee('اكتشف المنتجات')
+            ->assertSee('data-intro-align="center" data-intro-valign="bottom"', false)->assertSee('opacity:0.6', false)
+            ->assertSee('--intro-m:420px;--intro-d:560px', false)->assertSee('text-3xl sm:text-5xl', false)
+            ->assertSee('background-color:#123456', false)->assertSee($this->store->bannerUrl($intro['image']), false);
+        $this->get($this->store->bannerUrl($intro['image']))->assertOk();
+        $this->followingRedirects()->get('/s/haa?device=desktop&lang=en')->assertSee('HAA — your space to excel')->assertSee('Discover products');
+
+        // الجوال يتبع المشترك ما دام لم يحفظ تصميمه، والحفظ دون حقل الصورة يبقيها
+        $this->save(['intro_form' => 1, 'intro' => ['show' => 'auto', 'title' => 'عنوان جديد', 'cta_on' => 0]])->assertSessionHasNoErrors();
+        $intro2 = $this->store->fresh()->designed('desktop')['intro'];
+        $this->assertSame($intro['image'], $intro2['image']);
+        $this->get('/s/haa?device=desktop')->assertSee('عنوان جديد')->assertDontSee('data-intro-cta', false);
+
+        // حذف الصورة يحذف ملفها حين لا يستعمله شيء آخر
+        $this->save(['intro_form' => 1, 'intro' => ['show' => 'auto', 'remove_image' => 1]]);
+        $this->assertNull($this->store->fresh()->designed('desktop')['intro']['image']);
+        Storage::disk('local')->assertMissing($intro['image']);
+    }
+
+    public function test_hero_visibility_with_banners_and_bad_links_are_rejected(): void
+    {
+        Storage::fake('local');
+        $this->save(['hero_form' => 1, 'hero_cols' => 2, 'banners' => [['file' => UploadedFile::fake()->image('a.jpg', 1600, 600)], ['file' => UploadedFile::fake()->image('b.jpg', 1600, 600)]]]);
+        $this->get('/s/haa?device=desktop')->assertDontSee('data-intro ', false)->assertSee('data-hero-cols="2"', false)->assertSee('--bcols:2', false)->assertSee('max-sm:!w-full', false);
+
+        $this->save(['intro_form' => 1, 'intro' => ['show' => 'always', 'title' => 'فوق البنرات']]);
+        $this->get('/s/haa?device=desktop')->assertSee('فوق البنرات')->assertSee('data-hero-cols="2"', false);
+
+        $this->save(['intro_form' => 1, 'intro' => ['show' => 'off', 'title' => 'مخفية']]);
+        $this->get('/s/haa?device=desktop')->assertDontSee('مخفية');
+
+        $this->save(['intro_form' => 1, 'intro' => ['link' => 'javascript:alert(1)']])->assertSessionHasErrors('intro.link');
+        $this->save(['intro_form' => 1, 'intro' => ['link' => '//evil.test']])->assertSessionHasErrors('intro.link');
+    }
+
+    public function test_perks_are_custom_or_hidden(): void
+    {
+        $this->save(['perks_form' => 1, 'perks' => ['on' => 1, 'style' => 'plain', 'align' => 'center',
+            'auto' => ['pickup' => 1, 'delivery' => 1, 'prep' => 0, 'pay' => 0, 'min' => 1],
+            'items' => [['text' => 'منتجات رقمية', 'text_en' => 'Digital products'], ['text' => 'تصاميم مخصصة'], ['text' => ''], ['text' => 'دعم ومساعدة']]]])->assertSessionHasNoErrors();
+
+        $perks = $this->store->fresh()->designed('desktop')['perks'];
+        $this->assertSame(['منتجات رقمية', 'تصاميم مخصصة', 'دعم ومساعدة'], array_column($perks['items'], 'text'));
+        $this->get('/s/haa?device=desktop')->assertSeeInOrder(['منتجات رقمية', 'تصاميم مخصصة', 'دعم ومساعدة', 'استلام من الفرع'])
+            ->assertSee('data-perks="plain"', false)->assertDontSee('التجهيز خلال')->assertDontSee('data-perk>الدفع عند الاستلام', false);
+        $this->followingRedirects()->get('/s/haa?device=desktop&lang=en')->assertSee('Digital products')->assertSee('تصاميم مخصصة');
+
+        $this->save(['perks_form' => 1, 'perks' => ['on' => 0]]);
+        $this->get('/s/haa?device=desktop')->assertDontSee('data-perks', false);
+    }
+
+    public function test_header_cards_background_and_fonts_become_store_css(): void
+    {
+        $this->save(['header_form' => 1, 'header' => ['bg' => '#1E3A8A', 'bg_on' => 1, 'fg_on' => 0, 'bg_dark' => '#000000', 'bg_dark_on' => 1, 'fg_dark' => '#FACC15', 'fg_dark_on' => 1, 'logo' => 'xl'],
+            'ls_form' => 1, 'ls' => ['card' => ['bg' => '#FFF7ED', 'bg_on' => 1, 'border' => '#FDBA74', 'border_on' => 1, 'pad' => 'lg', 'fit' => 'cover', 'radius' => 'md']]])->assertSessionHasNoErrors();
+        $this->save(['style_form' => 1, 'style' => ['bg' => '#F5F5F4', 'bg_on' => 1, 'bg_dark_on' => 0, 'font' => 'naskh', 'scale' => 'lg', 'heading' => 'xl']], 'general')->assertSessionHasNoErrors();
+
+        $d = $this->store->fresh()->designed('desktop');
+        $this->assertSame(['#1e3a8a', null, '#000000', '#facc15', 'xl', false], array_values($d['header']));
+        $this->assertSame(['#fff7ed', '#fdba74', 'lg', 'cover', 'md'], [$d['listing']['card']['bg'], $d['listing']['card']['border'], $d['listing']['card']['pad'], $d['listing']['card']['fit'], $d['listing']['card']['radius']]);
+        $this->assertSame(['#f5f5f4', null, 'naskh', 'lg', 'xl'], array_values($d['style']));
+
+        $this->get('/s/haa?device=desktop')->assertOk()->assertSee('id="store-look"', false)
+            ->assertSee('html:not(.dark) [data-store-header]{background-color:#1e3a8a!important', false)->assertSee('color:#ffffff!important', false)
+            ->assertSee('.dark [data-store-header]{background-color:#000000!important', false)->assertSee('color:#facc15!important', false)
+            ->assertSee('.logo-img{height:60px!important', false)->assertSee('[data-store-title]{display:none}', false)
+            ->assertSee('html:not(.dark) .store-card{background-color:#fff7ed!important', false)->assertSee('.store-card{border-color:#fdba74!important}', false)
+            ->assertSee('.store-card-body{padding:1rem!important}', false)->assertSee('object-fit:cover!important', false)
+            ->assertSee('html:not(.dark) body[data-store-body]{background-color:#f5f5f4!important}', false)->assertDontSee('.dark body[data-store-body]', false)
+            ->assertSee("Noto Naskh Arabic", false)->assertSee('html{font-size:17px}', false)->assertSee('.store-h{font-size:1.875rem!important', false);
+
+        // الحفظ من سطح المكتب لا يمسّ الخلفية والخط المشتركين
+        $this->save(['header_form' => 1, 'header' => ['logo' => 'sm', 'name' => 1]]);
+        $this->assertSame('naskh', $this->store->fresh()->designed('desktop')['style']['font']);
+        // والجوال له رأسه
+        $this->assertSame('md', $this->store->fresh()->designed('mobile')['header']['logo']);
+    }
+
+    public function test_design_page_shows_the_new_panels_in_both_languages(): void
+    {
+        $this->actingAs($this->owner);
+        $this->get(route('online-stores.design', [$this->store, 'device' => 'desktop']))->assertOk()
+            ->assertSee('data-intro-card', false)->assertSee('data-perks-card', false)->assertSee('data-header-card', false)->assertSee('name="hero_cols"', false)
+            ->assertSee('name="ls[card][bg_on]"', false)->assertSee('الواجهة الرئيسية');
+        $this->get(route('online-stores.design', [$this->store, 'device' => 'general']))->assertOk()->assertSee('data-style-card', false)->assertSee('name="style[font]"', false);
+        $this->withSession(['locale' => 'en'])->get(route('online-stores.design', [$this->store, 'device' => 'mobile']))->assertOk()->assertSee('Main hero')->assertSee('Service phrases');
+    }
+}
