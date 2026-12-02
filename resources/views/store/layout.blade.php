@@ -232,8 +232,9 @@
     </dialog>
 
     {{-- القائمة الجانبية على الجوال: الأقسام والروابط والوضع الداكن --}}
-    <dialog id="storeMenu" aria-label="{{ __('القائمة') }}" class="ms-0 me-auto my-0 h-dvh max-h-none w-[min(20rem,85vw)] overflow-y-auto bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
-        <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+    <dialog id="storeMenu" aria-label="{{ __('القائمة') }}" class="ms-0 me-auto my-0 h-dvh max-h-none w-[min(20rem,85vw)] overflow-y-auto overscroll-contain bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100">
+        {{-- رأس القائمة ثابت أعلاها: زر الإغلاق ظاهر مهما مرّر العميل --}}
+        <div class="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
             {{-- شعار المتجر بجوار اسمه (طلب حسن 01/12) --}}
             <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5" data-menu-brand>@if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-9 w-auto max-w-20 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif<span class="truncate font-bold">{{ $store->title() }}</span></a>
             <button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
@@ -255,7 +256,7 @@
                 @if ($mapsOn)<a href="{{ $r('branches') }}" class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{!! $icon('branches', 'h-5 w-5 text-slate-500') !!}{{ __('مواقع الفروع') }}</a>@endif
                 <a href="{{ $r('favorites') }}" class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{!! $icon('favorites', 'h-5 w-5 text-slate-500') !!}<span class="flex-1">{{ __('المفضلة') }}</span><span data-fav-count class="hidden text-xs text-slate-400 tabular-nums">0</span></a>
                 @if ($loginOn || $customer)<a href="{{ $r('orders') }}" @if (! $customer) data-login="{{ $r('orders') }}" @endif class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{!! $icon('orders', 'h-5 w-5 text-slate-500') !!}{{ __('طلباتي') }}</a>@endif
-                @if ($themeMode === 'toggle')<button type="button" class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-slate-800" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'">{!! $icon('theme', 'h-5 w-5 text-slate-500') !!}{{ __('الوضع الداكن') }}</button>@endif
+                @if ($themeMode === 'toggle')<button type="button" class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-slate-800" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'">{{-- الزر يعرض الوضع الذي ينقل إليه: الداكن في الفاتح، والفاتح في الداكن --}}@if ($ic['theme'] === 'moon'){!! $icon('theme', 'h-5 w-5 text-slate-500 dark:hidden') !!}@include('store.icon', ['icon' => 'sun', 'class' => 'hidden h-5 w-5 text-slate-400 dark:block'])@else{!! $icon('theme', 'h-5 w-5 text-slate-500') !!}@endif<span class="dark:hidden">{{ __('الوضع الداكن') }}</span><span class="hidden dark:inline">{{ __('الوضع الفاتح') }}</span></button>@endif
                 {{-- اللغة هنا على الجوال بدل الرأس (TAS-2804) --}}
                 <a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800" data-menu-lang>@if ($ic['lang'] === 'flag')@include('store.lang-flag', ['lang' => $other])@else{!! $icon('lang') !!}@endif{{ $other === 'en' ? 'English' : 'العربية' }}</a>
             </div>
@@ -424,8 +425,10 @@
             // بالتفويض: أزرار الشريط السفلي تأتي بعد هذا السكربت في آخر الصفحة
             document.addEventListener('click', (e) => {
                 if (e.target.closest('[data-search-open]')) open();
-                else if (e.target.closest('[data-menu-open]')) menu.showModal();
+                else if (e.target.closest('[data-menu-open]')) { menu.showModal(); document.documentElement.classList.add('overflow-hidden'); }
             });
+            // الصفحة خلف القائمة لا تتحرك وهي مفتوحة (على iPhone كان التمرير يحرّك الصفحة فتبدو القائمة معلقة)
+            menu.addEventListener('close', () => document.documentElement.classList.remove('overflow-hidden'));
             // النقر خارج اللوحة يغلقها
             [dlg, menu].forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
             dlg.querySelectorAll('[data-search-close]').forEach((b) => b.addEventListener('click', () => dlg.close()));

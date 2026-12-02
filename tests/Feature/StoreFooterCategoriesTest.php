@@ -103,6 +103,13 @@ class StoreFooterCategoriesTest extends TestCase
             ->assertSee('data-wa-float', false)->assertSee('© متجر التذييل')->assertDontSee('فارغة')->getContent();
         // الرابط الخارجي في تبويب جديد بلا وصول للصفحة الأصلية
         $this->assertMatchesRegularExpression('#href="https://maroof\.sa/1"[^>]*target="_blank" rel="noopener"#', $html);
+        // على الجوال لا يغطي زر واتساب زر «متابعة الشراء» في السلة، ويبقى في باقي الصفحات (طلب حسن 02/12)
+        $this->assertDoesNotMatchRegularExpression('#class="[^"]*store-wa-float[^"]*max-lg:!hidden#', $html);
+        $this->assertMatchesRegularExpression('#class="[^"]*store-wa-float[^"]*max-lg:!hidden#', $this->get('/s/foot-shop/cart')->assertOk()->getContent());
+        // زر الوضع في القائمة الجانبية يعرض الوضع الذي ينقل إليه، ورأسها ثابت، وصورة المعرض بلا src فارغ
+        $this->assertStringContainsString('<span class="hidden dark:inline">'.__('الوضع الفاتح').'</span>', $html);
+        $this->assertStringContainsString('sticky top-0 z-10 flex items-center justify-between', $html);
+        $this->assertStringNotContainsString('<img src="" alt=""', $html);
         $this->assertStringContainsString('aria-label="mada"', $html);
         // شعارات الدفع الأصلية داخل عمود النبذة أعلى التذييل، لا في شريط مستقل (#122)
         $this->assertStringContainsString('images/pay/tabby.png', $html);

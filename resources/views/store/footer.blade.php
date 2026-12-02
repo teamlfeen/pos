@@ -108,5 +108,6 @@
     </div>
 </footer>
 @if ($fd['whatsapp_float'] && $wa)
-    <a href="{{ $wa }}" target="_blank" rel="noopener" class="store-wa-float fixed bottom-5 end-5 z-40 grid size-14 place-items-center rounded-full bg-[#25d366] text-white shadow-lg ring-4 ring-white/60 transition hover:scale-105 dark:ring-slate-900/60" aria-label="{{ __('تواصل معنا عبر واتساب') }}" data-wa-float>@include('store.social-icon', ['icon' => 'whatsapp', 'class' => 'h-7 w-7'])</a>
+    {{-- في السلة والدفع يختفي على الجوال: كان يغطي زر «متابعة الشراء» (طلب حسن 02/12) --}}
+    <a href="{{ $wa }}" target="_blank" rel="noopener" @class(['store-wa-float fixed bottom-5 end-5 z-40 grid size-14 place-items-center rounded-full bg-[#25d366] text-white shadow-lg ring-4 ring-white/60 transition hover:scale-105 dark:ring-slate-900/60', 'max-lg:!hidden' => request()->routeIs('store.cart', 'store.checkout')]) aria-label="{{ __('تواصل معنا عبر واتساب') }}" data-wa-float>@include('store.social-icon', ['icon' => 'whatsapp', 'class' => 'h-7 w-7'])</a>
 @endif

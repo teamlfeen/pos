@@ -8,7 +8,7 @@
             <button type="button" class="grid h-11 w-11 place-items-center rounded-full bg-white/10 text-2xl transition hover:bg-white/20" data-lb-close aria-label="{{ __('إغلاق') }}">×</button>
         </div>
         <div class="relative min-h-0 flex-1 touch-pan-y select-none overflow-hidden" data-lb-stage>
-            <img src="" alt="" class="absolute inset-0 m-auto h-full w-full object-contain px-2 transition-transform duration-200 will-change-transform" data-lb-img draggable="false">
+            <img alt="" class="absolute inset-0 m-auto h-full w-full object-contain px-2 transition-transform duration-200 will-change-transform" data-lb-img draggable="false">
             <button type="button" class="absolute start-3 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-2xl transition hover:bg-white/25 max-sm:hidden" data-lb-step="-1" aria-label="{{ __('السابق') }}"><span class="rtl:rotate-180" aria-hidden="true">‹</span></button>
             <button type="button" class="absolute end-3 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-2xl transition hover:bg-white/25 max-sm:hidden" data-lb-step="1" aria-label="{{ __('التالي') }}"><span class="rtl:rotate-180" aria-hidden="true">›</span></button>
         </div>
