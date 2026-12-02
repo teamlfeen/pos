@@ -72,7 +72,7 @@
                 <a href="{{ $ins['url'] }}" target="_blank" rel="noopener" class="mt-1 inline-block text-sm underline">{{ __('التقرير الكامل للطباعة') }}</a>
             </div>
         </div>
-        @if ($ins['note'])<p class="mt-3 whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">{{ $ins['note'] }}</p>@endif
+        @if ($ins['note'])<p dir="auto" class="mt-3 whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">{{ $ins['note'] }}</p>@endif
         <div class="mt-4 grid gap-4 sm:grid-cols-5">
             <div class="sm:col-span-2">@include('vehicles._body', ['grades' => array_map(fn ($b) => $b['grade'], $ins['body']), 'nums' => array_map(fn ($b) => $b['n'], $ins['body']), 'class' => 'mx-auto h-64'])</div>
             <div class="min-w-0 sm:col-span-3">
@@ -80,7 +80,7 @@
                 @forelse ($ins['defects'] as $i => $d)
                     <div class="flex items-start gap-2 border-b border-slate-100 py-2 text-sm dark:border-slate-800">
                         <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-slate-900 text-xs font-bold dark:border-white">{{ $i + 1 }}</span>
-                        <div class="min-w-0 flex-1"><b>{{ $d['label'] }}</b> <span class="text-slate-500">— {{ $d['state'] }}</span>@if ($d['note'])<div class="text-xs text-slate-500">{{ $d['note'] }}</div>@endif</div>
+                        <div class="min-w-0 flex-1"><b>{{ $d['label'] }}</b> <span class="text-slate-500">— {{ $d['state'] }}</span>@if ($d['note'])<div dir="auto" class="text-xs text-slate-500">{{ $d['note'] }}</div>@endif</div>
                         @if ($d['photo'])<a href="{{ $d['photo'] }}" target="_blank" rel="noopener" class="shrink-0"><img src="{{ $d['photo'] }}" alt="{{ $d['label'] }}" class="h-12 w-16 rounded-lg object-cover" loading="lazy"></a>@endif
                     </div>
                 @empty
@@ -94,7 +94,7 @@
                     <summary class="flex cursor-pointer list-none items-center justify-between gap-2 py-2.5 text-sm font-bold">{{ $s['label'] }} <span class="flex items-center gap-2 font-normal text-slate-500"><span class="tabular-nums">{{ $s['ok'] }}/{{ count($s['rows']) }} {{ __('سليم') }}</span><span class="transition group-open:rotate-180" aria-hidden="true">⌄</span></span></summary>
                     <ul class="pb-2 text-sm">
                         @foreach ($s['rows'] as $r)
-                            <li class="flex items-start justify-between gap-3 border-t border-slate-100 py-1.5 dark:border-slate-800"><span>{{ $r['label'] }}@if ($r['note'])<span class="block text-xs text-slate-500">{{ $r['note'] }}</span>@endif</span><span class="{{ $r['s'] === 'ok' ? 'text-slate-500' : 'font-semibold' }} {{ $r['s'] === 'fault' ? 'underline' : '' }}">{{ $r['state'] }}</span></li>
+                            <li class="flex items-start justify-between gap-3 border-t border-slate-100 py-1.5 dark:border-slate-800"><span>{{ $r['label'] }}@if ($r['note'])<span dir="auto" class="block text-xs text-slate-500">{{ $r['note'] }}</span>@endif</span><span class="{{ $r['s'] === 'ok' ? 'text-slate-500' : 'font-semibold' }} {{ $r['s'] === 'fault' ? 'underline' : '' }}">{{ $r['state'] }}</span></li>
                         @endforeach
                     </ul>
                 </details>

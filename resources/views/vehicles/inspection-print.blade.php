@@ -38,7 +38,7 @@
             @foreach ($top as $r)<div class="border-b border-black/20 py-1"><dt class="text-xs text-slate-600">{{ $r['label'] }}</dt><dd class="font-semibold">{{ $r['value'] }}</dd></div>@endforeach
         </dl>
     @endif
-    @if ($report['note'])<p class="mt-3 whitespace-pre-line rounded border border-black/30 p-2">{{ $report['note'] }}</p>@endif
+    @if ($report['note'])<p dir="auto" class="mt-3 whitespace-pre-line rounded border border-black/30 p-2">{{ $report['note'] }}</p>@endif
 
     <section class="avoid mt-4 grid gap-4 sm:grid-cols-5">
         <div class="sm:col-span-2">
@@ -50,7 +50,7 @@
             @forelse ($report['defects'] as $i => $d)
                 <div class="avoid flex items-start gap-2 border-b border-black/20 py-1.5">
                     <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-black text-xs font-bold">{{ $i + 1 }}</span>
-                    <div class="min-w-0 flex-1"><b>{{ $d['label'] }}</b> — {{ $d['state'] }}@if ($d['note'])<div class="text-xs">{{ $d['note'] }}</div>@endif</div>
+                    <div class="min-w-0 flex-1"><b>{{ $d['label'] }}</b> — {{ $d['state'] }}@if ($d['note'])<div dir="auto" class="text-xs">{{ $d['note'] }}</div>@endif</div>
                     @if ($d['photo'])<img src="{{ $d['photo'] }}" alt="" class="h-12 w-16 rounded object-cover">@endif
                 </div>
             @empty
@@ -64,7 +64,7 @@
             <table class="avoid w-full border-collapse">
                 <caption class="mb-1 text-start font-bold">{{ $s['label'] }} <span class="text-xs font-normal">({{ $s['ok'] }}/{{ count($s['rows']) }} {{ __('سليم') }})</span></caption>
                 @foreach ($s['rows'] as $r)
-                    <tr class="border-b border-black/20"><td class="py-1">{{ $r['label'] }}@if ($r['note'])<div class="text-xs">{{ $r['note'] }}</div>@endif</td><td class="py-1 text-end {{ $tones[$r['s']] }}">{{ $r['state'] }}</td></tr>
+                    <tr class="border-b border-black/20"><td class="py-1">{{ $r['label'] }}@if ($r['note'])<div dir="auto" class="text-xs">{{ $r['note'] }}</div>@endif</td><td class="py-1 text-end {{ $tones[$r['s']] }}">{{ $r['state'] }}</td></tr>
                 @endforeach
             </table>
         @endforeach
