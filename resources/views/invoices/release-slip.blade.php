@@ -127,7 +127,9 @@
                 </tr></table>
             </div>
             @if ($ship !== null)
-                <div class="from"><div class="k">توصيل إلى <span class="en">Deliver to</span></div><div class="v" style="font-size:14px">{{ $ship['address'] ?? '—' }}</div>@if ($ship['phone'] ?? null)<div class="mono">{{ $ship['phone'] }}</div>@endif</div>
+                <div class="from"><div class="k">توصيل إلى <span class="en">Deliver to</span></div><div class="v" style="font-size:14px">@if ($ship['label'] ?? null)<b>{{ $ship['label'] }}</b> — @endif{{ $ship['address'] ?? '—' }}</div>@if (($ship['contact'] ?? null) || ($ship['phone'] ?? null))<div>{{ $ship['contact'] ?? '' }}@if ($ship['phone'] ?? null) <span class="mono">{{ $ship['phone'] }}</span>@endif</div>@endif
+                    @if ($via = \App\Services\PosDelivery::channelLine($ship, true))<div style="margin-top:4px"><span class="k">منفذ التوصيل <span class="en">Delivery by</span></span> <b>{{ $via }}</b></div>@endif
+                    @if ($ship['notes'] ?? null)<div class="muted">{{ $ship['notes'] }}</div>@endif</div>
             @endif
             <table class="items">
                 <thead><tr>
@@ -179,7 +181,7 @@
                 <tr><td>الكاشير</td><td style="text-align:left">{{ $invoice->user->name }}</td></tr>
             </table>
             <div class="from"><div>تُستلم من</div><div class="v">{{ $loc->name }}</div>@if ($loc->branch)<div>{{ $loc->branch->name }}</div>@endif</div>
-            @if ($ship !== null)<div class="from"><div>توصيل إلى</div><div class="b">{{ $ship['address'] ?? '—' }}</div>@if ($ship['phone'] ?? null)<div dir="ltr">{{ $ship['phone'] }}</div>@endif</div>@endif
+            @if ($ship !== null)<div class="from"><div>توصيل إلى</div><div class="b">@if ($ship['label'] ?? null){{ $ship['label'] }} — @endif{{ $ship['address'] ?? '—' }}</div>@if ($ship['contact'] ?? null)<div>{{ $ship['contact'] }}</div>@endif @if ($ship['phone'] ?? null)<div dir="ltr">{{ $ship['phone'] }}</div>@endif @if ($via = \App\Services\PosDelivery::channelLine($ship, true))<div>المنفذ: <b>{{ $via }}</b></div>@endif @if ($ship['notes'] ?? null)<div>{{ $ship['notes'] }}</div>@endif</div>@endif
             <table class="it">
                 @foreach ($s['items'] as $r)
                     <tr>

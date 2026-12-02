@@ -10879,5 +10879,16 @@
     "لا يوجد شعار.": "There is no logo.",
     "لم يُطلب": "Not requested",
     "ليس للمنتج صورة رئيسية.": "The product has no main image.",
-    "نوع غير معروف: banner أو product_image أو product_gallery أو logo.": "Unknown kind: banner, product_image, product_gallery or logo."
+    "نوع غير معروف: banner أو product_image أو product_gallery أو logo.": "Unknown kind: banner, product_image, product_gallery or logo.",
+    "اختر العميل أولًا لتحديد عنوان التوصيل.": "Choose the customer first to set the delivery address.",
+    "+ عنوان جديد": "+ New address",
+    "منفذ التوصيل": "Delivery by",
+    "شركة التوصيل": "Delivery company",
+    "ملاحظة للتوصيل": "Delivery note",
+    "التوصيل إلى": "Deliver to",
+    "مندوب المحل": "Store driver",
+    "شركة توصيل": "Delivery company",
+    "يُحدَّد لاحقًا": "Decide later",
+    "عنوان التوصيل ليس من عناوين هذا العميل.": "The delivery address is not one of this customer's addresses.",
+    "اختر شركة توصيل من الشركات المفعّلة في المتجر.": "Choose a delivery company from those active in the store."
 }

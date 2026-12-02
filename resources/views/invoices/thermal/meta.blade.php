@@ -8,6 +8,10 @@
             @if (! empty($food['delivery']['address']))<tr><td>التوصيل</td><td style="text-align:left">{{ $food['delivery']['address'] }}</td></tr>@endif
             @if (! empty($food['delivery']['time']))<tr><td>الاستلام</td><td class="n">{{ $food['delivery']['time'] }}</td></tr>@endif
         @endif
+        @if ($ship = $invoice->meta['delivery'] ?? null)
+            <tr><td>التوصيل</td><td style="text-align:left">@if ($ship['label'] ?? null){{ $ship['label'] }} — @endif{{ $ship['address'] ?? '—' }}</td></tr>
+            @if ($via = \App\Services\PosDelivery::channelLine($ship, true))<tr><td>المنفذ</td><td style="text-align:left">{{ $via }}</td></tr>@endif
+        @endif
         @if ($tour = $invoice->tourist())
             <tr><td>السائح</td><td style="text-align:left">{{ $tour['name'] }}</td></tr>
             <tr><td>الجواز</td><td class="n">{{ $tour['passport'] }}@if (! empty($tour['nationality'])) · {{ $tour['nationality'] }}@endif</td></tr>

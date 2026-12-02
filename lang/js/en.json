@@ -1116,5 +1116,14 @@
     "استلام الآن": "Pick up now",
     "استلام لاحقًا": "Pick up later",
     "طريقة الاستلام": "Fulfilment",
-    "التوصيل يحتاج إلى عميل: اختر العميل أولًا.": "Delivery needs a customer: choose the customer first."
+    "التوصيل يحتاج إلى عميل: اختر العميل أولًا.": "Delivery needs a customer: choose the customer first.",
+    "سطر واحد للتوصيل": "One line for delivery",
+    ":n سطور للتوصيل": ":n lines for delivery",
+    "تعذّر تحميل العناوين — يُستخدم العنوان الافتراضي للعميل.": "Couldn't load the addresses — the customer's default address will be used.",
+    "لا توجد عناوين لهذا العميل — أضف عنوانًا جديدًا.": "This customer has no addresses — add a new one.",
+    "لا يوجد مندوب في هذا الفرع: امنح موظفًا صلاحية «التوصيل».": "No driver in this branch: give an employee the “Delivery” permission.",
+    "لا توجد شركة شحن مفعّلة في المتجر الإلكتروني.": "No shipping company is active in the online store.",
+    "اختر عنوان التوصيل أو أضف عنوانًا جديدًا.": "Choose the delivery address or add a new one.",
+    "تمت إضافة العنوان «:label».": "Address “:label” added.",
+    "تعذّر حفظ العنوان.": "Couldn't save the address."
 }

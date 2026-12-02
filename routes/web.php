@@ -511,6 +511,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/pos/availability/{product:id}', [PosController::class, 'availability'])->name('pos.availability');
     Route::post('/pos/{register}/products', [PosController::class, 'quickProduct'])->middleware('throttle:30,1')->name('pos.products.quick');
     Route::get('/pos/ping', [PosController::class, 'ping'])->name('pos.ping');
+    Route::get('/pos/parties/{party:id}/addresses', [PosController::class, 'addresses'])->name('pos.addresses');
+    Route::post('/pos/parties/{party:id}/addresses', [PosController::class, 'addressStore'])->middleware('throttle:30,1')->name('pos.addresses.store');
     // وضع المطعم: طلبات الطاولات والسفري والتوصيل من نقطة البيع، وتذكرة المطبخ، وشاشة المطبخ
     Route::controller(RestaurantController::class)->prefix('restaurant')->name('restaurant.')->group(function () {
         Route::get('/orders', 'orders')->name('orders');

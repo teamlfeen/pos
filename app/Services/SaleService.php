@@ -120,11 +120,8 @@ class SaleService
             if (! $party) {
                 throw ValidationException::withMessages(['party_id' => __('التوصيل يحتاج إلى عميل: اختر العميل أولًا.')]);
             }
-            $address = $party->deliveryAddresses()->first();
-            $extra['meta'] = ($extra['meta'] ?? []) + ['delivery' => array_filter([
-                'address' => $address?->line() ?: (collect($party->address ?? [])->filter()->join('، ') ?: null),
-                'phone' => $address?->phone ?? $party->phone,
-            ])];
+            // العنوان المختار والمنفذ من نافذة الدفع (TAS-2911)، وبلا اختيار العنوان الافتراضي
+            $extra['meta'] = ($extra['meta'] ?? []) + ['delivery' => PosDelivery::resolve($party, $est->id, (int) $register->branch_id, $data['delivery'] ?? [])];
         }
         $allowNegative = (bool) ($est->settings['allow_negative_stock'] ?? false);
         if (! $allowNegative) {

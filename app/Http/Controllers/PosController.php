@@ -20,6 +20,7 @@ use App\Models\Location;
 use App\Models\LoyaltyTransaction;
 use App\Models\OnlineOrder;
 use App\Models\Party;
+use App\Models\PartyAddress;
 use App\Models\PosVoid;
 use App\Models\Product;
 use App\Models\Promotion;
@@ -35,6 +36,7 @@ use App\Services\CustomerScreens;
 use App\Services\DigitalGoods;
 use App\Services\Loyalty;
 use App\Services\OnlineOrderService;
+use App\Services\PartyAddressService;
 use App\Services\PaymentMethods;
 use App\Services\PosApprovalService;
 use App\Services\PriceLists;
@@ -93,6 +95,7 @@ class PosController extends Controller
 
         $products = collect();
         if ($register) {
+            OnlineOrderService::deliveryProduct($user->establishment_id); // سطر «رسوم التوصيل» من نافذة الدفع (TAS-2911)
             $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->pluck('quantity', 'product_id');
             $reserved = Reservations::reserved((int) $register->location_id); // محجوز لأوامر بيع
             $est = $user->establishment;
@@ -196,6 +199,11 @@ class PosController extends Controller
             'loyalty' => Loyalty::enabled($user->establishment) ? Loyalty::settings($user->establishment) : null,
             'goalOn' => (bool) CustomerGoals::settings($user->establishment),
             // وضع المطعم: الطاولات والطلبات المفتوحة تُحمَّل من الخادم (يشترك فيها كل أجهزة الفرع والمطبخ)
+            // توصيل سطور الفاتورة (TAS-2911): المندوبون وشركات الشحن، وعناوين العميل تُحمَّل عند الحاجة
+            'delivery' => $register ? \App\Services\PosDelivery::options($user->establishment_id, (int) $register->branch_id) + [
+                'channels' => array_map(fn ($c) => __($c), \App\Services\PosDelivery::CHANNELS),
+                'addresses' => route('pos.addresses', ['party' => '__P__']),
+            ] : null,
             'restaurant' => $register && RestaurantOrders::on($register) ? [
                 'orders' => route('restaurant.orders', ['register' => $register->id]),
                 'store' => route('restaurant.orders.store'),
@@ -209,6 +217,30 @@ class PosController extends Controller
     }
 
     // كود الخصم: يُتحقق منه على الخادم ثم يدخل العرض في حساب السلة (والبيع يتحقق مرة أخرى)
+    /** عناوين توصيل العميل لنافذة الدفع (TAS-2911) */
+    public function addresses(Request $request, Party $party): JsonResponse
+    {
+        abort_unless($request->user()->can('sell') && $party->establishment_id === $request->user()->establishment_id, 404);
+
+        return response()->json(['addresses' => $party->deliveryAddresses()->get()->map(fn (PartyAddress $a) => self::addressRow($a))->values()]);
+    }
+
+    /** إضافة عنوان للعميل من نافذة الدفع بحقول ملف العميل نفسها (PartyAddressService) */
+    public function addressStore(Request $request, Party $party, PartyAddressService $service): JsonResponse
+    {
+        abort_unless($request->user()->can('sell') && $party->establishment_id === $request->user()->establishment_id, 404);
+        $data = $request->validate(PartyAddressService::rules(), PartyAddressService::MESSAGES);
+        $data['is_default'] = $request->boolean('is_default') || ! $party->deliveryAddresses()->exists();
+        $a = $service->save($party, 'address', $data);
+
+        return response()->json(['address' => self::addressRow($a->fresh())], 201);
+    }
+
+    private static function addressRow(PartyAddress $a): array
+    {
+        return ['id' => $a->public_id, 'label' => $a->label, 'line' => $a->line(), 'contact' => $a->contact_name, 'phone' => $a->phone, 'default' => (bool) $a->is_default, 'pin' => $a->hasPin()];
+    }
+
     public function promoCode(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -759,6 +791,14 @@ class PosController extends Controller
             'items.*.location_id' => ['nullable', 'integer'],
             'items.*.fulfilment' => ['nullable', Rule::in(array_keys(Product::FULFILMENTS))],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
+            // عنوان التوصيل ومنفذه حين في الفاتورة سطر توصيل (TAS-2911، PosDelivery)
+            'delivery' => ['nullable', 'array'],
+            'delivery.address_id' => ['nullable', 'string', 'max:24'],
+            'delivery.channel' => ['nullable', Rule::in(array_keys(\App\Services\PosDelivery::CHANNELS))],
+            'delivery.driver_id' => ['nullable', 'integer', 'required_if:delivery.channel,driver'],
+            'delivery.carrier_id' => ['nullable', 'integer', 'required_if:delivery.channel,carrier'],
+            'delivery.fee' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'delivery.notes' => ['nullable', 'string', 'max:300'],
             'items.*.price' => ['nullable', 'numeric', 'min:0'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
             'items.*.serial_number' => ['nullable', 'string', 'max:100'],

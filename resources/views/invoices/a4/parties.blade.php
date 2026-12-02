@@ -33,6 +33,10 @@
                             @if (! empty($dl['address']))<tr><td class="k">التوصيل إلى <span class="en">Deliver to</span></td><td class="v" style="font-weight:normal">{{ $dl['address'] }}</td></tr>@endif
                             @if (! empty($dl['time']))<tr><td class="k">وقت الاستلام <span class="en">Pickup time</span></td><td class="v mono" style="text-align:right">{{ $dl['time'] }}</td></tr>@endif
                         @endif
+                        @if ($ship = $invoice->meta['delivery'] ?? null)
+                            <tr><td class="k">التوصيل إلى <span class="en">Deliver to</span></td><td class="v" style="font-weight:normal">@if ($ship['label'] ?? null)<b>{{ $ship['label'] }}</b> — @endif{{ $ship['address'] ?? '—' }}@if ($ship['phone'] ?? null) · <span class="mono">{{ $ship['phone'] }}</span>@endif</td></tr>
+                            @if ($via = \App\Services\PosDelivery::channelLine($ship, true))<tr><td class="k">منفذ التوصيل <span class="en">Delivery by</span></td><td class="v" style="font-weight:normal">{{ $via }}</td></tr>@endif
+                        @endif
                         @if ($invoice->quotation?->order_number)<tr><td class="k">أمر البيع <span class="en">Sales order</span></td><td class="v mono" style="text-align:right">{{ $invoice->quotation->order_number }}</td></tr>@endif
                         @if ($invoice->originalInvoice)<tr><td class="k">{{ $originalLabel }} <span class="en">Original invoice</span></td><td class="v mono" style="text-align:right">{{ $invoice->originalInvoice->number }}</td></tr>@endif
                     </table>
