@@ -47,6 +47,7 @@ use App\Http\Controllers\McpOAuthController;
 use App\Http\Controllers\McpUploadController;
 use App\Http\Controllers\MenuSettingsController;
 use App\Http\Controllers\ModifierGroupController;
+use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OnlineOrderController;
 use App\Http\Controllers\OrderFileController;
 use App\Http\Controllers\OrgDocumentController;
@@ -533,6 +534,13 @@ Route::middleware('auth')->group(function () {
 
     // الأعمدة المخفية في جداول القوائم (لكل مستخدم)
     Route::post('/me/table-columns', [UserPreferenceController::class, 'columns'])->middleware('throttle:60,1')->name('me.table-columns');
+    // معالج ترحيب التاجر وقائمة «ابدأ هنا» (TAS-2976): للمالك فقط
+    Route::controller(OnboardingController::class)->prefix('getting-started')->name('onboarding')->group(function () {
+        Route::post('/products', 'products')->name('.products');
+        Route::post('/hide', 'hide')->name('.hide');
+        Route::post('/{step}/skip', 'skip')->whereAlpha('step')->name('.skip');
+        Route::get('/{step?}', 'show')->whereAlpha('step')->name('');
+    });
     // تفضيلات المستخدم (TAS-2768): الصفحة، والحفظ السريع من أزرار الرأس
     Route::get('/preferences', [UserPreferenceController::class, 'show'])->name('preferences');
     Route::put('/preferences', [UserPreferenceController::class, 'update'])->name('preferences.update');

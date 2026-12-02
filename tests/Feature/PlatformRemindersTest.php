@@ -117,7 +117,7 @@ class PlatformRemindersTest extends TestCase
         $this->signupStore([
             'store_name' => 'متجر التنبيه', 'owner_name' => 'سارة', 'email' => 'alert@store.test', 'phone' => '0501112299', 'city' => 'جدة',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'retail',
-        ])->assertRedirect(route('subscription.show'));
+        ])->assertRedirect(route('onboarding', 'identity'));
         Notification::assertSentTo($admin, PlatformEvent::class, function (PlatformEvent $n) use ($admin) {
             $mail = $n->toMail($admin);
 

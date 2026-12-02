@@ -32,7 +32,7 @@ class MenuOrderingTest extends TestCase
         $this->signupStore([
             'store_name' => 'مطعم المنيو', 'owner_name' => 'سالم', 'email' => 'menu@food.test', 'phone' => '0501112266',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
-        ])->assertRedirect(route('subscription.show'));
+        ])->assertRedirect(route('onboarding', 'identity'));
         $this->owner = User::where('email', 'menu@food.test')->first();
         $this->register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->first();
         $this->actingAs($this->owner)->post(route('products.store'), ['name' => 'برجر لحم', 'sku' => 'B1', 'type' => 'service', 'unit' => 'حبة', 'price' => 30, 'is_active' => 1])->assertSessionHasNoErrors();

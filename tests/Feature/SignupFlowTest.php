@@ -76,7 +76,7 @@ class SignupFlowTest extends TestCase
         $this->get(route('signup.method'))->assertOk();
 
         $this->post(route('signup.complete'), ['business_mode' => 'retail', 'business_kind' => 'tailoring', 'site_type' => 'store', 'plan' => Plan::SINGLE, 'cycle' => 'yearly'])
-            ->assertRedirect(route('subscription.show'));
+            ->assertRedirect(route('onboarding', 'identity'));
         $owner = User::where('email', 'saad@tailor.test')->firstOrFail();
         $this->assertAuthenticatedAs($owner);
         $this->assertTrue(password_verify('Secret123', $owner->password));

@@ -56,6 +56,18 @@ class Product extends Model
         return static::withoutGlobalScope('templates');
     }
 
+    /** رمز الصنف التالي P00001…: المحذوف يحتفظ برمزه، والقيد الفريد يشمله */
+    public static function nextSku(int $estId): string
+    {
+        $all = fn () => static::withTemplates()->withTrashed()->where('establishment_id', $estId);
+        $n = $all()->count() + 1;
+        do {
+            $sku = 'P'.str_pad((string) $n++, 5, '0', STR_PAD_LEFT);
+        } while ($all()->where('sku', $sku)->exists());
+
+        return $sku;
+    }
+
     public function resolveRouteBinding($value, $field = null)
     {
         return static::withTemplates()->where($field ?? $this->getRouteKeyName(), $value)->first();

@@ -95,7 +95,7 @@ class PlatformTest extends TestCase
 
     public function test_signup_provisions_a_ready_store_awaiting_payment(): void
     {
-        $this->signup()->assertRedirect(route('subscription.show'));
+        $this->signup()->assertRedirect(route('onboarding', 'identity'));
         $owner = User::where('email', 'new@store.test')->first();
         $this->assertAuthenticatedAs($owner);
         $this->assertTrue($owner->isOwner());
@@ -315,7 +315,7 @@ class PlatformTest extends TestCase
         // رسائل التحقق بلغة النموذج
         $this->from('/en/signup')->signup(['lang' => 'en', 'store_name' => '', 'phone' => '1'])
             ->assertRedirect('/en/signup')->assertSessionHasErrors(['store_name' => 'The Store name field is required.', 'phone' => 'Enter the mobile number as 05XXXXXXXX.']);
-        $this->signup(['lang' => 'en'])->assertRedirect(route('subscription.show'))
+        $this->signup(['lang' => 'en'])->assertRedirect(route('onboarding', 'identity'))
             ->assertSessionHas('status', 'Welcome to '.\App\Support\Brand::name('en').'. Your store is ready; complete the subscription payment within '.config('platform.payment_days').' days to keep access.');
         $this->assertAuthenticated();
     }
@@ -440,7 +440,7 @@ class PlatformTest extends TestCase
         $this->signup(['until' => 'setup', 'cycle' => 'biennial'])->assertSee('value="biennial" checked', false)->assertSee('data-cycle-card="monthly"', false);
 
         // التسجيل لسنتين، ثم دفعة السنتين تمدد 24 شهرًا
-        $this->signup(['cycle' => 'biennial'])->assertRedirect(route('subscription.show'));
+        $this->signup(['cycle' => 'biennial'])->assertRedirect(route('onboarding', 'identity'));
         $est = User::where('email', 'new@store.test')->first()->establishment;
         $this->assertSame('biennial', $est->subscription->requested_cycle);
         $this->get('/settings/subscription')->assertSee('سنتان')->assertSee('2,160.00');

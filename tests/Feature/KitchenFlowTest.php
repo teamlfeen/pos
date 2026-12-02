@@ -42,7 +42,7 @@ class KitchenFlowTest extends TestCase
         $this->signupStore([
             'store_name' => 'مطعم الاختبار', 'owner_name' => 'سالم', 'email' => 'flow@food.test', 'phone' => '0501112244',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
-        ])->assertRedirect(route('subscription.show'));
+        ])->assertRedirect(route('onboarding', 'identity'));
         auth()->logout();
         $this->owner = User::where('email', 'flow@food.test')->first();
         $this->register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->first();

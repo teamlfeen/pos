@@ -302,10 +302,10 @@ class SignupController extends Controller
         app()->setLocale($req->locale);
         $status = __('مرحبًا بك في :app. متجرك جاهز، وأكمل دفع الاشتراك خلال :days أيام ليستمر الدخول.', ['app' => \App\Support\Brand::name(), 'days' => config('platform.payment_days')]);
 
-        // بالذكاء الاصطناعي: صفحة ربط المساعد ليكمل الأصناف والإعدادات، واليدوي: صفحة الاشتراك والدفع
+        // بالذكاء الاصطناعي: صفحة ربط المساعد ليكمل الأصناف والإعدادات، واليدوي: معالج الإعداد (TAS-2976)
         return $req->setup_method === 'ai'
             ? redirect()->route('ai-assistants.index')->with('status', $status.' '.__('اربط مساعدك الذكي الآن ليضيف أصنافك ويكمل الإعداد معك.'))
-            : redirect()->route('subscription.show')->with('status', $status);
+            : redirect()->route('onboarding', 'identity')->with('status', $status);
     }
 
     /** صفحة خطوة: الطلب في خطوتها (أو بعدها لخطوة طريقة الإعداد)، وإلا يعود إلى خطوته */

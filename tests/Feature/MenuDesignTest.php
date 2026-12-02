@@ -35,7 +35,7 @@ class MenuDesignTest extends TestCase
         $this->signupStore([
             'store_name' => 'مطعم التصميم', 'owner_name' => 'سالم', 'email' => 'design@food.test', 'phone' => '0501112288',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
-        ])->assertRedirect(route('subscription.show'));
+        ])->assertRedirect(route('onboarding', 'identity'));
         $this->owner = User::where('email', 'design@food.test')->first();
         $est = $this->owner->establishment_id;
         $this->riyadh = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est))->first()->branch;

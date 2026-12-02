@@ -19,6 +19,37 @@
     </form>
     </x-slot:actions>
 
+    {{-- «ابدأ هنا» (TAS-2976): خطوات الإعداد حتى تكتمل أو يخفيها المالك --}}
+    @if ($onboarding)
+        @php $ob = $onboarding['progress']; @endphp
+        <section class="card mb-6" data-getting-started aria-labelledby="gs-title">
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="w-full min-w-0 sm:w-auto sm:flex-1">
+                    <h2 id="gs-title" class="text-lg font-bold">{{ __('ابدأ هنا') }}</h2>
+                    <p class="text-sm text-slate-500">{{ __('أكمل إعداد منشأتك لتبدأ البيع: :done من :total خطوات مكتملة.', ['done' => $ob['done'], 'total' => $ob['total']]) }}</p>
+                </div>
+                <a href="{{ route('onboarding', $onboarding['next'] ?? null) }}" class="btn btn-primary">{{ $ob['done'] > 1 ? __('أكمل الإعداد') : __('ابدأ الإعداد') }}</a>
+                <form method="POST" action="{{ route('onboarding.hide') }}">@csrf<button class="btn btn-ghost" title="{{ __('تعود إليها من «الإعدادات»') }}">{{ __('إخفاء') }}</button></form>
+            </div>
+            <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="progressbar" aria-valuemin="0" aria-valuemax="{{ $ob['total'] }}" aria-valuenow="{{ $ob['done'] }}" aria-labelledby="gs-title">
+                <div class="h-full rounded-full bg-slate-900 dark:bg-white" style="width: {{ $ob['percent'] }}%"></div>
+            </div>
+            <ol class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+                @foreach ($onboarding['steps'] as $k => $s)
+                    <li>
+                        <a href="{{ route('onboarding', $k) }}" @class(['flex h-full items-center gap-2 rounded-xl border px-3 py-2 text-sm transition hover:border-slate-400 dark:hover:border-slate-500', 'border-slate-200 dark:border-slate-700' => ! $s['done'], 'border-transparent bg-slate-50 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400' => $s['done']])>
+                            <span @class(['grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $s['done'], 'border border-dashed border-slate-400 text-slate-500' => ! $s['done']])>
+                                @if ($s['done'])<svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12l5 5 9-10"/></svg><span class="sr-only">{{ __('مكتملة') }}</span>@else{{ $loop->iteration }}@endif
+                            </span>
+                            <span @class(['min-w-0 font-medium', 'line-through decoration-slate-400' => $s['done']])>{{ __($s['title']) }}</span>
+                            @if ($s['skipped'])<span class="badge ms-auto shrink-0">{{ __('تخطيتها') }}</span>@endif
+                        </a>
+                    </li>
+                @endforeach
+            </ol>
+        </section>
+    @endif
+
     {{-- المؤشرات: كل بطاقة مقارنة بالفترة السابقة بنفس الطول --}}
     @php
         $prevLabel = $prevRange[0] === $prevRange[1] ? $prevRange[0] : $prevRange[0].' → '.$prevRange[1];

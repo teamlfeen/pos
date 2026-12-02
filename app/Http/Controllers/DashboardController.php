@@ -161,7 +161,12 @@ class DashboardController extends Controller
             'soon' => $runout->sortBy(fn ($r) => $r->stock <= 0 ? -1 : $r->cover)->take(5)->values(),
         ];
 
+        // قائمة «ابدأ هنا» (TAS-2976): للمالك حتى يكتمل الإعداد أو يخفيها
+        $flow = $user->isOwner() ? \App\Platform\Onboarding::for($est) : null;
+        $steps = $flow?->steps();
+
         return view('dashboard', [
+            'onboarding' => $flow && $flow->visible($steps) ? ['steps' => $steps, 'progress' => $flow->progress($steps), 'next' => $flow->next(null, $steps)] : null,
             'stockHealth' => $stockHealth,
             'filters' => ['range' => $preset, 'from' => $from->toDateString(), 'to' => $to->toDateString(), 'branch_id' => $request->query('branch_id')],
             'presets' => $presets,

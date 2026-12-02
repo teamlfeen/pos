@@ -40,7 +40,7 @@ class TableQrTest extends TestCase
         $this->signupStore([
             'store_name' => 'مطعم الرمز', 'owner_name' => 'سالم', 'email' => 'qr@food.test', 'phone' => '0501112255',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1', 'business_mode' => 'restaurant',
-        ])->assertRedirect(route('subscription.show'));
+        ])->assertRedirect(route('onboarding', 'identity'));
         auth()->logout();
         $this->owner = User::where('email', 'qr@food.test')->first();
         $this->register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->first();

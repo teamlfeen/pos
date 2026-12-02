@@ -48,7 +48,7 @@ class RestaurantModeTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->signup('restaurant', 'chef@food.test')->assertRedirect(route('subscription.show'));
+        $this->signup('restaurant', 'chef@food.test')->assertRedirect(route('onboarding', 'identity'));
         auth()->logout();
         $this->owner = User::where('email', 'chef@food.test')->first();
         $this->register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->first();
