@@ -511,7 +511,7 @@ class OnlineOrderController extends Controller
                 'image' => $saved[$c->public_id]['image'] ?? null, 'own' => $c->imageUrl(), 'on' => $saved[$c->public_id]['on'] ?? true])
             ->sortBy(fn ($c) => ($i = $saved->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
 
-        return view('online-store-design', ['store' => $store, 'design' => $design, 'cats' => $cats, 'pages' => $store->pages()->get(),
+        return view('online-store-design', ['store' => $store, 'design' => $design, 'cats' => $cats, 'pages' => $store->pages()->get(), 'pageStats' => \App\Services\StoreLanding::stats($store),
             'device' => $device, 'panels' => $panels, 'jump' => in_array($request->query('tab'), $panels, true) ? $request->query('tab') : null,
             'branches' => Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']),
             'products' => $products->map(fn ($p) => ['id' => $p->id, 'pid' => $p->public_id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])]);
@@ -1207,6 +1207,9 @@ class OnlineOrderController extends Controller
             'template' => ['nullable', Rule::in(array_keys(\App\Services\StorePageBlocks::TEMPLATES))],
             'blocks' => ['nullable', 'string', 'max:200000', 'json'],
             'show_in' => ['nullable', 'array'], 'show_in.*' => [Rule::in(array_keys(\App\Services\StorePageBlocks::SHOW_IN))],
+            // صفحة الهبوط (TAS-2977): بلا رأس المتجر وتذييله، ومؤثر يُسند إليه من يدخل بالرابط القصير
+            'hide_chrome' => ['nullable', 'boolean'],
+            'influencer_id' => ['nullable', 'integer', Rule::exists('influencers', 'id')->where('establishment_id', $store->establishment_id)],
         ]);
         $data['is_active'] = (bool) ($data['is_active'] ?? false);
         $data['sort'] = (int) ($data['sort'] ?? ($page->sort ?? $store->pages()->count() + 1));
@@ -1215,8 +1218,10 @@ class OnlineOrderController extends Controller
         if ($request->has('blocks')) {
             $data['blocks'] = \App\Services\StorePageBlocks::normalize(json_decode((string) $request->input('blocks'), true));
             $data['show_in'] = array_values(array_unique($data['show_in'] ?? [])) ?: null;
+            $data['hide_chrome'] = (bool) ($data['hide_chrome'] ?? false);
+            $data['influencer_id'] ??= null;
         } else {
-            unset($data['blocks'], $data['show_in']);
+            unset($data['blocks'], $data['show_in'], $data['hide_chrome'], $data['influencer_id']);
         }
         if (! $page) {
             // الرابط من العنوان الإنجليزي إن وُجد، ثم العربي، ولا يتغير بعد الإنشاء كي لا تنكسر الروابط إليه
@@ -1226,6 +1231,8 @@ class OnlineOrderController extends Controller
                 $slug = $base.'-'.$n;
             }
             $data['slug'] = $slug;
+            $data['code'] = \App\Services\StoreLanding::newCode($store);
+            $data['hide_chrome'] = in_array($template, \App\Services\StorePageBlocks::LANDING, true);
             // صفحة جديدة بلا نص: تبدأ بأقسام القالب المختار (فارغة = قسم نص واحد)
             if (blank($data['body'] ?? null) && ! isset($data['blocks'])) {
                 $data['blocks'] = \App\Services\StorePageBlocks::template($template ?? 'blank', $store);
@@ -1257,17 +1264,22 @@ class OnlineOrderController extends Controller
     {
         abort_if($store->establishment_id !== $request->user()->establishment_id || $page->online_store_id !== $store->id, 404);
 
+        // الصفحات الأقدم من الرابط القصير تأخذ رمزها عند أول فتح للمحرر
+        $page->code ?? $page->forceFill(['code' => \App\Services\StoreLanding::newCode($store)])->save();
+
         return view('online-store-page-builder', ['store' => $store, 'page' => $page, 'blocks' => $page->sections(),
-            'options' => \App\Services\StorePageBlocks::editorOptions($store)]);
+            'options' => \App\Services\StorePageBlocks::editorOptions($store),
+            'stats' => \App\Services\StoreLanding::stats($store)[$page->id] ?? null,
+            'influencers' => \App\Services\Influencers::on($store->establishment) ? \App\Models\Influencer::where('establishment_id', $store->establishment_id)->orderBy('name')->get(['id', 'name', 'ref', 'is_active']) : collect()]);
     }
 
     /** المعاينة: الصفحة بأقسام المحرر قبل حفظها، بلغة المحرر، داخل إطار المحرر */
     public function previewPage(Request $request, OnlineStore $store, StorefrontController $front)
     {
         abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
-        $request->validate(['blocks' => ['required', 'string', 'max:200000', 'json'], 'title' => ['nullable', 'string', 'max:120'], 'title_en' => ['nullable', 'string', 'max:120'], 'lang' => ['nullable', Rule::in(['ar', 'en'])]]);
+        $request->validate(['blocks' => ['required', 'string', 'max:200000', 'json'], 'title' => ['nullable', 'string', 'max:120'], 'title_en' => ['nullable', 'string', 'max:120'], 'lang' => ['nullable', Rule::in(['ar', 'en'])], 'hide_chrome' => ['nullable', 'boolean']]);
         app()->setLocale($request->input('lang', 'ar'));
-        $page = new \App\Models\StorePage(['title' => $request->input('title') ?: __('صفحة'), 'title_en' => $request->input('title_en'), 'slug' => 'preview',
+        $page = new \App\Models\StorePage(['title' => $request->input('title') ?: __('صفحة'), 'title_en' => $request->input('title_en'), 'slug' => 'preview', 'hide_chrome' => $request->boolean('hide_chrome'),
             'blocks' => \App\Services\StorePageBlocks::normalize(json_decode((string) $request->input('blocks'), true))]);
 
         return $front->pageView($store, $page, true);

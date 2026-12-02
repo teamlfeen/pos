@@ -215,6 +215,7 @@ class OnlineOrderService
                 'deliver_window' => $deliverWindow,
                 'promo_code' => $code && in_array(true, array_map(fn ($l) => $l['promotion_id'] !== null, $lines), true) ? $code : null,
                 'influencer_id' => Influencers::attribute($est, $code, $data['ref_influencer_id'] ?? null),
+                'store_page_id' => $data['ref_page_id'] ?? null, // آخر صفحة هبوط زارها العميل (TAS-2977)
                 'subtotal' => $subtotal,
                 'delivery_fee' => $fee,
                 'total' => round($subtotal + $feeTotal, 2),

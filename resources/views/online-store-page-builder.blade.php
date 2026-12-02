@@ -13,7 +13,12 @@
         'loyaltyOff' => __('برنامج الولاء غير مفعّل، فلن يظهر هذا القسم لزوار المتجر.'), 'enHint' => __('تحرر الآن النصوص الإنجليزية، والفارغ منها يظهر بالعربية.'),
         'confirmRemove' => __('حذف هذا القسم؟'), 'uploadFail' => __('تعذّر رفع الصورة.'), 'unsaved' => __('لديك تعديلات لم تُحفظ.'), 'untitled' => __('بلا عنوان'),
         'chosen' => __(':n مختارة'),
+        'ends_at' => __('ينتهي في (بتوقيت السعودية)'), 'after' => __('بعد الانتهاء'), 'ended' => __('رسالة الانتهاء'), 'product' => __('المنتج'), 'name' => __('الاسم'),
+        'rating' => __('التقييم'), 'done' => __('رسالة بعد الاشتراك'), 'reviewsHint' => __('تظهر أحدث تقييمات المتجر المنشورة بأربع نجوم فأكثر.'),
+        'stickyHint' => __('يبقى الشريط أسفل الشاشة طوال التمرير، وزره يضيف المنتج إلى السلة (أو يفتح صفحته إن كان له خيارات).'),
+        'subscribeHint' => __('المشتركون يظهرون في «المشتركون» باسم هذه الصفحة.'), 'copied' => __('تم النسخ'),
     ];
+    $shortUrl = \App\Services\StoreLanding::shortUrl($store, $page);
 @endphp
 <x-layouts.app :title="__('تصميم الصفحة').' — '.$page->title" :subtitle="__('رتّب أقسام الصفحة ولوّنها، وكل تعديل يظهر في المعاينة فورًا.')">
     <x-slot:actions>
@@ -41,6 +46,39 @@
                 </fieldset>
                 <div><label class="label" for="pgSort">{{ __('الترتيب') }}</label><input id="pgSort" name="sort" type="number" min="0" max="999" class="input" dir="ltr" value="{{ $page->sort }}"></div>
                 <label class="flex items-center gap-2 self-end pb-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" @checked($page->is_active)> {{ __('منشورة') }}</label>
+            </section>
+
+            {{-- صفحة الهبوط (TAS-2977): بلا رأس وتذييل، والرابط القصير ومؤثره، وإحصاءات آخر 30 يومًا --}}
+            <section class="card grid gap-3 sm:grid-cols-2" data-landing>
+                <h2 class="text-base font-bold sm:col-span-2">{{ __('صفحة هبوط') }}</h2>
+                <label class="flex items-start gap-2 text-sm sm:col-span-2"><input type="hidden" name="hide_chrome" value="0"><input type="checkbox" name="hide_chrome" value="1" class="mt-1" @checked($page->hide_chrome) data-hide-chrome>
+                    <span>{{ __('إخفاء رأس المتجر وتذييله') }}<span class="block text-xs text-slate-500">{{ __('يبقى الزائر في الصفحة: يظهر الشعار والسلة فقط، بلا قائمة ولا روابط.') }}</span></span></label>
+                <div class="sm:col-span-2">
+                    <div class="label">{{ __('الرابط القصير') }}</div>
+                    <div class="flex items-center gap-2">
+                        <input class="input font-mono text-sm" dir="ltr" readonly value="{{ $shortUrl }}" data-short-url onclick="this.select()">
+                        <button type="button" class="btn btn-ghost h-10 shrink-0 px-3 text-xs" data-copy-short>{{ __('نسخ') }}</button>
+                    </div>
+                    <p class="mt-1 text-xs text-slate-500">{{ __('شاركه في الإعلانات ورسائل واتساب، ويمكنك إضافة ‎?utm_source=… لتمييز الحملة.') }}</p>
+                </div>
+                @if ($influencers->isNotEmpty())
+                    <div class="sm:col-span-2">
+                        <label class="label" for="pgInfluencer">{{ __('المؤثر أو المسوّق') }}</label>
+                        <select id="pgInfluencer" name="influencer_id" class="input">
+                            <option value="">{{ __('بلا') }}</option>
+                            @foreach ($influencers as $inf)<option value="{{ $inf->id }}" @selected($page->influencer_id === $inf->id)>{{ $inf->name }}@unless ($inf->is_active) ({{ __('موقوف') }})@endunless</option>@endforeach
+                        </select>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('من يدخل بالرابط القصير تُحسب طلباته لهذا المؤثر كما لو دخل برابطه.') }}</p>
+                    </div>
+                @endif
+                @if ($stats)
+                    <dl class="grid grid-cols-2 gap-2 sm:col-span-2 sm:grid-cols-4" data-page-stats>
+                        @foreach ([[__('الزيارات'), $stats['views']], [__('النقرات'), $stats['clicks']], [__('الطلبات'), $stats['orders']], [__('الاشتراكات'), $stats['converts']]] as [$label, $n])
+                            <div class="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><dt class="text-xs text-slate-500">{{ $label }}</dt><dd class="mt-0.5 text-lg font-bold tabular-nums">{{ number_format($n) }}</dd></div>
+                        @endforeach
+                        <p class="text-xs text-slate-500 sm:col-span-4">{{ __('آخر 30 يومًا. الطلب يُحسب للصفحة إن زارها العميل خلال أسبوع قبله، والمبيعات منها :amount.', ['amount' => number_format($stats['sales'], 2)]) }}</p>
+                    </dl>
+                @endif
             </section>
 
             <section class="card">
@@ -81,7 +119,7 @@
     {{-- المعاينة: نموذج مستقل يُرسل الأقسام قبل حفظها إلى الإطار --}}
     <form method="POST" action="{{ route('online-stores.pages.preview', $store) }}" target="pgPreview" id="pgPreviewForm" class="hidden">
         @csrf
-        <input type="hidden" name="blocks"><input type="hidden" name="title"><input type="hidden" name="title_en"><input type="hidden" name="lang">
+        <input type="hidden" name="blocks"><input type="hidden" name="title"><input type="hidden" name="title_en"><input type="hidden" name="lang"><input type="hidden" name="hide_chrome">
     </form>
 
     <dialog id="pgAdd" class="m-auto w-[min(40rem,calc(100%-2rem))] rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/50 dark:bg-slate-900 dark:text-slate-100" aria-label="{{ __('إضافة قسم') }}">
@@ -116,6 +154,11 @@
             cta: [['title', 'text'], ['text', 'textarea'], ['button', 'text'], ['link', 'link']],
             stats: [['title', 'text'], ['items', 'items', [['value', 'plain'], ['label', 'text']]]],
             loyalty: [['title', 'text'], ['text', 'textarea'], ['tiers', 'check']],
+            countdown: [['title', 'text'], ['text', 'textarea'], ['ends_at', 'datetime'], ['after', 'select', O.afterEnd], ['ended', 'text', null, b => b.after !== 'hide'], ['button', 'text'], ['link', 'link']],
+            testimonials: [['title', 'text'], ['source', 'select', O.reviewSources], ['limit', 'select', { 3: '3', 6: '6', 9: '9' }, b => b.source === 'reviews'], ['hint', 'hint', L.reviewsHint, b => b.source === 'reviews'],
+                ['items', 'items', [['text', 'textarea'], ['name', 'text'], ['rating', 'select', { 5: '★★★★★', 4: '★★★★', 3: '★★★' }]], b => b.source !== 'reviews']],
+            sticky_buy: [['product', 'product'], ['text', 'text'], ['button', 'text'], ['hint', 'hint', L.stickyHint]],
+            subscribe: [['title', 'text'], ['text', 'textarea'], ['button', 'text'], ['done', 'text'], ['hint', 'hint', L.subscribeHint]],
         };
         const fresh = (type) => {
             const b = { type, id: rid(), style: { bg: '', align: ['hero', 'cta'].includes(type) ? 'center' : 'start', pad: 'md' } };
@@ -124,6 +167,9 @@
             if (type === 'features') b.cols = 3;
             if (type === 'hero') Object.assign(b, { height: 'md', style: { ...b.style, bg: 'soft' } });
             if (type === 'loyalty') b.tiers = true;
+            if (['countdown', 'subscribe', 'testimonials'].includes(type)) b.style.align = 'center';
+            if (type === 'countdown') { const d = new Date(Date.now() + 3 * 864e5); Object.assign(b, { ends_at: d.toISOString().slice(0, 10) + 'T23:59', after: 'message', style: { ...b.style, bg: 'dark' } }); }
+            if (type === 'testimonials') Object.assign(b, { source: 'manual', limit: 3, items: [{ rating: 5 }] });
             return b;
         };
         const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -132,7 +178,8 @@
         const summary = (b) => tx(b, 'title') || tx(b.items?.[0], 'title') || tx(b.items?.[0], 'q') || tx(b, 'text')?.slice(0, 40) || L.untitled;
 
         // حقل واحد: path = مسار القيمة داخل القسم (title، items.0.q…)
-        function field(path, [k, kind, extra], obj) {
+        function field(path, [k, kind, extra, when], obj) {
+            if (when && ! when(obj)) return '';
             const name = key(k, kind), v = obj[name] ?? '', id = 'f' + path.replace(/\W/g, '_') + name;
             const label = `<label class="label" for="${id}">${esc(L[k] || k)}${T.includes(kind) && lang === 'en' ? ' (EN)' : ''}</label>`;
             const dir = lang === 'en' && T.includes(kind) ? 'dir="ltr"' : '';
@@ -143,6 +190,9 @@
                 case 'rich': return `<div class="sm:col-span-2">${label}<textarea id="${id}" class="input font-mono text-sm" rows="7" ${dir} ${data}>${esc(v)}</textarea><p class="mt-1 text-xs text-slate-500">${esc(L.richHint)}</p></div>`;
                 case 'link': return `<div>${label}<input id="${id}" class="input" dir="ltr" list="pgLinks" ${data} value="${esc(v)}" placeholder="/products"><p class="mt-1 text-xs text-slate-500">${esc(L.linkHint)}</p></div>`;
                 case 'select': return `<div>${label}<select id="${id}" class="input" ${data}>${opt(extra).map(([o, t]) => `<option value="${o}" ${String(v) === String(o) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
+                case 'datetime': return `<div>${label}<input id="${id}" type="datetime-local" class="input" dir="ltr" ${data} value="${esc(v)}"></div>`;
+                case 'hint': return `<p class="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600 sm:col-span-2 dark:bg-slate-800 dark:text-slate-300">${esc(extra)}</p>`;
+                case 'product': return `<div class="sm:col-span-2">${label}<select id="${id}" class="input" ${data}><option value="">—</option>${O.products.map(p => `<option value="${p.id}" ${v === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>`;
                 case 'check': return `<label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" ${data} ${v ? 'checked' : ''}>${esc(L[k])}</label>`;
                 case 'icon': {
                     const svg = O.icons.find(i => i.key === v)?.svg;
@@ -179,7 +229,7 @@
                 const isOpen = open === b.id, li = document.createElement('li');
                 li.className = 'rounded-xl border ' + (isOpen ? 'border-slate-900 dark:border-white' : 'border-slate-200 dark:border-slate-700');
                 li.dataset.blockRow = b.id;
-                const items = F[b.type].find(f => f[1] === 'items');
+                const items = F[b.type].find(f => f[1] === 'items' && (! f[3] || f[3](b)));
                 li.innerHTML = `<div class="flex items-center gap-1 p-2">
                         <button type="button" class="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1 text-start" data-toggle="${b.id}" aria-expanded="${isOpen}">
                             <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold tabular-nums dark:bg-slate-800">${i + 1}</span>
@@ -206,7 +256,7 @@
         };
         function preview() {
             pf.elements.blocks.value = JSON.stringify(blocks);
-            pf.elements.title.value = form.elements.title.value; pf.elements.title_en.value = form.elements.title_en.value; pf.elements.lang.value = lang;
+            pf.elements.title.value = form.elements.title.value; pf.elements.title_en.value = form.elements.title_en.value; pf.elements.lang.value = lang; pf.elements.hide_chrome.value = form.querySelector('[data-hide-chrome]').checked ? 1 : 0;
             const y = frame.contentWindow?.scrollY || 0;
             frame.onload = () => { try { frame.contentWindow.scrollTo(0, y); } catch (e) {} };
             pf.submit();
@@ -219,7 +269,7 @@
             const obj = target(path);
             obj[el.dataset.key] = el.dataset.multi !== undefined ? [...el.selectedOptions].map(o => o.value) : el.type === 'checkbox' ? el.checked : el.value;
             // حقول تغيّر شكل المحرر نفسه (الخلفية المخصصة، ومصدر المنتجات، والأيقونة)
-            if (['bg', 'source', 'icon'].includes(el.dataset.key) || el.dataset.multi !== undefined) { render(); }
+            if (['bg', 'source', 'icon', 'after'].includes(el.dataset.key) || el.dataset.multi !== undefined) { render(); }
             else if (['title', 'title_en', 'q', 'q_en'].includes(el.dataset.key)) { const s = list.querySelector(`[data-block-row="${blocks[+path.split('.')[0]].id}"] [data-toggle] span span:last-child`); if (s) s.textContent = summary(blocks[+path.split('.')[0]]); }
             changed();
         });
@@ -279,7 +329,8 @@
         document.querySelectorAll('[data-device]').forEach(b => b.addEventListener('click', () => setDevice(b.dataset.device)));
         document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
         form.elements.title.addEventListener('input', () => changed()); form.elements.title_en.addEventListener('input', () => changed());
-        form.querySelectorAll('[name="show_in[]"], [name="is_active"], [name="sort"]').forEach(el => el.addEventListener('change', () => { dirty = true; document.querySelector('[data-dirty]').classList.remove('hidden'); }));
+        document.querySelector('[data-copy-short]')?.addEventListener('click', () => navigator.clipboard?.writeText(document.querySelector('[data-short-url]').value).then(() => window.toast?.(L.copied, 'success')));
+        form.querySelectorAll('[name="show_in[]"], [name="is_active"], [name="sort"], [name="hide_chrome"], [name="influencer_id"]').forEach(el => el.addEventListener('change', () => { dirty = true; document.querySelector('[data-dirty]').classList.remove('hidden'); el.name === 'hide_chrome' && preview(); }));
         form.addEventListener('submit', () => { document.getElementById('pgBlocks').value = JSON.stringify(blocks); dirty = false; });
         addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = L.unsaved; } });
 

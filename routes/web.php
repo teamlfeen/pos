@@ -385,6 +385,10 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::post('/notify-open', [StorefrontController::class, 'openAlert'])->middleware('throttle:10,1,store-open-alert')->name('open-alert');
         Route::get('/mcp-preview/{change}', [StorefrontController::class, 'mcpPreview'])->wherePublicId('change')->name('mcp-preview');
         Route::get('/page/{page}', [StorefrontController::class, 'page'])->where('page', '[a-z0-9-]{1,60}')->name('page');
+        // صفحات الهبوط (TAS-2977): الرابط القصير، والنقرات، والاشتراك بالجوال من قسم في الصفحة
+        Route::get('/l/{code}', [StorefrontController::class, 'pageShort'])->where('code', '[a-z0-9]{6}')->name('page-short');
+        Route::post('/page-event', [StorefrontController::class, 'pageEvent'])->middleware('throttle:60,1,store-page-event')->name('page-event');
+        Route::post('/page-subscribe', [StorefrontController::class, 'pageSubscribe'])->middleware('throttle:10,1,store-subscribe')->name('page-subscribe');
         Route::get('/pg/{file}', [StorefrontController::class, 'pageImage'])->where('file', '[a-z0-9]{16}\.webp')->name('page-image');
         Route::get('/login', [StoreAccountController::class, 'login'])->name('login');
         Route::post('/login/code', [StoreAccountController::class, 'sendCode'])->middleware('throttle:5,1,store-code')->name('login.code');

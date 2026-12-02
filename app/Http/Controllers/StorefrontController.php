@@ -40,6 +40,7 @@ use App\Services\StoreCompare;
 use App\Services\StoreCustomers;
 use App\Services\StoreFavorites;
 use App\Services\StoreOpenAlerts;
+use App\Services\StoreLanding;
 use App\Services\StorePageBlocks;
 use App\Services\StorePayments;
 use App\Services\StorePopups;
@@ -781,12 +782,47 @@ class StorefrontController extends Controller
     }
 
     /** صفحة يكتبها التاجر (TAS-2785) */
-    public function page(string $slug, string $page): View
+    public function page(Request $request, string $slug, string $page): View
     {
         $store = $this->store($slug);
         $p = $store->pages()->where('slug', $page)->where('is_active', true)->firstOrFail();
+        StoreLanding::visit($request, $store, $p);
 
         return $this->pageView($store, $p);
+    }
+
+    /** الرابط القصير لصفحة (TAS-2977): يحوّل إليها، ومعه ‎?ref= المؤثر المربوط بها، وتبقى معاملات الحملة (utm_…) */
+    public function pageShort(Request $request, string $slug, string $code): RedirectResponse
+    {
+        $store = $this->store($slug);
+        $p = $store->pages()->where('code', $code)->where('is_active', true)->firstOrFail();
+        $query = array_filter($request->query(), fn ($v, $k) => is_string($v) && str_starts_with((string) $k, 'utm_'), ARRAY_FILTER_USE_BOTH);
+        $ref = $p->influencer_id ? \App\Models\Influencer::whereKey($p->influencer_id)->where('is_active', true)->value('ref') : null;
+        $query = ($ref ? ['ref' => $ref] : []) + $query;
+
+        return redirect($p->url($store).($query ? '?'.http_build_query($query) : ''));
+    }
+
+    /** نقرة أو اشتراك في صفحة منشورة (TAS-2977) */
+    public function pageEvent(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['page' => ['required', 'integer'], 'event' => ['required', Rule::in(['click'])]]);
+        $page = $store->pages()->whereKey($data['page'])->where('is_active', true)->first();
+        $page && StoreLanding::record($page, $data['event']);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** اشتراك بالجوال من قسم في صفحة (TAS-2977) */
+    public function pageSubscribe(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['page' => ['required', 'integer'], 'phone' => ['required', 'string', 'max:20']], ['phone.required' => __('اكتب رقم جوالك.')]);
+        $page = $store->pages()->whereKey($data['page'])->firstOrFail();
+        [, $already] = StoreLanding::subscribe($store, $page, $data['phone'], StoreCustomers::current($store->establishment_id), $request->ip());
+
+        return response()->json(['ok' => true, 'already' => $already]);
     }
 
     /**
@@ -797,7 +833,11 @@ class StorefrontController extends Controller
     {
         $blocks = $page->sections();
         $types = array_column($blocks, 'type');
-        $products = in_array('products', $types, true) ? $this->catalog($store) : null;
+        // العدّاد المنتهي الذي اختار التاجر إخفاءه لا يظهر للزوار (ويبقى في المعاينة بعلامة)
+        if (! $preview) {
+            $blocks = array_values(array_filter($blocks, fn ($b) => $b['type'] !== 'countdown' || $b['after'] !== 'hide' || ! ($end = StorePageBlocks::endsAt($b)) || $end > time()));
+        }
+        $products = array_intersect(['products', 'sticky_buy'], $types) ? $this->catalog($store) : null;
         $tiles = $products !== null ? $this->tiles($products) : collect();
         $best = $products !== null ? $this->bestSellers($store) : [];
         foreach ($blocks as &$b) {
@@ -806,11 +846,29 @@ class StorefrontController extends Controller
                     'newest' => $tiles->sortByDesc('created'),
                     'category' => $tiles->filter(fn ($t) => $b['category'] && in_array($b['category'], $t['cats'], true)),
                     'picked' => $tiles->filter(fn ($t) => in_array($t['pid'], $b['products'], true))->sortBy(fn ($t) => array_search($t['pid'], $b['products'], true)),
+                    'offers' => $tiles->filter(fn ($t) => $t['offer'] !== null)->sortBy(fn ($t) => $t['offer'] / max($t['price'], 0.01)),
                     default => ! $best ? $tiles->sortByDesc('created') : $tiles->filter(fn ($t) => array_intersect($t['ids'], $best))->sortBy(fn ($t) => min(array_map(fn ($id) => array_search($id, $best, true), array_values(array_intersect($t['ids'], $best))))),
                 })->take($b['limit'])->values();
             }
+            if ($b['type'] === 'sticky_buy') {
+                $b['tile'] = $b['product'] ? $tiles->first(fn ($t) => $t['pid'] === $b['product']) : null;
+            }
+            if ($b['type'] === 'testimonials' && $b['source'] === 'reviews') {
+                $b['items'] = \App\Models\ProductReview::where('online_store_id', $store->id)->where('status', 'published')->where('rating', '>=', 4)->whereNotNull('body')
+                    ->latest()->limit($b['limit'])->get()
+                    ->map(fn ($r) => ['text' => \Illuminate\Support\Str::limit($r->body, 400), 'name' => $r->maskedAuthor(), 'rating' => $r->rating])->all();
+            }
         }
         unset($b);
+        // أقسام الهبوط الناقصة (بلا منتج أو آراء أو موعد) لا تظهر للزوار، وتبقى في المعاينة بتنبيه
+        if (! $preview) {
+            $blocks = array_values(array_filter($blocks, fn ($b) => match ($b['type']) {
+                'sticky_buy' => (bool) $b['tile'],
+                'testimonials' => (bool) $b['items'],
+                'countdown' => $b['ends_at'] !== null,
+                default => true,
+            }));
+        }
 
         return view('store.page', $this->shared($store, $products) + [
             'page' => $page, 'blocks' => $blocks, 'preview' => $preview,
@@ -1083,6 +1141,7 @@ class StorefrontController extends Controller
         $brand = $data['brand'] ?? null;
         unset($data['brand']);
         $data['ref_influencer_id'] = Influencers::fromCookie($request, $store);
+        $data['ref_page_id'] = StoreLanding::fromCookie($request, $store);
         $order = $this->orders->place($store, $data, $customer);
         StoreCarts::converted($store, $customer, $order);
         if ($order->status !== 'pending_payment') {

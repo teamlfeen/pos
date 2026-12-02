@@ -13,7 +13,7 @@ class StorePage extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'blocks' => 'array', 'show_in' => 'array'];
+        return ['is_active' => 'boolean', 'blocks' => 'array', 'show_in' => 'array', 'hide_chrome' => 'boolean'];
     }
 
     public function store(): BelongsTo

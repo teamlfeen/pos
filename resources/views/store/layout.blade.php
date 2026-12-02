@@ -12,6 +12,8 @@
     $storePreview = $storeState !== 'open' && \App\Http\Middleware\StoreGate::previewing($store);
     // صفحة المنتج داخل اللوحة الجانبية أو النافذة (TAS-2925): المحتوى وحده بلا رأس ولا تذييل ولا شرائط
     $embed = \App\Models\OnlineStore::embedded();
+    // صفحة هبوط بلا رأس المتجر وتذييله (TAS-2977): شريط مصغّر بالشعار والسلة فقط
+    $bare = ! $embed && $__env->hasSection('bare');
     $pdpOpen = $embed ? 'page' : $store->designed()['pdp']['open'];
 @endphp
 <!DOCTYPE html>
@@ -101,7 +103,7 @@
         // والسلة في الزر الأوسط (TAS-2870) تُحسب في الشريط
         $cartInBnav = $bnav['on'] && $bnav['cart_place'] !== 'top' && (collect($bnav['items'])->firstWhere('key', 'cart')['on'] || \App\Models\OnlineStore::navCenterKey($bnav) === 'cart');
         $menuInBnav = $bnav['on'] && (collect($bnav['items'])->firstWhere('key', 'categories')['on'] ?? false) && $navCats->isNotEmpty();
-        if ($embed) {
+        if ($embed || $bare) {
             $stripOn = false;
             $bnav['on'] = false;
         }
@@ -131,7 +133,21 @@
         </div>
     @endif
     {{-- صفحة لها رأسها الخاص بزر رجوع (القسم والبحث، TAS-2821) تخفي الشريط العلوي على الجوال ما دام شريط التنقل السفلي ظاهرًا --}}
-    @unless ($embed)
+    @if ($bare)
+    <header class="app-top sticky top-[var(--closed-h,0px)] z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" data-store-header data-bare>
+        <div class="mx-auto flex h-14 max-w-none items-center gap-3 px-4 lg:px-8 2xl:px-12">
+            <span class="w-10 shrink-0"></span>
+            <a href="{{ $home }}" class="flex min-w-0 flex-1 items-center justify-center gap-2.5" data-store-home>
+                @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" @class(['logo-img h-9 w-auto max-w-28 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif
+                <span @class(['min-w-0 truncate text-lg font-extrabold tracking-tight', 'sr-only' => $logo && ! $look['header']['name']])>{{ \App\Services\StoreLook::brandName($look['header'], $store->title()) }}</span>
+            </a>
+            <a href="{{ $r('cart') }}" class="icon-btn relative shrink-0" aria-label="{{ __('السلة') }}" data-cart-link>
+                {!! $icon('cart') !!}
+                <span data-cart-count class="absolute -top-0.5 -end-0.5 hidden min-w-5 rounded-full bg-brand-600 px-1 text-center text-[11px] font-bold leading-5 text-on-brand tabular-nums">0</span>
+            </a>
+        </div>
+    </header>
+    @elseif (! $embed)
     <header @class(['app-top sticky top-[var(--closed-h,0px)] z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95', 'max-lg:hidden' => $__env->hasSection('own_head') && $bnav['on']]) data-store-header>
         <div class="mx-auto flex h-16 max-w-none items-center gap-2 px-4 lg:gap-3 lg:px-8 2xl:px-12">
             {{-- موضع الشعار (TAS-2976): في الوسط يأخذ الجانبان عرضًا متساويًا (زر القائمة يمينًا والأيقونات يسارًا)، وفي النهاية يأتي بعد الأيقونات --}}
@@ -204,7 +220,7 @@
         </div>
         @if ($catMenu === 'bar' && $navCats->isNotEmpty())@include('store.cats-bar')@endif
     </header>
-    @endunless
+    @endif
 
     {{-- البحث (TAS-2773، وTAS-2867): على الجوال يملأ الشاشة بزر رجوع وحقل كبير، وعلى سطح المكتب لوحة تحت الرأس بعمودين (اقتراحات ومنتجات).
          قبل الكتابة: عمليات البحث الأخيرة (في المتصفح) والأقسام بصورها والأكثر مبيعًا. أثناء الكتابة: نتائج فورية بالتمييز والأقسام والماركات المطابقة. --}}
@@ -476,9 +492,9 @@
         @yield('content')
     </main>
 
-    @unless ($embed)@include('store.footer')@endunless
+    @unless ($embed || $bare)@include('store.footer')@endunless
     {{-- شريط المقارنة و«شوهدت مؤخرًا» (TAS-2936) --}}
-    @unless ($embed)@include('store.compare-tray', ['compare' => $compare ?? null])@endunless
+    @unless ($embed || $bare)@include('store.compare-tray', ['compare' => $compare ?? null])@endunless
     @if ($pdpOpen !== 'page')@include('store.product-panel', ['mode' => $pdpOpen])@endif
     {{-- آخر عنصر في الصفحة وملتصق بأسفلها (sticky): ‏fixed يرتفع إلى وسط الشاشة في Safari على iOS 26 أثناء التمرير (طلب حسن #45) --}}
     @if ($bnav['on'])@include('store.bottom-nav')@endif

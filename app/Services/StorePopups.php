@@ -181,9 +181,20 @@ class StorePopups
         if (! $popup) {
             throw ValidationException::withMessages(['popup' => __('هذا الاشتراك لم يعد متاحًا.')]);
         }
+
+        return self::addSubscriber($store, $popup['id'], $popup['name'] ?: $popup['title'], $rawPhone, $customer, $ip);
+    }
+
+    /**
+     * يضيف مشتركًا من مصدر (نافذة، أو صفحة هبوط TAS-2977) بعنوانه
+     *
+     * @return array{0: StoreSubscriber, 1: bool}
+     */
+    public static function addSubscriber(OnlineStore $store, string $source, ?string $sourceTitle, string $rawPhone, ?Party $customer = null, ?string $ip = null): array
+    {
         $phone = OnlineOrderService::phone($rawPhone) ?? throw ValidationException::withMessages(['phone' => \App\Support\Countries::invalidMessage()]);
 
-        return DB::transaction(function () use ($store, $popup, $phone, $customer, $ip) {
+        return DB::transaction(function () use ($store, $source, $sourceTitle, $phone, $customer, $ip) {
             $row = StoreSubscriber::where('online_store_id', $store->id)->where('phone', $phone)->lockForUpdate()->first();
             if (! $row && $ip && StoreSubscriber::where('ip', $ip)->where('created_at', '>=', now()->subHour())->count() >= self::MAX_PER_IP_HOUR) {
                 throw ValidationException::withMessages(['phone' => __('طلبات كثيرة — حاول بعد ساعة.')]);
@@ -198,7 +209,7 @@ class StorePopups
             $party->marketing_opt_in_at ??= now();
             $party->save();
 
-            $data = ['party_id' => $party->id, 'source' => $popup['id'], 'source_title' => $popup['name'] ?: $popup['title'], 'locale' => app()->getLocale() === 'en' ? 'en' : 'ar', 'ip' => $ip, 'unsubscribed_at' => null];
+            $data = ['party_id' => $party->id, 'source' => $source, 'source_title' => \Illuminate\Support\Str::limit((string) $sourceTitle, 120, ''), 'locale' => app()->getLocale() === 'en' ? 'en' : 'ar', 'ip' => $ip, 'unsubscribed_at' => null];
             $row ? $row->update($data) : $row = StoreSubscriber::create($data + ['online_store_id' => $store->id, 'phone' => $phone]);
 
             return [$row, $already];

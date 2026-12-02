@@ -116,7 +116,7 @@ class Tools
             'save_page' => ['store.design', false, 'ينشئ صفحة في المتجر أو يعدّلها بأقسام: '.implode('، ', array_keys(StorePageBlocks::TYPES)).'. كل قسم {type, ...حقوله، style}.',
                 ['store' => $store, 'page' => $id('رقم الصفحة للتعديل (يُترك للجديدة)'), 'title' => ['type' => 'string'], 'title_en' => ['type' => 'string'],
                     'blocks' => ['type' => 'array', 'items' => ['type' => 'object']], 'show_in' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => array_keys(StorePageBlocks::SHOW_IN)]],
-                    'is_active' => ['type' => 'boolean']], ['title', 'blocks']],
+                    'is_active' => ['type' => 'boolean'], 'hide_chrome' => ['type' => 'boolean', 'description' => 'صفحة هبوط بلا رأس المتجر وتذييله']], ['title', 'blocks']],
             'save_category' => ['products.write', false, 'ينشئ تصنيفًا أو يعدّل اسمه وأبه.', ['category' => $id('للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'parent' => $id('التصنيف الأب')], ['name']],
             'save_product' => [['products.write', 'orders.fulfil'], false, 'ينشئ منتجًا (مخزني أو خدمة، أو رقمي مع digital_kind) أو يعدّل اسمه ووصفه وسعره وتصنيفه وحالته. الأسعار بالريال شاملة حسب إعداد المنشأة. ربط «تنفيذ الطلبات» وحده ينشئ المنتجات الرقمية ويعدّلها فقط.',
                 ['product' => $id('للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'description' => ['type' => 'string'], 'description_en' => ['type' => 'string'],
@@ -597,20 +597,20 @@ class Tools
     {
         $store = $this->store($a);
         $d = $this->validate($a, ['title' => ['required', 'string', 'max:120'], 'title_en' => ['nullable', 'string', 'max:120'], 'blocks' => ['required', 'array', 'max:40'],
-            'show_in' => ['nullable', 'array'], 'show_in.*' => [Rule::in(array_keys(StorePageBlocks::SHOW_IN))], 'is_active' => ['nullable', 'boolean']]);
+            'show_in' => ['nullable', 'array'], 'show_in.*' => [Rule::in(array_keys(StorePageBlocks::SHOW_IN))], 'is_active' => ['nullable', 'boolean'], 'hide_chrome' => ['nullable', 'boolean']]);
         $page = filled($a['page'] ?? null) ? ($store->pages()->whereKey((int) $a['page'])->first() ?? throw new RuntimeException(__('الصفحة غير موجودة.'))) : null;
         $blocks = StorePageBlocks::normalize($d['blocks']);
         if (! $blocks) {
             throw new RuntimeException(__('لا يوجد قسم صالح في الصفحة. الأنواع: :types.', ['types' => implode(', ', array_keys(StorePageBlocks::TYPES))]));
         }
         $after = ['title' => $d['title'], 'title_en' => $d['title_en'] ?? null, 'blocks' => $blocks, 'show_in' => array_values(array_unique($d['show_in'] ?? [])) ?: null,
-            'is_active' => (bool) ($d['is_active'] ?? $page?->is_active ?? true), 'online_store_id' => $store->id];
+            'is_active' => (bool) ($d['is_active'] ?? $page?->is_active ?? true), 'hide_chrome' => (bool) ($d['hide_chrome'] ?? $page?->hide_chrome ?? false), 'online_store_id' => $store->id];
         if (! $page) {
             $base = Str::limit(Str::slug($d['title_en'] ?? '') ?: Str::slug($d['title'], '-', 'ar') ?: 'page', 50, '');
             for ($slug = $base, $n = 2; $store->pages()->where('slug', $slug)->exists(); $n++) {
                 $slug = $base.'-'.$n;
             }
-            $after += ['slug' => $slug, 'sort' => $store->pages()->count() + 1, 'template' => 'blank'];
+            $after += ['slug' => $slug, 'sort' => $store->pages()->count() + 1, 'template' => 'blank', 'code' => \App\Services\StoreLanding::newCode($store)];
         }
         $before = $page ? array_intersect_key($page->attributesToArray(), $after) : null;
         $change = Changes::record($this->grant, 'save_page', ($page ? __('تعديل صفحة') : __('صفحة جديدة')).' «'.$d['title'].'»', 'page', $page?->id, $before, $after);
