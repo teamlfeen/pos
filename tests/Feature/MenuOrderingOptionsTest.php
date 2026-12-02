@@ -180,7 +180,8 @@ class MenuOrderingOptionsTest extends TestCase
         $this->assertNotContains('2026-12-01 14:00', collect(MenuOrdering::slots($this->branch, 'pickup'))->pluck('slots')->flatten(1)->pluck('at'));
 
         // التأكيد لا يرسل إلى المطبخ، والأمر يرسله عند 13:40 (14:00 − 20 دقيقة)
-        $order = RestaurantOrder::findOrFail($this->accept($id)->json('order.id'));
+        $res = $this->accept($id)->assertJsonPath('order.scheduled', 'اليوم 14:00');
+        $order = RestaurantOrder::findOrFail($res->json('order.id'));
         $this->assertTrue($order->held);
         $this->assertSame(0, KitchenTicket::where('restaurant_order_id', $order->id)->count());
         $this->assertSame('اليوم 14:00', $order->delivery['time']);

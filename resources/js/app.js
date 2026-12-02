@@ -5,6 +5,7 @@ import './logo-editor.js';
 import './image-crop.js';
 import './address-map.js';
 import './geo-picker.js';
+import './zone-editor.js';
 import './prefs-format.js';
 // مع متغيرات: __f('أضفت :n سطر', {n: 3})
 const __f = (s, p = {}) => Object.entries(p).reduce((r, [k, v]) => r.split(':' + k).join(v), __(s));

@@ -270,7 +270,7 @@ class TableRequests
             'id' => $r->id, 'key' => $r->public_id, 'kind' => $r->kind, 'kind_label' => $r->kindLabel(), 'table_id' => $r->dining_table_id,
             'table' => $r->diningTable?->name ?? ($r->service ? __(MenuOrdering::METHODS[$r->service] ?? $r->service) : null),
             'service' => $r->service, 'service_label' => $r->service ? __(MenuOrdering::METHODS[$r->service] ?? $r->service) : null,
-            'contact' => $r->service ? MenuOrdering::line($r) : null, 'map' => $r->contact['map'] ?? null,
+            'contact' => $r->service ? MenuOrdering::line($r) : null, 'scheduled' => $r->contact['at'] ?? null, 'map' => $r->contact['map'] ?? null,
             'items' => $r->items ?? [], 'total' => (float) $r->total, 'guests' => $r->guests, 'notes' => $r->notes, 'minutes' => (int) $r->created_at->diffInMinutes(now()),
         ];
     }

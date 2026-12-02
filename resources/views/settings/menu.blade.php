@@ -79,10 +79,48 @@
                                         <label class="label" for="min-{{ $m }}">{{ $m === 'delivery' ? __('مدة التوصيل (دقيقة)') : __('مدة التحضير (دقيقة)') }}</label>
                                         <input id="min-{{ $m }}" type="number" name="ordering[{{ $m }}][minutes]" min="0" max="240" class="input" dir="ltr" inputmode="numeric" value="{{ old("ordering.$m.minutes", $s['minutes']) }}">
                                     </div>
-                                    @if ($m === 'pickup')
-                                        <label class="flex items-end gap-2 pb-2 text-sm"><input type="hidden" name="ordering[pickup][schedule]" value="0"><input type="checkbox" name="ordering[pickup][schedule]" value="1" @checked(old('ordering.pickup.schedule', $s['schedule']))> {{ __('يختار الزبون وقت الاستلام') }}</label>
-                                    @elseif ($m === 'dine_in')
-                                        <p class="self-end pb-2 text-xs text-slate-500">{{ $tables ? __(':n طاولة يختار منها الزبون', ['n' => $tables]) : __('لا طاولات في الفرع: يطلب الزبون بلا طاولة.') }} <a href="{{ route('restaurant.tables.index', ['branch' => $branch->id]) }}" class="underline">{{ __('الطاولات') }}</a></p>
+                                    <div>
+                                        <label class="label" for="tm-{{ $m }}">{{ __('توقيت الطلب') }}</label>
+                                        <select id="tm-{{ $m }}" name="ordering[{{ $m }}][timing]" class="input">
+                                            @foreach (['now' => 'فوري فقط', 'scheduled' => 'مجدول فقط', 'both' => 'فوري أو مجدول'] as $k => $t)<option value="{{ $k }}" @selected(old("ordering.$m.timing", $s['timing']) === $k)>{{ __($t) }}</option>@endforeach
+                                        </select>
+                                    </div>
+                                    @if ($m === 'dine_in')
+                                        <div class="col-span-2 grid gap-3 sm:grid-cols-2">
+                                            <fieldset>
+                                                <legend class="label">{{ __('نوع الجلوس') }}</legend>
+                                                <div class="flex flex-wrap gap-3 text-sm">
+                                                    @foreach (\App\Services\MenuOrdering::SEATING as $k => $t)<label class="flex items-center gap-1.5"><input type="checkbox" name="ordering[dine_in][seating][]" value="{{ $k }}" @checked(in_array($k, old('ordering.dine_in.seating', $s['seating']), true))> {{ __($t) }}</label>@endforeach
+                                                </div>
+                                            </fieldset>
+                                            <fieldset>
+                                                <legend class="label">{{ __('الجلسة') }}</legend>
+                                                <div class="flex flex-wrap gap-3 text-sm">
+                                                    @foreach (\App\Services\MenuOrdering::SESSIONS as $k => $t)<label class="flex items-center gap-1.5"><input type="checkbox" name="ordering[dine_in][sessions][]" value="{{ $k }}" @checked(in_array($k, old('ordering.dine_in.sessions', $s['sessions']), true))> {{ __($t) }}</label>@endforeach
+                                                </div>
+                                            </fieldset>
+                                            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="ordering[dine_in][guests]" value="0"><input type="checkbox" name="ordering[dine_in][guests]" value="1" @checked(old('ordering.dine_in.guests', $s['guests']))> {{ __('يحدد الزبون عدد الأشخاص') }}</label>
+                                            <div>
+                                                <label class="label" for="maxG">{{ __('أقصى عدد للأشخاص') }}</label>
+                                                <input id="maxG" type="number" min="1" max="50" name="ordering[dine_in][max_guests]" class="input" dir="ltr" inputmode="numeric" value="{{ old('ordering.dine_in.max_guests', $s['max_guests']) }}">
+                                            </div>
+                                            <p class="col-span-full text-xs text-slate-500">{{ __('لا تختر شيئًا في نوع الجلوس أو الجلسة إن لم يكن في المحل تقسيم، فلا يُسأل الزبون عنه.') }} · {{ $tables ? __(':n طاولة يختار منها الزبون', ['n' => $tables]) : __('لا طاولات في الفرع: يطلب الزبون بلا طاولة.') }} <a href="{{ route('restaurant.tables.index', ['branch' => $branch->id]) }}" class="underline">{{ __('الطاولات') }}</a></p>
+                                        </div>
+                                    @elseif ($m === 'curbside')
+                                        <div class="col-span-2">
+                                            <p class="label">{{ __('بيانات السيارة التي يكتبها الزبون') }}</p>
+                                            <div class="grid gap-2 sm:grid-cols-2">
+                                                @foreach (\App\Services\MenuOrdering::CAR_LABELS as $f => $t)
+                                                    <label class="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-1.5 text-sm dark:bg-slate-800/60">
+                                                        <span>{{ __($t) }}</span>
+                                                        <select name="ordering[curbside][fields][{{ $f }}]" class="input !w-auto !py-1 text-xs" aria-label="{{ __($t) }}">
+                                                            @foreach (['required' => 'مطلوب', 'optional' => 'اختياري', 'off' => 'لا يظهر'] as $k => $o)<option value="{{ $k }}" @selected(old("ordering.curbside.fields.$f", $s['fields'][$f]) === $k)>{{ __($o) }}</option>@endforeach
+                                                        </select>
+                                                    </label>
+                                                @endforeach
+                                            </div>
+                                            <p class="mt-1 text-xs text-slate-500">{{ __('تظهر للكاشير في الطلب وعلى تذكرة المطبخ.') }}</p>
+                                        </div>
                                     @elseif ($m === 'delivery')
                                         <div>
                                             <label class="label" for="dFee">{{ __('رسوم التوصيل') }}</label>
@@ -92,8 +130,8 @@
                                             <label class="label" for="dMin">{{ __('الحد الأدنى للطلب') }}</label>
                                             <input id="dMin" type="number" step="0.01" min="0" max="10000" name="ordering[delivery][min]" class="input" dir="ltr" inputmode="decimal" value="{{ old('ordering.delivery.min', $s['min'] ?: '') }}" placeholder="0.00">
                                         </div>
-                                        <div>
-                                            <label class="label" for="dArea">{{ __('منطقة التوصيل') }}</label>
+                                        <div class="col-span-2">
+                                            <label class="label" for="dArea">{{ __('وصف منطقة التوصيل') }}</label>
                                             <input id="dArea" name="ordering[delivery][area]" maxlength="200" class="input" value="{{ old('ordering.delivery.area', $s['area']) }}" placeholder="{{ __('مثل: أحياء شمال الرياض') }}">
                                         </div>
                                     @endif
@@ -101,12 +139,85 @@
                             </fieldset>
                         @endforeach
                     </div>
-                    @if ($errors->any())<p class="mt-3 text-sm text-red-600">{{ $errors->first() }}</p>@endif
-                    <div class="mt-4 flex items-center gap-3">
-                        <button class="btn btn-primary">{{ __('حفظ طرق الطلب') }}</button>
-                        <span class="text-xs text-slate-500">{{ __('طلبات المنيو تنتظر تأكيد الكاشير لأنها غير مدفوعة.') }}</span>
+                </section>
+
+                {{-- مناطق التوصيل على الخريطة: دائرة حول المحل أو مضلع، ولكل منطقة رسومها وحدها الأدنى --}}
+                <section class="card" data-zone-editor data-shop='@json($branch->lat !== null ? ['lat' => (float) $branch->lat, 'lng' => (float) $branch->lng] : null)'>
+                    <h2 class="text-lg font-bold">{{ __('مناطق التوصيل') }}</h2>
+                    <p class="mb-3 text-sm text-slate-500">{{ __('حدد موقع المحل، ثم أضف المناطق التي توصل إليها. الزبون يحدد موقعه على الخريطة، ويُرفض الطلب خارجها، والرسوم من منطقته (الأقل عند التداخل). بلا مناطق تُطبق الرسوم العامة على أي عنوان.') }}</p>
+                    <input type="hidden" name="ordering[lat]" value="{{ old('ordering.lat', $branch->lat) }}" data-shop-lat>
+                    <input type="hidden" name="ordering[lng]" value="{{ old('ordering.lng', $branch->lng) }}" data-shop-lng>
+                    <input type="hidden" name="ordering[delivery][zones]" value="{{ old('ordering.delivery.zones', json_encode($settings['delivery']['zones'], JSON_UNESCAPED_UNICODE)) }}" data-zones>
+                    <div class="mb-3 flex flex-wrap items-center gap-2">
+                        <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" data-zone-act="shop">{{ __('حدد موقع المحل') }}</button>
+                        <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" data-zone-act="circle">{{ __('+ دائرة حول المحل') }}</button>
+                        <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" data-zone-act="polygon">{{ __('+ رسم منطقة') }}</button>
+                        <span class="text-xs text-slate-500" data-zone-hint></span>
+                    </div>
+                    <div class="isolate h-72 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" data-zone-map></div>
+                    <div class="mt-3 space-y-2" data-zone-list></div>
+                    <p class="mt-2 hidden text-sm text-slate-500" data-zone-empty>{{ __('لا مناطق: التوصيل لأي عنوان بالرسوم العامة.') }}</p>
+                </section>
+
+                {{-- الطلب المجدول: يُطبق على كل طريقة توقيتها «مجدول» أو «فوري أو مجدول» --}}
+                @php $sch = \App\Services\MenuOrdering::schedule($branch); @endphp
+                <section class="card">
+                    <h2 class="text-lg font-bold">{{ __('الطلب المجدول') }}</h2>
+                    <p class="mb-3 text-sm text-slate-500">{{ __('يختار الزبون موعدًا من النوافذ المتاحة، ويظهر الطلب للكاشير بموعده، ويصل المطبخ قبل الموعد بمدة التحضير. والطلب الفوري يتوقف خارج ساعات العمل ويُقترح على الزبون أقرب موعد.') }}</p>
+                    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <div>
+                            <label class="label" for="sSlot">{{ __('طول النافذة') }}</label>
+                            <select id="sSlot" name="ordering[schedule][slot]" class="input">
+                                @foreach (\App\Services\MenuOrdering::SLOTS as $v)<option value="{{ $v }}" @selected((int) old('ordering.schedule.slot', $sch['slot']) === $v)>{{ __(':n دقيقة', ['n' => $v]) }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label class="label" for="sDays">{{ __('أقصى أيام للحجز المسبق') }}</label>
+                            <input id="sDays" type="number" min="0" max="14" name="ordering[schedule][days]" class="input" dir="ltr" inputmode="numeric" value="{{ old('ordering.schedule.days', $sch['days']) }}">
+                        </div>
+                        <div>
+                            <label class="label" for="sLead">{{ __('مهلة التجهيز الدنيا (دقيقة)') }}</label>
+                            <input id="sLead" type="number" min="0" max="1440" name="ordering[schedule][lead]" class="input" dir="ltr" inputmode="numeric" value="{{ old('ordering.schedule.lead', $sch['lead']) }}">
+                        </div>
+                        <div>
+                            <label class="label" for="sCap">{{ __('سعة النافذة (طلبات)') }}</label>
+                            <input id="sCap" type="number" min="0" max="500" name="ordering[schedule][capacity]" class="input" dir="ltr" inputmode="numeric" value="{{ old('ordering.schedule.capacity', $sch['capacity'] ?: '') }}" placeholder="{{ __('بلا حد') }}">
+                        </div>
+                    </div>
+                    <label class="mt-3 flex items-center gap-2 text-sm"><input type="hidden" name="ordering[schedule][hours]" value="0"><input type="checkbox" name="ordering[schedule][hours]" value="1" @checked(old('ordering.schedule.hours', $sch['hours']))> {{ __('المواعيد داخل ساعات عمل الفرع فقط') }} <a href="{{ route('menu-settings.layout', ['branch' => $branch->id]) }}" class="text-xs underline">{{ __('ساعات الطلب') }}</a></label>
+                </section>
+
+                {{-- المطعم السحابي: نقطة استلام بدل المحل --}}
+                @php $pt = (array) (($branch->menu_ordering ?? [])['point'] ?? []); @endphp
+                <section class="card">
+                    <label class="flex items-start gap-3">
+                        <span class="min-w-0 flex-1"><span class="block text-lg font-bold">{{ __('نقطة الاستلام (مطعم سحابي)') }}</span><span class="block text-sm text-slate-500">{{ __('إذا كان المطبخ بلا واجهة للزبائن، يستلم الزبون من نقطة استلام بدل المحل في الاستلام ومن السيارة.') }}</span></span>
+                        <input type="hidden" name="ordering[point][on]" value="0"><input type="checkbox" name="ordering[point][on]" value="1" class="mt-1 size-5 shrink-0" @checked(old('ordering.point.on', $pt['on'] ?? false)) data-point-toggle>
+                    </label>
+                    <div class="mt-3 grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2 dark:border-slate-800" data-point-fields>
+                        <div>
+                            <label class="label" for="pName">{{ __('اسم نقطة الاستلام') }}</label>
+                            <input id="pName" name="ordering[point][name]" maxlength="80" class="input" value="{{ old('ordering.point.name', $pt['name'] ?? '') }}" placeholder="{{ __('مثل: بوابة 3 — مجمع المطابخ') }}">
+                        </div>
+                        <div>
+                            <label class="label" for="pAddr">{{ __('العنوان') }}</label>
+                            <input id="pAddr" name="ordering[point][address]" maxlength="200" class="input" value="{{ old('ordering.point.address', $pt['address'] ?? '') }}">
+                        </div>
+                        <div>
+                            <label class="label" for="pMap">{{ __('رابط الموقع على الخريطة') }}</label>
+                            <input id="pMap" name="ordering[point][map]" maxlength="500" class="input" dir="ltr" value="{{ old('ordering.point.map', $pt['map'] ?? '') }}" placeholder="https://maps.google.com/…">
+                        </div>
+                        <div>
+                            <label class="label" for="pNote">{{ __('إرشادات للزبون') }}</label>
+                            <input id="pNote" name="ordering[point][note]" maxlength="200" class="input" value="{{ old('ordering.point.note', $pt['note'] ?? '') }}" placeholder="{{ __('مثل: اتصل عند الوصول') }}">
+                        </div>
                     </div>
                 </section>
+                @if ($errors->any())<p class="text-sm text-red-600">{{ $errors->first() }}</p>@endif
+                <div class="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 bg-slate-50/90 px-1 py-3 backdrop-blur dark:bg-slate-950/90">
+                    <button class="btn btn-primary">{{ __('حفظ طرق الطلب') }}</button>
+                    <span class="text-xs text-slate-500">{{ __('طلبات المنيو تنتظر تأكيد الكاشير لأنها غير مدفوعة.') }}</span>
+                </div>
             </form>
 
             <aside class="space-y-4">
@@ -146,6 +257,8 @@
             </aside>
         </div>
         <script>
+            // نقطة الاستلام: حقولها تظهر وهي مفعّلة
+            (t => { const f = document.querySelector('#menuForm [data-point-fields]'); const sync = () => f.classList.toggle('hidden', !t.checked); t.addEventListener('change', sync); sync(); })(document.querySelector('#menuForm [data-point-toggle]'));
             // شروط الطريقة تظهر فقط وهي مفعّلة
             document.querySelectorAll('#menuForm [data-method]').forEach(f => {
                 const t = f.querySelector('[data-toggle]'), c = f.querySelector('[data-conds]');

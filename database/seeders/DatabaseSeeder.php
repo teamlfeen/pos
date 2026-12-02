@@ -408,8 +408,15 @@ class DatabaseSeeder extends Seeder
         }
         // المنيو الإلكتروني بطرق الطلب الأربع
         \App\Services\MenuOrdering::save($register->branch, [
-            'dine_in' => ['on' => true, 'minutes' => 15], 'pickup' => ['on' => true, 'minutes' => 20, 'schedule' => true], 'curbside' => ['on' => true, 'minutes' => 20],
-            'delivery' => ['on' => true, 'minutes' => 45, 'fee' => 15, 'min' => 40, 'area' => 'أحياء شمال الرياض'],
+            'dine_in' => ['on' => true, 'minutes' => 15, 'timing' => 'now', 'seating' => ['families', 'individuals'], 'sessions' => ['open', 'private'], 'guests' => true, 'max_guests' => 12],
+            'pickup' => ['on' => true, 'minutes' => 20, 'timing' => 'both'],
+            'curbside' => ['on' => true, 'minutes' => 20, 'timing' => 'now', 'fields' => ['model' => 'required', 'color' => 'required', 'plate' => 'required', 'spot' => 'optional']],
+            'delivery' => ['on' => true, 'minutes' => 45, 'timing' => 'both', 'fee' => 15, 'min' => 40, 'area' => 'أحياء شمال الرياض', 'zones' => [
+                ['name' => 'القريبة', 'shape' => 'circle', 'radius' => 4, 'fee' => 10],
+                ['name' => 'شمال الرياض', 'shape' => 'polygon', 'points' => [[24.80, 46.58], [24.86, 46.58], [24.86, 46.72], [24.80, 46.72]], 'fee' => 20, 'min' => 60],
+            ]],
+            'schedule' => ['slot' => 30, 'days' => 3, 'lead' => 30, 'capacity' => 6, 'hours' => true],
+            'lat' => 24.7743, 'lng' => 46.6389,
         ]);
         $table = DiningTable::where(['branch_id' => $register->branch_id, 'name' => 'طاولة 3'])->first();
         $orders = app(RestaurantOrders::class);

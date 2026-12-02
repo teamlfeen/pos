@@ -267,7 +267,9 @@ class RestaurantController extends Controller
             'id' => $o->id, 'key' => $o->public_id, 'number' => $o->number, 'service' => $o->service, 'service_label' => $o->serviceLabel(), 'place' => $o->place(),
             'table_id' => $o->dining_table_id, 'guests' => $o->guests, 'party_id' => $o->party_id, 'party' => $o->party?->name,
             'delivery' => $o->contact(),
-            'notes' => $o->notes, 'items' => $o->items, 'held' => (bool) $o->held, 'waiting' => $o->awaitsCashier(), 'total' => (float) $o->total, 'paid' => (float) $o->paid, 'revision' => (int) $o->revision,
+            'notes' => $o->notes, 'items' => $o->items, 'held' => (bool) $o->held,
+            // المجدول من المنيو: محجوز حتى وقت تحضيره، ويظهر بموعده
+            'scheduled' => $o->held && $o->release_at?->isFuture() ? ($o->delivery['time'] ?? $o->release_at->tz(config('app.display_timezone'))->format('H:i')) : null, 'waiting' => $o->awaitsCashier(), 'total' => (float) $o->total, 'paid' => (float) $o->paid, 'revision' => (int) $o->revision,
             'user' => $o->user?->name, 'minutes' => (int) $o->created_at->diffInMinutes(now()),
             'update_url' => route('restaurant.orders.update', $o), 'cancel_url' => route('restaurant.orders.cancel', $o),
             'bill_url' => route('restaurant.orders.bill', $o),
