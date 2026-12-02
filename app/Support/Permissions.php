@@ -87,6 +87,8 @@ class Permissions
         'rental' => ['إيجار المعدات', [
             'rentals' => ['عقود الإيجار وتقويم التوفر', ['rentals'], ['sell']],
             'rental-items' => ['المعدات وأسعارها وإعدادات الإيجار', ['rentals.items', 'rentals.settings'], ['stock', 'settings']],
+            'vehicles' => ['السيارات: المواصفات والفئات والصور والمزايا', ['vehicles'], ['stock']],
+            'vehicle-settings' => ['مواصفات السيارات والتمويل والعربون', ['vehicles.settings'], ['settings']],
         ]],
         'stock' => ['المخزون', [
             'products' => ['الأصناف', ['products', 'categories', 'pos.products', 'stock-planning'], null, [

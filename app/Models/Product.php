@@ -69,6 +69,7 @@ class Product extends Model
             'order_form' => 'array',
             'gallery' => 'array',
             'option_images' => 'array',
+            'vehicle' => 'array',
             'size_guide' => 'array',
             'digital' => 'array',
         ];

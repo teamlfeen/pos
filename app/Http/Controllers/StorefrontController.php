@@ -38,6 +38,7 @@ use App\Services\Tax;
 use App\Shipping\Carriers;
 use App\Shipping\PlatformTorod;
 use App\Support\Addons;
+use App\Support\Vehicles;
 use App\Support\Barcode;
 use App\Support\Currency;
 use App\Support\GoogleMaps;
@@ -237,6 +238,8 @@ class StorefrontController extends Controller
             'sizeGuide' => $source->has_variants ? $source->size_guide : null,
             'picker' => true,
             'specs' => $this->specs($source, $models[$selected['id']]),
+            // معرض السيارات (TAS-2931): ورقة كل فئة، وتصنيف الصور، والتمويل والعربون
+            'vehicle' => $this->vehicle($store, $source, $models),
             'groups' => $models->map(fn (Product $m) => $this->optionGroups($store, $m)),
             // نموذج الطلب (TAS-2924): الحقول والمرفقات والخدمات الإضافية والمستعجل وإعدادات التنفيذ، والمنتجات المرتبطة
             'orderForm' => $orderForm = OrderForms::forStore($source, $store->establishment),
@@ -1176,6 +1179,31 @@ class StorefrontController extends Controller
         ])->values()->all();
     }
 
+    /** بيانات السيارة لصفحتها: الأوراق المختلفة بين الفئات (مع المتغيرات التي تخص كلًا منها)، وتصنيف الصور، والتمويل والعربون، وnull لغير السيارة */
+    private function vehicle(OnlineStore $store, Product $head, Collection $models): ?array
+    {
+        $est = $store->establishment;
+        if (! Vehicles::isVehicle($head) || ! Vehicles::on($est)) {
+            return null;
+        }
+        $sheets = [];
+        foreach ($models as $id => $m) {
+            $sheet = Vehicles::sheet($est, $head, $m);
+            $hash = md5(json_encode($sheet));
+            $sheets[$hash] ??= ['ids' => [], 'sheet' => $sheet];
+            $sheets[$hash]['ids'][] = (int) $id;
+        }
+
+        return [
+            'sheets' => array_values($sheets),
+            'photos' => Vehicles::photoCats($head),
+            'cats' => collect(Vehicles::PHOTO_CATS)->map(fn ($l) => __($l))->all(),
+            'finance' => Vehicles::finance($est),
+            'deposit' => Vehicles::settings($est)['deposit'],
+            'test_drive' => Vehicles::settings($est)['test_drive'],
+        ];
+    }
+
     /** جدول المواصفات: ما كتبه التاجر والماركة والضمان والسعرات مع الرمز والوحدة، ولا يظهر إن لم يكتب التاجر شيئًا من ذلك (TAS-2786) */
     private function specs(Product $head, Product $selected): array
     {
@@ -1187,7 +1215,7 @@ class StorefrontController extends Controller
         $rows = array_filter([
             __('الماركة') => $head->brand?->name,
             __('رمز المنتج') => $selected->sku,
-            __('الوحدة') => Product::unitLabel($selected->unit),
+            __('الوحدة') => Vehicles::isVehicle($head) ? null : Product::unitLabel($selected->unit), // السيارة لا وحدة لها (TAS-2931)
             __('الضمان') => $head->warranty_months ? trans_choice('{1} شهر|{2} شهران|[3,10] :count أشهر|[11,*] :count شهرًا', $head->warranty_months) : null,
             __('السعرات الحرارية') => $head->calories ? $head->calories.' '.__('سعرة') : null,
             __('التخزين') => $storage ? $storage.' — '.__(Product::STORAGE[$head->storage][1]) : null,

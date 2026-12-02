@@ -661,6 +661,24 @@ Route::middleware('auth')->group(function () {
         Route::put('/measurements/{measurement}', 'update')->wherePublicId('measurement')->name('measurements.update');
         Route::delete('/measurements/{measurement}', 'destroy')->wherePublicId('measurement')->name('measurements.destroy');
     });
+    // معرض السيارات (إضافة vehicles، TAS-2931): الإعدادات قبل صفحة السيارة
+    Route::controller(\App\Http\Controllers\VehicleController::class)->prefix('vehicles')->name('vehicles.')->group(function () {
+        Route::middleware('can:settings')->group(function () {
+            Route::get('/settings', 'settings')->name('settings');
+            Route::put('/settings/groups', 'saveGroups')->name('settings.groups');
+            Route::put('/settings/features', 'saveFeatures')->name('settings.features');
+            Route::put('/settings/sales', 'saveSales')->name('settings.sales');
+        });
+        Route::middleware('can:stock')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{product}', 'show')->wherePublicId('product')->name('show');
+            Route::put('/{product}', 'update')->wherePublicId('product')->name('update');
+            Route::put('/{product}/trim', 'trim')->wherePublicId('product')->name('trim');
+            Route::put('/{product}/photos', 'photos')->wherePublicId('product')->name('photos');
+            Route::delete('/{product}', 'destroy')->wherePublicId('product')->name('destroy');
+        });
+    });
     // إيجار المعدات (إضافة rental)
     Route::controller(RentalController::class)->prefix('rentals')->name('rentals.')->group(function () {
         Route::get('/', 'index')->name('index');

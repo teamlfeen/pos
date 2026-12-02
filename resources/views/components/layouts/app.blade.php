@@ -53,6 +53,7 @@
     $inSettings = request()->is('settings', 'settings/*');
     $canSettings = $u->can('settings-area');
     // شاشات المطعم تظهر للمنشأة التي لها نشاط «مطاعم» فعّال (والإضافة مفعّلة)
+    $cars = \App\Support\Vehicles::on($u->establishment); // قسم السيارات لمعرض السيارات (TAS-2931)
     $food = \App\Models\Activity::query()->where(['establishment_id' => $u->establishment_id, 'mode' => 'restaurant', 'is_active' => true])->exists();
     // [route, label, icon, visible]
     $groups = $inSettings ? [
@@ -117,6 +118,10 @@
             ['promotions.index', 'العروض الترويجية', 'M7 7h.01M3 11V4a1 1 0 011-1h7l10 10-8 8L3 11z', $u->can('settings')],
             ['influencers.index', 'المؤثرون والتسويق بالعمولة', 'M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13', $u->can('settings')],
             ['mail.index', 'البريد الإلكتروني', 'M3 6h18v12H3zM3 7l9 6 9-6', $u->can('mail.view')],
+        ],
+        'معرض السيارات' => [
+            ['vehicles.index', 'سيارات المعرض', 'M5 17h14M5 17a2 2 0 104 0M15 17a2 2 0 104 0M3 17v-5l2-5h14l2 5v5M3 12h18', $cars && $u->can('stock')],
+            ['vehicles.settings', 'المواصفات والتمويل', 'M4 6h16M4 12h10M4 18h7M17 15l2 2 4-4', $cars && $u->can('settings')],
         ],
         'إيجار المعدات' => [
             ['rentals.index', 'عقود الإيجار', 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6', $u->can('sell')],

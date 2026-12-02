@@ -62,6 +62,7 @@
                 <div id="noImg" class="aspect-square items-center justify-center text-8xl font-bold text-slate-200 {{ $img ? 'hidden' : 'flex' }}">{{ mb_substr(trim($name), 0, 1) }}</div>
                 <span id="offerBadge" class="absolute start-4 top-4 rounded-full bg-accent-600 px-3 py-1 text-xs font-bold text-on-accent {{ $sel['offer'] ? '' : 'hidden' }}">{{ __('Sale') }}</span>
             </div>
+            @if ($vehicle)<div id="vehTabs" class="mt-3 flex gap-1.5 overflow-x-auto" role="tablist" aria-label="{{ __('تصنيف الصور') }}"></div>@endif
             <div id="thumbs" class="mt-3 flex gap-2 overflow-x-auto"></div>
         </div>
 
@@ -87,6 +88,7 @@
             @if ($reviews && $reviews['count'])
                 <a href="#reviews" class="mt-2 inline-flex items-center gap-2 text-sm hover:underline" data-rating-link>@include('store.stars', ['v' => $reviews['avg']])<span class="font-semibold tabular-nums">{{ number_format($reviews['avg'], 1) }}</span><span class="text-slate-500">({{ __(':n تقييم', ['n' => $reviews['count']]) }})</span></a>
             @endif
+            @if ($vehicle)@include('store.vehicle-head')@endif
             {{-- الوصف مختصرًا بأسطر قليلة و«اقرأ المزيد» يفتحه كاملًا، بتنسيق التاجر (غامق، عناوين، قوائم) (TAS-2786) --}}
             @if ($descRaw !== '')
                 <div class="mt-4" style="{{ $at('desc') }}" data-desc>
@@ -160,6 +162,7 @@
     </div>
 
     <div class="mt-10 max-w-none space-y-3" data-section="details">
+            @if ($vehicle)@include('store.vehicle-details')@endif
             @if ($specs)
                 <details class="card group" open>
                     <summary class="flex cursor-pointer list-none items-center justify-between text-lg font-bold">{{ __('المواصفات') }} <span class="text-slate-400 transition group-open:rotate-180" aria-hidden="true">⌄</span></summary>
@@ -331,8 +334,22 @@
     if (OFB) { const l = $('addBtn').querySelector('span'); if (l) l.textContent = OFL; $('addBtn').setAttribute('aria-label', OFL); }
     const ADD_HTML = $('addBtn').innerHTML, ADD_ARIA = $('addBtn').getAttribute('aria-label'), STOCK = @json($pdp['stock']);
 
+    // السيارة (TAS-2931): تبويبات تصنيف الصور (خارجية وداخلية…) للون المختار، وورقة الفئة، وسعر حاسبة التمويل
+    const VEH = {{ Illuminate\Support\Js::from($vehicle ? ['photos' => (object) $vehicle['photos'], 'cats' => $vehicle['cats']] : null) }};
+    let vehCat = '';
+    const catOf = u => (VEH && VEH.photos[String(u).split('/').pop()]) || 'ext';
+    function vehSwitch(p) {
+        if (!VEH) return;
+        window.VEH_PRICE = () => p;
+        document.querySelectorAll('[data-veh-for]').forEach(el => el.hidden = !el.dataset.vehFor.split(',').includes(String(cur.id)));
+        window.VEH_CALC?.();
+    }
     function images() {
-        const list = IMG[cur.id] || [];
+        const all = IMG[cur.id] || [], order = VEH ? Object.keys(VEH.cats) : [];
+        const cats = VEH ? [...new Set(all.map(catOf))].sort((a, b) => order.indexOf(a) - order.indexOf(b)) : [];
+        if (!cats.includes(vehCat)) vehCat = cats[0] || '';
+        const list = cats.length > 1 ? all.filter(u => catOf(u) === vehCat) : all;
+        if ($('vehTabs')) $('vehTabs').innerHTML = cats.length > 1 ? cats.map(c => `<button type="button" role="tab" data-vcat="${c}" aria-selected="${c === vehCat}" class="shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold ${c === vehCat ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-200 dark:border-slate-700'}">${esc(VEH.cats[c])} <span class="tabular-nums opacity-70">${all.filter(u => catOf(u) === c).length}</span></button>`).join('') : '';
         $('mainImg').classList.toggle('hidden', !list.length); $('noImg').classList.toggle('hidden', !!list.length); $('noImg').classList.toggle('flex', !list.length);
         if (list.length) $('mainImg').src = list[0]; imgAt = 0; $('lbOpen')?.classList.toggle('hidden', !list.length);
         $('thumbs').innerHTML = list.length > 1 ? list.map((u, i) => `<button type="button" data-img="${esc(u)}" class="h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-white ${i ? 'border-transparent' : 'border-slate-900 dark:border-white'}"><img src="${esc(u)}" alt="" class="h-full w-full object-contain p-1"></button>`).join('') : '';
@@ -509,7 +526,7 @@
         Notify.paint();
         document.querySelectorAll('[data-variant]').forEach(b => b.setAttribute('aria-checked', +b.dataset.variant === cur.id ? 'true' : 'false'));
         const q = $('qty'); if (cur.stock !== null) q.max = Math.max(1, cur.stock); if (cur.stock !== null && +q.value > cur.stock) q.value = Math.max(1, cur.stock);
-        images(); branches(); Proof.update($('proofBox'), price, qty());
+        images(); branches(); Proof.update($('proofBox'), price, qty()); vehSwitch(price);
         if ($('ofTotal')) $('ofTotal').textContent = money(price * qty());
         if ($('appleBtn')) $('appleBtn').disabled = out;
         if ($('giftBtn')) $('giftBtn').disabled = out;
@@ -517,6 +534,8 @@
     document.addEventListener('click', e => {
         const v = e.target.closest('[data-variant]');
         if (v) { cur = V.find(x => x.id === +v.dataset.variant); history.replaceState(null, '', '?v=' + cur.pid); renderMods(); render(); }
+        const vc = e.target.closest('[data-vcat]');
+        if (vc) { vehCat = vc.dataset.vcat; images(); }
         const t = e.target.closest('[data-img]');
         if (t) { $('mainImg').src = t.dataset.img; imgAt = (IMG[cur.id] || []).indexOf(t.dataset.img); document.querySelectorAll('[data-img]').forEach(b => { b.classList.toggle('border-transparent', b !== t); b.classList.toggle('border-slate-900', b === t); b.classList.toggle('dark:border-white', b === t); }); }
     });
