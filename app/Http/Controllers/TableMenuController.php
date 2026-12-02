@@ -41,7 +41,7 @@ class TableMenuController extends Controller
     {
         self::locale($request);
         $branch = Branch::with('establishment', 'activity')->where(['menu_token' => $token, 'is_active' => true])->firstOrFail();
-        abort_unless(RestaurantOrders::branchOn($branch), 404);
+        abort_unless(BranchMenu::enabled($branch), 404);
         if ($back = $this->switchLang($request, \App\Support\StoreDomain::route('branch.menu', $token))) {
             return $back;
         }
@@ -56,6 +56,12 @@ class TableMenuController extends Controller
         $methods = MenuOrdering::enabled($branch);
         abort_unless($methods, 403, __('الطلب من المنيو غير متاح. اطلب عند الصندوق.'));
         $data = $request->validate(MenuOrdering::orderRules($methods, $branch), [], MenuOrdering::orderAttributes());
+        if (! RestaurantOrders::branchOn($branch)) {
+            // منيو التجزئة (TAS-2970): طلب إلكتروني على متجر الفرع، ويتابعه العميل من رابطه
+            $order = $ordering->retailOrder($branch, $data);
+
+            return response()->json(['id' => null, 'number' => $order->number, 'track' => \App\Support\StoreDomain::route('store.track', $order->public_token)], 201);
+        }
         $req = $ordering->order($branch, $data);
 
         return response()->json(['id' => $req->id, 'number' => $req->public_id], 201);
@@ -89,7 +95,7 @@ class TableMenuController extends Controller
     {
         self::locale(request());
         $branch = Branch::with('establishment', 'activity')->where(['menu_token' => $token, 'is_active' => true])->firstOrFail();
-        abort_unless(RestaurantOrders::branchOn($branch), 404);
+        abort_unless(BranchMenu::enabled($branch), 404);
 
         return $branch;
     }

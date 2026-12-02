@@ -22,6 +22,18 @@ class BranchMenu
 
     public const EMPTY = ['hidden_categories' => [], 'hidden_products' => [], 'order' => [], 'hours' => ['on' => false, 'from' => '08:00', 'to' => '23:00', 'days' => [0, 1, 2, 3, 4, 5, 6]]];
 
+    /** المنيو مفتوح للفرع: فرع مطعم (RestaurantOrders::branchOn)، أو فرع تجزئة بإضافة digital_menu (TAS-2970) */
+    public static function enabled(Branch $branch): bool
+    {
+        return RestaurantOrders::branchOn($branch) || self::retail($branch);
+    }
+
+    /** منيو التجزئة (بقالة، ميني ماركت، سوبرماركت): الطلب استلام أو توصيل فقط، ويصير طلبًا إلكترونيًا على متجر الفرع */
+    public static function retail(Branch $branch): bool
+    {
+        return $branch->activity?->mode === 'retail' && \App\Support\Addons::on($branch->establishment, 'digital_menu');
+    }
+
     /** المنيو الافتراضي للمنشأة */
     public static function defaults(Establishment $est): array
     {

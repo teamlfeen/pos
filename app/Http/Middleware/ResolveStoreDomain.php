@@ -75,9 +75,9 @@ class ResolveStoreDomain
 
             return $slug ? route('store.show', $slug, false) : null;
         }
-        // القائمة لفروع المطاعم فقط (RestaurantOrders::branchOn)
-        $token = Branch::query()->where('establishment_id', $domain->establishment_id)->where('is_active', true)->whereNotNull('menu_token')
-            ->whereHas('activity', fn ($q) => $q->where('mode', 'restaurant')->where('is_active', true))->orderBy('id')->value('menu_token');
+        // القائمة لفروع المطاعم، ولفروع التجزئة بإضافة المنيو الإلكتروني (BranchMenu::enabled)
+        $token = Branch::with('establishment', 'activity')->where('establishment_id', $domain->establishment_id)->where('is_active', true)->whereNotNull('menu_token')
+            ->orderBy('id')->get()->first(fn ($b) => \App\Services\BranchMenu::enabled($b))?->menu_token;
 
         return $token ? route('branch.menu', $token, false) : null;
     }

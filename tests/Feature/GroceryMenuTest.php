@@ -167,4 +167,40 @@ class GroceryMenuTest extends TestCase
         $this->assertArrayNotHasKey('allergens', $plain);
         $this->assertArrayNotHasKey('video', $plain);
     }
+
+    /** فرع تجزئة بإضافة المنيو الإلكتروني ومتجر الفرع: المنيو يفتح، والطلب استلامًا يصير طلبًا إلكترونيًا */
+    public function test_retail_branch_menu_with_digital_menu_addon_places_an_online_order(): void
+    {
+        $est = $this->owner->establishment;
+        $register = \App\Models\CashRegister::whereHas('openSession')->firstOrFail();
+        $branch = $register->branch;
+        $this->assertSame('retail', $branch->activity?->mode);
+        $branch->forceFill(['menu_ordering' => ['pickup' => ['on' => true], 'delivery' => ['on' => true], 'dine_in' => ['on' => true]]])->save();
+        $this->product->forceFill(['is_active' => true])->save();
+
+        // بلا الإضافة: المنيو غير موجود لفرع التجزئة
+        $est->forceFill(['addons' => ['online_store']])->save();
+        $this->get(route('branch.menu', $branch->menu_token))->assertNotFound();
+
+        $est->forceFill(['addons' => ['online_store', 'digital_menu']])->save();
+        $this->get(route('branch.menu', $branch->menu_token))->assertOk();
+        // بلا متجر للفرع: عرض فقط
+        $this->assertSame([], \App\Services\MenuOrdering::enabled($branch->fresh()));
+
+        \App\Models\OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $branch->id, 'location_id' => $register->location_id,
+            'slug' => 'grocery-menu', 'name' => 'بقالة الحي', 'is_active' => true, 'pickup' => true, 'delivery' => false]);
+        // الاستلام فقط: المحلي لا يُتاح للتجزئة، والتوصيل متوقف في المتجر
+        $this->assertSame(['pickup'], \App\Services\MenuOrdering::enabled($branch->fresh()));
+
+        \Illuminate\Support\Facades\DB::table('stock_levels')->updateOrInsert(['location_id' => $register->location_id, 'product_id' => $this->product->id], ['quantity' => 50]);
+        $url = route('branch.menu.order', $branch->menu_token);
+        $this->postJson($url, ['method' => 'dine_in', 'name' => 'سارة', 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->assertUnprocessable()->assertJsonValidationErrors('method');
+        $res = $this->postJson($url, ['method' => 'pickup', 'name' => 'سارة', 'phone' => '0551234567', 'items' => [['product_id' => $this->product->id, 'quantity' => 2]]])->assertCreated();
+        $order = \App\Models\OnlineOrder::where('online_store_id', \App\Models\OnlineStore::where('slug', 'grocery-menu')->value('id'))->sole();
+        $this->assertSame($order->number, $res->json('number'));
+        $this->assertSame('pickup', $order->fulfilment);
+        $this->assertStringContainsString('المنيو', $order->notes);
+        $this->assertNotNull($res->json('track'));
+        $this->assertSame(0, \App\Models\TableRequest::where('branch_id', $branch->id)->count());
+    }
 }

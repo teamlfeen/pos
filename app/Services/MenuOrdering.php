@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Branch;
 use App\Models\DiningTable;
+use App\Models\OnlineOrder;
+use App\Models\OnlineStore;
 use App\Models\TableRequest;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -163,11 +165,23 @@ class MenuOrdering
         return $in;
     }
 
+    /** طرق منيو التجزئة */
+    public const RETAIL = ['pickup', 'delivery'];
+
+    /** متجر الفرع المفعّل: إليه تصل طلبات منيو التجزئة */
+    public static function store(Branch $branch): ?OnlineStore
+    {
+        return OnlineStore::query()->where(['branch_id' => $branch->id, 'is_active' => true])->orderBy('id')->first();
+    }
+
     /** @return list<string> الطرق المفعّلة (فارغة = المنيو للعرض فقط) */
     public static function enabled(Branch $branch): array
     {
         if (! RestaurantOrders::branchOn($branch)) {
-            return [];
+            // منيو التجزئة (TAS-2970): الاستلام والتوصيل فقط، وبما يتيحه متجر الفرع؛ بلا متجر فالمنيو للعرض
+            $store = BranchMenu::retail($branch) ? self::store($branch) : null;
+
+            return $store ? array_values(array_filter(self::RETAIL, fn ($m) => self::settings($branch)[$m]['on'] && ($m === 'pickup' ? $store->offersPickup() : $store->delivery))) : [];
         }
 
         return array_keys(array_filter(self::settings($branch), fn ($m) => $m['on']));
@@ -308,8 +322,17 @@ class MenuOrdering
         $s = self::settings($branch);
         $open = BranchMenu::openNow($branch);
         $methods = [];
+        $store = RestaurantOrders::branchOn($branch) ? null : self::store($branch);
         foreach (self::enabled($branch) as $m) {
             $x = $s[$m];
+            if ($store) {
+                // التجزئة: فوري في ساعات المنيو، والتوصيل بمناطق المتجر ورسومه (يحسبها المتجر عند الطلب)
+                $zones = $m === 'delivery' ? $store->activeZones()->get()->map(fn ($z) => ['id' => $z->id, 'name' => $z->name, 'fee' => (float) $z->fee, 'min' => $z->minOrder()])->all() : [];
+                $methods[$m] = ['label' => __(self::METHODS[$m]), 'minutes' => $x['minutes'], 'timing' => 'now', 'now' => $open, 'slots' => [], 'next' => null]
+                    + ($m === 'delivery' ? ['fee' => $zones ? 0.0 : (float) ($store->delivery_fee ?? 0), 'min' => 0.0, 'area' => $x['area'], 'zones' => [], 'store_zones' => $zones] : []);
+
+                continue;
+            }
             $slots = $x['timing'] !== 'now' ? self::slots($branch, $m) : [];
             $methods[$m] = ['label' => __(self::METHODS[$m]), 'minutes' => $x['minutes'], 'timing' => $x['timing'],
                 // الفوري متاح في ساعات العمل فقط، والمجدول متى وُجدت مواعيد
@@ -365,6 +388,7 @@ class MenuOrdering
             'address' => ['required_if:method,delivery', 'nullable', 'string', 'max:300'],
             'lat' => ['nullable', 'numeric', 'between:-90,90'],
             'lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'zone_id' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:300'],
         ];
     }
@@ -380,6 +404,26 @@ class MenuOrdering
     }
 
     /** طلب الزبون من المنيو: يُتحقق من الأصناف والنفاد والموعد والمنطقة والحد الأدنى، ويُحفظ معلّقًا ويُبلَّغ الكاشير */
+    /**
+     * طلب منيو التجزئة (TAS-2970): يصير طلبًا إلكترونيًا على متجر الفرع بأسعاره ومخزونه ومناطقه،
+     * فيصل صفحة الطلبات الإلكترونية ونقطة البيع، ويتابعه العميل من رابط الطلب.
+     */
+    public function retailOrder(Branch $branch, array $data): OnlineOrder
+    {
+        if (! BranchMenu::openNow($branch)) {
+            throw ValidationException::withMessages(['items' => __('الطلب من المنيو متاح :hours. يمكنك تصفح القائمة الآن.', ['hours' => BranchMenu::hoursText($branch)])]);
+        }
+        // الأصناف الظاهرة في المنيو فقط، بخطوة كل صنف وحدّيه
+        $this->requests->lines($branch, $data['items']);
+
+        return app(OnlineOrderService::class)->place(self::store($branch), [
+            'fulfilment' => $data['method'], 'name' => $data['name'], 'phone' => $data['phone'],
+            'address' => $data['address'] ?? null, 'lat' => $data['lat'] ?? null, 'lng' => $data['lng'] ?? null, 'zone_id' => $data['zone_id'] ?? null,
+            'notes' => trim(__('من المنيو الإلكتروني').(filled($data['notes'] ?? null) ? ' — '.trim($data['notes']) : '')),
+            'items' => array_map(fn ($i) => ['product_id' => (int) $i['product_id'], 'quantity' => (float) $i['quantity'], 'modifiers' => $i['modifiers'] ?? [], 'note' => $i['note'] ?? null], $data['items']),
+        ]);
+    }
+
     public function order(Branch $branch, array $data): TableRequest
     {
         $method = $data['method'];

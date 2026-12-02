@@ -26,12 +26,12 @@ class MenuSettingsController extends Controller
         $user = $request->user();
         $est = $user->establishment;
         $branches = Branch::with('activity:id,mode')->where(['establishment_id' => $est->id, 'is_active' => true])->whereIn('id', $user->branchIds())->orderBy('name')->get();
-        $food = $branches->filter(fn ($b) => $b->activity?->mode === 'restaurant')->values();
+        $food = $branches->filter(fn ($b) => self::menuMode($b, $est))->values();
         $branchId = $request->integer('branch') ?: $food->first()?->id;
         $branch = $food->firstWhere('id', $branchId) ?? $food->first();
 
         return view('settings.menu', [
-            'addon' => Addons::on($est, 'restaurant'), 'branches' => $food, 'branch' => $branch,
+            'addon' => Addons::on($est, 'restaurant') || Addons::on($est, 'digital_menu'), 'branches' => $food, 'branch' => $branch,
             'settings' => $branch ? MenuOrdering::settings($branch) : null,
             'tables' => $branch ? $branch->diningTables()->where('is_active', true)->count() : 0,
             'today' => $branch ? TableRequest::query()->where('branch_id', $branch->id)->whereNotNull('service')->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone')))
@@ -226,7 +226,13 @@ class MenuSettingsController extends Controller
         $user = $request->user();
 
         return Branch::with('activity:id,mode')->where(['establishment_id' => $user->establishment_id, 'is_active' => true])->whereIn('id', $user->branchIds())->orderBy('name')->get()
-            ->filter(fn ($b) => $b->activity?->mode === 'restaurant')->values();
+            ->filter(fn ($b) => self::menuMode($b, $user->establishment))->values();
+    }
+
+    /** فرع له منيو: مطعم، أو تجزئة بإضافة المنيو الإلكتروني (TAS-2970) */
+    private static function menuMode(Branch $b, $est): bool
+    {
+        return $b->activity?->mode === 'restaurant' || ($b->activity?->mode === 'retail' && Addons::on($est, 'digital_menu'));
     }
 
     /** الفرع الهدف من الحقل branch (فارغ أو default = المنيو الافتراضي) */
