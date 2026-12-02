@@ -56,7 +56,7 @@
                         @foreach (MenuDesign::TEMPLATES as $k => $name)
                             @php $pl = $presets[$k]['light']; $pd = $presets[$k]['dark']; @endphp
                             <label class="{{ $opt }}" data-template-card="{{ $k }}">
-                                <input type="radio" name="template" value="{{ $k }}" class="mt-1" @checked($d['template'] === $k) data-template>
+                                <input type="radio" name="template" required value="{{ $k }}" class="mt-1" @checked($d['template'] === $k) data-template>
                                 <span class="min-w-0 flex-1">
                                     <span class="mb-2 flex gap-1" aria-hidden="true">
                                         @foreach (['bg', 'card', 'accent'] as $ck)<span class="size-5 rounded-full border border-slate-300 dark:border-slate-600" style="background: {{ ($presets[$k]['mode'] === 'dark' ? $pd : $pl)[$ck] ?? $sys[$presets[$k]['mode'] === 'dark' ? 'dark' : 'light'][$sysColor[$ck]] }}"></span>@endforeach
@@ -105,9 +105,9 @@
                         </div>
                         <div class="grid gap-3 sm:grid-cols-2">
                             <div><span class="label">{{ __('ارتفاع الغلاف') }}</span>
-                                <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::COVER_HEIGHTS as $k => [$n])<label class="{{ $seg }}"><input type="radio" name="cover[height]" value="{{ $k }}" class="sr-only" @checked($d['cover']['height'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                                <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::COVER_HEIGHTS as $k => [$n])<label class="{{ $seg }}"><input type="radio" name="cover[height]" required value="{{ $k }}" class="sr-only" @checked($d['cover']['height'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
                             <div><label class="label" for="cOverlay">{{ __('تعتيم الصورة') }} <span class="tabular-nums text-slate-500" data-overlay-out>{{ $d['cover']['overlay'] }}%</span></label>
-                                <input id="cOverlay" type="range" name="cover[overlay]" min="0" max="80" step="10" value="{{ $d['cover']['overlay'] }}" class="w-full" oninput="this.form.querySelector('[data-overlay-out]').textContent = this.value + '%'"></div>
+                                <input id="cOverlay" type="range" name="cover[overlay]" required min="0" max="80" step="10" value="{{ $d['cover']['overlay'] }}" class="w-full" oninput="this.form.querySelector('[data-overlay-out]').textContent = this.value + '%'"></div>
                         </div>
                     </div>
                 </section>
@@ -116,7 +116,7 @@
                 <section class="card space-y-4">
                     <h2 class="font-bold">{{ __('الألوان والخطوط') }}</h2>
                     <div><span class="label">{{ __('وضع العرض') }}</span>
-                        <div class="grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::MODES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="mode" value="{{ $k }}" class="sr-only" @checked($d['mode'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        <div class="grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::MODES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="mode" required value="{{ $k }}" class="sr-only" @checked($d['mode'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
                     <div class="grid gap-4 sm:grid-cols-2">
                         @foreach (['light' => __('الوضع الفاتح'), 'dark' => __('الوضع الداكن')] as $m => $mLabel)
                             <div class="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-colors="{{ $m }}">
@@ -134,13 +134,13 @@
                     </div>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div><label class="label" for="dFontHead">{{ __('خط العناوين') }}</label>
-                            <select id="dFontHead" name="font_head" class="input">@foreach (CustomTheme::FONTS as $k => [$n])<option value="{{ $k }}" @selected($d['font_head'] === $k)>{{ __($n) }}</option>@endforeach</select></div>
+                            <select id="dFontHead" name="font_head" required class="input">@foreach (CustomTheme::FONTS as $k => [$n])<option value="{{ $k }}" @selected($d['font_head'] === $k)>{{ __($n) }}</option>@endforeach</select></div>
                         <div><label class="label" for="dFont">{{ __('خط النص') }}</label>
-                            <select id="dFont" name="font" class="input">@foreach (CustomTheme::FONTS as $k => [$n])<option value="{{ $k }}" @selected($d['font'] === $k)>{{ __($n) }}</option>@endforeach</select></div>
+                            <select id="dFont" name="font" required class="input">@foreach (CustomTheme::FONTS as $k => [$n])<option value="{{ $k }}" @selected($d['font'] === $k)>{{ __($n) }}</option>@endforeach</select></div>
                         <div><span class="label">{{ __('زوايا البطاقات') }}</span>
-                            <div class="grid grid-cols-5 gap-1.5">@foreach (MenuDesign::RADII as $k => [$n])<label class="{{ $seg }} !px-1"><input type="radio" name="radius" value="{{ $k }}" class="sr-only" @checked($d['radius'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                            <div class="grid grid-cols-5 gap-1.5">@foreach (MenuDesign::RADII as $k => [$n])<label class="{{ $seg }} !px-1"><input type="radio" name="radius" required value="{{ $k }}" class="sr-only" @checked($d['radius'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
                         <div><span class="label">{{ __('ظل البطاقات') }}</span>
-                            <div class="grid grid-cols-3 gap-1.5">@foreach (MenuDesign::SHADOWS as $k => [$n])<label class="{{ $seg }}"><input type="radio" name="shadow" value="{{ $k }}" class="sr-only" @checked($d['shadow'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                            <div class="grid grid-cols-3 gap-1.5">@foreach (MenuDesign::SHADOWS as $k => [$n])<label class="{{ $seg }}"><input type="radio" name="shadow" required value="{{ $k }}" class="sr-only" @checked($d['shadow'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
                     </div>
                 </section>
 
@@ -148,10 +148,10 @@
                 <section class="card space-y-4">
                     <h2 class="font-bold">{{ __('شكل الأقسام والأصناف') }}</h2>
                     <div><span class="label">{{ __('الأقسام') }}</span>
-                        <div class="grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::CATS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="cats" value="{{ $k }}" class="sr-only" @checked($d['cats'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                        <div class="grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::CATS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="cats" required value="{{ $k }}" class="sr-only" @checked($d['cats'] === $k)>{{ __($n) }}</label>@endforeach</div>
                         <p class="mt-1 text-xs text-slate-500">{{ __('القائمة الجانبية تظهر على الشاشات الواسعة، وعلى الجوال شرائح أعلى القائمة.') }}</p></div>
                     <div><span class="label">{{ __('الصنف') }}</span>
-                        <div class="grid gap-2 sm:grid-cols-2 2xl:grid-cols-4">@foreach (MenuDesign::ITEMS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="items" value="{{ $k }}" class="sr-only" @checked($d['items'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        <div class="grid gap-2 sm:grid-cols-2 2xl:grid-cols-4">@foreach (MenuDesign::ITEMS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="items" required value="{{ $k }}" class="sr-only" @checked($d['items'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <fieldset class="space-y-1.5"><legend class="label">{{ __('يظهر على الصنف') }}</legend>
                             @foreach (MenuDesign::SHOW as $k => $n)<input type="hidden" name="show[{{ $k }}]" value="0"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="show[{{ $k }}]" value="1" @checked($d['show'][$k])> {{ __($n) }}</label>@endforeach
