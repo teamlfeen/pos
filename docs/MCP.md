@@ -66,6 +66,7 @@
 - `delete_media` — `banner`، `product_image`، `product_gallery` (file)، `logo`. الملفات تبقى على القرص فيعمل التراجع.
 - `update_payment_settings` — تشغيل card وtabby وtamara أو إيقافها فقط (هدف `payments` في السجل بلا مفاتيح). مفاتيح الحساب الخاص وطلب اعتماد المنصة من لوحة التحكم.
 - المنتجات الرقمية تقبل: PDF، وWord (doc وdocx)، وPowerPoint (ppt وpptx)، وExcel، وZIP وRAR و7z، وEPUB، والصوت والفيديو والصور.
+- نموذج الطلب لكل منتج (TAS-2924): `get_order_form` (قراءة)، و`save_order_field` (حقل جديد أو تعديل بمفتاحه: text|textarea|select|multi|datetime|date|number|file، وخيارات بأسعار، وmin/max، وshow_if)، و`save_order_addon` (fixed|unit|percent)، و`remove_order_form_item`، و`reorder_order_form`، و`update_order_settings` (مدة التنفيذ والتعديلات المجانية ونوع التسليم والمستعجل والمنتجات المرتبطة ونص الزر). كلها على المنتج الأب، وتمر بـ `OrderForms::normalize`، وهدفها `order_form` (لقطة النموذج كله) فيعمل التراجع والموافقة. و`get_online_order` يعيد تفاصيل النموذج لكل سطر (أسماء المرفقات بلا روابط).
 - `undo_change`.
 
 ## سجل التعديلات والموافقة (`App\Mcp\Changes`)

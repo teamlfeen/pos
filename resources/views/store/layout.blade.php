@@ -553,13 +553,13 @@
             if (!SYNC) return;
             clearTimeout(st);
             st = setTimeout(() => fetch(SYNC, {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content},
-                body: JSON.stringify({items: lines().map(l => ({product_id: l.id, quantity: l.qty, key: l.key, ...(l.mods.length ? {modifiers: l.mods, label: l.label, plus: l.plus} : {}), ...(l.note ? {note: l.note} : {})}))})}).catch(() => {}), 2000);
+                body: JSON.stringify({items: lines().map(l => ({product_id: l.id, quantity: l.qty, key: l.key, ...(l.mods.length || l.form ? {modifiers: l.mods, label: l.label, plus: l.plus} : {}), ...(l.note ? {note: l.note} : {}), ...(l.form ? {form: l.form} : {})}))})}).catch(() => {}), 2000);
         }
         const count = () => Object.values(read()).reduce((s, q) => s + (+q || 0), 0);
         const ofProduct = (c, id) => Object.entries(c).filter(([k]) => pid(k) === +id).reduce((s, [, q]) => s + (+q || 0), 0);
         function lineKey(id, e) {
-            if (!e || (!e.mods?.length && !e.note)) return String(id);
-            let h = 5381; for (const ch of JSON.stringify([[...e.mods || []].sort((a, b) => a - b), e.note || ''])) h = ((h << 5) + h + ch.charCodeAt(0)) >>> 0;
+            if (!e || (!e.mods?.length && !e.note && !e.form)) return String(id);
+            let h = 5381; for (const ch of JSON.stringify([[...e.mods || []].sort((a, b) => a - b), e.note || '', ...(e.form ? [e.form] : [])])) h = ((h << 5) + h + ch.charCodeAt(0)) >>> 0;
             return id + '~' + h.toString(36);
         }
         function badge() {
@@ -570,13 +570,13 @@
         function add(id, qty = 1, stock = null, extra = null) {
             const c = read(), key = lineKey(id, extra);
             if (stock !== null && ofProduct(c, id) + qty > stock) { toast(stock > 0 ? __('المتوفر :n فقط').replace(':n', stock) : __('نفدت الكمية')); return false; }
-            if (key !== String(id)) { const x = extras(); x[key] = {mods: extra.mods || [], note: extra.note || '', label: extra.label || '', plus: +extra.plus || 0}; localStorage.setItem(XKEY, JSON.stringify(x)); }
+            if (key !== String(id)) { const x = extras(); x[key] = {mods: extra.mods || [], note: extra.note || '', label: extra.label || '', plus: +extra.plus || 0, ...(extra.form ? {form: extra.form} : {})}; localStorage.setItem(XKEY, JSON.stringify(x)); }
             c[key] = (c[key] || 0) + qty; write(c); toast(__('أُضيف إلى السلة')); return true;
         }
         function set(key, qty) { const c = read(); if (qty > 0) c[key] = qty; else delete c[key]; write(c); }
         // أسطر السلة بتفاصيلها، وجسم الطلب للخادم
         const lines = () => { const x = extras(); return Object.entries(read()).map(([key, q]) => ({key, id: pid(key), qty: +q, mods: [], note: '', label: '', plus: 0, ...(x[key] || {})})); };
-        const items = () => lines().map(l => ({product_id: l.id, quantity: l.qty, key: l.key, ...(l.mods.length ? {modifiers: l.mods} : {}), ...(l.note ? {note: l.note} : {})}));
+        const items = () => lines().map(l => ({product_id: l.id, quantity: l.qty, key: l.key, ...(l.mods.length ? {modifiers: l.mods} : {}), ...(l.note ? {note: l.note} : {}), ...(l.form ? {form: l.form} : {})}));
         const gift = g => { if (g === undefined) return json(GKEY, null); g ? localStorage.setItem(GKEY, JSON.stringify(g)) : localStorage.removeItem(GKEY); };
         let t = null;
         function toast(text) {

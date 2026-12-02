@@ -7,6 +7,7 @@ use App\Models\DigitalDelivery;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
+use App\Models\OrderUpload;
 use App\Models\Product;
 use App\Models\Promotion;
 use App\Models\StoreCart;
@@ -17,6 +18,7 @@ use App\Services\Influencers;
 use App\Services\LfeenPay;
 use App\Services\Modifiers;
 use App\Services\OnlineOrderService;
+use App\Services\OrderForms;
 use App\Services\Preorders;
 use App\Services\PriceLists;
 use App\Services\Pricing;
@@ -63,6 +65,9 @@ class StorefrontController extends Controller
     private const LINE_RULES = [
         'items.*.modifiers' => ['nullable', 'array', 'max:40'], 'items.*.modifiers.*' => ['integer'],
         'items.*.note' => ['nullable', 'string', 'max:300'], 'items.*.key' => ['nullable', 'string', 'max:120'],
+        // نموذج الطلب (TAS-2924): {f: قيم الحقول، a: كميات الخدمات الإضافية، rush}، والتحقق والتسعير في OrderForms::resolve
+        'items.*.form' => ['nullable', 'array'], 'items.*.form.f' => ['nullable', 'array', 'max:40'], 'items.*.form.a' => ['nullable', 'array', 'max:30'],
+        'items.*.form.a.*' => ['nullable', 'integer', 'min:0', 'max:999'], 'items.*.form.rush' => ['nullable', 'boolean'],
     ];
 
     public function __construct(private readonly OnlineOrderService $orders) {}
@@ -233,6 +238,10 @@ class StorefrontController extends Controller
             'picker' => true,
             'specs' => $this->specs($source, $models[$selected['id']]),
             'groups' => $models->map(fn (Product $m) => $this->optionGroups($store, $m)),
+            // نموذج الطلب (TAS-2924): الحقول والمرفقات والخدمات الإضافية والمستعجل وإعدادات التنفيذ، والمنتجات المرتبطة
+            'orderForm' => $orderForm = OrderForms::forStore($source, $store->establishment),
+            'related' => ($rel = OrderForms::of($source)['settings']['related']) ? $tiles->filter(fn ($t) => in_array($t['key'], [...array_map(fn ($id) => 'p'.$id, $rel), ...array_map(fn ($id) => 'g'.$id, $rel)], true))
+                ->sortBy(fn ($t) => array_search((int) substr($t['key'], 1), $rel, true))->values() : collect(),
             'applePay' => in_array('card', app(StorePayments::class)->methods($store), true) && in_array('applepay', app(StorePayments::class)->cardBrands($store), true),
             'branches' => $store->pickup && $variants->contains(fn ($p) => $p['stock'] !== null) ? $store->pickupBranches($variants->where('stock', '!==', null)->pluck('id')->all()) : [],
             // المشابهة: القسم نفسه أولًا، ثم ما يشاركه أقرب أب (TAS-2798)
@@ -270,6 +279,8 @@ class StorefrontController extends Controller
                 ? view('store.variant-options', ['rows' => $rows, 'selVals' => $selected['vals'], 'guide' => false, 'lastPiece' => false, 'prefix' => 'q'])->render() : null,
             'swatches' => ! empty($source->option_images['option']) && ! empty($source->option_images['values']), // صورة اللون على زر المتغير (TAS-2871)
             'groups' => $models->map(fn (Product $m) => $this->optionGroups($store, $m)),
+            // نموذج طلب (TAS-2924): يُملأ في صفحة المنتج، فالعرض السريع يفتحها بدل الإضافة
+            'form' => OrderForms::active(OrderForms::of($source)),
             // عناصر صفحة المنتج نفسها (TAS-2842): المعرض، والمبيعات وآخر شراء، والولاء، والتقسيط، والتقييم، والمعرّف للمفضلة والمشاركة
             'pid' => $source->public_id,
             'proof_html' => view('store.product-proof', ['proof' => $proof = ProductProof::for($store, $variants->pluck('id')->all()),
@@ -685,6 +696,34 @@ class StorefrontController extends Controller
         return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
     }
 
+    /**
+     * مرفق في نموذج طلب منتج (TAS-2924): يُحفظ خاصًا باسم جلسة العميل أو حسابه، ويُربط بالطلب عند إرساله.
+     * يُقبل لحقل رفع ملفات في منتج من كتالوج المتجر فقط، وبحد للملفات غير المربوطة لكل عميل.
+     */
+    public function formUpload(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate([
+            'product_id' => ['required', 'integer'], 'field' => ['required', 'string', 'max:20'],
+            'file' => ['required', 'file', 'max:'.OrderForms::FILE_KB, 'mimes:'.OrderForms::FILE_MIMES],
+        ], [], ['file' => __('الملف')]);
+        $product = OnlineOrderService::catalogQuery($store)->with('parent')->find($data['product_id']) ?? abort(404);
+        $field = collect(OrderForms::of($product)['fields'])->first(fn ($f) => $f['key'] === $data['field'] && $f['type'] === 'file') ?? abort(404);
+        $owners = OrderUpload::owners(StoreCustomers::current($store->establishment_id));
+        if (OrderUpload::where('online_store_id', $store->id)->whereNull('online_order_id')->whereIn('owner', $owners)->where('created_at', '>', now()->subDay())->count() >= 60) {
+            return response()->json(['message' => __('رفعت ملفات كثيرة. أرسل طلبك أو حاول لاحقًا.')], 429);
+        }
+        $file = $request->file('file');
+        $token = OrderUpload::newToken();
+        $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'bin');
+        $path = $file->storeAs('order-uploads/'.$store->establishment_id, $token.'.'.$ext, 'local');
+        $name = mb_substr(preg_replace('/[^\p{L}\p{N}\s._()-]+/u', '', $file->getClientOriginalName()) ?: 'file.'.$ext, 0, 190);
+        OrderUpload::create(['token' => $token, 'establishment_id' => $store->establishment_id, 'online_store_id' => $store->id, 'product_id' => $product->id,
+            'field_key' => $field['key'], 'owner' => $owners[0], 'path' => $path, 'name' => $name, 'mime' => $file->getMimeType(), 'size' => (int) $file->getSize()]);
+
+        return response()->json(['token' => $token, 'name' => $name, 'size' => (int) $file->getSize()], 201);
+    }
+
     /** حساب السلة على الخادم (العروض ورسوم التوصيل) — نفس اللي بينحفظ في الطلب */
     public function quote(Request $request, string $slug, SaleService $sales): JsonResponse
     {
@@ -703,7 +742,7 @@ class StorefrontController extends Controller
         $zoned = $fulfilment === 'delivery' && ! $carrier && $store->activeZones()->exists();
         $ids = OnlineOrderService::catalogQuery($store)->whereIn('id', array_column($data['items'], 'product_id'))->pluck('id')->all();
         // الخيارات المرسلة تُتحقق وتُسعَّر، والسطر بلا خيارات لا يُفرض عليه حدها الأدنى هنا (يُفرض عند الطلب)
-        $items = array_values(array_map(fn ($i) => array_filter(['product_id' => $i['product_id'], 'quantity' => $i['quantity'], 'modifiers' => $i['modifiers'] ?? null, 'key' => $i['key'] ?? null]),
+        $items = array_values(array_map(fn ($i) => array_filter(['product_id' => $i['product_id'], 'quantity' => $i['quantity'], 'modifiers' => $i['modifiers'] ?? null, 'key' => $i['key'] ?? null, 'form' => $i['form'] ?? null]),
             array_filter($data['items'], fn ($i) => in_array((int) $i['product_id'], $ids, true))));
         if (! $items) {
             return response()->json(['lines' => [], 'subtotal' => 0, 'delivery' => 0, 'total' => 0, 'min_order' => $store->minOrderFor($zone), 'zone_required' => $zoned && ! $zone, 'code' => null]);
@@ -991,7 +1030,7 @@ class StorefrontController extends Controller
                 'pre' => $pre, // طلب مسبق: {eta, eta_label, pay, pct} أو null
                 'digital' => $p->isDigital(),
                 // خيار إجباري (مقاس، نوع تغليف…) يُختار من صفحة المنتج، فلا يُضاف من البطاقة مباشرة
-                'choose' => $p->modifierGroups->contains(fn ($g) => $g->min_select > 0 && $g->options->isNotEmpty()),
+                'choose' => $p->modifierGroups->contains(fn ($g) => $g->min_select > 0 && $g->options->isNotEmpty()) || OrderForms::needsInput(OrderForms::of($p)),
                 // للبطاقة (TAS-2841): الصورة الثانية، وتقييم المنتج (على الأب للمتغير)، والمبيعات، والسعر بعد العرض التلقائي
                 'img2' => $p->hoverThumbUrl(), 'rating_avg' => ($p->parent ?? $p)->rating_avg, 'rating_count' => (int) ($p->parent ?? $p)->rating_count,
                 'sold' => $sold[$p->id] ?? 0, 'offer' => $offers[$p->id] ?? null,

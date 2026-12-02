@@ -113,6 +113,7 @@
 
             {{-- خيارات المنتج وخدماته الإضافية (إضافات الصنف): اختيار واحد أو متعدد بحدوده، والزيادة تُضاف إلى السعر --}}
             <div id="mods" class="mt-6 space-y-5 empty:hidden" data-mods></div>
+            @if ($orderForm)@include('store.order-form')@endif
 
             @if ($head->store_note)
                 <details class="mt-5 rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-700" data-note>
@@ -220,6 +221,16 @@
         </section>
     @endif
 
+    {{-- المنتجات المرتبطة التي اختارها التاجر في نموذج الطلب (TAS-2924) --}}
+    @if ($related->isNotEmpty())
+        <section class="mt-10" data-section="related">
+            <h2 class="mb-4 text-xl font-bold">{{ __('منتجات مرتبطة') }}</h2>
+            <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+                @foreach ($related as $t)<div class="w-44 shrink-0 snap-start sm:w-auto">@include('store.card', ['t' => $t])</div>@endforeach
+            </div>
+        </section>
+    @endif
+
     @if ($similar->isNotEmpty())
         <section class="mt-10" data-section="similar">
             <h2 class="mb-4 text-xl font-bold">{{ __('منتجات مشابهة') }}</h2>
@@ -306,6 +317,9 @@
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
     let cur = V.find(v => v.id === {{ $sel['id'] }}) || V[0], imgAt = 0;
+    // نموذج الطلب (TAS-2924): زر الإضافة باسمه («إضافة الطلب إلى السلة» أو ما كتبه التاجر)
+    const OFB = $('orderForm'), OFL = @json($orderForm ? ($orderForm['button'] ?: __('إضافة الطلب إلى السلة')) : null), UPLOAD = @json(\App\Support\StoreDomain::route('store.form-upload', $store->slug));
+    if (OFB) { const l = $('addBtn').querySelector('span'); if (l) l.textContent = OFL; $('addBtn').setAttribute('aria-label', OFL); }
     const ADD_HTML = $('addBtn').innerHTML, ADD_ARIA = $('addBtn').getAttribute('aria-label'), STOCK = @json($pdp['stock']);
 
     function images() {
@@ -340,7 +354,89 @@
         });
     }
     const picked = () => groups().flatMap(g => [...$('mods').querySelectorAll(`[data-group="${g.id}"] input:checked`)].map(i => ({g, o: g.options.find(o => o.id === +i.value)})));
-    const plus = () => picked().reduce((s, p) => s + p.o.price, 0);
+    // نموذج الطلب: الحقول بشروط إظهارها، والمرفقات تُرفع فورًا وتُرسل رموزها، والخدمات الإضافية والمستعجل. الزيادة هنا للعرض، والخادم يحسبها من جديد
+    const OF = OFB && (() => {
+        const fields = [...OFB.querySelectorAll('[data-field]')], files = {};
+        let busy = 0;
+        const shown = () => fields.filter(el => !el.classList.contains('hidden'));
+        const chosen = key => { const el = OFB.querySelector(`[data-field="${key}"]`); return el && !el.classList.contains('hidden') ? [...el.querySelectorAll('input:checked')].map(i => i.value) : []; };
+        const vis = () => fields.forEach(el => { const c = el.dataset.showIf && JSON.parse(el.dataset.showIf); if (c) el.classList.toggle('hidden', !chosen(c.field).some(v => c.values.includes(v))); });
+        function value(el) {
+            const t = el.dataset.type;
+            if (t === 'select') return el.querySelector('input:checked')?.value || '';
+            if (t === 'multi') return [...el.querySelectorAll('input:checked')].map(i => i.value);
+            if (t === 'file') return (files[el.dataset.field] || []).map(f => f.token);
+            return (el.querySelector('input,textarea')?.value || '').trim();
+        }
+        const empty = v => Array.isArray(v) ? !v.length : v === '';
+        const qtyOf = a => a.dataset.pricing === 'unit' ? Math.max(0, Math.min(+a.dataset.max, parseInt(a.querySelector('[data-addon-qty]').value, 10) || 0)) : (a.querySelector('[data-addon-check]').checked ? 1 : 0);
+        const addons = () => [...OFB.querySelectorAll('[data-addon]')].map(a => ({a, q: qtyOf(a)})).filter(x => x.q);
+        const rush = () => !!$('ofRush')?.checked;
+        function plus(base) {
+            let s = 0;
+            shown().forEach(el => el.querySelectorAll('input[data-price]:checked').forEach(i => { s += +i.dataset.price; }));
+            addons().forEach(({a, q}) => { const p = +a.dataset.price; s += a.dataset.pricing === 'unit' ? p * q : a.dataset.pricing === 'percent' ? base * p / 100 : p; });
+            if (rush()) s += base * +OFB.querySelector('[data-rush]').dataset.rush / 100;
+            return s;
+        }
+        const labels = () => [...shown().flatMap(el => [...el.querySelectorAll('input[data-label]:checked')].map(i => i.dataset.label)), ...addons().map(({a, q}) => a.dataset.label + (q > 1 ? ' × ' + q : '')), ...(rush() ? [__('طلب مستعجل')] : [])];
+        function collect() {
+            const f = {}, a = {};
+            shown().forEach(el => { const v = value(el); if (!empty(v)) f[el.dataset.field] = v; });
+            addons().forEach(({a: x, q}) => { a[x.dataset.addon] = q; });
+            return Object.keys(f).length || Object.keys(a).length || rush() ? {f, a, rush: rush()} : null;
+        }
+        function check() {
+            if (busy) { Cart.toast(__('انتظر حتى يكتمل رفع الملفات.')); return false; }
+            let bad = null;
+            fields.forEach(el => {
+                const miss = !el.classList.contains('hidden') && !!el.dataset.required && empty(value(el)), err = el.querySelector('[data-of-err]');
+                el.classList.toggle('is-invalid', miss); err.textContent = miss ? __('هذا الحقل مطلوب.') : ''; err.classList.toggle('hidden', !miss);
+                if (miss && !bad) bad = el;
+            });
+            if (bad) { bad.scrollIntoView({block: 'center', behavior: 'smooth'}); Cart.toast(__('أكمل «:field».').replace(':field', bad.dataset.label)); return false; }
+            return true;
+        }
+        const size = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+        function paint(el) {
+            el.querySelector('[data-of-files]').innerHTML = (files[el.dataset.field] || []).map((f, i) => `<li class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><span aria-hidden="true">📎</span><span class="min-w-0 flex-1 truncate" dir="auto">${esc(f.name)}</span><span class="shrink-0 text-xs text-slate-500 tabular-nums" dir="ltr">${f.token ? size(f.size) : __('جارٍ الرفع…')}</span>${f.token ? `<button type="button" class="shrink-0 rounded px-1.5 text-slate-500 hover:text-rose-600" data-of-remove="${i}" aria-label="${esc(__('حذف :name').replace(':name', f.name))}">✕</button>` : ''}</li>`).join('');
+        }
+        async function upload(el, list) {
+            const key = el.dataset.field, max = +el.dataset.max, have = files[key] ||= [];
+            for (const file of [...list]) {
+                if (have.length >= max) { Cart.toast(__(':n ملفات على الأكثر.').replace(':n', max)); break; }
+                if (file.size > 10485760) { Cart.toast(__('«:name» أكبر من 10 ميغابايت.').replace(':name', file.name)); continue; }
+                const row = {name: file.name, size: file.size, token: null}; have.push(row); busy++; paint(el);
+                const fd = new FormData(); fd.append('product_id', cur.id); fd.append('field', key); fd.append('file', file);
+                try {
+                    const r = await fetch(UPLOAD, {method: 'POST', body: fd, headers: {Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}});
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(d.errors ? Object.values(d.errors)[0][0] : d.message || __('تعذّر رفع الملف.'));
+                    Object.assign(row, d);
+                } catch (e) { have.splice(have.indexOf(row), 1); Cart.toast(e.message || __('تعذّر رفع الملف.')); }
+                busy--; paint(el);
+                el.classList.remove('is-invalid'); el.querySelector('[data-of-err]').classList.add('hidden');
+            }
+        }
+        OFB.querySelectorAll('[data-type="file"]').forEach(el => {
+            const input = el.querySelector('input[type=file]'), drop = el.querySelector('[data-of-drop]');
+            input.addEventListener('change', () => { upload(el, input.files); input.value = ''; });
+            drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('border-slate-900', 'dark:border-white'); });
+            drop.addEventListener('dragleave', () => drop.classList.remove('border-slate-900', 'dark:border-white'));
+            drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('border-slate-900', 'dark:border-white'); upload(el, e.dataTransfer.files); });
+            el.querySelector('[data-of-files]').addEventListener('click', e => { const b = e.target.closest('[data-of-remove]'); if (b) { files[el.dataset.field].splice(+b.dataset.ofRemove, 1); paint(el); } });
+        });
+        OFB.addEventListener('click', e => {
+            const b = e.target.closest('[data-addon-step]');
+            if (!b) return;
+            const a = b.closest('[data-addon]'), i = a.querySelector('[data-addon-qty]');
+            i.value = Math.max(0, Math.min(+a.dataset.max, (parseInt(i.value, 10) || 0) + +b.dataset.addonStep)); render();
+        });
+        OFB.addEventListener('input', e => { const el = e.target.closest('[data-field]'); if (el && !empty(value(el))) { el.classList.remove('is-invalid'); el.querySelector('[data-of-err]').classList.add('hidden'); } vis(); render(); });
+        vis();
+        return {plus, labels, collect, check};
+    })();
+    const plus = () => picked().reduce((s, p) => s + p.o.price, 0) + (OF ? OF.plus(cur.price) : 0);
     // يمنع الإضافة قبل اختيار المجموعات الإجبارية، ويُبرز المجموعة الناقصة
     function extra() {
         let bad = null;
@@ -350,8 +446,9 @@
             if (miss && !bad) bad = box;
         });
         if (bad) { bad.scrollIntoView({block: 'center', behavior: 'smooth'}); Cart.toast(bad.querySelector('[data-group-err]').textContent); return false; }
+        if (OF && !OF.check()) return false;
         const list = picked();
-        return {mods: list.map(p => p.o.id), note: ($('lineNote')?.value || '').trim().slice(0, 300), label: list.map(p => p.o.name).join(__('، ')), plus: plus()};
+        return {mods: list.map(p => p.o.id), note: ($('lineNote')?.value || '').trim().slice(0, 300), label: [...list.map(p => p.o.name), ...(OF ? OF.labels() : [])].join(__('، ')), plus: plus(), form: OF ? OF.collect() : null};
     }
     const unitPrice = () => cur.offer ? (cur.price + plus()) * cur.offer.price / cur.price : cur.price + plus();
     function render() {
@@ -384,6 +481,7 @@
         document.querySelectorAll('[data-variant]').forEach(b => b.setAttribute('aria-checked', +b.dataset.variant === cur.id ? 'true' : 'false'));
         const q = $('qty'); if (cur.stock !== null) q.max = Math.max(1, cur.stock); if (cur.stock !== null && +q.value > cur.stock) q.value = Math.max(1, cur.stock);
         images(); branches(); Proof.update($('proofBox'), price, qty());
+        if ($('ofTotal')) $('ofTotal').textContent = money(price * qty());
         if ($('appleBtn')) $('appleBtn').disabled = out;
         if ($('giftBtn')) $('giftBtn').disabled = out;
     }
@@ -399,7 +497,7 @@
     const qty = () => Math.max(1, parseInt($('qty').value, 10) || 1);
     if ($('qMinus')) $('qMinus').onclick = () => { $('qty').value = Math.max(1, qty() - 1); branches(); render(); };
     if ($('qPlus')) $('qPlus').onclick = () => { $('qty').value = cur.stock !== null ? Math.min(cur.stock, qty() + 1) : qty() + 1; branches(); render(); };
-    $('qty').addEventListener('input', () => { branches(); Proof.update($('proofBox'), unitPrice(), qty()); });
+    $('qty').addEventListener('input', () => { branches(); Proof.update($('proofBox'), unitPrice(), qty()); if ($('ofTotal')) $('ofTotal').textContent = money(unitPrice() * qty()); });
     // المعرض بملء الشاشة من الصورة الرئيسية أو زر التكبير (TAS-2842)
     if (@json($pdp['lightbox'])) {
         const lb = () => (IMG[cur.id] || []).length && Lightbox.open(IMG[cur.id], imgAt, document.querySelector('h1').textContent.trim());

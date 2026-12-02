@@ -220,3 +220,6 @@ Artisan::command('mcp:prune-uploads', function () {
     $this->info('روابط محذوفة: '.\App\Models\McpUpload::prune());
 })->purpose('حذف روابط رفع المساعد الذكي المنتهية وملفاتها');
 Schedule::command('mcp:prune-uploads')->dailyAt('04:10')->timezone(config('app.display_timezone'));
+
+// TAS-2924: مرفقات نماذج الطلب التي لم تُربط بطلب خلال يومين تُحذف مع ملفاتها
+Schedule::command('model:prune', ['--model' => [\App\Models\OrderUpload::class]])->dailyAt('04:20')->timezone(config('app.display_timezone'));

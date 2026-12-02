@@ -28,7 +28,7 @@ class Changes
     public const MODELS = ['page' => StorePage::class, 'product' => Product::class, 'category' => Category::class, 'store' => OnlineStore::class, 'banner' => StoreBanner::class];
 
     public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات',
-        'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع'];
+        'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع', 'order_form' => 'نموذج طلب منتج'];
 
     /** تعديل نُفّذ مباشرة ويُسجَّل للاطلاع فقط (بلا قبل وبعد، ولا تراجع) */
     public static function log(McpGrant $grant, string $tool, string $summary, ?int $id): McpChange
@@ -132,6 +132,7 @@ class Changes
             'logo' => ['logo' => Establishment::find($change->target_id)?->settings['invoice']['logo'] ?? null],
             'payments' => ($store = OnlineStore::find($change->target_id)) ? collect($after)->map(fn ($v, $m) => (bool) (\App\Services\StorePayments::setting($store, $m)['on'] ?? true))->all() : null,
             'categories_order' => Category::whereIn('id', array_keys($after))->pluck('sort', 'id')->map(fn ($s) => (int) $s)->all(),
+            'order_form' => ($p = Product::withTemplates()->find($change->target_id)) ? ['order_form' => $p->order_form] : null,
             default => ($m = self::MODELS[$change->target_type]::find($change->target_id))
                 ? array_intersect_key(self::attributes($m), $after ?: array_flip(array_keys((array) $change->before))) : null,
         };
@@ -175,6 +176,10 @@ class Changes
                     $settings[$method] = ['on' => (bool) $on] + ($settings[$method] ?? []) + ['mode' => 'platform'];
                 }
                 $store->update(['payment_settings' => $settings]);
+
+                return;
+            case 'order_form':
+                Product::withTemplates()->where('establishment_id', $change->establishment_id)->whereKey($change->target_id)->firstOrFail()->forceFill(['order_form' => $state['order_form'] ?? null])->save();
 
                 return;
             case 'categories_order':

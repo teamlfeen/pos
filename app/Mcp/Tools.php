@@ -16,6 +16,7 @@ use App\Models\StorePage;
 use App\Services\DigitalGoods;
 use App\Services\OnlineOrderService;
 use App\Services\StoreBanners;
+use App\Services\OrderForms;
 use App\Services\StoreLook;
 use App\Services\StorePageBlocks;
 use App\Support\Addons;
@@ -146,6 +147,28 @@ class Tools
                 ['purpose' => ['type' => 'string', 'enum' => array_keys(McpUpload::PURPOSES), 'description' => 'logo شعار، banner بنرات، product_images صور منتجات، category_image صورة تصنيف (JPG أو PNG أو WebP حتى 8 ميغابايت)، digital_files ملفات رقمية (PDF وWord وPowerPoint وExcel وZIP… حتى 50 ميغابايت)'],
                     'note' => ['type' => 'string', 'description' => 'ما يرفعه المستخدم، يظهر في الصفحة (مثل: الشعار بخلفية شفافة)'], 'max_files' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 10]], ['purpose']],
             'get_upload_status' => [['store.media', 'digital.write'], true, 'حالة رابط رفع: waiting (لم يرفع بعد)، أو received مع قائمة الملفات (الرقم والاسم والحجم والنوع)، أو expired.', ['upload' => ['type' => 'string']], ['upload']],
+            // TAS-2924: نموذج الطلب لكل منتج (الحقول والخدمات الإضافية وإعدادات التنفيذ)، وكل تعديل لقطة واحدة يمكن التراجع عنها
+            'get_order_form' => ['products.read', true, 'نموذج الطلب لمنتج: الحقول (key وtype وlabel وrequired وoptions بأسعارها وshow_if)، والخدمات الإضافية (key وpricing وprice)، وإعدادات التنفيذ. المفاتيح (key) هي ما تمرّره لأدوات التعديل والترتيب.',
+                ['product' => $id('معرّف المنتج')], ['product']],
+            'save_order_field' => ['products.write', false, 'يضيف حقلًا إلى نموذج طلب المنتج أو يعدّله (مع field = مفتاحه؛ تُدمج الخصائص المرسلة فقط). type: '.implode('|', array_keys(OrderForms::TYPES)).'. لقائمة الاختيار والاختيار المتعدد options [{label, label_en, price}] (price زيادة على السعر، 0 = مجانًا؛ مرّر key للخيار الموجود ليبقى). min وmax للرقم، وmax لعدد الملفات (حتى '.OrderForms::MAX_FILES.'). show_if {field: مفتاح حقل اختيار قبله، values: [مفاتيح خياراته]} يُظهر الحقل حسب اختيار العميل، وnull يلغيه. position (يبدأ من 1) لمكان الحقل الجديد.',
+                ['product' => $id('معرّف المنتج'), 'field' => $id('مفتاح الحقل للتعديل (يُترك للجديد)'), 'type' => ['type' => 'string', 'enum' => array_keys(OrderForms::TYPES)],
+                    'label' => ['type' => 'string'], 'label_en' => ['type' => 'string'], 'required' => ['type' => 'boolean'], 'placeholder' => ['type' => 'string'], 'placeholder_en' => ['type' => 'string'],
+                    'help' => ['type' => 'string'], 'help_en' => ['type' => 'string'], 'min' => ['type' => 'number'], 'max' => ['type' => 'number'],
+                    'options' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['key' => ['type' => 'string'], 'label' => ['type' => 'string'], 'label_en' => ['type' => 'string'], 'price' => ['type' => 'number', 'minimum' => 0]]]],
+                    'show_if' => ['type' => ['object', 'null'], 'properties' => ['field' => ['type' => 'string'], 'values' => ['type' => 'array', 'items' => ['type' => 'string']]]],
+                    'position' => ['type' => 'integer', 'minimum' => 1]], ['product']],
+            'save_order_addon' => ['products.write', false, 'يضيف خدمة إضافية مسعّرة لمنتج أو يعدّلها (مع addon = مفتاحها). pricing: fixed سعر ثابت، أو unit سعر لكل وحدة بكمية يختارها العميل حتى max_qty (وunit اسم الوحدة)، أو percent نسبة من سعر المنتج (price = النسبة، مثل 30). تُضاف إلى السعر حتى لو كان المنتج مجانيًا.',
+                ['product' => $id('معرّف المنتج'), 'addon' => $id('مفتاح الخدمة للتعديل (يُترك للجديدة)'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'description' => ['type' => 'string'], 'description_en' => ['type' => 'string'],
+                    'pricing' => ['type' => 'string', 'enum' => array_keys(OrderForms::PRICING)], 'price' => ['type' => 'number', 'minimum' => 0], 'max_qty' => ['type' => 'integer', 'minimum' => 1], 'unit' => ['type' => 'string'], 'unit_en' => ['type' => 'string'],
+                    'position' => ['type' => 'integer', 'minimum' => 1]], ['product']],
+            'remove_order_form_item' => ['products.write', false, 'يحذف حقلًا (kind=field) أو خدمة إضافية (kind=addon) من نموذج طلب المنتج بمفتاحه. شروط الإظهار المبنية على الحقل المحذوف تُلغى.',
+                ['product' => $id('معرّف المنتج'), 'kind' => ['type' => 'string', 'enum' => ['field', 'addon']], 'key' => ['type' => 'string']], ['product', 'kind', 'key']],
+            'reorder_order_form' => ['products.write', false, 'ترتيب حقول نموذج الطلب (fields) أو خدماته الإضافية (addons): قائمة المفاتيح بالترتيب المطلوب، وغير المذكورة بعدها. حقل له شرط إظهار يبقى بعد حقله المصدر.',
+                ['product' => $id('معرّف المنتج'), 'fields' => ['type' => 'array', 'items' => ['type' => 'string']], 'addons' => ['type' => 'array', 'items' => ['type' => 'string']]], ['product']],
+            'update_order_settings' => ['products.write', false, 'إعدادات تنفيذ المنتج (تُدمج المرسلة فقط، وnull يمسح): lead_days مدة التنفيذ بالأيام، وfree_revisions عدد التعديلات المجانية، وdelivery نوع التسليم ('.implode('|', array_keys(OrderForms::DELIVERY)).')، وrush_on وrush_percent (زيادة الطلب المستعجل ٪ من السعر) وrush_days، وrelated معرّفات المنتجات المرتبطة (حتى '.OrderForms::MAX_RELATED.')، وbutton وbutton_en نص زر الإضافة.',
+                ['product' => $id('معرّف المنتج'), 'lead_days' => ['type' => ['integer', 'null'], 'minimum' => 0], 'free_revisions' => ['type' => ['integer', 'null'], 'minimum' => 0], 'delivery' => ['type' => ['string', 'null'], 'enum' => [...array_keys(OrderForms::DELIVERY), null]],
+                    'rush_on' => ['type' => 'boolean'], 'rush_percent' => ['type' => 'number', 'minimum' => 0], 'rush_days' => ['type' => ['integer', 'null'], 'minimum' => 0],
+                    'related' => ['type' => 'array', 'items' => ['type' => 'string']], 'button' => ['type' => ['string', 'null']], 'button_en' => ['type' => ['string', 'null']]], ['product']],
             'undo_change' => [null, false, 'يتراجع عن تعديل منشور أجراه المساعد (من list_changes).', ['change' => $id('معرّف التعديل')], ['change']],
         ];
     }
@@ -526,6 +549,168 @@ class Tools
         $change = Changes::record($this->grant, 'set_featured_products', __('الأصناف المميزة في «:store» (:n)', ['store' => $store->title(), 'n' => count($ids)]), 'store_design', $store->id, $before, $after);
 
         return $this->changeResult($change);
+    }
+
+    // ───────────── نموذج الطلب لكل منتج (TAS-2924) ─────────────
+
+    private function getOrderForm(array $a): array
+    {
+        $p = $this->formProduct($a);
+
+        return ['product' => ['id' => $p->public_id, 'name' => $p->name, 'price' => (float) $p->price], 'form' => $this->formOut(OrderForms::shape($p->order_form)),
+            'types' => collect(OrderForms::TYPES)->map(fn ($l) => __($l))->all(), 'pricing' => collect(OrderForms::PRICING)->map(fn ($l) => __($l))->all(),
+            'delivery' => collect(OrderForms::DELIVERY)->map(fn ($l) => __($l))->all()];
+    }
+
+    private function saveOrderField(array $a): array
+    {
+        $p = $this->formProduct($a);
+        $form = $this->formBase($p);
+        $props = array_intersect_key($a, array_flip(['type', 'label', 'label_en', 'required', 'placeholder', 'placeholder_en', 'help', 'help_en', 'min', 'max', 'options', 'show_if']));
+        if (filled($a['field'] ?? null)) {
+            $i = collect($form['fields'])->search(fn ($f) => $f['key'] === $a['field']);
+            if ($i === false) {
+                throw new RuntimeException(__('لا يوجد حقل بالمفتاح :key.', ['key' => $a['field']]));
+            }
+            $form['fields'][$i] = array_replace($form['fields'][$i], $props);
+            $summary = __('تعديل الحقل «:field» في نموذج «:name»', ['field' => $form['fields'][$i]['label'], 'name' => $p->name]);
+        } else {
+            if (blank($props['label'] ?? null)) {
+                throw new RuntimeException(__('اكتب اسم الحقل (label).'));
+            }
+            $props += ['type' => 'text', 'required' => false];
+            array_splice($form['fields'], isset($a['position']) ? max(0, (int) $a['position'] - 1) : count($form['fields']), 0, [$props]);
+            $summary = __('حقل جديد «:field» في نموذج «:name»', ['field' => $props['label'], 'name' => $p->name]);
+        }
+
+        return $this->saveForm($p, $form, 'save_order_field', $summary);
+    }
+
+    private function saveOrderAddon(array $a): array
+    {
+        $p = $this->formProduct($a);
+        $form = $this->formBase($p);
+        $props = array_intersect_key($a, array_flip(['name', 'name_en', 'description', 'description_en', 'pricing', 'price', 'max_qty', 'unit', 'unit_en']));
+        if (filled($a['addon'] ?? null)) {
+            $i = collect($form['addons'])->search(fn ($x) => $x['key'] === $a['addon']);
+            if ($i === false) {
+                throw new RuntimeException(__('لا توجد خدمة بالمفتاح :key.', ['key' => $a['addon']]));
+            }
+            $form['addons'][$i] = array_replace($form['addons'][$i], $props);
+            $summary = __('تعديل الخدمة «:addon» في «:name»', ['addon' => $form['addons'][$i]['name'], 'name' => $p->name]);
+        } else {
+            if (blank($props['name'] ?? null)) {
+                throw new RuntimeException(__('اكتب اسم الخدمة (name).'));
+            }
+            $props += ['pricing' => 'fixed', 'price' => 0];
+            array_splice($form['addons'], isset($a['position']) ? max(0, (int) $a['position'] - 1) : count($form['addons']), 0, [$props]);
+            $summary = __('خدمة إضافية «:addon» في «:name»', ['addon' => $props['name'], 'name' => $p->name]);
+        }
+
+        return $this->saveForm($p, $form, 'save_order_addon', $summary);
+    }
+
+    private function removeOrderFormItem(array $a): array
+    {
+        $p = $this->formProduct($a);
+        $form = $this->formBase($p);
+        $list = ($a['kind'] ?? '') === 'addon' ? 'addons' : 'fields';
+        $i = collect($form[$list])->search(fn ($x) => $x['key'] === ($a['key'] ?? null));
+        if ($i === false) {
+            throw new RuntimeException(__('العنصر غير موجود: :key', ['key' => $a['key'] ?? '']));
+        }
+        $name = $form[$list][$i]['label'] ?? $form[$list][$i]['name'];
+        array_splice($form[$list], $i, 1);
+
+        return $this->saveForm($p, $form, 'remove_order_form_item', __('حذف «:item» من نموذج «:name»', ['item' => $name, 'name' => $p->name]));
+    }
+
+    private function reorderOrderForm(array $a): array
+    {
+        $p = $this->formProduct($a);
+        $form = $this->formBase($p);
+        foreach (['fields', 'addons'] as $list) {
+            if (! isset($a[$list])) {
+                continue;
+            }
+            $order = array_values((array) $a[$list]);
+            $form[$list] = collect($form[$list])->sortBy(fn ($x) => ($n = array_search($x['key'], $order, true)) === false ? 1000 + array_search($x, $form[$list], true) : $n)->values()->all();
+        }
+        // الحقل المشروط لا يسبق مصدره
+        $placed = [];
+        $fields = [];
+        $wait = [];
+        foreach ($form['fields'] as $f) {
+            if (! empty($f['show_if']['field']) && ! in_array($f['show_if']['field'], $placed, true) && collect($form['fields'])->contains('key', $f['show_if']['field'])) {
+                $wait[$f['show_if']['field']][] = $f;
+
+                continue;
+            }
+            $fields[] = $f;
+            $placed[] = $f['key'];
+            foreach ($wait[$f['key']] ?? [] as $w) {
+                $fields[] = $w;
+                $placed[] = $w['key'];
+            }
+            unset($wait[$f['key']]);
+        }
+        $form['fields'] = array_merge($fields, ...array_values($wait));
+
+        return $this->saveForm($p, $form, 'reorder_order_form', __('ترتيب نموذج «:name»', ['name' => $p->name]));
+    }
+
+    private function updateOrderSettings(array $a): array
+    {
+        $p = $this->formProduct($a);
+        $form = $this->formBase($p);
+        $s = &$form['settings'];
+        foreach (['lead_days', 'free_revisions', 'delivery', 'button', 'button_en'] as $k) {
+            if (array_key_exists($k, $a)) {
+                $s[$k] = $a[$k];
+            }
+        }
+        foreach (['rush_on' => 'on', 'rush_percent' => 'percent', 'rush_days' => 'days'] as $in => $k) {
+            if (array_key_exists($in, $a)) {
+                $s['rush'][$k] = $a[$in];
+            }
+        }
+        if (array_key_exists('related', $a)) {
+            $s['related'] = collect((array) $a['related'])->map(fn ($id) => $this->product($id)->id)->all();
+        }
+        unset($s);
+
+        return $this->saveForm($p, $form, 'update_order_settings', __('إعدادات تنفيذ «:name»', ['name' => $p->name]));
+    }
+
+    /** المنتج الذي يحمل النموذج: الأب للمتغير */
+    private function formProduct(array $a): Product
+    {
+        $p = $this->product($a['product'] ?? null);
+
+        return $p->parent_id ? Product::withTemplates()->findOrFail($p->parent_id) : $p;
+    }
+
+    /** النموذج الذي يبني عليه التعديل: آخر تعديل معلّق للمنتج نفسه، وإلا الحالي */
+    private function formBase(Product $p): array
+    {
+        return OrderForms::shape(Changes::base($this->grant, 'order_form', $p->id, fn () => ['order_form' => $p->order_form])['order_form'] ?? null);
+    }
+
+    private function saveForm(Product $p, array $form, string $tool, string $summary): array
+    {
+        $after = ['order_form' => OrderForms::normalize($form, $p->establishment_id, $p->id)];
+        $change = Changes::record($this->grant, $tool, $summary, 'order_form', $p->id, ['order_form' => $p->order_form], $after);
+
+        return $this->changeResult($change) + ['form' => $this->formOut(OrderForms::shape($after['order_form']))];
+    }
+
+    /** النموذج للمساعد: المنتجات المرتبطة بمعرّفاتها العامة */
+    private function formOut(array $form): array
+    {
+        $pub = Product::withTemplates()->whereIn('id', $form['settings']['related'])->pluck('public_id', 'id');
+        $form['settings']['related'] = collect($form['settings']['related'])->map(fn ($id) => $pub[$id] ?? null)->filter()->values()->all();
+
+        return $form;
     }
 
     // ───────────── المتجر والصور والمنتجات الرقمية (TAS-2905) ─────────────
@@ -1075,7 +1260,8 @@ class Tools
         return ['number' => $o->number, 'store' => $o->store?->name, 'status' => $o->status, 'status_label' => __(OnlineOrder::STATUSES[$o->status] ?? $o->status),
             'customer' => ['name' => $o->customer_name, 'phone' => $o->customer_phone], 'fulfilment' => $o->fulfilment, 'fulfilment_label' => __(OnlineOrder::FULFILMENTS[$o->fulfilment] ?? $o->fulfilment),
             'address' => $o->address, 'notes' => $o->notes,
-            'items' => $o->items->map(fn ($i) => ['name' => $i->name, 'unit' => $i->unit_name, 'quantity' => (float) $i->quantity, 'price' => (float) $i->price, 'discount' => (float) $i->discount, 'total' => (float) $i->line_total])->all(),
+            'items' => $o->items->map(fn ($i) => ['name' => $i->name, 'unit' => $i->unit_name, 'quantity' => (float) $i->quantity, 'price' => (float) $i->price, 'discount' => (float) $i->discount, 'total' => (float) $i->line_total]
+                + ($i->modifiers ? ['options' => $i->modifiersText()] : []) + ($i->form ? ['order_form' => array_map(fn ($r) => ['label' => $r['label'], 'value' => $r['value'] ?? implode(__('، '), array_column($r['files'], 'name'))], OrderForms::rows($i->form))] : []))->all(),
             'subtotal' => (float) $o->subtotal, 'delivery_fee' => (float) $o->delivery_fee, 'total' => (float) $o->total, 'paid_online' => (bool) $o->paid_online,
             'cancel_reason' => $o->cancel_reason, 'invoice' => $o->invoice?->number,
             'times' => array_filter(['created' => $at($o->created_at), 'accepted' => $at($o->accepted_at), 'ready' => $at($o->ready_at), 'out' => $at($o->out_at), 'completed' => $at($o->completed_at), 'cancelled' => $at($o->cancelled_at)])];

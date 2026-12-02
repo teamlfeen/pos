@@ -158,6 +158,8 @@
         try { await navigator.clipboard.writeText(url); Cart.toast(__('نُسخ رابط المنتج')); } catch { prompt(__('انسخ الرابط'), url); }
     };
     q('[data-qv-add]').onclick = () => {
+        // منتج له نموذج طلب (TAS-2924): يُملأ في صفحة المنتج
+        if (d.form) { location.href = d.url + (d.variants.length > 1 ? '?v=' + cur.pid : ''); return; }
         // المجموعات الإجبارية قبل الإضافة
         const miss = groups().find(g => q(`[data-qv-group="${g.id}"]`).querySelectorAll('input:checked').length < g.min);
         if (miss) { const box = q(`[data-qv-group="${miss.id}"]`); box.classList.add('is-invalid'); box.scrollIntoView({block: 'center', behavior: 'smooth'}); Cart.toast(__('اختر «:group».').replace(':group', miss.name)); return; }

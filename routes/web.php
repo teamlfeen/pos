@@ -331,6 +331,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::delete('/addresses/{address}', [StoreAccountController::class, 'addressDestroy'])->wherePublicId('address')->middleware('throttle:30,1,store-addr')->name('addresses.destroy');
         Route::post('/addresses/{address}/default', [StoreAccountController::class, 'addressDefault'])->wherePublicId('address')->middleware('throttle:30,1,store-addr')->name('addresses.default');
     });
+    Route::post('/s/{slug}/form-upload', [StorefrontController::class, 'formUpload'])->where('slug', '[a-z0-9-]{3,40}')->middleware('throttle:30,1')->name('store.form-upload');
     Route::post('/s/{slug}/quote', [StorefrontController::class, 'quote'])->where('slug', '[a-z0-9-]{3,40}')->name('store.quote');
     Route::post('/s/{slug}/order', [StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');
     Route::get('/o/{token}', [StorefrontController::class, 'track'])->where('token', '[A-Za-z0-9]{40}')->name('store.track');
@@ -419,6 +420,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/cash/budget-check', [CashMovementController::class, 'budgetCheck'])->name('cash.budget-check');
     Route::post('/payment-attachments', [PaymentAttachmentController::class, 'store'])->middleware('throttle:60,1')->name('payment-attachments.store');
     Route::get('/payment-attachments/{paymentAttachment}', [PaymentAttachmentController::class, 'show'])->name('payment-attachments.show');
+    Route::get('/order-files/{token}', [\App\Http\Controllers\OrderFileController::class, 'show'])->where('token', '[A-Za-z0-9]{20,40}')->middleware('signed')->name('online-orders.file');
     Route::post('/terminals/{terminal}/charge', TerminalChargeController::class)->name('terminals.charge');
     Route::post('/terminals/{terminal:id}/bridge', [TerminalBridgeController::class, 'start'])->middleware('throttle:60,1')->name('terminals.bridge.start');
     Route::post('/terminal-transactions/{uuid}/result', [TerminalBridgeController::class, 'result'])->whereUuid('uuid')->name('terminals.bridge.result');
@@ -433,6 +435,8 @@ Route::middleware('auth')->group(function () {
     Route::delete('/products/{product}/image', [ProductController::class, 'removeImage'])->name('products.image.remove');
     Route::post('/products/{product}/gallery', [ProductController::class, 'addGalleryImage'])->name('products.gallery.store');
     Route::delete('/products/{product}/gallery/{file}', [ProductController::class, 'removeGalleryImage'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.gallery.destroy');
+    Route::get('/products/{product}/order-form', [\App\Http\Controllers\ProductOrderFormController::class, 'show'])->name('products.order-form');
+    Route::put('/products/{product}/order-form', [\App\Http\Controllers\ProductOrderFormController::class, 'update'])->name('products.order-form.update');
     Route::get('/products/{product}/variants', [ProductVariantController::class, 'show'])->name('products.variants');
     Route::put('/products/{product}/variants/options', [ProductVariantController::class, 'options'])->name('products.variants.options');
     Route::put('/products/{product}/variants', [ProductVariantController::class, 'update'])->name('products.variants.update');

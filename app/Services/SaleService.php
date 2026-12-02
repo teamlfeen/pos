@@ -190,7 +190,7 @@ class SaleService
 
             foreach ($lines as $line) {
                 $product = $line['product'];
-                unset($line['product'], $line['net'], $line['list_price'], $line['price_locked'], $line['promotion_locked'], $line['tourist_free']);
+                unset($line['product'], $line['net'], $line['list_price'], $line['price_locked'], $line['promotion_locked'], $line['tourist_free'], $line['form']);
                 if ($line['warranty_months']) {
                     $line['warranty_ends_on'] = ($invoice->issued_at ?? now())->timezone(config('app.display_timezone'))->addMonthsNoOverflow($line['warranty_months'])->toDateString();
                 }
@@ -370,6 +370,12 @@ class SaleService
             // طلب المتجر يحمل نسخة خياراته وقت الطلب (modifier_lines)، فتُنقل إلى الفاتورة كما هي ولو تغيّر إعداد الخيارات بعده
             $mods = isset($item['modifier_lines']) ? array_values((array) $item['modifier_lines'])
                 : Modifiers::resolve($product, array_key_exists('modifiers', $item) ? (array) ($item['modifiers'] ?? []) : null);
+            // نموذج طلب المنتج (TAS-2924): خيارات الحقول المسعّرة والخدمات الإضافية والمستعجل تُحسب هنا فقط، والنسبة من السعر الرسمي قبل الزيادات
+            $form = isset($item['modifier_lines']) ? ($item['form_snapshot'] ?? null) : null;
+            if (! isset($item['modifier_lines']) && array_key_exists('form', $item)) {
+                [$formMods, $form] = OrderForms::resolve($product, is_array($item['form']) ? $item['form'] : null, (float) ($listed['price'] ?? $base), (bool) ($item['form_strict'] ?? false), $item['form_files'] ?? null);
+                $mods = array_merge($mods, $formMods);
+            }
             $extra = Modifiers::extra($mods);
             $price = $manual ? (float) $item['price'] : ($listed['price'] ?? $base) + $extra;
             $listId = $listed ? $list->id : ($manual && ! empty($item['price_list_id']) ? (int) $item['price_list_id'] : null);
@@ -407,6 +413,7 @@ class SaleService
                 'base_price' => $listId ? (float) ($item['base_price'] ?? $base + $extra) : null,
                 'price_list_saving' => $listId ? round(max(0, $qty * ((float) ($item['base_price'] ?? $base + $extra) - $price)), 2) : 0,
                 'modifiers' => $mods ?: null,
+                'form' => $form,
                 'price_list_id' => $listId,
                 'price_locked' => isset($item['price']) && $item['price'] !== null && empty($item['locked_promotion']['id']),
                 'unit_price' => $calc['unit_price'],

@@ -13,7 +13,7 @@ class OnlineOrderItem extends Model
 
     protected function casts(): array
     {
-        return ['quantity' => 'decimal:3', 'unit_factor' => 'decimal:4', 'price' => 'decimal:2', 'discount' => 'decimal:2', 'line_total' => 'decimal:2', 'modifiers' => 'array'];
+        return ['quantity' => 'decimal:3', 'unit_factor' => 'decimal:4', 'price' => 'decimal:2', 'discount' => 'decimal:2', 'line_total' => 'decimal:2', 'modifiers' => 'array', 'form' => 'array'];
     }
 
     /** نص الخيارات والخدمات الإضافية تحت اسم المنتج: «تغليف فاخر، بطاقة إهداء» */

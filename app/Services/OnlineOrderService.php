@@ -13,6 +13,7 @@ use App\Models\Location;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OnlineStoreZone;
+use App\Models\OrderUpload;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\ShippingCarrier;
@@ -89,11 +90,19 @@ class OnlineOrderService
             $mods = array_values(array_unique(array_map('intval', (array) ($i['modifiers'] ?? []))));
             sort($mods);
             $note = mb_substr(trim(strip_tags((string) ($i['note'] ?? ''))), 0, 300) ?: null;
-            $key = $id.'|'.implode(',', $mods).'|'.$note;
+            // نموذج الطلب (TAS-2924): الحقول الإلزامية تُفرض هنا، والمرفقات تُقبل فقط مما رفعه هذا العميل ولم يُربط بطلب
+            $form = is_array($i['form'] ?? null) ? $i['form'] : null;
+            $key = $id.'|'.implode(',', $mods).'|'.$note.'|'.($form ? md5(json_encode($form)) : '');
             if ($id && $qty > 0) {
-                $items[$key] = ['product_id' => $id, 'quantity' => ($items[$key]['quantity'] ?? 0) + $qty, 'modifiers' => $mods, 'note' => $note];
+                $items[$key] = ['product_id' => $id, 'quantity' => ($items[$key]['quantity'] ?? 0) + $qty, 'modifiers' => $mods, 'note' => $note, 'form' => $form, 'form_strict' => true];
             }
         }
+        $tokens = OrderForms::tokens($items);
+        $files = OrderUpload::allowed($store, $customer, $tokens);
+        foreach ($items as &$it) {
+            $it['form_files'] = $files;
+        }
+        unset($it);
         if (! $items) {
             throw ValidationException::withMessages(['items' => __('السلة فارغة.')]);
         }
@@ -202,6 +211,11 @@ class OnlineOrderService
                 'pay_amount' => $pre['deposit'] > 0 && $pre['deposit'] < round($subtotal + $feeTotal, 2) ? $pre['deposit'] : null,
             ]);
             $this->saveItems($order, $lines, array_column($items, 'note'));
+            // المرفقات المستعملة في الأسطر تُربط بالطلب (فلا تُحذف ولا تُستعمل في طلب آخر)
+            $used = collect($lines)->flatMap(fn ($l) => collect($l['form']['fields'] ?? [])->flatMap(fn ($f) => array_column($f['files'] ?? [], 'token')))->unique()->values()->all();
+            if ($used) {
+                OrderUpload::where('online_store_id', $store->id)->whereNull('online_order_id')->whereIn('token', $used)->update(['online_order_id' => $order->id]);
+            }
 
             return $order;
         });
@@ -580,7 +594,7 @@ class OnlineOrderService
                     $removed[] = ['name' => $i->name, 'product_id' => $i->product_id, 'quantity' => $c, 'amount' => round((float) $i->line_total * $c / (float) $i->quantity, 2), 'at' => now()->toIso8601String()];
                 }
                 if (($left = round((float) $i->quantity - $c, 3)) > 0) {
-                    $keep[] = ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $left, 'note' => $i->note] + ($i->modifiers ? ['modifier_lines' => $i->modifiers] : []);
+                    $keep[] = ['product_id' => $i->product_id, 'unit_id' => $i->product_unit_id, 'quantity' => $left, 'note' => $i->note] + ($i->modifiers || $i->form ? ['modifier_lines' => $i->modifiers ?? [], 'form_snapshot' => $i->form] : []);
                 }
             }
             if (! $removed) {
@@ -756,7 +770,7 @@ class OnlineOrderService
                 'product_id' => $l['product_id'], 'product_unit_id' => $l['product_unit_id'], 'name' => $l['name'], 'unit_name' => $l['unit_name'],
                 'quantity' => $l['quantity'], 'unit_factor' => $l['unit_factor'], 'price' => $l['list_price'],
                 'discount' => round($l['discount'], 2), 'promotion_name' => $l['promotion_name'], 'promotion_id' => $l['promotion_id'], 'line_total' => $l['line_total'],
-                'modifiers' => $l['modifiers'] ?: null, 'note' => $notes[$n] ?? null,
+                'modifiers' => $l['modifiers'] ?: null, 'note' => $notes[$n] ?? null, 'form' => $l['form'] ?? null,
             ]);
         }
     }
