@@ -2,7 +2,10 @@
 
 namespace App\Support;
 
+use App\Models\AddonPrice;
+use App\Models\AddonSubscription;
 use App\Models\Establishment;
+use App\Models\OnlineStore;
 
 /**
  * الإضافات: مزايا اختيارية تفعّلها المنشأة من «الإعدادات ← الإضافات»، فتظهر شاشاتها في القائمة.
@@ -35,6 +38,8 @@ final class Addons
             'M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z', ['work-orders.']],
         'vehicles' => ['معرض السيارات', 'السيارات الجديدة والمستعملة بمواصفات منظمة في مجموعات يرتبها التاجر، وصور مصنفة (خارجية وداخلية ومحرك وعجلات وعيوب و360°) تتبدل مع اللون والفئة، ومزايا من مكتبة جاهزة، وحاسبة تمويل، وعربون للحجز.', 'المبيعات',
             'M5 17h14M5 17a2 2 0 104 0M15 17a2 2 0 104 0M3 17v-5l2-5h14l2 5v5M3 12h18', ['vehicles.']],
+        'gifting' => ['الهدايا والورد', 'باقات وتنسيقات يصممها التاجر بخيارات مصورة وإضافات، وبطاقة إهداء بقوالب للطباعة واسم المرسل أو «مجهول»، وموعد تسليم للمُهدى إليه بنوافذ زمنية وسعة لكل نافذة، وجدول التوصيل، وصورة التسليم للمرسل، ومناسبات تظهر في المتجر خلال فترتها.', 'المبيعات',
+            'M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8S10.5 3 8 4s0 4 4 4zm0 0s1.5-5 4-4 0 4-4 4z', ['gifting.']],
         'rental' => ['إيجار المعدات', 'تأجير معدات البناء ومستلزمات المناسبات وغيرها: أسعار بالساعة واليوم والأسبوع والشهر، وتأمين لكل قطعة، وعقد بالتسليم والتوصيل والعربون والتمديد، وتقويم توفر يمنع الحجز المتداخل، والإرجاع بفحص الحالة ورسوم التأخير والتلف، وتقارير الاستغلال والمتأخرات.', 'المبيعات',
             'M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6M3 10l9-7 9 7', ['rentals.']],
         'tourist' => ['وضع السائح (بلا ضريبة)', 'فاتورة للسائح بلا ضريبة القيمة المضافة على السلع التي يخرج بها، باسمه ورقم جوازه وجنسيته، مع تحديد الأصناف التي تبقى عليها الضريبة. للمنشأة المسجلة في الضريبة.', 'المبيعات',
@@ -96,7 +101,7 @@ final class Addons
     }
 
     /** إضافات المتجر المفعّلة: المتاحة الآن، والمدفوعة منها باشتراك فعّال @return list<string> */
-    public static function storeEnabled(\App\Models\OnlineStore $store): array
+    public static function storeEnabled(OnlineStore $store): array
     {
         $est = $store->establishment;
 
@@ -104,7 +109,7 @@ final class Addons
             fn ($k) => (self::STORE[$k][4] ?? false) && (! self::isPaid($k) || self::subscribed($est, $k))));
     }
 
-    public static function storeOn(\App\Models\OnlineStore $store, string $key): bool
+    public static function storeOn(OnlineStore $store, string $key): bool
     {
         return in_array($key, self::storeEnabled($store), true);
     }
@@ -123,6 +128,9 @@ final class Addons
 
     /** معرض السيارات: قسم السيارات، والعربون، والأرقام التسلسلية (رقم الهيكل) */
     public const STARTER_VEHICLES = ['vehicles', 'deposits', 'serials', 'promotions'];
+
+    /** محل الهدايا والورد: الإضافة والعروض */
+    public const STARTER_GIFTS = ['gifting', 'promotions'];
 
     /** @return list<string> */
     public static function enabled(?Establishment $est): array
@@ -145,7 +153,7 @@ final class Addons
     /** أسعار الإضافات المدفوعة: key => AddonPrice (ما ليس له سعر فهو ضمن الاشتراك) */
     public static function prices(): array
     {
-        return once(fn () => \App\Models\AddonPrice::query()->get()->keyBy('addon_key')->all());
+        return once(fn () => AddonPrice::query()->get()->keyBy('addon_key')->all());
     }
 
     public static function price(string $key, string $cycle): float
@@ -165,13 +173,13 @@ final class Addons
     }
 
     /** اشتراك المنشأة في الإضافة المدفوعة (فعّال أو منتهٍ) */
-    public static function subscription(?Establishment $est, string $key): ?\App\Models\AddonSubscription
+    public static function subscription(?Establishment $est, string $key): ?AddonSubscription
     {
         if (! $est) {
             return null;
         }
         $id = $est->id;
-        $all = once(fn () => \App\Models\AddonSubscription::query()->where('establishment_id', $id)->get()->keyBy('addon_key')->all());
+        $all = once(fn () => AddonSubscription::query()->where('establishment_id', $id)->get()->keyBy('addon_key')->all());
 
         return $all[$key] ?? null;
     }
@@ -198,8 +206,26 @@ final class Addons
         return null;
     }
 
+    /** شاشات تشترك فيها إضافتان: تفتح بأي منهما (إضافات الأصناف للمطعم ولمحل الهدايا، TAS-2934) */
+    public const SHARED_ROUTES = ['restaurant.modifiers.' => ['restaurant', 'gifting']];
+
+    /** true/false لشاشة مشتركة، وnull لغيرها */
+    public static function sharedOn(?Establishment $est, ?string $route): ?bool
+    {
+        foreach (self::SHARED_ROUTES as $prefix => $keys) {
+            if ($route && str_starts_with($route, $prefix)) {
+                return collect($keys)->contains(fn ($k) => self::on($est, $k));
+            }
+        }
+
+        return null;
+    }
+
     public static function routeOn(?Establishment $est, ?string $route): bool
     {
+        if (($shared = self::sharedOn($est, $route)) !== null) {
+            return $shared;
+        }
         $key = self::forRoute($route);
 
         return $key === null || self::on($est, $key);

@@ -2,17 +2,23 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\StoreGate;
 use App\Models\Category;
 use App\Models\DigitalDelivery;
+use App\Models\McpChange;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
+use App\Models\OrderDeliverable;
 use App\Models\OrderUpload;
 use App\Models\Product;
 use App\Models\Promotion;
 use App\Models\StoreCart;
+use App\Models\StorePage;
+use App\Models\VehicleLead;
 use App\Payments\HyperPay;
 use App\Services\CategoryTree;
+use App\Services\CustomerAccounts;
 use App\Services\DigitalGoods;
 use App\Services\Influencers;
 use App\Services\LfeenPay;
@@ -33,21 +39,24 @@ use App\Services\StoreCarts;
 use App\Services\StoreCompare;
 use App\Services\StoreCustomers;
 use App\Services\StoreFavorites;
+use App\Services\StoreOpenAlerts;
+use App\Services\StorePageBlocks;
 use App\Services\StorePayments;
 use App\Services\StorePopups;
 use App\Services\Tax;
 use App\Shipping\Carriers;
 use App\Shipping\PlatformTorod;
 use App\Support\Addons;
-use App\Support\Vehicles;
 use App\Support\Barcode;
 use App\Support\Currency;
+use App\Support\Gifting;
 use App\Support\GoogleMaps;
 use App\Support\OptionPresets;
 use App\Support\RichText;
 use App\Support\SalesPolicy;
 use App\Support\SearchMatch;
 use App\Support\StoreDomain;
+use App\Support\Vehicles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -60,6 +69,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** المتجر الإلكتروني العام: الرئيسية والأصناف وصفحة المنتج والسلة وإتمام الطلب وطلباتي وتتبع الطلب */
 class StorefrontController extends Controller
@@ -90,6 +100,8 @@ class StorefrontController extends Controller
             'featured' => $pick($design['featured'], OnlineStore::MAX_FEATURED),
             'best' => $pick($this->bestSellers($store), 8),
             'newest' => $tiles->sortByDesc('created')->take(8)->values(),
+            // الموسمية الجارية أولًا، ثم ما يظهر طوال العام
+            'occasions' => Gifting::on($store->establishment) ? collect(Gifting::activeOccasions($store->establishment))->sortBy(fn ($o) => $o['from'] === null)->values()->all() : [],
         ]);
     }
 
@@ -418,6 +430,28 @@ class StorefrontController extends Controller
         return view('store.recent', $this->shared($store, $products) + ['tiles' => $tiles]);
     }
 
+    /** مناسبة محل الهدايا (TAS-2934): منتجات قسمها (أو كل المنتجات) بعنوانها، وتُختار في بطاقة الإهداء */
+    public function occasion(string $slug, string $occasion): RedirectResponse
+    {
+        $store = $this->store($slug);
+        $est = $store->establishment;
+        abort_unless(Gifting::on($est), 404);
+        $o = collect(Gifting::activeOccasions($est))->firstWhere('key', $occasion) ?? abort(404);
+        $cat = $o['category_id'] ? Category::where('establishment_id', $est->id)->whereKey($o['category_id'])->value('public_id') : null;
+
+        return redirect(StoreDomain::route('store.products', array_filter([$store->slug, 'c' => $cat, 'occ' => $o['key']])));
+    }
+
+    /** صورة تسليم الهدية للمرسل (برمز صفحة طلبه) */
+    public function giftPhoto(string $token)
+    {
+        $order = OnlineOrder::where('public_token', $token)->firstOrFail();
+        $path = $order->gift['photo'] ?? null;
+        abort_unless($path && Gifting::settings($order->store?->establishment)['photo'] && Storage::disk('local')->exists($path), 404);
+
+        return response(Storage::disk('local')->get($path), 200, ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=86400']);
+    }
+
     /** إضافة صنف إلى مفضلة العميل أو إزالته؛ يرجع القائمة كلها */
     public function favorite(Request $request, string $slug): JsonResponse
     {
@@ -467,7 +501,7 @@ class StorefrontController extends Controller
         $store = $this->store($slug);
         abort_if($store->state() === 'open' || ! $store->maintenancePage()['notify'], 404);
         $data = $request->validate(['phone' => ['required', 'string', 'max:20']], ['phone.required' => __('اكتب رقم جوالك.')]);
-        [, $already] = \App\Services\StoreOpenAlerts::subscribe($store, $data['phone'], StoreCustomers::current($store->establishment_id)?->id, $request->ip());
+        [, $already] = StoreOpenAlerts::subscribe($store, $data['phone'], StoreCustomers::current($store->establishment_id)?->id, $request->ip());
 
         return response()->json(['ok' => true, 'already' => $already, 'message' => $already ? __('رقمك مسجّل من قبل، وسنرسل لك رسالة عند الافتتاح.') : __('سجّلنا رقمك، وسنرسل لك رسالة عند الافتتاح.')]);
     }
@@ -477,7 +511,7 @@ class StorefrontController extends Controller
     {
         abort_unless($request->hasValidSignature(), 403);
         $store = $this->store($slug);
-        \App\Http\Middleware\StoreGate::startPreview($store, $request);
+        StoreGate::startPreview($store, $request);
 
         return redirect($store->url().($request->query('to') === 'maintenance' ? '?maintenance=1' : ''));
     }
@@ -551,7 +585,27 @@ class StorefrontController extends Controller
             'payMethods' => app(StorePayments::class)->methods($store),
             'lfeenPay' => app(LfeenPay::class)->forCustomers($store),
             'cardBrands' => app(StorePayments::class)->cardBrands($store),
+            'gifting' => self::giftingFor($store),
         ]);
+    }
+
+    /** محل الهدايا (TAS-2934): الأيام والنوافذ المتاحة، وقوالب البطاقة، والمناسبات الجارية لصفحة الدفع */
+    public static function giftingFor(OnlineStore $store): ?array
+    {
+        $est = $store->establishment;
+        if (! Gifting::on($est)) {
+            return null;
+        }
+        $s = Gifting::settings($est);
+
+        return [
+            'calendar' => $s['windows'] ? Gifting::calendar($est, $store->id) : [],
+            'required' => $s['required'] && (bool) $s['windows'],
+            'anonymous' => $s['anonymous'],
+            'cards' => collect($s['cards'])->mapWithKeys(fn ($k) => [$k => Gifting::cardLabel($k)])->all(),
+            'occasions' => collect(Gifting::activeOccasions($est))->map(fn ($o) => ['key' => $o['key'], 'name' => Gifting::occasionName($o), 'card' => $o['card']])->values()->all(),
+            'today' => now()->toDateString(),
+        ];
     }
 
     /** طلباتي: طلبات العميل من هذه المنشأة */
@@ -729,7 +783,7 @@ class StorefrontController extends Controller
      * الصفحة بأقسامها (TAS-2837)، وتُستعمل للمعاينة الفورية في المحرر بصفحة غير محفوظة.
      * الكتالوج يُحمَّل فقط حين يكون في الصفحة قسم منتجات.
      */
-    public function pageView(OnlineStore $store, \App\Models\StorePage $page, bool $preview = false): View
+    public function pageView(OnlineStore $store, StorePage $page, bool $preview = false): View
     {
         $blocks = $page->sections();
         $types = array_column($blocks, 'type');
@@ -750,7 +804,7 @@ class StorefrontController extends Controller
 
         return view('store.page', $this->shared($store, $products) + [
             'page' => $page, 'blocks' => $blocks, 'preview' => $preview,
-            'loyalty' => in_array('loyalty', $types, true) ? \App\Services\StorePageBlocks::loyalty($store) : null,
+            'loyalty' => in_array('loyalty', $types, true) ? StorePageBlocks::loyalty($store) : null,
         ]);
     }
 
@@ -816,13 +870,13 @@ class StorefrontController extends Controller
         abort_unless(Vehicles::on($est), 404);
         $set = Vehicles::settings($est);
         $data = $request->validate([
-            'kind' => ['required', Rule::in(array_keys(\App\Models\VehicleLead::KINDS))],
+            'kind' => ['required', Rule::in(array_keys(VehicleLead::KINDS))],
             'product_id' => ['required', 'integer'],
             'branch_id' => ['nullable', 'integer'],
             'name' => ['required', 'string', 'max:80'],
             'phone' => ['required', 'string', 'regex:/^(05\d{8}|\+?9665\d{8})$/'],
             'preferred_on' => ['nullable', 'date', 'after_or_equal:today', 'before:+3 months'],
-            'preferred_time' => ['nullable', Rule::in(array_keys(\App\Models\VehicleLead::TIMES))],
+            'preferred_time' => ['nullable', Rule::in(array_keys(VehicleLead::TIMES))],
             'provider' => ['nullable', 'integer', 'min:0', 'max:20'],
             'down' => ['nullable', 'numeric', 'min:0', 'max:90'],
             'term' => ['nullable', 'integer', 'min:6', 'max:120'],
@@ -856,9 +910,9 @@ class StorefrontController extends Controller
         }
         $phone = preg_replace('/^\+?966/', '0', $data['phone']);
         // حد بسيط للإغراق: طلب واحد من النوع نفسه للسيارة نفسها لكل رقم في اليوم
-        $dup = \App\Models\VehicleLead::where(['establishment_id' => $est->id, 'kind' => $data['kind'], 'product_id' => $head->id, 'phone' => $phone])->where('created_at', '>', now()->subDay())->exists();
+        $dup = VehicleLead::where(['establishment_id' => $est->id, 'kind' => $data['kind'], 'product_id' => $head->id, 'phone' => $phone])->where('created_at', '>', now()->subDay())->exists();
         if (! $dup) {
-            \App\Models\VehicleLead::create([
+            VehicleLead::create([
                 'establishment_id' => $est->id, 'online_store_id' => $store->id, 'kind' => $data['kind'], 'product_id' => $head->id,
                 'variant_id' => $product->parent_id ? $product->id : null, 'branch_id' => $branch?->id,
                 'party_id' => StoreCustomers::current($est->id)?->id,
@@ -969,7 +1023,7 @@ class StorefrontController extends Controller
         if ($customer) {
             $request->merge(['name' => $customer->name, 'phone' => $customer->phone]);
             // الحساب الموحّد (TAS-2926): البريد يصل إلى المتجر مع الطلب لإرسال الفاتورة
-            $email = \App\Services\CustomerAccounts::current()?->email;
+            $email = CustomerAccounts::current()?->email;
             $email && ! $customer->email && $customer->update(['email' => $email]);
         }
         $data = $request->validate([
@@ -994,6 +1048,12 @@ class StorefrontController extends Controller
             'gift.phone' => ['nullable', 'string', 'max:20'],
             'gift.message' => ['nullable', 'string', 'max:300'],
             'gift.hide_price' => ['nullable', 'boolean'],
+            'gift.from' => ['nullable', 'string', 'max:80'],
+            'gift.anonymous' => ['nullable', 'boolean'],
+            'gift.card' => ['nullable', 'string', 'max:20'],
+            'gift.occasion' => ['nullable', 'string', 'max:30'],
+            'deliver_on' => ['nullable', 'date_format:Y-m-d'],
+            'deliver_window' => ['nullable', 'string', 'max:11'],
             'promo_code' => ['nullable', 'string', 'max:40'],
             'pickup_branch_id' => ['nullable', 'integer'],
             'split' => ['nullable', 'boolean'],
@@ -1038,9 +1098,9 @@ class StorefrontController extends Controller
     }
 
     /** ملف سلّمه التاجر أو المساعد لطلب (TAS-2928): رمزه 40 حرفًا لا يُخمَّن مثل رابط تتبع الطلب نفسه */
-    public function deliverable(string $token): \Symfony\Component\HttpFoundation\StreamedResponse
+    public function deliverable(string $token): StreamedResponse
     {
-        $d = \App\Models\OrderDeliverable::where('token', $token)->where('kind', 'file')->firstOrFail();
+        $d = OrderDeliverable::where('token', $token)->where('kind', 'file')->firstOrFail();
         abort_unless($d->path && Storage::disk('local')->exists($d->path), 404);
         $d->increment('downloads');
 
@@ -1124,14 +1184,14 @@ class StorefrontController extends Controller
     {
         abort_unless($request->hasValidSignature(), 403);
         $store = OnlineStore::where('slug', $slug)->firstOrFail();
-        $c = \App\Models\McpChange::where('establishment_id', $store->establishment_id)->where('public_id', $change)->where('status', 'pending')->firstOrFail();
+        $c = McpChange::where('establishment_id', $store->establishment_id)->where('public_id', $change)->where('status', 'pending')->firstOrFail();
         if ($c->target_type === 'store_design' && $c->target_id === $store->id) {
             $this->previewDesign = [$store->id, $c->after];
 
             return $this->show($slug);
         }
         abort_unless($c->target_type === 'page' && ($c->after['online_store_id'] ?? null) === $store->id, 404);
-        $page = ($c->target_id ? \App\Models\StorePage::find($c->target_id) : null) ?? new \App\Models\StorePage;
+        $page = ($c->target_id ? StorePage::find($c->target_id) : null) ?? new StorePage;
         $page->forceFill(array_diff_key($c->after, ['online_store_id' => 1]))->setRelation('store', $store);
 
         return $this->pageView($this->store($slug), $page, true);
@@ -1328,7 +1388,7 @@ class StorefrontController extends Controller
 
         return $product->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
             'id' => $g->id, 'name' => app()->getLocale() === 'en' && $g->name_en ? $g->name_en : $g->name, 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null,
-            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => app()->getLocale() === 'en' && $o->name_en ? $o->name_en : $o->name, 'default' => (bool) $o->is_default,
+            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => app()->getLocale() === 'en' && $o->name_en ? $o->name_en : $o->name, 'default' => (bool) $o->is_default, 'img' => $o->imageUrl(),
                 'price' => (float) $o->price > 0 ? Pricing::line(1, (float) $o->price, 0, $vat, (bool) $est->prices_include_vat)['line_total'] : 0.0])->values()->all(),
         ])->values()->all();
     }
@@ -1361,8 +1421,8 @@ class StorefrontController extends Controller
                 'avail' => (object) Vehicles::availability($head),
                 'store_branch' => (int) $store->branch_id,
             ] + ['transfer' => __(($st = Vehicles::settings($est)['stock'])['transfer']), 'order' => __($st['order'])] + $st,
-            'lead_url' => \App\Support\StoreDomain::route('store.vehicle-lead', $store->slug),
-            'inspection' => ($ins = Vehicles::inspectionReport($head)) ? $ins + ['url' => \App\Support\StoreDomain::route('store.vehicle-report', [$store->slug, $head->public_id])] : null,
+            'lead_url' => StoreDomain::route('store.vehicle-lead', $store->slug),
+            'inspection' => ($ins = Vehicles::inspectionReport($head)) ? $ins + ['url' => StoreDomain::route('store.vehicle-report', [$store->slug, $head->public_id])] : null,
         ];
     }
 

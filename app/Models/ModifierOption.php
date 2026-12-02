@@ -23,6 +23,12 @@ class ModifierOption extends Model
         return $this->belongsTo(ModifierGroup::class, 'modifier_group_id');
     }
 
+    /** صورة الخيار (تصميم الباقة، TAS-2934): رابط عام لأن الخيارات تظهر في المتجر */
+    public function imageUrl(): ?string
+    {
+        return $this->image ? route('modifier-image', ['file' => substr($this->image, strlen('modifier-options/'))]) : null;
+    }
+
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);

@@ -2,35 +2,43 @@
 
 namespace App\Mcp;
 
+use App\Http\Controllers\GiftingController;
+use App\Models\CashRegister;
 use App\Models\Category;
+use App\Models\DigitalDelivery;
 use App\Models\Invoice;
+use App\Models\Location;
 use App\Models\McpChange;
 use App\Models\McpGrant;
 use App\Models\McpUpload;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OrderDeliverable;
+use App\Models\OrderUpload;
 use App\Models\Product;
-use App\Models\VehicleLead;
-use App\Models\Location;
 use App\Models\StoreBanner;
 use App\Models\StorePage;
+use App\Models\VehicleLead;
+use App\Services\CategoryTree;
 use App\Services\DigitalGoods;
 use App\Services\OnlineOrderService;
-use App\Services\CategoryTree;
+use App\Services\OrderForms;
+use App\Services\StoreApproval;
 use App\Services\StoreBanners;
 use App\Services\StoreCompare;
-use App\Services\OrderForms;
 use App\Services\StoreLook;
 use App\Services\StorePageBlocks;
+use App\Services\StorePayments;
 use App\Support\Addons;
 use App\Support\CustomTheme;
+use App\Support\Gifting;
 use App\Support\ProductImage;
+use App\Support\StoreDomain;
 use App\Support\Vehicles;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -189,6 +197,14 @@ class Tools
             'update_store_compare' => ['store.design', false, 'يعدّل إعداد المقارنة (المرسل فقط يُدمج): on، وcats القائمة الكاملة لمعرّفات الأقسام (من get_store_compare)، وfields {مفتاح: true|false}، وdiff، وrecent، وrecent_count ('.implode('|', StoreCompare::RECENT_COUNTS).'). التفعيل يحتاج قسمًا واحدًا على الأقل. dry_run=true يعيد النتيجة دون حفظ.',
                 ['store' => $store, 'on' => ['type' => 'boolean'], 'cats' => ['type' => 'array', 'items' => ['type' => 'string']], 'fields' => ['type' => 'object'], 'diff' => ['type' => 'boolean'],
                     'recent' => ['type' => 'boolean'], 'recent_count' => ['type' => 'integer', 'enum' => StoreCompare::RECENT_COUNTS], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
+            // TAS-2934: محل الهدايا والورد (مواعيد التسليم، وبطاقة الإهداء، والمناسبات، وجدول التوصيل)
+            'get_gifting_settings' => ['store.read', true, 'إعدادات الهدايا والورد (تعمل حين تكون إضافة «الهدايا والورد» مفعّلة): windows نوافذ التسليم [{from, to} بصيغة HH:MM]، وlead_hours مدة التجهيز، وdays_ahead أيام الحجز المسبق، وclosed_days أيام الأسبوع المغلقة (0 = الأحد … 6 = السبت)، وcapacity أقصى طلبات للنافذة (null = بلا حد)، وrequired موعد التسليم إجباري لطلب الهدية، وcards قوالب بطاقة الإهداء المتاحة ('.implode('|', array_keys(Gifting::CARDS)).')، وanonymous، وphoto (صورة التسليم للمرسل)، وoccasions [{key, name, name_en, from MM-DD, to MM-DD, category (معرّف القسم العام), card, hidden}]، مع قائمة الأقسام. خيارات الباقة (اللون والحجم والتغليف والإضافات) مجموعات إضافات تُربط بالمنتج.', [], []],
+            'update_gifting_settings' => ['store.manage', false, 'يعدّل إعدادات الهدايا والورد (المرسل فقط يُدمج) بالشكل الذي تعيده get_gifting_settings. occasions القائمة الكاملة (احتفظ بمفاتيح key القائمة). dry_run=true يعيد النتيجة دون حفظ.',
+                ['windows' => ['type' => 'array', 'items' => ['type' => 'object']], 'lead_hours' => ['type' => 'integer'], 'days_ahead' => ['type' => 'integer'], 'closed_days' => ['type' => 'array', 'items' => ['type' => 'integer']],
+                    'capacity' => ['type' => ['integer', 'null']], 'required' => ['type' => 'boolean'], 'cards' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => array_keys(Gifting::CARDS)]],
+                    'anonymous' => ['type' => 'boolean'], 'photo' => ['type' => 'boolean'], 'occasions' => ['type' => 'array', 'items' => ['type' => 'object']], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
+            'list_gift_deliveries' => ['orders.read', true, 'جدول التوصيل ليوم (date بصيغة YYYY-MM-DD، والافتراضي اليوم): الطلبات بموعد تسليمها مرتبة بالنافذة، ولكل طلب رقمه وحالته ونافذته، والمستلم وجواله، والمرسل أو «مجهول»، والقالب والمناسبة، ووجود صورة التسليم، ورابط طباعة البطاقة.',
+                ['date' => ['type' => 'string']], []],
             // TAS-2931: معرض السيارات (القالب والسيارة وفئاتها)، وكل تعديل لقطة يمكن التراجع عنها
             'get_vehicle_template' => ['products.read', true, 'قالب مواصفات السيارات للمنشأة (يعمل حين تكون إضافة «معرض السيارات» مفعّلة): المجموعات (key وlabel وlabel_en وfor: '.implode('|', array_keys(Vehicles::FOR)).' وhidden) وحقولها (key وlabel وlabel_en وtype: '.implode('|', array_keys(Vehicles::TYPES)).' وunit وunit_en وicon وoptions [{v, en}] وأعلام top أهم المواصفات وtrim حسب الفئة وfilter وcompare وhidden)، ومكتبة المزايا بمفاتيحها، وتصنيفات الصور، والتمويل والعربون وتجربة القيادة، والأيقونات المتاحة.', [], []],
             'update_vehicle_template' => ['store.manage', false, 'يعدّل قالب السيارات (المرسل فقط): groups القائمة الكاملة بالشكل الذي تعيده get_vehicle_template (احتفظ بمفاتيح key القائمة حتى لا تضيع القيم، والجديد بلا key)، وfeatures المزايا المخصصة كاملة [{key?, group: '.implode('|', array_keys(Vehicles::FEATURES)).', label, label_en}]، وfinance يُدمج {on, down, terms [أشهر], providers [{name, rate نسبة سنوية ثابتة, min_down, max_term}]}، وdeposit يُدمج {on, type: amount|percent, value, hold_days, refund: '.implode('|', array_keys(Vehicles::REFUND)).', policy}، وtest_drive، وreset=true يعيد المجموعات الافتراضية.',
@@ -933,7 +949,7 @@ class Tools
         $d = $this->validate($a, ['kind' => ['required', Rule::in(array_keys(DigitalGoods::KINDS))], 'max_downloads' => ['nullable', 'integer', 'min:1', 'max:100'],
             'link_days' => ['nullable', 'integer', 'min:1', 'max:365'], 'instructions' => ['nullable', 'string', 'max:2000'], 'pattern' => ['nullable', 'string', 'max:60', 'regex:/^[X0-9A-Z-]+$/'],
             'low_at' => ['nullable', 'integer', 'min:0', 'max:100000']]);
-        if ($p->isDigital() && $p->digital_kind !== $d['kind'] && \App\Models\DigitalDelivery::where('product_id', $p->id)->exists()) {
+        if ($p->isDigital() && $p->digital_kind !== $d['kind'] && DigitalDelivery::where('product_id', $p->id)->exists()) {
             throw new RuntimeException(__('بيع هذا المنتج من قبل، فلا يتغير شكله — أنشئ صنفًا جديدًا.'));
         }
         $keep = array_intersect_key($p->digital ?? [], array_flip(['file', 'file_name', 'file_size']));
@@ -1062,7 +1078,9 @@ class Tools
         }
         $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
         if (! $ext) {
-            $ext = match (true) { str_starts_with($bytes, "\x89PNG") => 'png', str_starts_with($bytes, "\xFF\xD8") => 'jpg', str_starts_with($bytes, 'RIFF') => 'webp', str_starts_with($bytes, '%PDF') => 'pdf', str_starts_with($bytes, "PK\x03\x04") => 'zip', default => '' };
+            $ext = match (true) {
+                str_starts_with($bytes, "\x89PNG") => 'png', str_starts_with($bytes, "\xFF\xD8") => 'jpg', str_starts_with($bytes, 'RIFF') => 'webp', str_starts_with($bytes, '%PDF') => 'pdf', str_starts_with($bytes, "PK\x03\x04") => 'zip', default => ''
+            };
             $name = ($name ?: 'file').'.'.$ext;
         }
         if (! in_array($ext, $extensions, true)) {
@@ -1149,7 +1167,7 @@ class Tools
             'is_active' => (bool) $s->is_active, 'require_login' => (bool) $s->require_login, 'pickup' => (bool) $s->pickup, 'delivery' => (bool) $s->delivery,
             'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over !== null ? (float) $s->free_delivery_over : null, 'min_order' => (float) $s->min_order,
             'prep_minutes' => (int) $s->prep_minutes, 'branch' => $s->branch?->name, 'location' => $s->location?->name,
-            'payments_approval' => $s->payments_status ? __(\App\Services\StoreApproval::STATUSES[$s->payments_status][0] ?? $s->payments_status) : __('لم يُطلب'),
+            'payments_approval' => $s->payments_status ? __(StoreApproval::STATUSES[$s->payments_status][0] ?? $s->payments_status) : __('لم يُطلب'),
             'editable_keys' => self::SETTINGS_KEYS];
     }
 
@@ -1161,7 +1179,7 @@ class Tools
         $count = (clone $visible)->count();
         $noImage = (clone $visible)->whereNull('image_path')->count();
         $banners = StoreBanner::where('online_store_id', $s->id)->where('is_active', true)->count();
-        $payments = app(\App\Services\StorePayments::class)->methods($s);
+        $payments = app(StorePayments::class)->methods($s);
         $checks = [
             ['key' => 'logo', 'ok' => (bool) $est->logoUrl(), 'fix' => __('ارفع الشعار بـ upload_store_media (kind=logo).')],
             ['key' => 'products', 'ok' => $count > 0, 'detail' => $count, 'fix' => __('أضف منتجات بـ save_product.')],
@@ -1257,10 +1275,10 @@ class Tools
     private function getPaymentSettings(array $a): array
     {
         $s = $this->store($a);
-        $pay = app(\App\Services\StorePayments::class);
-        $approved = \App\Services\StoreApproval::approved($s);
-        $methods = collect(\App\Services\StorePayments::METHODS)->map(function ($m, $key) use ($s, $pay, $approved) {
-            $set = \App\Services\StorePayments::setting($s, $key);
+        $pay = app(StorePayments::class);
+        $approved = StoreApproval::approved($s);
+        $methods = collect(StorePayments::METHODS)->map(function ($m, $key) use ($s, $pay, $approved) {
+            $set = StorePayments::setting($s, $key);
             $addon = Addons::storeOn($s, $m[1]);
             $ready = $pay->ready($s, $key);
             $own = ($set['mode'] ?? 'platform') === 'own';
@@ -1276,7 +1294,7 @@ class Tools
         })->values()->all();
 
         return ['cash_on_delivery' => ['name' => __('الدفع عند الاستلام'), 'available_now' => true], 'online' => $methods,
-            'platform_approval' => $s->payments_status ? __(\App\Services\StoreApproval::STATUSES[$s->payments_status][0] ?? $s->payments_status) : __('لم يُطلب')];
+            'platform_approval' => $s->payments_status ? __(StoreApproval::STATUSES[$s->payments_status][0] ?? $s->payments_status) : __('لم يُطلب')];
     }
 
     private function updatePaymentSettings(array $a): array
@@ -1287,9 +1305,9 @@ class Tools
         if (! $after) {
             throw new RuntimeException(__('حدّد طريقة واحدة على الأقل: card أو tabby أو tamara (true أو false).'));
         }
-        $before = collect($after)->map(fn ($v, $m) => (bool) (\App\Services\StorePayments::setting($s, $m)['on'] ?? true))->all();
+        $before = collect($after)->map(fn ($v, $m) => (bool) (StorePayments::setting($s, $m)['on'] ?? true))->all();
         $change = Changes::record($this->grant, 'update_payment_settings', __('طرق الدفع في «:store»: :list', ['store' => $s->title(),
-            'list' => collect($after)->map(fn ($on, $m) => __(\App\Services\StorePayments::METHODS[$m][0]).' '.($on ? __('تعمل') : __('موقوفة')))->join('، ')]), 'payments', $s->id, $before, $after);
+            'list' => collect($after)->map(fn ($on, $m) => __(StorePayments::METHODS[$m][0]).' '.($on ? __('تعمل') : __('موقوفة')))->join('، ')]), 'payments', $s->id, $before, $after);
 
         return $this->changeResult($change) + ['now' => $change->status === 'applied' ? $this->getPaymentSettings(['store' => $s->public_id])['online'] : null];
     }
@@ -1320,7 +1338,7 @@ class Tools
         $masked = $this->masked();
         $text = fn (?string $t) => $masked ? $this->redact($t, $o) : $t;
         // مرفقات العميل: أسماؤها للربط الكامل، وروابطها (30 دقيقة) بصلاحية «مرفقات العملاء» فقط؛ والمُقنَّع يرى عددها فقط
-        $uploads = $this->grant->allows('orders.files') ? \App\Models\OrderUpload::where('online_order_id', $o->id)->get()->keyBy('token') : collect();
+        $uploads = $this->grant->allows('orders.files') ? OrderUpload::where('online_order_id', $o->id)->get()->keyBy('token') : collect();
         $files = function (array $rows) use ($masked, $uploads) {
             if ($uploads->isNotEmpty()) {
                 return array_map(fn ($f) => ['name' => $f['name'] ?? '', 'url' => $uploads->get($f['token'] ?? '')?->url()], $rows);
@@ -1410,7 +1428,7 @@ class Tools
         if (! $o->paid_online || $o->dueOnDelivery() > 0) {
             throw new RuntimeException(__('الطلب غير مدفوع بالكامل في المتجر، فيُكمله التاجر من لوحة التحكم بعد التحصيل.'));
         }
-        $register = \App\Models\CashRegister::where('branch_id', $o->branch_id)->where('is_active', true)->whereHas('openSession')->orderBy('id')->first()
+        $register = CashRegister::where('branch_id', $o->branch_id)->where('is_active', true)->whereHas('openSession')->orderBy('id')->first()
             ?? throw new RuntimeException(__('لا يوجد صندوق مفتوح في فرع الطلب لإصدار الفاتورة. يفتح التاجر وردية، أو يُكمل الطلب من لوحة التحكم.'));
         try {
             $invoice = app(OnlineOrderService::class)->invoice($o, $register, [], $this->grant->user);
@@ -1479,7 +1497,7 @@ class Tools
         return StoreCompare::settings($store) + [
             'max' => StoreCompare::MAX,
             'categories' => CategoryTree::flat($store->establishment_id)->map(fn ($c) => ['id' => $c->public_id, 'path' => $c->path_label])->values()->all(),
-            'compare_url' => \App\Support\StoreDomain::route('store.compare', $store->slug),
+            'compare_url' => StoreDomain::route('store.compare', $store->slug),
             'settings_url' => route('online-stores.compare', $store),
         ];
     }
@@ -1488,7 +1506,7 @@ class Tools
     {
         $store = $this->store($a);
         if (isset($a['cats'])) {
-            $bad = array_diff(array_map('strval', (array) $a['cats']), \App\Models\Category::where('establishment_id', $store->establishment_id)->whereIn('public_id', array_map('strval', (array) $a['cats']))->pluck('public_id')->all());
+            $bad = array_diff(array_map('strval', (array) $a['cats']), Category::where('establishment_id', $store->establishment_id)->whereIn('public_id', array_map('strval', (array) $a['cats']))->pluck('public_id')->all());
             if ($bad) {
                 throw new RuntimeException(__('أقسام غير موجودة: :ids. خذ المعرّفات من get_store_compare.', ['ids' => implode(', ', $bad)]));
             }
@@ -1508,6 +1526,94 @@ class Tools
         $change = Changes::record($this->grant, 'update_store_compare', $a['summary'] ?? __('تعديل إعداد مقارنة المنتجات'), 'store_compare', $store->id, $before, $after);
 
         return $this->changeResult($change) + ['compare' => $after];
+    }
+
+    private function giftingOn(): void
+    {
+        if (! Gifting::on($this->grant->establishment)) {
+            throw new RuntimeException(__('إضافة «الهدايا والورد» غير مفعّلة. يفعّلها التاجر من الإعدادات ← الإضافات.'));
+        }
+    }
+
+    /** الإعداد بصيغة الأداة: القسم بمعرّفه العام */
+    private function giftingOut(array $s): array
+    {
+        $ids = Category::where('establishment_id', $this->grant->establishment_id)->pluck('public_id', 'id');
+        $s['occasions'] = array_map(function ($o) use ($ids) {
+            $o['category'] = $o['category_id'] ? ($ids[$o['category_id']] ?? null) : null;
+            unset($o['category_id']);
+
+            return $o;
+        }, $s['occasions']);
+
+        return $s;
+    }
+
+    private function getGiftingSettings(): array
+    {
+        $this->giftingOn();
+        $est = $this->grant->establishment;
+
+        return $this->giftingOut(Gifting::settings($est)) + [
+            'card_labels' => collect(Gifting::CARDS)->map(fn ($c) => ['ar' => $c[0], 'en' => $c[1]])->all(),
+            'categories' => CategoryTree::flat($est->id)->map(fn ($c) => ['id' => $c->public_id, 'path' => $c->path_label])->values()->all(),
+            'settings_url' => route('gifting.settings'), 'schedule_url' => route('gifting.index'),
+        ];
+    }
+
+    private function updateGiftingSettings(array $a): array
+    {
+        $this->giftingOn();
+        $est = $this->grant->establishment;
+        $before = (array) Changes::base($this->grant, 'gifting_settings', $est->id, fn () => (array) ($est->settings['gifting'] ?? []));
+        $cur = Gifting::settings((clone $est)->forceFill(['settings' => array_merge($est->settings ?? [], ['gifting' => $before])]));
+        $in = array_intersect_key($a, array_flip(['windows', 'lead_hours', 'days_ahead', 'closed_days', 'capacity', 'required', 'cards', 'anonymous', 'photo']));
+        if (isset($a['occasions'])) {
+            $cats = Category::where('establishment_id', $est->id)->pluck('id', 'public_id');
+            $in['occasions'] = array_map(function ($o) use ($cats) {
+                $o = (array) $o;
+                if (filled($o['category'] ?? null) && ! isset($cats[$o['category']])) {
+                    throw new RuntimeException(__('قسم غير موجود: :id. خذ المعرّفات من get_gifting_settings.', ['id' => $o['category']]));
+                }
+                $o['category_id'] = filled($o['category'] ?? null) ? $cats[$o['category']] : null;
+
+                return $o;
+            }, (array) $a['occasions']);
+        }
+        $merged = array_merge($cur, $in);
+        $windows = Gifting::cleanWindows((array) $merged['windows']);
+        if (! $windows) {
+            throw new RuntimeException(__('أضف نافذة تسليم واحدة على الأقل (البداية قبل النهاية).'));
+        }
+        $merged['cards'] = array_values(array_intersect(array_keys(Gifting::CARDS), (array) $merged['cards'])) ?: throw new RuntimeException(__('اختر قالبًا واحدًا على الأقل لبطاقة الإهداء.'));
+        $merged['lead_hours'] = max(0, min(72, (int) $merged['lead_hours']));
+        $merged['days_ahead'] = max(1, min(90, (int) $merged['days_ahead']));
+        $merged['capacity'] = $merged['capacity'] ? max(1, min(500, (int) $merged['capacity'])) : null;
+        $merged['closed_days'] = array_values(array_filter(array_map('intval', (array) $merged['closed_days']), fn ($d) => $d >= 0 && $d <= 6));
+        $after = GiftingController::store($merged, $windows);
+        if (! empty($a['dry_run'])) {
+            return ['dry_run' => true, 'gifting' => $this->giftingOut($after)];
+        }
+        $change = Changes::record($this->grant, 'update_gifting_settings', $a['summary'] ?? __('تعديل إعدادات الهدايا والتوصيل'), 'gifting_settings', $est->id, $before, $after);
+
+        return $this->changeResult($change) + ['gifting' => $this->giftingOut($after)];
+    }
+
+    private function listGiftDeliveries(array $a): array
+    {
+        $this->giftingOn();
+        $est = $this->grant->establishment;
+        $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($a['date'] ?? '')) ? $a['date'] : now()->toDateString();
+        $orders = OnlineOrder::where('establishment_id', $est->id)->whereDate('deliver_on', $date)
+            ->whereNotIn('status', [...OnlineOrder::UNPAID, 'cancelled'])->orderBy('deliver_window')->orderBy('id')->get();
+
+        return ['date' => $date, 'count' => $orders->count(), 'orders' => $orders->map(fn ($o) => [
+            'number' => $o->number, 'id' => $o->public_id, 'status' => $o->status, 'window' => $o->deliver_window, 'fulfilment' => $o->fulfilment,
+            'recipient' => $o->gift['name'] ?? $o->customer_name, 'recipient_phone' => $o->gift['phone'] ?? null,
+            'from' => ! empty($o->gift['anonymous']) ? __('مجهول') : ($o->gift['from'] ?? null), 'gift' => (bool) $o->gift,
+            'card' => $o->gift['card'] ?? null, 'occasion' => $o->gift['occasion'] ?? null, 'message' => $o->gift['message'] ?? null,
+            'delivery_photo' => ! empty($o->gift['photo']), 'card_url' => $o->gift ? route('gifting.card', $o) : null,
+        ])->all()];
     }
 
     private function getVehicleTemplate(): array
@@ -1591,7 +1697,7 @@ class Tools
             'inspection' => ($ins = Vehicles::inspection($car)) + ['score' => Vehicles::inspectionScore($ins)],
             'inspection_keys' => ['items' => collect(Vehicles::INSPECTION)->map(fn ($s) => ['label' => $s[0], 'items' => array_map(fn ($i) => $i[0], $s[2])])->all(),
                 'panels' => array_map(fn ($p) => $p[0], Vehicles::PANELS)],
-            'url' => $store ? \App\Support\StoreDomain::route('store.product', [$store->slug, $car->public_id]) : null];
+            'url' => $store ? StoreDomain::route('store.product', [$store->slug, $car->public_id]) : null];
     }
 
     private function saveVehicle(array $a): array
@@ -1711,7 +1817,7 @@ class Tools
         $car->load('variants');
         $labels = $car->variants->mapWithKeys(fn ($v) => [$v->id => $v->label()])->all() + [$car->id => $car->label()];
         $branches = Vehicles::branches($this->grant->establishment)->pluck('name', 'id')->all();
-        $orders = \App\Models\OnlineOrder::whereIn('id', array_filter(array_column($units = Vehicles::units($car), 'order')))->pluck('number', 'id')->all();
+        $orders = OnlineOrder::whereIn('id', array_filter(array_column($units = Vehicles::units($car), 'order')))->pluck('number', 'id')->all();
 
         return [
             'tracked' => (bool) $car->track_serials,

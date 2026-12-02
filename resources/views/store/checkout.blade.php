@@ -170,8 +170,41 @@
                                 <div><label class="label" for="g-phone">{{ __('جوال المستلم') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="g-phone" class="input" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" maxlength="20" autocomplete="off"></div>
                                 <div class="sm:col-span-2"><label class="label" for="g-msg">{{ __('رسالة الإهداء') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><textarea id="g-msg" class="input" rows="2" maxlength="300"></textarea></div>
                                 <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" id="g-hide" class="rounded"> {{ __('إخفاء السعر عن المستلم') }}</label>
+                                @if ($gifting)
+                                    {{-- بطاقة الإهداء (TAS-2934): المناسبة، واسم المرسل أو «مجهول»، والقالب --}}
+                                    @if ($gifting['occasions'])
+                                        <div class="sm:col-span-2"><label class="label" for="g-occ">{{ __('المناسبة') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label>
+                                            <select id="g-occ" class="input"><option value="">{{ __('بلا مناسبة') }}</option>@foreach ($gifting['occasions'] as $o)<option value="{{ $o['key'] }}" data-card="{{ $o['card'] }}">{{ $o['name'] }}</option>@endforeach</select></div>
+                                    @endif
+                                    <div><label class="label" for="g-from">{{ __('من (اسم المرسل على البطاقة)') }}</label><input id="g-from" class="input" maxlength="80" autocomplete="off" value="{{ $customer?->name }}"></div>
+                                    @if ($gifting['anonymous'])
+                                        <label class="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" id="g-anon" class="rounded"> {{ __('أرسلها باسم «مجهول»') }}</label>
+                                    @endif
+                                    <fieldset class="min-w-0 sm:col-span-2"><legend class="label">{{ __('شكل بطاقة الإهداء') }}</legend>
+                                        <div class="gift-cards flex gap-2 overflow-x-auto pb-1" role="radiogroup">
+                                            @foreach ($gifting['cards'] as $k => $label)
+                                                <label class="gift-card-pick relative shrink-0 cursor-pointer text-center"><input type="radio" name="g-card" value="{{ $k }}" class="peer sr-only" @checked($loop->first)>
+                                                    <span class="block h-16 w-24 rounded-lg border-2 border-slate-200 p-1 peer-checked:border-slate-900 peer-focus-visible:ring-2 dark:border-slate-700 dark:peer-checked:border-white">@include('gifting._card-art', ['card' => $k, 'mini' => true])</span>
+                                                    <span class="mt-1 block text-xs">{{ $label }}</span></label>
+                                            @endforeach
+                                        </div>
+                                    </fieldset>
+                                @endif
                             </div>
                         </div>
+                        @if ($gifting && $gifting['calendar'])
+                            {{-- موعد التسليم (TAS-2934): الأيام المتاحة ونوافذها، والممتلئ أو الفائت يظهر معطلًا --}}
+                            <div id="slotBox" class="co-slot mt-5 min-w-0" data-slot>
+                                <div class="label">{{ __('موعد التسليم') }} @unless ($gifting['required'])<span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span>@endunless</div>
+                                <div class="flex gap-2 overflow-x-auto pb-1" id="slotDays" role="radiogroup" aria-label="{{ __('يوم التسليم') }}"></div>
+                                <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" id="slotWins" role="radiogroup" aria-label="{{ __('وقت التسليم') }}"></div>
+                            </div>
+                        @elseif ($gifting)
+                            <p class="mt-5 hidden rounded-xl border border-slate-200 p-3 text-sm text-slate-500 dark:border-slate-700" data-slot-none>{{ __('لا مواعيد تسليم متاحة الآن.') }}</p>
+                        @endif
+                        @if ($gifting)
+                            <button type="button" id="giftOn" class="mt-4 hidden w-full rounded-xl border border-dashed border-slate-300 py-2.5 text-sm font-semibold hover:border-slate-500 dark:border-slate-600" data-gift-on>🎁 {{ __('هذا الطلب هدية؟ أضف المستلم وبطاقة الإهداء') }}</button>
+                        @endif
                         @if ($guided){!! $nextBtn(__('تأكيد طريقة الاستلام')) !!}@endif
                     </div>
                 </section>
@@ -268,12 +301,46 @@ const CO = (() => {
     // السلة كلها منتجات رقمية (TAS-2775): لا استلام ولا توصيل، والتسليم بعد الدفع في صفحة الطلب وبالبريد
     const DIGITAL = (() => { const rows = Cart.lines(); return rows.length > 0 && rows.every(r => products.find(p => p.id === r.id)?.digital); })();
     // الهدية من صفحة المنتج، والشراء المباشر بـ Apple Pay يختار البطاقة وApple Pay هنا
-    const GIFT = Cart.gift(), APPLE = sessionStorage.getItem('store.applepay.' + @json($store->slug)) === '1';
+    const APPLE = sessionStorage.getItem('store.applepay.' + @json($store->slug)) === '1';
+    let GIFT = Cart.gift();
+    const GIFTING = @json($gifting);
+    const giftOn = () => !!GIFT && !$('giftBox').classList.contains('hidden');
     if (GIFT && $('giftBox')) {
         $('giftBox').classList.remove('hidden'); $('g-name').value = GIFT.name || ''; $('g-phone').value = GIFT.phone || ''; $('g-msg').value = GIFT.message || ''; $('g-hide').checked = !!GIFT.hide_price;
         $('g-name').required = true;
-        $('giftOff').onclick = () => { Cart.gift(null); $('giftBox').classList.add('hidden'); $('g-name').required = false; steps(); };
     }
+    $('giftOff') && ($('giftOff').onclick = () => { Cart.gift(null); GIFT = null; $('giftBox').classList.add('hidden'); $('g-name').required = false; $('giftOn')?.classList.remove('hidden'); steps(); });
+    // محل الهدايا (TAS-2934): الهدية تُطلب من صفحة الدفع أيضًا، والمناسبة تختار قالب بطاقتها
+    if (GIFTING && $('giftOn')) {
+        $('giftOn').classList.toggle('hidden', !!GIFT);
+        $('giftOn').onclick = () => { GIFT = {}; $('giftBox').classList.remove('hidden'); $('g-name').required = true; $('giftOn').classList.add('hidden'); $('g-name').focus(); steps(); };
+        $('g-occ')?.addEventListener('change', e => { const c = e.target.selectedOptions[0]?.dataset.card; const r = c && document.querySelector(`[name=g-card][value="${c}"]`); if (r) r.checked = true; });
+        if (GIFT?.occasion && $('g-occ')) { $('g-occ').value = GIFT.occasion; $('g-occ').dispatchEvent(new Event('change')); }
+        const occ = sessionStorage.getItem('store.occ.' + @json($store->slug));
+        if (occ && $('g-occ') && !$('g-occ').value) { $('g-occ').value = occ; $('g-occ').dispatchEvent(new Event('change')); }
+        $('g-anon')?.addEventListener('change', e => { $('g-from').disabled = e.target.checked; });
+    }
+    // يوم التسليم ونافذته: الأيام بأسمائها (اليوم، غدًا، ثم اسم اليوم والتاريخ)
+    let slot = {date: null, window: null};
+    if (GIFTING && $('slotBox')) {
+        const loc = document.documentElement.lang === 'en' ? 'en-GB' : 'ar-SA-u-nu-latn-ca-gregory';
+        const dayName = d => { const t = new Date(GIFTING.today + 'T00:00:00'), x = new Date(d + 'T00:00:00'), diff = Math.round((x - t) / 864e5);
+            return diff === 0 ? __('اليوم') : diff === 1 ? __('غدًا') : new Intl.DateTimeFormat(loc, {weekday: 'long'}).format(x); };
+        const dayDate = d => new Intl.DateTimeFormat(loc, {day: 'numeric', month: 'short'}).format(new Date(d + 'T00:00:00'));
+        const chip = 'shrink-0 rounded-xl border px-3 py-2 text-center text-sm transition';
+        const drawWins = () => {
+            const day = GIFTING.calendar.find(d => d.date === slot.date);
+            $('slotWins').innerHTML = (day?.windows || []).map(w => `<button type="button" role="radio" aria-checked="${slot.window === w.key}" data-win="${w.key}" ${w.ok ? '' : 'disabled'} class="${chip} ${slot.window === w.key ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-200 dark:border-slate-700'} ${w.ok ? 'hover:border-slate-500' : 'cursor-not-allowed opacity-40 line-through'}"><bdi>${esc(w.label)}</bdi>${w.ok && w.left !== null && w.left <= 3 ? `<span class="block text-[11px] opacity-70">${__('متبقٍ :n').replace(':n', w.left)}</span>` : (!w.ok && w.left === 0 ? `<span class="block text-[11px]">${__('مكتمل')}</span>` : '')}</button>`).join('');
+        };
+        const drawDays = () => {
+            $('slotDays').innerHTML = GIFTING.calendar.map(d => `<button type="button" role="radio" aria-checked="${slot.date === d.date}" data-day="${d.date}" class="${chip} min-w-[5.5rem] ${slot.date === d.date ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-200 hover:border-slate-500 dark:border-slate-700'}"><b class="block">${esc(dayName(d.date))}</b><span class="text-xs opacity-75">${esc(dayDate(d.date))}</span></button>`).join('');
+            drawWins();
+        };
+        $('slotDays').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (!b) return; slot = {date: b.dataset.day, window: null}; const first = GIFTING.calendar.find(d => d.date === slot.date)?.windows.find(w => w.ok); if (first) slot.window = first.key; drawDays(); steps(); });
+        $('slotWins').addEventListener('click', e => { const b = e.target.closest('[data-win]'); if (!b || b.disabled) return; slot.window = b.dataset.win; drawWins(); steps(); });
+        drawDays();
+    }
+    const slotLabel = () => { const d = GIFTING?.calendar.find(x => x.date === slot.date), w = d?.windows.find(x => x.key === slot.window); return w ? `${document.querySelector(`[data-day="${slot.date}"] b`)?.textContent || slot.date} · ${w.label}` : ''; };
     if (APPLE) { const card = document.querySelector('[name=payment][value=card]'); if (card) card.checked = true; }
     const fulfilment = () => DIGITAL ? 'digital' : (document.querySelector('[name=fulfilment]:checked')?.value || 'pickup');
     if (DIGITAL) {
@@ -459,7 +526,8 @@ const CO = (() => {
                 if (quote?.courier_required) return __('اختر شركة الشحن.');
                 if (quote?.zone_required || ($('c-zone')?.required && !$('c-zone').value)) return __('اختر منطقة التوصيل.');
             } else if (pk && !pk.ok && !document.querySelector('#pickupRow [name=split]')?.checked) return __('فرع الاستلام لا يغطي طلبك كله: اختر فرعًا آخر، أو وافق على تجهيز طلبك من أكثر من فرع.');
-            if (GIFT && !$('giftBox').classList.contains('hidden') && !$('g-name').value.trim()) return __('اكتب اسم مستلم الهدية.');
+            if (giftOn() && !$('g-name').value.trim()) return __('اكتب اسم مستلم الهدية.');
+            if ($('slotBox') && (!slot.date || !slot.window) && (slot.date || (GIFTING.required && giftOn()))) return __('اختر يوم التسليم ووقته.');
             return '';
         }
         return document.querySelector('[name=payment]:checked') ? '' : __('اختر طريقة الدفع.');
@@ -467,6 +535,7 @@ const CO = (() => {
     function summaryOf(k) {
         if (k === 'customer') return LOGGED ? @json($customer ? $customer->name.' · '.$customer->phone : '') : [$('c-name').value.trim(), $('c-phone').value.trim()].filter(Boolean).join(' · ');
         if (DIGITAL) return __('التسليم الرقمي');
+        if (slotLabel()) return (fulfilment() === 'pickup' ? __('استلام من الفرع') : __('توصيل')) + ' · ' + slotLabel();
         if (fulfilment() === 'pickup') return __('استلام من الفرع') + (pk?.branch?.name ? ' · ' + pk.branch.name : '');
         const a = addrs.find(x => x.id === pick), ch = document.querySelector('[name=carrier_id]:checked')?.closest('label')?.querySelector('[data-carrier-name]')?.textContent;
         return [__('توصيل'), a ? (a.short_address || a.label) : '', ch || ''].filter(Boolean).join(' · ');
@@ -561,7 +630,9 @@ const CO = (() => {
             body.split = !pk.ok && !!document.querySelector('#pickupRow [name=split]')?.checked;
         }
         body.items = Cart.items();
-        if (GIFT && !$('giftBox').classList.contains('hidden')) body.gift = {name: $('g-name').value.trim(), phone: $('g-phone').value.trim() || null, message: $('g-msg').value.trim() || null, hide_price: $('g-hide').checked};
+        if (giftOn()) body.gift = {name: $('g-name').value.trim(), phone: $('g-phone').value.trim() || null, message: $('g-msg').value.trim() || null, hide_price: $('g-hide').checked,
+            ...(GIFTING ? {from: $('g-from')?.value.trim() || null, anonymous: !!$('g-anon')?.checked, card: document.querySelector('[name=g-card]:checked')?.value || null, occasion: $('g-occ')?.value || null} : {})};
+        if (slot.date && slot.window && !DIGITAL) { body.deliver_on = slot.date; body.deliver_window = slot.window; }
         if (APPLE && body.payment === 'card') body.brand = 'applepay';
         if (quote?.code?.ok) body.promo_code = promo;
         btn.disabled = true; btn.textContent = __('جارٍ الإرسال…'); $('err').classList.add('hidden');

@@ -54,6 +54,7 @@
     $canSettings = $u->can('settings-area');
     // شاشات المطعم تظهر للمنشأة التي لها نشاط «مطاعم» فعّال (والإضافة مفعّلة)
     $cars = \App\Support\Vehicles::on($u->establishment); // قسم السيارات لمعرض السيارات (TAS-2931)
+    $gifts = \App\Support\Gifting::on($u->establishment); // محل الهدايا والورد (TAS-2934)
     $food = \App\Models\Activity::query()->where(['establishment_id' => $u->establishment_id, 'mode' => 'restaurant', 'is_active' => true])->exists();
     // [route, label, icon, visible]
     $groups = $inSettings ? [
@@ -123,6 +124,11 @@
             ['vehicles.index', 'سيارات المعرض', 'M5 17h14M5 17a2 2 0 104 0M15 17a2 2 0 104 0M3 17v-5l2-5h14l2 5v5M3 12h18', $cars && $u->can('stock')],
             ['vehicles.leads', 'طلبات السيارات', 'M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1zM9 16l2 2 4-4', $cars && $u->can('stock')],
             ['vehicles.settings', 'المواصفات والتمويل', 'M4 6h16M4 12h10M4 18h7M17 15l2 2 4-4', $cars && $u->can('settings')],
+        ],
+        'الهدايا والورد' => [
+            ['gifting.index', 'جدول التوصيل', 'M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1zM12 14v3l2 1', $gifts && $u->can('sell')],
+            ['restaurant.modifiers.index', 'تصميم الباقات والإضافات', 'M12 3c2 3 5 4 5 8a5 5 0 01-10 0c0-4 3-5 5-8zM12 16v5M9 21h6', $gifts && $u->can('settings')],
+            ['gifting.settings', 'إعدادات الهدايا والمناسبات', 'M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8S10.5 3 8 4s0 4 4 4zm0 0s1.5-5 4-4 0 4-4 4z', $gifts && $u->can('settings')],
         ],
         'إيجار المعدات' => [
             ['rentals.index', 'عقود الإيجار', 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6', $u->can('sell')],

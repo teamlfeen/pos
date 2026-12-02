@@ -10,11 +10,18 @@ use App\Models\Category;
 use App\Models\DiningTable;
 use App\Models\Establishment;
 use App\Models\FinancialAccount;
+use App\Models\ModifierGroup;
 use App\Models\Plan;
 use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\TaxRate;
 use App\Models\User;
+use App\Services\UserInvitation;
+use App\Support\ActivityCatalog;
+use App\Support\Addons;
+use App\Support\Gifting;
+use App\Support\Tailoring;
+use App\Support\Vehicles;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -61,10 +68,11 @@ class StoreProvisioner
                 'business_mode' => $mode,
                 'business_kind' => $kind,
                 // المنشأة الجديدة تبدأ بالأساس وتضيف ما تحتاجه من قسم الإضافات
-                'addons' => $food ? \App\Support\Addons::STARTER_RESTAURANT
-                    : (\App\Support\ActivityCatalog::sectorOf($kind) === 'rental' ? array_values(array_unique([...\App\Support\Addons::STARTER, ...\App\Support\Addons::STARTER_RENTAL]))
-                        : (in_array($kind, \App\Support\Tailoring::KINDS, true) ? array_values(array_unique([...\App\Support\Addons::STARTER, ...\App\Support\Addons::STARTER_TAILORING]))
-                            : (in_array($kind, \App\Support\Vehicles::KINDS, true) ? \App\Support\Addons::STARTER_VEHICLES : \App\Support\Addons::STARTER))),
+                'addons' => $food ? Addons::STARTER_RESTAURANT
+                    : (ActivityCatalog::sectorOf($kind) === 'rental' ? array_values(array_unique([...Addons::STARTER, ...Addons::STARTER_RENTAL]))
+                        : (in_array($kind, Tailoring::KINDS, true) ? array_values(array_unique([...Addons::STARTER, ...Addons::STARTER_TAILORING]))
+                            : (in_array($kind, Vehicles::KINDS, true) ? Addons::STARTER_VEHICLES
+                                : (in_array($kind, Gifting::KINDS, true) ? Addons::STARTER_GIFTS : Addons::STARTER)))),
             ]);
 
             TaxRate::seedDefaults($est->id);
@@ -80,7 +88,7 @@ class StoreProvisioner
             // بلا كلمة مرور (إنشاء المشرف من /admin): المالك يعيّنها من رابط الدعوة
             $owner = filled($data['password'] ?? null)
                 ? User::create($ownerData + ['password' => $data['password']])
-                : \App\Services\UserInvitation::create($ownerData);
+                : UserInvitation::create($ownerData);
 
             $activity = Activity::create(['establishment_id' => $est->id, 'mode' => $mode, 'kind' => $kind, 'name' => Activity::kindLabel($kind)]);
             $branch = Branch::create([
@@ -96,8 +104,12 @@ class StoreProvisioner
                 self::restaurant($est, $branch);
             }
             // محل الخياطة: مشغل تُفتح عليه أوامر التفصيل
-            if (in_array($kind, \App\Support\Tailoring::KINDS, true)) {
+            if (in_array($kind, Tailoring::KINDS, true)) {
                 $branch->locations()->create(['type' => 'service_center', 'service_kind' => 'tailoring', 'code' => 'TL1', 'name' => 'المشغل', 'is_sellable' => false]);
+            }
+            // محل الهدايا والورد (TAS-2934): مجموعتا التغليف والإضافات جاهزتان لربطهما بالباقات
+            if (in_array($kind, Gifting::KINDS, true)) {
+                self::gifting($est);
             }
             // تصنيفات البداية حسب النشاط (قالبه)، يعدّلها المالك لاحقًا
             foreach (Activity::starterCategories($kind) ?: ($food ? self::MENU_CATEGORIES : []) as $i => $name) {
@@ -131,6 +143,17 @@ class StoreProvisioner
     {
         foreach (range(1, 10) as $n) {
             DiningTable::create(['establishment_id' => $est->id, 'branch_id' => $branch->id, 'name' => 'طاولة '.$n, 'area' => 'الصالة', 'seats' => 4, 'sort' => $n]);
+        }
+    }
+
+    /** مجموعات الإضافات الجاهزة لمحل الهدايا والورد */
+    private static function gifting(Establishment $est): void
+    {
+        foreach (Gifting::STARTER_MODIFIERS as $i => [$name, $nameEn, $min, $max, $options]) {
+            $group = ModifierGroup::create(['establishment_id' => $est->id, 'name' => $name, 'name_en' => $nameEn, 'min_select' => $min, 'max_select' => $max, 'sort' => $i + 1]);
+            foreach ($options as $j => [$opt, $optEn, $price, $default]) {
+                $group->options()->create(['name' => $opt, 'name_en' => $optEn, 'price' => $price, 'is_default' => $default, 'sort' => $j + 1]);
+            }
         }
     }
 

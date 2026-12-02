@@ -66,6 +66,34 @@
                         <div>{{ __('المستلم:') }} <b>{{ $order->gift['name'] }}</b>@if (! empty($order->gift['phone'])) · <a href="tel:{{ $order->gift['phone'] }}" dir="ltr" class="underline">{{ $order->gift['phone'] }}</a>@endif</div>
                         @if (! empty($order->gift['message']))<div class="mt-1 whitespace-pre-line rounded-lg bg-slate-50 px-2 py-1.5 dark:bg-slate-800/60">«{{ $order->gift['message'] }}»</div>@endif
                         @if (! empty($order->gift['hide_price']))<div class="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400">{{ __('أخفِ السعر: لا تُرفق الفاتورة مع الهدية.') }}</div>@endif
+                        @if (\App\Support\Gifting::on($order->store?->establishment))
+                            {{-- محل الهدايا (TAS-2934): المرسل، والبطاقة للطباعة، وصورة التسليم التي يراها المرسل --}}
+                            <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+                                <span>{{ __('المرسل على البطاقة:') }} <b>{{ ! empty($order->gift['anonymous']) ? __('مجهول') : ($order->gift['from'] ?? $order->customer_name) }}</b></span>
+                                @if (! empty($order->gift['card']))<span>{{ __('القالب:') }} <b>{{ \App\Support\Gifting::cardLabel($order->gift['card']) }}</b></span>@endif
+                                @if (! empty($order->gift['occasion']) && ($occ = \App\Support\Gifting::occasion($order->store->establishment, $order->gift['occasion'])))<span>{{ __('المناسبة:') }} <b>{{ \App\Support\Gifting::occasionName($occ) }}</b></span>@endif
+                            </div>
+                            <div class="mt-3 flex flex-wrap items-center gap-2">
+                                <a href="{{ route('gifting.card', $order) }}" target="_blank" class="btn btn-ghost btn-sm" data-gift-card-print>🖨 {{ __('طباعة بطاقة الإهداء') }}</a>
+                                @if (empty($order->gift['photo']))
+                                    <form method="POST" action="{{ route('gifting.photo', $order) }}" enctype="multipart/form-data" class="inline">@csrf
+                                        <label class="btn btn-ghost btn-sm cursor-pointer">📷 {{ __('صورة التسليم') }}<input type="file" name="photo" accept="image/*" capture="environment" class="sr-only" onchange="this.form.submit()"></label>
+                                    </form>
+                                @endif
+                            </div>
+                            @if (! empty($order->gift['photo']))
+                                <div class="mt-3 flex items-start gap-3" data-gift-photo>
+                                    <a href="{{ route('gifting.photo.file', $order) }}" target="_blank"><img src="{{ route('gifting.photo.file', $order) }}" alt="{{ __('صورة التسليم') }}" class="h-24 w-24 rounded-lg object-cover"></a>
+                                    <div class="text-xs text-slate-500">{{ __('صورة التسليم يراها المرسل في صفحة طلبه.') }}
+                                        <form method="POST" action="{{ route('gifting.photo.destroy', $order) }}" class="mt-1">@csrf @method('DELETE')<button class="text-red-600 underline">{{ __('حذف الصورة') }}</button></form></div>
+                                </div>
+                            @endif
+                        @endif
+                    </div>
+                @endif
+                @if ($order->deliver_on)
+                    <div class="mt-3 flex items-center gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" data-order-slot>
+                        🗓 {{ __('موعد التسليم:') }} <b>{{ \App\Support\Gifting::dayLabel($order->deliver_on) }}</b> · <bdi>{{ \App\Support\Gifting::windowLabel($order->deliver_window) }}</bdi>
                     </div>
                 @endif
                 @if ($order->customer_notes)

@@ -317,6 +317,8 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         // مقارنة المنتجات و«شوهدت مؤخرًا» (TAS-2936)
         Route::get('/compare', [StorefrontController::class, 'compare'])->name('compare');
         Route::get('/recent', [StorefrontController::class, 'recent'])->name('recent');
+        // مناسبات محل الهدايا (TAS-2934)
+        Route::get('/occasion/{occasion}', [StorefrontController::class, 'occasion'])->where('occasion', '[a-z0-9_]{1,30}')->name('occasion');
         Route::get('/digital', [StorefrontController::class, 'digital'])->name('digital');
         Route::get('/branches', [StorefrontController::class, 'branches'])->name('branches');
         Route::post('/favorites', [StorefrontController::class, 'favorite'])->middleware('throttle:60,1,store-fav')->name('favorite');
@@ -360,6 +362,8 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
     Route::post('/s/{slug}/quote', [StorefrontController::class, 'quote'])->where('slug', '[a-z0-9-]{3,40}')->name('store.quote');
     Route::post('/s/{slug}/order', [StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');
     Route::get('/o/{token}', [StorefrontController::class, 'track'])->where('token', '[A-Za-z0-9]{40}')->name('store.track');
+    Route::get('/mo/{file}', [\App\Http\Controllers\ModifierGroupController::class, 'image'])->where('file', '[0-9]+/[a-z0-9]{16}\.webp')->name('modifier-image');
+    Route::get('/o/{token}/gift-photo', [StorefrontController::class, 'giftPhoto'])->where('token', '[A-Za-z0-9]{40}')->name('store.gift-photo');
     Route::get('/o/file/{token}', [StorefrontController::class, 'deliverable'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('store.deliverable');
     Route::post('/o/{token}/cancel', [StorefrontController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel');
     // تقييم المشتريات بعد اكتمال الطلب (TAS-2843)
@@ -665,6 +669,20 @@ Route::middleware('auth')->group(function () {
         Route::post('/customers/{party}', 'store')->wherePublicId('party')->name('measurements.store');
         Route::put('/measurements/{measurement}', 'update')->wherePublicId('measurement')->name('measurements.update');
         Route::delete('/measurements/{measurement}', 'destroy')->wherePublicId('measurement')->name('measurements.destroy');
+    });
+    // الهدايا والورد (إضافة gifting، TAS-2934): جدول التوصيل، والإعدادات، وبطاقة الإهداء، وصورة التسليم
+    Route::controller(\App\Http\Controllers\GiftingController::class)->prefix('gifting')->name('gifting.')->group(function () {
+        Route::middleware('can:settings')->group(function () {
+            Route::get('/settings', 'settings')->name('settings');
+            Route::put('/settings', 'save')->name('settings.save');
+        });
+        Route::middleware('can:sell')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/orders/{order}/card', 'card')->wherePublicId('order')->name('card');
+            Route::post('/orders/{order}/photo', 'photo')->wherePublicId('order')->name('photo');
+            Route::delete('/orders/{order}/photo', 'removePhoto')->wherePublicId('order')->name('photo.destroy');
+            Route::get('/orders/{order}/photo', 'photoFile')->wherePublicId('order')->name('photo.file');
+        });
     });
     // معرض السيارات (إضافة vehicles، TAS-2931): الإعدادات قبل صفحة السيارة
     Route::controller(\App\Http\Controllers\VehicleController::class)->prefix('vehicles')->name('vehicles.')->group(function () {

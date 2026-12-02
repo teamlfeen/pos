@@ -131,6 +131,24 @@ class ProductImage
         return $path;
     }
 
+    /** صورة تسليم الهدية (TAS-2934): تظهر للمرسل في صفحة طلبه، حتى 1400 بكسل */
+    public static function giftPhoto(int $establishmentId, UploadedFile $file): string
+    {
+        $path = 'gift-photos/'.$establishmentId.'/'.Str::lower(Str::random(20)).'.webp';
+        Storage::disk('local')->put($path, self::encode($file, 1400));
+
+        return $path;
+    }
+
+    /** صورة خيار من خيارات الإضافات (لون الباقة، التغليف…): مربعة صغيرة، 480 بكسل */
+    public static function modifierOptionImage(int $establishmentId, UploadedFile $file): string
+    {
+        $path = 'modifier-options/'.$establishmentId.'/'.Str::lower(Str::random(16)).'.webp';
+        Storage::disk('local')->put($path, self::encode($file, 480, self::isTransparent($file)));
+
+        return $path;
+    }
+
     /** صورة العميل مع تقييمه (TAS-2843): حتى 1200 بكسل */
     public static function reviewPhoto(int $establishmentId, UploadedFile $file): string
     {

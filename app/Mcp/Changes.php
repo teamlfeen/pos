@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\StoreBanner;
 use App\Models\StorePage;
 use App\Models\User;
+use App\Services\StorePayments;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use RuntimeException;
@@ -29,7 +30,7 @@ class Changes
 
     public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات',
         'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع', 'order_form' => 'نموذج طلب منتج', 'order' => 'طلب', 'access' => 'صلاحيات الربط',
-        'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل', 'vehicle_lead' => 'طلب سيارة', 'store_compare' => 'مقارنة المنتجات'];
+        'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل', 'vehicle_lead' => 'طلب سيارة', 'store_compare' => 'مقارنة المنتجات', 'gifting_settings' => 'إعدادات الهدايا والتوصيل'];
 
     /** أنواع تُسجَّل للاطلاع فقط ولا يُتراجع عنها: الرموز السرية، وتنفيذ الطلبات (TAS-2928)، وتغيير التاجر للصلاحيات */
     public const LOG_ONLY = ['digital_codes', 'order', 'access', 'vehicle_lead'];
@@ -137,12 +138,13 @@ class Changes
             'store_design' => OnlineStore::find($change->target_id)?->design,
             'theme' => Establishment::find($change->target_id)?->settings['theme'] ?? null,
             'logo' => ['logo' => Establishment::find($change->target_id)?->settings['invoice']['logo'] ?? null],
-            'payments' => ($store = OnlineStore::find($change->target_id)) ? collect($after)->map(fn ($v, $m) => (bool) (\App\Services\StorePayments::setting($store, $m)['on'] ?? true))->all() : null,
+            'payments' => ($store = OnlineStore::find($change->target_id)) ? collect($after)->map(fn ($v, $m) => (bool) (StorePayments::setting($store, $m)['on'] ?? true))->all() : null,
             'categories_order' => Category::whereIn('id', array_keys($after))->pluck('sort', 'id')->map(fn ($s) => (int) $s)->all(),
             'order_form' => ($p = Product::withTemplates()->find($change->target_id)) ? ['order_form' => $p->order_form] : null,
             'vehicle' => ($p = Product::withTemplates()->with('variants')->find($change->target_id)) ? ['head' => $p->vehicle, 'variants' => $p->variants->mapWithKeys(fn ($v) => [$v->id => $v->vehicle])->all()] : null,
             'vehicle_settings' => (array) (Establishment::find($change->target_id)?->settings['vehicles'] ?? []),
             'store_compare' => OnlineStore::find($change->target_id)?->compare_settings,
+            'gifting_settings' => (array) (Establishment::find($change->target_id)?->settings['gifting'] ?? []),
             default => ($m = self::MODELS[$change->target_type]::find($change->target_id))
                 ? array_intersect_key(self::attributes($m), $after ?: array_flip(array_keys((array) $change->before))) : null,
         };
@@ -203,6 +205,17 @@ class Changes
                     $settings['vehicles'] = $state;
                 } else {
                     unset($settings['vehicles']);
+                }
+                $est->forceFill(['settings' => $settings])->save();
+
+                return;
+            case 'gifting_settings':
+                $est = Establishment::whereKey($change->target_id)->firstOrFail();
+                $settings = $est->settings ?? [];
+                if ($state) {
+                    $settings['gifting'] = $state;
+                } else {
+                    unset($settings['gifting']);
                 }
                 $est->forceFill(['settings' => $settings])->save();
 

@@ -12,7 +12,9 @@
     $gridCols = \App\Models\OnlineStore::gridClass($listing, $aside); // الأعمدة لكل جهاز والبطاقة الواحدة في الصف (TAS-2935)
     // البحث داخل قسم يبقي اسم القسم عنوانًا (TAS-2821)، والبحث العام عنوانه النتائج
     $catName = $trail->last()['name'] ?? $current['name'] ?? null;
-    $heading = $catName ?? $promo?->name ?? ($q ? __('نتائج البحث عن «:q»', ['q' => $q]) : __('كل المنتجات'));
+    // مناسبة محل الهدايا (TAS-2934): عنوانها فوق منتجات قسمها، وتُحفظ لتُقترح في بطاقة الإهداء
+    $occasion = request()->filled('occ') && \App\Support\Gifting::on($store->establishment) ? collect(\App\Support\Gifting::activeOccasions($store->establishment))->firstWhere('key', request('occ')) : null;
+    $heading = ($occasion ? '🎁 '.\App\Support\Gifting::occasionName($occasion) : null) ?? $catName ?? $promo?->name ?? ($q ? __('نتائج البحث عن «:q»', ['q' => $q]) : __('كل المنتجات'));
     // البنرات بين المنتجات (TAS-2838): موضعها بعد الصف N بأعمدة سطح المكتب، ويضبطها السكربت حسب أعمدة الشاشة الفعلية
     $gridPromos = $promos['category_grid']->groupBy(fn ($b) => max(1, $b->after_row) * $listing['cols']);
     $boxed = $listing['toolbar'] === 'boxed';
@@ -45,6 +47,7 @@
         <a href="{{ $back }}" class="icon-btn -ms-2 shrink-0" aria-label="{{ __('رجوع') }}" data-back><svg class="h-6 w-6 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
         <div class="min-w-0 flex-1">
             <h1 class="truncate text-xl font-bold sm:text-2xl">{{ $heading }}</h1>
+            @if ($occasion)<script>sessionStorage.setItem('store.occ.' + @json($store->slug), @json($occasion['key']));</script>@endif
             <p class="text-sm text-slate-500 tabular-nums" data-total>{{ app()->isLocale('en') ? $page->total().' '.($page->total() === 1 ? 'item' : 'items') : $page->total().' منتج' }}@if ($q && $catName) · {{ __('نتائج «:q»', ['q' => $q]) }}@endif</p>
         </div>
     </header>

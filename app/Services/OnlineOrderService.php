@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\DigitalDelivery;
+use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\Location;
@@ -25,9 +26,10 @@ use App\Shipping\Carriers;
 use App\Shipping\PlatformTorod;
 use App\Shipping\ShippingException;
 use App\Support\Alerts;
-use App\Support\Vehicles;
 use App\Support\Countries;
 use App\Support\DocumentNumber;
+use App\Support\Gifting;
+use App\Support\Vehicles;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -77,6 +79,11 @@ class OnlineOrderService
             }
         }
         $phone = self::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => Countries::invalidMessage()]);
+        // محل الهدايا والورد (TAS-2934): موعد التسليم من نوافذ التاجر، وإجباري لطلب الهدية حسب الإعداد
+        $gift = self::gift($data['gift'] ?? null, $est);
+        [$deliverOn, $deliverWindow] = $fulfilment !== 'digital' && Gifting::on($est)
+            ? Gifting::slot($est, $store->id, $data['deliver_on'] ?? null, $data['deliver_window'] ?? null, $gift !== null)
+            : [null, null];
         // الدفع الإلكتروني (TAS-2771): الطلب ينتظر الدفع ولا يصل التاجر حتى يتأكد. وLFEEN Pay (TAS-2824): يدفعه شخص آخر من رابط يرسله العميل
         $pay = in_array($data['payment'] ?? null, [...array_keys(StorePayments::METHODS), 'lfeen_pay'], true) ? $data['payment'] : null;
         if ($pay && ! ($pay === 'lfeen_pay' ? app(LfeenPay::class)->forCustomers($store) : in_array($pay, app(StorePayments::class)->methods($store), true))) {
@@ -159,7 +166,7 @@ class OnlineOrderService
         }
         $feeTotal = $fee > 0 ? $this->deliveryLine($est, (int) $store->branch_id, $fee)['line_total'] : 0.0;
 
-        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay, $pre, $stockLines, $carDeposit) {
+        return DB::transaction(function () use ($store, $est, $party, $phone, $data, $fulfilment, $zone, $carrier, $courier, $weight, $pin, $items, $lines, $subtotal, $fee, $feeTotal, $code, $pickupBranch, $split, $pay, $pre, $stockLines, $carDeposit, $gift, $deliverOn, $deliverWindow) {
             // الحجز عند الطلب: طلب واحد في كل مرة للمتجر نفسه، ويُعاد فحص المتوفر داخل القفل حتى لا تُباع الكمية نفسها مرتين
             $holds = $store->reserveOn() === 'order' && ! $pre['preorder'];
             if ($holds || $pre['preorder']) {
@@ -203,7 +210,9 @@ class OnlineOrderService
                 'city' => $carrier ? trim((string) $data['city']) : null,
                 'weight' => $weight,
                 'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null,
-                'gift' => self::gift($data['gift'] ?? null),
+                'gift' => $gift,
+                'deliver_on' => $deliverOn,
+                'deliver_window' => $deliverWindow,
                 'promo_code' => $code && in_array(true, array_map(fn ($l) => $l['promotion_id'] !== null, $lines), true) ? $code : null,
                 'influencer_id' => Influencers::attribute($est, $code, $data['ref_influencer_id'] ?? null),
                 'subtotal' => $subtotal,
@@ -784,8 +793,11 @@ class OnlineOrderService
         }
     }
 
-    /** «أرسل كهدية» (TAS-2786): اسم المستلم وجواله ورسالة اختيارية، أو null إن لم يُطلب */
-    public static function gift(?array $gift): ?array
+    /**
+     * «أرسل كهدية» (TAS-2786): اسم المستلم وجواله ورسالة اختيارية، أو null إن لم يُطلب.
+     * ومع إضافة الهدايا والورد (TAS-2934): اسم المرسل على البطاقة أو «مجهول»، وقالب البطاقة، والمناسبة.
+     */
+    public static function gift(?array $gift, ?Establishment $est = null): ?array
     {
         $name = trim(strip_tags((string) ($gift['name'] ?? '')));
         if ($name === '') {
@@ -793,7 +805,18 @@ class OnlineOrderService
         }
         $phone = filled($gift['phone'] ?? null) ? (self::phone((string) $gift['phone']) ?? throw ValidationException::withMessages(['gift.phone' => __('يجب أن يكون جوال المستلم سعوديًا (05xxxxxxxx).')])) : null;
 
-        return array_filter(['name' => mb_substr($name, 0, 120), 'phone' => $phone, 'message' => mb_substr(trim(strip_tags((string) ($gift['message'] ?? ''))), 0, 300) ?: null, 'hide_price' => ! empty($gift['hide_price'])], fn ($v) => $v !== null && $v !== false);
+        $card = [];
+        if (Gifting::on($est)) {
+            $set = Gifting::settings($est);
+            $card = [
+                'from' => mb_substr(trim(strip_tags((string) ($gift['from'] ?? ''))), 0, 80) ?: null,
+                'anonymous' => $set['anonymous'] && ! empty($gift['anonymous']),
+                'card' => in_array($gift['card'] ?? null, $set['cards'], true) ? $gift['card'] : $set['cards'][0],
+                'occasion' => ($o = Gifting::occasion($est, (string) ($gift['occasion'] ?? ''))) ? $o['key'] : null,
+            ];
+        }
+
+        return array_filter(['name' => mb_substr($name, 0, 120), 'phone' => $phone, 'message' => mb_substr(trim(strip_tags((string) ($gift['message'] ?? ''))), 0, 300) ?: null, 'hide_price' => ! empty($gift['hide_price'])] + $card, fn ($v) => $v !== null && $v !== false);
     }
 
     public static function allDigital(int $establishmentId, array $items): bool

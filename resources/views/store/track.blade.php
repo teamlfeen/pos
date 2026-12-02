@@ -161,12 +161,27 @@
                 </section>
             @endif
 
+            @if ($order->deliver_on)
+                <section class="card flex items-center gap-3" data-track-slot>
+                    <span class="text-2xl" aria-hidden="true">🗓</span>
+                    <div><div class="text-xs text-slate-500">{{ $order->fulfilment === 'pickup' ? __('موعد الاستلام') : __('موعد التسليم') }}</div>
+                        <b>{{ \App\Support\Gifting::dayLabel($order->deliver_on) }}</b> · <bdi>{{ \App\Support\Gifting::windowLabel($order->deliver_window) }}</bdi></div>
+                </section>
+            @endif
             @if ($order->gift)
                 <section class="card" data-track-gift>
                     <h2 class="mb-2 font-bold">🎁 {{ __('طلبك هدية') }}</h2>
                     <div class="text-sm">{{ __('إلى:') }} <b>{{ $order->gift['name'] }}</b>@if (! empty($order->gift['phone'])) · <bdi dir="ltr">{{ $order->gift['phone'] }}</bdi>@endif</div>
                     @if (! empty($order->gift['message']))<div class="mt-2 whitespace-pre-line rounded-xl bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60">«{{ $order->gift['message'] }}»</div>@endif
                     @if (! empty($order->gift['hide_price']))<div class="mt-2 text-xs text-slate-500">{{ __('لن يظهر السعر للمستلم.') }}</div>@endif
+                    @if (! empty($order->gift['anonymous']))<div class="mt-1 text-xs text-slate-500">{{ __('تصل البطاقة باسم «مجهول».') }}</div>@elseif (! empty($order->gift['from']))<div class="mt-1 text-xs text-slate-500">{{ __('من:') }} {{ $order->gift['from'] }}</div>@endif
+                    @if (! empty($order->gift['photo']) && \App\Support\Gifting::settings($order->store?->establishment)['photo'])
+                        {{-- صورة التسليم (TAS-2934) يرفعها المتجر عند التسليم --}}
+                        <figure class="mt-3" data-track-gift-photo>
+                            <a href="{{ \App\Support\StoreDomain::route('store.gift-photo', $order->public_token) }}" target="_blank"><img src="{{ \App\Support\StoreDomain::route('store.gift-photo', $order->public_token) }}" alt="{{ __('صورة تسليم الهدية') }}" class="max-h-72 w-full rounded-xl object-cover"></a>
+                            <figcaption class="mt-1 text-xs text-slate-500">📷 {{ __('صورة تسليم الهدية') }}</figcaption>
+                        </figure>
+                    @endif
                 </section>
             @endif
 

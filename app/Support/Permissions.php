@@ -89,6 +89,8 @@ class Permissions
             'rental-items' => ['المعدات وأسعارها وإعدادات الإيجار', ['rentals.items', 'rentals.settings'], ['stock', 'settings']],
             'vehicles' => ['السيارات: المواصفات والفئات والصور والمزايا', ['vehicles'], ['stock']],
             'vehicle-settings' => ['مواصفات السيارات والتمويل والعربون', ['vehicles.settings'], ['settings']],
+            'gifting' => ['الهدايا والورد: جدول التوصيل وبطاقات الإهداء وصورة التسليم', ['gifting'], ['sell']],
+            'gifting-settings' => ['إعدادات الهدايا والمناسبات', ['gifting.settings'], ['settings']],
         ]],
         'stock' => ['المخزون', [
             'products' => ['الأصناف', ['products', 'categories', 'pos.products', 'stock-planning'], null, [

@@ -230,7 +230,10 @@
                 </section>
                 @break
         @endswitch
+        {{-- مناسبات محل الهدايا الجارية (TAS-2934) بعد أول قسم --}}
+        @if ($loop->first && ! empty($occasions))@include('store.occasions')@endif
     @endforeach
+    @if ($sections->isEmpty() && ! empty($occasions))@include('store.occasions')@endif
     @if ($recentOn ?? false)<div data-viewed-at=""></div>@endif
     </div>
 @endsection
