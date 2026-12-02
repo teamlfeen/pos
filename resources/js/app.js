@@ -242,13 +242,13 @@ const picker = (() => {
             </div>
             <div data-pk-find>
                 <div class="p-4 pb-2">
-                    <div class="flex gap-2">
+                    <div class="flex flex-col gap-2 sm:flex-row">
                     <div class="relative min-w-0 flex-1">
                         <svg class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
                         <input type="text" class="input !h-full !rounded-xl !py-2.5 !ps-9 !pe-28" data-pk-q autocomplete="off" aria-label="${__('بحث')}">
                         <button type="button" class="btn btn-primary absolute end-1.5 top-1/2 !h-8 -translate-y-1/2 !px-3 !py-0 text-xs" data-pk-add>+ ${__('إضافة')}</button>
                     </div>
-                    <select class="input !w-auto max-w-[45%] shrink-0 !rounded-xl !py-2.5" data-pk-grp aria-label="${__('الفئة')}" hidden></select>
+                    <select class="input shrink-0 !rounded-xl !py-2.5 sm:!w-auto sm:max-w-[45%]" data-pk-grp aria-label="${__('الفئة')}" hidden></select>
                     </div>
                     <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span data-pk-count></span><span class="hidden sm:inline"><span class="kbd">↑</span> <span class="kbd">↓</span> ${__('للتنقل')} · <span class="kbd">Enter</span> ${__('اختيار')}<span data-pk-addhint> · <span class="kbd">Alt</span>+<span class="kbd">N</span> ${__('إضافة')}</span></span></div>
                 </div>
