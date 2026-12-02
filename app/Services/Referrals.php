@@ -40,7 +40,13 @@ class Referrals
         'new_bonus' => 0,    // نقاط ترحيب للعميل الجديد مع أول طلب مكتمل
         'monthly_cap' => 0,  // أقصى نقاط إحالة للمحيل في الشهر (0 = بلا حد)
         'min_order' => 0,    // أقل قيمة منتجات للطلب ليُحتسب
+        'cashout' => false,  // تحويل نقاط الإحالة إلى مال (ReferralCashouts)
+        'cashout_to' => 'both', // credit = رصيد شراء فوري، cash = سحب يعتمده التاجر، both = الاثنان
+        'cashout_value' => 0,   // ريال لكل نقطة عند التحويل (0 = قيمة النقطة في البرنامج)
+        'cashout_min' => 500,   // أقل عدد نقاط للتحويل
     ];
+
+    public const CASHOUT_TO = ['both' => 'رصيد شراء أو سحب نقدي', 'credit' => 'رصيد شراء فقط', 'cash' => 'سحب نقدي فقط'];
 
     private const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // بلا 0/O و1/I
 
@@ -52,9 +58,12 @@ class Referrals
         foreach (['points', 'days', 'new_bonus', 'monthly_cap'] as $k) {
             $s[$k] = max(0, (int) $s[$k]);
         }
-        foreach (['pct', 'min_order'] as $k) {
-            $s[$k] = max(0, (float) $s[$k]);
+        foreach (['pct', 'min_order', 'cashout_value'] as $k) {
+            $s[$k] = max(0.0, (float) $s[$k]);
         }
+        $s['cashout'] = (bool) $s['cashout'];
+        $s['cashout_to'] = isset(self::CASHOUT_TO[$s['cashout_to']]) ? $s['cashout_to'] : 'both';
+        $s['cashout_min'] = max(1, (int) $s['cashout_min']);
 
         return $s;
     }

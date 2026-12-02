@@ -46,7 +46,7 @@ class UserPrefs
     /** مجموعات تنبيهات الجرس: [التسمية، مفاتيح Alerts] */
     public const BELL_GROUPS = [
         'sales' => ['المبيعات والطلبات', ['orders_late', 'orders_due', 'quotes_accepted', 'quotes_expiring', 'requests', 'online_new', 'online_ready']],
-        'customers' => ['العملاء', ['birthdays', 'recall_pending', 'deposits_expired']],
+        'customers' => ['العملاء', ['birthdays', 'recall_pending', 'deposits_expired', 'cashouts_pending']],
         'stock' => ['المخزون والمشتريات', ['batches_expired', 'batches_soon', 'low_stock', 'stock_runout', 'pr_pending', 'po_late']],
         'finance' => ['المالية والزكاة', ['zatca_rejected', 'custody_over_limit', 'custody_stale', 'cheques_in_due', 'cheques_with_collector', 'cheque_book_low', 'cheques_out_due', 'ledger_audit', 'prepaid_ending']],
         'team' => ['الفريق والمنشأة', ['sessions_long', 'leaves', 'org_docs_expired', 'org_docs_soon']],

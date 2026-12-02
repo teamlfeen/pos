@@ -64,6 +64,7 @@ class AppServiceProvider extends ServiceProvider
             'purchase_order_advance' => \App\Models\PurchaseOrderAdvance::class,
             'prepaid_amortization' => \App\Models\PrepaidAmortization::class,
             'gift_card' => \App\Models\GiftCard::class,
+            'point_cashout' => \App\Models\PointCashout::class,
             'gift_card_transaction' => \App\Models\GiftCardTransaction::class,
             'user' => User::class,
             'party' => \App\Models\Party::class,

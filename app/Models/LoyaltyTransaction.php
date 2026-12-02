@@ -19,6 +19,7 @@ class LoyaltyTransaction extends Model
         'referral' => 'طلب من المتجر ببطاقتك',
         'referral_bonus' => 'ترحيب بعميل مُحال',
         'referral_reverse' => 'سحب مكافأة إحالة',
+        'cashout' => 'تحويل النقاط إلى مال',
     ];
 
     protected $guarded = [];

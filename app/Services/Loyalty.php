@@ -316,6 +316,31 @@ class Loyalty
         return $this->record($party, $type, $points, abs($points) * $unit, $user, null, $unit, $this->expiry($s), $note, ['online_order_id' => $order->id]);
     }
 
+    /**
+     * تحويل نقاط إلى مال (رصيد شراء أو سحب نقدي، TAS-2974): تُخصم بقيمتها في الالتزام (الدفعات الأقرب انتهاءً أولًا)
+     * فيعكس القيد المصروف بتلك القيمة، ثم يُقيَّد المبلغ المصروف فعلًا على مصروف الولاء في حركة البطاقة أو الصندوق.
+     */
+    public function cashout(Party $party, int $points, ?User $user, string $note): LoyaltyTransaction
+    {
+        $party = Party::lockForUpdate()->find($party->id);
+        if ($points <= 0 || $party->loyalty_points < $points) {
+            throw ValidationException::withMessages(['points' => __('رصيد العميل :points نقطة فقط.', ['points' => $party->loyalty_points])]);
+        }
+        $left = $points;
+        $value = 0.0;
+        foreach (LoyaltyTransaction::where('party_id', $party->id)->where('remaining', '>', 0)
+            ->orderByRaw('expires_on is null')->orderBy('expires_on')->orderBy('id')->get() as $lot) {
+            if ($left <= 0) {
+                break;
+            }
+            $take = min($left, $lot->remaining);
+            $value += $take * (float) $lot->unit_value;
+            $left -= $take;
+        }
+
+        return $this->record($party, 'cashout', -$points, $value, $user, null, 0, null, $note);
+    }
+
     public static function birthdayGift(int $partyId, int $year): ?LoyaltyTransaction
     {
         return LoyaltyTransaction::where('party_id', $partyId)->where('type', 'birthday')->where('note', 'هدية عيد الميلاد '.$year)->first();

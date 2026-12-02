@@ -412,6 +412,9 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::post('/login/switch', [StoreAccountController::class, 'switchAccount'])->name('login.switch');
         Route::get('/sso', [StoreAccountController::class, 'sso'])->middleware('throttle:30,1,store-sso')->name('sso');
         Route::post('/profile', [StoreAccountController::class, 'profile'])->middleware('throttle:10,1')->name('profile');
+        // تحويل نقاط الإحالة إلى رصيد شراء أو طلب سحب (TAS-2974)
+        Route::post('/cashout', [StoreAccountController::class, 'cashout'])->middleware('throttle:10,1')->name('cashout');
+        Route::post('/cashout/{cashout}/cancel', [StoreAccountController::class, 'cancelCashout'])->where('cashout', '[A-Za-z0-9]{20}')->middleware('throttle:10,1')->name('cashout.cancel');
         // دفتر عناوين العميل (TAS-2772)
         Route::get('/address-lookup', [StoreAccountController::class, 'addressLookup'])->middleware('throttle:30,1,store-addr-lookup')->name('address-lookup');
         Route::post('/addresses', [StoreAccountController::class, 'addressStore'])->middleware('throttle:30,1,store-addr')->name('addresses.store');
@@ -1374,6 +1377,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/loyalty', [LoyaltyController::class, 'index'])->name('loyalty.index');
         Route::put('/loyalty', [LoyaltyController::class, 'update'])->name('loyalty.update');
         Route::put('/loyalty/referral', [LoyaltyController::class, 'referral'])->name('loyalty.referral');
+        Route::match(['post', 'put'], '/loyalty/cashouts/{cashout}/pay', [LoyaltyController::class, 'payCashout'])->name('loyalty.cashouts.pay');
+        Route::match(['post', 'put'], '/loyalty/cashouts/{cashout}/reject', [LoyaltyController::class, 'rejectCashout'])->name('loyalty.cashouts.reject');
         Route::get('/loyalty/card', [LoyaltyCardController::class, 'index'])->name('loyalty.card');
         Route::put('/loyalty/card', [LoyaltyCardController::class, 'update'])->name('loyalty.card.update');
         Route::post('/loyalty/goals', [LoyaltyController::class, 'saveGoal'])->name('loyalty.goals.store');

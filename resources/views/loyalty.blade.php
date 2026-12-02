@@ -117,6 +117,7 @@
                 @if ($referral['new_bonus'] > 0)<div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('ترحيب العميل الجديد') }}</dt><dd class="font-medium tabular-nums">{{ __(':n نقطة', ['n' => $n($referral['new_bonus'])]) }}</dd></div>@endif
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الحد الشهري للمحيل') }}</dt><dd class="font-medium tabular-nums">{{ $referral['monthly_cap'] > 0 ? __(':n نقطة', ['n' => $n($referral['monthly_cap'])]) : __('بلا حد') }}</dd></div>
                 @if ($referral['min_order'] > 0)<div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('أقل قيمة للطلب') }}</dt><dd class="font-medium tabular-nums">{{ number_format($referral['min_order'], 2) }}</dd></div>@endif
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('تحويل النقاط إلى مال') }}</dt><dd class="text-end font-medium">{{ $referral['cashout'] ? __(\App\Services\Referrals::CASHOUT_TO[$referral['cashout_to']]).' · '.__(':v للنقطة', ['v' => number_format(\App\Services\ReferralCashouts::unit(auth()->user()->establishment), 2)]) : __('غير متاح') }}</dd></div>
             </dl>
             <div class="grid grid-cols-3 gap-2 border-t border-slate-200 pt-3 text-center text-sm dark:border-slate-700">
                 <div><div class="text-lg font-bold tabular-nums">{{ $n($refTotals['referred']) }}</div><div class="text-xs text-slate-500">{{ __('عميل مُحال') }}</div></div>
@@ -188,6 +189,41 @@
         </div>
     @endif
 
+    @if ($cashouts->isNotEmpty())
+        <div class="card mt-6 overflow-x-auto" id="cashouts">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div class="font-bold">{{ __('تحويل نقاط الإحالة') }} @if ($cashoutTotals['pending'])<span class="badge badge-warn">{{ __(':n بانتظار الاعتماد', ['n' => $cashoutTotals['pending']]) }}</span>@endif</div>
+                <div class="text-sm text-slate-500">{{ __('رصيد شراء :a · سحب نقدي :b', ['a' => number_format($cashoutTotals['credit'], 2), 'b' => number_format($cashoutTotals['cash'], 2)]) }}</div>
+            </div>
+            <table class="table">
+                <thead><tr><th>{{ __('العميل') }}</th><th>{{ __('النوع') }}</th><th class="text-end">{{ __('النقاط') }}</th><th class="text-end">{{ __('المبلغ') }}</th><th>{{ __('الآيبان') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
+                <tbody>
+                @foreach ($cashouts as $c)
+                    @php $coInfo = [$c->party->name, __(':n نقطة', ['n' => $n($c->points)]), number_format((float) $c->amount, 2), $c->iban ? trim(chunk_split($c->iban, 4, ' ')) : null]; @endphp
+                    <tr data-cashout-row="{{ $c->status }}">
+                        <td><a href="{{ route('parties.show', $c->party) }}" class="font-medium hover:underline">{{ $c->party->name }}</a><div class="text-xs text-slate-500">{{ $c->created_at->tz(config('app.display_timezone'))->format('Y-m-d H:i') }}</div></td>
+                        <td>{{ $c->kindLabel() }}</td>
+                        <td class="text-end tabular-nums">{{ $n($c->points) }}</td>
+                        <td class="text-end font-semibold tabular-nums">{{ number_format((float) $c->amount, 2) }}</td>
+                        <td dir="ltr" class="text-start font-mono text-xs">{{ $c->iban ? trim(chunk_split($c->iban, 4, ' ')) : '—' }}@if ($c->iban && $c->holder)<div class="font-sans text-slate-500" dir="auto">{{ $c->holder }}</div>@endif</td>
+                        <td><span class="badge {{ \App\Models\PointCashout::TONES[$c->status] ?? '' }}">{{ $c->statusLabel() }}</span>@if ($c->reject_reason)<div class="mt-1 text-xs text-slate-500">{{ $c->reject_reason }}</div>@endif</td>
+                        <td class="whitespace-nowrap text-end text-sm">
+                            @if ($c->status === 'pending')
+                                @can('manage-cash')<button type="button" class="btn btn-primary !px-3 !py-1.5" onclick='openForm("dlg-cashout-pay", {}, @json(route('loyalty.cashouts.pay', $c))); coInfo("dlg-cashout-pay", @json($coInfo))'>{{ __('دفع') }}</button>@endcan
+                                <button type="button" class="btn btn-ghost !px-3 !py-1.5 text-rose-600" onclick='openForm("dlg-cashout-reject", {}, @json(route('loyalty.cashouts.reject', $c))); coInfo("dlg-cashout-reject", @json($coInfo))'>{{ __('رفض') }}</button>
+                            @elseif ($c->giftCard)
+                                <a class="hover:underline" href="{{ route('gift-cards.show', $c->giftCard) }}">{{ $c->giftCard->code }}</a>
+                            @elseif ($c->decider)
+                                <span class="text-xs text-slate-500">{{ $c->decider->name }}</span>
+                            @endif
+                        </td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
     <x-form-dialog id="dlg-referral" :label="__('برنامج الإحالة')" :action="route('loyalty.referral')">
         <label class="fd-check sm:col-span-2"><input type="hidden" name="on" value="0"><input type="checkbox" name="on" value="1"><span><span class="block font-medium">{{ __('الإحالة مفعّلة') }}</span><span class="text-xs text-slate-500">{{ __('تعمل مع برنامج الولاء في المتجر الإلكتروني') }}</span></span></label>
         <div class="sm:col-span-2"><label class="label">{{ __('نوع المكافأة') }}</label>
@@ -200,6 +236,25 @@
         <div><label class="label">{{ __('الحد الشهري للمحيل (نقاط، 0 = بلا حد)') }}</label><input name="monthly_cap" type="number" min="0" step="1" class="input tabular-nums" placeholder="0"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('أقل قيمة للطلب (ر.س)') }}</label><input name="min_order" type="number" min="0" step="1" class="input tabular-nums" placeholder="0"></div>
         <p class="text-xs text-slate-500 sm:col-span-2">{{ __('لا تُحتسب إحالة العميل لنفسه، ولا العميل الذي له طلبات أو فواتير سابقة.') }}</p>
+        <div class="fd-sec sm:col-span-2">{{ __('تحويل النقاط إلى مال') }}</div>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="cashout" value="0"><input type="checkbox" name="cashout" value="1"><span><span class="block font-medium">{{ __('يحوّل العميل نقاط الإحالة إلى مال') }}</span><span class="text-xs text-slate-500">{{ __('من حسابه في المتجر الإلكتروني. نقاط المشتريات لا تتحول.') }}</span></span></label>
+        <div class="sm:col-span-2"><label class="label">{{ __('التحويل إلى') }}</label>
+            <select name="cashout_to" class="input">@foreach (\App\Services\Referrals::CASHOUT_TO as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select>
+            <p class="mt-1 text-xs text-slate-500">{{ __('رصيد الشراء فوري في بطاقة رصيد باسم العميل. والسحب النقدي طلب تعتمده هنا وتدفعه من الصندوق.') }}</p></div>
+        <div><label class="label">{{ __('قيمة النقطة عند التحويل (ر.س)') }}</label><input name="cashout_value" type="number" min="0" max="1000" step="0.0001" class="input tabular-nums" placeholder="{{ number_format($settings['point_value'], 2) }}">
+            <p class="mt-1 text-xs text-slate-500">{{ __('اتركها فارغة لتكون قيمة النقطة في البرنامج') }}</p></div>
+        <div><label class="label">{{ __('أقل عدد نقاط للتحويل') }}</label><input name="cashout_min" type="number" min="1" step="1" class="input tabular-nums"></div>
+    </x-form-dialog>
+
+    {{-- صرف نقاط الإحالة (TAS-2974): دفع طلب السحب من صندوق، أو رفضه بسبب يراه العميل --}}
+    <x-form-dialog id="dlg-cashout-pay" :label="__('صرف نقاط إحالة')" :title="__('صرف نقاط إحالة')" :submit="__('دفع')" :action="'#'" wide>
+        <div class="text-sm sm:col-span-2" data-co-info></div>
+        @include('partials.pay-fields', ['prefix' => 'co'])
+    </x-form-dialog>
+    <x-form-dialog id="dlg-cashout-reject" :label="__('رفض طلب السحب')" :title="__('رفض طلب السحب')" :submit="__('رفض')" :action="'#'">
+        <div class="text-sm sm:col-span-2" data-co-info></div>
+        <div class="sm:col-span-2"><label class="label" for="cor-reason">{{ __('سبب الرفض') }}</label><input id="cor-reason" name="reason" class="input" required minlength="3" maxlength="255" placeholder="{{ __('مثال: الآيبان غير صحيح') }}"></div>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يرى العميل السبب في حسابه، وتبقى النقاط في رصيده.') }}</p>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-rules" :label="__('قواعد البرنامج')" :action="route('loyalty.update')">
@@ -254,6 +309,11 @@
         }
         function refReward(r) {
             document.querySelectorAll('#dlg-referral [data-r]').forEach(el => el.hidden = !(el.dataset.r === r || (el.dataset.r === 'pct' && r !== 'fixed')));
+        }
+        // بيانات طلب السحب في نافذتي الدفع والرفض: كل جزء في <bdi> حتى لا يختلط الاتجاه
+        function coInfo(id, parts) {
+            const el = document.querySelector('#' + id + ' [data-co-info]');
+            el.replaceChildren(...parts.filter(Boolean).flatMap((t, i) => { const b = document.createElement('bdi'); b.textContent = t; if (i === 0) b.className = 'font-bold'; if (i === 3) { b.dir = 'ltr'; b.className = 'font-mono'; } return i ? [' · ', b] : [b]; }));
         }
         function goalScope(s) { document.querySelectorAll('#dlg-goal [data-s]').forEach(el => el.hidden = el.dataset.s !== s); }
     </script>

@@ -98,6 +98,11 @@ class Alerts
             $add('deposits_expired', 'warn', __('عربون منتهي الصلاحية ولم يُستخدم'), __('استخدمه في فاتورة أو رده للعميل'), $expired->count(), route('deposits.index'));
         }
 
+        if ($u->can('settings')) {
+            // طلبات صرف نقاط الإحالة نقدًا (TAS-2974) تنتظر اعتماد التاجر
+            $add('cashouts_pending', 'warn', __('طلبات صرف نقاط إحالة بانتظار الاعتماد'), __('ادفعها من الصندوق أو ارفضها بسبب'), \App\Models\PointCashout::where('establishment_id', $est)->where('status', 'pending')->count(), route('loyalty.index').'#cashouts');
+        }
+
         if ($u->can('sell') || $u->can('stock')) {
             // استدعاءات مفتوحة فيها عملاء ما تواصلنا معهم
             $recallPending = ProductRecallContact::where('status', 'pending')->whereHas('recall', fn ($q) => $q->where('establishment_id', $est)->where('status', 'open'));

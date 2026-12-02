@@ -28,7 +28,7 @@
             <div><label class="label" for="pf-phone">{{ __('رقم الجوال') }}</label><input id="pf-phone" class="input bg-slate-50 dark:bg-slate-800" dir="ltr" value="{{ $customer->phone }}" disabled></div>
             <div class="sm:col-span-3"><button class="btn btn-primary">{{ __('حفظ البيانات') }}</button></div>
         </form>
-        @include('partials.referral-share', ['party' => $customer, 'flat' => true])
+        @include('partials.referral-share', ['party' => $customer, 'flat' => true, 'store' => $store])
     </section>
 
     <section id="orders" data-panel>

@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\CustomerAccount;
 use App\Models\OnlineStore;
 use App\Models\Party;
+use App\Models\PointCashout;
 use App\Services\CustomerAccounts;
+use App\Services\ReferralCashouts;
 use App\Services\StoreAddresses;
 use App\Services\StoreCustomers;
 use App\Support\Currency;
@@ -125,6 +127,37 @@ class StoreAccountController extends Controller
         }
 
         return redirect(StoreDomain::route('store.orders', $store->slug).'#profile')->with('status', __('حُفظت بياناتك.'));
+    }
+
+    /** تحويل نقاط الإحالة: رصيد شراء فوري أو طلب سحب يعتمده المتجر (TAS-2974) */
+    public function cashout(Request $request, string $slug, ReferralCashouts $service): RedirectResponse
+    {
+        $store = $this->store($slug);
+        $party = StoreCustomers::current($store->establishment_id);
+        abort_unless($party, 403);
+        $data = $request->validate([
+            'kind' => ['required', 'in:credit,cash'],
+            'points' => ['required', 'integer', 'min:1', 'max:100000000'],
+            'iban' => ['nullable', 'string', 'regex:/^\s*SA\s*(\d\s*){22}$/i'],
+            'holder' => ['nullable', 'string', 'max:120'],
+        ], ['iban.regex' => __('الآيبان سعودي يبدأ بـ SA ويليه 22 رقمًا.')], ['points' => __('النقاط'), 'iban' => __('الآيبان')]);
+        $c = $service->request($party, $data);
+        $back = StoreDomain::route('store.orders', $store->slug).'#profile';
+        $amount = number_format((float) $c->amount, 2).' '.Currency::symbol($store->establishment->currency);
+
+        return redirect($back)->with('status', $c->kind === 'credit'
+            ? __('أُضيف :amount رصيد شراء باسمك. استخدمه عند الشراء من المحل برقم البطاقة.', ['amount' => $amount])
+            : __('أُرسل طلب سحب :amount إلى المتجر، وتُخصم النقاط عند الدفع.', ['amount' => $amount]));
+    }
+
+    public function cancelCashout(string $slug, string $cashout, ReferralCashouts $service): RedirectResponse
+    {
+        $store = $this->store($slug);
+        $party = StoreCustomers::current($store->establishment_id);
+        abort_unless($party, 403);
+        $service->cancel(PointCashout::where('party_id', $party->id)->where('public_id', $cashout)->firstOrFail());
+
+        return redirect(StoreDomain::route('store.orders', $store->slug).'#profile')->with('status', __('أُلغي طلب السحب.'));
     }
 
     /** العنوان الوطني لموقع الدبوس (العنوان المختصر والرقم الإضافي لا تعرفهما خرائط Google)، للضيف والمسجّل */

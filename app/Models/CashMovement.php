@@ -42,6 +42,7 @@ class CashMovement extends Model
         'cash_over_short' => 'عجز/زيادة الصندوق',
         'gift_card' => 'بيع/شحن بطاقة هدية',
         'gift_card_refund' => 'استرداد رصيد بطاقة هدية',
+        'loyalty_cashout' => 'صرف نقاط إحالة نقدًا',
     ];
 
     /** أنواع المصروفات والدخل اليدوي (لتقرير الأقسام) */
