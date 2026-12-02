@@ -105,7 +105,7 @@ class PosController extends Controller
             $serials = SerialNumber::where(['location_id' => $register->location_id, 'status' => 'in_stock'])->orderBy('received_on')->orderBy('id')
                 ->get(['product_id', 'serial'])->groupBy('product_id')->map(fn ($g) => $g->pluck('serial')->take(500)->values());
             $codes = DigitalGoods::available(Product::where('establishment_id', $user->establishment_id)->where('type', 'digital')->where('digital_kind', 'codes')->pluck('id')->all()); // رصيد الرموز الرقمية
-            $catNames = Category::where('establishment_id', $user->establishment_id)->pluck('name', 'id');
+            $catNames = Category::where('establishment_id', $user->establishment_id)->get(['id', 'name', 'name_en'])->mapWithKeys(fn ($c) => [$c->id => $c->label()]);
             $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,public_id,name', 'taxRate', 'parent:id,name,image_path,gallery,option_images', 'components:id,public_id,name', 'brand:id,name', 'modifierGroups')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
                 ->tap(fn ($all) => CategoryTree::ancestorsOf($all->pluck('category_id')->all())) // أسلاف كل التصنيفات باستعلام واحد

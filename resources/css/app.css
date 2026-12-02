@@ -186,6 +186,8 @@
     .tile-meta b { @apply text-sm text-slate-900 dark:text-white; }
     .tile-cat { @apply shrink-0 rounded-full border border-slate-200 px-4 py-2 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300; }
     .tile-cat-on { @apply border-brand-600 bg-brand-600 font-semibold text-on-brand dark:border-brand-600 dark:text-on-brand; }
+    .r-cat { @apply flex shrink-0 items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm text-slate-600 hover:bg-slate-100 max-lg:border max-lg:border-slate-200 max-lg:py-2 lg:w-full dark:text-slate-300 dark:hover:bg-slate-800 max-lg:dark:border-slate-700 max-lg:whitespace-nowrap; }
+    .r-cat-on { @apply bg-brand-600 font-semibold text-on-brand hover:bg-brand-600 max-lg:border-brand-600 dark:text-on-brand dark:hover:bg-brand-600; }
     .pos-touch .kbd, .pos-touch .pos-keys-only { display: none; }
     /* اختصارات لوحة المفاتيح لا تفيد على الجوال والتابلت باللمس (طلب حسن 01/12) */
     @media (pointer: coarse) and (max-width: 1023.98px) { .kbd, .pos-keys-only { display: none; } }

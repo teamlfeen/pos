@@ -145,6 +145,25 @@ class RestaurantModeTest extends TestCase
         $this->actingAs($this->owner)->get(route('kitchen.index'))->assertRedirect();
     }
 
+    public function test_restaurant_pos_shows_categories_items_and_the_order_panel_while_retail_keeps_its_layout(): void
+    {
+        // TAS-2968: عمود الفئات، والأصناف ظاهرة دائمًا، والسلة داخل لوحة الطلب بعد العميل
+        $html = $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()
+            ->assertSee('id="rCats"', false)->assertSee('pos-rest', false)->assertSee('const REST = true', false)->getContent();
+        $this->assertDoesNotMatchRegularExpression('/id="tilesBox" class="[^"]*hidden/', $html);
+        $this->assertGreaterThan(strpos($html, 'id="sideCard"'), strpos($html, 'id="cartCard"'));
+        $this->assertLessThan(strpos($html, 'id="tTotal"'), strpos($html, 'id="cartCard"'));
+        $this->assertSame(1, substr_count($html, 'id="cartCard"'));
+
+        $retail = User::where('email', 'admin@sabeel.test')->first();
+        $reg = CashRegister::whereIn('branch_id', $retail->branchIds())->first();
+        $html = $this->actingAs($retail)->get(route('pos', ['register' => $reg->id]))->assertOk()
+            ->assertDontSee('id="rCats"', false)->assertDontSee('pos-rest', false)->assertSee('const REST = false', false)->getContent();
+        $this->assertMatchesRegularExpression('/id="tilesBox" class="[^"]*hidden/', $html);
+        $this->assertLessThan(strpos($html, 'id="posSide"'), strpos($html, 'id="cartCard"'));
+        $this->assertSame(1, substr_count($html, 'id="cartCard"'));
+    }
+
     public function test_sending_to_kitchen_sends_only_what_changed(): void
     {
         $r = $this->send([['product_id' => $this->burger->id, 'quantity' => 2, 'note' => 'بدون بصل'], ['product_id' => $this->juice->id, 'quantity' => 1]], ['guests' => 3])

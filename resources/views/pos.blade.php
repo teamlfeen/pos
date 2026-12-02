@@ -136,7 +136,30 @@
     </style>
     <script>try { if (matchMedia('(min-width: 1024px)').matches && localStorage.getItem('pos.focus') === '1') document.documentElement.classList.add('pos-focus'); } catch (e) {}</script>
 
-    <div id="posGrid" class="grid gap-4 max-lg:pb-24 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
+    @if ($restaurant)
+    {{-- كاشير المطعم والمقهى (TAS-2968): الفئات عمود بجوار القائمة الجانبية، ثم أصناف الفئة بالاسم والسعر، ثم لوحة الطلب (السلة والملخص والأزرار).
+         الشكل نفسه في وضعي اللمس ولوحة المفاتيح، وكاشير التجزئة لا يتغير --}}
+    <style>
+        #rCats { display: flex; gap: .375rem; overflow-x: auto; }
+        @media (min-width: 1024px) {
+            #rCats { flex-direction: column; overflow-x: hidden; overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+            .pos-rest #posMain > #tilesBox { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; margin-bottom: 0; }
+            .pos-rest #tiles { flex: 1 1 auto; min-height: 0; max-height: none; align-content: start; }
+            .pos-rest #sideCard { overflow: hidden; }
+            .pos-rest #sideTop { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+            .pos-rest #sideTop > * { flex-shrink: 0; }
+            .pos-rest #sideTop > #cartCard { flex: 1 1 auto; min-height: 7rem; display: flex; flex-direction: column; }
+            .pos-rest #sideFoot > .grid { margin-top: .75rem; }
+            .pos-rest #cartBox { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+        }
+    </style>
+    @endif
+    <div id="posGrid" @class(['grid gap-4 max-lg:pb-24',
+        'lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]' => ! $restaurant,
+        'pos-rest lg:grid-cols-[9.5rem_minmax(0,1fr)_20rem] xl:grid-cols-[11rem_minmax(0,1fr)_24rem] 2xl:grid-cols-[12rem_minmax(0,1fr)_27rem]' => $restaurant])>
+        @if ($restaurant)
+        <nav id="rCats" class="card !p-2 max-lg:!px-3" aria-label="{{ __('الفئات') }}"></nav>
+        @endif
         <section class="min-w-0" id="posMain">
             {{-- البحث: قائمة نتائج تحت الخانة (الأسهم + Enter)، ومسح الباركود يضيف مباشرة. المعرض بالصور للمطاعم (مرحلة ثانية) --}}
             <div class="card relative z-20 mb-3 !p-3">
@@ -144,26 +167,18 @@
                 <div id="hits" role="listbox" aria-label="{{ __('نتائج البحث') }}" class="absolute inset-x-3 top-full z-30 -mt-1 hidden max-h-[60vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"></div>
             </div>
             {{-- وضع اللمس: شبكة الأصناف بالتصنيفات (لمسة = يضاف) --}}
-            <div id="tilesBox" class="card mb-3 hidden !p-3">
-                <div id="tileCats" class="mb-2 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="{{ __('التصنيفات') }}"></div>
+            <div id="tilesBox" @class(['card mb-3 !p-3', 'hidden' => ! $restaurant])>
+                <div id="tileCats" @class(['mb-2 flex gap-1.5 overflow-x-auto pb-1', 'hidden' => $restaurant]) role="tablist" aria-label="{{ __('التصنيفات') }}"></div>
                 <div id="tiles" class="grid max-h-[40vh] grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2 overflow-y-auto p-0.5"></div>
             </div>
-            <div class="card !p-0" id="cartCard">
-                <div id="cartBox" class="@container min-h-[50vh] overflow-x-auto px-4 py-2">
-                    {{-- حسب عرض السلة نفسها (container): الضيقة سطر الصنف صفّان — الاسم كامل العرض يلتف بحرية، ثم الوحدة/السعر/الكمية/الخصم/الإجمالي
-     (والسعر ينتقل تحت الاسم في الجوال)؛ والواسعة أعمدة كاملة. فلا تمرير أفقي على أي شاشة --}}
-                    <table class="table @max-3xl:[&_thead]:hidden @max-3xl:[&_tbody_tr]:grid @max-3xl:[&_tbody_tr]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_5.75rem_3.75rem_minmax(0,1fr)_1rem] @max-md:[&_tbody_tr]:grid-cols-[minmax(0,1.3fr)_5.75rem_3.5rem_minmax(0,1fr)_1rem] @max-3xl:[&_tbody_tr]:items-center @max-3xl:[&_tbody_tr]:gap-x-2 @max-3xl:[&_tbody_tr]:border-b @max-3xl:[&_tbody_tr]:border-slate-100 @max-3xl:[&_tbody_tr]:p-2 dark:@max-3xl:[&_tbody_tr]:border-slate-800 @max-3xl:[&_tbody_td]:border-0 @max-3xl:[&_tbody_td]:p-0 [&_tbody_td]:align-top [&_tbody_td]:pt-3">
-                        <thead><tr><th class="w-6">#</th><th class="min-w-44">{{ __('الصنف') }}</th><th class="w-28">{{ __('الوحدة') }}</th><th class="w-20 text-end">{{ __('السعر') }}</th><th class="w-28 text-center">{{ __('الكمية') }}</th><th class="w-20">{{ __('الخصم') }}</th><th class="w-24 text-end">{{ __('الإجمالي') }}</th><th class="w-6"></th></tr></thead>
-                        <tbody id="cart"></tbody>
-                    </table>
-                    <x-empty id="empty" icon="receipt" :filtered="false" class="!py-16" :hint="__('امسح الباركود أو ابحث عن صنف لبدء الفاتورة.')">{{ __('الفاتورة فارغة') }}<x-slot:action><span class="pos-keys-only flex flex-wrap max-md:!hidden justify-center gap-x-3 gap-y-1 text-xs text-slate-500"><span><kbd class="kbd">F2</kbd> {{ __('البحث') }}</span><span><kbd class="kbd">F4</kbd> {{ __('الدفع') }}</span></span></x-slot:action></x-empty>
-                </div>
-            </div>
+            @unless ($restaurant) @include('pos.cart') @endunless
         </section>
 
         <section id="posSide">
             <div class="card sticky top-[calc(var(--stick,0px)+1rem)]" id="sideCard">
-                @if ($restaurant) @include('pos.restaurant-bar') @endif
+                {{-- في المطعم يتمرر هذا الجزء (النوع والطاولة والعميل والطلب) وحده، ويبقى الملخص والأزرار ظاهرين في الأسفل؛ وفي التجزئة لا أثر له --}}
+                <div id="sideTop" @class(['contents' => ! $restaurant])>
+                @if ($restaurant) @include('pos.restaurant-bar') @include('pos.cart') @endif
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <select id="party" class="input" data-picker="customer">
                         <option value="">{{ __('عميل نقدي') }}</option>
@@ -191,34 +206,7 @@
                 @if ($goalOn)<div id="goalInfo" class="mb-2 hidden rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-700"></div>@endif
                 <div id="reqBadge" class="mb-2 hidden rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700"></div>
                 <div id="joinNote" class="mb-2 hidden rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" role="status" aria-live="polite"></div>
-                <div class="mt-3 space-y-1 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
-                    {{-- خصم على إجمالي الفاتورة (نسبة أو مبلغ): يتوزع على البنود بنسبة قيمتها عند الإصدار --}}
-                    <div class="flex items-center justify-between gap-2">
-                        <button type="button" id="discBtn" class="inline-flex items-center gap-1.5 font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white" onclick="POS.discount()" title="Alt+D">{{ __('+ خصم على الفاتورة') }}</button>
-                        <span class="flex items-center gap-1.5"><span id="tDisc" class="hidden font-semibold tabular-nums text-emerald-700 dark:text-emerald-400"></span><button type="button" id="discX" class="hidden text-xs text-slate-400 hover:text-rose-600" onclick="POS.discountClear()" aria-label="{{ __('إزالة خصم الفاتورة') }}" title="{{ __('إزالة الخصم') }}">✕</button></span>
-                    </div>
-                    @if ($promoCodes ?? false)
-                    {{-- كود خصم لعرض ترويجي لا يُطبَّق تلقائيًا: يُتحقق منه على الخادم ويُرسل مع البيع --}}
-                    <div class="flex items-center justify-between gap-2">
-                        <button type="button" id="codeBtn" class="inline-flex items-center gap-1.5 font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white" onclick="POS.promoCode()">{{ __('+ كود خصم') }}</button>
-                        <span id="codeTag" class="hidden min-w-0 items-center gap-1.5 text-xs"><span class="truncate text-slate-500" id="codeName"></span><b id="codeVal" class="rounded border border-dashed border-slate-400 px-1.5 py-0.5 font-mono tracking-wider dark:border-slate-500" dir="ltr"></b><button type="button" class="text-slate-400 hover:text-rose-600" onclick="POS.promoCodeClear()" aria-label="{{ __('إزالة كود الخصم') }}" title="{{ __('إزالة الكود') }}">✕</button></span>
-                    </div>
-                    @endif
-                    @if ($tourist ?? null)
-                    {{-- وضع السائح: فاتورة بلا ضريبة على السلع غير المستثناة، باسمه وجوازه --}}
-                    <div class="flex items-center justify-between gap-2">
-                        <button type="button" id="tourBtn" class="inline-flex items-center gap-1.5 font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white" onclick="POS.tourist()">{{ __('+ سائح (بلا ضريبة)') }}</button>
-                        <span id="tourTag" class="hidden min-w-0 items-center gap-1.5 text-xs"><span class="truncate text-slate-500" id="tourName"></span><b id="tourPass" class="rounded border border-dashed border-slate-400 px-1.5 py-0.5 font-mono tracking-wider dark:border-slate-500" dir="ltr"></b><button type="button" class="text-slate-400 hover:text-rose-600" onclick="POS.touristClear()" aria-label="{{ __('إلغاء وضع السائح') }}" title="{{ __('إلغاء وضع السائح') }}">✕</button></span>
-                    </div>
-                    <p id="tourNote" class="hidden text-xs text-slate-500"></p>
-                    @endif
-                    {{-- مع الخصم حسب الأصول: الإجمالي قبل الخصم، ثم الخصم، ثم الإجمالي بعده (قبل الضريبة)، ثم الضريبة، ثم الإجمالي --}}
-                    <div id="tBaseRow" class="hidden justify-between"><span>{{ __('الإجمالي قبل الخصم') }}</span><span class="whitespace-nowrap"><span id="tBase" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
-                    <div id="tDiscRow" class="hidden justify-between text-emerald-700 dark:text-emerald-400"><span>{{ __('الخصم') }}</span><span class="whitespace-nowrap"><span id="tDiscAll" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
-                    <div @class(['flex justify-between', 'hidden' => $taxFree ?? false])><span id="tNetLbl">{{ __('قبل الضريبة') }}</span><span class="whitespace-nowrap"><span id="tNet" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
-                    <div @class(['flex justify-between', 'hidden' => $taxFree ?? false])><span>{{ __('الضريبة') }}</span><span class="whitespace-nowrap"><span id="tVat" class="tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></span></div>
-                    <div class="flex justify-between text-2xl font-bold"><span>{{ __('الإجمالي') }}</span><span class="whitespace-nowrap"><span id="tTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span></div>
-                </div>
+                @unless ($restaurant) @include('pos.totals') @endunless
 
                 <div id="exBadge" class="mt-4 hidden items-center gap-2 rounded-xl border border-dashed border-slate-400 px-3 py-2 text-sm dark:border-slate-500"></div>
                 <div id="apBadge" class="mt-3 hidden items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm dark:border-slate-600"></div>
@@ -239,15 +227,18 @@
                 <div id="termSt" class="mt-3 hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="status" aria-live="polite"></div>
                 <div id="err" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
                 {{-- على الشاشات الأصغر من lg تنتقل هذه الأزرار كلها إلى الشريط الثابت أسفل الشاشة (بلا تكرار) --}}
+                </div>
                 <div id="sideFoot">
-                <div class="mt-4 grid grid-cols-3 gap-2 max-lg:hidden">
-                    <button type="button" class="btn btn-ghost" onclick="POS.clearAsk()" title="Ctrl + Delete">{{ __('مسح') }}</button>
-                    <button type="button" class="btn btn-ghost" onclick="POS.park()" title="F6 · Alt+H">{{ __('تعليق') }} <kbd class="kbd">F6</kbd></button>
-                    <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7 · Alt+L">{{ __('المعلقة') }} <span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
+                @if ($restaurant) @include('pos.totals') @endif
+                {{-- في المطعم ستة أعمدة: «إرسال للمطبخ» و«الدفع» في صف واحد ليبقى الملخص ظاهرًا --}}
+                <div @class(['mt-4 grid gap-2 max-lg:hidden', 'grid-cols-3' => ! $restaurant, 'grid-cols-6 [&>*]:col-span-2' => $restaurant])>
+                    <button type="button" @class(['btn btn-ghost', '!py-1.5' => $restaurant]) onclick="POS.clearAsk()" title="Ctrl + Delete">{{ __('مسح') }}</button>
+                    <button type="button" @class(['btn btn-ghost', '!py-1.5' => $restaurant]) onclick="POS.park()" title="F6 · Alt+H">{{ __('تعليق') }} <kbd class="kbd">F6</kbd></button>
+                    <button type="button" @class(['btn btn-ghost', '!py-1.5' => $restaurant]) onclick="POS.parked()" title="F7 · Alt+L">{{ __('المعلقة') }} <span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
                     @if ($restaurant)
-                    <button type="button" id="rSend" class="btn btn-ghost col-span-3 border-2 !border-current py-2.5 text-base font-bold" onclick="POS.rSend()" title="Alt+K"><span id="rSendTxt">{{ __('إرسال للمطبخ') }}</span> <kbd class="kbd">Alt+K</kbd></button>
+                    <button type="button" id="rSend" class="btn btn-ghost !col-span-3 border-2 !border-current py-3 text-base font-bold" onclick="POS.rSend()" title="Alt+K"><span id="rSendTxt">{{ __('إرسال للمطبخ') }}</span> <kbd class="kbd max-xl:hidden">Alt+K</kbd></button>
                     @endif
-                    <button type="button" id="payBtn" class="btn btn-primary col-span-3 py-3 text-base" onclick="POS.quickPay()" @disabled(! $register->openSession)>{{ __('الدفع') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">F4</kbd></button>
+                    <button type="button" id="payBtn" @class(['btn btn-primary', 'col-span-3' => ! $restaurant, '!col-span-3' => $restaurant, 'py-3 text-base']) onclick="POS.quickPay()" @disabled(! $register->openSession)>{{ __('الدفع') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">F4</kbd></button>
                 </div>
                 <div class="pos-keys-only mt-2 flex items-center justify-between gap-2 text-xs text-slate-500 max-lg:!hidden">
                     <button type="button" class="underline-offset-2 hover:underline" onclick="POS.direct()">{{ __('إصدار مباشر نقدًا') }} <kbd class="kbd">F9</kbd></button>
@@ -878,6 +869,7 @@
         const SHOP = {{ \Illuminate\Support\Js::from(['name' => $register->branch->establishment?->name, 'place' => $register->branch->name.' · '.$register->name]) }};
         // وضع الشاشة (لمس أو لوحة مفاتيح) والطباعة الفورية: من تفضيلات المستخدم إن اختارها، وإلا من إعدادات الصندوق (TAS-2768)
         @php $up = \App\Support\UserPrefs::get(auth()->user()); @endphp
+        const REST = @json((bool) $restaurant); // كاشير المطعم (TAS-2968): الفئات والأصناف ظاهرة دائمًا
         let TOUCH = @json(($up['pos_mode'] === 'register' ? $register->pos_mode : $up['pos_mode']) === 'touch');
         const AUTO_PRINT = @json($up['pos_auto_print'] === 'register' ? (bool) $register->auto_print : $up['pos_auto_print'] === 'on');
         const SOUNDS = @json($up['pos_sounds']); // أصوات نقطة البيع: طلب جديد، وإتمام البيع، والرمز غير الموجود
@@ -1434,7 +1426,7 @@
             applyExchange();
             renderPays();
             renderTabs();
-            if (TOUCH && tileList.length) renderTiles();
+            if ((TOUCH || REST) && tileList.length) renderTiles();
         }
 
         function renderPays() {
@@ -2992,13 +2984,28 @@
         // شرائح اللمس تتنقل في شجرة التصنيفات: «الكل»، ثم مسار المختار، ثم فروعه المباشرة التي فيها أصناف، والأصناف تشمل كل ما تحته
         let tileCat = '', tileList = [];
         function renderTiles() {
-            if (!TOUCH) return;
+            if (!TOUCH && !REST) return;
             const all = products.filter(p => p.sku !== 'DELIVERY'), cur = tileCat === '' ? null : +tileCat;
             const trail = cur === null ? [] : (all.find(p => p.cpath?.some(c => c[0] === cur))?.cpath || []);
             if (cur !== null && !trail.length) tileCat = '';
             const upto = trail.slice(0, trail.findIndex(c => c[0] === cur) + 1), kids = new Map();
             all.forEach(p => { const c = p.cpath?.[upto.length]; if (c && (upto.length === 0 || p.cpath[upto.length - 1][0] === cur)) kids.set(c[0], c[1]); });
             const chip = (id, name, on) => `<button type="button" role="tab" aria-selected="${on}" data-cat="${id}" class="tile-cat${on ? ' tile-cat-on' : ''}">${esc(name)}</button>`;
+            if (REST) {
+                // عمود الفئات: «الرئيسية» لكل الفئات، ثم مسار الفئة المختارة (للرجوع إلى الفئة الأم)، ثم فروعها أو الفئات الرئيسية
+                const row = (id, name, on, depth, home) => `<button type="button" data-cat="${id}" aria-current="${on}" class="r-cat${on ? ' r-cat-on' : ''}"${depth ? ` style="padding-inline-start:${.75 + depth * .6}rem"` : ''}>${home ? '<svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5"/></svg>' : ''}<span class="min-w-0 break-words">${esc(name)}</span></button>`;
+                // الفئة بلا فروع تبقى بين أخواتها مظللة، فيتنقل الكاشير بينها دون الرجوع إلى «الرئيسية»
+                let path = upto, list = [...kids];
+                if (upto.length && !kids.size) {
+                    path = upto.slice(0, -1); const sib = new Map(), par = path.length ? path[path.length - 1][0] : null;
+                    all.forEach(p => { const c = p.cpath?.[path.length]; if (c && (par === null || p.cpath[path.length - 1][0] === par)) sib.set(c[0], c[1]); });
+                    list = [...sib];
+                }
+                $('rCats').innerHTML = row('', __('الرئيسية'), tileCat === '', 0, true)
+                    + path.map((c, d) => row(c[0], c[1], c[0] === cur, d)).join('')
+                    + (path.length ? '<div class="my-1 border-t border-slate-100 dark:border-slate-800 max-lg:hidden"></div>' : '')
+                    + list.sort((a, b) => a[1].localeCompare(b[1], 'ar')).map(([id, name]) => row(id, name, id === cur, path.length)).join('');
+            }
             $('tileCats').innerHTML = chip('', __('الكل'), tileCat === '') + upto.map(c => chip(c[0], c[1], c[0] === cur)).join('<span class="text-slate-300" aria-hidden="true">›</span>')
                 + [...kids].sort((a, b) => a[1].localeCompare(b[1], 'ar')).map(([id, name]) => chip(id, name, false)).join('');
             tileList = groupList(all.filter(p => tileCat === '' || p.cat_ids?.includes(+tileCat)));
@@ -3010,6 +3017,7 @@
                 </button>`).join('') || `<p class="col-span-full py-6 text-center text-sm text-slate-500">${__('لا توجد أصناف')}</p>`;
         }
         $('tileCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { tileCat = b.dataset.cat; renderTiles(); $('tiles').scrollTop = 0; } });
+        if (REST) $('rCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { tileCat = b.dataset.cat; renderTiles(); $('tiles').scrollTop = 0; } });
         $('tiles').addEventListener('click', e => {
             const b = e.target.closest('[data-tile]'), p = b && tileList[+b.dataset.tile]; if (!p) return;
             if (p.group) pickVariant(p.id); else if (p.weighed) askWeight(p); else add(p);
@@ -3017,7 +3025,7 @@
         function setMode(m) {
             TOUCH = m === 'touch';
             document.documentElement.classList.toggle('pos-touch', TOUCH);
-            $('tilesBox').classList.toggle('hidden', !TOUCH);
+            $('tilesBox').classList.toggle('hidden', !TOUCH && !REST);
             if (TOUCH) { $('scan').removeAttribute('autofocus'); $('scan').blur(); }
             render(); renderTiles(); focusScan();
         }
