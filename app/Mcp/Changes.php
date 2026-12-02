@@ -29,10 +29,10 @@ class Changes
 
     public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات',
         'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع', 'order_form' => 'نموذج طلب منتج', 'order' => 'طلب', 'access' => 'صلاحيات الربط',
-        'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل'];
+        'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل', 'vehicle_lead' => 'طلب سيارة'];
 
     /** أنواع تُسجَّل للاطلاع فقط ولا يُتراجع عنها: الرموز السرية، وتنفيذ الطلبات (TAS-2928)، وتغيير التاجر للصلاحيات */
-    public const LOG_ONLY = ['digital_codes', 'order', 'access'];
+    public const LOG_ONLY = ['digital_codes', 'order', 'access', 'vehicle_lead'];
 
     /** تعديل نُفّذ مباشرة ويُسجَّل للاطلاع فقط (بلا قبل وبعد، ولا تراجع) */
     public static function log(McpGrant $grant, string $tool, string $summary, ?int $id, string $type = 'digital_codes', ?array $after = null): McpChange

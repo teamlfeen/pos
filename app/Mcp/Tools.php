@@ -11,6 +11,7 @@ use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OrderDeliverable;
 use App\Models\Product;
+use App\Models\VehicleLead;
 use App\Models\Location;
 use App\Models\StoreBanner;
 use App\Models\StorePage;
@@ -187,10 +188,16 @@ class Tools
                     'test_drive' => ['type' => 'boolean'], 'reset' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
             'get_vehicle' => ['products.read', true, 'بيانات سيارة (منتج متغيراته اللون والفئة): الحالة new|used، والقيم بمفاتيح حقول القالب، والمزايا، والصور بتصنيفاتها ولونها (file)، والفئات (trim = قيم الخيارات غير اللون) بقيمها ومزاياها وألوانها وسعرها، ورابطها في المتجر.',
                 ['product' => $id('معرّف المنتج')], ['product']],
-            'save_vehicle' => ['products.write', false, 'يحفظ بيانات سيارة (يجعل المنتج سيارة إن لم يكن): condition (new|used)، وvalues تُدمج بمفاتيح الحقول (null يمسح؛ الرقم رقم، والقائمة من options.v، وyes/no منطقي، والنص يقبل «عربي | English»)، وfeatures قائمة مفاتيح المكتبة كاملة، وphotos {file: '.implode('|', array_keys(Vehicles::PHOTO_CATS)).'} تُدمج، وtrims [{trim: اسم الفئة من get_vehicle, values تُدمج (حقول «حسب الفئة» فقط), features قائمة أو null = مزايا السيارة العامة}]. remove=true يُخرج المنتج من قسم السيارات.',
+            'save_vehicle' => ['products.write', false, 'يحفظ بيانات سيارة (يجعل المنتج سيارة إن لم يكن): condition (new|used)، وvalues تُدمج بمفاتيح الحقول (null يمسح؛ الرقم رقم، والقائمة من options.v، وyes/no منطقي، والنص يقبل «عربي | English»)، وfeatures قائمة مفاتيح المكتبة كاملة، وphotos {file: '.implode('|', array_keys(Vehicles::PHOTO_CATS)).'} تُدمج، وtrims [{trim: اسم الفئة من get_vehicle, values تُدمج (حقول «حسب الفئة» فقط), features قائمة أو null = مزايا السيارة العامة}]، وinspection للمستعملة يُدمج {on يظهر في المتجر, date YYYY-MM-DD, by جهة الفحص, note, items {مفتاح البند: {s: '.implode('|', array_keys(Vehicles::ITEM_STATES)).', n} أو null يمسح}, body {جزء الهيكل: {s: '.implode('|', array_keys(Vehicles::PANEL_STATES)).', n, p: file صورة العيب} أو null}} (البنود والأجزاء في get_vehicle.inspection_keys). remove=true يُخرج المنتج من قسم السيارات.',
                 ['product' => $id('معرّف المنتج'), 'condition' => ['type' => 'string', 'enum' => array_keys(Vehicles::CONDITIONS)], 'values' => ['type' => 'object'], 'features' => ['type' => 'array', 'items' => ['type' => 'string']],
                     'photos' => ['type' => 'object'], 'trims' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['trim' => ['type' => 'string'], 'values' => ['type' => 'object'], 'features' => ['type' => ['array', 'null'], 'items' => ['type' => 'string']]], 'required' => ['trim']]],
-                    'remove' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], ['product']],
+                    'inspection' => ['type' => 'object'], 'remove' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], ['product']],
+            'get_vehicle_stock' => ['products.read', true, 'مخزون سيارة برقم الهيكل: كل سيارة (serial) بفئتها ولونها وفرعها وحالتها (available متاحة، reserved محجوزة بعربون حتى until مع رقم الطلب، transit في الطريق) وأيامها في المخزون، وجدول التوفر لكل متغير في كل فرع (available وtransit).',
+                ['product' => $id('معرّف السيارة')], ['product']],
+            'list_vehicle_leads' => ['orders.read', true, 'طلبات العملاء من صفحات السيارات (الأحدث أولًا، 30 في الصفحة): kind '.implode('|', array_keys(VehicleLead::KINDS)).'، وstatus '.implode('|', array_keys(VehicleLead::STATUSES)).' (open = المفتوحة)، مع الاسم والجوال والسيارة والفرع والموعد المفضل وتفاصيل التمويل.',
+                ['kind' => ['type' => 'string', 'enum' => array_keys(VehicleLead::KINDS)], 'status' => ['type' => 'string', 'enum' => ['open', 'all', ...array_keys(VehicleLead::STATUSES)]], 'page' => ['type' => 'integer', 'minimum' => 1]], []],
+            'update_vehicle_lead' => ['orders.read', false, 'يحدّث طلب سيارة: status، وstaff_note ملاحظة الموظف (null يمسح)، وpreferred_on موعد تجربة القيادة YYYY-MM-DD.',
+                ['lead' => $id('معرّف الطلب من list_vehicle_leads'), 'status' => ['type' => 'string', 'enum' => array_keys(VehicleLead::STATUSES)], 'staff_note' => ['type' => ['string', 'null']], 'preferred_on' => ['type' => ['string', 'null']]], ['lead']],
             'undo_change' => [null, false, 'يتراجع عن تعديل منشور أجراه المساعد (من list_changes).', ['change' => $id('معرّف التعديل')], ['change']],
         ];
     }
@@ -1535,6 +1542,9 @@ class Tools
         return ['id' => $car->public_id, 'name' => $car->name, 'is_vehicle' => Vehicles::isVehicle($car), 'condition' => $d['condition'], 'values' => $d['values'], 'features' => $d['features'],
             'photos' => Vehicles::photos($car),
             'trims' => Vehicles::trims($car)->map(fn ($t) => ['trim' => $t['label'], 'colors' => $t['colors'], 'price' => $t['price'], 'values' => $t['values'], 'features' => $t['features']])->values()->all(),
+            'inspection' => ($ins = Vehicles::inspection($car)) + ['score' => Vehicles::inspectionScore($ins)],
+            'inspection_keys' => ['items' => collect(Vehicles::INSPECTION)->map(fn ($s) => ['label' => $s[0], 'items' => array_map(fn ($i) => $i[0], $s[2])])->all(),
+                'panels' => array_map(fn ($p) => $p[0], Vehicles::PANELS)],
             'url' => $store ? \App\Support\StoreDomain::route('store.product', [$store->slug, $car->public_id]) : null];
     }
 
@@ -1579,6 +1589,9 @@ class Tools
                 }
                 $head['photos'] = $photos;
             }
+            if (isset($a['inspection'])) {
+                $head['inspection'] = $this->mergeInspection($car, (array) ($head['inspection'] ?? []), (array) $a['inspection']);
+            }
             $variants = (array) ($before['variants'] ?? []);
             $trims = Vehicles::trims($car);
             foreach ((array) ($a['trims'] ?? []) as $t) {
@@ -1607,6 +1620,99 @@ class Tools
         $change = Changes::record($this->grant, 'save_vehicle', $a['summary'] ?? __('بيانات السيارة «:name»', ['name' => $car->name]), 'vehicle', $car->id, $before, $after);
 
         return $this->changeResult($change) + (! empty($a['remove']) || $change->status === 'pending' ? [] : ['vehicle' => $this->getVehicle(['product' => $car->public_id])]);
+    }
+
+    /** دمج الفحص: البنود والأجزاء المرسلة فقط (null يمسح)، والمفتاح أو الحالة المجهولة خطأ يعود للمساعد */
+    private function mergeInspection(Product $car, array $cur, array $in): array
+    {
+        $cur = Vehicles::cleanInspection($cur, array_column(Vehicles::photos($car), 'file'));
+        $items = collect(Vehicles::INSPECTION)->flatMap(fn ($s) => array_keys($s[2]))->all();
+        foreach (['items' => [$items, Vehicles::ITEM_STATES], 'body' => [array_keys(Vehicles::PANELS), Vehicles::PANEL_STATES]] as $part => [$keys, $states]) {
+            foreach ((array) ($in[$part] ?? []) as $k => $row) {
+                if (! in_array($k, $keys, true)) {
+                    throw new RuntimeException(__('مفتاح فحص غير معروف: :k', ['k' => $k]));
+                }
+                if ($row === null) {
+                    unset($cur[$part][$k]);
+
+                    continue;
+                }
+                $row = is_array($row) ? $row : ['s' => $row];
+                if (! isset($states[$row['s'] ?? null])) {
+                    throw new RuntimeException(__('حالة غير صحيحة لـ :k: المتاح :all', ['k' => $k, 'all' => implode('|', array_keys($states))]));
+                }
+                if ($part === 'body' && filled($row['p'] ?? null) && ! in_array($row['p'], array_column(Vehicles::photos($car), 'file'), true)) {
+                    throw new RuntimeException(__('صورة غير موجودة في صور السيارة: :f', ['f' => $row['p']]));
+                }
+                $cur[$part][$k] = $row;
+            }
+        }
+        foreach (['on', 'date', 'by', 'note'] as $k) {
+            if (array_key_exists($k, $in)) {
+                $cur[$k] = $in[$k];
+            }
+        }
+        if (filled($cur['date'] ?? null) && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $cur['date'])) {
+            throw new RuntimeException(__('تاريخ الفحص بصيغة YYYY-MM-DD.'));
+        }
+
+        return Vehicles::cleanInspection($cur, array_column(Vehicles::photos($car), 'file'));
+    }
+
+    private function getVehicleStock(array $a): array
+    {
+        $car = $this->vehicleCar($a);
+        $car->load('variants');
+        $labels = $car->variants->mapWithKeys(fn ($v) => [$v->id => $v->label()])->all() + [$car->id => $car->label()];
+        $branches = Vehicles::branches($this->grant->establishment)->pluck('name', 'id')->all();
+        $orders = \App\Models\OnlineOrder::whereIn('id', array_filter(array_column($units = Vehicles::units($car), 'order')))->pluck('number', 'id')->all();
+
+        return [
+            'tracked' => (bool) $car->track_serials,
+            'units' => array_map(fn ($u) => ['serial' => $u['serial'], 'variant' => $labels[$u['variant']] ?? null, 'branch' => $branches[$u['branch']] ?? null, 'state' => $u['state'],
+                'until' => $u['until'], 'order' => $u['order'] ? ($orders[$u['order']] ?? null) : null, 'days' => $u['days']], $units),
+            'availability' => collect(Vehicles::availability($car))->map(fn ($per, $vid) => ['variant' => $labels[$vid] ?? null,
+                'branches' => collect($per)->map(fn ($x, $bid) => ['branch' => $branches[$bid] ?? null, 'available' => (int) ($x['a'] ?? 0), 'transit' => (int) ($x['t'] ?? 0)])->values()->all()])->values()->all(),
+        ];
+    }
+
+    private function listVehicleLeads(array $a): array
+    {
+        $this->vehiclesOn();
+        $status = $a['status'] ?? 'open';
+        $page = VehicleLead::with(['product:id,public_id,name', 'variant', 'branch:id,name'])->where('establishment_id', $this->grant->establishment_id)
+            ->when(isset($a['kind']), fn ($q) => $q->where('kind', $a['kind']))
+            ->when($status === 'open', fn ($q) => $q->whereIn('status', VehicleLead::OPEN))
+            ->when(isset(VehicleLead::STATUSES[$status]), fn ($q) => $q->where('status', $status))
+            ->latest('id')->paginate(30, ['*'], 'page', max(1, (int) ($a['page'] ?? 1)));
+
+        return ['total' => $page->total(), 'page' => $page->currentPage(), 'pages' => $page->lastPage(), 'leads' => $page->getCollection()->map(fn (VehicleLead $l) => [
+            'id' => $l->public_id, 'kind' => $l->kind, 'status' => $l->status, 'name' => $l->name, 'phone' => $l->phone,
+            'car' => $l->product?->name, 'variant' => $l->variant?->label(), 'branch' => $l->branch?->name,
+            'preferred_on' => $l->preferred_on?->toDateString(), 'preferred_time' => $l->preferred_time, 'details' => $l->details, 'note' => $l->note, 'staff_note' => $l->staff_note,
+            'created_at' => $l->created_at?->toIso8601String(),
+        ])->all()];
+    }
+
+    private function updateVehicleLead(array $a): array
+    {
+        $this->vehiclesOn();
+        $lead = VehicleLead::where('establishment_id', $this->grant->establishment_id)->where('public_id', (string) ($a['lead'] ?? ''))->first()
+            ?? throw new RuntimeException(__('طلب غير موجود.'));
+        $data = [];
+        if (isset($a['status'])) {
+            $data['status'] = isset(VehicleLead::STATUSES[$a['status']]) ? $a['status'] : throw new RuntimeException(__('حالة غير صحيحة.'));
+        }
+        if (array_key_exists('staff_note', $a)) {
+            $data['staff_note'] = filled($a['staff_note']) ? mb_substr(trim((string) $a['staff_note']), 0, 500) : null;
+        }
+        if (filled($a['preferred_on'] ?? null)) {
+            $data['preferred_on'] = $lead->kind === 'test_drive' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $a['preferred_on']) ? $a['preferred_on'] : throw new RuntimeException(__('موعد التجربة بصيغة YYYY-MM-DD ولطلبات تجربة القيادة فقط.'));
+        }
+        $lead->update($data);
+        Changes::log($this->grant, 'update_vehicle_lead', __(':kind من :name: :status', ['kind' => $lead->kindLabel(), 'name' => $lead->name, 'status' => $lead->statusLabel()]), $lead->id, 'vehicle_lead');
+
+        return ['id' => $lead->public_id, 'status' => $lead->status, 'staff_note' => $lead->staff_note, 'preferred_on' => $lead->preferred_on?->toDateString()];
     }
 
     /** دمج القيم: null يمسح، والباقي يُنظَّف بنوع الحقل، والمفتاح المجهول أو القيمة غير الصالحة خطأ يعود للمساعد */

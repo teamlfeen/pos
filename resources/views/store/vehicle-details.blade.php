@@ -58,6 +58,51 @@
     </div>
 @endforeach
 
+{{-- تقرير الفحص للمستعملة: النسبة، ورسم الهيكل بالعيوب المرقّمة وصورها، والبنود في أقسام --}}
+@if ($ins = $vehicle['inspection'])
+    <div class="card" data-veh-inspection>
+        <div class="flex flex-wrap items-center gap-4">
+            <div class="relative grid h-20 w-20 shrink-0 place-items-center">
+                <svg viewBox="0 0 36 36" class="absolute inset-0 -rotate-90" aria-hidden="true"><circle cx="18" cy="18" r="15.9" fill="none" stroke-width="3" class="stroke-slate-200 dark:stroke-slate-700"/><circle cx="18" cy="18" r="15.9" fill="none" stroke-width="3" stroke-linecap="round" stroke-dasharray="{{ $ins['score'] }} 100" class="stroke-slate-900 dark:stroke-white"/></svg>
+                <b class="text-xl tabular-nums">{{ $ins['score'] }}<span class="text-xs">%</span></b>
+            </div>
+            <div class="min-w-0 flex-1">
+                <h2 class="text-lg font-bold">{{ __('تقرير الفحص') }} · {{ $ins['label'] }}</h2>
+                <p class="text-sm text-slate-500">{{ __(':n نقطة فحص', ['n' => $ins['points']]) }}@if ($ins['by']) · {{ $ins['by'] }}@endif @if ($ins['date']) · <bdi dir="ltr">{{ $ins['date'] }}</bdi>@endif</p>
+                <a href="{{ $ins['url'] }}" target="_blank" rel="noopener" class="mt-1 inline-block text-sm underline">{{ __('التقرير الكامل للطباعة') }}</a>
+            </div>
+        </div>
+        @if ($ins['note'])<p class="mt-3 whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">{{ $ins['note'] }}</p>@endif
+        <div class="mt-4 grid gap-4 sm:grid-cols-5">
+            <div class="sm:col-span-2">@include('vehicles._body', ['grades' => array_map(fn ($b) => $b['grade'], $ins['body']), 'nums' => array_map(fn ($b) => $b['n'], $ins['body']), 'class' => 'mx-auto h-64'])</div>
+            <div class="min-w-0 sm:col-span-3">
+                <h3 class="mb-1 font-bold">{{ __('العيوب والملاحظات') }}</h3>
+                @forelse ($ins['defects'] as $i => $d)
+                    <div class="flex items-start gap-2 border-b border-slate-100 py-2 text-sm dark:border-slate-800">
+                        <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-slate-900 text-xs font-bold dark:border-white">{{ $i + 1 }}</span>
+                        <div class="min-w-0 flex-1"><b>{{ $d['label'] }}</b> <span class="text-slate-500">— {{ $d['state'] }}</span>@if ($d['note'])<div class="text-xs text-slate-500">{{ $d['note'] }}</div>@endif</div>
+                        @if ($d['photo'])<a href="{{ $d['photo'] }}" target="_blank" rel="noopener" class="shrink-0"><img src="{{ $d['photo'] }}" alt="{{ $d['label'] }}" class="h-12 w-16 rounded-lg object-cover" loading="lazy"></a>@endif
+                    </div>
+                @empty
+                    <p class="text-sm text-slate-500">{{ __('لا عيوب مسجلة.') }}</p>
+                @endforelse
+            </div>
+        </div>
+        <div class="mt-3 space-y-2">
+            @foreach ($ins['sections'] as $s)
+                <details class="group rounded-xl border border-slate-200 px-3 dark:border-slate-700">
+                    <summary class="flex cursor-pointer list-none items-center justify-between gap-2 py-2.5 text-sm font-bold">{{ $s['label'] }} <span class="flex items-center gap-2 font-normal text-slate-500"><span class="tabular-nums">{{ $s['ok'] }}/{{ count($s['rows']) }} {{ __('سليم') }}</span><span class="transition group-open:rotate-180" aria-hidden="true">⌄</span></span></summary>
+                    <ul class="pb-2 text-sm">
+                        @foreach ($s['rows'] as $r)
+                            <li class="flex items-start justify-between gap-3 border-t border-slate-100 py-1.5 dark:border-slate-800"><span>{{ $r['label'] }}@if ($r['note'])<span class="block text-xs text-slate-500">{{ $r['note'] }}</span>@endif</span><span class="{{ $r['s'] === 'ok' ? 'text-slate-500' : 'font-semibold' }} {{ $r['s'] === 'fault' ? 'underline' : '' }}">{{ $r['state'] }}</span></li>
+                        @endforeach
+                    </ul>
+                </details>
+            @endforeach
+        </div>
+    </div>
+@endif
+
 @if ($fin || ($dep['on'] && (float) $dep['value'] > 0) || $vehicle['test_drive'])
     <div class="card" data-veh-finance>
         <h2 class="text-lg font-bold">{{ $fin ? __('احسب التمويل') : __('الحجز') }}</h2>

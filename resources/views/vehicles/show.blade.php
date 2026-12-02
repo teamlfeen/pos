@@ -25,6 +25,7 @@
             @if ($trims->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="trims">{{ __('فئات السيارة') }} <span class="tab-count">{{ $trims->count() }}</span></button>@endif
             <button type="button" role="tab" class="tab" data-tab="photos">{{ __('الصور') }} <span class="tab-count">{{ count($photos) }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="features">{{ __('المزايا') }} <span class="tab-count">{{ count($data['features']) }}</span></button>
+            @if ($data['condition'] === 'used')<button type="button" role="tab" class="tab" data-tab="inspection">{{ __('تقرير الفحص') }}@if ($score !== null) <span class="tab-count">{{ $score }}%</span>@endif</button>@endif
             <button type="button" role="tab" class="tab" data-tab="stock">{{ __('المخزون والفروع') }} <span class="tab-count">{{ count($units) }}</span></button>
         </div>
 
@@ -159,6 +160,12 @@
                 <div class="mt-4 flex justify-end"><button class="btn btn-primary">{{ __('حفظ المزايا') }}</button></div>
             </form>
         </section>
+        {{-- تقرير الفحص للمستعملة: بنود (سليم أو ملاحظة أو عطل)، ورسم هيكل يُضغط عليه لحالة كل جزء وصورة عيبه --}}
+        @if ($data['condition'] === 'used')
+            <section data-panel="inspection" role="tabpanel" hidden>
+                @include('vehicles._inspection')
+            </section>
+        @endif
         {{-- المخزون والفروع (#89): كل سيارة برقم هيكلها في موقع فرعها، وجدول اللون × الفرع لكل فئة --}}
         <section data-panel="stock" role="tabpanel" hidden>
             @include('vehicles._stock')

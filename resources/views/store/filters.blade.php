@@ -58,6 +58,26 @@
             </div>
         </div>
     @endif
+    {{-- مواصفات السيارات (TAS-2931): مدى للأرقام (السنة، والممشى…) وقيم للاختيار والنص ونعم/لا --}}
+    @foreach ($facets['specs'] as $k => $f)
+        <div class="{{ $groupCls }}" role="group" aria-label="{{ $f['label'] }}" data-filter="spec">
+            <h3 class="mb-2 font-bold">{{ $f['label'] }}@if ($f['type'] === 'number' && $f['unit']) <span class="text-xs font-normal text-slate-500">({{ $f['unit'] }})</span>@endif</h3>
+            @if ($f['type'] === 'number')
+                <div class="flex items-center gap-2">
+                    <input type="number" name="sp[{{ $k }}][min]" inputmode="decimal" min="0" step="any" value="{{ $chosen['specs'][$k]['min'] ?? '' }}" placeholder="{{ +$f['min'] }}" class="input !py-1.5 tabular-nums" aria-label="{{ $f['label'] }} — {{ __('من') }}">
+                    <span class="text-slate-400">–</span>
+                    <input type="number" name="sp[{{ $k }}][max]" inputmode="decimal" min="0" step="any" value="{{ $chosen['specs'][$k]['max'] ?? '' }}" placeholder="{{ +$f['max'] }}" class="input !py-1.5 tabular-nums" aria-label="{{ $f['label'] }} — {{ __('إلى') }}">
+                    @unless ($mobile)<button class="btn btn-ghost !px-3 !py-1.5">{{ __('تطبيق') }}</button>@endunless
+                </div>
+            @else
+                <div class="flex flex-wrap gap-1.5">
+                    @foreach ($f['values'] as $v => [$label, $n])
+                        <label class="store-filter-chip cursor-pointer"><input type="checkbox" name="sp[{{ $k }}][]" value="{{ $v }}" class="peer sr-only" @checked(in_array((string) $v, $chosen['specs'][$k] ?? [], true))><span class="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1.5 peer-checked:border-slate-900 peer-checked:bg-slate-900 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 dark:border-slate-700 dark:peer-checked:border-white dark:peer-checked:bg-white dark:peer-checked:text-slate-900">{{ $label }}<span class="text-[11px] opacity-60 tabular-nums">{{ $n }}</span></span></label>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    @endforeach
     @foreach ($facets['options'] as $name => $vals)
         <div class="{{ $groupCls }}" role="group" aria-label="{{ $name }}" data-filter="option">
             <h3 class="mb-2 font-bold">{{ $name }}</h3>

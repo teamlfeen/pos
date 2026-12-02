@@ -2,7 +2,7 @@
 @php
     $current = $cats->firstWhere('cat', $cat);
     // العمود الجانبي على الشاشات الواسعة (TAS-2756): شجرة الأقسام حين يختار التاجر القائمة الجانبية، والفلاتر
-    $hasFilters = $facets['price'] || $facets['brands'] || $facets['stock'] !== null || $facets['options'] || $facets['rating'] || $facets['cats'];
+    $hasFilters = $facets['price'] || $facets['brands'] || $facets['stock'] !== null || $facets['options'] || $facets['rating'] || $facets['cats'] || $facets['specs'];
     $sideTree = $store->designed()['catrow']['menu'] === 'sidebar' && $cats->isNotEmpty();
     $aside = $sideTree || $hasFilters;
     $openPath = [];
@@ -124,6 +124,16 @@
             }
             foreach ($chosen['cats'] as $k) {
                 $chips[] = [$facets['cats'][$k]['name'], $strip(function (&$qs) use ($k) { $qs['k'] = array_values(array_diff((array) ($qs['k'] ?? []), [$k])); })];
+            }
+            foreach ($chosen['specs'] as $k => $vals) {
+                $f = $facets['specs'][$k];
+                if ($f['type'] === 'number') {
+                    $chips[] = [$f['label'].': '.($vals['min'] ?? $f['min']).' – '.($vals['max'] ?? $f['max']).($f['unit'] ? ' '.$f['unit'] : ''), $strip(function (&$qs) use ($k) { unset($qs['sp'][$k]); })];
+                    continue;
+                }
+                foreach ($vals as $v) {
+                    $chips[] = [$f['label'].': '.$f['values'][$v][0], $strip(function (&$qs) use ($k, $v) { $qs['sp'][$k] = array_values(array_diff((array) ($qs['sp'][$k] ?? []), [$v])); })];
+                }
             }
             foreach ($chosen['options'] as $name => $vals) {
                 foreach ($vals as $v) {

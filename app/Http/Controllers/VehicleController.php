@@ -60,6 +60,8 @@ class VehicleController extends Controller
             'library' => Vehicles::featureLibrary($est),
             'trims' => Vehicles::trims($product),
             'photos' => Vehicles::photos($product),
+            'inspection' => $ins = Vehicles::inspection($product),
+            'score' => Vehicles::inspectionScore($ins),
             'units' => $units = Vehicles::units($product),
             'branches' => Vehicles::branches($est),
             'orders' => \App\Models\OnlineOrder::whereIn('id', array_filter(array_column($units, 'order')))->get(['id', 'public_id', 'number'])->keyBy('id'),
@@ -171,6 +173,39 @@ class VehicleController extends Controller
         $product->update(['vehicle' => array_merge($product->vehicle ?? [], ['photos' => $map ?: (object) []])]);
 
         return redirect()->to(route('vehicles.show', $product).'#tab-photos')->with('status', __('حُفظ تصنيف الصور.'));
+    }
+
+    /** تقرير الفحص للمستعملة: البنود وأجزاء الهيكل وصور العيوب */
+    public function inspection(Request $request, Product $product): RedirectResponse
+    {
+        $this->own($request, $product);
+        $request->validate([
+            'ins' => ['required', 'array'],
+            'ins.date' => ['nullable', 'date_format:Y-m-d'],
+            'ins.by' => ['nullable', 'string', 'max:80'],
+            'ins.note' => ['nullable', 'string', 'max:500'],
+            'ins.items' => ['nullable', 'array'],
+            'ins.items.*.s' => ['nullable', Rule::in(array_keys(Vehicles::ITEM_STATES))],
+            'ins.items.*.n' => ['nullable', 'string', 'max:120'],
+            'ins.body' => ['nullable', 'array'],
+            'ins.body.*.s' => ['nullable', Rule::in(array_keys(Vehicles::PANEL_STATES))],
+            'ins.body.*.n' => ['nullable', 'string', 'max:120'],
+            'ins.body.*.p' => ['nullable', 'string', 'max:80'],
+        ], [], ['ins.date' => __('تاريخ الفحص'), 'ins.by' => __('جهة الفحص'), 'ins.note' => __('ملخص الفحص')]);
+        $ins = Vehicles::cleanInspection((array) $request->input('ins'), collect(Vehicles::photos($product))->pluck('file')->all());
+        $product->update(['vehicle' => array_merge($product->vehicle ?? [], ['inspection' => $ins])]);
+        $score = Vehicles::inspectionScore($ins);
+
+        return redirect()->to(route('vehicles.show', $product).'#tab-inspection')
+            ->with('status', $score === null ? __('حُفظ الفحص.') : __('حُفظ الفحص: :s% (:l).', ['s' => $score, 'l' => Vehicles::scoreLabel($score)]));
+    }
+
+    /** تقرير الفحص للطباعة أو الحفظ PDF (يُطبع حتى لو كان مخفيًا عن المتجر) */
+    public function inspectionPrint(Request $request, Product $product): View
+    {
+        $this->own($request, $product);
+
+        return view('vehicles.inspection-print', ['car' => $product, 'est' => $request->user()->establishment, 'report' => Vehicles::inspectionReport($product, false) ?? abort(404)]);
     }
 
     /** إلغاء كونه سيارة (تبقى بيانات الصنف ومخزونه كما هي) */

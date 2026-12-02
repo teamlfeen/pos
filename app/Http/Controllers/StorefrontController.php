@@ -113,7 +113,13 @@ class StorefrontController extends Controller
             ->when($promo, fn ($c) => $c->filter(fn ($t) => array_intersect($t['ids'], $promoIds ?? []) !== []))
             ->when(! $match->empty(), fn ($c) => $c->filter(fn ($t) => $match->score($t['name'], $t['search']) !== null)); // الهمزات والأخطاء الإملائية (TAS-2867)
 
+        // فلاتر المواصفات للسيارات (TAS-2931): الحقول المعلَّمة «فلتر» في قالب السيارات
+        if (Vehicles::on($store->establishment)) {
+            $specs = Vehicles::filterValues($store->establishment, $base->map(fn ($t) => (int) substr($t['key'], 1))->all());
+            $base = $base->map(fn ($t) => $t + ['specs' => $specs[(int) substr($t['key'], 1)] ?? []]);
+        }
         $facets = $this->facets($base, ['rating' => $listing['filters']['rating'] && ProductReviews::on($store)] + $listing['filters']);
+        $facets['specs'] = isset($specs) && $listing['filters']['options'] ? Vehicles::specFacets($store->establishment, $base) : [];
         $chosen = $this->chosenFilters($request, $facets);
         $tiles = $base
             ->when($chosen['min'] !== null, fn ($c) => $c->filter(fn ($t) => $t['price_max'] >= $chosen['min']))
@@ -122,7 +128,8 @@ class StorefrontController extends Controller
             ->when($chosen['stock'], fn ($c) => $c->filter(fn ($t) => $t['stock'] === null || $t['stock'] > 0))
             ->when($chosen['options'], fn ($c) => $c->filter(fn ($t) => collect($chosen['options'])->every(fn ($vals, $name) => array_intersect($vals, $t['opts'][$name] ?? []))))
             ->when($chosen['rating'], fn ($c) => $c->filter(fn ($t) => $t['rating_count'] > 0 && round($t['rating_avg'], 1) >= $chosen['rating']))
-            ->when($chosen['cats'], fn ($c) => $c->filter(fn ($t) => array_intersect($chosen['cats'], $t['cats'])));
+            ->when($chosen['cats'], fn ($c) => $c->filter(fn ($t) => array_intersect($chosen['cats'], $t['cats'])))
+            ->when($chosen['specs'], fn ($c) => $c->filter(fn ($t) => Vehicles::specMatch($t['specs'] ?? [], $chosen['specs'])));
 
         $sort = isset(OnlineStore::LIST_SORTS[$request->query('sort')]) ? $request->query('sort') : $listing['sort'];
         $rank = $sort === 'best' ? array_flip($this->bestSellers($store)) : [];
@@ -201,7 +208,22 @@ class StorefrontController extends Controller
             }
         }
 
+        $specs = [];
+        $sp = is_array($request->query('sp')) ? $request->query('sp') : [];
+        foreach ($facets['specs'] ?? [] as $k => $f) {
+            $in = $sp[$k] ?? null;
+            if ($f['type'] === 'number' && is_array($in)) {
+                $r = array_filter(['min' => $num($in['min'] ?? null), 'max' => $num($in['max'] ?? null)], fn ($v) => $v !== null);
+                if ($r) {
+                    $specs[$k] = $r;
+                }
+            } elseif ($f['type'] !== 'number' && ($vals = array_values(array_intersect(array_map('strval', (array) $in), array_map('strval', array_keys($f['values'])))))) {
+                $specs[$k] = $vals;
+            }
+        }
+
         return [
+            'specs' => $specs,
             'min' => $facets['price'] ? $num($request->query('min')) : null,
             'max' => $facets['price'] ? $num($request->query('max')) : null,
             'brands' => array_values(array_intersect(array_map('strval', (array) $request->query('brand', [])), array_map('strval', array_keys($facets['brands'])))),
@@ -215,7 +237,7 @@ class StorefrontController extends Controller
     private function chosenCount(array $chosen): int
     {
         return ($chosen['min'] !== null || $chosen['max'] !== null ? 1 : 0) + count($chosen['brands']) + (int) $chosen['stock'] + collect($chosen['options'])->sum(fn ($v) => count($v))
-            + ($chosen['rating'] ? 1 : 0) + count($chosen['cats']);
+            + ($chosen['rating'] ? 1 : 0) + count($chosen['cats']) + collect($chosen['specs'] ?? [])->sum(fn ($v) => isset($v['min']) || isset($v['max']) ? 1 : count($v));
     }
 
     /** صفحة المنتج: المعرض والسعر والخيارات والكمية والوصف والمواصفات والتوفر في الفروع وأصناف مشابهة */
@@ -733,6 +755,19 @@ class StorefrontController extends Controller
      * طلب العميل من صفحة السيارة (TAS-2931): تجربة قيادة أو تمويل أو نقلها إلى فرعه. يصل إلى «طلبات السيارات» في اللوحة.
      * التمويل يحفظ الجهة والدفعة والمدة والقسط التقديري كما حسبها الخادم (لا يُقبل قسط من المتصفح).
      */
+    /** تقرير فحص السيارة المستعملة للعميل: للطباعة أو الحفظ PDF، ويظهر فقط إن أظهره التاجر في المتجر */
+    public function vehicleReport(string $slug, string $product): View
+    {
+        $store = $this->store($slug);
+        $est = $store->establishment;
+        abort_unless(Vehicles::on($est), 404);
+        $model = Product::withTemplates()->with('parent')->where('establishment_id', $est->id)->where('public_id', $product)->firstOrFail();
+        $head = $model->parent ?? $model;
+        abort_unless(collect($this->catalog($store))->contains(fn ($p) => $p['id'] === $head->id || $p['parent_id'] === $head->id), 404);
+
+        return view('vehicles.inspection-print', ['car' => $head, 'est' => $est, 'store' => $store, 'report' => Vehicles::inspectionReport($head) ?? abort(404)]);
+    }
+
     public function vehicleLead(Request $request, string $slug): JsonResponse
     {
         $store = $this->store($slug);
@@ -1284,6 +1319,7 @@ class StorefrontController extends Controller
                 'store_branch' => (int) $store->branch_id,
             ] + ['transfer' => __(($st = Vehicles::settings($est)['stock'])['transfer']), 'order' => __($st['order'])] + $st,
             'lead_url' => \App\Support\StoreDomain::route('store.vehicle-lead', $store->slug),
+            'inspection' => ($ins = Vehicles::inspectionReport($head)) ? $ins + ['url' => \App\Support\StoreDomain::route('store.vehicle-report', [$store->slug, $head->public_id])] : null,
         ];
     }
 

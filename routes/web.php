@@ -305,6 +305,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/products', [StorefrontController::class, 'products'])->name('products');
         Route::get('/p/{product}', [StorefrontController::class, 'product'])->wherePublicId('product')->name('product');
         Route::get('/q/{product}', [StorefrontController::class, 'quick'])->wherePublicId('product')->name('quick');
+        Route::get('/p/{product}/inspection', [StorefrontController::class, 'vehicleReport'])->wherePublicId('product')->name('vehicle-report');
         // تقييمات المنتج (TAS-2843): صفحات القائمة وصور التقييمات
         Route::get('/p/{product}/reviews', [StoreReviewController::class, 'list'])->wherePublicId('product')->name('reviews');
         Route::get('/rp/{file}', [StoreReviewController::class, 'photo'])->where('file', '[a-z0-9]{16}\.webp')->name('review-photo');
@@ -680,6 +681,8 @@ Route::middleware('auth')->group(function () {
             Route::put('/{product}', 'update')->wherePublicId('product')->name('update');
             Route::put('/{product}/trim', 'trim')->wherePublicId('product')->name('trim');
             Route::put('/{product}/photos', 'photos')->wherePublicId('product')->name('photos');
+            Route::put('/{product}/inspection', 'inspection')->wherePublicId('product')->name('inspection');
+            Route::get('/{product}/inspection/print', 'inspectionPrint')->wherePublicId('product')->name('inspection.print');
             Route::delete('/{product}', 'destroy')->wherePublicId('product')->name('destroy');
         });
     });

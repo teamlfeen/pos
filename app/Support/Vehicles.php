@@ -165,6 +165,46 @@ class Vehicles
 
     public const REFUND = ['full' => 'يُسترد كاملًا', 'partial' => 'يُسترد بعد خصم رسوم', 'none' => 'لا يُسترد'];
 
+    /** بنود تقرير الفحص للمستعملة: الأقسام [العربي، الإنجليزي، البنود {المفتاح: [العربي، الإنجليزي]}] */
+    public const INSPECTION = [
+        'engine' => ['المحرك وناقل الحركة', 'Engine and gearbox', ['engine_noise' => ['صوت المحرك', 'Engine noise'], 'oil_leak' => ['تسريب الزيت', 'Oil leaks'],
+            'cooling' => ['نظام التبريد', 'Cooling system'], 'gearbox' => ['تبديل القير', 'Gear shifting'], 'obd' => ['الفحص الإلكتروني (OBD)', 'OBD scan']]],
+        'chassis' => ['الشاصي والتعليق والفرامل', 'Chassis, suspension and brakes', ['chassis' => ['الشاصي', 'Chassis'], 'suspension' => ['نظام التعليق', 'Suspension'],
+            'brakes' => ['الفرامل', 'Brakes'], 'steering' => ['التوجيه', 'Steering'], 'exhaust' => ['العادم', 'Exhaust']]],
+        'electric' => ['الكهرباء والتكييف', 'Electrics and A/C', ['battery' => ['البطارية', 'Battery'], 'ac' => ['التكييف', 'Air conditioning'],
+            'lights' => ['الأنوار', 'Lights'], 'electronics' => ['الشاشة والأنظمة الإلكترونية', 'Screen and electronics']]],
+        'cabin' => ['المقصورة', 'Cabin', ['seats' => ['المقاعد', 'Seats'], 'dashboard' => ['لوحة القيادة', 'Dashboard'], 'airbags' => ['الوسائد الهوائية', 'Airbags'],
+            'windows' => ['النوافذ والأقفال', 'Windows and locks']]],
+        'wheels' => ['الإطارات والزجاج', 'Tyres and glass', ['tyres' => ['الإطارات', 'Tyres'], 'spare' => ['الإطار الاحتياطي', 'Spare tyre'], 'glass' => ['الزجاج', 'Glass']]],
+    ];
+
+    /** حالة البند: [العربي، الإنجليزي، وزنه في النسبة] */
+    public const ITEM_STATES = ['ok' => ['سليم', 'OK', 1.0], 'note' => ['ملاحظة', 'Note', 0.5], 'fault' => ['عطل', 'Fault', 0.0]];
+
+    /**
+     * أجزاء الهيكل في الرسم (منظر علوي، الأمام أعلى): [العربي، الإنجليزي، المسار، مركز الرقم x، y].
+     * اليسار في الرسم يسار السيارة (جهة السائق).
+     */
+    public const PANELS = [
+        'front_bumper' => ['الصدام الأمامي', 'Front bumper', 'M70 8H150Q160 8 160 18V30H60V18Q60 8 70 8Z', 110, 19],
+        'hood' => ['الكبوت', 'Bonnet', 'M82 34H138Q146 34 146 42V100H74V42Q74 34 82 34Z', 110, 67],
+        'fl_fender' => ['الرفرف الأمامي الأيسر', 'Front left wing', 'M40 34H72V100H40Q36 60 40 34Z', 56, 67],
+        'fr_fender' => ['الرفرف الأمامي الأيمن', 'Front right wing', 'M180 34H148V100H180Q184 60 180 34Z', 164, 67],
+        'fl_door' => ['الباب الأمامي الأيسر', 'Front left door', 'M40 104H72V160H40Z', 56, 132],
+        'fr_door' => ['الباب الأمامي الأيمن', 'Front right door', 'M148 104H180V160H148Z', 164, 132],
+        'roof' => ['السقف', 'Roof', 'M80 104H140Q146 104 146 110V212Q146 218 140 218H80Q74 218 74 212V110Q74 104 80 104Z', 110, 161],
+        'rl_door' => ['الباب الخلفي الأيسر', 'Rear left door', 'M40 164H72V218H40Z', 56, 191],
+        'rr_door' => ['الباب الخلفي الأيمن', 'Rear right door', 'M148 164H180V218H148Z', 164, 191],
+        'rl_quarter' => ['الرفرف الخلفي الأيسر', 'Rear left quarter', 'M40 222H72V266H42Q36 244 40 222Z', 56, 244],
+        'rr_quarter' => ['الرفرف الخلفي الأيمن', 'Rear right quarter', 'M180 222H148V266H178Q184 244 180 222Z', 164, 244],
+        'trunk' => ['الشنطة', 'Boot lid', 'M74 222H146V260Q146 266 140 266H80Q74 266 74 260Z', 110, 244],
+        'rear_bumper' => ['الصدام الخلفي', 'Rear bumper', 'M60 270H160V282Q160 292 150 292H70Q60 292 60 282Z', 110, 281],
+    ];
+
+    /** حالة جزء الهيكل: [العربي، الإنجليزي، الدرجة: 0 أصلي، 1 تجميلي، 2 جوهري] */
+    public const PANEL_STATES = ['original' => ['أصلي', 'Original', 0], 'scratch' => ['خدش', 'Scratch', 1], 'dent' => ['انبعاج', 'Dent', 1],
+        'respray' => ['رش جزئي', 'Partial respray', 1], 'paint' => ['صبغ كامل', 'Full repaint', 2], 'replaced' => ['مبدّل', 'Replaced', 2]];
+
     /** هل المنشأة معرض سيارات (نشاط من أنشطة السيارات، أو الإضافة مفعّلة صراحة) */
     public static function on(?Establishment $est): bool
     {
@@ -403,6 +443,7 @@ class Vehicles
             ! empty($values['dealer_warranty']) ? __('ضمان الوكيل') : null,
             ($values['origin'] ?? null) === 'سعودي' ? __('وارد سعودي') : null,
             ($values['accidents'] ?? null) === 'بلا حوادث' ? __('بلا حوادث') : null,
+            $cond === 'used' && ($ins = self::inspection($head))['on'] && self::inspectionScore($ins) !== null ? __('مفحوصة :n%', ['n' => self::inspectionScore($ins)]) : null,
         ]));
 
         return ['condition' => $cond, 'badges' => $badges, 'top' => array_slice($top, 0, 8), 'groups' => $groups, 'features' => $feat];
@@ -412,6 +453,206 @@ class Vehicles
     public static function photoCats(Product $head): array
     {
         return array_filter(self::data($head)['photos'], fn ($c) => isset(self::PHOTO_CATS[$c]));
+    }
+
+    /** حقول القالب المعلَّمة «فلتر» (الظاهرة في مجموعة ظاهرة) */
+    public static function filterFields(?Establishment $est): array
+    {
+        $out = [];
+        foreach (self::settings($est)['groups'] as $g) {
+            foreach ($g['hidden'] ? [] : $g['fields'] as $f) {
+                if ($f['filter'] && ! $f['hidden']) {
+                    $out[$f['key']] = $f;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * قيم فلاتر المواصفات لكل سيارة: {معرّف السيارة: {الحقل: [القيم]}}، من قيم السيارة وقيم كل فئة (تطابق السيارة إن طابقتها أي فئة).
+     * القيمة نص (الاختيار والنص، ونعم/لا 1|0) أو رقم للحقول الرقمية.
+     */
+    public static function filterValues(Establishment $est, array $headIds): array
+    {
+        $fields = self::filterFields($est);
+        if (! $fields || ! $headIds) {
+            return [];
+        }
+        $rows = Product::withTemplates()->where('establishment_id', $est->id)->whereNotNull('vehicle')
+            ->where(fn ($q) => $q->whereIn('id', $headIds)->orWhereIn('parent_id', $headIds))->get(['id', 'parent_id', 'vehicle']);
+        $out = [];
+        foreach ($rows->whereNull('parent_id') as $h) {
+            $hv = self::data($h)['values'];
+            $sets = [$hv, ...$rows->where('parent_id', $h->id)->map(fn ($v) => array_merge($hv, self::data($v)['values']))->values()->all()];
+            foreach ($fields as $k => $f) {
+                $vals = [];
+                foreach ($sets as $vs) {
+                    if (($vs[$k] ?? null) === null || $vs[$k] === '') {
+                        continue;
+                    }
+                    $vals[] = $f['type'] === 'number' ? (float) $vs[$k] : ($f['type'] === 'bool' ? ($vs[$k] ? '1' : '0') : (string) $vs[$k]);
+                }
+                if ($vals) {
+                    $out[$h->id][$k] = array_values(array_unique($vals, SORT_REGULAR));
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * فلاتر المواصفات من البطاقات (لكل بطاقة specs = قيمها): القيم بأعدادها للنص والاختيار ونعم/لا (قيمتان فأكثر)،
+     * ومدى للأرقام (الأدنى أقل من الأعلى). {الحقل: {label, type, values: {القيمة: [المعروض، العدد]}}} أو {label, type: number, min, max, unit}
+     */
+    public static function specFacets(?Establishment $est, Collection $tiles): array
+    {
+        $out = [];
+        foreach (self::filterFields($est) as $k => $f) {
+            $have = $tiles->filter(fn ($t) => ! empty($t['specs'][$k]));
+            if ($have->isEmpty()) {
+                continue;
+            }
+            if ($f['type'] === 'number') {
+                $all = $have->flatMap(fn ($t) => $t['specs'][$k]);
+                if ($all->min() < $all->max()) {
+                    $out[$k] = ['label' => self::label($f), 'type' => 'number', 'min' => (float) floor($all->min()), 'max' => (float) ceil($all->max()),
+                        'unit' => app()->getLocale() === 'en' ? ($f['unit_en'] ?: $f['unit']) : $f['unit']];
+                }
+
+                continue;
+            }
+            $counts = [];
+            foreach ($have as $t) {
+                foreach ($t['specs'][$k] as $v) {
+                    $counts[$v] = ($counts[$v] ?? 0) + 1;
+                }
+            }
+            if (count($counts) > 1) {
+                // ترتيب الخيارات كما في القالب، والنص أبجديًا
+                $order = array_flip(array_column($f['options'], 'v'));
+                uksort($counts, fn ($a, $b) => [$order[$a] ?? PHP_INT_MAX, (string) $a] <=> [$order[$b] ?? PHP_INT_MAX, (string) $b]);
+                $out[$k] = ['label' => self::label($f), 'type' => $f['type'], 'values' => collect($counts)->map(fn ($n, $v) => [self::display($f, $f['type'] === 'bool' ? (bool) $v : $v), $n])->all()];
+            }
+        }
+
+        return $out;
+    }
+
+    /** هل تطابق قيم البطاقة فلاتر المواصفات المختارة {الحقل: [القيم]} أو {الحقل: {min, max}} */
+    public static function specMatch(array $specs, array $chosen): bool
+    {
+        foreach ($chosen as $k => $c) {
+            $vals = $specs[$k] ?? [];
+            $range = array_key_exists('min', $c) || array_key_exists('max', $c);
+            $ok = $range
+                ? collect($vals)->contains(fn ($v) => (($c['min'] ?? null) === null || $v >= $c['min']) && (($c['max'] ?? null) === null || $v <= $c['max']))
+                : array_intersect(array_map('strval', $vals), $c) !== [];
+            if (! $ok) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * تقرير الفحص المحفوظ في products.vehicle.inspection بصيغة موحّدة:
+     * {on: يظهر في المتجر, date, by: جهة الفحص, note, items: {بند: {s: ok|note|fault, n}}, body: {جزء: {s, n, p: صورة العيب}}}.
+     */
+    public static function inspection(?Product $p): array
+    {
+        $i = (array) (((array) ($p?->vehicle ?? []))['inspection'] ?? []);
+
+        return ['on' => (bool) ($i['on'] ?? true), 'date' => $i['date'] ?? null, 'by' => (string) ($i['by'] ?? ''), 'note' => (string) ($i['note'] ?? ''),
+            'items' => (array) ($i['items'] ?? []), 'body' => (array) ($i['body'] ?? [])];
+    }
+
+    /** ينظف مدخلات الفحص: البنود والأجزاء المعروفة بحالاتها فقط، وصورة العيب من صور السيارة نفسها */
+    public static function cleanInspection(array $in, array $photoFiles): array
+    {
+        $keys = collect(self::INSPECTION)->flatMap(fn ($s) => array_keys($s[2]))->all();
+        $txt = fn ($v, $max) => mb_substr(trim((string) $v), 0, $max);
+        $items = [];
+        foreach ((array) ($in['items'] ?? []) as $k => $row) {
+            $s = is_array($row) ? ($row['s'] ?? null) : $row;
+            if (in_array($k, $keys, true) && isset(self::ITEM_STATES[$s])) {
+                $items[$k] = array_filter(['s' => $s, 'n' => $txt($row['n'] ?? '', 120)], fn ($v) => $v !== '');
+            }
+        }
+        $body = [];
+        foreach ((array) ($in['body'] ?? []) as $k => $row) {
+            $s = is_array($row) ? ($row['s'] ?? null) : $row;
+            if (isset(self::PANELS[$k], self::PANEL_STATES[$s])) {
+                $photo = is_array($row) && in_array($row['p'] ?? null, $photoFiles, true) ? $row['p'] : '';
+                $body[$k] = array_filter(['s' => $s, 'n' => $s === 'original' ? '' : $txt($row['n'] ?? '', 120), 'p' => $s === 'original' ? '' : $photo], fn ($v) => $v !== '');
+            }
+        }
+        $date = $in['date'] ?? null;
+
+        return ['on' => filter_var($in['on'] ?? true, FILTER_VALIDATE_BOOLEAN), 'date' => is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? $date : null,
+            'by' => $txt($in['by'] ?? '', 80), 'note' => $txt($in['note'] ?? '', 500), 'items' => $items, 'body' => $body];
+    }
+
+    /** نسبة الحالة من 100: البند السليم 1 والملاحظة نصف والعطل صفر، والجزء الأصلي 1 والتجميلي نصف والجوهري صفر؛ وnull بلا بنود */
+    public static function inspectionScore(array $i): ?int
+    {
+        $w = [...array_map(fn ($r) => self::ITEM_STATES[$r['s']][2], $i['items']), ...array_map(fn ($r) => [1.0, 0.5, 0.0][self::PANEL_STATES[$r['s']][2]], $i['body'])];
+
+        return $w ? (int) round(array_sum($w) / count($w) * 100) : null;
+    }
+
+    /** وصف النسبة */
+    public static function scoreLabel(int $score): string
+    {
+        return __(match (true) { $score >= 90 => 'حالة ممتازة', $score >= 75 => 'حالة جيدة جدًا', $score >= 60 => 'حالة جيدة', default => 'تحتاج إلى عناية' });
+    }
+
+    /**
+     * تقرير الفحص للعرض (المتجر والطباعة) بلغة الصفحة: النسبة ووصفها، والأقسام ببنودها المفحوصة، والعيوب مرقّمة
+     * (أجزاء الهيكل غير الأصلية ثم البنود التي فيها ملاحظة أو عطل)؛ وnull للجديدة أو بلا بنود أو مخفي عن المتجر.
+     */
+    public static function inspectionReport(Product $car, bool $public = true): ?array
+    {
+        $i = self::inspection($car);
+        $score = self::inspectionScore($i);
+        if ($score === null || self::data($car)['condition'] !== 'used' || ($public && ! $i['on'])) {
+            return null;
+        }
+        $en = app()->getLocale() === 'en';
+        $l = fn (array $x) => $en ? $x[1] : $x[0];
+        $photos = collect(self::photos($car))->keyBy('file');
+        $defects = [];
+        $body = [];
+        foreach (self::PANELS as $k => $pn) {
+            $r = $i['body'][$k] ?? null;
+            $grade = $r ? self::PANEL_STATES[$r['s']][2] : null;
+            $body[$k] = ['grade' => $grade, 'n' => null];
+            if ($grade) {
+                $defects[] = ['label' => $l($pn), 'state' => $l(self::PANEL_STATES[$r['s']]), 'grade' => $grade, 'note' => $r['n'] ?? null, 'photo' => isset($r['p']) ? ($photos[$r['p']]['url'] ?? null) : null];
+                $body[$k]['n'] = count($defects);
+            }
+        }
+        $sections = [];
+        foreach (self::INSPECTION as $sk => [$ar, $enL, $items]) {
+            $rows = [];
+            foreach ($items as $k => $it) {
+                if ($r = $i['items'][$k] ?? null) {
+                    $rows[] = ['label' => $l($it), 's' => $r['s'], 'state' => $l(self::ITEM_STATES[$r['s']]), 'note' => $r['n'] ?? null];
+                    if ($r['s'] !== 'ok') {
+                        $defects[] = ['label' => $l($it), 'state' => $l(self::ITEM_STATES[$r['s']]), 'grade' => $r['s'] === 'fault' ? 2 : 1, 'note' => $r['n'] ?? null, 'photo' => null];
+                    }
+                }
+            }
+            if ($rows) {
+                $sections[] = ['key' => $sk, 'label' => $en ? $enL : $ar, 'rows' => $rows, 'ok' => collect($rows)->where('s', 'ok')->count()];
+            }
+        }
+
+        return ['score' => $score, 'label' => self::scoreLabel($score), 'date' => $i['date'], 'by' => $i['by'], 'note' => $i['note'],
+            'points' => count($i['items']) + count($i['body']), 'body' => $body, 'defects' => $defects, 'sections' => $sections];
     }
 
     /** التمويل للعرض في المتجر: الجهات والمدد والدفعة الأولى الافتراضية، وnull حين يوقفه التاجر أو لا جهات */

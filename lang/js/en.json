@@ -1189,5 +1189,10 @@
     "متوفرة في :branch": "Available in :branch",
     "متوفرة في فرعك": "Available in your branch",
     "مدة التوريد :d تقريبًا": "Delivery takes about :d",
-    "ننقلها إلى فرعك خلال :d": "We can move it to your branch within :d"
+    "ننقلها إلى فرعك خلال :d": "We can move it to your branch within :d",
+    "لم يُفحص بعد": "Not inspected yet",
+    "حالة ممتازة": "Excellent condition",
+    "حالة جيدة جدًا": "Very good condition",
+    "حالة جيدة": "Good condition",
+    "تحتاج إلى عناية": "Needs attention"
 }
