@@ -19,8 +19,10 @@
             }
             const printOn = () => localStorage.getItem(PK) !== 'off';
             // تذكرة لكل قسم مطبخ: تُطبع واحدة بعد الأخرى (نافذة الطباعة لا تقبل أكثر من مستند في وقت واحد)
-            const printAll = urls => { urls = (urls || []).filter(Boolean); if (!printOn() || !urls.length) return; printFrame(urls[0]); if (urls.length > 1) setTimeout(() => printAll(urls.slice(1)), 2500); };
+            // how = طريقة الفرع (TAS-2969): always = الطباعة الواحدة تُطبع دائمًا، device = حسب خيار هذا الجهاز، none = تطبعها أجهزة الأقسام
+            const printAll = (urls, how = 'device') => { urls = (urls || []).filter(Boolean); if (how === 'none' || (how !== 'always' && !printOn()) || !urls.length) return; printFrame(urls[0]); if (urls.length > 1) setTimeout(() => printAll(urls.slice(1), how), 2500); };
             $('rPrint').checked = printOn();
+            $('rPrint').closest('label').hidden = CFG.flow === 'single' || CFG.flow === 'printer';
             $('rPrint').addEventListener('change', e => localStorage.setItem(PK, e.target.checked ? 'on' : 'off'));
             const ago = m => m < 1 ? __('الآن') : m < 60 ? __(':m د').replace(':m', m) : __(':h س :m د').replace(':h', Math.floor(m / 60)).replace(':m', m % 60);
 
@@ -36,10 +38,10 @@
                 $('rDelPhone').value = st.delivery?.phone || ''; $('rDelName').value = st.delivery?.name || ''; $('rDelAddr').value = st.delivery?.address || ''; $('rDelTime').value = st.delivery?.time || '';
                 const o = st.order;
                 const hold = holds();
-                $('rSendTxt').textContent = hold ? __('حفظ الطلب') : __('إرسال للمطبخ');
+                $('rSendTxt').textContent = hold ? __('حفظ الطلب') : CFG.flow === 'single' ? __('طباعة الطلب') : __('إرسال للمطبخ');
                 $('rSend').title = hold ? __('الدفع قبل التحضير: يصل المطبخ بعد الدفع') + ' (Alt+K)' : 'Alt+K';
                 $('rOrder').classList.toggle('hidden', !o); $('rOrder').classList.toggle('flex', !!o);
-                if (o) { $('rOrderNo').textContent = __('طلب رقم :n').replace(':n', o.number); $('rOrderMeta').textContent = [o.place, o.user, ago(o.minutes), o.paid > 0 ? __('دُفع منه :x').replace(':x', money(o.paid)) : '', o.held ? __('يصل المطبخ بعد الدفع') : ''].filter(Boolean).join(' · '); }
+                if (o) { $('rOrderNo').textContent = __('طلب رقم :n').replace(':n', o.number); $('rOrderMeta').textContent = [o.place, o.user, ago(o.minutes), o.paid > 0 ? __('دُفع منه :x').replace(':x', money(o.paid)) : '', o.held ? __('يصل المطبخ بعد الدفع') : '', o.waiting ? __('فيه أصناف لم تُرسل للمطبخ') : ''].filter(Boolean).join(' · '); }
                 $('rSplitBtn').classList.toggle('hidden', !o || !!split); $('rBillBtn').classList.toggle('hidden', !o || !!split);
                 $('rSplitBar').classList.toggle('hidden', !split); $('rSplitBar').classList.toggle('flex', !!split);
                 if (split) $('rSplitTxt').textContent = split.mode === 'equal' ? __('حصة واحدة من :n من الطلب رقم :o').replace(':n', split.n).replace(':o', o?.number) : __('أصناف مختارة من الطلب رقم :o').replace(':o', o?.number);
@@ -111,7 +113,7 @@
                     const d = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(d.errors ? Object.values(d.errors).flat()[0] : (d.message || __('تعذّر الحفظ.')));
                     if (d.order) {
-                        printAll(d.ticket_urls || [d.ticket_url]);
+                        printAll(d.ticket_urls || [d.ticket_url], d.kitchen_print);
                         window.toast?.((d.order.held ? __('حُفظ طلب «:t» (الطلب رقم :n)، ويصل المطبخ بعد الدفع.') : __('أُرسل طلب «:t» إلى المطبخ (الطلب رقم :n).')).replace(':t', x.table).replace(':n', d.order.number), 'success');
                     }
                     const loaded = d.order && st.order?.id === d.order.id;
@@ -135,13 +137,13 @@
                         const o = t.order_id ? byId[t.order_id] : null, mine = st.table?.id === t.id;
                         return `<button type="button" data-rt="${t.id}" class="flex min-h-20 flex-col items-start justify-between rounded-xl border p-2.5 text-start ${o ? 'border-brand-600 bg-brand-600 text-on-brand' : 'border-slate-300 hover:border-slate-500 dark:border-slate-600'} ${mine ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900' : ''}">
                             <span class="w-full truncate font-bold">${asked[t.id] ? '● ' : ''}${esc(t.name)}</span>
-                            ${o ? `<span class="text-xs tabular-nums opacity-90">#${o.number} · ${money(o.total)}${o.held ? ' · ' + __('غير مدفوع') : ''}</span><span class="text-xs opacity-80">${ago(o.minutes)}</span>` : `<span class="text-xs text-slate-500">${__(':n مقاعد').replace(':n', t.seats)} · ${__('متاحة')}</span>`}
+                            ${o ? `<span class="text-xs tabular-nums opacity-90">#${o.number} · ${money(o.total)}${o.held ? ' · ' + __('غير مدفوع') : ''}${o.waiting ? ' · ' + __('لم يُرسل') : ''}</span><span class="text-xs opacity-80">${ago(o.minutes)}</span>` : `<span class="text-xs text-slate-500">${__(':n مقاعد').replace(':n', t.seats)} · ${__('متاحة')}</span>`}
                         </button>`;
                     }).join('')}</div>`).join('')
                     : `<p class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">${__('لا توجد طاولات في هذا الفرع.')} ${CFG.tables ? `<a class="font-semibold underline" href="${CFG.tables}">${__('أضف الطاولات')}</a>` : ''}</p>`;
                 const others = data.orders.filter(o => o.service !== 'dine_in' || !o.table_id);
                 $('rOthers').innerHTML = others.length ? others.map(o => `<button type="button" data-ro="${o.id}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-start hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 ${st.order?.id === o.id ? 'ring-2 ring-slate-900 dark:ring-white' : ''}">
-                        <span class="min-w-0"><span class="block font-semibold">#${o.number} · ${esc(o.service_label)}${o.held ? ` <span class="badge">${__('بانتظار الدفع')}</span>` : ''}</span><span class="block truncate text-xs text-slate-500">${esc([o.delivery?.name || o.party || (o.delivery?.phone ? '' : __('بدون عميل')), o.delivery?.phone].filter(Boolean).join(' · '))} · ${o.items.length} ${__('صنف')} · ${ago(o.minutes)}</span></span>
+                        <span class="min-w-0"><span class="block font-semibold">#${o.number} · ${esc(o.service_label)}${o.held ? ` <span class="badge">${__('بانتظار الدفع')}</span>` : ''}${o.waiting ? ` <span class="badge badge-warn">${__('بانتظار الإرسال')}</span>` : ''}</span><span class="block truncate text-xs text-slate-500">${esc([o.delivery?.name || o.party || (o.delivery?.phone ? '' : __('بدون عميل')), o.delivery?.phone].filter(Boolean).join(' · '))} · ${o.items.length} ${__('صنف')} · ${ago(o.minutes)}</span></span>
                         <b class="shrink-0 tabular-nums">${money(o.total)}</b></button>`).join('')
                     : `<p class="text-sm text-slate-500 sm:col-span-2">${__('لا توجد طلبات سفري أو توصيل مفتوحة.')}</p>`;
             }
@@ -206,7 +208,7 @@
                     try { r = await fetch(st.order ? st.order.update_url : CFG.store, {method: st.order ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify(body)}); } catch { throw new Error(__('لا يوجد اتصال بالخادم. الطلب لم يُرسل — أعد المحاولة.')); }
                     const d = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(errText(d));
-                    printAll(d.ticket_urls || [d.ticket_url]);
+                    printAll(d.ticket_urls || [d.ticket_url], d.kitchen_print);
                     const o = d.order;
                     clear(); renderHits();
                     flash(o.held ? __('حُفظ الطلب رقم :n (:p). يصل المطبخ بعد الدفع.').replace(':n', o.number).replace(':p', o.place) : __('أُرسل الطلب رقم :n (:p) إلى المطبخ.').replace(':n', o.number).replace(':p', o.place));
@@ -220,7 +222,7 @@
                     const r = await post(o.cancel_url, {revision: o.revision});
                     const d = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(errText(d));
-                    printAll(d.ticket_urls || [d.ticket_url]);
+                    printAll(d.ticket_urls || [d.ticket_url], d.kitchen_print);
                     clear(); renderHits(); flash(__('أُلغي الطلب رقم :n.').replace(':n', o.number)); refresh();
                 } catch (e) { flash(e.message); }
             }
@@ -331,7 +333,7 @@
                 detach: () => { if (st.order && dirty() && !confirm(__('في الطلب أصناف لم تُرسل إلى المطبخ وستُحذف من الشاشة. متابعة؟'))) return; clear(); renderHits(); },
                 payload: () => ({split: split ? true : undefined, order_id: st.order?.id || null, revision: st.order?.revision ?? null, service: st.service, table_id: st.service === 'dine_in' ? (st.table?.id || null) : null, guests: st.guests, delivery: CONTACT.includes(st.service) ? (st.delivery || {}) : undefined, items: lines()}),
                 afterSale: d => {
-                    printAll(d.kitchen_urls || [d.kitchen_url]);
+                    printAll(d.kitchen_urls || [d.kitchen_url], d.kitchen_print);
                     if (split && st.order) { // بعد دفع جزء يعود باقي الطلب إلى الشاشة
                         reopen = st.order.id;
                         if (split.mode === 'equal') localStorage.setItem(SK(reopen), Math.max(1, split.n - 1));

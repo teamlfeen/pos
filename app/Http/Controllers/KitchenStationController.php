@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Branch;
 use App\Models\Category;
 use App\Models\KitchenStation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use App\Services\RestaurantOrders;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /** أقسام المطبخ: كل قسم يأخذ أصناف تصنيفاته في تذكرة خاصة به، والتصنيف الجاهز لا يُرسل للمطبخ */
@@ -19,7 +22,29 @@ class KitchenStationController extends Controller
         return view('restaurant.stations', [
             'stations' => KitchenStation::with(['categories' => fn ($q) => $q->orderBy('name')])->where('establishment_id', $est)->orderBy('sort')->orderBy('id')->get(),
             'categories' => Category::query()->where('establishment_id', $est)->orderBy('name')->get(['id', 'public_id', 'name', 'kitchen_station_id', 'skip_kitchen']),
+            'branches' => $this->restaurantBranches($request),
         ]);
+    }
+
+    /** طريقة وصول الطلب إلى المطبخ لكل فرع مطعم (TAS-2969) */
+    public function flow(Request $request): RedirectResponse
+    {
+        $branches = $this->restaurantBranches($request)->keyBy('id');
+        $data = $request->validate(['flow' => ['required', 'array'], 'flow.*' => ['required', Rule::in(RestaurantOrders::FLOWS)]]);
+        foreach ($data['flow'] as $id => $flow) {
+            $branches[(int) $id]?->update(['kitchen_flow' => $flow]);
+        }
+
+        return back()->with('status', __('حُفظت طريقة وصول الطلب إلى المطبخ.'));
+    }
+
+    /** فروع المنشأة بنشاط «مطاعم» التي يصل إليها المستخدم */
+    private function restaurantBranches(Request $request)
+    {
+        $user = $request->user();
+
+        return Branch::with('activity')->where('establishment_id', $user->establishment_id)->orderBy('id')->get()
+            ->filter(fn ($b) => $b->activity?->mode === 'restaurant' && $user->canAccessBranch($b->id))->values();
     }
 
     public function store(Request $request): RedirectResponse

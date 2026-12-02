@@ -1114,6 +1114,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->name('store');
             Route::put('/skip', 'skip')->name('skip');
+            Route::put('/flow', 'flow')->name('flow');
             Route::put('/{station}', 'update')->name('update');
             Route::delete('/{station}', 'destroy')->name('destroy');
         });

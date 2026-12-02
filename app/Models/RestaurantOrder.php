@@ -44,6 +44,12 @@ class RestaurantOrder extends Model
         return (self::payRules($est)[$service] ?? 'after') === 'before';
     }
 
+    /** في الطلب أصناف أضافها النادل لم يرسلها الكاشير إلى المطبخ بعد (الإرسال اليدوي والطباعة الواحدة، TAS-2969) */
+    public function awaitsCashier(): bool
+    {
+        return ! $this->held && collect($this->items ?? [])->contains(fn ($i) => (float) $i['quantity'] - (float) ($i['sent'] ?? $i['quantity']) > 0.0005);
+    }
+
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);

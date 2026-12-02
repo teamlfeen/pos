@@ -25,6 +25,9 @@ use Illuminate\View\View;
 /** وضع المطعم: الطاولات وطلباتها المفتوحة من نقطة البيع، وطباعة تذكرة المطبخ، وإدارة الطاولات */
 class RestaurantController extends Controller
 {
+    /** الطلب من نقطة البيع يرسله الكاشير؛ وتطبيق الموظف (الصنف الفرعي) طلب نادل */
+    protected bool $cashier = true;
+
     /** خريطة الطاولات والطلبات المفتوحة لفرع الصندوق (نافذة «الطاولات» في نقطة البيع) */
     public function orders(Request $request): JsonResponse
     {
@@ -145,7 +148,7 @@ class RestaurantController extends Controller
         abort_unless($request->user()->can('sell'), 403);
         $data = $this->validated($request);
         $register = $this->register($request, (int) $data['cash_register_id']);
-        [$order, $tickets] = $service->save($request->user(), $register, $data);
+        [$order, $tickets] = $service->save($request->user(), $register, $data, null, $this->cashier);
 
         return $this->saved($order, $tickets, 201);
     }
@@ -156,7 +159,7 @@ class RestaurantController extends Controller
         $data = $this->validated($request);
         $register = $this->register($request, (int) $data['cash_register_id']);
         abort_unless($order->branch_id === $register->branch_id, 404);
-        [$order, $tickets] = $service->save($request->user(), $register, $data, $order);
+        [$order, $tickets] = $service->save($request->user(), $register, $data, $order, $this->cashier);
 
         return $this->saved($order, $tickets);
     }
@@ -264,7 +267,7 @@ class RestaurantController extends Controller
             'id' => $o->id, 'key' => $o->public_id, 'number' => $o->number, 'service' => $o->service, 'service_label' => $o->serviceLabel(), 'place' => $o->place(),
             'table_id' => $o->dining_table_id, 'guests' => $o->guests, 'party_id' => $o->party_id, 'party' => $o->party?->name,
             'delivery' => $o->contact(),
-            'notes' => $o->notes, 'items' => $o->items, 'held' => (bool) $o->held, 'total' => (float) $o->total, 'paid' => (float) $o->paid, 'revision' => (int) $o->revision,
+            'notes' => $o->notes, 'items' => $o->items, 'held' => (bool) $o->held, 'waiting' => $o->awaitsCashier(), 'total' => (float) $o->total, 'paid' => (float) $o->paid, 'revision' => (int) $o->revision,
             'user' => $o->user?->name, 'minutes' => (int) $o->created_at->diffInMinutes(now()),
             'update_url' => route('restaurant.orders.update', $o), 'cancel_url' => route('restaurant.orders.cancel', $o),
             'bill_url' => route('restaurant.orders.bill', $o),
@@ -275,8 +278,10 @@ class RestaurantController extends Controller
     public static function ticketUrls(array $tickets): array
     {
         $urls = array_map(fn ($t) => route('restaurant.tickets.print', [$t, 'autoprint' => 1]), $tickets);
+        $branch = $tickets ? Branch::find($tickets[0]->branch_id) : null;
 
-        return ['ticket_url' => $urls[0] ?? null, 'ticket_urls' => $urls];
+        // kitchen_print: أين تُطبع حسب طريقة الفرع (always | device | none)
+        return ['ticket_url' => $urls[0] ?? null, 'ticket_urls' => $urls, 'kitchen_print' => $branch ? RestaurantOrders::printAt($branch) : 'device'];
     }
 
     private function saved(RestaurantOrder $order, array $tickets, int $status = 200): JsonResponse

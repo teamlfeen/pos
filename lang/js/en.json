@@ -1241,5 +1241,9 @@
     "تحقق من المعدات.": "Check the equipment.",
     "اكتب موقع التوصيل.": "Enter the delivery location.",
     "الرقم الموحد للمنشأة": "Business unified number",
-    "الرئيسية": "Home"
+    "الرئيسية": "Home",
+    "طباعة الطلب": "Print order",
+    "فيه أصناف لم تُرسل للمطبخ": "Has items not sent to the kitchen",
+    "لم يُرسل": "Not sent",
+    "بانتظار الإرسال": "Waiting to send"
 }

@@ -12895,5 +12895,16 @@
     "الأدوات المتاحة حسب الأقسام التي سمح بها المالك، والقيم التي تظهر «[محجوب]» بيانات حساسة أقفلها: لا تطلبها ولا تحاول تعديلها. وجرّب أي تعديل كبير بـ dry_run أولًا.": "The tools available follow the sections the owner allowed, and values shown as “[hidden]” are sensitive data they locked: do not ask for them or try to change them. Try any large change with dry_run first.",
     "أقسام النظام": "System sections",
     "قسم النظام": "Section",
-    "الصلاحيات الكاملة": "Full access"
+    "الصلاحيات الكاملة": "Full access",
+    "إنقاص ما وصل المطبخ أو حذفه يكون من الكاشير في هذا الفرع.": "In this branch, only the cashier can reduce or remove what already reached the kitchen.",
+    "حُفظت طريقة وصول الطلب إلى المطبخ.": "Kitchen order flow saved.",
+    "طريقة وصول الطلب إلى المطبخ": "How orders reach the kitchen",
+    "لكل فرع طريقته، وتُطبَّق على الكاشير والمنيو الإلكتروني وتطبيق الموظف.": "Each branch has its own; it applies to the cashier, the online menu and the staff app.",
+    "طباعة واحدة عند الكاشير": "One print at the cashier",
+    "يطبع الكاشير ورقة طلب واحدة بكل الأصناف ويسلّمها للمطبخ، بلا تذاكر لأقسام المطبخ. طلبات النادل والطاولات تنتظر الكاشير.": "The cashier prints one order slip with all items and hands it to the kitchen, with no kitchen section tickets. Waiter and table orders wait for the cashier.",
+    "يدوي من الكاشير": "Manual by the cashier",
+    "يضغط الكاشير «إرسال للمطبخ» بنفسه، وتُطبع عنده تذكرة لكل قسم. طلبات النادل والطاولات تنتظر الكاشير.": "The cashier presses \"Send to kitchen\" and a ticket per section prints at the cashier. Waiter and table orders wait for the cashier.",
+    "إرسال مباشر لطابعة كل قسم": "Straight to each section's printer",
+    "يصل الطلب مباشرة من الكاشير والنادل والطاولات، ويطبعه جهاز كل قسم على طابعته (الطباعة التلقائية تعمل افتراضيًا).": "Orders from the cashier, waiters and tables arrive at once and each section's device prints them on its printer (auto print is on by default).",
+    "يصل الطلب مباشرة إلى شاشة المطبخ وأقسامها، ويتابع المطبخ حالته من الشاشة. ويطبع الكاشير نسخة إن فعّل الطباعة على جهازه.": "Orders go straight to the kitchen screen and its sections, where the kitchen tracks them. The cashier prints a copy if printing is on for that device."
 }

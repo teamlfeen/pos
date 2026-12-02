@@ -122,7 +122,8 @@ class TableRequests
         ]);
         $what = implode(__('، '), array_map(fn ($i) => $i['quantity'].' × '.$i['name'], array_slice($items, 0, 4))).(count($items) > 4 ? '…' : '');
         // الإرسال المباشر: يُضاف إلى طلب الطاولة ويصل المطبخ دون تدخل، على أول صندوق في الفرع
-        $register = self::mode($branch) === 'auto' ? CashRegister::query()->where('branch_id', $branch->id)->orderBy('id')->first() : null;
+        // الإرسال اليدوي والطباعة الواحدة (TAS-2969): طلب الضيف ينتظر أن يرسله الكاشير حتى مع «يصل المطبخ مباشرة»
+        $register = self::mode($branch) === 'auto' && ! RestaurantOrders::cashierSends($branch) ? CashRegister::query()->where('branch_id', $branch->id)->orderBy('id')->first() : null;
         if ($register) {
             [$order] = $this->accept($req, null, $register);
             $this->notify($req->refresh(), __('«:t» طلبت، ووصل الطلب إلى المطبخ (رقم :n)', ['t' => $table->name, 'n' => $order->number]), $what);

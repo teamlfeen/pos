@@ -65,7 +65,7 @@
         sBtn.addEventListener('click', () => { sound = !sound; localStorage.setItem('kitchen.sound', sound ? 'on' : 'off'); paintSound(); }); paintSound();
         // الطباعة التلقائية لكل جهاز وقسم: جهاز قسم المشويات يطبع تذاكر المشويات على طابعته
         const PK = 'kitchen.print.' + @json($branchId . ':' . $station), pBtn = document.getElementById('kPrint');
-        let autoPrint = localStorage.getItem(PK) === 'on', queue = [];
+        let autoPrint = (localStorage.getItem(PK) ?? @json($flow === 'printer' ? 'on' : 'off')) === 'on', queue = [];
         const paintPrint = () => { pBtn.textContent = autoPrint ? __('الطباعة التلقائية: تعمل') : __('الطباعة التلقائية: متوقفة'); pBtn.setAttribute('aria-pressed', autoPrint); };
         pBtn.addEventListener('click', () => { autoPrint = !autoPrint; localStorage.setItem(PK, autoPrint ? 'on' : 'off'); paintPrint(); }); paintPrint();
         const printNext = () => { const u = queue.shift(); if (!u) return; window.printFrame ? printFrame(u) : open(u, '_blank'); if (queue.length) setTimeout(printNext, 2500); };

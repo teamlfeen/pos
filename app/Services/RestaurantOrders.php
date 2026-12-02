@@ -38,6 +38,30 @@ class RestaurantOrders
     }
 
     /**
+     * طريقة وصول الطلب إلى المطبخ لكل فرع (TAS-2969):
+     * single = طباعة واحدة عند الكاشير بلا تذاكر أقسام، manual = يرسله الكاشير بنفسه ويطبع التذاكر عنده،
+     * printer = يصل مباشرة ويطبعه جهاز كل قسم على طابعته، screen = يصل مباشرة إلى شاشة المطبخ (الافتراضي كما كان).
+     */
+    public const FLOWS = ['single', 'manual', 'printer', 'screen'];
+
+    public static function flow(Branch $branch): string
+    {
+        return in_array($branch->kitchen_flow, self::FLOWS, true) ? $branch->kitchen_flow : 'screen';
+    }
+
+    /** الطباعة اليدوية والطباعة الواحدة: طلب النادل والضيف ينتظر أن يرسله الكاشير */
+    public static function cashierSends(Branch $branch): bool
+    {
+        return in_array(self::flow($branch), ['single', 'manual'], true);
+    }
+
+    /** أين تُطبع تذاكر الإرسال: always = عند الكاشير دائمًا، device = حسب خيار جهاز الكاشير، none = لا يطبعها الكاشير */
+    public static function printAt(Branch $branch): string
+    {
+        return match (self::flow($branch)) { 'single' => 'always', 'printer' => 'none', default => 'device' };
+    }
+
+    /**
      * طلب المتجر الإلكتروني (أو تطبيق توصيل) يُقبل في فرع مطعم: طلب مطعم مربوط به (استلام أو توصيل ببيانات العميل)
      * وتذكرة مطبخ بكل أصنافه. لا يظهر في «الطاولات» لأن تحصيله من شاشة الطلبات الإلكترونية.
      */
@@ -87,10 +111,15 @@ class RestaurantOrders
         }
     }
 
-    /** حفظ الطلب (جديد أو تعديل) وإرسال الفرق إلى المطبخ. المستخدم null = الضيف من رمز QR الطاولة @return array{0: RestaurantOrder, 1: list<KitchenTicket>} */
-    public function save(?User $user, CashRegister $register, array $data, ?RestaurantOrder $order = null): array
+    /**
+     * حفظ الطلب (جديد أو تعديل) وإرسال الفرق إلى المطبخ. المستخدم null = الضيف من رمز QR الطاولة،
+     * و$cashier = false لطلب النادل من تطبيق الموظف (ينتظر الكاشير في الطريقتين اليدوية والطباعة الواحدة)
+     *
+     * @return array{0: RestaurantOrder, 1: list<KitchenTicket>}
+     */
+    public function save(?User $user, CashRegister $register, array $data, ?RestaurantOrder $order = null, bool $cashier = true): array
     {
-        return DB::transaction(function () use ($user, $register, $data, $order) {
+        return DB::transaction(function () use ($user, $register, $data, $order, $cashier) {
             if ($order) {
                 $order = RestaurantOrder::query()->lockForUpdate()->findOrFail($order->id);
                 $this->assertOpen($order, $data['revision'] ?? null);
@@ -103,6 +132,15 @@ class RestaurantOrders
             $hold = RestaurantOrder::payFirst($register->branch->establishment, $order->service) && ($wasHeld || ! $order->exists || ! $order->tickets()->exists());
             [$items, $ticketLines] = $this->diff($register->branch->establishment_id, $wasHeld ? [] : ($order->items ?? []), $data['items']);
             $this->assertAvailable($register->branch_id, $ticketLines);
+            if (! $hold && $ticketLines && ! $cashier && self::cashierSends($register->branch)) {
+                // الإرسال اليدوي: ما يضيفه النادل يُحفظ في الطلب بكمية «المرسل» السابقة، فيرسل الكاشير الفرق وحده
+                if (array_filter($ticketLines, fn ($t) => ! empty($t['void']))) {
+                    throw ValidationException::withMessages(['items' => __('إنقاص ما وصل المطبخ أو حذفه يكون من الكاشير في هذا الفرع.')]);
+                }
+                $prev = array_column($order->items ?? [], null, 'key');
+                $items = array_map(fn ($i) => ['sent' => (float) ($prev[$i['key']]['sent'] ?? $prev[$i['key']]['quantity'] ?? 0)] + $i, $items);
+                $ticketLines = [];
+            }
             $order->items = $items;
             $order->held = $hold;
             $order->total = round((float) ($data['total'] ?? 0), 2);
@@ -397,13 +435,14 @@ class RestaurantOrders
             ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
             ->leftJoin('kitchen_stations', fn ($j) => $j->on('kitchen_stations.id', '=', 'categories.kitchen_station_id')->where('kitchen_stations.is_active', true))
             ->get(['products.id', 'products.sku', 'categories.skip_kitchen', 'kitchen_stations.id as station_id', 'kitchen_stations.sort as station_sort'])->keyBy('id');
+        $single = self::flow($order->branch) === 'single'; // طباعة واحدة: تذكرة واحدة بلا أقسام
         $groups = [];
         foreach ($lines as $l) {
             $r = $route[$l['pid']] ?? null;
             if ($r?->skip_kitchen || $r?->sku === 'DELIVERY') { // رسوم التوصيل ليست صنفًا يُحضَّر
                 continue;
             }
-            $sid = $r?->station_id ? (int) $r->station_id : 0;
+            $sid = ! $single && $r?->station_id ? (int) $r->station_id : 0;
             $groups[$sid]['sort'] = $sid ? [0, (int) $r->station_sort, $sid] : [1, 0, 0];
             $groups[$sid]['items'][] = array_diff_key($l, ['pid' => 1]);
         }

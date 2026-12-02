@@ -6,6 +6,38 @@
         <button type="button" class="btn btn-primary" onclick="openStation()">+ {{ __('قسم') }}</button>
     </x-slot:actions>
 
+    {{-- طريقة وصول الطلب إلى المطبخ لكل فرع (TAS-2969) --}}
+    @php
+        $flows = [
+            'single' => [__('طباعة واحدة عند الكاشير'), __('يطبع الكاشير ورقة طلب واحدة بكل الأصناف ويسلّمها للمطبخ، بلا تذاكر لأقسام المطبخ. طلبات النادل والطاولات تنتظر الكاشير.')],
+            'manual' => [__('يدوي من الكاشير'), __('يضغط الكاشير «إرسال للمطبخ» بنفسه، وتُطبع عنده تذكرة لكل قسم. طلبات النادل والطاولات تنتظر الكاشير.')],
+            'printer' => [__('إرسال مباشر لطابعة كل قسم'), __('يصل الطلب مباشرة من الكاشير والنادل والطاولات، ويطبعه جهاز كل قسم على طابعته (الطباعة التلقائية تعمل افتراضيًا).')],
+            'screen' => [__('شاشة المطبخ'), __('يصل الطلب مباشرة إلى شاشة المطبخ وأقسامها، ويتابع المطبخ حالته من الشاشة. ويطبع الكاشير نسخة إن فعّل الطباعة على جهازه.')],
+        ];
+    @endphp
+    @if ($branches->isNotEmpty())
+    <form method="POST" action="{{ route('restaurant.stations.flow') }}" class="card mb-6 !p-4" id="kitchenFlow">
+        @csrf @method('PUT')
+        <h2 class="font-bold">{{ __('طريقة وصول الطلب إلى المطبخ') }}</h2>
+        <p class="mt-1 text-sm text-slate-500">{{ __('لكل فرع طريقته، وتُطبَّق على الكاشير والمنيو الإلكتروني وتطبيق الموظف.') }}</p>
+        @foreach ($branches as $b)
+            @php $cur = \App\Services\RestaurantOrders::flow($b); @endphp
+            <fieldset class="mt-4">
+                @if ($branches->count() > 1)<legend class="mb-2 text-sm font-semibold">{{ $b->name }}</legend>@else<legend class="sr-only">{{ $b->name }}</legend>@endif
+                <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                    @foreach ($flows as $key => [$label, $hint])
+                        <label class="flex cursor-pointer gap-2.5 rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-slate-100 dark:has-[:checked]:ring-slate-100">
+                            <input type="radio" name="flow[{{ $b->id }}]" value="{{ $key }}" class="mt-0.5 shrink-0" @checked($cur === $key)>
+                            <span class="min-w-0"><span class="block text-sm font-semibold">{{ $label }}</span><span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ $hint }}</span></span>
+                        </label>
+                    @endforeach
+                </div>
+            </fieldset>
+        @endforeach
+        <div class="mt-3 flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
+    </form>
+    @endif
+
     <div class="mb-4 rounded-xl border border-slate-200 p-3 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
         {{ __('لكل قسم جهاز: افتح «شاشة المطبخ» على جهاز القسم واختر القسم منها، وفعّل «الطباعة التلقائية» لتُطبع كل تذكرة جديدة على الطابعة المتصلة بذلك الجهاز.') }}
     </div>

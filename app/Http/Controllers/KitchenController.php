@@ -24,7 +24,9 @@ class KitchenController extends Controller
 
         return view('restaurant.kitchen', [
             'branches' => $branches,
-            'branchId' => $this->branchId($request, $branches),
+            'branchId' => $branchId = $this->branchId($request, $branches),
+            // طريقة وصول الطلب للمطبخ (TAS-2969): «مباشر للطابعة» يشغّل الطباعة التلقائية افتراضيًا على جهاز القسم
+            'flow' => ($b = $branches->firstWhere('id', $branchId)) ? \App\Services\RestaurantOrders::flow($b) : 'screen',
             'stations' => $stations,
             // شاشة قسم: رقم القسم، أو main للمطبخ العام، أو فارغ لكل الأقسام
             'station' => $request->query('station') === 'main' ? 'main' : ($stations->firstWhere('id', $request->integer('station'))?->id ?? ''),
@@ -84,7 +86,7 @@ class KitchenController extends Controller
         abort_unless($request->user()->can('kitchen'), 403);
 
         return Branch::with('activity:id,mode')->where('establishment_id', $request->user()->establishment_id)
-            ->whereIn('id', $request->user()->branchIds())->orderBy('name')->get(['id', 'public_id', 'name', 'activity_id', 'establishment_id']);
+            ->whereIn('id', $request->user()->branchIds())->orderBy('name')->get(['id', 'public_id', 'name', 'activity_id', 'establishment_id', 'kitchen_flow']);
     }
 
     private function branchId(Request $request, $branches): int
