@@ -11533,5 +11533,17 @@
     "سيارات المعرض": "Showroom cars",
     "فئات السيارة": "Trims",
     "العام: :v": "General: :v",
-    "اختر مزايا السيارة من المكتبة. وللفئة مزايا خاصة من تبويب «فئات السيارة»، فتظهر في المتجر المزايا غير المتوفرة فيها مشطوبة.": "Choose the car's features from the library. A trim can have its own features in the \"Trims\" tab, and the store shows features missing from a trim crossed out."
+    "اختر مزايا السيارة من المكتبة. وللفئة مزايا خاصة من تبويب «فئات السيارة»، فتظهر في المتجر المزايا غير المتوفرة فيها مشطوبة.": "Choose the car's features from the library. A trim can have its own features in the \"Trims\" tab, and the store shows features missing from a trim crossed out.",
+    "قسم السيارات غير مفعّل. يفعّله التاجر من الإعدادات ← الإضافات ← معرض السيارات.": "The cars section is off. The merchant turns it on from Settings → Add-ons → Car dealership.",
+    "تعديل قالب السيارات والتمويل": "Car template and finance change",
+    "أرسل معرّف السيارة نفسها (القالب) لا أحد متغيراتها.": "Send the id of the car itself (the template), not one of its variants.",
+    "الحالة new أو used.": "Condition is new or used.",
+    "مزايا غير موجودة في المكتبة: :keys": "Features not in the library: :keys",
+    "صورة أو تصنيف غير صحيح: :f": "Invalid photo or category: :f",
+    "فئة غير موجودة: :t. الفئات: :all": "Unknown trim: :t. Trims: :all",
+    "بيانات السيارة «:name»": "Car details of \":name\"",
+    "الحقل «:k» ليس «حسب الفئة»، فيُكتب في values العامة.": "Field \":k\" is not \"per trim\"; write it in the general values.",
+    "حقل غير موجود في القالب: :k": "Field not in the template: :k",
+    "قيمة غير صالحة للحقل «:k»: :v": "Invalid value for field \":k\": :v",
+    "قالب السيارات والتمويل": "Car template and finance"
 }

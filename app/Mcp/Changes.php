@@ -28,7 +28,8 @@ class Changes
     public const MODELS = ['page' => StorePage::class, 'product' => Product::class, 'category' => Category::class, 'store' => OnlineStore::class, 'banner' => StoreBanner::class];
 
     public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات',
-        'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع', 'order_form' => 'نموذج طلب منتج', 'order' => 'طلب', 'access' => 'صلاحيات الربط'];
+        'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع', 'order_form' => 'نموذج طلب منتج', 'order' => 'طلب', 'access' => 'صلاحيات الربط',
+        'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل'];
 
     /** أنواع تُسجَّل للاطلاع فقط ولا يُتراجع عنها: الرموز السرية، وتنفيذ الطلبات (TAS-2928)، وتغيير التاجر للصلاحيات */
     public const LOG_ONLY = ['digital_codes', 'order', 'access'];
@@ -139,6 +140,8 @@ class Changes
             'payments' => ($store = OnlineStore::find($change->target_id)) ? collect($after)->map(fn ($v, $m) => (bool) (\App\Services\StorePayments::setting($store, $m)['on'] ?? true))->all() : null,
             'categories_order' => Category::whereIn('id', array_keys($after))->pluck('sort', 'id')->map(fn ($s) => (int) $s)->all(),
             'order_form' => ($p = Product::withTemplates()->find($change->target_id)) ? ['order_form' => $p->order_form] : null,
+            'vehicle' => ($p = Product::withTemplates()->with('variants')->find($change->target_id)) ? ['head' => $p->vehicle, 'variants' => $p->variants->mapWithKeys(fn ($v) => [$v->id => $v->vehicle])->all()] : null,
+            'vehicle_settings' => (array) (Establishment::find($change->target_id)?->settings['vehicles'] ?? []),
             default => ($m = self::MODELS[$change->target_type]::find($change->target_id))
                 ? array_intersect_key(self::attributes($m), $after ?: array_flip(array_keys((array) $change->before))) : null,
         };
@@ -182,6 +185,25 @@ class Changes
                     $settings[$method] = ['on' => (bool) $on] + ($settings[$method] ?? []) + ['mode' => 'platform'];
                 }
                 $store->update(['payment_settings' => $settings]);
+
+                return;
+            case 'vehicle':
+                $car = Product::withTemplates()->where('establishment_id', $change->establishment_id)->whereKey($change->target_id)->firstOrFail();
+                $car->forceFill(['vehicle' => $state['head'] ?? null])->save();
+                foreach ((array) ($state['variants'] ?? []) as $id => $v) {
+                    Product::withTemplates()->where('parent_id', $car->id)->whereKey((int) $id)->first()?->forceFill(['vehicle' => $v ?: null])->save();
+                }
+
+                return;
+            case 'vehicle_settings':
+                $est = Establishment::whereKey($change->target_id)->firstOrFail();
+                $settings = $est->settings ?? [];
+                if ($state) {
+                    $settings['vehicles'] = $state;
+                } else {
+                    unset($settings['vehicles']);
+                }
+                $est->forceFill(['settings' => $settings])->save();
 
                 return;
             case 'order_form':

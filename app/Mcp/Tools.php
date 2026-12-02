@@ -23,6 +23,7 @@ use App\Services\StorePageBlocks;
 use App\Support\Addons;
 use App\Support\CustomTheme;
 use App\Support\ProductImage;
+use App\Support\Vehicles;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -179,6 +180,17 @@ class Tools
                 ['product' => $id('معرّف المنتج'), 'lead_days' => ['type' => ['integer', 'null'], 'minimum' => 0], 'free_revisions' => ['type' => ['integer', 'null'], 'minimum' => 0], 'delivery' => ['type' => ['string', 'null'], 'enum' => [...array_keys(OrderForms::DELIVERY), null]],
                     'rush_on' => ['type' => 'boolean'], 'rush_percent' => ['type' => 'number', 'minimum' => 0], 'rush_days' => ['type' => ['integer', 'null'], 'minimum' => 0],
                     'related' => ['type' => 'array', 'items' => ['type' => 'string']], 'button' => ['type' => ['string', 'null']], 'button_en' => ['type' => ['string', 'null']]], ['product']],
+            // TAS-2931: معرض السيارات (القالب والسيارة وفئاتها)، وكل تعديل لقطة يمكن التراجع عنها
+            'get_vehicle_template' => ['products.read', true, 'قالب مواصفات السيارات للمنشأة (يعمل حين تكون إضافة «معرض السيارات» مفعّلة): المجموعات (key وlabel وlabel_en وfor: '.implode('|', array_keys(Vehicles::FOR)).' وhidden) وحقولها (key وlabel وlabel_en وtype: '.implode('|', array_keys(Vehicles::TYPES)).' وunit وunit_en وicon وoptions [{v, en}] وأعلام top أهم المواصفات وtrim حسب الفئة وfilter وcompare وhidden)، ومكتبة المزايا بمفاتيحها، وتصنيفات الصور، والتمويل والعربون وتجربة القيادة، والأيقونات المتاحة.', [], []],
+            'update_vehicle_template' => ['store.manage', false, 'يعدّل قالب السيارات (المرسل فقط): groups القائمة الكاملة بالشكل الذي تعيده get_vehicle_template (احتفظ بمفاتيح key القائمة حتى لا تضيع القيم، والجديد بلا key)، وfeatures المزايا المخصصة كاملة [{key?, group: '.implode('|', array_keys(Vehicles::FEATURES)).', label, label_en}]، وfinance يُدمج {on, down, terms [أشهر], providers [{name, rate نسبة سنوية ثابتة, min_down, max_term}]}، وdeposit يُدمج {on, type: amount|percent, value, hold_days, refund: '.implode('|', array_keys(Vehicles::REFUND)).', policy}، وtest_drive، وreset=true يعيد المجموعات الافتراضية.',
+                ['groups' => ['type' => 'array', 'items' => ['type' => 'object']], 'features' => ['type' => 'array', 'items' => ['type' => 'object']], 'finance' => ['type' => 'object'], 'deposit' => ['type' => 'object'],
+                    'test_drive' => ['type' => 'boolean'], 'reset' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
+            'get_vehicle' => ['products.read', true, 'بيانات سيارة (منتج متغيراته اللون والفئة): الحالة new|used، والقيم بمفاتيح حقول القالب، والمزايا، والصور بتصنيفاتها ولونها (file)، والفئات (trim = قيم الخيارات غير اللون) بقيمها ومزاياها وألوانها وسعرها، ورابطها في المتجر.',
+                ['product' => $id('معرّف المنتج')], ['product']],
+            'save_vehicle' => ['products.write', false, 'يحفظ بيانات سيارة (يجعل المنتج سيارة إن لم يكن): condition (new|used)، وvalues تُدمج بمفاتيح الحقول (null يمسح؛ الرقم رقم، والقائمة من options.v، وyes/no منطقي، والنص يقبل «عربي | English»)، وfeatures قائمة مفاتيح المكتبة كاملة، وphotos {file: '.implode('|', array_keys(Vehicles::PHOTO_CATS)).'} تُدمج، وtrims [{trim: اسم الفئة من get_vehicle, values تُدمج (حقول «حسب الفئة» فقط), features قائمة أو null = مزايا السيارة العامة}]. remove=true يُخرج المنتج من قسم السيارات.',
+                ['product' => $id('معرّف المنتج'), 'condition' => ['type' => 'string', 'enum' => array_keys(Vehicles::CONDITIONS)], 'values' => ['type' => 'object'], 'features' => ['type' => 'array', 'items' => ['type' => 'string']],
+                    'photos' => ['type' => 'object'], 'trims' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['trim' => ['type' => 'string'], 'values' => ['type' => 'object'], 'features' => ['type' => ['array', 'null'], 'items' => ['type' => 'string']]], 'required' => ['trim']]],
+                    'remove' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], ['product']],
             'undo_change' => [null, false, 'يتراجع عن تعديل منشور أجراه المساعد (من list_changes).', ['change' => $id('معرّف التعديل')], ['change']],
         ];
     }
@@ -1434,6 +1446,190 @@ class Tools
         Changes::undo($c, $this->grant->user);
 
         return ['undone' => $c->public_id, 'summary' => $c->summary];
+    }
+
+    // ───────────── معرض السيارات (TAS-2931) ─────────────
+
+    private function vehiclesOn(): void
+    {
+        if (! Vehicles::on($this->grant->establishment)) {
+            throw new RuntimeException(__('قسم السيارات غير مفعّل. يفعّله التاجر من الإعدادات ← الإضافات ← معرض السيارات.'));
+        }
+    }
+
+    private function getVehicleTemplate(): array
+    {
+        $this->vehiclesOn();
+        $est = $this->grant->establishment;
+
+        return Vehicles::settings($est) + [
+            'library' => collect(Vehicles::featureLibrary($est))->map(fn ($g) => ['label' => $g['label'], 'label_en' => $g['label_en'], 'items' => collect($g['items'])->map(fn ($l) => ['label' => $l[0], 'label_en' => $l[1]])->all()])->all(),
+            'photo_categories' => Vehicles::PHOTO_CATS, 'icons' => array_keys(Vehicles::ICONS), 'conditions' => Vehicles::CONDITIONS,
+        ];
+    }
+
+    private function updateVehicleTemplate(array $a): array
+    {
+        $this->vehiclesOn();
+        $est = $this->grant->establishment;
+        $before = (array) Changes::base($this->grant, 'vehicle_settings', $est->id, fn () => (array) ($est->settings['vehicles'] ?? []));
+        $after = $before;
+        if (! empty($a['reset'])) {
+            unset($after['groups']);
+        } elseif (isset($a['groups'])) {
+            $groups = Vehicles::cleanGroups((array) $a['groups']);
+            if (! $groups) {
+                throw new RuntimeException(__('أضف مجموعة واحدة على الأقل فيها حقل.'));
+            }
+            $after['groups'] = $groups;
+        }
+        if (isset($a['features'])) {
+            $taken = collect(Vehicles::FEATURES)->flatMap(fn ($g) => array_keys($g[3]))->all();
+            $after['features'] = collect((array) $a['features'])->filter(fn ($f) => is_array($f) && isset(Vehicles::FEATURES[$f['group'] ?? '']) && trim((string) ($f['label'] ?? '')) !== '')
+                ->take(Vehicles::LIMITS['features'])->map(function ($f) use (&$taken) {
+                    $key = preg_match('/^x[a-z0-9]{2,29}$/', (string) ($f['key'] ?? '')) && ! in_array($f['key'], $taken, true) ? $f['key'] : Vehicles::slug(trim($f['label']), 'x', $taken);
+                    $taken[] = $key;
+
+                    return ['key' => $key, 'group' => $f['group'], 'label' => mb_substr(trim($f['label']), 0, 60), 'label_en' => mb_substr(trim((string) ($f['label_en'] ?? '')), 0, 60)];
+                })->values()->all();
+        }
+        if (isset($a['finance'])) {
+            $f = array_merge(Vehicles::settings($est)['finance'], array_intersect_key((array) $a['finance'], array_flip(['on', 'down', 'terms', 'providers'])));
+            Validator::make($f, ['on' => ['boolean'], 'down' => ['numeric', 'min:0', 'max:90'], 'terms' => ['array', 'max:10'], 'terms.*' => ['integer', 'min:6', 'max:120'],
+                'providers' => ['array', 'max:10'], 'providers.*.name' => ['required', 'string', 'max:60'], 'providers.*.rate' => ['numeric', 'min:0', 'max:30'], 'providers.*.min_down' => ['nullable', 'numeric', 'min:0', 'max:90'], 'providers.*.max_term' => ['nullable', 'integer', 'min:6', 'max:120']])->validate();
+            $after['finance'] = ['on' => (bool) $f['on'], 'down' => (float) $f['down'], 'terms' => collect($f['terms'])->map(fn ($t) => (int) $t)->unique()->sort()->values()->all(),
+                'providers' => collect($f['providers'])->map(fn ($p) => ['name' => trim($p['name']), 'rate' => round((float) ($p['rate'] ?? 0), 2), 'min_down' => round((float) ($p['min_down'] ?? 0), 2), 'max_term' => (int) ($p['max_term'] ?? 60) ?: 60])->values()->all()];
+        }
+        if (isset($a['deposit'])) {
+            $d = array_merge(Vehicles::settings($est)['deposit'], array_intersect_key((array) $a['deposit'], array_flip(['on', 'type', 'value', 'hold_days', 'refund', 'policy'])));
+            Validator::make($d, ['on' => ['boolean'], 'type' => ['in:amount,percent'], 'value' => ['numeric', 'min:0', $d['type'] === 'percent' ? 'max:100' : 'max:1000000'], 'hold_days' => ['integer', 'min:1', 'max:60'],
+                'refund' => ['in:'.implode(',', array_keys(Vehicles::REFUND))], 'policy' => ['nullable', 'string', 'max:500']])->validate();
+            $after['deposit'] = ['on' => (bool) $d['on'], 'type' => $d['type'], 'value' => (float) $d['value'], 'hold_days' => (int) $d['hold_days'], 'refund' => $d['refund'], 'policy' => trim((string) $d['policy'])];
+        }
+        if (array_key_exists('test_drive', $a)) {
+            $after['test_drive'] = (bool) $a['test_drive'];
+        }
+        $change = Changes::record($this->grant, 'update_vehicle_template', $a['summary'] ?? __('تعديل قالب السيارات والتمويل'), 'vehicle_settings', $est->id, $before, $after);
+
+        return $this->changeResult($change);
+    }
+
+    private function vehicleCar(array $a): Product
+    {
+        $this->vehiclesOn();
+        $p = $this->product($a['product'] ?? null);
+        if ($p->parent_id) {
+            throw new RuntimeException(__('أرسل معرّف السيارة نفسها (القالب) لا أحد متغيراتها.'));
+        }
+
+        return $p;
+    }
+
+    private function getVehicle(array $a): array
+    {
+        $car = $this->vehicleCar($a);
+        $car->load('variants');
+        $d = Vehicles::data($car);
+        $store = OnlineStore::where('establishment_id', $car->establishment_id)->orderBy('id')->first();
+
+        return ['id' => $car->public_id, 'name' => $car->name, 'is_vehicle' => Vehicles::isVehicle($car), 'condition' => $d['condition'], 'values' => $d['values'], 'features' => $d['features'],
+            'photos' => Vehicles::photos($car),
+            'trims' => Vehicles::trims($car)->map(fn ($t) => ['trim' => $t['label'], 'colors' => $t['colors'], 'price' => $t['price'], 'values' => $t['values'], 'features' => $t['features']])->values()->all(),
+            'url' => $store ? \App\Support\StoreDomain::route('store.product', [$store->slug, $car->public_id]) : null];
+    }
+
+    private function saveVehicle(array $a): array
+    {
+        $car = $this->vehicleCar($a);
+        $car->load('variants');
+        $est = $this->grant->establishment;
+        $live = fn () => ['head' => $car->vehicle, 'variants' => $car->variants->mapWithKeys(fn ($v) => [$v->id => $v->vehicle])->all()];
+        $before = (array) Changes::base($this->grant, 'vehicle', $car->id, $live);
+        if (! empty($a['remove'])) {
+            $after = ['head' => null, 'variants' => array_map(fn () => null, (array) ($before['variants'] ?? []))];
+        } else {
+            $head = (array) ($before['head'] ?? []);
+            if (isset($a['condition'])) {
+                $head['condition'] = in_array($a['condition'], ['new', 'used'], true) ? $a['condition'] : throw new RuntimeException(__('الحالة new أو used.'));
+            }
+            $head['condition'] ??= 'new';
+            if (isset($a['values'])) {
+                $head['values'] = $this->mergeVehicleValues($est, (array) ($head['values'] ?? []), (array) $a['values'], false);
+            }
+            $lib = collect(Vehicles::featureLibrary($est))->flatMap(fn ($g) => array_keys($g['items']))->all();
+            if (isset($a['features'])) {
+                $unknown = array_diff((array) $a['features'], $lib);
+                if ($unknown) {
+                    throw new RuntimeException(__('مزايا غير موجودة في المكتبة: :keys', ['keys' => implode('، ', $unknown)]));
+                }
+                $head['features'] = array_values(array_unique((array) $a['features']));
+            }
+            if (isset($a['photos'])) {
+                $files = array_column(Vehicles::photos($car), 'file');
+                $photos = (array) ($head['photos'] ?? []);
+                foreach ((array) $a['photos'] as $file => $cat) {
+                    if (! in_array($file, $files, true) || ! isset(Vehicles::PHOTO_CATS[$cat])) {
+                        throw new RuntimeException(__('صورة أو تصنيف غير صحيح: :f', ['f' => $file.' → '.$cat]));
+                    }
+                    if ($cat === 'ext') {
+                        unset($photos[$file]);
+                    } else {
+                        $photos[$file] = $cat;
+                    }
+                }
+                $head['photos'] = $photos;
+            }
+            $variants = (array) ($before['variants'] ?? []);
+            $trims = Vehicles::trims($car);
+            foreach ((array) ($a['trims'] ?? []) as $t) {
+                $trim = $trims->first(fn ($x) => $x['label'] === ($t['trim'] ?? null)) ?? throw new RuntimeException(__('فئة غير موجودة: :t. الفئات: :all', ['t' => $t['trim'] ?? '', 'all' => $trims->pluck('label')->join('، ')]));
+                foreach ($trim['ids'] as $vid) {
+                    $v = (array) ($variants[$vid] ?? []);
+                    if (isset($t['values'])) {
+                        $v['values'] = $this->mergeVehicleValues($est, (array) ($v['values'] ?? []), (array) $t['values'], true);
+                    }
+                    if (array_key_exists('features', $t)) {
+                        if ($t['features'] === null) {
+                            unset($v['features']);
+                        } else {
+                            $unknown = array_diff((array) $t['features'], $lib);
+                            if ($unknown) {
+                                throw new RuntimeException(__('مزايا غير موجودة في المكتبة: :keys', ['keys' => implode('، ', $unknown)]));
+                            }
+                            $v['features'] = array_values(array_unique((array) $t['features']));
+                        }
+                    }
+                    $variants[$vid] = $v ?: null;
+                }
+            }
+            $after = ['head' => $head, 'variants' => $variants];
+        }
+        $change = Changes::record($this->grant, 'save_vehicle', $a['summary'] ?? __('بيانات السيارة «:name»', ['name' => $car->name]), 'vehicle', $car->id, $before, $after);
+
+        return $this->changeResult($change) + (! empty($a['remove']) || $change->status === 'pending' ? [] : ['vehicle' => $this->getVehicle(['product' => $car->public_id])]);
+    }
+
+    /** دمج القيم: null يمسح، والباقي يُنظَّف بنوع الحقل، والمفتاح المجهول أو القيمة غير الصالحة خطأ يعود للمساعد */
+    private function mergeVehicleValues($est, array $current, array $in, bool $trimOnly): array
+    {
+        $fields = Vehicles::fields($est);
+        foreach ($in as $k => $v) {
+            if (! isset($fields[$k]) || ($trimOnly && ! $fields[$k]['trim'])) {
+                throw new RuntimeException($trimOnly ? __('الحقل «:k» ليس «حسب الفئة»، فيُكتب في values العامة.', ['k' => $k]) : __('حقل غير موجود في القالب: :k', ['k' => $k]));
+            }
+            if ($v === null) {
+                unset($current[$k]);
+
+                continue;
+            }
+            $clean = Vehicles::cleanValues($est, [$k => $v], $trimOnly);
+            if (! array_key_exists($k, $clean)) {
+                throw new RuntimeException(__('قيمة غير صالحة للحقل «:k»: :v', ['k' => $k, 'v' => is_scalar($v) ? (string) $v : json_encode($v)]));
+            }
+            $current[$k] = $clean[$k];
+        }
+
+        return $current;
     }
 
     // ───────────── مساعدات ─────────────

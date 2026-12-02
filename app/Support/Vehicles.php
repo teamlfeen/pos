@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Establishment;
 use App\Models\Product;
+use Illuminate\Support\Collection;
 
 /**
  * معارض السيارات (TAS-2931): السيارة صنف عادي (والفئة واللون متغيراته)، وبياناتها في products.vehicle:
@@ -438,5 +439,54 @@ class Vehicles
 
         return ['amount' => min($amount, $price), 'type' => $d['type'], 'value' => (float) $d['value'], 'hold_days' => (int) $d['hold_days'],
             'refund' => $d['refund'], 'policy' => (string) ($d['policy'] ?? '')];
+    }
+
+    /**
+     * الفئات: المتغيرات مجمّعة بقيم خياراتها غير اللون (خيار صور الألوان، أو الخيار الذي اسمه «اللون»).
+     * @return Collection<string, array{label:string, ids:list<int>, colors:list<string>, values:array, features:?array, price:float}>
+     */
+    public static function trims(Product $car): Collection
+    {
+        $colour = $car->option_images['option'] ?? collect((array) $car->variant_options)->pluck('name')->first(fn ($n) => preg_match('/لون|colou?r/iu', (string) $n));
+
+        // بترتيب خيارات القالب (MySQL يعيد ترتيب مفاتيح JSON)
+        $names = array_values(array_filter(collect((array) $car->variant_options)->pluck('name')->all(), fn ($n) => $n !== $colour));
+
+        return $car->variants->groupBy(function ($v) use ($names) {
+            $vals = array_values(array_filter(array_map(fn ($n) => ((array) $v->variant_values)[$n] ?? null, $names), fn ($x) => $x !== null && $x !== ''));
+
+            return $vals ? implode(' · ', $vals) : __('الفئة الأساسية');
+        })->map(fn ($g, $label) => [
+            'label' => (string) $label,
+            'ids' => $g->pluck('id')->all(),
+            'colors' => $colour ? $g->map(fn ($v) => ((array) $v->variant_values)[$colour] ?? null)->filter()->unique()->values()->all() : [],
+            'values' => self::data($g->first())['values'],
+            'features' => self::data($g->first())['features_set'] ? self::data($g->first())['features'] : null,
+            'price' => (float) $g->min('price'),
+        ])->mapWithKeys(fn ($t) => [md5($t['label']) => $t]);
+    }
+
+    /** كل صور السيارة: الرئيسية والمعرض وصور كل لون، ولكل صورة تصنيفها ولونها */
+    public static function photos(Product $car): array
+    {
+        $cats = self::data($car)['photos'];
+        $out = [];
+        $add = function ($path, $colour) use (&$out, $cats) {
+            $file = basename((string) $path);
+            if ($path && ! isset($out[$file])) {
+                $out[$file] = ['file' => $file, 'url' => route('products.thumb', $file), 'colour' => $colour, 'cat' => $cats[$file] ?? 'ext'];
+            }
+        };
+        $add($car->image_path, null);
+        foreach ((array) ($car->gallery ?? []) as $p) {
+            $add($p, null);
+        }
+        foreach ((array) ($car->option_images['values'] ?? []) as $colour => $paths) {
+            foreach ((array) $paths as $p) {
+                $add($p, (string) $colour);
+            }
+        }
+
+        return array_values($out);
     }
 }

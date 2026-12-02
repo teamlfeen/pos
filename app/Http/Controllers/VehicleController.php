@@ -6,7 +6,6 @@ use App\Models\Product;
 use App\Support\Vehicles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -58,8 +57,8 @@ class VehicleController extends Controller
             'data' => Vehicles::data($product),
             'settings' => Vehicles::settings($est),
             'library' => Vehicles::featureLibrary($est),
-            'trims' => $this->trims($product),
-            'photos' => $this->photoList($product),
+            'trims' => Vehicles::trims($product),
+            'photos' => Vehicles::photos($product),
         ]);
     }
 
@@ -92,7 +91,7 @@ class VehicleController extends Controller
     {
         $est = $request->user()->establishment;
         $this->own($request, $product);
-        $trims = $this->trims($product);
+        $trims = Vehicles::trims($product);
         $data = $request->validate([
             'trim' => ['required', Rule::in($trims->keys()->all())],
             'values' => ['nullable', 'array'],
@@ -118,7 +117,7 @@ class VehicleController extends Controller
     public function photos(Request $request, Product $product): RedirectResponse
     {
         $this->own($request, $product);
-        $files = collect($this->photoList($product))->pluck('file')->all();
+        $files = collect(Vehicles::photos($product))->pluck('file')->all();
         $data = $request->validate(['photos' => ['nullable', 'array'], 'photos.*' => [Rule::in(array_keys(Vehicles::PHOTO_CATS))]]);
         $map = array_filter((array) ($data['photos'] ?? []), fn ($c, $f) => in_array($f, $files, true) && $c !== 'ext', ARRAY_FILTER_USE_BOTH);
         $product->update(['vehicle' => array_merge($product->vehicle ?? [], ['photos' => $map ?: (object) []])]);
@@ -236,54 +235,5 @@ class VehicleController extends Controller
     private function own(Request $request, Product $product): void
     {
         abort_unless($product->establishment_id === $request->user()->establishment_id && $product->parent_id === null, 404);
-    }
-
-    /**
-     * الفئات: المتغيرات مجمّعة بقيم خياراتها غير اللون (خيار صور الألوان، أو الخيار الذي اسمه «اللون»).
-     * @return Collection<string, array{label:string, ids:list<int>, colors:list<string>, values:array, features:?array, price:float}>
-     */
-    private function trims(Product $car): Collection
-    {
-        $colour = $car->option_images['option'] ?? collect((array) $car->variant_options)->pluck('name')->first(fn ($n) => preg_match('/لون|colou?r/iu', (string) $n));
-
-        // بترتيب خيارات القالب (MySQL يعيد ترتيب مفاتيح JSON)
-        $names = array_values(array_filter(collect((array) $car->variant_options)->pluck('name')->all(), fn ($n) => $n !== $colour));
-
-        return $car->variants->groupBy(function ($v) use ($names) {
-            $vals = array_values(array_filter(array_map(fn ($n) => ((array) $v->variant_values)[$n] ?? null, $names), fn ($x) => $x !== null && $x !== ''));
-
-            return $vals ? implode(' · ', $vals) : __('الفئة الأساسية');
-        })->map(fn ($g, $label) => [
-            'label' => (string) $label,
-            'ids' => $g->pluck('id')->all(),
-            'colors' => $colour ? $g->map(fn ($v) => ((array) $v->variant_values)[$colour] ?? null)->filter()->unique()->values()->all() : [],
-            'values' => Vehicles::data($g->first())['values'],
-            'features' => Vehicles::data($g->first())['features_set'] ? Vehicles::data($g->first())['features'] : null,
-            'price' => (float) $g->min('price'),
-        ])->mapWithKeys(fn ($t) => [md5($t['label']) => $t]);
-    }
-
-    /** كل صور السيارة: الرئيسية والمعرض وصور كل لون، ولكل صورة تصنيفها ولونها */
-    private function photoList(Product $car): array
-    {
-        $cats = Vehicles::data($car)['photos'];
-        $out = [];
-        $add = function ($path, $colour) use (&$out, $cats) {
-            $file = basename((string) $path);
-            if ($path && ! isset($out[$file])) {
-                $out[$file] = ['file' => $file, 'url' => route('products.thumb', $file), 'colour' => $colour, 'cat' => $cats[$file] ?? 'ext'];
-            }
-        };
-        $add($car->image_path, null);
-        foreach ((array) ($car->gallery ?? []) as $p) {
-            $add($p, null);
-        }
-        foreach ((array) ($car->option_images['values'] ?? []) as $colour => $paths) {
-            foreach ((array) $paths as $p) {
-                $add($p, (string) $colour);
-            }
-        }
-
-        return array_values($out);
     }
 }
