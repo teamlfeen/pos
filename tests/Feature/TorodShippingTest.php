@@ -70,8 +70,8 @@ class TorodShippingTest extends TestCase
         $ok = fn (array $data = [], string $msg = 'ok') => Http::response(['status' => true, 'code' => 200, 'message' => $msg, 'data' => $data]);
         Http::fake($over + [
             '*/token' => $ok(['bearer_token' => 'tok-1', 'expires_in' => '24 Hours']),
-            '*/regions*' => $ok([['region_id' => 2, 'region_name' => 'Makkah', 'region_name_ar' => 'منطقة مكة المكرمة']]),
-            '*/cities*' => $ok([['id' => 14, 'cities_id' => 14, 'city_name' => 'Jeddah', 'city_name_ar' => 'جدة'], ['id' => 15, 'cities_id' => 15, 'city_name' => 'Makkah', 'city_name_ar' => 'مكة المكرمة']]),
+            '*/api/get-all/regions*' => $ok([['region_id' => 2, 'region_name' => 'Makkah', 'region_name_ar' => 'منطقة مكة المكرمة']]),
+            '*/api/get-all/cities*' => $ok([['id' => 14, 'cities_id' => 14, 'city_name' => 'Jeddah', 'city_name_ar' => 'جدة'], ['id' => 15, 'cities_id' => 15, 'city_name' => 'Makkah', 'city_name_ar' => 'مكة المكرمة']]),
             '*/create/address' => $ok(['id' => 9, 'warehouse' => 'WH-RYD']),
             '*/order/create' => $ok(['order_id' => '79586149', 'status' => 'Pending']),
             '*/api/courier/partners' => $ok([

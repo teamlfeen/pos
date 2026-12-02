@@ -364,13 +364,17 @@ html.density-compact main { padding-top: .5rem; }
 @media (min-width: 640px) { .store-grid[data-view="list"] .store-card-media { width: 9rem; } }
 .store-grid[data-view="list"] .store-card-media img, .store-grid[data-view="list"] .store-card-ph { position: absolute; inset: 0; padding: 0.5rem; }
 .store-grid[data-view="list"] .store-card-overlay { display: none; }
-.store-grid[data-view="list"] .store-card[data-cart="image"] .store-card-actions { display: block; }
+.store-grid[data-view="list"] .store-card[data-cart="image"] .store-card-actions { display: flex; }
 .store-grid[data-view="list"] .store-card-body { min-width: 0; }
 /* زرا المفضلة والعرض السريع على الصورة الصغيرة في عرض القائمة (TAS-2925): أصغر قليلًا وعلى زاويتها */
 .store-grid[data-view="list"] .store-card-media .store-card-acts { inset-inline-end: .375rem; top: .375rem; gap: .25rem; }
 .store-grid[data-view="list"] .store-card-media .store-card-acts > button { width: 2rem; height: 2rem; }
 .store-grid[data-view="list"] .store-card-body > a { min-height: 0; }
-.store-grid[data-view="list"] .store-card-actions { max-width: 18rem; padding-top: 0.75rem; }
+/* زر السلة في الزاوية السفلية بعرضه الطبيعي (طلب حسن #98): في عرض القائمة وفي البطاقة بصورة جانبية */
+.store-grid[data-view="list"] .store-card-actions, .store-one-side:not([data-view="list"]) .store-card-actions { display: flex; justify-content: flex-end; padding-top: 0.75rem; }
+.store-grid[data-view="list"] .store-card-actions > .btn, .store-one-side:not([data-view="list"]) .store-card-actions > .btn { width: auto; min-width: 8.5rem; padding-inline: 1.25rem; }
+.store-grid[data-view="list"] .store-card-actions.hidden, .store-one-side:not([data-view="list"]) .store-card-actions.hidden { display: none; }
+.store-grid[data-view="list"] .store-card[data-cart="image"] .store-card-actions.hidden { display: flex; }
 
 /* بطاقة بلا إطار (TAS-2935): الصورة بحوافها، والنص على خلفية الصفحة بلا مسافة جانبية */
 .store-card-bare .store-card-body { padding-inline: 0; }

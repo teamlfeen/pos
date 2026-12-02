@@ -76,8 +76,8 @@ class PlatformShippingTest extends TestCase
         ];
         Http::fake([
             '*/token' => $ok(['bearer_token' => 'tok-p', 'expires_in' => '24 Hours']),
-            '*/regions*' => $ok([['region_id' => 2, 'region_name' => 'Makkah']]),
-            '*/cities*' => $ok([['id' => 14, 'cities_id' => 14, 'city_name' => 'Jeddah', 'city_name_ar' => 'جدة']]),
+            '*/api/get-all/regions*' => $ok([['region_id' => 2, 'region_name' => 'Makkah']]),
+            '*/api/get-all/cities*' => $ok([['id' => 14, 'cities_id' => 14, 'city_name' => 'Jeddah', 'city_name_ar' => 'جدة']]),
             '*/create/address' => $ok(['id' => 9, 'warehouse' => 'WH-PLAT']),
             '*/courier/partners/list' => $ok($partners),
             '*/order/create' => $ok(['order_id' => '880011']),

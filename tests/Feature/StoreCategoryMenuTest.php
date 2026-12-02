@@ -144,6 +144,12 @@ class StoreCategoryMenuTest extends TestCase
         $this->assertStringContainsString('data-layout="chips"', $html);
         $this->assertStringNotContainsString('data-cats-nav', $html);
         $this->assertStringContainsString('data-menu-cats', $html); // قائمة الجوال تبقى
+
+        // طلب حسن #96: بلا إطار ولا ظل ولا خلفية، الصورة واسم القسم فقط
+        $this->saveDesign(['catrow_layout' => 'row', 'catrow_tone' => 'none'])->assertSessionHasNoErrors();
+        $html = $this->get('/s/oil-shop')->assertOk()->getContent();
+        $this->assertStringContainsString('data-tone="none"', $html);
+        $this->assertDoesNotMatchRegularExpression('/store-cat-img[^"]*(border-slate-200|group-hover:shadow-md)/', $html);
     }
 
     /** TAS-2922: صورة القسم تملأ الشكل أو تظهر كاملة بهامش، وبلا صورة يملؤه الشعار مقصوصًا بلا خلفية (لا شعار صغير في دائرة) */

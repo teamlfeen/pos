@@ -105,9 +105,9 @@ class Torod extends Carrier
     {
         return Cache::remember('torod:cities:'.(int) $this->testMode(), now()->addWeek(), function () {
             $out = [];
-            foreach ($this->call('get', 'regions', ['country_id' => 1])['data'] ?? [] as $r) {
+            foreach ($this->call('get', 'get-all/regions', ['country_id' => 1])['data'] ?? [] as $r) {
                 for ($page = 1; $page <= 20; $page++) {
-                    $rows = $this->call('get', 'cities', ['region_id' => $r['region_id'], 'page' => $page])['data'] ?? [];
+                    $rows = $this->call('get', 'get-all/cities', ['region_id' => $r['region_id'], 'page' => $page])['data'] ?? [];
                     foreach ($rows as $c) {
                         $out[(int) ($c['cities_id'] ?? $c['id'])] = [(string) ($c['city_name_ar'] ?? ''), (string) ($c['city_name'] ?? '')];
                     }

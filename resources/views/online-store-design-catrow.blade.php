@@ -37,7 +37,7 @@
                 @foreach (\App\Models\OnlineStore::CAT_TONES as $k => $label)
                     <label class="flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 py-1 pe-3 ps-1 text-xs has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white">
                         <input type="radio" name="catrow_tone" value="{{ $k }}" class="sr-only" @checked($row['tone'] === $k) data-cr-tone>
-                        <span @class(['size-6 rounded-full border border-slate-300 dark:border-slate-600', 'bg-white' => $k === 'plain', 'bg-slate-200 dark:bg-slate-700' => $k === 'soft', 'bg-brand-600' => $k === 'brand']) @if ($k === 'custom') style="background-color: {{ $row['color'] }}" data-cr-swatch @endif></span>{{ __($label) }}
+                        <span @class(['size-6 rounded-full border border-slate-300 dark:border-slate-600', 'bg-white' => $k === 'plain', 'bg-slate-200 dark:bg-slate-700' => $k === 'soft', 'bg-brand-600' => $k === 'brand', 'border-dashed bg-transparent' => $k === 'none']) @if ($k === 'custom') style="background-color: {{ $row['color'] }}" data-cr-swatch @endif></span>{{ __($label) }}
                     </label>
                 @endforeach
                 <input type="color" name="catrow_color" value="{{ $row['color'] }}" class="h-8 w-12 cursor-pointer rounded border border-slate-300 bg-transparent dark:border-slate-600" aria-label="{{ __('لون أختاره') }}" data-cr-color @if ($row['tone'] !== 'custom') hidden @endif>
