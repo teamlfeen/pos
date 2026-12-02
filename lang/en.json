@@ -12354,5 +12354,8 @@
     "يبدأ بـ SA ويليه 22 رقمًا، ويُستنتج البنك منه.": "Starts with SA followed by 22 digits; the bank is detected from it.",
     "يختلف عن اسم المنشأة": "Differs from the business name",
     "يطابق اسم المنشأة": "Matches the business name",
-    "يُرسل إلى المنصة للمراجعة، وتغييره لاحقًا يعيده إلى المراجعة.": "It is sent to the platform for review; changing it later returns it to review."
+    "يُرسل إلى المنصة للمراجعة، وتغييره لاحقًا يعيده إلى المراجعة.": "It is sent to the platform for review; changing it later returns it to review.",
+    "مكتب إداري": "Admin office",
+    "مصنع أو مطبخ مركزي": "Factory or central kitchen",
+    "المحل والمعرض والمستودع ومركز الصيانة والمكتب والمصنع فروع لها موقع فعلي. والسحابي فرع بلا محل لبيع المنتجات الرقمية أو البيع عبر الإنترنت: بلا عنوان ولا موقع، وفواتيره بعنوان المنشأة، ولا يظهر في «مواقع الفروع» ولا «الاستلام من الفرع» في المتجر.": "A shop, showroom, warehouse, service center, office or factory has real premises. A cloud branch has none and sells digital products or online only: no address or location, its invoices use the business address, and it does not appear in the store’s branch locations or pickup branches."
 }

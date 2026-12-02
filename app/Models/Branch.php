@@ -65,8 +65,19 @@ class Branch extends Model
         return ['address' => 'array', 'menu_ordering' => 'array', 'menu_layout' => 'array', 'is_active' => 'boolean', 'lat' => 'float', 'lng' => 'float', 'owned_since' => DateOnly::class, 'property_value' => 'decimal:2'];
     }
 
-    /** نوع الفرع (TAS-2866): محل له موقع فعلي، أو سحابي بلا محل يبيع إلكترونيًا أو منتجات رقمية */
-    public const SITE_TYPES = ['store' => 'محل', 'cloud' => 'سحابي'];
+    /**
+     * نوع الفرع (TAS-2866، وطلب حسن #108): كل الأنواع لها موقع فعلي (محل، معرض، مستودع، مركز صيانة، مكتب إداري، مصنع أو مطبخ مركزي)،
+     * إلا السحابي: بلا محل، يبيع إلكترونيًا أو منتجات رقمية. السلوك يفرّق بين السحابي وغيره فقط (isCloud).
+     */
+    public const SITE_TYPES = [
+        'store' => 'محل', 'showroom' => 'معرض', 'warehouse' => 'مستودع', 'service_center' => 'مركز صيانة',
+        'office' => 'مكتب إداري', 'factory' => 'مصنع أو مطبخ مركزي', 'cloud' => 'سحابي',
+    ];
+
+    public function siteTypeLabel(): string
+    {
+        return __(self::SITE_TYPES[$this->site_type ?? 'store'] ?? self::SITE_TYPES['store']);
+    }
 
     public function isCloud(): bool
     {

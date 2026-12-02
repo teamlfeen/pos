@@ -93,6 +93,15 @@ class CloudBranchTest extends TestCase
         $this->assertSame('store', $this->shop->fresh()->site_type);
 
         $this->get(route('branches.index'))->assertOk()->assertSee('سحابي');
+
+        // الأنواع الفعلية (#108): مستودع ومركز صيانة لهما عنوان، وليسا سحابيين، ويظهر النوع في القائمة
+        foreach (['warehouse' => 'مستودع', 'service_center' => 'مركز صيانة'] as $type => $label) {
+            $this->post(route('manage.store', 'branch'), ['code' => strtoupper(substr($type, 0, 3)), 'name' => 'فرع '.$label, 'site_type' => $type, 'is_active' => 1, 'address' => ['city' => 'جدة']])->assertSessionHasNoErrors();
+            $b = Branch::where('name', 'فرع '.$label)->firstOrFail();
+            $this->assertSame([$type, false, 'جدة'], [$b->site_type, $b->isCloud(), $b->sellerAddress()['city']]);
+        }
+        $this->get(route('branches.index'))->assertOk()->assertSee('data-site-type="service_center"', false)->assertSee('مركز صيانة');
+        $this->get(route('branches.index'))->assertSee('<option value="showroom">معرض</option>', false)->assertSee('data-when="site_type!=cloud"', false);
         $this->withHeader('X-Peek', '1')->get(route('branches.show', $this->cloud))->assertOk()->assertSee('فرع سحابي: عنوان المنشأة')->assertDontSee('data-btab="property"', false);
     }
 

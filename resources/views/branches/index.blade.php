@@ -75,7 +75,7 @@
                     @forelse ($rows as $r)
                         @php $b = $r['b']; @endphp
                         <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40" data-branch-row="{{ $b->id }}" data-peek="{{ route('branches.show', $b) }}">
-                            <td><div class="font-semibold">{{ $b->name }}@if ($b->isCloud()) <span class="badge ms-1 align-middle">{{ __('سحابي') }}</span>@endif</div>@if ($b->phone)<div class="text-xs text-slate-500" dir="ltr" style="text-align:start">{{ $b->phone }}</div>@endif</td>
+                            <td><div class="font-semibold">{{ $b->name }}@if (($b->site_type ?? 'store') !== 'store') <span class="badge ms-1 align-middle" data-site-type="{{ $b->site_type }}">{{ $b->siteTypeLabel() }}</span>@endif</div>@if ($b->phone)<div class="text-xs text-slate-500" dir="ltr" style="text-align:start">{{ $b->phone }}</div>@endif</td>
                             <td class="font-mono text-sm" dir="ltr" style="text-align:start">{{ $b->code }}</td>
                             <td>{{ $r['city'] ?: '—' }}@if ($r['city'] && ! $r['own_city'])<div class="text-xs text-slate-500">{{ __('عنوان المنشأة') }}</div>@endif</td>
                             <td>@if ($r['activity'])<div class="whitespace-nowrap font-medium">{{ $r['activity']->name }}</div><div class="text-xs text-slate-500">{{ $r['activity']->categoryLabel() }}</div>@else<span class="badge badge-warn">{{ __('بدون نشاط') }}</span>@endif</td>
