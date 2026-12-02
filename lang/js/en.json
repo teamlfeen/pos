@@ -1125,5 +1125,7 @@
     "لا توجد شركة شحن مفعّلة في المتجر الإلكتروني.": "No shipping company is active in the online store.",
     "اختر عنوان التوصيل أو أضف عنوانًا جديدًا.": "Choose the delivery address or add a new one.",
     "تمت إضافة العنوان «:label».": "Address “:label” added.",
-    "تعذّر حفظ العنوان.": "Couldn't save the address."
+    "تعذّر حفظ العنوان.": "Couldn't save the address.",
+    "+ سائح (بلا ضريبة)": "+ Tourist (tax-free)",
+    "فاتورة سائح": "Tourist invoice"
 }

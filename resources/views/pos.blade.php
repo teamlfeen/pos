@@ -55,6 +55,22 @@
     @endphp
     {{-- صف واحد (TAS-2891): تابات الفواتير و«+ فاتورة» أولًا، ثم القوائم: «الطلبات» بمجموع عداداتها، و«العمليات»، والصندوق مع حالة الوردية
          شارة واحدة تفتح قائمة «الوردية». على الجوال يبقى «المزيد» هنا و«الإجراءات» بجانب العنوان. القوائم تُفتح بـ Enter وتُتنقل بالأسهم --}}
+    @php $est = auth()->user()->establishment; $posLogo = $est?->logoUrl(); @endphp
+    {{-- شريط وضع ملء الشاشة: هوية المتجر والصندوق والوردية والكاشير، وزر الخروج (مخفي خارج الوضع) --}}
+    <div id="focusBar" class="mb-3 hidden items-center gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
+        @if ($posLogo)<img src="{{ $posLogo }}" alt="" class="logo-img {{ $est->logoMono() ? 'logo-mono' : '' }} h-9 w-12 shrink-0 object-contain">@endif
+        <div class="min-w-0">
+            <b class="block truncate text-base leading-tight">{{ $est?->name }}</b>
+            <span class="block truncate text-xs text-slate-500">{{ $register->branch->name }} · {{ $register->name }}@if ($since) · {{ __('وردية منذ :time', ['time' => $since]) }}@endif</span>
+        </div>
+        <span class="ms-auto flex min-w-0 items-center gap-2 text-sm">
+            <span class="grid size-8 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white dark:bg-white dark:text-slate-900" aria-hidden="true">{{ mb_substr(auth()->user()->name, 0, 1) }}</span>
+            <span class="truncate max-sm:hidden"><span class="text-xs text-slate-500">{{ __('الكاشير') }}</span> <b>{{ auth()->user()->name }}</b></span>
+        </span>
+        <button type="button" class="btn btn-ghost shrink-0 !py-1.5 text-sm" onclick="POS.focusMode(false)">
+            <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>{{ __('خروج من ملء الشاشة') }} <kbd class="kbd" data-key="Alt+Enter">Alt+Enter</kbd>
+        </button>
+    </div>
     <div class="mb-3 flex items-center gap-2 border-b border-slate-200 pb-3 dark:border-slate-800" id="posBar">
         <div id="invTabs" class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5" role="tablist" aria-label="{{ __('الفواتير المفتوحة') }}"></div>
         @if ($register->openSession)<button type="button" id="netBadge" class="badge hidden shrink-0 items-center gap-1.5 whitespace-nowrap" onclick="POS.syncDlg()" aria-live="polite"></button>@endif
@@ -93,12 +109,35 @@
                 </div>
             </details>
         @endif
+        {{-- وضع ملء الشاشة (TAS-2908): الكاشير وحده بلا قائمة جانبية ولا رأس --}}
+        <button type="button" id="focusBtn" class="btn btn-ghost shrink-0 !px-2 !py-1.5 max-lg:hidden" onclick="POS.focusMode()" title="{{ __('ملء الشاشة') }} (Alt+Enter)" aria-pressed="false" aria-label="{{ __('ملء الشاشة') }}">
+            <svg class="size-4 [[aria-pressed=true]>&]:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+            <svg class="size-4 [[aria-pressed=false]>&]:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+        </button>
     </div>
     {{-- مع وردية مفتوحة يغني هذا الصف عن رأس الصفحة على الشاشات من sm (العنوان في تبويب مساحة العمل) --}}
     @if ($register->openSession)<style>@media (min-width: 640px) { #pageHead { display: none } }</style>@endif
+    {{-- TAS-2908: على الشاشات من lg تملأ البطاقتان الارتفاع حتى أسفل الشاشة (--posTop من السكربت)، والسلة تتمرر داخل بطاقتها،
+         وأزرار الدفع ثابتة في أسفل بطاقة الملخص. ووضع ملء الشاشة يخفي القائمة الجانبية والرأس ويُظهر #focusBar --}}
+    <style>
+        @media (min-width: 1024px) {
+            #posGrid { height: calc(100dvh - var(--posTop, 14rem) - 1.5rem); min-height: 26rem; }
+            #posMain { display: flex; flex-direction: column; min-height: 0; }
+            #posMain > .card { flex-shrink: 0; }
+            #posMain > #cartCard { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+            #cartBox { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+            #posSide { min-height: 0; }
+            #sideCard { position: static; height: 100%; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+            #sideFoot { position: sticky; bottom: 0; margin-top: auto; padding-top: .25rem; background: inherit; }
+        }
+        html.pos-focus .side-rail, html.pos-focus #topBar, html.pos-focus #pageHead, html.pos-focus [data-sub-banner] { display: none !important; }
+        html.pos-focus main { padding-top: .75rem; }
+        html.pos-focus #focusBar { display: flex; }
+    </style>
+    <script>try { if (matchMedia('(min-width: 1024px)').matches && localStorage.getItem('pos.focus') === '1') document.documentElement.classList.add('pos-focus'); } catch (e) {}</script>
 
-    <div class="grid gap-4 max-lg:pb-24 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
-        <section class="min-w-0">
+    <div id="posGrid" class="grid gap-4 max-lg:pb-24 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
+        <section class="min-w-0" id="posMain">
             {{-- البحث: قائمة نتائج تحت الخانة (الأسهم + Enter)، ومسح الباركود يضيف مباشرة. المعرض بالصور للمطاعم (مرحلة ثانية) --}}
             <div class="card relative z-20 mb-3 !p-3">
                 <div class="relative"><input id="scan" class="input text-lg" data-cam-scan placeholder="{{ __('امسح الباركود أو اكتب اسم الصنف أو رقمه…') }}" autocomplete="off" autofocus role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"></div>
@@ -109,8 +148,8 @@
                 <div id="tileCats" class="mb-2 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="{{ __('التصنيفات') }}"></div>
                 <div id="tiles" class="grid max-h-[40vh] grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2 overflow-y-auto p-0.5"></div>
             </div>
-            <div class="card !p-0">
-                <div id="cartBox" class="@container min-h-[50vh] overflow-x-auto px-4 py-2 lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto">
+            <div class="card !p-0" id="cartCard">
+                <div id="cartBox" class="@container min-h-[50vh] overflow-x-auto px-4 py-2">
                     {{-- حسب عرض السلة نفسها (container): الضيقة سطر الصنف صفّان — الاسم كامل العرض يلتف بحرية، ثم الوحدة/السعر/الكمية/الخصم/الإجمالي
      (والسعر ينتقل تحت الاسم في الجوال)؛ والواسعة أعمدة كاملة. فلا تمرير أفقي على أي شاشة --}}
                     <table class="table @max-3xl:[&_thead]:hidden @max-3xl:[&_tbody_tr]:grid @max-3xl:[&_tbody_tr]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_5.75rem_3.75rem_minmax(0,1fr)_1rem] @max-md:[&_tbody_tr]:grid-cols-[minmax(0,1.3fr)_5.75rem_3.5rem_minmax(0,1fr)_1rem] @max-3xl:[&_tbody_tr]:items-center @max-3xl:[&_tbody_tr]:gap-x-2 @max-3xl:[&_tbody_tr]:border-b @max-3xl:[&_tbody_tr]:border-slate-100 @max-3xl:[&_tbody_tr]:p-2 dark:@max-3xl:[&_tbody_tr]:border-slate-800 @max-3xl:[&_tbody_td]:border-0 @max-3xl:[&_tbody_td]:p-0 [&_tbody_td]:align-top [&_tbody_td]:pt-3">
@@ -123,7 +162,7 @@
         </section>
 
         <section id="posSide">
-            <div class="card sticky top-[calc(var(--stick,0px)+1rem)]">
+            <div class="card sticky top-[calc(var(--stick,0px)+1rem)]" id="sideCard">
                 @if ($restaurant) @include('pos.restaurant-bar') @endif
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                     <select id="party" class="input" data-picker="customer">
@@ -200,10 +239,11 @@
                 <div id="termSt" class="mt-3 hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="status" aria-live="polite"></div>
                 <div id="err" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
                 {{-- على الشاشات الأصغر من lg تنتقل هذه الأزرار كلها إلى الشريط الثابت أسفل الشاشة (بلا تكرار) --}}
+                <div id="sideFoot">
                 <div class="mt-4 grid grid-cols-3 gap-2 max-lg:hidden">
                     <button type="button" class="btn btn-ghost" onclick="POS.clearAsk()" title="Ctrl + Delete">{{ __('مسح') }}</button>
-                    <button type="button" class="btn btn-ghost" onclick="POS.park()" title="F6">{{ __('تعليق') }} <kbd class="kbd">F6</kbd></button>
-                    <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7">{{ __('المعلقة') }} <span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
+                    <button type="button" class="btn btn-ghost" onclick="POS.park()" title="F6 · Alt+H">{{ __('تعليق') }} <kbd class="kbd">F6</kbd></button>
+                    <button type="button" class="btn btn-ghost" onclick="POS.parked()" title="F7 · Alt+L">{{ __('المعلقة') }} <span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
                     @if ($restaurant)
                     <button type="button" id="rSend" class="btn btn-ghost col-span-3 border-2 !border-current py-2.5 text-base font-bold" onclick="POS.rSend()" title="Alt+K"><span id="rSendTxt">{{ __('إرسال للمطبخ') }}</span> <kbd class="kbd">Alt+K</kbd></button>
                     @endif
@@ -213,6 +253,7 @@
                     <button type="button" class="underline-offset-2 hover:underline" onclick="POS.direct()">{{ __('إصدار مباشر نقدًا') }} <kbd class="kbd">F9</kbd></button>
                     <button type="button" class="underline-offset-2 hover:underline" onclick="POS.priceCheck()">{{ __('فحص السعر') }} <kbd class="kbd">F11</kbd></button>
                     <button type="button" class="underline-offset-2 hover:underline" onclick="POS.keys()">{{ __('اختصارات لوحة المفاتيح') }} <kbd class="kbd">F1</kbd></button>
+                </div>
                 </div>
             </div>
         </section>
@@ -375,7 +416,7 @@
             <div class="flex flex-wrap gap-1.5" id="clrChips">@foreach (\App\Models\PosVoid::REASONS as $r)<button type="button" data-r="{{ __($r) }}" class="rounded-full border border-slate-300 px-3 py-1 text-xs hover:border-brand-500 aria-pressed:border-brand-600 aria-pressed:bg-brand-600 aria-pressed:text-on-brand dark:border-slate-600" aria-pressed="false">{{ __($r) }}</button>@endforeach</div>
             <div><label class="label" for="clrReason">{{ __('السبب') }}</label><input id="clrReason" class="input" maxlength="200" placeholder="{{ __('اختر من الأعلى أو اكتب') }}"></div>
             <p class="text-xs text-slate-500">{{ __('يُسجَّل المسح في «الإلغاءات قبل الإصدار» باسمك مع الأصناف والقيمة.') }}</p>
-            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('رجوع') }}</button><button class="btn bg-rose-600 text-white hover:bg-rose-700">{{ __('مسح الفاتورة') }}</button></div>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('رجوع') }}</button><button class="btn bg-rose-600 text-white hover:bg-rose-700">{{ __('مسح الفاتورة كاملة') }}</button></div>
         </form>
     </dialog>
 
@@ -676,14 +717,16 @@
         <div id="pcOut" class="mt-3"></div>
     </dialog>
 
-    <dialog id="keysDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
+    <dialog id="keysDlg" class="m-auto w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">{{ __('اختصارات لوحة المفاتيح') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <div class="grid gap-x-6 sm:grid-cols-2">
-            @foreach ([['F2', 'البحث / المسح'], ['F3', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['F6', 'تعليق الفاتورة'], ['Alt+N', 'فاتورة جديدة في تبويب'], ['Alt+1..8', 'التنقل بين الفواتير المفتوحة'], ['F7', 'الفواتير المعلقة'], ['F8', 'بطاقة هدية'], ['F9', 'إصدار مباشر (الباقي نقدًا)'], ['F10', 'مرتجع / استبدال'], ['F11', 'فحص السعر والتوفر'], ['F12', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Ctrl + Delete', 'مسح الفاتورة'], ['Alt+D', 'خصم على إجمالي الفاتورة'], ['Alt+I', 'الفواتير السابقة'], ['Alt+P', 'طباعة آخر فاتورة'], ['3*1002', 'الصنف 1002 بكمية 3'], [__('5 ثم Enter'), 'كمية البند الحالي = 5'], ['2*', 'اختيار البند رقم 2'], ['2*5', 'زيادة البند 2 بمقدار 5'], ['+ / −', 'زيادة/إنقاص البند الحالي'], ['Delete', 'حذف البند الحالي (وخانة البحث فارغة)'], ['Esc', 'إغلاق النافذة'], ...($restaurant ? [['Alt+K', 'إرسال الطلب إلى المطبخ'], ['Alt+T', 'الطاولات والطلبات']] : [])] as [$k, $label])
-                <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ __($label) }}</span><kbd class="kbd whitespace-nowrap" dir="ltr">{{ $k }}</kbd></div>
+            {{-- لكل مفتاح F بديل بـ Alt يعمل على ويندوز حتى لو حجز المتصفح مفتاح F (TAS-2908) --}}
+            @foreach ([['F2', 'Alt+S', 'البحث / المسح'], ['F3', 'Alt+C', 'اختيار العميل'], ['F4', '', 'نافذة الدفع'], ['F6', 'Alt+H', 'تعليق الفاتورة'], ['F7', 'Alt+L', 'الفواتير المعلقة'], ['F8', 'Alt+G', 'بطاقة هدية'], ['F9', '', 'إصدار مباشر (الباقي نقدًا)'], ['F10', 'Alt+R', 'مرتجع / استبدال'], ['F11', 'Alt+Q', 'فحص السعر والتوفر'], ['F12', 'Alt+M', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Alt+N', '', 'فاتورة جديدة في تبويب'], ['Alt+1..8', '', 'التنقل بين الفواتير المفتوحة'], ['Alt+D', '', 'خصم على إجمالي الفاتورة'], ['Alt+I', '', 'الفواتير السابقة'], ['Alt+P', '', 'طباعة آخر فاتورة'], ['Alt+Enter', '', 'ملء الشاشة'], ['F1', '?', 'اختصارات لوحة المفاتيح'], ['Ctrl + Delete', '', 'مسح الفاتورة كاملة'], ['3*1002', '', 'الصنف 1002 بكمية 3'], [__('5 ثم Enter'), '', 'كمية البند الحالي = 5'], ['2*', '', 'اختيار البند رقم 2'], ['2*5', '', 'زيادة البند 2 بمقدار 5'], ['+ / −', '', 'زيادة/إنقاص البند الحالي'], ['Delete', '', 'حذف البند الحالي (وخانة البحث فارغة)'], ['Esc', '', 'إغلاق النافذة'], ...($restaurant ? [['Alt+K', '', 'إرسال الطلب إلى المطبخ'], ['Alt+T', '', 'الطاولات والطلبات']] : [])] as [$k, $k2, $label])
+                <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ __($label) }}</span><span class="flex shrink-0 items-center gap-1" dir="ltr"><kbd class="kbd whitespace-nowrap">{{ $k }}</kbd>@if ($k2)<span class="text-[10px] text-slate-400">/</span><kbd class="kbd whitespace-nowrap">{{ $k2 }}</kbd>@endif</span></div>
             @endforeach
         </div>
         <p class="mt-3 text-xs text-slate-500">{{ __('في نافذة الدفع: الأسهم لتغيير الطريقة، Enter للإصدار. بعد الإصدار: P للطباعة الحرارية وEsc لفاتورة جديدة.') }}</p>
+        <p class="mt-1 text-xs text-slate-500">{{ __('إذا فتح المتصفح شيئًا آخر عند الضغط على مفتاح F (مثل F1 أو F7 أو F10 أو F11 في ويندوز)، فاستخدم البديل بـ Alt. وفي وضع ملء الشاشة تعمل مفاتيح F كلها.') }}</p>
     </dialog>
 
     @can('return')
@@ -3166,24 +3209,64 @@
         });
         $('waPhone').addEventListener('input', e => e.target.setCustomValidity(''));
 
-        // اختصارات الكاشير (والنوافذ المفتوحة لها الأولوية)
+        // وضع ملء الشاشة (TAS-2908): وضع داخلي يُحفظ لكل جهاز (يخفي القائمة والرأس) + Fullscreen API عند توفرها.
+        // في ملء الشاشة نحجز مفاتيح F وEsc للصفحة (Keyboard Lock في Chrome وEdge) فلا يأخذها المتصفح
+        const LOCK_KEYS = ['F1', 'F3', 'F6', 'F7', 'F10', 'F11', 'F12', 'Escape'];
+        const fit = () => {
+            const g = $('posGrid');
+            if (g) document.documentElement.style.setProperty('--posTop', Math.round(g.getBoundingClientRect().top + scrollY) + 'px');
+        };
+        const isFocus = () => document.documentElement.classList.contains('pos-focus');
+        const focusMode = (on = !isFocus()) => {
+            document.documentElement.classList.toggle('pos-focus', on);
+            try { localStorage.setItem('pos.focus', on ? '1' : '0'); } catch (e) {}
+            $('focusBtn')?.setAttribute('aria-pressed', on ? 'true' : 'false');
+            const fs = document.fullscreenElement;
+            if (on && !fs && document.fullscreenEnabled) document.documentElement.requestFullscreen?.({navigationUI: 'hide'}).catch(() => {});
+            if (!on && fs) document.exitFullscreen?.().catch(() => {});
+            fit(); focusScan();
+        };
+        document.addEventListener('fullscreenchange', () => {
+            if (document.fullscreenElement) navigator.keyboard?.lock?.(LOCK_KEYS).catch(() => {});
+            else if (isFocus()) focusMode(false); // خرج من ملء الشاشة بالمتصفح (Esc مطوّلًا أو F11) فيخرج من الوضع كله
+            fit();
+        });
+        // وضع محفوظ: الصفحة تفتح به، وأول لمسة أو نقرة تعيد ملء الشاشة (المتصفح يشترط تفاعلًا من المستخدم)
+        if (isFocus()) {
+            $('focusBtn')?.setAttribute('aria-pressed', 'true');
+            document.addEventListener('pointerdown', () => { if (isFocus() && !document.fullscreenElement && document.fullscreenEnabled) document.documentElement.requestFullscreen?.({navigationUI: 'hide'}).catch(() => {}); }, {once: true, capture: true});
+        }
+        addEventListener('resize', fit);
+        new ResizeObserver(fit).observe(document.querySelector('main') ?? document.body);
+        fit();
+
+        // ماك: Alt يظهر ⌥ في التلميحات ونافذة الاختصارات
+        if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) {
+            document.querySelectorAll('.kbd').forEach(k => { if (k.textContent.startsWith('Alt+')) k.textContent = '⌥' + k.textContent.slice(4); });
+            document.querySelectorAll('[title*="Alt+"]').forEach(el => el.title = el.title.replace(/Alt\+/g, '⌥'));
+        }
+
+        // اختصارات الكاشير (والنوافذ المفتوحة لها الأولوية). مراجعة ويندوز (TAS-2908): الحروف بـ e.code فتعمل مع لوحة المفاتيح العربية،
+        // وAltGr (= Ctrl+Alt في ويندوز) لا يُحسب Alt، ومفاتيح F مع أي مُعدِّل تُترك للنظام (Alt+F4)، ولكل مفتاح F بديل بـ Alt
+        // لأن بعض المتصفحات تحجز F1 وF3 وF6 وF7 وF10 وF11 وF12 خارج ملء الشاشة
         document.addEventListener('keydown', e => {
             const open = document.querySelector('dialog[open]'), typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
-            if (e.key === 'F1' || (['?', '؟'].includes(e.key) && !typing)) { e.preventDefault(); if (!open) keys(); return; }
+            const alt = e.altKey && !e.ctrlKey && !e.metaKey && !e.getModifierState?.('AltGraph');
+            const plainF = !e.altKey && !e.ctrlKey && !e.metaKey && /^F\d+$/.test(e.key);
+            if ((plainF && e.key === 'F1') || (alt && e.code === 'Slash') || (['?', '؟'].includes(e.key) && !typing && !e.ctrlKey && !e.metaKey)) { e.preventDefault(); if (!open) keys(); return; }
+            if (alt && e.code === 'Enter') { e.preventDefault(); if (!open) focusMode(); return; }
             if (open) {
-                if (['done', 'offDone'].includes(open.id) && !typing && (e.key === 'p' || e.key === 'P' || e.key === 'ح')) { e.preventDefault(); $(open.id === 'done' ? 'dPrint' : 'oPrint').click(); }
+                if (['done', 'offDone'].includes(open.id) && !typing && !e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyP') { e.preventDefault(); $(open.id === 'done' ? 'dPrint' : 'oPrint').click(); }
                 return;
             }
-            if (e.altKey && e.code === 'KeyD') { e.preventDefault(); return discountDlg(); }
-            const act = {F2: () => { $('scan').focus(); $('scan').select(); }, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: direct, F10: returns, F11: priceCheck, F12: cashDlg}[e.key];
-            if (act) { e.preventDefault(); return act(); }
-            if (e.altKey && (e.code === 'KeyN')) { e.preventDefault(); return newTab(); }
-            if (e.altKey && e.code === 'KeyI') { e.preventDefault(); return invoices(); }
-            if (e.altKey && e.code === 'KeyP') { e.preventDefault(); return reprintLast(); }
-            if (RST && e.altKey && e.code === 'KeyK') { e.preventDefault(); return RST.send(); }
-            if (RST && e.altKey && e.code === 'KeyT') { e.preventDefault(); return RST.tables(); }
-            if (e.altKey && /^Digit[1-8]$/.test(e.code)) { const t = tabs.list[+e.code.slice(5) - 1]; if (t) { e.preventDefault(); return switchTab(t.id); } }
-            if (e.ctrlKey && (e.key === 'Delete' || e.key === 'Backspace') && !typing) { e.preventDefault(); clearAsk(); }
+            const search = () => { $('scan').focus(); $('scan').select(); };
+            const byF = {F2: search, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: direct, F10: returns, F11: priceCheck, F12: cashDlg};
+            const byAlt = {KeyS: search, KeyC: () => $('party').focus(), KeyH: () => park(), KeyL: parked, KeyG: giftDialog, KeyR: returns, KeyQ: priceCheck, KeyM: cashDlg, KeyD: discountDlg, KeyN: newTab, KeyI: invoices, KeyP: reprintLast,
+                ...(RST ? {KeyK: () => RST.send(), KeyT: () => RST.tables()} : {})};
+            const act = plainF ? byF[e.key] : alt ? byAlt[e.code] : null;
+            if (act) { e.preventDefault(); if (!e.repeat) act(); return; }
+            if (alt && /^Digit[1-8]$/.test(e.code)) { const t = tabs.list[+e.code.slice(5) - 1]; if (t) { e.preventDefault(); return switchTab(t.id); } }
+            if (e.ctrlKey && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace') && !typing) { e.preventDefault(); clearAsk(); }
         });
         $('done').addEventListener('close', () => focusScan());
         ['retDlg', 'offDone', 'syncDlg', 'payDlg', 'parkDlg', 'clrDlg', 'cashDlg', 'keysDlg', 'priceDlg', 'giftDlg', 'variantDlg'].forEach(id => $(id)?.addEventListener('close', () => { if (!document.querySelector('dialog[open]')) focusScan(); }));
@@ -3329,7 +3412,7 @@
             $('tourDlg').close(); render();
             flash(__('فاتورة سائح: السلع المعفاة بلا ضريبة.'), 'success');
         });
-        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), giftDialog, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, cashDlg, dropApproval: () => { approval = null; render(); }};
+        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), giftDialog, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, cashDlg, focusMode, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif
