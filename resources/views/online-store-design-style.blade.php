@@ -22,7 +22,7 @@
                 @foreach ($fonts as $k => [$name, $stack])<option value="{{ $k }}" data-stack="{{ $stack }}" @selected($st['font'] === $k)>{{ __($name) }}</option>@endforeach
             </select>
         </div>
-        @foreach (['scale' => [$L::TEXT_SCALES, __('حجم النص'), __('كل نصوص المتجر وأزراره تكبر أو تصغر معًا.')], 'heading' => [$L::HEADING_SIZES, __('حجم عناوين الأقسام'), __('عناوين أقسام الرئيسية مثل «الأكثر مبيعًا».')]] as $k => [$list, $label, $hint])
+        @foreach (['scale' => [$L::TEXT_SCALES, __('حجم النص'), __('كل نصوص المتجر وأزراره تكبر أو تصغر معًا.')], 'heading' => [$L::HEADING_SIZES, __('حجم عناوين الأقسام'), __('عناوين أقسام الرئيسية مثل «الأكثر مبيعًا».')], 'mode' => [$L::THEME_MODES, __('الوضع الفاتح والداكن'), __('«زر للتبديل» يُظهر زر القمر في الرأس والقائمة. الخيارات الأخرى تخفيه: حسب إعداد جهاز العميل، أو وضع ثابت.')]] as $k => [$list, $label, $hint])
             <fieldset>
                 <legend class="label">{{ $label }}</legend>
                 <div class="flex flex-wrap gap-2">@foreach ($list as $v => $l)<label class="chip"><input type="radio" name="style[{{ $k }}]" value="{{ $v }}" class="sr-only" @checked($st[$k] === $v) data-st="{{ $k }}">{{ __($l) }}</label>@endforeach</div>

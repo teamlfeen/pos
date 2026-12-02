@@ -408,21 +408,37 @@
         }
         const size = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
         function paint(el) {
-            el.querySelector('[data-of-files]').innerHTML = (files[el.dataset.field] || []).map((f, i) => `<li class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><span aria-hidden="true">📎</span><span class="min-w-0 flex-1 truncate" dir="auto">${esc(f.name)}</span><span class="shrink-0 text-xs text-slate-500 tabular-nums" dir="ltr">${f.token ? size(f.size) : __('جارٍ الرفع…')}</span>${f.token ? `<button type="button" class="shrink-0 rounded px-1.5 text-slate-500 hover:text-rose-600" data-of-remove="${i}" aria-label="${esc(__('حذف :name').replace(':name', f.name))}">✕</button>` : ''}</li>`).join('');
+            el.querySelector('[data-of-files]').innerHTML = (files[el.dataset.field] || []).map((f, i) => `<li class="flex items-center gap-2 rounded-lg border border-slate-200 py-1.5 pe-2 ps-1.5 text-sm dark:border-slate-700">`
+                + `<button type="button" class="flex min-w-0 flex-1 items-center gap-2 rounded-md text-start hover:underline" data-of-view="${i}" title="${esc(__('معاينة'))}">`
+                + (f.img ? `<img src="${f.url}" alt="" class="h-10 w-10 shrink-0 rounded-md bg-slate-100 object-cover dark:bg-slate-800">` : `<span class="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-slate-100 text-[10px] font-bold uppercase text-slate-500 dark:bg-slate-800" aria-hidden="true">${esc((f.name.split('.').pop() || '').slice(0, 4))}</span>`)
+                + `<span class="min-w-0 flex-1 truncate" dir="auto">${esc(f.name)}</span></button>`
+                + `<span class="shrink-0 text-xs text-slate-500 tabular-nums" dir="ltr">${f.token ? size(f.size) : __('جارٍ الرفع…')}</span>${f.token ? `<button type="button" class="shrink-0 rounded px-1.5 text-slate-500 hover:text-rose-600" data-of-remove="${i}" aria-label="${esc(__('حذف :name').replace(':name', f.name))}">✕</button>` : ''}</li>`).join('');
+        }
+        // المعاينة من الملف نفسه على جهاز العميل، بلا تنزيل من الخادم
+        const pv = document.getElementById('ofPreview');
+        pv?.querySelector('[data-of-preview-close]').addEventListener('click', () => pv.close());
+        pv?.addEventListener('click', e => { if (e.target === pv) pv.close(); });
+        pv?.addEventListener('close', () => pv.querySelector('[data-of-preview-img]').removeAttribute('src'));
+        function view(f) {
+            if (!f.img || !pv) { window.open(f.url, '_blank', 'noopener'); return; }
+            pv.querySelector('#ofPreviewName').textContent = f.name;
+            pv.querySelector('[data-of-preview-img]').src = f.url;
+            pv.showModal();
         }
         async function upload(el, list) {
             const key = el.dataset.field, max = +el.dataset.max, have = files[key] ||= [];
             for (const file of [...list]) {
                 if (have.length >= max) { Cart.toast(__(':n ملفات على الأكثر.').replace(':n', max)); break; }
                 if (file.size > 10485760) { Cart.toast(__('«:name» أكبر من 10 ميغابايت.').replace(':name', file.name)); continue; }
-                const row = {name: file.name, size: file.size, token: null}; have.push(row); busy++; paint(el);
+                // الصور التي يعرضها المتصفح تُعاين هنا، وغيرها (PDF وغيره) يُفتح في تبويب جديد
+                const row = {name: file.name, size: file.size, token: null, url: URL.createObjectURL(file), img: /^image\/(jpeg|png|webp|gif)$/.test(file.type)}; have.push(row); busy++; paint(el);
                 const fd = new FormData(); fd.append('product_id', cur.id); fd.append('field', key); fd.append('file', file);
                 try {
                     const r = await fetch(UPLOAD, {method: 'POST', body: fd, headers: {Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}});
                     const d = await r.json().catch(() => ({}));
                     if (!r.ok) throw new Error(d.errors ? Object.values(d.errors)[0][0] : d.message || __('تعذّر رفع الملف.'));
                     Object.assign(row, d);
-                } catch (e) { have.splice(have.indexOf(row), 1); Cart.toast(e.message || __('تعذّر رفع الملف.')); }
+                } catch (e) { have.splice(have.indexOf(row), 1); URL.revokeObjectURL(row.url); Cart.toast(e.message || __('تعذّر رفع الملف.')); }
                 busy--; paint(el);
                 el.classList.remove('is-invalid'); el.querySelector('[data-of-err]').classList.add('hidden');
             }
@@ -433,7 +449,11 @@
             drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('border-slate-900', 'dark:border-white'); });
             drop.addEventListener('dragleave', () => drop.classList.remove('border-slate-900', 'dark:border-white'));
             drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('border-slate-900', 'dark:border-white'); upload(el, e.dataTransfer.files); });
-            el.querySelector('[data-of-files]').addEventListener('click', e => { const b = e.target.closest('[data-of-remove]'); if (b) { files[el.dataset.field].splice(+b.dataset.ofRemove, 1); paint(el); } });
+            el.querySelector('[data-of-files]').addEventListener('click', e => {
+                const b = e.target.closest('[data-of-remove]'), v = e.target.closest('[data-of-view]');
+                if (b) { URL.revokeObjectURL(files[el.dataset.field][+b.dataset.ofRemove].url); files[el.dataset.field].splice(+b.dataset.ofRemove, 1); paint(el); }
+                if (v) view(files[el.dataset.field][+v.dataset.ofView]);
+            });
         });
         OFB.addEventListener('click', e => {
             const b = e.target.closest('[data-addon-step]');

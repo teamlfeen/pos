@@ -58,6 +58,11 @@
             <label class="label" for="cr-size">{{ __('الحجم') }}</label>
             <select id="cr-size" name="catrow_size" class="input">@foreach (\App\Models\OnlineStore::CAT_SIZES as $k => $label)<option value="{{ $k }}" @selected($row['size'] === $k)>{{ __($label) }}</option>@endforeach</select>
         </div>
+        <fieldset>
+            <legend class="label">{{ __('المحاذاة') }}</legend>
+            <div class="flex flex-wrap gap-2">@foreach (\App\Models\OnlineStore::CAT_ALIGN as $k => $label)<label class="chip"><input type="radio" name="catrow_align" value="{{ $k }}" class="sr-only" @checked($row['align'] === $k)>{{ __($label) }}</label>@endforeach</div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('«في الوسط» يوسّط العنوان والبطاقات حين لا تملأ عرض الصفحة.') }}</p>
+        </fieldset>
         <div>
             <label class="label" for="cr-fit">{{ __('امتلاء الصورة') }}</label>
             <select id="cr-fit" name="catrow_fit" class="input">@foreach (\App\Models\OnlineStore::CAT_FITS as $k => $label)<option value="{{ $k }}" @selected($row['fit'] === $k)>{{ __($label) }}</option>@endforeach</select>

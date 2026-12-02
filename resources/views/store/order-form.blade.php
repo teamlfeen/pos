@@ -76,6 +76,14 @@
                     <p class="mt-1 hidden text-xs text-rose-600" data-of-err></p>
                 </div>
             @endforeach
+            {{-- معاينة المرفق قبل الإرسال (#75): الصورة هنا، والملفات الأخرى في تبويب جديد --}}
+            <dialog id="ofPreview" class="m-auto max-h-[90dvh] w-[min(46rem,calc(100vw-2rem))] overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-black/70 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="ofPreviewName">
+                <div class="flex items-center gap-2 border-b border-slate-200 py-2 pe-2 ps-4 dark:border-slate-800">
+                    <span id="ofPreviewName" class="min-w-0 flex-1 truncate text-sm font-semibold" dir="auto"></span>
+                    <button type="button" class="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800" data-of-preview-close aria-label="{{ __('إغلاق') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+                </div>
+                <div class="grid place-items-center bg-slate-100 p-3 dark:bg-slate-950"><img alt="" class="max-h-[calc(90dvh-4.5rem)] max-w-full object-contain" data-of-preview-img></div>
+            </dialog>
         </section>
     @endif
 

@@ -118,19 +118,24 @@ class StoreBottomNavTest extends TestCase
         $this->assertContains('home', $items);
     }
 
-    public function test_mobile_header_hides_the_name_next_to_a_logo_and_moves_language_to_the_menu(): void
+    public function test_mobile_header_shows_the_brand_name_beside_the_logo_and_moves_language_to_the_menu(): void
     {
         $html = $this->get('/s/nav-shop')->assertOk()->getContent();
         // بلا شعار: الاسم ظاهر
-        $this->assertDoesNotMatchRegularExpression('/max-lg:sr-only[^>]*data-store-title/', $html);
+        $this->assertDoesNotMatchRegularExpression('/sr-only[^>]*data-store-title/', $html);
         $this->assertMatchesRegularExpression('/max-sm:hidden[^>]*data-lang-switch/', $html);
         $this->assertStringContainsString('data-menu-lang', $html);
         $this->assertMatchesRegularExpression('/data-bnav-item="categories"[^>]*data-menu-open|data-menu-open[^>]*data-bnav-item="categories"/', $html); // القائمة من «الأقسام» في الشريط
 
         $est = $this->owner->establishment;
         $est->update(['settings' => array_replace_recursive((array) $est->settings, ['invoice' => ['logo' => 'logos/x.png']])]);
+        // مع الشعار: الاسم بجواره أيضًا على الجوال (#75)، ويخفيه التاجر من «الرأس»
         $html = $this->get('/s/nav-shop')->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/max-lg:sr-only[^>]*data-store-title/', $html);
+        $this->assertDoesNotMatchRegularExpression('/sr-only[^>]*data-store-title/', $html);
+        $store = OnlineStore::where('slug', 'nav-shop')->firstOrFail();
+        $store->forceFill(['design' => ['devices' => ['mobile' => ['header' => ['name' => false]], 'desktop' => ['header' => ['name' => false]]]]])->save();
+        $html = $this->get('/s/nav-shop')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/sr-only[^>]*data-store-title/', $html);
     }
 
     /** أنماط الشريط (TAS-2835): زجاجي وإبراز بحبة وألوان مخصصة وارتفاع واستدارة، والشعار زرًا بارزًا في الوسط */

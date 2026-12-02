@@ -18,11 +18,7 @@
     <meta name="referrer" content="no-referrer">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ __('طلب دفع') }} — {{ $store->title() }}</title>
-    <script>
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
-            document.documentElement.classList.add('dark');
-        }
-    </script>
+    @include('store.theme-init', ['mode' => isset($store) ? $store->designed()['style']['mode'] : 'toggle'])
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
     @include('partials.surface-theme', ['surface' => 'store'])

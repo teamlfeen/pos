@@ -1,4 +1,4 @@
-{{-- رأس المتجر (TAS-2923): الخلفية ولون النص في الوضعين الفاتح والداكن، وحجم الشعار، وإظهار الاسم بجواره، مع معاينة فورية --}}
+{{-- رأس المتجر (TAS-2923): الخلفية ولون النص في الوضعين الفاتح والداكن، وحجم الشعار، واسم العلامة بجواره بنصه وحجمه (#75)، مع معاينة فورية --}}
 @php
     $L = \App\Services\StoreLook::class;
     $hd = $design['header'];
@@ -14,7 +14,7 @@
                 <p class="mb-1 text-xs font-medium text-slate-500">{{ $modeLabel }}</p>
                 <div @class(['flex items-center gap-2 overflow-hidden rounded-xl border px-3', 'border-slate-200 bg-white text-slate-800' => $mode === 'light', 'border-slate-700 bg-slate-900 text-slate-100' => $mode === 'dark']) data-hd-pv="{{ $mode }}">
                     @if ($hLogo)<img src="{{ $hLogo }}" alt="" class="w-auto object-contain" data-hd-logo>@endif
-                    <span class="truncate font-extrabold" data-hd-name>{{ $store->title() }}</span>
+                    <span class="truncate font-extrabold" data-hd-name data-default="{{ $store->establishment->displayBrand('ar') }}">{{ \App\Services\StoreLook::brandName($hd, $store->title()) }}</span>
                     <span class="ms-auto flex gap-2 opacity-70"><span class="size-4 rounded-full border-2 border-current"></span><span class="size-4 rounded border-2 border-current"></span></span>
                 </div>
             </div>
@@ -33,15 +33,43 @@
             <legend class="label">{{ __('حجم الشعار') }}</legend>
             <div class="flex flex-wrap gap-2">@foreach ($L::LOGO_SIZES as $v => $l)<label class="chip"><input type="radio" name="header[logo]" value="{{ $v }}" class="sr-only" @checked($hd['logo'] === $v) data-hd-size>{{ __($l) }}</label>@endforeach</div>
         </fieldset>
-        <div class="mt-2 flex items-end">
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="header[name]" value="1" @checked($hd['name']) data-hd-name-on> {{ __('اسم المتجر بجوار الشعار على الشاشات الواسعة') }}</label>
+        <fieldset class="mt-2">
+            <legend class="label">{{ __('حجم الاسم') }}</legend>
+            <div class="flex flex-wrap gap-2">@foreach ($L::NAME_SIZES as $v => $l)<label class="chip"><input type="radio" name="header[name_size]" value="{{ $v }}" class="sr-only" @checked($hd['name_size'] === $v) data-hd-name-size>{{ __($l) }}</label>@endforeach</div>
+        </fieldset>
+    </div>
+    {{-- اسم العلامة بجوار الشعار (#75): على هذا الجهاز كله، ونص مختصر لكل لغة حين يطول الاسم --}}
+    <div class="mt-4 space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+        <label class="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="header[name]" value="1" @checked($hd['name']) data-hd-name-on> {{ __('اسم العلامة بجوار الشعار') }}</label>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <div>
+                <label class="label" for="hd-name-ar">{{ __('الاسم بالعربية') }}</label>
+                <input id="hd-name-ar" name="header[name_text]" value="{{ $hd['name_text'] }}" maxlength="{{ $L::NAME_MAX }}" class="input" dir="rtl" placeholder="{{ $store->establishment->displayBrand('ar') }}" data-hd-name-text>
+            </div>
+            <div>
+                <label class="label" for="hd-name-en">{{ __('الاسم بالإنجليزية') }}</label>
+                <input id="hd-name-en" name="header[name_text_en]" value="{{ $hd['name_text_en'] }}" maxlength="{{ $L::NAME_MAX }}" class="input" dir="ltr" placeholder="{{ $store->establishment->displayBrand('en') }}">
+            </div>
         </div>
+        <p class="text-xs text-slate-500">{{ __('اتركهما فارغين ليظهر اسم العلامة بلغة الصفحة. اكتب اسمًا مختصرًا إن كان الاسم طويلًا على شاشة الجوال.') }}</p>
+    </div>
+    {{-- أزرار الرأس (#81): البحث، وزر العميل بعد دخوله --}}
+    <div class="mt-4 grid gap-3 border-t border-slate-200 pt-4 sm:grid-cols-2 dark:border-slate-800">
+        <label class="flex items-center gap-2 text-sm font-medium sm:col-span-2"><input type="checkbox" name="header[search]" value="1" @checked($hd['search'])> {{ __('زر البحث في الرأس') }}</label>
+        <fieldset>
+            <legend class="label">{{ __('زر العميل بعد الدخول') }}</legend>
+            <div class="flex flex-wrap gap-2">@foreach ($L::ACCOUNT_STYLES as $v => $l)<label class="chip"><input type="radio" name="header[account]" value="{{ $v }}" class="sr-only" @checked($hd['account'] === $v)>{{ __($l) }}</label>@endforeach</div>
+        </fieldset>
+        <fieldset>
+            <legend class="label">{{ __('لون دائرة الحرف') }}</legend>
+            <div class="flex flex-wrap gap-2">@foreach ($L::ACCOUNT_TONES as $v => $l)<label class="chip"><input type="radio" name="header[account_tone]" value="{{ $v }}" class="sr-only" @checked($hd['account_tone'] === $v)>{{ __($l) }}</label>@endforeach</div>
+        </fieldset>
     </div>
 </section>
 <script>
     (() => {
         const card = document.querySelector('[data-header-card]'); if (!card) return;
-        const PX = @js(collect($L::LOGO_PX)->map(fn ($p) => [$p[0], $p[1], $p[2]]));
+        const PX = @js(collect($L::LOGO_PX)->map(fn ($p) => [$p[0], $p[1], $p[2]])), NAME = {sm: 13, md: 16, lg: 19, xl: 22};
         const col = k => { const on = card.querySelector(`[name="header[${k}_on]"]`); return on.checked ? card.querySelector(`[name="header[${k}]"]`).value : null; };
         // لون نص مقروء فوق خلفية: أسود أو أبيض بحسب السطوع
         const onColor = hex => { const n = parseInt(hex.slice(1), 16), l = (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; return l > 0.6 ? '#111111' : '#ffffff'; };
@@ -51,7 +79,10 @@
                 const box = card.querySelector(`[data-hd-pv="${m}"]`), bg = col(b), fg = col(f) || (bg ? onColor(bg) : null);
                 box.style.backgroundColor = bg || ''; box.style.color = fg || ''; box.style.height = (size[2] * 0.75) + 'px';
                 const logo = box.querySelector('[data-hd-logo]'); if (logo) { logo.style.height = (size[0] * 0.75) + 'px'; logo.style.maxWidth = (size[1] * 0.75) + 'px'; }
-                box.querySelector('[data-hd-name]').hidden = !card.querySelector('[data-hd-name-on]').checked;
+                const name = box.querySelector('[data-hd-name]');
+                name.hidden = !card.querySelector('[data-hd-name-on]').checked;
+                name.textContent = card.querySelector('[data-hd-name-text]').value.trim() || name.dataset.default;
+                name.style.fontSize = NAME[card.querySelector('[data-hd-name-size]:checked')?.value || 'md'] + 'px';
             });
         };
         card.addEventListener('input', draw); card.addEventListener('change', draw); draw();

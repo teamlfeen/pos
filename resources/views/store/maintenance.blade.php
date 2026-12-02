@@ -19,11 +19,7 @@
     <meta name="robots" content="noindex">
     <title>{{ $store->maintenanceText('title') }} — {{ $store->title() }}</title>
     @include('partials.tab-icon', ['est' => $est])
-    <script>
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
-            document.documentElement.classList.add('dark');
-        }
-    </script>
+    @include('store.theme-init', ['mode' => $store->designed()['style']['mode']])
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
     @include('partials.surface-theme', ['surface' => 'store'])

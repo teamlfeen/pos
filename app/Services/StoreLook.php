@@ -45,6 +45,22 @@ class StoreLook
 
     public const TEXT_SCALES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير', 'xl' => 'كبير جدًا'];
 
+    /** وضع العرض (#76): زر يبدّل بين الفاتح والداكن، أو بلا زر حسب جهاز العميل، أو وضع ثابت */
+    public const THEME_MODES = ['toggle' => 'زر للتبديل', 'auto' => 'حسب جهاز العميل', 'light' => 'فاتح دائمًا', 'dark' => 'داكن دائمًا'];
+
+    /** حجم اسم العلامة بجوار الشعار (#75): [الشاشات الواسعة، الجوال] بالـ rem */
+    public const NAME_SIZES = ['sm' => 'صغير', 'md' => 'متوسط', 'lg' => 'كبير', 'xl' => 'كبير جدًا'];
+
+    private const NAME_REM = ['sm' => [1, .875], 'lg' => [1.5, 1.125], 'xl' => [1.875, 1.25]];
+
+    public const NAME_MAX = 40;
+
+    /** زر حساب العميل بعد دخوله (#81): حرفه الأول في دائرة، أو أيقونة، أو أيقونة واسمه الأول */
+    public const ACCOUNT_STYLES = ['avatar' => 'الحرف الأول', 'icon' => 'أيقونة', 'name' => 'أيقونة والاسم'];
+
+    /** لون دائرة الحرف الأول */
+    public const ACCOUNT_TONES = ['dark' => 'داكن', 'brand' => 'لون الهوية', 'outline' => 'إطار فقط'];
+
     /** حجم الخط الأساسي بالبكسل (كل أحجام الواجهة تتبعه) */
     public const TEXT_PX = ['sm' => 15, 'md' => 16, 'lg' => 17, 'xl' => 18];
 
@@ -133,7 +149,13 @@ class StoreLook
             'bg' => self::color($h['bg'] ?? null), 'fg' => self::color($h['fg'] ?? null),
             'bg_dark' => self::color($h['bg_dark'] ?? null), 'fg_dark' => self::color($h['fg_dark'] ?? null),
             'logo' => self::pick($h, 'logo', self::LOGO_SIZES, 'md'),
-            'name' => (bool) ($h['name'] ?? true), // اسم المتجر بجوار الشعار على الشاشات الواسعة
+            'name' => (bool) ($h['name'] ?? true), // اسم العلامة بجوار الشعار على هذا الجهاز (الجوال أيضًا منذ #75)
+            // نص مختصر لكل لغة بدل الاسم الكامل حين يطول، وبلا نص: اسم العلامة بلغة الصفحة
+            'name_text' => self::text($h, 'name_text', self::NAME_MAX), 'name_text_en' => self::text($h, 'name_text_en', self::NAME_MAX),
+            'name_size' => self::pick($h, 'name_size', self::NAME_SIZES, 'md'),
+            'search' => (bool) ($h['search'] ?? true), // زر البحث في الرأس (في الشريط السفلي زر آخر)
+            'account' => self::pick($h, 'account', self::ACCOUNT_STYLES, 'avatar'),
+            'account_tone' => self::pick($h, 'account_tone', self::ACCOUNT_TONES, 'dark'),
         ];
     }
 
@@ -144,7 +166,14 @@ class StoreLook
             'font' => isset(CustomTheme::FONTS[$s['font'] ?? '']) ? $s['font'] : null, // null = خط «الألوان والخط»
             'scale' => self::pick($s, 'scale', self::TEXT_SCALES, 'md'),
             'heading' => self::pick($s, 'heading', self::HEADING_SIZES, 'md'),
+            'mode' => self::pick($s, 'mode', self::THEME_MODES, 'toggle'),
         ];
+    }
+
+    /** اسم العلامة الظاهر بجوار الشعار بلغة الصفحة */
+    public static function brandName(array $h, string $fallback): string
+    {
+        return (app()->isLocale('en') ? ($h['name_text_en'] ?? $h['name_text'] ?? null) : ($h['name_text'] ?? null)) ?? $fallback;
     }
 
     /** ألوان البطاقة وأبعادها فوق cardDesign */
@@ -241,8 +270,9 @@ class StoreLook
             $out[] = '[data-store-header] .logo-img{height:'.$px.'px!important;max-width:'.$maxw.'px!important}[data-store-header]>div{height:'.$row.'px!important}';
             $out[] = '@media (max-width:639px){[data-store-header] .logo-img{height:'.min($px, 44).'px!important}[data-store-header]>div{height:'.min($row, 64).'px!important}}';
         }
-        if (! $h['name']) {
-            $out[] = '@media (min-width:1024px){[data-store-header] [data-store-title]{display:none}}';
+        if (isset(self::NAME_REM[$h['name_size']])) {
+            [$wide, $phone] = self::NAME_REM[$h['name_size']];
+            $out[] = '[data-store-header] [data-store-title]{font-size:'.$phone.'rem!important;line-height:1.3!important}@media (min-width:640px){[data-store-header] [data-store-title]{font-size:'.$wide.'rem!important}}';
         }
         foreach (['html:not(.dark) ' => $c['bg'], '.dark ' => $c['bg_dark']] as $pre => $bg) {
             if ($bg) {

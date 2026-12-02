@@ -116,14 +116,14 @@ class StoreLookTest extends TestCase
         $this->save(['style_form' => 1, 'style' => ['bg' => '#F5F5F4', 'bg_on' => 1, 'bg_dark_on' => 0, 'font' => 'naskh', 'scale' => 'lg', 'heading' => 'xl']], 'general')->assertSessionHasNoErrors();
 
         $d = $this->store->fresh()->designed('desktop');
-        $this->assertSame(['#1e3a8a', null, '#000000', '#facc15', 'xl', false], array_values($d['header']));
+        $this->assertSame(['#1e3a8a', null, '#000000', '#facc15', 'xl', false, null, null, 'md', false, 'avatar', 'dark'], array_values($d['header']));
         $this->assertSame(['#fff7ed', '#fdba74', 'lg', 'cover', 'md'], [$d['listing']['card']['bg'], $d['listing']['card']['border'], $d['listing']['card']['pad'], $d['listing']['card']['fit'], $d['listing']['card']['radius']]);
-        $this->assertSame(['#f5f5f4', null, 'naskh', 'lg', 'xl'], array_values($d['style']));
+        $this->assertSame(['#f5f5f4', null, 'naskh', 'lg', 'xl', 'toggle'], array_values($d['style']));
 
         $this->get('/s/haa?device=desktop')->assertOk()->assertSee('id="store-look"', false)
             ->assertSee('html:not(.dark) [data-store-header]{background-color:#1e3a8a!important', false)->assertSee('color:#ffffff!important', false)
             ->assertSee('.dark [data-store-header]{background-color:#000000!important', false)->assertSee('color:#facc15!important', false)
-            ->assertSee('.logo-img{height:60px!important', false)->assertSee('[data-store-title]{display:none}', false)
+            ->assertSee('.logo-img{height:60px!important', false)
             ->assertSee('html:not(.dark) .store-card{background-color:#fff7ed!important', false)->assertSee('.store-card{border-color:#fdba74!important}', false)
             ->assertSee('.store-card-body{padding:1rem!important}', false)->assertSee('object-fit:cover!important', false)
             ->assertSee('html:not(.dark) body[data-store-body]{background-color:#f5f5f4!important}', false)->assertDontSee('.dark body[data-store-body]', false)
@@ -134,6 +134,33 @@ class StoreLookTest extends TestCase
         $this->assertSame('naskh', $this->store->fresh()->designed('desktop')['style']['font']);
         // والجوال له رأسه
         $this->assertSame('md', $this->store->fresh()->designed('mobile')['header']['logo']);
+    }
+
+    /** #75 و#76: اسم العلامة بجوار الشعار على الجوال بنص مختصر لكل لغة، ووضع العرض بلا زر، وتوسيط قسم الأقسام */
+    public function test_brand_name_on_phones_theme_mode_and_centered_categories(): void
+    {
+        $this->save(['header_form' => 1, 'header' => ['name' => 1, 'name_text' => 'هاء', 'name_text_en' => 'HAA', 'name_size' => 'xl', 'logo' => 'md']], 'mobile')->assertSessionHasNoErrors();
+        $this->get('/s/haa?device=mobile')->assertSee('lg:max-w-[20rem]" data-store-title>هاء<', false)
+            ->assertSee('[data-store-header] [data-store-title]{font-size:1.25rem!important', false)
+            ->assertSee('"toggle"', false)->assertSee('localStorage.theme = document.documentElement', false);
+        $this->followingRedirects()->get('/s/haa?device=mobile&lang=en')->assertSee('data-store-title>HAA<', false);
+
+        // #81: زر البحث يُخفى، وزر العميل أيقونة مع الاسم
+        $this->save(['header_form' => 1, 'header' => ['name' => 1, 'search' => 0, 'account' => 'name', 'account_tone' => 'brand', 'logo' => 'md']], 'mobile')->assertSessionHasNoErrors();
+        $h = $this->store->fresh()->designed('mobile')['header'];
+        $this->assertSame([false, 'name', 'brand'], [$h['search'], $h['account'], $h['account_tone']]);
+        $this->get('/s/haa?device=mobile')->assertDontSee('data-search-open aria-haspopup', false);
+        $this->get('/s/haa?device=desktop')->assertSee('data-search-open aria-haspopup', false);
+
+        // بلا نص: اسم العلامة بلغة الصفحة
+        $this->save(['header_form' => 1, 'header' => ['name' => 1, 'name_text' => '', 'logo' => 'md']], 'mobile');
+        $this->assertNull($this->store->fresh()->designed('mobile')['header']['name_text']);
+
+        foreach (['auto', 'light', 'dark'] as $mode) {
+            $this->save(['style_form' => 1, 'style' => ['mode' => $mode, 'scale' => 'md', 'heading' => 'md']], 'general')->assertSessionHasNoErrors();
+            $this->get('/s/haa?device=desktop')->assertSee('"'.$mode.'"', false)->assertDontSee('localStorage.theme = document.documentElement', false);
+        }
+        $this->save(['style_form' => 1, 'style' => ['mode' => 'night']], 'general')->assertSessionHasErrors('style.mode');
     }
 
     public function test_design_page_shows_the_new_panels_in_both_languages(): void

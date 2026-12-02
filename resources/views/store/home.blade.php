@@ -144,21 +144,23 @@
                     $countText = fn ($n) => app()->isLocale('en') ? $n.' '.($n == 1 ? 'item' : 'items') : $n.' منتج';
                 @endphp
                 @if ($rowCats->count() > 1)
-                <section class="store-cats-section" data-section="categories" data-catrow data-layout="{{ $layout }}" data-tone="{{ $row['tone'] }}">
-                    <div class="mb-4 flex items-center justify-between gap-3">
+                @php $mid = $row['align'] === 'center'; @endphp
+                <section class="store-cats-section" data-section="categories" data-catrow data-layout="{{ $layout }}" data-tone="{{ $row['tone'] }}" data-align="{{ $row['align'] }}">
+                    {{-- في الوسط (#76): العنوان في المنتصف والعدّاد والأسهم في طرفه --}}
+                    <div @class(['mb-4 flex items-center gap-3', 'justify-between' => ! $mid, 'relative flex-col justify-center text-center sm:flex-row' => $mid])>
                         <h2 class="store-h text-xl font-bold">{{ $s['title'] }}</h2>
                         @if ($row['arrows'] && $layout === 'row')
-                            <div class="flex items-center gap-2" data-cr-nav hidden>
+                            <div @class(['flex items-center gap-2', 'sm:absolute sm:end-0' => $mid]) data-cr-nav hidden>
                                 <span class="text-xs text-slate-500 tabular-nums" data-cr-count data-tpl="{{ __(':from–:to من :total') }}" aria-live="polite"></span>
                                 <button type="button" class="grid size-8 place-items-center rounded-full border border-slate-300 bg-white transition hover:border-slate-900 disabled:opacity-40 disabled:hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-white" data-cr-step="-1" aria-label="{{ __('السابق') }}"><svg class="h-4 w-4 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
                                 <button type="button" class="grid size-8 place-items-center rounded-full border border-slate-300 bg-white transition hover:border-slate-900 disabled:opacity-40 disabled:hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-white" data-cr-step="1" aria-label="{{ __('التالي') }}"><svg class="h-4 w-4 rtl:-scale-x-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
                             </div>
                         @elseif ($layout !== 'row')
-                            <button type="button" class="text-sm font-medium text-slate-500 hover:underline" data-cat-search-open aria-haspopup="dialog" aria-controls="catSearch">{{ __('بحث متقدم في الأقسام') }}</button>
+                            <button type="button" @class(['text-sm font-medium text-slate-500 hover:underline', 'sm:absolute sm:end-0' => $mid]) data-cat-search-open aria-haspopup="dialog" aria-controls="catSearch">{{ __('بحث متقدم في الأقسام') }}</button>
                         @endif
                     </div>
                     @if ($layout === 'chips')
-                        <ul class="flex flex-wrap gap-2" role="list">
+                        <ul @class(['flex flex-wrap gap-2', 'justify-center' => $mid]) role="list">
                             @foreach ($rowCats as $c)
                                 <li class="store-cat-card" data-cr-item><a href="{{ $r('products', ['c' => $c['cat']]) }}" class="flex items-center gap-2 rounded-full py-1.5 pe-4 ps-1.5 text-sm font-medium transition hover:opacity-85 hover:shadow-md {{ $tone }}" @if ($toneStyle) style="{{ $toneStyle }}" @endif>
                                     @include('store.cat-thumb', ['c' => $c, 'class' => 'size-8 rounded-full', 'fit' => $row['fit']])
@@ -181,7 +183,7 @@
                             @endforeach
                         </ul>
                     @else
-                        <ul @class(['-mx-4 flex snap-x gap-4 overflow-x-auto scroll-smooth px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:gap-5 sm:px-0' => $layout === 'row', 'grid gap-4 sm:gap-5 '.$cols => $layout === 'grid']) @if ($layout === 'row') data-cr-track @endif role="list">
+                        <ul @class(['-mx-4 flex snap-x gap-4 overflow-x-auto scroll-smooth px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:gap-5 sm:px-0' => $layout === 'row', '[justify-content:safe_center]' => $mid && $layout === 'row', 'grid gap-4 sm:gap-5 '.$cols => $layout === 'grid']) @if ($layout === 'row') data-cr-track @endif role="list">
                             @foreach ($rowCats as $c)
                                 <li @class(['store-cat-card', $width.' shrink-0 snap-start' => $layout === 'row']) data-cr-item>
                                     <a href="{{ $r('products', ['c' => $c['cat']]) }}" class="group flex flex-col items-center gap-2 text-center">

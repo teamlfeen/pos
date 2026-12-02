@@ -377,6 +377,9 @@ class OnlineStore extends Model
     public const CAT_FITS = ['cover' => 'تملأ الشكل كله', 'contain' => 'كاملة بهامش'];
 
     /** قوالب قسم «الأقسام» في الرئيسية (TAS-2788): صف يمرّ، وشبكة بطاقات، وبطاقات بالاسم فوق الصورة، وشرائح */
+    /** محاذاة قسم «الأقسام» (#76): العنوان والبطاقات في البداية أو في الوسط */
+    public const CAT_ALIGN = ['start' => 'في البداية', 'center' => 'في الوسط'];
+
     public const CAT_LAYOUTS = ['row' => 'صف يمرّ أفقيًا', 'grid' => 'شبكة بطاقات', 'overlay' => 'بطاقات بالاسم فوق الصورة', 'chips' => 'شرائح مختصرة'];
 
     /** لون خلفية بطاقة القسم: بلا لون، وهادئ، ولون الهوية، ولون يختاره التاجر */
@@ -425,6 +428,19 @@ class OnlineStore extends Model
 
     /** طريقة فتح المنتج عند الضغط عليه في المتجر (TAS-2925)، لكل جهاز. الرابط المباشر للمنتج يبقى صفحة كاملة */
     public const PDP_OPEN = ['page' => 'صفحة كاملة', 'right' => 'لوحة جانبية من اليمين', 'left' => 'لوحة جانبية من اليسار', 'modal' => 'نافذة منبثقة في الوسط'];
+
+    /** أسماء شائعة لطرق الفتح يرسلها المساعد الذكي أو التاجر (#78): drawer لوحة جانبية من بداية الصفحة العربية (اليمين) */
+    public const PDP_OPEN_ALIASES = ['drawer' => 'right', 'side' => 'right', 'sidebar' => 'right', 'panel' => 'right', 'side_panel' => 'right', 'start' => 'right',
+        'drawer_right' => 'right', 'drawer_left' => 'left', 'end' => 'left', 'popup' => 'modal', 'dialog' => 'modal', 'window' => 'modal', 'sheet' => 'modal',
+        'center' => 'modal', 'full' => 'page', 'full_page' => 'page'];
+
+    /** طريقة فتح المنتج من القيمة المرسلة أو اسمها البديل، وnull لما لا يُعرف */
+    public static function pdpOpen(mixed $v): ?string
+    {
+        $v = is_string($v) ? strtolower(trim(str_replace('-', '_', $v))) : '';
+
+        return isset(self::PDP_OPEN[$v]) ? $v : (self::PDP_OPEN_ALIASES[$v] ?? null);
+    }
 
     /**
      * أقسام عمود البيانات في صفحة المنتج بترتيب يختاره التاجر (TAS-2925). العنوان أولًا دائمًا، والتوفر وشريط الشراء آخرًا.
@@ -759,7 +775,7 @@ class OnlineStore extends Model
         return collect(self::PDP_SHOW)->map(fn ($_, $k) => (bool) ($p[$k] ?? true))->all() + [
             'sold_min' => in_array((int) ($p['sold_min'] ?? 0), self::CARD_SOLD_MIN, true) ? (int) $p['sold_min'] : 10,
             'last_days' => in_array((int) ($p['last_days'] ?? 0), self::PDP_LAST_DAYS, true) ? (int) $p['last_days'] : 7,
-            'open' => isset(self::PDP_OPEN[$p['open'] ?? '']) ? $p['open'] : 'page',
+            'open' => self::pdpOpen($p['open'] ?? null) ?? 'page',
             // المحفوظ بترتيبه، والأقسام غير المذكورة بعده بالترتيب الافتراضي
             'order' => collect((array) ($p['order'] ?? []))->filter(fn ($k) => is_string($k) && isset(self::PDP_SECTIONS[$k]))->merge(array_keys(self::PDP_SECTIONS))->unique()->values()->all(),
         ];
@@ -964,6 +980,7 @@ class OnlineStore extends Model
             'count' => (bool) ($c['count'] ?? true),
             'arrows' => (bool) ($c['arrows'] ?? true),
             'layout' => isset(self::CAT_LAYOUTS[$c['layout'] ?? '']) ? $c['layout'] : 'row',
+            'align' => isset(self::CAT_ALIGN[$c['align'] ?? '']) ? $c['align'] : 'start',
             'tone' => isset(self::CAT_TONES[$c['tone'] ?? '']) ? $c['tone'] : 'plain',
             'color' => preg_match('/^#[0-9a-f]{6}$/i', (string) ($c['color'] ?? '')) ? strtolower($c['color']) : '#f1f5f9',
             'subs' => (bool) ($c['subs'] ?? false), // الأقسام الفرعية أيضًا، لا الرئيسية فقط

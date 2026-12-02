@@ -34,11 +34,12 @@
         @if ($logo)<meta property="og:image" content="{{ $logo }}">@endif
     @endif
     @include('partials.tab-icon', ['est' => $est])
-    <script>
-        if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
-            document.documentElement.classList.add('dark');
-        }
-    </script>
+    @php
+        // وضع العرض الذي اختاره التاجر (#76): الزر لا يظهر إلا مع «زر للتبديل»، وبدونه لا يُقرأ اختيار العميل السابق
+        $look = $store->designed();
+        $themeMode = $look['style']['mode'];
+    @endphp
+    @include('store.theme-init', ['mode' => $themeMode])
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
     <script>window.I18N = {{ Js::from(\App\Support\JsLang::current()) }}; window.__ ??= (s) => (window.I18N && window.I18N[s]) || s; window.LANG = @json($lang); window.CUR = @json($cur);</script>
@@ -137,7 +138,8 @@
             @unless ($menuInBnav)<button type="button" class="icon-btn -ms-2 lg:hidden" data-menu-open aria-label="{{ __('القائمة') }}" aria-controls="storeMenu">{!! $icon('menu', 'h-6 w-6') !!}</button>@endunless
             <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5 lg:shrink-0" data-store-home>
                 @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" @class(['logo-img h-10 w-auto max-w-28 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif
-                <span @class(['min-w-0 truncate text-lg font-extrabold tracking-tight sm:text-xl lg:max-w-[16rem]', 'max-lg:sr-only' => $logo]) data-store-title>{{ $store->title() }}</span>
+                {{-- اسم العلامة بجوار الشعار في كل الشاشات حين يختاره التاجر (#75)، بنص مختصر لكل لغة إن وُجد --}}
+                <span @class(['min-w-0 truncate text-lg font-extrabold tracking-tight sm:text-xl lg:max-w-[20rem]', 'sr-only' => $logo && ! $look['header']['name']]) data-store-title>{{ \App\Services\StoreLook::brandName($look['header'], $store->title()) }}</span>
             </a>
             @if ($showCatBtn && $catNav['nav'] === 'start')@include('store.cats-nav')@endif
             {{-- البحث: أيقونة تفتح نافذة البحث السريع ( / أو Ctrl+K ) --}}
@@ -147,8 +149,8 @@
                     <a href="{{ $t['href'] }}" @class(['store-top-link icon-btn shrink-0 gap-1.5 text-sm font-semibold', 'max-lg:hidden' => $t['devices'] === 'desktop', 'lg:hidden' => $t['devices'] === 'mobile']) @if (! $t['icon'] || ! $t['text']) aria-label="{{ $t['label'] }}" @endif title="{{ $t['label'] }}" @if ($t['external']) target="_blank" rel="noopener" @endif @if ($t['kind'] === 'orders' && ! $customer && $loginOn) data-login="{{ $t['href'] }}" @endif data-top-link="{{ $t['kind'] }}">@if ($t['icon'])@include('store.icon', ['icon' => $t['icon'], 'class' => 'h-5 w-5'])@endif @if (! $t['icon'] || $t['text'])<span @class(['max-w-36 truncate', 'max-lg:sr-only' => $t['icon']])>{{ $t['label'] }}</span>@endif</a>
                 @endforeach
                 @if ($reopen)<button type="button" class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-slate-300 px-2.5 text-xs font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800" data-pp-reopen="{{ $reopen['id'] }}" title="{{ $reopen['reopen'] }}" aria-label="{{ $reopen['reopen'] }}" hidden><svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v9H5v-9M7.5 8a2.5 2.5 0 010-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 010 5"/></svg><span class="max-w-40 truncate max-sm:hidden">{{ $reopen['reopen'] }}</span></button>@endif
-                <button type="button" class="icon-btn" data-search-open aria-haspopup="dialog" aria-label="{{ __('بحث') }}" title="{{ __('بحث') }} ( / )" aria-controls="storeSearch">{!! $icon('search') !!}</button>
-                <button type="button" class="icon-btn max-sm:hidden" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">@if ($ic['theme'] === 'moon'){!! $icon('theme', 'h-5 w-5 dark:hidden') !!}@include('store.icon', ['icon' => 'sun', 'class' => 'hidden h-5 w-5 dark:block'])@else{!! $icon('theme') !!}@endif</button>
+@if ($look['header']['search'])                <button type="button" class="icon-btn" data-search-open aria-haspopup="dialog" aria-label="{{ __('بحث') }}" title="{{ __('بحث') }} ( / )" aria-controls="storeSearch">{!! $icon('search') !!}</button>@endif
+                @if ($themeMode === 'toggle')<button type="button" class="icon-btn max-sm:hidden" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">@if ($ic['theme'] === 'moon'){!! $icon('theme', 'h-5 w-5 dark:hidden') !!}@include('store.icon', ['icon' => 'sun', 'class' => 'hidden h-5 w-5 dark:block'])@else{!! $icon('theme') !!}@endif</button>@endif
                 {{-- اللغة والعملة (TAS-2760): الزر يحفظ الاختيار في الجلسة ويعود إلى الصفحة نفسها --}}
                 @unless ($stripOn && $strip['lang'] && $strip['devices'] === 'all')<a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" @class(['icon-btn lang-btn gap-2 text-sm font-semibold max-sm:hidden', 'sm:hidden' => $stripOn && $strip['lang']]) data-lang-switch title="{{ $other === 'en' ? 'English' : 'العربية' }}">@if ($ic['lang'] === 'flag')@include('store.lang-flag', ['lang' => $other])@else{!! $icon('lang') !!}@endif<span class="hidden sm:inline">{{ $other === 'en' ? 'English' : 'العربية' }}</span><span class="sm:hidden">{{ $other === 'en' ? 'EN' : 'ع' }}</span></a>@endunless
                 <span @class(['hidden h-8 items-center gap-1 rounded-full border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300', 'sm:inline-flex' => ! ($stripOn && $strip['currency'])]) data-currency title="{{ \App\Support\Currency::name($curCode) }}"><span class="text-sm">{{ $cur }}</span><span dir="ltr">{{ $curCode }}</span></span>
@@ -156,8 +158,10 @@
                     {{-- قائمة الحساب: الاسم والجوال، وطلباتي، وبياناتي، والخروج --}}
                     <details class="relative" data-account>
                         <summary class="icon-btn cursor-pointer list-none gap-1.5 [&::-webkit-details-marker]:hidden" aria-label="{{ __('حسابي') }}">
-                            <span class="grid h-7 w-7 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white dark:bg-white dark:text-slate-900">{{ mb_substr(trim($customer->name), 0, 1) }}</span>
-                            <span class="hidden max-w-28 truncate text-sm font-medium sm:inline">{{ \Illuminate\Support\Str::of($customer->name)->trim()->explode(' ')->first() }}</span>
+                            {{-- شكل الزر ولونه من «الرأس» (#81) --}}
+                            @php $acc = $look['header']; @endphp
+                            @if ($acc['account'] === 'avatar')<span @class(['grid h-7 w-7 place-items-center rounded-full text-xs font-bold', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $acc['account_tone'] === 'dark', 'bg-brand-600 text-on-brand' => $acc['account_tone'] === 'brand', 'border-2 border-current' => $acc['account_tone'] === 'outline'])>{{ mb_substr(trim($customer->name), 0, 1) }}</span>@else{!! $icon('account') !!}@endif
+                            <span @class(['max-w-28 truncate text-sm font-medium', 'hidden sm:inline' => $acc['account'] !== 'name'])>{{ \Illuminate\Support\Str::of($customer->name)->trim()->explode(' ')->first() }}</span>
                             <svg class="hidden h-4 w-4 text-slate-400 sm:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                         </summary>
                         <div class="absolute end-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
@@ -251,7 +255,7 @@
                 @if ($mapsOn)<a href="{{ $r('branches') }}" class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{!! $icon('branches', 'h-5 w-5 text-slate-500') !!}{{ __('مواقع الفروع') }}</a>@endif
                 <a href="{{ $r('favorites') }}" class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{!! $icon('favorites', 'h-5 w-5 text-slate-500') !!}<span class="flex-1">{{ __('المفضلة') }}</span><span data-fav-count class="hidden text-xs text-slate-400 tabular-nums">0</span></a>
                 @if ($loginOn || $customer)<a href="{{ $r('orders') }}" @if (! $customer) data-login="{{ $r('orders') }}" @endif class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">{!! $icon('orders', 'h-5 w-5 text-slate-500') !!}{{ __('طلباتي') }}</a>@endif
-                <button type="button" class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-slate-800" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'">{!! $icon('theme', 'h-5 w-5 text-slate-500') !!}{{ __('الوضع الداكن') }}</button>
+                @if ($themeMode === 'toggle')<button type="button" class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-slate-800" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'">{!! $icon('theme', 'h-5 w-5 text-slate-500') !!}{{ __('الوضع الداكن') }}</button>@endif
                 {{-- اللغة هنا على الجوال بدل الرأس (TAS-2804) --}}
                 <a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" dir="{{ $other === 'ar' ? 'rtl' : 'ltr' }}" class="flex items-center gap-2.5 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800" data-menu-lang>@if ($ic['lang'] === 'flag')@include('store.lang-flag', ['lang' => $other])@else{!! $icon('lang') !!}@endif{{ $other === 'en' ? 'English' : 'العربية' }}</a>
             </div>

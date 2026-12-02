@@ -603,7 +603,7 @@ class OnlineOrderController extends Controller
             // الواجهة الرئيسية وعبارات الخدمات والرأس (لكل جهاز) والخلفية والخطوط (مشتركة) (TAS-2923)
             'intro' => $request->has('intro_form') ? $this->introFrom($request, $store, $data['intro'] ?? []) : ($store->design['intro'] ?? null),
             'perks' => $request->has('perks_form') ? $this->perksFrom($data['perks'] ?? []) : ($store->design['perks'] ?? null),
-            'header' => $request->has('header_form') ? StoreLook::header(self::colorsFrom($data['header'] ?? [], ['bg', 'fg', 'bg_dark', 'fg_dark']) + ['name' => $request->boolean('header.name')]) : ($store->design['header'] ?? null),
+            'header' => $request->has('header_form') ? StoreLook::header(self::colorsFrom($data['header'] ?? [], ['bg', 'fg', 'bg_dark', 'fg_dark']) + ['name' => $request->boolean('header.name'), 'search' => $request->boolean('header.search')]) : ($store->design['header'] ?? null),
             'style' => $request->has('style_form') ? StoreLook::style(self::colorsFrom($data['style'] ?? [], ['bg', 'bg_dark'])) : ($store->design['style'] ?? null),
             'featured' => ! $request->has('featured_form') && ! $request->has('featured') ? ($store->design['featured'] ?? []) : array_values(array_filter(array_map('intval', $data['featured'] ?? []), fn ($id) => in_array($id, $ids, true))),
             // الفروع غير المختارة تُخفى من «التوفر في الفروع» في صفحة المنتج (بلا الحقل = كما هي)
@@ -725,11 +725,13 @@ class OnlineOrderController extends Controller
             'perks.style' => $in(StoreLook::PERK_STYLES), 'perks.align' => $in(StoreLook::INTRO_ALIGN),
             'header' => ['nullable', 'array'],
             ...$this->colorRules('header', ['bg', 'fg', 'bg_dark', 'fg_dark']),
-            'header.logo' => $in(StoreLook::LOGO_SIZES), 'header.name' => ['nullable', 'boolean'],
+            'header.logo' => $in(StoreLook::LOGO_SIZES), 'header.name' => ['nullable', 'boolean'], 'header.name_size' => $in(StoreLook::NAME_SIZES),
+            'header.search' => ['nullable', 'boolean'], 'header.account' => $in(StoreLook::ACCOUNT_STYLES), 'header.account_tone' => $in(StoreLook::ACCOUNT_TONES),
+            'header.name_text' => ['nullable', 'string', 'max:'.StoreLook::NAME_MAX], 'header.name_text_en' => ['nullable', 'string', 'max:'.StoreLook::NAME_MAX],
             'style' => ['nullable', 'array'],
             ...$this->colorRules('style', ['bg', 'bg_dark']),
             'style.font' => ['nullable', Rule::in(array_keys(\App\Support\CustomTheme::FONTS))],
-            'style.scale' => $in(StoreLook::TEXT_SCALES), 'style.heading' => $in(StoreLook::HEADING_SIZES),
+            'style.scale' => $in(StoreLook::TEXT_SCALES), 'style.heading' => $in(StoreLook::HEADING_SIZES), 'style.mode' => $in(StoreLook::THEME_MODES),
         ];
     }
 
@@ -872,6 +874,7 @@ class OnlineOrderController extends Controller
             'catrow_count' => ['nullable', 'boolean'],
             'catrow_arrows' => ['nullable', 'boolean'],
             'catrow_layout' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_LAYOUTS))],
+            'catrow_align' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_ALIGN))],
             'catrow_tone' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_TONES))],
             'catrow_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'catrow_subs' => ['nullable', 'boolean'],
@@ -962,7 +965,7 @@ class OnlineOrderController extends Controller
         }
 
         return ['shape' => $data['catrow_shape'] ?? 'circle', 'size' => $data['catrow_size'] ?? 'md', 'fit' => $data['catrow_fit'] ?? 'cover', 'count' => (bool) ($data['catrow_count'] ?? false),
-            'arrows' => (bool) ($data['catrow_arrows'] ?? false), 'layout' => $data['catrow_layout'] ?? 'row', 'tone' => $data['catrow_tone'] ?? 'plain',
+            'arrows' => (bool) ($data['catrow_arrows'] ?? false), 'layout' => $data['catrow_layout'] ?? 'row', 'align' => $data['catrow_align'] ?? 'start', 'tone' => $data['catrow_tone'] ?? 'plain',
             'color' => strtolower($data['catrow_color'] ?? '#f1f5f9'), 'subs' => (bool) ($data['catrow_subs'] ?? false), 'nav' => $data['catrow_nav'] ?? 'start',
             'nav_top' => (bool) ($data['catrow_nav_top'] ?? false), 'menu' => $data['catrow_menu'] ?? 'button', 'items' => array_values($items)];
     }

@@ -270,9 +270,20 @@ class McpStoreManagementToolsTest extends TestCase
         $this->assertSame(['name', 'icon', 4], [$d['listing']['card']['actions'], $d['listing']['card']['cart'], $d['listing']['cols']]);
         $this->assertSame('page', $store->fresh()->designed('desktop')['pdp']['open']);
 
-        // قيمة غير معروفة تعود إلى الافتراضي
+        // #78: الأسماء الشائعة تُفهم (drawer لوحة جانبية، popup نافذة)، والقيمة غير المعروفة تُرفض بدل أن تصير «صفحة» بصمت
         $this->ok($token, 'update_store_design', ['store' => $store->public_id, 'device' => 'mobile', 'design' => ['pdp' => ['open' => 'popup']]]);
-        $this->assertSame('page', $store->fresh()->designed('mobile')['pdp']['open']);
+        $this->assertSame('modal', $store->fresh()->designed('mobile')['pdp']['open']);
+        $r = $this->ok($token, 'update_store_design', ['store' => $store->public_id, 'device' => 'desktop', 'design' => ['pdp' => ['open' => 'drawer']]]);
+        $this->assertSame('right', $r['result']['pdp']['open']);
+        $bad = $this->tool($token, 'update_store_design', ['store' => $store->public_id, 'device' => 'desktop', 'design' => ['pdp' => ['open' => 'carousel']]]);
+        $this->assertTrue($bad['error']);
+        $this->assertSame('right', $store->fresh()->designed('desktop')['pdp']['open']);
+
+        // #75 و#76: اسم العلامة ونصه المختصر وحجمه، ووضع العرض، وتوسيط الأقسام
+        $this->ok($token, 'update_store_design', ['store' => $store->public_id, 'device' => 'mobile', 'design' => ['header' => ['name_text' => 'هاء', 'name_text_en' => 'HAA', 'name_size' => 'lg'],
+            'style' => ['mode' => 'light'], 'catrow' => ['align' => 'center']]]);
+        $d = $store->fresh()->designed('mobile');
+        $this->assertSame(['هاء', 'HAA', 'lg', true, 'light', 'center'], [$d['header']['name_text'], $d['header']['name_text_en'], $d['header']['name_size'], $d['header']['name'], $d['style']['mode'], $d['catrow']['align']]);
     }
 
     public function test_store_look_through_update_store_design_and_hero_upload(): void
