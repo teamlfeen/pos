@@ -141,7 +141,9 @@ class CustomerScreenController extends Controller
     /** شعار المنشأة للشاشة المربوطة (مسار brand.logo يحتاج دخولًا) */
     public function logo(string $secret): BaseResponse
     {
-        $path = $this->paired($secret)?->register->branch->establishment->settings['invoice']['logo'] ?? null;
+        // شعار هوية الفرع إن كانت له (TAS-2971)، و?dark=1 نسخته الداكنة
+        $branch = $this->paired($secret)?->register->branch;
+        $path = $branch ? \App\Support\BranchBrand::logoPath($branch, request()->boolean('dark')) : null;
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return response(Storage::disk('local')->get($path), 200, [

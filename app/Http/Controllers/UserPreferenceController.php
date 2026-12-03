@@ -110,6 +110,11 @@ class UserPreferenceController extends Controller
     public function brandLogo(\App\Models\Establishment $establishment): \Symfony\Component\HttpFoundation\Response
     {
         $path = $establishment->settings['invoice']['logo'] ?? null;
+        // ?b=<فرع>: شعار هوية الفرع (TAS-2971)، و&dark=1 نسخته الداكنة، وإلا شعار المنشأة
+        if ($b = request()->query('b')) {
+            $branch = \App\Models\Branch::query()->where(['establishment_id' => $establishment->id, 'public_id' => (string) $b])->first();
+            $path = $branch ? \App\Support\BranchBrand::logoPath($branch->setRelation('establishment', $establishment), request()->boolean('dark')) : $path;
+        }
         abort_unless($path && \Illuminate\Support\Facades\Storage::disk('local')->exists($path), 404);
 
         // ?theme=mono: نسخة أسود على شفاف لملصقات الباركود (LabelTemplates::monoLogo)

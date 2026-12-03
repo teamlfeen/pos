@@ -219,6 +219,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/stores/{store}/suspend', [Admin\StoreController::class, 'suspend'])->name('stores.suspend');
         Route::post('/stores/{store}/resume', [Admin\StoreController::class, 'resume'])->name('stores.resume');
         Route::post('/stores/{store}/legal', [Admin\StoreController::class, 'legal'])->name('stores.legal');
+        Route::post('/stores/{store}/branch-brands', [Admin\StoreController::class, 'branchBrands'])->name('stores.branch-brands');
         Route::get('/stores/{store}/legal/document', [Admin\StoreController::class, 'legalDocument'])->name('stores.legal.document');
         Route::get('/plans', [Admin\PlanController::class, 'index'])->name('plans.index');
         Route::post('/plans', [Admin\PlanController::class, 'store'])->name('plans.store');
@@ -1242,6 +1243,7 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:settings')->group(function () {
             Route::get('/branches', [BranchController::class, 'index'])->name('branches.index');
             Route::get('/branches/{branch}', [BranchController::class, 'show'])->wherePublicId('branch')->name('branches.show');
+            Route::put('/branches/{branch}/brand', [BranchController::class, 'brand'])->wherePublicId('branch')->name('branches.brand');
             // ملكية الفرع وعقد إيجاره وخدماته (TAS-2865)
             Route::controller(BranchCostController::class)->group(function () {
                 Route::put('/branches/{branch}/ownership', 'ownership')->wherePublicId('branch')->name('branches.ownership');

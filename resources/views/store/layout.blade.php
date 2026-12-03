@@ -1,5 +1,8 @@
 @php
-    $logo = $est->logoUrl();
+    // متجر فرع له هوية خاصة (TAS-2971): شعار الفرع وأيقونته، وإلا شعار المنشأة
+    $storeBranch = $store->branch_id ? $store->branch?->setRelation('establishment', $est) : null;
+    $logo = \App\Support\BranchBrand::logoUrl($storeBranch) ?? $est->logoUrl();
+    $logoMono = ! \App\Support\BranchBrand::ownLogo($storeBranch) && $est->logoMono();
     $home = $store->url();
     $r = fn ($name, $params = []) => \App\Support\StoreDomain::route('store.'.$name, [$store->slug, ...$params]);
     $lang = app()->getLocale();
@@ -35,7 +38,7 @@
         <meta property="og:locale" content="{{ $lang === 'ar' ? 'ar_SA' : 'en_US' }}">
         @if ($logo)<meta property="og:image" content="{{ $logo }}">@endif
     @endif
-    @include('partials.tab-icon', ['est' => $est])
+    @include('partials.tab-icon', ['est' => $est, 'branch' => $storeBranch])
     @php
         // وضع العرض الذي اختاره التاجر (#76): الزر لا يظهر إلا مع «زر للتبديل»، وبدونه لا يُقرأ اختيار العميل السابق
         $look = $store->designed();
@@ -138,7 +141,7 @@
         <div class="mx-auto flex h-14 max-w-none items-center gap-3 px-4 lg:px-8 2xl:px-12">
             <span class="w-10 shrink-0"></span>
             <a href="{{ $home }}" class="flex min-w-0 flex-1 items-center justify-center gap-2.5" data-store-home>
-                @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" @class(['logo-img h-9 w-auto max-w-28 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif
+                @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" @class(['logo-img h-9 w-auto max-w-28 shrink-0 object-contain', 'logo-mono' => $logoMono])>@endif
                 <span @class(['min-w-0 truncate text-lg font-extrabold tracking-tight', 'sr-only' => $logo && ! $look['header']['name']])>{{ \App\Services\StoreLook::brandName($look['header'], $store->title()) }}</span>
             </a>
             <a href="{{ $r('cart') }}" class="icon-btn relative shrink-0" aria-label="{{ __('السلة') }}" data-cart-link>
@@ -157,7 +160,7 @@
             @unless ($menuInBnav)<button type="button" class="icon-btn -ms-2 lg:hidden" data-menu-open aria-label="{{ __('القائمة') }}" aria-controls="storeMenu">{!! $icon('menu', 'h-6 w-6') !!}</button>@endunless
             @if ($logoAt === 'center')@if ($showCatBtn && $catNav['nav'] === 'start')@include('store.cats-nav')@endif</div>@endif
             <a href="{{ $home }}" @class(['flex min-w-0 items-center gap-2.5 lg:shrink-0', 'max-w-[45%] justify-center' => $logoAt === 'center', 'order-last ms-auto' => $logoAt === 'end']) data-store-home data-logo-at="{{ $logoAt }}">
-                @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" @class(['logo-img h-10 w-auto max-w-28 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif
+                @if ($logo)<img src="{{ $logo }}" alt="{{ $store->title() }}" @class(['logo-img h-10 w-auto max-w-28 shrink-0 object-contain', 'logo-mono' => $logoMono])>@endif
                 {{-- اسم العلامة بجوار الشعار في كل الشاشات حين يختاره التاجر (#75)، بنص مختصر لكل لغة إن وُجد --}}
                 <span @class(['min-w-0 truncate text-lg font-extrabold tracking-tight sm:text-xl lg:max-w-[20rem]', 'sr-only' => $logo && ! $look['header']['name']]) data-store-title>{{ \App\Services\StoreLook::brandName($look['header'], $store->title()) }}</span>
             </a>
@@ -256,7 +259,7 @@
         {{-- رأس القائمة ثابت أعلاها: زر الإغلاق ظاهر مهما مرّر العميل --}}
         <div class="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
             {{-- شعار المتجر بجوار اسمه (طلب حسن 01/12) --}}
-            <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5" data-menu-brand>@if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-9 w-auto max-w-20 shrink-0 object-contain', 'logo-mono' => $est->logoMono()])>@endif<span class="truncate font-bold">{{ $store->title() }}</span></a>
+            <a href="{{ $home }}" class="flex min-w-0 items-center gap-2.5" data-menu-brand>@if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-9 w-auto max-w-20 shrink-0 object-contain', 'logo-mono' => $logoMono])>@endif<span class="truncate font-bold">{{ $store->title() }}</span></a>
             <button type="button" class="icon-btn" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </div>
         <nav class="p-2 text-sm" aria-label="{{ __('الأقسام') }}">

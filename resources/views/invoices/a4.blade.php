@@ -131,6 +131,7 @@
                         @isset($copyLabel)<div style="margin-top:5px"><span class="pill" style="border:1.5px solid #000;color:#000;background:#fff;font-weight:bold">{{ $copyLabel }}</span></div>@endisset
                     @elseif ($slot === 'logo')
                         @if ($terms['logo'] && $terms['logo_place']['a4'] === 'center')<img class="logo" src="{{ $terms['logo'] }}" alt="{{ $est->name }}">@endif
+                        @if (! empty($branchBrand))<div style="margin-top:4px;font-weight:bold">{{ $branchBrand }}</div>@endif
                     @else
                         @unless ($taxFree)<img src="{{ $zatcaQr }}" style="width:96px;height:96px" alt="ZATCA QR">@endunless
                     @endif

@@ -1,5 +1,5 @@
 @php
-    $f = fn ($v) => number_format((float) $v, 2); $brand = $est->displayBrand(); $en = app()->getLocale() === 'en';
+    $f = fn ($v) => number_format((float) $v, 2); $brand = $brandName ?? $est->displayBrand(); $en = app()->getLocale() === 'en';
     $tags = collect(\App\Models\Product::MENU_TAGS)->map(fn ($t) => __($t));
     // قائمة الفرع بطرق طلب مفعّلة: يختار الزبون الطريقة أولًا ثم الأصناف
     $ways = $ordering ? ($methods['methods'] ?? []) : []; $wayIcons = [
@@ -61,6 +61,7 @@
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(array_merge(['resources/css/app.css'], ! empty($ways['delivery']['zones']) ? ['resources/js/menu-map.js'] : []))
     @include('partials.surface-theme', ['surface' => 'menu'])
+    @if (! empty($branchCss))<style id="branch-brand">{!! $branchCss !!}</style>@endif
     <style id="menu-design">
         .md-card{border-radius:var(--md-r);box-shadow:var(--md-sh);overflow:hidden}
         .md-img{border-radius:calc(var(--md-r) * .7)}

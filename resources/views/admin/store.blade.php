@@ -166,15 +166,35 @@
         </form>
     </section>
 
-    <section class="card mt-4 overflow-x-auto p-0">
-        <h2 class="px-5 pt-4 font-bold">{{ __('الفروع') }}</h2>
+    {{-- هوية الفروع (TAS-2971): ميزة تمنحها المنصة، ثم يضبط التاجر لكل فرع علامته من صفحة الفروع --}}
+    @php
+        $bbOn = \App\Support\BranchBrand::enabled($store);
+    @endphp
+    <section class="card mt-4 overflow-x-auto p-0" id="branch-brands" data-branch-brands="{{ $bbOn ? 'on' : 'off' }}">
+        <div class="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
+            <div class="min-w-0">
+                <h2 class="font-bold">{{ __('الفروع') }}</h2>
+                <p class="mt-1 text-sm text-slate-500">{{ __('هوية الفروع') }}: <span @class(['font-semibold', 'text-emerald-700 dark:text-emerald-400' => $bbOn])>{{ $bbOn ? __('مفعّلة') : __('غير مفعّلة') }}</span> · {{ __('لكل فرع اسم علامة وشعار ولون تظهر لعملائه في المنيو والفواتير وشاشة العميل.') }}</p>
+            </div>
+            <form method="POST" action="{{ route('admin.stores.branch-brands', $store) }}">@csrf<input type="hidden" name="on" value="{{ $bbOn ? 0 : 1 }}">
+                <button @class(['btn', 'btn-primary' => ! $bbOn, 'btn-ghost border border-slate-300 dark:border-slate-700' => $bbOn])>{{ $bbOn ? __('إلغاء هوية الفروع') : __('تفعيل هوية الفروع') }}</button>
+            </form>
+        </div>
+        @if ($log = $store->branch_brands['log'] ?? [])
+            <ul class="mx-5 mt-3 space-y-1 border-s-2 border-slate-200 ps-3 text-xs text-slate-500 dark:border-slate-700">
+                @foreach (array_slice($log, 0, 5) as $entry)
+                    <li>{{ $entry['on'] ? __('فعّلها') : __('ألغاها') }} <span class="font-medium text-slate-700 dark:text-slate-300">{{ $entry['by'] ?: '—' }}</span> · <bdi dir="ltr">{{ \Illuminate\Support\Carbon::parse($entry['at'])->timezone($tz)->format('Y-m-d H:i') }}</bdi></li>
+                @endforeach
+            </ul>
+        @endif
         <table class="table mt-2">
-            <thead><tr><th>{{ __('الرمز') }}</th><th>{{ __('الفرع') }}</th><th>{{ __('الهاتف') }}</th></tr></thead>
+            <thead><tr><th>{{ __('الرمز') }}</th><th>{{ __('الفرع') }}</th><th>{{ __('الهاتف') }}</th>@if ($bbOn)<th>{{ __('العلامة') }}</th>@endif</tr></thead>
             <tbody>
             @forelse ($store->branches as $b)
-                <tr><td dir="ltr" class="text-end">{{ $b->code }}</td><td>{{ $b->name }}</td><td dir="ltr" class="text-end">{{ $b->phone ?? '—' }}</td></tr>
+                <tr><td dir="ltr" class="text-end">{{ $b->code }}</td><td>{{ $b->name }}</td><td dir="ltr" class="text-end">{{ $b->phone ?? '—' }}</td>
+                    @if ($bbOn)<td>{{ \App\Support\BranchBrand::active($b->setRelation('establishment', $store)) ? \App\Support\BranchBrand::name($b, $store) : __('هوية المنشأة') }}</td>@endif</tr>
             @empty
-                <x-empty-row cols="3">{{ __('لا توجد فروع.') }}</x-empty-row>
+                <x-empty-row :cols="$bbOn ? 4 : 3">{{ __('لا توجد فروع.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

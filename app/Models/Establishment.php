@@ -36,6 +36,7 @@ class Establishment extends Model
             'marketer_at' => 'datetime',
             'settings' => 'array',
             'addons' => 'array',
+            'branch_brands' => 'array',
             'vat_rate' => 'decimal:2',
             'prices_include_vat' => 'boolean',
             'legal_approved' => 'array',

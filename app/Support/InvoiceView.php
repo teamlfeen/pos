@@ -65,9 +65,21 @@ class InvoiceView
             'methods' => CashMovement::METHODS + ['credit' => 'آجل', 'deposit' => 'من العربون', 'points' => 'نقاط الولاء', 'gift_card' => 'بطاقة هدية', 'rental_security' => 'من تأمين الإيجار', 'voucher_clawback' => 'خصم قسيمة مستخدمة'],
             'loyalty' => self::loyalty($invoice),
             'forPdf' => $forPdf,
-            'terms' => InvoiceTerms::forPrint($invoice->establishment),
+            'terms' => self::branchLogo(InvoiceTerms::forPrint($invoice->establishment), $invoice),
+            // علامة الفرع (TAS-2971) فوق اسم المنشأة القانوني، وnull = لا هوية خاصة
+            'branchBrand' => BranchBrand::active($invoice->branch) ? BranchBrand::name($invoice->branch, $invoice->establishment, 'ar') : null,
             'coupons' => self::coupons($invoice),
         ];
+    }
+
+    /** شعار هوية الفرع بدل شعار المنشأة في الفاتورة (TAS-2971)، والبيانات الضريبية للمنشأة كما هي */
+    private static function branchLogo(array $terms, Invoice $invoice): array
+    {
+        if (BranchBrand::ownLogo($invoice->branch)) {
+            $terms['logo'] = InvoiceTerms::logoUri(BranchBrand::logoPath($invoice->branch)) ?? $terms['logo'];
+        }
+
+        return $terms;
     }
 
     /**

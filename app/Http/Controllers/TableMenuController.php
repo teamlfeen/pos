@@ -105,7 +105,8 @@ class TableMenuController extends Controller
     {
         $branch = Branch::with('establishment')->where(['menu_token' => $token, 'is_active' => true])->firstOrFail();
 
-        return response(Images::square($branch->establishment, 600), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+        // شعار هوية الفرع إن كانت له (TAS-2971)، وإلا شعار المنشأة
+        return response(Images::square($branch->establishment, 600, \App\Support\BranchBrand::logoPath($branch)), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
     }
 
     /** صورة غلاف المنيو أو الفيديو (TAS-2963): عامة، والاسم فيه رمز عشوائي فتُخزّن سنة، والفيديو يدعم الطلب الجزئي (Range) */
@@ -140,14 +141,14 @@ class TableMenuController extends Controller
         $ordering = ! $preview && $open && ($table ? TableRequests::ordering($branch) : (bool) $methods['methods']);
         $store = $table ? null : OnlineStore::query()->where(['branch_id' => $branch->id, 'is_active' => true])->first();
         $address = Branch::addressLine($branch->sellerAddress());
-        $logo = $est->settings['invoice']['logo'] ?? null;
+        $logo = \App\Support\BranchBrand::logoPath($branch);
         $logoUrl = route('branch.menu.logo', ['token' => $branch->menu_token ?: tap($branch)->renewMenuToken()->menu_token, 'v' => substr(md5((string) $logo), 0, 8)]);
 
         $popular = collect(TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->take(6)->values();
 
         return view('restaurant.menu', [
             'design' => $design, 'popular' => $design['show']['popular_row'] ? $popular->all() : [], 'popularIds' => $design['badges']['popular'] ? $popular->pluck('id')->all() : [],
-            'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl : null, 'shareImage' => $logoUrl, 'address' => $address,
+            'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'brandName' => \App\Support\BranchBrand::name($branch, $est), 'branchCss' => \App\Support\BranchBrand::css($branch), 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl : null, 'shareImage' => $logoUrl, 'address' => $address,
             'closed' => $open ? null : BranchMenu::hoursText($branch), 'preview' => $layout !== null,
             'switch' => $table || $preview ? [] : (count($sib = BranchMenu::siblings($branch)) > 1 ? $sib : []),
             'retail' => ! $table && ! RestaurantOrders::branchOn($branch), 'allergens' => collect(\App\Models\Product::ALLERGENS)->map(fn ($a) => [__($a[0]), $a[1]])->all(),

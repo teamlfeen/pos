@@ -37,6 +37,7 @@ use App\Services\StoreLook;
 use App\Services\StorePageBlocks;
 use App\Services\StorePayments;
 use App\Support\Addons;
+use App\Support\BranchBrand;
 use App\Support\CustomTheme;
 use App\Support\MenuArt;
 use App\Support\MenuDesign;
@@ -227,6 +228,10 @@ class Tools
                 ['branch' => ['type' => 'string', 'description' => 'معرّف الفرع أو default']], []],
             'update_menu_design' => ['products.order', false, 'يعدّل تصميم المنيو العام أو تصميم فرع. template (اختياري) يطبّق قالبًا أولًا ('.implode('|', array_keys(MenuDesign::TEMPLATES)).') ويبقي نصوص الغلاف ووسائطه، ثم design يُدمج فوقه بالمفاتيح نفسها التي يعيدها get_menu_design: mode ('.implode('|', array_keys(MenuDesign::MODES)).')، وlight وdark {bg, card, text, accent} بصيغة #rrggbb أو null = ألوان النظام، وfont وfont_head ('.implode('|', array_keys(CustomTheme::FONTS)).')، وradius ('.implode('|', array_keys(MenuDesign::RADII)).')، وshadow ('.implode('|', array_keys(MenuDesign::SHADOWS)).')، وcover {on, logo, title, title_en, tagline, tagline_en, height ('.implode('|', array_keys(MenuDesign::COVER_HEIGHTS)).'), overlay 0–80، وimage/video = null لحذفهما فقط (الرفع من صفحة التصميم)}، وcats ('.implode('|', array_keys(MenuDesign::CATS)).')، وitems ('.implode('|', array_keys(MenuDesign::ITEMS)).')، وshow {'.implode(', ', array_keys(MenuDesign::SHOW)).'}، وbadges {'.implode(', ', array_keys(MenuDesign::BADGES)).'}. والمنيو الإبداعي (TAS-2973): font_title خط اسم المنيو (font_head وfont_title يقبلان أيضًا '.implode('|', array_keys(MenuDesign::DISPLAY_FONTS)).')، وcover.style ('.implode('|', array_keys(MenuDesign::COVER_STYLES)).') وcover.spaced (العبارة بحروف متباعدة)، وart {frame ('.implode('|', array_keys(MenuDesign::FRAMES)).')، card ('.implode('|', array_keys(MenuDesign::CARD_STYLES)).')، price ('.implode('|', array_keys(MenuDesign::PRICES)).')، price_pos ('.implode('|', array_keys(MenuDesign::PRICE_POS)).')، name2 الاسم باللغة الأخرى تحت الاسم، icons أيقونة الصنف (تُختار لكل صنف بـ save_product.menu_icon)، strokes لمسات حول الصور}، وdecor {top ('.implode('|', array_keys(MenuArt::TOP)).')، bottom ('.implode('|', array_keys(MenuArt::BOTTOM)).')}، وbg {kind ('.implode('|', array_keys(MenuDesign::BACKGROUNDS)).')، image = null لحذفها}، وfeatures {on، items حتى '.MenuDesign::FEATURES_MAX.' [{icon, text, text_en}] تُستبدل كاملة}، وnote {text, text_en} نص حر، وorder ترتيب الكتل ('.implode('|', array_keys(MenuDesign::BLOCKS)).'). تعديل فرع يتبع العام يبدأ من التصميم العام ويجعله خاصًا، وfollow_default=true يعيده إلى العام. dry_run=true يعيد النتيجة دون حفظ.',
                 ['branch' => ['type' => 'string'], 'template' => ['type' => 'string', 'enum' => array_keys(MenuDesign::TEMPLATES)], 'design' => ['type' => 'object'], 'follow_default' => ['type' => 'boolean'], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
+            'get_branch_brand' => ['store.read', true, 'هوية الفرع (TAS-2971): enabled (هل منحت المنصة المنشأة ميزة هوية الفروع)، ولكل فرع (أو للفرع branch فقط) id والاسم وbrand {on, name, name_en, color, logo_url, logo_dark_url} والاسم الظاهر لعملائه بكل لغة. on=false = يتبع هوية المنشأة.',
+                ['branch' => ['type' => 'string', 'description' => 'معرّف الفرع (اختياري)']], []],
+            'update_branch_brand' => ['store.design', false, 'يعدّل هوية فرع حين تكون الميزة ممنوحة للمنشأة: on (هوية خاصة أو اتباع المنشأة)، وname وname_en (حتى '.BranchBrand::NAME_MAX.' حرفًا)، وcolor (#rrggbb أو null = ألوان المنشأة)، وlogo=null أو logo_dark=null لإزالة الشعار. رفع الشعار من صفحة الفروع (تبويب «هوية الفرع»). المرسل فقط يتغير. dry_run=true يعيد النتيجة دون حفظ.',
+                ['branch' => ['type' => 'string'], 'on' => ['type' => 'boolean'], 'name' => ['type' => ['string', 'null']], 'name_en' => ['type' => ['string', 'null']], 'color' => ['type' => ['string', 'null']], 'logo' => ['type' => 'null'], 'logo_dark' => ['type' => 'null'], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], ['branch']],
             'get_gifting_settings' => ['store.read', true, 'إعدادات الهدايا والورد (تعمل حين تكون إضافة «الهدايا والورد» مفعّلة): windows نوافذ التسليم [{from, to} بصيغة HH:MM]، وlead_hours مدة التجهيز، وdays_ahead أيام الحجز المسبق، وclosed_days أيام الأسبوع المغلقة (0 = الأحد … 6 = السبت)، وcapacity أقصى طلبات للنافذة (null = بلا حد)، وrequired موعد التسليم إجباري لطلب الهدية، وcards قوالب بطاقة الإهداء المتاحة ('.implode('|', array_keys(Gifting::CARDS)).')، وanonymous، وphoto (صورة التسليم للمرسل)، وoccasions [{key, name, name_en, from MM-DD, to MM-DD, category (معرّف القسم العام), card, hidden}]، مع قائمة الأقسام. خيارات الباقة (اللون والحجم والتغليف والإضافات) مجموعات إضافات تُربط بالمنتج.', [], []],
             'update_gifting_settings' => ['store.manage', false, 'يعدّل إعدادات الهدايا والورد (المرسل فقط يُدمج) بالشكل الذي تعيده get_gifting_settings. occasions القائمة الكاملة (احتفظ بمفاتيح key القائمة). dry_run=true يعيد النتيجة دون حفظ.',
                 ['windows' => ['type' => 'array', 'items' => ['type' => 'object']], 'lead_hours' => ['type' => 'integer'], 'days_ahead' => ['type' => 'integer'], 'closed_days' => ['type' => 'array', 'items' => ['type' => 'integer']],
@@ -1853,6 +1858,62 @@ class Tools
         $change = Changes::record($this->grant, 'update_menu_design', $a['summary'] ?? __('تعديل تصميم المنيو'), $type, $id, $before, $after);
 
         return $this->changeResult($change) + ['design' => $this->menuDesignOut($result), 'follows_default' => $branch && $after['design'] === null, 'menu_url' => ($branch ?? Branch::where('establishment_id', $est->id)->first())?->menuUrl()];
+    }
+
+    private function getBranchBrand(array $a): array
+    {
+        $est = $this->grant->establishment;
+        $branches = isset($a['branch']) && $a['branch'] !== '' ? collect([$this->menuBranch($a['branch'])]) : Branch::where('establishment_id', $est->id)->orderBy('id')->get();
+
+        return [
+            'enabled' => BranchBrand::enabled($est),
+            'branches' => $branches->map(fn (Branch $b) => $this->branchBrandOut($b->setRelation('establishment', $est)))->values()->all(),
+            'settings_url' => route('branches.index'),
+        ];
+    }
+
+    private function updateBranchBrand(array $a): array
+    {
+        $est = $this->grant->establishment;
+        BranchBrand::enabled($est) || throw new RuntimeException(__('هوية الفروع غير مفعّلة لهذه المنشأة. تمنحها منصة لفين من لوحتها.'));
+        $branch = $this->menuBranch((string) ($a['branch'] ?? '')) ?? throw new RuntimeException(__('حدد الفرع.'));
+        $before = Changes::base($this->grant, 'branch_brand', $branch->id, fn () => ['brand' => $branch->brand]);
+        $cur = BranchBrand::shape((array) ($before['brand'] ?? []));
+        if (array_key_exists('color', $a) && $a['color'] !== null && ! preg_match('/^#[0-9a-fA-F]{6}$/', (string) $a['color'])) {
+            throw new RuntimeException(__('اللون يحتاج صيغة #rrggbb أو null.'));
+        }
+        foreach (['name', 'name_en'] as $k) {
+            if (array_key_exists($k, $a) && mb_strlen((string) $a[$k]) > BranchBrand::NAME_MAX) {
+                throw new RuntimeException(__(':k أطول من :n حرفًا.', ['k' => $k, 'n' => BranchBrand::NAME_MAX]));
+            }
+        }
+        $next = array_merge($cur, array_intersect_key($a, array_flip(['on', 'name', 'name_en', 'color'])));
+        foreach (['logo', 'logo_dark'] as $k) {
+            // الإزالة فقط (والملف يبقى ليصلح التراجع)، والرفع من صفحة الفروع
+            if (array_key_exists($k, $a) && $a[$k] === null) {
+                $next[$k] = null;
+            }
+        }
+        $after = ['brand' => BranchBrand::shape($next)];
+        if (! empty($a['dry_run'])) {
+            return ['dry_run' => true] + $this->branchBrandOut((clone $branch)->forceFill(['brand' => $after['brand']])->setRelation('establishment', $est));
+        }
+        $change = Changes::record($this->grant, 'update_branch_brand', $a['summary'] ?? __('تعديل هوية الفرع'), 'branch_brand', $branch->id, $before, $after);
+
+        return $this->changeResult($change) + $this->branchBrandOut($branch->fresh()->setRelation('establishment', $est));
+    }
+
+    private function branchBrandOut(Branch $b): array
+    {
+        $v = BranchBrand::get($b);
+
+        return [
+            'id' => $b->public_id, 'branch' => $b->name,
+            'brand' => ['on' => $v['on'], 'name' => $v['name'], 'name_en' => $v['name_en'], 'color' => $v['color'],
+                'logo_url' => $v['logo'] ? BranchBrand::logoUrl($b) : null, 'logo_dark_url' => $v['logo_dark'] ? BranchBrand::logoUrl($b, true) : null],
+            'shown_as' => ['ar' => BranchBrand::name($b, null, 'ar'), 'en' => BranchBrand::name($b, null, 'en')],
+            'menu_url' => $b->menuUrl(),
+        ];
     }
 
     private function getGiftingSettings(): array

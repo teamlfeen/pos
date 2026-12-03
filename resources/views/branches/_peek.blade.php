@@ -17,6 +17,11 @@
     if ($profit) {
         $tabs['profit'] = [__('الربح والخسارة'), null];
     }
+    // هوية الفرع (TAS-2971): لمنشأة منحتها المنصة الميزة فقط
+    $bbEnabled = \App\Support\BranchBrand::enabled($est);
+    if ($bbEnabled) {
+        $tabs = ['brand' => [__('هوية الفرع'), null]] + $tabs;
+    }
     $canPay = auth()->user()->can('accounting');
     $lease = $branch->currentLease();
     $oldLeases = $branch->leases->reject(fn ($l) => $l->is($lease));
@@ -48,6 +53,35 @@
                 <button type="button" role="tab" class="tab whitespace-nowrap" data-btab="{{ $key }}">{{ $label }}@if ($key === 'utilities' && $billsDue)<span class="tab-count !bg-amber-500 !text-white" title="{{ __('فواتير لم تُسجَّل') }}">{{ $billsDue }}</span>@elseif ($count !== null) <span @class(['tab-count', '!bg-rose-600 !text-white' => $key === 'documents' && $docAlerts])>{{ $key === 'documents' && $docAlerts ? $docAlerts : $count }}</span>@elseif ($key === 'property' && $leaseAlerts)<span class="tab-count !bg-rose-600 !text-white">{{ $leaseAlerts }}</span>@endif</button>
             @endforeach
         </div>
+
+        @if ($bbEnabled)
+            @php
+                $bb = \App\Support\BranchBrand::get($branch);
+                $bbOwn = $bb['on'];
+                $bbLogo = \App\Support\InvoiceTerms::logoUri(\App\Support\BranchBrand::logoPath($branch, false, $est));
+                $bbDark = \App\Support\InvoiceTerms::logoUri(\App\Support\BranchBrand::logoPath($branch, true, $est));
+            @endphp
+            <section class="min-w-0 md:flex-1" data-bpanel="brand" role="tabpanel" hidden>
+                <div class="mb-3 flex items-center justify-between gap-2">
+                    <p class="text-xs text-slate-500">{{ $bbOwn ? __('لهذا الفرع هوية خاصة تظهر لعملائه.') : __('يتبع الفرع هوية المنشأة.') }}</p>
+                    <button type="button" class="btn btn-ghost shrink-0 !px-3 !py-1 text-sm" onclick='openBranchBrand(@json(\App\Support\BranchBrand::formValues($branch)), @json(route('branches.brand', $branch)))'>{{ __('تعديل الهوية') }}</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                    <div class="grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700">
+                        @if ($bbLogo)<img src="{{ $bbLogo }}" alt="" class="max-h-full max-w-full object-contain">@else<span class="text-2xl font-bold">{{ mb_substr(\App\Support\BranchBrand::name($branch, $est), 0, 1) }}</span>@endif
+                    </div>
+                    @if ($bbOwn && $bb['logo_dark'])
+                        <div class="grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-700 bg-slate-900 p-2"><img src="{{ $bbDark }}" alt="" class="max-h-full max-w-full object-contain"></div>
+                    @endif
+                    <dl class="min-w-0 flex-1 space-y-1 text-sm">
+                        <div><dt class="inline text-slate-500">{{ __('العلامة') }}:</dt> <dd class="inline font-semibold">{{ \App\Support\BranchBrand::name($branch, $est, 'ar') }}</dd></div>
+                        <div><dt class="inline text-slate-500">{{ __('بالإنجليزية') }}:</dt> <dd class="inline font-semibold" dir="ltr">{{ \App\Support\BranchBrand::name($branch, $est, 'en') }}</dd></div>
+                        <div class="flex items-center gap-2"><dt class="text-slate-500">{{ __('لون الفرع') }}:</dt>
+                            <dd>@if ($bbOwn && $bb['color'])<span class="inline-flex items-center gap-1.5"><span class="size-4 rounded-full border border-slate-300 dark:border-slate-600" style="background: {{ $bb['color'] }}"></span><span dir="ltr" class="font-mono text-xs">{{ $bb['color'] }}</span></span>@else<span class="text-slate-500">{{ __('ألوان المنشأة') }}</span>@endif</dd></div>
+                    </dl>
+                </div>
+            </section>
+        @endif
 
         <section class="min-w-0 md:flex-1" data-bpanel="departments" role="tabpanel" hidden>
             <div class="mb-3 flex items-center justify-between gap-2">

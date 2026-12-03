@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Jobs\RefreshWalletPass;
 use App\Services\Loyalty;
+use App\Support\BranchBrand;
 use App\Support\StoreDomain;
 use App\Wallet\CardDesign;
 use Carbon\CarbonInterface;
@@ -101,13 +102,19 @@ class WalletPass extends Model
     /** رقم نسخة التصميم لروابط الصور (الشعار والشريط والخلفية)، فتُجلب من جديد بعد أي تعديل بدل النسخة المخزّنة */
     public function designVersion(): string
     {
-        return substr(md5(json_encode([$this->design(), $this->colors(), $this->establishment->settings['invoice']['logo'] ?? null])), 0, 8);
+        $bb = ($d = $this->design()) ? BranchBrand::cardBranch($this->establishment, $d) : null;
+
+        return substr(md5(json_encode([$d, $this->colors(), $this->establishment->settings['invoice']['logo'] ?? null, $bb?->brand])), 0, 8);
     }
 
     /** شعار البطاقة الخاص بها إن رُفع (وإلا شعار المنشأة) */
     public function logoPath(): ?string
     {
-        return $this->design()['logo'] ?? null;
+        $d = $this->design();
+        // وإلا شعار هوية الفرع المختار للبطاقة (TAS-2971)
+        $bb = $d ? BranchBrand::cardBranch($this->establishment, $d) : null;
+
+        return $d['logo'] ?? ($bb && BranchBrand::ownLogo($bb) ? BranchBrand::logoPath($bb) : null);
     }
 
     /**
@@ -142,7 +149,7 @@ class WalletPass extends Model
         $tier = $show('tier') ? (Loyalty::tierFor($party, $est)['name'] ?? null) : null;
         // الرصيد المستحق للعميل (الرصيد الدائن فقط، فالمديونية لا تظهر على بطاقته)
         $credit = $show('balance') ? round(max(0, -(float) $party->balance), 2) : null;
-        $store = $est->brand_name ?: $est->name;
+        $store = ($bb = BranchBrand::cardBranch($est, $d)) ? BranchBrand::name($bb, $est, 'ar') : ($est->brand_name ?: $est->name);
 
         return [
             'kind' => 'member', 'title' => $d['title'] ?? __('بطاقة العميل'), 'store' => $store, 'holder' => $party->name,

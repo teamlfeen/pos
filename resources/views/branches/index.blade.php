@@ -99,6 +99,7 @@
     </div>
 
     @include('branches._dialogs')
+    @if (\App\Support\BranchBrand::enabled($establishment))@include('branches._brand-dialog')@endif
     <script>
         // تبويبات نافذة المعاينة: يُحفظ آخر تبويب، وبعد حفظ نافذة فُتحت من المعاينة تعود المعاينة نفسها على التبويب نفسه
         document.addEventListener('click', (e) => {

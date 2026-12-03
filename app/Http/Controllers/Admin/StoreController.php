@@ -183,6 +183,15 @@ class StoreController extends Controller
         return back()->with('status', $store->legal_status === 'approved' ? __('اعتُمدت شارات التوثيق، وأُبلغ المالك.') : __('لم يُعتمد التوثيق، وأُبلغ المالك بالسبب.'));
     }
 
+    /** هوية الفروع (TAS-2971): ميزة تمنحها المنصة للمنشأة أو تسحبها، ويُسجَّل من فعل ذلك ومتى. السحب يعيد كل الفروع إلى هوية المنشأة دون حذف ما حُفظ */
+    public function branchBrands(Request $request, Establishment $store): RedirectResponse
+    {
+        $on = $request->validate(['on' => ['required', 'boolean']])['on'];
+        \App\Support\BranchBrand::grant($store, (bool) $on, (string) auth('platform')->user()?->name);
+
+        return back()->with('status', $on ? __('فُعّلت هوية الفروع لهذه المنشأة.') : __('أُلغيت هوية الفروع، وعادت كل الفروع إلى هوية المنشأة.'));
+    }
+
     /** ملف الوثيقة الأساسية في طلب التوثيق (TAS-2958)، من التخزين الخاص */
     public function legalDocument(Establishment $store): StreamedResponse
     {

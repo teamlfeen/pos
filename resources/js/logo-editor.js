@@ -266,12 +266,15 @@ function open(file, field) {
 }
 
 /** الحقل: معاينة الشعار الحالي، وزر الرفع، والإعادة عند فتح النافذة من جديد (form.reset) */
+// data-logo-field="<اسم>" لحقل باسم آخر (logo_dark في هوية الفرع)، وdata-src على المعاينة يغيّر الأصل قبل فتح النافذة (openForm → reset)
 function init(root) {
-    const input = root.querySelector('input[name=logo]');
+    const name = root.dataset.logoField || 'logo';
+    const input = root.querySelector(`input[name=${name}]`);
     const preview = root.querySelector('[data-logo-preview]');
     const empty = root.querySelector('[data-logo-empty]');
-    const remove = root.querySelector('input[type=checkbox][name=remove_logo]');
-    const original = preview.getAttribute('src');
+    const remove = root.querySelector(`input[type=checkbox][name=remove_${name}]`);
+    const initial = preview.getAttribute('src');
+    const original = () => (preview.dataset.src !== undefined ? preview.dataset.src || null : initial);
     const picker = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true });
     root.append(picker);
     const field = {
@@ -286,8 +289,8 @@ function init(root) {
     };
     root.querySelector('[data-logo-pick]').addEventListener('click', () => { picker.value = ''; picker.click(); });
     picker.addEventListener('change', () => picker.files[0] && open(picker.files[0], field));
-    root.closest('form')?.addEventListener('reset', () => setTimeout(() => field.show(original, false)));
-    remove?.addEventListener('change', () => { if (remove.checked) { input.value = ''; field.show(null); } else field.show(original); });
+    root.closest('form')?.addEventListener('reset', () => setTimeout(() => field.show(original(), false)));
+    remove?.addEventListener('change', () => { if (remove.checked) { input.value = ''; field.show(null); } else field.show(original()); });
 }
 
 document.querySelectorAll('[data-logo-field]').forEach(init);

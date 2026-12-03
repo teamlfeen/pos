@@ -12,6 +12,7 @@ use App\Models\OrgDocument;
 use App\Models\Party;
 use App\Models\PaymentTerminal;
 use App\Services\BranchCosts;
+use App\Support\BranchBrand;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -42,6 +43,33 @@ class BranchController extends Controller
                 'accounts' => FinancialAccount::where('establishment_id', $est->id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(),
             ] : []),
         ]);
+    }
+
+    /** هوية الفرع (TAS-2971): لمنشأة منحتها المنصة الميزة فقط؛ الاسم بالعربية والإنجليزية وشعاران ولون، أو يتبع المنشأة */
+    public function brand(Request $request, Branch $branch): RedirectResponse
+    {
+        $est = $request->user()->establishment;
+        abort_unless($branch->establishment_id === $est->id && BranchBrand::enabled($est), 404);
+        $img = ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:2048'];
+        $data = $request->validate([
+            'brand_on' => ['boolean'],
+            'brand_name' => ['nullable', 'string', 'max:'.BranchBrand::NAME_MAX],
+            'brand_name_en' => ['nullable', 'string', 'max:'.BranchBrand::NAME_MAX],
+            'brand_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'logo' => $img, 'logo_dark' => $img,
+            'remove_logo' => ['boolean'], 'remove_logo_dark' => ['boolean'],
+        ], ['brand_color.regex' => __('اللون بصيغة ‎#RRGGBB.')], ['brand_name' => __('اسم العلامة'), 'brand_name_en' => __('اسم العلامة بالإنجليزية'), 'logo' => __('الشعار'), 'logo_dark' => __('شعار الوضع الداكن')]);
+        $old = BranchBrand::get($branch);
+        $hasLogo = $request->hasFile('logo') || ($old['logo'] && ! $request->boolean('remove_logo'));
+        if ($request->boolean('brand_on') && blank($data['brand_name'] ?? null) && blank($data['brand_name_en'] ?? null) && ! $hasLogo) {
+            return back()->withErrors(['brand_name' => __('اكتب اسم العلامة أو ارفع شعار الفرع.')])->withInput();
+        }
+        BranchBrand::save($branch, [
+            'on' => $request->boolean('brand_on'), 'name' => $data['brand_name'] ?? null, 'name_en' => $data['brand_name_en'] ?? null, 'color' => $data['brand_color'] ?? null,
+            'remove_logo' => $request->boolean('remove_logo'), 'remove_logo_dark' => $request->boolean('remove_logo_dark'),
+        ], $request->file('logo'), $request->file('logo_dark'));
+
+        return back()->with('status', __('حُفظت هوية الفرع.'));
     }
 
     /** معاينة الفرع (X-Peek)؛ الطلب العادي يفتح صفحة الفروع ثم النافذة */

@@ -144,6 +144,8 @@ class CardDesign
             'logo_size' => $pick(self::LOGO_SIZES, $d['logo_size'] ?? null, 'md'),
             'brand' => (bool) ($d['brand'] ?? true),
             'brand_text' => $text($d['brand_text'] ?? null, 40),
+            // هوية فرع للبطاقة (TAS-2971): اسمه وشعاره بدل المنشأة، وnull = المنشأة
+            'branch' => isset($d['branch']) && (int) $d['branch'] > 0 ? (int) $d['branch'] : null,
             'font' => $pick(CustomTheme::FONTS, $d['font'] ?? null, 'cairo'),
             'strip_text' => $text($d['strip_text'] ?? null, 40),
             'places' => $places,

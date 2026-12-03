@@ -115,6 +115,17 @@
                         <label class="label inline-flex items-center gap-2"><input type="checkbox" name="brand" value="1" @checked($val('brand'))> {{ __('إظهار اسم العلامة') }}</label>
                         <input type="text" name="brand_text" value="{{ $val('brand_text') }}" maxlength="40" dir="auto" class="input" placeholder="{{ $store }}" aria-label="{{ __('اسم العلامة') }}">
                     </div>
+                    {{-- هوية فرع للبطاقة (TAS-2971): تظهر فقط حين تمنح المنصة الميزة ويكون لفرع هوية فعّالة --}}
+                    @if ($brandBranches->isNotEmpty() || $val('branch'))
+                        <div>
+                            <label class="label" for="card-branch">{{ __('هوية البطاقة') }}</label>
+                            <select id="card-branch" name="branch" class="input">
+                                <option value="">{{ __('هوية المنشأة') }}</option>
+                                @foreach ($brandBranches as $b)<option value="{{ $b->id }}" @selected((int) $val('branch') === $b->id)>{{ \App\Support\BranchBrand::name($b, null, 'ar') }} · {{ $b->name }}</option>@endforeach
+                            </select>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('اسم العلامة وشعارها على البطاقة من الفرع المختار. يظهر التغيير بعد الحفظ.') }}</p>
+                        </div>
+                    @endif
                     <div>
                         <label class="label" for="font">{{ __('الخط') }}</label>
                         <select id="font" name="font" class="input">
