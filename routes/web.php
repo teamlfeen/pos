@@ -87,6 +87,7 @@ use App\Http\Controllers\RecallController;
 use App\Http\Controllers\RegisterController;
 use App\Http\Controllers\RegisterSessionController;
 use App\Http\Controllers\RentalController;
+use App\Http\Controllers\RentalMenuController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RestaurantController;
 use App\Http\Controllers\SalesPolicyController;
@@ -387,7 +388,7 @@ Route::get('/m/{token}', [TableMenuController::class, 'branch'])->where('token',
 Route::post('/m/{token}/order', [TableMenuController::class, 'branchOrder'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:6,1,menu-order')->name('branch.menu.order');
 Route::get('/m/{token}/status', [TableMenuController::class, 'branchStatus'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.status');
 // منيو التأجير الإلكتروني لكل فرع (TAS-3005)
-Route::prefix('rent/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(\App\Http\Controllers\RentalMenuController::class)->group(function () {
+Route::prefix('rent/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(RentalMenuController::class)->group(function () {
     Route::get('/', 'show')->middleware('throttle:60,1')->name('rental.menu');
     Route::post('/quote', 'quote')->middleware('throttle:120,1')->name('rental.menu.quote');
     Route::post('/', 'order')->middleware('throttle:6,1,rental-order')->name('rental.menu.order');
@@ -1493,6 +1494,7 @@ Route::middleware('auth')->group(function () {
             Route::put('/carriers/{carrier}', 'saveCarrier')->name('carriers.update');
             Route::delete('/carriers/{carrier}', 'deleteCarrier')->name('carriers.destroy');
             Route::post('/carriers/{carrier}/check', 'checkCarrier')->name('carriers.check');
+            Route::put('/payments/cod', 'saveCod')->name('payments.cod');
             Route::put('/payments/{method}', 'savePayment')->whereIn('method', ['card', 'tabby', 'tamara'])->name('payments.update');
             Route::post('/payments/approval', 'requestApproval')->name('payments.approval');
             Route::put('/lfeen-pay', 'saveLfeenPay')->name('lfeen-pay.update');

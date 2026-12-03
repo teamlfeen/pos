@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AddonEvent;
 use App\Models\OnlineStore;
 use App\Models\PaymentCard;
 use App\Models\ShippingCarrier;
@@ -78,7 +79,7 @@ class StoreAddonController extends Controller
         }
         $list = $store->addons ?? Addons::STORE_DEFAULT;
         $store->update(['addons' => $on ? array_values(array_unique([...$list, $key])) : array_values(array_diff($list, [$key]))]);
-        \App\Models\AddonEvent::log($store->establishment_id, $key, $on ? 'activated' : 'deactivated', ['note' => $store->name]);
+        AddonEvent::log($store->establishment_id, $key, $on ? 'activated' : 'deactivated', ['note' => $store->name]);
 
         return back()->with('status', $on ? __('فُعّلت «:name» في :store.', ['name' => $name, 'store' => $store->name]) : __('أُوقفت «:name» في :store.', ['name' => $name, 'store' => $store->name]));
     }
@@ -204,6 +205,20 @@ class StoreAddonController extends Controller
         $store->update(['payment_settings' => [$method => $new] + (array) ($store->payment_settings ?? [])]);
 
         return redirect()->route('online-stores.payments', $store)->with('status', __('تم حفظ إعداد «:name».', ['name' => __(StorePayments::METHODS[$method][0])]));
+    }
+
+    /** تفعيل الدفع عند الاستلام في المتجر أو إيقافه (TAS-3007) */
+    public function saveCod(Request $request, OnlineStore $store): RedirectResponse
+    {
+        $this->own($request, $store);
+        $request->validate(['on' => ['required', 'boolean']]);
+        $on = $request->boolean('on');
+        $store->update(['payment_settings' => ['cod' => ['on' => $on]] + (array) ($store->payment_settings ?? [])]);
+        if (! $on && ! app(StorePayments::class)->hasOnline($store)) {
+            return redirect()->route('online-stores.payments', $store)->with('warning', __('أُوقف الدفع عند الاستلام، لكنه يبقى ظاهرًا لعملائك حتى تتاح في المتجر طريقة دفع إلكتروني، كي لا يتوقف استقبال الطلبات.'));
+        }
+
+        return redirect()->route('online-stores.payments', $store)->with('status', $on ? __('فُعّل الدفع عند الاستلام.') : __('أُوقف الدفع عند الاستلام، ولن يظهر لعملائك.'));
     }
 
     /** إعداد LFEEN Pay (TAS-2824): الطرق المسموحة في الرابط، وصلاحيته، وإرسال العميل له من طلبه، ووسائل إرساله وما بعد الدفع في نقطة البيع (TAS-3016) */

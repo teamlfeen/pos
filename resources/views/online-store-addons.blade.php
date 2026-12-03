@@ -11,7 +11,7 @@
     $part ??= 'addons';
     [$pTitle, $pSub] = [
         'addons' => [__('إضافات المتجر'), __('فعّل ما يحتاجه متجرك الإلكتروني من الإضافات. المدفوعة منها باشتراك المنشأة، وتُفعَّل لكل متجر على حدة.')],
-        'payments' => [__('الدفع الإلكتروني'), __('طرق الدفع في متجرك: البطاقات وApple Pay وتابي وتمارا، بحساب المنصة أو بحسابك الخاص.')],
+        'payments' => [__('طرق الدفع'), __('طرق الدفع في متجرك: الدفع عند الاستلام، والدفع الإلكتروني بالبطاقات ومعها Apple Pay، وتابي وتمارا، بحساب المنصة أو بحسابك الخاص.')],
         'shipping' => [__('الشحن والتوصيل'), __('الاستلام من الفرع، ومناطق التوصيل برسومها، وشركات الشحن بأسعارها.')],
     ][$part];
     $needAddon = fn (string $msg) => '<div class="card flex flex-wrap items-center gap-3" data-need-addon><p class="min-w-0 flex-1 text-sm text-slate-600 dark:text-slate-300">'.e($msg).'</p><a href="'.route('online-stores.addons', $store).'" class="btn btn-ghost">'.e(__('إضافات المتجر')).'</a></div>';
@@ -202,6 +202,36 @@
                     : editing ? @js(__('الحقول تُحفظ مشفّرة. اترك الحقل فارغًا لإبقاء القيمة المحفوظة.')) : @js(__('من لوحة حسابك لدى الشركة. تُحفظ مشفّرة.'));
             }
         </script>
+    @endif
+    @if ($part === 'payments')
+        {{-- الدفع عند الاستلام (TAS-3007): تفعيله أو إيقافه لكل متجر، ويبقى ظاهرًا إن لم تكن في المتجر طريقة دفع غيره --}}
+        @php
+            $codOff = StorePayments::codSwitchedOff($store);
+            $codShown = $payments->cod($store);
+        @endphp
+        <section class="card mb-6 flex flex-col gap-4 sm:flex-row sm:items-center" id="cod" data-cod-box="{{ $codOff ? ($codShown ? 'forced' : 'off') : 'on' }}">
+            <div class="flex min-w-0 flex-1 items-start gap-3">
+                <span @class(['grid size-11 shrink-0 place-items-center rounded-xl', 'bg-brand-600 text-on-brand' => ! $codOff, 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' => $codOff])>
+                    <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/></svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="text-lg font-bold">{{ __('الدفع عند الاستلام') }}</h2>
+                        @if (! $codOff)<span class="badge badge-good">{{ __('تظهر للعميل') }}</span>
+                        @elseif ($codShown)<span class="badge badge-warn">{{ __('متوقف، ويظهر مؤقتًا') }}</span>
+                        @else<span class="badge">{{ __('متوقف') }}</span>
+                        @endif
+                    </div>
+                    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ __('يدفع العميل نقدًا أو بالشبكة عند استلام الطلب من الفرع أو عند التوصيل. أوقفه ليدفع عملاؤك إلكترونيًا فقط عند الطلب.') }}</p>
+                    @if ($codOff && $codShown)<p class="mt-1 text-sm text-amber-700 dark:text-amber-400" data-cod-forced>{{ __('لا توجد في المتجر طريقة دفع إلكتروني ظاهرة للعميل الآن، فيبقى الدفع عند الاستلام ظاهرًا كي لا يتوقف استقبال الطلبات، ويختفي فور تفعيل طريقة أخرى.') }}</p>@endif
+                </div>
+            </div>
+            <form method="POST" action="{{ route('online-stores.payments.cod', $store) }}" class="shrink-0">
+                @csrf @method('PUT')
+                <input type="hidden" name="on" value="{{ $codOff ? 1 : 0 }}">
+                <button @class(['btn w-full sm:w-auto', 'btn-ghost' => ! $codOff, 'btn-primary' => $codOff]) data-cod-toggle>{{ $codOff ? __('تفعيل الدفع عند الاستلام') : __('إيقاف الدفع عند الاستلام') }}</button>
+            </form>
+        </section>
     @endif
     @if ($part === 'payments' && ! $payOn)
         {!! $needAddon(__('فعّل إضافة «الدفع الإلكتروني» أو «تابي وتمارا» ليدفع عملاؤك بالبطاقة أو Apple Pay أو تابي أو تمارا.')) !!}

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Mcp\Tools;
+use App\Models\Category;
 use App\Models\Establishment;
 use App\Models\McpChange;
 use App\Models\OnlineOrder;
@@ -93,7 +95,7 @@ class McpStoreManagementToolsTest extends TestCase
             $this->assertContains($t, $names, $t);
         }
         // الصلاحيات القديمة كلها تصل إلى كل أداة قديمة (أدوات الأقسام الجديدة في TAS-2967 تحتاج ربطًا بالأقسام)
-        $legacy = array_filter(\App\Mcp\Tools::definitions(), fn ($d) => $d[0] === null || array_intersect((array) $d[0], self::ALL));
+        $legacy = array_filter(Tools::definitions(), fn ($d) => $d[0] === null || array_intersect((array) $d[0], self::ALL));
         $this->assertCount(count($legacy), $names);
 
         $noOrders = $this->connect(['store.read', 'store.manage']);
@@ -183,6 +185,11 @@ class McpStoreManagementToolsTest extends TestCase
         $this->ok($token, 'undo_change', ['change' => $c['change_id']]);
         $this->assertTrue(StorePayments::setting($store->fresh(), 'tabby')['on']);
         $this->assertTrue($this->tool($token, 'update_payment_settings', [])['error']);
+
+        // الدفع عند الاستلام (TAS-3007)
+        $this->ok($token, 'update_payment_settings', ['cod' => false]);
+        $this->assertTrue(StorePayments::codSwitchedOff($store->fresh()));
+        $this->assertFalse($this->tool($token, 'get_payment_settings')['data']['cash_on_delivery']['on']);
     }
 
     public function test_online_orders_list_and_details_stay_inside_the_establishment(): void
@@ -230,7 +237,7 @@ class McpStoreManagementToolsTest extends TestCase
     {
         $token = $this->connect(self::ALL);
         $store = $this->storeWith($token);
-        $cats = \App\Models\Category::where('establishment_id', $this->owner->establishment_id)->orderBy('id')->take(2)->get();
+        $cats = Category::where('establishment_id', $this->owner->establishment_id)->orderBy('id')->take(2)->get();
         [$a, $b] = [$cats[0]->public_id, $cats[1]->public_id];
 
         $r = $this->ok($token, 'upload_category_image', ['store' => $store->public_id, 'category' => $a, 'content_base64' => $this->png(), 'filename' => 'c.png']);

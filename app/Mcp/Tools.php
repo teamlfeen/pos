@@ -3,10 +3,11 @@
 namespace App\Mcp;
 
 use App\Http\Controllers\GiftingController;
-use App\Models\CashRegister;
 use App\Models\Branch;
+use App\Models\CashRegister;
 use App\Models\Category;
 use App\Models\DigitalDelivery;
+use App\Models\Establishment;
 use App\Models\Invoice;
 use App\Models\Location;
 use App\Models\McpCall;
@@ -17,37 +18,38 @@ use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OrderDeliverable;
 use App\Models\OrderUpload;
-use App\Models\Establishment;
 use App\Models\Product;
 use App\Models\ProductLibraryItem;
-use App\Services\ProductLibrary;
+use App\Models\StoreBadge;
 use App\Models\StoreBanner;
 use App\Models\StorePage;
 use App\Models\VehicleLead;
 use App\Services\BranchMenu;
 use App\Services\CategoryTree;
-use App\Services\TableRequests;
 use App\Services\DigitalGoods;
 use App\Services\OnlineOrderService;
 use App\Services\OrderForms;
+use App\Services\ProductLibrary;
 use App\Services\StoreApproval;
 use App\Services\StoreBanners;
 use App\Services\StoreCompare;
+use App\Services\StoreLanding;
 use App\Services\StoreLook;
 use App\Services\StorePageBlocks;
 use App\Services\StorePayments;
+use App\Services\TableRequests;
 use App\Support\Addons;
 use App\Support\BranchBrand;
-use App\Support\StoreMarks;
-use App\Models\StoreBadge;
 use App\Support\CategoryIcons;
 use App\Support\CustomTheme;
+use App\Support\Gifting;
 use App\Support\MenuArt;
 use App\Support\MenuDesign;
-use App\Support\Gifting;
 use App\Support\ProductImage;
 use App\Support\StoreDomain;
+use App\Support\StoreMarks;
 use App\Support\Vehicles;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -180,8 +182,8 @@ class Tools
             'delete_media' => ['store.media', false, 'يحذف وسيطًا (يمكن التراجع عنه بـ undo_change): kind=banner (banner)، أو product_image (الصورة الرئيسية لـ product)، أو product_gallery (file من صور product الإضافية)، أو logo.',
                 ['kind' => ['type' => 'string', 'enum' => ['banner', 'product_image', 'product_gallery', 'logo']], 'store' => $store, 'banner' => $id('رقم البنر من list_media'), 'product' => $id('معرّف المنتج'), 'file' => ['type' => 'string', 'description' => 'اسم الصورة الإضافية من list_media']], ['kind']],
             'get_payment_settings' => ['store.read', true, 'طرق الدفع في المتجر: الدفع عند الاستلام، والبطاقات (مدى وفيزا وماستركارد وApple Pay)، وتابي، وتمارا. لكل طريقة: التفعيل، والحساب (المنصة أو حساب المتجر)، وجاهزيتها، وما ينقصها. بلا أي مفاتيح سرية.', ['store' => $store], []],
-            'update_payment_settings' => ['store.manage', false, 'يشغّل طرق الدفع الإلكتروني في المتجر أو يوقفها (card وtabby وtamara: true أو false). مفاتيح الحسابات الخاصة وطلب اعتماد المنصة من لوحة التحكم فقط.',
-                ['store' => $store, 'card' => ['type' => 'boolean'], 'tabby' => ['type' => 'boolean'], 'tamara' => ['type' => 'boolean']], []],
+            'update_payment_settings' => ['store.manage', false, 'يشغّل طرق الدفع في المتجر أو يوقفها (cod للدفع عند الاستلام، وcard وtabby وtamara: true أو false). الدفع عند الاستلام الموقوف يبقى ظاهرًا ما دام المتجر بلا دفع إلكتروني. مفاتيح الحسابات الخاصة وطلب اعتماد المنصة من لوحة التحكم فقط.',
+                ['store' => $store, 'cod' => ['type' => 'boolean'], 'card' => ['type' => 'boolean'], 'tabby' => ['type' => 'boolean'], 'tamara' => ['type' => 'boolean']], []],
             'list_online_orders' => [['orders.read', 'orders.fulfil'], true, 'طلبات المتجر الإلكتروني (الأحدث أولًا، 30 في الصفحة) مع تصفية بالحالة أو رقم الطلب أو جوال العميل. ربط «تنفيذ الطلبات» يرى رمز العميل (customer_code) فقط ويبحث برقم الطلب.',
                 ['store' => ['type' => 'string', 'description' => 'معرّف المتجر (اختياري: كل المتاجر)'], 'status' => ['type' => 'string', 'enum' => array_keys(OnlineOrder::STATUSES)], 'search' => ['type' => 'string'], 'page' => ['type' => 'integer', 'minimum' => 1]], []],
             'get_online_order' => [['orders.read', 'orders.fulfil'], true, 'تفاصيل طلب إلكتروني: العميل، والاستلام أو التوصيل وعنوانه، والأصناف ونموذج الطلب، والمبالغ، والدفع، والحالة وتواريخها، والفاتورة، والملفات المسلَّمة. ربط «تنفيذ الطلبات» يرى رمز العميل فقط بلا اسمه وجواله وبريده وعنوانه، والمرفقات بصلاحية «مرفقات العملاء».', ['order' => $id('رقم الطلب (number) من list_online_orders')], ['order']],
@@ -351,8 +353,9 @@ class Tools
             return $finish($this->offerUpload($name, $args, $e->getMessage()), false, 'ok', $e->getMessage());
         } catch (ValidationException $e) {
             return $finish(['error' => __('مدخلات غير صحيحة.'), 'fields' => $e->errors()], true, 'error', __('مدخلات غير صحيحة.'));
-        } catch (\Illuminate\Database\QueryException $e) {
+        } catch (QueryException $e) {
             report($e); // لا تصل تفاصيل قاعدة البيانات إلى المساعد
+
             return $finish(['error' => __('تعذّر تنفيذ الأداة الآن. حاول مرة أخرى، وإن تكرر فأبلغ المالك.')], true, 'error', mb_substr($e->getMessage(), 0, 200));
         } catch (RuntimeException $e) {
             return $finish(['error' => $e->getMessage()], true, 'error', $e->getMessage());
@@ -645,7 +648,7 @@ class Tools
             for ($slug = $base, $n = 2; $store->pages()->where('slug', $slug)->exists(); $n++) {
                 $slug = $base.'-'.$n;
             }
-            $after += ['slug' => $slug, 'sort' => $store->pages()->count() + 1, 'template' => 'blank', 'code' => \App\Services\StoreLanding::newCode($store)];
+            $after += ['slug' => $slug, 'sort' => $store->pages()->count() + 1, 'template' => 'blank', 'code' => StoreLanding::newCode($store)];
         }
         $before = $page ? array_intersect_key($page->attributesToArray(), $after) : null;
         $change = Changes::record($this->grant, 'save_page', ($page ? __('تعديل صفحة') : __('صفحة جديدة')).' «'.$d['title'].'»', 'page', $page?->id, $before, $after);
@@ -1364,7 +1367,7 @@ class Tools
             ['key' => 'banners', 'ok' => $banners > 0, 'detail' => $banners, 'fix' => __('أضف بنرًا بـ upload_store_media (kind=banner).')],
             ['key' => 'fulfilment', 'ok' => $s->pickup || $s->delivery, 'fix' => __('فعّل الاستلام أو التوصيل بـ update_store_settings.')],
             ['key' => 'contact', 'ok' => filled($s->phone), 'fix' => __('أضف جوال المتجر بـ update_store_settings (phone).')],
-            ['key' => 'online_payments', 'ok' => (bool) $payments, 'detail' => $payments, 'fix' => __('الدفع عند الاستلام متاح دائمًا. للدفع الإلكتروني راجع get_payment_settings.')],
+            ['key' => 'online_payments', 'ok' => (bool) $payments, 'detail' => $payments, 'fix' => __('طرق الدفع، ومنها الدفع عند الاستلام، في get_payment_settings.')],
             ['key' => 'active', 'ok' => (bool) $s->is_active, 'fix' => __('افتح المتجر بـ update_store_settings (is_active=true) بعد إكمال ما سبق.')],
         ];
 
@@ -1470,21 +1473,21 @@ class Tools
                 'brands' => $key === 'card' && $ready ? $pay->cardBrands($s) : null];
         })->values()->all();
 
-        return ['cash_on_delivery' => ['name' => __('الدفع عند الاستلام'), 'available_now' => true], 'online' => $methods,
+        return ['cash_on_delivery' => ['name' => __('الدفع عند الاستلام'), 'on' => ! StorePayments::codSwitchedOff($s), 'available_now' => $pay->cod($s)], 'online' => $methods,
             'platform_approval' => $s->payments_status ? __(StoreApproval::STATUSES[$s->payments_status][0] ?? $s->payments_status) : __('لم يُطلب')];
     }
 
     private function updatePaymentSettings(array $a): array
     {
         $s = $this->store($a);
-        $d = $this->validate($a, ['card' => ['nullable', 'boolean'], 'tabby' => ['nullable', 'boolean'], 'tamara' => ['nullable', 'boolean']]);
+        $d = $this->validate($a, ['cod' => ['nullable', 'boolean'], 'card' => ['nullable', 'boolean'], 'tabby' => ['nullable', 'boolean'], 'tamara' => ['nullable', 'boolean']]);
         $after = array_map(fn ($v) => (bool) $v, array_filter($d, fn ($v) => $v !== null));
         if (! $after) {
-            throw new RuntimeException(__('حدّد طريقة واحدة على الأقل: card أو tabby أو tamara (true أو false).'));
+            throw new RuntimeException(__('حدّد طريقة واحدة على الأقل: cod أو card أو tabby أو tamara (true أو false).'));
         }
         $before = collect($after)->map(fn ($v, $m) => (bool) (StorePayments::setting($s, $m)['on'] ?? true))->all();
         $change = Changes::record($this->grant, 'update_payment_settings', __('طرق الدفع في «:store»: :list', ['store' => $s->title(),
-            'list' => collect($after)->map(fn ($on, $m) => __(StorePayments::METHODS[$m][0]).' '.($on ? __('تعمل') : __('موقوفة')))->join('، ')]), 'payments', $s->id, $before, $after);
+            'list' => collect($after)->map(fn ($on, $m) => __($m === 'cod' ? 'الدفع عند الاستلام' : StorePayments::METHODS[$m][0]).' '.($on ? __('تعمل') : __('موقوفة')))->join('، ')]), 'payments', $s->id, $before, $after);
 
         return $this->changeResult($change) + ['now' => $change->status === 'applied' ? $this->getPaymentSettings(['store' => $s->public_id])['online'] : null];
     }
@@ -1993,7 +1996,9 @@ class Tools
             if ($j >= 0 && $j < $rows->count()) {
                 [$rows[$i], $rows[$j]] = [$rows[$j], $rows[$i]];
             }
-            $rows->each(function ($k, $n) use (&$state, $list) { $state[$list][$k]['sort'] = $n; });
+            $rows->each(function ($k, $n) use (&$state, $list) {
+                $state[$list][$k]['sort'] = $n;
+            });
         };
 
         switch ($a['action']) {

@@ -3,9 +3,10 @@
     use App\Support\Barcode;
     $f = fn ($v) => number_format((float) $v, 2);
     // مواقع البيع أونلاين تُعرض بالإيجاب (المؤشَّر يُباع منه)، وتُحفظ مستثناةً في stock_excluded
+    $storePay = app(\App\Services\StorePayments::class);
     $sellLocs = $branches->flatMap(fn ($b) => $b->locations->where('type', '!=', 'service_center')->pluck('id'))->map(fn ($id) => (int) $id)->values()->all();
 @endphp
-<x-layouts.app :title="__('المتجر الإلكتروني')" :subtitle="__('متجر عام لكل فرع: العميل يطلب من الجوال (استلام أو توصيل، الدفع عند الاستلام)، والطلب يحجز الكمية من الموقع الذي تختاره ويتحول إلى فاتورة عند التسليم.')">
+<x-layouts.app :title="__('المتجر الإلكتروني')" :subtitle="__('متجر عام لكل فرع: يطلب العميل من جواله استلامًا أو توصيلًا، ويحجز الطلب الكمية من الموقع الذي تختاره، ثم يتحول إلى فاتورة عند التسليم.')">
     <x-slot:actions>
         <a href="{{ route('online-orders.index') }}" class="btn btn-ghost">{{ __('الطلبات') }}</a>
         @php $alertsWaiting = \App\Models\StockAlert::whereIn('online_store_id', $stores->pluck('id'))->whereNull('notified_at')->count(); @endphp
@@ -34,40 +35,88 @@
 
     <div class="grid gap-4 lg:grid-cols-2">
         @forelse ($stores as $s)
-            <div class="card">
-                <div class="flex items-start gap-4">
-                    <img src="{{ Barcode::qrDataUri($s->url(), 200) }}" alt="QR {{ $s->name }}" class="h-20 w-20 shrink-0 rounded-lg bg-white p-1 sm:h-28 sm:w-28 sm:p-1.5">
-                    <div class="min-w-0 flex-1 space-y-1">
-                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 class="text-lg font-bold leading-6">{{ $s->name }}</h3><span class="{{ $s->is_active ? 'badge badge-good' : 'badge' }} whitespace-nowrap" data-state-badge="{{ $s->state() }}">{{ ['open' => __('يستقبل طلبات'), 'closed' => __('مغلق مؤقتًا'), 'maintenance' => __('صيانة')][$s->state()] }}</span></div>
-                        <div class="text-sm text-slate-500">{{ $s->branch->name }} · {{ __('التجهيز من :location', ['location' => $s->location->name]) }} ({{ __(Location::TYPES[$s->location->type] ?? $s->location->type) }}) · {{ __('المخزون:') }} {{ __(\App\Models\OnlineStore::STOCK_SOURCES[$s->stock_source] ?? '') }} · {{ __('الحجز:') }} {{ __(\App\Models\OnlineStore::RESERVE_ON[$s->reserveOn()]) }}</div>
-                        <a href="{{ $s->url() }}" target="_blank" class="block truncate text-sm underline" dir="ltr" style="text-align:right">{{ $s->url() }}</a>
-                        <div class="flex flex-wrap gap-1 pt-1 text-xs">
-                            @if ($s->pickup)<span class="badge">{{ __('استلام') }}</span>@endif
-                            @if ($s->delivery && $s->zones->where('is_active', true)->isNotEmpty())<span class="badge">{{ __('توصيل لـ :count مناطق', ['count' => $s->zones->where('is_active', true)->count()]) }} · {{ collect([$s->zones->where('is_active', true)->min('fee'), $s->zones->where('is_active', true)->max('fee')])->map($f)->unique()->join('–') }}</span>
-                            @elseif ($s->delivery)<span class="badge">{{ __('توصيل') }} {{ (float) $s->delivery_fee ? $f($s->delivery_fee) : __('مجاني') }}@if ($s->free_delivery_over !== null) · {{ __('مجاني فوق') }} {{ $f($s->free_delivery_over) }}@endif</span>@endif
-                            @if ((float) $s->min_order)<span class="badge">{{ __('أقل طلب') }} {{ $f($s->min_order) }}</span>@endif
-                            <span class="badge">{{ __(':count دقيقة تجهيز', ['count' => $s->prep_minutes]) }}</span>
+            @php
+                $zonesOn = $s->zones->where('is_active', true);
+                $codOff = \App\Services\StorePayments::codSwitchedOff($s);
+                $codShown = $storePay->cod($s);
+                $online = $storePay->methods($s);
+                $addonsOn = count(\App\Support\Addons::storeEnabled($s));
+                $waitingOpen = $s->openAlerts()->whereNull('notified_at')->count();
+                $shareText = ($s->delivery ? __('اطلب من :store عبر الإنترنت واستلم من الفرع أو بالتوصيل', ['store' => $s->name]) : __('اطلب من :store عبر الإنترنت واستلم من الفرع', ['store' => $s->name])).': '.$s->url();
+                // بطاقات الإعدادات: [المفتاح، العنوان، الرابط، الأيقونة، ملخص الحالة، روابط فرعية]
+                $groups = [
+                    ['payments', __('طرق الدفع'), route('online-stores.payments', $s), 'M3 6h18v12H3zM3 10h18M7 15h3',
+                        collect([$codOff ? ($codShown ? __('عند الاستلام متوقف، ويظهر مؤقتًا') : __('عند الاستلام متوقف')) : __('الدفع عند الاستلام'), $online ? __(':count طرق إلكترونية', ['count' => count($online)]) : __('بلا دفع إلكتروني')])->join(' · '), []],
+                    ['shipping', __('الشحن والتوصيل'), route('online-stores.shipping', $s), 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z',
+                        collect([$s->pickup ? __('استلام من الفرع') : null,
+                            $s->delivery ? ($zonesOn->isNotEmpty() ? __('توصيل لـ :count مناطق', ['count' => $zonesOn->count()]) : __('توصيل').' '.((float) $s->delivery_fee ? $f($s->delivery_fee) : __('مجاني'))) : null,
+                            (float) $s->min_order ? __('أقل طلب').' '.$f($s->min_order) : null])->filter()->join(' · ') ?: __('لا استلام ولا توصيل'), []],
+                    ['design', __('تصميم المتجر'), route('online-stores.design', $s), 'M12 3a9 9 0 000 18c1 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1 0-.8.7-1.4 1.5-1.4H16a5 5 0 005-5c0-4.4-4-8-9-8zM7.5 12h.01M9.5 8h.01M14.5 8h.01',
+                        __('الواجهة والصفحات والقوائم'), [
+                            ['banners', __('البنرات الإعلانية'), route('online-stores.banners', $s), null],
+                            ['compare', __('المقارنة'), route('online-stores.compare', $s), \App\Services\StoreCompare::settings($s)['on'] ? '✓' : null],
+                            ['maintenance', __('صفحة الصيانة'), route('online-stores.maintenance', $s), $waitingOpen ?: null],
+                        ]],
+                    ['addons', __('الإضافات'), route('online-stores.addons', $s), 'M12 4v16M4 12h16',
+                        $addonsOn ? __(':count إضافة مفعّلة', ['count' => $addonsOn]) : __('لا إضافات مفعّلة'), []],
+                ];
+            @endphp
+            <article class="card flex flex-col gap-0 !p-0" data-store-card="{{ $s->public_id }}">
+                {{-- 1. الحالة والرابط والـQR --}}
+                <div class="flex flex-col gap-4 p-4 sm:flex-row sm:p-5">
+                    <div class="min-w-0 flex-1 space-y-2">
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <h3 class="text-lg font-bold leading-6">{{ $s->name }}</h3>
+                            <span class="{{ $s->is_active ? 'badge badge-good' : 'badge' }} whitespace-nowrap" data-state-badge="{{ $s->state() }}">{{ ['open' => __('يستقبل طلبات'), 'closed' => __('مغلق مؤقتًا'), 'maintenance' => __('صيانة')][$s->state()] }}</span>
+                        </div>
+                        <p class="text-sm text-slate-500">{{ $s->branch->name }} · {{ __('التجهيز من :location', ['location' => $s->location->name]) }} · {{ __(':count دقيقة تجهيز', ['count' => $s->prep_minutes]) }}</p>
+                        <p class="text-xs text-slate-500">{{ __('المخزون:') }} {{ __(\App\Models\OnlineStore::STOCK_SOURCES[$s->stock_source] ?? '') }} · {{ __('الحجز:') }} {{ __(\App\Models\OnlineStore::RESERVE_ON[$s->reserveOn()]) }}</p>
+                        <div class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">
+                            <a href="{{ $s->url() }}" target="_blank" class="min-w-0 flex-1 truncate text-sm font-medium underline-offset-2 hover:underline" dir="ltr" style="text-align:right" data-store-url>{{ $s->url() }}</a>
+                            <button type="button" class="shrink-0 text-xs font-medium text-slate-600 hover:underline dark:text-slate-300" onclick="navigator.clipboard?.writeText('{{ $s->url() }}').then(() => this.textContent = '{{ __('تم النسخ') }} ✓')">{{ __('نسخ') }}</button>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <a href="{{ $s->state() !== 'open' ? \App\Http\Middleware\StoreGate::previewUrl($s) : $s->url() }}" target="_blank" class="btn btn-ghost !py-1.5 text-sm" @if ($s->state() !== 'open') data-preview-link @endif>{{ $s->state() !== 'open' ? __('معاينة المتجر') : __('فتح المتجر') }} ↗</a>
+                            <a href="https://wa.me/?text={{ rawurlencode($shareText) }}" target="_blank" class="btn btn-ghost !py-1.5 text-sm">{{ __('مشاركة واتساب') }}</a>
+                            <a href="{{ Barcode::qrDataUri($s->url(), 600) }}" download="qr-{{ $s->slug }}.svg" class="btn btn-ghost !py-1.5 text-sm">{{ __('تحميل QR') }}</a>
                         </div>
                     </div>
+                    <img src="{{ Barcode::qrDataUri($s->url(), 200) }}" alt="QR {{ $s->name }}" class="hidden size-32 shrink-0 self-start rounded-xl border border-slate-200 bg-white p-2 sm:block dark:border-slate-700">
                 </div>
-                <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
+
+                {{-- 2. الإعدادات مجمّعة --}}
+                <div class="border-t border-slate-200 p-4 sm:p-5 dark:border-slate-800">
+                    <div class="mb-3 flex items-center gap-2">
+                        <h4 class="text-sm font-bold">{{ __('الإعدادات') }}</h4>
+                        <span class="ms-auto"></span>
+                        <button type="button" class="btn btn-ghost !py-1.5 text-sm" data-edit-store onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source', 'reserve_on', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_included' => array_values(array_diff($sellLocs, array_map('intval', $s->stock_excluded ?? []))), 'state' => $s->state(), 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'customer_cancel_items' => $s->customer_cancel_items, 'customer_cancel_order' => $s->customer_cancel_order, 'customer_notes' => $s->customer_notes, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
+                    </div>
+                    <div class="grid gap-2 sm:grid-cols-2" data-store-settings>
+                        @foreach ($groups as [$key, $title, $href, $icon, $summary, $subs])
+                            <div class="flex items-start gap-3 rounded-xl border border-slate-200 p-3 transition hover:border-slate-400 dark:border-slate-700 dark:hover:border-slate-500" data-group="{{ $key }}">
+                                <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $icon }}"/></svg></span>
+                                <div class="min-w-0 flex-1">
+                                    <a href="{{ $href }}" class="font-semibold hover:underline" data-{{ $key }}-link>{{ $title }}</a>
+                                    <p class="mt-0.5 text-xs text-slate-500" @if ($key === 'payments') data-cod-state="{{ $codOff ? ($codShown ? 'forced' : 'off') : 'on' }}" @endif>{{ $summary }}</p>
+                                    @if ($subs)
+                                        <div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                                            @foreach ($subs as [$sk, $sl, $sh, $sb])<a href="{{ $sh }}" class="text-slate-700 underline-offset-2 hover:underline dark:text-slate-200" data-{{ $sk }}-link>{{ $sl }}@if ($sb) <span class="tabular-nums text-slate-500">{{ $sb }}</span>@endif</a>@endforeach
+                                        </div>
+                                    @endif
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+
+                {{-- 3. الطلبات --}}
+                <div class="mt-auto flex flex-wrap items-center gap-2 border-t border-slate-200 px-4 py-3 text-sm sm:px-5 dark:border-slate-800">
                     <span class="text-slate-500">{{ __(':count طلب · :open مفتوح', ['count' => $s->orders_count, 'open' => $s->open_count]) }}</span>
                     <span class="ms-auto"></span>
-                    @if ($s->state() !== 'open')<a href="{{ \App\Http\Middleware\StoreGate::previewUrl($s) }}" target="_blank" class="btn btn-ghost !py-1" data-preview-link>{{ __('معاينة المتجر') }}</a>@endif
-                    <a href="{{ route('online-stores.maintenance', $s) }}" class="btn btn-ghost !py-1" data-maintenance-link>{{ __('صفحة الصيانة') }}@if ($n = $s->openAlerts()->whereNull('notified_at')->count()) <span class="tabular-nums text-slate-500" title="{{ __('ينتظرون الافتتاح') }}">{{ $n }}</span>@endif</a>
-                    <a href="{{ route('online-stores.overview', ['store' => $s->public_id]) }}" class="btn btn-ghost !py-1" data-overview-link>{{ __('نظرة عامة') }}</a>
-                    <a href="{{ route('online-stores.design', $s) }}" class="btn btn-ghost !py-1" data-design-link>{{ __('تصميم المتجر') }}</a>
-                    <a href="{{ route('online-stores.shipping', $s) }}" class="btn btn-ghost !py-1" data-shipping-link>{{ __('الشحن والتوصيل') }}@if ($s->delivery && ($n = $s->zones->where('is_active', true)->count())) <span class="tabular-nums text-slate-500">{{ $n }}</span>@endif</a>
-                    <a href="{{ route('online-stores.payments', $s) }}" class="btn btn-ghost !py-1" data-payments-link>{{ __('الدفع الإلكتروني') }}</a>
-                    <a href="{{ route('online-stores.compare', $s) }}" class="btn btn-ghost !py-1" data-compare-link>{{ __('المقارنة') }}@if (\App\Services\StoreCompare::settings($s)['on']) <span class="text-slate-500">✓</span>@endif</a>
-                    <a href="{{ route('online-stores.banners', $s) }}" class="btn btn-ghost !py-1" data-banners-link>{{ __('البنرات الإعلانية') }}</a>
-                    <a href="{{ route('online-stores.addons', $s) }}" class="btn btn-ghost !py-1" data-addons-link>{{ __('الإضافات') }}@if ($n = count(\App\Support\Addons::storeEnabled($s))) <span class="tabular-nums text-slate-500">{{ $n }}</span>@endif</a>
-                    <button type="button" class="btn btn-ghost !py-1" onclick="navigator.clipboard?.writeText('{{ $s->url() }}').then(() => this.textContent = '{{ __('تم النسخ') }} ✓')">{{ __('نسخ الرابط') }}</button>
-                    <a href="https://wa.me/?text={{ rawurlencode(($s->delivery ? __('اطلب من :store عبر الإنترنت واستلم من الفرع أو بالتوصيل', ['store' => $s->name]) : __('اطلب من :store عبر الإنترنت واستلم من الفرع', ['store' => $s->name])).': '.$s->url()) }}" target="_blank" class="btn btn-ghost !py-1">{{ __('مشاركة واتساب') }}</a>
-                    <a href="{{ Barcode::qrDataUri($s->url(), 600) }}" download="qr-{{ $s->slug }}.svg" class="btn btn-ghost !py-1">{{ __('تحميل QR') }}</a>
-                    <button type="button" class="btn btn-ghost !py-1" onclick="openForm('dlg-store', {{ json_encode($s->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source', 'reserve_on', 'tagline', 'notice', 'phone', 'prep_minutes']) + ['stock_included' => array_values(array_diff($sellLocs, array_map('intval', $s->stock_excluded ?? []))), 'state' => $s->state(), 'pickup' => $s->pickup, 'delivery' => $s->delivery, 'own_delivery' => $s->own_delivery, 'require_login' => $s->require_login, 'customer_cancel_items' => $s->customer_cancel_items, 'customer_cancel_order' => $s->customer_cancel_order, 'customer_notes' => $s->customer_notes, 'delivery_fee' => (float) $s->delivery_fee, 'free_delivery_over' => $s->free_delivery_over, 'min_order' => (float) $s->min_order]) }}, '{{ route('online-stores.update', $s) }}')">{{ __('تعديل') }}</button>
+                    <a href="{{ route('online-stores.overview', ['store' => $s->public_id]) }}" class="btn btn-ghost !py-1.5 text-sm" data-overview-link>{{ __('نظرة عامة') }}</a>
+                    <a href="{{ route('online-orders.index') }}" class="btn btn-ghost !py-1.5 text-sm">{{ __('الطلبات') }}</a>
                 </div>
-            </div>
+            </article>
         @empty
             <div class="card text-center text-slate-500 lg:col-span-2">{{ __('لا يوجد متجر بعد. أنشئ متجرًا لفرع واطبع رمز QR في المحل أو شاركه في واتساب وإنستقرام.') }}</div>
         @endforelse

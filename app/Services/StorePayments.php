@@ -75,6 +75,27 @@ class StorePayments
             && (self::setting($store, $m)['on'] ?? true) && $this->allowed($store, $m) && $this->ready($store, $m)));
     }
 
+    /** إيقاف التاجر للدفع عند الاستلام (TAS-3007)، بلا اعتبار لتوفر غيره */
+    public static function codSwitchedOff(OnlineStore $store): bool
+    {
+        return ! (self::setting($store, 'cod')['on'] ?? true);
+    }
+
+    /**
+     * الدفع عند الاستلام متاح للعميل (TAS-3007): ما لم يوقفه التاجر، ويبقى متاحًا رغم إيقافه
+     * إن لم تكن في المتجر طريقة دفع أخرى ظاهرة للعميل، فلا يُغلق المتجر عن الطلبات.
+     */
+    public function cod(OnlineStore $store): bool
+    {
+        return ! self::codSwitchedOff($store) || ! $this->hasOnline($store);
+    }
+
+    /** في المتجر طريقة دفع إلكتروني ظاهرة للعميل الآن (بطاقة أو تابي أو تمارا أو LFEEN Pay) */
+    public function hasOnline(OnlineStore $store): bool
+    {
+        return $this->methods($store) !== [] || app(LfeenPay::class)->forCustomers($store);
+    }
+
     /** حساب المنصة يشترط اعتماد المتجر منها (TAS-2774)، والحساب الخاص لا يشترطه */
     public function allowed(OnlineStore $store, string $method): bool
     {

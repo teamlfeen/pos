@@ -89,6 +89,10 @@ class OnlineOrderService
         if ($pay && ! ($pay === 'lfeen_pay' ? app(LfeenPay::class)->forCustomers($store) : in_array($pay, app(StorePayments::class)->methods($store), true))) {
             throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
         }
+        // الدفع عند الاستلام يوقفه التاجر من «الدفع» في المتجر (TAS-3007)
+        if (! $pay && ! app(StorePayments::class)->cod($store)) {
+            throw ValidationException::withMessages(['payment' => __('الدفع عند الاستلام غير متاح في هذا المتجر. اختر طريقة دفع أخرى.')]);
+        }
 
         // السطر = المنتج بخياراته وملاحظته (TAS-2786): المنتج نفسه بخيارات مختلفة سطران، والخيارات تُفرض بحدودها (Modifiers::resolve)
         $items = [];

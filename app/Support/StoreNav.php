@@ -55,7 +55,7 @@ class StoreNav
             ['online-stores.reviews', 'التقييمات', 'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8 6.7 19.6l1-6L3.3 9.4l6-.9z', $on, []],
             ['online-stores.stock-alerts', 'طلبات التنبيه', 'M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5m6 0a3 3 0 01-6 0', $on, []],
             [null, 'الدفع والشحن'],
-            ['online-stores.payments', 'الدفع الإلكتروني', 'M3 6h18v12H3zM3 10h18M7 15h3', $has, $p],
+            ['online-stores.payments', 'طرق الدفع', 'M3 6h18v12H3zM3 10h18M7 15h3', $has, $p],
             ['online-stores.wallet', 'المحفظة والتسوية', 'M4 7h16v12H4zM16 13h.01M4 7l12-4v4', $on, []],
             ['online-stores.shipping', 'الشحن والتوصيل', 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z', $has, $p],
             [null, 'العملاء والرسائل'],
@@ -100,7 +100,7 @@ class StoreNav
                 ['سعر الأونلاين', route('price-lists.index'), 'قائمة الأسعار التي يبيع بها المتجر'],
             ]],
             ['payments', 'الدفع', 'طرق الدفع، ومحفظة المدفوعات، وحساب التسوية.', 'M3 6h18v12H3zM3 10h18M7 15h3', [
-                ['الدفع الإلكتروني', route('online-stores.payments', $s), 'البطاقات وApple Pay وتابي وتمارا، واعتماد المنصة'],
+                ['طرق الدفع', route('online-stores.payments', $s), 'الدفع عند الاستلام، والبطاقات وApple Pay وتابي وتمارا، واعتماد المنصة'],
                 ['المحفظة وحساب التسوية', route('online-stores.wallet'), 'الرصيد والتسويات والآيبان'],
                 ['إتمام الطلب', $design('checkout'), 'خطوات الطلب وحقوله'],
             ]],

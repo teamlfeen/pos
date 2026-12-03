@@ -2,20 +2,22 @@
 
 namespace App\Models;
 
-use App\Services\BranchMenu;
 use App\Models\Concerns\HasPublicId;
+use App\Services\BranchMenu;
 use App\Services\OnlineOrderService;
 use App\Services\Reservations;
-use App\Services\StorePayments;
 use App\Services\StoreLook;
+use App\Services\StorePayments;
 use App\Services\StorePopups;
 use App\Support\Addons;
 use App\Support\SalesPolicy;
 use App\Support\StoreDomain;
 use App\Support\StoreIcons;
+use App\Support\StoreMarks;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -1154,7 +1156,7 @@ class OnlineStore extends Model
         $methods = rescue(fn () => $pay->methods($this), [], false);
         $brands = in_array('card', $methods, true) ? rescue(fn () => $pay->cardBrands($this), [], false) : [];
         $map = ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']];
-        $logos = ['cod', ...collect($brands)->flatMap(fn ($b) => $map[$b] ?? [])->all(), ...array_intersect(['tabby', 'tamara'], $methods)];
+        $logos = [...($pay->cod($this) ? ['cod'] : []), ...collect($brands)->flatMap(fn ($b) => $map[$b] ?? [])->all(), ...array_intersect(['tabby', 'tamara'], $methods)];
 
         return array_values(array_intersect(array_keys(self::PAY_LOGOS), $logos));
     }
@@ -1190,8 +1192,8 @@ class OnlineStore extends Model
                 'on' => (bool) ($f['brands']['on'] ?? false),
                 'title' => $str($f['brands']['title'] ?? null),
                 'title_en' => $str($f['brands']['title_en'] ?? null),
-                'layout' => isset(\App\Support\StoreMarks::LAYOUTS[$f['brands']['layout'] ?? '']) ? $f['brands']['layout'] : 'strip',
-                'place' => isset(\App\Support\StoreMarks::PLACES[$f['brands']['place'] ?? '']) ? $f['brands']['place'] : 'footer',
+                'layout' => isset(StoreMarks::LAYOUTS[$f['brands']['layout'] ?? '']) ? $f['brands']['layout'] : 'strip',
+                'place' => isset(StoreMarks::PLACES[$f['brands']['place'] ?? '']) ? $f['brands']['place'] : 'footer',
             ],
         ];
     }
@@ -1326,10 +1328,10 @@ class OnlineStore extends Model
     }
 
     /** موعد العودة إن كان في المستقبل */
-    public function returnAt(): ?\Illuminate\Support\Carbon
+    public function returnAt(): ?Carbon
     {
         $at = $this->maintenancePage()['return_at'];
-        $at = $at ? rescue(fn () => \Illuminate\Support\Carbon::parse($at), null, false) : null;
+        $at = $at ? rescue(fn () => Carbon::parse($at), null, false) : null;
 
         return $at?->isFuture() ? $at : null;
     }

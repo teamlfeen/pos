@@ -5,14 +5,16 @@ namespace App\Http\Controllers;
 use App\Http\Middleware\StoreGate;
 use App\Models\Category;
 use App\Models\DigitalDelivery;
+use App\Models\Influencer;
 use App\Models\McpChange;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
-use App\Models\Party;
 use App\Models\OrderDeliverable;
 use App\Models\OrderUpload;
+use App\Models\Party;
 use App\Models\Product;
+use App\Models\ProductReview;
 use App\Models\Promotion;
 use App\Models\StoreCart;
 use App\Models\StorePage;
@@ -22,7 +24,6 @@ use App\Services\CategoryTree;
 use App\Services\CustomerAccounts;
 use App\Services\DigitalGoods;
 use App\Services\Influencers;
-use App\Services\Referrals;
 use App\Services\LfeenPay;
 use App\Services\Modifiers;
 use App\Services\OnlineOrderService;
@@ -33,20 +34,21 @@ use App\Services\Pricing;
 use App\Services\ProductProof;
 use App\Services\ProductReviews;
 use App\Services\Promotions;
+use App\Services\Referrals;
 use App\Services\SaleService;
 use App\Services\StockAlerts;
 use App\Services\StoreAddresses;
 use App\Services\StoreBanners;
 use App\Services\StoreCarts;
-use App\Services\StoreStats;
 use App\Services\StoreCompare;
 use App\Services\StoreCustomers;
 use App\Services\StoreFavorites;
-use App\Services\StoreOpenAlerts;
 use App\Services\StoreLanding;
+use App\Services\StoreOpenAlerts;
 use App\Services\StorePageBlocks;
 use App\Services\StorePayments;
 use App\Services\StorePopups;
+use App\Services\StoreStats;
 use App\Services\Tax;
 use App\Shipping\Carriers;
 use App\Shipping\PlatformTorod;
@@ -60,6 +62,7 @@ use App\Support\RichText;
 use App\Support\SalesPolicy;
 use App\Support\SearchMatch;
 use App\Support\StoreDomain;
+use App\Support\StoreMarks;
 use App\Support\Vehicles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -602,6 +605,7 @@ class StorefrontController extends Controller
             'ownDelivery' => $store->ownDelivery(),
             'payMethods' => app(StorePayments::class)->methods($store),
             'lfeenPay' => app(LfeenPay::class)->forCustomers($store),
+            'cod' => app(StorePayments::class)->cod($store),
             'cardBrands' => app(StorePayments::class)->cardBrands($store),
             'gifting' => self::giftingFor($store),
             'referral' => self::referralFor($store, $customer),
@@ -786,7 +790,7 @@ class StorefrontController extends Controller
     /** صورة شارة التاجر أو شعار علامة تجارية في الذيل والرئيسية (TAS-2962) */
     public function mark(string $slug, string $file): BinaryFileResponse
     {
-        $path = \App\Support\StoreMarks::find($this->store($slug), $file);
+        $path = StoreMarks::find($this->store($slug), $file);
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
@@ -818,7 +822,7 @@ class StorefrontController extends Controller
         $store = $this->store($slug);
         $p = $store->pages()->where('code', $code)->where('is_active', true)->firstOrFail();
         $query = array_filter($request->query(), fn ($v, $k) => is_string($v) && str_starts_with((string) $k, 'utm_'), ARRAY_FILTER_USE_BOTH);
-        $ref = $p->influencer_id ? \App\Models\Influencer::whereKey($p->influencer_id)->where('is_active', true)->value('ref') : null;
+        $ref = $p->influencer_id ? Influencer::whereKey($p->influencer_id)->where('is_active', true)->value('ref') : null;
         $query = ($ref ? ['ref' => $ref] : []) + $query;
 
         return redirect($p->url($store).($query ? '?'.http_build_query($query) : ''));
@@ -875,9 +879,9 @@ class StorefrontController extends Controller
                 $b['tile'] = $b['product'] ? $tiles->first(fn ($t) => $t['pid'] === $b['product']) : null;
             }
             if ($b['type'] === 'testimonials' && $b['source'] === 'reviews') {
-                $b['items'] = \App\Models\ProductReview::where('online_store_id', $store->id)->where('status', 'published')->where('rating', '>=', 4)->whereNotNull('body')
+                $b['items'] = ProductReview::where('online_store_id', $store->id)->where('status', 'published')->where('rating', '>=', 4)->whereNotNull('body')
                     ->latest()->limit($b['limit'])->get()
-                    ->map(fn ($r) => ['text' => \Illuminate\Support\Str::limit($r->body, 400), 'name' => $r->maskedAuthor(), 'rating' => $r->rating])->all();
+                    ->map(fn ($r) => ['text' => Str::limit($r->body, 400), 'name' => $r->maskedAuthor(), 'rating' => $r->rating])->all();
             }
         }
         unset($b);
