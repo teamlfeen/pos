@@ -95,10 +95,10 @@
                 <h2 class="{{ $sec }}">{{ __('العميل') }}</h2>
                 <div>
                     <div class="text-base font-semibold">@if ($invoice->party)<button type="button" class="text-start hover:underline" data-peek="{{ route('parties.show', [$invoice->party, 'as' => 'customer']) }}">{{ $invoice->buyer_name ?? $invoice->party->name }}</button>@else{{ $invoice->buyer_name ?? __('عميل نقدي') }}@endif</div>
-                    @if ($invoice->party?->phone)<div class="text-sm text-slate-500 tabular-nums" dir="ltr" style="text-align:start">{{ $invoice->party->phone }}</div>@endif
+                    @if ($invoice->party?->phone)<div class="text-sm text-slate-500 tabular-nums"><bdi dir="ltr">{{ $invoice->party->phone }}</bdi></div>@endif
                 </div>
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                    @if ($invoice->buyer_vat_number)<div><dt class="text-xs text-slate-500">{{ __('الرقم الضريبي للعميل') }}</dt><dd class="tabular-nums" dir="ltr" style="text-align:start">{{ $invoice->buyer_vat_number }}</dd></div>@endif
+                    @if ($invoice->buyer_vat_number)<div><dt class="text-xs text-slate-500">{{ __('الرقم الضريبي للعميل') }}</dt><dd class="tabular-nums"><bdi dir="ltr">{{ $invoice->buyer_vat_number }}</bdi></dd></div>@endif
                     @if ($tour = $invoice->tourist())<div><dt class="text-xs text-slate-500">{{ __('سائح — جواز') }}</dt><dd class="tabular-nums"><span dir="ltr">{{ $tour['passport'] }}</span>@if (! empty($tour['nationality'])) · {{ \App\Services\TouristSales::countryName($tour['nationality']) }}@endif</dd></div>@endif
                     @if ($ship = $invoice->meta['delivery'] ?? null)
                         {{-- التوصيل (TAS-2911): العنوان المختار ومنفذه من نافذة الدفع --}}
