@@ -1,10 +1,10 @@
 # النطاق الخاص لكل متجر
 
 ## للمالك
-الإعدادات ← المنشأة والفروع ← تبويب «النطاق»: يكتب النطاق (pos.mystore.com)، ويضيف سجل DNS كما يظهر في التعليمات، ثم «تحقق الآن». النطاق يُفعَّل حين يشير إلى الخادم، والشهادة تصدر تلقائيًا عند أول زيارة.
+الإعدادات ← النطاقات (/settings/domains): يختار الغرض (أساسي، أو المتجر الإلكتروني، أو المنيو) ويكتب النطاق (pos.mystore.com)، ويضيف سجل DNS كما يظهر في التعليمات (CNAME إلى نطاق المنصة)، ثم «تحقق الآن». النطاق يُفعَّل حين يشير إلى الخادم، والشهادة تصدر تلقائيًا عند أول زيارة.
 
 ## كيف يعمل
-- `establishments.custom_domain` (فريد) و`domain_verified_at` و`domain_checked_at` و`domain_error`.
+- `establishment_domains` (TAS-2730): ‏purpose ‏main|store|menu (نطاق واحد لكل غرض، والنطاق فريد)، وحالة التحقق والخطأ، و`redirect` و`ssl_ok_at`/`ssl_error`. ‏`EstablishmentDomain::PURPOSES` و`Establishment::verifiedDomain(purpose)`.
 - `App\Support\StoreDomain::check()` يقبل سجل A بأحد عناوين `POS_DOMAIN_IP` (بفواصل)، أو CNAME إلى `POS_DOMAIN_CNAME` (مضيف بلا وكيل Cloudflare). ‏`POS_RESERVED_SUFFIX` (roydigi.com) ونطاقات المنصة (`APP_URL` و`POS_MAIN_HOSTS`) لا تُقبل نطاقًا لمتجر. والنطاق المفعّل يبقى مفعّلًا إن تعذّر تحقق لاحق، ويُعرض الخطأ.
 - Caddy (`deploy/Caddyfile`): كتلة `https://` بـ `tls { on_demand }`، و`on_demand_tls { ask http://web/api/caddy/ask }`. نقطة `api/caddy/ask?domain=` ترد 200 لنطاق مفعّل فقط، فلا تصدر شهادة لنطاق غريب.
 - `ResolveStoreDomain` (أول web): نطاق غير مفعّل أو صفحات المنصة (/admin والتسجيل والأسعار) ← 404، ويضبط `StoreDomain::current()`. ومستمع `eloquent.retrieved` في AppServiceProvider يرد 404 إن حُمِّل على نطاق متجر سجل `establishment_id` فيه لمنشأة أخرى (عدا User).
