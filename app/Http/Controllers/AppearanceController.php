@@ -49,7 +49,7 @@ class AppearanceController extends Controller
         }
         if ($surface === 'menu') {
             $token = Branch::query()->where('establishment_id', $est->id)->where('is_active', true)->whereNotNull('menu_token')
-                ->whereHas('activity', fn ($q) => $q->where('mode', 'restaurant')->where('is_active', true))->orderBy('id')->value('menu_token');
+                ->whereHas('activity', fn ($q) => $q->where('mode', 'restaurant')->where('is_active', true))->orderBy('id')->first()?->menuKey();
 
             return $token ? StoreDomain::route('branch.menu', $token, true, $est) : null;
         }

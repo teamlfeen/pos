@@ -274,6 +274,7 @@ class StoreDomainTest extends TestCase
         // نطاق المنيو: جذره يفتح قائمة أول فرع
         $this->get('http://shop.cname.test/')->assertRedirect('/m/'.$branch->menu_token);
         $this->get('http://shop.cname.test/m/'.$branch->menu_token)->assertOk();
+        $this->get('http://shop.cname.test/'.$branch->menu_token)->assertOk(); // الرابط المختصر (TAS-3044)
         $this->get('http://shop.cname.test/s/'.$store->slug)->assertNotFound();
 
         // الروابط: كل غرض بنطاقه، والفاتورة بنطاق المنصة لأنه لا نطاق أساسيًا
@@ -282,7 +283,7 @@ class StoreDomainTest extends TestCase
         $est->unsetRelation('domains');
         $this->owner->unsetRelation('establishment');
         $this->assertSame('https://pos.mystore.test/s/'.$store->slug, $store->fresh()->url());
-        $this->assertSame('https://shop.cname.test/m/'.$branch->menu_token, $branch->fresh()->menuUrl());
+        $this->assertSame('https://shop.cname.test/'.$branch->menu_token, $branch->fresh()->menuUrl());
         $this->assertStringStartsWith(url('/i/'), StoreDomain::route('invoices.public', $invoice->public_token));
         // ومن داخل نطاق المتجر نفسه: رابط الفاتورة يخرج إلى نطاق المنصة
         StoreDomain::setCurrent($est->fresh(), 'store');

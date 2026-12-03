@@ -69,7 +69,7 @@ class Access
     /** أدوات قسمها غير قسم صلاحيتها القديمة (قائمة = يكفي أحدها) */
     public const TOOL_SECTIONS = [
         'list_products' => ['catalog', 'orders'], 'get_product' => ['catalog', 'orders'],
-        'get_branch_menu' => ['menu'], 'update_branch_menu' => ['menu'], 'get_menu_design' => ['menu'], 'update_menu_design' => ['menu'], 'get_branch_brand' => ['store', 'branches'], 'update_branch_brand' => ['store'],
+        'get_branch_menu' => ['menu'], 'update_branch_menu' => ['menu'], 'get_menu_link' => ['menu'], 'update_menu_link' => ['menu'], 'get_menu_design' => ['menu'], 'update_menu_design' => ['menu'], 'get_branch_brand' => ['store', 'branches'], 'update_branch_brand' => ['store'],
         'list_gift_deliveries' => ['orders'], 'list_vehicle_leads' => ['orders'], 'update_vehicle_lead' => ['orders'],
         'get_vehicle_template' => ['catalog'], 'update_vehicle_template' => ['catalog'],
         'get_gifting_settings' => ['store'], 'update_gifting_settings' => ['store'],

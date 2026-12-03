@@ -24,7 +24,7 @@ class Branch extends Model
     protected static function booted(): void
     {
         static::creating(fn (self $b) => $b->menu_token ??= Str::random(32));
-        static::replicating(fn (self $m) => $m->menu_token = null); // النسخة تأخذ رمزًا جديدًا
+        static::replicating(fn (self $m) => [$m->menu_token, $m->menu_slug] = [null, null]); // النسخة تأخذ رمزًا جديدًا بلا امتداد
         // الإحداثيات من رابط الخريطة عند تغييره أو تغيّر العنوان (TAS-2777)، والرابط المختصر أو العنوان وحده في الطابور
         static::saving(function (self $b) {
             // الفرع السحابي (TAS-2866) بلا عنوان ولا موقع: فواتيره بعنوان المنشأة، ولا يظهر للعملاء موقعًا
@@ -52,7 +52,13 @@ class Branch extends Model
             $this->renewMenuToken();
         }
 
-        return StoreDomain::route('branch.menu', $this->menu_token);
+        return StoreDomain::route('branch.menu', $this->menuKey());
+    }
+
+    /** مفتاح رابط القائمة: الامتداد الذي اختاره التاجر (TAS-3044)، وإلا الرمز */
+    public function menuKey(): ?string
+    {
+        return $this->menu_slug ?: $this->menu_token;
     }
 
     public function renewMenuToken(): void

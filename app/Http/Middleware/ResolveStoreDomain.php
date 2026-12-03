@@ -77,7 +77,7 @@ class ResolveStoreDomain
         }
         // القائمة لفروع المطاعم، ولفروع التجزئة بإضافة المنيو الإلكتروني (BranchMenu::enabled)
         $token = Branch::with('establishment', 'activity')->where('establishment_id', $domain->establishment_id)->where('is_active', true)->whereNotNull('menu_token')
-            ->orderBy('id')->get()->first(fn ($b) => \App\Services\BranchMenu::enabled($b))?->menu_token;
+            ->orderBy('id')->get()->first(fn ($b) => \App\Services\BranchMenu::enabled($b))?->menuKey();
 
         return $token ? route('branch.menu', $token, false) : null;
     }

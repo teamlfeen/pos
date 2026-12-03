@@ -2,7 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Branch;
 use App\Models\OnlineStore;
+use App\Services\MenuSlug;
+use App\Support\StoreDomain;
 use App\Support\Brand;
 use Closure;
 use Illuminate\Http\Request;
@@ -42,7 +45,8 @@ class PlatformHosts
         }
         $purpose = Brand::purposeOf($host);
         if (! $purpose) {
-            return $next($request);
+            // نطاق المنيو الخاص (menu.cookieme.sa/{امتداد الفرع أو رمزه}) يفتح قائمة الفرع (TAS-3044)
+            return $next(($path = $this->expandOwnMenu($host, $request)) ? $this->withPath($request, $path) : $request);
         }
 
         if (in_array($purpose, ['store', 'menu'], true) && ($path = $this->expand($purpose, $request))) {
@@ -105,10 +109,23 @@ class PlatformHosts
             return null;
         }
         $ok = $purpose === 'menu'
-            ? preg_match('/^[A-Za-z0-9]{32}$/', $seg)
+            ? (preg_match('/^[A-Za-z0-9]{32}$/', $seg) || (preg_match('/^[a-z0-9-]{3,30}$/', $seg) && Branch::query()->where('menu_slug', $seg)->exists()))
             : preg_match('/^[a-z0-9-]{3,40}$/', $seg) && OnlineStore::query()->where('slug', $seg)->exists();
 
         return $ok ? ($purpose === 'menu' ? '/m/' : '/s/').ltrim($request->path(), '/') : null;
+    }
+
+    /** مسار قائمة الفرع لرابط مختصر على نطاق منيو خاص، لفرع من المنشأة نفسها فقط */
+    private function expandOwnMenu(string $host, Request $request): ?string
+    {
+        $seg = $request->segments()[0] ?? null;
+        if ($seg === null || ! preg_match('/^[A-Za-z0-9][A-Za-z0-9-]{2,31}$/', $seg) || in_array($seg, ['up', 'locale', 'terms', 'privacy', 'cookies'], true) || StoreDomain::isMainHost($host)) {
+            return null;
+        }
+        $domain = StoreDomain::domainFor($host);
+        $branch = $domain?->purpose === 'menu' ? MenuSlug::find($seg) : null;
+
+        return $branch && $branch->establishment_id === $domain->establishment_id ? '/m/'.ltrim($request->path(), '/') : null;
     }
 
     /** نسخة من الطلب بمسار آخر (الاستعلام والمحتوى والترويسات كما هي) */

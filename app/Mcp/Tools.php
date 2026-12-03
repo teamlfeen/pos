@@ -239,6 +239,11 @@ class Tools
                 ['branch' => ['type' => 'string', 'description' => 'معرّف الفرع (اختياري)']], []],
             'update_branch_brand' => ['store.design', false, 'يعدّل هوية فرع حين تكون الميزة ممنوحة للمنشأة: on (هوية خاصة أو اتباع المنشأة)، وname وname_en (حتى '.BranchBrand::NAME_MAX.' حرفًا)، وcolor (#rrggbb أو null = ألوان المنشأة)، وlogo=null أو logo_dark=null لإزالة الشعار. رفع الشعار من صفحة الفروع (تبويب «هوية الفرع»). المرسل فقط يتغير. dry_run=true يعيد النتيجة دون حفظ.',
                 ['branch' => ['type' => 'string'], 'on' => ['type' => 'boolean'], 'name' => ['type' => ['string', 'null']], 'name_en' => ['type' => ['string', 'null']], 'color' => ['type' => ['string', 'null']], 'logo' => ['type' => 'null'], 'logo_dark' => ['type' => 'null'], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], ['branch']],
+            // TAS-3044: امتداد رابط المنيو ونطاقه الخاص
+            'get_menu_link' => ['products.read', true, 'رابط المنيو الإلكتروني لكل فرع (أو للفرع branch فقط): menu_url الرابط الحالي، وslug الامتداد (null = الرابط بالرمز العشوائي)، وtoken_url رابط الرمز القديم (يُحوَّل إلى الامتداد)، وsuggested امتداد متاح مقترح، وdomain حالة النطاق الخاص للمنيو {domain, state, dns_ok, ssl_ok, redirect, steps, records سجلات DNS المطلوبة} أو null إن لم يُربط، وrules شروط الامتداد. ربط النطاق نفسه من صفحة النطاقات (settings_url).',
+                ['branch' => ['type' => 'string', 'description' => 'معرّف الفرع (اختياري)']], []],
+            'update_menu_link' => ['products.order', false, 'يغيّر امتداد رابط منيو فرع فيصير menu.lfeen.com/{slug} (أو على النطاق الخاص للمنيو إن رُبط). slug من '.\App\Services\MenuSlug::MIN.' إلى '.\App\Services\MenuSlug::MAX.' حرفًا: أحرف إنجليزية صغيرة وأرقام وشرطة بينها، فريد، وليس اسمًا محجوزًا؛ وslug=null يعيد الرابط بالرمز. الرابط القديم ورموز QR المطبوعة تُحوَّل 301 إلى الجديد. dry_run=true يتحقق ويعيد الرابط الناتج دون حفظ.',
+                ['branch' => ['type' => 'string', 'description' => 'معرّف الفرع (من get_menu_link)'], 'slug' => ['type' => ['string', 'null']], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], ['branch', 'slug']],
             'get_store_marks' => ['store.read', true, 'شارات ذيل المتجر التي يضيفها التاجر والعلامات التجارية التي يبيعها (TAS-2962): badges [{id, title, title_en, subtitle, subtitle_en, link, visible, image_url}] بالترتيب، وbrands [{id, name, name_en, logo_url, in_store, has_products}] (العلامة تظهر في المتجر حين in_store وفي أصنافه الظاهرة)، وsection إعداد قسم العلامات {on, title, title_en, layout ('.implode('|', array_keys(StoreMarks::LAYOUTS)).'), place ('.implode('|', array_keys(StoreMarks::PLACES)).')}. شارات التوثيق المعتمدة من المنصة منفصلة ولا تُعدَّل.',
                 ['store' => $store], []],
             'update_store_marks' => ['store.design', false, 'يعدّل شارات الذيل أو العلامات التجارية بإجراء واحد: action = add_badge (title إجباري حتى 60، وtitle_en وsubtitle وsubtitle_en حتى 80، وlink يبدأ بـ https://، وvisible)، أو update_badge (badge + الحقول المرسلة فقط)، أو delete_badge، أو move_badge (badge + direction up|down)، أو update_brand (brand + name_en وin_store)، أو move_brand (brand + direction)، أو section (on وtitle وtitle_en وlayout وplace). صورة الشارة أو شعار العلامة مع add_badge/update_badge/update_brand: upload (من create_upload_link) أو url أو content_base64، وremove_image=true يزيلها. حتى '.StoreBadge::MAX.' شارة. dry_run=true يعيد النتيجة دون حفظ، والتعديل يُتراجع عنه.',
@@ -1943,6 +1948,55 @@ class Tools
                 'logo_url' => $v['logo'] ? BranchBrand::logoUrl($b) : null, 'logo_dark_url' => $v['logo_dark'] ? BranchBrand::logoUrl($b, true) : null],
             'shown_as' => ['ar' => BranchBrand::name($b, null, 'ar'), 'en' => BranchBrand::name($b, null, 'en')],
             'menu_url' => $b->menuUrl(),
+        ];
+    }
+
+    // ───────────── رابط المنيو ونطاقه (TAS-3044) ─────────────
+
+    private function getMenuLink(array $a): array
+    {
+        $est = $this->grant->establishment;
+        $branch = $this->menuBranch($a['branch'] ?? null);
+        $branches = $branch ? collect([$branch]) : Branch::where(['establishment_id' => $est->id, 'is_active' => true])->orderBy('name')->get()
+            ->filter(fn ($b) => BranchMenu::enabled($b->setRelation('establishment', $est)))->values();
+        $d = $est->domains()->where('purpose', 'menu')->first();
+
+        return [
+            'branches' => $branches->map(fn (Branch $b) => $this->menuLinkOut($b->setRelation('establishment', $est)))->values()->all(),
+            'domain' => $d ? ['domain' => $d->domain, 'state' => $d->state()[0], 'dns_ok' => (bool) $d->verified_at, 'ssl_ok' => (bool) $d->ssl_ok_at, 'redirect' => (bool) $d->redirect,
+                'error' => $d->error ?: $d->ssl_error, 'checked_at' => $d->checked_at?->toIso8601String(),
+                'steps' => array_map(fn ($s) => ['step' => $s['label'], 'done' => $s['done']], $d->steps()),
+                'records' => array_values(array_filter([\App\Support\StoreDomain::targetCname() ? ['type' => 'CNAME', 'name' => $d->domain, 'value' => \App\Support\StoreDomain::targetCname()] : null]))] : null,
+            'rules' => __('من :min إلى :max حرفًا: أحرف إنجليزية صغيرة وأرقام وشرطة بينها، فريد، وليس اسمًا محجوزًا.', ['min' => \App\Services\MenuSlug::MIN, 'max' => \App\Services\MenuSlug::MAX]),
+            'settings_url' => route('menu-settings.index', $branch ? ['branch' => $branch->id] : []), 'domain_settings_url' => route('domains.index').'#domain-menu',
+        ];
+    }
+
+    private function updateMenuLink(array $a): array
+    {
+        $est = $this->grant->establishment;
+        $branch = $this->menuBranch((string) ($a['branch'] ?? '')) ?? throw new RuntimeException(__('حدد الفرع.'));
+        $slug = ($a['slug'] ?? null) === null ? '' : \App\Services\MenuSlug::normalize((string) $a['slug']);
+        if ($slug !== '' && ($error = \App\Services\MenuSlug::invalidReason($slug, $branch))) {
+            throw new RuntimeException($error);
+        }
+        $before = Changes::base($this->grant, 'branch', $branch->id, fn () => ['menu_slug' => $branch->menu_slug]);
+        $after = ['menu_slug' => $slug ?: null];
+        $preview = (clone $branch)->forceFill($after)->setRelation('establishment', $est);
+        if (! empty($a['dry_run'])) {
+            return ['dry_run' => true] + $this->menuLinkOut($preview);
+        }
+        $change = Changes::record($this->grant, 'update_menu_link', $a['summary'] ?? __('تغيير رابط المنيو'), 'branch', $branch->id, $before, $after);
+
+        return $this->changeResult($change) + $this->menuLinkOut($change->status === 'applied' ? $branch->fresh()->setRelation('establishment', $est) : $preview);
+    }
+
+    private function menuLinkOut(Branch $b): array
+    {
+        return [
+            'id' => $b->public_id, 'branch' => $b->name, 'slug' => $b->menu_slug, 'menu_url' => $b->menuUrl(),
+            'token_url' => $b->menu_slug ? \App\Support\StoreDomain::route('branch.menu', $b->menu_token) : null,
+            'suggested' => $b->menu_slug ? null : \App\Services\MenuSlug::suggest($b),
         ];
     }
 

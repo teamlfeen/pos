@@ -221,20 +221,58 @@
             </form>
 
             <aside class="space-y-4">
-                {{-- رابط القائمة ورمزها --}}
-                <section class="card space-y-3">
+                {{-- رابط القائمة: امتداد يختاره التاجر (TAS-3044)، ونسخه ورمزه، والنطاق الخاص --}}
+                @php
+                    $url = $branch->menuUrl();
+                    $base = \Illuminate\Support\Str::beforeLast($url, '/'.$branch->menuKey()).'/';
+                    $suggest = $branch->menu_slug ? null : \App\Services\MenuSlug::suggest($branch);
+                    [$dText, $dTone] = $menuDomain?->state() ?? [__('غير مربوط'), null];
+                @endphp
+                <section class="card space-y-3" data-menu-link>
                     <h2 class="font-bold">{{ __('رابط منيو «:b»', ['b' => $branch->name]) }}</h2>
                     <div class="flex items-center gap-2">
                         <label class="sr-only" for="mUrl">{{ __('رابط المنيو') }}</label>
-                        <input id="mUrl" class="input min-w-0 flex-1 !py-1.5 text-sm" dir="ltr" readonly value="{{ $branch->menuUrl() }}" onfocus="this.select()">
+                        <input id="mUrl" class="input min-w-0 flex-1 !py-1.5 text-sm" dir="ltr" readonly value="{{ $url }}" onfocus="this.select()">
                         <button type="button" class="btn btn-ghost shrink-0 !py-1.5" onclick="navigator.clipboard.writeText(document.getElementById('mUrl').value).then(() => toast(@js(__('نُسخ الرابط')), 'success'))">{{ __('نسخ') }}</button>
                     </div>
-                    <p class="text-xs text-slate-500">{{ __('ضعه في حسابات التواصل وخرائط Google، واطبع رمزه على الواجهة والكاونتر.') }}</p>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <a href="{{ $branch->menuUrl() }}" target="_blank" rel="noopener" class="btn btn-ghost">{{ __('فتح المنيو') }}</a>
-                        <a href="{{ route('restaurant.tables.qr', ['branch' => $branch->id, 'menu' => 1]) }}" target="_blank" class="btn btn-ghost">{{ __('طباعة رمز QR') }}</a>
+                    <div class="flex items-center gap-3">
+                        <img src="{{ \App\Support\Barcode::qrDataUri($url, 160, true) }}" alt="{{ __('رمز QR للمنيو') }}" class="size-20 shrink-0 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700" data-menu-qr>
+                        <div class="flex min-w-0 flex-col items-start gap-2">
+                            <a href="{{ $url }}" target="_blank" rel="noopener" class="btn btn-ghost !py-1.5">{{ __('فتح المنيو') }}</a>
+                            <a href="{{ route('restaurant.tables.qr', ['branch' => $branch->id, 'menu' => 1]) }}" target="_blank" class="btn btn-ghost !py-1.5">{{ __('طباعة رمز QR') }}</a>
+                        </div>
                     </div>
-                    <form method="POST" action="{{ route('restaurant.tables.menu-qr.renew', ['branch' => $branch->id]) }}" onsubmit="return confirm(@js(__('تجديد رابط القائمة؟ يتوقف الرابط المنشور والرمز المطبوع الحاليان.')))">@csrf<button class="text-xs text-slate-500 underline-offset-4 hover:underline">{{ __('تجديد الرابط') }}</button></form>
+
+                    <form method="POST" action="{{ route('menu-settings.link', $branch) }}" class="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800" data-menu-slug-form>
+                        @csrf @method('PUT')
+                        <label class="label" for="mSlug">{{ __('امتداد الرابط') }}</label>
+                        <div @class(['flex min-w-0 items-stretch overflow-hidden rounded-lg border focus-within:border-slate-900 dark:focus-within:border-white', 'border-red-500' => $errors->has('menu_slug'), 'border-slate-300 dark:border-slate-700' => ! $errors->has('menu_slug')]) dir="ltr">
+                            <span class="flex shrink items-center truncate bg-slate-50 px-2 text-xs text-slate-500 dark:bg-slate-800/60" title="{{ $base }}">{{ preg_replace('~^https?://~', '', $base) }}</span>
+                            <input id="mSlug" name="menu_slug" class="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm outline-none" maxlength="{{ \App\Services\MenuSlug::MAX }}" autocomplete="off" spellcheck="false"
+                                value="{{ old('menu_slug', $branch->menu_slug) }}" placeholder="{{ $suggest ?? 'cookieme' }}" pattern="[a-zA-Z0-9][a-zA-Z0-9 _-]*" data-base="{{ $base }}" data-saved="{{ $branch->menu_slug }}">
+                        </div>
+                        @error('menu_slug')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+                        <p class="text-xs text-slate-500">{{ __('أحرف إنجليزية صغيرة وأرقام وشرطة، من :min إلى :max حرفًا. الرابط القديم ورمز QR المطبوع يحوّلان إلى الجديد تلقائيًا.', ['min' => \App\Services\MenuSlug::MIN, 'max' => \App\Services\MenuSlug::MAX]) }}</p>
+                        <p class="hidden truncate text-xs font-medium" data-slug-preview></p>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button class="btn btn-primary !py-1.5">{{ __('حفظ الامتداد') }}</button>
+                            @if ($suggest)<button type="button" class="btn btn-ghost !py-1.5" onclick="const i = document.getElementById('mSlug'); i.value = @js($suggest); i.dispatchEvent(new Event('input'))" data-slug-suggest>{{ __('اقتراح: :s', ['s' => $suggest]) }}</button>@endif
+                            @if ($branch->menu_slug)<button class="btn btn-ghost !py-1.5 text-slate-500" name="menu_slug" value="" onclick="return confirm(@js(__('إزالة الامتداد؟ يعود الرابط بالرمز، ويتوقف رابط الامتداد.')))">{{ __('إزالة الامتداد') }}</button>@endif
+                        </div>
+                    </form>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800" data-menu-domain>
+                        <div class="min-w-0">
+                            <div class="text-sm font-semibold">{{ __('نطاق خاص للمنيو') }}</div>
+                            <div class="truncate text-xs text-slate-500" dir="ltr" style="text-align:start">{{ $menuDomain?->domain ?? 'menu.yourbrand.sa' }}</div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span @class(['badge', 'badge-'.$dTone => $dTone])>{{ $dText }}</span>
+                            <a href="{{ route('domains.index') }}#domain-menu" class="btn btn-ghost !py-1.5">{{ $menuDomain ? __('إدارة النطاق') : __('ربط نطاق') }}</a>
+                        </div>
+                    </div>
+
+                    <form method="POST" action="{{ route('restaurant.tables.menu-qr.renew', ['branch' => $branch->id]) }}" onsubmit="return confirm(@js($branch->menu_slug ? __('تجديد رمز القائمة؟ يتوقف رابط الرمز القديم ورمز QR المطبوع به، ويبقى رابط الامتداد يعمل.') : __('تجديد رابط القائمة؟ يتوقف الرابط المنشور والرمز المطبوع الحاليان.')))">@csrf<button class="text-xs text-slate-500 underline-offset-4 hover:underline">{{ $branch->menu_slug ? __('تجديد الرمز') : __('تجديد الرابط') }}</button></form>
                 </section>
                 {{-- طلبات اليوم من المنيو --}}
                 <section class="card">
@@ -256,6 +294,20 @@
                 </section>
             </aside>
         </div>
+        <script>
+            // معاينة رابط الامتداد أثناء الكتابة بالصيغة التي يحفظها الخادم
+            (() => {
+                const i = document.getElementById('mSlug'), out = document.querySelector('[data-slug-preview]');
+                if (!i || !out) return;
+                const show = () => {
+                    const v = i.value.trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+                    out.textContent = v ? @js(__('الرابط الجديد:')) + ' ' + i.dataset.base + v : '';
+                    out.classList.toggle('hidden', !v || v === i.dataset.saved);
+                };
+                i.addEventListener('input', show);
+                show();
+            })();
+        </script>
         <script>
             // نقطة الاستلام: حقولها تظهر وهي مفعّلة
             (t => { const f = document.querySelector('#menuForm [data-point-fields]'); const sync = () => f.classList.toggle('hidden', !t.checked); t.addEventListener('change', sync); sync(); })(document.querySelector('#menuForm [data-point-toggle]'));

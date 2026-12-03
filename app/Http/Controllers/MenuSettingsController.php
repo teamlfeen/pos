@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\TableRequest;
 use App\Services\BranchMenu;
 use App\Services\MenuOrdering;
+use App\Services\MenuSlug;
 use App\Support\Addons;
 use App\Support\CustomTheme;
 use App\Support\MenuArt;
@@ -34,6 +35,7 @@ class MenuSettingsController extends Controller
         return view('settings.menu', [
             'addon' => Addons::on($est, 'restaurant') || Addons::on($est, 'digital_menu'), 'branches' => $food, 'branch' => $branch,
             'settings' => $branch ? MenuOrdering::settings($branch) : null,
+            'menuDomain' => $est->domains()->where('purpose', 'menu')->first(),
             'tables' => $branch ? $branch->diningTables()->where('is_active', true)->count() : 0,
             'today' => $branch ? TableRequest::query()->where('branch_id', $branch->id)->whereNotNull('service')->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone')))
                 ->selectRaw('service, COUNT(*) as n')->groupBy('service')->pluck('n', 'service')->map(fn ($n) => (int) $n)->all() : [],
@@ -53,6 +55,22 @@ class MenuSettingsController extends Controller
         return redirect()->route('menu-settings.index', ['branch' => $branch->id])->with('status', $on
             ? __('حُفظت طرق الطلب في منيو «:b»: :m.', ['b' => $branch->name, 'm' => implode(__('، '), array_map(fn ($m) => __(MenuOrdering::METHODS[$m]), $on))])
             : __('حُفظت إعدادات منيو «:b». المنيو للعرض فقط حتى تفعّل طريقة طلب.', ['b' => $branch->name]));
+    }
+
+    /** امتداد رابط المنيو (TAS-3044): menu.lfeen.com/{slug}، والفارغ يعيد الرابط بالرمز. الرابط القديم يُحوَّل إلى الجديد */
+    public function link(Request $request, Branch $branch): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($branch->establishment_id === $user->establishment_id && $user->branchIds()->contains($branch->id), 404);
+        $slug = MenuSlug::normalize($request->input('menu_slug'));
+        if ($slug !== '' && ($error = MenuSlug::invalidReason($slug, $branch))) {
+            return back()->withErrors(['menu_slug' => $error])->withInput(['menu_slug' => $slug]);
+        }
+        $branch->forceFill(['menu_slug' => $slug ?: null])->save();
+
+        return redirect()->route('menu-settings.index', ['branch' => $branch->id])->with('status', $slug
+            ? __('أصبح رابط منيو «:b»: :url. الرابط القديم ورمز QR المطبوع يحوّلان إليه.', ['b' => $branch->name, 'url' => $branch->menuUrl()])
+            : __('أُزيل امتداد منيو «:b»، وعاد رابطه بالرمز.', ['b' => $branch->name]));
     }
 
     /**

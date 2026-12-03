@@ -9,6 +9,7 @@ use App\Models\OnlineStore;
 use App\Models\TableRequest;
 use App\Services\BranchMenu;
 use App\Services\MenuOrdering;
+use App\Services\MenuSlug;
 use App\Services\RestaurantOrders;
 use App\Services\TableRequests;
 use App\Support\MenuDesign;
@@ -40,9 +41,15 @@ class TableMenuController extends Controller
     public function branch(Request $request, string $token): View|RedirectResponse
     {
         self::locale($request);
-        $branch = Branch::with('establishment', 'activity')->where(['menu_token' => $token, 'is_active' => true])->firstOrFail();
+        $branch = MenuSlug::find($token) ?? abort(404);
         abort_unless(BranchMenu::enabled($branch), 404);
-        if ($back = $this->switchLang($request, \App\Support\StoreDomain::route('branch.menu', $token))) {
+        // الرابط القديم بالرمز (رموز QR المطبوعة) يُحوَّل دائمًا إلى امتداد الفرع إن اختاره التاجر (TAS-3044)
+        if ($branch->menu_slug && $token !== $branch->menu_slug) {
+            $qs = $request->getQueryString();
+
+            return redirect()->away($branch->menuUrl().($qs ? '?'.$qs : ''), 301);
+        }
+        if ($back = $this->switchLang($request, \App\Support\StoreDomain::route('branch.menu', $branch->menuKey()))) {
             return $back;
         }
 
@@ -94,7 +101,7 @@ class TableMenuController extends Controller
     private function menuBranch(string $token): Branch
     {
         self::locale(request());
-        $branch = Branch::with('establishment', 'activity')->where(['menu_token' => $token, 'is_active' => true])->firstOrFail();
+        $branch = MenuSlug::find($token) ?? abort(404);
         abort_unless(BranchMenu::enabled($branch), 404);
 
         return $branch;
@@ -103,7 +110,7 @@ class TableMenuController extends Controller
     /** شعار المنشأة مربعًا (PNG) برابط عام: لرأس القائمة ولمعاينة الرابط عند مشاركته (og:image) */
     public function logo(string $token): Response
     {
-        $branch = Branch::with('establishment')->where(['menu_token' => $token, 'is_active' => true])->firstOrFail();
+        $branch = MenuSlug::find($token) ?? abort(404);
 
         // شعار هوية الفرع إن كانت له (TAS-2971)، وإلا شعار المنشأة
         return response(Images::square($branch->establishment, 600, \App\Support\BranchBrand::logoPath($branch)), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);

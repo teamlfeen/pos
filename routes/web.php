@@ -397,9 +397,9 @@ Route::prefix('t/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(Ta
 });
 
 // قائمة الفرع العامة (بلا طاولة، للعرض): للسفري ووسائل التواصل
-Route::get('/m/{token}', [TableMenuController::class, 'branch'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu');
-Route::post('/m/{token}/order', [TableMenuController::class, 'branchOrder'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:6,1,menu-order')->name('branch.menu.order');
-Route::get('/m/{token}/status', [TableMenuController::class, 'branchStatus'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.status');
+Route::get('/m/{token}', [TableMenuController::class, 'branch'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:60,1')->name('branch.menu');
+Route::post('/m/{token}/order', [TableMenuController::class, 'branchOrder'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:6,1,menu-order')->name('branch.menu.order');
+Route::get('/m/{token}/status', [TableMenuController::class, 'branchStatus'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:60,1')->name('branch.menu.status');
 // منيو التأجير الإلكتروني لكل فرع (TAS-3005)
 Route::prefix('rent/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(RentalMenuController::class)->group(function () {
     Route::get('/', 'show')->middleware('throttle:60,1')->name('rental.menu');
@@ -407,7 +407,7 @@ Route::prefix('rent/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller
     Route::post('/', 'order')->middleware('throttle:6,1,rental-order')->name('rental.menu.order');
     Route::get('/status', 'status')->middleware('throttle:60,1')->name('rental.menu.status');
 });
-Route::get('/m/{token}/logo.png', [TableMenuController::class, 'logo'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.logo');
+Route::get('/m/{token}/logo.png', [TableMenuController::class, 'logo'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:60,1')->name('branch.menu.logo');
 Route::get('/media/menu/{file}', [TableMenuController::class, 'media'])->where('file', '[0-9]+-[a-z0-9]{16}\.(webp|mp4|webm)')->name('menu.media');
 
 // حساب العميل الموحّد على المنصة (TAS-2926): «حسابي» (بياناته، وعناوينه، وطلباته في كل المتاجر، والمتاجر التي شاركها بياناته)،
@@ -1270,6 +1270,8 @@ Route::middleware('auth')->group(function () {
             Route::put('/design', 'saveDesign')->name('design.save');
             Route::post('/design/preview', 'previewDesign')->name('design.preview');
             Route::put('/{branch}', 'update')->wherePublicId('branch')->name('update');
+            // امتداد رابط المنيو (TAS-3044)
+            Route::put('/{branch}/link', 'link')->wherePublicId('branch')->name('link');
         });
         // أقسام المطبخ: تذكرة وشاشة لكل قسم حسب تصنيف القائمة
         Route::middleware('can:settings')->controller(KitchenStationController::class)->prefix('kitchen-stations')->name('restaurant.stations.')->group(function () {

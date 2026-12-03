@@ -199,7 +199,7 @@ class StoreDomain
         $seg = $request->segments();
         $estId = match ($seg[0] ?? null) {
             's' => isset($seg[1]) ? OnlineStore::query()->where('slug', $seg[1])->value('establishment_id') : null,
-            'm' => isset($seg[1]) ? Branch::query()->where('menu_token', $seg[1])->value('establishment_id') : null,
+            'm' => isset($seg[1]) ? \App\Services\MenuSlug::find($seg[1])?->establishment_id : null,
             default => null,
         };
         if (! $estId) {
@@ -262,13 +262,26 @@ class StoreDomain
         }
         $root = self::targetRoot($name, $est);
         if (! $root) {
-            return route($name, $parameters);
+            // على نطاق المنيو الخاص نفسه يبقى الرابط مختصرًا
+            return self::$purpose === 'menu' && self::purposeOf($name) === 'menu'
+                ? rtrim(url('/'), '/').Brand::shortPath('menu', route($name, $parameters, false)) : route($name, $parameters);
         }
-        // على نطاق المنصة للمتجر أو المنيو يُختصر الرابط: store.lfeen.com/{slug} وmenu.lfeen.com/{token}
+        // على نطاق المنصة للمتجر أو المنيو يُختصر الرابط: store.lfeen.com/{slug} وmenu.lfeen.com/{token}،
+        // وعلى نطاق المنيو الخاص أيضًا: menu.cookieme.sa/{امتداد الفرع} (TAS-3044)
         $purpose = self::purposeOf($name);
         $path = route($name, $parameters, false);
+        $short = $purpose !== 'main' && ($root === Brand::root($purpose) || ($purpose === 'menu' && $root === self::ownRoot($est, 'menu')));
 
-        return $root.($purpose !== 'main' && $root === Brand::root($purpose) ? Brand::shortPath($purpose, $path) : $path);
+        return $root.($short ? Brand::shortPath($purpose, $path) : $path);
+    }
+
+    /** جذر النطاق الخاص بالغرض نفسه (لا الأساسي ولا نطاق المنصة) */
+    private static function ownRoot(?Establishment $est, string $purpose): ?string
+    {
+        $est ??= self::$context ?? self::$current ?? auth()->user()?->establishment;
+        $d = $est?->verifiedDomain($purpose);
+
+        return $d ? 'https://'.$d->domain : null;
     }
 
     /** رابط موقّع (رمز QR للانضمام والحجز): التوقيع يشمل النطاق، فيُبنى بجذر نطاقه */
