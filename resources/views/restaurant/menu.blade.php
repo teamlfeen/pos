@@ -343,7 +343,7 @@
         @endforelse
             @endif
         @endforeach
-        <p class="text-center text-xs text-slate-500">{{ __('الأسعار بالريال السعودي شاملة ضريبة القيمة المضافة.') }}</p>
+        <p class="text-center text-xs text-slate-500" data-price-note>{{ $est->vat_number ? __('الأسعار بالريال السعودي شاملة ضريبة القيمة المضافة.') : __('الأسعار بالريال السعودي.') }}</p>
         @if (! empty($contact['address']))<p class="mt-1 text-center text-xs text-slate-500">{{ $branch->name }} — {{ $contact['address'] }}</p>@endif
         </div>
     </main>

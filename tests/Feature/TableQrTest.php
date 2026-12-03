@@ -89,6 +89,13 @@ class TableQrTest extends TestCase
         $this->assertSame(10, DiningTable::where('branch_id', $this->register->branch_id)->distinct()->count('qr_token'));
         $this->get('/t/'.$t->qr_token)->assertOk()->assertSee('طاولة 1')->assertSee('برجر لحم')->assertSee('الحجم')->assertSee('استدعاء النادل')->assertSee('إرسال الطلب');
         $this->get('/t/'.str_repeat('x', 32))->assertNotFound();
+        // سطر الأسعار يتبع التسجيل الضريبي (#23): بلا رقم ضريبي لا يُذكر أن الأسعار شاملة الضريبة
+        $est = $t->branch->establishment;
+        $vat = $est->vat_number;
+        $est->update(['vat_number' => null]);
+        $this->get('/t/'.$t->qr_token)->assertOk()->assertSee('الأسعار بالريال السعودي.')->assertDontSee('شاملة ضريبة القيمة المضافة');
+        $est->update(['vat_number' => $vat ?: '300000000000003']);
+        $this->get('/t/'.$t->qr_token)->assertSee('الأسعار بالريال السعودي شاملة ضريبة القيمة المضافة.');
         $t->update(['is_active' => false]);
         $this->get('/t/'.$t->qr_token)->assertNotFound();
     }
