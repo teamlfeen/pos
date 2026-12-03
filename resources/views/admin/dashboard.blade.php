@@ -8,6 +8,7 @@
             [$d['subscription_requests'], __('طلبات اشتراك وتغيير باقة'), route('admin.stores.index')],
             [$d['cancellations'], __('طلبات إلغاء'), route('admin.stores.index')],
             [$d['legal'], __('طلبات توثيق'), route('admin.stores.index', ['legal' => 'pending'])],
+            [$d['sector_requests'], __('طلبات فتح فئة نشاط'), route('admin.stores.index', ['legal' => 'sectors'])],
             [$d['payments_review'], __('متاجر تنتظر اعتماد الدفع'), route('admin.store-payments.index', ['status' => 'pending'])],
             [$d['payout_accounts'], __('حسابات تسوية تنتظر المراجعة'), route('admin.store-payments.index', ['tab' => 'accounts'])],
             [$d['payouts_due'], __('تسويات مستحقة التحويل'), route('admin.store-payments.index', ['tab' => 'payouts'])],

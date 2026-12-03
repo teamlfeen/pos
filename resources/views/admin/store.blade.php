@@ -166,6 +166,83 @@
         </form>
     </section>
 
+    {{-- فئات النشاط المسموحة (TAS-2972): القفل على فئات حسب السجل التجاري أو الفتح، وطلبات التاجر، والسجل --}}
+    @php
+        $aaLocked = \App\Platform\ActivityAccess::locked($store);
+        $aaSectors = \App\Platform\ActivityAccess::sectors($store);
+        $aaSuggest = \App\Platform\ActivityAccess::suggest($store);
+        $aaChecked = $aaLocked ? $aaSectors : array_keys($aaSuggest);
+        $aaPending = $store->sectorRequests()->where('status', 'pending')->with('user:id,name')->latest('id')->get();
+        $aaDone = $store->sectorRequests()->where('status', '!=', 'pending')->latest('decided_at')->limit(5)->get();
+        $aaActs = $store->activities()->where('is_active', true)->orderByDesc('is_primary')->get();
+    @endphp
+    <section class="card mt-4" id="activity-access" data-activity-access="{{ $aaLocked ? 'locked' : 'open' }}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold">{{ __('فئات النشاط المسموحة') }}</h2>
+            <span @class(['badge', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $aaLocked, 'border border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300' => ! $aaLocked])>{{ $aaLocked ? __('مقفلة على :n فئة', ['n' => count($aaSectors)]) : __('مفتوحة لكل الفئات') }}</span>
+        </div>
+        <p class="mt-1 text-xs text-slate-500">{{ __('المقفلة لا يضيف التاجر فيها نشاطًا ولا يغيّر نوعه إلا إلى الفئات المسموحة، وأنشطته الحالية تبقى كما هي. قارن الفئات بنشاط السجل التجاري قبل الحفظ.') }}</p>
+
+        <dl class="mt-3 grid gap-3 rounded-xl border border-slate-200 p-4 text-sm sm:grid-cols-2 dark:border-slate-800">
+            <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('نشاط السجل التجاري (من طلب التوثيق)') }}</dt><dd class="break-words" data-aa-legal>{{ $store->legal_activity ?: __('لم يكتبه التاجر') }}</dd></div>
+            <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('أنشطة المنشأة الحالية') }}</dt>
+                <dd class="mt-0.5 flex flex-wrap gap-1">@forelse ($aaActs as $a)<span @class(['badge', 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300', '!bg-slate-900 !text-white dark:!bg-white dark:!text-slate-900' => $a->is_primary])>{{ $a->kindName() }} · {{ __(\App\Support\ActivityCatalog::SECTORS[\App\Support\ActivityCatalog::sectorOf($a->kind)]['label'] ?? '') }}</span>@empty — @endforelse</dd></div>
+        </dl>
+
+        @if ($aaPending->isNotEmpty())
+            <div class="mt-4 space-y-2" data-aa-requests>
+                <h3 class="text-sm font-bold">{{ __('طلبات فتح فئة بانتظار القرار') }}</h3>
+                @foreach ($aaPending as $r)
+                    <div class="rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700" data-aa-request="{{ $r->id }}">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-semibold">{{ $r->sectorLabel() }}</span>
+                            <span class="text-xs text-slate-500">{{ $r->user?->name ?? '—' }} · <bdi dir="ltr">{{ $r->created_at->timezone($tz)->format('Y-m-d H:i') }}</bdi></span>
+                        </div>
+                        @if ($r->reason)<p class="mt-1 break-words text-slate-600 dark:text-slate-300">{{ $r->reason }}</p>@endif
+                        <form method="POST" action="{{ route('admin.sector-requests.decide', $r) }}" class="mt-2 flex flex-wrap items-center gap-2">@csrf
+                            <input name="note" class="input h-9 min-w-0 flex-1 text-sm" maxlength="300" placeholder="{{ __('سبب الرفض (يصل إلى التاجر)') }}" aria-label="{{ __('سبب الرفض') }}">
+                            <button name="action" value="approve" class="btn btn-primary">{{ __('قبول وفتح الفئة') }}</button>
+                            <button name="action" value="reject" class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('رفض') }}</button>
+                        </form>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+
+        <form method="POST" action="{{ route('admin.stores.activity-access', $store) }}" class="mt-4 space-y-3" data-aa-form>
+            @csrf @method('PUT')
+            <div class="grid gap-2 sm:grid-cols-2">
+                <label class="fd-check"><input type="radio" name="locked" value="0" required @checked(! $aaLocked)><span><span class="block font-medium">{{ __('مفتوحة') }}</span><span class="text-xs text-slate-500">{{ __('يختار التاجر أي فئة نشاط.') }}</span></span></label>
+                <label class="fd-check"><input type="radio" name="locked" value="1" required @checked($aaLocked)><span><span class="block font-medium">{{ __('مقفلة على الفئات المختارة') }}</span><span class="text-xs text-slate-500">{{ __('حسب السجل التجاري، وغيرها بطلب يُراجع هنا.') }}</span></span></label>
+            </div>
+            <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3" data-aa-sectors>
+                @foreach (\App\Support\ActivityCatalog::SECTORS as $key => $sector)
+                    <label class="fd-check items-start"><input type="checkbox" name="sectors[]" value="{{ $key }}" @checked(in_array($key, $aaChecked, true))>
+                        <span class="min-w-0"><span class="block font-medium">{{ __($sector['label']) }} <bdi dir="ltr" class="text-xs font-normal text-slate-400">ISIC {{ $sector['isic'] }}</bdi></span>
+                            @isset($aaSuggest[$key])<span class="mt-0.5 inline-block rounded-full border border-dashed border-slate-400 px-2 text-[11px] text-slate-600 dark:text-slate-300" data-aa-suggested>{{ __('مقترحة') }} · {{ $aaSuggest[$key] }}</span>@endisset
+                        </span></label>
+                @endforeach
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <input name="note" class="input h-10 min-w-0 flex-1" maxlength="200" placeholder="{{ __('ملاحظة للسجل (اختياري)، مثل: حسب السجل 7012345678') }}" aria-label="{{ __('ملاحظة') }}">
+                <button class="btn btn-primary">{{ __('حفظ فئات النشاط') }}</button>
+            </div>
+        </form>
+
+        @php $aaLog = \App\Platform\ActivityAccess::log($store); @endphp
+        @if ($aaLog || $aaDone->isNotEmpty())
+            <ul class="mt-4 space-y-1 border-s-2 border-slate-200 ps-3 text-xs text-slate-500 dark:border-slate-700" data-aa-log>
+                @foreach (array_slice($aaLog, 0, 6) as $e)
+                    <li>{{ $e['locked'] ? __('قفلها على: :list', ['list' => collect($e['sectors'])->map(fn ($k) => __(\App\Support\ActivityCatalog::SECTORS[$k]['label'] ?? $k))->implode('، ')]) : __('فتح كل الفئات') }}
+                        · <span class="font-medium text-slate-700 dark:text-slate-300">{{ $e['by'] ?: '—' }}</span> · <bdi dir="ltr">{{ \Illuminate\Support\Carbon::parse($e['at'])->timezone($tz)->format('Y-m-d H:i') }}</bdi>@if ($e['note'] ?? null) · {{ $e['note'] }}@endif</li>
+                @endforeach
+                @foreach ($aaDone as $r)
+                    <li>{{ $r->status === 'approved' ? __('قُبل طلب فتح «:name»', ['name' => $r->sectorLabel()]) : __('رُفض طلب فتح «:name»', ['name' => $r->sectorLabel()]) }} · <span class="font-medium text-slate-700 dark:text-slate-300">{{ $r->decided_by ?: '—' }}</span> · <bdi dir="ltr">{{ $r->decided_at?->timezone($tz)->format('Y-m-d H:i') }}</bdi>@if ($r->note) · {{ $r->note }}@endif</li>
+                @endforeach
+            </ul>
+        @endif
+    </section>
+
     {{-- هوية الفروع (TAS-2971): ميزة تمنحها المنصة، ثم يضبط التاجر لكل فرع علامته من صفحة الفروع --}}
     @php
         $bbOn = \App\Support\BranchBrand::enabled($store);

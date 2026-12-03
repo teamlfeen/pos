@@ -28,7 +28,7 @@
             <button type="button" class="btn {{ $lgSent ? 'btn-ghost' : 'btn-primary' }} shrink-0 max-sm:w-full" data-legal-open
                 onclick='openForm("dlg-legal", {{ json_encode([
                     'legal_type' => $lgEst->legal_type ?: 'company', 'cr_number' => $lgEst->cr_number, 'freelance_number' => $lgEst->freelance_number, 'sbc_url' => $lgEst->sbc_url,
-                    'id_number' => $lgEst->legal_id_number, 'id_name' => $lgEst->legal_id_name, 'id_role' => $lgEst->legal_id_role ?: 'owner',
+                    'id_number' => $lgEst->legal_id_number, 'id_name' => $lgEst->legal_id_name, 'id_role' => $lgEst->legal_id_role ?: 'owner', 'activity' => $lgEst->legal_activity,
                 ], JSON_HEX_APOS | JSON_UNESCAPED_UNICODE) }}, "{{ route('legal-request.update') }}")'>{{ $lgSent ? __('تحديث طلب التوثيق') : __('طلب التوثيق') }}</button>
         @endif
     </div>
@@ -128,6 +128,12 @@
                 <label class="label" for="lg-sbc">{{ __('رابط التوثيق في المركز السعودي للأعمال (اختياري)') }}</label>
                 <input id="lg-sbc" name="sbc_url" class="input" dir="ltr" maxlength="300" inputmode="url" placeholder="https://eauthenticate.saudibusiness.gov.sa/…">
                 <p class="mt-1 text-xs text-slate-500">{{ __('انسخ رابط شهادة التوثيق من منصة الأعمال. يُقبل الرابط من موقعها الرسمي فقط، ويظهر في المتجر شارة «موثّق لدى منصة الأعمال» تفتحه.') }}</p>
+            </div>
+            {{-- نشاط السجل (TAS-2972): تقترح منه المنصة فئات النشاط المسموحة للمنشأة --}}
+            <div class="sm:col-span-2">
+                <label class="label" for="lg-activity">{{ __('نشاط السجل التجاري (اختياري)') }}</label>
+                <input id="lg-activity" name="activity" class="input" maxlength="200" placeholder="{{ __('مثل: 472111 البيع بالتجزئة للمواد الغذائية') }}">
+                <p class="mt-1 text-xs text-slate-500">{{ __('رمز النشاط أو وصفه كما في السجل أو الوثيقة. تحدد المنصة منه فئات النشاط المسموحة لمنشأتك.') }}</p>
             </div>
             <label class="fd-check sm:col-span-2"><input type="checkbox" name="confirm" value="1" required><span class="text-sm">{{ __('أقرّ بأن البيانات صحيحة، وأن الوثيقة سارية وتخص هذه المنشأة، وأن صاحب الهوية مالكها أو مفوض عنها.') }}</span></label>
         </x-form-dialog>

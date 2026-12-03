@@ -31,10 +31,11 @@ class StoreController extends Controller
         $q = trim((string) $request->query('q'));
         $state = $request->query('state');
         $stores = Establishment::query()->with(['subscription.plan', 'users' => fn ($u) => $u->where('role', 'owner')])
-            ->withCount(['branches', 'users'])
+            ->withCount(['branches', 'users', 'sectorRequests as sector_requests_count' => fn ($r) => $r->where('status', 'pending')])
             ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('vat_number', 'like', "%{$q}%")
                 ->orWhereHas('users', fn ($u) => $u->where('email', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%"))))
             ->when($request->query('legal') === 'pending', fn ($b) => $b->where('legal_status', 'pending'))
+            ->when($request->query('legal') === 'sectors', fn ($b) => $b->whereHas('sectorRequests', fn ($r) => $r->where('status', 'pending')))
             ->when($request->filled('plan'), fn ($b) => $b->whereHas('subscription', fn ($s) => $s->where('plan_id', $request->integer('plan'))))
             ->latest('id')->get();
         if ($state) {
@@ -190,6 +191,31 @@ class StoreController extends Controller
         \App\Support\BranchBrand::grant($store, (bool) $on, (string) auth('platform')->user()?->name);
 
         return back()->with('status', $on ? __('فُعّلت هوية الفروع لهذه المنشأة.') : __('أُلغيت هوية الفروع، وعادت كل الفروع إلى هوية المنشأة.'));
+    }
+
+    /** فئات النشاط المسموحة (TAS-2972): قفل المنشأة على فئات حسب سجلها التجاري أو فتحها، ويُسجَّل من غيّر ومتى */
+    public function activityAccess(Request $request, Establishment $store): RedirectResponse
+    {
+        $data = $request->validate([
+            'locked' => ['required', 'boolean'],
+            'sectors' => ['array'],
+            'sectors.*' => [Rule::in(array_keys(\App\Support\ActivityCatalog::SECTORS))],
+            'note' => ['nullable', 'string', 'max:200'],
+        ]);
+        \App\Platform\ActivityAccess::set($store, (bool) $data['locked'], $data['sectors'] ?? [], (string) auth('platform')->user()?->name, $data['note'] ?? null);
+
+        return redirect()->to(route('admin.stores.show', $store).'#activity-access')->with('status', $data['locked']
+            ? __('قُفلت المنشأة على الفئات المختارة، ولا يختار التاجر غيرها إلا بإذن.') : __('فُتحت كل فئات النشاط لهذه المنشأة.'));
+    }
+
+    /** قبول طلب فتح فئة (يضيفها إلى المسموح) أو رفضه بسبب يصل إلى التاجر */
+    public function sectorRequest(Request $request, \App\Models\SectorRequest $sectorRequest): RedirectResponse
+    {
+        $data = $request->validate(['action' => ['required', Rule::in(['approve', 'reject'])], 'note' => ['nullable', 'string', 'max:300']]);
+        \App\Platform\ActivityAccess::decide($sectorRequest, $data['action'] === 'approve', (string) auth('platform')->user()?->name, $data['note'] ?? null);
+
+        return redirect()->to(route('admin.stores.show', $sectorRequest->establishment_id).'#activity-access')->with('status', $data['action'] === 'approve'
+            ? __('قُبل الطلب وفُتحت فئة «:name»، وأُبلغ التاجر.', ['name' => $sectorRequest->sectorLabel()]) : __('رُفض الطلب، وأُبلغ التاجر بالسبب.'));
     }
 
     /** ملف الوثيقة الأساسية في طلب التوثيق (TAS-2958)، من التخزين الخاص */

@@ -15,6 +15,7 @@ use App\Payments\Terminals\TerminalManager;
 use App\Platform\PlanLimits;
 use App\Services\LegalVerification;
 use App\Services\PaymentMethods;
+use App\Platform\ActivityAccess;
 use App\Support\ActivityCatalog;
 use App\Support\InvoiceTerms;
 use App\Support\MapLink;
@@ -52,6 +53,7 @@ class ManageController extends Controller
         $this->guard($request, $type);
         $data = $this->validated($request, $type);
         $type === 'activity' && $data = $this->activityData($data);
+        $type === 'activity' && ActivityAccess::assertKind($request->user()->establishment, $data['kind']); // الفئات المسموحة (TAS-2972)
         $type === 'branch' && array_key_exists('map_url', $data) && $data['map_url'] = MapLink::normalize($data['map_url']) ?: null;
         if ($type === 'location' && isset($data['type'])) {
             $data['service_kind'] = $data['type'] === 'service_center' ? ($data['service_kind'] ?? 'general') : null;
@@ -75,6 +77,7 @@ class ManageController extends Controller
         $model = $this->find($request, $type, $id);
         $data = $this->validated($request, $type, $model);
         $type === 'activity' && $data = $this->activityData($data, $model);
+        $type === 'activity' && ActivityAccess::assertKind($request->user()->establishment, $data['kind'], $model->kind);
         $type === 'branch' && array_key_exists('map_url', $data) && $data['map_url'] = MapLink::normalize($data['map_url']) ?: null;
         if ($type === 'location' && isset($data['type'])) {
             $data['service_kind'] = $data['type'] === 'service_center' ? ($data['service_kind'] ?? 'general') : null;
@@ -108,6 +111,9 @@ class ManageController extends Controller
         $on = $request->boolean('on');
         $name = __(Activity::MODES[$mode]);
         if ($on) {
+            if (! ActivityAccess::allowsMode($est, $mode) && ! $est->activities()->where(['mode' => $mode, 'is_active' => true])->exists()) {
+                return back()->with('error', __('فئة «:name» غير مسموحة لمنشأتك حسب سجلها التجاري. اطلب فتحها من المنصة.', ['name' => $name]));
+            }
             $this->enableMode($est, $mode);
 
             return redirect()->route('structure')->with('status', __('فُعّلت فئة «:name». اختر نشاطها الفعلي من «تعديل»، ثم أضف إليها فروعها أو انقلها إليها من صفحة الفروع.', ['name' => $name]));
@@ -175,6 +181,12 @@ class ManageController extends Controller
         foreach ($off as $m) {
             if ($error = $this->disableBlocker($est, $m, $primary)) {
                 return back()->withErrors(['modes' => $error])->withInput();
+            }
+        }
+        // تفعيل فئة مقفلة لا تملك المنشأة فيها نشاطًا سابقًا (TAS-2972)
+        foreach ($modes ?? [] as $m) {
+            if (! ActivityAccess::allowsMode($est, $m) && ! $est->activities()->where(['mode' => $m, 'is_active' => true])->exists()) {
+                return back()->withErrors(['modes' => __('فئة «:name» غير مسموحة لمنشأتك حسب سجلها التجاري. اطلب فتحها من المنصة.', ['name' => __(Activity::MODES[$m])])])->withInput();
             }
         }
         DB::transaction(function () use ($est, $address, $request, $data, $primary, $modes, $off) {
@@ -274,7 +286,8 @@ class ManageController extends Controller
     /** تفعيل فئة: يعيد أول نشاط فيها أو ينشئه بالنوع الافتراضي، والمطعم يفعّل إضافته */
     private function enableMode(Establishment $est, string $mode): void
     {
-        $kind = Activity::defaultKind($mode);
+        // النوع الافتراضي من أول فئة مسموحة في طريقة البيع (TAS-2972)
+        $kind = collect(Activity::kinds($mode))->keys()->first(fn ($k) => ActivityAccess::allowsKind($est, $k)) ?? Activity::defaultKind($mode);
         $activity = Activity::query()->where(['establishment_id' => $est->id, 'mode' => $mode])->orderBy('id')->first()
             ?? new Activity(['establishment_id' => $est->id, 'mode' => $mode, 'kind' => $kind, 'name' => Activity::kindLabel($kind)]);
         $activity->fill(['is_active' => true])->save();
@@ -365,6 +378,20 @@ class ManageController extends Controller
      * نوع الفرع أو الموقع يناسب النشاط (طلب حسن 02/12: لا مركز صيانة لبقالة)، أو هو نوعه المحفوظ من قبل.
      * النشاط: نشاط الفرع المختار، وإلا أنشطة المنشأة
      */
+    /** الفرع يُربط بنشاط من فئة مسموحة، إلا نشاطه الحالي (TAS-2972) */
+    private function allowedActivity(Request $request, ?Model $model): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($request, $model) {
+            if ($value === null || (int) $value === (int) $model?->activity_id) {
+                return;
+            }
+            $kind = Activity::query()->where('establishment_id', $request->user()->establishment_id)->whereKey($value)->value('kind');
+            if ($kind && ! ActivityAccess::allowsKind($request->user()->establishment, $kind)) {
+                $fail(ActivityAccess::lockedMessage(ActivityCatalog::sectorOf($kind)));
+            }
+        };
+    }
+
     private function fitsActivity(Request $request, int $estId, ?Model $model, ?int $activityId, ?int $branchId = null): \Closure
     {
         return function ($attr, $value, $fail) use ($request, $estId, $model, $activityId, $branchId) {
@@ -409,7 +436,7 @@ class ManageController extends Controller
                 'is_primary' => ['boolean'],
             ],
             'branch' => [
-                'activity_id' => ['nullable', Rule::exists('activities', 'id')->where('establishment_id', $estId)],
+                'activity_id' => ['nullable', Rule::exists('activities', 'id')->where('establishment_id', $estId), $this->allowedActivity($request, $model)],
                 'code' => ['required', 'alpha_dash', 'max:20', Rule::unique('branches', 'code')->where('establishment_id', $estId)->ignore($model?->id)],
                 'name' => ['required', 'string', 'max:255'],
                 'phone' => ['nullable', 'string', 'max:20'],

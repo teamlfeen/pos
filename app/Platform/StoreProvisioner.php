@@ -91,6 +91,7 @@ class StoreProvisioner
                 : UserInvitation::create($ownerData);
 
             $activity = Activity::create(['establishment_id' => $est->id, 'mode' => $mode, 'kind' => $kind, 'name' => Activity::kindLabel($kind)]);
+            ActivityAccess::provision($est, $kind); // فئات النشاط المسموحة قبل التوثيق (TAS-2972)
             $branch = Branch::create([
                 'establishment_id' => $est->id, 'activity_id' => $activity->id,
                 'code' => 'MAIN', 'name' => 'الفرع الرئيسي', 'phone' => $data['phone'] ?? null,

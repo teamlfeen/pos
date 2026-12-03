@@ -82,6 +82,8 @@ class LegalVerification
             'legal_id_number' => SaudiId::normalize($data['id_number'] ?? ''),
             'legal_id_name' => trim(preg_replace('/\s+/u', ' ', (string) ($data['id_name'] ?? ''))),
             'legal_id_role' => $data['id_role'] ?? 'owner',
+            // نشاط السجل التجاري (رمز ISIC أو وصفه): تقترح منه المنصة فئات النشاط المسموحة (TAS-2972)
+            'legal_activity' => filled($data['activity'] ?? null) ? mb_substr(trim(preg_replace('/\s+/u', ' ', $data['activity'])), 0, 200) : null,
         ];
         if (! $document && ($est->legal_doc_type !== $data['legal_type'] || ! $est->legal_doc_path)) {
             throw ValidationException::withMessages(['document' => $free ? __('أرفق ملف وثيقة العمل الحر.') : __('أرفق ملف السجل التجاري.')]);

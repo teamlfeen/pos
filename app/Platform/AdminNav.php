@@ -46,7 +46,7 @@ class AdminNav
     }
 
     /**
-     * ما ينتظر الإجراء: stores = طلبات اشتراك وتغيير باقة وإلغاء وتوثيق، store_payments = متاجر تنتظر اعتماد الدفع وحسابات تسوية تنتظر المراجعة وتسويات مستحقة،
+     * ما ينتظر الإجراء: stores = طلبات اشتراك وتغيير باقة وإلغاء وتوثيق وفتح فئة نشاط، store_payments = متاجر تنتظر اعتماد الدفع وحسابات تسوية تنتظر المراجعة وتسويات مستحقة،
      * data_requests = طلبات بيانات جديدة. ومعها التفصيل لصفحة النظرة العامة.
      */
     public static function counts(): array
@@ -59,6 +59,7 @@ class AdminNav
             'subscription_requests' => Subscription::whereNotNull('requested_plan_id')->count(),
             'cancellations' => Subscription::whereNotNull('cancel_requested_at')->where('status', '!=', 'cancelled')->count(),
             'legal' => Establishment::where('legal_status', 'pending')->count(),
+            'sector_requests' => \App\Models\SectorRequest::where('status', 'pending')->count(),
             'payments_review' => OnlineStore::where('payments_status', 'pending')->count(),
             'payouts_due' => StorePayout::where('status', 'pending')->count(),
             'payout_accounts' => StorePayoutAccount::where('status', 'pending')->count(),
@@ -67,7 +68,7 @@ class AdminNav
         ];
 
         $counts = [
-            'stores' => $detail['subscription_requests'] + $detail['cancellations'] + $detail['legal'],
+            'stores' => $detail['subscription_requests'] + $detail['cancellations'] + $detail['legal'] + $detail['sector_requests'],
             'store_payments' => $detail['payments_review'] + $detail['payouts_due'] + $detail['payout_accounts'],
             'data_requests' => $detail['data_requests'],
             'marketers' => $detail['marketer_payouts'],

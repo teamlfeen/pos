@@ -38,6 +38,14 @@
         </div>
 
         {{-- النشاط داخل بيانات المنشأة (TAS-2735): نشاط رئيسي واحد وأنشطة فرعية، والفئتان (التجزئة والمطاعم) تحددان السلوك وتُفعَّلان وتُوقفان هنا --}}
+        @php
+            // فئات النشاط المسموحة (TAS-2972): المقفلة تظهر بسببها، وطلب الفتح يصل إلى المنصة
+            $aaLocked = \App\Platform\ActivityAccess::locked($est);
+            $aaClosed = \App\Platform\ActivityAccess::lockedSectors($est);
+            $aaRequests = $est->sectorRequests()->latest('id')->limit(10)->get();
+            $aaPending = $aaRequests->where('status', 'pending')->pluck('sector')->all();
+            $aaAskable = array_diff_key($aaClosed, array_flip($aaPending));
+        @endphp
         <div class="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800" data-activities>
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <span class="font-bold">{{ __('النشاط') }}</span>
@@ -48,7 +56,10 @@
                         <span @class(['inline-flex items-center gap-1.5 rounded-full border py-0.5 ps-3 pe-1', 'border-slate-900 dark:border-white' => $on, 'border-slate-200 text-slate-500 dark:border-slate-700' => ! $on]) data-activity-mode="{{ $mode }}" title="{{ __($modeDesc[$mode]) }}">
                             <span class="font-semibold">{{ __($label) }}</span>
                             <span class="text-xs">{{ $on ? __('مفعّلة') : __('غير مفعّلة') }}</span>
-                            @if ($isOwner)
+                            @if ($isOwner && ! $on && ! \App\Platform\ActivityAccess::allowsMode($est, $mode))
+                                <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-slate-500" title="{{ __('غير مسموحة لمنشأتك حسب سجلها التجاري') }}" data-mode-locked>
+                                    <svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z"/></svg>{{ __('مقفلة') }}</span>
+                            @elseif ($isOwner)
                                 <form method="POST" action="{{ route('manage.activity-mode', $mode) }}" @if ($on) onsubmit="return confirm(@js(__('إيقاف فئة «:name»؟ بياناتها محفوظة وتعود بالتفعيل.', ['name' => __($label)])))" @endif>
                                     @csrf @method('PUT')
                                     <input type="hidden" name="on" value="{{ $on ? 0 : 1 }}">
@@ -84,6 +95,34 @@
             @endif
         </div>
 
+        @if ($aaLocked || $aaRequests->isNotEmpty())
+            <div class="mt-3 rounded-xl border border-dashed border-slate-300 p-3 text-sm dark:border-slate-700" id="activity-access" data-activity-access="{{ $aaLocked ? 'locked' : 'open' }}">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="min-w-0 flex-1">
+                        <span class="inline-flex items-center gap-1.5 font-semibold"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z"/></svg>{{ $aaLocked ? __('فئات النشاط محددة من المنصة') : __('فئات النشاط مفتوحة') }}</span>
+                        @if ($aaLocked)
+                            <p class="mt-1 text-xs text-slate-500">{{ __('تحدد المنصة فئات نشاط منشأتك حسب سجلها التجاري، فتظهر لك الأنشطة المسموحة فقط عند إضافة نشاط أو تغيير نوعه. أنشطتك الحالية تبقى كما هي.') }}</p>
+                            <p class="mt-2 text-xs"><span class="text-slate-500">{{ __('المسموحة:') }}</span> {{ collect(\App\Platform\ActivityAccess::sectors($est))->map(fn ($k) => __(\App\Support\ActivityCatalog::SECTORS[$k]['label']))->implode('، ') }}</p>
+                            @if ($aaClosed)<p class="mt-1 text-xs" data-locked-sectors><span class="text-slate-500">{{ __('المقفلة:') }}</span> {{ collect($aaClosed)->map(fn ($l) => __($l))->implode('، ') }}</p>@endif
+                        @endif
+                    </div>
+                    @if ($isOwner && $aaAskable)
+                        <button type="button" class="btn btn-ghost shrink-0 border border-slate-300 !py-1 text-xs max-sm:w-full dark:border-slate-700" onclick='openForm("dlg-sector-request", {})' data-sector-request-open>{{ __('طلب فتح فئة') }}</button>
+                    @endif
+                </div>
+                @if ($aaRequests->isNotEmpty())
+                    <ul class="mt-2 space-y-1 border-t border-slate-200 pt-2 text-xs dark:border-slate-800" data-sector-requests>
+                        @foreach ($aaRequests->take(4) as $r)
+                            <li class="flex flex-wrap items-center gap-x-2"><span class="font-medium">{{ $r->sectorLabel() }}</span>
+                                <span @class(['badge', 'border border-dashed border-slate-400 text-slate-600 dark:text-slate-300' => $r->status === 'pending', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $r->status === 'approved', 'border border-slate-300 text-slate-500 dark:border-slate-700' => $r->status === 'rejected'])>{{ __(\App\Models\SectorRequest::STATUSES[$r->status]) }}</span>
+                                <bdi dir="ltr" class="text-slate-400">{{ $r->created_at->timezone(config('app.display_timezone'))->format('Y-m-d') }}</bdi>
+                                @if ($r->status === 'rejected' && $r->note)<span class="w-full text-slate-500">{{ __('السبب:') }} {{ $r->note }}</span>@endif</li>
+                        @endforeach
+                    </ul>
+                @endif
+            </div>
+        @endif
+
         {{-- الوثائق داخل بطاقة المنشأة (TAS-2769) --}}
         @include('org-documents._tab')
     </div>
@@ -111,10 +150,24 @@
         <x-form-dialog id="dlg-activity-{{ $mode }}" :label="__('نشاط — :cat', ['cat' => __(\App\Models\Activity::MODES[$mode])])" :action="route('manage.store', 'activity')" :hint="__('النشاط يحدد التسمية وتصنيفات البداية، والفئة تحدد طريقة البيع.')">
             <input type="hidden" name="mode" value="{{ $mode }}">
             {{-- الأنشطة مجمّعة حسب قطاعات الدليل، وتُختار من نافذة بحث بتصميم النظام --}}
-            <div><label class="label">{{ __('النشاط') }}</label><select name="kind" class="input" required data-picker="activity" data-picker-add="0">@foreach (\App\Support\ActivityCatalog::sectors($mode) as $sector)<optgroup label="{{ __($sector['label']) }}">@foreach ($sector['kinds'] as $k => $d)<option value="{{ $k }}">{{ __($d[0]) }}</option>@endforeach</optgroup>@endforeach</select></div>
+            <div><label class="label">{{ __('النشاط') }}</label><select name="kind" class="input" required data-picker="activity" data-picker-add="0">@foreach (\App\Support\ActivityCatalog::sectors($mode) as $sk => $sector)@if (\App\Platform\ActivityAccess::allowsSector($est, $sk))<optgroup label="{{ __($sector['label']) }}">@foreach ($sector['kinds'] as $k => $d)<option value="{{ $k }}">{{ __($d[0]) }}</option>@endforeach</optgroup>@endif @endforeach
+                @php $aaKept = $est->activities->where('mode', $mode)->pluck('kind')->unique()->reject(fn ($k) => \App\Platform\ActivityAccess::allowsKind($est, $k)); @endphp
+                @if ($aaKept->isNotEmpty())<optgroup label="{{ __('أنشطتك الحالية (فئتها مقفلة)') }}">@foreach ($aaKept as $k)<option value="{{ $k }}">{{ __(\App\Models\Activity::kindLabel($k)) }}</option>@endforeach</optgroup>@endif</select>
+                @if ($aaLocked && $aaClosed)<p class="mt-1 text-xs text-slate-500">{{ __('تظهر الفئات المسموحة لمنشأتك فقط. لغيرها استخدم «طلب فتح فئة».') }}</p>@endif</div>
             <div><label class="label">{{ __('اسم مخصص (اختياري)') }}</label><input name="name" class="input" maxlength="100" placeholder="{{ __('مثل: قسم الإلكترونيات') }}"></div>
             <label class="fd-check sm:col-span-2"><input type="hidden" name="is_primary" value="0"><input type="checkbox" name="is_primary" value="1"><span><span class="block font-medium">{{ __('النشاط الرئيسي للمنشأة') }}</span><span class="text-xs text-slate-500">{{ __('للمنشأة نشاط رئيسي واحد، والباقي أنشطة فرعية. اختيار هذا النشاط يجعل السابق فرعيًا.') }}</span></span></label>
         </x-form-dialog>
     @endforeach
+
+    {{-- طلب فتح فئة مقفلة (TAS-2972) --}}
+    @if ($isOwner && $aaAskable)
+        <x-form-dialog id="dlg-sector-request" :label="__('طلب فتح فئة نشاط')" :action="route('activity-access.request')" :submit="__('إرسال الطلب')"
+            :hint="__('تراجع المنصة الطلب مع نشاط سجلك التجاري، وتصلك النتيجة بالبريد وفي الإشعارات.')">
+            <div class="sm:col-span-2"><label class="label" for="sr-sector">{{ __('الفئة') }}</label>
+                <select id="sr-sector" name="sector" class="input" required>@foreach ($aaAskable as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select></div>
+            <div class="sm:col-span-2"><label class="label" for="sr-reason">{{ __('السبب (اختياري)') }}</label>
+                <textarea id="sr-reason" name="reason" class="input" rows="3" maxlength="500" placeholder="{{ __('مثل: أضفنا نشاط بيع القهوة إلى السجل التجاري') }}"></textarea></div>
+        </x-form-dialog>
+    @endif
 
 </x-layouts.app>

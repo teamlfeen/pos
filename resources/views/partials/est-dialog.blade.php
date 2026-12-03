@@ -40,10 +40,12 @@
         </select>
         <p class="mt-1 text-xs text-slate-500">{{ __('للمنشأة نشاط رئيسي واحد، والأنشطة الأخرى فرعية. تُضاف الأنشطة الفرعية من بطاقة المنشأة.') }}</p>
     </div>
+    {{-- فئة غير مسموحة للمنشأة ولا نشاط فعّال لها فيها لا تُفعَّل من هنا (TAS-2972) --}}
+    @php($mdLocked = fn ($m) => ! \App\Platform\ActivityAccess::allowsMode(auth()->user()->establishment, $m) && ! auth()->user()->establishment->activities()->where(['mode' => $m, 'is_active' => true])->exists())
     <div class="sm:col-span-2"><span class="label">{{ __('الفئات المفعّلة') }}</span><input type="hidden" name="modes_sent" value="1">
         <div class="grid gap-2 sm:grid-cols-2">
-            <label class="fd-check"><input type="checkbox" name="modes[]" value="retail"><span><span class="block font-medium">{{ __('التجزئة') }}</span><span class="text-xs text-slate-500">{{ __('بيع الأصناف من المعرض والمستودع: الباركود والميزان والمخزون.') }}</span></span></label>
-            <label class="fd-check"><input type="checkbox" name="modes[]" value="restaurant"><span><span class="block font-medium">{{ __('المطاعم والمقاهي') }}</span><span class="text-xs text-slate-500">{{ __('الطاولات، والمحلي والسفري والتوصيل، وإرسال الطلب إلى المطبخ وشاشته.') }}</span></span></label>
+            <label class="fd-check" @if ($mdLocked('retail')) title="{{ __('غير مسموحة لمنشأتك حسب سجلها التجاري') }}" data-mode-locked @endif><input type="checkbox" name="modes[]" value="retail" @disabled($mdLocked('retail'))><span><span class="block font-medium">{{ __('التجزئة') }}</span><span class="text-xs text-slate-500">{{ __('بيع الأصناف من المعرض والمستودع: الباركود والميزان والمخزون.') }}</span></span></label>
+            <label class="fd-check" @if ($mdLocked('restaurant')) title="{{ __('غير مسموحة لمنشأتك حسب سجلها التجاري') }}" data-mode-locked @endif><input type="checkbox" name="modes[]" value="restaurant" @disabled($mdLocked('restaurant'))><span><span class="block font-medium">{{ __('المطاعم والمقاهي') }}</span><span class="text-xs text-slate-500">{{ __('الطاولات، والمحلي والسفري والتوصيل، وإرسال الطلب إلى المطبخ وشاشته.') }}</span></span></label>
         </div>
     </div>
     <div class="fd-sec">{{ __('العنوان الوطني') }}</div>

@@ -37,6 +37,7 @@ class Establishment extends Model
             'settings' => 'array',
             'addons' => 'array',
             'branch_brands' => 'array',
+            'activity_access' => 'array',
             'vat_rate' => 'decimal:2',
             'prices_include_vat' => 'boolean',
             'legal_approved' => 'array',
@@ -208,6 +209,12 @@ class Establishment extends Model
     public function verifiedDomain(string $purpose): ?EstablishmentDomain
     {
         return $this->domains->first(fn (EstablishmentDomain $d) => $d->purpose === $purpose && $d->verified_at);
+    }
+
+    /** طلبات فتح فئات النشاط (TAS-2972) */
+    public function sectorRequests(): HasMany
+    {
+        return $this->hasMany(SectorRequest::class);
     }
 
     public function branches(): HasMany

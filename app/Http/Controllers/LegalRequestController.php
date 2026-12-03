@@ -34,6 +34,7 @@ class LegalRequestController extends Controller
             }],
             'id_name' => ['required', 'string', 'min:3', 'max:150'],
             'id_role' => ['required', Rule::in(array_keys(LegalVerification::ID_ROLES))],
+            'activity' => ['nullable', 'string', 'max:200'],
             'sbc_url' => ['nullable', 'string', 'max:300', function ($attr, $value, $fail) {
                 LegalVerification::sbcUrlValid($value) || $fail(__('رابط التوثيق يجب أن يكون من موقع المركز السعودي للأعمال (https://…saudibusiness.gov.sa).'));
             }],
@@ -47,7 +48,7 @@ class LegalRequestController extends Controller
             'id_number.digits' => __('رقم الهوية عشرة أرقام.'),
             'confirm.accepted' => __('أقرّ بصحة البيانات قبل الإرسال.'),
         ], [
-            'document' => __('الوثيقة'), 'id_number' => __('رقم الهوية'), 'id_name' => __('الاسم كما في الهوية'), 'id_role' => __('صفة صاحب الهوية'),
+            'document' => __('الوثيقة'), 'id_number' => __('رقم الهوية'), 'id_name' => __('الاسم كما في الهوية'), 'id_role' => __('صفة صاحب الهوية'), 'activity' => __('نشاط السجل التجاري'),
         ]);
 
         $sent = $verification->request($est, $data, $request->file('document'));

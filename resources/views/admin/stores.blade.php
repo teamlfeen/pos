@@ -17,6 +17,7 @@
         <select name="legal" class="input" aria-label="{{ __('التوثيق') }}">
             <option value="">{{ __('كل حالات التوثيق') }}</option>
             <option value="pending" @selected(request('legal') === 'pending')>{{ __('توثيق قيد المراجعة') }}</option>
+            <option value="sectors" @selected(request('legal') === 'sectors')>{{ __('طلبات فتح فئة نشاط') }}</option>
         </select>
         <button class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('تصفية') }}</button>
     </form>
@@ -28,7 +29,7 @@
             @forelse ($stores as $e)
                 @php $sub = $e->subscription; $owner = $e->users->first(); @endphp
                 <tr>
-                    <td><a href="{{ route('admin.stores.show', $e) }}" class="font-medium hover:underline">{{ $e->name }}</a>@if ($e->legal_status === 'pending')<span class="badge ms-1 {{ $e->legalStateBadge() }}">{{ __('توثيق قيد المراجعة') }}</span>@endif</td>
+                    <td><a href="{{ route('admin.stores.show', $e) }}" class="font-medium hover:underline">{{ $e->name }}</a>@if ($e->legal_status === 'pending')<span class="badge ms-1 {{ $e->legalStateBadge() }}">{{ __('توثيق قيد المراجعة') }}</span>@endif @if ($e->sector_requests_count)<span class="badge ms-1 border border-slate-400 text-slate-700 dark:text-slate-300">{{ __('طلب فتح فئة') }}</span>@endif</td>
                     <td class="text-sm">{{ $owner?->name }}<div class="text-xs text-slate-500" dir="ltr">{{ $owner?->email }}</div></td>
                     <td>{{ $sub?->plan?->name ?? '—' }}</td>
                     <td>@if ($sub)<span class="badge {{ $sub->stateBadge() }}">{{ $sub->stateLabel() }}</span>@else <span class="badge">{{ __('بلا اشتراك') }}</span> @endif</td>
