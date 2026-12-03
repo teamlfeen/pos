@@ -39,6 +39,7 @@ use App\Http\Controllers\LegalRequestController;
 use App\Http\Controllers\LfeenPayController;
 use App\Http\Controllers\LoyaltyCardController;
 use App\Http\Controllers\LoyaltyController;
+use App\Http\Controllers\MarketerPortalController;
 use App\Http\Controllers\MailAccountController;
 use App\Http\Controllers\MailController;
 use App\Http\Controllers\ManageController;
@@ -189,6 +190,17 @@ Route::get('/data-request', [PrivacyController::class, 'requestForm'])->name('da
 Route::get('/en/data-request', [PrivacyController::class, 'requestForm'])->defaults('locale', 'en')->name('data-request.en');
 Route::post('/data-request', [PrivacyController::class, 'requestStore'])->middleware('throttle:5,1')->name('data-request.store');
 
+// مسوقو المنصة بالعمولة (TAS-2975): الرابط ‎/r/{code}، والبوابة بدخول الجوال
+Route::get('/r/{code}', [MarketerPortalController::class, 'track'])->where('code', '[A-Za-z0-9]{3,20}')->middleware('throttle:30,1')->name('marketer.ref');
+Route::prefix('partner')->name('marketer.')->controller(MarketerPortalController::class)->group(function () {
+    Route::get('/login', 'login')->name('login');
+    Route::post('/login/code', 'sendCode')->middleware('throttle:5,1,marketer-code')->name('code');
+    Route::post('/login/verify', 'verify')->middleware('throttle:10,1,marketer-verify')->name('verify');
+    Route::post('/logout', 'logout')->name('logout');
+    Route::get('/', 'home')->name('home');
+    Route::post('/payout', 'payout')->middleware('throttle:5,1')->name('payout');
+});
+
 // لوحة مشرفي المنصة (حارس platform)
 Route::prefix('admin')->name('admin.')->group(function () {
     Route::middleware('guest:platform')->group(function () {
@@ -243,6 +255,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/maps', [Admin\MapsSettingsController::class, 'edit'])->name('maps.edit');
         Route::put('/maps', [Admin\MapsSettingsController::class, 'update'])->name('maps.update');
         Route::post('/maps/locate', [Admin\MapsSettingsController::class, 'locate'])->middleware('throttle:5,1')->name('maps.locate');
+        Route::get('/marketers', [Admin\MarketerController::class, 'index'])->name('marketers.index');
+        Route::post('/marketers', [Admin\MarketerController::class, 'store'])->name('marketers.store');
+        Route::put('/marketers/settings', [Admin\MarketerController::class, 'settings'])->name('marketers.settings');
+        Route::match(['post', 'put'], '/marketers/payouts/{payout}/pay', [Admin\MarketerController::class, 'payPayout'])->name('marketers.payouts.pay');
+        Route::match(['post', 'put'], '/marketers/payouts/{payout}/reject', [Admin\MarketerController::class, 'rejectPayout'])->name('marketers.payouts.reject');
+        Route::get('/marketers/{marketer}', [Admin\MarketerController::class, 'show'])->name('marketers.show');
+        Route::put('/marketers/{marketer}', [Admin\MarketerController::class, 'update'])->name('marketers.update');
+        Route::post('/marketers/{marketer}/toggle', [Admin\MarketerController::class, 'toggle'])->name('marketers.toggle');
         Route::get('/libraries', [Admin\ProductLibraryController::class, 'index'])->name('libraries.index');
         Route::post('/libraries', [Admin\ProductLibraryController::class, 'store'])->name('libraries.store');
         Route::get('/libraries/{library}', [Admin\ProductLibraryController::class, 'show'])->name('libraries.show');
@@ -501,6 +521,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/settings/subscription', [SubscriptionController::class, 'show'])->name('subscription.show');
     Route::post('/settings/subscription/request', [SubscriptionController::class, 'request'])->name('subscription.request');
+    Route::post('/settings/subscription/marketer', [SubscriptionController::class, 'marketer'])->middleware('throttle:10,1')->name('subscription.marketer');
     Route::delete('/settings/subscription/request', [SubscriptionController::class, 'cancelRequest'])->name('subscription.cancel-request');
     Route::post('/settings/subscription/cancel', [SubscriptionController::class, 'cancel'])->name('subscription.cancel');
     Route::delete('/settings/subscription/cancel', [SubscriptionController::class, 'withdrawCancel'])->name('subscription.withdraw-cancel');

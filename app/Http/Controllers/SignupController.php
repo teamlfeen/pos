@@ -295,6 +295,13 @@ class SignupController extends Controller
             $req->forceFill(['description' => $data['description']])->save();
         }
         $owner = Signup::complete($req, $data, $provisioner);
+        // رابط مسوّق المنصة (TAS-2975): يُنسب المتجر له، ورمز غير صالح لا يوقف التسجيل
+        if ($code = \App\Platform\Marketing::fromCookie($request)) {
+            try {
+                \App\Platform\Marketing::attach($owner->establishment, $code, $owner);
+            } catch (\Illuminate\Validation\ValidationException) {
+            }
+        }
         $request->session()->forget([Signup::SESSION, 'signup_debug_code', 'signup_debug_email_code', 'signup_debug_link']);
         Auth::login($owner);
         $request->session()->regenerate();

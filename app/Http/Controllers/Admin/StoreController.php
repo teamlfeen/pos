@@ -144,6 +144,7 @@ class StoreController extends Controller
             'status' => 'cancelled', 'cancelled_at' => now(), 'refunded_at' => now(), 'refund_amount' => $data['amount'], 'refund_reference' => $data['reference'],
             'admin_notes' => trim(($sub->admin_notes ? $sub->admin_notes."\n" : '').($data['note'] ?? '')) ?: null,
         ]);
+        \App\Platform\Marketing::reverseFor($store); // عمولة المسوّق تُلغى مع الاسترداد (TAS-2975)
 
         return back()->with('status', __('تم تسجيل الاسترداد وإلغاء الاشتراك.'));
     }

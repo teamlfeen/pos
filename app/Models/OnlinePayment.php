@@ -27,6 +27,8 @@ class OnlinePayment extends Model
     {
         return [
             'amount' => 'decimal:2',
+            'list_amount' => 'decimal:2',
+            'discount' => 'decimal:2',
             'recurring' => 'boolean',
             'save_card' => 'boolean',
             'paid_at' => 'datetime',

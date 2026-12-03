@@ -159,6 +159,21 @@
         @endif
 
         @if ($canManage)
+            {{-- رمز مسوّق المنصة (TAS-2975): قبل أول اشتراك مدفوع، والخصم يظهر في الأسعار --}}
+            @php $mkEst = auth()->user()->establishment; $mk = $mkEst->marketer_id ? \App\Models\Marketer::find($mkEst->marketer_id) : null; @endphp
+            @if ($mk)
+                <div class="mt-8 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" data-marketer-applied>
+                    <span>{{ __('رمز المسوّق :code مطبّق على متجرك.', ['code' => $mk->code]) }}</span>
+                </div>
+            @elseif (\App\Platform\Marketing::canAttach($mkEst))
+                <form method="POST" action="{{ route('subscription.marketer') }}" class="card mt-8 flex flex-wrap items-end gap-3" data-marketer-form>@csrf
+                    <div class="min-w-48 flex-1"><label class="label" for="marketer_code">{{ __('لديك رمز مسوّق؟') }}</label>
+                        <input id="marketer_code" name="marketer_code" class="input font-mono uppercase" dir="ltr" maxlength="30" value="{{ old('marketer_code') }}" required placeholder="CODE">
+                        @error('marketer_code')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
+                    <button class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('تطبيق') }}</button>
+                    <p class="w-full text-xs text-slate-500">{{ __('يحصل اشتراكك على خصم، ويُستخدم الرمز قبل أول دفعة فقط.') }}</p>
+                </form>
+            @endif
             <h2 id="pay" class="mb-3 mt-8 text-lg font-bold">{{ $plans->count() > 1 ? __('التجديد أو تغيير الباقة') : ($sub->status === 'pending' ? __('دفع الاشتراك') : __('تجديد الاشتراك')) }}</h2>
             <div @class(['grid gap-4', 'md:grid-cols-3' => $plans->count() > 1, 'max-w-md' => $plans->count() <= 1])>
                 @foreach ($plans as $plan)
@@ -172,7 +187,8 @@
                             @foreach ($plan->cycles() as $c)
                                 <label class="flex items-center justify-between gap-2">
                                     <span class="flex items-center gap-2"><input required type="radio" name="cycle" value="{{ $c }}" @checked(($sub->requested_cycle ?? $sub->cycle) === $c)> {{ __(\App\Models\Subscription::CYCLES[$c]) }}@if ($plan->savingPct($c) > 0) <span class="badge">{{ __('وفّر :pct%', ['pct' => $plan->savingPct($c)]) }}</span>@endif</span>
-                                    <span class="text-end"><bdi>{{ number_format($plan->price($c), 2) }}</bdi> <x-sar />@if ($c !== 'monthly')<span class="block text-xs text-slate-500"><bdi>{{ number_format($plan->perMonth($c), 2) }}</bdi> {{ __('/ شهريًا') }}</span>@endif</span>
+                                    @php $q = $mk ? \App\Platform\Marketing::quote($mkEst, $plan->id, $c, $plan->price($c)) : null; @endphp
+                                    <span class="text-end">@if ($q && $q['discount'] > 0)<s class="me-1 text-xs text-slate-400"><bdi>{{ number_format($plan->price($c), 2) }}</bdi></s><bdi class="font-semibold" data-marketer-price>{{ number_format($plan->price($c) - $q['discount'], 2) }}</bdi>@else<bdi>{{ number_format($plan->price($c), 2) }}</bdi>@endif <x-sar />@if ($q && $q['discount'] > 0)<span class="block text-xs text-emerald-700 dark:text-emerald-400">{{ __('خصم المسوّق :amount', ['amount' => number_format($q['discount'], 2)]) }}</span>@elseif ($c !== 'monthly')<span class="block text-xs text-slate-500"><bdi>{{ number_format($plan->perMonth($c), 2) }}</bdi> {{ __('/ شهريًا') }}</span>@endif</span>
                                 </label>
                             @endforeach
                         </div>
@@ -203,7 +219,7 @@
                             <td><bdi>{{ $fmt($p->created_at) }}</bdi></td>
                             <td>{{ $p->plan->name }}</td>
                             <td>{{ __('من') }} <bdi>{{ $fmt($p->period_from) }}</bdi> {{ __('إلى') }} <bdi>{{ $fmt($p->period_to) }}</bdi></td>
-                            <td><bdi>{{ number_format($p->amount, 2) }}</bdi> <x-sar /></td>
+                            <td><bdi>{{ number_format($p->amount, 2) }}</bdi> <x-sar />@if ((float) $p->discount > 0)<span class="block text-xs text-slate-500">{{ __('بعد خصم المسوّق :amount', ['amount' => number_format($p->discount, 2)]) }}</span>@endif</td>
                             <td>{{ __(\App\Models\SubscriptionPayment::METHODS[$p->method] ?? $p->method) }}</td>
                         </tr>
                     @endforeach

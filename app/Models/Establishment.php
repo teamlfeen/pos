@@ -33,6 +33,7 @@ class Establishment extends Model
     {
         return [
             'address' => 'array',
+            'marketer_at' => 'datetime',
             'settings' => 'array',
             'addons' => 'array',
             'vat_rate' => 'decimal:2',

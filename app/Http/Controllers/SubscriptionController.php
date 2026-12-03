@@ -36,6 +36,16 @@ class SubscriptionController extends Controller
         ]);
     }
 
+    /** رمز مسوّق المنصة قبل أول اشتراك مدفوع (TAS-2975): خصم على الاشتراك وعمولة للمسوّق */
+    public function marketer(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $data = $request->validate(['marketer_code' => ['required', 'string', 'max:30']], [], ['marketer_code' => __('رمز المسوّق')]);
+        $m = \App\Platform\Marketing::attach($request->user()->establishment, $data['marketer_code'], $request->user());
+
+        return back()->with('status', __('طُبّق رمز :code، ويظهر الخصم في سعر الاشتراك.', ['code' => $m->code]));
+    }
+
     public function request(Request $request): RedirectResponse
     {
         abort_unless($request->user()->isOwner(), 403);

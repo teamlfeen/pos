@@ -257,6 +257,13 @@
         <div><label class="label">{{ __('الدورة') }}</label><select required name="cycle" class="input" onchange="syncAmount()">@foreach (\App\Models\Subscription::CYCLES as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('عدد الفترات') }}</label><input required type="number" name="periods" value="1" min="1" max="36" class="input" oninput="syncAmount()"></div>
         <div><label class="label">{{ __('المبلغ') }}</label><input type="number" step="0.01" min="0" name="amount" class="input" required></div>
+        @php
+            // خصم مسوّق المنصة (TAS-2975) لكل باقة ودورة لفترة واحدة: يُطرح من المبلغ المقترح، وعمولته تُحسب من السعر قبل الخصم
+            $mkDisc = [];
+            foreach ($plans as $pl) { foreach ($pl->cycles() as $cy) { $q = \App\Platform\Marketing::quote($store, $pl->id, $cy, $pl->price($cy)); if ($q) { $mkDisc[$pl->id][$cy] = $q['discount']; } } }
+            $mkName = $store->marketer_id ? \App\Models\Marketer::find($store->marketer_id) : null;
+        @endphp
+        @if ($mkName)<p class="text-xs text-emerald-700 sm:col-span-2 dark:text-emerald-400" data-marketer-hint>{{ __('المتجر عن طريق المسوّق :name (:code): المبلغ المقترح بعد خصمه، والعمولة تُحسب تلقائيًا عند التسجيل.', ['name' => $mkName->name, 'code' => $mkName->code]) }}</p>@endif
         <div><label class="label">{{ __('الطريقة') }}</label><select required name="method" class="input">@foreach (\App\Models\SubscriptionPayment::METHODS as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('المرجع') }}</label><input name="reference" class="input" dir="ltr" maxlength="100"></div>
         <div class="sm:col-span-2"><label class="label">{{ __('ملاحظة') }}</label><input name="note" class="input" maxlength="500"></div>
@@ -279,7 +286,8 @@
         function syncAmount() {
             const f = document.querySelector('#dlg-payment form'), opt = f.plan_id.selectedOptions[0];
             if (!opt) return;
-            f.amount.value = (Number(opt.dataset[f.cycle.value]) * Math.max(1, Number(f.periods.value) || 1)).toFixed(2);
+            const n = Math.max(1, Number(f.periods.value) || 1), disc = (@json($mkDisc)[opt.value] || {})[f.cycle.value] || 0;
+            f.amount.value = ((Number(opt.dataset[f.cycle.value]) - disc) * n).toFixed(2);
         }
     </script>
 </x-layouts.admin>

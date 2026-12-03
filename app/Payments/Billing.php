@@ -12,6 +12,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\PlatformEvent;
 use App\Notifications\RenewalResult;
+use App\Platform\Marketing;
 use App\Platform\SubscriptionBilling;
 use App\Support\Addons;
 use Illuminate\Database\Eloquent\Model;
@@ -40,12 +41,14 @@ class Billing
         if ($amount <= 0) {
             throw new GatewayException(__('هذه المدة غير متاحة.'));
         }
+        $mk = $this->marketerFields($est, $purpose, $plan?->id, $cycle, $amount);
+        $amount = $mk['amount'];
 
         $payment = OnlinePayment::create([
             'establishment_id' => $est->id, 'purpose' => $purpose, 'plan_id' => $purpose === 'subscription' ? $plan->id : null,
             'addon_key' => $purpose === 'addon' ? $addonKey : null, 'cycle' => $cycle, 'amount' => $amount, 'currency' => config('hyperpay.currency'),
             'method' => $method, 'save_card' => $saveCard && HyperPay::canSave($method), 'merchant_reference' => $this->reference(),
-            'user_id' => $user->id, 'source' => 'owner',
+            'user_id' => $user->id, 'source' => 'owner', ...$mk['fields'],
         ]);
 
         try {
@@ -188,8 +191,23 @@ class Billing
             'plan_id' => $p->plan_id, 'cycle' => $p->cycle, 'periods' => 1, 'amount' => $p->amount,
             'method' => $p->method === 'card' ? 'card' : $p->method, 'reference' => Str::limit((string) ($p->gateway_id ?: $p->merchant_reference), 100, ''),
             'note' => $p->recurring ? 'تجديد تلقائي' : null,
+            'marketer_id' => $p->marketer_id, 'list_amount' => $p->list_amount, 'discount' => (float) $p->discount,
         ], null, $p->id);
         $p->subscription_payment_id = $record->id;
+    }
+
+    /**
+     * خصم المسوّق على الاشتراك (TAS-2975): المبلغ بعد الخصم وحقول الدفعة.
+     *
+     * @return array{amount: float, fields: array}
+     */
+    private function marketerFields(Establishment $est, string $purpose, ?int $planId, string $cycle, float $amount): array
+    {
+        $q = $purpose === 'subscription' && $planId ? Marketing::quote($est, $planId, $cycle, $amount) : null;
+
+        return $q && $q['discount'] > 0 && $q['discount'] < $amount
+            ? ['amount' => round($amount - $q['discount'], 2), 'fields' => ['marketer_id' => $q['marketer']->id, 'list_amount' => $amount, 'discount' => $q['discount']]]
+            : ['amount' => $amount, 'fields' => $q ? ['marketer_id' => $q['marketer']->id, 'list_amount' => $amount, 'discount' => 0] : []];
     }
 
     private function matches(OnlinePayment $p, array $data): bool
@@ -225,7 +243,8 @@ class Billing
             ->each(function (Subscription $sub) use (&$out) {
                 $plan = $sub->plan;
                 $amount = $plan?->is_active ? $plan->price($sub->cycle) : 0;
-                $ok = $this->renew($sub, 'subscription', $amount, fn () => ['plan_id' => $plan->id, 'cycle' => $sub->cycle]);
+                $mk = $amount > 0 ? $this->marketerFields(Establishment::query()->find($sub->establishment_id), 'subscription', $plan->id, $sub->cycle, $amount) : ['amount' => $amount, 'fields' => []];
+                $ok = $this->renew($sub, 'subscription', $mk['amount'], fn () => ['plan_id' => $plan->id, 'cycle' => $sub->cycle, ...$mk['fields']]);
                 $out[$ok ? 'renewed' : 'failed']++;
             });
 
