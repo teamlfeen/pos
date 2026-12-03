@@ -100,6 +100,7 @@ class PosController extends Controller
         if ($register) {
             OnlineOrderService::deliveryProduct($user->establishment_id); // سطر «رسوم التوصيل» من نافذة الدفع (TAS-2911)
             $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->pluck('quantity', 'product_id');
+            $reorder = DB::table('stock_levels')->where('location_id', $register->location_id)->where('reorder_level', '>', 0)->pluck('reorder_level', 'product_id'); // «قليل» في بطاقة الصنف (TAS-2998)
             $reserved = Reservations::reserved((int) $register->location_id); // محجوز لأوامر بيع
             $est = $user->establishment;
             $branchId = (int) $register->branch_id;
@@ -135,6 +136,7 @@ class PosController extends Controller
                     'stock' => isset($codes[$p->id]) ? $codes[$p->id] : ($p->isBundle() ? $p->bundleAvailable($stock) : round((float) ($stock[$p->id] ?? 0) - ($reserved[$p->id] ?? 0), 3)),
                     'bundle' => $p->isBundle() ? $p->components->map(fn ($c) => (float) $c->pivot->quantity.' × '.$c->name)->join(' + ') : null,
                     'reserved' => $reserved[$p->id] ?? 0,
+                    'low' => isset($reorder[$p->id]) ? (float) $reorder[$p->id] : null,
                     'weighed' => (bool) $p->is_weighed, 'plu' => $p->is_weighed ? $p->scale_code : null,
                     'track' => (bool) $p->track_serials, 'sn' => $p->track_serials ? ($serials[$p->id] ?? []) : [],
                     'warranty' => $p->hasWarranty() ? ['months' => (int) $p->warranty_months, 'by' => $p->warranty_by ?: 'store'] : null,

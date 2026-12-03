@@ -184,6 +184,32 @@
     .tile-name { @apply line-clamp-2 text-sm font-semibold leading-5; }
     .tile-meta { @apply flex items-end justify-between gap-1 text-xs tabular-nums text-slate-500; }
     .tile-meta b { @apply text-sm text-slate-900 dark:text-white; }
+    /* بطاقة الصنف في نقطة البيع (TAS-2998): صورة بنسبة ثابتة، ثم الاسم بسطرين، ثم السعر، ثم شارة الحالة */
+    .ptile { @apply flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-start transition hover:border-slate-400 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 active:scale-[.97] dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-500 dark:focus-visible:outline-white; }
+    .ptile-art { @apply relative flex aspect-[16/10] w-full shrink-0 items-center justify-center overflow-hidden border-b border-slate-100 bg-white dark:border-slate-800; }
+    .ptile-art img { @apply size-full object-cover; }
+    .ptile-ph { @apply bg-slate-100 text-3xl font-bold text-slate-400 dark:bg-slate-800 dark:text-slate-500; }
+    .ptile-ph svg, .ptile-ph img { @apply size-9! rounded-full object-cover p-0; }
+    .ptile-count { @apply absolute end-1.5 top-1.5 rounded-full bg-slate-900/80 px-1.5 py-0.5 text-[10px] font-semibold text-white dark:bg-white/90 dark:text-slate-900; }
+    .ptile-body { @apply flex flex-1 flex-col gap-1 p-2; }
+    .ptile-name { @apply line-clamp-2 min-h-10 text-sm font-semibold leading-5; }
+    .ptile-price { @apply mt-auto text-base font-bold leading-6 tabular-nums text-slate-900 dark:text-white; }
+    .ptile-st { @apply inline-flex max-w-full items-center gap-1 self-start truncate rounded-full border border-slate-200 px-1.5 py-px text-[11px] leading-4 tabular-nums text-slate-600 dark:border-slate-700 dark:text-slate-300; }
+    .ptile-st::before { content: ''; @apply size-1.5 shrink-0 rounded-full bg-current opacity-70; }
+    .ptile-st[data-st="low"] { @apply border-slate-400 font-semibold text-slate-900 dark:border-slate-500 dark:text-white; }
+    .ptile-st[data-st="out"] { @apply border-slate-900 bg-slate-900 font-semibold text-white dark:border-white dark:bg-white dark:text-slate-900; }
+    .ptile-st[data-st="none"] { @apply border-dashed text-slate-500 dark:text-slate-400; }
+    /* الجوال (#37): ثلاث بطاقات في الصف بأحجام أصغر متناسقة */
+    @media (max-width: 639px) {
+        #tiles:has(.ptile) { grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr)) !important; gap: .375rem !important; }
+        .ptile-body { @apply gap-0.5 p-1.5; }
+        .ptile-name { @apply min-h-8 text-xs leading-4; }
+        .ptile-price { @apply text-sm leading-5; }
+        .ptile-st { @apply px-1 text-[10px]; }
+        .ptile-ph { @apply text-2xl; }
+        .ptile-count { @apply end-1 top-1 px-1 text-[9px]; }
+    }
+    .ptile[data-st="out"] .ptile-art, .ptile[data-st="out"] .ptile-name, .ptile[data-st="out"] .ptile-price { @apply opacity-50; }
     .tile-cat { @apply shrink-0 rounded-full border border-slate-200 px-4 py-2 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300; }
     .tile-cat-on { @apply border-brand-600 bg-brand-600 font-semibold text-on-brand dark:border-brand-600 dark:text-on-brand; }
     .r-cat { @apply flex shrink-0 items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm text-slate-600 hover:bg-slate-100 max-lg:border max-lg:border-slate-200 max-lg:py-2 lg:w-full dark:text-slate-300 dark:hover:bg-slate-800 max-lg:dark:border-slate-700 max-lg:whitespace-nowrap; }

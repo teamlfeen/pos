@@ -169,7 +169,7 @@
             {{-- وضع اللمس: شبكة الأصناف بالتصنيفات (لمسة = يضاف) --}}
             <div id="tilesBox" @class(['card mb-3 !p-3', 'hidden' => ! $restaurant])>
                 <div id="tileCats" @class(['mb-2 flex gap-1.5 overflow-x-auto pb-1', 'hidden' => $restaurant]) role="tablist" aria-label="{{ __('التصنيفات') }}"></div>
-                <div id="tiles" class="grid max-h-[40vh] grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2 overflow-y-auto p-0.5"></div>
+                <div id="tiles" class="grid max-h-[40vh] auto-rows-max grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2 overflow-y-auto p-0.5"></div>
             </div>
             @unless ($restaurant) @include('pos.cart') @endunless
         </section>
@@ -3082,12 +3082,42 @@
             $('tileCats').innerHTML = chip('', __('الكل'), tileCat === '') + upto.map(c => chip(c[0], c[1], c[0] === cur)).join('<span class="text-slate-300" aria-hidden="true">›</span>')
                 + [...kids].sort((a, b) => a[1].localeCompare(b[1], 'ar')).map(([id, name]) => chip(id, name, false)).join('');
             tileList = groupList(all.filter(p => tileCat === '' || p.cat_ids?.includes(+tileCat)));
-            $('tiles').innerHTML = tileList.map((p, i) => `
-                <button type="button" data-tile="${i}" class="tile${(p.stocked && p.stock <= 0) || p.out ? ' opacity-60' : ''}">
-                    ${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" class="h-14 w-full rounded-lg bg-white object-contain">` : ''}
-                    <span class="tile-name">${esc(p.name)}${p.group ? ` <span class="badge !text-[10px]">${p.count}</span>` : ''}</span>
-                    <span class="tile-meta"><b>${p.group ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))}</b><span class="${(p.stocked && p.stock <= 0) || p.out ? 'text-rose-600' : ''}">${p.out ? __('نفد اليوم') : p.stocked ? (p.stock > 0 ? __('متوفر ') + p.stock : __('نفد')) : ''}</span></span>
-                </button>`).join('') || `<p class="col-span-full py-6 text-center text-sm text-slate-500">${__('لا توجد أصناف')}</p>`;
+            // قائمة بلا أي صورة (مثل منيو مطعم جديد): بطاقات مضغوطة بلا مساحة الصورة، فيظهر أكبر عدد من الأصناف
+            const withArt = tileList.some(p => p.img);
+            $('tiles').innerHTML = tileList.map((p, i) => {
+                const st = tileState(p), name = tileName(p), count = p.group ? `<span class="ptile-count">${p.count} ${__('متغير')}</span>` : '';
+                return `<button type="button" data-tile="${i}" data-st="${st[0]}" class="ptile" aria-label="${esc(name + ' — ' + st[1])}">
+                    ${withArt ? `<span class="ptile-art${p.img ? '' : ' ptile-ph'}">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : tileArt(p, name)}${count}</span>` : ''}
+                    <span class="ptile-body">
+                        <span class="ptile-name">${esc(name)}${withArt ? '' : count.replace('ptile-count', 'ptile-count !static ms-1 align-middle')}</span>
+                        <span class="ptile-price">${p.group ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))} <span class="text-xs font-semibold">⃁</span></span>
+                        <span class="ptile-st" data-st="${st[0]}">${esc(st[1])}</span>
+                    </span>
+                </button>`;
+            }).join('') || `<p class="col-span-full py-6 text-center text-sm text-slate-500">${__('لا توجد أصناف')}</p>`;
+        }
+        // حالة الصنف في بطاقته: [المفتاح، النص] — نفد اليوم (المطعم)، أو نفد، أو قليل (عند حد الطلب في موقع الصندوق)، أو متوفر بالكمية، أو بلا تتبع للمخزون
+        const qtyTxt = n => String(Math.round(n * 1000) / 1000);
+        function tileState(p) {
+            if (p.out) return ['out', __('نفد اليوم')];
+            if (!p.stocked) return ['none', REST ? __('متاح') : __('بلا تتبع للمخزون')]; // أطباق المطعم بلا مخزون: «متاح»
+            if (p.stock <= 0) return ['out', __('نفد')];
+            if (p.low && p.stock <= p.low) return ['low', __('قليل · :n').replace(':n', qtyTxt(p.stock))];
+            return ['in', __('متوفر · :n').replace(':n', qtyTxt(p.stock))];
+        }
+        // الاسم بلا رمز الصنف أو الباركود في أوله (أسماء مستوردة مثل «1023 - حليب»)، ويبقى البحث بهما
+        function tileName(p) {
+            let n = String(p.name || '');
+            for (const c of [p.sku, ...(p.barcodes || []).map(b => b.code)]) {
+                if (c && n.startsWith(c)) n = n.slice(c.length).replace(/^[\s\-–—·|:#/]+/, '');
+            }
+            return n.trim() || p.name;
+        }
+        // بديل الصورة: صورة التصنيف أو أيقونته (أو أقرب تصنيف أب له شكل)، وإلا الحرف الأول من الاسم
+        function tileArt(p, name) {
+            const id = [...(p.cpath || [])].reverse().map(c => c[0]).find(c => CAT_ART[c]), a = id && CAT_ART[id];
+            if (a) return a.img ? `<img src="${esc(a.img)}" alt="" loading="lazy">` : a.svg;
+            return `<span aria-hidden="true">${esc(name.trim().charAt(0))}</span>`;
         }
         $('tileCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { tileCat = b.dataset.cat; renderTiles(); $('tiles').scrollTop = 0; } });
         if (REST) $('rCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { tileCat = b.dataset.cat; renderTiles(); $('tiles').scrollTop = 0; } });

@@ -1345,5 +1345,8 @@
     "تعديل ملاحظة المطبخ": "Edit kitchen note",
     "ملاحظة للمطبخ": "Kitchen note",
     "الإضافات": "Add-ons",
-    "حذف الصنف": "Remove item"
+    "حذف الصنف": "Remove item",
+    "بلا تتبع للمخزون": "Not tracked",
+    "قليل · :n": "Low · :n",
+    "متاح": "Available"
 }
