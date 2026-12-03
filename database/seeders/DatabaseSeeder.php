@@ -261,6 +261,7 @@ class DatabaseSeeder extends Seeder
             $this->seedRentals($est, $owner);
             $this->seedInfluencers($est, $owner);
             $this->seedStoreBanners($est);
+            $this->seedStoreStats($est);
         }
         // الماركات (المتغيرات تاخذ ماركة الأب)
         foreach (['1001' => 'Anker', '1002' => 'Anker', '1003' => 'Baseus', 'KIT-CHARGE' => 'Anker', '1004' => 'Philips', 'PHONE-A15' => 'Samsung', 'SHOE' => 'Adidas', 'DATES-1KG' => 'تمور القصيم'] as $sku => $brand) {
@@ -1614,6 +1615,69 @@ class DatabaseSeeder extends Seeder
                 'description' => $description, 'user_id' => $owner->id,
             ]);
         }
+    }
+
+    /** زيارات المتجر لآخر 60 يومًا (TAS-2885) لتظهر لوحة المتجر ببيانات معقولة: المصادر والأجهزة والساعات والقمع والبحث */
+    private function seedStoreStats(Establishment $est): void
+    {
+        $store = OnlineStore::where('establishment_id', $est->id)->orderBy('id')->first();
+        if (! $store || app()->runningUnitTests()) {
+            return;
+        }
+        mt_srand(2885);
+        $products = OnlineOrderService::catalogQuery($store)->orderBy('id')->limit(12)->pluck('public_id')->all();
+        $pick = fn (array $weights) => (function () use ($weights) {
+            $r = mt_rand(1, array_sum($weights));
+            foreach ($weights as $k => $w) {
+                if (($r -= $w) <= 0) {
+                    return (string) $k;
+                }
+            }
+        })();
+        $rows = [];
+        for ($d = 59; $d >= 0; $d--) {
+            $day = now()->subDays($d)->toDateString();
+            $weekend = in_array(now()->subDays($d)->dayOfWeek, [4, 5], true); // الخميس والجمعة أعلى
+            $sessions = (int) round(mt_rand(70, 130) * ($weekend ? 1.4 : 1) * (1 + (59 - $d) / 120));
+            $tally = [];
+            $add = function (string $m, string $k = '', int $n = 1) use (&$tally) {
+                $tally[$m."\0".$k] = ($tally[$m."\0".$k] ?? 0) + $n;
+            };
+            for ($i = 0; $i < $sessions; $i++) {
+                $add('sessions');
+                $add('source', $src = $pick(['direct' => 38, 'social' => 30, 'search' => 18, 'campaign' => 10, 'referral' => 4]));
+                $src === 'social' && $add('referrer', $pick(['instagram.com' => 5, 'snapchat.com' => 4, 'x.com' => 2, 'tiktok.com' => 3]));
+                $src === 'search' && $add('referrer', 'google.com');
+                $add('device', $pick(['mobile' => 78, 'desktop' => 17, 'tablet' => 5]));
+                $add('hour', $pick([9 => 2, 10 => 3, 11 => 3, 12 => 4, 13 => 5, 14 => 3, 15 => 3, 16 => 4, 17 => 5, 18 => 6, 19 => 7, 20 => 9, 21 => 10, 22 => 8, 23 => 4, 0 => 2]));
+                $pages = mt_rand(1, 6);
+                $add('visits', '', $pages);
+                if ($products && mt_rand(1, 100) <= 64) {
+                    $add('funnel_product');
+                    $add('pview', $products[min(count($products) - 1, (int) floor(count($products) * (mt_rand(0, 100) / 100) ** 2))], max(1, $pages - 1));
+                    if (mt_rand(1, 100) <= 34) {
+                        $add('funnel_cart');
+                        if (mt_rand(1, 100) <= 55) {
+                            $add('funnel_checkout');
+                            mt_rand(1, 100) <= 58 && $add('funnel_order');
+                        }
+                    }
+                }
+                if (mt_rand(1, 100) <= 12) {
+                    $q = $pick(['قهوة' => 9, 'شاحن' => 7, 'سماعة' => 6, 'تمر' => 5, 'حليب' => 4, 'كيبل' => 3, 'ماء قلوي' => 2, 'كيك' => 2, 'قهوة مختصة مطحونة' => 1]);
+                    $add('search', $q);
+                    in_array($q, ['ماء قلوي', 'كيك', 'قهوة مختصة مطحونة'], true) && $add('search_none', $q);
+                }
+            }
+            $visitors = (int) round($sessions * 0.82);
+            $add('visitors', 'new', (int) round($visitors * 0.63));
+            $add('visitors', 'returning', $visitors - (int) round($visitors * 0.63));
+            foreach ($tally as $key => $n) {
+                [$m, $k] = explode("\0", $key);
+                $rows[] = ['online_store_id' => $store->id, 'day' => $day, 'metric' => $m, 'dim' => $k, 'hits' => $n];
+            }
+        }
+        collect($rows)->chunk(500)->each(fn ($c) => DB::table('store_stats')->insert($c->all()));
     }
 
     private function brief(): bool

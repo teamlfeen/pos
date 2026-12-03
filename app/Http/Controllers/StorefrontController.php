@@ -38,6 +38,7 @@ use App\Services\StockAlerts;
 use App\Services\StoreAddresses;
 use App\Services\StoreBanners;
 use App\Services\StoreCarts;
+use App\Services\StoreStats;
 use App\Services\StoreCompare;
 use App\Services\StoreCustomers;
 use App\Services\StoreFavorites;
@@ -157,6 +158,9 @@ class StorefrontController extends Controller
             'best' => $tiles->sortBy(fn ($t) => [min(array_map(fn ($id) => $rank[$id] ?? PHP_INT_MAX, $t['ids'])), $t['name']]),
             default => $tiles->sortBy('name'),
         };
+        if ($q !== '') {
+            rescue(fn () => StoreStats::search($request, $store, $q, $tiles->count())); // كلمات البحث في لوحة المتجر (TAS-2885)
+        }
         $per = $listing['per_page'];
         $page = new LengthAwarePaginator($tiles->values()->forPage(max(1, $request->integer('page', 1)), $per), $tiles->count(), $per, max(1, $request->integer('page', 1)), ['path' => $request->url(), 'query' => $request->query()]);
 
@@ -1160,6 +1164,7 @@ class StorefrontController extends Controller
         $data['referral_code'] = Referrals::normalize($data['referral_code'] ?? null) ?? Referrals::fromCookie($request, $store);
         $order = $this->orders->place($store, $data, $customer);
         StoreCarts::converted($store, $customer, $order);
+        rescue(fn () => StoreStats::ordered($request, $store)); // آخر خطوة في قمع الشراء (TAS-2885)
         if ($order->status !== 'pending_payment') {
             return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.track', $order->public_token)], 201);
         }

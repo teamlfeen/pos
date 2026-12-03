@@ -19,6 +19,8 @@
     </form>
     </x-slot:actions>
 
+    @include('dashboard.switch', ['active' => null])
+
     {{-- «ابدأ هنا» (TAS-2976): خطوات الإعداد حتى تكتمل أو يخفيها المالك --}}
     @if ($onboarding)
         @php $ob = $onboarding['progress']; @endphp

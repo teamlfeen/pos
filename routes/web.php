@@ -130,6 +130,7 @@ use App\Http\Controllers\ZatcaController;
 use App\Http\Middleware\StoreGate;
 use App\Http\Middleware\StoreLocale;
 use App\Http\Middleware\TrackInfluencerRef;
+use App\Http\Middleware\TrackStoreVisit;
 use App\Models\OnlineStore;
 use App\Models\PurchaseRequest;
 use App\Models\TransferRequest;
@@ -402,7 +403,7 @@ Route::middleware([StoreLocale::class])->prefix('my-account')->name('customer.')
 });
 
 // المتجر الإلكتروني العام (بدون دخول)
-Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::class, StoreGate::class])->group(function () {
+Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::class, StoreGate::class, TrackStoreVisit::class])->group(function () {
     Route::get('/s/{slug}', [StorefrontController::class, 'show'])->where('slug', '[a-z0-9-]{3,40}')->name('store.show');
     Route::prefix('s/{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->name('store.')->group(function () {
         Route::get('/products', [StorefrontController::class, 'products'])->name('products');
