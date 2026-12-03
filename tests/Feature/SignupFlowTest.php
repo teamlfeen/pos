@@ -31,6 +31,14 @@ class SignupFlowTest extends TestCase
         return SignupRequest::query()->latest('id')->firstOrFail();
     }
 
+    /** رابط توثيق من رسالة أُرسلت قبل إلغاء الروابط (#115) */
+    private function legacyLink(SignupRequest $req, string $token = 'legacy-link'): string
+    {
+        $req->forceFill(['email_token_hash' => hash_hmac('sha256', $token, (string) config('app.key'))])->save();
+
+        return route('signup.verify', $token);
+    }
+
     public function test_each_step_leads_to_the_next_and_the_store_is_created_only_at_the_end(): void
     {
         Mail::fake();
@@ -43,7 +51,7 @@ class SignupFlowTest extends TestCase
         $code = session('signup_debug_code');
         $emailCode = session('signup_debug_email_code');
         $this->assertMatchesRegularExpression('/^\d{6}$/', $code);
-        Mail::assertSent(SignupVerify::class, fn ($m) => $m->hasTo('saad@tailor.test') && $m->code === $emailCode && str_contains($m->url, '/signup/verify/'));
+        Mail::assertSent(SignupVerify::class, fn ($m) => $m->hasTo('saad@tailor.test') && $m->code === $emailCode && ! str_contains($m->render(), '/signup/verify/'));
 
         // لا قفز فوق خطوة لم تكتمل، والروابط القديمة تفتح صفحة التحقق
         foreach (['password', 'method', 'setup'] as $step) {
@@ -125,7 +133,8 @@ class SignupFlowTest extends TestCase
     {
         $this->post('/signup', self::DETAILS);
         $this->post(route('signup.phone.verify'), ['code' => session('signup_debug_code')]);
-        $link = session('signup_debug_link');
+        $this->assertNull($this->req()->email_token_hash);
+        $link = $this->legacyLink($this->req());
         // العودة إلى /signup في الجلسة نفسها تكمل من صفحة التحقق
         $this->get('/signup')->assertRedirect(route('signup.verification'));
         // تعديل البيانات بلا تغيير الجوال يبقي التحقق ويعود إلى الخطوة نفسها
@@ -133,11 +142,12 @@ class SignupFlowTest extends TestCase
         $this->post('/signup', ['store_name' => 'خياط الأناقة الحديث'] + self::DETAILS)->assertRedirect(route('signup.verification'));
         $this->assertSame('خياط الأناقة الحديث', $this->req()->store_name);
 
-        // جهاز آخر: جلسة جديدة بلا طلب، ورابط البريد البديل يعيده ويفتح كلمة المرور
+        // رابط قديم على جهاز آخر: يعمل مرة واحدة ثم يبطل
         $this->flushSession();
         $this->get(route('signup.password'))->assertRedirect(route('signup'));
         $this->get($link)->assertRedirect(route('signup.password'));
         $this->get('/signup')->assertRedirect(route('signup.password'));
+        $this->get($link)->assertOk()->assertSee('الرابط غير صالح');
 
         // تغيير الجوال يعيد التحقق منه
         $this->post('/signup', ['phone' => '0559998877'] + self::DETAILS)->assertRedirect(route('signup.verification'));
@@ -164,19 +174,19 @@ class SignupFlowTest extends TestCase
         $this->post(route('signup.email.resend'))->assertSessionHasNoErrors();
         $this->post(route('signup.phone.verify'), ['code' => session('signup_debug_code')])->assertRedirect(route('signup.verification'));
 
-        // رمز البريد ينتهي بعد نصف ساعة، والرابط بعد 48 ساعة
+        // رمز البريد والرابط القديم ينتهيان معًا بعد نصف ساعة
+        $link = $this->legacyLink($this->req());
         $this->travel(Signup::EMAIL_CODE_MINUTES + 1)->minutes();
         $this->post(route('signup.email.verify'), ['email_code' => session('signup_debug_email_code')])->assertSessionHasErrors('email_code');
-        $this->travel(Signup::LINK_HOURS + 1)->hours();
-        $this->get(session('signup_debug_link'))->assertOk()->assertSee('الرابط غير صالح');
+        $this->get($link)->assertOk()->assertSee('الرابط غير صالح');
     }
 
     public function test_an_old_signup_link_for_an_email_that_already_has_a_store_leads_to_login(): void
     {
         // #114: بدأ المالك التسجيل مرتين، وأنشأ المتجر من الثاني؛ رابط بريد الأول لا يعيده إلى المعالج
         $this->post('/signup', self::DETAILS);
-        $link = session('signup_debug_link');
         $first = $this->req();
+        $link = $this->legacyLink($first);
         User::query()->create(['name' => 'سعد', 'email' => 'Saad@Tailor.test', 'password' => 'Secret123', 'role' => 'owner', 'establishment_id' => \App\Models\Establishment::query()->value('id')]);
 
         $this->flushSession();

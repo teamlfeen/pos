@@ -96,7 +96,6 @@ class SignupController extends Controller
             'debugCode' => Sms::exposesCode() ? session('signup_debug_code') : null,
             // بيئة التطوير وحدها: رمز البريد ورابطه ظاهران للتجربة بلا بريد
             'debugEmailCode' => app()->isProduction() ? null : session('signup_debug_email_code'),
-            'debugLink' => app()->isProduction() ? null : session('signup_debug_link'),
             'phoneWait' => $wait($req->phone_code_sent_at),
             'emailWait' => $wait($req->email_sent_at),
             'editing' => $request->query('edit'),
@@ -308,7 +307,7 @@ class SignupController extends Controller
             } catch (\Illuminate\Validation\ValidationException) {
             }
         }
-        $request->session()->forget([Signup::SESSION, 'signup_debug_code', 'signup_debug_email_code', 'signup_debug_link']);
+        $request->session()->forget([Signup::SESSION, 'signup_debug_code', 'signup_debug_email_code']);
         Auth::login($owner);
         $request->session()->regenerate();
         // من سجّل بالإنجليزية تبقى واجهته بالإنجليزية

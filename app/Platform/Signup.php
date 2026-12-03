@@ -36,8 +36,6 @@ class Signup
 
     public const MAX_ATTEMPTS = 5;
 
-    public const LINK_HOURS = 48;
-
     /** صلاحية رمز البريد (أطول من رمز الجوال لأن البريد قد يتأخر) */
     public const EMAIL_CODE_MINUTES = 30;
 
@@ -124,7 +122,7 @@ class Signup
             return;
         }
         $req->forceFill([$field => $value] + $reset)->save();
-        session()->forget($field === 'phone' ? 'signup_debug_code' : ['signup_debug_email_code', 'signup_debug_link']);
+        session()->forget($field === 'phone' ? 'signup_debug_code' : ['signup_debug_email_code']);
         $field === 'phone' ? self::sendCode($req) : self::sendEmailCode($req, force: true);
     }
 
@@ -168,8 +166,8 @@ class Signup
     }
 
     /**
-     * رسالة توثيق البريد: رمز من 6 أرقام يُكتب في صفحة التحقق (صالح EMAIL_CODE_MINUTES)، ورابط بديل يفتح على أي جهاز
-     * (صالح LINK_HOURS). الرسالة الجديدة تُبطل السابقة.
+     * رسالة توثيق البريد: رمز من 6 أرقام يُكتب في صفحة التحقق (صالح EMAIL_CODE_MINUTES)، بلا رابط (#115).
+     * الرسالة الجديدة تُبطل السابقة.
      */
     public static function sendEmailCode(SignupRequest $req, bool $force = false): string
     {
@@ -180,24 +178,23 @@ class Signup
             throw ValidationException::withMessages(['email_code' => __('طلبت رموزًا كثيرة — حاول بعد ساعة.')]);
         }
         $code = (string) random_int(100000, 999999);
-        $token = Str::random(48);
         $req->forceFill([
-            'email_token_hash' => self::hash($token), 'email_code_hash' => self::hash($code), 'email_attempts' => 0, 'email_sent_at' => now(),
+            'email_token_hash' => null, 'email_code_hash' => self::hash($code), 'email_attempts' => 0, 'email_sent_at' => now(),
             'email_sends' => $req->email_sent_at?->gt(now()->subHour()) ? $req->email_sends + 1 : 1,
         ])->save();
         $locale = app()->getLocale();
         app()->setLocale($req->locale);
         try {
-            Mail::to($req->email)->send(new SignupVerify($req->owner_name, $req->store_name, route('signup.verify', $token), $code));
+            Mail::to($req->email)->send(new SignupVerify($req->owner_name, $req->store_name, $code));
         } catch (\Throwable $e) {
             report($e);
             throw ValidationException::withMessages(['email_code' => __('تعذر إرسال رمز البريد — تأكد من البريد أو حاول بعد قليل.')]);
         } finally {
             app()->setLocale($locale);
         }
-        // بيئة التطوير وحدها: الرمز والرابط ظاهران في صفحة التحقق للتجربة بلا صندوق بريد
+        // بيئة التطوير وحدها: الرمز ظاهر في صفحة التحقق للتجربة بلا صندوق بريد
         if (! app()->isProduction()) {
-            session()->put(['signup_debug_email_code' => $code, 'signup_debug_link' => route('signup.verify', $token)]);
+            session()->put(['signup_debug_email_code' => $code]);
         }
 
         return $code;
@@ -214,8 +211,8 @@ class Signup
             $left = self::MAX_ATTEMPTS - $req->email_attempts;
             throw ValidationException::withMessages(['email_code' => $left > 0 ? trans_choice('{1} الرمز غير صحيح — بقيت محاولة واحدة.|{2} الرمز غير صحيح — بقيت محاولتان.|[3,*] الرمز غير صحيح — بقيت :count محاولات.', $left) : __('انتهت المحاولات — اطلب رمزًا جديدًا.')]);
         }
-        $req->forceFill(['email_verified_at' => now(), 'email_code_hash' => null])->save();
-        session()->forget(['signup_debug_email_code', 'signup_debug_link']);
+        $req->forceFill(['email_verified_at' => now(), 'email_code_hash' => null, 'email_token_hash' => null])->save();
+        session()->forget('signup_debug_email_code');
     }
 
     /**
@@ -233,17 +230,18 @@ class Signup
         return true;
     }
 
-    /** فتح رابط البريد: يوثّقه ويعيد الطلب إلى الجلسة (ولو من جهاز آخر) */
+    /**
+     * رابط التوثيق في الرسائل المرسلة قبل إلغائه (#115): يعمل مرة واحدة، وقبل توثيق البريد، وفي مدة الرمز نفسها.
+     * الرسائل الجديدة فيها الرمز وحده.
+     */
     public static function verifyEmail(string $token): ?SignupRequest
     {
-        $req = SignupRequest::query()->where('email_token_hash', self::hash($token))->whereNull('completed_at')
-            ->where('email_sent_at', '>=', now()->subHours(self::LINK_HOURS))->first();
+        $req = SignupRequest::query()->where('email_token_hash', self::hash($token))->whereNull('completed_at')->whereNull('email_verified_at')
+            ->where('email_sent_at', '>=', now()->subMinutes(self::EMAIL_CODE_MINUTES))->first();
         if (! $req) {
             return null;
         }
-        $req->email_verified_at ??= now();
-        $req->email_code_hash = null;
-        $req->save();
+        $req->forceFill(['email_verified_at' => now(), 'email_code_hash' => null, 'email_token_hash' => null])->save();
         session()->put(self::SESSION, $req->token);
 
         return $req;

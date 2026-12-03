@@ -14654,5 +14654,9 @@
     "بطاقات فيزا وماستركارد": "Visa and Mastercard cards",
     "سبب الرفض:": "Rejection reason:",
     "حدود المبالغ": "Amount limits",
-    "هذا البريد له متجر مسجّل من قبل، فلم يعد رابط التسجيل صالحًا. سجّل الدخول، وإن نسيت كلمة المرور فاختر «نسيت كلمة المرور».": "This email already has a registered store, so the sign-up link is no longer valid. Log in, and if you've forgotten your password choose “Forgot password?”."
+    "هذا البريد له متجر مسجّل من قبل، فلم يعد رابط التسجيل صالحًا. سجّل الدخول، وإن نسيت كلمة المرور فاختر «نسيت كلمة المرور».": "This email already has a registered store, so the sign-up link is no longer valid. Log in, and if you've forgotten your password choose “Forgot password?”.",
+    "أرسلنا إليه رمزًا من 6 أرقام. إن لم تجد الرسالة فابحث في البريد غير المرغوب فيه.": "We sent it a 6-digit code. If you can't find the message, check your spam folder.",
+    "أكمل التسجيل واطلب رمزًا جديدًا": "Continue sign-up and request a new code",
+    "الرمز صالح :minutes دقيقة. إن لم تطلب التسجيل فتجاهل هذه الرسالة.": "The code is valid for :minutes minutes. If you didn't request a sign-up, ignore this message.",
+    "انتهت صلاحية رابط التوثيق أو استُخدم من قبل، والتوثيق الآن برمز يصل إلى بريدك.": "The verification link has expired or was already used. Verification now uses a code sent to your email."
 }

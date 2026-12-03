@@ -10,7 +10,7 @@
         'email' => [
             'title' => __('البريد الإلكتروني'), 'value' => $req->email, 'done' => $req->email_verified_at !== null,
             'field' => 'email_code', 'action' => route('signup.email.verify'), 'resend' => route('signup.email.resend'), 'wait' => $emailWait,
-            'debug' => $debugEmailCode, 'type' => 'email', 'hint' => __('أرسلنا إليه رمزًا من 6 أرقام، ومعه رابط يوثّقه من أي جهاز. إن لم تجد الرسالة فابحث في البريد غير المرغوب فيه.'),
+            'debug' => $debugEmailCode, 'type' => 'email', 'hint' => __('أرسلنا إليه رمزًا من 6 أرقام. إن لم تجد الرسالة فابحث في البريد غير المرغوب فيه.'),
             'icon' => 'M3 7l9 6 9-6M5 5h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z',
         ],
     ];
@@ -67,7 +67,6 @@
                         @error($c['field'])<p class="text-sm text-red-600" role="alert">{{ $message }}</p>@enderror
                         <p class="text-xs leading-5 text-slate-500">{{ $c['hint'] }}</p>
                         @if ($c['debug'])<p class="text-xs text-slate-500" data-debug-{{ $key }}>{{ __('بيئة التجربة: الرمز :code', ['code' => $c['debug']]) }}</p>@endif
-                        @if ($key === 'email' && $debugLink)<a href="{{ $debugLink }}" class="text-xs text-slate-500 underline" data-debug-link>{{ __('بيئة التجربة: فتح رابط التوثيق') }}</a>@endif
                     </form>
                     <form method="POST" action="{{ $c['resend'] }}" class="mt-2" data-code-form="{{ $key }}" @if ($editing === $key) hidden @endif>
                         @csrf
