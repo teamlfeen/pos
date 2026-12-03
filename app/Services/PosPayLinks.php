@@ -387,11 +387,45 @@ class PosPayLinks
         return true;
     }
 
-    public function cancel(PayRequest $req): void
+    /**
+     * يلغي رابطًا مفتوحًا. دفعة بدأها العميل عبر بوابة دفع لفين تُلغى لديها أولًا (TAS-2851)، فلا يدفع بعد الإلغاء.
+     * false = دفع العميل أو دفعته قيد التأكيد، فيبقى الرابط حتى تُحسم.
+     */
+    public function cancel(PayRequest $req): bool
     {
-        if ($req->state() === 'open') {
-            $req->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+        if ($req->state() !== 'open') {
+            return true;
         }
+        foreach ($this->attempts($req)->whereIn('status', ['initiated', 'pending'])->get() as $p) {
+            $p = $this->payments->verify($p);
+            if (in_array($p->status, ['pending', 'paid'], true)) {
+                return false;
+            }
+            if ($p->status === 'initiated' && $p->gateway === 'lfeen' && $p->gateway_id) {
+                if (! $this->payments->lfeen()->cancel($p)) {
+                    $p = $this->payments->verify($p);
+                    if ($p->status !== 'failed' && $p->status !== 'expired') {
+                        return false;
+                    }
+                }
+                $p->isFinal() || $p->update(['status' => 'failed', 'result_message' => 'cancelled']);
+            }
+        }
+        $req->update(['status' => 'cancelled', 'cancelled_at' => now()]);
+
+        return true;
+    }
+
+    /** للعميل دفعة على الرابط وصلت البوابة وتنتظر التأكيد */
+    public static function paying(PayRequest $req): bool
+    {
+        return OnlinePayment::where('status', 'pending')->where(fn ($q) => $q->where('pay_request_id', $req->id)->when($req->invoice_id, fn ($q) => $q->orWhere('invoice_id', $req->invoice_id)))->exists();
+    }
+
+    /** محاولات الدفع على الرابط (على طلبه قبل الإصدار، أو على فاتورته) */
+    private function attempts(PayRequest $req)
+    {
+        return OnlinePayment::where(fn ($q) => $q->where('pay_request_id', $req->id)->when($req->invoice_id, fn ($q) => $q->orWhere('invoice_id', $req->invoice_id)));
     }
 
     /** نص رسالة الرابط للعميل (واتساب أو رسالة نصية) */

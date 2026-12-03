@@ -112,7 +112,7 @@ class MockMerchants
         $m = [
             'id' => $id, 'client' => $this->clientId, 'reference' => $in['reference'], 'created_at' => now()->utc()->toIso8601ZuluString(),
             'status' => 'pending_review', 'documents' => [], 'domains' => [],
-            'capabilities' => ['card' => ['status' => 'pending'], 'mada' => ['status' => 'pending'], 'apple_pay' => ['status' => 'pending']],
+            'capabilities' => ['card' => ['status' => 'pending'], 'mada' => ['status' => 'pending'], 'apple_pay' => ['status' => 'pending'], 'tabby' => ['status' => 'pending'], 'tamara' => ['status' => 'pending']],
             'limits' => self::DEFAULT_LIMITS, 'stale' => [],
         ];
         $m = $this->apply($m, $in);
@@ -329,7 +329,7 @@ class MockMerchants
         ];
     }
 
-    private function find(string $id): ?array
+    public function find(string $id): ?array
     {
         $m = Cache::get(self::PREFIX.'m:'.$id);
 

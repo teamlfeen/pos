@@ -57,6 +57,9 @@ class StorePaymentController extends Controller
             } catch (PaymentLinkException $e) {
                 return redirect(self::choosePage($order))->with('error', $e->getMessage());
             }
+            if ($p->gateway === 'lfeen' && $p->redirect_url) { // البطاقة عبر بوابة دفع لفين: صفحتها لا نموذجنا
+                return redirect()->away($p->redirect_url);
+            }
         } elseif ($p->link_expires_at?->isPast()) {
             return redirect(self::choosePage($order))->with('error', __('انتهت صلاحية رابط الدفع.'));
         }
@@ -118,7 +121,7 @@ class StorePaymentController extends Controller
             return redirect(StoreDomain::route('store.pay', $token))->with('error', __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.'));
         }
 
-        return $p->provider === 'hyperpay' ? redirect(StoreDomain::route('store.link', $p->link_token)) : redirect()->away($p->redirect_url);
+        return $p->redirect_url ? redirect()->away($p->redirect_url) : redirect(StoreDomain::route('store.link', $p->link_token));
     }
 
     /**
@@ -175,7 +178,7 @@ class StorePaymentController extends Controller
             return match ($p->status) {
                 'paid' => $to->with('status', __('تم الدفع، شكرًا لك. وصل الطلب إلى المتجر.')),
                 'pending' => $to->with('status', __('الدفع قيد التأكيد. يصل الطلب إلى المتجر فور تأكيده.')),
-                default => $to->with('error', ($p->provider === 'hyperpay' ? HyperPay::message($p->result_code) : null) ?? __('لم تكتمل عملية الدفع.')),
+                default => $to->with('error', ($p->provider === 'hyperpay' || $p->gateway === 'lfeen' ? StorePayments::failure($p) : null) ?? __('لم تكتمل عملية الدفع.')),
             };
         }
         if ($p->status === 'paid') {
@@ -184,7 +187,7 @@ class StorePaymentController extends Controller
         if ($p->status === 'pending') {
             return redirect(StoreDomain::route('store.track', $order->public_token))->with('status', __('الدفع قيد التأكيد. يصل طلبك إلى المتجر فور تأكيده.'));
         }
-        $reason = $p->provider === 'hyperpay' ? HyperPay::message($p->result_code) : ($p->result_message === 'cancelled' ? __('ألغيت عملية التقسيط.') : __('لم تُعتمد عملية التقسيط. جرّب طريقة أخرى.'));
+        $reason = StorePayments::failure($p);
 
         return redirect(StoreDomain::route('store.pay', $order->public_token))->with('error', $reason ?? __('لم تكتمل عملية الدفع.'));
     }

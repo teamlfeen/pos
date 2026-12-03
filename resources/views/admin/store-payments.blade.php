@@ -330,6 +330,7 @@
                 'client_secret' => [__('سر العميل (client_secret)'), true, ''],
                 'scope' => [__('الصلاحيات (scope، اختياري)'), false, 'payments:write merchants:write'],
                 'base_url' => [__('رابط الـ API (اختياري)'), false, $lp['base_url']],
+                'webhook_secret' => [__('سر توقيع الإشعارات (webhook secret)'), true, ''],
             ];
         @endphp
         <section id="lfeen-payments" class="card mt-5 space-y-4 scroll-mt-20" data-lfeen-payments="{{ $lp['mode'] }}">
@@ -337,6 +338,7 @@
                 <h2 class="font-bold">{{ __('بوابة دفع لفين') }}</h2>
                 <span class="badge {{ $lp['configured'] ? 'badge-good' : 'badge-warn' }}" data-lp-configured="{{ $lp['configured'] ? 1 : 0 }}">{{ $lp['configured'] ? __('مكتمل الإعداد') : __('ينقصه معرّف العميل أو سره') }}</span>
                 <span class="text-xs text-slate-500">{{ __('البيئة: :mode', ['mode' => $lpModes[$lp['mode']]]) }}</span>
+                <span class="badge {{ $lp['routing'] ? 'badge-good' : '' }}" data-lp-routing="{{ $lp['routing'] ? 1 : 0 }}">{{ $lp['routing'] ? __('تحصيل المدفوعات عبر لفين مفعّل') : __('التحصيل عبر لفين موقوف') }}</span>
                 @if ($lp['token_expires_at'])
                     <span class="text-xs text-slate-500" data-lp-token>{{ __('التوكن صالح حتى :time', ['time' => \Illuminate\Support\Carbon::createFromTimestamp($lp['token_expires_at'])->timezone(config('app.display_timezone'))->format('H:i')]) }}</span>
                 @endif
@@ -390,6 +392,18 @@
                             @error('lp.'.$k)<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
                         </div>
                     @endforeach
+                </div>
+                <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-lp-route>
+                    <input type="hidden" name="route" value="0">
+                    <label class="flex items-start gap-3 text-sm">
+                        <input type="checkbox" name="route" value="1" class="mt-1 size-4 accent-slate-900 dark:accent-white" @checked(old('route', $lsv['route']))>
+                        <span class="min-w-0"><b>{{ __('تحصيل مدفوعات المتاجر عبر بوابة لفين') }}</b>
+                            <span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ __('يمر الدفع بالبطاقات وApple Pay وتابي وتمارا عبر لفين لكل منشأة مفعّلة لديها بالطريقة نفسها، ويُحوَّل العميل إلى صفحة لفين ثم «جارٍ التأكيد»، ولا تصدر الفاتورة إلا بعد نجاح الدفع. المنشآت غير المفعّلة والحسابات الخاصة تبقى كما هي.') }}</span>
+                            @if ($lp['production'] && $lp['mode'] === 'mock')<span class="mt-1 block text-xs text-amber-700 dark:text-amber-300">{{ __('في بيئة الإنتاج لا يُوجَّه دفع العملاء إلى المحاكي.') }}</span>@endif
+                        </span>
+                    </label>
+                    @error('route')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                    <div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500"><span>{{ __('رابط الإشعارات لتسجيله لدى لفين:') }}</span><bdi dir="ltr" class="select-all break-all font-mono" data-lp-webhook>{{ $lp['webhook_url'] }}</bdi></div>
                 </div>
                 <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
                     <li>{{ __('المحاكي يعمل داخل النظام بعقد لفين نفسه دون اتصال بالشبكة، ببيانات دخول ثابتة، حتى تُفتح بيئة التجربة لدى لفين.') }}</li>
@@ -448,7 +462,7 @@
                             @foreach ($lp['calls'] as $c)
                                 <tr>
                                     <td class="whitespace-nowrap px-3 py-1.5"><bdi dir="ltr">{{ $c->created_at?->timezone(config('app.display_timezone'))->format('H:i:s') }}</bdi></td>
-                                    <td class="px-3 py-1.5 font-mono sm:whitespace-nowrap"><bdi dir="ltr" class="whitespace-nowrap">{{ $c->method }} {{ $c->path }}</bdi><div class="whitespace-normal break-all text-[11px] text-slate-500 sm:hidden"><bdi dir="ltr" class="select-all">{{ $c->request_id }}</bdi></div></td>
+                                    <td class="px-3 py-1.5 font-mono sm:whitespace-nowrap"><bdi dir="ltr" class="break-all sm:whitespace-nowrap sm:break-normal">{{ $c->method }} {{ $c->path }}</bdi><div class="whitespace-normal break-all text-[11px] text-slate-500 sm:hidden"><bdi dir="ltr" class="select-all">{{ $c->request_id }}</bdi></div></td>
                                     <td class="whitespace-nowrap px-3 py-1.5"><span class="badge {{ $c->status && $c->status < 400 ? 'badge-good' : 'badge-bad' }}"><bdi dir="ltr">{{ $c->status ?? '—' }}{{ $c->code ? ' '.$c->code : '' }}</bdi></span> <span class="hidden text-slate-500 sm:inline"><bdi dir="ltr">{{ $c->duration_ms }} ms</bdi></span></td>
                                     <td class="hidden whitespace-nowrap px-3 py-1.5 font-mono sm:table-cell"><bdi dir="ltr" class="select-all">{{ $c->request_id }}</bdi></td>
                                 </tr>

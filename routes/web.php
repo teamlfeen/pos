@@ -39,6 +39,7 @@ use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LabelTemplateController;
 use App\Http\Controllers\LegalRequestController;
 use App\Http\Controllers\LfeenPayController;
+use App\Http\Controllers\LfeenPaymentController;
 use App\Http\Controllers\LoyaltyCardController;
 use App\Http\Controllers\LoyaltyController;
 use App\Http\Controllers\MailAccountController;
@@ -536,10 +537,18 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
     });
     Route::post('/o/{token}/lfeen-pay', [LfeenPayController::class, 'send'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.lfeen.send');
     Route::post('/o/{token}/lfeen-pay/cancel', [LfeenPayController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.lfeen.cancel');
+    // بوابة دفع لفين (TAS-2851 المرحلة 3): الرجوع من صفحتها ثم «جارٍ التأكيد»، ومحاكاة صفحتها في وضع المحاكي
+    Route::prefix('lfp')->controller(LfeenPaymentController::class)->name('store.lfp.')->group(function () {
+        Route::get('/{payment}/return', 'back')->where('payment', '[a-z0-9]{20,24}')->name('return');
+        Route::get('/{payment}/status', 'status')->where('payment', '[a-z0-9]{20,24}')->withoutMiddleware('throttle:store')->middleware('throttle:40,1')->name('status');
+        Route::get('/mock/{id}', 'mock')->where('id', 'pay_[a-z0-9]{20}')->name('mock');
+        Route::post('/mock/{id}', 'mockDecide')->where('id', 'pay_[a-z0-9]{20}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('mock.decide');
+    });
     Route::get('/o/sim/{id}', [StorePaymentController::class, 'simulate'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.simulate');
     Route::post('/o/sim/{id}', [StorePaymentController::class, 'decide'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.decide');
 });
 Route::post('/payments/{provider}/notify', [StorePaymentController::class, 'notify'])->whereIn('provider', ['tabby', 'tamara'])->middleware('throttle:120,1')->name('payments.bnpl.notify');
+Route::post('/payments/lfeen/webhook', [LfeenPaymentController::class, 'webhook'])->middleware('throttle:240,1')->name('payments.lfeen.webhook');
 Route::post('/payments/hyperpay/webhook/{store}', [StorePaymentController::class, 'hyperpayWebhook'])->wherePublicId('store')->middleware('throttle:120,1')->name('payments.store-webhook');
 
 // إشعارات HyperPay (مشفّرة، بلا جلسة ولا CSRF)، والمحاكي المحلي (HYPERPAY_MODE=simulator)

@@ -847,6 +847,7 @@
             <span id="lwState" class="badge badge-warn shrink-0" aria-live="polite">{{ __('بانتظار الدفع') }}</span>
         </div>
         <div id="lwAmt" class="mt-3 text-center text-3xl font-bold tabular-nums"></div>
+        <p id="lwLeft" class="mt-1 hidden text-center text-sm text-slate-500"><span>{{ __('ينتهي الرابط خلال') }}</span> <bdi dir="ltr" class="font-semibold tabular-nums"></bdi></p>
         <p id="lwSent" class="mt-3 flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 p-2 text-center text-sm font-semibold dark:bg-slate-800" aria-live="polite"></p>
         <div id="lwQr" class="mt-3 hidden text-center">
             <img alt="{{ __('رمز QR لرابط الدفع') }}" class="mx-auto size-48 rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700">
@@ -2221,11 +2222,29 @@
                 : [OK_ICON, __('نُسخ الرابط. الصقه للعميل.')];
             line.innerHTML = msg.join(''); line.classList.toggle('text-red-700', !sent || !sent.ok); line.classList.toggle('dark:text-red-300', !sent || !sent.ok);
         }
+        // عدّاد صلاحية الرابط (TAS-2851) بفرق ساعة الخادم عن الجهاز
+        let lwTimer = null;
+        function linkCountdown(d) {
+            clearInterval(lwTimer);
+            const box = $('lwLeft'), open = d.pay_link.state === 'open' && d.pay_link.expires_ts;
+            box.classList.toggle('hidden', !open);
+            if (!open) return;
+            const skew = d.pay_link.now_ts ? d.pay_link.now_ts * 1000 - Date.now() : 0;
+            const draw = () => {
+                const s = Math.max(0, Math.round((d.pay_link.expires_ts * 1000 - (Date.now() + skew)) / 1000));
+                const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, p = n => String(n).padStart(2, '0');
+                box.querySelector('bdi').textContent = (h ? h + ':' + p(m) : m) + ':' + p(x);
+                box.classList.toggle('text-red-700', s < 300); box.classList.toggle('dark:text-red-300', s < 300);
+                if (!s) clearInterval(lwTimer);
+            };
+            draw(); lwTimer = setInterval(draw, 1000);
+        }
         function linkState(d) {
             const st = d.pay_link.state, b = $('lwState');
-            b.textContent = d.pay_link.state_label; b.className = 'badge shrink-0 ' + (st === 'open' ? 'badge-warn' : st === 'paid' ? 'badge-good' : '');
+            b.textContent = d.pay_link.paying ? __('قيد تأكيد الدفع') : d.pay_link.state_label; b.className = 'badge shrink-0 ' + (st === 'open' ? 'badge-warn' : st === 'paid' ? 'badge-good' : '');
             $('lwErr').textContent = d.error || ''; $('lwErr').classList.toggle('hidden', !d.error);
-            $('lwCancel').classList.toggle('hidden', st !== 'open');
+            $('lwCancel').classList.toggle('hidden', st !== 'open' || !!d.pay_link.paying);
+            linkCountdown(d);
             $('dPayLink').classList.toggle('hidden', st !== 'open');
         }
         // نافذة الرابط: من الإصدار (مع نتيجة الإرسال) أو من قائمة «روابط الدفع»
@@ -2238,6 +2257,9 @@
             const via = sent?.via || d.pay_link.via;
             $('lwQr').classList.toggle('hidden', !(via === 'qr' && d.pay_link.qr));
             if (d.pay_link.qr) $('lwQr').querySelector('img').src = d.pay_link.qr;
+            else if (via === 'qr' && d.pay_link.state === 'open') fetch(linkUrl('show', d.pay_request_id), {headers: {Accept: 'application/json'}}).then(r => r.ok ? r.json() : null).then(x => {
+                if (x?.pay_link.qr && linkCur === d.pay_request_id) { $('lwQr').querySelector('img').src = x.pay_link.qr; $('lwQr').classList.remove('hidden'); }
+            }).catch(() => {});
             $('lwVia').innerHTML = (PAY_LINK?.send || []).map(v => `<button type="button" data-via="${v.key}" class="btn ${v.key === via ? 'btn-primary' : 'btn-ghost'} !px-3 !py-1 text-xs">${esc(v.label)}</button>`).join('');
             $('lwVia').querySelectorAll('[data-via]').forEach(b => b.onclick = () => linkResend(d, b.dataset.via, b));
             linkSentLine(d, sent === undefined ? (d.pay_link.via ? {via: d.pay_link.via, ok: true, auto: !!viaOf(d.pay_link.via)?.auto} : null) : sent);
@@ -2245,7 +2267,9 @@
             $('lwCancel').onclick = async () => {
                 if (!confirm(__('إلغاء رابط الدفع؟ لن تصدر فاتورة لهذا الطلب.'))) return;
                 const r = await post(linkUrl('cancel', d.pay_request_id), {});
-                if (r.ok) { const x = await r.json(); linkRemember(x.pay_request_id, x.pay_link.state); linkState(x); linkPoll(); }
+                const x = await r.json().catch(() => null);
+                if (r.ok) { linkRemember(x.pay_request_id, x.pay_link.state); linkState(x); linkPoll(); }
+                else { if (x?.pay_link) linkState(x); flash(errText(x || {}), 'error'); }
             };
             $('linkWait').open || $('linkWait').showModal();
         }

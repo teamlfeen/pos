@@ -30,7 +30,13 @@ class LfeenPayMerchant extends Model
         'rejected' => ['مرفوض', 'badge-bad'],
     ];
 
-    public const CAPABILITIES = ['card' => 'بطاقات فيزا وماستركارد', 'mada' => 'مدى', 'apple_pay' => 'Apple Pay'];
+    public const CAPABILITIES = ['card' => 'بطاقات فيزا وماستركارد', 'mada' => 'مدى', 'apple_pay' => 'Apple Pay', 'tabby' => 'تابي', 'tamara' => 'تمارا'];
+
+    /** القدرة مفعّلة لدى لفين (card | mada | apple_pay | tabby | tamara) */
+    public function can(string $capability): bool
+    {
+        return $this->isActive() && (($this->capabilities[$capability]['status'] ?? null) === 'active');
+    }
 
     protected function casts(): array
     {

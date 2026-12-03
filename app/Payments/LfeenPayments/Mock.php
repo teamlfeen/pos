@@ -14,6 +14,7 @@ use Psr\Http\Message\RequestInterface;
  * المرحلة 1: POST oauth/token وGET client، وأخطاء invalid_client وinvalid_token وrate_limited (Retry-After)، وRequest-Id في كل رد.
  * المرحلة 2: المنشآت والمستندات والنطاقات (MockMerchants)، وIdempotency-Key إجباري على كل POST: المفتاح نفسه بالطلب نفسه
  * يعيد الرد المحفوظ مع Idempotent-Replayed، وبطلب مختلف = 422 idempotency_key_reused.
+ * المرحلة 3: الدفعات والإلغاء والاسترداد (MockPayments)، وتوقيع الإشعارات (sign).
  */
 class Mock
 {
@@ -34,6 +35,14 @@ class Mock
     public static function throttleNext(int $seconds, int $times = 1): void
     {
         Cache::put('lfeenpay:mock:throttle', ['seconds' => $seconds, 'times' => $times], 300);
+    }
+
+    /** توقيع إشعار كما يرسله لفين: Lfeen-Signature: t=<unix>,v1=<HMAC-SHA256(t.body) بسر الإشعارات> */
+    public static function sign(string $body, string $secret, ?int $t = null): string
+    {
+        $t ??= now()->getTimestamp();
+
+        return 't='.$t.',v1='.hash_hmac('sha256', $t.'.'.$body, $secret);
     }
 
     private function handle(RequestInterface $request): Response
@@ -72,7 +81,12 @@ class Mock
 
     private function resource(RequestInterface $request, string $method, string $path, array $client): Response
     {
-        $scope = str_starts_with($path, 'merchants') || str_starts_with($path, 'return_domains') ? 'merchants:'.($method === 'GET' ? 'read' : 'write') : null;
+        $scope = match (true) {
+            str_starts_with($path, 'merchants') || str_starts_with($path, 'return_domains') => 'merchants:'.($method === 'GET' ? 'read' : 'write'),
+            str_starts_with($path, 'payments') => 'payments:'.($method === 'GET' ? 'read' : 'write'),
+            str_starts_with($path, 'refunds') => 'refunds:write',
+            default => null,
+        };
         if ($scope && ! in_array($scope, $client['scopes'], true)) {
             return $this->error(403, 'insufficient_scope', 'The token lacks the '.$scope.' scope.', 'authentication_error');
         }
@@ -98,7 +112,8 @@ class Mock
         }
         $query = [];
         parse_str($request->getUri()->getQuery(), $query);
-        $result = (new MockMerchants((string) config('lfeenpay.mock.client_id')))->route($method, $path, $json, $multipart, $query);
+        $result = (new MockPayments((string) config('lfeenpay.mock.client_id')))->route($method, $path, $json)
+            ?? (new MockMerchants((string) config('lfeenpay.mock.client_id')))->route($method, $path, $json, $multipart, $query);
         if (! $result) {
             return $this->error(404, 'resource_missing', 'No such endpoint: '.$method.' /'.$path, 'invalid_request_error');
         }

@@ -67,7 +67,7 @@ class LfeenPayController extends Controller
         session()->put('lfeen_pay.'.$req->online_order_id, $token);
         Log::info('LFEEN Pay: payer started', ['request' => $req->id, 'method' => $p->method]);
 
-        return $p->provider === 'hyperpay' ? redirect(StoreDomain::route('store.link', $p->link_token)) : redirect()->away($p->redirect_url);
+        return $p->redirect_url ? redirect()->away($p->redirect_url) : redirect(StoreDomain::route('store.link', $p->link_token));
     }
 
     /** «تأكيد ودفع الآن» بالبطاقة البنكية (TAS-3015): الـ checkout يُنشأ الآن بـ Entity العلامة، ورقم البطاقة لا يصل إلى هنا */

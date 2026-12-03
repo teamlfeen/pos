@@ -2,12 +2,14 @@
      كل الطرق في نموذج واحد وزر «تأكيد ودفع الآن». «بطاقة بنكية» واحدة بشعارات مدى وفيزا وماستركارد، تُعرف علامتها من أول أرقامها في المتصفح،
      ولا يُطلب الـ checkout من البوابة إلا بعد التأكيد (cardUrl) بـ Entity العلامة، ثم تُرسل البطاقة من المتصفح إلى البوابة مباشرة (لا تمر بخادمنا) ثم 3DS.
      تابي وتمارا وApple Pay تُرسل إلى startUrl كما كانت. المتغيرات: tree (بعد StorePayments::unifyCards) وstartUrl وcardUrl وamount وcur وsimulator وlive.
+     hosted (من unifyCards عند مرور البطاقات عبر بوابة دفع لفين، TAS-2851): لا حقول بطاقة هنا، والدافع يُحوَّل إلى صفحة لفين الآمنة ثم «جارٍ التأكيد».
      embedded=true: داخل نموذج قائم (دفع الاشتراك والإضافات) بزره، فيُرسل cardUrl حقول النموذج كلها مع العلامة --}}
 @php
     $f ??= fn ($v) => number_format((float) $v, 2);
     $installments = ['tabby' => 4, 'tamara' => 3];
     $first = true;
     $embedded ??= false;
+    $hosted = collect($tree)->flatMap(fn ($g) => $g['children'])->contains(fn ($c) => ! empty($c['bank']) && ! empty($c['hosted']));
     $uid = 'cc'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(5));
     $cfg = [
         'card' => $cardUrl, 'bins' => \App\Payments\HyperPay::madaBins(),
@@ -34,7 +36,7 @@
                     @endphp
                     <div class="pay-opt rounded-xl border border-slate-300 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white" data-pay="{{ $value }}">
                         <label class="flex cursor-pointer items-center gap-3 p-3 text-sm">
-                            <input type="radio" name="pick" value="{{ $value }}" data-method="{{ $c['method'] }}" data-brand="{{ $c['brand'] ?? '' }}" data-can-save="{{ ! empty($c['bank']) ? 1 : 0 }}" @if (! empty($c['bank'])) data-brands="{{ implode(' ', $c['brands']) }}" @endif class="size-4 shrink-0 accent-slate-900 dark:accent-white" @checked($first)>
+                            <input type="radio" name="pick" value="{{ $value }}" data-method="{{ $c['method'] }}" data-brand="{{ $c['brand'] ?? '' }}" @if (! empty($c['hosted'])) data-hosted="1" @endif data-can-save="{{ ! empty($c['bank']) ? 1 : 0 }}" @if (! empty($c['bank'])) data-brands="{{ implode(' ', $c['brands']) }}" @endif class="size-4 shrink-0 accent-slate-900 dark:accent-white" @checked($first)>
                             @if ($n)
                                 <span class="min-w-0 flex-1"><b>{{ $c['label'] }} — {{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} <span class="whitespace-nowrap">{{ __('كل دفعة') }} <bdi class="tabular-nums">{{ $f($amount / $n) }}</bdi> {{ $cur }}</span></span></span>
                                 @include('store.pay-icons', ['only' => [$c['method']]])
@@ -50,7 +52,9 @@
                                 @include('store.pay-icons', ['only' => ['applepay']])
                             @endif
                         </label>
-                        @if (! empty($c['bank']))
+                        @if (! empty($c['bank']) && ! empty($c['hosted']))
+                            <p class="border-t border-slate-200 p-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300" data-hosted-note>{{ __('تُدخل بيانات البطاقة في صفحة بوابة دفع لفين الآمنة بعد التأكيد، ثم تعود إلى هنا.') }}@if (\App\Payments\LfeenPayments\Settings::mode() === 'mock') {{ __('وضع المحاكاة: لا يُخصم أي مبلغ.') }}@endif</p>
+                        @elseif (! empty($c['bank']))
                             {{-- حقول البطاقة بلا name: لا تُرسل مع النموذج إلى خادمنا أبدًا --}}
                             <div class="grid grid-cols-2 gap-3 border-t border-slate-200 p-3 dark:border-slate-800" data-card-fields @unless ($first) hidden @endunless>
                                 <label class="col-span-2 block text-xs">
@@ -88,7 +92,7 @@
     @endforeach
     <p class="hidden rounded-xl bg-rose-50 p-3 text-center text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert" data-form-error></p>
     @unless ($embedded)<button class="btn btn-primary w-full" data-pay-now>{{ __('تأكيد ودفع الآن') }} · <bdi class="tabular-nums">{{ $f($amount) }}</bdi> {{ $cur }}</button>@endunless
-    <p class="flex items-start gap-1.5 text-xs text-slate-500"><svg class="mt-0.5 size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>{{ __('تُرسل بيانات البطاقة مشفرة إلى بوابة الدفع مباشرة، ولا تصل إلى المتجر ولا تُحفظ. قد يطلب بنكك رمز تحقق.') }}</p>
+    <p class="flex items-start gap-1.5 text-xs text-slate-500"><svg class="mt-0.5 size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>{{ $hosted ? __('يتم الدفع في صفحة بوابة دفع لفين الآمنة، ولا تصل بيانات البطاقة إلى المتجر ولا تُحفظ. قد يطلب بنكك رمز تحقق.') : __('تُرسل بيانات البطاقة مشفرة إلى بوابة الدفع مباشرة، ولا تصل إلى المتجر ولا تُحفظ. قد يطلب بنكك رمز تحقق.') }}</p>
     <noscript><p class="text-sm text-rose-600">{{ __('فعّل JavaScript في المتصفح لإتمام الدفع.') }}</p></noscript>
 </div>
 @unless ($embedded)</form>@endunless

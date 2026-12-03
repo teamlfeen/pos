@@ -414,14 +414,17 @@ class PosController extends Controller
     {
         abort_unless($request->user()->can('sell') && $payRequest->cash_register_id && CashRegister::forUser($request->user())->whereKey($payRequest->cash_register_id)->exists(), 404);
 
-        return response()->json(self::pendingPayload($payRequest));
+        // الرابط المرسل برمز QR يعود برمزه (القائمة بلا رموز لتبقى خفيفة)
+        return response()->json(self::pendingPayload($payRequest, $payRequest->sent_via === 'qr' && $payRequest->state() === 'open'));
     }
 
     /** الكاشير يلغي رابطًا لم يُدفع: لا فاتورة ولا أثر */
     public function payLinkCancel(Request $request, PayRequest $payRequest, PosPayLinks $links): JsonResponse
     {
         abort_unless($request->user()->can('sell') && $payRequest->cash_register_id && CashRegister::forUser($request->user())->whereKey($payRequest->cash_register_id)->exists(), 404);
-        $links->cancel($payRequest);
+        if (! $links->cancel($payRequest)) {
+            return response()->json(['message' => __('دفع العميل الآن عبر بوابة الدفع، وننتظر تأكيده، فلا يمكن إلغاء الرابط. تصدر الفاتورة فور التأكيد، أو تُسترد الدفعة إن رُفضت.')] + self::pendingPayload($payRequest->fresh()), 409);
+        }
 
         return response()->json(self::pendingPayload($payRequest->fresh()));
     }
@@ -472,6 +475,9 @@ class PosController extends Controller
             'url' => $url, 'phone' => $req->phone, 'amount' => (float) $req->amount, 'text' => $text, 'state' => $req->state(), 'state_label' => $req->stateLabel(),
             'via' => $req->sent_via, 'sent_at' => $req->sent_at?->timezone(config('app.display_timezone'))->format('H:i'),
             'expires_at' => $req->expires_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i'),
+            // للعدّاد في نافذة الانتظار (TAS-2851)، وpaying = دفعة العميل وصلت البوابة وتنتظر التأكيد فلا يُلغى الرابط
+            'expires_ts' => $req->expires_at->getTimestamp(), 'now_ts' => now()->getTimestamp(),
+            'paying' => $req->state() === 'open' && PosPayLinks::paying($req),
             'whatsapp' => 'https://wa.me/'.$digits.'?text='.rawurlencode($text),
             'sms' => 'sms:'.($digits ? '+'.$digits : '').'?&body='.rawurlencode($text),
         ];

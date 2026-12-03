@@ -1502,5 +1502,7 @@
     "فتح": "Open",
     "فتح واتساب": "Open WhatsApp",
     "رابط الدفع": "Payment link",
-    "إلغاء الرابط": "Cancel link"
+    "إلغاء الرابط": "Cancel link",
+    "ينتهي الرابط خلال": "Link expires in",
+    "قيد تأكيد الدفع": "Confirming payment"
 }

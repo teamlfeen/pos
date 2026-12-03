@@ -35,7 +35,7 @@ class PaymentLinkController extends Controller
         } catch (PaymentLinkException $e) {
             return response()->json(['errorCode' => $e->errorCode, 'message' => $e->getMessage()], $e->status);
         }
-        $card = $p->provider === 'hyperpay';
+        $card = $p->provider === 'hyperpay' && $p->gateway !== 'lfeen';
 
         return response()->json([
             'checkoutId' => $card ? $p->checkout_id : null,
@@ -61,7 +61,7 @@ class PaymentLinkController extends Controller
             'paymentStatus' => StorePayments::linkStatus($p),
             'method' => $p->method, 'amount' => round((float) $p->amount, 2), 'currencyCode' => $p->currency,
             'orderNumber' => $order->number, 'orderConfirmed' => $p->status === 'paid' && $order->paid_online && (int) $order->online_payment_id === (int) $p->id,
-            'errorMessage' => in_array($p->status, ['failed', 'expired'], true) ? ($p->provider === 'hyperpay' ? HyperPay::message($p->result_code) : null) ?? __('لم تكتمل عملية الدفع.') : null,
+            'errorMessage' => in_array($p->status, ['failed', 'expired'], true) ? ($p->provider === 'hyperpay' || $p->gateway === 'lfeen' ? StorePayments::failure($p) : null) ?? __('لم تكتمل عملية الدفع.') : null,
             'requiresReconciliation' => $p->status === 'pending',
             'orderUrl' => StoreDomain::route('store.track', $order->public_token),
         ]);

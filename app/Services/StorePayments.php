@@ -17,6 +17,7 @@ use App\Payments\Bnpl;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
 use App\Payments\PaymentLinkException;
+use App\Payments\LfeenPayments\Payments as LfeenGateway;
 use App\Support\Addons;
 use App\Support\Iban;
 use App\Support\StoreDomain;
@@ -114,7 +115,31 @@ class StorePayments
     /** للطريقة حساب صالح (مفاتيح المنصة أو المتجر) */
     public function ready(OnlineStore $store, string $method): bool
     {
-        return $method === 'card' ? $this->gateway($store)->enabled() : $this->bnpl($store, $method)->configured();
+        return $method === 'card'
+            ? $this->gateway($store)->enabled() || $this->lfeenBrands($store) !== []
+            : $this->bnpl($store, $method)->configured() || $this->viaLfeen($store, $method);
+    }
+
+    public function lfeen(): LfeenGateway
+    {
+        return app(LfeenGateway::class);
+    }
+
+    /**
+     * تمر الطريقة (mada | card | applepay | tabby | tamara) عبر بوابة دفع لفين (TAS-2851 المرحلة 3): بحساب المنصة،
+     * والتحصيل عبر لفين مفعّل، ومنشأة المتجر مفعّلة لديها بقدرة الطريقة. الحساب الخاص بمفاتيح المتجر لا يمر عبرها.
+     */
+    public function viaLfeen(OnlineStore $store, string $method): bool
+    {
+        $key = in_array($method, ['tabby', 'tamara'], true) ? $method : 'card';
+
+        return (self::setting($store, $key)['mode'] ?? 'platform') !== 'own' && $this->lfeen()->routes($store->establishment_id, $method);
+    }
+
+    /** وسائل البطاقات المفعّلة عبر لفين لهذا المتجر (فارغة إن لم يمر عبرها) @return list<string> */
+    private function lfeenBrands(OnlineStore $store): array
+    {
+        return (self::setting($store, 'card')['mode'] ?? 'platform') === 'own' ? [] : $this->lfeen()->cardBrands($store->establishment_id);
     }
 
     public function gateway(OnlineStore $store): HyperPay
@@ -134,7 +159,7 @@ class StorePayments
     /** وسائل البطاقات (مدى، فيزا وماستركارد، Apple Pay) في بوابة المتجر @return list<string> */
     public function cardBrands(OnlineStore $store): array
     {
-        return $this->gateway($store)->methods();
+        return $this->lfeenBrands($store) ?: $this->gateway($store)->methods();
     }
 
     /**
@@ -148,8 +173,8 @@ class StorePayments
         $on ??= $this->methods($store);
         $tree = [
             ['key' => 'bank_card', 'label' => __('البطاقة البنكية'), 'children' => in_array('card', $on, true)
-                ? array_map(fn ($b) => ['method' => 'card', 'brand' => $b, 'label' => $b === 'applepay' ? 'Apple Pay' : __(OnlinePayment::METHODS[$b])], $this->cardBrands($store)) : []],
-            ['key' => 'pay_later', 'label' => __('ادفع لاحقًا'), 'children' => array_values(array_map(fn ($m) => ['method' => $m, 'brand' => null, 'label' => __(self::METHODS[$m][0])],
+                ? array_map(fn ($b) => ['method' => 'card', 'brand' => $b, 'label' => $b === 'applepay' ? 'Apple Pay' : __(OnlinePayment::METHODS[$b]), 'hosted' => $this->viaLfeen($store, $b)], $this->cardBrands($store)) : []],
+            ['key' => 'pay_later', 'label' => __('ادفع لاحقًا'), 'children' => array_values(array_map(fn ($m) => ['method' => $m, 'brand' => null, 'label' => __(self::METHODS[$m][0]), 'hosted' => $this->viaLfeen($store, $m)],
                 array_filter(['tabby', 'tamara'], fn ($m) => in_array($m, $on, true))))],
         ];
 
@@ -168,7 +193,10 @@ class StorePayments
                 return $g;
             }
             $rest = array_values(array_filter($g['children'], fn ($c) => ! in_array($c, $cards, true)));
-            $g['children'] = [['method' => 'card', 'brand' => null, 'bank' => true, 'brands' => array_column($cards, 'brand'), 'label' => __('بطاقة بنكية')], ...$rest];
+            // عبر بوابة دفع لفين (hosted): البطاقة تُدخل في صفحة لفين، وطريقة card تقبل مدى أيضًا فتُرسل علامتها مباشرة
+            $hosted = collect($cards)->contains(fn ($c) => ! empty($c['hosted']));
+            $brands = array_column($cards, 'brand');
+            $g['children'] = [['method' => 'card', 'brand' => $hosted ? (in_array('card', $brands, true) ? 'card' : 'mada') : null, 'bank' => true, 'hosted' => $hosted, 'brands' => $brands, 'label' => __('بطاقة بنكية')], ...$rest];
 
             return $g;
         }, $tree);
@@ -313,7 +341,11 @@ class StorePayments
         }
 
         try {
-            if ($method === 'card') {
+            if ($payment->mode !== 'own' && $this->viaLfeen($store, $method === 'card' ? $payment->method : $method)) {
+                $c = $this->cardCustomer($payment, $ip);
+                $this->lfeen()->create($payment, StoreDomain::route('store.lfp.return', $payment->public_id), StoreDomain::route('store.lfp.return', ['payment' => $payment->public_id, 'cancel' => 1]),
+                    ['name' => trim($c['given'].' '.$c['surname']), 'email' => $c['email'], 'phone' => $this->payerPhone($payment)], $store->title().' — '.$payment->label());
+            } elseif ($method === 'card') {
                 $checkout = $this->gateway($store)->prepareCheckout($payment, $this->cardCustomer($payment, $ip));
                 $payment->update(['checkout_id' => $checkout['id'], 'integrity' => $checkout['integrity'], 'entity_id' => $checkout['entity']]);
             } else {
@@ -400,6 +432,23 @@ class StorePayments
         $store = self::storeOf($payment);
         if (! $store) {
             return $payment;
+        }
+        if ($payment->gateway === 'lfeen') {
+            if (! $payment->gateway_id) {
+                return $payment;
+            }
+            try {
+                $r = $this->lfeen()->status($payment);
+            } catch (\Throwable $e) {
+                report($e);
+
+                return $payment;
+            }
+            if ($r['status'] === 'initiated' || ($r['status'] === 'pending' && $payment->status === 'pending')) {
+                return $payment;
+            }
+
+            return $this->apply($payment, $r['status'], $r['fields']);
         }
         if ($payment->provider !== 'hyperpay') {
             try {
@@ -610,7 +659,11 @@ class StorePayments
     {
         $store = self::storeOf($p);
         try {
-            $ok = $store && ($p->provider === 'hyperpay' ? $this->gateway($store)->refund($p, $amount) : $this->bnpl($store, $p->provider)->refund($p, $amount, $reason));
+            $ok = $store && match (true) {
+                $p->gateway === 'lfeen' => $this->lfeen()->refund($p, $amount, $reason),
+                $p->provider === 'hyperpay' => $this->gateway($store)->refund($p, $amount),
+                default => $this->bnpl($store, $p->provider)->refund($p, $amount, $reason),
+            };
         } catch (\Throwable $e) {
             report($e);
             $ok = false;
@@ -679,7 +732,8 @@ class StorePayments
     public function sweep(): int
     {
         $n = 0;
-        OnlinePayment::where('purpose', 'store_order')->where('provider', 'hyperpay')->whereIn('status', ['initiated', 'pending'])->whereNotNull('checkout_id')
+        OnlinePayment::where('purpose', 'store_order')->whereIn('status', ['initiated', 'pending'])
+            ->where(fn ($q) => $q->where(fn ($q) => $q->where('provider', 'hyperpay')->whereNotNull('checkout_id'))->orWhere(fn ($q) => $q->where('gateway', 'lfeen')->whereNotNull('gateway_id')))
             ->whereBetween('created_at', [now()->subHours(48), now()->subMinutes(10)])->orderBy('id')->limit(200)
             ->each(function (OnlinePayment $p) use (&$n) {
                 $n++;
@@ -808,6 +862,37 @@ class StorePayments
             'street' => Str::limit($order->address ?: $city, 95, ''), 'city' => Str::limit($city, 48, ''), 'state' => Str::limit($city, 48, ''),
             'postcode' => preg_match('/^\d{5}$/', (string) ($order->address_meta['postal_code'] ?? '')) ? $order->address_meta['postal_code'] : '00000', 'ip' => $ip,
         ];
+    }
+
+    /**
+     * سبب رفض الدفعة للدافع: رمز HyperPay، أو رمز بوابة لفين، أو قرار التقسيط. null = لا سبب معروف.
+     */
+    public static function failure(OnlinePayment $p): ?string
+    {
+        if ($p->gateway === 'lfeen') {
+            return match ((string) $p->result_code) {
+                'card_declined', 'do_not_honor' => __('رفض البنك البطاقة. جرّب بطاقة أخرى أو تواصل مع بنكك.'),
+                'insufficient_funds' => __('رصيد البطاقة لا يكفي. جرّب بطاقة أخرى.'),
+                'expired_card' => __('انتهت صلاحية البطاقة.'),
+                'authentication_failed' => __('لم يكتمل التحقق من البنك. حاول مرة أخرى.'),
+                'bnpl_rejected' => __('لم تُعتمد عملية التقسيط. جرّب طريقة أخرى.'),
+                'mismatch' => null,
+                default => $p->result_message === 'cancelled' ? __('ألغيت عملية الدفع.') : ($p->status === 'expired' ? __('انتهت مهلة صفحة الدفع. ابدأ الدفع من جديد.') : null),
+            };
+        }
+        if ($p->provider === 'hyperpay') {
+            return HyperPay::message($p->result_code);
+        }
+
+        return $p->result_message === 'cancelled' ? __('ألغيت عملية التقسيط.') : __('لم تُعتمد عملية التقسيط. جرّب طريقة أخرى.');
+    }
+
+    /** جوال الدافع لبوابة لفين (رابط نقطة البيع، أو العميل في طلب المتجر) */
+    private function payerPhone(OnlinePayment $p): ?string
+    {
+        $phone = $p->forPos() ? (PosPayLinks::requestOf($p)?->phone ?: $p->invoice?->party?->phone) : $p->order?->customer_phone;
+
+        return filled($phone) ? Str::limit((string) $phone, 20, '') : null;
     }
 
     /** عنوان العميل نصًا (العنوان في ملفه مصفوفة حقول) */

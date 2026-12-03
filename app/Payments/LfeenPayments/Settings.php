@@ -19,6 +19,7 @@ class Settings
         'client_id' => false,
         'client_secret' => true,
         'scope' => false,
+        'webhook_secret' => true,
     ];
 
     public const MODES = ['mock', 'test', 'live'];
@@ -46,7 +47,7 @@ class Settings
         if ($key === 'base_url') {
             return config('lfeenpay.urls.'.$mode);
         }
-        if ($mode === 'mock' && in_array($key, ['client_id', 'client_secret'], true)) {
+        if ($mode === 'mock' && in_array($key, ['client_id', 'client_secret', 'webhook_secret'], true)) {
             return config('lfeenpay.mock.'.$key);
         }
 
@@ -61,6 +62,7 @@ class Settings
 
         return [
             'mode' => in_array($s['mode'] ?? null, self::MODES, true) ? $s['mode'] : null,
+            'route' => ! empty($s['route']),
             'saved' => array_filter(array_map(fn ($k) => filled($s[$k] ?? null), $keys)),
             'env' => array_filter(array_map(fn ($k) => $k !== 'base_url' && filled(config('lfeenpay.'.$k)), $keys)),
             'values' => array_map(fn ($k) => self::FIELDS[$k] ? null : ($s[$k] ?? null), $keys),
@@ -71,15 +73,15 @@ class Settings
 
     /**
      * يحفظ ما أُدخل: الحقل الفارغ يبقي المحفوظ، وclear = الحقول التي تُحذف، وmode null = من إعداد الخادم.
-     * تغيير البيئة أو العميل أو السر يُسقط التوكن المخزّن.
+     * تغيير البيئة أو العميل أو السر يُسقط التوكن المخزّن. route null = يبقى كما هو.
      *
      * @param  array<string, ?string>  $input
      * @param  list<string>  $clear
      */
-    public static function save(?string $mode, array $input, array $clear = []): void
+    public static function save(?string $mode, array $input, array $clear = [], ?bool $route = null): void
     {
         $old = PlatformSetting::get(self::KEY);
-        $out = ['mode' => in_array($mode, self::MODES, true) ? $mode : null];
+        $out = ['mode' => in_array($mode, self::MODES, true) ? $mode : null, 'route' => $route ?? ! empty($old['route'])];
         foreach (self::FIELDS as $k => $secret) {
             $v = trim((string) ($input[$k] ?? ''));
             $out[$k] = $v !== '' ? ($secret ? self::seal($v) : $v) : (in_array($k, $clear, true) ? null : ($old[$k] ?? null));
@@ -87,6 +89,15 @@ class Settings
         $out['updated_at'] = now()->toIso8601String();
         PlatformSetting::put(self::KEY, $out);
         app(Client::class)->forgetToken();
+    }
+
+    /**
+     * تحصيل مدفوعات المتاجر عبر لفين (المرحلة 3): مفعّل من اللوحة. المحاكي لا يُحصّل مالًا حقيقيًا،
+     * فلا يُوجَّه إليه الدفع في بيئة الإنتاج أبدًا.
+     */
+    public static function routing(): bool
+    {
+        return ! empty(PlatformSetting::get(self::KEY)['route']) && ! (self::mode() === 'mock' && app()->isProduction());
     }
 
     public static function seal(string $plain): string

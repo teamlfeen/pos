@@ -160,6 +160,8 @@ class StorePaymentController extends Controller
             'lp.client_id' => ['nullable', 'string', 'max:100', 'regex:/^cli_(test|live)_[A-Za-z0-9_]+$/'],
             'lp.client_secret' => ['nullable', 'string', 'max:300'],
             'lp.scope' => ['nullable', 'string', 'max:300', 'regex:/^[a-z_:.]+( [a-z_:.]+)*$/'],
+            'lp.webhook_secret' => ['nullable', 'string', 'max:300'],
+            'route' => ['nullable', 'boolean'],
             'clear' => ['array'],
             'clear.*' => [Rule::in($fields)],
         ], ['lp.client_id.regex' => __('معرّف العميل يبدأ بـ cli_test_ أو cli_live_ كما أعطاه لفين.'), 'lp.scope.regex' => __('الصلاحيات كلمات إنجليزية تفصل بينها مسافة، مثل payments:write.')]);
@@ -170,7 +172,11 @@ class StorePaymentController extends Controller
         if (filled($id) && ! str_starts_with($id, $prefix)) {
             throw ValidationException::withMessages(['lp.client_id' => __('هذه البيئة تحتاج معرّفًا يبدأ بـ :prefix.', ['prefix' => $prefix])]);
         }
-        LfeenPaymentsSettings::save($mode, (array) ($data['lp'] ?? []), $data['clear'] ?? []);
+        $route = $request->has('route') ? $request->boolean('route') : null;
+        if ($route && $effective === 'mock' && app()->isProduction()) {
+            throw ValidationException::withMessages(['route' => __('المحاكي لا يحصّل مالًا حقيقيًا، فلا يُوجَّه إليه دفع العملاء في بيئة الإنتاج. اختر بيئة لفين التجريبية أو الحقيقية.')]);
+        }
+        LfeenPaymentsSettings::save($mode, (array) ($data['lp'] ?? []), $data['clear'] ?? [], $route);
 
         return redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('lfeen-payments')->with('status', __('تم حفظ إعداد بوابة لفين.'));
     }
@@ -247,6 +253,7 @@ class StorePaymentController extends Controller
         return [
             'mode' => $lp->mode(), 'base_url' => $lp->baseUrl(), 'configured' => $lp->configured(), 'saved' => LfeenPaymentsSettings::saved(),
             'client_id' => LfeenPaymentsSettings::value('client_id'), 'token_expires_at' => $lp->tokenExpiresAt(),
+            'routing' => LfeenPaymentsSettings::routing(), 'webhook_url' => route('payments.lfeen.webhook'), 'production' => app()->isProduction(),
             'calls' => LfeenPaymentCall::latest('id')->limit(8)->get(),
             // نطاقات المنصة كما يراها لفين (null = تعذّرت القراءة أو الإعداد ناقص)، والمنشآت المسجلة في البيئة الحالية
             'domains' => $lp->configured() ? rescue(fn () => app(\App\Payments\LfeenPayments\Merchants::class)->platformDomains(), null, false) : null,

@@ -62,7 +62,7 @@ class InvoicePayController extends Controller
         }
         Log::info('POS pay link: payer started', ['request' => $req->id, 'method' => $p->method]);
 
-        return $p->provider === 'hyperpay' ? redirect(StoreDomain::route('store.lfeen.card', [$req->token, $p->public_id])) : redirect()->away($p->redirect_url);
+        return $p->redirect_url ? redirect()->away($p->redirect_url) : redirect(StoreDomain::route('store.lfeen.card', [$req->token, $p->public_id]));
     }
 
     /** «تأكيد ودفع الآن» بالبطاقة البنكية على رابط فاتورة نقطة البيع (TAS-3015) */
@@ -84,7 +84,7 @@ class InvoicePayController extends Controller
     public function card(Request $request, string $token, string $payment): View|RedirectResponse
     {
         [$req, $p] = $this->resolve($token, $payment);
-        if ($p->provider !== 'hyperpay' || $p->status !== 'initiated') {
+        if ($p->provider !== 'hyperpay' || $p->gateway === 'lfeen' || $p->status !== 'initiated') {
             return redirect(StoreDomain::route('store.lfeen', $token));
         }
         try {
@@ -123,11 +123,7 @@ class InvoicePayController extends Controller
         return match ($p->status) {
             'paid' => $to->with('status', __('تم الدفع، شكرًا لك. سُددت الفاتورة.')),
             'pending' => $to->with('status', __('الدفع قيد التأكيد. تُسدد الفاتورة فور تأكيده.')),
-            default => $to->with('error', match (true) {
-                $p->provider === 'hyperpay' => HyperPay::message($p->result_code),
-                $p->result_message === 'cancelled' => __('ألغيت عملية التقسيط.'),
-                default => __('لم تُعتمد عملية التقسيط. جرّب طريقة أخرى.'),
-            } ?? __('لم تكتمل عملية الدفع.')),
+            default => $to->with('error', StorePayments::failure($p) ?? __('لم تكتمل عملية الدفع.')),
         };
     }
 

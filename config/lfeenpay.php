@@ -17,6 +17,8 @@ return [
     'client_id' => env('LFEEN_PAY_CLIENT_ID'),
     'client_secret' => env('LFEEN_PAY_CLIENT_SECRET'),
     'scope' => env('LFEEN_PAY_SCOPE'),
+    // سر توقيع الإشعارات (Lfeen-Signature: t=…,v1=HMAC-SHA256(t.body))
+    'webhook_secret' => env('LFEEN_PAY_WEBHOOK_SECRET'),
 
     // مفتاح تشفير مستقل لأسرار لفين المحفوظة من اللوحة (base64:… بطول 32 بايت). إن لم يُضبط يُشتق من APP_KEY بـ HKDF
     // فيبقى مختلفًا عن مفتاح التطبيق نفسه
@@ -35,5 +37,12 @@ return [
         'client_id' => 'cli_test_sabeel_mock',
         'client_secret' => 'sec_test_sabeel_mock',
         'token_ttl' => 3600,
+        'webhook_secret' => 'whsec_test_sabeel_mock',
+        // بعد إدخال البطاقة تبقى الدفعة processing هذه المدة ثم تصير succeeded (لصفحة «جارٍ التأكيد»)
+        'confirm_seconds' => 3,
     ],
+
+    // مهلة صفحة الدفع لدى لفين بالدقائق (تُرسل expires_in)، وتوقيع الإشعارات يُرفض إن كان أقدم من tolerance ثانية
+    'checkout_minutes' => 30,
+    'webhook_tolerance' => 300,
 ];

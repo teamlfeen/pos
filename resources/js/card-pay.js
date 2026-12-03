@@ -54,6 +54,8 @@ function init(root) {
     const saveCard = form.querySelector('[data-save-card]');
     const sync = () => {
         if (fields) fields.hidden = picked()?.value !== 'bank';
+        const note = root.querySelector('[data-hosted-note]');
+        if (note) note.hidden = picked()?.value !== 'bank';
         if (saveCard) {
             const can = picked()?.dataset.canSave === '1';
             saveCard.classList.toggle('opacity-50', !can);
@@ -188,7 +190,8 @@ function init(root) {
             e.preventDefault();
             return formError(t.pick);
         }
-        if (radio.value === 'bank') {
+        // البطاقة عبر بوابة دفع لفين (hosted): إرسال عادي، والبطاقة تُدخل في صفحة لفين
+        if (radio.value === 'bank' && radio.dataset.hosted !== '1') {
             e.preventDefault();
             return payCard(radio);
         }
