@@ -292,7 +292,15 @@
                             @endphp
                             <tr data-pay-row="{{ $m }}">
                                 <td class="whitespace-nowrap"><div class="flex items-center gap-2 font-semibold">{{ __(StorePayments::METHODS[$m][0]) }} @include('store.pay-icons', ['only' => $m === 'card' ? ['mada', 'visa', 'mastercard', 'applepay'] : [$m]])</div></td>
-                                <td class="whitespace-nowrap text-sm">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('حسابي الخاص') : __('حساب المنصة') }}@if (($ps['mode'] ?? '') === 'own' && empty($ps['live'])) <span class="badge badge-warn">{{ __('تجربة') }}</span>@endif</td>
+                                <td class="whitespace-nowrap text-sm">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('حسابي الخاص') : __('حساب المنصة') }}@if (($ps['mode'] ?? '') === 'own' && empty($ps['live'])) <span class="badge badge-warn">{{ __('تجربة') }}</span>@endif
+                                    @if (($ps['mode'] ?? '') === 'own' && $m !== 'card')
+                                        {{-- نتيجة «تحقق من المفاتيح» (TAS-3011) --}}
+                                        @php $chk = $ps['checked'] ?? null; @endphp
+                                        <span class="mt-1 block text-xs {{ $chk ? ($chk['ok'] ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400') : 'text-slate-500' }}" data-pay-check="{{ $chk ? ($chk['ok'] ? 'ok' : 'failed') : 'none' }}" @if ($chk && ! $chk['ok'] && $chk['message']) title="{{ $chk['message'] }}" @endif>
+                                            {{ $chk ? ($chk['ok'] ? __('المفاتيح صحيحة · :date', ['date' => \Illuminate\Support\Carbon::parse($chk['at'])->timezone(config('app.display_timezone'))->format('Y-m-d H:i')]) : __('فشل التحقق من المفاتيح')) : __('لم يُتحقق من المفاتيح بعد') }}
+                                        </span>
+                                    @endif
+                                </td>
                                 <td class="whitespace-nowrap">
                                     @if (! ($ps['on'] ?? true))<span class="badge">{{ __('متوقفة') }}</span>
                                     @elseif (! $payments->allowed($store, $m))<span class="badge badge-warn">{{ $apSt === 'pending' ? __('بانتظار اعتماد المنصة') : __('يحتاج اعتماد المنصة') }}</span>
@@ -300,7 +308,14 @@
                                     @else<span class="badge badge-bad">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('بيانات الحساب ناقصة') : __('لم تفعّلها المنصة بعد') }}</span>
                                     @endif
                                 </td>
-                                <td class="whitespace-nowrap text-end text-sm">@if ($isOwner)<button type="button" class="underline" onclick="openForm('dlg-pay', {{ json_encode($vals) }}, '{{ route('online-stores.payments.update', [$store, $m]) }}')">{{ __('إعداد') }}</button>@endif</td>
+                                <td class="whitespace-nowrap text-end text-sm">@if ($isOwner)
+                                    <div class="flex items-center justify-end gap-3">
+                                        @if (($ps['mode'] ?? '') === 'own' && $m !== 'card')
+                                            <form method="POST" action="{{ route('online-stores.payments.check', [$store, $m]) }}">@csrf<button class="underline" data-pay-verify="{{ $m }}">{{ __('تحقق من المفاتيح') }}</button></form>
+                                        @endif
+                                        <button type="button" class="underline" onclick="openForm('dlg-pay', {{ json_encode($vals) }}, '{{ route('online-stores.payments.update', [$store, $m]) }}')">{{ __('إعداد') }}</button>
+                                    </div>
+                                @endif</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -334,7 +349,14 @@
                 <div data-for="tamara"><label class="label" for="pay-tm-n">{{ __('مفتاح الإشعارات (Notification Key)') }}</label><input id="pay-tm-n" name="notification_key" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
                 <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="live" value="0"><input type="checkbox" name="live" value="1"> {{ __('الحساب الحقيقي (أوقفه لبيئة التجربة لدى المزود)') }}</label>
                 <p class="text-xs text-slate-500 sm:col-span-2" data-for="card">{{ __('رابط الإشعارات في لوحة البوابة:') }} <bdi dir="ltr" class="break-all font-mono">{{ route('payments.store-webhook', $store) }}</bdi></p>
-                <p class="text-xs text-slate-500 sm:col-span-2" data-for="tabby tamara">{{ __('الحقول السرية تُحفظ مشفّرة. اترك الحقل فارغًا لإبقاء القيمة المحفوظة.') }}</p>
+                {{-- رابط إشعارات خاص بالمتجر لكل مزود (TAS-3011) --}}
+                <div class="sm:col-span-2" data-for="tabby"><span class="label">{{ __('رابط الإشعارات (Webhook)') }}</span>
+                    <div class="flex gap-2"><input class="input font-mono text-xs" dir="ltr" readonly value="{{ \App\Services\StorePayments::webhookUrl($store, 'tabby') }}" data-webhook="tabby" onfocus="this.select()"><button type="button" class="btn btn-ghost shrink-0 border border-slate-300 dark:border-slate-700" onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => window.toast(@js(__('نُسخ الرابط.')), 'success'))">{{ __('نسخ') }}</button></div>
+                    <p class="mt-1 text-xs text-slate-500">{{ __('يُسجَّل لدى تابي تلقائيًا عند «تحقق من المفاتيح» بسرّ خاص بمتجرك، ويُرفض كل إشعار لا يحمله.') }}</p></div>
+                <div class="sm:col-span-2" data-for="tamara"><span class="label">{{ __('رابط الإشعارات (Webhook)') }}</span>
+                    <div class="flex gap-2"><input class="input font-mono text-xs" dir="ltr" readonly value="{{ \App\Services\StorePayments::webhookUrl($store, 'tamara') }}" data-webhook="tamara" onfocus="this.select()"><button type="button" class="btn btn-ghost shrink-0 border border-slate-300 dark:border-slate-700" onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => window.toast(@js(__('نُسخ الرابط.')), 'success'))">{{ __('نسخ') }}</button></div>
+                    <p class="mt-1 text-xs text-slate-500">{{ __('يُرسل إلى تمارا مع كل طلب، ويُتحقق من توقيع كل إشعار بمفتاح الإشعارات. يمكنك إضافته أيضًا في لوحة تمارا.') }}</p></div>
+                <p class="text-xs text-slate-500 sm:col-span-2" data-for="tabby tamara">{{ __('الحقول السرية تُحفظ مشفّرة. اترك الحقل فارغًا لإبقاء القيمة المحفوظة. وبعد الحفظ اضغط «تحقق من المفاتيح».') }}</p>
             </div>
         </x-form-dialog>
         <script>

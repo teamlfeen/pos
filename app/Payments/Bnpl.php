@@ -49,6 +49,16 @@ abstract class Bnpl
 
     abstract public function refund(OnlinePayment $p, float $amount, string $reason): bool;
 
+    /**
+     * «تحقق من المفاتيح» للحساب الخاص (TAS-3011): يسأل المزود بالمفاتيح، ويسجّل رابط الإشعارات حين يتطلب المزود تسجيله.
+     *
+     * @return array{ok:bool, message:?string, webhook_id?:?string}
+     */
+    abstract public function check(string $webhookUrl, ?string $webhookSecret): array;
+
+    /** يتحقق من إشعار وصل إلى رابط المتجر الخاص: السر المسجّل أو التوقيع حسب المزود */
+    abstract public function authentic(\Illuminate\Http\Request $request): bool;
+
     public function simulated(): bool
     {
         return app()->environment('local', 'testing') && collect(static::fields())->every(fn ($f) => blank($this->creds[$f] ?? null));

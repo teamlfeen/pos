@@ -904,7 +904,20 @@ class StorePayments
         return $parts ? implode('، ', $parts) : null;
     }
 
-    private function bnplOrder(OnlinePayment $p): array
+    /** رابط إشعارات تابي أو تمارا لحساب المتجر الخاص (TAS-3011): واحد لكل متجر ومزود، ويُتحقق من كل إشعار بسرّه */
+    public static function webhookUrl(OnlineStore $store, string $provider): string
+    {
+        return route('payments.bnpl.store-notify', [$provider, $store]);
+    }
+
+    private function notifyUrl(OnlinePayment $p): string
+    {
+        $store = $p->mode === 'own' ? self::storeOf($p) : null;
+
+        return $store ? self::webhookUrl($store, $p->provider) : route('payments.bnpl.notify', $p->provider);
+    }
+
+        private function bnplOrder(OnlinePayment $p): array
     {
         if ($p->forPos()) {
             $req = PosPayLinks::requestOf($p)->loadMissing('invoice.items.product:id,sku', 'invoice.party:id,name,phone,email,address', 'party:id,name,phone,email,address');
@@ -919,7 +932,7 @@ class StorePayments
                 'name' => $party?->name, 'phone' => $req->phone ?: $party?->phone, 'email' => $party?->email,
                 'city' => ((array) $party?->address)['city'] ?? null, 'address' => self::partyAddress($party),
                 'items' => $items, 'success' => $back('success'), 'cancel' => $back('cancel'), 'failure' => $back('failure'),
-                'notify' => route('payments.bnpl.notify', $p->provider),
+                'notify' => $this->notifyUrl($p),
             ];
         }
         $order = $p->order;
@@ -937,7 +950,7 @@ class StorePayments
             'name' => $order->customer_name, 'phone' => $order->customer_phone, 'email' => $order->party?->email,
             'city' => $order->city ?: ($order->address_meta['city'] ?? null), 'address' => $order->address,
             'items' => $items, 'success' => $back('success'), 'cancel' => $back('cancel'), 'failure' => $back('failure'),
-            'notify' => route('payments.bnpl.notify', $p->provider),
+            'notify' => $this->notifyUrl($p),
         ];
     }
 }

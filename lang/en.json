@@ -14735,5 +14735,21 @@
     "الخصم القادم": "Next charge",
     "لتجديد :cycle.": "Billing cycle: :cycle.",
     "توقفت المحاولات: اضغط «تجديد» في أعلى الصفحة.": "Attempts stopped: press “Renew” at the top of the page.",
-    "عند التجديد اختر «احفظ البطاقة للتجديد التلقائي» ليُجدَّد اشتراكك بلا انقطاع.": "When renewing, choose “Save the card for automatic renewal” to keep your subscription running without interruption."
+    "عند التجديد اختر «احفظ البطاقة للتجديد التلقائي» ليُجدَّد اشتراكك بلا انقطاع.": "When renewing, choose “Save the card for automatic renewal” to keep your subscription running without interruption.",
+    "فشل التحقق من المفاتيح": "Key check failed",
+    "لم يُتحقق من المفاتيح بعد": "Keys not checked yet",
+    "يُسجَّل لدى تابي تلقائيًا عند «تحقق من المفاتيح» بسرّ خاص بمتجرك، ويُرفض كل إشعار لا يحمله.": "It is registered with Tabby automatically when you press “Verify keys”, with a secret unique to your store; any notification without it is rejected.",
+    "يُرسل إلى تمارا مع كل طلب، ويُتحقق من توقيع كل إشعار بمفتاح الإشعارات. يمكنك إضافته أيضًا في لوحة تمارا.": "It is sent to Tamara with every order, and each notification’s signature is checked with the notification key. You can also add it in the Tamara dashboard.",
+    "المفاتيح صحيحة، لكن تعذّر تسجيل رابط الإشعارات لدى :provider.": "The keys are valid, but the webhook could not be registered with :provider.",
+    "الرمز صحيح، وينقص مفتاح الإشعارات (Notification Key) للتحقق من إشعارات :provider.": "The token is valid, but the Notification Key is missing to verify :provider notifications.",
+    "المفاتيح صحيحة · :date": "Keys valid · :date",
+    "التحقق للحساب الخاص فقط.": "Checking applies to your own account only.",
+    "الحقول السرية تُحفظ مشفّرة. اترك الحقل فارغًا لإبقاء القيمة المحفوظة. وبعد الحفظ اضغط «تحقق من المفاتيح».": "Secret fields are stored encrypted. Leave a field empty to keep the saved value. After saving, press “Verify keys”.",
+    "تعذّر الاتصال بـ:provider (:code). حاول بعد قليل.": "Could not reach :provider (:code). Try again shortly.",
+    "تعذّر الاتصال بـ:provider. حاول بعد قليل.": "Could not reach :provider. Try again shortly.",
+    "رابط الإشعارات (Webhook)": "Notification URL (Webhook)",
+    "رفضت :provider المفتاح السري أو رمز التاجر.": ":provider rejected the secret key or merchant code.",
+    "مفاتيح :provider صحيحة، ورابط الإشعارات جاهز.": ":provider keys are valid and the webhook is ready.",
+    "رفضت :provider رمز الواجهة. تأكد أنه لبيئة :env.": ":provider rejected the API token. Make sure it is for the :env environment.",
+    "التجربة": "test"
 }

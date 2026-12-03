@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
+use App\Payments\Bnpl;
 use App\Payments\BnplSimulator;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
@@ -204,7 +205,25 @@ class StorePaymentController extends Controller
         return response('ok');
     }
 
-    /** إشعار HyperPay لحساب متجر خاص (مفتاح فك التشفير من إعداد المتجر) */
+    /** إشعار تابي أو تمارا لحساب المتجر الخاص (TAS-3011): يُرفض ما لا يحمل سرّ المتجر أو توقيعه، ثم تُسأل البوابة عن الحالة */
+    public function storeNotify(Request $request, string $provider, OnlineStore $store): Response
+    {
+        $s = StorePayments::setting($store, $provider);
+        if (($s['mode'] ?? 'platform') !== 'own' || ! Bnpl::make($provider, $s)->authentic($request)) {
+            Log::warning('Store BNPL webhook rejected', ['store' => $store->id, 'provider' => $provider, 'ip' => $request->ip()]);
+
+            return response('invalid', 401);
+        }
+        $id = (string) ($provider === 'tabby' ? $request->input('id') : $request->input('order_id'));
+        $p = $id !== '' ? OnlinePayment::where('provider', $provider)->where('mode', 'own')->where('gateway_id', $id)->first() : null;
+        if ($p && ! $p->isFinal() && StorePayments::storeOf($p)?->id === $store->id) {
+            $this->payments->verify($p);
+        }
+
+        return response('ok');
+    }
+
+        /** إشعار HyperPay لحساب متجر خاص (مفتاح فك التشفير من إعداد المتجر) */
     public function hyperpayWebhook(Request $request, OnlineStore $store): Response
     {
         $secret = (string) (StorePayments::setting($store, 'card')['webhook_secret'] ?? '');

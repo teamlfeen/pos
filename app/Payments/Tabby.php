@@ -83,6 +83,40 @@ class Tabby extends Bnpl
         return $this->http($this->token())->post(self::URL.'/payments/'.rawurlencode($p->gateway_id).'/refunds', ['amount' => self::money($amount), 'reason' => $reason])->successful();
     }
 
+    /** اسم الترويسة التي ترسلها تابي مع كل إشعار بالقيمة السرية المسجّلة للمتجر */
+    public const WEBHOOK_HEADER = 'X-Webhook-Secret';
+
+    public const WEBHOOKS_URL = 'https://api.tabby.ai/api/v1/webhooks';
+
+    public function check(string $webhookUrl, ?string $webhookSecret): array
+    {
+        $http = $this->http($this->token())->withHeaders(['X-Merchant-Code' => (string) ($this->creds['merchant_code'] ?? 'sim')]);
+        $res = $http->get(self::WEBHOOKS_URL);
+        if (in_array($res->status(), [401, 403], true)) {
+            return ['ok' => false, 'message' => __('رفضت :provider المفتاح السري أو رمز التاجر.', ['provider' => __('تابي')])];
+        }
+        if (! $res->successful()) {
+            return ['ok' => false, 'message' => __('تعذّر الاتصال بـ:provider (:code). حاول بعد قليل.', ['provider' => __('تابي'), 'code' => $res->status()])];
+        }
+        // رابط المتجر مسجّل بالسر نفسه؟ وإلا يُسجَّل (أو يُحدَّث) ليصل كل تغيير في حالة الدفعة
+        $hook = collect((array) $res->json())->first(fn ($h) => ($h['url'] ?? null) === $webhookUrl);
+        $body = ['url' => $webhookUrl, 'is_test' => empty($this->creds['live']), 'header' => ['title' => self::WEBHOOK_HEADER, 'value' => (string) $webhookSecret]];
+        $saved = $hook && data_get($hook, 'header.value') === $webhookSecret ? $hook
+            : ($hook ? $http->put(self::WEBHOOKS_URL.'/'.rawurlencode((string) $hook['id']), $body) : $http->post(self::WEBHOOKS_URL, $body))->json();
+        if (empty($saved['id'])) {
+            return ['ok' => false, 'message' => __('المفاتيح صحيحة، لكن تعذّر تسجيل رابط الإشعارات لدى :provider.', ['provider' => __('تابي')])];
+        }
+
+        return ['ok' => true, 'message' => null, 'webhook_id' => (string) $saved['id']];
+    }
+
+    public function authentic(\Illuminate\Http\Request $request): bool
+    {
+        $secret = (string) ($this->creds['webhook_secret'] ?? '');
+
+        return $secret !== '' && hash_equals($secret, (string) $request->header(self::WEBHOOK_HEADER));
+    }
+
     private function token(): string
     {
         return (string) ($this->creds['secret_key'] ?? 'sim');

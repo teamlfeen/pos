@@ -197,6 +197,16 @@ class StoreAddonController extends Controller
         foreach ($secrets as $k) {
             $new[$k] = trim((string) ($data[$k] ?? '')) ?: ($old[$k] ?? null);
         }
+        if ($method === 'tabby' && $new['mode'] === 'own') {
+            // سرّ يرسله تابي مع كل إشعار إلى رابط المتجر (TAS-3011)، يُولَّد مرة ويُسجَّل لدى تابي عند «تحقق من المفاتيح»
+            $new['webhook_secret'] = $old['webhook_secret'] ?? \Illuminate\Support\Str::random(48);
+            $new['webhook_id'] = $old['webhook_id'] ?? null;
+        }
+        // تغيير المفاتيح أو البيئة يُسقط نتيجة التحقق السابقة
+        $keys = fn (array $v) => collect([...$secrets, ...$plain, 'live', 'mode'])->map(fn ($k) => data_get($v, $k))->all();
+        if ($method !== 'card' && $keys($new) === $keys($old)) {
+            $new['checked'] = $old['checked'] ?? null;
+        }
         if ($new['mode'] === 'own' && $new['on']) {
             $missing = $method === 'card' ? (blank($new['token']) || ! array_filter((array) ($new['entities'] ?? []))) : collect(Bnpl::PROVIDERS[$method]::fields())->contains(fn ($f) => blank($new[$f] ?? null));
             if ($missing) {
@@ -208,7 +218,36 @@ class StoreAddonController extends Controller
         return redirect()->route('online-stores.payments', $store)->with('status', __('تم حفظ إعداد «:name».', ['name' => __(StorePayments::METHODS[$method][0])]));
     }
 
-    /** تفعيل الدفع عند الاستلام في المتجر أو إيقافه (TAS-3007) */
+    /** «تحقق من المفاتيح» لحساب تابي أو تمارا الخاص (TAS-3011): يسأل المزود، ويسجّل رابط إشعارات المتجر لدى تابي */
+    public function checkPayment(Request $request, OnlineStore $store, string $method): RedirectResponse
+    {
+        $this->own($request, $store);
+        abort_unless($request->user()->isOwner(), 403);
+        $s = StorePayments::setting($store, $method);
+        $back = redirect()->route('online-stores.payments', $store);
+        if (($s['mode'] ?? 'platform') !== 'own') {
+            return $back->with('error', __('التحقق للحساب الخاص فقط.'));
+        }
+        $provider = Bnpl::make($method, $s);
+        if (! $provider->configured()) {
+            return $back->with('error', __('أكمل بيانات حسابك لدى :provider، أو اختر «حساب المنصة».', ['provider' => __(StorePayments::METHODS[$method][0])]));
+        }
+        try {
+            $r = $provider->check(StorePayments::webhookUrl($store, $method), $s['webhook_secret'] ?? null);
+        } catch (ConnectionException) {
+            $r = ['ok' => false, 'message' => __('تعذّر الاتصال بـ:provider. حاول بعد قليل.', ['provider' => __(StorePayments::METHODS[$method][0])])];
+        }
+        $s['checked'] = ['ok' => $r['ok'], 'at' => now()->toIso8601String(), 'message' => $r['message']];
+        if (! empty($r['webhook_id'])) {
+            $s['webhook_id'] = $r['webhook_id'];
+        }
+        $store->update(['payment_settings' => [$method => $s] + (array) ($store->payment_settings ?? [])]);
+
+        return $r['ok'] ? $back->with('status', __('مفاتيح :provider صحيحة، ورابط الإشعارات جاهز.', ['provider' => __(StorePayments::METHODS[$method][0])]))
+            : $back->with('error', $r['message']);
+    }
+
+        /** تفعيل الدفع عند الاستلام في المتجر أو إيقافه (TAS-3007) */
     public function saveCod(Request $request, OnlineStore $store): RedirectResponse
     {
         $this->own($request, $store);

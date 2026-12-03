@@ -99,6 +99,44 @@ class Tamara extends Bnpl
         ])->successful();
     }
 
+    public function check(string $webhookUrl, ?string $webhookSecret): array
+    {
+        // تمارا تستقبل رابط الإشعار مع كل طلب (merchant_url.notification)، فيكفي التحقق من الرمز
+        $res = $this->http($this->token())->get($this->url().'/checkout/payment-types', ['country' => 'SA', 'currency' => 'SAR']);
+        if (in_array($res->status(), [401, 403], true)) {
+            return ['ok' => false, 'message' => __('رفضت :provider رمز الواجهة. تأكد أنه لبيئة :env.', ['provider' => __('تمارا'), 'env' => ! empty($this->creds['live']) ? __('الإنتاج') : __('التجربة')])];
+        }
+        if (! $res->successful()) {
+            return ['ok' => false, 'message' => __('تعذّر الاتصال بـ:provider (:code). حاول بعد قليل.', ['provider' => __('تمارا'), 'code' => $res->status()])];
+        }
+        if (blank($this->creds['notification_key'] ?? null)) {
+            return ['ok' => false, 'message' => __('الرمز صحيح، وينقص مفتاح الإشعارات (Notification Key) للتحقق من إشعارات :provider.', ['provider' => __('تمارا')])];
+        }
+
+        return ['ok' => true, 'message' => null];
+    }
+
+    /** إشعار تمارا يحمل tamaraToken (JWT بخوارزمية HS256 موقّع بمفتاح الإشعارات) في الرابط أو في Authorization */
+    public function authentic(\Illuminate\Http\Request $request): bool
+    {
+        $key = (string) ($this->creds['notification_key'] ?? '');
+        $jwt = (string) ($request->query('tamaraToken') ?: $request->bearerToken());
+        $parts = explode('.', $jwt);
+        if ($key === '' || count($parts) !== 3) {
+            return false;
+        }
+        $b64 = fn (string $v) => base64_decode(strtr($v, '-_', '+/').str_repeat('=', (4 - strlen($v) % 4) % 4), true);
+        $head = json_decode((string) $b64($parts[0]), true);
+        $claims = json_decode((string) $b64($parts[1]), true);
+        $sig = $b64($parts[2]);
+        if (($head['alg'] ?? null) !== 'HS256' || ! is_array($claims) || $sig === false
+            || ! hash_equals(hash_hmac('sha256', $parts[0].'.'.$parts[1], $key, true), $sig)) {
+            return false;
+        }
+
+        return ! isset($claims['exp']) || (int) $claims['exp'] >= time() - 60;
+    }
+
     private function url(): string
     {
         return self::URLS[! empty($this->creds['live']) ? 'live' : 'test'];

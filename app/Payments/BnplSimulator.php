@@ -17,6 +17,14 @@ class BnplSimulator
         $path = parse_url($request->url(), PHP_URL_PATH) ?: '';
         $data = $request->data();
 
+        // «تحقق من المفاتيح» (TAS-3011): تابي تسجّل رابط الإشعارات، وتمارا تعرض طرق الدفع المتاحة
+        if (str_ends_with($path, '/api/v1/webhooks') || preg_match('#/api/v1/webhooks/[^/]+$#', $path)) {
+            return $request->method() === 'GET' ? [] : ['id' => 'sim-hook-'.substr(md5((string) ($data['url'] ?? '')), 0, 12), 'url' => $data['url'] ?? null, 'is_test' => true, 'header' => $data['header'] ?? null];
+        }
+        if ($request->method() === 'GET' && $path === '/checkout/payment-types') {
+            return [['name' => 'PAY_BY_INSTALMENTS', 'min_limit' => ['amount' => 1], 'max_limit' => ['amount' => 5000]]];
+        }
+
         // تابي
         if ($request->method() === 'POST' && str_ends_with($path, '/api/v2/checkout')) {
             $id = 'sim-tabby-'.Str::lower(Str::random(16));
