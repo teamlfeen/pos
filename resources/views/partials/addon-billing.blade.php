@@ -70,7 +70,7 @@
                 </div>
                 <p class="mt-2 text-xs text-slate-500">{{ $model === 'once' ? __('دفعة واحدة، والإضافة لك دائمًا بلا تجديد.') : __('يتجدد في نهاية كل فترة من بطاقتك المحفوظة، ونذكّرك قبلها بثلاثة أيام. يمكنك إيقاف التجديد في أي وقت.') }}</p>
                 @include('billing.partials.methods')
-                <button class="btn btn-primary mt-5 w-full">{{ __('ادفع الآن') }}</button>
+                <button class="btn btn-primary mt-5 w-full" data-pay-now>{{ __('ادفع الآن') }}</button>
             </form>
         </dialog>
     @endif

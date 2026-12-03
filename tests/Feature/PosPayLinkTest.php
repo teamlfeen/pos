@@ -106,7 +106,7 @@ class PosPayLinkTest extends TestCase
 
         // صفحة العميل: الطلب وسطوره والطرق المختارة فقط، والفاتورة بعد الدفع
         $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-invoice-pay="open"', false)->assertSee($req->reference())->assertSee('data-invoice-after', false)
-            ->assertSee($this->product->name)->assertSee('data-pay="mada"', false)->assertSee('data-pay="tabby"', false)->assertDontSee('data-pay="tamara"', false);
+            ->assertSee($this->product->name)->assertSee('data-pay="bank"', false)->assertSee('data-pay="tabby"', false)->assertDontSee('data-pay="tamara"', false);
         $this->post(route('store.lfeen.start', $req->token), ['method' => 'tamara'])->assertRedirect(route('store.lfeen', $req->token))->assertSessionHas('error');
 
         // يدفع بمدى
@@ -145,7 +145,7 @@ class PosPayLinkTest extends TestCase
             ->assertSee('data-pay-row="link"', false)->assertSee('رابط الدفع — البطاقات البنكية')->assertSee('رقم العملية')->assertSee($p->merchant_reference)
             ->assertDontSee('data-pay-row="credit"', false)->assertSee('مدفوعة');
         // مرة واحدة
-        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-invoice-pay="paid"', false)->assertDontSee('data-pay="mada"', false);
+        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-invoice-pay="paid"', false)->assertDontSee('data-pay="bank"', false);
         $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertSessionHas('error');
         $this->assertSame(1, OnlinePayment::count());
     }

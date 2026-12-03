@@ -7,8 +7,10 @@ use App\Models\PayRequest;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
 use App\Services\LfeenPay;
+use App\Services\StorePayments;
 use App\Support\Currency;
 use App\Support\StoreDomain;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -42,6 +44,7 @@ class LfeenPayController extends Controller
             'cur' => Currency::symbol($store->establishment->currency),
             'tree' => $open ? $this->lfeen->tree($store) : [],
             'closed' => $open ? null : $this->lfeen->closedMessage($req),
+            'simulator' => ($gw = app(StorePayments::class)->gateway($store))->mode() === 'simulator', 'live' => $gw->isLive(),
         ]);
     }
 
@@ -65,6 +68,27 @@ class LfeenPayController extends Controller
         Log::info('LFEEN Pay: payer started', ['request' => $req->id, 'method' => $p->method]);
 
         return $p->provider === 'hyperpay' ? redirect(StoreDomain::route('store.link', $p->link_token)) : redirect()->away($p->redirect_url);
+    }
+
+    /** «تأكيد ودفع الآن» بالبطاقة البنكية (TAS-3015): الـ checkout يُنشأ الآن بـ Entity العلامة، ورقم البطاقة لا يصل إلى هنا */
+    public function card(Request $request, string $token): JsonResponse
+    {
+        $req = LfeenPay::byToken($token) ?? abort(404);
+        $brand = $request->validate(['brand' => ['required', Rule::in(['mada', 'card'])]])['brand'];
+        if ($req->forInvoice()) {
+            return app(InvoicePayController::class)->cardStart($request, $req, $brand);
+        }
+        try {
+            $p = $this->lfeen->start($req, 'card', $brand, $request->ip());
+        } catch (ValidationException $e) {
+            return response()->json(['message' => collect($e->errors())->flatten()->first()], 422);
+        } catch (GatewayException) {
+            return response()->json(['message' => __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.')], 502);
+        }
+        session()->put('lfeen_pay.'.$req->online_order_id, $token);
+        Log::info('LFEEN Pay: payer started', ['request' => $req->id, 'method' => $p->method]);
+
+        return response()->json(app(StorePayments::class)->gateway($req->order->store)->cardSession($p, StoreDomain::route('store.link.result', $p->link_token), StoreDomain::route('store.link', $p->link_token)));
     }
 
     /** العميل يرسل رابط الدفع من صفحة طلبه */

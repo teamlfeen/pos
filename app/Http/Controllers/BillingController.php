@@ -25,7 +25,8 @@ class BillingController extends Controller
 {
     public function __construct(private HyperPay $gateway, private Billing $billing) {}
 
-    public function pay(Request $request): RedirectResponse
+    /** يبدأ الدفع؛ والبطاقة البنكية من نموذج الدفع الواحد تطلب JSON بجلسة البطاقة للمتصفح (TAS-3015) */
+    public function pay(Request $request): RedirectResponse|JsonResponse
     {
         abort_unless($request->user()->isOwner(), 403);
         abort_unless($this->gateway->enabled(), 404);
@@ -40,17 +41,21 @@ class BillingController extends Controller
         $est = $request->user()->establishment;
         $plan = $data['purpose'] === 'subscription' ? Plan::query()->findOrFail($data['plan_id']) : null;
         $available = $plan ? $plan->cycles() : Addons::cycles((string) $data['addon']);
+        $fail = fn (string $message, int $status = 422) => $request->wantsJson() ? response()->json(['message' => $message], $status) : back()->with('error', $message);
         if (! in_array($data['cycle'], $available, true)) {
-            return back()->withErrors(['cycle' => __('هذه المدة غير متاحة.')]);
+            return $request->wantsJson() ? $fail(__('هذه المدة غير متاحة.')) : back()->withErrors(['cycle' => __('هذه المدة غير متاحة.')]);
         }
         if ($plan && Subscription::query()->where('establishment_id', $est->id)->where('status', 'suspended')->exists()) {
-            return back()->with('error', __('تم إيقاف حساب المتجر. تواصل مع الدعم الفني.'));
+            return $fail(__('تم إيقاف حساب المتجر. تواصل مع الدعم الفني.'));
         }
 
         try {
             $payment = $this->billing->start($est, $request->user(), $data['purpose'], $data['cycle'], $data['method'], $request->boolean('save_card'), $plan, $data['addon'] ?? null, $request->ip());
         } catch (GatewayException $e) {
-            return back()->with('error', __('تعذّر بدء الدفع الآن. حاول بعد قليل أو استخدم التحويل البنكي.'));
+            return $fail(__('تعذّر بدء الدفع الآن. حاول بعد قليل أو استخدم التحويل البنكي.'), 502);
+        }
+        if ($request->wantsJson()) {
+            return response()->json($this->gateway->cardSession($payment, route('subscription.result', $payment), route('subscription.checkout', $payment)));
         }
 
         return redirect()->route('subscription.checkout', $payment);
@@ -155,6 +160,30 @@ class BillingController extends Controller
         abort_unless($simulator->submit($checkoutId, $data['number'], $data['month'], $data['year'], (string) ($data['holder'] ?? '')), 404);
 
         return response()->json(['ok' => true]);
+    }
+
+    /** مثل POST /v1/checkouts/{id}/payment لدى HyperPay: بلا جلسة ولا CSRF كالبوابة الحقيقية (TAS-3015) */
+    public function simulatorPay(Request $request, Simulator $simulator, string $checkoutId): JsonResponse
+    {
+        abort_unless($this->gateway->mode() === 'simulator', 404);
+
+        return response()->json($simulator->pay($checkoutId, $request->post()));
+    }
+
+    /** صفحة 3DS المحاكية بعد إرسال البطاقة */
+    public function simulator3ds(string $checkoutId): View
+    {
+        abort_unless($this->gateway->mode() === 'simulator', 404);
+
+        return view('billing.simulator-3ds', ['checkoutId' => $checkoutId]);
+    }
+
+    public function simulator3dsDecide(Request $request, Simulator $simulator, string $checkoutId): RedirectResponse
+    {
+        abort_unless($this->gateway->mode() === 'simulator', 404);
+        $to = $simulator->decide3ds($checkoutId, $request->boolean('approve')) ?? abort(404);
+
+        return redirect()->away($to);
     }
 
     /** فاتورة المنصة لدفعة مدفوعة (TAS-2882) */

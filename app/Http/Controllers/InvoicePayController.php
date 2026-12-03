@@ -11,6 +11,7 @@ use App\Services\PosPayLinks;
 use App\Services\StorePayments;
 use App\Support\Currency;
 use App\Support\StoreDomain;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -62,6 +63,21 @@ class InvoicePayController extends Controller
         Log::info('POS pay link: payer started', ['request' => $req->id, 'method' => $p->method]);
 
         return $p->provider === 'hyperpay' ? redirect(StoreDomain::route('store.lfeen.card', [$req->token, $p->public_id])) : redirect()->away($p->redirect_url);
+    }
+
+    /** «تأكيد ودفع الآن» بالبطاقة البنكية على رابط فاتورة نقطة البيع (TAS-3015) */
+    public function cardStart(Request $request, PayRequest $req, string $brand): JsonResponse
+    {
+        try {
+            $p = $this->links->start($req, 'card', $brand, $request->ip());
+        } catch (ValidationException $e) {
+            return response()->json(['message' => collect($e->errors())->flatten()->first()], 422);
+        } catch (GatewayException) {
+            return response()->json(['message' => __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.')], 502);
+        }
+        Log::info('POS pay link: payer started', ['request' => $req->id, 'method' => $p->method]);
+
+        return response()->json($this->payments->gateway($req->store)->cardSession($p, StoreDomain::route('store.lfeen.result', [$req->token, $p->public_id]), StoreDomain::route('store.lfeen.card', [$req->token, $p->public_id])));
     }
 
     /** نموذج البطاقة لدفعة بدأت من الرابط (تُعاد الفحوص في كل فتح) */

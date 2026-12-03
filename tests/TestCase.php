@@ -15,6 +15,12 @@ abstract class TestCase extends BaseTestCase
         Tax::flush(); // كاش النوع الافتراضي ثابت داخل العملية
     }
 
+    /** العميل يؤكد الدفع بالبطاقة البنكية في نموذج الدفع الواحد، فيُنشأ الـ checkout حينها (TAS-3015) */
+    protected function confirmCard(\App\Models\OnlineOrder $order, string $brand = 'mada'): array
+    {
+        return $this->postJson(route('store.pay.card', $order->public_token), ['brand' => $brand])->assertOk()->json();
+    }
+
     /**
      * تسجيل متجر بكل خطوات التسجيل على مراحل (TAS-2919) من بيانات النموذج القديم الواحد:
      * البيانات ← رمز الجوال (المعروض في بيئة الاختبار) ← رابط البريد ← كلمة المرور ← الطريقة ← الإعداد.

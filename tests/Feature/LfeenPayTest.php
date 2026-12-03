@@ -80,7 +80,7 @@ class LfeenPayTest extends TestCase
 
         // الدافع: الطلب والإجمالي وكل الطرق المسموحة، بلا تسجيل دخول ولا بيانات المرسل
         $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-lfeen-pay="open"', false)
-            ->assertSee($order->number)->assertSee('200.00')->assertSee('data-pay="mada"', false)->assertSee('data-pay="tabby"', false)->assertSee('data-pay="tamara"', false)
+            ->assertSee($order->number)->assertSee('200.00')->assertSee('data-pay="bank"', false)->assertSee('data-pay="tabby"', false)->assertSee('data-pay="tamara"', false)
             ->assertDontSee('0551112233');
         $this->assertNotNull($req->fresh()->opened_at);
 
@@ -96,7 +96,7 @@ class LfeenPayTest extends TestCase
         $this->assertSame('paid', $req->fresh()->status);
         $this->assertNotNull($req->fresh()->paid_at);
         // مرة واحدة: الرابط يعرض «مدفوع» ولا يبدأ دفعًا آخر
-        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-lfeen-pay="paid"', false)->assertDontSee('data-pay="mada"', false);
+        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-lfeen-pay="paid"', false)->assertDontSee('data-pay="bank"', false);
         $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect(route('store.lfeen', $req->token))->assertSessionHas('error');
         $this->assertSame(1, OnlinePayment::where('online_order_id', $order->id)->count());
         $this->get(route('store.track', $order->public_token))->assertSee('data-lfeen-share="paid"', false);
@@ -108,7 +108,7 @@ class LfeenPayTest extends TestCase
         $this->place()->assertCreated();
         $req = PayRequest::sole();
         $this->assertEqualsWithDelta(6 * 60, now()->diffInMinutes($req->expires_at), 1);
-        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-pay="tabby"', false)->assertDontSee('data-pay="mada"', false)->assertDontSee('data-pay-group="bank_card"', false);
+        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-pay="tabby"', false)->assertDontSee('data-pay="bank"', false)->assertDontSee('data-pay-group="bank_card"', false);
         $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect(route('store.lfeen', $req->token))->assertSessionHas('error');
         $this->assertSame(0, OnlinePayment::count());
 

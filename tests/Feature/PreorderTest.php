@@ -157,6 +157,7 @@ class PreorderTest extends TestCase
         $order = OnlineOrder::latest('id')->firstOrFail();
         $this->assertSame('pending_payment', $order->status);
         $this->assertNull($order->pay_amount);
+        $this->confirmCard($order);
         $p = OnlinePayment::where('online_order_id', $order->id)->sole();
         $this->get($res->json('url'))->assertOk();
         $this->postJson('/payments/simulator/'.$p->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
@@ -177,6 +178,7 @@ class PreorderTest extends TestCase
         $res = $this->place(2, 'card')->assertCreated();
         $order = OnlineOrder::latest('id')->firstOrFail();
         $this->assertEquals(60, (float) $order->pay_amount);
+        $this->confirmCard($order);
         $p = OnlinePayment::where('online_order_id', $order->id)->sole();
         $this->assertEquals(60, (float) $p->amount);
         $this->get($res->json('url'))->assertOk()->assertSee('data-deposit-note', false);

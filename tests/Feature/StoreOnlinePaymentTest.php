@@ -61,12 +61,18 @@ class StoreOnlinePaymentTest extends TestCase
         DB::table('stock_levels')->updateOrInsert(['location_id' => $this->store->location_id, 'product_id' => $this->product->id], ['quantity' => 100]);
     }
 
+    /** يضع الطلب، والبطاقة البنكية يؤكدها العميل في نموذج الدفع الواحد فيُنشأ الـ checkout حينها (TAS-3015) */
     private function place(string $payment, array $extra = [])
     {
-        return $this->postJson(route('store.order', $this->store->slug), $extra + [
+        $res = $this->postJson(route('store.order', $this->store->slug), $extra + [
             'name' => 'سارة أحمد', 'phone' => '0551112233', 'fulfilment' => 'pickup', 'consent' => 1, 'payment' => $payment,
             'items' => [['product_id' => $this->product->id, 'quantity' => 2]],
         ]);
+        if ($payment === 'card' && ($extra['brand'] ?? null) !== 'applepay' && $res->status() === 201) {
+            $this->postJson(route('store.pay.card', OnlineOrder::latest('id')->value('public_token')), ['brand' => $extra['brand'] ?? 'mada'])->assertOk();
+        }
+
+        return $res;
     }
 
     private function payByCard(string $number = '4111 1111 1111 1111'): array
@@ -74,7 +80,9 @@ class StoreOnlinePaymentTest extends TestCase
         $res = $this->place('card')->assertCreated()->assertJson(['pay' => true]);
         $order = OnlineOrder::latest('id')->first();
         $p = OnlinePayment::where('online_order_id', $order->id)->sole();
-        $this->get($res->json('url'))->assertOk()->assertSee('/payments/simulator/widget/'.$p->checkout_id, false)->assertSee('البطاقات البنكية')->assertDontSee('HyperPay');
+        $this->assertSame(route('store.pay', $order->public_token), $res->json('url'));
+        // نموذج البوابة الاحتياطي على الـ checkout نفسه (إن منع المتصفح الإرسال المباشر)
+        $this->get(route('store.link', $p->link_token))->assertOk()->assertSee('/payments/simulator/widget/'.$p->checkout_id, false)->assertSee('بطاقة بنكية')->assertDontSee('HyperPay');
         $this->postJson('/payments/simulator/'.$p->checkout_id, ['number' => $number, 'month' => '12', 'year' => '2031'])->assertOk();
 
         return [$order, $p, $this->get(route('store.pay.result', [$order->public_token, $p->public_id]))];

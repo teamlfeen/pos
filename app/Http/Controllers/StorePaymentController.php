@@ -13,6 +13,7 @@ use App\Services\StoreCustomers;
 use App\Services\StorePayments;
 use App\Support\Currency;
 use App\Support\StoreDomain;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -118,6 +119,25 @@ class StorePaymentController extends Controller
         }
 
         return $p->provider === 'hyperpay' ? redirect(StoreDomain::route('store.link', $p->link_token)) : redirect()->away($p->redirect_url);
+    }
+
+    /**
+     * «تأكيد ودفع الآن» بالبطاقة البنكية (TAS-3015): الآن فقط تُنشأ الدفعة وصفحة HyperPay بـ Entity العلامة التي عرفها المتصفح من BIN.
+     * يُرجع عنوان التنفيذ وصفحة النتيجة ونموذج البوابة الاحتياطي؛ رقم البطاقة لا يصل إلى هنا.
+     */
+    public function card(Request $request, string $token): JsonResponse
+    {
+        $order = $this->order($token);
+        $data = $request->validate(['brand' => ['required', Rule::in(['mada', 'card'])]]);
+        try {
+            $p = $this->payments->start($order, 'card', $data['brand'], $request->ip());
+        } catch (ValidationException $e) {
+            return response()->json(['message' => collect($e->errors())->flatten()->first()], 422);
+        } catch (GatewayException) {
+            return response()->json(['message' => __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.')], 502);
+        }
+
+        return response()->json($this->payments->gateway($order->store)->cardSession($p, StoreDomain::route('store.link.result', $p->link_token), StoreDomain::route('store.link', $p->link_token)));
     }
 
     /** الرجوع من نموذج البطاقة (shopperResultUrl): النتيجة من الخادم لا من رابط المتصفح */

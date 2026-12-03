@@ -99,6 +99,7 @@ class McpOrderFulfilTest extends TestCase
         Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'is_customer' => true, 'name' => 'نورة القحطاني', 'phone' => '0551112299', 'email' => 'noura@example.com']);
         $res = $this->postJson(route('store.order', $store->slug), ['name' => 'نورة القحطاني', 'phone' => '0551112299', 'fulfilment' => 'pickup', 'consent' => 1, 'items' => [['product_id' => $p->id, 'quantity' => 1]], 'payment' => 'card'])->assertCreated();
         $order = OnlineOrder::latest('id')->first();
+        $this->confirmCard($order);
         $pay = OnlinePayment::where('online_order_id', $order->id)->sole();
         $this->get($res->json('url'))->assertOk();
         $this->postJson('/payments/simulator/'.$pay->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();

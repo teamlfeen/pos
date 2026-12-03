@@ -139,6 +139,7 @@ class VehicleStockTest extends TestCase
 
         // دفع العربون يمدّد الحجز من وقت الدفع، ثم الإلغاء يفكه
         $held->update(['reserved_until' => now()->addHour()]);
+        $this->confirmCard($order);
         $p = \App\Models\OnlinePayment::where('online_order_id', $order->id)->sole();
         $this->assertEquals(2000, (float) $p->amount);
         $this->postJson('/payments/simulator/'.$p->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();

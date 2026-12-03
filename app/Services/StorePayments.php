@@ -157,6 +157,24 @@ class StorePayments
     }
 
     /**
+     * شجرة صفحة الدفع (TAS-3015): مدى وفيزا/ماستركارد خيار واحد «بطاقة بنكية» (bank=true، وbrands = المسموح منهما)،
+     * يعرف المتصفح علامته من أول أرقامه، وApple Pay وتابي وتمارا كما هي.
+     */
+    public static function unifyCards(array $tree): array
+    {
+        return array_map(function ($g) {
+            $cards = array_values(array_filter($g['children'], fn ($c) => $c['method'] === 'card' && in_array($c['brand'], ['mada', 'card'], true)));
+            if ($cards === []) {
+                return $g;
+            }
+            $rest = array_values(array_filter($g['children'], fn ($c) => ! in_array($c, $cards, true)));
+            $g['children'] = [['method' => 'card', 'brand' => null, 'bank' => true, 'brands' => array_column($cards, 'brand'), 'label' => __('بطاقة بنكية')], ...$rest];
+
+            return $g;
+        }, $tree);
+    }
+
+    /**
      * يبدأ دفعة للطلب: رابط دفع بطريقته ثم جلسة المزود (البطاقات تهيّئ صفحة HyperPay، وتابي وتمارا رابط التحويل).
      *
      * @throws GatewayException|ValidationException

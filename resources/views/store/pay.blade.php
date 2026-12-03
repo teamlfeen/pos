@@ -3,9 +3,7 @@
 @php
     use App\Support\StoreDomain;
     $f = fn ($v) => number_format((float) $v, 2);
-    $brandIcons = ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']];
     $installments = ['tabby' => 4, 'tamara' => 3];
-    $brandNames = ['mada' => __('مدى'), 'card' => __('فيزا وماستركارد'), 'applepay' => 'Apple Pay'];
     $mins = max(1, (int) ceil(now()->diffInSeconds($expiresAt, false) / 60));
 @endphp
 <!DOCTYPE html>
@@ -40,19 +38,9 @@
             {{-- نموذج البطاقة --}}
             <section class="card" data-card-form>
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h1 class="font-bold">{{ __('البطاقات البنكية') }}</h1>
+                    <h1 class="font-bold">{{ $payment->method === 'applepay' ? 'Apple Pay' : __('بطاقة بنكية') }}</h1>
                     <span class="flex items-center gap-1 text-xs text-slate-500"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>{{ __('اتصال آمن') }}</span>
                 </div>
-                @if (count($brands) > 1)
-                    <div class="mb-4 grid gap-2" style="grid-template-columns: repeat({{ count($brands) }}, minmax(0, 1fr))" role="tablist">
-                        @foreach ($brands as $b)
-                            <form method="POST" action="{{ StoreDomain::route('store.pay.start', $order->public_token) }}">@csrf
-                                <input type="hidden" name="method" value="card"><input type="hidden" name="brand" value="{{ $b }}">
-                                <button role="tab" aria-selected="{{ $payment->method === $b ? 'true' : 'false' }}" @class(['flex w-full flex-col items-center gap-1 rounded-xl border p-2 text-xs', 'border-slate-900 ring-1 ring-slate-900 dark:border-white dark:ring-white' => $payment->method === $b, 'border-slate-300 dark:border-slate-700' => $payment->method !== $b])>@include('store.pay-icons', ['only' => $brandIcons[$b]])<span>{{ $brandNames[$b] }}</span></button>
-                            </form>
-                        @endforeach
-                    </div>
-                @endif
                 @include('store.pay-card-widget')
             </section>
             @if (count($methods) > 1 || $lfeen)<a href="{{ $choose }}" class="btn btn-ghost w-full border border-slate-300 dark:border-slate-700">{{ __('طريقة دفع أخرى') }}</a>@endif
@@ -72,26 +60,7 @@
                 @if (! $tree)
                     <p class="text-sm text-slate-500">{{ __('الدفع الإلكتروني غير متاح الآن في هذا المتجر.') }}</p>
                 @endif
-                <div class="space-y-4">
-                    @foreach ($tree as $group)
-                        <div data-pay-group="{{ $group['key'] }}">
-                            <h2 class="mb-2 text-xs font-semibold text-slate-500">{{ $group['label'] }}</h2>
-                            <div class="grid gap-2">
-                                @foreach ($group['children'] as $c)
-                                    <form method="POST" action="{{ StoreDomain::route('store.pay.start', $order->public_token) }}">@csrf
-                                        <input type="hidden" name="method" value="{{ $c['method'] }}">@if ($c['brand'])<input type="hidden" name="brand" value="{{ $c['brand'] }}">@endif
-                                        @if ($c['brand'])
-                                            <button class="flex w-full items-center gap-3 rounded-xl border border-slate-300 p-3 text-start text-sm hover:border-slate-900 dark:border-slate-700 dark:hover:border-white" data-pay="{{ $c['brand'] }}"><b class="flex-1">{{ $c['label'] }}</b>@include('store.pay-icons', ['only' => $brandIcons[$c['brand']]])</button>
-                                        @else
-                                            @php($n = $installments[$c['method']])
-                                            <button class="flex w-full items-center gap-3 rounded-xl border border-slate-300 p-3 text-start text-sm hover:border-slate-900 dark:border-slate-700 dark:hover:border-white" data-pay="{{ $c['method'] }}"><span class="flex-1"><b>{{ $c['label'] }} — {{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} · <span class="whitespace-nowrap">{{ __('كل دفعة') }} <bdi class="tabular-nums">{{ $f($order->payNow() / $n) }}</bdi> {{ $cur }}</span></span></span>@include('store.pay-icons', ['only' => [$c['method']]])</button>
-                                        @endif
-                                    </form>
-                                @endforeach
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
+                @if ($tree)@include('store.pay-options', ['tree' => \App\Services\StorePayments::unifyCards($tree), 'startUrl' => StoreDomain::route('store.pay.start', $order->public_token), 'cardUrl' => StoreDomain::route('store.pay.card', $order->public_token), 'amount' => $order->payNow()])@endif
             </section>
         @endif
 

@@ -255,6 +255,34 @@ class HyperPay
     }
 
     /**
+     * عنوان تنفيذ الدفع على الـ checkout نفسه (POST /v1/checkouts/{id}/payment) كما يفعل تطبيق العميل (TAS-3015):
+     * يرسله المتصفح مباشرة ببيانات البطاقة (لا تمر بخادمنا)، ويعود بتحويل 3DS إن لزم ثم إلى shopperResultUrl.
+     */
+    public function paymentUrl(string $checkoutId): string
+    {
+        return $this->mode() === 'simulator'
+            ? route('payments.simulator.pay', ['checkoutId' => $checkoutId])
+            : $this->baseUrl().'/v1/checkouts/'.rawurlencode($checkoutId).'/payment';
+    }
+
+    /**
+     * جلسة البطاقة للمتصفح بعد «تأكيد ودفع الآن»: عنوان التنفيذ، وصفحة النتيجة، ونموذج البوابة الاحتياطي
+     * إن رفض المتصفح الاتصال المباشر (يكمل العميل على الـ checkout نفسه).
+     *
+     * @return array{pay: string, result: string, fallback: string}
+     */
+    public function cardSession(OnlinePayment $p, string $resultUrl, string $fallbackUrl): array
+    {
+        return ['pay' => $this->paymentUrl((string) $p->checkout_id), 'result' => $resultUrl, 'fallback' => $fallbackUrl];
+    }
+
+    /** بادئات مدى للتعرف على البطاقة في المتصفح @return list<string> */
+    public static function madaBins(): array
+    {
+        return array_values(array_unique(array_map('strval', (array) config('hyperpay.mada_bins'))));
+    }
+
+    /**
      * تصنيف رمز النتيجة حسب جدول HyperPay: paid | pending | failed.
      * الناجح: 000.000.*، 000.100.1*، 000.3*، 000.6*، والناجح الذي يُراجع يدويًا 000.400.0x (عدا 03) و000.400.100.
      * المعلّق: 000.200.*، 800.400.5*، 100.400.500.

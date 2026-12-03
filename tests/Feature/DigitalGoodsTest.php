@@ -215,6 +215,7 @@ class DigitalGoodsTest extends TestCase
         $order = OnlineOrder::latest('id')->first();
         $this->assertSame(['digital', $customer->id], [$order->fulfilment, $order->party_id]);
         $this->assertSame(0, DigitalDelivery::count()); // لا تسليم قبل الدفع
+        $this->confirmCard($order);
         $pay = OnlinePayment::where('online_order_id', $order->id)->sole();
         $this->get($res->json('url'))->assertOk();
         $this->postJson('/payments/simulator/'.$pay->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();

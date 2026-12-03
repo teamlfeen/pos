@@ -44,12 +44,18 @@ class StorePaymentLinkTest extends TestCase
         DB::table('stock_levels')->updateOrInsert(['location_id' => $this->store->location_id, 'product_id' => $this->product->id], ['quantity' => 100]);
     }
 
+    /** يضع الطلب، والبطاقة البنكية يؤكدها العميل في نموذج الدفع الواحد فيُنشأ الـ checkout حينها (TAS-3015) */
     private function place(string $payment, array $extra = [])
     {
-        return $this->postJson(route('store.order', $this->store->slug), $extra + [
+        $res = $this->postJson(route('store.order', $this->store->slug), $extra + [
             'name' => 'سارة أحمد', 'phone' => '0551112233', 'fulfilment' => 'pickup', 'consent' => 1, 'payment' => $payment,
             'items' => [['product_id' => $this->product->id, 'quantity' => 2]],
         ]);
+        if ($payment === 'card' && ($extra['brand'] ?? null) !== 'applepay' && $res->status() === 201) {
+            $this->postJson(route('store.pay.card', OnlineOrder::latest('id')->value('public_token')), ['brand' => $extra['brand'] ?? 'mada'])->assertOk();
+        }
+
+        return $res;
     }
 
     public function test_card_order_opens_the_unified_link_and_the_public_api_follows_it_to_the_end(): void
@@ -57,8 +63,9 @@ class StorePaymentLinkTest extends TestCase
         $url = $this->place('card', ['brand' => 'mada'])->assertCreated()->json('url');
         $order = OnlineOrder::latest('id')->first();
         $p = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->assertSame(route('store.pay', $order->public_token), $url); // نموذج الدفع الواحد، والـ checkout بعد التأكيد (TAS-3015)
+        $url = route('store.link', $p->link_token);
         $this->assertMatchesRegularExpression('#/pay/[A-Za-z0-9_-]{43}$#', $url);
-        $this->assertSame(route('store.link', $p->link_token), $url);
         $this->assertEqualsWithDelta(30, now()->diffInMinutes($p->link_expires_at), 1);
 
         $this->get($url)->assertOk()->assertSee('/payments/simulator/widget/'.$p->checkout_id, false)->assertSee('data-brands="MADA"', false)

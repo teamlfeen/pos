@@ -500,6 +500,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
     Route::prefix('o/{token}/pay')->where(['token' => '[A-Za-z0-9]{40}', 'payment' => '[a-z0-9]{20,24}'])->controller(StorePaymentController::class)->name('store.pay')->group(function () {
         Route::get('/', 'page');
         Route::post('/', 'start')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('.start');
+        Route::post('/card', 'card')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('.card');
         Route::get('/{payment}/result', 'result')->name('.result');
         Route::get('/{payment}/{outcome}', 'back')->whereIn('outcome', ['success', 'cancel', 'failure'])->name('.back');
     });
@@ -513,6 +514,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
     Route::prefix('lp/{token}')->where(['token' => '[A-Za-z0-9_-]{43}'])->controller(LfeenPayController::class)->name('store.lfeen')->group(function () {
         Route::get('/', 'show');
         Route::post('/', 'start')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('.start');
+        Route::post('/card', 'card')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('.card-start');
     });
     // رابط دفع فاتورة نقطة البيع (TAS-3003): نموذج البطاقة، والرجوع منه ومن تابي وتمارا
     Route::prefix('lp/{token}')->where(['token' => '[A-Za-z0-9_-]{43}', 'payment' => '[a-z0-9]{20,24}'])->controller(InvoicePayController::class)->name('store.lfeen')->group(function () {
@@ -532,6 +534,9 @@ Route::post('/payments/hyperpay/webhook/{store}', [StorePaymentController::class
 Route::post('/nafath/callback', [NafathController::class, 'callback'])->middleware('throttle:120,1')->name('nafath.callback');
 Route::post('/payments/hyperpay/webhook', [BillingController::class, 'webhook'])->middleware('throttle:120,1')->name('payments.webhook');
 Route::get('/payments/simulator/widget/{checkoutId}', [BillingController::class, 'simulatorWidget'])->where('checkoutId', '[A-Za-z0-9]{8,64}')->name('payments.simulator.widget');
+Route::post('/payments/simulator/{checkoutId}/payment', [BillingController::class, 'simulatorPay'])->where('checkoutId', '[A-Za-z0-9]{8,64}')->middleware('throttle:30,1')->name('payments.simulator.pay');
+Route::get('/payments/simulator/{checkoutId}/3ds', [BillingController::class, 'simulator3ds'])->where('checkoutId', '[A-Za-z0-9]{8,64}')->name('payments.simulator.3ds');
+Route::post('/payments/simulator/{checkoutId}/3ds', [BillingController::class, 'simulator3dsDecide'])->where('checkoutId', '[A-Za-z0-9]{8,64}')->middleware('throttle:30,1')->name('payments.simulator.3ds.decide');
 Route::post('/payments/simulator/{checkoutId}', [BillingController::class, 'simulatorSubmit'])->where('checkoutId', '[A-Za-z0-9]{8,64}')->middleware('throttle:30,1')->name('payments.simulator.submit');
 
 // شعار المنشأة (أيقونة التبويب): عام بمعرّفها العام وبلا جلسة ولا كوكي، فلا يُنشئ طلبُ الأيقونة بلا دخول جلسةً ولا يُحوَّل إلى الدخول

@@ -1,0 +1,186 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\OnlineOrder;
+use App\Models\OnlinePayment;
+use App\Models\OnlineStore;
+use App\Models\Plan;
+use App\Models\Product;
+use App\Models\User;
+use App\Payments\HyperPay;
+use App\Services\LfeenPay;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * نموذج الدفع الواحد (TAS-3015): «بطاقة بنكية» واحدة، ولا checkout قبل «تأكيد ودفع الآن»، وEntity العلامة التي عرفها المتصفح،
+ * ثم إرسال البطاقة إلى البوابة على الـ checkout نفسه و3DS، والنتيجة من payment-status فقط.
+ */
+class StoreCardPayFormTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private OnlineStore $store;
+
+    private Product $product;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        config(['hyperpay.mode' => 'simulator', 'hyperpay.token' => null, 'hyperpay.entities' => ['mada' => null, 'card' => null, 'applepay' => null, 'default' => null]]);
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $register = CashRegister::whereHas('openSession')->firstOrFail();
+        $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
+            'slug' => 'card-form-shop', 'name' => 'متجر البطاقة', 'is_active' => true, 'pickup' => true, 'delivery' => true,
+            'addons' => ['store_online_payment', 'store_bnpl', 'store_lfeen_pay'], 'payments_status' => 'approved']);
+        DB::table('addon_prices')->whereIn('addon_key', ['store_online_payment', 'store_bnpl', 'store_lfeen_pay'])->delete();
+        $this->product = Product::where('establishment_id', $owner->establishment_id)->where('type', 'stock')->where('track_serials', false)->where('track_batches', false)
+            ->where('has_variants', false)->whereNull('parent_id')->firstOrFail();
+        $this->product->update(['price' => 100, 'tax_rate_id' => null, 'vat_rate' => null]);
+        DB::table('stock_levels')->updateOrInsert(['location_id' => $this->store->location_id, 'product_id' => $this->product->id], ['quantity' => 100]);
+    }
+
+    private function order(string $payment = 'card'): OnlineOrder
+    {
+        $this->postJson(route('store.order', $this->store->slug), [
+            'name' => 'سارة أحمد', 'phone' => '0551112233', 'fulfilment' => 'pickup', 'consent' => 1, 'payment' => $payment,
+            'items' => [['product_id' => $this->product->id, 'quantity' => 2]],
+        ])->assertCreated();
+
+        return OnlineOrder::latest('id')->first();
+    }
+
+    public function test_card_order_opens_one_form_and_creates_no_checkout_until_the_customer_confirms(): void
+    {
+        $order = $this->order();
+        $this->assertSame(0, OnlinePayment::where('online_order_id', $order->id)->count());
+
+        $page = $this->get(route('store.pay', $order->public_token))->assertOk()
+            ->assertSee('data-pay-options', false)->assertSee('بطاقة بنكية')->assertSee('data-brands="mada card"', false)
+            ->assertSee('data-net="mada"', false)->assertSee('data-net="visa"', false)->assertSee('data-net="mastercard"', false)
+            ->assertSee('تأكيد ودفع الآن')->assertSee(route('store.pay.card', $order->public_token), false)
+            ->assertDontSee('data-pay="mada"', false)->assertDontSee('data-pay="card"', false);
+        // بادئات مدى للتعرف في المتصفح، وحقول البطاقة بلا name فلا تُرسل إلى خادمنا
+        $this->assertStringContainsString('588845', html_entity_decode($page->getContent()));
+        $this->assertDoesNotMatchRegularExpression('/<input[^>]*\sname="[^>]*data-cc=/', $page->getContent());
+        $this->assertSame(0, OnlinePayment::count());
+    }
+
+    public function test_confirming_a_mada_card_creates_the_checkout_with_the_mada_entity_and_pays_through_3ds(): void
+    {
+        $order = $this->order();
+        $s = $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'mada'])->assertOk()->json();
+        $p = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->assertSame('mada', $p->method);
+        $this->assertSame('sim-mada', $p->entity_id);
+        $this->assertNotNull($p->checkout_id);
+        $this->assertSame(route('payments.simulator.pay', $p->checkout_id), $s['pay']);
+        $this->assertSame(route('store.link.result', $p->link_token), $s['result']);
+        $this->assertSame(route('store.link', $p->link_token), $s['fallback']);
+
+        // البطاقة من المتصفح إلى البوابة مباشرة، فتطلب 3DS
+        // كما يصل من نموذج المتصفح فعلًا: PHP يحوّل card.number إلى card_number
+        $r = $this->post($s['pay'], ['paymentBrand' => 'MADA', 'card_number' => '4464040000000007', 'card_holder' => 'SARA AHMED', 'card_expiryMonth' => '12', 'card_expiryYear' => '2031', 'card_cvv' => '123', 'shopperResultUrl' => $s['result']])
+            ->assertOk()->assertJsonPath('result.code', '000.200.000')->json();
+        $this->assertSame(route('payments.simulator.3ds', $p->checkout_id), $r['redirect']['url']);
+
+        // قبل 3DS لا شيء مدفوع
+        $this->get($s['result']);
+        $this->assertSame('initiated', $p->fresh()->status);
+        $this->assertSame('pending_payment', $order->fresh()->status);
+
+        $this->get($r['redirect']['url'])->assertOk()->assertSee('3-D Secure');
+        $this->post(route('payments.simulator.3ds.decide', $p->checkout_id), ['approve' => 1])->assertRedirect($s['result']);
+        $this->get($s['result'])->assertRedirect(route('store.track', $order->public_token));
+        $this->assertSame('paid', $p->fresh()->status);
+        $this->assertSame('MADA', $p->fresh()->brand);
+        $this->assertSame('new', $order->fresh()->status);
+    }
+
+    public function test_visa_goes_with_the_cards_entity_and_a_cancelled_3ds_does_not_pay(): void
+    {
+        $order = $this->order();
+        $s = $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'card'])->assertOk()->json();
+        $p = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->assertSame('sim-card', $p->entity_id);
+
+        // علامة لا تطابق الـ entity ترفضها البوابة، والنتيجة من الخادم بالسبب
+        $this->post($s['pay'], ['paymentBrand' => 'MADA', 'card.number' => '4464040000000007', 'shopperResultUrl' => $s['result']])->assertJsonPath('result.code', '100.100.101');
+        $this->get($s['result'])->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error', 'بيانات البطاقة غير صحيحة.');
+        $this->assertSame('failed', $p->fresh()->status);
+
+        // محاولة جديدة = checkout جديد
+        $s = $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'card'])->assertOk()->json();
+        $p = OnlinePayment::where('online_order_id', $order->id)->latest('id')->first();
+        $this->post($s['pay'], ['paymentBrand' => 'VISA', 'card.number' => '4111111111111111', 'card.holder' => 'SARA AHMED', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertOk();
+        $this->post(route('payments.simulator.3ds.decide', $p->checkout_id), ['approve' => 0])->assertRedirect($s['result']);
+        $this->get($s['result'])->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error', 'لم يكتمل التحقق من البطاقة (رمز التحقق من البنك).');
+        $this->assertSame('failed', $p->fresh()->status);
+        $this->assertSame('pending_payment', $order->fresh()->status);
+        // ويعود إلى النموذج ليجرب بطاقة أخرى
+        $this->get(route('store.pay', $order->public_token))->assertOk()->assertSee('تأكيد ودفع الآن');
+    }
+
+    public function test_the_card_endpoint_validates_the_brand_and_the_order(): void
+    {
+        $order = $this->order();
+        $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'applepay'])->assertUnprocessable();
+        $this->store->update(['payment_settings' => ['card' => ['on' => false]]]);
+        $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'mada'])->assertUnprocessable()->assertJsonStructure(['message']);
+        $this->assertSame(0, OnlinePayment::count());
+    }
+
+    public function test_bnpl_and_apple_pay_stay_in_the_same_form(): void
+    {
+        $order = $this->order();
+        $this->get(route('store.pay', $order->public_token))->assertSee('value="applepay"', false)->assertSee('value="tabby"', false)->assertSee('value="tamara"', false);
+        $this->post(route('store.pay.start', $order->public_token), ['method' => 'tabby'])->assertRedirect();
+        $this->assertSame('tabby', OnlinePayment::where('online_order_id', $order->id)->sole()->provider);
+    }
+
+    public function test_lfeen_pay_link_uses_the_same_form_and_confirms_on_the_payer_page(): void
+    {
+        $order = $this->order('lfeen_pay');
+        $req = LfeenPay::byToken(DB::table('pay_requests')->where('online_order_id', $order->id)->value('token'));
+        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-pay-options', false)->assertSee(route('store.lfeen.card-start', $req->token), false);
+        $this->assertSame(0, OnlinePayment::count());
+        $s = $this->postJson(route('store.lfeen.card-start', $req->token), ['brand' => 'card'])->assertOk()->json();
+        $p = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->assertSame('sim-card', $p->entity_id);
+        $this->assertSame(route('store.link.result', $p->link_token), $s['result']);
+    }
+
+    public function test_subscription_pays_with_one_bank_card_option_and_the_checkout_starts_on_pay_now(): void
+    {
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $plan = Plan::where('is_active', true)->get()->first(fn (Plan $p) => $p->price($p->cycles()[0]) > 0);
+        $this->actingAs($owner)->get(route('subscription.show'))->assertOk()->assertSee('data-pay-options', false)->assertSee('بطاقة بنكية')
+            ->assertSee('data-brands="mada card"', false)->assertSee('value="applepay"', false);
+        $this->assertSame(0, OnlinePayment::count());
+
+        $s = $this->actingAs($owner)->postJson(route('subscription.pay'), ['purpose' => 'subscription', 'plan_id' => $plan->id, 'cycle' => $plan->cycles()[0], 'method' => 'card', 'save_card' => '1'])
+            ->assertOk()->json();
+        $p = OnlinePayment::sole();
+        $this->assertSame(['card', 'sim-card', true], [$p->method, $p->entity_id, (bool) $p->save_card]);
+        $this->assertSame(route('subscription.result', $p), $s['result']);
+        $this->assertSame(route('subscription.checkout', $p), $s['fallback']);
+
+        $this->post($s['pay'], ['paymentBrand' => 'MASTER', 'card.number' => '5105105105105100', 'card.holder' => 'SARA AHMED', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertOk();
+        $this->post(route('payments.simulator.3ds.decide', $p->checkout_id), ['approve' => 1])->assertRedirect($s['result']);
+        $this->actingAs($owner)->get($s['result'])->assertOk();
+        $this->assertSame('paid', $p->fresh()->status);
+    }
+
+    public function test_mada_bins_come_from_config(): void
+    {
+        config(['hyperpay.mada_bins' => ['123456', '123456', 654321]]);
+        $this->assertSame(['123456', '654321'], HyperPay::madaBins());
+    }
+}

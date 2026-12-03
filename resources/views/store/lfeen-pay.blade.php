@@ -3,8 +3,6 @@
     use App\Support\StoreDomain;
     $f = fn ($v) => number_format((float) $v, 2);
     $q = fn ($v) => rtrim(rtrim(number_format((float) $v, 3), '0'), '.');
-    $brandIcons = ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay']];
-    $installments = ['tabby' => 4, 'tamara' => 3];
     $state = $req->state();
     $delivery = (float) $order->total - (float) $order->subtotal;
     $tz = config('app.display_timezone');
@@ -52,27 +50,7 @@
             <section class="card" data-pay-methods>
                 <h1 class="mb-3 font-bold">{{ __('اختر طريقة الدفع') }}</h1>
                 @if (! $tree)<p class="text-sm text-slate-500">{{ __('الدفع الإلكتروني غير متاح الآن في هذا المتجر.') }}</p>@endif
-                <div class="space-y-4">
-                    @foreach ($tree as $group)
-                        <div data-pay-group="{{ $group['key'] }}">
-                            <h2 class="mb-2 text-xs font-semibold text-slate-500">{{ $group['label'] }}</h2>
-                            <div class="grid gap-2">
-                                @foreach ($group['children'] as $c)
-                                    <form method="POST" action="{{ StoreDomain::route('store.lfeen.start', $req->token) }}">@csrf
-                                        <input type="hidden" name="method" value="{{ $c['method'] }}">@if ($c['brand'])<input type="hidden" name="brand" value="{{ $c['brand'] }}">@endif
-                                        @if ($c['brand'])
-                                            <button class="flex w-full items-center gap-3 rounded-xl border border-slate-300 p-3 text-start text-sm hover:border-slate-900 dark:border-slate-700 dark:hover:border-white" data-pay="{{ $c['brand'] }}"><b class="flex-1">{{ $c['label'] }}</b>@include('store.pay-icons', ['only' => $brandIcons[$c['brand']]])</button>
-                                        @else
-                                            @php $n = $installments[$c['method']]; @endphp
-                                            <button class="flex w-full items-center gap-3 rounded-xl border border-slate-300 p-3 text-start text-sm hover:border-slate-900 dark:border-slate-700 dark:hover:border-white" data-pay="{{ $c['method'] }}"><span class="min-w-0 flex-1"><b>{{ $c['label'] }} — {{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} <span class="whitespace-nowrap">{{ __('كل دفعة') }} <bdi class="tabular-nums">{{ $f($order->payNow() / $n) }}</bdi> {{ $cur }}</span></span></span>@include('store.pay-icons', ['only' => [$c['method']]])</button>
-                                        @endif
-                                    </form>
-                                @endforeach
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-                <p class="mt-4 text-xs text-slate-500">{{ __('الدفع عبر بوابة آمنة، ولا تصل بيانات بطاقتك إلى المتجر. لا يلزمك حساب ولا تسجيل دخول.') }}</p>
+                @if ($tree)@include('store.pay-options', ['tree' => \App\Services\StorePayments::unifyCards($tree), 'startUrl' => StoreDomain::route('store.lfeen.start', $req->token), 'cardUrl' => StoreDomain::route('store.lfeen.card-start', $req->token), 'amount' => $order->payNow()])@endif
             </section>
         @else
             <section class="card text-center" data-closed>
