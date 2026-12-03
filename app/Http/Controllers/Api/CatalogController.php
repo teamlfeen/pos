@@ -15,9 +15,12 @@ use App\Services\GiftCardService;
 use App\Services\PriceLists;
 use App\Services\RestaurantOrders;
 use App\Services\Tax;
+use App\Support\CategoryIcons;
+use App\Support\ProductImage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 /** بيانات البيع في التطبيق: الصناديق، الأصناف بوحداتها وسعر فرع الصندوق ورصيد معرضه، والعملاء */
 class CatalogController extends Controller
@@ -41,7 +44,39 @@ class CatalogController extends Controller
         // مرتبة شجريًا: parent_id وdepth لبناء الشجرة، وimage (TAS-2798). الفلترة بـ category_id في products تشمل الفروع
         return response()->json(['data' => CategoryTree::flat($request->user()->establishment_id)->map(fn (Category $c) => [
             'id' => $c->id, 'public_id' => $c->public_id, 'name' => $c->name, 'name_en' => $c->name_en, 'parent_id' => $c->parent_id, 'depth' => $c->depth, 'path' => $c->path_label, 'image' => $c->imageUrl(),
+            // الأيقونة (TAS-2914): المفتاح وSVG جاهز للعرض، والصورة أولى منها
+            'icon' => $c->icon, 'icon_svg' => $c->icon ? (string) $c->iconSvg('') : null,
         ])->values()]);
+    }
+
+    /** تعديل التصنيف من التطبيق (TAS-2914): الاسم والأيقونة، والأيقونة تحل محل الصورة. صلاحية المخزون */
+    public function updateCategory(Request $request, Category $category): JsonResponse
+    {
+        abort_unless($request->user()->can('stock') && $category->establishment_id === $request->user()->establishment_id, 404);
+        $data = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:100', Rule::unique('categories', 'name')->where('establishment_id', $category->establishment_id)->ignore($category->id)],
+            'name_en' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'icon' => ['sometimes', 'nullable', Rule::in(CategoryIcons::keys())],
+        ]);
+        DB::transaction(function () use ($category, $data) {
+            $category->update($data);
+            if ($category->icon && $category->image_path) {
+                ProductImage::deleteCategoryImage($category->image_path);
+                $category->forceFill(['image_path' => null])->saveQuietly();
+            }
+        });
+
+        return response()->json(['data' => ['id' => $category->id, 'public_id' => $category->public_id, 'name' => $category->name, 'name_en' => $category->name_en,
+            'image' => $category->imageUrl(), 'icon' => $category->icon, 'icon_svg' => $category->icon ? (string) $category->iconSvg('') : null]]);
+    }
+
+    /** مكتبة أيقونات التصنيفات بمجموعاتها */
+    public function categoryIcons(): JsonResponse
+    {
+        $all = CategoryIcons::all();
+
+        return response()->json(['data' => collect(CategoryIcons::GROUPS)->map(fn ($g, $key) => ['group' => $key, 'name' => __($g[0]),
+            'icons' => collect($g[1])->map(fn ($k) => ['key' => $k, 'name' => __($all[$k][0]), 'svg' => (string) CategoryIcons::svg($k, '')])->all()])->values()]);
     }
 
     public function products(Request $request): JsonResponse

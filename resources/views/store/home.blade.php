@@ -173,6 +173,7 @@
                             @foreach ($rowCats as $c)
                                 <li class="store-cat-card" data-cr-item><a href="{{ $r('products', ['c' => $c['cat']]) }}" class="group relative block aspect-[4/3] overflow-hidden {{ $cardShape }} {{ $tone }}" @if ($toneStyle) style="{{ $toneStyle }}" @endif>
                                     @if ($c['img'])<img src="{{ $c['img'] }}" alt="" loading="lazy" class="store-cat-img absolute inset-0 h-full w-full {{ $imgFit }} transition duration-300 group-hover:scale-105" data-cr-image>
+                                    @elseif ($c['icon'])<span class="store-cat-img absolute inset-0 grid place-items-center pb-10 [&>svg]:max-h-16 [&>svg]:max-w-16" aria-hidden="true">{!! $c['icon'] !!}</span>
                                     @elseif ($logoFill)<img src="{{ $logoFill['url'] }}" alt="" loading="lazy" @class(['store-cat-img absolute inset-x-0 top-0 bottom-12 m-auto h-3/5 w-3/5 object-contain', 'logo-mono' => $est->logoMono()]) data-cr-logo>
                                     @else<span class="store-cat-img absolute inset-0 grid place-items-center pb-10 text-6xl font-extrabold opacity-20 sm:text-7xl" aria-hidden="true">{{ mb_substr($c['name'], 0, 1) }}</span>@endif
                                     <span class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-3 pt-10 text-white sm:p-4 sm:pt-12">
@@ -189,6 +190,7 @@
                                     <a href="{{ $r('products', ['c' => $c['cat']]) }}" class="group flex flex-col items-center gap-2 text-center">
                                         <span class="store-cat-img flex aspect-square w-full items-center justify-center overflow-hidden transition {{ $row['tone'] === 'none' ? '' : 'group-hover:shadow-md' }} {{ $cardShape }} {{ $tone }}" @if ($toneStyle) style="{{ $toneStyle }}" @endif>
                                             @if ($c['img'])<img src="{{ $c['img'] }}" alt="" loading="lazy" class="h-full w-full {{ $imgFit }} transition group-hover:scale-105" data-cr-image>
+                                            @elseif ($c['icon'])<span class="grid h-full w-full place-items-center transition group-hover:scale-105" aria-hidden="true">{!! $c['icon'] !!}</span>
                                             @elseif ($logoFill)<img src="{{ $logoFill['url'] }}" alt="" loading="lazy" @class(['h-full w-full object-contain transition group-hover:scale-105', 'p-[14%]' => ! $logoFill['square'], 'logo-mono' => $est->logoMono()]) data-cr-logo>
                                             @else<span class="text-2xl font-bold opacity-40">{{ mb_substr($c['name'], 0, 1) }}</span>@endif
                                         </span>

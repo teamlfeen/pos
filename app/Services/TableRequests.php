@@ -58,7 +58,7 @@ class TableRequests
         $incl = (bool) $est->prices_include_vat;
         $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en,gallery,option_images', 'modifierGroups', 'brand:id,name')
             ->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get();
-        $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'public_id', 'name', 'name_en', 'image_path'])->keyBy('id');
+        $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'public_id', 'name', 'name_en', 'image_path', 'icon'])->keyBy('id');
         // الأسماء بلغة القائمة: الإنجليزي إن كُتب، وإلا العربي
         $en = app()->getLocale() === 'en';
         $tr = fn ($m, string $f = 'name') => $en && filled($m->{$f.'_en'}) ? $m->{$f.'_en'} : $m->{$f};
@@ -94,7 +94,9 @@ class TableRequests
         $menu = [];
         foreach ($cats as $id => $c) {
             if (isset($groups[$id])) {
-                $menu[] = ['id' => $id, 'name' => $tr($c), 'img' => $c->imageUrl() ?? collect($groups[$id])->firstWhere('img')['thumb'] ?? null, 'items' => $groups[$id]];
+                // شكل القسم (TAS-2914): صورة التصنيف، ثم أيقونته، ثم صورة أول صنف فيه
+                $menu[] = ['id' => $id, 'name' => $tr($c), 'img' => $c->imageUrl() ?? ($c->icon ? null : collect($groups[$id])->firstWhere('img')['thumb'] ?? null),
+                    'icon' => $c->icon ? (string) $c->iconSvg('size-full') : null, 'items' => $groups[$id]];
             }
         }
         if (isset($groups[0])) {

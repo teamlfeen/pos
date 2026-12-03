@@ -564,6 +564,8 @@ class OnlineOrderController extends Controller
             'featured.*' => ['integer'],
             'branches_shown' => ['nullable', 'array'],
             'branches_shown.*' => ['integer'],
+            'branches_page.view' => ['nullable', Rule::in(array_keys(OnlineStore::BRANCH_VIEWS))],
+            'branches_page.wa_text' => ['nullable', 'string', 'max:300'],
             ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(), ...$this->checkoutRules(), ...$this->iconRules(), ...$this->buyBarRules(), ...$this->popupRules(),
         ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'announcements.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.file.max' => __('الصورة أكبر من 8 ميغابايت.')]);
         $this->assertPeriods($data);
@@ -608,6 +610,8 @@ class OnlineOrderController extends Controller
             'style' => $request->has('style_form') ? StoreLook::style(self::colorsFrom($data['style'] ?? [], ['bg', 'bg_dark'])) : ($store->design['style'] ?? null),
             'featured' => ! $request->has('featured_form') && ! $request->has('featured') ? ($store->design['featured'] ?? []) : array_values(array_filter(array_map('intval', $data['featured'] ?? []), fn ($id) => in_array($id, $ids, true))),
             // الفروع غير المختارة تُخفى من «التوفر في الفروع» في صفحة المنتج (بلا الحقل = كما هي)
+            // صفحة مواقع الفروع (TAS-2917): العرض والرسالة الجاهزة لواتساب
+            'branches_page' => $request->has('branches_page_form') ? OnlineStore::branchesPageDesign($data['branches_page'] ?? []) : ($store->design['branches_page'] ?? null),
             'hidden_branches' => $request->has('branches_form') ? Branch::where('establishment_id', $store->establishment_id)->whereNotIn('id', array_map('intval', $data['branches_shown'] ?? []))->pluck('id')->all() : $store->designed()['hidden_branches'],
             // صف الأقسام والتذييل (TAS-2785): بلا حقولهما في الطلب يبقيان كما هما
             'catrow' => $request->has('catrow_form') ? $this->saveCatRow($request, $store, $data) : ($store->design['catrow'] ?? null),

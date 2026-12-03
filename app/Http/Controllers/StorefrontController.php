@@ -702,7 +702,7 @@ class StorefrontController extends Controller
             return response()->json([
                 'total' => $all->count(), 'url' => $url(['c' => $cat]), 'start' => true,
                 'items' => $cat !== '' ? $all->sortBy('name')->take(8)->values()->map($item) : $popular(),
-                'cats' => $nodes->map(fn ($n) => ['name' => $n['name'], 'img' => $n['img'], 'count' => $n['count'], 'url' => $url(['c' => $n['cat']])]),
+                'cats' => $nodes->map(fn ($n) => ['name' => $n['name'], 'img' => $n['img'], 'icon' => $n['icon'], 'count' => $n['count'], 'url' => $url(['c' => $n['cat']])]),
             ]);
         }
 
@@ -710,7 +710,7 @@ class StorefrontController extends Controller
         $tiles = $all->map(fn ($t) => $t + ['score' => $match->score($t['name'], $t['search'])])->filter(fn ($t) => $t['score'] !== null)->sortBy(fn ($t) => [$t['score'], $t['name']]);
         $cats = $this->categoryNodes($store, $products)->map(fn ($n) => $n + ['score' => $match->score($n['name'])])->filter(fn ($n) => $n['score'] !== null)
             ->sortBy(fn ($n) => [$n['score'], $n['depth']])->take(4)->values()
-            ->map(fn ($n) => ['name' => $n['name'], 'path' => $n['path'], 'img' => $n['img'], 'count' => $n['count'], 'url' => $url(['c' => $n['cat']]), 'hl' => $match->highlight($n['name'])]);
+            ->map(fn ($n) => ['name' => $n['name'], 'path' => $n['path'], 'img' => $n['img'], 'icon' => $n['icon'], 'count' => $n['count'], 'url' => $url(['c' => $n['cat']]), 'hl' => $match->highlight($n['name'])]);
         $brands = $this->tiles($products)->pluck('brand')->filter()->countBy()->map(fn ($count, $b) => ['name' => $b, 'count' => $count, 'score' => $match->score($b)])
             ->filter(fn ($b) => $b['score'] !== null)->sortBy('score')->take(4)->values()
             ->map(fn ($b) => ['name' => $b['name'], 'count' => $b['count'], 'url' => $url(['q' => $b['name']]), 'hl' => $match->highlight($b['name'])]);
@@ -748,7 +748,8 @@ class StorefrontController extends Controller
         $images = collect($store->designed()['catrow']['items'])->filter(fn ($i) => $i['image'])->mapWithKeys(fn ($i) => [$i['cat'] => $store->catImageUrl($i['image'])]);
         $nodes = CategoryTree::flat($store->establishment_id, $all)->filter(fn (Category $c) => isset($count[$c->public_id]))
             ->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label(), 'parent' => $publicIds[$c->parent_id] ?? '', 'depth' => (int) $c->depth,
-                'path' => $c->path_label, 'count' => $count[$c->public_id], 'img' => $images[$c->public_id] ?? $c->imageUrl()])->values();
+                'path' => $c->path_label, 'count' => $count[$c->public_id], 'img' => $images[$c->public_id] ?? $c->imageUrl(),
+                'icon' => $c->icon ? (string) $c->iconSvg('h-[46%] w-[46%] max-h-12 max-w-12') : null])->values(); // الأيقونة بعد الصورة (TAS-2914)
         $children = $nodes->countBy('parent');
 
         return $nodes->map(fn ($n) => $n + ['children' => $children[$n['cat']] ?? 0]);

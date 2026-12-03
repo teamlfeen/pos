@@ -40,6 +40,7 @@ use App\Support\Addons;
 use App\Support\BranchBrand;
 use App\Support\StoreMarks;
 use App\Models\StoreBadge;
+use App\Support\CategoryIcons;
 use App\Support\CustomTheme;
 use App\Support\MenuArt;
 use App\Support\MenuDesign;
@@ -128,7 +129,9 @@ class Tools
                 ['search' => ['type' => 'string']], ['search']],
             'library_add' => ['products.write', false, 'يضيف صنفًا من مكتبة المنتجات إلى أصناف التاجر بسعره المقترح أو بالسعر المعطى (بطريقة تسعير المنشأة)، مع تصنيفه (إن وُجد عند التاجر) وحجمه، والباركود والصورة حين يُنشر فورًا. يمر بموافقة التاجر مثل save_product.',
                 ['item' => $id('معرّف صنف المكتبة من library_search'), 'price' => ['type' => 'number', 'minimum' => 0]], ['item']],
-            'save_category' => ['products.write', false, 'ينشئ تصنيفًا أو يعدّل اسمه وأبه.', ['category' => $id('للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'parent' => $id('التصنيف الأب')], ['name']],
+            'list_category_icons' => ['products.read', true, 'مكتبة أيقونات التصنيفات: المفتاح والاسم والمجموعة (طعام، مشروبات، أزياء، إلكترونيات، المنزل…). يُمرَّر المفتاح في save_category.', [], []],
+            'save_category' => ['products.write', false, 'ينشئ تصنيفًا أو يعدّل اسمه وأبه وأيقونته. icon مفتاح من list_category_icons، وفارغ يحذف الأيقونة. الأيقونة تحل محل صورة التصنيف في العرض (الصورة ثم الأيقونة ثم الحرف الأول).',
+                ['category' => $id('للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'parent' => $id('التصنيف الأب'), 'icon' => ['type' => 'string', 'description' => 'مفتاح أيقونة، أو فارغ للحذف']], ['name']],
             'save_product' => [['products.write', 'orders.fulfil'], false, 'ينشئ منتجًا (مخزني أو خدمة، أو رقمي مع digital_kind) أو يعدّل اسمه ووصفه وسعره وتصنيفه وحالته. الأسعار بالريال شاملة حسب إعداد المنشأة. ربط «تنفيذ الطلبات» وحده ينشئ المنتجات الرقمية ويعدّلها فقط.',
                 ['product' => $id('للتعديل'), 'name' => ['type' => 'string'], 'name_en' => ['type' => 'string'], 'description' => ['type' => 'string'], 'description_en' => ['type' => 'string'],
                     'price' => ['type' => 'number', 'minimum' => 0], 'cost' => ['type' => 'number', 'minimum' => 0], 'category' => $id('معرّف التصنيف'), 'type' => ['type' => 'string', 'enum' => ['stock', 'service']],
@@ -402,7 +405,14 @@ class Tools
         $pub = $cats->pluck('public_id', 'id');
 
         return $cats->map(fn (Category $c) => ['id' => $c->public_id, 'name' => $c->name, 'name_en' => $c->name_en, 'parent' => $c->parent_id ? $pub[$c->parent_id] ?? null : null,
-            'sort' => (int) $c->sort, 'products' => (int) ($counts[$c->id] ?? 0)])->all();
+            'sort' => (int) $c->sort, 'icon' => $c->icon, 'has_image' => (bool) $c->image_path, 'products' => (int) ($counts[$c->id] ?? 0)])->all();
+    }
+
+    private function listCategoryIcons(): array
+    {
+        $all = CategoryIcons::all();
+
+        return collect(CategoryIcons::GROUPS)->flatMap(fn ($g) => collect($g[1])->map(fn ($k) => ['key' => $k, 'name' => __($all[$k][0]), 'group' => __($g[0])]))->values()->all();
     }
 
     private function listProducts(array $a): array
@@ -646,13 +656,20 @@ class Tools
     private function saveCategory(array $a): array
     {
         $est = $this->grant->establishment_id;
-        $d = $this->validate($a, ['name' => ['required', 'string', 'max:255'], 'name_en' => ['nullable', 'string', 'max:255']]);
+        $d = $this->validate($a, ['name' => ['required', 'string', 'max:255'], 'name_en' => ['nullable', 'string', 'max:255'], 'icon' => ['nullable', 'string', Rule::in(CategoryIcons::keys())]]);
         $cat = filled($a['category'] ?? null) ? $this->category($a['category']) : null;
         $parent = filled($a['parent'] ?? null) ? $this->category($a['parent']) : null;
         if ($cat && $parent && $parent->id === $cat->id) {
             throw new RuntimeException(__('لا يكون التصنيف أبًا لنفسه.'));
         }
         $after = ['name' => $d['name'], 'name_en' => $d['name_en'] ?? null, 'parent_id' => $parent?->id] + ($cat ? [] : ['establishment_id' => $est, 'sort' => (int) Category::where('establishment_id', $est)->max('sort') + 1]);
+        // الأيقونة (TAS-2914): تُغيَّر فقط حين تُرسل، واختيارها يُخفي الصورة (يبقى ملفها فيعيدها التراجع)
+        if (array_key_exists('icon', $a)) {
+            $after['icon'] = filled($d['icon'] ?? null) ? $d['icon'] : null;
+            if ($after['icon'] && $cat?->image_path) {
+                $after['image_path'] = null;
+            }
+        }
         $before = $cat ? array_intersect_key($cat->attributesToArray(), $after) : null;
         $change = Changes::record($this->grant, 'save_category', ($cat ? __('تعديل تصنيف') : __('تصنيف جديد')).' «'.$d['name'].'»', 'category', $cat?->id, $before, $after);
 

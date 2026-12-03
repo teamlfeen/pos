@@ -16,7 +16,9 @@
 
 ## بيانات البيع
 `GET /registers` ← الصناديق في فروع المستخدم: `{id, code, name, branch{id, code, name}, location{id, name}, is_open, restaurant}` — `restaurant` = وضع المطعم في فرع الصندوق (تبويب «الطاولات»)
-`GET /categories` ← `{id, public_id, name, name_en, parent_id, depth, path, image}` مرتبة شجريًا (الأب ثم فروعه)، و`path` مثل «أغذية › ألبان»، و`image` رابط WebP أو null.
+`GET /categories` ← `{id, public_id, name, name_en, parent_id, depth, path, image, icon, icon_svg}` مرتبة شجريًا (الأب ثم فروعه)، و`path` مثل «أغذية › ألبان»، و`image` رابط WebP أو null، و`icon` مفتاح أيقونة من المكتبة و`icon_svg` رسمها (خطي 24×24 بلون `currentColor`) أو null. العرض بالأولوية: الصورة ثم الأيقونة ثم الحرف الأول.
+`PATCH /categories/{public_id}` (صلاحية المخزون) ← `{name?, name_en?, icon?}`، و`icon: null` يحذف الأيقونة، واختيار أيقونة يحذف صورة التصنيف. يُرجع التصنيف.
+`GET /category-icons` ← `[{group, name, icons: [{key, name, svg}]}]` مكتبة الأيقونات بمجموعاتها.
 `GET /products?register_id=&q=&category_id=&per_page=50&page=1` — `category_id` يشمل التصنيف وكل فروعه.
 - الأسعار بسعر فرع الصندوق، والرصيد من معرض الصندوق (`stock` = null للخدمات).
 - كل صنف: `{id, sku, name, name_en, category, type, unit, price, vat_rate, stock, barcodes[], units[{id, name, factor, price, barcode}], warranty_months, modifiers[]}`

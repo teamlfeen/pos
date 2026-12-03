@@ -6,6 +6,7 @@
     <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
     <div class="sm:col-span-2"><label class="label">{{ __('نوع الفرع') }}</label><select name="site_type" class="input" required>@foreach (\App\Models\Branch::SITE_TYPES as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('المحل والمعرض والمستودع ومركز الصيانة والمكتب والمصنع فروع لها موقع فعلي. والسحابي فرع بلا محل لبيع المنتجات الرقمية أو البيع عبر الإنترنت: بلا عنوان ولا موقع، وفواتيره بعنوان المنشأة، ولا يظهر في «مواقع الفروع» ولا «الاستلام من الفرع» في المتجر.') }}</p></div>
     <div><label class="label">{{ __('الهاتف') }}</label><input name="phone" class="input" dir="ltr"></div>
+    <div><label class="label">{{ __('واتساب') }}</label><input name="whatsapp" class="input" dir="ltr" inputmode="tel" maxlength="20" placeholder="05XXXXXXXX"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر للعملاء زر «واتساب» برسالة جاهزة في صفحة مواقع الفروع بالمتجر.') }}</p></div>
     <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
     <div class="fd-sec" data-when="site_type!=cloud">{{ __('العنوان الوطني') }}</div>
     <p class="-mt-1 text-xs text-slate-500 sm:col-span-2">{{ __('اختياري: يظهر في فواتير الفرع ويُرسل إلى هيئة الزكاة بدل عنوان المنشأة. اتركه فارغًا ليُستخدم عنوان المنشأة.') }}</p>

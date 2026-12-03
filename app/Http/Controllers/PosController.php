@@ -96,6 +96,7 @@ class PosController extends Controller
         $register = $registers->firstWhere('id', (int) $request->query('register')) ?? $registers->first(fn ($r) => $r->openSession) ?? $registers->first();
 
         $products = collect();
+        $catArt = [];
         if ($register) {
             OnlineOrderService::deliveryProduct($user->establishment_id); // سطر «رسوم التوصيل» من نافذة الدفع (TAS-2911)
             $stock = DB::table('stock_levels')->where('location_id', $register->location_id)->pluck('quantity', 'product_id');
@@ -107,7 +108,10 @@ class PosController extends Controller
             $serials = SerialNumber::where(['location_id' => $register->location_id, 'status' => 'in_stock'])->orderBy('received_on')->orderBy('id')
                 ->get(['product_id', 'serial'])->groupBy('product_id')->map(fn ($g) => $g->pluck('serial')->take(500)->values());
             $codes = DigitalGoods::available(Product::where('establishment_id', $user->establishment_id)->where('type', 'digital')->where('digital_kind', 'codes')->pluck('id')->all()); // رصيد الرموز الرقمية
-            $catNames = Category::where('establishment_id', $user->establishment_id)->get(['id', 'name', 'name_en'])->mapWithKeys(fn ($c) => [$c->id => $c->label()]);
+            $cats = Category::where('establishment_id', $user->establishment_id)->get(['id', 'name', 'name_en', 'image_path', 'icon']);
+            $catNames = $cats->mapWithKeys(fn ($c) => [$c->id => $c->label()]);
+            // شكل التصنيف في شرائح اللمس وعمود المطعم (TAS-2914): الصورة أو الأيقونة
+            $catArt = $cats->filter(fn ($c) => $c->image_path || $c->icon)->mapWithKeys(fn ($c) => [$c->id => $c->image_path ? ['img' => $c->imageUrl()] : ['svg' => (string) $c->iconSvg('size-5 shrink-0')]])->all();
             $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,public_id,name', 'taxRate', 'parent:id,name,image_path,gallery,option_images', 'components:id,public_id,name', 'brand:id,name', 'modifierGroups')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
                 ->tap(fn ($all) => CategoryTree::ancestorsOf($all->pluck('category_id')->all())) // أسلاف كل التصنيفات باستعلام واحد
@@ -152,6 +156,7 @@ class PosController extends Controller
             'registers' => $registers,
             'register' => $register,
             'products' => $products,
+            'catArt' => $catArt,
             'parties' => Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->orderBy('name')
                 ->select(['id', 'public_id', 'name', 'kind', 'phone', 'vat_number', 'cr_number', 'address', 'balance', 'credit_limit', 'loyalty_points', 'price_list_id'])
                 ->selectSub(CustomerGroup::whereColumn('id', 'parties.customer_group_id')->select('price_list_id'), 'group_price_list_id')

@@ -440,6 +440,7 @@ class ManageController extends Controller
                 'code' => ['required', 'alpha_dash', 'max:20', Rule::unique('branches', 'code')->where('establishment_id', $estId)->ignore($model?->id)],
                 'name' => ['required', 'string', 'max:255'],
                 'phone' => ['nullable', 'string', 'max:20'],
+                'whatsapp' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9\s-]{8,20}$/'], // زر واتساب في صفحة الفروع (TAS-2917)
                 'site_type' => ['sometimes', 'required', Rule::in(array_keys(Branch::SITE_TYPES)), $this->fitsActivity($request, $estId, $model, (int) $request->input('activity_id', $model?->activity_id))], // محل أو سحابي (TAS-2866)
                 // العنوان الوطني للفرع (اختياري): يظهر في فواتيره ويُرسل للهيئة بدل عنوان المنشأة
                 'address.street' => ['nullable', 'string', 'max:150'],

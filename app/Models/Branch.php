@@ -147,7 +147,7 @@ class Branch extends Model
     {
         $a = $withSellerAddress ? $this->sellerAddress() : (array) ($this->address ?? []);
 
-        return $this->only(['activity_id', 'code', 'name', 'phone', 'is_active', 'map_url', 'ownership', 'property_value', 'deed_number']) + ['site_type' => $this->site_type ?? 'store', 'owned_since' => $this->owned_since?->toDateString()]
+        return $this->only(['activity_id', 'code', 'name', 'phone', 'whatsapp', 'is_active', 'map_url', 'ownership', 'property_value', 'deed_number']) + ['site_type' => $this->site_type ?? 'store', 'owned_since' => $this->owned_since?->toDateString()]
             + collect(self::ADDRESS_KEYS)->mapWithKeys(fn ($k) => ['address['.$k.']' => $a[$k] ?? ''])->all();
     }
 

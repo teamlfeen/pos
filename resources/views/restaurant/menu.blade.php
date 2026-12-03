@@ -174,7 +174,7 @@
         @if (count($menu) > 1)
             <nav @class(['mx-auto flex gap-2 overflow-x-auto px-4 pb-3', $wrap, 'lg:hidden' => $side]) aria-label="{{ __('التصنيفات') }}" id="mCats">
                 @foreach ($menu as $i => $c)
-                    <a href="#c{{ $i }}" data-cat="{{ $i }}" class="md-chip shrink-0 whitespace-nowrap border border-slate-300 px-3 py-1 text-sm font-semibold dark:border-slate-700">{{ $c['name'] }}</a>
+                    <a href="#c{{ $i }}" data-cat="{{ $i }}" class="md-chip inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border border-slate-300 px-3 py-1 text-sm font-semibold dark:border-slate-700">@if ($c['icon'] ?? null)<span class="size-4 shrink-0">{!! $c['icon'] !!}</span>@endif{{ $c['name'] }}</a>
                 @endforeach
             </nav>
         @endif
@@ -186,7 +186,7 @@
             <aside class="hidden lg:block">
                 <nav class="sticky top-40 space-y-1" aria-label="{{ __('التصنيفات') }}" data-side-cats>
                     @foreach ($menu as $i => $c)
-                        <a href="#c{{ $i }}" data-cat="{{ $i }}" class="md-h md-img block truncate border border-transparent px-3 py-2 font-semibold hover:bg-slate-200/60 dark:hover:bg-slate-800/60">{{ $c['name'] }}</a>
+                        <a href="#c{{ $i }}" data-cat="{{ $i }}" class="md-h md-img flex items-center gap-2 truncate border border-transparent px-3 py-2 font-semibold hover:bg-slate-200/60 dark:hover:bg-slate-800/60">@if ($c['icon'] ?? null)<span class="size-4 shrink-0">{!! $c['icon'] !!}</span>@endif<span class="truncate">{{ $c['name'] }}</span></a>
                     @endforeach
                 </nav>
             </aside>
@@ -243,7 +243,7 @@
             <section class="mb-6 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6" aria-label="{{ __('التصنيفات') }}" data-cat-grid>
                 @foreach ($menu as $i => $c)
                     <a href="#c{{ $i }}" class="md-card block bg-white text-center dark:bg-slate-900">
-                        @if ($c['img'] ?? null)<img src="{{ $c['img'] }}" alt="" loading="lazy" decoding="async" class="aspect-square w-full object-cover">@else<div class="grid aspect-square place-items-center bg-slate-200 text-3xl font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($c['name'], 0, 1) }}</div>@endif
+                        @if ($c['img'] ?? null)<img src="{{ $c['img'] }}" alt="" loading="lazy" decoding="async" class="aspect-square w-full object-cover">@elseif ($c['icon'] ?? null)<div class="grid aspect-square place-items-center bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200"><span class="size-1/3">{!! $c['icon'] !!}</span></div>@else<div class="grid aspect-square place-items-center bg-slate-200 text-3xl font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($c['name'], 0, 1) }}</div>@endif
                         <span class="block truncate px-2 py-2 text-sm font-semibold">{{ $c['name'] }}</span>
                     </a>
                 @endforeach

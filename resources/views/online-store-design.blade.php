@@ -133,6 +133,20 @@
                     @endforeach
                 </div>
             </section>
+            {{-- صفحة مواقع الفروع (TAS-2917): العرض والرسالة الجاهزة لواتساب --}}
+            <section class="card lg:col-span-2" data-branches-page>
+                <input type="hidden" name="branches_page_form" value="1">
+                <h2 class="text-base font-bold">{{ __('صفحة مواقع الفروع') }}</h2>
+                <p class="mt-1 text-xs text-slate-500">{{ __('طريقة عرض الفروع للعملاء. مع «خريطة وقائمة» يظهر للعميل زر للتبديل بين العرضين. والخريطة تحتاج مفتاح خرائط Google من المنصة، وبدونه تظهر القائمة.') }}</p>
+                <div class="mt-3 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="{{ __('عرض الفروع') }}">
+                    @foreach (\App\Models\OnlineStore::BRANCH_VIEWS as $k => $label)
+                        <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white"><input type="radio" name="branches_page[view]" value="{{ $k }}" @checked($design['branches_page']['view'] === $k)> {{ __($label) }}</label>
+                    @endforeach
+                </div>
+                <label class="label mt-4" for="bpWa">{{ __('رسالة واتساب الجاهزة') }}</label>
+                <textarea id="bpWa" name="branches_page[wa_text]" rows="2" maxlength="300" class="input" placeholder="{{ __(\App\Models\OnlineStore::BRANCH_WA_TEXT) }}">{{ $design['branches_page']['wa_text'] }}</textarea>
+                <p class="mt-1 text-xs text-slate-500">{{ __('يكتبها العميل جاهزة عند الضغط على «واتساب» في بطاقة الفرع. استخدم {store} لاسم المتجر و{branch} لاسم الفرع، واتركها فارغة للرسالة الافتراضية. رقم واتساب الفرع من «الفروع» في الإعدادات.') }}</p>
+            </section>
         </div>
         @endif
 

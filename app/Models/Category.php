@@ -4,11 +4,13 @@ namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
 use App\Services\CategoryTree;
+use App\Support\CategoryIcons;
 use App\Support\ProductImage;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\HtmlString;
 
 class Category extends Model
 {
@@ -51,6 +53,12 @@ class Category extends Model
     public function imageUrl(): ?string
     {
         return $this->image_path ? route('categories.image', basename($this->image_path)) : null;
+    }
+
+    /** أيقونة التصنيف SVG (TAS-2914)، فارغة إن لم تُختر */
+    public function iconSvg(string $class = 'size-6'): HtmlString
+    {
+        return CategoryIcons::svg($this->icon, $class);
     }
 
     /** الاسم بلغة العرض (الإنجليزي إن وُجد) */

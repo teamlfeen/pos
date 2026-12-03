@@ -832,6 +832,7 @@
     window.__ ??= s => (window.I18N && window.I18N[s]) || s; // app.js (module) يُحمَّل بعد هذا السكربت
     const POS = (() => {
         const products = @json($products);
+        const CAT_ART = @json((object) $catArt);
         const TOURIST = @json($tourist ?? null); // وضع السائح: {countries, nationality, min} أو null
         let tourist = null; // {name, passport, nationality} لفاتورة السائح الحالية
         const terminals = @json($terminals);
@@ -3046,10 +3047,12 @@
             if (cur !== null && !trail.length) tileCat = '';
             const upto = trail.slice(0, trail.findIndex(c => c[0] === cur) + 1), kids = new Map();
             all.forEach(p => { const c = p.cpath?.[upto.length]; if (c && (upto.length === 0 || p.cpath[upto.length - 1][0] === cur)) kids.set(c[0], c[1]); });
-            const chip = (id, name, on) => `<button type="button" role="tab" aria-selected="${on}" data-cat="${id}" class="tile-cat${on ? ' tile-cat-on' : ''}">${esc(name)}</button>`;
+            // الصورة أو الأيقونة قبل اسم التصنيف (TAS-2914)
+            const art = id => { const a = CAT_ART[id]; return !a ? '' : a.img ? `<img src="${esc(a.img)}" alt="" class="size-6 shrink-0 rounded-full bg-white object-cover">` : a.svg; };
+            const chip = (id, name, on) => `<button type="button" role="tab" aria-selected="${on}" data-cat="${id}" class="tile-cat${on ? ' tile-cat-on' : ''}${CAT_ART[id] ? ' inline-flex items-center gap-1.5 !ps-2' : ''}">${art(id)}${esc(name)}</button>`;
             if (REST) {
                 // عمود الفئات: «الرئيسية» لكل الفئات، ثم مسار الفئة المختارة (للرجوع إلى الفئة الأم)، ثم فروعها أو الفئات الرئيسية
-                const row = (id, name, on, depth, home) => `<button type="button" data-cat="${id}" aria-current="${on}" class="r-cat${on ? ' r-cat-on' : ''}"${depth ? ` style="padding-inline-start:${.75 + depth * .6}rem"` : ''}>${home ? '<svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5"/></svg>' : ''}<span class="min-w-0 break-words">${esc(name)}</span></button>`;
+                const row = (id, name, on, depth, home) => `<button type="button" data-cat="${id}" aria-current="${on}" class="r-cat${on ? ' r-cat-on' : ''}"${depth ? ` style="padding-inline-start:${.75 + depth * .6}rem"` : ''}>${home ? '<svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 11.5 12 4l9 7.5M5.5 9.5V20h13V9.5"/></svg>' : art(id)}<span class="min-w-0 break-words">${esc(name)}</span></button>`;
                 // الفئة بلا فروع تبقى بين أخواتها مظللة، فيتنقل الكاشير بينها دون الرجوع إلى «الرئيسية»
                 let path = upto, list = [...kids];
                 if (upto.length && !kids.size) {

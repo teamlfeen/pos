@@ -649,19 +649,43 @@
     @endcan
 
     <x-form-dialog id="dlg-category" :label="__('تصنيف')" :action="route('categories.store')" multipart>
-        <div class="sm:col-span-2 flex items-center gap-4">
+        {{-- شكل التصنيف (TAS-2914): صورة أو أيقونة من المكتبة، خيار واحد ظاهر، ومعاينة بالشكل الذي يظهر في نقطة البيع والمتجر --}}
+        <div class="sm:col-span-2 flex items-start gap-4">
             <div class="grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-slate-400 dark:border-slate-700 dark:bg-slate-800/60" data-cat-preview>
-                <img alt="" class="hidden size-full object-cover"><svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>
+                <img alt="" class="hidden size-full object-cover"><span class="hidden text-slate-900 dark:text-white" data-cat-icon></span><svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" data-cat-empty><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>
             </div>
-            <div class="min-w-0 flex-1 space-y-1.5">
-                <div class="label">{{ __('الصورة') }}</div>
-                <div class="flex min-w-0 items-center gap-2">
-                    <label for="c-image" class="btn btn-ghost cursor-pointer !py-1.5 text-sm">{{ __('اختيار صورة') }}</label>
-                    <span class="min-w-0 truncate text-xs text-slate-500" data-cat-file></span>
-                    <input id="c-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" data-crop="480x480" data-crop-shape="circle" data-crop-clear data-crop-title="{{ __('صورة التصنيف') }}">
+            <div class="min-w-0 flex-1 space-y-2">
+                <div class="inline-flex rounded-lg border border-slate-300 p-0.5 text-sm dark:border-slate-700" role="radiogroup" aria-label="{{ __('شكل التصنيف') }}">
+                    @foreach (['image' => __('صورة'), 'icon' => __('أيقونة')] as $v => $l)
+                        <label class="cursor-pointer rounded-md px-3 py-1 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900"><input type="radio" name="visual" value="{{ $v }}" class="sr-only" data-on-open @checked($v === 'image')>{{ $l }}</label>
+                    @endforeach
                 </div>
-                <p class="text-xs text-slate-500">{{ __('تُصغَّر وتُحفظ بصيغة WebP. تظهر في نقطة البيع والمتجر الإلكتروني وقائمة الطعام.') }}</p>
-                <label class="hidden items-center gap-2 text-sm" data-cat-remove><input type="checkbox" name="remove_image" value="1"> {{ __('حذف الصورة الحالية') }}</label>
+                <div class="space-y-1.5" data-visual="image">
+                    <div class="flex min-w-0 items-center gap-2">
+                        <label for="c-image" class="btn btn-ghost cursor-pointer !py-1.5 text-sm">{{ __('اختيار صورة') }}</label>
+                        <span class="min-w-0 truncate text-xs text-slate-500" data-cat-file></span>
+                        <input id="c-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" data-crop="480x480" data-crop-shape="circle" data-crop-clear data-crop-title="{{ __('صورة التصنيف') }}">
+                    </div>
+                    <p class="text-xs text-slate-500">{{ __('تُصغَّر وتُحفظ بصيغة WebP. تظهر في نقطة البيع والمتجر الإلكتروني وقائمة الطعام.') }}</p>
+                    <label class="hidden items-center gap-2 text-sm" data-cat-remove><input type="checkbox" name="remove_image" value="1"> {{ __('حذف الصورة الحالية') }}</label>
+                </div>
+                <p class="hidden text-xs text-slate-500" data-visual="icon">{{ __('اختر أيقونة من المكتبة. تظهر بلون النص في الوضعين الفاتح والداكن، وتحل محل الصورة إن وُجدت.') }}</p>
+            </div>
+        </div>
+        <div class="sm:col-span-2 hidden space-y-2" data-visual="icon">
+            <input type="search" class="input" placeholder="{{ __('ابحث عن أيقونة…') }}" aria-label="{{ __('ابحث عن أيقونة') }}" data-icon-search>
+            <div class="max-h-60 space-y-3 overflow-y-auto rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-icon-lib>
+                @foreach (\App\Support\CategoryIcons::picker() as [$group, $icons])
+                    <section data-icon-group>
+                        <h4 class="mb-1.5 text-xs font-semibold text-slate-500">{{ $group }}</h4>
+                        <div class="flex flex-wrap gap-1.5">
+                            @foreach ($icons as [$k, $n, $svg])
+                                <label class="grid size-10 cursor-pointer place-items-center rounded-lg border border-slate-200 hover:border-slate-400 has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900" title="{{ $n }}" data-icon-name="{{ $n }} {{ $k }}"><input type="radio" name="icon" value="{{ $k }}" class="sr-only" aria-label="{{ $n }}">{!! $svg !!}</label>
+                            @endforeach
+                        </div>
+                    </section>
+                @endforeach
+                <p class="hidden py-4 text-center text-sm text-slate-500" data-icon-none>{{ __('لا توجد أيقونة بهذا الاسم.') }}</p>
             </div>
         </div>
         <div><label class="label" for="c-name">{{ __('الاسم') }}</label><input id="c-name" name="name" class="input" required maxlength="100"></div>
@@ -682,10 +706,10 @@
                 @forelse ($categories as $c)
                     <li class="flex items-center gap-3 py-2 pe-5 hover:bg-slate-50 dark:hover:bg-slate-800/50" role="treeitem" aria-level="{{ $c->depth + 1 }}" style="padding-inline-start: {{ 1.25 + min($c->depth, 8) * 1.25 }}rem">
                         @if ($c->depth)<span class="shrink-0 text-slate-300 dark:text-slate-600" aria-hidden="true">└</span>@endif
-                        <span class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 text-xs font-bold text-slate-500 dark:bg-slate-800">@if ($c->image_path)<img src="{{ $c->imageUrl() }}" alt="" class="size-full object-cover" loading="lazy">@else{{ mb_substr($c->name, 0, 1) }}@endif</span>
+                        <span class="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 text-xs font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-300"><x-cat-visual :category="$c" /></span>
                         <div class="min-w-0 flex-1"><div class="truncate font-semibold">{{ $c->name }}</div><div class="truncate text-xs text-slate-500">@if ($c->name_en)<span dir="ltr">{{ $c->name_en }}</span> · @endif{{ __(':n صنف', ['n' => $c->products_count]) }}@if ($c->child_count) · {{ __(':n فرعي', ['n' => $c->child_count]) }}@endif</div></div>
                         <button type="button" class="shrink-0 text-sm underline-offset-4 hover:underline" onclick='document.getElementById("dlg-cats").close(); openCategory({parent_id: {{ $c->id }}, sort: 1})' title="{{ __('إضافة تصنيف فرعي تحت «:name»', ['name' => $c->name]) }}">{{ __('+ فرعي') }}</button>
-                        <button type="button" class="shrink-0 text-sm underline-offset-4 hover:underline" onclick='document.getElementById("dlg-cats").close(); openCategory({{ json_encode($c->only('id', 'name', 'name_en', 'sort', 'parent_id') + ['image' => $c->imageUrl()]) }}, @json(route("categories.update", $c)))'>{{ __('تعديل') }}</button>
+                        <button type="button" class="shrink-0 text-sm underline-offset-4 hover:underline" onclick='document.getElementById("dlg-cats").close(); openCategory({{ json_encode($c->only('id', 'name', 'name_en', 'sort', 'parent_id', 'icon') + ['image' => $c->imageUrl()]) }}, @json(route("categories.update", $c)))'>{{ __('تعديل') }}</button>
                         @unless ($c->products_count || $c->child_count)
                             <form method="POST" action="{{ route('categories.destroy', $c) }}" onsubmit="return confirm(@js(__('حذف التصنيف «:name»؟', ['name' => $c->name])))">@csrf @method('DELETE')<button class="text-sm text-rose-600 underline-offset-4 hover:underline">{{ __('حذف') }}</button></form>
                         @endunless
@@ -705,17 +729,41 @@
                     for (let j = i; j < opts.length && (j === i || +opts[j].dataset.depth > d); j++) opts[j].disabled = true;
                 }
                 const { image, id, ...rest } = values;
-                openForm('dlg-category', rest, action);
-                setCatPreview(image || null); dlg.querySelector('[data-cat-file]').textContent = '';
+                openForm('dlg-category', {...rest, visual: rest.icon ? 'icon' : 'image', icon: rest.icon || ''}, action);
+                dlg.querySelector('[data-cat-file]').textContent = ''; dlg.querySelector('[data-icon-search]').value = ''; filterIcons('');
+                dlg.dataset.saved = image || '';
                 const rm = dlg.querySelector('[data-cat-remove]');
                 rm.classList.toggle('hidden', !image); rm.classList.toggle('flex', !!image);
+                catVisual();
             }
-            function setCatPreview(src) {
-                const box = document.querySelector('#dlg-category [data-cat-preview]'), img = box.querySelector('img');
-                img.classList.toggle('hidden', !src); box.querySelector('svg').classList.toggle('hidden', !!src);
-                if (src) img.src = src; else img.removeAttribute('src');
+            // المعاينة بالأولوية نفسها في العرض: الصورة (المختارة أو المحفوظة) في وضع الصورة، والأيقونة في وضع الأيقونة
+            function catVisual() {
+                const dlg = document.getElementById('dlg-category'), f = dlg.querySelector('form'), mode = f.elements.visual.value || 'image';
+                dlg.querySelectorAll('[data-visual]').forEach(el => el.classList.toggle('hidden', el.dataset.visual !== mode));
+                const box = dlg.querySelector('[data-cat-preview]'), img = box.querySelector('img'), ic = box.querySelector('[data-cat-icon]');
+                const file = f.elements.image.files[0], src = mode === 'image' ? (file ? URL.createObjectURL(file) : (f.elements.remove_image.checked ? '' : dlg.dataset.saved)) : '';
+                const picked = mode === 'icon' ? f.querySelector('[name=icon]:checked')?.parentElement.querySelector('svg') : null;
+                img.classList.toggle('hidden', !src); if (src) img.src = src; else img.removeAttribute('src');
+                ic.innerHTML = picked ? picked.outerHTML.replace('size-5', 'size-10') : ''; ic.classList.toggle('hidden', !picked);
+                box.querySelector('[data-cat-empty]').classList.toggle('hidden', !!(src || picked));
             }
-            document.getElementById('c-image').addEventListener('change', e => { const f = e.target.files[0]; document.querySelector('[data-cat-file]').textContent = f ? f.name : ''; if (f) setCatPreview(URL.createObjectURL(f)); });
+            function filterIcons(q) {
+                const lib = document.querySelector('#dlg-category [data-icon-lib]'); q = q.trim().toLowerCase(); let any = false;
+                lib.querySelectorAll('[data-icon-group]').forEach(g => {
+                    let n = 0; g.querySelectorAll('[data-icon-name]').forEach(l => { const on = !q || l.dataset.iconName.toLowerCase().includes(q); l.classList.toggle('hidden', !on); n += on; });
+                    g.classList.toggle('hidden', !n); any ||= n > 0;
+                });
+                lib.querySelector('[data-icon-none]').classList.toggle('hidden', any);
+            }
+            (() => {
+                const dlg = document.getElementById('dlg-category');
+                dlg.querySelector('[data-icon-search]').addEventListener('input', e => filterIcons(e.target.value));
+                dlg.querySelector('[data-icon-search]').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+                dlg.addEventListener('change', e => {
+                    if (e.target.id === 'c-image') { const f = e.target.files[0]; dlg.querySelector('[data-cat-file]').textContent = f ? f.name : ''; }
+                    if (['visual', 'icon', 'image', 'remove_image'].includes(e.target.name)) catVisual();
+                });
+            })();
         </script>
     @endcan
 

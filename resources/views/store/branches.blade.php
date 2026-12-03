@@ -2,6 +2,13 @@
 @php
     $logo = $est->logoUrl();
     $n = count($branches);
+    // العرض (TAS-2917): بلا مفتاح خرائط تظهر القائمة فقط، ومع «خريطة وقائمة» يبدّل العميل بين العرضين
+    $view = $mapsKey ? $store->designed()['branches_page']['view'] : 'list';
+    $icons = [
+        'dir' => '<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>',
+        'call' => '<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg>',
+        'wa' => '<svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm0 18.2a8.2 8.2 0 01-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1112 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 01-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 00-.7.3 3 3 0 00-.9 2.2 5.2 5.2 0 001.1 2.7 11.8 11.8 0 004.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>',
+    ];
 @endphp
 @section('title', __('مواقع الفروع').' — '.$store->title())
 
@@ -12,25 +19,44 @@
             <h1 class="text-2xl font-bold">{{ __('مواقع الفروع') }}</h1>
             <p class="mt-1 text-sm text-slate-500 tabular-nums">{{ app()->isLocale('en') ? $n.' '.($n === 1 ? 'branch' : 'branches') : ($n === 1 ? 'فرع واحد' : ($n === 2 ? 'فرعان' : $n.' '.($n <= 10 ? 'فروع' : 'فرعًا'))) }}</p>
         </div>
-        @if (count($branches) > 1)
-            <button type="button" class="btn btn-ghost gap-2 text-sm" data-nearest>
-                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/></svg>{{ __('الأقرب إليّ') }}
-            </button>
-        @endif
+        <div class="flex flex-wrap items-center gap-2">
+            @if ($view === 'both')
+                {{-- التبديل بين العرضين، ويُحفظ اختيار العميل على جهازه --}}
+                <div class="flex rounded-xl border border-slate-200 p-0.5 text-sm dark:border-slate-700" role="group" aria-label="{{ __('طريقة العرض') }}" data-view-switch>
+                    @foreach (['both' => __('الكل'), 'list' => __('القائمة'), 'map' => __('الخريطة')] as $k => $label)
+                        <button type="button" class="rounded-lg px-3 py-1.5 font-medium text-slate-600 hover:text-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white dark:text-slate-300 dark:hover:text-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900" data-view-btn="{{ $k }}" aria-pressed="{{ $k === 'both' ? 'true' : 'false' }}">{{ $label }}</button>
+                    @endforeach
+                </div>
+            @endif
+            @if (count($branches) > 1)
+                <button type="button" class="btn btn-ghost gap-2 text-sm" data-nearest>
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/></svg>{{ __('الأقرب إليّ') }}
+                </button>
+            @endif
+        </div>
     </div>
 
-    <div @class(['grid gap-4', 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' => $mapsKey])>
+    <div class="group grid gap-4 lg:data-[view=both]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" data-view="{{ $view }}" data-branches>
         @if ($mapsKey)
             {{-- الخريطة: فوق القائمة على الجوال، وبجانبها على الشاشات الواسعة --}}
             {{-- التثبيت على الغلاف: Google تضع position: relative على حاوية الخريطة --}}
             {{-- الجوال (TAS-2803): الخريطة ثابتة تحت الرأس والقائمة تمر تحتها، فيبقى الفرع المحدد ظاهرًا على الخريطة --}}
-            <div class="sticky top-[calc(4rem+var(--closed-h,0px))] z-10 -mx-4 bg-slate-50 px-4 pb-3 lg:top-[calc(6rem+var(--closed-h,0px))] lg:order-last lg:mx-0 lg:self-start lg:bg-transparent lg:p-0 dark:bg-slate-950 lg:dark:bg-transparent" data-map-wrap>
-                <div id="branchMap" class="h-56 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:h-80 lg:h-[calc(100vh-8rem)] dark:border-slate-800 dark:bg-slate-900" role="region" aria-label="{{ __('خريطة الفروع') }}"></div>
+            {{-- «خريطة فقط»: الخريطة بعرض الصفحة وارتفاعها، والضغط على علامة الفرع يفتح نافذته (TAS-2917) --}}
+            <div class="sticky top-[calc(4rem+var(--closed-h,0px))] z-10 -mx-4 bg-slate-50 px-4 pb-3 group-data-[view=list]:hidden group-data-[view=map]:static group-data-[view=map]:mx-0 group-data-[view=map]:p-0 lg:top-[calc(6rem+var(--closed-h,0px))] lg:order-last lg:mx-0 lg:self-start lg:bg-transparent lg:p-0 dark:bg-slate-950 lg:dark:bg-transparent" data-map-wrap>
+                <div class="relative">
+                    <div id="branchMap" class="h-56 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 group-data-[view=map]:h-[calc(100dvh-14rem)] group-data-[view=map]:min-h-96 sm:h-80 lg:h-[calc(100vh-8rem)] dark:border-slate-800 dark:bg-slate-900" role="region" aria-label="{{ __('خريطة الفروع') }}"></div>
+                    <div class="absolute inset-x-2 bottom-2 z-20 mx-auto hidden max-w-sm rounded-2xl border border-slate-200 bg-white p-4 shadow-xl dark:border-slate-700 dark:bg-slate-900" role="dialog" aria-modal="false" aria-labelledby="bpName" tabindex="-1" data-branch-pop>
+                        <button type="button" class="absolute end-2 top-2 grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white" aria-label="{{ __('إغلاق') }}" data-pop-close>✕</button>
+                        <div class="pe-8"><h2 id="bpName" class="font-bold"></h2><p class="mt-1 hidden text-sm leading-6 text-slate-600 dark:text-slate-300" data-pop-address></p></div>
+                        <div class="mt-1 flex flex-wrap items-center gap-2 text-xs" data-pop-meta></div>
+                        <div class="mt-3 flex flex-wrap gap-2" data-pop-actions></div>
+                    </div>
+                </div>
             </div>
         @endif
-        <ul @class(['space-y-3', 'grid gap-3 space-y-0 sm:grid-cols-2 xl:grid-cols-3' => ! $mapsKey]) data-branch-list>
+        <ul class="space-y-3 group-data-[view=map]:hidden group-data-[view=list]:grid group-data-[view=list]:gap-3 group-data-[view=list]:space-y-0 sm:group-data-[view=list]:grid-cols-2 xl:group-data-[view=list]:grid-cols-3" data-branch-list>
             @foreach ($branches as $b)
-                <li class="card cursor-pointer !p-4 transition @if ($mapsKey) max-lg:scroll-mt-[19rem] sm:max-lg:scroll-mt-[25rem] @endif lg:scroll-mt-24 hover:border-slate-400 aria-selected:border-slate-900 aria-selected:ring-1 aria-selected:ring-slate-900 dark:hover:border-slate-600 dark:aria-selected:border-white dark:aria-selected:ring-white" data-branch="{{ $b['id'] }}" aria-selected="false" tabindex="0">
+                <li class="card cursor-pointer !p-4 transition @if ($mapsKey) group-data-[view=both]:max-lg:scroll-mt-[19rem] sm:group-data-[view=both]:max-lg:scroll-mt-[25rem] @endif lg:scroll-mt-24 hover:border-slate-400 aria-selected:border-slate-900 aria-selected:ring-1 aria-selected:ring-slate-900 dark:hover:border-slate-600 dark:aria-selected:border-white dark:aria-selected:ring-white" data-branch="{{ $b['id'] }}" aria-selected="false" tabindex="0">
                     <div class="flex items-start gap-3">
                         <span class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full border border-slate-200 bg-white dark:border-slate-700">
                             @if ($logo)<img src="{{ $logo }}" alt="" class="h-full w-full object-contain p-1">@else<span class="text-sm font-bold text-slate-900">{{ mb_substr(trim($store->title()), 0, 1) }}</span>@endif
@@ -41,14 +67,21 @@
                                 @if ($b['store'])<span class="rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white dark:bg-white dark:text-slate-900">{{ __('الفرع الرئيسي للمتجر') }}</span>@endif
                             </div>
                             @if ($b['address'])<p class="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-300">{{ $b['address'] }}</p>@endif
-                            @if ($b['phone'])<a href="tel:{{ $b['phone'] }}" class="mt-1 inline-block text-sm text-slate-500 underline-offset-4 hover:underline" dir="ltr">{{ $b['phone'] }}</a>@endif
+                            {{-- حالة الدوام من ساعات الفرع إن حُددت --}}
+                            @if ($b['open'] !== null)
+                                <p class="mt-1 flex flex-wrap items-center gap-x-2 text-xs"><span @class(['inline-flex items-center gap-1 font-semibold', 'text-emerald-700 dark:text-emerald-400' => $b['open'], 'text-rose-600 dark:text-rose-400' => ! $b['open']])><span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>{{ $b['open'] ? __('مفتوح الآن') : __('مغلق الآن') }}</span><span class="text-slate-500">{{ $b['hours'] }}</span></p>
+                            @endif
                         </div>
-                        {{-- المسافة ثم زر الاتجاهات تحتها في عمود الطرف (طلب حسن #133) --}}
-                        <div class="flex shrink-0 flex-col items-end gap-2 self-stretch">
-                            <span class="hidden text-xs font-semibold tabular-nums text-slate-500" data-distance></span>
-                            @if ($b['map'])<a href="{{ $b['map'] }}" target="_blank" rel="noopener" class="btn btn-ghost mt-auto !px-3 !py-1.5 text-sm" data-directions>{{ __('الاتجاهات') }}</a>@endif
-                        </div>
+                        <span class="hidden shrink-0 text-xs font-semibold tabular-nums text-slate-500" data-distance></span>
                     </div>
+                    {{-- الأزرار: الاتجاهات، والاتصال إن كان للفرع رقم، وواتساب برسالة جاهزة إن كان له رقم واتساب --}}
+                    @if ($b['map'] || $b['phone'] || $b['whatsapp'])
+                        <div class="mt-3 flex flex-wrap gap-2 ps-[3.25rem]">
+                            @if ($b['map'])<a href="{{ $b['map'] }}" target="_blank" rel="noopener" class="btn btn-ghost gap-1.5 !px-3 !py-1.5 text-sm" data-directions>{!! $icons['dir'] !!}{{ __('الاتجاهات') }}</a>@endif
+                            @if ($b['phone'])<a href="tel:{{ preg_replace('/[^0-9+]/', '', $b['phone']) }}" class="btn btn-ghost gap-1.5 !px-3 !py-1.5 text-sm" data-call aria-label="{{ __('اتصال') }} {{ $b['phone'] }}">{!! $icons['call'] !!}{{ __('اتصال') }}</a>@endif
+                            @if ($b['whatsapp'])<a href="{{ $b['whatsapp'] }}" target="_blank" rel="noopener" class="btn btn-ghost gap-1.5 !px-3 !py-1.5 text-sm" data-wa>{!! $icons['wa'] !!}{{ __('واتساب') }}</a>@endif
+                        </div>
+                    @endif
                 </li>
             @endforeach
         </ul>
@@ -68,11 +101,58 @@
 @endif
 <script>
 (() => {
-    const B = {{ Illuminate\Support\Js::from(collect($branches)->map(fn ($b) => ['id' => $b['id'], 'name' => $b['name'], 'address' => $b['address'], 'city' => $b['city'], 'map' => $b['map'], 'lat' => $b['lat'], 'lng' => $b['lng']])) }};
+    const B = {{ Illuminate\Support\Js::from(collect($branches)->map(fn ($b) => ['id' => $b['id'], 'name' => $b['name'], 'address' => $b['address'], 'city' => $b['city'], 'map' => $b['map'], 'lat' => $b['lat'], 'lng' => $b['lng'],
+        'phone' => $b['phone'] ? preg_replace('/[^0-9+]/', '', $b['phone']) : null, 'wa' => $b['whatsapp'], 'open' => $b['open'], 'hours' => $b['hours']])) }};
+    const ICONS = @json($icons), WRAP = document.querySelector('[data-branches]'), VIEW = @json($view);
     const LOGO = @json($logo), INITIAL = @json(mb_substr(trim($store->title()), 0, 1)), BRAND = @json(filled($est->brand_name) ? $est->displayBrand() : null);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
     const items = id => document.querySelector(`[data-branch="${id}"]`);
-    let map = null, markers = {}, me = null;
+    let map = null, markers = {}, me = null, bounds = null, popFor = null;
+    const dists = {};
+
+    // التبديل بين العرضين (TAS-2917): الكل، والقائمة، والخريطة، ويُحفظ اختيار العميل
+    const switcher = document.querySelector('[data-view-switch]');
+    function setView(v) {
+        WRAP.dataset.view = v;
+        switcher?.querySelectorAll('[data-view-btn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.viewBtn === v ? 'true' : 'false'));
+        if (v === 'list') closePop();
+        if (map && v !== 'list') requestAnimationFrame(fit);
+    }
+    if (switcher) {
+        const saved = localStorage.getItem('store.branchView');
+        if (['both', 'list', 'map'].includes(saved)) setView(saved);
+        switcher.addEventListener('click', e => { const b = e.target.closest('[data-view-btn]'); if (b) { setView(b.dataset.viewBtn); localStorage.setItem('store.branchView', b.dataset.viewBtn); } });
+    }
+
+    // أزرار الفرع نفسها في البطاقة والنافذة: الاتجاهات، والاتصال، وواتساب
+    const actions = b => [
+        b.map ? `<a href="${esc(b.map)}" target="_blank" rel="noopener" class="btn btn-ghost gap-1.5 !px-3 !py-1.5 text-sm">${ICONS.dir}${esc(__('الاتجاهات'))}</a>` : '',
+        b.phone ? `<a href="tel:${esc(b.phone)}" class="btn btn-ghost gap-1.5 !px-3 !py-1.5 text-sm">${ICONS.call}${esc(__('اتصال'))}</a>` : '',
+        b.wa ? `<a href="${esc(b.wa)}" target="_blank" rel="noopener" class="btn btn-ghost gap-1.5 !px-3 !py-1.5 text-sm">${ICONS.wa}${esc(__('واتساب'))}</a>` : '',
+    ].join('');
+    // نافذة الفرع على الخريطة: تُغلق بـ Esc أو بزر الإغلاق أو بالضغط خارجها، ويعود التركيز إلى العلامة
+    const pop = document.querySelector('[data-branch-pop]');
+    function openPop(b) {
+        if (!pop) return;
+        popFor = b.id;
+        pop.querySelector('#bpName').textContent = b.name;
+        const addr = pop.querySelector('[data-pop-address]'); addr.textContent = b.address || ''; addr.classList.toggle('hidden', !b.address);
+        pop.querySelector('[data-pop-meta]').innerHTML = [
+            dists[b.id] ? `<span class="font-semibold tabular-nums text-slate-500">${esc(dists[b.id])}</span>` : '',
+            b.open !== null ? `<span class="inline-flex items-center gap-1 font-semibold ${b.open ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}"><span class="size-1.5 rounded-full bg-current"></span>${esc(b.open ? __('مفتوح الآن') : __('مغلق الآن'))}</span><span class="text-slate-500">${esc(b.hours)}</span>` : '',
+        ].join('');
+        pop.querySelector('[data-pop-actions]').innerHTML = actions(b);
+        pop.classList.remove('hidden'); pop.focus({preventScroll: true});
+    }
+    function closePop(refocus = false) {
+        if (!pop || pop.classList.contains('hidden')) return;
+        pop.classList.add('hidden');
+        if (refocus && popFor !== null) markers[popFor]?.el.focus();
+        popFor = null;
+    }
+    pop?.querySelector('[data-pop-close]').addEventListener('click', () => closePop(true));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && popFor !== null) { e.preventDefault(); closePop(true); } });
+    document.addEventListener('pointerdown', e => { if (popFor !== null && !e.target.closest('[data-branch-pop], .branch-pin')) closePop(); });
 
     function select(id, pan = true) {
         document.querySelectorAll('[data-branch]').forEach(li => li.setAttribute('aria-selected', +li.dataset.branch === id ? 'true' : 'false'));
@@ -95,7 +175,7 @@
         const list = document.querySelector('[data-branch-list]');
         B.filter(b => b.lat != null).map(b => ({b, d: km(me, b)})).sort((x, y) => x.d - y.d).reverse().forEach(({b, d}) => {
             const li = items(b.id), el = li.querySelector('[data-distance]');
-            el.textContent = dist(d); el.classList.remove('hidden');
+            el.textContent = dists[b.id] = dist(d); el.classList.remove('hidden');
             markers[b.id]?.km(dist(d));
             list.prepend(li);
         });
@@ -120,6 +200,10 @@
     // خريطة Google: علامة لكل فرع بشعار المنشأة واسم الفرع، والنقر عليها يحدد بطاقته
     const DARK = [{elementType: 'geometry', stylers: [{color: '#1f2937'}]}, {elementType: 'labels.text.fill', stylers: [{color: '#cbd5e1'}]}, {elementType: 'labels.text.stroke', stylers: [{color: '#0f172a'}]},
         {featureType: 'road', elementType: 'geometry', stylers: [{color: '#334155'}]}, {featureType: 'water', elementType: 'geometry', stylers: [{color: '#0f172a'}]}, {featureType: 'poi', stylers: [{visibility: 'off'}]}];
+    function fit() {
+        const n = Object.keys(markers).length;
+        if (n > 1) map.fitBounds(bounds, {top: 70, bottom: 30, left: 110, right: 110}); else if (n === 1) { map.setCenter(bounds.getCenter()); map.setZoom(15); }
+    }
     window.initBranchMap = async () => {
         class Pin extends google.maps.OverlayView {
             constructor(b) {
@@ -127,8 +211,12 @@
                 this.el.className = 'branch-pin'; this.el.setAttribute('aria-label', b.name);
                 // الشعار، ثم العلامة التجارية (إن وُجدت) واسم الفرع، ثم المسافة حين يُعرف موقع العميل (#121)
                 this.el.innerHTML = `<span class="branch-pin__logo">${LOGO ? `<img src="${esc(LOGO)}" alt="">` : esc(INITIAL)}</span><span class="branch-pin__name">${BRAND ? `<b>${esc(BRAND)}</b> ` : ''}${esc(b.name)}</span><span class="branch-pin__km" hidden></span>`;
-                // من العلامة: تُحدد البطاقة وتُمرر إلى مكانها (تحت الخريطة الثابتة في الجوال)
-                this.el.addEventListener('click', e => { e.stopPropagation(); select(b.id, false); items(b.id).scrollIntoView({behavior: 'smooth', block: innerWidth < 1024 ? 'start' : 'center'}); items(b.id).focus({preventScroll: true}); });
+                // من العلامة: تُحدد البطاقة (وتُمرر إليها في عرض «الكل»، تحت الخريطة الثابتة في الجوال) وتفتح نافذة الفرع فوق الخريطة (TAS-2917)
+                this.el.addEventListener('click', e => {
+                    e.stopPropagation(); select(b.id, false);
+                    if (WRAP.dataset.view === 'both') items(b.id).scrollIntoView({behavior: 'smooth', block: innerWidth < 1024 ? 'start' : 'center'});
+                    openPop(b);
+                });
             }
             onAdd() { this.getPanes().overlayMouseTarget.appendChild(this.el); }
             draw() { const p = this.getProjection().fromLatLngToDivPixel(new google.maps.LatLng(this.b.lat, this.b.lng)); if (p) { this.el.style.left = p.x + 'px'; this.el.style.top = p.y + 'px'; } }
@@ -152,11 +240,11 @@
         // الفرع بلا إحداثيات: يُبحث عن عنوانه (للعرض فقط)
         const geocoder = new google.maps.Geocoder();
         await Promise.all(B.filter(b => b.lat == null && b.address).map(b => geocoder.geocode({address: b.address + '، ' + (b.city || '') + '، السعودية'}).then(r => { const l = r.results[0]?.geometry.location; if (l) { b.lat = l.lat(); b.lng = l.lng(); } }).catch(() => {})));
-        const bounds = new google.maps.LatLngBounds();
+        bounds = new google.maps.LatLngBounds();
         B.filter(b => b.lat != null).forEach(b => { const m = new Pin(b); m.setMap(map); markers[b.id] = m; bounds.extend({lat: b.lat, lng: b.lng}); });
-        const n = Object.keys(markers).length;
-        if (n > 1) map.fitBounds(bounds, {top: 70, bottom: 30, left: 110, right: 110}); else if (n === 1) { map.setCenter(bounds.getCenter()); map.setZoom(15); }
-        if (n) select(B.find(b => markers[b.id]).id, false);
+        map.addListener('click', () => closePop());
+        fit();
+        if (Object.keys(markers).length) select(B.find(b => markers[b.id]).id, false);
         placed(false);
     };
     const s = document.createElement('script');

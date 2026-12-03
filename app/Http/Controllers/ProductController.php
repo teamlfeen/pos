@@ -27,12 +27,14 @@ use App\Services\Tax;
 use App\Services\VariantService;
 use App\Support\Addons;
 use App\Support\Alerts;
+use App\Support\CategoryIcons;
 use App\Support\ProductImage;
 use App\Support\ProductVideo;
 use App\Support\Spreadsheet;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -282,7 +284,7 @@ class ProductController extends Controller
         $data = $this->categoryData($request);
         DB::transaction(function () use ($request, $est, $data) {
             $category = Category::create(['establishment_id' => $est, 'sort' => $data['sort'] ?? (int) Category::where('establishment_id', $est)->max('sort') + 1] + $data);
-            if ($request->hasFile('image')) {
+            if ($request->hasFile('image') && ! $category->icon) {
                 ProductImage::storeCategory($category, $request->file('image'));
             }
         });
@@ -296,9 +298,10 @@ class ProductController extends Controller
         $data = $this->categoryData($request, $category);
         DB::transaction(function () use ($request, $category, $data) {
             $category->update(['sort' => $data['sort'] ?? $category->sort] + $data);
-            if ($request->hasFile('image')) {
+            if ($request->hasFile('image') && ! $category->icon) {
                 ProductImage::storeCategory($category, $request->file('image'));
-            } elseif ($request->boolean('remove_image') && $category->image_path) {
+            } elseif (($request->boolean('remove_image') || $category->icon) && $category->image_path) {
+                // اختيار الأيقونة يحذف الصورة: خيار واحد ظاهر للتصنيف
                 ProductImage::deleteCategoryImage($category->image_path);
                 $category->forceFill(['image_path' => null])->saveQuietly();
             }
@@ -335,7 +338,7 @@ class ProductController extends Controller
     {
         $est = $request->user()->establishment_id;
 
-        return $request->validate([
+        $data = $request->validate([
             'name' => ['required', 'string', 'max:100', Rule::unique('categories', 'name')->where('establishment_id', $est)->ignore($category?->id)],
             'name_en' => ['nullable', 'string', 'max:100'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:9999'],
@@ -347,8 +350,16 @@ class ProductController extends Controller
                     }
                 }],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-        ], ['name.unique' => __('يوجد تصنيف بهذا الاسم.')], ['name' => __('الاسم'), 'name_en' => __('الاسم بالإنجليزي'), 'sort' => __('الترتيب'), 'parent_id' => __('التصنيف الأب'), 'image' => __('الصورة')])
-            + ['parent_id' => null];
+            // شكل التصنيف (TAS-2914): صورة أو أيقونة من المكتبة، ودون visual (API قديم) تبقى الأيقونة كما أُرسلت
+            'visual' => ['nullable', 'in:image,icon'],
+            'icon' => ['nullable', 'required_if:visual,icon', Rule::in(CategoryIcons::keys())],
+        ], ['name.unique' => __('يوجد تصنيف بهذا الاسم.'), 'icon.required_if' => __('اختر أيقونة من المكتبة.')], ['name' => __('الاسم'), 'name_en' => __('الاسم بالإنجليزي'), 'sort' => __('الترتيب'), 'parent_id' => __('التصنيف الأب'), 'image' => __('الصورة'), 'icon' => __('الأيقونة')]);
+        // صورة جديدة دون أيقونة تحل محل الأيقونة السابقة
+        if (($data['visual'] ?? null) === 'image' || (! isset($data['visual']) && $request->hasFile('image') && ! $request->filled('icon'))) {
+            $data['icon'] = null;
+        }
+
+        return Arr::except($data, ['image', 'visual']) + ['parent_id' => null];
     }
 
     /** جرد: الكمية الفعلية في الموقع، والفرق يتسجّل حركة تسوية */

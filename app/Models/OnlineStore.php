@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\BranchMenu;
 use App\Models\Concerns\HasPublicId;
 use App\Services\OnlineOrderService;
 use App\Services\Reservations;
@@ -218,18 +219,55 @@ class OnlineStore extends Model
     public function locations(): array
     {
         $hidden = array_diff($this->designed()['hidden_branches'], [(int) $this->branch_id]);
+        $wa = $this->designed()['branches_page']['wa_text'] ?: __(self::BRANCH_WA_TEXT);
 
         return Branch::with('establishment')->where('establishment_id', $this->establishment_id)->where('is_active', true)->where('site_type', '!=', 'cloud')->whereNotIn('id', $hidden ?: [0])
-            ->get(['id', 'establishment_id', 'name', 'phone', 'map_url', 'address', 'lat', 'lng'])
+            ->get(['id', 'establishment_id', 'name', 'phone', 'whatsapp', 'map_url', 'address', 'lat', 'lng', 'menu_layout'])
             ->sortBy(fn (Branch $b) => [$b->id === (int) $this->branch_id ? 0 : 1, $b->name])->values()
-            ->map(function (Branch $b) {
+            ->map(function (Branch $b) use ($wa) {
                 $own = $b->hasOwnAddress() || $b->id === (int) $this->branch_id;
                 $addr = $own ? $b->sellerAddress() : [];
+                $waNumber = self::waNumber($b->whatsapp);
+                // حالة الدوام من ساعات الفرع إن حُددت (TAS-2917)
+                $hours = BranchMenu::for($b)['hours'];
 
                 return ['id' => $b->id, 'name' => $b->name, 'address' => Branch::addressLine(array_intersect_key($addr, array_flip(['building_number', 'street', 'district', 'city']))) ?: null,
                     'city' => $addr['city'] ?? null, 'phone' => $b->phone, 'map' => $own ? $b->directionsUrl() : $b->map_url,
+                    'whatsapp' => $waNumber ? 'https://wa.me/'.$waNumber.'?text='.rawurlencode(strtr($wa, ['{store}' => $this->title(), '{branch}' => $b->name])) : null,
+                    'open' => $hours['on'] ? BranchMenu::openNow($b) : null, 'hours' => $hours['on'] ? BranchMenu::hoursText($b) : null,
                     'lat' => $b->lat, 'lng' => $b->lng, 'store' => $b->id === (int) $this->branch_id];
             })->all();
+    }
+
+    /** الرسالة الجاهزة الافتراضية لزر واتساب الفرع */
+    public const BRANCH_WA_TEXT = 'مرحبًا، أتواصل معكم من متجر {store} بخصوص فرع {branch}';
+
+    /** عرض صفحة الفروع: خريطة وقائمة (افتراضي)، أو قائمة فقط، أو خريطة فقط */
+    public const BRANCH_VIEWS = ['both' => 'خريطة وقائمة', 'list' => 'قائمة فقط', 'map' => 'خريطة فقط'];
+
+    public static function branchesPageDesign(array $d): array
+    {
+        $text = trim((string) ($d['wa_text'] ?? ''));
+
+        return ['view' => isset(self::BRANCH_VIEWS[$d['view'] ?? '']) ? $d['view'] : 'both', 'wa_text' => $text !== '' ? mb_substr($text, 0, 300) : null];
+    }
+
+    /** رقم واتساب بصيغة wa.me: 05XXXXXXXX ← 9665XXXXXXXX، والرقم الدولي كما هو بلا رموز */
+    public static function waNumber(?string $raw): ?string
+    {
+        $d = preg_replace('/\D/', '', (string) $raw);
+        if ($d === '') {
+            return null;
+        }
+        if (str_starts_with($d, '00')) {
+            $d = substr($d, 2);
+        } elseif (str_starts_with($d, '05') && strlen($d) === 10) {
+            $d = '966'.substr($d, 1);
+        } elseif (str_starts_with($d, '5') && strlen($d) === 9) {
+            $d = '966'.$d;
+        }
+
+        return strlen($d) >= 8 && strlen($d) <= 15 ? $d : null;
     }
 
     public function pooledStock(): bool
@@ -692,6 +730,7 @@ class OnlineStore extends Model
             'style' => StoreLook::style((array) ($d['style'] ?? [])),
             'featured' => array_values(array_map('intval', $d['featured'] ?? [])),
             'hidden_branches' => array_values(array_map('intval', $d['hidden_branches'] ?? [])), // لا تظهر في «التوفر في الفروع»
+            'branches_page' => self::branchesPageDesign((array) ($d['branches_page'] ?? [])), // صفحة مواقع الفروع (TAS-2917)
             'catrow' => $this->catRow((array) ($d['catrow'] ?? [])),
             'footer' => $this->footerDesign((array) ($d['footer'] ?? [])),
             'bottomnav' => $this->bottomNav((array) ($d['bottomnav'] ?? [])),

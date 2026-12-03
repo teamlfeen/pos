@@ -1293,5 +1293,8 @@
     "استخدام رصيد العميل": "Use customer balance",
     "اشترِ الآن وادفع لاحقًا": "Buy now, pay later",
     "يستحق في": "Due on",
-    "تاريخ الاستحقاق يكون من اليوم وحتى سنتين.": "The due date must be between today and two years from now."
+    "تاريخ الاستحقاق يكون من اليوم وحتى سنتين.": "The due date must be between today and two years from now.",
+    "اتصال": "Call",
+    "مفتوح الآن": "Open now",
+    "مغلق الآن": "Closed now"
 }
