@@ -118,7 +118,8 @@
         <a href="{{ $pdfUrl ?? '#' }}" data-pd-pdf download>{{ __('تحميل PDF') }}</a>
     </div>
 @endunless
-<div class="page">
+<div class="page" style="position:relative">
+    @include('invoices.partials.returned-mark', ['thermal' => false])
     {{-- الرأس بثلاثة أعمدة متساوية الجانبين، ترتيبها من القالب (header): العنوان، والشعار (وسط الرأس، أو فوق العنوان مع logo_place=start)، ورمز الهيئة للفاتورة الضريبية. بيانات البائع في بطاقته تحت --}}
     <table class="stack">
         <tr>

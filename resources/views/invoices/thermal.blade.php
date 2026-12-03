@@ -51,7 +51,8 @@
         @isset($backUrl)<a href="{{ $backUrl }}">{{ __('رجوع') }}</a>@endisset
     </div>
 @endunless
-<div class="r">
+<div class="r" style="position:relative">
+@include('invoices.partials.returned-mark', ['thermal' => true])
     @php $place = ['logo' => $terms['logo_place'][(string) $w] ?? 'top', 'footer' => $terms['footer_place'][(string) $w] ?? 'bottom']; @endphp
     @if ($terms['logo'] && $place['logo'] === 'top')<div class="c" style="margin-bottom:3px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
     {{-- الأقسام بترتيب القالب (PrintTemplates::BLOCKS) بخط متقطع بينها، إلا العنوان مع البيانات والرمز مع الرسالة الختامية --}}
