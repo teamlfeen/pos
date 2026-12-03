@@ -134,7 +134,8 @@ class StorefrontController extends Controller
             $specs = Vehicles::filterValues($store->establishment, $base->map(fn ($t) => (int) substr($t['key'], 1))->all());
             $base = $base->map(fn ($t) => $t + ['specs' => $specs[(int) substr($t['key'], 1)] ?? []]);
         }
-        $facets = $this->facets($base, ['rating' => $listing['filters']['rating'] && ProductReviews::on($store)] + $listing['filters']);
+        // رابط علامة تجارية من ذيل المتجر أو الصفحة الرئيسية (TAS-2962) يفلتر بها ولو كان فلتر العلامات مخفيًا
+        $facets = $this->facets($base, ['rating' => $listing['filters']['rating'] && ProductReviews::on($store)] + ($request->filled('brand') ? ['brand' => true] : []) + $listing['filters']);
         $facets['specs'] = isset($specs) && $listing['filters']['options'] ? Vehicles::specFacets($store->establishment, $base) : [];
         $chosen = $this->chosenFilters($request, $facets);
         $tiles = $base
@@ -769,6 +770,15 @@ class StorefrontController extends Controller
         // صور البنرات والنوافذ المنبثقة (TAS-2833)
         // في تصميم أي جهاز (TAS-2862)
         $path = collect([...$store->designImages(), $store->maintenancePage()['image']])->filter()->first(fn ($p) => basename($p) === $file); // وصورة صفحة الصيانة (TAS-2920)
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
+    /** صورة شارة التاجر أو شعار علامة تجارية في الذيل والرئيسية (TAS-2962) */
+    public function mark(string $slug, string $file): BinaryFileResponse
+    {
+        $path = \App\Support\StoreMarks::find($this->store($slug), $file);
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);

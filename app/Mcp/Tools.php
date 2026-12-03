@@ -38,6 +38,8 @@ use App\Services\StorePageBlocks;
 use App\Services\StorePayments;
 use App\Support\Addons;
 use App\Support\BranchBrand;
+use App\Support\StoreMarks;
+use App\Models\StoreBadge;
 use App\Support\CustomTheme;
 use App\Support\MenuArt;
 use App\Support\MenuDesign;
@@ -232,6 +234,14 @@ class Tools
                 ['branch' => ['type' => 'string', 'description' => 'معرّف الفرع (اختياري)']], []],
             'update_branch_brand' => ['store.design', false, 'يعدّل هوية فرع حين تكون الميزة ممنوحة للمنشأة: on (هوية خاصة أو اتباع المنشأة)، وname وname_en (حتى '.BranchBrand::NAME_MAX.' حرفًا)، وcolor (#rrggbb أو null = ألوان المنشأة)، وlogo=null أو logo_dark=null لإزالة الشعار. رفع الشعار من صفحة الفروع (تبويب «هوية الفرع»). المرسل فقط يتغير. dry_run=true يعيد النتيجة دون حفظ.',
                 ['branch' => ['type' => 'string'], 'on' => ['type' => 'boolean'], 'name' => ['type' => ['string', 'null']], 'name_en' => ['type' => ['string', 'null']], 'color' => ['type' => ['string', 'null']], 'logo' => ['type' => 'null'], 'logo_dark' => ['type' => 'null'], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], ['branch']],
+            'get_store_marks' => ['store.read', true, 'شارات ذيل المتجر التي يضيفها التاجر والعلامات التجارية التي يبيعها (TAS-2962): badges [{id, title, title_en, subtitle, subtitle_en, link, visible, image_url}] بالترتيب، وbrands [{id, name, name_en, logo_url, in_store, has_products}] (العلامة تظهر في المتجر حين in_store وفي أصنافه الظاهرة)، وsection إعداد قسم العلامات {on, title, title_en, layout ('.implode('|', array_keys(StoreMarks::LAYOUTS)).'), place ('.implode('|', array_keys(StoreMarks::PLACES)).')}. شارات التوثيق المعتمدة من المنصة منفصلة ولا تُعدَّل.',
+                ['store' => $store], []],
+            'update_store_marks' => ['store.design', false, 'يعدّل شارات الذيل أو العلامات التجارية بإجراء واحد: action = add_badge (title إجباري حتى 60، وtitle_en وsubtitle وsubtitle_en حتى 80، وlink يبدأ بـ https://، وvisible)، أو update_badge (badge + الحقول المرسلة فقط)، أو delete_badge، أو move_badge (badge + direction up|down)، أو update_brand (brand + name_en وin_store)، أو move_brand (brand + direction)، أو section (on وtitle وtitle_en وlayout وplace). صورة الشارة أو شعار العلامة مع add_badge/update_badge/update_brand: upload (من create_upload_link) أو url أو content_base64، وremove_image=true يزيلها. حتى '.StoreBadge::MAX.' شارة. dry_run=true يعيد النتيجة دون حفظ، والتعديل يُتراجع عنه.',
+                ['store' => $store, 'action' => ['type' => 'string', 'enum' => ['add_badge', 'update_badge', 'delete_badge', 'move_badge', 'update_brand', 'move_brand', 'section']], 'badge' => ['type' => 'integer'], 'brand' => ['type' => 'integer'],
+                    'title' => ['type' => 'string'], 'title_en' => ['type' => ['string', 'null']], 'subtitle' => ['type' => ['string', 'null']], 'subtitle_en' => ['type' => ['string', 'null']], 'link' => ['type' => ['string', 'null']], 'visible' => ['type' => 'boolean'],
+                    'name_en' => ['type' => ['string', 'null']], 'in_store' => ['type' => 'boolean'], 'direction' => ['type' => 'string', 'enum' => ['up', 'down']], 'section' => ['type' => 'object'],
+                    'upload' => ['type' => 'string'], 'upload_file' => ['type' => 'string'], 'url' => ['type' => 'string'], 'content_base64' => ['type' => 'string'], 'filename' => ['type' => 'string'], 'remove_image' => ['type' => 'boolean'],
+                    'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], ['action']],
             'get_gifting_settings' => ['store.read', true, 'إعدادات الهدايا والورد (تعمل حين تكون إضافة «الهدايا والورد» مفعّلة): windows نوافذ التسليم [{from, to} بصيغة HH:MM]، وlead_hours مدة التجهيز، وdays_ahead أيام الحجز المسبق، وclosed_days أيام الأسبوع المغلقة (0 = الأحد … 6 = السبت)، وcapacity أقصى طلبات للنافذة (null = بلا حد)، وrequired موعد التسليم إجباري لطلب الهدية، وcards قوالب بطاقة الإهداء المتاحة ('.implode('|', array_keys(Gifting::CARDS)).')، وanonymous، وphoto (صورة التسليم للمرسل)، وoccasions [{key, name, name_en, from MM-DD, to MM-DD, category (معرّف القسم العام), card, hidden}]، مع قائمة الأقسام. خيارات الباقة (اللون والحجم والتغليف والإضافات) مجموعات إضافات تُربط بالمنتج.', [], []],
             'update_gifting_settings' => ['store.manage', false, 'يعدّل إعدادات الهدايا والورد (المرسل فقط يُدمج) بالشكل الذي تعيده get_gifting_settings. occasions القائمة الكاملة (احتفظ بمفاتيح key القائمة). dry_run=true يعيد النتيجة دون حفظ.',
                 ['windows' => ['type' => 'array', 'items' => ['type' => 'object']], 'lead_hours' => ['type' => 'integer'], 'days_ahead' => ['type' => 'integer'], 'closed_days' => ['type' => 'array', 'items' => ['type' => 'integer']],
@@ -1913,6 +1923,121 @@ class Tools
                 'logo_url' => $v['logo'] ? BranchBrand::logoUrl($b) : null, 'logo_dark_url' => $v['logo_dark'] ? BranchBrand::logoUrl($b, true) : null],
             'shown_as' => ['ar' => BranchBrand::name($b, null, 'ar'), 'en' => BranchBrand::name($b, null, 'en')],
             'menu_url' => $b->menuUrl(),
+        ];
+    }
+
+    // ───────────── شارات الذيل والعلامات التجارية (TAS-2962) ─────────────
+
+    private function getStoreMarks(array $a): array
+    {
+        return $this->storeMarksOut($this->store($a));
+    }
+
+    private function updateStoreMarks(array $a): array
+    {
+        $store = $this->store($a);
+        $before = Changes::base($this->grant, 'store_marks', $store->id, fn () => StoreMarks::snapshot($store));
+        $state = $before;
+        $badges = collect($state['badges']);
+        $find = fn (string $list, $id) => collect($state[$list])->keys()->first(fn ($k) => $list === 'brands' ? (int) $k === (int) $id : (int) $state[$list][$k]['id'] === (int) $id)
+            ?? throw new RuntimeException($list === 'brands' ? __('العلامة غير موجودة. اعرضها بـ get_store_marks.') : __('الشارة غير موجودة. اعرضها بـ get_store_marks.'));
+        $text = function (array $row) use ($a): array {
+            foreach (['title' => 60, 'title_en' => 60, 'subtitle' => 80, 'subtitle_en' => 80] as $k => $max) {
+                if (array_key_exists($k, $a)) {
+                    $v = filled($a[$k]) ? trim((string) $a[$k]) : null;
+                    $v !== null && mb_strlen($v) > $max && throw new RuntimeException(__(':k أطول من :n حرفًا.', ['k' => $k, 'n' => $max]));
+                    $row[$k] = $v;
+                }
+            }
+            if (array_key_exists('link', $a)) {
+                $a['link'] !== null && $a['link'] !== '' && ! preg_match('#^https?://#i', (string) $a['link']) && throw new RuntimeException(__('الرابط يبدأ بـ https://'));
+                $row['link'] = filled($a['link']) ? mb_substr(trim($a['link']), 0, 300) : null;
+            }
+            array_key_exists('visible', $a) && $row['is_visible'] = (bool) $a['visible'];
+
+            return $row;
+        };
+        $image = function (?string $current) use ($a, $store): ?string {
+            if (filled($a['upload'] ?? null) || filled($a['url'] ?? null) || filled($a['content_base64'] ?? null)) {
+                $file = $this->incomingFile($a, McpUpload::IMAGE_EXT, self::MAX_IMAGE_KB);
+                try {
+                    return empty($a['dry_run']) ? StoreMarks::store($store->establishment_id, $file) : '(dry-run)';
+                } finally {
+                    @unlink($file->getRealPath());
+                }
+            }
+
+            return ! empty($a['remove_image']) ? null : $current; // الملف القديم يبقى ليصلح التراجع
+        };
+        $reorder = function (string $list, $key, string $dir) use (&$state) {
+            $rows = collect($state[$list])->sortBy('sort')->keys()->values();
+            $i = $rows->search($key);
+            $j = $i + ($dir === 'up' ? -1 : 1);
+            if ($j >= 0 && $j < $rows->count()) {
+                [$rows[$i], $rows[$j]] = [$rows[$j], $rows[$i]];
+            }
+            $rows->each(function ($k, $n) use (&$state, $list) { $state[$list][$k]['sort'] = $n; });
+        };
+
+        switch ($a['action']) {
+            case 'add_badge':
+                $badges->count() >= StoreBadge::MAX && throw new RuntimeException(__('الحد :n شارة لكل متجر.', ['n' => StoreBadge::MAX]));
+                filled($a['title'] ?? null) || throw new RuntimeException(__('اكتب نص الشارة (title).'));
+                $row = $text(['id' => max((int) StoreBadge::max('id'), (int) $badges->max('id')) + 1, 'image' => null, 'title' => '', 'title_en' => null, 'subtitle' => null, 'subtitle_en' => null, 'link' => null,
+                    'sort' => (int) $badges->max('sort') + 1, 'is_visible' => true]);
+                $row['image'] = $image(null);
+                $state['badges'][] = $row;
+                break;
+            case 'update_badge':
+                $k = $find('badges', $a['badge'] ?? 0);
+                $state['badges'][$k] = $text($state['badges'][$k]);
+                $state['badges'][$k]['image'] = $image($state['badges'][$k]['image']);
+                filled($state['badges'][$k]['title']) || throw new RuntimeException(__('اكتب نص الشارة (title).'));
+                break;
+            case 'delete_badge':
+                $k = $find('badges', $a['badge'] ?? 0);
+                unset($state['badges'][$k]);
+                $state['badges'] = array_values($state['badges']);
+                break;
+            case 'move_badge':
+                $reorder('badges', $find('badges', $a['badge'] ?? 0), $a['direction'] ?? 'up');
+                break;
+            case 'update_brand':
+                $k = $find('brands', $a['brand'] ?? 0);
+                if (array_key_exists('name_en', $a)) {
+                    $state['brands'][$k]['name_en'] = filled($a['name_en']) ? mb_substr(trim($a['name_en']), 0, 100) : null;
+                }
+                array_key_exists('in_store', $a) && $state['brands'][$k]['in_store'] = (bool) $a['in_store'];
+                $state['brands'][$k]['logo'] = $image($state['brands'][$k]['logo']);
+                break;
+            case 'move_brand':
+                $reorder('brands', $find('brands', $a['brand'] ?? 0), $a['direction'] ?? 'up');
+                break;
+            case 'section':
+                $sec = (array) ($a['section'] ?? []);
+                isset($sec['layout']) && ! isset(StoreMarks::LAYOUTS[$sec['layout']]) && throw new RuntimeException(__('layout غير معروف.'));
+                isset($sec['place']) && ! isset(StoreMarks::PLACES[$sec['place']]) && throw new RuntimeException(__('place غير معروف.'));
+                $cur = $store->designed()['footer']['brands'];
+                $state['section'] = array_merge($cur, array_intersect_key($sec, array_flip(['on', 'title', 'title_en', 'layout', 'place'])));
+                break;
+        }
+        if (! empty($a['dry_run'])) {
+            return ['dry_run' => true, 'state' => $state];
+        }
+        $change = Changes::record($this->grant, 'update_store_marks', $a['summary'] ?? __('تعديل شارات الذيل والعلامات التجارية'), 'store_marks', $store->id, $before, $state);
+
+        return $this->changeResult($change) + $this->storeMarksOut($store->fresh());
+    }
+
+    private function storeMarksOut(OnlineStore $store): array
+    {
+        return [
+            'badges' => StoreMarks::badges($store, true)->map(fn (StoreBadge $b) => ['id' => $b->id, 'title' => $b->title, 'title_en' => $b->title_en, 'subtitle' => $b->subtitle, 'subtitle_en' => $b->subtitle_en,
+                'link' => $b->link, 'visible' => $b->is_visible, 'image_url' => StoreMarks::url($store, $b->image)])->values()->all(),
+            'brands' => StoreMarks::brands($store, true)->map(fn ($br) => ['id' => $br->id, 'name' => $br->name, 'name_en' => $br->name_en, 'logo_url' => StoreMarks::url($store, $br->logo),
+                'in_store' => $br->in_store, 'has_products' => (bool) $br->has_products])->values()->all(),
+            'section' => $store->designed()['footer']['brands'],
+            'settings_url' => route('online-stores.design', [$store, 'tab' => 'footer']).'#store-marks',
         ];
     }
 

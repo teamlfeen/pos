@@ -943,6 +943,11 @@ class OnlineOrderController extends Controller
             'footer.contact.phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9 ]{3,20}$/'],
             'footer.contact.telegram' => ['nullable', 'string', 'max:100', 'regex:#^(@?[A-Za-z0-9_]{4,64}|https://t\.me/[A-Za-z0-9_/+-]+)$#'],
             'footer.contact.email' => ['nullable', 'email', 'max:120'],
+            'footer.brands.on' => ['nullable', 'boolean'],
+            'footer.brands.title' => ['nullable', 'string', 'max:60'],
+            'footer.brands.title_en' => ['nullable', 'string', 'max:60'],
+            'footer.brands.layout' => ['nullable', Rule::in(array_keys(\App\Support\StoreMarks::LAYOUTS))],
+            'footer.brands.place' => ['nullable', Rule::in(array_keys(\App\Support\StoreMarks::PLACES))],
             'footer.groups' => ['nullable', 'array', 'max:'.OnlineStore::MAX_LINK_GROUPS],
             'footer.groups.*.title' => ['nullable', 'string', 'max:60'],
             'footer.groups.*.title_en' => ['nullable', 'string', 'max:60'],
@@ -1187,6 +1192,8 @@ class OnlineOrderController extends Controller
             'payments' => array_values($f['payments'] ?? []),
             'copyright' => $f['copyright'] ?? null,
             'whatsapp_float' => (bool) ($f['whatsapp_float'] ?? false),
+            'brands' => ['on' => (bool) ($f['brands']['on'] ?? false), 'title' => $f['brands']['title'] ?? null, 'title_en' => $f['brands']['title_en'] ?? null,
+                'layout' => $f['brands']['layout'] ?? null, 'place' => $f['brands']['place'] ?? null],
         ];
     }
 

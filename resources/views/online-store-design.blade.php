@@ -147,6 +147,8 @@
         <div class="sticky bottom-4 mt-5 flex justify-end" data-save-bar><button class="btn btn-primary px-6 shadow-lg">{{ $isDevice ? __('حفظ تصميم :device', ['device' => __(\App\Models\OnlineStore::DESIGN_DEVICES[$device])]) : __('حفظ التصميم') }}</button></div>
     </form>
 
+    @if (in_array('footer', $panels, true))@include('online-store-marks-dialogs')@endif
+
     @if (in_array('pages', $panels, true))
         <h2 class="design-h" id="h-pages">{{ $titles['pages'] }}</h2>
         @include('online-store-design-pages')

@@ -18,8 +18,14 @@
     $payLogos = $fd['saved'] ? $fd['payments'] : $store->livePaymentLogos();
     $logos = array_values(array_diff($payLogos, ['cod']));
     $col = 'min-w-0 sm:min-w-[10rem] sm:flex-1';
+    // شارات التاجر (TAS-2962) بجانب شارات التوثيق، والعلامات التجارية في الذيل
+    $myBadges = \App\Support\StoreMarks::badges($store);
+    $ftBrands = \App\Support\StoreMarks::showsIn($fd, 'footer') ? \App\Support\StoreMarks::brands($store) : collect();
 @endphp
 <footer class="mt-10 border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" data-store-footer>
+    @if ($ftBrands->isNotEmpty())
+        @include('store.brands', ['mkBrands' => $ftBrands, 'mkSet' => $fd['brands'], 'mkClass' => 'border-b border-slate-100 px-4 py-6 lg:px-8 2xl:px-12 dark:border-slate-800', 'mkHead' => 'text-base'])
+    @endif
     <div class="mx-auto grid max-w-none grid-cols-2 gap-x-6 gap-y-8 px-4 py-10 text-sm sm:flex sm:flex-row sm:flex-wrap sm:gap-8 lg:px-8 2xl:px-12">
         <div class="col-span-2 min-w-0 sm:basis-full lg:max-w-sm lg:basis-80 lg:flex-none" data-footer-about>
             <a href="{{ $home }}" class="inline-flex items-center gap-2.5">
@@ -78,7 +84,7 @@
             </div>
         @endif
     </div>
-    @if ($badges)
+    @if ($badges || $myBadges->isNotEmpty())
         <div class="mx-auto flex max-w-none flex-col gap-4 border-t border-slate-100 px-4 py-5 sm:flex-row sm:items-center sm:justify-between lg:px-8 2xl:px-12 dark:border-slate-800" data-footer-trust>
             @if ($badges)
                 <ul class="flex flex-wrap gap-2" data-footer-badges>
@@ -96,6 +102,17 @@
                                 <svg class="h-7 w-7 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M14.5 10h3M14.5 13h3"/></svg>
                             @endif
                             <span class="leading-tight"><span class="flex items-center gap-1 text-xs font-bold">{{ $b['label'] }}@if ($b['link'])<svg class="size-3 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>@endif</span>@if ($b['number'])<span class="block text-[11px] text-slate-500 tabular-nums" dir="ltr">{{ $b['number'] }}</span>@elseif ($b['hint'] ?? null)<span class="block text-[11px] text-slate-500">{{ $b['hint'] }}</span>@endif</span>
+                        </{{ $tag }}></li>
+                    @endforeach
+                </ul>
+            @endif
+            @if ($myBadges->isNotEmpty())
+                <ul class="flex flex-wrap gap-2" data-footer-custom-badges>
+                    @foreach ($myBadges as $mb)
+                        @php $tag = $mb->link ? 'a' : 'span'; @endphp
+                        <li><{{ $tag }} @if ($mb->link) href="{{ $mb->link }}" target="_blank" rel="noopener noreferrer" @endif @class(['inline-flex items-center gap-2.5 rounded-xl border border-slate-200 px-3 py-2 text-start dark:border-slate-700', 'transition hover:border-slate-400 dark:hover:border-slate-500' => $mb->link]) data-custom-badge="{{ $mb->id }}">
+                            @if ($mb->image)<img src="{{ \App\Support\StoreMarks::url($store, $mb->image) }}" alt="" class="h-8 w-auto max-w-16 shrink-0 object-contain" loading="lazy">@endif
+                            <span class="leading-tight"><span class="flex items-center gap-1 text-xs font-bold">{{ $mb->label() }}@if ($mb->link)<svg class="size-3 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>@endif</span>@if ($mb->caption())<span class="block text-[11px] text-slate-500">{{ $mb->caption() }}</span>@endif</span>
                         </{{ $tag }}></li>
                     @endforeach
                 </ul>

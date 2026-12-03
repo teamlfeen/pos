@@ -1146,6 +1146,14 @@ class OnlineStore extends Model
             'payments' => array_values(array_intersect(array_keys(self::PAY_LOGOS), (array) ($f['payments'] ?? ['cod', 'mada', 'visa', 'mastercard', 'applepay']))),
             'copyright' => $str($f['copyright'] ?? null),
             'whatsapp_float' => (bool) ($f['whatsapp_float'] ?? false),
+            // «العلامات التجارية التي نبيعها» (TAS-2962): شريط أو شبكة في الذيل أو الرئيسية أو كليهما
+            'brands' => [
+                'on' => (bool) ($f['brands']['on'] ?? false),
+                'title' => $str($f['brands']['title'] ?? null),
+                'title_en' => $str($f['brands']['title_en'] ?? null),
+                'layout' => isset(\App\Support\StoreMarks::LAYOUTS[$f['brands']['layout'] ?? '']) ? $f['brands']['layout'] : 'strip',
+                'place' => isset(\App\Support\StoreMarks::PLACES[$f['brands']['place'] ?? '']) ? $f['brands']['place'] : 'footer',
+            ],
         ];
     }
 

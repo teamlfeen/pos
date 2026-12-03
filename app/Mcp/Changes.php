@@ -42,7 +42,7 @@ class Changes
     public const TYPES = ['store_design' => 'تصميم المتجر', 'theme' => 'ألوان الهوية', 'page' => 'صفحة', 'product' => 'منتج', 'category' => 'تصنيف', 'categories_order' => 'ترتيب التصنيفات',
         'store' => 'متجر', 'banner' => 'بنر', 'logo' => 'الشعار', 'digital_codes' => 'رموز رقمية', 'payments' => 'طرق الدفع', 'order_form' => 'نموذج طلب منتج', 'order' => 'طلب', 'access' => 'صلاحيات الربط',
         'vehicle' => 'سيارة', 'vehicle_settings' => 'قالب السيارات والتمويل', 'vehicle_lead' => 'طلب سيارة', 'store_compare' => 'مقارنة المنتجات', 'gifting_settings' => 'إعدادات الهدايا والتوصيل', 'prices' => 'أسعار', 'reorder_levels' => 'حدود إعادة الطلب', 'establishment' => 'إعدادات المنشأة', 'promotion' => 'عرض أو كود خصم',
-        'branch' => 'فرع', 'register' => 'صندوق', 'role' => 'دور', 'zone' => 'منطقة توصيل', 'branch_menu' => 'منيو الفرع', 'menu_default' => 'المنيو الافتراضي', 'branch_menu_design' => 'تصميم منيو الفرع', 'branch_brand' => 'هوية الفرع', 'menu_design' => 'تصميم المنيو'];
+        'branch' => 'فرع', 'register' => 'صندوق', 'role' => 'دور', 'zone' => 'منطقة توصيل', 'branch_menu' => 'منيو الفرع', 'menu_default' => 'المنيو الافتراضي', 'branch_menu_design' => 'تصميم منيو الفرع', 'branch_brand' => 'هوية الفرع', 'menu_design' => 'تصميم المنيو', 'store_marks' => 'شارات الذيل والعلامات التجارية'];
 
     /** أنواع تُسجَّل للاطلاع فقط ولا يُتراجع عنها: الرموز السرية، وتنفيذ الطلبات (TAS-2928)، وتغيير التاجر للصلاحيات */
     public const LOG_ONLY = ['digital_codes', 'order', 'access', 'vehicle_lead'];
@@ -161,6 +161,7 @@ class Changes
             'menu_default' => (array) (Establishment::find($change->target_id)?->settings['menu_layout'] ?? []),
             'branch_menu_design' => ['design' => Branch::find($change->target_id)?->menu_design],
             'branch_brand' => ['brand' => Branch::find($change->target_id)?->brand],
+            'store_marks' => ($st = OnlineStore::find($change->target_id)) ? \App\Support\StoreMarks::snapshot($st) : null,
             'menu_design' => (array) (Establishment::find($change->target_id)?->settings['menu_design'] ?? []),
             'prices' => Product::withTemplates()->where('establishment_id', $change->establishment_id)->whereIn('id', array_keys($after))->pluck('price', 'id')->map(fn ($v) => round((float) $v, 2))->all(),
             'reorder_levels' => self::reorderLevels(array_keys($after)),
@@ -272,6 +273,10 @@ class Changes
                 return;
             case 'branch_menu':
                 Branch::whereKey($change->target_id)->firstOrFail()->forceFill(['menu_layout' => $state['layout'] ?? null])->save();
+
+                return;
+            case 'store_marks':
+                \App\Support\StoreMarks::restore(OnlineStore::whereKey($change->target_id)->firstOrFail(), $state);
 
                 return;
             case 'branch_brand':

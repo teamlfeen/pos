@@ -75,6 +75,8 @@
             </div>
         </section>
 
+        @include('online-store-design-marks')
+
         <section class="card">
             <h2 class="text-base font-bold">{{ __('وسائل الدفع') }}</h2>
             <p class="mt-1 text-xs text-slate-500">{{ __('الشعارات التي تظهر أسفل التذييل.') }}</p>

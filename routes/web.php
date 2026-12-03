@@ -99,6 +99,7 @@ use App\Http\Controllers\StoreAccountController;
 use App\Http\Controllers\StoreAddonController;
 use App\Http\Controllers\StoreBannerController;
 use App\Http\Controllers\StoreCompareController;
+use App\Http\Controllers\StoreMarkController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\StoreOverviewController;
@@ -411,6 +412,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/cart/restore/{token}', [StorefrontController::class, 'restoreCart'])->where('token', '[A-Za-z0-9]{32}')->name('cart.restore');
         Route::get('/search', [StorefrontController::class, 'search'])->name('search');
         Route::get('/banner/{file}', [StorefrontController::class, 'banner'])->where('file', '[a-z0-9]{16}\.webp')->name('banner');
+        Route::get('/mark/{file}', [StorefrontController::class, 'mark'])->where('file', '[a-z0-9]{16}\.webp')->name('mark');
         // البنرات الإعلانية (TAS-2838): الصورة، والنقر يمر على العدّاد ثم يحوّل، والظهور من المتصفح مرة لكل جلسة
         Route::get('/pb/{file}', [StorePromoController::class, 'image'])->where('file', '[a-z0-9]{16}\.webp')->name('promo-image');
         Route::get('/pb/go/{banner}', [StorePromoController::class, 'click'])->where('banner', '[A-Za-z0-9]{20}')->name('promo-click');
@@ -1376,6 +1378,13 @@ Route::middleware('auth')->group(function () {
             Route::put('/online-stores/{store}/maintenance', 'saveMaintenance')->name('online-stores.maintenance.update');
             Route::put('/online-stores/{store}/design', 'saveDesign')->name('online-stores.design.update');
             Route::put('/online-stores/{store}/design/device', 'designDevice')->name('online-stores.design.device');
+            // شارات ذيل المتجر والعلامات التجارية (TAS-2962)
+            Route::post('/online-stores/{store}/badges', [StoreMarkController::class, 'saveBadge'])->name('online-stores.badges.store');
+            Route::post('/online-stores/{store}/badges/{badge}', [StoreMarkController::class, 'saveBadge'])->whereNumber('badge')->name('online-stores.badges.update');
+            Route::post('/online-stores/{store}/badges/{badge}/action', [StoreMarkController::class, 'badgeAction'])->whereNumber('badge')->name('online-stores.badges.action');
+            Route::post('/online-stores/{store}/brands', [StoreMarkController::class, 'saveBrand'])->name('online-stores.brands.store');
+            Route::post('/online-stores/{store}/brands/{brand}', [StoreMarkController::class, 'saveBrand'])->whereNumber('brand')->name('online-stores.brands.update');
+            Route::post('/online-stores/{store}/brands/{brand}/move', [StoreMarkController::class, 'moveBrand'])->whereNumber('brand')->name('online-stores.brands.move');
             Route::post('/online-stores/{store}/pages', 'savePage')->name('online-stores.pages.store');
             Route::put('/online-stores/{store}/pages/{page}', 'savePage')->name('online-stores.pages.update');
             Route::delete('/online-stores/{store}/pages/{page}', 'deletePage')->name('online-stores.pages.destroy');

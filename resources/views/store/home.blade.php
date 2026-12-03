@@ -251,6 +251,14 @@
         @if ($loop->first && ! empty($occasions))@include('store.occasions')@endif
     @endforeach
     @if ($sections->isEmpty() && ! empty($occasions))@include('store.occasions')@endif
+    {{-- العلامات التجارية في الرئيسية (TAS-2962) --}}
+    @php
+        $mkFooter = $store->designed()['footer'];
+        $mkHomeBrands = \App\Support\StoreMarks::showsIn($mkFooter, 'home') ? \App\Support\StoreMarks::brands($store) : collect();
+    @endphp
+    @if ($mkHomeBrands->isNotEmpty())
+        @include('store.brands', ['mkBrands' => $mkHomeBrands, 'mkSet' => $mkFooter['brands'], 'mkClass' => 'mt-10'])
+    @endif
     @if ($recentOn ?? false)<div data-viewed-at=""></div>@endif
     </div>
 @endsection
