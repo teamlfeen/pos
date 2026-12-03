@@ -6,6 +6,7 @@ use App\Models\CashRegister;
 use App\Models\Establishment;
 use App\Models\Invoice;
 use App\Models\Party;
+use App\Models\PartyAddress;
 use App\Models\Product;
 use App\Models\RentalContract;
 use App\Models\RentalContractLine;
@@ -201,7 +202,7 @@ class Rentals
     {
         $stillOut = now()->gt($from);
 
-        return RentalContractLine::query()->where('rental_item_id', $item->id)
+        return RentalContractLine::query()->where('rental_item_id', $item->id)->whereNull('returned_at') // المُرجَع جزئيًا من عقد قائم صار حرًّا (TAS-3029)
             ->whereHas('contract', fn ($c) => $c->whereIn('status', RentalContract::HOLDING)
                 ->when($exceptContract, fn ($q) => $q->whereKeyNot($exceptContract))
                 ->where('starts_at', '<', $to)
@@ -262,10 +263,19 @@ class Rentals
             $security = isset($data['security_amount']) && $data['security_amount'] !== '' && $data['security_amount'] !== null
                 ? round(max(0, (float) $data['security_amount']), 2) : round(array_sum(array_column($lines, 'deposit')), 2);
             $delivery = ($data['fulfilment'] ?? 'pickup') === 'delivery' || collect($lines)->contains('fulfilment', 'delivery');
+            // العنوان من عناوين العميل المحفوظة كما في نقطة البيع (طلب حسن #116)، والنص الحر للعقود القديمة والنموذج
+            $address = $delivery && ! empty($data['address_id'])
+                ? (PartyAddress::where('party_id', $party->id)->where('public_id', (string) $data['address_id'])->first()
+                    ?? throw ValidationException::withMessages(['address_id' => __('اختر عنوان التوصيل أو أضف عنوانًا جديدًا.')]))
+                : null;
+            if ($address) {
+                $data['delivery_address'] = trim($address->label.' — '.$address->line(), ' —');
+            }
             if ($delivery && ! trim((string) ($data['delivery_address'] ?? ''))) {
-                throw ValidationException::withMessages(['delivery_address' => __('اكتب موقع التوصيل.')]);
+                throw ValidationException::withMessages(['delivery_address' => __('اختر عنوان التوصيل أو أضف عنوانًا جديدًا.')]);
             }
             $rent = round(array_sum(array_column($lines, 'amount')), 2);
+            $lineDisc = round(array_sum(array_column($lines, 'discount')), 2);
             $services = self::pickServices($est, $data['services'] ?? []);
             $identity = RentalIdentity::apply($est, $party, isset($data['identity']) && is_array($data['identity']) ? $data['identity'] : null);
             $contract = RentalContract::create([
@@ -273,9 +283,11 @@ class Rentals
                 'number' => DocumentNumber::next($est->id, $branch->id, 'rental_contract', $branch->code),
                 'status' => 'reserved', 'starts_at' => $from, 'ends_at' => $to,
                 'fulfilment' => $delivery ? 'delivery' : 'pickup', 'delivery_address' => $delivery ? mb_substr(trim($data['delivery_address']), 0, 500) : null,
+                'party_address_id' => $address?->id,
                 'delivery_fee' => $delivery ? round(max(0, (float) ($data['delivery_fee'] ?? 0)), 2) : 0,
                 'services' => $services ?: null, 'setup_fee' => round(array_sum(array_column($services, 'price')), 2),
-                'rent_total' => $rent, 'discount' => round(min($rent, max(0, (float) ($data['discount'] ?? 0))), 2),
+                // خصم العقد كله = خصومات السطور + خصم العقد (نسبة أو مبلغ) على ما بقي بعدها (#100)
+                'rent_total' => $rent, 'discount' => round($lineDisc + self::discountAmount($data['discount'] ?? 0, $data['discount_type'] ?? 'amount', $rent - $lineDisc), 2),
                 'security_amount' => $security, 'notes' => $data['notes'] ?? null, 'identity' => $identity ?: null, 'user_id' => $user->id,
             ]);
             // طلب من منيو التأجير صار عقدًا
@@ -286,16 +298,80 @@ class Rentals
             foreach ($lines as $l) {
                 $contract->lines()->create($l);
             }
-            $down = round((float) ($data['down_payment']['amount'] ?? 0), 2);
-            if ($down > 0) {
-                $register = $this->register($user, $branch->id, $data['down_payment']['cash_register_id'] ?? null);
-                $deposit = $this->prepayments->receiveDeposit($register, ['party_id' => $party->id, 'purpose' => 'عربون عقد إيجار '.$contract->number]
-                    + collect($data['down_payment'])->only(['amount', 'method', 'payment_terminal_id', 'financial_account_id', 'reference'])->all(), $user);
-                $contract->update(['customer_deposit_id' => $deposit->id, 'down_payment' => $down]);
+            $downs = $data['down_payments'] ?? (isset($data['down_payment']) ? [$data['down_payment']] : []);
+            $downs = array_values(array_filter($downs, fn ($p) => is_array($p) && round((float) ($p['amount'] ?? 0), 2) > 0));
+            if ($downs) {
+                $this->receiveDown($contract, $this->register($user, $branch->id, $data['down_register'] ?? $downs[0]['cash_register_id'] ?? null), $downs, $user);
             }
 
             return $contract;
         });
+    }
+
+    /**
+     * المدفوع عند إصدار العقد بطريقة أو أكثر (طلب حسن #117): يُحسب أولًا من الإيجار (عربون يُخصم من فاتورته)، والزائد على الإيجار
+     * تأمين محتجز يُرد عند الإرجاع. فلا يُطبع تأمين لم يُدفع، ولا يُحصَّل التأمين مرتين عند التسليم.
+     */
+    private function receiveDown(RentalContract $contract, CashRegister $register, array $downs, User $user): void
+    {
+        $room = $this->rentDue($contract)['total'];
+        $dep = $sec = 0.0;
+        $first = null;
+        foreach ($downs as $p) {
+            $amount = round((float) $p['amount'], 2);
+            $toRent = round(min($amount, max(0, $room - $dep)), 2);
+            $toSec = round($amount - $toRent, 2);
+            $fields = ['method' => $p['method'] ?? 'cash'] + collect($p)->only(['payment_terminal_id', 'financial_account_id', 'reference'])->all();
+            if ($toRent > 0.004) {
+                $deposit = $this->prepayments->receiveDeposit($register, ['party_id' => $contract->party_id, 'purpose' => 'عربون عقد إيجار '.$contract->number, 'amount' => $toRent] + $fields, $user);
+                $first ??= $deposit;
+                $dep = round($dep + $toRent, 2);
+            }
+            if ($toSec > 0.004) {
+                $this->payments->record($register, 'in', ['amount' => $toSec] + $fields, 'rental_security', $user, $contract, $contract->party_id, 'تأمين عقد إيجار '.$contract->number);
+                $sec = round($sec + $toSec, 2);
+            }
+        }
+        $contract->update(['customer_deposit_id' => $first?->id, 'down_payment' => $dep, 'security_paid' => round((float) $contract->security_paid + $sec, 2)]);
+    }
+
+    /** التأمين المحصَّل مع التسليم بطريقة أو أكثر (نافذة الدفع في نقطة التأجير) */
+    public function collectSecurity(RentalContract $contract, CashRegister $register, array $payments, User $user): void
+    {
+        $sum = 0.0;
+        foreach ($payments as $p) {
+            $amount = round((float) ($p['amount'] ?? 0), 2);
+            if ($amount > 0.004) {
+                $this->payments->record($register, 'in', ['amount' => $amount, 'method' => $p['method'] ?? 'cash'] + collect($p)->only(['payment_terminal_id', 'financial_account_id', 'reference'])->all(),
+                    'rental_security', $user, $contract, $contract->party_id, 'تأمين عقد إيجار '.$contract->number);
+                $sum += $amount;
+            }
+        }
+        $contract->update(['security_paid' => round((float) $contract->security_paid + $sum, 2)]);
+    }
+
+    /** الخصم بالمبلغ أو النسبة من أساس، بحده (#100) */
+    public static function discountAmount(mixed $value, ?string $type, float $base): float
+    {
+        $v = max(0, (float) $value);
+        $base = max(0, $base);
+
+        return round($type === 'pct' ? $base * min(100, $v) / 100 : min($base, $v), 2);
+    }
+
+    /** توزيع خصم العقد على السطور: خصم كل سطر له، والباقي على السطور بالترتيب بحد ما بقي من كل سطر */
+    public static function spread(array $amounts, array $own, float $total): array
+    {
+        $extra = round($total - array_sum($own), 2);
+        $out = [];
+        foreach (array_values($amounts) as $i => $a) {
+            $d = round(min((float) $a, (float) ($own[$i] ?? 0)), 2);
+            $take = round(min(max(0, $extra), (float) $a - $d), 2);
+            $extra = round($extra - $take, 2);
+            $out[$i] = round($d + $take, 2);
+        }
+
+        return $out;
     }
 
     /**
@@ -369,11 +445,10 @@ class Rentals
     private function rentItems(RentalContract $contract): array
     {
         $items = [];
-        $discount = (float) $contract->discount;
-        foreach ($contract->lines as $l) {
-            $take = round(min($discount, (float) $l->amount), 2);
-            $discount -= $take;
-            $items[] = ['product_id' => $this->productFor($l->item)->id, 'quantity' => (int) $l->quantity, 'price' => (float) $l->unit_rent, 'discount' => $take];
+        $lines = $contract->lines->values();
+        $takes = self::spread($lines->map(fn ($l) => (float) $l->amount)->all(), $lines->map(fn ($l) => (float) $l->discount)->all(), (float) $contract->discount);
+        foreach ($lines as $i => $l) {
+            $items[] = ['product_id' => $this->productFor($l->item)->id, 'quantity' => (int) $l->quantity, 'price' => (float) $l->unit_rent, 'discount' => $takes[$i]];
         }
         if ((float) $contract->delivery_fee > 0.004) {
             $items[] = ['product_id' => $this->feeProduct($contract->establishment, 'delivery')->id, 'quantity' => 1, 'price' => (float) $contract->delivery_fee, 'discount' => 0];
@@ -422,11 +497,12 @@ class Rentals
         $contract->load('lines.item', 'lines.unit');
 
         return DB::transaction(function () use ($contract, $new, $user) {
-            foreach ($contract->lines as $l) {
+            // المُرجَع جزئيًا لا يُمدَّد (TAS-3029)
+            foreach ($contract->openLines() as $l) {
                 $this->assertFree($l->item, $l->unit, (int) $l->quantity, $contract->ends_at, $new, $contract->id);
             }
             $before = (float) $contract->rent_total;
-            foreach ($contract->lines as $l) {
+            foreach ($contract->openLines() as $l) {
                 $q = self::quote($l->item, $contract->starts_at, $new, $l->period);
                 $l->update(['unit_rent' => $q['amount'], 'amount' => round($q['amount'] * $l->quantity, 2), 'breakdown' => self::encode($q['parts'])]);
             }
@@ -439,23 +515,30 @@ class Rentals
         });
     }
 
-    /** رسوم التأخير لكل سطر عند الإرجاع في وقت ما (بعد مهلة السماح، بسعر الإيجار × المعامل) */
+    /** رسوم التأخير لكل سطر لم يُرجَع، لو أُرجع في وقت ما (بعد مهلة السماح، بسعر الإيجار × المعامل). المُرجَع جزئيًا حُسب تأخيره بتاريخه */
     public static function lateFees(RentalContract $contract, CarbonInterface $at): array
     {
-        $s = self::settings($contract->establishment);
         $out = [];
-        $grace = $contract->ends_at->copy()->addMinutes((int) round((float) $s['grace_hours'] * 60));
-        foreach ($contract->lines as $l) {
-            $out[$l->id] = $at->gt($grace)
-                ? round(self::quote($l->item, $contract->ends_at, $at, $l->period)['amount'] * $l->quantity * max(0, (float) $s['late_multiplier']), 2) : 0.0;
+        foreach ($contract->openLines() as $l) {
+            $out[$l->id] = self::lineLate($contract, $l, $at);
         }
 
         return $out;
     }
 
+    public static function lineLate(RentalContract $contract, RentalContractLine $l, CarbonInterface $at): float
+    {
+        $s = self::settings($contract->establishment);
+        $grace = $contract->ends_at->copy()->addMinutes((int) round((float) $s['grace_hours'] * 60));
+
+        return $at->gt($grace) ? round(self::quote($l->item, $contract->ends_at, $at, $l->period)['amount'] * $l->quantity * max(0, (float) $s['late_multiplier']), 2) : 0.0;
+    }
+
     /**
-     * الإرجاع: حالة كل سطر (سليمة/تالفة/ناقصة بعدد) ورسومها، والتأخير تلقائيًا، ثم فاتورة الإيجار من صندوق الفرع:
-     * يُخصم منها العربون، ثم التأمين (اختياري)، والباقي بطرق الدفع، ويُرد ما تبقى من التأمين.
+     * الإرجاع، كله أو بعضه (TAS-3029): lines[id][return] يحدد المُرجَع الآن (وبلا تحديد كل ما لم يُرجَع)، وlines[id][quantity] يُرجع
+     * بعض كمية سطر الكمية فيُقسم السطر. لكل سطر حالته (سليمة/تالفة/ناقصة) ورسومها، وتأخيره حتى تاريخ إرجاعه هو. تصدر فاتورة بما يخص
+     * المُرجَع: الإيجار (إن لم يُفوتر مع العقد) ثم التأخير والتلف، ويُخصم العربون ثم التأمين، والباقي بطرق الدفع. ويبقى العقد مؤجَّرًا
+     * على الباقي، ويُرد التأمين المتبقي مع آخر إرجاع.
      *
      * @param  array{cash_register_id:int, lines?:array, return_notes?:string, use_security?:bool, payments?:array, refund?:array}  $data
      */
@@ -467,80 +550,106 @@ class Rentals
         $contract->load('lines.item.product', 'lines.unit', 'party', 'establishment');
         $register = $this->register($user, $contract->branch_id, $data['cash_register_id'] ?? null);
         $at = now();
-        $late = self::lateFees($contract, $at);
-        $rows = [];
-        foreach ($contract->lines as $l) {
-            $in = $data['lines'][$l->id] ?? [];
-            $cond = isset(\App\Models\RentalContractLine::CONDITIONS[$in['condition'] ?? '']) ? $in['condition'] : 'ok';
-            $missing = $cond === 'missing' ? (int) min($l->quantity, max(1, (int) ($in['missing_qty'] ?? $l->quantity))) : 0;
-            $fee = $cond === 'ok' ? 0.0 : round(max(0, (float) ($in['damage_fee'] ?? ($cond === 'missing' ? (float) $l->item->replacement_value * $missing : 0))), 2);
-            $rows[$l->id] = ['condition' => $cond, 'missing_qty' => $missing, 'damage_fee' => $fee, 'late_fee' => $late[$l->id],
-                'condition_note' => isset($in['note']) ? mb_substr(trim((string) $in['note']), 0, 255) ?: null : null];
+        $input = (array) ($data['lines'] ?? []);
+        $open = $contract->openLines();
+        $choose = collect($input)->contains(fn ($in) => is_array($in) && array_key_exists('return', $in));
+        $pick = $choose ? $open->filter(fn ($l) => filter_var($input[$l->id]['return'] ?? false, FILTER_VALIDATE_BOOLEAN)) : $open;
+        if ($pick->isEmpty()) {
+            throw ValidationException::withMessages(['lines' => __('اختر المعدات المُرجَعة.')]);
         }
-        $lateTotal = round(array_sum(array_column($rows, 'late_fee')), 2);
-        $damageTotal = round(array_sum(array_column($rows, 'damage_fee')), 2);
-        $est = $contract->establishment;
 
-        // سطور الفاتورة: إيجار كل سطر بصنفه، ثم الرسوم، والخصم على سطور الإيجار بالترتيب
-        $items = [];
-        $invoiced = (bool) $contract->rent_invoice_id;
-        $discount = $invoiced ? 0.0 : (float) $contract->discount;
-        foreach ($contract->lines as $l) {
-            $product = $this->productFor($l->item);
-            if ($invoiced) {
-                // الإيجار فُوتر مع العقد (TAS-3004): هنا ما زاد بالتمديد فقط
-                $extra = round((float) $l->amount - (float) $l->invoiced, 2);
-                if ($extra > 0.004) {
-                    $items[] = ['product_id' => $product->id, 'quantity' => 1, 'price' => $extra, 'discount' => 0];
+        return DB::transaction(function () use ($contract, $data, $user, $register, $at, $input, $open, $pick) {
+            // إرجاع بعض كمية السطر: يُقسم، والباقي سطر مستقل يبقى مؤجَّرًا بحصته من الإيجار والخصم والتأمين والمفوتر
+            $split = false;
+            foreach ($pick as $l) {
+                $q = (int) ($input[$l->id]['quantity'] ?? $l->quantity);
+                if (! $l->unit && $l->quantity > 1 && $q >= 1 && $q < $l->quantity) {
+                    $share = fn ($v) => round((float) $v * ($l->quantity - $q) / $l->quantity, 2);
+                    $rest = $l->replicate();
+                    $rest->fill(['quantity' => $l->quantity - $q, 'amount' => $share($l->amount), 'deposit' => $share($l->deposit), 'invoiced' => $share($l->invoiced), 'discount' => $share($l->discount)])->save();
+                    $l->update(['quantity' => $q, 'amount' => round((float) $l->amount - (float) $rest->amount, 2), 'deposit' => round((float) $l->deposit - (float) $rest->deposit, 2),
+                        'invoiced' => round((float) $l->invoiced - (float) $rest->invoiced, 2), 'discount' => round((float) $l->discount - (float) $rest->discount, 2)]);
+                    $split = true;
                 }
-
-                continue;
             }
-            $take = round(min($discount, (float) $l->amount), 2);
-            $discount -= $take;
-            $items[] = ['product_id' => $product->id, 'quantity' => (int) $l->quantity, 'price' => (float) $l->unit_rent, 'discount' => $take];
-        }
-        foreach (['late' => $lateTotal, 'damage' => $damageTotal, 'delivery' => $invoiced ? 0.0 : (float) $contract->delivery_fee, 'setup' => $invoiced ? 0.0 : (float) $contract->setup_fee] as $k => $amt) {
-            if ($amt > 0.004) {
-                $items[] = ['product_id' => $this->feeProduct($est, $k)->id, 'quantity' => 1, 'price' => $amt, 'discount' => 0];
-            }
-        }
-        $total = $items ? round(array_sum(array_column($this->sales->priceLines($est, $items, (int) $contract->branch_id), 'line_total')), 2) : 0.0;
+            $final = ! $split && $pick->count() === $open->count();
+            $contract->load('lines.item.product', 'lines.unit');
+            $pick = $contract->lines->whereIn('id', $pick->pluck('id'));
 
-        // العربون، ثم التأمين، ثم ما يدفعه العميل الآن
-        $payments = [];
-        $left = $total;
-        if (! $invoiced && (float) $contract->down_payment > 0 && $left > 0) { // العربون خُصم من فاتورة الإيجار إن صدرت عند التسليم
-            $dep = round(min((float) $contract->down_payment, $this->prepayments->available($contract->party), $left), 2);
-            if ($dep > 0.004) {
-                $payments[] = ['method' => 'deposit', 'amount' => $dep];
-                $left = round($left - $dep, 2);
+            $rows = [];
+            foreach ($pick as $l) {
+                $in = $input[$l->id] ?? [];
+                $cond = isset(RentalContractLine::CONDITIONS[$in['condition'] ?? '']) ? $in['condition'] : 'ok';
+                $missing = $cond === 'missing' ? (int) min($l->quantity, max(1, (int) ($in['missing_qty'] ?? $l->quantity))) : 0;
+                $fee = $cond === 'ok' ? 0.0 : round(max(0, (float) ($in['damage_fee'] ?? ($cond === 'missing' ? (float) $l->item->replacement_value * $missing : 0))), 2);
+                $rows[$l->id] = ['condition' => $cond, 'missing_qty' => $missing, 'damage_fee' => $fee, 'late_fee' => self::lineLate($contract, $l, $at),
+                    'condition_note' => isset($in['note']) ? mb_substr(trim((string) $in['note']), 0, 255) ?: null : null, 'returned_at' => $at];
             }
-        }
-        $held = $contract->securityHeld();
-        $useSecurity = filter_var($data['use_security'] ?? true, FILTER_VALIDATE_BOOLEAN);
-        $applied = $useSecurity ? round(min($held, max(0, $left)), 2) : 0.0;
-        if ($applied > 0.004) {
-            $payments[] = ['method' => 'rental_security', 'amount' => $applied];
-            $left = round($left - $applied, 2);
-        }
-        if ($left > 0.004) {
-            $payments = array_merge($payments, array_values($data['payments'] ?? []));
-        }
-        $refund = round($held - $applied, 2);
+            $lateTotal = round(array_sum(array_column($rows, 'late_fee')), 2);
+            $damageTotal = round(array_sum(array_column($rows, 'damage_fee')), 2);
+            $est = $contract->establishment;
 
-        return DB::transaction(function () use ($contract, $data, $user, $register, $items, $payments, $rows, $lateTotal, $damageTotal, $applied, $refund, $at) {
+            // سطور الفاتورة: الإيجار كله إن لم يُفوتر بعد (أول إرجاع)، وإلا ما زاد بالتمديد للمُرجَع الآن، ثم الرسوم
+            $invoiced = (bool) $contract->rent_invoice_id;
+            $items = [];
+            if (! $invoiced) {
+                $items = $this->rentItems($contract);
+            } else {
+                foreach ($pick as $l) {
+                    $extra = round((float) $l->amount - (float) $l->invoiced, 2);
+                    if ($extra > 0.004) {
+                        $items[] = ['product_id' => $this->productFor($l->item)->id, 'quantity' => 1, 'price' => $extra, 'discount' => 0];
+                    }
+                }
+            }
+            foreach (['late' => $lateTotal, 'damage' => $damageTotal] as $k => $amt) {
+                if ($amt > 0.004) {
+                    $items[] = ['product_id' => $this->feeProduct($est, $k)->id, 'quantity' => 1, 'price' => $amt, 'discount' => 0];
+                }
+            }
+            $total = $items ? round(array_sum(array_column($this->sales->priceLines($est, $items, (int) $contract->branch_id), 'line_total')), 2) : 0.0;
+
+            // العربون، ثم التأمين، ثم ما يدفعه العميل الآن
+            $payments = [];
+            $left = $total;
+            if (! $invoiced && (float) $contract->down_payment > 0 && $left > 0) {
+                $dep = round(min((float) $contract->down_payment, $this->prepayments->available($contract->party), $left), 2);
+                if ($dep > 0.004) {
+                    $payments[] = ['method' => 'deposit', 'amount' => $dep];
+                    $left = round($left - $dep, 2);
+                }
+            }
+            $held = $contract->securityHeld();
+            $useSecurity = filter_var($data['use_security'] ?? true, FILTER_VALIDATE_BOOLEAN);
+            $applied = $useSecurity ? round(min($held, max(0, $left)), 2) : 0.0;
+            if ($applied > 0.004) {
+                $payments[] = ['method' => 'rental_security', 'amount' => $applied];
+                $left = round($left - $applied, 2);
+            }
+            if ($left > 0.004) {
+                $payments = array_merge($payments, array_values($data['payments'] ?? []));
+            }
+            $refund = $final ? round($held - $applied, 2) : 0.0;
+
             $invoice = ! $items ? null : $this->sales->create($register, [
                 'party_id' => $contract->party_id, 'items' => $items, 'payments' => $payments,
-                'notes' => mb_substr('عقد إيجار '.$contract->number.' — من '.$contract->starts_at->timezone(self::tz())->format('Y-m-d H:i').' إلى '.$contract->ends_at->timezone(self::tz())->format('Y-m-d H:i'), 0, 500),
+                'notes' => mb_substr('عقد إيجار '.$contract->number.' — من '.$contract->starts_at->timezone(self::tz())->format('Y-m-d H:i').' إلى '.$contract->ends_at->timezone(self::tz())->format('Y-m-d H:i')
+                    .($final ? '' : ' — إرجاع جزئي'), 0, 500),
             ], $user, ['meta' => ['rental' => $contract->id], 'rental_security' => $applied]);
             if ($refund > 0.004) {
                 $r = $data['refund'] ?? [];
                 $this->payments->record($register, 'out', ['method' => $r['method'] ?? 'cash', 'amount' => $refund] + collect($r)->only(['payment_terminal_id', 'financial_account_id', 'reference'])->all(),
                     'rental_security_refund', $user, $contract, $contract->party_id, 'رد تأمين عقد إيجار '.$contract->number);
             }
-            foreach ($contract->lines as $l) {
-                $l->update($rows[$l->id]);
+            if (! $invoiced && $invoice) {
+                RentalContractLine::where('rental_contract_id', $contract->id)->update(['invoiced' => DB::raw('amount')]);
+            } else {
+                foreach ($pick as $l) {
+                    $l->invoiced = $l->amount;
+                }
+            }
+            foreach ($pick as $l) {
+                $l->fill($rows[$l->id] + ['return_invoice_id' => $invoice?->id])->save();
                 if ($l->unit && $rows[$l->id]['condition'] !== 'ok') {
                     // التالفة تذهب للصيانة، والمفقودة تخرج من الخدمة — فلا تُحجز حتى تُعاد جاهزة
                     $l->unit->update(['status' => $rows[$l->id]['condition'] === 'missing' ? 'retired' : 'maintenance']);
@@ -549,9 +658,15 @@ class Rentals
                     $l->item->decrement('quantity', min((int) $l->item->quantity, $rows[$l->id]['missing_qty']));
                 }
             }
-            $contract->update(['status' => 'returned', 'returned_at' => $at, 'late_fee' => $lateTotal, 'damage_fee' => $damageTotal,
+            $notes = trim((string) ($data['return_notes'] ?? ''));
+            $contract->update([
+                'late_fee' => round((float) $contract->late_fee + $lateTotal, 2), 'damage_fee' => round((float) $contract->damage_fee + $damageTotal, 2),
                 'security_applied' => round((float) $contract->security_applied + $applied, 2), 'security_refunded' => round((float) $contract->security_refunded + max(0, $refund), 2),
-                'invoice_id' => $invoice?->id, 'return_notes' => $data['return_notes'] ?? null]);
+                'invoice_id' => $invoice?->id ?? $contract->invoice_id,
+                // الإيجار فُوتر مع أول إرجاع جزئي: الإرجاعات التالية تفوتر ما زاد فقط
+                'rent_invoice_id' => $contract->rent_invoice_id ?? (! $final && $invoice ? $invoice->id : null),
+                'return_notes' => $notes !== '' ? trim(($contract->return_notes ? $contract->return_notes."\n" : '').$notes) : $contract->return_notes,
+            ] + ($final ? ['status' => 'returned', 'returned_at' => $at] : []));
 
             return $invoice;
         });
@@ -573,17 +688,18 @@ class Rentals
             $item = $items[(int) $l['item_id']];
             $q = self::quote($item, $from, $to, (string) ($l['period'] ?? 'auto'));
             $qty = $item->isSerial() && ! empty($l['unit_id']) ? 1 : max(1, (int) ($l['quantity'] ?? 1));
-            $lines[] = ['unit_rent' => $q['amount'], 'amount' => round($q['amount'] * $qty, 2), 'breakdown' => $q['breakdown'], 'deposit' => round((float) $item->deposit * $qty, 2)];
+            $amount = round($q['amount'] * $qty, 2);
+            $lines[] = ['unit_rent' => $q['amount'], 'amount' => $amount, 'breakdown' => $q['breakdown'], 'deposit' => round((float) $item->deposit * $qty, 2),
+                'discount' => self::discountAmount($l['discount'] ?? 0, $l['discount_type'] ?? 'amount', $amount)];
         }
         $rent = round(array_sum(array_column($built, 'amount')), 2);
-        $discount = round(min($rent, max(0, (float) ($data['discount'] ?? 0))), 2);
+        $lineDisc = round(array_sum(array_column($built, 'discount')), 2);
+        $discount = round($lineDisc + self::discountAmount($data['discount'] ?? 0, $data['discount_type'] ?? 'amount', $rent - $lineDisc), 2);
         $delivery = collect($built)->contains('fulfilment', 'delivery') ? round(max(0, (float) ($data['delivery_fee'] ?? 0)), 2) : 0.0;
         $rows = [];
-        $left = $discount;
-        foreach ($built as $b) {
-            $take = round(min($left, (float) $b['amount']), 2);
-            $left -= $take;
-            $rows[] = ['product_id' => $this->productFor($items[$b['rental_item_id']])->id, 'quantity' => (int) $b['quantity'], 'price' => (float) $b['unit_rent'], 'discount' => $take];
+        $takes = self::spread(array_column($built, 'amount'), array_column($built, 'discount'), $discount);
+        foreach ($built as $i => $b) {
+            $rows[] = ['product_id' => $this->productFor($items[$b['rental_item_id']])->id, 'quantity' => (int) $b['quantity'], 'price' => (float) $b['unit_rent'], 'discount' => $takes[$i]];
         }
         if ($delivery > 0) {
             $rows[] = ['product_id' => $this->feeProduct($est, 'delivery')->id, 'quantity' => 1, 'price' => $delivery, 'discount' => 0];
@@ -598,7 +714,7 @@ class Rentals
         $depo = round(array_sum(array_column($built, 'deposit')), 2);
         $security = isset($data['security_amount']) && $data['security_amount'] !== '' && $data['security_amount'] !== null ? round(max(0, (float) $data['security_amount']), 2) : $depo;
 
-        return ['hours' => self::hours($from, $to), 'lines' => $lines, 'rent' => $rent, 'discount' => $discount, 'delivery' => $delivery, 'setup' => $setup,
+        return ['hours' => self::hours($from, $to), 'lines' => $lines, 'rent' => $rent, 'discount' => $discount, 'line_discount' => $lineDisc, 'delivery' => $delivery, 'setup' => $setup,
             'net' => round($total - $vat, 2), 'vat' => $vat, 'total' => $total, 'deposit' => $depo, 'security' => $security];
     }
 
@@ -685,17 +801,21 @@ class Rentals
                         ? __('القطعة :serial من «:name» غير متاحة في هذه الفترة.', ['serial' => $unit->serial, 'name' => $item->name]) . $this->busyNote($item, $unit, $from, $to, $except)
                         : __('المتاح من «:name» في هذه الفترة :n قطعة فقط.', ['name' => $item->name, 'n' => $free->count()])]);
                 }
-                foreach ($units as $u) {
+                // خصم السطر (#100): النسبة على كل قطعة، والمبلغ يُوزَّع على القطع والأخيرة تأخذ الباقي
+                $disc = self::discountAmount($l['discount'] ?? 0, $l['discount_type'] ?? 'amount', $q['amount'] * $count);
+                foreach ($units->values() as $k => $u) {
                     $picked[] = $u->id;
+                    $d = $k === $count - 1 ? round($disc - round($disc / $count, 2) * ($count - 1), 2) : round($disc / $count, 2);
                     $out[] = ['rental_item_id' => $item->id, 'rental_unit_id' => $u->id, 'quantity' => 1, 'period' => $period, 'breakdown' => self::encode($q['parts']),
-                        'unit_rent' => $q['amount'], 'amount' => $q['amount'], 'deposit' => (float) $item->deposit] + $ful;
+                        'unit_rent' => $q['amount'], 'amount' => $q['amount'], 'discount' => $d, 'deposit' => (float) $item->deposit] + $ful;
                 }
 
                 continue;
             }
             $qty = max(1, (int) ($l['quantity'] ?? 1));
             $out[] = ['rental_item_id' => $item->id, 'rental_unit_id' => null, 'quantity' => $qty, 'period' => $period, 'breakdown' => self::encode($q['parts']),
-                'unit_rent' => $q['amount'], 'amount' => round($q['amount'] * $qty, 2), 'deposit' => round((float) $item->deposit * $qty, 2)] + $ful;
+                'unit_rent' => $q['amount'], 'amount' => round($q['amount'] * $qty, 2), 'discount' => self::discountAmount($l['discount'] ?? 0, $l['discount_type'] ?? 'amount', $q['amount'] * $qty),
+                'deposit' => round((float) $item->deposit * $qty, 2)] + $ful;
         }
         // الكمية المطلوبة من صنف الكمية في العقد كله (لو تكرر في أكثر من سطر)
         foreach (collect($out)->whereNull('rental_unit_id')->groupBy('rental_item_id') as $id => $rows) {

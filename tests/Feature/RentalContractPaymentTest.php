@@ -81,7 +81,8 @@ class RentalContractPaymentTest extends TestCase
     public function test_paying_now_without_handover_keeps_the_money_and_invoices_at_pickup(): void
     {
         $pv = $this->postJson(route('rentals.pos.preview', $this->register), $this->cart())->assertOk()->json();
-        $this->postJson(route('rentals.pos.checkout', $this->register), $this->cart(['mode' => 'invoice', 'pickup_now' => 0,
+        // «إصدار عقد» (طلب حسن #116): العقد وحده، والمدفوع يُخصم من فاتورة التسليم
+        $this->postJson(route('rentals.pos.checkout', $this->register), $this->cart(['mode' => 'contract',
             'payments' => [['method' => 'cash', 'amount' => $pv['total'], 'tendered' => $pv['total']]]]))->assertOk()->assertJsonPath('invoice', null);
         $c = RentalContract::firstOrFail();
         $this->assertEqualsWithDelta($pv['total'], (float) $c->down_payment, 0.01);
@@ -113,9 +114,10 @@ class RentalContractPaymentTest extends TestCase
         FinancialAccount::create(['establishment_id' => $est, 'name' => 'تابي', 'type' => 'bnpl', 'is_active' => true]);
         FinancialAccount::create(['establishment_id' => $est, 'name' => 'بنك الرياض', 'type' => 'bank', 'is_active' => true]);
         $html = $this->get(route('rentals.pos', ['register' => $this->register->id]))->assertOk()->getContent();
-        $this->assertStringContainsString('id="qKind"', $html);
-        $this->assertStringContainsString('value="bnpl" data-m="transfer"', $html);
-        $this->assertStringContainsString('value="bank" data-m="transfer"', $html);
+        // أزرار الطرق كنقطة البيع (طلب حسن #116)، لا قائمة منسدلة واحدة
+        $this->assertStringNotContainsString('id="qKind"', $html);
+        $this->assertStringContainsString('data-kind="bnpl" data-m="transfer"', $html);
+        $this->assertStringContainsString('data-kind="bank" data-m="transfer"', $html);
         $this->assertStringNotContainsString('id="qMeth"', $html);
         // تابي حساب «اشترِ الآن وادفع لاحقًا» لا يظهر تحت التحويل البنكي: الحسابات تُصفّى بالنوع في السكربت
         $this->assertTrue(str_contains($html, '"type":"bnpl"') || str_contains($html, '\\u0022type\\u0022:\\u0022bnpl\\u0022'));

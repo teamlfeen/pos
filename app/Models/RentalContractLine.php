@@ -17,7 +17,7 @@ class RentalContractLine extends Model
 
     protected function casts(): array
     {
-        return ['unit_rent' => 'decimal:2', 'amount' => 'decimal:2', 'deposit' => 'decimal:2', 'damage_fee' => 'decimal:2', 'late_fee' => 'decimal:2', 'invoiced' => 'decimal:2', 'handed_at' => 'datetime'];
+        return ['unit_rent' => 'decimal:2', 'amount' => 'decimal:2', 'deposit' => 'decimal:2', 'damage_fee' => 'decimal:2', 'late_fee' => 'decimal:2', 'invoiced' => 'decimal:2', 'discount' => 'decimal:2', 'handed_at' => 'datetime', 'returned_at' => 'datetime'];
     }
 
     public function contract(): BelongsTo

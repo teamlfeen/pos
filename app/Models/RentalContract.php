@@ -103,6 +103,30 @@ class RentalContract extends Model
         return round((float) $this->security_paid - (float) $this->security_applied - (float) $this->security_refunded, 2);
     }
 
+    /** سطور لم تُرجَع بعد (TAS-3029: الإرجاع الجزئي يُبقي العقد مؤجَّرًا على الباقي) */
+    public function openLines()
+    {
+        return $this->lines->whereNull('returned_at');
+    }
+
+    /** فواتير العقد كلها: الإيجار، وكل إرجاع (جزئي أو نهائي) */
+    public function invoiceIds(): array
+    {
+        return collect([$this->rent_invoice_id, $this->invoice_id])->merge($this->lines->pluck('return_invoice_id'))->filter()->unique()->values()->all();
+    }
+
+    /**
+     * المبلغ المدفوع فعلًا على العقد (طلب حسن #117): العربون والتأمين، وما دُفع من الفواتير بالطرق الفعلية.
+     * لا يدخله الخصم من العربون أو التأمين (دُفعا من قبل) ولا الآجل (لم يُدفع).
+     */
+    public function paidTotal(): float
+    {
+        $ids = $this->invoiceIds();
+        $paid = $ids ? (float) InvoicePayment::whereIn('invoice_id', $ids)->whereNotIn('method', ['deposit', 'rental_security', 'credit'])->sum('amount') : 0.0;
+
+        return round((float) $this->down_payment + (float) $this->security_paid + $paid, 2);
+    }
+
     public function badgeClass(): string
     {
         return match ($this->state()) { 'reserved' => 'badge-warn', 'active' => 'badge-good', 'overdue' => 'badge-bad', default => '' };

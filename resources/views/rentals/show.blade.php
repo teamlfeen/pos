@@ -59,10 +59,10 @@
                         @foreach ($c->lines as $l)
                             <tr>
                                 <td>{{ $l->item->displayName() }}@if ($l->unit)<div class="text-xs text-slate-500" dir="ltr">{{ $l->unit->serial }}</div>@endif
-                                    @if ($c->status !== 'returned' && $c->status !== 'cancelled')<div class="mt-0.5 text-xs text-slate-500">{{ $l->fulfilmentText() }} · @if ($l->handed_at)<span class="text-emerald-700 dark:text-emerald-400">{{ __('سُلّمت :time', ['time' => $dt($l->handed_at)]) }}</span>@else<span class="font-semibold">{{ __('بانتظار التسليم') }}</span>@endif</div>@endif</td>
+                                    @if ($c->status !== 'returned' && $c->status !== 'cancelled')<div class="mt-0.5 text-xs text-slate-500">{{ $l->fulfilmentText() }} · @if ($l->returned_at)<span class="font-semibold">{{ __('أُرجعت :time', ['time' => $dt($l->returned_at)]) }}</span>@elseif ($l->handed_at)<span class="text-emerald-700 dark:text-emerald-400">{{ __('سُلّمت :time', ['time' => $dt($l->handed_at)]) }}</span>@else<span class="font-semibold">{{ __('بانتظار التسليم') }}</span>@endif</div>@endif</td>
                                 <td class="tabular-nums">{{ $l->quantity }}</td>
                                 <td class="text-sm">{{ $l->periodText() }}<div class="text-xs text-slate-500">{{ $l->period === 'auto' ? __('أوفر سعر') : __('بسعر :period', ['period' => $l->item->pricing()[$l->period]['label'] ?? __(\App\Models\RentalItem::PERIODS[$l->period] ?? $l->period)]) }} · {{ number_format((float) $l->unit_rent, 2) }} / {{ __('قطعة') }}</div></td>
-                                <td class="text-end tabular-nums">{{ number_format((float) $l->amount, 2) }}</td>
+                                <td class="text-end tabular-nums">{{ number_format((float) $l->amount, 2) }}@if ((float) $l->discount > 0)<div class="text-xs text-emerald-700 dark:text-emerald-400">{{ __('خصم') }} −{{ number_format((float) $l->discount, 2) }}</div>@endif</td>
                                 <td class="text-end tabular-nums">{{ number_format((float) $l->deposit, 2) }}</td>
                                 @if ($c->status === 'returned')
                                     <td class="text-sm"><span @class(['badge', 'badge-good' => $l->condition === 'ok', 'badge-bad' => $l->condition !== 'ok'])>{{ __(\App\Models\RentalContractLine::CONDITIONS[$l->condition] ?? '—') }}@if ($l->missing_qty) ({{ $l->missing_qty }})@endif</span>
@@ -115,14 +115,17 @@
                     @if ((float) $c->discount > 0)<dt>{{ __('الخصم') }}</dt><dd>−{{ number_format((float) $c->discount, 2) }}</dd>@endif
                     @if ((float) $c->delivery_fee > 0)<dt>{{ __('التوصيل') }}</dt><dd>{{ number_format((float) $c->delivery_fee, 2) }}</dd>@endif
                     @if ((float) $c->setup_fee > 0)<dt title="{{ collect($c->services)->map(fn ($x) => \App\Services\Rentals::serviceName($x))->join('، ') }}">{{ __('خدمات التجهيز') }}</dt><dd>{{ number_format((float) $c->setup_fee, 2) }}</dd>@endif
-                    @if ($c->status === 'returned')
+                    @if ($c->status === 'returned' || (float) $c->late_fee > 0 || (float) $c->damage_fee > 0)
                         @if ((float) $c->late_fee > 0)<dt>{{ __('رسوم التأخير') }}</dt><dd>{{ number_format((float) $c->late_fee, 2) }}</dd>@endif
                         @if ((float) $c->damage_fee > 0)<dt>{{ __('رسوم التلف والنقص') }}</dt><dd>{{ number_format((float) $c->damage_fee, 2) }}</dd>@endif
-                    @elseif ($lateNow > 0)
+                    @endif
+                    @if ($c->status !== 'returned' && $lateNow > 0)
                         <dt class="text-rose-600">{{ __('تأخير حتى الآن') }}</dt><dd class="text-rose-600">{{ number_format($lateNow, 2) }}</dd>
                     @endif
                     <dt class="col-span-2 my-1 border-t border-slate-200 dark:border-slate-800"></dt>
-                    <dt>{{ __('العربون المدفوع') }}</dt><dd>{{ number_format((float) $c->down_payment, 2) }}</dd>
+                    {{-- طلب حسن #117: المدفوع فعلًا على العقد (العربون والتأمين وما دُفع من الفواتير) --}}
+                    <dt class="font-semibold">{{ __('المبلغ المدفوع') }}</dt><dd class="font-semibold">{{ number_format($c->paidTotal(), 2) }}</dd>
+                    @if ((float) $c->down_payment > 0)<dt class="text-slate-500">{{ __('منه عربون يُخصم من الفاتورة') }}</dt><dd class="text-slate-500">{{ number_format((float) $c->down_payment, 2) }}</dd>@endif
                     <dt>{{ __('التأمين المطلوب') }}</dt><dd>{{ number_format((float) $c->security_amount, 2) }}</dd>
                     <dt>{{ __('التأمين المحصّل') }}</dt><dd>{{ number_format((float) $c->security_paid, 2) }}</dd>
                     @if ((float) $c->security_applied > 0)<dt>{{ __('خُصم من التأمين') }}</dt><dd>{{ number_format((float) $c->security_applied, 2) }}</dd>@endif

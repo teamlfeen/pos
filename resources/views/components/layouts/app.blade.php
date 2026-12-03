@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}"{!! ($htmlClass = \App\Support\UserPrefs::htmlClasses(auth()->user(), request()->routeIs('pos'))) ? ' class="'.e($htmlClass).'"' : '' !!}>
+<html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}"{!! ($htmlClass = \App\Support\UserPrefs::htmlClasses(auth()->user(), request()->routeIs('pos', 'rentals.pos'))) ? ' class="'.e($htmlClass).'"' : '' !!}>
 <head>
     {{-- أيقونة التبويب وشعار القائمة: شعار المنشأة إن رُفع، وإلا الحرف الأول من اسمها (لا شعار المنصة) --}}
     @php

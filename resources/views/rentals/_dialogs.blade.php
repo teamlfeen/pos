@@ -44,17 +44,29 @@
     </x-form-dialog>
 @endif
 @if ($c->status === 'active')
-    <x-form-dialog id="dlg-return" :label="__('إرجاع المعدات')" :action="route('rentals.return', $c)" :hint="__('افحص كل قطعة. التأخير يُحسب تلقائيًا، وتصدر الفاتورة ويُخصم منها العربون والتأمين، ويُرد الباقي.')" wide>
+    @php $openL = $c->openLines(); $backL = $c->lines->whereNotNull('returned_at'); @endphp
+    {{-- الإرجاع كله أو بعضه (TAS-3029): المختار يُرجَع الآن (وبعض كمية السطر)، والباقي يبقى مؤجَّرًا ويُحسب تأخيره حتى إرجاعه --}}
+    <x-form-dialog id="dlg-return" :label="__('إرجاع المعدات')" :action="route('rentals.return', $c)" :hint="__('اختر ما يُرجَع الآن وافحص حالته. التأخير يُحسب لكل سطر حتى تاريخ إرجاعه، ويبقى العقد على الباقي، ويُرد التأمين مع آخر إرجاع.')" wide>
         {!! $posField !!}
-        <div class="fd-sec">{{ __('فحص الحالة') }}</div>
-        @foreach ($c->lines as $l)
-            <div class="sm:col-span-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-ret-line data-replace="{{ (float) $l->item->replacement_value }}" data-qty="{{ $l->quantity }}">
-                <div class="mb-2 flex flex-wrap justify-between gap-2 text-sm"><b>{{ $l->label() }} × {{ $l->quantity }}</b>@if ($late[$l->id] ?? 0)<span class="text-rose-600">{{ __('تأخير') }} <span class="tabular-nums">{{ number_format($late[$l->id], 2) }}</span></span>@endif</div>
-                <div class="grid gap-2 sm:grid-cols-[auto_6rem_8rem_minmax(0,1fr)]">
+        <div class="fd-sec">{{ __('المعدات المُرجَعة الآن') }}</div>
+        @if ($backL->isNotEmpty())
+            <p class="text-xs text-slate-500 sm:col-span-2">{{ __('أُرجع من قبل: :list', ['list' => $backL->map(fn ($l) => $l->label().' × '.$l->quantity)->join('، ')]) }}</p>
+        @endif
+        @foreach ($openL as $l)
+            <div class="sm:col-span-2 rounded-xl border border-slate-200 p-3 has-[[data-ret]:not(:checked)]:opacity-60 dark:border-slate-800" data-ret-line data-replace="{{ (float) $l->item->replacement_value }}" data-qty="{{ $l->quantity }}" data-late="{{ (float) ($late[$l->id] ?? 0) }}">
+                <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <label class="flex min-w-0 items-center gap-2"><input type="hidden" name="lines[{{ $l->id }}][return]" value="0"><input type="checkbox" name="lines[{{ $l->id }}][return]" value="1" checked data-ret>
+                        <b class="min-w-0">{{ $l->label() }} × {{ $l->quantity }}</b>@if (! $l->handed_at)<span class="badge">{{ __('بانتظار التسليم') }}</span>@endif</label>
+                    <span class="flex items-center gap-3">
+                        @if (! $l->unit && $l->quantity > 1)<label class="flex items-center gap-1.5 text-xs">{{ __('العدد المُرجَع') }}<input name="lines[{{ $l->id }}][quantity]" type="number" min="1" max="{{ $l->quantity }}" value="{{ $l->quantity }}" class="input !h-8 w-20 !py-0 tabular-nums" dir="ltr" data-retq></label>@endif
+                        @if ($late[$l->id] ?? 0)<span class="text-rose-600">{{ __('تأخير') }} <span class="tabular-nums">{{ number_format($late[$l->id], 2) }}</span></span>@endif
+                    </span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
                     <div class="flex flex-wrap gap-1.5">@foreach (\App\Models\RentalContractLine::CONDITIONS as $k => $lab)<label class="chip cursor-pointer"><input type="radio" name="lines[{{ $l->id }}][condition]" value="{{ $k }}" class="sr-only" @checked($k === 'ok') data-cond>{{ __($lab) }}</label>@endforeach</div>
-                    <input name="lines[{{ $l->id }}][missing_qty]" type="number" min="1" max="{{ $l->quantity }}" value="{{ $l->quantity }}" class="input tabular-nums" dir="ltr" aria-label="{{ __('العدد الناقص') }}" title="{{ __('العدد الناقص') }}" data-missing hidden disabled>
-                    <input name="lines[{{ $l->id }}][damage_fee]" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr" aria-label="{{ __('رسوم التلف أو النقص') }}" placeholder="{{ __('الرسوم') }}" data-fee hidden disabled>
-                    <input name="lines[{{ $l->id }}][note]" maxlength="255" class="input" aria-label="{{ __('ملاحظة') }}" placeholder="{{ __('ملاحظة عن الحالة') }}">
+                    <input name="lines[{{ $l->id }}][missing_qty]" type="number" min="1" max="{{ $l->quantity }}" value="{{ $l->quantity }}" class="input w-24 tabular-nums" dir="ltr" aria-label="{{ __('العدد الناقص') }}" title="{{ __('العدد الناقص') }}" data-missing hidden disabled>
+                    <input name="lines[{{ $l->id }}][damage_fee]" type="number" min="0" step="0.01" class="input w-32 tabular-nums" dir="ltr" aria-label="{{ __('رسوم التلف أو النقص') }}" placeholder="{{ __('الرسوم') }}" data-fee hidden disabled>
+                    <input name="lines[{{ $l->id }}][note]" maxlength="255" class="input min-w-40 flex-1" aria-label="{{ __('ملاحظة') }}" placeholder="{{ __('ملاحظة عن الحالة') }}">
                 </div>
             </div>
         @endforeach
@@ -69,14 +81,14 @@
                 @else
                     <dt>{{ __('الإيجار بعد الخصم + التوصيل') }}</dt><dd>{{ number_format($rentNet + (float) $c->delivery_fee, 2) }}</dd>
                 @endif
-                <dt>{{ __('رسوم التأخير') }}</dt><dd>{{ number_format($lateNow, 2) }}</dd>
+                <dt>{{ __('رسوم التأخير') }}</dt><dd id="ret-late">{{ number_format($lateNow, 2) }}</dd>
                 <dt>{{ __('رسوم التلف والنقص') }}</dt><dd id="ret-fees">0.00</dd>
-                <dt>{{ __('العربون المدفوع') }}</dt><dd>−{{ number_format((float) $c->down_payment, 2) }}</dd>
+                @if (! $c->rent_invoice_id && (float) $c->down_payment > 0)<dt>{{ __('المدفوع عند العقد') }}</dt><dd>−{{ number_format((float) $c->down_payment, 2) }}</dd>@endif
                 <dt>{{ __('التأمين لدينا') }}</dt><dd>{{ number_format($c->securityHeld(), 2) }}</dd>
             </dl>
             <p class="mt-2 text-xs text-slate-500">{{ __('المبالغ قبل الضريبة إن كانت الأسعار بلا ضريبة؛ الفاتورة تحسبها.') }}</p>
         </div>
-        <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="use_security" value="1" checked> {{ __('اخصم المستحق من التأمين أولًا ورُد الباقي') }}</label>
+        <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="use_security" value="1" checked> {{ __('اخصم المستحق من التأمين أولًا، ويُرد الباقي مع آخر إرجاع') }}</label>
         <div><label class="label" for="ret-amount">{{ __('يدفع العميل الآن (إن زاد المستحق)') }}</label><input id="ret-amount" name="amount" type="number" step="0.01" min="0" value="0" class="input tabular-nums" dir="ltr"></div>
         <div><label class="label" for="ret-refund">{{ __('رد التأمين المتبقي') }}</label><select id="ret-refund" name="refund_method" class="input"><option value="cash">{{ __('نقد') }}</option><option value="transfer">{{ __('تحويل') }}</option></select></div>
         @include('partials.pay-fields', ['prefix' => 'ret'])
@@ -87,7 +99,12 @@
             const dlg = document.getElementById('dlg-return'), money = (n) => (Math.round(n * 100) / 100).toLocaleString('en-US', {minimumFractionDigits: 2});
             const sync = () => {
                 let fees = 0;
+                let late = 0;
                 dlg.querySelectorAll('[data-ret-line]').forEach((row) => {
+                    const on = row.querySelector('[data-ret]').checked, q = row.querySelector('[data-retq]');
+                    row.querySelectorAll('[data-cond], [data-retq], [data-missing], [data-fee], input[name$="[note]"]').forEach((x) => x.disabled = !on);
+                    if (!on) return;
+                    late += +row.dataset.late * (q ? (+q.value || 0) / +row.dataset.qty : 1);
                     const cond = row.querySelector('[data-cond]:checked')?.value || 'ok', miss = row.querySelector('[data-missing]'), fee = row.querySelector('[data-fee]');
                     miss.hidden = miss.disabled = cond !== 'missing'; fee.hidden = fee.disabled = cond === 'ok';
                     if (cond === 'missing' && !fee.dataset.touched) fee.value = (+row.dataset.replace * (+miss.value || 1)).toFixed(2);
@@ -95,6 +112,7 @@
                     fees += cond === 'ok' ? 0 : +fee.value || 0;
                 });
                 document.getElementById('ret-fees').textContent = money(fees);
+                document.getElementById('ret-late').textContent = money(late);
             };
             dlg.addEventListener('input', (e) => { if (e.target.matches('[data-fee]')) e.target.dataset.touched = 1; sync(); });
             dlg.addEventListener('change', sync);

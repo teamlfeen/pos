@@ -3,6 +3,11 @@
     $tz = config('app.display_timezone');
     $dt = fn ($d) => $d?->timezone($tz)->format('Y-m-d H:i');
     $per = \App\Models\RentalItem::PERIODS;
+    // طلب حسن #117: المدفوع فعلًا بدل «العربون المدفوع»، والتأمين المسترد هو المحتجز لدينا (أو المردود بعد الإرجاع)، ولا يظهر تأمين لم يُدفع
+    $paid = $c->paidTotal();
+    $security = $c->status === 'returned' ? (float) $c->security_refunded : $c->securityHeld();
+    $net = round((float) $c->rent_total - (float) $c->discount + (float) $c->delivery_fee + (float) $c->setup_fee + (float) $c->late_fee + (float) $c->damage_fee, 2);
+    $retCol = $c->status === 'returned' || $c->lines->contains(fn ($l) => $l->returned_at);
 @endphp
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -44,12 +49,12 @@
     </table>
 
     <table class="grid-t mt-4 w-full border-collapse text-center">
-        <thead class="bg-slate-100"><tr><th>#</th><th class="text-start">المعدة</th><th>الرقم التسلسلي</th><th>الكمية</th><th>المدة</th><th>الإيجار</th><th>التأمين</th>@if ($c->status === 'returned')<th>الحالة عند الإرجاع</th>@endif</tr></thead>
+        <thead class="bg-slate-100"><tr><th>#</th><th class="text-start">المعدة</th><th>الرقم التسلسلي</th><th>الكمية</th><th>المدة</th><th>الإيجار</th><th>التأمين</th>@if ($retCol)<th>الإرجاع</th>@endif</tr></thead>
         <tbody>
         @foreach ($c->lines as $i => $l)
             <tr><td>{{ $i + 1 }}</td><td class="text-start">{{ $l->item->name }}</td><td dir="ltr">{{ $l->unit?->serial ?? '—' }}</td><td>{{ $l->quantity }}</td><td>{{ $l->periodText() }}</td>
                 <td class="tabular-nums">{{ number_format((float) $l->amount, 2) }}</td><td class="tabular-nums">{{ number_format((float) $l->deposit, 2) }}</td>
-                @if ($c->status === 'returned')<td>{{ \App\Models\RentalContractLine::CONDITIONS[$l->condition] ?? '—' }}@if ($l->missing_qty) ({{ $l->missing_qty }})@endif</td>@endif</tr>
+                @if ($retCol)<td>@if ($l->returned_at || $c->status === 'returned'){{ \App\Models\RentalContractLine::CONDITIONS[$l->condition] ?? '—' }}@if ($l->missing_qty) ({{ $l->missing_qty }})@endif @if ($l->returned_at)<span class="block text-[11px]" dir="ltr">{{ $dt($l->returned_at) }}</span>@endif @else لم تُرجَع بعد @endif</td>@endif</tr>
         @endforeach
         </tbody>
     </table>
@@ -62,9 +67,11 @@
             @if ((float) $c->setup_fee > 0)<tr><td>خدمات التجهيز</td><td>{{ number_format((float) $c->setup_fee, 2) }}</td></tr>@endif
             @if ((float) $c->late_fee > 0)<tr><td>رسوم التأخير</td><td>{{ number_format((float) $c->late_fee, 2) }}</td></tr>@endif
             @if ((float) $c->damage_fee > 0)<tr><td>رسوم التلف والنقص</td><td>{{ number_format((float) $c->damage_fee, 2) }}</td></tr>@endif
-            <tr><td>العربون المدفوع</td><td>{{ number_format((float) $c->down_payment, 2) }}</td></tr>
-            <tr><td class="font-bold">التأمين المسترد</td><td class="font-bold">{{ number_format((float) $c->security_amount, 2) }}</td></tr>
-            @if ($c->invoice)<tr><td>الفاتورة</td><td dir="ltr">{{ $c->invoice->number }}</td></tr>@endif
+            <tr><td class="font-bold">الإجمالي</td><td class="font-bold">{{ number_format($net, 2) }}</td></tr>
+            <tr><td>المبلغ المدفوع</td><td>{{ number_format($paid, 2) }}</td></tr>
+            @if ($security > 0.004)<tr><td class="font-bold">{{ $c->status === 'returned' ? 'التأمين المردود' : 'التأمين المسترد' }}</td><td class="font-bold">{{ number_format($security, 2) }}</td></tr>@endif
+            @if ($c->rentInvoice)<tr><td>فاتورة الإيجار</td><td dir="ltr">{{ $c->rentInvoice->number }}</td></tr>@endif
+            @if ($c->invoice && $c->invoice_id !== $c->rent_invoice_id)<tr><td>فاتورة الإرجاع</td><td dir="ltr">{{ $c->invoice->number }}</td></tr>@endif
         </table>
     </div>
     <p class="mt-1 text-end text-[11px]">المبالغ بالريال السعودي، وضريبة القيمة المضافة تُحسب في الفاتورة.</p>

@@ -153,6 +153,9 @@ class RentalController extends Controller
         $rentLeft = ! $contract->rent_invoice_id && ! $contract->invoice_id ? $this->rentals->rentDue($contract)['left'] : 0.0;
         $data = $request->validate(['amount' => [$due > 0.004 ? 'required' : 'nullable', 'numeric', 'min:0'], 'lines' => ['nullable', 'array'], 'lines.*' => ['integer']]
             + ($due > 0.004 || $rentLeft > 0.004 ? $this->payRules() : []));
+        // فاتورة التسليم بلا مبلغ يُحصَّل (المدفوع عند العقد يغطيها): صندوق نقطة التأجير، أو المرسَل، أو أول صندوق مفتوح للمستخدم في فرع العقد
+        $data['cash_register_id'] ??= $request->input('cash_register_id') ?: ($request->input('pos') ?: CashRegister::forUser($u)->where('branch_id', $contract->branch_id)
+            ->where('is_active', true)->whereHas('openSession')->value('id'));
         $contract = $this->rentals->pickup($contract, $data, $u);
         $left = $contract->lines->whereNull('handed_at')->count();
 
@@ -173,6 +176,8 @@ class RentalController extends Controller
         $u = $this->own($request, $contract);
         $data = $request->validate([
             'lines' => ['nullable', 'array'],
+            'lines.*.return' => ['nullable', 'boolean'],
+            'lines.*.quantity' => ['nullable', 'integer', 'min:1'],
             'lines.*.condition' => ['nullable', Rule::in(array_keys(RentalContractLine::CONDITIONS))],
             'lines.*.missing_qty' => ['nullable', 'integer', 'min:0'],
             'lines.*.damage_fee' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
@@ -187,9 +192,16 @@ class RentalController extends Controller
         $data['refund'] = ['method' => $data['refund_method'] ?? 'cash'] + (($data['refund_method'] ?? '') === 'transfer' ? collect($data)->only(['financial_account_id', 'reference'])->all() : []);
         $data['use_security'] = $request->boolean('use_security');
         $invoice = $this->rentals->return($contract, $data, $u);
+        $contract->refresh();
 
-        // الإيجار المفوتر مع العقد (TAS-3004) بلا رسوم ولا تمديد: لا فاتورة، ويُرد التأمين فقط
-        $msg = $invoice ? __('أُرجعت المعدات وصدرت الفاتورة :number.', ['number' => $invoice->number]) : __('أُرجعت المعدات ورُدّ التأمين، ولا رسوم إضافية.');
+        // الإيجار المفوتر مع العقد (TAS-3004) بلا رسوم ولا تمديد: لا فاتورة، ويُرد التأمين فقط. والإرجاع الجزئي يُبقي العقد على الباقي (TAS-3029)
+        $left = $contract->status === 'active' ? (int) $contract->lines()->whereNull('returned_at')->sum('quantity') : 0;
+        $msg = match (true) {
+            $left > 0 && (bool) $invoice => __('أُرجع جزء من المعدات وصدرت الفاتورة :number، ويبقى العقد على :n قطعة.', ['number' => $invoice->number, 'n' => $left]),
+            $left > 0 => __('أُرجع جزء من المعدات، ويبقى العقد على :n قطعة.', ['n' => $left]),
+            (bool) $invoice => __('أُرجعت المعدات وصدرت الفاتورة :number.', ['number' => $invoice->number]),
+            default => __('أُرجعت المعدات ورُدّ التأمين، ولا رسوم إضافية.'),
+        };
         if (! $request->filled('pos')) {
             return redirect()->route('rentals.show', $contract)->with('status', $msg);
         }
@@ -210,7 +222,7 @@ class RentalController extends Controller
     public function print(Request $request, RentalContract $contract): View
     {
         $this->own($request, $contract);
-        $contract->load('party', 'branch', 'lines.item', 'lines.unit', 'invoice:id,number', 'establishment');
+        $contract->load('party', 'branch', 'lines.item', 'lines.unit', 'invoice:id,number', 'rentInvoice:id,number', 'establishment');
 
         return view('rentals.print', ['c' => $contract, 'est' => $contract->establishment, 'terms' => Rentals::settings($contract->establishment)['terms']]);
     }
@@ -311,8 +323,9 @@ class RentalController extends Controller
     }
 
     /**
-     * «الدفع» في نقطة التأجير. mode=invoice (الواجهة، TAS-3004): يصدر العقد وفاتورة الإيجار معًا بطرق دفع نقطة البيع، ويُسلَّم ما يستلمه
-     * العميل الآن مع تحصيل التأمين. وبلا mode (أو reserve): حجز بعربون يُخصم من فاتورة الإرجاع كما في TAS-2881.
+     * «الدفع» في نقطة التأجير (طلب حسن #116): mode=contract (الافتراضي، «إصدار عقد») يصدر العقد وحده، والمدفوع بطريقة أو أكثر عربون
+     * يُخصم من فاتورة الإيجار عند التسليم، وما زاد على الإيجار تأمين محتجز. mode=invoice («فاتورة وعقد») يصدر العقد وفاتورة الإيجار
+     * معًا بطرق دفع نقطة البيع (والآجل)، وما زاد على الفاتورة تأمين، ويُسلَّم ما يستلمه العميل الآن. reserve وبلا mode كما كانا (TAS-2881).
      */
     public function posCheckout(Request $request, CashRegister $register): RedirectResponse|JsonResponse
     {
@@ -324,42 +337,57 @@ class RentalController extends Controller
             'financial_account_id' => ['nullable', 'required_if:method,transfer', 'integer'],
             'reference' => ['nullable', 'string', 'max:100', 'required_if:method,transfer']];
         $data = $request->validate($this->cartRules() + [
-            'mode' => ['nullable', Rule::in(['invoice', 'reserve'])],
+            'mode' => ['nullable', Rule::in(['invoice', 'contract', 'reserve'])],
             'down_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'pickup_now' => ['nullable', 'boolean'],
+            'with_security' => ['nullable', 'boolean'], // الواجهة: الدفعات تشمل التأمين، فلا يُحصَّل الناقص منه بطريقة افتراضية
             'payments' => [$invoiceMode ? 'present' : 'nullable', 'array', 'max:6'],
-            'payments.*.method' => ['required', 'string', 'max:30'],
+            'payments.*.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit'])],
             'payments.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'payments.*.tendered' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
-            'payments.*.payment_terminal_id' => ['nullable', 'integer'],
-            'payments.*.financial_account_id' => ['nullable', 'integer'],
-            'payments.*.reference' => ['nullable', 'string', 'max:100'],
-        ] + (! $invoiceMode && ((float) $request->input('down_amount') > 0 || $request->boolean('pickup_now')) ? $pay : [])
-          + ($invoiceMode && $request->boolean('pickup_now') && $request->filled('method') ? $pay : []));
+            'payments.*.payment_terminal_id' => ['nullable', 'required_if:payments.*.method,card', 'integer'],
+            'payments.*.financial_account_id' => ['nullable', 'required_if:payments.*.method,transfer', 'integer'],
+            'payments.*.reference' => ['nullable', 'string', 'max:100', 'required_if:payments.*.method,transfer'],
+        ] + (! $invoiceMode && ! $request->filled('payments') && ((float) $request->input('down_amount') > 0 || $request->boolean('pickup_now')) ? $pay : [])
+          + ($invoiceMode && $request->boolean('pickup_now') && $request->filled('method') ? $pay : []), [
+            'payments.*.reference.required_if' => __('رقم التحويل مطلوب.'),
+        ]);
         $payment = ['cash_register_id' => $register->id] + collect($data)->only(['method', 'payment_terminal_id', 'financial_account_id', 'reference'])->all();
         $data['branch_id'] = $register->branch_id;
-        // الفاتورة تصدر عند توقيع الاستلام (طلب حسن #68): مع التسليم الآن تصدر هنا، وبدونه يُحفظ المدفوع عربونًا يُخصم من فاتورة التسليم
+        $payments = collect($data['payments'] ?? [])->filter(fn ($p) => (float) $p['amount'] > 0.004)->values();
+        $this->checkPayments($payments, $register, $u);
         $handNow = $request->boolean('pickup_now') && collect($data['lines'])->contains(fn ($l) => in_array($l['fulfilment'] ?? null, [null, 'now'], true) && empty($l['location_id']));
-        if ($invoiceMode && ! $handNow) {
-            $paid = collect($data['payments'] ?? [])->reject(fn ($p) => $p['method'] === 'credit');
-            if ($paid->sum('amount') > 0.004) {
-                $data['down_payment'] = ['amount' => round($paid->sum('amount'), 2), 'cash_register_id' => $register->id] + collect($paid->first())->only(['method', 'payment_terminal_id', 'financial_account_id', 'reference'])->all();
+        if (! $invoiceMode) {
+            // «إصدار عقد»: المدفوع عربون ثم تأمين، ولا آجل (العقد بلا فاتورة)
+            if ($payments->contains('method', 'credit')) {
+                throw ValidationException::withMessages(['payments' => __('الدفع على الحساب مع «فاتورة وعقد» فقط.')]);
             }
-        } elseif (! $invoiceMode && (float) ($data['down_amount'] ?? 0) > 0) {
-            $data['down_payment'] = ['amount' => $data['down_amount']] + $payment;
+            if ($payments->isEmpty() && (float) ($data['down_amount'] ?? 0) > 0) {
+                $payments = collect([['amount' => $data['down_amount']] + collect($payment)->except('cash_register_id')->all()]);
+            }
+            if ($payments->isNotEmpty()) {
+                $data['down_payments'] = $payments->all();
+                $data['down_register'] = $register->id;
+            } elseif (Rentals::settings($u->establishment)['contract_payment'] !== 'optional') {
+                throw ValidationException::withMessages(['down_amount' => __('الدفع مطلوب لإصدار العقد: ادفع الإيجار أو عربونًا.')]);
+            }
         }
-        // إعداد التاجر: «لا يصدر العقد إلا بدفع» يرفض الحجز بلا عربون
-        if (! $invoiceMode && empty($data['down_payment']) && Rentals::settings($u->establishment)['contract_payment'] !== 'optional') {
-            throw ValidationException::withMessages(['down_amount' => __('الدفع مطلوب لإصدار العقد: ادفع الإيجار أو عربونًا.')]);
-        }
-        $billNow = $invoiceMode && $handNow;
-        [$contract, $invoice] = DB::transaction(function () use ($data, $u, $payment, $request, $register, $billNow) {
+        $strict = $request->boolean('with_security');
+        [$contract, $invoice] = DB::transaction(function () use ($data, $u, $payment, $payments, $register, $invoiceMode, $handNow, $strict) {
             $contract = $this->rentals->create($data, $u);
-            $invoice = $billNow ? $this->rentals->invoiceRent($contract, $register, $data['payments'] ?? [], $u, $data['invoice_note'] ?? null) : null;
-            // التسليم الآن: ما يستلمه العميل من فرع الصندوق (والمؤجَّل والتوصيل ومن موقع آخر يُسلَّم من العقد لاحقًا)
+            $invoice = null;
+            if ($invoiceMode) {
+                // الفاتورة أولًا من الدفعات بترتيبها (والآجل للفاتورة وحدها)، وما زاد عليها تأمين محتجز
+                [$rent, $security] = $this->allocate($payments, $this->rentals->rentDue($contract)['total']);
+                $invoice = $this->rentals->invoiceRent($contract, $register, $rent, $u, $data['invoice_note'] ?? null);
+                if ($security) {
+                    $this->rentals->collectSecurity($contract, $register, $security, $u);
+                }
+            }
+            // التسليم الآن: ما يستلمه العميل من فرع الصندوق (والمؤجَّل والتوصيل ومن موقع آخر يُسلَّم من العقد لاحقًا)، مع باقي التأمين
             $now = $contract->lines()->whereNull('fulfilment')->whereNull('location_id')->pluck('id')->all();
-            if ($request->boolean('pickup_now') && $now) {
-                $this->rentals->pickup($contract, $payment + ['lines' => $now, 'method' => $payment['method'] ?? 'cash'], $u); // التأمين كاملًا
+            if ($handNow && $now) {
+                $this->rentals->pickup($contract->fresh(), $payment + ['lines' => $now, 'method' => $payment['method'] ?? 'cash'] + ($strict ? ['amount' => 0] : []), $u);
             }
 
             $contract = $contract->fresh();
@@ -370,17 +398,58 @@ class RentalController extends Controller
             $invoice && $contract->status === 'active' => __('صدرت الفاتورة :invoice والعقد :number، وسُلّمت المعدات.', ['invoice' => $invoice->number, 'number' => $contract->number]),
             (bool) $invoice => __('صدرت الفاتورة :invoice والعقد :number.', ['invoice' => $invoice->number, 'number' => $contract->number]),
             $contract->status === 'active' => __('صدر العقد :number وسُلّمت المعدات.', ['number' => $contract->number]),
-            (float) $contract->down_payment > 0 => __('صدر العقد :number واستُلم :amount، وتصدر الفاتورة عند التسليم.', ['number' => $contract->number, 'amount' => number_format((float) $contract->down_payment, 2)]),
+            $contract->paidTotal() > 0 => __('صدر العقد :number واستُلم :amount، وتصدر الفاتورة عند التسليم.', ['number' => $contract->number, 'amount' => number_format($contract->paidTotal(), 2)]),
             default => __('صدر العقد :number بدون دفع، وتصدر الفاتورة عند التسليم.', ['number' => $contract->number]),
         };
         if ($request->expectsJson()) {
             return response()->json(['message' => $msg, 'contract' => ['number' => $contract->number, 'status' => $contract->status, 'url' => route('rentals.show', $contract), 'print' => route('rentals.print', $contract)],
                 'invoice' => $invoice ? ['number' => $invoice->number, 'total' => (float) $invoice->total, 'url' => route('invoices.show', $invoice), 'print' => route('invoices.print', $invoice)] : null,
-                'change' => round(collect($data['payments'] ?? [])->where('method', 'cash')->sum(fn ($p) => max(0, (float) ($p['tendered'] ?? 0) - (float) $p['amount'])), 2)]);
+                'change' => round($payments->where('method', 'cash')->sum(fn ($p) => max(0, (float) ($p['tendered'] ?? 0) - (float) $p['amount'])), 2)]);
         }
 
         return redirect()->route('rentals.pos', ['register' => $register->id, 'done' => $contract->public_id])->with('status', $msg)
             ->with('rental_print', route('rentals.print', $contract));
+    }
+
+    /** جهاز الشبكة من فرع الصندوق، والحساب من حسابات المنشأة */
+    private function checkPayments($payments, CashRegister $register, User $u): void
+    {
+        foreach ($payments as $i => $p) {
+            if ($p['method'] === 'card' && ! PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->whereKey($p['payment_terminal_id'] ?? 0)->exists()) {
+                throw ValidationException::withMessages(["payments.$i.payment_terminal_id" => __('اختر جهاز الشبكة.')]);
+            }
+            if ($p['method'] === 'transfer' && ! FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereKey($p['financial_account_id'] ?? 0)->exists()) {
+                throw ValidationException::withMessages(["payments.$i.financial_account_id" => __('اختر الحساب.')]);
+            }
+        }
+    }
+
+    /**
+     * توزيع الدفعات على الفاتورة ثم التأمين: كل دفعة تغطي ما بقي من الفاتورة، والزائد منها تأمين (إلا الآجل).
+     *
+     * @return array{0: list<array>, 1: list<array>}
+     */
+    private function allocate($payments, float $total): array
+    {
+        $rent = $security = [];
+        $left = $total;
+        foreach ($payments as $p) {
+            $amount = round((float) $p['amount'], 2);
+            $take = $p['method'] === 'credit' ? $amount : round(min($amount, max(0, $left)), 2);
+            if ($take > 0.004) {
+                $row = ['amount' => $take] + $p;
+                if (isset($p['tendered'])) {
+                    $row['tendered'] = max($take, round((float) $p['tendered'] - ($amount - $take), 2));
+                }
+                $rent[] = $row;
+                $left = round($left - $take, 2);
+            }
+            if ($p['method'] !== 'credit' && $amount - $take > 0.004) {
+                $security[] = ['amount' => round($amount - $take, 2)] + collect($p)->except(['amount', 'tendered'])->all();
+            }
+        }
+
+        return [$rent, $security];
     }
 
     /**
@@ -408,8 +477,10 @@ class RentalController extends Controller
             'ends_at' => ['required', 'date'],
             'fulfilment' => ['nullable', Rule::in(array_keys(RentalContract::FULFILMENT))],
             'delivery_address' => ['nullable', 'string', 'max:500'],
+            'address_id' => ['nullable', 'string', 'max:40'],
             'delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:999999'],
             'discount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'discount_type' => ['nullable', Rule::in(['amount', 'pct'])],
             'security_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'invoice_note' => ['nullable', 'string', 'max:300'],
@@ -420,6 +491,8 @@ class RentalController extends Controller
             'lines.*.period' => ['nullable', 'string', 'max:10', 'regex:/^(auto|hour|day|week|month|x\d{1,3})$/'],
             'lines.*.fulfilment' => ['nullable', Rule::in(array_keys(\App\Models\RentalContractLine::FULFILMENTS))],
             'lines.*.location_id' => ['nullable', 'integer'],
+            'lines.*.discount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'lines.*.discount_type' => ['nullable', Rule::in(['amount', 'pct'])],
             'identity' => ['nullable', 'array', 'max:30'],
             'identity.*' => ['nullable', 'string', 'max:150'],
             'services' => ['nullable', 'array', 'max:20'],
