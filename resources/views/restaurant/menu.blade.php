@@ -64,7 +64,7 @@
         @endif
     </script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
-    @vite(array_merge(['resources/css/app.css'], ! empty($ways['delivery']['zones']) ? ['resources/js/menu-map.js'] : []))
+    @vite(array_merge(['resources/css/app.css'], ! empty($ways['delivery']['zones']) || isset($methods['point']['lat']) ? ['resources/js/menu-map.js'] : []))
     @include('partials.surface-theme', ['surface' => 'menu'])
     @if (! empty($branchCss))<style id="branch-brand">{!! $branchCss !!}</style>@endif
     <style id="menu-design">
@@ -508,14 +508,29 @@
                             <p id="fWhenNote" class="mt-1 hidden text-xs text-slate-500"></p>
                         </div>
                         @if ($point)
-                            {{-- المطعم السحابي: الاستلام من نقطة الاستلام لا من المحل --}}
-                            <div data-for="pickup curbside" class="rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800">
-                                <div class="text-xs text-slate-500">{{ __('نقطة الاستلام') }}</div>
-                                <b class="block">{{ $point['name'] }}</b>
-                                @if ($point['address'])<div>{{ $point['address'] }}</div>@endif
-                                @if ($point['note'])<div class="text-xs text-slate-500">{{ $point['note'] }}</div>@endif
-                                @if ($point['map'])<a href="{{ $point['map'] }}" target="_blank" rel="noopener" class="mt-1 inline-block text-xs font-semibold underline">{{ __('افتح الموقع على الخريطة') }}</a>@endif
-                            </div>
+                            {{-- نقطة الاستلام بموقعها ورابط الاتجاهات (TAS-3047)، وإن كان للفرع محل يختار الزبون بينهما والنقطة هي الافتراضية --}}
+                            @php $shopPick = $methods['store_pickup'] ?? null; @endphp
+                            <fieldset data-for="pickup curbside" class="space-y-2">
+                                <legend class="label">{{ __('مكان الاستلام') }}</legend>
+                                <label class="flex cursor-pointer gap-3 rounded-xl border border-slate-300 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white">
+                                    @if ($shopPick)<input type="radio" name="fPlace" value="point" checked class="mt-1 size-4 shrink-0">@endif
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block text-xs text-slate-500">{{ __('نقطة الاستلام') }}</span>
+                                        <b class="block">{{ $point['name'] }}</b>
+                                        @if ($point['address'])<span class="block">{{ $point['address'] }}</span>@endif
+                                        @if ($point['note'])<span class="block text-xs text-slate-500">{{ $point['note'] }}</span>@endif
+                                        @if ($point['lat'] !== null)<span class="mt-2 block h-32 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" data-point-map='@json([$point['lat'], $point['lng']])'></span>@endif
+                                        @if ($point['map'])<a href="{{ $point['map'] }}" target="_blank" rel="noopener" class="mt-2 inline-flex items-center gap-1 text-xs font-semibold underline"><svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>{{ __('الاتجاهات') }}</a>@endif
+                                    </span>
+                                </label>
+                                @if ($shopPick)
+                                    <label class="flex cursor-pointer gap-3 rounded-xl border border-slate-300 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white">
+                                        <input type="radio" name="fPlace" value="shop" class="mt-1 size-4 shrink-0">
+                                        <span class="min-w-0 flex-1"><span class="block text-xs text-slate-500">{{ __('الاستلام من المحل') }}</span><b class="block">{{ $shopPick['name'] }}</b>
+                                            @if ($shopPick['map'])<a href="{{ $shopPick['map'] }}" target="_blank" rel="noopener" class="mt-1 inline-block text-xs font-semibold underline">{{ __('الاتجاهات') }}</a>@endif</span>
+                                    </label>
+                                @endif
+                            </fieldset>
                         @endif
                         @if ($car)
                             {{-- حقول السيارة التي اختارها التاجر --}}
@@ -840,7 +855,8 @@
                             seating: way === 'dine_in' ? radio('fSeating') : undefined, session: way === 'dine_in' ? radio('fSession') : undefined,
                             car: way === 'curbside' ? {model: carVal('model'), color: carVal('color'), plate: carVal('plate')} : undefined, spot: way === 'curbside' ? carVal('spot') : undefined,
                             address: way === 'delivery' ? v('fAddress') : undefined, lat: way === 'delivery' ? loc?.lat : undefined, lng: way === 'delivery' ? loc?.lng : undefined,
-                            zone_id: way === 'delivery' && v('fStoreZone') ? +v('fStoreZone') : undefined};
+                            zone_id: way === 'delivery' && v('fStoreZone') ? +v('fStoreZone') : undefined,
+                            place: ['pickup', 'curbside'].includes(way) ? radio('fPlace') : undefined};
                         me = {...me, name: v('fName'), phone: v('fPhone') || me.phone, ...(way === 'curbside' ? {car: v('fCar'), color: v('fColor'), plate: v('fPlate')} : {}), ...(way === 'delivery' ? {address: v('fAddress')} : {})};
                         localStorage.setItem(ME, JSON.stringify(me));
                     }

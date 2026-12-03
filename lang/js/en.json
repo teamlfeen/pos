@@ -1529,5 +1529,10 @@
     "والتأمين :amount بطريقة أخرى.": "and the security :amount by another method.",
     "ويُحصَّل التأمين :amount مع الدفع.": "The security :amount is collected with the payment.",
     "يصدر العقد وحده، والمدفوع يُخصم من فاتورة الإيجار عند التسليم، وما زاد على الإيجار تأمين يُرد عند الإرجاع.": "The contract is issued alone; the amount paid is deducted from the rent invoice at handover, and anything above the rent is a security refunded on return.",
-    "يُسجَّل :amount من الفاتورة على حساب العميل.": ":amount of the invoice is charged to the customer's account."
+    "يُسجَّل :amount من الفاتورة على حساب العميل.": ":amount of the invoice is charged to the customer's account.",
+    "لا نتائج. جرّب اسم الحي مع المدينة.": "No results. Try the district with the city.",
+    "تعذر البحث الآن. حرّك الخريطة يدويًا.": "Search is unavailable now. Move the map manually.",
+    "تعذر تحديد موقعك. اسمح للمتصفح بالوصول إلى الموقع، أو ابحث بالعنوان.": "Could not find your location. Allow location access in the browser, or search by address.",
+    "لم يُحدَّد بعد: انقر المكان على الخريطة.": "Not set yet: click the place on the map.",
+    "اسحب الدبوس إلى المكان الدقيق": "Drag the pin to the exact place"
 }

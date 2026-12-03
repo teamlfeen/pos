@@ -4,10 +4,19 @@
     <div><label class="label">{{ __('النشاط') }}</label><select name="activity_id" class="input" data-on-open onchange="const s = (this.selectedOptions[0]?.dataset.sites || '').split(','), t = this.form.elements.site_type; [...t.options].forEach((o) => { o.hidden = o.disabled = !s.includes(o.value) && o.value !== t.value; });">@foreach ($est->activities->where('is_active', true)->groupBy('mode') as $mode => $acts)<optgroup label="{{ __(\App\Models\Activity::MODES[$mode] ?? $mode) }}">@foreach ($acts as $a)<option value="{{ $a->id }}" data-sites="{{ implode(',', array_unique([...\App\Support\ActivityCatalog::siteTypes(\App\Models\Branch::SITE_TYPES, [$a->kind]), ...(\App\Support\Addons::chosen($est, 'workshop') ? ['service_center'] : [])])) }}">{{ $a->name }}</option>@endforeach</optgroup>@endforeach</select></div>
     <div><label class="label">{{ __('رمز الفرع') }}</label><input name="code" class="input" required dir="ltr" placeholder="DMM"></div>
     <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
-    <div class="sm:col-span-2"><label class="label">{{ __('نوع الفرع') }}</label><select name="site_type" class="input" required>@foreach (\App\Models\Branch::SITE_TYPES as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('المحل والمعرض والمستودع ومركز الصيانة والمكتب والمصنع فروع لها موقع فعلي. والسحابي فرع بلا محل لبيع المنتجات الرقمية أو البيع عبر الإنترنت: بلا عنوان ولا موقع، وفواتيره بعنوان المنشأة، ولا يظهر في «مواقع الفروع» ولا «الاستلام من الفرع» في المتجر.') }}</p></div>
+    <div class="sm:col-span-2"><label class="label">{{ __('نوع الفرع') }}</label><select name="site_type" class="input" required>@foreach (\App\Models\Branch::SITE_TYPES as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select><p class="mt-1 text-xs text-slate-500">{{ __('المحل والمعرض والمستودع ومركز الصيانة والمكتب والمصنع فروع يزورها العملاء في موقعها. والسحابي فرع بلا محل يبيع عبر الإنترنت أو يبيع منتجات رقمية، مثل المطعم السحابي: فواتيره بعنوان المنشأة، ولا يظهر في «مواقع الفروع». وإن كان للزبائن مكان يستلمون منه فحدده في تبويب «نقطة الاستلام».') }}</p></div>
     <div><label class="label">{{ __('الهاتف') }}</label><input name="phone" class="input" dir="ltr"></div>
     <div><label class="label">{{ __('واتساب') }}</label><input name="whatsapp" class="input" dir="ltr" inputmode="tel" maxlength="20" placeholder="05XXXXXXXX"><p class="mt-1 text-xs text-slate-500">{{ __('يظهر للعملاء زر «واتساب» برسالة جاهزة في صفحة مواقع الفروع بالمتجر.') }}</p></div>
     <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
+    {{-- نقطة استلام الفرع السحابي (طلب حسن #15، TAS-3047): هي نفسها «مكان الاستلام» في إعدادات المنيو --}}
+    <div class="fd-sec" data-when="site_type=cloud">{{ __('نقطة الاستلام') }}</div>
+    <div class="sm:col-span-2"><label class="label" for="br-pt">{{ __('هل للفرع نقطة استلام يأتي إليها الزبائن؟') }}</label>
+        <select id="br-pt" name="point[on]" class="input"><option value="0">{{ __('لا: البيع بالتوصيل أو الشحن فقط') }}</option><option value="1">{{ __('نعم: يستلم الزبون طلبه من نقطة محددة') }}</option></select></div>
+    <div data-pt><label class="label" for="br-pt-name">{{ __('اسم نقطة الاستلام') }}</label><input id="br-pt-name" name="point[name]" class="input" maxlength="80" placeholder="{{ __('مثل: بوابة 3 — مجمع المطابخ') }}"></div>
+    <div data-pt><label class="label" for="br-pt-addr">{{ __('عنوان النقطة (اختياري)') }}</label><input id="br-pt-addr" name="point[address]" class="input" maxlength="200"></div>
+    <div data-pt class="sm:col-span-2"><label class="label" for="br-pt-note">{{ __('الوصف وإرشادات الوصول') }}</label><input id="br-pt-note" name="point[note]" class="input" maxlength="200" placeholder="{{ __('مثل: المدخل الخلفي، اتصل عند الوصول') }}"></div>
+    <div data-pt class="sm:col-span-2"><p class="label">{{ __('موقع النقطة على الخريطة') }}</p>@include('partials.place-picker', ['name' => 'point'])
+        <p class="mt-1 text-xs text-slate-500">{{ __('يراها الزبون في المنيو والمتجر مع رابط الاتجاهات، وتعدّلها لاحقًا من هنا أو من إعدادات المنيو.') }}</p></div>
     <div class="fd-sec" data-when="site_type!=cloud">{{ __('العنوان الوطني') }}</div>
     <p class="-mt-1 text-xs text-slate-500 sm:col-span-2">{{ __('اختياري: يظهر في فواتير الفرع ويُرسل إلى هيئة الزكاة بدل عنوان المنشأة. اتركه فارغًا ليُستخدم عنوان المنشأة.') }}</p>
     <div><label class="label">{{ __('المدينة') }}</label><input name="address[city]" class="input"></div>
@@ -29,11 +38,15 @@
     <p class="rounded-xl bg-slate-50 p-3 text-sm text-slate-600 sm:col-span-2 dark:bg-slate-800/60 dark:text-slate-300">{{ __('عقد الإيجار ودفعاته وتنبيهات استحقاقه، والخدمات (الكهرباء والماء والاتصالات) وفواتيرها الشهرية، والربح والخسارة: افتح الفرع من القائمة، ثم تبويبات «الملكية والإيجار» و«الخدمات» و«الربح والخسارة».') }}</p>
 </x-form-dialog>
 <script>
-    // بيانات التملك تظهر للمقر المملوك فقط (وتتعطل فلا تُرسل لغيره)
+    // بيانات التملك تظهر للمقر المملوك فقط (وتتعطل فلا تُرسل لغيره)، ونقطة الاستلام بحقولها مع «نعم»
     (() => {
         const dlg = document.getElementById('dlg-branch'), sel = document.getElementById('br-own');
         const sync = () => dlg.querySelectorAll('[data-owned]').forEach((d) => { d.hidden = sel.value !== 'owned'; d.querySelectorAll('input').forEach((i) => { if (!sel.disabled) i.disabled = d.hidden; }); });
+        // حقول نقطة الاستلام تظهر مع «نعم»، وتبقى قيمها لو أُغلقت مؤقتًا
+        const pt = document.getElementById('br-pt');
+        const syncPt = () => dlg.querySelectorAll('[data-pt]').forEach((d) => { d.hidden = pt.value !== '1'; d.querySelector('[name="point[name]"]')?.toggleAttribute('required', !d.hidden && !pt.disabled); });
         sel.addEventListener('change', sync);
-        new MutationObserver(() => dlg.open && setTimeout(sync)).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+        pt.addEventListener('change', syncPt);
+        new MutationObserver(() => dlg.open && setTimeout(() => { sync(); syncPt(); })).observe(dlg, { attributes: true, attributeFilter: ['open'] });
     })();
 </script>

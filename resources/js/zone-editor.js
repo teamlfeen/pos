@@ -1,5 +1,7 @@
 // مناطق التوصيل في صفحة المنيو الإلكتروني (TAS-2965): موقع المحل، ودوائر حوله بنصف قطر، ومضلعات تُرسم بالنقر على الخريطة.
 // لكل منطقة اسم ورسوم وحد أدنى، والنتيجة JSON في الحقل [data-zones]، وموقع المحل في [data-shop-lat|lng]. Leaflet يُحمَّل عند فتح الصفحة فقط.
+import { mapSearch } from './place-picker.js';
+
 const t = (s) => (window.__ ? window.__(s) : s);
 const RIYADH = [24.7136, 46.6753];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,7 +37,10 @@ async function init(box) {
         zones.forEach((z, i) => {
             const style = { color: '#0f172a', weight: 2, fillOpacity: 0.08, dashArray: i % 2 ? '6 4' : null };
             const shape = z.shape === 'circle' ? (shop ? L.circle(shop, { radius: z.radius * 1000, ...style }) : null) : L.polygon(z.points, style);
-            shape?.bindTooltip(z.name, { sticky: true }).addTo(layer);
+            // معاينة واضحة: اسم المنطقة ورسومها ظاهران دائمًا على الخريطة (TAS-3047)
+            const label = `<b>${esc(z.name)}</b> · ${z.fee ? esc(z.fee) + ' ⃁' : t('مجانًا')}`;
+            shape?.bindTooltip(label, { permanent: true, direction: 'center', className: 'zone-label' }).addTo(layer);
+            if (shape) shape._zi = i;
         });
         save();
     }
@@ -59,6 +64,10 @@ async function init(box) {
         zones[i][k] = k === 'name' ? e.target.value : (parseFloat(e.target.value) || 0);
         shapes();
     });
+    const glow = (i) => layer.eachLayer((l) => l.setStyle?.({ fillOpacity: l._zi === i ? 0.25 : 0.08, weight: l._zi === i ? 3 : 2 }));
+    list.addEventListener('mouseover', (e) => { const r = e.target.closest('[data-i]'); r && glow(+r.dataset.i); });
+    list.addEventListener('mouseleave', () => glow(-1));
+    list.addEventListener('focusin', (e) => { const r = e.target.closest('[data-i]'); r && glow(+r.dataset.i); });
     list.addEventListener('click', (e) => {
         if (!e.target.closest('[data-del]')) return;
         zones.splice(+e.target.closest('[data-i]').dataset.i, 1);
@@ -79,6 +88,7 @@ async function init(box) {
         const act = e.target.closest('[data-zone-act]')?.dataset.zoneAct;
         if (!act) return;
         if (act === 'shop') setMode('shop');
+        if (act === 'fit') fit();
         if (act === 'polygon') mode === 'polygon' ? finish() : setMode('polygon');
         if (act === 'circle') {
             if (!shop) { toast(t('حدد موقع المحل أولًا.'), 'warning'); setMode('shop'); return; }
@@ -96,9 +106,15 @@ async function init(box) {
         L.polyline(draft, { color: '#0f172a', weight: 2, dashArray: '4 4' }).addTo(draftLayer);
         draft.forEach((d) => L.circleMarker(d, { radius: 4, color: '#0f172a', fillOpacity: 1 }).addTo(draftLayer));
     });
+    const fit = () => {
+        const all = layer.getLayers().filter((l) => l.getBounds);
+        if (all.length) map.fitBounds(L.featureGroup(all).getBounds().pad(0.1));
+        else if (shop) map.setView(shop, 12);
+    };
+    // البحث يحرك الخريطة، وفي وضع «حدد موقع المحل» يضع المحل في النتيجة
+    mapSearch(box.querySelector('[data-map-search]'), map, (lat, lng) => { if (mode === 'shop') { setShop({ lat, lng }); setMode(null); } });
     draw();
-    const all = layer.getLayers().filter((l) => l.getBounds);
-    if (all.length) map.fitBounds(L.featureGroup(all).getBounds().pad(0.1));
+    fit();
 }
 
 // الخريطة تُنشأ وهي ظاهرة (مخفية داخل شرط مطوي تكون بلا أبعاد)

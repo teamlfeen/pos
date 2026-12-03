@@ -152,9 +152,11 @@ class Branch extends Model
     public function formValues(bool $withSellerAddress = false): array
     {
         $a = $withSellerAddress ? $this->sellerAddress() : (array) ($this->address ?? []);
+        $p = (array) (($this->menu_ordering ?? [])['point'] ?? []);
 
         return $this->only(['activity_id', 'code', 'name', 'phone', 'whatsapp', 'is_active', 'map_url', 'ownership', 'property_value', 'deed_number']) + ['site_type' => $this->site_type ?? 'store', 'owned_since' => $this->owned_since?->toDateString()]
-            + collect(self::ADDRESS_KEYS)->mapWithKeys(fn ($k) => ['address['.$k.']' => $a[$k] ?? ''])->all();
+            + collect(self::ADDRESS_KEYS)->mapWithKeys(fn ($k) => ['address['.$k.']' => $a[$k] ?? ''])->all()
+            + collect(['on', 'name', 'address', 'note', 'lat', 'lng'])->mapWithKeys(fn ($k) => ['point['.$k.']' => $k === 'on' ? (int) (bool) ($p[$k] ?? false) : ($p[$k] ?? '')])->all();
     }
 
     /** رابط الاتجاهات (TAS-2744): الموقع المحفوظ على الخريطة، وإلا بحث في Google Maps باسم المنشأة وعنوان الفرع */

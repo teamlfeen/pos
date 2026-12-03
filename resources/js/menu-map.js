@@ -29,3 +29,16 @@ window.menuMap = (box, { shop, zones, start }, onPick) => {
 const km = (a, b, c, d) => { const r = (x) => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 12742 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h)); };
 const inside = (pts, lat, lng) => { let o = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [yi, xi] = pts[i], [yj, xj] = pts[j]; if ((yi > lat) !== (yj > lat) && lng < (xj - xi) * (lat - yi) / ((yj - yi) || 1e-12) + xi) o = !o; } return o; };
 window.menuZone = (shop, zones, lat, lng) => (zones || []).filter((z) => z.shape === 'circle' ? shop && km(shop.lat, shop.lng, lat, lng) <= z.radius : inside(z.points, lat, lng)).sort((a, b) => a.fee - b.fee)[0] || null;
+
+// خريطة صغيرة لنقطة الاستلام (TAS-3047): [data-point-map]='[lat,lng]'، تُنشأ عند ظهورها (قسم الاستلام مخفي حتى تُختار الطريقة)
+document.querySelectorAll('[data-point-map]').forEach((box) => {
+    let map;
+    new IntersectionObserver((es) => {
+        if (!es.some((e) => e.isIntersecting)) return;
+        if (map) return map.invalidateSize();
+        const p = JSON.parse(box.dataset.pointMap);
+        map = L.map(box, { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, keyboard: false }).setView(p, 16);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+        L.marker(p, { icon: dot('size-5 border-white bg-slate-900 dark:border-slate-900 dark:bg-white'), interactive: false }).addTo(map);
+    }).observe(box);
+});

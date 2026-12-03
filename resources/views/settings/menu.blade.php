@@ -141,20 +141,62 @@
                     </div>
                 </section>
 
+                {{-- نقطة الاستلام بعد طرق الطلب مباشرة (TAS-3047): يحددها التاجر على الخريطة، ويراها الزبون مع رابط الاتجاهات. وهي نفسها في نافذة الفرع --}}
+                @php $pt = (array) (($branch->menu_ordering ?? [])['point'] ?? []); $ptOn = (bool) old('ordering.point.on', $pt['on'] ?? false); @endphp
+                <section class="card" data-for-methods="pickup curbside">
+                    <label class="flex cursor-pointer items-start gap-3">
+                        <svg class="mt-0.5 size-6 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-lg font-bold">{{ __('مكان الاستلام') }}</span>
+                            <span class="block text-sm text-slate-500">{{ $branch->isCloud() ? __('الفرع سحابي بلا محل: حدد نقطة الاستلام التي يأتي إليها الزبون في الاستلام ومن السيارة.') : __('يستلم الزبون من المحل. فعّل نقطة استلام إذا كان التسليم في مكان آخر، مثل بوابة مجمع المطابخ.') }}</span>
+                        </span>
+                        <span class="flex shrink-0 items-center gap-2 text-sm font-semibold">
+                            {{ __('نقطة استلام') }}
+                            <input type="hidden" name="ordering[point][on]" value="0"><input type="checkbox" name="ordering[point][on]" value="1" class="size-5" @checked($ptOn) data-point-toggle>
+                        </span>
+                    </label>
+                    <div class="mt-3 grid gap-3 border-t border-slate-100 pt-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] dark:border-slate-800" data-point-fields>
+                        <div class="space-y-3">
+                            <div>
+                                <label class="label" for="pName">{{ __('اسم نقطة الاستلام') }}</label>
+                                <input id="pName" name="ordering[point][name]" maxlength="80" class="input" value="{{ old('ordering.point.name', $pt['name'] ?? '') }}" placeholder="{{ __('مثل: بوابة 3 — مجمع المطابخ') }}">
+                            </div>
+                            <div>
+                                <label class="label" for="pNote">{{ __('الوصف وإرشادات الوصول') }}</label>
+                                <textarea id="pNote" name="ordering[point][note]" maxlength="200" rows="2" class="input" placeholder="{{ __('مثل: المدخل الخلفي، اتصل عند الوصول') }}">{{ old('ordering.point.note', $pt['note'] ?? '') }}</textarea>
+                            </div>
+                            <div>
+                                <label class="label" for="pAddr">{{ __('عنوان النقطة (اختياري)') }}</label>
+                                <input id="pAddr" name="ordering[point][address]" maxlength="200" class="input" value="{{ old('ordering.point.address', $pt['address'] ?? '') }}" placeholder="{{ __('مثل: حي الملقا، طريق أنس بن مالك') }}">
+                            </div>
+                            <details class="text-sm" @if (old('ordering.point.map', $pt['map'] ?? null)) open @endif>
+                                <summary class="cursor-pointer text-xs text-slate-500">{{ __('أو الصق رابط الموقع من Google Maps') }}</summary>
+                                <input name="ordering[point][map]" maxlength="500" class="input mt-2" dir="ltr" value="{{ old('ordering.point.map', $pt['map'] ?? '') }}" placeholder="https://maps.google.com/…" aria-label="{{ __('رابط الموقع على الخريطة') }}">
+                            </details>
+                        </div>
+                        <div>
+                            <p class="label">{{ __('موقع النقطة على الخريطة') }}</p>
+                            @include('partials.place-picker', ['name' => 'ordering[point]', 'lat' => old('ordering.point.lat', $pt['lat'] ?? ''), 'lng' => old('ordering.point.lng', $pt['lng'] ?? ''), 'center' => $branch->lat !== null ? [(float) $branch->lat, (float) $branch->lng] : null])
+                        </div>
+                    </div>
+                </section>
+
                 {{-- مناطق التوصيل على الخريطة: دائرة حول المحل أو مضلع، ولكل منطقة رسومها وحدها الأدنى --}}
-                <section class="card" data-zone-editor data-shop='@json($branch->lat !== null ? ['lat' => (float) $branch->lat, 'lng' => (float) $branch->lng] : null)'>
+                <section class="card" data-for-methods="delivery" data-zone-editor data-shop='@json($branch->lat !== null ? ['lat' => (float) $branch->lat, 'lng' => (float) $branch->lng] : null)'>
                     <h2 class="text-lg font-bold">{{ __('مناطق التوصيل') }}</h2>
                     <p class="mb-3 text-sm text-slate-500">{{ __('حدد موقع المحل، ثم أضف المناطق التي توصل إليها. الزبون يحدد موقعه على الخريطة، ويُرفض الطلب خارجها، والرسوم من منطقته (الأقل عند التداخل). بلا مناطق تُطبق الرسوم العامة على أي عنوان.') }}</p>
                     <input type="hidden" name="ordering[lat]" value="{{ old('ordering.lat', $branch->lat) }}" data-shop-lat>
                     <input type="hidden" name="ordering[lng]" value="{{ old('ordering.lng', $branch->lng) }}" data-shop-lng>
                     <input type="hidden" name="ordering[delivery][zones]" value="{{ old('ordering.delivery.zones', json_encode($settings['delivery']['zones'], JSON_UNESCAPED_UNICODE)) }}" data-zones>
+                    <div class="mb-2">@include('partials.map-search')</div>
                     <div class="mb-3 flex flex-wrap items-center gap-2">
                         <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" data-zone-act="shop">{{ __('حدد موقع المحل') }}</button>
                         <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" data-zone-act="circle">{{ __('+ دائرة حول المحل') }}</button>
                         <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" data-zone-act="polygon">{{ __('+ رسم منطقة') }}</button>
+                        <button type="button" class="btn btn-ghost text-sm" data-zone-act="fit">{{ __('عرض كل المناطق') }}</button>
                         <span class="text-xs text-slate-500" data-zone-hint></span>
                     </div>
-                    <div class="isolate h-72 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" data-zone-map></div>
+                    <div class="isolate h-80 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" data-zone-map></div>
                     <div class="mt-3 space-y-2" data-zone-list></div>
                     <p class="mt-2 hidden text-sm text-slate-500" data-zone-empty>{{ __('لا مناطق: التوصيل لأي عنوان بالرسوم العامة.') }}</p>
                 </section>
@@ -187,32 +229,6 @@
                     <label class="mt-3 flex items-center gap-2 text-sm"><input type="hidden" name="ordering[schedule][hours]" value="0"><input type="checkbox" name="ordering[schedule][hours]" value="1" @checked(old('ordering.schedule.hours', $sch['hours']))> {{ __('المواعيد داخل ساعات عمل الفرع فقط') }} <a href="{{ route('menu-settings.layout', ['branch' => $branch->id]) }}" class="text-xs underline">{{ __('ساعات الطلب') }}</a></label>
                 </section>
 
-                {{-- المطعم السحابي: نقطة استلام بدل المحل --}}
-                @php $pt = (array) (($branch->menu_ordering ?? [])['point'] ?? []); @endphp
-                <section class="card">
-                    <label class="flex items-start gap-3">
-                        <span class="min-w-0 flex-1"><span class="block text-lg font-bold">{{ __('نقطة الاستلام (مطعم سحابي)') }}</span><span class="block text-sm text-slate-500">{{ __('إذا كان المطبخ بلا واجهة للزبائن، يستلم الزبون من نقطة استلام بدل المحل في الاستلام ومن السيارة.') }}</span></span>
-                        <input type="hidden" name="ordering[point][on]" value="0"><input type="checkbox" name="ordering[point][on]" value="1" class="mt-1 size-5 shrink-0" @checked(old('ordering.point.on', $pt['on'] ?? false)) data-point-toggle>
-                    </label>
-                    <div class="mt-3 grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2 dark:border-slate-800" data-point-fields>
-                        <div>
-                            <label class="label" for="pName">{{ __('اسم نقطة الاستلام') }}</label>
-                            <input id="pName" name="ordering[point][name]" maxlength="80" class="input" value="{{ old('ordering.point.name', $pt['name'] ?? '') }}" placeholder="{{ __('مثل: بوابة 3 — مجمع المطابخ') }}">
-                        </div>
-                        <div>
-                            <label class="label" for="pAddr">{{ __('العنوان') }}</label>
-                            <input id="pAddr" name="ordering[point][address]" maxlength="200" class="input" value="{{ old('ordering.point.address', $pt['address'] ?? '') }}">
-                        </div>
-                        <div>
-                            <label class="label" for="pMap">{{ __('رابط الموقع على الخريطة') }}</label>
-                            <input id="pMap" name="ordering[point][map]" maxlength="500" class="input" dir="ltr" value="{{ old('ordering.point.map', $pt['map'] ?? '') }}" placeholder="https://maps.google.com/…">
-                        </div>
-                        <div>
-                            <label class="label" for="pNote">{{ __('إرشادات للزبون') }}</label>
-                            <input id="pNote" name="ordering[point][note]" maxlength="200" class="input" value="{{ old('ordering.point.note', $pt['note'] ?? '') }}" placeholder="{{ __('مثل: اتصل عند الوصول') }}">
-                        </div>
-                    </div>
-                </section>
                 @if ($errors->any())<p class="text-sm text-red-600">{{ $errors->first() }}</p>@endif
                 <div class="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 bg-slate-50/90 px-1 py-3 backdrop-blur dark:bg-slate-950/90">
                     <button class="btn btn-primary">{{ __('حفظ طرق الطلب') }}</button>
@@ -317,6 +333,13 @@
                 const sync = () => c.classList.toggle('hidden', !t.checked);
                 t.addEventListener('change', sync); sync();
             });
+            // قسم مكان الاستلام يظهر مع الاستلام أو من السيارة، ومناطق التوصيل مع التوصيل
+            (() => {
+                const on = (m) => document.querySelector(`#menuForm [data-method="${m}"] [data-toggle]`)?.checked;
+                const sync = () => document.querySelectorAll('#menuForm [data-for-methods]').forEach(s => { s.hidden = !s.dataset.forMethods.split(' ').some(on); });
+                document.getElementById('menuForm').addEventListener('change', (e) => e.target.matches('[data-toggle]') && sync());
+                sync();
+            })();
         </script>
     @endif
 </x-layouts.app>

@@ -136,6 +136,8 @@ class StoreDashboardTest extends TestCase
 
     public function test_dashboard_shows_store_kpis_compared_to_the_previous_period(): void
     {
+        // منتصف اليوم بتوقيت العرض: الطلبات قبل ساعات تبقى في «اليوم» مهما كان وقت التشغيل
+        $this->travelTo(now(config('app.display_timezone'))->setTime(12, 0));
         $parties = collect(['C-SD1', 'C-SD2'])->map(fn ($code, $i) => Party::create(['establishment_id' => $this->owner->establishment_id, 'kind' => 'individual', 'code' => $code, 'name' => 'عميل '.$i, 'phone' => '055111220'.$i, 'is_customer' => true]));
         $order = function (Party $p, float $total, string $status, $at, string $zone = 'الرياض') {
             $o = OnlineOrder::create(['establishment_id' => $this->store->establishment_id, 'online_store_id' => $this->store->id, 'branch_id' => $this->store->branch_id, 'location_id' => $this->store->location_id,

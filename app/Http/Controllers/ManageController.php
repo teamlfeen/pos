@@ -65,6 +65,7 @@ class ManageController extends Controller
         $team = $this->pullTeam($type, $data);
         $model = new (self::MODELS[$type]);
         $primary = $this->pullPrimary($type, $data);
+        $type === 'branch' && isset($data['point']) && \App\Services\MenuOrdering::savePoint($model, (array) \Illuminate\Support\Arr::pull($data, 'point'));
         $model->fill($data + $this->ownerColumns($request, $type))->save();
         $team && $model->syncTeam(...$team);
         $primary && $model->makePrimary();
@@ -93,6 +94,7 @@ class ManageController extends Controller
         }
         $team = $this->pullTeam($type, $data);
         $primary = $this->pullPrimary($type, $data);
+        $type === 'branch' && isset($data['point']) && \App\Services\MenuOrdering::savePoint($model, (array) \Illuminate\Support\Arr::pull($data, 'point'));
         $model->fill($data)->save();
         $team && $model->syncTeam(...$team);
         $primary && $model->makePrimary();
@@ -464,6 +466,9 @@ class ManageController extends Controller
                 'owned_since' => ['sometimes', 'nullable', 'date'],
                 'property_value' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999'],
                 'deed_number' => ['sometimes', 'nullable', 'string', 'max:60'],
+                // نقطة استلام الفرع السحابي (طلب حسن #15، TAS-3047): تُحفظ في إعدادات طلب المنيو نفسها
+                'point' => ['sometimes', 'array'],
+                ...\App\Services\MenuOrdering::pointRules('point'),
             ],
             'location' => [
                 'branch_id' => ['required', $branch],

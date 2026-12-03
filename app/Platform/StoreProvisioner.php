@@ -96,7 +96,7 @@ class StoreProvisioner
             ActivityAccess::provision($est, $kind); // فئات النشاط المسموحة قبل التوثيق (TAS-2972)
             $branch = Branch::create([
                 'establishment_id' => $est->id, 'activity_id' => $activity->id,
-                'code' => 'MAIN', 'name' => 'الفرع الرئيسي', 'phone' => $data['phone'] ?? null,
+                'code' => 'MAIN', 'name' => 'الفرع الرئيسي', // بلا هاتف: جوال المالك للتواصل معه لا هاتف الفرع (طلب حسن #15)
             ]);
             $branch->users()->attach($owner->id, ['role' => 'owner']);
 
