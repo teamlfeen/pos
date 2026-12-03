@@ -232,6 +232,16 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/stores/{store}/activity-access', [Admin\StoreController::class, 'activityAccess'])->name('stores.activity-access');
         Route::post('/sector-requests/{sectorRequest}', [Admin\StoreController::class, 'sectorRequest'])->name('sector-requests.decide');
         Route::get('/stores/{store}/legal/document', [Admin\StoreController::class, 'legalDocument'])->name('stores.legal.document');
+        Route::controller(Admin\LfeenMerchantController::class)->prefix('/stores/{store}/lfeen')->name('stores.lfeen.')->middleware('throttle:30,1')->group(function () {
+            Route::post('/register', 'register')->name('register');
+            Route::post('/sync', 'sync')->name('sync');
+            Route::post('/documents', 'document')->name('document');
+            Route::post('/domains', 'addDomain')->name('domains.store');
+            Route::delete('/domains/{domain}', 'deleteDomain')->name('domains.destroy');
+            Route::post('/mock-review', 'mockReview')->name('mock-review');
+        });
+        Route::post('/store-payments/lfeen-payments/domains', [Admin\LfeenMerchantController::class, 'addPlatformDomain'])->middleware('throttle:20,1')->name('store-payments.lfeen-payments.domains.store');
+        Route::delete('/store-payments/lfeen-payments/domains/{domain}', [Admin\LfeenMerchantController::class, 'deletePlatformDomain'])->name('store-payments.lfeen-payments.domains.destroy');
         Route::get('/plans', [Admin\PlanController::class, 'index'])->name('plans.index');
         Route::post('/plans', [Admin\PlanController::class, 'store'])->name('plans.store');
         Route::put('/plans/{plan}', [Admin\PlanController::class, 'update'])->name('plans.update');
@@ -1320,6 +1330,7 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:settings')->controller(PayoutAccountController::class)->group(function () {
             Route::put('/payout-account', 'update')->name('payout-account.update');
             Route::get('/payout-account/certificate', 'certificate')->name('payout-account.certificate');
+            Route::post('/payout-account/lfeen-document', 'lfeenDocument')->middleware('throttle:10,1')->name('payout-account.lfeen-document');
         });
         Route::middleware('can:settings')->group(function () {
             Route::get('/branches', [BranchController::class, 'index'])->name('branches.index');

@@ -56,6 +56,18 @@ class Client
         return $this->call('POST', $path, ['json' => $body], $idempotencyKey ?? (string) Str::uuid());
     }
 
+    /** رفع ملف (multipart): fields نصية وملف واحد باسم file */
+    public function upload(string $path, array $fields, string $contents, string $filename, ?string $idempotencyKey = null): array
+    {
+        $parts = [];
+        foreach ($fields as $name => $value) {
+            $parts[] = ['name' => $name, 'contents' => (string) $value];
+        }
+        $parts[] = ['name' => 'file', 'contents' => $contents, 'filename' => $filename];
+
+        return $this->call('POST', $path, ['multipart' => $parts], $idempotencyKey ?? (string) Str::uuid());
+    }
+
     public function patch(string $path, array $body = []): array
     {
         return $this->call('PATCH', $path, ['json' => $body]);
@@ -139,8 +151,11 @@ class Client
         $tokenRetried = $waitRetried = false;
         while (true) {
             $token = $this->token();
-            $res = $this->send($method, $path, $options, fn (PendingRequest $r) => $r->withToken($token)
-                ->withHeaders(array_filter(['Idempotency-Key' => $idempotencyKey])));
+            $res = $this->send($method, $path, $options, function (PendingRequest $r) use ($token, $idempotencyKey, $options) {
+                isset($options['multipart']) && $r->asMultipart();
+
+                return $r->withToken($token)->withHeaders(array_filter(['Idempotency-Key' => $idempotencyKey]));
+            });
             if ($res->status() === 401 && ! $tokenRetried && $this->errorCode($res) === 'invalid_token') {
                 $tokenRetried = true;
                 $this->forgetToken();
@@ -181,7 +196,7 @@ class Client
         if ($res->successful()) {
             return;
         }
-        $e = new LfeenPaymentsException($res->status(), $this->errorCode($res), $this->errorMessage($res), $this->requestId($res), $this->retryAfter($res), $res->json('error.param'));
+        $e = new LfeenPaymentsException($res->status(), $this->errorCode($res), $this->errorMessage($res), $this->requestId($res), $this->retryAfter($res), $res->json('error.param'), $res->json('error.existing_id'));
         Log::warning('lfeen-payments: '.$method.' '.$path.' → '.$res->status().' '.$e->errorCode, ['request_id' => $e->requestId]);
         throw $e;
     }

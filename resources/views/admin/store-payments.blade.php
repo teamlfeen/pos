@@ -398,6 +398,48 @@
                 </ul>
                 <div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ إعداد بوابة لفين') }}</button></div>
             </form>
+            {{-- نطاقات المنصة لدى لفين (TAS-2851): يعود إليها العميل بعد الدفع، وتعمل بعد تفعيل لفين لها --}}
+            <div id="lfeen-domains" class="scroll-mt-20 space-y-2 rounded-xl border border-slate-200 p-4 dark:border-slate-800" data-lp-domains>
+                <h3 class="text-sm font-semibold">{{ __('نطاقات المنصة') }}</h3>
+                <p class="text-xs text-slate-500">{{ __('النطاقات التي يعود إليها العميل بعد الدفع لكل المتاجر، مثل نطاق النظام ونطاقات المتاجر الفرعية. يفعّلها فريق لفين بعد المراجعة.') }}</p>
+                @if ($lp['domains'] === null)
+                    <p class="text-sm text-slate-500">{{ $lp['configured'] ? __('تعذّرت قراءة النطاقات من لفين الآن.') : __('أكمل إعداد العميل أولًا.') }}</p>
+                @else
+                    <ul class="divide-y divide-slate-200 rounded-lg border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
+                        @forelse ($lp['domains'] as $rd)
+                            <li class="flex items-center justify-between gap-2 px-3 py-2">
+                                <bdi dir="ltr" class="min-w-0 truncate font-mono">{{ $rd['domain'] }}</bdi>
+                                <span class="flex items-center gap-2">
+                                    <span class="badge {{ ($rd['status'] ?? '') === 'active' ? 'badge-good' : 'badge-warn' }}">{{ ($rd['status'] ?? '') === 'active' ? __('يعمل') : __('بانتظار لفين') }}</span>
+                                    <form method="POST" action="{{ route('admin.store-payments.lfeen-payments.domains.destroy', $rd['id']) }}" onsubmit="return confirm(@js(__('حذف هذا النطاق من نطاقات الرجوع؟')))">@csrf @method('DELETE')<button class="text-xs text-rose-700 hover:underline dark:text-rose-300">{{ __('حذف') }}</button></form>
+                                </span>
+                            </li>
+                        @empty
+                            <li class="px-3 py-2 text-slate-500">{{ __('لم يُسجَّل نطاق بعد.') }}</li>
+                        @endforelse
+                    </ul>
+                    <form method="POST" action="{{ route('admin.store-payments.lfeen-payments.domains.store') }}" class="flex flex-wrap items-end gap-2">
+                        @csrf
+                        <div class="min-w-0 flex-1"><label class="label" for="lp-pdomain">{{ __('إضافة نطاق') }}</label><input id="lp-pdomain" name="domain" dir="ltr" class="input" value="{{ parse_url(config('app.url'), PHP_URL_HOST) }}" maxlength="253" required></div>
+                        <button class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('إضافة') }}</button>
+                    </form>
+                @endif
+            </div>
+
+            @if ($lp['merchants']->isNotEmpty())
+                <div class="space-y-2" data-lp-merchants>
+                    <h3 class="text-sm font-semibold">{{ __('المنشآت المسجلة في هذه البيئة') }}</h3>
+                    <ul class="divide-y divide-slate-200 rounded-lg border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
+                        @foreach ($lp['merchants'] as $lm)
+                            <li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                                <a href="{{ route('admin.stores.show', $lm->establishment) }}#lfeen-merchant" class="min-w-0 truncate hover:underline">{{ $lm->establishment?->name }}</a>
+                                <span class="flex items-center gap-2"><bdi dir="ltr" class="hidden font-mono text-xs text-slate-500 sm:inline">{{ $lm->merchant_id }}</bdi>@if ($lm->documentsDue())<span class="badge badge-warn">{{ __('مستندات ناقصة: :n', ['n' => count($lm->documentsDue())]) }}</span>@endif<span class="badge {{ $lm->statusBadge() }}">{{ $lm->statusLabel() }}</span></span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
             @if ($lp['calls']->isNotEmpty())
                 <div class="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800" data-lp-calls>
                     <table class="w-full text-xs">

@@ -173,6 +173,8 @@
         </form>
     </section>
 
+    @include('admin.partials.lfeen-merchant')
+
     {{-- فئات النشاط المسموحة (TAS-2972): القفل على فئات حسب السجل التجاري أو الفتح، وطلبات التاجر، والسجل --}}
     @php
         $aaLocked = \App\Platform\ActivityAccess::locked($store);

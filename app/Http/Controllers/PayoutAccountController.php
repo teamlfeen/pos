@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\LfeenPayMerchant;
+use App\Payments\LfeenPayments\LfeenPaymentsException;
+use App\Payments\LfeenPayments\Merchants;
 use App\Services\PayoutAccounts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,6 +31,25 @@ class PayoutAccountController extends Controller
         return back()->with('status', $before === [$account->status, $account->updated_at?->toJSON()]
             ? __('لا تغيير في حساب التسوية.')
             : __('أُرسل حساب التسوية :iban إلى المنصة للمراجعة، ولا تُنفَّذ تسوية حتى يُعتمد.', ['iban' => $account->ibanFormatted()]));
+    }
+
+    /** مستند تطلبه بوابة دفع لفين (TAS-2851): يرفعه المالك بنفسه، ويصل إلى لفين مباشرة */
+    public function lfeenDocument(Request $request, Merchants $merchants): RedirectResponse
+    {
+        abort_unless($request->user()->isOwner(), 403);
+        $est = $request->user()->establishment;
+        $data = $request->validate([
+            'type' => ['required', Rule::in(array_keys(LfeenPayMerchant::DOCUMENTS))],
+            'document' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+        ], ['document.max' => __('حجم الملف حتى 10 ميغابايت.'), 'document.mimes' => __('الملف PDF أو JPG أو PNG.')], ['document' => __('الملف')]);
+        abort_unless($merchants->for($est)?->registered(), 404);
+        try {
+            $merchants->uploadDocument($est, $data['type'], (string) file_get_contents($data['document']->getRealPath()), $data['document']->getClientOriginalName());
+        } catch (LfeenPaymentsException) {
+            return back()->with('error', __('تعذّر إرسال المستند إلى بوابة الدفع الآن. أعد المحاولة بعد قليل.'));
+        }
+
+        return back()->with('status', __('أُرسل المستند إلى بوابة الدفع للمراجعة.'));
     }
 
     public function certificate(Request $request): StreamedResponse

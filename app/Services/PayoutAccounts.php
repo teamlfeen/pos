@@ -114,6 +114,8 @@ class PayoutAccounts
             throw ValidationException::withMessages(['action' => __('الحساب في هذه الحالة من قبل.')]);
         }
         $account->update(['status' => $status, 'reason' => $status === 'rejected' ? Str::limit(trim($reason), 300, '') : null, 'reviewed_by' => $adminId, 'reviewed_at' => now()]);
+        // الآيبان الجديد المعتمد يصل إلى بوابة لفين إن كانت المنشأة مسجلة فيها (TAS-2851)
+        $status === 'approved' && app(\App\Payments\LfeenPayments\Merchants::class)->syncQuietly($account->establishment);
 
         $owners = User::query()->where('establishment_id', $account->establishment_id)->where('role', 'owner')->where('is_active', true)->get();
         $owners->isNotEmpty() && rescue(fn () => Notification::send($owners, new PayoutAccountDecision($account)));

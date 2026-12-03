@@ -248,6 +248,9 @@ class StorePaymentController extends Controller
             'mode' => $lp->mode(), 'base_url' => $lp->baseUrl(), 'configured' => $lp->configured(), 'saved' => LfeenPaymentsSettings::saved(),
             'client_id' => LfeenPaymentsSettings::value('client_id'), 'token_expires_at' => $lp->tokenExpiresAt(),
             'calls' => LfeenPaymentCall::latest('id')->limit(8)->get(),
+            // نطاقات المنصة كما يراها لفين (null = تعذّرت القراءة أو الإعداد ناقص)، والمنشآت المسجلة في البيئة الحالية
+            'domains' => $lp->configured() ? rescue(fn () => app(\App\Payments\LfeenPayments\Merchants::class)->platformDomains(), null, false) : null,
+            'merchants' => \App\Models\LfeenPayMerchant::query()->where('mode', $lp->mode())->whereNotNull('merchant_id')->with('establishment:id,name,public_id')->latest('id')->limit(50)->get(),
         ];
     }
 

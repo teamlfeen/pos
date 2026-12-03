@@ -12,6 +12,8 @@ use Psr\Http\Message\RequestInterface;
 /**
  * محاكي Lfeen Payments API v1 داخل التطبيق (TAS-2851) حتى يُفتح الـ Sandbox: معالج Guzzle يرد بشكل العقد rev 3 بلا اتصال بالشبكة.
  * المرحلة 1: POST oauth/token وGET client، وأخطاء invalid_client وinvalid_token وrate_limited (Retry-After)، وRequest-Id في كل رد.
+ * المرحلة 2: المنشآت والمستندات والنطاقات (MockMerchants)، وIdempotency-Key إجباري على كل POST: المفتاح نفسه بالطلب نفسه
+ * يعيد الرد المحفوظ مع Idempotent-Replayed، وبطلب مختلف = 422 idempotency_key_reused.
  */
 class Mock
 {
@@ -64,8 +66,78 @@ class Mock
                 'scopes' => $client['scopes'],
                 'created_at' => '2026-12-03T00:00:00Z',
             ]),
-            default => $this->error(404, 'resource_missing', 'No such endpoint: '.$method.' /'.$path, 'invalid_request_error'),
+            default => $this->resource($request, $method, $path, $client),
         };
+    }
+
+    private function resource(RequestInterface $request, string $method, string $path, array $client): Response
+    {
+        $scope = str_starts_with($path, 'merchants') || str_starts_with($path, 'return_domains') ? 'merchants:'.($method === 'GET' ? 'read' : 'write') : null;
+        if ($scope && ! in_array($scope, $client['scopes'], true)) {
+            return $this->error(403, 'insufficient_scope', 'The token lacks the '.$scope.' scope.', 'authentication_error');
+        }
+        $body = (string) $request->getBody();
+        $multipart = str_contains($request->getHeaderLine('Content-Type'), 'multipart/form-data') ? $this->parseMultipart($request, $body) : [];
+        $json = $multipart ? [] : (array) (json_decode($body, true) ?: []);
+        $idemKey = null;
+        if ($method === 'POST') {
+            $idemKey = $request->getHeaderLine('Idempotency-Key');
+            if ($idemKey === '') {
+                return $this->error(400, 'idempotency_key_required', 'Send an Idempotency-Key header with every POST.', 'invalid_request_error');
+            }
+            // البصمة من المحتوى لا من حدود multipart
+            $hash = hash('sha256', $method.' '.$path.' '.($multipart ? json_encode(array_map(fn ($p) => [$p['filename'] ?? null, hash('sha256', (string) $p['contents'])], $multipart)) : $body));
+            $saved = Cache::get('lfeenpay:mock:idem:'.config('lfeenpay.mock.client_id').':'.$idemKey);
+            if ($saved) {
+                if ($saved['hash'] !== $hash) {
+                    return $this->error(422, 'idempotency_key_reused', 'This Idempotency-Key was used with a different request.', 'idempotency_error');
+                }
+
+                return $this->json($saved['status'], $saved['body'], ['Idempotent-Replayed' => 'true']);
+            }
+        }
+        $query = [];
+        parse_str($request->getUri()->getQuery(), $query);
+        $result = (new MockMerchants((string) config('lfeenpay.mock.client_id')))->route($method, $path, $json, $multipart, $query);
+        if (! $result) {
+            return $this->error(404, 'resource_missing', 'No such endpoint: '.$method.' /'.$path, 'invalid_request_error');
+        }
+        [$status, $out] = $result;
+        if (isset($out['error'])) {
+            $rid = $this->rid();
+            $out['error']['request_id'] = $rid;
+            $res = $this->json($status, $out, [], $rid);
+        } else {
+            $res = $this->json($status, $out);
+        }
+        if ($idemKey !== null && $status < 500) {
+            Cache::put('lfeenpay:mock:idem:'.config('lfeenpay.mock.client_id').':'.$idemKey, ['hash' => $hash, 'status' => $status, 'body' => $out], 86400);
+        }
+
+        return $res;
+    }
+
+    /** @return array<string, array{contents: string, filename?: string}> */
+    private function parseMultipart(RequestInterface $request, string $body): array
+    {
+        if (! preg_match('/boundary="?([^";]+)"?/', $request->getHeaderLine('Content-Type'), $b)) {
+            return [];
+        }
+        $parts = [];
+        foreach (explode('--'.$b[1], $body) as $chunk) {
+            if (! str_contains($chunk, "\r\n\r\n")) {
+                continue;
+            }
+            [$head, $content] = explode("\r\n\r\n", ltrim($chunk, "\r\n"), 2);
+            if (! preg_match('/name="([^"]+)"/', $head, $n)) {
+                continue;
+            }
+            $part = ['contents' => substr($content, 0, -2)];
+            preg_match('/filename="([^"]*)"/', $head, $f) && $part['filename'] = $f[1];
+            $parts[$n[1]] = $part;
+        }
+
+        return $parts;
     }
 
     private function token(RequestInterface $request): Response
