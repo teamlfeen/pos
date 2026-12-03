@@ -70,7 +70,7 @@ class StorePaymentController extends Controller
             'payouts' => $tab === 'payouts' ? StorePayout::with('establishment:id,public_id,name')->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->latest('id')->paginate(30)->withQueryString() : null,
             'wallets' => $tab === 'wallets' ? Establishment::whereIn('id', StoreWalletEntry::distinct()->pluck('establishment_id'))->orderBy('name')->get(['id', 'public_id', 'name', 'settings'])
                 ->map(fn ($e) => ['est' => $e, 'b' => StorePayments::balances($e->id), 'account' => PayoutAccounts::for($e->id)]) : null,
-            'payments' => $tab === 'payments' ? OnlinePayment::with('establishment:id,public_id,name', 'order:id,public_id,number')->where('purpose', 'store_order')->latest('id')->paginate(40)->withQueryString() : null,
+            'payments' => $tab === 'payments' ? OnlinePayment::with('establishment:id,public_id,name', 'order:id,public_id,number', 'invoice:id,public_id,number')->where('purpose', 'store_order')->latest('id')->paginate(40)->withQueryString() : null,
         ]);
     }
 

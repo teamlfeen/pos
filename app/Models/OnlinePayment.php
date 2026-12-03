@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Services\StorePayments;
+use App\Support\Addons;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -55,6 +57,12 @@ class OnlinePayment extends Model
         return $this->belongsTo(OnlineOrder::class, 'online_order_id');
     }
 
+    /** فاتورة نقطة البيع التي يسددها رابط الدفع (TAS-3003)، والطلب حينها null */
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
+    }
+
     public function card(): BelongsTo
     {
         return $this->belongsTo(PaymentCard::class, 'payment_card_id');
@@ -69,10 +77,10 @@ class OnlinePayment extends Model
     public function label(): string
     {
         if ($this->purpose === 'store_order') {
-            return __('طلب المتجر الإلكتروني').' '.($this->order?->number ?? '');
+            return $this->invoice_id ? __('فاتورة نقطة البيع').' '.($this->invoice?->number ?? '') : __('طلب المتجر الإلكتروني').' '.($this->order?->number ?? '');
         }
         $what = $this->purpose === 'addon'
-            ? __(\App\Support\Addons::name((string) $this->addon_key))
+            ? __(Addons::name((string) $this->addon_key))
             : ($this->plan?->name ?? __('الاشتراك'));
 
         return $what.' — '.__(($this->purpose === 'addon' ? AddonSubscription::CYCLES : Subscription::CYCLES)[$this->cycle] ?? $this->cycle);
@@ -91,8 +99,9 @@ class OnlinePayment extends Model
     public function methodLabel(): string
     {
         if ($this->purpose === 'store_order') {
-            return __(\App\Services\StorePayments::label($this));
+            return __(StorePayments::label($this));
         }
+
         return __(self::METHODS[$this->method] ?? $this->method);
     }
 }

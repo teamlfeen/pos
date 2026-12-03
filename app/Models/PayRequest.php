@@ -5,7 +5,10 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** رابط LFEEN Pay (TAS-2824): طلب متجر ينتظر الدفع يدفعه شخص آخر من رابط عام، مرة واحدة */
+/**
+ * رابط LFEEN Pay (TAS-2824): طلب متجر ينتظر الدفع يدفعه شخص آخر من رابط عام، مرة واحدة.
+ * أو فاتورة من نقطة البيع (TAS-3003): invoice_id بلا طلب، والطرق التي اختارها الكاشير في methods، والمبلغ في amount.
+ */
 class PayRequest extends Model
 {
     protected $guarded = ['id'];
@@ -24,12 +27,25 @@ class PayRequest extends Model
             'opened_at' => 'datetime',
             'paid_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'methods' => 'array',
+            'amount' => 'decimal:2',
         ];
     }
 
     public function order(): BelongsTo
     {
         return $this->belongsTo(OnlineOrder::class, 'online_order_id');
+    }
+
+    /** فاتورة نقطة البيع (TAS-3003) */
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
+    }
+
+    public function forInvoice(): bool
+    {
+        return $this->invoice_id !== null;
     }
 
     public function store(): BelongsTo
@@ -47,6 +63,9 @@ class PayRequest extends Model
     {
         if ($this->status !== 'open') {
             return $this->status;
+        }
+        if ($this->forInvoice()) {
+            return $this->expires_at->isPast() ? 'expired' : 'open';
         }
         $order = $this->order;
         if ($order && ! in_array($order->status, OnlineOrder::UNPAID, true) && $order->status !== 'cancelled' && $order->paid_online) {

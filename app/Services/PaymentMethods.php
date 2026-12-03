@@ -9,6 +9,7 @@ use App\Models\FinancialAccount;
 use App\Models\PaymentAttachment;
 use App\Models\PaymentTerminal;
 use App\Models\User;
+use App\Support\SalesPolicy;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -312,7 +313,7 @@ class PaymentMethods
     public static function assertShown(CashRegister $register, array $payments): void
     {
         $register->loadMissing('branch.establishment');
-        $pos = \App\Support\SalesPolicy::for($register->branch->establishment)['pos'];
+        $pos = SalesPolicy::for($register->branch->establishment)['pos'];
         if ($pos['credit'] && $pos['bnpl']) {
             return;
         }
@@ -323,7 +324,7 @@ class PaymentMethods
             if ((float) ($p['amount'] ?? 0) <= 0) {
                 continue;
             }
-            if ($method === 'credit' && ! $pos['credit']) {
+            if ($method === 'credit' && ! $pos['credit'] && empty($p['link'])) { // رابط الدفع (TAS-3003) طريقة مستقلة
                 throw ValidationException::withMessages(["payments.$i.method" => __('الدفع «على الحساب» غير مفعّل في نقطة البيع.')]);
             }
             if ($method === 'transfer' && in_array((int) ($p['financial_account_id'] ?? 0), $bnpl, true)) {

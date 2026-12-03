@@ -3,9 +3,12 @@
 namespace App\Services;
 
 use App\Models\FinancialAccount;
+use App\Models\Invoice;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
+use App\Models\Party;
+use App\Models\PayRequest;
 use App\Models\PlatformSetting;
 use App\Models\StorePayout;
 use App\Models\StoreWalletEntry;
@@ -40,6 +43,9 @@ class StorePayments
 
     /** صلاحية رابط الدفع /pay/{token} كما في إقامتك */
     public const LINK_MINUTES = 30;
+
+    /** حسابات المنصة المالية لمدفوعات المتجر (account()) */
+    public const SYSTEM_ACCOUNTS = ['store_wallet', 'store_card', 'store_tabby', 'store_tamara'];
 
     public const DEFAULTS = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1.0, 'bnpl_fee_percent' => 7.0, 'hold_days' => 3, 'payout_weekday' => 0];
 
@@ -174,6 +180,49 @@ class StorePayments
     }
 
     /**
+     * دفعة رابط نقطة البيع (TAS-3003): مثل start لكن على فاتورة صادرة بمتبقيها، وطريقتها ما اختاره العميل من المسموح.
+     *
+     * @throws GatewayException|ValidationException
+     */
+    public function startInvoice(PayRequest $req, string $method, ?string $brand = null, ?string $ip = null): OnlinePayment
+    {
+        $store = $req->store;
+        if (! in_array($method, $this->methods($store), true) || ($method === 'card' && ! in_array($brand, $this->cardBrands($store), true))) {
+            throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
+        }
+        if (OnlinePayment::where('invoice_id', $req->invoice_id)->where('status', 'pending')->exists()) {
+            throw ValidationException::withMessages(['payment' => __('دفعة سابقة لهذه الفاتورة قيد التأكيد. انتظر نتيجتها قبل محاولة أخرى.')]);
+        }
+        $amount = PosPayLinks::open($req->invoice);
+        if ($amount <= 0.004) {
+            throw ValidationException::withMessages(['payment' => __('دُفعت هذه الفاتورة، شكرًا لك.')]);
+        }
+        $s = self::setting($store, $method);
+        $payment = DB::transaction(function () use ($req, $method, $brand, $s, $amount) {
+            OnlinePayment::where('invoice_id', $req->invoice_id)->where('status', 'initiated')->where('link_expires_at', '>', now())->update(['link_expires_at' => now()]);
+
+            return OnlinePayment::create([
+                'establishment_id' => $req->establishment_id, 'purpose' => 'store_order', 'invoice_id' => $req->invoice_id,
+                'provider' => $method === 'card' ? 'hyperpay' : $method, 'mode' => ($s['mode'] ?? 'platform') === 'own' ? 'own' : 'platform',
+                'method' => $method === 'card' ? $brand : $method, 'amount' => $amount, 'currency' => config('hyperpay.currency'),
+                'merchant_reference' => 'SBP'.now()->format('ymd').strtoupper(Str::random(10)), 'source' => 'pos', 'status' => 'initiated',
+                'link_token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), 'link_expires_at' => now()->addMinutes(self::LINK_MINUTES),
+            ]);
+        });
+        try {
+            return $this->checkout($payment, $ip);
+        } catch (PaymentLinkException $e) {
+            throw $e->errorCode === 'GATEWAY_ERROR' ? new GatewayException($e->getMessage()) : ValidationException::withMessages(['payment' => $e->getMessage()]);
+        }
+    }
+
+    /** المتجر الذي تمر عبره الدفعة: متجر الطلب، أو متجر رابط الفاتورة */
+    public static function storeOf(OnlinePayment $p): ?OnlineStore
+    {
+        return $p->invoice_id ? PayRequest::with('store')->where('invoice_id', $p->invoice_id)->latest('id')->first()?->store : $p->order?->store;
+    }
+
+    /**
      * يفتح جلسة المزود لرابط الدفع. يُعاد الفحص في كل استدعاء (الصلاحية، والحالة، والطلب، والطريقة، والمبلغ)،
      * والاستدعاء المكرر يعيد الجلسة نفسها.
      *
@@ -182,15 +231,22 @@ class StorePayments
     public function checkout(OnlinePayment $payment, ?string $ip = null): OnlinePayment
     {
         $order = $payment->order;
-        $store = $order?->store;
+        $store = self::storeOf($payment);
         if ($payment->link_expires_at && $payment->link_expires_at->isPast()) {
             throw new PaymentLinkException('TOKEN_EXPIRED', __('انتهت صلاحية رابط الدفع.'), 410);
         }
         if ($payment->status !== 'initiated') {
             throw new PaymentLinkException('ALREADY_PROCESSED', __('عولج هذا الدفع من قبل.'));
         }
-        if (! $order || $order->status !== 'pending_payment') {
+        if ($payment->invoice_id) {
+            $due = $store && $payment->invoice ? PosPayLinks::open($payment->invoice) : 0.0;
+            if ($due <= 0.004) {
+                throw new PaymentLinkException('ORDER_INVALID', __('هذه الفاتورة لا تنتظر الدفع.'));
+            }
+        } elseif (! $order || $order->status !== 'pending_payment') {
             throw new PaymentLinkException('ORDER_INVALID', __('هذا الطلب لا ينتظر الدفع.'));
+        } else {
+            $due = $order->payNow();
         }
         $method = $payment->provider === 'hyperpay' ? 'card' : $payment->provider;
         if (! in_array($method, $this->methods($store), true) || ($method === 'card' && ! in_array($payment->method, $this->cardBrands($store), true))) {
@@ -198,10 +254,10 @@ class StorePayments
                 ? new PaymentLinkException('APPLE_PAY_NOT_AVAILABLE', __('Apple Pay غير متاح الآن في هذا المتجر.'))
                 : new PaymentLinkException('METHOD_DISABLED', __('طريقة الدفع غير متاحة الآن.'));
         }
-        if (abs((float) $payment->amount - $order->payNow()) > 0.005) {
+        if (abs((float) $payment->amount - $due) > 0.005) {
             $payment->update(['link_expires_at' => now()]);
 
-            throw new PaymentLinkException('AMOUNT_CHANGED', __('تغيّر مبلغ الطلب. افتح الدفع من جديد.'));
+            throw new PaymentLinkException('AMOUNT_CHANGED', $payment->invoice_id ? __('تغيّر المبلغ المتبقي على الفاتورة. افتح الدفع من جديد.') : __('تغيّر مبلغ الطلب. افتح الدفع من جديد.'));
         }
         if ($payment->checkout_id || $payment->redirect_url) {
             return $payment;
@@ -209,10 +265,10 @@ class StorePayments
 
         try {
             if ($method === 'card') {
-                $checkout = $this->gateway($store)->prepareCheckout($payment, $this->cardCustomer($order, $ip));
+                $checkout = $this->gateway($store)->prepareCheckout($payment, $this->cardCustomer($payment, $ip));
                 $payment->update(['checkout_id' => $checkout['id'], 'integrity' => $checkout['integrity'], 'entity_id' => $checkout['entity']]);
             } else {
-                [$id, $url] = $this->bnpl($store, $method)->start($payment, $this->bnplOrder($order, $payment));
+                [$id, $url] = $this->bnpl($store, $method)->start($payment, $this->bnplOrder($payment));
                 $payment->update(['gateway_id' => $id, 'redirect_url' => $url]);
             }
         } catch (\Throwable $e) {
@@ -229,7 +285,7 @@ class StorePayments
     /** دفعة رابط /pay/{token} لطلب متجر، أو null */
     public static function byLink(string $token): ?OnlinePayment
     {
-        return OnlinePayment::with('order.store.establishment')->where('purpose', 'store_order')->where('link_token', $token)->first();
+        return OnlinePayment::with('order.store.establishment')->where('purpose', 'store_order')->whereNull('invoice_id')->where('link_token', $token)->first();
     }
 
     /** بصمة الرمز للسجل بدل الرمز نفسه (أول 8 من SHA-256) */
@@ -292,7 +348,7 @@ class StorePayments
         if ($payment->isFinal()) {
             return $payment;
         }
-        $store = $payment->order?->store;
+        $store = self::storeOf($payment);
         if (! $store) {
             return $payment;
         }
@@ -373,12 +429,15 @@ class StorePayments
 
                 return $p;
             }
-            $order = OnlineOrder::whereKey($p->online_order_id)->lockForUpdate()->first();
             $p->paid_at = now();
             if ($p->mode === 'platform') {
                 $p->fee = self::feeFor($p->provider, (float) $p->amount);
             }
             $p->save();
+            if ($p->invoice_id) {
+                return $this->applyInvoice($p);
+            }
+            $order = OnlineOrder::whereKey($p->online_order_id)->lockForUpdate()->first();
             if (! in_array($order->status, OnlineOrder::UNPAID, true)) {
                 // دُفع مرتين (صفحتان مفتوحتان) أو بعد إلغاء الطلب: تُسترد هذه الدفعة
                 $p->update(['fee' => 0]);
@@ -403,6 +462,29 @@ class StorePayments
 
             return $p;
         });
+    }
+
+    /** دفعة رابط نقطة البيع: سند قبض على الفاتورة، والمبلغ في المحفظة متاحًا بعد مدة الحجز (لا توصيل ينتظره) */
+    private function applyInvoice(OnlinePayment $p): OnlinePayment
+    {
+        $invoice = Invoice::whereKey($p->invoice_id)->lockForUpdate()->first();
+        if (! app(PosPayLinks::class)->settle($p)) {
+            // سُددت الفاتورة بطريقة أخرى أو أُلغيت قبل تأكيد الدفع: تُسترد هذه الدفعة
+            $p->update(['fee' => 0]);
+            DB::afterCommit(fn () => $this->refundPayment($p, (float) $p->amount, 'دفعة لفاتورة '.($invoice?->number ?? '').' لم تعد تنتظر الدفع'));
+
+            return $p;
+        }
+        if ($p->mode === 'platform') {
+            $label = self::label($p).' — '.$invoice->number;
+            $at = now()->addDays((int) self::platform()['hold_days']);
+            StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'kind' => 'payment', 'amount' => $p->amount, 'description' => $label, 'available_at' => $at]);
+            if ((float) $p->fee > 0) {
+                StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'kind' => 'fee', 'amount' => -$p->fee, 'description' => $label, 'available_at' => $at]);
+            }
+        }
+
+        return $p;
     }
 
     public static function feeFor(string $provider, float $amount): float
@@ -474,7 +556,7 @@ class StorePayments
 
     private function refundPayment(OnlinePayment $p, float $amount, string $reason): bool
     {
-        $store = $p->order?->store;
+        $store = self::storeOf($p);
         try {
             $ok = $store && ($p->provider === 'hyperpay' ? $this->gateway($store)->refund($p, $amount) : $this->bnpl($store, $p->provider)->refund($p, $amount, $reason));
         } catch (\Throwable $e) {
@@ -650,8 +732,20 @@ class StorePayments
     }
 
     /** بيانات العميل التي تطلبها HyperPay للتحقق ثلاثي الأبعاد */
-    private function cardCustomer(OnlineOrder $order, ?string $ip): array
+    private function cardCustomer(OnlinePayment $p, ?string $ip): array
     {
+        if ($p->invoice_id) {
+            $party = $p->invoice?->party;
+            $parts = preg_split('/\s+/u', trim((string) $party?->name)) ?: [];
+            $given = ($parts[0] ?? '') ?: 'Customer';
+            $email = $party?->email ?: 'customer+'.$p->public_id.'@'.(parse_url(config('app.url'), PHP_URL_HOST) ?: 'example.com');
+
+            return [
+                'email' => Str::limit($email, 120, ''), 'given' => Str::limit($given, 48, ''), 'surname' => Str::limit(count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : $given, 48, ''),
+                'street' => Str::limit(self::partyAddress($party) ?: 'Riyadh', 95, ''), 'city' => Str::limit($city = ((array) $party?->address)['city'] ?? null ?: 'Riyadh', 48, ''), 'state' => Str::limit($city, 48, ''), 'postcode' => '00000', 'ip' => $ip,
+            ];
+        }
+        $order = $p->order;
         $parts = preg_split('/\s+/u', trim($order->customer_name)) ?: [];
         $given = $parts[0] ?? 'Customer';
         $city = $order->city ?: ($order->address_meta['city'] ?? null) ?: 'Riyadh';
@@ -664,8 +758,32 @@ class StorePayments
         ];
     }
 
-    private function bnplOrder(OnlineOrder $order, OnlinePayment $p): array
+    /** عنوان العميل نصًا (العنوان في ملفه مصفوفة حقول) */
+    private static function partyAddress(?Party $party): ?string
     {
+        $parts = array_filter(array_map(fn ($v) => is_scalar($v) ? trim((string) $v) : '', (array) $party?->address));
+
+        return $parts ? implode('، ', $parts) : null;
+    }
+
+    private function bnplOrder(OnlinePayment $p): array
+    {
+        if ($p->invoice_id) {
+            $invoice = $p->invoice->loadMissing('items.product:id,sku', 'party:id,name,phone,email,address');
+            $token = PayRequest::where('invoice_id', $invoice->id)->latest('id')->value('token');
+            $back = fn (string $outcome) => StoreDomain::route('store.lfeen.back', [$token, $p->public_id, $outcome]);
+            $items = abs((float) $p->amount - (float) $invoice->total) < 0.005
+                ? $invoice->items->map(fn ($i) => ['name' => Str::limit($i->name, 100, ''), 'sku' => (string) ($i->product?->sku ?: $i->product_id), 'quantity' => (float) $i->quantity, 'price' => round((float) $i->line_total / max(0.001, (float) $i->quantity), 2)])->all()
+                : [['name' => 'المتبقي من الفاتورة '.$invoice->number, 'sku' => 'invoice', 'quantity' => 1.0, 'price' => (float) $p->amount]];
+
+            return [
+                'name' => $invoice->party?->name, 'phone' => PayRequest::where('invoice_id', $invoice->id)->latest('id')->value('phone') ?: $invoice->party?->phone, 'email' => $invoice->party?->email,
+                'city' => ((array) $invoice->party?->address)['city'] ?? null, 'address' => self::partyAddress($invoice->party),
+                'items' => $items, 'success' => $back('success'), 'cancel' => $back('cancel'), 'failure' => $back('failure'),
+                'notify' => route('payments.bnpl.notify', $p->provider),
+            ];
+        }
+        $order = $p->order;
         $order->loadMissing('items.product:id,sku', 'party:id,email');
         $back = fn (string $outcome) => StoreDomain::route('store.pay.back', [$order->public_token, $p->public_id, $outcome]);
         $items = $order->items->map(fn ($i) => ['name' => Str::limit($i->name, 100, ''), 'sku' => (string) ($i->product?->sku ?: $i->product_id), 'quantity' => (float) $i->quantity, 'price' => round((float) $i->line_total / max(0.001, (float) $i->quantity), 2)])->all();

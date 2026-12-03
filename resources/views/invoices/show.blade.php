@@ -39,7 +39,9 @@
     </x-slot:actions>
     @php
         $tz = config('app.display_timezone');
-        $onCredit = (float) $invoice->payments->where('method', 'credit')->sum('amount');
+        // الآجل يقل بما سُدّد لاحقًا بسندات قبض مخصصة على الفاتورة (ومنها رابط الدفع، TAS-3003)
+        $settledLater = min((float) $invoice->allocated, (float) $invoice->payments->where('method', 'credit')->sum('amount'));
+        $onCredit = round((float) $invoice->payments->where('method', 'credit')->sum('amount') - $settledLater, 2);
         $paidNow = (float) $invoice->payments->where('method', '!=', 'credit')->sum('amount');
         // أصناف الفاتورة حسب مكان الصرف (0 = تُسلَّم من نقطة البيع مباشرة)، بترتيب أوامر الفسح
         $ownWh = $invoice->location?->type === 'warehouse';
@@ -71,6 +73,7 @@
                         @unless ($taxFree)<div class="text-sm text-slate-500">{{ __('ضريبة') }} {{ V::money($invoice->vat) }}</div>@endunless
                     </div>
                 </div>
+                @if ($isSale && ($payLink = \App\Services\PosPayLinks::latest($invoice)))@include('invoices._pay-link', ['payLink' => $payLink])@endif
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 pt-4 text-sm sm:grid-cols-3 dark:border-slate-800">
                     <div><dt class="text-xs text-slate-500">{{ __('العميل') }}</dt><dd class="font-semibold">@if ($invoice->party)<button type="button" class="text-start hover:underline" data-peek="{{ route('parties.show', [$invoice->party, 'as' => 'customer']) }}">{{ $invoice->buyer_name ?? $invoice->party->name }}</button>@else{{ $invoice->buyer_name ?? __('عميل نقدي') }}@endif @if ($invoice->party?->phone)<div class="text-xs font-normal text-slate-500" dir="ltr">{{ $invoice->party->phone }}</div>@endif</dd></div>
                     <div><dt class="text-xs text-slate-500">{{ __('التاريخ') }}</dt><dd class="tabular-nums" dir="ltr">{{ $invoice->issued_at->timezone($tz)->format('Y-m-d H:i') }}</dd></div>
@@ -92,6 +95,7 @@
                 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     @if ((float) $invoice->discount > 0)<div class="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60"><div class="text-xs text-slate-500">{{ __('الخصم') }}</div><div class="font-bold tabular-nums">{{ V::money($invoice->discount) }}</div></div>@endif
                     <div class="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60"><div class="text-xs text-slate-500">{{ __('المدفوع') }}</div><div class="font-bold tabular-nums">{{ V::money($paidNow) }}</div></div>
+                    @if ($settledLater > 0)<div class="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60" data-settled-later><div class="text-xs text-slate-500">{{ __('سُدّد بسند قبض') }}</div><div class="font-bold tabular-nums">{{ V::money($settledLater) }}</div></div>@endif
                     @if ($onCredit > 0)<div class="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60"><div class="text-xs text-slate-500">{{ __('آجل على العميل') }}</div><div class="font-bold tabular-nums">{{ V::money($onCredit) }}</div></div>@endif
                     @if ((float) $invoice->change_due > 0)<div class="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60"><div class="text-xs text-slate-500">{{ __('الباقي للعميل') }}</div><div class="font-bold tabular-nums">{{ V::money($invoice->change_due) }}</div></div>@endif
                 </div>

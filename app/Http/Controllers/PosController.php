@@ -9,6 +9,7 @@ use App\Models\Category;
 use App\Models\CustomerDeposit;
 use App\Models\CustomerGoalReward;
 use App\Models\CustomerGroup;
+use App\Models\DeliveryReceipt;
 use App\Models\DigitalDelivery;
 use App\Models\DisplaySignup;
 use App\Models\Employee;
@@ -21,6 +22,7 @@ use App\Models\LoyaltyTransaction;
 use App\Models\OnlineOrder;
 use App\Models\Party;
 use App\Models\PartyAddress;
+use App\Models\PayRequest;
 use App\Models\PosVoid;
 use App\Models\Product;
 use App\Models\ProductLibraryItem;
@@ -40,7 +42,10 @@ use App\Services\OnlineOrderService;
 use App\Services\PartyAddressService;
 use App\Services\PaymentMethods;
 use App\Services\PosApprovalService;
+use App\Services\PosDelivery;
+use App\Services\PosPayLinks;
 use App\Services\PriceLists;
+use App\Services\ProductLibrary;
 use App\Services\Promotions;
 use App\Services\RegisterSessionService;
 use App\Services\ReleaseSlips;
@@ -48,7 +53,7 @@ use App\Services\Reservations;
 use App\Services\RestaurantOrders;
 use App\Services\SaleService;
 use App\Services\StockService;
-use App\Services\ProductLibrary;
+use App\Services\StorePayments;
 use App\Services\Tax;
 use App\Services\TouristSales;
 use App\Support\Barcode;
@@ -168,8 +173,12 @@ class PosController extends Controller
             'terminals' => $register ? $register->branch->paymentTerminals()->where('is_active', true)
                 ->orderByRaw('cash_register_id = ? desc', [$register->id])->get(['id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id', 'requirements'])
                 ->map(fn ($t) => $t->only('id', 'name', 'terminal_id', 'provider', 'integration', 'driver', 'cash_register_id') + ['req' => PaymentMethods::describe(PaymentMethods::rulesFor($user->establishment, 'card', $t), 'card')]) : collect(),
-            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(['id', 'name', 'type', 'bank_name', 'requirements'])
+            // حسابات مدفوعات المتجر الإلكتروني (المحفظة ومستحقات البوابة وتابي وتمارا) تُسجَّل آليًا، فلا تظهر طرق دفع للكاشير (TAS-3003)
+            'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)
+                ->where(fn ($q) => $q->whereNull('system_key')->orWhereNotIn('system_key', StorePayments::SYSTEM_ACCOUNTS))->orderBy('name')->get(['id', 'name', 'type', 'bank_name', 'requirements'])
                 ->map(fn ($a) => $a->only('id', 'name', 'type', 'bank_name') + ['req' => PaymentMethods::describe(PaymentMethods::rulesFor($user->establishment, $a->type, $a), $a->type)]),
+            // رابط الدفع (TAS-3003): الطرق المفعّلة في متجر المنشأة، أو null فلا يظهر الخيار
+            'payLink' => $register && $user->can('sell') ? app(PosPayLinks::class)->forPos($register) : null,
             'cashReq' => PaymentMethods::describe(PaymentMethods::rulesFor($user->establishment, 'cash', $register ? FinancialAccount::find($register->cash_account_id) : null), 'cash'),
             'requests' => $register ? InvoiceRequest::with('requester:id,public_id,name', 'party:id,public_id,name')->where('cash_register_id', $register->id)->where('status', 'pending')->latest()->get() : collect(),
             // طلبات المتجر الإلكتروني لفرع الصندوق (تتحمل للسلة وتتفوتر بنفس أسعار الطلب)
@@ -211,8 +220,8 @@ class PosController extends Controller
             'goalOn' => (bool) CustomerGoals::settings($user->establishment),
             // وضع المطعم: الطاولات والطلبات المفتوحة تُحمَّل من الخادم (يشترك فيها كل أجهزة الفرع والمطبخ)
             // توصيل سطور الفاتورة (TAS-2911): المندوبون وشركات الشحن، وعناوين العميل تُحمَّل عند الحاجة
-            'delivery' => $register ? \App\Services\PosDelivery::options($user->establishment_id, (int) $register->branch_id) + [
-                'channels' => array_map(fn ($c) => __($c), \App\Services\PosDelivery::CHANNELS),
+            'delivery' => $register ? PosDelivery::options($user->establishment_id, (int) $register->branch_id) + [
+                'channels' => array_map(fn ($c) => __($c), PosDelivery::CHANNELS),
                 'addresses' => route('pos.addresses', ['party' => '__P__']),
             ] : null,
             'restaurant' => $register && RestaurantOrders::on($register) ? [
@@ -319,13 +328,18 @@ class PosController extends Controller
         if ($food && ! empty($food['order_id'])) {
             abort_unless(RestaurantOrder::query()->where('branch_id', $register->branch_id)->whereKey($food['order_id'])->exists(), 404);
         }
+        $link = self::payLink($data, $register, isset($extra['offline_at']));
         $tickets = [];
+        $payRequest = null;
         try {
-            $invoice = DB::transaction(function () use ($sales, $register, $data, $request, $extra, $food, &$tickets) {
+            $invoice = DB::transaction(function () use ($sales, $register, $data, $request, $extra, $food, $link, &$tickets, &$payRequest) {
                 $data['payments'] = app(PaymentMethods::class)->checkAll($register, $data['payments'], $request->user(), isset($extra['offline_at']));
                 $invoice = $sales->create($register, $data, $request->user(), $extra);
                 if ($food) {
                     $tickets = app(RestaurantOrders::class)->settle($invoice, $request->user(), $register, $food);
+                }
+                if ($link) {
+                    $payRequest = app(PosPayLinks::class)->create($invoice, $register, $request->user(), $link['methods'], $link['phone']);
                 }
 
                 return $invoice;
@@ -339,7 +353,55 @@ class PosController extends Controller
 
         $urls = RestaurantController::ticketUrls($tickets);
 
-        return response()->json(self::invoicePayload($invoice) + ['kitchen_url' => $urls['ticket_url'], 'kitchen_urls' => $urls['ticket_urls'], 'kitchen_print' => $urls['kitchen_print']], 201);
+        return response()->json(self::invoicePayload($invoice) + ['kitchen_url' => $urls['ticket_url'], 'kitchen_urls' => $urls['ticket_urls'], 'kitchen_print' => $urls['kitchen_print'],
+            'pay_link' => $payRequest ? self::payLinkPayload($payRequest) : null], 201);
+    }
+
+    /**
+     * «رابط دفع» في نافذة الدفع (TAS-3003): يصير بيعًا على حساب العميل (المختار، أو الموجود بالجوال، أو جديد به)
+     * لا يخضع لحد الائتمان، والرابط يُنشأ بعد الإصدار في المعاملة نفسها. يرجّع الطرق والجوال، أو null بلا رابط.
+     *
+     * @return array{methods: list<string>, phone: string}|null
+     */
+    private static function payLink(array &$data, CashRegister $register, bool $offline): ?array
+    {
+        $links = array_keys(array_filter($data['payments'], fn ($p) => $p['method'] === 'link' && (float) $p['amount'] > 0));
+        $data['payments'] = array_values(array_filter($data['payments'], fn ($p) => $p['method'] !== 'link' || (float) $p['amount'] > 0));
+        if (! $links) {
+            unset($data['pay_link']);
+
+            return null;
+        }
+        if ($offline) {
+            throw ValidationException::withMessages(['payments' => __('رابط الدفع يحتاج اتصالًا بالإنترنت.')]);
+        }
+        if (count($links) > 1 || empty($data['pay_link'])) {
+            throw ValidationException::withMessages(['pay_link' => __('اختر طرق الدفع في الرابط واكتب جوال العميل.')]);
+        }
+        $phone = PosPayLinks::phone($data['pay_link']['phone'] ?? null);
+        $est = $register->branch->establishment_id;
+        if (empty($data['party_id'])) {
+            $data['party_id'] = PosPayLinks::customer($est, $phone)->id;
+        }
+        $today = now(config('app.display_timezone'))->toDateString();
+        $data['payments'] = array_map(fn ($p) => $p['method'] === 'link' ? ['method' => 'credit', 'amount' => $p['amount'], 'link' => true, 'due_date' => $today] : $p, $data['payments']);
+
+        return ['methods' => array_values(array_unique($data['pay_link']['methods'])), 'phone' => $phone];
+    }
+
+    /** الرابط ونص رسالته وروابط إرساله (واتساب ورسالة نصية) لنافذة «تم الإصدار» وصفحة الفاتورة */
+    public static function payLinkPayload(PayRequest $req): array
+    {
+        $url = StoreDomain::route('store.lfeen', $req->token);
+        $text = PosPayLinks::message($req, $url);
+        $digits = preg_replace('/\D+/', '', (string) preg_replace('/^05/', '9665', (string) $req->phone));
+
+        return [
+            'url' => $url, 'phone' => $req->phone, 'amount' => (float) $req->amount, 'text' => $text, 'state' => $req->state(), 'state_label' => $req->stateLabel(),
+            'expires_at' => $req->expires_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i'),
+            'whatsapp' => 'https://wa.me/'.$digits.'?text='.rawurlencode($text),
+            'sms' => 'sms:'.($digits ? '+'.$digits : '').'?&body='.rawurlencode($text),
+        ];
     }
 
     /** موافقة المدير برمزه على خصم فوق حد الكاشير: يرجّع رمز يُرسل مع الفاتورة */
@@ -465,6 +527,7 @@ class PosController extends Controller
         $drawers = CashRegister::whereNotNull('cash_account_id')->pluck('cash_account_id')->flip();
 
         return FinancialAccount::where('establishment_id', $estId)->selectable()->forBranches([$register->branch_id])->where('is_active', true)->whereNull('custodian_id')
+            ->where(fn ($q) => $q->whereNull('system_key')->orWhereNotIn('system_key', StorePayments::SYSTEM_ACCOUNTS)) // مدفوعات المتجر تُسوّى من المنصة (TAS-3003)
             ->when($register->cash_account_id, fn ($q, $id) => $q->whereKeyNot($id))->orderBy('name')->get(['id', 'name', 'type'])
             ->sortBy(fn ($a) => $a->type === 'cash' ? (isset($drawers[$a->id]) ? 3 : 0) : ($a->type === 'bank' ? 1 : 2))->values();
     }
@@ -559,7 +622,7 @@ class PosController extends Controller
             'key' => 'w'.$o->id, 'id' => $o->id, 'number' => $o->number, 'party_id' => $o->party_id, 'items' => $items,
             'accept' => route('online-orders.invoice', $o), 'status' => $o->status, 'status_label' => OnlineOrder::STATUSES[$o->status], 'tone' => OnlineOrder::TONES[$o->status], 'customer' => $o->customer_name, 'total' => (float) $o->total, 'fulfilment' => $o->fulfilment,
             // بطاقة الطلب في نقطة البيع (يبقى طلبًا حتى التسليم)
-            'fulfilment_label' => OnlineOrder::FULFILMENTS[$o->fulfilment] ?? $o->fulfilment, 'phone' => $o->customer_phone, 'paid' => (bool) $o->paid_online && $o->dueOnDelivery() <= 0, 'prepaid' => \App\Services\StorePayments::invoicePayment($o) ? $o->prepaid() : 0, 'items_count' => $o->items->count(),
+            'fulfilment_label' => OnlineOrder::FULFILMENTS[$o->fulfilment] ?? $o->fulfilment, 'phone' => $o->customer_phone, 'paid' => (bool) $o->paid_online && $o->dueOnDelivery() <= 0, 'prepaid' => StorePayments::invoicePayment($o) ? $o->prepaid() : 0, 'items_count' => $o->items->count(),
             'lines' => $o->items->map(fn ($i) => ['name' => $i->name, 'quantity' => (float) $i->quantity, 'total' => round((float) $i->price * (float) $i->quantity - (float) $i->discount, 2)])->all(),
             'delivery_fee' => (float) $o->delivery_fee,
             'show_url' => route('online-orders.show', $o), 'action_url' => route('online-orders.action', [$o, '__A__']),
@@ -586,6 +649,7 @@ class PosController extends Controller
         if ($qty > 0 && $product->isStocked()) {
             DB::transaction(fn () => $stock->move((int) $register->location_id, $product, $qty, 'manual_fill', null, $user, (float) $product->cost));
         }
+
         return response()->json(['product' => $this->posRow($product, $register, $qty)], 201);
     }
 
@@ -762,7 +826,7 @@ class PosController extends Controller
             'digital_count' => $n,
             'accounting_url' => InvoiceTerms::for($invoice->establishment)['accounting_copy'] ? route('invoices.print', [$invoice, 'copy' => 'accounting']) : null,
             // سند استلام العميل حين يتطلبه الإعداد (TAS-2757): شاشة التوقيع وطباعته
-            'receipt' => ($r = \App\Models\DeliveryReceipt::where('invoice_id', $invoice->id)->first(['id', 'number'])) ? [
+            'receipt' => ($r = DeliveryReceipt::where('invoice_id', $invoice->id)->first(['id', 'number'])) ? [
                 'number' => $r->number, 'sign_url' => route('invoices.receipt.sign', $invoice), 'print_url' => route('invoices.receipt', [$invoice, 'autoprint' => 1]),
             ] : null,
             'public_url' => StoreDomain::route('invoices.public', $invoice->public_token),
@@ -823,7 +887,7 @@ class PosController extends Controller
             // عنوان التوصيل ومنفذه حين في الفاتورة سطر توصيل (TAS-2911، PosDelivery)
             'delivery' => ['nullable', 'array'],
             'delivery.address_id' => ['nullable', 'string', 'max:24'],
-            'delivery.channel' => ['nullable', Rule::in(array_keys(\App\Services\PosDelivery::CHANNELS))],
+            'delivery.channel' => ['nullable', Rule::in(array_keys(PosDelivery::CHANNELS))],
             'delivery.driver_id' => ['nullable', 'integer', 'required_if:delivery.channel,driver'],
             'delivery.carrier_id' => ['nullable', 'integer', 'required_if:delivery.channel,carrier'],
             'delivery.fee' => ['nullable', 'numeric', 'min:0', 'max:100000'],
@@ -836,7 +900,7 @@ class PosController extends Controller
             'items.*.modifiers' => ['nullable', 'array', 'max:40'],
             'items.*.modifiers.*' => ['integer'],
             'payments' => ['required', 'array', 'min:1', 'max:10'],
-            'payments.*.method' => ['required', Rule::in(SaleService::METHODS)],
+            'payments.*.method' => ['required', Rule::in([...SaleService::METHODS, 'link'])],
             'payments.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'payments.*.payment_terminal_id' => ['nullable', 'integer'],
             'payments.*.terminal_transaction' => ['nullable', 'uuid'],
@@ -850,6 +914,11 @@ class PosController extends Controller
             'payments.*.attachments.*' => ['nullable', 'string', 'max:24'],
             'payments.*.gift_card' => ['nullable', 'string', 'max:40', 'required_if:payments.*.method,gift_card'],
             'payments.*.gift_card_pin' => ['nullable', 'string', 'max:8'],
+            // رابط دفع (TAS-3003): الطرق المسموحة للعميل وجواله، والفاتورة على حسابه حتى يدفع
+            'pay_link' => ['nullable', 'array:methods,phone'],
+            'pay_link.methods' => ['required_with:pay_link', 'array', 'min:1', 'max:5'],
+            'pay_link.methods.*' => ['string', Rule::in([...PosPayLinks::CARD_BRANDS, 'tabby', 'tamara'])],
+            'pay_link.phone' => ['required_with:pay_link', 'nullable', 'string', 'max:30'],
             // فاتورة سائح: بياناته من جوازه (TouristSales::buyer يتحقق منها)
             'tourist' => ['nullable', 'array:name,passport,nationality'],
             'tourist.name' => ['nullable', 'string', 'max:120'],

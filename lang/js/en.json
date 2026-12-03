@@ -1349,5 +1349,17 @@
     "بلا تتبع للمخزون": "Not tracked",
     "قليل · :n": "Low · :n",
     "متاح": "Available",
-    "قليل :n": "Low :n"
+    "قليل :n": "Low :n",
+    "(يُنشأ له ملف عميل بجواله)": "(a customer file is created with this number)",
+    "اختر طريقة دفع واحدة على الأقل للرابط.": "Choose at least one payment method for the link.",
+    "اكتب جوال العميل الذي يصله رابط الدفع.": "Enter the mobile number that will receive the payment link.",
+    "بانتظار الدفع من الرابط: ": "Awaiting payment by link: ",
+    "تبقى الفاتورة على حسابه حتى يدفع، ثم تُسدَّد تلقائيًا.": "The invoice stays on their account until they pay, then it is settled automatically.",
+    "رابط دفع": "Payment link",
+    "صالح حتى :t، وتُسدَّد الفاتورة تلقائيًا عند الدفع.": "Valid until :t. The invoice is settled automatically once paid.",
+    "صلاحية الرابط :h، وترسله واتساب أو رسالة نصية بعد إصدار الفاتورة.": "The link is valid for :h. Send it by WhatsApp or text message after the invoice is issued.",
+    "يصل العميل رابط لدفع": "The customer receives a link to pay",
+    "نُسخ رابط الدفع.": "Payment link copied.",
+    "طرق الدفع المسموحة في الرابط": "Payment methods allowed in the link",
+    "الجوال لعميل مسجل (:name)، فاخترناه وتغيّر المطلوب حسب أسعاره. راجع المبلغ ثم أصدر الفاتورة.": "This number belongs to a registered customer (:name), so they were selected and the amount due changed to their prices. Check the amount, then issue the invoice."
 }

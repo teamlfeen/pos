@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Mailbox\MailService;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Establishment;
@@ -229,7 +230,7 @@ class SaleService
             $invoice->save();
             DeliveryReceipts::auto($invoice); // سند استلام العميل حين يتطلبه إعداد المنشأة (TAS-2757)
             // إرسال الفاتورة بالبريد للعميل إن فُعّل في إعدادات البريد وله بريد (بعد اكتمال الحفظ)
-            DB::afterCommit(fn () => $invoice->party_id && app(\App\Mailbox\MailService::class)->auto('invoice', $invoice));
+            DB::afterCommit(fn () => $invoice->party_id && app(MailService::class)->auto('invoice', $invoice));
 
             return $invoice->load('items', 'payments');
         });
@@ -470,6 +471,13 @@ class SaleService
 
     public function normalizePayments(array $payments, float $total, ?Party $party, ?int $establishmentId = null): array
     {
+        // رابط الدفع (TAS-3003) يغطي المتبقي بعد الدفعات الأخرى، فمبلغه يُحسب هنا لا من الشاشة
+        foreach ($payments as $i => $p) {
+            if (! empty($p['link'])) {
+                $others = array_sum(array_map(fn ($o) => empty($o['link']) ? round((float) ($o['amount'] ?? 0), 2) : 0, $payments));
+                $payments[$i]['amount'] = round(max(0, $total - $others), 2);
+            }
+        }
         $payments = array_values(array_filter($payments, fn ($p) => round((float) ($p['amount'] ?? 0), 2) > 0));
         if (! $payments && $total > 0) {
             throw ValidationException::withMessages(['payments' => __('أضف طريقة الدفع.')]);
@@ -512,12 +520,14 @@ class SaleService
             throw ValidationException::withMessages(['payments' => __('المدفوع أقل من الإجمالي (:total).', ['total' => number_format($total, 2)])]);
         }
 
+        // الآجل المسدَّد برابط دفع (TAS-3003) لا يخضع لحد الائتمان: العميل يدفعه الآن من الرابط
         $credit = array_sum(array_map(fn ($p) => $p['method'] === 'credit' ? $p['amount'] : 0, $payments));
+        $limited = array_sum(array_map(fn ($p) => $p['method'] === 'credit' && empty($p['link']) ? $p['amount'] : 0, $payments));
         if ($credit > 0) {
             if (! $party) {
                 throw ValidationException::withMessages(['payments' => __('البيع الآجل يحتاج اختيار عميل.')]);
             }
-            if ((float) $party->credit_limit > 0 && (float) $party->balance + $credit > (float) $party->credit_limit) {
+            if ($limited > 0 && (float) $party->credit_limit > 0 && (float) $party->balance + $limited > (float) $party->credit_limit) {
                 throw ValidationException::withMessages(['payments' => __('تجاوز حد الائتمان للعميل (:limit).', ['limit' => number_format((float) $party->credit_limit, 2)])]);
             }
         }

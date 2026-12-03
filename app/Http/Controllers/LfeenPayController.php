@@ -7,7 +7,6 @@ use App\Models\PayRequest;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
 use App\Services\LfeenPay;
-use App\Services\StorePayments;
 use App\Support\Currency;
 use App\Support\StoreDomain;
 use Illuminate\Http\RedirectResponse;
@@ -28,6 +27,9 @@ class LfeenPayController extends Controller
     public function show(string $token): View
     {
         $req = LfeenPay::byToken($token) ?? abort(404);
+        if ($req->forInvoice()) { // رابط فاتورة نقطة البيع (TAS-3003)
+            return app(InvoicePayController::class)->show($req);
+        }
         if (! $req->opened_at) {
             $req->forceFill(['opened_at' => now()])->save();
         }
@@ -48,6 +50,9 @@ class LfeenPayController extends Controller
     {
         $req = LfeenPay::byToken($token) ?? abort(404);
         $data = $request->validate(['method' => ['required', Rule::in(LfeenPay::METHODS)], 'brand' => ['nullable', Rule::in(array_keys(HyperPay::BRANDS))]]);
+        if ($req->forInvoice()) {
+            return app(InvoicePayController::class)->start($request, $req, $data);
+        }
         try {
             $p = $this->lfeen->start($req, $data['method'], $data['brand'] ?? null, $request->ip());
         } catch (ValidationException $e) {

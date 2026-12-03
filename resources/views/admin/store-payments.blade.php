@@ -199,7 +199,7 @@
                     <tr class="whitespace-nowrap">
                         <td><bdi>{{ $fmt($o->created_at) }}</bdi></td>
                         <td>{{ $o->establishment?->name }}</td>
-                        <td><bdi dir="ltr">{{ $o->order?->number ?? '—' }}</bdi></td>
+                        <td><bdi dir="ltr">{{ $o->order?->number ?? $o->invoice?->number ?? '—' }}</bdi></td>
                         <td>{{ __(\App\Services\StorePayments::label($o)) }}</td>
                         <td>{{ $o->mode === 'own' ? __('حساب المتجر') : __('المنصة') }}</td>
                         <td class="text-end tabular-nums">{{ $f($o->amount) }}@if ((float) $o->refunded_amount > 0)<div class="text-xs text-rose-600">{{ __('مسترد :amount', ['amount' => $f($o->refunded_amount)]) }}</div>@endif</td>

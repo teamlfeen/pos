@@ -9,9 +9,9 @@ use App\Payments\BnplSimulator;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
 use App\Payments\PaymentLinkException;
+use App\Services\StoreCustomers;
 use App\Services\StorePayments;
 use App\Support\Currency;
-use App\Services\StoreCustomers;
 use App\Support\StoreDomain;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -194,7 +194,7 @@ class StorePaymentController extends Controller
         $payload = (array) ($data['payload'] ?? []);
         if (($data['type'] ?? null) === 'PAYMENT' && ($ref = $payload['merchantTransactionId'] ?? null)) {
             $p = OnlinePayment::where('purpose', 'store_order')->where('merchant_reference', $ref)->first();
-            if ($p && $p->order?->online_store_id === $store->id) {
+            if ($p && StorePayments::storeOf($p)?->id === $store->id) {
                 $this->payments->completeCard($p, $payload);
             }
         }
