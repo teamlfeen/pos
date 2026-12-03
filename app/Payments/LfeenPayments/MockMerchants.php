@@ -101,6 +101,7 @@ class MockMerchants
 
     private function create(array $in): array
     {
+        $in = $this->bank($in);
         if ($err = $this->validate($in, true)) {
             return $err;
         }
@@ -128,6 +129,7 @@ class MockMerchants
 
     private function update(array $m, array $in): array
     {
+        $in = $this->bank($in);
         if (array_key_exists('reference', $in) && $in['reference'] !== $m['reference']) {
             return $this->invalid('reference', 'The reference cannot be changed.');
         }
@@ -252,14 +254,29 @@ class MockMerchants
     }
 
     /** يتحقق قبل أي كتابة: أول حقل خاطئ = 422 parameter_invalid مع param */
+    /** الآيبان داخل bank_account {iban, holder_name} كما في العقد النهائي، والحقل iban القديم مرفوض كما في الـ API */
+    private function bank(array $in): array
+    {
+        unset($in['iban']);
+        if (array_key_exists('bank_account', $in)) {
+            $in['iban'] = (string) data_get($in, 'bank_account.iban', '');
+            filled(data_get($in, 'bank_account.holder_name')) && $in['holder_name'] = data_get($in, 'bank_account.holder_name');
+        }
+
+        return $in;
+    }
+
     private function validate(array $in, bool $creating): ?array
     {
         $has = fn ($k) => array_key_exists($k, $in);
         if ($creating) {
-            foreach (['reference', 'legal_name', 'iban', 'contact'] as $k) {
+            foreach (['reference', 'legal_name', 'contact'] as $k) {
                 if (blank($in[$k] ?? null)) {
                     return $this->invalid($k, $k.' is required.');
                 }
+            }
+            if (blank($in['iban'] ?? null)) {
+                return $this->invalid('bank_account.iban', 'bank_account.iban must be a valid Saudi IBAN (SA + 22 digits).');
             }
             if (blank($in['cr_number'] ?? null) && blank($in['freelance_number'] ?? null)) {
                 return $this->invalid('cr_number', 'cr_number or freelance_number is required.');
@@ -275,7 +292,7 @@ class MockMerchants
             $has('cr_number') && filled($in['cr_number']) && ! preg_match('/^\d{10}$/', (string) $in['cr_number']) => $this->invalid('cr_number', 'cr_number must be 10 digits.'),
             $has('freelance_number') && filled($in['freelance_number']) && ! preg_match('/^(FL-?)?\d{6,12}$/i', (string) $in['freelance_number']) => $this->invalid('freelance_number', 'freelance_number is invalid.'),
             $has('vat_number') && filled($in['vat_number']) && ! preg_match('/^3\d{13}3$/', (string) $in['vat_number']) => $this->invalid('vat_number', 'vat_number must be 15 digits starting and ending with 3.'),
-            $has('iban') && ! Iban::valid((string) $in['iban']) => $this->invalid('iban', 'iban must be a valid Saudi IBAN.'),
+            $has('iban') && ! Iban::valid((string) $in['iban']) => $this->invalid('bank_account.iban', 'bank_account.iban must be a valid Saudi IBAN (SA + 22 digits).'),
             $has('logo_url') && filled($in['logo_url']) && ! (str_starts_with((string) $in['logo_url'], 'https://') && filter_var($in['logo_url'], FILTER_VALIDATE_URL)) => $this->invalid('logo_url', 'logo_url must be an https URL.'),
             $has('contact') && filled(data_get($in, 'contact.email')) && ! filter_var(data_get($in, 'contact.email'), FILTER_VALIDATE_EMAIL) => $this->invalid('contact.email', 'contact.email is invalid.'),
             $has('contact') && $creating && blank(data_get($in, 'contact.email')) => $this->invalid('contact.email', 'contact.email is required.'),
@@ -296,6 +313,7 @@ class MockMerchants
             $m['contact'] = array_merge($m['contact'] ?? [], array_intersect_key((array) $in['contact'], ['name' => 1, 'email' => 1, 'phone' => 1]));
         }
         isset($in['iban']) && $m['iban'] = Iban::normalize($in['iban']);
+        isset($in['holder_name']) && $m['holder_name'] = $in['holder_name'];
         isset($in['metadata']) && $m['metadata'] = (array) $in['metadata'];
 
         return $m;
@@ -324,7 +342,7 @@ class MockMerchants
             'object' => 'merchant', 'id' => $m['id'], 'reference' => $m['reference'], 'livemode' => false, 'status' => $m['status'],
             'legal_name' => $m['legal_name'], 'display_name' => $m['display_name'] ?? null, 'logo_url' => $m['logo_url'] ?? null,
             'cr_number' => $m['cr_number'] ?? null, 'freelance_number' => $m['freelance_number'] ?? null, 'vat_number' => $m['vat_number'] ?? null,
-            'iban_last4' => substr($m['iban'], -4), 'contact' => $m['contact'] ?? null, 'capabilities' => $m['capabilities'], 'limits' => $m['limits'],
+            'bank_account' => ['iban_last4' => substr($m['iban'], -4), 'holder_name' => $m['holder_name'] ?? $m['legal_name']], 'contact' => $m['contact'] ?? null, 'capabilities' => $m['capabilities'], 'limits' => $m['limits'],
             'requirements' => $this->requirements($m), 'metadata' => $m['metadata'] ?? (object) [], 'created_at' => $m['created_at'],
         ];
     }

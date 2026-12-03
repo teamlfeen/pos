@@ -59,7 +59,8 @@ class Merchants
             'cr_number' => $freelance ? null : $est->cr_number,
             'freelance_number' => $freelance ? strtoupper(preg_replace('/\s+/', '', (string) $est->freelance_number)) : null,
             'vat_number' => preg_match('/^3\d{13}3$/', (string) $est->vat_number) ? $est->vat_number : null,
-            'iban' => $account ? Iban::normalize($account->iban) : null,
+            // الآيبان واسم صاحب الحساب داخل bank_account كما في العقد النهائي (اختبار test-api 04/12)
+            'bank_account' => $account ? ['iban' => Iban::normalize($account->iban), 'holder_name' => Str::limit(trim((string) ($account->holder ?: $est->name)), 200, '')] : null,
             'contact' => array_filter(['name' => $owner?->name, 'email' => $owner?->email, 'phone' => preg_match('/^(9665|05)\d{8}$/', $phone) ? (str_starts_with($phone, '05') ? $phone : '+'.$phone) : null]),
             'metadata' => ['establishment' => (string) ($est->public_id ?: $est->id)],
         ], fn ($v) => $v !== null && $v !== []);
@@ -273,7 +274,7 @@ class Merchants
         $link->fill([
             'merchant_id' => $m['id'], 'reference' => $m['reference'] ?? $link->reference, 'status' => $m['status'] ?? null,
             'capabilities' => $m['capabilities'] ?? null, 'limits' => $m['limits'] ?? null, 'requirements' => $m['requirements'] ?? null,
-            'iban_last4' => $m['iban_last4'] ?? null, 'last_error' => null, 'synced_at' => now(),
+            'iban_last4' => data_get($m, 'bank_account.iban_last4', $m['iban_last4'] ?? null), 'last_error' => null, 'synced_at' => now(),
         ])->save();
     }
 

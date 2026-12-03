@@ -187,8 +187,16 @@ class LfeenPaymentsMerchantsTest extends TestCase
     {
         $lp = app(Client::class);
         $body = ['reference' => 'ref_1', 'legal_name' => 'Test Co', 'display_name' => ['ar' => 'تجربة'], 'cr_number' => '1010000001',
-            'iban' => 'SA0380000000608010167519', 'contact' => ['email' => 'a@b.sa', 'phone' => '0500000000']];
+            'bank_account' => ['iban' => 'SA0380000000608010167519', 'holder_name' => 'Test Co'], 'contact' => ['email' => 'a@b.sa', 'phone' => '0500000000']];
+        // الآيبان حقلًا مستقلًا (الشكل القديم) مرفوض كما في test-api
+        try {
+            $lp->post('merchants', ['reference' => 'ref_old', 'iban' => 'SA0380000000608010167519'] + array_diff_key($body, ['bank_account' => 1, 'reference' => 1]));
+            $this->fail('top-level iban');
+        } catch (LfeenPaymentsException $e) {
+            $this->assertSame('bank_account.iban', $e->param);
+        }
         $a = $lp->post('merchants', $body, 'key-1');
+        $this->assertSame(['iban_last4' => '7519', 'holder_name' => 'Test Co'], $a['bank_account']);
         $b = $lp->post('merchants', $body, 'key-1');
         $this->assertSame($a['id'], $b['id']);
         $this->assertSame(201, $b['_status']);
@@ -206,10 +214,10 @@ class LfeenPaymentsMerchantsTest extends TestCase
             $this->assertSame([422, 'parameter_invalid', 'vat_number'], [$e->status, $e->errorCode, $e->param]);
         }
         try {
-            $lp->post('merchants', ['iban' => 'SA0310000000000000000001'] + $body);
+            $lp->post('merchants', ['reference' => 'ref_4', 'bank_account' => ['iban' => 'SA0310000000000000000001']] + $body);
             $this->fail('bad iban');
         } catch (LfeenPaymentsException $e) {
-            $this->assertSame('iban', $e->param);
+            $this->assertSame('bank_account.iban', $e->param);
         }
 
         $lp->post('merchants', ['reference' => 'ref_2'] + $body);
@@ -221,7 +229,7 @@ class LfeenPaymentsMerchantsTest extends TestCase
         $this->assertSame(['ref_3'], array_column($next['data'], 'reference'));
         $this->assertFalse($next['has_more']);
         $this->assertArrayNotHasKey('iban', $a);
-        $this->assertSame('7519', $a['iban_last4']);
+        $this->assertSame('7519', $a['bank_account']['iban_last4']);
 
         // عميل آخر لا يرى المنشأة
         $this->assertSame(404, (new MockMerchants('cli_test_other'))->route('GET', 'merchants/'.$a['id'], [], [], [])[0]);
