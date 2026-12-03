@@ -178,6 +178,14 @@ class NafathTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_the_page_polls_the_real_status_route(): void
+    {
+        $html = $this->actingAs($this->owner)->get(route('structure'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/data-nafath[^>]*data-status="([^"]+)"/', $html);
+        preg_match('/data-nafath[^>]*data-status="([^"]+)"/', $html, $m);
+        $this->assertSame(route('legal-request.nafath.status', 7), html_entity_decode($m[1]).'/7');
+    }
+
     public function test_jwt_verification_checks_signature_and_expiry(): void
     {
         $d = openssl_pkey_get_details($this->key);

@@ -126,7 +126,7 @@
                 </div>
                 {{-- نفاذ (TAS-2961): يكتب التاجر رقم الهوية فيصل طلب إلى تطبيق نفاذ، ولا تكتمل الخطوة إلا بعد نجاحه --}}
                 <div class="sm:col-span-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-nafath data-state="{{ $lgNafathOk ? 'done' : 'idle' }}"
-                    data-start="{{ route('legal-request.nafath') }}" data-status="{{ url('/legal-request/nafath') }}" data-verified-id="{{ $lgEst->legal_nafath_at ? $lgEst->legal_nafath_id : '' }}" data-verified-name="{{ $lgEst->legal_nafath_at ? $lgEst->legal_nafath_name : '' }}">
+                    data-start="{{ route('legal-request.nafath') }}" data-status="{{ route('legal-request.nafath') }}" data-verified-id="{{ $lgEst->legal_nafath_at ? $lgEst->legal_nafath_id : '' }}" data-verified-name="{{ $lgEst->legal_nafath_at ? $lgEst->legal_nafath_name : '' }}">
                     <div class="flex flex-wrap items-center gap-3">
                         <svg class="size-8 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7z"/><path d="M9.5 11.5a2.5 2.5 0 1 1 5 0v1.5h-5z"/></svg>
                         <div class="min-w-0 flex-1 basis-56">
