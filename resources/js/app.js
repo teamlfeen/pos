@@ -111,7 +111,7 @@ document.readyState === 'loading' ? addEventListener('DOMContentLoaded', bootTab
 // جديدًا (أو ينتقل إلى تابها إن كان مفتوحًا)، والتنقل داخل الشاشة نفسها وإرسال النماذج يحدّثان رابط التاب الحالي.
 const ws = (() => {
     const bar = document.getElementById('wsBar');
-    if (!bar) return null;
+    if (!bar || document.documentElement.classList.contains('in-frame')) return null; // داخل نافذة منبثقة: لا تابات عمل (sessionStorage مشترك مع الصفحة الأم)
     const KEY = 'ws.tabs', ACT = 'ws.active', NEW = 'ws.new', MAX = 12;
     const read = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || []; } catch { return []; } };
     const save = (tabs, active) => { sessionStorage.setItem(KEY, JSON.stringify(tabs)); sessionStorage.setItem(ACT, active); };
@@ -212,6 +212,16 @@ const ws = (() => {
     return { open, close };
 })();
 window.ws = ws;
+
+// داخل نافذة منبثقة (html.in-frame، TAS-3039): رابط إلى شاشة الصفحة الأم نفسها يُفتح فيها لا داخل الإطار
+if (document.documentElement.classList.contains('in-frame')) {
+    document.addEventListener('click', (e) => {
+        const a = e.target.closest('a[href]');
+        if (!a || a.target || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const u = new URL(a.href, location.href);
+        if (u.origin === location.origin && u.pathname === top.location.pathname) { e.preventDefault(); top.location.href = u.href; }
+    });
+}
 
 // عنوان الصفحة الثابت: يأخذ مكانه تحت الرأس وتابات العمل، ويظهر له حد سفلي عندما يلتصق
 (() => {

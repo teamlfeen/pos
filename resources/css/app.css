@@ -459,3 +459,9 @@ html.density-compact main { padding-top: .5rem; }
 input[type='number']::-webkit-inner-spin-button,
 input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+
+/* صفحة داخل نافذة منبثقة لشاشة أخرى (TAS-3039، html.in-frame من رأس app.blade): المحتوى وحده */
+html.in-frame .side-rail, html.in-frame #topBar, html.in-frame [data-sub-banner] { display: none !important; }
+html.in-frame main { padding-top: .75rem; padding-inline: 1rem; }
+/* العنوان في رأس النافذة، فلا يتكرر في الصفحة؛ وتبقى أزرارها */
+html.in-frame #pageHead > h1, html.in-frame #pageHead > p { display: none; }

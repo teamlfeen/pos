@@ -28,6 +28,8 @@
             // نسخة في المتصفح للصفحات العامة (المتجر، والدخول…) على الجهاز نفسه
             if (P.theme === 'system') localStorage.removeItem('theme'); else localStorage.theme = P.theme;
             localStorage.removeItem('navRail');
+            // داخل نافذة منبثقة من شاشة أخرى للنظام نفسه (مثل «العقود» في نقطة التأجير، TAS-3039): الصفحة وحدها بلا قائمة جانبية ولا رأس ولا تابات عمل
+            try { if (self !== top && top.location.origin === location.origin) h.classList.add('in-frame'); } catch (e) {}
         })();
     </script>
     <script>window.I18N = {{ Js::from(\App\Support\JsLang::current()) }}; window.__ ??= (s) => (window.I18N && window.I18N[s]) || s;</script>

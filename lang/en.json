@@ -14726,5 +14726,9 @@
     "فاتورة ضريبية للدفعة المقدمة عند القبض": "Tax invoice for the advance payment when received",
     "تصدر فاتورة دفعة مقدمة تُبلَّغ للهيئة، وتُستحق ضريبتها وقت القبض، ثم تخصمها الفاتورة النهائية. اخترها إن طلبها محاسبك.": "A prepayment invoice is issued and reported to ZATCA, its VAT is due when received, and the final invoice deducts it. Choose this if your accountant requires it.",
     "، ويُصدر له سند قبض فقط. وتصدر الفاتورة الضريبية عند البيع ويُخصم العربون منها": ", and it gets a receipt voucher only. The tax invoice is issued at sale and the deposit is deducted from it",
-    "يُصدر له سند قبض، وتصدر الفاتورة الضريبية عند البيع.": "It gets a receipt voucher, and the tax invoice is issued at sale."
+    "يُصدر له سند قبض، وتصدر الفاتورة الضريبية عند البيع.": "It gets a receipt voucher, and the tax invoice is issued at sale.",
+    "الدرج": "Cash drawer",
+    "أجهزة": "terminals",
+    "على حساب العميل": "On the customer's account",
+    "فتح في تبويب": "Open in a tab"
 }

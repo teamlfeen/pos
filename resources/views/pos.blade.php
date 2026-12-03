@@ -20,6 +20,15 @@
                 @can('manage-cash')<button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.cashDlg()">{{ __('حركة نقدية') }}</button>@endcan
                 <button type="button" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('details').open = false; POS.screens()">{{ __('شاشة العميل') }}</button>
                 <a href="{{ route('sessions.show', $register->openSession) }}" class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800">{{ __('الوردية / الإغلاق') }}</a>
+                @if ($priceLists->isNotEmpty())
+                {{-- على الجوال قائمة «الصندوق» مخفية، فهذه نسخة من قائمة الأسعار مربوطة بـ #plSel --}}
+                <label class="mt-1 block border-t border-slate-100 px-3 pb-2 pt-2.5 text-sm dark:border-slate-800"><span class="mb-1 block text-xs text-slate-500">{{ __('قائمة الأسعار') }}</span>
+                    <select id="plSelM" class="input !py-1.5 text-sm" @disabled(! $canPriceList)>
+                        <option value="">{{ __('أسعار حسب العميل') }}</option>
+                        @foreach ($priceLists as $pl)<option value="{{ $pl['id'] }}">{{ $pl['name'] }}</option>@endforeach
+                    </select>
+                </label>
+                @endif
             </div>
         </details>
         @endif
@@ -107,6 +116,16 @@
                     <a role="menuitem" href="{{ route('sessions.show', $register->openSession) }}" class="{{ $mi }}">{{ __('تفاصيل الوردية') }}</a>
                     <a role="menuitem" href="{{ route('sessions.show', $register->openSession) }}#close-form" class="{{ $mi }}">{{ __('إغلاق الوردية') }}</a>
                     <a role="menuitem" href="{{ route('pos') }}" class="{{ $mi }}" data-ws="same">{{ __('تغيير الصندوق') }}</a>
+                    @if ($priceLists->isNotEmpty())
+                    {{-- قائمة الأسعار لهذه الفاتورة (TAS-3039): الأسعار تتبع العميل (قائمته أو قائمة مجموعته) تلقائيًا، ومن له صلاحية قوائم الأسعار يغيّرها --}}
+                    <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+                    <label class="block px-3 pb-2 pt-1.5 text-sm"><span class="mb-1 block text-xs text-slate-500">{{ __('قائمة الأسعار') }}</span>
+                        <select id="plSel" class="input !py-1.5 text-sm" @disabled(! $canPriceList)>
+                            <option value="">{{ __('أسعار حسب العميل') }}</option>
+                            @foreach ($priceLists as $pl)<option value="{{ $pl['id'] }}">{{ $pl['name'] }}</option>@endforeach
+                        </select>
+                    </label>
+                    @endif
                 </div>
             </details>
         @endif
@@ -1009,6 +1028,7 @@
                 l.price = (lp ?? l.base) + (l.mx || 0); l.listed = lp != null;
             });
             const b = $('plBadge');
+            if ($('plSelM')) $('plSelM').value = $('plSel').value;
             if (b) { b.textContent = L ? __('الأسعار: ') + L.name : ''; b.classList.toggle('hidden', !L); }
         }
         function promoFor(l) {
@@ -3552,6 +3572,7 @@
         function syncPartyPay() { document.querySelectorAll('[data-needs-party]').forEach(b => b.hidden = !$('party').value); if ($('payDlg').open && !split) qMethod(qm); }
         syncPartyPay();
         $('plSel')?.addEventListener('change', () => { render(); renderHits(); });
+        $('plSelM')?.addEventListener('change', e => { $('plSel').value = e.target.value; $('plSel').dispatchEvent(new Event('change')); });
         // مشاركة الفاتورة ملف PDF (واتساب وغيره من قائمة المشاركة في الجهاز)، وإلا نسخ رابط PDF المباشر
         const canShareFiles = (() => { try { return !!navigator.canShare?.({files: [new File([''], 'x.pdf', {type: 'application/pdf'})]}); } catch { return false; } })();
         function sharePdf(data) {
