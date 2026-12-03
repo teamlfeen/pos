@@ -100,6 +100,9 @@
                 <h2 class="mb-3 font-bold">{{ __('العميل والمدة') }}</h2>
                 <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
                     <dt class="text-slate-500">{{ __('العميل') }}</dt><dd>{{ $c->party->name }}@if ($c->party->phone) · <span dir="ltr">{{ $c->party->phone }}</span>@endif</dd>
+                    @foreach ((array) $c->identity as $row)
+                        <dt class="text-slate-500">{{ \App\Services\RentalIdentity::snapLabel($row) }}</dt><dd @if (in_array($row['key'], ['national_id', 'id_version', 'id_expiry', 'birth_date', 'license'], true)) dir="ltr" class="text-end" @endif>{{ \App\Services\RentalIdentity::snapValue($row) }}</dd>
+                    @endforeach
                     <dt class="text-slate-500">{{ __('من') }}</dt><dd dir="ltr" class="text-end">{{ $dt($c->starts_at) }}</dd>
                     <dt class="text-slate-500">{{ __('إلى') }}</dt><dd dir="ltr" @class(['text-end', 'font-semibold text-rose-600' => $state === 'overdue'])>{{ $dt($c->ends_at) }}</dd>
                     <dt class="text-slate-500">{{ __('التسليم') }}</dt><dd>{{ $c->lines->map(fn ($l) => $l->fulfilmentKey())->unique()->count() > 1 ? __('لكل معدة طريقة استلامها') : __(\App\Models\RentalContract::FULFILMENT[$c->fulfilment]) }}@if ($c->delivery_address)<div class="whitespace-pre-line text-slate-500">{{ $c->delivery_address }}</div>@endif</dd>
@@ -111,6 +114,7 @@
                     <dt>{{ __('الإيجار') }}</dt><dd>{{ number_format((float) $c->rent_total, 2) }}</dd>
                     @if ((float) $c->discount > 0)<dt>{{ __('الخصم') }}</dt><dd>−{{ number_format((float) $c->discount, 2) }}</dd>@endif
                     @if ((float) $c->delivery_fee > 0)<dt>{{ __('التوصيل') }}</dt><dd>{{ number_format((float) $c->delivery_fee, 2) }}</dd>@endif
+                    @if ((float) $c->setup_fee > 0)<dt title="{{ collect($c->services)->map(fn ($x) => \App\Services\Rentals::serviceName($x))->join('، ') }}">{{ __('خدمات التجهيز') }}</dt><dd>{{ number_format((float) $c->setup_fee, 2) }}</dd>@endif
                     @if ($c->status === 'returned')
                         @if ((float) $c->late_fee > 0)<dt>{{ __('رسوم التأخير') }}</dt><dd>{{ number_format((float) $c->late_fee, 2) }}</dd>@endif
                         @if ((float) $c->damage_fee > 0)<dt>{{ __('رسوم التلف والنقص') }}</dt><dd>{{ number_format((float) $c->damage_fee, 2) }}</dd>@endif

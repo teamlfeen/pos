@@ -24,7 +24,7 @@ class RentalContract extends Model
 
     protected function casts(): array
     {
-        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'picked_up_at' => 'datetime', 'returned_at' => 'datetime', 'extensions' => 'array',
+        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'picked_up_at' => 'datetime', 'returned_at' => 'datetime', 'extensions' => 'array', 'identity' => 'array', 'services' => 'array', 'setup_fee' => 'decimal:2',
             'delivery_fee' => 'decimal:2', 'rent_total' => 'decimal:2', 'discount' => 'decimal:2', 'late_fee' => 'decimal:2', 'damage_fee' => 'decimal:2',
             'security_amount' => 'decimal:2', 'security_paid' => 'decimal:2', 'security_applied' => 'decimal:2', 'security_refunded' => 'decimal:2', 'down_payment' => 'decimal:2'];
     }

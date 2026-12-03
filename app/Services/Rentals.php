@@ -43,7 +43,7 @@ class Rentals
     ];
 
     /** أصناف رسوم الفاتورة (خدمات مخفية من البيع) */
-    public const FEES = ['late' => 'رسوم تأخير إرجاع المعدات', 'damage' => 'رسوم تلف ونقص المعدات', 'delivery' => 'توصيل المعدات واستلامها'];
+    public const FEES = ['late' => 'رسوم تأخير إرجاع المعدات', 'damage' => 'رسوم تلف ونقص المعدات', 'delivery' => 'توصيل المعدات واستلامها', 'setup' => 'تجهيز المعدات وتركيبها'];
 
     public function __construct(private readonly SaleService $sales, private readonly PaymentRecorder $payments, private readonly PrepaymentService $prepayments) {}
 
@@ -53,6 +53,31 @@ class Rentals
         $s['terms'] = is_array($s['terms']) && $s['terms'] ? $s['terms'] : self::DEFAULT_TERMS;
 
         return $s;
+    }
+
+    /**
+     * خدمات التجهيز التي يعرّفها التاجر (TAS-3005): تركيب، إعداد موقع، تشغيل… بسعر ثابت للعقد، وتظهر في نقطة التأجير والمنيو.
+     *
+     * @return list<array{key: string, name: string, name_en: ?string, price: float}>
+     */
+    public static function services(?Establishment $est): array
+    {
+        return array_values(array_filter(array_map(fn ($x) => is_array($x) && ! empty($x['key']) && ! empty($x['name'])
+            ? ['key' => (string) $x['key'], 'name' => (string) $x['name'], 'name_en' => $x['name_en'] ?? null, 'price' => round(max(0, (float) ($x['price'] ?? 0)), 2)] : null,
+            (array) ($est?->settings['rental']['services'] ?? []))));
+    }
+
+    /** الخدمات المختارة بمفاتيحها، بأسعار الإعداد (لا يُقبل سعر من الطلب) */
+    public static function pickServices(?Establishment $est, mixed $keys): array
+    {
+        $keys = array_map('strval', array_filter((array) $keys, 'is_scalar'));
+
+        return array_values(array_filter(self::services($est), fn ($x) => in_array($x['key'], $keys, true)));
+    }
+
+    public static function serviceName(array $x): string
+    {
+        return app()->getLocale() === 'en' && ! empty($x['name_en']) ? $x['name_en'] : $x['name'];
     }
 
     public static function tz(): string
@@ -238,15 +263,23 @@ class Rentals
                 throw ValidationException::withMessages(['delivery_address' => __('اكتب موقع التوصيل.')]);
             }
             $rent = round(array_sum(array_column($lines, 'amount')), 2);
+            $services = self::pickServices($est, $data['services'] ?? []);
+            $identity = RentalIdentity::apply($est, $party, isset($data['identity']) && is_array($data['identity']) ? $data['identity'] : null);
             $contract = RentalContract::create([
                 'establishment_id' => $est->id, 'branch_id' => $branch->id, 'party_id' => $party->id,
                 'number' => DocumentNumber::next($est->id, $branch->id, 'rental_contract', $branch->code),
                 'status' => 'reserved', 'starts_at' => $from, 'ends_at' => $to,
                 'fulfilment' => $delivery ? 'delivery' : 'pickup', 'delivery_address' => $delivery ? mb_substr(trim($data['delivery_address']), 0, 500) : null,
                 'delivery_fee' => $delivery ? round(max(0, (float) ($data['delivery_fee'] ?? 0)), 2) : 0,
+                'services' => $services ?: null, 'setup_fee' => round(array_sum(array_column($services, 'price')), 2),
                 'rent_total' => $rent, 'discount' => round(min($rent, max(0, (float) ($data['discount'] ?? 0))), 2),
-                'security_amount' => $security, 'notes' => $data['notes'] ?? null, 'user_id' => $user->id,
+                'security_amount' => $security, 'notes' => $data['notes'] ?? null, 'identity' => $identity ?: null, 'user_id' => $user->id,
             ]);
+            // طلب من منيو التأجير صار عقدًا
+            if (! empty($data['request_id'])) {
+                \App\Models\RentalRequest::where(['establishment_id' => $est->id, 'id' => (int) $data['request_id']])->whereIn('status', ['pending', 'accepted'])
+                    ->update(['status' => 'done', 'rental_contract_id' => $contract->id, 'party_id' => $party->id, 'handled_by' => $user->id, 'handled_at' => now()]);
+            }
             foreach ($lines as $l) {
                 $contract->lines()->create($l);
             }
@@ -321,6 +354,9 @@ class Rentals
         }
         if ((float) $contract->delivery_fee > 0.004) {
             $items[] = ['product_id' => $this->feeProduct($contract->establishment, 'delivery')->id, 'quantity' => 1, 'price' => (float) $contract->delivery_fee, 'discount' => 0];
+        }
+        if ((float) $contract->setup_fee > 0.004) {
+            $items[] = ['product_id' => $this->feeProduct($contract->establishment, 'setup')->id, 'quantity' => 1, 'price' => (float) $contract->setup_fee, 'discount' => 0];
         }
         $invoice = $this->sales->create($register, [
             'party_id' => $contract->party_id, 'items' => $items, 'payments' => array_values($payments),
@@ -426,7 +462,7 @@ class Rentals
             $discount -= $take;
             $items[] = ['product_id' => $product->id, 'quantity' => (int) $l->quantity, 'price' => (float) $l->unit_rent, 'discount' => $take];
         }
-        foreach (['late' => $lateTotal, 'damage' => $damageTotal, 'delivery' => $invoiced ? 0.0 : (float) $contract->delivery_fee] as $k => $amt) {
+        foreach (['late' => $lateTotal, 'damage' => $damageTotal, 'delivery' => $invoiced ? 0.0 : (float) $contract->delivery_fee, 'setup' => $invoiced ? 0.0 : (float) $contract->setup_fee] as $k => $amt) {
             if ($amt > 0.004) {
                 $items[] = ['product_id' => $this->feeProduct($est, $k)->id, 'quantity' => 1, 'price' => $amt, 'discount' => 0];
             }
@@ -514,13 +550,17 @@ class Rentals
         if ($delivery > 0) {
             $rows[] = ['product_id' => $this->feeProduct($est, 'delivery')->id, 'quantity' => 1, 'price' => $delivery, 'discount' => 0];
         }
+        $setup = round(array_sum(array_column(self::pickServices($est, $data['services'] ?? []), 'price')), 2);
+        if ($setup > 0) {
+            $rows[] = ['product_id' => $this->feeProduct($est, 'setup')->id, 'quantity' => 1, 'price' => $setup, 'discount' => 0];
+        }
         $priced = $this->sales->priceLines($est, $rows, (int) $register->branch_id);
         $total = round(array_sum(array_column($priced, 'line_total')), 2);
         $vat = round(array_sum(array_column($priced, 'vat')), 2);
         $depo = round(array_sum(array_column($built, 'deposit')), 2);
         $security = isset($data['security_amount']) && $data['security_amount'] !== '' && $data['security_amount'] !== null ? round(max(0, (float) $data['security_amount']), 2) : $depo;
 
-        return ['hours' => self::hours($from, $to), 'lines' => $lines, 'rent' => $rent, 'discount' => $discount, 'delivery' => $delivery,
+        return ['hours' => self::hours($from, $to), 'lines' => $lines, 'rent' => $rent, 'discount' => $discount, 'delivery' => $delivery, 'setup' => $setup,
             'net' => round($total - $vat, 2), 'vat' => $vat, 'total' => $total, 'deposit' => $depo, 'security' => $security];
     }
 

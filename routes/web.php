@@ -386,6 +386,13 @@ Route::prefix('t/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(Ta
 Route::get('/m/{token}', [TableMenuController::class, 'branch'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu');
 Route::post('/m/{token}/order', [TableMenuController::class, 'branchOrder'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:6,1,menu-order')->name('branch.menu.order');
 Route::get('/m/{token}/status', [TableMenuController::class, 'branchStatus'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.status');
+// منيو التأجير الإلكتروني لكل فرع (TAS-3005)
+Route::prefix('rent/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(\App\Http\Controllers\RentalMenuController::class)->group(function () {
+    Route::get('/', 'show')->middleware('throttle:60,1')->name('rental.menu');
+    Route::post('/quote', 'quote')->middleware('throttle:120,1')->name('rental.menu.quote');
+    Route::post('/', 'order')->middleware('throttle:6,1,rental-order')->name('rental.menu.order');
+    Route::get('/status', 'status')->middleware('throttle:60,1')->name('rental.menu.status');
+});
 Route::get('/m/{token}/logo.png', [TableMenuController::class, 'logo'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1')->name('branch.menu.logo');
 Route::get('/media/menu/{file}', [TableMenuController::class, 'media'])->where('file', '[0-9]+-[a-z0-9]{16}\.(webp|mp4|webm)')->name('menu.media');
 
@@ -867,6 +874,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/items', 'itemStore')->name('items.store');
         Route::put('/items/{item}', 'itemUpdate')->wherePublicId('item')->name('items.update');
         Route::put('/settings', 'settings')->name('settings');
+        Route::put('/settings/identity', 'identitySettings')->name('settings.identity');
+        Route::put('/settings/menu', 'menuSettings')->name('settings.menu');
+        Route::get('/party-identity', 'partyIdentity')->name('party-identity');
+        Route::get('/requests', 'requests')->name('requests');
+        Route::post('/requests/{rentalRequest}/open', 'requestOpen')->wherePublicId('rentalRequest')->name('requests.open');
+        Route::post('/requests/{rentalRequest}/reject', 'requestReject')->wherePublicId('rentalRequest')->name('requests.reject');
         Route::get('/{contract}', 'show')->wherePublicId('contract')->name('show');
         Route::post('/{contract}/pickup', 'pickup')->wherePublicId('contract')->name('pickup');
         Route::post('/{contract}/extend', 'extend')->wherePublicId('contract')->name('extend');

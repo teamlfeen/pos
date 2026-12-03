@@ -10,8 +10,11 @@ use App\Models\PaymentTerminal;
 use App\Models\RentalContract;
 use App\Models\RentalContractLine;
 use App\Models\RentalItem;
+use App\Models\RentalRequest;
 use App\Models\RentalUnit;
 use App\Models\User;
+use App\Services\RentalIdentity;
+use App\Services\RentalMenu;
 use App\Services\Rentals;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -116,6 +119,11 @@ class RentalController extends Controller
             'lines.*.quantity' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'lines.*.period' => ['nullable', 'string', 'max:10', 'regex:/^(auto|hour|day|week|month|x\d{1,3})$/'],
             'down_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'identity' => ['nullable', 'array', 'max:30'],
+            'identity.*' => ['nullable', 'string', 'max:150'],
+            'services' => ['nullable', 'array', 'max:20'],
+            'services.*' => ['string', 'max:20'],
+            'request_id' => ['nullable', 'integer'],
         ] + ((float) $request->input('down_amount') > 0 ? $this->payRules() : [])); // بلا عربون لا تلزم حقول الدفع (تُخفى وتُعطَّل في النافذة)
         if ((float) ($data['down_amount'] ?? 0) > 0) {
             $data['down_payment'] = ['amount' => $data['down_amount']] + collect($data)->only(['cash_register_id', 'method', 'payment_terminal_id', 'financial_account_id', 'reference'])->all();
@@ -265,6 +273,10 @@ class RentalController extends Controller
             'terminals' => PaymentTerminal::where('branch_id', $register->branch_id)->where('is_active', true)->orderBy('name')->get(),
             'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(),
             'registers' => collect([$register]),
+            // TAS-3005: حقول هوية المستأجر، وخدمات التجهيز، وطلبات منيو التأجير
+            'idFields' => RentalIdentity::visible($u->establishment),
+            'services' => array_map(fn ($x) => ['key' => $x['key'], 'name' => Rentals::serviceName($x), 'price' => $x['price']], Rentals::services($u->establishment)),
+            'menuOn' => RentalMenu::settings($u->establishment)['on'],
         ]);
     }
 
@@ -387,6 +399,11 @@ class RentalController extends Controller
             'lines.*.period' => ['nullable', 'string', 'max:10', 'regex:/^(auto|hour|day|week|month|x\d{1,3})$/'],
             'lines.*.fulfilment' => ['nullable', Rule::in(array_keys(\App\Models\RentalContractLine::FULFILMENTS))],
             'lines.*.location_id' => ['nullable', 'integer'],
+            'identity' => ['nullable', 'array', 'max:30'],
+            'identity.*' => ['nullable', 'string', 'max:150'],
+            'services' => ['nullable', 'array', 'max:20'],
+            'services.*' => ['string', 'max:20'],
+            'request_id' => ['nullable', 'integer'],
         ];
     }
 
@@ -483,10 +500,122 @@ class RentalController extends Controller
         $d = $request->validate(['grace_hours' => ['required', 'numeric', 'min:0', 'max:72'], 'late_multiplier' => ['required', 'numeric', 'min:0', 'max:10'], 'terms' => ['nullable', 'string', 'max:5000']]);
         $est = $u->establishment;
         $terms = collect(preg_split('/\r?\n/', (string) ($d['terms'] ?? '')))->map(fn ($t) => trim($t))->filter()->values()->take(30)->all();
-        $est->settings = array_merge($est->settings ?? [], ['rental' => ['grace_hours' => (float) $d['grace_hours'], 'late_multiplier' => (float) $d['late_multiplier'], 'terms' => $terms ?: null]]);
-        $est->save();
+        $this->saveRental($est, ['grace_hours' => (float) $d['grace_hours'], 'late_multiplier' => (float) $d['late_multiplier'], 'terms' => $terms ?: null]);
 
         return back()->with('status', __('حُفظت إعدادات الإيجار.'));
+    }
+
+    /** يدمج جزءًا من إعدادات الإيجار مع الباقي (الهوية والخدمات والمنيو لا تُمسح بحفظ غيرها) */
+    private function saveRental(\App\Models\Establishment $est, array $part): void
+    {
+        $settings = $est->settings ?? [];
+        $settings['rental'] = array_merge((array) ($settings['rental'] ?? []), $part);
+        $est->settings = $settings;
+        $est->save();
+    }
+
+    /** حقول هوية المستأجر (TAS-3005): حالة كل حقل أساسي، والحقول الخاصة */
+    public function identitySettings(Request $request): RedirectResponse
+    {
+        $u = $this->manager($request);
+        $d = $request->validate([
+            'modes' => ['nullable', 'array'],
+            'modes.*' => ['nullable', Rule::in(array_keys(RentalIdentity::MODES))],
+            'custom' => ['nullable', 'array', 'max:'.RentalIdentity::MAX_CUSTOM],
+            'custom.*.key' => ['nullable', 'string', 'max:10'],
+            'custom.*.label' => ['nullable', 'string', 'max:60'],
+            'custom.*.label_en' => ['nullable', 'string', 'max:60'],
+            'custom.*.type' => ['nullable', Rule::in(array_keys(RentalIdentity::TYPES))],
+            'custom.*.mode' => ['nullable', Rule::in(array_keys(RentalIdentity::MODES))],
+            'custom.*.options' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $this->saveRental($u->establishment, ['identity' => RentalIdentity::clean($d['modes'] ?? [], array_values($d['custom'] ?? []))]);
+
+        return back()->with('status', __('حُفظت بيانات هوية المستأجر.'));
+    }
+
+    /** منيو التأجير وخدمات التجهيز (TAS-3005) */
+    public function menuSettings(Request $request): RedirectResponse
+    {
+        $u = $this->manager($request);
+        $d = $request->validate([
+            'on' => ['nullable', 'boolean'], 'pickup' => ['nullable', 'boolean'], 'delivery' => ['nullable', 'boolean'], 'ask_identity' => ['nullable', 'boolean'],
+            'delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:99999'], 'lead_hours' => ['required', 'integer', 'min:0', 'max:168'],
+            'note' => ['nullable', 'string', 'max:500'],
+            'services' => ['nullable', 'array', 'max:20'],
+            'services.*.key' => ['nullable', 'string', 'max:20'],
+            'services.*.name' => ['nullable', 'string', 'max:80'],
+            'services.*.name_en' => ['nullable', 'string', 'max:80'],
+            'services.*.price' => ['nullable', 'numeric', 'min:0', 'max:999999'],
+        ]);
+        if (! $request->boolean('pickup') && ! $request->boolean('delivery')) {
+            throw ValidationException::withMessages(['pickup' => __('اختر طريقة استلام واحدة على الأقل.')]);
+        }
+        $services = collect($d['services'] ?? [])->filter(fn ($x) => filled(trim((string) ($x['name'] ?? ''))))->take(20)->map(fn ($x) => [
+            'key' => preg_match('/^s[a-z0-9]{6}$/', (string) ($x['key'] ?? '')) ? $x['key'] : 's'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(6)),
+            'name' => mb_substr(trim($x['name']), 0, 80), 'name_en' => filled($x['name_en'] ?? null) ? mb_substr(trim($x['name_en']), 0, 80) : null,
+            'price' => round((float) ($x['price'] ?? 0), 2),
+        ])->values()->all();
+        $this->saveRental($u->establishment, ['services' => $services, 'menu' => [
+            'on' => $request->boolean('on'), 'pickup' => $request->boolean('pickup'), 'delivery' => $request->boolean('delivery'), 'ask_identity' => $request->boolean('ask_identity'),
+            'delivery_fee' => round((float) ($d['delivery_fee'] ?? 0), 2), 'lead_hours' => (int) $d['lead_hours'], 'note' => filled($d['note'] ?? null) ? trim($d['note']) : null,
+        ]]);
+
+        return back()->with('status', __('حُفظت إعدادات منيو التأجير.'));
+    }
+
+    /** بيانات هوية العميل المحفوظة في ملفه (نافذة الدفع تملؤها عند اختياره) */
+    public function partyIdentity(Request $request): JsonResponse
+    {
+        $u = $this->guard($request);
+        $party = Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->findOrFail($request->integer('party'));
+
+        return response()->json(['values' => RentalIdentity::values($party)]);
+    }
+
+    /** طلبات منيو التأجير لفرع الصندوق: الجديدة وقيد التنفيذ، وآخر ما عولج اليوم */
+    public function requests(Request $request): JsonResponse
+    {
+        $u = $this->guard($request);
+        $register = CashRegister::forUser($u)->findOrFail($request->integer('register'));
+        $tz = Rentals::tz();
+        $rows = RentalRequest::where(['establishment_id' => $u->establishment_id, 'branch_id' => $register->branch_id])
+            ->where(fn ($q) => $q->whereIn('status', ['pending', 'accepted'])->orWhere('updated_at', '>=', now()->subDay()))
+            ->latest('id')->limit(40)->get();
+        // أسماء المعدات بلغة العرض الحالية (الطلب يحفظ الاسم بلغة العميل)
+        $names = RentalItem::where('establishment_id', $u->establishment_id)->whereIn('id', $rows->flatMap(fn ($r) => array_column((array) $r->items, 'item_id'))->unique())->get()->mapWithKeys(fn ($i) => [$i->id => $i->displayName()]);
+
+        return response()->json(['pending' => $rows->where('status', 'pending')->count(), 'requests' => $rows->map(fn (RentalRequest $r) => [
+            'id' => $r->id, 'number' => $r->public_id, 'status' => $r->status, 'status_label' => __(RentalRequest::STATUSES[$r->status]),
+            'name' => $r->name, 'phone' => $r->phone, 'from' => $r->starts_at->timezone($tz)->format('Y-m-d H:i'), 'to' => $r->ends_at->timezone($tz)->format('Y-m-d H:i'),
+            'items' => array_map(fn ($l) => ['name' => $names[$l['item_id']] ?? $l['name'], 'quantity' => (int) $l['quantity']], (array) $r->items),
+            'delivery' => $r->fulfilment === 'delivery', 'address' => $r->address, 'services' => array_map(fn ($x) => Rentals::serviceName($x), (array) $r->services),
+            'estimate' => (float) $r->estimate, 'notes' => $r->notes, 'at' => $r->created_at->timezone($tz)->format('Y-m-d H:i'),
+            'contract' => $r->contract ? ['number' => $r->contract->number, 'url' => route('rentals.show', $r->contract)] : null,
+        ])->values()]);
+    }
+
+    public function requestOpen(Request $request, RentalRequest $rentalRequest, RentalMenu $menu): JsonResponse
+    {
+        $u = $this->ownRequest($request, $rentalRequest);
+
+        return response()->json($menu->open($rentalRequest, $u));
+    }
+
+    public function requestReject(Request $request, RentalRequest $rentalRequest, RentalMenu $menu): JsonResponse
+    {
+        $u = $this->ownRequest($request, $rentalRequest);
+        $menu->reject($rentalRequest, $u, $request->validate(['reason' => ['nullable', 'string', 'max:300']])['reason'] ?? null);
+
+        return response()->json(['message' => __('رُفض الطلب.')]);
+    }
+
+    private function ownRequest(Request $request, RentalRequest $r): User
+    {
+        $u = $this->guard($request);
+        abort_unless($r->establishment_id === $u->establishment_id && $u->branchIds()->contains($r->branch_id), 404);
+
+        return $u;
     }
 
     /** @return array{0: array, 1: ?list<string>} */

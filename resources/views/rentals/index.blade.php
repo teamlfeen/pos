@@ -108,6 +108,26 @@
             <span id="rc-span" class="ms-auto self-center text-xs text-slate-500"></span>
         </div>
 
+        @php
+            $rcId = \App\Services\RentalIdentity::visible(auth()->user()->establishment);
+            $rcSvc = \App\Services\Rentals::services(auth()->user()->establishment);
+        @endphp
+        @if ($rcId)
+            {{-- بيانات هوية المستأجر (TAS-3005): تُملأ من ملف العميل عند اختياره، وتُحفظ فيه --}}
+            <div class="fd-sec">{{ __('بيانات المستأجر') }}</div>
+            @foreach ($rcId as $fd)
+                <div>
+                    <label class="label" for="rc-id-{{ $fd['key'] }}">{{ $fd['label'] }}</label>
+                    @if ($fd['type'] === 'select')
+                        <select id="rc-id-{{ $fd['key'] }}" name="identity[{{ $fd['key'] }}]" data-rc-id class="input" disabled @required($fd['required'])><option value="">—</option>@foreach ($fd['options'] as $i => $o)<option value="{{ $fd['values'][$i] }}">{{ $o }}</option>@endforeach</select>
+                    @else
+                        <input id="rc-id-{{ $fd['key'] }}" name="identity[{{ $fd['key'] }}]" data-rc-id class="input" type="{{ $fd['type'] === 'date' ? 'date' : 'text' }}" @if (in_array($fd['type'], ['number', 'date'], true) || $fd['key'] === 'national_id') dir="ltr" @endif maxlength="150" autocomplete="off" disabled @required($fd['required'])>
+                    @endif
+                </div>
+            @endforeach
+            <p class="text-xs text-slate-500 sm:col-span-2">{{ __('اختر العميل أولًا، فتُملأ بياناته المحفوظة.') }}</p>
+        @endif
+
         <div class="fd-sec">{{ __('المعدات') }}</div>
         <div class="sm:col-span-2">
             <div id="rc-lines" class="space-y-2"></div>
@@ -122,6 +142,11 @@
         </div>
         <div class="sm:col-span-2" data-rc-delivery><label class="label" for="rc-addr">{{ __('موقع التوصيل') }}</label><textarea id="rc-addr" name="delivery_address" rows="2" class="input" maxlength="500" placeholder="{{ __('الحي والشارع ورابط الموقع') }}"></textarea></div>
         <div data-rc-delivery><label class="label" for="rc-dfee">{{ __('رسوم التوصيل والاستلام') }}</label><input id="rc-dfee" name="delivery_fee" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr" value="0"></div>
+        @if ($rcSvc)
+            <fieldset class="sm:col-span-2"><legend class="label">{{ __('خدمات التجهيز') }}</legend>
+                <div class="flex flex-wrap gap-1.5">@foreach ($rcSvc as $x)<label class="chip cursor-pointer"><input type="checkbox" name="services[]" value="{{ $x['key'] }}" class="sr-only">{{ \App\Services\Rentals::serviceName($x) }} <span class="tabular-nums opacity-70">{{ number_format($x['price'], 2) }}</span></label>@endforeach</div>
+            </fieldset>
+        @endif
 
         <div class="fd-sec">{{ __('المبالغ') }}</div>
         <div><label class="label" for="rc-disc">{{ __('خصم على الإيجار') }}</label><input id="rc-disc" name="discount" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr" value="0"></div>
@@ -144,6 +169,14 @@
         const rcEsc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
         const rcMoney = (n) => (Math.round((+n || 0) * 100) / 100).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
         let rcSeq = 0;
+        // بيانات هوية العميل المحفوظة تملأ الحقول عند اختياره (معطلة حتى تصل، فلا تُمسح قيمه)
+        document.getElementById('rc-party')?.addEventListener('change', async (e) => {
+            const els = document.querySelectorAll('[data-rc-id]'); els.forEach((i) => { i.disabled = true; i.value = ''; });
+            if (!e.target.value || !els.length) return;
+            const j = await fetch(@js(route('rentals.party-identity')) + '?party=' + e.target.value, {headers: {Accept: 'application/json'}}).then((r) => r.ok ? r.json() : null).catch(() => null);
+            if (!j) return;
+            els.forEach((i) => { i.value = j.values[i.name.slice(9, -1)] || ''; i.disabled = false; });
+        });
         function rcLine(v = {}) {
             const i = rcSeq++, row = document.createElement('div');
             row.dataset.line = '';

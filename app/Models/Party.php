@@ -65,6 +65,7 @@ class Party extends Model
             'is_supplier' => 'boolean',
             'address' => 'array',
             'custom_fields' => 'array',
+            'identity' => 'array',
             'marketing_opt_in_at' => 'datetime',
             'referred_at' => 'datetime',
             'credit_limit' => 'decimal:2',

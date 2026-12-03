@@ -1433,5 +1433,20 @@
     "قطعة": "piece",
     "بانتظار التسليم": "Awaiting handover",
     "ساعات": "hours",
-    "أيام": "days"
+    "أيام": "days",
+    "أدخل :field للمستأجر.": "Enter the renter’s :field.",
+    "طلب": "Request",
+    "يستلمها من الفرع": "Picks up from the branch",
+    "خدمات": "Services",
+    "تقديري": "Estimate",
+    "العقد": "Contract",
+    "فتح في عقد": "Open in a contract",
+    "لا توجد طلبات من المنيو.": "No menu requests.",
+    "سبب الرفض (يظهر للعميل في متابعة طلبه)": "Rejection reason (shown to the customer when tracking the request)",
+    "رُفض الطلب.": "Request rejected.",
+    "حُمّل الطلب :n. راجع المعدات ثم الدفع.": "Request :n loaded. Review the equipment, then pay.",
+    "الحالة": "Status",
+    "الخيارات مفصولة بفاصلة": "Options separated by commas",
+    "مثال: تركيب وتشغيل": "E.g. installation and operation",
+    "نُسخ الرابط.": "Link copied."
 }

@@ -31,8 +31,15 @@
     <table class="mt-4 w-full border-collapse [&_td]:py-1 [&_td:nth-child(odd)]:w-28 [&_td:nth-child(odd)]:font-semibold">
         <tr><td>المستأجر</td><td>{{ $c->party->name }}</td><td>الجوال</td><td dir="ltr" class="text-end">{{ $c->party->phone ?: '—' }}</td></tr>
         @if ($c->party->vat_number || $c->party->cr_number)<tr><td>الرقم الضريبي</td><td dir="ltr" class="text-end">{{ $c->party->vat_number ?: '—' }}</td><td>السجل التجاري</td><td dir="ltr" class="text-end">{{ $c->party->cr_number ?: '—' }}</td></tr>@endif
+        @if ($c->identity)
+            {{-- بيانات هوية المستأجر وقت العقد (TAS-3005) --}}
+            @foreach (array_chunk($c->identity, 2) as $pair)
+                <tr>@foreach ($pair as $row)<td>{{ $row['label'] }}</td><td @if (in_array($row['key'], ['national_id', 'id_version', 'id_expiry', 'birth_date', 'license'], true)) dir="ltr" class="text-end" @endif>{{ $row['value'] }}</td>@endforeach @if (count($pair) === 1)<td></td><td></td>@endif</tr>
+            @endforeach
+        @endif
         <tr><td>بداية الإيجار</td><td dir="ltr" class="text-end">{{ $dt($c->starts_at) }}</td><td>موعد الإرجاع</td><td dir="ltr" class="text-end">{{ $dt($c->ends_at) }}</td></tr>
         <tr><td>التسليم</td><td colspan="3">{{ \App\Models\RentalContract::FULFILMENT[$c->fulfilment] }}@if ($c->delivery_address) — {{ $c->delivery_address }}@endif</td></tr>
+        @if ($c->services)<tr><td>خدمات التجهيز</td><td colspan="3">{{ collect($c->services)->map(fn ($x) => $x['name'].' ('.number_format((float) $x['price'], 2).')')->join('، ') }}</td></tr>@endif
         @if ($c->picked_up_at || $c->returned_at)<tr><td>تاريخ التسليم</td><td dir="ltr" class="text-end">{{ $dt($c->picked_up_at) ?? '—' }}</td><td>تاريخ الإرجاع</td><td dir="ltr" class="text-end">{{ $dt($c->returned_at) ?? '—' }}</td></tr>@endif
     </table>
 
@@ -52,6 +59,7 @@
             <tr><td>الإيجار</td><td>{{ number_format((float) $c->rent_total, 2) }}</td></tr>
             @if ((float) $c->discount > 0)<tr><td>الخصم</td><td>−{{ number_format((float) $c->discount, 2) }}</td></tr>@endif
             @if ((float) $c->delivery_fee > 0)<tr><td>التوصيل والاستلام</td><td>{{ number_format((float) $c->delivery_fee, 2) }}</td></tr>@endif
+            @if ((float) $c->setup_fee > 0)<tr><td>خدمات التجهيز</td><td>{{ number_format((float) $c->setup_fee, 2) }}</td></tr>@endif
             @if ((float) $c->late_fee > 0)<tr><td>رسوم التأخير</td><td>{{ number_format((float) $c->late_fee, 2) }}</td></tr>@endif
             @if ((float) $c->damage_fee > 0)<tr><td>رسوم التلف والنقص</td><td>{{ number_format((float) $c->damage_fee, 2) }}</td></tr>@endif
             <tr><td>العربون المدفوع</td><td>{{ number_format((float) $c->down_payment, 2) }}</td></tr>

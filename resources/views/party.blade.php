@@ -62,6 +62,14 @@
                 @if ($natLine !== '')<div class="truncate text-slate-500" title="{{ __('العنوان الوطني') }}: {{ $natLine }}">{{ __('العنوان الوطني') }}: {{ $natLine }}@if ($geo) · <a href="https://www.google.com/maps?q={{ $geo }}" target="_blank" rel="noopener" class="font-medium text-slate-700 underline-offset-2 hover:underline dark:text-slate-300">{{ __('الخريطة') }}</a>@endif</div>@endif
                 @php $cfShown = collect(['customer' => $party->is_customer, 'supplier' => $party->is_supplier])->filter()->keys()->flatMap(fn ($e) => \App\Models\CustomField::shown(\App\Models\CustomField::for($party->establishment_id, $e), $party->custom_fields))->all(); @endphp
                 @foreach ($cfShown as $cfLabel => $cfValue)<div class="truncate text-slate-500">{{ $cfLabel }}: <span class="font-medium text-slate-700 dark:text-slate-200">{{ $cfValue }}</span></div>@endforeach
+                {{-- بيانات هوية المستأجر المحفوظة من عقود الإيجار (TAS-3005) --}}
+                @if ($party->is_customer && \App\Support\Addons::on($party->establishment, 'rental') && ($idVals = \App\Services\RentalIdentity::values($party)))
+                    @foreach (\App\Services\RentalIdentity::fields($party->establishment) as $idf)
+                        @if (isset($idVals[$idf['key']]))
+                            <div class="truncate text-slate-500">{{ \App\Services\RentalIdentity::label($idf, app()->getLocale() === 'en') }}: <span class="font-medium text-slate-700 dark:text-slate-200" @if (in_array($idf['type'], ['number', 'date'], true) || $idf['key'] === 'national_id') dir="ltr" @endif>{{ $idf['key'] === 'id_type' ? __($idVals[$idf['key']]) : $idVals[$idf['key']] }}</span></div>
+                        @endif
+                    @endforeach
+                @endif
             </div>
         </div>
         <div class="card !p-4 sm:!p-5">
