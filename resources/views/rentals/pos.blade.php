@@ -159,12 +159,12 @@
 
         <section id="posSide">
             <div class="card sticky top-[calc(var(--stick,0px)+1rem)]" id="sideCard">
-                {{-- العميل: سطر صغير يفتح البحث (F3)، والحقل الأصلي مخفي ويبقى مصدر القيمة --}}
-                <div class="hidden"><select id="party" class="input" data-picker="customer"><option value="">{{ __('اختر العميل') }}</option>@foreach ($parties as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}">{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select></div>
-                <button type="button" id="sideParty" class="mb-3 flex w-full items-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 py-2 text-start text-sm hover:border-slate-500 dark:border-slate-600" onclick="RP.pickParty()" title="F3">
-                    <svg class="size-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" d="M4 20a8 8 0 0 1 16 0"/></svg>
-                    <span class="min-w-0 flex-1"><b id="sidePartyName" class="block truncate">{{ __('اختر العميل') }}</b><span id="sidePartyMeta" class="block truncate text-xs text-slate-500">{{ __('العقد باسم العميل') }}</span></span><kbd class="kbd max-lg:hidden">F3</kbd>
-                </button>
+                {{-- العميل ظاهرًا كما في نقطة بيع التجزئة، وتحته زرّا الخصم والملاحظة (طلب حسن 03/12 #64) --}}
+                <div class="mb-2"><select id="party" class="input" data-picker="customer"><option value="">{{ __('اختر العميل') }}</option>@foreach ($parties as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}">{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select></div>
+                <div class="mb-3 grid grid-cols-2 gap-2">
+                    <button type="button" id="sideDisc" class="btn btn-ghost !py-1.5 text-sm" onclick="RP.adjust('q-disc')" title="Alt+D"><span>{{ __('خصم') }}</span> <span id="sideDiscV" class="hidden font-semibold tabular-nums text-emerald-700 dark:text-emerald-400"></span><kbd class="kbd max-xl:hidden">Alt+D</kbd></button>
+                    <button type="button" id="sideNote" class="btn btn-ghost !py-1.5 text-sm" onclick="RP.adjust('q-notes')">{{ __('ملاحظة') }}</button>
+                </div>
                 {{-- فترة الإيجار: من وإلى، أو عدد ووحدة (الساعة واليوم والأسبوع والشهر ووحدات التاجر) --}}
                 <fieldset class="mb-3 space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                     <legend class="px-1 text-sm font-semibold">{{ __('فترة الإيجار') }}</legend>
@@ -435,10 +435,8 @@
             $('tDelRow').classList.toggle('hidden', !(t.delivery > 0)); $('tDelRow').classList.toggle('flex', t.delivery > 0);
             $('tVat').textContent = money(t.vat); $('tTotal').textContent = $('rpBarTotal').textContent = money(t.total); $('tSec').textContent = money(t.security);
             $('rpBarCount').textContent = T.cart.length ? '(' + T.cart.length + ')' : '';
-            const p = $('party').selectedOptions[0];
-            $('sidePartyName').textContent = T.party && p ? p.textContent.split(' · ')[0] : __('اختر العميل');
-            $('sidePartyMeta').textContent = T.party && p ? (p.dataset.phone || '') : __('العقد باسم العميل');
-            $('sideParty').classList.toggle('border-dashed', !T.party);
+            $('sideDiscV').textContent = t.discount > 0 ? '−' + money(t.discount) : ''; $('sideDiscV').classList.toggle('hidden', !(t.discount > 0));
+            $('sideNote').classList.toggle('!border-current', !!(T.notes || '').trim());
         }
         $('cart').addEventListener('click', (e) => {
             const d = e.target.closest('[data-del]'), s = e.target.closest('[data-step]');
@@ -614,6 +612,8 @@
         function reprintLast() { lastInvoice ? window.open(lastInvoice, '_blank') : toast(__('لا توجد فاتورة سابقة في هذه الجلسة.'), 'warning'); }
         const findContract = () => { $('findDlg').showModal(); $('findDlg').querySelector('[name=q]').select(); };
         const keys = () => $('keysDlg').showModal();
+        // الخصم والملاحظة: تُفتح نافذة الدفع على الحقل نفسه
+        const adjust = (id) => { pay(); if ($('payDlg').open) setTimeout(() => $(id).focus(), 50); };
 
         // ── الاختصارات: مفاتيح F وبدائلها بـ Alt كما في نقطة البيع ──
         addEventListener('keydown', (e) => {
@@ -622,7 +622,7 @@
             if (open) { if (alt && e.code === 'KeyD' && open === dlg) { e.preventDefault(); $('q-disc').focus(); } return; }
             if ((plainF && e.key === 'F1') || (['?', '؟'].includes(e.key) && !typing)) { e.preventDefault(); keys(); return; }
             const byF = {F2: () => scan.focus(), F3: pickParty, F4: pay};
-            const byAlt = {KeyS: () => scan.focus(), KeyC: pickParty, KeyN: newTab, KeyR: findContract, KeyP: reprintLast, KeyD: () => { pay(); setTimeout(() => $('q-disc').focus(), 50); }};
+            const byAlt = {KeyS: () => scan.focus(), KeyC: pickParty, KeyN: newTab, KeyR: findContract, KeyP: reprintLast, KeyD: () => adjust('q-disc')};
             if (plainF && byF[e.key]) { e.preventDefault(); byF[e.key](); return; }
             if (alt && byAlt[e.code]) { e.preventDefault(); byAlt[e.code](); return; }
             if (alt && /^Digit[1-8]$/.test(e.code)) { e.preventDefault(); goTab(+e.code.slice(5) - 1); return; }
@@ -635,10 +635,10 @@
         addEventListener('resize', top); top();
         load();
 
-        return {pay, pickParty, newTab, clearAsk, reprintLast, findContract, keys};
+        return {pay, pickParty, newTab, clearAsk, reprintLast, findContract, keys, adjust};
     })();
     </script>
     @else
-    <script>window.RP = {findContract: () => { const d = document.getElementById('findDlg'); d.showModal(); d.querySelector('[name=q]').select(); }, keys: () => document.getElementById('keysDlg').showModal(), reprintLast() {}, pay() {}, pickParty() {}, newTab() {}, clearAsk() {}};</script>
+    <script>window.RP = {findContract: () => { const d = document.getElementById('findDlg'); d.showModal(); d.querySelector('[name=q]').select(); }, keys: () => document.getElementById('keysDlg').showModal(), reprintLast() {}, pay() {}, pickParty() {}, newTab() {}, clearAsk() {}, adjust() {}};</script>
     @endif
 </x-layouts.app>
