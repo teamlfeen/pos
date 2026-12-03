@@ -1437,6 +1437,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/taxes', [TaxController::class, 'index'])->name('taxes.index');
         Route::post('/taxes', [TaxController::class, 'store'])->name('taxes.store');
         Route::put('/taxes/pricing', [TaxController::class, 'pricing'])->name('taxes.pricing');
+        Route::put('/taxes/prepayments', [TaxController::class, 'prepayments'])->name('taxes.prepayments');
         Route::put('/taxes/{taxRate}', [TaxController::class, 'update'])->wherePublicId('taxRate')->name('taxes.update');
         Route::post('/taxes/{taxRate}/default', [TaxController::class, 'makeDefault'])->name('taxes.default');
         Route::middleware('can:settings')->controller(StoreIntegrationController::class)->prefix('integrations')->name('integrations.')->group(function () {

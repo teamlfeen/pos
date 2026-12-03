@@ -40,6 +40,7 @@ class Establishment extends Model
             'activity_access' => 'array',
             'vat_rate' => 'decimal:2',
             'prices_include_vat' => 'boolean',
+            'prepayment_invoice' => 'boolean',
             'legal_approved' => 'array',
             'legal_submitted_at' => 'datetime',
             'legal_nafath_at' => 'datetime',

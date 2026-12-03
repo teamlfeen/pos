@@ -52,7 +52,7 @@ class PrepaymentController extends Controller
                     ->where('created_at', '>=', now(config('app.display_timezone'))->startOfMonth()->tz(config('app.timezone')))->sum('amount'), 2),
             ],
             ...$this->payOptions($request),
-            'vatRegistered' => (bool) $u->establishment->vat_number,
+            'vatRegistered' => (bool) $u->establishment->vat_number, 'prepaymentInvoice' => $u->establishment->vat_number && $u->establishment->prepayment_invoice,
             'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone']),
         ]);
     }

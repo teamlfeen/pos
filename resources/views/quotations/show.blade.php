@@ -304,7 +304,7 @@
                     <div><label class="label" for="qd-exp">{{ __('صالح حتى') }}</label><input id="qd-exp" name="expires_on" type="date" class="input" min="{{ now($tz)->toDateString() }}"></div>
                     @include('partials.pay-fields', ['prefix' => 'qd', 'registers' => $allRegisters])
                 </div>
-                <p class="text-xs text-slate-500">{{ __('يُخصم هذا العربون أولًا عند إصدار فاتورة الطلب.') }}@if ($q->establishment?->vat_number ?? auth()->user()->establishment->vat_number) {{ __('تصدر له فاتورة دفعة مقدمة ضريبية، والفاتورة النهائية تخصمها.') }}@endif</p>
+                <p class="text-xs text-slate-500">{{ __('يُخصم هذا العربون أولًا عند إصدار فاتورة الطلب.') }}@if (($q->establishment ?? auth()->user()->establishment)->vat_number && ($q->establishment ?? auth()->user()->establishment)->prepayment_invoice) {{ __('تصدر له فاتورة دفعة مقدمة ضريبية، والفاتورة النهائية تخصمها.') }}@else {{ __('يُصدر له سند قبض، وتصدر الفاتورة الضريبية عند البيع.') }}@endif</p>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary">{{ __('قبض وطباعة السند') }}</button></div>
             </form>
         </dialog>

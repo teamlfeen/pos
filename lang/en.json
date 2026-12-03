@@ -14718,5 +14718,13 @@
     "ربط سمسا وأرامكس وسبل وغيرها: سعر الشحن عند إتمام الطلب، وإنشاء البوليصة ورقم التتبع وطباعتها، وتحديث حالة الشحنة في صفحة تتبع الطلب.": "Connect SMSA, Aramex, SPL and others: the shipping rate at checkout, creating and printing the waybill and tracking number, and shipment status updates on the order tracking page.",
     "خانة «كود الخصم» في السلة لعروض الكود من «العروض الترويجية»، بحد الاستخدام والمدة.": "A “discount code” field in the cart for code offers from “Promotions”, with usage limits and validity.",
     "تقسيط قيمة الطلب على دفعات للعميل، والمبلغ كاملًا للمتجر.": "The customer pays for the order in instalments, and the store receives the full amount.",
-    "حفظ سلة العميل المسجّل، وشاشة بالسلال المتروكة وقيمتها، وتذكير برسالة نصية أو واتساب برابط يستعيد السلة وكود خصم اختياري، وتذكير تلقائي مرة أو مرتين.": "Save signed-in customers' carts, a screen of abandoned carts and their value, and a reminder by text message or WhatsApp with a link that restores the cart and an optional discount code, sent automatically once or twice."
+    "حفظ سلة العميل المسجّل، وشاشة بالسلال المتروكة وقيمتها، وتذكير برسالة نصية أو واتساب برابط يستعيد السلة وكود خصم اختياري، وتذكير تلقائي مرة أو مرتين.": "Save signed-in customers' carts, a screen of abandoned carts and their value, and a reminder by text message or WhatsApp with a link that restores the cart and an optional discount code, sent automatically once or twice.",
+    "تم حفظ طريقة توثيق الدفعات المقدمة.": "Advance payment documentation saved.",
+    "الدفعات المقدمة (العربون)": "Advance payments (deposits)",
+    "سند قبض فقط، والفاتورة الضريبية عند البيع": "Receipt voucher only, tax invoice at sale",
+    "يُصدر للعربون سند قبض بلا ضريبة ولا رمز QR. وعند البيع تصدر فاتورة ضريبية بكامل المبلغ وضريبته، ويُخصم العربون منها كطريقة دفع.": "A deposit gets a receipt voucher with no VAT and no QR code. At sale, a tax invoice is issued for the full amount and its VAT, and the deposit is deducted from it as a payment method.",
+    "فاتورة ضريبية للدفعة المقدمة عند القبض": "Tax invoice for the advance payment when received",
+    "تصدر فاتورة دفعة مقدمة تُبلَّغ للهيئة، وتُستحق ضريبتها وقت القبض، ثم تخصمها الفاتورة النهائية. اخترها إن طلبها محاسبك.": "A prepayment invoice is issued and reported to ZATCA, its VAT is due when received, and the final invoice deducts it. Choose this if your accountant requires it.",
+    "، ويُصدر له سند قبض فقط. وتصدر الفاتورة الضريبية عند البيع ويُخصم العربون منها": ", and it gets a receipt voucher only. The tax invoice is issued at sale and the deposit is deducted from it",
+    "يُصدر له سند قبض، وتصدر الفاتورة الضريبية عند البيع.": "It gets a receipt voucher, and the tax invoice is issued at sale."
 }

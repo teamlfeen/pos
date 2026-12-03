@@ -24,6 +24,20 @@
         </form>
     </div>
 
+    @if ($registered)
+        {{-- العربون: سند قبض فقط والفاتورة الضريبية عند البيع، أو فاتورة دفعة مقدمة عند القبض (TAS-3032) --}}
+        <form method="POST" action="{{ route('taxes.prepayments') }}" class="card mb-4 !p-4" id="prepayments" data-prepayment-invoice="{{ $est->prepayment_invoice ? 1 : 0 }}">
+            @csrf @method('PUT')
+            <div class="text-xs font-medium text-slate-500">{{ __('الدفعات المقدمة (العربون)') }}</div>
+            <div class="mt-2 grid gap-2 lg:grid-cols-2">
+                <label class="flex items-start gap-2 text-sm"><input type="radio" name="prepayment_invoice" value="0" class="mt-1" @checked(! $est->prepayment_invoice) onchange="this.form.submit()">
+                    <span><b>{{ __('سند قبض فقط، والفاتورة الضريبية عند البيع') }}</b><span class="block text-xs text-slate-500">{{ __('يُصدر للعربون سند قبض بلا ضريبة ولا رمز QR. وعند البيع تصدر فاتورة ضريبية بكامل المبلغ وضريبته، ويُخصم العربون منها كطريقة دفع.') }}</span></span></label>
+                <label class="flex items-start gap-2 text-sm"><input type="radio" name="prepayment_invoice" value="1" class="mt-1" @checked($est->prepayment_invoice) onchange="this.form.submit()">
+                    <span><b>{{ __('فاتورة ضريبية للدفعة المقدمة عند القبض') }}</b><span class="block text-xs text-slate-500">{{ __('تصدر فاتورة دفعة مقدمة تُبلَّغ للهيئة، وتُستحق ضريبتها وقت القبض، ثم تخصمها الفاتورة النهائية. اخترها إن طلبها محاسبك.') }}</span></span></label>
+            </div>
+        </form>
+    @endif
+
     <div class="mb-3 flex items-center justify-between">
         <p class="text-sm text-slate-500">{{ __('كل صنف يأخذ نوع ضريبته (أو الافتراضي). وتُحفظ الفئة وسبب الإعفاء على سطر الفاتورة وتُرسل إلى الهيئة كما هي، وتظهر في الإقرار الضريبي.') }}</p>
     </div>

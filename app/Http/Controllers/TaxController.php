@@ -71,6 +71,16 @@ class TaxController extends Controller
         return back()->with('status', __('تم حفظ طريقة التسعير.'));
     }
 
+    /** العربون: سند قبض فقط والفاتورة الضريبية عند البيع (الأصل)، أو فاتورة دفعة مقدمة ضريبية عند القبض (TAS-3032) */
+    public function prepayments(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings'), 403);
+        $request->validate(['prepayment_invoice' => ['nullable', 'boolean']]);
+        $request->user()->establishment->update(['prepayment_invoice' => $request->boolean('prepayment_invoice')]);
+
+        return back()->with('status', __('تم حفظ طريقة توثيق الدفعات المقدمة.'));
+    }
+
     private function afterSave(TaxRate $rate): void
     {
         Tax::flush();

@@ -123,8 +123,58 @@ class PrepaymentTest extends TestCase
         $this->assertBooksBalanced();
     }
 
+    public function test_deposit_gets_a_receipt_voucher_only_and_the_tax_invoice_is_issued_at_sale(): void
+    {
+        // الأصل (TAS-3032): لا فاتورة دفعة مقدمة ولا ضريبة عند القبض، حتى لو أرسل النموذج taxable=1
+        $this->assertNotEmpty($this->owner->establishment->vat_number);
+        $this->assertFalse((bool) $this->owner->establishment->prepayment_invoice);
+        $this->actingAs($this->owner)->get(route('deposits.index'))->assertOk()->assertDontSee('name="taxable"', false)->assertSee('ويُصدر له سند قبض فقط');
+        $day = now(config('app.display_timezone'))->toDateString();
+        $vatBefore = VatReturn::figures($this->owner, $day, $day)['output'];
+        $invoices = Invoice::count();
+        $d = $this->deposit(115, ['taxable' => 1]);
+        $this->assertNull($d->invoice_id);
+        $this->assertFalse((bool) $d->taxable);
+        $this->assertEqualsWithDelta(0, (float) $d->vat, 0.001);
+        $this->assertSame($invoices, Invoice::count(), 'لا مستند ضريبي عند القبض');
+        $this->assertEqualsWithDelta($vatBefore, VatReturn::figures($this->owner, $day, $day)['output'], 0.01);
+        $this->assertEqualsWithDelta(115, $this->balance('customer_deposits', $this->customer->id), 0.01, 'الالتزام بالمبلغ كاملًا');
+        $this->actingAs($this->owner)->get(route('deposits.voucher', $d))->assertOk()->assertSee('سند قبض عربون');
+
+        // البيع: فاتورة ضريبية بكامل المبلغ وضريبته، والعربون طريقة دفع
+        $p = Product::where('type', 'stock')->first();
+        $p->update(['price' => 115, 'cost' => 60]);
+        DB::table('stock_levels')->where(['location_id' => $this->register->location_id, 'product_id' => $p->id])->update(['quantity' => 5]);
+        $this->actingAs($this->owner)->postJson(route('pos.store'), ['cash_register_id' => $this->register->id, 'party_id' => $this->customer->id,
+            'items' => [['product_id' => $p->id, 'quantity' => 1]], 'payments' => [['method' => 'deposit', 'amount' => 115]]])->assertCreated();
+        $inv = Invoice::latest('id')->first();
+        $this->assertSame('sale', $inv->kind);
+        $this->assertEqualsWithDelta(115, (float) $inv->total, 0.01);
+        $this->assertEqualsWithDelta(15, (float) $inv->vat, 0.01);
+        $this->assertSame('paid', $inv->payment_status);
+        $this->assertEqualsWithDelta($vatBefore + 15, VatReturn::figures($this->owner, $day, $day)['output'], 0.01);
+        $this->assertEqualsWithDelta(0, $this->balance('customer_deposits', $this->customer->id), 0.01);
+        $this->assertBooksBalanced();
+    }
+
+    public function test_prepayment_invoice_is_an_opt_in_tax_setting(): void
+    {
+        $this->actingAs($this->owner)->get(route('taxes.index'))->assertOk()->assertSee('data-prepayment-invoice="0"', false);
+        $this->put(route('taxes.prepayments'), ['prepayment_invoice' => 1])->assertSessionHas('status');
+        $this->assertTrue((bool) $this->owner->establishment->fresh()->prepayment_invoice);
+        $this->get(route('deposits.index'))->assertSee('name="taxable"', false);
+        $this->assertNotNull($this->deposit(115)->invoice_id);
+        $this->put(route('taxes.prepayments'), ['prepayment_invoice' => 0]);
+        $this->assertNull($this->deposit(115)->invoice_id);
+
+        $cashier = User::factory()->create(['establishment_id' => $this->owner->establishment_id, 'role' => 'cashier']);
+        $this->actingAs($cashier)->put(route('taxes.prepayments'), ['prepayment_invoice' => 1])->assertForbidden();
+        $this->assertFalse((bool) $this->owner->establishment->fresh()->prepayment_invoice);
+    }
+
     public function test_taxable_deposit_issues_prepayment_invoice_deducted_in_final_invoice_and_refund_credit_note(): void
     {
+        $this->owner->establishment->update(['prepayment_invoice' => true]); // فاتورة الدفعة المقدمة اختيارية (TAS-3032)
         $day = now(config('app.display_timezone'))->toDateString();
         $vatBefore = VatReturn::figures($this->owner, $day, $day)['output'];
         $outBefore = $this->balance('vat_output');
@@ -211,6 +261,7 @@ class PrepaymentTest extends TestCase
 
     public function test_deposit_aging_report_buckets_open_deposits_by_age(): void
     {
+        $this->owner->establishment->update(['prepayment_invoice' => true]); // يعرض رقم فاتورة الدفعة المقدمة في التقرير
         $old = $this->deposit(500, ['taxable' => 0, 'expires_on' => now(config('app.display_timezone'))->addDays(5)->toDateString()]);
         $old->update(['received_on' => now(config('app.display_timezone'))->subDays(100)->toDateString(), 'expires_on' => now(config('app.display_timezone'))->subDays(10)->toDateString()]);
         $new = $this->deposit(200);
