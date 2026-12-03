@@ -14,11 +14,12 @@ use Psr\Http\Message\RequestInterface;
  * المرحلة 1: POST oauth/token وGET client، وأخطاء invalid_client وinvalid_token وrate_limited (Retry-After)، وRequest-Id في كل رد.
  * المرحلة 2: المنشآت والمستندات والنطاقات (MockMerchants)، وIdempotency-Key إجباري على كل POST: المفتاح نفسه بالطلب نفسه
  * يعيد الرد المحفوظ مع Idempotent-Replayed، وبطلب مختلف = 422 idempotency_key_reused.
- * المرحلة 3: الدفعات والإلغاء والاسترداد (MockPayments)، وتوقيع الإشعارات (sign).
+ * المرحلة 3: نيات الدفع والإلغاء والاسترداد ورابط الإشعارات (MockPayments)، وتوقيع الإشعارات (sign).
  */
 class Mock
 {
-    private const SCOPES = ['merchants:read', 'merchants:write', 'payments:read', 'payments:write', 'refunds:write'];
+    // أسماء الصلاحيات بالنقطة كما في لفين (TAS-3040)
+    private const SCOPES = ['merchants.read', 'merchants.write', 'payments.read', 'payments.write', 'refunds.write', 'webhooks.write', 'events.read'];
 
     public function __invoke(RequestInterface $request, array $options): PromiseInterface
     {
@@ -82,9 +83,10 @@ class Mock
     private function resource(RequestInterface $request, string $method, string $path, array $client): Response
     {
         $scope = match (true) {
-            str_starts_with($path, 'merchants') || str_starts_with($path, 'return_domains') => 'merchants:'.($method === 'GET' ? 'read' : 'write'),
-            str_starts_with($path, 'payments') => 'payments:'.($method === 'GET' ? 'read' : 'write'),
-            str_starts_with($path, 'refunds') => 'refunds:write',
+            str_starts_with($path, 'merchants') || str_starts_with($path, 'return_domains') => 'merchants.'.($method === 'GET' ? 'read' : 'write'),
+            str_starts_with($path, 'payment_intents') => 'payments.'.($method === 'GET' ? 'read' : 'write'),
+            str_starts_with($path, 'refunds') => 'refunds.write',
+            str_starts_with($path, 'webhook_endpoint') && $method !== 'GET' => 'webhooks.write',
             default => null,
         };
         if ($scope && ! in_array($scope, $client['scopes'], true)) {

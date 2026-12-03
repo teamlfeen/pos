@@ -102,7 +102,7 @@ class LfeenPaymentsClientTest extends TestCase
         $this->actingAs($this->admin, 'platform')->post(route('admin.store-payments.lfeen-payments.check'))->assertSessionHas('status');
         $r = session('lp_check');
         $this->assertTrue($r['ok']);
-        $this->assertContains('payments:write', $r['client']['scopes']);
+        $this->assertContains('payments.write', $r['client']['scopes']);
         $this->assertNotEmpty($r['request_id']);
 
         $this->actingAs($this->admin, 'platform')->get(route('admin.store-payments.index', ['tab' => 'settings']))
@@ -111,7 +111,7 @@ class LfeenPaymentsClientTest extends TestCase
 
     public function test_secret_is_encrypted_with_an_independent_key_and_never_shown(): void
     {
-        $this->save(['client_id' => 'cli_test_shop1', 'client_secret' => 'sec_test_TOPSECRET', 'scope' => 'payments:write'], 'test')->assertSessionHasNoErrors();
+        $this->save(['client_id' => 'cli_test_shop1', 'client_secret' => 'sec_test_TOPSECRET', 'scope' => 'payments.write'], 'test')->assertSessionHasNoErrors();
 
         $raw = DB::table('platform_settings')->where('key', Settings::KEY)->value('value');
         $this->assertStringNotContainsString('TOPSECRET', $raw);
@@ -151,23 +151,23 @@ class LfeenPaymentsClientTest extends TestCase
         $lp = app(Client::class);
         $lp->client();
         $this->assertNotNull($lp->tokenExpiresAt());
-        $this->save(['scope' => 'payments:read'], 'mock');
+        $this->save(['scope' => 'payments.read'], 'mock');
         $this->assertNull($lp->tokenExpiresAt());
     }
 
     public function test_real_environment_sends_client_credentials_and_request_id(): void
     {
         Http::fake([
-            'https://test-api.lfeen.com/api/lfeen-payments/v1/oauth/token' => Http::response(['access_token' => 'at_1', 'token_type' => 'Bearer', 'expires_in' => 900, 'scope' => 'payments:write']),
+            'https://test-api.lfeen.com/api/lfeen-payments/v1/oauth/token' => Http::response(['access_token' => 'at_1', 'token_type' => 'Bearer', 'expires_in' => 900, 'scope' => 'payments.write']),
             'https://test-api.lfeen.com/api/lfeen-payments/v1/client' => Http::response(['id' => 'cli_test_abc', 'name' => 'Sabeel'], 200, ['Request-Id' => 'req_live_1']),
         ]);
-        config(['lfeenpay.mode' => 'test', 'lfeenpay.client_id' => 'cli_test_abc', 'lfeenpay.client_secret' => 'sec', 'lfeenpay.scope' => 'payments:write']);
+        config(['lfeenpay.mode' => 'test', 'lfeenpay.client_id' => 'cli_test_abc', 'lfeenpay.client_secret' => 'sec', 'lfeenpay.scope' => 'payments.write']);
 
         $r = app(Client::class)->check();
         $this->assertTrue($r['ok']);
         $this->assertSame('req_live_1', $r['request_id']);
         Http::assertSent(fn (Request $req) => str_ends_with($req->url(), '/oauth/token') && $req['grant_type'] === 'client_credentials'
-            && $req['client_id'] === 'cli_test_abc' && $req['client_secret'] === 'sec' && $req['scope'] === 'payments:write' && $req->hasHeader('Request-Id'));
+            && $req['client_id'] === 'cli_test_abc' && $req['client_secret'] === 'sec' && $req['scope'] === 'payments.write' && $req->hasHeader('Request-Id'));
         Http::assertSent(fn (Request $req) => str_ends_with($req->url(), '/client') && $req->header('Authorization')[0] === 'Bearer at_1');
         $this->assertSame('req_live_1', LfeenPaymentCall::where('path', '/client')->value('request_id'));
     }

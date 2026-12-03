@@ -45,7 +45,8 @@ class Settings
             return $v;
         }
         if ($key === 'base_url') {
-            return config('lfeenpay.urls.'.$mode);
+            // LFEEN_PAY_BASE_URL بديل مركزي لرابط البيئة (لا يُطبَّق على المحاكي)
+            return ($mode !== 'mock' ? config('lfeenpay.base_url') : null) ?: config('lfeenpay.urls.'.$mode);
         }
         if ($mode === 'mock' && in_array($key, ['client_id', 'client_secret', 'webhook_secret'], true)) {
             return config('lfeenpay.mock.'.$key);
@@ -89,6 +90,35 @@ class Settings
         $out['updated_at'] = now()->toIso8601String();
         PlatformSetting::put(self::KEY, $out);
         app(Client::class)->forgetToken();
+    }
+
+    /** يحفظ سرًا واحدًا (مشفّرًا) دون المساس ببقية الإعداد، مثل سر الإشعارات فور وصوله من لفين */
+    public static function putSecret(string $key, string $plain): void
+    {
+        $s = PlatformSetting::get(self::KEY);
+        $s[$key] = self::seal($plain);
+        $s['updated_at'] = now()->toIso8601String();
+        PlatformSetting::put(self::KEY, $s);
+    }
+
+    /** السر السابق بعد التبديل: يبقى مقبولًا في التوقيع حتى until (previous_secret_expires_at لدى لفين) */
+    public static function putPreviousSecret(string $plain, string $until): void
+    {
+        $s = PlatformSetting::get(self::KEY);
+        $s['webhook_secret_previous'] = self::seal($plain);
+        $s['webhook_previous_until'] = $until;
+        PlatformSetting::put(self::KEY, $s);
+    }
+
+    /** أسرار التوقيع المقبولة الآن: الحالي، والسابق ما دامت مهلته قائمة @return list<string> */
+    public static function webhookSecrets(): array
+    {
+        $s = PlatformSetting::get(self::KEY);
+        $previous = self::reveal($s['webhook_secret_previous'] ?? null);
+        $until = $s['webhook_previous_until'] ?? null;
+        $valid = $previous && $until && rescue(fn () => now()->lessThan(\Illuminate\Support\Carbon::parse($until)), false, false);
+
+        return array_values(array_filter([(string) self::value('webhook_secret'), $valid ? $previous : null]));
     }
 
     /**

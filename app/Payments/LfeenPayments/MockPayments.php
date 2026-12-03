@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
- * الدفعات في محاكي Lfeen Payments (TAS-2851 المرحلة 3): /payments و/payments/{id}/cancel و/refunds.
- * الدفعة تبدأ requires_action ومعها checkout_url (صفحة الدفع لدى لفين، ومحاكاتها LfeenMockCheckoutController)،
+ * نيات الدفع في محاكي Lfeen Payments (TAS-2851 المرحلة 3، والمسارات النهائية TAS-3040): /payment_intents و/payment_intents/{id}/cancel
+ * و/refunds (بـ payment_intent؛ pending إذا ضُبط mock.refund_pending، ثم يحسمه settleRefund). النية تبدأ requires_payment ومعها checkout_url (صفحة الدفع لدى لفين، ومحاكاتها LfeenMockCheckoutController)،
  * وبعد إدخال البطاقة processing لمدة confirm_seconds ثم succeeded، أو failed. وتنتهي expired بعد expires_in بلا دفع.
  * المبالغ بالهللة كما في حدود المنشأة. يرجع [status, body] أو null إن لم يكن المسار من مساراته.
  */
@@ -32,7 +32,10 @@ class MockPayments
         if ($seg[0] === 'refunds' && count($seg) === 1 && $method === 'POST') {
             return $this->refund($json);
         }
-        if ($seg[0] !== 'payments') {
+        if ($seg[0] === 'webhook_endpoint') {
+            return $this->webhookEndpoint($method, $seg[1] ?? null, $json);
+        }
+        if ($seg[0] !== 'payment_intents') {
             return null;
         }
         if (count($seg) === 1) {
@@ -40,7 +43,7 @@ class MockPayments
         }
         $p = $this->find($seg[1]);
         if (! $p) {
-            return [404, $this->errorBody('resource_missing', 'No such payment: '.$seg[1], 'invalid_request_error')];
+            return [404, $this->errorBody('resource_missing', 'No such payment intent.', 'invalid_request_error')];
         }
 
         return match (true) {
@@ -54,7 +57,7 @@ class MockPayments
     public static function verification(string $id): ?array
     {
         $p = self::get($id);
-        if (! $p || $p['status'] !== 'requires_action' || ! isset($p['verify'])) {
+        if (! $p || $p['status'] !== 'requires_payment' || ! isset($p['verify'])) {
             return null;
         }
         $bnpl = in_array($p['method'], ['tabby', 'tamara'], true);
@@ -80,7 +83,7 @@ class MockPayments
     public static function decide(string $id, string $action, ?string $cardNumber = null, ?string $code = null): ?string
     {
         $p = self::get($id);
-        if (! $p || $p['status'] !== 'requires_action') {
+        if (! $p || $p['status'] !== 'requires_payment') {
             return $p ? ($p['status'] === 'canceled' ? $p['cancel_url'] : $p['return_url']) : null;
         }
         $self = new self($p['client']);
@@ -169,11 +172,11 @@ class MockPayments
         if (strtoupper((string) $in['currency']) !== 'SAR') {
             return $this->invalid('currency', 'Only SAR is supported.');
         }
-        $id = 'pay_'.Str::lower(Str::random(20));
+        $id = 'pi_'.Str::lower(Str::random(20));
         $ttl = max(300, min(86400, (int) ($in['expires_in'] ?? 1800)));
         $p = [
             'id' => $id, 'client' => $this->clientId, 'merchant' => $m['id'], 'amount' => $in['amount'], 'amount_refunded' => 0,
-            'currency' => 'SAR', 'method' => $in['method'], 'status' => 'requires_action', 'reference' => (string) $in['reference'],
+            'currency' => 'SAR', 'method' => $in['method'], 'status' => 'requires_payment', 'reference' => (string) $in['reference'],
             'description' => $in['description'] ?? null, 'return_url' => (string) $in['return_url'], 'cancel_url' => $in['cancel_url'] ?? null,
             'customer' => $in['customer'] ?? null, 'metadata' => $in['metadata'] ?? null, 'payment_method' => null,
             'failure_code' => null, 'failure_message' => null, 'created_at' => now()->utc()->toIso8601ZuluString(),
@@ -189,8 +192,8 @@ class MockPayments
         if ($p['status'] === 'canceled') {
             return [200, $this->present($p)];
         }
-        if ($p['status'] !== 'requires_action') {
-            return [409, $this->errorBody('payment_not_cancelable', 'Only a payment awaiting the customer can be canceled (status: '.$p['status'].').', 'invalid_request_error')];
+        if ($p['status'] !== 'requires_payment') {
+            return [409, $this->errorBody('payment_intent_not_cancelable', 'Only a payment intent awaiting the customer can be canceled (status: '.$p['status'].').', 'invalid_request_error')];
         }
         $p['status'] = 'canceled';
         $p['canceled_at'] = now()->utc()->toIso8601ZuluString();
@@ -201,30 +204,113 @@ class MockPayments
 
     private function refund(array $in): array
     {
-        $p = $this->find((string) ($in['payment'] ?? ''));
-        if (! $p) {
-            return [404, $this->errorBody('resource_missing', 'No such payment: '.($in['payment'] ?? ''), 'invalid_request_error')];
+        if (blank($in['payment_intent'] ?? null)) {
+            return [400, $this->errorBody('parameter_missing', 'payment_intent is required.', 'invalid_request', ['param' => 'payment_intent'])];
         }
-        if ($p['status'] !== 'succeeded') {
-            return [409, $this->errorBody('payment_not_refundable', 'Only a succeeded payment can be refunded.', 'invalid_request_error')];
+        $p = $this->find((string) $in['payment_intent']);
+        if (! $p) {
+            return [404, $this->errorBody('resource_missing', 'No such payment intent.', 'not_found', ['param' => 'payment_intent'])];
+        }
+        if (! in_array($p['status'], ['succeeded', 'partially_refunded'], true)) {
+            return [409, $this->errorBody('payment_intent_not_refundable', 'Only a succeeded payment intent can be refunded.', 'invalid_request')];
+        }
+        if (collect($p['refunds'])->contains('status', 'pending')) {
+            return [409, $this->errorBody('refund_pending', 'A refund for this payment intent is still pending.', 'invalid_request')];
         }
         $amount = $in['amount'] ?? ($p['amount'] - $p['amount_refunded']);
         if (! is_int($amount) || $amount < 1 || $amount > $p['amount'] - $p['amount_refunded']) {
-            return $this->invalid('amount', 'The refund amount exceeds what is left on the payment.');
+            return $this->invalid('amount', 'The refund amount exceeds what is left on the payment intent.');
         }
-        $r = ['object' => 'refund', 'id' => 're_'.Str::lower(Str::random(20)), 'payment' => $p['id'], 'amount' => $amount, 'currency' => 'SAR',
-            'status' => 'succeeded', 'reason' => $in['reason'] ?? null, 'created_at' => now()->utc()->toIso8601ZuluString()];
-        $p['amount_refunded'] += $amount;
+        $pending = (bool) config('lfeenpay.mock.refund_pending');
+        $r = ['object' => 'refund', 'id' => 're_'.Str::lower(Str::random(20)), 'payment_intent' => $p['id'], 'amount' => $amount, 'currency' => 'SAR',
+            'status' => $pending ? 'pending' : 'succeeded', 'reason' => $in['reason'] ?? null, 'failure_message' => null, 'created_at' => now()->utc()->toIso8601ZuluString()];
         $p['refunds'][] = $r;
+        $pending || $p = $this->refunded($p, $amount);
         $this->save($p);
 
         return [201, $r];
     }
 
+    /**
+     * يحسم استردادًا معلقًا كما يفعل لفين، ويرجع جسم الحدث refund.succeeded أو refund.failed الذي يُرسل للإشعار (للاختبارات).
+     *
+     * @return array{id: string, type: string, livemode: bool, created_at: string, data: array{object: array}}|null
+     */
+    public static function settleRefund(string $refundId, bool $succeeded = true): ?array
+    {
+        foreach (Cache::get(self::PREFIX.'index', []) as $id) {
+            $p = Cache::get(self::PREFIX.$id);
+            foreach ((array) ($p['refunds'] ?? []) as $i => $r) {
+                if ($r['id'] !== $refundId || $r['status'] !== 'pending') {
+                    continue;
+                }
+                $self = new self($p['client']);
+                $r['status'] = $succeeded ? 'succeeded' : 'failed';
+                $r['failure_message'] = $succeeded ? null : 'The bank declined the refund.';
+                $p['refunds'][$i] = $r;
+                $succeeded && $p = $self->refunded($p, $r['amount']);
+                $self->save($p);
+
+                return ['id' => 'evt_'.Str::lower(Str::random(20)), 'type' => 'refund.'.$r['status'], 'livemode' => false,
+                    'created_at' => now()->utc()->toIso8601ZuluString(), 'data' => ['object' => $r]];
+            }
+        }
+
+        return null;
+    }
+
+    private function refunded(array $p, int $amount): array
+    {
+        $p['amount_refunded'] += $amount;
+        $p['status'] = $p['amount_refunded'] >= $p['amount'] ? 'refunded' : 'partially_refunded';
+
+        return $p;
+    }
+
+    /** رابط الإشعارات: GET، وPUT {url} (السر في الرد عند أول تسجيل)، وrotate_secret، وtest (الحدث webhook.ping) */
+    private function webhookEndpoint(string $method, ?string $action, array $in): ?array
+    {
+        $key = self::PREFIX.'webhook:'.$this->clientId;
+        $w = Cache::get($key, ['url' => null, 'secret' => null, 'previous_secret_expires_at' => null]);
+        $present = fn (array $w, array $extra = []) => ['object' => 'webhook_endpoint', 'url' => $w['url'], 'enabled' => $w['url'] !== null,
+            'secret_hint' => $w['secret'] ? 'whsec_…'.substr($w['secret'], -4) : null, 'previous_secret_expires_at' => $w['previous_secret_expires_at']] + $extra;
+        if ($action === null && $method === 'GET') {
+            return [200, $present($w)];
+        }
+        if ($action === null && $method === 'PUT') {
+            $url = (string) ($in['url'] ?? '');
+            $host = (string) parse_url($url, PHP_URL_HOST);
+            if (! str_starts_with($url, 'https://') || parse_url($url, PHP_URL_PORT) || ! str_contains($host, '.') || strlen($url) > 500) {
+                return [422, $this->errorBody('webhook_url_invalid', 'url must be an https link on the default port to a public host name (at most 500 characters).', 'invalid_request', ['param' => 'url'])];
+            }
+            $first = $w['secret'] === null;
+            $w['url'] = $url;
+            $first && $w['secret'] = 'whsec_'.Str::random(32);
+            Cache::forever($key, $w);
+
+            return [200, $present($w, $first ? ['secret' => $w['secret']] : [])];
+        }
+        if ($w['url'] === null && $method === 'POST' && in_array($action, ['rotate_secret', 'test'], true)) {
+            return [409, $this->errorBody('webhook_not_configured', 'Set a webhook url first.', 'invalid_request', ['param' => 'url'])];
+        }
+        if ($action === 'rotate_secret' && $method === 'POST') {
+            $w['secret'] = 'whsec_'.Str::random(32);
+            $w['previous_secret_expires_at'] = now()->addDay()->utc()->toIso8601ZuluString();
+            Cache::forever($key, $w);
+
+            return [200, $present($w, ['secret' => $w['secret']])];
+        }
+        if ($action === 'test' && $method === 'POST') {
+            return [200, ['object' => 'webhook_test', 'event' => 'webhook.ping', 'url' => $w['url'], 'delivered' => true]];
+        }
+
+        return null;
+    }
+
     /** الحالات التي يحسمها الوقت: انتهاء صفحة الدفع، وتأكيد processing */
     private function advance(array $p): array
     {
-        if ($p['status'] === 'requires_action' && now()->greaterThan($p['expires_at'])) {
+        if ($p['status'] === 'requires_payment' && now()->greaterThan($p['expires_at'])) {
             $p['status'] = 'expired';
             $this->save($p);
         } elseif ($p['status'] === 'processing' && now()->getTimestamp() >= ($p['confirm_at'] ?? 0)) {
@@ -241,9 +327,9 @@ class MockPayments
     private function present(array $p): array
     {
         return [
-            'object' => 'payment', 'id' => $p['id'], 'livemode' => false, 'merchant' => $p['merchant'], 'status' => $p['status'],
+            'object' => 'payment_intent', 'id' => $p['id'], 'livemode' => false, 'merchant' => $p['merchant'], 'status' => $p['status'],
             'amount' => $p['amount'], 'amount_refunded' => $p['amount_refunded'], 'currency' => $p['currency'], 'method' => $p['method'],
-            'reference' => $p['reference'], 'description' => $p['description'], 'checkout_url' => in_array($p['status'], ['requires_action'], true) ? route('store.lfp.mock', $p['id']) : null,
+            'reference' => $p['reference'], 'description' => $p['description'], 'checkout_url' => in_array($p['status'], ['requires_payment'], true) ? route('store.lfp.mock', $p['id']) : null,
             'payment_method' => $p['payment_method'], 'authorization_code' => $p['authorization_code'] ?? null, 'rrn' => $p['rrn'] ?? null,
             'failure_code' => $p['failure_code'], 'failure_message' => $p['failure_message'], 'metadata' => $p['metadata'] ?? (object) [],
             'created_at' => $p['created_at'], 'expires_at' => $p['expires_at'], 'paid_at' => $p['paid_at'], 'canceled_at' => $p['canceled_at'],
@@ -260,6 +346,8 @@ class MockPayments
     private function save(array $p): void
     {
         Cache::put(self::PREFIX.$p['id'], $p, now()->addDays(30));
+        $index = Cache::get(self::PREFIX.'index', []);
+        in_array($p['id'], $index, true) || Cache::put(self::PREFIX.'index', array_slice([...$index, $p['id']], -500), now()->addDays(30));
     }
 
     private function invalid(string $param, string $message): array

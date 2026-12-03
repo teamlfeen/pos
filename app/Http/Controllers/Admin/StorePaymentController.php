@@ -14,7 +14,9 @@ use App\Models\StoreWalletEntry;
 use App\Payments\HyperPay;
 use App\Payments\HyperPaySettings;
 use App\Payments\LfeenPayments\Client as LfeenPayments;
+use App\Payments\LfeenPayments\LfeenPaymentsException;
 use App\Payments\LfeenPayments\Settings as LfeenPaymentsSettings;
+use App\Payments\LfeenPayments\Webhooks;
 use App\Models\LfeenPaymentCall;
 use App\Payments\IbanVerification;
 use App\Services\PayoutAccounts;
@@ -172,7 +174,7 @@ class StorePaymentController extends Controller
             'route' => ['nullable', 'boolean'],
             'clear' => ['array'],
             'clear.*' => [Rule::in($fields)],
-        ], ['lp.client_id.regex' => __('معرّف العميل يبدأ بـ cli_test_ أو cli_live_ كما أعطاه لفين.'), 'lp.scope.regex' => __('الصلاحيات كلمات إنجليزية تفصل بينها مسافة، مثل payments:write.')]);
+        ], ['lp.client_id.regex' => __('معرّف العميل يبدأ بـ cli_test_ أو cli_live_ كما أعطاه لفين.'), 'lp.scope.regex' => __('الصلاحيات كلمات إنجليزية تفصل بينها مسافة، مثل payments.write.')]);
         $mode = $data['mode'] ?? null;
         $effective = $mode ?? config('lfeenpay.mode');
         $id = $data['lp']['client_id'] ?? null;
@@ -196,6 +198,31 @@ class StorePaymentController extends Controller
 
         return redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('lfeen-payments')->with('lp_check', $r)
             ->with($r['ok'] ? 'status' : 'warning', $r['ok'] ? __('الاتصال ببوابة لفين يعمل.') : __('فشل الاتصال ببوابة لفين. التفاصيل في قسمها.'));
+    }
+
+    /**
+     * رابط الإشعارات لدى لفين (TAS-3040): register = PUT webhook_endpoint برابط النظام (والسر يُحفظ فور وصوله)،
+     * rotate = سر جديد، test = إشعار webhook.ping إلى الرابط المسجّل.
+     */
+    public function lfeenWebhook(Request $request, Webhooks $webhooks): RedirectResponse
+    {
+        $action = $request->validate(['action' => ['required', Rule::in(['register', 'rotate', 'test'])]])['action'];
+        $back = redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('lfeen-webhook');
+        try {
+            $r = match ($action) {
+                'register' => $webhooks->register(Webhooks::url()),
+                'rotate' => $webhooks->rotate(),
+                'test' => $webhooks->test(),
+            };
+        } catch (LfeenPaymentsException $e) {
+            return $back->with('error', __('رفض لفين الطلب: :message', ['message' => $e->getMessage()]).($e->requestId ? ' · Request-Id: '.$e->requestId : ''));
+        }
+
+        return $back->with('status', match ($action) {
+            'register' => ($r['secret_saved'] ?? false) ? __('سُجّل رابط الإشعارات لدى لفين وحُفظ سر التوقيع.') : __('سُجّل رابط الإشعارات لدى لفين، والسر المحفوظ سابقًا باقٍ.'),
+            'rotate' => __('أصدر لفين سرًا جديدًا وحُفظ، ويبقى السابق مقبولًا حتى انتهاء مهلته.'),
+            'test' => __('أرسل لفين إشعارًا تجريبيًا إلى رابط النظام.'),
+        });
     }
 
     /** رفع ملف توثيق نطاق Apple Pay الذي يعطيه HyperPay، أو حذفه */
@@ -261,9 +288,10 @@ class StorePaymentController extends Controller
         return [
             'mode' => $lp->mode(), 'base_url' => $lp->baseUrl(), 'configured' => $lp->configured(), 'saved' => LfeenPaymentsSettings::saved(),
             'client_id' => LfeenPaymentsSettings::value('client_id'), 'token_expires_at' => $lp->tokenExpiresAt(),
-            'routing' => LfeenPaymentsSettings::routing(), 'webhook_url' => route('payments.lfeen.webhook'), 'production' => app()->isProduction(),
+            'routing' => LfeenPaymentsSettings::routing(), 'webhook_url' => Webhooks::url(), 'production' => app()->isProduction(),
             'calls' => LfeenPaymentCall::latest('id')->limit(8)->get(),
             // نطاقات المنصة كما يراها لفين (null = تعذّرت القراءة أو الإعداد ناقص)، والمنشآت المسجلة في البيئة الحالية
+            'webhook' => $lp->configured() ? rescue(fn () => app(Webhooks::class)->get(), null, false) : null,
             'domains' => $lp->configured() ? rescue(fn () => app(\App\Payments\LfeenPayments\Merchants::class)->platformDomains(), null, false) : null,
             'merchants' => \App\Models\LfeenPayMerchant::query()->where('mode', $lp->mode())->whereNotNull('merchant_id')->with('establishment:id,name,public_id')->latest('id')->limit(50)->get(),
         ];

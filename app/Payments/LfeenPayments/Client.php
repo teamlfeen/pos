@@ -68,6 +68,11 @@ class Client
         return $this->call('POST', $path, ['multipart' => $parts], $idempotencyKey ?? (string) Str::uuid());
     }
 
+    public function put(string $path, array $body = []): array
+    {
+        return $this->call('PUT', $path, ['json' => $body]);
+    }
+
     public function patch(string $path, array $body = []): array
     {
         return $this->call('PATCH', $path, ['json' => $body]);

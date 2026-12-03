@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
+use App\Models\LfeenPayRefund;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
@@ -641,18 +642,27 @@ class StorePayments
     public function refundOrder(OnlineOrder $order, string $reason): bool
     {
         $p = $order->paid_online && $order->online_payment_id ? OnlinePayment::find($order->online_payment_id) : null;
-        if (! $p || $p->status !== 'paid' || (float) $p->refunded_amount >= (float) $p->amount) {
+        $left = $p ? $this->refundable($p) : 0.0;
+        if (! $p || $p->status !== 'paid' || $left <= 0) {
             return true;
         }
 
-        return $this->refundPayment($p, (float) $p->amount - (float) $p->refunded_amount, $reason);
+        return $this->refundPayment($p, $left, $reason);
+    }
+
+    /** الباقي للاسترداد: المدفوع ناقص المسترد وناقص المعلّق لدى لفين */
+    private function refundable(OnlinePayment $p): float
+    {
+        $pending = $p->gateway === 'lfeen' ? LfeenGateway::pendingRefunds($p) : 0.0;
+
+        return round((float) $p->amount - (float) $p->refunded_amount - $pending, 2);
     }
 
     /** إلغاء بعض منتجات طلب مدفوع (TAS-2783): يُسترد الفرق فقط */
     public function refundPart(OnlineOrder $order, float $amount, string $reason): bool
     {
         $p = $order->paid_online && $order->online_payment_id ? OnlinePayment::find($order->online_payment_id) : null;
-        $amount = $p ? round(min($amount, (float) $p->amount - (float) $p->refunded_amount), 2) : 0.0;
+        $amount = $p ? round(min($amount, $this->refundable($p)), 2) : 0.0;
         if (! $p || $p->status !== 'paid' || $amount <= 0) {
             return true;
         }
@@ -664,8 +674,15 @@ class StorePayments
     {
         $store = self::storeOf($p);
         try {
+            // لفين: الاسترداد المعلّق مقبول، وأثره في المحفظة يُسجَّل حين يصل refund.succeeded (settleLfeenRefund)
+            $lfeen = $store && $p->gateway === 'lfeen' ? $this->lfeen()->refund($p, $amount, $reason) : null;
+            if ($lfeen && $lfeen->status === 'pending') {
+                $p->update(['result_message' => Str::limit('استرداد قيد التنفيذ لدى لفين: '.$reason, 250)]);
+
+                return true;
+            }
             $ok = $store && match (true) {
-                $p->gateway === 'lfeen' => $this->lfeen()->refund($p, $amount, $reason),
+                $lfeen !== null => $lfeen->status === 'succeeded',
                 $p->provider === 'hyperpay' => $this->gateway($store)->refund($p, $amount),
                 default => $this->bnpl($store, $p->provider)->refund($p, $amount, $reason),
             };
@@ -679,6 +696,35 @@ class StorePayments
 
             return false;
         }
+        $this->bookRefund($p, $amount, $reason);
+
+        return true;
+    }
+
+    /**
+     * يحسم استردادًا معلقًا لدى لفين من حدث refund.succeeded أو refund.failed (TAS-3040). مرة واحدة لكل استرداد:
+     * النجاح يسجّل أثره في المحفظة، والفشل يتركه بلا أثر ويكتب السبب في الدفعة ليُعاد يدويًا.
+     */
+    public function settleLfeenRefund(LfeenPayRefund $refund, bool $succeeded, ?string $failure = null): void
+    {
+        DB::transaction(function () use ($refund, $succeeded, $failure) {
+            $refund = LfeenPayRefund::whereKey($refund->id)->lockForUpdate()->first();
+            if (! $refund || $refund->status !== 'pending') {
+                return;
+            }
+            $refund->update(['status' => $succeeded ? 'succeeded' : 'failed', 'settled_at' => now(), 'failure_message' => $succeeded ? null : Str::limit((string) ($failure ?: 'failed'), 250)]);
+            $p = $refund->payment;
+            if ($succeeded) {
+                $this->bookRefund($p, (float) $refund->amount, (string) $refund->reason);
+            } else {
+                $p->update(['result_message' => Str::limit('تعذّر الاسترداد لدى لفين: '.($failure ?: $refund->reason), 250)]);
+            }
+        });
+    }
+
+    /** أثر الاسترداد الناجح: المبلغ المسترد في الدفعة، وعكس حركتها في محفظة المتجر مع رد العمولة بنسبتها */
+    private function bookRefund(OnlinePayment $p, float $amount, string $reason): void
+    {
         DB::transaction(function () use ($p, $amount, $reason) {
             $p->update(['refunded_amount' => round((float) $p->refunded_amount + $amount, 2), 'refunded_at' => now()]);
             $entries = StoreWalletEntry::where('online_payment_id', $p->id)->whereIn('kind', ['payment', 'fee'])->get();
@@ -693,8 +739,6 @@ class StorePayments
                 StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'online_order_id' => $p->online_order_id, 'kind' => 'fee_refund', 'amount' => round((float) $p->fee * $ratio, 2), 'available_at' => now(), 'description' => 'رد رسوم الدفع']);
             }
         });
-
-        return true;
     }
 
     /**

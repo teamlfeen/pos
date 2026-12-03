@@ -337,7 +337,7 @@
             $lpFields = [
                 'client_id' => [__('معرّف العميل (client_id)'), false, 'cli_test_…'],
                 'client_secret' => [__('سر العميل (client_secret)'), true, ''],
-                'scope' => [__('الصلاحيات (scope، اختياري)'), false, 'payments:write merchants:write'],
+                'scope' => [__('الصلاحيات (scope، اختياري)'), false, 'payments.write merchants.write'],
                 'base_url' => [__('رابط الـ API (اختياري)'), false, $lp['base_url']],
                 'webhook_secret' => [__('سر توقيع الإشعارات (webhook secret)'), true, ''],
             ];
@@ -358,12 +358,15 @@
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span class="badge {{ $lpCheck['ok'] ? 'badge-good' : 'badge-bad' }}">{{ $lpCheck['ok'] ? '✓ '.__('متصل') : '✗ '.__('غير متصل') }}</span>
                         @if ($lpCheck['ok'])
-                            <span><bdi>{{ $lpCheck['client']['name'] ?? '' }}</bdi> · <bdi dir="ltr" class="font-mono text-xs">{{ $lpCheck['client']['id'] ?? '' }}</bdi></span>
+                            <span><bdi>{{ $lpCheck['client']['name'] ?? '' }}</bdi> · <bdi dir="ltr" class="font-mono text-xs">{{ $lpCheck['client']['client_id'] ?? $lpCheck['client']['id'] ?? '' }}</bdi></span>
                         @else
                             <span class="min-w-0 flex-1 break-words text-xs text-slate-600 dark:text-slate-400"><bdi dir="ltr" class="font-mono">{{ $lpCheck['code'] }}</bdi> <bdi dir="ltr">{{ $lpCheck['message'] }}</bdi>@if (! empty($lpCheck['retry_after'])) · {{ __('أعد المحاولة بعد :s ثانية', ['s' => $lpCheck['retry_after']]) }}@endif</span>
                         @endif
                         <span class="ms-auto text-xs text-slate-500"><bdi dir="ltr">{{ $lpCheck['ms'] }} ms</bdi></span>
                     </div>
+                    @if ($lpCheck['ok'] && $lp['production'] && ($lpCheck['client']['livemode'] ?? null) === false)
+                        <p class="mt-1 text-xs text-amber-700 dark:text-amber-300" data-lp-livemode>{{ __('بيانات العميل هذه تجريبية (livemode=false) والنظام يعمل في بيئة الإنتاج، فلن يُحصَّل أي مال حقيقي. أدخل بيانات لفين الحقيقية (cli_live_).') }}</p>
+                    @endif
                     @if ($lpCheck['ok'] && ! empty($lpCheck['client']['scopes']))
                         <div class="mt-1 flex flex-wrap gap-1">@foreach ($lpCheck['client']['scopes'] as $sc)<span class="badge font-mono" dir="ltr">{{ $sc }}</span>@endforeach</div>
                     @endif
@@ -412,7 +415,6 @@
                         </span>
                     </label>
                     @error('route')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
-                    <div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-500"><span>{{ __('رابط الإشعارات لتسجيله لدى لفين:') }}</span><bdi dir="ltr" class="select-all break-all font-mono" data-lp-webhook>{{ $lp['webhook_url'] }}</bdi></div>
                 </div>
                 <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
                     <li>{{ __('المحاكي يعمل داخل النظام بعقد لفين نفسه دون اتصال بالشبكة، ببيانات دخول ثابتة، حتى تُفتح بيئة التجربة لدى لفين.') }}</li>
@@ -421,6 +423,35 @@
                 </ul>
                 <div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ إعداد بوابة لفين') }}</button></div>
             </form>
+            {{-- رابط الإشعارات لدى لفين (TAS-3040): التسجيل يعطي سر التوقيع فيُحفظ مشفّرًا فورًا، وتبديل السر، وإشعار تجريبي (webhook.ping) --}}
+            @php $wh = $lp['webhook']; @endphp
+            <div id="lfeen-webhook" class="scroll-mt-20 space-y-2 rounded-xl border border-slate-200 p-4 dark:border-slate-800" data-lp-webhook-endpoint="{{ ($wh['enabled'] ?? false) ? 1 : 0 }}">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-sm font-semibold">{{ __('رابط الإشعارات') }}</h3>
+                    @if ($wh !== null)
+                        @php $current = ($wh['url'] ?? null) === $lp['webhook_url']; @endphp
+                        <span class="badge {{ ($wh['enabled'] ?? false) && $current ? 'badge-good' : 'badge-warn' }}">{{ ! ($wh['url'] ?? null) ? __('غير مسجّل') : ($current ? __('مسجّل') : __('مسجّل برابط آخر')) }}</span>
+                    @endif
+                </div>
+                <p class="text-xs text-slate-500">{{ __('يرسل لفين إلى هذا الرابط نتيجة كل دفعة واسترداد. عند التسجيل يعطي لفين سر التوقيع مرة واحدة فيُحفظ مشفّرًا فورًا.') }}</p>
+                <div class="flex flex-wrap items-center gap-1.5 text-xs text-slate-500"><span>{{ __('رابط النظام:') }}</span><bdi dir="ltr" class="select-all break-all font-mono">{{ $lp['webhook_url'] }}</bdi></div>
+                @if ($wh === null)
+                    <p class="text-sm text-slate-500">{{ $lp['configured'] ? __('تعذّرت قراءة رابط الإشعارات من لفين الآن.') : __('أكمل إعداد العميل أولًا.') }}</p>
+                @else
+                    <dl class="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-[auto_1fr]">
+                        @if ($wh['url'] ?? null)<dt class="text-slate-500">{{ __('المسجّل لدى لفين') }}</dt><dd><bdi dir="ltr" class="break-all font-mono">{{ $wh['url'] }}</bdi></dd>@endif
+                        @if ($wh['secret_hint'] ?? null)<dt class="text-slate-500">{{ __('السر') }}</dt><dd><bdi dir="ltr" class="font-mono">{{ $wh['secret_hint'] }}</bdi> · {{ $lsv['saved']['webhook_secret'] ?? false ? __('محفوظ هنا') : __('غير محفوظ هنا') }}</dd>@endif
+                        @if ($wh['previous_secret_expires_at'] ?? null)<dt class="text-slate-500">{{ __('السر السابق مقبول حتى') }}</dt><dd>{{ \Illuminate\Support\Carbon::parse($wh['previous_secret_expires_at'])->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</dd>@endif
+                    </dl>
+                    <div class="flex flex-wrap gap-2">
+                        <form method="POST" action="{{ route('admin.store-payments.lfeen-payments.webhook') }}">@csrf<input type="hidden" name="action" value="register"><button class="btn btn-primary !py-1.5 text-sm" data-lp-wh="register">{{ ($wh['url'] ?? null) === $lp['webhook_url'] ? __('إعادة التسجيل') : __('تسجيل الرابط لدى لفين') }}</button></form>
+                        @if ($wh['url'] ?? null)
+                            <form method="POST" action="{{ route('admin.store-payments.lfeen-payments.webhook') }}" onsubmit="return confirm(@js(__('يُصدر لفين سرًا جديدًا ويبقى السابق مقبولًا مدة قصيرة. متابعة؟')))">@csrf<input type="hidden" name="action" value="rotate"><button class="btn btn-ghost border border-slate-300 !py-1.5 text-sm dark:border-slate-700" data-lp-wh="rotate">{{ __('تبديل السر') }}</button></form>
+                            <form method="POST" action="{{ route('admin.store-payments.lfeen-payments.webhook') }}">@csrf<input type="hidden" name="action" value="test"><button class="btn btn-ghost border border-slate-300 !py-1.5 text-sm dark:border-slate-700" data-lp-wh="test">{{ __('إشعار تجريبي') }}</button></form>
+                        @endif
+                    </div>
+                @endif
+            </div>
             {{-- نطاقات المنصة لدى لفين (TAS-2851): يعود إليها العميل بعد الدفع، وتعمل بعد تفعيل لفين لها --}}
             <div id="lfeen-domains" class="scroll-mt-20 space-y-2 rounded-xl border border-slate-200 p-4 dark:border-slate-800" data-lp-domains>
                 <h3 class="text-sm font-semibold">{{ __('نطاقات المنصة') }}</h3>

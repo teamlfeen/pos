@@ -6,7 +6,8 @@ return [
     // المحفوظ من لوحة المنصة يتقدّم على هذا
     'mode' => env('LFEEN_PAY_MODE', 'mock'),
 
-    // جذر الـ API لكل بيئة (يمكن تغييره من لوحة المنصة)
+    // جذر الـ API لكل بيئة (يمكن تغييره من لوحة المنصة). LFEEN_PAY_BASE_URL بديل مركزي لبيئتي test وlive
+    'base_url' => env('LFEEN_PAY_BASE_URL'),
     'urls' => [
         'mock' => 'https://lfeen-payments.mock/v1',
         'test' => env('LFEEN_PAY_TEST_URL', 'https://test-api.lfeen.com/api/lfeen-payments/v1'),
@@ -17,8 +18,12 @@ return [
     'client_id' => env('LFEEN_PAY_CLIENT_ID'),
     'client_secret' => env('LFEEN_PAY_CLIENT_SECRET'),
     'scope' => env('LFEEN_PAY_SCOPE'),
-    // سر توقيع الإشعارات (Lfeen-Signature: t=…,v1=HMAC-SHA256(t.body))
+    // سر توقيع الإشعارات (Lfeen-Signature: t=…,v1=HMAC-SHA256(t.body)). يصل من لفين عند تسجيل رابط الإشعارات
+    // (PUT webhook_endpoint) أو تبديل السر، ويُحفظ مشفّرًا من اللوحة؛ هذا للإعداد اليدوي فقط
     'webhook_secret' => env('LFEEN_PAY_WEBHOOK_SECRET'),
+
+    // رابط الإشعارات العام الذي يُسجَّل لدى لفين (PUT webhook_endpoint). فارغ = مسار payments.lfeen.webhook على نطاق النظام
+    'webhook_url' => env('LFEEN_PAY_WEBHOOK_URL'),
 
     // مفتاح تشفير مستقل لأسرار لفين المحفوظة من اللوحة (base64:… بطول 32 بايت). إن لم يُضبط يُشتق من APP_KEY بـ HKDF
     // فيبقى مختلفًا عن مفتاح التطبيق نفسه

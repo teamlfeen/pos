@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\LfeenPayEvent;
+use App\Models\LfeenPayRefund;
 use App\Models\OnlinePayment;
 use App\Payments\LfeenPayments\MockPayments;
 use App\Payments\LfeenPayments\Payments;
@@ -14,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 /**
@@ -52,8 +55,12 @@ class LfeenPaymentController extends Controller
     }
 
     /**
-     * إشعار لفين: يُقبل بتوقيع صحيح فقط، ويحدد الدفعة ثم تُسأل حالتها من لفين (لا يُعتمد على جسمه).
-     * الأحداث غير المعروفة أو لدفعات ليست عندنا تُقبل بـ 200 فلا يعيدها لفين.
+     * إشعار لفين: يُقبل بتوقيع صحيح فقط، ومرة واحدة لكل Lfeen-Event-Id (المعاد يُرد بـ 200 بلا معالجة).
+     * - payment_intent.* (ومنها requires_payment وrefunded وpartially_refunded وlate_payment_refunded): يحدد الدفعة
+     *   ثم تُسأل حالتها من لفين، فلا يُعتمد على جسمه.
+     * - refund.succeeded / refund.failed: يحسم الاسترداد المعلّق المحفوظ محليًا.
+     * - webhook.ping: الإشعار التجريبي من اللوحة.
+     * الأحداث غير المعروفة أو لدفعات ليست عندنا تُقبل بـ 200 فلا يعيدها لفين، والفشل أثناء المعالجة يُرد بـ 500 ليعيدها.
      */
     public function webhook(Request $request): Response
     {
@@ -63,16 +70,47 @@ class LfeenPaymentController extends Controller
             return response('invalid signature', 400);
         }
         $event = (array) json_decode($request->getContent(), true);
+        $eventId = Str::limit((string) ($request->header('Lfeen-Event-Id') ?: ($event['id'] ?? '')), 80, '');
+        $type = (string) ($event['type'] ?? '');
+        if ($eventId !== '' && LfeenPayEvent::where('event_id', $eventId)->exists()) {
+            return response('duplicate');
+        }
+        if (($event['livemode'] ?? null) === false && Settings::mode() === 'live' && app()->isProduction()) {
+            Log::warning('Lfeen Payments test event received in production', ['event' => $eventId, 'type' => $type]);
+        }
         $obj = (array) data_get($event, 'data.object', []);
-        $id = ($obj['object'] ?? null) === 'refund' ? ($obj['payment'] ?? null) : ($obj['id'] ?? null);
-        if (is_string($id) && str_starts_with((string) ($event['type'] ?? ''), 'payment.')) {
-            $p = OnlinePayment::where('gateway', 'lfeen')->where('gateway_id', $id)->first();
+        if (str_starts_with($type, 'payment_intent.') && is_string($obj['id'] ?? null)) {
+            $p = OnlinePayment::where('gateway', 'lfeen')->where('gateway_id', $obj['id'])->first();
             if ($p && ! $p->isFinal()) {
                 $this->payments->verify($p);
             }
+        } elseif (in_array($type, ['refund.succeeded', 'refund.failed'], true) && ($refund = $this->refundOf($obj))) {
+            $this->payments->settleLfeenRefund($refund, $type === 'refund.succeeded', $obj['failure_message'] ?? $obj['failure_reason'] ?? null);
+        }
+        if ($eventId !== '') {
+            LfeenPayEvent::firstOrCreate(['event_id' => $eventId], ['type' => Str::limit($type, 60, ''), 'livemode' => (bool) ($event['livemode'] ?? false)]);
         }
 
         return response('ok');
+    }
+
+    /** الاسترداد المحلي لحدث refund.*: بمعرّفه، أو المعلّق بلا معرّف لنية الدفع نفسها بالمبلغ نفسه (انقطع رد الإنشاء) */
+    private function refundOf(array $obj): ?LfeenPayRefund
+    {
+        $id = $obj['id'] ?? null;
+        $refund = is_string($id) ? LfeenPayRefund::where('refund_id', $id)->first() : null;
+        if ($refund || ! is_string($obj['payment_intent'] ?? null)) {
+            return $refund;
+        }
+        $p = OnlinePayment::where('gateway', 'lfeen')->where('gateway_id', $obj['payment_intent'])->first();
+        $refund = $p ? LfeenPayRefund::where('online_payment_id', $p->id)->where('status', 'pending')->whereNull('refund_id')->first() : null;
+        if ($refund && (int) round((float) $refund->amount * 100) === (int) ($obj['amount'] ?? -1)) {
+            $refund->update(['refund_id' => $id]);
+
+            return $refund;
+        }
+
+        return null;
     }
 
     /** صفحة الدفع المحاكية لدى لفين (وضع المحاكي فقط) */
@@ -81,7 +119,7 @@ class LfeenPaymentController extends Controller
         abort_unless(Settings::mode() === 'mock' && ($pay = MockPayments::get($id)), 404);
         $p = OnlinePayment::where('gateway', 'lfeen')->where('gateway_id', $id)->first();
 
-        return view('store.lfeen-mock-checkout', ['pay' => $pay, 'store' => $p ? StorePayments::storeOf($p) : null, 'open' => $pay['status'] === 'requires_action']);
+        return view('store.lfeen-mock-checkout', ['pay' => $pay, 'store' => $p ? StorePayments::storeOf($p) : null, 'open' => $pay['status'] === 'requires_payment']);
     }
 
     /** صفحة التحقق لدى لفين المحاكية (3-D Secure أو رمز تابي وتمارا) بعد «ادفع» (TAS-3036) */

@@ -5,16 +5,21 @@ namespace Tests\Feature;
 use App\Models\CashRegister;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
+use App\Models\LfeenPayEvent;
 use App\Models\LfeenPayMerchant;
+use App\Models\LfeenPayRefund;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
 use App\Models\PayRequest;
 use App\Models\PlatformAdmin;
 use App\Models\Product;
+use App\Models\StoreWalletEntry;
 use App\Models\User;
+use App\Payments\LfeenPayments\LfeenPaymentsException;
 use App\Payments\LfeenPayments\Mock;
 use App\Payments\LfeenPayments\MockPayments;
+use App\Payments\LfeenPayments\Payments as LfeenGateway;
 use App\Payments\LfeenPayments\Settings;
 use App\Services\StorePayments;
 use Database\Seeders\DatabaseSeeder;
@@ -91,7 +96,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
     /** الدافع في صفحة لفين: يرجع عنوان الرجوع إلى المتجر */
     private function payAtLfeen(OnlinePayment $p, string $action = 'pay', ?string $card = null): string
     {
-        $this->get($p->redirect_url)->assertOk()->assertSee('data-lfp-mock="requires_action"', false);
+        $this->get($p->redirect_url)->assertOk()->assertSee('data-lfp-mock="requires_payment"', false);
 
         $to = $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => $action, 'card' => $card])->assertRedirect()->headers->get('Location');
         if ($to !== route('store.lfp.mock.verify', $p->gateway_id)) {
@@ -115,7 +120,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $to = $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'card'])->assertRedirect()->headers->get('Location');
         $p = OnlinePayment::sole();
         $this->assertSame(['lfeen', 'initiated', 'hyperpay', 'card'], [$p->gateway, $p->status, $p->provider, $p->method]);
-        $this->assertStringStartsWith('pay_', $p->gateway_id);
+        $this->assertStringStartsWith('pi_', $p->gateway_id);
         $this->assertSame($p->redirect_url, $to);
         $mock = MockPayments::get($p->gateway_id);
         $this->assertSame([$this->merchantId, (int) round((float) $p->amount * 100), 'card', $p->merchant_reference], [$mock['merchant'], $mock['amount'], $mock['method'], $mock['reference']]);
@@ -254,7 +259,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->payAtLfeen($p);
         $this->travel(5)->seconds();
         // جسم يدّعي النجاح بلا توقيع صحيح يُرفض
-        $body = json_encode(['id' => 'evt_1', 'type' => 'payment.succeeded', 'data' => ['object' => ['object' => 'payment', 'id' => $p->gateway_id, 'status' => 'succeeded']]]);
+        $body = json_encode(['id' => 'evt_1', 'type' => 'payment_intent.succeeded', 'data' => ['object' => ['object' => 'payment_intent', 'id' => $p->gateway_id, 'status' => 'succeeded']]]);
         $this->call('POST', route('payments.lfeen.webhook'), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_LFEEN_SIGNATURE' => 't='.time().',v1=bad'], $body)->assertStatus(400);
         $this->call('POST', route('payments.lfeen.webhook'), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_LFEEN_SIGNATURE' => Mock::sign($body, 'wrong')], $body)->assertStatus(400);
         $this->call('POST', route('payments.lfeen.webhook'), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_LFEEN_SIGNATURE' => Mock::sign($body, config('lfeenpay.mock.webhook_secret'), time() - 3600)], $body)->assertStatus(400);
@@ -318,7 +323,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
 
         // «إلغاء» في صفحة التحقق: يعود إلى صفحة الدفع والدفعة ما زالت تنتظر
         $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'back'])->assertRedirect(route('store.lfp.mock', $p->gateway_id));
-        $this->assertSame('requires_action', MockPayments::get($p->gateway_id)['status']);
+        $this->assertSame('requires_payment', MockPayments::get($p->gateway_id)['status']);
         $this->get($verify)->assertRedirect(route('store.lfp.mock', $p->gateway_id));
 
         // رمز خاطئ: تُرفض بسبب واضح ولا فاتورة
@@ -341,5 +346,158 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->get(route('store.lfp.mock.verify', $p->gateway_id))->assertOk()->assertSee('data-pay-verify="bnpl"', false)->assertDontSee('data-verify-last4', false);
         $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'verify', 'code' => MockPayments::verification($p->gateway_id)['code']])->assertRedirect();
         $this->assertSame('processing', MockPayments::get($p->gateway_id)['status']);
+    }
+
+    /** طلب متجر مدفوع عبر لفين (TAS-3040) */
+    private function paidStoreOrder(): array
+    {
+        $this->postJson(route('store.order', $this->store->slug), ['name' => 'نورة', 'phone' => '0551112299', 'fulfilment' => 'pickup', 'consent' => 1,
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]], 'payment' => 'card'])->assertCreated();
+        $order = OnlineOrder::latest('id')->firstOrFail();
+        $this->post(route('store.pay.start', $order->public_token), ['method' => 'card', 'brand' => 'card'])->assertRedirect();
+        $p = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->payAtLfeen($p);
+        $this->travel(5)->seconds();
+        $this->get(route('store.lfp.return', $p->public_id));
+
+        return [$order->fresh(), $p->fresh()];
+    }
+
+    private function sendEvent(array $event, ?string $secret = null, bool $header = true)
+    {
+        $body = json_encode($event);
+
+        return $this->call('POST', route('payments.lfeen.webhook'), [], [], [], array_filter(['CONTENT_TYPE' => 'application/json',
+            'HTTP_LFEEN_SIGNATURE' => Mock::sign($body, $secret ?? config('lfeenpay.mock.webhook_secret')), 'HTTP_LFEEN_EVENT_ID' => $header ? $event['id'] : null]), $body);
+    }
+
+    public function test_a_pending_refund_is_kept_locally_blocks_another_and_is_booked_once_by_refund_succeeded(): void
+    {
+        [$order, $p] = $this->paidStoreOrder();
+        $this->assertSame('paid', $p->status);
+        config(['lfeenpay.mock.refund_pending' => true]);
+        $payments = app(StorePayments::class);
+
+        $this->assertTrue($payments->refundPart($order, 10, 'منتج ناقص'));
+        $refund = LfeenPayRefund::sole();
+        $this->assertSame(['pending', 10.0], [$refund->status, (float) $refund->amount]);
+        $this->assertStringStartsWith('re_', $refund->refund_id);
+        // لا أثر في المحفظة قبل الحسم، ولا استرداد جديد ما دام معلقًا
+        $this->assertEqualsWithDelta(0, (float) $p->fresh()->refunded_amount, 0.001);
+        $this->assertSame(0, StoreWalletEntry::where('online_payment_id', $p->id)->where('kind', 'refund')->count());
+        try {
+            app(LfeenGateway::class)->refund($p->fresh(), 5, 'ثانٍ');
+            $this->fail('a second refund while one is pending');
+        } catch (LfeenPaymentsException $e) {
+            $this->assertSame('refund_pending', $e->errorCode);
+        }
+        $this->assertSame(1, LfeenPayRefund::count());
+
+        $event = MockPayments::settleRefund($refund->refund_id, true);
+        $this->sendEvent($event)->assertOk()->assertSee('ok');
+        $this->assertSame('succeeded', $refund->fresh()->status);
+        $this->assertEqualsWithDelta(10, (float) $p->fresh()->refunded_amount, 0.001);
+        $this->assertSame('partially_refunded', MockPayments::get($p->gateway_id)['status']);
+        // الحدث المعاد بالمعرّف نفسه لا يُسجَّل مرتين
+        $this->sendEvent($event)->assertOk()->assertSee('duplicate');
+        $this->assertSame(1, StoreWalletEntry::where('online_payment_id', $p->id)->where('kind', 'refund')->count());
+        $this->assertSame(1, LfeenPayEvent::where('event_id', $event['id'])->count());
+
+        // الدفعة المستردة جزئيًا تبقى مدفوعة عند سؤال حالتها
+        $this->assertSame('paid', app(LfeenGateway::class)->status($p->fresh())['status']);
+    }
+
+    public function test_a_failed_refund_leaves_no_trace_in_the_wallet_and_a_new_refund_may_follow(): void
+    {
+        [$order, $p] = $this->paidStoreOrder();
+        config(['lfeenpay.mock.refund_pending' => true]);
+        $this->assertTrue(app(StorePayments::class)->refundOrder($order, 'إلغاء'));
+        $refund = LfeenPayRefund::sole();
+        $this->assertEqualsWithDelta((float) $p->amount, (float) $refund->amount, 0.001);
+
+        // بلا Lfeen-Event-Id في الترويسة يُؤخذ معرّف الحدث من جسمه
+        $this->sendEvent(MockPayments::settleRefund($refund->refund_id, false), header: false)->assertOk();
+        $this->assertSame('failed', $refund->fresh()->status);
+        $this->assertSame('The bank declined the refund.', $refund->fresh()->failure_message);
+        $this->assertEqualsWithDelta(0, (float) $p->fresh()->refunded_amount, 0.001);
+        $this->assertStringContainsString('تعذّر الاسترداد لدى لفين', $p->fresh()->result_message);
+
+        config(['lfeenpay.mock.refund_pending' => false]);
+        $this->assertTrue(app(StorePayments::class)->refundOrder($order->fresh(), 'إلغاء'));
+        $this->assertEqualsWithDelta((float) $p->amount, (float) $p->fresh()->refunded_amount, 0.001);
+        $this->assertSame('refunded', MockPayments::get($p->gateway_id)['status']);
+    }
+
+    public function test_payment_intent_events_point_to_the_payment_and_a_late_paid_intent_gives_no_invoice(): void
+    {
+        $req = $this->sellLink(['card']);
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'card'])->assertRedirect();
+        $p = OnlinePayment::sole();
+        // نية دفع يردّها لفين لأنها دُفعت بعد إغلاقها
+        $mock = Cache::get('lfeenpay:mock:pay:'.$p->gateway_id);
+        Cache::put('lfeenpay:mock:pay:'.$p->gateway_id, ['status' => 'late_payment_refunded'] + $mock, 600);
+        $this->sendEvent(['id' => 'evt_late1', 'type' => 'payment_intent.late_payment_refunded', 'livemode' => false,
+            'data' => ['object' => ['object' => 'payment_intent', 'id' => $p->gateway_id, 'status' => 'late_payment_refunded']]])->assertOk();
+        $this->assertSame('failed', $p->fresh()->status);
+        $this->assertNull($req->fresh()->invoice_id);
+
+        // الإشعار التجريبي يُقبل، والحدث غير المعروف يُقبل بلا أثر
+        $this->sendEvent(['id' => 'evt_ping', 'type' => 'webhook.ping', 'livemode' => false, 'data' => ['object' => ['object' => 'webhook_endpoint']]])->assertOk();
+        $this->sendEvent(['id' => 'evt_x', 'type' => 'payment_intent.requires_payment', 'livemode' => false, 'data' => ['object' => ['id' => 'pi_unknownunknownunkn']]])->assertOk();
+    }
+
+    public function test_the_platform_registers_the_webhook_saves_the_secret_rotates_it_and_sends_a_test(): void
+    {
+        $admin = PlatformAdmin::query()->firstOrFail();
+        // بلا سر محفوظ: المحاكي يعطي سرًا عند أول تسجيل فيُحفظ ويُعتمد في التوقيع
+        $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()
+            ->assertSee('data-lp-webhook-endpoint="0"', false)->assertSee('data-lp-wh="register"', false)->assertDontSee('data-lp-wh="rotate"', false);
+        $this->actingAs($admin, 'platform')->post(route('admin.store-payments.lfeen-payments.webhook'), ['action' => 'test'])->assertSessionHas('error');
+        // لفين يقبل https على نطاق عام فقط
+        $this->actingAs($admin, 'platform')->post(route('admin.store-payments.lfeen-payments.webhook'), ['action' => 'register'])->assertSessionHas('error');
+        config(['lfeenpay.webhook_url' => 'https://pos.example.com/payments/lfeen/webhook']);
+        $this->actingAs($admin, 'platform')->post(route('admin.store-payments.lfeen-payments.webhook'), ['action' => 'register'])->assertSessionHas('status', __('سُجّل رابط الإشعارات لدى لفين وحُفظ سر التوقيع.'));
+        $first = Settings::value('webhook_secret');
+        $this->assertStringStartsWith('whsec_', $first);
+        $this->assertNotSame(config('lfeenpay.mock.webhook_secret'), $first);
+        $this->assertStringNotContainsString($first, json_encode(\App\Models\PlatformSetting::get(Settings::KEY)));
+        $page = $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()
+            ->assertSee('data-lp-webhook-endpoint="1"', false)->assertSee(__('مسجّل'))->assertSee('data-lp-wh="rotate"', false)->assertSee(__('محفوظ هنا'));
+        $this->assertStringNotContainsString($first, $page->getContent());
+
+        $ping = ['id' => 'evt_p1', 'type' => 'webhook.ping', 'livemode' => false, 'data' => ['object' => []]];
+        $this->sendEvent($ping, $first)->assertOk();
+        $this->sendEvent(['id' => 'evt_p0'] + $ping, config('lfeenpay.mock.webhook_secret'))->assertStatus(400);
+
+        $this->actingAs($admin, 'platform')->post(route('admin.store-payments.lfeen-payments.webhook'), ['action' => 'rotate'])->assertSessionHas('status');
+        $second = Settings::value('webhook_secret');
+        $this->assertNotSame($first, $second);
+        // السابق مقبول خلال مهلة التبديل فقط
+        $this->sendEvent(['id' => 'evt_p2'] + $ping, $second)->assertOk();
+        $this->sendEvent(['id' => 'evt_p3'] + $ping, $first)->assertOk();
+        $this->travel(25)->hours();
+        $this->sendEvent(['id' => 'evt_p4'] + $ping, $first)->assertStatus(400);
+        $this->sendEvent(['id' => 'evt_p5'] + $ping, $second)->assertOk();
+
+        $this->actingAs($admin, 'platform')->post(route('admin.store-payments.lfeen-payments.webhook'), ['action' => 'test'])
+            ->assertSessionHas('status', __('أرسل لفين إشعارًا تجريبيًا إلى رابط النظام.'));
+        // إعادة التسجيل لا تغيّر السر المحفوظ
+        $this->actingAs($admin, 'platform')->post(route('admin.store-payments.lfeen-payments.webhook'), ['action' => 'register'])
+            ->assertSessionHas('status', __('سُجّل رابط الإشعارات لدى لفين، والسر المحفوظ سابقًا باقٍ.'));
+        $this->assertSame($second, Settings::value('webhook_secret'));
+    }
+
+    public function test_the_central_base_url_and_dotted_scopes(): void
+    {
+        config(['lfeenpay.base_url' => 'https://pay-test.lfeen.com/v1']);
+        $this->assertSame('https://lfeen-payments.mock/v1', app(\App\Payments\LfeenPayments\Client::class)->baseUrl());
+        Settings::save('test', []);
+        $this->assertSame('https://pay-test.lfeen.com/v1', app(\App\Payments\LfeenPayments\Client::class)->baseUrl());
+        config(['lfeenpay.base_url' => null]);
+        $this->assertSame('https://test-api.lfeen.com/api/lfeen-payments/v1', app(\App\Payments\LfeenPayments\Client::class)->baseUrl());
+        Settings::save('mock', []);
+        $scopes = app(\App\Payments\LfeenPayments\Client::class)->client()['scopes'];
+        $this->assertContains('webhooks.write', $scopes);
+        $this->assertContains('payments.write', $scopes);
     }
 }

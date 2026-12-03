@@ -3,13 +3,15 @@
 namespace App\Payments\LfeenPayments;
 
 use App\Models\LfeenPayMerchant;
+use App\Models\LfeenPayRefund;
 use App\Models\OnlinePayment;
 use Illuminate\Support\Str;
 
 /**
- * الدفع عبر بوابة دفع لفين (TAS-2851 المرحلة 3، العقد rev 3):
- * - الدفعة تُنشأ على منشأة التاجر (mer_…) بطريقة واحدة، ويُحوَّل الدافع إلى checkout_url لدى لفين.
- * - الرجوع لا يعني الدفع: الحالة تُسأل من لفين (GET /payments/{id})، ولا تصدر الفاتورة إلا بعد succeeded.
+ * الدفع عبر بوابة دفع لفين (TAS-2851 المرحلة 3، والمسارات النهائية TAS-3040):
+ * - نية الدفع (payment_intents، pi_…) تُنشأ على منشأة التاجر (mer_…) بطريقة واحدة، ويُحوَّل الدافع إلى checkout_url لدى لفين.
+ * - الرجوع لا يعني الدفع: الحالة تُسأل من لفين (GET /payment_intents/{id})، ولا تصدر الفاتورة إلا بعد succeeded.
+ * - الاسترداد يُحفظ محليًا (LfeenPayRefund) بحالته، ولا يُنشأ غيره للدفعة ما دام معلقًا، ويحسمه refund.succeeded أو refund.failed.
  * - الإشعار (webhook) يحدد الدفعة فقط ثم تُسأل حالتها كذلك، فلا يُعتمد على جسمه.
  * - تفاصيل الدفع (العلامة وآخر أرقام البطاقة ورقم الموافقة ورقم العملية) تُحفظ في حقول الدفعة نفسها، فتظهر في الفاتورة والطباعة كما كانت.
  * المبالغ لدى لفين بالهللة.
@@ -61,7 +63,7 @@ class Payments
     {
         $m = $this->merchant($p->establishment_id) ?? throw new LfeenPaymentsException(422, 'merchant_not_active', 'The establishment is not active on Lfeen Payments.');
         $method = self::METHODS[$p->provider === 'hyperpay' ? $p->method : $p->provider];
-        $r = $this->client->post('payments', array_filter([
+        $r = $this->client->post('payment_intents', array_filter([
             'merchant' => $m->merchant_id, 'amount' => (int) round((float) $p->amount * 100), 'currency' => strtoupper((string) $p->currency), 'method' => $method,
             'reference' => $p->merchant_reference, 'description' => Str::limit($description, 120, ''), 'return_url' => $returnUrl, 'cancel_url' => $cancelUrl,
             'customer' => array_filter($customer) ?: null, 'expires_in' => (int) config('lfeenpay.checkout_minutes', 30) * 60,
@@ -83,15 +85,20 @@ class Payments
      */
     public function status(OnlinePayment $p): array
     {
-        $r = $this->client->get('payments/'.rawurlencode((string) $p->gateway_id));
+        $r = $this->client->get('payment_intents/'.rawurlencode((string) $p->gateway_id));
+        // المستردة كليًا أو جزئيًا دُفعت أولًا (الاسترداد يُتابَع في LfeenPayRefund)، والمدفوعة بعد انتهاء المهلة أو الإلغاء
+        // يردّها لفين تلقائيًا (late_payment_refunded) فلا تصدر عليها فاتورة
         $status = match ($r['status'] ?? null) {
-            'succeeded' => 'paid',
+            'succeeded', 'refunded', 'partially_refunded' => 'paid',
             'processing' => 'pending',
-            'failed' => 'failed',
-            'canceled' => 'failed',
+            'failed', 'canceled', 'late_payment_refunded' => 'failed',
             'expired' => 'expired',
             default => 'initiated',
         };
+        if (($r['status'] ?? null) === 'late_payment_refunded') {
+            $r['failure_code'] ??= 'late_payment_refunded';
+            $r['failure_message'] ??= 'Paid after the payment closed; refunded automatically';
+        }
         if ($status === 'paid' && ((int) ($r['amount'] ?? -1) !== (int) round((float) $p->amount * 100)
             || strtoupper((string) ($r['currency'] ?? '')) !== strtoupper((string) $p->currency) || ($r['reference'] ?? null) !== $p->merchant_reference)) {
             $status = 'failed';
@@ -116,7 +123,7 @@ class Payments
     public function cancel(OnlinePayment $p): bool
     {
         try {
-            $this->client->post('payments/'.rawurlencode((string) $p->gateway_id).'/cancel', [], 'cancel_'.$p->public_id);
+            $this->client->post('payment_intents/'.rawurlencode((string) $p->gateway_id).'/cancel', [], 'cancel_'.$p->public_id);
 
             return true;
         } catch (LfeenPaymentsException $e) {
@@ -125,26 +132,49 @@ class Payments
     }
 
     /**
-     * يسترد مبلغًا من دفعة ناجحة، والمفتاح ثابت للمبلغ المسترد حتى الآن فلا يتكرر الاسترداد عند إعادة المحاولة.
+     * يسترد مبلغًا من دفعة ناجحة ويحفظه محليًا بحالته (succeeded | pending | failed). لا يُنشأ استرداد جديد ما دام للدفعة
+     * استرداد معلق (refund_pending)، إلا إعادة الطلب نفسه الذي انقطع قبل وصول رده، بمفتاح Idempotency-Key نفسه.
+     * رفض لفين الصريح (4xx) يحذف السجل المحلي، وانقطاع الاتصال أو 5xx يبقيه معلقًا لتُعاد المحاولة بالمفتاح نفسه.
      *
      * @throws LfeenPaymentsException
      */
-    public function refund(OnlinePayment $p, float $amount, string $reason): bool
+    public function refund(OnlinePayment $p, float $amount, string $reason): LfeenPayRefund
     {
-        $r = $this->client->post('refunds', ['payment' => $p->gateway_id, 'amount' => (int) round($amount * 100), 'reason' => Str::limit($reason, 200, '')],
-            'refund_'.$p->public_id.'_'.(int) round((float) $p->refunded_amount * 100).'_'.(int) round($amount * 100));
+        $pending = LfeenPayRefund::where('online_payment_id', $p->id)->where('status', 'pending')->first();
+        if ($pending && ($pending->refund_id !== null || abs((float) $pending->amount - $amount) > 0.005)) {
+            throw new LfeenPaymentsException(409, 'refund_pending', 'A refund for this payment is still pending.');
+        }
+        $local = $pending ?? LfeenPayRefund::create(['online_payment_id' => $p->id, 'amount' => round($amount, 2), 'status' => 'pending', 'reason' => Str::limit($reason, 200, '')]);
+        try {
+            $r = $this->client->post('refunds', ['payment_intent' => $p->gateway_id, 'amount' => (int) round($amount * 100), 'reason' => Str::limit($reason, 200, '')],
+                'refund_'.$p->public_id.'_'.$local->id);
+        } catch (LfeenPaymentsException $e) {
+            if ($e->status >= 400 && $e->status < 500) {
+                $local->delete();
+            }
+            throw $e;
+        }
+        $status = in_array($r['status'] ?? null, ['succeeded', 'failed'], true) ? $r['status'] : 'pending';
+        $local->update(['refund_id' => $r['id'] ?? null, 'status' => $status, 'settled_at' => $status === 'pending' ? null : now(),
+            'failure_message' => $status === 'failed' ? Str::limit((string) ($r['failure_message'] ?? $r['failure_reason'] ?? 'failed'), 250) : null]);
 
-        return in_array($r['status'] ?? null, ['succeeded', 'pending'], true);
+        return $local;
+    }
+
+    /** المبلغ المعلّق في استردادات لم تُحسم بعد لهذه الدفعة */
+    public static function pendingRefunds(OnlinePayment $p): float
+    {
+        return (float) LfeenPayRefund::where('online_payment_id', $p->id)->where('status', 'pending')->sum('amount');
     }
 
     /**
      * يتحقق من توقيع الإشعار: Lfeen-Signature: t=<unix>,v1=<HMAC-SHA256 لـ "t.body" بسر الإشعارات>، خلال webhook_tolerance ثانية.
-     * يقبل أكثر من v1 (عند تبديل السر لدى لفين).
+     * يقبل أكثر من v1، والسر السابق خلال مهلة التبديل (Settings::webhookSecrets).
      */
     public static function validSignature(string $body, ?string $header): bool
     {
-        $secret = (string) Settings::value('webhook_secret');
-        if ($secret === '' || ! $header) {
+        $secrets = Settings::webhookSecrets();
+        if ($secrets === [] || ! $header) {
             return false;
         }
         $t = null;
@@ -156,8 +186,13 @@ class Payments
         if (! ctype_digit((string) $t) || abs(now()->getTimestamp() - (int) $t) > (int) config('lfeenpay.webhook_tolerance', 300)) {
             return false;
         }
-        $expected = hash_hmac('sha256', $t.'.'.$body, $secret);
+        foreach ($secrets as $secret) {
+            $expected = hash_hmac('sha256', $t.'.'.$body, $secret);
+            if (collect($sigs)->contains(fn ($s) => hash_equals($expected, (string) $s))) {
+                return true;
+            }
+        }
 
-        return collect($sigs)->contains(fn ($s) => hash_equals($expected, (string) $s));
+        return false;
     }
 }

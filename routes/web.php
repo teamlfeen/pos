@@ -257,6 +257,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/store-payments/hyperpay', [Admin\StorePaymentController::class, 'hyperpay'])->name('store-payments.hyperpay');
         Route::post('/store-payments/hyperpay/check', [Admin\StorePaymentController::class, 'hyperpayCheck'])->middleware('throttle:6,1')->name('store-payments.hyperpay.check');
         Route::put('/store-payments/lfeen-payments', [Admin\StorePaymentController::class, 'lfeenPayments'])->name('store-payments.lfeen-payments');
+        Route::post('/store-payments/lfeen-payments/webhook', [Admin\StorePaymentController::class, 'lfeenWebhook'])->middleware('throttle:10,1')->name('store-payments.lfeen-payments.webhook');
         Route::post('/store-payments/lfeen-payments/check', [Admin\StorePaymentController::class, 'lfeenPaymentsCheck'])->middleware('throttle:10,1')->name('store-payments.lfeen-payments.check');
         Route::put('/store-payments/apple-pay', [Admin\StorePaymentController::class, 'applePay'])->name('store-payments.apple-pay');
         Route::post('/store-payments/stores/{store}/review', [Admin\StorePaymentController::class, 'review'])->wherePublicId('store')->name('store-payments.review');
@@ -541,9 +542,9 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
     Route::prefix('lfp')->controller(LfeenPaymentController::class)->name('store.lfp.')->group(function () {
         Route::get('/{payment}/return', 'back')->where('payment', '[a-z0-9]{20,24}')->name('return');
         Route::get('/{payment}/status', 'status')->where('payment', '[a-z0-9]{20,24}')->withoutMiddleware('throttle:store')->middleware('throttle:40,1')->name('status');
-        Route::get('/mock/{id}', 'mock')->where('id', 'pay_[a-z0-9]{20}')->name('mock');
-        Route::get('/mock/{id}/verify', 'mockVerify')->where('id', 'pay_[a-z0-9]{20}')->name('mock.verify');
-        Route::post('/mock/{id}', 'mockDecide')->where('id', 'pay_[a-z0-9]{20}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('mock.decide');
+        Route::get('/mock/{id}', 'mock')->where('id', 'pi_[a-z0-9]{20}')->name('mock');
+        Route::get('/mock/{id}/verify', 'mockVerify')->where('id', 'pi_[a-z0-9]{20}')->name('mock.verify');
+        Route::post('/mock/{id}', 'mockDecide')->where('id', 'pi_[a-z0-9]{20}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('mock.decide');
     });
     Route::get('/o/sim/{id}', [StorePaymentController::class, 'simulate'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.simulate');
     Route::post('/o/sim/{id}', [StorePaymentController::class, 'decide'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.decide');
