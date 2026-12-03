@@ -56,7 +56,7 @@
                 </div>
             </div>
             <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
-                <label class="flex items-center gap-1.5 text-xs text-slate-500"><input type="checkbox" name="reset" value="1"> {{ __('العودة إلى الافتراضي') }}</label>
+                <label class="flex items-center gap-1.5 text-xs text-slate-500"><input type="checkbox" name="restore" value="1"> {{ __('العودة إلى الافتراضي') }}</label>
                 <button type="button" class="btn btn-ghost ms-auto" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button>
                 <button class="btn btn-primary">{{ __('حفظ') }}</button>
             </div>

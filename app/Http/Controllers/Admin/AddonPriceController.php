@@ -37,12 +37,12 @@ class AddonPriceController extends Controller
         return back()->with('status', __('حُفظت أسعار الإضافات.'));
     }
 
-    /** الأنشطة المناسبة لإضافة (TAS-2951): كل الأنشطة، أو قطاعات وأنشطة من دليل الأنشطة، أو reset للعودة إلى الافتراضي */
+    /** الأنشطة المناسبة لإضافة (TAS-2951): كل الأنشطة، أو قطاعات وأنشطة من دليل الأنشطة، أو restore للعودة إلى الافتراضي */
     public function fit(Request $request, string $key): RedirectResponse
     {
         abort_unless(isset(Addons::ALL[$key]), 404);
-        $data = $request->validate(['all' => ['boolean'], 'reset' => ['boolean'], 'sectors' => ['array'], 'sectors.*' => ['string', 'max:40'], 'kinds' => ['array'], 'kinds.*' => ['string', 'max:40']]);
-        AddonFit::save($key, (bool) ($data['all'] ?? false), $data['sectors'] ?? [], $data['kinds'] ?? [], (bool) ($data['reset'] ?? false));
+        $data = $request->validate(['all' => ['boolean'], 'restore' => ['boolean'], 'sectors' => ['array'], 'sectors.*' => ['string', 'max:40'], 'kinds' => ['array'], 'kinds.*' => ['string', 'max:40']]);
+        AddonFit::save($key, (bool) ($data['all'] ?? false), $data['sectors'] ?? [], $data['kinds'] ?? [], (bool) ($data['restore'] ?? false));
 
         return back()->with('status', __('حُفظت الأنشطة المناسبة لـ«:name»: :list.', ['name' => __(Addons::ALL[$key][0]), 'list' => AddonFit::describe($key)]));
     }
