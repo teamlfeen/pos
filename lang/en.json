@@ -14503,5 +14503,7 @@
     "روابط الدفع": "Payment links",
     "متابعة البيع": "Continue selling",
     "رمز QR على الشاشة": "QR code on screen",
-    "رمز QR لرابط الدفع": "Payment link QR code"
+    "رمز QR لرابط الدفع": "Payment link QR code",
+    "بإتمام الطلب توافق على :terms و:privacy، ويستخدم :store اسمك وجوالك وعنوانك لتنفيذ الطلب والتواصل بشأنه فقط.": "By placing the order you agree to the :terms and the :privacy, and :store uses your name, mobile and address only to fulfil the order and contact you about it.",
+    "سياسات :store": "Policies of :store"
 }

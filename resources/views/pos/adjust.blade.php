@@ -1,4 +1,4 @@
-{{-- تعديلات الفاتورة في نافذة الدفع (TAS-3001، طلب حسن 03/12): خصم الفاتورة (Alt+D)، وكود الخصم، والسائح، وقائمة الأسعار.
+{{-- تعديلات الفاتورة: تحت الإجمالي في التجزئة (#91) وفي نافذة الدفع للمطعم (TAS-3001): خصم الفاتورة (Alt+D)، وكود الخصم، والسائح، وقائمة الأسعار.
      صف لكل تعديل: الزر في البداية وقيمته في النهاية، وتغيير أي منها يعيد حساب المطلوب في النافذة --}}
 @php $adjRow = 'flex min-h-10 items-center justify-between gap-2 px-3 py-1.5'; $adjBtn = 'inline-flex items-center gap-1.5 font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white'; @endphp
 <section id="qAdj" class="divide-y divide-slate-100 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-700" aria-label="{{ __('تعديلات الفاتورة') }}">

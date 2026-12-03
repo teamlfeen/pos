@@ -6,7 +6,14 @@
     <div id="err" class="co-error mb-3 hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert"></div>
     <button id="sendBtn" class="co-confirm-btn btn btn-primary w-full !py-3.5 text-base font-bold">{{ __('تأكيد الطلب') }}</button>
     <p class="mt-2 hidden text-center text-xs text-slate-500" data-send-why></p>
-    <p class="mt-3 text-xs leading-5 text-slate-500" data-consent-note>{{ __('بإتمام الطلب، توافق على أن يستخدم :store اسمك وجوالك وعنوانك لتنفيذ الطلب والتواصل بشأنه فقط.', ['store' => $store->title()]) }} <a class="underline" href="{{ route('privacy') }}" target="_blank">{{ __('سياسة الخصوصية') }}</a></p>
+    {{-- الموافقة على الشروط والأحكام وسياسة الخصوصية (طلب حسن 03/12)، وتُفتحان في نافذة فوق الصفحة (store.legal-peek) --}}
+    @php $legalEn = app()->isLocale('en'); $lk = 'underline underline-offset-2 hover:text-slate-900 dark:hover:text-white'; @endphp
+    <p class="mt-3 text-xs leading-5 text-slate-500" data-consent-note>{!! __('بإتمام الطلب توافق على :terms و:privacy، ويستخدم :store اسمك وجوالك وعنوانك لتنفيذ الطلب والتواصل بشأنه فقط.', [
+        // الشروط: سياسات المتجر إن نشرها التاجر، وإلا شروط المنصة
+        'terms' => '<a class="'.$lk.'" href="'.e($policyOn ? \App\Support\StoreDomain::route('store.policies', $store->slug) : route($legalEn ? 'terms.en' : 'terms', [], false)).'" target="_blank" rel="noopener" data-legal-peek>'.e(__('الشروط والأحكام')).'</a>',
+        'privacy' => '<a class="'.$lk.'" href="'.e(route($legalEn ? 'privacy.en' : 'privacy', [], false)).'" target="_blank" rel="noopener" data-legal-peek>'.e(__('سياسة الخصوصية')).'</a>',
+        'store' => e($store->title())]) !!}</p>
+    @include('store.legal-peek')
     @if ($co['trust'])
         <ul class="co-trust mt-4 grid gap-2 border-t border-slate-100 pt-4 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300" data-trust>
             <li class="flex items-center gap-2">{!! $ic($I['lock'], 'h-4 w-4 text-emerald-600') !!}{{ __('دفع آمن ومشفّر، ولا يحفظ المتجر بيانات بطاقتك') }}</li>

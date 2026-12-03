@@ -208,6 +208,8 @@
                 <div id="reqBadge" class="mb-2 hidden rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700"></div>
                 <div id="joinNote" class="mb-2 hidden rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300" role="status" aria-live="polite"></div>
                 @unless ($restaurant) @include('pos.totals') @endunless
+                {{-- التجزئة (طلب حسن 03/12 #91): الخصم وكوده والسائح وقائمة الأسعار تحت الإجمالي كما كانت، وفي المطعم داخل نافذة الدفع --}}
+                @unless ($restaurant)<div class="mt-3">@include('pos.adjust')</div>@endunless
 
                 <div id="exBadge" class="mt-4 hidden items-center gap-2 rounded-xl border border-dashed border-slate-400 px-3 py-2 text-sm dark:border-slate-500"></div>
                 <div id="apBadge" class="mt-3 hidden items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm dark:border-slate-600"></div>
@@ -512,7 +514,7 @@
                 </div>
                 <div id="qPartyUse" class="mt-2 hidden flex-wrap gap-1.5 border-t border-slate-100 pt-2 dark:border-slate-800"></div>
             </div>
-            @include('pos.adjust')
+            @if ($restaurant) @include('pos.adjust') @endif
             {{-- نوع الفاتورة: العميل الشركة لمنشأة مسجلة ضريبيًا فاتورته ضريبية (B2B) دائمًا (Tax::invoiceType)، ويظهر هنا مع ما ينقص ملفه. الفرد والعميل النقدي مبسطة --}}
             <div id="qType" class="hidden rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
                 <div class="flex items-center justify-between gap-2 text-sm"><span class="text-slate-500">{{ __('نوع الفاتورة') }}</span><b>{{ __('فاتورة ضريبية (B2B)') }}</b></div>

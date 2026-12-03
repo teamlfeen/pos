@@ -44,6 +44,27 @@ class StoreLoginLegalTest extends TestCase
         $this->get('/terms')->assertOk()->assertSee('<!DOCTYPE html>', false);
     }
 
+    public function test_checkout_consent_agrees_to_the_terms_and_privacy_in_a_popup(): void
+    {
+        $this->store->update(['require_login' => false]);
+        $html = $this->get(route('store.checkout', $this->store->slug, false))->assertOk()->getContent();
+        preg_match('/<p[^>]*data-consent-note>(.*?)<\/p>/s', $html, $m);
+        $this->assertNotEmpty($m, 'data-consent-note');
+        $this->assertStringContainsString('بإتمام الطلب توافق على', $m[1]);
+        $this->assertStringContainsString('>الشروط والأحكام</a>', $m[1]);
+        $this->assertStringContainsString('href="/privacy" target="_blank" rel="noopener" data-legal-peek', $m[1]);
+        $this->assertStringContainsString('id="legalDlg"', $html);
+
+        // سياسات المتجر المنشورة هي شروطه، وتُفتح في النافذة نفسها
+        if (\App\Support\SalesPolicy::for($this->store->establishment)['store']['show']) {
+            $this->assertStringContainsString('/s/legal-shop/policies" target="_blank" rel="noopener" data-legal-peek', $m[1]);
+            $this->get(route('store.policies', $this->store->slug, false), ['X-Peek' => '1'])->assertOk()
+                ->assertSee('data-peek-body', false)->assertSee('data-store-policy="returns"', false)->assertDontSee('<!DOCTYPE html>', false);
+        } else {
+            $this->assertStringContainsString('href="/terms" target="_blank" rel="noopener" data-legal-peek', $m[1]);
+        }
+    }
+
     public function test_products_heading_sits_above_the_filters_on_large_screens(): void
     {
         $html = $this->get(route('store.products', $this->store->slug, false))->assertOk()->getContent();

@@ -760,11 +760,14 @@ class StorefrontController extends Controller
     }
 
     /** سياسات المتجر (TAS-2769): المرتجع والاستبدال من سياسة المنشأة، ثم الشحن والضمان والخصوصية كما كتبها التاجر */
-    public function policies(string $slug): View
+    public function policies(Request $request, string $slug): View
     {
         $store = $this->store($slug);
         $policy = SalesPolicy::for($store->establishment);
         abort_unless($policy['store']['show'], 404);
+        if ($request->header('X-Peek')) { // نافذة الشروط عند إتمام الطلب
+            return view('store.policies-peek', ['store' => $store, 'est' => $store->establishment, 'policy' => $policy]);
+        }
 
         return view('store.policies', $this->shared($store, null) + ['policy' => $policy]);
     }
