@@ -39,7 +39,34 @@
     <button class="btn btn-primary w-full !py-3 text-base">{{ __('إنشاء الحساب والمتابعة') }}</button>
 </form>
 <div id="err" class="mt-3 hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert"></div>
-<p class="mt-5 text-xs leading-5 text-slate-500">{!! __('بتسجيل الدخول توافق على :terms و:privacy.', ['terms' => '<a class="underline" href="'.e(route('terms')).'">'.e(__('الشروط')).'</a>', 'privacy' => '<a class="underline" href="'.e(route('privacy')).'">'.e(__('سياسة الخصوصية')).'</a>']) !!}</p>
+{{-- سطر الموافقة في الوسط، والشروط وسياسة الخصوصية تُفتحان في نافذة منبثقة فوق نافذة الدخول (طلب حسن 03/12) بالرابط النسبي فتعمل على نطاق المتجر الخاص،
+     وعند تعذّر التحميل تُفتح الصفحة في تبويب جديد فلا تضيع خطوة الدخول --}}
+@php $legalEn = app()->isLocale('en'); @endphp
+<p class="mt-5 text-center text-xs leading-5 text-slate-500">{!! __('بتسجيل الدخول توافق على :terms و:privacy.', ['terms' => '<a class="underline underline-offset-2 hover:text-slate-900 dark:hover:text-white" href="'.e(route($legalEn ? 'terms.en' : 'terms', [], false)).'" data-legal-peek>'.e(__('الشروط')).'</a>', 'privacy' => '<a class="underline underline-offset-2 hover:text-slate-900 dark:hover:text-white" href="'.e(route($legalEn ? 'privacy.en' : 'privacy', [], false)).'" data-legal-peek>'.e(__('سياسة الخصوصية')).'</a>']) !!}</p>
+@once
+<dialog id="legalDlg" class="pv-dlg" aria-label="{{ __('الشروط وسياسة الخصوصية') }}"></dialog>
+<script>
+(() => {
+    const dlg = document.getElementById('legalDlg');
+    dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-peek-close]')) dlg.close(); });
+    // أقسام الصفحة داخل النافذة: تمرير إلى القسم دون تغيير عنوان الصفحة
+    dlg.addEventListener('click', e => { const a = e.target.closest('a[data-legal-jump]'); if (!a) return; e.preventDefault(); dlg.querySelector(a.getAttribute('href'))?.scrollIntoView({block: 'start', behavior: 'smooth'}); });
+    document.addEventListener('click', async e => {
+        const a = e.target.closest('a[data-legal-peek]');
+        if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        dlg.innerHTML = `<div class="grid h-48 place-items-center text-sm text-slate-500">${__('جارٍ التحميل…')}</div>`;
+        if (!dlg.open) dlg.showModal();
+        try {
+            const r = await fetch(a.href, {headers: {'X-Peek': '1', Accept: 'text/html'}, credentials: 'same-origin'});
+            if (!r.ok || r.redirected) throw 0;
+            dlg.innerHTML = await r.text();
+            dlg.querySelector('[data-peek-close]')?.focus();
+        } catch { dlg.close(); window.open(a.href, '_blank', 'noopener'); }
+    });
+})();
+</script>
+@endonce
 
 @push('scripts')
 <script>

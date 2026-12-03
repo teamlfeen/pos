@@ -15,7 +15,7 @@
     @else
         <span class="flex shrink-0 items-center gap-1.5 rounded-l-xl border border-r-0 border-slate-300 bg-slate-50 px-3 text-sm tabular-nums text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300" title="{{ $countries[0]['name'] }}" data-phone-prefix><span aria-hidden="true">{{ $countries[0]['flag'] }}</span>+{{ $countries[0]['dial'] }}</span>
     @endif
-    <input id="{{ $id }}" @if (! empty($name)) name="{{ $name }}" @endif class="input min-w-0 flex-1 !rounded-l-none !rounded-r-xl {{ $class ?? '' }}" @if ($required ?? false) required @endif inputmode="tel" dir="ltr"
+    <input id="{{ $id }}" @if (! empty($name)) name="{{ $name }}" @endif class="input min-w-0 flex-1 !rounded-l-none !rounded-r-xl text-left placeholder:text-left {{ $class ?? '' }}" @if ($required ?? false) required @endif inputmode="tel" dir="ltr"
         placeholder="{{ $countries[0]['example'] }}" autocomplete="tel-national" maxlength="20" @if (isset($value)) value="{{ $value }}" @endif>
 </div>
 @once
