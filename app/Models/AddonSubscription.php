@@ -13,7 +13,7 @@ class AddonSubscription extends Model
 {
     protected $guarded = ['id'];
 
-    public const CYCLES = ['monthly' => 'شهري', 'yearly' => 'سنوي', 'once' => 'لمرة واحدة', 'free' => 'مجانية', 'trial' => 'تجربة مجانية'];
+    public const CYCLES = ['monthly' => 'شهري', 'yearly' => 'سنوي', 'once' => 'شراء لمرة واحدة', 'free' => 'مجانية', 'trial' => 'تجربة مجانية'];
 
     /** الحالة => [التسمية، الشارة] */
     public const STATES = [
