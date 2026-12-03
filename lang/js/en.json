@@ -1348,5 +1348,6 @@
     "حذف الصنف": "Remove item",
     "بلا تتبع للمخزون": "Not tracked",
     "قليل · :n": "Low · :n",
-    "متاح": "Available"
+    "متاح": "Available",
+    "قليل :n": "Low :n"
 }

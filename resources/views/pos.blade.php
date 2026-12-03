@@ -179,7 +179,9 @@
                 {{-- في المطعم يتمرر هذا الجزء (النوع والطاولة والعميل والطلب) وحده، ويبقى الملخص والأزرار ظاهرين في الأسفل؛ وفي التجزئة لا أثر له --}}
                 <div id="sideTop" @class(['contents' => ! $restaurant])>
                 @if ($restaurant) @include('pos.restaurant-bar') @include('pos.cart') @endif
-                <div @class(['flex flex-wrap items-center gap-2', 'mb-3' => ! $restaurant, 'mb-1' => $restaurant])>
+                {{-- TAS-3001: الملخص مختصر — العميل وقائمة الأسعار وتغييرها والخصومات والملاحظة في نافذة الدفع (F4).
+                     هنا سطر صغير يظهر فقط حين يُختار عميل أو تُفعَّل قائمة أسعار، ويفتح اختيار العميل (F3). الحقل الأصلي مخفي ويبقى مصدر القيمة --}}
+                <div class="hidden">
                     <select id="party" class="input" data-picker="customer">
                         <option value="">{{ __('عميل نقدي') }}</option>
                         @foreach ($parties as $p)
@@ -189,19 +191,16 @@
                     {{-- نوع الفاتورة يُحدَّد في نافذة الدفع: ضريبية (B2B) تلقائيًا للشركة، ومبسطة للفرد والعميل النقدي --}}
                     <input type="hidden" id="type" value="simplified">
                 </div>
- @if ($priceLists->isNotEmpty())
-                {{-- الأسعار تتبع العميل (قائمته أو قائمة مجموعته) تلقائيًا؛ ومن له صلاحية قوائم الأسعار يغيّرها لهذه الفاتورة --}}
-                <div class="mb-2 flex flex-wrap items-center gap-2 text-sm empty:hidden">
-                    <span id="plBadge" class="badge hidden whitespace-nowrap"></span>
-                    @if ($canPriceList)
-                        <button type="button" id="plToggle" class="text-xs text-slate-500 underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-white" onclick="this.hidden = true; document.getElementById('plSel').hidden = false; document.getElementById('plSel').focus()">{{ __('تغيير قائمة الأسعار') }}</button>
-                    @endif
-                    <select id="plSel" class="input !py-1.5 text-sm" title="{{ __('قائمة الأسعار') }}" hidden @disabled(! $canPriceList)>
-                        <option value="">{{ __('أسعار حسب العميل') }}</option>
-                        @foreach ($priceLists as $pl)<option value="{{ $pl['id'] }}">{{ __('قائمة: :name', ['name' => $pl['name']]) }}</option>@endforeach
-                    </select>
+                <div id="sideMeta" @class(['hidden flex-wrap items-center gap-1.5 text-sm', 'mb-3' => ! $restaurant, 'mb-1' => $restaurant])>
+                    <span id="sideParty" class="hidden min-w-0 max-w-full items-center rounded-full border border-slate-200 dark:border-slate-700">
+                        <button type="button" class="flex min-w-0 items-center gap-1.5 rounded-full py-1 pe-1 ps-2.5 hover:text-slate-900 dark:hover:text-white" onclick="document.getElementById('party-pk')?.click()" title="{{ __('تغيير العميل') }} (F3)">
+                            <svg class="size-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" d="M4 20a8 8 0 0 1 16 0"/></svg>
+                            <b id="sidePartyName" class="min-w-0 truncate"></b>
+                        </button>
+                        <button type="button" id="sidePartyX" class="me-1 grid size-6 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-rose-600 dark:hover:bg-slate-800" aria-label="{{ __('إزالة العميل') }}" title="{{ __('إزالة العميل') }}">✕</button>
+                    </span>
+                    @if ($priceLists->isNotEmpty())<span id="plBadge" class="badge hidden whitespace-nowrap"></span>@endif
                 </div>
-                @endif
  @if ($loyalty)<div id="loyInfo" class="mb-2 hidden flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs dark:border-slate-700"></div>@endif
                 @if ($goalOn)<div id="goalInfo" class="mb-2 hidden rounded-lg border border-slate-200 px-3 py-2 text-xs dark:border-slate-700"></div>@endif
                 <div id="reqBadge" class="mb-2 hidden rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700"></div>
@@ -211,19 +210,14 @@
                 <div id="exBadge" class="mt-4 hidden items-center gap-2 rounded-xl border border-dashed border-slate-400 px-3 py-2 text-sm dark:border-slate-500"></div>
                 <div id="apBadge" class="mt-3 hidden items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm dark:border-slate-600"></div>
                 <div id="paySum" class="mt-3 hidden flex-wrap gap-1.5 text-xs"></div>
-                {{-- ملاحظة الفاتورة خلف زر: تُكتب في نافذة، وتظهر بعد الحفظ سطرًا صغيرًا للتعديل أو الحذف (القيمة في #note المخفي) --}}
+                {{-- ملاحظة الفاتورة تُكتب في نافذة الدفع (TAS-3001)، وتظهر هنا سطرًا صغيرًا بعد كتابتها للتعديل أو الحذف (القيمة في #note المخفي) --}}
                 <textarea id="note" hidden maxlength="500"></textarea>
-                <div @class(['mt-3' => ! $restaurant])>
-                    <button type="button" id="noteAdd" class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white">
-                        <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>{{ __('إضافة ملاحظة على الفاتورة') }}
-                    </button>
-                    <div id="noteShow" class="hidden items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-sm dark:border-slate-700">
+                    <div id="noteShow" @class(['hidden items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-sm dark:border-slate-700', 'mt-3' => ! $restaurant, 'mb-1' => $restaurant])>
                         <svg class="size-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
                         <button type="button" id="noteText" class="min-w-0 flex-1 truncate text-start" title="{{ __('تعديل الملاحظة') }}"></button>
                         <button type="button" id="noteEditBtn" class="grid size-7 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200" aria-label="{{ __('تعديل الملاحظة') }}" title="{{ __('تعديل الملاحظة') }}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m16.9 4.6 2.5 2.5L8.5 18H6v-2.5L16.9 4.6z"/></svg></button>
                         <button type="button" id="noteDel" class="grid size-7 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950" aria-label="{{ __('حذف الملاحظة') }}" title="{{ __('حذف الملاحظة') }}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg></button>
                     </div>
-                </div>
                 <div id="termSt" class="mt-3 hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="status" aria-live="polite"></div>
                 <div id="err" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
                 {{-- على الشاشات الأصغر من lg تنتقل هذه الأزرار كلها إلى الشريط الثابت أسفل الشاشة (بلا تكرار) --}}
@@ -509,6 +503,7 @@
                 </div>
                 <div id="qPartyUse" class="mt-2 hidden flex-wrap gap-1.5 border-t border-slate-100 pt-2 dark:border-slate-800"></div>
             </div>
+            @include('pos.adjust')
             {{-- نوع الفاتورة: العميل الشركة لمنشأة مسجلة ضريبيًا فاتورته ضريبية (B2B) دائمًا (Tax::invoiceType)، ويظهر هنا مع ما ينقص ملفه. الفرد والعميل النقدي مبسطة --}}
             <div id="qType" class="hidden rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
                 <div class="flex items-center justify-between gap-2 text-sm"><span class="text-slate-500">{{ __('نوع الفاتورة') }}</span><b>{{ __('فاتورة ضريبية (B2B)') }}</b></div>
@@ -1381,12 +1376,10 @@
         // ملاحظة الفاتورة: زر «إضافة» أو سطر الملاحظة المحفوظة
         function syncNote() {
             const v = $('note').value.trim();
-            $('noteAdd').hidden = !!v;
             $('noteShow').classList.toggle('hidden', !v); $('noteShow').classList.toggle('flex', !!v);
             $('noteText').textContent = v;
         }
         function editNote() { $('noteInput').value = $('note').value; $('noteDlg').showModal(); $('noteInput').focus(); }
-        $('noteAdd').addEventListener('click', editNote);
         $('noteText').addEventListener('click', editNote);
         $('noteEditBtn').addEventListener('click', editNote);
         $('noteDel').addEventListener('click', () => { $('note').value = ''; syncNote(); });
@@ -1481,7 +1474,17 @@
             renderPays();
             renderTabs();
             if ((TOUCH || REST) && tileList.length) renderTiles();
+            sideMeta();
+            if ($('payDlg').open && !split && money(qDue()) !== $('qDue').textContent) { qRefresh(); qMethod(qm); }
         }
+        // سطر العميل وقائمة الأسعار في الملخص (TAS-3001): يظهر فقط حين يُختار عميل أو تُفعَّل قائمة
+        function sideMeta() {
+            const o = $('party').selectedOptions[0], on = !!o?.value, pl = !$('plBadge')?.classList.contains('hidden') && !!$('plBadge');
+            $('sidePartyName').textContent = on ? o.textContent.split(' · ')[0].trim() : '';
+            $('sideParty').classList.toggle('hidden', !on); $('sideParty').classList.toggle('flex', on);
+            $('sideMeta').classList.toggle('hidden', !on && !pl); $('sideMeta').classList.toggle('flex', on || pl);
+        }
+        $('sidePartyX').addEventListener('click', () => { $('party').value = ''; $('party').dispatchEvent(new Event('change', {bubbles: true})); });
 
         function renderPays() {
             const opt = (list, sel, label) => list.map(x => `<option value="${x.id}" ${+sel === x.id ? 'selected' : ''}>${esc(label(x))}</option>`).join('');
@@ -1954,7 +1957,7 @@
             render();
         }
 
-        function clear() { custOk = false; invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) { $('plSel').value = ''; $('plSel').hidden = true; if ($('plToggle')) $('plToggle').hidden = false; } $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
+        function clear() { custOk = false; invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائيًا) =====
         // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
@@ -3086,12 +3089,15 @@
             const withArt = tileList.some(p => p.img);
             $('tiles').innerHTML = tileList.map((p, i) => {
                 const st = tileState(p), name = tileName(p), count = p.group ? `<span class="ptile-count">${p.count} ${__('متغير')}</span>` : '';
+                // شارة التوفر (TAS-3001): فوق زاوية الصورة حين في القائمة صور، وفي سطر السعر في البطاقات المضغوطة
+                // بصيغة مختصرة في سطر واحد: الكمية للمتوفر، و«قليل N»، و«نفد»، ولا شارة لما لا يُتتبّع مخزونه (النص الكامل في title وaria-label)
+                const short = st[0] === 'in' ? qtyTxt(p.stock) : st[0] === 'low' ? __('قليل :n').replace(':n', qtyTxt(p.stock)) : st[1];
+                const badge = st[0] === 'none' ? '' : `<span class="ptile-st" data-st="${st[0]}" title="${esc(st[1])}">${esc(short)}</span>`;
                 return `<button type="button" data-tile="${i}" data-st="${st[0]}" class="ptile" aria-label="${esc(name + ' — ' + st[1])}">
-                    ${withArt ? `<span class="ptile-art${p.img ? '' : ' ptile-ph'}">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : tileArt(p, name)}${count}</span>` : ''}
+                    ${withArt ? `<span class="ptile-art${p.img ? '' : ' ptile-ph'}">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : tileArt(p, name)}${count}</span>${badge.replace('ptile-st', 'ptile-st ptile-st-on')}` : ''}
                     <span class="ptile-body">
-                        <span class="ptile-name">${esc(name)}${withArt ? '' : count.replace('ptile-count', 'ptile-count !static ms-1 align-middle')}</span>
-                        <span class="ptile-price">${p.group ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))} <span class="text-xs font-semibold">⃁</span></span>
-                        <span class="ptile-st" data-st="${st[0]}">${esc(st[1])}</span>
+                        <span class="ptile-name">${esc(name)}${withArt ? '' : count.replace('ptile-count', 'ptile-count !static ms-1 inline-block whitespace-nowrap align-middle')}</span>
+                        <span class="ptile-foot"><span class="ptile-price">${p.group ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))} <span class="text-xs font-semibold">⃁</span></span>${withArt ? '' : badge}</span>
                     </span>
                 </button>`;
             }).join('') || `<p class="col-span-full py-6 text-center text-sm text-slate-500">${__('لا توجد أصناف')}</p>`;
@@ -3367,12 +3373,14 @@
             if ((plainF && e.key === 'F1') || (alt && e.code === 'Slash') || (['?', '؟'].includes(e.key) && !typing && !e.ctrlKey && !e.metaKey)) { e.preventDefault(); if (!open) keys(); return; }
             if (alt && e.code === 'Enter') { e.preventDefault(); if (!open) focusMode(); return; }
             if (open) {
+                if (open.id === 'payDlg' && alt && e.code === 'KeyD') { e.preventDefault(); discountDlg(); return; }
                 if (['done', 'offDone'].includes(open.id) && !typing && !e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyP') { e.preventDefault(); $(open.id === 'done' ? 'dPrint' : 'oPrint').click(); }
                 return;
             }
             const search = () => { $('scan').focus(); $('scan').select(); };
-            const byF = {F2: search, F3: () => $('party').focus(), F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: direct, F10: returns, F11: priceCheck, F12: cashDlg};
-            const byAlt = {KeyS: search, KeyC: () => $('party').focus(), KeyH: () => park(), KeyL: parked, KeyG: giftDialog, KeyR: returns, KeyQ: priceCheck, KeyM: cashDlg, KeyD: discountDlg, KeyN: newTab, KeyI: invoices, KeyP: reprintLast,
+            const pickParty = () => $('party-pk') ? $('party-pk').click() : $('party').focus();
+            const byF = {F2: search, F3: pickParty, F4: quickPay, F6: () => park(), F7: parked, F8: giftDialog, F9: direct, F10: returns, F11: priceCheck, F12: cashDlg};
+            const byAlt = {KeyS: search, KeyC: pickParty, KeyH: () => park(), KeyL: parked, KeyG: giftDialog, KeyR: returns, KeyQ: priceCheck, KeyM: cashDlg, KeyD: discountDlg, KeyN: newTab, KeyI: invoices, KeyP: reprintLast,
                 ...(RST ? {KeyK: () => RST.send(), KeyT: () => RST.tables()} : {})};
             const act = plainF ? byF[e.key] : alt ? byAlt[e.code] : null;
             if (act) { e.preventDefault(); if (!e.repeat) act(); return; }

@@ -1,0 +1,71 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CashRegister;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Tests\TestCase;
+
+/** TAS-3001: الملخص الجانبي مختصر، وخصم الفاتورة وكود الخصم والسائح وقائمة الأسعار والعميل والملاحظة في نافذة الدفع */
+class PosPaymentAdjustmentsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private CashRegister $register;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        $this->register = CashRegister::whereHas('openSession')->firstOrFail();
+        $this->actingAs($this->owner);
+    }
+
+    /** جزء الصفحة بين علامتين (الملخص الجانبي أو نافذة الدفع) */
+    private function part(string $html, string $from, string $to): string
+    {
+        $a = strpos($html, $from);
+        $this->assertNotFalse($a, $from);
+        $b = strpos($html, $to, $a);
+        $this->assertNotFalse($b, $to);
+
+        return substr($html, $a, $b - $a);
+    }
+
+    public function test_adjustments_live_in_the_payment_dialog_not_the_side_summary(): void
+    {
+        $html = $this->get(route('pos', ['register' => $this->register->id]))->assertOk()->getContent();
+        $side = $this->part($html, 'id="posSide"', 'data-pos-bar');
+        $pay = $this->part($html, 'id="payDlg"', '</dialog>');
+
+        foreach (['id="discBtn"', 'id="qNoteBtn"', 'id="qParty"', 'id="qAdj"'] as $id) {
+            $this->assertStringContainsString($id, $pay, $id);
+            $this->assertStringNotContainsString($id, $side, $id);
+        }
+        $this->assertStringNotContainsString('id="noteAdd"', $html);
+        $this->assertStringNotContainsString('id="plToggle"', $html);
+        $this->assertStringNotContainsString('id="plSel"', $side);
+
+        // الملخص: الإجمالي وأزرار الدفع والتعليق، وسطر العميل الصغير، والحقل الأصلي مخفي
+        foreach (['id="tTotal"', 'id="payBtn"', 'POS.park()', 'id="sideParty"', 'id="party"'] as $id) {
+            $this->assertStringContainsString($id, $side, $id);
+        }
+        // Alt+D يعمل داخل نافذة الدفع، وF3 يفتح البحث عن العميل
+        $this->assertStringContainsString("open.id === 'payDlg' && alt && e.code === 'KeyD'", $html);
+        $this->assertStringContainsString('F3: pickParty', $html);
+    }
+
+    public function test_availability_badge_sits_on_the_image_corner(): void
+    {
+        $this->get(route('pos', ['register' => $this->register->id]))->assertOk()
+            ->assertSee("badge.replace('ptile-st', 'ptile-st ptile-st-on')", false)
+            ->assertSee('class="ptile-foot"', false);
+    }
+}
