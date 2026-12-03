@@ -161,7 +161,7 @@
 
     {{-- طلب فتح فئة مقفلة (TAS-2972) --}}
     @if ($isOwner && $aaAskable)
-        <x-form-dialog id="dlg-sector-request" :label="__('طلب فتح فئة نشاط')" :action="route('activity-access.request')" :submit="__('إرسال الطلب')"
+        <x-form-dialog id="dlg-sector-request" :label="__('طلب فتح فئة نشاط')" :title="__('طلب فتح فئة نشاط')" :action="route('activity-access.request')" :submit="__('إرسال الطلب')"
             :hint="__('تراجع المنصة الطلب مع نشاط سجلك التجاري، وتصلك النتيجة بالبريد وفي الإشعارات.')">
             <div class="sm:col-span-2"><label class="label" for="sr-sector">{{ __('الفئة') }}</label>
                 <select id="sr-sector" name="sector" class="input" required>@foreach ($aaAskable as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select></div>
