@@ -201,6 +201,15 @@ class ManagementTest extends TestCase
         $this->actingAs($this->owner)->get(route('users.index'))->assertOk()->assertSee('مشرف مستودع');
     }
 
+    public function test_owner_edits_own_details_without_a_role(): void
+    {
+        // نافذة المستخدم تعرف المالك فتخفي الدور والفروع والصناديق (#22)، والحفظ بلا دور ولا فروع يمر
+        $this->actingAs($this->owner)->get(route('users.index'))->assertOk()->assertSee('data-staff-only', false)->assertSee('"owner":true')->assertSee('فلا يُحدَّد له دور');
+        $this->put(route('users.update', $this->owner), ['name' => 'مالك سبيل', 'email' => $this->owner->email, 'phone' => '0555000111'])->assertSessionHasNoErrors();
+        $this->assertSame(['مالك سبيل', '0555000111'], [$this->owner->fresh()->name, $this->owner->fresh()->phone]);
+        $this->assertTrue($this->owner->fresh()->isOwner());
+    }
+
     public function test_employee_can_be_bound_to_specific_registers(): void
     {
         $branch = \App\Models\Branch::where('establishment_id', $this->owner->establishment_id)->whereHas('cashRegisters', null, '>=', 2)->firstOrFail();
