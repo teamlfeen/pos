@@ -280,6 +280,7 @@
         </div>
         <label class="fd-check" data-new-only><input type="checkbox" name="with_variants" value="1"><span><span class="block font-medium">{{ __('صنف بمتغيرات') }}</span><span class="text-xs text-slate-500">{{ __('لون، مقاس، سعة… لكل تركيبة رمز وباركود ومخزون') }}</span></span></label>
         @include('partials.custom-fields', ['entity' => 'product'])
+        @if ($sections['video'] === 'basic') @include('partials.product-video') @endif
         @if ($menuOn)
             <div class="fd-sec">{{ __('قائمة الطعام') }}</div>
             <input type="hidden" name="menu_form" value="1">
@@ -304,10 +305,15 @@
                 </div>
             </fieldset>
             <div><label class="label" for="p-cal">{{ __('السعرات الحرارية') }}</label><input id="p-cal" name="calories" type="number" min="0" max="9999" step="1" class="input" dir="ltr" placeholder="{{ __('مثال: 450') }}"></div>
+            @if ($sections['allergens'] === 'menu')
+                <input type="hidden" name="allergens_form" value="1">
+                @include('partials.product-allergens')
+            @endif
+            @if ($sections['video'] === 'menu') @include('partials.product-video') @endif
         @endif
         @if ($groceryOn)
-            {{-- البقالة والسوبرماركت (TAS-2970): الحجم، وكمية الطلب، والمسببات، والقيمة الغذائية، وفيديو واحد حتى دقيقة --}}
-            <div class="fd-sec">{{ __('تفاصيل البقالة والفيديو') }}</div>
+            {{-- البقالة والسوبرماركت (TAS-2970): الحجم، وكمية الطلب، والمسببات، والقيمة الغذائية — لأنشطة الأغذية فقط (TAS-3048) --}}
+            <div class="fd-sec">{{ __('تفاصيل البقالة') }}</div>
             <input type="hidden" name="grocery_form" value="1">
             <div class="grid grid-cols-[1fr_auto] gap-2"><div><label class="label" for="p-net">{{ __('الحجم أو الوزن الصافي') }}</label><input id="p-net" name="net_amount" type="number" min="0" step="any" class="input" dir="ltr" placeholder="500"></div>
                 <div><label class="label" for="p-net-unit">{{ __('الوحدة') }}</label><select id="p-net-unit" name="net_unit" class="input">@foreach (\App\Models\Product::NET_UNITS as $k => $u)<option value="{{ $k }}">{{ __($u) }}</option>@endforeach</select></div></div>
@@ -318,14 +324,7 @@
                 <div><label class="label" for="p-omax">{{ __('أكثر كمية') }}</label><input id="p-omax" name="order_max" type="number" min="0" step="any" class="input" dir="ltr"></div>
                 <p class="col-span-3 text-xs text-slate-500">{{ __('للطلب من المنيو والمتجر. الموزون يُطلب بالكيلو، وخطوته الافتراضية ربع كيلو.') }}</p>
             </div>
-            <fieldset class="sm:col-span-2 min-w-0">
-                <legend class="label">{{ __('مسببات الحساسية') }}</legend>
-                <div class="flex flex-wrap gap-2">
-                    @foreach (\App\Models\Product::ALLERGENS as $k => $a)
-                        <label class="flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1.5 text-sm has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900"><input type="checkbox" name="allergens[]" value="{{ $k }}" class="sr-only"><span aria-hidden="true">{{ $a[1] }}</span>{{ __($a[0]) }}</label>
-                    @endforeach
-                </div>
-            </fieldset>
+            @include('partials.product-allergens')
             <fieldset class="sm:col-span-2 min-w-0">
                 <legend class="label">{{ __('القيمة الغذائية لكل 100 غ أو مل (اختياري)') }}</legend>
                 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -334,16 +333,12 @@
                     @endforeach
                 </div>
             </fieldset>
-            <div class="sm:col-span-2">
-                <span class="label">{{ __('فيديو الصنف') }}</span>
-                <div id="videoBox" class="flex flex-wrap items-center gap-3"></div>
-                <p id="videoHint" class="mt-1 text-xs text-slate-500">{{ __('فيديو واحد حتى دقيقة (MP4 أو WebM أو MOV، حتى 50 ميغابايت). اختر صورة الغلاف أولًا إن أردت. يظهر بلا صوت في المنيو والمتجر.') }}</p>
-                <p id="videoSaveFirst" class="mt-1 hidden text-xs text-slate-500">{{ __('احفظ الصنف أولًا ثم أضف الفيديو.') }}</p>
-            </div>
+            @if ($sections['video'] === 'grocery') @include('partials.product-video') @endif
         @endif
         @if ($storeOn)
             <div class="fd-sec">{{ __('المتجر الإلكتروني') }}</div>
             <input type="hidden" name="store_form" value="1">
+            @if ($sections['video'] === 'store') @include('partials.product-video') @endif
             {{-- المواصفات جدولًا (TAS-2887): صف لكل مواصفة بالعربية والإنجليزية، وترتيب بالسحب، وقوالب جاهزة حسب القسم --}}
             <div class="min-w-0 sm:col-span-2" data-specs-box>
                 <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">

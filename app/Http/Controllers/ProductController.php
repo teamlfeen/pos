@@ -30,6 +30,7 @@ use App\Support\Addons;
 use App\Support\Alerts;
 use App\Support\CategoryIcons;
 use App\Support\ProductImage;
+use App\Support\ProductSections;
 use App\Support\ProductVideo;
 use App\Support\Spreadsheet;
 use Illuminate\Http\JsonResponse;
@@ -143,9 +144,10 @@ class ProductController extends Controller
             'defaultType' => Activity::where(['establishment_id' => $est->id, 'is_active' => true])->pluck('mode')->unique()->values()->all() === ['restaurant'] ? 'made' : 'stock',
             'storeOn' => $storeOn = Addons::on($est, 'online_store'),
             'modifierGroups' => $storeOn ? ModifierGroup::with('options')->where('establishment_id', $est->id)->orderBy('sort')->orderBy('id')->get() : collect(),
-            'menuOn' => Addons::on($est, 'restaurant') && Activity::where(['establishment_id' => $est->id, 'is_active' => true, 'mode' => 'restaurant'])->exists(),
-            // تفاصيل البقالة والفيديو (TAS-2970): لمن يعرض أصنافه في المتجر أو المنيو
-            'groceryOn' => $storeOn || Addons::on($est, 'digital_menu') || Addons::on($est, 'restaurant'),
+            // أقسام النافذة حسب النشاط (TAS-3048): قائمة الطعام للمطعم، وتفاصيل الأغذية لأنشطة الأغذية، ومكان المسببات والفيديو
+            'sections' => $sections = ProductSections::for($est),
+            'menuOn' => $sections['menu'],
+            'groceryOn' => $sections['grocery'],
             'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
 
@@ -708,6 +710,7 @@ class ProductController extends Controller
             'is_active' => $request->boolean('is_active'),
             // حقول قائمة الطعام تأتي من نافذة الصنف حين تكون إضافة المطعم مفعّلة، وإلا تبقى كما هي
             ...($request->has('grocery_form') ? $this->groceryAttributes($data) : []),
+            ...(! $request->has('grocery_form') && $request->has('allergens_form') ? ['allergens' => $this->groceryAttributes($data)['allergens']] : []),
             ...($request->has('menu_form') ? ['menu_tags' => array_values(array_intersect(array_keys(Product::MENU_TAGS), $data['menu_tags'] ?? [])) ?: null, 'menu_icon' => $data['menu_icon'] ?? null] : []),
             // الإضافة السريعة لا ترسلهما: يبقى الصنف قابلًا للبيع والشراء
             'is_sellable' => $request->has('is_sellable') ? $request->boolean('is_sellable') : ($product?->is_sellable ?? true),

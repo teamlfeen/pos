@@ -14934,5 +14934,6 @@
     "أرسل لفين إشعارًا تجريبيًا إلى رابط النظام.": "Lfeen sent a test event to the system URL.",
     "بيانات العميل هذه تجريبية (livemode=false) والنظام يعمل في بيئة الإنتاج، فلن يُحصَّل أي مال حقيقي. أدخل بيانات لفين الحقيقية (cli_live_).": "These client credentials are for testing (livemode=false) while the system runs in production, so no real money will be collected. Enter the live Lfeen credentials (cli_live_).",
     "رفض لفين الطلب: :message": "Lfeen refused the request: :message",
-    "رابط النظام:": "System URL:"
+    "رابط النظام:": "System URL:",
+    "تفاصيل البقالة": "Grocery details"
 }
