@@ -8,7 +8,6 @@
     $brand = \App\Services\CustomerAccounts::brand();
 @endphp
 <h1 @class(['font-bold', 'text-2xl' => ! $dialog, 'text-xl' => $dialog]) @if ($dialog) id="loginTitle" @endif>{{ __('تسجيل الدخول') }}</h1>
-<p class="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300" data-platform-brand><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>{{ __('بحساب :brand — حساب واحد لكل المتاجر', ['brand' => $brand]) }}</p>
 @if ($acct)
 <div id="stepContinue" class="mt-6 space-y-3">
     <div class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
@@ -40,7 +39,7 @@
     <button class="btn btn-primary w-full !py-3 text-base">{{ __('إنشاء الحساب والمتابعة') }}</button>
 </form>
 <div id="err" class="mt-3 hidden rounded-lg bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert"></div>
-<p class="mt-5 text-xs leading-5 text-slate-500">{!! __('بتسجيل الدخول توافق على :terms و:privacy.', ['terms' => '<a class="underline" href="'.e(route('terms')).'">'.e(__('الشروط')).'</a>', 'privacy' => '<a class="underline" href="'.e(route('privacy')).'">'.e(__('سياسة الخصوصية')).'</a>']) !!} {{ __('يُستخدم جوالك لتنفيذ طلباتك والتواصل بشأنها فقط.') }}</p>
+<p class="mt-5 text-xs leading-5 text-slate-500">{!! __('بتسجيل الدخول توافق على :terms و:privacy.', ['terms' => '<a class="underline" href="'.e(route('terms')).'">'.e(__('الشروط')).'</a>', 'privacy' => '<a class="underline" href="'.e(route('privacy')).'">'.e(__('سياسة الخصوصية')).'</a>']) !!}</p>
 
 @push('scripts')
 <script>

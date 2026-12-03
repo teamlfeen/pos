@@ -3,6 +3,7 @@
     $app = \App\Support\Brand::name();
     // التواصل: بريد الدعم، وإلا جواله، وإلا صفحة طلب البيانات
     $email = config('platform.support_email') ?: (config('platform.support_phone') ?: route($en ? 'data-request.en' : 'data-request'));
+    $legal = $en ? config('platform.company.legal_en') : config('platform.company.legal'); // مزوّد الخدمة النظامي
     // الأقسام: [المعرّف، العنوان، الفقرات]. النص الرسمي بالعربية، والإنجليزي ترجمة له
     $sections = $en ? [
         ['subscription', 'Subscription and payment', [
@@ -37,6 +38,7 @@
             'Your data belongs to you. Export what you need (reports, invoices, customers) before access stops.',
             'After cancellation or expiry we keep your data for 90 days so you can return to it by subscribing again, then we delete it on your request or at the end of that period.',
             'Tax invoices that you issued are your responsibility to keep for the period required by ZATCA.',
+            "The merchant may provide the service provider, the {$app} platform operated by {$legal}, with the data of its customers and their orders as far as needed to run the store and fulfil orders, payments and deliveries. The platform processes it on the merchant's behalf under the privacy policy.",
         ]],
         ['use', 'Acceptable use', [
             'You are responsible for the accuracy of your data, invoices and prices, and for the users you add and their permissions.',
@@ -79,6 +81,7 @@
             'بياناتك ملك لك. صدّر ما تحتاجه منها (التقارير والفواتير والعملاء) قبل توقف الدخول.',
             'بعد الإلغاء أو الانتهاء نحتفظ ببياناتك 90 يومًا لتعود إليها إن اشتركت من جديد، ثم نحذفها بطلبك أو بانتهاء المدة.',
             'حفظ الفواتير الضريبية التي أصدرتها للمدة التي تشترطها هيئة الزكاة والضريبة والجمارك مسؤوليتك.',
+            "يحق للتاجر تزويد طرف ثالث هو مزوّد الخدمة، منصة {$app} التي تشغّلها {$legal}، ببيانات عملائه وطلباتهم بالقدر اللازم لتشغيل المتجر وتنفيذ الطلبات والدفع والتوصيل، وتعالجها المنصة نيابة عنه وفق سياسة الخصوصية.",
         ]],
         ['use', 'الاستخدام المقبول', [
             'أنت مسؤول عن صحة بياناتك وفواتيرك وأسعارك، وعن المستخدمين الذين تضيفهم وصلاحياتهم.',

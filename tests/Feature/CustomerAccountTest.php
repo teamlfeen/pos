@@ -64,7 +64,7 @@ class CustomerAccountTest extends TestCase
 
     public function test_one_sign_up_works_in_another_store_after_consent_and_the_store_sees_only_name_and_phone(): void
     {
-        $this->get($this->url($this->a, 'login'))->assertOk()->assertSee('بحساب لفين — حساب واحد لكل المتاجر');
+        $this->get($this->url($this->a, 'login'))->assertOk()->assertDontSee('حساب واحد لكل المتاجر')->assertDontSee('يُستخدم جوالك')->assertSee('بتسجيل الدخول توافق على', false); // طلب حسن 03/12: بلا شارة الحساب الموحد ولا عبارة استخدام الجوال
         $this->signUp($this->a);
         $account = CustomerAccount::where('phone', '0551112233')->firstOrFail();
         $this->assertSame(['سارة العتيبي', 'sara@example.com'], [$account->name, $account->email]);
@@ -124,7 +124,7 @@ class CustomerAccountTest extends TestCase
 
     public function test_account_page_shows_orders_from_every_store_and_stops_sharing(): void
     {
-        $this->get(route('customer.account'))->assertOk()->assertSee('id="loginCard"', false)->assertSee('بحساب لفين');
+        $this->get(route('customer.account'))->assertOk()->assertSee('id="loginCard"', false)->assertDontSee('حساب واحد لكل المتاجر');
         $this->signUp($this->a);
         $this->postJson($this->url($this->a, 'order'), ['fulfilment' => 'pickup', 'consent' => 1, 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->assertCreated();
         $this->postJson($this->url($this->b, 'login.continue'))->assertOk();

@@ -18,6 +18,11 @@
                     </section>
                 @endif
             @endforeach
+            {{-- بيانات العميل ومزوّد الخدمة (طلب حسن 03/12) --}}
+            <section class="card" id="data" data-store-policy="data">
+                <h2 class="mb-2 text-lg font-bold">{{ __('بياناتك ومزوّد الخدمة') }}</h2>
+                <p class="leading-7 text-slate-600 dark:text-slate-300">{{ __('يحق للمتجر تزويد طرف ثالث هو مزوّد الخدمة، منصة :brand التي تشغّلها :company، باسمك وجوالك وعنوانك وتفاصيل طلباتك بالقدر اللازم لتنفيذ طلباتك والدفع والتوصيل، وتعالجها المنصة نيابة عن المتجر وفق سياسة الخصوصية.', ['brand' => \App\Support\Brand::name(), 'company' => app()->getLocale() === 'en' ? config('platform.company.legal_en') : config('platform.company.legal')]) }}</p>
+            </section>
             <p class="text-sm text-slate-500">{{ __('وتنطبق على استخدام المنصة') }} <a class="underline" href="{{ route('terms') }}">{{ __('الشروط والأحكام') }}</a> {{ __('و') }}<a class="underline" href="{{ route('privacy') }}">{{ __('سياسة الخصوصية') }}</a>.</p>
         </div>
     </div>

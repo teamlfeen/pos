@@ -22,6 +22,9 @@ return [
         'cr' => env('PLATFORM_COMPANY_CR'),
         'vat' => env('PLATFORM_COMPANY_VAT'),
         'address' => env('PLATFORM_COMPANY_ADDRESS'),
+        // الاسم النظامي لمزوّد الخدمة في الشروط والسياسات (طلب حسن 03/12)
+        'legal' => env('PLATFORM_COMPANY_LEGAL', 'شركة حلول المسافر الذكي'),
+        'legal_en' => env('PLATFORM_COMPANY_LEGAL_EN', 'Smart Traveler Solutions Company'),
     ],
     // النطاق الخاص للمتجر: سجل A إلى عنوان الخادم (domain_ip، أكثر من عنوان بفواصل)، أو CNAME إلى domain_cname
     // (مضيف بلا وكيل Cloudflare). main_hosts نطاقات المنصة نفسها (إضافة إلى مضيف APP_URL)، ولا تُقبل نطاقًا لمتجر.

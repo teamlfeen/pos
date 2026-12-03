@@ -4,6 +4,7 @@
     // التواصل: بريد الدعم، وإلا جواله، وإلا صفحة طلب البيانات
     $email = config('platform.support_email') ?: (config('platform.support_phone') ?: route($en ? 'data-request.en' : 'data-request'));
     $co = config('platform.company')['name'] ?: $app;
+    $legal = $en ? config('platform.company.legal_en') : config('platform.company.legal'); // مزوّد الخدمة النظامي
     // الأقسام: [المعرّف، العنوان، الفقرات]. النص الرسمي بالعربية، والإنجليزي ترجمة له
     $sections = $en ? [
         ['who', 'Who we are', [
@@ -28,6 +29,7 @@
         ['customers', 'Your customers’ data', [
             'The data you enter about your customers and employees belongs to you, and you are responsible for having a lawful basis to collect it and for informing them.',
             'We process it only on your behalf to run the service, and we do not use it for any other purpose, do not contact your customers, and do not sell or share it.',
+            "Store customers: the merchant may provide the service provider, the {$app} platform operated by {$legal}, with their name, phone, address and order details as far as needed to fulfil their orders, payments and deliveries.",
             'Customers who join your loyalty program through the QR code on your screen enter their own data, and you control what is collected.',
         ]],
         ['share', 'Who can see it', [
@@ -81,6 +83,7 @@
         ['customers', 'بيانات عملائك', [
             'البيانات التي تدخلها عن عملائك وموظفيك ملك لك، وأنت المسؤول عن وجود مسوّغ نظامي لجمعها وعن إبلاغهم بذلك.',
             'نعالجها نيابة عنك فقط لتشغيل الخدمة، ولا نستخدمها لأي غرض آخر، ولا نتواصل مع عملائك، ولا نبيعها ولا نشاركها.',
+            "عملاء المتاجر: يحق للتاجر تزويد مزوّد الخدمة، منصة {$app} التي تشغّلها {$legal}، بأسمائهم وجوالاتهم وعناوينهم وتفاصيل طلباتهم بالقدر اللازم لتنفيذ طلباتهم والدفع والتوصيل.",
             'العملاء الذين ينضمون إلى برنامج ولائك عبر رمز QR على شاشتك يدخلون بياناتهم بأنفسهم، وأنت من يحدد ما يُجمع.',
         ]],
         ['share', 'من يطّلع عليها', [
