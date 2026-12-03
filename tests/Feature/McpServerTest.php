@@ -86,6 +86,9 @@ class McpServerTest extends TestCase
     public function test_discovery_metadata_and_unauthenticated_requests(): void
     {
         $this->getJson('/.well-known/oauth-protected-resource/mcp')->assertOk()->assertJsonPath('resource', url('/mcp'));
+        // ‎/msp مرادف (رابط الموصل يُكتب كذلك أحيانًا)
+        $this->getJson('/.well-known/oauth-protected-resource/msp')->assertOk()->assertJsonPath('resource', url('/msp'));
+        $this->assertStringContainsString('oauth-protected-resource/msp', $this->postJson('/msp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize'])->assertStatus(401)->headers->get('WWW-Authenticate'));
         $meta = $this->getJson('/.well-known/oauth-authorization-server')->assertOk();
         $this->assertSame(['S256'], $meta->json('code_challenge_methods_supported'));
         $this->assertSame(url('/oauth/register'), $meta->json('registration_endpoint'));

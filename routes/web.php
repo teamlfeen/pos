@@ -573,8 +573,8 @@ Route::post('/locale', [UserPreferenceController::class, 'locale'])->middleware(
 
 // ربط المساعدات الذكية (TAS-2839): بيانات OAuth وتسجيل العميل والرموز وخادم MCP (بلا CSRF: طلبات آلية)، والموافقة لمن سجّل دخوله
 Route::controller(McpOAuthController::class)->middleware('throttle:60,1')->group(function () {
-    Route::get('/.well-known/oauth-protected-resource/{path?}', 'resource')->where('path', 'mcp')->name('mcp.resource');
-    Route::get('/.well-known/oauth-authorization-server/{path?}', 'metadata')->where('path', 'mcp');
+    Route::get('/.well-known/oauth-protected-resource/{path?}', 'resource')->where('path', 'mcp|msp')->name('mcp.resource');
+    Route::get('/.well-known/oauth-authorization-server/{path?}', 'metadata')->where('path', 'mcp|msp');
     Route::get('/.well-known/openid-configuration', 'metadata');
     Route::post('/oauth/register', 'register')->middleware('throttle:10,1')->name('mcp.oauth.register');
     Route::post('/oauth/token', 'token')->name('mcp.oauth.token');
@@ -591,6 +591,9 @@ Route::prefix('u/{token}')->where(['token' => '[A-Za-z0-9]{48}'])->controller(Mc
 });
 Route::post('/mcp', [McpController::class, 'handle'])->middleware('throttle:120,1')->name('mcp');
 Route::get('/mcp', [McpController::class, 'stream']);
+// ‎/msp مرادف لـ ‎/mcp: يُكتب كثيرًا في إعداد الموصل لأن النطاق msps (Hassan #124–#130)
+Route::post('/msp', [McpController::class, 'handle'])->middleware('throttle:120,1')->name('mcp.alias');
+Route::get('/msp', [McpController::class, 'stream']);
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');

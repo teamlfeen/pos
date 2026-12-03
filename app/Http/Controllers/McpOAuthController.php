@@ -21,9 +21,9 @@ use Symfony\Component\HttpFoundation\Response;
 class McpOAuthController extends Controller
 {
     /** بيانات المورد المحمي: أين يُطلب الإذن لـ /mcp */
-    public function resource(): JsonResponse
+    public function resource(?string $path = null): JsonResponse
     {
-        return $this->json(['resource' => url('/mcp'), 'authorization_servers' => [url('/')], 'scopes_supported' => array_keys(Scopes::ALL),
+        return $this->json(['resource' => url($path === 'msp' ? '/msp' : '/mcp'), 'authorization_servers' => [url('/')], 'scopes_supported' => array_keys(Scopes::ALL),
             'bearer_methods_supported' => ['header'], 'resource_name' => \App\Support\Brand::name()]);
     }
 

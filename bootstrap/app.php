@@ -19,7 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [\App\Http\Middleware\EnsureDomainUser::class, \App\Http\Middleware\SetLocale::class, \App\Http\Middleware\EnsureSubscriptionActive::class, \App\Http\Middleware\EnsureAddonEnabled::class, \App\Http\Middleware\EnsureRoutePermission::class]);
         // خلف Caddy داخل شبكة Docker الخاصة (deploy/): الثقة بترويسات X-Forwarded-*
         $middleware->trustProxies(at: '*');
-        $middleware->validateCsrfTokens(except: ['nafath/callback', 'payments/hyperpay/webhook', 'payments/hyperpay/webhook/*', 'payments/lfeen/webhook', 'payments/tabby/notify', 'payments/tamara/notify', 'payments/tabby/notify/*', 'payments/tamara/notify/*', 'payments/simulator/*/payment','mcp', 'oauth/register', 'oauth/token', 'oauth/revoke']);
+        $middleware->validateCsrfTokens(except: ['nafath/callback', 'payments/hyperpay/webhook', 'payments/hyperpay/webhook/*', 'payments/lfeen/webhook', 'payments/tabby/notify', 'payments/tamara/notify', 'payments/tabby/notify/*', 'payments/tamara/notify/*', 'payments/simulator/*/payment','mcp', 'msp', 'oauth/register', 'oauth/token', 'oauth/revoke']);
         $middleware->alias(['subscribed' => \App\Http\Middleware\EnsureSubscriptionActive::class]);
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('admin', 'admin/*') ? route('admin.login') : route('login'));
         $middleware->redirectUsersTo(fn (Request $request) => $request->is('admin', 'admin/*') ? route('admin.dashboard') : route('dashboard'));

@@ -24,7 +24,7 @@ class McpController extends Controller
         $token = McpToken::findValid($request->bearerToken(), 'access');
         if (! $token) {
             return response()->json(['error' => 'invalid_token'], 401)
-                ->header('WWW-Authenticate', 'Bearer resource_metadata="'.route('mcp.resource').'"');
+                ->header('WWW-Authenticate', 'Bearer resource_metadata="'.route('mcp.resource', $request->is('msp') ? ['path' => 'msp'] : []).'"');
         }
         $grant = $token->grant;
         $user = $grant->user;
