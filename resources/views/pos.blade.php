@@ -947,7 +947,7 @@
         const AUTO_PRINT = @json($up['pos_auto_print'] === 'register' ? (bool) $register->auto_print : $up['pos_auto_print'] === 'on');
         const SOUNDS = @json($up['pos_sounds']); // أصوات نقطة البيع: طلب جديد، وإتمام البيع، والرمز غير الموجود
         function focusScan() { if (!TOUCH) $('scan').focus(); } // في اللمس ما نفتح كيبورد الشاشة بدون طلب
-        const SCALE = @json($scale), byCode = {}, byPlu = {}, CAN_ADD = @json(auth()->user()->can('stock'));
+        const SCALE = @json($scale), byCode = {}, byPlu = {}, CAN_ADD = @json(auth()->user()->can('stock') && auth()->user()->canRoute('products.quick', 'POST')); // الإضافة السريعة بصلاحية «إضافة صنف» نفسها التي يفحصها الحفظ (طلب حسن #122)
         // مكتبة المنتجات (TAS-2978): البحث فيها بعد أصناف المتجر، والاختيار ينشئ الصنف في الحساب بسعره المقترح
         const LIB = {{ Js::from(($libraryOn ?? false) ? ['search' => route('products.library.search'), 'add' => route('pos.library', [$register, '__ID__'])] : null) }}, libCache = {};
         // رقم الصنف والباركود بلا حساسية لحالة الأحرف وبالأرقام العربية أيضًا (ch-20w = CH-20W، ١٠٠١ = 1001)
