@@ -13,6 +13,9 @@ use App\Models\StorePayoutAccount;
 use App\Models\StoreWalletEntry;
 use App\Payments\HyperPay;
 use App\Payments\HyperPaySettings;
+use App\Payments\LfeenPayments\Client as LfeenPayments;
+use App\Payments\LfeenPayments\Settings as LfeenPaymentsSettings;
+use App\Models\LfeenPaymentCall;
 use App\Payments\IbanVerification;
 use App\Services\PayoutAccounts;
 use App\Services\StoreApproval;
@@ -51,6 +54,7 @@ class StorePaymentController extends Controller
             'settings' => StorePayments::platform(),
             'applePay' => $tab === 'settings' ? $this->applePayStatus() : null,
             'hyperpay' => $tab === 'settings' ? $this->hyperpayStatus() : null,
+            'lfeenPayments' => $tab === 'settings' ? $this->lfeenPaymentsStatus() : null,
             'ibanVerify' => $tab === 'settings' ? ['mode' => IbanVerification::mode(), 'mode_saved' => IbanVerification::saved()['mode'], 'enabled' => IbanVerification::enabled(), 'production' => app()->isProduction()] + IbanVerification::saved() : null,
             'totals' => [
                 'pending' => (float) StoreWalletEntry::whereNull('store_payout_id')->where(fn ($q) => $q->whereNull('available_at')->orWhere('available_at', '>', $now))->sum('amount'),
@@ -145,6 +149,41 @@ class StorePaymentController extends Controller
             ->with($failed ? 'warning' : 'status', $failed ? __('رفضت HyperPay بعض المعرّفات. التفاصيل في قسم HyperPay.') : __('المفاتيح صحيحة: أنشأت HyperPay صفحة دفع تجريبية لكل وسيلة.'));
     }
 
+    /** بوابة دفع لفين (TAS-2851): البيئة وبيانات العميل. السر مشفّر بمفتاح مستقل، والحقل الفارغ يبقي المحفوظ */
+    public function lfeenPayments(Request $request): RedirectResponse
+    {
+        $fields = array_keys(LfeenPaymentsSettings::FIELDS);
+        $data = $request->validate([
+            'mode' => ['nullable', Rule::in(LfeenPaymentsSettings::MODES)],
+            'lp' => ['array'],
+            'lp.base_url' => ['nullable', 'url:https', 'max:200'],
+            'lp.client_id' => ['nullable', 'string', 'max:100', 'regex:/^cli_(test|live)_[A-Za-z0-9_]+$/'],
+            'lp.client_secret' => ['nullable', 'string', 'max:300'],
+            'lp.scope' => ['nullable', 'string', 'max:300', 'regex:/^[a-z_:.]+( [a-z_:.]+)*$/'],
+            'clear' => ['array'],
+            'clear.*' => [Rule::in($fields)],
+        ], ['lp.client_id.regex' => __('معرّف العميل يبدأ بـ cli_test_ أو cli_live_ كما أعطاه لفين.'), 'lp.scope.regex' => __('الصلاحيات كلمات إنجليزية تفصل بينها مسافة، مثل payments:write.')]);
+        $mode = $data['mode'] ?? null;
+        $effective = $mode ?? config('lfeenpay.mode');
+        $id = $data['lp']['client_id'] ?? null;
+        $prefix = LfeenPaymentsSettings::CLIENT_PREFIX[$effective] ?? 'cli_test_';
+        if (filled($id) && ! str_starts_with($id, $prefix)) {
+            throw ValidationException::withMessages(['lp.client_id' => __('هذه البيئة تحتاج معرّفًا يبدأ بـ :prefix.', ['prefix' => $prefix])]);
+        }
+        LfeenPaymentsSettings::save($mode, (array) ($data['lp'] ?? []), $data['clear'] ?? []);
+
+        return redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('lfeen-payments')->with('status', __('تم حفظ إعداد بوابة لفين.'));
+    }
+
+    /** «اختبار الاتصال»: توكن جديد ثم GET /client، والنتيجة برقم Request-Id */
+    public function lfeenPaymentsCheck(LfeenPayments $lp): RedirectResponse
+    {
+        $r = $lp->check();
+
+        return redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('lfeen-payments')->with('lp_check', $r)
+            ->with($r['ok'] ? 'status' : 'warning', $r['ok'] ? __('الاتصال ببوابة لفين يعمل.') : __('فشل الاتصال ببوابة لفين. التفاصيل في قسمها.'));
+    }
+
     /** رفع ملف توثيق نطاق Apple Pay الذي يعطيه HyperPay، أو حذفه */
     public function applePay(Request $request): RedirectResponse
     {
@@ -199,6 +238,17 @@ class StorePaymentController extends Controller
         $hp = app(HyperPay::class);
 
         return ['mode' => $hp->mode(), 'methods' => $hp->methods(), 'enabled' => $hp->enabled(), 'saved' => HyperPaySettings::saved(), 'webhook' => route('payments.webhook')];
+    }
+
+    private function lfeenPaymentsStatus(): array
+    {
+        $lp = app(LfeenPayments::class);
+
+        return [
+            'mode' => $lp->mode(), 'base_url' => $lp->baseUrl(), 'configured' => $lp->configured(), 'saved' => LfeenPaymentsSettings::saved(),
+            'client_id' => LfeenPaymentsSettings::value('client_id'), 'token_expires_at' => $lp->tokenExpiresAt(),
+            'calls' => LfeenPaymentCall::latest('id')->limit(8)->get(),
+        ];
     }
 
     /** إنشاء التسويات المستحقة الآن (بدل انتظار يوم التسوية) */

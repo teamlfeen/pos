@@ -1,0 +1,39 @@
+<?php
+
+// بوابة دفع لفين (Lfeen Payments API v1، TAS-2851 / TAS-3023 لدى لفين). الشرح في docs/PAYMENTS.md
+return [
+    // mock = محاكي داخل التطبيق بلا اتصال بالشبكة (حتى يُفتح الـ Sandbox)، test = pay-test، live = الإنتاج.
+    // المحفوظ من لوحة المنصة يتقدّم على هذا
+    'mode' => env('LFEEN_PAY_MODE', 'mock'),
+
+    // جذر الـ API لكل بيئة (يمكن تغييره من لوحة المنصة)
+    'urls' => [
+        'mock' => 'https://lfeen-payments.mock/v1',
+        'test' => env('LFEEN_PAY_TEST_URL', 'https://test-api.lfeen.com/api/lfeen-payments/v1'),
+        'live' => env('LFEEN_PAY_LIVE_URL', 'https://api.lfeen.com/api/lfeen-payments/v1'),
+    ],
+
+    // بيانات العميل (client_credentials): cli_test_… للتجربة وcli_live_… للإنتاج
+    'client_id' => env('LFEEN_PAY_CLIENT_ID'),
+    'client_secret' => env('LFEEN_PAY_CLIENT_SECRET'),
+    'scope' => env('LFEEN_PAY_SCOPE'),
+
+    // مفتاح تشفير مستقل لأسرار لفين المحفوظة من اللوحة (base64:… بطول 32 بايت). إن لم يُضبط يُشتق من APP_KEY بـ HKDF
+    // فيبقى مختلفًا عن مفتاح التطبيق نفسه
+    'encryption_key' => env('LFEEN_PAY_KEY'),
+
+    // يُجدَّد التوكن قبل انتهائه بهذه المدة
+    'refresh_before' => 120,
+
+    'timeout' => 20,
+
+    // إعادة المحاولة التلقائية لطلبات القراءة عند 429/503 إذا كانت Retry-After لا تتجاوز هذا (بالثواني)
+    'max_auto_retry_after' => 3,
+
+    // المحاكي: بيانات دخوله الثابتة ومدة توكنه
+    'mock' => [
+        'client_id' => 'cli_test_sabeel_mock',
+        'client_secret' => 'sec_test_sabeel_mock',
+        'token_ttl' => 3600,
+    ],
+];

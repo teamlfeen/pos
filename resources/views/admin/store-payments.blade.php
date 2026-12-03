@@ -321,6 +321,102 @@
             </form>
         </section>
 
+        {{-- بوابة دفع لفين (TAS-2851): البيئة وبيانات العميل، واختبار الاتصال، وآخر النداءات برقم Request-Id --}}
+        @php
+            $lp = $lfeenPayments; $lsv = $lp['saved']; $lpCheck = session('lp_check');
+            $lpModes = ['mock' => __('المحاكي بلا اتصال'), 'test' => __('تجريبية'), 'live' => __('حقيقية')];
+            $lpFields = [
+                'client_id' => [__('معرّف العميل (client_id)'), false, 'cli_test_…'],
+                'client_secret' => [__('سر العميل (client_secret)'), true, ''],
+                'scope' => [__('الصلاحيات (scope، اختياري)'), false, 'payments:write merchants:write'],
+                'base_url' => [__('رابط الـ API (اختياري)'), false, $lp['base_url']],
+            ];
+        @endphp
+        <section id="lfeen-payments" class="card mt-5 space-y-4 scroll-mt-20" data-lfeen-payments="{{ $lp['mode'] }}">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="font-bold">{{ __('بوابة دفع لفين') }}</h2>
+                <span class="badge {{ $lp['configured'] ? 'badge-good' : 'badge-warn' }}" data-lp-configured="{{ $lp['configured'] ? 1 : 0 }}">{{ $lp['configured'] ? __('مكتمل الإعداد') : __('ينقصه معرّف العميل أو سره') }}</span>
+                <span class="text-xs text-slate-500">{{ __('البيئة: :mode', ['mode' => $lpModes[$lp['mode']]]) }}</span>
+                @if ($lp['token_expires_at'])
+                    <span class="text-xs text-slate-500" data-lp-token>{{ __('التوكن صالح حتى :time', ['time' => \Illuminate\Support\Carbon::createFromTimestamp($lp['token_expires_at'])->timezone(config('app.display_timezone'))->format('H:i')]) }}</span>
+                @endif
+                <form method="POST" action="{{ route('admin.store-payments.lfeen-payments.check') }}" class="ms-auto">@csrf<button class="btn btn-ghost border border-slate-300 !py-1.5 text-sm dark:border-slate-700" data-lp-check>{{ __('اختبار الاتصال') }}</button></form>
+            </div>
+            @if ($lpCheck)
+                <div class="rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800" data-lp-result="{{ $lpCheck['ok'] ? 1 : 0 }}">
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span class="badge {{ $lpCheck['ok'] ? 'badge-good' : 'badge-bad' }}">{{ $lpCheck['ok'] ? '✓ '.__('متصل') : '✗ '.__('غير متصل') }}</span>
+                        @if ($lpCheck['ok'])
+                            <span><bdi>{{ $lpCheck['client']['name'] ?? '' }}</bdi> · <bdi dir="ltr" class="font-mono text-xs">{{ $lpCheck['client']['id'] ?? '' }}</bdi></span>
+                        @else
+                            <span class="min-w-0 flex-1 break-words text-xs text-slate-600 dark:text-slate-400"><bdi dir="ltr" class="font-mono">{{ $lpCheck['code'] }}</bdi> <bdi dir="ltr">{{ $lpCheck['message'] }}</bdi>@if (! empty($lpCheck['retry_after'])) · {{ __('أعد المحاولة بعد :s ثانية', ['s' => $lpCheck['retry_after']]) }}@endif</span>
+                        @endif
+                        <span class="ms-auto text-xs text-slate-500"><bdi dir="ltr">{{ $lpCheck['ms'] }} ms</bdi></span>
+                    </div>
+                    @if ($lpCheck['ok'] && ! empty($lpCheck['client']['scopes']))
+                        <div class="mt-1 flex flex-wrap gap-1">@foreach ($lpCheck['client']['scopes'] as $sc)<span class="badge font-mono" dir="ltr">{{ $sc }}</span>@endforeach</div>
+                    @endif
+                    @if ($lpCheck['request_id'])
+                        <div class="mt-1 text-xs text-slate-500"><bdi dir="ltr">Request-Id:</bdi> <bdi dir="ltr" class="font-mono select-all break-all">{{ $lpCheck['request_id'] }}</bdi></div>
+                    @endif
+                </div>
+            @endif
+            <form method="POST" action="{{ route('admin.store-payments.lfeen-payments') }}" class="space-y-4" data-lp-form>
+                @csrf @method('PUT')
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div class="sm:col-span-2">
+                        <label class="label" for="lp-mode">{{ __('البيئة') }}</label>
+                        <select id="lp-mode" name="mode" class="input">
+                            <option value="" @selected(! $lsv['mode'])>{{ __('من إعداد الخادم (:mode)', ['mode' => $lpModes[config('lfeenpay.mode')] ?? config('lfeenpay.mode')]) }}</option>
+                            @foreach ($lpModes as $m => $label)
+                                <option value="{{ $m }}" @selected($lsv['mode'] === $m)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                        @error('mode')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                    </div>
+                    @foreach ($lpFields as $k => [$label, $secret, $ph])
+                        @php $isSaved = $lsv['saved'][$k] ?? false; $fromEnv = ! $isSaved && ($lsv['env'][$k] ?? false); @endphp
+                        <div data-lp-field="{{ $k }}">
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="label" for="lp-{{ $k }}">{{ $label }}</label>
+                                @if ($isSaved)
+                                    <label class="flex items-center gap-1 text-xs text-slate-500"><input type="checkbox" name="clear[]" value="{{ $k }}"> {{ __('حذف المحفوظ') }}</label>
+                                @elseif ($fromEnv)
+                                    <span class="text-xs text-slate-500">{{ __('من إعداد الخادم') }}</span>
+                                @endif
+                            </div>
+                            <input id="lp-{{ $k }}" name="lp[{{ $k }}]" @if ($secret) type="password" autocomplete="new-password" @endif class="input font-mono placeholder:font-sans" dir="ltr"
+                                @if ($secret) placeholder="{{ $isSaved ? '•••••••• '.__('محفوظ').($lsv['fingerprint'] ? ' · '.$lsv['fingerprint'] : '') : ($fromEnv ? '•••••••• '.__('من إعداد الخادم') : ($lp['mode'] === 'mock' ? __('بيانات المحاكي') : '')) }}" @else value="{{ old('lp.'.$k, $lsv['values'][$k]) }}" placeholder="{{ $k === 'client_id' && $lp['mode'] === 'mock' && ! $isSaved ? $lp['client_id'] : $ph }}" @endif>
+                            @error('lp.'.$k)<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                        </div>
+                    @endforeach
+                </div>
+                <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
+                    <li>{{ __('المحاكي يعمل داخل النظام بعقد لفين نفسه دون اتصال بالشبكة، ببيانات دخول ثابتة، حتى تُفتح بيئة التجربة لدى لفين.') }}</li>
+                    <li>{{ __('السر يُحفظ مشفّرًا بمفتاح مستقل عن مفتاح التطبيق ولا يُعرض بعد الحفظ، وتظهر بصمته فقط. تغيير البيئة أو العميل أو السر يطلب توكنًا جديدًا تلقائيًا.') }}</li>
+                    <li>{{ __('التوكن يُجدَّد قبل انتهائه بدقيقتين، وإذا رفضه لفين يُطلب توكن جديد مرة واحدة. ولكل نداء رقم Request-Id يظهر أدناه، فأرسله لفريق لفين عند أي مشكلة.') }}</li>
+                </ul>
+                <div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ إعداد بوابة لفين') }}</button></div>
+            </form>
+            @if ($lp['calls']->isNotEmpty())
+                <div class="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800" data-lp-calls>
+                    <table class="w-full text-xs">
+                        <thead class="text-slate-500"><tr class="text-start"><th class="px-3 py-1.5 text-start">{{ __('الوقت') }}</th><th class="px-3 py-1.5 text-start">{{ __('النداء') }}</th><th class="px-3 py-1.5 text-start">{{ __('النتيجة') }}</th><th class="hidden px-3 py-1.5 text-start sm:table-cell">Request-Id</th></tr></thead>
+                        <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                            @foreach ($lp['calls'] as $c)
+                                <tr>
+                                    <td class="whitespace-nowrap px-3 py-1.5"><bdi dir="ltr">{{ $c->created_at?->timezone(config('app.display_timezone'))->format('H:i:s') }}</bdi></td>
+                                    <td class="px-3 py-1.5 font-mono sm:whitespace-nowrap"><bdi dir="ltr" class="whitespace-nowrap">{{ $c->method }} {{ $c->path }}</bdi><div class="whitespace-normal break-all text-[11px] text-slate-500 sm:hidden"><bdi dir="ltr" class="select-all">{{ $c->request_id }}</bdi></div></td>
+                                    <td class="whitespace-nowrap px-3 py-1.5"><span class="badge {{ $c->status && $c->status < 400 ? 'badge-good' : 'badge-bad' }}"><bdi dir="ltr">{{ $c->status ?? '—' }}{{ $c->code ? ' '.$c->code : '' }}</bdi></span> <span class="hidden text-slate-500 sm:inline"><bdi dir="ltr">{{ $c->duration_ms }} ms</bdi></span></td>
+                                    <td class="hidden whitespace-nowrap px-3 py-1.5 font-mono sm:table-cell"><bdi dir="ltr" class="select-all">{{ $c->request_id }}</bdi></td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </section>
+
         {{-- التحقق من الآيبان عند البنك (TAS-2960): مزوّد vIBAN كما في إقامتك. يُسأل البنك قبل إرسال حساب التسوية للمراجعة --}}
         @php
             $iv = $ibanVerify; $ivCheck = session('iv_check');

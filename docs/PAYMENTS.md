@@ -90,3 +90,14 @@
 - العميل يفتح `/lp/{token}` (`InvoicePayController`): الفاتورة والمتبقي والطرق المختارة فقط. البطاقة في الصفحة نفسها (`lp/{token}/card/{payment}` ثم `result`)، وتابي وتمارا يرجعان إلى `lp/{token}/back/{payment}/{outcome}`.
 - الدفعة `online_payments` بـ `purpose = store_order` و`invoice_id` (بلا طلب)، فتظهر في محفظة المتجر وقوائم المنصة. عند تأكيدها (`StorePayments::applyInvoice`) سند قبض (`PartyVoucherService`، القناة `link`) على الفاتورة في حساب مدفوعات المتجر (`StorePayments::account`)، وحركتا المحفظة متاحتان بعد مدة الحجز. إن سُددت الفاتورة بطريقة أخرى قبل التأكيد تُسترد الدفعة.
 - حسابات المنصة (`StorePayments::SYSTEM_ACCOUNTS`) لا تظهر في طرق الدفع ولا في حسابات سحب الدرج في نقطة البيع.
+
+## بوابة دفع لفين — Lfeen Payments API v1 (TAS-2851)
+لفين تبني بوابتها (TAS-3023 لديهم، العقد rev 3) وتستقبل الدفع على pay.lfeen.com وpay-test.lfeen.com. نبني عندنا على المحاكي حتى يُفتح الـ Sandbox.
+
+**المرحلة 1 (منفّذة): الاتصال والمصادقة** — `app/Payments/LfeenPayments/`
+- `Settings`: الإعداد في `platform_settings.lfeen_payments` (البيئة mock|test|live، وbase_url، وclient_id، وclient_secret، وscope) من لوحة المنصة ← مدفوعات المتاجر ← الإعدادات ← «بوابة دفع لفين»، بلا نشر. السر مشفّر بـ AES-256-GCM بمفتاح مستقل (`LFEEN_PAY_KEY`، وإلا يُشتق من APP_KEY بـ HKDF)، بالبادئة `lp1:`، ولا يُعرض بعد الحفظ إلا بصمته (أول 8 حروف من SHA-256). معرّف العميل `cli_test_…` للتجربة والمحاكي و`cli_live_…` للإنتاج.
+- `Client`: التوكن `POST oauth/token` (‏client_credentials وscope إن ضُبط) في الكاش، ويُجدَّد قبل انتهائه بدقيقتين، وقفل يمنع طلبين معًا. عند 401 بـ code ‏`invalid_token` يُطلب توكن جديد مرة واحدة ويُعاد النداء. كل طلب يرسل `Request-Id`، ويُسجَّل ما يعيده الخادم في `lfeen_payment_calls` (الطريقة، والمسار، والحالة، وcode، والمدة؛ بلا أجسام ولا أسرار، ويُحذف بعد 90 يومًا). الخطأ `LfeenPaymentsException` بـ status وerrorCode وrequestId وretryAfter وparam. طلبات القراءة تُعاد تلقائيًا مرة عند 429/503 إن كانت Retry-After ≤ 3 ثوانٍ، وإلا يصل الخطأ للمستدعي. الكتابة (POST) ترسل `Idempotency-Key`.
+- `Mock`: معالج Guzzle داخل التطبيق بعقد لفين نفسه، بلا اتصال بالشبكة (بيانات دخوله `config('lfeenpay.mock')`). يدعم oauth/token وGET client وأخطاء invalid_client وinvalid_token وrate_limited.
+- «اختبار الاتصال» في اللوحة: توكن جديد ثم `GET client`، ويعرض الاسم والصلاحيات وRequest-Id، وتحته آخر 8 نداءات.
+
+**التالي**: المرحلة 2 المنشآت (`POST /merchants` والمستندات والنطاقات، وlimits وrequirements)، ثم المرحلة 3 الدفع (المتجر بـ checkout_url ثم «جارٍ التأكيد» ثم الفاتورة بعد succeeded فقط، والكاشير بـ QR وعدّاد وإلغاء، وروابط ‎/pay و‎/lp) مع بقاء تفاصيل الدفع في الفاتورة والطباعة: الطريقة، والعلامة، وآخر أرقام البطاقة، والمرجع.

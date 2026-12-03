@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Payments\LfeenPayments;
+
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\Psr7\Response;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+use Psr\Http\Message\RequestInterface;
+
+/**
+ * محاكي Lfeen Payments API v1 داخل التطبيق (TAS-2851) حتى يُفتح الـ Sandbox: معالج Guzzle يرد بشكل العقد rev 3 بلا اتصال بالشبكة.
+ * المرحلة 1: POST oauth/token وGET client، وأخطاء invalid_client وinvalid_token وrate_limited (Retry-After)، وRequest-Id في كل رد.
+ */
+class Mock
+{
+    private const SCOPES = ['merchants:read', 'merchants:write', 'payments:read', 'payments:write', 'refunds:write'];
+
+    public function __invoke(RequestInterface $request, array $options): PromiseInterface
+    {
+        return Create::promiseFor($this->handle($request));
+    }
+
+    /** يُبطل كل التوكنات الصادرة (لتجربة invalid_token) */
+    public static function revokeTokens(): void
+    {
+        Cache::forever('lfeenpay:mock:generation', (int) Cache::get('lfeenpay:mock:generation', 0) + 1);
+    }
+
+    /** الطلبات التالية (عددها times) تُرد بـ 429 وRetry-After = seconds */
+    public static function throttleNext(int $seconds, int $times = 1): void
+    {
+        Cache::put('lfeenpay:mock:throttle', ['seconds' => $seconds, 'times' => $times], 300);
+    }
+
+    private function handle(RequestInterface $request): Response
+    {
+        $path = (string) Str::of($request->getUri()->getPath())->afterLast('/v1/')->trim('/');
+        $method = $request->getMethod();
+
+        if ($throttle = Cache::get('lfeenpay:mock:throttle')) {
+            $throttle['times']--;
+            $throttle['times'] > 0 ? Cache::put('lfeenpay:mock:throttle', $throttle, 300) : Cache::forget('lfeenpay:mock:throttle');
+
+            return $this->error(429, 'rate_limited', 'Too many requests.', 'rate_limit_error', ['Retry-After' => (string) $throttle['seconds']]);
+        }
+
+        if ($method === 'POST' && $path === 'oauth/token') {
+            return $this->token($request);
+        }
+        $client = $this->authenticate($request);
+        if (! $client) {
+            return $this->error(401, 'invalid_token', 'The access token is invalid or has expired.', 'authentication_error', ['WWW-Authenticate' => 'Bearer error="invalid_token"']);
+        }
+
+        return match (true) {
+            $method === 'GET' && $path === 'client' => $this->json(200, [
+                'object' => 'client',
+                'id' => config('lfeenpay.mock.client_id'),
+                'name' => 'Sabeel POS (mock)',
+                'livemode' => false,
+                'status' => 'active',
+                'scopes' => $client['scopes'],
+                'created_at' => '2026-12-03T00:00:00Z',
+            ]),
+            default => $this->error(404, 'resource_missing', 'No such endpoint: '.$method.' /'.$path, 'invalid_request_error'),
+        };
+    }
+
+    private function token(RequestInterface $request): Response
+    {
+        parse_str((string) $request->getBody(), $form);
+        if (($form['grant_type'] ?? null) !== 'client_credentials') {
+            return $this->json(400, ['error' => 'unsupported_grant_type', 'error_description' => 'Only client_credentials is supported.']);
+        }
+        if (! hash_equals((string) config('lfeenpay.mock.client_id'), (string) ($form['client_id'] ?? ''))
+            || ! hash_equals((string) config('lfeenpay.mock.client_secret'), (string) ($form['client_secret'] ?? ''))) {
+            return $this->json(401, ['error' => 'invalid_client', 'error_description' => 'Client authentication failed.']);
+        }
+        $asked = array_filter(explode(' ', (string) ($form['scope'] ?? '')));
+        $unknown = array_diff($asked, self::SCOPES);
+        if ($unknown) {
+            return $this->json(400, ['error' => 'invalid_scope', 'error_description' => 'Unknown scope: '.implode(' ', $unknown)]);
+        }
+        $scopes = $asked ?: self::SCOPES;
+        $ttl = (int) config('lfeenpay.mock.token_ttl', 3600);
+        $token = 'mock_at_'.Str::random(40);
+        Cache::put('lfeenpay:mock:tok:'.hash('sha256', $token), ['scopes' => $scopes, 'gen' => (int) Cache::get('lfeenpay:mock:generation', 0)], $ttl);
+
+        return $this->json(200, ['access_token' => $token, 'token_type' => 'Bearer', 'expires_in' => $ttl, 'scope' => implode(' ', $scopes)]);
+    }
+
+    private function authenticate(RequestInterface $request): ?array
+    {
+        $token = Str::after($request->getHeaderLine('Authorization'), 'Bearer ');
+        $t = $token !== '' ? Cache::get('lfeenpay:mock:tok:'.hash('sha256', $token)) : null;
+
+        return is_array($t) && $t['gen'] === (int) Cache::get('lfeenpay:mock:generation', 0) ? $t : null;
+    }
+
+    private function error(int $status, string $code, string $message, string $type, array $headers = []): Response
+    {
+        $rid = $this->rid();
+
+        return $this->json($status, ['error' => ['type' => $type, 'code' => $code, 'message' => $message, 'request_id' => $rid]], $headers, $rid);
+    }
+
+    private function json(int $status, array $body, array $headers = [], ?string $rid = null): Response
+    {
+        return new Response($status, ['Content-Type' => 'application/json', 'Request-Id' => $rid ?? $this->rid()] + $headers, json_encode($body, JSON_UNESCAPED_SLASHES));
+    }
+
+    private function rid(): string
+    {
+        return 'req_mock_'.Str::lower(Str::random(20));
+    }
+}

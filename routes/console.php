@@ -232,4 +232,4 @@ Artisan::command('mcp:prune-uploads', function () {
 Schedule::command('mcp:prune-uploads')->dailyAt('04:10')->timezone(config('app.display_timezone'));
 
 // TAS-2924: مرفقات نماذج الطلب التي لم تُربط بطلب خلال يومين تُحذف مع ملفاتها
-Schedule::command('model:prune', ['--model' => [\App\Models\OrderUpload::class, \App\Models\McpCall::class]])->dailyAt('04:20')->timezone(config('app.display_timezone'));
+Schedule::command('model:prune', ['--model' => [\App\Models\OrderUpload::class, \App\Models\McpCall::class, \App\Models\LfeenPaymentCall::class]])->dailyAt('04:20')->timezone(config('app.display_timezone'));
