@@ -179,7 +179,7 @@
                 {{-- في المطعم يتمرر هذا الجزء (النوع والطاولة والعميل والطلب) وحده، ويبقى الملخص والأزرار ظاهرين في الأسفل؛ وفي التجزئة لا أثر له --}}
                 <div id="sideTop" @class(['contents' => ! $restaurant])>
                 @if ($restaurant) @include('pos.restaurant-bar') @include('pos.cart') @endif
-                <div class="mb-3 flex flex-wrap items-center gap-2">
+                <div @class(['flex flex-wrap items-center gap-2', 'mb-3' => ! $restaurant, 'mb-1' => $restaurant])>
                     <select id="party" class="input" data-picker="customer">
                         <option value="">{{ __('عميل نقدي') }}</option>
                         @foreach ($parties as $p)
@@ -213,7 +213,7 @@
                 <div id="paySum" class="mt-3 hidden flex-wrap gap-1.5 text-xs"></div>
                 {{-- ملاحظة الفاتورة خلف زر: تُكتب في نافذة، وتظهر بعد الحفظ سطرًا صغيرًا للتعديل أو الحذف (القيمة في #note المخفي) --}}
                 <textarea id="note" hidden maxlength="500"></textarea>
-                <div class="mt-3">
+                <div @class(['mt-3' => ! $restaurant])>
                     <button type="button" id="noteAdd" class="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white">
                         <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>{{ __('إضافة ملاحظة على الفاتورة') }}
                     </button>
@@ -1437,7 +1437,7 @@
             const short = shortages();
             const c = cur();
             const compact = $('cartBox').clientWidth < 768; // عرض الصفّين (@max-3xl): بلا عناوين أعمدة، فالخصم يُكتب في خانته
-            $('cart').innerHTML = cart.map((l, i) => `
+            $('cart').innerHTML = RST ? cart.map((l, i) => RST.row(l, i, l === c, short[l.id] && !l.loc ? short[l.id] : null)).join('') : cart.map((l, i) => `
                 <tr data-row="${i}" class="${l === c ? 'pos-cur' : ''}">
                     <td class="tabular-nums text-xs text-slate-400 @max-3xl:hidden">${i + 1}</td>
                     <td class="min-w-0 break-words @max-3xl:col-span-6 @max-3xl:pb-1.5 @max-md:col-span-5">
@@ -1453,7 +1453,6 @@
                             ${l.warranty ? `<span class="badge !text-[11px]">${__('ضمان :x شهر').replace(':x', l.warranty.months)} · ${l.warranty.by === 'agent' ? __('الوكيل') : __('المحل')}</span>` : ''}
                         </div>
                         ${l.track ? serialCell(l, i) : l.warranty ? `<input value="${esc(l.serial || '')}" data-s="${i}" class="input mt-1 max-w-xs !px-2 !py-1 text-xs" placeholder="${__('الرقم التسلسلي (اختياري)')}" dir="ltr">` : ''}
-                        ${RST ? RST.noteCell(l, i) : ''}
                     </td>
                     <td>${unitPicker(l, i)}</td>
                     <td class="text-end tabular-nums @max-md:hidden">${priceCell(l, i)}${l.listed && Math.abs(l.base + (l.mx || 0) - l.price) > 0.004 ? `<s class="text-xs text-slate-400">${money(l.base + (l.mx || 0))}</s>` : ''}</td>
@@ -1471,7 +1470,7 @@
             const t = totals();
             $('tNet').textContent = money(t.net); $('tVat').textContent = money(t.vat); $('tTotal').textContent = money(t.total);
             // الإجمالي قبل الخصم (قبل الضريبة) والخصم كله: خصم السطر والعروض وخصم الفاتورة
-            const base = cart.reduce((sum, l) => { const r = (l.vat ?? products.find(p => p.id === l.id)?.vat ?? VAT) / 100, g = Math.round(l.qty * l.price * 100) / 100; return sum + (INCL && !touristFree(l, r) ? g / (1 + r) : g); }, 0);
+            const base = cart.reduce((sum, l) => { const r = (l.vat ?? products.find(p => p.id === l.id)?.vat ?? VAT) / 100, g = Math.round(l.qty * l.price * 100) / 100; return sum + (INCL && !touristFree(l, r) ? r2(g / (1 + r)) : g); }, 0); // تقريب كل سطر مثل line()، فلا يظهر فرق التقريب خصمًا
             const off = Math.round((base - t.net) * 100) / 100;
             ['tBaseRow', 'tDiscRow'].forEach(id => { $(id).classList.toggle('hidden', !(off >= 0.01)); $(id).classList.toggle('flex', off >= 0.01); });
             $('tBase').textContent = money(base); $('tDiscAll').textContent = '−' + money(off);
@@ -3106,9 +3105,9 @@
         $('cart').addEventListener('focusin', e => pickRow(e.target));
         $('cart').addEventListener('click', e => pickRow(e.target));
         function pickRow(el) {
-            const tr = el.closest('tr[data-row]'); if (!tr || !cart[+tr.dataset.row]) return;
+            const tr = el.closest('[data-row]'); if (!tr || !cart[+tr.dataset.row]) return;
             curLine = cart[+tr.dataset.row];
-            $('cart').querySelectorAll('tr.pos-cur').forEach(r => r.classList.remove('pos-cur')); tr.classList.add('pos-cur');
+            $('cart').querySelectorAll('.pos-cur').forEach(r => r.classList.remove('pos-cur')); tr.classList.add('pos-cur');
         }
         $('cart').addEventListener('change', e => {
             const f = e.target.dataset.ful; if (f !== undefined && cart[+f]) { cart[+f].ful = e.target.value; return render(); }

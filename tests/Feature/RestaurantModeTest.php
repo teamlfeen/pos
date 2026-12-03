@@ -154,6 +154,12 @@ class RestaurantModeTest extends TestCase
         $this->assertGreaterThan(strpos($html, 'id="sideCard"'), strpos($html, 'id="cartCard"'));
         $this->assertLessThan(strpos($html, 'id="tTotal"'), strpos($html, 'id="cartCard"'));
         $this->assertSame(1, substr_count($html, 'id="cartCard"'));
+        // TAS-2988: السلة قائمة أسطر مضغوطة (لا جدول)، ومعها قائمة ⋮ ونافذة الصنف
+        $this->assertSame(1, substr_count($html, 'id="cart"'));
+        $this->assertStringContainsString('<div id="cart" role="list"', $html);
+        $this->assertStringNotContainsString('<tbody id="cart">', $html);
+        $this->assertStringContainsString('id="rItemDlg"', $html);
+        $this->assertStringContainsString('id="rLineMenu"', $html);
 
         $retail = User::where('email', 'admin@sabeel.test')->first();
         $reg = CashRegister::whereIn('branch_id', $retail->branchIds())->first();
@@ -162,6 +168,8 @@ class RestaurantModeTest extends TestCase
         $this->assertMatchesRegularExpression('/id="tilesBox" class="[^"]*hidden/', $html);
         $this->assertLessThan(strpos($html, 'id="posSide"'), strpos($html, 'id="cartCard"'));
         $this->assertSame(1, substr_count($html, 'id="cartCard"'));
+        $this->assertStringContainsString('<tbody id="cart">', $html);
+        $this->assertStringNotContainsString('id="rItemDlg"', $html);
     }
 
     public function test_sending_to_kitchen_sends_only_what_changed(): void

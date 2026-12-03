@@ -70,3 +70,49 @@
         <ul id="rOutList" class="mt-2 max-h-[55vh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800"></ul>
     </div>
 </dialog>
+{{-- صنف الطلب (TAS-2988): قائمة ⋮ بجوار السعر، والضغط على السطر يفتح النافذة (الكمية والملاحظة والخصم والإضافات والحذف) --}}
+<div id="rLineMenu" role="menu" hidden class="fixed z-50 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"></div>
+<dialog id="rItemDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="rItemTitle">
+    <form id="rItemForm" novalidate>
+        <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+            <div class="min-w-0">
+                <h3 id="rItemTitle" class="break-words text-lg font-bold leading-6"></h3>
+                <p id="rItemMeta" class="mt-0.5 text-xs tabular-nums text-slate-500 dark:text-slate-400"></p>
+            </div>
+            <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+        </div>
+        <div class="space-y-4 px-5 py-4">
+            <div class="flex items-center justify-between gap-3">
+                <label for="rItemQty" class="text-sm font-semibold">{{ __('الكمية') }}</label>
+                <div class="flex items-stretch overflow-hidden rounded-xl border border-slate-300 dark:border-slate-600">
+                    <button type="button" data-iq="-1" class="w-11 text-xl leading-none text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800" aria-label="{{ __('إنقاص') }}">−</button>
+                    <input id="rItemQty" type="text" inputmode="decimal" autocomplete="off" dir="ltr" class="w-16 border-0 bg-transparent px-0 py-2 text-center text-lg font-bold tabular-nums focus:ring-0">
+                    <button type="button" data-iq="1" class="w-11 text-xl leading-none text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800" aria-label="{{ __('زيادة') }}">+</button>
+                </div>
+            </div>
+            <div>
+                <div class="flex items-center justify-between gap-2">
+                    <label for="rItemNote" class="text-sm font-semibold">{{ __('ملاحظة للمطبخ') }}</label>
+                    <span id="rItemSent"></span>
+                </div>
+                <textarea id="rItemNote" rows="2" maxlength="120" class="input mt-1.5 w-full resize-none" placeholder="{{ __('ملاحظة للمطبخ: بدون بصل، حار…') }}"></textarea>
+                <div class="mt-1.5 flex flex-wrap gap-1.5">
+                    @foreach ([__('بدون بصل'), __('حار'), __('بدون ثلج'), __('سكر خفيف'), __('تغليف منفصل')] as $chip)
+                    <button type="button" data-chip="{{ $chip }}" class="rounded-full border border-slate-300 px-2.5 py-0.5 text-xs text-slate-600 hover:border-slate-500 hover:text-slate-900 dark:border-slate-600 dark:text-slate-300 dark:hover:border-slate-400 dark:hover:text-white">{{ $chip }}</button>
+                    @endforeach
+                </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" id="rItemDisc" class="btn btn-ghost !py-1.5 text-sm"></button>
+                <button type="button" id="rItemMods" class="btn btn-ghost !py-1.5 text-sm">{{ __('الإضافات') }}</button>
+            </div>
+        </div>
+        <div class="flex items-center justify-between gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
+            <button type="button" id="rItemDel" class="btn btn-ghost !px-3 text-rose-600">{{ __('حذف الصنف') }}</button>
+            <div class="flex items-center gap-3">
+                <span class="text-sm text-slate-500">{{ __('الإجمالي') }} <b id="rItemSum" class="text-base text-slate-900 tabular-nums dark:text-white"></b></span>
+                <button type="submit" class="btn btn-primary">{{ __('حفظ') }}</button>
+            </div>
+        </div>
+    </form>
+</dialog>
