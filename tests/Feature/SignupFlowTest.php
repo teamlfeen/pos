@@ -265,7 +265,7 @@ class SignupFlowTest extends TestCase
         $group = \App\Models\ModifierGroup::where('establishment_id', $est->id)->where('name', 'طريقة التقديم')->firstOrFail();
         $this->assertSame(['ساخن', 'مفرزن'], $group->options()->orderBy('sort')->pluck('name')->all());
         $this->assertStringContainsString('أكمل الإعداد معي', $est->settings['onboarding']['brief']);
-        $this->get(route('ai-assistants.index'))->assertOk()->assertSee('ابدأ مع مساعدك')->assertSee('الكوكيز')->assertSee('data-copy-brief', false);
+        $this->get(route('ai-assistants.index'))->assertOk()->assertSee('أكمل الإعداد مع مساعدك الذكي')->assertSee('الكوكيز')->assertSee('data-ai-prompt', false); // الموجز داخل نص الإعداد (TAS-3049)
     }
 
     public function test_manual_setup_keeps_the_activity_template(): void

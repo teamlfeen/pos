@@ -297,6 +297,11 @@
                 @endif
             </div>
         </section>
+
+        {{-- الإعداد بالذكاء الاصطناعي (TAS-3049): في كل خطوة لمن اختاره عند التسجيل، وفي خطوة المنتجات للجميع --}}
+        @if (filled($est->settings['onboarding']['brief'] ?? null) || $step['key'] === 'products')
+            @include('partials.ai-setup-prompt', ['class' => 'card min-w-0', 'connect' => true])
+        @endif
     </div>
 
     <script>
