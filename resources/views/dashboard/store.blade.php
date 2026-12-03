@@ -30,6 +30,7 @@
     $bar = fn ($v, $max) => $max > 0 ? max($v > 0 ? 2 : 0, $v / $max * 100) : 0;
 @endphp
 <x-layouts.app :title="__('لوحة التحكم')">
+    <x-slot:titleAside>@include('dashboard.switch', ['active' => $store])</x-slot:titleAside>
     <x-slot:actions>
         <form method="GET" class="flex flex-wrap items-center gap-2">
             <input type="hidden" name="store" value="{{ $store->public_id }}">
@@ -38,7 +39,6 @@
         </form>
     </x-slot:actions>
 
-    @include('dashboard.switch', ['active' => $store])
 
     <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" data-store-kpis>
         @foreach ($cards as [$label, $key, $type, $inverse, $hint, $icon, $href])

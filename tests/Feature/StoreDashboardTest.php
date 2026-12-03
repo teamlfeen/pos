@@ -179,7 +179,8 @@ class StoreDashboardTest extends TestCase
 
     public function test_switch_appears_only_with_the_addon_and_stores_are_isolated(): void
     {
-        $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()->assertSee('data-dash-switch', false)->assertSee(__('المتجر الإلكتروني'));
+        $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()->assertSee('data-dash-switch', false)->assertSee(__('المتجر الإلكتروني'))
+            ->assertSeeInOrder(['id="pageHead"', __('لوحة التحكم').'</h1>', 'data-dash-switch'], false); // بجوار العنوان (طلب حسن #35)
 
         // متجر منشأة أخرى: لا تُعرض لوحته، وتبقى لوحة الفروع
         $other = Establishment::create(['name' => 'منشأة أخرى']);

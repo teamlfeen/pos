@@ -8,6 +8,7 @@
 @endphp
 <x-layouts.app :title="__('لوحة التحكم')">
     {{-- الفلاتر في سطر العنوان (ثابتة معه عند التمرير) --}}
+    <x-slot:titleAside>@include('dashboard.switch', ['active' => null])</x-slot:titleAside>
     <x-slot:actions>
     <form method="GET" class="flex flex-wrap items-center gap-2">
         {{-- صف واحد: الفترة (باختصاراتها) والفرع، والتطبيق يعرض مباشرة --}}
@@ -19,7 +20,6 @@
     </form>
     </x-slot:actions>
 
-    @include('dashboard.switch', ['active' => null])
 
     {{-- «ابدأ هنا» (TAS-2976): خطوات الإعداد حتى تكتمل أو يخفيها المالك --}}
     @if ($onboarding)
