@@ -192,7 +192,8 @@ Artisan::command('platform:admin {email} {--name=مشرف المنصة} {--passw
 // المنصة: تنبيه المالك بالبريد وفي الجرس قبل انتهاء التجربة أو الاشتراك بـ 3 أيام (مرة لكل تاريخ انتهاء)
 Artisan::command('platform:remind', function () {
     $this->info('تنبيهات الانتهاء: '.app(Reminders::class)->expiring());
-})->purpose('تنبيه أصحاب المتاجر قبل انتهاء التجربة أو الاشتراك');
+    $this->info('تنبيهات الإضافات: '.\App\Platform\AddonLedger::remind()); // TAS-2882
+})->purpose('تنبيه أصحاب المتاجر قبل انتهاء التجربة أو الاشتراك أو اشتراك إضافة');
 Schedule::command('platform:remind')->dailyAt('09:00')->timezone(config('app.display_timezone'));
 
 // الدفع الإلكتروني: التجديد التلقائي من البطاقة المحفوظة مع إعادة المحاولة، ومتابعة الدفعات التي لم تعد نتيجتها

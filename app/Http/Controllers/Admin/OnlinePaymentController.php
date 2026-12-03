@@ -33,4 +33,11 @@ class OnlinePaymentController extends Controller
             ],
         ]);
     }
+
+    public function invoice(OnlinePayment $payment): View
+    {
+        abort_unless($payment->status === 'paid' && $payment->purpose !== 'store_order', 404);
+
+        return view('billing.invoice', ['p' => $payment->load('plan', 'establishment'), 'back' => url()->previous(route('admin.payments.index'))]);
+    }
 }

@@ -75,7 +75,7 @@ class OnlinePayment extends Model
             ? __(\App\Support\Addons::name((string) $this->addon_key))
             : ($this->plan?->name ?? __('الاشتراك'));
 
-        return $what.' — '.__(Subscription::CYCLES[$this->cycle] ?? $this->cycle);
+        return $what.' — '.__(($this->purpose === 'addon' ? AddonSubscription::CYCLES : Subscription::CYCLES)[$this->cycle] ?? $this->cycle);
     }
 
     public function statusLabel(): string

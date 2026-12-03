@@ -78,6 +78,7 @@ class StoreAddonController extends Controller
         }
         $list = $store->addons ?? Addons::STORE_DEFAULT;
         $store->update(['addons' => $on ? array_values(array_unique([...$list, $key])) : array_values(array_diff($list, [$key]))]);
+        \App\Models\AddonEvent::log($store->establishment_id, $key, $on ? 'activated' : 'deactivated', ['note' => $store->name]);
 
         return back()->with('status', $on ? __('فُعّلت «:name» في :store.', ['name' => $name, 'store' => $store->name]) : __('أُوقفت «:name» في :store.', ['name' => $name, 'store' => $store->name]));
     }

@@ -50,15 +50,21 @@
 
 ## الإضافات المدفوعة
 
-- المشرف يحدد السعر الشهري أو السنوي لكل إضافة من `/admin/addons` (صفر = ضمن الاشتراك، وهو الوضع الافتراضي).
-- الإضافة المدفوعة لا تعمل إلا باشتراك فعال فيها (`addon_subscriptions`)، ويشترك المالك من قسم «الإضافات» ويدفع إلكترونيًا.
+- المشرف يحدد نموذج التسعير لكل إضافة من `/admin/addons` (‏`addon_prices.model`، TAS-2882):
+  - `free` مجانية (الافتراضي): يفعّلها التاجر، ويُسجَّل التفعيل في `addon_subscriptions` بدورة `free`.
+  - `once` شراء لمرة واحدة بسعر `price_once`: دورة `once` بلا `ends_at`، فلا تنتهي ولا تتجدد.
+  - `recurring` اشتراك شهري و/أو سنوي (`price_monthly`/`price_yearly`): يتجدد من البطاقة المحفوظة (`billing:renew`)، ويُذكَّر المالك قبل نهايته بثلاثة أيام (`platform:remind`، ‏`AddonEnding`)، ويتوقف بعد مهلة السداد (`platform.grace_days`) إن لم يُدفع.
+  - `trial_days` للمدفوعة: تجربة واحدة لكل منشأة (`POST /settings/addons/{key}/trial`، المالك فقط)، دورة `trial` حتى نهايتها بلا مهلة.
+- الإضافة المدفوعة لا تعمل إلا بحق فعّال فيها (شراء أو اشتراك أو تجربة)، وتفعيلها أيام كانت مجانية لا يكفي إن صارت مدفوعة.
+- السجل: `addon_events` (‏activated، deactivated، trial، purchased، subscribed، renewed، renew_failed، renew_stopped، reminded)، ويظهر للمالك في «الاشتراك» وللمشرف في صفحة المتجر. والفاتورة لكل دفعة مدفوعة: `/settings/subscription/invoices/{payment}` و`/admin/payments/{payment}/invoice` (تُفصَّل الضريبة 15% حين يُضبط `PLATFORM_COMPANY_VAT`).
+- إيراد الإضافات حسب النوع (مرة واحدة، شهري، سنوي، والجديد مقابل التجديد) ولكل إضافة: `/admin/addons?tab=revenue&period=month|30|year|all` (‏`AddonLedger::revenue`).
 
 ## التجربة
 
 - **بلا مفاتيح**: `HYPERPAY_MODE=simulator` (محلي فقط). بطاقات المحاكي: `4111111111111111` تنجح، و`4000000000000002` تُرفض، و`5105105105105100` تنجح ويُرفض تجديدها، و`4464040000000007` تنجح باسم مدى.
 - **بيئة اختبار HyperPay**: `HYPERPAY_MODE=test` مع مفاتيح الاختبار. يُرسل `testMode=INTERNAL` لكل الوسائل (محاكي 3DS لدى HyperPay كما في إقامتك؛ EXTERNAL يوجّه إلى MIGS المتوقف) و`customParameters[3DS2_enrolled]=true` للبطاقات. وبطاقات الاختبار من صفحة Test cards في وثائق HyperPay أو من مدير الحساب لديهم.
 - لتجربة التجديد دون انتظار شهر: عدّل `ends_at` للاشتراك إلى الغد ثم شغّل `php artisan billing:renew`.
-- الاختبارات: `tests/Feature/OnlinePaymentTest.php` (‏Http::fake لردود HyperPay).
+- الاختبارات: `tests/Feature/OnlinePaymentTest.php` و`tests/Feature/AddonPricingTest.php` (‏Http::fake لردود HyperPay).
 
 ## قبل الإنتاج
 

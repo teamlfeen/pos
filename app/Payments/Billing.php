@@ -12,6 +12,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\PlatformEvent;
 use App\Notifications\RenewalResult;
+use App\Platform\AddonLedger;
 use App\Platform\Marketing;
 use App\Platform\SubscriptionBilling;
 use App\Support\Addons;
@@ -163,22 +164,21 @@ class Billing
         if ($p->purpose === 'addon') {
             $sub = AddonSubscription::query()->where('establishment_id', $p->establishment_id)->where('addon_key', $p->addon_key)->lockForUpdate()->first()
                 ?? new AddonSubscription(['establishment_id' => $p->establishment_id, 'addon_key' => $p->addon_key]);
-            $from = $sub->ends_at && $sub->ends_at->isFuture() ? $sub->ends_at->copy() : now();
-            $sub->fill([
-                'cycle' => $p->cycle, 'price' => $p->amount, 'ends_at' => $from->addMonthsNoOverflow(Plan::CYCLE_MONTHS[$p->cycle] ?? 1),
-                'cancelled_at' => null, 'renew_attempts' => 0, 'next_renew_at' => null, 'renew_error' => null,
-                'auto_renew' => $sub->exists ? ($sub->auto_renew || $p->payment_card_id !== null || $p->recurring) : PaymentCard::query()->where('establishment_id', $p->establishment_id)->exists(),
-            ])->save();
-            // تظهر شاشاتها في القائمة فور الدفع
-            $est = Establishment::query()->find($p->establishment_id);
-            $list = Addons::enabled($est);
-            if (isset(Addons::STORE[$p->addon_key])) {
-                // إضافة متجر: تُفعَّل في متاجر المنشأة
-                \App\Models\OnlineStore::query()->where('establishment_id', $est->id)->get()->each(fn ($s) => $s->update(['addons' => array_values(array_unique([...($s->addons ?? Addons::STORE_DEFAULT), $p->addon_key]))]));
-            } elseif (! in_array($p->addon_key, $list, true)) {
-                $est->update(['addons' => [...$list, $p->addon_key]]);
+            $wasPaid = $sub->exists && in_array($sub->cycle, ['monthly', 'yearly', 'once'], true);
+            if ($p->cycle === 'once') {
+                // شراء لمرة واحدة: لا ينتهي ولا يتجدد (TAS-2882)
+                $sub->fill(['cycle' => 'once', 'price' => $p->amount, 'ends_at' => null, 'auto_renew' => false]);
+            } else {
+                $from = $sub->recurring() && $sub->ends_at && $sub->ends_at->isFuture() ? $sub->ends_at->copy() : now();
+                $sub->fill([
+                    'cycle' => $p->cycle, 'price' => $p->amount, 'ends_at' => $from->addMonthsNoOverflow(Plan::CYCLE_MONTHS[$p->cycle] ?? 1),
+                    'auto_renew' => $sub->exists && $sub->recurring() ? ($sub->auto_renew || $p->payment_card_id !== null || $p->recurring) : PaymentCard::query()->where('establishment_id', $p->establishment_id)->exists(),
+                ]);
             }
-            \Illuminate\Support\Once::flush(); // Addons::subscription محفوظة لهذا الطلب
+            $sub->fill(['started_at' => $wasPaid ? ($sub->started_at ?? now()) : now(), 'cancelled_at' => null, 'renew_attempts' => 0, 'next_renew_at' => null, 'renew_error' => null, 'reminded_for' => null])->save();
+            AddonLedger::paid($p, $sub, $wasPaid);
+            // تظهر شاشاتها في القائمة فور الدفع
+            Addons::enableFor(Establishment::query()->find($p->establishment_id), $p->addon_key);
 
             return;
         }
@@ -248,7 +248,7 @@ class Billing
                 $out[$ok ? 'renewed' : 'failed']++;
             });
 
-        AddonSubscription::query()->whereNull('cancelled_at')->tap($due)->orderBy('id')
+        AddonSubscription::query()->whereIn('cycle', ['monthly', 'yearly'])->whereNull('cancelled_at')->tap($due)->orderBy('id')
             ->each(function (AddonSubscription $sub) use (&$out) {
                 $ok = $this->renew($sub, 'addon', Addons::price($sub->addon_key, $sub->cycle), fn () => ['addon_key' => $sub->addon_key, 'cycle' => $sub->cycle]);
                 $out[$ok ? 'renewed' : 'failed']++;
@@ -305,6 +305,9 @@ class Billing
             'renew_error' => Str::limit((string) $error, 250),
         ])->save();
         $this->notifyOwners($sub->establishment_id, new RenewalResult($payment, $final ? 'stopped' : 'failed', (string) $error, $purpose, $sub->next_renew_at, $sub));
+        if ($sub instanceof AddonSubscription) {
+            \App\Models\AddonEvent::log($sub->establishment_id, $sub->addon_key, $final ? 'renew_stopped' : 'renew_failed', ['cycle' => $sub->cycle, 'amount' => $amount, 'ends_at' => $sub->ends_at, 'online_payment_id' => $payment?->id, 'user_id' => null, 'note' => Str::limit((string) $error, 250)]);
+        }
         if ($final) {
             $est = Establishment::query()->find($sub->establishment_id);
             $admins = PlatformAdmin::query()->where('is_active', true)->get();

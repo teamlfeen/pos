@@ -236,6 +236,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/addons', [Admin\AddonPriceController::class, 'update'])->name('addons.update');
         Route::put('/addons/{key}/fit', [Admin\AddonPriceController::class, 'fit'])->where('key', '[a-z_]+')->name('addons.fit');
         Route::get('/payments', [Admin\OnlinePaymentController::class, 'index'])->name('payments.index');
+        Route::get('/payments/{payment}/invoice', [Admin\OnlinePaymentController::class, 'invoice'])->name('payments.invoice');
         // مدفوعات المتاجر الإلكترونية وتسوياتها (TAS-2771)
         Route::get('/store-payments', [Admin\StorePaymentController::class, 'index'])->name('store-payments.index');
         Route::put('/store-payments', [Admin\StorePaymentController::class, 'update'])->name('store-payments.update');
@@ -559,6 +560,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/settings/subscription/pay/{payment}', [BillingController::class, 'checkout'])->name('subscription.checkout');
     Route::get('/settings/subscription/pay/{payment}/result', [BillingController::class, 'result'])->name('subscription.result');
     Route::put('/settings/subscription/auto-renew', [BillingController::class, 'autoRenew'])->name('subscription.auto-renew');
+    Route::get('/settings/subscription/invoices/{payment}', [BillingController::class, 'invoice'])->name('subscription.invoice');
     Route::delete('/settings/subscription/cards/{card}', [BillingController::class, 'removeCard'])->name('subscription.card.destroy');
     Route::post('/sales-targets', [SalesTargetController::class, 'store'])->middleware('can:settings')->name('sales-targets.store');
     Route::get('/cash', [CashMovementController::class, 'index'])->name('cash.index');
@@ -749,6 +751,7 @@ Route::middleware('auth')->group(function () {
             'smart_reorder' => route('smart-reorder.index'),
             'ledger_audit' => route('accounting.home'),
             'subscription' => route('subscription.show'),
+            'addon' => route('addons.index'),
             'legal' => route('structure').'#legal',
             'payout_account' => route('structure').'#payout-account',
             'store_payments' => ($st = OnlineStore::find($n->data['ref_id'])) && $st->establishment_id === $request->user()->establishment_id ? route('online-stores.payments', $st) : route('dashboard'),
@@ -1182,6 +1185,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/home', SettingsController::class)->name('settings.home');
         Route::get('/addons', [AddonController::class, 'index'])->name('addons.index');
         Route::put('/addons/{key}', [AddonController::class, 'update'])->where('key', '[a-z_]+')->name('addons.update');
+        Route::post('/addons/{key}/trial', [AddonController::class, 'trial'])->where('key', '[a-z_]+')->middleware('throttle:10,1')->name('addons.trial');
         // وضع المطعم: الطاولات لكل فرع
         Route::middleware('can:settings')->controller(RestaurantController::class)->prefix('tables')->name('restaurant.tables.')->group(function () {
             Route::get('/', 'tables')->name('index');

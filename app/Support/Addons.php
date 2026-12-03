@@ -171,10 +171,41 @@ final class Addons
         return (self::prices()[$key] ?? null)?->price($cycle) ?? 0.0;
     }
 
-    /** المدد المتاحة للإضافة المدفوعة @return list<string> */
+    /** المدد المتاحة للإضافة المدفوعة: once للشراء مرة واحدة، أو monthly/yearly للاشتراك @return list<string> */
     public static function cycles(string $key): array
     {
-        return array_values(array_filter(['monthly', 'yearly'], fn ($c) => self::price($key, $c) > 0));
+        return array_values(array_filter(['once', 'monthly', 'yearly'], fn ($c) => self::price($key, $c) > 0));
+    }
+
+    /** تُظهر شاشات الإضافة للمنشأة (أو تفعّلها في متاجرها إن كانت إضافة متجر) بعد الدفع أو بدء التجربة */
+    public static function enableFor(Establishment $est, string $key): void
+    {
+        if (isset(self::STORE[$key])) {
+            OnlineStore::query()->where('establishment_id', $est->id)->get()->each(fn ($s) => $s->update(['addons' => array_values(array_unique([...($s->addons ?? self::STORE_DEFAULT), $key]))]));
+        } elseif (! in_array($key, $list = self::enabled($est), true)) {
+            $est->update(['addons' => [...$list, $key]]);
+        }
+        \Illuminate\Support\Once::flush(); // Addons::subscription محفوظة لهذا الطلب
+    }
+
+    /** نموذج التسعير (TAS-2882): free | once | recurring — والمدفوع بلا سعر يُعامل مجانيًا */
+    public static function model(string $key): string
+    {
+        return self::isPaid($key) ? (self::prices()[$key]->model ?? 'free') : 'free';
+    }
+
+    /** أيام التجربة المجانية للإضافة المدفوعة (0 = بلا تجربة) */
+    public static function trialDays(string $key): int
+    {
+        return self::isPaid($key) ? (int) (self::prices()[$key]->trial_days ?? 0) : 0;
+    }
+
+    /** للمنشأة أن تجرّبها: إضافة مدفوعة لها تجربة، ولم تجربها المنشأة ولم تدفع لها من قبل */
+    public static function canTrial(?Establishment $est, string $key): bool
+    {
+        $sub = self::subscription($est, $key);
+
+        return $est && self::trialDays($key) > 0 && (! $sub || ($sub->trial_ends_at === null && $sub->cycle === 'free'));
     }
 
     public static function isPaid(string $key): bool
@@ -194,9 +225,12 @@ final class Addons
         return $all[$key] ?? null;
     }
 
+    /** لها حق مدفوع فعّال: شراء أو اشتراك أو تجربة (تفعيلها أيام كانت مجانية لا يكفي إن صارت مدفوعة) */
     public static function subscribed(?Establishment $est, string $key): bool
     {
-        return (bool) self::subscription($est, $key)?->isActive();
+        $sub = self::subscription($est, $key);
+
+        return $sub !== null && $sub->cycle !== 'free' && $sub->isActive();
     }
 
     /** الإضافة التي يتبع لها المسار (بالبادئة)، أو null لشاشات الأساس */

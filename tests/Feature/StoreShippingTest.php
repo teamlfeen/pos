@@ -89,7 +89,7 @@ class StoreShippingTest extends TestCase
 
         // الإضافة القادمة لا تُفعَّل، والمدفوعة تحتاج اشتراكًا
         $this->put(route('online-stores.addons.update', [$this->store, 'store_reviews']), ['on' => 1])->assertSessionHas('error');
-        \App\Models\AddonPrice::create(['addon_key' => 'store_coupons', 'price_monthly' => 30, 'price_yearly' => 0]);
+        \App\Models\AddonPrice::create(['addon_key' => 'store_coupons', 'model' => 'recurring', 'price_monthly' => 30, 'price_yearly' => 0]);
         \Illuminate\Support\Once::flush();
         $this->put(route('online-stores.addons.update', [$this->store, 'store_coupons']), ['on' => 0]);
         $this->put(route('online-stores.addons.update', [$this->store, 'store_coupons']), ['on' => 1])->assertSessionHas('error');

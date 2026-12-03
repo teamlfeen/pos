@@ -336,6 +336,61 @@ class DatabaseSeeder extends Seeder
         ], $plan);
         PlatformAdmin::query()->firstOrCreate(['email' => 'platform@sabeel.test'], ['name' => 'مشرف المنصة', 'password' => 'Platform@123']);
         $this->seedRestaurant($plan);
+        if (! app()->runningUnitTests()) {
+            $this->seedAddonPricing($est); // الاختبارات تفترض الإضافات مجانية
+        }
+    }
+
+    /**
+     * نماذج تسعير الإضافات (TAS-2882): الموارد البشرية لمرة واحدة، ومعاينة الأسعار شهري/سنوي مع تجربة، والمحاسبة سنوي،
+     * والسياحة شهري بتجربة 7 أيام. والمنشأة الرئيسية اشترت ما يلزمها، فتبقى كل شاشاتها، وتظهر في السجل وتقرير الإيراد.
+     */
+    private function seedAddonPricing(Establishment $est): void
+    {
+        foreach ([
+            'hr' => ['model' => 'once', 'price_once' => 990],
+            'price_checker' => ['model' => 'recurring', 'price_monthly' => 49, 'price_yearly' => 490, 'trial_days' => 14],
+            'accounting' => ['model' => 'recurring', 'price_yearly' => 1200],
+            'tourist' => ['model' => 'recurring', 'price_monthly' => 29, 'trial_days' => 7],
+        ] as $key => $row) {
+            \App\Models\AddonPrice::query()->updateOrCreate(['addon_key' => $key], $row + ['price_once' => 0, 'price_monthly' => 0, 'price_yearly' => 0, 'trial_days' => 0]);
+        }
+        $n = 0;
+        $pay = function (string $key, string $cycle, float $amount, $at, string $source = 'owner') use ($est, &$n) {
+            $n++;
+
+            return \App\Models\OnlinePayment::create([
+                'establishment_id' => $est->id, 'purpose' => 'addon', 'addon_key' => $key, 'cycle' => $cycle, 'amount' => $amount, 'currency' => 'SAR',
+                'method' => 'card', 'recurring' => $source === 'renewal', 'merchant_reference' => 'ADD-DEMO-'.str_pad((string) $n, 4, '0', STR_PAD_LEFT),
+                'gateway_id' => 'DEMO'.$n, 'status' => 'paid', 'result_code' => '000.100.110', 'brand' => 'VISA', 'last4' => '1111',
+                'source' => $source, 'paid_at' => $at, 'created_at' => $at, 'updated_at' => $at,
+            ]);
+        };
+        $sub = fn (string $key, array $row) => \App\Models\AddonSubscription::query()->updateOrCreate(['establishment_id' => $est->id, 'addon_key' => $key], $row);
+        $log = fn (string $key, string $event, array $x) => \App\Models\AddonEvent::create(['establishment_id' => $est->id, 'addon_key' => $key, 'event' => $event] + $x);
+
+        $p = $pay('hr', 'once', 990, now()->subDays(75));
+        $sub('hr', ['cycle' => 'once', 'price' => 990, 'started_at' => $p->paid_at, 'ends_at' => null, 'auto_renew' => false]);
+        $log('hr', 'purchased', ['cycle' => 'once', 'amount' => 990, 'online_payment_id' => $p->id, 'created_at' => $p->paid_at]);
+
+        $start = now()->subDays(80);
+        $log('price_checker', 'trial', ['cycle' => 'trial', 'ends_at' => $start->copy()->addDays(14), 'created_at' => $start]);
+        foreach ([0, 1, 2] as $i) {
+            $at = $start->copy()->addDays(14)->addMonthsNoOverflow($i);
+            $p = $pay('price_checker', 'monthly', 49, $at, $i ? 'renewal' : 'owner');
+            $log('price_checker', $i ? 'renewed' : 'subscribed', ['cycle' => 'monthly', 'amount' => 49, 'ends_at' => $at->copy()->addMonthNoOverflow(), 'online_payment_id' => $p->id, 'created_at' => $at]);
+        }
+        $sub('price_checker', ['cycle' => 'monthly', 'price' => 49, 'started_at' => $start->copy()->addDays(14), 'ends_at' => $at->copy()->addMonthNoOverflow(), 'trial_ends_at' => $start->copy()->addDays(14), 'auto_renew' => true]);
+
+        $p = $pay('accounting', 'yearly', 1200, now()->subDays(40));
+        $sub('accounting', ['cycle' => 'yearly', 'price' => 1200, 'started_at' => $p->paid_at, 'ends_at' => $p->paid_at->copy()->addYear(), 'auto_renew' => true]);
+        $log('accounting', 'subscribed', ['cycle' => 'yearly', 'amount' => 1200, 'ends_at' => $p->paid_at->copy()->addYear(), 'online_payment_id' => $p->id, 'created_at' => $p->paid_at]);
+
+        $sub('tourist', ['cycle' => 'trial', 'price' => 0, 'started_at' => now()->subDays(5), 'ends_at' => now()->addDays(2), 'trial_ends_at' => now()->addDays(2), 'auto_renew' => false]);
+        $log('tourist', 'trial', ['cycle' => 'trial', 'ends_at' => now()->addDays(2), 'created_at' => now()->subDays(5)]);
+
+        $sub('loyalty', ['cycle' => 'free', 'price' => 0, 'started_at' => now()->subDays(90)]);
+        $log('loyalty', 'activated', ['cycle' => 'free', 'created_at' => now()->subDays(90)]);
     }
 
     /** مطعم للتجربة (restaurant@sabeel.test): قائمة طعام، وطلب مفتوح على طاولة 3 وطلب سفري في المطبخ */

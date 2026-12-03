@@ -228,11 +228,20 @@
             </div>
         @endif
 
+        {{-- الإضافات: نوعها ومبلغها وتجديدها وفواتيرها (TAS-2882) --}}
+        @if ($canManage && ($addonSubs->isNotEmpty() || $addonEvents->isNotEmpty()))
+            <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-lg font-bold">{{ __('الإضافات') }}</h2>
+                <a href="{{ route('addons.index') }}" class="text-sm underline">{{ __('متجر الإضافات') }}</a>
+            </div>
+            @include('partials.addon-ledger', ['invoiceRoute' => 'subscription.invoice'])
+        @endif
+
         @if ($canManage && $online->isNotEmpty())
             <h2 class="mb-3 mt-8 text-lg font-bold">{{ __('سجل الدفع الإلكتروني') }}</h2>
             <div class="card overflow-x-auto p-0" data-online-log>
                 <table class="table">
-                    <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('البند') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الوسيلة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('المرجع') }}</th></tr></thead>
+                    <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('البند') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الوسيلة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('المرجع') }}</th><th>{{ __('الفاتورة') }}</th></tr></thead>
                     <tbody>
                     @foreach ($online as $o)
                         <tr class="whitespace-nowrap">
@@ -242,6 +251,7 @@
                             <td>{{ $o->methodLabel() }}@if ($o->last4) <bdi dir="ltr">•••• {{ $o->last4 }}</bdi>@endif</td>
                             <td><span class="badge {{ $o->statusBadge() }}" @if ($o->status === 'failed' && $o->result_message) title="{{ $o->result_message }}" @endif>{{ $o->statusLabel() }}</span></td>
                             <td class="font-mono text-xs"><bdi dir="ltr">{{ $o->merchant_reference }}</bdi></td>
+                            <td>@if ($o->status === 'paid')<a class="underline" href="{{ route('subscription.invoice', $o) }}" target="_blank" rel="noopener">{{ __('عرض') }}</a>@else — @endif</td>
                         </tr>
                     @endforeach
                     </tbody>

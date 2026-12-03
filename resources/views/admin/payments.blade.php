@@ -34,7 +34,7 @@
                     <td>{{ $o->methodLabel() }}@if ($o->last4) <bdi dir="ltr">•••• {{ $o->last4 }}</bdi>@endif</td>
                     <td><span class="badge {{ $o->statusBadge() }}">{{ $o->statusLabel() }}</span></td>
                     <td dir="ltr" class="text-end font-mono text-xs" title="{{ $o->result_message }}">{{ $o->result_code ?? '—' }}</td>
-                    <td dir="ltr" class="text-end font-mono text-xs">{{ $o->merchant_reference }}</td>
+                    <td dir="ltr" class="text-end font-mono text-xs">@if ($o->status === 'paid')<a class="underline" href="{{ route('admin.payments.invoice', $o) }}" target="_blank" rel="noopener" title="{{ __('الفاتورة') }}">{{ $o->merchant_reference }}</a>@else{{ $o->merchant_reference }}@endif</td>
                 </tr>
             @empty
                 <x-empty-row cols="8">{{ __('لا توجد مدفوعات.') }}</x-empty-row>

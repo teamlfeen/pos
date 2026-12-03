@@ -315,13 +315,8 @@
                 @if ($sub?->renew_error) · {{ __('آخر خطأ:') }} {{ $sub->renew_error }} ({{ __(':n محاولة', ['n' => $sub->renew_attempts]) }})@endif
             </p>
         </div>
-        @if ($addonSubs->isNotEmpty())
-            <p class="px-5 pt-2 text-sm">{{ __('الإضافات المدفوعة:') }}
-                @foreach ($addonSubs as $a){{ __(\App\Support\Addons::name($a->addon_key)) }} ({{ __('حتى') }} <bdi>{{ $fmt($a->ends_at) }}</bdi>{{ $a->auto_renew ? __('، تلقائي') : '' }})@if (! $loop->last) · @endif @endforeach
-            </p>
-        @endif
         <table class="table mt-2">
-            <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('البند') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الوسيلة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('رمز النتيجة') }}</th><th>{{ __('المرجع') }}</th></tr></thead>
+            <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('البند') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الوسيلة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('رمز النتيجة') }}</th><th>{{ __('المرجع') }}</th><th>{{ __('الفاتورة') }}</th></tr></thead>
             <tbody>
             @forelse ($online as $o)
                 <tr class="whitespace-nowrap">
@@ -332,12 +327,19 @@
                     <td><span class="badge {{ $o->statusBadge() }}">{{ $o->statusLabel() }}</span></td>
                     <td dir="ltr" class="text-end font-mono text-xs" title="{{ $o->result_message }}">{{ $o->result_code ?? '—' }}</td>
                     <td dir="ltr" class="text-end font-mono text-xs">{{ $o->merchant_reference }}</td>
+                    <td>@if ($o->status === 'paid' && $o->purpose !== 'store_order')<a class="underline" href="{{ route('admin.payments.invoice', $o) }}" target="_blank" rel="noopener">{{ __('عرض') }}</a>@else — @endif</td>
                 </tr>
             @empty
-                <x-empty-row cols="7">{{ __('لا توجد مدفوعات إلكترونية.') }}</x-empty-row>
+                <x-empty-row cols="8">{{ __('لا توجد مدفوعات إلكترونية.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>
+    </section>
+
+    {{-- إضافات المتجر: النوع والمبلغ والتجديد والحالة والفواتير والحركات (TAS-2882) --}}
+    <section class="mt-4" data-store-addons>
+        <h2 class="mb-2 font-bold">{{ __('الإضافات') }}</h2>
+        @include('partials.addon-ledger', ['invoiceRoute' => 'admin.payments.invoice'])
     </section>
 
     <x-form-dialog id="dlg-sub" :label="__('الاشتراك')" :action="route('admin.stores.subscription', $store)">

@@ -3,33 +3,81 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AddonEvent;
 use App\Models\AddonPrice;
+use App\Platform\AddonLedger;
 use App\Support\AddonFit;
 use App\Support\Addons;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
-/** أسعار الإضافات: صفر = ضمن الاشتراك، وسعر شهري أو سنوي = إضافة مدفوعة يشترك فيها المتجر ويدفعها إلكترونيًا */
+/** أسعار الإضافات ونموذج تسعيرها (مجانية، أو لمرة واحدة، أو شهرية/سنوية)، وتقرير إيرادها */
 class AddonPriceController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        return view('admin.addons', ['addons' => Addons::catalog(), 'prices' => AddonPrice::query()->get()->keyBy('addon_key')]);
+        $tab = $request->query('tab') === 'revenue' ? 'revenue' : 'prices';
+        // فترة تقرير الإيراد: هذا الشهر، أو آخر 30 يومًا، أو هذه السنة، أو كل المدة
+        $period = in_array($request->query('period'), ['month', '30', 'year', 'all'], true) ? $request->query('period') : 'year';
+        $tz = config('app.display_timezone');
+        $from = match ($period) {
+            'month' => now($tz)->startOfMonth()->utc(),
+            '30' => now()->subDays(30),
+            'year' => now($tz)->startOfYear()->utc(),
+            'all' => null,
+        };
+
+        return view('admin.addons', [
+            'tab' => $tab, 'period' => $period,
+            'addons' => Addons::catalog(), 'prices' => AddonPrice::query()->get()->keyBy('addon_key'),
+            'revenue' => $tab === 'revenue' ? AddonLedger::revenue($from, now()->addMinute()) : null,
+            'events' => $tab === 'revenue' ? AddonEvent::query()->whereIn('event', ['trial', 'purchased', 'subscribed', 'renewed', 'renew_stopped'])->with('establishment')->latest()->latest('id')->limit(15)->get() : collect(),
+        ]);
     }
 
+    /**
+     * نموذج التسعير لكل إضافة (TAS-2882): free، أو once بسعر، أو recurring بسعر شهري و/أو سنوي، مع أيام تجربة للمدفوعة.
+     * الطلب القديم بلا model يُفهم من الأسعار (شهري/سنوي = اشتراك).
+     */
     public function update(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'prices' => ['array'],
+            'prices.*.model' => ['nullable', Rule::in(array_keys(AddonPrice::MODELS))],
+            'prices.*.once' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'prices.*.monthly' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'prices.*.yearly' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
-        ], [], ['prices.*.monthly' => __('السعر الشهري'), 'prices.*.yearly' => __('السعر السنوي')]);
+            'prices.*.trial' => ['nullable', 'integer', 'min:0', 'max:365'],
+        ], [], ['prices.*.once' => __('سعر الشراء'), 'prices.*.monthly' => __('السعر الشهري'), 'prices.*.yearly' => __('السعر السنوي'), 'prices.*.trial' => __('أيام التجربة')]);
+        $errors = [];
+        $rows = [];
         foreach ($data['prices'] ?? [] as $key => $p) {
             if (! isset(Addons::catalog()[$key])) {
                 continue;
             }
-            AddonPrice::query()->updateOrCreate(['addon_key' => $key], ['price_monthly' => (float) ($p['monthly'] ?? 0), 'price_yearly' => (float) ($p['yearly'] ?? 0)]);
+            [$once, $monthly, $yearly] = [(float) ($p['once'] ?? 0), (float) ($p['monthly'] ?? 0), (float) ($p['yearly'] ?? 0)];
+            $model = $p['model'] ?? ($monthly > 0 || $yearly > 0 ? 'recurring' : 'free');
+            $name = __(Addons::name($key));
+            if ($model === 'once' && $once <= 0) {
+                $errors["prices.$key.once"] = __('«:name»: أدخل سعر الشراء لمرة واحدة.', ['name' => $name]);
+            } elseif ($model === 'recurring' && $monthly <= 0 && $yearly <= 0) {
+                $errors["prices.$key.monthly"] = __('«:name»: أدخل السعر الشهري أو السنوي.', ['name' => $name]);
+            }
+            $rows[$key] = [
+                'model' => $model,
+                'price_once' => $model === 'once' ? $once : 0,
+                'price_monthly' => $model === 'recurring' ? $monthly : 0,
+                'price_yearly' => $model === 'recurring' ? $yearly : 0,
+                'trial_days' => $model === 'free' ? 0 : (int) ($p['trial'] ?? 0),
+            ];
+        }
+        if ($errors) {
+            return back()->withErrors($errors)->withInput();
+        }
+        foreach ($rows as $key => $row) {
+            AddonPrice::query()->updateOrCreate(['addon_key' => $key], $row);
         }
 
         \Illuminate\Support\Once::flush(); // Addons::prices محفوظة لهذا الطلب

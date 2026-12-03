@@ -33,7 +33,7 @@ class BillingController extends Controller
             'purpose' => ['required', Rule::in(['subscription', 'addon'])],
             'plan_id' => ['required_if:purpose,subscription', 'nullable', Rule::exists('plans', 'id')->where('is_active', true)],
             'addon' => ['required_if:purpose,addon', 'nullable', Rule::in(array_keys(Addons::catalog()))],
-            'cycle' => ['required', Rule::in(array_keys(Subscription::CYCLES))],
+            'cycle' => ['required', Rule::in([...array_keys(Subscription::CYCLES), 'once'])],
             'method' => ['required', Rule::in($this->gateway->methods())],
             'save_card' => ['nullable', 'boolean'],
         ], ['method.required' => __('اختر وسيلة الدفع.')], ['method' => __('وسيلة الدفع'), 'cycle' => __('المدة')]);
@@ -155,6 +155,15 @@ class BillingController extends Controller
         abort_unless($simulator->submit($checkoutId, $data['number'], $data['month'], $data['year'], (string) ($data['holder'] ?? '')), 404);
 
         return response()->json(['ok' => true]);
+    }
+
+    /** فاتورة المنصة لدفعة مدفوعة (TAS-2882) */
+    public function invoice(Request $request, OnlinePayment $payment): View
+    {
+        $this->authorizePayment($request, $payment);
+        abort_unless($payment->status === 'paid' && $payment->purpose !== 'store_order', 404);
+
+        return view('billing.invoice', ['p' => $payment->load('plan', 'establishment'), 'back' => url()->previous(route('subscription.show'))]);
     }
 
     private function authorizePayment(Request $request, OnlinePayment $payment): void

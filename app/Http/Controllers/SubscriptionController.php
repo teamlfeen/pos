@@ -22,7 +22,7 @@ class SubscriptionController extends Controller
         $est = $request->user()->establishment;
         $sub = Subscription::query()->with('plan', 'requestedPlan')->where('establishment_id', $est->id)->first();
 
-        return view('subscription', [
+        return view('subscription', \App\Platform\AddonLedger::forEstablishment($est->id) + [
             'sub' => $sub,
             'usage' => $limits->usage($est->id),
             'plans' => Plan::forPricing(),
