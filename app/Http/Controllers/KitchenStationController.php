@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Branch;
 use App\Models\Category;
 use App\Models\KitchenStation;
+use App\Models\Printer;
+use App\Services\Printing;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use App\Services\RestaurantOrders;
@@ -23,6 +25,9 @@ class KitchenStationController extends Controller
             'stations' => KitchenStation::with(['categories' => fn ($q) => $q->orderBy('name')])->where('establishment_id', $est)->orderBy('sort')->orderBy('id')->get(),
             'categories' => Category::query()->where('establishment_id', $est)->orderBy('name')->get(['id', 'public_id', 'name', 'kitchen_station_id', 'skip_kitchen']),
             'branches' => $this->restaurantBranches($request),
+            // طابعات الأقسام (TAS-2886): الحرارية الفعّالة، وطريقة استلام المطبخ العام
+            'printers' => Printer::with('branch:id,name')->forUser($request->user())->where('is_active', true)->where('paper', '!=', 'label')->orderBy('name')->get(),
+            'main' => Printing::mainKitchen($request->user()->establishment),
         ]);
     }
 
@@ -52,7 +57,8 @@ class KitchenStationController extends Controller
         $data = $this->validated($request);
         $est = $request->user()->establishment_id;
         DB::transaction(function () use ($data, $est) {
-            $station = KitchenStation::create(['establishment_id' => $est, 'name' => trim($data['name']), 'sort' => (int) KitchenStation::query()->where('establishment_id', $est)->max('sort') + 1]);
+            $station = KitchenStation::create(['establishment_id' => $est, 'name' => trim($data['name']), 'receive' => $data['receive'], 'printer_id' => $data['printer_id'],
+                'sort' => (int) KitchenStation::query()->where('establishment_id', $est)->max('sort') + 1]);
             $this->assign($station, $data['categories'] ?? []);
         });
 
@@ -64,7 +70,7 @@ class KitchenStationController extends Controller
         $this->own($request, $station);
         $data = $this->validated($request);
         DB::transaction(function () use ($station, $data, $request) {
-            $station->update(['name' => trim($data['name']), 'is_active' => $request->boolean('is_active', true)]);
+            $station->update(['name' => trim($data['name']), 'is_active' => $request->boolean('is_active', true), 'receive' => $data['receive'], 'printer_id' => $data['printer_id']]);
             $this->assign($station, $data['categories'] ?? []);
         });
 
@@ -91,14 +97,44 @@ class KitchenStationController extends Controller
         return back()->with('status', __('حُفظت التصنيفات التي لا تُرسل إلى المطبخ.'));
     }
 
+    /** طريقة استلام المطبخ العام (التذاكر بلا قسم) في إعدادات المنشأة */
+    public function main(Request $request): RedirectResponse
+    {
+        $data = $this->receiveRules($request, $request->validate($this->receiveRules($request)));
+        $est = $request->user()->establishment;
+        $est->update(['settings' => array_merge($est->settings ?? [], ['kitchen_main' => ['receive' => $data['receive'], 'printer_id' => $data['printer_id']]])]);
+
+        return back()->with('status', __('حُفظت وجهة تذاكر المطبخ العام.'));
+    }
+
     private function validated(Request $request): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'name' => ['required', 'string', 'max:60'],
             'is_active' => ['nullable', 'boolean'],
             'categories' => ['nullable', 'array'],
             'categories.*' => ['integer'],
-        ], [], ['name' => __('اسم القسم')]);
+        ] + $this->receiveRules($request), [], ['name' => __('اسم القسم'), 'printer_id' => __('الطابعة')]);
+
+        return $this->receiveRules($request, $data);
+    }
+
+    /**
+     * الاستلام على الشاشة أو الطابعة أو الاثنين (TAS-2886): الطابعة إجبارية مع الطابعة، ومن طابعات المنشأة.
+     * بلا $data تُرجع القواعد، ومعها تُرجع البيانات مضبوطة (الشاشة بلا طابعة).
+     */
+    private function receiveRules(Request $request, ?array $data = null): array
+    {
+        if ($data === null) {
+            return [
+                'receive' => ['nullable', Rule::in(array_keys(Printing::RECEIVE))],
+                'printer_id' => ['nullable', 'required_if:receive,printer,both', 'integer', Rule::in(Printer::forUser($request->user())->pluck('id')->all())],
+            ];
+        }
+        $data['receive'] ??= 'screen';
+        $data['printer_id'] = $data['receive'] === 'screen' ? null : (int) $data['printer_id'];
+
+        return $data;
     }
 
     /** التصنيف في قسم واحد: المختار ينتقل إلى هذا القسم، والذي أُلغي اختياره يعود إلى المطبخ العام */

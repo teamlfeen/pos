@@ -12,6 +12,7 @@ const __f = (s, p = {}) => Object.entries(p).reduce((r, [k, v]) => r.split(':' +
 
 import './terminals';
 import './camera-scan.js';
+import './printing.js';
 
 // تفضيلات المستخدم (TAS-2768): window.PREFS من القالب، والحفظ على الحساب فتتبعه على كل أجهزته
 const PREFS = window.PREFS ?? {};
@@ -1191,6 +1192,7 @@ document.addEventListener('click', (e) => {
     const a = e.target.closest('a[target="_blank"]');
     if (!a || a.hasAttribute('data-newtab') || a.hasAttribute('download') || e.ctrlKey || e.metaKey || e.shiftKey || !printable(a.href)) return;
     e.preventDefault();
+    if (window.lfeenPrint?.route(a.href)) return; // مستند له إعداد طباعة في صندوق الجهاز (مباشرة أو معاينة)
     window.printDialog.open(a.href);
 });
 document.addEventListener('submit', (e) => {

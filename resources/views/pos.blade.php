@@ -872,6 +872,8 @@
         @php $up = \App\Support\UserPrefs::get(auth()->user()); @endphp
         const REST = @json((bool) $restaurant); // كاشير المطعم (TAS-2968): الفئات والأصناف ظاهرة دائمًا
         let TOUCH = @json(($up['pos_mode'] === 'register' ? $register->pos_mode : $up['pos_mode']) === 'touch');
+        // إعداد الطباعة لهذا الصندوق (TAS-2886): الطابعة والنسخ والمقاس والطريقة لكل مستند، وطابور الفرع
+        window.PRINT_CFG = {{ \Illuminate\Support\Js::from(\App\Services\Printing::client($register, auth()->user())) }};
         const AUTO_PRINT = @json($up['pos_auto_print'] === 'register' ? (bool) $register->auto_print : $up['pos_auto_print'] === 'on');
         const SOUNDS = @json($up['pos_sounds']); // أصوات نقطة البيع: طلب جديد، وإتمام البيع، والرمز غير الموجود
         function focusScan() { if (!TOUCH) $('scan').focus(); } // في اللمس ما نفتح كيبورد الشاشة بدون طلب
@@ -1810,7 +1812,7 @@
             } catch (e) { $('ivList').innerHTML = `<p class="p-6 text-center text-sm text-rose-600">${esc(e.message)}</p>`; }
         }
         function invoices() { $('ivQ').value = ''; ivScope = OPEN ? 'shift' : 'register'; $('invDlg').showModal(); $('ivQ').focus(); ivLoad(); }
-        function ivPrint(url, number) { printFrame(url); window.toast?.(__('أُرسلت نسخة الفاتورة :n إلى الطابعة.').replace(':n', number), 'success'); }
+        function ivPrint(url, number) { lfeenPrint('invoice', url, {title: __('فاتورة :n').replace(':n', number)}).then(st => { if (st !== 'preview' && st !== 'fallback') window.toast?.(__('أُرسلت نسخة الفاتورة :n إلى الطابعة.').replace(':n', number), 'success'); }); }
         async function reprintLast() {
             try {
                 const d = await ivFetch(`{{ route('pos.invoices') }}?` + new URLSearchParams({register, scope: 'register', page: 1}));
@@ -1905,9 +1907,13 @@
                     <div class="mt-1 text-3xl font-bold tabular-nums">${money(data.total)}</div>
                     <div class="mt-1 text-sm text-slate-500">${data.refunds.filter(r => r.amount > 0).map(r => names[r.method] + ' ' + money(r.amount)).join(' · ')}</div>
                     ${data.credit ? `<div class="mx-auto mt-3 max-w-sm rounded-xl border border-dashed border-slate-400 p-3 text-sm dark:border-slate-500">${__('القسيمة')} <b dir="ltr">${esc(data.credit.masked)}</b> · ${__('الرصيد')} <b class="tabular-nums">${money(data.credit.balance)}</b>${data.credit.pin ? ` · ${__('الرمز')} <b dir="ltr">${esc(data.credit.pin)}</b>` : ''}${data.exchange ? `<div class="mt-1 text-xs text-slate-500">${__('أُضيفت للسلة — أضف الأصناف البديلة ثم ادفع.')}</div>` : ''}</div>` : ''}
-                    <div class="mt-4 grid grid-cols-2 gap-2"><a href="${data.print_url}" target="_blank" class="btn btn-primary">${__('طباعة الإشعار')}</a>${data.credit ? `<a href="${data.credit.print_url}?format=80" target="_blank" class="btn btn-ghost">${__('طباعة القسيمة')}</a>` : `<a href="${data.pdf_url}" target="_blank" class="btn btn-ghost">PDF</a>`}</div>
+                    <div class="mt-4 grid grid-cols-2 gap-2"><button type="button" class="btn btn-primary" data-print-refund>${__('طباعة الإشعار')}</button>${data.credit ? `<a href="${data.credit.print_url}?format=80" target="_blank" class="btn btn-ghost">${__('طباعة القسيمة')}</a>` : `<a href="${data.pdf_url}" target="_blank" class="btn btn-ghost">PDF</a>`}</div>
                     <button type="button" class="btn btn-ghost mt-2 w-full" onclick="document.getElementById('retDlg').close()">${data.exchange ? __('متابعة الاستبدال') : __('تم')} <kbd class="kbd">Esc</kbd></button>`;
                 $('rDone').classList.remove('hidden');
+                // إشعار الدائن بإعداد «المرتجع» في الصندوق، ويُطبع فورًا إن كانت الطباعة الفورية مفعّلة
+                const refundTitle = __('إشعار دائن :n').replace(':n', data.number);
+                $('rDone').querySelector('[data-print-refund]').onclick = () => lfeenPrint('refund', data.print_url, {title: refundTitle});
+                if (AUTO_PRINT) lfeenPrint('refund', data.print_url, {title: refundTitle});
                 if (data.exchange && data.credit) {
                     exCredit = {...data.credit, from: rInv.number, added: false};
                     if (data.party_id && !$('party').value && !cart.length) { $('party').value = data.party_id; $('party').dispatchEvent(new Event('change')); }
@@ -2067,7 +2073,7 @@
                 setNet(true);
                 $('dNum').textContent = data.number;
                 $('dChange').textContent = data.change_due > 0 ? __('الباقي للعميل: ') + money(data.change_due) : __('الإجمالي ') + money(data.total);
-                $('dPrint').href = data.print_url; $('dPrint').onclick = e => { e.preventDefault(); printFrame(data.print_url); }; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
+                $('dPrint').href = data.print_url; $('dPrint').onclick = e => { e.preventDefault(); lfeenPrint('invoice', data.print_url, {title: __('فاتورة :n').replace(':n', data.number)}); }; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
                 sharePdf(data);
                 $('waPhone').value = data.phone || ''; share = data.share_text; sharePdfDownload = data.download_pdf_url; shareNumber = data.number;
                 $('dPts').textContent = data.points_earned > 0 ? __('كسب العميل :x نقطة · الرصيد :y').replace(':x', data.points_earned.toLocaleString('en')).replace(':y', (+data.points_balance).toLocaleString('en')) : '';
@@ -2083,7 +2089,7 @@
                 afterSale(data);
                 $('done').showModal();
                 if (SOUNDS) window.prefBeep?.('ok');
-                if (AUTO_PRINT) printFrame(data.print_url);
+                if (AUTO_PRINT) lfeenPrint('invoice', data.print_url, {title: __('فاتورة :n').replace(':n', data.number)});
                 if (AUTO_PRINT && data.digital_url) setTimeout(() => printFrame(data.digital_url + '?print=1'), 2500);
                 if (queue().length) syncNow(); // الاتصال شغال: نرسل اللي على الجهاز
             } catch (e) {
@@ -3017,7 +3023,7 @@
             render();
             if (f === 'discount' && needsApproval()) askApproval(+i, prev);
         });
-        $('dRel').addEventListener('click', e => { const b = e.target.closest('[data-rel]'); if (b) printFrame(b.dataset.rel); });
+        $('dRel').addEventListener('click', e => { const b = e.target.closest('[data-rel]'); if (b) lfeenPrint('release_slip', b.dataset.rel); });
         $('cart').addEventListener('click', e => {
             const dd = e.target.closest('[data-disc]'); if (dd) return cart[+dd.dataset.disc] && lineDisc(cart[+dd.dataset.disc]);
             const dm = e.target.closest('[data-dmenu]'); if (dm) return cart[+dm.dataset.dmenu] && discMenu(dm, cart[+dm.dataset.dmenu]);

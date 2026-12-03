@@ -1,4 +1,12 @@
-@php $byStation = $categories->whereNotNull('kitchen_station_id'); $general = $categories->whereNull('kitchen_station_id')->where('skip_kitchen', false); @endphp
+@php
+    $byStation = $categories->whereNotNull('kitchen_station_id'); $general = $categories->whereNull('kitchen_station_id')->where('skip_kitchen', false);
+    $receive = \App\Services\Printing::RECEIVE; $pById = $printers->keyBy('id');
+    // سطر الاستلام في بطاقة القسم وزر الطباعة التجريبية على طابعته
+    $recvLine = function (string $r, ?int $pid) use ($receive, $pById) {
+        $p = $pid ? $pById[$pid] ?? null : null;
+        return [$r === 'screen' || ! $p ? __('الشاشة') : ($r === 'both' ? __('الشاشة والطابعة «:p»', ['p' => $p->name]) : __('الطابعة «:p»', ['p' => $p->name])), $r !== 'screen' ? $p : null];
+    };
+@endphp
 <x-layouts.app :title="__('أقسام المطبخ')">
     <x-slot:subtitle>{{ __('قسّم المطبخ (المشويات، المشروبات، الحلويات…) واربط كل قسم بتصنيفات القائمة: عند الإرسال تُقسم الطلبية تذكرة لكل قسم، فتظهر في شاشته وتُطبع على طابعته.') }}</x-slot:subtitle>
     <x-slot:actions>
@@ -39,7 +47,9 @@
     @endif
 
     <div class="mb-4 rounded-xl border border-slate-200 p-3 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
-        {{ __('لكل قسم جهاز: افتح «شاشة المطبخ» على جهاز القسم واختر القسم منها، وفعّل «الطباعة التلقائية» لتُطبع كل تذكرة جديدة على الطابعة المتصلة بذلك الجهاز.') }}
+        {{ __('لكل قسم طريقة استلام: الشاشة، أو طابعة، أو الاثنان. طابعة الشبكة تطبع التذاكر بلا شاشة مفتوحة عن طريق أي جهاز في الفرع فيه وسيط الطباعة، وتُضاف من') }}
+        <a href="{{ route('printers.index') }}" class="font-semibold underline underline-offset-4">{{ __('الطابعات') }}</a>.
+        {{ __('ولطابعة متصلة بجهاز القسم: افتح «شاشة المطبخ» عليه واختر القسم، وفعّل «الطباعة التلقائية».') }}
     </div>
 
     <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -49,6 +59,8 @@
                     <div class="truncate font-bold">{{ $s->name }}</div>
                     @if (! $s->is_active)<span class="badge shrink-0">{{ __('موقوف') }}</span>@else<span class="badge shrink-0 tabular-nums">{{ __(':n تصنيف', ['n' => $s->categories->count()]) }}</span>@endif
                 </div>
+                @php [$rl, $rp] = $recvLine($s->receive ?: 'screen', $s->printer_id); @endphp
+                <p class="mt-1 text-xs text-slate-500" data-receive>{{ __('التذاكر') }}: {{ $rl }}@if ($rp?->failing()) · <span class="font-semibold text-rose-600 dark:text-rose-400">{{ __('الطابعة متعطلة') }}</span>@endif</p>
                 @if ($s->categories->isNotEmpty())
                     <ul class="mt-3 flex flex-wrap gap-1.5 text-sm">@foreach ($s->categories as $c)<li class="rounded-lg border border-slate-200 px-2 py-0.5 dark:border-slate-700">{{ $c->name }}</li>@endforeach</ul>
                 @else
@@ -56,7 +68,8 @@
                 @endif
                 <div class="mt-3 flex items-center gap-3 text-sm">
                     <a href="{{ route('kitchen.index', ['station' => $s->id]) }}" class="font-semibold underline-offset-4 hover:underline">{{ __('شاشة القسم') }}</a>
-                    <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openStation({{ json_encode(['name' => $s->name, 'is_active' => $s->is_active ? '1' : '0', 'categories' => $s->categories->pluck('id')->values()]) }}, "{{ route('restaurant.stations.update', $s) }}")'>{{ __('تعديل') }}</button>
+                    <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openStation({{ json_encode(['name' => $s->name, 'is_active' => $s->is_active ? '1' : '0', 'receive' => $s->receive ?: 'screen', 'printer_id' => $s->printer_id, 'categories' => $s->categories->pluck('id')->values()]) }}, "{{ route('restaurant.stations.update', $s) }}")'>{{ __('تعديل') }}</button>
+                    @if ($rp)<button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" data-test-print='{{ json_encode(['printer' => $rp->client(), 'url' => route('printers.test', $rp)]) }}'>{{ __('طباعة تجريبية') }}</button>@endif
                     <form method="POST" action="{{ route('restaurant.stations.destroy', $s) }}" onsubmit="return confirm(@js(__('حذف «:name»؟ تُرسل تصنيفاته إلى المطبخ العام.', ['name' => $s->name])))">@csrf @method('DELETE')<button class="text-rose-600 underline-offset-4 hover:underline">{{ __('حذف') }}</button></form>
                 </div>
             </div>
@@ -67,10 +80,16 @@
                 <span class="badge shrink-0 tabular-nums">{{ __(':n تصنيف', ['n' => $general->count()]) }}</span>
             </div>
             <p class="mt-1 text-xs text-slate-500">{{ __('التصنيفات غير المربوطة بقسم، والأصناف بلا تصنيف.') }}</p>
+            @php [$ml, $mp] = $recvLine($main['receive'], $main['printer_id']); @endphp
+            <p class="mt-1 text-xs text-slate-500" data-receive>{{ __('التذاكر') }}: {{ $ml }}@if ($mp?->failing()) · <span class="font-semibold text-rose-600 dark:text-rose-400">{{ __('الطابعة متعطلة') }}</span>@endif</p>
             @if ($general->isNotEmpty())
                 <ul class="mt-3 flex flex-wrap gap-1.5 text-sm">@foreach ($general as $c)<li class="rounded-lg border border-slate-200 px-2 py-0.5 dark:border-slate-700">{{ $c->name }}</li>@endforeach</ul>
             @endif
-            @if ($stations->isNotEmpty())<div class="mt-3 text-sm"><a href="{{ route('kitchen.index', ['station' => 'main']) }}" class="font-semibold underline-offset-4 hover:underline">{{ __('شاشة المطبخ العام') }}</a></div>@endif
+            <div class="mt-3 flex items-center gap-3 text-sm">
+                @if ($stations->isNotEmpty())<a href="{{ route('kitchen.index', ['station' => 'main']) }}" class="font-semibold underline-offset-4 hover:underline">{{ __('شاشة المطبخ العام') }}</a>@endif
+                <button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" onclick='openForm("dlg-main", {{ json_encode($main) }}, "{{ route('restaurant.stations.main') }}")'>{{ __('وجهة التذاكر') }}</button>
+                @if ($mp)<button type="button" class="text-slate-600 underline-offset-4 hover:underline dark:text-slate-300" data-test-print='{{ json_encode(['printer' => $mp->client(), 'url' => route('printers.test', $mp)]) }}'>{{ __('طباعة تجريبية') }}</button>@endif
+            </div>
         </div>
     </div>
 
@@ -92,6 +111,7 @@
 
     <x-form-dialog id="dlg-station" :label="__('قسم مطبخ')" :action="route('restaurant.stations.store')">
         <div class="sm:col-span-2"><label class="label" for="s-name">{{ __('اسم القسم') }}</label><input id="s-name" name="name" class="input" required maxlength="60" placeholder="{{ __('المشويات، المشروبات، الحلويات…') }}"></div>
+        @include('restaurant.station-receive', ['prefix' => 's'])
         <div data-edit-only class="hidden sm:col-span-2"><label class="label" for="s-active">{{ __('الحالة') }}</label><select id="s-active" name="is_active" class="input"><option value="1">{{ __('يعمل') }}</option><option value="0">{{ __('موقوف (تذهب تصنيفاته إلى المطبخ العام)') }}</option></select></div>
         <div class="sm:col-span-2">
             <span class="label">{{ __('التصنيفات التي تصل هذا القسم') }}</span>
@@ -111,10 +131,25 @@
             @endif
         </div>
     </x-form-dialog>
+    <x-form-dialog id="dlg-main" :label="__('المطبخ العام')" :action="route('restaurant.stations.main')" :title="__('وجهة تذاكر المطبخ العام')">
+        @include('restaurant.station-receive', ['prefix' => 'm'])
+    </x-form-dialog>
     <script>
         function openStation(v = null, url = null) {
-            openForm('dlg-station', v ? v : {categories: []}, url);
+            openForm('dlg-station', v ? v : {receive: 'screen', categories: []}, url);
             document.querySelectorAll('#dlg-station [data-edit-only]').forEach(el => el.classList.toggle('hidden', !url));
         }
+        // الطابعة تظهر مع «الطابعة» و«الاثنان» فقط، وتصير إجبارية معهما
+        function syncReceive(f) {
+            const r = f.querySelector('[data-receive-pick]:checked')?.value || 'screen', box = f.querySelector('[data-receive-printer]');
+            box.hidden = r === 'screen'; box.querySelector('select').required = r !== 'screen';
+        }
+        // طباعة تجريبية على طابعة القسم من هذا الجهاز
+        document.addEventListener('click', async e => {
+            const b = e.target.closest('[data-test-print]'); if (!b) return;
+            const d = JSON.parse(b.dataset.testPrint); b.disabled = true;
+            const r = await lfeenPrint.test(d.printer, d.url, @js(\App\Services\Printing::urls()));
+            b.disabled = false; window.toast(r.message, r.ok ? 'success' : 'error');
+        });
     </script>
 </x-layouts.app>

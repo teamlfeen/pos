@@ -53,6 +53,7 @@
         </div>
     </dialog>
 
+    <script>window.PRINT_CFG = {{ \Illuminate\Support\Js::from($printCfg) }};</script>
     <script>
     (() => {
         const FEED = @json(route('kitchen.feed', ['branch' => $branchId, 'station' => $station])), ALL = @json($station === ''), csrf = document.querySelector('meta[name=csrf-token]').content;
@@ -107,7 +108,9 @@
                 const fresh = seen ? d.tickets.filter(t => t.status === 'new' && !seen.has(t.id)) : [];
                 seen = new Set(d.tickets.map(t => t.id)); list = d.tickets; paint(); setOut(d.sold_out);
                 if (fresh.length) beep();
-                if (fresh.length && autoPrint) { const idle = !queue.length; queue.push(...fresh.map(t => t.print_url)); if (idle) printNext(); }
+                // تذاكر الأقسام التي تستلم على طابعة يطبعها طابور الفرع، فلا تُطبع هنا مرة ثانية
+                const mine = fresh.filter(t => !t.queued);
+                if (mine.length && autoPrint) { const idle = !queue.length; queue.push(...mine.map(t => t.print_url)); if (idle) printNext(); }
                 document.getElementById('kStatus').textContent = __('آخر تحديث :t').replace(':t', new Date().toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', second: '2-digit'}));
             } catch { document.getElementById('kStatus').textContent = __('تعذّر التحديث — نعيد المحاولة تلقائيًا.'); }
         }

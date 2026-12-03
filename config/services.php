@@ -70,4 +70,11 @@ return [
         'sandbox' => env('TOROD_SANDBOX_URL', 'https://demo.stage.torod.co/en/api'),
     ],
 
+    // وسيط الطباعة QZ Tray (TAS-2886): شهادة المنصة ومفتاحها الخاص (نص PEM أو مسار ملف) لتوقيع طلبات الطباعة،
+    // فيطبع الجهاز بلا سؤال «السماح لهذا الموقع». بلا شهادة يعمل الوسيط ويسأل الكاشير عند أول طباعة.
+    'qz' => [
+        'certificate' => env('QZ_CERTIFICATE'),
+        'private_key' => env('QZ_PRIVATE_KEY'),
+    ],
+
 ];

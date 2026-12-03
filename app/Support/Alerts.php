@@ -98,6 +98,12 @@ class Alerts
             $add('deposits_expired', 'warn', __('عربون منتهي الصلاحية ولم يُستخدم'), __('استخدمه في فاتورة أو رده للعميل'), $expired->count(), route('deposits.index'));
         }
 
+        // طابعات متعطلة (TAS-2886): آخر طباعة عليها فشلت، وتذاكر المطبخ في الطابور تنتظر
+        if ($u->can('settings') || $u->can('sell') || $u->can('kitchen')) {
+            $bad = \App\Services\Printing::failing($u);
+            $add('printers_failing', 'bad', __('طابعة متعطلة'), $bad->pluck('name')->take(3)->implode('، '), $bad->count(), route($u->can('settings') ? 'printers.index' : 'dashboard'));
+        }
+
         if ($u->can('settings')) {
             // طلبات صرف نقاط الإحالة نقدًا (TAS-2974) تنتظر اعتماد التاجر
             $add('cashouts_pending', 'warn', __('طلبات صرف نقاط إحالة بانتظار الاعتماد'), __('ادفعها من الصندوق أو ارفضها بسبب'), \App\Models\PointCashout::where('establishment_id', $est)->where('status', 'pending')->count(), route('loyalty.index').'#cashouts');

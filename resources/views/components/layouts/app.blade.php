@@ -41,7 +41,7 @@
     @endphp
     @if ($customCss)<style id="est-custom-css">{!! $customCss !!}</style>@endif
 </head>
-<body data-home="{{ route('dashboard', [], false) }}" data-prefs-url="{{ route('me.preferences', [], false) }}" data-route="{{ request()->route()?->getName() }}" class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
+<body data-home="{{ route('dashboard', [], false) }}" data-print-config="{{ route('print-jobs.config', [], false) }}" data-prefs-url="{{ route('me.preferences', [], false) }}" data-route="{{ request()->route()?->getName() }}" class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
 @if ($cssOff && ! empty(auth()->user()?->establishment?->settings['theme']))
     <div id="nocssBar" class="print:hidden flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
         <span>{{ __('تخصيص المظهر معطّل مؤقتًا في هذه الجلسة، فتظهر الواجهة بمظهر النظام الافتراضي.') }}</span>
@@ -94,6 +94,7 @@
         'المتجر الإلكتروني' => \App\Support\StoreNav::sidebar($u, $storeCtx),
         'الطباعة والتواصل' => [
             ['print-templates.index', 'الطباعة والقوالب', 'M6 9V3h12v6M6 18H4a1 1 0 01-1-1v-6a2 2 0 012-2h14a2 2 0 012 2v6a1 1 0 01-1 1h-2M6 14h12v7H6z', $u->can('settings')],
+            ['printers.index', 'الطابعات', 'M6 9V3h12v6M6 18H4a1 1 0 01-1-1v-6a2 2 0 012-2h14a2 2 0 012 2v6a1 1 0 01-1 1h-2M6 14h12v7H6zM17 12h.01', $u->can('settings')],
             ['mail-accounts.index', 'البريد الإلكتروني', 'M3 6h18v12H3zM3 7l9 6 9-6', $u->can('settings')],
         ],
         'التخصيص' => [

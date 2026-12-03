@@ -493,6 +493,7 @@ class RestaurantOrders
                 'kitchen_station_id' => $sid ?: null, 'seq' => $seq, 'items' => $g['items'], 'user_id' => $user?->id,
             ]);
         }
+        Printing::queueTickets($tickets, $user); // الأقسام التي تستلم على طابعة: طابور الفرع (TAS-2886)
 
         return $tickets;
     }

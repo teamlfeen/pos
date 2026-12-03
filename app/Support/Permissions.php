@@ -42,7 +42,7 @@ class Permissions
     ];
 
     /** مسارات متاحة لكل مستخدم داخل حسابه (لوحة التحكم، والملف الشخصي، والإشعارات…) */
-    public const OPEN = ['dashboard', 'logout', 'me', 'preferences', 'my-notifications', 'brand', 'settings.home', 'subscription', 'password', 'payment-attachments', 'onboarding'];
+    public const OPEN = ['dashboard', 'logout', 'me', 'preferences', 'my-notifications', 'brand', 'settings.home', 'subscription', 'password', 'payment-attachments', 'onboarding', 'print-jobs'];
 
     /**
      * القسم ← [التسمية، الصفحات]. الصفحة ← [التسمية، بادئات المسارات، الصلاحيات القديمة (أيٌّ منها؛ null = كل الأدوار)،
@@ -156,6 +156,7 @@ class Permissions
             'price-checkers' => ['معاينة الأسعار للعملاء', ['price-checkers'], ['settings']],
             'financial-accounts' => ['طرق الدفع', ['accounts', 'payment-methods'], ['settings']],
             'print-templates' => ['الطباعة والقوالب', ['print-templates', 'label-templates'], ['settings']],
+            'printers' => ['الطابعات وسجل الطباعة', ['printers'], ['settings']],
             'mail-accounts' => ['ربط البريد الإلكتروني', ['mail-accounts'], ['settings']],
             'custom-fields' => ['الحقول الإضافية', ['custom-fields'], ['settings']],
             'taxes' => ['الضرائب', ['taxes'], ['settings']],

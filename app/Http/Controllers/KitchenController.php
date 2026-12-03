@@ -28,6 +28,8 @@ class KitchenController extends Controller
             // طريقة وصول الطلب للمطبخ (TAS-2969): «مباشر للطابعة» يشغّل الطباعة التلقائية افتراضيًا على جهاز القسم
             'flow' => ($b = $branches->firstWhere('id', $branchId)) ? \App\Services\RestaurantOrders::flow($b) : 'screen',
             'stations' => $stations,
+            // جهاز المطبخ يطبع طابور الفرع على طابعات الأقسام متى كان فيه وسيط الطباعة (TAS-2886)
+            'printCfg' => \App\Services\Printing::kitchenClient($request->user(), $branchId),
             // شاشة قسم: رقم القسم، أو main للمطبخ العام، أو فارغ لكل الأقسام
             'station' => $request->query('station') === 'main' ? 'main' : ($stations->firstWhere('id', $request->integer('station'))?->id ?? ''),
             // أصناف القائمة لنافذة «الأصناف النافدة» (يعلّمها المطبخ للفرع كما يعلّمها الكاشير)
@@ -44,7 +46,7 @@ class KitchenController extends Controller
         $branchId = $this->branchId($request, $this->branches($request));
         $station = $request->query('station');
         $tickets = KitchenTicket::with('order.diningTable:id,public_id,name', 'order.party:id,public_id,name', 'user:id,public_id,name', 'station:id,public_id,name')
-            ->where('branch_id', $branchId)
+            ->withExists('printJobs')->where('branch_id', $branchId)
             ->when($station === 'main', fn ($q) => $q->whereNull('kitchen_station_id'))
             ->when($station && $station !== 'main', fn ($q) => $q->where('kitchen_station_id', (int) $station))
             // المقدَّم يبقى ظاهرًا 10 دقائق للتراجع عن لمسة خاطئة
@@ -52,7 +54,7 @@ class KitchenController extends Controller
             ->orderBy('created_at')->limit(200)->get();
 
         return response()->json(['now' => now()->toIso8601String(), 'sold_out' => SoldOutItem::ids($branchId), 'tickets' => $tickets->map(fn (KitchenTicket $t) => [
-            'id' => $t->id, 'status' => $t->status, 'seq' => $t->seq, 'items' => $t->items, 'kitchen_station_id' => $t->kitchen_station_id, 'station' => $t->station?->name,
+            'id' => $t->id, 'status' => $t->status, 'seq' => $t->seq, 'items' => $t->items, 'kitchen_station_id' => $t->kitchen_station_id, 'station' => $t->station?->name, 'queued' => (bool) $t->print_jobs_exists,
             'number' => $t->order->number, 'service' => $t->order->service, 'place' => $t->order->place(), 'guests' => $t->order->guests,
             'notes' => $t->order->notes, 'party' => $t->order->party?->name, 'by' => $t->user?->name,
             'order_status' => $t->order->status,

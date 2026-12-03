@@ -31,7 +31,7 @@ class CashRegister extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'is_locked' => 'boolean', 'auto_print' => 'boolean', 'locked_at' => 'datetime'];
+        return ['is_active' => 'boolean', 'is_locked' => 'boolean', 'auto_print' => 'boolean', 'locked_at' => 'datetime', 'print_settings' => 'array'];
     }
 
     public function locker(): BelongsTo

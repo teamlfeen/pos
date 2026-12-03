@@ -67,6 +67,8 @@ use App\Http\Controllers\PosOrderController;
 use App\Http\Controllers\PosReturnController;
 use App\Http\Controllers\PrepaymentController;
 use App\Http\Controllers\PriceListController;
+use App\Http\Controllers\PrintJobController;
+use App\Http\Controllers\PrinterController;
 use App\Http\Controllers\PrintTemplateController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\ProductController;
@@ -876,6 +878,15 @@ Route::middleware('auth')->group(function () {
     Route::post('/registers/{register}/sessions', [RegisterSessionController::class, 'open'])->name('sessions.open');
     Route::post('/registers/{register}/lock', [RegisterSessionController::class, 'lock'])->name('registers.lock');
     Route::get('/registers/{register}/test-print', [RegisterSessionController::class, 'testPrint'])->name('registers.test-print');
+    // الطباعة من الأجهزة (TAS-2886): إعداد صندوق الجهاز، وسجل النتائج، وطابور تذاكر الأقسام، وتوقيع وسيط الطباعة
+    Route::controller(PrintJobController::class)->prefix('print-jobs')->name('print-jobs.')->group(function () {
+        Route::get('/config', 'config')->name('config');
+        Route::post('/', 'log')->middleware('throttle:120,1')->name('log');
+        Route::post('/claim', 'claim')->middleware('throttle:60,1')->name('claim');
+        Route::post('/{job}/result', 'result')->whereNumber('job')->name('result');
+        Route::get('/qz/certificate', 'certificate')->name('qz-cert');
+        Route::post('/qz/sign', 'sign')->middleware('throttle:240,1')->name('qz-sign');
+    });
     Route::post('/registers/{register}/unlock', [RegisterSessionController::class, 'unlock'])->name('registers.unlock');
     Route::get('/sessions/{session}', [RegisterSessionController::class, 'show'])->name('sessions.show');
     Route::post('/sessions/{session}/close', [RegisterSessionController::class, 'close'])->name('sessions.close');
@@ -1201,6 +1212,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/', 'store')->name('store');
             Route::put('/skip', 'skip')->name('skip');
             Route::put('/flow', 'flow')->name('flow');
+            Route::put('/main', 'main')->name('main');
             Route::put('/{station}', 'update')->name('update');
             Route::delete('/{station}', 'destroy')->name('destroy');
         });
@@ -1314,6 +1326,16 @@ Route::middleware('auth')->group(function () {
         Route::put('/manage/{type}/{id}', [ManageController::class, 'update'])->whereAlpha('type')->whereNumber('id')->name('manage.update');
         Route::get('/registers', RegisterController::class)->name('registers');
         // معاينة الأسعار للعملاء (TAS-2902): الأجهزة ورمز الربط وشاشة الترحيب
+        // الطابعات وإعداد الطباعة لكل صندوق وسجل الطباعة (TAS-2886)
+        Route::middleware('can:settings')->controller(PrinterController::class)->prefix('printers')->name('printers.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::put('/registers/{register}', 'register')->name('register');
+            Route::post('/jobs/{job}/retry', 'retry')->whereNumber('job')->name('retry');
+            Route::get('/{printer}/test', 'test')->wherePublicId('printer')->name('test');
+            Route::put('/{printer}', 'update')->wherePublicId('printer')->name('update');
+            Route::delete('/{printer}', 'destroy')->wherePublicId('printer')->name('destroy');
+        });
         Route::middleware('can:settings')->controller(PriceCheckerController::class)->prefix('price-checkers')->name('price-checkers.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::post('/', 'store')->middleware('throttle:20,1')->name('store');

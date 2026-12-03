@@ -20,7 +20,8 @@
             const printOn = () => localStorage.getItem(PK) !== 'off';
             // تذكرة لكل قسم مطبخ: تُطبع واحدة بعد الأخرى (نافذة الطباعة لا تقبل أكثر من مستند في وقت واحد)
             // how = طريقة الفرع (TAS-2969): always = الطباعة الواحدة تُطبع دائمًا، device = حسب خيار هذا الجهاز، none = تطبعها أجهزة الأقسام
-            const printAll = (urls, how = 'device') => { urls = (urls || []).filter(Boolean); if (how === 'none' || (how !== 'always' && !printOn()) || !urls.length) return; printFrame(urls[0]); if (urls.length > 1) setTimeout(() => printAll(urls.slice(1), how), 2500); };
+            // تذاكر الأقسام التي تستلم على طابعة لا تصل هنا (في طابور الفرع، TAS-2886)، والباقي بإعداد «تذكرة المطبخ» في الصندوق
+            const printAll = async (urls, how = 'device') => { urls = (urls || []).filter(Boolean); if (how === 'none' || (how !== 'always' && !printOn()) || !urls.length) return; const st = await lfeenPrint('kitchen', urls[0], {fallback: 'frame'}); if (urls.length > 1) setTimeout(() => printAll(urls.slice(1), how), st === 'sent' ? 2500 : 300); };
             $('rPrint').checked = printOn();
             $('rPrint').closest('label').hidden = CFG.flow === 'single' || CFG.flow === 'printer';
             $('rPrint').addEventListener('change', e => localStorage.setItem(PK, e.target.checked ? 'on' : 'off'));
@@ -303,7 +304,7 @@
             function bill() {
                 const o = st.order; if (!o) return;
                 if (dirty()) return flash(__('أرسل تعديلات الطلب إلى المطبخ أولًا، ثم اطبع الحساب.'));
-                printFrame(o.bill_url + (o.bill_url.includes('?') ? '&' : '?') + 'autoprint=1');
+                lfeenPrint('restaurant_bill', o.bill_url, {fallback: 'frame', title: __('فاتورة الطاولة :n').replace(':n', o.number)});
             }
             function splitOff() { if (!split) return; cart = split.full; split = null; render(); paint(); }
             document.querySelectorAll('[data-sm]').forEach(b => b.addEventListener('click', () => { sm = b.dataset.sm; splitPaint(); }));

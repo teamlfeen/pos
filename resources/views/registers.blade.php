@@ -33,7 +33,7 @@
                             <dt class="text-slate-500">{{ __('يبيع من') }}</dt><dd>{{ $register->location?->name }}</dd>
                             <dt class="text-slate-500">{{ __('حساب النقدية') }}</dt><dd>{{ $register->cashAccount->name }}</dd>
                             <dt class="text-slate-500">{{ __('الطابعة') }}</dt><dd>{{ __($printers[$register->printer_type] ?? $register->printer_type) }}</dd>
-                            <dt class="text-slate-500">{{ __('الطباعة') }}</dt><dd>{{ $register->auto_print ? __('فورية بعد الإصدار') : __('معاينة قبل الطباعة') }} · <button type="button" class="text-brand-600 hover:underline" onclick="printFrame('{{ route('registers.test-print', $register) }}')">{{ __('اختبار الطباعة') }}</button></dd>
+                            <dt class="text-slate-500">{{ __('الطباعة') }}</dt><dd>{{ $register->auto_print ? __('فورية بعد الإصدار') : __('معاينة قبل الطباعة') }} · <button type="button" class="text-brand-600 hover:underline" onclick="printFrame('{{ route('registers.test-print', $register) }}')">{{ __('اختبار الطباعة') }}</button> · <a href="{{ route('printers.index') }}#tab-registers" class="text-brand-600 hover:underline">{{ __('إعداد الطباعة') }}</a></dd>
                             <dt class="text-slate-500">{{ __('شاشة البيع') }}</dt><dd>{{ $register->pos_mode === 'touch' ? __('شاشة لمس') : __('لوحة مفاتيح وماسح') }}</dd>
                             @if ($register->openSession)
                                 <dt class="text-slate-500">{{ __('فتحها') }}</dt><dd>{{ $register->openSession->opener->name }} · {{ $register->openSession->opened_at->format('H:i') }}</dd>

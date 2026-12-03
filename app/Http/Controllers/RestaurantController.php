@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PrintJob;
 use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\DiningTable;
@@ -279,6 +280,9 @@ class RestaurantController extends Controller
     /** روابط طباعة التذاكر (واحدة لكل قسم مطبخ)، وticket_url أولها */
     public static function ticketUrls(array $tickets): array
     {
+        // تذاكر الأقسام التي تستلم على طابعة في طابور الفرع (TAS-2886)، فلا يطبعها الكاشير مرة ثانية
+        $queued = $tickets ? PrintJob::query()->whereIn('kitchen_ticket_id', array_map(fn ($t) => $t->id, $tickets))->pluck('kitchen_ticket_id')->all() : [];
+        $tickets = array_values(array_filter($tickets, fn ($t) => ! in_array($t->id, $queued, true)));
         $urls = array_map(fn ($t) => route('restaurant.tickets.print', [$t, 'autoprint' => 1]), $tickets);
         $branch = $tickets ? Branch::find($tickets[0]->branch_id) : null;
 
