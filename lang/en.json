@@ -673,7 +673,7 @@
     "إلغاء الجرد": "Cancel count",
     "إلغاء الجرد بدون أي تغيير على المخزون؟": "Cancel the count without any change to stock?",
     "إلغاء السلفة :number؟ سيعود المبلغ إلى الحساب نفسه.": "Cancel advance :number? The amount will return to the same account.",
-    "إلغاء الطلب": "Cancel request",
+    "إلغاء الطلب": "Cancel",
     "إلغاء الطلب؟": "Cancel the request?",
     "إلغاء العرض": "Cancel quotation",
     "إلغاء الفلتر": "Clear filter",
@@ -14257,5 +14257,6 @@
     "الواجهة والأقسام والبنرات وشريط الإعلان": "Hero, sections, banners and announcement bar",
     "الأحجام والمسافات": "Sizes and spacing",
     "شريط الشراء وعرض المنتج": "Buy bar and product view",
-    "الألوان والأيقونات والشريط العلوي": "Colours, icons and top bar"
+    "الألوان والأيقونات والشريط العلوي": "Colours, icons and top bar",
+    "اخترت كل المنتجات، وسياسة المتجر لا تسمح بإلغاء الطلب — تواصل مع المتجر.": "You picked every item, and the store does not allow cancelling the order — please contact the store."
 }

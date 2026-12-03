@@ -72,6 +72,23 @@ class StoreOrderEditTest extends TestCase
             ->assertSee('data-cart-link', false)->assertSee('data-track-links', false)->assertSee('data-track-summary', false);
     }
 
+    public function test_single_product_order_only_reduces_its_quantity_and_all_items_become_cancel_order(): void
+    {
+        // #47: منتج واحد بكمية 3 — الإلغاء الجزئي يقلّل الكمية حتى 2 فقط، وزر الطلب اسمه «إلغاء الطلب»
+        $o = $this->place([[$this->b, 3]]);
+        $line = $this->line($o, $this->b);
+        $this->get(route('store.track', $o->public_token))->assertOk()
+            ->assertSee('data-edit-items aria-expanded', false)
+            ->assertSee('name="items['.$line.']" class="input !w-auto !py-1" data-cancel-qty data-all="3"', false)
+            ->assertSee('<option value="2">2</option>', false)->assertDontSee('<option value="3">', false)->assertDontSee('الكل (3)')
+            ->assertSee('data-cancel-order', false)->assertSee('>إلغاء الطلب</button>', false)->assertDontSee('إلغاء الطلب كله')
+            ->assertSee('function', false)->assertSee('allPicked', false);
+
+        // طلب بأكثر من منتج: «الكل» متاح لكل سطر، واختيار كل المنتجات يتحول في الصفحة إلى إلغاء الطلب
+        $m = $this->place([[$this->a, 1], [$this->b, 2]]);
+        $this->get(route('store.track', $m->public_token))->assertSee('الكل (2)')->assertSee('data-cancel-all-hint', false);
+    }
+
     public function test_cancelling_some_items_recalculates_the_total_and_delivery(): void
     {
         // 100 + 2×40 = 180 بتوصيل مجاني (فوق 120)
@@ -151,7 +168,7 @@ class StoreOrderEditTest extends TestCase
         $track = route('store.track', $o->public_token);
 
         // السياسة الافتراضية: الإلغاء الجزئي والكلي والملاحظة كلها متاحة
-        $this->get($track)->assertSee('data-edit-items aria-expanded', false)->assertSee('إلغاء الطلب كله')->assertSee('data-note-form', false);
+        $this->get($track)->assertSee('data-edit-items aria-expanded', false)->assertSee('>إلغاء الطلب</button>', false)->assertSee('data-note-form', false);
 
         // الملاحظة تصل التاجر بوقتها
         $this->post(route('store.note', $o->public_token), ['note' => 'اتصل قبل الوصول'])->assertSessionHas('status', 'أرسلنا ملاحظتك إلى المتجر.');
@@ -162,7 +179,7 @@ class StoreOrderEditTest extends TestCase
 
         // المتجر يمنع الثلاثة: تختفي من الصفحة ويرفضها الخادم
         $this->store->update(['customer_cancel_items' => false, 'customer_cancel_order' => false, 'customer_notes' => false]);
-        $this->get($track)->assertDontSee('data-edit-items aria-expanded', false)->assertDontSee('إلغاء الطلب كله')->assertDontSee('data-note-form', false)
+        $this->get($track)->assertDontSee('data-edit-items aria-expanded', false)->assertDontSee('>إلغاء الطلب</button>', false)->assertDontSee('data-note-form', false)
             ->assertSee('اتصل قبل الوصول'); // ما أُرسل يبقى ظاهرًا
         $this->post(route('store.cancel-items', $o->public_token), ['items' => [$this->line($o, $this->a) => 1]])->assertSessionHas('error', fn ($m) => str_contains($m, 'سياسة المتجر'));
         $this->post(route('store.cancel', $o->public_token))->assertSessionHas('error', fn ($m) => str_contains($m, 'سياسة المتجر'));

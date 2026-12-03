@@ -120,9 +120,11 @@
                                         <div class="mt-3 hidden flex-wrap items-center gap-3 rounded-xl bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60" data-cancel-row>
                                             @if ($locked)<span class="text-slate-500">{{ __('سُلِّم رقميًا، فلا يُلغى.') }}</span>
                                             @elseif ((float) $i->quantity > 1 && floor((float) $i->quantity) == (float) $i->quantity)
+                                                {{-- منتج واحد في الطلب: تُقلَّل كميته فقط، فإلغاؤه كله إلغاء للطلب (#47) --}}
+                                                @php $maxCancel = $order->items->count() === 1 ? (int) $i->quantity - 1 : (int) $i->quantity; @endphp
                                                 <label for="ci-{{ $i->id }}">{{ __('الكمية الملغاة') }}</label>
-                                                <select id="ci-{{ $i->id }}" name="items[{{ $i->id }}]" class="input !w-auto !py-1" data-cancel-qty>
-                                                    @for ($k = 0; $k <= (int) $i->quantity; $k++)<option value="{{ $k }}">{{ $k === 0 ? __('لا شيء') : ($k === (int) $i->quantity ? __('الكل (:n)', ['n' => $k]) : $k) }}</option>@endfor
+                                                <select id="ci-{{ $i->id }}" name="items[{{ $i->id }}]" class="input !w-auto !py-1" data-cancel-qty data-all="{{ (int) $i->quantity }}">
+                                                    @for ($k = 0; $k <= $maxCancel; $k++)<option value="{{ $k }}">{{ $k === 0 ? __('لا شيء') : ($k === (int) $i->quantity ? __('الكل (:n)', ['n' => $k]) : $k) }}</option>@endfor
                                                 </select>
                                             @else
                                                 <label class="flex items-center gap-2"><input type="checkbox" name="items[{{ $i->id }}]" value="{{ (float) $i->quantity }}" data-cancel-qty> {{ __('ألغِ هذا المنتج') }}</label>
@@ -137,6 +139,7 @@
                         <div class="hidden flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-4 dark:border-slate-800" data-cancel-bar>
                             <p class="text-xs text-slate-500">{{ __('نعيد حساب الإجمالي والتوصيل والعروض، ويُسترد الفرق إن كنت دفعت إلكترونيًا.') }}</p>
                             <button class="btn btn-primary" data-cancel-submit disabled>{{ __('إلغاء المنتجات المختارة') }}</button>
+                            <p class="hidden w-full text-xs text-rose-600 dark:text-rose-400" data-cancel-all-hint>{{ __('اخترت كل المنتجات، وسياسة المتجر لا تسمح بإلغاء الطلب — تواصل مع المتجر.') }}</p>
                         </div>
                     @endif
                 </form>
@@ -257,8 +260,8 @@
             </section>
 
             @if ($store->customer_cancel_order && in_array($order->status, ['new', 'pending_payment'], true) && ! $digital->whereNull('revoked_at')->count())
-                <form method="POST" action="{{ route('store.cancel', $order->public_token) }}" onsubmit="return confirm(__('إلغاء الطلب؟'))">@csrf
-                    <button class="btn btn-ghost w-full text-rose-600 dark:text-rose-400">{{ __('إلغاء الطلب كله') }}</button></form>
+                <form method="POST" action="{{ route('store.cancel', $order->public_token) }}" onsubmit="return confirm(__('إلغاء الطلب؟'))" data-cancel-order>@csrf
+                    <button class="btn btn-ghost w-full text-rose-600 dark:text-rose-400">{{ __('إلغاء الطلب') }}</button></form>
             @endif
 
             <div class="flex items-center gap-3 text-xs text-slate-500">
@@ -281,11 +284,21 @@
             toggle.textContent = editing ? __('تراجع') : __('إلغاء بعض المنتجات');
             rows.forEach(r => { r.classList.toggle('hidden', !editing); r.classList.toggle('flex', editing); });
             bar.classList.toggle('hidden', !editing); bar.classList.toggle('flex', editing);
-            if (!editing) form.reset();
+            if (!editing) { form.reset(); form.dispatchEvent(new Event('change')); }
         });
-        const picked = () => [...form.querySelectorAll('[data-cancel-qty]')].some(el => el.type === 'checkbox' ? el.checked : +el.value > 0);
-        form.addEventListener('change', () => { submit.disabled = !picked(); });
+        const qtys = () => [...form.querySelectorAll('[data-cancel-qty]')];
+        const picked = () => qtys().some(el => el.type === 'checkbox' ? el.checked : +el.value > 0);
+        // كل المنتجات بكل كمياتها (والمسلَّم رقميًا لا يُلغى، فوجوده يمنع ذلك) = إلغاء الطلب نفسه (#47)
+        const allPicked = () => !form.querySelector('[data-cancel-row] .text-slate-500') && qtys().length && qtys().every(el => el.type === 'checkbox' ? el.checked : +el.value === +el.dataset.all);
+        const orderForm = document.querySelector('[data-cancel-order]'), hint = form.querySelector('[data-cancel-all-hint]');
+        form.addEventListener('change', () => {
+            const all = allPicked();
+            submit.textContent = all && orderForm ? __('إلغاء الطلب') : __('إلغاء المنتجات المختارة');
+            submit.disabled = !picked() || (all && !orderForm);
+            hint.classList.toggle('hidden', !(all && !orderForm));
+        });
         form.addEventListener('submit', e => {
+            if (allPicked()) { e.preventDefault(); if (orderForm && confirm(__('إلغاء الطلب؟'))) orderForm.submit(); return; }
             form.querySelectorAll('select[data-cancel-qty]').forEach(s => { s.disabled = +s.value === 0; });
             if (!confirm(__('إلغاء المنتجات المختارة من طلبك؟'))) { e.preventDefault(); form.querySelectorAll('select[data-cancel-qty]').forEach(s => { s.disabled = false; }); }
         });
