@@ -2338,7 +2338,7 @@
             if (k !== qDraftKey) { qDraft = {details: {}, attachments: {}}; qDraftKey = k; }
             qReqRender();
             qMoreSync();
-            if (qm === 'credit') document.querySelector('#payDlg [data-panel="credit"]').innerHTML = `${__('يُسجَّل المبلغ')} <b class="tabular-nums">${money(qDue())}</b> ${__('على حساب')} <b>${esc($('party').selectedOptions[0]?.textContent.split(' · ')[0])}</b>.`;
+            if (qm === 'credit') document.querySelector('#payDlg [data-panel="credit"]').innerHTML = `${__('يُسجَّل المبلغ')} <b class="tabular-nums">${money(qDue())}</b> ${__('على حساب')} <b>${esc($('party').selectedOptions[0]?.textContent.split(' · ')[0])}</b>.<label class="mt-2 flex items-center gap-2 text-slate-500">${__('يستحق في')}<input type="date" id="qDueDate" value="${esc(qDraft.due_date || dueDefault())}" min="${todayIso()}" class="input w-40 !py-1 tabular-nums" dir="ltr" data-due oninput="POS.qDueSet(this.value)"></label>`;
             $('qErr').classList.add('hidden');
             const f = panel === 'cash' ? $('qTender') : panel === 'card' ? $('qCardAmt') : panel === 'transfer' ? $('qTrAmt') : $('qBtn');
             f.focus(); if (f.select) f.select();
@@ -2608,7 +2608,7 @@
                 const pay = {method: 'cash', amount: money(got), reference: qDraft.reference, details: {...qDraft.details}, attachments: {...qDraft.attachments}}, miss = reqMissing(pay);
                 return miss ? {err: miss, el: $('qReq').querySelector('input')} : {pay};
             }
-            if (x.m === 'credit') return {pay: {k: 'credit', method: 'credit', amount: money(due)}};
+            if (x.m === 'credit') return {pay: {k: 'credit', method: 'credit', amount: money(due), due_date: $('qDueDate')?.value || dueDefault()}};
             const el = x.m === 'card' ? $('qCardAmt') : $('qTrAmt'), amt = Math.min(due, num(el.value || 0));
             if (!(amt > 0)) return {err: __('أدخل المبلغ.'), el};
             const pay = {k: qm, ...(x.m === 'card' ? {method: 'card', amount: money(amt), payment_terminal_id: +$('qTerm').value, reference: $('qCardRef').value.trim()}
@@ -3479,7 +3479,7 @@
             $('tourDlg').close(); render();
             flash(__('فاتورة سائح: السلع المعفاة بلا ضريبة.'), 'success');
         });
-        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), giftDialog, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, cashDlg, focusMode, dropApproval: () => { approval = null; render(); }};
+        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), giftDialog, qDueSet: v => { qDraft.due_date = v; }, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, cashDlg, focusMode, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

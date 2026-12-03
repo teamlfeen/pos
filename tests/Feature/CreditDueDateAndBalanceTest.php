@@ -90,6 +90,14 @@ class CreditDueDateAndBalanceTest extends TestCase
         $this->assertNull($cash->due_date);
     }
 
+    public function test_the_till_knows_the_customer_terms_and_offers_the_due_date_in_the_quick_payment(): void
+    {
+        $this->client->update(['payment_terms_days' => 30]);
+        $html = $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<option value="'.$this->client->id.'"[^>]*data-terms="30"/', $html);
+        $this->assertStringContainsString('id="qDueDate"', $html);
+    }
+
     public function test_prepaid_balance_is_paid_in_and_used_at_the_till_with_balanced_books(): void
     {
         $est = $this->owner->establishment;
