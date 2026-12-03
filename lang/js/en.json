@@ -1336,5 +1336,6 @@
     "ورقة فسح": "Release slip",
     "وسيط الطباعة غير متصل على هذا الجهاز.": "The print agent is not connected on this device.",
     "يستلم بها العميل الأصناف من مكان صرفها.": "The customer collects the items with it from where they are dispatched.",
-    "يُصرف من": "Dispatched from"
+    "يُصرف من": "Dispatched from",
+    "ورقة فسح :n": "Release slip :n"
 }

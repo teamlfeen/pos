@@ -1812,6 +1812,15 @@
             } catch (e) { $('ivList').innerHTML = `<p class="p-6 text-center text-sm text-rose-600">${esc(e.message)}</p>`; }
         }
         function invoices() { $('ivQ').value = ''; ivScope = OPEN ? 'shift' : 'register'; $('invDlg').showModal(); $('ivQ').focus(); ivLoad(); }
+        // الفاتورة ثم أوراق الفسح معها تلقائيًا (طلب حسن: «الفسح ينطبع مع الفاتورة»)، كلٌّ بإعداد مستنده في الصندوق
+        async function printSale(data) {
+            const st = await lfeenPrint('invoice', data.print_url, {title: __('فاتورة :n').replace(':n', data.number)});
+            for (const r of data.release_slips || []) {
+                await new Promise(ok => setTimeout(ok, st === 'sent' ? 2500 : 400));
+                await lfeenPrint('release_slip', r.url + '&format=thermal', {fallback: 'frame', title: __('ورقة فسح :n').replace(':n', data.number) + ' · ' + r.name});
+            }
+        }
+        window.posPrintSale = printSale;
         function ivPrint(url, number) { lfeenPrint('invoice', url, {title: __('فاتورة :n').replace(':n', number)}).then(st => { if (st !== 'preview' && st !== 'fallback') window.toast?.(__('أُرسلت نسخة الفاتورة :n إلى الطابعة.').replace(':n', number), 'success'); }); }
         async function reprintLast() {
             try {
@@ -2073,7 +2082,7 @@
                 setNet(true);
                 $('dNum').textContent = data.number;
                 $('dChange').textContent = data.change_due > 0 ? __('الباقي للعميل: ') + money(data.change_due) : __('الإجمالي ') + money(data.total);
-                $('dPrint').href = data.print_url; $('dPrint').onclick = e => { e.preventDefault(); lfeenPrint('invoice', data.print_url, {title: __('فاتورة :n').replace(':n', data.number)}); }; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
+                $('dPrint').href = data.print_url; $('dPrint').onclick = e => { e.preventDefault(); printSale(data); }; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
                 sharePdf(data);
                 $('waPhone').value = data.phone || ''; share = data.share_text; sharePdfDownload = data.download_pdf_url; shareNumber = data.number;
                 $('dPts').textContent = data.points_earned > 0 ? __('كسب العميل :x نقطة · الرصيد :y').replace(':x', data.points_earned.toLocaleString('en')).replace(':y', (+data.points_balance).toLocaleString('en')) : '';
@@ -2089,7 +2098,7 @@
                 afterSale(data);
                 $('done').showModal();
                 if (SOUNDS) window.prefBeep?.('ok');
-                if (AUTO_PRINT) lfeenPrint('invoice', data.print_url, {title: __('فاتورة :n').replace(':n', data.number)});
+                if (AUTO_PRINT) printSale(data);
                 if (AUTO_PRINT && data.digital_url) setTimeout(() => printFrame(data.digital_url + '?print=1'), 2500);
                 if (queue().length) syncNow(); // الاتصال شغال: نرسل اللي على الجهاز
             } catch (e) {
