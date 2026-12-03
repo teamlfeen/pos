@@ -1498,6 +1498,7 @@ Route::middleware('auth')->group(function () {
             Route::put('/payments/{method}', 'savePayment')->whereIn('method', ['card', 'tabby', 'tamara'])->name('payments.update');
             Route::post('/payments/approval', 'requestApproval')->name('payments.approval');
             Route::put('/lfeen-pay', 'saveLfeenPay')->name('lfeen-pay.update');
+            Route::put('/pos-link', 'savePosLink')->name('pos-link.update');
         });
         Route::get('/loyalty', [LoyaltyController::class, 'index'])->name('loyalty.index');
         Route::put('/loyalty', [LoyaltyController::class, 'update'])->name('loyalty.update');

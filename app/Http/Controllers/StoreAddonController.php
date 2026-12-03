@@ -9,6 +9,7 @@ use App\Models\ShippingCarrier;
 use App\Payments\Bnpl;
 use App\Payments\HyperPay;
 use App\Services\LfeenPay;
+use App\Services\PosPayLinks;
 use App\Services\StoreApproval;
 use App\Services\StorePayments;
 use App\Shipping\Carriers;
@@ -238,6 +239,27 @@ class StoreAddonController extends Controller
             + (array) ($store->payment_settings ?? [])]);
 
         return redirect()->to(route('online-stores.payments', $store).'#lfeen-pay')->with('status', __('تم حفظ إعداد «:name».', ['name' => 'LFEEN Pay']));
+    }
+
+    /** رابط الدفع في نقطة البيع (TAS-3008): تشغيله، وطرقه مستقلة عن إتمام طلب المتجر، وصلاحيته، ووسائل إرساله وما بعد الدفع */
+    public function savePosLink(Request $request, OnlineStore $store): RedirectResponse
+    {
+        $this->own($request, $store);
+        $on = $request->boolean('on');
+        $data = $request->validate([
+            'on' => ['required', 'boolean'],
+            'methods' => [$on ? 'required' : 'nullable', 'array'],
+            'methods.*' => [Rule::in(PosPayLinks::METHODS)],
+            'hours' => ['required', 'integer', Rule::in(LfeenPay::HOURS)],
+            'send' => [$on ? 'required' : 'nullable', 'array'],
+            'send.*' => [Rule::in(LfeenPay::SENDS)],
+            'after' => ['required', Rule::in(LfeenPay::AFTER)],
+        ], ['methods.required' => __('اختر طريقة دفع واحدة على الأقل.'), 'send.required' => __('اختر وسيلة إرسال واحدة على الأقل.')]);
+        $old = PosPayLinks::settings($store);
+        $store->update(['payment_settings' => ['pos_link' => ['on' => $on, 'methods' => array_values(array_unique($data['methods'] ?? $old['methods'])), 'hours' => (int) $data['hours'],
+            'send' => array_values(array_unique($data['send'] ?? $old['send'])), 'after' => $data['after']]] + (array) ($store->payment_settings ?? [])]);
+
+        return redirect()->to(route('online-stores.payments', $store).'#pos-link')->with('status', $on ? __('حُفظ إعداد رابط الدفع في نقطة البيع.') : __('أُوقف رابط الدفع في نقطة البيع.'));
     }
 
     /** طلب اعتماد المنصة للدفع الإلكتروني بحسابها (TAS-2774) */

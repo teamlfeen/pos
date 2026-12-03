@@ -14523,5 +14523,17 @@
     "يدفع العميل نقدًا أو بالشبكة عند استلام الطلب من الفرع أو عند التوصيل. أوقفه ليدفع عملاؤك إلكترونيًا فقط عند الطلب.": "Customers pay in cash or by card when they pick up the order or on delivery. Turn it off so customers pay online only when they order.",
     "طرق الدفع في متجرك: الدفع عند الاستلام، والدفع الإلكتروني بالبطاقات ومعها Apple Pay، وتابي وتمارا، بحساب المنصة أو بحسابك الخاص.": "Your store's payment methods: cash on delivery, and online payment by card (including Apple Pay), Tabby and Tamara, through the platform account or your own.",
     "حدّد طريقة واحدة على الأقل: cod أو card أو tabby أو tamara (true أو false).": "Specify at least one method: cod, card, tabby or tamara (true or false).",
-    "طرق الدفع، ومنها الدفع عند الاستلام، في get_payment_settings.": "Payment methods, including cash on delivery, are in get_payment_settings."
+    "طرق الدفع، ومنها الدفع عند الاستلام، في get_payment_settings.": "Payment methods, including cash on delivery, are in get_payment_settings.",
+    "رابط الدفع في نقطة البيع": "Payment link at the point of sale",
+    "لا طريقة جاهزة": "No method ready",
+    "يرسل الكاشير رابطًا يدفع به العميل من جواله، وتصدر الفاتورة بعد نجاح الدفع.": "The cashier sends a link the customer pays from their phone, and the invoice is issued once the payment succeeds.",
+    "غير جاهزة في حسابك": "Not ready in your account",
+    "وسائل الإرسال": "Sending options",
+    "بعد نجاح الدفع": "After a successful payment",
+    "طرق الرابط مستقلة عن إتمام طلب المتجر: يمكنك مثلًا إتاحة تابي في نقطة البيع وإخفاؤه من المتجر. والطريقة غير الجاهزة تحتاج تفعيل إضافتها وإعداد حسابها أعلاه.": "Link methods are independent of the store checkout: for example, you can offer Tabby at the point of sale and hide it from the store. A method that is not ready needs its add-on switched on and its account set up above.",
+    "إتاحة رابط الدفع للكاشير في نافذة الدفع": "Offer the payment link to the cashier in the payment dialog",
+    "غير جاهزة في حسابك بعد": "Not ready in your account yet",
+    "وسائل إرسال الرابط": "Ways to send the link",
+    "حُفظ إعداد رابط الدفع في نقطة البيع.": "Point-of-sale payment link settings saved.",
+    "أُوقف رابط الدفع في نقطة البيع.": "The point-of-sale payment link is off."
 }

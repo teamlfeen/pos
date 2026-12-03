@@ -71,8 +71,17 @@ class StorePayments
     /** الطرق المتاحة للعميل الآن في هذا المتجر @return list<string> */
     public function methods(OnlineStore $store): array
     {
+        return array_values(array_filter($this->configured($store), fn ($m) => self::setting($store, $m)['on'] ?? true));
+    }
+
+    /**
+     * الطرق الجاهزة في حساب المتجر (إضافتها مفعّلة، ومعتمدة أو بحساب خاص، ومفاتيحها صالحة) بلا اعتبار لإظهارها في إتمام الطلب،
+     * فيختار منها رابط نقطة البيع بإعداده المستقل (TAS-3008) @return list<string>
+     */
+    public function configured(OnlineStore $store): array
+    {
         return array_values(array_filter(array_keys(self::METHODS), fn ($m) => Addons::storeOn($store, self::METHODS[$m][1])
-            && (self::setting($store, $m)['on'] ?? true) && $this->allowed($store, $m) && $this->ready($store, $m)));
+            && $this->allowed($store, $m) && $this->ready($store, $m)));
     }
 
     /** إيقاف التاجر للدفع عند الاستلام (TAS-3007)، بلا اعتبار لتوفر غيره */
@@ -130,13 +139,13 @@ class StorePayments
 
     /**
      * طرق الدفع للعميل شجرةً كما في إقامتك: البطاقة البنكية ← مدى / فيزا وماستركارد / Apple Pay، و«ادفع لاحقًا» ← تابي / تمارا.
-     * الأب المعطّل يخفي أبناءه، والمجموعة بلا أبناء لا تظهر.
+     * الأب المعطّل يخفي أبناءه، والمجموعة بلا أبناء لا تظهر. on = الطرق المقصودة (افتراضيًا: الظاهرة في إتمام الطلب).
      *
      * @return list<array{key:string, label:string, children:list<array{method:string, brand:?string, label:string}>}>
      */
-    public function methodTree(OnlineStore $store): array
+    public function methodTree(OnlineStore $store, ?array $on = null): array
     {
-        $on = $this->methods($store);
+        $on ??= $this->methods($store);
         $tree = [
             ['key' => 'bank_card', 'label' => __('البطاقة البنكية'), 'children' => in_array('card', $on, true)
                 ? array_map(fn ($b) => ['method' => 'card', 'brand' => $b, 'label' => $b === 'applepay' ? 'Apple Pay' : __(OnlinePayment::METHODS[$b])], $this->cardBrands($store)) : []],
@@ -208,7 +217,7 @@ class StorePayments
     public function startInvoice(PayRequest $req, string $method, ?string $brand = null, ?string $ip = null): OnlinePayment
     {
         $store = $req->store;
-        if (! in_array($method, $this->methods($store), true) || ($method === 'card' && ! in_array($brand, $this->cardBrands($store), true))) {
+        if (! in_array($method, $this->configured($store), true) || ($method === 'card' && ! in_array($brand, $this->cardBrands($store), true))) { // روابط نقطة البيع بإعدادها المستقل
             throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
         }
         $mine = fn () => $req->invoice_id ? OnlinePayment::where('invoice_id', $req->invoice_id) : OnlinePayment::where('pay_request_id', $req->id);

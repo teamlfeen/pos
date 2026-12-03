@@ -29,29 +29,62 @@ class PosPayLinks
     /** خيارات الكاشير: وسائل البطاقة البنكية، وتابي وتمارا */
     public const CARD_BRANDS = ['mada', 'card', 'applepay'];
 
+    /** كل طرق الرابط بترتيبها */
+    public const METHODS = [...self::CARD_BRANDS, 'tabby', 'tamara'];
+
     public function __construct(private readonly StorePayments $payments) {}
 
-    /** المتجر الذي تمر عبره روابط الصندوق: متجر فرعه أولًا ثم المفعّل، بشرط طريقة دفع جاهزة فيه */
+    /**
+     * إعداد رابط الدفع في نقطة البيع، مستقل عن إتمام طلب المتجر (TAS-3008): on (الرابط متاح للكاشير)، وmethods (الطرق المسموحة)،
+     * وhours (الصلاحية)، وsend (وسائل الإرسال)، وafter (ما بعد الدفع). المتجر بلا إعداد يأخذ ما كان في إعداد LFEEN Pay (TAS-3016).
+     */
+    public static function settings(OnlineStore $store): array
+    {
+        $lp = LfeenPay::settings($store);
+        $s = (array) (((array) ($store->payment_settings ?? []))['pos_link'] ?? []) + ['on' => true, 'methods' => self::METHODS, 'hours' => $lp['hours'], 'send' => $lp['send'], 'after' => $lp['pos_after']];
+
+        return [
+            'on' => (bool) $s['on'],
+            'methods' => array_values(array_intersect(self::METHODS, (array) $s['methods'])),
+            'hours' => in_array((int) $s['hours'], LfeenPay::HOURS, true) ? (int) $s['hours'] : $lp['hours'],
+            'send' => array_values(array_intersect(LfeenPay::SENDS, (array) $s['send'])) ?: LfeenPay::SENDS,
+            'after' => in_array($s['after'], LfeenPay::AFTER, true) ? $s['after'] : $lp['pos_after'],
+        ];
+    }
+
+    /** المتجر الذي تمر عبره روابط الصندوق: متجر فرعه أولًا ثم المفعّل، بشرط طريقة مسموحة وجاهزة فيه للرابط */
     public function store(CashRegister $register): ?OnlineStore
     {
         $register->loadMissing('branch');
 
         return OnlineStore::where('establishment_id', $register->branch->establishment_id)
             ->orderByRaw('CASE WHEN branch_id = ? THEN 0 ELSE 1 END', [$register->branch_id])->orderByDesc('is_active')->orderBy('id')->get()
-            ->first(fn (OnlineStore $s) => $this->payments->methods($s) !== []);
+            ->first(fn (OnlineStore $s) => $this->options($s) !== []);
     }
 
-    /** الطرق المتاحة للرابط في المتجر بترتيب صفحة الدفع @return list<array{key:string, label:string}> */
-    public function options(OnlineStore $store): array
+    /**
+     * الطرق الجاهزة في حساب المتجر للرابط، ولو أخفاها التاجر من إتمام طلب المتجر، بترتيب صفحة الدفع
+     *
+     * @return list<array{key:string, label:string}>
+     */
+    public function available(OnlineStore $store): array
     {
         $out = [];
-        foreach ($this->payments->methodTree($store) as $group) {
+        foreach ($this->payments->methodTree($store, $this->payments->configured($store)) as $group) {
             foreach ($group['children'] as $c) {
                 $out[] = ['key' => $c['brand'] ?? $c['method'], 'label' => $c['label']];
             }
         }
 
         return $out;
+    }
+
+    /** الطرق المتاحة للكاشير: الجاهزة مما سمح به التاجر لنقطة البيع، ولا شيء إن أوقف الرابط @return list<array{key:string, label:string}> */
+    public function options(OnlineStore $store): array
+    {
+        $s = self::settings($store);
+
+        return $s['on'] ? array_values(array_filter($this->available($store), fn ($o) => in_array($o['key'], $s['methods'], true))) : [];
     }
 
     /**
@@ -64,17 +97,17 @@ class PosPayLinks
         if (! $store) {
             return null;
         }
-        $s = LfeenPay::settings($store);
+        $s = self::settings($store);
         $labels = LfeenPay::sendLabels();
 
-        return ['methods' => $this->options($store), 'hours' => $s['hours'], 'hoursLabel' => LfeenPay::hoursLabel($s['hours']), 'after' => $s['pos_after'],
+        return ['methods' => $this->options($store), 'hours' => $s['hours'], 'hoursLabel' => LfeenPay::hoursLabel($s['hours']), 'after' => $s['after'],
             'send' => array_map(fn ($v) => ['key' => $v, 'label' => $labels[$v], 'auto' => $v === 'sms' && self::smsAuto()], $s['send'])];
     }
 
     /** وسيلة الإرسال مسموحة في إعداد المتجر (تُفحص قبل حفظ الطلب على الرابط) */
     public static function checkVia(?OnlineStore $store, ?string $via): void
     {
-        if ($via !== null && $store && ! in_array($via, LfeenPay::settings($store)['send'], true)) { // بلا متجر يرفض hold الرابط برسالته
+        if ($via !== null && $store && ! in_array($via, self::settings($store)['send'], true)) { // بلا متجر يرفض hold الرابط برسالته
             throw ValidationException::withMessages(['pay_link.via' => __('وسيلة الإرسال غير متاحة في إعداد متجرك.')]);
         }
     }
@@ -163,7 +196,7 @@ class PosPayLinks
             'token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), 'source' => 'merchant', 'user_id' => $user->id,
             'sender_name' => Str::limit(trim(($est->brand_name ?: $est->name).($register->branch->name ? ' – '.$register->branch->name : '')), 120, ''),
             'methods' => $methods, 'phone' => $phone, 'amount' => $amount, 'status' => 'open',
-            'expires_at' => now()->addHours(LfeenPay::settings($store)['hours']),
+            'expires_at' => now()->addHours(self::settings($store)['hours']),
         ]);
     }
 
@@ -190,7 +223,7 @@ class PosPayLinks
             'token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), 'source' => 'merchant', 'user_id' => $user->id,
             'sender_name' => Str::limit(trim(($est->brand_name ?: $est->name).($register->branch->name ? ' – '.$register->branch->name : '')), 120, ''),
             'methods' => $methods, 'phone' => $phone, 'amount' => $amount, 'status' => 'open',
-            'expires_at' => now()->addHours(LfeenPay::settings($store)['hours']),
+            'expires_at' => now()->addHours(self::settings($store)['hours']),
             'sale' => [
                 'client_uuid' => $extra['client_uuid'] ?? null, 'data' => $data, 'extra' => array_diff_key($extra, ['client_uuid' => 1]), 'food' => $food,
                 'session_id' => $register->openSession?->id, 'approved_by' => $preview->discount_approved_by,
@@ -291,7 +324,7 @@ class PosPayLinks
     {
         $allowed = (array) $req->methods;
         $tree = array_map(fn ($g) => ['children' => array_values(array_filter($g['children'], fn ($c) => in_array($c['brand'] ?? $c['method'], $allowed, true)))] + $g,
-            $this->payments->methodTree($req->store));
+            $this->payments->methodTree($req->store, $this->payments->configured($req->store)));
 
         return array_values(array_filter($tree, fn ($g) => $g['children'] !== []));
     }
@@ -307,7 +340,7 @@ class PosPayLinks
             throw ValidationException::withMessages(['lfeen_pay' => $this->closedMessage($req)]);
         }
         $key = $method === 'card' ? (string) $brand : $method;
-        if (! in_array($key, (array) $req->methods, true) || ! in_array($key, array_column($this->options($req->store), 'key'), true)) {
+        if (! in_array($key, (array) $req->methods, true) || ! in_array($key, array_column($this->available($req->store), 'key'), true)) { // الرابط المرسل يبقى بطرقه ولو غيّر التاجر الإعداد بعده
             throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
         }
 

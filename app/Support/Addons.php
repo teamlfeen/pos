@@ -6,6 +6,7 @@ use App\Models\AddonPrice;
 use App\Models\AddonSubscription;
 use App\Models\Establishment;
 use App\Models\OnlineStore;
+use Illuminate\Support\Once;
 
 /**
  * الإضافات: مزايا اختيارية تفعّلها المنشأة من «الإعدادات ← الإضافات»، فتظهر شاشاتها في القائمة.
@@ -84,13 +85,13 @@ final class Addons
         'store_lfeen_pay' => ['LFEEN Pay', 'رابط دفع جاهز للطلب يرسله العميل أو المتجر لقريب أو صديق: يرى الطلب بصوره وإجماليه ويدفع دون حساب، بالطرق التي تحددها، مرة واحدة.', 'الدفع',
             'M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1', true],
         'store_reviews' => ['تقييمات المنتجات', 'تقييم العميل للمنتج بعد استلام طلبه، ومتوسط التقييم في صفحة المنتج.', 'التسويق',
-            'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8 6.7 19.6l1-6L3.3 9.4l6-.9z', false],
+            'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8 6.7 19.6l1-6L3.3 9.4l6-.9z', true],
         'store_abandoned_cart' => ['السلة المتروكة', 'حفظ سلة العميل المسجّل، وشاشة بالسلال المتروكة وقيمتها، وتذكير برسالة نصية أو واتساب برابط يستعيد السلة وكود خصم اختياري، وتذكير تلقائي مرة أو مرتين.', 'التسويق',
             'M3 3h2l2.4 12h11l2-8H6M9 20h.01M18 20h.01', true],
     ];
 
     /** ما يبدأ به المتجر قبل أن يختار من إضافاته */
-    public const STORE_DEFAULT = ['store_coupons'];
+    public const STORE_DEFAULT = ['store_coupons', 'store_reviews'];
 
     /** كل الإضافات (للأسماء والأسعار والاشتراك) */
     public static function catalog(): array
@@ -185,7 +186,7 @@ final class Addons
         } elseif (! in_array($key, $list = self::enabled($est), true)) {
             $est->update(['addons' => [...$list, $key]]);
         }
-        \Illuminate\Support\Once::flush(); // Addons::subscription محفوظة لهذا الطلب
+        Once::flush(); // Addons::subscription محفوظة لهذا الطلب
     }
 
     /** نموذج التسعير (TAS-2882): free | once | recurring — والمدفوع بلا سعر يُعامل مجانيًا */

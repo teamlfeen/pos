@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\CashRegister;
 use App\Models\Invoice;
+use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
 use App\Models\PayRequest;
 use App\Models\Product;
@@ -59,7 +60,7 @@ class PosPayLinkDeliveryTest extends TestCase
 
     private function settings(array $send, string $after): void
     {
-        $this->actingAs($this->owner)->put(route('online-stores.lfeen-pay.update', $this->store), ['methods' => ['card'], 'hours' => 24, 'customer' => 1, 'send' => $send, 'pos_after' => $after])
+        $this->actingAs($this->owner)->put(route('online-stores.pos-link.update', $this->store), ['on' => 1, 'methods' => PosPayLinks::METHODS, 'hours' => 24, 'send' => $send, 'after' => $after])
             ->assertRedirect()->assertSessionHasNoErrors();
     }
 
@@ -72,16 +73,16 @@ class PosPayLinkDeliveryTest extends TestCase
         $this->assertTrue(collect($config['send'])->firstWhere('key', 'sms')['auto']); // بيئة الاختبار: المنصة «ترسل» (السجل)
 
         $this->settings(['sms', 'qr'], 'print');
-        $s = LfeenPay::settings($this->store->fresh());
-        $this->assertSame([['sms', 'qr'], 'print'], [$s['send'], $s['pos_after']]);
+        $s = PosPayLinks::settings($this->store->fresh());
+        $this->assertSame([['sms', 'qr'], 'print'], [$s['send'], $s['after']]);
         $this->assertSame(['sms', 'qr'], array_column(app(PosPayLinks::class)->forPos($this->register)['send'], 'key'));
         $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()
-            ->assertSee('data-lp-send', false)->assertSee('رمز QR على الشاشة')->assertSee('طباعة الإيصال تلقائيًا');
+            ->assertSee('data-pl-send', false)->assertSee('رمز QR على الشاشة')->assertSee('طباعة الإيصال تلقائيًا');
         $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()
             ->assertSee('"after":"print"', false)->assertSee('data-link-count', false)->assertSee('id="linksDlg"', false);
 
         // لا وسيلة = خطأ، ووسيلة خارج الإعداد ترفض قبل حفظ أي طلب
-        $this->actingAs($this->owner)->put(route('online-stores.lfeen-pay.update', $this->store), ['methods' => ['card'], 'hours' => 24, 'send' => [], 'pos_after' => 'dialog'])->assertSessionHasErrors('send');
+        $this->actingAs($this->owner)->put(route('online-stores.pos-link.update', $this->store), ['on' => 1, 'methods' => ['mada'], 'hours' => 24, 'send' => [], 'after' => 'dialog'])->assertSessionHasErrors('send');
         $this->sell('whatsapp')->assertStatus(422)->assertJsonValidationErrors('pay_link.via');
         $this->assertSame(0, PayRequest::count());
     }
@@ -137,7 +138,7 @@ class PosPayLinkDeliveryTest extends TestCase
         // يُلغي الكاشير الأول، ويدفع العميل الثاني: تصدر الفاتورة فتظهر في القائمة بعدها (والطباعة بعدها فقط)
         $this->actingAs($this->owner)->postJson(route('pos.pay-links.cancel', $a))->assertOk()->assertJsonPath('pay_link.state', 'cancelled');
         $this->post(route('store.lfeen.start', $b->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect();
-        $p = \App\Models\OnlinePayment::sole();
+        $p = OnlinePayment::sole();
         $this->postJson('/payments/simulator/'.$p->fresh()->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
         $this->get(route('store.lfeen.result', [$b->token, $p->public_id]))->assertRedirect();
 

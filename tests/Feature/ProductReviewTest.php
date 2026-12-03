@@ -170,7 +170,7 @@ class ProductReviewTest extends TestCase
     {
         $this->rate($order = $this->complete($this->place()), 4);
         $review = ProductReview::sole();
-        $this->store->update(['reviews' => ['on' => false] + ProductReviews::DEFAULTS]);
+        $this->store->update(['addons' => ['store_coupons']]); // إيقاف إضافة «تقييمات المنتجات»
         $this->assertStringNotContainsString('id="reviews"', $this->productPage());
         $this->getJson(route('store.reviews', [$this->store->slug, $this->product->public_id]))->assertNotFound();
         $this->get(route('store.review', $order->public_token))->assertOk()->assertSee('التقييم غير متاح في هذا المتجر.');

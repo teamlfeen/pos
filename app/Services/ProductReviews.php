@@ -7,6 +7,7 @@ use App\Models\OnlineOrderItem;
 use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\ProductReview;
+use App\Support\Addons;
 use App\Support\ProductImage;
 use App\Support\Sms;
 use App\Support\StoreDomain;
@@ -23,7 +24,7 @@ use Illuminate\Validation\ValidationException;
 class ProductReviews
 {
     /**
-     * on: التقييم متاح في المتجر، auto: النشر دون موافقة، edit_days: أيام تعديل التقييم بعد كتابته (0 = لا تعديل)،
+     * on: التقييم متاح في المتجر (إضافة «تقييمات المنتجات» مفعّلة، TAS-3008)، auto: النشر دون موافقة، edit_days: أيام تعديل التقييم بعد كتابته (0 = لا تعديل)،
      * photos: صورة مع التقييم، request: رسالة نصية تطلب التقييم، delay: ساعات بعد اكتمال الطلب حتى تُرسل
      */
     public const DEFAULTS = ['on' => true, 'auto' => true, 'edit_days' => 30, 'photos' => true, 'request' => true, 'delay' => 24];
@@ -43,7 +44,7 @@ class ProductReviews
     {
         $set = array_merge(self::DEFAULTS, array_intersect_key($store->reviews ?? [], self::DEFAULTS));
 
-        return ['on' => (bool) $set['on'], 'auto' => (bool) $set['auto'], 'edit_days' => (int) $set['edit_days'], 'photos' => (bool) $set['photos'], 'request' => (bool) $set['request'], 'delay' => (int) $set['delay']];
+        return ['on' => Addons::storeOn($store, 'store_reviews'), 'auto' => (bool) $set['auto'], 'edit_days' => (int) $set['edit_days'], 'photos' => (bool) $set['photos'], 'request' => (bool) $set['request'], 'delay' => (int) $set['delay']];
     }
 
     public static function on(OnlineStore $store): bool

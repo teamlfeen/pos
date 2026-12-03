@@ -100,7 +100,7 @@ class StoreProductCardTest extends TestCase
         $this->assertStringNotContainsString('data-card-rating', $this->list()->getContent());
 
         $this->design(['rating' => 1]);
-        $this->store->update(['reviews' => ['on' => false]]);
+        $this->store->update(['addons' => ['store_coupons']]); // إيقاف إضافة «تقييمات المنتجات»
         $this->assertStringNotContainsString('data-card-rating', $this->list()->getContent());
     }
 

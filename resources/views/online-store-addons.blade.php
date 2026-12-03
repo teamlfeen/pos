@@ -359,7 +359,7 @@
             <div class="mb-3 flex flex-wrap items-center gap-2">
                 <h2 class="text-lg font-bold" dir="ltr">LFEEN Pay</h2>
                 <span class="text-sm text-slate-500">{{ __('رابط دفع جاهز للطلب يدفعه شخص آخر. يُنشأ من صفحة الطلب لديك، ومن صفحة طلب العميل إن سمحت.') }}</span>
-                <button type="button" class="btn btn-primary ms-auto" onclick="openForm('dlg-lfeen', {{ json_encode(['methods' => $lp['methods'], 'hours' => $lp['hours'], 'customer' => $lp['customer'], 'send' => $lp['send'], 'pos_after' => $lp['pos_after']]) }}, '{{ route('online-stores.lfeen-pay.update', $store) }}')">{{ __('إعداد') }}</button>
+                <button type="button" class="btn btn-primary ms-auto" onclick="openForm('dlg-lfeen', {{ json_encode(['methods' => $lp['methods'], 'hours' => $lp['hours'], 'customer' => $lp['customer']]) }}, '{{ route('online-stores.lfeen-pay.update', $store) }}')">{{ __('إعداد') }}</button>
             </div>
             <div class="card grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
                 <div><div class="text-xs text-slate-500">{{ __('طرق الدفع في الرابط') }}</div>
@@ -371,9 +371,6 @@
                 </div>
                 <div><div class="text-xs text-slate-500">{{ __('صلاحية الرابط') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::hoursLabel($lp['hours']) }}</div></div>
                 <div><div class="text-xs text-slate-500">{{ __('يرسله العميل من طلبه') }}</div><div class="mt-1 font-semibold">{{ $lp['customer'] ? __('نعم') : __('لا، من المتجر فقط') }}</div></div>
-                <div data-lp-send><div class="text-xs text-slate-500">{{ __('إرساله من نقطة البيع') }}</div>
-                    <div class="mt-1 flex flex-wrap gap-1.5">@foreach ($lp['send'] as $v)<span class="badge">{{ \App\Services\LfeenPay::sendLabels()[$v] }}</span>@endforeach</div></div>
-                <div data-lp-after><div class="text-xs text-slate-500">{{ __('بعد نجاح الدفع في نقطة البيع') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::afterLabels()[$lp['pos_after']] }}</div></div>
             </div>
             @unless ($lpLive)
                 <p class="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200" data-lp-off>{{ __('لا تظهر LFEEN Pay حتى تكون طريقة واحدة على الأقل منها مفعّلة وجاهزة في «الدفع الإلكتروني» أعلاه.') }}</p>
@@ -391,7 +388,58 @@
             <div><label class="label" for="lp-hours">{{ __('صلاحية الرابط') }}</label>
                 <select id="lp-hours" name="hours" class="input" required>@foreach (\App\Services\LfeenPay::HOURS as $h)<option value="{{ $h }}">{{ \App\Services\LfeenPay::hoursLabel($h) }}</option>@endforeach</select></div>
             <label class="flex items-center gap-2 self-end text-sm"><input type="hidden" name="customer" value="0"><input type="checkbox" name="customer" value="1"> {{ __('يرسله العميل من صفحة طلبه') }}</label>
-            <fieldset class="sm:col-span-2"><legend class="label">{{ __('وسائل إرساله من نقطة البيع') }}</legend>
+            <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يبقى الطلب بانتظار الدفع حتى تنتهي صلاحية الرابط، ولا يصلك قبل الدفع. ويظهر للدافع من الطرق المختارة ما هو مفعّل في متجرك فقط.') }}</p>
+        </x-form-dialog>
+    @endif
+    @if ($part === 'payments' && $payOn)
+        {{-- رابط الدفع في نقطة البيع (TAS-3008): إعداد مستقل عن إتمام طلب المتجر، والطرق من الجاهز في حسابك --}}
+        @php
+            $pl = \App\Services\PosPayLinks::settings($store);
+            $plAll = app(\App\Services\PosPayLinks::class)->available($store);
+            $plReady = array_column($plAll, 'key');
+            $plNames = ['mada' => __('مدى'), 'card' => __('فيزا وماستركارد'), 'applepay' => 'Apple Pay', 'tabby' => __('تابي'), 'tamara' => __('تمارا')];
+            $plIcons = ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay'], 'tabby' => ['tabby'], 'tamara' => ['tamara']];
+            $plLive = $pl['on'] ? array_values(array_intersect($pl['methods'], $plReady)) : [];
+        @endphp
+        <section class="mt-6 scroll-mt-20" id="pos-link" data-pos-link="{{ $pl['on'] ? ($plLive ? 'on' : 'idle') : 'off' }}">
+            <div class="mb-3 flex flex-wrap items-center gap-2">
+                <h2 class="text-lg font-bold">{{ __('رابط الدفع في نقطة البيع') }}</h2>
+                <span @class(['badge', 'badge-good' => $plLive])>{{ $plLive ? __('مفعّل') : ($pl['on'] ? __('لا طريقة جاهزة') : __('متوقف')) }}</span>
+                <span class="text-sm text-slate-500">{{ __('يرسل الكاشير رابطًا يدفع به العميل من جواله، وتصدر الفاتورة بعد نجاح الدفع.') }}</span>
+                @if ($isOwner)<button type="button" class="btn btn-primary ms-auto" onclick="openForm('dlg-pos-link', {{ json_encode(['on' => $pl['on'] ? 1 : 0, 'methods' => $pl['methods'], 'hours' => $pl['hours'], 'send' => $pl['send'], 'after' => $pl['after']]) }}, '{{ route('online-stores.pos-link.update', $store) }}')">{{ __('إعداد') }}</button>@endif
+            </div>
+            <div class="card grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                <div class="sm:col-span-2 lg:col-span-4"><div class="text-xs text-slate-500">{{ __('طرق الدفع في الرابط') }}</div>
+                    <div class="mt-1 flex flex-wrap gap-1.5">
+                        @foreach (\App\Services\PosPayLinks::METHODS as $m)
+                            @php $chosen = in_array($m, $pl['methods'], true); $ready = in_array($m, $plReady, true); @endphp
+                            <span @class(['badge', 'badge-good' => $pl['on'] && $chosen && $ready]) data-pl-method="{{ $m }}" data-state="{{ ! $ready ? 'unready' : ($chosen ? 'on' : 'off') }}">{{ $plNames[$m] }} · {{ ! $ready ? __('غير جاهزة في حسابك') : ($chosen ? __('مفعّلة') : __('موقوفة')) }}</span>
+                        @endforeach
+                    </div>
+                </div>
+                <div><div class="text-xs text-slate-500">{{ __('صلاحية الرابط') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::hoursLabel($pl['hours']) }}</div></div>
+                <div class="lg:col-span-2" data-pl-send><div class="text-xs text-slate-500">{{ __('وسائل الإرسال') }}</div>
+                    <div class="mt-1 flex flex-wrap gap-1.5">@foreach ($pl['send'] as $v)<span class="badge">{{ \App\Services\LfeenPay::sendLabels()[$v] }}</span>@endforeach</div></div>
+                <div data-pl-after><div class="text-xs text-slate-500">{{ __('بعد نجاح الدفع') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::afterLabels()[$pl['after']] }}</div></div>
+            </div>
+            <p class="mt-2 text-xs text-slate-500">{{ __('طرق الرابط مستقلة عن إتمام طلب المتجر: يمكنك مثلًا إتاحة تابي في نقطة البيع وإخفاؤه من المتجر. والطريقة غير الجاهزة تحتاج تفعيل إضافتها وإعداد حسابها أعلاه.') }}</p>
+        </section>
+        <x-form-dialog id="dlg-pos-link" :label="__('رابط الدفع في نقطة البيع')" :action="route('online-stores.pos-link.update', $store)">
+            <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="on" value="0"><input type="checkbox" name="on" value="1"> <b>{{ __('إتاحة رابط الدفع للكاشير في نافذة الدفع') }}</b></label>
+            <fieldset class="sm:col-span-2"><legend class="label">{{ __('طرق الدفع المسموحة في الرابط') }}</legend>
+                <div class="grid gap-2 sm:grid-cols-3">
+                    @foreach (\App\Services\PosPayLinks::METHODS as $m)
+                        @php $ready = in_array($m, $plReady, true); @endphp
+                        <label @class(['flex items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700', 'cursor-pointer' => $ready, 'opacity-60' => ! $ready])><input type="checkbox" name="methods[]" value="{{ $m }}" class="mt-1">
+                            <span class="min-w-0"><b>{{ $plNames[$m] }}</b><span class="block text-xs text-slate-500">{{ $ready ? (in_array($m, ['tabby', 'tamara'], true) ? __('اشترِ الآن وادفع لاحقًا') : __('ادفع الآن')) : __('غير جاهزة في حسابك بعد') }}</span><span class="mt-1.5 flex flex-wrap gap-1">@include('store.pay-icons', ['only' => $plIcons[$m]])</span></span></label>
+                    @endforeach
+                </div>
+            </fieldset>
+            <div><label class="label" for="pl-hours">{{ __('صلاحية الرابط') }}</label>
+                <select id="pl-hours" name="hours" class="input" required>@foreach (\App\Services\LfeenPay::HOURS as $h)<option value="{{ $h }}">{{ \App\Services\LfeenPay::hoursLabel($h) }}</option>@endforeach</select></div>
+            <div><label class="label" for="pl-after">{{ __('بعد نجاح الدفع') }}</label>
+                <select id="pl-after" name="after" class="input" required>@foreach (\App\Services\LfeenPay::afterLabels() as $v => $label)<option value="{{ $v }}">{{ $label }}</option>@endforeach</select></div>
+            <fieldset class="sm:col-span-2"><legend class="label">{{ __('وسائل إرسال الرابط') }}</legend>
                 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     @foreach (\App\Services\LfeenPay::sendLabels() as $v => $label)
                         <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700"><input type="checkbox" name="send[]" value="{{ $v }}"> {{ $label }}</label>
@@ -399,10 +447,7 @@
                 </div>
                 <p class="mt-1 text-xs text-slate-500">{{ \App\Support\Sms::driver() !== 'log' ? __('الرسالة النصية تُرسل تلقائيًا من المنصة باسم متجرك.') : __('الرسالة النصية تُفتح في تطبيق الرسائل على الجهاز حتى تفعّل المنصة مزوّد الرسائل.') }}</p>
             </fieldset>
-            <div class="sm:col-span-2"><label class="label" for="lp-after">{{ __('بعد نجاح الدفع في نقطة البيع') }}</label>
-                <select id="lp-after" name="pos_after" class="input" required>@foreach (\App\Services\LfeenPay::afterLabels() as $v => $label)<option value="{{ $v }}">{{ $label }}</option>@endforeach</select>
-                <p class="mt-1 text-xs text-slate-500">{{ __('يتابع الكاشير البيع أثناء الانتظار، ولا تظهر الطباعة ولا يُطبع شيء إلا بعد التحقق من نجاح الدفع.') }}</p></div>
-            <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يبقى الطلب بانتظار الدفع حتى تنتهي صلاحية الرابط، ولا يصلك قبل الدفع. ويظهر للدافع من الطرق المختارة ما هو مفعّل في متجرك فقط.') }}</p>
+            <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يتابع الكاشير البيع أثناء الانتظار، ولا تظهر الطباعة ولا يُطبع شيء إلا بعد التحقق من نجاح الدفع.') }}</p>
         </x-form-dialog>
     @endif
 </x-layouts.app>
