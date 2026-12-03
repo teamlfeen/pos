@@ -436,7 +436,7 @@
                 @php $compactHead = request()->routeIs('pos'); @endphp
                 @isset($titleAside)
                     {{-- عنصر بجوار العنوان (مثل مبدّل لوحة الفروع والمتجر، طلب حسن #35) --}}
-                    <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:col-start-1 sm:row-start-1">
+                    <div class="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 max-sm:flex-nowrap sm:col-start-1 sm:row-start-1 sm:justify-start">
                         <h1 class="text-2xl font-extrabold tracking-tight sm:text-3xl">{{ $title ?? __('لوحة التحكم') }}</h1>
                         {{ $titleAside }}
                     </div>
