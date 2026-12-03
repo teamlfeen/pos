@@ -58,6 +58,7 @@ use App\Http\Controllers\PartyPaymentMethodController;
 use App\Http\Controllers\PartyVoucherController;
 use App\Http\Controllers\PaymentAttachmentController;
 use App\Http\Controllers\PaymentMethodController;
+use App\Http\Controllers\PriceCheckerController;
 use App\Http\Controllers\NafathController;
 use App\Http\Controllers\PayoutAccountController;
 use App\Http\Controllers\PlatformController;
@@ -300,6 +301,19 @@ Route::middleware('throttle:150,1')->group(function () {
     Route::get('/screen/{secret}', [CustomerScreenController::class, 'screen'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.show');
     Route::get('/screen/{secret}/logo', [CustomerScreenController::class, 'logo'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.logo');
     Route::get('/screen/{secret}/state', [CustomerScreenController::class, 'state'])->where('secret', '[A-Za-z0-9]{48}')->name('screens.state');
+});
+
+// جهاز معاينة الأسعار (TAS-2902) بلا دخول: الربط برمز أو رابط QR، ثم الشاشة ونبضها والبحث بالباركود
+Route::middleware('throttle:30,1')->group(function () {
+    Route::get('/pc', [PriceCheckerController::class, 'pairForm'])->name('pc.pair.form');
+    Route::post('/pc', [PriceCheckerController::class, 'pair'])->middleware('throttle:10,1,pc-pair')->name('pc.pair');
+    Route::get('/pc/p/{token}', [PriceCheckerController::class, 'pairLink'])->where('token', '[A-Za-z0-9]{40}')->name('pc.pair.link');
+});
+Route::middleware('throttle:120,1')->group(function () {
+    Route::get('/pc/s/{secret}', [PriceCheckerController::class, 'screen'])->where('secret', '[A-Za-z0-9]{48}')->name('pc.screen');
+    Route::get('/pc/s/{secret}/lookup', [PriceCheckerController::class, 'lookup'])->where('secret', '[A-Za-z0-9]{48}')->name('pc.lookup');
+    Route::get('/pc/s/{secret}/ping', [PriceCheckerController::class, 'ping'])->where('secret', '[A-Za-z0-9]{48}')->name('pc.ping');
+    Route::get('/pc/s/{secret}/logo', [PriceCheckerController::class, 'logo'])->where('secret', '[A-Za-z0-9]{48}')->name('pc.logo');
 });
 
 // رابط الفاتورة العام (من غير دخول)
@@ -1299,6 +1313,15 @@ Route::middleware('auth')->group(function () {
         Route::post('/manage/{type}', [ManageController::class, 'store'])->whereAlpha('type')->name('manage.store');
         Route::put('/manage/{type}/{id}', [ManageController::class, 'update'])->whereAlpha('type')->whereNumber('id')->name('manage.update');
         Route::get('/registers', RegisterController::class)->name('registers');
+        // معاينة الأسعار للعملاء (TAS-2902): الأجهزة ورمز الربط وشاشة الترحيب
+        Route::middleware('can:settings')->controller(PriceCheckerController::class)->prefix('price-checkers')->name('price-checkers.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->middleware('throttle:20,1')->name('store');
+            Route::put('/settings', 'settings')->name('settings');
+            Route::get('/{device}/status', 'status')->name('status');
+            Route::post('/{device}/pair', 'reissue')->middleware('throttle:20,1')->name('reissue');
+            Route::delete('/{device}', 'destroy')->name('destroy');
+        });
         // طرق الدفع بدل الحسابات المالية (TAS-2696)، والرابط القديم يحوّل إليها
         Route::get('/payment-methods', [PaymentMethodController::class, 'index'])->name('accounts');
         Route::redirect('/accounts', '/settings/payment-methods', 301);

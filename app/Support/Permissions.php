@@ -153,6 +153,7 @@ class Permissions
         'settings' => ['الإعدادات', [
             'structure' => ['المنشأة والفروع والوثائق', ['structure', 'manage', 'org-documents', 'branches', 'branch-leases', 'branch-utilities', 'domains', 'sales-policies', 'payout-account', 'legal-request', 'activity-access'], ['settings']],
             'registers' => ['الصناديق وأجهزة الشبكة', ['registers'], ['settings']],
+            'price-checkers' => ['معاينة الأسعار للعملاء', ['price-checkers'], ['settings']],
             'financial-accounts' => ['طرق الدفع', ['accounts', 'payment-methods'], ['settings']],
             'print-templates' => ['الطباعة والقوالب', ['print-templates', 'label-templates'], ['settings']],
             'mail-accounts' => ['ربط البريد الإلكتروني', ['mail-accounts'], ['settings']],

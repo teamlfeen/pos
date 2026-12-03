@@ -49,6 +49,8 @@ class SettingsController extends Controller
                     [[$count('mail_accounts', ['is_active' => true]), 'بريد مربوط'], [DB::table('mail_messages')->where(['establishment_id' => $est, 'direction' => 'out', 'status' => 'sent'])->count(), 'رسالة مرسلة']]],
                 ['registers', 'الصناديق وأجهزة الشبكة', 'الصناديق في كل فرع، وأجهزة الشبكة برقمها والحساب الذي تُسجَّل عليه عملياتها، والربط المباشر.', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings'),
                     [[$count('cash_registers'), 'صندوق'], [$count('payment_terminals'), 'جهاز شبكة']]],
+                ['price-checkers.index', 'معاينة الأسعار للعملاء', 'أجهزة في المعرض أو السوبرماركت يمسح عليها العميل الباركود فيرى السعر والعرض والتوفر.', 'M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2M7 8v8M10 8v8M13 8v8M16 8v8', $u->can('settings') && \App\Support\Addons::on($u->establishment, 'price_checker'),
+                    [[$count('price_checkers'), 'جهاز']]],
                 ['accounts', 'طرق الدفع', 'النقد والشبكة والتحويل البنكي والمحفظة و«اشترِ الآن وادفع لاحقًا» والشيك: طرق كل نوع وحساباتها، والحقول والمرفقات المطلوبة عند الدفع.', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('settings'),
                     [[$count('financial_accounts') + $count('payment_terminals'), 'طريقة']]],
             ],
