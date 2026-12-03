@@ -27,6 +27,10 @@ class AppServiceProvider extends ServiceProvider
             /** @var \Illuminate\Routing\Route $this */
             return $this->where(array_fill_keys($names, '[a-z0-9]{20}'));
         });
+        // صفحة قديمة من ذاكرة المتصفح تطلب ملفات بناء سابق: إن فشل تحميل التنسيق أو السكربت يُعاد تحميل الصفحة مرة واحدة كل دقيقة
+        $retry = "var k='vite-retry',t=+sessionStorage.getItem(k)||0;if(Date.now()-t>60000){sessionStorage.setItem(k,Date.now());location.reload()}";
+        \Illuminate\Support\Facades\Vite::useStyleTagAttributes(['onerror' => $retry]);
+        \Illuminate\Support\Facades\Vite::useScriptTagAttributes(['onerror' => $retry]);
         \Illuminate\Support\Facades\Lang::handleMissingKeysUsing(fn ($key, $replace, $locale) => in_array($locale, ['hi', 'bn'], true) ? __($key, [], 'en') : $key);
         // المتجر الإلكتروني العام: التصفح وحساب السلة بحد واسع، وإرسال الطلب بحد ضيق — كل واحد بمفتاحه
         \Illuminate\Support\Facades\RateLimiter::for('store', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(120)->by('store|'.$r->ip()));
