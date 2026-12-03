@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AddonPrice;
+use App\Support\AddonFit;
 use App\Support\Addons;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,5 +35,15 @@ class AddonPriceController extends Controller
         \Illuminate\Support\Once::flush(); // Addons::prices محفوظة لهذا الطلب
 
         return back()->with('status', __('حُفظت أسعار الإضافات.'));
+    }
+
+    /** الأنشطة المناسبة لإضافة (TAS-2951): كل الأنشطة، أو قطاعات وأنشطة من دليل الأنشطة، أو reset للعودة إلى الافتراضي */
+    public function fit(Request $request, string $key): RedirectResponse
+    {
+        abort_unless(isset(Addons::ALL[$key]), 404);
+        $data = $request->validate(['all' => ['boolean'], 'reset' => ['boolean'], 'sectors' => ['array'], 'sectors.*' => ['string', 'max:40'], 'kinds' => ['array'], 'kinds.*' => ['string', 'max:40']]);
+        AddonFit::save($key, (bool) ($data['all'] ?? false), $data['sectors'] ?? [], $data['kinds'] ?? [], (bool) ($data['reset'] ?? false));
+
+        return back()->with('status', __('حُفظت الأنشطة المناسبة لـ«:name»: :list.', ['name' => __(Addons::ALL[$key][0]), 'list' => AddonFit::describe($key)]));
     }
 }

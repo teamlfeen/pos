@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\PaymentCard;
 use App\Payments\HyperPay;
+use App\Support\ActivityCatalog;
+use App\Support\AddonFit;
 use App\Support\Addons;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,6 +21,9 @@ class AddonController extends Controller
         return view('addons', [
             'addons' => Addons::ALL,
             'enabled' => Addons::enabled($est),
+            // المناسبة لأنشطة المنشأة أولًا والباقي تحت «إضافات أخرى» (TAS-2951)
+            'split' => AddonFit::split($est),
+            'kinds' => collect(AddonFit::kindsOf($est))->map(fn ($k) => __(ActivityCatalog::kinds()[$k] ?? $k))->all(),
             'canEdit' => $request->user()->can('settings'),
             'q' => (string) $request->query('q', ''),
             'est' => $est,

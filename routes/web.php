@@ -230,6 +230,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/plans/{plan}', [Admin\PlanController::class, 'update'])->name('plans.update');
         Route::get('/addons', [Admin\AddonPriceController::class, 'index'])->name('addons.index');
         Route::put('/addons', [Admin\AddonPriceController::class, 'update'])->name('addons.update');
+        Route::put('/addons/{key}/fit', [Admin\AddonPriceController::class, 'fit'])->where('key', '[a-z_]+')->name('addons.fit');
         Route::get('/payments', [Admin\OnlinePaymentController::class, 'index'])->name('payments.index');
         // مدفوعات المتاجر الإلكترونية وتسوياتها (TAS-2771)
         Route::get('/store-payments', [Admin\StorePaymentController::class, 'index'])->name('store-payments.index');

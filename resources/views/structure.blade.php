@@ -46,7 +46,7 @@
             $aaPending = $aaRequests->where('status', 'pending')->pluck('sector')->all();
             $aaAskable = array_diff_key($aaClosed, array_flip($aaPending));
         @endphp
-        <div class="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800" data-activities>
+        <div id="activities" class="mt-5 scroll-mt-20 border-t border-slate-200 pt-4 dark:border-slate-800" data-activities>
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <span class="font-bold">{{ __('النشاط') }}</span>
                 <div class="flex flex-wrap items-center gap-2 text-sm" data-activity-modes>

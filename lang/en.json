@@ -13895,5 +13895,21 @@
     "رصيد العميل": "Customer balance",
     "استخدام رصيد العميل": "Use customer balance",
     "يستحق في": "Due on",
-    "النقد والشبكة والتحويل البنكي والمحفظة و«اشترِ الآن وادفع لاحقًا» والشيك: طرق كل نوع وحساباتها، والحقول والمرفقات المطلوبة عند الدفع.": "Cash, card, bank transfer, wallet, buy now pay later and cheque: the methods and accounts of each type, and the fields and attachments required at payment."
+    "النقد والشبكة والتحويل البنكي والمحفظة و«اشترِ الآن وادفع لاحقًا» والشيك: طرق كل نوع وحساباتها، والحقول والمرفقات المطلوبة عند الدفع.": "Cash, card, bank transfer, wallet, buy now pay later and cheque: the methods and accounts of each type, and the fields and attachments required at payment.",
+    "كل الأنشطة": "All activities",
+    "لا نشاط (تظهر تحت «إضافات أخرى» دائمًا)": "No activity (always under “Other add-ons”)",
+    "حُفظت الأنشطة المناسبة لـ«:name»: :list.": "Suitable activities saved for “:name”: :list.",
+    "المناسبة لنشاطك:": "Suited to your activity:",
+    "إضافات أخرى": "Other add-ons",
+    "لا تخص نشاطك عادةً، ويمكنك تفعيل أي منها": "Not usually for your activity — you can still turn any of them on",
+    "إضافات تناسب نشاطك": "Add-ons for your activity",
+    "إضافات تناسب نشاطك:": "Add-ons for your activity:",
+    "كل الإضافات": "All add-ons",
+    "إخفاء الاقتراح": "Hide suggestion",
+    "الأنشطة المناسبة": "Suitable activities",
+    "إضافة متجر: تظهر مع المتجر الإلكتروني": "Store add-on: shown with the online store",
+    "تظهر الإضافة أولًا للمنشآت التي يناسبها نشاطها، والباقي يراها تحت «إضافات أخرى». القطاع يشمل كل أنشطته.": "The add-on is shown first to businesses whose activity suits it; others see it under “Other add-ons”. A sector includes all its activities.",
+    "تناسب كل الأنشطة": "Suits all activities",
+    "القطاع كله": "whole sector",
+    "العودة إلى الافتراضي": "Back to default"
 }

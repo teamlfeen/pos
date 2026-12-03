@@ -77,6 +77,30 @@
                             @if ($restaurant)<li class="flex items-center gap-2"><x-icon name="check" class="size-4 shrink-0" />{{ __('الطاولات وشاشة المطبخ جاهزة') }}</li>@endif
                             <li class="flex items-center gap-2"><x-icon name="check" class="size-4 shrink-0" />{{ __('الضريبة 15% ودليل الحسابات') }}</li>
                         </ul>
+                        {{-- إضافات تناسب النشاط ولم تُفعّل بعد (TAS-2951) --}}
+                        @php $sugg = \App\Support\AddonFit::suggestions(auth()->user()->establishment); @endphp
+                        @if ($sugg && auth()->user()->can('settings'))
+                            <div class="mt-5" data-addon-suggestions>
+                                <div class="text-sm font-bold">{{ __('إضافات تناسب نشاطك') }}</div>
+                                <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                                    @foreach ($sugg as $key)
+                                        @php [$aName, $aDesc, , $aIcon] = \App\Support\Addons::ALL[$key]; @endphp
+                                        <div class="flex items-start gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-addon-suggest="{{ $key }}">
+                                            <svg class="mt-0.5 size-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $aIcon }}"/></svg>
+                                            <div class="min-w-0 flex-1">
+                                                <div class="text-sm font-semibold">{{ __($aName) }}</div>
+                                                <p class="line-clamp-2 text-xs text-slate-500">{{ __($aDesc) }}</p>
+                                            </div>
+                                            @if (! \App\Support\Addons::isPaid($key))
+                                                <form method="POST" action="{{ route('addons.update', $key) }}">@csrf @method('PUT')<input type="hidden" name="on" value="1"><button class="btn btn-ghost shrink-0 border border-slate-300 !px-3 !py-1 text-xs dark:border-slate-600">{{ __('تفعيل') }}</button></form>
+                                            @else
+                                                <a href="{{ route('addons.index', ['q' => __($aName)]) }}" class="shrink-0 text-xs underline">{{ __('الاشتراك') }}</a>
+                                            @endif
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
                         <div class="mt-4 flex flex-wrap gap-2">
                             @if ($u = $link('structure'))<a href="{{ $u }}" class="btn btn-ghost">{{ __('تعديل الأنشطة') }}</a>@endif
                             @if ($u = $link('addons.index'))<a href="{{ $u }}" class="btn btn-ghost">{{ __('الإضافات') }}</a>@endif

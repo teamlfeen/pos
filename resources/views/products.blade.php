@@ -15,6 +15,7 @@
         </details>
         @if ($canStock)<button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif
     </x-slot:actions>
+    @include('partials.addon-suggest', ['only' => ['scale', 'batches', 'serials', 'production', 'recalls']])
     @php
         $stat = ['products' => [__('الأصناف'), $summary['products'], null], 'stock_cost' => [__('قيمة المخزون (بالتكلفة)'), $summary['stock_cost'], true], 'stock_retail' => [__('قيمة المخزون (بسعر البيع)'), $summary['stock_retail'], true], 'low' => [__('وصل حد الطلب'), $summary['low'], null], 'manufactured' => [__('أصناف مصنّعة'), $summary['manufactured'], null]];
         if (! $canCost) unset($stat['stock_cost']);

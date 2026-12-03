@@ -18,6 +18,7 @@ use App\Models\TaxRate;
 use App\Models\User;
 use App\Services\UserInvitation;
 use App\Support\ActivityCatalog;
+use App\Support\AddonFit;
 use App\Support\Addons;
 use App\Support\Gifting;
 use App\Support\Tailoring;
@@ -68,11 +69,12 @@ class StoreProvisioner
                 'business_mode' => $mode,
                 'business_kind' => $kind,
                 // المنشأة الجديدة تبدأ بالأساس وتضيف ما تحتاجه من قسم الإضافات
-                'addons' => $food ? Addons::STARTER_RESTAURANT
+                // إضافات البداية حسب النشاط، ومعها ما تحدده خريطة الإضافات لنشاطه (TAS-2951)
+                'addons' => array_values(array_unique([...($food ? Addons::STARTER_RESTAURANT
                     : (ActivityCatalog::sectorOf($kind) === 'rental' ? array_values(array_unique([...Addons::STARTER, ...Addons::STARTER_RENTAL]))
                         : (in_array($kind, Tailoring::KINDS, true) ? array_values(array_unique([...Addons::STARTER, ...Addons::STARTER_TAILORING]))
                             : (in_array($kind, Vehicles::KINDS, true) ? Addons::STARTER_VEHICLES
-                                : (in_array($kind, Gifting::KINDS, true) ? Addons::STARTER_GIFTS : Addons::STARTER)))),
+                                : (in_array($kind, Gifting::KINDS, true) ? Addons::STARTER_GIFTS : Addons::STARTER))))), ...AddonFit::starters($kind)])),
             ]);
 
             TaxRate::seedDefaults($est->id);

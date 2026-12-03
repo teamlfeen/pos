@@ -13,6 +13,9 @@
 @endphp
 <x-layouts.app :title="$customer ? __('العملاء') : __('الموردين')">
     <x-slot:actions>@can($customer ? 'sell' : 'purchase')<a href="{{ route('imports.index', ['type' => $customer ? 'customers' : 'suppliers']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a>@endcan<button type="button" class="btn btn-primary" onclick='openForm("{{ $dlg }}")'>+ {{ $customer ? __('عميل') : __('مورد') }}</button></x-slot:actions>
+    @if ($customer)
+        @include('partials.addon-suggest', ['only' => ['deposits', 'price_lists'], 'where' => 'customers'])
+    @endif
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         @if ($customer)
             <x-stat :label="__('العملاء')" :value="$summary['count']" :hint="__(':count شركة', ['count' => $summary['companies']])" />
