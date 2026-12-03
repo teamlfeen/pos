@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\OnlineStore;
 use App\Models\ProductReview;
 use App\Services\ProductReviews;
-use App\Support\Addons;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -48,17 +47,13 @@ class ProductReviewController extends Controller
     {
         abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
         $data = $request->validate([
-            'on' => ['required', 'boolean'], 'auto' => ['required', 'boolean'], 'photos' => ['required', 'boolean'], 'request' => ['required', 'boolean'],
+            'auto' => ['required', 'boolean'], 'photos' => ['required', 'boolean'], 'request' => ['required', 'boolean'],
             'edit_days' => ['required', 'integer', Rule::in(ProductReviews::EDIT_DAYS)],
             'delay' => ['required', 'integer', Rule::in(ProductReviews::DELAYS)],
         ]);
-        if ($data['on'] && Addons::isPaid('store_reviews') && ! Addons::subscribed($store->establishment, 'store_reviews')) {
-            return back()->with('error', __('«:name» إضافة مدفوعة: اشترك فيها أولًا.', ['name' => __(Addons::name('store_reviews'))]));
-        }
-        $list = $store->addons ?? Addons::STORE_DEFAULT; // التشغيل هو إضافة «تقييمات المنتجات» نفسها (TAS-3008)
-        $store->update(['addons' => $data['on'] ? array_values(array_unique([...$list, 'store_reviews'])) : array_values(array_diff($list, ['store_reviews'])),
-            'reviews' => ['on' => (bool) $data['on'], 'auto' => (bool) $data['auto'], 'photos' => (bool) $data['photos'], 'request' => (bool) $data['request'],
-                'edit_days' => (int) $data['edit_days'], 'delay' => (int) $data['delay']]]);
+        // التقييم نفسه أساسي لا يُوقف (TAS-3031)، فلا يُحفظ له مفتاح تشغيل
+        $store->update(['reviews' => ['auto' => (bool) $data['auto'], 'photos' => (bool) $data['photos'], 'request' => (bool) $data['request'],
+            'edit_days' => (int) $data['edit_days'], 'delay' => (int) $data['delay']]]);
 
         return back()->with('status', __('حُفظت إعدادات التقييمات.'));
     }

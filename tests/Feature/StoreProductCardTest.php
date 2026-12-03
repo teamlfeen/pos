@@ -93,15 +93,15 @@ class StoreProductCardTest extends TestCase
         $this->assertSame(1, substr_count($html, 'data-card-rating'), 'المنتج بلا تقييم لا يعرض نجومًا');
     }
 
-    public function test_rating_hidden_when_reviews_are_off_or_merchant_hides_it(): void
+    public function test_rating_hidden_when_merchant_hides_it(): void
     {
         $this->rate($this->run, 4.6, 12);
         $this->design(['rating' => 0]);
         $this->assertStringNotContainsString('data-card-rating', $this->list()->getContent());
 
         $this->design(['rating' => 1]);
-        $this->store->update(['addons' => ['store_coupons']]); // إيقاف إضافة «تقييمات المنتجات»
-        $this->assertStringNotContainsString('data-card-rating', $this->list()->getContent());
+        $this->store->update(['addons' => ['store_coupons'], 'reviews' => ['on' => false]]); // التقييمات أساسية لا تُوقف (TAS-3031)
+        $this->assertStringContainsString('data-card-rating', $this->list()->getContent());
     }
 
     public function test_merchant_card_design_is_saved_and_applied(): void

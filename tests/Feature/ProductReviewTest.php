@@ -166,14 +166,14 @@ class ProductReviewTest extends TestCase
         $this->getJson($url)->assertJson(['total' => 2]);
     }
 
-    public function test_reviews_off_hides_the_section_and_other_merchants_cannot_moderate(): void
+    public function test_reviews_stay_on_and_other_merchants_cannot_moderate(): void
     {
         $this->rate($order = $this->complete($this->place()), 4);
         $review = ProductReview::sole();
-        $this->store->update(['addons' => ['store_coupons']]); // إيقاف إضافة «تقييمات المنتجات»
-        $this->assertStringNotContainsString('id="reviews"', $this->productPage());
-        $this->getJson(route('store.reviews', [$this->store->slug, $this->product->public_id]))->assertNotFound();
-        $this->get(route('store.review', $order->public_token))->assertOk()->assertSee('التقييم غير متاح في هذا المتجر.');
+        $this->store->update(['addons' => ['store_coupons'], 'reviews' => ['on' => false]]); // لا شيء يوقف التقييمات (TAS-3031)
+        $this->assertStringContainsString('id="reviews"', $this->productPage());
+        $this->getJson(route('store.reviews', [$this->store->slug, $this->product->public_id]))->assertOk();
+        $this->get(route('store.review', $order->public_token))->assertOk()->assertDontSee('التقييم غير متاح في هذا المتجر.');
 
         $other = User::factory()->create(['establishment_id' => \App\Models\Establishment::create(['name' => 'منشأة أخرى'])->id, 'role' => 'owner']);
         $this->actingAs($other)->post(route('online-stores.reviews.status', $review), ['status' => 'hidden'])->assertNotFound();

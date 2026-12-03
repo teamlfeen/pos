@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AddonPrice;
 use App\Models\CashRegister;
 use App\Models\Establishment;
 use App\Models\OnlineStore;
@@ -124,32 +125,36 @@ class PosPayLinkSettingsTest extends TestCase
         $this->assertTrue(PosPayLinks::settings($this->store->fresh())['on']);
     }
 
-    public function test_reviews_addon_is_a_real_switch_shared_with_the_reviews_settings(): void
+    public function test_product_reviews_are_core_and_nobody_can_switch_them_off(): void
     {
-        $this->store->update(['addons' => null]);
+        // ليست في متجر الإضافات، ولا مسار يوقفها كإضافة (TAS-3031)
+        $this->store->update(['addons' => ['store_coupons'], 'reviews' => ['on' => false]]);
         $this->assertTrue(ProductReviews::on($this->store->fresh()));
-        $html = $this->actingAs($this->owner)->get(route('online-stores.addons', $this->store))->assertOk()->getContent();
-        $this->assertStringContainsString('data-addon="store_reviews" data-on="1"', $html);
+        $this->actingAs($this->owner)->get(route('online-stores.addons', $this->store))->assertOk()->assertDontSee('data-addon="store_reviews"', false);
+        $this->put(route('online-stores.addons.update', [$this->store, 'store_reviews']), ['on' => 0])->assertNotFound();
+        $this->assertArrayNotHasKey('store_reviews', Addons::catalog());
 
-        // الإيقاف من صفحة إعداد التقييمات يوقف الإضافة، والتفعيل من بطاقة الإضافة يعيدها
-        $this->put(route('online-stores.reviews.settings', $this->store), ['on' => 0, 'auto' => 1, 'photos' => 1, 'request' => 1, 'edit_days' => 30, 'delay' => 24])->assertSessionHasNoErrors();
-        $this->assertFalse(ProductReviews::on($this->store->fresh()));
-        $this->assertFalse(Addons::storeOn($this->store->fresh(), 'store_reviews'));
-        $this->put(route('online-stores.addons.update', [$this->store, 'store_reviews']), ['on' => 1])->assertSessionHas('status');
-        $this->assertTrue(ProductReviews::on($this->store->fresh()));
-        $this->assertContains('store_coupons', $this->store->fresh()->addons);
+        // إعداد التقييمات بلا مفتاح تشغيل، وإرسال on=0 لا يوقفها
+        $this->get(route('online-stores.reviews'))->assertOk()->assertSee('data-reviews-core', false)->assertDontSee('name="on"', false);
+        $this->put(route('online-stores.reviews.settings', $this->store), ['on' => 0, 'auto' => 0, 'photos' => 1, 'request' => 1, 'edit_days' => 30, 'delay' => 24])->assertSessionHasNoErrors();
+        $this->assertTrue(ProductReviews::on($store = $this->store->fresh()));
+        $this->assertFalse(ProductReviews::settings($store)['auto']);
+        $this->assertArrayNotHasKey('on', $store->reviews);
     }
 
-    public function test_migration_keeps_each_store_reviews_state(): void
+    public function test_migration_turns_reviews_back_on_for_every_store(): void
     {
         $base = ['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id, 'is_active' => true, 'pickup' => true];
-        $offDefault = OnlineStore::create($base + ['slug' => 'm1', 'name' => 'م1', 'addons' => null, 'reviews' => ['on' => false]]);
-        $onChosen = OnlineStore::create($base + ['slug' => 'm2', 'name' => 'م2', 'addons' => ['store_shipping'], 'reviews' => null]);
-        $offChosen = OnlineStore::create($base + ['slug' => 'm3', 'name' => 'م3', 'addons' => ['store_shipping'], 'reviews' => ['on' => false]]);
-        (require database_path('migrations/2027_01_06_000000_store_reviews_addon_switch.php'))->up();
+        $off = OnlineStore::create($base + ['slug' => 'm1', 'name' => 'م1', 'addons' => ['store_coupons'], 'reviews' => ['on' => false, 'auto' => false]]);
+        $chosen = OnlineStore::create($base + ['slug' => 'm2', 'name' => 'م2', 'addons' => ['store_shipping', 'store_reviews'], 'reviews' => null]);
+        AddonPrice::create(['addon_key' => 'store_reviews', 'model' => 'recurring', 'price_monthly' => 20, 'price_yearly' => 0]);
+        (require database_path('migrations/2027_01_11_000000_product_reviews_core.php'))->up();
 
-        $this->assertSame(['store_coupons'], $offDefault->fresh()->addons);
-        $this->assertSame(['store_shipping', 'store_reviews'], $onChosen->fresh()->addons);
-        $this->assertSame(['store_shipping'], $offChosen->fresh()->addons);
+        $this->assertSame(['auto' => false], $off->fresh()->reviews);
+        $this->assertSame(['store_shipping'], $chosen->fresh()->addons);
+        $this->assertNull($chosen->fresh()->reviews);
+        $this->assertTrue(ProductReviews::on($off->fresh()));
+        $this->assertFalse(ProductReviews::settings($off->fresh())['auto']);
+        $this->assertSame(0, AddonPrice::where('addon_key', 'store_reviews')->count());
     }
 }

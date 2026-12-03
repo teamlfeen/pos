@@ -80,18 +80,14 @@ class StoreShippingTest extends TestCase
     public function test_store_addons_page_lists_addons_and_toggles_per_store(): void
     {
         $this->actingAs($this->owner)->get(route('online-stores.addons', $this->store))->assertOk()
-            ->assertSee('شركات الشحن')->assertSee('كوبونات الخصم')->assertSee('تقييمات المنتجات')->assertDontSee('قريبًا');
-        $this->assertSame(['store_coupons', 'store_reviews'], \App\Support\Addons::storeEnabled($this->store));
+            ->assertSee('شركات الشحن')->assertSee('كوبونات الخصم')->assertDontSee('قريبًا');
+        $this->assertSame(['store_coupons'], \App\Support\Addons::storeEnabled($this->store));
 
         $this->enableShipping();
         $this->assertTrue(\App\Support\Addons::storeOn($this->store, 'store_shipping'));
         $this->get(route('online-stores.shipping', $this->store))->assertSee('+ شركة شحن', false);
 
-        // التقييمات تُوقف وتُفعّل مثل غيرها (TAS-3008)، والمدفوعة تحتاج اشتراكًا
-        $this->put(route('online-stores.addons.update', [$this->store, 'store_reviews']), ['on' => 0])->assertSessionHas('status');
-        $this->assertFalse(\App\Services\ProductReviews::on($this->store->fresh()));
-        $this->put(route('online-stores.addons.update', [$this->store, 'store_reviews']), ['on' => 1])->assertSessionHas('status');
-        $this->assertTrue(\App\Services\ProductReviews::on($this->store->fresh()));
+        // المدفوعة تحتاج اشتراكًا
         \App\Models\AddonPrice::create(['addon_key' => 'store_coupons', 'model' => 'recurring', 'price_monthly' => 30, 'price_yearly' => 0]);
         \Illuminate\Support\Once::flush();
         $this->put(route('online-stores.addons.update', [$this->store, 'store_coupons']), ['on' => 0]);

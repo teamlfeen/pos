@@ -14711,5 +14711,6 @@
     "أرسلنا رمز تحقق إلى جوالك. أدخله لتأكيد خطة الدفع.": "We sent a verification code to your mobile. Enter it to confirm the payment plan.",
     "أرسل البنك رمز تحقق إلى جوالك المسجل لديه. أدخله لإتمام الدفع.": "Your bank sent a verification code to your registered mobile. Enter it to complete the payment.",
     "رمز التجربة": "Test code",
-    "رمز التحقق غير صحيح، فلم يعتمد البنك العملية.": "The verification code is incorrect, so the bank did not approve the payment."
+    "رمز التحقق غير صحيح، فلم يعتمد البنك العملية.": "The verification code is incorrect, so the bank did not approve the payment.",
+    "تقييم المنتجات أساسي في كل متجر إلكتروني ولا يُوقف: قسم التقييمات في صفحة المنتج، ورابط التقييم للعميل بعد اكتمال طلبه.": "Product reviews are built into every online store and cannot be turned off: the reviews section on the product page, and the review link for the customer after the order is completed."
 }
