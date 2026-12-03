@@ -181,7 +181,8 @@
                 @if ($restaurant) @include('pos.restaurant-bar') @include('pos.cart') @endif
                 {{-- TAS-3001: الملخص مختصر — العميل وقائمة الأسعار وتغييرها والخصومات والملاحظة في نافذة الدفع (F4).
                      هنا سطر صغير يظهر فقط حين يُختار عميل أو تُفعَّل قائمة أسعار، ويفتح اختيار العميل (F3). الحقل الأصلي مخفي ويبقى مصدر القيمة --}}
-                <div class="hidden">
+                {{-- التجزئة (طلب حسن 03/12 #64 و#65): حقل العميل ظاهر كما كان، وتحته زرّا الخصم والملاحظة. المطعم: سطر صغير بعد الاختيار --}}
+                <div @class(['hidden' => $restaurant, 'mb-2' => ! $restaurant])>
                     <select id="party" class="input" data-picker="customer">
                         <option value="">{{ __('عميل نقدي') }}</option>
                         @foreach ($parties as $p)
@@ -191,6 +192,12 @@
                     {{-- نوع الفاتورة يُحدَّد في نافذة الدفع: ضريبية (B2B) تلقائيًا للشركة، ومبسطة للفرد والعميل النقدي --}}
                     <input type="hidden" id="type" value="simplified">
                 </div>
+                @unless ($restaurant)
+                <div class="mb-3 grid grid-cols-2 gap-2">
+                    <button type="button" id="sideDisc" class="btn btn-ghost !py-1.5 text-sm" onclick="POS.discount()" title="Alt+D"><span>{{ __('خصم') }}</span> <span id="sideDiscV" class="hidden font-semibold tabular-nums text-emerald-700 dark:text-emerald-400"></span><kbd class="kbd max-xl:hidden">Alt+D</kbd></button>
+                    <button type="button" id="sideNote" class="btn btn-ghost !py-1.5 text-sm" onclick="POS.note()">{{ __('ملاحظة') }}</button>
+                </div>
+                @endunless
                 <div id="sideMeta" @class(['hidden flex-wrap items-center gap-1.5 text-sm', 'mb-3' => ! $restaurant, 'mb-1' => $restaurant])>
                     <span id="sideParty" class="hidden min-w-0 max-w-full items-center rounded-full border border-slate-200 dark:border-slate-700">
                         <button type="button" class="flex min-w-0 items-center gap-1.5 rounded-full py-1 pe-1 ps-2.5 hover:text-slate-900 dark:hover:text-white" onclick="document.getElementById('party-pk')?.click()" title="{{ __('تغيير العميل') }} (F3)">
@@ -1390,6 +1397,7 @@
             const v = $('note').value.trim();
             $('noteShow').classList.toggle('hidden', !v); $('noteShow').classList.toggle('flex', !!v);
             $('noteText').textContent = v;
+            $('sideNote')?.classList.toggle('!border-current', !!v);
         }
         function editNote() { $('noteInput').value = $('note').value; $('noteDlg').showModal(); $('noteInput').focus(); }
         $('noteText').addEventListener('click', editNote);
@@ -1491,7 +1499,9 @@
         }
         // سطر العميل وقائمة الأسعار في الملخص (TAS-3001): يظهر فقط حين يُختار عميل أو تُفعَّل قائمة
         function sideMeta() {
-            const o = $('party').selectedOptions[0], on = !!o?.value, pl = !$('plBadge')?.classList.contains('hidden') && !!$('plBadge');
+            // التجزئة: الحقل نفسه ظاهر فلا سطر للعميل هنا، وقيمة الخصم على زرّه
+            const o = $('party').selectedOptions[0], on = REST && !!o?.value, pl = !$('plBadge')?.classList.contains('hidden') && !!$('plBadge');
+            if ($('sideDiscV')) { const t = $('tDisc').classList.contains('hidden') ? '' : $('tDisc').textContent; $('sideDiscV').textContent = t; $('sideDiscV').classList.toggle('hidden', !t); }
             $('sidePartyName').textContent = on ? o.textContent.split(' · ')[0].trim() : '';
             $('sideParty').classList.toggle('hidden', !on); $('sideParty').classList.toggle('flex', on);
             $('sideMeta').classList.toggle('hidden', !on && !pl); $('sideMeta').classList.toggle('flex', on || pl);
@@ -3585,7 +3595,7 @@
             $('tourDlg').close(); render();
             flash(__('فاتورة سائح: السلع المعفاة بلا ضريبة.'), 'success');
         });
-        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), giftDialog, qDueSet: v => { qDraft.due_date = v; }, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, cashDlg, focusMode, dropApproval: () => { approval = null; render(); }};
+        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, note: editNote, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), giftDialog, qDueSet: v => { qDraft.due_date = v; }, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, cashDlg, focusMode, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif
