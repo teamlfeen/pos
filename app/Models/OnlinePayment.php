@@ -63,6 +63,18 @@ class OnlinePayment extends Model
         return $this->belongsTo(Invoice::class);
     }
 
+    /** رابط دفع نقطة البيع الذي بدأت منه الدفعة (TAS-3017)، وقد يسبق إصدار الفاتورة */
+    public function payRequest(): BelongsTo
+    {
+        return $this->belongsTo(PayRequest::class);
+    }
+
+    /** دفعة من رابط نقطة البيع (على فاتورة صادرة، أو على طلب ينتظر الدفع قبل إصدارها) */
+    public function forPos(): bool
+    {
+        return $this->invoice_id !== null || $this->pay_request_id !== null;
+    }
+
     public function card(): BelongsTo
     {
         return $this->belongsTo(PaymentCard::class, 'payment_card_id');
@@ -77,7 +89,7 @@ class OnlinePayment extends Model
     public function label(): string
     {
         if ($this->purpose === 'store_order') {
-            return $this->invoice_id ? __('فاتورة نقطة البيع').' '.($this->invoice?->number ?? '') : __('طلب المتجر الإلكتروني').' '.($this->order?->number ?? '');
+            return $this->forPos() ? __('فاتورة نقطة البيع').' '.($this->invoice?->number ?? $this->payRequest?->reference() ?? '') : __('طلب المتجر الإلكتروني').' '.($this->order?->number ?? '');
         }
         $what = $this->purpose === 'addon'
             ? __(Addons::name((string) $this->addon_key))

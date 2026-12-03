@@ -8,6 +8,7 @@ use App\Models\CashRegister;
 use App\Models\Establishment;
 use App\Models\GiftCard;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use App\Models\Location;
 use App\Models\Party;
 use App\Models\PaymentTerminal;
@@ -29,7 +30,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * إصدار فاتورة بيع من صندوق:
  * items:    [{product_id, unit_id?, quantity, price?, discount?}] — الكمية بوحدة البيع، والمخزون ينخصم بالوحدة الأساسية (الكمية × المعامل)
- * payments: [{method: cash|card|transfer|credit|deposit|points|gift_card, amount, payment_terminal_id?, financial_account_id?, reference?, gift_card?: رقم البطاقة, gift_card_pin?}]
+ * payments: [{method: cash|card|transfer|credit|deposit|points|gift_card, amount, payment_terminal_id?, financial_account_id?, reference?, gift_card?: رقم البطاقة, gift_card_pin?, meta?: تفاصيل الدفع الإلكتروني}]
+ * extra:    preview = true يُرجع فاتورة غير محفوظة بأسطرها وإجمالياتها بلا أي أثر (رابط الدفع ينتظر الدفع قبل الإصدار، TAS-3017)،
+ *           وregister_session_id لوردية الصندوق حين أُغلقت قبل تأكيد الدفع.
  */
 class SaleService
 {
@@ -47,7 +50,11 @@ class SaleService
         if (! $register->is_active) {
             throw ValidationException::withMessages(['cash_register_id' => __('الصندوق موقوف.')]);
         }
-        if (! $register->openSession) {
+        $sessionId = $register->openSession?->id ?? ($extra['register_session_id'] ?? null);
+        unset($extra['register_session_id']);
+        $preview = (bool) ($extra['preview'] ?? false);
+        unset($extra['preview']);
+        if (! $sessionId) {
             throw ValidationException::withMessages(['cash_register_id' => __('افتح وردية على الصندوق أولًا.')]);
         }
 
@@ -117,6 +124,9 @@ class SaleService
         $locationId = $data['location_id'] ?? $register->location_id;
         $lines = $this->releaseLocations($est->id, (int) $locationId, array_values($data['items']), $lines);
         $lines = $this->fulfilments(array_values($data['items']), $lines);
+        if ($preview) {
+            return $this->previewInvoice($est, $register, $party, $type, $lines, $total, $approval, $data);
+        }
         if (in_array('delivery', array_column($lines, 'fulfilment'), true)) {
             // التوصيل لعنوان العميل: يُحفظ في الفاتورة ليظهر في ورقة الفسح
             if (! $party) {
@@ -157,7 +167,7 @@ class SaleService
             }
         }
 
-        return DB::transaction(function () use ($register, $est, $party, $type, $lines, $total, $payments, $charged, $locationId, $allowNegative, $data, $user, $extra, $approval, $code) {
+        return DB::transaction(function () use ($register, $est, $party, $type, $lines, $total, $payments, $charged, $locationId, $allowNegative, $data, $user, $extra, $approval, $code, $sessionId) {
             // حد استخدام العروض: يُحجز داخل المعاملة نفسها فلا يتجاوزه بيعان متزامنان
             Promotions::consume(array_column($lines, 'promotion_id'), array_column(array_filter($lines, fn ($l) => $l['promotion_locked']), 'promotion_id'));
             $invoice = Invoice::create([
@@ -165,7 +175,7 @@ class SaleService
                 'branch_id' => $register->branch_id,
                 'location_id' => $locationId,
                 'cash_register_id' => $register->id,
-                'register_session_id' => $register->openSession->id,
+                'register_session_id' => $sessionId,
                 'party_id' => $party?->id,
                 'price_list_id' => collect($lines)->pluck('price_list_id')->filter()->first(),
                 'buyer_name' => $data['buyer_name'] ?? $party?->name,
@@ -234,6 +244,19 @@ class SaleService
 
             return $invoice->load('items', 'payments');
         });
+    }
+
+    /** فاتورة غير محفوظة بأسطرها وإجمالياتها كما ستصدر (لا رقم ولا مخزون ولا قيد) */
+    private function previewInvoice($est, CashRegister $register, ?Party $party, string $type, array $lines, float $total, $approval, array $data): Invoice
+    {
+        $invoice = new Invoice([
+            'establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'cash_register_id' => $register->id, 'party_id' => $party?->id,
+            'type' => $type, 'kind' => 'sale', 'notes' => $data['notes'] ?? null, 'discount_approved_by' => $approval?->approver_id,
+            'subtotal' => round(array_sum(array_column($lines, 'net')), 2), 'discount' => round(array_sum(array_column($lines, 'discount')), 2),
+            'vat' => round(array_sum(array_column($lines, 'vat')), 2), 'total' => $total,
+        ]);
+
+        return $invoice->setRelation('items', collect($lines)->map(fn ($l) => new InvoiceItem(array_intersect_key($l, array_flip(['product_id', 'name', 'quantity', 'unit_price', 'discount', 'vat', 'line_total'])))));
     }
 
     /** مكونات الإضافات المخزنية (جبن إضافي ← شريحة جبن): تُخصم بكميتها عن كل وحدة مبيعة وبتكلفتها في نسخة السطر */
@@ -626,7 +649,7 @@ class SaleService
                 'financial_account_id' => $p['method'] === 'transfer' ? $p['financial_account_id'] : null,
                 'reference' => $p['reference'] ?? null,
                 'gift_card_id' => $p['method'] === 'gift_card' ? $p['gift_card_id'] : null,
-            ]);
+            ] + (isset($p['meta']) ? ['meta' => $p['meta']] : []));
             if ($p['method'] !== 'credit') {
                 $paid += $p['amount'];
             }

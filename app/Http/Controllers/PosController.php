@@ -329,17 +329,20 @@ class PosController extends Controller
             abort_unless(RestaurantOrder::query()->where('branch_id', $register->branch_id)->whereKey($food['order_id'])->exists(), 404);
         }
         $link = self::payLink($data, $register, isset($extra['offline_at']));
+        if ($link) {
+            // رابط الدفع لا يُصدر الفاتورة قبل نجاح الدفع (TAS-3017): الطلب يُحفظ على الرابط ويُصدر عند تأكيد الدفعة
+            $req = PosPayLinks::byUuid($register->id, (string) ($data['client_uuid'] ?? ''))
+                ?? app(PosPayLinks::class)->hold($register, $data, $request->user(), $extra, $food, $link['methods'], $link['phone']);
+
+            return response()->json(self::pendingPayload($req), 201);
+        }
         $tickets = [];
-        $payRequest = null;
         try {
-            $invoice = DB::transaction(function () use ($sales, $register, $data, $request, $extra, $food, $link, &$tickets, &$payRequest) {
+            $invoice = DB::transaction(function () use ($sales, $register, $data, $request, $extra, $food, &$tickets) {
                 $data['payments'] = app(PaymentMethods::class)->checkAll($register, $data['payments'], $request->user(), isset($extra['offline_at']));
                 $invoice = $sales->create($register, $data, $request->user(), $extra);
                 if ($food) {
                     $tickets = app(RestaurantOrders::class)->settle($invoice, $request->user(), $register, $food);
-                }
-                if ($link) {
-                    $payRequest = app(PosPayLinks::class)->create($invoice, $register, $request->user(), $link['methods'], $link['phone']);
                 }
 
                 return $invoice;
@@ -354,12 +357,41 @@ class PosController extends Controller
         $urls = RestaurantController::ticketUrls($tickets);
 
         return response()->json(self::invoicePayload($invoice) + ['kitchen_url' => $urls['ticket_url'], 'kitchen_urls' => $urls['ticket_urls'], 'kitchen_print' => $urls['kitchen_print'],
-            'pay_link' => $payRequest ? self::payLinkPayload($payRequest) : null], 201);
+            'pay_link' => null], 201);
+    }
+
+    /** طلب ينتظر الدفع بالرابط: الرابط وحالته، والفاتورة بعد صدورها */
+    public static function pendingPayload(PayRequest $req): array
+    {
+        $req->loadMissing('invoice');
+
+        return [
+            'pending' => $req->invoice_id === null, 'pay_request_id' => $req->id, 'reference' => $req->reference(), 'total' => (float) $req->amount,
+            'error' => $req->sale['error'] ?? null, 'pay_link' => self::payLinkPayload($req),
+            'invoice' => $req->invoice ? self::invoicePayload($req->invoice) : null,
+        ];
+    }
+
+    /** حالة رابط الطلب لنافذة الانتظار في نقطة البيع (تُستطلع حتى يُدفع) */
+    public function payLinkStatus(Request $request, PayRequest $payRequest): JsonResponse
+    {
+        abort_unless($request->user()->can('sell') && $payRequest->cash_register_id && CashRegister::forUser($request->user())->whereKey($payRequest->cash_register_id)->exists(), 404);
+
+        return response()->json(self::pendingPayload($payRequest));
+    }
+
+    /** الكاشير يلغي رابطًا لم يُدفع: لا فاتورة ولا أثر */
+    public function payLinkCancel(Request $request, PayRequest $payRequest, PosPayLinks $links): JsonResponse
+    {
+        abort_unless($request->user()->can('sell') && $payRequest->cash_register_id && CashRegister::forUser($request->user())->whereKey($payRequest->cash_register_id)->exists(), 404);
+        $links->cancel($payRequest);
+
+        return response()->json(self::pendingPayload($payRequest->fresh()));
     }
 
     /**
-     * «رابط دفع» في نافذة الدفع (TAS-3003): يصير بيعًا على حساب العميل (المختار، أو الموجود بالجوال، أو جديد به)
-     * لا يخضع لحد الائتمان، والرابط يُنشأ بعد الإصدار في المعاملة نفسها. يرجّع الطرق والجوال، أو null بلا رابط.
+     * «رابط دفع» في نافذة الدفع (TAS-3003): بيع للعميل (المختار، أو الموجود بالجوال، أو جديد به) يغطي الإجمالي كله،
+     * ولا تُصدر فاتورته إلا بعد نجاح الدفع (TAS-3017). يرجّع الطرق والجوال، أو null بلا رابط.
      *
      * @return array{methods: list<string>, phone: string}|null
      */
@@ -374,6 +406,9 @@ class PosController extends Controller
         }
         if ($offline) {
             throw ValidationException::withMessages(['payments' => __('رابط الدفع يحتاج اتصالًا بالإنترنت.')]);
+        }
+        if (count($links) === 1 && count($data['payments']) > 1) {
+            throw ValidationException::withMessages(['payments' => __('رابط الدفع يغطي الفاتورة كاملة، ولا يُجمع مع طريقة دفع أخرى.')]);
         }
         if (count($links) > 1 || empty($data['pay_link'])) {
             throw ValidationException::withMessages(['pay_link' => __('اختر طرق الدفع في الرابط واكتب جوال العميل.')]);

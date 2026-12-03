@@ -28,6 +28,7 @@ class PayRequest extends Model
             'paid_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'methods' => 'array',
+            'sale' => 'array',
             'amount' => 'decimal:2',
         ];
     }
@@ -43,9 +44,53 @@ class PayRequest extends Model
         return $this->belongsTo(Invoice::class);
     }
 
+    /** رابط من نقطة البيع: على فاتورة صادرة (TAS-3003)، أو على طلب لا تُصدر فاتورته إلا بعد الدفع (TAS-3017) */
     public function forInvoice(): bool
     {
-        return $this->invoice_id !== null;
+        return $this->invoice_id !== null || $this->cash_register_id !== null;
+    }
+
+    /** طلب نقطة البيع ينتظر الدفع ولم تصدر فاتورته بعد */
+    public function pendingSale(): bool
+    {
+        return $this->invoice_id === null && $this->sale !== null;
+    }
+
+    public function register(): BelongsTo
+    {
+        return $this->belongsTo(CashRegister::class, 'cash_register_id');
+    }
+
+    public function party(): BelongsTo
+    {
+        return $this->belongsTo(Party::class);
+    }
+
+    /** المبلغ المطلوب الآن: المتبقي على الفاتورة، أو مبلغ الطلب قبل إصدارها */
+    public function due(): float
+    {
+        if ($this->invoice_id) {
+            return $this->invoice ? \App\Services\PosPayLinks::open($this->invoice) : 0.0;
+        }
+
+        return $this->status === 'open' ? (float) $this->amount : 0.0;
+    }
+
+    /** رقم يُعرض للعميل: رقم الفاتورة، أو مرجع الطلب قبلها */
+    public function reference(): string
+    {
+        return $this->invoice?->number ?? ($this->sale['reference'] ?? 'PL-'.$this->id);
+    }
+
+    /** الأسطر للعرض وللمزود: {name, sku, quantity, price, line_total} */
+    public function lines(): array
+    {
+        if ($this->invoice) {
+            return $this->invoice->items->map(fn ($i) => ['name' => $i->name, 'sku' => (string) ($i->product?->sku ?: $i->product_id), 'quantity' => (float) $i->quantity,
+                'price' => round((float) $i->line_total / max(0.001, (float) $i->quantity), 2), 'line_total' => (float) $i->line_total])->all();
+        }
+
+        return $this->sale['lines'] ?? [];
     }
 
     public function store(): BelongsTo

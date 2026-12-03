@@ -58,7 +58,13 @@ class InvoiceController extends Controller
 
         $totals = (clone $query)->selectRaw('kind, COUNT(*) c, SUM(total) t, SUM(vat) v')->groupBy('kind')->get()->keyBy('kind');
 
+        // طلبات نقطة البيع على رابط دفع لم يُدفع بعد (TAS-3017): لا فاتورة لها حتى يُدفع
+        $pendingLinks = \App\Models\PayRequest::with('party:id,name,phone', 'register:id,name,branch_id')->where('establishment_id', $user->establishment_id)
+            ->whereNull('invoice_id')->whereNotNull('cash_register_id')->where('status', 'open')->where('expires_at', '>', now())
+            ->whereHas('register', fn ($q) => $q->whereIn('branch_id', $user->branchIds()))->latest('id')->limit(20)->get();
+
         return view('invoices.index', [
+            'pendingLinks' => $pendingLinks,
             'invoices' => $query->withSum('creditNotes as returned_total', 'total')->latest('issued_at')->latest('id')->paginate(25)->withQueryString(),
             'totals' => $totals,
             'filters' => $filters,

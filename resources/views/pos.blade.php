@@ -820,13 +820,6 @@
         <div id="dChange" class="mt-2 text-3xl font-bold text-emerald-600"></div>
         <div id="dPts" class="mt-1 hidden text-sm text-slate-500"></div>
         <div id="dRel" class="mt-4 hidden rounded-xl border border-slate-300 p-3 text-start dark:border-slate-600"></div>
-        {{-- رابط الدفع للعميل (TAS-3003): نسخه أو إرساله واتساب أو رسالة نصية --}}
-        <div id="dPayLink" class="mt-4 hidden space-y-2 rounded-xl border border-slate-300 p-3 text-start dark:border-slate-600" data-pay-link>
-            <div class="flex items-center justify-between gap-2"><b class="text-sm">{{ __('رابط الدفع') }}</b><span class="badge badge-warn">{{ __('بانتظار الدفع') }}</span></div>
-            <div class="flex gap-1.5"><input id="dPayUrl" class="input !py-1 text-xs" dir="ltr" readonly aria-label="{{ __('رابط الدفع') }}"><button type="button" id="dPayCopy" class="btn btn-ghost shrink-0 !px-3 !py-1 text-xs">{{ __('نسخ') }}</button></div>
-            <div class="grid grid-cols-2 gap-2"><a id="dPayWa" target="_blank" rel="noopener" class="btn btn-primary !py-1.5 text-sm">{{ __('إرسال واتساب') }}</a><a id="dPaySms" class="btn btn-ghost !py-1.5 text-sm">{{ __('رسالة نصية') }}</a></div>
-            <p id="dPayNote" class="text-xs text-slate-500"></p>
-        </div>
         <div class="mt-4 grid grid-cols-2 gap-2">
             <a id="dPrint" target="_blank" class="btn btn-primary">{{ __('طباعة حرارية') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">P</kbd></a>
             <a id="dPdf" target="_blank" class="btn btn-ghost">PDF</a>
@@ -838,6 +831,25 @@
             <button class="btn btn-ghost whitespace-nowrap">{{ __('إرسال واتساب') }}</button>
         </form>
         <button type="button" class="btn btn-ghost mt-4 w-full" onclick="document.getElementById('done').close()">{{ __('فاتورة جديدة') }} <kbd class="kbd">Esc</kbd></button>
+    </dialog>
+
+    <dialog id="linkWait" class="m-auto w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="lwTitle">
+        <div id="lwTitle" class="text-lg font-bold">{{ __('بانتظار الدفع بالرابط') }}</div>
+        <div class="mt-1 text-sm text-slate-500">{{ __('الطلب') }} <bdi id="lwRef" dir="ltr" class="tabular-nums"></bdi></div>
+        <div id="lwAmt" class="mt-2 text-3xl font-bold tabular-nums"></div>
+        <p class="mt-1 text-xs text-slate-500">{{ __('لا تصدر الفاتورة ولا يُخصم المخزون إلا بعد نجاح الدفع.') }}</p>
+        {{-- رابط الدفع للعميل: نسخه أو إرساله واتساب أو رسالة نصية --}}
+        <div id="dPayLink" class="mt-4 space-y-2 rounded-xl border border-slate-300 p-3 text-start dark:border-slate-600" data-pay-link>
+            <div class="flex items-center justify-between gap-2"><b class="text-sm">{{ __('رابط الدفع') }}</b><span id="lwState" class="badge badge-warn">{{ __('بانتظار الدفع') }}</span></div>
+            <div class="flex gap-1.5"><input id="dPayUrl" class="input !py-1 text-xs" dir="ltr" readonly aria-label="{{ __('رابط الدفع') }}"><button type="button" id="dPayCopy" class="btn btn-ghost shrink-0 !px-3 !py-1 text-xs">{{ __('نسخ') }}</button></div>
+            <div class="grid grid-cols-2 gap-2"><a id="dPayWa" target="_blank" rel="noopener" class="btn btn-primary !py-1.5 text-sm">{{ __('إرسال واتساب') }}</a><a id="dPaySms" class="btn btn-ghost !py-1.5 text-sm">{{ __('رسالة نصية') }}</a></div>
+            <p id="dPayNote" class="text-xs text-slate-500"></p>
+        </div>
+        <p id="lwErr" class="mt-3 hidden rounded-xl bg-red-50 p-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"></p>
+        <div class="mt-4 grid grid-cols-2 gap-2">
+            <button type="button" id="lwCancel" class="btn btn-ghost">{{ __('إلغاء الرابط') }}</button>
+            <button type="button" class="btn btn-primary col-start-2" onclick="this.closest('dialog').close()">{{ __('طلب جديد') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">Esc</kbd></button>
+        </div>
     </dialog>
 
     <script>
@@ -2110,35 +2122,14 @@
                 const data = await res.json();
                 if (!res.ok) throw new Error(errText(data));
                 setNet(true);
-                $('dNum').textContent = data.number;
-                $('dChange').textContent = data.change_due > 0 ? __('الباقي للعميل: ') + money(data.change_due) : __('الإجمالي ') + money(data.total);
-                $('dPrint').href = data.print_url; $('dPrint').onclick = e => { e.preventDefault(); printSale(data); }; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
-                sharePdf(data);
-                const pl = data.pay_link;
-                $('dPayLink').classList.toggle('hidden', !pl);
-                if (pl) {
-                    $('dChange').textContent = __('بانتظار الدفع من الرابط: ') + money(pl.amount);
-                    $('dPayUrl').value = pl.url; $('dPayWa').href = pl.whatsapp; $('dPaySms').href = pl.sms;
-                    $('dPayNote').textContent = __('صالح حتى :t، وتُسدَّد الفاتورة تلقائيًا عند الدفع.').replace(':t', pl.expires_at);
-                    $('dPayCopy').onclick = async () => { try { await navigator.clipboard.writeText(pl.url); } catch { $('dPayUrl').select(); document.execCommand('copy'); } window.toast?.(__('نُسخ رابط الدفع.'), 'success'); };
+                if (data.pay_request_id) { // رابط الدفع: لا فاتورة قبل نجاح الدفع (TAS-3017)
+                    linkWait(data);
+                    clear(); renderHits();
+                    if ($('payDlg').open) $('payDlg').close();
                     linkDraft = {methods: PAY_LINK.methods.map(m => m.key), phone: ''};
+                    return;
                 }
-                $('waPhone').value = data.phone || ''; share = data.share_text; sharePdfDownload = data.download_pdf_url; shareNumber = data.number;
-                $('dPts').textContent = data.points_earned > 0 ? __('كسب العميل :x نقطة · الرصيد :y').replace(':x', data.points_earned.toLocaleString('en')).replace(':y', (+data.points_balance).toLocaleString('en')) : '';
-                if (data.goal_rewards?.length) $('dPts').textContent = [$('dPts').textContent, ...data.goal_rewards].filter(Boolean).join(' · ');
-                $('dPts').classList.toggle('hidden', !(data.points_earned > 0 || data.goal_rewards?.length));
-                if (data.goal_rewards?.length) { goalFor = null; }
-                const rel = data.release_slips || [];
-                const acc = data.accounting_url ? `<div class="${rel.length ? 'mt-3 border-t border-slate-200 pt-3 dark:border-slate-700 ' : ''}flex items-center justify-between gap-2"><span class="text-sm font-bold">${__('نسخة المحاسبة')}</span><span class="flex shrink-0 gap-1"><button type="button" data-rel="${esc(data.accounting_url)}&format=thermal" class="btn btn-primary !px-3 !py-1 text-xs">${__('حرارية')}</button><a href="${esc(data.accounting_url)}&format=a4" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">A4</a></span></div>` : '';
-                const dig = data.digital_url ? `<div class="mb-3 flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-700" data-digital-voucher><span class="min-w-0 text-sm"><b>${__('قسيمة المنتجات الرقمية')}</b> <span class="text-xs text-slate-500">${__('عدد الأصناف :n').replace(':n', data.digital_count)}</span></span><span class="flex shrink-0 gap-1"><button type="button" data-rel="${esc(data.digital_url)}?print=1" class="btn btn-primary !px-3 !py-1 text-xs">${__('حرارية')}</button><a href="${esc(data.digital_url)}" target="_blank" data-newtab class="btn btn-ghost !px-3 !py-1 text-xs">${__('واتساب')}</a></span></div>` : '';
-                const rcp = data.receipt ? `<div class="mb-3 flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-700" data-delivery-receipt><span class="min-w-0 text-sm"><b>${__('سند استلام العميل')}</b> <span class="text-xs text-slate-500">${__('يوقّعه العميل عند الاستلام')}</span></span><span class="flex shrink-0 gap-1"><a href="${esc(data.receipt.sign_url)}" target="_blank" data-newtab class="btn btn-primary !px-3 !py-1 text-xs">${__('توقيع العميل')}</a><button type="button" data-rel="${esc(data.receipt.print_url)}&format=thermal" class="btn btn-ghost !px-3 !py-1 text-xs">${__('حرارية')}</button><a href="${esc(data.receipt.print_url)}&format=a4" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">A4</a></span></div>` : '';
-                $('dRel').classList.toggle('hidden', !rel.length && !acc && !dig && !rcp);
-                $('dRel').innerHTML = rcp + dig + (rel.length ? `<div class="text-sm font-bold">${__('ورقة فسح')}</div><p class="text-xs text-slate-500">${__('يستلم بها العميل الأصناف من مكان صرفها.')}</p>` + rel.map(r => `<div class="mt-2 flex items-center justify-between gap-2"><span class="min-w-0 text-sm"><b>${esc(r.name)}</b> <span class="text-xs text-slate-500">${esc(r.branch || '')} · ${__('عدد الأصناف :n').replace(':n', r.lines)}</span></span><span class="flex shrink-0 gap-1"><button type="button" data-rel="${esc(r.url)}&format=thermal" class="btn btn-primary !px-3 !py-1 text-xs">${__('حرارية')}</button><a href="${esc(r.url)}&format=a4" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">A4</a></span></div>`).join('') + acc : acc);
-                afterSale(data);
-                $('done').showModal();
-                if (SOUNDS) window.prefBeep?.('ok');
-                if (AUTO_PRINT) printSale(data);
-                if (AUTO_PRINT && data.digital_url) setTimeout(() => printFrame(data.digital_url + '?print=1'), 2500);
+                showDone(data);
                 if (queue().length) syncNow(); // الاتصال شغال: نرسل اللي على الجهاز
             } catch (e) {
                 let msg = e.message;
@@ -2150,6 +2141,59 @@
                 const box = $('payDlg').open ? $('qErr') : $('err');
                 box.textContent = msg; box.classList.remove('hidden');
             } finally { $('payBtn').disabled = false; $('mPayBtn').disabled = false; $('qBtn').disabled = false; }
+        }
+
+        function showDone(data, fromLink = false) {
+            $('dNum').textContent = data.number;
+            $('dChange').textContent = data.change_due > 0 ? __('الباقي للعميل: ') + money(data.change_due) : __('الإجمالي ') + money(data.total);
+            $('dPrint').href = data.print_url; $('dPrint').onclick = e => { e.preventDefault(); printSale(data); }; $('dShow').href = data.show_url; $('dPdf').href = data.pdf_url;
+            sharePdf(data);
+            $('waPhone').value = data.phone || ''; share = data.share_text; sharePdfDownload = data.download_pdf_url; shareNumber = data.number;
+            $('dPts').textContent = data.points_earned > 0 ? __('كسب العميل :x نقطة · الرصيد :y').replace(':x', data.points_earned.toLocaleString('en')).replace(':y', (+data.points_balance).toLocaleString('en')) : '';
+            if (data.goal_rewards?.length) $('dPts').textContent = [$('dPts').textContent, ...data.goal_rewards].filter(Boolean).join(' · ');
+            $('dPts').classList.toggle('hidden', !(data.points_earned > 0 || data.goal_rewards?.length));
+            if (data.goal_rewards?.length) { goalFor = null; }
+            const rel = data.release_slips || [];
+            const acc = data.accounting_url ? `<div class="${rel.length ? 'mt-3 border-t border-slate-200 pt-3 dark:border-slate-700 ' : ''}flex items-center justify-between gap-2"><span class="text-sm font-bold">${__('نسخة المحاسبة')}</span><span class="flex shrink-0 gap-1"><button type="button" data-rel="${esc(data.accounting_url)}&format=thermal" class="btn btn-primary !px-3 !py-1 text-xs">${__('حرارية')}</button><a href="${esc(data.accounting_url)}&format=a4" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">A4</a></span></div>` : '';
+            const dig = data.digital_url ? `<div class="mb-3 flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-700" data-digital-voucher><span class="min-w-0 text-sm"><b>${__('قسيمة المنتجات الرقمية')}</b> <span class="text-xs text-slate-500">${__('عدد الأصناف :n').replace(':n', data.digital_count)}</span></span><span class="flex shrink-0 gap-1"><button type="button" data-rel="${esc(data.digital_url)}?print=1" class="btn btn-primary !px-3 !py-1 text-xs">${__('حرارية')}</button><a href="${esc(data.digital_url)}" target="_blank" data-newtab class="btn btn-ghost !px-3 !py-1 text-xs">${__('واتساب')}</a></span></div>` : '';
+            const rcp = data.receipt ? `<div class="mb-3 flex items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-700" data-delivery-receipt><span class="min-w-0 text-sm"><b>${__('سند استلام العميل')}</b> <span class="text-xs text-slate-500">${__('يوقّعه العميل عند الاستلام')}</span></span><span class="flex shrink-0 gap-1"><a href="${esc(data.receipt.sign_url)}" target="_blank" data-newtab class="btn btn-primary !px-3 !py-1 text-xs">${__('توقيع العميل')}</a><button type="button" data-rel="${esc(data.receipt.print_url)}&format=thermal" class="btn btn-ghost !px-3 !py-1 text-xs">${__('حرارية')}</button><a href="${esc(data.receipt.print_url)}&format=a4" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">A4</a></span></div>` : '';
+            $('dRel').classList.toggle('hidden', !rel.length && !acc && !dig && !rcp);
+            $('dRel').innerHTML = rcp + dig + (rel.length ? `<div class="text-sm font-bold">${__('ورقة فسح')}</div><p class="text-xs text-slate-500">${__('يستلم بها العميل الأصناف من مكان صرفها.')}</p>` + rel.map(r => `<div class="mt-2 flex items-center justify-between gap-2"><span class="min-w-0 text-sm"><b>${esc(r.name)}</b> <span class="text-xs text-slate-500">${esc(r.branch || '')} · ${__('عدد الأصناف :n').replace(':n', r.lines)}</span></span><span class="flex shrink-0 gap-1"><button type="button" data-rel="${esc(r.url)}&format=thermal" class="btn btn-primary !px-3 !py-1 text-xs">${__('حرارية')}</button><a href="${esc(r.url)}&format=a4" target="_blank" class="btn btn-ghost !px-3 !py-1 text-xs">A4</a></span></div>`).join('') + acc : acc);
+            if (!fromLink) afterSale(data);
+            $('done').showModal();
+            if (SOUNDS) window.prefBeep?.('ok');
+            if (AUTO_PRINT) printSale(data);
+            if (AUTO_PRINT && data.digital_url) setTimeout(() => printFrame(data.digital_url + '?print=1'), 2500);
+        }
+
+        // نافذة انتظار رابط الدفع: الرابط وإرساله، وحالته من الخادم كل 5 ثوانٍ، والفاتورة فور صدورها
+        let linkTimer = null;
+        function linkWait(data) {
+            const pl = data.pay_link;
+            clearInterval(linkTimer);
+            $('lwRef').textContent = data.reference; $('lwAmt').textContent = money(data.total);
+            $('dPayUrl').value = pl.url; $('dPayWa').href = pl.whatsapp; $('dPaySms').href = pl.sms;
+            $('dPayNote').textContent = __('صالح حتى :t. تصدر الفاتورة تلقائيًا بعد نجاح الدفع.').replace(':t', pl.expires_at);
+            $('dPayCopy').onclick = async () => { try { await navigator.clipboard.writeText(pl.url); } catch { $('dPayUrl').select(); document.execCommand('copy'); } window.toast?.(__('نُسخ رابط الدفع.'), 'success'); };
+            const state = d => {
+                const st = d.pay_link.state, b = $('lwState');
+                b.textContent = d.pay_link.state_label; b.className = 'badge ' + (st === 'open' ? 'badge-warn' : st === 'paid' ? 'badge-good' : '');
+                $('lwErr').textContent = d.error || ''; $('lwErr').classList.toggle('hidden', !d.error);
+                $('lwCancel').classList.toggle('hidden', st !== 'open');
+                if (d.invoice || st !== 'open') clearInterval(linkTimer);
+                if (d.invoice) { $('linkWait').close(); showDone(d.invoice, true); window.toast?.(__('دُفع الرابط وصدرت الفاتورة.'), 'success'); }
+            };
+            const url = `{{ route('pos.pay-links.show', '__ID__') }}`.replace('__ID__', data.pay_request_id);
+            const poll = async () => { try { const r = await fetch(url, {headers: {Accept: 'application/json'}}); if (r.ok) state(await r.json()); } catch {} };
+            $('lwCancel').onclick = async () => {
+                if (!confirm(__('إلغاء رابط الدفع؟ لن تصدر فاتورة لهذا الطلب.'))) return;
+                const r = await post(`{{ route('pos.pay-links.cancel', '__ID__') }}`.replace('__ID__', data.pay_request_id), {});
+                if (r.ok) state(await r.json());
+            };
+            $('linkWait').onclose = () => clearInterval(linkTimer);
+            state(data);
+            if (!data.invoice) linkTimer = setInterval(poll, 5000);
+            $('linkWait').showModal();
         }
 
         // جهاز الشبكة المحلي: المتصفح يرسل المبلغ للجهاز قبل الإصدار. الموافقة تبقى على السطر،
@@ -2406,10 +2450,10 @@
             const ph = $('party').selectedOptions[0]?.dataset.phone || '';
             if (!linkDraft.phone || linkDraft.party !== $('party').value) { linkDraft.phone = ph || (linkDraft.party === $('party').value ? linkDraft.phone : ''); linkDraft.party = $('party').value; }
             const chk = '<svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5 9-10"/></svg>';
-            $('qLinkPanel').innerHTML = `<p>${__('يصل العميل رابط لدفع')} <b class="tabular-nums">${money(qDue())}</b>${$('party').value ? '' : ' ' + __('(يُنشأ له ملف عميل بجواله)')}. ${__('تبقى الفاتورة على حسابه حتى يدفع، ثم تُسدَّد تلقائيًا.')}</p>
+            $('qLinkPanel').innerHTML = `<p>${__('يصل العميل رابط لدفع')} <b class="tabular-nums">${money(qDue())}</b>${$('party').value ? '' : ' ' + __('(يُنشأ له ملف عميل بجواله)')}. ${__('لا تصدر الفاتورة إلا بعد نجاح الدفع، ثم تصدر تلقائيًا بالطريقة التي دفع بها.')}</p>
                 <fieldset><legend class="label">${__('طرق الدفع المسموحة في الرابط')}</legend><div class="flex flex-wrap gap-1.5">${PAY_LINK.methods.map(m => { const on = linkDraft.methods.includes(m.key); return `<button type="button" role="checkbox" aria-checked="${on}" data-lm="${m.key}" class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}">${on ? chk : ''}${esc(m.label)}</button>`; }).join('')}</div></fieldset>
                 <div><label class="label" for="qLinkPhone">${__('جوال العميل')}</label><input id="qLinkPhone" type="tel" class="input" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off" value="${esc(linkDraft.phone)}"></div>
-                <p class="text-xs text-slate-500">${__('صلاحية الرابط :h، وترسله واتساب أو رسالة نصية بعد إصدار الفاتورة.').replace(':h', PAY_LINK.hoursLabel)}</p>`;
+                <p class="text-xs text-slate-500">${__('صلاحية الرابط :h، وترسله واتساب أو رسالة نصية بعد إنشائه.').replace(':h', PAY_LINK.hoursLabel)}</p>`;
             $('qLinkPanel').querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { const k = b.dataset.lm; linkDraft.methods = linkDraft.methods.includes(k) ? linkDraft.methods.filter(x => x !== k) : [...linkDraft.methods, k]; linkRender(); });
             $('qLinkPhone').oninput = e => { linkDraft.phone = e.target.value.trim(); };
             $('qLinkPhone').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('payForm').requestSubmit(); } };

@@ -7,6 +7,8 @@ use App\Models\CustomerGoalReward;
 use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\LoyaltyTransaction;
+use App\Models\OnlinePayment;
+use App\Services\StorePayments;
 
 /** بيانات العرض المشتركة بين A4 والحراري وPDF والرابط العام */
 class InvoiceView
@@ -155,6 +157,58 @@ class InvoiceView
         $discount = round($before - (float) $invoice->subtotal, 2);
 
         return $discount >= 0.01 ? ['before' => $before, 'discount' => $discount, 'after' => (float) $invoice->subtotal] : null;
+    }
+
+    /**
+     * دفعات الفاتورة لصفحتها (TAS-3017): لكل دفعة اسم طريقتها الفعلية وتفاصيلها. الآجل الذي سُدّد بعد الإصدار يظهر بطريقة سداده:
+     * رابط الدفع بتفاصيل العملية (الروابط قبل TAS-3017)، أو سند قبض، والباقي آجل على العميل.
+     *
+     * @return list<array{label: string, amount: float, details: list<array>, movement: ?CashMovement, kind: string}>
+     */
+    public static function payments(Invoice $invoice, array $methods): array
+    {
+        $rows = [];
+        $credit = 0.0;
+        foreach ($invoice->payments as $p) {
+            if ($p->method === 'credit') {
+                $credit += (float) $p->amount;
+
+                continue;
+            }
+            $rows[] = ['label' => $p->methodLabel($methods), 'amount' => (float) $p->amount, 'details' => $p->details(), 'movement' => $p->movement, 'kind' => $p->isLink() ? 'link' : 'paid'];
+        }
+        if ($credit <= 0.004) {
+            return $rows;
+        }
+        $settled = min((float) $invoice->allocated, $credit);
+        $tz = config('app.display_timezone');
+        if ($settled > 0.004) {
+            foreach (OnlinePayment::where('invoice_id', $invoice->id)->where('status', 'paid')->orderBy('id')->get() as $o) {
+                $take = min((float) $o->amount, $settled);
+                if ($take <= 0.004) {
+                    break;
+                }
+                $rows[] = ['label' => __('رابط الدفع').' — '.__(StorePayments::label($o)).($o->last4 ? ' •••• '.$o->last4 : ''), 'amount' => $take, 'movement' => null, 'kind' => 'link',
+                    'details' => array_values(array_filter([
+                        $o->paid_at ? [__('وقت الدفع'), $o->paid_at->timezone($tz)->format('Y-m-d H:i'), true] : null,
+                        $o->gateway_id ? [__('رقم العملية'), $o->gateway_id, true] : null,
+                        $o->approval_code ? [__('رقم الموافقة'), $o->approval_code, true] : null,
+                        [__('المرجع'), $o->merchant_reference, true],
+                    ]))];
+                $settled = round($settled - $take, 2);
+                $credit = round($credit - $take, 2);
+            }
+            if ($settled > 0.004) {
+                $rows[] = ['label' => __('سند قبض بعد الإصدار'), 'amount' => $settled, 'details' => [], 'movement' => null, 'kind' => 'paid'];
+                $credit = round($credit - $settled, 2);
+            }
+        }
+        if ($credit > 0.004) {
+            $rows[] = ['label' => __('آجل على العميل'), 'amount' => $credit, 'movement' => null, 'kind' => 'credit',
+                'details' => $invoice->due_date ? [[__('تاريخ الاستحقاق'), $invoice->due_date->format('Y-m-d'), true]] : []];
+        }
+
+        return $rows;
     }
 
     public static function money($v): string

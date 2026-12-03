@@ -1456,5 +1456,10 @@
     "الإيجار :total، وتصدر فاتورته عند التسليم ويُخصم منها العربون": "Rent :total; invoiced at handover, less the down payment",
     "إصدار العقد": "Issue contract",
     "الدفع مطلوب لإصدار العقد: ادفع الإيجار أو عربونًا.": "Payment is required to issue the contract: pay the rent or a down payment.",
-    ":field مطلوب.": ":field is required."
+    ":field مطلوب.": ":field is required.",
+    "لا تصدر الفاتورة إلا بعد نجاح الدفع، ثم تصدر تلقائيًا بالطريقة التي دفع بها.": "The invoice is issued only after the payment succeeds, automatically, with the method the customer paid by.",
+    "صلاحية الرابط :h، وترسله واتساب أو رسالة نصية بعد إنشائه.": "The link is valid for :h. Send it by WhatsApp or text message once it is created.",
+    "إلغاء رابط الدفع؟ لن تصدر فاتورة لهذا الطلب.": "Cancel the payment link? No invoice will be issued for this order.",
+    "دُفع الرابط وصدرت الفاتورة.": "The link was paid and the invoice has been issued.",
+    "صالح حتى :t. تصدر الفاتورة تلقائيًا بعد نجاح الدفع.": "Valid until :t. The invoice is issued automatically once the payment succeeds."
 }

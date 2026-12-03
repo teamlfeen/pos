@@ -1,4 +1,4 @@
-{{-- رابط دفع فاتورة نقطة البيع (TAS-3003): الفاتورة وسطورها والمتبقي، والطرق التي اختارها الكاشير، ونموذج البطاقة داخل الصفحة --}}
+{{-- رابط دفع نقطة البيع (TAS-3003): الفاتورة أو الطلب قبل إصدارها (TAS-3017) وسطوره والمتبقي، والطرق التي اختارها الكاشير، ونموذج البطاقة داخل الصفحة --}}
 @php
     use App\Support\StoreDomain;
     $f = fn ($v) => number_format((float) $v, 2);
@@ -7,7 +7,9 @@
     $installments = ['tabby' => 4, 'tamara' => 3];
     $state = $req->state();
     $tz = config('app.display_timezone');
-    $settled = round((float) $invoice->total - $due, 2);
+    $docTotal = $invoice ? (float) $invoice->total : (float) $req->amount;
+    $docVat = $invoice ? (float) $invoice->vat : (float) ($req->sale['vat'] ?? 0);
+    $settled = $invoice ? round($docTotal - $due, 2) : 0.0;
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}">
@@ -34,7 +36,7 @@
         @if (session('error'))<div class="rounded-xl bg-rose-50 p-3 text-center text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert" data-pay-error>{{ session('error') }}</div>@endif
 
         <section class="card">
-            <p class="text-sm text-slate-500">{!! __('طلب دفع فاتورة من :name', ['name' => '<bdi class="font-semibold text-slate-800 dark:text-slate-100">'.e($req->sender_name).'</bdi>']) !!}</p>
+            <p class="text-sm text-slate-500">{!! __($invoice ? 'طلب دفع فاتورة من :name' : 'طلب دفع من :name', ['name' => '<bdi class="font-semibold text-slate-800 dark:text-slate-100">'.e($req->sender_name).'</bdi>']) !!}</p>
             <div class="mt-3 flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <div class="text-xs text-slate-500">{{ __('المبلغ المطلوب') }}</div>
@@ -91,23 +93,28 @@
 
         <section class="card p-0" data-invoice-items>
             <div class="flex items-center justify-between gap-3 px-5 pt-4">
-                <h2 class="font-bold">{{ __('الفاتورة :number', ['number' => '']) }}<bdi dir="ltr" class="tabular-nums">{{ $invoice->number }}</bdi></h2>
-                <a href="{{ StoreDomain::route('invoices.public', $invoice->public_token) }}" class="shrink-0 text-xs underline" target="_blank" rel="noopener">{{ __('عرض الفاتورة') }}</a>
+                @if ($invoice)
+                    <h2 class="font-bold">{{ __('الفاتورة :number', ['number' => '']) }}<bdi dir="ltr" class="tabular-nums">{{ $invoice->number }}</bdi></h2>
+                    <a href="{{ StoreDomain::route('invoices.public', $invoice->public_token) }}" class="shrink-0 text-xs underline" target="_blank" rel="noopener">{{ __('عرض الفاتورة') }}</a>
+                @else
+                    <h2 class="font-bold">{{ __('الطلب :number', ['number' => '']) }}<bdi dir="ltr" class="tabular-nums">{{ $req->reference() }}</bdi></h2>
+                    <span class="shrink-0 text-xs text-slate-500" data-invoice-after>{{ __('تصدر الفاتورة بعد الدفع') }}</span>
+                @endif
             </div>
             <ul class="divide-y divide-slate-100 dark:divide-slate-800">
-                @foreach ($invoice->items as $i)
+                @foreach ($req->lines() as $i)
                     <li class="flex items-center gap-3 px-5 py-3">
                         <div class="min-w-0 flex-1">
-                            <div class="truncate text-sm font-semibold">{{ $i->name }}</div>
-                            <div class="text-xs text-slate-500">× <span class="tabular-nums">{{ $q($i->quantity) }}</span></div>
+                            <div class="truncate text-sm font-semibold">{{ $i['name'] }}</div>
+                            <div class="text-xs text-slate-500">× <span class="tabular-nums">{{ $q($i['quantity']) }}</span></div>
                         </div>
-                        <div class="shrink-0 text-sm font-semibold tabular-nums">{{ $f($i->line_total) }}</div>
+                        <div class="shrink-0 text-sm font-semibold tabular-nums">{{ $f($i['line_total']) }}</div>
                     </li>
                 @endforeach
             </ul>
             <dl class="space-y-1.5 border-t border-slate-100 px-5 py-4 text-sm dark:border-slate-800">
-                @if ((float) $invoice->vat > 0)<div class="flex justify-between"><dt class="text-slate-500">{{ __('الضريبة') }}</dt><dd class="tabular-nums">{{ $f($invoice->vat) }}</dd></div>@endif
-                <div class="flex justify-between text-base font-bold"><dt>{{ __('الإجمالي') }}</dt><dd class="tabular-nums">{{ $f($invoice->total) }} {{ $cur }}</dd></div>
+                @if ($docVat > 0)<div class="flex justify-between"><dt class="text-slate-500">{{ __('الضريبة') }}</dt><dd class="tabular-nums">{{ $f($docVat) }}</dd></div>@endif
+                <div class="flex justify-between text-base font-bold"><dt>{{ __('الإجمالي') }}</dt><dd class="tabular-nums">{{ $f($docTotal) }} {{ $cur }}</dd></div>
                 @if ($state === 'open' && $settled > 0.004)<div class="flex justify-between" data-settled><dt class="text-slate-500">{{ __('المدفوع سابقًا') }}</dt><dd class="tabular-nums">{{ $f($settled) }}</dd></div>@endif
             </dl>
         </section>

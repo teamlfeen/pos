@@ -30,7 +30,7 @@ class InvoicePayController extends Controller
         if (! $req->opened_at) {
             $req->forceFill(['opened_at' => now()])->save();
         }
-        $req->loadMissing('invoice.items', 'invoice.party', 'store.establishment');
+        $req->loadMissing('invoice.items.product:id,sku', 'invoice.party', 'store.establishment');
         $store = $req->store;
         $open = $req->state() === 'open';
         $card = $payment && $payment->provider === 'hyperpay';
@@ -39,7 +39,7 @@ class InvoicePayController extends Controller
         return view('store.invoice-pay', [
             'req' => $req, 'invoice' => $req->invoice, 'store' => $store, 'est' => $store->establishment,
             'cur' => Currency::symbol($store->establishment->currency),
-            'due' => $open ? PosPayLinks::open($req->invoice) : (float) $req->amount,
+            'due' => $open ? $req->due() : (float) $req->amount,
             'tree' => $open ? $this->links->tree($req) : [],
             'closed' => $open ? null : $this->links->closedMessage($req),
             'payment' => $card ? $payment : null, 'widget' => $card ? $gateway->widgetUrl($payment->checkout_id) : null,
@@ -118,8 +118,8 @@ class InvoicePayController extends Controller
     /** @return array{0: PayRequest, 1: OnlinePayment} */
     private function resolve(string $token, string $payment): array
     {
-        $req = PayRequest::with('store.establishment', 'invoice')->where('token', $token)->whereNotNull('invoice_id')->firstOrFail();
-        $p = OnlinePayment::where('invoice_id', $req->invoice_id)->where('public_id', $payment)->firstOrFail();
+        $req = PayRequest::with('store.establishment', 'invoice')->where('token', $token)->where(fn ($q) => $q->whereNotNull('invoice_id')->orWhereNotNull('cash_register_id'))->firstOrFail();
+        $p = OnlinePayment::where('public_id', $payment)->where(fn ($q) => $q->where('pay_request_id', $req->id)->when($req->invoice_id, fn ($q) => $q->orWhere('invoice_id', $req->invoice_id)))->firstOrFail();
 
         return [$req, $p];
     }

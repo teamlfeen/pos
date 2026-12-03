@@ -11,13 +11,16 @@ use App\Models\PayRequest;
 use App\Models\User;
 use App\Payments\GatewayException;
 use App\Support\Countries;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * رابط الدفع من نقطة البيع (TAS-3003): تُصدر الفاتورة على حساب العميل، ويُرسل له رابط LFEEN Pay بالطرق التي اختارها الكاشير
- * (مدى، فيزا وماستركارد، Apple Pay، تابي، تمارا، من المفعّل في المتجر). الدفع عبر بوابة المتجر الإلكتروني نفسها (StorePayments)،
- * وعند تأكيده يُسجَّل سند قبض على الفاتورة في حساب مدفوعات المتجر فتُقفل تلقائيًا.
+ * رابط الدفع من نقطة البيع: يُرسل للعميل رابط LFEEN Pay بالطرق التي اختارها الكاشير (مدى، فيزا وماستركارد، Apple Pay، تابي، تمارا،
+ * من المفعّل في المتجر)، والدفع عبر بوابة المتجر الإلكتروني نفسها (StorePayments).
+ * من TAS-3017 لا تُصدر الفاتورة قبل نجاح الدفع: الطلب يُحفظ على الرابط (hold) ويُصدر عند تأكيد الدفعة (issue) بطريقة الدفع الفعلية وتفاصيلها.
+ * الروابط القديمة على فاتورة صادرة (TAS-3003) تُسدد بسند قبض كما كانت.
  */
 class PosPayLinks
 {
@@ -97,12 +100,7 @@ class PosPayLinks
      */
     public function create(Invoice $invoice, CashRegister $register, User $user, array $methods, string $phone): PayRequest
     {
-        $store = $this->store($register) ?? throw ValidationException::withMessages(['pay_link' => __('رابط الدفع غير متاح: فعّل الدفع الإلكتروني في متجرك أولًا.')]);
-        $keys = array_column($this->options($store), 'key');
-        $methods = array_values(array_intersect($keys, $methods));
-        if (! $methods) {
-            throw ValidationException::withMessages(['pay_link.methods' => __('اختر طريقة دفع واحدة على الأقل للرابط.')]);
-        }
+        [$store, $methods] = $this->allowed($register, $methods);
         $amount = self::open($invoice);
         if ($amount <= 0.004) {
             throw ValidationException::withMessages(['pay_link' => __('لا مبلغ متبقيًا على هذه الفاتورة.')]);
@@ -117,6 +115,125 @@ class PosPayLinks
             'methods' => $methods, 'phone' => $phone, 'amount' => $amount, 'status' => 'open',
             'expires_at' => now()->addHours(LfeenPay::settings($store)['hours']),
         ]);
+    }
+
+    /**
+     * طلب نقطة البيع على رابط دفع دون إصدار الفاتورة (TAS-3017): تُحسب الفاتورة كما ستصدر (بلا رقم ولا مخزون ولا قيد)،
+     * ويُحفظ الطلب على الرابط ليُصدر عند نجاح الدفع.
+     *
+     * @param  list<string>  $methods
+     *
+     * @throws ValidationException
+     */
+    public function hold(CashRegister $register, array $data, User $user, array $extra, ?array $food, array $methods, string $phone): PayRequest
+    {
+        [$store, $methods] = $this->allowed($register, $methods);
+        $preview = app(SaleService::class)->create($register, $data, $user, $extra + ['preview' => true]);
+        $amount = round((float) $preview->total, 2);
+        if ($amount <= 0.004) {
+            throw ValidationException::withMessages(['pay_link' => __('لا مبلغ للدفع بالرابط.')]);
+        }
+        $est = $register->branch->establishment;
+        unset($data['payments'], $data['pay_link'], $data['approval_token'], $data['enforce_discount_limit']);
+        $req = PayRequest::create([
+            'establishment_id' => $est->id, 'online_store_id' => $store->id, 'cash_register_id' => $register->id, 'party_id' => $data['party_id'] ?? null,
+            'token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), 'source' => 'merchant', 'user_id' => $user->id,
+            'sender_name' => Str::limit(trim(($est->brand_name ?: $est->name).($register->branch->name ? ' – '.$register->branch->name : '')), 120, ''),
+            'methods' => $methods, 'phone' => $phone, 'amount' => $amount, 'status' => 'open',
+            'expires_at' => now()->addHours(LfeenPay::settings($store)['hours']),
+            'sale' => [
+                'client_uuid' => $extra['client_uuid'] ?? null, 'data' => $data, 'extra' => array_diff_key($extra, ['client_uuid' => 1]), 'food' => $food,
+                'session_id' => $register->openSession?->id, 'approved_by' => $preview->discount_approved_by,
+                'subtotal' => (float) $preview->subtotal, 'discount' => (float) $preview->discount, 'vat' => (float) $preview->vat, 'total' => $amount,
+                'lines' => $preview->items->map(fn ($i) => ['name' => $i->name, 'sku' => (string) $i->product_id, 'quantity' => (float) $i->quantity,
+                    'price' => round((float) $i->line_total / max(0.001, (float) $i->quantity), 2), 'line_total' => (float) $i->line_total])->values()->all(),
+            ],
+        ]);
+        $req->update(['sale' => ['reference' => 'PL-'.$register->branch->code.'-'.str_pad((string) $req->id, 6, '0', STR_PAD_LEFT)] + $req->sale]);
+
+        return $req;
+    }
+
+    /** طلب سابق بالمعرّف نفسه من الجهاز (الرد ضاع أو مزامنة مكررة) */
+    public static function byUuid(int $registerId, string $uuid): ?PayRequest
+    {
+        return $uuid === '' ? null : PayRequest::where('cash_register_id', $registerId)->where('sale->client_uuid', $uuid)->latest('id')->first();
+    }
+
+    /**
+     * @param  list<string>  $methods
+     * @return array{0: OnlineStore, 1: list<string>}
+     */
+    private function allowed(CashRegister $register, array $methods): array
+    {
+        $store = $this->store($register) ?? throw ValidationException::withMessages(['pay_link' => __('رابط الدفع غير متاح: فعّل الدفع الإلكتروني في متجرك أولًا.')]);
+        $methods = array_values(array_intersect(array_column($this->options($store), 'key'), $methods));
+        if (! $methods) {
+            throw ValidationException::withMessages(['pay_link.methods' => __('اختر طريقة دفع واحدة على الأقل للرابط.')]);
+        }
+
+        return [$store, $methods];
+    }
+
+    /** رابط نقطة البيع الذي بدأت منه الدفعة */
+    public static function requestOf(OnlinePayment $p): ?PayRequest
+    {
+        return $p->pay_request_id ? PayRequest::find($p->pay_request_id) : ($p->invoice_id ? PayRequest::where('invoice_id', $p->invoice_id)->latest('id')->first() : null);
+    }
+
+    /** تفاصيل الدفعة الإلكترونية على سطر دفع الفاتورة: الطريقة والوقت ورقم العملية والموافقة */
+    public static function paymentMeta(OnlinePayment $p): array
+    {
+        return array_filter([
+            'channel' => 'link', 'provider' => $p->provider, 'method' => $p->method, 'label' => StorePayments::label($p), 'brand' => $p->brand, 'last4' => $p->last4,
+            'paid_at' => ($p->paid_at ?? now())->toIso8601String(), 'reference' => $p->merchant_reference, 'transaction' => $p->gateway_id,
+            'approval' => $p->approval_code, 'online_payment_id' => $p->id,
+        ], fn ($v) => $v !== null && $v !== '');
+    }
+
+    /**
+     * يصدر فاتورة الطلب المحفوظ على الرابط بعد نجاح الدفع (داخل معاملة StorePayments::apply).
+     * false = لم يعد ممكنًا (أُلغي الرابط، أو تغيّر الإجمالي، أو نفد المخزون…) فتُسترد الدفعة.
+     */
+    private function issue(PayRequest $req, OnlinePayment $p): bool
+    {
+        $req = PayRequest::whereKey($req->id)->lockForUpdate()->first();
+        // أُلغي الرابط قبل تأكيد الدفع (ربما دفع العميل بطريقة أخرى): لا فاتورة، والدفعة تُسترد. انتهاء الصلاحية وحده لا يمنع
+        if (! $req->pendingSale() || in_array($req->status, ['paid', 'cancelled'], true)) {
+            return false;
+        }
+        $sale = $req->sale;
+        $register = CashRegister::with('branch.establishment', 'openSession')->find($req->cash_register_id);
+        $user = User::find($req->user_id);
+        if (! $register || ! $user || abs((float) $p->amount - (float) $req->amount) > 0.005) {
+            return false;
+        }
+        $data = $sale['data'];
+        $data['expected_total'] = (float) $req->amount;
+        $data['payments'] = [[
+            'method' => 'transfer', 'amount' => (float) $p->amount, 'financial_account_id' => StorePayments::account($p)->id,
+            'reference' => Str::limit(StorePayments::label($p).' '.$p->merchant_reference, 100, ''), 'meta' => self::paymentMeta($p),
+        ]];
+        $extra = array_filter(($sale['extra'] ?? []) + ['client_uuid' => $sale['client_uuid'] ?? null, 'register_session_id' => $sale['session_id'] ?? null, 'discount_approved_by' => $sale['approved_by'] ?? null], fn ($v) => $v !== null);
+        try {
+            $invoice = DB::transaction(function () use ($register, $data, $user, $extra, $sale) {
+                $invoice = app(SaleService::class)->create($register, $data, $user, $extra);
+                if (! empty($sale['food']) && RestaurantOrders::on($register)) {
+                    app(RestaurantOrders::class)->settle($invoice, $user, $register, $sale['food']);
+                }
+
+                return $invoice;
+            });
+        } catch (ValidationException $e) {
+            Log::warning('POS pay link: sale could not be issued after payment', ['request' => $req->id, 'payment' => $p->id, 'errors' => $e->errors()]);
+            $req->update(['status' => 'cancelled', 'cancelled_at' => now(), 'sale' => ['error' => collect($e->errors())->flatten()->first()] + $sale]);
+
+            return false;
+        }
+        $req->update(['invoice_id' => $invoice->id, 'status' => 'paid', 'paid_at' => now()]);
+        $p->update(['invoice_id' => $invoice->id]);
+
+        return true;
     }
 
     /** شجرة طرق الدافع مقصورة على ما اختاره الكاشير ومتاح الآن في المتجر */
@@ -163,12 +280,16 @@ class PosPayLinks
      */
     public function settle(OnlinePayment $p): bool
     {
+        $req = self::requestOf($p);
+        if ($req && $req->invoice_id === null) {
+            return $req->pendingSale() ? $this->issue($req, $p) : false;
+        }
         $invoice = Invoice::with('party')->find($p->invoice_id);
         if (! $invoice || $invoice->status !== 'issued' || self::open($invoice) + 0.004 < (float) $p->amount) {
             return false;
         }
         // الدفعة بدأت من رابط صالح، فتُقبل ولو انتهت صلاحيته أو ألغاه الكاشير قبل تأكيدها
-        $req = self::latest($invoice);
+        $req = $req ?? self::latest($invoice);
         $register = CashRegister::with('branch.establishment')->findOrFail($invoice->cash_register_id);
         $user = User::find($req?->user_id ?? $invoice->user_id) ?? throw new \RuntimeException('POS pay link without a user');
         app(PartyVoucherService::class)->create($invoice->party, $register, 'in', [
@@ -193,11 +314,13 @@ class PosPayLinks
     /** نص رسالة الرابط للعميل (واتساب أو رسالة نصية) */
     public static function message(PayRequest $req, string $url): string
     {
-        $invoice = $req->invoice;
+        $party = $req->invoice?->party ?? $req->party;
 
         return implode("\n", array_filter([
-            $invoice?->party && $invoice->party->name !== $invoice->party->phone ? __('مرحبًا :name،', ['name' => $invoice->party->name]) : null,
-            __('رابط دفع فاتورتك رقم :number من :store بمبلغ :amount ر.س:', ['number' => $invoice?->number, 'store' => $req->sender_name, 'amount' => number_format((float) $req->amount, 2)]),
+            $party && $party->name !== $party->phone ? __('مرحبًا :name،', ['name' => $party->name]) : null,
+            $req->invoice
+                ? __('رابط دفع فاتورتك رقم :number من :store بمبلغ :amount ر.س:', ['number' => $req->invoice->number, 'store' => $req->sender_name, 'amount' => number_format((float) $req->amount, 2)])
+                : __('رابط دفع طلبك رقم :number من :store بمبلغ :amount ر.س، وتصلك الفاتورة بعد الدفع:', ['number' => $req->reference(), 'store' => $req->sender_name, 'amount' => number_format((float) $req->amount, 2)]),
             $url,
         ]));
     }

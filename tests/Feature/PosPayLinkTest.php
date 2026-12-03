@@ -21,7 +21,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-/** رابط الدفع في نقطة البيع (TAS-3003): الفاتورة على حساب العميل، ويدفعها من رابط بالطرق التي اختارها الكاشير، فتُسدَّد تلقائيًا */
+/** رابط الدفع في نقطة البيع (TAS-3003): العميل يدفع من رابط بالطرق التي اختارها الكاشير، ولا تصدر الفاتورة إلا بعد نجاح الدفع (TAS-3017) */
 class PosPayLinkTest extends TestCase
 {
     use RefreshDatabase;
@@ -75,100 +75,148 @@ class PosPayLinkTest extends TestCase
         $this->store->update(['addons' => []]);
         $this->assertNull(app(PosPayLinks::class)->forPos($this->register));
         $this->sell(['methods' => ['mada'], 'phone' => '0551234567'])->assertStatus(422)->assertJsonValidationErrors('pay_link');
-        $this->assertSame(0, Invoice::where('cash_register_id', $this->register->id)->whereHas('payments', fn ($q) => $q->where('method', 'credit'))->count());
+        $this->assertSame(0, PayRequest::count());
     }
 
-    public function test_cashier_sends_a_link_and_the_customer_pays_by_card_so_the_invoice_settles(): void
+    public function test_no_invoice_before_the_link_is_paid_then_it_is_issued_with_the_actual_payment(): void
     {
+        $before = Invoice::count();
+        $stock = (float) DB::table('stock_levels')->where('location_id', $this->register->location_id)->where('product_id', $this->product->id)->value('quantity');
         $data = $this->sell(['methods' => ['mada', 'tabby'], 'phone' => '0551234567'])->assertCreated()->json();
-        $invoice = Invoice::findOrFail($data['id']);
         $req = PayRequest::sole();
-        $party = Party::findOrFail($invoice->party_id);
-        $total = (float) $invoice->total;
 
-        // العميل من الجوال، والفاتورة على حسابه بلا سداد
+        // لا فاتورة ولا خصم مخزون ولا دين على العميل قبل الدفع (#79)
+        $this->assertTrue($data['pending']);
+        $this->assertNull($data['invoice']);
+        $this->assertSame($before, Invoice::count());
+        $this->assertEqualsWithDelta($stock, (float) DB::table('stock_levels')->where('location_id', $this->register->location_id)->where('product_id', $this->product->id)->value('quantity'), 0.001);
+        $party = Party::findOrFail($req->party_id);
         $this->assertSame('0551234567', $party->phone);
-        $this->assertSame('unpaid', $invoice->payment_status);
-        $this->assertEqualsWithDelta($total, (float) $party->balance, 0.001);
+        $this->assertEqualsWithDelta(0, (float) $party->balance, 0.001);
+        $total = (float) $req->amount;
+        $this->assertGreaterThan(0, $total);
+        $this->assertSame($req->reference(), $data['reference']);
+        $this->assertStringStartsWith('PL-', $data['reference']);
         $this->assertSame(['mada', 'tabby'], $req->methods);
-        $this->assertEqualsWithDelta($total, (float) $req->amount, 0.001);
         $this->assertSame(route('store.lfeen', $req->token), $data['pay_link']['url']);
         $this->assertStringStartsWith('https://wa.me/966551234567?text=', $data['pay_link']['whatsapp']);
-        $this->assertStringStartsWith('sms:+966551234567?&body=', $data['pay_link']['sms']);
-        $this->assertStringContainsString($invoice->number, $data['pay_link']['text']);
-        $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()->assertSee('data-invoice-pay-link="open"', false)->assertSee($data['pay_link']['whatsapp'], false);
+        $this->assertStringContainsString($req->reference(), $data['pay_link']['text']);
+        $this->actingAs($this->owner)->getJson(route('pos.pay-links.show', $req))->assertOk()->assertJsonPath('pending', true)->assertJsonPath('pay_link.state', 'open');
+        $this->actingAs($this->owner)->get(route('invoices.index'))->assertOk()->assertSee('data-pending-links', false)->assertSee($req->reference());
 
-        // صفحة العميل: الفاتورة والطرق المختارة فقط
-        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-invoice-pay="open"', false)->assertSee($invoice->number)
-            ->assertSee('data-pay="mada"', false)->assertSee('data-pay="tabby"', false)->assertDontSee('data-pay="tamara"', false)->assertDontSee('data-pay="applepay"', false);
+        // صفحة العميل: الطلب وسطوره والطرق المختارة فقط، والفاتورة بعد الدفع
+        $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-invoice-pay="open"', false)->assertSee($req->reference())->assertSee('data-invoice-after', false)
+            ->assertSee($this->product->name)->assertSee('data-pay="mada"', false)->assertSee('data-pay="tabby"', false)->assertDontSee('data-pay="tamara"', false);
         $this->post(route('store.lfeen.start', $req->token), ['method' => 'tamara'])->assertRedirect(route('store.lfeen', $req->token))->assertSessionHas('error');
-        $this->assertSame(0, OnlinePayment::count());
 
-        // يدفع بمدى في نموذج الصفحة نفسها
+        // يدفع بمدى
         $to = $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect()->headers->get('Location');
         $p = OnlinePayment::sole();
-        $this->assertSame(route('store.lfeen.card', [$req->token, $p->public_id]), $to);
-        $this->assertSame([$invoice->id, null, 'store_order'], [$p->invoice_id, $p->online_order_id, $p->purpose]);
-        $this->get('/pay/'.$p->link_token)->assertNotFound(); // ليس رابط طلب متجر
-        $this->get($to)->assertOk()->assertSee('paymentWidgets', false)->assertSee(route('store.lfeen.result', [$req->token, $p->public_id]), false);
+        $this->assertSame([null, $req->id, 'store_order'], [$p->invoice_id, $p->pay_request_id, $p->purpose]);
+        $this->assertEqualsWithDelta($total, (float) $p->amount, 0.001);
+        $this->get('/pay/'.$p->link_token)->assertNotFound();
+        $this->get($to)->assertOk()->assertSee('paymentWidgets', false);
         $this->postJson('/payments/simulator/'.$p->fresh()->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
         $this->get(route('store.lfeen.result', [$req->token, $p->public_id]))->assertRedirect(route('store.lfeen', $req->token))->assertSessionHas('status');
 
-        // سند قبض على الفاتورة في محفظة مدفوعات المتجر، والمبلغ في المحفظة بعد مدة الحجز
-        $this->assertSame('paid', $p->fresh()->status);
-        $this->assertSame('paid', $req->fresh()->status);
-        $this->assertEqualsWithDelta(0, PosPayLinks::open($invoice->fresh()), 0.001);
+        // صدرت الفاتورة الآن مدفوعة بالطريقة الفعلية وتفاصيلها
+        $invoice = Invoice::where('cash_register_id', $this->register->id)->latest('id')->firstOrFail();
+        $this->assertSame($before + 1, Invoice::count());
+        $this->assertSame([$invoice->id, 'paid'], [$req->fresh()->invoice_id, $req->fresh()->status]);
+        $this->assertSame($invoice->id, $p->fresh()->invoice_id);
+        $this->assertSame('paid', $invoice->payment_status);
+        $this->assertEqualsWithDelta($total, (float) $invoice->total, 0.001);
+        $this->assertSame($party->id, $invoice->party_id);
         $this->assertEqualsWithDelta(0, (float) $party->fresh()->balance, 0.001);
-        $voucher = CashMovement::where('party_id', $party->id)->where('category', 'customer_payment')->sole();
-        $this->assertSame('store_wallet', FinancialAccount::find($voucher->financial_account_id)?->system_key);
-        $this->assertSame('link', $voucher->channel);
+        $this->assertEqualsWithDelta($stock - 2, (float) DB::table('stock_levels')->where('location_id', $this->register->location_id)->where('product_id', $this->product->id)->value('quantity'), 0.001);
+        $pay = $invoice->payments->sole();
+        $this->assertSame('transfer', $pay->method);
+        $this->assertTrue($pay->isLink());
+        $this->assertSame('store_wallet', FinancialAccount::find($pay->financial_account_id)?->system_key);
+        $this->assertSame([$p->merchant_reference, $p->fresh()->gateway_id, 'mada'], [$pay->meta['reference'], $pay->meta['transaction'], $pay->meta['method']]);
+        $this->assertStringStartsWith('رابط الدفع — البطاقات البنكية', $pay->methodLabel([]));
         $entries = StoreWalletEntry::where('online_payment_id', $p->id)->get();
         $this->assertSame(['fee', 'payment'], $entries->pluck('kind')->sort()->values()->all());
-        $this->assertTrue($entries->every(fn ($e) => $e->available_at !== null && $e->online_order_id === null));
         $this->assertStringContainsString($invoice->number, $entries->first()->description);
 
-        $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()->assertSee('data-invoice-pay-link="paid"', false)->assertSee('data-settled-later', false)->assertSee('مسدّدة')->assertDontSee('تستحق اليوم');
+        // نقطة البيع تعرف بالإصدار، وصفحة الفاتورة تعرض الطريقة الفعلية بتفاصيلها لا «آجل»
+        $this->actingAs($this->owner)->getJson(route('pos.pay-links.show', $req))->assertOk()->assertJsonPath('pending', false)->assertJsonPath('invoice.number', $invoice->number);
+        $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()
+            ->assertSee('data-pay-row="link"', false)->assertSee('رابط الدفع — البطاقات البنكية')->assertSee('رقم العملية')->assertSee($p->merchant_reference)
+            ->assertDontSee('data-pay-row="credit"', false)->assertSee('مدفوعة');
         // مرة واحدة
         $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-invoice-pay="paid"', false)->assertDontSee('data-pay="mada"', false);
         $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertSessionHas('error');
         $this->assertSame(1, OnlinePayment::count());
     }
 
-    public function test_tabby_pays_the_link_and_returns_to_the_customer_page(): void
+    public function test_tabby_pays_the_link_and_the_invoice_is_issued(): void
     {
         $party = Party::where('establishment_id', $this->owner->establishment_id)->where('is_customer', true)->firstOrFail();
         $party->update(['credit_limit' => 1, 'balance' => 0, 'address' => ['city' => 'جدة', 'street' => 'شارع التحلية']]); // حد الائتمان لا ينطبق على رابط الدفع، والعنوان مصفوفة
-        $data = $this->sell(['methods' => ['tabby'], 'phone' => '0559998877'], $party->id)->assertCreated()->json();
-        $invoice = Invoice::findOrFail($data['id']);
-        $this->assertSame($party->id, $invoice->party_id);
+        $before = Invoice::count();
+        $this->sell(['methods' => ['tabby'], 'phone' => '0559998877'], $party->id)->assertCreated();
         $req = PayRequest::sole();
-        $this->assertSame('0559998877', $req->phone);
+        $this->assertSame([$party->id, '0559998877'], [$req->party_id, $req->phone]);
 
-        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect(); // ممنوعة في هذا الرابط
-        $req->update(['methods' => ['mada', 'tabby']]);
-        $card = $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect()->headers->get('Location');
-        $this->get($card)->assertOk()->assertSee('paymentWidgets', false);
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect()->assertSessionHas('error'); // ممنوعة في هذا الرابط
         $res = $this->post(route('store.lfeen.start', $req->token), ['method' => 'tabby'])->assertRedirect();
         $p = OnlinePayment::where('provider', 'tabby')->sole();
         $this->assertSame($p->redirect_url, $res->headers->get('Location'));
+        $this->assertSame($before, Invoice::count());
         $back = $this->post(route('store.pay.decide', $p->gateway_id), ['approve' => 1])->headers->get('Location');
         $this->assertStringContainsString('/lp/'.$req->token.'/back/'.$p->public_id.'/success', $back);
         $this->get($back)->assertRedirect(route('store.lfeen', $req->token));
         $this->assertSame('paid', $p->fresh()->status);
-        $this->assertEqualsWithDelta(0, PosPayLinks::open($invoice->fresh()), 0.001);
+        $invoice = Invoice::findOrFail($req->fresh()->invoice_id);
+        $this->assertSame([$party->id, 'paid'], [$invoice->party_id, $invoice->payment_status]);
+        $this->assertSame('tabby', $invoice->payments->sole()->meta['provider']);
+        $this->assertStringContainsString('تابي', $invoice->payments->sole()->methodLabel([]));
     }
 
-    public function test_invoice_settled_another_way_closes_the_link(): void
+    public function test_cancelled_link_issues_nothing_and_a_late_payment_is_refunded(): void
     {
-        $data = $this->sell(['methods' => ['mada'], 'phone' => '0551234567'])->assertCreated()->json();
-        $invoice = Invoice::findOrFail($data['id']);
+        $before = Invoice::count();
+        $this->sell(['methods' => ['mada'], 'phone' => '0551234567'])->assertCreated();
         $req = PayRequest::sole();
-        // دفع العميل نقدًا في المتجر قبل فتح الرابط
-        app(PartyVoucherService::class)->create($invoice->party, $this->register, 'in', ['method' => 'cash', 'amount' => (float) $invoice->total], $this->owner);
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect();
+        $p = OnlinePayment::sole();
+        // الكاشير يلغي الرابط والعميل في نموذج البطاقة
+        $this->actingAs($this->owner)->postJson(route('pos.pay-links.cancel', $req))->assertOk()->assertJsonPath('pay_link.state', 'cancelled');
+        $this->postJson('/payments/simulator/'.$p->fresh()->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
+        $this->get(route('store.lfeen.result', [$req->token, $p->public_id]));
+        $this->assertSame($before, Invoice::count());
+        $this->assertSame('cancelled', $req->fresh()->status);
+        $this->assertEqualsWithDelta((float) $p->amount, (float) $p->fresh()->refunded_amount, 0.001);
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertSessionHas('error');
+    }
+
+    public function test_the_same_sale_sent_twice_keeps_one_link(): void
+    {
+        $body = ['cash_register_id' => $this->register->id, 'client_uuid' => '9b2f6a3e-0b4c-4f1e-9a51-2a0c5f0d7e11',
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]], 'payments' => [['method' => 'link', 'amount' => 1]], 'pay_link' => ['methods' => ['mada'], 'phone' => '0551234567']];
+        $a = $this->actingAs($this->owner)->postJson(route('pos.store'), $body)->assertCreated()->json('pay_request_id');
+        $b = $this->actingAs($this->owner)->postJson(route('pos.store'), $body)->assertCreated()->json('pay_request_id');
+        $this->assertSame($a, $b);
+        $this->assertSame(1, PayRequest::count());
+    }
+
+    public function test_old_link_on_an_issued_invoice_shows_the_actual_payment_instead_of_credit(): void
+    {
+        // روابط TAS-3003: الفاتورة صدرت آجلة، ثم سُددت من الرابط بسند قبض
+        $party = PosPayLinks::customer($this->owner->establishment_id, '0551234567');
+        $invoice = app(\App\Services\SaleService::class)->create($this->register, ['party_id' => $party->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 1]],
+            'payments' => [['method' => 'credit', 'amount' => 100000, 'link' => true]]], $this->owner);
+        $req = app(PosPayLinks::class)->create($invoice, $this->register, $this->owner, ['mada'], '0551234567');
+        $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()->assertSee('data-invoice-pay-link="open"', false)->assertSee('data-pay-row="credit"', false);
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect();
+        $p = OnlinePayment::sole();
+        $this->postJson('/payments/simulator/'.$p->fresh()->checkout_id, ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031'])->assertOk();
+        $this->get(route('store.lfeen.result', [$req->token, $p->public_id]));
         $this->assertEqualsWithDelta(0, PosPayLinks::open($invoice->fresh()), 0.001);
-        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect(route('store.lfeen', $req->token))->assertSessionHas('error');
-        $this->assertSame(0, OnlinePayment::count());
-        $this->get(route('store.lfeen', $req->token))->assertOk()->assertDontSee('data-pay="mada"', false);
+        $this->assertSame('link', CashMovement::where('party_id', $party->id)->where('category', 'customer_payment')->sole()->channel);
+        $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()
+            ->assertSee('data-pay-row="link"', false)->assertSee('رابط الدفع — البطاقات البنكية')->assertSee($p->merchant_reference)->assertDontSee('data-pay-row="credit"', false)->assertSee('مسدّدة');
     }
 
     public function test_link_needs_methods_and_a_phone(): void
@@ -179,6 +227,11 @@ class PosPayLinkTest extends TestCase
             'cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 1]],
             'payments' => [['method' => 'link', 'amount' => 1000]],
         ])->assertStatus(422)->assertJsonValidationErrors('pay_link');
+        // الرابط يغطي الفاتورة كاملة ولا يُجمع مع النقد
+        $this->actingAs($this->owner)->postJson(route('pos.store'), [
+            'cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 1]],
+            'payments' => [['method' => 'cash', 'amount' => 1], ['method' => 'link', 'amount' => 1000]], 'pay_link' => ['methods' => ['mada'], 'phone' => '0551234567'],
+        ])->assertStatus(422)->assertJsonValidationErrors('payments');
         $this->assertSame(0, PayRequest::count());
     }
 }
