@@ -26,7 +26,25 @@ class LfeenPay
     /** صلاحية الرابط بالساعات (يختارها التاجر) */
     public const HOURS = [1, 6, 24, 48, 72];
 
-    public const DEFAULTS = ['methods' => self::METHODS, 'hours' => 24, 'customer' => true];
+    /** وسائل إرسال الرابط من نقطة البيع (TAS-3016): واتساب من الجهاز، ورسالة نصية (من المنصة إن ضُبط مزوّدها)، ورمز QR يمسحه العميل، ونسخ الرابط */
+    public const SENDS = ['whatsapp', 'sms', 'qr', 'copy'];
+
+    /** ما يحدث في نقطة البيع بعد نجاح الدفع: نافذة الفاتورة بخيارات الطباعة، أو طباعة الإيصال تلقائيًا، أو تنبيه فقط */
+    public const AFTER = ['dialog', 'print', 'notify'];
+
+    public const DEFAULTS = ['methods' => self::METHODS, 'hours' => 24, 'customer' => true, 'send' => self::SENDS, 'pos_after' => 'dialog'];
+
+    /** @return array<string, string> */
+    public static function sendLabels(): array
+    {
+        return ['whatsapp' => __('واتساب'), 'sms' => __('رسالة نصية'), 'qr' => __('رمز QR على الشاشة'), 'copy' => __('نسخ الرابط')];
+    }
+
+    /** @return array<string, string> */
+    public static function afterLabels(): array
+    {
+        return ['dialog' => __('عرض الفاتورة بخيارات الطباعة'), 'print' => __('طباعة الإيصال تلقائيًا'), 'notify' => __('تنبيه فقط')];
+    }
 
     public function __construct(private readonly StorePayments $payments) {}
 
@@ -40,13 +58,15 @@ class LfeenPay
         };
     }
 
-    /** إعداد المتجر: methods (المسموح بها)، وhours (الصلاحية)، وcustomer (يرسله العميل من طلبه) */
+    /** إعداد المتجر: methods (المسموح بها)، وhours (الصلاحية)، وcustomer (يرسله العميل من طلبه)، وsend وpos_after لنقطة البيع */
     public static function settings(OnlineStore $store): array
     {
         $s = (array) (((array) ($store->payment_settings ?? []))['lfeen_pay'] ?? []) + self::DEFAULTS;
         $s['methods'] = array_values(array_intersect(self::METHODS, (array) $s['methods']));
         $s['hours'] = in_array((int) $s['hours'], self::HOURS, true) ? (int) $s['hours'] : self::DEFAULTS['hours'];
         $s['customer'] = (bool) $s['customer'];
+        $s['send'] = array_values(array_intersect(self::SENDS, (array) $s['send'])) ?: self::SENDS;
+        $s['pos_after'] = in_array($s['pos_after'], self::AFTER, true) ? $s['pos_after'] : self::DEFAULTS['pos_after'];
 
         return $s;
     }

@@ -682,7 +682,9 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/pos', [PosController::class, 'index'])->name('pos');
     Route::post('/pos/sale', [PosController::class, 'store'])->name('pos.store');
+    Route::get('/pos/pay-links', [PosController::class, 'payLinks'])->name('pos.pay-links.index');
     Route::get('/pos/pay-links/{payRequest}', [PosController::class, 'payLinkStatus'])->name('pos.pay-links.show');
+    Route::post('/pos/pay-links/{payRequest}/send', [PosController::class, 'payLinkSend'])->middleware('throttle:20,1')->name('pos.pay-links.send');
     Route::post('/pos/pay-links/{payRequest}/cancel', [PosController::class, 'payLinkCancel'])->name('pos.pay-links.cancel');
     Route::post('/pos/orders/{quotation}/invoice', [PosOrderController::class, 'invoice'])->middleware('throttle:60,1')->name('pos.orders.invoice');
     Route::post('/pos/approve', [PosController::class, 'approve'])->name('pos.approve');

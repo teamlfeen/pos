@@ -11,6 +11,8 @@ use App\Models\PayRequest;
 use App\Models\User;
 use App\Payments\GatewayException;
 use App\Support\Countries;
+use App\Support\Sms;
+use App\Support\StoreDomain;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -52,12 +54,60 @@ class PosPayLinks
         return $out;
     }
 
-    /** إعداد نقطة البيع: الطرق، ومدة الصلاحية، أو null إن لم يكن في المنشأة دفع إلكتروني مفعّل */
+    /**
+     * إعداد نقطة البيع: الطرق، ومدة الصلاحية، ووسائل الإرسال المسموحة (sms.auto = ترسلها المنصة)، وما بعد الدفع (TAS-3016)،
+     * أو null إن لم يكن في المنشأة دفع إلكتروني مفعّل
+     */
     public function forPos(CashRegister $register): ?array
     {
         $store = $this->store($register);
+        if (! $store) {
+            return null;
+        }
+        $s = LfeenPay::settings($store);
+        $labels = LfeenPay::sendLabels();
 
-        return $store ? ['methods' => $this->options($store), 'hours' => LfeenPay::settings($store)['hours'], 'hoursLabel' => LfeenPay::hoursLabel(LfeenPay::settings($store)['hours'])] : null;
+        return ['methods' => $this->options($store), 'hours' => $s['hours'], 'hoursLabel' => LfeenPay::hoursLabel($s['hours']), 'after' => $s['pos_after'],
+            'send' => array_map(fn ($v) => ['key' => $v, 'label' => $labels[$v], 'auto' => $v === 'sms' && self::smsAuto()], $s['send'])];
+    }
+
+    /** وسيلة الإرسال مسموحة في إعداد المتجر (تُفحص قبل حفظ الطلب على الرابط) */
+    public static function checkVia(?OnlineStore $store, ?string $via): void
+    {
+        if ($via !== null && $store && ! in_array($via, LfeenPay::settings($store)['send'], true)) { // بلا متجر يرفض hold الرابط برسالته
+            throw ValidationException::withMessages(['pay_link.via' => __('وسيلة الإرسال غير متاحة في إعداد متجرك.')]);
+        }
+    }
+
+    /** الرسالة النصية ترسلها المنصة (مزوّد مضبوط، أو بيئة تطوير تكتبها في السجل)، وإلا تُفتح في تطبيق الرسائل على الجهاز */
+    public static function smsAuto(): bool
+    {
+        return Sms::available();
+    }
+
+    /**
+     * يرسل الرابط بالوسيلة التي اختارها الكاشير ويسجلها: الرسالة النصية من المنصة، والباقي يتم على الجهاز
+     * (واتساب يُفتح، ورمز QR يُعرض، والرابط يُنسخ). ok = false إذا فشل إرسال المنصة، فيعرض الكاشير الوسائل الأخرى.
+     *
+     * @return array{via: string, auto: bool, ok: bool}
+     */
+    public function deliver(PayRequest $req, string $via): array
+    {
+        self::checkVia($req->online_store_id ? OnlineStore::find($req->online_store_id) : null, $via);
+        if ($req->state() !== 'open') {
+            throw ValidationException::withMessages(['pay_link' => __('الرابط لم يعد بانتظار الدفع.')]);
+        }
+        $auto = $via === 'sms' && self::smsAuto();
+        $ok = true;
+        if ($auto) {
+            $url = StoreDomain::route('store.lfeen', $req->token);
+            $ok = (bool) rescue(fn () => Sms::send((string) $req->phone, self::message($req, $url)), false);
+        }
+        if ($ok) {
+            $req->update(['sent_via' => $via, 'sent_at' => now()]);
+        }
+
+        return ['via' => $via, 'auto' => $auto, 'ok' => $ok];
     }
 
     /** المتبقي على الفاتورة كما في أعمار الديون (السندات غير المخصصة تُحسب على الأقدم) */

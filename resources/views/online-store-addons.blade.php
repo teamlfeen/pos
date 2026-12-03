@@ -329,9 +329,9 @@
             <div class="mb-3 flex flex-wrap items-center gap-2">
                 <h2 class="text-lg font-bold" dir="ltr">LFEEN Pay</h2>
                 <span class="text-sm text-slate-500">{{ __('رابط دفع جاهز للطلب يدفعه شخص آخر. يُنشأ من صفحة الطلب لديك، ومن صفحة طلب العميل إن سمحت.') }}</span>
-                <button type="button" class="btn btn-primary ms-auto" onclick="openForm('dlg-lfeen', {{ json_encode(['methods' => $lp['methods'], 'hours' => $lp['hours'], 'customer' => $lp['customer']]) }}, '{{ route('online-stores.lfeen-pay.update', $store) }}')">{{ __('إعداد') }}</button>
+                <button type="button" class="btn btn-primary ms-auto" onclick="openForm('dlg-lfeen', {{ json_encode(['methods' => $lp['methods'], 'hours' => $lp['hours'], 'customer' => $lp['customer'], 'send' => $lp['send'], 'pos_after' => $lp['pos_after']]) }}, '{{ route('online-stores.lfeen-pay.update', $store) }}')">{{ __('إعداد') }}</button>
             </div>
-            <div class="card grid gap-4 text-sm sm:grid-cols-3">
+            <div class="card grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
                 <div><div class="text-xs text-slate-500">{{ __('طرق الدفع في الرابط') }}</div>
                     <div class="mt-1 flex flex-wrap gap-1.5">
                         @foreach ($lp['methods'] as $m)
@@ -341,6 +341,9 @@
                 </div>
                 <div><div class="text-xs text-slate-500">{{ __('صلاحية الرابط') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::hoursLabel($lp['hours']) }}</div></div>
                 <div><div class="text-xs text-slate-500">{{ __('يرسله العميل من طلبه') }}</div><div class="mt-1 font-semibold">{{ $lp['customer'] ? __('نعم') : __('لا، من المتجر فقط') }}</div></div>
+                <div data-lp-send><div class="text-xs text-slate-500">{{ __('إرساله من نقطة البيع') }}</div>
+                    <div class="mt-1 flex flex-wrap gap-1.5">@foreach ($lp['send'] as $v)<span class="badge">{{ \App\Services\LfeenPay::sendLabels()[$v] }}</span>@endforeach</div></div>
+                <div data-lp-after><div class="text-xs text-slate-500">{{ __('بعد نجاح الدفع في نقطة البيع') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::afterLabels()[$lp['pos_after']] }}</div></div>
             </div>
             @unless ($lpLive)
                 <p class="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200" data-lp-off>{{ __('لا تظهر LFEEN Pay حتى تكون طريقة واحدة على الأقل منها مفعّلة وجاهزة في «الدفع الإلكتروني» أعلاه.') }}</p>
@@ -358,6 +361,17 @@
             <div><label class="label" for="lp-hours">{{ __('صلاحية الرابط') }}</label>
                 <select id="lp-hours" name="hours" class="input" required>@foreach (\App\Services\LfeenPay::HOURS as $h)<option value="{{ $h }}">{{ \App\Services\LfeenPay::hoursLabel($h) }}</option>@endforeach</select></div>
             <label class="flex items-center gap-2 self-end text-sm"><input type="hidden" name="customer" value="0"><input type="checkbox" name="customer" value="1"> {{ __('يرسله العميل من صفحة طلبه') }}</label>
+            <fieldset class="sm:col-span-2"><legend class="label">{{ __('وسائل إرساله من نقطة البيع') }}</legend>
+                <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    @foreach (\App\Services\LfeenPay::sendLabels() as $v => $label)
+                        <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700"><input type="checkbox" name="send[]" value="{{ $v }}"> {{ $label }}</label>
+                    @endforeach
+                </div>
+                <p class="mt-1 text-xs text-slate-500">{{ \App\Support\Sms::driver() !== 'log' ? __('الرسالة النصية تُرسل تلقائيًا من المنصة باسم متجرك.') : __('الرسالة النصية تُفتح في تطبيق الرسائل على الجهاز حتى تفعّل المنصة مزوّد الرسائل.') }}</p>
+            </fieldset>
+            <div class="sm:col-span-2"><label class="label" for="lp-after">{{ __('بعد نجاح الدفع في نقطة البيع') }}</label>
+                <select id="lp-after" name="pos_after" class="input" required>@foreach (\App\Services\LfeenPay::afterLabels() as $v => $label)<option value="{{ $v }}">{{ $label }}</option>@endforeach</select>
+                <p class="mt-1 text-xs text-slate-500">{{ __('يتابع الكاشير البيع أثناء الانتظار، ولا تظهر الطباعة ولا يُطبع شيء إلا بعد التحقق من نجاح الدفع.') }}</p></div>
             <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يبقى الطلب بانتظار الدفع حتى تنتهي صلاحية الرابط، ولا يصلك قبل الدفع. ويظهر للدافع من الطرق المختارة ما هو مفعّل في متجرك فقط.') }}</p>
         </x-form-dialog>
     @endif

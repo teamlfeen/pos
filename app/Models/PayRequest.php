@@ -26,6 +26,7 @@ class PayRequest extends Model
             'expires_at' => 'datetime',
             'opened_at' => 'datetime',
             'paid_at' => 'datetime',
+            'sent_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'methods' => 'array',
             'sale' => 'array',

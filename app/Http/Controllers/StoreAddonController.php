@@ -206,7 +206,7 @@ class StoreAddonController extends Controller
         return redirect()->route('online-stores.payments', $store)->with('status', __('تم حفظ إعداد «:name».', ['name' => __(StorePayments::METHODS[$method][0])]));
     }
 
-    /** إعداد LFEEN Pay (TAS-2824): الطرق المسموحة في الرابط، وصلاحيته، وإرسال العميل له من طلبه */
+    /** إعداد LFEEN Pay (TAS-2824): الطرق المسموحة في الرابط، وصلاحيته، وإرسال العميل له من طلبه، ووسائل إرساله وما بعد الدفع في نقطة البيع (TAS-3016) */
     public function saveLfeenPay(Request $request, OnlineStore $store): RedirectResponse
     {
         $this->own($request, $store);
@@ -214,8 +214,12 @@ class StoreAddonController extends Controller
             'methods' => ['required', 'array', 'min:1'],
             'methods.*' => [Rule::in(LfeenPay::METHODS)],
             'hours' => ['required', 'integer', Rule::in(LfeenPay::HOURS)],
-        ], ['methods.required' => __('اختر طريقة دفع واحدة على الأقل.')]);
-        $store->update(['payment_settings' => ['lfeen_pay' => ['methods' => array_values(array_unique($data['methods'])), 'hours' => (int) $data['hours'], 'customer' => $request->boolean('customer')]]
+            'send' => ['sometimes', 'required', 'array', 'min:1'], // غيابها يُبقي الإعداد الحالي
+            'send.*' => [Rule::in(LfeenPay::SENDS)],
+            'pos_after' => ['sometimes', 'required', Rule::in(LfeenPay::AFTER)],
+        ], ['methods.required' => __('اختر طريقة دفع واحدة على الأقل.'), 'send.required' => __('اختر وسيلة إرسال واحدة على الأقل.')]);
+        $store->update(['payment_settings' => ['lfeen_pay' => ['methods' => array_values(array_unique($data['methods'])), 'hours' => (int) $data['hours'], 'customer' => $request->boolean('customer'),
+            'send' => array_values(array_unique($data['send'] ?? LfeenPay::settings($store)['send'])), 'pos_after' => $data['pos_after'] ?? LfeenPay::settings($store)['pos_after']]]
             + (array) ($store->payment_settings ?? [])]);
 
         return redirect()->to(route('online-stores.payments', $store).'#lfeen-pay')->with('status', __('تم حفظ إعداد «:name».', ['name' => 'LFEEN Pay']));

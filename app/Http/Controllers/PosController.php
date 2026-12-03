@@ -43,6 +43,7 @@ use App\Services\PartyAddressService;
 use App\Services\PaymentMethods;
 use App\Services\PosApprovalService;
 use App\Services\PosDelivery;
+use App\Services\LfeenPay;
 use App\Services\PosPayLinks;
 use App\Services\PriceLists;
 use App\Services\ProductLibrary;
@@ -331,10 +332,16 @@ class PosController extends Controller
         $link = self::payLink($data, $register, isset($extra['offline_at']));
         if ($link) {
             // رابط الدفع لا يُصدر الفاتورة قبل نجاح الدفع (TAS-3017): الطلب يُحفظ على الرابط ويُصدر عند تأكيد الدفعة
-            $req = PosPayLinks::byUuid($register->id, (string) ($data['client_uuid'] ?? ''))
-                ?? app(PosPayLinks::class)->hold($register, $data, $request->user(), $extra, $food, $link['methods'], $link['phone']);
+            $req = PosPayLinks::byUuid($register->id, (string) ($data['client_uuid'] ?? ''));
+            $sent = null;
+            if (! $req) {
+                PosPayLinks::checkVia(app(PosPayLinks::class)->store($register), $link['via']);
+                $req = app(PosPayLinks::class)->hold($register, $data, $request->user(), $extra, $food, $link['methods'], $link['phone']);
+                // الإرسال بالوسيلة المختارة (TAS-3016)؛ الطلب محفوظ حتى لو فشلت الرسالة، والكاشير يعيد الإرسال من نافذة الانتظار
+                $sent = $link['via'] ? app(PosPayLinks::class)->deliver($req, $link['via']) : null;
+            }
 
-            return response()->json(self::pendingPayload($req), 201);
+            return response()->json(self::pendingPayload($req->fresh(), true) + ['sent' => $sent], 201);
         }
         $tickets = [];
         try {
@@ -360,16 +367,46 @@ class PosController extends Controller
             'pay_link' => null], 201);
     }
 
-    /** طلب ينتظر الدفع بالرابط: الرابط وحالته، والفاتورة بعد صدورها */
-    public static function pendingPayload(PayRequest $req): array
+    /** طلب ينتظر الدفع بالرابط: الرابط وحالته ووسيلة إرساله، والفاتورة بعد صدورها (ورمز QR للعرض على الشاشة عند الطلب) */
+    public static function pendingPayload(PayRequest $req, bool $qr = false): array
     {
-        $req->loadMissing('invoice');
+        $req->loadMissing('invoice', 'party:id,name,phone');
 
         return [
             'pending' => $req->invoice_id === null, 'pay_request_id' => $req->id, 'reference' => $req->reference(), 'total' => (float) $req->amount,
-            'error' => $req->sale['error'] ?? null, 'pay_link' => self::payLinkPayload($req),
+            'code' => $req->sale['reference'] ?? $req->reference(), // رقم الطلب على الرابط (PL-…) حتى بعد صدور الفاتورة
+            'error' => $req->sale['error'] ?? null, 'pay_link' => self::payLinkPayload($req) + ($qr ? ['qr' => Barcode::qrDataUri(StoreDomain::route('store.lfeen', $req->token), 240)] : []),
+            'customer' => $req->party && $req->party->name !== $req->party->phone ? $req->party->name : null,
+            'created_at' => $req->created_at?->timezone(config('app.display_timezone'))->format('H:i'),
             'invoice' => $req->invoice ? self::invoicePayload($req->invoice) : null,
         ];
+    }
+
+    /**
+     * روابط الصندوق المتابَعة في الخلفية (TAS-3016): المنتظرة، وما حُسم في آخر ساعتين (دُفع أو انتهى أو أُلغي)،
+     * فيتابع الكاشير البيع ويصله التنبيه عند الدفع حتى بعد تحديث الصفحة.
+     */
+    public function payLinks(Request $request): JsonResponse
+    {
+        $data = $request->validate(['register' => ['required', 'integer']]);
+        $register = CashRegister::forUser($request->user())->whereKey($data['register'])->first();
+        abort_unless($request->user()->can('sell') && $register, 404);
+        $links = PayRequest::with('invoice', 'party:id,name,phone')->where('cash_register_id', $register->id)
+            ->where(fn ($q) => $q->where(fn ($q) => $q->where('status', 'open')->where('expires_at', '>', now()->subHours(2)))
+                ->orWhere('updated_at', '>=', now()->subHours(2)))
+            ->latest('id')->limit(30)->get();
+
+        return response()->json(['links' => $links->map(fn ($r) => self::pendingPayload($r))->values()]);
+    }
+
+    /** إعادة إرسال الرابط أو إرساله بوسيلة أخرى من نافذة الانتظار (TAS-3016) */
+    public function payLinkSend(Request $request, PayRequest $payRequest, PosPayLinks $links): JsonResponse
+    {
+        abort_unless($request->user()->can('sell') && $payRequest->cash_register_id && CashRegister::forUser($request->user())->whereKey($payRequest->cash_register_id)->exists(), 404);
+        $data = $request->validate(['via' => ['required', Rule::in(LfeenPay::SENDS)]]);
+        $sent = $links->deliver($payRequest, $data['via']);
+
+        return response()->json(self::pendingPayload($payRequest->fresh(), $data['via'] === 'qr') + ['sent' => $sent]);
     }
 
     /** حالة رابط الطلب لنافذة الانتظار في نقطة البيع (تُستطلع حتى يُدفع) */
@@ -393,7 +430,7 @@ class PosController extends Controller
      * «رابط دفع» في نافذة الدفع (TAS-3003): بيع للعميل (المختار، أو الموجود بالجوال، أو جديد به) يغطي الإجمالي كله،
      * ولا تُصدر فاتورته إلا بعد نجاح الدفع (TAS-3017). يرجّع الطرق والجوال، أو null بلا رابط.
      *
-     * @return array{methods: list<string>, phone: string}|null
+     * @return array{methods: list<string>, phone: string, via: ?string}|null
      */
     private static function payLink(array &$data, CashRegister $register, bool $offline): ?array
     {
@@ -421,7 +458,7 @@ class PosController extends Controller
         $today = now(config('app.display_timezone'))->toDateString();
         $data['payments'] = array_map(fn ($p) => $p['method'] === 'link' ? ['method' => 'credit', 'amount' => $p['amount'], 'link' => true, 'due_date' => $today] : $p, $data['payments']);
 
-        return ['methods' => array_values(array_unique($data['pay_link']['methods'])), 'phone' => $phone];
+        return ['methods' => array_values(array_unique($data['pay_link']['methods'])), 'phone' => $phone, 'via' => $data['pay_link']['via'] ?? null];
     }
 
     /** الرابط ونص رسالته وروابط إرساله (واتساب ورسالة نصية) لنافذة «تم الإصدار» وصفحة الفاتورة */
@@ -433,6 +470,7 @@ class PosController extends Controller
 
         return [
             'url' => $url, 'phone' => $req->phone, 'amount' => (float) $req->amount, 'text' => $text, 'state' => $req->state(), 'state_label' => $req->stateLabel(),
+            'via' => $req->sent_via, 'sent_at' => $req->sent_at?->timezone(config('app.display_timezone'))->format('H:i'),
             'expires_at' => $req->expires_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i'),
             'whatsapp' => 'https://wa.me/'.$digits.'?text='.rawurlencode($text),
             'sms' => 'sms:'.($digits ? '+'.$digits : '').'?&body='.rawurlencode($text),
@@ -950,7 +988,8 @@ class PosController extends Controller
             'payments.*.gift_card' => ['nullable', 'string', 'max:40', 'required_if:payments.*.method,gift_card'],
             'payments.*.gift_card_pin' => ['nullable', 'string', 'max:8'],
             // رابط دفع (TAS-3003): الطرق المسموحة للعميل وجواله، والفاتورة على حسابه حتى يدفع
-            'pay_link' => ['nullable', 'array:methods,phone'],
+            'pay_link' => ['nullable', 'array:methods,phone,via'],
+            'pay_link.via' => ['nullable', Rule::in(LfeenPay::SENDS)], // وسيلة الإرسال (TAS-3016)
             'pay_link.methods' => ['required_with:pay_link', 'array', 'min:1', 'max:5'],
             'pay_link.methods.*' => ['string', Rule::in([...PosPayLinks::CARD_BRANDS, 'tabby', 'tamara'])],
             'pay_link.phone' => ['required_with:pay_link', 'nullable', 'string', 'max:30'],
