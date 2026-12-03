@@ -7759,7 +7759,7 @@
     "وصل حديثًا": "New arrivals",
     "{1} الرمز غير صحيح — بقيت محاولة واحدة.|{2} الرمز غير صحيح — بقيت محاولتان.|[3,*] الرمز غير صحيح — بقيت :count محاولات.": "{1} Wrong code — 1 attempt left.|[2,*] Wrong code — :count attempts left.",
     "{1} شهر|{2} شهران|[3,10] :count أشهر|[11,*] :count شهرًا": "{1} 1 month|[2,*] :count months",
-    "التوفر في الفروع": "Availability in branches",
+    "التوفر في الفروع": "Branch availability",
     "الفروع التي تظهر في صفحة المنتج مع حالة توفره (متوفر، كمية محدودة، غير متوفر) دون كشف الكمية.": "Branches shown on the product page with its availability (in stock, limited, out of stock) without revealing quantities.",
     "موقع التجهيز فقط": "Fulfilment location only",
     "كل مواقع الفرع": "All branch locations",
@@ -14248,5 +14248,14 @@
     "ينتهي في :date، وتتوقف الإضافة بعد مهلة :days أيام إن لم تجدده من قسم «الإضافات».": "It ends on :date, and the add-on stops after a :days-day grace period unless you renew it from Add-ons.",
     "لكل إضافة نموذج تسعير: مجانية، أو شراء لمرة واحدة، أو اشتراك شهري و/أو سنوي يتجدد من بطاقة المتجر، مع تجربة مجانية اختيارية للمدفوعة.": "Each add-on has a pricing model: free, a one-time purchase, or a monthly and/or yearly subscription renewed from the store's card, with an optional free trial for paid ones.",
     "جُدّدت": "Renewed",
-    "اشتركت": "Subscribed"
+    "اشتركت": "Subscribed",
+    "فهرس التصميم": "Design index",
+    "أقسام :device": ":device sections",
+    "الخلفية والخط": "Background and font",
+    "الشريط السفلي": "Bottom bar",
+    "الأصناف المميزة": "Featured items",
+    "الواجهة والأقسام والبنرات وشريط الإعلان": "Hero, sections, banners and announcement bar",
+    "الأحجام والمسافات": "Sizes and spacing",
+    "شريط الشراء وعرض المنتج": "Buy bar and product view",
+    "الألوان والأيقونات والشريط العلوي": "Colours, icons and top bar"
 }

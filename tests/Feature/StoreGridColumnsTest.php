@@ -37,6 +37,14 @@ class StoreGridColumnsTest extends TestCase
         return $this->actingAs($this->owner)->put(route('online-stores.design.update', $this->store), ['sections' => [['key' => 'all', 'on' => 1]], 'tab' => 'listing', 'ls_form' => 1, 'ls' => $ls] + $extra);
     }
 
+    /** فهرس صفحة التصميم شريط جانبي بأسماء قصيرة ووصف كل قسم (طلب حسن #27) */
+    public function test_design_index_is_a_sidebar_with_short_names(): void
+    {
+        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'device' => 'desktop']))->assertOk()
+            ->assertSee('data-design-index', false)->assertSee('lg:grid-cols-[15rem_minmax(0,1fr)]', false)
+            ->assertSee('أقسام سطح المكتب')->assertSee('الرأس والشعار')->assertSee('الرأس: ألوانه والشعار والأيقونات والشريط العلوي');
+    }
+
     public function test_normalization_defaults_and_fallbacks(): void
     {
         $d = OnlineStore::listingDesign([]);

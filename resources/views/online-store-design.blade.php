@@ -58,15 +58,34 @@
         </div>
     @endif
 
-    <div class="grid items-start gap-5 {{ $isDevice ? '2xl:grid-cols-[minmax(0,1fr)_22rem]' : '' }}">
-    <div class="min-w-0">
-    {{-- فهرس القسم: كل الإعدادات ظاهرة بالترتيب، والفهرس ينقل إليها --}}
-    <div class="sticky top-[var(--stick2,0px)] z-20 -mx-6 mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 px-6 py-2 2xl:-mx-0 2xl:px-0 dark:border-slate-800 dark:bg-slate-950" data-design-index>
+    {{-- فهرس القسم في شريط جانبي ثابت على الشاشات الكبيرة، وشريط أفقي على الجوال (طلب حسن #27): كل الإعدادات ظاهرة بالترتيب، والفهرس ينقل إليها --}}
+    @php
+        $short = ['home' => __('الرئيسية'), 'style' => __('الخلفية والخط'), 'categories' => __('صف الأقسام'), 'listing' => __('صفحة الأقسام والبحث'), 'product' => __('صفحة المنتج'),
+            'icons' => __('الرأس والشعار'), 'nav' => __('الشريط السفلي'), 'featured' => __('الأصناف المميزة'), 'footer' => __('التذييل'),
+            'checkout' => __('إتمام الطلب'), 'popups' => __('النوافذ المنبثقة'), 'pages' => __('الصفحات')];
+        $hints = ['home' => __('الواجهة والأقسام والبنرات وشريط الإعلان'), 'style' => __('الأحجام والمسافات'), 'product' => __('شريط الشراء وعرض المنتج'),
+            'icons' => __('الألوان والأيقونات والشريط العلوي'), 'featured' => __('التوفر في الفروع')];
+    @endphp
+    <div class="items-start lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
+    <nav class="sticky top-[var(--stick2,0px)] z-20 -mx-6 mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 px-6 py-2 dark:border-slate-800 dark:bg-slate-950
+                lg:top-[calc(var(--stick2,0px)+1rem)] lg:mx-0 lg:mb-0 lg:max-h-[calc(100vh-var(--stick2,0px)-2rem)] lg:flex-col lg:gap-0.5 lg:overflow-y-auto lg:rounded-2xl lg:border lg:bg-white lg:p-2 dark:lg:bg-slate-900"
+         aria-label="{{ __('فهرس التصميم') }}" data-design-index>
+        <p class="hidden px-3 pb-2 pt-1 text-xs font-semibold text-slate-500 lg:block">{{ __('أقسام :device', ['device' => $sectionsNav[$device][0]]) }}</p>
         @foreach ($panels as $k)
-            <a href="#panel-{{ $k }}" class="shrink-0 rounded-full px-3 py-1.5 text-sm text-slate-600 aria-[current=true]:bg-slate-900 aria-[current=true]:text-white dark:aria-[current=true]:bg-white dark:aria-[current=true]:text-slate-900 hover:bg-slate-200 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white" data-index-link="{{ $k }}">{{ $titles[$k] }}</a>
+            <a href="#panel-{{ $k }}" title="{{ $titles[$k] }}" data-index-link="{{ $k }}"
+               class="group shrink-0 rounded-full px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-200 hover:text-slate-900 aria-[current=true]:bg-slate-900 aria-[current=true]:text-white dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white dark:aria-[current=true]:bg-white dark:aria-[current=true]:text-slate-900
+                      lg:flex lg:items-start lg:gap-2.5 lg:rounded-xl lg:px-3 lg:py-2">
+                <span class="hidden size-6 shrink-0 place-items-center rounded-lg bg-slate-100 text-[11px] font-bold tabular-nums text-slate-500 group-aria-[current=true]:bg-white/20 group-aria-[current=true]:text-current dark:bg-slate-800 lg:grid">{{ $loop->iteration }}</span>
+                <span class="min-w-0">
+                    <span class="block font-medium lg:font-semibold"><span class="lg:hidden">{{ $titles[$k] }}</span><span class="hidden lg:inline">{{ $short[$k] ?? $titles[$k] }}</span></span>
+                    @isset($hints[$k])<span class="mt-0.5 hidden text-xs leading-5 opacity-70 lg:block">{{ $hints[$k] }}</span>@endisset
+                </span>
+            </a>
         @endforeach
-    </div>
+    </nav>
 
+    <div class="grid min-w-0 items-start gap-5 {{ $isDevice ? '2xl:grid-cols-[minmax(0,1fr)_22rem]' : '' }}">
+    <div class="min-w-0">
     <form method="post" action="{{ route('online-stores.design.update', $store) }}" enctype="multipart/form-data" id="designForm">
         @csrf @method('PUT')
         <input type="hidden" name="device" value="{{ $isDevice ? $device : '' }}">
@@ -187,11 +206,13 @@
         </aside>
     @endif
     </div>
+    </div>
 
     <style>
         .design-h { margin: 1.75rem 0 .75rem; scroll-margin-top: calc(var(--stick2, 0px) + 3.5rem); font-size: .8125rem; font-weight: 700; color: rgb(100 116 139); }
         .design-h:first-of-type { margin-top: 0; }
         [data-panel] { scroll-margin-top: calc(var(--stick2, 0px) + 3.5rem); }
+        @media (min-width: 1024px) { .design-h, [data-panel] { scroll-margin-top: calc(var(--stick2, 0px) + 1rem); } }
     </style>
 
     <script>
@@ -212,9 +233,16 @@
         });
         // الفهرس ينقل إلى عنوان الإعداد، ويُبرز ما على الشاشة الآن
         const links = [...document.querySelectorAll('[data-index-link]')];
-        links.forEach(a => a.addEventListener('click', e => { e.preventDefault(); document.getElementById('h-' + a.dataset.indexLink)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
-        const mark = k => { links.forEach(a => a.setAttribute('aria-current', a.dataset.indexLink === k ? 'true' : 'false')); document.querySelector('[data-tab-field]').value = k; };
-        const spy = new IntersectionObserver(es => es.filter(x => x.isIntersecting).forEach(x => mark(x.target.id.slice(2))), { rootMargin: '-20% 0px -70% 0px' });
+        // النقر يُبرز القسم فورًا، ويُوقف المتابعة أثناء التمرير السلس حتى لا يقفز التحديد بين الأقسام
+        let lock = 0;
+        links.forEach(a => a.addEventListener('click', e => { e.preventDefault(); mark(a.dataset.indexLink); lock = Date.now() + 900; document.getElementById('h-' + a.dataset.indexLink)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+        const mark = k => {
+            links.forEach(a => a.setAttribute('aria-current', a.dataset.indexLink === k ? 'true' : 'false')); document.querySelector('[data-tab-field]').value = k;
+            const on = links.find(a => a.dataset.indexLink === k), nav = on?.parentElement;
+            // يُبقي القسم الحالي ظاهرًا داخل الفهرس نفسه دون تحريك الصفحة
+            if (on && nav) { const a = on.getBoundingClientRect(), b = nav.getBoundingClientRect(); nav.scrollBy({ left: (a.left + a.width / 2) - (b.left + b.width / 2), top: (a.top + a.height / 2) - (b.top + b.height / 2) }); }
+        };
+        const spy = new IntersectionObserver(es => es.filter(x => x.isIntersecting && Date.now() > lock).forEach(x => mark(x.target.id.slice(2))), { rootMargin: '-20% 0px -70% 0px' });
         document.querySelectorAll('.design-h').forEach(h => spy.observe(h));
         mark(@js($jump ?? $panels[0]));
         @if ($jump) document.getElementById('h-{{ $jump }}')?.scrollIntoView({ block: 'start' }); @endif
