@@ -160,4 +160,24 @@ class OnboardingTest extends TestCase
         $this->actingAs($this->owner)->withSession(['locale' => 'en'])->get(route('onboarding', 'products'))->assertOk()
             ->assertSee('Getting started')->assertSee('First products')->assertSee('Skip for now')->assertSee('Import from a file');
     }
+
+    /** المتجر السحابي (طلب حسن #24): بلا خطوة الفرع والصندوق، والدفع إلكتروني، وأول بيع طلب من المتجر */
+    public function test_cloud_store_steps_skip_branch_and_register_and_count_the_first_online_order(): void
+    {
+        Branch::where('establishment_id', $this->est->id)->update(['site_type' => 'cloud']);
+        $flow = Onboarding::for($this->est->fresh());
+        $steps = $flow->steps();
+        $this->assertArrayNotHasKey('branch', $steps);
+        $this->assertSame(['الدفع الإلكتروني', 'متجرك الإلكتروني', 'أول طلب'], [$steps['payments']['title'], $steps['channel']['title'], $steps['sale']['title']]);
+        $this->assertSame(6, $flow->progress()['total']);
+
+        $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()->assertDontSee('الفرع والصندوق')->assertSee('أول طلب')->assertSee('1 من 6 خطوات مكتملة');
+        $this->get(route('onboarding', 'branch'))->assertNotFound();
+        $this->get(route('onboarding', 'payments'))->assertOk()->assertSee('البطاقات وآبل باي')->assertDontSee('جاهز في صندوقك من أول يوم.');
+        $this->get(route('onboarding', 'sale'))->assertOk()->assertSee('شارك رابط متجرك')->assertDontSee('افتح نقطة البيع');
+
+        // فرع بمحل يعيد الخطوات المعتادة
+        Branch::where('establishment_id', $this->est->id)->update(['site_type' => 'store']);
+        $this->assertArrayHasKey('branch', Onboarding::for($this->est->fresh())->steps());
+    }
 }

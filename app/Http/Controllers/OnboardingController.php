@@ -36,7 +36,8 @@ class OnboardingController extends Controller
         return view('onboarding', [
             'steps' => $steps, 'step' => $steps[$step], 'progress' => $flow->progress($steps),
             'prev' => $keys[$i - 1] ?? null, 'next' => $keys[$i + 1] ?? null,
-            'est' => $est, 'branch' => $branch, 'restaurant' => $flow->restaurant(),
+            'est' => $est, 'branch' => $branch, 'restaurant' => $flow->restaurant(), 'cloud' => $flow->cloud(),
+            'store' => \App\Models\OnlineStore::where('establishment_id', $est->id)->orderBy('id')->first(),
             'activities' => Activity::where('establishment_id', $est->id)->where('is_active', true)->orderByDesc('is_primary')->get(),
             'register' => $branch ? CashRegister::where('branch_id', $branch->id)->orderBy('id')->first() : null,
             'categories' => Category::where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'name']),
@@ -76,8 +77,8 @@ class OnboardingController extends Controller
     public function skip(Request $request, string $step): RedirectResponse
     {
         $this->owner($request);
-        abort_unless(isset(Onboarding::STEPS[$step]), 404);
         $flow = Onboarding::for($request->user()->establishment);
+        abort_unless(isset($flow->definitions()[$step]), 404);
         $flow->skip($step);
         $next = $flow->next($step);
 

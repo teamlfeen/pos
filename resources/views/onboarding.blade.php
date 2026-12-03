@@ -13,7 +13,7 @@
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="min-w-0">
                     <h2 class="text-xl font-bold">{{ __('مرحبًا :name، لنجهّز :store معًا', ['name' => \Illuminate\Support\Str::before(auth()->user()->name, ' '), 'store' => $est->brand_name ?: $est->name]) }}</h2>
-                    <p class="mt-1 text-sm text-slate-500">{{ __('سبع خطوات قصيرة، وتستطيع تخطي أي خطوة والعودة إليها لاحقًا من «ابدأ هنا» في لوحة التحكم.') }}</p>
+                    <p class="mt-1 text-sm text-slate-500">{{ __(':n خطوات قصيرة، وتستطيع تخطي أي خطوة والعودة إليها لاحقًا من «ابدأ هنا» في لوحة التحكم.', ['n' => count($steps)]) }}</p>
                 </div>
                 <a href="{{ route('dashboard') }}" class="btn btn-ghost shrink-0">{{ __('لوحة التحكم') }}</a>
             </div>
@@ -220,7 +220,10 @@
 
                     @case('payments')
                         <ul class="grid gap-3 sm:grid-cols-2">
-                            @foreach ([['النقد', 'جاهز في صندوقك من أول يوم.', true], ['الشبكة (مدى والبطاقات)', 'اربط جهاز الشبكة بالصندوق ليُسجَّل المبلغ تلقائيًا.', false], ['التحويل البنكي', 'أضف حسابك البنكي ورقم الآيبان، ويُطلب رقم التحويل عند البيع.', false], ['تابي وتمارا', 'اشترِ الآن وادفع لاحقًا من نقطة البيع.', false]] as [$t, $d, $ready])
+                            {{-- المتجر السحابي: الدفع إلكتروني فقط، بلا نقد ولا جهاز شبكة --}}
+                            @foreach ($cloud
+                                ? [['البطاقات وآبل باي', 'مدى وفيزا وماستركارد وآبل باي في صفحة الدفع بمتجرك.', false], ['تابي وتمارا', 'التقسيط لعملاء متجرك بلا رسوم عليهم.', false], ['التحويل البنكي', 'يحوّل العميل المبلغ ويرفق الإيصال، وتؤكده أنت.', false], ['حسابك البنكي', 'الآيبان الذي تصلك عليه مبالغ الطلبات.', false]]
+                                : [['النقد', 'جاهز في صندوقك من أول يوم.', true], ['الشبكة (مدى والبطاقات)', 'اربط جهاز الشبكة بالصندوق ليُسجَّل المبلغ تلقائيًا.', false], ['التحويل البنكي', 'أضف حسابك البنكي ورقم الآيبان، ويُطلب رقم التحويل عند البيع.', false], ['تابي وتمارا', 'اشترِ الآن وادفع لاحقًا من نقطة البيع.', false]] as [$t, $d, $ready])
                                 <li class="flex items-start gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                                     <x-icon :name="$ready ? 'check' : 'wallet'" class="mt-0.5 size-5 shrink-0" />
                                     <span class="min-w-0"><span class="block text-sm font-semibold">{{ __($t) }}</span><span class="block text-xs text-slate-500">{{ __($d) }}</span></span>
@@ -228,8 +231,13 @@
                             @endforeach
                         </ul>
                         <div class="mt-4 flex flex-wrap gap-2">
-                            @if ($u = $link('accounts'))<a href="{{ $u }}" class="btn btn-primary">{{ __('إعداد طرق الدفع') }}</a>@endif
-                            @if ($u = $link('online-stores.wallet'))<a href="{{ $u }}" class="btn btn-ghost">{{ __('الدفع الإلكتروني في المتجر') }}</a>@endif
+                            @if ($cloud)
+                                @if ($u = $link('online-stores.wallet'))<a href="{{ $u }}" class="btn btn-primary">{{ __('الدفع الإلكتروني في المتجر') }}</a>@endif
+                                @if ($u = $link('accounts'))<a href="{{ $u }}" class="btn btn-ghost">{{ __('الحساب البنكي') }}</a>@endif
+                            @else
+                                @if ($u = $link('accounts'))<a href="{{ $u }}" class="btn btn-primary">{{ __('إعداد طرق الدفع') }}</a>@endif
+                                @if ($u = $link('online-stores.wallet'))<a href="{{ $u }}" class="btn btn-ghost">{{ __('الدفع الإلكتروني في المتجر') }}</a>@endif
+                            @endif
                         </div>
                         @break
 
@@ -244,7 +252,7 @@
                             @endif
                             <div class="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
                                 <div class="font-bold">{{ __('المتجر الإلكتروني') }}</div>
-                                <p class="mt-1 text-sm text-slate-500">{{ __('متجر برابطك الخاص، يتصل بمخزونك وصندوقك، وفيه التوصيل والاستلام والدفع الإلكتروني.') }}</p>
+                                <p class="mt-1 text-sm text-slate-500">{{ $cloud ? __('متجر برابطك الخاص يتصل بمخزونك، وفيه الشحن والتوصيل والدفع الإلكتروني.') : __('متجر برابطك الخاص، يتصل بمخزونك وصندوقك، وفيه التوصيل والاستلام والدفع الإلكتروني.') }}</p>
                                 @if ($u = $link('online-stores.index'))
                                     <a href="{{ $u }}" @class(['btn mt-3', 'btn-primary' => ! $restaurant, 'btn-ghost' => $restaurant])>{{ __('فتح المتجر') }}</a>
                                 @elseif ($u = $link('addons.index'))
@@ -255,6 +263,17 @@
                         @break
 
                     @case('sale')
+                        @if ($cloud)
+                            {{-- المتجر السحابي: أول بيع طلب من المتجر، يصل إلى «الطلبات الإلكترونية» --}}
+                            <p class="text-sm">{{ __('شارك رابط متجرك في حساباتك وواتساب. كل طلب يصلك في «الطلبات الإلكترونية»، وتُصدر فاتورته عند تأكيده.') }}</p>
+                            <div class="mt-4 flex flex-wrap gap-2">
+                                @if ($store)<a href="{{ $store->url() }}" target="_blank" rel="noopener" class="btn btn-primary">{{ __('افتح متجرك') }} ↗</a>
+                                @elseif ($u = $link('online-stores.index'))<a href="{{ $u }}" class="btn btn-primary">{{ __('أنشئ متجرك') }}</a>
+                                @elseif ($u = $link('addons.index'))<a href="{{ $u }}" class="btn btn-primary">{{ __('فعّل إضافة المتجر الإلكتروني') }}</a>@endif
+                                @if ($u = $link('online-orders.index'))<a href="{{ $u }}" class="btn btn-ghost">{{ __('الطلبات الإلكترونية') }}</a>@endif
+                            </div>
+                            @break
+                        @endif
                         <p class="text-sm">{{ __('افتح نقطة البيع، واختر صنفًا، ثم اضغط «الدفع». الفاتورة الضريبية تُصدر وتُطبع مباشرة.') }}</p>
                         <div class="mt-4 flex flex-wrap gap-2">
                             @if ($u = $link('pos'))<a href="{{ $u }}" class="btn btn-primary">{{ __('افتح نقطة البيع') }}</a>@endif

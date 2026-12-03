@@ -29,7 +29,32 @@ class Onboarding
         'sale' => ['أول عملية بيع', 'جرّب نقطة البيع وأصدر أول فاتورة.', 'receipt'],
     ];
 
+    /**
+     * المتجر السحابي (بلا محل، TAS-2866): لا فرع بعنوان ولا صندوق يُضبط، والدفع إلكتروني، وأول بيع طلب من المتجر.
+     * الخطوات تُعرض بعناوين تناسبه، والمفاتيح نفسها (فالتخطي المحفوظ يبقى صالحًا).
+     */
+    private const CLOUD = [
+        'payments' => ['الدفع الإلكتروني', 'فعّل الدفع بالبطاقات وآبل باي وتابي وتمارا في متجرك، وأضف حسابك البنكي لاستلام المبالغ.', 'wallet'],
+        'channel' => ['متجرك الإلكتروني', 'افتح متجرك برابطك الخاص، وحدد طرق الشحن والتوصيل.', 'cart'],
+        'sale' => ['أول طلب', 'شارك رابط متجرك واستقبل أول طلب من عملائك.', 'receipt'],
+    ];
+
+    private ?bool $cloud = null;
+
     public function __construct(private Establishment $est) {}
+
+    /** المنشأة سحابية: كل فروعها الفعّالة سحابية (بلا محل) */
+    public function cloud(): bool
+    {
+        return $this->cloud ??= ($types = Branch::where('establishment_id', $this->est->id)->where('is_active', true)->pluck('site_type'))->isNotEmpty()
+            && $types->every(fn ($t) => $t === 'cloud');
+    }
+
+    /** الخطوات المناسبة للمنشأة: السحابية بلا خطوة الفرع والصندوق، وبعناوين الدفع الإلكتروني والمتجر وأول طلب */
+    public function definitions(): array
+    {
+        return $this->cloud() ? array_replace(array_diff_key(self::STEPS, ['branch' => 1]), self::CLOUD) : self::STEPS;
+    }
 
     public static function for(Establishment $est): self
     {
@@ -41,7 +66,7 @@ class Onboarding
     {
         $skipped = $this->skipped();
         $out = [];
-        foreach (self::STEPS as $key => [$title, $hint, $icon]) {
+        foreach ($this->definitions() as $key => [$title, $hint, $icon]) {
             $done = $this->done($key);
             $out[$key] = ['key' => $key, 'title' => $title, 'hint' => $hint, 'icon' => $icon, 'done' => $done, 'skipped' => ! $done && in_array($key, $skipped, true)];
         }
@@ -117,7 +142,8 @@ class Onboarding
             'channel' => OnlineStore::where('establishment_id', $est->id)->exists()
                 || filled($est->settings['menu_design'] ?? null)
                 || Branch::where('establishment_id', $est->id)->whereNotNull('menu_design')->get()->contains(fn ($b) => BranchMenu::enabled($b)),
-            'sale' => Invoice::where('establishment_id', $est->id)->where('kind', 'sale')->exists(),
+            'sale' => Invoice::where('establishment_id', $est->id)->where('kind', 'sale')->exists()
+                || ($this->cloud() && \App\Models\OnlineOrder::where('establishment_id', $est->id)->exists()),
         };
     }
 

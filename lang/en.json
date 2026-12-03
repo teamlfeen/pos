@@ -14876,5 +14876,21 @@
     "اكتب الرقم أو اسم الحساب أو الرابط، ويظهر ما تكتبه فقط أيقونةً واضحة.": "Enter the number, the account name or the link. Only what you fill in appears, as a clear icon.",
     "أيقونة موقع الفرع على الخريطة": "Branch location icon on the map",
     "الاتصال بلا رقم يأخذ رقم الفرع.": "Call without a number uses the branch phone.",
-    "وصف خيار الشراء لمتغير فقط: مرّر معرّف المتغير في product.": "An option description is for a variant only: pass the variant id in product."
+    "وصف خيار الشراء لمتغير فقط: مرّر معرّف المتغير في product.": "An option description is for a variant only: pass the variant id in product.",
+    "متجرك الإلكتروني": "Your online store",
+    "افتح متجرك برابطك الخاص، وحدد طرق الشحن والتوصيل.": "Open your store on your own link and set shipping and delivery.",
+    "أول طلب": "First order",
+    "شارك رابط متجرك واستقبل أول طلب من عملائك.": "Share your store link and receive your first order.",
+    "التقسيط لعملاء متجرك بلا رسوم عليهم.": "Instalments for your customers at no fee to them.",
+    "يحوّل العميل المبلغ ويرفق الإيصال، وتؤكده أنت.": "The customer transfers and attaches the receipt, and you confirm it.",
+    "حسابك البنكي": "Your bank account",
+    "الآيبان الذي تصلك عليه مبالغ الطلبات.": "The IBAN your order payouts go to.",
+    "متجر برابطك الخاص يتصل بمخزونك، وفيه الشحن والتوصيل والدفع الإلكتروني.": "A store on your own link, connected to your stock, with shipping, delivery and online payment.",
+    "شارك رابط متجرك في حساباتك وواتساب. كل طلب يصلك في «الطلبات الإلكترونية»، وتُصدر فاتورته عند تأكيده.": "Share your store link on your accounts and WhatsApp. Each order arrives in “Online orders”, and its invoice is issued when you confirm it.",
+    "افتح متجرك": "Open your store",
+    "البطاقات وآبل باي": "Cards and Apple Pay",
+    "مدى وفيزا وماستركارد وآبل باي في صفحة الدفع بمتجرك.": "mada, Visa, Mastercard and Apple Pay on your store checkout.",
+    "فعّل الدفع بالبطاقات وآبل باي وتابي وتمارا في متجرك، وأضف حسابك البنكي لاستلام المبالغ.": "Turn on cards, Apple Pay, Tabby and Tamara in your store, and add your bank account to receive payouts.",
+    ":n خطوات قصيرة، وتستطيع تخطي أي خطوة والعودة إليها لاحقًا من «ابدأ هنا» في لوحة التحكم.": ":n short steps. You can skip any of them and come back later from 'Getting started' on the dashboard.",
+    "أنشئ متجرك": "Create your store"
 }
