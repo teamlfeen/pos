@@ -13,8 +13,8 @@ use App\Models\PayRequest;
 use App\Models\Product;
 use App\Models\StoreWalletEntry;
 use App\Models\User;
-use App\Services\PartyVoucherService;
 use App\Services\PosPayLinks;
+use App\Services\SaleService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -164,7 +164,7 @@ class PosPayLinkTest extends TestCase
         $p = OnlinePayment::where('provider', 'tabby')->sole();
         $this->assertSame($p->redirect_url, $res->headers->get('Location'));
         $this->assertSame($before, Invoice::count());
-        $back = $this->post(route('store.pay.decide', $p->gateway_id), ['approve' => 1])->headers->get('Location');
+        $back = $this->approveBnpl($p->gateway_id);
         $this->assertStringContainsString('/lp/'.$req->token.'/back/'.$p->public_id.'/success', $back);
         $this->get($back)->assertRedirect(route('store.lfeen', $req->token));
         $this->assertSame('paid', $p->fresh()->status);
@@ -205,7 +205,7 @@ class PosPayLinkTest extends TestCase
     {
         // روابط TAS-3003: الفاتورة صدرت آجلة، ثم سُددت من الرابط بسند قبض
         $party = PosPayLinks::customer($this->owner->establishment_id, '0551234567');
-        $invoice = app(\App\Services\SaleService::class)->create($this->register, ['party_id' => $party->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 1]],
+        $invoice = app(SaleService::class)->create($this->register, ['party_id' => $party->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 1]],
             'payments' => [['method' => 'credit', 'amount' => 100000, 'link' => true]]], $this->owner);
         $req = app(PosPayLinks::class)->create($invoice, $this->register, $this->owner, ['mada'], '0551234567');
         $this->actingAs($this->owner)->get(route('invoices.show', $invoice))->assertOk()->assertSee('data-invoice-pay-link="open"', false)->assertSee('data-pay-row="credit"', false);

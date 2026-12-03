@@ -21,14 +21,16 @@
             e.preventDefault();
             var v = function (n) { var i = form.querySelector('[name=' + n + ']'); return i ? i.value.trim() : ''; };
             var exp = (apple ? '12/2030' : v('expiry')).split('/');
-            var body = { number: apple ? '4111111111111111' : v('number').replace(/\s+/g, ''), month: (exp[0] || '').padStart(2, '0'), year: exp[1] || '', holder: apple ? 'Apple Pay' : v('holder') };
+            var back = form.action + '?id=' + encodeURIComponent(checkoutId) + '&resourcePath=' + encodeURIComponent('/v1/checkouts/' + checkoutId + '/payment');
+            // البطاقة تمر بصفحة التحقق (3-D Secure) قبل النتيجة، وApple Pay يتحقق في الجهاز (TAS-3036)
+            var body = { return: apple ? '' : back, number: apple ? '4111111111111111' : v('number').replace(/\s+/g, ''), month: (exp[0] || '').padStart(2, '0'), year: exp[1] || '', holder: apple ? 'Apple Pay' : v('holder') };
             fetch(@js(route('payments.simulator.submit', ['checkoutId' => $checkoutId], false)), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
                 body: JSON.stringify(body),
             }).then(function (r) {
                 if (!r.ok) { var er = form.querySelector('[data-sim-error]'); if (er) er.classList.remove('hidden'); return; }
-                window.location = form.action + '?id=' + encodeURIComponent(checkoutId) + '&resourcePath=' + encodeURIComponent('/v1/checkouts/' + checkoutId + '/payment');
+                return r.json().then(function (j) { window.location = j.redirect || back; });
             });
         });
     }

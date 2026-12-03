@@ -2,6 +2,9 @@
 
 namespace Tests;
 
+use App\Models\OnlineOrder;
+use App\Payments\BnplSimulator;
+use App\Payments\Simulator;
 use App\Platform\Signup;
 use App\Services\Tax;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -16,7 +19,24 @@ abstract class TestCase extends BaseTestCase
     }
 
     /** العميل يؤكد الدفع بالبطاقة البنكية في نموذج الدفع الواحد، فيُنشأ الـ checkout حينها (TAS-3015) */
-    protected function confirmCard(\App\Models\OnlineOrder $order, string $brand = 'mada'): array
+    /** الدافع يُدخل رمز التحقق الصحيح في صفحة 3-D Secure المحاكية (TAS-3036) */
+    protected function pass3ds(string $checkoutId, string $action = 'verify', ?string $code = null): TestResponse
+    {
+        $this->get(route('payments.simulator.3ds', $checkoutId))->assertOk()->assertSee('data-pay-verify="card"', false);
+
+        return $this->post(route('payments.simulator.3ds.decide', $checkoutId), ['action' => $action, 'code' => $code ?? app(Simulator::class)->threeDs($checkoutId)['code']]);
+    }
+
+    /** «موافقة» في صفحة تابي أو تمارا المحاكية ثم رمز الجوال الصحيح: يرجع عنوان الرجوع إلى المتجر */
+    protected function approveBnpl(string $id): string
+    {
+        $this->post(route('store.pay.decide', $id), ['approve' => 1])->assertRedirect(route('store.pay.simulate.verify', $id));
+        $this->get(route('store.pay.simulate.verify', $id))->assertOk()->assertSee('data-pay-verify="bnpl"', false);
+
+        return $this->post(route('store.pay.simulate.check', $id), ['action' => 'verify', 'code' => BnplSimulator::find($id)['otp']])->headers->get('Location');
+    }
+
+    protected function confirmCard(OnlineOrder $order, string $brand = 'mada'): array
     {
         return $this->postJson(route('store.pay.card', $order->public_token), ['brand' => $brand])->assertOk()->json();
     }

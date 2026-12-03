@@ -93,7 +93,14 @@ class LfeenPaymentsCheckoutTest extends TestCase
     {
         $this->get($p->redirect_url)->assertOk()->assertSee('data-lfp-mock="requires_action"', false);
 
-        return $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => $action, 'card' => $card])->assertRedirect()->headers->get('Location');
+        $to = $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => $action, 'card' => $card])->assertRedirect()->headers->get('Location');
+        if ($to !== route('store.lfp.mock.verify', $p->gateway_id)) {
+            return $to;
+        }
+        // صفحة التحقق (3-D Secure أو رمز الجوال) قبل النتيجة (TAS-3036)
+        $this->get($to)->assertOk()->assertSee('data-pay-verify', false);
+
+        return $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'verify', 'code' => MockPayments::verification($p->gateway_id)['code']])->assertRedirect()->headers->get('Location');
     }
 
     public function test_pos_link_card_goes_to_lfeen_then_confirming_and_the_invoice_keeps_the_card_details(): void
@@ -294,5 +301,45 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->app['env'] = 'production';
         $this->assertFalse(Settings::routing());
         $this->assertFalse(app(StorePayments::class)->viaLfeen($this->store, 'card'));
+    }
+
+    /** TAS-3036: بعد «ادفع» في صفحة لفين صفحة تحقق، والرمز الخاطئ يرفض، و«إلغاء» يعيد إلى صفحة الدفع */
+    public function test_lfeen_card_goes_through_verification_wrong_code_fails_and_cancel_returns_to_the_payment_page(): void
+    {
+        $req = $this->sellLink(['mada', 'card', 'tabby']);
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'card'])->assertRedirect();
+        $p = OnlinePayment::sole();
+        $before = Invoice::count();
+
+        $verify = route('store.lfp.mock.verify', $p->gateway_id);
+        $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'pay', 'card' => '4111 1111 1111 1111'])->assertRedirect($verify);
+        $code = MockPayments::verification($p->gateway_id)['code'];
+        $this->get($verify)->assertOk()->assertSee('data-pay-verify="card"', false)->assertSee('•••• 1111')->assertSee('Visa')->assertSee($code)->assertSee('value="back"', false);
+
+        // «إلغاء» في صفحة التحقق: يعود إلى صفحة الدفع والدفعة ما زالت تنتظر
+        $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'back'])->assertRedirect(route('store.lfp.mock', $p->gateway_id));
+        $this->assertSame('requires_action', MockPayments::get($p->gateway_id)['status']);
+        $this->get($verify)->assertRedirect(route('store.lfp.mock', $p->gateway_id));
+
+        // رمز خاطئ: تُرفض بسبب واضح ولا فاتورة
+        $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'pay', 'card' => '4111 1111 1111 1111']);
+        $code = MockPayments::verification($p->gateway_id)['code'];
+        $back = $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'verify', 'code' => $code === '000000' ? '111111' : '000000'])->headers->get('Location');
+        $this->assertStringContainsString('payment_id='.$p->gateway_id, $back);
+        $result = $this->get($back)->assertRedirect()->headers->get('Location');
+        $this->followingRedirects()->get($result)->assertOk()->assertSee('لم يكتمل التحقق من البنك. حاول مرة أخرى.');
+        $this->assertSame(['failed', 'authentication_faile'], [$p->fresh()->status, $p->fresh()->result_code]); // العمود 20 حرفًا
+        $this->assertSame($before, Invoice::count());
+    }
+
+    public function test_lfeen_tabby_asks_for_the_phone_code_before_approval(): void
+    {
+        $req = $this->sellLink(['mada', 'card', 'tabby']);
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'tabby'])->assertRedirect();
+        $p = OnlinePayment::sole();
+        $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'pay'])->assertRedirect(route('store.lfp.mock.verify', $p->gateway_id));
+        $this->get(route('store.lfp.mock.verify', $p->gateway_id))->assertOk()->assertSee('data-pay-verify="bnpl"', false)->assertDontSee('data-verify-last4', false);
+        $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'verify', 'code' => MockPayments::verification($p->gateway_id)['code']])->assertRedirect();
+        $this->assertSame('processing', MockPayments::get($p->gateway_id)['status']);
     }
 }

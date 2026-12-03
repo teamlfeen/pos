@@ -6,9 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <title>{{ $tabby ? __('تابي') : __('تمارا') }} — {{ __('محاكاة') }}</title>
+    @include('store.theme-init', ['mode' => 'toggle'])
     @vite(['resources/css/app.css'])
 </head>
-<body class="min-h-screen bg-slate-100 p-4 font-sans text-slate-800">
+<body class="min-h-screen bg-slate-100 p-4 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <div class="mx-auto max-w-sm space-y-4 py-10 text-center">
         <div>@include('store.pay-icons', ['only' => [$tabby ? 'tabby' : 'tamara']])</div>
         <div class="card">
@@ -17,7 +18,7 @@
             <p class="mt-1 text-xs text-slate-500">{{ __(':n دفعات', ['n' => $tabby ? 4 : 3]) }}</p>
             <form method="POST" action="{{ route('store.pay.decide', $id) }}" class="mt-4 grid gap-2">@csrf
                 <button name="approve" value="1" class="btn btn-primary w-full" data-sim-approve>{{ __('موافقة') }}</button>
-                <button name="approve" value="0" class="btn btn-ghost w-full border border-slate-300" data-sim-decline>{{ __('رفض') }}</button>
+                <button name="approve" value="0" class="btn btn-ghost w-full border border-slate-300 dark:border-slate-700" data-sim-decline>{{ __('رفض') }}</button>
             </form>
         </div>
     </div>

@@ -4,6 +4,7 @@ namespace App\Payments;
 
 use App\Models\OnlinePayment;
 use App\Models\PaymentCard;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -154,7 +155,7 @@ class HyperPay
                 'entityId' => $this->entity($method), 'amount' => '1.00', 'currency' => config('hyperpay.currency'), 'paymentType' => 'DB',
                 'merchantTransactionId' => 'probe-'.$method.'-'.now()->format('YmdHis'),
             ] + $this->testParams($method));
-        } catch (\Illuminate\Http\Client\ConnectionException) {
+        } catch (ConnectionException) {
             return ['ok' => false, 'code' => null, 'message' => 'تعذّر الوصول إلى HyperPay.'];
         }
         $code = $res->json('result.code');
@@ -309,6 +310,7 @@ class HyperPay
             $code === '' || self::classify($code) === 'paid' => null,
             self::classify($code) === 'pending' => __('العملية قيد التأكيد من البنك.'),
             str_starts_with($code, '100.396.101') || str_starts_with($code, '100.396.104') => __('أُلغيت العملية قبل إتمامها.'),
+            str_starts_with($code, '100.380.401') => __('رمز التحقق غير صحيح، فلم يعتمد البنك العملية.'),
             str_starts_with($code, '100.390') || str_starts_with($code, '800.400.1') => __('لم يكتمل التحقق من البطاقة (رمز التحقق من البنك).'),
             in_array($code, ['800.100.155', '800.100.162'], true) => __('رفض البنك العملية: الرصيد أو الحد غير كافٍ.'),
             str_starts_with($code, '800.100.') => __('رفض البنك البطاقة. جرّب بطاقة أخرى أو تواصل مع البنك.'),

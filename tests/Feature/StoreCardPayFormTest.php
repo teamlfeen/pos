@@ -10,6 +10,7 @@ use App\Models\Plan;
 use App\Models\Product;
 use App\Models\User;
 use App\Payments\HyperPay;
+use App\Payments\Simulator;
 use App\Services\LfeenPay;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -96,8 +97,7 @@ class StoreCardPayFormTest extends TestCase
         $this->assertSame('initiated', $p->fresh()->status);
         $this->assertSame('pending_payment', $order->fresh()->status);
 
-        $this->get($r['redirect']['url'])->assertOk()->assertSee('3-D Secure');
-        $this->post(route('payments.simulator.3ds.decide', $p->checkout_id), ['approve' => 1])->assertRedirect($s['result']);
+        $this->pass3ds($p->checkout_id)->assertRedirect($s['result']);
         $this->get($s['result'])->assertRedirect(route('store.track', $order->public_token));
         $this->assertSame('paid', $p->fresh()->status);
         $this->assertSame('MADA', $p->fresh()->brand);
@@ -120,8 +120,8 @@ class StoreCardPayFormTest extends TestCase
         $s = $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'card'])->assertOk()->json();
         $p = OnlinePayment::where('online_order_id', $order->id)->latest('id')->first();
         $this->post($s['pay'], ['paymentBrand' => 'VISA', 'card.number' => '4111111111111111', 'card.holder' => 'SARA AHMED', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertOk();
-        $this->post(route('payments.simulator.3ds.decide', $p->checkout_id), ['approve' => 0])->assertRedirect($s['result']);
-        $this->get($s['result'])->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error', 'لم يكتمل التحقق من البطاقة (رمز التحقق من البنك).');
+        $this->pass3ds($p->checkout_id, 'cancel')->assertRedirect($s['result']);
+        $this->get($s['result'])->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error', 'أُلغيت العملية قبل إتمامها.');
         $this->assertSame('failed', $p->fresh()->status);
         $this->assertSame('pending_payment', $order->fresh()->status);
         // ويعود إلى النموذج ليجرب بطاقة أخرى
@@ -173,7 +173,7 @@ class StoreCardPayFormTest extends TestCase
         $this->assertSame(route('subscription.checkout', $p), $s['fallback']);
 
         $this->post($s['pay'], ['paymentBrand' => 'MASTER', 'card.number' => '5105105105105100', 'card.holder' => 'SARA AHMED', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertOk();
-        $this->post(route('payments.simulator.3ds.decide', $p->checkout_id), ['approve' => 1])->assertRedirect($s['result']);
+        $this->pass3ds($p->checkout_id)->assertRedirect($s['result']);
         $this->actingAs($owner)->get($s['result'])->assertOk();
         $this->assertSame('paid', $p->fresh()->status);
     }
@@ -182,5 +182,60 @@ class StoreCardPayFormTest extends TestCase
     {
         config(['hyperpay.mada_bins' => ['123456', '123456', 654321]]);
         $this->assertSame(['123456', '654321'], HyperPay::madaBins());
+    }
+
+    /** TAS-3036: صفحة تحقق مستقلة كصفحة البنك (الجهة، والمبلغ، وآخر 4 أرقام، ورمز التجربة)، والرمز الخاطئ يرفض بسبب واضح */
+    public function test_3ds_page_shows_the_payment_and_a_wrong_code_declines_with_a_clear_reason(): void
+    {
+        $order = $this->order();
+        $s = $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'mada'])->assertOk()->json();
+        $p = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->post($s['pay'], ['paymentBrand' => 'MADA', 'card.number' => '4464040000000007', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertOk();
+
+        $code = app(Simulator::class)->threeDs($p->checkout_id)['code'];
+        $this->assertMatchesRegularExpression('/^\d{6}$/', $code);
+        $this->get(route('payments.simulator.3ds', $p->checkout_id))->assertOk()
+            ->assertSee('متجر البطاقة')->assertSee('200.00')->assertSee('•••• 0007')->assertSee('مدى')->assertSee($code)
+            ->assertSee('name="code"', false)->assertSee('data-verify-confirm', false)->assertSee('data-verify-cancel', false);
+
+        // بلغة المتجر التي اختارها العميل
+        $this->withSession(['store_lang' => 'en'])->get(route('payments.simulator.3ds', $p->checkout_id))->assertOk()->assertSee('Card verification')->assertSee('Pay to');
+        $this->flushSession();
+
+        $wrong = $code === '000000' ? '111111' : '000000';
+        $this->post(route('payments.simulator.3ds.decide', $p->checkout_id), ['action' => 'verify', 'code' => $wrong])->assertRedirect($s['result']);
+        $this->get($s['result'])->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error', 'رمز التحقق غير صحيح، فلم يعتمد البنك العملية.');
+        $this->assertSame(['failed', '100.380.401'], [$p->fresh()->status, $p->fresh()->result_code]);
+        $this->assertSame('pending_payment', $order->fresh()->status);
+        // لا قرار ثانٍ على الصفحة نفسها
+        $this->get(route('payments.simulator.3ds', $p->checkout_id))->assertNotFound();
+        $this->post(route('payments.simulator.3ds.decide', $p->checkout_id), ['action' => 'verify', 'code' => $code])->assertNotFound();
+    }
+
+    public function test_the_embedded_simulator_form_also_goes_through_3ds_before_the_result(): void
+    {
+        $order = $this->order();
+        $s = $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'card'])->assertOk()->json();
+        $p = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->postJson(route('payments.simulator.submit', $p->checkout_id), ['number' => '4111 1111 1111 1111', 'month' => '12', 'year' => '2031', 'return' => $s['result']])
+            ->assertOk()->assertJsonPath('redirect', route('payments.simulator.3ds', $p->checkout_id));
+        $this->get($s['result']);
+        $this->assertSame('initiated', $p->fresh()->status);
+        $this->pass3ds($p->checkout_id)->assertRedirect($s['result']);
+        $this->get($s['result'])->assertRedirect(route('store.track', $order->public_token));
+        $this->assertSame('paid', $p->fresh()->status);
+    }
+
+    public function test_a_wrong_3ds_code_on_the_subscription_shows_the_reason_on_the_result_page(): void
+    {
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $plan = Plan::where('is_active', true)->get()->first(fn (Plan $p) => $p->price($p->cycles()[0]) > 0);
+        $s = $this->actingAs($owner)->postJson(route('subscription.pay'), ['purpose' => 'subscription', 'plan_id' => $plan->id, 'cycle' => $plan->cycles()[0], 'method' => 'card'])->assertOk()->json();
+        $p = OnlinePayment::sole();
+        $this->post($s['pay'], ['paymentBrand' => 'VISA', 'card.number' => '4111111111111111', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertOk();
+        $this->get(route('payments.simulator.3ds', $p->checkout_id))->assertOk()->assertSee(config('app.name'))->assertSee('•••• 1111');
+        $this->pass3ds($p->checkout_id, 'verify', 'abc')->assertRedirect($s['result']);
+        $this->actingAs($owner)->get($s['result'])->assertOk()->assertSee('رمز التحقق غير صحيح، فلم يعتمد البنك العملية.');
+        $this->assertSame('failed', $p->fresh()->status);
     }
 }

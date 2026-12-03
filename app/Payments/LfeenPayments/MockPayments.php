@@ -3,6 +3,7 @@
 namespace App\Payments\LfeenPayments;
 
 use App\Payments\HyperPay;
+use App\Payments\Simulator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -49,6 +50,20 @@ class MockPayments
         };
     }
 
+    /** ما تعرضه صفحة التحقق للدفعة التي تنتظره، أو null */
+    public static function verification(string $id): ?array
+    {
+        $p = self::get($id);
+        if (! $p || $p['status'] !== 'requires_action' || ! isset($p['verify'])) {
+            return null;
+        }
+        $bnpl = in_array($p['method'], ['tabby', 'tamara'], true);
+        $digits = $p['verify']['card'];
+        $brand = $p['method'] === 'mada' || in_array(substr($digits, 0, 6), HyperPay::madaBins(), true) ? 'mada' : (in_array($digits[0], ['5', '2'], true) ? 'mastercard' : 'visa');
+
+        return ['amount' => $p['amount'] / 100, 'bnpl' => $bnpl, 'last4' => $bnpl ? null : substr($digits, -4), 'brand' => $bnpl ? null : $brand, 'code' => $p['verify']['otp']];
+    }
+
     /** الدفعة كما هي الآن (لصفحة الدفع المحاكية)، أو null */
     public static function get(string $id): ?array
     {
@@ -58,10 +73,11 @@ class MockPayments
     }
 
     /**
-     * قرار الدافع في صفحة الدفع المحاكية: pay (برقم البطاقة) أو cancel. يرجع عنوان الرجوع إلى التاجر،
-     * أو null إن لم تعد الدفعة تنتظر الدافع.
+     * قرار الدافع في صفحة الدفع المحاكية: pay (برقم البطاقة) ينقله إلى صفحة التحقق (3-D Secure للبطاقة، ورمز الجوال
+     * لتابي وتمارا؛ Apple Pay يتحقق في الجهاز)، ثم verify برمز التحقق أو back للرجوع إلى صفحة الدفع (TAS-3036)،
+     * أو cancel. يرجع العنوان التالي، أو null إن لم تعد الدفعة تنتظر الدافع.
      */
-    public static function decide(string $id, string $action, ?string $cardNumber = null): ?string
+    public static function decide(string $id, string $action, ?string $cardNumber = null, ?string $code = null): ?string
     {
         $p = self::get($id);
         if (! $p || $p['status'] !== 'requires_action') {
@@ -75,9 +91,37 @@ class MockPayments
 
             return $p['cancel_url'] ?: $p['return_url'];
         }
+        $bnpl = in_array($p['method'], ['tabby', 'tamara'], true);
+        if ($action === 'pay' && $p['method'] !== 'apple_pay') {
+            $p['verify'] = ['card' => preg_replace('/\D/', '', (string) $cardNumber) ?: '4111111111111111', 'otp' => Simulator::otp()];
+            $self->save($p);
+
+            return route('store.lfp.mock.verify', $id);
+        }
+        if (in_array($action, ['verify', 'back'], true) && ! isset($p['verify'])) {
+            return route('store.lfp.mock', $id);
+        }
+        if ($action === 'back') {
+            unset($p['verify']);
+            $self->save($p);
+
+            return route('store.lfp.mock', $id);
+        }
+        if ($action === 'verify') {
+            $cardNumber = $p['verify']['card'];
+            $passed = hash_equals($p['verify']['otp'], (string) $code);
+            unset($p['verify']);
+            if (! $passed) {
+                $p['status'] = 'failed';
+                [$p['failure_code'], $p['failure_message']] = ['authentication_failed', 'The verification code is incorrect.'];
+                $self->save($p);
+
+                return $p['return_url'].(str_contains($p['return_url'], '?') ? '&' : '?').'payment_id='.$p['id'];
+            }
+            $action = 'pay';
+        }
         $digits = preg_replace('/\D/', '', (string) $cardNumber) ?: '4111111111111111';
         $last4 = substr($digits, -4);
-        $bnpl = in_array($p['method'], ['tabby', 'tamara'], true);
         $decline = $bnpl ? ($action === 'decline' ? ['bnpl_rejected', 'The customer was not approved for this plan.'] : null) : (self::DECLINES[$last4] ?? null);
         $p['payment_method'] = $bnpl ? ['type' => $p['method'], 'brand' => null, 'last4' => null, 'wallet' => null] : [
             'type' => $p['method'] === 'apple_pay' ? 'apple_pay' : 'card',

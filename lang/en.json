@@ -14663,7 +14663,7 @@
     "إلغاء والعودة إلى المتجر": "Cancel and return to the store",
     "ادفع": "Pay",
     "التحصيل عبر لفين موقوف": "Collection through Lfeen is off",
-    "الدفع إلى": "Paying",
+    "الدفع إلى": "Pay to",
     "الدفع بـ Apple Pay": "Pay with Apple Pay",
     "المحاكي لا يحصّل مالًا حقيقيًا، فلا يُوجَّه إليه دفع العملاء في بيئة الإنتاج. اختر بيئة لفين التجريبية أو الحقيقية.": "The simulator collects no real money, so customer payments are never routed to it in production. Choose the Lfeen test or live environment.",
     "انتهت مهلة صفحة الدفع. ابدأ الدفع من جديد.": "The payment page timed out. Start the payment again.",
@@ -14705,5 +14705,11 @@
     "خصم على العقد": "Contract discount",
     "رقم التحويل مطلوب.": "The transfer number is required.",
     "فاتورة وعقد": "Invoice and contract",
-    "منه عربون يُخصم من الفاتورة": "Of which a down payment deducted from the invoice"
+    "منه عربون يُخصم من الفاتورة": "Of which a down payment deducted from the invoice",
+    "تأكيد الدفع بالتقسيط": "Confirm instalment payment",
+    "التحقق من البطاقة": "Card verification",
+    "أرسلنا رمز تحقق إلى جوالك. أدخله لتأكيد خطة الدفع.": "We sent a verification code to your mobile. Enter it to confirm the payment plan.",
+    "أرسل البنك رمز تحقق إلى جوالك المسجل لديه. أدخله لإتمام الدفع.": "Your bank sent a verification code to your registered mobile. Enter it to complete the payment.",
+    "رمز التجربة": "Test code",
+    "رمز التحقق غير صحيح، فلم يعتمد البنك العملية.": "The verification code is incorrect, so the bank did not approve the payment."
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\StoreLocale;
 use App\Models\AddonSubscription;
 use App\Models\OnlinePayment;
 use App\Models\PaymentCard;
@@ -11,6 +12,7 @@ use App\Payments\Billing;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
 use App\Payments\Simulator;
+use App\Services\StorePayments;
 use App\Support\Addons;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -136,7 +138,7 @@ class BillingController extends Controller
             $payment = OnlinePayment::query()->where('merchant_reference', $ref)->first();
             if ($payment?->purpose === 'store_order') {
                 // طلب متجر بحساب المنصة (TAS-2771)
-                app(\App\Services\StorePayments::class)->completeCard($payment, $payload);
+                app(StorePayments::class)->completeCard($payment, $payload);
             } elseif ($payment) {
                 $this->billing->complete($payment, $payload);
             }
@@ -157,9 +159,12 @@ class BillingController extends Controller
     {
         abort_unless($this->gateway->mode() === 'simulator', 404);
         $data = $request->validate(['number' => ['required', 'string', 'max:25'], 'month' => ['required', 'digits:2'], 'year' => ['required', 'digits:4'], 'holder' => ['nullable', 'string', 'max:120']]);
-        abort_unless($simulator->submit($checkoutId, $data['number'], $data['month'], $data['year'], (string) ($data['holder'] ?? '')), 404);
+        $return = (string) $request->input('return', '');
+        // عنوان الرجوع من موقعنا فقط
+        $return = $return !== '' && parse_url($return, PHP_URL_HOST) === $request->getHost() ? $return : '';
+        abort_unless($simulator->submit($checkoutId, $data['number'], $data['month'], $data['year'], (string) ($data['holder'] ?? ''), $return), 404);
 
-        return response()->json(['ok' => true]);
+        return response()->json(['ok' => true] + ($return !== '' ? ['redirect' => route('payments.simulator.3ds', $checkoutId)] : []));
     }
 
     /** مثل POST /v1/checkouts/{id}/payment لدى HyperPay: بلا جلسة ولا CSRF كالبوابة الحقيقية (TAS-3015) */
@@ -170,18 +175,28 @@ class BillingController extends Controller
         return response()->json($simulator->pay($checkoutId, $request->post()));
     }
 
-    /** صفحة 3DS المحاكية بعد إرسال البطاقة */
-    public function simulator3ds(string $checkoutId): View
+    /** صفحة التحقق (3-D Secure) المحاكية بعد إرسال البطاقة: الجهة، والمبلغ، وآخر 4 أرقام، ورمز التجربة (TAS-3036) */
+    public function simulator3ds(Request $request, Simulator $simulator, string $checkoutId): View
     {
         abort_unless($this->gateway->mode() === 'simulator', 404);
+        $tds = $simulator->threeDs($checkoutId) ?? abort(404);
+        $p = $tds['reference'] !== '' ? OnlinePayment::query()->where('merchant_reference', $tds['reference'])->first() : null;
+        $merchant = ($p && $p->purpose === 'store_order' ? StorePayments::storeOf($p)?->title() : null) ?? config('app.name');
+        if ($p && $p->purpose === 'store_order') {
+            app()->setLocale(StoreLocale::current($request)); // عميل المتجر بلغة المتجر التي اختارها
+        }
 
-        return view('billing.simulator-3ds', ['checkoutId' => $checkoutId]);
+        return view('payments.verify', [
+            'action' => route('payments.simulator.3ds.decide', $checkoutId), 'merchant' => $merchant, 'amount' => $tds['amount'],
+            'last4' => $tds['last4'], 'brand' => ['MADA' => __('مدى'), 'VISA' => 'Visa', 'MASTER' => 'Mastercard'][$tds['brand']] ?? null, 'code' => $tds['code'],
+        ]);
     }
 
     public function simulator3dsDecide(Request $request, Simulator $simulator, string $checkoutId): RedirectResponse
     {
         abort_unless($this->gateway->mode() === 'simulator', 404);
-        $to = $simulator->decide3ds($checkoutId, $request->boolean('approve')) ?? abort(404);
+        $data = $request->validate(['action' => ['required', 'in:verify,cancel'], 'code' => ['nullable', 'string', 'max:10']]);
+        $to = $simulator->decide3ds($checkoutId, $data['action'], $data['code'] ?? null) ?? abort(404);
 
         return redirect()->away($to);
     }

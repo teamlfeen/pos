@@ -16,8 +16,8 @@ use App\Models\User;
 use App\Payments\Bnpl;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
-use App\Payments\PaymentLinkException;
 use App\Payments\LfeenPayments\Payments as LfeenGateway;
+use App\Payments\PaymentLinkException;
 use App\Support\Addons;
 use App\Support\Iban;
 use App\Support\StoreDomain;
@@ -870,11 +870,12 @@ class StorePayments
     public static function failure(OnlinePayment $p): ?string
     {
         if ($p->gateway === 'lfeen') {
+            // result_code بطول 20 حرفًا، فيُقارن الرمز بعد القص (authentication_failed = 21 حرفًا)
             return match ((string) $p->result_code) {
                 'card_declined', 'do_not_honor' => __('رفض البنك البطاقة. جرّب بطاقة أخرى أو تواصل مع بنكك.'),
                 'insufficient_funds' => __('رصيد البطاقة لا يكفي. جرّب بطاقة أخرى.'),
                 'expired_card' => __('انتهت صلاحية البطاقة.'),
-                'authentication_failed' => __('لم يكتمل التحقق من البنك. حاول مرة أخرى.'),
+                'authentication_failed', substr('authentication_failed', 0, 20) => __('لم يكتمل التحقق من البنك. حاول مرة أخرى.'),
                 'bnpl_rejected' => __('لم تُعتمد عملية التقسيط. جرّب طريقة أخرى.'),
                 'mismatch' => null,
                 default => $p->result_message === 'cancelled' ? __('ألغيت عملية الدفع.') : ($p->status === 'expired' ? __('انتهت مهلة صفحة الدفع. ابدأ الدفع من جديد.') : null),

@@ -17,6 +17,7 @@ use App\Models\StorePayoutAccount;
 use App\Models\StoreWalletEntry;
 use App\Models\SubscriptionPayment;
 use App\Models\User;
+use App\Payments\BnplSimulator;
 use App\Payments\HyperPay;
 use App\Services\StorePayments;
 use Database\Seeders\DatabaseSeeder;
@@ -208,7 +209,7 @@ class StoreOnlinePaymentTest extends TestCase
         // محاولة ثانية من صفحة الدفع
         $this->post(route('store.pay.start', $order->public_token), ['method' => 'tamara'])->assertRedirect();
         $p2 = OnlinePayment::where('online_order_id', $order->id)->latest('id')->first();
-        $back = $this->post(route('store.pay.decide', $p2->gateway_id), ['approve' => 1])->headers->get('Location');
+        $back = $this->approveBnpl($p2->gateway_id);
         $this->get($back)->assertRedirect(route('store.track', $order->public_token));
         $this->assertSame('paid', $p2->fresh()->status);
         $this->assertSame('tamara', $order->fresh()->payment_method);
@@ -294,5 +295,27 @@ class StoreOnlinePaymentTest extends TestCase
         }
         $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('الدفع الإلكتروني')->assertSee('محفظة المدفوعات');
         $this->actingAs($this->owner)->get(route('online-stores.wallet'))->assertOk()->assertSee('الرصيد المعلّق')->assertSee('لم تحدد حساب التسوية بعد');
+    }
+
+    /** TAS-3036: «موافقة» لدى تابي/تمارا تطلب رمز الجوال؛ الإلغاء يعود إلى صفحة المزود، والرمز الخاطئ يرفض */
+    public function test_bnpl_simulator_asks_for_the_phone_code_and_a_wrong_code_declines(): void
+    {
+        $this->place('tamara')->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $p = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $id = $p->gateway_id;
+
+        $this->post(route('store.pay.decide', $id), ['approve' => 1])->assertRedirect(route('store.pay.simulate.verify', $id));
+        $code = BnplSimulator::find($id)['otp'];
+        $this->get(route('store.pay.simulate.verify', $id))->assertOk()->assertSee('data-pay-verify="bnpl"', false)->assertSee($code)->assertSee('200.00');
+        $this->post(route('store.pay.simulate.check', $id), ['action' => 'cancel'])->assertRedirect(route('store.pay.simulate', $id));
+        $this->assertSame('initiated', $p->fresh()->status);
+
+        $this->post(route('store.pay.decide', $id), ['approve' => 1]);
+        $code = BnplSimulator::find($id)['otp'];
+        $back = $this->post(route('store.pay.simulate.check', $id), ['action' => 'verify', 'code' => $code === '000000' ? '111111' : '000000'])->headers->get('Location');
+        $this->get($back)->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error');
+        $this->assertSame('failed', $p->fresh()->status);
+        $this->assertSame('pending_payment', $order->fresh()->status);
     }
 }

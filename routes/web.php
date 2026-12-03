@@ -542,10 +542,13 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::get('/{payment}/return', 'back')->where('payment', '[a-z0-9]{20,24}')->name('return');
         Route::get('/{payment}/status', 'status')->where('payment', '[a-z0-9]{20,24}')->withoutMiddleware('throttle:store')->middleware('throttle:40,1')->name('status');
         Route::get('/mock/{id}', 'mock')->where('id', 'pay_[a-z0-9]{20}')->name('mock');
+        Route::get('/mock/{id}/verify', 'mockVerify')->where('id', 'pay_[a-z0-9]{20}')->name('mock.verify');
         Route::post('/mock/{id}', 'mockDecide')->where('id', 'pay_[a-z0-9]{20}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('mock.decide');
     });
     Route::get('/o/sim/{id}', [StorePaymentController::class, 'simulate'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.simulate');
     Route::post('/o/sim/{id}', [StorePaymentController::class, 'decide'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.decide');
+    Route::get('/o/sim/{id}/verify', [StorePaymentController::class, 'simulateVerify'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.simulate.verify');
+    Route::post('/o/sim/{id}/verify', [StorePaymentController::class, 'simulateCheck'])->where('id', 'sim-(tabby|tamara)-[a-z0-9]{16}')->name('store.pay.simulate.check');
 });
 Route::post('/payments/{provider}/notify', [StorePaymentController::class, 'notify'])->whereIn('provider', ['tabby', 'tamara'])->middleware('throttle:120,1')->name('payments.bnpl.notify');
 Route::post('/payments/lfeen/webhook', [LfeenPaymentController::class, 'webhook'])->middleware('throttle:240,1')->name('payments.lfeen.webhook');

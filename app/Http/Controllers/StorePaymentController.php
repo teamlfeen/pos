@@ -236,9 +236,39 @@ class StorePaymentController extends Controller
     public function decide(Request $request, string $id): RedirectResponse
     {
         abort_unless(app()->environment('local', 'testing'), 404);
-        $url = BnplSimulator::decide($id, $request->boolean('approve')) ?? abort(404);
+        abort_unless(BnplSimulator::find($id), 404);
+        if ($request->boolean('approve')) {
+            BnplSimulator::stage($id) ?? abort(404);
+
+            return redirect()->route('store.pay.simulate.verify', $id);
+        }
+        $url = BnplSimulator::decide($id, false) ?? abort(404);
 
         return redirect()->away($url);
+    }
+
+    /** صفحة رمز الجوال لدى تابي أو تمارا المحاكية بعد «موافقة» (TAS-3036) */
+    public function simulateVerify(string $id): View|RedirectResponse
+    {
+        abort_unless(app()->environment('local', 'testing') && ($s = BnplSimulator::find($id)), 404);
+        if (! isset($s['otp'])) {
+            return redirect()->route('store.pay.simulate', $id);
+        }
+        $p = OnlinePayment::where('gateway_id', $id)->first();
+
+        return view('payments.verify', [
+            'action' => route('store.pay.simulate.check', $id), 'merchant' => ($p ? StorePayments::storeOf($p)?->title() : null) ?? __('المتجر'),
+            'amount' => (float) $s['amount'], 'bnpl' => true, 'last4' => null, 'brand' => null, 'code' => $s['otp'],
+        ]);
+    }
+
+    public function simulateCheck(Request $request, string $id): RedirectResponse
+    {
+        abort_unless(app()->environment('local', 'testing') && BnplSimulator::find($id), 404);
+        $data = $request->validate(['action' => ['required', 'in:verify,cancel'], 'code' => ['nullable', 'string', 'max:10']]);
+        $url = BnplSimulator::verify($id, $data['action'], $data['code'] ?? null);
+
+        return $url ? redirect()->away($url) : redirect()->route('store.pay.simulate', $id);
     }
 
     /** رمز رابط LFEEN Pay الذي بدأ منه هذا المتصفح دفع الطلب، أو null */

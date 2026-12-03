@@ -83,6 +83,33 @@ class BnplSimulator
         return $url.(str_contains($url, '?') ? '&' : '?').($tabby ? 'payment_id='.$id : 'orderId='.$id.'&paymentStatus='.($approve ? 'approved' : 'declined'));
     }
 
+    /** «موافقة» في صفحة المزود: رمز تحقق يُرسل إلى الجوال قبل الاعتماد (TAS-3036) */
+    public static function stage(string $id): ?string
+    {
+        $s = Cache::get('bnplsim:'.$id);
+        if (! $s || ! in_array($s['status'], ['CREATED', 'new'], true)) {
+            return null;
+        }
+        $s['otp'] = Simulator::otp();
+        Cache::put('bnplsim:'.$id, $s, now()->addDay());
+
+        return $s['otp'];
+    }
+
+    /** قرار صفحة الرمز: الصحيح يعتمد، والخاطئ يرفض، والإلغاء يعيد إلى صفحة المزود (null) */
+    public static function verify(string $id, string $action, ?string $code): ?string
+    {
+        $s = Cache::get('bnplsim:'.$id);
+        if (! $s || ! isset($s['otp'])) {
+            return null;
+        }
+        $otp = $s['otp'];
+        unset($s['otp']);
+        Cache::put('bnplsim:'.$id, $s, now()->addDay());
+
+        return $action === 'cancel' ? null : self::decide($id, hash_equals($otp, (string) $code));
+    }
+
     public static function find(string $id): ?array
     {
         return Cache::get('bnplsim:'.$id);

@@ -84,11 +84,28 @@ class LfeenPaymentController extends Controller
         return view('store.lfeen-mock-checkout', ['pay' => $pay, 'store' => $p ? StorePayments::storeOf($p) : null, 'open' => $pay['status'] === 'requires_action']);
     }
 
+    /** صفحة التحقق لدى لفين المحاكية (3-D Secure أو رمز تابي وتمارا) بعد «ادفع» (TAS-3036) */
+    public function mockVerify(string $id): View|RedirectResponse
+    {
+        abort_unless(Settings::mode() === 'mock' && MockPayments::get($id), 404);
+        $v = MockPayments::verification($id);
+        if (! $v) {
+            return redirect()->route('store.lfp.mock', $id);
+        }
+        $p = OnlinePayment::where('gateway', 'lfeen')->where('gateway_id', $id)->first();
+
+        return view('payments.verify', [
+            'action' => route('store.lfp.mock.decide', $id, false), 'merchant' => ($p ? StorePayments::storeOf($p)?->title() : null) ?? __('المتجر'),
+            'amount' => $v['amount'], 'bnpl' => $v['bnpl'], 'last4' => $v['last4'], 'code' => $v['code'],
+            'brand' => ['mada' => __('مدى'), 'visa' => 'Visa', 'mastercard' => 'Mastercard'][$v['brand']] ?? null, 'cancel' => 'back',
+        ]);
+    }
+
     public function mockDecide(Request $request, string $id): RedirectResponse
     {
         abort_unless(Settings::mode() === 'mock', 404);
-        $data = $request->validate(['action' => ['required', 'in:pay,decline,cancel'], 'card' => ['nullable', 'string', 'max:23']]);
-        $url = MockPayments::decide($id, $data['action'], $data['card'] ?? null) ?? abort(404);
+        $data = $request->validate(['action' => ['required', 'in:pay,decline,cancel,verify,back'], 'card' => ['nullable', 'string', 'max:23'], 'code' => ['nullable', 'string', 'max:10']]);
+        $url = MockPayments::decide($id, $data['action'], $data['card'] ?? null, $data['code'] ?? null) ?? abort(404);
 
         return redirect()->away($url);
     }
