@@ -29,22 +29,19 @@
 
     <section class="card overflow-x-auto p-0" data-pc-devices>
         <table class="table">
-            <thead><tr><th>{{ __('الجهاز') }}</th><th>{{ __('الفرع') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('آخر اتصال') }}</th><th>{{ __('عمليات المسح') }}</th><th></th></tr></thead>
+            <thead><tr><th>{{ __('الجهاز') }}</th><th class="max-sm:hidden">{{ __('الفرع') }}</th><th class="max-sm:hidden">{{ __('الحالة') }}</th><th class="max-md:hidden">{{ __('آخر اتصال') }}</th><th class="max-md:hidden">{{ __('عمليات المسح') }}</th><th></th></tr></thead>
             <tbody>
             @forelse ($devices as $d)
                 <tr data-pc-device="{{ $d->public_id }}">
-                    <td class="font-semibold">{{ $d->name }}@if ($d->user_agent)<div class="max-w-56 truncate text-xs font-normal text-slate-500" dir="ltr" title="{{ $d->user_agent }}">{{ $d->user_agent }}</div>@endif</td>
-                    <td>{{ $d->branch?->name }}</td>
-                    <td>
-                        @if (! $d->isPaired())<span class="badge badge-warn">{{ $d->pairOpen() ? __('بانتظار الربط') : __('غير مربوط') }}</span>
-                        @elseif ($d->isOnline())<span class="badge badge-good">{{ __('متصل') }}</span>
-                        @else<span class="badge">{{ __('غير متصل') }}</span>@endif
-                    </td>
-                    <td class="text-sm tabular-nums text-slate-500"><bdi dir="ltr">{{ $d->last_seen_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i') ?? '—' }}</bdi></td>
-                    <td class="tabular-nums">{{ number_format($d->scans) }}</td>
-                    <td class="whitespace-nowrap text-end">
-                        <form method="POST" action="{{ route('price-checkers.reissue', $d) }}" class="inline">@csrf<button class="text-sm underline">{{ $d->isPaired() ? __('إعادة الربط') : __('رمز ربط') }}</button></form>
-                        <form method="POST" action="{{ route('price-checkers.destroy', $d) }}" class="ms-3 inline" onsubmit="return confirm(@js(__('حذف الجهاز وفك ربطه؟ تتوقف شاشته فورًا.')))">@csrf @method('DELETE')<button class="text-sm text-rose-600 underline">{{ __('حذف') }}</button></form>
+                    @php($pcState = ! $d->isPaired() ? ['badge-warn', $d->pairOpen() ? __('بانتظار الربط') : __('غير مربوط')] : ($d->isOnline() ? ['badge-good', __('متصل')] : ['', __('غير متصل')]))
+                    <td class="font-semibold">{{ $d->name }}@if ($d->user_agent)<div class="max-w-56 truncate text-xs font-normal text-slate-500 max-sm:max-w-40" dir="ltr" title="{{ $d->user_agent }}">{{ $d->user_agent }}</div>@endif<div class="text-xs font-normal text-slate-500 sm:hidden">{{ $d->branch?->name }}</div><span class="badge {{ $pcState[0] }} mt-1 sm:hidden">{{ $pcState[1] }}</span></td>
+                    <td class="max-sm:hidden">{{ $d->branch?->name }}</td>
+                    <td class="max-sm:hidden"><span class="badge {{ $pcState[0] }}">{{ $pcState[1] }}</span></td>
+                    <td class="text-sm tabular-nums text-slate-500 max-md:hidden"><bdi dir="ltr">{{ $d->last_seen_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i') ?? '—' }}</bdi></td>
+                    <td class="tabular-nums max-md:hidden">{{ number_format($d->scans) }}</td>
+                    <td class="text-end sm:whitespace-nowrap">
+                        <form method="POST" action="{{ route('price-checkers.reissue', $d) }}" class="block whitespace-nowrap sm:inline">@csrf<button class="text-sm underline">{{ $d->isPaired() ? __('إعادة الربط') : __('رمز ربط') }}</button></form>
+                        <form method="POST" action="{{ route('price-checkers.destroy', $d) }}" class="mt-1 block sm:ms-3 sm:mt-0 sm:inline" onsubmit="return confirm(@js(__('حذف الجهاز وفك ربطه؟ تتوقف شاشته فورًا.')))">@csrf @method('DELETE')<button class="text-sm text-rose-600 underline">{{ __('حذف') }}</button></form>
                     </td>
                 </tr>
             @empty
