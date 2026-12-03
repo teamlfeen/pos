@@ -1448,5 +1448,13 @@
     "الحالة": "Status",
     "الخيارات مفصولة بفاصلة": "Options separated by commas",
     "مثال: تركيب وتشغيل": "E.g. installation and operation",
-    "نُسخ الرابط.": "Link copied."
+    "نُسخ الرابط.": "Link copied.",
+    "كل المتاح من «:name» في هذه الفترة (:n) في السلة.": "All available «:name» for this period (:n) is already in the cart.",
+    "«:name» محجوز أو مؤجَّر كله في هذه الفترة. غيّر الفترة أو راجع تقويم التوفر.": "All «:name» units are reserved or rented in this period. Change the period or check the availability calendar.",
+    "إضافة ملاحظة على العقد": "Add a contract note",
+    "الإيجار :total، وتصدر الفاتورة عند التسليم": "Rent :total; the invoice is issued at handover",
+    "الإيجار :total، وتصدر فاتورته عند التسليم ويُخصم منها العربون": "Rent :total; invoiced at handover, less the down payment",
+    "إصدار العقد": "Issue contract",
+    "الدفع مطلوب لإصدار العقد: ادفع الإيجار أو عربونًا.": "Payment is required to issue the contract: pay the rent or a down payment.",
+    ":field مطلوب.": ":field is required."
 }

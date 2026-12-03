@@ -49,7 +49,11 @@ class PosPaymentAdjustmentsTest extends TestCase
             $this->assertStringContainsString($id, $pay, $id);
             $this->assertStringNotContainsString($id, $side, $id);
         }
-        $this->assertStringNotContainsString('id="noteAdd"', $html);
+        // طلب حسن #66: ملاحظة الفاتورة تحت الإجمالي في الملخص، ولا زرّا خصم وملاحظة تحت العميل، والخصم وكوده زر واحد في نافذة الدفع
+        $this->assertStringContainsString('id="noteAdd"', $side);
+        $this->assertStringNotContainsString('id="sideDisc"', $html);
+        $this->assertStringNotContainsString('id="sideNote"', $html);
+        $this->assertStringNotContainsString('id="codeBtn"', $html);
         $this->assertStringNotContainsString('id="plToggle"', $html);
         $this->assertStringNotContainsString('id="plSel"', $side);
 

@@ -181,7 +181,7 @@
                 @if ($restaurant) @include('pos.restaurant-bar') @include('pos.cart') @endif
                 {{-- TAS-3001: الملخص مختصر — العميل وقائمة الأسعار وتغييرها والخصومات والملاحظة في نافذة الدفع (F4).
                      هنا سطر صغير يظهر فقط حين يُختار عميل أو تُفعَّل قائمة أسعار، ويفتح اختيار العميل (F3). الحقل الأصلي مخفي ويبقى مصدر القيمة --}}
-                {{-- التجزئة (طلب حسن 03/12 #64 و#65): حقل العميل ظاهر كما كان، وتحته زرّا الخصم والملاحظة. المطعم: سطر صغير بعد الاختيار --}}
+                {{-- التجزئة: حقل العميل ظاهر (#64)، والخصم في نافذة الدفع (Alt+D)، والملاحظة تحت الإجمالي (#66). المطعم: سطر صغير بعد الاختيار --}}
                 <div @class(['hidden' => $restaurant, 'mb-2' => ! $restaurant])>
                     <select id="party" class="input" data-picker="customer">
                         <option value="">{{ __('عميل نقدي') }}</option>
@@ -192,12 +192,6 @@
                     {{-- نوع الفاتورة يُحدَّد في نافذة الدفع: ضريبية (B2B) تلقائيًا للشركة، ومبسطة للفرد والعميل النقدي --}}
                     <input type="hidden" id="type" value="simplified">
                 </div>
-                @unless ($restaurant)
-                <div class="mb-3 grid grid-cols-2 gap-2">
-                    <button type="button" id="sideDisc" class="btn btn-ghost !py-1.5 text-sm" onclick="POS.discount()" title="Alt+D"><span>{{ __('خصم') }}</span> <span id="sideDiscV" class="hidden font-semibold tabular-nums text-emerald-700 dark:text-emerald-400"></span><kbd class="kbd max-xl:hidden">Alt+D</kbd></button>
-                    <button type="button" id="sideNote" class="btn btn-ghost !py-1.5 text-sm" onclick="POS.note()">{{ __('ملاحظة') }}</button>
-                </div>
-                @endunless
                 <div id="sideMeta" @class(['hidden flex-wrap items-center gap-1.5 text-sm', 'mb-3' => ! $restaurant, 'mb-1' => $restaurant])>
                     <span id="sideParty" class="hidden min-w-0 max-w-full items-center rounded-full border border-slate-200 dark:border-slate-700">
                         <button type="button" class="flex min-w-0 items-center gap-1.5 rounded-full py-1 pe-1 ps-2.5 hover:text-slate-900 dark:hover:text-white" onclick="document.getElementById('party-pk')?.click()" title="{{ __('تغيير العميل') }} (F3)">
@@ -217,8 +211,13 @@
                 <div id="exBadge" class="mt-4 hidden items-center gap-2 rounded-xl border border-dashed border-slate-400 px-3 py-2 text-sm dark:border-slate-500"></div>
                 <div id="apBadge" class="mt-3 hidden items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm dark:border-slate-600"></div>
                 <div id="paySum" class="mt-3 hidden flex-wrap gap-1.5 text-xs"></div>
-                {{-- ملاحظة الفاتورة تُكتب في نافذة الدفع (TAS-3001)، وتظهر هنا سطرًا صغيرًا بعد كتابتها للتعديل أو الحذف (القيمة في #note المخفي) --}}
+                {{-- ملاحظة الفاتورة تحت الإجمالي (طلب حسن #66): زر يفتح نافذتها، وبعد الحفظ سطر صغير للتعديل أو الحذف (القيمة في #note المخفي)، ولها حقل في نافذة الدفع أيضًا --}}
                 <textarea id="note" hidden maxlength="500"></textarea>
+                    @unless ($restaurant)
+                    <button type="button" id="noteAdd" class="mt-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white">
+                        <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>{{ __('إضافة ملاحظة على الفاتورة') }}
+                    </button>
+                    @endunless
                     <div id="noteShow" @class(['hidden items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-sm dark:border-slate-700', 'mt-3' => ! $restaurant, 'mb-1' => $restaurant])>
                         <svg class="size-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
                         <button type="button" id="noteText" class="min-w-0 flex-1 truncate text-start" title="{{ __('تعديل الملاحظة') }}"></button>
@@ -384,6 +383,7 @@
             <input id="codeInput" class="input text-center font-mono text-lg uppercase tracking-widest" dir="ltr" maxlength="40" autocomplete="off" required placeholder="WINTER25">
             <p id="codeErr" class="hidden text-sm font-semibold text-rose-600" role="alert"></p>
             <p class="text-xs text-slate-500">{{ __('يُطبَّق العرض على الأصناف المشمولة في السلة، ويُتحقق من صلاحيته وحد استخدامه عند الدفع.') }}</p>
+            <button type="button" class="text-sm font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white" onclick="this.closest('dialog').close(); POS.discount()">{{ __('خصم بنسبة أو مبلغ بدل الكود') }}</button>
             <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button class="btn btn-primary" id="codeOk">{{ __('تطبيق') }}</button></div>
         </form>
     </dialog>
@@ -477,6 +477,7 @@
             </div>
             <div id="padInfo" class="space-y-1 rounded-xl bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"></div>
             <p id="padErr" class="pk-err"></p>
+            @if ($promoCodes ?? false)<button type="button" id="padCode" class="-mt-1 text-sm font-medium text-slate-600 underline underline-offset-4 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white" hidden>{{ __('لدى العميل كود خصم؟') }}</button>@endif
             <div class="grid grid-cols-2 gap-2"><button type="button" id="padClear" class="btn btn-ghost">{{ __('إزالة الخصم') }}</button><button class="btn btn-primary">{{ __('تطبيق') }}</button></div>
         </form>
     </dialog>
@@ -1027,11 +1028,11 @@
         function renderInvDisc() {
             const off = r2(totals(false).total - totals().total), on = !!invDisc && cart.length > 0;
             const pct = invDisc?.type === 'pct' ? r2(invDisc.value) : pctOf(off, totals(false).total);
-            $('discBtn').innerHTML = on ? `${__('خصم الفاتورة')} ${pctBadge(pct)} <span aria-hidden="true">✎</span>` : __('+ خصم على الفاتورة');
+            $('discBtn').innerHTML = on ? `${__('خصم الفاتورة')} ${pctBadge(pct)} <span aria-hidden="true">✎</span>` : __('+ خصم');
             $('tDisc').innerHTML = sarHtml(off, '−');
             $('tDisc').classList.toggle('hidden', !on); $('discX').classList.toggle('hidden', !invDisc);
             if ($('codeTag')) {
-                $('codeTag').classList.toggle('hidden', !codePromo); $('codeTag').classList.toggle('flex', !!codePromo); $('codeBtn').textContent = codePromo ? __('كود الخصم') : __('+ كود خصم');
+                $('codeTag').classList.toggle('hidden', !codePromo); $('codeTag').classList.toggle('flex', !!codePromo);
                 if (codePromo) { $('codeVal').textContent = codePromo.code; $('codeName').textContent = codePromo.name; $('codeTag').title = codePromo.summary; }
             }
             if ($('tourTag')) {
@@ -1058,6 +1059,7 @@
                 validate: (t, v) => !(v > 0) ? __('اكتب قيمة الخصم') : t === 'pct' && v > 100 ? __('النسبة لا تتجاوز 100%') : t === 'amt' && v > before() + 0.004 ? __('الخصم أكبر من إجمالي الفاتورة') : null,
                 onOk: (t, v) => { invDisc = {type: t, value: v}; render(); },
                 onClear: invDisc ? () => { invDisc = null; render(); } : null,
+                code: true,
             });
         }
 
@@ -1070,6 +1072,7 @@
             if (cfg.seg) $('padForm').ptype.value = cfg.type;
             $('padVal').value = cfg.value ?? '';
             $('padClear').hidden = !cfg.onClear;
+            if ($('padCode')) $('padCode').hidden = !cfg.code;
             $('padErr').textContent = '';
             padDraw();
             $('padDlg').showModal();
@@ -1096,6 +1099,7 @@
         $('padSeg').addEventListener('change', padDraw);
         $('padChips').addEventListener('click', e => { const c = e.target.closest('[data-chip]'); if (c) { $('padVal').value = c.dataset.chip; padFresh = false; padDraw(); } });
         $('padClear').addEventListener('click', () => { pad.onClear?.(); $('padDlg').close(); });
+        $('padCode')?.addEventListener('click', () => { $('padDlg').close(); POS.promoCode(); });
         $('padForm').addEventListener('submit', e => {
             e.preventDefault();
             const t = padType(), v = Math.round(+($('padVal').value.replace(',', '.').replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632)) * 1000) / 1000, er = pad.validate?.(t, v);
@@ -1397,9 +1401,10 @@
             const v = $('note').value.trim();
             $('noteShow').classList.toggle('hidden', !v); $('noteShow').classList.toggle('flex', !!v);
             $('noteText').textContent = v;
-            $('sideNote')?.classList.toggle('!border-current', !!v);
+            if ($('noteAdd')) $('noteAdd').hidden = !!v;
         }
         function editNote() { $('noteInput').value = $('note').value; $('noteDlg').showModal(); $('noteInput').focus(); }
+        $('noteAdd')?.addEventListener('click', editNote);
         $('noteText').addEventListener('click', editNote);
         $('noteEditBtn').addEventListener('click', editNote);
         $('noteDel').addEventListener('click', () => { $('note').value = ''; syncNote(); });

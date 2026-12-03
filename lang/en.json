@@ -14427,5 +14427,19 @@
     "تاريخ انتهاء الهوية": "ID expiry date",
     "رقم رخصة القيادة": "Driving licence number",
     "قيد التنفيذ": "In progress",
-    "صدر العقد": "Contract issued"
+    "صدر العقد": "Contract issued",
+    "+ خصم": "+ Discount",
+    "لدى العميل كود خصم؟": "Customer has a promo code?",
+    "خصم بنسبة أو مبلغ بدل الكود": "Percentage or amount discount instead",
+    "لا يصدر العقد إلا بدفع": "The contract is issued only with a payment",
+    "يصدر العقد بدفع أو بدون دفع": "The contract can be issued with or without a payment",
+    "الدفع عند إصدار العقد": "Payment when issuing the contract",
+    "فاتورة الإيجار تصدر عند تسليم المعدات للعميل، ويُخصم منها ما دفعه عند إصدار العقد.": "The rent invoice is issued when the equipment is handed to the customer, less what was paid when the contract was issued.",
+    "الدفع مطلوب لإصدار العقد: ادفع الإيجار أو عربونًا.": "Payment is required to issue the contract: pay the rent or a down payment.",
+    "صدر العقد :number واستُلم :amount، وتصدر الفاتورة عند التسليم.": "Contract :number issued and :amount received; the invoice is issued at handover.",
+    "صدر العقد :number بدون دفع، وتصدر الفاتورة عند التسليم.": "Contract :number issued without payment; the invoice is issued at handover.",
+    "إضافة ملاحظة على العقد": "Add a contract note",
+    "المحفظة": "Wallet",
+    "تصدر فاتورة الإيجار الآن": "The rent invoice is issued now",
+    "المدفوع عند العقد": "Paid with the contract"
 }

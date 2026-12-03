@@ -24,8 +24,20 @@
                     <span class="min-w-0"><b>{{ $l->label() }} × {{ $l->quantity }}</b><span class="block text-xs text-slate-500">{{ $l->fulfilmentText() }}</span></span></label>
             @endforeach
         </fieldset>
+        @php $rentBill = ! $c->rent_invoice_id && ! $c->invoice_id ? app(\App\Services\Rentals::class)->rentDue($c) : null; @endphp
+        @if ($rentBill)
+            {{-- الفاتورة تصدر عند توقيع الاستلام (طلب حسن #68): الإيجار بالضريبة، ناقص ما دُفع عند العقد --}}
+            <div class="sm:col-span-2 space-y-1 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60">
+                <div class="font-semibold">{{ __('تصدر فاتورة الإيجار الآن') }}</div>
+                <div class="flex justify-between"><span>{{ __('الإجمالي') }}</span><span class="tabular-nums">{{ number_format($rentBill['total'], 2) }}</span></div>
+                @if ($rentBill['deposit'] > 0)<div class="flex justify-between text-emerald-700 dark:text-emerald-400"><span>{{ __('المدفوع عند العقد') }}</span><span class="tabular-nums">−{{ number_format($rentBill['deposit'], 2) }}</span></div>@endif
+                <div class="flex justify-between font-bold"><span>{{ __('يُحصَّل الآن') }}</span><span class="tabular-nums">{{ number_format($rentBill['left'], 2) }}</span></div>
+            </div>
+        @endif
         @if ($secDue > 0)
             <div class="sm:col-span-2"><label class="label" for="pu-amount">{{ __('التأمين') }}</label><input id="pu-amount" name="amount" type="number" step="0.01" min="{{ $secDue }}" value="{{ number_format($secDue, 2, '.', '') }}" class="input text-lg tabular-nums" dir="ltr" required></div>
+        @endif
+        @if ($secDue > 0 || ($rentBill['left'] ?? 0) > 0)
             @include('partials.pay-fields', ['prefix' => 'pu'])
         @endif
         <p class="text-sm sm:col-span-2">{{ __('تأكد من حالة القطع مع العميل، واطبع العقد ليوقّعه.') }}</p>

@@ -6,6 +6,19 @@
     $st = \App\Models\RentalContract::STATUSES;
     $dt = fn ($d) => $d?->timezone($tz)->format('Y-m-d H:i');
     $since = $register->openSession?->opened_at->timezone($tz)->format('H:i');
+    // وضع الشاشة كنقطة البيع: تفضيل المستخدم أو إعداد الصندوق (لمس = بطاقات، ولوحة المفاتيح = البحث وقائمته)
+    $up = \App\Support\UserPrefs::get(auth()->user());
+    $touch = ($up['pos_mode'] === 'register' ? $register->pos_mode : $up['pos_mode']) === 'touch';
+    // طرق الدفع بترتيب نقطة البيع (طلب حسن #70): نقد، وشبكة، وتحويل بنكي، ومحفظة إلكترونية، و«اشترِ الآن وادفع لاحقًا» (تابي وتمارا)، وعلى الحساب
+    $accBy = $accounts->groupBy('type');
+    $kinds = collect([
+        ['k' => 'cash', 'm' => 'cash', 'n' => __('نقد')],
+        $terminals->isNotEmpty() ? ['k' => 'card', 'm' => 'card', 'n' => __('شبكة')] : null,
+        isset($accBy['bank']) ? ['k' => 'bank', 'm' => 'transfer', 'n' => __('تحويل بنكي'), 'acc' => __('إلى حساب'), 'ref' => __('رقم التحويل')] : null,
+        isset($accBy['wallet']) ? ['k' => 'wallet', 'm' => 'transfer', 'n' => __('محفظة إلكترونية'), 'acc' => __('المحفظة'), 'ref' => __('رقم العملية')] : null,
+        ($payPol['bnpl'] ?? true) && isset($accBy['bnpl']) ? ['k' => 'bnpl', 'm' => 'transfer', 'n' => __('اشترِ الآن وادفع لاحقًا'), 'acc' => __('المزود'), 'ref' => __('رقم الطلب')] : null,
+        ($payPol['credit'] ?? true) ? ['k' => 'credit', 'm' => 'credit', 'n' => __('على الحساب')] : null,
+    ])->filter()->values();
     $mi = 'flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800';
     $menu = 'absolute end-0 z-40 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900';
     $chev = '<svg class="size-4 shrink-0 transition [[open]>summary>&]:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
@@ -142,7 +155,8 @@
                 <div id="hits" role="listbox" aria-label="{{ __('نتائج البحث') }}" class="absolute inset-x-3 top-full z-30 -mt-1 hidden max-h-[60vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"></div>
             </div>
             {{-- بطاقات المعدات بتوفرها وسعرها للفترة المختارة (لمسة = تُضاف) --}}
-            <div id="tilesBox" class="card mb-3 !p-3">
+            {{-- كنقطة البيع (طلب حسن #67): البطاقات في وضع اللمس، وفي وضع لوحة المفاتيح البحث وقائمة نتائجه (تُفتح بالتركيز على الخانة) --}}
+            <div id="tilesBox" @class(['card mb-3 !p-3', 'hidden' => ! $touch])>
                 <div id="tileCats" class="mb-2 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="{{ __('التصنيفات') }}"></div>
                 <div id="tiles" class="grid max-h-[32vh] auto-rows-max grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2 overflow-y-auto p-0.5"></div>
                 @if (! count($items))
@@ -163,12 +177,8 @@
 
         <section id="posSide">
             <div class="card sticky top-[calc(var(--stick,0px)+1rem)]" id="sideCard">
-                {{-- العميل ظاهرًا كما في نقطة بيع التجزئة، وتحته زرّا الخصم والملاحظة (طلب حسن 03/12 #64) --}}
+                {{-- العميل ظاهرًا كما في نقطة بيع التجزئة، والخصم في نافذة الدفع (Alt+D)، وملاحظة العقد تحت الإجمالي (طلب حسن #66) --}}
                 <div class="mb-2"><select id="party" class="input" data-picker="customer"><option value="">{{ __('اختر العميل') }}</option>@foreach ($parties as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}">{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select></div>
-                <div class="mb-3 grid grid-cols-2 gap-2">
-                    <button type="button" id="sideDisc" class="btn btn-ghost !py-1.5 text-sm" onclick="RP.adjust('q-disc')" title="Alt+D"><span>{{ __('خصم') }}</span> <span id="sideDiscV" class="hidden font-semibold tabular-nums text-emerald-700 dark:text-emerald-400"></span><kbd class="kbd max-xl:hidden">Alt+D</kbd></button>
-                    <button type="button" id="sideNote" class="btn btn-ghost !py-1.5 text-sm" onclick="RP.adjust('q-notes')">{{ __('ملاحظة') }}</button>
-                </div>
                 {{-- فترة الإيجار: من وإلى، أو عدد ووحدة (الساعة واليوم والأسبوع والشهر ووحدات التاجر) --}}
                 <fieldset class="mb-3 space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
                     <legend class="px-1 text-sm font-semibold">{{ __('فترة الإيجار') }}</legend>
@@ -191,6 +201,9 @@
                     <div class="flex justify-between text-2xl font-bold"><span>{{ __('الإجمالي') }}</span><span class="whitespace-nowrap"><span id="tTotal" class="tabular-nums">0.00</span> <x-sar class="text-[0.8em]" /></span></div>
                     <div class="flex justify-between text-xs text-slate-500"><span>{{ __('التأمين المسترد') }}</span><span id="tSec" class="tabular-nums">0.00</span></div>
                 </div>
+                <button type="button" id="sideNote" class="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" onclick="RP.adjust('q-notes')">
+                    <svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg><span id="sideNoteT" class="truncate">{{ __('إضافة ملاحظة على العقد') }}</span>
+                </button>
                 <div id="err" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300" role="alert"></div>
                 <div id="sideFoot">
                     <div class="mt-4 grid grid-cols-2 gap-2 max-lg:hidden">
@@ -276,17 +289,10 @@
                         <button type="button" role="radio" aria-checked="false" data-mode="reserve" class="rounded-lg px-2 py-2 text-sm font-semibold text-slate-600 aria-checked:bg-white aria-checked:text-slate-900 aria-checked:shadow-sm dark:text-slate-300 dark:aria-checked:bg-slate-950 dark:aria-checked:text-white">{{ __('حجز بعربون') }}</button>
                     </div>
                     <div id="qDownRow" class="hidden"><label class="label" for="q-down">{{ __('العربون (يُخصم من فاتورة الإرجاع)') }}</label><input id="q-down" class="input text-center text-xl font-bold tabular-nums" inputmode="decimal" dir="ltr" autocomplete="off">
-                        <div class="mt-1 flex gap-1.5 text-xs"><button type="button" class="chip" data-down="all">{{ __('الإيجار كاملًا') }}</button><button type="button" class="chip" data-down="half">50%</button><button type="button" class="chip" data-down="0">{{ __('بلا عربون') }}</button></div></div>
-                    <div>
-                        <span class="label" id="qMethL">{{ __('طريقة الدفع') }}</span>
-                        <div class="grid grid-cols-4 gap-1.5" role="radiogroup" aria-labelledby="qMethL" id="qMeth">
-                            @foreach (['cash' => __('نقد'), 'card' => __('شبكة'), 'transfer' => __('تحويل'), 'credit' => __('آجل')] as $k => $lab)
-                                @continue($k === 'card' && $terminals->isEmpty())
-                                @continue($k === 'transfer' && $accounts->isEmpty())
-                                <button type="button" role="radio" aria-checked="{{ $k === 'cash' ? 'true' : 'false' }}" data-m="{{ $k }}" class="rounded-xl border border-slate-300 px-2 py-2.5 text-sm font-semibold aria-checked:border-slate-900 aria-checked:bg-slate-900 aria-checked:text-white dark:border-slate-600 dark:aria-checked:border-white dark:aria-checked:bg-white dark:aria-checked:text-slate-900">{{ $lab }}</button>
-                            @endforeach
-                        </div>
-                    </div>
+                        <div class="mt-1 flex gap-1.5 text-xs"><button type="button" class="chip" data-down="all">{{ __('الإيجار كاملًا') }}</button><button type="button" class="chip" data-down="half">50%</button>@if ($contractPayment === 'optional')<button type="button" class="chip" data-down="0">{{ __('بلا عربون') }}</button>@endif</div></div>
+                    <div id="qPayBox" class="space-y-4">
+                    <div><label class="label" for="qKind">{{ __('طريقة الدفع') }}</label>
+                        <select id="qKind" class="input !py-2.5 text-base font-semibold">@foreach ($kinds as $x)<option value="{{ $x['k'] }}" data-m="{{ $x['m'] }}">{{ $x['n'] }}</option>@endforeach</select></div>
                     <div data-panel="cash" class="space-y-3">
                         <div><label class="label" for="qTender">{{ __('المبلغ المستلم') }}</label><input id="qTender" class="input text-center text-2xl font-bold tabular-nums" inputmode="decimal" autocomplete="off" dir="ltr"></div>
                         <div id="qNotes" class="flex flex-wrap gap-1.5"></div>
@@ -297,10 +303,11 @@
                         <div><label class="label" for="qCardRef">{{ __('رقم الموافقة') }}</label><input id="qCardRef" class="input" dir="ltr" autocomplete="off"></div>
                     </div>
                     <div data-panel="transfer" class="hidden grid-cols-2 gap-2">
-                        <div><label class="label" for="qAcc">{{ __('إلى حساب') }}</label><select id="qAcc" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
-                        <div><label class="label" for="qTrRef">{{ __('رقم التحويل') }}</label><input id="qTrRef" class="input" dir="ltr" autocomplete="off"></div>
+                        <div><label class="label" for="qAcc" id="qAccL">{{ __('إلى حساب') }}</label><select id="qAcc" class="input"></select></div>
+                        <div><label class="label" for="qTrRef" id="qTrRefL">{{ __('رقم التحويل') }}</label><input id="qTrRef" class="input" dir="ltr" autocomplete="off"></div>
                     </div>
                     <div data-panel="credit" class="hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">{{ __('تُسجَّل الفاتورة على حساب العميل، ويُحصَّل التأمين نقدًا عند التسليم.') }}</div>
+                    </div>
                     <div id="qErr" class="hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300" role="alert"></div>
                     <button id="qBtn" class="btn btn-primary w-full py-3 text-base">{{ __('إصدار الفاتورة والعقد') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">Enter</kbd></button>
                 </div>
@@ -364,6 +371,7 @@
         const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
         const startAt = () => { const d = new Date(); d.setSeconds(0, 0); d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15); return d; };
         const blank = (n) => { const f = startAt(); return {id: Date.now() + Math.random(), n, cart: [], party: '', from: local(f), to: local(new Date(f.getTime() + 24 * 3600e3)), dn: 1, du: 24, disc: '', sec: '', addr: '', fee: '', notes: '', svc: [], idv: {}, idParty: '', req: null}; };
+        const TOUCH = @js($touch), PAY_REQ = @js($contractPayment !== 'optional'), KINDS = @js($kinds), ACCS = @js($accounts->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'type' => $a->type])->values());
         const IDF = @js($idFields), REQS = @js($menuOn ? route('rentals.requests', ['register' => $register->id]) : null), PARTY_ID = @js(route('rentals.party-identity'));
 
         // التابات: كل تبويب عقد مستقل (السلة والعميل والفترة والتعديلات)، محفوظة في الجلسة لكل صندوق
@@ -430,9 +438,13 @@
         $('tiles').addEventListener('click', (e) => { const b = e.target.closest('[data-add]'); if (b) add(+b.dataset.add); });
 
         // ── السلة ──
-        function add(id, unit = null) {
+        // لا متاح (طلب حسن #67): يُعاد طلب التوفر من الخادم قبل التنبيه (لا يُحكم ببيانات قديمة)، والرسالة تفرّق بين «كله في السلة» و«محجوز في الفترة»
+        const busyMsg = (id) => inCart(id) > 0
+            ? __('كل المتاح من «:name» في هذه الفترة (:n) في السلة.').replace(':name', byId[id].name).replace(':n', free(id))
+            : __('«:name» محجوز أو مؤجَّر كله في هذه الفترة. غيّر الفترة أو راجع تقويم التوفر.').replace(':name', byId[id].name);
+        async function add(id, unit = null) {
             const it = byId[id]; if (!it) return;
-            if (free(id) - inCart(id) <= 0) return toast(__('لا توجد قطعة متاحة من «:name» في هذه الفترة.').replace(':name', it.name), 'warning');
+            if (free(id) - inCart(id) <= 0) { await refresh(); if (free(id) - inCart(id) <= 0) return toast(busyMsg(id), 'warning'); }
             const same = !it.serial && !unit && T.cart.find((l) => l.id === id && l.period === 'auto' && (l.ful || 'now') === 'now');
             same ? same.qty = (+same.qty || 1) + 1 : T.cart.push({id, qty: 1, period: 'auto', unit, ful: 'now', loc: ''});
             changed();
@@ -473,8 +485,7 @@
             $('tSet').textContent = money(t.setup || 0); $('tSetRow').classList.toggle('hidden', !(t.setup > 0)); $('tSetRow').classList.toggle('flex', t.setup > 0);
             $('tVat').textContent = money(t.vat); $('tTotal').textContent = $('rpBarTotal').textContent = money(t.total); $('tSec').textContent = money(t.security);
             $('rpBarCount').textContent = T.cart.length ? '(' + T.cart.length + ')' : '';
-            $('sideDiscV').textContent = t.discount > 0 ? '−' + money(t.discount) : ''; $('sideDiscV').classList.toggle('hidden', !(t.discount > 0));
-            $('sideNote').classList.toggle('!border-current', !!(T.notes || '').trim());
+            $('sideNoteT').textContent = (T.notes || '').trim() || __('إضافة ملاحظة على العقد');
         }
         $('cart').addEventListener('click', (e) => {
             const d = e.target.closest('[data-del]'), s = e.target.closest('[data-step]');
@@ -483,7 +494,7 @@
         });
         function step(i, by) {
             const l = T.cart[i]; if (!l) return;
-            if (by > 0 && free(l.id) - inCart(l.id) <= 0) return toast(__('لا توجد قطعة متاحة من «:name» في هذه الفترة.').replace(':name', byId[l.id].name), 'warning');
+            if (by > 0 && free(l.id) - inCart(l.id) <= 0) return toast(busyMsg(l.id), 'warning');
             const next = (+l.qty || 1) + by; next < 1 ? T.cart.splice(i, 1) : l.qty = next; changed();
         }
         $('cart').addEventListener('change', (e) => {
@@ -550,20 +561,27 @@
         // ── البحث: نتائج بالأسهم، وEnter يضيف (الرقم التسلسلي المطابق يضيف القطعة نفسها) ──
         const scan = $('scan');
         const matches = (v) => { v = v.trim().toLowerCase(); if (!v) return []; return ITEMS.filter((i) => i.name.toLowerCase().includes(v) || i.units.some((u) => u.serial.toLowerCase().includes(v)) || (i.cat || '').toLowerCase().includes(v)).slice(0, 12); };
+        // خانة فارغة: كل المعدات (عند التركيز أو بالأسهم)، فتُختار بلا بطاقات في وضع لوحة المفاتيح
+        let hitsAll = false;
+        const hitList = () => scan.value.trim() ? matches(scan.value) : (hitsAll ? ITEMS.slice(0, 50) : []);
         function renderHits() {
-            const list = matches(scan.value);
+            const list = hitList();
             $('hits').innerHTML = list.map((i, k) => `<button type="button" role="option" data-hit="${i.id}" aria-selected="${k === hit}" class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-start text-sm aria-selected:bg-slate-100 hover:bg-slate-100 dark:aria-selected:bg-slate-800 dark:hover:bg-slate-800"><span class="min-w-0 truncate"><b>${esc(i.name)}</b> <span class="text-xs text-slate-500">${__('متاح :n').replace(':n', free(i.id) - inCart(i.id))}</span></span><b class="tabular-nums">${avail[i.id]?.amount != null ? money(avail[i.id].amount) : '—'}</b></button>`).join('');
-            const on = list.length > 0 && scan.value.trim() !== '';
+            const on = list.length > 0;
             $('hits').classList.toggle('hidden', !on); scan.setAttribute('aria-expanded', on);
         }
-        scan.addEventListener('input', () => { hit = 0; renderHits(); });
+        scan.addEventListener('input', () => { hit = 0; hitsAll = !TOUCH; renderHits(); });
+        scan.addEventListener('focus', () => { if (TOUCH) return; hitsAll = true; hit = Math.max(0, hit); renderHits(); });
         scan.addEventListener('blur', () => setTimeout(() => $('hits').classList.add('hidden'), 150));
         $('hits').addEventListener('mousedown', (e) => { const b = e.target.closest('[data-hit]'); if (!b) return; e.preventDefault(); add(+b.dataset.hit); scan.value = ''; renderHits(); });
         scan.addEventListener('keydown', (e) => {
-            const list = matches(scan.value);
+            if (e.key === 'Escape') { hitsAll = false; $('hits').classList.add('hidden'); return; }
+            if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !scan.value.trim()) hitsAll = true;
+            const list = hitList();
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hit = Math.max(0, Math.min(list.length - 1, hit + (e.key === 'ArrowDown' ? 1 : -1))); renderHits(); return; }
             if (e.key !== 'Enter') return; e.preventDefault();
-            const v = scan.value.trim().toLowerCase(); if (!v) return;
+            const v = scan.value.trim().toLowerCase();
+            if (!v) { if (list[hit]) { add(list[hit].id); renderHits(); } return; }
             const ser = ITEMS.find((i) => i.units.some((u) => u.serial.toLowerCase() === v));
             if (ser) { const u = ser.units.find((x) => x.serial.toLowerCase() === v); T.cart.some((l) => +l.unit === u.id) ? toast(__('القطعة في السلة.'), 'warning') : add(ser.id, u.id); }
             else if (list[hit] || list.length === 1) add((list[hit] || list[0]).id);
@@ -573,13 +591,24 @@
 
         // ── نافذة الدفع ──
         const dlg = $('payDlg');
-        let mode = 'invoice', method = 'cash';
+        let mode = 'invoice', method = 'cash', kind = KINDS[0]?.k || 'cash';
+        // التسليم الآن يصدر الفاتورة مع العقد (طلب حسن #68)، ولا تسليم مع الحجز بعربون أو بدون دفع (يُسلَّم من العقد وتصدر الفاتورة حينها)
+        const handing = () => mode === 'invoice' && $('q-hand').checked && hasNow();
+        function setKind(k) {
+            const x = KINDS.find((y) => y.k === k) || KINDS[0]; kind = x.k; method = x.m; $('qKind').value = kind;
+            if (method === 'transfer') {
+                $('qAcc').innerHTML = ACCS.filter((a) => (a.type || 'bank') === kind).map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
+                $('qAccL').textContent = x.acc; $('qTrRefL').textContent = x.ref;
+            }
+            delete $('qTender').dataset.touched;
+        }
+        $('qKind').addEventListener('change', () => { setKind($('qKind').value); syncPay(); });
         ['disc', 'sec', 'addr', 'fee', 'notes'].forEach((k) => dlg.querySelector(`[data-k="${k}"]`).addEventListener('input', (e) => { T[k] = e.target.value; save(); if (['disc', 'sec', 'fee'].includes(k)) preview(); }));
         const hasNow = () => T.cart.some((l) => (l.ful || 'now') === 'now');
         const hasDelivery = () => T.cart.some((l) => l.ful === 'delivery');
         function due() {
             if (!pv) return 0;
-            const sec = $('q-hand').checked && hasNow() ? pv.security : 0;
+            const sec = handing() ? pv.security : 0;
             return mode === 'invoice' ? (method === 'credit' ? sec : pv.total + sec) : (+$('q-down').value || 0) + sec;
         }
         function syncPay() {
@@ -588,26 +617,27 @@
             $('qParty').textContent = T.party && p ? p.textContent : __('اختر العميل');
             $('qShip').classList.toggle('hidden', !hasDelivery()); $('qShip').classList.toggle('grid', hasDelivery());
             $('q-sec').placeholder = money(pv?.deposit || 0);
-            $('qHandRow').classList.toggle('hidden', !hasNow());
+            $('qHandRow').classList.toggle('hidden', !hasNow() || mode !== 'invoice');
             $('qHandNote').textContent = (pv?.security || 0) > 0 ? __('ويُحصَّل التأمين :amount كاملًا بالطريقة نفسها.').replace(':amount', money(pv.security)) : __('لا تأمين على هذا العقد.');
             dlg.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-checked', b.dataset.mode === mode));
             $('qDownRow').classList.toggle('hidden', mode !== 'reserve');
-            dlg.querySelector('[data-m="credit"]')?.classList.toggle('hidden', mode !== 'invoice');
-            if (mode !== 'invoice' && method === 'credit') method = 'cash';
-            dlg.querySelectorAll('[data-m]').forEach((b) => b.setAttribute('aria-checked', b.dataset.m === method));
+            const cr = $('qKind').querySelector('[value="credit"]'); if (cr) cr.hidden = cr.disabled = mode !== 'invoice';
+            if (mode !== 'invoice' && method === 'credit') setKind('cash');
             dlg.querySelectorAll('[data-panel]').forEach((x) => { const on = x.dataset.panel === method; x.classList.toggle('hidden', !on); if (x.dataset.panel !== 'cash' && x.dataset.panel !== 'credit') x.classList.toggle('grid', on); });
             const d = due();
             $('qDue').textContent = money(d);
-            $('qDueSub').textContent = mode === 'invoice'
-                ? __('الفاتورة :total').replace(':total', money(pv?.total || 0)) + ((($('q-hand').checked && hasNow()) && pv?.security) ? ' + ' + __('التأمين :amount').replace(':amount', money(pv.security)) : '')
-                : __('الإيجار :total يُفوتر عند الإرجاع').replace(':total', money(pv?.total || 0));
+            $('qPayBox').classList.toggle('hidden', mode === 'reserve' && !(d > 0)); // بدون دفع: لا طريقة دفع
+            $('qDueSub').textContent = mode === 'invoice' && handing()
+                ? __('الفاتورة :total').replace(':total', money(pv?.total || 0)) + (pv?.security ? ' + ' + __('التأمين :amount').replace(':amount', money(pv.security)) : '')
+                : mode === 'invoice' ? __('الإيجار :total، وتصدر الفاتورة عند التسليم').replace(':total', money(pv?.total || 0))
+                : __('الإيجار :total، وتصدر فاتورته عند التسليم ويُخصم منها العربون').replace(':total', money(pv?.total || 0));
             if (method === 'cash') {
                 if (!$('qTender').dataset.touched) $('qTender').value = d ? d.toFixed(2) : '';
                 $('qChange').textContent = money(Math.max(0, (+$('qTender').value || 0) - d));
                 const notes = [...new Set([d, ...[10, 50, 100, 200, 500].map((n) => Math.ceil(d / n) * n)])].filter((n) => n >= d && n > 0).slice(0, 5);
                 $('qNotes').innerHTML = notes.map((n) => `<button type="button" class="chip tabular-nums" data-tender="${n}">${money(n)}</button>`).join('');
             }
-            $('qBtn').firstChild.textContent = (mode === 'invoice' ? __('إصدار الفاتورة والعقد') : __('حجز العقد')) + ' ';
+            $('qBtn').firstChild.textContent = (handing() ? __('إصدار الفاتورة والعقد') : __('إصدار العقد')) + ' ';
         }
         function pay() {
             if (!T.cart.length) return toast(__('أضف معدة واحدة على الأقل.'), 'warning');
@@ -617,15 +647,14 @@
             document.querySelectorAll('#qSvc input').forEach((c) => c.checked = (T.svc || []).includes(c.value)); fillIdentity();
             $('q-down').value = ''; delete $('qTender').dataset.touched; $('qErr').classList.add('hidden');
             $('q-hand').checked = new Date(T.from).getTime() - Date.now() < 3600e3; // الإيجار يبدأ الآن: يُسلَّم في الحال
-            syncPay(); dlg.showModal(); (method === 'cash' ? $('qTender') : $('qBtn')).focus();
+            setKind(kind); syncPay(); dlg.showModal(); (method === 'cash' ? $('qTender') : $('qBtn')).focus();
         }
         dlg.addEventListener('click', (e) => {
-            const m = e.target.closest('[data-m]'), md = e.target.closest('[data-mode]'), dn = e.target.closest('[data-down]'), tn = e.target.closest('[data-tender]');
-            if (m) { method = m.dataset.m; delete $('qTender').dataset.touched; }
+            const md = e.target.closest('[data-mode]'), dn = e.target.closest('[data-down]'), tn = e.target.closest('[data-tender]');
             if (md) { mode = md.dataset.mode; if (mode === 'reserve' && $('q-down').value === '') $('q-down').value = (pv?.total || 0).toFixed(2); delete $('qTender').dataset.touched; }
             if (dn) { const t = pv?.total || 0; $('q-down').value = (dn.dataset.down === 'all' ? t : dn.dataset.down === 'half' ? t / 2 : 0).toFixed(2); delete $('qTender').dataset.touched; }
             if (tn) { $('qTender').value = (+tn.dataset.tender).toFixed(2); $('qTender').dataset.touched = 1; }
-            if (m || md || dn || tn) syncPay();
+            if (md || dn || tn) syncPay();
         });
         $('qTender').addEventListener('input', () => { $('qTender').dataset.touched = 1; syncPay(); });
         $('q-down').addEventListener('input', () => { delete $('qTender').dataset.touched; syncPay(); });
@@ -636,10 +665,11 @@
             if (hasDelivery() && !T.addr.trim()) { err(__('اكتب موقع التوصيل.')); $('q-addr').focus(); return; }
             const miss = IDF.find((f) => f.required && !String((T.idv || {})[f.key] || '').trim());
             if (miss) { err(__('أدخل :field للمستأجر.').replace(':field', miss.label)); $('qid-' + miss.key).focus(); return; }
-            if (method === 'cash' && (+$('qTender').value || 0) < d - 0.004) { err(__('المبلغ المستلم أقل من المطلوب.')); $('qTender').focus(); return; }
-            if (method === 'transfer' && !$('qTrRef').value.trim()) { err(__('اكتب رقم التحويل.')); $('qTrRef').focus(); return; }
+            if (mode === 'reserve' && PAY_REQ && !((+$('q-down').value || 0) > 0)) { err(__('الدفع مطلوب لإصدار العقد: ادفع الإيجار أو عربونًا.')); $('q-down').focus(); return; }
+            if (method === 'cash' && d > 0 && (+$('qTender').value || 0) < d - 0.004) { err(__('المبلغ المستلم أقل من المطلوب.')); $('qTender').focus(); return; }
+            if (method === 'transfer' && d > 0 && !$('qTrRef').value.trim()) { err(__(':field مطلوب.').replace(':field', $('qTrRefL').textContent)); $('qTrRef').focus(); return; }
             const fields = method === 'card' ? {payment_terminal_id: +$('qTerm').value, reference: $('qCardRef').value || null} : method === 'transfer' ? {financial_account_id: +$('qAcc').value, reference: $('qTrRef').value} : {};
-            const secMethod = method === 'credit' ? 'cash' : method, hand = $('q-hand').checked && hasNow();
+            const secMethod = method === 'credit' ? 'cash' : method, hand = handing();
             const body = payload({mode, pickup_now: hand ? 1 : 0, method: hand || mode === 'reserve' ? secMethod : undefined, ...(method === 'credit' ? {} : fields)});
             if (mode === 'invoice') body.payments = (pv?.total || 0) > 0 ? [{method, amount: pv.total, ...(method === 'cash' ? {tendered: Math.max(0, (+$('qTender').value || 0) - (hand ? pv.security : 0))} : fields)}] : [];
             else body.down_amount = +$('q-down').value || 0;
@@ -657,7 +687,9 @@
             // التبويب انتهى: يُفرَّغ ويبقى برقمه، والتوفر يُحدَّث
             const n = T.n, i = tabs.list.indexOf(T); T = tabs.list[i] = blank(n); load();
             $('done').showModal();
-            window.open(j.invoice?.print || j.contract.print, '_blank');
+            // العقد يُطبع في الصفحة نفسها (طلب حسن #69): نافذة المعاينة والطباعة فوق نافذة الإصدار، والفاتورة من زرها
+            if (window.lfeenPrint?.route(j.contract.print)) return;
+            window.printDialog ? window.printDialog.open(j.contract.print) : window.open(j.contract.print, '_blank');
         });
 
         function clearAsk() { if (!T.cart.length || confirm(__('مسح العقد كاملًا؟'))) { T.cart = []; T.disc = T.sec = T.addr = T.fee = T.notes = ''; T.svc = []; T.req = null; changed(); } }

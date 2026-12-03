@@ -111,6 +111,10 @@ class RentalTest extends TestCase
         $c->refresh();
         $this->assertSame(['active', 1200.0], [$c->status, (float) $c->security_paid]);
         $this->assertSame(1200.0, (float) CashMovement::where('category', 'rental_security')->where('source_id', $c->id)->sum('amount'));
+        // الفاتورة تصدر عند التسليم (طلب حسن #68): الإيجار والتوصيل، ويُخصم منها العربون 200
+        $rentInv = Invoice::findOrFail($c->rent_invoice_id);
+        $this->assertSame($c->id, $rentInv->meta['rental']);
+        $this->assertEqualsWithDelta(200.0, (float) $rentInv->payments()->where('method', 'deposit')->sum('amount'), 0.001);
 
         // التمديد يعيد حساب الإيجار من البداية (12 يومًا)، ويرفض موعدًا أقدم
         $this->post(route('rentals.extend', $c), ['ends_at' => $this->when($to->copy()->subDay())])->assertSessionHasErrors('ends_at');
@@ -135,7 +139,7 @@ class RentalTest extends TestCase
         $invoice = Invoice::findOrFail($c->invoice_id);
         $this->assertSame(['returned', 560.0, 450.0, 1200.0, 0.0], [$c->status, (float) $c->late_fee, (float) $c->damage_fee, (float) $c->security_applied, (float) $c->security_refunded]);
         $this->assertSame($c->id, $invoice->meta['rental']);
-        $this->assertEqualsWithDelta(200.0, (float) $invoice->payments()->where('method', 'deposit')->sum('amount'), 0.001);
+        $this->assertEqualsWithDelta(0.0, (float) $invoice->payments()->where('method', 'deposit')->sum('amount'), 0.001); // خُصم من فاتورة التسليم
         $this->assertEqualsWithDelta(1200.0, (float) $invoice->payments()->where('method', 'rental_security')->sum('amount'), 0.001);
         $this->assertSame('maintenance', $gl->unit->fresh()->status);
         $this->assertSame(9, (int) $scaffold->fresh()->quantity);
@@ -193,10 +197,12 @@ class RentalTest extends TestCase
         $this->travelTo($c->ends_at->copy()->subHour());
         $this->post(route('rentals.return', $c), ['use_security' => 1] + $pay)->assertSessionHasNoErrors();
         $c->refresh();
-        $total = (float) $c->invoice->total;
+        // الإيجار فُوتر عند التسليم (طلب حسن #68) ودُفع نقدًا، فلا فاتورة عند الإرجاع في الموعد ويُرد التأمين كاملًا
+        $this->assertGreaterThan(0, (float) $c->rentInvoice->total);
+        $this->assertNull($c->invoice_id);
         $this->assertSame(0.0, (float) $c->late_fee);
-        $this->assertEqualsWithDelta($total, (float) $c->security_applied, 0.001);
-        $this->assertEqualsWithDelta(500 - $total, (float) CashMovement::where('category', 'rental_security_refund')->where('direction', 'out')->sum('amount'), 0.001);
+        $this->assertEqualsWithDelta(0.0, (float) $c->security_applied, 0.001);
+        $this->assertEqualsWithDelta(500.0, (float) CashMovement::where('category', 'rental_security_refund')->where('direction', 'out')->sum('amount'), 0.001);
         $this->assertEqualsWithDelta(0.0, $c->securityHeld(), 0.001);
         $this->artisan('accounting:check', ['establishment' => $this->owner->establishment_id])->assertExitCode(0);
     }

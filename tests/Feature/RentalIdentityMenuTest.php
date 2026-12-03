@@ -135,7 +135,7 @@ class RentalIdentityMenuTest extends TestCase
         $this->assertSame(['تركيب وتشغيل', 'إعداد الموقع'], array_column($svc, 'name'));
         $pv = $this->postJson(route('rentals.pos.preview', $this->register), $this->cart(['services' => [$svc[0]['key'], 'bogus']]))->assertOk()->json();
         $this->assertEquals(150, $pv['setup']);
-        $this->postJson(route('rentals.pos.checkout', $this->register), $this->cart(['services' => [$svc[0]['key']], 'mode' => 'invoice', 'payments' => [['method' => 'credit', 'amount' => $pv['total']]]]))->assertOk();
+        $this->postJson(route('rentals.pos.checkout', $this->register), $this->cart(['services' => [$svc[0]['key']], 'mode' => 'invoice', 'pickup_now' => 1, 'method' => 'cash', 'payments' => [['method' => 'credit', 'amount' => $pv['total']]]]))->assertOk(); // تُسلَّم الآن فتصدر الفاتورة
         $c = RentalContract::latest('id')->firstOrFail();
         $this->assertSame([150.0, 'تركيب وتشغيل'], [(float) $c->setup_fee, $c->services[0]['name']]);
         $invoice = Invoice::with('items')->findOrFail($c->rent_invoice_id);

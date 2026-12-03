@@ -4,7 +4,8 @@
 @php $receipt = $isSale ? \App\Models\DeliveryReceipt::with('signer:id,name')->where('invoice_id', $invoice->id)->first() : null; @endphp
 <x-layouts.app :title="__($view['title']).' '.$invoice->number">
     <x-slot:actions>
-        <a href="{{ route('invoices.index') }}" class="btn btn-ghost">→ {{ __('الفواتير') }}</a>
+        {{-- طلب حسن #75 و#76: لا زر رجوع (القائمة الجانبية وتبويبات الصفحات تكفي)، والمشاركة نافذة من زرها بدل بطاقة ثابتة --}}
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('dlg-share').showModal()">{{ __('مشاركة') }}</button>
         @if ($canReturn)<button type="button" class="btn btn-ghost" onclick="document.getElementById('dlg-return').showModal()">{{ __('مرتجع (إشعار دائن)') }}</button>@endif
         {{-- كل الطباعة في قائمة واحدة: الفاتورة، ونسخة المحاسبة، وPDF، وأوامر الفسح --}}
         <x-menu :label="__('طباعة')" icon="print" primary>
@@ -51,8 +52,8 @@
         $cols = 5 + ($taxFree ? 0 : 1) + ($isSale ? 1 : 0);
         $deliveredCount = $invoice->releaseSlips->whereNotNull('delivered_at')->whereIn('location_id', $releaseGroups->map(fn ($g) => $g['location']->id))->count();
     @endphp
-    <div class="grid gap-6 xl:grid-cols-3">
-        <div class="min-w-0 space-y-4 xl:col-span-2">
+    <div>
+        <div class="min-w-0 space-y-4">
             <div class="card space-y-4">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0">
@@ -318,43 +319,6 @@
             </div>
         </div>
 
-        <div class="space-y-4">
-            <div class="card space-y-3">
-                <div class="font-bold">{{ __('مشاركة الفاتورة') }}</div>
-                <div>
-                    <label class="label">{{ __('الرابط العام للعميل') }}</label>
-                    <div class="flex gap-2">
-                        <input id="plink" readonly value="{{ \App\Support\StoreDomain::route('invoices.public', $invoice->public_token) }}" class="input text-xs" dir="ltr">
-                        <button type="button" class="btn btn-ghost" onclick="navigator.clipboard.writeText(document.getElementById('plink').value);this.textContent='✓'">{{ __('نسخ') }}</button>
-                    </div>
-                    <button type="button" class="mt-2 inline-block text-sm text-emerald-600" data-wa-pdf="{{ json_encode(['phone' => preg_replace('/^0/', '966', preg_replace('/\D/', '', (string) $invoice->party?->phone)), 'text' => \App\Http\Controllers\PosController::shareText($invoice), 'file' => route('invoices.pdf', [$invoice, 'format' => 'a4']), 'download' => route('invoices.pdf', [$invoice, 'format' => 'a4', 'download' => 1]), 'name' => $invoice->number.'.pdf'], JSON_UNESCAPED_UNICODE) }}">{{ __('إرسال PDF عبر واتساب') }}</button>
-                    <div class="mt-2 flex flex-wrap items-center gap-2">@include('partials.mail-send', ['doc' => $invoice, 'action' => route('invoices.email', $invoice), 'btnClass' => 'text-sm font-semibold underline-offset-4 hover:underline'])</div>
-                    <script>
-                        // ملف PDF مرفق لا رابط: قائمة المشاركة في الجهاز إن كانت تشارك الملفات، وإلا محادثة واتساب بالرسالة مع تنزيل الملف ليُرفق
-                        document.querySelector('[data-wa-pdf]').addEventListener('click', async (e) => {
-                            const d = JSON.parse(e.currentTarget.dataset.waPdf);
-                            try {
-                                const probe = new File([''], 'x.pdf', {type: 'application/pdf'});
-                                if (navigator.canShare?.({files: [probe]})) {
-                                    const blob = await fetch(d.file, {credentials: 'same-origin'}).then((r) => r.blob());
-                                    await navigator.share({files: [new File([blob], d.name, {type: 'application/pdf'})], text: d.text});
-                                    return;
-                                }
-                            } catch (err) { if (err?.name === 'AbortError') return; }
-                            window.open(`https://wa.me/${d.phone}?text=${encodeURIComponent(d.text)}`, '_blank', 'noopener');
-                            const a = Object.assign(document.createElement('a'), {href: d.download, download: d.name});
-                            document.body.append(a); a.click(); a.remove();
-                            window.toast?.(@js(__('نُزّل ملف PDF للفاتورة: أرفقه في محادثة واتساب.')), 'success');
-                        });
-                    </script>
-                </div>
-                <div @class(['grid gap-3 pt-3', 'grid-cols-2' => ! $taxFree])>
-                    @unless ($taxFree)<div class="text-center"><img src="{{ \App\Support\Barcode::qrDataUri($invoice->zatca_qr ?? '', 160) }}" class="mx-auto rounded bg-white p-1" alt="ZATCA QR"><div class="mt-1 text-xs text-slate-500">{{ __('QR الزكاة والضريبة') }}</div></div>@endunless
-                    <div class="text-center"><img src="{{ \App\Support\Barcode::qrDataUri(\App\Support\StoreDomain::route('invoices.public', $invoice->public_token), 160) }}" class="mx-auto rounded bg-white p-1" alt="link QR"><div class="mt-1 text-xs text-slate-500">{{ __('QR رابط الفاتورة') }}</div></div>
-                </div>
-                <img src="{{ \App\Support\Barcode::code128DataUri($invoice->number, 44) }}" class="mt-2 h-12 w-full rounded bg-white p-1" alt="barcode">
-            </div>
-        </div>
     </div>
 
     @if ($releaseGroups->isNotEmpty())
@@ -430,4 +394,40 @@
         @if ($recallContact && ! $errors->any())<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-return').showModal())</script>@endif
         @if ($errors->any() && old('items') !== null)<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-return').showModal())</script>@endif
     @endif
+
+    {{-- مشاركة الفاتورة (طلب حسن #75): الرابط العام ونسخه، وPDF عبر واتساب، والبريد، وQR الرابط ليمسحه العميل من الشاشة.
+         QR الزكاة والباركود في الفاتورة المطبوعة --}}
+    <dialog id="dlg-share" class="m-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="shareT">
+        <div class="mb-3 flex items-center justify-between"><h3 id="shareT" class="text-lg font-bold">{{ __('مشاركة الفاتورة') }}</h3><button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+        <div class="space-y-4">
+                <div>
+                <label class="label">{{ __('الرابط العام للعميل') }}</label>
+                <div class="flex gap-2">
+                    <input id="plink" readonly value="{{ \App\Support\StoreDomain::route('invoices.public', $invoice->public_token) }}" class="input text-xs" dir="ltr">
+                    <button type="button" class="btn btn-ghost" onclick="navigator.clipboard.writeText(document.getElementById('plink').value);this.textContent='✓'">{{ __('نسخ') }}</button>
+                </div>
+                <button type="button" class="mt-2 inline-block text-sm text-emerald-600" data-wa-pdf="{{ json_encode(['phone' => preg_replace('/^0/', '966', preg_replace('/\D/', '', (string) $invoice->party?->phone)), 'text' => \App\Http\Controllers\PosController::shareText($invoice), 'file' => route('invoices.pdf', [$invoice, 'format' => 'a4']), 'download' => route('invoices.pdf', [$invoice, 'format' => 'a4', 'download' => 1]), 'name' => $invoice->number.'.pdf'], JSON_UNESCAPED_UNICODE) }}">{{ __('إرسال PDF عبر واتساب') }}</button>
+                <div class="mt-2 flex flex-wrap items-center gap-2">@include('partials.mail-send', ['doc' => $invoice, 'action' => route('invoices.email', $invoice), 'btnClass' => 'text-sm font-semibold underline-offset-4 hover:underline'])</div>
+                <script>
+                    // ملف PDF مرفق لا رابط: قائمة المشاركة في الجهاز إن كانت تشارك الملفات، وإلا محادثة واتساب بالرسالة مع تنزيل الملف ليُرفق
+                    document.querySelector('[data-wa-pdf]').addEventListener('click', async (e) => {
+                        const d = JSON.parse(e.currentTarget.dataset.waPdf);
+                        try {
+                            const probe = new File([''], 'x.pdf', {type: 'application/pdf'});
+                            if (navigator.canShare?.({files: [probe]})) {
+                                const blob = await fetch(d.file, {credentials: 'same-origin'}).then((r) => r.blob());
+                                await navigator.share({files: [new File([blob], d.name, {type: 'application/pdf'})], text: d.text});
+                                return;
+                            }
+                        } catch (err) { if (err?.name === 'AbortError') return; }
+                        window.open(`https://wa.me/${d.phone}?text=${encodeURIComponent(d.text)}`, '_blank', 'noopener');
+                        const a = Object.assign(document.createElement('a'), {href: d.download, download: d.name});
+                        document.body.append(a); a.click(); a.remove();
+                        window.toast?.(@js(__('نُزّل ملف PDF للفاتورة: أرفقه في محادثة واتساب.')), 'success');
+                    });
+                </script>
+            </div>
+            <div class="text-center"><img src="{{ \App\Support\Barcode::qrDataUri(\App\Support\StoreDomain::route('invoices.public', $invoice->public_token), 160) }}" class="mx-auto rounded bg-white p-1" alt="link QR"><div class="mt-1 text-xs text-slate-500">{{ __('QR رابط الفاتورة') }}</div></div>
+        </div>
+    </dialog>
 </x-layouts.app>

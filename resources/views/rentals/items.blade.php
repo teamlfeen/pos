@@ -1,7 +1,7 @@
 {{-- المعدات وأسعارها: كل معدة بأسعار الساعة واليوم والأسبوع والشهر والتأمين، وقطعها التسلسلية أو كميتها، وإعدادات التأخير وشروط العقد --}}
 @php
     $per = \App\Models\RentalItem::PERIODS;
-    $rset = ['grace_hours' => $settings['grace_hours'], 'late_multiplier' => $settings['late_multiplier'], 'terms' => implode("\n", $settings['terms'])];
+    $rset = ['grace_hours' => $settings['grace_hours'], 'late_multiplier' => $settings['late_multiplier'], 'contract_payment' => $settings['contract_payment'], 'terms' => implode("\n", $settings['terms'])];
 @endphp
 <x-layouts.app :title="__('المعدات وأسعارها')">
     <x-slot:actions>
@@ -78,6 +78,10 @@
         <div><label class="label" for="rs-grace">{{ __('مهلة السماح بالتأخير (ساعة)') }}</label><input id="rs-grace" name="grace_hours" type="number" min="0" max="72" step="0.5" class="input tabular-nums" dir="ltr" required></div>
         <div><label class="label" for="rs-mult">{{ __('معامل رسوم التأخير') }}</label><input id="rs-mult" name="late_multiplier" type="number" min="0" max="10" step="0.05" class="input tabular-nums" dir="ltr" required>
             <p class="mt-1 text-xs text-slate-500">{{ __('1 = سعر الإيجار نفسه عن مدة التأخير، و1.5 = مرة ونصف.') }}</p></div>
+        {{-- طلب حسن #68: العقد يصدر بدفع فقط، أو بدفع أو بدونه؛ والفاتورة تصدر عند تسليم المعدات في الحالتين --}}
+        <div class="sm:col-span-2"><label class="label" for="rs-pay">{{ __('الدفع عند إصدار العقد') }}</label>
+            <select id="rs-pay" name="contract_payment" class="input">@foreach (\App\Services\Rentals::CONTRACT_PAYMENT as $k => $lab)<option value="{{ $k }}">{{ __($lab) }}</option>@endforeach</select>
+            <p class="mt-1 text-xs text-slate-500">{{ __('فاتورة الإيجار تصدر عند تسليم المعدات للعميل، ويُخصم منها ما دفعه عند إصدار العقد.') }}</p></div>
         <div class="sm:col-span-2"><label class="label" for="rs-terms">{{ __('شروط العقد (بند في كل سطر)') }}</label><textarea id="rs-terms" name="terms" rows="7" class="input" maxlength="5000"></textarea></div>
     </x-form-dialog>
 

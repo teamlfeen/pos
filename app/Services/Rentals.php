@@ -31,7 +31,10 @@ class Rentals
     /** أطول مدة لعقد واحد (يوم) */
     public const MAX_DAYS = 366;
 
-    public const DEFAULTS = ['grace_hours' => 1, 'late_multiplier' => 1.0, 'terms' => null];
+    /** contract_payment (طلب حسن #68): required = لا يصدر العقد إلا بدفع (الإيجار أو عربون)، optional = يصدر بدفع أو بدونه */
+    public const DEFAULTS = ['grace_hours' => 1, 'late_multiplier' => 1.0, 'terms' => null, 'contract_payment' => 'optional'];
+
+    public const CONTRACT_PAYMENT = ['required' => 'لا يصدر العقد إلا بدفع', 'optional' => 'يصدر العقد بدفع أو بدون دفع'];
 
     /** شروط العقد الافتراضية (تُعدَّل من الإعدادات) */
     public const DEFAULT_TERMS = [
@@ -321,7 +324,10 @@ class Rentals
             throw ValidationException::withMessages(['amount' => __('حصّل التأمين كاملًا (:amount) قبل التسليم.', ['amount' => number_format($due, 2)])]);
         }
 
-        return DB::transaction(function () use ($contract, $data, $user, $amount, $due, $hand) {
+        // الفاتورة تصدر عند توقيع الاستلام (طلب حسن #68): أول تسليم لعقد بلا فاتورة إيجار يصدرها، ويُخصم منها العربون، والباقي بطريقة التسليم
+        $bill = ! $contract->rent_invoice_id && ! $contract->invoice_id;
+
+        return DB::transaction(function () use ($contract, $data, $user, $amount, $due, $hand, $bill) {
             if ($due > 0.004) {
                 $register = $this->register($user, $contract->branch_id, $data['cash_register_id'] ?? null);
                 $this->payments->record($register, 'in', ['method' => $data['method'] ?? 'cash', 'amount' => $amount] + collect($data)->only(['payment_terminal_id', 'financial_account_id', 'reference'])->all(),
@@ -330,21 +336,38 @@ class Rentals
             }
             RentalContractLine::whereIn('id', $hand->pluck('id'))->update(['handed_at' => now()]);
             $contract->fill(['status' => 'active', 'picked_up_at' => $contract->picked_up_at ?? now()])->save();
+            if ($bill) {
+                $register ??= $this->register($user, $contract->branch_id, $data['cash_register_id'] ?? null);
+                $rent = $this->rentDue($contract);
+                $payments = $rent['deposit'] > 0.004 ? [['method' => 'deposit', 'amount' => $rent['deposit']]] : [];
+                if ($rent['left'] > 0.004) {
+                    $payments[] = ['method' => $data['method'] ?? 'cash', 'amount' => $rent['left']] + collect($data)->only(['payment_terminal_id', 'financial_account_id', 'reference'])->all();
+                }
+                $this->invoiceRent($contract, $register, $payments, $user);
+            }
 
             return $contract->load('lines');
         });
     }
 
     /**
-     * فاتورة الإيجار مع العقد (TAS-3004): إيجار كل سطر بصنفه، والتوصيل، والخصم على سطور الإيجار بالترتيب، وتُدفع بطرق نقطة البيع.
-     * يُحفظ ما فُوتر من كل سطر، فلا تضم فاتورة الإرجاع إلا ما زاد بالتمديد والتأخير والتلف.
+     * فاتورة الإيجار قبل إصدارها: إجماليها بالضريبة، وما يُخصم من العربون (بحد رصيد العميل المفتوح)، والمتبقي على العميل.
+     *
+     * @return array{total: float, deposit: float, left: float}
      */
-    public function invoiceRent(RentalContract $contract, CashRegister $register, array $payments, User $user, ?string $notes = null): Invoice
+    public function rentDue(RentalContract $contract): array
     {
-        if ($contract->rent_invoice_id) {
-            throw ValidationException::withMessages(['status' => __('صدرت فاتورة الإيجار لهذا العقد.')]);
-        }
-        $contract->load('lines.item', 'establishment');
+        $contract->loadMissing('lines.item', 'establishment', 'party');
+        $items = $this->rentItems($contract);
+        $total = $items ? round(array_sum(array_column($this->sales->priceLines($contract->establishment, $items, (int) $contract->branch_id), 'line_total')), 2) : 0.0;
+        $dep = (float) $contract->down_payment > 0 ? round(min((float) $contract->down_payment, $this->prepayments->available($contract->party), $total), 2) : 0.0;
+
+        return ['total' => $total, 'deposit' => $dep, 'left' => round($total - $dep, 2)];
+    }
+
+    /** سطور فاتورة الإيجار: إيجار كل سطر بصنفه، والتوصيل والتجهيز، والخصم على سطور الإيجار بالترتيب */
+    private function rentItems(RentalContract $contract): array
+    {
         $items = [];
         $discount = (float) $contract->discount;
         foreach ($contract->lines as $l) {
@@ -358,6 +381,21 @@ class Rentals
         if ((float) $contract->setup_fee > 0.004) {
             $items[] = ['product_id' => $this->feeProduct($contract->establishment, 'setup')->id, 'quantity' => 1, 'price' => (float) $contract->setup_fee, 'discount' => 0];
         }
+
+        return $items;
+    }
+
+    /**
+     * فاتورة الإيجار مع العقد (TAS-3004): إيجار كل سطر بصنفه، والتوصيل، والخصم على سطور الإيجار بالترتيب، وتُدفع بطرق نقطة البيع.
+     * يُحفظ ما فُوتر من كل سطر، فلا تضم فاتورة الإرجاع إلا ما زاد بالتمديد والتأخير والتلف.
+     */
+    public function invoiceRent(RentalContract $contract, CashRegister $register, array $payments, User $user, ?string $notes = null): Invoice
+    {
+        if ($contract->rent_invoice_id) {
+            throw ValidationException::withMessages(['status' => __('صدرت فاتورة الإيجار لهذا العقد.')]);
+        }
+        $contract->load('lines.item', 'establishment');
+        $items = $this->rentItems($contract);
         $invoice = $this->sales->create($register, [
             'party_id' => $contract->party_id, 'items' => $items, 'payments' => array_values($payments),
             'notes' => mb_substr(trim('عقد إيجار '.$contract->number.' — من '.$contract->starts_at->timezone(self::tz())->format('Y-m-d H:i').' إلى '.$contract->ends_at->timezone(self::tz())->format('Y-m-d H:i').($notes ? "\n".$notes : '')), 0, 500),
@@ -472,7 +510,7 @@ class Rentals
         // العربون، ثم التأمين، ثم ما يدفعه العميل الآن
         $payments = [];
         $left = $total;
-        if ((float) $contract->down_payment > 0 && $left > 0) {
+        if (! $invoiced && (float) $contract->down_payment > 0 && $left > 0) { // العربون خُصم من فاتورة الإيجار إن صدرت عند التسليم
             $dep = round(min((float) $contract->down_payment, $this->prepayments->available($contract->party), $left), 2);
             if ($dep > 0.004) {
                 $payments[] = ['method' => 'deposit', 'amount' => $dep];
