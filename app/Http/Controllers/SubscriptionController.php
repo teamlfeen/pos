@@ -46,9 +46,11 @@ class SubscriptionController extends Controller
         return back()->with('status', __('طُبّق رمز :code، ويظهر الخصم في سعر الاشتراك.', ['code' => $m->code]));
     }
 
-    public function request(Request $request): RedirectResponse
+    public function request(Request $request, HyperPay $gateway): RedirectResponse
     {
         abort_unless($request->user()->isOwner(), 403);
+        // الدفع إلكتروني فقط حين تعمل البوابة (TAS-3030)، والطلب بالتحويل يبقى بديلًا حين لا تعمل
+        abort_if($gateway->enabled() && $gateway->methods(), 404);
         $sub = Subscription::query()->where('establishment_id', $request->user()->establishment_id)->firstOrFail();
         $data = $request->validate([
             'plan_id' => ['required', Rule::exists('plans', 'id')->where('is_active', true)],

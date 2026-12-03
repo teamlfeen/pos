@@ -1,10 +1,19 @@
 <x-layouts.app :title="__('الاشتراك')" :subtitle="__('حالة اشتراكك، والدفع والتجديد، وضمان الاسترداد.')">
     @php $fmt = fn ($d) => $d?->timezone(config('app.display_timezone'))->format('Y-m-d'); @endphp
+    {{-- التجديد وتغيير الباقة في نافذة من زر الرأس (طلب حسن #104، TAS-3030) --}}
+    @if ($sub && $canManage && $plans->isNotEmpty())
+        <x-slot:actions>
+            <button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-renew').showModal()" data-renew-open>
+                <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8m0-4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16m0 4v-4h-4"/></svg>
+                {{ $sub->status === 'pending' ? __('ادفع الاشتراك') : __('تجديد') }}
+            </button>
+        </x-slot:actions>
+    @endif
     @if (! $sub)
         <div class="card text-sm text-slate-500">{{ __('هذه المنشأة غير مرتبطة باشتراك، فلا تنطبق عليها حدود الباقات.') }}</div>
     @else
         <div class="grid gap-4 lg:grid-cols-3">
-            <div class="card lg:col-span-2">
+            <div @class(['card', 'lg:col-span-2' => $canManage, 'lg:col-span-3' => ! $canManage])>
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <p class="text-sm text-slate-500">{{ __('الباقة الحالية') }}</p>
@@ -30,54 +39,47 @@
                     @endforeach
                 </div>
             </div>
-            <div class="card">
-                <h3 class="font-bold">{{ $methods ? __('أو الدفع بالتحويل البنكي') : __('الدفع بالتحويل البنكي') }}</h3>
-                <dl class="mt-3 space-y-2 text-sm">
-                    <div><dt class="text-slate-500">{{ __('البنك') }}</dt><dd>{{ config('platform.bank.name') }}</dd></div>
-                    <div><dt class="text-slate-500">{{ __('اسم المستفيد') }}</dt><dd>{{ config('platform.bank.holder') }}</dd></div>
-                    <div><dt class="text-slate-500">{{ __('الآيبان') }}</dt><dd class="break-all font-mono" dir="ltr">{{ config('platform.bank.iban') }}</dd></div>
-                </dl>
-                <p class="mt-3 text-xs text-slate-500">{{ __('اكتب اسم متجرك في وصف التحويل.') }}@if (config('platform.support_phone')) {{ __('للاستفسار:') }} <bdi dir="ltr">{{ config('platform.support_phone') }}</bdi>@endif</p>
-            </div>
-        </div>
-
-        @if ($canManage && ($card || $sub->auto_renew || $sub->renew_error))
-            <section class="card mt-4" data-auto-renew>
-                <div class="flex flex-wrap items-start justify-between gap-4">
-                    <div class="flex min-w-0 items-start gap-3">
-                        <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg>
-                        </span>
-                        <div class="min-w-0">
-                            <h2 class="font-bold">{{ __('التجديد التلقائي') }} <span class="badge {{ $sub->auto_renew && $card ? 'badge-good' : '' }}">{{ $sub->auto_renew && $card ? __('يعمل') : __('متوقف') }}</span></h2>
-                            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                                @if ($card)
-                                    <bdi>{{ $card->label() }}</bdi>@if ($card->expiryText()) · {{ __('تنتهي') }} <bdi dir="ltr">{{ $card->expiryText() }}</bdi>@endif
-                                @else
-                                    {{ __('لا توجد بطاقة محفوظة.') }}
-                                @endif
-                            </p>
-                            @if ($sub->auto_renew && $card && $sub->ends_at && ! $sub->renew_error)
-                                <p class="mt-1 text-xs text-slate-500">{{ __('يُخصم :amount ريال في :date لتجديد :cycle.', ['amount' => number_format($sub->plan->price($sub->cycle), 2), 'date' => $fmt($sub->ends_at->copy()->subHours((int) config('hyperpay.renew_before_hours'))), 'cycle' => __(\App\Models\Subscription::CYCLES[$sub->cycle] ?? $sub->cycle)]) }}</p>
-                            @endif
-                            @if ($sub->renew_error)
-                                <p class="mt-2 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700" data-renew-error>
-                                    <span class="font-bold">{{ __('تعذّر التجديد:') }}</span> {{ $sub->renew_error }}
-                                    @if ($sub->next_renew_at) {{ __('المحاولة التالية :date.', ['date' => $sub->next_renew_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i')]) }}@else {{ __('توقفت المحاولات: ادفع من الأسفل.') }}@endif
-                                </p>
-                            @endif
+            {{-- حالة التجديد التلقائي بجوار الباقة الحالية مكان بيانات التحويل البنكي (طلب حسن #103) --}}
+            @if ($canManage)
+                @php $renewing = $sub->auto_renew && $card; @endphp
+                <section class="card flex flex-col" data-auto-renew>
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex min-w-0 items-center gap-3">
+                            <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg>
+                            </span>
+                            <h2 class="font-bold">{{ __('التجديد التلقائي') }}</h2>
                         </div>
+                        <span class="badge {{ $renewing ? 'badge-good' : '' }}">{{ $renewing ? __('يعمل') : __('متوقف') }}</span>
                     </div>
-                    <div class="flex flex-wrap gap-2">
-                        @if ($card)
+                    <dl class="mt-4 grid flex-1 content-start gap-3 text-sm">
+                        <div><dt class="text-slate-500">{{ __('البطاقة') }}</dt>
+                            <dd class="font-bold">@if ($card)<bdi>{{ $card->label() }}</bdi>@else<span class="font-normal text-slate-500">{{ __('لا توجد بطاقة محفوظة.') }}</span>@endif</dd></div>
+                        @if ($card?->expiryText())<div><dt class="text-slate-500">{{ __('تنتهي البطاقة') }}</dt><dd class="font-bold"><bdi dir="ltr">{{ $card->expiryText() }}</bdi></dd></div>@endif
+                        @if ($renewing && $sub->ends_at && ! $sub->renew_error)
+                            <div data-next-charge><dt class="text-slate-500">{{ __('الخصم القادم') }}</dt>
+                                <dd class="font-bold"><bdi>{{ number_format($sub->plan->price($sub->cycle), 2) }}</bdi> <x-sar /> · <bdi>{{ $fmt($sub->ends_at->copy()->subHours((int) config('hyperpay.renew_before_hours'))) }}</bdi></dd>
+                                <dd class="text-xs text-slate-500">{{ __('لتجديد :cycle.', ['cycle' => __(\App\Models\Subscription::CYCLES[$sub->cycle] ?? $sub->cycle)]) }}</dd></div>
+                        @endif
+                    </dl>
+                    @if ($sub->renew_error)
+                        <p class="mt-3 rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700" data-renew-error>
+                            <span class="font-bold">{{ __('تعذّر التجديد:') }}</span> {{ $sub->renew_error }}
+                            @if ($sub->next_renew_at) {{ __('المحاولة التالية :date.', ['date' => $sub->next_renew_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i')]) }}@else {{ __('توقفت المحاولات: اضغط «تجديد» في أعلى الصفحة.') }}@endif
+                        </p>
+                    @elseif (! $card)
+                        <p class="mt-3 text-xs text-slate-500">{{ __('عند التجديد اختر «احفظ البطاقة للتجديد التلقائي» ليُجدَّد اشتراكك بلا انقطاع.') }}</p>
+                    @endif
+                    @if ($card)
+                        <div class="mt-4 flex flex-wrap gap-2">
                             <form method="POST" action="{{ route('subscription.auto-renew') }}">@csrf @method('PUT')<input type="hidden" name="on" value="{{ $sub->auto_renew ? 0 : 1 }}">
                                 <button @class(['btn', 'btn-ghost border border-slate-300 dark:border-slate-700' => $sub->auto_renew, 'btn-primary' => ! $sub->auto_renew])>{{ $sub->auto_renew ? __('إيقاف التجديد التلقائي') : __('تشغيل التجديد التلقائي') }}</button></form>
                             <form method="POST" action="{{ route('subscription.card.destroy', $card) }}" onsubmit="return confirm(@js(__('حذف البطاقة يوقف التجديد التلقائي. متابعة؟')))">@csrf @method('DELETE')<button class="btn btn-ghost">{{ __('حذف البطاقة') }}</button></form>
-                        @endif
-                    </div>
-                </div>
-            </section>
-        @endif
+                        </div>
+                    @endif
+                </section>
+            @endif
+        </div>
 
         @if ($canManage)
             @php $terms = app()->isLocale('en') ? route('terms.en') : route('terms'); @endphp
@@ -158,54 +160,76 @@
             </div>
         @endif
 
-        @if ($canManage)
-            {{-- رمز مسوّق المنصة (TAS-2975): قبل أول اشتراك مدفوع، والخصم يظهر في الأسعار --}}
+        @if ($canManage && $plans->isNotEmpty())
+            {{-- نافذة «تجديد» من رأس الصفحة (طلب حسن #104): الدفع إلكتروني فقط (#103)، والتحويل البنكي بديل حين لا تعمل البوابة --}}
             @php $mkEst = auth()->user()->establishment; $mk = $mkEst->marketer_id ? \App\Models\Marketer::find($mkEst->marketer_id) : null; @endphp
-            @if ($mk)
-                <div class="mt-8 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" data-marketer-applied>
-                    <span>{{ __('رمز المسوّق :code مطبّق على متجرك.', ['code' => $mk->code]) }}</span>
-                </div>
-            @elseif (\App\Platform\Marketing::canAttach($mkEst))
-                <form method="POST" action="{{ route('subscription.marketer') }}" class="card mt-8 flex flex-wrap items-end gap-3" data-marketer-form>@csrf
-                    <div class="min-w-48 flex-1"><label class="label" for="marketer_code">{{ __('لديك رمز مسوّق؟') }}</label>
-                        <input id="marketer_code" name="marketer_code" class="input font-mono uppercase" dir="ltr" maxlength="30" value="{{ old('marketer_code') }}" required placeholder="CODE">
-                        @error('marketer_code')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
-                    <button class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('تطبيق') }}</button>
-                    <p class="w-full text-xs text-slate-500">{{ __('يحصل اشتراكك على خصم، ويُستخدم الرمز قبل أول دفعة فقط.') }}</p>
-                </form>
-            @endif
-            <h2 id="pay" class="mb-3 mt-8 text-lg font-bold">{{ $plans->count() > 1 ? __('التجديد أو تغيير الباقة') : ($sub->status === 'pending' ? __('دفع الاشتراك') : __('تجديد الاشتراك')) }}</h2>
-            <div @class(['grid gap-4', 'md:grid-cols-3' => $plans->count() > 1, 'max-w-md' => $plans->count() <= 1])>
-                @foreach ($plans as $plan)
-                    <form method="POST" action="{{ route('subscription.request') }}" @class(['card flex flex-col', 'ring-1 ring-slate-900 dark:ring-white' => $plan->id === $sub->plan_id])>
-                        @csrf
-                        <input type="hidden" name="plan_id" value="{{ $plan->id }}">
-                        <input type="hidden" name="purpose" value="subscription">
-                        <div class="flex items-center justify-between gap-2"><h3 class="font-bold">{{ $plan->name }}</h3>@if ($plan->id === $sub->plan_id)<span class="badge">{{ __('الحالية') }}</span>@endif</div>
-                        <p class="mt-1 text-xs text-slate-500">{{ $plan->tagline }}</p>
-                        <div class="mt-3 space-y-2 text-sm">
-                            @foreach ($plan->cycles() as $c)
-                                <label class="flex items-center justify-between gap-2">
-                                    <span class="flex items-center gap-2"><input required type="radio" name="cycle" value="{{ $c }}" @checked(($sub->requested_cycle ?? $sub->cycle) === $c)> {{ __(\App\Models\Subscription::CYCLES[$c]) }}@if ($plan->savingPct($c) > 0) <span class="badge">{{ __('وفّر :pct%', ['pct' => $plan->savingPct($c)]) }}</span>@endif</span>
-                                    @php $q = $mk ? \App\Platform\Marketing::quote($mkEst, $plan->id, $c, $plan->price($c)) : null; @endphp
-                                    <span class="text-end">@if ($q && $q['discount'] > 0)<s class="me-1 text-xs text-slate-400"><bdi>{{ number_format($plan->price($c), 2) }}</bdi></s><bdi class="font-semibold" data-marketer-price>{{ number_format($plan->price($c) - $q['discount'], 2) }}</bdi>@else<bdi>{{ number_format($plan->price($c), 2) }}</bdi>@endif <x-sar />@if ($q && $q['discount'] > 0)<span class="block text-xs text-emerald-700 dark:text-emerald-400">{{ __('خصم المسوّق :amount', ['amount' => number_format($q['discount'], 2)]) }}</span>@elseif ($c !== 'monthly')<span class="block text-xs text-slate-500"><bdi>{{ number_format($plan->perMonth($c), 2) }}</bdi> {{ __('/ شهريًا') }}</span>@endif</span>
-                                </label>
-                            @endforeach
+            <dialog id="dlg-renew" @class(['m-auto w-full overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100', 'max-w-4xl' => $plans->count() > 1, 'max-w-md' => $plans->count() <= 1]) aria-labelledby="pay">
+                <div class="max-h-[90dvh] overflow-y-auto p-6">
+                    <div class="flex items-start justify-between gap-3">
+                        <h2 id="pay" class="text-lg font-bold">{{ $plans->count() > 1 ? __('التجديد أو تغيير الباقة') : ($sub->status === 'pending' ? __('دفع الاشتراك') : __('تجديد الاشتراك')) }}</h2>
+                        <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+                    </div>
+                    {{-- رمز مسوّق المنصة (TAS-2975): قبل أول اشتراك مدفوع، والخصم يظهر في الأسعار --}}
+                    @if ($mk)
+                        <div class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" data-marketer-applied>
+                            {{ __('رمز المسوّق :code مطبّق على متجرك.', ['code' => $mk->code]) }}
                         </div>
-                        <p class="mt-3 flex-1 text-xs text-slate-500">
-                            @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label){{ __($label) }}: {{ $plan->limit($key) ?? __('بلا حد') }}@if (! $loop->last) · @endif @endforeach
-                        </p>
-                        @if ($methods)
-                            @include('billing.partials.methods')
-                            @error('method')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror
-                            <button class="btn btn-primary mt-4 w-full" formaction="{{ route('subscription.pay') }}" data-pay-now>{{ __('ادفع الآن') }}</button>
-                            <button class="btn btn-ghost mt-2 w-full border border-slate-300 dark:border-slate-700">{{ __('سأحوّل بنكيًا') }}</button>
-                        @else
-                            <button class="btn btn-primary mt-4 w-full">{{ $plan->id !== $sub->plan_id ? __('طلب هذه الباقة') : ($sub->status === 'pending' ? __('سأدفع بهذه الدورة') : __('طلب التجديد')) }}</button>
-                        @endif
-                    </form>
-                @endforeach
-            </div>
+                    @elseif (\App\Platform\Marketing::canAttach($mkEst))
+                        <form method="POST" action="{{ route('subscription.marketer') }}" class="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800" data-marketer-form>@csrf
+                            <div class="min-w-48 flex-1"><label class="label" for="marketer_code">{{ __('لديك رمز مسوّق؟') }}</label>
+                                <input id="marketer_code" name="marketer_code" class="input font-mono uppercase" dir="ltr" maxlength="30" value="{{ old('marketer_code') }}" required placeholder="CODE">
+                                @error('marketer_code')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
+                            <button class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('تطبيق') }}</button>
+                            <p class="w-full text-xs text-slate-500">{{ __('يحصل اشتراكك على خصم، ويُستخدم الرمز قبل أول دفعة فقط.') }}</p>
+                        </form>
+                    @endif
+                    <div @class(['mt-4 grid gap-4', 'md:grid-cols-3' => $plans->count() > 1])>
+                        @foreach ($plans as $plan)
+                            <form method="POST" action="{{ $methods ? route('subscription.pay') : route('subscription.request') }}" @class(['flex flex-col rounded-xl border p-4', 'border-slate-900 dark:border-white' => $plan->id === $sub->plan_id, 'border-slate-200 dark:border-slate-800' => $plan->id !== $sub->plan_id])>
+                                @csrf
+                                <input type="hidden" name="plan_id" value="{{ $plan->id }}">
+                                <input type="hidden" name="purpose" value="subscription">
+                                <div class="flex items-center justify-between gap-2"><h3 class="font-bold">{{ $plan->name }}</h3>@if ($plan->id === $sub->plan_id)<span class="badge">{{ __('الحالية') }}</span>@endif</div>
+                                <p class="mt-1 text-xs text-slate-500">{{ $plan->tagline }}</p>
+                                <div class="mt-3 space-y-2 text-sm">
+                                    @foreach ($plan->cycles() as $c)
+                                        <label class="flex items-center justify-between gap-2">
+                                            <span class="flex items-center gap-2"><input required type="radio" name="cycle" value="{{ $c }}" @checked(($sub->requested_cycle ?? $sub->cycle) === $c)> {{ __(\App\Models\Subscription::CYCLES[$c]) }}@if ($plan->savingPct($c) > 0) <span class="badge">{{ __('وفّر :pct%', ['pct' => $plan->savingPct($c)]) }}</span>@endif</span>
+                                            @php $q = $mk ? \App\Platform\Marketing::quote($mkEst, $plan->id, $c, $plan->price($c)) : null; @endphp
+                                            <span class="text-end">@if ($q && $q['discount'] > 0)<s class="me-1 text-xs text-slate-400"><bdi>{{ number_format($plan->price($c), 2) }}</bdi></s><bdi class="font-semibold" data-marketer-price>{{ number_format($plan->price($c) - $q['discount'], 2) }}</bdi>@else<bdi>{{ number_format($plan->price($c), 2) }}</bdi>@endif <x-sar />@if ($q && $q['discount'] > 0)<span class="block text-xs text-emerald-700 dark:text-emerald-400">{{ __('خصم المسوّق :amount', ['amount' => number_format($q['discount'], 2)]) }}</span>@elseif ($c !== 'monthly')<span class="block text-xs text-slate-500"><bdi>{{ number_format($plan->perMonth($c), 2) }}</bdi> {{ __('/ شهريًا') }}</span>@endif</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                                <p class="mt-3 flex-1 text-xs text-slate-500">
+                                    @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label){{ __($label) }}: {{ $plan->limit($key) ?? __('بلا حد') }}@if (! $loop->last) · @endif @endforeach
+                                </p>
+                                @if ($methods)
+                                    @include('billing.partials.methods')
+                                    @error('method')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror
+                                    <button class="btn btn-primary mt-4 w-full" data-pay-now>{{ __('ادفع الآن') }}</button>
+                                @else
+                                    <button class="btn btn-primary mt-4 w-full">{{ $plan->id !== $sub->plan_id ? __('طلب هذه الباقة') : ($sub->status === 'pending' ? __('سأدفع بهذه الدورة') : __('طلب التجديد')) }}</button>
+                                @endif
+                            </form>
+                        @endforeach
+                    </div>
+                    @unless ($methods)
+                        <div class="mt-4 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-800/60" data-bank-transfer>
+                            <h3 class="font-bold">{{ __('الدفع بالتحويل البنكي') }}</h3>
+                            <dl class="mt-2 grid gap-2 sm:grid-cols-3">
+                                <div><dt class="text-slate-500">{{ __('البنك') }}</dt><dd>{{ config('platform.bank.name') }}</dd></div>
+                                <div><dt class="text-slate-500">{{ __('اسم المستفيد') }}</dt><dd>{{ config('platform.bank.holder') }}</dd></div>
+                                <div><dt class="text-slate-500">{{ __('الآيبان') }}</dt><dd class="break-all font-mono" dir="ltr">{{ config('platform.bank.iban') }}</dd></div>
+                            </dl>
+                            <p class="mt-2 text-xs text-slate-500">{{ __('اكتب اسم متجرك في وصف التحويل.') }}@if (config('platform.support_phone')) {{ __('للاستفسار:') }} <bdi dir="ltr">{{ config('platform.support_phone') }}</bdi>@endif</p>
+                        </div>
+                    @endunless
+                </div>
+            </dialog>
+            <script>
+                // الرجوع من دفعة فاشلة (#pay) أو خطأ في النافذة يفتحها من جديد
+                if (location.hash === '#pay' || @js($errors->hasAny(['method', 'cycle', 'plan_id', 'marketer_code']))) document.getElementById('dlg-renew').showModal();
+            </script>
         @endif
 
         @if ($payments->isNotEmpty())

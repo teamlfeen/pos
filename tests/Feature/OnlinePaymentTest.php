@@ -101,17 +101,28 @@ class OnlinePaymentTest extends TestCase
         return $p->fresh();
     }
 
-    public function test_subscription_page_offers_online_methods_beside_the_bank_transfer(): void
+    public function test_subscription_page_pays_online_only_from_the_renew_dialog(): void
     {
+        // طلبات حسن #103 و#104 (TAS-3030): لا تحويل بنكي مع البوابة، والتجديد نافذة من زر الرأس، والتجديد التلقائي بجوار الباقة
         $this->actingAs($this->owner())->get('/settings/subscription')->assertOk()
-            ->assertSee('ادفع الآن')->assertSee('سأحوّل بنكيًا')->assertSee('mada')->assertSee('Apple Pay')
-            ->assertSee('احفظ البطاقة للتجديد التلقائي')->assertSee('أو الدفع بالتحويل البنكي');
+            ->assertSee('data-renew-open', false)->assertSee('id="dlg-renew"', false)
+            ->assertSee('ادفع الآن')->assertSee('mada')->assertSee('Apple Pay')->assertSee('احفظ البطاقة للتجديد التلقائي')
+            ->assertSee('data-auto-renew', false)->assertSee('لا توجد بطاقة محفوظة.')
+            ->assertDontSee('سأحوّل بنكيًا')->assertDontSee('الدفع بالتحويل البنكي')->assertDontSee(config('platform.bank.iban'));
+        $this->post('/settings/subscription/request', ['plan_id' => Plan::current()->id, 'cycle' => 'yearly'])->assertNotFound();
+    }
+
+    public function test_auto_renew_status_shows_the_card_and_the_next_charge(): void
+    {
+        $this->payByCard();
+        $this->actingAs($this->owner())->get('/settings/subscription')->assertOk()
+            ->assertSee('data-next-charge', false)->assertSee('الخصم القادم')->assertSee('إيقاف التجديد التلقائي')->assertSee('حذف البطاقة');
     }
 
     public function test_without_keys_only_the_bank_transfer_is_offered(): void
     {
         config(['hyperpay.token' => null]);
-        $this->actingAs($this->owner())->get('/settings/subscription')->assertOk()->assertDontSee('ادفع الآن')->assertSee('الدفع بالتحويل البنكي');
+        $this->actingAs($this->owner())->get('/settings/subscription')->assertOk()->assertDontSee('ادفع الآن')->assertSee('الدفع بالتحويل البنكي')->assertSee('data-bank-transfer', false);
         $this->post('/settings/subscription/pay', ['purpose' => 'subscription', 'plan_id' => Plan::current()->id, 'cycle' => 'monthly', 'method' => 'card'])->assertNotFound();
     }
 

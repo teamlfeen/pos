@@ -5557,7 +5557,6 @@
     "يُخصم :amount ريال في :date لتجديد :cycle.": ":amount SAR will be charged on :date to renew (:cycle).",
     "تعذّر التجديد:": "Renewal failed:",
     "المحاولة التالية :date.": "Next attempt :date.",
-    "توقفت المحاولات: ادفع من الأسفل.": "Attempts stopped: pay below.",
     "إيقاف التجديد التلقائي": "Stop automatic renewal",
     "تشغيل التجديد التلقائي": "Turn on automatic renewal",
     "حذف البطاقة يوقف التجديد التلقائي. متابعة؟": "Deleting the card stops automatic renewal. Continue?",
@@ -14730,5 +14729,11 @@
     "الدرج": "Cash drawer",
     "أجهزة": "terminals",
     "على حساب العميل": "On the customer's account",
-    "فتح في تبويب": "Open in a tab"
+    "فتح في تبويب": "Open in a tab",
+    "ادفع الاشتراك": "Pay subscription",
+    "تنتهي البطاقة": "Card expires",
+    "الخصم القادم": "Next charge",
+    "لتجديد :cycle.": "Billing cycle: :cycle.",
+    "توقفت المحاولات: اضغط «تجديد» في أعلى الصفحة.": "Attempts stopped: press “Renew” at the top of the page.",
+    "عند التجديد اختر «احفظ البطاقة للتجديد التلقائي» ليُجدَّد اشتراكك بلا انقطاع.": "When renewing, choose “Save the card for automatic renewal” to keep your subscription running without interruption."
 }

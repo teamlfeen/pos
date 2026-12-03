@@ -117,7 +117,7 @@ class PlatformTest extends TestCase
         $this->get('/')->assertOk()->assertSee('اشتراكك بانتظار الدفع');
         $this->get('/pos')->assertOk();
         $this->get('/settings/subscription')->assertOk()->assertSee('الاشتراك الكامل')->assertSee('بانتظار الدفع')->assertSee('يبدأ الضمان من أول دفعة')
-            ->assertSee(config('platform.bank.iban'));
+            ->assertSee('ادفع الاشتراك')->assertDontSee(config('platform.bank.iban')); // الدفع إلكتروني فقط (TAS-3030)
         // لا يرى بيانات المنشأة الأخرى
         $this->get('/products')->assertOk()->assertDontSee('كيبل USB-C');
     }
@@ -143,6 +143,7 @@ class PlatformTest extends TestCase
         $this->actingAs($owner)->get('/pos')->assertRedirect(route('subscription.show'));
         $this->get('/')->assertRedirect(route('subscription.show'));
         $this->get('/settings/subscription')->assertOk()->assertSee('منتهٍ');
+        config(['hyperpay.mode' => 'test', 'hyperpay.token' => null]); // الطلب بالتحويل البنكي بديل حين لا تعمل البوابة فقط (TAS-3030)
         $this->post('/settings/subscription/request', ['plan_id' => Plan::current()->id, 'cycle' => 'yearly'])->assertRedirect();
         $this->assertSame('yearly', $owner->establishment->subscription->fresh()->requested_cycle);
         $this->post('/logout')->assertRedirect('/login');
