@@ -104,10 +104,12 @@
                 <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('الدفع في نقطة البيع') }}</h2>{!! $edit('dlg-pos', $pos, route('sales-policies.update', 'pos')) !!}</div>
                 <dl class="space-y-2 text-sm">
                     {!! $row(__('«على الحساب» (البيع الآجل لعميل)'), $pos['credit'] ? __('ظاهر') : __('مخفي')) !!}
-                    {!! $row(__('«الدفع الآجل» (تابي وتمارا)'), $pos['bnpl'] ? __('ظاهر') : __('مخفي')) !!}
+                    {!! $row(__('مدة السداد الافتراضية للبيع على الحساب'), $pos['credit_days'] ? __(':n يومًا', ['n' => $pos['credit_days']]) : __('يوم الفاتورة')) !!}
+                    {!! $row(__('«اشترِ الآن وادفع لاحقًا» (تابي وتمارا)'), $pos['bnpl'] ? __('ظاهر') : __('مخفي')) !!}
                     {!! $row(__('تنبيه الدفع بلا عميل'), $pos['customer_prompt'] === 'above' ? __('للفواتير من :x', ['x' => number_format($pos['customer_prompt_min'] ?? 0, 2)]) : __(SalesPolicy::CUSTOMER_PROMPTS[$pos['customer_prompt']])) !!}
                 </dl>
-                <p class="mt-2 text-xs text-slate-500">{{ __('الطريقة المخفية لا تظهر في نافذة الدفع، ويرفضها الخادم كذلك. ويبقى العميل إجباريًا حين يلزم: على الحساب، والعربون، ونقاط الولاء.') }}</p>
+                <p class="mt-2 text-xs text-slate-500">{{ __('الطريقة المخفية لا تظهر في نافذة الدفع، ويرفضها الخادم كذلك. ويبقى العميل إجباريًا حين يلزم: على الحساب، ورصيد العميل، ونقاط الولاء.') }}</p>
+                <p class="mt-1 text-xs text-slate-500">{{ __('على الحساب دين على العميل بتاريخ استحقاق يُتابَع في «أعمار الديون». أما تابي وتمارا فتحوّلان المبلغ إليك، فالذمة عليهما لا على العميل.') }}</p>
             </section>
 
             {{-- الضمان --}}
@@ -183,7 +185,8 @@
 
     <x-form-dialog id="dlg-pos" :label="__('الدفع في نقطة البيع')" :action="route('sales-policies.update', 'pos')">
         <label class="fd-check sm:col-span-2"><input type="hidden" name="credit" value="0"><input type="checkbox" name="credit" value="1"><span><span class="block font-medium">{{ __('إظهار «على الحساب»') }}</span><span class="text-xs text-slate-500">{{ __('يُسجَّل المبلغ دينًا على العميل المختار') }}</span></span></label>
-        <label class="fd-check sm:col-span-2"><input type="hidden" name="bnpl" value="0"><input type="checkbox" name="bnpl" value="1"><span><span class="block font-medium">{{ __('إظهار «الدفع الآجل»') }}</span><span class="text-xs text-slate-500">{{ __('حسابات «اشتر الآن وادفع لاحقًا» مثل تابي وتمارا') }}</span></span></label>
+        <div class="sm:col-span-2"><label class="label" for="pos-credit-days">{{ __('مدة السداد الافتراضية للبيع على الحساب (أيام)') }}</label><input id="pos-credit-days" name="credit_days" type="number" class="input" min="0" max="365" inputmode="numeric" placeholder="{{ __('مثل 30') }}"><p class="mt-1 text-xs text-slate-500">{{ __('للعميل الذي ليس في ملفه مدة سداد. يظهر تاريخ الاستحقاق في نافذة الدفع ويعدّله الكاشير. فارغ = يوم الفاتورة.') }}</p></div>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="bnpl" value="0"><input type="checkbox" name="bnpl" value="1"><span><span class="block font-medium">{{ __('إظهار «اشترِ الآن وادفع لاحقًا»') }}</span><span class="text-xs text-slate-500">{{ __('تابي وتمارا: تحوّل الجهة المبلغ إليك، والعميل يقسّطه عندها') }}</span></span></label>
         <div><label class="label">{{ __('تنبيه الدفع بلا عميل') }}</label><select name="customer_prompt" class="input" required>@foreach (SalesPolicy::CUSTOMER_PROMPTS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('من مبلغ') }}</label><input name="customer_prompt_min" type="number" class="input" min="0" step="0.01" inputmode="decimal" placeholder="{{ __('مثل 1000') }}"></div>
     </x-form-dialog>

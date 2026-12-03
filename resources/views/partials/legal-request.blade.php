@@ -7,6 +7,8 @@
     $lgSent = $lgEst->legal_status !== 'none';
     $lgMask = fn (?string $v) => $v ? substr($v, 0, 2).str_repeat('•', max(strlen($v) - 4, 0)).substr($v, -2) : '—';
     $lgBadges = $lgEst->legalBadges();
+    $lgNafath = \App\Services\Nafath::enabled();
+    $lgNafathOk = \App\Services\Nafath::verifiedFor($lgEst, $lgEst->legal_id_number);
     $lgChecklist = [
         'number' => $lgFree ? __('رقم وثيقة العمل الحر') : __('الرقم الموحد للمنشأة (10 أرقام)'),
         'document' => $lgFree ? __('ملف وثيقة العمل الحر') : __('ملف السجل التجاري'),
@@ -39,7 +41,7 @@
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ $lgFree ? __('وثيقة العمل الحر') : __('الرقم الموحد') }}</dt>
                 <dd><bdi dir="ltr" class="font-mono">{{ ($lgFree ? $lgEst->freelance_number : $lgEst->cr_number) ?: '—' }}</bdi>
                     @if ($lgEst->legal_doc_path) · <a data-preview class="underline" href="{{ route('legal-request.document') }}" target="_blank" rel="noopener" data-legal-doc>{{ __('عرض الملف') }}</a>@endif</dd></div>
-            <div><dt class="text-xs text-slate-500">{{ \App\Support\SaudiId::kind($lgEst->legal_id_number) ?? __('الهوية') }} · {{ __(\App\Services\LegalVerification::ID_ROLES[$lgEst->legal_id_role] ?? 'المالك') }}</dt><dd><bdi dir="ltr" class="font-mono">{{ $lgMask($lgEst->legal_id_number) }}</bdi></dd></div>
+            <div><dt class="text-xs text-slate-500">{{ \App\Support\SaudiId::kind($lgEst->legal_id_number) ?? __('الهوية') }} · {{ __(\App\Services\LegalVerification::ID_ROLES[$lgEst->legal_id_role] ?? 'المالك') }}</dt><dd><bdi dir="ltr" class="font-mono">{{ $lgMask($lgEst->legal_id_number) }}</bdi>@if ($lgNafathOk) <span class="badge badge-good" data-legal-nafath>✓ {{ __('متحقق عبر نفاذ') }}</span>@endif</dd></div>
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('الاسم كما في الهوية') }}</dt><dd class="break-words">{{ $lgEst->legal_id_name ?: '—' }}</dd></div>
         </dl>
         @if ($lgEst->legal_status === 'pending')
@@ -116,11 +118,34 @@
                 <input id="lg-id" name="id_number" class="input font-mono" dir="ltr" required inputmode="numeric" maxlength="10" pattern="[12١٢][0-9٠-٩]{9}" placeholder="1XXXXXXXXX" autocomplete="off" data-id-input>
                 <p class="mt-1 text-xs text-slate-500" data-id-hint aria-live="polite">{{ __('عشرة أرقام: الهوية الوطنية تبدأ بـ 1، والإقامة بـ 2.') }}</p>
             </div>
-            <div>
-                <label class="label" for="lg-id-name">{{ __('الاسم كما في الهوية') }}</label>
-                <input id="lg-id-name" name="id_name" class="input" required minlength="3" maxlength="150" autocomplete="name">
-                <p class="mt-1 text-xs text-slate-500">{{ __('الاسم الكامل كما هو مكتوب في الهوية، وتطابقه المنصة مع الوثيقة.') }}</p>
-            </div>
+            @if ($lgNafath)
+                <div>
+                    <label class="label" for="lg-id-name">{{ __('الاسم الرسمي من نفاذ') }}</label>
+                    <input id="lg-id-name" name="id_name" class="input bg-slate-50 dark:bg-slate-800/60" readonly tabindex="-1" maxlength="150" placeholder="{{ __('يظهر بعد التحقق عبر نفاذ') }}" data-nafath-name>
+                    <p class="mt-1 text-xs text-slate-500">{{ __('يُؤخذ الاسم من نفاذ كما هو في الأحوال المدنية، ولا يُكتب يدويًا.') }}</p>
+                </div>
+                {{-- نفاذ (TAS-2961): يكتب التاجر رقم الهوية فيصل طلب إلى تطبيق نفاذ، ولا تكتمل الخطوة إلا بعد نجاحه --}}
+                <div class="sm:col-span-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-nafath data-state="{{ $lgNafathOk ? 'done' : 'idle' }}"
+                    data-start="{{ route('legal-request.nafath') }}" data-status="{{ url('/legal-request/nafath') }}" data-verified-id="{{ $lgEst->legal_nafath_at ? $lgEst->legal_nafath_id : '' }}" data-verified-name="{{ $lgEst->legal_nafath_at ? $lgEst->legal_nafath_name : '' }}">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <svg class="size-8 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7z"/><path d="M9.5 11.5a2.5 2.5 0 1 1 5 0v1.5h-5z"/></svg>
+                        <div class="min-w-0 flex-1 basis-56">
+                            <p class="font-bold">{{ __('التحقق عبر نفاذ') }}</p>
+                            <p class="text-sm text-slate-600 dark:text-slate-400" data-nafath-text aria-live="polite">{{ $lgNafathOk ? __('تحقق نفاذ من الهوية، وثُبّت الاسم الرسمي في الطلب.') : __('يصل طلب إلى تطبيق نفاذ على جوال صاحب الهوية، فيختار فيه الرقم الذي يظهر هنا.') }}</p>
+                        </div>
+                        <span class="hidden min-w-16 rounded-xl border-2 border-current px-3 py-1 text-center font-mono text-3xl font-bold tabular-nums" dir="ltr" data-nafath-random aria-label="{{ __('الرقم في تطبيق نفاذ') }}"></span>
+                        <span class="hidden text-xs tabular-nums text-slate-500" dir="ltr" data-nafath-timer></span>
+                        <span class="badge badge-good hidden" data-nafath-ok>✓ {{ __('متحقق عبر نفاذ') }}</span>
+                        <button type="button" class="btn btn-primary max-sm:w-full" data-nafath-start>{{ __('أرسل طلب نفاذ') }}</button>
+                    </div>
+                </div>
+            @else
+                <div>
+                    <label class="label" for="lg-id-name">{{ __('الاسم كما في الهوية') }}</label>
+                    <input id="lg-id-name" name="id_name" class="input" required minlength="3" maxlength="150" autocomplete="name">
+                    <p class="mt-1 text-xs text-slate-500">{{ __('الاسم الكامل كما هو مكتوب في الهوية، وتطابقه المنصة مع الوثيقة.') }}</p>
+                </div>
+            @endif
 
             <div class="fd-sec">{{ __('المراجعة والإرسال') }}</div>
             <dl class="sm:col-span-2 grid gap-x-6 gap-y-2 rounded-lg border border-slate-200 p-3 text-sm sm:grid-cols-2 dark:border-slate-800" data-legal-summary></dl>
@@ -152,6 +177,52 @@
                     hint.textContent = ok ? (v[0] === '1' ? __('هوية وطنية صحيحة') : __('إقامة صحيحة')) : __('رقم الهوية غير صحيح: هوية وطنية تبدأ بـ 1 أو إقامة تبدأ بـ 2، بعشرة أرقام، وتحقّق من الأرقام.');
                 };
                 input.addEventListener('input', check);
+                // نفاذ (TAS-2961): بدء الطلب وعرض الرقم ومتابعة الحالة، والخطوة لا تكتمل إلا لرقم تحقق منه نفاذ
+                const nf = form.querySelector('[data-nafath]');
+                if (nf) {
+                    const q = (s) => nf.querySelector(s), nameIn = form.querySelector('[data-nafath-name]'), btn = q('[data-nafath-start]');
+                    let verified = nf.dataset.verifiedId, vname = nf.dataset.verifiedName, poll = null, tick = null;
+                    const set = (state, text, extra = {}) => {
+                        nf.dataset.state = state;
+                        if (text) q('[data-nafath-text]').textContent = text;
+                        q('[data-nafath-random]').classList.toggle('hidden', state !== 'waiting');
+                        q('[data-nafath-timer]').classList.toggle('hidden', state !== 'waiting');
+                        q('[data-nafath-ok]').classList.toggle('hidden', state !== 'done');
+                        btn.classList.toggle('hidden', state === 'waiting' || state === 'done');
+                        btn.textContent = state === 'error' ? __('أعد المحاولة') : __('أرسل طلب نفاذ');
+                        if (extra.random) q('[data-nafath-random]').textContent = extra.random;
+                    };
+                    const stop = () => { clearInterval(poll); clearInterval(tick); poll = tick = null; };
+                    const sync = () => {
+                        const v = digits(input.value), ok = v.length === 10 && v === verified;
+                        nameIn.value = ok ? vname : '';
+                        if (ok) { stop(); set('done', __('تحقق نفاذ من الهوية، وثُبّت الاسم الرسمي في الطلب.')); } else if (nf.dataset.state === 'done') set('idle', __('يصل طلب إلى تطبيق نفاذ على جوال صاحب الهوية، فيختار فيه الرقم الذي يظهر هنا.'));
+                        if (!input.validationMessage || input.validationMessage === __('تحقق من الهوية عبر نفاذ قبل إرسال الطلب.')) input.setCustomValidity(v.length === 10 && !ok ? __('تحقق من الهوية عبر نفاذ قبل إرسال الطلب.') : '');
+                    };
+                    const apply = (r) => {
+                        if (r.status === 'completed') { verified = r.national_id; vname = r.name || ''; stop(); sync(); window.toast?.(r.message, 'success'); return; }
+                        if (r.status !== 'pending') { stop(); set('error', r.message); return; }
+                        set('waiting', r.message, { random: r.random });
+                    };
+                    const json = async (res) => { const r = await res.json().catch(() => ({})); if (!res.ok) throw new Error(r.errors ? Object.values(r.errors)[0][0] : (r.message || __('تعذّر الاتصال بنفاذ الآن. حاول بعد دقائق.'))); return r; };
+                    btn.addEventListener('click', async () => {
+                        check();
+                        if (input.validationMessage && input.validationMessage !== __('تحقق من الهوية عبر نفاذ قبل إرسال الطلب.')) { input.reportValidity(); return; }
+                        btn.disabled = true;
+                        try {
+                            const r = await json(await fetch(nf.dataset.start, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': form.querySelector('input[name=_token]').value }, body: JSON.stringify({ id_number: digits(input.value) }) }));
+                            apply(r);
+                            if (r.status !== 'pending') return;
+                            let left = r.seconds; stop();
+                            const show = () => { q('[data-nafath-timer]').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; };
+                            show(); tick = setInterval(() => { left = Math.max(0, left - 1); show(); }, 1000);
+                            poll = setInterval(async () => { try { apply(await json(await fetch(`${nf.dataset.status}/${r.id}`, { headers: { Accept: 'application/json' } }))); } catch (e) { stop(); set('error', e.message); } }, 3000);
+                        } catch (e) { set('error', e.message); } finally { btn.disabled = false; }
+                    });
+                    input.addEventListener('input', sync);
+                    dlg.addEventListener('fd-step', sync);
+                    sync();
+                }
                 // ملخص الطلب في خطوة المراجعة
                 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
                 dlg.addEventListener('fd-step', () => {

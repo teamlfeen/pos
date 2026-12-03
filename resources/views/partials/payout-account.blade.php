@@ -3,6 +3,8 @@
     $payAcc = \App\Services\PayoutAccounts::for(auth()->user()->establishment_id);
     $payEst = auth()->user()->establishment;
     $payOwner = auth()->user()->isOwner();
+    $payVerify = \App\Payments\IbanVerification::enabled();
+    $payIdentity = \App\Services\PayoutAccounts::identity($payEst);
 @endphp
 <section id="payout-account" class="card mb-6 min-w-0 scroll-mt-20" data-payout-account @if ($payAcc) data-status="{{ $payAcc->status }}" @endif>
     <div class="flex flex-wrap items-start gap-3">
@@ -27,6 +29,13 @@
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('صاحب الحساب') }}</dt><dd class="break-words">{{ $payAcc->holder }}</dd></div>
             <div><dt class="text-xs text-slate-500">{{ __('شهادة الآيبان') }}</dt><dd>@if ($payAcc->certificate_path)<a data-preview data-preview-title="{{ __('شهادة الآيبان') }}" class="underline" href="{{ route('payout-account.certificate') }}" target="_blank" rel="noopener">{{ __('عرض الشهادة') }}</a>@else—@endif</dd></div>
         </dl>
+        @if ($payAcc->verify_status || $payVerify)
+            <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-payout-verify="{{ $payAcc->verify_status ?? 'none' }}">
+                <span class="badge {{ $payAcc->verifyBadge() }}">{{ $payAcc->verify_status === 'verified' ? '✓' : '!' }} {{ $payAcc->verifyLabel() }}</span>
+                @if ($payAcc->verify_name)<span class="min-w-0 break-words text-slate-600 dark:text-slate-400">{{ __('الاسم لدى البنك:') }} <bdi>{{ $payAcc->verify_name }}</bdi></span>@endif
+                @if ($payAcc->verified_at)<span class="text-xs text-slate-500 tabular-nums"><bdi dir="ltr">{{ $payAcc->verified_at->timezone(config('app.display_timezone'))->format('Y-m-d') }}</bdi></span>@endif
+            </div>
+        @endif
         @if ($payAcc->status === 'pending')
             <p class="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{{ __('تراجع المنصة الحساب وشهادته، ولا تُنفَّذ تسوية حتى يُعتمد. يبقى رصيدك محفوظًا في محفظة المدفوعات.') }}</p>
         @elseif ($payAcc->status === 'rejected')
@@ -40,6 +49,16 @@
 @if ($payOwner)
     @once
         <x-form-dialog id="dlg-payout-account" :label="__('حساب التسوية')" :title="__('حساب التسوية')" :action="route('payout-account.update')" multipart :hint="__('يُرسل إلى المنصة للمراجعة، وتغييره لاحقًا يعيده إلى المراجعة.')">
+            @if ($payVerify)
+                <div class="sm:col-span-2 flex gap-2 rounded-lg bg-slate-100 p-2.5 text-sm dark:bg-slate-800" data-payout-verify-note>
+                    <svg class="mt-0.5 size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7z"/><path d="m9 12 2 2 4-4"/></svg>
+                    @if ($payIdentity)
+                        <p>{{ __('نتحقق من البنك عند الحفظ أن الآيبان يخص صاحب الرقم :id، ولا يُرسل حساب لا يجتاز التحقق.', ['id' => $payIdentity]) }}</p>
+                    @else
+                        <p>{{ __('أكمل طلب التوثيق أولًا: نتحقق من البنك أن الآيبان يخص المنشأة برقمها الموحد، أو برقم هوية صاحب وثيقة العمل الحر.') }}</p>
+                    @endif
+                </div>
+            @endif
             <div class="sm:col-span-2">
                 <label class="label" for="pa-iban">{{ __('الآيبان') }}</label>
                 <input id="pa-iban" name="iban" class="input font-mono" dir="ltr" required maxlength="40" autocomplete="off" inputmode="text" placeholder="SA00 0000 0000 0000 0000 0000" data-iban-input>

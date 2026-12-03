@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Establishment;
 use App\Services\LegalVerification;
+use App\Services\Nafath;
 use App\Support\SaudiId;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,7 +33,8 @@ class LegalRequestController extends Controller
             'id_number' => ['required', 'digits:10', function ($attr, $value, $fail) {
                 SaudiId::valid($value) || $fail(__('رقم الهوية غير صحيح: هوية وطنية تبدأ بـ 1 أو إقامة تبدأ بـ 2، بعشرة أرقام، وتحقّق من الأرقام.'));
             }],
-            'id_name' => ['required', 'string', 'min:3', 'max:150'],
+            // مع نفاذ يُؤخذ الاسم الرسمي منه (TAS-2961)
+            'id_name' => [Rule::requiredIf(! Nafath::enabled()), 'nullable', 'string', 'min:3', 'max:150'],
             'id_role' => ['required', Rule::in(array_keys(LegalVerification::ID_ROLES))],
             'activity' => ['nullable', 'string', 'max:200'],
             'sbc_url' => ['nullable', 'string', 'max:300', function ($attr, $value, $fail) {

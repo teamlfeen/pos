@@ -49,7 +49,7 @@ class SettingsController extends Controller
                     [[$count('mail_accounts', ['is_active' => true]), 'بريد مربوط'], [DB::table('mail_messages')->where(['establishment_id' => $est, 'direction' => 'out', 'status' => 'sent'])->count(), 'رسالة مرسلة']]],
                 ['registers', 'الصناديق وأجهزة الشبكة', 'الصناديق في كل فرع، وأجهزة الشبكة برقمها والحساب الذي تُسجَّل عليه عملياتها، والربط المباشر.', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings'),
                     [[$count('cash_registers'), 'صندوق'], [$count('payment_terminals'), 'جهاز شبكة']]],
-                ['accounts', 'طرق الدفع', 'النقد والشبكة والتحويل البنكي والمحفظة والدفع الآجل والشيك: طرق كل نوع وحساباتها، والحقول والمرفقات المطلوبة عند الدفع.', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('settings'),
+                ['accounts', 'طرق الدفع', 'النقد والشبكة والتحويل البنكي والمحفظة و«اشترِ الآن وادفع لاحقًا» والشيك: طرق كل نوع وحساباتها، والحقول والمرفقات المطلوبة عند الدفع.', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('settings'),
                     [[$count('financial_accounts') + $count('payment_terminals'), 'طريقة']]],
             ],
             'الضريبة والفوترة' => [

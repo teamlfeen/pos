@@ -119,6 +119,13 @@
             </div>
             <div class="min-w-0"><div class="text-xs text-slate-500">{{ __('الاسم كما في الهوية') }}</div>
                 <div class="break-words">{{ $store->legal_id_name ?: '—' }}</div>
+                {{-- نفاذ (TAS-2961): الرقم الذي تحقق منه نفاذ واسمه الرسمي ووقته --}}
+                @if (\App\Services\Nafath::verifiedFor($store, $store->legal_id_number))
+                    <span class="{{ $lgYes }} mt-1" data-admin-nafath>✓ {{ __('متحقق عبر نفاذ') }}</span>
+                    <span class="block text-xs text-slate-500"><bdi dir="ltr" class="tabular-nums">{{ $store->legal_nafath_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</bdi>@if ($store->legal_nafath_name_en) · <bdi dir="ltr">{{ $store->legal_nafath_name_en }}</bdi>@endif</span>
+                @elseif ($store->legal_id_number)
+                    <span class="{{ $lgNo }} mt-1" data-admin-nafath-missing>{{ __('لم يُتحقق عبر نفاذ') }}</span>
+                @endif
             </div>
             <div class="min-w-0"><div class="text-xs text-slate-500">{{ __('مطابقة الاسم') }}</div>
                 <div class="mt-0.5 flex flex-wrap gap-1" data-admin-legal-match>

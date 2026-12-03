@@ -835,6 +835,7 @@ class PosController extends Controller
             'payments.*.terminal_transaction' => ['nullable', 'uuid'],
             'payments.*.financial_account_id' => ['nullable', 'integer'],
             'payments.*.reference' => ['nullable', 'string', 'max:100'],
+            'payments.*.due_date' => ['nullable', 'date_format:Y-m-d'],
             // حقول الطريقة ومرفقاتها المرفوعة مسبقًا (PaymentMethods)
             'payments.*.details' => ['nullable', 'array:'.implode(',', array_keys(PaymentMethods::FIELDS))],
             'payments.*.details.*' => ['nullable', 'string', 'max:100'],

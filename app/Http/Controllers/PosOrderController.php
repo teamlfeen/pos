@@ -67,7 +67,7 @@ class PosOrderController extends Controller
             'items.*.product_id' => ['required', 'integer'],
             'items.*.unit_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
-            ...array_intersect_key(PosController::saleRules(), array_flip(['payments', 'payments.*.method', 'payments.*.amount', 'payments.*.payment_terminal_id', 'payments.*.terminal_transaction', 'payments.*.financial_account_id', 'payments.*.reference', 'payments.*.gift_card', 'payments.*.gift_card_pin', 'payments.*.details', 'payments.*.details.*', 'payments.*.attachments', 'payments.*.attachments.*'])),
+            ...array_intersect_key(PosController::saleRules(), array_flip(['payments', 'payments.*.method', 'payments.*.amount', 'payments.*.payment_terminal_id', 'payments.*.terminal_transaction', 'payments.*.financial_account_id', 'payments.*.reference', 'payments.*.due_date', 'payments.*.gift_card', 'payments.*.gift_card_pin', 'payments.*.details', 'payments.*.details.*', 'payments.*.attachments', 'payments.*.attachments.*'])),
         ]);
         $register = CashRegister::forUser($user)->findOrFail($data['cash_register_id']);
         if ($quotation->status !== 'ordered') {

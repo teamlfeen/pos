@@ -7,7 +7,7 @@
     $flat = fn (?array $rules) => collect(['fields', 'attachments'])->flatMap(fn ($p) => collect($rules[$p] ?? [])->mapWithKeys(fn ($v, $k) => ["req[$p][$k]" => $v]))->all();
     $accountTypes = ['cash' => 'cash', 'bank' => 'bank', 'wallet' => 'wallet', 'bnpl' => 'bnpl', 'network' => 'card'];
 @endphp
-<x-layouts.app :title="__('طرق الدفع')" :subtitle="__('النوع ثم طرقه: النقد، والشبكة بأجهزتها، والتحويل البنكي ببنوكه، والمحفظة، والدفع الآجل (تابي وتمارا)، والشيك. لكل طريقة حسابها الذي تُسجَّل عليه الحركة، والحقول والمرفقات التي تطلبها عند الدفع.')">
+<x-layouts.app :title="__('طرق الدفع')" :subtitle="__('النوع ثم طرقه: النقد، والشبكة بأجهزتها، والتحويل البنكي ببنوكه، والمحفظة، و«اشترِ الآن وادفع لاحقًا» (تابي وتمارا)، والشيك. لكل طريقة حسابها الذي تُسجَّل عليه الحركة، والحقول والمرفقات التي تطلبها عند الدفع.')">
     <x-slot:actions>@can('manage-cash')<a href="{{ route('account-transfers.index') }}" class="btn btn-ghost">{{ __('التحويل بين الحسابات') }}</a>@endcan @if ($canOwner)<button type="button" class="btn btn-primary" onclick="openForm('dlg-account', {'req[inherit]': 1})">+ {{ __('طريقة دفع') }}</button>@endif</x-slot:actions>
     <div class="mb-6 grid gap-4 sm:grid-cols-4">
         <x-stat :label="__('إجمالي الأرصدة')" :value="$accounts->sum(fn ($a) => (float) $a->balance)" money />
@@ -95,13 +95,13 @@
     {{-- الطريقة: البيانات، والحقول، والمرفقات، والحساب --}}
     <x-form-dialog id="dlg-account" :label="__('طريقة دفع')" :action="route('manage.store', 'account')" wide :tabs="true">
         <div class="fd-sec">{{ __('البيانات') }}</div>
-        <div><label class="label" for="pmType">{{ __('النوع') }}</label><select id="pmType" required name="type" class="input" data-on-open data-req-type>@foreach (FinancialAccount::TYPES as $k => $l)<option value="{{ $k }}">{{ __($k === 'network' ? 'شبكة (حساب تسوية)' : ($k === 'bnpl' ? 'الدفع الآجل (تابي وتمارا)' : ($k === 'bank' ? 'تحويل بنكي' : $l))) }}</option>@endforeach</select></div>
+        <div><label class="label" for="pmType">{{ __('النوع') }}</label><select id="pmType" required name="type" class="input" data-on-open data-req-type>@foreach (FinancialAccount::TYPES as $k => $l)<option value="{{ $k }}">{{ __($k === 'network' ? 'شبكة (حساب تسوية)' : ($k === 'bnpl' ? 'اشترِ الآن وادفع لاحقًا (تابي وتمارا)' : ($k === 'bank' ? 'تحويل بنكي' : $l))) }}</option>@endforeach</select></div>
         <div><label class="label" for="pmName">{{ __('الاسم') }}</label><input id="pmName" name="name" class="input" required placeholder="{{ __('بنك الرياض - المبيعات') }}"></div>
         {{-- المزود لكل الأنواع غير النقدية: البنك (إجباري) أو مزود المحفظة أو الشبكة أو التقسيط --}}
         <div class="sm:col-span-2 [form:has(select[name=type]_option[value=cash]:checked)_&]:hidden"><label class="label" for="pmProv"><span class="hidden [form:has(select[name=type]_option[value=bank]:checked)_&]:inline">{{ __('البنك') }} <span class="text-rose-500">*</span></span><span class="hidden [form:has(select[name=type]_option[value=wallet]:checked)_&]:inline">{{ __('مزود المحفظة') }}</span><span class="hidden [form:has(select[name=type]_option[value=network]:checked)_&]:inline">{{ __('مزود الشبكة') }}</span><span class="hidden [form:has(select[name=type]_option[value=bnpl]:checked)_&]:inline">{{ __('المزود') }}</span></label><input id="pmProv" name="bank_name" class="input" list="pmProviders" placeholder="{{ __('مثل: الراجحي، STC Pay، تابي') }}">
             <datalist id="pmProviders">@foreach ([...FinancialAccount::BNPL_PROVIDERS, 'مصرف الراجحي', 'البنك الأهلي السعودي', 'بنك الرياض', 'البنك السعودي الأول', 'البنك العربي الوطني', 'بنك البلاد', 'بنك الجزيرة', 'مصرف الإنماء', 'STC Pay', 'urpay'] as $p)<option value="{{ $p }}">@endforeach</datalist></div>
         <p class="hidden text-xs text-slate-500 sm:col-span-2 [form:has(select[name=type]_option[value=network]:checked)_&]:block">{{ __('تُسجَّل عليه مبالغ مدى والبطاقات من أجهزة الشبكة حتى تحوّلها الشركة إلى البنك، فاربطه بالأجهزة من «الصناديق وأجهزة الشبكة».') }}</p>
-        <p class="hidden text-xs text-slate-500 sm:col-span-2 [form:has(select[name=type]_option[value=bnpl]:checked)_&]:block">{{ __('يظهر في نقطة البيع تحت «الدفع الآجل»، ويبقى رصيده مستحقًا على المزود حتى يحوّله إلى البنك.') }}</p>
+        <p class="hidden text-xs text-slate-500 sm:col-span-2 [form:has(select[name=type]_option[value=bnpl]:checked)_&]:block">{{ __('يظهر في نقطة البيع تحت «اشترِ الآن وادفع لاحقًا»، ويبقى رصيده مستحقًا على المزود حتى يحوّله إلى البنك.') }}</p>
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّل') }}</label>
 
         <div class="fd-sec">{{ __('الحقول') }}</div>

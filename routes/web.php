@@ -58,6 +58,7 @@ use App\Http\Controllers\PartyPaymentMethodController;
 use App\Http\Controllers\PartyVoucherController;
 use App\Http\Controllers\PaymentAttachmentController;
 use App\Http\Controllers\PaymentMethodController;
+use App\Http\Controllers\NafathController;
 use App\Http\Controllers\PayoutAccountController;
 use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\PosController;
@@ -238,6 +239,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/store-payments/apple-pay', [Admin\StorePaymentController::class, 'applePay'])->name('store-payments.apple-pay');
         Route::post('/store-payments/stores/{store}/review', [Admin\StorePaymentController::class, 'review'])->wherePublicId('store')->name('store-payments.review');
         Route::post('/store-payments/accounts/{store}/decide', [Admin\StorePaymentController::class, 'decideAccount'])->wherePublicId('store')->name('store-payments.account');
+        Route::post('/store-payments/accounts/{store}/verify', [Admin\StorePaymentController::class, 'reverifyAccount'])->wherePublicId('store')->middleware('throttle:10,1')->name('store-payments.account.verify');
+        Route::put('/store-payments/iban-verification', [Admin\StorePaymentController::class, 'ibanVerification'])->name('store-payments.iban-verification');
+        Route::post('/store-payments/iban-verification/test', [Admin\StorePaymentController::class, 'ibanVerificationTest'])->middleware('throttle:6,1')->name('store-payments.iban-verification.test');
         Route::get('/store-payments/accounts/{store}/certificate', [Admin\StorePaymentController::class, 'accountCertificate'])->wherePublicId('store')->name('store-payments.account.certificate');
         Route::post('/store-payments/prepare', [Admin\StorePaymentController::class, 'prepare'])->name('store-payments.prepare');
         Route::get('/store-payments/payouts/{payout}', [Admin\StorePaymentController::class, 'show'])->wherePublicId('payout')->name('store-payments.show');
@@ -490,6 +494,7 @@ Route::post('/payments/{provider}/notify', [StorePaymentController::class, 'noti
 Route::post('/payments/hyperpay/webhook/{store}', [StorePaymentController::class, 'hyperpayWebhook'])->wherePublicId('store')->middleware('throttle:120,1')->name('payments.store-webhook');
 
 // إشعارات HyperPay (مشفّرة، بلا جلسة ولا CSRF)، والمحاكي المحلي (HYPERPAY_MODE=simulator)
+Route::post('/nafath/callback', [NafathController::class, 'callback'])->middleware('throttle:120,1')->name('nafath.callback');
 Route::post('/payments/hyperpay/webhook', [BillingController::class, 'webhook'])->middleware('throttle:120,1')->name('payments.webhook');
 Route::get('/payments/simulator/widget/{checkoutId}', [BillingController::class, 'simulatorWidget'])->where('checkoutId', '[A-Za-z0-9]{8,64}')->name('payments.simulator.widget');
 Route::post('/payments/simulator/{checkoutId}', [BillingController::class, 'simulatorSubmit'])->where('checkoutId', '[A-Za-z0-9]{8,64}')->middleware('throttle:30,1')->name('payments.simulator.submit');
@@ -1239,6 +1244,11 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:settings')->controller(LegalRequestController::class)->group(function () {
             Route::put('/legal-request', 'update')->name('legal-request.update');
             Route::get('/legal-request/document', 'document')->name('legal-request.document');
+        });
+        // نفاذ في خطوة «الهوية» من طلب التوثيق (TAS-2961)
+        Route::middleware('can:settings')->controller(NafathController::class)->group(function () {
+            Route::post('/legal-request/nafath', 'start')->middleware('throttle:6,1')->name('legal-request.nafath');
+            Route::get('/legal-request/nafath/{nafathRequest}', 'status')->whereNumber('nafathRequest')->middleware('throttle:40,1')->name('legal-request.nafath.status');
         });
         // حساب التسوية للمدفوعات الإلكترونية (TAS-2953): مصدر واحد في «بيانات المنشأة» و«محفظة المدفوعات»
         Route::middleware('can:settings')->controller(PayoutAccountController::class)->group(function () {

@@ -1,0 +1,215 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Establishment;
+use App\Models\NafathRequest;
+use App\Models\User;
+use App\Support\Jwt;
+use App\Support\SaudiId;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+/**
+ * نفاذ عند طلب التوثيق (TAS-2961)، بالطريقة نفسها في باك إند لفين/إقامتك:
+ * 1) start: طلب نفاذ برقم الهوية → transId وrandom، فيختار صاحب الهوية الرقم في تطبيق نفاذ.
+ * 2) callback: نفاذ يرسل رمز JWT موقّعًا (مفاتيحه من api/v1/mfa/jwk) فيه الحالة وبيانات صاحب الهوية؛ يُقبل فقط إن صحّ توقيعه،
+ *    وطابق transId الطلب، وطابق رقم الهوية الرقم المطلوب. عند COMPLETED يُثبَّت الاسم الرسمي على المنشأة.
+ * 3) refresh: الصفحة تسأل كل ثوانٍ، فيُسأل نفاذ عن الحالة (REJECTED/EXPIRED تُغلق الطلب) وتنتهي المهلة محليًا.
+ * لا يُرسل طلب التوثيق إلا بعد نجاح نفاذ لرقم الهوية نفسه حين يكون مفعّلًا (LegalVerification::request).
+ */
+class Nafath
+{
+    /** off | live | mock — والتجريبي لا يعمل على الإنتاج */
+    public static function mode(): string
+    {
+        $mode = in_array(config('nafath.mode'), ['off', 'live', 'mock'], true) ? config('nafath.mode') : 'off';
+
+        return $mode === 'mock' && app()->isProduction() ? 'off' : $mode;
+    }
+
+    public static function enabled(): bool
+    {
+        return match (self::mode()) {
+            'mock' => true,
+            'live' => filled(config('nafath.base_url')) && filled(config('nafath.app_id')) && filled(config('nafath.app_key')),
+            default => false,
+        };
+    }
+
+    /** تحقق نفاذ ناجح على المنشأة لهذا الرقم */
+    public static function verifiedFor(Establishment $est, ?string $idNumber): bool
+    {
+        return $est->legal_nafath_at && filled($idNumber) && $est->legal_nafath_id === SaudiId::normalize($idNumber);
+    }
+
+    /** @throws ValidationException */
+    public function start(Establishment $est, ?User $user, string $idNumber, ?string $ip): NafathRequest
+    {
+        $id = SaudiId::normalize($idNumber);
+        if (! SaudiId::valid($id)) {
+            throw ValidationException::withMessages(['id_number' => __('رقم الهوية غير صحيح: هوية وطنية تبدأ بـ 1 أو إقامة تبدأ بـ 2، بعشرة أرقام، وتحقّق من الأرقام.')]);
+        }
+        // طلب ما زال ينتظر لنفس الرقم يُعاد بدل إرسال إشعار جديد إلى جوال صاحب الهوية
+        $open = NafathRequest::where('establishment_id', $est->id)->where('national_id', $id)->where('status', 'pending')->latest('id')->first();
+        if ($open && $open->secondsLeft() > 15) {
+            return $open;
+        }
+        $key = 'nafath:'.$est->id;
+        if (RateLimiter::tooManyAttempts($key, max(1, (int) config('nafath.per_hour', 5)))) {
+            throw ValidationException::withMessages(['id_number' => __('تجاوزت عدد طلبات نفاذ. حاول بعد :min دقيقة.', ['min' => max(1, (int) ceil(RateLimiter::availableIn($key) / 60))])]);
+        }
+        RateLimiter::hit($key, 3600);
+        NafathRequest::where('establishment_id', $est->id)->where('status', 'pending')->update(['status' => 'expired']);
+
+        $req = new NafathRequest(['establishment_id' => $est->id, 'user_id' => $user?->id, 'national_id' => $id, 'request_id' => (string) Str::uuid(), 'status' => 'pending']);
+        if (self::mode() === 'mock') {
+            $req->fill(['trans_id' => (string) Str::uuid(), 'random' => (string) random_int(10, 99)])->save();
+
+            return $req;
+        }
+
+        try {
+            $res = $this->client($ip)->post('api/v1/mfa/request?'.http_build_query(['local' => config('nafath.locale', 'ar'), 'requestId' => $req->request_id]), [
+                'nationalId' => $id, 'service' => config('nafath.service'),
+            ]);
+        } catch (Throwable $e) {
+            Log::warning('Nafath request failed', ['error' => $e->getMessage()]);
+            $res = null;
+        }
+        if (! $res?->successful() || blank($res->json('transId')) || blank($res->json('random'))) {
+            $res && Log::warning('Nafath request rejected', ['status' => $res->status(), 'body' => mb_substr($res->body(), 0, 500)]);
+            throw ValidationException::withMessages(['id_number' => __('تعذّر الاتصال بنفاذ الآن. حاول بعد دقائق.')]);
+        }
+        $req->fill(['trans_id' => (string) $res->json('transId'), 'random' => (string) $res->json('random')])->save();
+
+        return $req;
+    }
+
+    /** يحدّث الطلب المنتظر: المهلة، وحالة نفاذ (كل 4 ثوانٍ على الأكثر). التجريبي ينجح بعد ثوانٍ */
+    public function refresh(NafathRequest $req, ?string $ip = null): NafathRequest
+    {
+        if (! $req->isPending()) {
+            return $req;
+        }
+        if ($req->secondsLeft() === 0) {
+            $req->update(['status' => 'expired']);
+
+            return $req;
+        }
+        if ($req->polled_at && $req->polled_at->gt(now()->subSeconds(4))) {
+            return $req;
+        }
+        $req->update(['polled_at' => now()]);
+        if (self::mode() === 'mock') {
+            if ($req->created_at->lte(now()->subSeconds(3))) {
+                $est = $req->establishment;
+                $this->complete($req, $est->legal_id_name ?: (User::find($req->user_id)?->name ?? $est->name), null);
+            }
+
+            return $req;
+        }
+        try {
+            $status = strtoupper((string) $this->client($ip)->post('api/v1/mfa/request/status', [
+                'nationalId' => $req->national_id, 'transId' => $req->trans_id, 'random' => $req->random,
+            ])->json('status'));
+        } catch (Throwable $e) {
+            return $req;
+        }
+        // COMPLETED هنا لا يكفي: البيانات تصل في الرمز الموقّع إلى رابط الاستدعاء
+        in_array($status, ['REJECTED', 'EXPIRED'], true) && $req->update(['status' => strtolower($status)]);
+
+        return $req;
+    }
+
+    /** رابط الاستدعاء من نفاذ: true إن قُبل الرمز وطُبّق */
+    public function callback(?string $transId, ?string $token): bool
+    {
+        $req = filled($transId) ? NafathRequest::where('trans_id', $transId)->first() : null;
+        if (! $req || ! $req->isPending() || blank($token)) {
+            return false;
+        }
+        $claims = $this->claims($token);
+        if ($claims === null) {
+            Log::warning('Nafath callback: token rejected', ['trans' => $transId]);
+
+            return false;
+        }
+        // الرمز يخص هذا الطلب نفسه، ولا يُعاد رمز طلب آخر عليه
+        $tokenTrans = $claims['transId'] ?? $claims['transid'] ?? null;
+        if (($tokenTrans !== null || config('nafath.verify_jwt')) && (string) $tokenTrans !== (string) $transId) {
+            Log::warning('Nafath callback: transId mismatch', ['trans' => $transId]);
+
+            return false;
+        }
+        $status = strtoupper((string) ($claims['status'] ?? 'REJECTED'));
+        if ($status === 'WAITING') {
+            return true;
+        }
+        if ($status !== 'COMPLETED') {
+            $req->update(['status' => $status === 'EXPIRED' ? 'expired' : 'rejected']);
+
+            return true;
+        }
+        $sid = (string) ($claims['iqamaNumber'] ?? $claims['nin'] ?? $claims['sub'] ?? $claims['PersonId'] ?? '');
+        if (SaudiId::normalize($sid) !== $req->national_id) {
+            Log::warning('Nafath callback: identity mismatch', ['trans' => $transId]);
+            $req->update(['status' => 'failed', 'error' => 'identity mismatch']);
+
+            return false;
+        }
+        $join = fn (array $keys) => trim(preg_replace('/\s+/u', ' ', implode(' ', array_map(fn ($k) => (string) ($claims[$k] ?? ''), $keys)))) ?: null;
+        $nameAr = isset($claims['iqamaNumber'])
+            ? $join(['firstName', 'secondName', 'thirdName', 'lastName'])
+            : ($join(['firstName', 'fatherName', 'grandFatherName', 'familyName']) ?? $join(['first', 'second', 'third', 'last']));
+        $nameEn = $join(['englishFirstName', 'englishSecondName', 'englishThirdName', 'englishLastName']);
+        $this->complete($req, $nameAr ?? $nameEn ?? '', $nameEn);
+
+        return true;
+    }
+
+    private function complete(NafathRequest $req, string $nameAr, ?string $nameEn): void
+    {
+        $nameAr = Str::limit(trim($nameAr), 150, '');
+        $req->update(['status' => 'completed', 'name_ar' => $nameAr, 'name_en' => $nameEn ? Str::limit($nameEn, 150, '') : null, 'completed_at' => now()]);
+        $req->establishment->forceFill([
+            'legal_nafath_id' => $req->national_id, 'legal_nafath_name' => $nameAr, 'legal_nafath_name_en' => $req->name_en, 'legal_nafath_at' => now(),
+        ])->save();
+    }
+
+    /** حمولة الرمز بعد التحقق من توقيعه بمفاتيح نفاذ (تُخزَّن ساعة، وتُجلب من جديد مرة إن لم يوجد المفتاح) */
+    private function claims(string $token): ?array
+    {
+        if (! config('nafath.verify_jwt') && ! app()->isProduction()) {
+            return Jwt::parse($token)[1] ?? null;
+        }
+        $kid = Jwt::parse($token)[0]['kid'] ?? null;
+        if (! $kid) {
+            return null;
+        }
+        $keys = Cache::get('nafath.jwk', []);
+        if (! collect($keys)->contains('kid', $kid)) {
+            $keys = rescue(fn () => $this->client(null)->get('api/v1/mfa/jwk')->throw()->json('keys'), [], false);
+            is_array($keys) && $keys && Cache::put('nafath.jwk', $keys, 3600);
+        }
+
+        return is_array($keys) ? Jwt::verify($token, $keys) : null;
+    }
+
+    private function client(?string $ip): PendingRequest
+    {
+        // IP المستخدم ثم IP المنصة، والعناوين المحلية تُستبدل بعنوان عام كما في إقامتك
+        $ip = in_array($ip, [null, '', '127.0.0.1', '::1'], true) ? '8.8.8.8' : $ip;
+
+        return Http::baseUrl(rtrim((string) config('nafath.base_url'), '/').'/')
+            ->withHeaders(['APP-ID' => (string) config('nafath.app_id'), 'APP-KEY' => (string) config('nafath.app_key'),
+                'X-Forwarded-For' => filled(config('nafath.platform_ip')) ? $ip.','.config('nafath.platform_ip') : $ip])
+            ->acceptJson()->asJson()->timeout(max(5, (int) config('nafath.timeout', 20)));
+    }
+}

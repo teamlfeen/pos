@@ -13,9 +13,11 @@ use App\Models\StorePayoutAccount;
 use App\Models\StoreWalletEntry;
 use App\Payments\HyperPay;
 use App\Payments\HyperPaySettings;
+use App\Payments\IbanVerification;
 use App\Services\PayoutAccounts;
 use App\Services\StoreApproval;
 use App\Services\StorePayments;
+use App\Support\Iban;
 use App\Support\StoreDomain;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,6 +51,7 @@ class StorePaymentController extends Controller
             'settings' => StorePayments::platform(),
             'applePay' => $tab === 'settings' ? $this->applePayStatus() : null,
             'hyperpay' => $tab === 'settings' ? $this->hyperpayStatus() : null,
+            'ibanVerify' => $tab === 'settings' ? ['mode' => IbanVerification::mode(), 'mode_saved' => IbanVerification::saved()['mode'], 'enabled' => IbanVerification::enabled(), 'production' => app()->isProduction()] + IbanVerification::saved() : null,
             'totals' => [
                 'pending' => (float) StoreWalletEntry::whereNull('store_payout_id')->where(fn ($q) => $q->whereNull('available_at')->orWhere('available_at', '>', $now))->sum('amount'),
                 'available' => (float) StoreWalletEntry::whereNull('store_payout_id')->whereNotNull('available_at')->where('available_at', '<=', $now)->sum('amount'),
@@ -222,6 +225,49 @@ class StorePaymentController extends Controller
         return back()->with('status', $data['action'] === 'approve'
             ? __('اعتُمد حساب التسوية لـ«:name»، وتُنشأ تسوياته من الدورة القادمة.', ['name' => $store->name])
             : __('رُفض حساب التسوية لـ«:name»، وأُبلغ المالك بالسبب.', ['name' => $store->name]));
+    }
+
+    /** المراجع يعيد التحقق من البنك لحساب التسوية (TAS-2960) */
+    public function reverifyAccount(Establishment $store, PayoutAccounts $accounts): RedirectResponse
+    {
+        $account = $accounts->reverify(PayoutAccounts::for($store->id) ?? abort(404));
+
+        return back()->with($account->verify_status === IbanVerification::VERIFIED ? 'status' : 'warning', $account->verifyLabel(false).'.');
+    }
+
+    /** إعداد التحقق من الآيبان (vIBAN): البيئة والرابط والمفاتيح، وapp_key مشفّر والحقل الفارغ يبقي المحفوظ */
+    public function ibanVerification(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'mode' => ['nullable', Rule::in(IbanVerification::MODES)],
+            'iv.base_url' => ['nullable', 'url:https', 'max:200'],
+            'iv.endpoint' => ['nullable', 'string', 'max:120', 'regex:/^\/[A-Za-z0-9\/_\-.]*$/'],
+            'iv.app_id' => ['nullable', 'string', 'max:200'],
+            'iv.app_key' => ['nullable', 'string', 'max:600'],
+        ], [], ['iv.base_url' => __('رابط المزوّد'), 'iv.endpoint' => __('مسار التحقق'), 'iv.app_id' => 'App ID', 'iv.app_key' => 'App Key']);
+        if (($data['mode'] ?? null) === 'mock' && app()->isProduction()) {
+            return back()->withErrors(['mode' => __('الوضع التجريبي لا يعمل على الإنتاج.')]);
+        }
+        IbanVerification::save($data['mode'] ?? null, $data['iv'] ?? [], $request->boolean('clear'));
+
+        return redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('iban-verify')->with('status', __('تم حفظ إعداد التحقق من الآيبان.'));
+    }
+
+    /** تحقق تجريبي بآيبان ورقم يدخلهما المشرف، والنتيجة تظهر في القسم نفسه */
+    public function ibanVerificationTest(Request $request, IbanVerification $verifier): RedirectResponse
+    {
+        $data = $request->validate(['iban' => ['required', 'string', 'max:40'], 'identity' => ['required', 'string', 'regex:/^\s*\d{10}\s*$/']], [], ['iban' => __('الآيبان'), 'identity' => __('الرقم الموحد أو رقم الهوية')]);
+        $back = redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('iban-verify');
+        $iban = Iban::normalize($data['iban']);
+        if (! Iban::valid($iban)) {
+            return $back->withErrors(['iban' => __('الآيبان غير صحيح: يبدأ بـ SA ويليه 22 رقمًا، وتحقّق من الأرقام.')])->withInput();
+        }
+        if (! IbanVerification::enabled()) {
+            return $back->with('error', __('أكمل الإعداد أولًا: اختر البيئة وأدخل الرابط وApp ID وApp Key.'));
+        }
+        $r = $verifier->verify($iban, trim($data['identity']));
+
+        return $back->withInput()->with('iv_check', $r + ['iban' => $iban, 'bank_local' => Iban::bank($iban)]);
     }
 
     public function accountCertificate(Establishment $store): StreamedResponse

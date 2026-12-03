@@ -75,5 +75,7 @@
         @include('partials.pay-fields', ['prefix' => 'rf'])
     </x-form-dialog>
     @if ($errors->any() && old('party_id'))<script>addEventListener('DOMContentLoaded', () => document.getElementById('dlg-deposit').showModal())</script>@endif
+    {{-- من ملف العميل (TAS-2950): «إضافة رصيد مقدم» يفتح السند والعميل محدد --}}
+    @if (! $errors->any() && ($newFor = $parties->firstWhere('id', (int) request('new'))))<script>addEventListener('DOMContentLoaded', () => openForm('dlg-deposit', {party_id: {{ $newFor->id }}}))</script>@endif
     @if (session('print'))<script>addEventListener('DOMContentLoaded', () => window.printDialog.open(@js(route('deposits.voucher', session('print'), false))))</script>@endif
 </x-layouts.app>

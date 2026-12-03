@@ -74,6 +74,13 @@ class LegalVerification
     public function request(Establishment $est, array $data, ?UploadedFile $document): bool
     {
         $free = $data['legal_type'] === 'freelance';
+        // نفاذ (TAS-2961): لا يُرسل الطلب إلا بعد نجاح نفاذ لرقم الهوية نفسه، والاسم الرسمي منه لا من الإدخال
+        if (Nafath::enabled()) {
+            if (! Nafath::verifiedFor($est, $data['id_number'] ?? null)) {
+                throw ValidationException::withMessages(['id_number' => __('تحقق من الهوية عبر نفاذ قبل إرسال الطلب.')]);
+            }
+            $data['id_name'] = $est->legal_nafath_name ?: ($data['id_name'] ?? '');
+        }
         $values = [
             'legal_type' => $data['legal_type'],
             'cr_number' => $free ? $est->cr_number : SaudiId::normalize($data['cr_number'] ?? ''),
@@ -121,6 +128,7 @@ class LegalVerification
             'نوع الكيان: '.(Establishment::LEGAL_TYPES[$est->legal_type] ?? $est->legal_type).'.',
             ($free ? 'وثيقة العمل الحر: '.$est->freelance_number : 'الرقم الموحد: '.$est->cr_number).'.',
             'هوية '.(self::ID_ROLES[$est->legal_id_role] ?? 'المالك').': '.$est->legal_id_number.' ('.$est->legal_id_name.').',
+            Nafath::verifiedFor($est, $est->legal_id_number) ? 'متحقق عبر نفاذ: '.$est->legal_nafath_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i').'.' : 'لم يُتحقق عبر نفاذ.',
             'راجع الوثيقة والهوية ومطابقة الاسم ثم اعتمد الشارات الصحيحة من صفحة المتجر.',
         ])));
     }

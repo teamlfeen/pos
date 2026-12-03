@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Payments\Terminals\TerminalManager;
 use App\Payments\Terminals\TerminalPaymentService;
 use App\Support\DocumentNumber;
+use App\Support\SalesPolicy;
 use App\Support\ZatcaQr;
 use App\Zatca\Invoicer;
 use Illuminate\Support\Facades\DB;
@@ -485,6 +486,17 @@ class SaleService
             if ($p['method'] === 'gift_card') {
                 $p['gift_card_id'] = $this->giftCard($p, $establishmentId ?? $party?->establishment_id, $payments);
             }
+            // تاريخ استحقاق البيع على الحساب (TAS-2950): من اليوم إلى سنتين، وبدونه يُحسب من مدة السداد
+            $due = $p['method'] === 'credit' && filled($p['due_date'] ?? null) ? (string) $p['due_date'] : null;
+            unset($p['due_date']);
+            if ($due !== null) {
+                $today = now(config('app.display_timezone'))->toDateString();
+                if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $due) || ! checkdate((int) substr($due, 5, 2), (int) substr($due, 8, 2), (int) substr($due, 0, 4))
+                    || $due < $today || $due > now(config('app.display_timezone'))->addYears(2)->toDateString()) {
+                    throw ValidationException::withMessages(['payments' => __('تاريخ الاستحقاق يكون من اليوم وحتى سنتين.')]);
+                }
+                $p['due_date'] = $due;
+            }
             // المرجع حسب إعداد طريقة الدفع إن تحقق منها الكونترولر (PaymentMethods::check)، وإلا إجباري كما كان
             if ($p['method'] === 'transfer' && empty($p['reference']) && ! array_key_exists('attachment_ids', $p)) {
                 throw ValidationException::withMessages(['payments' => __('اكتب رقم التحويل.')]);
@@ -553,9 +565,10 @@ class SaleService
 
             if ($p['method'] === 'credit') {
                 $party->increment('balance', $direction === 'in' ? $p['amount'] : -$p['amount']);
-                // الآجل يستحق بعد مدة السداد المتفق عليها مع العميل (بدونها = يوم الفاتورة)
+                // الآجل يستحق في التاريخ المختار عند الدفع، وإلا بعد مدة السداد في ملف العميل، وإلا المدة الافتراضية في الإعداد (TAS-2950)، وإلا يوم الفاتورة
                 if ($direction === 'in' && $doc instanceof Invoice && ! $doc->due_date) {
-                    $doc->forceFill(['due_date' => ($doc->issued_at ?? now())->copy()->timezone(config('app.display_timezone'))->addDays((int) $party->payment_terms_days)->toDateString()])->saveQuietly();
+                    $days = (int) $party->payment_terms_days ?: (int) (SalesPolicy::for($party->establishment)['pos']['credit_days'] ?? 0);
+                    $doc->forceFill(['due_date' => $p['due_date'] ?? ($doc->issued_at ?? now())->copy()->timezone(config('app.display_timezone'))->addDays($days)->toDateString()])->saveQuietly();
                 }
             } elseif ($p['method'] === 'deposit') {
                 if ($direction !== 'in') {

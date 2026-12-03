@@ -78,12 +78,14 @@ class SalesPolicyController extends Controller
                     'bnpl' => ['boolean'],
                     'customer_prompt' => ['required', Rule::in(array_keys(SalesPolicy::CUSTOMER_PROMPTS))],
                     'customer_prompt_min' => ['nullable', 'required_if:customer_prompt,above', 'numeric', 'min:0', 'max:9999999'],
-                ], ['customer_prompt_min.required_if' => __('اكتب المبلغ الذي يبدأ عنده التنبيه.')]);
+                    'credit_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+                ], ['customer_prompt_min.required_if' => __('اكتب المبلغ الذي يبدأ عنده التنبيه.')], ['credit_days' => __('مدة السداد الافتراضية')]);
                 $policies['pos'] = [
                     'credit' => (bool) ($data['credit'] ?? false),
                     'bnpl' => (bool) ($data['bnpl'] ?? false),
                     'customer_prompt' => $data['customer_prompt'],
                     'customer_prompt_min' => $data['customer_prompt'] === 'above' ? round((float) $data['customer_prompt_min'], 2) : null,
+                    'credit_days' => isset($data['credit_days']) ? (int) $data['credit_days'] : null,
                 ];
                 $msg = __('تم حفظ إعدادات الدفع في نقطة البيع.');
                 break;

@@ -76,9 +76,9 @@
         </div>
         <div class="card col-span-2 !p-4 sm:!p-5 xl:col-span-1">
             @if ($party->is_customer)
-                <div class="text-xs font-medium text-slate-500">{{ __('العربون والولاء') }}</div>
-                <div class="mt-2 text-2xl font-bold tabular-nums sm:text-3xl">{{ $f($depositBalance) }}</div>
-                <div class="mt-1 text-xs text-slate-500">{{ __('عربون قائم') }} @if ($showLoyalty)· {{ __(':points نقطة ولاء', ['points' => number_format($party->loyalty_points)]) }} @endif @if ($depositBalance > 0)· <a href="{{ route('deposits.index', ['q' => $party->name]) }}" class="underline">{{ __('السندات') }}</a>@endif</div>
+                <div class="flex items-center justify-between gap-2"><span class="text-xs font-medium text-slate-500">{{ __('رصيد العميل المقدم') }}</span>@if (\App\Support\Addons::on(auth()->user()->establishment, 'deposits') && auth()->user()->canAny(['sell', 'manage-cash']))<a href="{{ route('deposits.index', ['new' => $party->id]) }}" class="text-xs font-medium underline" data-add-balance>+ {{ __('إضافة رصيد مقدم') }}</a>@endif</div>
+                <div class="mt-2 text-2xl font-bold tabular-nums sm:text-3xl" data-customer-balance>{{ $f($depositBalance) }}</div>
+                <div class="mt-1 text-xs text-slate-500">{{ __('يُخصم منه في نقطة البيع') }} @if ($showLoyalty)· {{ __(':points نقطة ولاء', ['points' => number_format($party->loyalty_points)]) }} @endif @if ($depositBalance > 0)· <a href="{{ route('deposits.index', ['q' => $party->name]) }}" class="underline">{{ __('السندات') }}</a>@endif</div>
             @else
                 <div class="text-xs font-medium text-slate-500">{{ __('أداء المورد (12 شهرًا)') }}</div>
                 <div class="mt-2 text-2xl font-bold sm:text-3xl">{{ $perf['rating'] ?? '—' }}</div>

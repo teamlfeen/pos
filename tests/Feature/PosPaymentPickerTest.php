@@ -12,7 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-/** TAS-2900: حقل طريقة الدفع في نقطة البيع، والتقسيم على عدة طرق، وإخفاء «على الحساب» و«الدفع الآجل» */
+/** TAS-2900: حقل طريقة الدفع في نقطة البيع، والتقسيم على عدة طرق، وإخفاء «على الحساب» و«اشترِ الآن وادفع لاحقًا» */
 class PosPaymentPickerTest extends TestCase
 {
     use RefreshDatabase;

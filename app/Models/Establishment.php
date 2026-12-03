@@ -42,6 +42,7 @@ class Establishment extends Model
             'prices_include_vat' => 'boolean',
             'legal_approved' => 'array',
             'legal_submitted_at' => 'datetime',
+            'legal_nafath_at' => 'datetime',
             'legal_reviewed_at' => 'datetime',
         ];
     }

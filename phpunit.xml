@@ -33,5 +33,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="NAFATH_MODE" value="off"/>
+        <env name="IBAN_VERIFY_MODE" value="off"/>
     </php>
 </phpunit>

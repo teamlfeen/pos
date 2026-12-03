@@ -70,7 +70,7 @@ class ManagementTest extends TestCase
         }
         $this->assertContains('bnpl', FinancialAccount::TRANSFER_TYPES);
 
-        $this->get(route('accounts'))->assertOk()->assertSee('خاص بهذا الفرع')->assertSee('الدفع الآجل (تابي وتمارا)')->assertSee('مشترك مع كل الفروع');
+        $this->get(route('accounts'))->assertOk()->assertSee('خاص بهذا الفرع')->assertSee('اشترِ الآن وادفع لاحقًا (تابي وتمارا)')->assertSee('مشترك مع كل الفروع');
     }
 
     public function test_owner_builds_branch_with_locations_register_terminal_and_account(): void

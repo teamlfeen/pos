@@ -64,7 +64,7 @@ class PaymentMethodsTest extends TestCase
     public function test_settings_page_groups_methods_by_type_and_saves_type_and_method_rules(): void
     {
         $this->actingAs($this->owner)->get(route('accounts'))->assertOk()
-            ->assertSee('طرق الدفع')->assertSee('تحويل بنكي')->assertSee('الدفع الآجل')->assertSee('شيك')
+            ->assertSee('طرق الدفع')->assertSee('تحويل بنكي')->assertSee('اشترِ الآن وادفع لاحقًا')->assertSee('شيك')
             ->assertSee($this->bank->name)->assertSee('id="pm-card"', false)->assertSee('رقم التحويل (إجباري)');
 
         // النوع: كل البنوك تطلب اسم المحوِّل وإيصال التحويل
@@ -143,7 +143,7 @@ class PaymentMethodsTest extends TestCase
         $html = $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()->getContent();
         $this->assertStringContainsString('"transfer_receipt"', $html);
         $this->assertStringContainsString('payment-attachments', $html);
-        $this->assertStringContainsString("__('الدفع الآجل')", $html);
+        $this->assertStringContainsString("__('اشترِ الآن وادفع لاحقًا')", $html);
     }
 
     public function test_receipt_voucher_takes_fields_and_uploaded_files(): void

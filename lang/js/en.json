@@ -1282,5 +1282,16 @@
     "جارٍ قراءة الصورة…": "Reading the photo…",
     "تعذّر التحقق الآن، حاول مرة أخرى.": "Could not check right now, please try again.",
     "لم نجد رمزًا في الصورة. صوّر البطاقة بوضوح أو اكتب رقمها.": "No code found in the photo. Take a clear photo of the card or type its number.",
-    "محاولات كثيرة. انتظر دقيقة ثم أعد المحاولة.": "Too many attempts. Wait a minute and try again."
+    "محاولات كثيرة. انتظر دقيقة ثم أعد المحاولة.": "Too many attempts. Wait a minute and try again.",
+    "أعد المحاولة": "Try again",
+    "أرسل طلب نفاذ": "Send Nafath request",
+    "تحقق من الهوية عبر نفاذ قبل إرسال الطلب.": "Verify the identity through Nafath before sending the request.",
+    "تحقق نفاذ من الهوية، وثُبّت الاسم الرسمي في الطلب.": "Nafath verified the identity, and the official name was added to the request.",
+    "يصل طلب إلى تطبيق نفاذ على جوال صاحب الهوية، فيختار فيه الرقم الذي يظهر هنا.": "A request reaches the Nafath app on the ID holder's phone, where they choose the number shown here.",
+    "تعذّر الاتصال بنفاذ الآن. حاول بعد دقائق.": "Could not reach Nafath right now. Try again in a few minutes.",
+    "رصيد العميل": "Customer balance",
+    "استخدام رصيد العميل": "Use customer balance",
+    "اشترِ الآن وادفع لاحقًا": "Buy now, pay later",
+    "يستحق في": "Due on",
+    "تاريخ الاستحقاق يكون من اليوم وحتى سنتين.": "The due date must be between today and two years from now."
 }

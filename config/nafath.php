@@ -1,0 +1,23 @@
+<?php
+
+// نفاذ عند طلب التوثيق (TAS-2961) بالطريقة نفسها في باك إند لفين/إقامتك (NafathGateway):
+// POST {base_url}/api/v1/mfa/request?local=ar&requestId=<uuid> بجسم {nationalId, service} → {transId, random}،
+// والحالة من api/v1/mfa/request/status، وبيانات المالك من رمز JWT موقّع يصل إلى رابط الاستدعاء /nafath/callback (مفاتيحه من api/v1/mfa/jwk).
+// off = بلا نفاذ (السلوك الحالي: الاسم يُكتب يدويًا)، live = نفاذ الحقيقي، mock = نجاح تلقائي للتجربة (لا يعمل على الإنتاج).
+return [
+    'mode' => env('NAFATH_MODE', 'off'),
+    'base_url' => env('NAFATH_BASE_URL'),
+    'app_id' => env('NAFATH_APP_ID'),
+    'app_key' => env('NAFATH_APP_KEY'),
+    'service' => env('NAFATH_SERVICE', 'RequestDigitalServicesEnrollment'),
+    'locale' => env('NAFATH_LOCALE', 'ar'),
+    // عنوان IP الخادم الذي سجّلته نفاذ، ويُرسل في X-Forwarded-For بعد IP المستخدم
+    'platform_ip' => env('NAFATH_PLATFORM_IP'),
+    // التحقق من توقيع الرمز إلزامي خارج بيئة التطوير
+    'verify_jwt' => (bool) env('NAFATH_VERIFY_JWT', true),
+    'timeout' => (int) env('NAFATH_TIMEOUT', 20),
+    // مهلة الطلب في تطبيق نفاذ (ثوانٍ)
+    'expires' => (int) env('NAFATH_EXPIRES', 180),
+    // طلبات نفاذ لكل منشأة في الساعة (كل طلب يصل جوال صاحب الهوية)
+    'per_hour' => (int) env('NAFATH_PER_HOUR', 5),
+];

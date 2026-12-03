@@ -81,7 +81,7 @@ class PrepaymentTest extends TestCase
         $this->actingAs($this->owner)->get(route('deposits.index'))->assertOk()->assertSee($d->number);
         $this->actingAs($this->owner)->get(route('deposits.voucher', $d))->assertOk()->assertSee('سند قبض عربون')->assertSee('ثلاثمائة');
         $this->actingAs($this->owner)->get(route('pos', ['register' => \App\Models\CashRegister::whereHas('openSession')->value('id')]))->assertOk()->assertSee('data-deposit="300"', false);
-        $this->actingAs($this->owner)->get(route('parties.show', $this->customer))->assertOk()->assertSee('عربون قائم')->assertSee('data-tab="moves"', false);
+        $this->actingAs($this->owner)->get(route('parties.show', $this->customer))->assertOk()->assertSee('رصيد العميل المقدم')->assertSee('data-tab="moves"', false);
 
         // البيع: 230 كلها من العربون + ما يقبل أكثر من المتاح أو بدون عميل
         $p = Product::where('type', 'stock')->first();
