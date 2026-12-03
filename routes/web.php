@@ -861,6 +861,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/pos', 'pos')->name('pos');
         Route::get('/pos/availability', 'availability')->name('pos.availability');
         Route::post('/pos/{register}', 'posCheckout')->wherePublicId('register')->middleware('throttle:60,1')->name('pos.checkout');
+        Route::post('/pos/{register}/preview', 'posPreview')->wherePublicId('register')->middleware('throttle:240,1')->name('pos.preview');
         Route::get('/calendar', 'calendar')->name('calendar');
         Route::get('/items', 'items')->name('items');
         Route::post('/items', 'itemStore')->name('items.store');

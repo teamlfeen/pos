@@ -13,9 +13,17 @@
             <input id="ex-to" name="ends_at" type="datetime-local" class="input" dir="ltr" required min="{{ $c->ends_at->timezone($tz)->format('Y-m-d\TH:i') }}" value="{{ $c->ends_at->copy()->addDay()->timezone($tz)->format('Y-m-d\TH:i') }}"></div>
     </x-form-dialog>
 @endif
-@if ($c->status === 'reserved')
+@php $pending = in_array($c->status, ['reserved', 'active'], true) ? $c->lines->whereNull('handed_at') : collect(); @endphp
+@if ($pending->isNotEmpty())
+    {{-- التسليم لكل سطر (TAS-3004): المختار يُسلَّم الآن، والباقي يبقى بانتظار التسليم (لاحقًا أو من موقع آخر أو بالتوصيل) --}}
     <x-form-dialog id="dlg-pickup" :label="__('تسليم المعدات')" :action="route('rentals.pickup', $c)" :hint="$secDue > 0 ? __('يُحصَّل التأمين المسترد الآن ويُقيَّد التزامًا يُرد عند الإرجاع.') : __('التأمين محصّل.')">
         {!! $posField !!}
+        <fieldset class="sm:col-span-2 space-y-1.5"><legend class="label">{{ __('المعدات المسلَّمة الآن') }}</legend>
+            @foreach ($pending as $l)
+                <label class="flex items-start gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><input type="checkbox" name="lines[]" value="{{ $l->id }}" checked class="mt-0.5">
+                    <span class="min-w-0"><b>{{ $l->label() }} × {{ $l->quantity }}</b><span class="block text-xs text-slate-500">{{ $l->fulfilmentText() }}</span></span></label>
+            @endforeach
+        </fieldset>
         @if ($secDue > 0)
             <div class="sm:col-span-2"><label class="label" for="pu-amount">{{ __('التأمين') }}</label><input id="pu-amount" name="amount" type="number" step="0.01" min="{{ $secDue }}" value="{{ number_format($secDue, 2, '.', '') }}" class="input text-lg tabular-nums" dir="ltr" required></div>
             @include('partials.pay-fields', ['prefix' => 'pu'])
@@ -41,7 +49,14 @@
         <div class="fd-sec">{{ __('التسوية') }}</div>
         <div class="sm:col-span-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800">
             <dl class="grid grid-cols-[minmax(0,1fr)_auto] gap-y-1 tabular-nums">
-                <dt>{{ __('الإيجار بعد الخصم + التوصيل') }}</dt><dd>{{ number_format($rentNet + (float) $c->delivery_fee, 2) }}</dd>
+                @if ($c->rent_invoice_id)
+                    {{-- الإيجار فُوتر مع العقد: هنا ما زاد بالتمديد فقط --}}
+                    <dt>{{ __('الإيجار') }}</dt><dd class="text-slate-500">{{ __('مفوتر مع العقد') }}</dd>
+                    @php $extra = round($c->lines->sum(fn ($l) => max(0, (float) $l->amount - (float) $l->invoiced)), 2); @endphp
+                    @if ($extra > 0)<dt>{{ __('إيجار مدة التمديد') }}</dt><dd>{{ number_format($extra, 2) }}</dd>@endif
+                @else
+                    <dt>{{ __('الإيجار بعد الخصم + التوصيل') }}</dt><dd>{{ number_format($rentNet + (float) $c->delivery_fee, 2) }}</dd>
+                @endif
                 <dt>{{ __('رسوم التأخير') }}</dt><dd>{{ number_format($lateNow, 2) }}</dd>
                 <dt>{{ __('رسوم التلف والنقص') }}</dt><dd id="ret-fees">0.00</dd>
                 <dt>{{ __('العربون المدفوع') }}</dt><dd>−{{ number_format((float) $c->down_payment, 2) }}</dd>

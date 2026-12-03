@@ -52,7 +52,7 @@ class RentalPosTest extends TestCase
     {
         $this->get(route('rentals.pos'))->assertOk()->assertSee(__('اختر الصندوق للبدء. الصندوق المغلق يُفتح بجرد الدرج.'))
             ->assertSee(route('rentals.pos', ['register' => $this->register->id]), false);
-        $this->get(route('rentals.pos', ['register' => $this->register->id]))->assertOk()->assertSee('سلة العقد')->assertSee('مولد كهربائي');
+        $this->get(route('rentals.pos', ['register' => $this->register->id]))->assertOk()->assertSee(__('فترة الإيجار'))->assertSee('مولد كهربائي');
         $closed = CashRegister::whereIn('branch_id', $this->owner->branchIds())->whereDoesntHave('openSession')->first();
         if ($closed) {
             $this->get(route('rentals.pos', ['register' => $closed->id]))->assertRedirect(route('rentals.pos', ['open' => $closed->id]));

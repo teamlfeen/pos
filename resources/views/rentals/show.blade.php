@@ -17,9 +17,10 @@
         @if (in_array($c->status, ['reserved', 'active'], true))
             <button type="button" class="btn btn-ghost" onclick="rentDialog('dlg-extend', @js(__('تمديد العقد')))">{{ __('تمديد') }}</button>
         @endif
-        @if ($c->status === 'reserved')
-            <button type="button" class="btn btn-primary" onclick="rentDialog('dlg-pickup', @js(__('تسليم المعدات')))">{{ __('تسليم المعدات') }}</button>
-        @elseif ($c->status === 'active')
+        @if (in_array($c->status, ['reserved', 'active'], true) && $c->pendingLines()->isNotEmpty())
+            <button type="button" @class(['btn', 'btn-primary' => $c->status === 'reserved', 'btn-ghost' => $c->status !== 'reserved']) onclick="rentDialog('dlg-pickup', @js(__('تسليم المعدات')))">{{ $c->status === 'active' ? __('تسليم الباقي') : __('تسليم المعدات') }}</button>
+        @endif
+        @if ($c->status === 'active')
             <button type="button" class="btn btn-primary" onclick="rentDialog('dlg-return', @js(__('إرجاع المعدات')))">{{ __('إرجاع المعدات') }}</button>
         @endif
     </x-slot:actions>
@@ -57,9 +58,10 @@
                         <tbody>
                         @foreach ($c->lines as $l)
                             <tr>
-                                <td>{{ $l->item->displayName() }}@if ($l->unit)<div class="text-xs text-slate-500" dir="ltr">{{ $l->unit->serial }}</div>@endif</td>
+                                <td>{{ $l->item->displayName() }}@if ($l->unit)<div class="text-xs text-slate-500" dir="ltr">{{ $l->unit->serial }}</div>@endif
+                                    @if ($c->status !== 'returned' && $c->status !== 'cancelled')<div class="mt-0.5 text-xs text-slate-500">{{ $l->fulfilmentText() }} · @if ($l->handed_at)<span class="text-emerald-700 dark:text-emerald-400">{{ __('سُلّمت :time', ['time' => $dt($l->handed_at)]) }}</span>@else<span class="font-semibold">{{ __('بانتظار التسليم') }}</span>@endif</div>@endif</td>
                                 <td class="tabular-nums">{{ $l->quantity }}</td>
-                                <td class="text-sm">{{ $l->periodText() }}<div class="text-xs text-slate-500">{{ $l->period === 'auto' ? __('أوفر سعر') : __('بسعر :period', ['period' => __(\App\Models\RentalItem::PERIODS[$l->period])]) }} · {{ number_format((float) $l->unit_rent, 2) }} / {{ __('قطعة') }}</div></td>
+                                <td class="text-sm">{{ $l->periodText() }}<div class="text-xs text-slate-500">{{ $l->period === 'auto' ? __('أوفر سعر') : __('بسعر :period', ['period' => $l->item->pricing()[$l->period]['label'] ?? __(\App\Models\RentalItem::PERIODS[$l->period] ?? $l->period)]) }} · {{ number_format((float) $l->unit_rent, 2) }} / {{ __('قطعة') }}</div></td>
                                 <td class="text-end tabular-nums">{{ number_format((float) $l->amount, 2) }}</td>
                                 <td class="text-end tabular-nums">{{ number_format((float) $l->deposit, 2) }}</td>
                                 @if ($c->status === 'returned')
@@ -100,7 +102,7 @@
                     <dt class="text-slate-500">{{ __('العميل') }}</dt><dd>{{ $c->party->name }}@if ($c->party->phone) · <span dir="ltr">{{ $c->party->phone }}</span>@endif</dd>
                     <dt class="text-slate-500">{{ __('من') }}</dt><dd dir="ltr" class="text-end">{{ $dt($c->starts_at) }}</dd>
                     <dt class="text-slate-500">{{ __('إلى') }}</dt><dd dir="ltr" @class(['text-end', 'font-semibold text-rose-600' => $state === 'overdue'])>{{ $dt($c->ends_at) }}</dd>
-                    <dt class="text-slate-500">{{ __('التسليم') }}</dt><dd>{{ __(\App\Models\RentalContract::FULFILMENT[$c->fulfilment]) }}@if ($c->delivery_address)<div class="whitespace-pre-line text-slate-500">{{ $c->delivery_address }}</div>@endif</dd>
+                    <dt class="text-slate-500">{{ __('التسليم') }}</dt><dd>{{ $c->lines->map(fn ($l) => $l->fulfilmentKey())->unique()->count() > 1 ? __('لكل معدة طريقة استلامها') : __(\App\Models\RentalContract::FULFILMENT[$c->fulfilment]) }}@if ($c->delivery_address)<div class="whitespace-pre-line text-slate-500">{{ $c->delivery_address }}</div>@endif</dd>
                 </dl>
             </div>
             <div class="card text-sm">
@@ -123,7 +125,11 @@
                     @if ((float) $c->security_refunded > 0)<dt>{{ __('رُدّ للعميل') }}</dt><dd>{{ number_format((float) $c->security_refunded, 2) }}</dd>@endif
                     <dt class="font-semibold">{{ __('التأمين لدينا') }}</dt><dd class="font-semibold">{{ number_format($c->securityHeld(), 2) }}</dd>
                 </dl>
-                {{-- الضغط يطبع في نافذة الصفحة نفسها، و«فتح» ينقل إلى المستند --}}
+                {{-- الضغط يطبع في نافذة الصفحة نفسها، و«فتح» ينقل إلى المستند. فاتورة الإيجار (TAS-3004) صدرت مع العقد، وفاتورة الإرجاع للرسوم --}}
+                @if ($c->rentInvoice)
+                    <div class="mt-3 flex gap-2"><a href="{{ route('invoices.print', $c->rentInvoice) }}" target="_blank" class="btn btn-ghost min-w-0 flex-1"><span class="truncate">{{ __('فاتورة الإيجار :number', ['number' => $c->rentInvoice->number]) }}</span></a>
+                        <a href="{{ route('invoices.show', $c->rentInvoice) }}" class="btn btn-ghost shrink-0">{{ __('فتح') }}</a></div>
+                @endif
                 @if ($c->invoice)
                     <div class="mt-3 flex gap-2"><a href="{{ route('invoices.print', $c->invoice) }}" target="_blank" class="btn btn-ghost min-w-0 flex-1" title="{{ __('طباعة') }}"><svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a1 1 0 01-1-1v-6a1 1 0 011-1h16a1 1 0 011 1v6a1 1 0 01-1 1h-2M6 14h12v7H6z"/></svg> <span class="truncate">{{ __('الفاتورة :number', ['number' => $c->invoice->number]) }}</span></a>
                         <a href="{{ route('invoices.show', $c->invoice) }}" class="btn btn-ghost shrink-0">{{ __('فتح') }}</a></div>

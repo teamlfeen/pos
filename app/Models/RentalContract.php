@@ -54,6 +54,18 @@ class RentalContract extends Model
         return $this->belongsTo(Invoice::class);
     }
 
+    /** فاتورة الإيجار التي صدرت مع العقد من نقطة التأجير (TAS-3004)؛ وفاتورة الإرجاع في invoice للرسوم وما زاد بالتمديد */
+    public function rentInvoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class, 'rent_invoice_id');
+    }
+
+    /** سطور لم تُسلَّم بعد (تُستلم لاحقًا أو من موقع آخر أو تُوصَّل) في عقد مؤجَّر */
+    public function pendingLines()
+    {
+        return $this->lines->whereNull('handed_at');
+    }
+
     public function deposit(): BelongsTo
     {
         return $this->belongsTo(CustomerDeposit::class, 'customer_deposit_id');

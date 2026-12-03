@@ -17,6 +17,12 @@ class RentalItem extends Model
 
     public const HOURS = ['hour' => 1, 'day' => 24, 'week' => 168, 'month' => 720];
 
+    /** اسم الوحدة بلغة العرض (المفتاح «يوم» مترجم days للعدّ في شاشات أخرى، فللوحدة اسمها هنا) */
+    public static function periodLabel(string $p): string
+    {
+        return app()->getLocale() === 'en' ? (['hour' => 'Hour', 'day' => 'Day', 'week' => 'Week', 'month' => 'Month'][$p] ?? $p) : (self::PERIODS[$p] ?? $p);
+    }
+
     public const TRACKING = ['quantity' => 'بالكمية (قطع متماثلة)', 'serial' => 'برقم تسلسلي لكل قطعة'];
 
     protected $guarded = ['id'];
@@ -24,7 +30,7 @@ class RentalItem extends Model
     protected function casts(): array
     {
         return ['rate_hour' => 'decimal:2', 'rate_day' => 'decimal:2', 'rate_week' => 'decimal:2', 'rate_month' => 'decimal:2',
-            'deposit' => 'decimal:2', 'replacement_value' => 'decimal:2', 'is_active' => 'boolean'];
+            'deposit' => 'decimal:2', 'replacement_value' => 'decimal:2', 'is_active' => 'boolean', 'custom_rates' => 'array'];
     }
 
     public function units(): HasMany
@@ -47,13 +53,29 @@ class RentalItem extends Model
         return $this->tracking === 'serial';
     }
 
-    /** الأسعار المعرّفة: period => السعر */
+    /** الأسعار المعرّفة: period => السعر (الساعة واليوم والأسبوع والشهر، ثم وحدات التاجر x1، x2…) */
     public function rates(): array
     {
+        return array_map(fn ($r) => $r['price'], $this->pricing());
+    }
+
+    /**
+     * كل وحدات السعر المعرّفة للمعدة بساعاتها واسمها (TAS-3004): الأساسية ثم ما يعرّفه التاجر (نصف يوم، نهاية أسبوع، موسم…).
+     *
+     * @return array<string, array{label: string, hours: int, price: float, custom: bool}>
+     */
+    public function pricing(): array
+    {
         $out = [];
-        foreach (array_keys(self::PERIODS) as $p) {
+        foreach (self::PERIODS as $p => $label) {
             if ((float) $this->{'rate_'.$p} > 0) {
-                $out[$p] = (float) $this->{'rate_'.$p};
+                $out[$p] = ['label' => self::periodLabel($p), 'hours' => self::HOURS[$p], 'price' => (float) $this->{'rate_'.$p}, 'custom' => false];
+            }
+        }
+        $en = app()->getLocale() === 'en';
+        foreach ((array) $this->custom_rates as $r) {
+            if (! empty($r['key']) && (int) ($r['hours'] ?? 0) > 0 && (float) ($r['price'] ?? 0) > 0) {
+                $out[$r['key']] = ['label' => ($en && ! empty($r['name_en']) ? $r['name_en'] : $r['name']), 'hours' => (int) $r['hours'], 'price' => (float) $r['price'], 'custom' => true];
             }
         }
 
