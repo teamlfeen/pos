@@ -2,7 +2,7 @@
     use App\Support\SalesPolicy;
     // صفحة «البيع والسياسات» (TAS-2769): ملخص لكل قسم وزر تعديل يفتح نافذته، والفاتورة تُحرَّر في «الطباعة والقوالب»
     $s = $est->settings ?? [];
-    $rules = ['allow_negative_stock' => (bool) ($s['allow_negative_stock'] ?? false), 'block_below_cost' => (bool) ($s['block_below_cost'] ?? false), 'cross_branch_payments' => (bool) ($s['cross_branch_payments'] ?? false)];
+    $rules = ['allow_negative_stock' => (bool) ($s['allow_negative_stock'] ?? false), 'below_cost' => \App\Services\BelowCost::mode($est), 'cross_branch_payments' => (bool) ($s['cross_branch_payments'] ?? false)];
     // حالة التفعيل المحفوظة (لا المشروطة بالإضافة) حتى لا يُطفئها حفظ النافذة
     $scaleForm = collect($scale)->mapWithKeys(fn ($v, $k) => ["scale[$k]" => $v])->all() + ['scale[enabled]' => (bool) ($s['scale']['enabled'] ?? false)];
     $ret = $policy['returns'];
@@ -31,7 +31,7 @@
                 <div class="mb-3 flex items-center justify-between gap-2"><h2 class="text-lg font-bold">{{ __('قواعد البيع') }}</h2>{!! $edit('dlg-sales', $rules, route('manage.sales-settings')) !!}</div>
                 <dl class="space-y-2 text-sm">
                     {!! $row(__('البيع بدون رصيد'), $rules['allow_negative_stock'] ? __('مسموح') : __('ممنوع')) !!}
-                    {!! $row(__('البيع بأقل من التكلفة'), $rules['block_below_cost'] ? __('ممنوع إلا بموافقة مدير') : __('مسموح')) !!}
+                    {!! $row(__('البيع بأقل من التكلفة'), __(\App\Services\BelowCost::MODES[$rules['below_cost']][0])) !!}
                     {!! $row(__('تسديد ديون الفروع من الفروع'), $rules['cross_branch_payments'] ? __('مسموح') : __('كل فرع يسدد فواتيره')) !!}
                 </dl>
             </section>
@@ -154,7 +154,15 @@
 
     <x-form-dialog id="dlg-sales" :label="__('قواعد البيع')" :action="route('manage.sales-settings')">
         <label class="fd-check sm:col-span-2"><input type="hidden" name="allow_negative_stock" value="0"><input type="checkbox" name="allow_negative_stock" value="1"><span><span class="block font-medium">{{ __('السماح بالبيع بدون رصيد') }}</span><span class="text-xs text-slate-500">{{ __('يمكن أن ينخفض الرصيد إلى ما دون الصفر حتى وصول المشتريات') }}</span></span></label>
-        <label class="fd-check sm:col-span-2"><input type="hidden" name="block_below_cost" value="0"><input type="checkbox" name="block_below_cost" value="1"><span><span class="block font-medium">{{ __('منع البيع بأقل من التكلفة') }}</span><span class="text-xs text-slate-500">{{ __('لا يقل السعر بعد الخصم عن تكلفة الصنف إلا بموافقة مدير') }}</span></span></label>
+        <fieldset class="space-y-2 sm:col-span-2" data-below-cost>
+            <legend class="label">{{ __('البيع بأقل من التكلفة') }}</legend>
+            <p class="-mt-1 mb-1 text-xs text-slate-500">{{ __('يُقارن سعر الصنف بعد الخصم وبدون الضريبة بتكلفته. البيع بسعر التكلفة نفسه ليس خسارة ولا يُنبَّه عليه.') }}</p>
+            <div class="grid gap-2 sm:grid-cols-3">
+                @foreach (\App\Services\BelowCost::MODES as $k => [$label, $hint])
+                    <label class="fd-check"><input type="radio" name="below_cost" value="{{ $k }}"><span><span class="block font-medium">{{ __($label) }}</span><span class="text-xs text-slate-500">{{ __($hint) }}</span></span></label>
+                @endforeach
+            </div>
+        </fieldset>
         <label class="fd-check sm:col-span-2"><input type="hidden" name="cross_branch_payments" value="0"><input type="checkbox" name="cross_branch_payments" value="1"><span><span class="block font-medium">{{ __('السماح بتسديد ديون الفروع من الفروع') }}</span><span class="text-xs text-slate-500">{{ __('سند القبض أو الصرف في فرع يسدد فواتير الطرف في الفروع الأخرى. بدونه يسدد فواتير فرع الصندوق فقط، والباقي دفعة على الحساب.') }}</span></span></label>
     </x-form-dialog>
 

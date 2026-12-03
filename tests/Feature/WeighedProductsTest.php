@@ -104,7 +104,7 @@ class WeighedProductsTest extends TestCase
         $est = $this->owner->establishment;
         $est->update(['settings' => array_merge($est->settings, ['block_below_cost' => true])]);
         $sale($this->cashier, 20)->assertUnprocessable()->assertJsonValidationErrors('items'); // 78.26 < 80
-        $this->assertStringContainsString('بأقل من التكلفة', $sale($this->cashier, 20)->json('errors.items.0'));
+        $this->assertStringContainsString('بأقل من تكلفته', $sale($this->cashier, 20)->json('errors.items.0'));
         $sale($this->cashier, 10)->assertCreated(); // 82.61 فوق التكلفة
         $sale($this->owner, 20)->assertCreated(); // المالك بدون حد خصم
     }

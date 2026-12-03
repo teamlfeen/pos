@@ -947,6 +947,7 @@ class PosController extends Controller
             'cash_register_id' => ['required', 'integer'],
             'client_uuid' => ['nullable', 'uuid'],
             'approval_token' => ['nullable', 'string', 'size:40'],
+            'below_cost_ok' => ['sometimes', 'boolean'], // تأكيد الكاشير للبيع بأقل من التكلفة حين يكون الإعداد «تنبيه» (TAS-3045)
             // بيع بدون اتصال: يُقبل خلال 72 ساعة (زاتكا تطلب الإبلاغ خلال 24 ساعة من المزامنة)
             'offline_at' => ['nullable', 'date', 'after:-72 hours', 'before:+5 minutes'],
             'expected_total' => ['nullable', 'numeric', 'min:0'],

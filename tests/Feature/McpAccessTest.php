@@ -285,6 +285,12 @@ class McpAccessTest extends TestCase
         $this->assertNull($this->owner->establishment->fresh()->settings['policies']['discount_cap'] ?? null);
         $this->ok($token, 'update_pos_settings', ['discount_cap' => 15, 'pos' => ['credit' => true]]);
         $this->assertEquals(15, $this->owner->establishment->fresh()->settings['policies']['discount_cap']);
+        // البيع بأقل من التكلفة بثلاث قيم (TAS-3045)، والقديم block_below_cost يُترجم إليها
+        $this->ok($token, 'update_pos_settings', ['below_cost' => 'warn']);
+        $this->assertSame(['warn', false], [$this->owner->establishment->fresh()->settings['below_cost'], $this->owner->establishment->fresh()->settings['block_below_cost']]);
+        $this->assertSame('warn', $this->ok($token, 'get_pos_settings')['below_cost']);
+        $this->ok($token, 'update_pos_settings', ['block_below_cost' => true]);
+        $this->assertSame('block', $this->owner->establishment->fresh()->settings['below_cost']);
 
         $branches = $this->ok($token, 'list_branches')['branches'];
         $shop = collect($branches)->firstWhere('cloud', false);

@@ -350,6 +350,15 @@
         </form>
     </dialog>
 
+    <dialog id="bcDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="bcTitle">
+        <div class="space-y-3">
+            <div class="flex items-center justify-between"><h3 id="bcTitle" class="text-lg font-bold">{{ __('البيع بأقل من التكلفة') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            <ul id="bcInfo" class="list-disc space-y-1 rounded-xl bg-amber-50 py-3 pe-3 ps-7 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"></ul>
+            <p class="text-sm text-slate-600 dark:text-slate-300">{{ __('ستصدر الفاتورة بخسارة في هذه الأصناف. راجع السعر والخصم، أو تابع إن كان البيع مقصودًا.') }}</p>
+            <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('مراجعة الأسعار') }}</button><button type="button" id="bcBtn" class="btn btn-primary">{{ __('متابعة البيع') }}</button></div>
+        </div>
+    </dialog>
+
     @can('manage-cash')
     <dialog id="cashDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="cashTitle">
         <form id="cashForm" class="space-y-3">
@@ -917,6 +926,7 @@
         const LOY = @json($loyalty);
         const LISTS = @json($priceLists);
         const CAN_PRICE = @json($canPriceList); // تعديل سعر السطر (والصنف بلا سعر يكتب سعره أي بائع)
+        const BELOW_WARN = @json(\App\Services\BelowCost::mode(auth()->user()->establishment) === 'warn'); // تنبيه قبل البيع بأقل من التكلفة (TAS-3045)
         const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
         const PAY_POL = @json(\App\Support\SalesPolicy::for(auth()->user()->establishment)['pos']); // إظهار «على الحساب» و«اشترِ الآن وادفع لاحقًا» وتنبيه الدفع بلا عميل (TAS-2900، TAS-2889)
         // نوع الدفعة في القائمة (التحويل حسب نوع حسابه: بنك أو محفظة أو آجل)
@@ -982,6 +992,7 @@
         document.querySelectorAll('[data-kg]').forEach(b => b.addEventListener('click', () => { $('wKg').value = b.dataset.kg; $('wKg').dispatchEvent(new Event('input')); $('wKg').focus(); }));
         document.getElementById('weighForm').addEventListener('submit', e => { e.preventDefault(); const kg = Math.round(+$('wKg').value * 1000) / 1000; if (kg > 0) { add(weighing, kg); $('weighDlg').close(); focusScan(); } });
         const HAS_IMG = products.some(p => p.img);
+        let belowOk = false; // أكّد الكاشير البيع بأقل من التكلفة لهذه الفاتورة
         let approval = null, apPending = null; // موافقة المدير للفاتورة الحالية {token, approver, percent}
         let RST = null; // وضع المطعم (pos/restaurant-js)، وnull في التجزئة
         let soNow = []; // أوامر البيع المؤكدة لفرع الصندوق (requestId = q<id> عند إقفال أحدها)
@@ -2132,6 +2143,14 @@
             finally { $('apBtn').disabled = false; }
         });
 
+        // تنبيه البيع بأقل من التكلفة: الأصناف وخسارتها، ثم المتابعة بتأكيد أو الرجوع لمراجعة الأسعار
+        function askBelowCost(msgs) {
+            $('bcInfo').innerHTML = msgs.map(m => `<li>${esc(m)}</li>`).join('');
+            $('bcDlg').showModal(); $('bcBtn').focus();
+        }
+        $('bcBtn').addEventListener('click', () => { belowOk = true; $('bcDlg').close(); submit(); });
+        $('bcDlg').addEventListener('close', () => { if (!belowOk) focusScan(); });
+
         async function submit() {
             if (!cart.length || !OPEN) return;
             if (needsApproval()) { if ($('payDlg').open) $('payDlg').close(); askApproval(); return; }
@@ -2151,6 +2170,7 @@
                 client_uuid: uuid(),
                 cash_register_id: register,
                 approval_token: approval?.token || null,
+                below_cost_ok: BELOW_WARN ? belowOk : undefined,
                 notes: $('note').value.trim() || null,
                 party_id: $('party').value || null,
                 price_list_id: $('plSel')?.value || null,
@@ -2169,6 +2189,7 @@
                 try { res = await post(url, body); } catch { throw new NetError(); }
                 if (res.status >= 502 && res.status <= 504) throw new NetError(); // الخادم وراء بروكسي ما يرد
                 const data = await res.json();
+                if (res.status === 422 && data.errors?.below_cost) { waWin?.close(); askBelowCost(data.errors.below_cost); return; }
                 if (!res.ok) throw new Error(errText(data));
                 setNet(true);
                 if (data.pay_request_id) { // رابط الدفع: لا فاتورة قبل نجاح الدفع (TAS-3017)، والإرسال بالوسيلة المختارة (TAS-3016)
@@ -2190,7 +2211,7 @@
                 }
                 const box = $('payDlg').open ? $('qErr') : $('err');
                 box.textContent = msg; box.classList.remove('hidden');
-            } finally { $('payBtn').disabled = false; $('mPayBtn').disabled = false; $('qBtn').disabled = false; }
+            } finally { belowOk = false; $('payBtn').disabled = false; $('mPayBtn').disabled = false; $('qBtn').disabled = false; }
         }
 
         function showDone(data, fromLink = false) {

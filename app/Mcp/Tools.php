@@ -24,6 +24,7 @@ use App\Models\StoreBadge;
 use App\Models\StoreBanner;
 use App\Models\StorePage;
 use App\Models\VehicleLead;
+use App\Services\BelowCost;
 use App\Services\BranchMenu;
 use App\Services\CategoryTree;
 use App\Services\DigitalGoods;
@@ -740,8 +741,12 @@ class Tools
         }
         $before = $p ? array_intersect_key($p->attributesToArray(), $after) : null;
         $change = Changes::record($this->grant, 'save_product', ($p ? __('تعديل منتج') : __('منتج جديد')).' «'.($after['name'] ?? $p->name).'»', 'product', $p?->id, $before, $after);
+        // سعر تحت التكلفة (TAS-3045): تنبيه في النتيجة حين يكون إعداد المنشأة تنبيهًا أو منعًا
+        $est = $this->grant->establishment;
+        $probe = ($p ? $p->replicate() : new Product)->forceFill(array_intersect_key($after, array_flip(['name', 'price', 'cost', 'tax_rate_id', 'establishment_id'])));
+        $below = BelowCost::mode($est) !== 'allow' && ($row = BelowCost::product($probe, $est)) ? ['below_cost' => ['mode' => BelowCost::mode($est), 'message' => BelowCost::message($row)]] : [];
 
-        return $this->changeResult($change) + ['product_id' => $change->target_id ? Product::withTemplates()->find($change->target_id)?->public_id : null];
+        return $this->changeResult($change) + ['product_id' => $change->target_id ? Product::withTemplates()->find($change->target_id)?->public_id : null] + $below;
     }
 
     /** مكتبة المنتجات الجاهزة (TAS-2978) */

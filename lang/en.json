@@ -14822,5 +14822,21 @@
     "أرسلنا رابطًا لهذا البريد قبل قليل. افتح بريدك، أو انتظر دقيقة ثم اطلب رابطًا جديدًا.": "We sent a link to this email a moment ago. Check your inbox, or wait a minute and request a new one.",
     "لا يوجد حساب مفعّل بهذا البريد. تأكد من كتابته، أو سجّل متجرًا جديدًا.": "No active account uses this email. Check how you typed it, or register a new store.",
     "أُرسل الرابط بنجاح": "Link sent",
-    "أرسلنا رابط تعيين كلمة المرور إلى :email. صلاحيته :min دقيقة، وإن لم تجده في الوارد فافتح البريد غير المرغوب.": "We sent a password reset link to :email. It is valid for :min minutes; if it is not in your inbox, check your spam folder."
+    "أرسلنا رابط تعيين كلمة المرور إلى :email. صلاحيته :min دقيقة، وإن لم تجده في الوارد فافتح البريد غير المرغوب.": "We sent a password reset link to :email. It is valid for :min minutes; if it is not in your inbox, check your spam folder.",
+    "مسموح بعد تنبيه": "Allowed after a warning",
+    "يبيع الكاشير بأي سعر دون تنبيه.": "The cashier sells at any price with no warning.",
+    "تظهر للكاشير الخسارة قبل إصدار الفاتورة، ويتابع بعد تأكيدها.": "The cashier sees the loss before issuing the invoice and continues after confirming it.",
+    "لا يبيع الكاشير بخسارة، والمالك والمدير بلا حد خصم يتجاوزانه.": "The cashier cannot sell at a loss; the owner and managers with no discount limit can.",
+    "«:name» بأقل من تكلفته: سعره بعد الخصم :price شاملًا الضريبة، أي :net بدونها، والتكلفة :cost.": "“:name” is below cost: its price after discount is :price including VAT, which is :net without VAT, and the cost is :cost.",
+    "«:name» بأقل من تكلفته: سعره :price شاملًا الضريبة، أي :net بدونها، والتكلفة :cost.": "“:name” is below cost: its price is :price including VAT, which is :net without VAT, and the cost is :cost.",
+    "«:name» بأقل من تكلفته: سعره بعد الخصم :net والتكلفة :cost.": "“:name” is below cost: its price after discount is :net and the cost is :cost.",
+    "«:name» بأقل من تكلفته: سعره :net والتكلفة :cost.": "“:name” is below cost: its price is :net and the cost is :cost.",
+    "و:n أصناف أخرى.": "And :n more items.",
+    "قلّل الخصم أو اطلب موافقة مدير.": "Reduce the discount or ask for manager approval.",
+    "البيع بخسارة ممنوع في إعدادات المنشأة: اطلب من المدير تعديل السعر أو الموافقة.": "Selling at a loss is blocked in the business settings: ask a manager to change the price or approve.",
+    "لن يبيعه الكاشير بهذا السعر إلا بموافقة مدير.": "The cashier will not sell it at this price without manager approval.",
+    "سيُنبَّه الكاشير قبل بيعه.": "The cashier will be warned before selling it.",
+    "يُقارن سعر الصنف بعد الخصم وبدون الضريبة بتكلفته. البيع بسعر التكلفة نفسه ليس خسارة ولا يُنبَّه عليه.": "The item price after discount and without VAT is compared with its cost. Selling at exactly the cost is not a loss and is not flagged.",
+    "ستصدر الفاتورة بخسارة في هذه الأصناف. راجع السعر والخصم، أو تابع إن كان البيع مقصودًا.": "The invoice will be issued at a loss on these items. Review the price and discount, or continue if the sale is intended.",
+    "مراجعة الأسعار": "Review prices"
 }

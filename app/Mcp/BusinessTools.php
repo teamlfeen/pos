@@ -15,6 +15,7 @@ use App\Models\Product;
 use App\Models\Promotion;
 use App\Models\Role;
 use App\Reports\ReportContext;
+use App\Services\BelowCost;
 use App\Services\CategoryTree;
 use App\Services\Loyalty;
 use App\Services\Promotions;
@@ -86,10 +87,10 @@ trait BusinessTools
             'update_register' => ['branches.write', false, 'يعدّل صندوقًا (المرسل فقط): name، وpos_mode (keys|touch)، وprinter_type (thermal58|thermal80|a4)، وauto_print. dry_run متاح.',
                 ['register' => $id('معرّف الصندوق'), 'name' => ['type' => 'string'], 'pos_mode' => ['type' => 'string', 'enum' => ['keys', 'touch']], 'printer_type' => ['type' => 'string', 'enum' => ['thermal58', 'thermal80', 'a4']],
                     'auto_print' => ['type' => 'boolean'], 'dry_run' => $dry, 'summary' => $summary], ['register']],
-            'get_pos_settings' => ['branches.read', true, 'إعدادات البيع ونقطة البيع: policies (discount_cap حد الخصم، وreturns المرتجع والاستبدال، وrounding، وpos البيع الآجل والتقسيط وتنبيه اختيار العميل)، وallow_negative_stock، وblock_below_cost، ونصوص الفاتورة invoice {closing, footer, terms}.', [], []],
-            'update_pos_settings' => ['branches.write', false, 'يعدّل إعدادات البيع (المرسل فقط يُدمج) بالشكل الذي تعيده get_pos_settings: discount_cap (0–100 أو null)، وreturns {enabled, days, exchange_days, conditions, print}، وrounding {fraction}، وpos {credit, bnpl, customer_prompt: '.implode('|', array_keys(SalesPolicy::CUSTOMER_PROMPTS)).', customer_prompt_min}، وallow_negative_stock، وblock_below_cost، وinvoice {closing, footer, terms[]}. dry_run متاح.',
+            'get_pos_settings' => ['branches.read', true, 'إعدادات البيع ونقطة البيع: policies (discount_cap حد الخصم، وreturns المرتجع والاستبدال، وrounding، وpos البيع الآجل والتقسيط وتنبيه اختيار العميل)، وallow_negative_stock، وbelow_cost (allow يسمح، وwarn ينبّه الكاشير قبل الإصدار، وblock يمنع إلا بموافقة مدير؛ المقارنة بالسعر بعد الخصم بدون الضريبة، والمساوي للتكلفة مسموح)، ونصوص الفاتورة invoice {closing, footer, terms}.', [], []],
+            'update_pos_settings' => ['branches.write', false, 'يعدّل إعدادات البيع (المرسل فقط يُدمج) بالشكل الذي تعيده get_pos_settings: discount_cap (0–100 أو null)، وreturns {enabled, days, exchange_days, conditions, print}، وrounding {fraction}، وpos {credit, bnpl, customer_prompt: '.implode('|', array_keys(SalesPolicy::CUSTOMER_PROMPTS)).', customer_prompt_min}، وallow_negative_stock، وbelow_cost (allow|warn|block)، وinvoice {closing, footer, terms[]}. dry_run متاح.',
                 ['discount_cap' => ['type' => ['number', 'null']], 'returns' => ['type' => 'object'], 'rounding' => ['type' => 'object'], 'pos' => ['type' => 'object'], 'allow_negative_stock' => ['type' => 'boolean'],
-                    'block_below_cost' => ['type' => 'boolean'], 'invoice' => ['type' => 'object'], 'dry_run' => $dry, 'summary' => $summary], []],
+                    'below_cost' => ['type' => 'string', 'enum' => array_keys(BelowCost::MODES)], 'block_below_cost' => ['type' => 'boolean', 'description' => 'قديم: true = below_cost block'], 'invoice' => ['type' => 'object'], 'dry_run' => $dry, 'summary' => $summary], []],
             // الموظفون والأدوار
             'list_staff' => ['staff.read', true, 'الموظفون: الرمز والاسم والمسمى والفرع والقسم والحالة ودوره في النظام إن كان له دخول. الهوية والراتب والآيبان لا تظهر.', ['search' => ['type' => 'string'], 'status' => ['type' => 'string']], []],
             'list_roles' => ['staff.read', true, 'الأدوار وصلاحياتها (المفاتيح وأسماؤها) وحد الخصم وعدد المستخدمين، وكل مفاتيح الصلاحيات المتاحة مجمعة.', [], []],
@@ -176,12 +177,23 @@ trait BusinessTools
         $before = Product::whereIn('id', array_keys($changes))->pluck('price', 'id')->map(fn ($v) => round((float) $v, 2))->all();
         $names = Product::whereIn('id', array_keys($changes))->pluck('name', 'id');
         $preview = collect($changes)->map(fn ($v, $id) => ['product' => $names[$id], 'old' => $before[$id] ?? null, 'new' => $v])->values()->all();
+        // الأسعار الجديدة التي تحت التكلفة (TAS-3045): تنبيه في النتيجة حين يكون إعداد المنشأة تنبيهًا أو منعًا
+        $below = [];
+        $estModel = $this->grant->establishment;
+        if (BelowCost::mode($estModel) !== 'allow') {
+            foreach (Product::whereIn('id', array_keys($changes))->get() as $p) {
+                if ($row = BelowCost::product($p, $estModel, $changes[$p->id])) {
+                    $below[] = BelowCost::message($row);
+                }
+            }
+        }
+        $below = $below ? ['below_cost' => ['mode' => BelowCost::mode($estModel), 'items' => array_slice($below, 0, 50)]] : [];
         if (! empty($a['dry_run'])) {
-            return ['dry_run' => true, 'prices' => $preview];
+            return ['dry_run' => true, 'prices' => $preview] + $below;
         }
         $change = Changes::record($this->grant, 'update_prices', $a['summary'] ?? __('أسعار :n منتج', ['n' => count($changes)]), 'prices', null, $before, $changes);
 
-        return $this->changeResult($change) + ['prices' => $preview];
+        return $this->changeResult($change) + ['prices' => $preview] + $below;
     }
 
     private function getStock(array $a): array
@@ -501,7 +513,7 @@ trait BusinessTools
         $p = SalesPolicy::for($est);
 
         return ['policies' => ['discount_cap' => $p['discount_cap'], 'returns' => $p['returns'], 'rounding' => $p['rounding'], 'pos' => $p['pos'] ?? null],
-            'allow_negative_stock' => (bool) ($s['allow_negative_stock'] ?? false), 'block_below_cost' => (bool) ($s['block_below_cost'] ?? false),
+            'allow_negative_stock' => (bool) ($s['allow_negative_stock'] ?? false), 'below_cost' => BelowCost::mode($est),
             'invoice' => ['closing' => $s['invoice']['closing'] ?? null, 'footer' => $s['invoice']['footer'] ?? null, 'terms' => $s['invoice']['terms'] ?? []]];
     }
 
@@ -511,7 +523,7 @@ trait BusinessTools
             'returns' => ['sometimes', 'array'], 'returns.enabled' => ['boolean'], 'returns.days' => ['nullable', 'integer', 'min:0', 'max:365'], 'returns.exchange_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'returns.conditions' => ['nullable', 'string', 'max:600'], 'returns.print' => ['boolean'], 'rounding' => ['sometimes', 'array'], 'rounding.fraction' => ['boolean'],
             'pos' => ['sometimes', 'array'], 'pos.credit' => ['boolean'], 'pos.bnpl' => ['boolean'], 'pos.customer_prompt' => [Rule::in(array_keys(SalesPolicy::CUSTOMER_PROMPTS))], 'pos.customer_prompt_min' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
-            'allow_negative_stock' => ['sometimes', 'boolean'], 'block_below_cost' => ['sometimes', 'boolean'],
+            'allow_negative_stock' => ['sometimes', 'boolean'], 'below_cost' => ['sometimes', Rule::in(array_keys(BelowCost::MODES))], 'block_below_cost' => ['sometimes', 'boolean'],
             'invoice' => ['sometimes', 'array'], 'invoice.closing' => ['nullable', 'string', 'max:500'], 'invoice.footer' => ['nullable', 'string', 'max:500'], 'invoice.terms' => ['array', 'max:10'], 'invoice.terms.*' => ['string', 'max:300']]);
         $after = [];
         if (array_key_exists('discount_cap', $d)) {
@@ -525,9 +537,12 @@ trait BusinessTools
         if (($after['settings.policies.pos.customer_prompt'] ?? null) === 'above' && ! isset($after['settings.policies.pos.customer_prompt_min']) && ! ($this->grant->establishment->settings['policies']['pos']['customer_prompt_min'] ?? null)) {
             throw new RuntimeException(__('اكتب customer_prompt_min: المبلغ الذي يبدأ عنده التنبيه.'));
         }
-        foreach (['allow_negative_stock', 'block_below_cost'] as $k) {
-            if (array_key_exists($k, $d)) {
-                $after["settings.$k"] = (bool) $d[$k];
+        if (array_key_exists('allow_negative_stock', $d)) {
+            $after['settings.allow_negative_stock'] = (bool) $d['allow_negative_stock'];
+        }
+        if (isset($d['below_cost']) || array_key_exists('block_below_cost', $d)) {
+            foreach (BelowCost::settings($d['below_cost'] ?? ($d['block_below_cost'] ? 'block' : 'allow')) as $k => $v) {
+                $after["settings.$k"] = $v;
             }
         }
         foreach ((array) ($d['invoice'] ?? []) as $key => $v) {

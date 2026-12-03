@@ -20,6 +20,9 @@ use Illuminate\Validation\ValidationException;
  */
 class QuotationService
 {
+    /** أسطر آخر حفظ التي بأقل من التكلفة (TAS-3045)، ينبّه بها الكونترولر حين يكون الإعداد تنبيهًا */
+    public array $belowCost = [];
+
     public function __construct(private readonly SaleService $sales) {}
 
     private function today(): string
@@ -44,6 +47,7 @@ class QuotationService
             ], $lines),
             'totals' => $this->totals($lines),
             'price_list' => $list ? ['id' => $list->id, 'name' => $list->name] : null,
+            'below_cost' => BelowCost::mode($branch->establishment) === 'allow' ? [] : BelowCost::messages(BelowCost::lines($lines)),
         ];
     }
 
@@ -68,6 +72,12 @@ class QuotationService
         $input = $this->inputItems($d['items'] ?? []);
         $lines = $this->sales->priceLines($branch->establishment, $input, $branch->id, $list);
         SaleService::assertMinPrices($input, $lines);
+        // البيع بأقل من التكلفة (TAS-3045): المنع يوقف من له حد خصم، والتنبيه يظهر بعد الحفظ
+        $mode = BelowCost::mode($branch->establishment);
+        $this->belowCost = $mode === 'allow' ? [] : BelowCost::lines($lines);
+        if ($this->belowCost && $mode === 'block' && PosApprovalService::limit($user) !== null) {
+            throw ValidationException::withMessages(['items' => BelowCost::message($this->belowCost[0]).' '.__('البيع بخسارة ممنوع في إعدادات المنشأة: اطلب من المدير تعديل السعر أو الموافقة.')]);
+        }
 
         return DB::transaction(function () use ($q, $d, $user, $branch, $party, $address, $location, $lines, $list) {
             $fields = [

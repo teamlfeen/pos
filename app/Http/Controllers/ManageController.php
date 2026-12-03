@@ -13,6 +13,7 @@ use App\Models\PaymentTerminal;
 use App\Models\WorkOrder;
 use App\Payments\Terminals\TerminalManager;
 use App\Platform\PlanLimits;
+use App\Services\BelowCost;
 use App\Services\LegalVerification;
 use App\Services\PaymentMethods;
 use App\Platform\ActivityAccess;
@@ -226,7 +227,8 @@ class ManageController extends Controller
         abort_unless($request->user()->isOwner(), 403);
         $data = $request->validate([
             'allow_negative_stock' => ['boolean'],
-            'block_below_cost' => ['boolean'],
+            'below_cost' => ['sometimes', Rule::in(array_keys(BelowCost::MODES))],
+            'block_below_cost' => ['boolean'], // القديم: true = block
             'cross_branch_payments' => ['boolean'],
             'scale.enabled' => ['boolean'],
             'scale.prefix' => ['nullable', 'required_if:scale.enabled,1', 'digits_between:1,2'],
@@ -238,10 +240,13 @@ class ManageController extends Controller
         $est = $request->user()->establishment;
         $settings = $est->settings ?? [];
         // نافذة البيع ونافذة الميزان منفصلتان: يُحدَّث ما أُرسل فقط
-        foreach (['allow_negative_stock', 'block_below_cost', 'cross_branch_payments'] as $k) {
+        foreach (['allow_negative_stock', 'cross_branch_payments'] as $k) {
             if ($request->has($k)) {
                 $settings[$k] = (bool) $data[$k];
             }
+        }
+        if (isset($data['below_cost']) || $request->has('block_below_cost')) {
+            $settings = array_merge($settings, BelowCost::settings($data['below_cost'] ?? (! empty($data['block_below_cost']) ? 'block' : 'allow')));
         }
         if (isset($data['scale'])) {
             $settings['scale'] = ['enabled' => (bool) ($data['scale']['enabled'] ?? false), 'prefix' => $data['scale']['prefix'] ?? '2',

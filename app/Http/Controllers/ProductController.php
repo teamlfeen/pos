@@ -17,6 +17,7 @@ use App\Models\Party;
 use App\Models\Product;
 use App\Models\TaxRate;
 use App\Models\WarrantyAgent;
+use App\Services\BelowCost;
 use App\Services\ProductLibrary;
 use App\Services\CategoryTree;
 use App\Services\DigitalGoods;
@@ -207,7 +208,18 @@ class ProductController extends Controller
             return redirect()->route('products.variants', $product)->with('status', __('تمت إضافة «:name» — حدد الخيارات (اللون، المقاس…) لتوليد المتغيرات.', ['name' => $data['name']]));
         }
 
-        return back()->with('status', __('تمت إضافة الصنف «:name».', ['name' => $data['name']]));
+        return back()->with('status', __('تمت إضافة الصنف «:name».', ['name' => $data['name']]))->with('warning', self::belowCostWarning($product));
+    }
+
+    /** تنبيه بعد الحفظ حين يكون سعر الصنف بدون الضريبة تحت تكلفته وإعداد المنشأة تنبيه أو منع (TAS-3045) */
+    public static function belowCostWarning(Product $product): ?string
+    {
+        $est = $product->establishment;
+        if ($product->has_variants || ! $est || BelowCost::mode($est) === 'allow' || ! ($row = BelowCost::product($product, $est))) {
+            return null;
+        }
+
+        return BelowCost::message($row).' '.(BelowCost::mode($est) === 'block' ? __('لن يبيعه الكاشير بهذا السعر إلا بموافقة مدير.') : __('سيُنبَّه الكاشير قبل بيعه.'));
     }
 
     /**
@@ -274,7 +286,7 @@ class ProductController extends Controller
             }
         });
 
-        return back()->with('status', __('تم تحديث الصنف «:name».', ['name' => $product->name]));
+        return back()->with('status', __('تم تحديث الصنف «:name».', ['name' => $product->name]))->with('warning', self::belowCostWarning($product->fresh()));
     }
 
     public function storeCategory(Request $request): RedirectResponse

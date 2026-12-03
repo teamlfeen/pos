@@ -49,6 +49,7 @@
                 <div id="q-empty" class="py-8 text-center text-sm text-slate-500">{{ __('ابحث عن صنف وأضفه للعرض.') }}</div>
                 @error('items')<div class="mt-2 text-sm text-rose-600">{{ $message }}</div>@enderror
                 <div id="q-err" class="mt-2 hidden text-sm text-rose-600"></div>
+                <div id="q-below" class="mt-2 hidden rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200" role="status" data-below-cost></div>
                 @unless ($canPrice)<p class="mt-2 text-xs text-slate-500">{{ __('تعديل السعر يحتاج صلاحية «تعديل سعر البيع».') }}</p>@endunless
             </div>
 
@@ -192,6 +193,9 @@
             });
             const info = document.getElementById('q-plinfo');
             if (info) info.textContent = data.price_list ? __('الأسعار حسب «:name».').replace(':name', data.price_list.name) : __('أسعار التجزئة.');
+            const below = document.getElementById('q-below'), bl = data.below_cost || [];
+            below.classList.toggle('hidden', !bl.length);
+            below.innerHTML = bl.map(m => `<div>${esc(m)}</div>`).join('');
             const t = data.totals;
             document.getElementById('t-sub').textContent = money(t.subtotal);
             document.getElementById('t-disc').textContent = money(t.discount);

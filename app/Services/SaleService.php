@@ -101,13 +101,17 @@ class SaleService
         if (! empty($data['enforce_discount_limit'])) {
             self::assertNoDiscount(array_values($data['items']), $lines);
         }
-        if (($est->settings['block_below_cost'] ?? false) && ! $approval && PosApprovalService::limit($user) !== null) {
-            // صافي سعر الوحدة بعد الخصومات (بدون الضريبة) ما ينزل تحت تكلفتها — المدير (بدون حد خصم) أو موافقته تتجاوزه
-            foreach ($lines as $l) {
-                $unitNet = $l['net'] / max(0.0001, $l['quantity']);
-                if ($l['unit_cost'] > 0 && $unitNet < $l['unit_cost'] - 0.005) {
-                    throw ValidationException::withMessages(['items' => __('«:name» بأقل من التكلفة: السعر بعد الخصم :net والتكلفة :cost (بدون ضريبة) — قلّل الخصم أو اطلب موافقة مدير.', ['name' => $l['name'], 'net' => number_format($unitNet, 2), 'cost' => number_format($l['unit_cost'], 2)])]);
-                }
+        // البيع بأقل من التكلفة حسب اختيار المالك (TAS-3045)
+        $belowMode = BelowCost::mode($est);
+        if ($belowMode !== 'allow' && ($below = BelowCost::lines($lines))) {
+            // المنع: الكاشير بحد خصم لا يبيع بخسارة إلا بموافقة مدير، والمالك والمدير بلا حد يتجاوزانه
+            if ($belowMode === 'block' && ! $approval && PosApprovalService::limit($user) !== null) {
+                throw ValidationException::withMessages(['items' => BelowCost::message($below[0]).' '.($below[0]['discounted']
+                    ? __('قلّل الخصم أو اطلب موافقة مدير.') : __('البيع بخسارة ممنوع في إعدادات المنشأة: اطلب من المدير تعديل السعر أو الموافقة.'))]);
+            }
+            // التنبيه: الواجهة ترسل below_cost_ok=false أولًا ثم true بعد تأكيد الكاشير (ولا يُفرض على من لا يرسله: المزامنة والقنوات الأخرى)
+            if ($belowMode === 'warn' && empty($data['offline_at']) && array_key_exists('below_cost_ok', $data) && ! $data['below_cost_ok']) {
+                throw ValidationException::withMessages(['below_cost' => BelowCost::messages($below)]);
             }
         }
         $payments = $this->normalizePayments($data['payments'] ?? [], $total, $party, $est->id);
