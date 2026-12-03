@@ -23,9 +23,21 @@ class PasswordResetController extends Controller
     public function email(Request $request): RedirectResponse
     {
         $request->validate(['email' => ['required', 'email']]);
-        Password::broker('users')->sendResetLink(['email' => $request->input('email'), 'is_active' => true]);
+        $email = strtolower(trim((string) $request->input('email')));
+        // نتيجة واضحة لكل حالة (طلب حسن #16): أُرسل، أو لا حساب بالبريد، أو طُلب قبل قليل، أو تعذّر الإرسال. والطلبات محدودة بخمس في الدقيقة
+        try {
+            $status = Password::broker('users')->sendResetLink(['email' => $email, 'is_active' => true]);
+        } catch (\Throwable $e) {
+            report($e);
 
-        return back()->with('status', __('إذا كان البريد مسجلًا لدينا فستصلك رسالة فيها رابط تعيين كلمة مرور جديدة خلال دقائق.'));
+            return back()->withInput()->withErrors(['email' => __('تعذّر إرسال الرسالة الآن. أعد المحاولة بعد قليل، أو تواصل مع الدعم.')]);
+        }
+
+        return match ($status) {
+            Password::RESET_LINK_SENT => back()->with('sent', $email),
+            Password::RESET_THROTTLED => back()->withInput()->withErrors(['email' => __('أرسلنا رابطًا لهذا البريد قبل قليل. افتح بريدك، أو انتظر دقيقة ثم اطلب رابطًا جديدًا.')]),
+            default => back()->withInput()->with('unknown', true)->withErrors(['email' => __('لا يوجد حساب مفعّل بهذا البريد. تأكد من كتابته، أو سجّل متجرًا جديدًا.')]),
+        };
     }
 
     public function show(Request $request, string $token): View

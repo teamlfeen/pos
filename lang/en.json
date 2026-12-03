@@ -14817,5 +14817,10 @@
     "تجديد الرمز": "Renew code",
     "من :min إلى :max حرفًا: أحرف إنجليزية صغيرة وأرقام وشرطة بينها، فريد، وليس اسمًا محجوزًا.": ":min to :max characters: lowercase English letters, numbers and hyphens between them, unique, and not a reserved name.",
     "تغيير رابط المنيو": "Change the menu link",
-    "الرابط الجديد:": "New link:"
+    "الرابط الجديد:": "New link:",
+    "تعذّر إرسال الرسالة الآن. أعد المحاولة بعد قليل، أو تواصل مع الدعم.": "We could not send the email right now. Try again shortly, or contact support.",
+    "أرسلنا رابطًا لهذا البريد قبل قليل. افتح بريدك، أو انتظر دقيقة ثم اطلب رابطًا جديدًا.": "We sent a link to this email a moment ago. Check your inbox, or wait a minute and request a new one.",
+    "لا يوجد حساب مفعّل بهذا البريد. تأكد من كتابته، أو سجّل متجرًا جديدًا.": "No active account uses this email. Check how you typed it, or register a new store.",
+    "أُرسل الرابط بنجاح": "Link sent",
+    "أرسلنا رابط تعيين كلمة المرور إلى :email. صلاحيته :min دقيقة، وإن لم تجده في الوارد فافتح البريد غير المرغوب.": "We sent a password reset link to :email. It is valid for :min minutes; if it is not in your inbox, check your spam folder."
 }

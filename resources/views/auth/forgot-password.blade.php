@@ -16,6 +16,16 @@
             <h1 class="text-xl font-bold">{{ __('نسيت كلمة المرور') }}</h1>
             <p class="text-sm text-slate-500">{{ \App\Support\StoreDomain::current()?->brandLabel() ?? __('نظام نقاط البيع والمخزون') }}</p>
         </div>
+        @if (session('sent'))
+            {{-- نجح الإرسال: رسالة واضحة بالبريد الذي وصل إليه الرابط --}}
+            <div class="mb-4 flex gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" role="status" data-reset-sent>
+                <span class="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-xs font-bold text-white" aria-hidden="true">✓</span>
+                <div>
+                    <div class="font-semibold">{{ __('أُرسل الرابط بنجاح') }}</div>
+                    <p class="mt-0.5">{{ __('أرسلنا رابط تعيين كلمة المرور إلى :email. صلاحيته :min دقيقة، وإن لم تجده في الوارد فافتح البريد غير المرغوب.', ['email' => session('sent'), 'min' => config('auth.passwords.users.expire')]) }}</p>
+                </div>
+            </div>
+        @endif
         @if (session('status'))
             <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">{{ session('status') }}</div>
         @endif
@@ -25,7 +35,8 @@
             <div>
                 <label class="label" for="email">{{ __('البريد الإلكتروني') }}</label>
                 <input id="email" name="email" type="email" value="{{ old('email') }}" class="input" required autofocus dir="ltr">
-                @error('email')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                @error('email')<p class="mt-1 text-sm text-red-600" role="alert" data-reset-error>{{ $message }}</p>@enderror
+                @if (session('unknown') && Route::has('signup') && ! \App\Support\StoreDomain::current())<a href="{{ route('signup') }}" class="mt-1 inline-block text-sm font-medium underline-offset-4 hover:underline">{{ __('تسجيل متجر جديد') }}</a>@endif
             </div>
             <button class="btn btn-primary w-full">{{ __('إرسال الرابط') }}</button>
         </form>
