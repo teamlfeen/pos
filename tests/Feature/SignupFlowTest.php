@@ -75,8 +75,14 @@ class SignupFlowTest extends TestCase
         // الرجوع لتغيير الطريقة مسموح
         $this->get(route('signup.method'))->assertOk();
 
+        // تسجيل ثانٍ مفتوح بالبريد نفسه (#114) يُغلق عند إنشاء المتجر
+        $orig = $this->req();
+        $twin = $orig->replicate()->forceFill(['token' => str_repeat('t', 64), 'email_token_hash' => hash('sha256', 'twin-link')]);
+        $twin->save();
         $this->post(route('signup.complete'), ['business_mode' => 'retail', 'business_kind' => 'tailoring', 'site_type' => 'store', 'plan' => Plan::SINGLE, 'cycle' => 'yearly'])
             ->assertRedirect(route('onboarding', 'identity'));
+        $this->assertNotNull($twin->refresh()->completed_at);
+        $this->assertNull($twin->user_id);
         $owner = User::where('email', 'saad@tailor.test')->firstOrFail();
         $this->assertAuthenticatedAs($owner);
         $this->assertTrue(password_verify('Secret123', $owner->password));
@@ -85,8 +91,8 @@ class SignupFlowTest extends TestCase
         $est = $owner->establishment;
         $this->assertSame(['خياط الأناقة', 'retail', 'tailoring'], [$est->name, $est->business_mode, $est->business_kind]);
         $this->assertSame('yearly', $est->subscription->requested_cycle);
-        $this->assertNotNull($this->req()->completed_at);
-        $this->assertSame($owner->id, $this->req()->user_id);
+        $this->assertNotNull($orig->refresh()->completed_at);
+        $this->assertSame($owner->id, $orig->user_id);
     }
 
     public function test_contact_details_are_edited_on_the_verification_page(): void
@@ -163,6 +169,27 @@ class SignupFlowTest extends TestCase
         $this->post(route('signup.email.verify'), ['email_code' => session('signup_debug_email_code')])->assertSessionHasErrors('email_code');
         $this->travel(Signup::LINK_HOURS + 1)->hours();
         $this->get(session('signup_debug_link'))->assertOk()->assertSee('الرابط غير صالح');
+    }
+
+    public function test_an_old_signup_link_for_an_email_that_already_has_a_store_leads_to_login(): void
+    {
+        // #114: بدأ المالك التسجيل مرتين، وأنشأ المتجر من الثاني؛ رابط بريد الأول لا يعيده إلى المعالج
+        $this->post('/signup', self::DETAILS);
+        $link = session('signup_debug_link');
+        $first = $this->req();
+        User::query()->create(['name' => 'سعد', 'email' => 'Saad@Tailor.test', 'password' => 'Secret123', 'role' => 'owner', 'establishment_id' => \App\Models\Establishment::query()->value('id')]);
+
+        $this->flushSession();
+        $this->get($link)->assertRedirect(route('login'))->assertSessionHas('warning')->assertSessionHasInput('email', 'saad@tailor.test');
+        $this->assertNotNull($first->refresh()->completed_at);
+        $this->get($link)->assertOk()->assertSee('الرابط غير صالح');
+
+        // ومن الجلسة نفسها: أي خطوة تحوّل إلى الدخول
+        $this->post('/signup', ['email' => 'other@tailor.test'] + self::DETAILS);
+        User::query()->whereRaw('lower(email) = ?', ['saad@tailor.test'])->update(['email' => 'Other@tailor.test']);
+        $this->get(route('signup.password'))->assertRedirect(route('login'));
+        $this->get(route('login'))->assertOk()->assertSee('data-login-warning', false)->assertSee('هذا البريد له متجر مسجّل من قبل', false);
+        $this->get('/signup')->assertOk()->assertSee('الخطوة 1 من 5');
     }
 
     public function test_the_other_language_name_shows_only_when_asked(): void

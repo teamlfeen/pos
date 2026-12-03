@@ -218,6 +218,21 @@ class Signup
         session()->forget(['signup_debug_email_code', 'signup_debug_link']);
     }
 
+    /**
+     * طلب لبريد صار له حساب (أكمل المالك تسجيلًا آخر بالبريد نفسه): يُغلق فلا يعود رابطه ولا جلسته إلى المعالج،
+     * ويُوجَّه صاحبه إلى الدخول. يبقى user_id فارغًا ليتميز عن الطلب الذي أنشأ المتجر.
+     */
+    public static function closeIfRegistered(?SignupRequest $req): bool
+    {
+        if (! $req || ! User::query()->whereRaw('lower(email) = ?', [mb_strtolower((string) $req->email)])->exists()) {
+            return false;
+        }
+        $req->forceFill(['completed_at' => now(), 'email_token_hash' => null, 'email_code_hash' => null, 'phone_code_hash' => null])->save();
+        session()->forget(self::SESSION);
+
+        return true;
+    }
+
     /** فتح رابط البريد: يوثّقه ويعيد الطلب إلى الجلسة (ولو من جهاز آخر) */
     public static function verifyEmail(string $token): ?SignupRequest
     {
@@ -264,6 +279,9 @@ class Signup
             }
             $owner->forceFill(['email_verified_at' => $req->email_verified_at])->save();
             $req->forceFill(['user_id' => $owner->id, 'completed_at' => now(), 'plan' => $plan->code, 'cycle' => $setup['cycle'], 'business_mode' => $setup['business_mode']])->save();
+            // طلبات أخرى مفتوحة بالبريد نفسه تُغلق، فلا تعيد روابطها المعالج بعد إنشاء المتجر
+            SignupRequest::query()->whereKeyNot($req->id)->whereNull('completed_at')->whereRaw('lower(email) = ?', [mb_strtolower((string) $req->email)])
+                ->update(['completed_at' => now(), 'email_token_hash' => null, 'email_code_hash' => null, 'phone_code_hash' => null]);
             app(Reminders::class)->newStore($owner->establishment, $owner, $plan->name.' — '.Subscription::CYCLES[$setup['cycle']].' ('.number_format($plan->price($setup['cycle']), 2).' ريال) · '.Activity::MODES[$setup['business_mode']].' › '.$owner->establishment->activities()->value('name'));
 
             return $owner;

@@ -14653,5 +14653,6 @@
     "مستندات ناقصة: :n": "Missing documents: :n",
     "بطاقات فيزا وماستركارد": "Visa and Mastercard cards",
     "سبب الرفض:": "Rejection reason:",
-    "حدود المبالغ": "Amount limits"
+    "حدود المبالغ": "Amount limits",
+    "هذا البريد له متجر مسجّل من قبل، فلم يعد رابط التسجيل صالحًا. سجّل الدخول، وإن نسيت كلمة المرور فاختر «نسيت كلمة المرور».": "This email already has a registered store, so the sign-up link is no longer valid. Log in, and if you've forgotten your password choose “Forgot password?”."
 }

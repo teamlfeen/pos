@@ -36,6 +36,9 @@ class SignupController extends Controller
         }
         $req = Signup::current();
         $this->locale($request, $req);
+        if (Signup::closeIfRegistered($req)) {
+            return $this->toLogin($req);
+        }
         if ($req && ! $request->boolean('edit')) {
             return $this->toStep($req);
         }
@@ -202,6 +205,9 @@ class SignupController extends Controller
 
             return view('platform.signup.expired');
         }
+        if (Signup::closeIfRegistered($req)) {
+            return $this->toLogin($req);
+        }
 
         return $this->toStep($req)->with('status', $req->step() === 'verify' ? __('وثّقنا بريدك. بقي التحقق من جوالك.') : __('وثّقنا بريدك. عيّن كلمة المرور لحسابك.'));
     }
@@ -318,6 +324,13 @@ class SignupController extends Controller
     }
 
     /** صفحة خطوة: الطلب في خطوتها (أو بعدها لخطوة طريقة الإعداد)، وإلا يعود إلى خطوته */
+    /** البريد له متجر من قبل: إلى الدخول ببريده، مع «نسيت كلمة المرور» إن لم يتذكرها */
+    private function toLogin(\App\Models\SignupRequest $req): RedirectResponse
+    {
+        return redirect()->route('login')->withInput(['email' => $req->email])
+            ->with('warning', __('هذا البريد له متجر مسجّل من قبل، فلم يعد رابط التسجيل صالحًا. سجّل الدخول، وإن نسيت كلمة المرور فاختر «نسيت كلمة المرور».'));
+    }
+
     private function page(Request $request, string $step, ?\Closure $extra = null): View|RedirectResponse
     {
         $req = $this->at($request, $step);
@@ -333,6 +346,9 @@ class SignupController extends Controller
         abort_unless(config('platform.signup_enabled'), 404);
         $req = Signup::current();
         $this->locale($request, $req);
+        if (Signup::closeIfRegistered($req)) {
+            return $this->toLogin($req);
+        }
         if (! $req) {
             return redirect()->route(app()->getLocale() === 'en' ? 'signup.en' : 'signup')
                 ->with('warning', __('انتهت جلسة التسجيل — أدخل بياناتك لتبدأ أو تكمل من حيث توقفت.'));

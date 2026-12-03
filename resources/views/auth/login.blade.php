@@ -10,6 +10,9 @@
     @if (session('status'))
         <div class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">{{ session('status') }}</div>
     @endif
+    @if (session('warning'))
+        <div class="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200" data-login-warning>{{ session('warning') }}</div>
+    @endif
     <form method="POST" action="/login" class="space-y-5">
         @csrf
         <div>
