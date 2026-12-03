@@ -226,7 +226,16 @@
                     <div><label class="label" for="sp-hd">{{ __('مدة الحجز (أيام)') }}</label><input id="sp-hd" name="hold_days" type="number" min="0" max="60" class="input" dir="ltr" value="{{ $settings['hold_days'] }}" required></div>
                     <div class="sm:col-span-2"><label class="label" for="sp-wd">{{ __('يوم التسوية الأسبوعي') }}</label><select id="sp-wd" name="payout_weekday" class="input">@foreach ($days as $i => $d)<option value="{{ $i }}" @selected((int) $settings['payout_weekday'] === $i)>{{ $d }}</option>@endforeach</select></div>
                 </div>
-                <p class="text-xs leading-5 text-slate-500">{{ __('الرسوم تُخصم من محفظة المنشأة مع كل دفعة عبر حساب المنصة، وتُرد إن استُرد الطلب. المبلغ يصير متاحًا بعد اكتمال الطلب ومرور مدة الحجز، وتُنشأ التسويات في يومها لكل منشأة حددت حساب الاستلام.') }}</p>
+                <p class="text-xs leading-5 text-slate-500">{{ __('الرسوم تُخصم من محفظة المنشأة مع كل دفعة عبر حساب المنصة، وتُرد إن استُرد الطلب. المبلغ يصير متاحًا بعد اكتمال الطلب ومرور مدة الحجز، وتُنشأ التسويات في موعد الدورة التي تختارها كل منشأة (اليوم الأسبوعي أعلاه للدورة الأسبوعية).') }}</p>
+                <h3 class="pt-1 text-sm font-bold" id="transfer-fees">{{ __('رسوم تحويل التسوية') }}</h3>
+                <div class="grid gap-3 sm:grid-cols-3" data-transfer-fees>
+                    <div><label class="label" for="sp-tt">{{ __('حد المبلغ (ر.س)') }}</label><input id="sp-tt" name="transfer_fee_threshold" type="number" step="0.01" min="0" class="input" dir="ltr" value="{{ $settings['transfer_fee_threshold'] }}" required></div>
+                    <div><label class="label" for="sp-ts">{{ __('أقل من الحد (ر.س)') }}</label><input id="sp-ts" name="transfer_fee_small" type="number" step="0.01" min="0" max="500" class="input" dir="ltr" value="{{ $settings['transfer_fee_small'] }}" required></div>
+                    <div><label class="label" for="sp-tl">{{ __('الحد فأكثر (ر.س)') }}</label><input id="sp-tl" name="transfer_fee_large" type="number" step="0.01" min="0" max="500" class="input" dir="ltr" value="{{ $settings['transfer_fee_large'] }}" required></div>
+                    <div class="sm:col-span-2"><label class="label" for="sp-vn">{{ __('الرقم الضريبي للمنصة') }}</label><input id="sp-vn" name="vat_number" class="input font-mono" dir="ltr" inputmode="numeric" maxlength="15" placeholder="3XXXXXXXXXXXXX3" value="{{ old('vat_number', $settings['vat_number']) }}"></div>
+                    <div><label class="label" for="sp-vr">{{ __('نسبة الضريبة (%)') }}</label><input id="sp-vr" name="vat_rate" type="number" step="0.01" min="0" max="30" class="input" dir="ltr" value="{{ $settings['vat_rate'] }}" required></div>
+                </div>
+                <p class="text-xs leading-5 text-slate-500">{{ __('تُخصم من كل تسوية حسب مبلغها، وتظهر في كشفها. تُضاف الضريبة على الرسوم فقط إن أُدخل الرقم الضريبي للمنصة.') }}</p>
             </section>
             <section class="card space-y-4">
                 <h2 class="font-bold">{{ __('تابي وتمارا (حساب المنصة)') }}</h2>

@@ -10,7 +10,7 @@ class StoreWalletEntry extends Model
 {
     protected $guarded = ['id'];
 
-    public const KINDS = ['payment' => 'دفعة طلب', 'fee' => 'رسوم الدفع', 'refund' => 'استرداد', 'fee_refund' => 'رد رسوم', 'shipping' => 'تكلفة شحنة', 'ship_void' => 'رد تكلفة شحنة'];
+    public const KINDS = ['payment' => 'دفعة طلب', 'fee' => 'رسوم الدفع', 'refund' => 'استرداد', 'fee_refund' => 'رد رسوم', 'shipping' => 'تكلفة شحنة', 'ship_void' => 'رد تكلفة شحنة', 'transfer' => 'رسوم تحويل التسوية'];
 
     protected function casts(): array
     {

@@ -137,11 +137,11 @@ class PayoutAccountTest extends TestCase
     public function test_pages_permissions_and_certificates(): void
     {
         $this->submit();
-        $this->actingAs($this->owner)->get(route('online-stores.wallet'))->assertOk()->assertSee('data-payout-account', false)->assertSee('بانتظار مراجعة المنصة');
+        $this->actingAs($this->owner)->get(route('online-stores.payouts'))->assertOk()->assertSee('data-payout-account', false)->assertSee('بانتظار مراجعة المنصة');
         $this->actingAs($this->owner)->get(route('payout-account.certificate'))->assertOk()->assertHeader('content-disposition');
         $this->assertStringStartsWith('inline', $this->actingAs($this->owner)->get(route('payout-account.certificate'))->headers->get('content-disposition'));
         // الشهادة تُعرض معاينةً في الصفحة نفسها (Hassan #103-ب)
-        $this->actingAs($this->owner)->get(route('online-stores.wallet'))->assertSee('data-preview data-preview-title="'.__('شهادة الآيبان').'"', false);
+        $this->actingAs($this->owner)->get(route('online-stores.payouts'))->assertSee('data-preview data-preview-title="'.__('شهادة الآيبان').'"', false);
 
         $cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
         $this->actingAs($cashier)->put(route('payout-account.update'), ['iban' => self::IBAN, 'holder' => 'x'])->assertForbidden();

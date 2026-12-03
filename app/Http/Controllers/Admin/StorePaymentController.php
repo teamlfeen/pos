@@ -60,7 +60,7 @@ class StorePaymentController extends Controller
                 'pending' => (float) StoreWalletEntry::whereNull('store_payout_id')->where(fn ($q) => $q->whereNull('available_at')->orWhere('available_at', '>', $now))->sum('amount'),
                 'available' => (float) StoreWalletEntry::whereNull('store_payout_id')->whereNotNull('available_at')->where('available_at', '<=', $now)->sum('amount'),
                 'due' => (float) StorePayout::where('status', 'pending')->sum('net'),
-                'fees' => (float) -StoreWalletEntry::whereIn('kind', ['fee', 'fee_refund'])->sum('amount'),
+                'fees' => (float) -StoreWalletEntry::whereIn('kind', ['fee', 'fee_refund', 'transfer'])->sum('amount'),
             ],
             'pendingCount' => $pendingCount,
             'accountsPending' => $accountsPending,
@@ -86,6 +86,11 @@ class StorePaymentController extends Controller
             'bnpl_fee_percent' => ['required', 'numeric', 'min:0', 'max:30'],
             'hold_days' => ['required', 'integer', 'min:0', 'max:60'],
             'payout_weekday' => ['required', 'integer', Rule::in(range(0, 6))],
+            'transfer_fee_small' => ['nullable', 'numeric', 'min:0', 'max:500'],
+            'transfer_fee_large' => ['nullable', 'numeric', 'min:0', 'max:500'],
+            'transfer_fee_threshold' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'vat_number' => ['nullable', 'regex:/^3\d{13}3$/'],
+            'vat_rate' => ['nullable', 'numeric', 'min:0', 'max:30'],
             'tabby.secret_key' => ['nullable', 'string', 'max:600'],
             'tabby.merchant_code' => ['nullable', 'string', 'max:120'],
             'tamara.token' => ['nullable', 'string', 'max:2000'],
@@ -93,7 +98,10 @@ class StorePaymentController extends Controller
         ]);
         $old = PlatformSetting::get('store_payments');
         $out = array_map('floatval', array_intersect_key($data, array_flip(['card_fee_percent', 'card_fee_fixed', 'bnpl_fee_percent'])))
-            + ['hold_days' => (int) $data['hold_days'], 'payout_weekday' => (int) $data['payout_weekday']];
+            + ['hold_days' => (int) $data['hold_days'], 'payout_weekday' => (int) $data['payout_weekday'], 'vat_number' => $data['vat_number'] ?? null];
+        foreach (['transfer_fee_small', 'transfer_fee_large', 'transfer_fee_threshold', 'vat_rate'] as $k) {
+            $out[$k] = (float) ($data[$k] ?? $old[$k] ?? StorePayments::DEFAULTS[$k]); // رسوم تحويل التسوية (TAS-3012)
+        }
         foreach (['tabby' => ['secret_key' => true, 'merchant_code' => false], 'tamara' => ['token' => true, 'notification_key' => true]] as $p => $fields) {
             $out[$p] = ['live' => $request->boolean($p.'.live')];
             foreach ($fields as $k => $secret) {
@@ -361,14 +369,13 @@ class StorePaymentController extends Controller
     public function cancel(StorePayout $payout): RedirectResponse
     {
         abort_unless($payout->status === 'pending', 404);
-        StoreWalletEntry::where('store_payout_id', $payout->id)->update(['store_payout_id' => null]);
-        $payout->update(['status' => 'cancelled']);
+        StorePayments::cancelPayout($payout);
 
         return back()->with('status', __('أُلغيت التسوية :number، وعادت حركاتها إلى الرصيد المتاح.', ['number' => $payout->number]));
     }
 
     public function show(StorePayout $payout): View
     {
-        return view('store-payout', ['payout' => $payout->load('entries.order:id,public_id,number', 'establishment'), 'admin' => true]);
+        return view('store-payout', ['payout' => $payout->load('entries.order:id,public_id,number', 'establishment'), 'admin' => true, 'platform' => StorePayments::platform()]);
     }
 }

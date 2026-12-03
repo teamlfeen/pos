@@ -209,11 +209,9 @@ Artisan::command('store-payments:reconcile', function (\App\Services\StorePaymen
     $this->info('الطلبات المتابعة: '.$payments->reconcile());
 })->purpose('متابعة دفعات طلبات المتجر الإلكتروني');
 Schedule::command('store-payments:reconcile')->everyTwoMinutes()->withoutOverlapping();
-Artisan::command('store-payouts:prepare {--force : بلا انتظار يوم التسوية}', function (\App\Services\StorePayments $payments) {
-    if (! $this->option('force') && ! \App\Services\StorePayments::payoutDay()) {
-        return $this->line('ليس يوم التسوية.');
-    }
-    $this->info('التسويات المنشأة: '.$payments->preparePayouts());
+// كل منشأة في موعد دورتها (يومية، أو أسبوعية في يوم المنصة، أو شهرية أول الشهر؛ و«عند الطلب» من صفحة التسويات) — TAS-3012
+Artisan::command('store-payouts:prepare {--force : كل المنشآت بلا انتظار موعد دورتها}', function (\App\Services\StorePayments $payments) {
+    $this->info('التسويات المنشأة: '.$payments->preparePayouts(null, ! $this->option('force')));
 })->purpose('إنشاء تسويات مدفوعات المتاجر المستحقة');
 Schedule::command('store-payouts:prepare')->dailyAt('06:00')->timezone(config('app.display_timezone'));
 

@@ -18,7 +18,7 @@
 <body class="bg-slate-100 p-4 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <div class="mx-auto max-w-3xl">
         <div class="no-print mb-3 flex gap-2">
-            <a href="{{ $admin ? route('admin.store-payments.index', ['tab' => 'payouts']) : route('online-stores.wallet', ['tab' => 'payouts']) }}" class="btn btn-ghost">{{ __('رجوع') }}</a>
+            <a href="{{ $admin ? route('admin.store-payments.index', ['tab' => 'payouts']) : route('online-stores.payouts') }}" class="btn btn-ghost">{{ __('رجوع') }}</a>
             <button onclick="print()" class="btn btn-primary">{{ __('طباعة') }}</button>
         </div>
         <div class="card space-y-5">
@@ -44,8 +44,32 @@
                 @if ((float) $payout->refunds)<div class="flex justify-between"><dt class="text-slate-500">{{ __('المسترد') }}</dt><dd class="tabular-nums" dir="ltr">-{{ $f($payout->refunds) }}</dd></div>@endif
                 <div class="flex justify-between"><dt class="text-slate-500">{{ __('الرسوم') }}</dt><dd class="tabular-nums" dir="ltr">-{{ $f($payout->fees) }}</dd></div>
                 @if ((float) $payout->shipping)<div class="flex justify-between"><dt class="text-slate-500">{{ __('تكلفة الشحنات') }}</dt><dd class="tabular-nums" dir="ltr">-{{ $f($payout->shipping) }}</dd></div>@endif
+                @if ((float) $payout->transfer_fee)<div class="flex justify-between" data-transfer-fee><dt class="text-slate-500">{{ __('رسوم التحويل') }}</dt><dd class="tabular-nums" dir="ltr">-{{ $f($payout->transfer_fee) }}</dd></div>@endif
+                @if ((float) $payout->transfer_vat)<div class="flex justify-between" data-transfer-vat><dt class="text-slate-500">{{ __('ضريبة رسوم التحويل') }}</dt><dd class="tabular-nums" dir="ltr">-{{ $f($payout->transfer_vat) }}</dd></div>@endif
                 <div class="flex justify-between border-t border-slate-200 pt-1.5 text-base font-bold dark:border-slate-800"><dt>{{ __('الصافي المحوَّل') }}</dt><dd class="tabular-nums">{{ $f($payout->net) }} <x-sar /></dd></div>
             </dl>
+            @if ((float) $payout->transfer_fee)
+                {{-- فاتورة رسوم التحويل من المنصة إلى المنشأة: ضريبية مبسطة إن كان للمنصة رقم ضريبي --}}
+                <section class="rounded-xl border border-slate-200 p-4 text-sm dark:border-slate-800" data-fee-invoice>
+                    <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                        <h2 class="font-bold">{{ $payout->platform_vat_number ? __('فاتورة ضريبية مبسطة: رسوم التحويل') : __('فاتورة رسوم التحويل') }}</h2>
+                        <bdi dir="ltr" class="text-xs text-slate-500">FEE-{{ $payout->number }}</bdi>
+                    </div>
+                    <dl class="grid gap-2 sm:grid-cols-2">
+                        <div><dt class="text-slate-500">{{ __('المورّد') }}</dt><dd>{{ \App\Support\Brand::name() }}@if ($payout->platform_vat_number) · {{ __('الرقم الضريبي') }} <bdi dir="ltr">{{ $payout->platform_vat_number }}</bdi>@endif</dd></div>
+                        <div><dt class="text-slate-500">{{ __('العميل') }}</dt><dd>{{ $est->name }}</dd></div>
+                    </dl>
+                    <table class="table mt-2 text-sm">
+                        <thead><tr><th>{{ __('البند') }}</th><th class="text-end">{{ __('المبلغ') }}</th>@if ($payout->platform_vat_number)<th class="text-end">{{ __('الضريبة') }}</th>@endif<th class="text-end">{{ __('الإجمالي') }}</th></tr></thead>
+                        <tbody><tr>
+                            <td>{{ __('رسوم تحويل التسوية :number', ['number' => $payout->number]) }}</td>
+                            <td class="text-end tabular-nums">{{ $f($payout->transfer_fee) }}</td>
+                            @if ($payout->platform_vat_number)<td class="text-end tabular-nums">{{ $f($payout->transfer_vat) }}</td>@endif
+                            <td class="text-end font-semibold tabular-nums">{{ $f((float) $payout->transfer_fee + (float) $payout->transfer_vat) }} <x-sar /></td>
+                        </tr></tbody>
+                    </table>
+                </section>
+            @endif
         </div>
     </div>
 </body>

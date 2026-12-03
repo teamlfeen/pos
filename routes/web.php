@@ -1486,6 +1486,9 @@ Route::middleware('auth')->group(function () {
             Route::get('/online-stores/wallet', 'index')->name('online-stores.wallet');
             Route::put('/online-stores/wallet/account', [PayoutAccountController::class, 'update'])->name('online-stores.wallet.account');
             Route::get('/online-stores/wallet/payouts/{payout}', 'payout')->wherePublicId('payout')->name('online-stores.wallet.payout');
+            Route::get('/online-stores/payouts', 'payouts')->name('online-stores.payouts');
+            Route::put('/online-stores/payouts/cycle', 'cycle')->name('online-stores.payouts.cycle');
+            Route::post('/online-stores/payouts/request', 'requestPayout')->middleware('throttle:5,1')->name('online-stores.payouts.request');
         });
         // مقارنة المنتجات و«شوهدت مؤخرًا» (TAS-2936)
         Route::middleware('can:settings')->controller(StoreCompareController::class)->group(function () {

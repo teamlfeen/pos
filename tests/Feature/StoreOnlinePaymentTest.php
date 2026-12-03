@@ -138,9 +138,11 @@ class StoreOnlinePaymentTest extends TestCase
         $this->actingAs(PlatformAdmin::query()->firstOrFail(), 'platform')->post(route('admin.store-payments.account', $this->owner->establishment), ['action' => 'approve'])->assertSessionHasNoErrors();
         $this->assertSame(1, app(StorePayments::class)->preparePayouts());
         $payout = StorePayout::sole();
-        $this->assertEquals([200.0, 6.0, 194.0], [(float) $payout->gross, (float) $payout->fees, (float) $payout->net]);
-        $this->actingAs($this->owner)->get(route('online-stores.wallet', ['tab' => 'payouts']))->assertOk()->assertSee($payout->number);
-        $this->actingAs($this->owner)->get(route('online-stores.wallet.payout', $payout))->assertOk()->assertSee('كشف تسوية')->assertSee('194.00');
+        // رسوم التحويل (TAS-3012): أقل من 2500 = 25 ر.س، بلا ضريبة لأن المنصة بلا رقم ضريبي
+        $this->assertEquals([200.0, 6.0, 25.0, 0.0, 169.0], [(float) $payout->gross, (float) $payout->fees, (float) $payout->transfer_fee, (float) $payout->transfer_vat, (float) $payout->net]);
+        $this->actingAs($this->owner)->get(route('online-stores.wallet', ['tab' => 'payouts']))->assertRedirect(route('online-stores.payouts'));
+        $this->actingAs($this->owner)->get(route('online-stores.payouts'))->assertOk()->assertSee($payout->number);
+        $this->actingAs($this->owner)->get(route('online-stores.wallet.payout', $payout))->assertOk()->assertSee('كشف تسوية')->assertSee('169.00')->assertSee('رسوم التحويل');
 
         $admin = PlatformAdmin::query()->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index'))->assertOk()->assertSee($payout->number);
@@ -148,11 +150,11 @@ class StoreOnlinePaymentTest extends TestCase
         $payout->refresh();
         $this->assertSame('paid', $payout->status);
         $transfer = AccountTransfer::findOrFail($payout->account_transfer_id);
-        $this->assertEquals([194.0, 6.0], [(float) $transfer->amount, (float) $transfer->fee]);
+        $this->assertEquals([169.0, 31.0], [(float) $transfer->amount, (float) $transfer->fee]);
         $this->assertEquals(0.0, (float) $wallet->fresh()->balance);
         $bank = FinancialAccount::findOrFail(StorePayoutAccount::sole()->financial_account_id);
         $this->assertSame([$bank->id, 'SA0380000000608010167519'], [$transfer->to_account_id, $bank->iban]); // آيبان التسوية = حساب بنكي قائم في الدفاتر فيُعاد استعماله
-        $this->assertEquals(['pending' => 0.0, 'available' => 0.0, 'paid' => 194.0], StorePayments::balances($order->establishment_id));
+        $this->assertEquals(['pending' => 0.0, 'available' => 0.0, 'paid' => 169.0], StorePayments::balances($order->establishment_id));
     }
 
     public function test_unpaid_order_stays_hidden_from_the_merchant_and_declined_card_returns_to_the_pay_page(): void
@@ -294,7 +296,8 @@ class StoreOnlinePaymentTest extends TestCase
             $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => $tab]))->assertOk();
         }
         $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('الدفع الإلكتروني')->assertSee('محفظة المدفوعات');
-        $this->actingAs($this->owner)->get(route('online-stores.wallet'))->assertOk()->assertSee('الرصيد المعلّق')->assertSee('لم تحدد حساب التسوية بعد');
+        $this->actingAs($this->owner)->get(route('online-stores.wallet'))->assertOk()->assertSee('الرصيد المعلّق')->assertSee('data-payouts-link', false);
+        $this->actingAs($this->owner)->get(route('online-stores.payouts'))->assertOk()->assertSee('لم تحدد حساب التسوية بعد');
     }
 
     /** TAS-3036: «موافقة» لدى تابي/تمارا تطلب رمز الجوال؛ الإلغاء يعود إلى صفحة المزود، والرمز الخاطئ يرفض */

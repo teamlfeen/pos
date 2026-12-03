@@ -41,7 +41,7 @@ class StoreSettingsSectionTest extends TestCase
         foreach (['online-stores.maintenance', 'online-stores.banners', 'online-stores.compare', 'online-stores.payments', 'online-stores.shipping', 'online-stores.addons'] as $r) {
             $page->assertSee('href="'.route($r, $this->second).'"', false);
         }
-        $page->assertSeeInOrder(['العامة', 'المتاجر والحالة', 'التصميم والمحتوى', 'تصميم المتجر', 'المنتجات', 'التقييمات', 'الدفع والشحن', 'المحفظة والتسوية', 'العملاء والرسائل', 'السلال المتروكة', 'الإضافات', 'إضافات المتجر']);
+        $page->assertSeeInOrder(['العامة', 'المتاجر والحالة', 'التصميم والمحتوى', 'تصميم المتجر', 'المنتجات', 'التقييمات', 'الدفع والشحن', 'محفظة المدفوعات', 'التسويات', 'العملاء والرسائل', 'السلال المتروكة', 'الإضافات', 'إضافات المتجر']);
         $page->assertSee('aria-current="page"', false);
         // المتجر يُتذكّر: الصفحات التي بلا متجر في مسارها تبقى عليه
         $this->assertSame($this->second->id, session(StoreNav::SESSION));

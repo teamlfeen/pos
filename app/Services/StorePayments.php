@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\OnlineOrder;
@@ -48,7 +49,11 @@ class StorePayments
     /** حسابات المنصة المالية لمدفوعات المتجر (account()) */
     public const SYSTEM_ACCOUNTS = ['store_wallet', 'store_card', 'store_tabby', 'store_tamara'];
 
-    public const DEFAULTS = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1.0, 'bnpl_fee_percent' => 7.0, 'hold_days' => 3, 'payout_weekday' => 0];
+    public const DEFAULTS = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1.0, 'bnpl_fee_percent' => 7.0, 'hold_days' => 3, 'payout_weekday' => 0,
+        'transfer_fee_small' => 25.0, 'transfer_fee_large' => 6.0, 'transfer_fee_threshold' => 2500.0, 'vat_number' => null, 'vat_rate' => 15.0];
+
+    /** دورات التسوية التي يختارها التاجر (TAS-3012)، والأسبوعية في يوم المنصة */
+    public const CYCLES = ['daily' => 'يومية', 'weekly' => 'أسبوعية', 'monthly' => 'شهرية', 'manual' => 'عند الطلب'];
 
     public function __construct(private readonly HyperPay $hyperpay) {}
 
@@ -766,35 +771,95 @@ class StorePayments
             ? FinancialAccount::where('establishment_id', $estId)->where('type', 'bank')->where('is_active', true)->find($account->financial_account_id) : null;
     }
 
+    /** دورة تسوية المنشأة (الافتراضية أسبوعية) */
+    public static function cycle(int|Establishment $est): string
+    {
+        $est = $est instanceof Establishment ? $est : Establishment::find($est);
+        $c = $est?->settings['payout_cycle'] ?? null;
+
+        return isset(self::CYCLES[$c]) ? $c : 'weekly';
+    }
+
+    /** هل يحين موعد الدورة في هذا اليوم؟ (الشهرية أول كل شهر، و«عند الطلب» لا تحين تلقائيًا) */
+    public static function cycleDue(string $cycle, ?Carbon $at = null): bool
+    {
+        $at ??= now(config('app.display_timezone'));
+
+        return match ($cycle) {
+            'daily' => true,
+            'weekly' => $at->dayOfWeek === (int) self::platform()['payout_weekday'],
+            'monthly' => $at->day === 1,
+            default => false,
+        };
+    }
+
+    /** موعد التسوية التلقائية القادم للدورة، وnull لـ«عند الطلب» */
+    public static function nextRun(string $cycle, ?Carbon $from = null): ?Carbon
+    {
+        $d = ($from ?? now(config('app.display_timezone')))->copy()->startOfDay()->addDay();
+        for ($i = 0; $cycle !== 'manual' && $i < 32; $i++, $d->addDay()) {
+            if (self::cycleDue($cycle, $d)) {
+                return $d;
+            }
+        }
+
+        return null;
+    }
+
     /**
-     * دورة التسوية (أسبوعيًا في يومها، أو يدويًا من لوحة المنصة): لكل منشأة لها رصيد متاح موجب وحساب استلام، تسوية «مستحقة» بكشف حركاتها.
+     * رسوم تحويل التسوية حسب مبلغها: أقل من الحد = الرسم الأعلى، والحد فأكثر = الأقل، وضريبتها إن كان للمنصة رقم ضريبي.
+     *
+     * @return array{fee: float, vat: float, total: float, rate: float, vat_number: ?string}
+     */
+    public static function transferFee(float $amount): array
+    {
+        $s = self::platform();
+        $fee = round((float) ($amount < (float) $s['transfer_fee_threshold'] ? $s['transfer_fee_small'] : $s['transfer_fee_large']), 2);
+        $vatNo = filled($s['vat_number']) ? (string) $s['vat_number'] : null;
+        $rate = $vatNo ? (float) $s['vat_rate'] : 0.0;
+        $vat = round($fee * $rate / 100, 2);
+
+        return ['fee' => $fee, 'vat' => $vat, 'total' => round($fee + $vat, 2), 'rate' => $rate, 'vat_number' => $vatNo];
+    }
+
+    /**
+     * إنشاء التسويات: لكل منشأة لها رصيد متاح يزيد على رسوم التحويل وحساب استلام معتمد، تسوية «مستحقة» بكشف حركاتها،
+     * ورسوم التحويل وضريبتها حركة مخصومة فيها. $due = المنشآت التي تحين دورتها اليوم فقط (الأمر اليومي).
      *
      * @return int عدد التسويات المنشأة
      */
-    public function preparePayouts(?int $estId = null): int
+    public function preparePayouts(?int $estId = null, bool $due = false): int
     {
         $n = 0;
         $ids = StoreWalletEntry::whereNull('store_payout_id')->whereNotNull('available_at')->where('available_at', '<=', now())
             ->when($estId, fn ($q) => $q->where('establishment_id', $estId))->distinct()->pluck('establishment_id');
         foreach ($ids as $id) {
+            $cycle = self::cycle($id);
+            if ($due && ! self::cycleDue($cycle)) {
+                continue;
+            }
             $account = PayoutAccounts::for($id);
             if (! $account?->isApproved() || ! self::payoutAccount($id) || StorePayout::where('establishment_id', $id)->where('status', 'pending')->exists()) {
                 continue; // بلا حساب تسوية معتمد، أو تسوية سابقة لم تُنفّذ بعد (تُضم حركاتها الجديدة للدورة التالية)
             }
-            DB::transaction(function () use ($id, $account, &$n) {
+            DB::transaction(function () use ($id, $account, $cycle, &$n) {
                 $entries = StoreWalletEntry::where('establishment_id', $id)->whereNull('store_payout_id')->whereNotNull('available_at')->where('available_at', '<=', now())->lockForUpdate()->get();
-                $net = round((float) $entries->sum('amount'), 2);
-                if ($net <= 0) {
-                    return;
+                $available = round((float) $entries->sum('amount'), 2);
+                $t = self::transferFee($available);
+                if ($available <= $t['total']) {
+                    return; // المتاح لا يغطي رسوم التحويل، فيبقى للدورة التالية
                 }
                 $sum = fn (array $kinds) => round((float) $entries->whereIn('kind', $kinds)->sum('amount'), 2);
                 $payout = StorePayout::create([
                     'establishment_id' => $id, 'number' => 'PO-'.now()->format('ymd').'-'.str_pad((string) (StorePayout::where('establishment_id', $id)->count() + 1), 3, '0', STR_PAD_LEFT),
                     'period_from' => $entries->min('created_at'), 'period_to' => now()->toDateString(),
-                    'gross' => $sum(['payment']), 'fees' => -$sum(['fee', 'fee_refund']), 'shipping' => -$sum(['shipping', 'ship_void']), 'refunds' => -$sum(['refund']), 'net' => $net,
+                    'gross' => $sum(['payment']), 'fees' => -$sum(['fee', 'fee_refund']), 'shipping' => -$sum(['shipping', 'ship_void']), 'refunds' => -$sum(['refund']),
+                    'transfer_fee' => $t['fee'], 'transfer_vat' => $t['vat'], 'platform_vat_number' => $t['vat_number'], 'cycle' => $cycle, 'net' => round($available - $t['total'], 2),
                     'iban' => $account->iban, 'bank_name' => $account->bank_name, 'holder' => $account->holder,
                 ]);
                 StoreWalletEntry::whereKey($entries->pluck('id'))->update(['store_payout_id' => $payout->id]);
+                StoreWalletEntry::create(['establishment_id' => $id, 'store_payout_id' => $payout->id, 'kind' => 'transfer', 'amount' => -$t['total'], 'available_at' => now(),
+                    'description' => $t['vat'] > 0 ? 'رسوم تحويل التسوية '.$payout->number.' شاملة الضريبة' : 'رسوم تحويل التسوية '.$payout->number]);
                 $n++;
             });
         }
@@ -802,10 +867,14 @@ class StorePayments
         return $n;
     }
 
-    /** يوم التسوية الأسبوعي (أمر store-payouts:prepare يوميًا، ويعمل في اليوم المحدد فقط) */
-    public static function payoutDay(?Carbon $at = null): bool
+    /** إلغاء تسوية مستحقة: تعود حركاتها إلى المتاح وتُحذف رسوم تحويلها */
+    public static function cancelPayout(StorePayout $payout): void
     {
-        return ($at ?? now(config('app.display_timezone')))->dayOfWeek === (int) self::platform()['payout_weekday'];
+        DB::transaction(function () use ($payout) {
+            StoreWalletEntry::where('store_payout_id', $payout->id)->where('kind', 'transfer')->delete();
+            StoreWalletEntry::where('store_payout_id', $payout->id)->update(['store_payout_id' => null]);
+            $payout->update(['status' => 'cancelled']);
+        });
     }
 
     /**
@@ -827,7 +896,7 @@ class StorePayments
             if ($owner && $bank) {
                 $wallet = FinancialAccount::firstOrCreate(['establishment_id' => $p->establishment_id, 'system_key' => 'store_wallet'], ['type' => 'wallet', 'name' => 'محفظة مدفوعات المتجر الإلكتروني', 'is_active' => true, 'all_branches' => true]);
                 $transfer = app(AccountTransferService::class)->create([
-                    'from_account_id' => $wallet->id, 'to_account_id' => $bank->id, 'amount' => (float) $p->net, 'fee' => round((float) $p->fees + (float) $p->shipping, 2),
+                    'from_account_id' => $wallet->id, 'to_account_id' => $bank->id, 'amount' => (float) $p->net, 'fee' => round((float) $p->fees + (float) $p->shipping + (float) $p->transfer_fee + (float) $p->transfer_vat, 2),
                     'reference' => Str::limit($reference, 60, ''), 'notes' => 'تسوية مدفوعات المتجر الإلكتروني '.$p->number,
                 ], $owner, true);
             }
