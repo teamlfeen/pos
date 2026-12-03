@@ -239,7 +239,7 @@ class MenuDesignTest extends TestCase
         $this->assertSame(['none', 'flower', 'start', 'none', 'wave', 'plain', null, 'cairo', 'ruqaa'], [$d['art']['frame'], $d['art']['price'], $d['art']['price_pos'], $d['decor']['top'], $d['decor']['bottom'], $d['bg']['kind'], $d['bg']['image'], $d['font_head'], $d['font_title']]);
         $this->assertCount(MenuDesign::FEATURES_MAX, $d['features']['items']);
         $this->assertSame(['icon' => 'star', 'text' => 'توصيل سريع', 'text_en' => null], $d['features']['items'][0]);
-        $this->assertSame(['menu', 'note', 'features', 'popular', 'cats'], $d['order']);
+        $this->assertSame(['ways', 'search', 'contact', 'menu', 'note', 'features', 'popular', 'cats'], $d['order']);
 
         // تبديل القالب يبقي مزايا التاجر ونصه، والمزايا الفارغة تُملأ بنماذج القالب الجديد
         $mine = MenuDesign::applyTemplate(['features' => ['items' => [['icon' => 'gift', 'text' => 'تغليف هدايا']]], 'note' => ['text' => 'أهلًا']], 'grocery');
@@ -270,7 +270,8 @@ class MenuDesignTest extends TestCase
         $this->ok($token, 'update_menu_design', ['template' => 'homemade', 'design' => ['features' => ['items' => [['icon' => 'gift', 'text' => 'تغليف مجاني']]], 'order' => ['features', 'menu'], 'art' => ['price' => 'circle']]]);
         $d = MenuDesign::defaults($this->owner->establishment->fresh());
         $this->assertSame([['icon' => 'gift', 'text' => 'تغليف مجاني', 'text_en' => null]], $d['features']['items']);
-        $this->assertSame(['features', 'menu', 'popular', 'cats', 'note'], $d['order']);
+        // الكتل الجديدة (TAS-3046) في الأول إن غابت عن الترتيب المرسل
+        $this->assertSame(['ways', 'search', 'contact', 'features', 'menu', 'popular', 'cats', 'note'], $d['order']);
         $this->assertSame(['circle', 'arch'], [$d['art']['price'], $d['art']['frame']]);
 
         $this->ok($token, 'save_product', ['product' => $this->burger->public_id, 'menu_icon' => 'fire']);

@@ -100,7 +100,7 @@ class VariantService
     /**
      * حفظ جدول المتغيرات: لكل متغير الرمز والباركود والسعر والتكلفة والتفعيل.
      *
-     * @param  array<int, array{sku?:string, barcode?:?string, price?:float, cost?:float, is_active?:bool}>  $rows  [child_id => row]
+     * @param  array<int, array{sku?:string, barcode?:?string, price?:float, cost?:float, is_active?:bool, variant_desc?:?string, variant_desc_en?:?string}>  $rows  [child_id => row]
      */
     public function saveRows(Product $parent, array $rows): void
     {
@@ -139,6 +139,9 @@ class VariantService
                     'price' => round((float) ($r['price'] ?? $child->price), 2),
                     'cost' => round((float) ($r['cost'] ?? $child->cost), 4),
                     'is_active' => filter_var($r['is_active'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    // وصف خيار الشراء في المنيو (TAS-3046)، والحقل الغائب يبقي القديم
+                    ...collect(['variant_desc', 'variant_desc_en'])->filter(fn ($k) => array_key_exists($k, $r))
+                        ->mapWithKeys(fn ($k) => [$k => ($v = trim(preg_replace('/\s+/u', ' ', (string) $r[$k]))) !== '' ? mb_substr($v, 0, 160) : null])->all(),
                 ]);
                 $code = preg_replace('/\s+/', '', (string) ($r['barcode'] ?? ''));
                 // الباركود الأساسي للمتغير (سطر واحد بكمية 1) — باركودات الكرتون تبقى

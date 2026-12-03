@@ -56,7 +56,7 @@ class TableRequests
         $est = $branch->establishment;
         $out = SoldOutItem::ids($branch->id);
         $incl = (bool) $est->prices_include_vat;
-        $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en,gallery,option_images', 'modifierGroups', 'brand:id,name')
+        $products = Product::with('branchPrices', 'taxRate', 'parent:id,name,name_en,description,description_en,gallery,option_images', 'modifierGroups', 'brand:id,name')
             ->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])->orderBy('name')->get();
         $cats = Category::query()->where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get(['id', 'public_id', 'name', 'name_en', 'image_path', 'icon'])->keyBy('id');
         // الأسماء بلغة القائمة: الإنجليزي إن كُتب، وإلا العربي
@@ -85,12 +85,16 @@ class TableRequests
                     'specs' => Product::localizedSpecs($p->specs) ?: null, 'brand' => $p->brand?->name,
                 ]),
                 'q' => $p->orderRules(),
+                // خيارات الشراء (TAS-3046): المتغير يُجمع تحت أصله في بطاقة واحدة
+                ...($p->parent_id ? ['parent' => $p->parent_id, 'opt' => $p->variantLabel(), 'odesc' => $tr($p, 'variant_desc'), 'sort' => (int) $p->variant_sort,
+                    'pname' => $p->parent ? $tr($p->parent) : null, 'pdesc' => ($d = $p->parent ? $tr($p->parent, 'description') : null) ? mb_substr($d, 0, 240) : null] : []),
                 'mods' => $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
                     'id' => $g->id, 'name' => $tr($g), 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null,
                     'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $tr($o), 'price' => (float) $o->price > 0 ? $gross((float) $o->price, $vat) : 0.0, 'def' => (bool) $o->is_default])->values()->all(),
                 ])->values()->all(),
             ];
         }
+        $groups = array_map(self::withOptions(...), $groups);
         $menu = [];
         foreach ($cats as $id => $c) {
             if (isset($groups[$id])) {
@@ -105,6 +109,42 @@ class TableRequests
 
         // منيو الفرع (TAS-2947): المخفي فيه لا يظهر، والأقسام بترتيبه
         return BranchMenu::apply($menu, $layout ?? BranchMenu::for($branch));
+    }
+
+    /**
+     * خيارات الشراء (TAS-3046): متغيرات الصنف الواحد («بوكس 10» و«بوكس 20»…) بطاقة واحدة باسم الأصل ووصفه وأقل سعر،
+     * وفيها opts: لكل خيار رقم المتغير واسمه ووصفه وسعره ونفاده وقاعدة كميته وإضافاته. الطلب يبقى برقم المتغير نفسه.
+     * المتغير الوحيد يبقى صنفًا مستقلًا باسمه الكامل.
+     */
+    private static function withOptions(array $items): array
+    {
+        $by = collect($items)->filter(fn ($i) => isset($i['parent']))->groupBy('parent')->filter(fn ($g) => $g->count() > 1);
+        $out = [];
+        $done = [];
+        foreach ($items as $i) {
+            $pid = $i['parent'] ?? null;
+            if (! $pid || ! $by->has($pid)) {
+                $out[] = array_diff_key($i, array_flip(['parent', 'opt', 'odesc', 'sort', 'pname', 'pdesc']));
+
+                continue;
+            }
+            if (isset($done[$pid])) {
+                continue;
+            }
+            $done[$pid] = true;
+            $opts = $by[$pid]->sortBy([['sort', 'asc'], ['price', 'asc']])->values();
+            $first = $opts->firstWhere('out', false) ?? $opts->first();
+            $prices = $opts->where('out', false)->pluck('price');
+            $out[] = array_diff_key([
+                'id' => $first['id'], 'name' => $first['pname'] ?? $first['name'], 'desc' => $first['pdesc'],
+                'img' => $opts->firstWhere('img')['img'] ?? null, 'thumb' => $opts->firstWhere('img')['thumb'] ?? null,
+                'price' => (float) ($prices->min() ?? $opts->min('price')), 'from' => $prices->unique()->count() > 1,
+                'out' => $opts->every(fn ($o) => $o['out']),
+                'opts' => $opts->map(fn ($o) => ['id' => $o['id'], 'name' => $o['opt'], 'desc' => $o['odesc'], 'price' => $o['price'], 'out' => $o['out'], 'q' => $o['q'], 'mods' => $o['mods'], 'img' => $o['img']])->all(),
+            ] + $first, array_flip(['parent', 'opt', 'odesc', 'sort', 'pname', 'pdesc']));
+        }
+
+        return $out;
     }
 
     /** @return list<int> الأكثر طلبًا في الفرع آخر 30 يومًا (فواتير البيع، بلا المرتجعات) */

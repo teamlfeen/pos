@@ -98,7 +98,28 @@ class MenuDesign
     public const BACKGROUNDS = ['plain' => 'لون واحد', 'glow' => 'إضاءة ناعمة', 'gradient' => 'تدرج', 'gingham' => 'مربعات', 'dots' => 'نقاط', 'lines' => 'خطوط مائلة', 'image' => 'صورة'];
 
     /** كتل الصفحة التي يرتبها التاجر (الغلاف أولًا والزخرفة السفلية أخيرًا دائمًا) */
-    public const BLOCKS = ['features' => 'شريط المزايا', 'popular' => 'الأكثر طلبًا', 'cats' => 'شبكة الأقسام', 'note' => 'نص حر', 'menu' => 'الأصناف'];
+    public const BLOCKS = ['ways' => 'طرق الطلب', 'search' => 'البحث', 'contact' => 'أيقونات التواصل', 'features' => 'شريط المزايا', 'popular' => 'الأكثر طلبًا', 'cats' => 'شبكة الأقسام', 'note' => 'نص حر', 'menu' => 'الأصناف'];
+
+    /** الكتل التي أُضيفت بعد حفظ تصاميم قائمة (TAS-3046): تُوضع في أول الصفحة إن غابت عن ترتيب محفوظ */
+    private const LEAD_BLOCKS = ['ways', 'search', 'contact'];
+
+    /** عرض الأقسام (TAS-3046): كل الأقسام بالتمرير، أو القسم المختار وحده */
+    public const CAT_MODES = ['scroll' => 'كل الأقسام بالتمرير', 'single' => 'القسم المختار وحده'];
+
+    /** موضع البحث: ثابت في الشريط العلوي، أو كتلة في الصفحة بترتيبها، أو بلا بحث */
+    public const SEARCH_POS = ['header' => 'في الشريط العلوي', 'page' => 'في الصفحة بترتيبها', 'off' => 'بلا بحث'];
+
+    /** موضع أيقونات التواصل */
+    public const CONTACT_POS = ['page' => 'في الصفحة بترتيبها', 'footer' => 'أسفل المنيو', 'off' => 'مخفية'];
+
+    /** وسائل التواصل: [الاسم، النوع] — tel رقم، url رابط، والباقي اسم مستخدم (أو رابط يُستخرج منه) */
+    public const CONTACTS = [
+        'whatsapp' => ['واتساب', 'tel'], 'phone' => ['الاتصال', 'tel'], 'instagram' => ['إنستغرام', 'handle'], 'snapchat' => ['سناب شات', 'handle'],
+        'tiktok' => ['تيك توك', 'handle'], 'x' => ['إكس', 'handle'], 'website' => ['الموقع الإلكتروني', 'url'],
+    ];
+
+    /** شعار المنيو: شعار المنشأة، أو شعار خاص بالمنيو (هوية الفرع الخاصة تتقدم عليهما) */
+    public const LOGO_SOURCES = ['brand' => 'شعار المنشأة', 'own' => 'شعار خاص بالمنيو'];
 
     public const FEATURES_MAX = 4;
 
@@ -131,7 +152,11 @@ class MenuDesign
         'bg' => ['kind' => 'plain', 'image' => null],
         'features' => ['on' => false, 'items' => []],
         'note' => ['text' => null, 'text_en' => null],
-        'order' => ['features', 'popular', 'cats', 'note', 'menu'],
+        'order' => ['ways', 'search', 'contact', 'features', 'popular', 'cats', 'note', 'menu'],
+        // TAS-3046
+        'cats_mode' => 'scroll', 'search' => 'header',
+        'contact' => ['pos' => 'page', 'map' => true, 'whatsapp' => null, 'phone' => null, 'instagram' => null, 'snapchat' => null, 'tiktok' => null, 'x' => null, 'website' => null],
+        'logo' => ['src' => 'brand', 'image' => null],
     ];
 
     /** إعدادات كل قالب (تُدمج فوق BASE، ومحتوى الغلاف من نصوص ووسائط يبقى كما هو عند تبديل القالب) */
@@ -226,6 +251,10 @@ class MenuDesign
         $out = self::preset($template);
         foreach (['image', 'video', 'title', 'title_en', 'tagline', 'tagline_en'] as $k) {
             $out['cover'][$k] = $design['cover'][$k];
+        }
+        // هوية التاجر لا تتبع القالب: التواصل والشعار والتنقل
+        foreach (['contact', 'logo', 'cats_mode', 'search'] as $k) {
+            $out[$k] = $design[$k];
         }
         // ما كتبه التاجر يبقى: المزايا والنص الحر وصورة الخلفية، والمزايا الفارغة تُملأ بنماذج القالب
         $out['features']['items'] = $design['features']['items'] ?: self::featureSamples($out['template']);
@@ -336,11 +365,76 @@ class MenuDesign
         }
         $out['features'] = ['on' => (bool) ($d['features']['on'] ?? false), 'items' => $items];
         $out['note'] = ['text' => $text($d['note']['text'] ?? null, self::NOTE_MAX), 'text_en' => $text($d['note']['text_en'] ?? null, self::NOTE_MAX)];
-        // الترتيب: الكتل المعروفة بترتيب التاجر، والناقص يُكمل بالترتيب الافتراضي
+        // الترتيب: الكتل المعروفة بترتيب التاجر، والناقص يُكمل بالترتيب الافتراضي (والكتل الجديدة في الأول)
         $order = array_values(array_unique(array_filter((array) ($d['order'] ?? []), fn ($k) => is_string($k) && isset(self::BLOCKS[$k]))));
-        $out['order'] = [...$order, ...array_values(array_diff($b['order'], $order))];
+        $missing = array_values(array_diff($b['order'], $order));
+        $lead = array_values(array_intersect($missing, self::LEAD_BLOCKS));
+        $out['order'] = [...$lead, ...$order, ...array_values(array_diff($missing, $lead))];
+        $out['cats_mode'] = $pick($d['cats_mode'] ?? null, self::CAT_MODES, $b['cats_mode']);
+        $out['search'] = $pick($d['search'] ?? null, self::SEARCH_POS, $b['search']);
+        $ct = (array) ($d['contact'] ?? []);
+        $out['contact'] = ['pos' => $pick($ct['pos'] ?? null, self::CONTACT_POS, $b['contact']['pos']), 'map' => (bool) ($ct['map'] ?? true)];
+        foreach (self::CONTACTS as $k => [, $type]) {
+            $out['contact'][$k] = self::contactValue($type, $ct[$k] ?? null);
+        }
+        $lg = (array) ($d['logo'] ?? []);
+        $out['logo'] = ['src' => $pick($lg['src'] ?? null, self::LOGO_SOURCES, 'brand'), 'image' => $media($lg['image'] ?? null, 'webp')];
 
         return $out;
+    }
+
+    /** قيمة وسيلة تواصل نظيفة: الرقم بأرقامه، والرابط بـ https، واسم المستخدم بلا @ ولا رابط */
+    private static function contactValue(string $type, mixed $v): ?string
+    {
+        $v = is_string($v) ? trim($v) : '';
+        if ($v === '' || mb_strlen($v) > 200) {
+            return null;
+        }
+
+        return match ($type) {
+            'tel' => ($n = preg_replace('/[^\d+]/', '', $v)) && strlen(ltrim($n, '+')) >= 5 ? $n : null,
+            'url' => filter_var($u = preg_match('~^https?://~i', $v) ? $v : 'https://'.ltrim($v, '/'), FILTER_VALIDATE_URL) ? $u : null,
+            default => ($h = trim(preg_replace('~^(https?://)?(www\.)?[a-z0-9.-]+\.[a-z]{2,}/(add/)?~i', '', $v), '@/ ')) !== '' && preg_match('/^[\w.\-]{1,60}$/u', $h) ? $h : null,
+        };
+    }
+
+    /**
+     * أيقونات التواصل الجاهزة للعرض (TAS-3046): واتساب والاتصال والحسابات والموقع الإلكتروني، ثم موقع الفرع على الخريطة.
+     * الاتصال بلا رقم يأخذ رقم الفرع.
+     *
+     * @return list<array{key: string, label: string, url: string}>
+     */
+    public static function contactLinks(array $d, ?string $branchPhone = null, ?string $mapUrl = null): array
+    {
+        $c = self::clean($d)['contact'];
+        $c['phone'] ??= self::contactValue('tel', $branchPhone);
+        $out = [];
+        foreach (self::CONTACTS as $k => [$label]) {
+            if ($v = $c[$k]) {
+                $url = match ($k) {
+                    'whatsapp' => 'https://wa.me/'.ltrim(str_starts_with($v, '05') ? '966'.substr($v, 1) : $v, '+'), 'phone' => 'tel:'.$v, 'website' => $v,
+                    'instagram' => 'https://instagram.com/'.$v, 'snapchat' => 'https://www.snapchat.com/add/'.$v, 'tiktok' => 'https://www.tiktok.com/@'.$v, 'x' => 'https://x.com/'.$v,
+                };
+                $out[] = ['key' => $k, 'label' => __($label), 'url' => $url];
+            }
+        }
+        if ($c['map'] && $mapUrl) {
+            $out[] = ['key' => 'map', 'label' => __('موقعنا على الخريطة'), 'url' => $mapUrl];
+        }
+
+        return $out;
+    }
+
+    /** مسار شعار المنيو: هوية الفرع الخاصة (TAS-2971)، ثم الشعار الخاص بالمنيو إن اختاره التاجر، ثم شعار المنشأة */
+    public static function logoPath(Branch $branch, ?array $design = null): ?string
+    {
+        $d = self::clean($design ?? self::for($branch));
+        $branchLogo = BranchBrand::active($branch) && ($l = BranchBrand::get($branch)['logo']) && Storage::disk('local')->exists($l);
+        if (! $branchLogo && $d['logo']['src'] === 'own' && $d['logo']['image'] && Storage::disk('local')->exists($d['logo']['image'])) {
+            return $d['logo']['image'];
+        }
+
+        return BranchBrand::logoPath($branch);
     }
 
     /** يحفظ التصميم للمنشأة ($branch = null) أو لفرع. $follow = يعود الفرع إلى تصميم المنشأة */
@@ -355,8 +449,8 @@ class MenuDesign
             $s['menu_design'] = $design;
             $est->forceFill(['settings' => $s])->save();
         }
-        $keep = $follow ? [] : [$design['cover']['image'], $design['cover']['video'], $design['bg']['image']];
-        foreach ([$old['cover']['image'] ?? null, $old['cover']['video'] ?? null, $old['bg']['image'] ?? null] as $path) {
+        $keep = $follow ? [] : [$design['cover']['image'], $design['cover']['video'], $design['bg']['image'], $design['logo']['image']];
+        foreach ([$old['cover']['image'] ?? null, $old['cover']['video'] ?? null, $old['bg']['image'] ?? null, $old['logo']['image'] ?? null] as $path) {
             if (is_string($path) && ! in_array($path, $keep, true)) {
                 self::forget($est, $path);
             }
@@ -368,7 +462,7 @@ class MenuDesign
     {
         $used = [self::defaults($est->refresh()), ...Branch::query()->where('establishment_id', $est->id)->whereNotNull('menu_design')->pluck('menu_design')->map(fn ($d) => self::clean((array) $d))->all()];
         foreach ($used as $d) {
-            if (in_array($path, [$d['cover']['image'], $d['cover']['video'], $d['bg']['image']], true)) {
+            if (in_array($path, [$d['cover']['image'], $d['cover']['video'], $d['bg']['image'], $d['logo']['image']], true)) {
                 return;
             }
         }
@@ -387,7 +481,7 @@ class MenuDesign
 
             return $path;
         }
-        Storage::disk('local')->put($name.'.webp', ProductImage::encode($file, 1800));
+        Storage::disk('local')->put($name.'.webp', ProductImage::encode($file, $kind === 'logo' ? 800 : 1800, $kind === 'logo'));
 
         return $name.'.webp';
     }

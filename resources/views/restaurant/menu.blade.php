@@ -25,6 +25,11 @@
     if (! $cardish || ! $imgs) { $art['frame'] = 'none'; $art['strokes'] = false; }
     $badge = $cardish && $art['price'] !== 'plain'; $open = $cardish && $art['card'] === 'open';
     $plainCover = $cover['style'] === 'plain'; $creative = $plainCover || $d['decor']['top'] !== 'none';
+    // خيارات الشراء (TAS-3046): البطاقة بأقل سعر لخياراتها، و«من» قبله إن اختلفت الأسعار
+    $from = fn ($p) => ! empty($p['from']) ? __('من').' ' : '';
+    // التنقل والتواصل (TAS-3046): البحث في الشريط العلوي أو في الصفحة، والأقسام بالتمرير أو قسمًا واحدًا
+    $links ??= []; $contactPos = $table ? 'off' : $d['contact']['pos'];
+    $wayList = $ways ?: ($previewWays ?? []);
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
@@ -67,6 +72,11 @@
         .md-img{border-radius:calc(var(--md-r) * .7)}
         .md-chip{border-radius:999px}
         .md-accent{color:var(--md-accent)}
+        /* TAS-3046: أيقونات التواصل، وطريقة الطلب المختارة، والقسم المختار وحده */
+        .md-social{color:var(--md-accent);border:1px solid color-mix(in srgb,var(--md-accent) 30%,transparent);background:color-mix(in srgb,var(--md-accent) 7%,transparent)}
+        .md-social:hover{background:color-mix(in srgb,var(--md-accent) 16%,transparent)}
+        .md-way-on{border-color:var(--md-accent)!important;color:var(--md-accent)}
+        .md-off{display:none!important}
         .md-leader{flex:1;min-width:1.5rem;border-bottom:2px dotted currentColor;opacity:.3;transform:translateY(-.35em)}
         .md-cover video,.md-cover img.md-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
         /* المنيو الإبداعي (TAS-2973) */
@@ -115,13 +125,13 @@
         {!! \App\Support\MenuDesign::css($d) !!}
     </style>
 </head>
-<body class="md md-{{ $d['template'] }} min-h-screen bg-slate-100 {{ $table || $contact || $ordering ? 'pb-28' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-menu-design="{{ $d['template'] }}" data-items="{{ $style }}" data-cats="{{ $d['cats'] }}">
+<body class="md md-{{ $d['template'] }} min-h-screen bg-slate-100 {{ $table || $contact || $ordering ? 'pb-28' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-menu-design="{{ $d['template'] }}" data-items="{{ $style }}" data-cats="{{ $d['cats'] }}" data-cats-mode="{{ $d['cats_mode'] }}">
     @if ($cover['on'] && $plainCover)
         {{-- الغلاف على خلفية الصفحة: زخرفة، والاسم بخطه الزخرفي، والعبارة بحروف متباعدة --}}
         <section class="md-cover-plain px-6 pb-4 pt-8 text-center" data-menu-cover data-cover-style="plain">
             @if ($d['decor']['top'] !== 'none'){{ \App\Support\MenuArt::top($d['decor']['top'], 'md-decor-top mx-auto mb-1 h-12 w-auto sm:h-16') }}@endif
             @if ($cover['logo'])
-                @if ($logo)<img src="{{ $logo }}" alt="" class="mx-auto mb-3 size-16 rounded-2xl object-contain sm:size-20">@endif
+                @if ($logo)<img src="{{ $logo }}" alt="" data-menu-logo class="mx-auto mb-3 size-16 rounded-2xl object-contain sm:size-20">@endif
             @endif
             <p class="md-t text-5xl font-bold leading-tight sm:text-6xl">{{ $coverTitle }}</p>
             @if ($coverLine)<p @class(['mx-auto mt-3 max-w-xl', 'md-spaced' => $cover['spaced'], 'md-spaced-ar' => $cover['spaced'] && preg_match('/\p{Arabic}/u', $coverLine), 'text-sm opacity-80 sm:text-base' => ! $cover['spaced']])><span>{{ $coverLine }}</span></p>@endif
@@ -138,7 +148,7 @@
             <div class="max-w-xl">
                 @if ($d['decor']['top'] !== 'none'){{ \App\Support\MenuArt::top($d['decor']['top'], 'mx-auto mb-2 h-10 w-auto opacity-90') }}@endif
                 @if ($cover['logo'])
-                    @if ($logo)<img src="{{ $logo }}" alt="" class="mx-auto mb-3 size-20 rounded-2xl bg-white object-contain p-1 shadow-lg sm:size-24">@else<div class="mx-auto mb-3 grid size-20 place-items-center rounded-2xl bg-white text-3xl font-bold text-slate-900 shadow-lg">{{ mb_substr($brand, 0, 1) }}</div>@endif
+                    @if ($logo)<img src="{{ $logo }}" alt="" data-menu-logo class="mx-auto mb-3 size-20 rounded-2xl bg-white object-contain p-1 shadow-lg sm:size-24">@else<div class="mx-auto mb-3 grid size-20 place-items-center rounded-2xl bg-white text-3xl font-bold text-slate-900 shadow-lg">{{ mb_substr($brand, 0, 1) }}</div>@endif
                 @endif
                 <p class="md-t text-3xl font-bold leading-tight sm:text-4xl">{{ $coverTitle }}</p>
                 @if ($coverLine)<p @class(['mt-2', 'md-spaced' => $cover['spaced'], 'md-spaced-ar' => $cover['spaced'] && preg_match('/\p{Arabic}/u', $coverLine), 'text-sm opacity-90 sm:text-base' => ! $cover['spaced']])><span>{{ $coverLine }}</span></p>@endif
@@ -148,7 +158,7 @@
     <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
         <div class="mx-auto flex {{ $wrap }} items-center gap-3 px-4 py-3">
             @if ($logo)
-                <img src="{{ $logo }}" alt="" class="size-10 shrink-0 rounded-xl bg-white object-contain p-0.5">
+                <img src="{{ $logo }}" alt="" data-menu-logo class="size-10 shrink-0 rounded-xl bg-white object-contain p-0.5">
             @else
                 <div class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">{{ mb_substr($brand, 0, 1) }}</div>
             @endif
@@ -167,10 +177,12 @@
             <a href="{{ request()->url() }}?lang={{ $en ? 'ar' : 'en' }}" class="btn btn-ghost !px-3 text-sm font-bold" lang="{{ $en ? 'ar' : 'en' }}" hreflang="{{ $en ? 'ar' : 'en' }}">{{ $en ? 'عربي' : 'EN' }}</a>
             <button type="button" @class(['btn btn-ghost !px-3', 'hidden' => $d['mode'] !== 'toggle']) onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">◐</button>
         </div>
-        <div class="mx-auto {{ $wrap }} px-4 pb-2">
-            <label class="sr-only" for="mQ">{{ __('ابحث في القائمة') }}</label>
-            <input id="mQ" type="text" inputmode="search" class="input !rounded-full !py-2" placeholder="{{ __('ابحث في القائمة') }}" autocomplete="off" enterkeyhint="search">
-        </div>
+        @if ($d['search'] === 'header')
+            <div class="mx-auto {{ $wrap }} px-4 pb-2">
+                <label class="sr-only" for="mQ">{{ __('ابحث في القائمة') }}</label>
+                <input id="mQ" type="text" inputmode="search" class="input !rounded-full !py-2" placeholder="{{ __('ابحث في القائمة') }}" autocomplete="off" enterkeyhint="search">
+            </div>
+        @endif
         @if (count($menu) > 1)
             <nav @class(['mx-auto flex gap-2 overflow-x-auto px-4 pb-3', $wrap, 'lg:hidden' => $side]) aria-label="{{ __('التصنيفات') }}" id="mCats">
                 @foreach ($menu as $i => $c)
@@ -192,14 +204,6 @@
             </aside>
         @endif
         <div class="min-w-0">
-        @if ($ways)
-            {{-- طريقة الطلب المختارة، وتُغيَّر بالضغط --}}
-            <button type="button" id="mWayChip" onclick="M.way()" class="mb-4 flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-start dark:bg-slate-900">
-                <svg id="mWayIco" class="size-7 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d=""/></svg>
-                <span class="min-w-0 flex-1"><span class="block text-xs text-slate-500">{{ __('طريقة الطلب') }}</span><b id="mWayName" class="block truncate"></b><span id="mWayMeta" class="block truncate text-xs text-slate-500"></span></span>
-                <span class="shrink-0 text-sm font-semibold text-slate-600 dark:text-slate-300">{{ __('تغيير') }}</span>
-            </button>
-        @endif
         @if ($preview)
             <p class="mb-4 rounded-2xl border border-dashed border-slate-400 p-3 text-center text-sm font-semibold dark:border-slate-600" data-menu-preview>{{ __('معاينة: هذا المنيو لم يُحفظ بعد، والطلب منه متوقف.') }}</p>
         @elseif ($closed)
@@ -209,7 +213,34 @@
         <p id="mNone" class="mb-4 hidden rounded-2xl bg-white p-8 text-center text-slate-500 dark:bg-slate-900">{{ __('لا يوجد صنف بهذا الاسم.') }}</p>
 
         @foreach ($d['order'] as $block)
-            @if ($block === 'features')
+            @if ($block === 'ways')
+        @if ($wayList)
+            {{-- طرق الطلب أعلى القائمة (TAS-3046): يختار الزبون الطريقة بضغطة، ووقتها ورسومها تحتها --}}
+            <section class="mb-5" aria-labelledby="mWaysTitle" data-menu-ways>
+                <h2 id="mWaysTitle" class="sr-only">{{ __('طريقة الطلب') }}</h2>
+                <div class="grid gap-2" style="grid-template-columns: repeat({{ min(count($wayList), 4) }}, minmax(0, 1fr))" role="radiogroup" aria-labelledby="mWaysTitle">
+                    @foreach ($wayList as $k => $w)
+                        <button type="button" role="radio" aria-checked="false" data-way-tab="{{ $k }}" @disabled(! $ways) class="md-card flex min-w-0 flex-col items-center justify-start gap-1 border-2 border-transparent bg-white px-1 py-2.5 text-center text-xs font-bold leading-tight disabled:cursor-default sm:text-sm dark:bg-slate-900">
+                            <svg class="size-6 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $wayIcons[$k] ?? '' }}"/></svg>
+                            <span class="line-clamp-2 max-w-full break-words">{{ $w['label'] }}</span>
+                        </button>
+                    @endforeach
+                </div>
+                <p id="mWayMeta" class="mt-2 text-center text-xs text-slate-500 empty:hidden"></p>
+            </section>
+        @endif
+            @elseif ($block === 'search')
+        @if ($d['search'] === 'page')
+            <div class="mb-5">
+                <label class="sr-only" for="mQ">{{ __('ابحث في القائمة') }}</label>
+                <input id="mQ" type="text" inputmode="search" class="input !rounded-full !py-2.5" placeholder="{{ __('ابحث في القائمة') }}" autocomplete="off" enterkeyhint="search">
+            </div>
+        @endif
+            @elseif ($block === 'contact')
+        @if ($contactPos === 'page' && $links)
+            @include('restaurant.partials.contact-links', ['class' => 'mb-6'])
+        @endif
+            @elseif ($block === 'features')
         @if ($d['features']['on'] && $d['features']['items'])
             {{-- شريط المزايا (TAS-2973) --}}
             <section class="md-features mb-6 grid" style="grid-template-columns: repeat({{ count($d['features']['items']) }}, minmax(0, 1fr))" data-menu-features>
@@ -230,7 +261,7 @@
                         <button type="button" data-p="{{ $p['id'] }}" class="md-card w-36 shrink-0 snap-start bg-white text-start dark:bg-slate-900">
                             @if (! $imgs)
                             @elseif ($p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="h-24 w-full object-cover">@else<div class="grid h-24 place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($p['name'], 0, 1) }}</div>@endif
-                            <div class="p-2.5"><div class="truncate text-sm font-semibold">{{ $p['name'] }}</div><b class="text-sm tabular-nums">{{ $f($p['price']) }} ⃁</b></div>
+                            <div class="p-2.5"><div class="truncate text-sm font-semibold">{{ $p['name'] }}</div><b class="text-sm tabular-nums">{{ $from($p) }}{{ $f($p['price']) }} ⃁</b></div>
                         </button>
                     @endforeach
                 </div>
@@ -295,7 +326,7 @@
                                     @if ($show['desc'] && $p['desc'])<p class="mt-1 {{ $style === 'large' ? 'line-clamp-3' : 'line-clamp-2' }} text-xs text-slate-500 sm:text-sm">{{ $p['desc'] }}</p>@endif
                                     @if (! $badge || ($show['cal'] && $p['cal']) || $p['out'] || ($ordering && ! $p['out']))
                                     <div class="mt-auto flex items-center gap-2 pt-2 text-sm">
-                                        @if (! $badge)<b class="md-accent tabular-nums {{ $style === 'large' ? 'text-base' : '' }}">{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>@endif
+                                        @if (! $badge)<b class="md-accent tabular-nums {{ $style === 'large' ? 'text-base' : '' }}">{{ $from($p) }}{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>@endif
                                         @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
                                         @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@endif
                                         @if ($ordering && ! $p['out'])<span class="ms-auto grid size-8 shrink-0 place-items-center rounded-full bg-brand-600 text-lg font-bold text-on-brand" aria-hidden="true">+</span>@endif
@@ -309,7 +340,7 @@
                                     <span class="md-h text-lg font-semibold">{{ $p['name'] }}</span>
                                     @foreach ($bs as $t)<span class="md-accent text-[11px] font-bold uppercase tracking-wide">{{ $badgeLabel($t) }}</span>@endforeach
                                     <span class="md-leader" aria-hidden="true"></span>
-                                    <b class="md-accent shrink-0 text-lg tabular-nums">{{ $f($p['price']) }}</b>
+                                    <b class="md-accent shrink-0 text-lg tabular-nums">{{ $from($p) }}{{ $f($p['price']) }}</b>
                                 </span>
                                 @if ($art['name2'] && ! empty($p['name2']))<span class="md-name2 block text-xs" lang="{{ $en ? 'ar' : 'en' }}">{{ $p['name2'] }}</span>@endif
                                 @if ($show['desc'] && $p['desc'])<span class="mt-0.5 block text-sm italic text-slate-500">{{ $p['desc'] }}</span>@endif
@@ -324,11 +355,11 @@
                                     @if ($bs)<div class="mt-1 flex flex-wrap gap-1">@foreach ($bs as $t)<span @class(['md-chip px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-brand-600 text-on-brand' => in_array($t, $solid, true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, $solid, true)])>{{ $badgeLabel($t) }}</span>@endforeach</div>@endif
                                     @if ($show['desc'] && $p['desc'])<p class="mt-0.5 line-clamp-2 text-sm text-slate-500">{{ $p['desc'] }}</p>@endif
                                     <div class="mt-1.5 flex items-center gap-2 text-sm">
-                                        <b class="md-accent tabular-nums">{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>
+                                        <b class="md-accent tabular-nums">{{ $from($p) }}{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>
                                         @if (! empty($p['size']))<span class="text-xs text-slate-500">{{ $p['size'] }}</span>@endif
                                         @if (! empty($p['video']))<span class="text-xs text-slate-500" aria-label="{{ __('فيديو') }}">▶</span>@endif
                                         @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
-                                        @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@elseif ($p['mods'])<span class="text-xs text-slate-500">{{ __('بخيارات') }}</span>@endif
+                                        @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@elseif (! empty($p['opts']))<span class="text-xs text-slate-500">{{ __(':n خيارات', ['n' => count($p['opts'])]) }}</span>@elseif ($p['mods'])<span class="text-xs text-slate-500">{{ __('بخيارات') }}</span>@endif
                                     </div>
                                 </div>
                                 @if ($imgs && $p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="md-img size-20 shrink-0 object-cover">@endif
@@ -343,6 +374,9 @@
         @endforelse
             @endif
         @endforeach
+        @if ($contactPos === 'footer' && $links)
+            @include('restaurant.partials.contact-links', ['class' => 'mb-4 mt-2'])
+        @endif
         <p class="text-center text-xs text-slate-500" data-price-note>{{ $est->vat_number ? __('الأسعار بالريال السعودي شاملة ضريبة القيمة المضافة.') : __('الأسعار بالريال السعودي.') }}</p>
         @if (! empty($contact['address']))<p class="mt-1 text-center text-xs text-slate-500">{{ $branch->name }} — {{ $contact['address'] }}</p>@endif
         </div>
@@ -403,6 +437,7 @@
             </div>
             <div id="mItemBody" class="max-h-[60vh] space-y-4 overflow-y-auto px-5 py-4">
                 <div id="mInfo" class="space-y-3 text-sm empty:hidden"></div>
+                <div id="mOpts" class="empty:hidden"></div>
                 <div id="mMods" class="space-y-4"></div>
                 <div @class(['hidden' => ! $ordering])><label class="label" for="mNote">{{ __('ملاحظة للمطبخ (اختياري)') }}</label><input id="mNote" class="input" maxlength="120" placeholder="{{ __('بدون بصل، حار…') }}"></div>
                 <p id="mItemErr" class="hidden text-sm font-semibold text-rose-600" role="alert"></p>
@@ -532,7 +567,7 @@
     {{-- اختيار طريقة الطلب: أول ما يراه الزبون، ويُحفظ على جهازه --}}
     <dialog id="mWay" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/60 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mWayTitle">
         <div class="px-5 pb-2 pt-5 text-center">
-            @if ($logo)<img src="{{ $logo }}" alt="" class="mx-auto mb-2 size-14 rounded-2xl bg-white object-contain p-1">@endif
+            @if ($logo)<img src="{{ $logo }}" alt="" data-menu-logo class="mx-auto mb-2 size-14 rounded-2xl bg-white object-contain p-1">@endif
             <h3 id="mWayTitle" class="text-xl font-bold">{{ __('كيف تحب أن تطلب؟') }}</h3>
             <p class="text-sm text-slate-500">{{ __($branch->name) }}</p>
         </div>
@@ -560,7 +595,8 @@
 
     <script>
         const M = (() => {
-            const MENU = @js(collect($menu)->pluck('items')->flatten(1)->keyBy('id'));
+            // خيارات الشراء (TAS-3046): كل خيار صنف في السلة باسم «الصنف — الخيار»، والبطاقة برقم أول خيار متاح
+            const MENU = (m => { Object.values({...m}).forEach(p => (p.opts || []).forEach(o => { m[o.id] = {...p, ...o, name: p.name + ' — ' + o.name, card: p.name, desc: p.desc, odesc: o.desc, img: o.img || p.img}; })); return m; })(@js(collect($menu)->pluck('items')->flatten(1)->keyBy('id')));
             const URL = @js($table ? ['order' => route('table.order', $table->qr_token), 'call' => route('table.call', $table->qr_token), 'status' => route('table.status', $table->qr_token)]
                 : ($ways ? ['order' => route('branch.menu.order', $branch->menu_token, false), 'status' => route('branch.menu.status', $branch->menu_token, false)] : null));
             const WAYS = @js($ways ?: null), ICONS = @js($wayIcons);
@@ -577,7 +613,7 @@
             const T = @js([
                 'pending' => __('طلبك بانتظار تأكيد الموظف'), 'accepted' => __('وصل طلبك إلى المطبخ ويُحضَّر الآن'), 'rejected' => __('اعتذر المطعم عن طلبك. اسأل النادل.'),
                 'waiter' => __('أُبلغ النادل، وسيأتيك قريبًا'), 'bill' => __('طلبت الحساب، وسيحضره النادل'), 'sent' => $direct ? __('وصل طلبك إلى المطبخ') : __('أُرسل طلبك'), 'called' => __('وصل طلبك إلى الموظفين'),
-                'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
+                'opt_title' => __('اختر الخيار'), 'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
                 'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
@@ -628,9 +664,8 @@
             function paintWay() {
                 if (!WAYS) return;
                 const w = WAYS[way];
-                $('mWayName').textContent = w ? w.label : WT.choose;
-                $('mWayIco').querySelector('path').setAttribute('d', w ? ICONS[way] : 'M4 6h16M4 12h16M4 18h16');
-                $('mWayMeta').textContent = w ? [w.minutes ? (way === 'delivery' ? WT.arrive_in : WT.ready_in).replace(':n', w.minutes) : '', way === 'delivery' ? (+w.fee ? WT.fee + ' ' + money(w.fee) : WT.free) : ''].filter(Boolean).join(' · ') : '';
+                document.querySelectorAll('[data-way-tab]').forEach(b => { const on = b.dataset.wayTab === way; b.setAttribute('aria-checked', on); b.classList.toggle('md-way-on', on); });
+                if ($('mWayMeta')) $('mWayMeta').textContent = w ? [w.minutes ? (way === 'delivery' ? WT.arrive_in : WT.ready_in).replace(':n', w.minutes) : '', way === 'delivery' ? (+w.fee ? WT.fee + ' ' + money(w.fee) : WT.free) : ''].filter(Boolean).join(' · ') : '';
                 document.querySelectorAll('[data-way-name]').forEach(e => e.textContent = w ? w.label : '');
                 document.querySelectorAll('#mFields [data-for]').forEach(e => e.classList.toggle('hidden', !e.dataset.for.split(' ').includes(way)));
                 const phoneReq = way && way !== 'dine_in';
@@ -683,6 +718,8 @@
                 }
                 paintCart();
             }
+            // طرق الطلب أعلى القائمة (TAS-3046)
+            document.querySelectorAll('[data-way-tab]').forEach(b => b.addEventListener('click', () => { if (!WAYS?.[b.dataset.wayTab]) return; way = b.dataset.wayTab; localStorage.setItem(WK, way); paintWay(); }));
             document.querySelectorAll('[data-way]').forEach(b => b.addEventListener('click', () => {
                 way = b.dataset.way; localStorage.setItem(WK, way); $('mWay').close(); paintWay();
                 if ($('mCart')?.dataset.reopen) { delete $('mCart').dataset.reopen; $('mCart').showModal(); }
@@ -698,20 +735,34 @@
 
             // نافذة الصنف: كل مجموعة إضافات بخياراتها (واحد فقط = اختيار واحد، وإلا مربعات)
             function openItem(id) {
-                cur = MENU[id]; qty = Q(id).min;
-                $('mItemName').textContent = cur.name; $('mItemDesc').textContent = cur.desc || '';
+                cur = MENU[id]; qty = Q(cur.id).min;
+                $('mItemName').textContent = cur.card || cur.name; $('mItemDesc').textContent = cur.desc || '';
                 $('mItemTags').innerHTML = (cur.tags || []).filter(t => BADGES[['new', 'spicy'].includes(t) ? t : 'other']).map(t => `<span class="rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-bold dark:border-slate-600">${esc(TAGS[t])}</span>`).join('');
                 $('mItemCal').textContent = cur.cal && SHOW.cal ? T.cal.replace(':n', cur.cal) : '';
                 if ($('mViewHint')) $('mViewHint').textContent = cur.out ? T.out : T.ask;
                 $('mItemImg').classList.toggle('hidden', !cur.img || !SHOW.images); if (cur.img && SHOW.images) $('mItemImg').src = cur.img; else $('mItemImg').removeAttribute('src'); $('mNote').value = ''; $('mItemErr').classList.add('hidden');
-                paintMedia(); paintInfo();
+                paintMedia(); paintInfo(); paintOpts(); paintMods();
+                $('mItemBody').classList.toggle('hidden', !cur.mods.length && !cur.opts && !$('mCartBtn')); // العرض فقط بلا خيارات: لا شيء يُختار
+                paintItem(); $('mItem').showModal();
+            }
+            // خيارات الشراء (TAS-3046): اختيار واحد إجباري، لكل خيار اسمه ووصفه وسعره، والنافد معطّل
+            function paintOpts() {
+                $('mOpts').innerHTML = cur.opts ? `<fieldset><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(T.opt_title)}</span><span class="text-xs font-normal text-slate-500">${T.req} · ${T.one}</span></legend><div class="space-y-1.5">
+                    ${cur.opts.map(o => `<label class="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5 has-[:checked]:border-slate-900 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="opt" value="${o.id}" ${o.id === cur.id ? 'checked' : ''} ${o.out ? 'disabled' : ''} class="size-4 shrink-0"><span class="min-w-0 flex-1"><span class="block font-semibold">${esc(o.name)}</span>${o.desc ? `<span class="block text-xs text-slate-500">${esc(o.desc)}</span>` : ''}</span><b class="shrink-0 text-sm tabular-nums">${o.out ? esc(T.out) : money(o.price)}</b></label>`).join('')}</div></fieldset>` : '';
+            }
+            $('mOpts').addEventListener('change', e => {
+                if (e.target.name !== 'opt') return;
+                const keep = [...$('mMods').querySelectorAll(':checked')].map(i => i.value);
+                cur = MENU[+e.target.value]; qty = clampQ(cur.id, qty);
+                paintMods(keep); paintMedia(); paintInfo(); paintItem();
+            });
+            // الإضافات: كل مجموعة بخياراتها، وما اختاره الزبون يبقى عند تبديل خيار الشراء إن وُجد فيه
+            function paintMods(keep = null) {
                 $('mMods').innerHTML = cur.mods.map(g => {
                     const single = g.max === 1;
                     return `<fieldset data-g="${g.id}"><legend class="mb-1.5 flex w-full items-center justify-between text-sm font-bold"><span>${esc(g.name)}</span><span class="text-xs font-normal text-slate-500">${g.min ? T.req : T.opt}${single ? ' · ' + T.one : g.max ? ' · ' + T.upto.replace(':n', g.max) : ''}</span></legend>
-                        ${g.options.map(o => `<label class="flex items-center gap-3 rounded-lg px-1 py-1.5"><input type="${single ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" ${o.def ? 'checked' : ''} class="size-4"><span class="flex-1">${esc(o.name)}</span>${o.price ? `<span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</label>`).join('')}</fieldset>`;
+                        ${g.options.map(o => `<label class="flex items-center gap-3 rounded-lg px-1 py-1.5"><input type="${single ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" ${(keep ? keep.includes(String(o.id)) : o.def) ? 'checked' : ''} class="size-4"><span class="flex-1">${esc(o.name)}</span>${o.price ? `<span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</label>`).join('')}</fieldset>`;
                 }).join('');
-                $('mItemBody').classList.toggle('hidden', !cur.mods.length && !$('mCartBtn')); // العرض فقط بلا إضافات: لا شيء يُختار
-                paintItem(); $('mItem').showModal();
             }
             // المعرض والفيديو: الفيديو أولًا إن وُجد، ثم الصور، والصورة المصغّرة تبدّل العرض
             function paintMedia(i = 0) {
@@ -829,8 +880,32 @@
                 $('mStatus').innerHTML = rows.join(''); $('mStatus').classList.toggle('hidden', !rows.length);
                 save();
             }
+            // عرض القسم المختار وحده (TAS-3046): الشريحة أو بطاقة القسم تُظهره وتخفي البقية
+            const secs = [...document.querySelectorAll('main section[id^=c]')];
+            const SINGLE = document.body.dataset.catsMode === 'single' && secs.length > 1;
+            let curCat = secs[0]?.id;
+            function showCat(id) {
+                curCat = id;
+                secs.forEach(x => x.classList.toggle('md-off', x.id !== id));
+                document.querySelectorAll('[data-cat]').forEach(c => {
+                    const on = c.getAttribute('href') === '#' + id;
+                    ['bg-brand-600', 'text-on-brand', 'border-brand-600', 'dark:border-brand-600'].forEach(k => c.classList.toggle(k, on));
+                    c.setAttribute('aria-current', on ? 'true' : 'false');
+                    if (on && c.parentNode.scrollWidth > c.parentNode.clientWidth) c.parentNode.scrollTo({left: c.offsetLeft - c.parentNode.clientWidth / 2 + c.clientWidth / 2, behavior: 'smooth'});
+                });
+            }
+            if (SINGLE) {
+                showCat(curCat);
+                document.querySelectorAll('a[href^="#c"]').forEach(a => a.addEventListener('click', e => {
+                    const id = a.getAttribute('href').slice(1); if (!secs.some(x => x.id === id)) return;
+                    e.preventDefault(); if ($('mQ')?.value) { $('mQ').value = ''; $('mQ').dispatchEvent(new Event('input')); }
+                    showCat(id);
+                    const top = document.getElementById(id).getBoundingClientRect().top + scrollY - (document.querySelector('header')?.offsetHeight || 0) - 12;
+                    if (top < scrollY) scrollTo({top, behavior: 'smooth'});
+                }));
+            }
             // التصنيف الظاهر يُعلَّم في الشريط العلوي
-            const chips = document.querySelectorAll('[data-cat]');
+            const chips = SINGLE ? [] : document.querySelectorAll('[data-cat]');
             const io = chips.length ? new IntersectionObserver(es => es.forEach(en => {
                 if (!en.isIntersecting) return;
                 chips.forEach(c => {
@@ -842,19 +917,23 @@
             document.querySelectorAll('main section[id^=c]').forEach(s => io?.observe(s));
             // البحث: يطابق الكلمات بأي ترتيب في الاسم والوصف (بتوحيد الهمزات والتاء المربوطة والألف المقصورة)
             const norm = t => String(t || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652\u0640]/g, '').replace(/\s+/g, ' ').trim();
-            $('mQ').addEventListener('input', () => {
+            $('mQ')?.addEventListener('input', () => {
                 const words = norm($('mQ').value).split(' ').filter(Boolean);
                 let any = false;
                 document.querySelectorAll('main section[id^=c]').forEach(sec => {
                     let shown = 0;
-                    sec.querySelectorAll('[data-p]').forEach(b => { const p = MENU[b.dataset.p], hay = norm(p.name + ' ' + (p.desc || '') + ' ' + (p.tags || []).map(t => TAGS[t]).join(' ')), ok = words.every(w => hay.includes(w)); b.style.display = ok ? '' : 'none'; shown += ok; });
+                    sec.querySelectorAll('[data-p]').forEach(b => { const p = MENU[b.dataset.p], hay = norm([p.card || p.name, p.desc, ...(p.opts || []).map(o => o.name + ' ' + (o.desc || '')), ...(p.tags || []).map(t => TAGS[t])].filter(Boolean).join(' ')), ok = words.every(w => hay.includes(w)); b.style.display = ok ? '' : 'none'; shown += ok; });
                     sec.classList.toggle('hidden', !shown); any ||= shown > 0;
                 });
                 $('mTop')?.classList.toggle('hidden', words.length > 0);
                 $('mNone').classList.toggle('hidden', any);
+                // القسم الواحد: البحث يشمل كل الأقسام، ومسحه يعيد القسم المختار
+                if (SINGLE) words.length ? secs.forEach(x => x.classList.remove('md-off')) : showCat(curCat);
             });
+            // طريقة واحدة تُختار تلقائيًا، والطرق ظاهرة أعلى القائمة فلا نافذة عند الفتح إلا إن أخفاها الترتيب
+            if (WAYS && !way && Object.keys(WAYS).length === 1) way = Object.keys(WAYS)[0];
             paintCart(); paintWay(); status();
-            if (WAYS && !way) $('mWay').showModal();
+            if (WAYS && !way && !document.querySelector('[data-way-tab]')) $('mWay').showModal();
             setInterval(() => { if (!document.hidden) status(); }, 15000);
             return {cart: () => { paintCart(); $('mCart').showModal(); ensureMap(); }, way: () => $('mWay').showModal()};
         })();

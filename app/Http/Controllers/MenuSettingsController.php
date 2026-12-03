@@ -162,7 +162,7 @@ class MenuSettingsController extends Controller
         return view('settings.menu-design', [
             'branches' => $branches, 'branch' => $branch, 'custom' => $branch ? MenuDesign::custom($branch) : true,
             'design' => $design, 'presets' => $presets, 'preview' => $branch ?? $branches->first(),
-            'media' => ['image' => MenuDesign::mediaUrl($design['cover']['image']), 'video' => MenuDesign::mediaUrl($design['cover']['video']), 'bg' => MenuDesign::mediaUrl($design['bg']['image'])],
+            'media' => ['image' => MenuDesign::mediaUrl($design['cover']['image']), 'video' => MenuDesign::mediaUrl($design['cover']['video']), 'bg' => MenuDesign::mediaUrl($design['bg']['image']), 'logo' => MenuDesign::mediaUrl($design['logo']['image'])],
             'following' => $branches->filter(fn ($b) => ! MenuDesign::custom($b))->pluck('name')->all(),
         ]);
     }
@@ -230,7 +230,14 @@ class MenuSettingsController extends Controller
             'features.items.*.text' => ['nullable', 'string', 'max:'.MenuDesign::FEATURE_MAX], 'features.items.*.text_en' => ['nullable', 'string', 'max:'.MenuDesign::FEATURE_MAX],
             'note' => ['array'], 'note.text' => ['nullable', 'string', 'max:'.MenuDesign::NOTE_MAX], 'note.text_en' => ['nullable', 'string', 'max:'.MenuDesign::NOTE_MAX],
             'order' => ['nullable', 'array'], 'order.*' => [Rule::in(array_keys(MenuDesign::BLOCKS))],
+            // التنقل والتواصل والشعار (TAS-3046)
+            'cats_mode' => ['nullable', Rule::in(array_keys(MenuDesign::CAT_MODES))], 'search' => ['nullable', Rule::in(array_keys(MenuDesign::SEARCH_POS))],
+            'contact' => ['array'], 'contact.pos' => ['nullable', Rule::in(array_keys(MenuDesign::CONTACT_POS))], 'contact.map' => ['nullable', 'boolean'],
+            ...collect(MenuDesign::CONTACTS)->mapWithKeys(fn ($c, $k) => ["contact.$k" => ['nullable', 'string', 'max:200']])->all(),
+            'logo' => ['array'], 'logo.src' => ['nullable', Rule::in(array_keys(MenuDesign::LOGO_SOURCES))],
+            'logo_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:'.MenuDesign::IMAGE_KB], 'logo_image_remove' => ['nullable', 'boolean'],
         ], [], [
+            ...collect(MenuDesign::CONTACTS)->mapWithKeys(fn ($c, $k) => ["contact.$k" => __($c[0])])->all(), 'logo_image' => __('شعار المنيو'),
             'cover.title' => __('اسم الغلاف'), 'cover.title_en' => __('اسم الغلاف بالإنجليزية'), 'cover.tagline' => __('العبارة'), 'cover.tagline_en' => __('العبارة بالإنجليزية'),
             'cover_image' => __('صورة الغلاف'), 'cover_video' => __('فيديو الغلاف'), 'cover.overlay' => __('تعتيم الغلاف'),
             'bg_image' => __('صورة الخلفية'), 'features.items.*.text' => __('نص الميزة'), 'features.items.*.text_en' => __('نص الميزة بالإنجليزية'), 'note.text' => __('النص الحر'), 'note.text_en' => __('النص الحر بالإنجليزية'),
@@ -255,6 +262,16 @@ class MenuSettingsController extends Controller
             $bg = MenuDesign::storeMedia($est, $request->file('bg_image'), 'image');
         }
         $data['bg']['image'] = $bg;
+        $logo = $request->boolean('logo_image_remove') ? null : $saved['logo']['image'];
+        if ($store && $request->hasFile('logo_image')) {
+            $logo = MenuDesign::storeMedia($est, $request->file('logo_image'), 'logo');
+        }
+        $data['logo']['image'] = $logo;
+        // الرقم أو الحساب المكتوب ولم يُفهم يُرفض برسالة بدل أن يُحذف بصمت
+        $bad = collect(MenuDesign::CONTACTS)->filter(fn ($c, $k) => filled($data['contact'][$k] ?? null) && MenuDesign::clean(['contact' => [$k => $data['contact'][$k]]])['contact'][$k] === null);
+        if ($bad->isNotEmpty()) {
+            throw \Illuminate\Validation\ValidationException::withMessages($bad->mapWithKeys(fn ($c, $k) => ["contact.$k" => __('«:f» غير صحيح. اكتب الرقم أو اسم الحساب أو الرابط.', ['f' => __($c[0])])])->all());
+        }
 
         return MenuDesign::clean($data);
     }

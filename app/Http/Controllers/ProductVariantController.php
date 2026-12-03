@@ -73,6 +73,7 @@ class ProductVariantController extends Controller
             'variants.*.price' => ['required', 'numeric', 'min:0', 'max:9999999'],
             'variants.*.cost' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'variants.*.is_active' => ['nullable', 'boolean'],
+            'variants.*.variant_desc' => ['nullable', 'string', 'max:160'], 'variants.*.variant_desc_en' => ['nullable', 'string', 'max:160'],
         ], ['variants.*.sku.required' => __('لكل متغير رمز (SKU).'), 'variants.*.sku.alpha_dash' => __('الرمز حروف وأرقام وشرطات فقط.')]);
         $this->variants->saveRows($product, $data['variants']);
 

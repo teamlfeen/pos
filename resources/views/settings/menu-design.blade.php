@@ -235,6 +235,44 @@
                     </div>
                 </section>
 
+                {{-- الشعار والتنقل والتواصل (TAS-3046) --}}
+                <section class="card space-y-4" data-identity>
+                    <h2 class="font-bold">{{ __('الشعار والتنقل والتواصل') }}</h2>
+                    <div><span class="label">{{ __('شعار المنيو') }}</span>
+                        <div class="grid gap-2 sm:grid-cols-2">@foreach (MenuDesign::LOGO_SOURCES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="logo[src]" value="{{ $k }}" class="sr-only" @checked($d['logo']['src'] === $k) data-logo-src>{{ __($n) }}</label>@endforeach</div>
+                        <div class="mt-2 space-y-2" data-logo-own @if ($d['logo']['src'] !== 'own') hidden @endif>
+                            @if ($media['logo'])
+                                <div class="flex items-center gap-2"><img src="{{ $media['logo'] }}" alt="" class="size-12 rounded-xl border border-slate-200 bg-white object-contain p-0.5 dark:border-slate-700"><label class="flex items-center gap-1.5 text-sm"><input type="checkbox" name="logo_image_remove" value="1"> {{ __('حذف') }}</label></div>
+                            @endif
+                            <label class="sr-only" for="lImage">{{ __('شعار المنيو') }}</label>
+                            <input id="lImage" type="file" name="logo_image" accept="image/jpeg,image/png,image/webp" class="input" data-file="logo">
+                        </div>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('يظهر في رأس المنيو وأيقونة الصفحة وصورة المشاركة. PNG بخلفية شفافة أفضل. وإن كان للفرع هوية خاصة فشعارها يتقدم.') }}</p>
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div><span class="label">{{ __('عرض الأقسام') }}</span>
+                            <div class="grid gap-2">@foreach (MenuDesign::CAT_MODES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="cats_mode" value="{{ $k }}" class="sr-only" @checked($d['cats_mode'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('في «القسم المختار وحده» يرى الزبون أصناف القسم الذي يضغط شريحته فقط.') }}</p></div>
+                        <div><span class="label">{{ __('موضع البحث') }}</span>
+                            <div class="grid gap-2">@foreach (MenuDesign::SEARCH_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="search" value="{{ $k }}" class="sr-only" @checked($d['search'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                    </div>
+                    <div><span class="label">{{ __('أيقونات التواصل') }}</span>
+                        <div class="grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::CONTACT_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="contact[pos]" value="{{ $k }}" class="sr-only" @checked($d['contact']['pos'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('اكتب الرقم أو اسم الحساب أو الرابط، ويظهر ما تكتبه فقط أيقونةً واضحة.') }}</p>
+                        <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                            @foreach (MenuDesign::CONTACTS as $k => [$label, $type])
+                                <div><label class="label inline-flex items-center gap-1.5" for="ct-{{ $k }}">@include('store.social-icon', ['icon' => $k, 'class' => 'size-3.5']){{ __($label) }}</label>
+                                    <input id="ct-{{ $k }}" name="contact[{{ $k }}]" value="{{ old('contact.'.$k, $d['contact'][$k]) }}" class="input" dir="ltr" maxlength="200" @if ($type === 'tel') type="tel" inputmode="tel" @endif
+                                        placeholder="{{ match ($type) { 'tel' => $k === 'phone' && $preview?->phone ? $preview->phone : '05xxxxxxxx', 'url' => 'https://…', default => __('اسم الحساب') } }}">
+                                    @error('contact.'.$k)<p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p>@enderror</div>
+                            @endforeach
+                        </div>
+                        <input type="hidden" name="contact[map]" value="0">
+                        <label class="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" name="contact[map]" value="1" @checked($d['contact']['map'])> {{ __('أيقونة موقع الفرع على الخريطة') }}</label>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('الاتصال بلا رقم يأخذ رقم الفرع.') }}</p>
+                    </div>
+                </section>
+
                 {{-- النص الحر وترتيب الصفحة --}}
                 <section class="card space-y-4">
                     <h2 class="font-bold">{{ __('ترتيب الصفحة') }}</h2>
@@ -292,7 +330,7 @@
             const PRESETS = @js($presets), ICONS = @js(collect(\App\Support\MenuArt::ICONS)->map(fn ($v, $k) => (string) \App\Support\MenuArt::icon($k, 'size-5'))->all()), URL_PREVIEW = @js(route('menu-settings.design.preview', [], false));
             const SIZES = {phone: [390, 780], desktop: [1280, 860]};
             let device = 'phone', lang = @js(app()->getLocale()), dark = false, timer = null, seq = 0;
-            const files = {image: null, video: null, bg: null};
+            const files = {image: null, video: null, bg: null, logo: null};
 
             // الحجم: يُصغَّر الإطار ليملأ عرض المعاينة
             function fit() {
@@ -302,7 +340,7 @@
             }
             async function refresh() {
                 const n = ++seq, fd = new FormData(form);
-                fd.delete('cover_image'); fd.delete('cover_video'); fd.delete('bg_image'); fd.delete('_method'); fd.set('lang', lang);
+                fd.delete('cover_image'); fd.delete('cover_video'); fd.delete('bg_image'); fd.delete('logo_image'); fd.delete('_method'); fd.set('lang', lang);
                 document.querySelector('[data-frame-busy]').classList.replace('hidden', 'grid');
                 try {
                     const r = await fetch(URL_PREVIEW, {method: 'POST', body: fd, headers: {Accept: 'text/html'}});
@@ -324,6 +362,7 @@
                     cover.prepend(el);
                     cover.classList.add('text-white'); cover.classList.remove('bg-brand-600', 'text-on-brand');
                 }
+                if (files.logo && form.querySelector('[data-logo-src]:checked')?.value === 'own') doc.querySelectorAll('[data-menu-logo]').forEach(i => { i.src = files.logo; });
                 if (files.bg && form.querySelector('[data-bg-kind]:checked')?.value === 'image') doc.body.style.background = `url('${files.bg}') center/cover fixed`;
                 doc.querySelectorAll('a[href]').forEach(a => a.addEventListener('click', e => { if (!a.getAttribute('href').startsWith('#')) e.preventDefault(); }));
             });
@@ -386,7 +425,7 @@
             undoBtn.addEventListener('click', () => {
                 const s = history.pop(); if (!s) return;
                 s.fields.forEach(([el, v]) => { if (el.type === 'checkbox' || el.type === 'radio') el.checked = v; else if (el.name !== 'order[]') el.value = v; });
-                setOrder(s.order); paintIcons(); paintCover(); form.querySelectorAll('[data-color-field]').forEach(paintColor); contrast();
+                setOrder(s.order); paintIcons(); paintCover(); paintLogo(); form.querySelectorAll('[data-color-field]').forEach(paintColor); contrast();
                 form.querySelector('[data-overlay-out]').textContent = form.querySelector('[name="cover[overlay]"]').value + '%';
                 last = state(); undoBtn.disabled = !history.length; refresh();
             });
@@ -416,12 +455,16 @@
             form.querySelectorAll('[data-file]').forEach(inp => inp.addEventListener('change', () => {
                 const k = inp.dataset.file; if (files[k]) URL.revokeObjectURL(files[k]);
                 files[k] = inp.files[0] ? URL.createObjectURL(inp.files[0]) : null;
-                if (inp.files[0] && k === 'bg') set('bg[kind]', 'image');
+                if (inp.files[0] && k === 'logo') set('logo[src]', 'own');
+                else if (inp.files[0] && k === 'bg') set('bg[kind]', 'image');
                 else if (inp.files[0]) set('cover[on]', 1), paintCover();
                 refresh();
             }));
             form.addEventListener('input', e => { if (!e.target.matches('[type=file]')) later(); });
             form.addEventListener('change', e => { if (!e.target.matches('[type=file], [data-template]')) later(); });
+            // الشعار الخاص: حقل الرفع يظهر عند اختياره
+            const paintLogo = () => { form.querySelector('[data-logo-own]').hidden = form.querySelector('[data-logo-src]:checked')?.value !== 'own'; };
+            form.querySelectorAll('[data-logo-src]').forEach(r => r.addEventListener('change', paintLogo));
             form.querySelectorAll('[data-follow]').forEach(r => r.addEventListener('change', () => { form.querySelector('[data-design-body]').disabled = r.value === 'default' && r.checked; }));
 
             document.querySelectorAll('[data-device]').forEach(b => b.addEventListener('click', () => {

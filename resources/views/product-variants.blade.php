@@ -48,7 +48,7 @@
             @error('variants')<div class="mb-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">{{ $message }}</div>@enderror
             <div class="overflow-x-auto">
                 <table class="table text-sm">
-                    <thead><tr><th>{{ __('المتغير') }}</th><th>{{ __('الرمز (SKU)') }}</th><th>{{ __('الباركود') }}</th><th>{{ __('السعر') }}</th><th>{{ __('التكلفة') }}</th><th class="text-center">{{ __('الرصيد') }}</th><th class="text-center">{{ __('مفعّل') }}</th></tr></thead>
+                    <thead><tr><th>{{ __('المتغير') }}</th><th>{{ __('الرمز (SKU)') }}</th><th>{{ __('الباركود') }}</th><th>{{ __('السعر') }}</th><th>{{ __('التكلفة') }}</th><th class="text-center">{{ __('الرصيد') }}</th><th class="text-center">{{ __('مفعّل') }}</th><th>{{ __('وصف الخيار في المنيو') }}</th></tr></thead>
                     <tbody>
                     @foreach ($variants as $v)
                         @php $code = $v->barcodes->firstWhere('quantity', 1)?->barcode; $n = "variants[{$v->id}]"; @endphp
@@ -60,6 +60,11 @@
                             <td><input name="{{ $n }}[cost]" value="{{ old("variants.{$v->id}.cost", (float) $v->cost) }}" type="number" step="0.0001" min="0" class="input w-28 !py-1" dir="ltr" @disabled(! $canEdit)></td>
                             <td class="text-center tabular-nums">{{ $q($total($v->id)) }}</td>
                             <td class="text-center"><input type="hidden" name="{{ $n }}[is_active]" value="0"><input type="checkbox" name="{{ $n }}[is_active]" value="1" @checked(old("variants.{$v->id}.is_active", $v->is_active)) @disabled(! $canEdit) aria-label="{{ __('مفعّل') }}"></td>
+                            {{-- خيار الشراء في المنيو (TAS-3046): سطر قصير تحت اسم الخيار --}}
+                            <td class="min-w-56 space-y-1">
+                                <input name="{{ $n }}[variant_desc]" value="{{ old("variants.{$v->id}.variant_desc", $v->variant_desc) }}" class="input !py-1" maxlength="160" placeholder="{{ __('مثال: عشر قطع بنكهات مشكلة') }}" aria-label="{{ __('وصف :v', ['v' => $v->variantLabel()]) }}" @disabled(! $canEdit)>
+                                <input name="{{ $n }}[variant_desc_en]" value="{{ old("variants.{$v->id}.variant_desc_en", $v->variant_desc_en) }}" class="input !py-1" dir="ltr" maxlength="160" placeholder="{{ __('بالإنجليزية') }}" aria-label="{{ __('وصف :v بالإنجليزية', ['v' => $v->variantLabel()]) }}" @disabled(! $canEdit)>
+                            </td>
                         </tr>
                     @endforeach
                     </tbody>

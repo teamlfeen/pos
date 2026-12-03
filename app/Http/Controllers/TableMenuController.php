@@ -113,7 +113,8 @@ class TableMenuController extends Controller
         $branch = MenuSlug::find($token) ?? abort(404);
 
         // شعار هوية الفرع إن كانت له (TAS-2971)، وإلا شعار المنشأة
-        return response(Images::square($branch->establishment, 600, \App\Support\BranchBrand::logoPath($branch)), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+        // والشعار الخاص بالمنيو إن اختاره التاجر (TAS-3046)
+        return response(Images::square($branch->establishment, 600, MenuDesign::logoPath($branch)), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
     }
 
     /** صورة غلاف المنيو أو الفيديو (TAS-2963): عامة، والاسم فيه رمز عشوائي فتُخزّن سنة، والفيديو يدعم الطلب الجزئي (Range) */
@@ -141,17 +142,18 @@ class TableMenuController extends Controller
         if ($drop) {
             $menu = array_map(fn ($c) => ['items' => array_map(fn ($p) => array_diff_key($p, array_flip($drop)), $c['items'])] + $c, $menu);
         }
-        $byId = collect($menu)->pluck('items')->flatten(1)->keyBy('id');
+        // خيارات الشراء (TAS-3046): رقم أي خيار يدل على بطاقته
+        $byId = collect($menu)->pluck('items')->flatten(1)->reduce(fn ($m, $p) => $m + [$p['id'] => $p] + array_fill_keys(array_column($p['opts'] ?? [], 'id'), $p), []);
         $methods = $table || $preview ? null : MenuOrdering::forMenu($branch);
         // خارج ساعات المنيو (TAS-2947) يُتصفح المنيو بلا طلب
         $open = BranchMenu::openNow($branch);
         $ordering = ! $preview && $open && ($table ? TableRequests::ordering($branch) : (bool) $methods['methods']);
         $store = $table ? null : OnlineStore::query()->where(['branch_id' => $branch->id, 'is_active' => true])->first();
         $address = Branch::addressLine($branch->sellerAddress());
-        $logo = \App\Support\BranchBrand::logoPath($branch);
+        $logo = MenuDesign::logoPath($branch, $design);
         $logoUrl = route('branch.menu.logo', ['token' => $branch->menu_token ?: tap($branch)->renewMenuToken()->menu_token, 'v' => substr(md5((string) $logo), 0, 8)]);
 
-        $popular = collect(TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->take(6)->values();
+        $popular = collect(TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->unique('id')->take(6)->values();
 
         return view('restaurant.menu', [
             'design' => $design, 'popular' => $design['show']['popular_row'] ? $popular->all() : [], 'popularIds' => $design['badges']['popular'] ? $popular->pluck('id')->all() : [],
@@ -160,6 +162,9 @@ class TableMenuController extends Controller
             'switch' => $table || $preview ? [] : (count($sib = BranchMenu::siblings($branch)) > 1 ? $sib : []),
             'retail' => ! $table && ! RestaurantOrders::branchOn($branch), 'allergens' => collect(\App\Models\Product::ALLERGENS)->map(fn ($a) => [__($a[0]), $a[1]])->all(),
             'menu' => $menu, 'ordering' => $ordering, 'direct' => $table && TableRequests::mode($branch) === 'auto' && ! \App\Services\RestaurantOrders::cashierSends($branch), 'methods' => $methods,
+            // معاينة التصميم تعرض أزرار طرق الطلب في موضعها بلا طلب (TAS-3046)
+            'previewWays' => $preview && ! $table ? (MenuOrdering::forMenu($branch)['methods'] ?? []) : [],
+            'links' => MenuDesign::contactLinks($design, $branch->phone ?: $store?->phone, $branch->directionsUrl()),
             'contact' => $table ? null : array_filter([
                 'phone' => $branch->phone ?: $store?->phone,
                 'map' => $branch->directionsUrl(),
@@ -233,7 +238,10 @@ class TableMenuController extends Controller
     {
         $names = $opts = [];
         if (app()->getLocale() !== 'ar') {
-            foreach (collect($this->requests->menu($table->branch))->pluck('items')->flatten(1) as $p) {
+            // خيارات الشراء (TAS-3046): كل خيار باسم الصنف واسمه
+            $all = collect($this->requests->menu($table->branch))->pluck('items')->flatten(1)
+                ->flatMap(fn ($p) => isset($p['opts']) ? array_map(fn ($o) => ['name' => $p['name'].' — '.$o['name']] + $o, $p['opts']) : [$p]);
+            foreach ($all as $p) {
                 $names[$p['id']] = $p['name'];
                 foreach ($p['mods'] ?? [] as $g) {
                     foreach ($g['options'] as $o) {
