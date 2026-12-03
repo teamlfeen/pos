@@ -14838,5 +14838,15 @@
     "سيُنبَّه الكاشير قبل بيعه.": "The cashier will be warned before selling it.",
     "يُقارن سعر الصنف بعد الخصم وبدون الضريبة بتكلفته. البيع بسعر التكلفة نفسه ليس خسارة ولا يُنبَّه عليه.": "The item price after discount and without VAT is compared with its cost. Selling at exactly the cost is not a loss and is not flagged.",
     "ستصدر الفاتورة بخسارة في هذه الأصناف. راجع السعر والخصم، أو تابع إن كان البيع مقصودًا.": "The invoice will be issued at a loss on these items. Review the price and discount, or continue if the sale is intended.",
-    "مراجعة الأسعار": "Review prices"
+    "مراجعة الأسعار": "Review prices",
+    "كل اشتراك معه ضمان استرداد كامل طوال مدته، حتى سنتين.": "Every subscription comes with a full refund guarantee for its whole period, up to two years.",
+    "بلا باقات ولا حدود ولا رسوم مخفية. اشترك، وإن لم يعجبك النظام خلال مدة اشتراكك استرد كامل ما دفعته.": "No tiers, no limits, no hidden fees. Subscribe, and if the system is not for you during your subscription, get back everything you paid.",
+    "ضمان استرداد كامل حتى سنتين.": "Full refund guarantee for up to two years.",
+    "ألغِ في أي وقت، واسترد كامل ما دفعته إن ألغيت خلال مدة اشتراكك المدفوعة، حتى سنتين من أول دفعة.": "Cancel at any time, and get back everything you paid if you cancel within your paid subscription period, up to two years from your first payment.",
+    "ضمان استرداد كامل طوال اشتراكك": "Full refund guarantee for your whole subscription",
+    "يبدأ الضمان من أول دفعة ويغطي مدة اشتراكك المدفوعة حتى سنتين: إن لم يعجبك النظام خلالها، ألغِ اشتراكك واسترد كامل ما دفعته.": "The guarantee starts with your first payment and covers your paid subscription period, up to two years: if the system is not for you within it, cancel and get back everything you paid.",
+    "اشتراكك بانتظار الدفع: أكمل التحويل قبل :date ليستمر الدخول، ومعه ضمان استرداد كامل طوال مدته.": "Your subscription is awaiting payment: complete the transfer before :date to keep access. It comes with a full refund guarantee for its whole period.",
+    "اشتراك واحد بكل المزايا · ضمان استرداد كامل حتى سنتين": "One subscription with every feature · Full refund guarantee for up to two years",
+    "سجّل متجرك في دقيقة، وأصدر أول فاتورة اليوم، ومعك ضمان استرداد كامل طوال اشتراكك.": "Register your store in a minute and issue your first invoice today, with a full refund guarantee for your whole subscription.",
+    "لأن الضمان أقوى من أي تجربة: اشترك واستخدم النظام في متجرك فعلًا، وإن لم يعجبك خلال مدة اشتراكك المدفوعة، ألغِ اشتراكك واسترد كامل ما دفعته.": "Because the guarantee is stronger than any trial: subscribe and run your store on the system for real, and if you are not happy within your paid subscription period, cancel and get back everything you paid."
 }

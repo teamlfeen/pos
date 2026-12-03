@@ -88,12 +88,12 @@
                     <div class="flex min-w-0 gap-3">
                         <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-100 dark:bg-slate-800"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg></span>
                         <div class="min-w-0">
-                            <h2 class="font-bold">{{ __('ضمان استرداد كامل لمدة سنتين') }}</h2>
+                            <h2 class="font-bold">{{ __('ضمان استرداد كامل طوال اشتراكك') }}</h2>
                             <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
                                 @if ($sub->refunded_at)
                                     {{ __('استُرد لك :amount ريال في :date، وأُلغي الاشتراك.', ['amount' => number_format($sub->refund_amount, 2), 'date' => $fmt($sub->refunded_at)]) }}
                                 @elseif (! $sub->started_at)
-                                    {{ __('يبدأ الضمان من أول دفعة: إن لم يعجبك النظام خلال سنتين، ألغِ اشتراكك واسترد كامل ما دفعته.') }}
+                                    {{ __('يبدأ الضمان من أول دفعة ويغطي مدة اشتراكك المدفوعة حتى سنتين: إن لم يعجبك النظام خلالها، ألغِ اشتراكك واسترد كامل ما دفعته.') }}
                                 @elseif ($sub->inGuarantee())
                                     {{ __('ساري حتى :date (المتبقي :days). إن ألغيت قبله تسترد كامل ما دفعته: :amount ريال.', ['date' => $fmt($sub->guaranteeEndsOn()), 'days' => app()->isLocale('en') ? trans_choice(':count day|:count days', $sub->guaranteeDaysLeft(), ['count' => $sub->guaranteeDaysLeft()]) : \App\Models\Subscription::daysText($sub->guaranteeDaysLeft()), 'amount' => number_format($paid, 2)]) }}
                                 @else
