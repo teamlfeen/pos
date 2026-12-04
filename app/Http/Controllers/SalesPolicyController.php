@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Models\Role;
+use App\Platform\PosControls;
 use App\Support\Addons;
 use App\Support\InvoiceTerms;
 use App\Support\SalesPolicy;
@@ -35,6 +36,7 @@ class SalesPolicyController extends Controller
             'warrantyOn' => Addons::on($est, 'warranty'),
             'warrantyProducts' => Product::query()->where('establishment_id', $est->id)->where('warranty_months', '>', 0)->count(),
             'storeOn' => Addons::on($est, 'online_store'),
+            'locks' => PosControls::locks($est),
         ]);
     }
 
@@ -47,7 +49,8 @@ class SalesPolicyController extends Controller
         switch ($section) {
             case 'discount':
                 $data = $request->validate(['discount_cap' => ['nullable', 'numeric', 'min:0', 'max:100']]);
-                $policies['discount_cap'] = $data['discount_cap'] === null ? null : round((float) $data['discount_cap'], 2);
+                // المثبّت من المنصة (TAS-3020) لا يتغير من هنا، ويبقى المحفوظ ليعود عند فتح القفل
+                PosControls::lock($est, 'discount_cap') || $policies['discount_cap'] = $data['discount_cap'] === null ? null : round((float) $data['discount_cap'], 2);
                 $msg = __('تم حفظ الحد الأعلى للخصم.');
                 break;
             case 'returns':
@@ -80,9 +83,10 @@ class SalesPolicyController extends Controller
                     'customer_prompt_min' => ['nullable', 'required_if:customer_prompt,above', 'numeric', 'min:0', 'max:9999999'],
                     'credit_days' => ['nullable', 'integer', 'min:0', 'max:365'],
                 ], ['customer_prompt_min.required_if' => __('اكتب المبلغ الذي يبدأ عنده التنبيه.')], ['credit_days' => __('مدة السداد الافتراضية')]);
+                $saved = SalesPolicy::for($est, raw: true)['pos'];
                 $policies['pos'] = [
-                    'credit' => (bool) ($data['credit'] ?? false),
-                    'bnpl' => (bool) ($data['bnpl'] ?? false),
+                    'credit' => PosControls::lock($est, 'credit') ? $saved['credit'] : (bool) ($data['credit'] ?? false),
+                    'bnpl' => PosControls::lock($est, 'bnpl') ? $saved['bnpl'] : (bool) ($data['bnpl'] ?? false),
                     'customer_prompt' => $data['customer_prompt'],
                     'customer_prompt_min' => $data['customer_prompt'] === 'above' ? round((float) $data['customer_prompt_min'], 2) : null,
                     'credit_days' => isset($data['credit_days']) ? (int) $data['credit_days'] : null,

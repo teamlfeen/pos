@@ -232,6 +232,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/stores/{store}/legal', [Admin\StoreController::class, 'legal'])->name('stores.legal');
         Route::post('/stores/{store}/branch-brands', [Admin\StoreController::class, 'branchBrands'])->name('stores.branch-brands');
         Route::put('/stores/{store}/activity-access', [Admin\StoreController::class, 'activityAccess'])->name('stores.activity-access');
+        Route::put('/stores/{store}/pos-controls', [Admin\StoreController::class, 'posControls'])->name('stores.pos-controls');
         // بيانات دخول المالك (TAS-3051): تعديل بسبب، ورابط تعيين كلمة المرور، وإعادة التوثيق
         Route::put('/stores/{store}/owner', [Admin\StoreController::class, 'owner'])->name('stores.owner');
         Route::post('/stores/{store}/owner/password-link', [Admin\StoreController::class, 'ownerPasswordLink'])->middleware('throttle:6,1')->name('stores.owner.password-link');

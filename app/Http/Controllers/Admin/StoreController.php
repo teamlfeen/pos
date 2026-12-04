@@ -10,6 +10,7 @@ use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
 use App\Platform\PlanLimits;
+use App\Platform\PosControls;
 use App\Platform\StoreProvisioner;
 use App\Platform\SubscriptionBilling;
 use App\Services\AccountSecurity;
@@ -56,6 +57,7 @@ class StoreController extends Controller
             'owner' => $owner = $store->users()->where('role', 'owner')->first(),
             'accountLog' => $owner ? \App\Models\AccountChange::query()->where('establishment_id', $store->id)->with('user:id,name', 'admin:id,name')->latest('id')->limit(30)->get() : collect(),
             'usage' => $limits->usage($store->id),
+            'controlLog' => \App\Models\PlatformControlChange::query()->where('establishment_id', $store->id)->with('admin:id,name')->latest('id')->limit(30)->get(),
             'plans' => Plan::orderBy('sort')->get(),
             'payments' => $store->subscriptionPayments()->with('plan', 'recorder')->latest('id')->get(),
             'online' => OnlinePayment::query()->where('establishment_id', $store->id)->where('purpose', '!=', 'store_order')->with('plan')->latest('id')->limit(30)->get(),
@@ -253,6 +255,31 @@ class StoreController extends Controller
 
         return redirect()->to(route('admin.stores.show', $store).'#activity-access')->with('status', $data['locked']
             ? __('قُفلت المنشأة على الفئات المختارة، ولا يختار التاجر غيرها إلا بإذن.') : __('فُتحت كل فئات النشاط لهذه المنشأة.'));
+    }
+
+    /**
+     * ضوابط نقطة البيع والتأجير (TAS-3020): لكل إعداد «حسب التاجر» (فارغ) أو قيمة تثبّتها المنصة.
+     * السبب إجباري ويراه التاجر بجانب الإعداد المقفل، وكل تغيير يُسجَّل بقيمته قبل وبعد.
+     */
+    public function posControls(Request $request, Establishment $store): RedirectResponse
+    {
+        $rules = ['reason' => ['required', 'string', 'min:3', 'max:300']];
+        foreach (PosControls::CONTROLS as $key => $c) {
+            $rules["c.$key"] = ['nullable', ...match ($c['type']) {
+                'bool' => [Rule::in(['0', '1'])],
+                'choice' => [Rule::in(array_keys($c['options']))],
+                'number' => ['numeric', 'min:'.$c['min'], 'max:'.$c['max']],
+                'int' => ['integer', 'min:'.$c['min'], 'max:'.$c['max']],
+            }];
+        }
+        $data = $request->validate($rules, ['reason.required' => __('اكتب سبب التغيير، فهو يظهر للتاجر بجانب الإعداد.')],
+            collect(PosControls::CONTROLS)->mapWithKeys(fn ($c, $k) => ["c.$k" => __($c['label'])])->all() + ['reason' => __('السبب')]);
+        // ما لم يُرسل لا يتغير، والفارغ يعيد الإعداد للتاجر
+        $wanted = collect((array) ($data['c'] ?? []))->only(array_keys(PosControls::CONTROLS))->map(fn ($v) => $v === null || $v === '' ? null : $v)->all();
+        $n = PosControls::set($store, $wanted, trim($data['reason']), auth('platform')->user());
+
+        return redirect()->to(route('admin.stores.show', $store).'#pos-controls')
+            ->with('status', $n ? __('حُفظت ضوابط نقطة البيع والتأجير. عدد التغييرات: :n.', ['n' => $n]) : __('لم يتغير شيء في الضوابط.'));
     }
 
     /** قبول طلب فتح فئة (يضيفها إلى المسموح) أو رفضه بسبب يصل إلى التاجر */

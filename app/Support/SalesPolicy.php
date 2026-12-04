@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Establishment;
 use App\Models\Invoice;
 use App\Models\User;
+use App\Platform\PosControls;
 
 /**
  * سياسات البيع للمنشأة (TAS-2769) في establishment.settings.policies:
@@ -23,13 +24,13 @@ class SalesPolicy
     /**
      * @return array{discount_cap: ?float, returns: array{enabled: bool, days: ?int, exchange_days: ?int, conditions: ?string, print: bool}, rounding: array{fraction: bool}, pos: array{credit: bool, bnpl: bool, customer_prompt: string, customer_prompt_min: ?float}, store: array{show: bool, shipping: ?string, warranty: ?string, privacy: ?string}}
      */
-    public static function for(?Establishment $est): array
+    public static function for(?Establishment $est, bool $raw = false): array
     {
         $p = $est?->settings['policies'] ?? [];
         $int = fn ($v) => $v === null || $v === '' ? null : max(0, (int) $v);
         $text = fn ($v) => trim((string) ($v ?? '')) ?: null;
 
-        return [
+        $out = [
             'discount_cap' => isset($p['discount_cap']) && $p['discount_cap'] !== '' ? (float) $p['discount_cap'] : null,
             'returns' => [
                 'enabled' => (bool) ($p['returns']['enabled'] ?? true),
@@ -42,6 +43,15 @@ class SalesPolicy
             'pos' => self::pos($p['pos'] ?? []),
             'store' => ['show' => (bool) ($p['store']['show'] ?? true)] + collect(self::STORE_TEXTS)->map(fn ($l, $k) => $text($p['store'][$k] ?? null))->all(),
         ];
+        if ($raw) {
+            return $out;
+        }
+        // ما ثبّتته المنصة يُطبَّق بدل إعداد التاجر (TAS-3020)، وraw = إعداد التاجر المحفوظ نفسه
+        $out['discount_cap'] = PosControls::value($est, 'discount_cap', $out['discount_cap']);
+        $out['pos']['credit'] = PosControls::value($est, 'credit', $out['pos']['credit']);
+        $out['pos']['bnpl'] = PosControls::value($est, 'bnpl', $out['pos']['bnpl']);
+
+        return $out;
     }
 
     /** خيارات تنبيه الدفع بلا عميل (TAS-2889) */

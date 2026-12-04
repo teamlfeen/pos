@@ -8,7 +8,7 @@
     $since = $register->openSession?->opened_at->timezone($tz)->format('H:i');
     // وضع الشاشة كنقطة البيع: تفضيل المستخدم أو إعداد الصندوق (لمس = بطاقات، ولوحة المفاتيح = البحث وقائمته)
     $up = \App\Support\UserPrefs::get(auth()->user());
-    $touch = ($up['pos_mode'] === 'register' ? $register->pos_mode : $up['pos_mode']) === 'touch';
+    $touch = ($up['pos_mode'] === 'register' ? \App\Platform\PosControls::registerMode($register) : $up['pos_mode']) === 'touch';
     // طرق الدفع بترتيب نقطة البيع (طلب حسن #70): نقد، وشبكة، وتحويل بنكي، ومحفظة إلكترونية، و«اشترِ الآن وادفع لاحقًا» (تابي وتمارا)، وعلى الحساب
     $accBy = $accounts->groupBy('type');
     $kinds = collect([

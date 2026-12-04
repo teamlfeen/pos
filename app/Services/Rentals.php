@@ -51,10 +51,12 @@ class Rentals
 
     public function __construct(private readonly SaleService $sales, private readonly PaymentRecorder $payments, private readonly PrepaymentService $prepayments) {}
 
-    public static function settings(?Establishment $est): array
+    /** raw = إعداد التاجر المحفوظ، وإلا يُطبَّق ما ثبّتته المنصة (TAS-3020) */
+    public static function settings(?Establishment $est, bool $raw = false): array
     {
         $s = array_merge(self::DEFAULTS, (array) ($est?->settings['rental'] ?? []));
         $s['terms'] = is_array($s['terms']) && $s['terms'] ? $s['terms'] : self::DEFAULT_TERMS;
+        $raw || $s['contract_payment'] = \App\Platform\PosControls::value($est, 'contract_payment', $s['contract_payment']);
 
         return $s;
     }

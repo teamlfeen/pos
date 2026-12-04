@@ -3,6 +3,7 @@
     $printers = ['thermal58' => 'حراري 58mm', 'thermal80' => 'حراري 80mm', 'a4' => 'A4'];
     $cashAccounts = $accounts->where('type', 'cash');
     $canOwner = auth()->user()->isOwner();
+    $pmLock = \App\Platform\PosControls::lock(auth()->user()->establishment, 'pos_mode'); // شاشة البيع المثبّتة من المنصة (TAS-3020)
 @endphp
 <x-layouts.app :title="__('الصناديق وأجهزة الشبكة')">
     @foreach ($branches as $branch)
@@ -10,7 +11,7 @@
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 class="text-lg font-bold">{{ $branch->name }}</h2>
                 <div class="flex gap-2">
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-register", {branch_id: {{ $branch->id }}, printer_type: "thermal80", pos_mode: "keys", auto_print: 0, is_active: 1})'>{{ __('+ صندوق') }}</button>
+                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-register", {branch_id: {{ $branch->id }}, printer_type: "thermal80", pos_mode: "{{ $pmLock['value'] ?? 'keys' }}", auto_print: 0, is_active: 1})'>{{ __('+ صندوق') }}</button>
                     <button type="button" class="btn btn-ghost" onclick='openForm("dlg-terminal", {branch_id: {{ $branch->id }}, integration: "manual", is_active: 1})'>{{ __('+ جهاز شبكة') }}</button>
                 </div>
             </div>
@@ -26,7 +27,7 @@
                                 @else
                                     <span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ __('مغلق') }}</span>
                                 @endif
-                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-register", {{ json_encode($register->only(["branch_id", "department_id", "location_id", "cash_account_id", "code", "name", "printer_type", "pos_mode", "auto_print", "is_active"])) }}, "{{ route('manage.update', ['register', $register->id]) }}")'>{{ __('تعديل') }}</button>
+                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-register", {{ json_encode(['pos_mode' => \App\Platform\PosControls::registerMode($register)] + $register->only(["branch_id", "department_id", "location_id", "cash_account_id", "code", "name", "printer_type", "pos_mode", "auto_print", "is_active"])) }}, "{{ route('manage.update', ['register', $register->id]) }}")'>{{ __('تعديل') }}</button>
                             </div>
                         </div>
                         <dl class="mt-3 grid grid-cols-2 gap-y-1 text-sm">
@@ -34,7 +35,7 @@
                             <dt class="text-slate-500">{{ __('حساب النقدية') }}</dt><dd>{{ $register->cashAccount->name }}</dd>
                             <dt class="text-slate-500">{{ __('الطابعة') }}</dt><dd>{{ __($printers[$register->printer_type] ?? $register->printer_type) }}</dd>
                             <dt class="text-slate-500">{{ __('الطباعة') }}</dt><dd>{{ $register->auto_print ? __('فورية بعد الإصدار') : __('معاينة قبل الطباعة') }} · <button type="button" class="text-brand-600 hover:underline" onclick="printFrame('{{ route('registers.test-print', $register) }}')">{{ __('اختبار الطباعة') }}</button> · <a href="{{ route('printers.index') }}#tab-registers" class="text-brand-600 hover:underline">{{ __('إعداد الطباعة') }}</a></dd>
-                            <dt class="text-slate-500">{{ __('شاشة البيع') }}</dt><dd>{{ $register->pos_mode === 'touch' ? __('شاشة لمس') : __('لوحة مفاتيح وماسح') }}</dd>
+                            <dt class="text-slate-500">{{ __('شاشة البيع') }}</dt><dd>{{ \App\Platform\PosControls::registerMode($register) === 'touch' ? __('شاشة لمس') : __('لوحة مفاتيح وماسح') }}</dd>
                             @if ($register->openSession)
                                 <dt class="text-slate-500">{{ __('فتحها') }}</dt><dd>{{ $register->openSession->opener->name }} · {{ $register->openSession->opened_at->format('H:i') }}</dd>
                                 <dt class="text-slate-500">{{ __('رصيد الفتح') }}</dt><dd class="tabular-nums">{{ number_format($register->openSession->opening_cash, 2) }}</dd>
@@ -111,7 +112,8 @@
         <div><label class="label">{{ __('يبيع من (معرض)') }}</label><select name="location_id" class="input" required>@foreach ($branches as $b)@foreach ($b->locations as $l)<option value="{{ $l->id }}" data-branch="{{ $b->id }}">{{ $l->name }}</option>@endforeach @endforeach</select></div>
         <div><label class="label">{{ __('حساب النقدية') }}</label><select name="cash_account_id" class="input" required>@foreach ($cashAccounts as $a)<option value="{{ $a->id }}" data-branch="{{ $a->branch_id }}">{{ $a->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الطابعة') }}</label><select required name="printer_type" class="input">@foreach ($printers as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
-        <div><label class="label">{{ __('شاشة البيع') }}</label><select required name="pos_mode" class="input"><option value="keys">{{ __('لوحة مفاتيح وماسح') }}</option><option value="touch">{{ __('شاشة لمس (شبكة أصناف ولوحة أرقام)') }}</option></select></div>
+        <div><label class="label">{{ __('شاشة البيع') }}</label>            <select required name="pos_mode" class="input" @disabled($pmLock)><option value="keys">{{ __('لوحة مفاتيح وماسح') }}</option><option value="touch">{{ __('شاشة لمس (شبكة أصناف ولوحة أرقام)') }}</option></select>
+            @if ($pmLock)<x-platform-lock :lock="$pmLock" control="pos_mode" class="mt-1" /><p class="mt-0.5 text-xs text-slate-500">{{ __('كل الصناديق: :v', ['v' => $pmLock['value'] === 'touch' ? __('شاشة لمس') : __('لوحة مفاتيح وماسح')]) }}</p>@endif</div>
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="auto_print" value="0"><input type="checkbox" name="auto_print" value="1"> {{ __('طباعة فورية بعد إصدار الفاتورة (بدون معاينة)') }}</label>
     </x-form-dialog>
 

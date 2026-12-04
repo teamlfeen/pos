@@ -95,7 +95,9 @@
             <p class="mt-1 text-xs text-slate-500">{{ __('1 = سعر الإيجار نفسه عن مدة التأخير، و1.5 = مرة ونصف.') }}</p></div>
         {{-- طلب حسن #68: العقد يصدر بدفع فقط، أو بدفع أو بدونه؛ والفاتورة تصدر عند تسليم المعدات في الحالتين --}}
         <div class="sm:col-span-2"><label class="label" for="rs-pay">{{ __('الدفع عند إصدار العقد') }}</label>
-            <select id="rs-pay" name="contract_payment" class="input">@foreach (\App\Services\Rentals::CONTRACT_PAYMENT as $k => $lab)<option value="{{ $k }}">{{ __($lab) }}</option>@endforeach</select>
+            @php $rsLock = \App\Platform\PosControls::lock(auth()->user()->establishment, 'contract_payment'); @endphp
+            <select id="rs-pay" name="contract_payment" class="input" @disabled($rsLock)>@foreach (\App\Services\Rentals::CONTRACT_PAYMENT as $k => $lab)<option value="{{ $k }}">{{ __($lab) }}</option>@endforeach</select>
+            <x-platform-lock :lock="$rsLock" control="contract_payment" class="mt-1" />
             <p class="mt-1 text-xs text-slate-500">{{ __('فاتورة الإيجار تصدر عند تسليم المعدات للعميل، ويُخصم منها ما دفعه عند إصدار العقد.') }}</p></div>
         <div class="sm:col-span-2"><label class="label" for="rs-terms">{{ __('شروط العقد (بند في كل سطر)') }}</label><textarea id="rs-terms" name="terms" rows="7" class="input" maxlength="5000"></textarea></div>
     </x-form-dialog>

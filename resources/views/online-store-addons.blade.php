@@ -422,6 +422,7 @@
             $plNames = ['mada' => __('مدى'), 'card' => __('فيزا وماستركارد'), 'applepay' => 'Apple Pay', 'tabby' => __('تابي'), 'tamara' => __('تمارا')];
             $plIcons = ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay'], 'tabby' => ['tabby'], 'tamara' => ['tamara']];
             $plLive = $pl['on'] ? array_values(array_intersect($pl['methods'], $plReady)) : [];
+            $plLock = \App\Platform\PosControls::lock($store->establishment, 'pay_link');
         @endphp
         <section class="mt-6 scroll-mt-20" id="pos-link" data-pos-link="{{ $pl['on'] ? ($plLive ? 'on' : 'idle') : 'off' }}">
             <div class="mb-3 flex flex-wrap items-center gap-2">
@@ -444,10 +445,12 @@
                     <div class="mt-1 flex flex-wrap gap-1.5">@foreach ($pl['send'] as $v)<span class="badge">{{ \App\Services\LfeenPay::sendLabels()[$v] }}</span>@endforeach</div></div>
                 <div data-pl-after><div class="text-xs text-slate-500">{{ __('بعد نجاح الدفع') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::afterLabels()[$pl['after']] }}</div></div>
             </div>
+            <x-platform-lock :lock="$plLock" control="pay_link" class="mt-2" />
             <p class="mt-2 text-xs text-slate-500">{{ __('طرق الرابط مستقلة عن إتمام طلب المتجر: يمكنك مثلًا إتاحة تابي في نقطة البيع وإخفاؤه من المتجر. والطريقة غير الجاهزة تحتاج تفعيل إضافتها وإعداد حسابها أعلاه.') }}</p>
         </section>
         <x-form-dialog id="dlg-pos-link" :label="__('رابط الدفع في نقطة البيع')" :action="route('online-stores.pos-link.update', $store)">
-            <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="on" value="0"><input type="checkbox" name="on" value="1"> <b>{{ __('إتاحة رابط الدفع للكاشير في نافذة الدفع') }}</b></label>
+            <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="on" value="0"><input type="checkbox" name="on" value="1" @disabled($plLock)> <b>{{ __('إتاحة رابط الدفع للكاشير في نافذة الدفع') }}</b></label>
+            <x-platform-lock :lock="$plLock" control="pay_link" class="sm:col-span-2 -mt-2" />
             <fieldset class="sm:col-span-2"><legend class="label">{{ __('طرق الدفع المسموحة في الرابط') }}</legend>
                 <div class="grid gap-2 sm:grid-cols-3">
                     @foreach (\App\Services\PosPayLinks::METHODS as $m)

@@ -54,6 +54,7 @@
                 <dl class="space-y-2 text-sm">
                     {!! $row(__('الحد الأعلى للخصم اليدوي في المنشأة'), $policy['discount_cap'] === null ? __('بلا حد (حد كل دور فقط)') : rtrim(rtrim(number_format($policy['discount_cap'], 2), '0'), '.').'%') !!}
                 </dl>
+                <x-platform-lock :lock="$locks['discount_cap'] ?? null" control="discount_cap" class="mt-2" />
                 <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
                     <table class="w-full text-sm">
                         <thead><tr class="bg-slate-50 text-xs text-slate-500 dark:bg-slate-900"><th class="px-3 py-2 text-start font-medium">{{ __('الدور') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('حد الدور') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('الحد الفعلي') }}</th></tr></thead>
@@ -105,7 +106,9 @@
                 <dl class="space-y-2 text-sm">
                     {!! $row(__('«على الحساب» (البيع الآجل لعميل)'), $pos['credit'] ? __('ظاهر') : __('مخفي')) !!}
                     {!! $row(__('مدة السداد الافتراضية للبيع على الحساب'), $pos['credit_days'] ? __(':n يومًا', ['n' => $pos['credit_days']]) : __('يوم الفاتورة')) !!}
+                    @if ($locks['credit'] ?? null)<x-platform-lock :lock="$locks['credit']" control="credit" />@endif
                     {!! $row(__('«اشترِ الآن وادفع لاحقًا» (تابي وتمارا)'), $pos['bnpl'] ? __('ظاهر') : __('مخفي')) !!}
+                    @if ($locks['bnpl'] ?? null)<x-platform-lock :lock="$locks['bnpl']" control="bnpl" />@endif
                     {!! $row(__('تنبيه الدفع بلا عميل'), $pos['customer_prompt'] === 'above' ? __('للفواتير من :x', ['x' => number_format($pos['customer_prompt_min'] ?? 0, 2)]) : __(SalesPolicy::CUSTOMER_PROMPTS[$pos['customer_prompt']])) !!}
                 </dl>
                 <p class="mt-2 text-xs text-slate-500">{{ __('الطريقة المخفية لا تظهر في نافذة الدفع، ويرفضها الخادم كذلك. ويبقى العميل إجباريًا حين يلزم: على الحساب، ورصيد العميل، ونقاط الولاء.') }}</p>
@@ -176,7 +179,8 @@
     @endif
 
     <x-form-dialog id="dlg-discount" :label="__('الخصم')" :action="route('sales-policies.update', 'discount')" :hint="__('سقف واحد لكل المستخدمين فوق حد أدوارهم. اتركه فارغًا ليبقى حد كل دور وحده.')">
-        <div class="sm:col-span-2"><label class="label">{{ __('الحد الأعلى للخصم اليدوي (%)') }}</label><input name="discount_cap" type="number" class="input" min="0" max="100" step="0.01" inputmode="decimal" placeholder="{{ __('بلا حد') }}"></div>
+        <div class="sm:col-span-2"><label class="label">{{ __('الحد الأعلى للخصم اليدوي (%)') }}</label><input name="discount_cap" type="number" class="input" min="0" max="100" step="0.01" inputmode="decimal" placeholder="{{ __('بلا حد') }}" @disabled($locks['discount_cap'] ?? null)>
+            <x-platform-lock :lock="$locks['discount_cap'] ?? null" control="discount_cap" class="mt-1" /></div>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-returns" :label="__('المرتجع والاستبدال')" :action="route('sales-policies.update', 'returns')" wide :hint="__('اترك المدة فارغة لتكون بلا حد. ومدة الاستبدال الفارغة تساوي مدة الاسترجاع.')">
@@ -192,9 +196,9 @@
     </x-form-dialog>
 
     <x-form-dialog id="dlg-pos" :label="__('الدفع في نقطة البيع')" :action="route('sales-policies.update', 'pos')">
-        <label class="fd-check sm:col-span-2"><input type="hidden" name="credit" value="0"><input type="checkbox" name="credit" value="1"><span><span class="block font-medium">{{ __('إظهار «على الحساب»') }}</span><span class="text-xs text-slate-500">{{ __('يُسجَّل المبلغ دينًا على العميل المختار') }}</span></span></label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="credit" value="0"><input type="checkbox" name="credit" value="1" @disabled($locks['credit'] ?? null)><span><span class="block font-medium">{{ __('إظهار «على الحساب»') }}</span><span class="text-xs text-slate-500">{{ __('يُسجَّل المبلغ دينًا على العميل المختار') }}</span><x-platform-lock :lock="$locks['credit'] ?? null" control="credit" class="mt-1" /></span></label>
         <div class="sm:col-span-2"><label class="label" for="pos-credit-days">{{ __('مدة السداد الافتراضية للبيع على الحساب (أيام)') }}</label><input id="pos-credit-days" name="credit_days" type="number" class="input" min="0" max="365" inputmode="numeric" placeholder="{{ __('مثل 30') }}"><p class="mt-1 text-xs text-slate-500">{{ __('للعميل الذي ليس في ملفه مدة سداد. يظهر تاريخ الاستحقاق في نافذة الدفع ويعدّله الكاشير. فارغ = يوم الفاتورة.') }}</p></div>
-        <label class="fd-check sm:col-span-2"><input type="hidden" name="bnpl" value="0"><input type="checkbox" name="bnpl" value="1"><span><span class="block font-medium">{{ __('إظهار «اشترِ الآن وادفع لاحقًا»') }}</span><span class="text-xs text-slate-500">{{ __('تابي وتمارا: تحوّل الجهة المبلغ إليك، والعميل يقسّطه عندها') }}</span></span></label>
+        <label class="fd-check sm:col-span-2"><input type="hidden" name="bnpl" value="0"><input type="checkbox" name="bnpl" value="1" @disabled($locks['bnpl'] ?? null)><span><span class="block font-medium">{{ __('إظهار «اشترِ الآن وادفع لاحقًا»') }}</span><span class="text-xs text-slate-500">{{ __('تابي وتمارا: تحوّل الجهة المبلغ إليك، والعميل يقسّطه عندها') }}</span><x-platform-lock :lock="$locks['bnpl'] ?? null" control="bnpl" class="mt-1" /></span></label>
         <div><label class="label">{{ __('تنبيه الدفع بلا عميل') }}</label><select name="customer_prompt" class="input" required>@foreach (SalesPolicy::CUSTOMER_PROMPTS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('من مبلغ') }}</label><input name="customer_prompt_min" type="number" class="input" min="0" step="0.01" inputmode="decimal" placeholder="{{ __('مثل 1000') }}"></div>
     </x-form-dialog>

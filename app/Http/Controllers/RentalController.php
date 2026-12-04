@@ -604,7 +604,8 @@ class RentalController extends Controller
         $est = $u->establishment;
         $terms = collect(preg_split('/\r?\n/', (string) ($d['terms'] ?? '')))->map(fn ($t) => trim($t))->filter()->values()->take(30)->all();
         $this->saveRental($est, ['grace_hours' => (float) $d['grace_hours'], 'late_multiplier' => (float) $d['late_multiplier'], 'terms' => $terms ?: null,
-            'contract_payment' => $d['contract_payment'] ?? Rentals::settings($est)['contract_payment']]);
+            // المثبّت من المنصة لا يتغير من هنا، ويبقى إعداد التاجر المحفوظ ليعود عند فتح القفل (TAS-3020)
+            'contract_payment' => \App\Platform\PosControls::lock($est, 'contract_payment') ? Rentals::settings($est, raw: true)['contract_payment'] : ($d['contract_payment'] ?? Rentals::settings($est)['contract_payment'])]);
 
         return back()->with('status', __('حُفظت إعدادات الإيجار.'));
     }

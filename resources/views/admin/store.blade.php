@@ -278,6 +278,69 @@
         @endif
     </section>
 
+    {{-- ضوابط نقطة البيع والتأجير (TAS-3020): قيمة تثبّتها المنصة بسبب يراه التاجر، أو «حسب التاجر» --}}
+    @php $pcLocks = \App\Platform\PosControls::locks($store); @endphp
+    <section class="card mt-4" id="pos-controls" data-pos-controls="{{ count($pcLocks) }}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold">{{ __('نقطة البيع والتأجير') }}</h2>
+            <span @class(['badge', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $pcLocks, 'border border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300' => ! $pcLocks])>{{ $pcLocks ? __('مثبّت من المنصة: :n', ['n' => count($pcLocks)]) : __('كل الإعدادات حسب التاجر') }}</span>
+        </div>
+        <p class="mt-1 text-xs text-slate-500">{{ __('الإعداد المثبّت يُطبَّق في نقطة البيع ونقطة التأجير والخادم بدل اختيار التاجر، ويراه التاجر مقفلًا مع السبب. وإعداد التاجر المحفوظ يعود كما كان عند اختيار «حسب التاجر».') }}</p>
+
+        <form method="POST" action="{{ route('admin.stores.pos-controls', $store) }}" class="mt-4 space-y-3" data-pc-form>
+            @csrf @method('PUT')
+            <div class="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                @foreach (\App\Platform\PosControls::CONTROLS as $key => $c)
+                    @php $lock = $pcLocks[$key] ?? null; $cur = old("c.$key", $lock ? ($c['type'] === 'bool' ? ($lock['value'] ? '1' : '0') : $lock['value']) : ''); @endphp
+                    <div class="grid items-center gap-2 px-4 py-3 sm:grid-cols-[1fr_15rem]" data-pc="{{ $key }}" data-pc-state="{{ $lock ? 'locked' : 'merchant' }}">
+                        <div class="min-w-0">
+                            <label class="block text-sm font-medium" for="pc-{{ $key }}">{{ __($c['label']) }}</label>
+                            <p class="text-xs text-slate-500">{{ __('إعداد التاجر: :v', ['v' => \App\Platform\PosControls::merchantLabel($store, $key)]) }}@if ($lock) · <span class="font-medium text-slate-700 dark:text-slate-300">{{ __('ثبّته :by في :at', ['by' => $lock['by'] ?: __('فريق المنصة'), 'at' => \Illuminate\Support\Carbon::parse($lock['at'])->timezone($tz)->format('Y-m-d')]) }}</span>@endif</p>
+                        </div>
+                        @if (in_array($c['type'], ['number', 'int'], true))
+                            <input id="pc-{{ $key }}" name="c[{{ $key }}]" type="number" class="input" min="{{ $c['min'] }}" max="{{ $c['max'] }}" step="{{ $c['type'] === 'int' ? 1 : 0.01 }}" inputmode="decimal" value="{{ $cur }}" placeholder="{{ __('حسب التاجر') }}" dir="ltr">
+                        @else
+                            <select id="pc-{{ $key }}" name="c[{{ $key }}]" class="input">
+                                <option value="">{{ __('حسب التاجر') }}</option>
+                                @foreach ($c['type'] === 'bool' ? \App\Platform\PosControls::BOOL_OPTIONS : $c['options'] as $v => $l)
+                                    <option value="{{ $v }}" @selected((string) $cur === (string) $v)>{{ __('تثبيت: :v', ['v' => __($l)]) }}</option>
+                                @endforeach
+                            </select>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <input name="reason" required minlength="3" maxlength="300" class="input h-10 min-w-0 flex-1" value="{{ old('reason') }}" placeholder="{{ __('سبب التغيير (يظهر للتاجر بجانب الإعداد)، مثل: الآجل موقوف حتى توثيق السجل التجاري') }}" aria-label="{{ __('السبب') }}">
+                <button class="btn btn-primary">{{ __('حفظ الضوابط') }}</button>
+            </div>
+        </form>
+
+        <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800" data-pc-log>
+            <table class="w-full text-sm">
+                <thead class="bg-slate-50 text-slate-500 dark:bg-slate-800/50"><tr>
+                    <th class="px-4 py-2 text-start font-medium">{{ __('الوقت') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('الإعداد') }}</th>
+                    <th class="px-3 py-2 text-start font-medium">{{ __('قبل') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('بعد') }}</th>
+                    <th class="px-3 py-2 text-start font-medium">{{ __('مَن غيّره') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('السبب') }}</th>
+                </tr></thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                    @forelse ($controlLog as $c)
+                        <tr>
+                            <td class="whitespace-nowrap px-4 py-2"><bdi dir="ltr">{{ $c->created_at?->timezone($tz)->format('Y-m-d H:i') }}</bdi></td>
+                            <td class="min-w-40 px-3 py-2">{{ $c->label() }}</td>
+                            <td class="whitespace-nowrap px-3 py-2 text-slate-500">{{ $c->before() }}</td>
+                            <td class="whitespace-nowrap px-3 py-2 font-medium">{{ $c->after() }}</td>
+                            <td class="whitespace-nowrap px-3 py-2">{{ $c->admin?->name ?? __('فريق المنصة') }}</td>
+                            <td class="min-w-48 px-3 py-2 text-slate-500">{{ $c->reason }}</td>
+                        </tr>
+                    @empty
+                        <x-empty-row :cols="6" compact>{{ __('لم تغيّر المنصة شيئًا في إعدادات هذه المنشأة بعد.') }}</x-empty-row>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </section>
+
     {{-- هوية الفروع (TAS-2971): ميزة تمنحها المنصة، ثم يضبط التاجر لكل فرع علامته من صفحة الفروع --}}
     @php
         $bbOn = \App\Support\BranchBrand::enabled($store);

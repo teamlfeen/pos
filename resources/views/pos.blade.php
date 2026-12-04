@@ -951,7 +951,7 @@
         // وضع الشاشة (لمس أو لوحة مفاتيح) والطباعة الفورية: من تفضيلات المستخدم إن اختارها، وإلا من إعدادات الصندوق (TAS-2768)
         @php $up = \App\Support\UserPrefs::get(auth()->user()); @endphp
         const REST = @json((bool) $restaurant); // كاشير المطعم (TAS-2968): الفئات والأصناف ظاهرة دائمًا
-        let TOUCH = @json(($up['pos_mode'] === 'register' ? $register->pos_mode : $up['pos_mode']) === 'touch');
+        let TOUCH = @json(($up['pos_mode'] === 'register' ? \App\Platform\PosControls::registerMode($register) : $up['pos_mode']) === 'touch');
         // إعداد الطباعة لهذا الصندوق (TAS-2886): الطابعة والنسخ والمقاس والطريقة لكل مستند، وطابور الفرع
         window.PRINT_CFG = {{ \Illuminate\Support\Js::from(\App\Services\Printing::client($register, auth()->user())) }};
         const AUTO_PRINT = @json($up['pos_auto_print'] === 'register' ? (bool) $register->auto_print : $up['pos_auto_print'] === 'on');
@@ -3033,7 +3033,7 @@
 
         // ===== تابات الفواتير: كل تاب فاتورة مستقلة (العميل والأصناف والملاحظة)، والمحفوظ على هذا الجهاز لكل صندوق =====
         // التاب الحالي حي في الشاشة، والباقي snapshot. إغلاق تاب فيه أصناف يحوّله للمعلقة (ما ينحذف شي بدون أثر)
-        const TK = 'pos.tabs.' + register, MAX_TABS = 8;
+        const TK = 'pos.tabs.' + register, MAX_TABS = @json(\App\Platform\PosControls::maxTabs($est));
         const loadTabs = () => { try { const t = JSON.parse(localStorage.getItem(TK) || 'null'); return t?.list?.length ? t : null; } catch { return null; } };
         var tabs = loadTabs() || {active: 1, list: [{id: 1, n: 1, snap: null}]};
         const saveTabs = () => localStorage.setItem(TK, JSON.stringify(tabs));

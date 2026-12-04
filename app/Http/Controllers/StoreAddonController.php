@@ -284,7 +284,9 @@ class StoreAddonController extends Controller
     public function savePosLink(Request $request, OnlineStore $store): RedirectResponse
     {
         $this->own($request, $store);
-        $on = $request->boolean('on');
+        // المثبّت من المنصة (TAS-3020) يُطبَّق بدل هذا الاختيار، فيبقى المحفوظ ليعود عند فتح القفل
+        $on = \App\Platform\PosControls::lock($store->establishment, 'pay_link') ? (bool) (((array) ($store->payment_settings ?? []))['pos_link']['on'] ?? true) : $request->boolean('on');
+        $request->merge(['on' => $on]);
         $data = $request->validate([
             'on' => ['required', 'boolean'],
             'methods' => [$on ? 'required' : 'nullable', 'array'],

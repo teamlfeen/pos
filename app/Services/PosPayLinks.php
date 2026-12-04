@@ -44,7 +44,8 @@ class PosPayLinks
         $s = (array) (((array) ($store->payment_settings ?? []))['pos_link'] ?? []) + ['on' => true, 'methods' => self::METHODS, 'hours' => $lp['hours'], 'send' => $lp['send'], 'after' => $lp['pos_after']];
 
         return [
-            'on' => (bool) $s['on'],
+            // المنصة تسمح بالرابط أو تمنعه لكل المنشأة (TAS-3020)
+            'on' => (bool) \App\Platform\PosControls::value($store->establishment, 'pay_link', (bool) $s['on']),
             'methods' => array_values(array_intersect(self::METHODS, (array) $s['methods'])),
             'hours' => in_array((int) $s['hours'], LfeenPay::HOURS, true) ? (int) $s['hours'] : $lp['hours'],
             'send' => array_values(array_intersect(LfeenPay::SENDS, (array) $s['send'])) ?: LfeenPay::SENDS,

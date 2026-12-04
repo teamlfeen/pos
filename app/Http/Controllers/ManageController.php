@@ -557,8 +557,11 @@ class ManageController extends Controller
             }
             unset($data['req']);
         }
+        if ($type === 'register' && \App\Platform\PosControls::lock($request->user()->establishment, 'pos_mode')) {
+            unset($data['pos_mode']); // شاشة البيع مثبّتة من المنصة (TAS-3020)
+        }
         if ($type === 'branch') {
-            $address = array_filter($data['address'] ?? [], fn ($v) => filled($v));
+            $address =array_filter($data['address'] ?? [], fn ($v) => filled($v));
             if (! empty($address['short_address'])) {
                 $address['short_address'] = strtoupper($address['short_address']);
             }
