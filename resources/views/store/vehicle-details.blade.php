@@ -238,7 +238,7 @@
     window.VEH_STOCK = paint;
     // نافذة الطلب
     const dlg = $('vlDlg'); let kind = '';
-    const TITLES = {test_drive: __('احجز تجربة قيادة'), finance: __('قدّم طلب التمويل'), transfer: __('انقلها إلى فرعك')};
+    const TITLES = {test_drive: __('احجز تجربة قيادة'), finance: __('قدّم طلب التمويل'), transfer: __('انقلها إلى فرعك'), quote: __('اطلب عرض سعر')};
     document.addEventListener('click', e => {
         const b = e.target.closest('[data-veh-lead]'); if (!b) return;
         kind = b.dataset.vehLead; const cur = window.VEH_CUR?.();

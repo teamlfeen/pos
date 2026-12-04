@@ -956,6 +956,20 @@ class StorefrontController extends Controller
         return view('vehicles.inspection-print', ['car' => $head, 'est' => $est, 'store' => $store, 'report' => Vehicles::inspectionReport($head) ?? abort(404)]);
     }
 
+    /** كتيّب السيارة PDF من صفحة العرض (TAS-3021) */
+    public function vehicleBrochure(string $slug, string $product)
+    {
+        $store = $this->store($slug);
+        $est = $store->establishment;
+        abort_unless(Vehicles::on($est), 404);
+        $head = Product::withTemplates()->where('establishment_id', $est->id)->whereNull('parent_id')->where('public_id', $product)->firstOrFail();
+        abort_unless(collect($this->catalog($store))->contains(fn ($p) => $p['id'] === $head->id || $p['parent_id'] === $head->id), 404);
+        $s = Vehicles::showcase($head);
+        abort_unless($s['on'] && $s['brochure'] && Storage::disk('local')->exists($s['brochure']), 404);
+
+        return Storage::disk('local')->response($s['brochure'], $s['brochure_name'] ?: \Illuminate\Support\Str::slug($head->label()).'.pdf', ['Content-Type' => 'application/pdf']);
+    }
+
     public function vehicleLead(Request $request, string $slug): JsonResponse
     {
         $store = $this->store($slug);
@@ -1019,6 +1033,7 @@ class StorefrontController extends Controller
         return response()->json(['ok' => true, 'message' => match ($data['kind']) {
             'test_drive' => __('وصل طلب تجربة القيادة، وسيتواصل معك المعرض لتأكيد الموعد.'),
             'finance' => __('وصل طلب التمويل، وسيتواصل معك المعرض بالعرض النهائي من جهة التمويل.'),
+            'quote' => __('وصل طلب عرض السعر، وسيرسل لك المعرض العرض قريبًا.'),
             default => __('وصل طلب النقل إلى :branch، وسيتواصل معك المعرض بموعد وصول السيارة.', ['branch' => $branch->name]),
         }], $dup ? 200 : 201);
     }
@@ -1542,6 +1557,8 @@ class StorefrontController extends Controller
         return [
             'sheets' => array_values($sheets),
             'photos' => Vehicles::photoCats($head),
+            'showcase' => Vehicles::showcaseView($est, $head, array_map('intval', $models->keys()->all())) ?: null,
+            'brochure_url' => StoreDomain::route('store.vehicle-brochure', [$store->slug, $head->public_id]),
             'cats' => collect(Vehicles::PHOTO_CATS)->map(fn ($l) => __($l))->all(),
             'finance' => Vehicles::finance($est),
             'deposit' => Vehicles::settings($est)['deposit'],

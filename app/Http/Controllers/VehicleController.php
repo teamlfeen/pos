@@ -7,6 +7,7 @@ use App\Models\VehicleLead;
 use App\Support\Vehicles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -174,6 +175,45 @@ class VehicleController extends Controller
         $product->update(['vehicle' => array_merge($product->vehicle ?? [], ['photos' => $map ?: (object) []])]);
 
         return redirect()->to(route('vehicles.show', $product).'#tab-photos')->with('status', __('حُفظ تصنيف الصور.'));
+    }
+
+    /** صفحة العرض (TAS-3021): الواجهة الرئيسية والأقسام من صور السيارة نفسها، والكتيّب PDF */
+    public function showcase(Request $request, Product $product): RedirectResponse
+    {
+        $this->own($request, $product);
+        $files = collect(Vehicles::photos($product))->pluck('file')->all();
+        $L = Vehicles::SHOWCASE;
+        $data = $request->validate([
+            'on' => ['nullable', 'boolean'],
+            'tagline' => ['nullable', 'string', 'max:'.$L['tagline']],
+            'intro' => ['nullable', 'string', 'max:'.$L['intro']],
+            'hero' => ['nullable', Rule::in($files)],
+            'sections' => ['nullable', 'array', 'max:'.$L['sections']],
+            'sections.*.photo' => ['nullable', Rule::in($files)],
+            'sections.*.title' => ['nullable', 'string', 'max:'.$L['title']],
+            'sections.*.text' => ['nullable', 'string', 'max:'.$L['text']],
+            'brochure' => ['nullable', 'file', 'mimes:pdf', 'max:'.$L['brochure_kb']],
+            'remove_brochure' => ['nullable', 'boolean'],
+        ], [], ['hero' => __('صورة الواجهة'), 'brochure' => __('الكتيّب'), 'sections.*.title' => __('عنوان القسم'), 'sections.*.text' => __('نص القسم')]);
+        $cur = Vehicles::showcase($product);
+        $brochure = $cur['brochure'];
+        $name = $cur['brochure_name'];
+        if (($request->hasFile('brochure') || $request->boolean('remove_brochure')) && $brochure) {
+            Storage::disk('local')->delete($brochure);
+            $brochure = $name = null;
+        }
+        if ($request->hasFile('brochure')) {
+            $brochure = $request->file('brochure')->store('vehicle-brochures/'.$product->establishment_id, 'local');
+            $name = mb_substr($request->file('brochure')->getClientOriginalName(), 0, 120);
+        }
+        $sections = collect($data['sections'] ?? [])->map(fn ($x) => ['photo' => $x['photo'] ?? null, 'title' => trim((string) ($x['title'] ?? '')), 'text' => trim((string) ($x['text'] ?? ''))])
+            ->filter(fn ($x) => $x['title'] !== '' || $x['photo'])->values()->all();
+        $product->update(['vehicle' => array_merge($product->vehicle ?? [], ['showcase' => [
+            'on' => $request->boolean('on'), 'tagline' => trim((string) ($data['tagline'] ?? '')), 'intro' => trim((string) ($data['intro'] ?? '')),
+            'hero' => $data['hero'] ?? null, 'sections' => $sections, 'brochure' => $brochure, 'brochure_name' => $name,
+        ]])]);
+
+        return redirect()->to(route('vehicles.show', $product).'#tab-showcase')->with('status', __('حُفظت صفحة العرض.'));
     }
 
     /** تقرير الفحص للمستعملة: البنود وأجزاء الهيكل وصور العيوب */

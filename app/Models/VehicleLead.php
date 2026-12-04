@@ -14,7 +14,7 @@ class VehicleLead extends Model
 {
     use HasPublicId;
 
-    public const KINDS = ['test_drive' => 'تجربة قيادة', 'finance' => 'طلب تمويل', 'transfer' => 'نقل إلى فرع'];
+    public const KINDS = ['test_drive' => 'تجربة قيادة', 'finance' => 'طلب تمويل', 'transfer' => 'نقل إلى فرع', 'quote' => 'طلب عرض سعر'];
 
     public const STATUSES = ['new' => 'جديد', 'contacted' => 'تم التواصل', 'scheduled' => 'مُجدول', 'done' => 'مكتمل', 'cancelled' => 'ملغى'];
 

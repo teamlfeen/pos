@@ -48,7 +48,8 @@
     </nav>
     @endunless
 
-    <div class="grid gap-8 lg:grid-cols-2" data-product="{{ $head->public_id }}">
+    @if ($vehicle['showcase'] ?? null)@include('store.vehicle-showcase', ['part' => 'top'])@endif
+    <div class="grid gap-8 lg:grid-cols-2 {{ ($vehicle['showcase'] ?? null) ? 'mt-8 scroll-mt-36' : '' }}" id="veh-config" data-product="{{ $head->public_id }}">
         {{-- معرض الصور --}}
         <div>
             {{-- تكبير عند المرور، والنقر يفتح المعرض بملء الشاشة (TAS-2842) --}}
@@ -181,7 +182,8 @@
         </div>
     </div>
 
-    <div class="mt-10 max-w-none space-y-3" data-section="details">
+    @if ($vehicle['showcase'] ?? null)@include('store.vehicle-showcase', ['part' => 'body'])@endif
+    <div class="mt-10 max-w-none scroll-mt-36 space-y-3" id="veh-specs" data-section="details">
             @if ($vehicle)@include('store.vehicle-details')@endif
             @if ($specs)
                 <details class="card group" open>

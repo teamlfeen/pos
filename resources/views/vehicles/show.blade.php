@@ -26,6 +26,7 @@
             @if ($trims->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="trims">{{ __('فئات السيارة') }} <span class="tab-count">{{ $trims->count() }}</span></button>@endif
             <button type="button" role="tab" class="tab" data-tab="photos">{{ __('الصور') }} <span class="tab-count">{{ count($photos) }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="features">{{ __('المزايا') }} <span class="tab-count">{{ count($data['features']) }}</span></button>
+            <button type="button" role="tab" class="tab" data-tab="showcase">{{ __('صفحة العرض') }}@if (Vehicles::showcase($car)['on']) <span class="tab-count">✓</span>@endif</button>
             @if ($data['condition'] === 'used')<button type="button" role="tab" class="tab" data-tab="inspection">{{ __('تقرير الفحص') }}@if ($score !== null) <span class="tab-count">{{ $score }}%</span>@endif</button>@endif
             <button type="button" role="tab" class="tab" data-tab="stock">{{ __('المخزون والفروع') }} <span class="tab-count">{{ count($units) }}</span></button>
         </div>
@@ -137,6 +138,89 @@
                     <div class="mt-4 flex justify-end"><button class="btn btn-primary">{{ __('حفظ التصنيف') }}</button></div>
                 </form>
             @endif
+        </section>
+
+        {{-- صفحة العرض (TAS-3021): واجهة رئيسية بصورة وعبارة و«يبدأ من»، وأقسام بصورة وعنوان ونص، وكتيّب PDF، والفئات ومقارنتها تلقائيًا --}}
+        <section data-panel="showcase" role="tabpanel" hidden>
+            @php $sc = Vehicles::showcase($car); $L = Vehicles::SHOWCASE; $rows = $sc['sections'] ?: [['photo' => null, 'title' => '', 'text' => '']]; @endphp
+            <form method="POST" action="{{ route('vehicles.showcase', $car) }}" enctype="multipart/form-data" id="scForm">
+                @csrf @method('PUT')
+                <label class="flex items-start gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                    <input type="checkbox" name="on" value="1" class="mt-1 rounded" @checked(old('on', $sc['on']))>
+                    <span><span class="font-semibold">{{ __('صفحة عرض احترافية لهذه السيارة') }}</span>
+                        <span class="block text-sm text-slate-500">{{ __('تظهر في المتجر واجهة كبيرة بالصورة والعبارة والسعر، وشريط أقسام، وأهم المواصفات بأرقام كبيرة، وأقسامك، وبطاقات الفئات ومقارنتها.') }}</span></span>
+                </label>
+                <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div><label class="label" for="sc-tagline">{{ __('العبارة الرئيسية') }}</label><input id="sc-tagline" name="tagline" class="input" maxlength="{{ $L['tagline'] }}" value="{{ old('tagline', $sc['tagline']) }}" placeholder="{{ __('مثال: رباعية الدفع لكل الطرق') }}"></div>
+                    <div><label class="label" for="sc-intro">{{ __('مقدمة قصيرة') }}</label><input id="sc-intro" name="intro" class="input" maxlength="{{ $L['intro'] }}" value="{{ old('intro', $sc['intro']) }}" placeholder="{{ __('تظهر فوق أهم المواصفات') }}"></div>
+                </div>
+                @if (! $photos)
+                    <p class="mt-4 text-sm text-slate-500">{{ __('ارفع صور السيارة من بطاقة الصنف لتختار منها صورة الواجهة وصور الأقسام.') }}</p>
+                @else
+                    <fieldset class="mt-5">
+                        <legend class="label">{{ __('صورة الواجهة') }}</legend>
+                        <div class="flex gap-2 overflow-x-auto pb-1">
+                            <label class="grid h-16 w-24 shrink-0 cursor-pointer place-items-center rounded-lg border border-dashed border-slate-300 text-center text-xs text-slate-500 has-[:checked]:border-2 has-[:checked]:border-slate-900 dark:border-slate-600 dark:has-[:checked]:border-white"><input type="radio" name="hero" value="" class="sr-only" @checked(! $sc['hero'])>{{ __('الصورة الرئيسية') }}</label>
+                            @foreach ($photos as $p)
+                                <label class="shrink-0 cursor-pointer overflow-hidden rounded-lg border border-slate-200 has-[:checked]:border-2 has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="hero" value="{{ $p['file'] }}" class="sr-only" @checked($sc['hero'] === $p['file'])><img src="{{ $p['url'] }}" alt="" class="h-16 w-24 object-cover" loading="lazy"></label>
+                            @endforeach
+                        </div>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('الأفضل صورة عريضة للسيارة كاملة بخلفية هادئة.') }}</p>
+                    </fieldset>
+                @endif
+                <div class="mt-6 flex items-center justify-between gap-2">
+                    <h3 class="font-bold">{{ __('أقسام الصفحة') }} <span class="text-xs font-normal text-slate-500">({{ __('حتى :n أقسام: التصميم الخارجي، والداخلي، والمزايا الذكية…', ['n' => $L['sections']]) }})</span></h3>
+                    <button type="button" class="btn btn-ghost" data-sc-add>{{ __('+ إضافة قسم') }}</button>
+                </div>
+                <div class="mt-3 space-y-3" data-sc-list>
+                    @foreach ($rows as $i => $x)
+                        <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-sc-row>
+                            <div class="grid gap-3 sm:grid-cols-[1fr_auto]">
+                                <div><label class="label">{{ __('عنوان القسم') }}</label><input name="sections[{{ $i }}][title]" class="input" maxlength="{{ $L['title'] }}" value="{{ $x['title'] ?? '' }}" placeholder="{{ __('مثال: تصميم خارجي قوي') }}"></div>
+                                <button type="button" class="btn btn-ghost self-end text-rose-600" data-sc-del>{{ __('حذف') }}</button>
+                            </div>
+                            <div class="mt-3"><label class="label">{{ __('النص') }}</label><textarea name="sections[{{ $i }}][text]" class="input" rows="2" maxlength="{{ $L['text'] }}">{{ $x['text'] ?? '' }}</textarea></div>
+                            @if ($photos)
+                                <div class="mt-3 flex gap-2 overflow-x-auto pb-1" role="radiogroup" aria-label="{{ __('صورة القسم') }}">
+                                    <label class="grid h-14 w-20 shrink-0 cursor-pointer place-items-center rounded-lg border border-dashed border-slate-300 text-xs text-slate-500 has-[:checked]:border-2 has-[:checked]:border-slate-900 dark:border-slate-600 dark:has-[:checked]:border-white"><input type="radio" name="sections[{{ $i }}][photo]" value="" class="sr-only" @checked(empty($x['photo']))>{{ __('بلا صورة') }}</label>
+                                    @foreach ($photos as $p)
+                                        <label class="shrink-0 cursor-pointer overflow-hidden rounded-lg border border-slate-200 has-[:checked]:border-2 has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="sections[{{ $i }}][photo]" value="{{ $p['file'] }}" class="sr-only" @checked(($x['photo'] ?? null) === $p['file'])><img src="{{ $p['url'] }}" alt="" class="h-14 w-20 object-cover" loading="lazy"></label>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+                <div class="mt-6">
+                    <label class="label" for="sc-brochure">{{ __('الكتيّب (PDF حتى 20 ميغابايت)') }}</label>
+                    @if ($sc['brochure'])
+                        <p class="mb-2 flex flex-wrap items-center gap-3 text-sm"><span dir="auto">📄 {{ $sc['brochure_name'] }}</span><label class="flex items-center gap-1.5 text-rose-600"><input type="checkbox" name="remove_brochure" value="1" class="rounded"> {{ __('حذف الكتيّب') }}</label></p>
+                    @endif
+                    <input id="sc-brochure" type="file" name="brochure" accept="application/pdf" class="input">
+                </div>
+                <div class="mt-4 flex justify-end"><button class="btn btn-primary">{{ __('حفظ صفحة العرض') }}</button></div>
+            </form>
+            <script>
+            (() => {
+                const f = document.getElementById('scForm'), list = f.querySelector('[data-sc-list]'), MAX = {{ $L['sections'] }};
+                const tpl = list.querySelector('[data-sc-row]').cloneNode(true);
+                const sync = () => {
+                    list.querySelectorAll('[data-sc-row]').forEach((r, i) => r.querySelectorAll('[name^="sections["]').forEach(el => el.name = el.name.replace(/^sections\[\d+\]/, `sections[${i}]`)));
+                    f.querySelector('[data-sc-add]').disabled = list.children.length >= MAX;
+                };
+                f.addEventListener('click', e => {
+                    if (e.target.closest('[data-sc-add]') && list.children.length < MAX) {
+                        const r = tpl.cloneNode(true);
+                        r.querySelectorAll('input[type=text], input:not([type]), textarea').forEach(el => el.value = '');
+                        r.querySelectorAll('input[type=radio]').forEach(el => el.checked = el.value === '');
+                        list.append(r); sync(); r.querySelector('input')?.focus();
+                    }
+                    const d = e.target.closest('[data-sc-del]');
+                    if (d) { const r = d.closest('[data-sc-row]'); if (list.children.length > 1) r.remove(); else r.querySelectorAll('input:not([type=radio]), textarea').forEach(el => el.value = ''); sync(); }
+                });
+                sync();
+            })();
+            </script>
         </section>
 
         {{-- المزايا المشتركة: تنطبق على كل الفئات التي ليست لها مزايا خاصة --}}

@@ -846,6 +846,98 @@ class Vehicles
         return array_values($out);
     }
 
+    /** حدود صفحة العرض (TAS-3021) */
+    public const SHOWCASE = ['sections' => 8, 'tagline' => 120, 'intro' => 300, 'title' => 60, 'text' => 500, 'brochure_kb' => 20480];
+
+    /**
+     * صفحة العرض للسيارة (TAS-3021) على القالب في vehicle.showcase: {on, tagline, intro, hero: ملف صورة من صور السيارة,
+     * sections: [{photo, title, text}], brochure: مسار PDF على القرص المحلي، brochure_name}.
+     */
+    public static function showcase(?Product $car): array
+    {
+        $s = (array) (((array) ($car?->vehicle ?? []))['showcase'] ?? []);
+
+        return ['on' => (bool) ($s['on'] ?? false), 'tagline' => (string) ($s['tagline'] ?? ''), 'intro' => (string) ($s['intro'] ?? ''),
+            'hero' => $s['hero'] ?? null, 'sections' => array_values(array_filter((array) ($s['sections'] ?? []), 'is_array')),
+            'brochure' => $s['brochure'] ?? null, 'brochure_name' => $s['brochure_name'] ?? null];
+    }
+
+    /** السعر شاملًا الضريبة كما يدفعه العميل */
+    public static function gross(Establishment $est, Product $item): float
+    {
+        $tax = Tax::forSale($item, $est);
+
+        return (float) Pricing::line(1, (float) $item->price, 0, (float) $tax['vat_rate'], (bool) $est->prices_include_vat)['line_total'];
+    }
+
+    /**
+     * صفحة العرض في المتجر: الواجهة والأقسام بروابط صورها (ما حُذف من صور السيارة يسقط)، و«يبدأ من» شاملًا الضريبة،
+     * وبطاقات الفئات (المعروضة فقط) بأبرز مزاياها، وجدول المقارنة بينها. null إن لم يفعّلها التاجر.
+     *
+     * @param  list<int>  $visible  المتغيرات المعروضة في المتجر
+     */
+    public static function showcaseView(Establishment $est, Product $car, array $visible): ?array
+    {
+        $s = self::showcase($car);
+        if (! $s['on']) {
+            return null;
+        }
+        $files = collect(self::photos($car))->pluck('file')->flip();
+        $img = fn ($f) => $f && $files->has($f) ? route('products.image', $f) : null;
+        $items = $car->variants->whereIn('id', $visible);
+        $items = $items->isEmpty() ? collect([$car]) : $items;
+        $from = $items->map(fn ($v) => self::gross($est, $v))->min();
+
+        $trims = [];
+        $prev = null;
+        foreach (self::trims($car) as $t) {
+            $ids = array_values(array_intersect($t['ids'], $visible));
+            if (! $ids) {
+                continue;
+            }
+            $first = $car->variants->whereIn('id', $ids)->sortBy('price')->first();
+            $sheet = self::sheet($est, $car, $first);
+            $on = collect($sheet['features'])->flatMap(fn ($g) => collect($g['items'])->where('on', true)->pluck('label', 'key'))->all();
+            // أبرز المزايا: ما زاد على الفئة السابقة، وللأولى أول مزاياها
+            $extra = $prev === null ? $on : array_diff_key($on, $prev['on']);
+            $trims[] = ['label' => $t['label'], 'id' => $first->id, 'from' => $ids ? $car->variants->whereIn('id', $ids)->map(fn ($v) => self::gross($est, $v))->min() : null,
+                'colors' => $t['colors'], 'plus' => $prev['label'] ?? null, 'highlights' => array_slice(array_values($extra), 0, 6), 'on' => $on,
+                'specs' => collect($sheet['groups'])->flatMap(fn ($g) => collect($g['rows'])->mapWithKeys(fn ($r) => [$r['key'] => [$g['label'], $r['label'], $r['value']]]))->all()];
+            $prev = end($trims);
+        }
+        // جدول المقارنة: كل المواصفات والمزايا بترتيبها، وdiff = تختلف بين الفئات
+        $compare = ['specs' => [], 'features' => []];
+        if (count($trims) > 1) {
+            foreach ($trims as $t) {
+                foreach ($t['specs'] as $k => [$g, $l]) {
+                    $compare['specs'][$k] ??= ['group' => $g, 'label' => $l];
+                }
+                foreach ($t['on'] as $k => $l) {
+                    $compare['features'][$k] ??= ['label' => $l];
+                }
+            }
+            foreach ($compare['specs'] as $k => &$row) {
+                $row['values'] = array_map(fn ($t) => $t['specs'][$k][2] ?? null, $trims);
+                $row['diff'] = count(array_unique(array_map('strval', $row['values']))) > 1;
+            }
+            foreach ($compare['features'] as $k => &$row) {
+                $row['values'] = array_map(fn ($t) => isset($t['on'][$k]), $trims);
+                $row['diff'] = count(array_unique($row['values'])) > 1;
+            }
+            unset($row);
+        }
+
+        return [
+            'tagline' => $s['tagline'], 'intro' => $s['intro'], 'from' => $from,
+            'hero' => $img($s['hero']) ?? ($car->coverPath() ? route('products.image', basename($car->coverPath())) : null),
+            'sections' => array_values(array_filter(array_map(fn ($x) => ['photo' => $img($x['photo'] ?? null), 'title' => (string) ($x['title'] ?? ''), 'text' => (string) ($x['text'] ?? '')], $s['sections']),
+                fn ($x) => $x['title'] !== '' || $x['photo'])),
+            'brochure' => (bool) $s['brochure'],
+            'trims' => array_map(fn ($t) => array_diff_key($t, ['on' => 1, 'specs' => 1]), $trims),
+            'compare' => ['specs' => array_values($compare['specs']), 'features' => array_values($compare['features'])],
+        ];
+    }
+
     /**
      * مخزون السيارة برقم الهيكل (#89): كل قطعة في المخزون أو في الطريق، بمتغيرها (اللون والفئة) وفرعها وحالتها.
      * المنقولة تُحسب على فرع الوصول. الحالة: available | reserved | transit.
