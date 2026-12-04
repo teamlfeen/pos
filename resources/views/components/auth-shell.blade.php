@@ -1,5 +1,5 @@
 @props(['title', 'heading', 'subheading' => null, 'wide' => false, 'langSwitch' => null])
-@php $en = app()->getLocale() === 'en'; $store = \App\Support\StoreDomain::current(); @endphp
+@php $en = app()->getLocale() === 'en'; $store = \App\Support\StoreDomain::current(); $med = \App\Support\Brand::onMed(); @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ $en ? 'ltr' : 'rtl' }}">
 <head>
@@ -16,12 +16,14 @@
         <div aria-hidden="true" class="pointer-events-none absolute -bottom-24 -end-24 size-[18rem] rounded-full border border-white/10"></div>
         <a href="{{ route($en ? 'welcome.en' : 'welcome') }}" class="relative self-start" aria-label="{{ \App\Support\Brand::name() }}">
             <x-lfeen-logo class="h-9 w-auto" />
+            {{-- بوابة لفين الطبي (TAS-3064): اسمها بجانب الشعار، وعرضها للمجمعات الطبية بدل نقطة البيع --}}
+            @if ($med)<span class="mt-3 block text-lg font-bold" data-med-brand>{{ \App\Support\Brand::name() }}</span>@endif
         </a>
         <div class="relative max-w-md">
-            <h2 class="text-4xl font-extrabold leading-tight">{{ __('أدر متجرك بثقة من شاشة واحدة') }}</h2>
-            <p class="mt-4 text-base leading-7 text-slate-300">{{ __('نقطة بيع ومخزون ومحاسبة وفوترة إلكترونية في نظام واحد، لفرع واحد أو لعدة فروع.') }}</p>
+            <h2 class="text-4xl font-extrabold leading-tight">{{ $med ? __('أدر مجمعك الطبي من شاشة واحدة') : __('أدر متجرك بثقة من شاشة واحدة') }}</h2>
+            <p class="mt-4 text-base leading-7 text-slate-300">{{ $med ? __('ملف المريض والعيادات والتأمين الطبي والمختبر والأشعة في نظام واحد، لعيادة واحدة أو لمجمع بعدة فروع.') : __('نقطة بيع ومخزون ومحاسبة وفوترة إلكترونية في نظام واحد، لفرع واحد أو لعدة فروع.') }}</p>
             <ul class="mt-8 space-y-3 text-sm">
-                @foreach (['نقطة بيع سريعة تعمل دون اتصال', 'مخزون الفروع والمستودعات لحظة بلحظة', 'فوترة إلكترونية متوافقة مع هيئة الزكاة والضريبة', 'محاسبة وتقارير جاهزة دون إدخال إضافي'] as $f)
+                @foreach ($med ? ['الزيارة من الاستقبال إلى التشخيص والفاتورة', 'العيادات والأطباء ومواعيد الحجز', 'التأمين الطبي بالموافقات ونسبة التحمل والمطالبات', 'المختبر والأشعة بالنتائج والتقارير'] : ['نقطة بيع سريعة تعمل دون اتصال', 'مخزون الفروع والمستودعات لحظة بلحظة', 'فوترة إلكترونية متوافقة مع هيئة الزكاة والضريبة', 'محاسبة وتقارير جاهزة دون إدخال إضافي'] as $f)
                     <li class="flex items-center gap-3"><span class="grid size-6 shrink-0 place-items-center rounded-full bg-white/10 text-xs">✓</span><span class="text-slate-200">{{ __($f) }}</span></li>
                 @endforeach
             </ul>
@@ -37,6 +39,7 @@
             @else
             <a href="{{ route($en ? 'welcome.en' : 'welcome') }}" class="text-slate-950 lg:invisible dark:text-white" aria-label="{{ \App\Support\Brand::name() }}">
                 <x-lfeen-logo class="h-7 w-auto" />
+                @if ($med)<span class="mt-1 block text-sm font-bold">{{ \App\Support\Brand::name() }}</span>@endif
             </a>
             @endif
             <div class="flex items-center gap-2">

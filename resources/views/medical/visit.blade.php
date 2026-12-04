@@ -136,7 +136,7 @@
                     <h2 class="font-bold">{{ __('الوصفة الطبية') }}</h2>
                     <div class="flex flex-wrap gap-2">
                         @if ($rxOpen)<button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-drug", {quantity: 1})'>+ {{ __('دواء') }}</button>@endif
-                        @if ($rxLeft)<a href="{{ route('pos', ['rx' => $visit->number]) }}" class="btn btn-primary !py-1.5">{{ __('صرف في نقطة البيع') }}</a>@endif
+                        @if ($rxLeft)<a href="{{ \App\Support\Brand::posUrl(route('pos', ['rx' => $visit->number])) }}" class="btn btn-primary !py-1.5">{{ __('صرف في نقطة البيع') }}</a>@endif
                     </div>
                 </div>
                 <div class="overflow-x-auto">

@@ -236,6 +236,11 @@
         'الربط والذكاء' => 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1',
         'الوصول' => 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z',
     ];
+    // بوابة لفين الطبي (TAS-3064): قائمتها أقسام الطبي والمختبر والمواعيد وحدها، وحين يكون لها نطاق يخرج القسم الطبي والمختبر من قائمة pos
+    if (! $inSettings && \App\Support\Brand::host('med')) {
+        $groups = \App\Support\Brand::onMed() ? array_filter(array_map(fn ($g) => $groups[$g] ?? null, array_combine(\App\Support\Brand::MED_GROUPS, \App\Support\Brand::MED_GROUPS)))
+            : array_diff_key($groups, array_flip(\App\Support\Brand::MED_ONLY_GROUPS));
+    }
     // الإضافات غير المفعّلة لا تظهر شاشاتها (قسم «الإضافات» في الإعدادات يفعّلها)، ولا الصفحات التي لا يملك الدور عرضها
     $groups = array_filter(array_map(fn ($items) => array_values(array_filter($items, fn ($i) => $i[0] === null || ($i[3] && $u->canRoute($i[0]) && \App\Support\Addons::routeOn($u->establishment, $i[0])))), $groups));
     // العنوان الفرعي يبقى فقط إن تبعه رابط، والقسم الذي فيه عناوين بلا روابط يُحذف
@@ -261,7 +266,7 @@
             @if ($estLogo)<img src="{{ $estLogo }}" alt="" class="logo-img {{ $estLogoMono ? 'logo-mono' : '' }} h-12 w-14 shrink-0 object-contain">@endif
             <div class="rail-text min-w-0">
                 <div class="truncate font-bold">{{ $storeName }}</div>
-                @if ($estSub = $u->establishment?->displaySubtitle())<div class="truncate text-xs text-slate-500">{{ $estSub }}</div>@endif
+                @if ($estSub = \App\Support\Brand::onMed() ? \App\Support\Brand::name() : $u->establishment?->displaySubtitle())<div class="truncate text-xs text-slate-500">{{ $estSub }}</div>@endif
             </div>
         </div>
         @if ($inSettings)

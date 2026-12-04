@@ -17,7 +17,12 @@ return [
         'store' => env('BRAND_HOST_STORE'),
         'menu' => env('BRAND_HOST_MENU'),
         'mcp' => env('BRAND_HOST_MCP'),
+        // بوابة «لفين الطبي» (TAS-3064): القسم الطبي والمختبر والمواعيد وحدها، ويخرج القسم الطبي من قائمة pos
+        'med' => env('BRAND_HOST_MED'),
     ],
+    // اسم بوابة لفين الطبي في صفحة الدخول وعنوان التبويب على نطاقها
+    'med_name' => env('BRAND_MED_NAME', 'لفين الطبي'),
+    'med_name_en' => env('BRAND_MED_NAME_EN', 'LFEEN Medical'),
     // النطاقات القديمة (pos.roydigi.com): صفحاتها تُحوَّل 301 إلى النطاق الجديد المقابل، والواجهات البرمجية
     // وخدمة بطاقات المحفظة وMCP وكل طلب غير GET تبقى تعمل عليها كما هي
     'legacy_hosts' => env('BRAND_LEGACY_HOSTS', ''),

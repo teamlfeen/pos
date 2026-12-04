@@ -1,4 +1,4 @@
-<x-auth-shell :title="__('تسجيل الدخول')" :heading="__('مرحبًا بعودتك')" :subheading="\App\Support\StoreDomain::current() ? __('سجّل الدخول إلى حسابك في :brand.', ['brand' => \App\Support\StoreDomain::current()->brandLabel()]) : __('سجّل الدخول إلى لوحة متجرك ونقطة البيع.')">
+<x-auth-shell :title="__('تسجيل الدخول')" :heading="__('مرحبًا بعودتك')" :subheading="\App\Support\StoreDomain::current() ? __('سجّل الدخول إلى حسابك في :brand.', ['brand' => \App\Support\StoreDomain::current()->brandLabel()]) : (\App\Support\Brand::onMed() ? __('سجّل الدخول إلى لفين الطبي: الاستقبال والمرضى والتأمين والمختبر.') : __('سجّل الدخول إلى لوحة متجرك ونقطة البيع.'))">
     <x-slot:langSwitch>
         {{-- اللغة: زر يبدّل بين العربية والإنجليزية --}}
         <form method="POST" action="{{ route('locale') }}">@csrf

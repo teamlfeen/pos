@@ -5,15 +5,28 @@ namespace App\Support;
 /**
  * هوية المنصة ونطاقاتها الافتراضية (config/brand.php، TAS-2915).
  * الأغراض: pos (اللوحة ونقطة البيع)، وadmin (لوحة المنصة)، وstore (المتجر: store.lfeen.com/{slug})،
- * وmenu (المنيو: menu.lfeen.com/{token})، وmcp (خادم المساعدات الذكية). الغرض بلا نطاق يعمل على مضيف الطلب.
+ * وmenu (المنيو: menu.lfeen.com/{token})، وmcp (خادم المساعدات الذكية)، وmed (بوابة لفين الطبي، TAS-3064).
+ * الغرض بلا نطاق يعمل على مضيف الطلب.
  */
 class Brand
 {
-    public const PURPOSES = ['pos', 'admin', 'store', 'menu', 'mcp'];
+    public const PURPOSES = ['pos', 'admin', 'store', 'menu', 'mcp', 'med'];
+
+    /** أقسام القائمة الجانبية لبوابة لفين الطبي، وما يخرج منها من قائمة pos حين يكون لها نطاق */
+    public const MED_GROUPS = ['لفين الطبي', 'المختبر والأشعة', 'المواعيد'];
+
+    public const MED_ONLY_GROUPS = ['لفين الطبي', 'المختبر والأشعة'];
+
+    /** مسارات القسم الطبي: تُفتح على نطاق لفين الطبي، ومن نطاق pos تُحوَّل إليه */
+    public const MED_PATHS = ['medical', 'medical/*', 'lab', 'lab/*'];
 
     /** اسم المنصة بلغة الواجهة */
     public static function name(?string $locale = null): string
     {
+        if (self::onMed()) {
+            return ($locale ?? app()->getLocale()) === 'en' ? (string) config('brand.med_name_en') : (string) config('brand.med_name');
+        }
+
         return ($locale ?? app()->getLocale()) === 'en' ? (string) config('brand.name_en') : (string) config('brand.name');
     }
 
@@ -44,6 +57,24 @@ class Brand
         }
 
         return null;
+    }
+
+    /** هل الطلب الحالي على نطاق بوابة لفين الطبي */
+    public static function onMed(): bool
+    {
+        return self::host('med') !== null && app()->bound('request') && strtolower(request()->getHost()) === self::host('med');
+    }
+
+    /** رابط صفحة من القسم العام (نقطة البيع…) يُبنى بنطاق pos حين يُطلب من بوابة لفين الطبي، فلا يفتح بهويتها */
+    public static function posUrl(string $url): string
+    {
+        $root = self::root('pos');
+        if (! $root || ! self::onMed()) {
+            return $url;
+        }
+        $parts = parse_url($url);
+
+        return $root.($parts['path'] ?? '/').(isset($parts['query']) ? '?'.$parts['query'] : '');
     }
 
     /** @return list<string> */

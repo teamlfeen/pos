@@ -17,6 +17,8 @@ use Symfony\Component\HttpFoundation\Response;
  * - كل نطاق يعرض صفحاته فقط، وصفحة GET من غيرها تُحوَّل 301 إلى نطاق غرضها (المتجر والمنيو ولوحة المنصة واللوحة).
  * - النطاق القديم (pos.roydigi.com) يُحوَّل 301 بالمسار نفسه، عدا الواجهات البرمجية وMCP وإشعارات الدفع وكل طلب غير GET،
  *   فتبقى البطاقات وروابط الدفع والمساعدات المربوطة تعمل عليه.
+ * - بوابة لفين الطبي (med.lfeen.com، TAS-3064): جذرها الاستقبال والزيارات، وصفحات القسم الطبي والمختبر على pos تُحوَّل إليها.
+ *   وبقية صفحات اللوحة تعمل عليها كما هي (الفاتورة بعد الزيارة…) فلا ينقطع شيء بين البوابتين.
  */
 class PlatformHosts
 {
@@ -59,16 +61,18 @@ class PlatformHosts
             // جذر لوحة المنصة يفتحها، وجذر المتجر والمنيو وMCP يفتح الصفحة الرئيسية للمنصة
             $home = match ($purpose) {
                 'admin' => '/admin',
+                'med' => '/medical',
                 'pos' => null,
                 default => ($r = Brand::root('pos')) ? $r.'/' : null,
             };
 
             return $home ? redirect()->away($home) : $next($request);
         }
-        if ($purpose === 'pos') {
-            // من لوحة التحكم: صفحات المتجر والمنيو ولوحة المنصة إلى نطاقاتها
+        if ($purpose === 'pos' || $purpose === 'med') {
+            // من لوحة التحكم وبوابة لفين الطبي: صفحات المتجر والمنيو ولوحة المنصة إلى نطاقاتها، والقسم الطبي من pos إلى بوابته
             $to = $request->is('admin', 'admin/*') ? $this->on('admin', $request)
-                : ($request->is('s/*') ? $this->on('store', $request) : ($request->is('m/*') ? $this->on('menu', $request) : null));
+                : ($request->is('s/*') ? $this->on('store', $request) : ($request->is('m/*') ? $this->on('menu', $request)
+                : ($purpose === 'pos' && $request->is(...Brand::MED_PATHS) ? $this->on('med', $request) : null)));
 
             return $to ? redirect()->away($to, 301) : $next($request);
         }
@@ -87,6 +91,7 @@ class PlatformHosts
             $request->is('admin', 'admin/*') => 'admin',
             $request->is('s/*') => 'store',
             $request->is('m/*') => 'menu',
+            $request->is(...Brand::MED_PATHS) && Brand::root('med') => 'med',
             default => 'pos',
         };
 
