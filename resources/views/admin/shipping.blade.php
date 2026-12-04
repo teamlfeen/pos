@@ -46,7 +46,7 @@
                     <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('تكلفتها على المتاجر') }}</dt><dd class="font-bold tabular-nums"><bdi>{{ $f($month['cost']) }}</bdi> <x-sar /></dd></div>
                     @if (! empty($settings['checked_at']))<div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('آخر فحص') }}</dt><dd><bdi dir="ltr">{{ \Illuminate\Support\Carbon::parse($settings['checked_at'])->timezone($tz)->format('Y-m-d H:i') }}</bdi></dd></div>@endif
                     @if (! empty($settings['wallet_empty_at']))
-                        <div class="flex justify-between gap-3" data-torod-wallet><dt class="text-slate-500">{{ __('محفظة طرود') }}</dt><dd class="text-end"><span class="badge badge-warn">{{ __('الرصيد نفد') }}</span>
+                        <div class="flex justify-between gap-3" data-torod-wallet><dt class="shrink-0 text-slate-500">{{ __('محفظة طرود') }}</dt><dd class="text-end"><span class="badge badge-warn">{{ __('الرصيد نفد') }}</span>
                             <p class="mt-1 text-xs text-slate-500">{{ __('منذ :time لا تظهر أسعار الشحن للعملاء. اشحن محفظة حساب المنصة في لوحة طرود، ويختفي التنبيه مع أول سعر ناجح.', ['time' => \Illuminate\Support\Carbon::parse($settings['wallet_empty_at'])->timezone($tz)->format('Y-m-d H:i')]) }}</p></dd></div>
                     @endif
                 </dl>
