@@ -19,9 +19,12 @@ use App\Models\PatientPolicy;
 use App\Models\PatientProfile;
 use App\Models\Product;
 use App\Models\User;
+use App\Nphies\Checker;
+use App\Nphies\Messages;
 use App\Services\Medical;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -249,6 +252,8 @@ class MedicalController extends Controller
 
         return view('medical.visit', [
             'visit' => $visit, 'lines' => $lines, 'split' => $lines ? $this->medical->split($lines, $visit->policy) : null,
+            // رسائل نفيس (TAS-3063): ما ينقص كل رسالة، للزيارة ببطاقة تأمين فقط
+            'nphies' => $visit->policy ? collect(array_keys(\App\Nphies\Codes::MESSAGES))->mapWithKeys(fn ($t) => [$t => app(Checker::class)->missing($visit, $t, $t === 'eligibility' ? [] : $lines)])->all() : [],
             'policies' => PatientPolicy::with('plan.company')->where('party_id', $visit->party_id)->where('is_active', true)->get()->filter->valid(),
             'products' => Product::where('establishment_id', $u->establishment_id)->where('is_active', true)->where('is_sellable', true)
                 ->orderByRaw("CASE type WHEN 'service' THEN 0 ELSE 1 END")->orderBy('name')->limit(3000)->get(['id', 'name', 'name_en', 'sku', 'price', 'type']),
@@ -258,6 +263,22 @@ class MedicalController extends Controller
             // أدوية الوصفة (TAS-2980): أصناف بيانات الدواء أولًا
             'drugProducts' => Product::where('establishment_id', $u->establishment_id)->where('is_active', true)->where('is_sellable', true)->where('type', '!=', 'service')
                 ->orderByRaw('CASE WHEN drug_key IS NULL THEN 1 ELSE 0 END')->orderBy('name')->limit(3000)->get(['id', 'name', 'drug_ingredient', 'drug_strength', 'drug_form']),
+        ]);
+    }
+
+    /** رسالة نفيس للزيارة (TAS-3063) ملف JSON: الأهلية أو الموافقة المسبقة أو المطالبة، وما ينقص في الترويسة X-Nphies-Missing */
+    public function nphies(Request $request, MedicalVisit $visit, string $type): Response
+    {
+        $this->ownVisit($request->user(), $visit);
+        $visit->load('establishment', 'party.patientProfile', 'doctor', 'policy.plan.company');
+        $lines = $type === 'eligibility' ? [] : $this->medical->visitLines($visit);
+        $bundle = app(Messages::class)->build($visit, $type, $lines, $lines ? $this->medical->split($lines, $visit->policy) : null);
+        $missing = app(Checker::class)->missing($visit, $type, $lines);
+
+        return response(json_encode($bundle, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 200, [
+            'Content-Type' => 'application/fhir+json; charset=utf-8',
+            'Content-Disposition' => ($request->boolean('download') ? 'attachment' : 'inline').'; filename="nphies-'.$type.'-'.$visit->number.'.json"',
+            'X-Nphies-Missing' => (string) count($missing),
         ]);
     }
 

@@ -127,6 +127,24 @@
                     </div>
                 </section>
             @endforeach
+            {{-- منصة نفيس (TAS-3063): ترخيص المنشأة هو مرسل رسائل الأهلية والموافقات والمطالبات --}}
+            @php $nphies = auth()->user()->establishment->settings['nphies'] ?? []; @endphp
+            <section class="card">
+                <div class="mb-3">
+                    <h2 class="font-bold">{{ __('منصة نفيس') }}</h2>
+                    <p class="text-sm text-slate-500">{{ __('تُبنى رسائل الأهلية والموافقة المسبقة والمطالبة من الزيارة بمعيار نفيس، ويبدأ الإرسال المباشر بعد التسجيل في البوابة وتركيب شهادة الربط.') }}</p>
+                </div>
+                <form method="POST" action="{{ route('medical.setup.nphies') }}" class="grid items-end gap-3 sm:grid-cols-3">
+                    @csrf @method('PUT')
+                    <div><label class="label" for="np-license">{{ __('رقم ترخيص المنشأة في نفيس') }}</label><input id="np-license" name="license" class="input" maxlength="30" dir="ltr" value="{{ old('license', $nphies['license'] ?? '') }}"></div>
+                    <div><label class="label" for="np-moh">{{ __('ترخيص وزارة الصحة') }}</label><input id="np-moh" name="moh_license" class="input" maxlength="30" dir="ltr" value="{{ old('moh_license', $nphies['moh_license'] ?? '') }}"></div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button class="btn btn-primary">{{ __('حفظ') }}</button>
+                        <span @class(['badge', 'badge-good' => \App\Nphies\Client::enabled()])>{{ \App\Nphies\Client::enabled() ? __('الإرسال مفعّل') : __('الإرسال غير مفعّل بعد') }}</span>
+                    </div>
+                </form>
+                <p class="mt-2 text-xs text-slate-500">{{ __('رمز الدافع لكل شركة في نافذة تعديلها، ورموز SBS للخدمات في الأصناف ← الترميز لمنصة نفيس.') }}</p>
+            </section>
         </div>
     @endif
 

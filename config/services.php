@@ -90,4 +90,14 @@ return [
         'jitsi' => env('JITSI_URL', 'https://meet.jit.si'),
     ],
 
+    // منصة نفيس (TAS-3063): الإرسال موقوف حتى التسجيل منفذين ووصول شهادة mTLS، والرسائل تُبنى وتُنزَّل قبل ذلك
+    'nphies' => [
+        'enabled' => (bool) env('NPHIES_ENABLED', false),
+        'url' => env('NPHIES_URL', 'https://HSB.nphies.sa/$process-message'),
+        'cert' => env('NPHIES_CERT'), // مسار الشهادة PEM
+        'key' => env('NPHIES_KEY'),
+        'key_password' => env('NPHIES_KEY_PASSWORD'),
+        'timeout' => (int) env('NPHIES_TIMEOUT', 60),
+    ],
+
 ];

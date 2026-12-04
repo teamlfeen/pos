@@ -408,7 +408,7 @@ class Medical
         $priced = $this->sales->priceLines($visit->establishment, $items->map(fn ($i) => ['product_id' => $i->product_id, 'quantity' => (float) $i->quantity, 'price' => (float) $i->price])->all(), (int) $visit->branch_id);
 
         return $items->values()->map(fn ($i, $k) => ['item' => $i, 'product' => $i->product, 'name' => $i->name, 'quantity' => (float) $i->quantity, 'price' => (float) $i->price,
-            'amount' => (float) $priced[$k]['line_total'], 'needs_approval' => $i->needs_approval,
+            'amount' => (float) $priced[$k]['line_total'], 'vat' => (float) ($priced[$k]['vat'] ?? 0), 'needs_approval' => $i->needs_approval,
             'approved' => $i->approved_amount === null ? null : (float) $i->approved_amount])->all();
     }
 

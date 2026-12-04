@@ -153,6 +153,21 @@ class MedicalSetupController extends Controller
         return redirect()->route('medical.setup.index', ['tab' => 'insurance'])->with('status', __('حُفظت شركة التأمين.'));
     }
 
+    /** ترخيص المنشأة في نفيس (TAS-3063): مرسل رسائل الأهلية والموافقات والمطالبات */
+    public function saveNphies(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'license' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-]+$/'],
+            'moh_license' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-\/]+$/'],
+        ], ['license.regex' => __('رقم الترخيص: أحرف إنجليزية وأرقام وشرطة فقط.'), 'moh_license.regex' => __('رقم الترخيص: أحرف إنجليزية وأرقام وشرطة فقط.')]);
+        $est = $request->user()->establishment;
+        $settings = $est->settings ?? [];
+        $settings['nphies'] = array_filter(['license' => trim((string) ($data['license'] ?? '')) ?: null, 'moh_license' => trim((string) ($data['moh_license'] ?? '')) ?: null]);
+        $est->update(['settings' => $settings]);
+
+        return redirect()->route('medical.setup.index', ['tab' => 'insurance'])->with('status', __('حُفظت بيانات نفيس.'));
+    }
+
     private function planData(Request $request): array
     {
         $data = $request->validate([

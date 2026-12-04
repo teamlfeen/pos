@@ -284,7 +284,7 @@ class Product extends Model
             'menu_tags' => $this->menu_tags ?? [],
             // البدائل والمنتجات المشابهة وبيانات الدواء (TAS-2980)
             'relations_url' => $this->id ? route('products.relations', $this) : null, // صفوف البدائل تُجلب عند فتح النافذة
-            ...$this->only(['drug_ingredient', 'drug_strength', 'drug_form', 'drug_maker', 'sfda_no', 'rx_required']),
+            ...$this->only(['drug_ingredient', 'drug_strength', 'drug_form', 'drug_maker', 'sfda_no', 'rx_required', 'sbs_code', 'nphies_type']),
             'modifier_groups' => $this->id ? $this->modifierGroupLinks->pluck('id')->all() : [],
             'storage' => $this->storage ?: 'ambient', 'storage_public' => $this->storage_public,
             'fulfilments' => $this->fulfilments ?: array_keys(self::FULFILMENTS),

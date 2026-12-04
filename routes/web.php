@@ -1057,6 +1057,7 @@ Route::middleware('auth')->group(function () {
                 Route::put('/companies/{company}', 'updateCompany')->whereNumber('company')->name('companies.update');
                 Route::post('/companies/{company}/plans', 'storePlan')->whereNumber('company')->name('plans.store');
                 Route::put('/plans/{plan}', 'updatePlan')->whereNumber('plan')->name('plans.update');
+                Route::put('/nphies', 'saveNphies')->name('nphies');
             });
             Route::middleware('can:manage-cash')->prefix('claims')->name('claims.')->group(function () {
                 Route::get('/', 'claims')->name('index');
@@ -1101,6 +1102,8 @@ Route::middleware('auth')->group(function () {
                 Route::post('/approvals', 'storeApproval')->name('approvals.store');
                 Route::post('/approvals/{approval}/decide', 'decide')->whereNumber('approval')->name('approvals.decide');
                 Route::post('/invoice', 'invoice')->name('invoice');
+                // رسائل نفيس (TAS-3063): تُبنى من الزيارة وتُنزَّل حتى يُفعَّل الإرسال
+                Route::get('/nphies/{type}', 'nphies')->whereIn('type', ['eligibility', 'priorauth', 'claim'])->name('nphies');
             });
         });
     });

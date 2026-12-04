@@ -216,6 +216,30 @@
                         </div>
                     </div>
                 @endif
+
+                {{-- رسائل نفيس (TAS-3063): تُعرض وتُنزَّل بمعيار المنصة، وما ينقص كل رسالة تحتها --}}
+                @if ($nphies)
+                    <div class="border-t border-slate-100 pt-3 dark:border-slate-800">
+                        <div class="mb-2 text-sm font-semibold">{{ __('رسائل نفيس') }} <span class="font-normal text-slate-500">· {{ \App\Nphies\Client::enabled() ? __('الإرسال مفعّل') : __('الإرسال غير مفعّل بعد') }}</span></div>
+                        <div class="divide-y divide-slate-100 dark:divide-slate-800">
+                            @foreach ($nphies as $type => $missing)
+                                <div class="py-2 text-sm">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="font-medium">{{ __(\App\Nphies\Codes::MESSAGES[$type]['label']) }}</span>
+                                        <span @class(['badge', 'badge-good' => ! $missing, 'badge-warn' => $missing])>{{ $missing ? __('ينقصها :count', ['count' => count($missing)]) : __('جاهزة') }}</span>
+                                        <span class="ms-auto flex gap-1">
+                                            <a href="{{ route('medical.visits.nphies', [$visit, $type]) }}" target="_blank" rel="noopener" class="btn btn-ghost !py-1">{{ __('عرض') }}</a>
+                                            <a href="{{ route('medical.visits.nphies', [$visit, $type, 'download' => 1]) }}" class="btn btn-ghost !py-1">{{ __('تنزيل') }}</a>
+                                        </span>
+                                    </div>
+                                    @if ($missing)
+                                        <ul class="mt-1 list-disc space-y-0.5 ps-5 text-xs text-slate-500">@foreach ($missing as $m)<li>{{ $m }}</li>@endforeach</ul>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
             </section>
 
             @if ($split)

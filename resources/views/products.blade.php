@@ -345,6 +345,11 @@
             <div><label class="label" for="p-drug-maker">{{ __('الشركة المصنعة') }}</label><input id="p-drug-maker" name="drug_maker" class="input" maxlength="120" dir="auto"></div>
             <div><label class="label" for="p-sfda">{{ __('رقم التسجيل في هيئة الغذاء والدواء') }}</label><input id="p-sfda" name="sfda_no" class="input" maxlength="40" dir="ltr"></div>
             <label class="fd-check sm:col-span-2"><input type="hidden" name="rx_required" value="0"><input type="checkbox" name="rx_required" value="1"><span><span class="block font-medium">{{ __('يُصرف بوصفة طبية') }}</span><span class="text-xs text-slate-500">{{ __('تطلب نقطة البيع رقم الوصفة قبل الدفع، ويُكتب في الفاتورة') }}</span></span></label>
+            {{-- الترميز لمنصة نفيس (TAS-3063): الخدمات والفحوص برمز SBS، والدواء برقم هيئة الغذاء والدواء أعلاه --}}
+            <div class="fd-sec">{{ __('الترميز لمنصة نفيس') }}</div>
+            <div><label class="label" for="p-sbs">{{ __('رمز SBS') }}</label><input id="p-sbs" name="sbs_code" class="input" maxlength="30" dir="ltr" placeholder="83600-00-10"></div>
+            <div><label class="label" for="p-nphies-type">{{ __('نوع البند في نفيس') }}</label><select id="p-nphies-type" name="nphies_type" class="input"><option value="">{{ __('تلقائي (دواء أو خدمة)') }}</option>@foreach (\App\Nphies\Codes::ITEM_TYPES as $k => $t)<option value="{{ $k }}">{{ __($t) }}</option>@endforeach</select></div>
+            <p class="text-xs text-slate-500 sm:col-span-2">{{ __('رمز الخدمة في الترميز السعودي الموحد للفوترة، ويُرسل في الموافقات والمطالبات. الدواء يُرمَّز برقم تسجيله في هيئة الغذاء والدواء.') }}</p>
         @endif
         @if ($storeOn)
             <div class="fd-sec">{{ __('المتجر الإلكتروني') }}</div>

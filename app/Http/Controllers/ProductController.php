@@ -685,6 +685,9 @@ class ProductController extends Controller
             'drug_maker' => ['nullable', 'string', 'max:120'],
             'sfda_no' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9\-\/]+$/'],
             'rx_required' => ['nullable', 'boolean'],
+            // الترميز لمنصة نفيس (TAS-3063)
+            'sbs_code' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-.]+$/'],
+            'nphies_type' => ['nullable', Rule::in(array_keys(\App\Nphies\Codes::ITEM_TYPES))],
         ] + CustomField::rules($custom), CustomField::messages($custom) + [
             'warranty_agent_id.required_if' => __('اختر الوكيل المسؤول عن الضمان.'),
             'scale_code.unique' => __('رقم الميزان مستخدم لصنف آخر.'),
@@ -697,10 +700,11 @@ class ProductController extends Controller
             'units.*.factor.required_with' => __('حدد عدد الوحدات الأساسية في كل وحدة.'),
             'units.*.factor.gt' => __('يجب أن يكون معامل الوحدة أكبر من صفر.'),
             'sfda_no.regex' => __('رقم التسجيل في هيئة الغذاء والدواء: أحرف إنجليزية وأرقام وشرطة فقط.'),
+            'sbs_code.regex' => __('رمز SBS: أحرف إنجليزية وأرقام وشرطة ونقطة فقط.'),
         ]);
     }
 
-    private const DRUG_FIELDS = ['drug_ingredient', 'drug_strength', 'drug_form', 'drug_maker', 'sfda_no', 'rx_required'];
+    private const DRUG_FIELDS = ['drug_ingredient', 'drug_strength', 'drug_form', 'drug_maker', 'sfda_no', 'rx_required', 'sbs_code', 'nphies_type'];
 
     /** صفوف «البدائل والمنتجات المشابهة» من النافذة (TAS-2980): تُستبدل علاقات الصنف كلها */
     private function syncRelations(Request $request, Product $product, array $data): void
