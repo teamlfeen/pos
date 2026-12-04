@@ -46,9 +46,9 @@
                 @foreach (\App\Services\Outbox::KINDS as $kind => [$tier, $label])
                     @continue(in_array($kind, ['signup', 'marketer_login'], true))
                     <tr>
-                        <td>{{ __($label) }}</td>
+                        <td class="min-w-32">{{ __($label) }}</td>
                         <td><span @class(['badge', 'badge-good' => $tier === 'basic'])>{{ __(\App\Services\Outbox::TIERS[$tier]) }}</span></td>
-                        <td class="whitespace-nowrap">@if ($tier === 'basic'){{ __('مجانية حتى :n رسالة يوميًا', ['n' => $settings['basic_daily']]) }}@else<bdi>{{ rtrim(rtrim(number_format($sms, 3), '0'), '.') }}</bdi> <x-sar /> {{ __('للرسالة') }}@endif</td>
+                        <td class="min-w-36">@if ($tier === 'basic'){{ __('مجانية حتى :n رسالة يوميًا', ['n' => $settings['basic_daily']]) }}@else<bdi>{{ rtrim(rtrim(number_format($sms, 3), '0'), '.') }}</bdi> <x-sar /> {{ __('للرسالة') }}@endif</td>
                         <td class="whitespace-nowrap tabular-nums">{{ number_format($usage[$kind]['sent'] ?? 0) }}@if (($usage[$kind]['blocked'] ?? 0) > 0) <span class="text-xs text-slate-500">{{ __('(:n لم تُرسل)', ['n' => $usage[$kind]['blocked']]) }}</span>@endif</td>
                     </tr>
                 @endforeach
@@ -84,7 +84,7 @@
             <div class="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
                 @foreach (\App\Services\AutoReminders::RULES as $key => [$label, $when])
                     @php $r = $reminders[$key]; @endphp
-                    <div class="grid items-center gap-3 px-4 py-3 md:grid-cols-[1fr_9rem_11rem_9rem]" data-rule="{{ $key }}">
+                    <div class="grid items-center gap-3 px-4 py-3 md:grid-cols-[1fr_9rem_15rem_9rem]" data-rule="{{ $key }}">
                         <label class="flex items-center gap-2 font-medium">
                             <input type="hidden" name="r[{{ $key }}][on]" value="0">
                             <input type="checkbox" name="r[{{ $key }}][on]" value="1" @checked(old("r.$key.on", $r['on']))>
@@ -115,7 +115,7 @@
     <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
         <h2 class="text-lg font-bold">{{ __('سجل الرسائل') }}</h2>
         <div class="flex flex-wrap gap-2 text-sm">
-            @foreach (['' => 'الكل', 'secondary' => 'الثانوية', 'basic' => 'الأساسية'] as $t => $l)
+            @foreach (['' => 'الكل', 'secondary' => 'ثانوية', 'basic' => 'أساسية'] as $t => $l)
                 <a href="{{ route('message-credits.show', array_filter(['tier' => $t, 'status' => request('status')])) }}" @class(['chip', 'chip-on' => (string) request('tier') === $t])>{{ __($l) }}</a>
             @endforeach
             <a href="{{ route('message-credits.show', array_filter(['tier' => request('tier'), 'status' => request('status') === 'blocked' ? null : 'blocked'])) }}" @class(['chip', 'chip-on' => request('status') === 'blocked'])>{{ __('لم تُرسل') }}</a>
