@@ -47,10 +47,14 @@ class DemoAccountsTest extends TestCase
         $est = $owner->establishment;
         $this->assertContains('vehicles', $est->addons);
         $this->assertContains('online_store', $est->addons);
-        $car = Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'SHINE')->firstOrFail();
+        // سيارة حقيقية (طلب حسن): كامري بصور مصنّفة وبانوراما داخلية، ومصدر الصور وترخيصها في الوصف
+        $car = Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'CAMRY-23')->firstOrFail();
         $view = Vehicles::view360Urls($car);
-        $this->assertCount(3, (array) $view['spin']);
+        $this->assertSame([], (array) $view['spin']);
         $this->assertArrayHasKey('', (array) $view['pano']);
+        $this->assertCount(7, Vehicles::photos($car));
+        $this->assertSame(['int', 'int', 'eng'], array_values(Vehicles::data($car)['photos']));
+        $this->assertStringContainsString('CC BY-SA 4.0', $car->description);
         $this->assertSame(6, Invoice::where('establishment_id', $est->id)->count());
         $store = OnlineStore::where('establishment_id', $est->id)->firstOrFail();
         $this->get(route('store.show', $store->slug))->assertOk();

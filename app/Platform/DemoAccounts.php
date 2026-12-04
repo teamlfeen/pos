@@ -84,7 +84,7 @@ class DemoAccounts
 
         $products = Product::where('establishment_id', $est->id)->where('sku', 'like', 'D%')->orderBy('sku')->get()->all()
             ?: $this->products($est->id, $key, $p, $register, $owner);
-        if ($p['kind'] === 'car_dealer' && ! Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'SHINE')->exists()) {
+        if ($p['kind'] === 'car_dealer' && ! Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'CAMRY-23')->exists()) {
             $this->vehicles($est->id);
         }
         if (! empty($p['rent']) && ! RentalItem::where('establishment_id', $est->id)->exists()) {
@@ -190,78 +190,54 @@ class DemoAccounts
         }
     }
 
-    /** معرض السيارات: سيارة جديدة بثلاثة ألوان وفئتين، بصور مصنّفة ومعاينة 360° (دوران لكل لون وبانوراما داخلية)، وسيارة مستعملة بتقرير فحص */
+    /** مصدر صور السيارات الحقيقية وترخيصها (طلب حسن 04/12: سيارة حقيقية لا رسم) */
+    public const CAR_CREDITS = 'الصور حقيقية من ويكيميديا كومنز: الكامري الزرقاء Elise240SX، والبيضاء AIMHO\'S REBELLION 8490s، والمقصورة オーバードライブ83 (CC BY-SA 4.0) وTTTNIS (CC0)، '
+        .'والبانوراما الداخلية لسيارة تويوتا يارس من Greg Zaal / Poly Haven (CC0).';
+
+    /**
+     * معرض السيارات: تويوتا كامري XSE 2023 جديدة بصور حقيقية من أربع زوايا ومقصورة ومحرك، ومعاينة 360° داخلية (بانوراما حقيقية لمقصورة تويوتا)،
+     * وكامري 2021 مستعملة بصور حقيقية وتقرير فحص. الدوران الخارجي يحتاج لقطات حقيقية حول سيارة واحدة، فيُضاف حين تتوفر.
+     */
     private function vehicles(int $estId): array
     {
-        $dir = database_path('data/demo/cars');
+        $dir = database_path('data/demo/cars/camry');
         $newCat = Category::firstOrCreate(['establishment_id' => $estId, 'name' => 'سيارات جديدة']);
         $usedCat = Category::firstOrCreate(['establishment_id' => $estId, 'name' => 'سيارات مستعملة']);
-        $mk = fn ($x) => Product::withTemplates()->create(array_replace(['establishment_id' => $estId, 'category_id' => $newCat->id, 'price' => 89900, 'vat_rate' => 15,
+        ProductImage::storeCategory($newCat, $this->file("{$dir}/fl.webp"));
+        ProductImage::storeCategory($usedCat, $this->file("{$dir}/used-front.webp"));
+        $toyota = Brand::firstOrCreate(['establishment_id' => $estId, 'name' => 'تويوتا'])->id;
+        $mk = fn ($x) => Product::withTemplates()->create(array_replace(['establishment_id' => $estId, 'brand_id' => $toyota, 'vat_rate' => 15,
             'type' => 'service', 'is_active' => true, 'is_sellable' => true], $x));
-        $colours = ['أبيض لؤلؤي' => 'white', 'أحمر ياقوتي' => 'red', 'رمادي معدني' => 'grey'];
-        ProductImage::storeCategory($newCat, $this->file("{$dir}/photos/red-side.webp"));
-        ProductImage::storeCategory($usedCat, $this->file("{$dir}/photos/white-front.webp"));
-
-        $car = $mk(['sku' => 'SHINE', 'name' => 'دونج فينج شاين E1 2026', 'name_en' => 'Dongfeng Shine E1 2026', 'has_variants' => true,
-            'brand_id' => Brand::firstOrCreate(['establishment_id' => $estId, 'name' => 'دونج فينج'])->id,
-            'description' => 'سيدان عائلية اقتصادية بمحرك 1.5 لتر وناقل أوتوماتيكي، بضمان الوكيل خمس سنوات.',
-            'variant_options' => [['name' => 'اللون', 'values' => array_keys($colours)], ['name' => 'الفئة', 'values' => ['Standard', 'Flagship']]]]);
-        $i = 0;
-        foreach (['Standard' => 89900, 'Flagship' => 104900] as $trim => $price) {
-            foreach (array_keys($colours) as $c) {
-                $mk(['sku' => 'SHINE-'.(++$i), 'name' => "دونج فينج شاين E1 — {$c} / {$trim}", 'parent_id' => $car->id, 'price' => $price, 'variant_values' => ['اللون' => $c, 'الفئة' => $trim]]);
+        $photos = function (Product $car, array $files) {
+            foreach (array_keys($files) as $i => $f) {
+                $i === 0 ? ProductImage::store($car, $this->file($f)) : ProductImage::addToGallery($car->fresh(), $this->file($f));
             }
-        }
-        $car->update(['option_images' => ['option' => 'اللون', 'values' => []]]);
-        $cats = [];
-        foreach ($colours as $c => $f) {
-            foreach (['side' => 'ext', 'front' => 'ext', 'rear' => 'ext', 'interior' => 'int', 'seats' => 'int', 'engine' => 'eng', 'wheel' => 'whl'] as $view => $cat) {
-                ProductImage::addOptionImage($car->fresh(), $c, $this->file("{$dir}/photos/{$f}-{$view}.webp"), false, null);
-                if ($cat !== 'ext') {
-                    $cats[basename(collect($car->fresh()->option_images['values'][$c])->last())] = $cat;
-                }
-            }
-        }
-        // المعاينة 360°: اللقطات جاهزة بدقتها فتُنسخ كما هي
-        $put = function (string $src) use ($car) {
-            $path = 'product-images/'.$car->establishment_id.'/'.$car->id.'-'.Str::lower(Str::random(10)).'.webp';
-            Storage::disk('local')->put($path, file_get_contents($src));
+            $all = array_column(Vehicles::photos($car->refresh()), 'file');
 
-            return $path;
+            return [$all, array_filter(array_combine($all, array_pad(array_values($files), count($all), 'ext')), fn ($c) => $c !== 'ext')];
         };
-        $spin = [];
-        foreach ($colours as $c => $f) {
-            $frames = glob("{$dir}/spin/{$f}-*.webp");
-            natsort($frames);
-            $spin[$c] = array_map($put, array_values($frames));
-        }
-        $car->refresh()->update(['vehicle' => ['condition' => 'new', 'photos' => $cats, 'view360' => ['spin' => $spin, 'pano' => ['' => $put("{$dir}/pano-beige.webp")]],
-            'values' => ['model' => 'شاين E1 | Shine E1', 'year' => 2026, 'body' => 'سيدان', 'origin' => 'سعودي', 'fuel' => 'بنزين', 'engine_size' => 1.5, 'cylinders' => 4,
-                'horsepower' => 115, 'torque' => 147, 'transmission' => 'CVT', 'drive' => 'أمامي (FWD)', 'consumption' => 16.4, 'tank' => 48, 'seats' => 5, 'doors' => 4,
-                'length' => 4700, 'trunk' => 450, 'rims' => 16, 'upholstery' => 'قماش', 'dealer_warranty' => true, 'warranty' => '5 سنوات أو 150,000 كم | 5 years or 150,000 km'],
-            'features' => ['abs', 'airbags_front', 'esc', 'hill_start', 'rear_camera', 'parking_sensors', 'tpms', 'isofix', 'keyless', 'auto_ac', 'cruise', 'steering_controls', 'touchscreen', 'carplay', 'android_auto', 'bluetooth', 'led_lights', 'alloy_wheels'],
-            'showcase' => ['on' => true, 'tagline' => 'سيدان عائلية بمحرك تيربو وضمان خمس سنوات', 'intro' => 'شاين E1 تجمع الراحة والاقتصاد في استهلاك الوقود، بتقنيات أمان كاملة وشاشة لمس كبيرة.',
-                'hero' => null, 'sections' => [], 'brochure' => null, 'brochure_name' => null],
-        ]]);
-        foreach ($car->variants()->get() as $v) {
-            if ($v->variant_values['الفئة'] === 'Flagship') {
-                $v->update(['vehicle' => ['values' => ['horsepower' => 136, 'aspiration' => 'تيربو', 'consumption' => 15.8, 'rims' => 17, 'upholstery' => 'جلد'],
-                    'features' => ['abs', 'airbags_front', 'airbags_side', 'esc', 'hill_start', 'blind_spot', 'lane_assist', 'aeb', 'adaptive_cruise', 'camera_360', 'parking_sensors', 'tpms',
-                        'isofix', 'keyless', 'auto_ac', 'power_seats', 'ventilated_seats', 'cruise', 'steering_controls', 'touchscreen', 'carplay', 'android_auto', 'navigation', 'digital_cluster',
-                        'led_lights', 'panoramic', 'alloy_wheels']]]);
-            }
-        }
 
-        $used = $mk(['sku' => 'CAMRY-21', 'category_id' => $usedCat->id, 'brand_id' => Brand::firstOrCreate(['establishment_id' => $estId, 'name' => 'تويوتا'])->id,
-            'name' => 'تويوتا كامري GLE 2021', 'name_en' => 'Toyota Camry GLE 2021', 'price' => 72500, 'description' => 'كامري مستعملة بحالة ممتازة، مالك واحد، وسجل صيانة كامل لدى الوكيل.']);
-        foreach (['side', 'front', 'rear', 'interior', 'seats', 'engine', 'wheel'] as $i => $view) {
-            $f = $this->file("{$dir}/photos/white-{$view}.webp");
-            $i === 0 ? ProductImage::store($used, $f) : ProductImage::addToGallery($used->fresh(), $f);
-        }
-        $all = array_column(Vehicles::photos($used->refresh()), 'file');
-        [, , , $int, $seats, $eng, $whl] = array_pad($all, 7, null);
-        $used->update(['vehicle' => ['condition' => 'used', 'photos' => array_filter([$int => 'int', $seats => 'int', $eng => 'eng', $whl => 'whl']),
-            'values' => ['model' => 'كامري GLE | Camry GLE', 'year' => 2021, 'body' => 'سيدان', 'origin' => 'سعودي', 'fuel' => 'بنزين', 'engine_size' => 2.5, 'cylinders' => 4,
+        $car = $mk(['sku' => 'CAMRY-23', 'category_id' => $newCat->id, 'name' => 'تويوتا كامري XSE 2023', 'name_en' => 'Toyota Camry XSE 2023', 'price' => 139900,
+            'description' => 'سيدان رياضية بمحرك 2.5 لتر ودفع رباعي AWD، وجنوط سوداء 19 بوصة، وسقف بانورامي. '.self::CAR_CREDITS]);
+        [$all, $cats] = $photos($car, ["{$dir}/fl.webp" => 'ext', "{$dir}/fr.webp" => 'ext', "{$dir}/rl.webp" => 'ext', "{$dir}/rr.webp" => 'ext',
+            "{$dir}/int1.webp" => 'int', "{$dir}/int2.webp" => 'int', "{$dir}/eng.webp" => 'eng']);
+        $pano = 'product-images/'.$estId.'/'.$car->id.'-'.Str::lower(Str::random(10)).'.webp';
+        Storage::disk('local')->put($pano, file_get_contents("{$dir}/pano.webp"));
+        $car->update(['vehicle' => ['condition' => 'new', 'photos' => $cats, 'view360' => ['spin' => (object) [], 'pano' => ['' => $pano]],
+            'values' => ['model' => 'كامري XSE | Camry XSE', 'year' => 2023, 'body' => 'سيدان', 'fuel' => 'بنزين', 'engine_size' => 2.5, 'cylinders' => 4,
+                'horsepower' => 202, 'torque' => 247, 'transmission' => 'أوتوماتيك 8 سرعات | 8-speed automatic', 'drive' => 'رباعي (AWD)', 'consumption' => 14.5, 'tank' => 60,
+                'seats' => 5, 'doors' => 4, 'length' => 4885, 'trunk' => 428, 'rims' => 19, 'upholstery' => 'جلد', 'dealer_warranty' => true, 'warranty' => '3 سنوات أو 100,000 كم | 3 years or 100,000 km'],
+            'features' => ['abs', 'airbags_front', 'airbags_side', 'esc', 'hill_start', 'blind_spot', 'lane_assist', 'aeb', 'adaptive_cruise', 'rear_camera', 'parking_sensors', 'tpms',
+                'keyless', 'auto_ac', 'dual_zone', 'power_seats', 'cruise', 'steering_controls', 'touchscreen', 'carplay', 'android_auto', 'wireless_charging', 'led_lights', 'panoramic', 'alloy_wheels'],
+            'showcase' => ['on' => true, 'tagline' => 'كامري XSE: أناقة رياضية ودفع رباعي', 'intro' => 'محرك 2.5 لتر بقوة 202 حصان، ودفع رباعي، وأنظمة تويوتا للسلامة، ومقصورة جلدية فاخرة.',
+                'hero' => $all[0] ?? null, 'sections' => [], 'brochure' => null, 'brochure_name' => null],
+        ]]);
+
+        $used = $mk(['sku' => 'CAMRY-21', 'category_id' => $usedCat->id, 'name' => 'تويوتا كامري 2.5 2021', 'name_en' => 'Toyota Camry 2.5 2021', 'price' => 72500,
+            'description' => 'كامري مستعملة بحالة ممتازة، مالك واحد، وسجل صيانة كامل لدى الوكيل. '.self::CAR_CREDITS]);
+        [$all, $cats] = $photos($used, ["{$dir}/used-front.webp" => 'ext', "{$dir}/used-rear.webp" => 'ext', "{$dir}/used-interior.webp" => 'int']);
+        $used->update(['vehicle' => ['condition' => 'used', 'photos' => $cats,
+            'values' => ['model' => 'كامري 2.5 | Camry 2.5', 'year' => 2021, 'body' => 'سيدان', 'fuel' => 'بنزين', 'engine_size' => 2.5, 'cylinders' => 4,
                 'horsepower' => 203, 'transmission' => 'أوتوماتيك', 'drive' => 'أمامي (FWD)', 'seats' => 5, 'mileage' => 68400, 'owners' => 1, 'dealer_warranty' => false],
             'features' => ['abs', 'airbags_front', 'esc', 'rear_camera', 'parking_sensors', 'keyless', 'auto_ac', 'cruise', 'touchscreen', 'carplay', 'bluetooth', 'led_lights', 'alloy_wheels'],
             'inspection' => Vehicles::cleanInspection(['on' => true, 'date' => now()->subDays(6)->toDateString(), 'by' => 'فحص المعرض', 'note' => 'السيارة بحالة جيدة جدًا، والفرامل الخلفية تحتاج إلى تبديل الفحمات قريبًا.',
