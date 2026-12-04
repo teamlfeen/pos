@@ -15336,5 +15336,11 @@
     "رمضان": "Ramadan",
     "شوال": "Shawwal",
     "ذو القعدة": "Dhu al-Qadah",
-    "ذو الحجة": "Dhu al-Hijjah"
+    "ذو الحجة": "Dhu al-Hijjah",
+    "أضف رقم جوال للفرع «:name» أو للمنشأة، ليكون رقم التواصل لدى شركة الشحن عند الاستلام.": "Add a mobile number to the branch “:name” or to the business, so the shipping company can reach you at pickup.",
+    "رصيد محفظة حساب طرود لا يكفي للشحن — اشحنها من لوحة طرود ثم أعد المحاولة.": "Your Torod account wallet balance is too low to ship — top it up in the Torod dashboard and try again.",
+    "شحن لفين متوقف مؤقتًا — تواصل مع دعم المنصة.": "Lfeen Shipping is temporarily paused — contact platform support.",
+    "محفظة طرود": "Torod wallet",
+    "الرصيد نفد": "Out of balance",
+    "منذ :time لا تظهر أسعار الشحن للعملاء. اشحن محفظة حساب المنصة في لوحة طرود، ويختفي التنبيه مع أول سعر ناجح.": "Since :time customers cannot see shipping rates. Top up the platform account wallet in the Torod dashboard; this alert clears with the first successful rate."
 }

@@ -8,6 +8,7 @@ use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\ShippingCarrier;
 use App\Models\User;
+use App\Shipping\Torod;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -211,6 +212,38 @@ class TorodShippingTest extends TestCase
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/order/create') && $r['type'] === 'address' && str_contains($r['locate_address'], 'قرية بعيدة'));
     }
 
+    public function test_empty_torod_wallet_asks_the_merchant_to_recharge_it(): void
+    {
+        $c = $this->carrier();
+        $order = $this->acceptedOrder($c);
+        $this->fakeTorod(['*/api/courier/partners' => Http::response(['status' => false, 'code' => 400, 'message' => 'Please recharge your wallet'], 400)]);
+
+        $this->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasErrors(['awb' => __('رصيد محفظة حساب طرود لا يكفي للشحن — اشحنها من لوحة طرود ثم أعد المحاولة.')]);
+        $this->assertSame('accepted', $order->fresh()->status);
+    }
+
+    public function test_pickup_phone_falls_back_to_a_user_and_is_required(): void
+    {
+        $c = $this->carrier();
+        $order = $this->acceptedOrder($c);
+        $order->loadMissing('branch.establishment');
+        $this->store->update(['phone' => null]);
+        $order->branch->update(['phone' => null]);
+        $order->branch->establishment->update(['phone' => null]);
+        User::where('establishment_id', $order->establishment_id)->update(['phone' => null]);
+        $this->fakeTorod();
+
+        // بلا أي رقم: رسالة عربية واضحة بدل رفض طرود «This value should be of type numeric»
+        $this->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasErrors(['awb' => __('أضف رقم جوال للفرع «:name» أو للمنشأة، ليكون رقم التواصل لدى شركة الشحن عند الاستلام.', ['name' => $order->branch->name])]);
+        Http::assertNotSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/create/address'));
+        $this->assertNull($order->fresh()->awb);
+
+        // جوال مستخدم في المنشأة يكفي، ويُرسل بالصيغة الدولية
+        $this->owner->update(['phone' => '0509998877']);
+        $this->post(route('online-orders.action', [$order, 'ship']))->assertSessionHasNoErrors();
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/create/address') && $r['phone_number'] === '966509998877');
+    }
+
     public function test_expired_token_is_renewed_once(): void
     {
         $c = $this->carrier();
@@ -302,9 +335,9 @@ class TorodShippingTest extends TestCase
         $map = ['READY_FOR_PICKUP' => 'created', 'Pending' => 'created', 'PICKED_UP' => 'picked_up', 'In Transit' => 'in_transit', 'OUT_FOR_DELIVERY' => 'out_for_delivery',
             'Delivered' => 'delivered', 'UNDELIVERED' => 'failed', 'RETURNED_TO_SHIPPER' => 'returned', 'Cancelled' => null];
         foreach ($map as $in => $out) {
-            $this->assertSame($out, \App\Shipping\Torod::status($in), $in);
+            $this->assertSame($out, Torod::status($in), $in);
         }
-        $this->assertSame(\App\Shipping\Torod::normalize('جده'), \App\Shipping\Torod::normalize('جدة'));
-        $this->assertSame(\App\Shipping\Torod::normalize('الرياض'), \App\Shipping\Torod::normalize('رياض'));
+        $this->assertSame(Torod::normalize('جده'), Torod::normalize('جدة'));
+        $this->assertSame(Torod::normalize('الرياض'), Torod::normalize('رياض'));
     }
 }

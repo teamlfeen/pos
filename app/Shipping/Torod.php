@@ -84,10 +84,20 @@ class Torod extends Carrier
             return $this->call($method, $path, $data, false);
         }
         if (! $res->successful() || $res->json('status') === false) {
-            throw new ShippingException(__('طرود: :msg', ['msg' => self::error($res)]));
+            $msg = self::error($res);
+            if (str_contains(strtolower($msg), 'recharge your wallet')) {
+                throw new ShippingException($this->walletMessage(), ShippingException::WALLET);
+            }
+            throw new ShippingException(__('طرود: :msg', ['msg' => $msg]));
         }
 
         return (array) $res->json();
+    }
+
+    /** رفض طرود لنفاد رصيد الحساب */
+    protected function walletMessage(): string
+    {
+        return __('رصيد محفظة حساب طرود لا يكفي للشحن — اشحنها من لوحة طرود ثم أعد المحاولة.');
     }
 
     public static function error(Response $res): string
@@ -191,7 +201,13 @@ class Torod extends Carrier
         $b->loadMissing('establishment');
         $a = $b->sellerAddress();
         $store = $this->carrier->store;
-        $from = ['name' => $b->establishment->displayName(), 'phone' => (string) ($store?->phone ?: ($b->phone ?: $b->establishment->phone)),
+        // طرود ترفض الرقم الفارغ: المتجر ثم الفرع ثم المنشأة ثم أول مستخدم في المنشأة له جوال
+        $phone = self::phone($store?->phone ?: ($b->phone ?: ($b->establishment->phone
+            ?: User::where('establishment_id', $b->establishment_id)->whereNotNull('phone')->where('phone', '!=', '')->orderBy('id')->value('phone'))));
+        if ($phone === '') {
+            throw new ShippingException(__('أضف رقم جوال للفرع «:name» أو للمنشأة، ليكون رقم التواصل لدى شركة الشحن عند الاستلام.', ['name' => $b->name]));
+        }
+        $from = ['name' => $b->establishment->displayName(), 'phone' => $phone,
             'city' => (string) ($a['city'] ?? ''), 'address' => Branch::addressLine($a)];
         $code = 'sb'.$b->public_id;
         $body = ['warehouse_name' => mb_substr($from['name'].' — '.$b->name, 0, 90), 'warehouse' => $code, 'contact_name' => mb_substr($from['name'], 0, 90),

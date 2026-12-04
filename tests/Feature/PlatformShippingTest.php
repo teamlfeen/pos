@@ -67,14 +67,14 @@ class PlatformShippingTest extends TestCase
             'item_weight' => 0.5, 'test_mode' => false, 'is_active' => true, 'settings' => ['margin' => $margin, 'type' => 'normal']]);
     }
 
-    private function fakeTorod(): void
+    private function fakeTorod(array $over = []): void
     {
         $ok = fn (array $data = [], string $msg = 'ok') => Http::response(['status' => true, 'code' => 200, 'message' => $msg, 'data' => $data]);
         $partners = [
             ['id' => 22, 'title' => 'Adwar Express', 'title_arabic' => 'أدوار اكسبرس', 'carrier_logo' => 'https://demo.stage.torod.co/webshome/CarrierLogo/Adwar.png', 'approximate_delivery_time_arabic' => '24 ساعة', 'rate' => 21, 'cod_fee' => 0, 'is_own' => 0],
             ['id' => 18, 'title' => 'Najiz', 'title_arabic' => 'ناجز إكسبرس', 'carrier_logo' => 'javascript:alert(1)', 'approximate_delivery_time_arabic' => 'يومان', 'rate' => 19, 'cod_fee' => 3, 'is_own' => 0],
         ];
-        Http::fake([
+        Http::fake($over + [
             '*/token' => $ok(['bearer_token' => 'tok-p', 'expires_in' => '24 Hours']),
             '*/api/get-all/regions*' => $ok([['region_id' => 2, 'region_name' => 'Makkah']]),
             '*/api/get-all/cities*' => $ok([['id' => 14, 'cities_id' => 14, 'city_name' => 'Jeddah', 'city_name_ar' => 'جدة']]),
@@ -178,6 +178,25 @@ class PlatformShippingTest extends TestCase
         $this->assertEquals(0, $this->quote($c, 'جدة', '18')->json('delivery'));
 
         $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertSee('data-live="'.$c->id.'"', false)->assertSee('أضف عنوان التوصيل لعرض شركات الشحن وأسعارها.');
+    }
+
+    public function test_empty_platform_wallet_is_hidden_from_customers_and_flagged_for_the_admin(): void
+    {
+        $c = $this->enable(5);
+        $ok = Http::response(['status' => true, 'code' => 200, 'data' => [['id' => 22, 'title_arabic' => 'أدوار اكسبرس', 'rate' => 21, 'cod_fee' => 0, 'is_own' => 0]]]);
+        $this->fakeTorod(['*/courier/partners/list' => Http::sequence()->push(['status' => false, 'code' => 400, 'message' => 'Please recharge your wallet'], 400)->pushResponse($ok)]);
+
+        // العميل يرى رسالة عامة لا رسالة طرود الإنجليزية
+        $err = $this->quote($c, 'جدة')->json('couriers.'.$c->id.'.error');
+        $this->assertSame(__('تعذّر جلب أسعار الشحن الآن — حاول بعد قليل.'), $err);
+        $this->assertNotEmpty(PlatformTorod::settings()['wallet_empty_at']);
+        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->actingAs($admin, 'platform')->get(route('admin.shipping.edit'))->assertOk()->assertSee('data-torod-wallet', false)->assertSee('الرصيد نفد');
+
+        // بعد شحن المحفظة: أول سعر ناجح يزيل التنبيه
+        $this->assertCount(1, $this->quote($c, 'جدة')->json('couriers.'.$c->id.'.options'));
+        $this->assertNull(PlatformTorod::settings()['wallet_empty_at']);
+        $this->get(route('admin.shipping.edit'))->assertDontSee('data-torod-wallet', false);
     }
 
     public function test_order_ships_with_customer_chosen_carrier_and_cost_hits_store_wallet(): void

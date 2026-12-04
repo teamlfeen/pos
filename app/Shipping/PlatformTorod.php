@@ -11,6 +11,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
 
 /**
  * شحن لفين (TAS-2858): طرود بحساب المنصة، فيفعّله المتجر دون مفاتيح. العميل يرى في إتمام الطلب شركات الشحن الفعلية
@@ -97,6 +98,26 @@ class PlatformTorod extends Torod
         return ['cities' => count($this->cities()), 'partners' => count($partners)];
     }
 
+    /** نفاد رصيد المنصة: يُسجَّل للمشرف، والمتجر يُحال إلى دعم المنصة */
+    protected function walletMessage(): string
+    {
+        self::walletEmpty();
+
+        return __('شحن لفين متوقف مؤقتًا — تواصل مع دعم المنصة.');
+    }
+
+    /** أول رفض لنفاد الرصيد يُسجَّل (مرة) ويظهر تنبيهًا في لوحة الشحن حتى تنجح الأسعار من جديد */
+    public static function walletEmpty(?bool $empty = true): void
+    {
+        $s = self::settings();
+        if ($empty && empty($s['wallet_empty_at'])) {
+            Log::warning('Torod platform wallet is empty: customers cannot get shipping rates.');
+            PlatformSetting::put('torod', ['wallet_empty_at' => now()->toIso8601String()] + $s);
+        } elseif (! $empty && ! empty($s['wallet_empty_at'])) {
+            PlatformSetting::put('torod', ['wallet_empty_at' => null] + $s);
+        }
+    }
+
     /**
      * خيارات الشحن للعميل: كل شركة بسعرها للعميل (تكلفة طرود + هامش المتجر، ومجاني فوق حد المتجر)، مخزّنة 10 دقائق.
      *
@@ -114,10 +135,12 @@ class PlatformTorod extends Torod
         try {
             $rates = Cache::remember($key, now()->addMinutes(10), fn () => (new self($carrier))->rates($store->branch, $city, $weight, $subtotal, $cod));
         } catch (ShippingException $e) {
-            return ['options' => [], 'error' => $e->getMessage()];
+            // رصيد المنصة لدى طرود شأن داخلي: العميل يرى رسالة عامة
+            return ['options' => [], 'error' => $e->getCode() === ShippingException::WALLET ? __('تعذّر جلب أسعار الشحن الآن — حاول بعد قليل.') : $e->getMessage()];
         } catch (ConnectionException) {
             return ['options' => [], 'error' => __('تعذّر جلب أسعار الشحن الآن — حاول بعد قليل.')];
         }
+        self::walletEmpty(false);
         $free = $carrier->free_over !== null && $subtotal >= (float) $carrier->free_over;
         $margin = (float) ($carrier->settings['margin'] ?? 0);
 
