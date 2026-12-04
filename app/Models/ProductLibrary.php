@@ -12,7 +12,7 @@ class ProductLibrary extends Model
 
     protected function casts(): array
     {
-        return ['kinds' => 'array', 'is_active' => 'boolean'];
+        return ['kinds' => 'array', 'is_active' => 'boolean', 'barcode_lookup' => 'boolean', 'sync' => 'array', 'synced_at' => 'datetime'];
     }
 
     public function items(): HasMany

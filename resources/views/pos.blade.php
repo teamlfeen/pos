@@ -490,6 +490,19 @@
             <button id="nSave" class="btn btn-primary w-full">{{ __('حفظ وإضافة للفاتورة') }}</button>
         </form>
     </dialog>
+    {{-- صنف من مكتبة المنتجات بلا سعر مقترح (TAS-2983): يكتب التاجر سعره ثم يُضاف إلى أصنافه وإلى الفاتورة --}}
+    <dialog id="libDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="lTitle">
+        <form id="libForm" class="space-y-4 p-5" novalidate>
+            <div class="flex items-center justify-between gap-3"><h3 id="lTitle" class="text-lg font-bold">{{ __('إضافة صنف من المكتبة') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            <div class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                <img id="lImg" src="data:," alt="" class="size-14 shrink-0 rounded-lg bg-white object-contain" hidden>
+                <div class="min-w-0 flex-1"><div id="lName" class="font-semibold"></div><div id="lMeta" class="text-xs text-slate-500"></div></div>
+            </div>
+            <div><label class="label" for="lPrice">{{ __('سعر البيع') }} @unless ($taxFree ?? false)<span class="text-xs font-normal text-slate-500">({{ $pricesIncludeVat ? __('شامل الضريبة') : __('قبل الضريبة') }})</span>@endunless</label><input id="lPrice" name="price" type="number" step="0.01" min="0" class="input tabular-nums" dir="ltr" required><p class="pk-err" data-err="price"></p>
+                <p class="mt-1 text-xs text-slate-500">{{ __('لا سعر مقترح لهذا الصنف. يُضاف إلى أصنافك بسعرك، وتعدّله متى شئت.') }}</p></div>
+            <button id="lSave" class="btn btn-primary w-full">{{ __('حفظ وإضافة للفاتورة') }}</button>
+        </form>
+    </dialog>
     @endcan
 
     {{-- لوحة أرقام: خصم الفاتورة (نسبة/مبلغ)، والكمية والخصم في وضع اللمس --}}
@@ -959,7 +972,7 @@
         function focusScan() { if (!TOUCH) $('scan').focus(); } // في اللمس ما نفتح كيبورد الشاشة بدون طلب
         const SCALE = @json($scale), byCode = {}, byPlu = {}, CAN_ADD = @json(auth()->user()->can('stock') && auth()->user()->canRoute('products.quick', 'POST')); // الإضافة السريعة بصلاحية «إضافة صنف» نفسها التي يفحصها الحفظ (طلب حسن #122)
         // مكتبة المنتجات (TAS-2978): البحث فيها بعد أصناف المتجر، والاختيار ينشئ الصنف في الحساب بسعره المقترح
-        const LIB = {{ Js::from(($libraryOn ?? false) ? ['search' => route('products.library.search'), 'add' => route('pos.library', [$register, '__ID__'])] : null) }}, libCache = {};
+        const LIB = {{ Js::from(($libraryOn ?? false) ? ['search' => route('products.library.search'), 'add' => route('pos.library', [$register, '__ID__']), 'names' => $libraryNames] : null) }}, libCache = {};
         // رقم الصنف والباركود بلا حساسية لحالة الأحرف وبالأرقام العربية أيضًا (ch-20w = CH-20W، ١٠٠١ = 1001)
         const normCode = v => String(v ?? '').trim().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).toLowerCase();
         const codeHit = v => byCode[v] || byCode[normCode(v)];
@@ -1210,7 +1223,7 @@
         let libTimer;
         function libHits(q) {
             const k = fold(q);
-            if (!LIB || k.length < 2) return [];
+            if (!LIB?.names || k.length < 2) return [];
             if (k in libCache) return libCache[k];
             clearTimeout(libTimer);
             libTimer = setTimeout(async () => {
@@ -1222,12 +1235,33 @@
             }, 250);
             return [];
         }
-        async function adoptLib(x, times = 1) {
+        // صنف بلا سعر مقترح (من Open Food Facts): نافذة السعر أولًا
+        let libPending = null;
+        function libPrice(x, times) {
+            const f = $('libForm'); libPending = {x, times};
+            f.reset(); f.querySelectorAll('.pk-err').forEach(p => p.textContent = '');
+            $('lName').textContent = x.name;
+            $('lMeta').innerHTML = [x.brand, x.size, x.category].filter(Boolean).map(v => `<bdi>${esc(v)}</bdi>`).concat(x.barcode ? [`<bdi dir="ltr">${esc(x.barcode)}</bdi>`] : []).join(' · ');
+            $('lImg').hidden = !x.img; if (x.img) $('lImg').src = x.img;
+            $('libDlg').showModal(); f.price.focus();
+        }
+        $('libForm')?.addEventListener('submit', e => {
+            e.preventDefault();
+            const f = e.target;
+            if (f.price.value === '') { f.querySelector('[data-err="price"]').textContent = __('اكتب سعر البيع.'); return f.price.focus(); }
+            if (libPending) adoptLib(libPending.x, libPending.times, f.price.value);
+        });
+        async function adoptLib(x, times = 1, price = null) {
             $('scan').value = ''; hi = 0; renderHits();
+            if (x.needs_price && price === null) return libPrice(x, times);
             try {
-                const r = await fetch(LIB.add.replace('__ID__', x.id), {method: 'POST', credentials: 'same-origin', headers: {Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}});
+                const r = await fetch(LIB.add.replace('__ID__', x.id), {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}, body: JSON.stringify(price === null ? {} : {price})});
                 const d = await r.json().catch(() => ({}));
-                if (!r.ok) return flash(Object.values(d.errors || {})[0]?.[0] || d.message || __('لم يُحفظ — حاول مرة أخرى.'));
+                if (!r.ok) {
+                    if (price !== null && $('libDlg').open) { $('libForm').querySelector('[data-err="price"]').textContent = Object.values(d.errors || {})[0]?.[0] || d.message || __('لم يُحفظ — حاول مرة أخرى.'); return; }
+                    return flash(Object.values(d.errors || {})[0]?.[0] || d.message || __('لم يُحفظ — حاول مرة أخرى.'));
+                }
+                if ($('libDlg')?.open) $('libDlg').close();
                 let p = products.find(y => y.id === d.product.id);
                 if (!p) { p = d.product; products.push(p); indexProduct(p); }
                 Object.keys(libCache).forEach(k => delete libCache[k]);
@@ -1266,7 +1300,7 @@
                         <div class="truncate font-medium">${esc(p.name)} <span class="badge">${__('المكتبة')}</span></div>
                         <div class="truncate text-xs text-slate-500">${[p.size, p.category, p.barcode ? `<span dir="ltr">${esc(p.barcode)}</span>` : ''].filter(Boolean).map(x => x.startsWith?.('<') ? x : esc(x)).join(' · ')}</div>
                     </div>
-                    <div class="shrink-0 text-end"><div class="font-bold tabular-nums">${money(p.price)}</div><div class="text-[10px] text-slate-500">${__('سعر مقترح')}</div></div>
+                    <div class="shrink-0 text-end">${p.needs_price ? `<div class="text-xs font-semibold">${__('أدخل سعرك')}</div>` : `<div class="font-bold tabular-nums">${money(p.price)}</div><div class="text-[10px] text-slate-500">${__('سعر مقترح')}</div>`}</div>
                 </div>`;
             box.innerHTML = hitList.map((p, i) => p.lib ? libRow(p, i) : `
                 <div role="option" id="hit${i}" data-hit="${i}" aria-selected="${i === hi}" class="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 ${i === hi ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}">

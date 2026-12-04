@@ -331,6 +331,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/marketers/{marketer}/toggle', [Admin\MarketerController::class, 'toggle'])->name('marketers.toggle');
         Route::get('/libraries', [Admin\ProductLibraryController::class, 'index'])->name('libraries.index');
         Route::post('/libraries', [Admin\ProductLibraryController::class, 'store'])->name('libraries.store');
+        Route::post('/libraries/open-food-facts', [Admin\ProductLibraryController::class, 'sync'])->middleware('throttle:6,1')->name('libraries.sync');
         Route::get('/libraries/{library}', [Admin\ProductLibraryController::class, 'show'])->name('libraries.show');
         Route::put('/libraries/{library}', [Admin\ProductLibraryController::class, 'update'])->name('libraries.update');
         Route::post('/libraries/{library}/import', [Admin\ProductLibraryController::class, 'import'])->middleware('throttle:10,1')->name('libraries.import');

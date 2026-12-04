@@ -25,6 +25,7 @@ use App\Models\PartyAddress;
 use App\Models\PayRequest;
 use App\Models\PosVoid;
 use App\Models\Product;
+use App\Models\ProductLibrary as ProductLibraryModel;
 use App\Models\ProductLibraryItem;
 use App\Models\Promotion;
 use App\Models\Quotation;
@@ -157,9 +158,13 @@ class PosController extends Controller
         $tiers = Loyalty::tiers($user->establishment);
         $partyTiers = $tiers ? collect(Loyalty::yearSpend($user->establishment_id))->map(fn ($spend) => Loyalty::tierOf($tiers, $spend))->filter()->all() : [];
 
+        $libraryNames = $register && $user->can('stock') && app(ProductLibrary::class)->enabledIds($user->establishment) !== [];
+
         return view('pos', [
             // مكتبة المنتجات المفعّلة (TAS-2978): نتائجها تظهر بعد أصناف المتجر
-            'libraryOn' => $register && $user->can('stock') && app(ProductLibrary::class)->enabledIds($user->establishment) !== [],
+            // والباركود غير المعروف يُبحث عنه أيضًا في مكتبة المنتجات الاستهلاكية في السعودية ولو لم تُفعَّل (TAS-2983)
+            'libraryOn' => $register && $user->can('stock') && ($libraryNames || ProductLibraryModel::query()->where('is_active', true)->where('barcode_lookup', true)->exists()),
+            'libraryNames' => $libraryNames,
             'partyTiers' => $partyTiers,
             'registers' => $registers,
             'register' => $register,
@@ -739,7 +744,8 @@ class PosController extends Controller
         $user = $request->user();
         abort_unless($user->can('stock'), 403, __('إضافة الأصناف تحتاج صلاحية المخزون.'));
         abort_unless($user->branchIds()->contains($register->branch_id), 404);
-        $product = $library->adopt($user->establishment, $item);
+        $data = $request->validate(['price' => ['nullable', 'numeric', 'min:0', 'max:9999999']], [], ['price' => __('السعر')]);
+        $product = $library->adopt($user->establishment, $item, isset($data['price']) ? (float) $data['price'] : null);
 
         return response()->json(['product' => $this->posRow($product, $register, (float) DB::table('stock_levels')->where('product_id', $product->id)->where('location_id', $register->location_id)->value('quantity'))], 201);
     }

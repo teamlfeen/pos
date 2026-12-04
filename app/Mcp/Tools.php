@@ -766,21 +766,26 @@ class Tools
     {
         $est = Establishment::findOrFail($this->grant->establishment_id);
         $lib = app(ProductLibrary::class);
-        if (! $lib->enabledIds($est)) {
+        if (! $lib->enabledIds($est) && ! preg_match('/^\d{6,}$/', trim((string) ($a['search'] ?? '')))) {
             return ['enabled' => false, 'note' => __('لا توجد مكتبة منتجات مفعّلة. يفعّلها التاجر من صفحة الأصناف أو من «ابدأ هنا».'),
                 'libraries' => $lib->available($est)->map(fn ($l) => ['name' => $l->label(), 'items' => $l->items_count, 'for_this_business' => $l->suggested])->values()->all()];
         }
 
-        return ['enabled' => true, 'items' => $lib->search($est, (string) ($a['search'] ?? ''), 20)->map(fn ($i) => ['item' => $i->id, 'name' => $i->name, 'name_en' => $i->name_en,
-            'barcode' => $i->barcode, 'category' => $i->category, 'size' => $i->sizeLabel(), 'suggested_price' => $lib->priceFor($est, $i)])->values()->all()];
+        return ['enabled' => (bool) $lib->enabledIds($est), 'items' => $lib->search($est, (string) ($a['search'] ?? ''), 20)->map(fn ($i) => ['item' => $i->id, 'name' => $i->name, 'name_en' => $i->name_en,
+            'barcode' => $i->barcode, 'brand' => $i->brand, 'category' => $i->category, 'size' => $i->sizeLabel(), 'suggested_price' => $lib->needsPrice($i) ? null : $lib->priceFor($est, $i)])->values()->all()];
     }
 
     private function libraryAdd(array $a): array
     {
         $est = Establishment::findOrFail($this->grant->establishment_id);
         $lib = app(ProductLibrary::class);
-        $item = ProductLibraryItem::query()->whereIn('product_library_id', $lib->enabledIds($est))->find((int) ($a['item'] ?? 0))
-            ?? throw new RuntimeException(__('صنف المكتبة غير موجود أو مكتبته غير مفعّلة. ابحث أولًا بـ library_search.'));
+        $item = ProductLibraryItem::query()->find((int) ($a['item'] ?? 0));
+        if (! $item || ! $lib->reachable($est, $item)) {
+            throw new RuntimeException(__('صنف المكتبة غير موجود أو مكتبته غير مفعّلة. ابحث أولًا بـ library_search.'));
+        }
+        if (! isset($a['price']) && $lib->needsPrice($item)) {
+            throw new RuntimeException(__('هذا الصنف بلا سعر مقترح. اسأل التاجر عن سعر البيع ومرّره في price.'));
+        }
         if ($lib->search($est, $item->barcode ?: $item->name, 20)->doesntContain('id', $item->id)) {
             throw new RuntimeException(__('«:name» موجود في أصناف التاجر من قبل.', ['name' => $item->name]));
         }
@@ -793,7 +798,7 @@ class Tools
             if ($item->barcode && ! DB::table('product_barcodes')->where('establishment_id', $est->id)->where('barcode', $item->barcode)->exists()) {
                 $product->barcodes()->create(['establishment_id' => $est->id, 'barcode' => $item->barcode, 'quantity' => 1]);
             }
-            if ($item->image_path) {
+            if ($lib->ensureImage($item)) {
                 ProductImage::copyFrom($product, $item->image_path);
             }
             ProductLibraryItem::query()->whereKey($item->id)->increment('adopted');

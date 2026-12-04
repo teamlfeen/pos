@@ -248,3 +248,17 @@ Artisan::command('demo:accounts {keys?* : مفاتيح الحسابات، وبل
     }
     $this->table(['key', 'name', 'email', 'password', 'store'], $rows);
 })->purpose('Create one preview account per business activity, each with a published online store and sample data');
+
+// مكتبة المنتجات الاستهلاكية في السعودية من Open Food Facts (TAS-2983): دفعات تُستأنف من حيث توقفت، ودورة تحديث كاملة كل أسبوع تقريبًا
+Artisan::command('library:import-off {--pages=50 : عدد الصفحات في هذا التشغيل (100 صنف لكل صفحة)}', function (\App\Services\LibraryImport\OpenFoodFacts $off) {
+    try {
+        $r = $off->run(max(1, (int) $this->option('pages')));
+    } catch (\Throwable $e) {
+        $off->fail($e->getMessage());
+        $this->error($e->getMessage());
+
+        return 1;
+    }
+    $this->info(($r['done'] ? 'اكتملت الدورة' : 'يُستأنف لاحقًا من '.($r['queue'][0] ?? '').'* صفحة '.$r['page']).": أُضيف {$r['added']}، وحُدِّث {$r['updated']}، وتُخطّي {$r['skipped']}. أصناف المكتبة: {$r['items']}.");
+})->purpose('Import Saudi consumer products from Open Food Facts into the product library (resumable batches)');
+Schedule::command('library:import-off', ['--pages' => 40])->hourlyAt(17)->between('01:00', '06:00')->timezone(config('app.display_timezone'))->withoutOverlapping();

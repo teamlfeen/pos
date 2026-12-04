@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ProductLibrary;
 use App\Models\ProductLibraryItem;
+use App\Services\LibraryImport\OpenFoodFacts;
 use App\Support\ActivityCatalog;
 use App\Support\ProductImage;
 use Illuminate\Http\RedirectResponse;
@@ -32,7 +33,8 @@ class ProductLibraryController extends Controller
     public function index(): View
     {
         return view('admin.libraries', [
-            'libraries' => ProductLibrary::query()->withCount('items')->withSum('items', 'adopted')->orderBy('id')->get(),
+            'libraries' => ProductLibrary::query()->withCount('items')->withSum('items', 'adopted')->withMax('items', 'updated_at')->orderBy('id')->get(),
+            'hasOff' => ProductLibrary::query()->where('key', OpenFoodFacts::KEY)->exists(),
             'kinds' => ActivityCatalog::kinds(),
         ]);
     }
@@ -55,10 +57,30 @@ class ProductLibraryController extends Controller
     {
         $q = trim((string) $request->query('q'));
         $items = $library->items()
-            ->when($q !== '', fn ($x) => $x->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('name_en', 'like', "%{$q}%")->orWhere('barcode', $q)->orWhere('category', 'like', "%{$q}%")))
+            ->when($q !== '', fn ($x) => preg_match('/^\d{6,}$/', $q) ? $x->where('barcode', $q)
+                : $x->where('search', 'like', '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], ProductLibraryItem::fold($q)).'%'))
             ->orderBy('category')->orderBy('name')->paginate(50)->withQueryString();
 
         return view('admin.library', ['library' => $library, 'items' => $items, 'q' => $q, 'kinds' => ActivityCatalog::kinds(), 'columns' => self::COLUMNS]);
+    }
+
+    /**
+     * دفعة من استيراد Open Food Facts الآن (TAS-2983): تُنشئ المكتبة أول مرة، وتكمل من حيث توقف الاستيراد المجدول
+     * (أمر library:import-off كل ساعة من 01:00 إلى 06:00). الدفعة صغيرة لتنتهي داخل الطلب.
+     */
+    public function sync(OpenFoodFacts $off): RedirectResponse
+    {
+        try {
+            $r = $off->run(5);
+        } catch (\Throwable $e) {
+            $off->fail($e->getMessage());
+
+            return redirect()->route('admin.libraries.show', $off->library())->with('error', __('تعذّر الاتصال بـ Open Food Facts. تُعاد المحاولة في الاستيراد المجدول.'));
+        }
+
+        return redirect()->route('admin.libraries.show', $r['library'])->with('status', $r['done']
+            ? __('اكتمل التحديث: أُضيف :a، وحُدِّث :u. في المكتبة :n صنفًا.', ['a' => $r['added'], 'u' => $r['updated'], 'n' => number_format($r['items'])])
+            : __('استُورِدت دفعة: في المكتبة :n صنفًا حتى الآن، ويكمل الاستيراد المجدول الباقي ليلًا.', ['n' => number_format($r['items'])]));
     }
 
     public function storeItem(Request $request, ProductLibrary $library): RedirectResponse

@@ -1,9 +1,11 @@
 <x-layouts.admin :title="$library->label()" :subtitle="__('أصناف المكتبة وأسعارها المقترحة (شاملة الضريبة). التعديل هنا لا يغيّر الأصناف التي أضافتها المتاجر من قبل.')">
     <x-slot:actions>
+        @if ($library->source === 'openfoodfacts')<form method="POST" action="{{ route('admin.libraries.sync') }}">@csrf<button class="btn btn-ghost">{{ __('تحديث الآن') }}</button></form>@endif
         <button type="button" class="btn btn-ghost" onclick="openLibrary({{ Js::from($library->only('name', 'name_en', 'description', 'is_active', 'kinds')) }}, '{{ route('admin.libraries.update', $library) }}')">{{ __('إعدادات المكتبة') }}</button>
         <button type="button" class="btn btn-primary" onclick="openForm('dlg-item', {unit: 'pcs'})">{{ __('إضافة صنف') }}</button>
     </x-slot:actions>
 
+    <div class="card mb-4">@include('admin.partials.library-source', ['lib' => $library->loadMax('items', 'updated_at')])</div>
     <div class="grid gap-4 lg:grid-cols-3">
         <form method="POST" action="{{ route('admin.libraries.import', $library) }}" enctype="multipart/form-data" class="card space-y-3 lg:col-span-1" data-library-import>
             @csrf
@@ -29,13 +31,13 @@
                             <td>
                                 <div class="flex items-center gap-3">
                                     @if ($item->imageUrl())<img src="{{ $item->imageUrl() }}" alt="" loading="lazy" class="size-10 shrink-0 rounded-md bg-white object-contain">@else<span class="grid size-10 shrink-0 place-items-center rounded-md border border-dashed border-slate-300 text-sm font-bold text-slate-400 dark:border-slate-600" aria-hidden="true">{{ mb_substr($item->name, 0, 1) }}</span>@endif
-                                    <div class="min-w-0"><div class="font-medium">{{ $item->name }}</div>@if ($item->name_en)<div class="text-xs text-slate-500" dir="ltr">{{ $item->name_en }}</div>@endif</div>
+                                    <div class="min-w-48"><div class="font-medium">{{ $item->name }}</div>@if ($item->name_en && $item->name_en !== $item->name)<div class="text-xs text-slate-500" dir="ltr">{{ $item->name_en }}</div>@endif</div>
                                 </div>
                             </td>
                             <td class="tabular-nums" dir="ltr">{{ $item->barcode ?? '—' }}</td>
-                            <td>{{ $item->category ?? '—' }}</td>
+                            <td class="whitespace-nowrap">{{ $item->categoryLabel() ?? '—' }}@if ($item->brand)<div class="text-xs text-slate-500">{{ $item->brand }}</div>@endif</td>
                             <td class="whitespace-nowrap">{{ $item->sizeLabel() ?? '—' }}</td>
-                            <td class="text-end font-bold tabular-nums">{{ number_format($item->price, 2) }}</td>
+                            <td class="text-end font-bold tabular-nums">@if ($item->price > 0){{ number_format($item->price, 2) }}@else<span class="text-xs font-normal text-slate-500">{{ __('بلا سعر') }}</span>@endif</td>
                             <td class="text-end tabular-nums">{{ number_format($item->adopted) }}</td>
                             <td class="whitespace-nowrap text-end">
                                 <button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick="openForm('dlg-item', {{ Js::from($item->only('name', 'name_en', 'barcode', 'category', 'category_en', 'net_amount', 'net_unit', 'unit', 'price')) }}, '{{ route('admin.libraries.items.update', [$library, $item]) }}')"><x-icon name="edit" class="size-4" /></button>

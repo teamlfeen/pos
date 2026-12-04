@@ -10,6 +10,9 @@ use App\Models\ProductLibraryItem;
 use App\Support\ProductImage;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -58,26 +61,31 @@ class ProductLibrary
     }
 
     /**
-     * البحث في المكتبات المفعّلة: كل كلمة في الاسم (عربي أو إنجليزي) أو التصنيف، أو الباركود كاملًا.
-     * لا يعيد ما عند التاجر أصلًا (بالباركود أو بالاسم نفسه).
+     * البحث في المكتبات المفعّلة: كل كلمة في نص البحث المطبّع (الاسمان والعلامة والتصنيف)، أو الباركود كاملًا.
+     * الباركود يُبحث عنه أيضًا في مكتبات barcode_lookup (المنتجات الاستهلاكية في السعودية) ولو لم يفعّلها التاجر.
+     * لا يعيد ما عند التاجر أصلًا (بالباركود أو بالاسم نفسه)، ولا يكرر الباركود (المسعّر أولًا).
      */
     public function search(Establishment $est, string $q, int $limit = 8): Collection
     {
         $ids = $this->enabledIds($est);
         $q = trim(preg_replace('/\s+/u', ' ', strtr($q, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9'])));
-        if (! $ids || mb_strlen($q) < 2) {
+        $barcode = (bool) preg_match('/^\d{6,}$/', $q);
+        if ((! $ids && ! $barcode) || mb_strlen($q) < 2) {
             return collect();
         }
-        $query = ProductLibraryItem::query()->whereIn('product_library_id', Library::query()->whereIn('id', $ids)->where('is_active', true)->select('id'));
-        if (preg_match('/^\d{6,}$/', $q)) {
-            $query->where('barcode', $q);
+        $libraries = Library::query()->where('is_active', true)->where(fn ($x) => $barcode ? $x->whereIn('id', $ids)->orWhere('barcode_lookup', true) : $x->whereIn('id', $ids))->pluck('id');
+        if ($libraries->isEmpty()) {
+            return collect();
+        }
+        $query = ProductLibraryItem::query()->whereIn('product_library_id', $libraries);
+        if ($barcode) {
+            $query->whereIn('barcode', array_unique([$q, ltrim($q, '0'), str_pad($q, 13, '0', STR_PAD_LEFT)]));
         } else {
-            foreach (array_slice(explode(' ', $q), 0, 5) as $w) {
-                $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $w).'%';
-                $query->where(fn ($x) => $x->where('name', 'like', $like)->orWhere('name_en', 'like', $like)->orWhere('category', 'like', $like));
+            foreach (array_slice(explode(' ', ProductLibraryItem::fold($q)), 0, 5) as $w) {
+                $query->where('search', 'like', '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $w).'%');
             }
         }
-        $items = $query->orderByDesc('adopted')->orderBy('name')->limit($limit * 3)->get();
+        $items = $query->orderByDesc('adopted')->orderByDesc('price')->orderBy('name')->limit($limit * 3)->get();
         if ($items->isEmpty()) {
             return $items;
         }
@@ -85,7 +93,22 @@ class ProductLibrary
         $taken = $codes ? DB::table('product_barcodes')->where('establishment_id', $est->id)->whereIn('barcode', $codes)->pluck('barcode')->all() : [];
         $names = Product::query()->where('establishment_id', $est->id)->whereIn('name', $items->pluck('name'))->pluck('name')->all();
 
-        return $items->reject(fn ($i) => in_array($i->barcode, $taken, true) || in_array($i->name, $names, true))->take($limit)->values();
+        return $items->reject(fn ($i) => in_array($i->barcode, $taken, true) || in_array($i->name, $names, true))
+            ->unique(fn ($i) => $i->barcode ?: 'id'.$i->id)->take($limit)->values();
+    }
+
+    /** يمكن للمنشأة إضافة الصنف: مكتبته مفعّلة لها، أو مكتبة بحث بالباركود والصنف له باركود */
+    public function reachable(Establishment $est, ProductLibraryItem $item): bool
+    {
+        $library = $item->library;
+
+        return $library && $library->is_active && (in_array($library->id, $this->enabledIds($est), true) || ($library->barcode_lookup && $item->barcode));
+    }
+
+    /** الصنف بلا سعر مقترح (من مصدر لا أسعار فيه): يكتب التاجر سعره عند الإضافة */
+    public function needsPrice(ProductLibraryItem $item): bool
+    {
+        return (float) $item->price <= 0;
     }
 
     /**
@@ -105,6 +128,7 @@ class ProductLibrary
         return [
             'id' => $item->id, 'name' => $item->label(), 'barcode' => $item->barcode, 'category' => $item->categoryLabel(),
             'size' => $item->sizeLabel(), 'price' => $item->price, 'img' => $item->imageUrl(), 'unit' => Product::unitLabel($item->unit),
+            'brand' => $item->brand, 'needs_price' => $this->needsPrice($item),
         ];
     }
 
@@ -114,7 +138,10 @@ class ProductLibrary
      */
     public function adopt(Establishment $est, ProductLibraryItem $item, ?float $price = null): Product
     {
-        abort_unless(in_array($item->product_library_id, $this->enabledIds($est), true) && $item->library?->is_active, 404);
+        abort_unless($this->reachable($est, $item), 404);
+        if ($price === null && $this->needsPrice($item)) {
+            throw ValidationException::withMessages(['price' => __('هذا الصنف بلا سعر مقترح. اكتب سعر البيع.')]);
+        }
         if ($item->barcode) {
             $existing = Product::query()->where('establishment_id', $est->id)
                 ->whereIn('id', DB::table('product_barcodes')->where('establishment_id', $est->id)->where('barcode', $item->barcode)->select('product_id'))->first();
@@ -148,10 +175,38 @@ class ProductLibrary
 
             return $product;
         });
-        if ($item->image_path) {
+        if ($this->ensureImage($item)) {
             ProductImage::copyFrom($product, $item->image_path);
         }
 
         return $product->refresh();
+    }
+
+    /**
+     * صورة الصنف محفوظة عندنا: صورة المصدر (image_url) تُنزَّل أول مرة وتُحفظ WebP في المكتبة، فيأخذها كل من يضيفه بعدها.
+     * فشل التنزيل لا يوقف الإضافة.
+     */
+    public function ensureImage(ProductLibraryItem $item): bool
+    {
+        if ($item->image_path) {
+            return true;
+        }
+        if (! $item->image_url || ! str_starts_with($item->image_url, 'https://')) {
+            return false;
+        }
+        try {
+            $res = Http::timeout(6)->connectTimeout(3)->withUserAgent('SabeelPOS/1.0')->withOptions(['allow_redirects' => ['max' => 2, 'protocols' => ['https']]])->get($item->image_url);
+            $bytes = $res->successful() && strlen($res->body()) <= 6 * 1024 * 1024 ? ProductImage::encodeBytes($res->body()) : null;
+        } catch (\Throwable) {
+            return false;
+        }
+        if (! $bytes) {
+            return false;
+        }
+        $path = 'library-images/'.$item->id.'-'.Str::lower(Str::random(10)).'.webp';
+        Storage::disk('local')->put($path, $bytes);
+        $item->forceFill(['image_path' => $path])->saveQuietly();
+
+        return true;
     }
 }

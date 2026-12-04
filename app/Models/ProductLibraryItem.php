@@ -15,6 +15,27 @@ class ProductLibraryItem extends Model
         return ['price' => 'float', 'net_amount' => 'float'];
     }
 
+    protected static function booted(): void
+    {
+        static::saving(function (self $item) {
+            $item->search = self::fold(implode(' ', [$item->name, $item->name_en, $item->brand, $item->category, $item->category_en]));
+        });
+    }
+
+    /**
+     * نص البحث المطبّع (TAS-2983): أحرف صغيرة، وتوحيد الألف والتاء المربوطة والألف المقصورة، وحذف التشكيل والتطويل،
+     * والأرقام العربية إلى لاتينية. يُطبَّق على النص المحفوظ وعلى كلمات البحث معًا.
+     */
+    public static function fold(?string $text): string
+    {
+        $t = mb_strtolower((string) $text);
+        $t = preg_replace('/[\x{064B}-\x{0652}\x{0640}]/u', '', $t);
+        $t = strtr($t, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ٱ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', 'ی' => 'ي', 'ک' => 'ك', 'ؤ' => 'و', 'ئ' => 'ي',
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
+
+        return trim(preg_replace('/\s+/u', ' ', $t));
+    }
+
     public function library(): BelongsTo
     {
         return $this->belongsTo(ProductLibrary::class, 'product_library_id');
@@ -42,6 +63,6 @@ class ProductLibraryItem extends Model
 
     public function imageUrl(): ?string
     {
-        return $this->image_path ? route('library.image', basename($this->image_path)) : null;
+        return $this->image_path ? route('library.image', basename($this->image_path)) : ($this->image_url ?: null);
     }
 }
