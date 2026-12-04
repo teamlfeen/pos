@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
-use App\Models\Concerns\HasPublicId;
 use App\Casts\DateOnly;
+use App\Models\Concerns\HasPublicId;
+use App\Services\Loyalty;
+use App\Support\StoreDomain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
@@ -37,7 +40,7 @@ class Party extends Model
         });
         // بطاقة ولاء لكل عميل يُضاف (من النافذة، ونقطة البيع، والاستيراد، و/join، والمتجر) ما دام برنامج الولاء مفعّلًا
         static::saved(function (Party $p) {
-            if ($p->is_customer && ($p->wasRecentlyCreated || $p->wasChanged('is_customer')) && $p->establishment && \App\Services\Loyalty::enabled($p->establishment)) {
+            if ($p->is_customer && ($p->wasRecentlyCreated || $p->wasChanged('is_customer')) && $p->establishment && Loyalty::enabled($p->establishment)) {
                 WalletPass::for($p);
             }
         });
@@ -101,7 +104,7 @@ class Party extends Model
     /** رابط كشف الحساب العام، أو null لو ما انشارك */
     public function statementUrl(): ?string
     {
-        return $this->statement_token ? \App\Support\StoreDomain::route('parties.public-statement', $this->statement_token) : null;
+        return $this->statement_token ? StoreDomain::route('parties.public-statement', $this->statement_token) : null;
     }
 
     /** ينشئ رابط الكشف (أو يبدّله برمز جديد فيبطل القديم) */
@@ -119,6 +122,18 @@ class Party extends Model
     }
 
     /** عناوين التوصيل (عميل) والفروع (مورد)، الافتراضي أولًا */
+    /** الملف الطبي (TAS-2979) */
+    public function patientProfile(): HasOne
+    {
+        return $this->hasOne(PatientProfile::class);
+    }
+
+    /** الطرف حساب شركة تأمين طبي */
+    public function insuranceCompany(): HasOne
+    {
+        return $this->hasOne(InsuranceCompany::class);
+    }
+
     public function addresses(): HasMany
     {
         return $this->hasMany(PartyAddress::class)->orderByDesc('is_default')->orderBy('label');

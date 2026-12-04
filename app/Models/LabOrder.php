@@ -47,6 +47,11 @@ class LabOrder extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
+    }
+
     public function invoiceRequest(): BelongsTo
     {
         return $this->belongsTo(InvoiceRequest::class);

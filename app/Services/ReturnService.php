@@ -34,6 +34,10 @@ class ReturnService
         if ($original->kind !== 'sale' || $original->status !== 'issued') {
             throw ValidationException::withMessages(['invoice' => __('لا يمكن عمل مرتجع على هذا المستند.')]);
         }
+        // فاتورة عليها حصة تأمين (TAS-2979): المرفوض يُعالج في المطالبة، والمرتجع النقدي يرد للمريض ما لم يدفعه
+        if ($original->payments()->where('method', 'insurance')->exists()) {
+            throw ValidationException::withMessages(['invoice' => __('الفاتورة عليها حصة شركة تأمين: عالج الفرق في المطالبة بدل المرتجع.')]);
+        }
         $register->loadMissing('branch', 'openSession');
         if ($register->branch->establishment_id !== $original->establishment_id) {
             abort(404);
@@ -178,7 +182,7 @@ class ReturnService
             ];
             $this->sales->applyPayments($note, $register, $refunds, [], $original->party, $user, 'out', 'sale_return');
             $loyalty->reverseEarned($note, $original, $user);
-            app(\App\Services\Referrals::class)->reverse($note, $original, $user); // مكافأة الإحالة من صاحب البطاقة نفسه (TAS-2974)
+            app(Referrals::class)->reverse($note, $original, $user); // مكافأة الإحالة من صاحب البطاقة نفسه (TAS-2974)
             $note->zatca_qr = ZatcaQr::forInvoice($note->setRelation('establishment', $original->establishment));
             app(Invoicer::class)->issue($note); // المرحلة الثانية لو الفرع مسجّل (يستبدل QR)
             $note->save();

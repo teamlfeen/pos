@@ -92,6 +92,7 @@ class Chart
                     ['4101', 'المبيعات', 'Sales', 'revenue', false, 'sales'],
                     ['4102', 'مردودات المبيعات', 'Sales returns', 'revenue', false, 'sales_returns'],
                     ['4103', 'إيرادات تأجير المعدات', 'Equipment rental revenue', 'revenue', false, 'rental_revenue'],
+                    ['4190', 'مرفوضات مطالبات التأمين الطبي', 'Medical insurance claim rejections', 'revenue', false, 'insurance_rejections'],
                 ]],
                 ['42', 'إيرادات أخرى', 'Other income', 'revenue', true, null, $incomes],
             ]],

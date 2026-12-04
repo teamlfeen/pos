@@ -74,6 +74,9 @@ class AppServiceProvider extends ServiceProvider
             'party' => \App\Models\Party::class,
             'data_import' => \App\Models\DataImport::class,
             'quotation' => \App\Models\Quotation::class,
+            'insurance_claim' => \App\Models\InsuranceClaim::class,
+            'medical_visit' => \App\Models\MedicalVisit::class,
+            'lab_order' => \App\Models\LabOrder::class,
         ]);
 
         // الترحيل المحاسبي التلقائي بعد حفظ المعاملة

@@ -121,6 +121,13 @@ class SaleService
             throw ValidationException::withMessages(['payments' => __('الخصم من التأمين من إرجاع عقد الإيجار فقط.')]);
         }
         unset($extra['rental_security']);
+        // حصة شركة التأمين (TAS-2979): من فاتورة الزيارة أو الفحص فقط (Medical::invoice) وبالمبلغ المحسوب، ومعها حساب الشركة
+        $insured = array_filter($payments, fn ($p) => $p['method'] === 'insurance');
+        if ($insured && (count($insured) > 1 || abs(array_sum(array_column($insured, 'amount')) - (float) ($extra['insurance'] ?? -1)) > 0.004
+            || empty(reset($insured)['meta']['payer_party_id']))) {
+            throw ValidationException::withMessages(['payments' => __('حصة التأمين تُحسب من الزيارة أو طلب الفحص فقط.')]);
+        }
+        unset($extra['insurance']);
         if (! empty($extra['custody_account_id'])) {
             // نقد يحصّله المندوب: يدخل حساب عهدته بدل درج الصندوق
             $payments = array_map(fn ($p) => $p['method'] === 'cash' ? $p + ['custody_account_id' => (int) $extra['custody_account_id']] : $p, $payments);
@@ -473,7 +480,7 @@ class SaleService
     }
 
     /** يتحقق من المجموع: الشبكة والتحويل والآجل ما يزيدون عن الإجمالي، والنقد ممكن يزيد (الباقي للعميل) */
-    public const METHODS = ['cash', 'card', 'transfer', 'credit', 'deposit', 'points', 'gift_card', 'rental_security'];
+    public const METHODS = ['cash', 'card', 'transfer', 'credit', 'deposit', 'points', 'gift_card', 'rental_security', 'insurance'];
 
     /** يتحقق من البطاقة ورصيدها (مجموع المبالغ لو تكررت نفس البطاقة) — الخصم الفعلي بقفل داخل المعاملة */
     private function giftCard(array $p, ?int $establishmentId, array $all): int
@@ -621,6 +628,12 @@ class SaleService
                 if ($direction !== 'in') {
                     throw ValidationException::withMessages(['payments' => __('طريقة دفع غير صحيحة.')]);
                 }
+            } elseif ($p['method'] === 'insurance') {
+                // حصة شركة التأمين: ذمة على حساب الشركة بدل المريض، والقيد في الفاتورة
+                if ($direction !== 'in') {
+                    throw ValidationException::withMessages(['payments' => __('طريقة دفع غير صحيحة.')]);
+                }
+                Party::whereKey($p['meta']['payer_party_id'])->where('establishment_id', $doc->establishment_id)->increment('balance', $p['amount']);
             } elseif ($p['method'] === 'voucher_clawback') {
                 // خصم قسيمة هدف الشراء المستخدمة من رد المرتجع: لا حركة صندوق، والقيد في الإشعار
                 if ($direction !== 'out') {

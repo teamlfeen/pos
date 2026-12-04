@@ -17,7 +17,12 @@ class AppointmentProvider extends Model
 
     protected function casts(): array
     {
-        return ['hours' => 'array', 'is_active' => 'boolean'];
+        return ['hours' => 'array', 'is_active' => 'boolean', 'consult_fee' => 'decimal:2', 'followup_fee' => 'decimal:2'];
+    }
+
+    public function clinic(): BelongsTo
+    {
+        return $this->belongsTo(MedicalClinic::class, 'medical_clinic_id');
     }
 
     public function branch(): BelongsTo

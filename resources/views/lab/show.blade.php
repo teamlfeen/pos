@@ -186,7 +186,28 @@
                 @if ($order->invoiceRequest)
                     <p class="text-sm text-slate-500">{{ __('طلب الفاتورة :number', ['number' => $order->invoiceRequest->number]) }} — {{ $order->invoiceRequest->status === 'accepted' ? __('مفوتر') : __('بانتظار الصندوق') }}</p>
                 @endif
-                @if ($order->status !== 'cancelled' && (! $order->invoiceRequest || ! in_array($order->invoiceRequest->status, ['pending', 'accepted'], true)) && $registers->isNotEmpty())
+                @if ($order->invoice_id)
+                    <p class="text-sm"><a href="{{ route('invoices.show', $order->invoice) }}" class="font-semibold hover:underline">{{ __('الفاتورة :number', ['number' => $order->invoice->number]) }}</a></p>
+                @endif
+                @php
+                    // فوترة التأمين (TAS-2979): للمريض المسجل ببطاقة سارية، وإضافة المجمع الطبي مفعّلة
+                    $policies = $order->party_id && ! $order->invoice_id && \App\Support\Addons::on($order->establishment, 'medical')
+                        ? \App\Models\PatientPolicy::with('plan.company')->where('party_id', $order->party_id)->where('is_active', true)->get()->filter->valid() : collect();
+                @endphp
+                @if ($order->status !== 'cancelled' && ! $order->invoice_id && (! $order->invoiceRequest || ! in_array($order->invoiceRequest->status, ['pending', 'accepted'], true)) && $registers->isNotEmpty())
+                    @if ($policies->isNotEmpty())
+                        <form method="POST" action="{{ route('medical.lab-invoice', $order) }}" class="grid gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">@csrf
+                            <div class="text-sm font-semibold">{{ __('فاتورة بالتأمين') }}</div>
+                            <select name="policy_id" class="input" aria-label="{{ __('بطاقة التأمين') }}">@foreach ($policies as $pp)<option value="{{ $pp->id }}">{{ $pp->label() }}</option>@endforeach</select>
+                            @if ($registers->count() > 1)
+                                <select name="cash_register_id" class="input" aria-label="{{ __('الصندوق') }}">@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->name }}</option>@endforeach</select>
+                            @else
+                                <input type="hidden" name="cash_register_id" value="{{ $registers->first()->id }}">
+                            @endif
+                            <select name="method" class="input" aria-label="{{ __('دفع حصة المريض') }}"><option value="cash">{{ __('حصة المريض نقدًا') }}</option><option value="card">{{ __('حصة المريض بالشبكة') }}</option><option value="credit">{{ __('حصة المريض آجلة') }}</option></select>
+                            <button class="btn btn-primary">{{ __('إصدار الفاتورة') }}</button>
+                        </form>
+                    @endif
                     <form method="POST" action="{{ route('lab.orders.invoice', $order) }}" class="flex gap-2">@csrf
                         @if ($registers->count() > 1)
                             <select name="cash_register_id" class="input" aria-label="{{ __('الصندوق') }}">@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->name }}</option>@endforeach</select>

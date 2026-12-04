@@ -11,6 +11,7 @@ use App\Models\FinancialAccount;
 use App\Models\FixedAsset;
 use App\Models\GiftCard;
 use App\Models\GiftCardTransaction;
+use App\Models\InsuranceClaim;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
@@ -96,6 +97,7 @@ class Ledger
             $source instanceof Party => $this->partyOpening($source),
             $source instanceof LoyaltyTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->loyalty($source),
             $source instanceof GiftCardTransaction => $this->giftCard($source),
+            $source instanceof InsuranceClaim => $this->insuranceClaim($source),
             $source instanceof StockMovement => $source->source_type ? $this->enqueue($source->source_type, (int) $source->source_id) : $this->stock($source),
             default => in_array($type, ['stock_order', 'transfer', 'stock_count', 'stock_batch', 'data_import'], true) ? $this->stock($source) : null,
         };
@@ -137,6 +139,7 @@ class Ledger
                 $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
                 $run(Party::where('establishment_id', $establishmentId)->where('opening_balance', '!=', 0), fn ($r) => $this->partyOpening($r));
                 $run(LoyaltyTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->loyalty($r));
+                $run(InsuranceClaim::where('establishment_id', $establishmentId), fn ($r) => $this->insuranceClaim($r));
                 $run(GiftCardTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id')->whereNull('cash_movement_id'), fn ($r) => $this->giftCard($r));
                 $locations = DB::table('locations')->join('branches', 'branches.id', '=', 'locations.branch_id')->where('branches.establishment_id', $establishmentId)->pluck('locations.id');
                 $sources = StockMovement::whereIn('location_id', $locations)->whereNotIn('source_type', ['invoice', 'purchase'])
@@ -194,6 +197,13 @@ class Ledger
         if ($security >= 0.005) {
             $lines[] = ['rental_security', $security, 'party_id' => $inv->party_id, 'description' => 'خصم من تأمين الإيجار'] + $ctx;
             $lines[] = ['receivable', -$security, 'party_id' => $inv->party_id, 'description' => 'سداد من تأمين الإيجار'] + $ctx;
+        }
+        // حصة شركة التأمين (TAS-2979): تنتقل الذمة من المريض إلى حساب الشركة حتى تُسدد المطالبة أو يُرفض جزء منها
+        if ($kind === 'sale') {
+            foreach ($inv->payments()->where('method', 'insurance')->get() as $ins) {
+                $lines[] = ['receivable', (float) $ins->amount, 'party_id' => $ins->meta['payer_party_id'] ?? null, 'description' => 'حصة شركة التأمين'] + $ctx;
+                $lines[] = ['receivable', -(float) $ins->amount, 'party_id' => $inv->party_id, 'description' => 'حصة شركة التأمين'] + $ctx;
+            }
         }
         // ضريبة الدفعات المقدمة المخصومة: استُحقت وقت القبض، فترجع من المخرجات للعربون (الفاتورة فيها الضريبة كاملة)
         $prepaidVat = $kind === 'sale' ? (float) $inv->depositUses()->sum('vat') : 0;
@@ -254,6 +264,23 @@ class Ledger
     }
 
     /** نقاط بدون فاتورة: منح/خصم يدوي أو انتهاء صلاحية (الانتهاء يرجّع المصروف) */
+    /** المرفوض من مطالبة التأمين: يخفض الإيراد (مرفوضات التأمين) ويقفل ذمة الشركة بقدره. السداد سند قبض عادي */
+    public function insuranceClaim(InsuranceClaim $c): void
+    {
+        $rejected = (float) $c->rejected;
+        if ($rejected < 0.005 || in_array($c->status, ['draft', 'submitted'], true)) {
+            $this->remove($c, 'insurance_claim');
+
+            return;
+        }
+        $c->loadMissing('company');
+        $this->write($c, 'insurance_claim', $c->establishment_id, null, $c->responded_at ?? $c->updated_at,
+            'مرفوضات مطالبة التأمين '.$c->number.' — '.$c->company->name, $c->number, [
+                ['insurance_rejections', $rejected],
+                ['receivable', -$rejected, 'party_id' => $c->company->party_id],
+            ], $c->user_id);
+    }
+
     public function loyalty(LoyaltyTransaction $t): void
     {
         $signed = $t->points > 0 ? (float) $t->value : -(float) $t->value;

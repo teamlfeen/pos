@@ -8,9 +8,11 @@ use App\Http\Controllers\AddonController;
 use App\Http\Controllers\Admin;
 use App\Http\Controllers\AiAssistantController;
 use App\Http\Controllers\AppearanceController;
+use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\BillingController;
+use App\Http\Controllers\BookingController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BranchCostController;
 use App\Http\Controllers\BudgetController;
@@ -37,8 +39,10 @@ use App\Http\Controllers\InvoicePayController;
 use App\Http\Controllers\InvoiceRequestController;
 use App\Http\Controllers\KitchenController;
 use App\Http\Controllers\KitchenStationController;
+use App\Http\Controllers\LabController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LabelTemplateController;
+use App\Http\Controllers\LabResultController;
 use App\Http\Controllers\LegalRequestController;
 use App\Http\Controllers\LfeenPayController;
 use App\Http\Controllers\LfeenPaymentController;
@@ -51,6 +55,8 @@ use App\Http\Controllers\MarketerPortalController;
 use App\Http\Controllers\McpController;
 use App\Http\Controllers\McpOAuthController;
 use App\Http\Controllers\McpUploadController;
+use App\Http\Controllers\MedicalController;
+use App\Http\Controllers\MedicalSetupController;
 use App\Http\Controllers\MenuSettingsController;
 use App\Http\Controllers\MessageCreditController;
 use App\Http\Controllers\ModifierGroupController;
@@ -99,10 +105,6 @@ use App\Http\Controllers\SalesTargetController;
 use App\Http\Controllers\SeasonalityController;
 use App\Http\Controllers\SerialNumberController;
 use App\Http\Controllers\ServiceAppointmentController;
-use App\Http\Controllers\AppointmentController;
-use App\Http\Controllers\BookingController;
-use App\Http\Controllers\LabController;
-use App\Http\Controllers\LabResultController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SignupController;
 use App\Http\Controllers\SmartReorderController;
@@ -1035,6 +1037,65 @@ Route::middleware('auth')->group(function () {
                     Route::get('/files/{index}', 'file')->whereNumber('index')->name('file');
                     Route::delete('/files/{index}', 'remove')->whereNumber('index')->name('remove');
                 });
+            });
+        });
+    });
+    // المجمع الطبي والتأمين (إضافة medical، TAS-2979): الإعداد للإعدادات، والمطالبات للصندوق، والاستقبال والزيارات للموظف
+    Route::prefix('medical')->name('medical.')->group(function () {
+        Route::controller(MedicalSetupController::class)->group(function () {
+            Route::middleware('can:settings')->prefix('setup')->name('setup.')->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::post('/starter', 'starter')->name('starter');
+                Route::post('/clinics', 'storeClinic')->name('clinics.store');
+                Route::put('/clinics/{clinic}', 'updateClinic')->whereNumber('clinic')->name('clinics.update');
+                Route::post('/doctors', 'storeDoctor')->name('doctors.store');
+                Route::put('/doctors/{doctor:id}', 'updateDoctor')->whereNumber('doctor')->name('doctors.update');
+                Route::post('/insurers/starter', 'insurersStarter')->name('insurers.starter');
+                Route::post('/companies', 'storeCompany')->name('companies.store');
+                Route::put('/companies/{company}', 'updateCompany')->whereNumber('company')->name('companies.update');
+                Route::post('/companies/{company}/plans', 'storePlan')->whereNumber('company')->name('plans.store');
+                Route::put('/plans/{plan}', 'updatePlan')->whereNumber('plan')->name('plans.update');
+            });
+            Route::middleware('can:manage-cash')->prefix('claims')->name('claims.')->group(function () {
+                Route::get('/', 'claims')->name('index');
+                Route::post('/', 'storeClaim')->name('store');
+                Route::prefix('{claim}')->where(['claim' => '[a-z0-9]{20}'])->group(function () {
+                    Route::get('/', 'showClaim')->name('show');
+                    Route::post('/submit', 'submit')->name('submit');
+                    Route::put('/response', 'respond')->name('respond');
+                    Route::post('/pay', 'pay')->name('pay');
+                    Route::get('/export', 'export')->name('export');
+                    Route::delete('/lines/{line}', 'removeLine')->whereNumber('line')->name('remove');
+                });
+            });
+        });
+        Route::controller(MedicalController::class)->middleware('can:sell')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::post('/lab/{order}/invoice', 'labInvoice')->where(['order' => '[a-z0-9]{20}'])->name('lab-invoice');
+            Route::prefix('patients')->name('patients.')->group(function () {
+                Route::get('/', 'patients')->name('index');
+                Route::post('/', 'storePatient')->name('store');
+                Route::prefix('{party}')->whereNumber('party')->group(function () {
+                    Route::get('/', 'patient')->name('show');
+                    Route::put('/', 'updatePatient')->name('update');
+                    Route::post('/policies', 'storePolicy')->name('policies.store');
+                    Route::put('/policies/{policy}', 'updatePolicy')->whereNumber('policy')->name('policies.update');
+                    Route::post('/files', 'upload')->name('upload');
+                    Route::get('/files/{file}', 'file')->whereNumber('file')->name('file');
+                    Route::delete('/files/{file}', 'remove')->whereNumber('file')->name('remove');
+                });
+            });
+            Route::prefix('visits/{visit}')->where(['visit' => '[a-z0-9]{20}'])->name('visits.')->group(function () {
+                Route::get('/', 'show')->name('show');
+                Route::put('/clinical', 'clinical')->name('clinical');
+                Route::post('/status', 'status')->name('status');
+                Route::put('/policy', 'policy')->name('policy');
+                Route::post('/items', 'storeItem')->name('items.store');
+                Route::delete('/items/{item}', 'destroyItem')->whereNumber('item')->name('items.destroy');
+                Route::post('/approvals', 'storeApproval')->name('approvals.store');
+                Route::post('/approvals/{approval}/decide', 'decide')->whereNumber('approval')->name('approvals.decide');
+                Route::post('/invoice', 'invoice')->name('invoice');
             });
         });
     });

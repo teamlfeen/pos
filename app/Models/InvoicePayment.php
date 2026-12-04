@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -40,6 +41,10 @@ class InvoicePayment extends Model
             return GiftCard::TYPES[$this->giftCard->type] ?? ($methods['gift_card'] ?? 'بطاقة هدية');
         }
 
+        if ($this->method === 'insurance' && ($company = InsuranceCompany::find($this->meta['insurance_company_id'] ?? 0))) { // TAS-2979
+            return ($methods['insurance'] ?? 'حصة شركة التأمين').' — '.$company->displayName().(! empty($this->meta['member_no']) ? ' ('.$this->meta['member_no'].')' : '');
+        }
+
         return $methods[$this->method] ?? $this->method;
     }
 
@@ -60,7 +65,7 @@ class InvoicePayment extends Model
         $m = $this->meta ?? [];
         if ($this->isLink()) {
             return array_values(array_filter([
-                ! empty($m['paid_at']) ? [__('وقت الدفع'), \Carbon\Carbon::parse($m['paid_at'])->timezone($tz)->format('Y-m-d H:i'), true] : null,
+                ! empty($m['paid_at']) ? [__('وقت الدفع'), Carbon::parse($m['paid_at'])->timezone($tz)->format('Y-m-d H:i'), true] : null,
                 ! empty($m['transaction']) ? [__('رقم العملية'), $m['transaction'], true] : null,
                 ! empty($m['approval']) ? [__('رقم الموافقة'), $m['approval'], true] : null,
                 ! empty($m['reference']) ? [__('المرجع'), $m['reference'], true] : null,

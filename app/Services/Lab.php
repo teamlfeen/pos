@@ -7,7 +7,6 @@ use App\Models\Establishment;
 use App\Models\InvoiceRequest;
 use App\Models\LabOrder;
 use App\Models\LabOrderItem;
-use App\Models\LabResult;
 use App\Models\LabTest;
 use App\Models\LabTestParam;
 use App\Models\Party;
@@ -189,7 +188,7 @@ class Lab
             $order = LabOrder::create([
                 'establishment_id' => $est->id, 'branch_id' => $data['branch_id'], 'number' => DocumentNumber::next($est->id, null, 'lab_order'),
                 'party_id' => $party?->id,
-                'patient_name' => $data['patient_name'] ?: $party?->name, 'patient_phone' => $data['patient_phone'] ?? $party?->phone,
+                'patient_name' => ($data['patient_name'] ?? null) ?: $party?->name, 'patient_phone' => $data['patient_phone'] ?? $party?->phone,
                 'patient_sex' => $data['patient_sex'] ?? $party?->gender, 'patient_birth_date' => $data['patient_birth_date'] ?? $party?->birth_date,
                 'source' => $data['source'], 'doctor_name' => $data['source'] === 'doctor' ? ($data['doctor_name'] ?? null) : null,
                 'referrer' => $data['referrer'] ?? null, 'notes' => $data['notes'] ?? null,
@@ -457,6 +456,23 @@ class Lab
             throw ValidationException::withMessages(['order' => __('أُرسل طلب الفاتورة مسبقًا (:number).', ['number' => $order->invoiceRequest->number])]);
         }
         $register = CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->findOrFail($registerId);
+        $items = $this->invoiceItems($order);
+
+        return DB::transaction(function () use ($order, $register, $user, $items) {
+            $req = $this->requests->submit($register, ['party_id' => $order->party_id, 'items' => $items,
+                'notes' => mb_substr('طلب فحص '.$order->number.' — '.$order->patient_name, 0, 500)], $user, true);
+            $order->update(['invoice_request_id' => $req->id]);
+
+            return $req;
+        });
+    }
+
+    /** بنود الفاتورة: سطر لكل باقة بسعرها وقت الطلب، وسطر لكل فحص منفرد غير ملغى (وللتأمين في Medical::labLines) */
+    public function invoiceItems(LabOrder $order): array
+    {
+        if ($order->invoice_id) {
+            throw ValidationException::withMessages(['order' => __('الطلب مفوتر.')]);
+        }
         $tests = LabTest::where('establishment_id', $order->establishment_id)->get()->keyBy('id');
         $items = [];
         foreach ($order->panels ?? [] as $p) {
@@ -473,13 +489,7 @@ class Lab
             throw ValidationException::withMessages(['order' => __('لا بنود تُفوتر.')]);
         }
 
-        return DB::transaction(function () use ($order, $register, $user, $items) {
-            $req = $this->requests->submit($register, ['party_id' => $order->party_id, 'items' => $items,
-                'notes' => mb_substr('طلب فحص '.$order->number.' — '.$order->patient_name, 0, 500)], $user, true);
-            $order->update(['invoice_request_id' => $req->id]);
-
-            return $req;
-        });
+        return $items;
     }
 
     // ───────────────────────── دليل جاهز ─────────────────────────

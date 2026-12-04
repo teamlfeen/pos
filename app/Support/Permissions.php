@@ -96,6 +96,9 @@ class Permissions
             'appointment-settings' => ['الخدمات ومقدموها وسياسة الحجز', ['appointments.setup'], ['settings']],
             'lab' => ['المختبر والأشعة: الطلبات والعينات والنتائج والتسليم', ['lab'], ['sell']],
             'lab-catalog' => ['دليل الفحوص والقيم المرجعية والباقات', ['lab.catalog'], ['settings']],
+            'medical' => ['المجمع الطبي: المرضى والزيارات والموافقات والفوترة بالتأمين', ['medical'], ['sell']],
+            'medical-setup' => ['العيادات والأطباء وشركات التأمين وفئاتها', ['medical.setup'], ['settings']],
+            'medical-claims' => ['مطالبات التأمين الطبي وسدادها', ['medical.claims'], ['manage-cash', 'reports']],
         ]],
         'stock' => ['المخزون', [
             'products' => ['الأصناف', ['products', 'categories', 'pos.products', 'stock-planning'], null, [

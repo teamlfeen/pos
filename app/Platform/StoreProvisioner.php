@@ -16,6 +16,7 @@ use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\TaxRate;
 use App\Models\User;
+use App\Services\Medical;
 use App\Services\MessageCredits;
 use App\Services\UserInvitation;
 use App\Support\ActivityCatalog;
@@ -114,6 +115,10 @@ class StoreProvisioner
             // محل الهدايا والورد (TAS-2934): مجموعتا التغليف والإضافات جاهزتان لربطهما بالباقات
             if (in_array($kind, Gifting::KINDS, true)) {
                 self::gifting($est);
+            }
+            // المجمع الطبي والمستشفى والعيادة (TAS-2979): العيادات حسب النشاط وخدمتا الكشف والمتابعة
+            if (in_array($kind, Medical::KINDS, true)) {
+                app(Medical::class)->starter($est, $branch, $kind);
             }
             // تصنيفات البداية حسب النشاط (قالبه)، يعدّلها المالك لاحقًا
             foreach (Activity::starterCategories($kind) ?: ($food ? self::MENU_CATEGORIES : []) as $i => $name) {
