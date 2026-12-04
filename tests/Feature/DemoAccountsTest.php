@@ -1,0 +1,71 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Invoice;
+use App\Models\OnlineStore;
+use App\Models\Product;
+use App\Models\RentalItem;
+use App\Models\User;
+use App\Platform\DemoAccounts;
+use App\Support\Vehicles;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/** TAS-3060: حسابات المعاينة — منشأة لكل نشاط بمتجر منشور وأصناف بصور ورصيد وعملاء ومبيعات، والسيارات بمعاينة 360° */
+class DemoAccountsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+    }
+
+    public function test_every_profile_has_a_known_activity_and_an_image_per_item(): void
+    {
+        foreach (DemoAccounts::profiles() as $key => $p) {
+            $this->assertNotNull(\App\Support\ActivityCatalog::sectorOf($p['kind']), $key);
+            $n = array_sum(array_map('count', $p['items']));
+            foreach (range(1, $n) as $i) {
+                $this->assertFileExists(database_path("data/demo/img/{$key}/{$i}.webp"));
+            }
+        }
+    }
+
+    public function test_the_command_creates_ready_accounts_once(): void
+    {
+        $this->artisan('demo:accounts', ['keys' => ['cars', 'rental', 'restaurant']])->assertSuccessful();
+
+        $owner = User::where('email', DemoAccounts::email('cars'))->firstOrFail();
+        $this->assertTrue(Hash::check('Demo@2026', $owner->password));
+        $est = $owner->establishment;
+        $this->assertContains('vehicles', $est->addons);
+        $this->assertContains('online_store', $est->addons);
+        $car = Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'SHINE')->firstOrFail();
+        $view = Vehicles::view360Urls($car);
+        $this->assertCount(3, (array) $view['spin']);
+        $this->assertArrayHasKey('', (array) $view['pano']);
+        $this->assertSame(6, Invoice::where('establishment_id', $est->id)->count());
+        $store = OnlineStore::where('establishment_id', $est->id)->firstOrFail();
+        $this->get(route('store.show', $store->slug))->assertOk();
+        $this->get(route('store.product', [$store->slug, $car->public_id]))->assertOk()->assertSee('vehicle-360', false);
+        $this->actingAs($owner)->get(route('vehicles.show', $car))->assertOk();
+
+        $rental = User::where('email', DemoAccounts::email('rental'))->firstOrFail()->establishment;
+        $this->assertSame(8, RentalItem::where('establishment_id', $rental->id)->count());
+        $food = User::where('email', DemoAccounts::email('restaurant'))->firstOrFail()->establishment;
+        $this->assertSame('restaurant', $food->business_mode);
+        $this->assertNotNull(Product::where('establishment_id', $food->id)->where('sku', 'D001')->value('image_path'));
+
+        // التشغيل مرة أخرى لا يكرر شيئًا
+        $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();
+        $this->assertSame(1, User::where('email', DemoAccounts::email('cars'))->count());
+        $this->assertSame(6, Invoice::where('establishment_id', $est->id)->count());
+    }
+}

@@ -446,7 +446,7 @@ class Product extends Model
     /** المسار على القرص لملف صورة باسمه (الرئيسية أو من المعرض) */
     public function imagePathFor(string $file): ?string
     {
-        foreach ([$this->image_path, $this->video_poster, ...(array) ($this->gallery ?? []), ...collect($this->option_images['values'] ?? [])->flatten()->all()] as $p) {
+        foreach ([$this->image_path, $this->video_poster, ...(array) ($this->gallery ?? []), ...collect($this->option_images['values'] ?? [])->flatten()->all(), ...\App\Support\Vehicles::view360Paths($this)] as $p) {
             if ($p && basename($p) === $file) {
                 return $p;
             }

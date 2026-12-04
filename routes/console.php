@@ -237,3 +237,14 @@ Artisan::command('reminders:send', function () {
     $this->info('التذكيرات المرسلة: '.\App\Services\AutoReminders::run());
 })->purpose('إرسال التذكيرات الآلية للعملاء التي حان وقتها');
 Schedule::command('reminders:send')->everyTenMinutes()->withoutOverlapping();
+
+// حسابات المعاينة (TAS-3060): منشأة لكل نشاط بمتجر منشور وأصناف بصور وعملاء ومبيعات. الموجود يبقى كما هو
+Artisan::command('demo:accounts {keys?* : مفاتيح الحسابات، وبلا مفتاح كلها} {--password=Demo@2026}', function (\App\Platform\DemoAccounts $demo) {
+    $keys = $this->argument('keys') ?: array_keys(\App\Platform\DemoAccounts::profiles());
+    $rows = [];
+    foreach ($keys as $key) {
+        $r = $demo->create($key, (string) $this->option('password'));
+        $rows[] = [$key, $r['name'], $r['email'], $r['status'] === 'created' ? $this->option('password') : '(موجود)', $r['store']];
+    }
+    $this->table(['key', 'name', 'email', 'password', 'store'], $rows);
+})->purpose('Create one preview account per business activity, each with a published online store and sample data');

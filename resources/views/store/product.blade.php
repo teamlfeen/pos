@@ -315,6 +315,7 @@
 @endsection
 
 @push('scripts')
+@if ($vehicle['view360'] ?? null)@vite('resources/js/vehicle-360.js')@endif
 <script>
 // تقييمات المنتج (TAS-2843): الترتيب والتصفية بالنجوم و«المزيد» تُحمّل من الخادم
 (() => {
@@ -359,9 +360,12 @@
     const ADD_HTML = $('addBtn').innerHTML, ADD_ARIA = $('addBtn').getAttribute('aria-label'), STOCK = @json($pdp['stock']);
 
     // السيارة (TAS-2931): تبويبات تصنيف الصور (خارجية وداخلية…) للون المختار، وورقة الفئة، وسعر حاسبة التمويل
-    const VEH = {{ Illuminate\Support\Js::from($vehicle ? ['photos' => (object) $vehicle['photos'], 'cats' => $vehicle['cats']] : null) }};
-    let vehCat = '';
+    const VEH = {{ Illuminate\Support\Js::from($vehicle ? ['photos' => (object) $vehicle['photos'], 'cats' => $vehicle['cats'], 'order' => array_map('strval', array_keys($vehicle['cats'])), 'v360' => $vehicle['view360']] : null) }};
+    let vehCat = '', kill360 = null;
     const catOf = u => (VEH && VEH.photos[String(u).split('/').pop()]) || 'ext';
+    // معاينة 360° (TAS-3021): مجموعة لون المتغير المختار، وإلا مجموعة «كل الألوان»
+    const v3 = k => { const M = VEH?.v360; if (!M) return null; const o = M.colour, c = o && cur.vals[o] != null ? String(cur.vals[o]) : ''; return M[k][c] ?? M[k][''] ?? null; };
+    const LIVE = ['spin', 'pano'];
     function vehSwitch(p) {
         if (!VEH) return;
         window.VEH_PRICE = () => p;
@@ -370,14 +374,21 @@
         window.VEH_CALC?.(); window.VEH_STOCK?.();
     }
     function images() {
-        const all = IMG[cur.id] || [], order = VEH ? Object.keys(VEH.cats) : [];
-        const cats = VEH ? [...new Set(all.map(catOf))].sort((a, b) => order.indexOf(a) - order.indexOf(b)) : [];
+        const all = IMG[cur.id] || [], order = VEH ? VEH.order : [];
+        const cats = VEH ? [...new Set([...all.map(catOf), ...LIVE.filter(v3)])].sort((a, b) => order.indexOf(a) - order.indexOf(b)) : [];
         if (!cats.includes(vehCat)) vehCat = cats[0] || '';
-        const list = cats.length > 1 ? all.filter(u => catOf(u) === vehCat) : all;
-        if ($('vehTabs')) $('vehTabs').innerHTML = cats.length > 1 ? cats.map(c => `<button type="button" role="tab" data-vcat="${c}" aria-selected="${c === vehCat}" class="shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold ${c === vehCat ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-200 dark:border-slate-700'}">${esc(VEH.cats[c])} <span class="tabular-nums opacity-70">${all.filter(u => catOf(u) === c).length}</span></button>`).join('') : '';
+        const live = LIVE.includes(vehCat), tabs = cats.length > 1 || live;
+        // في تبويب 360° تبقى الصورة الأولى تحت العارض لتحفظ مقاس الإطار، وتختفي المصغرات
+        const list = live ? all.slice(0, 1) : cats.length > 1 ? all.filter(u => catOf(u) === vehCat) : all;
+        if ($('vehTabs')) $('vehTabs').innerHTML = tabs ? cats.map(c => `<button type="button" role="tab" data-vcat="${c}" aria-selected="${c === vehCat}" class="inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold ${c === vehCat ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-200 dark:border-slate-700'}">${LIVE.includes(c) ? '<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>' : ''}${esc(VEH.cats[c])}${LIVE.includes(c) ? '' : ` <span class="tabular-nums opacity-70">${all.filter(u => catOf(u) === c).length}</span>`}</button>`).join('') : '';
         $('mainImg').classList.toggle('hidden', !list.length); $('noImg').classList.toggle('hidden', !!list.length); $('noImg').classList.toggle('flex', !list.length);
-        if (list.length) $('mainImg').src = list[0]; imgAt = 0; $('lbOpen')?.classList.toggle('hidden', !list.length);
-        $('thumbs').innerHTML = list.length > 1 ? list.map((u, i) => `<button type="button" data-img="${esc(u)}" class="h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-white ${i ? 'border-transparent' : 'border-slate-900 dark:border-white'}"><img src="${esc(u)}" alt="" class="h-full w-full object-contain p-1"></button>`).join('') : '';
+        if (list.length) $('mainImg').src = list[0]; imgAt = 0; $('lbOpen')?.classList.toggle('hidden', !list.length || live);
+        kill360?.(); kill360 = null;
+        if (live) {
+            if (window.Veh360) kill360 = Veh360[vehCat]($('mainBox'), v3(vehCat));
+            else addEventListener('DOMContentLoaded', images, {once: true}); // الحزمة (module) تعمل بعد هذا السكربت
+        }
+        $('thumbs').innerHTML = !live && list.length > 1 ? list.map((u, i) => `<button type="button" data-img="${esc(u)}" class="h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-white ${i ? 'border-transparent' : 'border-slate-900 dark:border-white'}"><img src="${esc(u)}" alt="" class="h-full w-full object-contain p-1"></button>`).join('') : '';
     }
     // فرع الاستلام: التوفر للخيار المختار بالكمية المطلوبة
     const pickup = $('pickupRow') ? Pickup.bind($('pickupRow'), {list: BR, need: {}}) : null;

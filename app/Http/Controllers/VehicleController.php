@@ -4,11 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Models\VehicleLead;
+use App\Support\ProductImage;
 use App\Support\Vehicles;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -175,6 +179,87 @@ class VehicleController extends Controller
         $product->update(['vehicle' => array_merge($product->vehicle ?? [], ['photos' => $map ?: (object) []])]);
 
         return redirect()->to(route('vehicles.show', $product).'#tab-photos')->with('status', __('حُفظ تصنيف الصور.'));
+    }
+
+    /**
+     * معاينة 360° (TAS-3021 المرحلة 2): صورة واحدة في كل طلب (اللقطات تُرفع بالترتيب من المتصفح، فلا يقيدها حد ملفات الطلب).
+     * kind=spin تضيف لقطة إلى نهاية الدوران، وkind=pano تستبدل البانوراما. colour فارغ = لكل الألوان.
+     */
+    public function view360Add(Request $request, Product $product): JsonResponse
+    {
+        $this->own($request, $product);
+        $L = Vehicles::VIEW360;
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(['spin', 'pano'])],
+            'colour' => ['nullable', 'string', Rule::in(Vehicles::colours($product))],
+            'image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.($request->input('kind') === 'pano' ? $L['pano_kb'] : $L['frame_kb'])],
+        ], [], ['image' => __('الصورة'), 'colour' => __('اللون')]);
+        $colour = (string) ($data['colour'] ?? '');
+        $view = Vehicles::view360($product);
+        if ($data['kind'] === 'spin' && count($view['spin'][$colour] ?? []) >= $L['frames_max']) {
+            throw ValidationException::withMessages(['image' => __('الحد :n لقطة للدوران.', ['n' => $L['frames_max']])]);
+        }
+        if ($data['kind'] === 'pano') {
+            [$w, $h] = @getimagesize($request->file('image')->getRealPath()) ?: [0, 0];
+            if (! $h || $w / $h < $L['ratio'][0] || $w / $h > $L['ratio'][1]) {
+                throw ValidationException::withMessages(['image' => __('صورة البانوراما يجب أن يكون عرضها ضعف ارتفاعها (2:1)، كما تصدّرها كاميرات 360°.')]);
+            }
+            // صورة 8K تحتاج ذاكرة أكبر من الافتراضي لفك ضغطها
+            ini_set('memory_limit', '768M');
+        }
+        $path = 'product-images/'.$product->establishment_id.'/'.$product->id.'-'.Str::lower(Str::random(10)).'.webp';
+        Storage::disk('local')->put($path, ProductImage::encode($request->file('image'), $data['kind'] === 'pano' ? $L['pano_px'] : $L['frame_px']));
+        if ($data['kind'] === 'spin') {
+            $view['spin'][$colour] = [...($view['spin'][$colour] ?? []), $path];
+        } else {
+            Storage::disk('local')->delete(array_filter([$view['pano'][$colour] ?? null]));
+            $view['pano'][$colour] = $path;
+        }
+        $this->saveView360($product, $view);
+
+        return response()->json($this->view360State($product));
+    }
+
+    /** عكس اتجاه الدوران (لقطات صُوّرت عكس عقارب الساعة)، أو حذف مجموعة لون */
+    public function view360Update(Request $request, Product $product): JsonResponse|RedirectResponse
+    {
+        $this->own($request, $product);
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(['spin', 'pano'])],
+            'colour' => ['nullable', 'string'],
+            'action' => ['required', Rule::in(['reverse', 'clear'])],
+        ]);
+        $colour = (string) ($data['colour'] ?? '');
+        $view = Vehicles::view360($product);
+        if ($data['action'] === 'reverse' && $data['kind'] === 'spin') {
+            $view['spin'][$colour] = array_reverse($view['spin'][$colour] ?? []);
+        }
+        if ($data['action'] === 'clear') {
+            Storage::disk('local')->delete((array) ($view[$data['kind']][$colour] ?? []));
+            unset($view[$data['kind']][$colour]);
+        }
+        $this->saveView360($product, $view);
+
+        return $request->expectsJson() ? response()->json($this->view360State($product))
+            : redirect()->to(route('vehicles.show', $product).'#tab-view360')->with('status', $data['action'] === 'clear' ? __('حُذفت المعاينة.') : __('عُكس اتجاه الدوران.'));
+    }
+
+    private function saveView360(Product $product, array $view): void
+    {
+        $view = ['spin' => array_filter($view['spin']) ?: (object) [], 'pano' => array_filter($view['pano']) ?: (object) []];
+        $product->update(['vehicle' => array_merge($product->vehicle ?? [], ['view360' => $view])]);
+    }
+
+    /** حالة المعاينة للوحة: لكل لون عدد اللقطات وأولها، والبانوراما */
+    private function view360State(Product $product): array
+    {
+        $v = Vehicles::view360($product->refresh());
+        $url = fn ($p) => route('products.image', basename($p));
+
+        return [
+            'spin' => collect($v['spin'])->map(fn ($l) => ['count' => count($l), 'first' => $url($l[0]), 'frames' => array_map($url, $l)])->all(),
+            'pano' => collect($v['pano'])->map($url)->all(),
+        ];
     }
 
     /** صفحة العرض (TAS-3021): الواجهة الرئيسية والأقسام من صور السيارة نفسها، والكتيّب PDF */

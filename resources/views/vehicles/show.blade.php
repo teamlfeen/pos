@@ -25,6 +25,7 @@
             <button type="button" role="tab" class="tab" data-tab="specs">{{ __('المواصفات') }} <span class="tab-count">{{ count($data['values']) }}</span></button>
             @if ($trims->isNotEmpty())<button type="button" role="tab" class="tab" data-tab="trims">{{ __('فئات السيارة') }} <span class="tab-count">{{ $trims->count() }}</span></button>@endif
             <button type="button" role="tab" class="tab" data-tab="photos">{{ __('الصور') }} <span class="tab-count">{{ count($photos) }}</span></button>
+            <button type="button" role="tab" class="tab" data-tab="view360">{{ __('معاينة 360°') }}@if (Vehicles::view360Urls($car)) <span class="tab-count">✓</span>@endif</button>
             <button type="button" role="tab" class="tab" data-tab="features">{{ __('المزايا') }} <span class="tab-count">{{ count($data['features']) }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="showcase">{{ __('صفحة العرض') }}@if (Vehicles::showcase($car)['on']) <span class="tab-count">✓</span>@endif</button>
             @if ($data['condition'] === 'used')<button type="button" role="tab" class="tab" data-tab="inspection">{{ __('تقرير الفحص') }}@if ($score !== null) <span class="tab-count">{{ $score }}%</span>@endif</button>@endif
@@ -139,6 +140,8 @@
                 </form>
             @endif
         </section>
+
+        <section data-panel="view360" role="tabpanel" hidden>@include('vehicles._view360')</section>
 
         {{-- صفحة العرض (TAS-3021): واجهة رئيسية بصورة وعبارة و«يبدأ من»، وأقسام بصورة وعنوان ونص، وكتيّب PDF، والفئات ومقارنتها تلقائيًا --}}
         <section data-panel="showcase" role="tabpanel" hidden>

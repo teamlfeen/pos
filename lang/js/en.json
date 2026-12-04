@@ -1557,5 +1557,22 @@
     "لا نتائج. جرّب اسم الحي أو انقر الموقع على الخريطة.": "No results. Try the district name or click the location on the map.",
     "تعذّر البحث الآن. انقر الموقع على الخريطة.": "Search isn't available right now. Click the location on the map.",
     "لم يُسمح بتحديد موقع الجهاز.": "Location access wasn't allowed.",
-    "حذف الرد الجاهز؟": "Delete this quick reply?"
+    "حذف الرد الجاهز؟": "Delete this quick reply?",
+    "دوران السيارة 360°: اسحب أو استخدم الأسهم": "360° car spin: drag or use the arrow keys",
+    "داخل السيارة 360°: اسحب أو استخدم الأسهم": "Inside the car in 360°: drag or use the arrow keys",
+    "360° خارجي": "360° exterior",
+    "360° داخلي": "360° interior",
+    "إيقاف الدوران": "Pause rotation",
+    "تشغيل الدوران": "Play rotation",
+    "تعذّر تحميل المعاينة": "Couldn’t load the view",
+    "اسحب لتدوير السيارة": "Drag to turn the car",
+    "اسحب للتجوّل داخل السيارة": "Drag to look around inside",
+    "تعذّر الحفظ": "Couldn’t save",
+    "لقطة": "shots",
+    "ارفع :n لقطات على الأقل ليظهر الدوران في المتجر": "Upload at least :n shots for the spin to appear in the store",
+    "رُفعت :a من :b": "Uploaded :a of :b",
+    "حُفظت لقطات الدوران.": "Spin shots saved.",
+    "حُفظت البانوراما.": "Panorama saved.",
+    "حذف هذه المعاينة؟": "Delete this view?",
+    "من «كل الألوان»": "From “All colours”"
 }

@@ -1587,7 +1587,9 @@ class StorefrontController extends Controller
             'photos' => Vehicles::photoCats($head),
             'showcase' => Vehicles::showcaseView($est, $head, array_map('intval', $models->keys()->all())) ?: null,
             'brochure_url' => StoreDomain::route('store.vehicle-brochure', [$store->slug, $head->public_id]),
-            'cats' => collect(Vehicles::PHOTO_CATS)->map(fn ($l) => __($l))->all(),
+            // تبويبا المعاينة 360° (TAS-3021 المرحلة 2): الدوران بعد الخارجية، والبانوراما بعد الداخلية
+            'cats' => Vehicles::galleryCats(),
+            'view360' => Vehicles::view360Urls($head),
             'finance' => Vehicles::finance($est),
             'deposit' => Vehicles::settings($est)['deposit'],
             'test_drive' => Vehicles::settings($est)['test_drive'],

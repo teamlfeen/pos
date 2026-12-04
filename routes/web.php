@@ -976,6 +976,8 @@ Route::middleware('auth')->group(function () {
             Route::put('/{product}/trim', 'trim')->wherePublicId('product')->name('trim');
             Route::put('/{product}/photos', 'photos')->wherePublicId('product')->name('photos');
             Route::put('/{product}/showcase', 'showcase')->wherePublicId('product')->name('showcase');
+            Route::post('/{product}/view360', 'view360Add')->wherePublicId('product')->name('view360');
+            Route::patch('/{product}/view360', 'view360Update')->wherePublicId('product')->name('view360.update');
             Route::put('/{product}/inspection', 'inspection')->wherePublicId('product')->name('inspection');
             Route::get('/{product}/inspection/print', 'inspectionPrint')->wherePublicId('product')->name('inspection.print');
             Route::delete('/{product}', 'destroy')->wherePublicId('product')->name('destroy');

@@ -846,6 +846,65 @@ class Vehicles
         return array_values($out);
     }
 
+    /**
+     * معاينة 360° (TAS-3021 المرحلة 2): دوران خارجي من لقطات متتالية حول السيارة، وبانوراما داخلية من صورة 2:1.
+     * لكل لون مجموعته (المفتاح '' = لكل الألوان). دقة أعلى من صور الصنف (800)، وتُخدم من مسار صور الصنف نفسه.
+     */
+    public const VIEW360 = ['frames_min' => 8, 'frames_max' => 72, 'frame_px' => 1280, 'pano_px' => 6144, 'pano_kb' => 25600, 'frame_kb' => 8192, 'ratio' => [1.8, 2.2]];
+
+    /** @return array{spin: array<string, list<string>>, pano: array<string, string>} المسارات المخزنة */
+    public static function view360(Product $car): array
+    {
+        $v = (array) (((array) ($car->vehicle ?? []))['view360'] ?? []);
+
+        return ['spin' => array_filter(array_map(fn ($l) => array_values(array_filter((array) $l, 'is_string')), (array) ($v['spin'] ?? []))),
+            'pano' => array_filter((array) ($v['pano'] ?? []), 'is_string')];
+    }
+
+    /** كل مسارات صور المعاينة (لخدمتها من مسار صور الصنف) */
+    public static function view360Paths(Product $car): array
+    {
+        $v = self::view360($car);
+
+        return [...array_merge([], ...array_values($v['spin'])), ...array_values($v['pano'])];
+    }
+
+    /** ألوان السيارة من متغيراتها (لاختيار مجموعة المعاينة لكل لون) */
+    public static function colours(Product $car): array
+    {
+        $opt = self::colourOption($car);
+
+        return $opt ? $car->variants->map(fn ($v) => ((array) $v->variant_values)[$opt] ?? null)->filter()->unique()->values()->all() : [];
+    }
+
+    /** تبويبات معرض صفحة السيارة بترتيبها: تصنيفات الصور، والدوران بعد الخارجية، والبانوراما بعد الداخلية */
+    public static function galleryCats(): array
+    {
+        $out = [];
+        foreach (self::PHOTO_CATS as $k => $l) {
+            $out[$k] = __($l);
+            if ($k === 'ext') {
+                $out['spin'] = __('360° خارجي');
+            }
+            if ($k === 'int') {
+                $out['pano'] = __('360° داخلي');
+            }
+        }
+
+        return $out;
+    }
+
+    /** المعاينة لصفحة المتجر: الدوران المكتمل (frames_min لقطة على الأقل) والبانوراما، روابط لكل لون، أو null */
+    public static function view360Urls(Product $car): ?array
+    {
+        $v = self::view360($car);
+        $url = fn ($p) => route('products.image', basename($p));
+        $spin = array_map(fn ($l) => array_map($url, $l), array_filter($v['spin'], fn ($l) => count($l) >= self::VIEW360['frames_min']));
+        $pano = array_map($url, $v['pano']);
+
+        return $spin || $pano ? ['spin' => (object) $spin, 'pano' => (object) $pano, 'colour' => self::colourOption($car)] : null;
+    }
+
     /** حدود صفحة العرض (TAS-3021) */
     public const SHOWCASE = ['sections' => 8, 'tagline' => 120, 'intro' => 300, 'title' => 60, 'text' => 500, 'brochure_kb' => 20480];
 

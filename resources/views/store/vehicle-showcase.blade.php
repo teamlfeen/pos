@@ -17,6 +17,7 @@
             @endif
             <div class="mt-2 flex flex-wrap gap-2">
                 <a href="#veh-config" class="btn bg-white !text-slate-900 hover:bg-white/90">{{ __('اختر سيارتك') }}</a>
+                @if ($v3 = $vehicle['view360'] ?? null)<a href="#veh-config" class="btn border border-white/60 !text-white hover:bg-white/10" data-vcat="{{ (array) $v3['spin'] ? 'spin' : 'pano' }}">{{ (array) $v3['spin'] ? __('شاهدها 360°') : __('تجوّل داخلها 360°') }}</a>@endif
                 @if ($vehicle['test_drive'])<button type="button" class="btn border border-white/60 !text-white hover:bg-white/10" data-veh-lead="test_drive">{{ __('احجز تجربة قيادة') }}</button>@endif
                 <button type="button" class="btn border border-white/60 !text-white hover:bg-white/10" data-veh-lead="quote">{{ __('اطلب عرض سعر') }}</button>
                 @if ($sc['brochure'])<a href="{{ $vehicle['brochure_url'] }}" class="btn border border-white/60 !text-white hover:bg-white/10" target="_blank" rel="noopener" data-veh-brochure>{{ __('تنزيل الكتيّب') }}</a>@endif
