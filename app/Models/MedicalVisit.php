@@ -67,6 +67,12 @@ class MedicalVisit extends Model
         return $this->hasMany(MedicalVisitItem::class);
     }
 
+    /** أدوية الوصفة (TAS-2980) */
+    public function drugs(): HasMany
+    {
+        return $this->hasMany(MedicalVisitDrug::class)->orderBy('id');
+    }
+
     public function approvals(): HasMany
     {
         return $this->hasMany(InsuranceApproval::class);

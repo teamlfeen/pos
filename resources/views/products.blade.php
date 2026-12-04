@@ -335,6 +335,17 @@
             </fieldset>
             @if ($sections['video'] === 'grocery') @include('partials.product-video') @endif
         @endif
+        @if ($sections['drug'])
+            {{-- الصيدلية (TAS-2980): بيانات الدواء، والأصناف بالمادة الفعالة والتركيز نفسيهما بدائل جنيسة لبعضها تلقائيًا --}}
+            <div class="fd-sec">{{ __('بيانات الدواء') }}</div>
+            <input type="hidden" name="drug_section" value="1">
+            <div class="sm:col-span-2"><label class="label" for="p-drug-ing">{{ __('المادة الفعالة') }}</label><input id="p-drug-ing" name="drug_ingredient" class="input" maxlength="190" dir="auto" placeholder="{{ __('مثال: Paracetamol أو Amoxicillin + Clavulanic acid') }}"><p class="mt-1 text-xs text-slate-500">{{ __('الأدوية بالمادة الفعالة والتركيز نفسيهما تظهر بدائل جنيسة لبعضها في نقطة البيع والمتجر.') }}</p></div>
+            <div><label class="label" for="p-drug-str">{{ __('التركيز') }}</label><input id="p-drug-str" name="drug_strength" class="input" maxlength="40" dir="ltr" placeholder="500 mg"></div>
+            <div><label class="label" for="p-drug-form">{{ __('الشكل الصيدلاني') }}</label><select id="p-drug-form" name="drug_form" class="input"><option value="">—</option>@foreach (\App\Models\Product::DRUG_FORMS as $k => $f)<option value="{{ $k }}">{{ __($f) }}</option>@endforeach</select></div>
+            <div><label class="label" for="p-drug-maker">{{ __('الشركة المصنعة') }}</label><input id="p-drug-maker" name="drug_maker" class="input" maxlength="120" dir="auto"></div>
+            <div><label class="label" for="p-sfda">{{ __('رقم التسجيل في هيئة الغذاء والدواء') }}</label><input id="p-sfda" name="sfda_no" class="input" maxlength="40" dir="ltr"></div>
+            <label class="fd-check sm:col-span-2"><input type="hidden" name="rx_required" value="0"><input type="checkbox" name="rx_required" value="1"><span><span class="block font-medium">{{ __('يُصرف بوصفة طبية') }}</span><span class="text-xs text-slate-500">{{ __('تطلب نقطة البيع رقم الوصفة قبل الدفع، ويُكتب في الفاتورة') }}</span></span></label>
+        @endif
         @if ($storeOn)
             <div class="fd-sec">{{ __('المتجر الإلكتروني') }}</div>
             <input type="hidden" name="store_form" value="1">
@@ -423,6 +434,14 @@
                 <div class="contents [form:has([name=rental][value=none]:checked)_&]:hidden">@include('products._specs-gallery')</div>
             @endunless
         @endif
+        {{-- البدائل والمنتجات المشابهة (TAS-2980): تظهر في نقطة البيع عند نفاد الصنف، وفي صفحة المنتج بالمتجر --}}
+        <div class="fd-sec">{{ __('البدائل والمشابهة') }}</div>
+        <input type="hidden" name="relations_form" value="1">
+        <div class="sm:col-span-2">
+            <p class="mb-2 text-xs text-slate-500">{{ __('البديل والمشابه يظهران في الاتجاهين، و«يُشترى معه» يظهر في صفحة هذا الصنف فقط. إن لم تحدد بديلًا يقترح النظام أصنافًا متوفرة من التصنيف نفسه بسعر قريب.') }}</p>
+            <div class="space-y-2" id="relRows"></div>
+            <button type="button" class="btn btn-ghost mt-2 !py-1.5 text-sm" onclick="addRelRow()">+ {{ __('صنف مرتبط') }}</button>
+        </div>
         <div class="fd-sec">{{ __('الوحدات والفروع والضمان') }}</div>
         <fieldset class="sm:col-span-2 min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
             <legend class="px-1 text-sm font-semibold">{{ __('الوحدات') }}</legend>
@@ -499,6 +518,19 @@
             window.picker?.enhance(el.querySelector('select'));
             bundleCost();
         }
+        // صفوف البدائل والمنتجات المشابهة (TAS-2980): كل أصناف البيع، والدواء يظهر بمادته الفعالة
+        let relN = 0, relProducts = null;
+        const REL_KINDS = @js(collect(\App\Services\Alternatives::KINDS)->map(fn ($l, $k) => __($k === 'complement' ? 'يُشترى معه' : $l)));
+        async function addRelRow(row = {}) {
+            relProducts ??= await fetch(@js(route('products.relation-options')), {headers: {Accept: 'application/json'}}).then(r => r.ok ? r.json() : []).catch(() => []);
+            const i = relN++, el = document.createElement('div'), self = pf().dataset.productId, esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+            el.className = 'flex gap-2';
+            el.innerHTML = `<select name="relations[${i}][related_id]" class="input min-w-0 flex-1" data-picker="product" data-picker-add="0" aria-label="${__('الصنف')}"><option value="">${__('اختر صنفًا')}</option>${relProducts.filter(p => String(p.id) !== self).map(p => `<option value="${p.id}" ${p.id == row.related_id ? 'selected' : ''}>${esc(p.name)}${p.drug ? ' — ' + esc(p.drug) : ''}</option>`).join('')}</select>`
+                + `<select name="relations[${i}][kind]" class="input w-36 shrink-0 sm:w-44" aria-label="${__('العلاقة')}">${Object.entries(REL_KINDS).map(([k, l]) => `<option value="${k}" ${k === (row.kind || 'alternative') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+                + `<button type="button" class="w-6 text-slate-400 hover:text-rose-600" onclick="this.parentElement.remove()" aria-label="${__('حذف')}">✕</button>`;
+            document.getElementById('relRows').append(el);
+            window.picker?.enhance(el.querySelector('select'));
+        }
         function bundleCost() {
             let t = 0;
             document.querySelectorAll('#bundleRows > div').forEach(r => { const p = rProducts.find(p => p.id == r.querySelector('select').value); t += (p ? +p.cost : 0) * (+r.querySelector('input').value || 0); });
@@ -569,6 +601,9 @@
             f.dataset.productId = action ? (action.match(/products\/(\d+)/) || [])[1] || '' : '';
             document.getElementById('bundleRows').innerHTML = ''; bN = 0;
             (values.bundle_rows || []).forEach(r => addBundleRow(r));
+            document.getElementById('relRows').innerHTML = ''; relN = 0;
+            if (values.relations) (Array.isArray(values.relations) ? values.relations : Object.values(values.relations)).forEach(r => addRelRow(r)); // بعد خطأ تحقق
+            else if (action && values.relations_url) fetch(values.relations_url, {headers: {Accept: 'application/json'}}).then(r => r.ok ? r.json() : []).then(rows => rows.forEach(r => addRelRow(r))).catch(() => {});
             if (document.getElementById('specRows')) { document.getElementById('specRows').innerHTML = ''; (values.spec_rows || []).forEach(r => addSpecRow(r)); syncSpecs(); }
             // قسم الإيجار (TAS-3019): وحدات المدة الخاصة، والمعدة لا تكون ملحقًا لنفسها
             if (document.getElementById('prRates')) {

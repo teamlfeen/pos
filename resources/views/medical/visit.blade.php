@@ -129,6 +129,45 @@
                 </div>
             </section>
 
+            {{-- الوصفة الطبية (TAS-2980): أدوية تُصرف من نقطة البيع برقم الزيارة، والمصروف يُربط بفاتورته --}}
+            @php $rxOpen = $visit->status !== 'cancelled'; $rxLeft = $visit->drugs->whereNull('invoice_id')->whereNotNull('product_id')->count(); @endphp
+            <section class="card">
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="font-bold">{{ __('الوصفة الطبية') }}</h2>
+                    <div class="flex flex-wrap gap-2">
+                        @if ($rxOpen)<button type="button" class="btn btn-ghost !py-1.5" onclick='openForm("dlg-drug", {quantity: 1})'>+ {{ __('دواء') }}</button>@endif
+                        @if ($rxLeft)<a href="{{ route('pos', ['rx' => $visit->number]) }}" class="btn btn-primary !py-1.5">{{ __('صرف في نقطة البيع') }}</a>@endif
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="table">
+                        <thead><tr><th>{{ __('الدواء') }}</th><th>{{ __('طريقة الاستعمال') }}</th><th>{{ __('الكمية') }}</th><th>{{ __('الصرف') }}</th><th class="w-8"></th></tr></thead>
+                        <tbody>
+                        @forelse ($visit->drugs as $d)
+                            <tr>
+                                <td><span class="font-medium">{{ $d->product?->name ?? $d->name }}</span>@if ($d->product?->drug_ingredient)<span class="block text-xs text-slate-500" dir="auto">{{ $d->product->drugLabel() }}</span>@endif</td>
+                                <td class="text-sm">{{ $d->usage() ?: '—' }}@if ($d->note)<span class="block text-xs text-slate-500">{{ $d->note }}</span>@endif</td>
+                                <td class="tabular-nums">{{ $money($d->quantity) }}</td>
+                                <td class="whitespace-nowrap text-sm">
+                                    @if ($d->invoice)<a class="badge badge-good" href="{{ route('invoices.show', $d->invoice) }}" dir="ltr">{{ $d->invoice->number }}</a>
+                                    @elseif (! $d->product_id)<span class="badge" title="{{ __('ليس صنفًا في المخزون، فيُصرف من خارج الصيدلية') }}">{{ __('من خارج الصيدلية') }}</span>
+                                    @else<span class="badge badge-warn">{{ __('لم يُصرف') }}</span>@endif
+                                </td>
+                                <td class="!px-1 text-end">
+                                    @if ($rxOpen && ! $d->invoice_id)
+                                        <form method="POST" action="{{ route('medical.visits.drugs.destroy', [$visit, $d]) }}" onsubmit="return confirm(@js(__('حذف الدواء من الوصفة؟')))">@csrf @method('DELETE')<button class="text-rose-600" aria-label="{{ __('حذف') }}">×</button></form>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <x-empty-row cols="5" compact>{{ __('لا أدوية في الوصفة.') }}</x-empty-row>
+                        @endforelse
+                        </tbody>
+                    </table>
+                </div>
+                @if ($visit->drugs->isNotEmpty())<p class="mt-2 text-xs text-slate-500">{{ __('رقم الوصفة في نقطة البيع هو رقم الزيارة :number، والأصناف تُضاف إلى السلة تلقائيًا.', ['number' => $visit->number]) }}</p>@endif
+            </section>
+
             <section class="card space-y-3">
                 <h2 class="font-bold">{{ __('التأمين الطبي') }}</h2>
                 @if ($open)
@@ -256,6 +295,19 @@
             <div><label class="label" for="it-qty">{{ __('الكمية') }}</label><input id="it-qty" name="quantity" type="number" step="0.01" min="0.01" class="input tabular-nums" required></div>
             <div><label class="label" for="it-price">{{ __('السعر') }}</label><input id="it-price" name="price" type="number" step="0.01" min="0" class="input tabular-nums"></div>
             @if ($plan && $plan->approval_over !== null)<p class="text-xs text-slate-500 sm:col-span-2">{{ __('البند الذي يتجاوز :amount :cur يحتاج موافقة مسبقة من شركة التأمين.', ['amount' => $money($plan->approval_over), 'cur' => $cur]) }}</p>@endif
+        </x-form-dialog>
+
+        <x-form-dialog id="dlg-drug" :label="__('دواء')" :action="route('medical.visits.drugs.store', $visit)" :hint="__('اختر الدواء من أصناف الصيدلية، أو اكتب اسمه إن لم يكن متوفرًا فيها.')">
+            <div class="sm:col-span-2"><label class="label" for="dr-product">{{ __('الدواء') }}</label>
+                <select id="dr-product" name="product_id" class="input" data-picker="product" data-picker-add="0"><option value="">{{ __('اختر') }}</option>
+                    @foreach ($drugProducts as $p)<option value="{{ $p->id }}">{{ $p->name }}@if ($p->drug_ingredient) — {{ $p->drugLabel() }}@endif</option>@endforeach
+                </select></div>
+            <div class="sm:col-span-2"><label class="label" for="dr-name">{{ __('أو اسم الدواء') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="dr-name" name="name" class="input" maxlength="190" dir="auto"></div>
+            <div><label class="label" for="dr-dose">{{ __('الجرعة') }}</label><input id="dr-dose" name="dose" class="input" maxlength="60" placeholder="{{ __('مثال: قرص واحد') }}"></div>
+            <div><label class="label" for="dr-freq">{{ __('التكرار') }}</label><input id="dr-freq" name="frequency" class="input" maxlength="60" placeholder="{{ __('مثال: كل 8 ساعات') }}"></div>
+            <div><label class="label" for="dr-days">{{ __('المدة (أيام)') }}</label><input id="dr-days" name="days" type="number" min="1" max="365" class="input tabular-nums" dir="ltr"></div>
+            <div><label class="label" for="dr-qty">{{ __('الكمية المصروفة') }}</label><input id="dr-qty" name="quantity" type="number" step="0.001" min="0.001" class="input tabular-nums" required dir="ltr"></div>
+            <div class="sm:col-span-2"><label class="label" for="dr-note">{{ __('ملاحظة') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="dr-note" name="note" class="input" maxlength="300" placeholder="{{ __('مثال: بعد الأكل') }}"></div>
         </x-form-dialog>
 
         @foreach ($visit->approvals->where('status', 'pending') as $a)

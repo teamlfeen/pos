@@ -60,6 +60,32 @@
         </section>
     @endif
 
+    @if ($product->drug_ingredient)
+        {{-- بيانات الدواء (TAS-2980) --}}
+        <section>
+            <h4 class="mb-2 font-bold">{{ __('بيانات الدواء') }} @if ($product->rx_required)<span class="badge ms-1">{{ __('بوصفة طبية') }}</span>@endif</h4>
+            <dl class="peek-dl">
+                <dt>{{ __('المادة الفعالة') }}</dt><dd dir="auto">{{ $product->drugLabel() }}</dd>
+                @if ($product->drug_maker)<dt>{{ __('الشركة المصنعة') }}</dt><dd dir="auto">{{ $product->drug_maker }}</dd>@endif
+                @if ($product->sfda_no)<dt>{{ __('رقم التسجيل في هيئة الغذاء والدواء') }}</dt><dd dir="ltr">{{ $product->sfda_no }}</dd>@endif
+            </dl>
+        </section>
+    @endif
+
+    @if ($alternatives->isNotEmpty())
+        <section>
+            <h4 class="mb-2 font-bold">{{ __('البدائل والمشابهة') }}</h4>
+            <div class="divide-y divide-slate-100 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
+                @foreach ($alternatives as $a)
+                    <div class="flex items-center justify-between gap-3 px-3 py-2">
+                        <span class="min-w-0"><span class="font-medium">{{ $a['product']->name }}</span> <span class="badge ms-1">{{ $a['label'] }}</span>@if ($a['product']->drug_ingredient)<span class="block text-xs text-slate-500" dir="auto">{{ $a['product']->drugLabel() }}</span>@endif</span>
+                        <span class="shrink-0 text-end tabular-nums"><span class="block font-semibold">{{ $f($a['product']->price) }}</span><span @class(['block text-xs', 'text-slate-500' => $a['stock'] === null || $a['stock'] > 0, 'text-rose-600' => $a['stock'] !== null && $a['stock'] <= 0])>{{ $a['stock'] === null ? __('خدمة') : ($a['stock'] > 0 ? __('متوفر · :n', ['n' => $a['stock']]) : __('نفد')) }}</span></span>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
     <section class="grid gap-x-6 gap-y-5 sm:grid-cols-2">
         <div>
             <h4 class="mb-2 font-bold">{{ __('الأسعار') }}</h4>

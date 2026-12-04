@@ -20,5 +20,6 @@
         @if ($invoice->buyer_name && $on('customer'))<tr><td>العميل</td><td style="text-align:left">{{ $invoice->buyer_name }}</td></tr>@endif
         @if ($invoice->buyer_vat_number)<tr><td>ض.العميل</td><td class="n">{{ $invoice->buyer_vat_number }}</td></tr>@endif
         @if ($invoice->quotation?->order_number)<tr><td>أمر البيع</td><td class="n">{{ $invoice->quotation->order_number }}</td></tr>@endif
+        @if ($rx = $invoice->meta['prescription'] ?? null)<tr><td>الوصفة الطبية</td><td class="n">{{ $rx['number'] }}@if (! empty($rx['doctor']))<div style="font-weight:normal">{{ $rx['doctor'] }}</div>@endif</td></tr>@endif
         @if ($invoice->originalInvoice)<tr><td>{{ $invoice->kind === 'prepayment_refund' ? 'عن دفعة مقدمة' : 'عن فاتورة' }}</td><td class="n">{{ $invoice->originalInvoice->number }}</td></tr>@endif
     </table>

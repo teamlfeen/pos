@@ -81,6 +81,7 @@
             {{-- العنوان، وبجانبه المشاركة وواتساب والمفضلة (TAS-2776) --}}
             <div class="mt-1 flex items-start justify-between gap-3">
                 <h1 class="text-2xl font-bold leading-9 sm:text-3xl">{{ $name }}</h1>
+                @if ($rx ?? false)<p class="mt-2 inline-flex items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1 text-sm dark:border-slate-600" data-rx>{{ __('يُصرف بوصفة طبية — أحضر الوصفة عند الاستلام') }}</p>@endif
                 <div class="flex shrink-0 items-center gap-1.5 pt-0.5" data-product-actions>
                     <button type="button" id="shareBtn" data-share-url="{{ $url }}" class="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-slate-200 text-slate-600 transition hover:border-slate-400 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:border-slate-500 dark:hover:text-white" aria-label="{{ __('مشاركة') }}" title="{{ __('مشاركة') }}">
                         <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
@@ -262,6 +263,18 @@
             </div>
         </section>
     @endif
+
+    {{-- البدائل ويُشترى معه (TAS-2980) --}}
+    @foreach (['alternatives' => __('البدائل'), 'complements' => __('يُشترى معه')] as $sec => $title)
+        @if (($$sec ?? collect())->isNotEmpty())
+            <section class="mt-10" data-section="{{ $sec }}">
+                <h2 class="mb-4 text-xl font-bold">{{ $title }}</h2>
+                <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+                    @foreach ($$sec as $t)<div class="w-44 shrink-0 snap-start sm:w-auto">@include('store.card', ['t' => $t])</div>@endforeach
+                </div>
+            </section>
+        @endif
+    @endforeach
 
     @if ($similar->isNotEmpty())
         <section class="mt-10" data-section="similar">

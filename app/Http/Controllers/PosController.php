@@ -20,6 +20,7 @@ use App\Models\InvoiceRequest;
 use App\Models\Location;
 use App\Models\LoyaltyTransaction;
 use App\Models\OnlineOrder;
+use App\Models\MedicalVisit;
 use App\Models\Party;
 use App\Models\PartyAddress;
 use App\Models\PayRequest;
@@ -57,6 +58,8 @@ use App\Services\SaleService;
 use App\Services\StockService;
 use App\Services\StorePayments;
 use App\Services\Tax;
+use App\Services\Alternatives;
+use App\Services\Pharmacy;
 use App\Services\TouristSales;
 use App\Support\Barcode;
 use App\Support\InvoiceTerms;
@@ -120,6 +123,7 @@ class PosController extends Controller
             $catNames = $cats->mapWithKeys(fn ($c) => [$c->id => $c->label()]);
             // شكل التصنيف في شرائح اللمس وعمود المطعم (TAS-2914): الصورة أو الأيقونة
             $catArt = $cats->filter(fn ($c) => $c->image_path || $c->icon)->mapWithKeys(fn ($c) => [$c->id => $c->image_path ? ['img' => $c->imageUrl()] : ['svg' => (string) $c->iconSvg('size-5 shrink-0')]])->all();
+            $alts = Alternatives::posMap($user->establishment_id); // البدائل والمشابهة (TAS-2980)
             $products = Product::with('barcodes:id,product_id,barcode,quantity,price', 'units', 'branchPrices', 'category:id,public_id,name', 'taxRate', 'parent:id,name,image_path,gallery,option_images', 'components:id,public_id,name', 'brand:id,name', 'modifierGroups')
                 ->where('establishment_id', $user->establishment_id)->where('is_active', true)->where('is_sellable', true)->orderBy('name')->get()
                 ->tap(fn ($all) => CategoryTree::ancestorsOf($all->pluck('category_id')->all())) // أسلاف كل التصنيفات باستعلام واحد
@@ -151,6 +155,8 @@ class PosController extends Controller
                     'mods' => $p->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => ['id' => $g->id, 'name' => $g->name, 'min' => $g->min_select, 'max' => $g->max_select,
                         'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => (float) $o->price, 'def' => $o->is_default])->values()])->values(),
                     'barcodes' => $p->barcodes->map(fn ($b) => ['code' => $b->barcode, 'qty' => (float) $b->quantity, 'price' => $b->price ? (float) $b->price : null]),
+                    // البدائل (TAS-2980): المحددة [[id, النوع]…]، ومفتاح الجنيس (المادة الفعالة والتركيز)، ووصف الدواء للبحث، ويُصرف بوصفة
+                    'alts' => $alts[$p->id] ?? null, 'gk' => $p->drug_key, 'ing' => $p->drugLabel(), 'rx' => (bool) $p->rx_required,
                 ]);
         }
 
@@ -170,6 +176,9 @@ class PosController extends Controller
             'register' => $register,
             'products' => $products,
             'catArt' => $catArt,
+            // صرف وصفة زيارة المجمع الطبي (?rx=VIS-…، TAS-2980): أدويتها غير المصروفة تُضاف إلى السلة ورقمها رقم الوصفة
+            'rxLoad' => $register && $request->filled('rx') && ($visit = MedicalVisit::where('establishment_id', $user->establishment_id)->where('number', (string) $request->query('rx'))->first())
+                ? Pharmacy::posLoad($visit) : null,
             'parties' => Party::where('establishment_id', $user->establishment_id)->where('is_customer', true)->orderBy('name')
                 ->select(['id', 'public_id', 'name', 'kind', 'phone', 'vat_number', 'cr_number', 'address', 'balance', 'credit_limit', 'loyalty_points', 'price_list_id', 'payment_terms_days'])
                 ->selectSub(CustomerGroup::whereColumn('id', 'parties.customer_group_id')->select('price_list_id'), 'group_price_list_id')
@@ -330,6 +339,10 @@ class PosController extends Controller
         if (isset($extra['offline_at'])) {
             $extra['issued_at'] = $extra['offline_at']; // تاريخ الفاتورة = وقت البيع الفعلي، والرقم يتسلسل عند المزامنة
         }
+        // الصيدلية (TAS-2980): الصنف الذي يُصرف بوصفة يحتاج رقمها، والوصفة تُكتب في الفاتورة (ومعها رابط الدفع)
+        if ($rx = Pharmacy::prescription($est, $data['items'], $data['prescription'] ?? null)) {
+            $extra['meta'] = ['prescription' => $rx];
+        }
         // وضع المطعم: الطلب المفتوح يُغلق بالفاتورة نفسها، وما لم يصل المطبخ يُرسل إليه (في المعاملة نفسها)
         $food = ! empty($data['restaurant']) && RestaurantOrders::on($register) ? $data['restaurant'] : null;
         if ($food && ! empty($food['order_id'])) {
@@ -354,6 +367,7 @@ class PosController extends Controller
             $invoice = DB::transaction(function () use ($sales, $register, $data, $request, $extra, $food, &$tickets) {
                 $data['payments'] = app(PaymentMethods::class)->checkAll($register, $data['payments'], $request->user(), isset($extra['offline_at']));
                 $invoice = $sales->create($register, $data, $request->user(), $extra);
+                Pharmacy::dispensed($invoice);
                 if ($food) {
                     $tickets = app(RestaurantOrders::class)->settle($invoice, $request->user(), $register, $food);
                 }
@@ -1013,6 +1027,9 @@ class PosController extends Controller
             'tourist.passport' => ['nullable', 'string', 'max:30'],
             'tourist.nationality' => ['nullable', 'string', 'size:2'],
             // وضع المطعم: الطلب المفتوح (أو طلب جديد سفري/توصيل يُدفع مباشرة) وسطوره بملاحظات المطبخ
+            'prescription' => ['nullable', 'array:number,doctor'],
+            'prescription.number' => ['nullable', 'string', 'max:40'],
+            'prescription.doctor' => ['nullable', 'string', 'max:120'],
             'restaurant' => ['nullable', 'array'],
             'restaurant.order_id' => ['nullable', 'integer'],
             'restaurant.revision' => ['nullable', 'integer'],

@@ -15,6 +15,7 @@ use App\Models\Product;
 use App\Models\Promotion;
 use App\Models\Role;
 use App\Reports\ReportContext;
+use App\Services\Alternatives;
 use App\Services\BelowCost;
 use App\Services\CategoryTree;
 use App\Services\Loyalty;
@@ -59,6 +60,11 @@ trait BusinessTools
                 ['product' => $id('معرّف المنتج'), 'location' => $id('معرّف الموقع'), 'low' => ['type' => 'boolean'], 'page' => ['type' => 'integer', 'minimum' => 1]], []],
             'set_reorder_levels' => ['inventory.write', false, 'يضبط حد إعادة الطلب لمنتج في موقع: items [{product, location, reorder_level}] (null أو 0 يلغي التنبيه). الكميات نفسها لا تُعدَّل هنا: تتغير بالجرد والحركات من لوحة التحكم. dry_run متاح.',
                 ['items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['product' => ['type' => 'string'], 'location' => ['type' => 'string'], 'reorder_level' => ['type' => ['number', 'null'], 'minimum' => 0]]]], 'dry_run' => $dry, 'summary' => $summary], ['items']],
+            // البدائل والصيدلية (TAS-2980)
+            'get_alternatives' => ['inventory.read', true, 'بدائل منتج متوفرة: ما حدده التاجر (بديل ومشابه ويُشترى معه)، والبديل الجنيس (دواء بالمادة الفعالة والتركيز نفسيهما)، والمقترح من التصنيف نفسه بسعر قريب. المتوفر أولًا ثم الأرخص، ومعها بيانات الدواء وهل يُصرف بوصفة. أو ingredient للبحث بالمادة الفعالة في الصيدلية.',
+                ['product' => $id('معرّف المنتج'), 'ingredient' => ['type' => 'string', 'description' => 'المادة الفعالة (حرفان على الأقل)'], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 20]], []],
+            'set_alternatives' => ['catalog.write', false, 'يحدد بدائل منتج: items [{product, kind}] حيث kind = alternative (بديل) أو similar (مشابه) أو complement (يُشترى معه). يستبدل القائمة كلها، والبديل والمشابه يظهران في الاتجاهين. dry_run متاح.',
+                ['product' => $id('معرّف المنتج'), 'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['product' => ['type' => 'string'], 'kind' => ['type' => 'string', 'enum' => ['alternative', 'similar', 'complement']]]]], 'dry_run' => $dry], ['product', 'items']],
             // العروض والكوبونات
             'list_promotions' => ['promotions.read', true, 'العروض الترويجية وأكواد الخصم: النوع والقيمة والنطاق والفروع والأيام والساعات والمدة، والحالة (active|scheduled|expired|exhausted|paused)، والكود وعدد الاستخدامات.',
                 ['state' => ['type' => 'string', 'enum' => ['active', 'scheduled', 'expired', 'exhausted', 'paused']], 'coupons' => ['type' => 'boolean', 'description' => 'true = أكواد الخصم فقط']], []],
@@ -223,6 +229,40 @@ trait BusinessTools
             'quantity' => (float) $r->quantity, 'available' => (float) ($reserved[$r->location_id][$r->product_id] ?? $r->quantity), 'reorder_level' => $r->reorder_level !== null ? (float) $r->reorder_level : null,
             'low' => $r->reorder_level > 0 && $r->quantity <= $r->reorder_level])->all(),
             'locations' => Location::whereHas('branch', fn ($b) => $b->where('establishment_id', $est))->get(['public_id', 'name', 'type'])->map(fn ($l) => ['id' => $l->public_id, 'name' => $l->name, 'type' => $l->type])->all()];
+    }
+
+    private function altOut(Product $p, ?string $kind = null, ?float $stock = null): array
+    {
+        return array_filter(['product' => $p->public_id, 'name' => $p->name, 'sku' => $p->sku, 'price' => (float) $p->price, 'kind' => $kind,
+            'available' => $p->isStocked() ? $stock : null, 'drug' => $p->drugLabel(), 'maker' => $p->drug_maker, 'sfda_no' => $p->sfda_no, 'rx_required' => $p->rx_required ?: null], fn ($v) => $v !== null);
+    }
+
+    private function getAlternatives(array $a): array
+    {
+        $svc = app(Alternatives::class);
+        $limit = min(20, max(1, (int) ($a['limit'] ?? 10)));
+        if (! empty($a['product'])) {
+            $p = $this->ownProduct($a['product']);
+
+            return ['product' => $this->altOut($p), 'alternatives' => $svc->for($p, null, $limit, true)->map(fn ($r) => $this->altOut($r['product'], $r['kind'], $r['stock']))->all()];
+        }
+        if (mb_strlen(trim((string) ($a['ingredient'] ?? ''))) < 2) {
+            throw new RuntimeException(__('حدد المنتج أو المادة الفعالة.'));
+        }
+
+        return ['products' => $svc->byIngredient($this->grant->establishment_id, $a['ingredient'], null, $limit)->map(fn ($r) => $this->altOut($r['product'], null, $r['stock']))->all()];
+    }
+
+    private function setAlternatives(array $a): array
+    {
+        $p = $this->ownProduct($a['product']);
+        $rows = collect($a['items'] ?? [])->map(fn ($i) => ['related_id' => $this->ownProduct((string) ($i['product'] ?? ''))->id, 'kind' => $i['kind'] ?? 'alternative'])->all();
+        if (! empty($a['dry_run'])) {
+            return ['dry_run' => true, 'product' => $this->altOut($p), 'items' => collect($rows)->map(fn ($r) => $this->altOut(Product::find($r['related_id']), $r['kind']))->all()];
+        }
+        DB::transaction(fn () => app(Alternatives::class)->sync($p, $rows));
+
+        return ['saved' => true, 'product' => $this->altOut($p), 'alternatives' => app(Alternatives::class)->for($p, null, 20, true, false)->map(fn ($r) => $this->altOut($r['product'], $r['kind'], $r['stock']))->all()];
     }
 
     private function setReorderLevels(array $a): array

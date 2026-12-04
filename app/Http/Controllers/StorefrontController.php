@@ -20,6 +20,7 @@ use App\Models\StoreCart;
 use App\Models\StorePage;
 use App\Models\VehicleLead;
 use App\Payments\HyperPay;
+use App\Services\Alternatives;
 use App\Services\CategoryTree;
 use App\Services\CustomerAccounts;
 use App\Services\DigitalGoods;
@@ -335,7 +336,11 @@ class StorefrontController extends Controller
             // المبيعات وآخر شراء ونقاط الولاء والتقسيط (TAS-2842)
             'proof' => ProductProof::for($store, $variants->pluck('id')->all()),
             'lightbox' => true,
-            'similar' => $tiles->reject(fn ($t) => $t['key'] === $key)->map(fn ($t) => $t + ['rank' => $this->sharedDepth($selected['cats'], $t['cats'])])
+            // البدائل والمكملة (TAS-2980): ما حدده التاجر، والجنيس بالمادة الفعالة والتركيز؛ والمشابهة بعدها بلا تكرار
+            'alternatives' => $alts = $this->relatedTiles($tiles, $relIds = app(Alternatives::class)->relatedIds($models[$selected['id']] ?? $source, true), fn ($k) => $k !== 'complement', $key),
+            'complements' => $comp = $this->relatedTiles($tiles, $relIds, fn ($k) => $k === 'complement', $key),
+            'rx' => (bool) ($models[$selected['id']] ?? $source)->rx_required,
+            'similar' => $tiles->reject(fn ($t) => $t['key'] === $key || $alts->contains('key', $t['key']) || $comp->contains('key', $t['key']))->map(fn ($t) => $t + ['rank' => $this->sharedDepth($selected['cats'], $t['cats'])])
                 ->where('rank', '>', 0)->sortByDesc('rank')->take(8)->values(),
         ]);
     }
@@ -1506,6 +1511,16 @@ class StorefrontController extends Controller
     }
 
     /** عمق ما يشترك فيه مساران من الجذر (0 = لا شيء، وبلا تصنيف يتشابه مع بلا تصنيف) */
+    /** بطاقات المتجر للأصناف المرتبطة بالترتيب (المتغير يظهر ببطاقة صنفه الأب) */
+    private function relatedTiles(Collection $tiles, array $ids, callable $kind, string $self): Collection
+    {
+        $keys = collect($ids)->filter(fn ($k) => $kind($k))->sortBy(fn ($k) => Alternatives::ORDER[$k] ?? 9)->keys(); // البديل ثم الجنيس ثم المشابه
+        $parents = Product::withTemplates()->whereIn('id', $keys)->whereNotNull('parent_id')->pluck('parent_id', 'id');
+
+        return $keys->map(fn ($id) => $tiles->firstWhere('key', 'p'.$id) ?? (isset($parents[$id]) ? $tiles->firstWhere('key', 'g'.$parents[$id]) : null))
+            ->filter()->reject(fn ($t) => $t['key'] === $self)->unique('key')->take(8)->values();
+    }
+
     private function sharedDepth(array $a, array $b): int
     {
         if (! $a && ! $b) {

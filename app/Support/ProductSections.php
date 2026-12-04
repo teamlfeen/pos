@@ -17,6 +17,9 @@ class ProductSections
     /** أنشطة التجزئة التي تبيع أغذية معبأة أو مكملات خارج قطاع «الأغذية والتموينات» */
     public const FOOD_KINDS = ['minimarket', 'wholesale', 'pharmacy'];
 
+    /** أنشطة تبيع أدوية: قسم «بيانات الدواء» والبحث بالمادة الفعالة (TAS-2980) */
+    public const DRUG_KINDS = ['pharmacy', 'medical_supplies', 'medical_center', 'hospital', 'clinic'];
+
     public static function for(Establishment $est): array
     {
         $acts = Activity::where(['establishment_id' => $est->id, 'is_active' => true])->get(['mode', 'kind']);
@@ -34,8 +37,18 @@ class ProductSections
             'store' => $store,
             'menu' => $menu,
             'grocery' => $grocery,
+            'drug' => self::drugOn($est, $acts),
             'allergens' => $grocery ? 'grocery' : ($menu ? 'menu' : null),
             'video' => ! $shows ? null : ($store ? 'store' : ($menu ? 'menu' : ($grocery ? 'grocery' : 'basic'))),
         ];
+    }
+
+    /** المنشأة تبيع أدوية: نشاط صيدلية أو مستلزمات طبية أو مجمع طبي */
+    public static function drugOn(Establishment $est, $acts = null): bool
+    {
+        $acts ??= Activity::where(['establishment_id' => $est->id, 'is_active' => true])->get(['kind']);
+        $kinds = $acts->pluck('kind')->push($est->business_kind)->filter()->all();
+
+        return array_intersect($kinds, self::DRUG_KINDS) !== [];
     }
 }

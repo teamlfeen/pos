@@ -102,7 +102,7 @@
 |---|---|---|
 | `dashboard` | ملخص المبيعات والتقارير | `list_reports`، `run_report` (أي تقرير من `ReportController::REPORTS` بصلاحيات من ربط، حتى 500 صف) |
 | `catalog` | المنتجات والتصنيفات والأسعار ونماذج الطلب والرقمي والسيارات | `update_prices` (أسعار محددة، أو نسبة لتصنيف وفروعه مع تقريب؛ هدف `prices`) |
-| `inventory` | الأرصدة والنواقص | `get_stock` (الكمية والمتاح بعد الحجز وحد إعادة الطلب)، `set_reorder_levels` (هدف `reorder_levels`). الكميات لا تُعدَّل من المساعد |
+| `inventory` | الأرصدة والنواقص | `get_stock` (الكمية والمتاح بعد الحجز وحد إعادة الطلب)، `set_reorder_levels` (هدف `reorder_levels`)، `get_alternatives` (بدائل منتج متوفرة: المحددة والجنيسة والمقترحة، أو البحث بالمادة الفعالة)، و`set_alternatives` (صلاحية catalog.write، TAS-2980). الكميات لا تُعدَّل من المساعد |
 | `menu` | منيو الفروع وتصميمه | الأدوات القائمة (`get/update_branch_menu`، `get/update_menu_design`) |
 | `store` | المتجر الإلكتروني كاملًا | `list_shipping_zones`، `save_shipping_zone` (هدف `zone`، وremove للحذف) |
 | `promotions` | العروض وأكواد الخصم | `list_promotions`، `save_promotion` (هدف `promotion`؛ الكود فريد لكل منشأة) |

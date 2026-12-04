@@ -697,6 +697,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/terminal-transactions/{uuid}/result', [TerminalBridgeController::class, 'result'])->whereUuid('uuid')->name('terminals.bridge.result');
     Route::get('/products', [ProductController::class, 'index'])->name('products');
     Route::get('/products/stock-options', [ProductController::class, 'stockOptions'])->name('products.stock-options');
+    Route::get('/products/relation-options', [ProductController::class, 'relationOptions'])->name('products.relation-options');
+    Route::get('/products/{product}/relations', [ProductController::class, 'relations'])->name('products.relations');
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
     Route::get('/library/search', [ProductLibraryController::class, 'search'])->middleware('throttle:120,1')->name('products.library.search');
     Route::post('/library/items/{item}', [ProductLibraryController::class, 'adopt'])->middleware('throttle:60,1')->name('products.library.adopt');
@@ -1093,6 +1095,9 @@ Route::middleware('auth')->group(function () {
                 Route::put('/policy', 'policy')->name('policy');
                 Route::post('/items', 'storeItem')->name('items.store');
                 Route::delete('/items/{item}', 'destroyItem')->whereNumber('item')->name('items.destroy');
+                // وصفة الزيارة (TAS-2980): أدوية تُصرف من نقطة البيع
+                Route::post('/drugs', 'storeDrug')->name('drugs.store');
+                Route::delete('/drugs/{drug}', 'destroyDrug')->whereNumber('drug')->name('drugs.destroy');
                 Route::post('/approvals', 'storeApproval')->name('approvals.store');
                 Route::post('/approvals/{approval}/decide', 'decide')->whereNumber('approval')->name('approvals.decide');
                 Route::post('/invoice', 'invoice')->name('invoice');

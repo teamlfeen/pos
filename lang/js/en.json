@@ -1576,5 +1576,20 @@
     "حذف هذه المعاينة؟": "Delete this view?",
     "من «كل الألوان»": "From “All colours”",
     "أدخل سعرك": "Enter your price",
-    "لا أوقات متاحة في هذا اليوم": "No times available on this day"
+    "لا أوقات متاحة في هذا اليوم": "No times available on this day",
+    "بديل": "Alternative",
+    "بديل جنيس": "Generic alternative",
+    "مشابه": "Similar",
+    "مقترح": "Suggested",
+    "بوصفة طبية": "Prescription",
+    "المادة الفعالة": "Active ingredient",
+    "البدائل والمشابهة": "Alternatives & similar",
+    "هذه الأصناف تُصرف بوصفة طبية: :names. اكتب رقم الوصفة.": "These items need a prescription: :names. Enter the prescription number.",
+    "يُشترى معه": "Bought together",
+    "«:x» غير متوفر — البدائل المتاحة": "“:x” is out of stock — available alternatives",
+    "أضف «:x» على أي حال": "Add “:x” anyway",
+    "أُضيفت أدوية الوصفة :n، وليست في الصيدلية: :x": "Drugs of prescription :n were added; not in the pharmacy: :x",
+    "أُضيفت أدوية الوصفة :n إلى السلة.": "Drugs of prescription :n were added to the cart.",
+    "العلاقة": "Relation",
+    "مكمل": "Complementary"
 }

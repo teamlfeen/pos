@@ -302,6 +302,7 @@ class PosPayLinks
         try {
             $invoice = DB::transaction(function () use ($register, $data, $user, $extra, $sale) {
                 $invoice = app(SaleService::class)->create($register, $data, $user, $extra);
+                Pharmacy::dispensed($invoice);
                 if (! empty($sale['food']) && RestaurantOrders::on($register)) {
                     app(RestaurantOrders::class)->settle($invoice, $user, $register, $sale['food']);
                 }

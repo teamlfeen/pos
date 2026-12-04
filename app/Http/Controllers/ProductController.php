@@ -32,6 +32,7 @@ use App\Support\Addons;
 use App\Support\Alerts;
 use App\Support\CategoryIcons;
 use App\Support\ProductImage;
+use App\Services\Alternatives;
 use App\Support\ProductSections;
 use App\Support\ProductVideo;
 use App\Support\Spreadsheet;
@@ -174,6 +175,22 @@ class ProductController extends Controller
             ->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'cost'])->map(fn ($p) => $p->only(['id', 'name', 'sku', 'unit', 'cost'])));
     }
 
+    /** أصناف البيع لصفوف «البدائل والمنتجات المشابهة» في نافذة الصنف (TAS-2980) */
+    public function relationOptions(Request $request): JsonResponse
+    {
+        return response()->json(Product::where('establishment_id', $request->user()->establishment_id)->where('is_sellable', true)
+            ->orderBy('name')->get(['id', 'name', 'sku', 'drug_ingredient', 'drug_strength'])
+            ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'drug' => $p->drug_ingredient ? trim($p->drug_ingredient.' '.$p->drug_strength) : null]));
+    }
+
+    /** صفوف البدائل للصنف عند فتح نافذته (TAS-2980) */
+    public function relations(Request $request, Product $product): JsonResponse
+    {
+        abort_unless($product->establishment_id === $request->user()->establishment_id, 404);
+
+        return response()->json($product->relatedLinks()->get(['related_id', 'kind']));
+    }
+
     /** تفاصيل الصنف في نافذة منبثقة (X-Peek)؛ الطلب العادي يفتح قائمة الأصناف مبحوثًا برقمه */
     public function show(Request $request, Product $product): View|RedirectResponse
     {
@@ -188,6 +205,7 @@ class ProductController extends Controller
 
         return view('products._peek', [
             'product' => $product,
+            'alternatives' => app(Alternatives::class)->for($product, null, 8, true),
             'batches' => $product->track_batches ? $product->batches()->with('location.branch')->where('quantity', '>', 0)->orderByRaw('expires_on IS NULL')->orderBy('expires_on')->limit(6)->get() : collect(),
             'sold' => (float) InvoiceItem::where('product_id', $product->id)->whereHas('invoice', fn ($q) => $q->where('kind', 'sale')->whereIn('branch_id', $u->branchIds())->where('issued_at', '>=', $since))->sum('quantity'),
             'lastSale' => Invoice::where('kind', 'sale')->whereIn('branch_id', $u->branchIds())->whereHas('items', fn ($q) => $q->where('product_id', $product->id))->max('issued_at'),
@@ -204,6 +222,7 @@ class ProductController extends Controller
             $this->syncBarcodes($product, $data['barcodes'] ?? '');
             $this->syncWholesale($request, $product, $data);
             $this->syncModifierGroups($request, $product, $data);
+            $this->syncRelations($request, $product, $data);
             app(RentalCatalog::class)->fromProduct($request, $product);
             // الكمية الافتتاحية عند الإنشاء: رصيد أول في الموقع المختار بتكلفة الصنف (قيد «رصيد افتتاحي»)
             $qty = (float) ($data['opening_qty'] ?? 0);
@@ -289,6 +308,7 @@ class ProductController extends Controller
             $product->update($this->attributes($request, $data, $product));
             $this->syncWholesale($request, $product, $data);
             $this->syncModifierGroups($request, $product, $data);
+            $this->syncRelations($request, $product, $data);
             app(RentalCatalog::class)->fromProduct($request, $product);
             if ($product->has_variants) {
                 app(VariantService::class)->syncFromParent($product);
@@ -655,6 +675,16 @@ class ProductController extends Controller
             'warranty_agent_id' => ['nullable', 'required_if:warranty_by,agent', Rule::exists('warranty_agents', 'id')->where('establishment_id', $estId)],
             'warranty_terms' => ['nullable', 'string', 'max:500'],
             'custom' => ['nullable', 'array'],
+            // البدائل والمنتجات المشابهة (TAS-2980) وبيانات الدواء للصيدلية
+            'relations' => ['nullable', 'array', 'max:'.Alternatives::MAX],
+            'relations.*.related_id' => ['nullable', 'integer'],
+            'relations.*.kind' => ['nullable', Rule::in(array_keys(Alternatives::KINDS))],
+            'drug_ingredient' => ['nullable', 'string', 'max:190'],
+            'drug_strength' => ['nullable', 'string', 'max:40'],
+            'drug_form' => ['nullable', Rule::in(array_keys(Product::DRUG_FORMS))],
+            'drug_maker' => ['nullable', 'string', 'max:120'],
+            'sfda_no' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9\-\/]+$/'],
+            'rx_required' => ['nullable', 'boolean'],
         ] + CustomField::rules($custom), CustomField::messages($custom) + [
             'warranty_agent_id.required_if' => __('اختر الوكيل المسؤول عن الضمان.'),
             'scale_code.unique' => __('رقم الميزان مستخدم لصنف آخر.'),
@@ -666,7 +696,18 @@ class ProductController extends Controller
             'min_price.numeric' => __('أقل سعر بيع يجب أن يكون رقمًا.'),
             'units.*.factor.required_with' => __('حدد عدد الوحدات الأساسية في كل وحدة.'),
             'units.*.factor.gt' => __('يجب أن يكون معامل الوحدة أكبر من صفر.'),
+            'sfda_no.regex' => __('رقم التسجيل في هيئة الغذاء والدواء: أحرف إنجليزية وأرقام وشرطة فقط.'),
         ]);
+    }
+
+    private const DRUG_FIELDS = ['drug_ingredient', 'drug_strength', 'drug_form', 'drug_maker', 'sfda_no', 'rx_required'];
+
+    /** صفوف «البدائل والمنتجات المشابهة» من النافذة (TAS-2980): تُستبدل علاقات الصنف كلها */
+    private function syncRelations(Request $request, Product $product, array $data): void
+    {
+        if ($request->has('relations_form')) {
+            app(Alternatives::class)->sync($product, $data['relations'] ?? []);
+        }
     }
 
     /** مجموعات الخيارات من قسم «المتجر الإلكتروني» في النافذة (TAS-2786): للصنف، ولكل متغيراته إن كان صنفًا بمتغيرات */
@@ -710,8 +751,10 @@ class ProductController extends Controller
     private function attributes(Request $request, array $data, ?Product $product = null): array
     {
         return [
-            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS))])->all(),
+            ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS)), 'relations', ...self::DRUG_FIELDS])->all(),
             ...$this->digitalAttributes($data, $product),
+            // بيانات الدواء من قسمها في النافذة (نشاط الصيدلية)، وإلا تبقى كما هي
+            ...($request->has('drug_section') ? collect(self::DRUG_FIELDS)->mapWithKeys(fn ($k) => [$k => $k === 'rx_required' ? $request->boolean('rx_required') : (trim((string) ($data[$k] ?? '')) ?: null)])->all() : []),
             // مواصفات صفحة المنتج تأتي من قسم «المتجر الإلكتروني»، أو من قسم «الإيجار» حين لا يكون المتجر مفعّلًا (TAS-3019)
             ...($request->has('store_form') || $request->has('specs_form') ? ['specs' => is_array($data['specs'] ?? null) ? Product::cleanSpecs($data['specs']) : Product::parseSpecs($data['specs'] ?? null)] : []),
             ...($request->has('store_form') ? ['store_note' => $request->boolean('store_note'), 'store_gift' => $request->boolean('store_gift')] : []),

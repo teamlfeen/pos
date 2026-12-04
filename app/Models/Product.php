@@ -40,6 +40,13 @@ class Product extends Model
 
     public const VIDEO_KB = 51200;
 
+    /** شكل الدواء الصيدلاني (TAS-2980) */
+    public const DRUG_FORMS = [
+        'tablet' => 'أقراص', 'capsule' => 'كبسولات', 'syrup' => 'شراب', 'suspension' => 'معلق', 'drops' => 'قطرة', 'injection' => 'حقن',
+        'cream' => 'كريم', 'ointment' => 'مرهم', 'gel' => 'جل', 'spray' => 'بخاخ', 'inhaler' => 'بخاخ استنشاق', 'suppository' => 'تحاميل',
+        'sachet' => 'أكياس مسحوق', 'patch' => 'لصقات', 'other' => 'شكل آخر',
+    ];
+
     public const MENU_TAGS = ['new' => 'جديد', 'chef' => 'توصية الشيف', 'spicy' => 'حار', 'vegetarian' => 'نباتي', 'vegan' => 'نباتي صرف', 'healthy' => 'صحي', 'gluten_free' => 'خالٍ من الغلوتين'];
 
     /**
@@ -49,6 +56,8 @@ class Product extends Model
     protected static function booted(): void
     {
         static::addGlobalScope('templates', fn ($q) => $q->where($q->getModel()->qualifyColumn('has_variants'), false));
+        // مفتاح البدائل الجنيسة (TAS-2980): المادة الفعالة والتركيز بصيغة موحدة
+        static::saving(fn (Product $p) => $p->drug_key = \App\Services\Alternatives::drugKey($p->drug_ingredient, $p->drug_strength));
     }
 
     public static function withTemplates()
@@ -94,6 +103,7 @@ class Product extends Model
             'has_variants' => 'boolean',
             'track_batches' => 'boolean',
             'track_serials' => 'boolean',
+            'rx_required' => 'boolean',
             'storage_public' => 'boolean',
             'fulfilments' => 'array',
             'variant_options' => 'array',
@@ -272,6 +282,9 @@ class Product extends Model
             'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'has_units' => $this->units->isNotEmpty(),
             'menu_tags' => $this->menu_tags ?? [],
+            // البدائل والمنتجات المشابهة وبيانات الدواء (TAS-2980)
+            'relations_url' => $this->id ? route('products.relations', $this) : null, // صفوف البدائل تُجلب عند فتح النافذة
+            ...$this->only(['drug_ingredient', 'drug_strength', 'drug_form', 'drug_maker', 'sfda_no', 'rx_required']),
             'modifier_groups' => $this->id ? $this->modifierGroupLinks->pluck('id')->all() : [],
             'storage' => $this->storage ?: 'ambient', 'storage_public' => $this->storage_public,
             'fulfilments' => $this->fulfilments ?: array_keys(self::FULFILMENTS),
@@ -368,6 +381,22 @@ class Product extends Model
     public function variantLabel(): string
     {
         return implode(' / ', array_values((array) $this->variant_values));
+    }
+
+    /** البدائل والمنتجات المشابهة والمكملة التي حددها التاجر من هذا الصنف (TAS-2980) */
+    public function relatedLinks(): HasMany
+    {
+        return $this->hasMany(ProductRelation::class)->orderBy('sort')->orderBy('id');
+    }
+
+    /** وصف الدواء في سطر واحد: المادة الفعالة والتركيز والشكل */
+    public function drugLabel(): ?string
+    {
+        if (! $this->drug_ingredient) {
+            return null;
+        }
+
+        return trim($this->drug_ingredient.' '.$this->drug_strength).($this->drug_form ? ' · '.__(self::DRUG_FORMS[$this->drug_form] ?? $this->drug_form) : '');
     }
 
     public function batches(): HasMany

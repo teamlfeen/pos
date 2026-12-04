@@ -11,6 +11,7 @@ use App\Models\InsurancePlan;
 use App\Models\LabOrder;
 use App\Models\MedicalClinic;
 use App\Models\MedicalVisit;
+use App\Models\MedicalVisitDrug;
 use App\Models\MedicalVisitItem;
 use App\Models\Party;
 use App\Models\PatientFile;
@@ -21,6 +22,7 @@ use App\Models\User;
 use App\Services\Medical;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -242,7 +244,7 @@ class MedicalController extends Controller
     {
         $u = $request->user();
         $this->ownVisit($u, $visit);
-        $visit->load('party.patientProfile', 'clinic', 'doctor', 'policy.plan.company', 'approvals.items', 'invoice', 'appointment');
+        $visit->load('party.patientProfile', 'clinic', 'doctor', 'policy.plan.company', 'approvals.items', 'invoice', 'appointment', 'drugs.product', 'drugs.invoice:id,public_id,number');
         $lines = $this->medical->visitLines($visit);
 
         return view('medical.visit', [
@@ -253,6 +255,9 @@ class MedicalController extends Controller
             'registers' => CashRegister::where('branch_id', $visit->branch_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']),
             'history' => MedicalVisit::with('doctor:id,name')->where('party_id', $visit->party_id)->where('id', '!=', $visit->id)->latest('id')->limit(10)->get(),
             'files' => PatientFile::where('party_id', $visit->party_id)->latest('id')->limit(20)->get(),
+            // أدوية الوصفة (TAS-2980): أصناف بيانات الدواء أولًا
+            'drugProducts' => Product::where('establishment_id', $u->establishment_id)->where('is_active', true)->where('is_sellable', true)->where('type', '!=', 'service')
+                ->orderByRaw('CASE WHEN drug_key IS NULL THEN 1 ELSE 0 END')->orderBy('name')->limit(3000)->get(['id', 'name', 'drug_ingredient', 'drug_strength', 'drug_form']),
         ]);
     }
 
@@ -304,6 +309,34 @@ class MedicalController extends Controller
         $this->medical->removeItem($visit, $item);
 
         return back()->with('status', __('حُذفت الخدمة.'));
+    }
+
+    /** دواء في وصفة الزيارة (TAS-2980): صنف من المخزون، أو اسم يُكتب حين لا يتوفر في الصيدلية */
+    public function storeDrug(Request $request, MedicalVisit $visit): RedirectResponse
+    {
+        $this->ownVisit($request->user(), $visit);
+        abort_if($visit->status === 'cancelled', 422, __('الزيارة ملغاة.'));
+        $data = $request->validate([
+            'product_id' => ['nullable', 'integer', 'required_without:name', Rule::exists('products', 'id')->where('establishment_id', $visit->establishment_id)],
+            'name' => ['nullable', 'string', 'max:190', 'required_without:product_id'],
+            'dose' => ['nullable', 'string', 'max:60'], 'frequency' => ['nullable', 'string', 'max:60'],
+            'days' => ['nullable', 'integer', 'min:1', 'max:365'], 'quantity' => ['required', 'numeric', 'gt:0', 'max:9999'],
+            'note' => ['nullable', 'string', 'max:300'],
+        ], ['product_id.required_without' => __('اختر الدواء أو اكتب اسمه.'), 'name.required_without' => __('اختر الدواء أو اكتب اسمه.')]);
+        $product = isset($data['product_id']) ? Product::find($data['product_id']) : null;
+        $visit->drugs()->create(['product_id' => $product?->id, 'name' => $product?->name ?? $data['name']] + Arr::only($data, ['dose', 'frequency', 'days', 'quantity', 'note']));
+
+        return back()->with('status', __('أُضيف الدواء إلى الوصفة.'));
+    }
+
+    public function destroyDrug(Request $request, MedicalVisit $visit, MedicalVisitDrug $drug): RedirectResponse
+    {
+        $this->ownVisit($request->user(), $visit);
+        abort_unless($drug->medical_visit_id === $visit->id, 404);
+        abort_if($drug->invoice_id !== null, 422, __('صُرف هذا الدواء، فلا يُحذف من الوصفة.'));
+        $drug->delete();
+
+        return back()->with('status', __('حُذف الدواء من الوصفة.'));
     }
 
     public function storeApproval(Request $request, MedicalVisit $visit): RedirectResponse

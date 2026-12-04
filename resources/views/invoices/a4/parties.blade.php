@@ -38,6 +38,7 @@
                             @if ($via = \App\Services\PosDelivery::channelLine($ship, true))<tr><td class="k">منفذ التوصيل <span class="en">Delivery by</span></td><td class="v" style="font-weight:normal">{{ $via }}</td></tr>@endif
                         @endif
                         @if ($invoice->quotation?->order_number)<tr><td class="k">أمر البيع <span class="en">Sales order</span></td><td class="v mono" style="text-align:right">{{ $invoice->quotation->order_number }}</td></tr>@endif
+                        @if ($rx = $invoice->meta['prescription'] ?? null)<tr><td class="k">الوصفة الطبية <span class="en">Prescription</span></td><td class="v" style="text-align:right"><span class="mono">{{ $rx['number'] }}</span>@if (! empty($rx['doctor'])) · {{ $rx['doctor'] }}@endif</td></tr>@endif
                         @if ($invoice->originalInvoice)<tr><td class="k">{{ $originalLabel }} <span class="en">Original invoice</span></td><td class="v mono" style="text-align:right">{{ $invoice->originalInvoice->number }}</td></tr>@endif
                     </table>
                 </td></tr></table>

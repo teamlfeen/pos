@@ -234,6 +234,14 @@
                 <div id="apBadge" class="mt-3 hidden items-center gap-2 rounded-xl border border-slate-300 px-3 py-2 text-sm dark:border-slate-600"></div>
                 <div id="paySum" class="mt-3 hidden flex-wrap gap-1.5 text-xs"></div>
                 {{-- ملاحظة الفاتورة تحت الإجمالي (طلب حسن #66): زر يفتح نافذتها، وبعد الحفظ سطر صغير للتعديل أو الحذف (القيمة في #note المخفي)، ولها حقل في نافذة الدفع أيضًا --}}
+                {{-- الوصفة الطبية (TAS-2980): تظهر مع الأصناف التي تُصرف بوصفة، ورقم زيارة المجمع الطبي يربطها بالزيارة --}}
+                <div id="rxBox" class="mt-3 hidden rounded-xl border border-slate-300 p-3 dark:border-slate-600">
+                    <div class="mb-2 text-sm font-semibold">{{ __('الوصفة الطبية') }} <span id="rxItems" class="text-xs font-normal text-slate-500"></span></div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input id="rxNo" class="input" maxlength="40" dir="ltr" placeholder="{{ __('رقم الوصفة') }}" aria-label="{{ __('رقم الوصفة') }}">
+                        <input id="rxDoc" class="input" maxlength="120" placeholder="{{ __('الطبيب (اختياري)') }}" aria-label="{{ __('اسم الطبيب') }}">
+                    </div>
+                </div>
                 <textarea id="note" hidden maxlength="500"></textarea>
                     @unless ($restaurant)
                     <button type="button" id="noteAdd" class="mt-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white">
@@ -757,6 +765,14 @@
         <div id="pcOut" class="mt-3"></div>
     </dialog>
 
+    {{-- «غير متوفر — البدائل المتاحة» (TAS-2980) --}}
+    <dialog id="altDlg" class="m-auto max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="altTitle">
+        <div class="mb-1 flex items-start justify-between gap-3"><h3 id="altTitle" class="text-lg font-bold"></h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+        <p id="altIng" class="mb-2 hidden text-sm text-slate-500" dir="auto"></p>
+        <div id="altList" class="divide-y divide-slate-100 dark:divide-slate-800"></div>
+        <div class="mt-4 flex flex-wrap justify-end gap-2"><button type="button" id="altAnyway" class="btn btn-ghost"></button></div>
+    </dialog>
+
     <dialog id="keysDlg" class="m-auto w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">{{ __('اختصارات لوحة المفاتيح') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <div class="grid gap-x-6 sm:grid-cols-2">
@@ -921,6 +937,7 @@
     window.__ ??= s => (window.I18N && window.I18N[s]) || s; // app.js (module) يُحمَّل بعد هذا السكربت
     const POS = (() => {
         const products = @json($products);
+        const RX_LOAD = @json($rxLoad ?? null); // وصفة زيارة المجمع الطبي (?rx=)
         const CAT_ART = @json((object) $catArt);
         const TOURIST = @json($tourist ?? null); // وضع السائح: {countries, nationality, min} أو null
         let tourist = null; // {name, passport, nationality} لفاتورة السائح الحالية
@@ -1195,7 +1212,7 @@
             .toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
             .replace(/\s+/g, ' ').trim();
         // نص البحث لكل صنف: الاسم والاسم الإنجليزي والرقم والباركودات والماركة والتصنيف والصنف الأب والوصف
-        const hay = p => p._h ??= fold([p.name, p.en, p.sku, ...(p.barcodes || []).map(b => b.code), ...(p.units || []).map(u => u.code), p.brand, p.category, p.group, p.variant, p.desc].filter(Boolean).join(' | '));
+        const hay = p => p._h ??= fold([p.name, p.en, p.sku, ...(p.barcodes || []).map(b => b.code), ...(p.units || []).map(u => u.code), p.brand, p.category, p.group, p.variant, p.desc, p.ing].filter(Boolean).join(' | '));
         function searchList(q) {
             q = fold(q);
             if (!q) return [];
@@ -1339,6 +1356,10 @@
         let curLine = null;
         const SCAN_PH = $('scan').placeholder;
         const cur = () => cart.includes(curLine) ? curLine : cart[cart.length - 1];
+        let altSkip = false; // إضافة الصنف بلا عرض البدائل (اختيار من النافذة نفسها أو «على أي حال»)
+        const ALT_ORDER = {alternative: 0, generic: 1, similar: 2, suggested: 3};
+        const ALT_LABEL = {alternative: __('بديل'), generic: __('بديل جنيس'), similar: __('مشابه'), suggested: __('مقترح')};
+        const availOf = p => !p.stocked ? Infinity : Math.round((p.stock - cart.filter(l => l.id === p.id && !l.loc).reduce((s, l) => s + l.qty * l.factor, 0)) * 1000) / 1000;
         // تنبيه عائم في الزاوية (window.toast من app.js)، والصندوق داخل الصفحة احتياطي
         function flash(msg, type = 'warning') { if (window.toast) return void window.toast(msg, type); $('err').textContent = msg; $('err').classList.remove('hidden'); setTimeout(() => $('err').classList.add('hidden'), 3500); }
         const serialCell = (l, i) => {
@@ -1352,6 +1373,8 @@
         // mods: undefined = تُفتح نافذة الإضافات للصنف الذي له إضافات، null = بلا إضافات (فاتورة محمّلة من عرض سعر أو طلب)
         function add(p, qty = 1, price = null, unit = null, serial = null, mods = undefined) {
             if (p.out) return flash(__('«:x» نفد اليوم.').replace(':x', p.name));
+            // الصنف غير المتوفر يعرض بدائله المتوفرة أولًا (TAS-2980)، لا عند تحميل فاتورة أو طلب (mods = null)
+            if (!altSkip && mods === undefined && p.stocked && !p.bundle && !p.digital && availOf(p) - qty < 0 && offerAlts(p, () => { altSkip = true; add(p, qty, price, unit, serial, mods); altSkip = false; })) return;
             const so = soCur();
             if (so && !so.items.some(i => i.product_id === p.id)) return flash(__('«:x» ليس من بنود أمر البيع :n — أقفل الأمر أولًا ثم أضفه في فاتورة جديدة.').replace(':x', p.name).replace(':n', so.number));
             if (p.track) return addSerial(p, serial);
@@ -1552,6 +1575,7 @@
         document.addEventListener('keydown', e => { if (e.key === 'Escape') $('discMenu').hidden = true; });
         addEventListener('scroll', () => { $('discMenu').hidden = true; }, true);
         function render() {
+            rxSync();
             soApply(); discSync(); syncNote(); reprice(); renderApproval(); renderGoal();
             const short = shortages();
             const c = cur();
@@ -2085,7 +2109,7 @@
             render();
         }
 
-        function clear() { custOk = false; invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
+        function clear() { if ($('rxNo')) { $('rxNo').value = ''; $('rxDoc').value = ''; } custOk = false; invDisc = null; codePromo = null; tourist = null; approval = null; $('note').value = ''; cart = []; pays = [{method: 'cash', amount: '0.00'}]; requestId = null; acceptUrl = null; hold = {}; $('reqBadge').classList.add('hidden'); $('party').value = ''; $('type').value = 'simplified'; if ($('plSel')) $('plSel').value = ''; $('err').classList.add('hidden'); RST?.reset(); syncDeposit(); render(); }
 
         // ===== الإصدار (ومع انقطاع الشبكة: طابور على الجهاز يتزامن تلقائيًا) =====
         // كل محاولة لها معرّف ثابت client_uuid، فلو الرد ضاع والخادم سجّلها ما تتكرر عند المزامنة
@@ -2206,6 +2230,7 @@
                 approval_token: approval?.token || null,
                 below_cost_ok: BELOW_WARN ? belowOk : undefined,
                 notes: $('note').value.trim() || null,
+                prescription: rxPayload(),
                 party_id: $('party').value || null,
                 price_list_id: $('plSel')?.value || null,
                 promo_code: codePromo?.code || null,
@@ -2747,7 +2772,8 @@
             if (!$('payBtn').disabled && custAskNeeded() && !Object.keys(shortages()).length) { custWait = false; $('custAsk').showModal(); return $('caGo').focus(); }
             if ($('payBtn').disabled) return flash(__('افتح وردية أولًا'));
             const short = Object.values(shortages());
-            if (short.length) return flash(__('الكمية غير كافية: ') + short.map(p => `${p.name} (${__('المتوفر')} ${Math.max(0, p.stock)})`).join(__('، ')));
+            if (short.length) { if (!offerAlts(short[0], null)) flash(__('الكمية غير كافية: ') + short.map(p => `${p.name} (${__('المتوفر')} ${Math.max(0, p.stock)})`).join(__('، '))); else $('altAnyway').classList.add('hidden'); return; }
+            if (rxItems().length && !$('rxNo').value.trim()) { flash(__('هذه الأصناف تُصرف بوصفة طبية: :names. اكتب رقم الوصفة.').replace(':names', rxItems().join(__('، '))), 'error'); return $('rxNo').focus(); }
             setSplit(false);
             pays = pays.filter(p => PRE.includes(p.method)); // العربون/النقاط/البطاقة تبقى، والمبالغ الجزئية تُدخل من جديد
             qDraft = {details: {}, attachments: {}}; qDraftKey = null; $('qCardRef').value = ''; $('qTrRef').value = '';
@@ -3204,6 +3230,7 @@
             const words = fold(q).split(' ');
             return products.filter(p => p.sku !== 'DELIVERY' && words.every(w => hay(p).includes(w))).slice(0, 8).map(p => ({p, qty: 1}));
         }
+        let pcAlts = [];
         function pcShow(hit) {
             const p = hit.p, qtyTxt = n => (+n).toLocaleString('en-US', {maximumFractionDigits: 3});
             $('pcHits').classList.add('hidden');
@@ -3220,7 +3247,9 @@
                 ${unitRows ? `<div class="mt-2 divide-y divide-slate-100 text-sm dark:divide-slate-800">${unitRows}</div>` : ''}
                 ${p.bundle ? `<p class="mt-2 text-xs text-slate-500">${__('الطقم:')} ${esc(p.bundle)}</p>` : ''}
                 <div class="mt-3 flex justify-between text-sm"><span>${__('المتوفر في هذا الصندوق')}</span><span class="tabular-nums font-semibold">${stockTxt}</span></div>
-                ${p.stocked && !p.bundle ? `<div id="pcAvail" class="mt-2 text-sm text-slate-500">${__('جارٍ تحميل بقية الفروع…')}</div>` : ''}`;
+                ${p.stocked && !p.bundle ? `<div id="pcAvail" class="mt-2 text-sm text-slate-500">${__('جارٍ تحميل بقية الفروع…')}</div>` : ''}
+                ${p.ing ? `<p class="mt-2 text-sm"><span class="text-slate-500">${__('المادة الفعالة')}:</span> <span dir="auto">${esc(p.ing)}</span>${p.rx ? ` <span class="badge ms-1">${__('بوصفة طبية')}</span>` : ''}</p>` : ''}
+                ${(pcAlts = altsOf(p)).length ? `<div class="mt-3"><div class="mb-1 text-xs font-semibold text-slate-500">${__('البدائل والمشابهة')}</div><div class="divide-y divide-slate-100 text-sm dark:divide-slate-800">${pcAlts.map(a => altRow(a, false)).join('')}</div></div>` : ''}`;
             if (!p.stocked || p.bundle) return;
             fetch(`{{ url('/pos/availability') }}/${p.id}`, {headers: {Accept: 'application/json'}})
                 .then(r => r.ok ? r.json() : Promise.reject())
@@ -3860,6 +3889,66 @@
                 else flash(__('تم حفظ الكود، ولا يشمل أصناف السلة الحالية.'));
             } catch { err(__('التحقق من الكود يحتاج اتصالًا بالإنترنت.')); } finally { $('codeOk').disabled = false; }
         });
+        // ===== البدائل والصيدلية (TAS-2980) =====
+        // المتاح من الصنف بعد ما في السلة، والبدائل: المحددة، ثم الجنيسة (المادة الفعالة والتركيز)، ثم المقترحة من التصنيف بسعر قريب
+        function altsOf(p) {
+            const seen = new Map();
+            (p.alts || []).forEach(([id, k]) => seen.has(id) || seen.set(id, k));
+            if (p.gk) products.forEach(x => x.gk === p.gk && x.id !== p.id && !seen.has(x.id) && seen.set(x.id, 'generic'));
+            let list = [...seen].map(([id, k]) => ({p: products.find(x => x.id === id), k})).filter(a => a.p && a.p.id !== p.id && !a.p.out);
+            if (!list.length && p.category_id) list = products.filter(x => x.id !== p.id && x.category_id === p.category_id && !x.out && x.sku !== 'DELIVERY'
+                && (!p.price || (x.price >= p.price * 0.5 && x.price <= p.price * 1.5)) && availOf(x) > 0).slice(0, 6).map(x => ({p: x, k: 'suggested'}));
+            return list.sort((a, b) => (availOf(b.p) > 0) - (availOf(a.p) > 0) || ALT_ORDER[a.k] - ALT_ORDER[b.k] || a.p.price - b.p.price);
+        }
+        const altRow = (a, btn) => {
+            const n = availOf(a.p), stock = !a.p.stocked ? __('خدمة') : n > 0 ? __('متوفر · :n').replace(':n', (+n).toLocaleString('en-US', {maximumFractionDigits: 3})) : __('نفد');
+            return `<div class="flex items-center justify-between gap-3 py-2">
+                <div class="min-w-0"><div class="font-medium">${esc(a.p.name)} <span class="badge ms-1">${ALT_LABEL[a.k]}</span></div>
+                ${a.p.ing ? `<div class="text-xs text-slate-500" dir="auto">${esc(a.p.ing)}</div>` : ''}
+                <div class="text-xs ${n > 0 ? 'text-slate-500' : 'text-rose-600'}">${stock}${a.p.rx ? ' · ' + __('بوصفة طبية') : ''}</div></div>
+                <div class="flex shrink-0 items-center gap-2"><span class="font-semibold tabular-nums">${money(shownPrice(a.p))}</span>${btn && n > 0 ? `<button type="button" class="btn btn-primary !px-3 !py-1.5 text-sm" data-alt="${a.p.id}">${__('إضافة')}</button>` : ''}</div></div>`;
+        };
+        let altCtx = null;
+        // «غير متوفر — البدائل المتاحة»: تُعرض البدائل المتوفرة فقط، و«أضفه على أي حال» يُكمل كما كان (ويُنبَّه بالنقص عند الدفع)
+        function offerAlts(p, anyway) {
+            const list = altsOf(p).filter(a => availOf(a.p) > 0);
+            if (!list.length) return false;
+            altCtx = {anyway};
+            $('altTitle').textContent = __('«:x» غير متوفر — البدائل المتاحة').replace(':x', p.name);
+            $('altIng').textContent = p.ing || ''; $('altIng').classList.toggle('hidden', !p.ing);
+            $('altList').innerHTML = list.map(a => altRow(a, true)).join('');
+            $('altAnyway').textContent = __('أضف «:x» على أي حال').replace(':x', p.name); $('altAnyway').classList.toggle('hidden', !anyway);
+            $('altDlg').showModal(); $('altList').querySelector('[data-alt]')?.focus();
+            return true;
+        }
+        $('altList').addEventListener('click', e => {
+            const b = e.target.closest('[data-alt]'); if (!b) return;
+            const p = products.find(x => x.id === +b.dataset.alt); altCtx = null; $('altDlg').close();
+            if (p) { altSkip = true; add(p); altSkip = false; }
+        });
+        $('altAnyway').addEventListener('click', () => { const go = altCtx?.anyway; altCtx = null; $('altDlg').close(); go?.(); });
+        $('altDlg').addEventListener('close', () => focusScan());
+        // الوصفة الطبية: تظهر حين تكون في السلة أصناف تُصرف بوصفة، أو حين تُحمَّل وصفة زيارة
+        function rxItems() { return [...new Set(cart.filter(l => products.find(x => x.id === l.id)?.rx).map(l => l.name))]; }
+        function rxSync() {
+            const box = $('rxBox'); if (!box) return;
+            const names = rxItems();
+            box.classList.toggle('hidden', !names.length && !$('rxNo').value.trim());
+            $('rxItems').textContent = names.length ? '(' + names.join(__('، ')) + ')' : '';
+        }
+        function rxPayload() { return $('rxNo')?.value.trim() ? {number: $('rxNo').value.trim(), doctor: $('rxDoc').value.trim() || null} : undefined; }
+        // صرف وصفة زيارة المجمع الطبي (?rx=VIS-…)
+        // بعد استعادة الفاتورة المحفوظة (microtask)، وفي فاتورة جديدة إن كانت الحالية غير فارغة
+        if (RX_LOAD && OPEN) setTimeout(() => {
+            if (cart.length || $('party').value) { const n = tabs.list.length; newTab(); if (tabs.list.length === n) return; }
+            const missing = [];
+            RX_LOAD.items.forEach(i => { const p = i.product_id && products.find(x => x.id === i.product_id); if (p) { altSkip = true; add(p, i.quantity, null, null, null, null); altSkip = false; } else missing.push(i.name); });
+            $('rxNo').value = RX_LOAD.number; $('rxDoc').value = RX_LOAD.doctor || '';
+            if (RX_LOAD.party_id && [...$('party').options].some(o => o.value == RX_LOAD.party_id)) { $('party').value = RX_LOAD.party_id; $('party').dispatchEvent(new Event('change', {bubbles: true})); }
+            rxSync();
+            flash(missing.length ? __('أُضيفت أدوية الوصفة :n، وليست في الصيدلية: :x').replace(':n', RX_LOAD.number).replace(':x', missing.join(__('، '))) : __('أُضيفت أدوية الوصفة :n إلى السلة.').replace(':n', RX_LOAD.number), missing.length ? 'warning' : 'success');
+            history.replaceState(null, '', location.pathname + location.search.replace(/([?&])rx=[^&]*&?/, '$1').replace(/[?&]$/, ''));
+        }, 0);
         function touristDlg() {
             $('tourN').value = tourist?.name || ''; $('tourP').value = tourist?.passport || ''; $('tourC').value = tourist?.nationality || '';
             $('tourDlg').showModal(); $('tourN').focus();
