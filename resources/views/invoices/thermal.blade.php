@@ -36,7 +36,7 @@
     .grand td { font-size: 1.3em; font-weight: bold; border-top: 1px solid #000; padding-top: 4px; }
     .grand.first td { border-top: 0; padding-top: 0; }
     .toolbar { text-align: center; padding: 10px; }
-    .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
+    .toolbar button, .toolbar a { display: inline-block; padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     .toolbar a.on { border-color: #000; font-weight: bold; }
     @media print { body { background: #fff; } .toolbar { display: none; } }
 </style>
@@ -44,7 +44,7 @@
 <body>
 @unless ($forPdf)
     {{-- نافذة المعاينة (printDialog) تنقل المقاسات وتحميل PDF إلى رأسها وتخفي هذا الشريط --}}
-    <div class="toolbar" data-pd-toolbar>
+    <div class="toolbar" data-pd-toolbar dir="{{ \App\Support\Locales::dir() }}">
         <button type="button" onclick="window.print()">{{ __('طباعة') }}</button>
         @forelse ($formats ?? [] as $f)<a href="{{ $f['url'] }}" data-pd-format @class(['on' => $f['active']]) @if ($f['active']) data-pd-active @endif>{{ $f['label'] }}</a>@empty<a href="{{ request()->fullUrlWithQuery(['width' => 58]) }}">{{ __('58 ملم') }}</a><a href="{{ request()->fullUrlWithQuery(['width' => 80]) }}">{{ __('80 ملم') }}</a>@endforelse
         @isset($pdfUrl)<a href="{{ $pdfUrl }}" data-pd-pdf download>{{ __('تحميل PDF') }}</a>@endisset

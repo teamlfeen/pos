@@ -73,7 +73,7 @@
 </style>
 </head>
 <body>
-<div class="toolbar">
+<div class="toolbar" dir="{{ \App\Support\Locales::dir() }}">
     <button type="button" class="primary" onclick="window.print()">{{ __('طباعة') }}</button>
     @if ($a4)
         <a href="?format=thermal">{{ __('طباعة حرارية') }}</a>

@@ -28,12 +28,12 @@
     .dl .qr { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: .85em; }
     .dl .qr img { width: 22mm; height: 22mm; }
     .toolbar { text-align: center; padding: 10px; }
-    .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
+    .toolbar button, .toolbar a { display: inline-block; padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     @media print { body { background: #fff; } .toolbar { display: none; } }
 </style>
 </head>
 <body>
-<div class="toolbar">
+<div class="toolbar" dir="{{ \App\Support\Locales::dir() }}">
     <button type="button" onclick="window.print()">{{ __('طباعة') }}</button>
     <a href="?width=58">{{ __('58 ملم') }}</a><a href="?width=80">{{ __('80 ملم') }}</a>
 </div>

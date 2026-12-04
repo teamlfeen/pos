@@ -46,7 +46,7 @@
     .price { font-weight: 800; font-size: {{ $small ? 1.45 : 1.7 }}em; direction: ltr; white-space: nowrap; }
     .cur { font-size: .6em; font-weight: 600; }
     .toolbar { text-align: center; padding: 10px; font-size: 14px; }
-    .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
+    .toolbar button, .toolbar a { display: inline-block; padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     .roll + .roll { margin-top: 3mm; }
     @if ($preview ?? false)
     body { padding: 6mm 0; overflow-x: hidden; }
