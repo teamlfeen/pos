@@ -15757,5 +15757,6 @@
     "أُلغي ربط :name، ولم يعد يصل إلى منشأتك.": ":name was disconnected and no longer has access to your business.",
     "رابط :name يبدأ بـ https وعلى نطاقه فقط (:hosts).": "The :name link must start with https and be on its own domain (:hosts).",
     "حُفظت روابط الإضافات، وصارت أزرار الربط في لوحة التاجر تفتحها مباشرة.": "App links saved. The connect buttons in the merchant dashboard now open them directly.",
-    "رابط إضافة المنصة المنشورة في ChatGPT وClaude. يفتحه زر «الربط مع …» في لوحة التاجر مباشرة، ودون رابط يرجع الزر إلى الربط اليدوي برابط MCP.": "The platform’s published app link in ChatGPT and Claude. The “Connect with …” button in the merchant dashboard opens it directly; without a link the button falls back to manual connection with the MCP link."
+    "رابط إضافة المنصة المنشورة في ChatGPT وClaude. يفتحه زر «الربط مع …» في لوحة التاجر مباشرة، ودون رابط يرجع الزر إلى الربط اليدوي برابط MCP.": "The platform’s published app link in ChatGPT and Claude. The “Connect with …” button in the merchant dashboard opens it directly; without a link the button falls back to manual connection with the MCP link.",
+    "هذا المنتج لم يعد متاحًا في المتجر — تصفّح المنتجات المتاحة.": "This product is no longer available in the store — browse the available products."
 }

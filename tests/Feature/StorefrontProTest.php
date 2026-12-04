@@ -119,9 +119,9 @@ class StorefrontProTest extends TestCase
         auth()->logout();
         $this->assertSame([$this->store->branch_id], array_column($this->get($this->url('product', [$this->product->public_id]))->assertOk()->assertSee('الشحن والاسترجاع')->viewData('branches'), 'id'));
 
-        // صنف غير معروض في المتجر (موقوف) → 404
+        // صنف غير معروض في المتجر (موقوف) → منتجات المتجر مع تنبيه (BUG-3255)
         $this->product->update(['is_active' => false]);
-        $this->get($this->url('product', [$this->product->public_id]))->assertNotFound();
+        $this->get($this->url('product', [$this->product->public_id]))->assertRedirect()->assertSessionHas('status');
     }
 
     public function test_variant_product_page_lists_all_options_and_selects_by_query(): void

@@ -64,6 +64,7 @@ use App\Support\SearchMatch;
 use App\Support\StoreDomain;
 use App\Support\StoreMarks;
 use App\Support\Vehicles;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -77,6 +78,7 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /** المتجر الإلكتروني العام: الرئيسية والأصناف وصفحة المنتج والسلة وإتمام الطلب وطلباتي وتتبع الطلب */
 class StorefrontController extends Controller
@@ -293,11 +295,16 @@ class StorefrontController extends Controller
     }
 
     /** صفحة المنتج: المعرض والسعر والخيارات والكمية والوصف والمواصفات والتوفر في الفروع وأصناف مشابهة */
-    public function product(Request $request, string $slug, string $product, SaleService $sales): View
+    public function product(Request $request, string $slug, string $product, SaleService $sales): View|RedirectResponse
     {
         $store = $this->store($slug);
         $products = $this->catalog($store);
-        ['model' => $model, 'head' => $head, 'source' => $source, 'variants' => $variants, 'selected' => $selected, 'models' => $models] = $this->productContext($request, $store, $products, $product, $sales);
+        try {
+            ['model' => $model, 'head' => $head, 'source' => $source, 'variants' => $variants, 'selected' => $selected, 'models' => $models] = $this->productContext($request, $store, $products, $product, $sales);
+        } catch (ModelNotFoundException|NotFoundHttpException) {
+            // رابط منتج حُذف أو أُخفي أو استُبدل: يبقى الزائر في المتجر بدل صفحة خطأ عامة (BUG-3255)
+            return redirect(StoreDomain::route('store.products', $store->slug))->with('status', __('هذا المنتج لم يعد متاحًا في المتجر — تصفّح المنتجات المتاحة.'));
+        }
         $tiles = $this->tiles($products);
         $key = $head->has_variants ? 'g'.$head->id : 'p'.$model->id;
         $images = $variants->mapWithKeys(fn ($p) => [$p['id'] => $models[$p['id']]->galleryUrls() ?: $source->galleryUrls()]);
