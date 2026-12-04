@@ -94,6 +94,8 @@ class Permissions
             'gifting-settings' => ['إعدادات الهدايا والمناسبات', ['gifting.settings'], ['settings']],
             'appointments' => ['حجز المواعيد: التقويم والحضور وإعادة الجدولة', ['appointments'], ['sell']],
             'appointment-settings' => ['الخدمات ومقدموها وسياسة الحجز', ['appointments.setup'], ['settings']],
+            'lab' => ['المختبر والأشعة: الطلبات والعينات والنتائج والتسليم', ['lab'], ['sell']],
+            'lab-catalog' => ['دليل الفحوص والقيم المرجعية والباقات', ['lab.catalog'], ['settings']],
         ]],
         'stock' => ['المخزون', [
             'products' => ['الأصناف', ['products', 'categories', 'pos.products', 'stock-planning'], null, [

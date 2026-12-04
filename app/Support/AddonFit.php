@@ -37,6 +37,7 @@ final class AddonFit
         'gifting' => ['sectors' => ['gifts'], 'kinds' => ['sweets', 'dates', 'perfumes', 'oud', 'roastery', 'bakery']],
         'rental' => ['sectors' => ['rental']],
         'appointments' => ['sectors' => ['services'], 'kinds' => ['salon', 'optics', 'pharmacy', 'medical_supplies', 'tailoring', 'auto_repair', 'car_wash', 'device_repair'], 'start' => ['salon']],
+        'lab' => ['kinds' => ['medical_lab', 'radiology'], 'start' => ['medical_lab', 'radiology']],
         'tourist' => ['sectors' => ['fashion', 'beauty', 'electronics', 'gifts'], 'kinds' => ['dates', 'roastery', 'carpets', 'oud']],
         'price_checker' => ['sectors' => ['general', 'food', 'electronics', 'home', 'building', 'fashion', 'beauty', 'stationery', 'sports', 'gifts', 'pets_agri', 'automotive']],
         'serials' => ['sectors' => ['electronics'], 'kinds' => ['car_dealer', 'motorcycles', 'tires', 'batteries', 'jewelry', 'watches', 'bicycles', 'tools', 'appliances', 'equipment_rental', 'tools_rental'],

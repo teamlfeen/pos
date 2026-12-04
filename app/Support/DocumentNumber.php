@@ -19,6 +19,7 @@ class DocumentNumber
         'work_order' => 'WO',
         'rental_contract' => 'RC',
         'appointment' => 'APT',
+        'lab_order' => 'LAB',
         'transfer' => 'TR',
         'transfer_receipt' => 'GR',
         'release_slip' => 'RS',

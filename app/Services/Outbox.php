@@ -32,6 +32,7 @@ class Outbox
         'rental_return' => ['secondary', 'تذكير بإرجاع المؤجَّر'],
         'appointment' => ['basic', 'تأكيد الموعد وتغييره'],
         'appointment_reminder' => ['secondary', 'تذكير بالموعد'],
+        'lab_result' => ['basic', 'رابط نتيجة الفحص للمريض'],
     ];
 
     /** سبب منع آخر رسالة أو فشلها (no_balance | daily_limit | send_failed)، وnull إن أُرسلت */

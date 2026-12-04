@@ -101,6 +101,8 @@ use App\Http\Controllers\SerialNumberController;
 use App\Http\Controllers\ServiceAppointmentController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\BookingController;
+use App\Http\Controllers\LabController;
+use App\Http\Controllers\LabResultController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SignupController;
 use App\Http\Controllers\SmartReorderController;
@@ -457,6 +459,13 @@ Route::middleware([StoreLocale::class])->controller(BookingController::class)->n
         Route::post('/cancel', 'cancel')->middleware('throttle:10,1')->name('cancel');
         Route::post('/reschedule', 'reschedule')->middleware('throttle:10,1')->name('reschedule');
     });
+});
+// نتيجة الفحص للمريض (TAS-2982): رابط سري، وآخر 4 أرقام من الجوال قبل العرض
+Route::middleware([StoreLocale::class])->controller(LabResultController::class)->prefix('lr/{token}')->where(['token' => '[A-Za-z0-9_-]{43}'])->name('lab-result.')->group(function () {
+    Route::get('/', 'show')->middleware('throttle:60,1')->name('show');
+    Route::post('/', 'unlock')->middleware('throttle:6,1,lab-unlock')->name('unlock');
+    Route::get('/pdf', 'pdf')->middleware('throttle:20,1')->name('pdf');
+    Route::get('/files/{item}/{index}', 'file')->whereNumber(['item', 'index'])->middleware('throttle:60,1')->name('file');
 });
 // رابط توثيق البريد (TAS-3051): موقّع ومؤقت، يعمل بلا دخول
 Route::get('/account/verify-email/{user}/{hash}', [AccountController::class, 'verifyEmail'])->wherePublicId('user')->middleware(['signed', 'throttle:10,1'])->name('account.verify-email');
@@ -992,6 +1001,41 @@ Route::middleware('auth')->group(function () {
             Route::post('/{appointment}/reschedule', 'reschedule')->wherePublicId('appointment')->name('reschedule');
             Route::post('/{appointment}/cancel', 'cancel')->wherePublicId('appointment')->name('cancel');
             Route::post('/{appointment}/remind', 'remind')->wherePublicId('appointment')->name('remind');
+        });
+    });
+    // المختبر ومركز الأشعة (إضافة lab، TAS-2982): الدليل للإعدادات، والطلبات والنتائج للموظف، والاعتماد بإجراء approve
+    Route::controller(LabController::class)->prefix('lab')->name('lab.')->group(function () {
+        Route::middleware('can:settings')->prefix('catalog')->name('catalog.')->group(function () {
+            Route::get('/', 'catalog')->name('index');
+            Route::post('/', 'storeTest')->name('store');
+            Route::post('/starter', 'starter')->name('starter');
+            Route::get('/{test}', 'showTest')->wherePublicId('test')->name('show');
+            Route::put('/{test}', 'updateTest')->wherePublicId('test')->name('update');
+            Route::put('/{test}/params', 'params')->wherePublicId('test')->name('params');
+            Route::delete('/{test}', 'destroyTest')->wherePublicId('test')->name('destroy');
+        });
+        Route::middleware('can:sell')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::post('/scan', 'scan')->name('scan');
+            Route::prefix('{order}')->where(['order' => '[a-z0-9]{20}'])->name('orders.')->group(function () {
+                Route::get('/', 'show')->name('show');
+                Route::post('/advance', 'advance')->name('advance');
+                Route::post('/deliver', 'deliver')->name('deliver');
+                Route::post('/cancel', 'cancel')->name('cancel');
+                Route::post('/invoice', 'invoice')->name('invoice');
+                Route::get('/print', 'print')->name('print');
+                Route::get('/pdf', 'pdf')->name('pdf');
+                Route::get('/label', 'label')->name('label');
+                Route::prefix('items/{item}')->where(['item' => '[0-9]+'])->name('items.')->group(function () {
+                    Route::put('/result', 'result')->name('result');
+                    Route::post('/approve', 'approve')->name('approve');
+                    Route::post('/reopen', 'reopen')->name('reopen');
+                    Route::post('/files', 'upload')->name('upload');
+                    Route::get('/files/{index}', 'file')->whereNumber('index')->name('file');
+                    Route::delete('/files/{index}', 'remove')->whereNumber('index')->name('remove');
+                });
+            });
         });
     });
     // معرض السيارات (إضافة vehicles، TAS-2931): الإعدادات قبل صفحة السيارة

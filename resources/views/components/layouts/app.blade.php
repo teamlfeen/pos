@@ -155,6 +155,10 @@
             ['appointments.index', 'تقويم المواعيد', 'M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1zM9 15l2 2 4-4', $u->can('sell')],
             ['appointments.setup', 'الخدمات ومقدموها', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1M19 8v6M16 11h6', $u->can('settings')],
         ],
+        'المختبر والأشعة' => [
+            ['lab.index', 'طلبات الفحص', 'M9 3h6M10 3v6L4.5 18.5A2 2 0 006.2 21h11.6a2 2 0 001.7-2.5L14 9V3M7 15h10', $u->can('sell')],
+            ['lab.catalog.index', 'دليل الفحوص', 'M4 6h16M4 12h16M4 18h10', $u->can('settings')],
+        ],
         'إيجار المعدات' => [
             ['rentals.pos', 'نقطة التأجير', 'M3 7h18v12H3zM3 11h18M7 15h2M16 3H8l-2 4h12z', $u->can('sell')],
             ['rentals.index', 'عقود الإيجار', 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6', $u->can('sell')],
