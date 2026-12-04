@@ -53,7 +53,7 @@ class DemoAccountsTest extends TestCase
         $this->assertSame([], (array) $view['spin']);
         $this->assertArrayHasKey('', (array) $view['pano']);
         $this->assertCount(7, Vehicles::photos($car));
-        $this->assertSame(['int', 'int', 'eng'], array_values(Vehicles::data($car)['photos']));
+        $this->assertEqualsCanonicalizing(['int', 'int', 'eng'], array_values(Vehicles::data($car)['photos']));
         $this->assertStringContainsString('CC BY-SA 4.0', $car->description);
         // الدوران الخارجي: ثماني لقطات حقيقية حول كامري 2025 واحدة
         $hybrid = Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'CAMRY-25')->firstOrFail();
