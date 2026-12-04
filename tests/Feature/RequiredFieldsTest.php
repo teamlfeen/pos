@@ -32,6 +32,8 @@ class RequiredFieldsTest extends TestCase
         // طلب التوثيق: required_if:legal_type — خطوة السجل التجاري أو وثيقة العمل الحر حسب نوع الكيان (TAS-2958)
         '/settings/legal-request|cr_number', '/settings/legal-request|freelance_number',
         // بيانات المالك للعمل الحر فقط (TAS-3052): التاريخ الميلادي أو الهجري حسب التقويم المختار، والجنسية للإقامة، والصورة بلا نفاذ
+        // نافذتا الرفض والإلغاء في شاشة طلبات التوصيل: رابطهما يُضبط لكل طلب عند الفتح (TAS-3065)
+        '/restaurant/delivery|reason',
         '/settings/legal-request|birth_g', '/settings/legal-request|expiry_g', '/settings/legal-request|nationality', '/settings/legal-request|id_image',
     ];
 

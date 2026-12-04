@@ -37,6 +37,8 @@ use App\Http\Controllers\InfluencerController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\InvoicePayController;
 use App\Http\Controllers\InvoiceRequestController;
+use App\Http\Controllers\DeliveryAppController;
+use App\Http\Controllers\DeliveryOrderController;
 use App\Http\Controllers\KitchenController;
 use App\Http\Controllers\KitchenStationController;
 use App\Http\Controllers\LabController;
@@ -840,6 +842,18 @@ Route::middleware('auth')->group(function () {
         Route::post('/requests/{tableRequest}/reject', 'rejectRequest')->wherePublicId('tableRequest')->name('requests.reject');
         Route::get('/tickets/{ticket}/print', 'ticket')->name('tickets.print');
     });
+    // طلبات تطبيقات التوصيل (TAS-3065): شاشة واحدة لكل المنصات في الفرع
+    Route::controller(DeliveryOrderController::class)->prefix('restaurant/delivery')->name('restaurant.delivery.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/feed', 'feed')->name('feed');
+        Route::post('/pause', 'pause')->name('pause');
+        Route::post('/{order}/accept', 'accept')->wherePublicId('order')->name('accept');
+        Route::post('/{order}/reject', 'reject')->wherePublicId('order')->name('reject');
+        Route::post('/{order}/ready', 'ready')->wherePublicId('order')->name('ready');
+        Route::post('/{order}/complete', 'complete')->wherePublicId('order')->name('complete');
+        Route::post('/{order}/cancel', 'cancel')->wherePublicId('order')->name('cancel');
+        Route::post('/{order}/link', 'link')->wherePublicId('order')->name('link');
+    });
     Route::controller(KitchenController::class)->prefix('kitchen')->name('kitchen.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/feed', 'feed')->name('feed');
@@ -1516,6 +1530,17 @@ Route::middleware('auth')->group(function () {
             Route::put('/{branch}', 'update')->wherePublicId('branch')->name('update');
             // امتداد رابط المنيو (TAS-3044)
             Route::put('/{branch}/link', 'link')->wherePublicId('branch')->name('link');
+        });
+        // تطبيقات التوصيل (TAS-3065): حساب لكل منصة في كل فرع، وربط الأصناف، وتسوية المستحقات
+        Route::middleware('can:settings')->controller(DeliveryAppController::class)->prefix('delivery-apps')->name('restaurant.delivery-apps.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::post('/links', 'link')->name('links.store');
+            Route::delete('/links/{link}', 'unlink')->name('links.destroy');
+            Route::put('/{channel}', 'update')->wherePublicId('channel')->name('update');
+            Route::delete('/{channel}', 'destroy')->wherePublicId('channel')->name('destroy');
+            Route::post('/{channel}/rotate', 'rotate')->wherePublicId('channel')->name('rotate');
+            Route::post('/{channel}/settle', 'settle')->wherePublicId('channel')->name('settle');
         });
         // أقسام المطبخ: تذكرة وشاشة لكل قسم حسب تصنيف القائمة
         Route::middleware('can:settings')->controller(KitchenStationController::class)->prefix('kitchen-stations')->name('restaurant.stations.')->group(function () {

@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Branch;
 use App\Models\CashRegister;
+use App\Delivery\DeliveryApps;
+use App\Models\DeliveryOrder;
 use App\Models\DiningTable;
 use App\Models\Invoice;
 use App\Models\KitchenTicket;
@@ -89,6 +91,46 @@ class RestaurantOrders
         $this->ticket($order, $ticketLines, $user);
 
         return $order;
+    }
+
+    /**
+     * طلب منصة توصيل مقبول (TAS-3065): طلب مطعم «توصيل» بمصدر المنصة ورقمها، وتذكرة مطبخ بأصنافه المربوطة.
+     * لا يظهر في «الطاولات» لأن متابعته وتحصيله من شاشة طلبات التطبيقات.
+     */
+    public function fromDelivery(DeliveryOrder $delivery, ?User $user): ?RestaurantOrder
+    {
+        $delivery->loadMissing('branch.establishment', 'branch.activity', 'channel');
+        if (! self::branchOn($delivery->branch) || RestaurantOrder::query()->where('delivery_order_id', $delivery->id)->exists()) {
+            return null;
+        }
+        $from = Carbon::now(config('app.display_timezone'))->startOfDay()->tz(config('app.timezone'));
+        $last = (int) RestaurantOrder::query()->where('branch_id', $delivery->branch_id)->where('created_at', '>=', $from)->lockForUpdate()->max('number');
+        $remarks = array_filter(array_map(fn ($i) => ! empty($i['remark']) ? $i['name'].': '.$i['remark'] : null, $delivery->items ?? []));
+        $order = new RestaurantOrder([
+            'establishment_id' => $delivery->establishment_id, 'branch_id' => $delivery->branch_id, 'number' => $last + 1, 'user_id' => $user?->id, 'status' => 'open',
+            'service' => 'delivery', 'delivery_order_id' => $delivery->id,
+            'delivery' => array_filter(['name' => $delivery->customer_name, 'phone' => $delivery->customer_phone, 'address' => $delivery->address]) ?: null,
+            'notes' => mb_substr(implode(' — ', array_filter([$delivery->channel->label().' #'.$delivery->display_id, $delivery->notes, ...$remarks])), 0, 500),
+            'total' => (float) $delivery->total, 'revision' => 1,
+        ]);
+        $lines = array_values(array_map(fn ($i) => ['product_id' => (int) $i['product_id'], 'quantity' => (float) $i['quantity']], array_filter($delivery->items ?? [], fn ($i) => ! empty($i['product_id']))));
+        [$items, $ticketLines] = $this->diff($delivery->establishment_id, [], $lines);
+        $order->items = $items;
+        $order->save();
+        $this->ticket($order, $ticketLines, $user);
+
+        return $order;
+    }
+
+    /** فاتورة طلب المنصة تُغلق طلب المطعم المربوط به */
+    public function closeDelivery(DeliveryOrder $delivery, Invoice $invoice): void
+    {
+        $order = RestaurantOrder::query()->where('delivery_order_id', $delivery->id)->lockForUpdate()->first();
+        if (! $order || $order->status !== 'open') {
+            return;
+        }
+        $order->fill(['status' => 'paid', 'invoice_id' => $invoice->id, 'paid' => (float) $invoice->total, 'total' => (float) $invoice->total, 'closed_at' => now(), 'revision' => $order->revision + 1])->save();
+        $this->stamp($invoice, $order);
     }
 
     /** فاتورة الطلب الإلكتروني تُغلق طلب المطعم المربوط به (وإن فُوتر قبل قبوله يصل المطبخ الآن) */
@@ -298,6 +340,10 @@ class RestaurantOrders
         $ticket->save();
         if ($to === 'ready' && $was !== 'ready') {
             $this->notifyReady($ticket, $actor);
+            // طلب منصة توصيل: «جاهز للاستلام» يصل المنصة حين تجهز كل تذاكره
+            if ($ticket->order?->delivery_order_id) {
+                app(DeliveryApps::class)->kitchenReady($ticket->order, $actor);
+            }
         }
 
         return $ticket;

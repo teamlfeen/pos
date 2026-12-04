@@ -46,6 +46,7 @@ class Chart
                     ['1105', 'شيكات تحت التحصيل', 'Cheques under collection', 'asset', true, 'group_cheque_in'],
                     ['1106', 'مستحقات الشبكة (مدى والبطاقات)', 'Card settlements receivable', 'asset', true, 'group_network'],
                     ['1107', 'مستحقات اشتر الآن وادفع لاحقًا', 'BNPL receivables', 'asset', true, 'group_bnpl'],
+                    ['1108', 'مستحقات تطبيقات التوصيل', 'Delivery apps receivables', 'asset', true, 'group_delivery'],
                     ['1110', 'العملاء (ذمم مدينة)', 'Accounts receivable', 'asset', false, 'receivable'],
                     ['1120', 'المخزون', 'Inventory', 'asset', false, 'inventory'],
                     ['1130', 'ضريبة القيمة المضافة — المدخلات', 'VAT input', 'asset', false, 'vat_input'],

@@ -25,6 +25,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/caddy/ask', fn (Request $request) => in_array($d = StoreDomain::normalize($request->query('domain')), \App\Support\Brand::hosts(), true) || StoreDomain::establishmentFor($d)
     ? response('ok') : response('unknown', 404))->middleware('throttle:120,1')->name('caddy.ask');
 
+// طلبات تطبيقات التوصيل (TAS-3065): رابط لكل حساب منصة في فرع، والتوقيع حسب طريقة الربط
+Route::post('/hooks/delivery/{token}', \App\Http\Controllers\DeliveryWebhookController::class)
+    ->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:600,1')->name('delivery.webhook');
+
 Route::post('/hooks/{provider}/{token}', [StoreIntegrationController::class, 'webhook'])
     ->where(['provider' => 'zid|salla', 'token' => '[A-Za-z0-9]{48}'])->middleware('throttle:240,1')->name('integrations.webhook');
 

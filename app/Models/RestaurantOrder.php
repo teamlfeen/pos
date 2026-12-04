@@ -75,6 +75,11 @@ class RestaurantOrder extends Model
         return $this->belongsTo(Invoice::class);
     }
 
+    public function deliveryOrder(): BelongsTo
+    {
+        return $this->belongsTo(DeliveryOrder::class);
+    }
+
     public function onlineOrder(): BelongsTo
     {
         return $this->belongsTo(OnlineOrder::class);

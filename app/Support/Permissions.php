@@ -62,6 +62,7 @@ class Permissions
             'gift-cards' => ['بطاقات الهدايا والقسائم', ['gift-cards'], ['sell', 'manage-cash', 'settings']],
             'kitchen' => ['شاشة المطبخ', ['kitchen', 'restaurant.tickets', 'restaurant.sold-out'], ['kitchen', 'sell']],
             'restaurant-orders' => ['طلبات المطعم', ['restaurant.orders', 'restaurant.requests'], ['sell']],
+            'delivery-orders' => ['طلبات تطبيقات التوصيل', ['restaurant.delivery'], ['sell']],
         ]],
         'orders' => ['الطلبات', [
             'online-orders' => ['طلبات المتجر الإلكتروني', ['online-orders'], ['sell', 'manage-cash'], [
@@ -180,6 +181,7 @@ class Permissions
             'loyalty' => ['برنامج الولاء', ['loyalty', 'parties.loyalty'], ['settings']],
             'imports' => ['استيراد البيانات', ['imports'], null],
             'restaurant' => ['الطاولات وأقسام المطبخ والإضافات والمنيو الإلكتروني', ['restaurant.tables', 'restaurant.stations', 'restaurant.modifiers', 'menu-settings'], ['settings']],
+            'delivery-apps' => ['تطبيقات التوصيل', ['restaurant.delivery-apps'], ['settings']],
         ]],
         'access' => ['المستخدمون والصلاحيات', [
             'users' => ['المستخدمون', ['users'], ['users']],

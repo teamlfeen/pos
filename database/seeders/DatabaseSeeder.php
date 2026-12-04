@@ -484,6 +484,7 @@ class DatabaseSeeder extends Seeder
             ['product_id' => $ids['مندي لحم'], 'quantity' => 1], ['product_id' => $ids['برجر لحم'], 'quantity' => 2, 'modifiers' => [$mods['جبن شيدر'], $mods['بدون بصل']]], ['product_id' => $ids['عصير برتقال'], 'quantity' => 2],
         ]]);
         $orders->save($owner, $register, ['service' => 'takeaway', 'total' => 53, 'items' => [['product_id' => $ids['شاورما عربي'], 'quantity' => 2], ['product_id' => $ids['بطاطس مقلية'], 'quantity' => 1]]]);
+        $this->seedDeliveryApps($owner, $register, $ids);
     }
 
     /** سجل مبيعات مستورد لـ 24 شهرًا (حتى الشهر الماضي) بأنماط موسمية مختلفة — لتجربة موسمية المبيعات */
@@ -1733,6 +1734,63 @@ class DatabaseSeeder extends Seeder
             }
         }
         collect($rows)->chunk(500)->each(fn ($c) => DB::table('store_stats')->insert($c->all()));
+    }
+
+    /**
+     * تطبيقات التوصيل (TAS-3065) في مطعم التجربة: هنقرستيشن وجاهز وكيتا عن طريق Deliverect ونينجا بالربط المباشر (حسابات تجربة لا تتصل بالمنصات)،
+     * وطلبات بكل الحالات: جديد، وجديد بصنف غير مربوط، وقيد التحضير في المطبخ، وجاهز، ومستلمة بفواتيرها على حسابات المستحقات.
+     */
+    private function seedDeliveryApps(User $owner, CashRegister $register, array $ids): void
+    {
+        $apps = app(\App\Delivery\DeliveryApps::class);
+        if (! $register->openSession) {
+            app(\App\Services\RegisterSessionService::class)->open($register, 0, $owner);
+            $register->load('openSession');
+        }
+        $channels = [];
+        foreach ([['hungerstation', 'deliverect', 'CL-HS-0412', 20, false], ['jahez', 'deliverect', 'CL-JZ-0412', 18, false], ['keeta', 'deliverect', 'CL-KT-0412', 15, false], ['ninja', 'direct', 'NJ-7781', 17, true]] as [$platform, $connector, $ref, $rate, $auto]) {
+            $account = FinancialAccount::create(['establishment_id' => $owner->establishment_id, 'type' => 'delivery', 'name' => 'مستحقات '.\App\Models\DeliveryChannel::PLATFORMS[$platform], 'is_active' => true]);
+            $channels[$platform] = \App\Models\DeliveryChannel::create([
+                'establishment_id' => $owner->establishment_id, 'branch_id' => $register->branch_id, 'platform' => $platform, 'connector' => $connector, 'store_ref' => $ref,
+                'credentials' => ['demo' => true] + ($connector === 'direct' ? ['secret' => \Illuminate\Support\Str::random(40)] : ['client_id' => 'demo-client', 'account_id' => 'demo-account', 'location_id' => 'demo-location', 'sandbox' => true]),
+                'financial_account_id' => $account->id, 'commission_rate' => $rate, 'prep_minutes' => 20, 'auto_accept' => $auto, 'last_order_at' => now(),
+            ]);
+        }
+        $n = 0;
+        $order = function (string $platform, string $display, string $customer, array $lines, string $state, int $ago, float $discount = 0) use ($apps, $channels, $owner, $register, &$n) {
+            $c = $channels[$platform];
+            $items = $apps->map($c, array_map(fn ($l) => ['external_id' => $l[0], 'name' => $l[1], 'quantity' => (float) $l[2], 'price' => (float) $l[3], 'remark' => $l[4] ?? null], $lines));
+            $subtotal = array_sum(array_map(fn ($l) => $l[2] * $l[3], $lines));
+            $o = \App\Models\DeliveryOrder::create([
+                'establishment_id' => $c->establishment_id, 'branch_id' => $c->branch_id, 'delivery_channel_id' => $c->id, 'platform' => $platform,
+                'external_id' => 'demo-'.(++$n), 'display_id' => $display, 'customer_name' => $customer, 'address' => 'حي الملقا، الرياض', 'items' => $items,
+                'subtotal' => $subtotal, 'discount' => $discount, 'total' => $subtotal - $discount, 'paid' => true,
+            ]);
+            $o->forceFill(['created_at' => now()->subMinutes($ago), 'updated_at' => now()->subMinutes($ago)])->save();
+            if ($state !== 'new') {
+                $apps->accept($o, $owner, 20);
+            }
+            if ($state === 'ready') {
+                $apps->ready($o->fresh(), $owner);
+            }
+            if ($state === 'completed') {
+                $apps->complete($o->fresh(), $owner, $register);
+            }
+            // أوقات واقعية: القبول بعد دقيقتين، والتحضير 14 إلى 22 دقيقة
+            if ($state !== 'new') {
+                $at = $o->created_at;
+                $o->refresh()->forceFill(['accepted_at' => $at->copy()->addMinutes(2), 'pickup_at' => $at->copy()->addMinutes(22)] + (in_array($state, ['ready', 'completed'], true)
+                    ? ['ready_at' => $at->copy()->addMinutes(14 + $n * 2)] : []) + ($state === 'completed' ? ['completed_at' => $at->copy()->addMinutes(25 + $n * 2)] : []))->save();
+            }
+        };
+        $order('hungerstation', 'H-4821', 'ريم', [['5003', 'مندي لحم', 1, 65], ['5014', 'Fresh orange juice', 2, 12]], 'completed', 140, 6.5);
+        $order('jahez', '77310', 'عبدالله', [['5005', 'شاورما عربي', 3, 22], ['5006', 'بطاطس مقلية', 2, 9]], 'completed', 110);
+        $order('keeta', 'K9A2', 'سارة', [['5001', 'برجر لحم', 2, 34, 'جبن شيدر'], ['5011', 'قهوة عربية', 1, 8]], 'completed', 95);
+        $order('ninja', '30551', 'فيصل', [['5004', 'كبسة دجاج', 2, 40]], 'completed', 80);
+        $order('keeta', 'K9F7', 'منيرة', [['5004', 'كبسة دجاج', 1, 40], ['5007', 'حمص', 1, 12]], 'accepted', 12);
+        $order('ninja', '30618', 'تركي', [['5002', 'برجر دجاج', 2, 30, 'بدون بصل'], ['5006', 'بطاطس مقلية', 1, 9]], 'ready', 18);
+        $order('hungerstation', 'H-4907', 'نورة', [['5001', 'برجر لحم', 2, 34], ['5006', 'بطاطس مقلية', 2, 9]], 'new', 2);
+        $order('jahez', '77402', 'خالد', [['JZ-FAM-4', 'وجبة عائلية (4 أشخاص)', 1, 129], ['5008', 'سلطة فتوش', 1, 15]], 'new', 1);
     }
 
     private function brief(): bool
