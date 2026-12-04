@@ -85,4 +85,9 @@ return [
         'claude' => env('AI_CLAUDE_PLUGIN_URL'),
     ],
 
+    // الموعد عن بعد (TAS-2981): خادم Jitsi لغرف الفيديو التلقائية (المنصة تستطيع تشغيل خادمها الخاص)
+    'video' => [
+        'jitsi' => env('JITSI_URL', 'https://meet.jit.si'),
+    ],
+
 ];

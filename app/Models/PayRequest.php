@@ -48,13 +48,19 @@ class PayRequest extends Model
     /** رابط من نقطة البيع: على فاتورة صادرة (TAS-3003)، أو على طلب لا تُصدر فاتورته إلا بعد الدفع (TAS-3017) */
     public function forInvoice(): bool
     {
-        return $this->invoice_id !== null || $this->cash_register_id !== null;
+        return $this->invoice_id !== null || $this->cash_register_id !== null || $this->appointment_id !== null;
+    }
+
+    /** عربون موعد (TAS-2981) */
+    public function appointment(): BelongsTo
+    {
+        return $this->belongsTo(Appointment::class);
     }
 
     /** طلب نقطة البيع ينتظر الدفع ولم تصدر فاتورته بعد */
     public function pendingSale(): bool
     {
-        return $this->invoice_id === null && $this->sale !== null;
+        return $this->invoice_id === null && $this->appointment_id === null && $this->sale !== null;
     }
 
     public function register(): BelongsTo

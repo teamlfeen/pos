@@ -262,3 +262,9 @@ Artisan::command('library:import-off {--pages=50 : عدد الصفحات في ه
     $this->info(($r['done'] ? 'اكتملت الدورة' : 'يُستأنف لاحقًا من '.($r['queue'][0] ?? '').'* صفحة '.$r['page']).": أُضيف {$r['added']}، وحُدِّث {$r['updated']}، وتُخطّي {$r['skipped']}. أصناف المكتبة: {$r['items']}.");
 })->purpose('Import Saudi consumer products from Open Food Facts into the product library (resumable batches)');
 Schedule::command('library:import-off', ['--pages' => 40])->hourlyAt(17)->between('01:00', '06:00')->timezone(config('app.display_timezone'))->withoutOverlapping();
+
+// حجز المواعيد (TAS-2981): المواعيد التي انتهت مهلة دفع عربونها تُلغى ويتحرر وقتها
+Artisan::command('appointments:expire', function () {
+    $this->info('المواعيد المحررة: '.app(\App\Services\Bookings::class)->expireUnpaid());
+})->purpose('إلغاء المواعيد التي لم يكتمل دفع عربونها في المهلة');
+Schedule::command('appointments:expire')->everyFiveMinutes()->withoutOverlapping();

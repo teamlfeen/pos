@@ -125,9 +125,14 @@ class AutoRemindersTest extends TestCase
             ->assertSessionHasErrors(['r.rental_return.channel', 'r.rental_return.hours', 'r.rental_return.attempts']);
 
         $est = $this->owner->establishment->fresh();
+        // بلا الإيجار تبقى قاعدة المواعيد وحدها (TAS-2981)، وبلا الإضافتين يختفي القسم
         $est->update(['addons' => array_values(array_diff(Addons::enabled($est), ['rental']))]);
         Once::flush();
         $this->owner->unsetRelation('establishment'); // المستخدم نفسه في الطلبات التالية
+        $this->get('/settings/message-credits')->assertOk()->assertSee('data-rule="appointment"', false)->assertDontSee('data-rule="rental_return"', false);
+        $est->update(['addons' => array_values(array_diff(Addons::enabled($est), ['rental', 'appointments']))]);
+        Once::flush();
+        $this->owner->unsetRelation('establishment');
         $this->get('/settings/message-credits')->assertOk()->assertDontSee('data-reminders', false);
         $this->put('/settings/message-credits/reminders', [])->assertNotFound();
     }

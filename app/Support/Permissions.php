@@ -92,6 +92,8 @@ class Permissions
             'vehicle-settings' => ['مواصفات السيارات والتمويل والعربون', ['vehicles.settings'], ['settings']],
             'gifting' => ['الهدايا والورد: جدول التوصيل وبطاقات الإهداء وصورة التسليم', ['gifting'], ['sell']],
             'gifting-settings' => ['إعدادات الهدايا والمناسبات', ['gifting.settings'], ['settings']],
+            'appointments' => ['حجز المواعيد: التقويم والحضور وإعادة الجدولة', ['appointments'], ['sell']],
+            'appointment-settings' => ['الخدمات ومقدموها وسياسة الحجز', ['appointments.setup'], ['settings']],
         ]],
         'stock' => ['المخزون', [
             'products' => ['الأصناف', ['products', 'categories', 'pos.products', 'stock-planning'], null, [

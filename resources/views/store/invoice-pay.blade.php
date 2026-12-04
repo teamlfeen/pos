@@ -74,6 +74,10 @@
                 @if ($invoice)
                     <h2 class="font-bold">{{ __('الفاتورة :number', ['number' => '']) }}<bdi dir="ltr" class="tabular-nums">{{ $invoice->number }}</bdi></h2>
                     <a href="{{ StoreDomain::route('invoices.public', $invoice->public_token) }}" class="shrink-0 text-xs underline" target="_blank" rel="noopener">{{ __('عرض الفاتورة') }}</a>
+                @elseif ($req->appointment_id && $req->appointment)
+                    {{-- عربون موعد (TAS-2981) --}}
+                    <h2 class="font-bold">{{ __('عربون الموعد :number', ['number' => '']) }}<bdi dir="ltr" class="tabular-nums">{{ $req->reference() }}</bdi></h2>
+                    <a href="{{ \App\Services\Bookings::manageUrl($req->appointment) }}" class="shrink-0 text-xs underline" data-appointment-link>{{ __('عرض موعدك') }}</a>
                 @else
                     <h2 class="font-bold">{{ __('الطلب :number', ['number' => '']) }}<bdi dir="ltr" class="tabular-nums">{{ $req->reference() }}</bdi></h2>
                     <span class="shrink-0 text-xs text-slate-500" data-invoice-after>{{ __('تصدر الفاتورة بعد الدفع') }}</span>

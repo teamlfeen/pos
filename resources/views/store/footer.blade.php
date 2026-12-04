@@ -17,6 +17,7 @@
     ]);
     // «راسلنا» (TAS-2916): صندوق رسائل المتجر للعميل المسجّل، والزائر يدخل أولًا ثم يصل إليه
     $chat = \App\Services\Messaging::customersOn($est) ? \App\Support\StoreDomain::route('store.messages', $store->slug) : null;
+    $booking = \App\Services\Bookings::listed($est) ? \App\Services\Bookings::publicUrl($est) : null; // حجز المواعيد (TAS-2981)
     $badges = array_values(array_filter($est->legalBadges(), fn ($b) => in_array($b['key'], $fd['badges'], true)));
     $payLogos = $fd['saved'] ? $fd['payments'] : $store->livePaymentLogos();
     $logos = array_values(array_diff($payLogos, ['cod']));
@@ -80,10 +81,13 @@
                 </ul>
             </nav>
         @endforeach
-        @if ($contacts || $chat)
+        @if ($contacts || $chat || $booking)
             <div class="col-span-2 {{ $col }}" data-footer-contact>
                 <div class="font-bold">{{ __('تواصل معنا') }}</div>
                 <ul class="mt-3 space-y-2.5 text-slate-600 dark:text-slate-300">
+                    @if ($booking)
+                        <li><a href="{{ $booking }}" class="inline-flex items-center gap-2 font-semibold hover:underline" data-contact="booking"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z"/><path d="M9 15l2 2 4-4"/></svg>{{ __('احجز موعدًا') }}</a></li>
+                    @endif
                     @if ($chat)
                         <li><a href="{{ $chat }}" class="inline-flex items-center gap-2 font-semibold hover:underline" data-contact="chat"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/></svg>{{ __('راسلنا من هنا') }}</a></li>
                     @endif

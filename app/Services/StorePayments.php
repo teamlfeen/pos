@@ -583,7 +583,7 @@ class StorePayments
         }
         $invoice ??= Invoice::find($p->fresh()->invoice_id);
         if ($p->mode === 'platform') {
-            $label = self::label($p).' — '.$invoice->number;
+            $label = self::label($p).' — '.($invoice?->number ?? PosPayLinks::requestOf($p)?->reference());
             $at = now()->addDays((int) self::platform()['hold_days']);
             StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'kind' => 'payment', 'amount' => $p->amount, 'description' => $label, 'available_at' => $at]);
             if ((float) $p->fee > 0) {

@@ -79,10 +79,10 @@
             @csrf @method('PUT')
             <div>
                 <h2 class="font-bold">{{ __('التذكير الآلي') }}</h2>
-                <p class="mt-1 text-sm text-slate-500">{{ __('يذكّر العميل قبل موعد استلام المؤجَّر أو إرجاعه برسالة نصية (:sms ريال) أو اتصال آلي يقرأ التذكير بصوت واضح (:call ريال للمكالمة).', ['sms' => rtrim(rtrim(number_format($sms, 3), '0'), '.'), 'call' => rtrim(rtrim(number_format($settings['price']['call'], 3), '0'), '.')]) }}</p>
+                <p class="mt-1 text-sm text-slate-500">{{ __('يذكّر العميل قبل موعده برسالة نصية (:sms ريال) أو اتصال آلي يقرأ التذكير بصوت واضح (:call ريال للمكالمة).', ['sms' => rtrim(rtrim(number_format($sms, 3), '0'), '.'), 'call' => rtrim(rtrim(number_format($settings['price']['call'], 3), '0'), '.')]) }}</p>
             </div>
             <div class="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-                @foreach (\App\Services\AutoReminders::RULES as $key => [$label, $when])
+                @foreach ($reminderRules as $key => [$label, $when])
                     @php $r = $reminders[$key]; @endphp
                     <div class="grid items-center gap-3 px-4 py-3 md:grid-cols-[1fr_9rem_15rem_9rem]" data-rule="{{ $key }}">
                         <label class="flex items-center gap-2 font-medium">

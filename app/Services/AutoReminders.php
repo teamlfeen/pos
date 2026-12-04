@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Appointment;
 use App\Models\CustomerReminder;
 use App\Models\Establishment;
 use App\Models\RentalContract;
@@ -9,7 +10,7 @@ use App\Support\Addons;
 use Carbon\CarbonInterface;
 
 /**
- * التذكير الآلي للعملاء (TAS-2883): قبل موعد استلام المؤجَّر أو إرجاعه بمدة يحددها التاجر، برسالة نصية أو اتصال آلي،
+ * التذكير الآلي للعملاء (TAS-2883): قبل موعد استلام المؤجَّر أو إرجاعه، أو قبل الموعد المحجوز (TAS-2981)، بمدة يحددها التاجر، برسالة نصية أو اتصال آلي،
  * من رصيد الرسائل. المكالمة التي لا تتم تُعاد بعد 30 دقيقة حتى عدد المحاولات، وما منعه نفاد الرصيد يُعاد كل ساعة حتى الموعد.
  * الإعداد في establishments.settings.auto_reminders.
  */
@@ -19,7 +20,11 @@ class AutoReminders
     public const RULES = [
         'rental_pickup' => ['تذكير باستلام المؤجَّر', 'قبل موعد الاستلام'],
         'rental_return' => ['تذكير بإرجاع المؤجَّر', 'قبل موعد الإرجاع'],
+        'appointment' => ['تذكير بالموعد', 'قبل الموعد المحجوز'],
     ];
+
+    /** الإضافة التي تعمل بها كل قاعدة */
+    public const ADDONS = ['rental_pickup' => 'rental', 'rental_return' => 'rental', 'appointment' => 'appointments'];
 
     public const HOURS = [2, 6, 12, 24, 48];
 
@@ -42,10 +47,29 @@ class AutoReminders
         $est->forceFill(['settings' => array_merge((array) $est->settings, ['auto_reminders' => $rules])])->save();
     }
 
-    /** موعد الحدث الذي يُذكَّر به */
-    public static function eventAt(string $rule, RentalContract $c): CarbonInterface
+    /** القواعد المتاحة للمنشأة حسب إضافاتها */
+    public static function rulesFor(Establishment $est): array
     {
-        return $rule === 'rental_pickup' ? $c->starts_at : $c->ends_at;
+        return array_filter(self::RULES, fn ($r, $key) => Addons::on($est, self::ADDONS[$key]), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /** موعد الحدث الذي يُذكَّر به */
+    public static function eventAt(string $rule, RentalContract|Appointment $c): CarbonInterface
+    {
+        return $rule === 'rental_return' ? $c->ends_at : $c->starts_at;
+    }
+
+    /** موضوع التذكير ما زال قائمًا: العقد بحالته، أو الموعد محجوزًا ولم يبدأ */
+    private static function subject(string $rule, int $id): RentalContract|Appointment|null
+    {
+        if ($rule === 'appointment') {
+            $a = Appointment::query()->with('establishment', 'service', 'provider', 'branch')->find($id);
+
+            return $a && $a->status === 'booked' ? $a : null;
+        }
+        $c = RentalContract::query()->with('establishment', 'party', 'branch')->find($id);
+
+        return $c && $c->status === ($rule === 'rental_pickup' ? 'reserved' : 'active') ? $c : null;
     }
 
     /** يرسل ما حان وقته ويعيد المحاولات. يرجع عدد ما أُرسل */
@@ -69,11 +93,25 @@ class AutoReminders
                 });
         }
 
+        Appointment::query()->with('establishment', 'service', 'provider', 'branch')->where('status', 'booked')
+            ->whereBetween('starts_at', [now(), now()->addHours($max)])
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('customer_reminders')->where('customer_reminders.rule', 'appointment')->whereColumn('customer_reminders.subject_id', 'appointments.id'))
+            ->orderBy('id')->chunkById(200, function ($list) use (&$sent) {
+                foreach ($list as $a) {
+                    $set = self::settings($a->establishment)['appointment'];
+                    if (! $set['on'] || ! Addons::on($a->establishment, 'appointments') || $a->starts_at->gt(now()->addHours($set['hours']))) {
+                        continue;
+                    }
+                    $r = CustomerReminder::query()->firstOrCreate(['rule' => 'appointment', 'subject_id' => $a->id], ['establishment_id' => $a->establishment_id, 'channel' => $set['channel']]);
+                    $sent += (int) ($r->wasRecentlyCreated && self::attempt($r, $a, $set));
+                }
+            });
+
         // المحاولات التالية لما لم يتم
         CustomerReminder::query()->where('status', 'pending')->where('next_at', '<=', now())->orderBy('id')->limit(500)->get()
             ->each(function (CustomerReminder $r) use (&$sent) {
-                $c = RentalContract::query()->with('establishment', 'party', 'branch')->find($r->subject_id);
-                $live = $c && $c->status === ($r->rule === 'rental_pickup' ? 'reserved' : 'active') && self::eventAt($r->rule, $c)->isFuture();
+                $c = self::subject($r->rule, $r->subject_id);
+                $live = $c && self::eventAt($r->rule, $c)->isFuture();
                 if (! $live) {
                     $r->update(['status' => 'expired', 'next_at' => null]);
 
@@ -85,15 +123,15 @@ class AutoReminders
         return $sent;
     }
 
-    private static function attempt(CustomerReminder $r, RentalContract $c, array $set): bool
+    private static function attempt(CustomerReminder $r, RentalContract|Appointment $c, array $set): bool
     {
-        $phone = OnlineOrderService::phone((string) $c->party?->phone);
+        $phone = OnlineOrderService::phone((string) ($c instanceof Appointment ? $c->customer_phone : $c->party?->phone));
         if (! $phone) {
             $r->update(['status' => 'failed', 'last_reason' => 'no_phone', 'next_at' => null]);
 
             return false;
         }
-        $kind = $r->rule;
+        $kind = $r->rule === 'appointment' ? 'appointment_reminder' : $r->rule;
         $ok = Outbox::send($c->establishment, $phone, self::text($r->rule, $c, $r->channel), $kind, $r->channel);
         $reason = $ok ? null : Outbox::$lastReason;
         if ($ok) {
@@ -111,8 +149,11 @@ class AutoReminders
     }
 
     /** نص الرسالة أو المكالمة بلغة العربية الفصحى، بالموعد بتوقيت المنشأة */
-    public static function text(string $rule, RentalContract $c, string $channel): string
+    public static function text(string $rule, RentalContract|Appointment $c, string $channel): string
     {
+        if ($c instanceof Appointment) {
+            return Bookings::text($c, 'reminder');
+        }
         $at = self::eventAt($rule, $c)->copy()->timezone(config('app.display_timezone'));
         $store = $c->branch?->name ? $c->establishment->name.' — '.$c->branch->name : $c->establishment->name;
         $args = ['store' => $store, 'number' => $c->number, 'date' => $at->format('Y-m-d'), 'time' => $at->format('H:i')];

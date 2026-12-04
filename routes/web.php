@@ -99,6 +99,8 @@ use App\Http\Controllers\SalesTargetController;
 use App\Http\Controllers\SeasonalityController;
 use App\Http\Controllers\SerialNumberController;
 use App\Http\Controllers\ServiceAppointmentController;
+use App\Http\Controllers\AppointmentController;
+use App\Http\Controllers\BookingController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SignupController;
 use App\Http\Controllers\SmartReorderController;
@@ -444,6 +446,18 @@ Route::prefix('rent/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller
     Route::get('/status', 'status')->middleware('throttle:60,1')->name('rental.menu.status');
 });
 Route::get('/m/{token}/logo.png', [TableMenuController::class, 'logo'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:60,1')->name('branch.menu.logo');
+// حجز المواعيد العام (TAS-2981): صفحة الحجز لكل منشأة، وصفحة العميل لموعده (الإلغاء وإعادة الجدولة والدفع والدخول عن بعد)
+Route::middleware([StoreLocale::class])->controller(BookingController::class)->name('booking.')->group(function () {
+    Route::get('/booking/{establishment}', 'show')->whereAlphaNumeric('establishment')->middleware('throttle:60,1')->name('show');
+    Route::post('/booking/{establishment}', 'store')->whereAlphaNumeric('establishment')->middleware('throttle:6,1,booking')->name('store');
+    Route::prefix('ap/{token}')->where(['token' => '[A-Za-z0-9_-]{43}'])->group(function () {
+        Route::get('/', 'manage')->middleware('throttle:60,1')->name('manage');
+        Route::get('/ics', 'ics')->middleware('throttle:30,1')->name('ics');
+        Route::post('/pay', 'pay')->middleware('throttle:10,1')->name('pay');
+        Route::post('/cancel', 'cancel')->middleware('throttle:10,1')->name('cancel');
+        Route::post('/reschedule', 'reschedule')->middleware('throttle:10,1')->name('reschedule');
+    });
+});
 // رابط توثيق البريد (TAS-3051): موقّع ومؤقت، يعمل بلا دخول
 Route::get('/account/verify-email/{user}/{hash}', [AccountController::class, 'verifyEmail'])->wherePublicId('user')->middleware(['signed', 'throttle:10,1'])->name('account.verify-email');
 
@@ -954,6 +968,30 @@ Route::middleware('auth')->group(function () {
             Route::post('/orders/{order}/photo', 'photo')->wherePublicId('order')->name('photo');
             Route::delete('/orders/{order}/photo', 'removePhoto')->wherePublicId('order')->name('photo.destroy');
             Route::get('/orders/{order}/photo', 'photoFile')->wherePublicId('order')->name('photo.file');
+        });
+    });
+    // حجز المواعيد (إضافة appointments، TAS-2981): التقويم، والخدمات ومقدموها وسياسة الحجز
+    Route::controller(AppointmentController::class)->prefix('appointments')->name('appointments.')->group(function () {
+        Route::middleware('can:settings')->prefix('setup')->name('setup')->group(function () {
+            Route::get('/', 'setup')->name('');
+            Route::put('/settings', 'saveSettings')->name('.settings');
+            Route::post('/services', 'storeService')->name('.services.store');
+            Route::put('/services/{service}', 'updateService')->wherePublicId('service')->name('.services.update');
+            Route::delete('/services/{service}', 'destroyService')->wherePublicId('service')->name('.services.destroy');
+            Route::post('/providers', 'storeProvider')->name('.providers.store');
+            Route::put('/providers/{provider}', 'updateProvider')->wherePublicId('provider')->name('.providers.update');
+            Route::delete('/providers/{provider}', 'destroyProvider')->wherePublicId('provider')->name('.providers.destroy');
+            Route::post('/providers/{provider}/time-off', 'storeTimeOff')->wherePublicId('provider')->name('.time-off.store');
+            Route::delete('/time-off/{timeOff}', 'destroyTimeOff')->whereNumber('timeOff')->name('.time-off.destroy');
+        });
+        Route::middleware('can:sell')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/slots', 'slots')->name('slots');
+            Route::post('/', 'store')->name('store');
+            Route::post('/{appointment}/status', 'status')->wherePublicId('appointment')->name('status');
+            Route::post('/{appointment}/reschedule', 'reschedule')->wherePublicId('appointment')->name('reschedule');
+            Route::post('/{appointment}/cancel', 'cancel')->wherePublicId('appointment')->name('cancel');
+            Route::post('/{appointment}/remind', 'remind')->wherePublicId('appointment')->name('remind');
         });
     });
     // معرض السيارات (إضافة vehicles، TAS-2931): الإعدادات قبل صفحة السيارة

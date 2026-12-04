@@ -198,6 +198,12 @@ class Branch extends Model
         return $this->hasMany(DiningTable::class);
     }
 
+    /** مقدمو الخدمة في حجز المواعيد (TAS-2981) */
+    public function appointmentProviders(): HasMany
+    {
+        return $this->hasMany(AppointmentProvider::class);
+    }
+
     public function locations(): HasMany
     {
         return $this->hasMany(Location::class);

@@ -351,6 +351,14 @@ class PosPayLinks
     /** رسالة الرابط غير الصالح للعميل */
     public function closedMessage(PayRequest $req): string
     {
+        if ($req->appointment_id) {
+            return match ($req->state()) {
+                'paid' => __('دُفع العربون وحُجز موعدك، شكرًا لك.'),
+                'expired' => __('انتهت مهلة الدفع. احجز الموعد من جديد.'),
+                default => __('أُلغي رابط الدفع.'),
+            };
+        }
+
         return match ($req->state()) {
             'paid' => __('دُفعت هذه الفاتورة، شكرًا لك.'),
             'expired' => __('انتهت صلاحية رابط الدفع. اطلب من المتجر رابطًا جديدًا.'),
@@ -365,6 +373,9 @@ class PosPayLinks
     public function settle(OnlinePayment $p): bool
     {
         $req = self::requestOf($p);
+        if ($req?->appointment_id) { // عربون موعد (TAS-2981)
+            return app(Bookings::class)->paid($req, $p);
+        }
         if ($req && $req->invoice_id === null) {
             return $req->pendingSale() ? $this->issue($req, $p) : false;
         }

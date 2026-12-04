@@ -30,6 +30,8 @@ class Outbox
         'chat_reply' => ['secondary', 'إشعار الرد على المحادثة'],
         'rental_pickup' => ['secondary', 'تذكير باستلام المؤجَّر'],
         'rental_return' => ['secondary', 'تذكير بإرجاع المؤجَّر'],
+        'appointment' => ['basic', 'تأكيد الموعد وتغييره'],
+        'appointment_reminder' => ['secondary', 'تذكير بالموعد'],
     ];
 
     /** سبب منع آخر رسالة أو فشلها (no_balance | daily_limit | send_failed)، وnull إن أُرسلت */

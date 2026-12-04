@@ -18,6 +18,7 @@ class DocumentNumber
         'invoice_request' => 'REQ',
         'work_order' => 'WO',
         'rental_contract' => 'RC',
+        'appointment' => 'APT',
         'transfer' => 'TR',
         'transfer_receipt' => 'GR',
         'release_slip' => 'RS',

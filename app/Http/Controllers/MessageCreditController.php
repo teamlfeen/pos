@@ -40,7 +40,8 @@ class MessageCreditController extends Controller
             'moves' => MessageCreditMove::query()->where('establishment_id', $est->id)->latest('id')->limit(20)->get(),
             'methods' => $request->user()->isOwner() ? $billing->methods() : [],
             'isOwner' => $request->user()->isOwner(),
-            'reminders' => Addons::on($est, 'rental') ? AutoReminders::settings($est) : null,
+            'reminders' => AutoReminders::rulesFor($est) ? AutoReminders::settings($est) : null,
+            'reminderRules' => AutoReminders::rulesFor($est),
             'callsOn' => Calls::available(),
         ]);
     }
@@ -59,16 +60,20 @@ class MessageCreditController extends Controller
     public function reminders(Request $request): RedirectResponse
     {
         $est = $request->user()->establishment;
-        abort_unless(Addons::on($est, 'rental'), 404);
+        $available = AutoReminders::rulesFor($est);
+        abort_unless($available, 404);
         $rules = [];
-        foreach (array_keys(AutoReminders::RULES) as $key) {
+        // تُحفظ القواعد المرسلة فقط، وما لم يُرسل يبقى كما هو
+        $available = array_intersect_key($available, (array) $request->input('r', []));
+        foreach (array_keys($available) as $key) {
             $rules += ["r.$key.on" => ['nullable', 'boolean'], "r.$key.channel" => ['required', Rule::in(['sms', 'call'])],
                 "r.$key.hours" => ['required', 'integer', Rule::in(AutoReminders::HOURS)], "r.$key.attempts" => ['required', 'integer', 'between:1,3']];
         }
         $data = $request->validate($rules, [], ['r.*.channel' => __('القناة'), 'r.*.hours' => __('التوقيت'), 'r.*.attempts' => __('المحاولات')]);
-        AutoReminders::save($est, collect(AutoReminders::RULES)->mapWithKeys(fn ($r, $key) => [$key => [
+        // قواعد الإضافات غير المفعّلة تبقى كما هي
+        AutoReminders::save($est, collect(AutoReminders::settings($est))->merge(collect($available)->mapWithKeys(fn ($r, $key) => [$key => [
             'on' => (bool) ($data['r'][$key]['on'] ?? false), 'channel' => $data['r'][$key]['channel'], 'hours' => (int) $data['r'][$key]['hours'], 'attempts' => (int) $data['r'][$key]['attempts'],
-        ]])->all());
+        ]]))->all());
 
         return redirect()->to(route('message-credits.show').'#reminders')->with('status', __('حُفظ التذكير الآلي.'));
     }
