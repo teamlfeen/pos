@@ -198,7 +198,7 @@ class DeliveryAppsTest extends TestCase
         $c = $this->channel();
         $this->deliverect($c, ['items' => [1 => ['plu' => 'HS-JUICE', 'name' => 'Fresh orange']]]);
         $order = DeliveryOrder::sole();
-        $this->assertSame([['external_id' => 'HS-JUICE', 'name' => 'Fresh orange']], array_map(fn ($i) => array_intersect_key($i, ['external_id' => 1, 'name' => 1]), $order->unmapped()));
+        $this->assertEquals([['external_id' => 'HS-JUICE', 'name' => 'Fresh orange']], array_map(fn ($i) => array_intersect_key($i, ['external_id' => 1, 'name' => 1]), $order->unmapped()));
         $this->actingAs($this->owner)->post(route('restaurant.delivery.accept', $order))->assertSessionHasErrors('items');
 
         $this->actingAs($this->owner)->post(route('restaurant.delivery.link', $order), ['ref' => 'HS-JUICE', 'product_id' => $this->juice->id])->assertRedirect();

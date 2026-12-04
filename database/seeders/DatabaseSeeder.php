@@ -484,7 +484,9 @@ class DatabaseSeeder extends Seeder
             ['product_id' => $ids['مندي لحم'], 'quantity' => 1], ['product_id' => $ids['برجر لحم'], 'quantity' => 2, 'modifiers' => [$mods['جبن شيدر'], $mods['بدون بصل']]], ['product_id' => $ids['عصير برتقال'], 'quantity' => 2],
         ]]);
         $orders->save($owner, $register, ['service' => 'takeaway', 'total' => 53, 'items' => [['product_id' => $ids['شاورما عربي'], 'quantity' => 2], ['product_id' => $ids['بطاطس مقلية'], 'quantity' => 1]]]);
-        $this->seedDeliveryApps($owner, $register, $ids);
+        if (! $this->brief()) {
+            $this->seedDeliveryApps($owner, $register, $ids);
+        }
     }
 
     /** سجل مبيعات مستورد لـ 24 شهرًا (حتى الشهر الماضي) بأنماط موسمية مختلفة — لتجربة موسمية المبيعات */
