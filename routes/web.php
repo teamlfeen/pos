@@ -238,6 +238,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/stores/{store}/owner/verification', [Admin\StoreController::class, 'ownerVerification'])->middleware('throttle:6,1')->name('stores.owner.verification');
         Route::post('/sector-requests/{sectorRequest}', [Admin\StoreController::class, 'sectorRequest'])->name('sector-requests.decide');
         Route::get('/stores/{store}/legal/document', [Admin\StoreController::class, 'legalDocument'])->name('stores.legal.document');
+        Route::get('/stores/{store}/legal/id-image', [Admin\StoreController::class, 'legalIdImage'])->name('stores.legal.id-image');
         Route::controller(Admin\LfeenMerchantController::class)->prefix('/stores/{store}/lfeen')->name('stores.lfeen.')->middleware('throttle:30,1')->group(function () {
             Route::post('/register', 'register')->name('register');
             Route::post('/sync', 'sync')->name('sync');
@@ -1366,6 +1367,7 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:settings')->controller(LegalRequestController::class)->group(function () {
             Route::put('/legal-request', 'update')->name('legal-request.update');
             Route::get('/legal-request/document', 'document')->name('legal-request.document');
+            Route::get('/legal-request/id-image', 'idImage')->name('legal-request.id-image');
         });
         // نفاذ في خطوة «الهوية» من طلب التوثيق (TAS-2961)
         Route::middleware('can:settings')->controller(NafathController::class)->group(function () {

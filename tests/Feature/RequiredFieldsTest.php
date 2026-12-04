@@ -31,6 +31,8 @@ class RequiredFieldsTest extends TestCase
         '/settings/mail|imap_host', '/settings/mail|imap_port', '/settings/mail|imap_encryption',
         // طلب التوثيق: required_if:legal_type — خطوة السجل التجاري أو وثيقة العمل الحر حسب نوع الكيان (TAS-2958)
         '/settings/legal-request|cr_number', '/settings/legal-request|freelance_number',
+        // بيانات المالك للعمل الحر فقط (TAS-3052): التاريخ الميلادي أو الهجري حسب التقويم المختار، والجنسية للإقامة، والصورة بلا نفاذ
+        '/settings/legal-request|birth_g', '/settings/legal-request|expiry_g', '/settings/legal-request|nationality', '/settings/legal-request|id_image',
     ];
 
     /** روابط ليست صفحات نماذج (ملفات، طباعة، JSON، روابط عامة…) */

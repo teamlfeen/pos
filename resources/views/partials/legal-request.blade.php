@@ -15,6 +15,26 @@
         'id_number' => __('رقم هوية المالك أو المفوض'),
         'id_name' => __('الاسم كما في الهوية'),
     ];
+    // بيانات صاحب الهوية في العمل الحر (TAS-3052)، وما أعاده نفاذ منها يُثبَّت
+    if ($lgFree) {
+        $lgChecklist += ['birth' => __('تاريخ ميلاد المالك'), 'id_expiry' => __('تاريخ انتهاء الهوية (سارية)'), 'nationality' => __('الجنسية')];
+        $lgNafathOk || $lgChecklist['id_image'] = __('صورة الهوية');
+    }
+    $lgNf = $lgNafathOk ? (array) $lgEst->legal_nafath_data : [];
+    $lgHy = \App\Support\Hijri::fromGregorian(now())[0];
+    $lgDateVals = function (string $name, $g, ?string $h) {
+        if (! $g) {
+            return [$name.'_cal' => 'g'];
+        }
+        if ($h) {
+            [$y, $m, $d] = array_map('intval', explode('-', $h));
+
+            return [$name.'_cal' => 'h', $name.'_hy' => $y, $name.'_hm' => $m, $name.'_hd' => $d];
+        }
+
+        return [$name.'_cal' => 'g', $name.'_g' => $g->format('Y-m-d')];
+    };
+    $lgLocked = fn (string $k) => isset($lgNf[$k]) ? (isset($lgNf[$k.'_hijri']) ? \App\Support\Hijri::format($lgNf[$k.'_hijri'])." (\u{2066}".$lgNf[$k]."\u{2069})" : $lgNf[$k]) : null;
 @endphp
 <section id="legal" class="card mb-6 min-w-0 scroll-mt-20" data-legal-request data-status="{{ $lgEst->legal_status }}">
     <div class="flex flex-wrap items-start gap-3">
@@ -31,7 +51,8 @@
                 onclick='openForm("dlg-legal", {{ json_encode([
                     'legal_type' => $lgEst->legal_type ?: 'company', 'cr_number' => $lgEst->cr_number, 'freelance_number' => $lgEst->freelance_number, 'sbc_url' => $lgEst->sbc_url,
                     'id_number' => $lgEst->legal_id_number, 'id_name' => $lgEst->legal_id_name, 'id_role' => $lgEst->legal_id_role ?: 'owner', 'activity' => $lgEst->legal_activity,
-                ], JSON_HEX_APOS | JSON_UNESCAPED_UNICODE) }}, "{{ route('legal-request.update') }}")'>{{ $lgSent ? __('تحديث طلب التوثيق') : __('طلب التوثيق') }}</button>
+                    'nationality' => $lgEst->legal_nationality ?? ($lgNf['nationality'] ?? ''),
+                ] + $lgDateVals('birth', $lgEst->legal_birth_date, $lgEst->legal_birth_hijri) + $lgDateVals('expiry', $lgEst->legal_id_expiry, $lgEst->legal_id_expiry_hijri), JSON_HEX_APOS | JSON_UNESCAPED_UNICODE) }}, "{{ route('legal-request.update') }}")'>{{ $lgSent ? __('تحديث طلب التوثيق') : __('طلب التوثيق') }}</button>
         @endif
     </div>
 
@@ -44,6 +65,18 @@
             <div><dt class="text-xs text-slate-500">{{ \App\Support\SaudiId::kind($lgEst->legal_id_number) ?? __('الهوية') }} · {{ __(\App\Services\LegalVerification::ID_ROLES[$lgEst->legal_id_role] ?? 'المالك') }}</dt><dd><bdi dir="ltr" class="font-mono">{{ $lgMask($lgEst->legal_id_number) }}</bdi>@if ($lgNafathOk) <span class="badge badge-good" data-legal-nafath>✓ {{ __('متحقق عبر نفاذ') }}</span>@endif</dd></div>
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('الاسم كما في الهوية') }}</dt><dd class="break-words">{{ $lgEst->legal_id_name ?: '—' }}</dd></div>
         </dl>
+        @if ($lgFree)
+            {{-- بيانات المالك (TAS-3052) --}}
+            <div class="mt-4 border-t border-slate-200 pt-3 dark:border-slate-800" data-legal-owner>
+                <h3 class="text-sm font-bold">{{ __('بيانات المالك') }}</h3>
+                <dl class="mt-2 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                    <div><dt class="text-xs text-slate-500">{{ __('تاريخ الميلاد') }}</dt><dd>{{ \App\Services\LegalVerification::dateHtml($lgEst, 'birth') }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">{{ __('تنتهي الهوية في') }}</dt><dd @class(['text-rose-600' => $lgEst->legal_id_expiry?->lt(today())])>{{ \App\Services\LegalVerification::dateHtml($lgEst, 'expiry') }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">{{ __('الجنسية') }}</dt><dd>{{ \App\Support\Nationalities::name($lgEst->legal_nationality) ?? '—' }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">{{ __('صورة الهوية') }}</dt><dd>@if ($lgEst->legal_id_image_path)<a data-preview class="underline" href="{{ route('legal-request.id-image') }}" target="_blank" rel="noopener" data-legal-id-image>{{ __('عرض الصورة') }}</a>@else{{ $lgNafathOk ? __('لا حاجة (متحقق عبر نفاذ)') : '—' }}@endif</dd></div>
+                </dl>
+            </div>
+        @endif
         @if ($lgEst->legal_status === 'pending')
             <p class="mt-3 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{!! str_replace('@@D@@', '<bdi dir="ltr">'.e($lgEst->legal_submitted_at?->timezone(config('app.display_timezone', 'Asia/Riyadh'))->format('Y-m-d H:i') ?? '').'</bdi>', e(__('أُرسل الطلب :date، وتراجعه المنصة عادة خلال يومي عمل. ستصلك النتيجة بالبريد وفي الإشعارات.', ['date' => '@@D@@']))) !!}</p>
         @elseif ($lgEst->legal_status === 'rejected')
@@ -147,6 +180,25 @@
                 </div>
             @endif
 
+            {{-- بيانات المالك للعمل الحر (TAS-3052): الوثيقة لفرد، فتُطلب بيانات صاحبها كما في الهوية --}}
+            <div class="fd-sec" data-when="legal_type=freelance">{{ __('بيانات المالك') }}</div>
+            <p class="sm:col-span-2 text-sm text-slate-500">{{ $lgNf ? __('أخذنا من نفاذ ما أعاده من بيانات الهوية، فأكمل ما بقي فقط.') : __('وثيقة العمل الحر تصدر لفرد، فاكتب بياناته كما في الهوية. يكفي التقويم المكتوب في الهوية: ميلادي أو هجري.') }}</p>
+            @include('partials.dual-date', ['name' => 'birth', 'label' => __('تاريخ الميلاد'), 'years' => [$lgHy - 100, $lgHy - 18], 'locked' => $lgLocked('birth')])
+            @include('partials.dual-date', ['name' => 'expiry', 'label' => __('تاريخ انتهاء الهوية'), 'years' => [$lgHy, $lgHy + 15], 'locked' => $lgLocked('expiry')])
+            <div>
+                <label class="label" for="lg-nat">{{ __('الجنسية') }}</label>
+                <select id="lg-nat" name="nationality" class="input" required data-nationality>
+                    <option value="">{{ __('اختر الجنسية') }}</option>
+                    @foreach (\App\Support\Nationalities::options() as $code => $n)<option value="{{ $code }}">{{ $n }}</option>@endforeach
+                </select>
+                <p class="mt-1 text-xs text-slate-500" data-nationality-hint>{{ __('الهوية الوطنية سعودية تلقائيًا، وللإقامة تُختار الجنسية.') }}</p>
+            </div>
+            <div>
+                <label class="label" for="lg-id-img">{{ __('صورة الهوية') }}</label>
+                <input id="lg-id-img" type="file" name="id_image" class="input" accept=".pdf,.jpg,.jpeg,.png,.webp" @unless ($lgEst->legal_id_image_path || $lgNafathOk) required @endunless data-id-image data-has-file="{{ $lgEst->legal_id_image_path ? 1 : 0 }}">
+                <p class="mt-1 text-xs text-slate-500" data-id-image-hint>{{ $lgEst->legal_id_image_path ? __('اتركها فارغة لإبقاء الصورة الحالية (:name).', ['name' => $lgEst->legal_id_image_name]) : __('وجه الهوية بوضوح. PDF أو صورة حتى 5 ميجابايت. لا تلزم بعد التحقق عبر نفاذ.') }}</p>
+            </div>
+
             <div class="fd-sec">{{ __('المراجعة والإرسال') }}</div>
             <dl class="sm:col-span-2 grid gap-x-6 gap-y-2 rounded-lg border border-slate-200 p-3 text-sm sm:grid-cols-2 dark:border-slate-800" data-legal-summary></dl>
             <div class="sm:col-span-2">
@@ -223,6 +275,34 @@
                     dlg.addEventListener('fd-step', sync);
                     sync();
                 }
+                // التاريخ الميلادي أو الهجري (TAS-3052): الحقول المخفية معطّلة فلا تُرسل ولا تُتحقق
+                const dual = () => form.querySelectorAll('[data-dual-date]').forEach((box) => {
+                    const h = box.querySelector('input[type=radio][value=h]')?.checked, free = form.elements.legal_type.value === 'freelance';
+                    box.querySelectorAll('[data-cal]').forEach((part) => {
+                        const on = (part.dataset.cal === 'h') === !!h;
+                        part.hidden = !on;
+                        part.querySelectorAll('input,select').forEach((el) => (el.disabled = !on || !free));
+                    });
+                });
+                // الجنسية: الهوية الوطنية (1) سعودية، والإقامة تُختار
+                const nat = form.querySelector('[data-nationality]'), natHint = form.querySelector('[data-nationality-hint]'), natBase = natHint?.textContent;
+                const natSync = () => {
+                    if (!nat || form.elements.legal_type.value !== 'freelance') return;
+                    const saudi = digits(input.value)[0] === '1';
+                    if (saudi) nat.value = 'SA';
+                    nat.classList.toggle('pointer-events-none', saudi); nat.tabIndex = saudi ? -1 : 0;
+                    natHint.textContent = saudi ? __('سعودي — من رقم الهوية الوطنية.') : natBase;
+                };
+                // صورة الهوية لا تلزم بعد نفاذ للرقم نفسه
+                const img = form.querySelector('[data-id-image]'), nfBox = form.querySelector('[data-nafath]');
+                const imgSync = () => { if (img && !img.disabled) img.required = img.dataset.hasFile !== '1' && nfBox?.dataset.state !== 'done'; };
+                // بعد كل تغيير: تبويب «بيانات المالك» يعيد تفعيل كل حقوله (data-when)، فيُعطَّل من جديد ما لا يخص التقويم المختار
+                form.addEventListener('change', () => setTimeout(() => { dual(); natSync(); imgSync(); }));
+                // وقبل تحقق المتصفح عند «التالي» أو الإرسال مباشرة بعد تغيير
+                dlg.addEventListener('click', (e) => { if (e.target.closest('button')) { dual(); natSync(); imgSync(); } }, true);
+                input.addEventListener('input', natSync);
+                dlg.addEventListener('fd-step', () => { dual(); natSync(); imgSync(); });
+                new MutationObserver(() => { if (dlg.open) setTimeout(() => { dual(); natSync(); imgSync(); }); }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
                 // ملخص الطلب في خطوة المراجعة
                 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
                 dlg.addEventListener('fd-step', () => {
@@ -237,6 +317,17 @@
                         [__('رقم الهوية'), digits(f.id_number.value), true],
                         [__('الاسم كما في الهوية'), f.id_name.value],
                     ];
+                    if (free) {
+                        const when = (n) => {
+                            const box = form.querySelector(`[data-dual-date="${n}"]`), locked = box?.querySelector('[data-dd-locked]');
+                            if (locked) return locked.textContent.trim();
+                            if (box?.querySelector('input[value=h]')?.checked) { const m = f[`${n}_hm`]; return f[`${n}_hd`].value && m.value && f[`${n}_hy`].value ? `${f[`${n}_hd`].value} ${m.selectedOptions[0].text.replace(/^\d+ · /, '')} ${f[`${n}_hy`].value} ${__('هـ')}` : ''; }
+                            return f[`${n}_g`]?.value || '';
+                        };
+                        const imgIn = form.querySelector('[data-id-image]');
+                        rows.push([__('تاريخ الميلاد'), when('birth')], [__('تاريخ انتهاء الهوية'), when('expiry')], [__('الجنسية'), nat?.value ? nat.selectedOptions[0].text : ''],
+                            [__('صورة الهوية'), imgIn?.files[0]?.name || (imgIn?.dataset.hasFile === '1' ? __('الصورة الحالية') : (nfBox?.dataset.state === 'done' ? __('لا حاجة (متحقق عبر نفاذ)') : ''))]);
+                    }
                     form.querySelector('[data-legal-summary]').innerHTML = rows.map(([k, v, ltr]) => `<div class="min-w-0"><dt class="text-xs text-slate-500">${esc(k)}</dt><dd class="break-words ${ltr ? 'font-mono' : ''}">${ltr ? `<bdi dir="ltr">${esc(v || '—')}</bdi>` : esc(v || '—')}</dd></div>`).join('');
                 });
             })();

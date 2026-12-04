@@ -51,7 +51,9 @@ class StoreLegalBadgesTest extends TestCase
     {
         return $this->actingAs($this->owner->fresh())->from(route('structure'))->put(route('legal-request.update'), $legal + [
             'id_number' => '1000000008', 'id_name' => 'سالم أحمد', 'id_role' => 'owner', 'confirm' => 1,
-        ] + ($file ? ['document' => UploadedFile::fake()->create('doc.pdf', 40, 'application/pdf')] : []));
+            // بيانات المالك للعمل الحر (TAS-3052)
+            'birth_cal' => 'g', 'birth_g' => '1990-01-01', 'expiry_cal' => 'g', 'expiry_g' => now()->addYears(2)->format('Y-m-d'),
+        ] + ($file ? ['document' => UploadedFile::fake()->create('doc.pdf', 40, 'application/pdf'), 'id_image' => UploadedFile::fake()->image('id.jpg')] : []));
     }
 
     private function decide(array $data)

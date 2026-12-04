@@ -40,7 +40,8 @@ class Access
         'bank' => ['الآيبان وحساب التسوية', 'رقم الآيبان، واسم المستفيد، والبنك، وحساب تسوية مبيعات المتجر.',
             ['iban', 'account_number', 'bank_account', 'bank_name', 'beneficiary', 'beneficiary_name', 'swift', 'bic', 'payout_account', 'holder', 'landlord_iban', 'certificate_path']],
         'identity' => ['الهويات', 'أرقام الهوية والإقامة والجواز وتاريخ الميلاد، للمالك والموظفين والعملاء.',
-            ['national_id', 'id_number', 'identity_number', 'iqama_number', 'passport_number', 'birth_date', 'date_of_birth', 'border_number', 'id_expiry', 'gosi_number', 'insurance_number', 'landlord_id_number']],
+            ['national_id', 'id_number', 'identity_number', 'iqama_number', 'passport_number', 'birth_date', 'date_of_birth', 'border_number', 'id_expiry', 'gosi_number', 'insurance_number', 'landlord_id_number',
+                'legal_birth_date', 'legal_birth_hijri', 'legal_id_expiry', 'legal_id_expiry_hijri', 'legal_nationality', 'legal_id_image_path', 'legal_id_image_name', 'legal_nafath_data']],
         'secrets' => ['كلمات المرور ومفاتيح الربط', 'كلمات المرور ورموز الدخول ومفاتيح بوابات الدفع والربط. مقفلة دائمًا ولا تصل إلى أي مساعد.',
             ['password', 'password_hash', 'pin', 'secret', 'client_secret', 'api_key', 'api_secret', 'private_key', 'access_key', 'access_token', 'refresh_token', 'webhook_secret', 'merchant_key', 'remember_token', 'otp', 'pos_pin', 'credentials']],
     ];

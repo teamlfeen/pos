@@ -144,6 +144,22 @@
                 </div>
                 <p class="mt-1 text-xs text-slate-500">{{ $store->legal_type === 'freelance' ? __('وثيقة العمل الحر باسم صاحبها، فيجب أن يطابقها الاسم في الهوية.') : __('طابق الاسم مع المالك أو المفوض في السجل التجاري.') }}</p>
             </div>
+            @if ($store->legal_type === 'freelance')
+                {{-- بيانات المالك في العمل الحر (TAS-3052) --}}
+                <div class="grid gap-3 border-t border-slate-200 pt-3 sm:col-span-2 sm:grid-cols-2 lg:col-span-4 lg:grid-cols-4 dark:border-slate-800" data-admin-legal-owner>
+                    <div class="min-w-0"><div class="text-xs text-slate-500">{{ __('تاريخ الميلاد') }}</div><div>{{ \App\Services\LegalVerification::dateHtml($store, 'birth') }}</div>
+                        @if ($store->legal_birth_date)<span class="block text-xs text-slate-500">{{ __(':n سنة', ['n' => $store->legal_birth_date->age]) }}</span>@endif</div>
+                    <div class="min-w-0"><div class="text-xs text-slate-500">{{ __('تنتهي الهوية في') }}</div><div>{{ \App\Services\LegalVerification::dateHtml($store, 'expiry') }}</div>
+                        @if ($store->legal_id_expiry)<span class="{{ $store->legal_id_expiry->lt(today()) ? $lgNo : $lgYes }} mt-1">{{ $store->legal_id_expiry->lt(today()) ? __('منتهية') : __('سارية') }}</span>@endif</div>
+                    <div class="min-w-0"><div class="text-xs text-slate-500">{{ __('الجنسية') }}</div><div>{{ \App\Support\Nationalities::name($store->legal_nationality) ?? '—' }}</div></div>
+                    <div class="min-w-0"><div class="text-xs text-slate-500">{{ __('صورة الهوية') }}</div>
+                        @if ($store->legal_id_image_path)
+                            <a data-preview href="{{ route('admin.stores.legal.id-image', $store) }}" target="_blank" rel="noopener" class="underline" data-admin-legal-id-image>{{ __('فتح الصورة') }}</a>
+                        @else<div>{{ \App\Services\Nafath::verifiedFor($store, $store->legal_id_number) ? __('لا حاجة (متحقق عبر نفاذ)') : '—' }}</div>@endif
+                        @if ($store->legal_nafath_data)<span class="block text-xs text-slate-500">{{ __('التواريخ والجنسية من نفاذ') }}</span>@endif
+                    </div>
+                </div>
+            @endif
             @if ($lgMissing)
                 <p class="rounded-lg bg-rose-50 p-2.5 text-rose-800 sm:col-span-2 lg:col-span-4 dark:bg-rose-500/10 dark:text-rose-200" data-admin-legal-missing>{{ __('لا يُعتمد طلب ينقصه: :list.', ['list' => implode('، ', $lgMissing)]) }}</p>
             @endif

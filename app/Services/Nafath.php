@@ -174,9 +174,51 @@ class Nafath
             ? $join(['firstName', 'secondName', 'thirdName', 'lastName'])
             : ($join(['firstName', 'fatherName', 'grandFatherName', 'familyName']) ?? $join(['first', 'second', 'third', 'last']));
         $nameEn = $join(['englishFirstName', 'englishSecondName', 'englishThirdName', 'englishLastName']);
-        $this->complete($req, $nameAr ?? $nameEn ?? '', $nameEn);
+        $this->complete($req, $nameAr ?? $nameEn ?? '', $nameEn, self::person($claims));
 
         return true;
+    }
+
+    /**
+     * بيانات صاحب الهوية من الرمز (TAS-3052) إن أعادها نفاذ: الميلاد وانتهاء الهوية (ميلادي، ومعه الهجري إن وُجد) والجنسية.
+     * التاريخ يأتي dd-mm-yyyy أو yyyy-mm-dd، والهجري يُحوَّل إلى ميلادي إن غاب الميلادي.
+     */
+    public static function person(array $claims): array
+    {
+        $ymd = function ($v): ?array {
+            if (! is_string($v) || ! preg_match('/^(\d{1,4})[-\/](\d{1,2})[-\/](\d{1,4})$/', trim($v), $m)) {
+                return null;
+            }
+
+            return strlen($m[1]) === 4 ? [(int) $m[1], (int) $m[2], (int) $m[3]] : [(int) $m[3], (int) $m[2], (int) $m[1]];
+        };
+        $out = [];
+        foreach (['birth' => ['dateOfBirthG', 'dobG', 'birthDateG'], 'expiry' => ['idExpiryDateG', 'iqamaExpiryDateG', 'expiryDateG']] as $key => $names) {
+            $g = $ymd(collect($names)->map(fn ($n) => $claims[$n] ?? null)->filter()->first());
+            $h = $ymd($claims[str_replace('G', 'H', $names[0])] ?? $claims[$names[0] === 'dateOfBirthG' ? 'dobH' : 'iqamaExpiryDateH'] ?? null);
+            if ($h && ! \App\Support\Hijri::valid(...$h)) {
+                $h = null;
+            }
+            if ($g && checkdate($g[1], $g[2], $g[0])) {
+                $out[$key] = sprintf('%04d-%02d-%02d', ...$g);
+            } elseif ($h) {
+                $out[$key] = \App\Support\Hijri::toGregorian(...$h)->format('Y-m-d');
+            }
+            if ($h && isset($out[$key])) {
+                $out[$key.'_hijri'] = sprintf('%04d-%02d-%02d', ...$h);
+            }
+        }
+        $nat = strtoupper((string) ($claims['nationalityCode'] ?? $claims['nationalityIso'] ?? ''));
+        if (! isset(\App\Support\Nationalities::ALL[$nat])) {
+            $desc = trim((string) ($claims['nationalityDesc'] ?? $claims['nationality'] ?? ''));
+            $nat = collect(\App\Support\Nationalities::ALL)->search(fn ($n) => $desc !== '' && (str_contains($desc, $n[0]) || strcasecmp($desc, $n[1]) === 0)) ?: null;
+        }
+        if (! isset($claims['iqamaNumber'])) {
+            $nat = 'SA';
+        }
+        $nat && $out['nationality'] = $nat;
+
+        return $out;
     }
 
     /**
@@ -238,12 +280,13 @@ class Nafath
         return $status !== '' ? $status : null;
     }
 
-    private function complete(NafathRequest $req, string $nameAr, ?string $nameEn): void
+    private function complete(NafathRequest $req, string $nameAr, ?string $nameEn, array $person = []): void
     {
         $nameAr = Str::limit(trim($nameAr), 150, '');
         $req->update(['status' => 'completed', 'name_ar' => $nameAr, 'name_en' => $nameEn ? Str::limit($nameEn, 150, '') : null, 'completed_at' => now()]);
         $req->establishment->forceFill([
             'legal_nafath_id' => $req->national_id, 'legal_nafath_name' => $nameAr, 'legal_nafath_name_en' => $req->name_en, 'legal_nafath_at' => now(),
+            'legal_nafath_data' => $person ?: null,
         ])->save();
     }
 

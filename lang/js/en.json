@@ -1534,5 +1534,13 @@
     "تعذر البحث الآن. حرّك الخريطة يدويًا.": "Search is unavailable now. Move the map manually.",
     "تعذر تحديد موقعك. اسمح للمتصفح بالوصول إلى الموقع، أو ابحث بالعنوان.": "Could not find your location. Allow location access in the browser, or search by address.",
     "لم يُحدَّد بعد: انقر المكان على الخريطة.": "Not set yet: click the place on the map.",
-    "اسحب الدبوس إلى المكان الدقيق": "Drag the pin to the exact place"
+    "اسحب الدبوس إلى المكان الدقيق": "Drag the pin to the exact place",
+    "الصورة الحالية": "Current image",
+    "لا حاجة (متحقق عبر نفاذ)": "Not needed (verified through Nafath)",
+    "تاريخ الميلاد": "Date of birth",
+    "سعودي — من رقم الهوية الوطنية.": "Saudi — from the national ID number.",
+    "هـ": "AH",
+    "تاريخ انتهاء الهوية": "ID expiry date",
+    "الجنسية": "Nationality",
+    "صورة الهوية": "ID image"
 }

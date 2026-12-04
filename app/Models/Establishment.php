@@ -44,6 +44,9 @@ class Establishment extends Model
             'legal_approved' => 'array',
             'legal_submitted_at' => 'datetime',
             'legal_nafath_at' => 'datetime',
+            'legal_nafath_data' => 'array',
+            'legal_birth_date' => 'date',
+            'legal_id_expiry' => 'date',
             'legal_reviewed_at' => 'datetime',
         ];
     }

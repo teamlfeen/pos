@@ -273,6 +273,14 @@ class StoreController extends Controller
         return Storage::disk('local')->response($store->legal_doc_path, $store->legal_doc_name ?: 'document', [], 'inline');
     }
 
+    /** صورة هوية صاحب العمل الحر (TAS-3052) */
+    public function legalIdImage(Establishment $store): StreamedResponse
+    {
+        abort_unless($store->legal_id_image_path && Storage::disk('local')->exists($store->legal_id_image_path), 404);
+
+        return Storage::disk('local')->response($store->legal_id_image_path, $store->legal_id_image_name ?: 'id', [], 'inline');
+    }
+
     public function resume(Establishment $store): RedirectResponse
     {
         $sub = $store->subscription;

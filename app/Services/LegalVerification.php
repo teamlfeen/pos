@@ -27,7 +27,11 @@ class LegalVerification
     public const FIELDS = ['legal_type', 'cr_number', 'vat_number', 'freelance_number', 'sbc_url'];
 
     /** حقول الطلب التي يعيد تغييرها الطلب إلى المراجعة */
-    public const REQUEST_FIELDS = ['legal_type', 'cr_number', 'freelance_number', 'sbc_url', 'legal_doc_path', 'legal_id_number', 'legal_id_name', 'legal_id_role'];
+    public const REQUEST_FIELDS = ['legal_type', 'cr_number', 'freelance_number', 'sbc_url', 'legal_doc_path', 'legal_id_number', 'legal_id_name', 'legal_id_role',
+        'legal_birth_date', 'legal_birth_hijri', 'legal_id_expiry', 'legal_id_expiry_hijri', 'legal_nationality', 'legal_id_image_path'];
+
+    /** بيانات صاحب الهوية في العمل الحر (TAS-3052): تُطلب مع الوثيقة لأن الكيان فرد */
+    public const OWNER_FIELDS = ['legal_birth_date', 'legal_birth_hijri', 'legal_id_expiry', 'legal_id_expiry_hijri', 'legal_nationality'];
 
     public const ID_ROLES = ['owner' => 'المالك', 'delegate' => 'مفوض عن المنشأة'];
 
@@ -47,6 +51,20 @@ class LegalVerification
         }
         if (mb_strlen(trim((string) $est->legal_id_name)) < 3) {
             $out['id_name'] = __('الاسم كما في الهوية');
+        }
+        if ($free) {
+            if (! $est->legal_birth_date) {
+                $out['birth'] = __('تاريخ ميلاد المالك');
+            }
+            if (! $est->legal_id_expiry || $est->legal_id_expiry->lt(today())) {
+                $out['id_expiry'] = __('تاريخ انتهاء الهوية (سارية)');
+            }
+            if (! $est->legal_nationality) {
+                $out['nationality'] = __('الجنسية');
+            }
+            if (! $est->legal_id_image_path && ! Nafath::verifiedFor($est, $est->legal_id_number)) {
+                $out['id_image'] = __('صورة الهوية');
+            }
         }
 
         return $out;
@@ -71,7 +89,7 @@ class LegalVerification
      *
      * @throws ValidationException
      */
-    public function request(Establishment $est, array $data, ?UploadedFile $document): bool
+    public function request(Establishment $est, array $data, ?UploadedFile $document, ?UploadedFile $idImage = null): bool
     {
         $free = $data['legal_type'] === 'freelance';
         // نفاذ (TAS-2961): لا يُرسل الطلب إلا بعد نجاح نفاذ لرقم الهوية نفسه، والاسم الرسمي منه لا من الإدخال
@@ -92,16 +110,37 @@ class LegalVerification
             // نشاط السجل التجاري (رمز ISIC أو وصفه): تقترح منه المنصة فئات النشاط المسموحة (TAS-2972)
             'legal_activity' => filled($data['activity'] ?? null) ? mb_substr(trim(preg_replace('/\s+/u', ' ', $data['activity'])), 0, 200) : null,
         ];
+        if ($free) {
+            // بيانات صاحب الهوية (TAS-3052): ما أعاده نفاذ للهوية نفسها يغلب ما كُتب
+            $nf = Nafath::verifiedFor($est, $values['legal_id_number']) ? (array) $est->legal_nafath_data : [];
+            $values += [
+                'legal_birth_date' => $nf['birth'] ?? ($data['birth_date'] ?? null),
+                'legal_birth_hijri' => isset($nf['birth']) ? ($nf['birth_hijri'] ?? null) : ($data['birth_hijri'] ?? null),
+                'legal_id_expiry' => $nf['expiry'] ?? ($data['id_expiry'] ?? null),
+                'legal_id_expiry_hijri' => isset($nf['expiry']) ? ($nf['expiry_hijri'] ?? null) : ($data['id_expiry_hijri'] ?? null),
+                'legal_nationality' => \App\Support\Nationalities::fromId($values['legal_id_number']) ?? $nf['nationality'] ?? ($data['nationality'] ?? null),
+            ];
+            if (! $idImage && ! $est->legal_id_image_path && ! Nafath::verifiedFor($est, $values['legal_id_number'])) {
+                throw ValidationException::withMessages(['id_image' => __('أرفق صورة الهوية، أو تحقق منها عبر نفاذ.')]);
+            }
+        }
         if (! $document && ($est->legal_doc_type !== $data['legal_type'] || ! $est->legal_doc_path)) {
             throw ValidationException::withMessages(['document' => $free ? __('أرفق ملف وثيقة العمل الحر.') : __('أرفق ملف السجل التجاري.')]);
         }
-        $changed = $document || collect($values)->contains(fn ($v, $k) => (string) $v !== (string) ($est->{$k} ?? ''));
+        $raw = fn ($k) => ($c = $est->{$k}) instanceof \DateTimeInterface ? $c->format('Y-m-d') : (string) ($c ?? '');
+        $changed = $document || $idImage || collect($values)->contains(fn ($v, $k) => (string) $v !== $raw($k));
         if (! $changed && $est->legal_status !== 'none') {
             return false;
         }
 
         $old = $est->legal_doc_path;
-        DB::transaction(function () use ($est, $values, $document, $old) {
+        $oldImage = $est->legal_id_image_path;
+        DB::transaction(function () use ($est, $values, $document, $old, $idImage, $oldImage) {
+            if ($idImage) {
+                $values['legal_id_image_path'] = $idImage->store('legal/'.$est->id, 'local');
+                $values['legal_id_image_name'] = Str::limit($idImage->getClientOriginalName(), 180, '');
+                $oldImage && DB::afterCommit(fn () => Storage::disk('local')->delete($oldImage));
+            }
             if ($document) {
                 $values['legal_doc_path'] = $document->store('legal/'.$est->id, 'local');
                 $values['legal_doc_name'] = Str::limit($document->getClientOriginalName(), 180, '');
@@ -128,9 +167,31 @@ class LegalVerification
             'نوع الكيان: '.(Establishment::LEGAL_TYPES[$est->legal_type] ?? $est->legal_type).'.',
             ($free ? 'وثيقة العمل الحر: '.$est->freelance_number : 'الرقم الموحد: '.$est->cr_number).'.',
             'هوية '.(self::ID_ROLES[$est->legal_id_role] ?? 'المالك').': '.$est->legal_id_number.' ('.$est->legal_id_name.').',
+            ...($free ? ['صاحب الهوية: مولود '.self::date($est, 'birth').'، والهوية تنتهي '.self::date($est, 'expiry').'، الجنسية: '.(\App\Support\Nationalities::ALL[$est->legal_nationality][0] ?? '—').($est->legal_id_image_path ? '، ومعها صورة الهوية.' : '.')] : []),
             Nafath::verifiedFor($est, $est->legal_id_number) ? 'متحقق عبر نفاذ: '.$est->legal_nafath_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i').'.' : 'لم يُتحقق عبر نفاذ.',
             'راجع الوثيقة والهوية ومطابقة الاسم ثم اعتمد الشارات الصحيحة من صفحة المتجر.',
         ])));
+    }
+
+    /** تاريخ الميلاد أو انتهاء الهوية للعرض: الهجري كما كُتب ومعه الميلادي، أو الميلادي وحده */
+    public static function date(Establishment $est, string $which): string
+    {
+        [$g, $h] = $which === 'birth' ? [$est->legal_birth_date, $est->legal_birth_hijri] : [$est->legal_id_expiry, $est->legal_id_expiry_hijri];
+        if (! $g) {
+            return '—';
+        }
+
+        // الميلادي معزول الاتجاه (LRI…PDI) فلا تنقلب أرقامه وأقواسه داخل النص العربي
+        return $h ? \App\Support\Hijri::format($h)." (\u{2066}".$g->format('Y-m-d')."\u{2069})" : $g->format('Y-m-d');
+    }
+
+    /** التاريخ نفسه للصفحات: الميلادي في <bdi> لا ينكسر عند الشرطة */
+    public static function dateHtml(Establishment $est, string $which): \Illuminate\Support\HtmlString
+    {
+        [$g, $h] = $which === 'birth' ? [$est->legal_birth_date, $est->legal_birth_hijri] : [$est->legal_id_expiry, $est->legal_id_expiry_hijri];
+        $iso = $g ? '<bdi dir="ltr" class="whitespace-nowrap">'.e($g->format('Y-m-d')).'</bdi>' : '—';
+
+        return new \Illuminate\Support\HtmlString($g && $h ? e(\App\Support\Hijri::format($h)).' <span class="whitespace-nowrap">('.$iso.')</span>' : $iso);
     }
 
     /** النطاق الرسمي لروابط التوثيق في المركز السعودي للأعمال (منصة الأعمال) */
