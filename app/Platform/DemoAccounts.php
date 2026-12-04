@@ -5,13 +5,16 @@ namespace App\Platform;
 use App\Models\Brand;
 use App\Models\CashRegister;
 use App\Models\Category;
+use App\Models\Invoice;
 use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\Plan;
 use App\Models\Product;
+use App\Models\RentalItem;
 use App\Models\User;
 use App\Services\RegisterSessionService;
 use App\Services\RentalCatalog;
+use App\Services\Rentals;
 use App\Services\SaleService;
 use App\Services\StockService;
 use App\Support\ActivityCatalog;
@@ -20,6 +23,7 @@ use App\Support\StoreDomain;
 use App\Support\Vehicles;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -46,22 +50,29 @@ class DemoAccounts
         return 'demo-'.$key;
     }
 
-    /** @return array{status:string, email:string, store:?string, name:string} */
+    /**
+     * كل خطوة تعمل فقط إن لم يكن ناتجها موجودًا، فالحساب الذي انقطع إنشاؤه يكتمل بتشغيل الأمر مرة أخرى، والمكتمل (له متجر) لا يُمس.
+     *
+     * @return array{status:string, email:string, store:?string, name:string}
+     */
     public function create(string $key, string $password): array
     {
         $p = self::profiles()[$key] ?? throw new \InvalidArgumentException("Unknown demo account [{$key}]");
         $email = self::email($key);
-        if ($user = User::where('email', $email)->first()) {
-            return ['status' => 'exists', 'email' => $email, 'name' => $p['name'][0], 'store' => $this->storeUrl($user->establishment_id)];
+        $owner = User::where('email', $email)->first();
+        if ($owner && OnlineStore::where('establishment_id', $owner->establishment_id)->exists()) {
+            return ['status' => 'exists', 'email' => $email, 'name' => $p['name'][0], 'store' => $this->storeUrl($owner->establishment_id)];
         }
-        $sector = ActivityCatalog::sectorOf($p['kind']);
-        $mode = ActivityCatalog::SECTORS[$sector]['mode'] ?? 'retail';
-        $plan = Plan::where('is_active', true)->orderByDesc('price_monthly')->first() ?? Plan::orderBy('sort')->firstOrFail();
-        $owner = app(StoreProvisioner::class)->create([
-            'store_name' => $p['name'][0], 'store_name_other' => $p['name'][1], 'owner_name' => $p['owner'], 'email' => $email, 'password' => $password,
-            'phone' => '05'.str_pad((string) (50000000 + crc32($key) % 49999999), 8, '0', STR_PAD_LEFT), 'business_mode' => $mode, 'business_kind' => $p['kind'],
-        ], $plan, 'yearly', 365);
-        $owner->forceFill(['email_verified_at' => now()])->save();
+        $status = $owner ? 'completed' : 'created';
+        if (! $owner) {
+            $sector = ActivityCatalog::sectorOf($p['kind']);
+            $plan = Plan::where('is_active', true)->orderByDesc('price_monthly')->first() ?? Plan::orderBy('sort')->firstOrFail();
+            $owner = app(StoreProvisioner::class)->create([
+                'store_name' => $p['name'][0], 'store_name_other' => $p['name'][1], 'owner_name' => $p['owner'], 'email' => $email, 'password' => $password,
+                'phone' => '05'.str_pad((string) (50000000 + crc32($key) % 49999999), 8, '0', STR_PAD_LEFT), 'business_mode' => ActivityCatalog::SECTORS[$sector]['mode'] ?? 'retail', 'business_kind' => $p['kind'],
+            ], $plan, 'yearly', 365);
+            $owner->forceFill(['email_verified_at' => now()])->save();
+        }
         $est = $owner->establishment;
         $est->update(['addons' => array_values(array_unique([...($est->addons ?? []), 'online_store'])),
             'vat_number' => '3'.str_pad((string) (crc32('vat'.$key) % 1000000000), 12, '0', STR_PAD_LEFT).'03', 'cr_number' => '10'.str_pad((string) (crc32('cr'.$key) % 100000000), 8, '0', STR_PAD_LEFT)]);
@@ -71,19 +82,22 @@ class DemoAccounts
             $register->refresh();
         }
 
-        $products = $this->products($est->id, $key, $p, $register, $owner);
-        if ($p['kind'] === 'car_dealer') {
-            $products = [...$this->vehicles($est->id), ...$products];
+        $products = Product::where('establishment_id', $est->id)->where('sku', 'like', 'D%')->orderBy('sku')->get()->all()
+            ?: $this->products($est->id, $key, $p, $register, $owner);
+        if ($p['kind'] === 'car_dealer' && ! Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'SHINE')->exists()) {
+            $this->vehicles($est->id);
         }
-        if (! empty($p['rent'])) {
+        if (! empty($p['rent']) && ! RentalItem::where('establishment_id', $est->id)->exists()) {
             $this->rentals($products);
         }
-        $customers = $this->customers($est->id);
-        $this->sales($register, $owner, $customers, array_values(array_filter($products, fn ($x) => ! Vehicles::isVehicle($x) && ! $x->rental)));
+        $customers = Party::where('establishment_id', $est->id)->where('is_customer', true)->where('code', 'like', 'C-%')->get()->all() ?: $this->customers($est->id);
+        if (empty($p['rent']) && ! Invoice::where('establishment_id', $est->id)->exists()) {
+            $this->sales($register, $owner, $customers, $products);
+        }
         OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id, 'slug' => self::slug($key),
             'name' => $p['name'][0], 'is_active' => true, 'pickup' => true, 'require_login' => false, 'phone' => $owner->phone]);
 
-        return ['status' => 'created', 'email' => $email, 'name' => $p['name'][0], 'store' => $this->storeUrl($est->id)];
+        return ['status' => $status, 'email' => $email, 'name' => $p['name'][0], 'store' => $this->storeUrl($est->id)];
     }
 
     private function storeUrl(?int $estId): ?string
@@ -159,8 +173,18 @@ class DemoAccounts
     /** المعدات للإيجار: كل صنف بطاقة إيجار بكمية وأسعار يومية وأسبوعية وتأمين */
     private function rentals(array $products): void
     {
+        // قبل TAS-3019 المعدة سجل مستقل لا بطاقة صنف: تُنشأ من بيانات الصنف، ويُخفى الصنف من البيع والمتجر
+        $cards = class_exists(RentalCatalog::class) && Schema::hasColumn('rental_items', 'card_product_id');
         foreach ($products as $i => $product) {
             $day = (float) $product->price;
+            if (! $cards) {
+                $item = RentalItem::create(['establishment_id' => $product->establishment_id, 'name' => $product->name, 'name_en' => $product->name_en, 'category' => $product->category?->name,
+                    'tracking' => 'quantity', 'quantity' => 4 + $i % 5 * 10, 'rate_day' => $day, 'rate_week' => round($day * 5), 'deposit' => round($day * 2), 'replacement_value' => round($day * 12), 'is_active' => true]);
+                app(Rentals::class)->productFor($item);
+                $product->update(['is_active' => false]);
+
+                continue;
+            }
             app(RentalCatalog::class)->fromProduct(Request::create('/', 'POST', ['rental_form' => 1, 'rental' => 'rent', 'rental_tracking' => 'quantity', 'rental_quantity' => 4 + $i % 5 * 10,
                 'rental_rate_day' => $day, 'rental_rate_week' => round($day * 5), 'rental_deposit' => round($day * 2), 'rental_replacement_value' => round($day * 12)]), $product->load('category'));
         }

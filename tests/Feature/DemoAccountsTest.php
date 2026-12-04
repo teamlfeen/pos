@@ -68,4 +68,19 @@ class DemoAccountsTest extends TestCase
         $this->assertSame(1, User::where('email', DemoAccounts::email('cars'))->count());
         $this->assertSame(6, Invoice::where('establishment_id', $est->id)->count());
     }
+
+    public function test_an_interrupted_account_is_completed_without_duplicates(): void
+    {
+        $demo = app(DemoAccounts::class);
+        $demo->create('supermarket', 'Demo@2026');
+        $est = User::where('email', DemoAccounts::email('supermarket'))->firstOrFail()->establishment;
+        $products = Product::where('establishment_id', $est->id)->count();
+        // انقطع الإنشاء قبل المتجر
+        OnlineStore::where('establishment_id', $est->id)->delete();
+
+        $this->assertSame('completed', $demo->create('supermarket', 'Demo@2026')['status']);
+        $this->assertSame($products, Product::where('establishment_id', $est->id)->count());
+        $this->assertSame(6, Invoice::where('establishment_id', $est->id)->count());
+        $this->assertSame(1, OnlineStore::where('establishment_id', $est->id)->count());
+    }
 }
