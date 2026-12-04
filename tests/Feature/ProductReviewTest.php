@@ -8,6 +8,7 @@ use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\ProductReview;
 use App\Models\User;
+use App\Services\MessageCredits;
 use App\Services\OnlineOrderService;
 use App\Services\ProductReviews;
 use Database\Seeders\DatabaseSeeder;
@@ -37,6 +38,7 @@ class ProductReviewTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        MessageCredits::move($this->owner->establishment_id, 'grant', 10); // رسائل التذكير من رصيد المنشأة (TAS-2883)
         $this->register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
             'slug' => 'review-shop', 'name' => 'متجر التقييم', 'is_active' => true, 'pickup' => true]);

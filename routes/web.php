@@ -52,6 +52,7 @@ use App\Http\Controllers\McpController;
 use App\Http\Controllers\McpOAuthController;
 use App\Http\Controllers\McpUploadController;
 use App\Http\Controllers\MenuSettingsController;
+use App\Http\Controllers\MessageCreditController;
 use App\Http\Controllers\ModifierGroupController;
 use App\Http\Controllers\NafathController;
 use App\Http\Controllers\OnboardingController;
@@ -237,6 +238,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/stores/{store}/branch-brands', [Admin\StoreController::class, 'branchBrands'])->name('stores.branch-brands');
         Route::put('/stores/{store}/activity-access', [Admin\StoreController::class, 'activityAccess'])->name('stores.activity-access');
         Route::put('/stores/{store}/pos-controls', [Admin\StoreController::class, 'posControls'])->name('stores.pos-controls');
+        Route::post('/stores/{store}/message-credits', [Admin\MessagingController::class, 'credit'])->name('stores.message-credits');
         // بيانات دخول المالك (TAS-3051): تعديل بسبب، ورابط تعيين كلمة المرور، وإعادة التوثيق
         Route::put('/stores/{store}/owner', [Admin\StoreController::class, 'owner'])->name('stores.owner');
         Route::post('/stores/{store}/owner/password-link', [Admin\StoreController::class, 'ownerPasswordLink'])->middleware('throttle:6,1')->name('stores.owner.password-link');
@@ -289,6 +291,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/store-payments/payouts/{payout}', [Admin\StorePaymentController::class, 'show'])->wherePublicId('payout')->name('store-payments.show');
         Route::post('/store-payments/payouts/{payout}/pay', [Admin\StorePaymentController::class, 'pay'])->wherePublicId('payout')->name('store-payments.pay');
         Route::post('/store-payments/payouts/{payout}/cancel', [Admin\StorePaymentController::class, 'cancel'])->wherePublicId('payout')->name('store-payments.cancel');
+        Route::get('/messaging', [Admin\MessagingController::class, 'edit'])->name('messaging.edit');
+        Route::put('/messaging', [Admin\MessagingController::class, 'update'])->name('messaging.update');
         Route::get('/sms', [Admin\SmsSettingsController::class, 'edit'])->name('sms.edit');
         Route::put('/sms', [Admin\SmsSettingsController::class, 'update'])->name('sms.update');
         Route::post('/sms/test', [Admin\SmsSettingsController::class, 'test'])->middleware('throttle:5,1')->name('sms.test');
@@ -1325,6 +1329,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/addons', [AddonController::class, 'index'])->name('addons.index');
         Route::put('/addons/{key}', [AddonController::class, 'update'])->where('key', '[a-z_]+')->name('addons.update');
         Route::post('/addons/{key}/trial', [AddonController::class, 'trial'])->where('key', '[a-z_]+')->middleware('throttle:10,1')->name('addons.trial');
+        // رصيد الرسائل (TAS-2883): الشحن والاستهلاك وسجل الرسائل
+        Route::get('/message-credits', [MessageCreditController::class, 'show'])->middleware('can:settings')->name('message-credits.show');
+        Route::put('/message-credits/alert', [MessageCreditController::class, 'alert'])->middleware('can:settings')->name('message-credits.alert');
+        Route::put('/message-credits/reminders', [MessageCreditController::class, 'reminders'])->middleware('can:settings')->name('message-credits.reminders');
         // وضع المطعم: الطاولات لكل فرع
         Route::middleware('can:settings')->controller(RestaurantController::class)->prefix('tables')->name('restaurant.tables.')->group(function () {
             Route::get('/', 'tables')->name('index');

@@ -136,7 +136,7 @@ class Signup
             throw ValidationException::withMessages(['code' => __('طلبت رموزًا كثيرة — حاول بعد ساعة.')]);
         }
         $code = (string) random_int(100000, 999999);
-        if (! Sms::send($req->phone, __('رمز التحقق لتسجيل متجرك في :app: :code', ['app' => \App\Support\Brand::name(), 'code' => $code]))) {
+        if (! \App\Services\Outbox::send(null, $req->phone, __('رمز التحقق لتسجيل متجرك في :app: :code', ['app' => \App\Support\Brand::name(), 'code' => $code]), 'signup')) {
             throw ValidationException::withMessages(['code' => __('تعذر إرسال الرمز — حاول بعد قليل.')]);
         }
         $req->forceFill([

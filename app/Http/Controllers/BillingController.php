@@ -12,6 +12,7 @@ use App\Payments\Billing;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
 use App\Payments\Simulator;
+use App\Services\MessageCredits;
 use App\Services\StorePayments;
 use App\Support\Addons;
 use Illuminate\Http\JsonResponse;
@@ -33,16 +34,21 @@ class BillingController extends Controller
         abort_unless($request->user()->isOwner(), 403);
         abort_unless($this->billing->methods() !== [], 404);
         $data = $request->validate([
-            'purpose' => ['required', Rule::in(['subscription', 'addon'])],
+            'purpose' => ['required', Rule::in(['subscription', 'addon', 'credits'])],
             'plan_id' => ['required_if:purpose,subscription', 'nullable', Rule::exists('plans', 'id')->where('is_active', true)],
             'addon' => ['required_if:purpose,addon', 'nullable', Rule::in(array_keys(Addons::catalog()))],
+            'pack' => ['required_if:purpose,credits', 'nullable', 'integer', Rule::in(array_keys(MessageCredits::settings()['packs']))],
             'cycle' => ['required', Rule::in([...array_keys(Subscription::CYCLES), 'once'])],
             'method' => ['required', Rule::in($this->billing->methods())],
             'save_card' => ['nullable', 'boolean'],
         ], ['method.required' => __('اختر وسيلة الدفع.')], ['method' => __('وسيلة الدفع'), 'cycle' => __('المدة')]);
         $est = $request->user()->establishment;
         $plan = $data['purpose'] === 'subscription' ? Plan::query()->findOrFail($data['plan_id']) : null;
-        $available = $plan ? $plan->cycles() : Addons::cycles((string) $data['addon']);
+        $available = match (true) {
+            $plan !== null => $plan->cycles(),
+            $data['purpose'] === 'credits' => ['once'],
+            default => Addons::cycles((string) $data['addon']),
+        };
         $fail = fn (string $message, int $status = 422) => $request->wantsJson() ? response()->json(['message' => $message], $status) : back()->with('error', $message);
         if (! in_array($data['cycle'], $available, true)) {
             return $request->wantsJson() ? $fail(__('هذه المدة غير متاحة.')) : back()->withErrors(['cycle' => __('هذه المدة غير متاحة.')]);
@@ -52,7 +58,9 @@ class BillingController extends Controller
         }
 
         try {
-            $payment = $this->billing->start($est, $request->user(), $data['purpose'], $data['cycle'], $data['method'], $request->boolean('save_card'), $plan, $data['addon'] ?? null, $request->ip());
+            $credits = $data['purpose'] === 'credits';
+            $payment = $this->billing->start($est, $request->user(), $data['purpose'], $data['cycle'], $data['method'], ! $credits && $request->boolean('save_card'), $plan, $data['addon'] ?? null, $request->ip(),
+                $credits ? MessageCredits::settings()['packs'][(int) $data['pack']] : null);
         } catch (GatewayException $e) {
             return $fail(__('تعذّر بدء الدفع الآن. حاول بعد قليل أو استخدم التحويل البنكي.'), 502);
         }

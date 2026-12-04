@@ -8,7 +8,6 @@ use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\Product;
 use App\Models\StockAlert;
-use App\Support\Sms;
 use App\Support\StoreDomain;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -125,6 +124,10 @@ class StockAlerts
                 continue;
             }
             foreach ($group as $alert) {
+                // تنبيه الجوال ينتظر شحن رصيد الرسائل، ولا يُعلَّم مرسَلًا
+                if ($alert->phone && ! Outbox::canSend($first->store->establishment_id, 'back_in_stock')) {
+                    continue;
+                }
                 // مرة واحدة: من يحجز الطلب أولًا يرسله
                 if (StockAlert::whereKey($alert->id)->whereNull('notified_at')->update(['notified_at' => now()])) {
                     self::send($alert);
@@ -153,7 +156,7 @@ class StockAlerts
             $name = $alert->product->parent_id ? ($alert->product->parent?->label() ?? $alert->product->label()).' — '.$alert->product->variantLabel() : $alert->product->label();
             $url = self::url($alert);
             if ($alert->phone) {
-                rescue(fn () => Sms::send($alert->phone, __('عاد «:product» متوفرًا في :store: :url', ['product' => $name, 'store' => $alert->store->name, 'url' => $url])));
+                rescue(fn () => Outbox::send($alert->store->establishment_id, $alert->phone, __('عاد «:product» متوفرًا في :store: :url', ['product' => $name, 'store' => $alert->store->name, 'url' => $url]), 'back_in_stock'));
             } elseif ($alert->email) {
                 rescue(fn () => Mail::to($alert->email)->send(new BackInStock($alert->store->name, $name, $url)));
             }

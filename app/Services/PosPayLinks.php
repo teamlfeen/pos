@@ -135,7 +135,7 @@ class PosPayLinks
         $ok = true;
         if ($auto) {
             $url = StoreDomain::route('store.lfeen', $req->token);
-            $ok = (bool) rescue(fn () => Sms::send((string) $req->phone, self::message($req, $url)), false);
+            $ok = (bool) rescue(fn () => Outbox::send($req->establishment_id, (string) $req->phone, self::message($req, $url), 'pay_link'), false);
         }
         if ($ok) {
             $req->update(['sent_via' => $via, 'sent_at' => now()]);

@@ -231,3 +231,9 @@ Schedule::command('mcp:prune-uploads')->dailyAt('04:10')->timezone(config('app.d
 
 // TAS-2924: مرفقات نماذج الطلب التي لم تُربط بطلب خلال يومين تُحذف مع ملفاتها
 Schedule::command('model:prune', ['--model' => [\App\Models\OrderUpload::class, \App\Models\McpCall::class, \App\Models\LfeenPaymentCall::class]])->dailyAt('04:20')->timezone(config('app.display_timezone'));
+
+// التذكير الآلي للعملاء (TAS-2883): استلام المؤجَّر وإرجاعه برسالة أو اتصال آلي من رصيد الرسائل، وإعادة المحاولات
+Artisan::command('reminders:send', function () {
+    $this->info('التذكيرات المرسلة: '.\App\Services\AutoReminders::run());
+})->purpose('إرسال التذكيرات الآلية للعملاء التي حان وقتها');
+Schedule::command('reminders:send')->everyTenMinutes()->withoutOverlapping();

@@ -45,7 +45,7 @@ class StoreCustomers
             'establishment_id' => $store?->establishment_id, 'phone' => $phone, 'code_hash' => self::hash($code), 'ip' => $ip,
             'expires_at' => now()->addMinutes(self::TTL_MINUTES), 'created_at' => now(), 'updated_at' => now(),
         ]);
-        if (! Sms::send($phone, __('رمز الدخول إلى :store: :code', ['store' => $store?->name ?? __('حساب :brand', ['brand' => CustomerAccounts::brand()]), 'code' => $code]))) {
+        if (! Outbox::send($store?->establishment_id, $phone, __('رمز الدخول إلى :store: :code', ['store' => $store?->name ?? __('حساب :brand', ['brand' => CustomerAccounts::brand()]), 'code' => $code]), 'login_code')) {
             throw ValidationException::withMessages(['phone' => __('تعذر إرسال الرمز — حاول بعد قليل.')]);
         }
 

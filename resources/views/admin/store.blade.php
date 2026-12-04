@@ -278,6 +278,42 @@
         @endif
     </section>
 
+    {{-- رصيد الرسائل (TAS-2883): الرصيد واستهلاك الشهر، ومنحة أو تعديل بسبب يراه التاجر في سجل الشحن --}}
+    @php
+        $mcUsage = \App\Services\MessageCredits::usage($store, now($tz)->startOfMonth()->utc(), now());
+        $mcMoves = \App\Models\MessageCreditMove::query()->where('establishment_id', $store->id)->latest('id')->limit(5)->get();
+    @endphp
+    <section class="card mt-4" id="message-credits" data-message-credits>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold">{{ __('رصيد الرسائل') }}</h2>
+            <span class="text-lg font-extrabold tabular-nums" data-mc-balance><bdi>{{ number_format(\App\Services\MessageCredits::balance($store), 2) }}</bdi> <x-sar /></span>
+        </div>
+        <p class="mt-1 text-xs text-slate-500">{{ __('هذا الشهر: :sent رسالة ثانوية بـ :cost ريال، و:blocked لم تُرسل لنفاد الرصيد.', ['sent' => array_sum(array_column($mcUsage, 'sent')), 'cost' => number_format(array_sum(array_column($mcUsage, 'cost')), 2), 'blocked' => array_sum(array_column($mcUsage, 'blocked'))]) }}</p>
+        <form method="POST" action="{{ route('admin.stores.message-credits', $store) }}" class="mt-4 grid gap-3 sm:grid-cols-[10rem_10rem_1fr_auto] sm:items-end">
+            @csrf
+            <div>
+                <label class="label" for="mc-type">{{ __('العملية') }}</label>
+                <select id="mc-type" name="type" class="input" required><option value="grant">{{ __('منحة') }}</option><option value="adjust">{{ __('تعديل (+/−)') }}</option></select>
+            </div>
+            <div>
+                <label class="label" for="mc-amount">{{ __('المبلغ') }}</label>
+                <input id="mc-amount" name="amount" type="number" step="0.01" class="input" value="{{ old('amount') }}" required>
+            </div>
+            <div>
+                <label class="label" for="mc-note">{{ __('السبب') }}</label>
+                <input id="mc-note" name="note" class="input" maxlength="200" value="{{ old('note') }}" placeholder="{{ __('يظهر للتاجر في سجل الشحن') }}" required>
+            </div>
+            <button class="btn btn-primary">{{ __('تنفيذ') }}</button>
+        </form>
+        @if ($mcMoves->isNotEmpty())
+            <ul class="mt-4 divide-y divide-slate-100 text-sm dark:divide-slate-800">
+                @foreach ($mcMoves as $mv)
+                    <li class="flex flex-wrap justify-between gap-2 py-2"><span>{{ __(\App\Models\MessageCreditMove::TYPES[$mv->type] ?? $mv->type) }} · {{ $mv->note }}@if ($mv->by_name) <span class="text-xs text-slate-500">— {{ $mv->by_name }}</span>@endif</span><span class="tabular-nums"><bdi dir="ltr">{{ ((float) $mv->amount >= 0 ? '+' : '').number_format($mv->amount, 2) }}</bdi> · <bdi>{{ $mv->created_at->timezone($tz)->format('Y-m-d') }}</bdi></span></li>
+                @endforeach
+            </ul>
+        @endif
+    </section>
+
     {{-- ضوابط نقطة البيع والتأجير (TAS-3020): قيمة تثبّتها المنصة بسبب يراه التاجر، أو «حسب التاجر» --}}
     @php $pcLocks = \App\Platform\PosControls::locks($store); @endphp
     <section class="card mt-4" id="pos-controls" data-pos-controls="{{ count($pcLocks) }}">

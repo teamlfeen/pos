@@ -10,6 +10,7 @@ use App\Models\EmployeeLeave;
 use App\Models\FinancialAccount;
 use App\Models\Invoice;
 use App\Models\InvoiceRequest;
+use App\Models\MessageLog;
 use App\Models\OnlineOrder;
 use App\Models\OrgDocument;
 use App\Models\PrepaidExpense;
@@ -26,6 +27,7 @@ use App\Services\Aging;
 use App\Services\Birthdays;
 use App\Services\BranchCosts;
 use App\Services\DigitalGoods;
+use App\Services\MessageCredits;
 use App\Services\StockPlanning;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -215,6 +217,11 @@ class Alerts
             $states = $docs->map(fn ($d) => $d->state()[0]);
             $add('org_docs_expired', 'bad', __('وثائق منشأة أو فروع منتهية'), __('جدّدها وارفع النسخة الجديدة'), $states->filter(fn ($s) => $s === 'expired')->count(), route('structure', ['doc_state' => 'expired']).'#documents');
             $add('org_docs_soon', 'warn', __('وثائق منشأة أو فروع تنتهي قريبًا'), __('ابدأ تجديدها قبل الانتهاء'), $states->filter(fn ($s) => $s === 'soon')->count(), route('structure', ['doc_state' => 'soon']).'#documents');
+            // رصيد الرسائل (TAS-2883): ما لم يُرسل لنفاده خلال أسبوع، وانخفاضه لمنشأة ترسل رسائل ثانوية
+            $blocked = MessageLog::where('establishment_id', $est)->where('status', 'blocked')->where('created_at', '>=', now()->subDays(7))->count();
+            $add('messages_blocked', 'bad', __('رسائل لعملائك لم تُرسل لنفاد رصيد الرسائل'), __('خلال 7 أيام — اشحن الرصيد لتعود'), $blocked, route('message-credits.show', ['status' => 'blocked']));
+            $usesPaid = ! $blocked && MessageLog::where('establishment_id', $est)->where('tier', 'secondary')->where('created_at', '>=', now()->subDays(30))->exists();
+            $add('messages_low', 'warn', __('رصيد الرسائل منخفض'), __('المتبقي :amount ريال — اشحنه قبل أن تتوقف رسائل التذكير والتنبيه', ['amount' => number_format(MessageCredits::balance($est), 2)]), (int) ($usesPaid && MessageCredits::isLow($est)), route('message-credits.show'));
         }
         if ($u->can('hr')) {
             $leaves = EmployeeLeave::where('establishment_id', $est)->where('status', 'pending')->whereHas('employee', fn ($w) => $w->whereIn('branch_id', $branches));

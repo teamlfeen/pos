@@ -6,7 +6,6 @@ use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\Product;
 use App\Models\User;
-use App\Support\Sms;
 use App\Support\StoreDomain;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -212,6 +211,6 @@ class Preorders
             return;
         }
         $url = StoreDomain::route('store.track', $o->public_token, true, $o->store->establishment);
-        rescue(fn () => Sms::send($o->customer_phone, __('وصل طلبك المسبق :number من :store، ونجهّزه لك الآن: :url', ['number' => $o->number, 'store' => $o->store->name, 'url' => $url])));
+        rescue(fn () => Outbox::send($o->establishment_id, $o->customer_phone, __('وصل طلبك المسبق :number من :store، ونجهّزه لك الآن: :url', ['number' => $o->number, 'store' => $o->store->name, 'url' => $url]), 'preorder_ready'));
     }
 }

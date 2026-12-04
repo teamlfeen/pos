@@ -8,6 +8,7 @@ use App\Models\MarketerCommission;
 use App\Models\MarketerPayout;
 use App\Platform\Marketing;
 use App\Services\OnlineOrderService;
+use App\Services\Outbox;
 use App\Support\Countries;
 use App\Support\Sms;
 use Illuminate\Http\RedirectResponse;
@@ -57,7 +58,7 @@ class MarketerPortalController extends Controller
         if ($m) {
             $code = (string) random_int(1000, 9999);
             Cache::put('mk-code:'.$phone, ['hash' => hash('sha256', $code), 'tries' => 0], self::TTL);
-            if (! Sms::send($phone, __('رمز الدخول إلى بوابة المسوقين: :code', ['code' => $code]))) {
+            if (! Outbox::send(null, $phone, __('رمز الدخول إلى بوابة المسوقين: :code', ['code' => $code]), 'marketer_login')) {
                 throw ValidationException::withMessages(['phone' => __('تعذر إرسال الرمز — حاول بعد قليل.')]);
             }
             $debug = $code;

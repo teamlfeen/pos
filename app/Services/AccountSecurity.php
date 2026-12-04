@@ -89,7 +89,7 @@ class AccountSecurity
 
         $code = (string) random_int(100000, 999999);
         if ($field === 'phone') {
-            if (! Sms::send($value, __('رمز تأكيد رقم جوالك الجديد في :app: :code', ['app' => Brand::name(), 'code' => $code]))) {
+            if (! Outbox::send($user->establishment_id, $value, __('رمز تأكيد رقم جوالك الجديد في :app: :code', ['app' => Brand::name(), 'code' => $code]), 'verify_phone')) {
                 throw ValidationException::withMessages(['code' => __('تعذر إرسال الرمز — حاول بعد قليل.')]);
             }
         } else {

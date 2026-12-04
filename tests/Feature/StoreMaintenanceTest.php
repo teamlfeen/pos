@@ -6,6 +6,7 @@ use App\Http\Middleware\StoreGate;
 use App\Models\CashRegister;
 use App\Models\OnlineStore;
 use App\Models\User;
+use App\Services\MessageCredits;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -26,6 +27,7 @@ class StoreMaintenanceTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        MessageCredits::move($this->owner->establishment_id, 'grant', 10); // رسائل العملاء الثانوية من رصيد المنشأة (TAS-2883)
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
             'slug' => 'fix-shop', 'name' => 'متجر الصيانة', 'is_active' => true, 'pickup' => true, 'phone' => '0551112222']);

@@ -17,6 +17,7 @@ use App\Payments\LfeenPayments\Payments as LfeenPayments;
 use App\Platform\AddonLedger;
 use App\Platform\Marketing;
 use App\Platform\SubscriptionBilling;
+use App\Services\MessageCredits;
 use App\Support\Addons;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -52,9 +53,13 @@ class Billing
      *
      * @throws GatewayException
      */
-    public function start(Establishment $est, User $user, string $purpose, string $cycle, string $method, bool $saveCard, ?Plan $plan = null, ?string $addonKey = null, ?string $ip = null): OnlinePayment
+    public function start(Establishment $est, User $user, string $purpose, string $cycle, string $method, bool $saveCard, ?Plan $plan = null, ?string $addonKey = null, ?string $ip = null, ?array $pack = null): OnlinePayment
     {
-        $amount = $purpose === 'addon' ? Addons::price((string) $addonKey, $cycle) : (float) $plan?->price($cycle);
+        $amount = match ($purpose) {
+            'addon' => Addons::price((string) $addonKey, $cycle),
+            'credits' => (float) ($pack['amount'] ?? 0), // باقة رصيد الرسائل (TAS-2883)
+            default => (float) $plan?->price($cycle),
+        };
         if ($amount <= 0) {
             throw new GatewayException(__('هذه المدة غير متاحة.'));
         }
@@ -64,7 +69,7 @@ class Billing
         $merchant = $this->lfeen->billingMerchant();
         $payment = OnlinePayment::create([
             'establishment_id' => $est->id, 'purpose' => $purpose, 'plan_id' => $purpose === 'subscription' ? $plan->id : null,
-            'addon_key' => $purpose === 'addon' ? $addonKey : null, 'cycle' => $cycle, 'amount' => $amount, 'currency' => config('hyperpay.currency'),
+            'addon_key' => $purpose === 'addon' ? $addonKey : null, 'cycle' => $cycle, 'amount' => $amount, 'credits' => $purpose === 'credits' ? MessageCredits::packCredits($pack) : null, 'currency' => config('hyperpay.currency'),
             'method' => $method, 'save_card' => ! $merchant && $saveCard && HyperPay::canSave($method), 'merchant_reference' => $this->reference(),
             'user_id' => $user->id, 'source' => 'owner', ...$mk['fields'],
         ]);
@@ -88,7 +93,11 @@ class Billing
     /** ينشئ نية الدفع على منشأة المنصة لدى لفين، فيُحوَّل المالك إلى redirect_url */
     private function startLfeen(OnlinePayment $payment, string $merchant, Establishment $est, User $user): OnlinePayment
     {
-        $what = $payment->purpose === 'addon' ? __(Addons::name((string) $payment->addon_key)) : ($payment->plan?->name ?? __('الاشتراك'));
+        $what = match ($payment->purpose) {
+            'addon' => __(Addons::name((string) $payment->addon_key)),
+            'credits' => __('رصيد الرسائل'),
+            default => $payment->plan?->name ?? __('الاشتراك'),
+        };
         try {
             return $this->lfeen->create($payment, route('subscription.result', $payment), route('subscription.result', $payment),
                 ['name' => $user->name, 'email' => $user->email], $est->name.' — '.$what, $merchant);
@@ -229,6 +238,11 @@ class Billing
     /** ما دُفع له: تمديد الاشتراك أو الإضافة */
     private function fulfil(OnlinePayment $p): void
     {
+        if ($p->purpose === 'credits') {
+            MessageCredits::move($p->establishment_id, 'topup', (float) $p->credits, __('شحن :amount ريال', ['amount' => number_format((float) $p->amount, 2)]), null, $p);
+
+            return;
+        }
         if ($p->purpose === 'addon') {
             $sub = AddonSubscription::query()->where('establishment_id', $p->establishment_id)->where('addon_key', $p->addon_key)->lockForUpdate()->first()
                 ?? new AddonSubscription(['establishment_id' => $p->establishment_id, 'addon_key' => $p->addon_key]);

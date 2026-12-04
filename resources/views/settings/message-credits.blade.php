@@ -1,0 +1,200 @@
+{{-- رصيد الرسائل (TAS-2883): الأساسية على المنصة حتى الحد اليومي، والثانوية من هذا الرصيد --}}
+<x-layouts.app :title="__('رصيد الرسائل')" :subtitle="__('رسائل الدخول والتحقق وروابط الدفع مجانية، والتذكير والتنبيه وطلب التقييم تُخصم من هذا الرصيد.')">
+    @php
+        $tz = config('app.display_timezone');
+        $sms = $settings['price']['sms'];
+        $low = $balance < max($lowAlert, $sms);
+        $spent = array_sum(array_column($usage, 'cost'));
+        $blocked = array_sum(array_column($usage, 'blocked'));
+        $mask = fn (string $p) => '•••• '.mb_substr($p, -4);
+        $canPay = $isOwner && $methods;
+    @endphp
+
+    @if ($low)
+        <div class="card mb-4 flex flex-wrap items-center justify-between gap-3 border-slate-900 dark:border-white" data-low-balance>
+            <div>
+                <p class="font-bold">{{ $balance < $sms ? __('نفد رصيد الرسائل') : __('رصيد الرسائل منخفض') }}</p>
+                <p class="mt-1 text-sm text-slate-500">{{ __('لا تُرسل رسائل التذكير والتنبيه وطلب التقييم إلا برصيد يكفيها. رسائل الدخول مستمرة.') }}</p>
+            </div>
+            @if ($canPay)<button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-topup').showModal()">{{ __('اشحن الرصيد') }}</button>@endif
+        </div>
+    @endif
+
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <x-stat :label="__('الرصيد')" :value="number_format($balance, 2)" :money="true" :tone="$low ? 'bad' : null" data-balance="{{ $balance }}" />
+        <x-stat :label="__('يكفي لنحو')" :value="__(':n رسالة', ['n' => number_format($sms > 0 ? floor($balance / $sms) : 0)])" :hint="__('رسالة نصية بسعر :price ريال', ['price' => rtrim(rtrim(number_format($sms, 3), '0'), '.')])" />
+        <x-stat :label="__('المخصوم هذا الشهر')" :value="number_format($spent, 2)" :money="true" :hint="$blocked ? __(':n رسالة لم تُرسل لنفاد الرصيد', ['n' => $blocked]) : null" :tone="$blocked ? 'warn' : null" />
+        <x-stat :label="__('رسائل مجانية اليوم')" :value="$basicToday.' / '.$settings['basic_daily']" :hint="__('الدخول والتحقق وروابط الدفع')" />
+    </div>
+
+    <div class="mt-4 flex flex-wrap items-center gap-2">
+        @if ($canPay)
+            <button type="button" class="btn btn-primary" onclick="document.getElementById('dlg-topup').showModal()" data-topup>{{ __('شحن الرصيد') }}</button>
+        @elseif ($isOwner)
+            <span class="text-sm text-slate-500">{{ __('للشحن تواصل مع الدعم') }}@if (config('platform.support_phone')): <bdi dir="ltr">{{ config('platform.support_phone') }}</bdi>@endif</span>
+        @else
+            <span class="text-sm text-slate-500">{{ __('يشحن الرصيد مالك المنشأة.') }}</span>
+        @endif
+    </div>
+
+    <div class="mt-6 grid gap-4 lg:grid-cols-3">
+        <div class="card overflow-x-auto !p-0 lg:col-span-2">
+            <h2 class="px-5 pt-5 font-bold">{{ __('أنواع الرسائل') }}</h2>
+            <table class="table mt-3" data-kinds>
+                <thead><tr><th>{{ __('الرسالة') }}</th><th>{{ __('الفئة') }}</th><th>{{ __('التكلفة عليك') }}</th><th>{{ __('هذا الشهر') }}</th></tr></thead>
+                <tbody>
+                @foreach (\App\Services\Outbox::KINDS as $kind => [$tier, $label])
+                    @continue(in_array($kind, ['signup', 'marketer_login'], true))
+                    <tr>
+                        <td>{{ __($label) }}</td>
+                        <td><span @class(['badge', 'badge-good' => $tier === 'basic'])>{{ __(\App\Services\Outbox::TIERS[$tier]) }}</span></td>
+                        <td class="whitespace-nowrap">@if ($tier === 'basic'){{ __('مجانية حتى :n رسالة يوميًا', ['n' => $settings['basic_daily']]) }}@else<bdi>{{ rtrim(rtrim(number_format($sms, 3), '0'), '.') }}</bdi> <x-sar /> {{ __('للرسالة') }}@endif</td>
+                        <td class="whitespace-nowrap tabular-nums">{{ number_format($usage[$kind]['sent'] ?? 0) }}@if (($usage[$kind]['blocked'] ?? 0) > 0) <span class="text-xs text-slate-500">{{ __('(:n لم تُرسل)', ['n' => $usage[$kind]['blocked']]) }}</span>@endif</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+            <p class="px-5 pb-5 pt-3 text-xs text-slate-500">{{ __('ما زاد على الحد اليومي للرسائل المجانية يُخصم من الرصيد بسعر الرسالة النصية.') }}</p>
+        </div>
+
+        <form method="POST" action="{{ route('message-credits.alert') }}" class="card space-y-3" data-alert-form>
+            @csrf @method('PUT')
+            <h2 class="font-bold">{{ __('تنبيه انخفاض الرصيد') }}</h2>
+            <p class="text-sm text-slate-500">{{ __('يظهر تنبيه في لوحة التحكم حين يقل الرصيد عن هذا المبلغ.') }}</p>
+            <div>
+                <label class="label" for="low-alert">{{ __('حد التنبيه') }}</label>
+                <div class="flex items-center gap-2">
+                    <input id="low-alert" name="low_alert" type="number" step="0.01" min="0" class="input" value="{{ old('low_alert', $ownAlert) }}" placeholder="{{ number_format($settings['low_alert'], 2) }}" @disabled(! $isOwner)>
+                    <x-sar />
+                </div>
+                <p class="mt-1 text-xs text-slate-500">{{ __('اتركه فارغًا ليُستخدم الحد الافتراضي (:amount ريال).', ['amount' => number_format($settings['low_alert'], 2)]) }}</p>
+            </div>
+            @if ($isOwner)<div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>@endif
+        </form>
+    </div>
+
+    @if ($reminders !== null)
+        {{-- التذكير الآلي للمؤجَّرات: برسالة أو اتصال آلي من هذا الرصيد --}}
+        <form method="POST" action="{{ route('message-credits.reminders') }}" class="card mt-4 space-y-4" id="reminders" data-reminders>
+            @csrf @method('PUT')
+            <div>
+                <h2 class="font-bold">{{ __('التذكير الآلي') }}</h2>
+                <p class="mt-1 text-sm text-slate-500">{{ __('يذكّر العميل قبل موعد استلام المؤجَّر أو إرجاعه برسالة نصية (:sms ريال) أو اتصال آلي يقرأ التذكير بصوت واضح (:call ريال للمكالمة).', ['sms' => rtrim(rtrim(number_format($sms, 3), '0'), '.'), 'call' => rtrim(rtrim(number_format($settings['price']['call'], 3), '0'), '.')]) }}</p>
+            </div>
+            <div class="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                @foreach (\App\Services\AutoReminders::RULES as $key => [$label, $when])
+                    @php $r = $reminders[$key]; @endphp
+                    <div class="grid items-center gap-3 px-4 py-3 md:grid-cols-[1fr_9rem_11rem_9rem]" data-rule="{{ $key }}">
+                        <label class="flex items-center gap-2 font-medium">
+                            <input type="hidden" name="r[{{ $key }}][on]" value="0">
+                            <input type="checkbox" name="r[{{ $key }}][on]" value="1" @checked(old("r.$key.on", $r['on']))>
+                            {{ __($label) }}
+                        </label>
+                        <select name="r[{{ $key }}][channel]" class="input" required aria-label="{{ __('القناة') }}">
+                            <option value="sms" @selected($r['channel'] === 'sms')>{{ __('رسالة نصية') }}</option>
+                            <option value="call" @selected($r['channel'] === 'call') @disabled(! $callsOn && $r['channel'] !== 'call')>{{ __('اتصال آلي') }}</option>
+                        </select>
+                        <select name="r[{{ $key }}][hours]" class="input" required aria-label="{{ __('التوقيت') }}">
+                            @foreach (\App\Services\AutoReminders::HOURS as $h)
+                                <option value="{{ $h }}" @selected($r['hours'] === $h)>{{ __(':n ساعة :when', ['n' => $h, 'when' => __($when)]) }}</option>
+                            @endforeach
+                        </select>
+                        <select name="r[{{ $key }}][attempts]" class="input" required aria-label="{{ __('محاولات الاتصال') }}">
+                            @foreach ([1, 2, 3] as $n)
+                                <option value="{{ $n }}" @selected($r['attempts'] === $n)>{{ $n === 1 ? __('محاولة واحدة') : __(':n محاولات', ['n' => $n]) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endforeach
+            </div>
+            <p class="text-xs text-slate-500">{{ __('المكالمة التي لا يرد عليها العميل تُعاد بعد 30 دقيقة حتى عدد المحاولات، والرسالة النصية تُرسل مرة واحدة. وإذا نفد الرصيد يُعاد التذكير كل ساعة حتى الموعد.') }}@unless ($callsOn) {{ __('الاتصال الآلي غير متاح بعد على المنصة.') }}@endunless</p>
+            <div class="flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
+        </form>
+    @endif
+
+    <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-lg font-bold">{{ __('سجل الرسائل') }}</h2>
+        <div class="flex flex-wrap gap-2 text-sm">
+            @foreach (['' => 'الكل', 'secondary' => 'الثانوية', 'basic' => 'الأساسية'] as $t => $l)
+                <a href="{{ route('message-credits.show', array_filter(['tier' => $t, 'status' => request('status')])) }}" @class(['chip', 'chip-on' => (string) request('tier') === $t])>{{ __($l) }}</a>
+            @endforeach
+            <a href="{{ route('message-credits.show', array_filter(['tier' => request('tier'), 'status' => request('status') === 'blocked' ? null : 'blocked'])) }}" @class(['chip', 'chip-on' => request('status') === 'blocked'])>{{ __('لم تُرسل') }}</a>
+        </div>
+    </div>
+    <div class="card overflow-x-auto !p-0" data-log>
+        <table class="table">
+            <thead><tr><th>{{ __('الوقت') }}</th><th>{{ __('الرسالة') }}</th><th>{{ __('الجوال') }}</th><th>{{ __('التكلفة') }}</th><th>{{ __('الحالة') }}</th></tr></thead>
+            <tbody>
+            @forelse ($logs as $m)
+                <tr class="whitespace-nowrap">
+                    <td><bdi>{{ $m->created_at->timezone($tz)->format('Y-m-d H:i') }}</bdi></td>
+                    <td>{{ __(\App\Services\Outbox::KINDS[$m->kind][1] ?? $m->kind) }} <span class="text-xs text-slate-500">· {{ __(\App\Services\Outbox::TIERS[$m->tier] ?? $m->tier) }}</span></td>
+                    <td><bdi dir="ltr">{{ $mask($m->phone) }}</bdi></td>
+                    <td>@if ((float) $m->cost > 0)<bdi>{{ rtrim(rtrim(number_format($m->cost, 3), '0'), '.') }}</bdi> <x-sar />@else<span class="text-slate-500">{{ __('مجانية') }}</span>@endif</td>
+                    <td>
+                        @if ($m->status === 'sent')<span class="badge badge-good">{{ __('أُرسلت') }}</span>
+                        @else<span class="badge {{ $m->status === 'blocked' ? 'badge-warn' : 'badge-bad' }}">{{ __(\App\Services\Outbox::REASONS[$m->reason] ?? 'لم تُرسل') }}</span>@endif
+                    </td>
+                </tr>
+            @empty
+                <x-empty-row :cols="5" :filtered="request()->hasAny(['tier', 'status'])">{{ __('لم تُرسل رسائل بعد.') }}</x-empty-row>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+    <div class="mt-3">{{ $logs->links() }}</div>
+
+    @if ($moves->isNotEmpty())
+        <h2 class="mb-3 mt-8 text-lg font-bold">{{ __('الشحن والإضافات') }}</h2>
+        <div class="card overflow-x-auto !p-0" data-moves>
+            <table class="table">
+                <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('النوع') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الرصيد بعدها') }}</th><th>{{ __('ملاحظة') }}</th></tr></thead>
+                <tbody>
+                @foreach ($moves as $mv)
+                    <tr class="whitespace-nowrap">
+                        <td><bdi>{{ $mv->created_at->timezone($tz)->format('Y-m-d H:i') }}</bdi></td>
+                        <td>{{ __(\App\Models\MessageCreditMove::TYPES[$mv->type] ?? $mv->type) }}</td>
+                        <td><bdi dir="ltr">{{ ((float) $mv->amount >= 0 ? '+' : '').number_format($mv->amount, 2) }}</bdi> <x-sar /></td>
+                        <td><bdi>{{ number_format($mv->balance_after, 2) }}</bdi> <x-sar /></td>
+                        <td class="whitespace-normal">{{ $mv->note ?: '—' }}@if ($mv->online_payment_id) · <a class="underline" href="{{ route('subscription.invoice', $mv->online_payment_id) }}" target="_blank" rel="noopener">{{ __('الفاتورة') }}</a>@endif</td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+
+    @if ($canPay)
+        <dialog id="dlg-topup" class="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+            <form method="POST" action="{{ route('subscription.pay') }}" class="p-6">
+                @csrf
+                <input type="hidden" name="purpose" value="credits"><input type="hidden" name="cycle" value="once">
+                <div class="flex items-start justify-between gap-3">
+                    <h3 class="text-lg font-bold">{{ __('شحن رصيد الرسائل') }}</h3>
+                    <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+                </div>
+                <div class="mt-4 space-y-2 text-sm" data-packs>
+                    @foreach ($settings['packs'] as $i => $pack)
+                        @php $credits = \App\Services\MessageCredits::packCredits($pack); @endphp
+                        <label class="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2.5 has-[:checked]:border-slate-900 dark:border-slate-800 dark:has-[:checked]:border-white">
+                            <span class="flex items-center gap-2">
+                                <input type="radio" name="pack" value="{{ $i }}" @checked($i === 1 || count($settings['packs']) === 1)>
+                                <span>
+                                    <span class="font-bold"><bdi>{{ number_format($pack['amount'], 0) }}</bdi> <x-sar /></span>
+                                    <span class="block text-xs text-slate-500">{{ __('نحو :n رسالة', ['n' => number_format($sms > 0 ? floor($credits / $sms) : 0)]) }}</span>
+                                </span>
+                            </span>
+                            @if ($pack['bonus'] > 0)<span class="badge badge-good">{{ __('+:n% رصيد إضافي', ['n' => rtrim(rtrim(number_format($pack['bonus'], 1), '0'), '.')]) }}</span>@endif
+                        </label>
+                    @endforeach
+                </div>
+                <p class="mt-2 text-xs text-slate-500">{{ __('دفعة واحدة، والرصيد لا ينتهي. يُضاف فور تأكيد الدفع، وتصلك فاتورته.') }}</p>
+                @include('billing.partials.methods', ['noSaveCard' => true])
+                <button class="btn btn-primary mt-5 w-full" data-pay-now>{{ __('ادفع الآن') }}</button>
+            </form>
+        </dialog>
+        <script>
+            if (location.hash === '#topup' || @js($errors->hasAny(['method', 'pack']))) document.getElementById('dlg-topup').showModal();
+        </script>
+    @endif
+</x-layouts.app>

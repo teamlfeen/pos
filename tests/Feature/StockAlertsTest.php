@@ -10,6 +10,7 @@ use App\Models\Party;
 use App\Models\Product;
 use App\Models\StockAlert;
 use App\Models\User;
+use App\Services\MessageCredits;
 use App\Services\StockAlerts;
 use App\Services\StockService;
 use App\Support\Alerts;
@@ -39,6 +40,7 @@ class StockAlertsTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        MessageCredits::move($this->owner->establishment_id, 'grant', 10); // رسائل العملاء الثانوية من رصيد المنشأة (TAS-2883)
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id, 'stock_source' => 'location',
             'slug' => 'alert-shop', 'name' => 'متجر التنبيه', 'is_active' => true, 'pickup' => true, 'delivery' => false, 'require_login' => false]);

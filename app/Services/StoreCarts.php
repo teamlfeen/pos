@@ -8,7 +8,6 @@ use App\Models\Party;
 use App\Models\Promotion;
 use App\Models\StoreCart;
 use App\Support\Addons;
-use App\Support\Sms;
 use App\Support\StoreDomain;
 use Illuminate\Support\Str;
 
@@ -189,7 +188,7 @@ class StoreCarts
         if (! $phone) {
             return false;
         }
-        if ($via === 'sms' && ! rescue(fn () => Sms::send($phone, self::message($cart)), false)) {
+        if ($via === 'sms' && ! rescue(fn () => Outbox::send($cart->store->establishment_id, $phone, self::message($cart), 'abandoned_cart'), false)) {
             return false;
         }
         $cart->update(['reminders' => $cart->reminders + 1, 'last_reminded_at' => now(), 'last_reminder_via' => $via, 'abandoned_at' => $cart->abandoned_at ?? now()]);

@@ -317,7 +317,7 @@ class OnlineOrderController extends Controller
 
         return StoreCarts::remind($cart, 'sms')
             ? back()->with('status', __('أُرسل التذكير إلى :phone.', ['phone' => $cart->party->phone]))
-            : back()->with('error', __('تعذّر إرسال الرسالة. تأكد من ضبط مزوّد الرسائل أو استخدم واتساب.'));
+            : back()->with('error', \App\Services\Outbox::canSend($cart->store->establishment_id, 'abandoned_cart') ? __('تعذّر إرسال الرسالة. تأكد من ضبط مزوّد الرسائل أو استخدم واتساب.') : __('رصيد الرسائل لا يكفي. اشحن الرصيد من «رصيد الرسائل» أو استخدم واتساب.'));
     }
 
     /** طلبات «نبّهني عند التوفر» (TAS-2781): لكل صنف في كل متجر — المعلّق والمرسَل وآخر طلب والمتاح الآن */

@@ -14,7 +14,7 @@
     @include('store.pay-options', ['embedded' => true, 'tree' => [['key' => 'billing', 'label' => __('وسيلة الدفع'), 'children' => $children]],
         'startUrl' => null, 'cardUrl' => route('subscription.pay'), 'amount' => 0, 'cur' => '', 'simulator' => $gw->mode() === 'simulator', 'live' => $gw->isLive()])
 </div>
-@unless ($viaLfeen)
+@unless ($viaLfeen || ($noSaveCard ?? false))
 <label class="mt-3 flex items-start gap-2 text-sm" data-save-card>
     <input type="checkbox" name="save_card" value="1" class="mt-1">
     <span>{{ __('احفظ البطاقة للتجديد التلقائي') }}<span class="block text-xs text-slate-500">{{ __('يُخصم المبلغ نفسه عند نهاية كل مدة، وتوقفه متى شئت. Apple Pay يُدفع مرة واحدة.') }}</span></span>

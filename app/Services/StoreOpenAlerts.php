@@ -35,8 +35,12 @@ class StoreOpenAlerts
         $before = app()->getLocale();
         try {
             foreach ($store->openAlerts()->whereNull('notified_at')->orderBy('id')->limit(1000)->get() as $alert) {
+                // نفد رصيد الرسائل: يبقى الباقون حتى يُشحن ويُفتح المتجر مرة أخرى
+                if (! Outbox::canSend($store->establishment_id, 'store_open')) {
+                    break;
+                }
                 app()->setLocale($alert->locale ?: 'ar');
-                rescue(fn () => Sms::send($alert->phone, __('افتتح :store من جديد، ويسعدنا طلبك: :url', ['store' => $store->title(), 'url' => StoreDomain::route('store.show', $store->slug, true, $store->establishment)])));
+                rescue(fn () => Outbox::send($store->establishment_id, $alert->phone, __('افتتح :store من جديد، ويسعدنا طلبك: :url', ['store' => $store->title(), 'url' => StoreDomain::route('store.show', $store->slug, true, $store->establishment)]), 'store_open'));
                 $alert->forceFill(['notified_at' => now()])->save();
                 $sent++;
             }

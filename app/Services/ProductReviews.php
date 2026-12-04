@@ -198,10 +198,14 @@ class ProductReviews
 
                         continue;
                     }
+                    // رصيد المنشأة لا يكفي: يبقى الطلب لدورة لاحقة بعد الشحن (خلال نافذة الطلب)
+                    if (! Outbox::canSend($order->establishment_id, 'review_request')) {
+                        continue;
+                    }
                     // مرة واحدة: من يحجز الطلب أولًا يرسل
                     if (OnlineOrder::whereKey($order->id)->whereNull('review_requested_at')->update(['review_requested_at' => now()])) {
                         $text = __('كيف كانت تجربتك مع طلبك :number من :store؟ قيّم مشترياتك: :url', ['number' => $order->number, 'store' => $order->store->title(), 'url' => self::url($order)]);
-                        rescue(fn () => Sms::send($order->customer_phone, $text));
+                        rescue(fn () => Outbox::send($order->establishment_id, $order->customer_phone, $text, 'review_request'));
                         $sent++;
                     }
                 }

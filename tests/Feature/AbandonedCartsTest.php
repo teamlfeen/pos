@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\Promotion;
 use App\Models\StoreCart;
 use App\Models\User;
+use App\Services\MessageCredits;
 use App\Services\StoreCarts;
 use App\Support\Addons;
 use Database\Seeders\DatabaseSeeder;
@@ -37,6 +38,7 @@ class AbandonedCartsTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $this->withoutMiddleware(ThrottleRequests::class);
         $this->owner = User::where('email', 'admin@sabeel.test')->first();
+        MessageCredits::move($this->owner->establishment_id, 'grant', 10); // رسائل التذكير من رصيد المنشأة (TAS-2883)
         $register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id, 'stock_source' => 'location',
             'slug' => 'cart-shop', 'name' => 'متجر السلة', 'is_active' => true, 'pickup' => true, 'delivery' => false, 'require_login' => false,

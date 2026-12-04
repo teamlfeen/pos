@@ -40,6 +40,7 @@ class PreorderTest extends TestCase
         Storage::fake('local');
         config(['hyperpay.mode' => 'simulator', 'hyperpay.token' => null, 'hyperpay.entities' => ['mada' => null, 'card' => null, 'applepay' => null]]);
         $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
+        \App\Services\MessageCredits::move($this->owner->establishment_id, 'grant', 10); // رسائل العملاء الثانوية من رصيد المنشأة (TAS-2883)
         $this->register = CashRegister::whereHas('openSession')->firstOrFail();
         $this->store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
             'slug' => 'pre-shop', 'name' => 'متجر المسبق', 'is_active' => true, 'pickup' => true, 'delivery' => true, 'addons' => ['store_coupons']]); // بلا دفع إلكتروني حتى يُفعَّل

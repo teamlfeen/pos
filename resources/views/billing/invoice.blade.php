@@ -83,8 +83,8 @@
     <table class="items">
         <thead><tr><th>{{ __('البند') }}</th><th>{{ __('النوع') }}</th><th>{{ __('الفترة') }}</th><th class="num">{{ __('المبلغ') }}</th></tr></thead>
         <tbody><tr>
-            <td>{{ $p->purpose === 'addon' ? __('إضافة: :name', ['name' => __(\App\Support\Addons::name((string) $p->addon_key))]) : __('اشتراك المنصة — :plan', ['plan' => $p->plan?->name]) }}</td>
-            <td>{{ __(($p->purpose === 'addon' ? \App\Models\AddonSubscription::CYCLES : \App\Models\Subscription::CYCLES)[$p->cycle] ?? $p->cycle) }}</td>
+            <td>{{ match ($p->purpose) { 'addon' => __('إضافة: :name', ['name' => __(\App\Support\Addons::name((string) $p->addon_key))]), 'credits' => __('شحن رصيد الرسائل (:amount ريال رصيدًا)', ['amount' => number_format((float) $p->credits, 2)]), default => __('اشتراك المنصة — :plan', ['plan' => $p->plan?->name]) } }}</td>
+            <td>{{ $p->purpose === 'credits' ? __('مرة واحدة') : __(($p->purpose === 'addon' ? \App\Models\AddonSubscription::CYCLES : \App\Models\Subscription::CYCLES)[$p->cycle] ?? $p->cycle) }}</td>
             <td><bdi>{{ $period }}</bdi></td>
             <td class="num"><bdi>{{ $f($p->list_amount ?? $p->amount) }}</bdi></td>
         </tr></tbody>

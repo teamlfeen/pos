@@ -166,6 +166,7 @@ class Permissions
             'ai-assistants' => ['المساعدات الذكية', ['ai-assistants', 'mcp.oauth'], ['settings']],
             'zatca' => ['الفوترة الإلكترونية', ['zatca'], ['settings']],
             'addons' => ['الإضافات', ['addons'], ['settings']],
+            'message-credits' => ['رصيد الرسائل', ['message-credits'], ['settings']],
             'support' => ['دعم المنصة (تذاكر الدعم)', ['support'], ['settings']],
             'online-stores' => ['المتجر الإلكتروني', ['online-stores'], ['settings']],
             'integrations' => ['ربط زد وسلة', ['integrations'], ['settings']],

@@ -16,6 +16,7 @@ use App\Models\Role;
 use App\Models\Subscription;
 use App\Models\TaxRate;
 use App\Models\User;
+use App\Services\MessageCredits;
 use App\Services\UserInvitation;
 use App\Support\ActivityCatalog;
 use App\Support\AddonFit;
@@ -136,6 +137,11 @@ class StoreProvisioner
                 ? ['status' => 'trial', 'trial_ends_at' => now()->addDays($trialDays)]
                 : ['status' => 'pending', 'pay_by' => now()->addDays((int) config('platform.payment_days')),
                     'requested_plan_id' => $plan->id, 'requested_cycle' => $cycle, 'requested_at' => now()]));
+
+            // رصيد رسائل ترحيبي (TAS-2883): تعمل رسائل التذكير والتنبيه من اليوم الأول
+            if (($welcome = MessageCredits::settings()['welcome']) > 0) {
+                MessageCredits::move($est, 'grant', $welcome, __('رصيد ترحيبي'));
+            }
 
             return $owner;
         });

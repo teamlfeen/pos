@@ -214,7 +214,7 @@ class Messaging
         $url = self::customerUrl($c);
         // التلقائي يرسل نصية فقط مع مزوّد فعلي، وإلا البريد
         $sms = $phone && ($how === 'sms' ? Sms::available() : ($how === 'auto' && Sms::driver() !== 'log'))
-            && rescue(fn () => Sms::send($phone, __('رد :store على رسالتك: :text', ['store' => $name, 'text' => Str::limit($preview, 60)])."\n".$url), false, false);
+            && rescue(fn () => Outbox::send($c->establishment_id, $phone, __('رد :store على رسالتك: :text', ['store' => $name, 'text' => Str::limit($preview, 60)])."\n".$url, 'chat_reply'), false, false);
         if (! $sms && in_array($how, ['auto', 'email'], true) && filter_var($email, FILTER_VALIDATE_EMAIL)) {
             rescue(fn () => Mail::to($email)->send(new AccountNotice(
                 __('رد جديد من :store', ['store' => $name]), $c->counterpart(), [__('موضوع المحادثة: :subject', ['subject' => $c->subject]), $preview], url: $url, button: __('عرض المحادثة والرد'),

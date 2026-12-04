@@ -91,6 +91,9 @@ class OnlinePayment extends Model
         if ($this->purpose === 'store_order') {
             return $this->forPos() ? __('فاتورة نقطة البيع').' '.($this->invoice?->number ?? $this->payRequest?->reference() ?? '') : __('طلب المتجر الإلكتروني').' '.($this->order?->number ?? '');
         }
+        if ($this->purpose === 'credits') {
+            return __('رصيد الرسائل — :amount ريال', ['amount' => number_format((float) $this->credits, 2)]);
+        }
         $what = $this->purpose === 'addon'
             ? __(Addons::name((string) $this->addon_key))
             : ($this->plan?->name ?? __('الاشتراك'));
