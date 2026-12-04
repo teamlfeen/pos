@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\CashRegister;
 use App\Models\Category;
 use App\Models\OnlineStore;
-use App\Models\Product;
 use App\Models\StorePage;
 use App\Models\User;
 use App\Services\OnlineOrderService;
@@ -121,8 +120,11 @@ class StoreFooterCategoriesTest extends TestCase
         $this->get('/s/foot-shop')->assertOk()->assertSee('Perfumes since 2010')->assertSee('Important links')->assertSee('About us')->assertSee('Maroof');
         $this->get('/s/foot-shop?lang=ar');
 
-        // تذييل فارغ: لا تواصل ولا روابط ولا شارات ولا دفع ولا زر عائم
+        // تذييل فارغ: لا تواصل ولا روابط ولا شارات ولا دفع ولا زر عائم — إلا «راسلنا» ما دامت المراسلة ظاهرة في المتجر (TAS-2916)
         $this->save(['footer_form' => 1, 'footer' => ['groups' => null, 'payments' => null, 'logo' => 0]]);
+        $est = $this->store->establishment;
+        $this->get('/s/foot-shop')->assertOk()->assertSee('data-contact="chat"', false);
+        $est->update(['settings' => [...($est->settings ?? []), 'messaging' => ['store_button' => false]]]);
         auth()->logout();
         $this->get('/s/foot-shop')->assertOk()->assertDontSee('data-footer-contact', false)->assertDontSee('data-footer-group', false)
             ->assertDontSee('data-payment-methods', false)->assertDontSee('data-wa-float', false)->assertDontSee('data-footer-logo', false)->assertDontSee('روابط مهمة');

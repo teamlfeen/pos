@@ -1556,5 +1556,6 @@
     "انقر موقع العميل على الخريطة أو اسحب العلامة.": "Click the customer's location on the map or drag the marker.",
     "لا نتائج. جرّب اسم الحي أو انقر الموقع على الخريطة.": "No results. Try the district name or click the location on the map.",
     "تعذّر البحث الآن. انقر الموقع على الخريطة.": "Search isn't available right now. Click the location on the map.",
-    "لم يُسمح بتحديد موقع الجهاز.": "Location access wasn't allowed."
+    "لم يُسمح بتحديد موقع الجهاز.": "Location access wasn't allowed.",
+    "حذف الرد الجاهز؟": "Delete this quick reply?"
 }

@@ -239,6 +239,7 @@ class StoreAccountController extends Controller
             'orders' => StoreDomain::route('store.orders', $store->slug),
             'digital' => StoreDomain::route('store.digital', $store->slug),
             'favorites' => StoreDomain::route('store.favorites', $store->slug),
+            'messages' => StoreDomain::route('store.messages', $store->slug),
             default => $store->url(),
         };
     }

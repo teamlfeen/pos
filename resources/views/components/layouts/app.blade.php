@@ -115,6 +115,7 @@
         '' => [
             ['dashboard', 'لوحة التحكم', 'M3 12l9-9 9 9M5 10v10h14V10', true],
             ['reports.index', 'التقارير', 'M4 20V10M10 20V4M16 20v-7M22 20H2', $u->can('reports')],
+            ['support.index', 'دعم المنصة', 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 114 2c-.9.5-1.5 1-1.5 2M12 16.5h.01', $u->can('support.view')],
         ],
         'المبيعات' => [
             ['pos', 'نقطة البيع', 'M3 3h18v4H3zM5 7v13h14V7M9 11h6', $u->can('sell')],
@@ -136,6 +137,7 @@
             ['price-lists.index', 'قوائم الأسعار والمجموعات', 'M4 6h16M4 12h10M4 18h7M17 15l2 2 4-4', $u->can('settings')],
             ['promotions.index', 'العروض الترويجية', 'M7 7h.01M3 11V4a1 1 0 011-1h7l10 10-8 8L3 11z', $u->can('settings')],
             ['influencers.index', 'المؤثرون والتسويق بالعمولة', 'M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13', $u->can('settings')],
+            ['inbox.index', 'رسائل العملاء', 'M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12zM8 10h8M8 14h5', $u->can('inbox.view')],
             ['mail.index', 'البريد الإلكتروني', 'M3 6h18v12H3zM3 7l9 6 9-6', $u->can('mail.view')],
         ],
         'معرض السيارات' => [

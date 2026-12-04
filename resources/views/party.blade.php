@@ -26,6 +26,9 @@
 <x-layouts.app :title="$party->name" :subtitle="__(\App\Models\Party::KINDS[$party->kind]).' · '.$party->code.($party->legacy_code ? ' · '.__('الرمز السابق').' '.$party->legacy_code : '').' · '.($party->is_customer && $party->is_supplier ? __('عميل ومورد') : ($party->is_supplier ? __('مورد') : __('عميل')))">
     <x-slot:actions>
         <a href="{{ route($back[0]) }}" class="btn btn-ghost">→ {{ $back[1] }}</a>
+        @if ($party->is_customer && \App\Support\Addons::on(auth()->user()->establishment, 'messages') && auth()->user()->can('inbox.create'))
+            <a href="{{ route('inbox.index', ['party' => $party->public_id]) }}" class="btn btn-ghost" data-party-chat>{{ __('مراسلة') }}</a>
+        @endif
         {{-- المشاركة والكشوف في قائمة واحدة حتى لا تلتف الأزرار --}}
         @if ($ledgerAcc || $party->is_customer)
             <x-menu :label="__('مشاركة')">

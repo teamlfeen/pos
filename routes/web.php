@@ -30,6 +30,7 @@ use App\Http\Controllers\EndOfServiceController;
 use App\Http\Controllers\GiftCardController;
 use App\Http\Controllers\GiftingController;
 use App\Http\Controllers\HrController;
+use App\Http\Controllers\InboxController;
 use App\Http\Controllers\InfluencerController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\InvoicePayController;
@@ -111,6 +112,7 @@ use App\Http\Controllers\StoreCompareController;
 use App\Http\Controllers\StorefrontController;
 use App\Http\Controllers\StoreIntegrationController;
 use App\Http\Controllers\StoreMarkController;
+use App\Http\Controllers\StoreMessageController;
 use App\Http\Controllers\StoreOverviewController;
 use App\Http\Controllers\StorePaymentController;
 use App\Http\Controllers\StorePromoController;
@@ -118,6 +120,7 @@ use App\Http\Controllers\StoreReviewController;
 use App\Http\Controllers\StoreWalletController;
 use App\Http\Controllers\StructureController;
 use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\SupportController;
 use App\Http\Controllers\TableMenuController;
 use App\Http\Controllers\TailoringController;
 use App\Http\Controllers\TaxController;
@@ -136,6 +139,7 @@ use App\Http\Middleware\StoreGate;
 use App\Http\Middleware\StoreLocale;
 use App\Http\Middleware\TrackInfluencerRef;
 use App\Http\Middleware\TrackStoreVisit;
+use App\Models\Conversation;
 use App\Models\OnlineStore;
 use App\Models\PurchaseRequest;
 use App\Models\TransferRequest;
@@ -238,6 +242,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/stores/{store}/owner/password-link', [Admin\StoreController::class, 'ownerPasswordLink'])->middleware('throttle:6,1')->name('stores.owner.password-link');
         Route::post('/stores/{store}/owner/verification', [Admin\StoreController::class, 'ownerVerification'])->middleware('throttle:6,1')->name('stores.owner.verification');
         Route::post('/sector-requests/{sectorRequest}', [Admin\StoreController::class, 'sectorRequest'])->name('sector-requests.decide');
+        // تذاكر دعم التجار (TAS-2916)
+        Route::controller(Admin\SupportController::class)->prefix('support')->name('support.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/{conversation}', 'show')->wherePublicId('conversation')->name('show');
+            Route::post('/{conversation}/reply', 'reply')->wherePublicId('conversation')->middleware('throttle:60,1')->name('reply');
+            Route::put('/{conversation}', 'update')->wherePublicId('conversation')->name('update');
+            Route::get('/{conversation}/files/{message}/{n}', 'file')->wherePublicId('conversation')->whereNumber(['message', 'n'])->name('file');
+        });
         Route::get('/stores/{store}/legal/document', [Admin\StoreController::class, 'legalDocument'])->name('stores.legal.document');
         Route::get('/stores/{store}/legal/id-image', [Admin\StoreController::class, 'legalIdImage'])->name('stores.legal.id-image');
         Route::controller(Admin\LfeenMerchantController::class)->prefix('/stores/{store}/lfeen')->name('stores.lfeen.')->middleware('throttle:30,1')->group(function () {
@@ -494,6 +506,9 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::post('/page-event', [StorefrontController::class, 'pageEvent'])->middleware('throttle:60,1,store-page-event')->name('page-event');
         Route::post('/page-subscribe', [StorefrontController::class, 'pageSubscribe'])->middleware('throttle:10,1,store-subscribe')->name('page-subscribe');
         Route::get('/pg/{file}', [StorefrontController::class, 'pageImage'])->where('file', '[a-z0-9]{16}\.webp')->name('page-image');
+        // مراسلة المتجر (TAS-2916): «رسائلي» للعميل المسجّل
+        Route::get('/messages', [StoreMessageController::class, 'index'])->name('messages');
+        Route::post('/messages', [StoreMessageController::class, 'store'])->middleware('throttle:10,1,store-msg')->name('messages.store');
         Route::get('/login', [StoreAccountController::class, 'login'])->name('login');
         Route::post('/login/code', [StoreAccountController::class, 'sendCode'])->middleware('throttle:5,1,store-code')->name('login.code');
         Route::post('/login/verify', [StoreAccountController::class, 'verify'])->middleware('throttle:10,1,store-verify')->name('login.verify');
@@ -520,6 +535,12 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
     Route::post('/s/{slug}/order', [StorefrontController::class, 'order'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.order');
     Route::post('/s/{slug}/referral', [StorefrontController::class, 'referral'])->where('slug', '[a-z0-9-]{3,40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-referral')->name('store.referral');
     Route::get('/o/{token}', [StorefrontController::class, 'track'])->where('token', '[A-Za-z0-9]{40}')->name('store.track');
+    // «تواصل مع المتجر» من صفحة الطلب، والمحادثة برابطها السري (TAS-2916)
+    Route::get('/o/{token}/contact', [StoreMessageController::class, 'order'])->where('token', '[A-Za-z0-9]{40}')->name('store.order-contact');
+    Route::post('/o/{token}/contact', [StoreMessageController::class, 'orderStore'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1,store-msg')->name('store.order-contact.store');
+    Route::get('/c/{token}', [StoreMessageController::class, 'show'])->where('token', '[A-Za-z0-9]{40}')->name('store.conversation');
+    Route::post('/c/{token}', [StoreMessageController::class, 'reply'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1,store-msg-reply')->name('store.conversation.reply');
+    Route::get('/c/{token}/f/{message}/{n}', [StoreMessageController::class, 'file'])->where('token', '[A-Za-z0-9]{40}')->whereNumber(['message', 'n'])->name('store.conversation.file');
     Route::get('/mo/{file}', [ModifierGroupController::class, 'image'])->where('file', '[0-9]+/[a-z0-9]{16}\.webp')->name('modifier-image');
     Route::get('/o/{token}/gift-photo', [StorefrontController::class, 'giftPhoto'])->where('token', '[A-Za-z0-9]{40}')->name('store.gift-photo');
     Route::get('/o/file/{token}', [StorefrontController::class, 'deliverable'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('store.deliverable');
@@ -807,6 +828,30 @@ Route::middleware('auth')->group(function () {
         Route::post('/parties/{party}/email', 'statement')->middleware('throttle:30,1')->name('parties.email');
     });
 
+    // المراسلة (TAS-2916): صندوق رسائل العملاء (إضافة messages) وتذاكر دعم المنصة
+    Route::controller(InboxController::class)->prefix('inbox')->name('inbox.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('throttle:30,1')->name('store');
+        Route::put('/settings', 'settings')->name('settings');
+        Route::post('/templates', 'templateStore')->name('templates.store');
+        Route::put('/templates/{template}', 'templateUpdate')->wherePublicId('template')->name('templates.update');
+        Route::delete('/templates/{template}', 'templateDestroy')->wherePublicId('template')->name('templates.destroy');
+        Route::get('/{conversation}', 'show')->wherePublicId('conversation')->name('show');
+        Route::post('/{conversation}/reply', 'reply')->wherePublicId('conversation')->middleware('throttle:60,1')->name('reply');
+        Route::post('/{conversation}/assign', 'assign')->wherePublicId('conversation')->name('assign');
+        Route::post('/{conversation}/close', 'close')->wherePublicId('conversation')->name('close');
+        Route::post('/{conversation}/reopen', 'reopen')->wherePublicId('conversation')->name('reopen');
+        Route::get('/{conversation}/files/{message}/{n}', 'file')->wherePublicId('conversation')->whereNumber(['message', 'n'])->name('file');
+    });
+    Route::controller(SupportController::class)->prefix('support')->name('support.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->middleware('throttle:10,1')->name('store');
+        Route::get('/{conversation}', 'show')->wherePublicId('conversation')->name('show');
+        Route::post('/{conversation}/reply', 'reply')->wherePublicId('conversation')->middleware('throttle:30,1')->name('reply');
+        Route::post('/{conversation}/close', 'close')->wherePublicId('conversation')->name('close');
+        Route::get('/{conversation}/files/{message}/{n}', 'file')->wherePublicId('conversation')->whereNumber(['message', 'n'])->name('file');
+    });
+
     Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');
     Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
     Route::get('/invoices/{invoice}/print', [InvoiceController::class, 'print'])->name('invoices.print');
@@ -838,6 +883,8 @@ Route::middleware('auth')->group(function () {
             'addon' => route('addons.index'),
             'legal' => route('structure').'#legal',
             'payout_account' => route('structure').'#payout-account',
+            'conversation' => ($cv = Conversation::find($n->data['ref_id'])) && $cv->establishment_id === $request->user()->establishment_id ? route('inbox.show', $cv) : route('inbox.index'),
+            'support' => ($cv = Conversation::find($n->data['ref_id'])) && $cv->establishment_id === $request->user()->establishment_id ? route('support.show', $cv) : route('support.index'),
             'store_payments' => ($st = OnlineStore::find($n->data['ref_id'])) && $st->establishment_id === $request->user()->establishment_id ? route('online-stores.payments', $st) : route('dashboard'),
             default => route('dashboard'),
         });

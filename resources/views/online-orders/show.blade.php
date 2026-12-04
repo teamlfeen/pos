@@ -10,6 +10,11 @@
 <x-layouts.app :title="__('طلب :number', ['number' => $order->number])" :subtitle="$order->store->name.' · '.$order->branch->name.' · '.__('التجهيز من :location', ['location' => $order->location->name])">
     <x-slot:actions>
         <a href="https://wa.me/{{ $wa }}?text={{ rawurlencode($waText) }}" target="_blank" class="btn btn-ghost">{{ __('واتساب العميل') }}</a>
+        {{-- مراسلة العميل من صندوق الرسائل (TAS-2916): المحادثة القائمة للطلب، وإلا محادثة جديدة معبأة --}}
+        @if (\App\Support\Addons::on(auth()->user()->establishment, 'messages') && auth()->user()->can('inbox.view'))
+            @php $chat = \App\Models\Conversation::where('online_order_id', $order->id)->where('channel', 'customer')->latest('last_message_at')->first(); @endphp
+            <a href="{{ $chat ? route('inbox.show', $chat) : route('inbox.index', ['order' => $order->public_id]) }}" class="btn btn-ghost" data-order-chat>{{ $chat ? __('محادثة العميل') : __('مراسلة العميل') }}@if ($chat?->merchant_unread) <span class="badge tabular-nums">{{ $chat->merchant_unread }}</span>@endif</a>
+        @endif
         <a href="{{ $track }}" target="_blank" class="btn btn-ghost">{{ __('صفحة التتبع') }} ↗</a>
         <button type="button" class="btn btn-ghost print:hidden" onclick="print()">{{ __('طباعة قائمة التجهيز') }}</button>
         <a href="{{ route('online-orders.index') }}" class="btn btn-ghost">{{ __('كل الطلبات') }}</a>

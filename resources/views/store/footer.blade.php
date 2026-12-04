@@ -14,6 +14,8 @@
         'telegram' => $c['telegram'] ? [\App\Models\OnlineStore::telegramLink($c['telegram']), $c['telegram'], __('تيليجرام')] : null,
         'email' => $c['email'] ? ['mailto:'.$c['email'], $c['email'], __('البريد')] : null,
     ]);
+    // «راسلنا» (TAS-2916): صندوق رسائل المتجر للعميل المسجّل، والزائر يدخل أولًا ثم يصل إليه
+    $chat = \App\Services\Messaging::customersOn($est) ? \App\Support\StoreDomain::route('store.messages', $store->slug) : null;
     $badges = array_values(array_filter($est->legalBadges(), fn ($b) => in_array($b['key'], $fd['badges'], true)));
     $payLogos = $fd['saved'] ? $fd['payments'] : $store->livePaymentLogos();
     $logos = array_values(array_diff($payLogos, ['cod']));
@@ -73,10 +75,13 @@
                 </ul>
             </nav>
         @endforeach
-        @if ($contacts)
+        @if ($contacts || $chat)
             <div class="col-span-2 {{ $col }}" data-footer-contact>
                 <div class="font-bold">{{ __('تواصل معنا') }}</div>
                 <ul class="mt-3 space-y-2.5 text-slate-600 dark:text-slate-300">
+                    @if ($chat)
+                        <li><a href="{{ $chat }}" class="inline-flex items-center gap-2 font-semibold hover:underline" data-contact="chat"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/></svg>{{ __('راسلنا من هنا') }}</a></li>
+                    @endif
                     @foreach ($contacts as $k => [$href, $text, $name])
                         <li><a href="{{ $href }}" @if (in_array($k, ['whatsapp', 'telegram'], true)) target="_blank" rel="noopener" @endif class="inline-flex items-center gap-2 hover:underline" data-contact="{{ $k }}">@include('store.social-icon', ['icon' => $k, 'class' => 'h-4 w-4 shrink-0'])<span class="sr-only">{{ $name }}:</span><span dir="ltr" class="break-all">{{ $text }}</span></a></li>
                     @endforeach

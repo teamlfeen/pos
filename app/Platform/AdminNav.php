@@ -2,9 +2,12 @@
 
 namespace App\Platform;
 
+use App\Models\Conversation;
 use App\Models\DataRequest;
 use App\Models\Establishment;
+use App\Models\MarketerPayout;
 use App\Models\OnlineStore;
+use App\Models\SectorRequest;
 use App\Models\StorePayout;
 use App\Models\StorePayoutAccount;
 use App\Models\Subscription;
@@ -28,6 +31,9 @@ class AdminNav
                 ['admin.addons.index', 'أسعار الإضافات', 'M12 4v16m8-8H4', null],
                 ['admin.marketers.index', 'المسوقون بالعمولة', 'M17 20h5v-2a3 3 0 00-5.4-1.8M17 20H7m10 0v-2c0-.7-.1-1.3-.4-1.8M7 20H2v-2a3 3 0 015.4-1.8M7 20v-2c0-.7.1-1.3.4-1.8m0 0a5 5 0 019.2 0M15 7a3 3 0 11-6 0 3 3 0 016 0z', 'marketers'],
                 ['admin.libraries.index', 'مكتبات المنتجات', 'M4 19.5V5a2 2 0 012-2h3v18H6a2 2 0 01-2-1.5zM9 3h4v18H9zM14.5 4.2l3.8-1 3.6 16.6-3.8 1z', null],
+            ],
+            'الدعم' => [
+                ['admin.support.index', 'تذاكر الدعم', 'M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12zM9.5 9.5a2.5 2.5 0 114 2c-.9.5-1.5 1-1.5 2M12 16.5h.01', 'support'],
             ],
             'المدفوعات' => [
                 ['admin.payments.index', 'المدفوعات الإلكترونية', 'M3 6h18v12H3zM3 10h18M7 15h3', null],
@@ -61,12 +67,13 @@ class AdminNav
             'subscription_requests' => Subscription::whereNotNull('requested_plan_id')->count(),
             'cancellations' => Subscription::whereNotNull('cancel_requested_at')->where('status', '!=', 'cancelled')->count(),
             'legal' => Establishment::where('legal_status', 'pending')->count(),
-            'sector_requests' => \App\Models\SectorRequest::where('status', 'pending')->count(),
+            'sector_requests' => SectorRequest::where('status', 'pending')->count(),
             'payments_review' => OnlineStore::where('payments_status', 'pending')->count(),
             'payouts_due' => StorePayout::where('status', 'pending')->count(),
             'payout_accounts' => StorePayoutAccount::where('status', 'pending')->count(),
             'data_requests' => DataRequest::where('status', 'new')->count(),
-            'marketer_payouts' => \App\Models\MarketerPayout::where('status', 'pending')->count(),
+            'marketer_payouts' => MarketerPayout::where('status', 'pending')->count(),
+            'support' => Conversation::where('channel', 'support')->where('status', 'open')->where('last_sender', 'merchant')->count(),
         ];
 
         $counts = [
@@ -74,6 +81,7 @@ class AdminNav
             'store_payments' => $detail['payments_review'] + $detail['payouts_due'] + $detail['payout_accounts'],
             'data_requests' => $detail['data_requests'],
             'marketers' => $detail['marketer_payouts'],
+            'support' => $detail['support'],
             'detail' => $detail,
         ];
         $attrs->set('admin_nav_counts', $counts);

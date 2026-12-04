@@ -79,6 +79,7 @@ class Permissions
             'promotions' => ['العروض الترويجية والأهداف', ['promotions', 'sales-targets'], ['settings']],
             'influencers' => ['المؤثرون والتسويق بالعمولة', ['influencers'], ['settings']],
             'mail' => ['البريد الإلكتروني (الوارد والمرسل)', ['mail'], ['sell', 'quote', 'purchase', 'settings']],
+            'inbox' => ['المراسلة مع العملاء', ['inbox'], ['sell', 'settings']],
         ]],
         'service' => ['الصيانة والضمان', [
             'work-orders' => ['أوامر الشغل', ['work-orders'], ['sell', 'request-invoice', 'settings']],
@@ -165,6 +166,7 @@ class Permissions
             'ai-assistants' => ['المساعدات الذكية', ['ai-assistants', 'mcp.oauth'], ['settings']],
             'zatca' => ['الفوترة الإلكترونية', ['zatca'], ['settings']],
             'addons' => ['الإضافات', ['addons'], ['settings']],
+            'support' => ['دعم المنصة (تذاكر الدعم)', ['support'], ['settings']],
             'online-stores' => ['المتجر الإلكتروني', ['online-stores'], ['settings']],
             'integrations' => ['ربط زد وسلة', ['integrations'], ['settings']],
             'loyalty' => ['برنامج الولاء', ['loyalty', 'parties.loyalty'], ['settings']],

@@ -21,6 +21,7 @@ final class AddonFit
         'online_store' => ['all' => true],
         'restaurant' => ['sectors' => ['food_service']],
         'digital_menu' => ['sectors' => ['food'], 'kinds' => ['minimarket', 'general', 'bakery', 'sweets', 'flowers']],
+        'messages' => ['all' => true],
         'loyalty' => ['all' => true],
         'gift_cards' => ['all' => true],
         'deposits' => ['sectors' => ['automotive', 'home', 'rental', 'gifts', 'services'], 'kinds' => ['tailoring', 'fabrics', 'abayas', 'catering', 'sweets', 'bakery',
