@@ -12,6 +12,8 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\PlatformEvent;
 use App\Notifications\RenewalResult;
+use App\Payments\LfeenPayments\LfeenPaymentsException;
+use App\Payments\LfeenPayments\Payments as LfeenPayments;
 use App\Platform\AddonLedger;
 use App\Platform\Marketing;
 use App\Platform\SubscriptionBilling;
@@ -26,10 +28,24 @@ use Illuminate\Support\Str;
  * الدفع الإلكتروني لاشتراك المنصة والإضافات المدفوعة:
  * بدء الدفع (صفحة COPYandPAY)، والتحقق من النتيجة من الخادم أو الـ webhook، وتنفيذ ما دُفع له مرة واحدة،
  * وحفظ البطاقة، والتجديد التلقائي منها مع إعادة المحاولة والتنبيه.
+ * حين تُضبط منشأة المنصة لدى بوابة دفع لفين (TAS-3042) يمر الدفع بصفحة لفين: «ادفع الآن» يحوّل إليها مباشرة،
+ * فتُدخل البطاقة مرة واحدة هناك، والنتيجة من لفين (payment_intents) لا من رابط الرجوع. ولا تُحفظ بطاقة من هذا المسار.
  */
 class Billing
 {
-    public function __construct(private HyperPay $gateway, private SubscriptionBilling $subscriptions) {}
+    public function __construct(private HyperPay $gateway, private SubscriptionBilling $subscriptions, private LfeenPayments $lfeen) {}
+
+    /** وسائل الدفع الإلكتروني المتاحة للاشتراك: عبر صفحة لفين إن ضُبطت، وإلا HyperPay @return list<string> */
+    public function methods(): array
+    {
+        return $this->lfeen->billingMethods() ?: ($this->gateway->enabled() ? $this->gateway->methods() : []);
+    }
+
+    /** هل يمر دفع الاشتراك بصفحة بوابة دفع لفين */
+    public function viaLfeen(): bool
+    {
+        return $this->lfeen->billingMerchant() !== null;
+    }
 
     /**
      * يبدأ دفعة من المالك ويهيّئ صفحة الدفع لدى HyperPay.
@@ -45,12 +61,16 @@ class Billing
         $mk = $this->marketerFields($est, $purpose, $plan?->id, $cycle, $amount);
         $amount = $mk['amount'];
 
+        $merchant = $this->lfeen->billingMerchant();
         $payment = OnlinePayment::create([
             'establishment_id' => $est->id, 'purpose' => $purpose, 'plan_id' => $purpose === 'subscription' ? $plan->id : null,
             'addon_key' => $purpose === 'addon' ? $addonKey : null, 'cycle' => $cycle, 'amount' => $amount, 'currency' => config('hyperpay.currency'),
-            'method' => $method, 'save_card' => $saveCard && HyperPay::canSave($method), 'merchant_reference' => $this->reference(),
+            'method' => $method, 'save_card' => ! $merchant && $saveCard && HyperPay::canSave($method), 'merchant_reference' => $this->reference(),
             'user_id' => $user->id, 'source' => 'owner', ...$mk['fields'],
         ]);
+        if ($merchant) {
+            return $this->startLfeen($payment, $merchant, $est, $user);
+        }
 
         try {
             $checkout = $this->gateway->prepareCheckout($payment, $this->customer($est, $user, $ip));
@@ -65,9 +85,27 @@ class Billing
         return $payment;
     }
 
-    /** صفحة النتيجة: يسأل HyperPay عن النتيجة (مرة واحدة إن لم تصل بالـ webhook) */
+    /** ينشئ نية الدفع على منشأة المنصة لدى لفين، فيُحوَّل المالك إلى redirect_url */
+    private function startLfeen(OnlinePayment $payment, string $merchant, Establishment $est, User $user): OnlinePayment
+    {
+        $what = $payment->purpose === 'addon' ? __(Addons::name((string) $payment->addon_key)) : ($payment->plan?->name ?? __('الاشتراك'));
+        try {
+            return $this->lfeen->create($payment, route('subscription.result', $payment), route('subscription.result', $payment),
+                ['name' => $user->name, 'email' => $user->email], $est->name.' — '.$what, $merchant);
+        } catch (\Throwable $e) {
+            report($e);
+            $payment->update(['status' => 'failed', 'gateway' => 'lfeen', 'result_code' => $e instanceof LfeenPaymentsException ? Str::limit((string) $e->errorCode, 20, '') : null, 'result_message' => Str::limit($e->getMessage(), 250)]);
+
+            throw new GatewayException($e->getMessage());
+        }
+    }
+
+    /** صفحة النتيجة: يسأل HyperPay أو لفين عن النتيجة (مرة واحدة إن لم تصل بالـ webhook) */
     public function verify(OnlinePayment $payment): OnlinePayment
     {
+        if (! $payment->isFinal() && $payment->gateway === 'lfeen' && $payment->gateway_id) {
+            return $this->verifyLfeen($payment);
+        }
         if ($payment->isFinal() || ! $payment->checkout_id) {
             return $payment;
         }
@@ -156,6 +194,36 @@ class Billing
         }
 
         return $payment;
+    }
+
+    /** نتيجة دفعة لفين من GET payment_intents (مع مطابقة المبلغ والعملة والمرجع)، وتنفيذ ما دُفع له مرة واحدة */
+    private function verifyLfeen(OnlinePayment $payment): OnlinePayment
+    {
+        try {
+            $r = $this->lfeen->status($payment);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $payment;
+        }
+        if ($r['status'] === 'initiated') {
+            return $payment;
+        }
+
+        return DB::transaction(function () use ($payment, $r) {
+            $p = OnlinePayment::whereKey($payment->id)->lockForUpdate()->first();
+            if ($p->isFinal()) {
+                return $p;
+            }
+            $p->fill(['status' => $r['status']] + $r['fields']);
+            if ($r['status'] === 'paid') {
+                $p->paid_at = now();
+                $this->fulfil($p);
+            }
+            $p->save();
+
+            return $p;
+        });
     }
 
     /** ما دُفع له: تمديد الاشتراك أو الإضافة */
@@ -331,7 +399,8 @@ class Billing
     public function reconcile(): int
     {
         $n = 0;
-        OnlinePayment::query()->whereIn('status', ['initiated', 'pending'])->where('recurring', false)->where('purpose', '!=', 'store_order')->whereNotNull('checkout_id')
+        OnlinePayment::query()->whereIn('status', ['initiated', 'pending'])->where('recurring', false)->where('purpose', '!=', 'store_order')
+            ->where(fn ($q) => $q->whereNotNull('checkout_id')->orWhere(fn ($q) => $q->where('gateway', 'lfeen')->whereNotNull('gateway_id')))
             ->where('updated_at', '<=', now()->subMinutes(config('hyperpay.abandoned_after_minutes', 35)))->orderBy('id')->limit(100)
             ->each(function (OnlinePayment $p) use (&$n) {
                 $n++;

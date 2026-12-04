@@ -15203,5 +15203,9 @@
     "وصل الطلب إلى نفاذ. اختر الرقم :n في تطبيق نفاذ، ثم اضغط «تحديث الحالة».": "The request reached Nafath. Pick the number :n in the Nafath app, then press \"Refresh status\".",
     "نفاذ": "Nafath",
     "عند طلب توثيق المتجر يؤكد صاحب الهوية طلبه في تطبيق نفاذ، ويُثبَّت اسمه الرسمي على المنشأة. دون نفاذ يُكتب الاسم يدويًا وتراجعه المنصة.": "When a store requests verification, the ID holder confirms it in the Nafath app and their legal name is set on the business. Without Nafath the name is typed manually and the platform reviews it.",
-    "قبل إرسال حساب التسوية للمراجعة يُسأل البنك أن الآيبان يخص المنشأة برقمها الموحد (أو برقم هوية صاحب وثيقة العمل الحر)، ويعيد اسم صاحب الحساب.": "Before a payout account is sent for review, the bank is asked whether the IBAN belongs to the business by its unified number (or the freelance document holder's ID number), and it returns the account holder's name."
+    "قبل إرسال حساب التسوية للمراجعة يُسأل البنك أن الآيبان يخص المنشأة برقمها الموحد (أو برقم هوية صاحب وثيقة العمل الحر)، ويعيد اسم صاحب الحساب.": "Before a payout account is sent for review, the bank is asked whether the IBAN belongs to the business by its unified number (or the freelance document holder's ID number), and it returns the account holder's name.",
+    "منشأة المنصة لدى لفين (لدفع الاشتراكات)": "Platform merchant on Lfeen (for subscription payments)",
+    "معرّف المنشأة لدى لفين يبدأ بـ mer_.": "The Lfeen merchant ID starts with mer_.",
+    "يتم الدفع في صفحة بوابة دفع لفين الآمنة، ولا تُحفظ بيانات البطاقة لدينا. قد يطلب بنكك رمز تحقق.": "You pay on the secure Lfeen payment page, and we do not keep your card details. Your bank may ask for a verification code.",
+    "إلغاء والعودة": "Cancel and go back"
 }

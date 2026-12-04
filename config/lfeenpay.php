@@ -21,6 +21,8 @@ return [
     // سر توقيع الإشعارات (Lfeen-Signature: t=…,v1=HMAC-SHA256(t.body)). يصل من لفين عند تسجيل رابط الإشعارات
     // (PUT webhook_endpoint) أو تبديل السر، ويُحفظ مشفّرًا من اللوحة؛ هذا للإعداد اليدوي فقط
     'webhook_secret' => env('LFEEN_PAY_WEBHOOK_SECRET'),
+    // منشأة المنصة نفسها لدى لفين (mer_…): تستلم دفعات الاشتراكات والإضافات من صفحة الدفع لدى لفين (TAS-3042)
+    'billing_merchant' => env('LFEEN_PAY_BILLING_MERCHANT'),
 
     // رابط الإشعارات العام الذي يُسجَّل لدى لفين (PUT webhook_endpoint). فارغ = مسار payments.lfeen.webhook على نطاق النظام
     'webhook_url' => env('LFEEN_PAY_WEBHOOK_URL'),

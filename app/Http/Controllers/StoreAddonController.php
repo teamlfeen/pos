@@ -7,7 +7,7 @@ use App\Models\OnlineStore;
 use App\Models\PaymentCard;
 use App\Models\ShippingCarrier;
 use App\Payments\Bnpl;
-use App\Payments\HyperPay;
+use App\Payments\Billing;
 use App\Services\LfeenPay;
 use App\Services\PosPayLinks;
 use App\Services\StoreApproval;
@@ -59,7 +59,7 @@ class StoreAddonController extends Controller
             'chosen' => $store->addons ?? Addons::STORE_DEFAULT,
             'carriers' => $store->shippingCarriers()->get(),
             'isOwner' => $request->user()->isOwner(),
-            'methods' => app(HyperPay::class)->enabled() ? app(HyperPay::class)->methods() : [],
+            'methods' => app(Billing::class)->methods(),
             'hasCard' => PaymentCard::query()->where('establishment_id', $est->id)->exists(),
             'payments' => app(StorePayments::class),
             'reviews' => $store->paymentReviews()->latest('id')->limit(10)->get(),

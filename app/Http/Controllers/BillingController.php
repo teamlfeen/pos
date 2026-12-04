@@ -31,13 +31,13 @@ class BillingController extends Controller
     public function pay(Request $request): RedirectResponse|JsonResponse
     {
         abort_unless($request->user()->isOwner(), 403);
-        abort_unless($this->gateway->enabled(), 404);
+        abort_unless($this->billing->methods() !== [], 404);
         $data = $request->validate([
             'purpose' => ['required', Rule::in(['subscription', 'addon'])],
             'plan_id' => ['required_if:purpose,subscription', 'nullable', Rule::exists('plans', 'id')->where('is_active', true)],
             'addon' => ['required_if:purpose,addon', 'nullable', Rule::in(array_keys(Addons::catalog()))],
             'cycle' => ['required', Rule::in([...array_keys(Subscription::CYCLES), 'once'])],
-            'method' => ['required', Rule::in($this->gateway->methods())],
+            'method' => ['required', Rule::in($this->billing->methods())],
             'save_card' => ['nullable', 'boolean'],
         ], ['method.required' => __('اختر وسيلة الدفع.')], ['method' => __('وسيلة الدفع'), 'cycle' => __('المدة')]);
         $est = $request->user()->establishment;
@@ -56,6 +56,10 @@ class BillingController extends Controller
         } catch (GatewayException $e) {
             return $fail(__('تعذّر بدء الدفع الآن. حاول بعد قليل أو استخدم التحويل البنكي.'), 502);
         }
+        // عبر بوابة دفع لفين (TAS-3042): البطاقة تُدخل مرة واحدة في صفحة لفين
+        if ($payment->gateway === 'lfeen') {
+            return $request->wantsJson() ? response()->json(['redirect' => $payment->redirect_url]) : redirect()->away($payment->redirect_url);
+        }
         if ($request->wantsJson()) {
             return response()->json($this->gateway->cardSession($payment, route('subscription.result', $payment), route('subscription.checkout', $payment)));
         }
@@ -67,6 +71,9 @@ class BillingController extends Controller
     public function checkout(Request $request, OnlinePayment $payment): View|RedirectResponse
     {
         $this->authorizePayment($request, $payment);
+        if ($payment->gateway === 'lfeen') {
+            return ! $payment->isFinal() && $payment->redirect_url ? redirect()->away($payment->redirect_url) : redirect()->route('subscription.result', $payment);
+        }
         if ($payment->isFinal() || $payment->status === 'pending' || ! $payment->checkout_id) {
             return redirect()->route('subscription.result', $payment);
         }

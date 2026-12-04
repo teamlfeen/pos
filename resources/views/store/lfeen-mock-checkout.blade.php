@@ -26,7 +26,7 @@
             <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
                     <div class="text-xs text-slate-500">{{ __('الدفع إلى') }}</div>
-                    <div class="truncate font-semibold">{{ $store?->title() ?? __('المتجر') }}</div>
+                    <div class="truncate font-semibold">{{ $payee ?? __('المتجر') }}</div>
                     <div class="mt-0.5 text-xs text-slate-500"><bdi dir="ltr" class="font-mono">{{ $pay['reference'] }}</bdi></div>
                 </div>
                 <div class="text-end">
@@ -53,7 +53,7 @@
                         <p class="text-xs text-slate-500">{{ __('بطاقة تنتهي بـ :a تُرفض، وبـ :b رصيدها لا يكفي، وغيرها تنجح.', ['a' => '0002', 'b' => '9995']) }}</p>
                         <button name="action" value="pay" class="btn btn-primary w-full" data-mock-pay>{{ __('ادفع') }} · <bdi class="tabular-nums">{{ number_format($pay['amount'] / 100, 2) }}</bdi> {{ __('ر.س') }}</button>
                     @endif
-                    <button name="action" value="cancel" class="w-full text-center text-sm text-slate-500 hover:underline" data-mock-cancel>{{ __('إلغاء والعودة إلى المتجر') }}</button>
+                    <button name="action" value="cancel" class="w-full text-center text-sm text-slate-500 hover:underline" data-mock-cancel>{{ ($billing ?? false) ? __('إلغاء والعودة') : __('إلغاء والعودة إلى المتجر') }}</button>
                 </form>
             @endif
             <p class="text-xs text-slate-500">{{ __('وضع المحاكاة: لا يُخصم أي مبلغ.') }}</p>

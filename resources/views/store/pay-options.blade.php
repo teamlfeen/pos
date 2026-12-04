@@ -92,7 +92,7 @@
     @endforeach
     <p class="hidden rounded-xl bg-rose-50 p-3 text-center text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert" data-form-error></p>
     @unless ($embedded)<button class="btn btn-primary w-full" data-pay-now>{{ __('تأكيد ودفع الآن') }} · <bdi class="tabular-nums">{{ $f($amount) }}</bdi> {{ $cur }}</button>@endunless
-    <p class="flex items-start gap-1.5 text-xs text-slate-500"><svg class="mt-0.5 size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>{{ $hosted ? __('يتم الدفع في صفحة بوابة دفع لفين الآمنة، ولا تصل بيانات البطاقة إلى المتجر ولا تُحفظ. قد يطلب بنكك رمز تحقق.') : __('تُرسل بيانات البطاقة مشفرة إلى بوابة الدفع مباشرة، ولا تصل إلى المتجر ولا تُحفظ. قد يطلب بنكك رمز تحقق.') }}</p>
+    <p class="flex items-start gap-1.5 text-xs text-slate-500"><svg class="mt-0.5 size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>{{ $hosted ? ($embedded ? __('يتم الدفع في صفحة بوابة دفع لفين الآمنة، ولا تُحفظ بيانات البطاقة لدينا. قد يطلب بنكك رمز تحقق.') : __('يتم الدفع في صفحة بوابة دفع لفين الآمنة، ولا تصل بيانات البطاقة إلى المتجر ولا تُحفظ. قد يطلب بنكك رمز تحقق.')) : __('تُرسل بيانات البطاقة مشفرة إلى بوابة الدفع مباشرة، ولا تصل إلى المتجر ولا تُحفظ. قد يطلب بنكك رمز تحقق.') }}</p>
     <noscript><p class="text-sm text-rose-600">{{ __('فعّل JavaScript في المتصفح لإتمام الدفع.') }}</p></noscript>
 </div>
 @unless ($embedded)</form>@endunless

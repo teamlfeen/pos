@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\PaymentCard;
 use App\Platform\AddonLedger;
-use App\Payments\HyperPay;
+use App\Payments\Billing;
 use App\Support\ActivityCatalog;
 use App\Support\AddonFit;
 use App\Support\Addons;
@@ -29,7 +29,7 @@ class AddonController extends Controller
             'q' => (string) $request->query('q', ''),
             'est' => $est,
             'isOwner' => $request->user()->isOwner(),
-            'methods' => app(HyperPay::class)->enabled() ? app(HyperPay::class)->methods() : [],
+            'methods' => app(Billing::class)->methods(),
             'hasCard' => PaymentCard::query()->where('establishment_id', $est->id)->exists(),
         ]);
     }

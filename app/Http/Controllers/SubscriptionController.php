@@ -6,7 +6,7 @@ use App\Models\OnlinePayment;
 use App\Models\PaymentCard;
 use App\Models\Plan;
 use App\Models\Subscription;
-use App\Payments\HyperPay;
+use App\Payments\Billing;
 use App\Platform\PlanLimits;
 use App\Platform\Reminders;
 use Illuminate\Http\RedirectResponse;
@@ -17,7 +17,7 @@ use Illuminate\View\View;
 /** صفحة الاشتراك للمالك: الباقة والحالة والاستهلاك، وطلب التجديد، والإلغاء مع ضمان الاسترداد */
 class SubscriptionController extends Controller
 {
-    public function show(Request $request, PlanLimits $limits, HyperPay $gateway): View
+    public function show(Request $request, PlanLimits $limits, Billing $billing): View
     {
         $est = $request->user()->establishment;
         $sub = Subscription::query()->with('plan', 'requestedPlan')->where('establishment_id', $est->id)->first();
@@ -29,7 +29,7 @@ class SubscriptionController extends Controller
             'payments' => $est->subscriptionPayments()->with('plan')->latest('id')->limit(12)->get(),
             'canManage' => $request->user()->isOwner(),
             'paid' => $sub?->paidTotal() ?? 0,
-            'methods' => $gateway->enabled() ? $gateway->methods() : [],
+            'methods' => $billing->methods(),
             'card' => PaymentCard::query()->where('establishment_id', $est->id)->latest('id')->first(),
             // المحاولات التي فُتحت صفحتها ولم يُدخل فيها شيء لا تهم المالك (تبقى في سجل المشرف)
             'online' => OnlinePayment::query()->where('establishment_id', $est->id)->where('purpose', '!=', 'store_order')->whereNotIn('status', ['initiated', 'expired'])->with('plan')->latest('id')->limit(12)->get(),
@@ -46,11 +46,11 @@ class SubscriptionController extends Controller
         return back()->with('status', __('طُبّق رمز :code، ويظهر الخصم في سعر الاشتراك.', ['code' => $m->code]));
     }
 
-    public function request(Request $request, HyperPay $gateway): RedirectResponse
+    public function request(Request $request, Billing $billing): RedirectResponse
     {
         abort_unless($request->user()->isOwner(), 403);
         // الدفع إلكتروني فقط حين تعمل البوابة (TAS-3030)، والطلب بالتحويل يبقى بديلًا حين لا تعمل
-        abort_if($gateway->enabled() && $gateway->methods(), 404);
+        abort_if($billing->methods() !== [], 404);
         $sub = Subscription::query()->where('establishment_id', $request->user()->establishment_id)->firstOrFail();
         $data = $request->validate([
             'plan_id' => ['required', Rule::exists('plans', 'id')->where('is_active', true)],

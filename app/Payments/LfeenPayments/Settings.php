@@ -20,6 +20,7 @@ class Settings
         'client_secret' => true,
         'scope' => false,
         'webhook_secret' => true,
+        'billing_merchant' => false,
     ];
 
     public const MODES = ['mock', 'test', 'live'];

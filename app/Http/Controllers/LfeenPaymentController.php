@@ -82,7 +82,8 @@ class LfeenPaymentController extends Controller
         if (str_starts_with($type, 'payment_intent.') && is_string($obj['id'] ?? null)) {
             $p = OnlinePayment::where('gateway', 'lfeen')->where('gateway_id', $obj['id'])->first();
             if ($p && ! $p->isFinal()) {
-                $this->payments->verify($p);
+                // دفع الاشتراك والإضافات (TAS-3042) يُكمَّل في Billing، وطلبات المتاجر وروابط نقطة البيع في StorePayments
+                in_array($p->purpose, ['subscription', 'addon'], true) ? app(\App\Payments\Billing::class)->verify($p) : $this->payments->verify($p);
             }
         } elseif (in_array($type, ['refund.succeeded', 'refund.failed'], true) && ($refund = $this->refundOf($obj))) {
             $this->payments->settleLfeenRefund($refund, $type === 'refund.succeeded', $obj['failure_message'] ?? $obj['failure_reason'] ?? null);
@@ -119,7 +120,7 @@ class LfeenPaymentController extends Controller
         abort_unless(Settings::mode() === 'mock' && ($pay = MockPayments::get($id)), 404);
         $p = OnlinePayment::where('gateway', 'lfeen')->where('gateway_id', $id)->first();
 
-        return view('store.lfeen-mock-checkout', ['pay' => $pay, 'store' => $p ? StorePayments::storeOf($p) : null, 'open' => $pay['status'] === 'requires_payment']);
+        return view('store.lfeen-mock-checkout', ['pay' => $pay, 'payee' => self::payee($p), 'billing' => in_array($p?->purpose, ['subscription', 'addon'], true), 'open' => $pay['status'] === 'requires_payment']);
     }
 
     /** صفحة التحقق لدى لفين المحاكية (3-D Secure أو رمز تابي وتمارا) بعد «ادفع» (TAS-3036) */
@@ -133,7 +134,7 @@ class LfeenPaymentController extends Controller
         $p = OnlinePayment::where('gateway', 'lfeen')->where('gateway_id', $id)->first();
 
         return view('payments.verify', [
-            'action' => route('store.lfp.mock.decide', $id, false), 'merchant' => ($p ? StorePayments::storeOf($p)?->title() : null) ?? __('المتجر'),
+            'action' => route('store.lfp.mock.decide', $id, false), 'merchant' => self::payee($p) ?? __('المتجر'),
             'amount' => $v['amount'], 'bnpl' => $v['bnpl'], 'last4' => $v['last4'], 'code' => $v['code'],
             'brand' => ['mada' => __('مدى'), 'visa' => 'Visa', 'mastercard' => 'Mastercard'][$v['brand']] ?? null, 'cancel' => 'back',
         ]);
@@ -146,6 +147,16 @@ class LfeenPaymentController extends Controller
         $url = MockPayments::decide($id, $data['action'], $data['card'] ?? null, $data['code'] ?? null) ?? abort(404);
 
         return redirect()->away($url);
+    }
+
+    /** المستفيد الظاهر في صفحة لفين المحاكية: المنصة لدفع الاشتراك والإضافات (TAS-3042)، وإلا المتجر */
+    private static function payee(?OnlinePayment $p): ?string
+    {
+        return match (true) {
+            $p === null => null,
+            in_array($p->purpose, ['subscription', 'addon'], true) => config('app.name'),
+            default => StorePayments::storeOf($p)?->title(),
+        };
     }
 
     /** صفحة النتيجة المعتادة: رابط فاتورة نقطة البيع، أو طلب المتجر */

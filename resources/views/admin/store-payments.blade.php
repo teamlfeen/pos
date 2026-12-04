@@ -340,6 +340,7 @@
                 'scope' => [__('الصلاحيات (scope، اختياري)'), false, 'payments.write merchants.write'],
                 'base_url' => [__('رابط الـ API (اختياري)'), false, $lp['base_url']],
                 'webhook_secret' => [__('سر توقيع الإشعارات (webhook secret)'), true, ''],
+                'billing_merchant' => [__('منشأة المنصة لدى لفين (لدفع الاشتراكات)'), false, 'mer_…'],
             ];
         @endphp
         <section id="lfeen-payments" class="card mt-5 space-y-4 scroll-mt-20" data-lfeen-payments="{{ $lp['mode'] }}">

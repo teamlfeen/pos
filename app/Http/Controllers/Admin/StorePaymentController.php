@@ -170,10 +170,11 @@ class StorePaymentController extends Controller
             'lp.client_secret' => ['nullable', 'string', 'max:300'],
             'lp.scope' => ['nullable', 'string', 'max:300', 'regex:/^[a-z_:.]+( [a-z_:.]+)*$/'],
             'lp.webhook_secret' => ['nullable', 'string', 'max:300'],
+            'lp.billing_merchant' => ['nullable', 'string', 'max:60', 'regex:/^mer_[A-Za-z0-9]+$/'],
             'route' => ['nullable', 'boolean'],
             'clear' => ['array'],
             'clear.*' => [Rule::in($fields)],
-        ], ['lp.client_id.regex' => __('معرّف العميل يبدأ بـ cli_test_ أو cli_live_ كما أعطاه لفين.'), 'lp.scope.regex' => __('الصلاحيات كلمات إنجليزية تفصل بينها مسافة، مثل payments.write.')]);
+        ], ['lp.client_id.regex' => __('معرّف العميل يبدأ بـ cli_test_ أو cli_live_ كما أعطاه لفين.'), 'lp.scope.regex' => __('الصلاحيات كلمات إنجليزية تفصل بينها مسافة، مثل payments.write.'), 'lp.billing_merchant.regex' => __('معرّف المنشأة لدى لفين يبدأ بـ mer_.')]);
         $mode = $data['mode'] ?? null;
         $effective = $mode ?? config('lfeenpay.mode');
         $id = $data['lp']['client_id'] ?? null;

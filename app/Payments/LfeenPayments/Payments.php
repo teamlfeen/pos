@@ -51,23 +51,39 @@ class Payments
         return $m ? array_values(array_filter(['mada', 'card', 'applepay'], fn ($b) => $m->can(self::METHODS[$b]))) : [];
     }
 
+    /** منشأة المنصة لدى لفين لدفع الاشتراكات والإضافات (TAS-3042)، إن كان التحصيل عبر لفين مفعّلًا */
+    public function billingMerchant(): ?string
+    {
+        $id = Settings::value('billing_merchant');
+
+        return Settings::routing() && $this->client->configured() && filled($id) ? $id : null;
+    }
+
+    /** وسائل دفع الاشتراك عبر صفحة لفين: البطاقات (مدى وفيزا وماستركارد في صفحة واحدة) وApple Pay @return list<string> */
+    public function billingMethods(): array
+    {
+        return $this->billingMerchant() ? ['card', 'applepay'] : [];
+    }
+
     /**
      * ينشئ الدفعة لدى لفين ويحفظ معرّفها وصفحة الدفع (redirect_url). المفتاح Idempotency-Key ثابت للدفعة،
      * فإعادة الطلب بعد انقطاع لا تنشئ دفعة ثانية.
      *
      * @param  array{name?:string, email?:string, phone?:string}  $customer
+     * @param  string|null  $merchantId  منشأة أخرى غير منشأة الدفعة (منشأة المنصة لدفع الاشتراك)
      *
      * @throws LfeenPaymentsException
      */
-    public function create(OnlinePayment $p, string $returnUrl, string $cancelUrl, array $customer, string $description): OnlinePayment
+    public function create(OnlinePayment $p, string $returnUrl, string $cancelUrl, array $customer, string $description, ?string $merchantId = null): OnlinePayment
     {
-        $m = $this->merchant($p->establishment_id) ?? throw new LfeenPaymentsException(422, 'merchant_not_active', 'The establishment is not active on Lfeen Payments.');
-        $method = self::METHODS[$p->provider === 'hyperpay' ? $p->method : $p->provider];
+        // دفع الاشتراك يذهب إلى منشأة المنصة، وغيره إلى منشأة التاجر
+        $merchantId ??= ($this->merchant($p->establishment_id) ?? throw new LfeenPaymentsException(422, 'merchant_not_active', 'The establishment is not active on Lfeen Payments.'))->merchant_id;
+        $method = self::METHODS[in_array($p->provider, [null, '', 'hyperpay'], true) ? $p->method : $p->provider];
         $r = $this->client->post('payment_intents', array_filter([
-            'merchant' => $m->merchant_id, 'amount' => (int) round((float) $p->amount * 100), 'currency' => strtoupper((string) $p->currency), 'method' => $method,
+            'merchant' => $merchantId, 'amount' => (int) round((float) $p->amount * 100), 'currency' => strtoupper((string) $p->currency), 'method' => $method,
             'reference' => $p->merchant_reference, 'description' => Str::limit($description, 120, ''), 'return_url' => $returnUrl, 'cancel_url' => $cancelUrl,
             'customer' => array_filter($customer) ?: null, 'expires_in' => (int) config('lfeenpay.checkout_minutes', 30) * 60,
-            'metadata' => ['online_payment' => $p->public_id, 'purpose' => $p->forPos() ? 'pos_link' : 'store_order'],
+            'metadata' => ['online_payment' => $p->public_id, 'purpose' => $p->forPos() ? 'pos_link' : $p->purpose],
         ], fn ($v) => $v !== null), 'op_'.$p->public_id);
         if (empty($r['id']) || empty($r['checkout_url'])) {
             throw new LfeenPaymentsException(502, 'invalid_response', 'Lfeen Payments returned no checkout URL.');
