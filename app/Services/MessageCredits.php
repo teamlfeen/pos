@@ -122,7 +122,7 @@ class MessageCredits
     public static function basicToday(int $estId): int
     {
         return MessageLog::query()->where('establishment_id', $estId)->where('tier', 'basic')->where('status', 'sent')->where('cost', 0)
-            ->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay()->utc())->count();
+            ->where('created_at', '>=', now(config('app.display_timezone'))->startOfDay()->timezone(config('app.timezone')))->count(); // created_at بتوقيت التطبيق
     }
 
     private static function row(int $estId): MessageBalance
