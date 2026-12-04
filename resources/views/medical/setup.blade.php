@@ -134,10 +134,11 @@
                     <h2 class="font-bold">{{ __('منصة نفيس') }}</h2>
                     <p class="text-sm text-slate-500">{{ __('تُبنى رسائل الأهلية والموافقة المسبقة والمطالبة من الزيارة بمعيار نفيس، ويبدأ الإرسال المباشر بعد التسجيل في البوابة وتركيب شهادة الربط.') }}</p>
                 </div>
-                <form method="POST" action="{{ route('medical.setup.nphies') }}" class="grid items-end gap-3 sm:grid-cols-3">
+                <form method="POST" action="{{ route('medical.setup.nphies') }}" class="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     @csrf @method('PUT')
                     <div><label class="label" for="np-license">{{ __('رقم ترخيص المنشأة في نفيس') }}</label><input id="np-license" name="license" class="input" maxlength="30" dir="ltr" value="{{ old('license', $nphies['license'] ?? '') }}"></div>
                     <div><label class="label" for="np-moh">{{ __('ترخيص وزارة الصحة') }}</label><input id="np-moh" name="moh_license" class="input" maxlength="30" dir="ltr" value="{{ old('moh_license', $nphies['moh_license'] ?? '') }}"></div>
+                    <div><label class="label" for="np-type">{{ __('نوع المنشأة في نفيس') }}</label><select id="np-type" name="provider_type" class="input">@php $pt = old('provider_type', \App\Nphies\Codes::providerType(auth()->user()->establishment)); @endphp @foreach (\App\Nphies\Codes::PROVIDER_TYPES as $k => $l)<option value="{{ $k }}" @selected((string) $pt === (string) $k)>{{ __($l) }}</option>@endforeach</select></div>
                     <div class="flex flex-wrap items-center gap-2">
                         <button class="btn btn-primary">{{ __('حفظ') }}</button>
                         <span @class(['badge', 'badge-good' => \App\Nphies\Client::enabled()])>{{ \App\Nphies\Client::enabled() ? __('الإرسال مفعّل') : __('الإرسال غير مفعّل بعد') }}</span>

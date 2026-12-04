@@ -7,7 +7,7 @@
     $st = \App\Models\MedicalVisit::STATUSES;
     $age = $patient->birth_date ? (int) $patient->birth_date->diffInYears(now()) : null;
     $values = ['name' => $patient->name, 'phone' => $patient->phone, 'gender' => $patient->gender, 'birth_date' => $patient->birth_date?->toDateString(), 'national_id' => $patient->national_id]
-        + $profile->only(['id_type', 'nationality', 'blood_type', 'allergies', 'chronic', 'medications', 'notes', 'emergency_name', 'emergency_phone']);
+        + $profile->only(['id_type', 'nationality', 'occupation', 'marital', 'blood_type', 'allergies', 'chronic', 'medications', 'notes', 'emergency_name', 'emergency_phone']);
     $byCompany = $plans->groupBy(fn ($p) => $p->company->displayName());
 @endphp
 <x-layouts.app :title="$patient->name">

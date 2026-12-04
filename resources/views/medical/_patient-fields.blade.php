@@ -5,6 +5,8 @@
 <div><label class="label" for="{{ $px }}-gender">{{ __('الجنس') }}</label><select id="{{ $px }}-gender" name="gender" class="input"><option value="">—</option>@foreach (\App\Models\Party::GENDERS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
 <div><label class="label" for="{{ $px }}-birth">{{ __('تاريخ الميلاد') }}</label><input id="{{ $px }}-birth" name="birth_date" type="date" class="input" max="{{ now()->toDateString() }}"></div>
 <div><label class="label" for="{{ $px }}-nat">{{ __('الجنسية') }}</label><input id="{{ $px }}-nat" name="nationality" class="input" maxlength="60"></div>
+<div><label class="label" for="{{ $px }}-occ">{{ __('المهنة') }}</label><select id="{{ $px }}-occ" name="occupation" class="input"><option value="">—</option>@foreach (\App\Models\PatientProfile::OCCUPATIONS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+<div><label class="label" for="{{ $px }}-marital">{{ __('الحالة الاجتماعية') }}</label><select id="{{ $px }}-marital" name="marital" class="input"><option value="">—</option>@foreach (\App\Models\PatientProfile::MARITAL as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
 
 <div class="fd-sec">{{ __('الهوية') }}</div>
 <div><label class="label" for="{{ $px }}-idtype">{{ __('نوع الهوية') }}</label><select id="{{ $px }}-idtype" name="id_type" class="input"><option value="">—</option>@foreach (\App\Models\PatientProfile::ID_TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>

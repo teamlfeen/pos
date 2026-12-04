@@ -99,14 +99,22 @@ class NphiesTest extends TestCase
         $this->assertTrue(collect($missing)->contains(fn ($m) => str_contains($m, 'رقم تصنيف الطبيب')));
         $this->assertTrue(collect($missing)->contains(fn ($m) => str_contains($m, 'ICD-10')));
         $this->assertTrue(collect($missing)->contains(fn ($m) => str_contains($m, '«أشعة مقطعية»: رمز SBS فارغ')));
+        $this->assertTrue(collect($missing)->contains(fn ($m) => str_contains($m, 'مهنة المريض')));
+        $this->assertTrue(collect($missing)->contains(fn ($m) => str_contains($m, 'أكمل العلامات الحيوية') && str_contains($m, 'معدل التنفس')));
+        $this->assertTrue(collect($missing)->contains(fn ($m) => str_contains($m, 'قصة المرض الحالي')));
 
         // الإكمال: الترخيص من الإعداد، ورقم الطبيب، والتشخيص، ورموز SBS من نافذة الصنف
         $this->put(route('medical.setup.nphies'), ['license' => 'bad license'])->assertSessionHasErrors('license');
-        $this->put(route('medical.setup.nphies'), ['license' => 'PR-FHIR', 'moh_license' => '1-2-3'])->assertRedirect()->assertSessionHasNoErrors();
-        $this->assertSame(['license' => 'PR-FHIR', 'moh_license' => '1-2-3'], $this->est->fresh()->settings['nphies']);
+        $this->put(route('medical.setup.nphies'), ['license' => 'PR-FHIR', 'moh_license' => '1-2-3', 'provider_type' => '5'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(['license' => 'PR-FHIR', 'moh_license' => '1-2-3', 'provider_type' => '5'], $this->est->fresh()->settings['nphies']);
         $this->get(route('medical.setup.index', ['tab' => 'insurance']))->assertOk()->assertSee('منصة نفيس')->assertSee('PR-FHIR')->assertSee('الإرسال غير مفعّل بعد');
         $visit->doctor->update(['license_no' => '12-R-345']);
-        $this->put(route('medical.visits.clinical', $visit), ['icd' => [['code' => 'J06.9', 'name' => 'Acute URTI'], ['code' => 'R50.9', 'name' => 'Fever']]])->assertSessionHasNoErrors();
+        $this->put(route('medical.visits.clinical', $visit), ['complaint' => 'سعال وحرارة', 'history' => 'سعال منذ ثلاثة أيام', 'exam' => 'احتقان في الحلق', 'plan' => 'خافض حرارة وسوائل',
+            'vitals' => ['bp' => '120/80', 'pulse' => '88', 'rr' => '18', 'temp' => '38.2', 'spo2' => '98', 'weight' => '62', 'height' => '160'],
+            'icd' => [['code' => 'J06.9', 'name' => 'Acute URTI'], ['code' => 'R50.9', 'name' => 'Fever']]])->assertSessionHasNoErrors();
+        $this->put(route('medical.patients.update', $visit->party_id), ['name' => 'ريم العتيبي', 'phone' => '0559876543', 'gender' => 'female', 'birth_date' => '1990-05-01',
+            'id_type' => 'national', 'national_id' => '1012345678', 'occupation' => 'education', 'marital' => 'M'])->assertSessionHasNoErrors();
+        $this->put(route('medical.patients.update', $visit->party_id), ['name' => 'ريم', 'occupation' => 'pilot'])->assertSessionHasErrors('occupation');
         foreach ($visit->items()->with('product')->get() as $i => $item) {
             $item->product->update(['sbs_code' => $i ? '58500-00-00' : '83600-00-10', 'nphies_type' => $i ? 'imaging' : null]);
         }
@@ -127,7 +135,10 @@ class NphiesTest extends TestCase
         $patient = $this->resource($elig, 'Patient');
         $this->assertSame(['NI', '1012345678', 'female', '1990-05-01'], [$patient['identifier'][0]['type']['coding'][0]['code'], $patient['identifier'][0]['value'], $patient['gender'], $patient['birthDate']]);
         $this->assertSame('M-777', $this->resource($elig, 'Coverage')['identifier'][0]['value']);
-        $this->assertSame(['benefits', 'validation'], $this->resource($elig, 'CoverageEligibilityRequest')['purpose']);
+        $this->assertSame(['validation', 'benefits'], $this->resource($elig, 'CoverageEligibilityRequest')['purpose']);
+        $this->assertSame(['education', 'M'], [$patient['extension'][0]['valueCodeableConcept']['coding'][0]['code'], $patient['maritalStatus']['coding'][0]['code']]);
+        $this->assertSame('5', $this->resource($elig, 'Organization')['extension'][0]['valueCodeableConcept']['coding'][0]['code']);
+        $this->assertStringStartsWith('urn:uuid:', $elig['entry'][0]['fullUrl']);
 
         // الموافقة المسبقة: البند الذي يحتاج موافقة فقط
         $prior = $this->resource($this->bundle($visit, 'priorauth'), 'Claim');
@@ -142,6 +153,18 @@ class NphiesTest extends TestCase
         $this->assertSame(['J06.9', 'principal'], [$claim['diagnosis'][0]['diagnosisCodeableConcept']['coding'][0]['code'], $claim['diagnosis'][0]['type'][0]['coding'][0]['code']]);
         $this->assertEqualsWithDelta(collect($claim['item'])->sum('net.value'), $claim['total']['value'], 0.01);
         $this->assertSame('12-R-345', $this->resource($this->bundle($visit, 'claim'), 'Practitioner')['identifier'][0]['value']);
+        $this->assertSame('08.00', $claim['careTeam'][0]['qualification']['coding'][0]['code']);
+        $info = collect($claim['supportingInfo'])->keyBy(fn ($s) => $s['category']['coding'][0]['code']);
+        $this->assertCount(13, $info);
+        $this->assertEquals([120, 80, 18, 'Cel'], [$info['vital-sign-systolic']['valueQuantity']['value'], $info['vital-sign-diastolic']['valueQuantity']['value'],
+            $info['respiratory-rate']['valueQuantity']['value'], $info['temperature']['valueQuantity']['code']]);
+        $this->assertSame(['J06.9', 'سعال وحرارة'], [$info['chief-complaint']['code']['coding'][0]['code'], $info['chief-complaint']['code']['text']]);
+        $this->assertSame('احتقان في الحلق', $info['physical-examination']['valueString']);
+        $enc = $this->resource($this->bundle($visit, 'claim'), 'Encounter');
+        $this->assertSame(['AMB', 'ICSE'], [$enc['class']['code'], $enc['extension'][0]['valueCodeableConcept']['coding'][0]['code']]);
+        $this->assertSame(Codes::profile('encounter-auth-AMB'), $this->resource($this->bundle($visit, 'priorauth'), 'Encounter')['meta']['profile'][0]);
+        $exts = collect($claim['item'][0]['extension'])->pluck('url')->map(fn ($u) => substr($u, strlen(Codes::PROFILE)))->all();
+        $this->assertSame(['extension-package', 'extension-tax', 'extension-patient-share', 'extension-patientInvoice', 'extension-maternity'], $exts);
 
         // التنزيل ملف مرفق باسم الرسالة
         $this->get(route('medical.visits.nphies', [$visit, 'claim', 'download' => 1]))->assertOk()

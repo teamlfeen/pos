@@ -135,6 +135,8 @@ class MedicalController extends Controller
             'id_type' => ['nullable', Rule::in(array_keys(PatientProfile::ID_TYPES))],
             'national_id' => ['nullable', 'string', 'max:20'],
             'nationality' => ['nullable', 'string', 'max:60'],
+            'occupation' => ['nullable', Rule::in(array_keys(PatientProfile::OCCUPATIONS))],
+            'marital' => ['nullable', Rule::in(array_keys(PatientProfile::MARITAL))],
             'blood_type' => ['nullable', Rule::in(PatientProfile::BLOOD)],
             'allergies' => ['nullable', 'string', 'max:500'],
             'chronic' => ['nullable', 'string', 'max:500'],
@@ -287,6 +289,7 @@ class MedicalController extends Controller
         $this->ownVisit($request->user(), $visit);
         $data = $request->validate([
             'complaint' => ['nullable', 'string', 'max:500'], 'diagnosis' => ['nullable', 'string', 'max:1000'], 'plan' => ['nullable', 'string', 'max:5000'],
+            'history' => ['nullable', 'string', 'max:1000'], 'exam' => ['nullable', 'string', 'max:1000'],
             'vitals' => ['nullable', 'array'], 'vitals.*' => ['nullable', 'string', 'max:20'],
             'icd' => ['nullable', 'array', 'max:12'], 'icd.*.code' => ['nullable', 'string', 'max:10', 'regex:/^[A-Za-z][0-9A-Za-z.]{1,9}$/'], 'icd.*.name' => ['nullable', 'string', 'max:160'],
         ], ['icd.*.code.regex' => __('رمز ICD-10 مثل J06.9.')]);

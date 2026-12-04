@@ -67,12 +67,16 @@
                 <h2 class="mb-3 font-bold">{{ __('الملاحظات السريرية') }}</h2>
                 <form method="POST" action="{{ route('medical.visits.clinical', $visit) }}">@csrf @method('PUT')
                     <fieldset class="space-y-4" @disabled(! $open)>
-                        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+                        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
                             @foreach (\App\Models\MedicalVisit::VITALS as $k => $l)
-                                <div><label class="label" for="vt-{{ $k }}">{{ __($l) }}</label><input id="vt-{{ $k }}" name="vitals[{{ $k }}]" value="{{ old('vitals.'.$k, $visit->vitals[$k] ?? '') }}" class="input tabular-nums" dir="ltr" maxlength="20" placeholder="{{ ['bp' => '120/80', 'pulse' => 'bpm', 'temp' => '°C', 'spo2' => '%', 'weight' => 'kg', 'height' => 'cm'][$k] ?? '' }}"></div>
+                                <div><label class="label" for="vt-{{ $k }}">{{ __($l) }}</label><input id="vt-{{ $k }}" name="vitals[{{ $k }}]" value="{{ old('vitals.'.$k, $visit->vitals[$k] ?? '') }}" class="input tabular-nums" dir="ltr" maxlength="20" placeholder="{{ ['bp' => '120/80', 'pulse' => 'bpm', 'rr' => '/min', 'temp' => '°C', 'spo2' => '%', 'weight' => 'kg', 'height' => 'cm'][$k] ?? '' }}"></div>
                             @endforeach
                         </div>
                         <div><label class="label" for="cl-complaint">{{ __('الشكوى') }}</label><input id="cl-complaint" name="complaint" value="{{ old('complaint', $visit->complaint) }}" class="input" maxlength="500"></div>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div><label class="label" for="cl-history">{{ __('قصة المرض الحالي') }}</label><textarea id="cl-history" name="history" rows="2" class="input" maxlength="1000">{{ old('history', $visit->history) }}</textarea></div>
+                            <div><label class="label" for="cl-exam">{{ __('الفحص السريري') }}</label><textarea id="cl-exam" name="exam" rows="2" class="input" maxlength="1000">{{ old('exam', $visit->exam) }}</textarea></div>
+                        </div>
                         <div><label class="label" for="cl-diagnosis">{{ __('التشخيص') }}</label><textarea id="cl-diagnosis" name="diagnosis" rows="2" class="input" maxlength="1000">{{ old('diagnosis', $visit->diagnosis) }}</textarea></div>
                         <div>
                             <div class="label">{{ __('رموز التشخيص (ICD-10)') }}</div>

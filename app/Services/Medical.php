@@ -130,7 +130,7 @@ class Medical
                 $party = Party::create($base + ['establishment_id' => $est->id, 'kind' => 'individual', 'is_customer' => true]);
             }
             $profile = $this->profile($party);
-            $profile->update(array_intersect_key($data, array_flip(['id_type', 'nationality', 'blood_type', 'allergies', 'chronic', 'medications', 'notes', 'emergency_name', 'emergency_phone'])));
+            $profile->update(array_intersect_key($data, array_flip(['id_type', 'nationality', 'occupation', 'marital', 'blood_type', 'allergies', 'chronic', 'medications', 'notes', 'emergency_name', 'emergency_phone'])));
 
             return $party;
         });
@@ -240,7 +240,7 @@ class Medical
         $vitals = array_filter(array_intersect_key($data['vitals'] ?? [], MedicalVisit::VITALS), fn ($v) => filled($v));
         $icd = collect($data['icd'] ?? [])->map(fn ($r) => ['code' => strtoupper(trim((string) ($r['code'] ?? ''))), 'name' => trim((string) ($r['name'] ?? ''))])
             ->filter(fn ($r) => $r['code'] !== '')->values()->all();
-        $visit->update(['vitals' => $vitals ?: null, 'icd' => $icd ?: null] + array_intersect_key($data, array_flip(['complaint', 'diagnosis', 'plan'])));
+        $visit->update(['vitals' => $vitals ?: null, 'icd' => $icd ?: null] + array_intersect_key($data, array_flip(['complaint', 'history', 'exam', 'diagnosis', 'plan'])));
 
         return $visit;
     }

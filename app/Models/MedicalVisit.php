@@ -18,7 +18,7 @@ class MedicalVisit extends Model
 
     public const TYPES = ['consult' => 'كشف طبي', 'followup' => 'متابعة طبية'];
 
-    public const VITALS = ['bp' => 'الضغط', 'pulse' => 'النبض', 'temp' => 'الحرارة', 'spo2' => 'تشبع الأكسجين', 'weight' => 'الوزن', 'height' => 'طول القامة'];
+    public const VITALS = ['bp' => 'الضغط', 'pulse' => 'النبض', 'rr' => 'معدل التنفس', 'temp' => 'الحرارة', 'spo2' => 'تشبع الأكسجين', 'weight' => 'الوزن', 'height' => 'طول القامة'];
 
     protected $guarded = ['id'];
 

@@ -159,10 +159,12 @@ class MedicalSetupController extends Controller
         $data = $request->validate([
             'license' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-]+$/'],
             'moh_license' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-\/]+$/'],
+            'provider_type' => ['nullable', Rule::in(array_keys(\App\Nphies\Codes::PROVIDER_TYPES))],
         ], ['license.regex' => __('رقم الترخيص: أحرف إنجليزية وأرقام وشرطة فقط.'), 'moh_license.regex' => __('رقم الترخيص: أحرف إنجليزية وأرقام وشرطة فقط.')]);
         $est = $request->user()->establishment;
         $settings = $est->settings ?? [];
-        $settings['nphies'] = array_filter(['license' => trim((string) ($data['license'] ?? '')) ?: null, 'moh_license' => trim((string) ($data['moh_license'] ?? '')) ?: null]);
+        $settings['nphies'] = array_filter(['license' => trim((string) ($data['license'] ?? '')) ?: null, 'moh_license' => trim((string) ($data['moh_license'] ?? '')) ?: null,
+            'provider_type' => $data['provider_type'] ?? null]);
         $est->update(['settings' => $settings]);
 
         return redirect()->route('medical.setup.index', ['tab' => 'insurance'])->with('status', __('حُفظت بيانات نفيس.'));

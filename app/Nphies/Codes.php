@@ -39,13 +39,34 @@ final class Codes
 
     public const MEDICATION = 'medication-codes';
 
-    /** نوع الهوية في ملف المريض ← نظام المعرّف ونوعه في نفيس */
+    /** نوع الهوية في ملف المريض ← نظام المعرّف ونوعه في نفيس (رقم الحدود معرّف تأشيرة زيارة VP) */
     public const IDENTIFIERS = [
         'national' => ['system' => 'http://nphies.sa/identifier/nationalid', 'type' => 'NI'],
         'iqama' => ['system' => 'http://nphies.sa/identifier/iqama', 'type' => 'PRC'],
         'passport' => ['system' => 'http://nphies.sa/identifier/passportnumber', 'type' => 'PPN'],
-        'border' => ['system' => 'http://nphies.sa/identifier/border', 'type' => 'BN'],
+        'border' => ['system' => 'http://nphies.sa/identifier/visa', 'type' => 'VP'],
     ];
+
+    /** نوع مقدم الخدمة (CodeSystem provider-type) */
+    public const PROVIDER_TYPES = [
+        '1' => 'مستشفى', '2' => 'مجمع طبي عام', '3' => 'مجمع طبي تخصصي', '5' => 'عيادة', '4' => 'مركز تشخيص',
+        '7' => 'مختبر', '8' => 'مركز علاج طبيعي', '9' => 'مركز علاج إشعاعي', '6' => 'صيدلية',
+    ];
+
+    /** تخصص العيادة (Medical::SPECIALTIES) ← رمز التخصص في نفيس (CodeSystem practice-codes) */
+    public const PRACTICE = [
+        'general' => '08.26', 'family' => '06.00', 'internal' => '08.00', 'pediatrics' => '14.00', 'obgyn' => '10.00', 'dental' => '22.00',
+        'dermatology' => '03.00', 'ent' => '05.00', 'ophthalmology' => '11.00', 'orthopedics' => '12.00', 'cardiology' => '08.02',
+        'physio' => '16.00', 'psychiatry' => '17.00',
+    ];
+
+    /** المنشأة: نوعها المختار في الإعداد، وإلا من نشاطها */
+    public static function providerType(\App\Models\Establishment $est): string
+    {
+        return (string) ($est->settings['nphies']['provider_type'] ?? match ($est->business_kind) {
+            'hospital' => '1', 'medical_center' => '2', 'laboratory', 'lab' => '7', 'pharmacy' => '6', default => '5',
+        });
+    }
 
     public static function profile(string $name): string
     {
