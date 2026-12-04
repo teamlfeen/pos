@@ -77,4 +77,12 @@ return [
         'private_key' => env('QZ_PRIVATE_KEY'),
     ],
 
+
+    // أزرار «الربط مع ChatGPT» و«الربط مع Claude» (TAS-3061): رابط إضافة المنصة المنشورة في كل مساعد. يُضبط أيضًا من لوحة المنصة ← التكاملات،
+    // وبلا رابط يرجع الزر إلى الربط اليدوي برابط MCP.
+    'ai_assistants' => [
+        'chatgpt' => env('AI_CHATGPT_PLUGIN_URL'),
+        'claude' => env('AI_CLAUDE_PLUGIN_URL'),
+    ],
+
 ];

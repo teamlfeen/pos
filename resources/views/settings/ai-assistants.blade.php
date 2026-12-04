@@ -1,6 +1,7 @@
 @php
     use App\Mcp\Changes;
     use App\Mcp\Access;
+    use App\Mcp\Assistants;
     use App\Models\McpCall;
     use App\Models\McpChange;
     // المساعدات الذكية (TAS-2839): رابط MCP وخطوات Claude وChatGPT، والروابط وصلاحياتها، والتعديلات المعلّقة وسجلها
@@ -9,9 +10,59 @@
     $outTone = ['ok' => 'badge-good', 'error' => 'badge-warn', 'denied' => 'badge-bad', 'locked' => 'badge-bad', 'paused' => 'badge-bad'];
     $isOwner = auth()->user()->isOwner();
     $tabUrl = fn ($t) => route('ai-assistants.index', ['tab' => $t]);
+    $links = collect(Assistants::ALL)->keys()->mapWithKeys(fn ($k) => [$k => Assistants::link($k)]);
 @endphp
 <x-layouts.app :title="__('المساعدات الذكية')">
     <x-slot:subtitle>{{ __('اربط Claude أو ChatGPT بمنشأتك ليصمم متجرك ويسجل منتجاتك ويرتبها ويقرأ ملخص مبيعاتك، بالصلاحيات التي تختارها، مع مراجعة كل تعديل قبل نشره.') }}</x-slot:subtitle>
+
+    {{-- الربط بضغطة (TAS-3061): زر لكل مساعد يفتح إضافة المنصة فيه مباشرة، أو يرجع إلى الربط اليدوي برابط MCP، والاتصال القائم وإلغاؤه --}}
+    <section class="mb-6 grid gap-4 md:grid-cols-2" aria-label="{{ __('ربط المساعدات') }}" data-ai-connect data-status-url="{{ route('ai-assistants.status') }}">
+        @foreach (Assistants::ALL as $key => [$name])
+            @php $list = $connections[$key]; $g = $list->first(); $link = $links[$key]; $on = $g ? count(array_filter($g->modes(), fn ($m) => $m !== 'off')) : 0; @endphp
+            <div class="{{ $box }} flex flex-col gap-3" data-assistant="{{ $key }}" data-connected="{{ $g ? 1 : 0 }}" data-latest="{{ $g?->public_id }}">
+                <div class="flex items-start gap-3">
+                    <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900" aria-hidden="true">
+                        @if ($key === 'chatgpt')
+                            <svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path stroke-linejoin="round" d="M12 3.5 19.4 7.75v8.5L12 20.5l-7.4-4.25v-8.5z"/><path stroke-linejoin="round" d="M12 8.2 15.3 10.1v3.8L12 15.8l-3.3-1.9v-3.8z"/></svg>
+                        @else
+                            <svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg>
+                        @endif
+                    </span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-2"><b class="text-lg">{{ $name }}</b>
+                            @if ($g)<span class="badge badge-good" data-state>{{ __('متصل') }}</span>@else<span class="badge" data-state>{{ __('غير مربوط') }}</span>@endif
+                        </div>
+                        @if ($g)
+                            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                                {{ __('ربطه :name', ['name' => $g->user?->name]) }} · {{ __('منذ') }} <bdi dir="ltr" class="whitespace-nowrap">{{ $g->created_at->timezone(config('app.display_timezone'))->format('Y-m-d') }}</bdi>
+                                · {{ $g->template ? __(Access::TEMPLATES[$g->template][0]) : __(':n من :all أقسام', ['n' => $on, 'all' => count(Access::SECTIONS)]) }}
+                                @if ($list->count() > 1) · {{ __('عدد الاتصالات: :n', ['n' => $list->count()]) }}@endif
+                            </p>
+                            <p class="text-xs text-slate-500">{{ $g->last_used_at ? __('آخر استخدام :t', ['t' => $g->last_used_at->diffForHumans()]) : __('لم يُستخدم بعد') }} · {{ __('يبقى الاتصال محفوظًا ويتجدد تلقائيًا حتى تلغيه.') }}</p>
+                        @else
+                            <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ $link ? __('يفتح إضافة :brand في :name بحسابك الحالي، فتوافق على الربط هنا ثم ترجع إلى المحادثة.', ['brand' => \App\Support\Brand::name(), 'name' => $name]) : __('يفتح إعدادات الموصلات في :name وينسخ رابط الربط، ثم تتبع الخطوات أدناه.', ['name' => $name]) }}</p>
+                        @endif
+                    </div>
+                </div>
+                <p class="hidden items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-900" data-waiting role="status">
+                    <svg class="size-4 shrink-0 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" class="opacity-25"/><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+                    <span>{{ __('بانتظار موافقتك في :name… تتحدث الحالة هنا تلقائيًا.', ['name' => $name]) }}</span>
+                </p>
+                <div class="mt-auto flex flex-wrap gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+                    @if ($g)
+                        <a href="#grant-{{ $g->public_id }}" class="btn btn-ghost border border-slate-200 dark:border-slate-700">{{ __('الصلاحيات') }}</a>
+                        <form method="POST" action="{{ route('ai-assistants.disconnect', $key) }}" class="flex [&>button]:w-full">@csrf @method('DELETE')
+                            <button class="btn btn-ghost border border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950" onclick="return confirm(@js(__('إلغاء ربط :name؟ سيتوقف عن الوصول إلى منشأتك فورًا.', ['name' => $name])))">{{ __('إلغاء الربط') }}</button>
+                        </form>
+                    @elseif ($link)
+                        <a href="{{ $link }}" target="_blank" rel="noopener" class="btn btn-primary" data-connect>{{ __('الربط مع :name', ['name' => $name]) }}</a>
+                    @else
+                        <a href="{{ Assistants::settingsUrl($key) }}" target="_blank" rel="noopener" class="btn btn-primary" data-connect data-manual>{{ __('الربط مع :name', ['name' => $name]) }}</a>
+                    @endif
+                </div>
+            </div>
+        @endforeach
+    </section>
 
     {{-- نص الإعداد لمساعدك (TAS-3049): يشمل موجز وصف التسجيل (#14) --}}
     @include('partials.ai-setup-prompt', ['class' => $box.' mb-6'])
@@ -42,15 +93,15 @@
         <x-stat :label="__('محاولات مرفوضة (7 أيام)')" :value="$stats['refused']" :tone="$stats['refused'] ? 'bad' : null" icon="shield" :href="route('ai-assistants.index', ['tab' => 'activity', 'outcome' => 'refused'])" />
     </div>
 
-    <details class="{{ $box }} group" aria-labelledby="mcp-connect" @if ($grants->isEmpty()) open @endif>
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-2"><h2 id="mcp-connect" class="text-lg font-bold">{{ __('ربط مساعد جديد') }}</h2><svg class="size-5 text-slate-400 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg></summary>
+    <details class="{{ $box }} group" id="mcp-manual" aria-labelledby="mcp-connect" @if ($grants->isEmpty() && $links->filter()->isEmpty()) open @endif>
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-2"><h2 id="mcp-connect" class="text-lg font-bold">{{ __('الربط اليدوي برابط MCP') }}</h2><svg class="size-5 text-slate-400 transition group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg></summary>
         <div class="mt-4 space-y-4">
         <div class="flex flex-wrap items-center gap-2">
             <code class="min-w-0 flex-1 break-all rounded-lg bg-slate-100 px-3 py-2 text-sm dark:bg-slate-900" dir="ltr" data-mcp-url>{{ $url }}</code>
             <button type="button" class="btn btn-ghost" onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent.trim()).then(() => toast(@js(__('نُسخ الرابط')), 'success'))">{{ __('نسخ') }}</button>
         </div>
         <div class="grid gap-4 md:grid-cols-2">
-            <div>
+            <div id="mcp-steps-claude" class="scroll-mt-24 rounded-lg">
                 <h3 class="mb-2 font-semibold">Claude</h3>
                 <ol class="list-decimal space-y-1 ps-5 text-sm text-slate-600 dark:text-slate-300">
                     <li>{{ __('افتح Claude (claude.ai أو التطبيق) ثم الإعدادات ← الموصلات (Connectors).') }}</li>
@@ -59,7 +110,7 @@
                     <li>{{ __('في المحادثة فعّل الموصل من زر الأدوات، واطلب مثلًا: «صمم رئيسية متجري لموسم الشتاء».') }}</li>
                 </ol>
             </div>
-            <div>
+            <div id="mcp-steps-chatgpt" class="scroll-mt-24 rounded-lg">
                 <h3 class="mb-2 font-semibold">ChatGPT</h3>
                 <ol class="list-decimal space-y-1 ps-5 text-sm text-slate-600 dark:text-slate-300">
                     <li>{{ __('افتح ChatGPT ثم الإعدادات ← التطبيقات والموصلات (Apps & Connectors) ← الإعدادات المتقدمة، وفعّل «وضع المطوّر» (Developer mode).') }}</li>
@@ -98,7 +149,7 @@
         <div class="space-y-6">
             @forelse ($grants as $g)
                 @php $modes = $g->modes(); $legacy = $g->access === null; @endphp
-                <form method="POST" action="{{ route('ai-assistants.update', $g) }}" class="{{ $box }}" data-mcp-grant="{{ $g->public_id }}">
+                <form method="POST" action="{{ route('ai-assistants.update', $g) }}" class="{{ $box }} scroll-mt-24" id="grant-{{ $g->public_id }}" data-mcp-grant="{{ $g->public_id }}">
                     @csrf @method('PUT')
                     <div class="mb-4 flex flex-wrap items-center gap-2">
                         <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900"><b>{{ mb_strtoupper(mb_substr($g->client->name, 0, 1)) }}</b></span>
@@ -170,7 +221,7 @@
                 <form id="revoke-{{ $g->public_id }}" method="POST" action="{{ route('ai-assistants.destroy', $g) }}" hidden>@csrf @method('DELETE')</form>
                 <form id="pause-{{ $g->public_id }}" method="POST" action="{{ route('ai-assistants.pause-one', $g) }}" hidden>@csrf<input type="hidden" name="paused" value="{{ $g->paused_at ? 0 : 1 }}"></form>
             @empty
-                <p class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ __('لا يوجد مساعد مربوط بعد. اتبع خطوات «ربط مساعد جديد» أعلاه.') }}</p>
+                <p class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">{{ __('لا يوجد مساعد مربوط بعد. اضغط «الربط مع ChatGPT» أو «الربط مع Claude» أعلاه.') }}</p>
             @endforelse
         </div>
         <script>
@@ -239,4 +290,42 @@
         @endif
     </section>
     @endif
+    <script>
+        // أزرار الربط (TAS-3061): الطريقة اليدوية تنسخ رابط MCP وتعرض خطواتها، ثم تستطلع الصفحة الحالة حتى يظهر «متصل»
+        (() => {
+            const box = document.querySelector('[data-ai-connect]');
+            if (!box) return;
+            const t = { copied: @js(__('نُسخ رابط الربط. الصقه في :name واتبع الخطوات.')), done: @js(__('تم ربط :name بمنشأتك.')) };
+            let timer = null, until = 0;
+            const check = () => fetch(box.dataset.statusUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(s => {
+                if (!s) return;
+                for (const card of box.querySelectorAll('[data-assistant]')) {
+                    const st = s[card.dataset.assistant];
+                    if (st && st.connected && (card.dataset.connected !== '1' || st.latest !== card.dataset.latest)) {
+                        clearInterval(timer);
+                        toast(t.done.replace(':name', card.querySelector('b').textContent), 'success');
+                        setTimeout(() => location.reload(), 900);
+                        return;
+                    }
+                }
+                if (Date.now() > until) { clearInterval(timer); box.querySelectorAll('[data-waiting]').forEach(w => w.classList.replace('flex', 'hidden')); }
+            }).catch(() => {});
+            const watch = () => { until = Date.now() + 15 * 60 * 1000; clearInterval(timer); timer = setInterval(() => document.visibilityState === 'visible' && check(), 4000); };
+            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() < until) check(); });
+            box.querySelectorAll('[data-connect]').forEach(btn => btn.addEventListener('click', () => {
+                const card = btn.closest('[data-assistant]'), name = card.querySelector('b').textContent;
+                card.querySelector('[data-waiting]').classList.replace('hidden', 'flex');
+                if ('manual' in btn.dataset) {
+                    const url = document.querySelector('[data-mcp-url]').textContent.trim();
+                    navigator.clipboard?.writeText(url).then(() => toast(t.copied.replace(':name', name), 'success')).catch(() => {});
+                    const manual = document.getElementById('mcp-manual');
+                    manual.open = true;
+                    const steps = document.getElementById('mcp-steps-' + card.dataset.assistant);
+                    steps.classList.add('ring-2', 'ring-slate-400', 'p-2');
+                    steps.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                watch();
+            }));
+        })();
+    </script>
 </x-layouts.app>

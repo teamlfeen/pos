@@ -315,6 +315,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/iban-verification', [Admin\IbanVerificationController::class, 'edit'])->name('iban-verification.edit');
         Route::put('/iban-verification', [Admin\IbanVerificationController::class, 'update'])->name('iban-verification.update');
         Route::post('/iban-verification/test', [Admin\IbanVerificationController::class, 'test'])->middleware('throttle:6,1')->name('iban-verification.test');
+        // روابط إضافة المنصة في ChatGPT وClaude لأزرار الربط (TAS-3061)
+        Route::get('/ai-assistants', [Admin\AiAssistantsSettingsController::class, 'edit'])->name('ai-assistants.edit');
+        Route::put('/ai-assistants', [Admin\AiAssistantsSettingsController::class, 'update'])->name('ai-assistants.update');
         Route::get('/maps', [Admin\MapsSettingsController::class, 'edit'])->name('maps.edit');
         Route::put('/maps', [Admin\MapsSettingsController::class, 'update'])->name('maps.update');
         Route::post('/maps/locate', [Admin\MapsSettingsController::class, 'locate'])->middleware('throttle:5,1')->name('maps.locate');
@@ -1462,6 +1465,8 @@ Route::middleware('auth')->group(function () {
         // المساعدات الذكية عبر MCP (TAS-2839)
         Route::middleware('can:settings')->controller(AiAssistantController::class)->group(function () {
             Route::get('/ai-assistants', 'index')->name('ai-assistants.index');
+            Route::get('/ai-assistants/status', 'status')->name('ai-assistants.status');
+            Route::delete('/ai-assistants/assistant/{assistant}', 'disconnect')->where('assistant', 'chatgpt|claude')->name('ai-assistants.disconnect');
             Route::put('/ai-assistants/{grant}', 'update')->name('ai-assistants.update');
             Route::delete('/ai-assistants/{grant}', 'destroy')->name('ai-assistants.destroy');
             Route::post('/ai-assistants/changes/{change}', 'decide')->name('ai-assistants.changes');

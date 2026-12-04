@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Mcp\Access;
+use App\Mcp\Assistants;
 use App\Mcp\Changes;
 use App\Mcp\Scopes;
 use App\Models\McpCall;
 use App\Models\McpChange;
 use App\Models\McpGrant;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -36,6 +38,7 @@ class AiAssistantController extends Controller
                 'refused' => McpCall::where('establishment_id', $est)->where('created_at', '>=', now()->subDays(7))->whereIn('outcome', ['denied', 'locked', 'paused'])->count()],
             'grants' => McpGrant::with('client', 'user:id,name')->where('establishment_id', $est)->whereNull('revoked_at')->latest('id')->get(),
             'pending' => McpChange::with('grant.client')->where('establishment_id', $est)->where('status', 'pending')->latest('id')->get(),
+            'connections' => Assistants::connections($est),
             'history' => McpChange::with('grant.client', 'grant.user:id,name')->where('establishment_id', $est)->where('status', '!=', 'pending')->latest('id')->limit(50)->get(),
         ]);
     }
@@ -130,6 +133,27 @@ class AiAssistantController extends Controller
             ->forceFill(['decided_by' => $request->user()->id, 'decided_at' => now()])->save();
 
         return back()->with('status', __('أُلغي ربط «:name»، ولم يعد يصل إلى منشأتك.', ['name' => $grant->client->name]));
+    }
+
+    /** حالة أزرار الربط (TAS-3061): تستطلعها الصفحة بعد فتح المساعد لتعرض «متصل» حين يوافق التاجر */
+    public function status(Request $request): JsonResponse
+    {
+        return response()->json(Assistants::status($request->user()->establishment_id))->header('Cache-Control', 'no-store');
+    }
+
+    /** إلغاء ربط مساعد بكل اتصالاته في المنشأة (من بطاقته في أعلى الصفحة) */
+    public function disconnect(Request $request, string $assistant): RedirectResponse
+    {
+        abort_unless(isset(Assistants::ALL[$assistant]), 404);
+        $grants = Assistants::connections($request->user()->establishment_id)[$assistant];
+        $name = Assistants::name($assistant);
+        foreach ($grants as $grant) {
+            $grant->revoke();
+            Changes::log($grant, 'revoke', __(':user ألغى ربط «:name»', ['user' => $request->user()->name, 'name' => $grant->client->name]), $grant->id, 'access')
+                ->forceFill(['decided_by' => $request->user()->id, 'decided_at' => now()])->save();
+        }
+
+        return back()->with('status', $grants->isEmpty() ? __(':name غير مربوط بمنشأتك.', ['name' => $name]) : __('أُلغي ربط :name، ولم يعد يصل إلى منشأتك.', ['name' => $name]));
     }
 
     public function decide(Request $request, McpChange $change): RedirectResponse
