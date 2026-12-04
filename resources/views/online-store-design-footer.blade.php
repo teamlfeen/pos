@@ -33,6 +33,16 @@
         <section class="card">
             <h2 class="text-base font-bold">{{ __('حسابات التواصل الاجتماعي') }}</h2>
             <p class="mt-1 text-xs text-slate-500">{{ __('الرابط الكامل للحساب. يظهر رمز كل حساب تكتب رابطه.') }}</p>
+            {{-- شكل الأيقونات في الذيل و«تواصل معنا» (TAS-3059) --}}
+            <fieldset class="mt-3" data-social-style>
+                <legend class="label">{{ __('شكل الأيقونات') }}</legend>
+                <div class="flex flex-wrap gap-2">
+                    @foreach (\App\Support\SocialBrand::STYLES as $k => $l)
+                        <label class="chip gap-2"><input type="radio" name="footer[social_style]" value="{{ $k }}" class="sr-only" @checked($f['social_style'] === $k)>
+                            <span class="flex -space-x-1.5 rtl:space-x-reverse" aria-hidden="true">@foreach (['instagram', 'snapchat', 'x', 'whatsapp'] as $i)@if ($k === 'brand')@include('store.social-badge', ['icon' => $i, 'size' => 'size-6'])@else<span class="grid size-6 place-items-center rounded-full border border-slate-300 bg-white text-slate-600 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300">@include('store.social-icon', ['icon' => $i, 'class' => 'size-3'])</span>@endif @endforeach</span>{{ __($l) }}</label>
+                    @endforeach
+                </div>
+            </fieldset>
             <div class="mt-3 grid gap-3 sm:grid-cols-2">
                 @foreach ($S::SOCIALS as $k => $label)
                     <div><label class="label inline-flex items-center gap-1.5" for="ft-s-{{ $k }}">@include('store.social-icon', ['icon' => $k, 'class' => 'h-3.5 w-3.5']){{ __($label) }}</label><input id="ft-s-{{ $k }}" name="footer[social][{{ $k }}]" value="{{ old('footer.social.'.$k, $f['social'][$k]) }}" class="input" dir="ltr" maxlength="300" placeholder="https://…"></div>

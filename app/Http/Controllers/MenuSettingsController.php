@@ -232,7 +232,7 @@ class MenuSettingsController extends Controller
             'order' => ['nullable', 'array'], 'order.*' => [Rule::in(array_keys(MenuDesign::BLOCKS))],
             // التنقل والتواصل والشعار (TAS-3046)
             'cats_mode' => ['nullable', Rule::in(array_keys(MenuDesign::CAT_MODES))], 'search' => ['nullable', Rule::in(array_keys(MenuDesign::SEARCH_POS))],
-            'contact' => ['array'], 'contact.pos' => ['nullable', Rule::in(array_keys(MenuDesign::CONTACT_POS))], 'contact.map' => ['nullable', 'boolean'],
+            'contact' => ['array'], 'contact.pos' => ['nullable', Rule::in(array_keys(MenuDesign::CONTACT_POS))], 'contact.style' => ['nullable', Rule::in(array_keys(MenuDesign::CONTACT_STYLES))], 'contact.map' => ['nullable', 'boolean'],
             ...collect(MenuDesign::CONTACTS)->mapWithKeys(fn ($c, $k) => ["contact.$k" => ['nullable', 'string', 'max:200']])->all(),
             'logo' => ['array'], 'logo.src' => ['nullable', Rule::in(array_keys(MenuDesign::LOGO_SOURCES))],
             'logo_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:'.MenuDesign::IMAGE_KB], 'logo_image_remove' => ['nullable', 'boolean'],

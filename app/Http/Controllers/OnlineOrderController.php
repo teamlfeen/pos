@@ -903,6 +903,7 @@ class OnlineOrderController extends Controller
             'ls.view' => ['nullable', Rule::in(array_keys(OnlineStore::LIST_VIEWS))],
             'ls.view_toggle' => ['nullable', 'boolean'],
             'ls.toolbar' => ['nullable', Rule::in(array_keys(OnlineStore::LIST_TOOLBARS))],
+            'ls.cats_mode' => ['nullable', Rule::in(array_keys(OnlineStore::CATS_MODES))],
             // مصمم بطاقة المنتج (TAS-2841)
             'ls.card' => ['nullable', 'array'],
             ...collect(OnlineStore::CARD_SHOW)->mapWithKeys(fn ($_, $k) => ["ls.card.$k" => ['nullable', 'boolean']])->all(),
@@ -966,6 +967,7 @@ class OnlineOrderController extends Controller
             'footer.payments.*' => [Rule::in(array_keys(OnlineStore::PAY_LOGOS))],
             'footer.copyright' => ['nullable', 'string', 'max:160'],
             'footer.whatsapp_float' => ['nullable', 'boolean'],
+            'footer.social_style' => ['nullable', Rule::in(array_keys(\App\Support\SocialBrand::STYLES))],
         ];
     }
 
@@ -1196,6 +1198,7 @@ class OnlineOrderController extends Controller
             'payments' => array_values($f['payments'] ?? []),
             'copyright' => $f['copyright'] ?? null,
             'whatsapp_float' => (bool) ($f['whatsapp_float'] ?? false),
+            'social_style' => $f['social_style'] ?? null,
             'brands' => ['on' => (bool) ($f['brands']['on'] ?? false), 'title' => $f['brands']['title'] ?? null, 'title_en' => $f['brands']['title_en'] ?? null,
                 'layout' => $f['brands']['layout'] ?? null, 'place' => $f['brands']['place'] ?? null],
         ];

@@ -177,13 +177,41 @@ class StorefrontController extends Controller
             default => $store->url(),
         };
 
-        return view('store.products', $this->shared($store, $products) + ['page' => $page, 'q' => $request->query('q'), 'cat' => $cat, 'sort' => $sort, 'trail' => $trail, 'back' => $back,
+        $shared = $this->shared($store, $products);
+        // طريقة التمرير (TAS-3059): كل الأقسام في صفحة واحدة، والقسم المطلوب في الرابط يُمرَّر إليه. البحث والتصفية والعرض الترويجي يبقون صفحة نتائج واحدة
+        $sections = null;
+        if ($listing['cats_mode'] === 'scroll' && $q === '' && ! $promo && ! $this->chosenCount($chosen) && ! $request->filled('occ') && ! $request->boolean('one')) {
+            $sections = $this->scrollSections($shared['cats'], $tiles);
+            $target = $cat === '' ? null : ($sections->firstWhere('cat', $cat) ?? $sections->first(fn ($s) => in_array($cat, $s['tiles']->first()['cats'], true)));
+            $shared['scrollTo'] = $target['cat'] ?? null;
+            [$cat, $trail, $back] = ['', collect(), $store->url()];
+        }
+
+        return view('store.products', $shared + ['page' => $page, 'q' => $request->query('q'), 'cat' => $cat, 'sort' => $sort, 'trail' => $trail, 'back' => $back, 'sections' => $sections,
             'listing' => $listing, 'facets' => $facets, 'chosen' => $chosen, 'chosenCount' => $this->chosenCount($chosen), 'promo' => $promo,
             // البنرات الإعلانية (TAS-2838): للقسم المفتوح وآبائه، ولا تظهر في نتائج البحث العام
             'promos' => $q !== '' && $cat === '' ? ['category_top' => collect(), 'category_grid' => collect()] : [
                 'category_top' => StoreBanners::live($store, 'category_top', $trail->pluck('cat')->all()),
                 'category_grid' => StoreBanners::live($store, 'category_grid', $trail->pluck('cat')->all()),
             ]]);
+    }
+
+    /**
+     * أقسام صفحة التمرير (TAS-3059) بترتيب شجرة الأقسام: لكل قسم منتجاته المباشرة بالترتيب المختار (بحد SCROLL_SECTION_MAX)،
+     * والقسم بلا منتجات مباشرة لا يظهر، والمنتجات بلا قسم في «أخرى» آخرًا
+     *
+     * @return Collection<int, array{cat: string, name: string, path: ?string, depth: int, total: int, tiles: Collection}>
+     */
+    private function scrollSections(Collection $cats, Collection $tiles): Collection
+    {
+        $byCat = $tiles->groupBy('cat');
+        $rows = $cats->map(fn ($c) => ['cat' => $c['cat'], 'name' => $c['name'], 'path' => $c['depth'] > 0 ? implode(' › ', array_slice(explode(' › ', $c['path']), 0, -1)) : null, 'depth' => $c['depth']]);
+        if ($byCat->has('')) {
+            $rows->push(['cat' => '', 'name' => __('أخرى'), 'path' => null, 'depth' => 0]);
+        }
+
+        return $rows->filter(fn ($r) => $byCat->has($r['cat']))
+            ->map(fn ($r) => $r + ['total' => $byCat[$r['cat']]->count(), 'tiles' => $byCat[$r['cat']]->take(OnlineStore::SCROLL_SECTION_MAX)->values()])->values();
     }
 
     /** خيارات الفلاتر وأعدادها من البطاقات: مدى السعر، والماركات، والمتوفر، وقيم كل خيار متغيرات له قيمتان فأكثر */

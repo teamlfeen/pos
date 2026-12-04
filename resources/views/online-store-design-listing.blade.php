@@ -11,6 +11,19 @@
             <h2 class="text-base font-bold">{{ __('صفحة الأقسام والبحث') }}</h2>
             <p class="mt-1 text-xs text-slate-500">{{ __('صفحة كل قسم ونتائج البحث و«كل المنتجات». يغيّر الزائر الترتيب والفلاتر منها، وعلى الجوال تفتح الفلاتر في لوحة من أسفل الشاشة.') }}</p>
         </div>
+        {{-- طريقة عرض الأقسام (TAS-3059) --}}
+        <fieldset data-ls-cats-mode>
+            <legend class="label">{{ __('طريقة عرض الأقسام') }}</legend>
+            <div class="grid gap-2 sm:grid-cols-2">
+                @foreach ($S::CATS_MODES as $k => $l)
+                    <label class="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white">
+                        <input type="radio" name="ls[cats_mode]" value="{{ $k }}" class="mt-0.5" @checked($ls['cats_mode'] === $k)>
+                        <span><span class="block font-bold">{{ __($l) }}</span><span class="mt-0.5 block text-xs text-slate-500">{{ $k === 'single' ? __('يفتح كل قسم في صفحة تعرض منتجاته فقط.') : __('تظهر الأقسام متتالية في صفحة واحدة، وفوقها شريط ينقل الزائر إلى القسم ويبرز القسم الذي يتصفحه.') }}</span></span>
+                    </label>
+                @endforeach
+            </div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('البحث والتصفية يعرضان النتائج في صفحة واحدة بأي طريقة.') }}</p>
+        </fieldset>
         <div class="grid gap-3 sm:grid-cols-2">
             <div>
                 <label class="label" for="ls-sort">{{ __('الترتيب الافتراضي') }}</label>

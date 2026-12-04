@@ -6,6 +6,7 @@
     $about = $en && $fd['about_en'] ? $fd['about_en'] : ($fd['about'] ?? null);
     $about ??= $store->tagline ?: ($store->delivery ? __('تسوّق بسهولة واستلم طلبك من الفرع أو بالتوصيل.') : __('تسوّق بسهولة واستلم طلبك من الفرع.'));
     $social = array_filter($fd['social']);
+    $brandIcons = $fd['social_style'] === 'brand'; // ألوان المنصات (TAS-3059)
     $c = $fd['contact'];
     $wa = \App\Models\OnlineStore::waLink($c['whatsapp']);
     $contacts = array_filter([
@@ -38,7 +39,11 @@
             @if ($social)
                 <ul class="mt-4 flex flex-wrap gap-2" data-footer-social>
                     @foreach ($social as $k => $url)
-                        <li><a href="{{ $url }}" target="_blank" rel="noopener" class="grid size-9 place-items-center rounded-full border border-slate-200 text-slate-600 transition hover:border-slate-900 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:border-white dark:hover:text-white" aria-label="{{ __(\App\Models\OnlineStore::SOCIALS[$k]) }}" title="{{ __(\App\Models\OnlineStore::SOCIALS[$k]) }}">@include('store.social-icon', ['icon' => $k, 'class' => 'h-4 w-4'])</a></li>
+                        @if ($brandIcons)
+                            <li><a href="{{ $url }}" target="_blank" rel="noopener" class="block rounded-full transition hover:-translate-y-0.5 hover:opacity-90 focus-visible:outline-offset-2" aria-label="{{ __(\App\Models\OnlineStore::SOCIALS[$k]) }}" title="{{ __(\App\Models\OnlineStore::SOCIALS[$k]) }}">@include('store.social-badge', ['icon' => $k, 'size' => 'size-10'])</a></li>
+                        @else
+                            <li><a href="{{ $url }}" target="_blank" rel="noopener" class="grid size-9 place-items-center rounded-full border border-slate-200 text-slate-600 transition hover:border-slate-900 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:border-white dark:hover:text-white" aria-label="{{ __(\App\Models\OnlineStore::SOCIALS[$k]) }}" title="{{ __(\App\Models\OnlineStore::SOCIALS[$k]) }}">@include('store.social-icon', ['icon' => $k, 'class' => 'h-4 w-4'])</a></li>
+                        @endif
                     @endforeach
                 </ul>
             @endif
@@ -83,7 +88,7 @@
                         <li><a href="{{ $chat }}" class="inline-flex items-center gap-2 font-semibold hover:underline" data-contact="chat"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8 10h8M8 14h5"/></svg>{{ __('راسلنا من هنا') }}</a></li>
                     @endif
                     @foreach ($contacts as $k => [$href, $text, $name])
-                        <li><a href="{{ $href }}" @if (in_array($k, ['whatsapp', 'telegram'], true)) target="_blank" rel="noopener" @endif class="inline-flex items-center gap-2 hover:underline" data-contact="{{ $k }}">@include('store.social-icon', ['icon' => $k, 'class' => 'h-4 w-4 shrink-0'])<span class="sr-only">{{ $name }}:</span><span dir="ltr" class="break-all">{{ $text }}</span></a></li>
+                        <li><a href="{{ $href }}" @if (in_array($k, ['whatsapp', 'telegram'], true)) target="_blank" rel="noopener" @endif class="inline-flex items-center gap-2 hover:underline" data-contact="{{ $k }}">@if ($brandIcons)@include('store.social-badge', ['icon' => $k, 'size' => 'size-7']) @else @include('store.social-icon', ['icon' => $k, 'class' => 'h-4 w-4 shrink-0'])@endif<span class="sr-only">{{ $name }}:</span><span dir="ltr" class="break-all">{{ $text }}</span></a></li>
                     @endforeach
                 </ul>
             </div>

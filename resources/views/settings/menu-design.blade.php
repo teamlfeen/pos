@@ -258,6 +258,7 @@
                     </div>
                     <div><span class="label">{{ __('أيقونات التواصل') }}</span>
                         <div class="grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::CONTACT_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="contact[pos]" value="{{ $k }}" class="sr-only" @checked($d['contact']['pos'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                        <div class="mt-2 grid gap-2 sm:grid-cols-2">@foreach (MenuDesign::CONTACT_STYLES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="contact[style]" value="{{ $k }}" class="sr-only" @checked($d['contact']['style'] === $k)>{{ __($n) }}</label>@endforeach</div>
                         <p class="mt-1 text-xs text-slate-500">{{ __('اكتب الرقم أو اسم الحساب أو الرابط، ويظهر ما تكتبه فقط أيقونةً واضحة.') }}</p>
                         <div class="mt-3 grid gap-3 sm:grid-cols-2">
                             @foreach (MenuDesign::CONTACTS as $k => [$label, $type])

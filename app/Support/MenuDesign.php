@@ -112,6 +112,9 @@ class MenuDesign
     /** موضع أيقونات التواصل */
     public const CONTACT_POS = ['page' => 'في الصفحة بترتيبها', 'footer' => 'أسفل المنيو', 'off' => 'مخفية'];
 
+    /** شكل أيقونات التواصل (TAS-3059): شعار كل منصة بلونها الرسمي، أو بلون المنيو كما كانت */
+    public const CONTACT_STYLES = ['brand' => 'بألوان المنصات', 'accent' => 'بلون المنيو'];
+
     /** وسائل التواصل: [الاسم، النوع] — tel رقم، url رابط، والباقي اسم مستخدم (أو رابط يُستخرج منه) */
     public const CONTACTS = [
         'whatsapp' => ['واتساب', 'tel'], 'phone' => ['الاتصال', 'tel'], 'instagram' => ['إنستغرام', 'handle'], 'snapchat' => ['سناب شات', 'handle'],
@@ -155,7 +158,7 @@ class MenuDesign
         'order' => ['ways', 'search', 'contact', 'features', 'popular', 'cats', 'note', 'menu'],
         // TAS-3046
         'cats_mode' => 'scroll', 'search' => 'header',
-        'contact' => ['pos' => 'page', 'map' => true, 'whatsapp' => null, 'phone' => null, 'instagram' => null, 'snapchat' => null, 'tiktok' => null, 'x' => null, 'website' => null],
+        'contact' => ['pos' => 'page', 'style' => 'brand', 'map' => true, 'whatsapp' => null, 'phone' => null, 'instagram' => null, 'snapchat' => null, 'tiktok' => null, 'x' => null, 'website' => null],
         'logo' => ['src' => 'brand', 'image' => null],
     ];
 
@@ -373,7 +376,7 @@ class MenuDesign
         $out['cats_mode'] = $pick($d['cats_mode'] ?? null, self::CAT_MODES, $b['cats_mode']);
         $out['search'] = $pick($d['search'] ?? null, self::SEARCH_POS, $b['search']);
         $ct = (array) ($d['contact'] ?? []);
-        $out['contact'] = ['pos' => $pick($ct['pos'] ?? null, self::CONTACT_POS, $b['contact']['pos']), 'map' => (bool) ($ct['map'] ?? true)];
+        $out['contact'] = ['pos' => $pick($ct['pos'] ?? null, self::CONTACT_POS, $b['contact']['pos']), 'style' => $pick($ct['style'] ?? null, self::CONTACT_STYLES, 'brand'), 'map' => (bool) ($ct['map'] ?? true)];
         foreach (self::CONTACTS as $k => [, $type]) {
             $out['contact'][$k] = self::contactValue($type, $ct[$k] ?? null);
         }

@@ -28,7 +28,7 @@
     // خيارات الشراء (TAS-3046): البطاقة بأقل سعر لخياراتها، و«من» قبله إن اختلفت الأسعار
     $from = fn ($p) => ! empty($p['from']) ? __('من').' ' : '';
     // التنقل والتواصل (TAS-3046): البحث في الشريط العلوي أو في الصفحة، والأقسام بالتمرير أو قسمًا واحدًا
-    $links ??= []; $contactPos = $table ? 'off' : $d['contact']['pos'];
+    $links ??= []; $contactPos = $table ? 'off' : $d['contact']['pos']; $brandIcons = ($d['contact']['style'] ?? 'brand') === 'brand';
     $wayList = $ways ?: ($previewWays ?? []);
 @endphp
 <!DOCTYPE html>
@@ -238,7 +238,7 @@
         @endif
             @elseif ($block === 'contact')
         @if ($contactPos === 'page' && $links)
-            @include('restaurant.partials.contact-links', ['class' => 'mb-6'])
+            @include('restaurant.partials.contact-links', ['class' => 'mb-6', 'brand' => $brandIcons])
         @endif
             @elseif ($block === 'features')
         @if ($d['features']['on'] && $d['features']['items'])
@@ -375,7 +375,7 @@
             @endif
         @endforeach
         @if ($contactPos === 'footer' && $links)
-            @include('restaurant.partials.contact-links', ['class' => 'mb-4 mt-2'])
+            @include('restaurant.partials.contact-links', ['class' => 'mb-4 mt-2', 'brand' => $brandIcons])
         @endif
         <p class="text-center text-xs text-slate-500" data-price-note>{{ $est->vat_number ? __('الأسعار بالريال السعودي شاملة ضريبة القيمة المضافة.') : __('الأسعار بالريال السعودي.') }}</p>
         @if (! empty($contact['address']))<p class="mt-1 text-center text-xs text-slate-500">{{ $branch->name }} — {{ $contact['address'] }}</p>@endif

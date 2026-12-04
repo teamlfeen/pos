@@ -18,6 +18,10 @@
     // البنرات بين المنتجات (TAS-2838): موضعها بعد الصف N بأعمدة سطح المكتب، ويضبطها السكربت حسب أعمدة الشاشة الفعلية
     $gridPromos = $promos['category_grid']->groupBy(fn ($b) => max(1, $b->after_row) * $listing['cols']);
     $boxed = $listing['toolbar'] === 'boxed';
+    // طريقة التمرير (TAS-3059): الأقسام متتالية، ولكل قسم في الشجرة القسمُ الظاهر الذي يُنقل إليه (هو نفسه أو أول فروعه)
+    $scroll = $sections !== null && $sections->isNotEmpty();
+    $secId = fn ($c) => 'sec-'.($c !== '' ? $c : 'other');
+    $jump = $scroll ? $cats->mapWithKeys(fn ($c) => [$c['cat'] => $sections->first(fn ($s) => $s['cat'] === $c['cat'] || in_array($c['cat'], $s['tiles']->first()['cats'], true))['cat'] ?? null])->filter(fn ($v) => $v !== null)->all() : [];
 @endphp
 @section('title', $heading.' — '.$store->title())
 @section('own_head', '1')
@@ -44,7 +48,7 @@
     <div class="min-w-0 flex-1">
     @if ($aside)<div class="lg:hidden">@endif @include('store.products-head', ['part' => 'nav']) @if ($aside)</div>@endif
     {{-- على الجوال: الرأس والبحث وشريط الأدوات ثابتة أعلى الشاشة عند التمرير (تحت شريط المتجر العلوي إن كان ظاهرًا: ‎--store-top-h) --}}
-    <div class="max-lg:sticky max-lg:top-[calc(var(--store-top-h,0px)+var(--closed-h,0px))] max-lg:z-20 max-lg:-mx-4 max-lg:mb-4 max-lg:bg-slate-50 max-lg:px-4 max-lg:pb-2 max-lg:pt-2 dark:max-lg:bg-slate-950" data-cat-sticky>
+    <div @class(['max-lg:sticky max-lg:top-[calc(var(--store-top-h,0px)+var(--closed-h,0px))] max-lg:z-20 max-lg:-mx-4 max-lg:mb-4 max-lg:bg-slate-50 max-lg:px-4 max-lg:pb-2 max-lg:pt-2 dark:max-lg:bg-slate-950', 'lg:sticky lg:top-[calc(var(--store-top-h,0px)+var(--closed-h,0px))] lg:z-20 lg:-mx-2 lg:mb-4 lg:bg-slate-50 lg:px-2 lg:pt-2 dark:lg:bg-slate-950' => $scroll]) data-cat-sticky>
     @if ($aside)<div class="lg:hidden">@endif @include('store.products-head', ['part' => 'head']) @if ($aside)</div>@endif
 
     @if ($listing['search'])
@@ -91,6 +95,14 @@
             @endif
         </div>
     </div>
+    @if ($scroll)
+        {{-- شريط الأقسام في طريقة التمرير: ينقل إلى القسم، ويبرز القسم الذي يتصفحه الزائر --}}
+        <nav class="store-scroll-cats -mx-4 mt-2 flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:mx-0 lg:px-0" aria-label="{{ __('الأقسام') }}" data-scroll-cats>
+            @foreach ($sections as $s)
+                <a href="{{ \App\Support\StoreDomain::route('store.products', [$store->slug] + ($s['cat'] !== '' ? ['c' => $s['cat']] : [])) }}#{{ $secId($s['cat']) }}" class="store-scroll-chip shrink-0 snap-start whitespace-nowrap rounded-full border border-slate-300 px-3.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-slate-900 aria-[current=true]:border-slate-900 aria-[current=true]:bg-slate-900 aria-[current=true]:text-white dark:border-slate-700 dark:text-slate-200 dark:hover:border-white dark:aria-[current=true]:border-white dark:aria-[current=true]:bg-white dark:aria-[current=true]:text-slate-900" data-scroll-chip="{{ $s['cat'] }}">{{ $s['name'] }}</a>
+            @endforeach
+        </nav>
+    @endif
     </div>
     <script>
         // ارتفاع شريط المتجر العلوي الظاهر (الثابت) ليبدأ الرأس الثابت تحته
@@ -149,7 +161,7 @@
 
     @include('store.promo-banners', ['promos' => $promos['category_top'], 'place' => 'category_top', 'class' => 'mb-6'])
 
-    @php $subs = $q || ! $listing['subcats'] ? collect() : collect($cats)->where('parent', (string) $cat)->values(); @endphp
+    @php $subs = $q || ! $listing['subcats'] || $scroll ? collect() : collect($cats)->where('parent', (string) $cat)->values(); @endphp
     @if ($subs->count() > ($cat ? 0 : 1))
         {{-- الأقسام الفرعية للقسم المفتوح (أو الرئيسية في «كل المنتجات») بصورها، والمسار أعلاه للرجوع (TAS-2788) --}}
         <nav class="store-subcats -mx-4 mb-6 flex snap-x gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:thin] sm:mx-0 sm:px-0" aria-label="{{ $cat ? __('الأقسام الفرعية') : __('الأقسام') }}" data-subcats>
@@ -168,6 +180,73 @@
             <div class="text-lg font-bold">{{ __('لا توجد منتجات تطابق البحث') }}</div>
             <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="btn btn-ghost mt-4">{{ __('عرض كل المنتجات') }}</a>
         </div>
+    @elseif ($scroll)
+        @foreach ($sections as $s)
+            <section id="{{ $secId($s['cat']) }}" @class(['store-scroll-sec', 'mt-10' => ! $loop->first]) data-section="{{ $s['cat'] }}" aria-labelledby="{{ $secId($s['cat']) }}-h">
+                <div class="mb-3 flex flex-wrap items-end gap-x-3 gap-y-1">
+                    <div class="min-w-0">
+                        @if ($s['path'])<div class="truncate text-xs text-slate-500">{{ $s['path'] }}</div>@endif
+                        <h2 id="{{ $secId($s['cat']) }}-h" class="text-lg font-bold sm:text-xl">{{ $s['name'] }} <span class="text-sm font-normal text-slate-500 tabular-nums">{{ $s['total'] }}</span></h2>
+                    </div>
+                    @if ($s['total'] > $s['tiles']->count() && $s['cat'] !== '')
+                        <a href="{{ \App\Support\StoreDomain::route('store.products', [$store->slug, 'c' => $s['cat'], 'one' => 1]) }}" class="ms-auto text-sm font-semibold underline" data-section-all>{{ __('عرض الكل (:n)', ['n' => $s['total']]) }}</a>
+                    @endif
+                </div>
+                <div class="store-grid grid gap-3 {{ $gridCols }}" @if ($gs = \App\Models\OnlineStore::gridStyle($listing)) style="{{ $gs }}" @endif data-cols="{{ $listing['cols'] }}" data-view="{{ $listing['view'] }}" data-store-grid>
+                    @foreach ($s['tiles'] as $t)@include('store.card', ['t' => $t])@endforeach
+                </div>
+            </section>
+        @endforeach
+        <script>
+            (() => {
+                const JUMP = @json($jump, JSON_FORCE_OBJECT), START = @json($scrollTo ?? null);
+                const sticky = document.querySelector('[data-cat-sticky]'), bar = document.querySelector('[data-scroll-cats]');
+                const secs = [...document.querySelectorAll('[data-section]')], chips = [...bar.querySelectorAll('[data-scroll-chip]')];
+                // حافة الشريط الثابت حين يلتصق (لا موضعه الآن، فقبل الالتصاق يكون أسفل)
+                const offset = () => { const cs = getComputedStyle(sticky); return (cs.position === 'sticky' ? (parseFloat(cs.top) || 0) + sticky.offsetHeight : 0) + 12; };
+                const go = (cat, smooth) => {
+                    const sec = secs.find((s) => s.dataset.section === cat);
+                    if (!sec) return false;
+                    scrollTo({top: sec.getBoundingClientRect().top + scrollY - offset() + 1, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto'});
+                    return true;
+                };
+                let current = null;
+                const mark = () => {
+                    const line = offset();
+                    let at = secs[0];
+                    for (const s of secs) if (s.getBoundingClientRect().top <= line) at = s;
+                    const cat = at.dataset.section;
+                    if (cat === current) return;
+                    current = cat;
+                    chips.forEach((c) => c.setAttribute('aria-current', c.dataset.scrollChip === cat ? 'true' : 'false'));
+                    const chip = chips.find((c) => c.dataset.scrollChip === cat);
+                    if (chip) bar.scrollTo({left: chip.offsetLeft - (bar.clientWidth - chip.offsetWidth) / 2, behavior: 'smooth'});
+                    // الرابط يحمل القسم الحالي، فالمشاركة والرجوع يفتحان عنده
+                    const url = new URL(location.href);
+                    cat ? url.searchParams.set('c', cat) : url.searchParams.delete('c');
+                    url.hash = '';
+                    history.replaceState(history.state, '', url);
+                };
+                let tick = 0;
+                addEventListener('scroll', () => { if (!tick) tick = requestAnimationFrame(() => { tick = 0; mark(); }); }, {passive: true});
+                // روابط الأقسام في الصفحة (الشريط، وشريط الأقسام تحت الرأس، والقائمة الجانبية، وقائمة الأقسام) تنقل إلى القسم بدل فتح صفحة
+                document.addEventListener('click', (e) => {
+                    const a = e.target.closest('a[href]');
+                    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+                    const url = new URL(a.href, location.href), here = new URL(location.href);
+                    if (url.origin !== here.origin || url.pathname !== here.pathname || url.searchParams.has('one') || url.searchParams.has('q')) return;
+                    const c = a.matches('[data-scroll-chip]') ? a.dataset.scrollChip : (url.searchParams.get('c') ?? '');
+                    const cat = a.matches('[data-scroll-chip]') ? c : (c === '' ? secs[0].dataset.section : JUMP[c]);
+                    if (cat === undefined || !go(cat, true)) return;
+                    e.preventDefault();
+                    a.closest('details')?.removeAttribute('open');
+                    a.closest('dialog')?.close();
+                    document.activeElement?.blur();
+                });
+                if (START !== null) go(START, false);
+                mark();
+            })();
+        </script>
     @else
         <div class="store-grid grid gap-3 {{ $gridCols }}" @if ($gs = \App\Models\OnlineStore::gridStyle($listing)) style="{{ $gs }}" @endif data-cols="{{ $listing['cols'] }}" data-view="{{ $listing['view'] }}" data-store-grid>
             @foreach ($page as $t)@include('store.card', ['t' => $t])
@@ -195,19 +274,19 @@
                 })();
             </script>
         @endif
-        @if ($listing['view_toggle'])
-            {{-- اختيار الزائر محفوظ لكل متجر، ويُطبق قبل الرسم حتى لا يومض العرض الافتراضي --}}
+        <div class="mt-6">{{ $page->onEachSide(1)->links() }}</div>
+    @endif
+    @if ($listing['view_toggle'] && $page->isNotEmpty())
+        {{-- اختيار الزائر محفوظ لكل متجر، ويُطبق قبل الرسم حتى لا يومض العرض الافتراضي --}}
             <script>
                 (() => {
-                    const key = 'store-view:{{ $store->slug }}', grid = document.querySelector('[data-store-grid]');
-                    const apply = (v) => { grid.dataset.view = v; document.querySelectorAll('[data-view-btn]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.viewBtn === v ? 'true' : 'false')); };
+                    const key = 'store-view:{{ $store->slug }}', grids = document.querySelectorAll('[data-store-grid]');
+                    const apply = (v) => { grids.forEach((g) => { g.dataset.view = v; }); document.querySelectorAll('[data-view-btn]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.viewBtn === v ? 'true' : 'false')); };
                     const saved = localStorage.getItem(key);
                     if (saved === 'grid' || saved === 'list') apply(saved);
                     document.querySelectorAll('[data-view-btn]').forEach((b) => b.addEventListener('click', () => { apply(b.dataset.viewBtn); localStorage.setItem(key, b.dataset.viewBtn); }));
                 })();
             </script>
-        @endif
-        <div class="mt-6">{{ $page->onEachSide(1)->links() }}</div>
     @endif
     </div>
 </div>

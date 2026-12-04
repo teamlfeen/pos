@@ -15698,5 +15698,16 @@
     "الاتصال الآلي غير متاح بعد على المنصة.": "Automated calls are not available on the platform yet.",
     "رصيد ترحيبي": "Welcome credit",
     "الرصيد الترحيبي": "Welcome credit",
-    "يُمنح لكل متجر جديد عند التسجيل. صفر يوقفه.": "Given to every new store at signup. Zero turns it off."
+    "يُمنح لكل متجر جديد عند التسجيل. صفر يوقفه.": "Given to every new store at signup. Zero turns it off.",
+    "فتح القسم وحده": "Open each category on its own",
+    "كل الأقسام في صفحة واحدة بالتمرير": "All categories on one scrolling page",
+    "طريقة عرض الأقسام": "Category display",
+    "يفتح كل قسم في صفحة تعرض منتجاته فقط.": "Each category opens on its own page showing only its products.",
+    "تظهر الأقسام متتالية في صفحة واحدة، وفوقها شريط ينقل الزائر إلى القسم ويبرز القسم الذي يتصفحه.": "Categories follow one another on a single page, with a bar above them that takes visitors to a category and highlights the one they are browsing.",
+    "البحث والتصفية يعرضان النتائج في صفحة واحدة بأي طريقة.": "Search and filters show their results on one page either way.",
+    "عرض الكل (:n)": "View all (:n)",
+    "بألوان المنصات": "Platform colors",
+    "بلون واحد": "Single color",
+    "بلون المنيو": "Menu color",
+    "شكل الأيقونات": "Icon style"
 }

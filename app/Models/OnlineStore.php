@@ -11,6 +11,7 @@ use App\Services\StorePayments;
 use App\Services\StorePopups;
 use App\Support\Addons;
 use App\Support\SalesPolicy;
+use App\Support\SocialBrand;
 use App\Support\StoreDomain;
 use App\Support\StoreIcons;
 use App\Support\StoreMarks;
@@ -538,6 +539,12 @@ class OnlineStore extends Model
     /** شكل شريط الأدوات (الترتيب والتصفية والعرض): نص بلا إطار كما في التطبيقات، أو أزرار بإطار */
     public const LIST_TOOLBARS = ['plain' => 'نص بلا إطار', 'boxed' => 'أزرار بإطار'];
 
+    /** طريقة عرض الأقسام (TAS-3059): كل قسم في صفحته وحده، أو كل الأقسام في صفحة واحدة يتنقل الزائر بينها بالتمرير */
+    public const CATS_MODES = ['single' => 'فتح القسم وحده', 'scroll' => 'كل الأقسام في صفحة واحدة بالتمرير'];
+
+    /** أقصى عدد للمنتجات في القسم الواحد بطريقة التمرير، وبعده «عرض الكل» يفتح القسم وحده */
+    public const SCROLL_SECTION_MAX = 48;
+
     /** التذييل (TAS-2785): حسابات التواصل الاجتماعي، وشعارات الدفع، وأنواع الروابط */
     public const SOCIALS = ['instagram' => 'إنستغرام', 'x' => 'إكس', 'tiktok' => 'تيك توك', 'snapchat' => 'سناب شات', 'youtube' => 'يوتيوب', 'facebook' => 'فيسبوك', 'linkedin' => 'لينكدإن'];
 
@@ -830,6 +837,7 @@ class OnlineStore extends Model
             'view' => isset(self::LIST_VIEWS[$l['view'] ?? '']) ? $l['view'] : 'grid',
             'view_toggle' => (bool) ($l['view_toggle'] ?? true), // يبدّل الزائر بين الشبكة والقائمة ويُحفظ اختياره
             'toolbar' => isset(self::LIST_TOOLBARS[$l['toolbar'] ?? '']) ? $l['toolbar'] : 'plain',
+            'cats_mode' => isset(self::CATS_MODES[$l['cats_mode'] ?? '']) ? $l['cats_mode'] : 'single',
             'card' => self::cardDesign((array) ($l['card'] ?? [])),
         ];
     }
@@ -1187,6 +1195,8 @@ class OnlineStore extends Model
             'payments' => array_values(array_intersect(array_keys(self::PAY_LOGOS), (array) ($f['payments'] ?? ['cod', 'mada', 'visa', 'mastercard', 'applepay']))),
             'copyright' => $str($f['copyright'] ?? null),
             'whatsapp_float' => (bool) ($f['whatsapp_float'] ?? false),
+            // شكل أيقونات التواصل (TAS-3059): بألوان المنصات افتراضيًا، أو بلون واحد كما كانت
+            'social_style' => isset(SocialBrand::STYLES[$f['social_style'] ?? '']) ? $f['social_style'] : 'brand',
             // «العلامات التجارية التي نبيعها» (TAS-2962): شريط أو شبكة في الذيل أو الرئيسية أو كليهما
             'brands' => [
                 'on' => (bool) ($f['brands']['on'] ?? false),
