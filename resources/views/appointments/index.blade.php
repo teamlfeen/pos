@@ -116,7 +116,7 @@
                 <div class="card space-y-1 text-sm">
                     <div class="font-bold">{{ __('السياسة') }}</div>
                     <div>{{ __('الإلغاء قبل :n ساعة', ['n' => $settings['cancel_hours']]) }}</div>
-                    <div>{{ __('تغيير الموعد قبل :n ساعة، حتى :m مرات', ['n' => $settings['reschedule_hours'], 'm' => $settings['max_reschedules']]) }}</div>
+                    <div>{{ __('تغيير الموعد قبل :n ساعة، :times بحد أقصى', ['n' => $settings['reschedule_hours'], 'times' => \App\Services\Bookings::timesLabel($settings['max_reschedules'])]) }}</div>
                     <div class="text-slate-500">{{ __('العربون المدفوع يُسجَّل عربونًا للعميل ويُخصم من فاتورته في نقطة البيع.') }}</div>
                 </div>
             </aside>

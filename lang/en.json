@@ -15845,7 +15845,6 @@
     "أضف إلى التقويم": "Add to calendar",
     "المبلغ المدفوع رصيد لك يُخصم من زيارتك القادمة، أو تواصل مع المنشأة لرده.": "The amount paid is credit for your next visit, or contact the business for a refund.",
     "تغيير الموعد": "Reschedule",
-    "يمكنك تغيير الموعد :n مرة بحد أقصى.": "You can reschedule up to :n time(s).",
     "تأكيد الموعد الجديد": "Confirm the new time",
     "إلغاء الموعد": "Cancel the appointment",
     "مضى وقت الإلغاء أو التغيير المسموح. للتعديل تواصل مع المنشأة.": "The window for cancelling or rescheduling has passed. Contact the business to make changes.",
@@ -15866,7 +15865,6 @@
     "صفحة الحجز العامة موقوفة. فعّلها من «الخدمات والإعداد ← السياسة».": "The public booking page is off. Turn it on from “Services and setup → Policy”.",
     "السياسة": "Policy",
     "الإلغاء قبل :n ساعة": "Cancellation up to :n hours before",
-    "تغيير الموعد قبل :n ساعة، حتى :m مرات": "Rescheduling up to :n hours before, up to :m times",
     "العربون المدفوع يُسجَّل عربونًا للعميل ويُخصم من فاتورته في نقطة البيع.": "A paid deposit is recorded as a customer deposit and deducted from their invoice at the POS.",
     "إعداد حجز المواعيد": "Appointment booking setup",
     "مقدم خدمة": "Provider",
@@ -15941,5 +15939,9 @@
     "بلا مقدم خدمة": "No provider",
     "مقدم واحد": "One provider",
     "مقدمان": "2 providers",
-    ":n مقدمين": ":n providers"
+    ":n مقدمين": ":n providers",
+    "ولا مرة": "0 times",
+    "مرتين": "twice",
+    "يمكنك تغيير الموعد :times بحد أقصى.": "You can reschedule up to :times.",
+    "تغيير الموعد قبل :n ساعة، :times بحد أقصى": "Rescheduling up to :n hours before, up to :times"
 }

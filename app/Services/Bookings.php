@@ -91,6 +91,12 @@ class Bookings
         return self::publicOn($est) && AppointmentProvider::where('establishment_id', $est->id)->where('is_active', true)->exists();
     }
 
+    /** عدد مرات تغيير الموعد بصيغته العربية */
+    public static function timesLabel(int $n): string
+    {
+        return match ($n) { 0 => __('ولا مرة'), 1 => __('مرة واحدة'), 2 => __('مرتين'), default => __(':n مرات', ['n' => $n]) };
+    }
+
     public static function publicUrl(Establishment $est, array $query = []): string
     {
         return StoreDomain::route('booking.show', ['establishment' => $est->public_id] + $query, true, $est);

@@ -76,7 +76,7 @@
                         @foreach ($times as $t => $ids)<label class="chip relative cursor-pointer justify-center tabular-nums" dir="ltr"><input type="radio" name="time" value="{{ $t }}" class="sr-only" @disabled(! $loop->parent->first) required>{{ $t }}</label>@endforeach
                     </div>
                 @endforeach
-                <p class="text-xs text-slate-500">{{ __('يمكنك تغيير الموعد :n مرة بحد أقصى.', ['n' => $settings['max_reschedules']]) }}</p>
+                <p class="text-xs text-slate-500">{{ __('يمكنك تغيير الموعد :times بحد أقصى.', ['times' => \App\Services\Bookings::timesLabel($settings['max_reschedules'])]) }}</p>
                 <button class="btn btn-primary w-full">{{ __('تأكيد الموعد الجديد') }}</button>
             </form>
             <script>
