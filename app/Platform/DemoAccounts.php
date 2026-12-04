@@ -194,9 +194,12 @@ class DemoAccounts
     public const CAR_CREDITS = 'الصور حقيقية من ويكيميديا كومنز: الكامري الزرقاء Elise240SX، والبيضاء AIMHO\'S REBELLION 8490s، والمقصورة オーバードライブ83 (CC BY-SA 4.0) وTTTNIS (CC0)، '
         .'والبانوراما الداخلية لسيارة تويوتا يارس من Greg Zaal / Poly Haven (CC0).';
 
+    public const CAR25_CREDITS = 'الصور حقيقية لسيارة واحدة في معرض تويوتا، التقطها Captainmorlypogi1959 ونشرها في ويكيميديا كومنز (CC BY-SA 4.0). '
+        .'لقطات الدوران مفصولة عن خلفية المعرض، والجانب الأيمن صورة معكوسة للجانب الأيسر لأنه لم يُصوَّر.';
+
     /**
      * معرض السيارات: تويوتا كامري XSE 2023 جديدة بصور حقيقية من أربع زوايا ومقصورة ومحرك، ومعاينة 360° داخلية (بانوراما حقيقية لمقصورة تويوتا)،
-     * وكامري 2021 مستعملة بصور حقيقية وتقرير فحص. الدوران الخارجي يحتاج لقطات حقيقية حول سيارة واحدة، فيُضاف حين تتوفر.
+     * وكامري 2021 مستعملة بصور حقيقية وتقرير فحص، وكامري هايبرد 2025 بدوران خارجي 360° من ثماني لقطات حقيقية حول سيارة واحدة.
      */
     private function vehicles(int $estId): array
     {
@@ -225,7 +228,7 @@ class DemoAccounts
         Storage::disk('local')->put($pano, file_get_contents("{$dir}/pano.webp"));
         $car->update(['vehicle' => ['condition' => 'new', 'photos' => $cats, 'view360' => ['spin' => (object) [], 'pano' => ['' => $pano]],
             'values' => ['model' => 'كامري XSE | Camry XSE', 'year' => 2023, 'body' => 'سيدان', 'fuel' => 'بنزين', 'engine_size' => 2.5, 'cylinders' => 4,
-                'horsepower' => 202, 'torque' => 247, 'transmission' => 'أوتوماتيك 8 سرعات | 8-speed automatic', 'drive' => 'رباعي (AWD)', 'consumption' => 14.5, 'tank' => 60,
+                'horsepower' => 202, 'torque' => 247, 'transmission' => 'أوتوماتيك', 'drive' => 'كلي (AWD)', 'consumption' => 14.5, 'tank' => 60,
                 'seats' => 5, 'doors' => 4, 'length' => 4885, 'trunk' => 428, 'rims' => 19, 'upholstery' => 'جلد', 'dealer_warranty' => true, 'warranty' => '3 سنوات أو 100,000 كم | 3 years or 100,000 km'],
             'features' => ['abs', 'airbags_front', 'airbags_side', 'esc', 'hill_start', 'blind_spot', 'lane_assist', 'aeb', 'adaptive_cruise', 'rear_camera', 'parking_sensors', 'tpms',
                 'keyless', 'auto_ac', 'dual_zone', 'power_seats', 'cruise', 'steering_controls', 'touchscreen', 'carplay', 'android_auto', 'wireless_charging', 'led_lights', 'panoramic', 'alloy_wheels'],
@@ -246,6 +249,25 @@ class DemoAccounts
             ], $all),
         ]]);
 
-        return [$car->refresh(), $used->refresh()];
+        $dir25 = database_path('data/demo/cars/camry25');
+        $hybrid = $mk(['sku' => 'CAMRY-25', 'category_id' => $newCat->id, 'name' => 'تويوتا كامري هايبرد 2025', 'name_en' => 'Toyota Camry Hybrid 2025', 'price' => 154900,
+            'description' => 'الجيل الجديد من كامري بمحرك هجين 2.5 لتر، وتصميم أمامي حاد، وجنوط 18 بوصة. '.self::CAR25_CREDITS]);
+        [$all] = $photos($hybrid, ["{$dir25}/fr.webp" => 'ext', "{$dir25}/fl.webp" => 'ext', "{$dir25}/side.webp" => 'ext', "{$dir25}/rr.webp" => 'ext', "{$dir25}/rear.webp" => 'ext']);
+        $spin = [];
+        foreach (glob("{$dir25}/spin/*.webp") as $frame) {
+            $spin[] = $path = 'product-images/'.$estId.'/'.$hybrid->id.'-'.Str::lower(Str::random(10)).'.webp';
+            Storage::disk('local')->put($path, file_get_contents($frame));
+        }
+        $hybrid->update(['vehicle' => ['condition' => 'new', 'photos' => [], 'view360' => ['spin' => ['' => $spin], 'pano' => (object) []],
+            'values' => ['model' => 'كامري هايبرد | Camry Hybrid', 'year' => 2025, 'body' => 'سيدان', 'fuel' => 'هجين', 'engine_size' => 2.5, 'cylinders' => 4,
+                'horsepower' => 225, 'transmission' => 'أوتوماتيك', 'drive' => 'أمامي (FWD)', 'consumption' => 22.4, 'tank' => 50,
+                'seats' => 5, 'doors' => 4, 'length' => 4915, 'rims' => 18, 'upholstery' => 'جلد', 'dealer_warranty' => true, 'warranty' => '5 سنوات أو 100,000 كم | 5 years or 100,000 km'],
+            'features' => ['abs', 'airbags_front', 'airbags_side', 'esc', 'blind_spot', 'lane_assist', 'aeb', 'adaptive_cruise', 'rear_camera', 'parking_sensors', 'tpms',
+                'keyless', 'auto_ac', 'dual_zone', 'power_seats', 'touchscreen', 'carplay', 'android_auto', 'wireless_charging', 'led_lights', 'alloy_wheels'],
+            'showcase' => ['on' => true, 'tagline' => 'كامري هايبرد 2025 من كل الزوايا', 'intro' => 'محرك هجين بقوة 225 حصانًا واستهلاك اقتصادي، وتصميم الجيل الجديد. اسحب الصورة لتدور حول السيارة.',
+                'hero' => $all[0] ?? null, 'sections' => [], 'brochure' => null, 'brochure_name' => null],
+        ]]);
+
+        return [$car->refresh(), $used->refresh(), $hybrid->refresh()];
     }
 }

@@ -55,6 +55,13 @@ class DemoAccountsTest extends TestCase
         $this->assertCount(7, Vehicles::photos($car));
         $this->assertSame(['int', 'int', 'eng'], array_values(Vehicles::data($car)['photos']));
         $this->assertStringContainsString('CC BY-SA 4.0', $car->description);
+        // الدوران الخارجي: ثماني لقطات حقيقية حول كامري 2025 واحدة
+        $hybrid = Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'CAMRY-25')->firstOrFail();
+        $this->assertCount(8, ((array) Vehicles::view360Urls($hybrid)['spin'])['']);
+        $this->assertCount(5, Vehicles::photos($hybrid));
+        foreach (Vehicles::view360Paths($hybrid) as $path) {
+            Storage::disk('local')->assertExists($path);
+        }
         $this->assertSame(6, Invoice::where('establishment_id', $est->id)->count());
         $store = OnlineStore::where('establishment_id', $est->id)->firstOrFail();
         $this->get(route('store.show', $store->slug))->assertOk();
