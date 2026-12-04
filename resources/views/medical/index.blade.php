@@ -46,7 +46,7 @@
             </div>
             <div class="overflow-x-auto">
                 <table class="table">
-                    <thead><tr><th>{{ __('الرقم') }}</th><th>{{ __('المريض') }}</th><th>{{ __('العيادة والطبيب') }}</th><th>{{ __('النوع') }}</th><th>{{ __('التأمين') }}</th><th>{{ __('الحالة') }}</th></tr></thead>
+                    <thead><tr><th>{{ __('الرقم') }}</th><th>{{ __('المريض') }}</th><th>{{ __('العيادة والطبيب') }}</th><th>{{ __('النوع') }}</th><th>{{ __('التأمين الطبي') }}</th><th>{{ __('الحالة') }}</th></tr></thead>
                     <tbody>
                     @forelse ($visits as $v)
                         <tr class="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" onclick="if (!event.target.closest('a')) this.querySelector('a').click()">

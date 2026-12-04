@@ -16422,5 +16422,8 @@
     "الفاتورة عليها حصة شركة تأمين: عالج الفرق في المطالبة بدل المرتجع.": "This invoice has an insurance company share: settle the difference in the claim instead of a return.",
     "حصة التأمين تُحسب من الزيارة أو طلب الفحص فقط.": "The insurance share is calculated from the visit or test order only.",
     "حصة التأمين — :patient": "Insurance share — :patient",
-    "مرفوض من المطالبة — :reason": "Rejected from claim — :reason"
+    "مرفوض من المطالبة — :reason": "Rejected from claim — :reason",
+    "كشف طبي": "Consultation",
+    "متابعة طبية": "Follow-up",
+    "طول القامة": "Height"
 }

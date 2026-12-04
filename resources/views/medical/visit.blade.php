@@ -130,7 +130,7 @@
             </section>
 
             <section class="card space-y-3">
-                <h2 class="font-bold">{{ __('التأمين') }}</h2>
+                <h2 class="font-bold">{{ __('التأمين الطبي') }}</h2>
                 @if ($open)
                     <form method="POST" action="{{ route('medical.visits.policy', $visit) }}" class="flex flex-wrap gap-2">@csrf @method('PUT')
                         <select name="policy_id" class="input min-w-0 flex-1 basis-64" aria-label="{{ __('بطاقة التأمين') }}" onchange="this.form.requestSubmit()">

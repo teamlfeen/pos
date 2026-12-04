@@ -16,9 +16,9 @@ class MedicalVisit extends Model
         'waiting' => 'في الانتظار', 'in_room' => 'عند الطبيب', 'done' => 'انتهت الزيارة', 'billed' => 'مفوترة', 'cancelled' => 'ملغاة',
     ];
 
-    public const TYPES = ['consult' => 'كشف', 'followup' => 'متابعة'];
+    public const TYPES = ['consult' => 'كشف طبي', 'followup' => 'متابعة طبية'];
 
-    public const VITALS = ['bp' => 'الضغط', 'pulse' => 'النبض', 'temp' => 'الحرارة', 'spo2' => 'تشبع الأكسجين', 'weight' => 'الوزن', 'height' => 'الطول'];
+    public const VITALS = ['bp' => 'الضغط', 'pulse' => 'النبض', 'temp' => 'الحرارة', 'spo2' => 'تشبع الأكسجين', 'weight' => 'الوزن', 'height' => 'طول القامة'];
 
     protected $guarded = ['id'];
 
