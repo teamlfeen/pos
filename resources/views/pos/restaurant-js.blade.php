@@ -93,7 +93,7 @@
                 let addr = '';
                 try {
                     const a = (await (await fetch(`${NOMI}/reverse?format=jsonv2&addressdetails=1&zoom=18&accept-language=${LANG}&lat=${lat}&lon=${lng}`)).json()).address || {};
-                    addr = [a.suburb || a.neighbourhood || a.quarter || a.city_district, a.road, a.house_number, a.city || a.town || a.village].filter(Boolean).join('، ');
+                    addr = [a.suburb || a.neighbourhood || a.quarter || a.city_district, a.road, a.house_number, a.city || a.town || a.village].filter(Boolean).join(LANG === 'ar' ? '، ' : ', ');
                 } catch { /* بلا اتصال بخدمة العناوين يبقى الموقع ويُكتب العنوان يدويًا */ }
                 if (pin?.lat !== lat || pin?.lng !== lng) return; // موقع أحدث اختير أثناء الجلب
                 pin.addr = addr; pin.zone = z?.name || null;
