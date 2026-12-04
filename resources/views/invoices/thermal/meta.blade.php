@@ -5,7 +5,7 @@
         @if ($food = $invoice->meta['restaurant'] ?? null)
             <tr><td>الطلب</td><td style="text-align:left"><b>#{{ $food['number'] }}</b> · {{ $food['table'] ?? \App\Models\RestaurantOrder::SERVICES[$food['service']] ?? '' }}@if (! empty($food['guests'])) · {{ $food['guests'] }} أشخاص@endif @if (! empty($food['part'])) · جزء من الحساب @endif</td></tr>
             @if (! empty($food['delivery']['phone']))<tr><td>الجوال</td><td class="n">{{ $food['delivery']['phone'] }}</td></tr>@endif
-            @if (! empty($food['delivery']['address']))<tr><td>التوصيل</td><td style="text-align:left">{{ $food['delivery']['address'] }}</td></tr>@endif
+            @if (! empty($food['delivery']['address']))<tr><td>التوصيل</td><td style="text-align:left">{{ collect([$food['delivery']['address'], $food['delivery']['landmark'] ?? null, ! empty($food['delivery']['zone']) ? 'منطقة '.$food['delivery']['zone'] : null])->filter()->implode(' — ') }}</td></tr>@endif
             @if (! empty($food['delivery']['time']))<tr><td>الاستلام</td><td class="n">{{ $food['delivery']['time'] }}</td></tr>@endif
         @endif
         @if ($ship = $invoice->meta['delivery'] ?? null)

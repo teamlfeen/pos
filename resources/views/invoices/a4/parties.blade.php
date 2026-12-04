@@ -30,7 +30,7 @@
                         @if ($buyerAddressText && ($on('buyer_address') || ! $simplified))<tr><td class="k">العنوان <span class="en">Address</span></td><td class="v" style="font-weight:normal">{{ $buyerAddressText }}</td></tr>@endif
                         @if ($dl = $invoice->meta['restaurant']['delivery'] ?? null)
                             @if (! empty($dl['phone']) && $dl['phone'] !== $invoice->party?->phone)<tr><td class="k">{{ empty($dl['address']) ? 'جوال الزبون' : 'جوال التوصيل' }} <span class="en">{{ empty($dl['address']) ? 'Customer mobile' : 'Delivery mobile' }}</span></td><td class="v mono" style="text-align:right">{{ $dl['phone'] }}</td></tr>@endif
-                            @if (! empty($dl['address']))<tr><td class="k">التوصيل إلى <span class="en">Deliver to</span></td><td class="v" style="font-weight:normal">{{ $dl['address'] }}</td></tr>@endif
+                            @if (! empty($dl['address']))<tr><td class="k">التوصيل إلى <span class="en">Deliver to</span></td><td class="v" style="font-weight:normal">{{ collect([$dl['address'], $dl['landmark'] ?? null, ! empty($dl['zone']) ? 'منطقة '.$dl['zone'] : null])->filter()->implode(' — ') }}</td></tr>@endif
                             @if (! empty($dl['time']))<tr><td class="k">وقت الاستلام <span class="en">Pickup time</span></td><td class="v mono" style="text-align:right">{{ $dl['time'] }}</td></tr>@endif
                         @endif
                         @if ($ship = $invoice->meta['delivery'] ?? null)

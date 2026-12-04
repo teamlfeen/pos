@@ -329,9 +329,36 @@ class RestaurantOrders
         ]);
     }
 
+    /**
+     * أنواع الطلب المتاحة في الفرع (TAS-2997): الفرع السحابي (مطعم أو متجر سحابي) بلا صالة ولا شباك،
+     * فيه التوصيل فقط، والاستلام إن فعّله الفرع في طرق الطلب (نقطة الاستلام). وغيره كل الأنواع.
+     *
+     * @return list<string>
+     */
+    public static function services(Branch $branch): array
+    {
+        if (! $branch->isCloud()) {
+            return array_keys(RestaurantOrder::SERVICES);
+        }
+
+        return ['delivery', ...(MenuOrdering::settings($branch)['pickup']['on'] ? ['pickup'] : [])];
+    }
+
+    /** إعداد خريطة عنوان التوصيل في نقطة البيع: موقع الفرع ومناطق توصيله (نفس حساب المنيو) */
+    public static function mapConfig(Branch $branch): array
+    {
+        return ['shop' => $branch->lat !== null && $branch->lng !== null ? ['lat' => (float) $branch->lat, 'lng' => (float) $branch->lng] : null,
+            'zones' => MenuOrdering::settings($branch)['delivery']['zones']];
+    }
+
     private function fill(RestaurantOrder $order, CashRegister $register, array $data): void
     {
-        $service = $data['service'] ?? $order->service ?? 'dine_in';
+        $allowed = self::services($register->branch);
+        $service = $data['service'] ?? $order->service ?? $allowed[0];
+        // الطلب القائم يبقى بنوعه (مثل طلب وصل من المتجر)، والجديد أو المتغير بالأنواع المتاحة في الفرع فقط
+        if ($service !== $order->service && ! in_array($service, $allowed, true)) {
+            throw ValidationException::withMessages(['service' => __('نوع الطلب «:s» غير متاح في هذا الفرع.', ['s' => __(RestaurantOrder::SERVICES[$service] ?? $service)])]);
+        }
         $tableId = $service === 'dine_in' && ! empty($data['table_id']) ? (int) $data['table_id'] : null;
         if ($tableId) {
             $table = DiningTable::query()->where(['branch_id' => $register->branch_id, 'is_active' => true])->find($tableId)
@@ -347,7 +374,7 @@ class RestaurantOrders
             'party_id' => $data['party_id'] ?? $order->party_id,
             'notes' => array_key_exists('notes', $data) ? ($data['notes'] ?: null) : $order->notes,
         ]);
-        $order->delivery = in_array($service, RestaurantOrder::CONTACT, true) ? $this->delivery($order, $data, $service) : null;
+        $order->delivery = in_array($service, RestaurantOrder::CONTACT, true) ? $this->delivery($order, $data, $service, $register->branch) : null;
         if ($service === 'pickup' && ! ($order->delivery['phone'] ?? null)) {
             throw ValidationException::withMessages(['delivery.phone' => __('اكتب جوال الزبون لطلب الاستلام.')]);
         }
@@ -357,11 +384,15 @@ class RestaurantOrders
      * بيانات التوصيل: ما كتبه الكاشير، وما تُرك فارغًا يُكمل من ملف العميل (جواله وعنوان التوصيل الافتراضي).
      * الطلب المحفوظ يحتفظ ببياناته إذا لم تُرسل من جديد (تطبيق النادل لا يرسلها).
      */
-    private function delivery(RestaurantOrder $order, array $data, string $service = 'delivery'): ?array
+    private function delivery(RestaurantOrder $order, array $data, string $service, Branch $branch): ?array
     {
         $in = array_key_exists('delivery', $data) ? (array) $data['delivery'] : ($order->delivery ?? []);
-        $keys = $service === 'pickup' ? ['name', 'phone', 'time', 'car', 'spot'] : ['name', 'phone', 'address', 'map', 'time']; // car وspot للاستلام من السيارة، وmap موقع الزبون من المنيو
-        $d = array_map(fn ($k) => is_string($in[$k] ?? null) ? (trim($in[$k]) ?: null) : null, array_combine($keys, $keys));
+        // car وspot للاستلام من السيارة، وmap موقع الزبون، وlandmark العلامة المميزة، وzone منطقة التوصيل (تُحسب هنا لا من الطلب)
+        $keys = $service === 'pickup' ? ['name', 'phone', 'time', 'car', 'spot'] : ['name', 'phone', 'address', 'landmark', 'map', 'time'];
+        $d = array_map(fn ($k) => is_string($in[$k] ?? null) ? (mb_substr(trim($in[$k]), 0, 300) ?: null) : null, array_combine($keys, $keys));
+        if ($service === 'delivery') {
+            $d = array_merge($d, $this->location($in, $branch)); // الموقع من الخريطة يستبدل رابط الموقع السابق
+        }
         $party = $order->party_id ? Party::query()->with('deliveryAddresses')->find($order->party_id) : null;
         if ($party) {
             $addr = $party->deliveryAddresses->first();
@@ -373,6 +404,32 @@ class RestaurantOrders
         }
 
         return array_filter($d) ?: null;
+    }
+
+    /**
+     * موقع التوصيل من الخريطة (TAS-2997): lat وlng، والمنطقة من مناطق توصيل الفرع (الأقل رسومًا عند التداخل)،
+     * والموقع خارجها مرفوض إذا عرّف الفرع مناطق. بلا موقع يبقى العنوان النصي وحده كما كان.
+     *
+     * @return array{lat?: float, lng?: float, zone?: string, map?: string}
+     */
+    private function location(array $in, Branch $branch): array
+    {
+        $lat = $in['lat'] ?? null;
+        $lng = $in['lng'] ?? null;
+        if (! is_numeric($lat) || ! is_numeric($lng)) {
+            return [];
+        }
+        [$lat, $lng] = [round((float) $lat, 6), round((float) $lng, 6)];
+        if (abs($lat) > 90 || abs($lng) > 180) {
+            throw ValidationException::withMessages(['delivery.lat' => __('موقع التوصيل غير صالح. حدده من الخريطة مرة أخرى.')]);
+        }
+        $zones = MenuOrdering::settings($branch)['delivery']['zones'];
+        $zone = $zones ? MenuOrdering::zoneFor($branch, $zones, $lat, $lng) : null;
+        if ($zones && ! $zone) {
+            throw ValidationException::withMessages(['delivery.lat' => __('موقع العميل خارج مناطق توصيل الفرع. اختر موقعًا داخلها أو غيّر نوع الطلب.')]);
+        }
+
+        return array_filter(['lat' => $lat, 'lng' => $lng, 'zone' => $zone['name'] ?? null, 'map' => 'https://maps.google.com/?q='.$lat.','.$lng], fn ($v) => $v !== null);
     }
 
     /** ما يُرسل للمطبخ من جديد لا يكون صنفًا نفد في الفرع (الملغى والمطلوب قبل نفاده يمرّان) */

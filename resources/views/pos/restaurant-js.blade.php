@@ -3,7 +3,8 @@
             const CFG = {{ \Illuminate\Support\Js::from($restaurant) }};
             const PK = 'pos.rest.print.' + register;
             const CONTACT = ['pickup', 'delivery']; // أنواع تحمل بيانات الزبون (والعنوان للتوصيل، والوقت للاستلام)
-            let st = {service: 'dine_in', table: null, guests: null, delivery: null, order: null}; // order = آخر نسخة محفوظة من الطلب المحمّل
+            const SVC0 = Object.keys(CFG.services)[0]; // الفرع السحابي يبدأ بالتوصيل (TAS-2997)
+            let st = {service: SVC0, table: null, guests: null, delivery: null, order: null}; // order = آخر نسخة محفوظة من الطلب المحمّل
             let data = {tables: [], orders: [], requests: []};
             // «الدفع قبل التحضير» لنوع الطلب: الحفظ لا يرسل للمطبخ، والدفع يرسله (وما وصل المطبخ قبلها يبقى بلا حجز)
             const holds = () => (CFG.payFirst || []).includes(st.service) && (!st.order || st.order.held);
@@ -34,7 +35,10 @@
                 $('rGuests').value = st.guests || '';
                 const contact = CONTACT.includes(st.service);
                 $('rDel').classList.toggle('hidden', !contact); $('rDel').classList.toggle('grid', contact);
-                $('rDelAddr').classList.toggle('hidden', st.service !== 'delivery'); $('rDelTimeL').classList.toggle('hidden', st.service !== 'pickup');
+                const del = st.service === 'delivery';
+                $('rDelGeo').classList.toggle('hidden', !del); $('rDelMark').classList.toggle('hidden', !del); $('rDelTimeL').classList.toggle('hidden', st.service !== 'pickup');
+                $('rDelMark').value = st.delivery?.landmark || '';
+                paintLoc();
                 $('rDelPhone').placeholder = st.service === 'pickup' ? __('جوال الزبون (مطلوب)') : __('جوال العميل');
                 $('rDelPhone').value = st.delivery?.phone || ''; $('rDelName').value = st.delivery?.name || ''; $('rDelAddr').value = st.delivery?.address || ''; $('rDelTime').value = st.delivery?.time || '';
                 const o = st.order;
@@ -58,11 +62,73 @@
             $('rGuests').addEventListener('input', e => st.guests = +e.target.value || null);
             // بيانات التوصيل: الجوال من ملف العميل المختار، وجوال معروف يختار عميله (ما يُترك فارغًا يكمله الخادم من ملف العميل)
             const delOf = () => {
-                const pick = st.service === 'pickup', d = {phone: $('rDelPhone').value.trim() || null, name: $('rDelName').value.trim() || null, address: pick ? null : $('rDelAddr').value.trim() || null, time: pick ? $('rDelTime').value || null : null};
+                const pick = st.service === 'pickup', g = st.delivery || {};
+                const d = {phone: $('rDelPhone').value.trim() || null, name: $('rDelName').value.trim() || null, address: pick ? null : $('rDelAddr').value.trim() || null, time: pick ? $('rDelTime').value || null : null,
+                    landmark: pick ? null : $('rDelMark').value.trim() || null, lat: pick ? null : g.lat ?? null, lng: pick ? null : g.lng ?? null, zone: pick ? null : g.zone ?? null};
                 Object.keys(d).forEach(k => d[k] === null && delete d[k]);
                 return Object.keys(d).length ? d : null;
             };
-            ['rDelPhone', 'rDelName', 'rDelAddr', 'rDelTime'].forEach(id => $(id).addEventListener('input', () => st.delivery = delOf()));
+            ['rDelPhone', 'rDelName', 'rDelAddr', 'rDelTime', 'rDelMark'].forEach(id => $(id).addEventListener('input', () => st.delivery = delOf()));
+
+            // ===== موقع التوصيل من الخريطة (TAS-2997): Leaflet وOSM كما في المنيو، والعنوان من Nominatim، والمنطقة بنفس حساب الخادم =====
+            const MAP = CFG.map || {}, NOMI = 'https://nominatim.openstreetmap.org', LANG = document.documentElement.lang || 'ar';
+            const zoneOf = (lat, lng) => window.menuZone ? window.menuZone(MAP.shop, MAP.zones, lat, lng) : null;
+            function paintLoc() {
+                const g = st.service === 'delivery' ? st.delivery : null, box = $('rDelLoc');
+                const on = g?.lat != null;
+                box.classList.toggle('hidden', !on); box.classList.toggle('flex', on);
+                $('rMapBtn').classList.toggle('!border-slate-900', on); $('rMapBtn').classList.toggle('dark:!border-white', on);
+                if (!on) return;
+                const out = (MAP.zones || []).length && !zoneOf(g.lat, g.lng);
+                box.innerHTML = `<svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/></svg>`
+                    + `<span class="min-w-0 flex-1 truncate">${esc(out ? __('الموقع خارج مناطق التوصيل') : g.zone ? __('منطقة :z').replace(':z', g.zone) : __('حُدد الموقع على الخريطة'))}</span>`
+                    + `<button type="button" class="shrink-0 underline underline-offset-4" data-loc-clear>${__('إزالة')}</button>`;
+                box.classList.toggle('font-semibold', !!out);
+            }
+            $('rDelLoc').addEventListener('click', e => { if (e.target.closest('[data-loc-clear]')) { const {lat, lng, zone, map, ...rest} = st.delivery || {}; st.delivery = Object.keys(rest).length ? rest : null; paintLoc(); } });
+            let mapUi = null, pin = null, autoAddr = null;
+            async function reverse(lat, lng) {
+                $('rMapInfo').textContent = __('جارٍ جلب العنوان…');
+                const z = zoneOf(lat, lng), out = (MAP.zones || []).length && !z;
+                let addr = '';
+                try {
+                    const a = (await (await fetch(`${NOMI}/reverse?format=jsonv2&addressdetails=1&zoom=18&accept-language=${LANG}&lat=${lat}&lon=${lng}`)).json()).address || {};
+                    addr = [a.suburb || a.neighbourhood || a.quarter || a.city_district, a.road, a.house_number, a.city || a.town || a.village].filter(Boolean).join('، ');
+                } catch { /* بلا اتصال بخدمة العناوين يبقى الموقع ويُكتب العنوان يدويًا */ }
+                if (pin?.lat !== lat || pin?.lng !== lng) return; // موقع أحدث اختير أثناء الجلب
+                pin.addr = addr; pin.zone = z?.name || null;
+                $('rMapInfo').innerHTML = `<b class="block">${esc(addr || __('لم يُعثر على اسم الشارع، اكتبه في العنوان.'))}</b>`
+                    + `<span class="${out ? 'font-semibold text-slate-900 dark:text-white' : 'text-slate-500'}">${esc(out ? __('الموقع خارج مناطق توصيل الفرع.') : z ? __('منطقة :z').replace(':z', z.name) + (z.fee ? ' · ' + __('رسوم التوصيل :x').replace(':x', money(z.fee)) : '') : '')}</span>`;
+                $('rMapOk').disabled = !!out;
+            }
+            function openMap() {
+                if (!window.menuMap) return flash(__('تعذّر تحميل الخريطة. حدّث الصفحة وحاول مرة أخرى.'), 'error');
+                const g = st.delivery?.lat != null ? [st.delivery.lat, st.delivery.lng] : null;
+                pin = g ? {lat: g[0], lng: g[1]} : null; $('rMapOk').disabled = !pin;
+                $('rMapInfo').textContent = __('انقر موقع العميل على الخريطة أو اسحب العلامة.');
+                $('rMapDlg').showModal();
+                const onPick = (lat, lng) => { pin = {lat: +lat.toFixed(6), lng: +lng.toFixed(6)}; $('rMapOk').disabled = true; reverse(pin.lat, pin.lng); };
+                if (!mapUi) mapUi = window.menuMap($('rMapBox'), {shop: MAP.shop, zones: MAP.zones, start: g}, onPick);
+                else if (g) mapUi.go(g[0], g[1]);
+                setTimeout(() => mapUi.resize(), 60);
+                if (g) reverse(g[0], g[1]);
+            }
+            $('rMapFind').addEventListener('submit', async e => {
+                e.preventDefault(); const q = $('rMapQ').value.trim(); if (!q) return;
+                $('rMapInfo').textContent = __('جارٍ البحث…');
+                try {
+                    const r = (await (await fetch(`${NOMI}/search?format=jsonv2&limit=1&countrycodes=sa&accept-language=${LANG}&q=${encodeURIComponent(q)}`)).json())[0];
+                    r ? mapUi.go(+r.lat, +r.lon) : $('rMapInfo').textContent = __('لا نتائج. جرّب اسم الحي أو انقر الموقع على الخريطة.');
+                } catch { $('rMapInfo').textContent = __('تعذّر البحث الآن. انقر الموقع على الخريطة.'); }
+            });
+            $('rMapMe').addEventListener('click', () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => mapUi.go(p.coords.latitude, p.coords.longitude), () => flash(__('لم يُسمح بتحديد موقع الجهاز.'), 'warning'), {enableHighAccuracy: true, timeout: 10000}) : null);
+            $('rMapOk').addEventListener('click', () => {
+                if (!pin) return;
+                // العنوان المجلوب يملأ الحقل إن كان فارغًا أو مجلوبًا من قبل، ولا يمسح ما كتبه الكاشير
+                if (pin.addr && (!$('rDelAddr').value.trim() || $('rDelAddr').value === autoAddr)) { $('rDelAddr').value = pin.addr; autoAddr = pin.addr; }
+                st.delivery = {...(delOf() || {}), lat: pin.lat, lng: pin.lng, zone: pin.zone};
+                paintLoc(); $('rMapDlg').close(); $('rDelMark').focus();
+            });
             const digits = v => (v || '').replace(/\D/g, '').replace(/^(00966|966|0)/, '');
             $('rDelPhone').addEventListener('change', () => {
                 const n = digits($('rDelPhone').value);
@@ -437,7 +503,7 @@
             setInterval(() => { if (!document.hidden) refresh(); }, 20000);
             queueMicrotask(refresh);
             return {
-                send, tables, cancel, row, bill, outDlg, split: splitOpen, splitOff,
+                send, tables, cancel, row, bill, outDlg, split: splitOpen, splitOff, map: openMap,
                 reset: () => { split = null; st = {service: st.service, table: null, guests: null, delivery: null, order: null}; paint(); },
                 detach: () => { if (st.order && dirty() && !confirm(__('في الطلب أصناف لم تُرسل إلى المطبخ وستُحذف من الشاشة. متابعة؟'))) return; clear(); renderHits(); },
                 payload: () => ({split: split ? true : undefined, order_id: st.order?.id || null, revision: st.order?.revision ?? null, service: st.service, table_id: st.service === 'dine_in' ? (st.table?.id || null) : null, guests: st.guests, delivery: CONTACT.includes(st.service) ? (st.delivery || {}) : undefined, items: lines()}),
@@ -457,6 +523,6 @@
                 },
                 // التعليق وتابات الفواتير: الطلب المحمّل يبقى مربوطًا (والخادم يرفض النسخة القديمة إن عُدّل من جهاز آخر)
                 state: () => ({service: st.service, table: st.table, guests: st.guests, delivery: st.delivery, order: st.order, split}),
-                restore: x => { if (x) { st = {service: x.service || 'dine_in', table: x.table || null, guests: x.guests || null, delivery: x.delivery || null, order: x.order || null}; split = x.split || null; } paint(); },
+                restore: x => { if (x) { st = {service: x.service && (CFG.services[x.service] || x.order) ? x.service : SVC0, table: x.table || null, guests: x.guests || null, delivery: x.delivery || null, order: x.order || null}; split = x.split || null; } paint(); },
             };
         })();

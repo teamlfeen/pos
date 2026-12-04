@@ -229,7 +229,8 @@ class PosController extends Controller
                 'orders' => route('restaurant.orders', ['register' => $register->id]),
                 'store' => route('restaurant.orders.store'),
                 'sold_out' => route('restaurant.sold-out'),
-                'services' => array_map(fn ($s) => __($s), RestaurantOrder::SERVICES),
+                'services' => array_map(fn ($s) => __($s), array_intersect_key(RestaurantOrder::SERVICES, array_flip(RestaurantOrders::services($register->branch)))),
+                'map' => RestaurantOrders::mapConfig($register->branch), // عنوان التوصيل من الخريطة (TAS-2997)
                 'payFirst' => array_keys(array_filter(RestaurantOrder::payRules($user->establishment), fn ($r) => $r === 'before')), // تُحفظ ولا تصل المطبخ حتى تُدفع
                 'canCancel' => $user->can('approve'),
                 'flow' => RestaurantOrders::flow($register->branch), // طريقة وصول الطلب إلى المطبخ (TAS-2969)
@@ -1017,6 +1018,9 @@ class PosController extends Controller
             'restaurant.delivery.name' => ['nullable', 'string', 'max:120'],
             'restaurant.delivery.phone' => ['nullable', 'string', 'max:30'],
             'restaurant.delivery.address' => ['nullable', 'string', 'max:300'],
+            'restaurant.delivery.landmark' => ['nullable', 'string', 'max:150'],
+            'restaurant.delivery.lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:restaurant.delivery.lng'],
+            'restaurant.delivery.lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:restaurant.delivery.lat'],
             'restaurant.delivery.time' => ['nullable', 'date_format:H:i'],
             'restaurant.items' => ['nullable', 'array', 'max:300'],
             'restaurant.items.*.product_id' => ['required', 'integer'],

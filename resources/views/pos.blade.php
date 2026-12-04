@@ -198,7 +198,7 @@
             <div class="card sticky top-[calc(var(--stick,0px)+1rem)]" id="sideCard">
                 {{-- في المطعم يتمرر هذا الجزء (النوع والطاولة والعميل والطلب) وحده، ويبقى الملخص والأزرار ظاهرين في الأسفل؛ وفي التجزئة لا أثر له --}}
                 <div id="sideTop" @class(['contents' => ! $restaurant])>
-                @if ($restaurant) @include('pos.restaurant-bar') @include('pos.cart') @endif
+                @if ($restaurant) @vite('resources/js/menu-map.js') @include('pos.restaurant-bar') @include('pos.cart') @endif
                 {{-- TAS-3001: الملخص مختصر — العميل وقائمة الأسعار وتغييرها والخصومات والملاحظة في نافذة الدفع (F4).
                      هنا سطر صغير يظهر فقط حين يُختار عميل أو تُفعَّل قائمة أسعار، ويفتح اختيار العميل (F3). الحقل الأصلي مخفي ويبقى مصدر القيمة --}}
                 {{-- التجزئة: حقل العميل ظاهر (#64)، والخصم في نافذة الدفع (Alt+D)، والملاحظة تحت الإجمالي (#66). المطعم: سطر صغير بعد الاختيار --}}
@@ -3836,7 +3836,7 @@
             $('tourDlg').close(); render();
             flash(__('فاتورة سائح: السلع المعفاة بلا ضريبة.'), 'success');
         });
-        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, note: editNote, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), payLinks, tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), giftDialog, qDueSet: v => { qDraft.due_date = v; }, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, cashDlg, focusMode, dropApproval: () => { approval = null; render(); }};
+        return {tourist: touristDlg, touristClear: () => { tourist = null; render(); }, promoCode: promoCodeDlg, promoCodeClear: () => { codePromo = null; render(); }, invoices, reprintLast, note: editNote, discount: discountDlg, discountClear: () => { invDisc = null; render(); }, returns, dropExchange, syncDlg, syncNow, addPay, submit, clear, clearAsk, display, screens, loadRequest, onlineOrders, salesOrders, ignoreFraction, staffRequests: () => $('staffDlg').showModal(), payLinks, tables: r => RST?.tables(r), rSend: () => RST?.send(), rCancel: () => RST?.cancel(), rDetach: () => RST?.detach(), rSplit: () => RST?.split(), rBill: () => RST?.bill(), rOut: () => RST?.outDlg(), rSplitOff: () => RST?.splitOff(), rMap: () => RST?.map(), giftDialog, qDueSet: v => { qDraft.due_date = v; }, quickPay, splitPay, direct, park: () => park(), parked, keys, priceCheck, cashDlg, focusMode, dropApproval: () => { approval = null; render(); }};
     })();
     </script>
     @endif

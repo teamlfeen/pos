@@ -15429,5 +15429,18 @@
     "بعد": "After",
     "لم تغيّر المنصة شيئًا في إعدادات هذه المنشأة بعد.": "The platform hasn't changed any of this business's settings yet.",
     "ثبّتته إدارة المنصة": "Locked by the platform team",
-    "كل الصناديق: :v": "All registers: :v"
+    "كل الصناديق: :v": "All registers: :v",
+    "نوع الطلب «:s» غير متاح في هذا الفرع.": "The order type \":s\" isn't available in this branch.",
+    "موقع التوصيل غير صالح. حدده من الخريطة مرة أخرى.": "The delivery location isn't valid. Set it on the map again.",
+    "موقع العميل خارج مناطق توصيل الفرع. اختر موقعًا داخلها أو غيّر نوع الطلب.": "The customer's location is outside the branch's delivery zones. Pick a location inside them or change the order type.",
+    "عنوان التوصيل (الحي، الشارع)": "Delivery address (district, street)",
+    "حدد موقع العميل على الخريطة": "Set the customer's location on the map",
+    "علامة مميزة": "Landmark",
+    "علامة مميزة (اختياري)، مثل: بجوار المسجد، بوابة 2": "Landmark (optional), e.g. next to the mosque, gate 2",
+    "ابحث عن حي أو شارع أو معلم": "Search for a district, street or landmark",
+    "موقع هذا الجهاز": "This device's location",
+    "انقر موقع العميل على الخريطة أو اسحب العلامة.": "Click the customer's location on the map or drag the marker.",
+    "علامة مميزة: :m": "Landmark: :m",
+    "منطقة :z": "Zone :z",
+    "امسح الرمز لفتح موقع العميل في الخرائط": "Scan to open the customer's location in maps"
 }

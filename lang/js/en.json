@@ -1545,5 +1545,16 @@
     "صورة الهوية": "ID image",
     "اطلب عرض سعر": "Request a quote",
     "إخفاء": "Hide",
-    "يُستأجر مع «:name» عادة": "Often rented with “:name”"
+    "يُستأجر مع «:name» عادة": "Often rented with “:name”",
+    "الموقع خارج مناطق التوصيل": "Location is outside the delivery zones",
+    "منطقة :z": "Zone :z",
+    "حُدد الموقع على الخريطة": "Location set on the map",
+    "لم يُعثر على اسم الشارع، اكتبه في العنوان.": "No street name found; type it in the address.",
+    "الموقع خارج مناطق توصيل الفرع.": "The location is outside the branch's delivery zones.",
+    "رسوم التوصيل :x": "Delivery fee :x",
+    "تعذّر تحميل الخريطة. حدّث الصفحة وحاول مرة أخرى.": "The map couldn't load. Refresh the page and try again.",
+    "انقر موقع العميل على الخريطة أو اسحب العلامة.": "Click the customer's location on the map or drag the marker.",
+    "لا نتائج. جرّب اسم الحي أو انقر الموقع على الخريطة.": "No results. Try the district name or click the location on the map.",
+    "تعذّر البحث الآن. انقر الموقع على الخريطة.": "Search isn't available right now. Click the location on the map.",
+    "لم يُسمح بتحديد موقع الجهاز.": "Location access wasn't allowed."
 }

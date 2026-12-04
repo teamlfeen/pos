@@ -114,6 +114,8 @@ class RestaurantOrder extends Model
 
         $spot = ($d['spot'] ?? null) ? __('الموقف: :s', ['s' => $d['spot']]) : null;
 
-        return collect([$d['name'] ?? null, $d['phone'] ?? null, $d['car'] ?? null, $spot, $d['address'] ?? null, $time])->filter()->implode(' — ') ?: null;
+        $zone = ($d['zone'] ?? null) ? __('منطقة :z', ['z' => $d['zone']]) : null;
+
+        return collect([$d['name'] ?? null, $d['phone'] ?? null, $d['car'] ?? null, $spot, $d['address'] ?? null, $d['landmark'] ?? null, $zone, $time])->filter()->implode(' — ') ?: null;
     }
 }
