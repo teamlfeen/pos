@@ -166,12 +166,14 @@ class PayoutAccountVerificationTest extends TestCase
     {
         $this->fakeProvider(1);
         $admin = $this->actingAs($this->admin, 'platform');
-        $admin->put(route('admin.store-payments.iban-verification'), ['mode' => 'live', 'iv' => ['base_url' => 'http://insecure.test']])->assertSessionHasErrors('iv.base_url');
-        $admin->put(route('admin.store-payments.iban-verification'), ['mode' => 'live', 'iv' => ['app_id' => 'app-2', 'app_key' => '']])->assertSessionHasNoErrors();
+        $admin->put(route('admin.iban-verification.update'), ['mode' => 'live', 'iv' => ['base_url' => 'http://insecure.test']])->assertSessionHasErrors('iv.base_url');
+        $admin->put(route('admin.iban-verification.update'), ['mode' => 'live', 'iv' => ['app_id' => 'app-2', 'app_key' => '']])->assertSessionHasNoErrors();
         $this->assertSame('app-2', IbanVerification::value('app_id'));
         $this->assertSame('secret-key', IbanVerification::value('app_key'), 'الحقل الفارغ يبقي المفتاح المحفوظ');
 
-        $admin->post(route('admin.store-payments.iban-verification.test'), ['iban' => self::IBAN, 'identity' => '7001234567'])->assertSessionHas('iv_check.status', 'verified');
-        $admin->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()->assertSee('data-iban-verify="live"', false)->assertDontSee('secret-key');
+        $admin->post(route('admin.iban-verification.test'), ['iban' => self::IBAN, 'identity' => '7001234567'])->assertSessionHas('iv_check.status', 'verified');
+        $admin->get(route('admin.iban-verification.edit'))->assertOk()->assertSee('data-iban-verify="live"', false)->assertSee('data-last-check="ok"', false)->assertDontSee('secret-key');
+        $admin->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()->assertSee(route('admin.iban-verification.edit'));
+        $admin->get('/admin/store-payments/iban-verification')->assertRedirect('/admin/iban-verification');
     }
 }

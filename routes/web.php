@@ -263,8 +263,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/store-payments/stores/{store}/review', [Admin\StorePaymentController::class, 'review'])->wherePublicId('store')->name('store-payments.review');
         Route::post('/store-payments/accounts/{store}/decide', [Admin\StorePaymentController::class, 'decideAccount'])->wherePublicId('store')->name('store-payments.account');
         Route::post('/store-payments/accounts/{store}/verify', [Admin\StorePaymentController::class, 'reverifyAccount'])->wherePublicId('store')->middleware('throttle:10,1')->name('store-payments.account.verify');
-        Route::put('/store-payments/iban-verification', [Admin\StorePaymentController::class, 'ibanVerification'])->name('store-payments.iban-verification');
-        Route::post('/store-payments/iban-verification/test', [Admin\StorePaymentController::class, 'ibanVerificationTest'])->middleware('throttle:6,1')->name('store-payments.iban-verification.test');
+        // التحقق من الآيبان صار صفحة في «التكاملات» (TAS-3050)، والرابط القديم يحوّل إليها
+        Route::permanentRedirect('/store-payments/iban-verification', '/admin/iban-verification');
         Route::get('/store-payments/accounts/{store}/certificate', [Admin\StorePaymentController::class, 'accountCertificate'])->wherePublicId('store')->name('store-payments.account.certificate');
         Route::post('/store-payments/prepare', [Admin\StorePaymentController::class, 'prepare'])->name('store-payments.prepare');
         Route::get('/store-payments/payouts/{payout}', [Admin\StorePaymentController::class, 'show'])->wherePublicId('payout')->name('store-payments.show');
@@ -284,6 +284,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/store-settings', [Admin\StoreSettingsController::class, 'edit'])->name('store-settings.edit');
         Route::put('/store-settings', [Admin\StoreSettingsController::class, 'update'])->name('store-settings.update');
         Route::put('/store-settings/activity-access', [Admin\StoreSettingsController::class, 'activityAccess'])->name('store-settings.activity-access');
+        // نفاذ والتحقق من الآيبان في «التكاملات» (TAS-3050)
+        Route::get('/nafath', [Admin\NafathSettingsController::class, 'edit'])->name('nafath.edit');
+        Route::put('/nafath', [Admin\NafathSettingsController::class, 'update'])->name('nafath.update');
+        Route::post('/nafath/test', [Admin\NafathSettingsController::class, 'test'])->middleware('throttle:5,1')->name('nafath.test');
+        Route::post('/nafath/test/status', [Admin\NafathSettingsController::class, 'status'])->middleware('throttle:20,1')->name('nafath.test.status');
+        Route::get('/iban-verification', [Admin\IbanVerificationController::class, 'edit'])->name('iban-verification.edit');
+        Route::put('/iban-verification', [Admin\IbanVerificationController::class, 'update'])->name('iban-verification.update');
+        Route::post('/iban-verification/test', [Admin\IbanVerificationController::class, 'test'])->middleware('throttle:6,1')->name('iban-verification.test');
         Route::get('/maps', [Admin\MapsSettingsController::class, 'edit'])->name('maps.edit');
         Route::put('/maps', [Admin\MapsSettingsController::class, 'update'])->name('maps.update');
         Route::post('/maps/locate', [Admin\MapsSettingsController::class, 'locate'])->middleware('throttle:5,1')->name('maps.locate');

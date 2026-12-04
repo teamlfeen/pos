@@ -2,8 +2,7 @@
 
 namespace App\Payments;
 
-use App\Models\PlatformSetting;
-use Illuminate\Support\Facades\Crypt;
+use App\Support\SavedIntegration;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -13,10 +12,14 @@ use Throwable;
  * POST {base_url}{endpoint} بهيدري app-id وapp-key، والجسم {showName: true, reqIBANValidation: [{iban, identitynumber}]}،
  * والرد قائمة أولها {iban, identityNumber, beneficiaryName, status, error, bank: {bankName, bankIdentifier}}.
  * status 1 بلا خطأ = الآيبان صحيح ويخص صاحب الرقم، و0 = غير صحيح أو لا يخصه، وغيرهما = تعذّر التحقق عند المزوّد.
- * الإعداد في platform_settings.iban_verification (app_key مشفّر بـ enc:)، وكل حقل غير محفوظ يؤخذ من config('iban.*').
+ * الإعداد في platform_settings.iban_verification (SavedIntegration: app_key مشفّر، وكل حقل غير محفوظ يؤخذ من config('iban.*')).
  */
 class IbanVerification
 {
+    use SavedIntegration;
+
+    public const CONFIG = 'iban';
+
     public const KEY = 'iban_verification';
 
     /** الحقول القابلة للحفظ → سرّي؟ */
@@ -30,23 +33,6 @@ class IbanVerification
 
     public const UNAVAILABLE = 'unavailable';
 
-    /** off | live | mock — والتجريبي لا يعمل على الإنتاج */
-    public static function mode(): string
-    {
-        $saved = PlatformSetting::get(self::KEY)['mode'] ?? null;
-        $mode = in_array($saved, self::MODES, true) ? $saved : config('iban.mode');
-        $mode = in_array($mode, self::MODES, true) ? $mode : 'off';
-
-        return $mode === 'mock' && app()->isProduction() ? 'off' : $mode;
-    }
-
-    public static function value(string $key): mixed
-    {
-        $v = array_key_exists($key, self::FIELDS) ? self::decrypt(PlatformSetting::get(self::KEY)[$key] ?? null) : null;
-
-        return filled($v) ? $v : config('iban.'.$key);
-    }
-
     /** يعمل التحقق الآلي: التجريبي، أو الحقيقي بكامل مفاتيحه */
     public static function enabled(): bool
     {
@@ -55,33 +41,6 @@ class IbanVerification
             'live' => filled(self::value('base_url')) && filled(self::value('app_id')) && filled(self::value('app_key')),
             default => false,
         };
-    }
-
-    /** ما حُفظ من اللوحة (بلا الأسرار) لعرضه في نموذج الإعداد */
-    public static function saved(): array
-    {
-        $s = PlatformSetting::get(self::KEY);
-
-        return [
-            'mode' => in_array($s['mode'] ?? null, self::MODES, true) ? $s['mode'] : null,
-            'values' => array_map(fn ($k) => self::FIELDS[$k] ? null : ($s[$k] ?? null), array_combine(array_keys(self::FIELDS), array_keys(self::FIELDS))),
-            'saved' => array_filter(array_map(fn ($k) => filled($s[$k] ?? null), array_combine(array_keys(self::FIELDS), array_keys(self::FIELDS)))),
-            'env' => array_filter(array_map(fn ($k) => filled(config('iban.'.$k)), array_combine(array_keys(self::FIELDS), array_keys(self::FIELDS)))),
-            'updated_at' => $s['updated_at'] ?? null,
-        ];
-    }
-
-    /** الحقل الفارغ يبقي المحفوظ، وclear يحذف المفاتيح المحفوظة فتعود إلى .env، وmode '' = من إعداد الخادم */
-    public static function save(?string $mode, array $input, bool $clear = false): void
-    {
-        $old = PlatformSetting::get(self::KEY);
-        $out = ['mode' => in_array($mode, self::MODES, true) ? $mode : null];
-        foreach (self::FIELDS as $k => $secret) {
-            $v = trim((string) ($input[$k] ?? ''));
-            $out[$k] = $v !== '' ? ($secret ? 'enc:'.Crypt::encryptString($v) : $v) : ($clear ? null : ($old[$k] ?? null));
-        }
-        $out['updated_at'] = now()->toIso8601String();
-        PlatformSetting::put(self::KEY, $out);
     }
 
     /**
@@ -133,10 +92,5 @@ class IbanVerification
             (int) $r['status'] === 0 => $out(self::MISMATCH, mb_substr($error, 0, 200) ?: null, $r),
             default => $out(self::UNAVAILABLE, 'status '.$r['status'], $r),
         };
-    }
-
-    private static function decrypt(mixed $v): mixed
-    {
-        return is_string($v) && str_starts_with($v, 'enc:') ? rescue(fn () => Crypt::decryptString(substr($v, 4)), null, false) : $v;
     }
 }

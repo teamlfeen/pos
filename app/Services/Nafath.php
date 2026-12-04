@@ -6,6 +6,7 @@ use App\Models\Establishment;
 use App\Models\NafathRequest;
 use App\Models\User;
 use App\Support\Jwt;
+use App\Support\SavedIntegration;
 use App\Support\SaudiId;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
@@ -26,19 +27,23 @@ use Throwable;
  */
 class Nafath
 {
-    /** off | live | mock — والتجريبي لا يعمل على الإنتاج */
-    public static function mode(): string
-    {
-        $mode = in_array(config('nafath.mode'), ['off', 'live', 'mock'], true) ? config('nafath.mode') : 'off';
+    use SavedIntegration;
 
-        return $mode === 'mock' && app()->isProduction() ? 'off' : $mode;
-    }
+    /** الإعداد من لوحة المنصة («التكاملات» ← «نفاذ»، TAS-3050) ويُرجع إلى config('nafath.*') */
+    public const KEY = 'nafath';
+
+    public const CONFIG = 'nafath';
+
+    /** الحقول القابلة للحفظ → سرّي؟ */
+    public const FIELDS = ['base_url' => false, 'app_id' => false, 'app_key' => true, 'service' => false, 'platform_ip' => false];
+
+    public const MODES = ['off', 'live', 'mock'];
 
     public static function enabled(): bool
     {
         return match (self::mode()) {
             'mock' => true,
-            'live' => filled(config('nafath.base_url')) && filled(config('nafath.app_id')) && filled(config('nafath.app_key')),
+            'live' => filled(self::value('base_url')) && filled(self::value('app_id')) && filled(self::value('app_key')),
             default => false,
         };
     }
@@ -77,7 +82,7 @@ class Nafath
 
         try {
             $res = $this->client($ip)->post('api/v1/mfa/request?'.http_build_query(['local' => config('nafath.locale', 'ar'), 'requestId' => $req->request_id]), [
-                'nationalId' => $id, 'service' => config('nafath.service'),
+                'nationalId' => $id, 'service' => self::value('service'),
             ]);
         } catch (Throwable $e) {
             Log::warning('Nafath request failed', ['error' => $e->getMessage()]);
@@ -174,6 +179,65 @@ class Nafath
         return true;
     }
 
+    /**
+     * اختبار من لوحة المنصة برقم هوية المشرف: يرسل طلب نفاذ حقيقيًا (يصل إشعار إلى جوال صاحب الرقم) دون منشأة ولا سجل،
+     * ويعيد الرقم الذي يختاره في التطبيق. النتيجة تُحفظ «آخر فحص».
+     *
+     * @return array{ok: bool, trans_id: ?string, random: ?string, note: ?string}
+     */
+    public function probe(string $idNumber, ?string $ip): array
+    {
+        $id = SaudiId::normalize($idNumber);
+        if (! SaudiId::valid($id)) {
+            throw ValidationException::withMessages(['id_number' => __('رقم الهوية غير صحيح: هوية وطنية تبدأ بـ 1 أو إقامة تبدأ بـ 2، بعشرة أرقام، وتحقّق من الأرقام.')]);
+        }
+        $out = function (bool $ok, ?string $note, ?string $trans = null, ?string $random = null) {
+            self::recordCheck($ok, $note);
+
+            return ['ok' => $ok, 'trans_id' => $trans, 'random' => $random, 'note' => $note];
+        };
+        if (self::mode() === 'mock') {
+            return $out(true, 'mock', (string) Str::uuid(), (string) random_int(10, 99));
+        }
+        if (! self::enabled()) {
+            return $out(false, 'disabled');
+        }
+        try {
+            $res = $this->client($ip)->post('api/v1/mfa/request?'.http_build_query(['local' => config('nafath.locale', 'ar'), 'requestId' => (string) Str::uuid()]), [
+                'nationalId' => $id, 'service' => self::value('service'),
+            ]);
+        } catch (Throwable $e) {
+            Log::warning('Nafath probe failed', ['error' => $e->getMessage()]);
+
+            return $out(false, 'connection');
+        }
+        if (! $res->successful() || blank($res->json('transId')) || blank($res->json('random'))) {
+            Log::warning('Nafath probe rejected', ['status' => $res->status(), 'body' => mb_substr($res->body(), 0, 500)]);
+            $code = $res->json('code') ?? $res->json('message');
+
+            return $out(false, 'http '.$res->status().(is_string($code) && $code !== '' ? ' '.mb_substr($code, 0, 80) : ''));
+        }
+
+        return $out(true, null, (string) $res->json('transId'), (string) $res->json('random'));
+    }
+
+    /** حالة طلب الاختبار في نفاذ: WAITING أو COMPLETED أو REJECTED أو EXPIRED، أو null إن تعذّر السؤال */
+    public function probeStatus(string $idNumber, string $transId, string $random, ?string $ip): ?string
+    {
+        if (self::mode() === 'mock') {
+            return 'COMPLETED';
+        }
+        try {
+            $status = strtoupper((string) $this->client($ip)->post('api/v1/mfa/request/status', [
+                'nationalId' => SaudiId::normalize($idNumber), 'transId' => $transId, 'random' => $random,
+            ])->json('status'));
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $status !== '' ? $status : null;
+    }
+
     private function complete(NafathRequest $req, string $nameAr, ?string $nameEn): void
     {
         $nameAr = Str::limit(trim($nameAr), 150, '');
@@ -207,9 +271,9 @@ class Nafath
         // IP المستخدم ثم IP المنصة، والعناوين المحلية تُستبدل بعنوان عام كما في إقامتك
         $ip = in_array($ip, [null, '', '127.0.0.1', '::1'], true) ? '8.8.8.8' : $ip;
 
-        return Http::baseUrl(rtrim((string) config('nafath.base_url'), '/').'/')
-            ->withHeaders(['APP-ID' => (string) config('nafath.app_id'), 'APP-KEY' => (string) config('nafath.app_key'),
-                'X-Forwarded-For' => filled(config('nafath.platform_ip')) ? $ip.','.config('nafath.platform_ip') : $ip])
+        return Http::baseUrl(rtrim((string) self::value('base_url'), '/').'/')
+            ->withHeaders(['APP-ID' => (string) self::value('app_id'), 'APP-KEY' => (string) self::value('app_key'),
+                'X-Forwarded-For' => filled(self::value('platform_ip')) ? $ip.','.self::value('platform_ip') : $ip])
             ->acceptJson()->asJson()->timeout(max(5, (int) config('nafath.timeout', 20)));
     }
 }

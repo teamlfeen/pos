@@ -513,76 +513,15 @@
             @endif
         </section>
 
-        {{-- التحقق من الآيبان عند البنك (TAS-2960): مزوّد vIBAN كما في إقامتك. يُسأل البنك قبل إرسال حساب التسوية للمراجعة --}}
-        @php
-            $iv = $ibanVerify; $ivCheck = session('iv_check');
-            $ivModes = ['off' => __('متوقف: مراجعة الشهادة يدويًا'), 'live' => __('حقيقي (المزوّد)'), 'mock' => __('تجريبي: نجاح دائم')];
-            $ivFields = ['base_url' => [__('رابط المزوّد'), false, 'https://…'], 'endpoint' => [__('مسار التحقق'), false, '/api/validate'], 'app_id' => ['App ID', false, ''], 'app_key' => ['App Key', true, '']];
-        @endphp
-        <section id="iban-verify" class="card mt-5 space-y-4 scroll-mt-20" data-iban-verify="{{ $iv['mode'] }}">
-            <div class="flex flex-wrap items-center gap-2">
+        {{-- التحقق من الآيبان (TAS-2960) انتقل إلى «التكاملات» (TAS-3050)، والرابط القديم #iban-verify يحوّل إليه --}}
+        <section id="iban-verify" class="card mt-5 flex flex-wrap items-center gap-3" data-iban-verify="{{ $ibanVerify['mode'] }}">
+            <div class="min-w-0 flex-1">
                 <h2 class="font-bold">{{ __('التحقق من الآيبان') }} <bdi dir="ltr" class="text-sm font-normal text-slate-500">vIBAN</bdi></h2>
-                <span class="badge {{ $iv['enabled'] ? 'badge-good' : 'badge-warn' }}" data-iv-enabled="{{ $iv['enabled'] ? 1 : 0 }}">{{ $iv['enabled'] ? '✓ '.__('مفعّل') : '✗ '.__('غير مفعّل') }}</span>
-                <span class="text-xs text-slate-500">{{ __('البيئة: :mode', ['mode' => $ivModes[$iv['mode']]]) }}</span>
+                <p class="mt-1 text-sm text-slate-500">{{ __('إعداده واختباره في «التكاملات» مع نفاذ والشحن والرسائل.') }}</p>
             </div>
-            <p class="text-sm text-slate-600 dark:text-slate-400">{{ __('قبل إرسال حساب التسوية للمراجعة يُسأل البنك أن الآيبان يخص المنشأة برقمها الموحد (أو برقم هوية صاحب وثيقة العمل الحر)، ويعيد اسم صاحب الحساب. الآيبان الذي يرفضه البنك لا يُرسل، وإذا لم تستجب الخدمة يُرسل الحساب «لم يُتحقق آليًا» وتُعيد التحقق منه في «حسابات التسوية».') }}</p>
-            <form method="POST" action="{{ route('admin.store-payments.iban-verification') }}" class="space-y-4" data-iv-form>@csrf @method('PUT')
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <div class="sm:col-span-2">
-                        <label class="label" for="iv-mode">{{ __('البيئة') }}</label>
-                        <select id="iv-mode" name="mode" class="input">
-                            <option value="" @selected(! $iv['mode_saved'])>{{ __('من إعداد الخادم (:mode)', ['mode' => $ivModes[config('iban.mode')] ?? config('iban.mode')]) }}</option>
-                            @foreach ($ivModes as $k => $label)
-                                @continue($k === 'mock' && $iv['production'])
-                                <option value="{{ $k }}" @selected($iv['mode_saved'] === $k)>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                        @error('mode')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
-                    </div>
-                    @foreach ($ivFields as $k => [$label, $secret, $ph])
-                        @php $isSaved = $iv['saved'][$k] ?? false; $fromEnv = $iv['env'][$k] ?? false; @endphp
-                        <div class="min-w-0">
-                            <div class="flex items-center justify-between gap-2">
-                                <label class="label" for="iv-{{ $k }}">{{ $label }}</label>
-                                @if (! $isSaved && $fromEnv)<span class="text-xs text-slate-500">{{ __('من إعداد الخادم') }}</span>@endif
-                            </div>
-                            <input id="iv-{{ $k }}" name="iv[{{ $k }}]" @if ($secret) type="password" autocomplete="new-password" @endif class="input font-mono" dir="ltr"
-                                @if ($secret) placeholder="{{ $isSaved ? '•••••••• '.__('محفوظ') : ($fromEnv ? '•••••••• '.__('من إعداد الخادم') : '') }}" @else value="{{ old('iv.'.$k, $iv['values'][$k]) }}" placeholder="{{ $fromEnv ? config('iban.'.$k) : $ph }}" @endif>
-                            @error('iv.'.$k)<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
-                        </div>
-                    @endforeach
-                </div>
-                <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
-                    <li>{{ __('المفتاح يُحفظ مشفّرًا ولا يُعرض بعد الحفظ. الحقل الفارغ يبقي المحفوظ، وما لم يُحفظ هنا يُؤخذ من إعداد الخادم.') }}</li>
-                    <li>{{ __('لكل منشأة :n محاولات تحقق في الساعة، لأن كل محاولة طلب مدفوع عند المزوّد.', ['n' => config('iban.attempts_per_hour')]) }}</li>
-                </ul>
-                <div class="flex flex-wrap items-center justify-end gap-3">
-                    @if ($iv['saved'])<label class="flex items-center gap-1 text-xs text-slate-500"><input type="checkbox" name="clear" value="1"> {{ __('حذف المحفوظ والعودة إلى إعداد الخادم') }}</label>@endif
-                    <button class="btn btn-primary">{{ __('حفظ إعداد التحقق') }}</button>
-                </div>
-            </form>
-            <form method="POST" action="{{ route('admin.store-payments.iban-verification.test') }}" class="grid items-end gap-3 border-t border-slate-200 pt-4 sm:grid-cols-[1fr_12rem_auto] dark:border-slate-800" data-iv-test>@csrf
-                <div class="min-w-0">
-                    <label class="label" for="iv-t-iban">{{ __('تحقق تجريبي: الآيبان') }}</label>
-                    <input id="iv-t-iban" name="iban" class="input font-mono" dir="ltr" required maxlength="40" value="{{ old('iban') }}" placeholder="SA00 0000 0000 0000 0000 0000">
-                    @error('iban')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
-                </div>
-                <div>
-                    <label class="label" for="iv-t-id">{{ __('الرقم الموحد أو رقم الهوية') }}</label>
-                    <input id="iv-t-id" name="identity" class="input font-mono" dir="ltr" required inputmode="numeric" maxlength="12" value="{{ old('identity') }}" placeholder="7000000000">
-                    @error('identity')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
-                </div>
-                <button class="btn btn-ghost border border-slate-300 dark:border-slate-700" @disabled(! $iv['enabled'])>{{ __('تحقق') }}</button>
-            </form>
-            @if ($ivCheck)
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 p-2.5 text-sm dark:border-slate-800" data-iv-result="{{ $ivCheck['status'] }}">
-                    <span class="badge {{ \App\Models\StorePayoutAccount::VERIFY[$ivCheck['status']][2] }}">{{ __(\App\Models\StorePayoutAccount::VERIFY[$ivCheck['status']][1]) }}</span>
-                    <bdi dir="ltr" class="font-mono text-xs">{{ \App\Support\Iban::format($ivCheck['iban']) }}</bdi>
-                    @if ($ivCheck['name'])<span>{{ __('الاسم لدى البنك:') }} <bdi class="font-medium">{{ $ivCheck['name'] }}</bdi></span>@endif
-                    @if ($ivCheck['bank'] || $ivCheck['bank_local'])<span class="text-xs text-slate-500">{{ $ivCheck['bank'] ?: __($ivCheck['bank_local']) }}</span>@endif
-                    @if ($ivCheck['note'])<span class="text-xs text-slate-500"><bdi dir="ltr">{{ $ivCheck['note'] }}</bdi></span>@endif
-                </div>
-            @endif
+            <span class="badge {{ $ibanVerify['enabled'] ? 'badge-good' : 'badge-warn' }}">{{ $ibanVerify['enabled'] ? '✓ '.__('مفعّل') : '✗ '.__('غير مفعّل') }}</span>
+            <a href="{{ route('admin.iban-verification.edit') }}" class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('فتح الإعداد') }}</a>
+            <script>location.hash === '#iban-verify' && location.replace(@js(route('admin.iban-verification.edit')));</script>
         </section>
 
         {{-- Apple Pay (TAS-2815): ملف توثيق النطاق من HyperPay يُقدَّم على كل النطاقات، وقائمة النطاقات لتسجيلها --}}
