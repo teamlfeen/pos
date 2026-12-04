@@ -363,11 +363,11 @@
                     @forelse ($controlLog as $c)
                         <tr>
                             <td class="whitespace-nowrap px-4 py-2"><bdi dir="ltr">{{ $c->created_at?->timezone($tz)->format('Y-m-d H:i') }}</bdi></td>
-                            <td class="min-w-40 px-3 py-2">{{ $c->label() }}</td>
-                            <td class="whitespace-nowrap px-3 py-2 text-slate-500">{{ $c->before() }}</td>
-                            <td class="whitespace-nowrap px-3 py-2 font-medium">{{ $c->after() }}</td>
+                            <td class="min-w-36 px-3 py-2">{{ $c->label() }}</td>
+                            <td class="min-w-28 px-3 py-2 text-slate-500">{{ $c->before() }}</td>
+                            <td class="min-w-28 px-3 py-2 font-medium">{{ $c->after() }}</td>
                             <td class="whitespace-nowrap px-3 py-2">{{ $c->admin?->name ?? __('فريق المنصة') }}</td>
-                            <td class="min-w-48 px-3 py-2 text-slate-500">{{ $c->reason }}</td>
+                            <td class="min-w-40 px-3 py-2 text-slate-500">{{ $c->reason }}</td>
                         </tr>
                     @empty
                         <x-empty-row :cols="6" compact>{{ __('لم تغيّر المنصة شيئًا في إعدادات هذه المنشأة بعد.') }}</x-empty-row>
