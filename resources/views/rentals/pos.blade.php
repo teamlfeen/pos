@@ -191,6 +191,8 @@
                     </table>
                     <x-empty id="empty" icon="receipt" :filtered="false" class="!py-12" :hint="__('اختر المعدات من البطاقات أو ابحث عنها، والفترة من الملخص.')">{{ __('العقد فارغ') }}<x-slot:action><span class="flex flex-wrap max-md:!hidden justify-center gap-x-3 gap-y-1 text-xs text-slate-500"><span><kbd class="kbd">F2</kbd> {{ __('البحث') }}</span><span><kbd class="kbd">F3</kbd> {{ __('العميل') }}</span><span><kbd class="kbd">F4</kbd> {{ __('الدفع') }}</span></span></x-slot:action></x-empty>
                 </div>
+                {{-- الملحقات المقترحة مع آخر معدة أُضيفت (TAS-3019) --}}
+                <div id="accHint" hidden class="flex flex-wrap items-center gap-1.5 border-t border-slate-100 px-4 py-2.5 text-sm dark:border-slate-800" role="region" aria-live="polite"></div>
             </div>
         </section>
 
@@ -471,6 +473,7 @@
         const money = (n) => (Math.round((+n || 0) * 100) / 100).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
         const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
         const byId = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+        let hintFor = null; // آخر معدة أُضيفت ولها ملحقات (TAS-3019)
         const pad = (n) => String(n).padStart(2, '0');
         const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
         const startAt = () => { const d = new Date(); d.setSeconds(0, 0); d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15); return d; };
@@ -528,7 +531,7 @@
             $('rp-from').value = T.from; $('rp-to').value = T.to; $('rp-n').value = T.dn || 1;
             if ([...$('rp-unit').options].some((o) => +o.value === +T.du)) $('rp-unit').value = T.du;
             const sel = $('party'); sel.value = T.party || ''; sel.dispatchEvent(new Event('change', {bubbles: true}));
-            pv = null; avail = {}; render(); refresh();
+            pv = null; avail = {}; hintFor = null; render(); refresh();
         }
 
         // ── البطاقات ──
@@ -536,11 +539,14 @@
         if (cats.length > 1) $('tileCats').innerHTML = [['', __('الكل')], ...cats.map((c) => [c, c])].map(([k, l]) => `<button type="button" role="tab" data-cat="${esc(k)}" class="tile-cat ${k === '' ? 'tile-cat-on' : ''}" aria-selected="${k === ''}">${esc(l)}</button>`).join('');
         else $('tileCats').hidden = true;
         $('tileCats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; cat = b.dataset.cat; $('tileCats').querySelectorAll('[data-cat]').forEach((x) => { x.classList.toggle('tile-cat-on', x === b); x.setAttribute('aria-selected', x === b); }); renderTiles(); });
+        // صور بطاقات الأصناف (TAS-3019): بلا صورة لأي معدة تبقى البطاقات مضغوطة
+        const withArt = ITEMS.some((i) => i.img);
         function renderTiles() {
             $('tiles').innerHTML = ITEMS.filter((i) => !cat || i.cat === cat).map((i) => {
                 const left = free(i.id) - inCart(i.id), a = avail[i.id], st = left > 0 ? (left <= 1 ? 'low' : 'on') : 'out';
                 const stTxt = left > 0 ? __('متاح :n').replace(':n', left) : __('غير متاح');
                 return `<button type="button" class="ptile" data-add="${i.id}" data-st="${st}" ${left > 0 ? '' : 'aria-disabled="true"'}>
+                    ${withArt ? `<span class="ptile-art${i.img ? '' : ' ptile-ph'}">${i.img ? `<img src="${esc(i.img)}" alt="" loading="lazy">` : `<span aria-hidden="true">${esc(i.name.trim().charAt(0))}</span>`}</span>` : ''}
                     ${inCart(i.id) ? `<span class="ptile-count">${inCart(i.id)}</span>` : ''}
                     <span class="ptile-body"><span class="ptile-name ${inCart(i.id) ? 'pe-5' : ''}">${esc(i.name)}</span>
                     <span class="ptile-st" data-st="${st === 'on' ? '' : st}">${stTxt}</span>
@@ -559,8 +565,21 @@
             if (free(id) - inCart(id) <= 0) { await refresh(); if (free(id) - inCart(id) <= 0) return toast(busyMsg(id), 'warning'); }
             const per = defPeriod(it), same = !it.serial && !unit && T.cart.find((l) => l.id === id && l.period === per && !l.dv && (l.ful || 'now') === 'now');
             same ? same.qty = (+same.qty || 1) + 1 : T.cart.push({id, qty: 1, period: per, unit, ful: 'now', loc: '', dv: 0, dk: 'pct'});
+            if ((it.acc || []).length) hintFor = id;
             changed();
         }
+        // الملحقات المقترحة (TAS-3019): ما لم يُضف بعد من ملحقات آخر معدة أُضيفت، بزر إضافة لكل ملحق
+        function accHint() {
+            const it = hintFor && byId[hintFor], acc = it && inCart(it.id) ? (it.acc || []).filter((a) => byId[a] && !inCart(a)) : [];
+            $('accHint').hidden = !acc.length;
+            $('accHint').innerHTML = acc.length ? `<span class="text-xs font-medium text-slate-500">${esc(__('يُستأجر مع «:name» عادة').replace(':name', it.name))}</span>`
+                + acc.map((a) => `<button type="button" class="chip" data-acc-add="${a}">+ ${esc(byId[a].name)}</button>`).join('')
+                + `<button type="button" class="ms-auto grid size-7 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800" data-acc-x aria-label="${__('إخفاء')}">✕</button>` : '';
+        }
+        $('accHint').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-acc-add]');
+            if (b) add(+b.dataset.accAdd); else if (e.target.closest('[data-acc-x]')) { hintFor = null; accHint(); }
+        });
         function periodSel(l, i) {
             const it = byId[l.id];
             const opts = PERIODS.filter((k) => it.pricing[k]);
@@ -590,7 +609,7 @@
                     <td class="text-end font-semibold tabular-nums @max-3xl:order-6">${p ? (p.discount > 0 ? `<s class="block text-xs font-normal text-slate-400">${money(p.amount)}</s>` : '') + money(p.amount - (p.discount || 0)) : '—'}</td>
                     <td class="text-end @max-3xl:order-2 @max-3xl:self-start"><button type="button" class="text-slate-400 hover:text-rose-600" data-del="${i}" aria-label="${__('حذف')}">✕</button></td></tr>`;
             }).join('');
-            totals(); renderTiles(); renderTabs(); save();
+            totals(); renderTiles(); renderTabs(); accHint(); save();
         }
         function totals() {
             const t = pv || {rent: 0, discount: 0, delivery: 0, vat: 0, total: 0, security: 0};

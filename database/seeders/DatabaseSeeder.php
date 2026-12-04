@@ -1824,18 +1824,29 @@ class DatabaseSeeder extends Seeder
             return;
         }
         $rentals = app(\App\Services\Rentals::class);
-        $item = function (array $d, array $serials = []) use ($est, $rentals) {
+        // كل معدة صنف في المخزون (TAS-3019): بطاقة بوصف ومواصفات، والملحقات المقترحة تُربط بعد الإنشاء
+        $item = function (array $d, array $serials = [], ?string $desc = null, array $specs = []) use ($est, $rentals) {
             $i = \App\Models\RentalItem::create($d + ['establishment_id' => $est->id, 'tracking' => $serials ? 'serial' : 'quantity', 'quantity' => $serials ? count($serials) : ($d['quantity'] ?? 1)]);
             foreach ($serials as $s) {
                 $i->units()->create(['serial' => $s]);
             }
             $rentals->productFor($i);
+            \App\Services\RentalCatalog::card($i)->update(['description' => $desc, 'specs' => \App\Models\Product::cleanSpecs(array_map(fn ($r) => ['label' => $r[0], 'value' => $r[1], 'label_en' => $r[2] ?? '', 'value_en' => $r[3] ?? ''], $specs))]);
 
             return $i;
         };
-        $scaffold = $item(['name' => 'سقالة حديد 2م', 'name_en' => '2 m steel scaffold', 'category' => 'سقالات وقوالب', 'quantity' => 60, 'rate_day' => 15, 'rate_week' => 75, 'rate_month' => 250, 'deposit' => 40, 'replacement_value' => 350]);
-        $gen = $item(['name' => 'مولد كهربائي 20 كيلوواط', 'name_en' => '20 kW generator', 'category' => 'مولدات وكهرباء', 'rate_hour' => 45, 'rate_day' => 250, 'rate_week' => 1400, 'rate_month' => 4500, 'deposit' => 2000, 'replacement_value' => 18000], ['GEN-0001', 'GEN-0002', 'GEN-0003']);
-        $mixer = $item(['name' => 'خلاطة خرسانة', 'name_en' => 'Concrete mixer', 'category' => 'معدات خفيفة', 'rate_day' => 120, 'rate_week' => 650, 'deposit' => 800, 'replacement_value' => 6500], ['MIX-0001', 'MIX-0002']);
+        $scaffold = $item(['name' => 'سقالة حديد 2م', 'name_en' => '2 m steel scaffold', 'category' => 'سقالات وقوالب', 'quantity' => 60, 'rate_day' => 15, 'rate_week' => 75, 'rate_month' => 250, 'deposit' => 40, 'replacement_value' => 350], [],
+            'إطار سقالة مجلفن بارتفاع مترين، يُركّب بالتعشيق دون أدوات، للتشطيبات والدهان والواجهات.',
+            [['الارتفاع', '2 م', 'Height', '2 m'], ['العرض', '1.2 م', 'Width', '1.2 m'], ['الحمولة', '250 كغ', 'Load', '250 kg'], ['الخامة', 'حديد مجلفن', 'Material', 'Galvanized steel']]);
+        $gen = $item(['name' => 'مولد كهربائي 20 كيلوواط', 'name_en' => '20 kW generator', 'category' => 'مولدات وكهرباء', 'rate_hour' => 45, 'rate_day' => 250, 'rate_week' => 1400, 'rate_month' => 4500, 'deposit' => 2000, 'replacement_value' => 18000], ['GEN-0001', 'GEN-0002', 'GEN-0003'],
+            'مولد ديزل صامت للمواقع والمناسبات، بلوحة تحكم رقمية وخزان يكفي يوم عمل كاملًا.',
+            [['القدرة', '20 كيلوواط', 'Power', '20 kW'], ['الوقود', 'ديزل', 'Fuel', 'Diesel'], ['الخزان', '60 لترًا', 'Tank', '60 L'], ['الضوضاء', '68 ديسيبل', 'Noise', '68 dB'], ['الوزن', '480 كغ', 'Weight', '480 kg']]);
+        $mixer = $item(['name' => 'خلاطة خرسانة', 'name_en' => 'Concrete mixer', 'category' => 'معدات خفيفة', 'rate_day' => 120, 'rate_week' => 650, 'deposit' => 800, 'replacement_value' => 6500], ['MIX-0001', 'MIX-0002'],
+            'خلاطة خرسانة كهربائية على عجلات لأعمال الصب الصغيرة والمتوسطة.', [['السعة', '350 لترًا', 'Capacity', '350 L'], ['المحرك', '2.2 كيلوواط', 'Motor', '2.2 kW']]);
+        $cable = $item(['name' => 'كابل تمديد 25م', 'name_en' => '25 m extension cable', 'category' => 'مولدات وكهرباء', 'quantity' => 12, 'rate_day' => 15, 'rate_week' => 60, 'deposit' => 50, 'replacement_value' => 250], [],
+            'كابل نحاسي مقاوم للماء ببكرة ومقابس صناعية.', [['الطول', '25 م', 'Length', '25 m'], ['المقطع', '3×2.5 مم²', 'Cross-section', '3×2.5 mm²']]);
+        \App\Services\RentalCatalog::syncAccessories($gen, [$cable->id]);
+        \App\Services\RentalCatalog::syncAccessories($mixer, [$cable->id]);
         $tent = $item(['name' => 'خيمة مناسبات 10×20م', 'name_en' => '10×20 m event tent', 'category' => 'خيام ومظلات', 'quantity' => 6, 'rate_day' => 900, 'rate_week' => 5000, 'deposit' => 1500, 'replacement_value' => 22000]);
         $item(['name' => 'كرسي أفراح مذهّب', 'name_en' => 'Gold banquet chair', 'category' => 'كراسي وطاولات', 'quantity' => 400, 'rate_day' => 6, 'rate_week' => 30, 'deposit' => 10, 'replacement_value' => 120]);
 

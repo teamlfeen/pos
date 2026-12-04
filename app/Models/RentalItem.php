@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** صنف قابل للتأجير (TAS-2755): أسعار بالساعة واليوم والأسبوع والشهر، وتأمين لكل قطعة، وقطع برقم تسلسلي أو كمية */
@@ -41,6 +42,18 @@ class RentalItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /** بطاقة الصنف في المخزون (TAS-3019): الاسم والصور والوصف والمواصفات والتصنيف */
+    public function card(): BelongsTo
+    {
+        return $this->belongsTo(Product::class, 'card_product_id')->withoutGlobalScope('templates');
+    }
+
+    /** الملحقات المقترحة مع المعدة (سلك التوصيل مع الدرل)، وكل ملحق معدة تُؤجَّر وحدها أيضًا */
+    public function accessories(): BelongsToMany
+    {
+        return $this->belongsToMany(self::class, 'rental_item_accessories', 'rental_item_id', 'accessory_id')->withPivot('sort')->orderBy('rental_item_accessories.sort');
     }
 
     public function lines(): HasMany

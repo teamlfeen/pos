@@ -1543,5 +1543,7 @@
     "تاريخ انتهاء الهوية": "ID expiry date",
     "الجنسية": "Nationality",
     "صورة الهوية": "ID image",
-    "اطلب عرض سعر": "Request a quote"
+    "اطلب عرض سعر": "Request a quote",
+    "إخفاء": "Hide",
+    "يُستأجر مع «:name» عادة": "Often rented with “:name”"
 }

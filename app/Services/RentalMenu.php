@@ -59,12 +59,16 @@ class RentalMenu
     /** المعدات الظاهرة في المنيو بأسعارها (المعدة بلا سعر لا تظهر) */
     public static function catalog(Establishment $est): array
     {
-        return RentalItem::where('establishment_id', $est->id)->where('is_active', true)->with(['units' => fn ($x) => $x->where('status', 'available')])
+        // الصور والوصف والمواصفات من بطاقة الصنف، والملحقات المقترحة من المعدات المعروضة فقط (TAS-3019)؛ ملاحظات المعدة داخلية لا تظهر للعميل
+        $items = RentalItem::where('establishment_id', $est->id)->where('is_active', true)->with(['units' => fn ($x) => $x->where('status', 'available'), 'card', 'accessories'])
             ->orderBy('category')->orderBy('name')->get()
-            ->filter(fn (RentalItem $i) => $i->pricing() && $i->fleet() > 0)
-            ->map(fn (RentalItem $i) => ['id' => $i->id, 'name' => $i->displayName(), 'cat' => $i->category ?: '', 'notes' => $i->notes,
-                'deposit' => (float) $i->deposit, 'fleet' => $i->fleet(),
-                'prices' => array_values(array_map(fn ($p) => ['label' => $p['label'], 'price' => $p['price']], $i->pricing()))])
+            ->filter(fn (RentalItem $i) => $i->pricing() && $i->fleet() > 0);
+        $shown = $items->pluck('id')->all();
+
+        return $items->map(fn (RentalItem $i) => ['id' => $i->id, 'name' => $i->displayName(), 'cat' => $i->category ?: '',
+            'deposit' => (float) $i->deposit, 'fleet' => $i->fleet(),
+            'prices' => array_values(array_map(fn ($p) => ['label' => $p['label'], 'price' => $p['price']], $i->pricing()))] + array_merge($d = RentalCatalog::details($i), [
+                'accessories' => array_values(array_intersect($d['accessories'], $shown))]))
             ->values()->all();
     }
 

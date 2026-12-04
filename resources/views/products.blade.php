@@ -114,7 +114,7 @@
                         @php $img = $product->imageUrl(); @endphp
                         <button type="button" @can('stock') onclick="openImage({{ json_encode(['id' => $product->public_id, 'name' => $product->name, 'url' => $img]) }})" @endcan class="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-sm font-bold text-slate-400 dark:border-slate-700 dark:bg-slate-800" title="{{ $img ? __('تغيير الصورة') : __('إضافة صورة') }}" aria-label="{{ __('صورة :name', ['name' => $product->name]) }}">
                             @if ($img)<img src="{{ $img }}" alt="" class="h-full w-full object-cover" loading="lazy">@else{{ mb_substr($product->name, 0, 1) }}@endif
-                        </button><div class="min-w-0"><div class="font-medium">{{ $product->name }}</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ App\Models\Product::unitLabel($product->unit) }}{{ $product->units->isNotEmpty() ? ' + '.$product->units->pluck('name')->join('، ') : '' }}{{ $product->type === 'service' ? ' · '.__('خدمة') : '' }}@if ($product->brand) · <span title="{{ __('الماركة') }}" class="font-medium text-slate-600 dark:text-slate-300">{{ $product->brand->name }}</span>@endif @if ($product->preferredSupplier) · <span title="{{ __('المورد') }}">{{ $product->preferredSupplier->name }}</span>@endif @foreach (\App\Models\CustomField::shown(\App\Models\CustomField::for($product->establishment_id, 'product'), $product->custom_fields, true) as $cfLabel => $cfValue) · <span title="{{ $cfLabel }}">{{ $cfLabel }}: {{ $cfValue }}</span>@endforeach</div>@if ($isParent)<a href="{{ route('products.variants', $product) }}" class="badge mt-1 me-1 whitespace-nowrap hover:underline">{{ __(':n متغير', ['n' => $product->variants->where('is_active', true)->count()]) }} · {{ collect($product->variant_options)->pluck('name')->join(' × ') }}</a>@endif @if ($st = $product->storageLabel())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ __('ظروف التخزين') }}" data-storage-badge>{{ $st }}</span>@endif @if ($product->hasWarranty())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ $product->warrantyAgent?->contactLine() }}">{{ __('ضمان :n شهر', ['n' => $product->warranty_months]) }} · {{ $product->warranty_by === 'agent' ? __('الوكيل') : __('المحل') }}</span>@endif @if ($product->isBundle())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">{{ __('طقم') }} · {{ __(':n مكوّن', ['n' => $product->components->count()]) }}@if ($product->components->isNotEmpty()) · {{ __('يوفّر') }} {{ number_format(max(0, $product->components->sum(fn ($c) => (float) $c->price * (float) $c->pivot->quantity) - (float) $product->price), 2) }}@endif</span>@elseif ($product->components->isNotEmpty())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">{{ __('مصنّع') }} · {{ __(':n مكوّن', ['n' => $product->components->count()]) }}</span>@endif</div></div></td>
+                        </button><div class="min-w-0"><div class="font-medium">{{ $product->name }}@if ($product->rental) <span class="badge ms-1 align-middle text-[11px]">{{ __($product->rental === 'both' ? 'بيع وإيجار' : 'إيجار') }}</span>@endif</div><div class="text-xs text-slate-500">#{{ $product->sku }} · {{ App\Models\Product::unitLabel($product->unit) }}{{ $product->units->isNotEmpty() ? ' + '.$product->units->pluck('name')->join('، ') : '' }}{{ $product->type === 'service' ? ' · '.__('خدمة') : '' }}@if ($product->brand) · <span title="{{ __('الماركة') }}" class="font-medium text-slate-600 dark:text-slate-300">{{ $product->brand->name }}</span>@endif @if ($product->preferredSupplier) · <span title="{{ __('المورد') }}">{{ $product->preferredSupplier->name }}</span>@endif @foreach (\App\Models\CustomField::shown(\App\Models\CustomField::for($product->establishment_id, 'product'), $product->custom_fields, true) as $cfLabel => $cfValue) · <span title="{{ $cfLabel }}">{{ $cfLabel }}: {{ $cfValue }}</span>@endforeach</div>@if ($isParent)<a href="{{ route('products.variants', $product) }}" class="badge mt-1 me-1 whitespace-nowrap hover:underline">{{ __(':n متغير', ['n' => $product->variants->where('is_active', true)->count()]) }} · {{ collect($product->variant_options)->pluck('name')->join(' × ') }}</a>@endif @if ($st = $product->storageLabel())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ __('ظروف التخزين') }}" data-storage-badge>{{ $st }}</span>@endif @if ($product->hasWarranty())<span class="badge mt-1 me-1 whitespace-nowrap" title="{{ $product->warrantyAgent?->contactLine() }}">{{ __('ضمان :n شهر', ['n' => $product->warranty_months]) }} · {{ $product->warranty_by === 'agent' ? __('الوكيل') : __('المحل') }}</span>@endif @if ($product->isBundle())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">{{ __('طقم') }} · {{ __(':n مكوّن', ['n' => $product->components->count()]) }}@if ($product->components->isNotEmpty()) · {{ __('يوفّر') }} {{ number_format(max(0, $product->components->sum(fn ($c) => (float) $c->price * (float) $c->pivot->quantity) - (float) $product->price), 2) }}@endif</span>@elseif ($product->components->isNotEmpty())<span class="badge mt-1 whitespace-nowrap" title="{{ $product->components->map(fn ($c) => (float) $c->pivot->quantity.' '.$c->name)->join(' + ') }}">{{ __('مصنّع') }} · {{ __(':n مكوّن', ['n' => $product->components->count()]) }}</span>@endif</div></div></td>
                     <td>{{ $product->category?->name }}</td>
                     <td class="text-xs text-slate-500 tabular-nums" dir="ltr">@if ($isParent)<span dir="rtl">{{ __('على المتغيرات') }}</span>@endif{{ $product->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join(', ') }}</td>
                     <td class="text-end tabular-nums whitespace-nowrap">@if ($isParent && $vPrices->isNotEmpty() && $vPrices->min() != $vPrices->max()){{ number_format($vPrices->min(), 2) }} – {{ number_format($vPrices->max(), 2) }}@else{{ number_format($isParent && $vPrices->isNotEmpty() ? $vPrices->min() : $product->price, 2) }}@endif<span class="text-xs text-slate-500"> / {{ App\Models\Product::unitLabel($product->unit) }}</span>
@@ -339,29 +339,7 @@
             <div class="fd-sec">{{ __('المتجر الإلكتروني') }}</div>
             <input type="hidden" name="store_form" value="1">
             @if ($sections['video'] === 'store') @include('partials.product-video') @endif
-            {{-- المواصفات جدولًا (TAS-2887): صف لكل مواصفة بالعربية والإنجليزية، وترتيب بالسحب، وقوالب جاهزة حسب القسم --}}
-            <div class="min-w-0 sm:col-span-2" data-specs-box>
-                <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                    <span class="label !mb-0">{{ __('المواصفات') }}</span>
-                    <div class="flex items-center gap-2">
-                        <select class="input !w-auto !py-1.5 text-sm" data-spec-tpl aria-label="{{ __('قالب جاهز') }}"><option value="">{{ __('قالب جاهز…') }}</option>@foreach (\App\Models\Product::SPEC_TEMPLATES as $k => [$tplLabel])<option value="{{ $k }}">{{ __($tplLabel) }}</option>@endforeach</select>
-                        <button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="addSpecRow({}, true)">+ {{ __('مواصفة') }}</button>
-                    </div>
-                </div>
-                <div class="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
-                    <div class="hidden grid-cols-[1.5rem_1fr_1.5rem] gap-2 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-500 sm:grid dark:bg-slate-800/60"><span></span><span class="grid grid-cols-4 gap-2"><span>{{ __('الاسم') }}</span><span>{{ __('القيمة') }}</span><span>{{ __('الاسم بالإنجليزي') }}</span><span>{{ __('القيمة بالإنجليزي') }}</span></span><span></span></div>
-                    <div id="specRows" class="divide-y divide-slate-100 dark:divide-slate-800"></div>
-                    <p class="px-3 py-4 text-center text-sm text-slate-500" data-spec-empty>{{ __('لا مواصفات بعد — أضف صفًا أو اختر قالبًا جاهزًا.') }}</p>
-                </div>
-                <p class="mt-1 text-xs text-slate-500">{{ __('تظهر جدولًا في صفحة المنتج بالمتجر مع الماركة والرمز والوحدة، وبالإنجليزية لمن يتصفح بها. الصف بلا قيمة لا يُحفظ.') }}</p>
-            </div>
-            <div class="sm:col-span-2" id="galleryBox">
-                <div class="label">{{ __('صور إضافية لصفحة المنتج') }}</div>
-                <p class="text-xs text-slate-500" data-new-only>{{ __('احفظ الصنف أولًا ثم أضف الصور من «تعديل».') }}</p>
-                <div class="flex flex-wrap gap-2" id="galleryList"></div>
-                <label class="btn btn-ghost mt-2 !py-1.5 text-sm" id="galleryAdd">+ {{ __('إضافة صورة') }}<input type="file" accept="image/*" class="sr-only" onchange="galleryUpload(this)"></label>
-                <p class="mt-1 text-xs text-slate-500">{{ __('حتى :n صور، تظهر بعد الصورة الرئيسية في معرض صفحة المنتج.', ['n' => \App\Support\ProductImage::MAX_GALLERY]) }}</p>
-            </div>
+            @include('products._specs-gallery')
             {{-- خيارات المنتج وخدماته الإضافية في صفحته (TAS-2786): مجموعات «إضافات الأصناف» باختيار واحد أو متعدد وأسعارها (0 = مجانًا) --}}
             <fieldset class="sm:col-span-2 min-w-0" data-mod-groups>
                 <legend class="label">{{ __('الخيارات والخدمات الإضافية') }}</legend>
@@ -384,7 +362,7 @@
                     <div><label class="label" for="p-pre-eta">{{ __('الوصول المتوقع') }}</label><input id="p-pre-eta" name="preorder_eta" type="date" class="input" dir="ltr"></div>
                     <div><label class="label" for="p-pre-limit">{{ __('أقصى كمية للطلب المسبق') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></label><input id="p-pre-limit" name="preorder_limit" type="number" min="0" step="any" class="input" dir="ltr" placeholder="{{ __('بلا حد') }}"></div>
                     <div><label class="label" for="p-pre-pay">{{ __('الدفع') }}</label><select id="p-pre-pay" name="preorder_pay" class="input">@foreach (\App\Services\Preorders::PAY as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
-                    <div class="hidden [form:has([name=preorder_pay]>[value=deposit]:checked)_&]:block"><label class="label" for="p-pre-dep">{{ __('نسبة العربون') }} (%)</label><input id="p-pre-dep" name="preorder_deposit" type="number" min="1" max="99" step="1" class="input" dir="ltr" placeholder="30"></div>
+                    <div class="hidden [form:has([name=preorder\_pay]>[value=deposit]:checked)_&]:block"><label class="label" for="p-pre-dep">{{ __('نسبة العربون') }} (%)</label><input id="p-pre-dep" name="preorder_deposit" type="number" min="1" max="99" step="1" class="input" dir="ltr" placeholder="30"></div>
                 </div>
                 <p class="mt-2 text-xs text-slate-500">{{ __('الدفع الكامل والعربون إلكترونيان عند الطلب، فإن لم يكن في المتجر دفع إلكتروني يدفع العميل عند الاستلام. وعند وصول المنتج اضغط «وصل المنتج» في الطلبات الإلكترونية ← طلبات مسبقة.') }}</p>
             </fieldset>
@@ -392,6 +370,58 @@
             <label class="fd-check"><input type="hidden" name="store_gift" value="0"><input type="checkbox" name="store_gift" value="1"><span><span class="block font-medium">{{ __('أرسل كهدية') }}</span><span class="text-xs text-slate-500">{{ __('زر يرسل المنتج هدية باسم المستلم وجواله ورسالة') }}</span></span></label>
             {{-- نموذج الطلب لكل منتج (TAS-2924): صفحة مستقلة للحقول والخدمات الإضافية وإعدادات التنفيذ --}}
             <a id="p-order-form" href="#" class="fd-check hidden no-underline hover:border-slate-400" data-order-form-link><span class="text-lg" aria-hidden="true">☰</span><span><span class="block font-medium">{{ __('نموذج الطلب والخدمات الإضافية') }} <span class="badge hidden" data-order-form-count></span></span><span class="text-xs text-slate-500">{{ __('حقول يملؤها العميل (نص، قوائم، تاريخ، رقم، ملفات) بشروط إظهار، وخدمات مسعّرة، ومدة التنفيذ والمستعجل والتعديلات ونوع التسليم') }}</span></span></a>
+        @endif
+        @if ($rentOn)
+            {{-- معدات الإيجار (TAS-3019): الصنف نفسه يُؤجَّر بأسعاره وتأمينه وقطعه، وصوره ووصفه ومواصفاته تظهر في منيو التأجير ونقطة التأجير --}}
+            <div class="fd-sec">{{ __('الإيجار') }}</div>
+            <input type="hidden" name="rental_form" value="1">
+            <fieldset class="sm:col-span-2 min-w-0">
+                <legend class="label">{{ __('هل يُؤجَّر الصنف؟') }}</legend>
+                <div class="flex flex-wrap gap-1.5">
+                    <label class="chip cursor-pointer"><input type="radio" name="rental" value="none" class="sr-only" checked>{{ __('لا يُؤجَّر') }}</label>
+                    @foreach (\App\Services\RentalCatalog::MODES as $k => $l)<label class="chip cursor-pointer"><input type="radio" name="rental" value="{{ $k }}" class="sr-only">{{ __($l) }}</label>@endforeach
+                </div>
+                <p class="mt-1 text-xs text-slate-500">{{ __('المعدة المؤجَّرة تظهر في نقطة التأجير ومنيو التأجير باسمها وصورها ووصفها ومواصفاتها من هذه البطاقة.') }}</p>
+            </fieldset>
+            <div class="grid gap-3 sm:col-span-2 sm:grid-cols-2 [form:has([name=rental][value=none]:checked)_&]:hidden" data-rental-fields>
+                <div class="grid grid-cols-2 gap-2 sm:col-span-2 sm:grid-cols-4">
+                    @foreach (\App\Models\RentalItem::PERIODS as $per => $l)
+                        <div><label class="label" for="pr-{{ $per }}">{{ __('سعر :period', ['period' => \App\Models\RentalItem::periodLabel($per)]) }}</label><input id="pr-{{ $per }}" name="rental_rate_{{ $per }}" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr"></div>
+                    @endforeach
+                </div>
+                <div class="min-w-0 sm:col-span-2">
+                    <div class="mb-1 flex items-center justify-between gap-2"><span class="label !mb-0">{{ __('وحدات مدة خاصة') }} <span class="text-xs font-normal text-slate-400">({{ __('اختياري') }})</span></span><button type="button" class="btn btn-ghost !py-1.5 text-sm" onclick="prAddRate()">+ {{ __('وحدة مدة') }}</button></div>
+                    <div id="prRates" class="space-y-2"></div>
+                    <p class="mt-1 text-xs text-slate-500">{{ __('مثل نصف يوم أو نهاية أسبوع بسعر خاص. «أوفر سعر» في العقد يجمع بين الأسعار.') }}</p>
+                </div>
+                <div><label class="label" for="pr-dep">{{ __('التأمين لكل قطعة') }}</label><input id="pr-dep" name="rental_deposit" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr" value="0"></div>
+                <div><label class="label" for="pr-rep">{{ __('قيمة الاستبدال') }}</label><input id="pr-rep" name="rental_replacement_value" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr"></div>
+                <fieldset class="sm:col-span-2 min-w-0">
+                    <legend class="label">{{ __('القطع') }}</legend>
+                    <div class="flex flex-wrap gap-1.5">@foreach (\App\Models\RentalItem::TRACKING as $k => $l)<label class="chip cursor-pointer"><input type="radio" name="rental_tracking" value="{{ $k }}" class="sr-only" @checked($k === 'quantity')>{{ __($l) }}</label>@endforeach</div>
+                </fieldset>
+                <div class="[form:has([name=rental\_tracking][value=serial]:checked)_&]:hidden"><label class="label" for="pr-qty">{{ __('عدد القطع') }}</label><input id="pr-qty" name="rental_quantity" type="number" min="0" class="input tabular-nums" dir="ltr" value="1"></div>
+                <div class="hidden sm:col-span-2 [form:has([name=rental\_tracking][value=serial]:checked)_&]:block"><label class="label" for="pr-ser">{{ __('الأرقام التسلسلية (رقم في كل سطر)') }}</label><textarea id="pr-ser" name="rental_serials" rows="3" class="input" dir="ltr" placeholder="GEN-001&#10;GEN-002"></textarea></div>
+                <fieldset class="sm:col-span-2 min-w-0">
+                    <legend class="label">{{ __('ملحقات تُقترح مع المعدة') }}</legend>
+                    @if ($rentalChoices->isNotEmpty())
+                        <div class="flex flex-wrap gap-1.5" data-rental-acc>
+                            @foreach ($rentalChoices as $ri)
+                                <label class="chip cursor-pointer" data-ri="{{ $ri->id }}"><input type="checkbox" name="rental_accessories[]" value="{{ $ri->id }}" class="sr-only">{{ $ri->displayName() }}@unless ($ri->is_active) <span class="text-xs opacity-60">({{ __('متوقفة') }})</span>@endunless</label>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="text-xs text-slate-500">{{ __('لا معدات أخرى بعد.') }}</p>
+                    @endif
+                    <p class="mt-1 text-xs text-slate-500">{{ __('مثل سلك التوصيل مع الدرل: الملحق معدة تُؤجَّر وحدها أيضًا، ويُقترح على العميل والكاشير عند اختيار هذه المعدة.') }}</p>
+                </fieldset>
+                <div class="sm:col-span-2"><label class="label" for="pr-notes">{{ __('ملاحظات داخلية') }}</label><textarea id="pr-notes" name="rental_notes" rows="2" class="input" maxlength="2000"></textarea></div>
+                <p class="sm:col-span-2 text-xs text-slate-500"><a href="{{ route('rentals.items') }}" class="underline">{{ __('المعدات وإعدادات الإيجار') }}</a></p>
+            </div>
+            @unless ($storeOn)
+                <input type="hidden" name="specs_form" value="1">
+                <div class="contents [form:has([name=rental][value=none]:checked)_&]:hidden">@include('products._specs-gallery')</div>
+            @endunless
         @endif
         <div class="fd-sec">{{ __('الوحدات والفروع والضمان') }}</div>
         <fieldset class="sm:col-span-2 min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
@@ -540,6 +570,11 @@
             document.getElementById('bundleRows').innerHTML = ''; bN = 0;
             (values.bundle_rows || []).forEach(r => addBundleRow(r));
             if (document.getElementById('specRows')) { document.getElementById('specRows').innerHTML = ''; (values.spec_rows || []).forEach(r => addSpecRow(r)); syncSpecs(); }
+            // قسم الإيجار (TAS-3019): وحدات المدة الخاصة، والمعدة لا تكون ملحقًا لنفسها
+            if (document.getElementById('prRates')) {
+                document.getElementById('prRates').innerHTML = ''; Object.values(values.rental_custom_rates || {}).forEach(r => prAddRate(r));
+                document.querySelectorAll('[data-rental-acc] [data-ri]').forEach(c => c.hidden = String(values.rental_item_id || '') === c.dataset.ri);
+            }
             syncBundle(f);
             f.querySelectorAll('[data-simple-only]').forEach(el => el.hidden = !!values.has_variants);
             f.querySelector('[data-type-cards]').hidden = !!values.has_variants;
@@ -552,6 +587,18 @@
             const rows = [...document.querySelectorAll('#specRows > [data-spec]')];
             rows.forEach((row, i) => row.querySelectorAll('[data-k]').forEach(el => el.name = `specs[${i}][${el.dataset.k}]`));
             document.querySelector('[data-spec-empty]').hidden = rows.length > 0;
+        }
+        function prAddRate(r = {}) {
+            const box = document.getElementById('prRates'), i = window.prN = (window.prN || 0) + 1, esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+            const days = r.hours && r.hours % 24 === 0, count = r.count ?? (r.hours ? (days ? r.hours / 24 : r.hours) : '');
+            box.insertAdjacentHTML('beforeend', `<div class="grid grid-cols-2 items-center gap-2 sm:grid-cols-[1fr_1fr_5rem_6rem_7rem_auto]">
+                ${r.key ? `<input type="hidden" name="rental_custom_rates[${i}][key]" value="${esc(r.key)}">` : ''}
+                <input name="rental_custom_rates[${i}][name]" class="input" maxlength="40" value="${esc(r.name)}" placeholder="${__('الاسم: نصف يوم')}" aria-label="${__('اسم الوحدة')}">
+                <input name="rental_custom_rates[${i}][name_en]" class="input" dir="ltr" maxlength="40" value="${esc(r.name_en)}" placeholder="Half day" aria-label="${__('الاسم بالإنجليزية')}">
+                <input name="rental_custom_rates[${i}][count]" type="number" min="1" class="input tabular-nums" dir="ltr" value="${esc(count)}" aria-label="${__('المدة')}">
+                <select name="rental_custom_rates[${i}][per]" class="input" aria-label="${__('وحدة المدة')}"><option value="hour">${__('ساعات')}</option><option value="day" ${days || r.per === 'day' ? 'selected' : ''}>${__('أيام')}</option></select>
+                <input name="rental_custom_rates[${i}][price]" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr" value="${esc(r.price)}" placeholder="${__('السعر')}" aria-label="${__('السعر')}">
+                <button type="button" class="btn btn-ghost !px-2" onclick="this.parentElement.remove()" aria-label="${__('حذف')}">✕</button></div>`);
         }
         function addSpecRow(r = {}, focus = false) {
             const row = document.createElement('div');

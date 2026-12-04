@@ -232,6 +232,12 @@ class Product extends Model
     }
 
     /** سعر الأونلاين: سطر الصنف في قائمة «سعر الأونلاين» التي يبيع بها المتجر الإلكتروني */
+    /** إعداد الإيجار حين يكون الصنف معدة تُؤجَّر (TAS-3019) */
+    public function rentalItem(): HasOne
+    {
+        return $this->hasOne(RentalItem::class, 'card_product_id');
+    }
+
     public function onlineItem(): HasOne
     {
         return $this->hasOne(PriceListItem::class)->whereNull('product_unit_id')->where('min_quantity', '<=', 1)
@@ -280,6 +286,7 @@ class Product extends Model
             'video_url' => $this->id ? route('products.video.store', $this) : null,
             'order_form_url' => $this->id && ! $this->parent_id ? route('products.order-form', $this) : null,
             'order_form_count' => count($this->order_form['fields'] ?? []) + count($this->order_form['addons'] ?? []),
+            ...$this->rentalFormValues(),
             'wholesale_price' => $this->wholesaleItem?->price,
             'online_price' => $this->onlineItem?->price,
             'units' => $this->units->values()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $u->price, 'cost' => $u->cost !== null ? (float) $u->cost : null, 'barcode' => $u->barcode, 'is_default_purchase' => $u->is_default_purchase]),
@@ -287,6 +294,19 @@ class Product extends Model
             'bundle_rows' => $this->isBundle() || $this->isMade() ? $this->components->map(fn ($c) => ['component_id' => $c->id, 'quantity' => (float) $c->pivot->quantity])->values() : [],
             'branch_prices' => $this->branchPrices->groupBy('branch_id')->map(fn ($rows) => $rows->mapWithKeys(fn ($bp) => [$bp->product_unit_id ? $index[$bp->product_unit_id] ?? 'x' : 'base' => $bp->price])),
         ];
+    }
+
+    /** قسم «الإيجار» في النافذة (TAS-3019): الحقول ببادئة rental_ */
+    private function rentalFormValues(): array
+    {
+        $r = $this->rental ? $this->rentalItem : null;
+
+        return ['rental' => $this->rental ?? 'none', 'rental_item_id' => $r?->id, 'rental_tracking' => $r?->tracking ?? 'quantity', 'rental_quantity' => $r?->quantity ?? 1,
+            'rental_serials' => $r ? $r->units->where('status', '!=', 'retired')->pluck('serial')->join("\n") : '',
+            'rental_rate_hour' => $r?->rate_hour, 'rental_rate_day' => $r?->rate_day, 'rental_rate_week' => $r?->rate_week, 'rental_rate_month' => $r?->rate_month,
+            'rental_deposit' => $r?->deposit ?? 0, 'rental_replacement_value' => $r?->replacement_value, 'rental_notes' => $r?->notes,
+            'rental_custom_rates' => array_values((array) ($r?->custom_rates ?? [])),
+            'rental_accessories' => $r ? $r->accessories->pluck('id')->map(fn ($id) => (string) $id)->all() : []];
     }
 
     /** المورد اللي ينطلب منه الصنف (الطلبيات الذكية، والافتراضي آخر مورد) */

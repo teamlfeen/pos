@@ -21,10 +21,16 @@
                     @php
                         $fleet = $i->fleet(); $rented = (int) ($out[$i->id] ?? 0);
                         $edit = $i->only(['name', 'name_en', 'category', 'tracking', 'quantity', 'rate_hour', 'rate_day', 'rate_week', 'rate_month', 'deposit', 'replacement_value', 'notes'])
-                            + ['custom' => collect($i->custom_rates ?? [])->values(), 'is_active' => $i->is_active ? 1 : 0, 'serials' => $i->units->where('status', '!=', 'retired')->pluck('serial')->implode("\n"), 'units' => $i->units->map(fn ($u) => $u->only(['id', 'serial', 'status']))->values()];
+                            + ['self' => $i->id, 'accessories' => $i->accessories->pluck('id')->map(fn ($id) => (string) $id)->all(), 'custom' => collect($i->custom_rates ?? [])->values(), 'is_active' => $i->is_active ? 1 : 0, 'serials' => $i->units->where('status', '!=', 'retired')->pluck('serial')->implode("\n"), 'units' => $i->units->map(fn ($u) => $u->only(['id', 'serial', 'status']))->values()];
                     @endphp
                     <tr @class(['opacity-60' => ! $i->is_active])>
-                        <td><div class="font-semibold">{{ $i->displayName() }}</div><div class="text-xs text-slate-500">{{ $i->category ?: '—' }}@unless ($i->is_active) · {{ __('موقوفة') }}@endunless</div>
+                        {{-- بطاقة الصنف (TAS-3019): الصورة، ورابط البطاقة للصور والوصف والمواصفات، والملحقات --}}
+                        <td><div class="flex items-start gap-3">
+                            @if ($img = $i->card?->thumbUrl())<img src="{{ $img }}" alt="" loading="lazy" class="size-11 shrink-0 rounded-lg object-cover">@else<span class="grid size-11 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-400 dark:bg-slate-800"><x-icon name="box" class="size-5" /></span>@endif
+                            <div class="min-w-0"><div class="font-semibold">{{ $i->displayName() }}</div><div class="text-xs text-slate-500">{{ $i->category ?: '—' }}@unless ($i->is_active) · {{ __('موقوفة') }}@endunless
+                            @if ($i->card) · <a href="{{ route('products', ['q' => $i->card->sku]) }}" class="underline">{{ __('بطاقة الصنف') }}</a>@endif</div>
+                            @if ($i->accessories->isNotEmpty())<div class="mt-0.5 text-xs text-slate-500">{{ __('الملحقات: :list', ['list' => $i->accessories->map->displayName()->join('، ')]) }}</div>@endif
+                            </div></div>
                             @foreach (collect($i->pricing())->where('custom', true) as $cr)<span class="badge mt-1 me-1 text-[11px]">{{ $cr['label'] }} · <span class="tabular-nums">{{ number_format($cr['price'], 2) }}</span></span>@endforeach</td>
                         @foreach (array_keys($per) as $p)<td class="text-end tabular-nums">{{ $i->{'rate_'.$p} ? number_format((float) $i->{'rate_'.$p}, 2) : '—' }}</td>@endforeach
                         <td class="text-end tabular-nums">{{ number_format((float) $i->deposit, 2) }}</td>
@@ -71,7 +77,16 @@
         <div data-ri="quantity"><label class="label" for="ri-qty">{{ __('عدد القطع') }}</label><input id="ri-qty" name="quantity" type="number" min="0" class="input tabular-nums" dir="ltr" value="1"></div>
         <div class="sm:col-span-2" data-ri="serial"><label class="label" for="ri-ser">{{ __('الأرقام التسلسلية (رقم في كل سطر)') }}</label><textarea id="ri-ser" name="serials" rows="4" class="input" dir="ltr" placeholder="GEN-001&#10;GEN-002"></textarea></div>
         <div class="sm:col-span-2" data-ri="serial" id="ri-units"></div>
-        <div class="sm:col-span-2"><label class="label" for="ri-notes">{{ __('ملاحظات') }}</label><textarea id="ri-notes" name="notes" rows="2" class="input" maxlength="2000"></textarea></div>
+        <fieldset class="sm:col-span-2 min-w-0">
+            <legend class="label">{{ __('ملحقات تُقترح مع المعدة') }}</legend>
+            <input type="hidden" name="accessories_form" value="1">
+            <div class="flex flex-wrap gap-1.5" data-acc-box>
+                @foreach ($items as $ai)<label class="chip cursor-pointer" data-ri-acc="{{ $ai->id }}"><input type="checkbox" name="accessories[]" value="{{ $ai->id }}" class="sr-only">{{ $ai->displayName() }}</label>@endforeach
+            </div>
+            <p class="mt-1 text-xs text-slate-500">{{ __('مثل سلك التوصيل مع الدرل: الملحق معدة تُؤجَّر وحدها أيضًا، ويُقترح على العميل والكاشير عند اختيار هذه المعدة.') }}</p>
+        </fieldset>
+        <p class="sm:col-span-2 text-xs text-slate-500">{{ __('الصور والوصف والمواصفات من بطاقة الصنف في «الأصناف».') }}</p>
+        <div class="sm:col-span-2"><label class="label" for="ri-notes">{{ __('ملاحظات داخلية') }}</label><textarea id="ri-notes" name="notes" rows="2" class="input" maxlength="2000"></textarea></div>
     </x-form-dialog>
 
     <x-form-dialog id="dlg-rset" :label="__('إعدادات الإيجار')" :action="route('rentals.settings')">
@@ -197,9 +212,10 @@
                 <input name="custom_rates[${i}][price]" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr" value="${r.price ?? ''}" placeholder="${__('السعر')}" aria-label="${__('السعر')}">
                 <button type="button" class="text-slate-400 hover:text-rose-600" onclick="this.closest('[data-rate]').remove()" aria-label="${__('حذف')}">✕</button></div>`);
         }
-        function rentItemNew() { openForm('dlg-item'); document.getElementById('ri-units').innerHTML = ''; document.getElementById('ri-rates').innerHTML = ''; riSync(); }
+        const riSelf = (id) => document.querySelectorAll('[data-ri-acc]').forEach((c) => c.hidden = String(id || '') === c.dataset.riAcc);
+        function rentItemNew() { openForm('dlg-item'); riSelf(null); document.getElementById('ri-units').innerHTML = ''; document.getElementById('ri-rates').innerHTML = ''; riSync(); }
         function rentItemEdit(v, url) {
-            openForm('dlg-item', v, url);
+            openForm('dlg-item', v, url); riSelf(v.self);
             document.getElementById('ri-rates').innerHTML = ''; (v.custom || []).forEach((r) => riAddRate(r));
             const box = document.getElementById('ri-units'), esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
             box.innerHTML = v.units?.length ? `<div class="label">${__('حالة القطع')}</div><div class="grid gap-2 sm:grid-cols-2">` + v.units.map((u) => `<label class="flex items-center gap-2 text-sm"><span class="w-28 truncate" dir="ltr">${esc(u.serial)}</span><select name="unit_status[${u.id}]" class="input">${Object.entries(riStatuses).map(([k, l]) => `<option value="${k}" ${u.status === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('') + '</div>' : '';

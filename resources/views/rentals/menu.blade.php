@@ -3,11 +3,15 @@
     $en = app()->getLocale() === 'en';
     $f = fn ($v) => number_format((float) $v, 2);
     $cats = collect($items)->pluck('cat')->filter()->unique()->values();
+    // بلا صورة لأي معدة تظهر البطاقات بلا مساحة الصورة (كبطاقات نقطة البيع)
+    $anyImg = collect($items)->contains(fn ($i) => $i['image']);
+    $names = collect($items)->pluck('name', 'id');
+    $info = collect($items)->keyBy('id')->map(fn ($i) => collect($i)->only(['name', 'cat', 'gallery', 'description', 'specs', 'prices', 'deposit', 'accessories']));
     $both = $s['pickup'] && $s['delivery'];
     $jsT = [
             'items' => __(':n معدة'), 'hours' => __('المدة :d'), 'rent' => __('الإيجار'), 'delivery' => __('التوصيل'), 'setup' => __('خدمات التجهيز'),
             'total' => __('الإجمالي التقديري'), 'deposit' => __('التأمين المسترد'), 'sent' => __('وصل طلبك :n. يتواصل معك الفرع لتأكيده.'),
-            'status' => __('طلب :n'), 'err' => __('تعذّر الإرسال. حاول مرة أخرى.'), 'pick' => __('اختر معدة واحدة على الأقل.'), 'day' => __('يوم'), 'hour' => __('ساعة'), 'free' => __('متاح :n'),
+            'status' => __('طلب :n'), 'err' => __('تعذّر الإرسال. حاول مرة أخرى.'), 'pick' => __('اختر معدة واحدة على الأقل.'), 'day' => __('يوم'), 'hour' => __('ساعة'), 'free' => __('متاح :n'), 'add' => __('أضف إلى الطلب'), 'added' => __('أضف قطعة أخرى · في الطلب :n'), 'deposit_each' => __('تأمين مسترد :amount للقطعة'), 'with' => __('يُستأجر معها عادة'),
         ];
 @endphp
 <!DOCTYPE html>
@@ -83,28 +87,57 @@
             @endif
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" id="mItems">
                 @foreach ($items as $it)
-                    <article class="card flex flex-col !p-4 ring-slate-900 dark:ring-white" data-item="{{ $it['id'] }}" data-cat="{{ $it['cat'] }}" data-name="{{ mb_strtolower($it['name']) }}">
-                        <div class="flex items-start justify-between gap-2">
-                            <div class="min-w-0">
-                                <h3 class="font-bold leading-6">{{ $it['name'] }}</h3>
-                                @if ($it['cat'])<div class="text-xs text-slate-500">{{ $it['cat'] }}</div>@endif
+                    {{-- بطاقة المعدة (TAS-3019): الصورة والوصف من بطاقة الصنف، و«التفاصيل» تفتح المعرض والمواصفات، والملحقات تُقترح بعد الإضافة --}}
+                    <article class="card flex flex-col overflow-hidden !p-0 ring-slate-900 dark:ring-white" data-item="{{ $it['id'] }}" data-cat="{{ $it['cat'] }}" data-name="{{ mb_strtolower($it['name']) }}">
+                        @if ($anyImg)
+                            <button type="button" class="relative block aspect-[4/3] w-full overflow-hidden bg-slate-100 dark:bg-slate-800" data-info aria-label="{{ __('تفاصيل :name', ['name' => $it['name']]) }}">
+                                @if ($it['image'])
+                                    <img src="{{ $it['image'] }}" alt="" loading="lazy" class="size-full object-cover">
+                                @else
+                                    <span class="grid size-full place-items-center text-slate-300 dark:text-slate-600"><x-icon name="box" class="size-12" /></span>
+                                @endif
+                                @if (count($it['gallery']) > 1)<span class="absolute bottom-2 start-2 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white tabular-nums">{{ __(':n صور', ['n' => count($it['gallery'])]) }}</span>@endif
+                            </button>
+                        @endif
+                        <div class="flex flex-1 flex-col p-4">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <h3 class="font-bold leading-6">{{ $it['name'] }}</h3>
+                                    @if ($it['cat'])<div class="text-xs text-slate-500">{{ $it['cat'] }}</div>@endif
+                                </div>
+                                <span class="badge shrink-0" data-free>{{ __('متاح :n', ['n' => $it['fleet']]) }}</span>
                             </div>
-                            <span class="badge shrink-0" data-free>{{ __('متاح :n', ['n' => $it['fleet']]) }}</span>
-                        </div>
-                        @if ($it['notes'])<p class="mt-2 line-clamp-3 text-sm text-slate-600 dark:text-slate-400">{{ $it['notes'] }}</p>@endif
-                        <dl class="mt-3 flex flex-wrap gap-1.5 text-sm">
-                            @foreach ($it['prices'] as $p)
-                                <div class="rounded-lg border border-slate-200 px-2 py-1 dark:border-slate-700"><dt class="inline text-slate-500">{{ $p['label'] }}</dt> <dd class="inline font-semibold tabular-nums">{{ $f($p['price']) }}</dd></div>
-                            @endforeach
-                        </dl>
-                        @if ($it['deposit'] > 0)<p class="mt-2 text-xs text-slate-500">{{ __('تأمين مسترد :amount للقطعة', ['amount' => $f($it['deposit'])]) }}</p>@endif
-                        <div class="mt-auto flex items-center justify-between gap-2 pt-3">
-                            <span class="text-sm"><span class="text-slate-500">{{ __('للمدة') }}</span> <b class="tabular-nums" data-price>—</b></span>
-                            <div class="flex items-center gap-1" data-qtybox>
-                                <button type="button" class="btn btn-ghost !size-9 !p-0 text-lg" data-dec aria-label="{{ __('إنقاص') }}">−</button>
-                                <span class="w-7 text-center font-bold tabular-nums" data-qty>0</span>
-                                <button type="button" class="btn btn-primary !size-9 !p-0 text-lg" data-inc aria-label="{{ __('إضافة') }}">+</button>
+                            @if ($it['description'])<p class="mt-2 line-clamp-2 text-sm text-slate-600 dark:text-slate-400">{{ $it['description'] }}</p>@endif
+                            @if ($it['specs'])
+                                <dl class="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                                    @foreach (array_slice($it['specs'], 0, 3) as [$k, $v])<div><dt class="inline">{{ $k }}:</dt> <dd class="inline font-medium text-slate-700 dark:text-slate-300">{{ $v }}</dd></div>@endforeach
+                                </dl>
+                            @endif
+                            @if ($it['description'] || $it['specs'] || count($it['gallery']) > 1)
+                                <button type="button" class="mt-1.5 self-start text-sm font-medium underline underline-offset-4" data-info>{{ __('التفاصيل والمواصفات') }}</button>
+                            @endif
+                            <dl class="mt-3 flex flex-wrap gap-1.5 text-sm">
+                                @foreach ($it['prices'] as $p)
+                                    <div class="rounded-lg border border-slate-200 px-2 py-1 dark:border-slate-700"><dt class="inline text-slate-500">{{ $p['label'] }}</dt> <dd class="inline font-semibold tabular-nums">{{ $f($p['price']) }}</dd></div>
+                                @endforeach
+                            </dl>
+                            @if ($it['deposit'] > 0)<p class="mt-2 text-xs text-slate-500">{{ __('تأمين مسترد :amount للقطعة', ['amount' => $f($it['deposit'])]) }}</p>@endif
+                            <div class="mt-auto flex items-center justify-between gap-2 pt-3">
+                                <span class="text-sm"><span class="text-slate-500">{{ __('للمدة') }}</span> <b class="tabular-nums" data-price>—</b></span>
+                                <div class="flex items-center gap-1" data-qtybox>
+                                    <button type="button" class="btn btn-ghost !size-9 !p-0 text-lg" data-dec aria-label="{{ __('إنقاص') }}">−</button>
+                                    <span class="w-7 text-center font-bold tabular-nums" data-qty>0</span>
+                                    <button type="button" class="btn btn-primary !size-9 !p-0 text-lg" data-inc aria-label="{{ __('إضافة') }}">+</button>
+                                </div>
                             </div>
+                            @if ($it['accessories'])
+                                <div class="mt-3 hidden rounded-xl bg-slate-50 p-2.5 dark:bg-slate-800/60" data-acc>
+                                    <div class="mb-1.5 text-xs font-medium text-slate-500">{{ __('يُستأجر معها عادة') }}</div>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        @foreach ($it['accessories'] as $aid)<button type="button" class="chip" data-add="{{ $aid }}">+ {{ $names[$aid] }}</button>@endforeach
+                                    </div>
+                                </div>
+                            @endif
                         </div>
                     </article>
                 @endforeach
@@ -178,6 +211,25 @@
         </form>
     </dialog>
 
+    {{-- تفاصيل المعدة (TAS-3019): معرض الصور بالسحب، والوصف، وجدول المواصفات، والأسعار، والملحقات المقترحة --}}
+    <dialog id="mInfo" class="m-auto w-full max-w-lg overflow-hidden rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mInfoT">
+        <div class="flex max-h-[90dvh] flex-col">
+            <div class="relative">
+                <div id="mInfoGal" class="flex snap-x snap-mandatory overflow-x-auto bg-slate-100 [scrollbar-width:none] dark:bg-slate-800"></div>
+                <div id="mInfoDots" class="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center gap-1.5"></div>
+                <button type="button" class="absolute top-2 end-2 grid size-9 place-items-center rounded-full bg-white/90 text-slate-700 shadow hover:bg-white dark:bg-slate-900/90 dark:text-slate-200" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+            </div>
+            <div class="space-y-4 overflow-y-auto p-5">
+                <div class="pe-10"><h3 id="mInfoT" class="text-lg font-bold leading-7"></h3><div id="mInfoCat" class="text-xs text-slate-500"></div></div>
+                <p id="mInfoDesc" class="whitespace-pre-line text-sm leading-6 text-slate-700 dark:text-slate-300"></p>
+                <section id="mInfoSpecsBox"><h4 class="mb-1.5 text-sm font-bold">{{ __('المواصفات') }}</h4><dl id="mInfoSpecs" class="divide-y divide-slate-200 rounded-xl border border-slate-200 text-sm dark:divide-slate-700 dark:border-slate-700"></dl></section>
+                <section><h4 class="mb-1.5 text-sm font-bold">{{ __('الأسعار') }}</h4><dl id="mInfoPrices" class="flex flex-wrap gap-1.5 text-sm"></dl><p id="mInfoDep" class="mt-2 text-xs text-slate-500"></p></section>
+                <section id="mInfoAccBox"><h4 class="mb-1.5 text-sm font-bold">{{ __('يُستأجر معها عادة') }}</h4><div id="mInfoAcc" class="flex flex-wrap gap-1.5"></div></section>
+            </div>
+            <div class="border-t border-slate-200 p-4 dark:border-slate-700"><button type="button" id="mInfoAdd" class="btn btn-primary w-full py-3 text-base"></button></div>
+        </div>
+    </dialog>
+
     <script>
     window.RM = (() => {
         const $ = (id) => document.getElementById(id);
@@ -185,6 +237,8 @@
         const base = @json(route('rental.menu', $token, false));
         const csrf = document.querySelector('meta[name=csrf-token]').content;
         const fmt = (n) => (+n || 0).toFixed(2);
+        const INFO = @json($info);
+        const NAMES = @json($names);
         const cart = {};
         let way = @json($s['delivery'] && ! $s['pickup'] ? 'delivery' : 'pickup'), last = null, timer = null;
 
@@ -230,7 +284,12 @@
             $('mBar').classList.toggle('hidden', !n); $('mBar').classList.toggle('flex', !!n);
             $('mBarCount').textContent = T.items.replace(':n', n);
             $('mBarTotal').textContent = fmt(sums().total);
-            document.querySelectorAll('[data-item]').forEach((a) => { a.querySelector('[data-qty]').textContent = cart[a.dataset.item] || 0; a.classList.toggle('ring-2', (cart[a.dataset.item] || 0) > 0); });
+            document.querySelectorAll('[data-item]').forEach((a) => {
+                const q = cart[a.dataset.item] || 0;
+                a.querySelector('[data-qty]').textContent = q; a.classList.toggle('ring-2', q > 0);
+                a.querySelector('[data-acc]')?.classList.toggle('hidden', !q);
+                a.querySelectorAll('[data-add]').forEach((c) => c.classList.toggle('chip-on', (cart[c.dataset.add] || 0) > 0));
+            });
             if ($('mDlg').open) summary();
         }
         function summary() {
@@ -277,9 +336,42 @@
             $('mTrack').classList.toggle('hidden', !$('mTrack').innerHTML);
         }
 
+        // إضافة قطعة: من البطاقة أو من الملحقات المقترحة أو من نافذة التفاصيل، في حدود المتاح للمدة
+        function addOne(id) {
+            const inc = document.querySelector(`[data-item="${id}"] [data-inc]`);
+            if (!inc || inc.disabled) return false;
+            cart[id] = (cart[id] || 0) + 1; bar(); requote(); return true;
+        }
+        function info(id) {
+            const it = INFO[id]; if (!it) return;
+            $('mInfoT').textContent = it.name; $('mInfoCat').textContent = it.cat || '';
+            $('mInfoGal').innerHTML = it.gallery.map((u) => `<img src="${esc(u)}" alt="" loading="lazy" class="aspect-[4/3] w-full shrink-0 snap-center object-cover">`).join('');
+            $('mInfoGal').hidden = !it.gallery.length; $('mInfoGal').scrollLeft = 0;
+            $('mInfoDots').innerHTML = it.gallery.length > 1 ? it.gallery.map((_, i) => `<span class="size-1.5 rounded-full ${i ? 'bg-white/50' : 'bg-white'}"></span>`).join('') : '';
+            $('mInfoDesc').textContent = it.description || ''; $('mInfoDesc').hidden = !it.description;
+            $('mInfoSpecs').innerHTML = it.specs.map(([k, v]) => `<div class="flex justify-between gap-4 px-3 py-2"><dt class="text-slate-500">${esc(k)}</dt><dd class="text-end font-medium">${esc(v)}</dd></div>`).join('');
+            $('mInfoSpecsBox').hidden = !it.specs.length;
+            $('mInfoPrices').innerHTML = it.prices.map((p) => `<div class="rounded-lg border border-slate-200 px-2 py-1 dark:border-slate-700"><dt class="inline text-slate-500">${esc(p.label)}</dt> <dd class="inline font-semibold tabular-nums">${fmt(p.price)}</dd></div>`).join('');
+            $('mInfoDep').textContent = it.deposit > 0 ? T.deposit_each.replace(':amount', fmt(it.deposit)) : '';
+            $('mInfoAcc').innerHTML = it.accessories.map((a) => `<button type="button" class="chip ${cart[a] ? 'chip-on' : ''}" data-add="${a}">+ ${esc(NAMES[a])}</button>`).join('');
+            $('mInfoAccBox').hidden = !it.accessories.length;
+            const sync = () => { $('mInfoAdd').textContent = cart[id] ? T.added.replace(':n', cart[id]) : T.add; };
+            sync();
+            $('mInfoAdd').onclick = () => { addOne(id); sync(); };
+            $('mInfo').showModal();
+        }
+        $('mInfoGal').addEventListener('scroll', () => {
+            const g = $('mInfoGal'), i = Math.round(Math.abs(g.scrollLeft) / Math.max(1, g.clientWidth));
+            [...$('mInfoDots').children].forEach((d, k) => d.className = `size-1.5 rounded-full ${k === i ? 'bg-white' : 'bg-white/50'}`);
+        }, {passive: true});
+        document.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-add]');
+            if (b && addOne(b.dataset.add)) b.classList.add('chip-on');
+        });
         document.querySelectorAll('[data-item]').forEach((a) => {
             const id = a.dataset.item;
-            a.querySelector('[data-inc]').onclick = () => { cart[id] = (cart[id] || 0) + 1; bar(); requote(); };
+            a.querySelectorAll('[data-info]').forEach((b) => b.onclick = () => info(id));
+            a.querySelector('[data-inc]').onclick = () => addOne(id);
             a.querySelector('[data-dec]').onclick = () => { cart[id] = Math.max(0, (cart[id] || 0) - 1); bar(); requote(); };
         });
         document.querySelectorAll('#mCats [data-cat]').forEach((b) => b.onclick = () => {

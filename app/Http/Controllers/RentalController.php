@@ -13,6 +13,7 @@ use App\Models\RentalItem;
 use App\Models\RentalRequest;
 use App\Models\RentalUnit;
 use App\Models\User;
+use App\Services\RentalCatalog;
 use App\Services\RentalIdentity;
 use App\Services\RentalMenu;
 use App\Services\Rentals;
@@ -266,8 +267,9 @@ class RentalController extends Controller
             }
         }
         $contract?->load('party', 'branch', 'deposit:id,public_id,number,amount', 'rentInvoice:id,public_id,number,total', 'lines.item', 'lines.unit', 'lines.location', 'establishment');
-        $items = RentalItem::where('establishment_id', $u->establishment_id)->where('is_active', true)->with(['units' => fn ($x) => $x->where('status', 'available')->orderBy('serial')])
+        $items = RentalItem::where('establishment_id', $u->establishment_id)->where('is_active', true)->with(['units' => fn ($x) => $x->where('status', 'available')->orderBy('serial'), 'card', 'accessories'])
             ->orderBy('category')->orderBy('name')->get();
+        $shown = $items->pluck('id')->all();
 
         return view('rentals.pos', [
             'register' => $register,
@@ -279,6 +281,8 @@ class RentalController extends Controller
             'items' => $items->map(fn (RentalItem $i) => [
                 'id' => $i->id, 'name' => $i->displayName(), 'cat' => $i->category ?: '', 'rates' => $i->rates(), 'pricing' => $i->pricing(), 'deposit' => (float) $i->deposit,
                 'serial' => $i->isSerial(), 'fleet' => $i->fleet(), 'units' => $i->units->map(fn ($x) => ['id' => $x->id, 'serial' => $x->serial])->values(),
+                // صورة بطاقة الصنف والملحقات المقترحة (TAS-3019)
+                'img' => $i->card?->thumbUrl(), 'acc' => array_values(array_intersect($i->accessories->pluck('id')->all(), $shown)),
             ])->values(),
             // مواقع الاستلام الأخرى (TAS-3004): مواقع فروع المستخدم غير موقع الصندوق
             'locations' => \App\Models\Location::with('branch:id,name')->whereIn('branch_id', $u->branchIds())->where('is_active', true)->where('id', '!=', (int) $register->location_id)
@@ -553,7 +557,7 @@ class RentalController extends Controller
             ->selectRaw('rental_item_id, SUM(quantity) q')->groupBy('rental_item_id')->pluck('q', 'rental_item_id');
 
         return view('rentals.items', [
-            'items' => RentalItem::where('establishment_id', $u->establishment_id)->with('units')->orderByDesc('is_active')->orderBy('category')->orderBy('name')->get(),
+            'items' => RentalItem::where('establishment_id', $u->establishment_id)->with(['units', 'card', 'accessories'])->orderByDesc('is_active')->orderBy('category')->orderBy('name')->get(),
             'out' => $out,
             'settings' => Rentals::settings($u->establishment),
         ]);
@@ -565,7 +569,9 @@ class RentalController extends Controller
         $item = DB::transaction(function () use ($request, $u) {
             [$data, $serials] = $this->itemData($request, null);
             $item = RentalItem::create($data + ['establishment_id' => $u->establishment_id]);
-            $this->syncUnits($item, $serials);
+            RentalCatalog::syncUnits($item, $serials);
+            RentalCatalog::syncAccessories($item, $request->input('accessories', []));
+            RentalCatalog::card($item);
             $this->rentals->productFor($item);
 
             return $item;
@@ -581,7 +587,9 @@ class RentalController extends Controller
         DB::transaction(function () use ($request, $item) {
             [$data, $serials] = $this->itemData($request, $item);
             $item->update($data);
-            $this->syncUnits($item, $serials, (array) $request->input('unit_status', []));
+            RentalCatalog::syncUnits($item, $serials, (array) $request->input('unit_status', []));
+            $request->has('accessories_form') && RentalCatalog::syncAccessories($item, $request->input('accessories', []));
+            RentalCatalog::card($item);
             $this->rentals->productFor($item);
         });
 
@@ -715,91 +723,10 @@ class RentalController extends Controller
     }
 
     /** @return array{0: array, 1: ?list<string>} */
+    /** إعداد المعدة من صفحة المعدات (الحقول بلا بادئة) — المنطق في RentalCatalog::data المشترك مع بطاقة الصنف */
     private function itemData(Request $request, ?RentalItem $item): array
     {
-        $d = $request->validate([
-            'name' => ['required', 'string', 'max:150'],
-            'name_en' => ['nullable', 'string', 'max:150'],
-            'category' => ['nullable', 'string', 'max:80'],
-            'tracking' => ['required', Rule::in(array_keys(RentalItem::TRACKING))],
-            'quantity' => ['nullable', 'integer', 'min:0', 'max:100000'],
-            'serials' => ['nullable', 'string', 'max:20000'],
-            'rate_hour' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
-            'rate_day' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
-            'rate_week' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
-            'rate_month' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
-            'deposit' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
-            'replacement_value' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
-            'notes' => ['nullable', 'string', 'max:2000'],
-            'is_active' => ['nullable', 'boolean'],
-            'custom_rates' => ['nullable', 'array', 'max:12'],
-            'custom_rates.*.key' => ['nullable', 'string', 'regex:/^x\d{1,3}$/'],
-            'custom_rates.*.name' => ['nullable', 'string', 'max:40'],
-            'custom_rates.*.name_en' => ['nullable', 'string', 'max:40'],
-            'custom_rates.*.count' => ['nullable', 'integer', 'min:1', 'max:8760'],
-            'custom_rates.*.per' => ['nullable', Rule::in(['hour', 'day'])],
-            'custom_rates.*.price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
-        ]);
-        // وحدات المدة التي يعرّفها التاجر (TAS-3004): الاسم والمدة (عدد ساعات أو أيام) والسعر، ومفتاح ثابت x1، x2… يبقى مع التعديل
-        $custom = [];
-        $used = collect($d['custom_rates'] ?? [])->pluck('key')->filter()->map(fn ($k) => (int) substr($k, 1));
-        $next = max(0, (int) $used->max(), (int) collect($item?->custom_rates ?? [])->map(fn ($r) => (int) substr($r['key'] ?? 'x0', 1))->max());
-        foreach (array_values($d['custom_rates'] ?? []) as $i => $r) {
-            $name = trim((string) ($r['name'] ?? ''));
-            if ($name === '' && empty($r['price'])) {
-                continue;
-            }
-            if ($name === '' || (int) ($r['count'] ?? 0) < 1 || (float) ($r['price'] ?? 0) <= 0) {
-                throw ValidationException::withMessages(['custom_rates.'.$i.'.name' => __('أكمل وحدة المدة: الاسم والمدة والسعر.')]);
-            }
-            $hours = (int) $r['count'] * (($r['per'] ?? 'hour') === 'day' ? 24 : 1);
-            if ($hours > 24 * 366) {
-                throw ValidationException::withMessages(['custom_rates.'.$i.'.count' => __('أطول وحدة مدة سنة.')]);
-            }
-            $custom[] = ['key' => $r['key'] ?? 'x'.(++$next), 'name' => mb_substr($name, 0, 40), 'name_en' => filled($r['name_en'] ?? null) ? mb_substr(trim($r['name_en']), 0, 40) : null,
-                'hours' => $hours, 'price' => round((float) $r['price'], 2)];
-        }
-        if (! $custom && ! collect(array_keys(RentalItem::PERIODS))->contains(fn ($p) => (float) ($d['rate_'.$p] ?? 0) > 0)) {
-            throw ValidationException::withMessages(['rate_day' => __('اكتب سعرًا واحدًا على الأقل (ساعة أو يوم أو أسبوع أو شهر أو وحدة تعرّفها).')]);
-        }
-        $serials = null;
-        if ($d['tracking'] === 'serial') {
-            $serials = collect(preg_split('/[\r\n,،]+/u', (string) ($d['serials'] ?? '')))->map(fn ($s) => mb_substr(trim($s), 0, 80))->filter()->unique()->values()->all();
-            if (! $serials) {
-                throw ValidationException::withMessages(['serials' => __('اكتب الأرقام التسلسلية للقطع (رقم في كل سطر).')]);
-            }
-        }
-        $data = collect($d)->except(['serials', 'custom_rates'])->all();
-        $data['custom_rates'] = $custom ?: null;
-        foreach (['rate_hour', 'rate_day', 'rate_week', 'rate_month', 'replacement_value'] as $k) {
-            $data[$k] = isset($d[$k]) && (float) $d[$k] > 0 ? round((float) $d[$k], 2) : null;
-        }
-        $data['deposit'] = round((float) ($d['deposit'] ?? 0), 2);
-        $data['quantity'] = $serials !== null ? count($serials) : (int) ($d['quantity'] ?? 1);
-        $data['is_active'] = $request->boolean('is_active', $item?->is_active ?? true);
-
-        return [$data, $serials];
-    }
-
-    /** القطع التسلسلية: تُضاف الجديدة، والمحذوفة من القائمة تُحذف إن لم تُستخدم في عقد وإلا تخرج من الخدمة */
-    private function syncUnits(RentalItem $item, ?array $serials, array $statuses = []): void
-    {
-        if ($serials === null) {
-            return;
-        }
-        $existing = $item->units()->get()->keyBy('serial');
-        foreach ($serials as $s) {
-            $unit = $existing[$s] ?? $item->units()->create(['serial' => $s]);
-            $st = $statuses[$unit->id] ?? null;
-            if (isset(RentalUnit::STATUSES[$st]) && $unit->status !== $st) {
-                $unit->update(['status' => $st]);
-            } elseif (isset($existing[$s]) && $unit->status === 'retired' && $st === null) {
-                $unit->update(['status' => 'available']); // أُعيد إلى القائمة
-            }
-        }
-        foreach ($existing->except($serials) as $gone) {
-            RentalContractLine::where('rental_unit_id', $gone->id)->exists() ? $gone->update(['status' => 'retired']) : $gone->delete();
-        }
+        return RentalCatalog::data($request->all() + ['is_active' => $request->boolean('is_active', $item?->is_active ?? true)], $item);
     }
 
     private function formData(User $u): array

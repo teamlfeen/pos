@@ -15,10 +15,12 @@ use App\Models\ModifierGroup;
 use App\Models\Establishment;
 use App\Models\Party;
 use App\Models\Product;
+use App\Models\RentalItem;
 use App\Models\TaxRate;
 use App\Models\WarrantyAgent;
 use App\Services\BelowCost;
 use App\Services\ProductLibrary;
+use App\Services\RentalCatalog;
 use App\Services\CategoryTree;
 use App\Services\DigitalGoods;
 use App\Services\PriceLists;
@@ -112,6 +114,13 @@ class ProductController extends Controller
             return $this->export($request, $products->with('taxRate')->get(), $format);
         }
         $products = $products->paginate(20)->withQueryString();
+        // معدات الإيجار (TAS-3019): كل المعدات مرة واحدة بقطعها وملحقاتها، وتُربط ببطاقاتها في الصفحة وتصير خيارات الملحقات
+        $rentOn = Addons::on($est, 'rental');
+        $rentalChoices = $rentOn ? RentalItem::with(['units', 'accessories'])->where('establishment_id', $est->id)->orderByDesc('is_active')->orderBy('name')->get() : collect();
+        if ($rentOn) {
+            $byCard = $rentalChoices->keyBy('card_product_id');
+            $products->getCollection()->each(fn (Product $p) => $p->setRelation('rentalItem', $byCard[$p->id] ?? null));
+        }
 
         $estProducts = fn () => DB::table('products')->where('establishment_id', $est->id)->whereNull('deleted_at')->where('has_variants', false);
         $levels = DB::table('stock_levels')->join('products', 'products.id', '=', 'stock_levels.product_id')
@@ -148,6 +157,9 @@ class ProductController extends Controller
             'sections' => $sections = ProductSections::for($est),
             'menuOn' => $sections['menu'],
             'groceryOn' => $sections['grocery'],
+            // معدات الإيجار (TAS-3019): قسم «الإيجار» في البطاقة، والملحقات من المعدات الأخرى
+            'rentOn' => $rentOn,
+            'rentalChoices' => $rentalChoices,
             'suppliers' => Party::where('establishment_id', $est->id)->where('is_supplier', true)->orderBy('name')->get(['id', 'public_id', 'name']),
         ]);
 
@@ -192,6 +204,7 @@ class ProductController extends Controller
             $this->syncBarcodes($product, $data['barcodes'] ?? '');
             $this->syncWholesale($request, $product, $data);
             $this->syncModifierGroups($request, $product, $data);
+            app(RentalCatalog::class)->fromProduct($request, $product);
             // الكمية الافتتاحية عند الإنشاء: رصيد أول في الموقع المختار بتكلفة الصنف (قيد «رصيد افتتاحي»)
             $qty = (float) ($data['opening_qty'] ?? 0);
             if ($qty > 0 && $product->type === 'stock' && ! $product->track_batches && ! $product->track_serials && ! $request->boolean('with_variants')) {
@@ -276,6 +289,7 @@ class ProductController extends Controller
             $product->update($this->attributes($request, $data, $product));
             $this->syncWholesale($request, $product, $data);
             $this->syncModifierGroups($request, $product, $data);
+            app(RentalCatalog::class)->fromProduct($request, $product);
             if ($product->has_variants) {
                 app(VariantService::class)->syncFromParent($product);
 
@@ -698,8 +712,9 @@ class ProductController extends Controller
         return [
             ...collect($data)->except(['barcodes', 'has_units', 'units', 'branch_prices', 'brand', 'custom', 'wholesale_price', 'online_price', 'opening_qty', 'opening_location_id', 'components', 'specs', 'storage', 'storage_public', 'fulfilments', 'store_note', 'store_gift', 'preorder', 'preorder_eta', 'preorder_pay', 'preorder_deposit', 'preorder_limit', 'modifier_groups', 'digital_max_downloads', 'digital_link_days', 'digital_low_at', 'digital_pattern', 'digital_instructions', 'allergens', 'net_amount', 'net_unit', 'pack_count', 'order_step', 'order_min', 'order_max', ...array_map(fn ($k) => 'nutrition_'.$k, array_keys(Product::NUTRIENTS))])->all(),
             ...$this->digitalAttributes($data, $product),
-            // مواصفات صفحة المنتج تأتي من قسم «المتجر الإلكتروني» في النافذة حين تكون إضافته مفعّلة
-            ...($request->has('store_form') ? ['specs' => is_array($data['specs'] ?? null) ? Product::cleanSpecs($data['specs']) : Product::parseSpecs($data['specs'] ?? null), 'store_note' => $request->boolean('store_note'), 'store_gift' => $request->boolean('store_gift')] : []),
+            // مواصفات صفحة المنتج تأتي من قسم «المتجر الإلكتروني»، أو من قسم «الإيجار» حين لا يكون المتجر مفعّلًا (TAS-3019)
+            ...($request->has('store_form') || $request->has('specs_form') ? ['specs' => is_array($data['specs'] ?? null) ? Product::cleanSpecs($data['specs']) : Product::parseSpecs($data['specs'] ?? null)] : []),
+            ...($request->has('store_form') ? ['store_note' => $request->boolean('store_note'), 'store_gift' => $request->boolean('store_gift')] : []),
             // الشراء المسبق (TAS-2878) من قسم المتجر أيضًا
             ...($request->has('store_form') ? ['preorder' => $request->boolean('preorder'), 'preorder_eta' => $data['preorder_eta'] ?? null, 'preorder_pay' => $data['preorder_pay'] ?? 'full',
                 'preorder_deposit' => ($data['preorder_pay'] ?? null) === 'deposit' ? (int) $data['preorder_deposit'] : null, 'preorder_limit' => isset($data['preorder_limit']) ? (float) $data['preorder_limit'] : null] : []),
