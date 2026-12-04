@@ -165,7 +165,7 @@ class ProductAlternativesTest extends TestCase
         $id = $this->sell([[$rx->id, 1]], ['number' => 'RX-5521', 'doctor' => 'د. منى'])->assertCreated()->json('id');
 
         $invoice = Invoice::where('kind', 'sale')->latest('id')->firstOrFail();
-        $this->assertSame(['number' => 'RX-5521', 'doctor' => 'د. منى'], $invoice->meta['prescription']);
+        $this->assertEquals(['number' => 'RX-5521', 'doctor' => 'د. منى'], $invoice->meta['prescription']); // MySQL يرتب مفاتيح JSON
         $this->get(route('invoices.show', $invoice))->assertOk()->assertSee('RX-5521')->assertSee('د. منى');
     }
 
