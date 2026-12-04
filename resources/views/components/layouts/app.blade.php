@@ -409,6 +409,9 @@
                             <form method="POST" action="{{ route('locale') }}" class="sm:hidden">@csrf<input type="hidden" name="locale" value="{{ $l }}"><button class="w-full rounded-xl px-3 py-2 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" lang="{{ $l }}">{{ \App\Support\Locales::NAMES[$l] }}</button></form>
                         @endforeach
                         <button type="button" onclick="toggleTheme()" class="w-full rounded-xl px-3 py-2 text-start text-sm hover:bg-slate-100 sm:hidden dark:hover:bg-slate-800"><span class="dark:hidden">{{ __('الوضع الداكن') }}</span><span class="hidden dark:inline">{{ __('الوضع الفاتح') }}</span></button>
+                        <a href="{{ route('me.account') }}" @class(['flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800', 'font-semibold' => request()->routeIs('me.account')]) data-account-link>
+                            <svg class="size-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4"/></svg>{{ __('حسابي وتسجيل الدخول') }}
+                        </a>
                         <a href="{{ route('preferences') }}" @class(['flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800', 'font-semibold' => request()->routeIs('preferences')]) data-prefs-link>
                             <svg class="size-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>{{ __('التفضيلات') }}
                         </a>

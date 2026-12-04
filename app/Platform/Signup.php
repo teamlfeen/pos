@@ -275,7 +275,7 @@ class Signup
             if ($req->setup_method === 'ai' && filled($req->description)) {
                 self::applyAdvice($owner->establishment, SetupAdvisor::analyze($req->description), $setup, $req);
             }
-            $owner->forceFill(['email_verified_at' => $req->email_verified_at])->save();
+            $owner->forceFill(['email_verified_at' => $req->email_verified_at, 'phone_verified_at' => $req->phone_verified_at])->save();
             $req->forceFill(['user_id' => $owner->id, 'completed_at' => now(), 'plan' => $plan->code, 'cycle' => $setup['cycle'], 'business_mode' => $setup['business_mode']])->save();
             // طلبات أخرى مفتوحة بالبريد نفسه تُغلق، فلا تعيد روابطها المعالج بعد إنشاء المتجر
             SignupRequest::query()->whereKeyNot($req->id)->whereNull('completed_at')->whereRaw('lower(email) = ?', [mb_strtolower((string) $req->email)])

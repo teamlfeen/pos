@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AccountingController;
 use App\Http\Controllers\AccountTransferController;
 use App\Http\Controllers\ActivityAccessController;
@@ -231,6 +232,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/stores/{store}/legal', [Admin\StoreController::class, 'legal'])->name('stores.legal');
         Route::post('/stores/{store}/branch-brands', [Admin\StoreController::class, 'branchBrands'])->name('stores.branch-brands');
         Route::put('/stores/{store}/activity-access', [Admin\StoreController::class, 'activityAccess'])->name('stores.activity-access');
+        // بيانات دخول المالك (TAS-3051): تعديل بسبب، ورابط تعيين كلمة المرور، وإعادة التوثيق
+        Route::put('/stores/{store}/owner', [Admin\StoreController::class, 'owner'])->name('stores.owner');
+        Route::post('/stores/{store}/owner/password-link', [Admin\StoreController::class, 'ownerPasswordLink'])->middleware('throttle:6,1')->name('stores.owner.password-link');
+        Route::post('/stores/{store}/owner/verification', [Admin\StoreController::class, 'ownerVerification'])->middleware('throttle:6,1')->name('stores.owner.verification');
         Route::post('/sector-requests/{sectorRequest}', [Admin\StoreController::class, 'sectorRequest'])->name('sector-requests.decide');
         Route::get('/stores/{store}/legal/document', [Admin\StoreController::class, 'legalDocument'])->name('stores.legal.document');
         Route::controller(Admin\LfeenMerchantController::class)->prefix('/stores/{store}/lfeen')->name('stores.lfeen.')->middleware('throttle:30,1')->group(function () {
@@ -417,6 +422,9 @@ Route::prefix('rent/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller
     Route::get('/status', 'status')->middleware('throttle:60,1')->name('rental.menu.status');
 });
 Route::get('/m/{token}/logo.png', [TableMenuController::class, 'logo'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:60,1')->name('branch.menu.logo');
+// رابط توثيق البريد (TAS-3051): موقّع ومؤقت، يعمل بلا دخول
+Route::get('/account/verify-email/{user}/{hash}', [AccountController::class, 'verifyEmail'])->wherePublicId('user')->middleware(['signed', 'throttle:10,1'])->name('account.verify-email');
+
 Route::get('/media/menu/{file}', [TableMenuController::class, 'media'])->where('file', '[0-9]+-[a-z0-9]{16}\.(webp|mp4|webm)')->name('menu.media');
 
 // حساب العميل الموحّد على المنصة (TAS-2926): «حسابي» (بياناته، وعناوينه، وطلباته في كل المتاجر، والمتاجر التي شاركها بياناته)،
@@ -673,6 +681,17 @@ Route::middleware('auth')->group(function () {
     Route::get('/preferences', [UserPreferenceController::class, 'show'])->name('preferences');
     Route::put('/preferences', [UserPreferenceController::class, 'update'])->name('preferences.update');
     Route::post('/me/preferences', [UserPreferenceController::class, 'patch'])->middleware('throttle:60,1')->name('me.preferences');
+    // «حسابي» (TAS-3051): البريد والجوال برمز تحقق، وكلمة المرور بالحالية، والخروج من الأجهزة الأخرى، وسجل التغييرات
+    Route::controller(AccountController::class)->prefix('me/account')->name('me.account')->group(function () {
+        Route::get('/', 'show')->name('');
+        Route::post('/password', 'password')->middleware('throttle:10,1,account-pass')->name('.password');
+        Route::post('/sessions', 'logoutOthers')->middleware('throttle:10,1,account-pass')->name('.logout-others');
+        Route::post('/verify-email', 'sendVerification')->middleware('throttle:3,1,account-verify')->name('.verification');
+        Route::post('/{field}', 'request')->whereIn('field', ['email', 'phone'])->middleware('throttle:6,1,account-code')->name('.request');
+        Route::post('/{field}/resend', 'resend')->whereIn('field', ['email', 'phone'])->middleware('throttle:6,1,account-code')->name('.resend');
+        Route::post('/{field}/confirm', 'confirm')->whereIn('field', ['email', 'phone'])->middleware('throttle:10,1,account-confirm')->name('.confirm');
+        Route::post('/{field}/cancel', 'cancel')->whereIn('field', ['email', 'phone'])->name('.cancel');
+    });
 
     Route::controller(DataImportController::class)->prefix('imports')->name('imports.')->group(function () {
         Route::get('/', 'index')->name('index');

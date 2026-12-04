@@ -12,6 +12,7 @@ use App\Models\SubscriptionPayment;
 use App\Platform\PlanLimits;
 use App\Platform\StoreProvisioner;
 use App\Platform\SubscriptionBilling;
+use App\Services\AccountSecurity;
 use App\Services\LegalVerification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -51,7 +53,8 @@ class StoreController extends Controller
         return view('admin.store', [
             'store' => $store,
             'sub' => $store->subscription,
-            'owner' => $store->users()->where('role', 'owner')->first(),
+            'owner' => $owner = $store->users()->where('role', 'owner')->first(),
+            'accountLog' => $owner ? \App\Models\AccountChange::query()->where('establishment_id', $store->id)->with('user:id,name', 'admin:id,name')->latest('id')->limit(30)->get() : collect(),
             'usage' => $limits->usage($store->id),
             'plans' => Plan::orderBy('sort')->get(),
             'payments' => $store->subscriptionPayments()->with('plan', 'recorder')->latest('id')->get(),
@@ -156,6 +159,51 @@ class StoreController extends Controller
         $store->subscription->update(['status' => 'suspended', 'suspend_reason' => $data['reason']]);
 
         return back()->with('status', __('تم إيقاف المتجر. لا يستطيع مستخدموه الدخول إلى النظام.'));
+    }
+
+    /** تعديل بيانات المالك (TAS-3051): الاسم والبريد والجوال بسبب يُسجَّل، ويُشعَر المالك بالبريد */
+    public function owner(Request $request, Establishment $store): RedirectResponse
+    {
+        $owner = $this->ownerOf($store);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'email:rfc', 'max:190'],
+            'phone' => ['nullable', 'string', 'max:20'],
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ], [], ['reason' => __('سبب التعديل')]);
+        if (filled($data['phone']) && ! preg_match('/^05\d{8}$/', AccountSecurity::phone($data['phone']))) {
+            throw ValidationException::withMessages(['phone' => __('اكتب رقم الجوال بالصيغة 05XXXXXXXX.')]);
+        }
+        $changed = AccountSecurity::adminUpdate($owner, $data, $data['reason'], $request->user('platform'), $request);
+
+        return back()->with('status', ! $changed ? __('لم يتغيّر شيء.') : (in_array('email', $changed, true)
+            ? __('حُفظت بيانات المالك. أُرسل رابط توثيق إلى البريد الجديد، وإشعار إلى البريد السابق.')
+            : __('حُفظت بيانات المالك، وأُشعر بالبريد.')));
+    }
+
+    /** رابط تعيين كلمة المرور للمالك (لا يكتب المشرف كلمة مرور) */
+    public function ownerPasswordLink(Request $request, Establishment $store): RedirectResponse
+    {
+        $owner = $this->ownerOf($store);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']], [], ['reason' => __('السبب')]);
+        AccountSecurity::sendPasswordLink($owner, $data['reason'], $request->user('platform'), $request);
+
+        return back()->with('status', __('أُرسل رابط تعيين كلمة المرور إلى :email.', ['email' => $owner->email]));
+    }
+
+    /** إعادة إرسال رابط توثيق البريد للمالك */
+    public function ownerVerification(Request $request, Establishment $store): RedirectResponse
+    {
+        $owner = $this->ownerOf($store);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']], [], ['reason' => __('السبب')]);
+        AccountSecurity::sendVerification($owner, $data['reason'], $request->user('platform'), $request);
+
+        return back()->with('status', __('أُرسل رابط التوثيق إلى :email.', ['email' => $owner->email]));
+    }
+
+    private function ownerOf(Establishment $store): \App\Models\User
+    {
+        return $store->users()->where('role', 'owner')->firstOrFail();
     }
 
     /** توثيق المنشأة (TAS-2787): الأدمن يصحّح نوع الكيان وأرقامه، ثم يعتمد الشارات الصحيحة أو يرفض بسبب */

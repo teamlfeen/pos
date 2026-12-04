@@ -21,12 +21,22 @@
             <h2 class="font-bold">{{ __('المنشأة والمالك') }}</h2>
             <dl class="mt-3 space-y-2 text-sm">
                 <div><dt class="text-slate-500">{{ __('المالك') }}</dt><dd>{{ $owner?->name ?? '—' }}</dd></div>
-                <div><dt class="text-slate-500">{{ __('البريد') }}</dt><dd dir="ltr" class="text-end">{{ $owner?->email ?? '—' }}</dd></div>
-                <div><dt class="text-slate-500">{{ __('الجوال') }}</dt><dd dir="ltr" class="text-end">{{ $owner?->phone ?? '—' }}</dd></div>
+                <div><dt class="text-slate-500">{{ __('البريد') }}</dt><dd class="flex flex-wrap items-center justify-between gap-2"><span dir="ltr">{{ $owner?->email ?? '—' }}</span>@if ($owner)<span @class(['badge', 'badge-good' => $owner->email_verified_at, 'badge-warn' => ! $owner->email_verified_at]) data-owner-email="{{ $owner->email_verified_at ? 'verified' : 'unverified' }}">{{ $owner->email_verified_at ? __('موثّق') : __('غير موثّق') }}</span>@endif</dd></div>
+                <div><dt class="text-slate-500">{{ __('الجوال') }}</dt><dd class="flex flex-wrap items-center justify-between gap-2"><span dir="ltr">{{ $owner?->phone ?? '—' }}</span>@if ($owner?->phone)<span @class(['badge', 'badge-good' => $owner->phone_verified_at, 'badge-warn' => ! $owner->phone_verified_at])>{{ $owner->phone_verified_at ? __('موثّق') : __('غير موثّق') }}</span>@endif</dd></div>
                 <div><dt class="text-slate-500">{{ __('الرقم الضريبي') }}</dt><dd dir="ltr" class="text-end">{{ $store->vat_number ?? '—' }}</dd></div>
                 <div><dt class="text-slate-500">{{ __('نوع الكيان') }}</dt><dd>{{ isset(\App\Models\Establishment::LEGAL_TYPES[$store->legal_type]) ? __(\App\Models\Establishment::LEGAL_TYPES[$store->legal_type]) : '—' }} · <a href="#legal" class="hover:underline">{{ __(\App\Models\Establishment::LEGAL_STATES[$store->legal_status][0] ?? '') }}</a></dd></div>
                 <div><dt class="text-slate-500">{{ __('آخر دخول') }}</dt><dd><bdi>{{ $stats['last_login'] ? \Illuminate\Support\Carbon::parse($stats['last_login'])->timezone($tz)->format('Y-m-d H:i') : '—' }}</bdi></dd></div>
             </dl>
+            @if ($owner)
+                {{-- بيانات دخول المالك (TAS-3051): كل إجراء بسبب يُسجَّل ويُشعَر المالك بالبريد --}}
+                <div class="mt-4 flex flex-wrap gap-2 border-t border-slate-200 pt-3 dark:border-slate-800" data-owner-actions>
+                    <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" onclick="openForm('dlg-owner', {name: @js($owner->name), email: @js($owner->email), phone: @js($owner->phone)}, '{{ route('admin.stores.owner', $store) }}', 'PUT')">{{ __('تعديل بيانات المالك') }}</button>
+                    <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" onclick="openForm('dlg-owner-pass')">{{ $owner->isPendingInvite() ? __('إعادة إرسال الدعوة') : __('رابط تعيين كلمة المرور') }}</button>
+                    @unless ($owner->email_verified_at)
+                        <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" onclick="openForm('dlg-owner-verify')">{{ __('إعادة إرسال التوثيق') }}</button>
+                    @endunless
+                </div>
+            @endif
         </section>
         <section class="card">
             <h2 class="font-bold">{{ __('الاستخدام') }}</h2>
@@ -343,6 +353,47 @@
         <h2 class="mb-2 font-bold">{{ __('الإضافات') }}</h2>
         @include('partials.addon-ledger', ['invoiceRoute' => 'admin.payments.invoice'])
     </section>
+
+    @if ($owner)
+        <section class="card mt-4 overflow-x-auto p-0" id="account-log" data-account-log>
+            <h2 class="px-5 pt-4 font-bold">{{ __('سجل بيانات الدخول') }}</h2>
+            <p class="px-5 text-xs text-slate-500">{{ __('تغييرات البريد والجوال وكلمة المرور لمستخدمي المتجر، من أصحابها أو من فريق المنصة.') }}</p>
+            <table class="mt-3 w-full text-sm">
+                <thead class="bg-slate-50 text-slate-500 dark:bg-slate-800/50"><tr>
+                    <th class="px-5 py-2 text-start font-medium">{{ __('الوقت') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('المستخدم') }}</th>
+                    <th class="px-3 py-2 text-start font-medium">{{ __('التغيير') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('التفاصيل') }}</th>
+                    <th class="px-3 py-2 text-start font-medium">{{ __('مَن غيّره') }}</th><th class="px-3 py-2 text-start font-medium">{{ __('السبب') }}</th>
+                </tr></thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                    @forelse ($accountLog as $c)
+                        <tr>
+                            <td class="whitespace-nowrap px-5 py-2"><bdi>{{ $c->created_at?->timezone($tz)->format('Y-m-d H:i') }}</bdi></td>
+                            <td class="whitespace-nowrap px-3 py-2">{{ $c->user?->name }}</td>
+                            <td class="whitespace-nowrap px-3 py-2">{{ $c->label() }}</td>
+                            <td class="px-3 py-2">@if ($c->change_type === 'name'){{ $c->detail() }}@else<bdi dir="ltr">{{ $c->detail(ltr: true) }}</bdi>@endif</td>
+                            <td class="whitespace-nowrap px-3 py-2">{{ $c->actor === 'platform' ? ($c->admin?->name ?? __('فريق المنصة')) : __('صاحب الحساب') }}</td>
+                            <td class="min-w-48 px-3 py-2 text-slate-500">{{ $c->reason ?? '—' }}</td>
+                        </tr>
+                    @empty
+                        <x-empty-row :cols="6" compact>{{ __('لا تغييرات بعد.') }}</x-empty-row>
+                    @endforelse
+                </tbody>
+            </table>
+        </section>
+
+        <x-form-dialog id="dlg-owner" :label="__('المالك')" :title="__('تعديل بيانات المالك')" :action="route('admin.stores.owner', $store)" :hint="__('يُشعَر المالك بالبريد بكل تغيير وسببه. البريد الجديد يحتاج توثيقًا، ولا تتغير كلمة المرور من هنا.')">
+            <div class="sm:col-span-2"><label class="label">{{ __('اسم المالك') }}</label><input name="name" required maxlength="120" class="input"></div>
+            <div><label class="label">{{ __('البريد الإلكتروني') }}</label><input type="email" name="email" required maxlength="190" class="input" dir="ltr"></div>
+            <div><label class="label">{{ __('الجوال') }}</label><input type="tel" name="phone" maxlength="20" class="input" dir="ltr" placeholder="05XXXXXXXX"></div>
+            <div class="sm:col-span-2"><label class="label">{{ __('سبب التعديل') }}</label><textarea name="reason" rows="2" required minlength="3" maxlength="500" class="input" placeholder="{{ __('مثال: طلب المالك ذلك من الدعم في التذكرة رقم…') }}"></textarea></div>
+        </x-form-dialog>
+        <x-form-dialog id="dlg-owner-pass" :label="__('كلمة المرور')" :title="$owner->isPendingInvite() ? __('إعادة إرسال الدعوة') : __('رابط تعيين كلمة المرور')" :action="route('admin.stores.owner.password-link', $store)" :submit="__('إرسال الرابط')" :hint="__('يصل إلى :email رابط يعيّن به المالك كلمة مرور جديدة بنفسه.', ['email' => $owner->email])">
+            <div class="sm:col-span-2"><label class="label">{{ __('السبب') }}</label><textarea name="reason" rows="2" required minlength="3" maxlength="500" class="input"></textarea></div>
+        </x-form-dialog>
+        <x-form-dialog id="dlg-owner-verify" :label="__('التوثيق')" :title="__('إعادة إرسال التوثيق')" :action="route('admin.stores.owner.verification', $store)" :submit="__('إرسال الرابط')" :hint="__('يصل إلى :email رابط توثيق صالح :days أيام.', ['email' => $owner->email, 'days' => \App\Services\AccountSecurity::VERIFY_DAYS])">
+            <div class="sm:col-span-2"><label class="label">{{ __('السبب') }}</label><textarea name="reason" rows="2" required minlength="3" maxlength="500" class="input"></textarea></div>
+        </x-form-dialog>
+    @endif
 
     <x-form-dialog id="dlg-sub" :label="__('الاشتراك')" :action="route('admin.stores.subscription', $store)">
         <div><label class="label">{{ __('الباقة') }}</label><select required name="plan_id" class="input">@foreach ($plans as $p)<option value="{{ $p->id }}">{{ $p->name }}</option>@endforeach</select></div>
