@@ -12,6 +12,7 @@
     $fmt = fn ($v) => $v === null ? null : rtrim(rtrim(number_format((float) $v, 4, '.', ''), '0'), '.');
     $refLabel = fn ($r) => $r ? (($r['low'] !== null && $r['high'] !== null) ? $fmt($r['low']).' – '.$fmt($r['high']) : ($r['low'] !== null ? '≥ '.$fmt($r['low']) : ($r['high'] !== null ? '≤ '.$fmt($r['high']) : ($r['text'] ?? '')))) : '—';
     $badge = fn ($s) => ['badge whitespace-nowrap', 'badge-warn' => in_array($s, ['ordered', 'ready'], true), 'badge-good' => $s === 'approved', 'badge-bad' => $s === 'cancelled'];
+    $dt = fn ($d) => $d ? "\u{2066}".$d->timezone($tz)->format('Y-m-d H:i')."\u{2069}" : '';
     $delivered = in_array($order->status, ['approved', 'delivered'], true);
 @endphp
 <x-layouts.app :title="__('طلب فحص :number', ['number' => $order->number])">
@@ -162,7 +163,7 @@
                             @endif
                         @endif
                         @if ($item->status === 'approved')
-                            <span class="text-slate-500">{{ __('اعتمدها :name في :t', ['name' => $item->approver?->name ?? '—', 't' => $item->approved_at?->timezone($tz)->format('Y-m-d H:i')]) }}</span>
+                            <span class="text-slate-500">{{ __('اعتمدها :name في :t', ['name' => $item->approver?->name ?? '—', 't' => $dt($item->approved_at)]) }}</span>
                             @if ($canApprove && $order->status !== 'delivered')
                                 <form method="POST" action="{{ route('lab.orders.items.reopen', [$order, $item]) }}" onsubmit="return confirm(@js(__('إلغاء الاعتماد لتصحيح النتيجة؟')))">@csrf<button class="btn btn-ghost !py-1">{{ __('إلغاء الاعتماد') }}</button></form>
                             @endif
@@ -208,7 +209,7 @@
                         <button class="btn btn-primary w-full">{{ $order->status === 'delivered' ? __('إعادة التسليم') : __('تسليم النتيجة') }}</button>
                     </form>
                     @if ($wa = \App\Services\Lab::whatsappUrl($order))<a href="{{ $wa }}" target="_blank" rel="noopener" class="btn btn-ghost w-full">{{ __('إرسال عبر واتساب') }}</a>@endif
-                    @if ($order->delivered_at)<p class="text-xs text-slate-500">{{ __('سُلّمت :t', ['t' => $order->delivered_at->timezone($tz)->format('Y-m-d H:i')]) }}@if ($order->viewed_at) · {{ __('فتحها المريض :t', ['t' => $order->viewed_at->timezone($tz)->format('Y-m-d H:i')]) }}@endif</p>@endif
+                    @if ($order->delivered_at)<p class="text-xs text-slate-500">{{ __('سُلّمت :t', ['t' => $dt($order->delivered_at)]) }}@if ($order->viewed_at) · {{ __('فتحها المريض :t', ['t' => $dt($order->viewed_at)]) }}@endif</p>@endif
                 @else
                     <p class="text-sm text-slate-500">{{ __('يظهر رابط النتيجة بعد اعتماد كل الفحوص.') }}</p>
                 @endif
