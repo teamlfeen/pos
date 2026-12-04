@@ -26,7 +26,7 @@
                     @if (! $isSaved && $fromEnv)<span class="text-xs text-slate-500">{{ __('من إعداد الخادم') }}</span>@endif
                 </div>
                 <input id="{{ $prefix }}-{{ $k }}" name="{{ $prefix }}[{{ $k }}]" @if ($secret) type="password" autocomplete="new-password" @else autocomplete="off" @endif class="input font-mono" dir="ltr"
-                    @if ($secret) placeholder="{{ $isSaved ? '•••••••• '.__('محفوظ') : ($fromEnv ? '•••••••• '.__('من إعداد الخادم') : '') }}" @else value="{{ old($prefix.'.'.$k, $state['values'][$k]) }}" placeholder="{{ $fromEnv ? config($config.'.'.$k) : $ph }}" @endif>
+                    @if ($secret) placeholder="{{ $isSaved ? '•••••••• '.__('محفوظ') : ($fromEnv ? '•••••••• '.__('من إعداد الخادم') : '') }}" @else value="{{ old($prefix.'.'.$k, $state['values'][$k]) }}" @php $hint = $fromEnv ? config($config.'.'.$k) : $ph; @endphp placeholder="@if (filled($hint))&lrm;{{ $hint }}&lrm;@endif" @endif>
                 @error($prefix.'.'.$k)<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
             </div>
         @endforeach
