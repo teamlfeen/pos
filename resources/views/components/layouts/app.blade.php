@@ -155,7 +155,7 @@
             ['appointments.index', 'تقويم المواعيد', 'M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1zM9 15l2 2 4-4', $u->can('sell')],
             ['appointments.setup', 'الخدمات ومقدموها', 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM4 21v-1a6 6 0 0112 0v1M19 8v6M16 11h6', $u->can('settings')],
         ],
-        'المجمع الطبي' => [
+        'لفين الطبي' => [
             ['medical.index', 'الاستقبال والزيارات', 'M12 21s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 11c0 5.6-7 10-7 10zM12 9v4M10 11h4', $u->can('sell')],
             ['medical.patients.index', 'ملفات المرضى', 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z', $u->can('sell')],
             ['medical.claims.index', 'مطالبات التأمين', 'M9 12h6M9 16h6M7 3h7l5 5v12a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1z', $u->can('manage-cash') || $u->can('reports')],
