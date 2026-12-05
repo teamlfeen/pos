@@ -242,4 +242,13 @@ class LfeenPaymentsMerchantsTest extends TestCase
             $this->assertArrayHasKey($k, $en, $k);
         }
     }
+
+    public function test_documents_due_reads_the_live_flat_requirements_list(): void
+    {
+        // كما ردّ test-api لمطعم الواحة (TAS-3093): بلا هذا لا يُرفع السجل ولا خطاب الآيبان تلقائيًا
+        $live = new LfeenPayMerchant(['requirements' => ['document.commercial_registration', 'document.iban_letter', 'document.vat_certificate', 'bank_account.verification']]);
+        $this->assertSame(['commercial_registration', 'iban_letter', 'vat_certificate'], $live->documentsDue());
+        $this->assertSame([], (new LfeenPayMerchant(['requirements' => []]))->documentsDue());
+        $this->assertSame(['vat_certificate'], (new LfeenPayMerchant(['requirements' => ['documents_due' => ['vat_certificate']]]))->documentsDue());
+    }
 }

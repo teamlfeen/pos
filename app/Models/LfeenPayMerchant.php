@@ -74,7 +74,13 @@ class LfeenPayMerchant extends Model
     /** المستندات المطلوبة التي لم تُرفع أو رُفضت @return list<string> */
     public function documentsDue(): array
     {
-        return array_values((array) ($this->requirements['documents_due'] ?? []));
+        $req = (array) $this->requirements;
+        if (array_is_list($req)) {
+            // العقد الحي (TAS-3093): قائمة مسطحة ["document.commercial_registration", …]
+            return array_values(array_map(fn ($r) => substr($r, 9), array_filter($req, fn ($r) => is_string($r) && str_starts_with($r, 'document.'))));
+        }
+
+        return array_values((array) ($req['documents_due'] ?? []));
     }
 
     /** آخر مستند من كل نوع @return array<string, array> */

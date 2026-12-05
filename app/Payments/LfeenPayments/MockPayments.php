@@ -119,16 +119,16 @@ class MockPayments
                 [$p['failure_code'], $p['failure_message']] = ['authentication_failed', 'The verification code is incorrect.'];
                 $self->save($p);
 
-                return $p['return_url'].(str_contains($p['return_url'], '?') ? '&' : '?').'payment_id='.$p['id'];
+                return $p['return_url'].(str_contains($p['return_url'], '?') ? '&' : '?').'payment_intent='.$p['id'];
             }
             $action = 'pay';
         }
         $digits = preg_replace('/\D/', '', (string) $cardNumber) ?: '4111111111111111';
         $last4 = substr($digits, -4);
         $decline = $bnpl ? ($action === 'decline' ? ['bnpl_rejected', 'The customer was not approved for this plan.'] : null) : (self::DECLINES[$last4] ?? null);
-        $p['payment_method'] = $bnpl ? ['type' => $p['method'], 'brand' => null, 'last4' => null, 'wallet' => null] : [
+        $p['payment_method_details'] = $bnpl ? ['type' => $p['method'], 'brand' => null, 'last4' => null, 'wallet' => null] : [
             'type' => $p['method'] === 'apple_pay' ? 'apple_pay' : 'card',
-            'brand' => $p['method'] === 'mada' || in_array(substr($digits, 0, 6), HyperPay::madaBins(), true) ? 'mada' : (in_array($digits[0], ['5', '2'], true) ? 'mastercard' : 'visa'),
+            'brand' => $p['method'] === 'mada' || in_array(substr($digits, 0, 6), HyperPay::madaBins(), true) ? 'MADA' : (in_array($digits[0], ['5', '2'], true) ? 'MASTER' : 'VISA'),
             'last4' => $last4, 'wallet' => $p['method'] === 'apple_pay' ? 'apple_pay' : null,
         ];
         if ($decline) {
@@ -140,7 +140,7 @@ class MockPayments
         }
         $self->save($p);
 
-        return $p['return_url'].(str_contains($p['return_url'], '?') ? '&' : '?').'payment_id='.$p['id'];
+        return $p['return_url'].(str_contains($p['return_url'], '?') ? '&' : '?').'payment_intent='.$p['id'];
     }
 
     private function create(array $in): array
@@ -181,7 +181,7 @@ class MockPayments
             'id' => $id, 'client' => $this->clientId, 'merchant' => $m['id'], 'amount' => $in['amount'], 'amount_refunded' => 0,
             'currency' => 'SAR', 'method' => $in['method'], 'channel' => $in['channel'], 'status' => 'requires_payment', 'merchant_reference' => (string) $in['merchant_reference'],
             'description' => $in['description'] ?? null, 'return_url' => (string) $in['return_url'], 'cancel_url' => $in['cancel_url'] ?? null,
-            'customer' => $in['customer'] ?? null, 'metadata' => $in['metadata'] ?? null, 'payment_method' => null,
+            'customer' => $in['customer'] ?? null, 'metadata' => $in['metadata'] ?? null, 'payment_method_details' => null,
             'failure_code' => null, 'failure_message' => null, 'created_at' => now()->utc()->toIso8601ZuluString(),
             'expires_at' => now()->addSeconds($ttl)->utc()->toIso8601ZuluString(), 'paid_at' => null, 'canceled_at' => null, 'refunds' => [],
         ];
@@ -209,6 +209,9 @@ class MockPayments
     {
         if (blank($in['payment_intent'] ?? null)) {
             return [400, $this->errorBody('parameter_missing', 'payment_intent is required.', 'invalid_request', ['param' => 'payment_intent'])];
+        }
+        if (isset($in['reason']) && ! in_array($in['reason'], Payments::REFUND_REASONS, true)) {
+            return $this->invalid('reason', 'reason must be requested_by_customer, duplicate, fraudulent or other.');
         }
         $p = $this->find((string) $in['payment_intent']);
         if (! $p) {
@@ -333,7 +336,7 @@ class MockPayments
             'object' => 'payment_intent', 'id' => $p['id'], 'livemode' => false, 'merchant' => $p['merchant'], 'status' => $p['status'],
             'amount' => $p['amount'], 'amount_refunded' => $p['amount_refunded'], 'currency' => $p['currency'], 'method' => $p['method'],
             'merchant_reference' => $p['merchant_reference'], 'channel' => $p['channel'] ?? null, 'description' => $p['description'], 'checkout_url' => in_array($p['status'], ['requires_payment'], true) ? route('store.lfp.mock', $p['id']) : null,
-            'payment_method' => $p['payment_method'], 'authorization_code' => $p['authorization_code'] ?? null, 'rrn' => $p['rrn'] ?? null,
+            'payment_method_details' => $p['payment_method_details'] === null ? null : $p['payment_method_details'] + ['authorization_code' => $p['authorization_code'] ?? null], 'rrn' => $p['rrn'] ?? null,
             'failure_code' => $p['failure_code'], 'failure_message' => $p['failure_message'], 'metadata' => $p['metadata'] ?? (object) [],
             'created_at' => $p['created_at'], 'expires_at' => $p['expires_at'], 'paid_at' => $p['paid_at'], 'canceled_at' => $p['canceled_at'],
         ];

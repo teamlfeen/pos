@@ -333,7 +333,8 @@ class MockMerchants
             }
         }
 
-        return ['documents_due' => $due, 'documents_required' => $needed];
+        // كالعقد الحي (TAS-3093): قائمة مسطحة بالمستندات المطلوبة الآن
+        return array_map(fn ($t) => 'document.'.$t, $due);
     }
 
     private function present(array $m): array

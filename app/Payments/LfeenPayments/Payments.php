@@ -25,7 +25,9 @@ class Payments
     public const METHODS = ['mada' => 'mada', 'card' => 'card', 'applepay' => 'apple_pay'];
 
     /** علامة البطاقة من لفين → الاسم المحفوظ في brand كما كان من HyperPay */
-    public const BRANDS = ['visa' => 'VISA', 'mastercard' => 'MASTER', 'mada' => 'MADA'];
+    public const REFUND_REASONS = ['requested_by_customer', 'duplicate', 'fraudulent', 'other'];
+
+    public const BRANDS = ['visa' => 'VISA', 'mastercard' => 'MASTER', 'master' => 'MASTER', 'mada' => 'MADA'];
 
     public function __construct(private Client $client) {}
 
@@ -125,14 +127,16 @@ class Payments
             $r['failure_code'] = 'mismatch';
             $r['failure_message'] = 'Amount, currency or reference mismatch';
         }
-        $pm = (array) ($r['payment_method'] ?? []);
-        $brand = ($pm['wallet'] ?? null) === 'apple_pay' ? 'APPLEPAY' : (self::BRANDS[$pm['brand'] ?? ''] ?? null);
+        // العقد الحي (TAS-3092): payment_method_details والعلامة بأحرف كبيرة (VISA) ورمز الموافقة داخله
+        $pm = (array) ($r['payment_method_details'] ?? $r['payment_method'] ?? []);
+        $auth = $pm['authorization_code'] ?? $r['authorization_code'] ?? null;
+        $brand = ($pm['wallet'] ?? null) === 'apple_pay' ? 'APPLEPAY' : (self::BRANDS[strtolower((string) ($pm['brand'] ?? ''))] ?? null);
 
         return [
             'status' => $status, 'canceled' => ($r['status'] ?? null) === 'canceled',
             'fields' => array_filter([
                 'brand' => $brand, 'last4' => isset($pm['last4']) && preg_match('/^\d{4}$/', (string) $pm['last4']) ? $pm['last4'] : null,
-                'approval_code' => isset($r['authorization_code']) ? Str::limit((string) $r['authorization_code'], 30, '') : null,
+                'approval_code' => $auth !== null ? Str::limit((string) $auth, 30, '') : null,
                 'result_code' => isset($r['failure_code']) ? Str::limit((string) $r['failure_code'], 20, '') : null,
                 'result_message' => isset($r['failure_message']) ? Str::limit((string) $r['failure_message'], 250) : (($r['status'] ?? null) === 'canceled' ? 'cancelled' : null),
             ], fn ($v) => $v !== null),
@@ -158,15 +162,17 @@ class Payments
      *
      * @throws LfeenPaymentsException
      */
-    public function refund(OnlinePayment $p, float $amount, string $reason): LfeenPayRefund
+    public function refund(OnlinePayment $p, float $amount, string $reason, string $code = 'other'): LfeenPayRefund
     {
+        // reason لدى لفين قيمة من أربع (TAS-3092)، ونص السبب يبقى في سجلنا المحلي
+        $code = in_array($code, self::REFUND_REASONS, true) ? $code : 'other';
         $pending = LfeenPayRefund::where('online_payment_id', $p->id)->where('status', 'pending')->first();
         if ($pending && ($pending->refund_id !== null || abs((float) $pending->amount - $amount) > 0.005)) {
             throw new LfeenPaymentsException(409, 'refund_pending', 'A refund for this payment is still pending.');
         }
         $local = $pending ?? LfeenPayRefund::create(['online_payment_id' => $p->id, 'amount' => round($amount, 2), 'status' => 'pending', 'reason' => Str::limit($reason, 200, '')]);
         try {
-            $r = $this->client->post('refunds', ['payment_intent' => $p->gateway_id, 'amount' => (int) round($amount * 100), 'reason' => Str::limit($reason, 200, '')],
+            $r = $this->client->post('refunds', ['payment_intent' => $p->gateway_id, 'amount' => (int) round($amount * 100), 'reason' => $code],
                 'refund_'.$p->public_id.'_'.$local->id);
         } catch (LfeenPaymentsException $e) {
             if ($e->status >= 400 && $e->status < 500) {

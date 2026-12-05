@@ -664,7 +664,7 @@ class StorePayments
             if (! in_array($order->status, OnlineOrder::UNPAID, true)) {
                 // دُفع مرتين (صفحتان مفتوحتان) أو بعد إلغاء الطلب: تُسترد هذه الدفعة
                 $p->update(['fee' => 0]);
-                DB::afterCommit(fn () => $this->refundPayment($p, (float) $p->amount, 'دفعة لطلب '.$order->number.' '.__(OnlineOrder::STATUSES[$order->status])));
+                DB::afterCommit(fn () => $this->refundPayment($p, (float) $p->amount, 'دفعة لطلب '.$order->number.' '.__(OnlineOrder::STATUSES[$order->status]), 'duplicate'));
 
                 return $p;
             }
@@ -697,7 +697,7 @@ class StorePayments
             // سُددت الفاتورة بطريقة أخرى أو أُلغيت، أو تعذّر إصدار الطلب، قبل تأكيد الدفع: تُسترد هذه الدفعة
             $p->update(['fee' => 0]);
             $ref = $invoice?->number ?? PosPayLinks::requestOf($p)?->reference() ?? '';
-            DB::afterCommit(fn () => $this->refundPayment($p, (float) $p->amount, 'دفعة لفاتورة '.$ref.' لم تعد تنتظر الدفع'));
+            DB::afterCommit(fn () => $this->refundPayment($p, (float) $p->amount, 'دفعة لفاتورة '.$ref.' لم تعد تنتظر الدفع', 'duplicate'));
 
             return $p;
         }
@@ -838,12 +838,12 @@ class StorePayments
         return $this->refundPayment($p, $amount, $reason);
     }
 
-    private function refundPayment(OnlinePayment $p, float $amount, string $reason): bool
+    private function refundPayment(OnlinePayment $p, float $amount, string $reason, string $code = 'other'): bool
     {
         $store = self::storeOf($p);
         try {
             // لفين: الاسترداد المعلّق مقبول، وأثره في المحفظة يُسجَّل حين يصل refund.succeeded (settleLfeenRefund)
-            $lfeen = $store && $p->gateway === 'lfeen' ? $this->lfeen()->refund($p, $amount, $reason) : null;
+            $lfeen = $store && $p->gateway === 'lfeen' ? $this->lfeen()->refund($p, $amount, $reason, $code) : null;
             if ($lfeen && $lfeen->status === 'pending') {
                 $p->update(['result_message' => Str::limit('استرداد قيد التنفيذ لدى لفين: '.$reason, 250)]);
 

@@ -127,7 +127,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
 
         // الرجوع بعد إدخال البطاقة: «جارٍ التأكيد» ولا فاتورة بعد
         $back = $this->payAtLfeen($p, 'pay', '4111 1111 1111 1111');
-        $this->assertStringContainsString('payment_id='.$p->gateway_id, $back);
+        $this->assertStringContainsString('payment_intent='.$p->gateway_id, $back);
         $this->get($back)->assertOk()->assertSee('data-lfp-confirming', false)->assertSee(__('جارٍ تأكيد الدفع'));
         $this->assertSame('pending', $p->fresh()->status);
         $this->assertSame($before, Invoice::count());
@@ -337,7 +337,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'pay', 'card' => '4111 1111 1111 1111']);
         $code = MockPayments::verification($p->gateway_id)['code'];
         $back = $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'verify', 'code' => $code === '000000' ? '111111' : '000000'])->headers->get('Location');
-        $this->assertStringContainsString('payment_id='.$p->gateway_id, $back);
+        $this->assertStringContainsString('payment_intent='.$p->gateway_id, $back);
         $result = $this->get($back)->assertRedirect()->headers->get('Location');
         $this->followingRedirects()->get($result)->assertOk()->assertSee('لم يكتمل التحقق من البنك. حاول مرة أخرى.');
         $this->assertSame(['failed', 'authentication_faile'], [$p->fresh()->status, $p->fresh()->result_code]); // العمود 20 حرفًا
@@ -365,6 +365,25 @@ class LfeenPaymentsCheckoutTest extends TestCase
 
         return $this->call('POST', route('payments.lfeen.webhook'), [], [], [], array_filter(['CONTENT_TYPE' => 'application/json',
             'HTTP_LFEEN_SIGNATURE' => Mock::sign($body, $secret ?? config('lfeenpay.mock.webhook_secret')), 'HTTP_LFEEN_EVENT_ID' => $header ? $event['id'] : null]), $body);
+    }
+
+    public function test_the_refund_reason_sent_to_lfeen_is_one_of_its_codes_and_the_text_stays_local(): void
+    {
+        // العقد الحي (TAS-3092): reason = requested_by_customer | duplicate | fraudulent | other، والنص الحر يُرفض بـ 422
+        [$order, $p] = $this->paidStoreOrder();
+        $this->assertTrue(app(StorePayments::class)->refundPart($order, 10, 'منتج ناقص'));
+        $sent = MockPayments::get($p->gateway_id)['refunds'];
+        $this->assertSame(['other', 1000], [$sent[0]['reason'], $sent[0]['amount']]);
+        $this->assertSame('منتج ناقص', LfeenPayRefund::sole()->reason);
+
+        app(LfeenGateway::class)->refund($p->fresh(), 5, 'دفعة مكررة', 'duplicate');
+        $this->assertSame('duplicate', MockPayments::get($p->gateway_id)['refunds'][1]['reason']);
+        try {
+            app(\App\Payments\LfeenPayments\Client::class)->post('refunds', ['payment_intent' => $p->gateway_id, 'amount' => 100, 'reason' => 'نص حر'], 'free-text');
+            $this->fail('free text reason must be rejected');
+        } catch (LfeenPaymentsException $e) {
+            $this->assertSame(['parameter_invalid', 'reason'], [$e->errorCode, $e->param]);
+        }
     }
 
     public function test_a_pending_refund_is_kept_locally_blocks_another_and_is_booked_once_by_refund_succeeded(): void
