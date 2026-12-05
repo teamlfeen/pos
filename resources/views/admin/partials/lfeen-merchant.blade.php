@@ -35,7 +35,7 @@
     @if ($lpLink?->last_error)
         <p class="mt-3 rounded-lg bg-rose-50 p-2.5 text-sm text-rose-800 dark:bg-rose-500/10 dark:text-rose-200" data-lfeen-error>
             {{ __('آخر خطأ من لفين:') }} <bdi dir="ltr" class="font-mono">{{ $lpLink->last_error['code'] ?? '' }}</bdi>@if ($lpLink->last_error['param'] ?? null) · <bdi dir="ltr" class="font-mono">{{ $lpLink->last_error['param'] }}</bdi>@endif
-            @if ($lpLink->last_error['request_id'] ?? null)<span class="block text-xs">{{ __('رقم الطلب') }} <bdi dir="ltr" class="font-mono">{{ $lpLink->last_error['request_id'] }}</bdi></span>@endif
+            @if ($lpLink->last_error['request_id'] ?? null)<span class="block text-xs">{{ __('معرّف الطلب') }} <bdi dir="ltr" class="font-mono">{{ $lpLink->last_error['request_id'] }}</bdi></span>@endif
         </p>
     @endif
 

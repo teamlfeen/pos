@@ -134,6 +134,10 @@ class OnlineOrderService
             throw ValidationException::withMessages(['promo_code' => $err]);
         }
         $lines = $this->sales->priceLines($est, $items, (int) $store->branch_id, PriceLists::resolve($est->id, $party, (int) $store->branch_id) ?? PriceLists::forStore($est->id, (int) $store->branch_id), null, $code);
+        // خطوة الكمية وحدّاها كالمنيو (TAS-3072): الحبة بالعدد الصحيح، والموزون بخطوته، ولو عُدّلت السلة في المتصفح
+        foreach ($lines as $l) {
+            $l['product']->assertOrderQuantity((float) $l['quantity']);
+        }
         // الشراء المسبق (TAS-2878): المنتج المسبق لا يُفحص مخزونه بل حده، والطلب ينتظر وصوله
         $pre = Preorders::check($store, $lines, $pay);
         // حجز السيارة بعربون (TAS-2931): يُدفع العربون إلكترونيًا إن اختار العميل الدفع، وإلا يُحجز رقم الهيكل ويُحصَّل العربون في المعرض

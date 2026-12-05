@@ -508,11 +508,5 @@
     document.getElementById('mMenu')?.addEventListener('toggle', (e) => { if (e.target.open) e.target.querySelector('.active')?.scrollIntoView({block: 'center'}); });
 </script>
 @include('partials.open-form')
-@if ($errors->any() && old('_fd'))
-@php
-    $fdError = ['id' => old('_fd'), 'action' => old('_fd_action'), 'method' => old('_method'), 'values' => collect(session()->getOldInput())->except(['_token', '_fd', '_fd_action', '_method'])->all(), 'errors' => $errors->getMessages()];
-@endphp
-<script>window.FD_ERROR = {!! json_encode($fdError, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!};</script>
-@endif
 </body>
 </html>

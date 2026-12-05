@@ -83,6 +83,12 @@ class PosController extends Controller
     public function index(Request $request): View|RedirectResponse
     {
         $user = $request->user();
+        // بلا صلاحية البيع لا تُفتح نقطة البيع (TAS-3072): من يطلب الفواتير يُحوَّل إلى طلباته ليرسل طلبًا للكاشير
+        if (! $user->can('sell')) {
+            abort_unless($user->can('request-invoice'), 403, __('ليست لديك صلاحية البيع. اطلبها من مدير المتجر.'));
+
+            return redirect()->route('invoice-requests.index')->with('warning', __('إصدار الفاتورة يحتاج صلاحية البيع، فأرسل طلب فاتورة إلى الكاشير من هنا.'));
+        }
         $registers = CashRegister::with('branch', 'location', 'openSession')
             ->forUser($user)->where('is_active', true)->get();
         // الدخول إلى نقطة البيع يبدأ باختيار الصندوق (المفتوح يدخل مباشرة، والمغلق يُفتح بجرد الدرج)
@@ -129,10 +135,10 @@ class PosController extends Controller
                 ->tap(fn ($all) => CategoryTree::ancestorsOf($all->pluck('category_id')->all())) // أسلاف كل التصنيفات باستعلام واحد
                 ->map(fn (Product $p) => [
                     'digital' => $p->isDigital() ? $p->digital_kind : null,
-                    'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'img' => $p->imageUrl(), 'price' => $p->salePrice(null, $branchId), 'unit' => Product::unitLabel($p->unit),
+                    'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'img' => $p->imageUrl(), 'price' => $p->salePrice(null, $branchId), 'unit' => __(Product::unitLabel($p->unit)),
                     'min' => $p->min_price !== null ? (float) $p->min_price : null,
                     'nod' => (bool) $p->no_discount, // سعر نهائي: بلا زر خصم ولا نصيب من خصم الفاتورة
-                    'desc' => $p->description ? Str::limit($p->description, 160) : null,
+                    'desc' => $p->description ? Str::limit(\App\Support\RichText::plain($p->description), 160) : null, // بلا رموز التنسيق (** و#)
                     'en' => $p->name_en, 'brand' => $p->brand?->name, // يُبحث بهما في نقطة البيع
                     // المتغيرات تتجمع في الشاشة تحت بطاقة صنفها الأب
                     'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null, 'vsort' => $p->variant_sort,
@@ -772,7 +778,7 @@ class PosController extends Controller
 
         return [
             'id' => $product->id, 'name' => $product->name, 'sku' => $product->sku, 'img' => $product->imageUrl(), 'price' => $product->salePrice(null, (int) $register->branch_id),
-            'unit' => Product::unitLabel($product->unit), 'min' => null, 'parent_id' => null, 'group' => null, 'variant' => null, 'vsort' => 0, 'units' => [],
+            'unit' => __(Product::unitLabel($product->unit)), 'min' => null, 'parent_id' => null, 'group' => null, 'variant' => null, 'vsort' => 0, 'units' => [],
             'vat' => Tax::forSale($product, $est)['vat_rate'], 'tfx' => TouristSales::excluded($product), 'category' => $product->category?->name, 'category_id' => $product->category_id,
             'stocked' => $product->isStocked(), 'stock' => $product->isStocked() ? $qty : 0, 'bundle' => null, 'reserved' => 0,
             'weighed' => false, 'plu' => null, 'track' => false, 'sn' => [], 'warranty' => null,

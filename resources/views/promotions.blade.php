@@ -47,18 +47,18 @@
                     <span class="badge {{ $cls }} shrink-0">{{ __($label) }}</span>
                 </div>
                 <dl class="mt-3 space-y-1 text-xs text-slate-500">
-                    <div class="flex gap-2"><dt class="w-14 shrink-0">{{ __('على') }}</dt><dd class="line-clamp-2 text-slate-700 dark:text-slate-300">{{ $target ?: '—' }}</dd></div>
-                    <div class="flex gap-2"><dt class="w-14 shrink-0">{{ __('الفترة') }}</dt><dd class="tabular-nums">{{ $p->starts_at?->timezone($tz)->format('Y-m-d H:i') ?? __('من الآن') }} {{ app()->isLocale('en') ? '→' : '←' }} {{ $p->ends_at?->timezone($tz)->format('Y-m-d H:i') ?? __('مفتوح') }}</dd></div>
+                    <div class="flex gap-2"><dt class="min-w-14 shrink-0">{{ __('على') }}</dt><dd class="line-clamp-2 text-slate-700 dark:text-slate-300">{{ $target ?: '—' }}</dd></div>
+                    <div class="flex gap-2"><dt class="min-w-14 shrink-0">{{ __('الفترة') }}</dt><dd class="tabular-nums">{{ $p->starts_at?->timezone($tz)->format('Y-m-d H:i') ?? __('من الآن') }} {{ app()->isLocale('en') ? '→' : '←' }} {{ $p->ends_at?->timezone($tz)->format('Y-m-d H:i') ?? __('مفتوح') }}</dd></div>
                     @if ($p->weekdays || $p->time_from)
-                        <div class="flex gap-2"><dt class="w-14 shrink-0">{{ __('التوقيت') }}</dt><dd>{{ $p->weekdays ? collect($p->weekdays)->sort()->map(fn ($d) => __(Promotion::WEEKDAYS[$d]))->join(app()->isLocale('en') ? ', ' : '، ') : __('كل الأيام') }}@if ($p->time_from) · <span class="tabular-nums" dir="ltr">{{ substr($p->time_from, 0, 5) }}–{{ substr($p->time_to, 0, 5) }}</span>@endif</dd></div>
+                        <div class="flex gap-2"><dt class="min-w-14 shrink-0">{{ __('التوقيت') }}</dt><dd>{{ $p->weekdays ? collect($p->weekdays)->sort()->map(fn ($d) => __(Promotion::WEEKDAYS[$d]))->join(app()->isLocale('en') ? ', ' : '، ') : __('كل الأيام') }}@if ($p->time_from) · <span class="tabular-nums" dir="ltr">{{ substr($p->time_from, 0, 5) }}–{{ substr($p->time_to, 0, 5) }}</span>@endif</dd></div>
                     @endif
                     @if ($p->max_uses !== null)
-                        <div class="flex gap-2"><dt class="w-14 shrink-0">{{ __('الاستخدام') }}</dt><dd class="tabular-nums">{{ __(':used من :max (المتبقي :left)', ['used' => $p->uses_count, 'max' => $p->max_uses, 'left' => $p->remainingUses()]) }}</dd></div>
+                        <div class="flex gap-2"><dt class="min-w-14 shrink-0">{{ __('الاستخدام') }}</dt><dd class="tabular-nums">{{ __(':used من :max (المتبقي :left)', ['used' => $p->uses_count, 'max' => $p->max_uses, 'left' => $p->remainingUses()]) }}</dd></div>
                     @endif
-                    <div class="flex gap-2"><dt class="w-14 shrink-0">{{ __('الفروع') }}</dt><dd>{{ $p->branch_ids ? $branches->whereIn('id', $p->branch_ids)->pluck('name')->join('، ') : __('كل الفروع') }}</dd></div>
+                    <div class="flex gap-2"><dt class="min-w-14 shrink-0">{{ __('الفروع') }}</dt><dd>{{ $p->branch_ids ? $branches->whereIn('id', $p->branch_ids)->pluck('name')->join('، ') : __('كل الفروع') }}</dd></div>
                 </dl>
                 <div class="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs dark:border-slate-800" style="margin-top: 1rem">
-                    <span class="tabular-nums text-slate-500">{{ $u ? __(':count فاتورة · خصم :amount', ['count' => $u->invoices, 'amount' => $f($u->discount)]) : __('لم يُستخدم بعد') }}</span>
+                    <span class="tabular-nums text-slate-500">{{ $u ? trans_choice(':count فاتورة · خصم :amount', $u->invoices, ['amount' => $f($u->discount)]) : __('لم يُستخدم بعد') }}</span>
                     <span class="flex gap-1">
                         <button type="button" class="btn btn-ghost !px-3 !py-1 text-xs" onclick="openForm('dlg-promo', {{ json_encode($values, JSON_UNESCAPED_UNICODE) }}, '{{ route('promotions.update', $p) }}')">{{ __('تعديل') }}</button>
                         <form method="POST" action="{{ route('promotions.toggle', $p) }}">@csrf<button class="btn btn-ghost !px-3 !py-1 text-xs">{{ $p->is_active ? __('إيقاف') : __('تفعيل') }}</button></form>

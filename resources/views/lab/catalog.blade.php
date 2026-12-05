@@ -22,8 +22,8 @@
     <div class="card !p-0">
         @forelse ($tests as $t)
             <div @class(['flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800', 'opacity-60' => ! $t->is_active])>
-                <div class="min-w-0 flex-1">
-                    <div class="font-semibold">{{ $t->name }} <span class="text-sm font-normal text-slate-500" dir="ltr">{{ $t->code }}</span>@unless ($t->is_active) <span class="badge">{{ __('موقوف') }}</span>@endunless</div>
+                <div class="min-w-0 flex-1 basis-52">
+                    <div class="font-semibold">{{ $t->displayName() }} <span class="text-sm font-normal text-slate-500" dir="ltr">{{ $t->code }}</span>@unless ($t->is_active) <span class="badge">{{ __('موقوف') }}</span>@endunless</div>
                     <div class="mt-0.5 flex flex-wrap gap-x-3 text-sm text-slate-500">
                         <span class="badge">{{ __(\App\Models\LabTest::KINDS[$t->kind]) }}</span>
                         @if ($t->kind === 'lab')<span>{{ __('العينة: :s', ['s' => __(\App\Models\LabTest::SAMPLES[$t->sample] ?? 'أخرى')]) }}</span><span>{{ match (true) { $t->params_count === 0 => __('بلا معايير'), $t->params_count === 1 => __('معيار واحد'), $t->params_count === 2 => __('معياران'), $t->params_count <= 10 => __(':n معايير', ['n' => $t->params_count]), default => __(':n معيارًا', ['n' => $t->params_count]) } }}</span>@endif

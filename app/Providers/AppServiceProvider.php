@@ -21,6 +21,17 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // قواعد التاريخ المقارنة باليوم: رسالة واضحة بدل «… مساويًا لـ today أو قبله» (TAS-3072)
+        foreach (['before' => 'يجب أن يكون :attribute قبل اليوم.', 'before_or_equal' => 'يجب ألا يكون :attribute بعد اليوم.', 'after' => 'يجب أن يكون :attribute بعد اليوم.', 'after_or_equal' => 'يجب ألا يكون :attribute قبل اليوم.'] as $rule => $today) {
+            \Illuminate\Support\Facades\Validator::replacer($rule, function (string $message, string $attribute, string $r, array $parameters, $validator) use ($today) {
+                $date = $parameters[0] ?? '';
+                if ($date === 'today') {
+                    return __($today, ['attribute' => $validator->getDisplayableAttribute($attribute)]);
+                }
+
+                return str_replace(':date', strtotime($date) ? $date : $validator->getDisplayableAttribute($date), $message);
+            });
+        }
         // توكن تطبيق الموظف لا يعمل لمستخدم موقوف (TAS-3066)
         \Laravel\Sanctum\Sanctum::authenticateAccessTokensUsing(fn ($token, bool $valid) => $valid && ($token->tokenable?->is_active ?? true));
         // الهندية والبنغالية: النص غير المترجم يُعرض بالإنجليزية لا بالعربية

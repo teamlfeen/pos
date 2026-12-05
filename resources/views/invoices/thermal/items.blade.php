@@ -14,7 +14,7 @@
                 <td @class(['n', 'b' => ! $wo])>{!! $amt($item->line_total) !!}</td>
             </tr>
             @if ($invoice->kind === 'sale' && $item->hasWarranty())
-                <tr><td colspan="2" style="font-size:90%">{{ $item->warrantyText() }}@if ($item->serial_number && ! $item->serials) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif
+                <tr><td colspan="2" style="font-size:90%">{{-- الإيصال الحراري عربي كله، فسطر الضمان بالعربية مهما كانت لغة الواجهة (TAS-3072) --}}{{ (new class { use \Illuminate\Support\Traits\Localizable; })->withLocale('ar', fn () => $item->warrantyText()) }}@if ($item->serial_number && ! $item->serials) · <span dir="ltr">S/N {{ $item->serial_number }}</span>@endif
                     @if ($item->warranty_by === 'agent' && $item->warrantyAgent)<br>{{ $item->warrantyAgent->name }}@if ($item->warrantyAgent->phone) <span dir="ltr">{{ $item->warrantyAgent->phone }}</span>@endif @endif</td></tr>
             @endif
         @endforeach

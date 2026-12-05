@@ -8,7 +8,7 @@
     $items = $order->items->where('status', '!=', 'cancelled');
     if ($pdf) { $items = $items->where('status', 'approved'); }
     $age = $order->ageYears();
-    $approvedBy = $items->pluck('approver.name')->filter()->unique()->implode('، ');
+    $approvedBy = $items->pluck('approver.name')->filter()->unique()->implode(app()->getLocale() === 'ar' ? '، ' : ', ');
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ $en ? 'ltr' : 'rtl' }}">

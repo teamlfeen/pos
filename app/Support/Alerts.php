@@ -41,7 +41,18 @@ class Alerts
     /** @return list<array{key:string, level:string, title:string, detail:string, count:int, url:string}> */
     public static function for(User $u): array
     {
-        return Cache::remember('alerts:'.$u->id.':'.app()->getLocale(), 20, fn () => self::build($u));
+        // الروابط تُحفظ نسبية (المسار فقط) لأن الذاكرة مشتركة بين نطاقات البوابات (pos وmed)
+        return Cache::remember('alerts:'.$u->id.':'.app()->getLocale(), 20, fn () => array_map(
+            fn (array $a) => ['url' => self::relative($a['url'] ?? '')] + $a,
+            self::build($u),
+        ));
+    }
+
+    private static function relative(string $url): string
+    {
+        $parts = parse_url($url);
+
+        return isset($parts['host']) ? ($parts['path'] ?? '/').(isset($parts['query']) ? '?'.$parts['query'] : '').(isset($parts['fragment']) ? '#'.$parts['fragment'] : '') : $url;
     }
 
     public static function forget(User $u): void

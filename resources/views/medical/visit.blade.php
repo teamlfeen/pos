@@ -69,7 +69,8 @@
                     <fieldset class="space-y-4" @disabled(! $open)>
                         <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
                             @foreach (\App\Models\MedicalVisit::VITALS as $k => $l)
-                                <div><label class="label" for="vt-{{ $k }}">{{ __($l) }}</label><input id="vt-{{ $k }}" name="vitals[{{ $k }}]" value="{{ old('vitals.'.$k, $visit->vitals[$k] ?? '') }}" class="input tabular-nums" dir="ltr" maxlength="20" placeholder="{{ ['bp' => '120/80', 'pulse' => 'bpm', 'rr' => '/min', 'temp' => '°C', 'spo2' => '%', 'weight' => 'kg', 'height' => 'cm'][$k] ?? '' }}"></div>
+                                {{-- الحقول على خط واحد ولو التفت التسمية، وعلامة LRM تبقي الوحدة «°C» و«/min» بترتيبها في الواجهة العربية --}}
+                                <div class="flex flex-col justify-end"><label class="label" for="vt-{{ $k }}">{{ __($l) }}</label><input id="vt-{{ $k }}" name="vitals[{{ $k }}]" value="{{ old('vitals.'.$k, $visit->vitals[$k] ?? '') }}" class="input tabular-nums" dir="ltr" maxlength="20" placeholder="&lrm;{{ ['bp' => '120/80', 'pulse' => 'bpm', 'rr' => '/min', 'temp' => '°C', 'spo2' => '%', 'weight' => 'kg', 'height' => 'cm'][$k] ?? '' }}"></div>
                             @endforeach
                         </div>
                         <div><label class="label" for="cl-complaint">{{ __('الشكوى') }}</label><input id="cl-complaint" name="complaint" value="{{ old('complaint', $visit->complaint) }}" class="input" maxlength="500"></div>

@@ -25,7 +25,7 @@
                     @php $p = $pending[$field]; @endphp
                     <div class="px-4 py-3" data-account-row="{{ $field }}">
                         <div class="flex flex-wrap items-center gap-3">
-                            <div class="min-w-0 flex-1">
+                            <div class="min-w-0 flex-1 basis-52">
                                 <div class="text-xs text-slate-500">{{ $label }}</div>
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span class="font-medium" dir="ltr">{{ $value ?: '—' }}</span>

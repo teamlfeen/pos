@@ -1387,6 +1387,8 @@
             render();
         }
         // ===== إضافات الصنف =====
+        // المسح بالباركود لا يوقفه صنف إضافاته كلها اختيارية (TAS-3072): يُضاف بالخيارات الافتراضية، وتُعدَّل من السطر. والإجبارية تفتح النافذة
+        const scanMods = p => p.mods?.length && !p.mods.some(g => g.min > 0) ? p.mods.flatMap(g => g.options.filter(o => o.def).map(o => ({id: o.id, name: o.name, price: o.price}))) : undefined;
         const modsExtra = m => Math.round((m || []).reduce((s, o) => s + (+o.price || 0), 0) * 100) / 100;
         const modsKey = m => (m || []).map(o => o.id).sort((a, b) => a - b).join(',');
         const modsText = m => (m || []).map(o => o.name).join(__('، '));
@@ -1541,8 +1543,8 @@
             const d = +l.discount || 0;
             if (l.locked) return d > 0 ? `<span class="block text-center text-xs tabular-nums text-emerald-700 dark:text-emerald-400" title="${__('خصم مثبّت من الطلب')}">−${money(d)}</span>` : '';
             if (nodOf(l)) return `<span class="block text-center text-[11px] text-slate-400" title="${__('سعر نهائي لا يقبل الخصم')}">${__('سعر نهائي')}</span>`;
-            if (!(d > 0)) return `<button type="button" data-disc="${i}" class="btn btn-ghost w-full !px-2 !py-1 text-xs text-slate-500" aria-label="${__('خصم على السطر')}">${__('+ خصم')}</button>`;
-            return `<button type="button" data-dmenu="${i}" aria-haspopup="menu" class="w-full whitespace-nowrap rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-semibold tabular-nums text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">−${money(d)}${l.dtype === 'pct' ? ` <span class="font-normal">(${pctTxt(l.dval)}%)</span>` : ''}</button>`;
+            if (!(d > 0)) return `<button type="button" data-disc="${i}" class="btn btn-ghost w-full whitespace-nowrap !px-2 !py-1 text-xs text-slate-500" aria-label="${__('خصم على السطر')}">${__('+ خصم')}</button>`;
+            return `<button type="button" data-dmenu="${i}" aria-haspopup="menu" class="w-full rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-xs font-semibold tabular-nums text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"><span class="whitespace-nowrap">−${money(d)}</span>${l.dtype === 'pct' ? ` <span class="whitespace-nowrap font-normal">(${pctTxt(l.dval)}%)</span>` : ''}</button>`;
         }
         // النسبة تتبع الكمية والسعر، والصنف بسعر نهائي لا يحمل خصمًا
         function discSync() { cart.forEach(l => { if (l.locked) return; if (nodOf(l)) { l.discount = 0; l.dtype = null; return; } if (l.dtype === 'pct') l.discount = r2(l.qty * l.price * Math.min(100, l.dval) / 100); }); }
@@ -3326,7 +3328,7 @@
             if (!m) { if (v && SOUNDS) window.prefBeep?.('err'); return v && flash(__('لا يوجد صنف بالرمز «:x»').replace(':x', v)); }
             if (!(times > 0)) return flash(__('الكمية غير صحيحة'));
             if (m.p.track) { add(m.p, 1, null, null, m.serial); for (let k = 1; k < Math.round(times); k++) addSerial(m.p); }
-            else add(m.p, Math.round(m.qty * times * 1000) / 1000, m.price, m.unit, m.serial);
+            else add(m.p, Math.round(m.qty * times * 1000) / 1000, m.price, m.unit, m.serial, scanMods(m.p));
             e.target.value = ''; renderHits();
         });
         function setQty(l, raw) {
@@ -3463,7 +3465,7 @@
                 return `<button type="button" data-tile="${i}" data-st="${st[0]}" class="ptile" aria-label="${esc(name + ' — ' + st[1])}">
                     ${withArt ? `<span class="ptile-art${p.img ? '' : ' ptile-ph'}">${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : tileArt(p, name)}${count}</span>${badge.replace('ptile-st', 'ptile-st ptile-st-on')}` : ''}
                     <span class="ptile-body">
-                        <span class="ptile-name">${esc(name)}${withArt ? '' : count.replace('ptile-count', 'ptile-count !static ms-1 inline-block whitespace-nowrap align-middle')}</span>
+                        <span class="ptile-name" dir="auto">${esc(name)}${withArt ? '' : count.replace('ptile-count', 'ptile-count !static ms-1 inline-block whitespace-nowrap align-middle')}</span>
                         <span class="ptile-foot"><span class="ptile-price">${p.group ? (p.min === p.max ? money(p.min) : money(p.min) + '+') : money(shownPrice(p))} <span class="text-xs font-semibold">⃁</span></span>${withArt ? '' : badge}</span>
                     </span>
                 </button>`;

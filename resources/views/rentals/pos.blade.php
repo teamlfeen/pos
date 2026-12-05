@@ -696,6 +696,7 @@
             if (!res?.ok) { avail = {}; $('rpSpan').textContent = j.error || __('تحقق من الفترة.'); $('rpSpan').classList.add('text-rose-600'); }
             else { avail = j.items; $('rpSpan').classList.remove('text-rose-600'); $('rpSpan').textContent = __('المدة :n · التوفر والأسعار للفترة المختارة.').replace(':n', spanText(j.hours)); }
             renderTiles(); preview();
+            if (!$('hits').classList.contains('hidden')) renderHits(); // قائمة البحث المفتوحة تأخذ أسعار الفترة بعد وصولها (TAS-3072)
         }
         function payload(extra = {}) {
             return {party_id: T.party || null, starts_at: T.from, ends_at: T.to, discount: T.disc || 0, discount_type: T.dt || 'amount', security_amount: T.sec === '' ? null : T.sec,

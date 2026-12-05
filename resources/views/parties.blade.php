@@ -26,10 +26,12 @@
             <x-stat :label="__('الموردين')" :value="$summary['count']" :hint="__(':count شركة', ['count' => $summary['companies']])" />
             <x-stat :label="__('مستحق علينا')" :value="$summary['payable']" money tone="bad" :hint="__(':count مورد لهم مستحقات', ['count' => $summary['creditors']])" />
             <x-stat :label="__('مشتريات هذا الشهر')" :value="$summary['month']" money :hint="__(':count فاتورة مشتريات', ['count' => $summary['month_count']])" />
+            @canany(['purchase', 'reports'])
             <div class="card flex flex-col justify-center gap-2 !p-4">
                 @can('purchase')<a href="{{ route('purchases.index') }}" class="btn btn-ghost">{{ __('فواتير المشتريات') }}</a>@endcan
                 @can('reports')<a href="{{ route('reports.show', 'purchases-by-supplier') }}" class="btn btn-ghost">{{ __('تقرير المشتريات حسب المورد') }}</a>@endcan
             </div>
+            @endcanany
         @endif
     </div>
 

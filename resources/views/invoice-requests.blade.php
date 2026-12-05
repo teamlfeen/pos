@@ -7,7 +7,7 @@
         <x-stat :label="__('قيمة الفواتير الصادرة')" :value="$invoiced" money />
         <x-stat :label="__('مرفوض / ملغي')" :value="(int) ($counts['rejected'] ?? 0) + (int) ($counts['cancelled'] ?? 0)" :tone="($counts['rejected'] ?? 0) ? 'bad' : null" />
     </div>
-    <x-filter-bar :range="$range" :search="__('رقم الطلب')" :keep="['status' => request('status')]">
+    <x-filter-bar :range="$range" :search="__('ابحث برقم الطلب')" :keep="['status' => request('status')]">
         <div><label class="label !text-xs">{{ __('الصندوق') }}</label><select name="register" class="input !w-52"><option value="">{{ __('كل الصناديق') }}</option>@foreach ($registers as $reg)<option value="{{ $reg->id }}" @selected(request('register') == $reg->id)>{{ $reg->branch->name }} · {{ $reg->name }}</option>@endforeach</select></div>
         @can('sell')<div><label class="label !text-xs">{{ __('الموظف') }}</label><select name="requester" class="input !w-44"><option value="">{{ __('الكل') }}</option>@foreach ($requesters as $u)<option value="{{ $u->id }}" @selected(request('requester') == $u->id)>{{ $u->name }}</option>@endforeach</select></div>@endcan
     </x-filter-bar>

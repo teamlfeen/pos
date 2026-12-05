@@ -46,6 +46,7 @@ class PartyController extends Controller
     /** العملاء (تحت المبيعات): المديونيات وحد الائتمان والمبيعات */
     public function customers(Request $request): View|\Symfony\Component\HttpFoundation\Response
     {
+        $this->authorizePage($request);
         $estId = $request->user()->establishment_id;
         $tab = $request->query('tab');
         $sales = fn ($q) => $q->where('kind', 'sale')->where('status', 'issued');
@@ -115,6 +116,7 @@ class PartyController extends Controller
     /** الموردين (تحت المشتريات): المستحقات والمشتريات */
     public function suppliers(Request $request): View|\Symfony\Component\HttpFoundation\Response
     {
+        $this->authorizePage($request);
         $estId = $request->user()->establishment_id;
         $tab = $request->query('tab');
         $cf = CustomField::filters($estId, 'supplier', Party::where('establishment_id', $estId)->where('is_supplier', true));
@@ -203,6 +205,7 @@ class PartyController extends Controller
     /** إنشاء رابط الكشف العام أو تبديله (الرابط القديم يبطل) */
     public function shareStatement(Request $request, Party $party): RedirectResponse
     {
+        $this->authorizePage($request);
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
         $renew = (bool) $party->statement_token;
         $party->issueStatementToken();
@@ -261,6 +264,7 @@ class PartyController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $this->authorizePage($request);
         $data = $this->validated($request);
         $owner = $this->phoneOwner($request, $data);
         $primary = $data['primary'] ?? [];
@@ -315,10 +319,14 @@ class PartyController extends Controller
      */
     public function quick(Request $request): JsonResponse
     {
+        $this->authorizeQuick($request);
         $estId = $request->user()->establishment_id;
         $type = $request->input('type') === 'supplier' ? 'supplier' : 'customer';
         $request->merge(['is_customer' => $type === 'customer', 'is_supplier' => $type === 'supplier']);
         $data = $this->validated($request);
+        if (! $request->user()->canAction('parties.create')) {
+            unset($data['opening_balance'], $data['opening_balance_on']); // الرصيد الافتتاحي قيد محاسبي: لمن يملك إدارة العملاء والموردين فقط
+        }
         $owner = PartyPhones::owner($estId, $data['phone'] ?? null);
         if ($owner && ! $request->boolean('move_phone')) {
             return $this->phoneTaken($owner);
@@ -352,6 +360,7 @@ class PartyController extends Controller
 
     public function quickShow(Request $request, Party $party): JsonResponse
     {
+        $this->authorizeQuick($request);
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
 
         return response()->json(['party' => $party->only(['id', 'kind', 'name', 'phone', 'email', 'national_id', 'vat_number', 'cr_number', 'notes'])]);
@@ -363,6 +372,7 @@ class PartyController extends Controller
      */
     public function quickUpdate(Request $request, Party $party): JsonResponse
     {
+        $this->authorizeQuick($request);
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
         $request->merge(['phone' => PartyPhones::normalize($request->input('phone'))]);
         $data = $request->validate([
@@ -430,6 +440,7 @@ class PartyController extends Controller
 
     public function update(Request $request, Party $party): RedirectResponse
     {
+        $this->authorizePage($request);
         abort_unless($party->establishment_id === $request->user()->establishment_id, 404);
         $data = $this->validated($request, $party);
         $owner = $this->phoneOwner($request, $data, $party);
@@ -554,5 +565,18 @@ class PartyController extends Controller
         }
 
         return $data;
+    }
+
+    /** الإضافة السريعة من نوافذ البيع والطلبات (TAS-3072): مفتوحة لمن يبيع أو يطلب الفواتير أو يشتري، لا لكل الأدوار */
+    private function authorizeQuick(Request $request): void
+    {
+        $user = $request->user();
+        abort_unless($user->canAction('parties.create') || collect(['sell', 'quote', 'return', 'request-invoice', 'purchase', 'request-purchase', 'collect', 'deliver'])->contains(fn ($p) => $user->can($p)), 403);
+    }
+
+    /** صفحة العملاء والموردين وإجراءاتها حسب سجل الصلاحيات، في الكونترولر أيضًا لا في الوسيط وحده (TAS-3072) */
+    private function authorizePage(Request $request): void
+    {
+        abort_unless($request->user()->canRoute((string) $request->route()?->getName(), $request->method()), 403);
     }
 }

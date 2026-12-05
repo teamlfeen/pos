@@ -69,7 +69,7 @@
                             ${r.label ? `<div class="text-xs text-slate-600 dark:text-slate-300" data-line-mods>+ ${esc(r.label)}</div>` : ''}
                             ${r.note ? `<div class="mt-0.5 line-clamp-2 text-xs text-slate-500" data-line-note>${__('ملاحظتك:')} ${esc(r.note)}</div>` : ''}
                             <div class="mt-0.5 text-xs text-slate-500 tabular-nums">${money(unit)} ${CUR} ${__('للوحدة')}</div>
-                            ${l?.promo ? `<div dir="auto" class="text-xs text-emerald-700 dark:text-emerald-400">${esc(l.promo)} −${money(l.saving)}</div>` : ''}
+                            ${l?.promo ? `<div class="text-xs text-emerald-700 dark:text-emerald-400"><bdi>${esc(l.promo)}</bdi> <bdi>−${money(l.saving)}</bdi></div>` : ''}
                         </div>
                         <button type="button" class="-m-1 shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200" data-rm="${esc(id)}" aria-label="${__('حذف')}" title="${__('حذف')}"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
                     </div>

@@ -1,5 +1,5 @@
 {{-- مجموعة مواصفات في الإعدادات: الاسم بلغتين، ولمن تظهر، والإخفاء، وحقولها --}}
-<fieldset class="rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-group data-gi="{{ $gi }}">
+<fieldset class="min-w-0 rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-group data-gi="{{ $gi }}">
     <input type="hidden" name="groups[{{ $gi }}][key]" value="{{ $g['key'] }}">
     <div class="grid items-end gap-2 sm:grid-cols-[1fr_1fr_11rem_auto]">
         <div><label class="label" for="g{{ $gi }}l">{{ __('المجموعة') }}</label><input id="g{{ $gi }}l" name="groups[{{ $gi }}][label]" class="input font-semibold" maxlength="40" value="{{ $g['label'] }}" placeholder="{{ __('مثال: الأمان') }}"></div>

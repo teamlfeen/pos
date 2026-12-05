@@ -109,10 +109,10 @@
                                         <div class="min-w-0">
                                             @if ($url)<a href="{{ $url }}" class="font-semibold leading-6 hover:underline">{{ $p->parent?->label() ?? $p->label() }}</a>@else<span class="font-semibold leading-6">{{ $i->name }}</span>@endif
                                             @if ($p?->parent_id)<div class="text-sm text-slate-500">{{ $p->variantLabel() }}</div>@endif
-                                            <div class="mt-0.5 text-xs text-slate-500">{{ $q($i->quantity) }} {{ $i->unit_name }} × <span class="tabular-nums">{{ $f((float) $i->line_total / max(0.001, (float) $i->quantity)) }}</span>@if ($p?->sku) · <bdi dir="ltr">{{ $p->sku }}</bdi>@endif</div>
+                                            <div class="mt-0.5 text-xs text-slate-500"><bdi>{{ $q($i->quantity) }} {{ $i->unit_name }}</bdi> × <span class="tabular-nums">{{ $f((float) $i->line_total / max(0.001, (float) $i->quantity)) }}</span>@if ($p?->sku) · <bdi dir="ltr">{{ $p->sku }}</bdi>@endif</div>
                                             @if ($i->modifiers)<div class="mt-0.5 text-xs text-slate-600 dark:text-slate-300">+ {{ $i->modifiersText() }}</div>@endif @if ($i->form)@include('partials.order-form-rows', ['form' => $i->form])@endif
                                             @if ($i->note)<div class="mt-0.5 text-xs text-slate-500">{{ __('ملاحظتك:') }} {{ $i->note }}</div>@endif
-                                            @if ($i->promotion_name)<div class="mt-1 text-xs text-emerald-700 dark:text-emerald-400">🏷 {{ $i->promotion_name }}</div>@endif
+                                            @if ($i->promotion_name)<div class="mt-1 text-xs text-emerald-700 dark:text-emerald-400">🏷 <bdi>{{ $i->promotion_name }}</bdi></div>@endif
                                         </div>
                                         <div class="shrink-0 text-end font-semibold tabular-nums">{{ $f($i->line_total) }}</div>
                                     </div>

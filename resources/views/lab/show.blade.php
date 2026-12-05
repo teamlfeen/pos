@@ -66,7 +66,7 @@
                             <div class="flex flex-wrap items-center gap-3 py-2.5">
                                 <span class="font-mono text-sm font-semibold" dir="ltr">{{ $barcode }}</span>
                                 <span class="badge">{{ __(\App\Models\LabTest::SAMPLES[$s->sample] ?? 'أخرى') }}</span>
-                                <span class="order-last min-w-0 basis-full text-sm text-slate-500 sm:order-none sm:basis-0 sm:flex-1">{{ $lines->map->displayName()->implode('، ') }}</span>
+                                <span class="order-last min-w-0 basis-full text-sm text-slate-500 sm:order-none sm:basis-0 sm:flex-1">{{ $lines->map->displayName()->implode(app()->getLocale() === 'ar' ? '، ' : ', ') }}</span>
                                 <span class="flex-1 sm:hidden"></span>
                                 <span class="text-xs text-slate-500">@if ($s->received_at){{ __('استُلمت :t', ['t' => $s->received_at->timezone($tz)->format('H:i')]) }}@elseif ($s->collected_at){{ __('سُحبت :t', ['t' => $s->collected_at->timezone($tz)->format('H:i')]) }}@endif</span>
                                 <span @class($badge($s->status))>{{ __($st[$s->status]) }}</span>
@@ -177,7 +177,7 @@
             <section class="card space-y-2">
                 <h2 class="font-bold">{{ __('المبلغ') }}</h2>
                 @foreach ($order->panels ?? [] as $p)
-                    <div class="flex justify-between gap-2 text-sm"><span>{{ $p['name'] }}</span><span class="tabular-nums">{{ $money($p['price']) }}</span></div>
+                    <div class="flex justify-between gap-2 text-sm"><span>{{ app()->getLocale() === 'en' && ! empty($p['name_en']) ? $p['name_en'] : $p['name'] }}</span><span class="tabular-nums">{{ $money($p['price']) }}</span></div>
                 @endforeach
                 @foreach ($items->whereNull('panel_id') as $i)
                     <div class="flex justify-between gap-2 text-sm"><span>{{ $i->displayName() }}</span><span class="tabular-nums">{{ $money($i->price) }}</span></div>

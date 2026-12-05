@@ -129,18 +129,20 @@
             <h2 class="font-bold">{{ __('أحدث المتاجر') }}</h2>
             <a href="{{ route('admin.stores.index') }}" class="text-sm text-slate-500 hover:underline">{{ __('كل المتاجر') }}</a>
         </div>
-        <table class="table mt-2">
+        <div class="mt-2 overflow-x-auto">
+        <table class="table">
             <thead><tr><th>{{ __('المتجر') }}</th><th>{{ __('الباقة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('تاريخ التسجيل') }}</th></tr></thead>
             <tbody>
             @foreach ($recent as $e)
                 <tr>
                     <td><a href="{{ route('admin.stores.show', $e) }}" class="font-medium hover:underline">{{ $e->name }}</a></td>
                     <td>{{ $e->subscription?->plan?->name ?? '—' }}</td>
-                    <td>@if ($e->subscription)<span class="badge {{ $e->subscription->stateBadge() }}">{{ $e->subscription->stateLabel() }}</span>@else — @endif</td>
-                    <td><bdi>{{ $fmt($e->created_at) }}</bdi></td>
+                    <td class="whitespace-nowrap">@if ($e->subscription)<span class="badge {{ $e->subscription->stateBadge() }}">{{ $e->subscription->stateLabel() }}</span>@else — @endif</td>
+                    <td class="whitespace-nowrap"><bdi>{{ $fmt($e->created_at) }}</bdi></td>
                 </tr>
             @endforeach
             </tbody>
         </table>
+        </div>
     </section>
 </x-layouts.admin>

@@ -42,7 +42,7 @@ class Permissions
     ];
 
     /** مسارات متاحة لكل مستخدم داخل حسابه (لوحة التحكم، والملف الشخصي، والإشعارات…) */
-    public const OPEN = ['dashboard', 'logout', 'me', 'preferences', 'my-notifications', 'brand', 'settings.home', 'subscription', 'password', 'payment-attachments', 'onboarding', 'print-jobs'];
+    public const OPEN = ['dashboard', 'logout', 'me', 'preferences', 'my-notifications', 'brand', 'settings.home', 'subscription', 'password', 'payment-attachments', 'onboarding', 'print-jobs', 'parties.quick'];
 
     /**
      * القسم ← [التسمية، الصفحات]. الصفحة ← [التسمية، بادئات المسارات، الصلاحيات القديمة (أيٌّ منها؛ null = كل الأدوار)،
@@ -73,7 +73,7 @@ class Permissions
             'purchase-requests' => ['طلبات الشراء الداخلية', ['purchase-requests'], ['request-purchase', 'purchase'], [], ['approve' => 'purchase']],
         ]],
         'customers' => ['العملاء والعروض', [
-            'parties' => ['العملاء والموردون', ['customers', 'suppliers', 'parties'], null, [
+            'parties' => ['العملاء والموردون', ['customers', 'suppliers', 'parties'], ['sell', 'quote', 'return', 'purchase', 'collect', 'deliver', 'manage-cash', 'reports', 'settings'], [
                 'collect' => 'تحصيل دفعات العملاء من التطبيق (النقد عهدة على المحصّل)',
             ]],
             'price-lists' => ['قوائم الأسعار والمجموعات', ['price-lists', 'customer-groups'], ['settings']],

@@ -3,7 +3,7 @@
 @php
     $rows = $test->params->isEmpty() ? collect([null]) : $test->params;
 @endphp
-<x-layouts.app :title="__('معايير :name', ['name' => $test->name])">
+<x-layouts.app :title="__('معايير :name', ['name' => $test->displayName()])">
     <x-slot:actions>
         <a href="{{ route('lab.catalog.index') }}" class="btn btn-ghost">{{ __('دليل الفحوص') }}</a>
     </x-slot:actions>

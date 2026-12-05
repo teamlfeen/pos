@@ -28,7 +28,7 @@
                 {{-- الحالة والرابط --}}
                 <section class="card flex flex-wrap items-center gap-4" data-store-status="{{ $state }}">
                     <span class="grid size-12 shrink-0 place-items-center rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900"><svg class="size-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0M5 12v8h14v-8M10 20v-5h4v5"/></svg></span>
-                    <div class="min-w-0 flex-1">
+                    <div class="min-w-0 flex-1 basis-52">
                         <div class="flex flex-wrap items-center gap-2"><h2 class="text-lg font-bold">{{ $store->name }}</h2><span @class(['badge whitespace-nowrap', 'badge-good' => $state === 'open', 'badge-warn' => $state === 'maintenance'])>{{ $stateLabel }}</span></div>
                         <a href="{{ $store->url() }}" target="_blank" class="block truncate text-sm text-slate-500 underline" dir="ltr" style="text-align:start">{{ $store->url() }}</a>
                     </div>

@@ -231,7 +231,7 @@
                             @endif
                             @foreach (['tabby' => 4, 'tamara' => 3] as $bnpl => $n)
                                 @if (in_array($bnpl, $payMethods, true))
-                                    <label class="ff co-option flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" data-pay="{{ $bnpl }}"><input type="radio" name="payment" value="{{ $bnpl }}" class="sr-only" @checked($defPay === $bnpl)><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['split'], 'h-6 w-6 text-slate-500') !!}<span class="min-w-40 flex-1"><b>{{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} <span data-inst="{{ $n }}" class="tabular-nums"></span></span></span>@include('store.pay-icons', ['only' => [$bnpl]])<span class="hidden w-full text-xs text-slate-600 dark:text-slate-300" data-off-note></span>@if ($bnpl === 'tamara' && ($tamaraWidget ?? null))<span class="w-full"><tamara-widget type="tamara-summary" inline-type="3" amount="0"></tamara-widget></span>@endif @if ($bnpl === 'tabby' && ($tabbyWidget ?? null))<span class="w-full" data-tabby="card" data-price="0"></span>@endif</label>
+                                    <label class="ff co-option flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" data-pay="{{ $bnpl }}"><input type="radio" name="payment" value="{{ $bnpl }}" class="sr-only" @checked($defPay === $bnpl)><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['split'], 'h-6 w-6 text-slate-500') !!}<span class="min-w-40 flex-1"><b>{{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} <span data-inst="{{ $n }}" class="tabular-nums"></span></span></span>@include('store.pay-icons', ['only' => [$bnpl]])<span class="hidden w-full text-xs text-slate-600 dark:text-slate-300" data-off-note></span>{{-- ودجت الخطة للعرض فقط داخل الخيار: النقر عليه يختار الطريقة ولا يفتح نافذة المزود فوق الدفع (TAS-3072)، وودجت تمارا يُنشأ بعد أول تسعير بدل مبلغ صفر --}}@if ($bnpl === 'tamara' && ($tamaraWidget ?? null))<span class="pointer-events-none w-full" data-tamara-slot></span>@endif @if ($bnpl === 'tabby' && ($tabbyWidget ?? null))<span class="pointer-events-none w-full" data-tabby="card" data-price="0"></span>@endif</label>
                                 @endif
                             @endforeach
                             @if ($lfeenPay)
@@ -402,7 +402,7 @@ const CO = (() => {
     function lineHtml(r, p, l) {
         const max = p.stock === null ? null : p.stock - Cart.ofProduct(cart(), r.id) + r.qty;
         return `<div class="co-line flex gap-3 py-3 text-sm" data-line="${esc(r.key)}">${p.thumb ? `<img src="${esc(p.thumb)}" alt="" class="co-line-img h-14 w-14 shrink-0 rounded-lg bg-white object-contain ring-1 ring-slate-200 dark:ring-slate-700">` : `<span class="co-line-img h-14 w-14 shrink-0 rounded-lg bg-slate-100 dark:bg-slate-800"></span>`}
-            <div class="min-w-0 flex-1"><div class="line-clamp-2 font-medium leading-5">${esc(p.group || p.name)}</div>${p.variant ? `<div class="text-xs text-slate-500">${esc(p.variant)}</div>` : ''}${r.label ? `<div class="truncate text-xs text-slate-500">+ ${esc(r.label)}</div>` : ''}${r.note ? `<div class="truncate text-xs text-slate-500">${__('ملاحظتك:')} ${esc(r.note)}</div>` : ''}${l?.promo ? `<div dir="auto" class="text-xs text-emerald-700 dark:text-emerald-400">${esc(l.promo)}</div>` : ''}
+            <div class="min-w-0 flex-1"><div class="line-clamp-2 font-medium leading-5">${esc(p.group || p.name)}</div>${p.variant ? `<div class="text-xs text-slate-500">${esc(p.variant)}</div>` : ''}${r.label ? `<div class="truncate text-xs text-slate-500">+ ${esc(r.label)}</div>` : ''}${r.note ? `<div class="truncate text-xs text-slate-500">${__('ملاحظتك:')} ${esc(r.note)}</div>` : ''}${l?.promo ? `<div class="text-xs text-emerald-700 dark:text-emerald-400"><bdi>${esc(l.promo)}</bdi></div>` : ''}
                 <div class="mt-1.5 flex items-center justify-between gap-2"><span class="co-qty inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700"><button type="button" class="grid h-7 w-7 place-items-center" data-qty="-1" aria-label="${__('إنقاص')}">−</button><span class="min-w-6 text-center text-xs font-semibold tabular-nums">${r.qty}</span><button type="button" class="grid h-7 w-7 place-items-center" data-qty="1" aria-label="${__('زيادة')}" ${max !== null && r.qty >= max ? 'disabled' : ''}>+</button></span>
                 <button type="button" class="text-xs text-slate-500 underline hover:text-rose-600" data-remove>${__('حذف')}</button>
                 <b class="ms-auto tabular-nums">${money(l ? l.total : (p.price + r.plus) * r.qty)}</b></div></div></div>`;
@@ -435,7 +435,11 @@ const CO = (() => {
         });
         // ودجت تمارا بمبلغ ما يُدفع الآن
         const tmAmt = (+(now ?? total)).toFixed(2);
-        document.querySelectorAll('tamara-widget').forEach(w => { if (w.getAttribute('amount') !== tmAmt) { w.setAttribute('amount', tmAmt); window.TamaraWidgetV2?.refresh?.(); } });
+        document.querySelectorAll('[data-tamara-slot]').forEach(s => {
+            let w = s.querySelector('tamara-widget');
+            if (!w) { w = document.createElement('tamara-widget'); w.setAttribute('type', 'tamara-summary'); w.setAttribute('inline-type', '3'); s.append(w); }
+            if (w.getAttribute('amount') !== tmAmt) { w.setAttribute('amount', tmAmt); window.TamaraWidgetV2?.refresh?.(); }
+        });
         document.querySelectorAll('[data-tabby]').forEach(w => w.dataset.price = tmAmt); window.tabbyRender?.();
         $('tSave').textContent = '−' + money(save); $('tSaveRow').classList.toggle('hidden', !(save > 0)); $('tSaveRow').classList.toggle('flex', save > 0);
         const del = fulfilment() === 'delivery', needZone = del && !!quote?.zone_required;
