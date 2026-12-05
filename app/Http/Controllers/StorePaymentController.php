@@ -220,7 +220,7 @@ class StorePaymentController extends Controller
         }
         if (! $p->isFinal()) {
             $this->payments->verify($p);
-        } elseif ($provider === 'tamara' && $p->status === 'paid' && $request->input('event_type') === 'order_refunded') {
+        } elseif ($p->status === 'paid' && ($provider === 'tamara' ? $request->input('event_type') === 'order_refunded' : $request->input('refunds') !== [] && $request->has('refunds'))) {
             $this->payments->syncRefund($p);
         }
     }

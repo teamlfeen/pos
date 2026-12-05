@@ -55,6 +55,18 @@ abstract class Bnpl
         return true;
     }
 
+    /** سبب عدم إتاحة الطريقة لهذا العميل بهذا المبلغ، أو null إن كان مؤهلًا (تابي تُرجع سبب الرفض الرسمي) */
+    public function rejection(float $amount, ?string $phone, string $currency = 'SAR'): ?string
+    {
+        return $this->eligible($amount, $phone, $currency) ? null : __(':provider غير متاحة لهذا الرقم الآن. اختر طريقة دفع أخرى.', ['provider' => __(self::NAMES[$this->key()])]);
+    }
+
+    /** المبلغ المسترد لدى المزود (يشمل ما استُرد من لوحته)، أو null إن تعذّر السؤال أو لم يدعمه المزود */
+    public function refunded(OnlinePayment $p): ?float
+    {
+        return null;
+    }
+
     /**
      * «تحقق من المفاتيح» للحساب الخاص (TAS-3011): يسأل المزود بالمفاتيح، ويسجّل رابط الإشعارات حين يتطلب المزود تسجيله.
      *

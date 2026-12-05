@@ -15,6 +15,11 @@ class BnplSimulator
     /** أرقام تمارا الرسمية لغير المؤهل في فحص الأهلية (السعودية) */
     public const TAMARA_INELIGIBLE = ['966504591298', '966537865333', '966546669166', '966566666621', '966587989909'];
 
+    /** رقم تابي الرسمي للرفض في فحص ما قبل الدفع، وحدود المبلغ (TAS-3071) */
+    public const TABBY_REJECTED = '966500000002';
+
+    public const TABBY_LIMITS = [1.0, 5000.0];
+
     private static function digits(mixed $phone): string
     {
         $d = preg_replace('/\D+/', '', (string) $phone);
@@ -37,25 +42,41 @@ class BnplSimulator
 
         // تابي
         if ($request->method() === 'POST' && str_ends_with($path, '/api/v2/checkout')) {
+            $amount = (float) data_get($data, 'payment.amount');
+            $reject = match (true) {
+                self::digits(data_get($data, 'payment.buyer.phone')) === self::TABBY_REJECTED => 'not_available',
+                $amount > self::TABBY_LIMITS[1] => 'order_amount_too_high',
+                $amount < self::TABBY_LIMITS[0] => 'order_amount_too_low',
+                default => null,
+            };
+            if ($reject) {
+                return ['id' => 'sess-rejected', 'status' => 'rejected', 'configuration' => ['products' => ['installments' => ['rejection_reason' => $reject]], 'available_products' => []]];
+            }
             $id = 'sim-tabby-'.Str::lower(Str::random(16));
             Cache::put('bnplsim:'.$id, ['status' => 'CREATED', 'amount' => data_get($data, 'payment.amount'), 'ref' => data_get($data, 'payment.order.reference_id'), 'urls' => $data['merchant_urls'] ?? []], now()->addDay());
 
             return ['id' => 'sess-'.$id, 'status' => 'created', 'payment' => ['id' => $id, 'status' => 'CREATED'],
                 'configuration' => ['available_products' => ['installments' => [['web_url' => route('store.pay.simulate', $id)]]]]];
         }
-        if (preg_match('#/api/v2/payments/([^/]+)(/captures|/refunds)?$#', $path, $m)) {
+        if (preg_match('#/api/v2/payments/([^/]+)(/captures|/refunds|/close)?$#', $path, $m)) {
             $s = Cache::get('bnplsim:'.$m[1]);
             if (! $s) {
                 return null;
             }
-            if (($m[2] ?? '') === '/captures') {
-                $s['status'] = $s['status'] === 'AUTHORIZED' ? 'CLOSED' : $s['status'];
-                Cache::put('bnplsim:'.$m[1], $s, now()->addDay());
+            $s += ['captures' => [], 'refunds' => []];
+            if (($m[2] ?? '') === '/captures' && $s['status'] === 'AUTHORIZED') {
+                // التحصيل برقم مرجعي مكرر لا يُحسب مرتين، كما في تابي
+                $s['captures'][$data['reference_id'] ?? Str::random(8)] = ['amount' => $data['amount'] ?? $s['amount']];
+                $s['status'] = 'CLOSED';
             } elseif (($m[2] ?? '') === '/refunds') {
-                return ['id' => $m[1], 'status' => 'CLOSED', 'refunds' => [['amount' => $data['amount'] ?? null]]];
+                $s['refunds'][$data['reference_id'] ?? Str::random(8)] = ['amount' => $data['amount'] ?? null];
+            } elseif (($m[2] ?? '') === '/close' && $s['status'] === 'AUTHORIZED') {
+                $s['status'] = 'CLOSED';
             }
+            Cache::put('bnplsim:'.$m[1], $s, now()->addDay());
 
-            return ['id' => $m[1], 'status' => $s['status'], 'amount' => $s['amount'], 'currency' => 'SAR', 'order' => ['reference_id' => $s['ref']]];
+            return ['id' => $m[1], 'status' => $s['status'], 'amount' => $s['amount'], 'currency' => 'SAR', 'order' => ['reference_id' => $s['ref']],
+                'captures' => array_values($s['captures']), 'refunds' => array_values($s['refunds'])];
         }
 
         // تمارا: الأهلية بأرقام التجربة الرسمية، وتسجيل رابط الإشعارات

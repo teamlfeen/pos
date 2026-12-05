@@ -97,6 +97,7 @@ class StorePaymentController extends Controller
             'vat_rate' => ['nullable', 'numeric', 'min:0', 'max:30'],
             'tabby.secret_key' => ['nullable', 'string', 'max:600'],
             'tabby.merchant_code' => ['nullable', 'string', 'max:120'],
+            'tabby.public_key' => ['nullable', 'string', 'max:120'],
             'tamara.token' => ['nullable', 'string', 'max:2000'],
             'tamara.notification_key' => ['nullable', 'string', 'max:600'],
             'tamara.public_key' => ['nullable', 'string', 'max:120'],
@@ -107,7 +108,7 @@ class StorePaymentController extends Controller
         foreach (['transfer_fee_small', 'transfer_fee_large', 'transfer_fee_threshold', 'vat_rate'] as $k) {
             $out[$k] = (float) ($data[$k] ?? $old[$k] ?? StorePayments::DEFAULTS[$k]); // رسوم تحويل التسوية (TAS-3012)
         }
-        foreach (['tabby' => ['secret_key' => true, 'merchant_code' => false], 'tamara' => ['token' => true, 'notification_key' => true, 'public_key' => false]] as $p => $fields) {
+        foreach (['tabby' => ['secret_key' => true, 'merchant_code' => false, 'public_key' => false], 'tamara' => ['token' => true, 'notification_key' => true, 'public_key' => false]] as $p => $fields) {
             $out[$p] = ['live' => $request->boolean($p.'.live')];
             $changed = $out[$p]['live'] !== (bool) ($old[$p]['live'] ?? false) || $request->boolean($p.'.remove');
             foreach ($fields as $k => $secret) {

@@ -222,6 +222,7 @@
                                 // الطريقة المختارة أولًا: البطاقة، ثم الدفع عند الاستلام إن لم يوقفه التاجر (TAS-3007)، ثم أول طريقة متاحة
                                 $codOn = $cod ?? true;
                                 $tamaraWidget = \App\Services\StorePayments::tamaraWidget($store);
+                                $tabbyWidget = \App\Services\StorePayments::tabbyWidget($store);
                                 $defPay = collect(['card', ...($codOn ? ['on_delivery'] : []), 'tabby', 'tamara', 'lfeen_pay'])->first(fn ($m) => $m === 'on_delivery' || ($m === 'lfeen_pay' ? $lfeenPay : in_array($m, $payMethods, true)));
                             @endphp
                             @if (in_array('card', $payMethods, true))
@@ -230,7 +231,7 @@
                             @endif
                             @foreach (['tabby' => 4, 'tamara' => 3] as $bnpl => $n)
                                 @if (in_array($bnpl, $payMethods, true))
-                                    <label class="ff co-option flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" data-pay="{{ $bnpl }}"><input type="radio" name="payment" value="{{ $bnpl }}" class="sr-only" @checked($defPay === $bnpl)><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['split'], 'h-6 w-6 text-slate-500') !!}<span class="min-w-40 flex-1"><b>{{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} <span data-inst="{{ $n }}" class="tabular-nums"></span></span></span>@include('store.pay-icons', ['only' => [$bnpl]])<span class="hidden w-full text-xs text-slate-600 dark:text-slate-300" data-off-note></span>@if ($bnpl === 'tamara' && ($tamaraWidget ?? null))<span class="w-full"><tamara-widget type="tamara-summary" inline-type="3" amount="0"></tamara-widget></span>@endif</label>
+                                    <label class="ff co-option flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" data-pay="{{ $bnpl }}"><input type="radio" name="payment" value="{{ $bnpl }}" class="sr-only" @checked($defPay === $bnpl)><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['split'], 'h-6 w-6 text-slate-500') !!}<span class="min-w-40 flex-1"><b>{{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} <span data-inst="{{ $n }}" class="tabular-nums"></span></span></span>@include('store.pay-icons', ['only' => [$bnpl]])<span class="hidden w-full text-xs text-slate-600 dark:text-slate-300" data-off-note></span>@if ($bnpl === 'tamara' && ($tamaraWidget ?? null))<span class="w-full"><tamara-widget type="tamara-summary" inline-type="3" amount="0"></tamara-widget></span>@endif @if ($bnpl === 'tabby' && ($tabbyWidget ?? null))<span class="w-full" data-tabby="card" data-price="0"></span>@endif</label>
                                 @endif
                             @endforeach
                             @if ($lfeenPay)
@@ -435,6 +436,7 @@ const CO = (() => {
         // ودجت تمارا بمبلغ ما يُدفع الآن
         const tmAmt = (+(now ?? total)).toFixed(2);
         document.querySelectorAll('tamara-widget').forEach(w => { if (w.getAttribute('amount') !== tmAmt) { w.setAttribute('amount', tmAmt); window.TamaraWidgetV2?.refresh?.(); } });
+        document.querySelectorAll('[data-tabby]').forEach(w => w.dataset.price = tmAmt); window.tabbyRender?.();
         $('tSave').textContent = '−' + money(save); $('tSaveRow').classList.toggle('hidden', !(save > 0)); $('tSaveRow').classList.toggle('flex', save > 0);
         const del = fulfilment() === 'delivery', needZone = del && !!quote?.zone_required;
         // فرع الاستلام وتغطيته لأصناف السلة المخزنية

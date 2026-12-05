@@ -20,6 +20,7 @@ use App\Payments\GatewayException;
 use App\Payments\HyperPay;
 use App\Payments\LfeenPayments\Payments as LfeenGateway;
 use App\Payments\PaymentLinkException;
+use App\Payments\Tabby;
 use App\Payments\Tamara;
 use App\Support\Addons;
 use App\Support\Iban;
@@ -222,6 +223,20 @@ class StorePayments
     }
 
     /**
+     * ودجت تابي الرسمي (TabbyPromo في صفحة المنتج وTabbyCard في خيار الدفع، TAS-3071): حين تكون تابي ظاهرة للعملاء
+     * بحساب له مفتاح عام (حساب المنصة أو حساب المتجر)، أو null.
+     *
+     * @return array{key:string, merchant:string}|null
+     */
+    public static function tabbyWidget(OnlineStore $store): ?array
+    {
+        $self = app(self::class);
+        $b = $self->bnpl($store, 'tabby');
+
+        return $b instanceof Tabby && ($w = $b->widget()) && in_array('tabby', $self->methods($store), true) && ! $self->viaLfeen($store, 'tabby') ? $w : null;
+    }
+
+    /**
      * طرق «ادفع لاحقًا» غير المتاحة لهذا العميل بهذا المبلغ (فحص الأهلية قبل الدفع، TAS-3070): تظهر معطّلة بسببها.
      * بلا جوال يُعدّ مؤهلًا، وما يمر عبر بوابة دفع لفين تفحصه البوابة نفسها. @return array<string, string>
      */
@@ -229,8 +244,8 @@ class StorePayments
     {
         $off = [];
         foreach (array_intersect(['tabby', 'tamara'], $methods ?? $this->methods($store)) as $m) {
-            if (filled($phone) && ! $this->viaLfeen($store, $m) && $this->bnpl($store, $m)->configured() && ! $this->bnpl($store, $m)->eligible($amount, $phone, config('hyperpay.currency', 'SAR'))) {
-                $off[$m] = __(':provider غير متاحة لهذا الرقم الآن. اختر طريقة دفع أخرى.', ['provider' => __(self::METHODS[$m][0])]);
+            if (filled($phone) && ! $this->viaLfeen($store, $m) && $this->bnpl($store, $m)->configured() && ($why = $this->bnpl($store, $m)->rejection($amount, $phone, config('hyperpay.currency', 'SAR')))) {
+                $off[$m] = $why;
             }
         }
 
@@ -790,8 +805,8 @@ class StorePayments
 
             return false;
         }
-        // تمارا: يُسجَّل ما تقول تمارا إنه استُرد (فلا يتكرر مع إشعار order_refunded)، وإن تعذّر سؤالها فالمبلغ المطلوب
-        if (! ($lfeen ?? null) && $p->provider === 'tamara' && $this->syncRefund($p, $reason) !== null) {
+        // تابي وتمارا: يُسجَّل ما يقول المزود إنه استُرد (فلا يتكرر مع إشعاره)، وإن تعذّر سؤاله فالمبلغ المطلوب
+        if (! ($lfeen ?? null) && in_array($p->provider, ['tabby', 'tamara'], true) && $this->syncRefund($p, $reason) !== null) {
             return true;
         }
         $this->bookRefund($p, $amount, $reason);
@@ -803,11 +818,12 @@ class StorePayments
      * يطابق المسترد لدى تمارا مع المسجّل عندنا (TAS-3070): استرداد من بوابة شركاء تمارا يصل بإشعار order_refunded
      * فيُسجَّل فرقه في المحفظة مرة واحدة. يُرجع الفرق المسجّل، أو null إن تعذّر سؤال تمارا.
      */
-    public function syncRefund(OnlinePayment $p, string $reason = 'استرداد من بوابة تمارا'): ?float
+    public function syncRefund(OnlinePayment $p, ?string $reason = null): ?float
     {
         $store = self::storeOf($p);
-        $client = $store && $p->provider === 'tamara' && $p->gateway !== 'lfeen' ? $this->bnpl($store, 'tamara') : null;
-        $total = $client instanceof Tamara ? rescue(fn () => $client->refunded($p), null) : null;
+        $client = $store && in_array($p->provider, ['tabby', 'tamara'], true) && $p->gateway !== 'lfeen' ? $this->bnpl($store, $p->provider) : null;
+        $total = $client ? rescue(fn () => $client->refunded($p), null) : null;
+        $reason ??= $p->provider === 'tabby' ? 'استرداد من لوحة تابي' : 'استرداد من بوابة تمارا';
         if ($total === null) {
             return null;
         }
@@ -1121,6 +1137,10 @@ class StorePayments
             return HyperPay::message($p->result_code);
         }
 
+        if ($p->provider === 'tabby') { // نصّا تابي المطلوبان في قائمة الفحص للإلغاء والرفض
+            return $p->result_message === 'cancelled' ? __('ألغيت الدفع. حاول مرة أخرى أو اختر طريقة دفع أخرى.') : __(Tabby::REJECTIONS['not_available']);
+        }
+
         return $p->result_message === 'cancelled' ? __('ألغيت عملية التقسيط.') : __('لم تُعتمد عملية التقسيط. جرّب طريقة أخرى.');
     }
 
@@ -1196,10 +1216,34 @@ class StorePayments
             'items' => $items, 'shipping' => $shipping, 'number' => $order->number, 'mobile' => $mobile, 'store_code' => $order->store?->slug,
             'delivery_method' => $order->fulfilment === 'delivery' ? 'Home Delivery' : 'Click and Collect',
             'risk' => self::risk($order->establishment_id, (string) $order->customer_phone, $order->party?->created_at, $order->id),
+            'history' => self::history($order->establishment_id, (string) $order->customer_phone, $order->id),
             'success' => $back('success'), 'cancel' => $back('cancel'), 'failure' => $back('failure'),
             'notify' => $this->notifyUrl($p),
         ];
     }
+
+    /** آخر 10 طلبات سابقة للجوال في المنشأة (order_history في تابي): التاريخ والمبلغ وطريقة الدفع والحالة */
+    private static function history(int $establishmentId, string $phone, ?int $except = null): array
+    {
+        if ($phone === '') {
+            return [];
+        }
+
+        return OnlineOrder::where('establishment_id', $establishmentId)->where('customer_phone', $phone)->when($except, fn ($q) => $q->whereKeyNot($except))
+            ->whereNotIn('status', self::HISTORY_SKIP)->latest('id')->limit(10)->get(['id', 'created_at', 'total', 'status', 'paid_online'])
+            ->each(fn (OnlineOrder $o) => $o->setAttribute('refunded', OnlinePayment::where('online_order_id', $o->id)->sum('refunded_amount')))
+            ->map(fn (OnlineOrder $o) => ['at' => $o->created_at, 'amount' => (float) $o->total, 'method' => $o->paid_online ? 'card' : 'cod',
+                'status' => match (true) {
+                    $o->status === 'cancelled' => 'canceled',
+                    (float) $o->getAttribute('refunded') > 0.004 => 'refunded',
+                    $o->status === 'completed' => 'complete',
+                    $o->status === 'new' => 'new',
+                    default => 'processing',
+                }])->all();
+    }
+
+    /** طلبات لا تدخل سجل المشتري: لم تكتمل أصلًا */
+    private const HISTORY_SKIP = ['pending_payment', 'unpaid'];
 
     /** تاريخ العميل في المنشأة لتقييم المخاطر: أول ظهور، وعدد طلباته المدفوعة، وأول دفع وآخره، وطلبات آخر 24 ساعة */
     private static function risk(int $establishmentId, string $phone, mixed $since, ?int $except = null): array
