@@ -99,7 +99,24 @@
   - الودجت: `TabbyPromo` في صفحة المنتج والسلة (`source=cart` تحت الإجمالي ويتحدث مع السلة) و`TabbyCard` في خيار تابي بإتمام الطلب، بالمفتاح العام ورمز التاجر (`public_key` للمنصة أو المتجر) ولغة الموقع. بلا مفتاح عام لا ودجت.
   - أرقام التجربة: ‎+966500000001 (otp.success@tabby.ai) ينجح، و‎+966500000002 يُرفض، ورمز OTP ‏8888. سكربت الاختبار الحي: notes/scripts/tabby-live.php بمجلد العمل.
 - الدفاتر: الفاتورة تُسجّل الدفعة «تحويل» إلى حساب `store_wallet` (محفظة مدفوعات المتجر الإلكتروني) لوضع المنصة، أو `store_card`/`store_tabby`/`store_tamara` للحساب الخاص.
-- المحفظة (وضع المنصة): `store_wallet_entries` (دفعة، ورسوم، واسترداد) معلّقة حتى يكتمل الطلب ثم مدة الحجز، و`store_payouts` تُنشأ في يوم التسوية (`store-payouts:prepare` يوميًا 06:00، ويعمل في اليوم المحدد) لمن حدد حساب الاستلام. تنفيذها من `/admin/store-payments` برقم الحوالة يسجّل سند تحويل من `store_wallet` إلى بنك المنشأة والرسوم مصروفًا.
+- المحفظة (وضع المنصة): `store_wallet_entries` (دفعة، ورسوم، واسترداد) معلّقة حتى يكتمل الطلب ثم مدة الحجز، و`store_payouts` تُنشأ في يوم التسوية (`store-payouts:prepare` يوميًا 06:00، ويعمل في اليوم المحدد) لمن حدد حساب الاستلام. تنفيذها من `/admin/store-payments` برقم الحوالة يسجّل سند تحويل من `store_wallet` إلى بنك المنشأة والرسوم مصروفًا. موعد إتاحة كل دفعة في القسم التالي.
+
+### نموذجا تابي وتمارا (TAS-3089)
+| | مفاتيح التاجر (`mode=own`) | مفاتيح المنصة (`mode=platform`) |
+|---|---|---|
+| المفاتيح | في `online_stores.payment_settings` (مشفّرة)، ويفحصها «فحص المفاتيح» | في `/admin/store-payments` ← الإعداد |
+| الإشعارات | `/payments/<المزود>/notify/{store}` بسر المتجر (تابي `X-Webhook-Secret`، وتمارا `tamaraToken` بمفتاح إشعاراته) | `/payments/<المزود>/notify` بحساب المنصة |
+| وصول المال | من المزود إلى حساب التاجر مباشرة، بتسويته وعمولته في عقده | إلى حساب المنصة، ثم إلى التاجر في دورة التسوية |
+| عمولة المنصة | لا شيء (`fee = 0`) | `tabby_fee_percent` / `tamara_fee_percent` (الفارغة = `bnpl_fee_percent`) |
+| المحفظة | لا حركة | دفعة ورسوم، ثم استرداد ورد رسوم بنسبته |
+| حساب الفاتورة في دفاتر التاجر | `store_tabby` / `store_tamara` (نوع bnpl: مستحق على المزود حتى يحوّله) | `store_wallet` (مستحق على المنصة حتى تسوّيه) |
+| اعتماد المتجر من المنصة | لا يشترط | يشترط (TAS-2774) |
+
+- **موعد الإتاحة (وضع المنصة)** = الأبعد من: اكتمال الطلب + `hold_days` (رابط نقطة البيع: الدفع نفسه + `hold_days`)، ووصول المبلغ من المزود. الوصول لتابي وتمارا = استيراد كشف تسويتهما الذي فيه الدفعة متى كان `await_tabby`/`await_tamara` مفعّلًا (الافتراضي)، وإلا التحصيل + `settle_days_tabby` (9) أو `settle_days_tamara` (7). وللبطاقات التحصيل + `settle_days_card` (2). الحساب في `StorePayments::availableAt`، ويُكتب في الحركات المعلّقة بـ `refreshAvailability` عند اكتمال الطلب وعند استيراد الكشف.
+- **الاسترداد**: الكامل يفتح الدفعة ورسومها مع عكسها فيصير أثرها صفرًا فورًا. والجزئي قبل الإتاحة يبقى معها حتى تُتاح (فلا يُفتح باقي المبلغ قبل وصوله من المزود)، وبعد الإتاحة أو التسوية يُخصم فورًا. والعمولة تُرد بنسبة المسترد.
+- **كشوف تسوية المزود** (`App\Payments\ProviderSettlements`، جدول `provider_settlements`، لوحة المنصة ← «تسويات تابي وتمارا»): يرفع المشرف كشف تابي (xlsx من لوحة تابي ← Money ← Download report) أو كشف تمارا (xlsx أو CSV). صف العناوين يُكتشف بالاسم (Payment ID أو Order ID، وOrder Number أو Order Reference ID، وType، وOrder Amount، وTotal Deduction، وTransferred amount)، ورقم الكشف من «Statement #» وإلا اسم الملف، والكشف لا يُستورد مرتين. كل سطر بيع يطابق دفعة منصة بمعرّف المزود (`gateway_id`) ثم برقمنا المرجعي (`merchant_reference`)، فيُكتب `provider_settled_at` و`provider_settlement_id` و`provider_fee` (خصم المزود الفعلي لمقارنته بعمولتنا). أسطر الملخص (رسوم التحويل) تدخل في الصافي، وغير المطابق يظهر تحت الكشف للمراجعة. وأعلى التبويب المعلّق بانتظار كل مزود وأقدمه.
+- التاجر يرى في محفظته سبب التعليق: «حتى يكتمل الطلب» أو «حتى يصل المبلغ من تابي/تمارا» (`StoreWalletEntry::waitingFor`).
+- مرجع تابي: تحوّل كل اثنين ما حُصّل ناقص العمولة والمردود، ويصل خلال يومي عمل (docs.tabby.ai ← Payouts and Settlements). وتمارا: التحصيل تأكيد بإضافة المبلغ إلى التسوية التالية.
 - التجربة بلا مفاتيح: `HYPERPAY_MODE=simulator`، وتابي وتمارا بلا مفاتيح في local/testing تعمل بمحاكٍ (`/o/sim/{id}`: موافقة أو رفض).
 
 ## رابط الدفع من نقطة البيع (TAS-3003)
@@ -132,7 +149,7 @@
 
 **المرحلة 3 (منفّذة): الدفع** — `Payments` و`MockPayments` و`LfeenPaymentController`، والعمود `online_payments.gateway` (= lfeen)
 - التشغيل: مفتاح «تحصيل مدفوعات المتاجر عبر بوابة لفين» في إعدادات البوابة (`platform_settings.lfeen_payments.route`، موقوف افتراضيًا)، ومعه سر توقيع الإشعارات (`webhook_secret`، مشفّر كالسر). `Settings::routing()` لا يوجّه الدفع إلى المحاكي في بيئة الإنتاج أبدًا.
-- متى تمر الدفعة عبر لفين (`StorePayments::viaLfeen`): حساب المنصة (لا الحساب الخاص بمفاتيح المتجر)، والمفتاح مفعّل، والإعداد مكتمل، ومنشأة المتجر `active` في البيئة الحالية وقدرة الطريقة `active` (card / mada / apple_pay / tabby / tamara). ما لا يحقق ذلك يبقى على HyperPay وتابي وتمارا مباشرة كما كان. `cardBrands` و`ready` تقرأ من لفين، فتظهر الطرق ولو بلا مفاتيح HyperPay.
+- متى تمر الدفعة عبر لفين (`StorePayments::viaLfeen`): حساب المنصة (لا الحساب الخاص بمفاتيح المتجر)، والمفتاح مفعّل، والإعداد مكتمل، ومنشأة المتجر `active` في البيئة الحالية وقدرة الطريقة `active` (card / mada / apple_pay). ما لا يحقق ذلك يبقى على HyperPay كما كان. **بوابة لفين للبطاقات وApple Pay فقط** (TAS-3089، تأكيد ميادة): تابي وتمارا بربط مباشر دائمًا (`Payments::METHODS` بلا tabby وtamara) ولو فعّلت لفين قدرتهما للمنشأة. `cardBrands` و`ready` تقرأ من لفين، فتظهر الطرق ولو بلا مفاتيح HyperPay.
 - الإنشاء: `POST payment_intents` {merchant، amount بالهللة، currency، method، reference = merchant_reference، description، return_url، cancel_url، customer، expires_in، metadata} بـ `Idempotency-Key` = `op_<public_id>`، فيُحفظ `gateway_id` = pi_… و`redirect_url` = checkout_url. طريقة card تقبل مدى أيضًا (العلامة تُعرف في صفحة لفين).
 - صفحة الدفع: «بطاقة بنكية» تبقى خيارًا واحدًا بلا حقول بطاقة (`hosted`)، والدافع يُحوَّل إلى checkout_url. الرجوع `/lfp/{payment}/return` (‏cancel=1 عند الإلغاء) يسأل لفين؛ processing ← صفحة «جارٍ التأكيد» تستطلع `/lfp/{payment}/status` كل ثانيتين ثم صفحة النتيجة المعتادة (store.pay.result أو store.lfeen.result). الطلب والفاتورة لا يصدران إلا بعد succeeded، وأي مبلغ أو عملة أو مرجع لا يطابق = مرفوضة.
 - الحالات: succeeded → paid، processing → pending، failed/canceled → failed، expired → expired، requires_action → initiated. التفاصيل في حقول الدفعة نفسها: brand (VISA/MASTER/MADA/APPLEPAY كما من HyperPay)، last4، approval_code (authorization_code)، result_code/result_message (failure_code/message) — فتظهر في الفاتورة والطباعة كما كانت: الطريقة، والعلامة، وآخر الأرقام، والمرجع، ورقم العملية، والموافقة. رسائل الرفض للدافع في `StorePayments::failure`.

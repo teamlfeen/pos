@@ -22,6 +22,22 @@ class StoreWalletEntry extends Model
         return $this->belongsTo(OnlineOrder::class, 'online_order_id');
     }
 
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(OnlinePayment::class, 'online_payment_id');
+    }
+
+    /** ما ينتظره المبلغ المعلّق بلا موعد (TAS-3089): اكتمال الطلب، أو وصوله من تابي/تمارا إلى المنصة */
+    public function waitingFor(): ?string
+    {
+        $p = $this->payment;
+        if ($this->available_at !== null || $this->store_payout_id !== null) {
+            return null;
+        }
+
+        return $p && ($p->forPos() || $p->released_at) && in_array($p->provider, ['tabby', 'tamara'], true) && ! $p->provider_settled_at ? $p->provider : 'order';
+    }
+
     public function payout(): BelongsTo
     {
         return $this->belongsTo(StorePayout::class, 'store_payout_id');

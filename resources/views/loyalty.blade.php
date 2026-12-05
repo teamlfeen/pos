@@ -30,7 +30,7 @@
             </dl>
             <div class="rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
                 {{ __('فاتورة') }} <b>{{ __('100 ريال') }}</b> {{ __('تعطي') }} <b class="tabular-nums">{{ $n(floor(100 * $settings['earn_rate'])) }}</b> {{ __('نقطة =') }} <b class="tabular-nums">{{ number_format($back, 2) }}</b> {{ __('ريال') }}
-                (<span dir="ltr">{{ rtrim(rtrim(number_format($back, 2), '0'), '.') }}%</span> {{ __('استرداد') }}).
+                (<span dir="ltr">{{ rtrim(rtrim(number_format($back, 2), '0'), '.') }}%</span> {{ __('استرداد نقدي') }}).
                 {{ __('النقاط تُكسب على المدفوع بغير النقاط، وتُستبدل في نقطة البيع كطريقة دفع والضريبة تبقى على كامل الفاتورة.') }}
                 {{ __('المرتجع يلغي نقاطه ويعيد النقاط المستبدلة.') }}
             </div>

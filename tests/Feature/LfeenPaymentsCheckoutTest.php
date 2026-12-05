@@ -240,15 +240,22 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->assertEqualsWithDelta((float) $p->amount, (float) $p->fresh()->refunded_amount, 0.001);
     }
 
-    public function test_tabby_goes_through_lfeen_when_the_merchant_has_it(): void
+    /** TAS-3089: بوابة لفين للبطاقات وApple Pay فقط؛ تابي وتمارا بربط مباشر ولو فعّلت لفين قدرتهما للمنشأة */
+    public function test_tabby_and_tamara_never_go_through_lfeen(): void
     {
-        $req = $this->sellLink(['tabby']);
+        $sp = app(StorePayments::class);
+        $this->assertTrue($sp->viaLfeen($this->store, 'card'));
+        $this->assertFalse($sp->viaLfeen($this->store, 'tabby'));
+        $this->assertFalse($sp->viaLfeen($this->store, 'tamara'));
+        $this->assertFalse(app(\App\Payments\LfeenPayments\Payments::class)->routes($this->owner->establishment_id, 'tabby'));
+
+        // رابط نقطة البيع: تابي تبدأ بربطها المباشر (المحاكي في الاختبار)، لا بدفعة لدى لفين
+        $req = $this->sellLink(['card', 'tabby']);
         $this->post(route('store.lfeen.start', $req->token), ['method' => 'tabby'])->assertRedirect();
         $p = OnlinePayment::sole();
-        $this->assertSame(['lfeen', 'tabby', 'tabby'], [$p->gateway, $p->provider, MockPayments::get($p->gateway_id)['method']]);
-        $this->get($p->redirect_url)->assertOk()->assertSee('data-mock-decline', false);
-        $this->get($this->payAtLfeen($p, 'decline'));
-        $this->get(route('store.lfeen.result', [$req->token, $p->public_id]))->assertSessionHas('error', __('لم تُعتمد عملية التقسيط. جرّب طريقة أخرى.'));
+        $this->assertSame(['tabby', 'platform'], [$p->provider, $p->mode]);
+        $this->assertNotSame('lfeen', $p->gateway);
+        $this->assertStringNotContainsString('/lfp/', (string) $p->redirect_url);
     }
 
     public function test_the_webhook_needs_a_valid_signature_and_only_points_to_the_payment(): void
@@ -335,17 +342,6 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->followingRedirects()->get($result)->assertOk()->assertSee('لم يكتمل التحقق من البنك. حاول مرة أخرى.');
         $this->assertSame(['failed', 'authentication_faile'], [$p->fresh()->status, $p->fresh()->result_code]); // العمود 20 حرفًا
         $this->assertSame($before, Invoice::count());
-    }
-
-    public function test_lfeen_tabby_asks_for_the_phone_code_before_approval(): void
-    {
-        $req = $this->sellLink(['mada', 'card', 'tabby']);
-        $this->post(route('store.lfeen.start', $req->token), ['method' => 'tabby'])->assertRedirect();
-        $p = OnlinePayment::sole();
-        $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'pay'])->assertRedirect(route('store.lfp.mock.verify', $p->gateway_id));
-        $this->get(route('store.lfp.mock.verify', $p->gateway_id))->assertOk()->assertSee('data-pay-verify="bnpl"', false)->assertDontSee('data-verify-last4', false);
-        $this->post(route('store.lfp.mock.decide', $p->gateway_id), ['action' => 'verify', 'code' => MockPayments::verification($p->gateway_id)['code']])->assertRedirect();
-        $this->assertSame('processing', MockPayments::get($p->gateway_id)['status']);
     }
 
     /** طلب متجر مدفوع عبر لفين (TAS-3040) */

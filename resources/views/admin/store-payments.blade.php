@@ -214,6 +214,53 @@
             </table>
         </section>
         <div class="mt-3">{{ $payments->links() }}</div>
+    @elseif ($tab === 'settlements')
+        {{-- تسويات تابي وتمارا لحساب المنصة (TAS-3089): ما وصل منهما فعلًا، والمعلّق حتى يصل --}}
+        <div class="mt-4 grid gap-3 sm:grid-cols-2" data-awaiting-settlement>
+            @foreach ($awaiting as $ap => $a)
+                <div class="card"><p class="text-sm text-slate-500">{{ __('بانتظار تسوية :name', ['name' => __(\App\Payments\ProviderSettlements::PROVIDERS[$ap])]) }}</p>
+                    <p class="mt-1 text-2xl font-extrabold"><bdi>{{ $f($a['amount']) }}</bdi> <x-sar /></p>
+                    <p class="mt-1 text-xs text-slate-500">{{ __(':n دفعة، أقدمها :date', ['n' => $a['count'], 'date' => $a['oldest'] ? $fmt($a['oldest']) : '—']) }} · {{ $settings['await_'.$ap] ? __('لا تُتاح للتجار قبل التسوية') : __('تُتاح بعد :n أيام من التحصيل', ['n' => $settings['settle_days_'.$ap]]) }}</p></div>
+            @endforeach
+        </div>
+        <section class="card mt-4 overflow-x-auto p-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                <h2 class="font-bold">{{ __('كشوف التسوية المستوردة') }}</h2>
+                <button type="button" class="btn btn-primary" onclick="openForm('dlg-settlement')" data-settlement-import>{{ __('استيراد كشف تسوية') }}</button>
+            </div>
+            <table class="table">
+                <thead><tr><th>{{ __('المزود') }}</th><th>{{ __('الكشف') }}</th><th>{{ __('التاريخ') }}</th><th class="text-end">{{ __('المبيعات') }}</th><th class="text-end">{{ __('المردود') }}</th><th class="text-end">{{ __('خصم المزود') }}</th><th class="text-end">{{ __('الصافي المحوَّل') }}</th><th>{{ __('المطابقة') }}</th></tr></thead>
+                <tbody>
+                @forelse ($settlements as $st)
+                    <tr class="whitespace-nowrap" data-settlement="{{ $st->id }}">
+                        <td>{{ __(\App\Payments\ProviderSettlements::PROVIDERS[$st->provider] ?? $st->provider) }}</td>
+                        <td><bdi dir="ltr" class="font-mono text-xs">{{ $st->reference }}</bdi></td>
+                        <td><bdi>{{ $st->paid_on?->format('Y-m-d') ?? $fmt($st->created_at) }}</bdi></td>
+                        <td class="text-end tabular-nums">{{ $f($st->gross) }}</td>
+                        <td class="text-end tabular-nums">{{ $f($st->refunds) }}</td>
+                        <td class="text-end tabular-nums">{{ $f($st->fees) }}</td>
+                        <td class="text-end font-bold tabular-nums">{{ $f($st->amount) }}</td>
+                        <td>
+                            <span @class(['badge', 'badge-good' => ! $st->unmatched, 'badge-warn' => (bool) $st->unmatched])>{{ __(':m من :n', ['m' => $st->matched, 'n' => $st->rows]) }}</span>
+                            @if ($st->unmatched)
+                                <details class="mt-1 text-xs"><summary class="cursor-pointer text-slate-500">{{ __('أسطر لا تطابق دفعة لدينا (:n)', ['n' => count($st->unmatched)]) }}</summary>
+                                    <ul class="mt-1 space-y-0.5 font-mono" dir="ltr">@foreach ($st->unmatched as $u)<li>{{ $u }}</li>@endforeach</ul></details>
+                            @endif
+                        </td>
+                    </tr>
+                @empty
+                    <x-empty-row cols="8" compact>{{ __('لم يُستورد كشف تسوية بعد.') }}</x-empty-row>
+                @endforelse
+                </tbody>
+            </table>
+        </section>
+        <div class="mt-3">{{ $settlements->links() }}</div>
+        <x-form-dialog id="dlg-settlement" :label="__('كشف تسوية')" :title="__('استيراد كشف تسوية')" :action="route('admin.store-payments.settlements.import')" multipart :submit="__('استيراد')">
+            <div class="sm:col-span-2"><label class="label" for="st-provider">{{ __('المزود') }}</label>
+                <select id="st-provider" name="provider" class="input" required>@foreach (\App\Payments\ProviderSettlements::PROVIDERS as $pk => $pl)<option value="{{ $pk }}" @selected(old('provider') === $pk)>{{ __($pl) }}</option>@endforeach</select></div>
+            <div class="sm:col-span-2"><label class="label" for="st-file">{{ __('ملف الكشف') }}</label><input id="st-file" name="file" type="file" accept=".xlsx,.csv" class="input" required></div>
+            <p class="text-xs leading-5 text-slate-500 sm:col-span-2">{{ __('تابي: لوحة التاجر ← Money ← الدفعة ← Download report (xlsx). تمارا: كشف التسوية من بوابة الشركاء (xlsx أو CSV). تُطابق الأسطر بمعرّف الدفعة لدى المزود ثم برقم الطلب المرجعي، وكل دفعة مطابقة يُتاح مبلغها للتاجر بعد مدة الحجز.') }}</p>
+        </x-form-dialog>
     @else
         <form method="POST" action="{{ route('admin.store-payments.update') }}" class="mt-4 grid gap-5 lg:grid-cols-2" data-admin-pay-settings>
             @csrf @method('PUT')
@@ -227,6 +274,19 @@
                     <div class="sm:col-span-2"><label class="label" for="sp-wd">{{ __('يوم التسوية الأسبوعي') }}</label><select id="sp-wd" name="payout_weekday" class="input">@foreach ($days as $i => $d)<option value="{{ $i }}" @selected((int) $settings['payout_weekday'] === $i)>{{ $d }}</option>@endforeach</select></div>
                 </div>
                 <p class="text-xs leading-5 text-slate-500">{{ __('الرسوم تُخصم من محفظة المنشأة مع كل دفعة عبر حساب المنصة، وتُرد إن استُرد الطلب. المبلغ يصير متاحًا بعد اكتمال الطلب ومرور مدة الحجز، وتُنشأ التسويات في موعد الدورة التي تختارها كل منشأة (اليوم الأسبوعي أعلاه للدورة الأسبوعية).') }}</p>
+                <h3 class="pt-1 text-sm font-bold" id="provider-arrival">{{ __('وصول المبالغ من المزودين') }}</h3>
+                <div class="grid gap-3 sm:grid-cols-3" data-provider-arrival>
+                    <div><label class="label" for="sp-tbf">{{ __('عمولة تابي (%)') }}</label><input id="sp-tbf" name="tabby_fee_percent" type="number" step="0.01" min="0" max="30" class="input" dir="ltr" value="{{ $settings['tabby_fee_percent'] }}" placeholder="{{ $settings['bnpl_fee_percent'] }}"></div>
+                    <div><label class="label" for="sp-tmf">{{ __('عمولة تمارا (%)') }}</label><input id="sp-tmf" name="tamara_fee_percent" type="number" step="0.01" min="0" max="30" class="input" dir="ltr" value="{{ $settings['tamara_fee_percent'] }}" placeholder="{{ $settings['bnpl_fee_percent'] }}"></div>
+                    <div class="hidden sm:block"></div>
+                    @foreach (['card' => __('البطاقات'), 'tabby' => __('تابي'), 'tamara' => __('تمارا')] as $sk => $sl)
+                        <div><label class="label" for="sp-sd-{{ $sk }}">{{ __('وصول :name (أيام)', ['name' => $sl]) }}</label><input id="sp-sd-{{ $sk }}" name="settle_days_{{ $sk }}" type="number" min="0" max="60" class="input" dir="ltr" value="{{ $settings['settle_days_'.$sk] }}" required></div>
+                    @endforeach
+                    @foreach (['tabby' => __('تابي'), 'tamara' => __('تمارا')] as $sk => $sl)
+                        <label class="flex items-center gap-2 text-sm sm:col-span-3"><input type="hidden" name="await_{{ $sk }}" value="0"><input type="checkbox" name="await_{{ $sk }}" value="1" @checked($settings['await_'.$sk])> {{ __('لا يُتاح مبلغ :name للتاجر قبل استيراد تسويتها', ['name' => $sl]) }}</label>
+                    @endforeach
+                </div>
+                <p class="text-xs leading-5 text-slate-500">{{ __('العمولة الفارغة = نسبة التقسيط العامة، ويجب أن تغطي عمولة المزود وضريبتها. «الوصول» أقل مدة بين التحصيل ووصول المبلغ إلى حساب المنصة (تابي تحوّل كل اثنين ويصل خلال يومي عمل). ومع تفعيل الانتظار يبقى المبلغ معلّقًا حتى يُستورد كشف تسوية المزود الذي فيه الدفعة من تبويب «تسويات تابي وتمارا».') }}</p>
                 <h3 class="pt-1 text-sm font-bold" id="transfer-fees">{{ __('رسوم تحويل التسوية') }}</h3>
                 <div class="grid gap-3 sm:grid-cols-3" data-transfer-fees>
                     <div><label class="label" for="sp-tt">{{ __('حد المبلغ (ر.س)') }}</label><input id="sp-tt" name="transfer_fee_threshold" type="number" step="0.01" min="0" class="input" dir="ltr" value="{{ $settings['transfer_fee_threshold'] }}" required></div>

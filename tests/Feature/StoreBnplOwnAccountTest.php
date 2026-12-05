@@ -154,6 +154,12 @@ class StoreBnplOwnAccountTest extends TestCase
         $this->assertNotSame('paid', $p->fresh()->status);
         $this->postJson($url, ['id' => 'pay-own', 'status' => 'authorized'], ['X-Webhook-Secret' => $secret])->assertOk();
         $this->assertSame('paid', $p->fresh()->status);
+
+        // TAS-3089: مال الحساب الخاص يصل التاجر من تابي مباشرة: بلا عمولة منصة ولا حركة في محفظتها، والفاتورة على مستحقات تابي في دفاتره
+        $this->assertEquals(0.0, (float) $p->fresh()->fee);
+        $this->assertSame(0, \App\Models\StoreWalletEntry::count());
+        $this->assertSame(['store_tabby', 'bnpl'], [StorePayments::account($p->fresh())->system_key, StorePayments::account($p->fresh())->type]);
+        $this->assertNull(StorePayments::availableAt($p->fresh()));
     }
 
     public function test_tamara_store_webhook_accepts_only_a_token_signed_with_the_notification_key(): void

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Establishment;
+use App\Models\ProviderSettlement;
+use App\Payments\ProviderSettlements;
 use App\Models\EstablishmentDomain;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
@@ -42,7 +44,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class StorePaymentController extends Controller
 {
-    public const TABS = ['approvals' => 'اعتماد المتاجر', 'accounts' => 'حسابات التسوية', 'payouts' => 'التسويات', 'wallets' => 'أرصدة المنشآت', 'payments' => 'مدفوعات العملاء', 'settings' => 'الإعداد'];
+    public const TABS = ['approvals' => 'اعتماد المتاجر', 'accounts' => 'حسابات التسوية', 'payouts' => 'التسويات', 'wallets' => 'أرصدة المنشآت', 'payments' => 'مدفوعات العملاء', 'settlements' => 'تسويات تابي وتمارا', 'settings' => 'الإعداد'];
 
     public function index(Request $request): View
     {
@@ -78,6 +80,8 @@ class StorePaymentController extends Controller
             'payouts' => $tab === 'payouts' ? StorePayout::with('establishment:id,public_id,name')->orderByRaw("CASE status WHEN 'pending' THEN 0 ELSE 1 END")->latest('id')->paginate(30)->withQueryString() : null,
             'wallets' => $tab === 'wallets' ? Establishment::whereIn('id', StoreWalletEntry::distinct()->pluck('establishment_id'))->orderBy('name')->get(['id', 'public_id', 'name', 'settings'])
                 ->map(fn ($e) => ['est' => $e, 'b' => StorePayments::balances($e->id), 'account' => PayoutAccounts::for($e->id)]) : null,
+            'settlements' => $tab === 'settlements' ? ProviderSettlement::latest('id')->paginate(30)->withQueryString() : null,
+            'awaiting' => $tab === 'settlements' ? ProviderSettlements::awaitingSummary() : null,
             'payments' => $tab === 'payments' ? OnlinePayment::with('establishment:id,public_id,name', 'order:id,public_id,number', 'invoice:id,public_id,number')->where('purpose', 'store_order')->latest('id')->paginate(40)->withQueryString() : null,
         ]);
     }
@@ -88,7 +92,12 @@ class StorePaymentController extends Controller
             'card_fee_percent' => ['required', 'numeric', 'min:0', 'max:20'],
             'card_fee_fixed' => ['required', 'numeric', 'min:0', 'max:100'],
             'bnpl_fee_percent' => ['required', 'numeric', 'min:0', 'max:30'],
+            'tabby_fee_percent' => ['nullable', 'numeric', 'min:0', 'max:30'],
+            'tamara_fee_percent' => ['nullable', 'numeric', 'min:0', 'max:30'],
             'hold_days' => ['required', 'integer', 'min:0', 'max:60'],
+            'settle_days_card' => ['nullable', 'integer', 'min:0', 'max:60'],
+            'settle_days_tabby' => ['nullable', 'integer', 'min:0', 'max:60'],
+            'settle_days_tamara' => ['nullable', 'integer', 'min:0', 'max:60'],
             'payout_weekday' => ['required', 'integer', Rule::in(range(0, 6))],
             'transfer_fee_small' => ['nullable', 'numeric', 'min:0', 'max:500'],
             'transfer_fee_large' => ['nullable', 'numeric', 'min:0', 'max:500'],
@@ -107,6 +116,14 @@ class StorePaymentController extends Controller
             + ['hold_days' => (int) $data['hold_days'], 'payout_weekday' => (int) $data['payout_weekday'], 'vat_number' => $data['vat_number'] ?? null];
         foreach (['transfer_fee_small', 'transfer_fee_large', 'transfer_fee_threshold', 'vat_rate'] as $k) {
             $out[$k] = (float) ($data[$k] ?? $old[$k] ?? StorePayments::DEFAULTS[$k]); // رسوم تحويل التسوية (TAS-3012)
+        }
+        // وصول المبالغ من المزودين (TAS-3089): عمولة لكل مزود (الفارغة = العامة)، وأيام الوصول، وانتظار التسوية المستوردة
+        foreach (['tabby', 'tamara'] as $p) {
+            $out[$p.'_fee_percent'] = filled($data[$p.'_fee_percent'] ?? null) ? (float) $data[$p.'_fee_percent'] : null;
+            $out['await_'.$p] = $request->has('await_'.$p) ? $request->boolean('await_'.$p) : (bool) ($old['await_'.$p] ?? StorePayments::DEFAULTS['await_'.$p]);
+        }
+        foreach (['card', 'tabby', 'tamara'] as $m) {
+            $out['settle_days_'.$m] = (int) ($data['settle_days_'.$m] ?? $old['settle_days_'.$m] ?? StorePayments::DEFAULTS['settle_days_'.$m]);
         }
         foreach (['tabby' => ['secret_key' => true, 'merchant_code' => false, 'public_key' => false], 'tamara' => ['token' => true, 'notification_key' => true, 'public_key' => false]] as $p => $fields) {
             $out[$p] = ['live' => $request->boolean($p.'.live')];
@@ -412,6 +429,19 @@ class StorePaymentController extends Controller
         StorePayments::cancelPayout($payout);
 
         return back()->with('status', __('أُلغيت التسوية :number، وعادت حركاتها إلى الرصيد المتاح.', ['number' => $payout->number]));
+    }
+
+    /** استيراد كشف تسوية تابي أو تمارا (TAS-3089): يطابق أسطره مع دفعات المتاجر بحساب المنصة ويُتيح مبالغها للتجار */
+    public function importSettlement(Request $request, ProviderSettlements $settlements): RedirectResponse
+    {
+        $data = $request->validate([
+            'provider' => ['required', Rule::in(array_keys(ProviderSettlements::PROVIDERS))],
+            'file' => ['required', 'file', 'max:10240', 'mimes:xlsx,csv,txt'],
+        ]);
+        $st = $settlements->import($data['provider'], $request->file('file')->getRealPath(), $request->file('file')->getClientOriginalName(), auth('platform')->id());
+        $msg = __('استُورد كشف :ref: طابق :m من :n سطرًا، والصافي :amount ر.س.', ['ref' => $st->reference, 'm' => $st->matched, 'n' => $st->rows, 'amount' => number_format((float) $st->amount, 2)]);
+
+        return redirect()->route('admin.store-payments.index', ['tab' => 'settlements'])->with($st->unmatched ? 'warning' : 'status', $msg);
     }
 
     public function show(StorePayout $payout): View

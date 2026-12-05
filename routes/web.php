@@ -302,6 +302,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::permanentRedirect('/store-payments/iban-verification', '/admin/iban-verification');
         Route::get('/store-payments/accounts/{store}/certificate', [Admin\StorePaymentController::class, 'accountCertificate'])->wherePublicId('store')->name('store-payments.account.certificate');
         Route::post('/store-payments/prepare', [Admin\StorePaymentController::class, 'prepare'])->name('store-payments.prepare');
+        Route::post('/store-payments/settlements', [Admin\StorePaymentController::class, 'importSettlement'])->middleware('throttle:20,1')->name('store-payments.settlements.import');
         Route::get('/store-payments/payouts/{payout}', [Admin\StorePaymentController::class, 'show'])->wherePublicId('payout')->name('store-payments.show');
         Route::post('/store-payments/payouts/{payout}/pay', [Admin\StorePaymentController::class, 'pay'])->wherePublicId('payout')->name('store-payments.pay');
         Route::post('/store-payments/payouts/{payout}/cancel', [Admin\StorePaymentController::class, 'cancel'])->wherePublicId('payout')->name('store-payments.cancel');

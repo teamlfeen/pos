@@ -38,6 +38,9 @@ class OnlinePayment extends Model
             'fee' => 'decimal:2',
             'refunded_amount' => 'decimal:2',
             'refunded_at' => 'datetime',
+            'released_at' => 'datetime',
+            'provider_settled_at' => 'datetime',
+            'provider_fee' => 'decimal:2',
         ];
     }
 

@@ -18,8 +18,11 @@ use Illuminate\Support\Str;
  */
 class Payments
 {
-    /** طريقتنا (provider/method في online_payments) → طريقة لفين وقدرتها في المنشأة */
-    public const METHODS = ['mada' => 'mada', 'card' => 'card', 'applepay' => 'apple_pay', 'tabby' => 'tabby', 'tamara' => 'tamara'];
+    /**
+     * طريقتنا (provider/method في online_payments) → طريقة لفين وقدرتها في المنشأة. بوابة لفين للبطاقات وApple Pay فقط
+     * (TAS-3089، تأكيد ميادة): تابي وتمارا بربط مباشر دائمًا بمفاتيح المنصة أو التاجر، ولو فعّلت لفين قدرتهما.
+     */
+    public const METHODS = ['mada' => 'mada', 'card' => 'card', 'applepay' => 'apple_pay'];
 
     /** علامة البطاقة من لفين → الاسم المحفوظ في brand كما كان من HyperPay */
     public const BRANDS = ['visa' => 'VISA', 'mastercard' => 'MASTER', 'mada' => 'MADA'];
@@ -37,7 +40,7 @@ class Payments
         return $m?->isActive() ? $m : null;
     }
 
-    /** هل تمر هذه الطريقة (mada | card | applepay | tabby | tamara) عبر لفين لهذه المنشأة */
+    /** هل تمر هذه الطريقة (mada | card | applepay) عبر لفين لهذه المنشأة؛ تابي وتمارا لا تمر أبدًا */
     public function routes(int $establishmentId, string $method): bool
     {
         return isset(self::METHODS[$method]) && (bool) $this->merchant($establishmentId)?->can(self::METHODS[$method]);

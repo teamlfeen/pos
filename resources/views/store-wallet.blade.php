@@ -6,7 +6,7 @@
     $tz = config('app.display_timezone');
     $states = ['pending' => [__('معلّق'), 'badge-warn'], 'available' => [__('متاح'), 'badge-good'], 'settled' => [__('في تسوية'), 'badge']];
 @endphp
-<x-layouts.app :title="__('محفظة المدفوعات')" :subtitle="__('مدفوعات عملاء المتجر الإلكتروني عبر حساب المنصة. المبلغ يبقى معلّقًا حتى يكتمل الطلب ثم تمضي مدة الحجز، ثم يُحوَّل المتاح إلى بنكك في دورة التسوية.')">
+<x-layouts.app :title="__('محفظة المدفوعات')" :subtitle="__('مدفوعات عملاء المتجر الإلكتروني عبر حساب المنصة. المبلغ يبقى معلّقًا حتى يكتمل الطلب وتمضي مدة الحجز ويصل من مزود الدفع، ثم يُحوَّل المتاح إلى بنكك في دورة التسوية.')">
     <x-slot:actions>
         <a href="{{ route('online-stores.payouts') }}" class="btn btn-ghost" data-payouts-link>{{ __('التسويات') }}</a>
         <a href="{{ route('online-stores.index') }}" class="btn btn-ghost">{{ __('المتجر الإلكتروني') }}</a>
@@ -31,7 +31,7 @@
                             <td class="whitespace-nowrap text-sm"><div class="font-semibold">{{ __(StoreWalletEntry::KINDS[$e->kind] ?? $e->kind) }}</div><div class="text-xs text-slate-500">{{ $e->description }}</div></td>
                             <td class="whitespace-nowrap text-sm">@if ($e->order)<a class="underline" href="{{ route('online-orders.show', $e->order) }}"><bdi dir="ltr">{{ $e->order->number }}</bdi></a>@else — @endif</td>
                             <td class="whitespace-nowrap text-end tabular-nums" dir="ltr"><span @class(['font-semibold', 'text-rose-600 dark:text-rose-400' => $e->amount < 0])>{{ $f($e->amount) }}</span></td>
-                            <td class="whitespace-nowrap"><span class="badge {{ $st }}">{{ $sl }}</span>@if ($e->payout) <a class="text-xs underline" href="{{ route('online-stores.wallet.payout', $e->payout) }}">{{ $e->payout->number }}</a>@elseif ($e->state() === 'pending' && $e->available_at)<div class="text-xs text-slate-500">{{ __('متاح في :d', ['d' => $e->available_at->tz($tz)->format('Y-m-d')]) }}</div>@elseif ($e->state() === 'pending')<div class="text-xs text-slate-500">{{ __('حتى يكتمل الطلب') }}</div>@endif</td>
+                            <td class="whitespace-nowrap"><span class="badge {{ $st }}">{{ $sl }}</span>@if ($e->payout) <a class="text-xs underline" href="{{ route('online-stores.wallet.payout', $e->payout) }}">{{ $e->payout->number }}</a>@elseif ($e->state() === 'pending' && $e->available_at)<div class="text-xs text-slate-500">{{ __('متاح في :d', ['d' => $e->available_at->tz($tz)->format('Y-m-d')]) }}</div>@elseif ($e->state() === 'pending')<div class="text-xs text-slate-500" data-waiting="{{ $e->waitingFor() }}">{{ in_array($e->waitingFor(), ['tabby', 'tamara'], true) ? __('حتى يصل المبلغ من :name', ['name' => __(\App\Payments\Bnpl::NAMES[$e->waitingFor()])]) : __('حتى يكتمل الطلب') }}</div>@endif</td>
                         </tr>
                     @empty
                         <x-empty-row cols="5" compact>{{ __('لا توجد حركات بعد. تظهر هنا مدفوعات العملاء بالبطاقات البنكية أو بالتقسيط عبر حساب المنصة.') }}</x-empty-row>

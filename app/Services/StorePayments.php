@@ -52,7 +52,13 @@ class StorePayments
     /** حسابات المنصة المالية لمدفوعات المتجر (account()) */
     public const SYSTEM_ACCOUNTS = ['store_wallet', 'store_card', 'store_tabby', 'store_tamara'];
 
-    public const DEFAULTS = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1.0, 'bnpl_fee_percent' => 7.0, 'hold_days' => 3, 'payout_weekday' => 0,
+    /**
+     * hold_days: حجز بعد اكتمال الطلب (للمرتجعات). settle_days_*: أقل مدة بين التحصيل ووصول المبلغ إلى حساب المنصة لدى كل مزود
+     * (تابي تحوّل كل اثنين ويصل خلال يومي عمل؛ TAS-3089). await_*: مبالغ التقسيط لا تُتاح للتاجر إلا بعد استيراد تسوية المزود
+     * التي فيها الدفعة (ProviderSettlements). عمولة تابي/تمارا الفارغة = bnpl_fee_percent.
+     */
+    public const DEFAULTS = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1.0, 'bnpl_fee_percent' => 7.0, 'tabby_fee_percent' => null, 'tamara_fee_percent' => null, 'hold_days' => 3, 'payout_weekday' => 0,
+        'settle_days_card' => 2, 'settle_days_tabby' => 9, 'settle_days_tamara' => 7, 'await_tabby' => true, 'await_tamara' => true,
         'transfer_fee_small' => 25.0, 'transfer_fee_large' => 6.0, 'transfer_fee_threshold' => 2500.0, 'vat_number' => null, 'vat_rate' => 15.0];
 
     /** دورات التسوية التي يختارها التاجر (TAS-3012)، والأسبوعية في يوم المنصة */
@@ -172,14 +178,13 @@ class StorePayments
     }
 
     /**
-     * تمر الطريقة (mada | card | applepay | tabby | tamara) عبر بوابة دفع لفين (TAS-2851 المرحلة 3): بحساب المنصة،
-     * والتحصيل عبر لفين مفعّل، ومنشأة المتجر مفعّلة لديها بقدرة الطريقة. الحساب الخاص بمفاتيح المتجر لا يمر عبرها.
+     * تمر الطريقة (mada | card | applepay) عبر بوابة دفع لفين (TAS-2851 المرحلة 3): بحساب المنصة، والتحصيل عبر لفين مفعّل،
+     * ومنشأة المتجر مفعّلة لديها بقدرة الطريقة. الحساب الخاص بمفاتيح المتجر لا يمر عبرها، وتابي وتمارا لا تمران أبدًا (TAS-3089).
      */
     public function viaLfeen(OnlineStore $store, string $method): bool
     {
-        $key = in_array($method, ['tabby', 'tamara'], true) ? $method : 'card';
-
-        return (self::setting($store, $key)['mode'] ?? 'platform') !== 'own' && $this->lfeen()->routes($store->establishment_id, $method);
+        return ! in_array($method, ['tabby', 'tamara'], true)
+            && (self::setting($store, 'card')['mode'] ?? 'platform') !== 'own' && $this->lfeen()->routes($store->establishment_id, $method);
     }
 
     /** وسائل البطاقات المفعّلة عبر لفين لهذا المتجر (فارغة إن لم يمر عبرها) @return list<string> */
@@ -699,11 +704,11 @@ class StorePayments
         $invoice ??= Invoice::find($p->fresh()->invoice_id);
         if ($p->mode === 'platform') {
             $label = self::label($p).' — '.($invoice?->number ?? PosPayLinks::requestOf($p)?->reference());
-            $at = now()->addDays((int) self::platform()['hold_days']);
-            StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'kind' => 'payment', 'amount' => $p->amount, 'description' => $label, 'available_at' => $at]);
+            StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'kind' => 'payment', 'amount' => $p->amount, 'description' => $label]);
             if ((float) $p->fee > 0) {
-                StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'kind' => 'fee', 'amount' => -$p->fee, 'description' => $label, 'available_at' => $at]);
+                StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'kind' => 'fee', 'amount' => -$p->fee, 'description' => $label]);
             }
+            self::refreshAvailability($p);
         }
 
         return $p;
@@ -715,7 +720,51 @@ class StorePayments
 
         return $provider === 'hyperpay'
             ? round($amount * (float) $s['card_fee_percent'] / 100 + (float) $s['card_fee_fixed'], 2)
-            : round($amount * (float) $s['bnpl_fee_percent'] / 100, 2);
+            : round($amount * self::bnplFeePercent($provider) / 100, 2);
+    }
+
+    /** عمولة المنصة على تابي أو تمارا (لكلٍّ نسبته، وإلا نسبة التقسيط العامة) */
+    public static function bnplFeePercent(string $provider): float
+    {
+        $s = self::platform();
+
+        return (float) ($s[$provider.'_fee_percent'] ?? null ?: $s['bnpl_fee_percent']);
+    }
+
+    /** مبالغ هذا المزود بحساب المنصة لا تُتاح للتاجر قبل استيراد تسويته (TAS-3089) */
+    public static function awaitsSettlement(string $provider): bool
+    {
+        return in_array($provider, ['tabby', 'tamara'], true) && (bool) (self::platform()['await_'.$provider] ?? true);
+    }
+
+    /**
+     * موعد إتاحة مبلغ دفعة بحساب المنصة للتسوية (TAS-3089)، وnull ما دام معلّقًا بلا موعد:
+     * - بعد مدة الحجز من اكتمال الطلب (رابط نقطة البيع: من الدفع، فلا توصيل ينتظره)؛
+     * - وبعد وصول المبلغ من المزود: تسويته المستوردة لتابي وتمارا، وإلا أقل مدة وصول تسويته (settle_days).
+     */
+    public static function availableAt(OnlinePayment $p): ?Carbon
+    {
+        $start = $p->forPos() ? $p->paid_at : $p->released_at;
+        if ($p->mode !== 'platform' || ! $start || ! $p->paid_at) {
+            return null;
+        }
+        $s = self::platform();
+        $bnpl = in_array($p->provider, ['tabby', 'tamara'], true);
+        if ($bnpl && self::awaitsSettlement($p->provider) && ! $p->provider_settled_at) {
+            return null;
+        }
+        $arrived = $p->provider_settled_at ?? $p->paid_at->copy()->addDays((int) ($s['settle_days_'.($bnpl ? $p->provider : 'card')] ?? 0));
+
+        return $start->copy()->addDays((int) $s['hold_days'])->max($arrived);
+    }
+
+    /** يضع موعد الإتاحة لحركات الدفعة المعلّقة بلا موعد (الدفعة ورسومها واستردادها الجزئي قبل إتاحتها) متى عُرف */
+    public static function refreshAvailability(OnlinePayment $p): void
+    {
+        if ($at = self::availableAt($p)) {
+            StoreWalletEntry::where('online_payment_id', $p->id)->whereNull('store_payout_id')->whereNull('available_at')
+                ->whereIn('kind', ['payment', 'fee', 'refund', 'fee_refund'])->update(['available_at' => $at]);
+        }
     }
 
     /** اسم الطريقة كما يراه العميل والتاجر (بلا اسم مزود البطاقات) */
@@ -724,10 +773,14 @@ class StorePayments
         return $p->provider === 'hyperpay' ? 'البطاقات البنكية'.($p->brand ? ' ('.$p->brand.')' : '') : (Bnpl::NAMES[$p->provider] ?? $p->provider);
     }
 
-    /** الطلب اكتمل وفوتر: مبالغه في المحفظة تصير متاحة بعد مدة الحجز */
+    /** الطلب اكتمل وفوتر: تبدأ مدة الحجز، ويُتاح مبلغه بعدها متى وصل من المزود (availableAt) */
     public function released(OnlineOrder $order): void
     {
-        StoreWalletEntry::where('online_order_id', $order->id)->whereNull('available_at')->update(['available_at' => now()->addDays((int) self::platform()['hold_days'])]);
+        $ids = StoreWalletEntry::where('online_order_id', $order->id)->whereNull('available_at')->whereNotNull('online_payment_id')->distinct()->pluck('online_payment_id');
+        foreach (OnlinePayment::whereKey($ids)->whereNull('released_at')->get() as $p) {
+            $p->update(['released_at' => now()]);
+            self::refreshAvailability($p);
+        }
     }
 
     /** الحساب المالي الذي تُسجَّل فيه دفعة الفاتورة: الوسيط لمدفوعات المنصة، أو حساب مستحقات المزود للحساب الخاص */
@@ -876,12 +929,21 @@ class StorePayments
             if ($entries->isEmpty()) {
                 return;
             }
-            // العمولة لا تُحتسب على المبلغ المسترد؛ والمبالغ المعلّقة تُفتح مع عكسها فيصير أثرهما صفرًا
-            StoreWalletEntry::whereKey($entries->pluck('id'))->whereNull('available_at')->update(['available_at' => now()]);
+            $pay = $entries->firstWhere('kind', 'payment');
+            $open = $pay?->store_payout_id || ($pay?->available_at && ! $pay->available_at->isFuture());
+            if (round((float) $p->amount - (float) $p->refunded_amount, 2) <= 0.004) {
+                // استرداد كامل: الدفعة ورسومها تُفتح مع عكسها فيصير أثرها صفرًا، ولا تنتظر تسوية المزود
+                StoreWalletEntry::whereKey($entries->pluck('id'))->whereNull('store_payout_id')->where(fn ($q) => $q->whereNull('available_at')->orWhere('available_at', '>', now()))->update(['available_at' => now()]);
+                $at = now();
+            } else {
+                // استرداد جزئي: يُخصم فورًا مما أُتيح أو حُوّل، وإلا يبقى مع الدفعة حتى تُتاح (فلا يُفتح باقيها قبل وصوله من المزود)
+                $at = $open ? now() : $pay?->available_at;
+            }
+            // العمولة لا تُحتسب على المبلغ المسترد
             $ratio = $amount / max(0.01, (float) $p->amount);
-            StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'online_order_id' => $p->online_order_id, 'kind' => 'refund', 'amount' => -$amount, 'available_at' => now(), 'description' => Str::limit('استرداد — '.$reason, 160, '')]);
+            StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'online_order_id' => $p->online_order_id, 'kind' => 'refund', 'amount' => -$amount, 'available_at' => $at, 'description' => Str::limit('استرداد — '.$reason, 160, '')]);
             if ((float) $p->fee > 0) {
-                StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'online_order_id' => $p->online_order_id, 'kind' => 'fee_refund', 'amount' => round((float) $p->fee * $ratio, 2), 'available_at' => now(), 'description' => 'رد رسوم الدفع']);
+                StoreWalletEntry::create(['establishment_id' => $p->establishment_id, 'online_payment_id' => $p->id, 'online_order_id' => $p->online_order_id, 'kind' => 'fee_refund', 'amount' => round((float) $p->fee * $ratio, 2), 'available_at' => $at, 'description' => 'رد رسوم الدفع']);
             }
         });
     }
