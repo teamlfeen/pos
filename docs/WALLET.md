@@ -34,6 +34,16 @@
    ```
 - الفئات تُنشأ تلقائيًا مع أول بطاقة لكل منشأة (`<issuer>.est<id>-gift|member`)، وتبقى «قيد المراجعة» حتى يطلب المُصدِر الوصول العام (Publishing access) من Console؛ قبلها تعمل للحسابات المضافة للاختبار فقط.
 
+## تصميم بطاقة العميل
+- من الإعدادات ← برنامج الولاء ← «تصميم البطاقة» (`/settings/loyalty/card`، صلاحية settings). يُحفظ في `establishments.settings.loyalty.card` ويُطبَّع في `App\Wallet\CardDesign`.
+- القالب: هوية المتجر (الأساسي والثانوي كما في TAS-2864)، أو سبعة قوالب جاهزة، أو ألوان مخصصة (النص والتسميات غير المقروءة يُستبدل بها لون تلقائي، مع تنبيه).
+- شعار خاص بالبطاقة (وإلا شعار المنشأة)، والشريط: نقش من لون البطاقة أو صورة (تُقص إلى 1125×432) أو بلا شريط. الصورتان في `storage/app/private/wallet-cards/{est}`.
+- الحقول الظاهرة: النقاط، وقيمتها، والمستوى، والرصيد (المستحق للعميل فقط)، والاسم، ورقم العميل. وفي Apple تظهر النقاط رئيسية ثم أربعة حقول على الأكثر. والعنوان (رأس البطاقة وprogramName في Google) والتذييل (خلف البطاقة، وtextModulesData في Google، وأسفل الصفحة العامة).
+- الهوية الكاملة (TAS-2966): القالب بداية، وتعديل أي لون يحوّله إلى «ألوان مخصصة»، ولون خاص للعنوان (الصفحة العامة). الخلفية `bg_style` لون أو تدرج (`bg2`، ويُرسم في الشريط لأن المحفظة تقبل لونًا واحدًا) أو صورة (`bg_image` 1012×638، للصفحة العامة فقط، `/w/{serial}/bg.png`). مكان الشعار وحجمه والخط للصفحة العامة (الشعار الشفاف `/w/{serial}/mark.png`)، واسم العلامة (`brand`، `brand_text`) في رأس Apple وissuerName في Google.
+- الحقول: `fields` بترتيب التاجر، و`places` (header ≤2، primary ≤1، secondary ≤4، back؛ والزائد ينتقل إلى التالي)، و`labels` {ar, en} حسب لغة العرض. `CardDesign::entries` يبني الحقول بأماكنها للمنصات الثلاث. `strip_text` تسمية الحقل الرئيسي على الشريط (أو وحده). الرمز `barcode` (qr|code128|none) ونصه `barcode_text` (code|custom|none). `contacts` خلف بطاقة Apple، وlinksModuleData في Google، وأسفل الصفحة.
+- روابط الصور (الشعار والشريط والخلفية) تحمل `?v=` من `WalletPass::designVersion()` فيجلبها Google من جديد بعد أي تعديل. أدوات المساعد: `get_loyalty_card_design` و`update_loyalty_card_design` (والتراجع يحدّث البطاقات أيضًا).
+- Google: الشريط `heroImage` من `/w/{serial}/strip.png`. بعد الحفظ تعمل `RefreshLoyaltyCards`: تغيّر وقت كل البطاقات، وPATCH لفئة loyalty، ثم `RefreshWalletPass` للبطاقات المضافة إلى المحافظ.
+
 ## الملفات
 - `app/Wallet/ApplePass.php` (pass.json، والتوقيع CMS، والإشعار)، و`GoogleWallet.php` (JWT الحفظ، والتحديث)، و`Images.php` (الأيقونة والشعار من شعار الفاتورة أو شعار المنصة).
 - `app/Models/WalletPass.php` (`for`، و`content`، و`refreshFor`) و`WalletDevice`، والجدولان `wallet_passes` و`wallet_devices`.

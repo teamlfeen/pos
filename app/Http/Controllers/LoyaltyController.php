@@ -2,7 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CashMovement;
+use App\Models\CashRegister;
 use App\Models\Category;
+use App\Models\FinancialAccount;
+use App\Models\PaymentTerminal;
+use App\Models\PointCashout;
 use App\Models\CustomerGoalReward;
 use App\Models\LoyaltyTransaction;
 use App\Models\Party;
@@ -10,6 +15,8 @@ use App\Models\Product;
 use App\Models\WalletPass;
 use App\Services\CustomerGoals;
 use App\Services\Loyalty;
+use App\Services\ReferralCashouts;
+use App\Services\Referrals;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +38,15 @@ class LoyaltyController extends Controller
 
         return view('loyalty', [
             'settings' => Loyalty::settings($est),
+            'referral' => Referrals::settings($est),
+            'referrers' => Referrals::report($est->id),
+            'refTotals' => Referrals::totals($est->id),
+            'cashouts' => PointCashout::where('establishment_id', $est->id)->with('party:id,public_id,name,phone', 'giftCard:id,public_id,code', 'decider:id,name')
+                ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")->latest('id')->limit(20)->get(),
+            'cashoutTotals' => ReferralCashouts::totals($est->id),
+            'registers' => CashRegister::with('branch', 'openSession')->forUser($request->user())->where('is_active', true)->get(),
+            'terminals' => PaymentTerminal::whereIn('branch_id', $request->user()->branchIds())->where('is_active', true)->orderBy('name')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $est->id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(),
             'goals' => CustomerGoals::all($est),
             'tiers' => collect($est->settings['loyalty']['tiers'] ?? [])->sortBy('min')->values(),
             'tierCounts' => ($ts = Loyalty::tiers($est)) ? collect(Loyalty::yearSpend($est->id))->map(fn ($v) => Loyalty::tierOf($ts, $v)['key'] ?? null)->filter()->countBy()->all() : [],
@@ -41,13 +57,13 @@ class LoyaltyController extends Controller
                 'members' => Party::where('establishment_id', $est->id)->where('loyalty_points', '>', 0)->count(),
                 'outstanding' => (int) Party::where('establishment_id', $est->id)->sum('loyalty_points'),
                 'liability' => Loyalty::liability($est->id),
-                'earned_month' => $sum(['earn', 'reverse'], $since),
+                'earned_month' => $sum(['earn', 'reverse', 'referral', 'referral_bonus', 'referral_reverse'], $since),
                 'redeemed_month' => -$sum(['redeem', 'refund'], $since),
                 'expired' => -$sum(['expire']),
                 'expiring' => (int) (clone $tx)->where('remaining', '>', 0)->whereNotNull('expires_on')->where('expires_on', '<=', $soon)->sum('remaining'),
             ],
             'top' => Party::where('establishment_id', $est->id)->where('loyalty_points', '>', 0)->orderByDesc('loyalty_points')->limit(10)->get(['id', 'public_id', 'name', 'phone', 'loyalty_points']),
-            'recent' => (clone $tx)->with('party:id,public_id,name', 'invoice:id,public_id,number', 'user:id,public_id,name')->latest('id')->limit(15)->get(),
+            'recent' => (clone $tx)->with('party:id,public_id,name', 'invoice:id,public_id,number', 'onlineOrder:id,public_id,number', 'user:id,public_id,name')->latest('id')->limit(15)->get(),
         ]);
     }
 
@@ -92,6 +108,68 @@ class LoyaltyController extends Controller
         }
 
         return back()->with('status', $data['enabled'] ? __('تم حفظ برنامج الولاء وهو مفعّل في نقطة البيع.') : __('تم حفظ برنامج الولاء (موقوف).'));
+    }
+
+    /** إعداد الإحالة بالعمولة (TAS-2974) */
+    public function referral(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->can('settings'), 403);
+        $data = $request->validate([
+            'on' => ['nullable', 'boolean'],
+            'reward' => ['required', Rule::in(array_keys(Referrals::REWARDS))],
+            'points' => ['nullable', 'required_if:reward,fixed', 'integer', 'min:0', 'max:1000000'],
+            'pct' => ['nullable', 'required_unless:reward,fixed', 'numeric', 'min:0', 'max:100'],
+            'days' => ['nullable', 'required_if:reward,period_pct', 'integer', 'min:1', 'max:3650'],
+            'new_bonus' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'monthly_cap' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            'min_order' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
+            'cashout' => ['nullable', 'boolean'],
+            'cashout_to' => ['nullable', Rule::in(array_keys(Referrals::CASHOUT_TO))],
+            'cashout_value' => ['nullable', 'numeric', 'min:0', 'max:1000'],
+            'cashout_min' => ['nullable', 'integer', 'min:1', 'max:10000000'],
+        ], [], [
+            'cashout_to' => __('التحويل إلى'), 'cashout_value' => __('قيمة النقطة عند التحويل'), 'cashout_min' => __('أقل عدد نقاط للتحويل'),
+            'reward' => __('نوع المكافأة'), 'points' => __('نقاط عن كل عميل جديد'), 'pct' => __('النسبة %'), 'days' => __('المدة بالأيام'),
+            'new_bonus' => __('نقاط ترحيب للعميل الجديد'), 'monthly_cap' => __('الحد الشهري للمحيل'), 'min_order' => __('أقل قيمة للطلب'),
+        ]);
+        $data['on'] = $request->boolean('on');
+        $data['cashout'] = $request->boolean('cashout');
+        $data['cashout_to'] ??= 'both';
+        $data['cashout_min'] ??= Referrals::DEFAULTS['cashout_min'];
+        $est = $request->user()->establishment;
+        $loyalty = $est->settings['loyalty'] ?? [];
+        $loyalty['referral'] = array_merge(Referrals::DEFAULTS, $loyalty['referral'] ?? [], array_map(fn ($v) => $v ?? 0, $data));
+        $est->update(['settings' => array_merge($est->settings ?? [], ['loyalty' => $loyalty])]);
+
+        return back()->with('status', $data['on'] ? __('تم حفظ برنامج الإحالة وهو مفعّل في المتجر الإلكتروني.') : __('تم حفظ برنامج الإحالة (موقوف).'));
+    }
+
+    /** دفع طلب سحب نقاط الإحالة من صندوق (TAS-2974) */
+    public function payCashout(Request $request, PointCashout $cashout, ReferralCashouts $service): RedirectResponse
+    {
+        $u = $request->user();
+        abort_unless($cashout->establishment_id === $u->establishment_id && $u->can('settings') && $u->can('manage-cash'), 403);
+        $registers = CashRegister::forUser($u)->where('is_active', true)->pluck('id')->all();
+        $data = $request->validate([
+            'cash_register_id' => ['required', Rule::in($registers)],
+            'method' => ['required', Rule::in(array_keys(CashMovement::METHODS))],
+            'payment_terminal_id' => ['nullable', 'required_if:method,card', 'integer'],
+            'financial_account_id' => ['nullable', 'required_if:method,transfer', 'integer'],
+            'reference' => ['nullable', 'string', 'max:100', 'required_if:method,transfer'],
+        ], ['reference.required_if' => __('اكتب رقم التحويل.')]);
+        $service->pay($cashout, CashRegister::with('branch', 'openSession')->findOrFail($data['cash_register_id']), $data, $u);
+
+        return redirect(route('loyalty.index').'#cashouts')->with('status', __('صُرف :amount لـ:name مقابل :n نقطة.', ['amount' => number_format((float) $cashout->amount, 2), 'name' => $cashout->party->name, 'n' => number_format($cashout->points)]));
+    }
+
+    public function rejectCashout(Request $request, PointCashout $cashout, ReferralCashouts $service): RedirectResponse
+    {
+        $u = $request->user();
+        abort_unless($cashout->establishment_id === $u->establishment_id && $u->can('settings'), 403);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:255']], [], ['reason' => __('سبب الرفض')]);
+        $service->reject($cashout, $data['reason'], $u);
+
+        return redirect(route('loyalty.index').'#cashouts')->with('status', __('رُفض الطلب وبقيت النقاط في رصيد العميل.'));
     }
 
     /** إضافة هدف شراء أو تعديله ($key) */

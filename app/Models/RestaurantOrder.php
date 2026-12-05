@@ -28,7 +28,7 @@ class RestaurantOrder extends Model
 
     protected function casts(): array
     {
-        return ['items' => 'array', 'delivery' => 'array', 'total' => 'decimal:2', 'closed_at' => 'datetime', 'held' => 'boolean'];
+        return ['items' => 'array', 'delivery' => 'array', 'total' => 'decimal:2', 'closed_at' => 'datetime', 'release_at' => 'datetime', 'held' => 'boolean'];
     }
 
     /** @return array<string, 'before'|'after'> قاعدة الدفع لكل نوع طلب (establishments.settings.restaurant_pay) */
@@ -42,6 +42,12 @@ class RestaurantOrder extends Model
     public static function payFirst(Establishment $est, string $service): bool
     {
         return (self::payRules($est)[$service] ?? 'after') === 'before';
+    }
+
+    /** في الطلب أصناف أضافها النادل لم يرسلها الكاشير إلى المطبخ بعد (الإرسال اليدوي والطباعة الواحدة، TAS-2969) */
+    public function awaitsCashier(): bool
+    {
+        return ! $this->held && collect($this->items ?? [])->contains(fn ($i) => (float) $i['quantity'] - (float) ($i['sent'] ?? $i['quantity']) > 0.0005);
     }
 
     public function branch(): BelongsTo
@@ -67,6 +73,11 @@ class RestaurantOrder extends Model
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
+    }
+
+    public function deliveryOrder(): BelongsTo
+    {
+        return $this->belongsTo(DeliveryOrder::class);
     }
 
     public function onlineOrder(): BelongsTo
@@ -106,6 +117,10 @@ class RestaurantOrder extends Model
     {
         $time = ($d['time'] ?? null) ? __('الاستلام :time', ['time' => $d['time']]) : null;
 
-        return collect([$d['name'] ?? null, $d['phone'] ?? null, $d['address'] ?? null, $time])->filter()->implode(' — ') ?: null;
+        $spot = ($d['spot'] ?? null) ? __('الموقف: :s', ['s' => $d['spot']]) : null;
+
+        $zone = ($d['zone'] ?? null) ? __('منطقة :z', ['z' => $d['zone']]) : null;
+
+        return collect([$d['name'] ?? null, $d['phone'] ?? null, $d['car'] ?? null, $spot, $d['address'] ?? null, $d['landmark'] ?? null, $zone, $time])->filter()->implode(' — ') ?: null;
     }
 }

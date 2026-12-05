@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\StoreLocale;
 use App\Models\AddonSubscription;
 use App\Models\OnlinePayment;
 use App\Models\PaymentCard;
@@ -11,6 +12,9 @@ use App\Payments\Billing;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
 use App\Payments\Simulator;
+use App\Services\MessageCredits;
+use App\Services\StorePayments;
+use App\Support\AddonFit;
 use App\Support\Addons;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -25,32 +29,54 @@ class BillingController extends Controller
 {
     public function __construct(private HyperPay $gateway, private Billing $billing) {}
 
-    public function pay(Request $request): RedirectResponse
+    /** يبدأ الدفع؛ والبطاقة البنكية من نموذج الدفع الواحد تطلب JSON بجلسة البطاقة للمتصفح (TAS-3015) */
+    public function pay(Request $request): RedirectResponse|JsonResponse
     {
         abort_unless($request->user()->isOwner(), 403);
-        abort_unless($this->gateway->enabled(), 404);
+        abort_unless($this->billing->methods() !== [], 404);
         $data = $request->validate([
-            'purpose' => ['required', Rule::in(['subscription', 'addon'])],
+            'purpose' => ['required', Rule::in(['subscription', 'addon', 'credits'])],
             'plan_id' => ['required_if:purpose,subscription', 'nullable', Rule::exists('plans', 'id')->where('is_active', true)],
-            'addon' => ['required_if:purpose,addon', 'nullable', Rule::in(array_keys(Addons::ALL))],
-            'cycle' => ['required', Rule::in(array_keys(Subscription::CYCLES))],
-            'method' => ['required', Rule::in($this->gateway->methods())],
+            'addon' => ['required_if:purpose,addon', 'nullable', Rule::in(array_keys(Addons::catalog()))],
+            'pack' => ['required_if:purpose,credits', 'nullable', 'integer', Rule::in(array_keys(MessageCredits::settings()['packs']))],
+            'cycle' => ['required', Rule::in([...array_keys(Subscription::CYCLES), 'once'])],
+            'method' => ['required', Rule::in($this->billing->methods())],
             'save_card' => ['nullable', 'boolean'],
         ], ['method.required' => __('اختر وسيلة الدفع.')], ['method' => __('وسيلة الدفع'), 'cycle' => __('المدة')]);
         $est = $request->user()->establishment;
         $plan = $data['purpose'] === 'subscription' ? Plan::query()->findOrFail($data['plan_id']) : null;
-        $available = $plan ? $plan->cycles() : Addons::cycles((string) $data['addon']);
+        $available = match (true) {
+            $plan !== null => $plan->cycles(),
+            $data['purpose'] === 'credits' => ['once'],
+            default => Addons::cycles((string) $data['addon']),
+        };
+        $fail = fn (string $message, int $status = 422) => $request->wantsJson() ? response()->json(['message' => $message], $status) : back()->with('error', $message);
+        if ($data['purpose'] === 'addon' && ! \App\Support\AddonPolicy::offered($est, (string) $data['addon'])) { // سياسة المنصة (TAS-3074)
+            return $fail(__('«:name» غير متاحة لمنشأتك الآن.', ['name' => __(Addons::name((string) $data['addon']))]));
+        }
+        if ($data['purpose'] === 'addon' && ! AddonFit::allowed($est, (string) $data['addon'])) {
+            return $fail(__('«:name» لا تخص أنشطة منشأتك. أضف النشاط المناسب لها أولًا.', ['name' => __(Addons::name((string) $data['addon']))]));
+        }
         if (! in_array($data['cycle'], $available, true)) {
-            return back()->withErrors(['cycle' => __('هذه المدة غير متاحة.')]);
+            return $request->wantsJson() ? $fail(__('هذه المدة غير متاحة.')) : back()->withErrors(['cycle' => __('هذه المدة غير متاحة.')]);
         }
         if ($plan && Subscription::query()->where('establishment_id', $est->id)->where('status', 'suspended')->exists()) {
-            return back()->with('error', __('تم إيقاف حساب المتجر. تواصل مع الدعم الفني.'));
+            return $fail(__('تم إيقاف حساب المتجر. تواصل مع الدعم الفني.'));
         }
 
         try {
-            $payment = $this->billing->start($est, $request->user(), $data['purpose'], $data['cycle'], $data['method'], $request->boolean('save_card'), $plan, $data['addon'] ?? null, $request->ip());
+            $credits = $data['purpose'] === 'credits';
+            $payment = $this->billing->start($est, $request->user(), $data['purpose'], $data['cycle'], $data['method'], ! $credits && $request->boolean('save_card'), $plan, $data['addon'] ?? null, $request->ip(),
+                $credits ? MessageCredits::settings()['packs'][(int) $data['pack']] : null);
         } catch (GatewayException $e) {
-            return back()->with('error', __('تعذّر بدء الدفع الآن. حاول بعد قليل أو استخدم التحويل البنكي.'));
+            return $fail(__('تعذّر بدء الدفع الآن. حاول بعد قليل أو استخدم التحويل البنكي.'), 502);
+        }
+        // عبر بوابة دفع لفين (TAS-3042): البطاقة تُدخل مرة واحدة في صفحة لفين
+        if ($payment->gateway === 'lfeen') {
+            return $request->wantsJson() ? response()->json(['redirect' => $payment->redirect_url]) : redirect()->away($payment->redirect_url);
+        }
+        if ($request->wantsJson()) {
+            return response()->json($this->gateway->cardSession($payment, route('subscription.result', $payment), route('subscription.checkout', $payment)));
         }
 
         return redirect()->route('subscription.checkout', $payment);
@@ -60,6 +86,9 @@ class BillingController extends Controller
     public function checkout(Request $request, OnlinePayment $payment): View|RedirectResponse
     {
         $this->authorizePayment($request, $payment);
+        if ($payment->gateway === 'lfeen') {
+            return ! $payment->isFinal() && $payment->redirect_url ? redirect()->away($payment->redirect_url) : redirect()->route('subscription.result', $payment);
+        }
         if ($payment->isFinal() || $payment->status === 'pending' || ! $payment->checkout_id) {
             return redirect()->route('subscription.result', $payment);
         }
@@ -91,7 +120,7 @@ class BillingController extends Controller
     public function autoRenew(Request $request): RedirectResponse
     {
         abort_unless($request->user()->isOwner(), 403);
-        $data = $request->validate(['on' => ['required', 'boolean'], 'addon' => ['nullable', Rule::in(array_keys(Addons::ALL))]]);
+        $data = $request->validate(['on' => ['required', 'boolean'], 'addon' => ['nullable', Rule::in(array_keys(Addons::catalog()))]]);
         $estId = $request->user()->establishment_id;
         $on = (bool) $data['on'];
         if ($on && ! PaymentCard::query()->where('establishment_id', $estId)->exists()) {
@@ -129,7 +158,10 @@ class BillingController extends Controller
         $payload = (array) ($data['payload'] ?? []);
         if (($data['type'] ?? null) === 'PAYMENT' && ($ref = $payload['merchantTransactionId'] ?? null)) {
             $payment = OnlinePayment::query()->where('merchant_reference', $ref)->first();
-            if ($payment) {
+            if ($payment?->purpose === 'store_order') {
+                // طلب متجر بحساب المنصة (TAS-2771)
+                app(StorePayments::class)->completeCard($payment, $payload);
+            } elseif ($payment) {
                 $this->billing->complete($payment, $payload);
             }
         }
@@ -149,9 +181,62 @@ class BillingController extends Controller
     {
         abort_unless($this->gateway->mode() === 'simulator', 404);
         $data = $request->validate(['number' => ['required', 'string', 'max:25'], 'month' => ['required', 'digits:2'], 'year' => ['required', 'digits:4'], 'holder' => ['nullable', 'string', 'max:120']]);
-        abort_unless($simulator->submit($checkoutId, $data['number'], $data['month'], $data['year'], (string) ($data['holder'] ?? '')), 404);
+        $return = (string) $request->input('return', '');
+        // عنوان الرجوع من موقعنا فقط
+        $return = $return !== '' && parse_url($return, PHP_URL_HOST) === $request->getHost() ? $return : '';
+        abort_unless($simulator->submit($checkoutId, $data['number'], $data['month'], $data['year'], (string) ($data['holder'] ?? ''), $return), 404);
 
-        return response()->json(['ok' => true]);
+        return response()->json(['ok' => true] + ($return !== '' ? ['redirect' => route('payments.simulator.3ds', $checkoutId)] : []));
+    }
+
+    /** مثل POST /v1/checkouts/{id}/payment لدى HyperPay: بلا جلسة ولا CSRF كالبوابة الحقيقية (TAS-3015) */
+    public function simulatorPay(Request $request, Simulator $simulator, string $checkoutId): JsonResponse|RedirectResponse
+    {
+        abort_unless($this->gateway->mode() === 'simulator', 404);
+        $out = $simulator->pay($checkoutId, $request->post());
+        if ($request->wantsJson()) {
+            return response()->json($out);
+        }
+        // كالبوابة مع نموذج المتصفح (TAS-3091): تحويل إلى 3DS، أو إلى صفحة النتيجة إن رُفضت البطاقة (على نطاقنا فقط)
+        $back = (string) $request->post('shopperResultUrl', '');
+        $url = $out['redirect']['url'] ?? (parse_url($back, PHP_URL_HOST) === $request->getHost() ? $back : null);
+
+        return $url ? redirect()->away($url) : abort(400);
+    }
+
+    /** صفحة التحقق (3-D Secure) المحاكية بعد إرسال البطاقة: الجهة، والمبلغ، وآخر 4 أرقام، ورمز التجربة (TAS-3036) */
+    public function simulator3ds(Request $request, Simulator $simulator, string $checkoutId): View
+    {
+        abort_unless($this->gateway->mode() === 'simulator', 404);
+        $tds = $simulator->threeDs($checkoutId) ?? abort(404);
+        $p = $tds['reference'] !== '' ? OnlinePayment::query()->where('merchant_reference', $tds['reference'])->first() : null;
+        $merchant = ($p && $p->purpose === 'store_order' ? StorePayments::storeOf($p)?->title() : null) ?? config('app.name');
+        if ($p && $p->purpose === 'store_order') {
+            app()->setLocale(StoreLocale::current($request)); // عميل المتجر بلغة المتجر التي اختارها
+        }
+
+        return view('payments.verify', [
+            'action' => route('payments.simulator.3ds.decide', $checkoutId), 'merchant' => $merchant, 'amount' => $tds['amount'],
+            'last4' => $tds['last4'], 'brand' => ['MADA' => __('مدى'), 'VISA' => 'Visa', 'MASTER' => 'Mastercard'][$tds['brand']] ?? null, 'code' => $tds['code'],
+        ]);
+    }
+
+    public function simulator3dsDecide(Request $request, Simulator $simulator, string $checkoutId): RedirectResponse
+    {
+        abort_unless($this->gateway->mode() === 'simulator', 404);
+        $data = $request->validate(['action' => ['required', 'in:verify,cancel'], 'code' => ['nullable', 'string', 'max:10']]);
+        $to = $simulator->decide3ds($checkoutId, $data['action'], $data['code'] ?? null) ?? abort(404);
+
+        return redirect()->away($to);
+    }
+
+    /** فاتورة المنصة لدفعة مدفوعة (TAS-2882) */
+    public function invoice(Request $request, OnlinePayment $payment): View
+    {
+        $this->authorizePayment($request, $payment);
+        abort_unless($payment->status === 'paid' && $payment->purpose !== 'store_order', 404);
+
+        return view('billing.invoice', ['p' => $payment->load('plan', 'establishment'), 'back' => url()->previous(route('subscription.show'))]);
     }
 
     private function authorizePayment(Request $request, OnlinePayment $payment): void

@@ -6,7 +6,7 @@
     <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ config('app.name') }} — {{ __('نظام نقاط البيع والمخزون للمتاجر') }}</title>
+    <title>{{ \App\Support\Brand::name() }} — {{ __('نظام نقاط البيع والمخزون للمتاجر') }}</title>
     <meta name="description" content="{{ __('نظام سحابي لنقاط البيع والمخزون والمحاسبة، متوافق مع الفوترة الإلكترونية لهيئة الزكاة والضريبة والجمارك.') }}">
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
@@ -31,11 +31,11 @@
         [__('الصلاحيات والفروع'), __('أدوار مخصصة لكل موظف، وموافقة المشرف على الخصومات، وتقارير لكل فرع وقسم وصندوق.'), 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z'],
     ];
     $faq = [
-        [__('لماذا لا توجد تجربة مجانية؟'), __('لأن الضمان أقوى من أي تجربة: اشترك واستخدم النظام في متجرك فعلًا، وإن لم يعجبك خلال سنتين من أول دفعة، ألغِ اشتراكك واسترد كامل ما دفعته.')],
+        [__('لماذا لا توجد تجربة مجانية؟'), __('لأن الضمان أقوى من أي تجربة: اشترك واستخدم النظام في متجرك فعلًا، وإن لم يعجبك خلال مدة اشتراكك المدفوعة، ألغِ اشتراكك واسترد كامل ما دفعته.')],
         [__('كيف يعمل ضمان الاسترداد؟'), __('اطلب الإلغاء من صفحة الاشتراك داخل النظام، واذكر السبب، فنحوّل لك كامل رسوم الاشتراك التي دفعتها خلال :days يوم عمل. الضمان مرة واحدة لكل منشأة، وتفاصيله في الشروط والأحكام.', ['days' => $refundDays])],
         [__('هل يمكنني الإلغاء بعد انتهاء الضمان؟'), __('نعم، في أي وقت ودون رسوم. يبقى اشتراكك فعالًا حتى نهاية الفترة المدفوعة ثم يتوقف دون تجديد.')],
         [__('هل النظام متوافق مع هيئة الزكاة والضريبة والجمارك؟'), __('نعم. يصدر النظام فواتير المرحلة الثانية (الربط والتكامل) مع رمز QR، ويرسلها إلى الهيئة تلقائيًا بعد تسجيل الفرع.')],
-        [__('كيف أدفع الاشتراك؟'), (app(\App\Payments\HyperPay::class)->enabled() ? __('إلكترونيًا بمدى أو فيزا أو ماستركارد أو Apple Pay، أو بالتحويل البنكي. متجرك جاهز فور التسجيل وتكمل الدفع خلال :days أيام، ولك أن تحفظ البطاقة ليتجدد الاشتراك تلقائيًا، وتوقف التجديد متى شئت.', ['days' => $paymentDays]) : __('بالتحويل البنكي حاليًا. متجرك جاهز فور التسجيل، وتكمل التحويل خلال :days أيام، ويُفعَّل الاشتراك للفترة التي اخترتها بعد تأكيده.', ['days' => $paymentDays]))],
+        [__('كيف أدفع الاشتراك؟'), __('إلكترونيًا بمدى أو فيزا أو ماستركارد. متجرك جاهز فور التسجيل وتكمل الدفع خلال :days أيام، ولك أن تحفظ البطاقة ليتجدد الاشتراك تلقائيًا، وتوقف التجديد متى شئت.', ['days' => $paymentDays])],
         [__('هل تبقى بياناتي إذا انتهى الاشتراك؟'), __('نعم. يتوقف الدخول إلى النظام فقط، وتعود بياناتك كاملة بعد التجديد.')],
     ];
     $limit = fn ($v, string $label) => __($label).': '.($v ?? __('بلا حد'));
@@ -45,8 +45,8 @@
 <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
     <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
         <a href="{{ $to('welcome') }}" class="flex items-center gap-2 font-bold">
-            <x-brand-mark class="grid size-9 place-items-center rounded-xl bg-brand-600 text-lg text-on-brand" />
-            <span class="max-sm:hidden">{{ config('app.name') }}</span>
+            <x-lfeen-logo class="h-7 w-auto text-slate-950 dark:text-white" />
+            <span class="sr-only">{{ \App\Support\Brand::name() }}</span>
         </a>
         <nav class="ms-6 hidden gap-5 text-sm text-slate-600 md:flex dark:text-slate-300">
             <a href="#features" class="hover:text-slate-900 dark:hover:text-white">{{ __('المزايا') }}</a>
@@ -70,7 +70,7 @@
 
 <main>
     <section class="mx-auto max-w-6xl px-4 pb-16 pt-14 text-center sm:pt-20">
-        <span class="badge">{{ __('اشتراك واحد بكل المزايا · ضمان استرداد كامل لمدة سنتين') }}</span>
+        <span class="badge">{{ __('اشتراك واحد بكل المزايا · ضمان استرداد كامل حتى سنتين') }}</span>
         <h1 class="mx-auto mt-5 max-w-3xl text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">{{ __('نظام واحد لإدارة متجرك: البيع والمخزون والمحاسبة') }}</h1>
         <p class="mx-auto mt-5 max-w-2xl text-base text-slate-600 sm:text-lg dark:text-slate-300">{{ __('نقطة بيع سريعة، وفواتير متوافقة مع هيئة الزكاة والضريبة والجمارك، ومخزون لكل فرع، وتقارير تعرف منها ربحك الحقيقي كل يوم.') }}</p>
         <div class="mt-8 flex flex-wrap justify-center gap-3">
@@ -109,10 +109,10 @@
         <div class="mx-auto max-w-6xl px-4">
             @if ($plans->count() === 1)
                 <h2 class="text-center text-2xl font-extrabold sm:text-3xl">{{ __('اشتراك واحد بكل المزايا') }}</h2>
-                <p class="mx-auto mt-2 max-w-2xl text-center text-slate-500">{{ __('بلا باقات ولا حدود ولا رسوم مخفية. اشترك، وإن لم يعجبك النظام خلال سنتين استرد كامل ما دفعته.') }}</p>
+                <p class="mx-auto mt-2 max-w-2xl text-center text-slate-500">{{ __('بلا باقات ولا حدود ولا رسوم مخفية. اشترك، وإن لم يعجبك النظام خلال مدة اشتراكك استرد كامل ما دفعته.') }}</p>
             @else
                 <h2 class="text-center text-2xl font-extrabold sm:text-3xl">{{ __('باقات واضحة تناسب حجم متجرك') }}</h2>
-                <p class="mt-2 text-center text-slate-500">{{ __('كل باقة معها ضمان استرداد كامل لمدة سنتين.') }}</p>
+                <p class="mt-2 text-center text-slate-500">{{ __('كل اشتراك معه ضمان استرداد كامل طوال مدته، حتى سنتين.') }}</p>
             @endif
             @php
                 $ref = $plans->first();
@@ -163,7 +163,7 @@
                         <a href="{{ $to('signup', ['plan' => $plan->code]) }}" data-signup-link="{{ $plan->code }}" @class(['btn mt-6 w-full', 'btn-primary' => $plan->is_featured, 'btn-ghost border border-slate-300 dark:border-slate-700' => ! $plan->is_featured])>{{ __('اشترك الآن') }}</a>
                         <div class="mt-4 flex items-start gap-3 rounded-xl bg-slate-100 p-3 text-sm dark:bg-slate-800/70" data-guarantee>
                             <svg class="mt-0.5 size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>
-                            <span><b>{{ __('ضمان استرداد كامل لمدة سنتين.') }}</b> {{ __('ألغِ في أي وقت، واسترد كامل ما دفعته إن ألغيت خلال سنتين من أول دفعة.') }} <a href="{{ $to('terms') }}#refund" class="underline">{{ __('الشروط والأحكام') }}</a></span>
+                            <span><b>{{ __('ضمان استرداد كامل حتى سنتين.') }}</b> {{ __('ألغِ في أي وقت، واسترد كامل ما دفعته إن ألغيت خلال مدة اشتراكك المدفوعة، حتى سنتين من أول دفعة.') }} <a href="{{ $to('terms') }}#refund" class="underline">{{ __('الشروط والأحكام') }}</a></span>
                         </div>
                     </div>
                 @empty
@@ -191,7 +191,7 @@
     <section class="py-16">
         <div class="mx-auto max-w-4xl rounded-3xl bg-slate-900 px-6 py-12 text-center text-white dark:bg-white dark:text-slate-900">
             <h2 class="text-2xl font-extrabold sm:text-3xl">{{ __('جاهز لتبدأ؟') }}</h2>
-            <p class="mt-2 opacity-80">{{ __('سجّل متجرك في دقيقة، وأصدر أول فاتورة اليوم، ومعك ضمان استرداد كامل لمدة سنتين.') }}</p>
+            <p class="mt-2 opacity-80">{{ __('سجّل متجرك في دقيقة، وأصدر أول فاتورة اليوم، ومعك ضمان استرداد كامل طوال اشتراكك.') }}</p>
             <a href="{{ $to('signup') }}" class="mt-6 inline-flex rounded-xl bg-white px-6 py-3 font-bold text-slate-900 hover:bg-slate-100 dark:bg-slate-900 dark:text-white dark:hover:bg-slate-800">{{ __('اشترك الآن') }}</a>
         </div>
     </section>

@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\Branch;
+use App\Models\Establishment;
 use App\Models\OrgDocument;
+use App\Models\OrgDocumentFile;
 use App\Models\User;
 use App\Support\Alerts;
 use Database\Seeders\DatabaseSeeder;
@@ -41,7 +43,7 @@ class OrgDocumentsTest extends TestCase
     {
         $this->add(['type' => 'cr', 'number' => '1010123456', 'issuer' => 'وزارة التجارة', 'issued_on' => '2025-01-01', 'expires_on' => '2027-01-01',
             'files' => [UploadedFile::fake()->create('cr.pdf', 120, 'application/pdf'), UploadedFile::fake()->image('cr.jpg')]])
-            ->assertSessionHasNoErrors()->assertRedirect(route('structure').'#tab-documents');
+            ->assertSessionHasNoErrors()->assertRedirect(route('structure').'#documents');
         $this->add(['type' => 'municipal', 'branch_id' => $this->branch->id, 'number' => 'B-77', 'expires_on' => '2026-12-10'])->assertSessionHasNoErrors();
         $this->add(['type' => 'civil_defense', 'branch_id' => $this->branch->id, 'expires_on' => '2026-11-01'])->assertSessionHasNoErrors();
 
@@ -53,7 +55,7 @@ class OrgDocumentsTest extends TestCase
         $this->assertSame('soon', OrgDocument::where('type', 'municipal')->first()->state()[0], '15 يومًا والتنبيه 30');
         $this->assertSame('expired', OrgDocument::where('type', 'civil_defense')->first()->state()[0]);
 
-        $page = $this->get(route('structure'))->assertOk()->assertSee('data-tab="documents"', false)
+        $page = $this->get(route('structure'))->assertOk()->assertSee('data-documents', false)
             ->assertSee('السجل التجاري')->assertSee('رخصة البلدية')->assertSee('ترخيص الدفاع المدني')->assertSee('1010123456');
         // الأقرب انتهاءً أولًا
         $page->assertSeeInOrder(['ترخيص الدفاع المدني', 'رخصة البلدية', 'السجل التجاري']);
@@ -106,7 +108,7 @@ class OrgDocumentsTest extends TestCase
         $this->get(route('org-documents.print-list'))->assertOk()->assertSee('وثائق المنشأة والفروع')->assertSee('NEW-2')->assertDontSee('OLD-1');
 
         // الحذف يشمل السجل والمرفقات
-        $paths = \App\Models\OrgDocumentFile::pluck('path');
+        $paths = OrgDocumentFile::pluck('path');
         $this->delete(route('org-documents.destroy', $new))->assertSessionHasNoErrors();
         $this->assertSame(0, OrgDocument::count());
         $paths->each(fn ($p) => Storage::disk('local')->assertMissing($p));
@@ -121,7 +123,7 @@ class OrgDocumentsTest extends TestCase
         $this->assertSame(['هيئة الزكاة والضريبة والجمارك', 90, 1], [$doc->fresh()->issuer, $doc->fresh()->alert_days, $doc->files()->count()]);
 
         // فرع منشأة أخرى مرفوض، ووثيقة منشأة أخرى غير موجودة
-        $otherEst = \App\Models\Establishment::create(['name' => 'منشأة أخرى']);
+        $otherEst = Establishment::create(['name' => 'منشأة أخرى']);
         $other = User::factory()->create(['establishment_id' => null]);
         $other->forceFill(['establishment_id' => $otherEst->id, 'role' => 'owner'])->save();
         $foreignBranch = Branch::create(['establishment_id' => $otherEst->id, 'code' => 'X1', 'name' => 'فرع غريب', 'is_active' => true]);

@@ -80,7 +80,7 @@ class B2bInvoiceTest extends TestCase
 
         $this->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()
             ->assertSee('فاتورة ضريبية')->assertDontSee('فاتورة ضريبية مبسطة')
-            ->assertSee('مؤسسة الريادة')->assertSee('1010123456')->assertSee('4512، شارع الستين، الملز، الرياض، 12611، 2233');
+            ->assertSee('مؤسسة الريادة')->assertSee('1010123456')->assertSee('4512 شارع الستين، الملز، الرياض 12611-2233');
     }
 
     public function test_missing_buyer_data_blocks_the_invoice_with_a_clear_message(): void

@@ -174,7 +174,11 @@ class PurchaseOrderService
         if (! in_array($po->status, ['draft', 'sent'], true)) {
             throw ValidationException::withMessages(['order' => __('أمر الشراء :status.', ['status' => __(PurchaseOrder::STATUSES[$po->status])])]);
         }
+        $first = $po->status === 'draft';
         $po->update(['status' => 'sent', 'sent_at' => $po->sent_at ?? now(), 'public_token' => $po->public_token ?? Str::random(40)]);
+        if ($first && ! \App\Mailbox\MailService::$paused) {
+            app(\App\Mailbox\MailService::class)->auto('purchase_order', $po); // إن فُعّل في إعدادات البريد وللمورد بريد
+        }
 
         return $po;
     }

@@ -26,6 +26,9 @@
 <x-layouts.app :title="$party->name" :subtitle="__(\App\Models\Party::KINDS[$party->kind]).' · '.$party->code.($party->legacy_code ? ' · '.__('الرمز السابق').' '.$party->legacy_code : '').' · '.($party->is_customer && $party->is_supplier ? __('عميل ومورد') : ($party->is_supplier ? __('مورد') : __('عميل')))">
     <x-slot:actions>
         <a href="{{ route($back[0]) }}" class="btn btn-ghost">→ {{ $back[1] }}</a>
+        @if ($party->is_customer && \App\Support\Addons::on(auth()->user()->establishment, 'messages') && auth()->user()->can('inbox.create'))
+            <a href="{{ route('inbox.index', ['party' => $party->public_id]) }}" class="btn btn-ghost" data-party-chat>{{ __('مراسلة') }}</a>
+        @endif
         {{-- المشاركة والكشوف في قائمة واحدة حتى لا تلتف الأزرار --}}
         @if ($ledgerAcc || $party->is_customer)
             <x-menu :label="__('مشاركة')">
@@ -57,10 +60,19 @@
                 @php $mainPm = $party->paymentMethods->first(); @endphp
                 @if ($mainPm)<div class="truncate text-slate-500" title="{{ $mainPm->typeLabel() }} {{ $mainPm->line() }}">{{ $mainPm->typeLabel() }}@if ($mainPm->line()): <span dir="ltr" class="tabular-nums">{{ $mainPm->line() }}</span>@endif</div>@endif
                 @php $mainAddr = $party->addresses->firstWhere('is_default', true); @endphp
-                @if ($mainAddr && $mainAddr->line())<div class="truncate text-slate-500" title="{{ $mainAddr->label }}: {{ $mainAddr->line() }}">{{ $mainAddr->label }}: {{ $mainAddr->line() }}</div>
-                @elseif ($party->address)<div class="truncate text-slate-500" title="{{ collect($party->address)->filter()->implode('، ') }}">{{ collect($party->address)->filter()->implode('، ') }}</div>@endif
+                @if ($mainAddr && $mainAddr->line())<div class="truncate text-slate-500" title="{{ $mainAddr->label }}: {{ $mainAddr->line() }}">{{ $mainAddr->label }}: {{ $mainAddr->line() }}@if ($mainAddr->lat !== null) · <a href="https://www.google.com/maps?q={{ $mainAddr->lat }},{{ $mainAddr->lng }}" target="_blank" rel="noopener" class="font-medium text-slate-700 underline-offset-2 hover:underline dark:text-slate-300">{{ __('الخريطة') }}</a>@endif</div>@endif
+                @php $natLine = \App\Support\NationalAddress::line($party->address); $geo = $party->address['lat'] ?? null ? $party->address['lat'].','.$party->address['lng'] : null; @endphp
+                @if ($natLine !== '')<div class="truncate text-slate-500" title="{{ __('العنوان الوطني') }}: {{ $natLine }}">{{ __('العنوان الوطني') }}: {{ $natLine }}@if ($geo) · <a href="https://www.google.com/maps?q={{ $geo }}" target="_blank" rel="noopener" class="font-medium text-slate-700 underline-offset-2 hover:underline dark:text-slate-300">{{ __('الخريطة') }}</a>@endif</div>@endif
                 @php $cfShown = collect(['customer' => $party->is_customer, 'supplier' => $party->is_supplier])->filter()->keys()->flatMap(fn ($e) => \App\Models\CustomField::shown(\App\Models\CustomField::for($party->establishment_id, $e), $party->custom_fields))->all(); @endphp
                 @foreach ($cfShown as $cfLabel => $cfValue)<div class="truncate text-slate-500">{{ $cfLabel }}: <span class="font-medium text-slate-700 dark:text-slate-200">{{ $cfValue }}</span></div>@endforeach
+                {{-- بيانات هوية المستأجر المحفوظة من عقود الإيجار (TAS-3005) --}}
+                @if ($party->is_customer && \App\Support\Addons::on($party->establishment, 'rental') && ($idVals = \App\Services\RentalIdentity::values($party)))
+                    @foreach (\App\Services\RentalIdentity::fields($party->establishment) as $idf)
+                        @if (isset($idVals[$idf['key']]))
+                            <div class="truncate text-slate-500">{{ \App\Services\RentalIdentity::label($idf, app()->getLocale() === 'en') }}: <span class="font-medium text-slate-700 dark:text-slate-200" @if (in_array($idf['type'], ['number', 'date'], true) || $idf['key'] === 'national_id') dir="ltr" @endif>{{ $idf['key'] === 'id_type' ? __($idVals[$idf['key']]) : $idVals[$idf['key']] }}</span></div>
+                        @endif
+                    @endforeach
+                @endif
             </div>
         </div>
         <div class="card !p-4 sm:!p-5">
@@ -75,9 +87,9 @@
         </div>
         <div class="card col-span-2 !p-4 sm:!p-5 xl:col-span-1">
             @if ($party->is_customer)
-                <div class="text-xs font-medium text-slate-500">{{ __('العربون والولاء') }}</div>
-                <div class="mt-2 text-2xl font-bold tabular-nums sm:text-3xl">{{ $f($depositBalance) }}</div>
-                <div class="mt-1 text-xs text-slate-500">{{ __('عربون قائم') }} @if ($showLoyalty)· {{ __(':points نقطة ولاء', ['points' => number_format($party->loyalty_points)]) }} @endif @if ($depositBalance > 0)· <a href="{{ route('deposits.index', ['q' => $party->name]) }}" class="underline">{{ __('السندات') }}</a>@endif</div>
+                <div class="flex items-center justify-between gap-2"><span class="text-xs font-medium text-slate-500">{{ __('رصيد العميل المقدم') }}</span>@if (\App\Support\Addons::on(auth()->user()->establishment, 'deposits') && auth()->user()->canAny(['sell', 'manage-cash']))<a href="{{ route('deposits.index', ['new' => $party->id]) }}" class="text-xs font-medium underline" data-add-balance>+ {{ __('إضافة رصيد مقدم') }}</a>@endif</div>
+                <div class="mt-2 text-2xl font-bold tabular-nums sm:text-3xl" data-customer-balance>{{ $f($depositBalance) }}</div>
+                <div class="mt-1 text-xs text-slate-500">{{ __('يُخصم منه في نقطة البيع') }} @if ($showLoyalty)· {{ __(':points نقطة ولاء', ['points' => number_format($party->loyalty_points)]) }} @endif @if ($depositBalance > 0)· <a href="{{ route('deposits.index', ['q' => $party->name]) }}" class="underline">{{ __('السندات') }}</a>@endif</div>
             @else
                 <div class="text-xs font-medium text-slate-500">{{ __('أداء المورد (12 شهرًا)') }}</div>
                 <div class="mt-2 text-2xl font-bold sm:text-3xl">{{ $perf['rating'] ?? '—' }}</div>
@@ -94,6 +106,7 @@
             @if ($showLoyalty)<button type="button" role="tab" class="tab" data-tab="loyalty">{{ __('نقاط الولاء') }}</button>@endif
             @if ($showPerf)<button type="button" role="tab" class="tab" data-tab="perf">{{ __('أداء المورد') }}</button>@endif
             @foreach ($addrTabs as $tabKey => [$aKind, $aTitle])<button type="button" role="tab" class="tab" data-tab="{{ $tabKey }}">{{ $aTitle }} <span class="tab-count">{{ $party->addresses->where('kind', $aKind)->count() }}</span></button>@endforeach
+            @if ($tailoring)<button type="button" role="tab" class="tab" data-tab="measurements">{{ __('المقاسات') }} <span class="tab-count">{{ $measurements->count() }}</span></button>@endif
             <button type="button" role="tab" class="tab" data-tab="payment-methods">{{ __('طرق الدفع') }} <span class="tab-count">{{ $party->paymentMethods->count() }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="share">{{ __('رابط الكشف') }}</button>
         </div>
@@ -114,7 +127,7 @@
                         <td class="text-end font-semibold tabular-nums">{{ $f($r['balance']) }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="{{ $multiBranch ? 7 : 6 }}" class="py-6 text-center text-slate-500">{{ __('لا توجد حركات.') }}</td></tr>
+                    <x-empty-row :cols="$multiBranch ? 7 : 6">{{ __('لا توجد حركات.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>
@@ -126,7 +139,7 @@
                     <div><div class="font-semibold">{{ __('أعمار الرصيد') }}</div><div class="text-xs text-slate-500">{{ __('مدة السداد:') }} {{ $party->payment_terms_days ? __(':days يوم', ['days' => $party->payment_terms_days]) : __('فوري (يستحق يوم الفاتورة)') }} · {{ __('يُسدَّد الأقدم أولًا') }}</div></div>
                     <div class="flex flex-wrap items-center gap-2 whitespace-nowrap">
                         @if ($aging['overdue'] > 0)<span class="badge">{{ __('متأخر') }} {{ $f($aging['overdue']) }}</span>@endif
-                        @if ($remind = \App\Services\Aging::reminderUrl($party, $aging, $party->establishment->name))<a href="{{ $remind }}" target="_blank" rel="noopener" class="btn btn-ghost">{{ __('تذكير بالسداد') }}</a>@endif
+                        @if ($remind = \App\Services\Aging::reminderUrl($party, $aging, $party->establishment->displayBrand()))<a href="{{ $remind }}" target="_blank" rel="noopener" class="btn btn-ghost">{{ __('تذكير بالسداد') }}</a>@endif
                         @can('reports')<a href="{{ route('reports.show', ['receivables-aging', 'party_type' => $aging['side']]) }}" class="btn btn-ghost">{{ __('تقرير الأعمار') }}</a>@endcan
                     </div>
                 </div>
@@ -172,7 +185,7 @@
                             <td class="whitespace-nowrap"><span class="{{ \App\Models\Quotation::TONES[$st] }}">{{ __(\App\Models\Quotation::STATUSES[$st]) }}</span></td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="py-6 text-center text-slate-500">{{ __('لا توجد عروض أسعار لهذا العميل.') }} <a href="{{ route('quotations.create', ['party' => $party->id]) }}" class="underline">{{ __('أنشئ عرض سعر') }}</a>.</td></tr>
+                        <x-empty-row cols="4">{{ __('لا توجد عروض أسعار لهذا العميل.') }} <a href="{{ route('quotations.create', ['party' => $party->id]) }}" class="underline">{{ __('أنشئ عرض سعر') }}</a>.</x-empty-row>
                     @endforelse
                     </tbody>
                 </table>
@@ -290,7 +303,7 @@
                                     <div class="min-w-0 flex-1 truncate font-semibold">{{ $a->label }}</div>
                                     @if ($a->is_default)<span class="badge">{{ __('الافتراضي') }}</span>@endif
                                 </div>
-                                <div class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ $a->line() ?: __('بدون تفاصيل عنوان') }}</div>
+                                <div class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ $a->line() ?: __('بدون تفاصيل عنوان') }}@if ($a->lat !== null) · <a href="https://www.google.com/maps?q={{ $a->lat }},{{ $a->lng }}" target="_blank" rel="noopener" class="font-medium text-slate-700 underline-offset-2 hover:underline dark:text-slate-200"><x-pin /> {{ __('الخريطة') }}</a>@endif</div>
                                 @if ($a->contact_name || $a->phone)
                                     <div class="mt-1 text-xs text-slate-500">{{ $a->contact_name }}{{ $a->contact_name && $a->phone ? ' · ' : '' }}@if ($a->phone)<a href="tel:{{ $a->phone }}" dir="ltr" class="tabular-nums hover:underline">{{ $a->phone }}</a>@endif</div>
                                 @endif
@@ -347,6 +360,10 @@
             @endif
         </section>
 
+        @if ($tailoring)
+            @include('parties._measurements')
+        @endif
+
         <section data-panel="share" role="tabpanel" hidden class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
                 <div class="font-semibold">{{ __('رابط كشف الحساب') }}</div>
@@ -359,13 +376,15 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 @if ($stUrl)
-                    @if ($stPhone)<a href="https://wa.me/{{ $stPhone }}?text={{ rawurlencode(__('السلام عليكم :name، كشف حسابكم لدى :store (الرصيد الحالي :balance ر.س): :url', ['name' => $party->name, 'store' => $party->establishment->name, 'balance' => number_format(abs((float) $party->balance), 2), 'url' => $stUrl])) }}" target="_blank" rel="noopener" class="btn btn-ghost">{{ __('إرسال واتساب') }}</a>@endif
+                    @if ($stPhone)<a href="https://wa.me/{{ $stPhone }}?text={{ rawurlencode(__('السلام عليكم :name، كشف حسابكم لدى :store (الرصيد الحالي :balance ر.س): :url', ['name' => $party->name, 'store' => $party->establishment->displayBrand(), 'balance' => number_format(abs((float) $party->balance), 2), 'url' => $stUrl])) }}" target="_blank" rel="noopener" class="btn btn-ghost">{{ __('إرسال واتساب') }}</a>@endif
                     <a href="{{ $stUrl }}" target="_blank" rel="noopener" class="btn btn-ghost">{{ __('معاينة') }}</a>
                     <form method="POST" action="{{ route('parties.statement-link', $party) }}" onsubmit="return confirm(@js(__('الرابط الحالي سيتوقف عن العمل. متابعة؟')))">@csrf<button class="btn btn-ghost">{{ __('رابط جديد') }}</button></form>
                     <form method="POST" action="{{ route('parties.statement-link.revoke', $party) }}" onsubmit="return confirm(@js(__('إيقاف رابط الكشف؟')))">@csrf @method('DELETE')<button class="btn btn-ghost">{{ __('إيقاف الرابط') }}</button></form>
                 @else
                     <form method="POST" action="{{ route('parties.statement-link', $party) }}">@csrf<button class="btn btn-primary">{{ __('إنشاء رابط الكشف') }}</button></form>
                 @endif
+                @include('partials.mail-send', ['doc' => $party, 'action' => route('parties.email', $party), 'btnClass' => 'btn btn-ghost'])
+                @if (\App\Models\MailMessage::where('party_id', $party->id)->exists())<a href="{{ route('mail.index', ['tab' => 'all', 'party' => $party->public_id]) }}" class="btn btn-ghost">{{ __('المراسلات بالبريد') }}</a>@endif
             </div>
         </section>
     </div>
@@ -375,10 +394,7 @@
         <x-form-dialog :id="'dlg-'.$aKind" :label="$aOne" :action="route('parties.addresses.store', $party)" wide>
             <input type="hidden" name="kind" value="{{ $aKind }}">
             <div class="sm:col-span-2"><label class="label" for="ad-{{ $aKind }}-label">{{ $aKind === 'branch' ? __('اسم الفرع') : __('التسمية') }}</label><input id="ad-{{ $aKind }}-label" name="label" class="input" required maxlength="100" placeholder="{{ $aKind === 'branch' ? __('فرع جدة، المستودع الرئيسي…') : __('المنزل، العمل، المستودع…') }}"></div>
-            <div><label class="label" for="ad-{{ $aKind }}-city">{{ __('المدينة') }}</label><input id="ad-{{ $aKind }}-city" name="city" class="input"></div>
-            <div><label class="label" for="ad-{{ $aKind }}-dist">{{ __('الحي') }}</label><input id="ad-{{ $aKind }}-dist" name="district" class="input"></div>
-            <div><label class="label" for="ad-{{ $aKind }}-street">{{ __('الشارع') }}</label><input id="ad-{{ $aKind }}-street" name="street" class="input"></div>
-            <div class="grid grid-cols-2 gap-2"><div><label class="label" for="ad-{{ $aKind }}-bld">{{ __('المبنى') }}</label><input id="ad-{{ $aKind }}-bld" name="building" class="input" dir="ltr"></div><div><label class="label" for="ad-{{ $aKind }}-zip">{{ __('الرمز البريدي') }}</label><input id="ad-{{ $aKind }}-zip" name="postal_code" class="input" dir="ltr" inputmode="numeric" maxlength="5"></div></div>
+            @include('partials.geo-address', ['id' => 'ad-'.$aKind, 'prefix' => ''])
             <div><label class="label" for="ad-{{ $aKind }}-contact">{{ $aKind === 'branch' ? __('مسؤول التواصل') : __('اسم المستلم') }}</label><input id="ad-{{ $aKind }}-contact" name="contact_name" class="input"></div>
             <div><label class="label" for="ad-{{ $aKind }}-phone">{{ __('الجوال') }}</label><input id="ad-{{ $aKind }}-phone" name="phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"></div>
             <div class="sm:col-span-2"><label class="label" for="ad-{{ $aKind }}-details">{{ __('وصف أو رابط الموقع') }}</label><input id="ad-{{ $aKind }}-details" name="details" class="input" maxlength="255" placeholder="{{ __('بجوار…، أو رابط خرائط Google') }}"></div>
@@ -388,7 +404,7 @@
 
     {{-- طريقة الدفع: الحقول حسب النوع — البنك (الآيبان إلزامي، واسم البنك يُعرف من الآيبان)، والمحفظة (المزود والرقم)، والشيك (المستفيد) --}}
     <x-form-dialog id="dlg-pm" :label="__('طريقة دفع')" :action="route('parties.payment-methods.store', $party)">
-        <div class="sm:col-span-2"><label class="label" for="pm-type">{{ __('النوع') }}</label><select id="pm-type" name="type" class="input">@foreach (\App\Models\PartyPaymentMethod::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+        <div class="sm:col-span-2"><label class="label" for="pm-type">{{ __('النوع') }}</label><select required id="pm-type" name="type" class="input">@foreach (\App\Models\PartyPaymentMethod::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div class="hidden sm:col-span-2 [form:has(select[name=type]_option[value=bank]:checked)_&]:block"><label class="label" for="pm-iban">{{ __('الآيبان') }} <span class="text-rose-500">*</span></label><input id="pm-iban" name="iban" class="input" dir="ltr" maxlength="34" placeholder="SA00 0000 0000 0000 0000 0000"></div>
         <div class="hidden [form:has(select[name=type]_option[value=bank]:checked)_&]:block [form:has(select[name=type]_option[value=wallet]:checked)_&]:block"><label class="label" for="pm-provider"><span class="[form:has(select[name=type]_option[value=wallet]:checked)_&]:hidden">{{ __('البنك') }}</span><span class="hidden [form:has(select[name=type]_option[value=wallet]:checked)_&]:inline">{{ __('مزود المحفظة') }}</span></label><input id="pm-provider" name="provider" class="input" maxlength="100" placeholder="{{ __('مثل: الراجحي، STC Pay') }}"></div>
         <div class="hidden [form:has(select[name=type]_option[value=bank]:checked)_&]:block [form:has(select[name=type]_option[value=wallet]:checked)_&]:block"><label class="label" for="pm-number"><span class="[form:has(select[name=type]_option[value=wallet]:checked)_&]:hidden">{{ __('رقم الحساب (اختياري)') }}</span><span class="hidden [form:has(select[name=type]_option[value=wallet]:checked)_&]:inline">{{ __('رقم المحفظة') }} <span class="text-rose-500">*</span></span></label><input id="pm-number" name="account_number" class="input" dir="ltr" maxlength="40"></div>
@@ -400,7 +416,7 @@
     @if ($showLoyalty)
     @can('settings')
         <x-form-dialog id="dlg-points" :label="__('نقاط')" :action="route('parties.loyalty', $party)">
-            <div><label class="label">{{ __('العملية') }}</label><select name="direction" class="input"><option value="add">{{ __('إضافة نقاط') }}</option><option value="deduct">{{ __('خصم نقاط') }}</option></select></div>
+            <div><label class="label">{{ __('العملية') }}</label><select required name="direction" class="input"><option value="add">{{ __('إضافة نقاط') }}</option><option value="deduct">{{ __('خصم نقاط') }}</option></select></div>
             <div><label class="label">{{ __('عدد النقاط') }}</label><input name="points" type="number" min="1" class="input tabular-nums" required></div>
             <div class="sm:col-span-2"><label class="label">{{ __('السبب') }}</label><input name="note" class="input" required maxlength="200" placeholder="{{ __('مثلًا: تعويض عن تأخير طلب') }}"></div>
         </x-form-dialog>
@@ -409,15 +425,15 @@
 
     @can('manage-cash')
         <dialog id="dlg-pay" class="{{ $dlgClass }}">
-            <form method="POST" action="{{ route('parties.payment', $party) }}" class="max-h-[90vh] space-y-3 overflow-y-auto p-6">
+            <form method="POST" action="{{ route('parties.payment', $party) }}" enctype="multipart/form-data" class="max-h-[90vh] space-y-3 overflow-y-auto p-6">
                 <div class="flex items-center justify-between"><h3 class="text-lg font-bold">{{ __('سند قبض / صرف') }} — {{ $party->name }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
                 @csrf
-                <select name="direction" class="input">
+                <select name="direction" class="input" required>
                     <option value="in" @selected($party->balance >= 0)>{{ __('سند قبض (العميل يدفع لنا)') }}</option>
                     <option value="out" @selected($party->balance < 0)>{{ __('سند صرف (ندفع للمورد)') }}</option>
                 </select>
-                <select name="cash_register_id" class="input">@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->branch->code }} · {{ $r->name }}{{ $r->openSession ? '' : ' ('.__('بدون وردية').')' }}</option>@endforeach</select>
-                <select name="method" class="input" onchange="document.getElementById('pT').hidden=this.value!=='card';document.getElementById('pA').hidden=this.value!=='transfer';const c=document.getElementById('pC');c.hidden=this.value!=='cheque';c.querySelectorAll('input').forEach(i=>i.disabled=c.hidden);this.form.reference.hidden=!c.hidden">
+                <select name="cash_register_id" class="input" required>@foreach ($registers as $r)<option value="{{ $r->id }}">{{ $r->branch->code }} · {{ $r->name }}{{ $r->openSession ? '' : ' ('.__('بدون وردية').')' }}</option>@endforeach</select>
+                <select name="method" class="input" required onchange="document.getElementById('pT').hidden=this.value!=='card';document.getElementById('pA').hidden=this.value!=='transfer';const c=document.getElementById('pC');c.hidden=this.value!=='cheque';c.querySelectorAll('input').forEach(i=>i.disabled=c.hidden)">
                     @foreach (\App\Models\CashMovement::VOUCHER_METHODS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach
                 </select>
                 <div id="pC" hidden class="grid grid-cols-2 gap-2">
@@ -450,7 +466,8 @@
                         }
                     </script>
                 @endif
-                <input name="reference" class="input" placeholder="{{ __('رقم العملية / التحويل') }}">
+                <div><label class="label" for="pRef">{{ __('رقم العملية / التحويل') }}</label><input id="pRef" name="reference" class="input" dir="auto" maxlength="100"></div>
+                <div class="space-y-3">@include('partials.pay-requirements', ['terminals' => $registers->flatMap->terminals, 'accounts' => $accounts])</div>
                 <input name="description" class="input" placeholder="{{ __('البيان') }}">
                 <button class="btn btn-primary w-full">{{ __('تسجيل وطباعة السند') }}</button>
                 <a href="{{ route('vouchers.index', ['q' => $party->name, 'from' => now(config('app.display_timezone'))->subYear()->toDateString()]) }}" class="block text-center text-sm text-slate-500 hover:underline">{{ __('كل سندات :name', ['name' => $party->name]) }}</a>

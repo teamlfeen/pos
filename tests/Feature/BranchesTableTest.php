@@ -53,10 +53,11 @@ class BranchesTableTest extends TestCase
         $this->actingAs($this->owner);
         $main = $this->main->load('locations', 'departments', 'cashRegisters');
         $res = $this->get(route('branches.show', $main), ['X-Peek' => '1'])->assertOk()
-            ->assertSeeInOrder(['البيانات الأساسية', 'الأقسام', 'الوثائق', 'الصناديق والأجهزة', 'المواقع والمخازن', 'الموظفون'])
-            ->assertSee('data-branch-peek', false)->assertSee($main->code)
+            // البيانات الأساسية فوق التبويبات لا تبويبًا بينها
+            ->assertSeeInOrder(['رمز الفرع', $main->code, 'فئة النشاط', $main->activity->categoryLabel(), 'النشاط', $main->activity->name, 'العنوان الوطني', 'data-branch-peek'], false)
+            ->assertDontSee('data-btab="basic"', false)
+            ->assertSeeInOrder(['الأقسام', 'الوثائق', 'الصناديق والأجهزة', 'المواقع والمخازن', 'الموظفون'])
             ->assertSee($main->locations->first()->name)->assertSee($main->cashRegisters->first()->name)
-            ->assertSee($main->activity->categoryLabel().' › '.$main->activity->name)
             ->assertSee('تعديل الفرع');
         $this->assertStringNotContainsString('<html', $res->getContent()); // جزء النافذة فقط
 
@@ -80,7 +81,7 @@ class BranchesTableTest extends TestCase
         $this->get(route('branches.index', ['status' => 'inactive']))->assertOk()
             ->assertSee('data-branch-row="'.$this->north->id.'"', false)->assertDontSee('data-branch-row="'.$this->main->id.'"', false);
         $this->get(route('branches.index', ['activity' => $this->main->activity_id, 'q' => 'لا يوجد فرع بهذا']))->assertOk()
-            ->assertSee('لا توجد فروع تطابق الفلتر.');
+            ->assertSee('data-empty="filtered"', false)->assertSee('مسح الفلاتر');
     }
 
     public function test_sort_by_columns(): void
@@ -100,7 +101,7 @@ class BranchesTableTest extends TestCase
         $this->actingAs($this->owner);
         $retail = \App\Models\Activity::where(['establishment_id' => $this->owner->establishment_id, 'mode' => 'retail'])->firstOrFail();
         $this->assertSame('retail', $retail->mode);
-        $this->assertArrayHasKey($retail->kind, \App\Models\Activity::KINDS['retail']);
+        $this->assertArrayHasKey($retail->kind, \App\Models\Activity::kinds('retail'));
 
         // نشاط جديد تحت التجزئة: النوع من أنواع الفئة، والاسم الفارغ يأخذ تسمية النوع
         $this->post(route('manage.store', 'activity'), ['mode' => 'retail', 'kind' => 'auto_parts', 'name' => ''])->assertSessionHasNoErrors();
@@ -132,4 +133,42 @@ class BranchesTableTest extends TestCase
         $this->assertSame(['general', 'فرع الهدايا'], [\App\Models\Activity::find($custom)->kind, \App\Models\Activity::find($custom)->name]); // الاسم الخاص يبقى
         $this->assertNotNull($this->owner->establishment->fresh()->business_kind);
     }
+
+    public function test_activity_catalog_groups_kinds_under_sectors(): void
+    {
+        $catalog = \App\Support\ActivityCatalog::class;
+        // مفاتيح الأنشطة فريدة في الدليل، والمفاتيح القديمة باقية (البيانات الحالية لا تحتاج ترحيلًا)
+        $all = collect($catalog::SECTORS)->flatMap(fn ($s) => array_keys($s['kinds']));
+        $this->assertSame($all->count(), $all->unique()->count());
+        foreach (['general', 'grocery', 'supermarket', 'auto_parts', 'electronics', 'mobiles', 'clothing', 'shoes_bags', 'perfumes', 'pharmacy', 'stationery', 'home', 'building', 'toys_gifts', 'optics', 'jewelry',
+            'restaurant', 'cafe', 'bakery', 'sweets', 'juice', 'fast_food', 'food_truck'] as $old) {
+            $this->assertNotNull($catalog::sectorOf($old), $old);
+        }
+        $this->assertGreaterThanOrEqual(10, count($catalog::sectors('retail')));
+        // السيارات قطاع تحته الإكسسوارات والإطارات والبطاريات وقطع الغيار، وطريقة بيعه التجزئة
+        $this->assertSame('automotive', $catalog::sectorOf('tires'));
+        $this->assertSame(['auto_parts', 'auto_accessories', 'tires', 'batteries'], array_slice(array_keys($catalog::SECTORS['automotive']['kinds']), 0, 4));
+        $this->assertSame(['retail', 'restaurant'], [$catalog::modeOf('batteries'), $catalog::modeOf('grill')]);
+        $this->assertContains('جنوط', \App\Models\Activity::starterCategories('tires'));
+        $this->assertSame(['عام'], \App\Models\Activity::starterCategories('general')); // بلا تصنيفات خاصة: تصنيفات القطاع
+
+        // نشاط ثانٍ وثالث للمنشأة من الدليل، والنوع من قطاع طريقة بيع أخرى مرفوض
+        $this->actingAs($this->owner);
+        $this->post(route('manage.store', 'activity'), ['mode' => 'retail', 'kind' => 'tires'])->assertSessionHasNoErrors();
+        $this->post(route('manage.store', 'activity'), ['mode' => 'retail', 'kind' => 'batteries', 'name' => 'بطاريات الصناعية'])->assertSessionHasNoErrors();
+        $this->post(route('manage.store', 'activity'), ['mode' => 'retail', 'kind' => 'grill'])->assertSessionHasErrors('kind');
+        $kinds = \App\Models\Activity::where('establishment_id', $this->owner->establishment_id)->pluck('kind');
+        $this->assertTrue($kinds->contains('tires') && $kinds->contains('batteries'));
+        $tires = \App\Models\Activity::where(['establishment_id' => $this->owner->establishment_id, 'kind' => 'tires'])->first();
+        $this->assertSame('إطارات', $tires->name);
+
+        // قائمة الاختيار بتصميم النظام: الأنشطة مجمّعة تحت قطاعاتها
+        $this->get(route('structure'))->assertOk()
+            ->assertSee('data-picker="activity"', false)
+            ->assertSeeInOrder(['<optgroup label="السيارات">', 'إكسسوارات سيارات', 'إطارات', 'بطاريات'], false)
+            ->assertSee('<optgroup label="المطاعم والمقاهي">', false);
+        // لكل فرع نشاطه من أنشطة المنشأة
+        $this->get(route('branches.index'))->assertOk()->assertSee('إطارات');
+    }
 }
+

@@ -33,7 +33,7 @@
                             <td class="whitespace-nowrap text-end text-slate-500">{{ ($a['type'] === 'revenue') === ($a['amount'] >= 0) ? __('مدين') : __('دائن') }} {{ number_format(abs($a['amount']), 2) }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="py-6 text-center text-slate-500">{{ __('لا توجد أرصدة إيرادات أو مصروفات في هذه الفترة.') }}</td></tr>
+                        <x-empty-row cols="4">{{ __('لا توجد أرصدة إيرادات أو مصروفات في هذه الفترة.') }}</x-empty-row>
                     @endforelse
                     </tbody>
                     @if ($preview['accounts']->isNotEmpty())

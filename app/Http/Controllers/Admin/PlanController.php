@@ -21,14 +21,14 @@ class PlanController extends Controller
     {
         $plan = Plan::create($this->validated($request));
 
-        return back()->with('status', 'تمت إضافة الباقة «'.$plan->name.'».');
+        return back()->with('status', __('تمت إضافة الباقة «:name».', ['name' => $plan->name]));
     }
 
     public function update(Request $request, Plan $plan): RedirectResponse
     {
         $plan->update($this->validated($request, $plan));
 
-        return back()->with('status', 'تم تحديث الباقة «'.$plan->name.'».');
+        return back()->with('status', __('تم تحديث الباقة «:name».', ['name' => $plan->name]));
     }
 
     private function validated(Request $request, ?Plan $plan = null): array
@@ -48,7 +48,7 @@ class PlanController extends Controller
             'features' => ['nullable', 'string', 'max:4000'],
             'features_en' => ['nullable', 'string', 'max:4000'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:1000'],
-        ], [], ['code' => 'الرمز', 'name' => 'الاسم', 'price_monthly' => 'السعر الشهري', 'price_yearly' => 'السعر السنوي', 'price_biennial' => 'سعر السنتين', 'name_en' => 'الاسم بالإنجليزية', 'tagline_en' => 'الوصف بالإنجليزية', 'features_en' => 'المزايا بالإنجليزية']);
+        ], [], ['code' => __('الرمز'), 'name' => __('الاسم'), 'price_monthly' => __('السعر الشهري'), 'price_yearly' => __('السعر السنوي'), 'price_biennial' => __('سعر السنتين'), 'name_en' => __('الاسم بالإنجليزية'), 'tagline_en' => __('الوصف بالإنجليزية'), 'features_en' => __('المزايا بالإنجليزية')]);
         foreach (['features', 'features_en'] as $key) {
             $data[$key] = array_values(array_filter(array_map('trim', preg_split('/\R/', $data[$key] ?? ''))));
         }

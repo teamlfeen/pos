@@ -13,6 +13,9 @@
 @endphp
 <x-layouts.app :title="$customer ? __('العملاء') : __('الموردين')">
     <x-slot:actions>@can($customer ? 'sell' : 'purchase')<a href="{{ route('imports.index', ['type' => $customer ? 'customers' : 'suppliers']) }}" class="btn btn-ghost">{{ __('استيراد') }}</a>@endcan<button type="button" class="btn btn-primary" onclick='openForm("{{ $dlg }}")'>+ {{ $customer ? __('عميل') : __('مورد') }}</button></x-slot:actions>
+    @if ($customer)
+        @include('partials.addon-suggest', ['only' => ['deposits', 'price_lists'], 'where' => 'customers'])
+    @endif
     <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         @if ($customer)
             <x-stat :label="__('العملاء')" :value="$summary['count']" :hint="__(':count شركة', ['count' => $summary['companies']])" />
@@ -23,10 +26,12 @@
             <x-stat :label="__('الموردين')" :value="$summary['count']" :hint="__(':count شركة', ['count' => $summary['companies']])" />
             <x-stat :label="__('مستحق علينا')" :value="$summary['payable']" money tone="bad" :hint="__(':count مورد لهم مستحقات', ['count' => $summary['creditors']])" />
             <x-stat :label="__('مشتريات هذا الشهر')" :value="$summary['month']" money :hint="__(':count فاتورة مشتريات', ['count' => $summary['month_count']])" />
+            @canany(['purchase', 'reports'])
             <div class="card flex flex-col justify-center gap-2 !p-4">
                 @can('purchase')<a href="{{ route('purchases.index') }}" class="btn btn-ghost">{{ __('فواتير المشتريات') }}</a>@endcan
                 @can('reports')<a href="{{ route('reports.show', 'purchases-by-supplier') }}" class="btn btn-ghost">{{ __('تقرير المشتريات حسب المورد') }}</a>@endcan
             </div>
+            @endcanany
         @endif
     </div>
 
@@ -113,7 +118,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="{{ $customer ? 11 : 10 }}" class="py-6 text-center text-slate-500">{{ $q ? __('لا توجد نتائج لبحثك.') : ($customer ? __('لا يوجد عملاء بعد.') : __('لا يوجد موردون بعد.')) }}</td></tr>
+                <x-empty-row :cols="$customer ? 11 : 10" :icon="$customer ? 'users' : 'truck'" :hint="$customer ? __('أضف عملاءك أو استوردهم، أو سجّلهم أثناء البيع.') : __('أضف مورديك لتسجيل المشتريات وأوامر الشراء.')">{{ $customer ? __('لا يوجد عملاء بعد') : __('لا يوجد موردون بعد') }}<x-slot:action><button type="button" class="btn btn-primary" onclick='openForm("{{ $dlg }}")'>+ {{ $customer ? __('عميل') : __('مورد') }}</button></x-slot:action></x-empty-row>
             @endforelse
             </tbody>
         </table>

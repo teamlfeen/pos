@@ -7,10 +7,39 @@
         <x-stat :label="__('الصافي')" :value="(float) ($sale->t ?? 0) - (float) ($cn->t ?? 0)" money icon="wallet" />
     </div>
 
+    @if ($pendingLinks->isNotEmpty())
+        {{-- طلبات على رابط دفع لم يُدفع (TAS-3017): تصدر فواتيرها تلقائيًا بعد الدفع --}}
+        <section class="card mb-4 space-y-2" data-pending-links>
+            <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-bold">{{ __('بانتظار الدفع بالرابط') }} <span class="badge badge-warn">{{ $pendingLinks->count() }}</span></h2><p class="text-xs text-slate-500">{{ __('تصدر الفاتورة تلقائيًا بعد نجاح الدفع.') }}</p></div>
+            @foreach ($pendingLinks as $pl)
+                @php $plp = \App\Http\Controllers\PosController::payLinkPayload($pl); @endphp
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 pt-2 text-sm dark:border-slate-800">
+                    <bdi dir="ltr" class="font-semibold tabular-nums">{{ $pl->reference() }}</bdi>
+                    <span class="min-w-0 truncate">{{ $pl->party?->name ?? '—' }} · <bdi dir="ltr" class="tabular-nums">{{ $pl->phone }}</bdi></span>
+                    <span class="text-xs text-slate-500">{{ $pl->register?->name }} · {{ __('صالح حتى :time', ['time' => '']) }}<bdi dir="ltr" class="tabular-nums">{{ $plp['expires_at'] }}</bdi></span>
+                    <span class="ms-auto font-semibold tabular-nums">{{ number_format((float) $pl->amount, 2) }}</span>
+                    <span class="flex gap-1.5">
+                        <button type="button" class="btn btn-ghost !px-3 !py-1 text-xs" onclick="navigator.clipboard.writeText(@js($plp['url'])).then(() => window.toast?.(@js(__('نُسخ رابط الدفع.')), 'success'))">{{ __('نسخ الرابط') }}</button>
+                        <a href="{{ $plp['whatsapp'] }}" target="_blank" rel="noopener" class="btn btn-ghost !px-3 !py-1 text-xs">{{ __('إرسال واتساب') }}</a>
+                        @can('sell')<button type="button" class="btn btn-ghost !px-3 !py-1 text-xs" data-cancel-link="{{ route('pos.pay-links.cancel', $pl) }}">{{ __('إلغاء الرابط') }}</button>@endcan
+                    </span>
+                </div>
+            @endforeach
+            <script>
+                document.querySelectorAll('[data-cancel-link]').forEach(b => b.addEventListener('click', async () => {
+                    if (!confirm(@js(__('إلغاء رابط الدفع؟ لن تصدر فاتورة لهذا الطلب.')))) return;
+                    const r = await fetch(b.dataset.cancelLink, {method: 'POST', headers: {'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content, Accept: 'application/json'}});
+                    if (r.ok) location.reload(); else window.toast?.(@js(__('تعذّر الإلغاء.')), 'error');
+                }));
+            </script>
+        </section>
+    @endif
+
     <form method="GET" class="card mb-4 flex flex-wrap items-center gap-2 !p-3">
         <input name="q" value="{{ $filters['q'] ?? '' }}" class="input min-w-56 flex-1" placeholder="{{ __('رقم الفاتورة أو اسم العميل') }}">
         <select name="branch_id" class="input w-auto"><option value="">{{ __('كل الفروع') }}</option>@foreach ($branches as $b)<option value="{{ $b->id }}" @selected(($filters['branch_id'] ?? '') == $b->id)>{{ $b->name }}</option>@endforeach</select>
         <select name="kind" class="input w-auto"><option value="">{{ __('بيع ومرتجع') }}</option><option value="sale" @selected(($filters['kind'] ?? '') === 'sale')>{{ __('بيع') }}</option><option value="credit_note" @selected(($filters['kind'] ?? '') === 'credit_note')>{{ __('مرتجع') }}</option><option value="prepayment" @selected(($filters['kind'] ?? '') === 'prepayment')>{{ __('دفعات مقدمة') }}</option><option value="offline" @selected(($filters['kind'] ?? '') === 'offline')>{{ __('بيع بدون اتصال') }}</option></select>
+        <select name="receipt" class="input w-auto"><option value="">{{ __('سند الاستلام: الكل') }}</option><option value="pending" @selected(($filters['receipt'] ?? '') === 'pending')>{{ __('غير مستلم') }}</option><option value="signed" @selected(($filters['receipt'] ?? '') === 'signed')>{{ __('مستلم') }}</option></select>
         <select name="zatca_status" class="input w-auto"><option value="">{{ __('كل حالات الهيئة') }}</option>@foreach (App\Models\Invoice::ZATCA_STATUSES as $k => [$l])<option value="{{ $k }}" @selected(($filters['zatca_status'] ?? '') === $k)>{{ __($l) }}</option>@endforeach</select>
         <x-date-range :from="$filters['from'] ?? ''" :to="$filters['to'] ?? ''" submit class="w-60" /><button class="btn btn-primary">{{ __('تصفية') }}</button>
     </form>
@@ -33,7 +62,7 @@
                     <td class="whitespace-nowrap text-end"><a href="{{ route('invoices.print', $inv) }}" target="_blank" class="act" title="{{ __('طباعة') }}" aria-label="{{ __('طباعة') }}"><x-icon name="print" class="size-4" /></a></td>
                 </tr>
             @empty
-                <tr><td colspan="10" class="py-6 text-center text-slate-500">{{ __('لا توجد فواتير.') }}</td></tr>
+                <x-empty-row cols="10">{{ __('لا توجد فواتير بعد') }}<x-slot:action>@can('sell')<a href="{{ route('pos') }}" class="btn btn-primary">{{ __('فتح نقطة البيع') }}</a>@endcan</x-slot:action></x-empty-row>
             @endforelse
             </tbody>
         </table>

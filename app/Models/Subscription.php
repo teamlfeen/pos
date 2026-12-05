@@ -108,10 +108,18 @@ class Subscription extends Model
         };
     }
 
-    /** نهاية ضمان الاسترداد الكامل (من أول فترة مدفوعة) */
+    /**
+     * نهاية ضمان الاسترداد الكامل: يبدأ من أول دفعة ويغطي الفترة المدفوعة فقط، فمن دفع سنة ضمانه سنة،
+     * ويمتد مع التجديد حتى الحد الأقصى (platform.guarantee_days، سنتان) — طلب حسن #18
+     */
     public function guaranteeEndsOn(): ?CarbonInterface
     {
-        return $this->started_at?->copy()->addDays((int) config('platform.guarantee_days'));
+        if (! $this->started_at) {
+            return null;
+        }
+        $max = $this->started_at->copy()->addDays((int) config('platform.guarantee_days'));
+
+        return $this->ends_at && $this->ends_at->lt($max) ? $this->ends_at->copy() : $max;
     }
 
     /** يحق للمالك استرداد كامل ما دفعه: الضمان ساري، ولم يُستخدم من قبل */

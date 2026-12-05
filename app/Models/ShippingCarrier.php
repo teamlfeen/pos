@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\HasPublicId;
+use App\Shipping\Carriers;
+use App\Shipping\PlatformTorod;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/** شركة شحن مربوطة بمتجر: بيانات الاعتماد (مشفّرة) والسعر المحلي (أساسي + لكل كجم زائد، ومجاني فوق حد) */
+class ShippingCarrier extends Model
+{
+    use HasPublicId;
+
+    protected $guarded = ['id'];
+
+    protected $hidden = ['credentials'];
+
+    protected function casts(): array
+    {
+        return [
+            'credentials' => 'encrypted:array', 'settings' => 'array', 'test_mode' => 'boolean', 'is_active' => 'boolean',
+            'base_fee' => 'decimal:2', 'base_weight' => 'decimal:2', 'per_kg' => 'decimal:2', 'item_weight' => 'decimal:3', 'free_over' => 'decimal:2',
+        ];
+    }
+
+    public function store(): BelongsTo
+    {
+        return $this->belongsTo(OnlineStore::class, 'online_store_id');
+    }
+
+    public function displayName(): string
+    {
+        return $this->label ?: __(Carriers::name($this->code));
+    }
+
+    /**
+     * موقوفة من المنصة (TAS-2858): أوقفها مشرف المنصة لهذا المتجر، أو أوقف ربط طرود بحسابات المتاجر كلها،
+     * أو شحن لفين غير متاح الآن. لا تظهر للعميل حتى تعود، والشحنات القائمة تكمل.
+     */
+    public function platformStopped(): bool
+    {
+        return (bool) ($this->settings['platform_stopped'] ?? false)
+            || ($this->code === 'torod' && ! PlatformTorod::ownAllowed())
+            || ($this->code === PlatformTorod::CODE && ! PlatformTorod::enabled());
+    }
+
+    /** وزن تقديري للطلب بعدد القطع */
+    public function weightFor(float $pieces): float
+    {
+        return round(max(0.1, $pieces * (float) $this->item_weight), 3);
+    }
+
+    /** السعر المحلي: الأساسي يشمل base_weight كجم، وكل كجم زائد (مقرّبًا لأعلى) بسعر per_kg، ومجاني فوق free_over */
+    public function rateFor(float $subtotal, float $weight): float
+    {
+        if ($this->free_over !== null && $subtotal >= (float) $this->free_over) {
+            return 0.0;
+        }
+        $extra = max(0, (int) ceil($weight - (float) $this->base_weight - 0.0001));
+
+        return round((float) $this->base_fee + $extra * (float) $this->per_kg, 2);
+    }
+
+    /** للعميل في صفحة الإتمام */
+    public function payload(float $subtotal, float $pieces): array
+    {
+        return ['id' => $this->id, 'code' => $this->code, 'name' => $this->displayName(), 'fee' => $this->rateFor($subtotal, $this->weightFor($pieces)), 'base' => (float) $this->base_fee, 'eta' => $this->eta];
+    }
+}

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CashRegister;
 use App\Models\PosApproval;
 use App\Models\User;
+use App\Support\SalesPolicy;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -28,7 +29,8 @@ class PosApprovalService
         }
         $limit = $user->roleModel?->max_discount_percent;
 
-        return $limit === null ? null : (float) $limit;
+        // حد المنشأة من «البيع والسياسات» سقف فوق حد الدور (TAS-2769)
+        return SalesPolicy::discountLimit($user, $limit === null ? null : (float) $limit);
     }
 
     /** نسبة الخصم اليدوي لكل سطر من قيمته قبل الخصم (البنود بنفس ترتيب lines) */

@@ -26,6 +26,22 @@ class PrivacyPagesTest extends TestCase
         $this->get(route('login'))->assertOk()->assertSee(route('privacy'));
     }
 
+    public function test_policy_links_open_in_a_popup_and_the_page_still_works_on_its_own(): void
+    {
+        // الدخول والتسجيل: الروابط تفتح نافذة منبثقة (data-peek) ويبقى الرابط نفسه احتياطًا
+        $this->get(route('login'))->assertOk()->assertSee('data-peek="'.route('terms').'"', false)->assertSee('data-peek="'.route('privacy').'"', false);
+        $this->get(route('signup'))->assertOk()->assertSee('data-peek="'.route('terms').'"', false);
+        $this->get(route('welcome'))->assertOk()->assertSee('data-peek="'.route('terms').'#refund"', false);
+
+        // طلب النافذة: جزء بلا صفحة كاملة، وفيه الأقسام وزر الصفحة المستقلة
+        $peek = $this->get(route('terms'), ['X-Peek' => '1'])->assertOk()
+            ->assertSee('data-peek-title', false)->assertSee('id="refund"', false)->assertSee('ضمان الاسترداد الكامل')->assertSee('فتح في صفحة مستقلة');
+        $this->assertStringNotContainsString('<html', $peek->getContent());
+        $this->get(route('privacy.en'), ['X-Peek' => '1'])->assertOk()->assertSee('Your rights')->assertSee(route('privacy.en'));
+        // الطلب العادي صفحة كاملة كما كان
+        $this->assertStringContainsString('<html', $this->get(route('terms'))->getContent());
+    }
+
     public function test_data_request_is_stored_mailed_and_handled_by_platform_admins(): void
     {
         $this->seed(DatabaseSeeder::class);

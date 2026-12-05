@@ -66,6 +66,10 @@ class StockService
         if ($product->track_serials) {
             app(SerialService::class)->apply($movement, $product, $current, $batch);
         }
+        // «نبّهني عند التوفر» في المتجر الإلكتروني
+        if ($quantity > 0) {
+            StockAlerts::touched([$product->id]);
+        }
 
         return $movement;
     }

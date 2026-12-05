@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\ReportController;
 use App\Models\Activity;
 use App\Models\CashRegister;
 use App\Models\Category;
@@ -18,10 +19,17 @@ use App\Models\Product;
 use App\Models\RestaurantOrder;
 use App\Models\Role;
 use App\Models\User;
+use App\Reports\ReportContext;
+use App\Reports\Sales\SalesByService;
 use App\Services\RegisterSessionService;
+use App\Services\ReturnService;
+use App\Services\SaleService;
 use App\Support\Addons;
+use App\Support\DateRange;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class RestaurantModeTest extends TestCase
@@ -40,7 +48,7 @@ class RestaurantModeTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->signup('restaurant', 'chef@food.test')->assertRedirect(route('subscription.show'));
+        $this->signup('restaurant', 'chef@food.test')->assertRedirect(route('onboarding', 'identity'));
         auth()->logout();
         $this->owner = User::where('email', 'chef@food.test')->first();
         $this->register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $this->owner->establishment_id))->first();
@@ -51,9 +59,9 @@ class RestaurantModeTest extends TestCase
         [$this->burger, $this->juice] = [Product::where(['establishment_id' => $this->owner->establishment_id, 'sku' => 'B1'])->first(), Product::where(['establishment_id' => $this->owner->establishment_id, 'sku' => 'J1'])->first()];
     }
 
-    private function signup(string $mode, string $email): \Illuminate\Testing\TestResponse
+    private function signup(string $mode, string $email): TestResponse
     {
-        return $this->post('/signup', [
+        return $this->signupStore([
             'store_name' => 'مطعم الاختبار', 'owner_name' => 'سالم', 'email' => $email, 'phone' => '0501112244',
             'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'plan' => Plan::SINGLE, 'cycle' => 'monthly', 'terms' => '1',
             'business_mode' => $mode,
@@ -65,7 +73,7 @@ class RestaurantModeTest extends TestCase
         return DiningTable::where(['branch_id' => $this->register->branch_id, 'name' => 'طاولة '.$n])->firstOrFail();
     }
 
-    private function send(array $items, array $over = [], ?RestaurantOrder $order = null): \Illuminate\Testing\TestResponse
+    private function send(array $items, array $over = [], ?RestaurantOrder $order = null): TestResponse
     {
         $body = $over + ['cash_register_id' => $this->register->id, 'service' => 'dine_in', 'table_id' => $this->table()->id, 'items' => $items, 'total' => 0];
 
@@ -92,10 +100,13 @@ class RestaurantModeTest extends TestCase
     public function test_signup_asks_the_business_type_and_restaurant_starts_ready(): void
     {
         auth()->logout();
-        $this->get('/signup')->assertOk()->assertSee('name="business_mode" value="retail"', false)->assertSee('name="business_mode" value="restaurant"', false)
+        // الفئة في خطوة الإعداد الأخيرة (TAS-2919)، و?type=restaurant من صفحة التعريف يختارها مسبقًا
+        $data = ['store_name' => 'مطعم آخر', 'owner_name' => 'سالم', 'email' => 'other@food.test', 'phone' => '0501112255', 'password' => 'Secret123', 'password_confirmation' => 'Secret123', 'terms' => '1', 'until' => 'setup'];
+        $this->signupStore($data)->assertOk()->assertSee('name="business_mode" value="retail"', false)->assertSee('name="business_mode" value="restaurant"', false)
             ->assertDontSee('value="retail" class="mt-1" checked', false);
-        $this->get('/signup?type=restaurant')->assertSee('value="restaurant" class="mt-1" checked', false);
-        $this->post('/signup', ['store_name' => 'x'])->assertSessionHasErrors('business_mode');
+        $this->get('/signup?restart=1&type=restaurant')->assertOk()->assertSee('name="business_mode" value="restaurant"', false);
+        $this->signupStore(['business_mode' => 'restaurant'] + $data)->assertSee('value="restaurant" class="mt-1" checked', false);
+        $this->post('/signup/setup', ['site_type' => 'store', 'plan' => Plan::SINGLE, 'cycle' => 'monthly'])->assertSessionHasErrors('business_mode');
 
         $est = $this->owner->establishment;
         $this->assertSame('restaurant', $est->business_mode);
@@ -132,6 +143,33 @@ class RestaurantModeTest extends TestCase
         $this->owner->establishment->update(['addons' => ['promotions']]);
         $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertDontSee('rTablesDlg', false);
         $this->actingAs($this->owner)->get(route('kitchen.index'))->assertRedirect();
+    }
+
+    public function test_restaurant_pos_shows_categories_items_and_the_order_panel_while_retail_keeps_its_layout(): void
+    {
+        // TAS-2968: عمود الفئات، والأصناف ظاهرة دائمًا، والسلة داخل لوحة الطلب بعد العميل
+        $html = $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()
+            ->assertSee('id="rCats"', false)->assertSee('pos-rest', false)->assertSee('const REST = true', false)->getContent();
+        $this->assertDoesNotMatchRegularExpression('/id="tilesBox" class="[^"]*hidden/', $html);
+        $this->assertGreaterThan(strpos($html, 'id="sideCard"'), strpos($html, 'id="cartCard"'));
+        $this->assertLessThan(strpos($html, 'id="tTotal"'), strpos($html, 'id="cartCard"'));
+        $this->assertSame(1, substr_count($html, 'id="cartCard"'));
+        // TAS-2988: السلة قائمة أسطر مضغوطة (لا جدول)، ومعها قائمة ⋮ ونافذة الصنف
+        $this->assertSame(1, substr_count($html, 'id="cart"'));
+        $this->assertStringContainsString('<div id="cart" role="list"', $html);
+        $this->assertStringNotContainsString('<tbody id="cart">', $html);
+        $this->assertStringContainsString('id="rItemDlg"', $html);
+        $this->assertStringContainsString('id="rLineMenu"', $html);
+
+        $retail = User::where('email', 'admin@sabeel.test')->first();
+        $reg = CashRegister::whereIn('branch_id', $retail->branchIds())->first();
+        $html = $this->actingAs($retail)->get(route('pos', ['register' => $reg->id]))->assertOk()
+            ->assertDontSee('id="rCats"', false)->assertDontSee('pos-rest', false)->assertSee('const REST = false', false)->getContent();
+        $this->assertMatchesRegularExpression('/id="tilesBox" class="[^"]*hidden/', $html);
+        $this->assertLessThan(strpos($html, 'id="posSide"'), strpos($html, 'id="cartCard"'));
+        $this->assertSame(1, substr_count($html, 'id="cartCard"'));
+        $this->assertStringContainsString('<tbody id="cart">', $html);
+        $this->assertStringNotContainsString('id="rItemDlg"', $html);
     }
 
     public function test_sending_to_kitchen_sends_only_what_changed(): void
@@ -324,7 +362,7 @@ class RestaurantModeTest extends TestCase
         $retail = User::where('email', 'admin@sabeel.test')->first();
         $est = $retail->establishment;
         $this->actingAs($retail)->get(route('structure'))->assertOk()->assertSee(route('manage.activity-mode', 'restaurant'), false)
-            ->assertSee('+ نشاط في التجزئة')->assertDontSee('+ نشاط في المطاعم والمقاهي'); // الإضافة تحت الفئة المفعّلة فقط
+            ->assertSee('+ نشاط فرعي في التجزئة')->assertDontSee('+ نشاط فرعي في المطاعم والمقاهي'); // الإضافة تحت الفئة المفعّلة فقط
 
         // تفعيل المطعم يعيد النشاط الموجود (لا ينشئ نسخة ثانية)
         $before = Activity::where(['establishment_id' => $est->id, 'mode' => 'restaurant'])->count();
@@ -360,11 +398,11 @@ class RestaurantModeTest extends TestCase
 
         // المرتجع يُنسب إلى طلب فاتورته الأصلية
         $inv = Invoice::where('number', $dine->json('number'))->firstOrFail();
-        app(\App\Services\ReturnService::class)->create($inv, $this->register, ['items' => [['invoice_item_id' => $inv->items()->first()->id, 'quantity' => 1]], 'refund' => ['method' => 'cash']], $this->owner);
+        app(ReturnService::class)->create($inv, $this->register, ['items' => [['invoice_item_id' => $inv->items()->first()->id, 'quantity' => 1]], 'refund' => ['method' => 'cash']], $this->owner);
 
         $this->actingAs($this->owner)->get(route('reports.index'))->assertSee('المبيعات حسب نوع الطلب')->assertSee('المبيعات حسب الطاولة');
-        $rows = fn (string $key) => (new (collect(\App\Http\Controllers\ReportController::REPORTS)->first(fn ($c) => $c::key() === $key)))
-            ->rows(new \App\Reports\ReportContext(request(), $this->owner, \App\Support\DateRange::fromRequest(request())))->keyBy('name');
+        $rows = fn (string $key) => (new (collect(ReportController::REPORTS)->first(fn ($c) => $c::key() === $key)))
+            ->rows(new ReportContext(request(), $this->owner, DateRange::fromRequest(request())))->keyBy('name');
         $this->actingAs($this->owner);
         $svc = $rows('sales-by-service');
         $sale = (float) $inv->total;
@@ -430,7 +468,7 @@ class RestaurantModeTest extends TestCase
 
         // التقرير: فاتورتان لطلب واحد، والأشخاص يُحسبون مرة واحدة
         $this->actingAs($this->owner);
-        $svc = (new \App\Reports\Sales\SalesByService)->rows(new \App\Reports\ReportContext(request(), $this->owner, \App\Support\DateRange::fromRequest(request())))->keyBy('name');
+        $svc = (new SalesByService)->rows(new ReportContext(request(), $this->owner, DateRange::fromRequest(request())))->keyBy('name');
         $this->assertEquals([2, 3], [$svc['محلي']['count'], $svc['محلي']['guests']]);
         $this->assertEquals(round(((float) $inv1->total + (float) $inv2->total) / 3, 2), $svc['محلي']['per_guest']);
     }
@@ -463,7 +501,7 @@ class RestaurantModeTest extends TestCase
         $this->assertSame(route('restaurant.orders.bill', $order), $url);
 
         // الإجمالي المطبوع = إجمالي الفاتورة عند الدفع
-        $lines = app(\App\Services\SaleService::class)->priceLines($this->owner->establishment, [['product_id' => $this->burger->id, 'quantity' => 2], ['product_id' => $this->juice->id, 'quantity' => 1]], $this->register->branch_id);
+        $lines = app(SaleService::class)->priceLines($this->owner->establishment, [['product_id' => $this->burger->id, 'quantity' => 2], ['product_id' => $this->juice->id, 'quantity' => 1]], $this->register->branch_id);
         $total = number_format(array_sum(array_column($lines, 'line_total')), 2);
         $this->actingAs($this->owner)->get($url)->assertOk()->assertSee('الحساب')->assertSee('ليست فاتورة')->assertSee('#'.$order->number)
             ->assertSee('برجر لحم')->assertSee($total)->assertSee('نصيب الشخص (2)')->assertDontSee('المتبقي');
@@ -561,8 +599,8 @@ class RestaurantModeTest extends TestCase
 
     public function test_online_orders_reach_the_kitchen_when_accepted_and_close_with_their_invoice(): void
     {
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
-        $store = OnlineStore::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $store = OnlineStore::create(['require_login' => false, 'establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->register->branch_id, 'location_id' => $this->register->location_id,
             'slug' => 'food-shop', 'name' => 'مطعم أونلاين', 'is_active' => true, 'pickup' => true, 'delivery' => true]);
         $place = fn (string $how) => OnlineOrder::where('number', $this->postJson(route('store.order', $store->slug), [
             'name' => 'سارة', 'phone' => '0551112233', 'fulfilment' => $how, 'consent' => 1, 'address' => 'حي الياسمين، شارع 5',

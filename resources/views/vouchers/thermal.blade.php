@@ -11,6 +11,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.pd-frame')
 <meta charset="utf-8">
     @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -29,12 +30,12 @@
     .n { text-align: left; direction: ltr; white-space: nowrap; }
     .box { border: 2px solid #000; padding: 4px; margin: 5px 0; }
     .toolbar { text-align: center; padding: 10px; }
-    .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
+    .toolbar button, .toolbar a { display: inline-block; padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     @media print { body { background: #fff; } .toolbar { display: none; } }
 </style>
 </head>
 <body>
-<div class="toolbar">
+<div class="toolbar" dir="{{ \App\Support\Locales::dir() }}">
     <button type="button" onclick="window.print()">{{ __('طباعة') }}</button>
     <a href="?format=thermal&width=58">58 {{ __('ملم') }}</a><a href="?format=thermal&width=80">80 {{ __('ملم') }}</a>
     <a href="{{ $links['a4'] }}">A4</a>

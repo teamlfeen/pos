@@ -23,33 +23,13 @@
             <button type="button" role="tab" class="tab" data-tab="templates">{{ __('القوالب') }} <span class="tab-count">{{ $counts->sum() }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="devices">{{ __('الأجهزة') }} <span class="tab-count">{{ $registers->count() }}</span></button>
             <button type="button" role="tab" class="tab" data-tab="content">{{ __('محتوى الفاتورة') }} <span class="tab-count">{{ count($terms['terms']) }}</span></button>
+            <button type="button" role="tab" class="tab" data-tab="receipt">{{ __('سند استلام العميل') }}</button>
         </div>
 
         {{-- كل المستندات المطبوعة يمينًا (مجمّعة)، وقوالب المستند المختار لكل نوع: القياسي أولًا ثم قوالب العميل، والافتراضي عليه شارة --}}
         <section data-panel="templates" role="tabpanel" hidden>
             <div class="grid gap-5 lg:grid-cols-[15rem_1fr]">
-                <nav aria-label="{{ __('المستندات المطبوعة') }}" class="min-w-0">
-                    <select class="input lg:hidden" aria-label="{{ __('المستند') }}" onchange="location.href = this.value">
-                        @foreach (PT::GROUPS as $g => $gl)
-                            <optgroup label="{{ __($gl) }}">@foreach (PT::DOCUMENTS as $k => [$n, $dg])@continue($dg !== $g)<option value="{{ route('print-templates.index', ['doc' => $k]) }}" @selected($k === $doc)>{{ __($n) }}</option>@endforeach</optgroup>
-                        @endforeach
-                    </select>
-                    <div class="hidden space-y-4 lg:block">
-                        @foreach (PT::GROUPS as $g => $gl)
-                            <div>
-                                <div class="mb-1 px-2 text-xs font-bold text-slate-500">{{ __($gl) }}</div>
-                                <ul class="space-y-0.5">
-                                    @foreach (PT::DOCUMENTS as $k => [$n, $dg])
-                                        @continue($dg !== $g)
-                                        <li><a href="{{ route('print-templates.index', ['doc' => $k]) }}" @if ($k === $doc) aria-current="page" @endif
-                                            class="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-sm {{ $k === $doc ? 'bg-slate-900 font-bold text-white dark:bg-white dark:text-slate-900' : 'hover:bg-slate-100 dark:hover:bg-slate-800' }}">
-                                            <span class="truncate">{{ __($n) }}</span>@if ($counts[$k] ?? 0)<span class="text-xs tabular-nums opacity-70">{{ $counts[$k] }}</span>@endif</a></li>
-                                    @endforeach
-                                </ul>
-                            </div>
-                        @endforeach
-                    </div>
-                </nav>
+                @include('settings.print-nav')
                 <div class="min-w-0 space-y-6">
                     <div>
                         <h2 class="text-lg font-bold">{{ __($docName) }}</h2>
@@ -190,6 +170,56 @@
                     @if ($isOwner)<button class="btn btn-primary">{{ __('حفظ إعدادات الفاتورة') }}</button>@endif
                 </div>
             </form>
+        </section>
+
+        {{-- سند استلام العميل (TAS-2757): متى يُنشأ تلقائيًا، ونص الإقرار --}}
+        <section data-panel="receipt" role="tabpanel" hidden>
+            @php $dr = \App\Services\DeliveryReceipts::settings($est); $drOpts = \App\Http\Controllers\DeliveryReceiptController::options($est->id); @endphp
+            <form method="POST" action="{{ route('manage.delivery-receipt') }}" class="space-y-4" id="receiptSettingsForm">
+                @csrf @method('PUT')
+                <fieldset @disabled(! $isOwner) class="space-y-4">
+                <p class="text-sm text-slate-500">{{ __('سند يوقّعه العميل عند استلام البضاعة: الأصناف والكميات والأرقام التسلسلية والضمان، وبيانات المستلم، وإقرار بالاستلام بحالة سليمة، وتوقيعه وختم المنشأة. يُطبع مع الفاتورة أو وحده، ويُوقَّع على الشاشة أو تُرفع صورته بعد التوقيع الورقي.') }}</p>
+                <label class="flex items-center gap-2 font-bold"><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1" @checked($dr['enabled'])> {{ __('إنشاء السند تلقائيًا للفواتير التالية') }}</label>
+                <div class="grid gap-4 md:grid-cols-2">
+                    <div><label class="label" for="drMin">{{ __('فاتورة بمبلغ') }}</label><div class="flex items-center gap-2"><input id="drMin" name="min_total" type="number" step="0.01" min="0" class="input" dir="ltr" value="{{ $dr['min_total'] }}" placeholder="5000"><span class="shrink-0 text-sm text-slate-500">{{ __('ريال فأكثر') }}</span></div><p class="mt-1 text-xs text-slate-500">{{ __('اتركه فارغًا إن لم ترد شرط المبلغ.') }}</p></div>
+                    <div>
+                        <label class="flex items-center gap-2 text-sm font-bold"><input type="hidden" name="courier" value="0"><input type="checkbox" name="courier" value="1" @checked($dr['courier'])> {{ __('طلبات المتجر الإلكتروني التي يسلّمها المندوب') }}</label>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('يوقّع العميل للمندوب عند التسليم من تطبيق الموظف أو من صفحة الفاتورة.') }}</p>
+                    </div>
+                    <div>
+                        <span class="label">{{ __('تصنيفات تتطلب سند استلام') }}</span>
+                        <div class="max-h-56 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2 dark:border-slate-800">
+                            @forelse ($drOpts['categories'] as $c)
+                                <label class="flex items-center gap-2 text-sm" style="padding-inline-start: {{ $c->depth * 1.25 }}rem"><input type="checkbox" name="category_ids[]" value="{{ $c->id }}" @checked(in_array($c->id, $dr['category_ids'], true))> {{ $c->label() }}</label>
+                            @empty
+                                <p class="text-sm text-slate-500">{{ __('لا توجد تصنيفات.') }}</p>
+                            @endforelse
+                        </div>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('التصنيف يشمل تصنيفاته الفرعية.') }}</p>
+                    </div>
+                    <div>
+                        <span class="label">{{ __('أصناف تتطلب سند استلام') }} <span class="text-xs font-normal text-slate-500" data-dr-count></span></span>
+                        <input type="search" class="input mb-2" placeholder="{{ __('ابحث بالاسم أو الرمز') }}" data-dr-search>
+                        <div class="max-h-44 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2 dark:border-slate-800" data-dr-products>
+                            @foreach ($drOpts['products']->sortByDesc(fn ($p) => in_array($p->id, $dr['product_ids'], true))->values() as $p)
+                                <label class="flex items-center gap-2 text-sm" data-dr-item="{{ mb_strtolower($p->name.' '.$p->sku) }}"><input type="checkbox" name="product_ids[]" value="{{ $p->id }}" @checked(in_array($p->id, $dr['product_ids'], true))> <span class="min-w-0 flex-1 truncate">{{ $p->name }}</span> @if ($p->sku)<bdi dir="ltr" class="text-xs text-slate-500">{{ $p->sku }}</bdi>@endif</label>
+                            @endforeach
+                        </div>
+                    </div>
+                    <div class="md:col-span-2"><label class="label" for="drAck">{{ __('نص الإقرار') }}</label><textarea id="drAck" name="ack" class="input" rows="3" maxlength="600" placeholder="{{ __(\App\Services\DeliveryReceipts::DEFAULT_ACK) }}">{{ $est->settings['delivery_receipt']['ack'] ?? '' }}</textarea></div>
+                </div>
+                <p class="text-xs text-slate-500">{{ __('وفي كل فاتورة بيع زر «إنشاء سند استلام» في قائمة الطباعة لأي فاتورة أخرى. وشكل السند (الشعار والتذييل والملاحظة) من قالب «سند استلام العميل» في تبويب القوالب.') }}</p>
+                </fieldset>
+                @if ($isOwner)<div class="flex flex-wrap justify-end gap-2"><a href="{{ route('reports.show', 'unsigned-receipts') }}" class="btn btn-ghost">{{ __('تقرير السندات غير الموقّعة') }}</a><button class="btn btn-primary">{{ __('حفظ إعداد سند الاستلام') }}</button></div>@endif
+            </form>
+            <script>
+                (() => {
+                    const box = document.querySelector('[data-dr-products]'), q = document.querySelector('[data-dr-search]'), n = document.querySelector('[data-dr-count]');
+                    const count = () => { const c = box.querySelectorAll('input:checked').length; n.textContent = c ? '(' + c + ')' : ''; };
+                    q.addEventListener('input', () => { const v = q.value.trim().toLowerCase(); box.querySelectorAll('[data-dr-item]').forEach(l => { l.hidden = v && !l.dataset.drItem.includes(v); }); });
+                    box.addEventListener('change', count); count();
+                })();
+            </script>
         </section>
     </div>
 

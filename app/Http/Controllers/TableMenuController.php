@@ -7,8 +7,12 @@ use App\Models\Branch;
 use App\Models\DiningTable;
 use App\Models\OnlineStore;
 use App\Models\TableRequest;
+use App\Services\BranchMenu;
+use App\Services\MenuOrdering;
+use App\Services\MenuSlug;
 use App\Services\RestaurantOrders;
 use App\Services\TableRequests;
+use App\Support\MenuDesign;
 use App\Wallet\Images;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -37,41 +41,133 @@ class TableMenuController extends Controller
     public function branch(Request $request, string $token): View|RedirectResponse
     {
         self::locale($request);
-        $branch = Branch::with('establishment', 'activity')->where(['menu_token' => $token, 'is_active' => true])->firstOrFail();
-        abort_unless(RestaurantOrders::branchOn($branch), 404);
-        if ($back = $this->switchLang($request, \App\Support\StoreDomain::route('branch.menu', $token))) {
+        $branch = MenuSlug::find($token) ?? abort(404);
+        abort_unless(BranchMenu::enabled($branch), 404);
+        // الرابط القديم بالرمز (رموز QR المطبوعة) يُحوَّل دائمًا إلى امتداد الفرع إن اختاره التاجر (TAS-3044)
+        if ($branch->menu_slug && $token !== $branch->menu_slug) {
+            $qs = $request->getQueryString();
+
+            return redirect()->away($branch->menuUrl().($qs ? '?'.$qs : ''), 301);
+        }
+        if ($back = $this->switchLang($request, \App\Support\StoreDomain::route('branch.menu', $branch->menuKey()))) {
             return $back;
         }
 
         return $this->render($branch, null);
     }
 
+    /** طلب الزبون من قائمة الفرع بالطريقة التي اختارها (محلي، استلام، من السيارة، توصيل) — ينتظر تأكيد الكاشير */
+    public function branchOrder(Request $request, string $token, MenuOrdering $ordering): JsonResponse
+    {
+        $branch = $this->menuBranch($token);
+        $methods = MenuOrdering::enabled($branch);
+        abort_unless($methods, 403, __('الطلب من المنيو غير متاح. اطلب عند الصندوق.'));
+        $data = $request->validate(MenuOrdering::orderRules($methods, $branch), [], MenuOrdering::orderAttributes());
+        if (! RestaurantOrders::branchOn($branch)) {
+            // منيو التجزئة (TAS-2970): طلب إلكتروني على متجر الفرع، ويتابعه العميل من رابطه
+            $order = $ordering->retailOrder($branch, $data);
+
+            return response()->json(['id' => null, 'number' => $order->number, 'track' => \App\Support\StoreDomain::route('store.track', $order->public_token)], 201);
+        }
+        $req = $ordering->order($branch, $data);
+
+        return response()->json(['id' => $req->id, 'number' => $req->public_id], 201);
+    }
+
+    /** حالة طلبات هذا الجهاز من قائمة الفرع (أرقامها محفوظة فيه)، ورقم طلب المطعم بعد التأكيد */
+    public function branchStatus(Request $request, string $token): JsonResponse
+    {
+        $branch = $this->menuBranch($token);
+        $ids = array_slice(array_filter(array_map('intval', explode(',', (string) $request->query('ids')))), 0, 20);
+
+        return response()->json([
+            'requests' => $ids ? TableRequest::with('restaurantOrder:id,number,status')->where('branch_id', $branch->id)->whereNotNull('service')->whereIn('id', $ids)->get()
+                ->map(fn ($r) => ['id' => $r->id, 'kind' => 'order', 'service' => $r->service, 'status' => $r->status, 'number' => $r->restaurantOrder?->number, 'ready' => self::ready($r)])->values() : [],
+        ]);
+    }
+
+    /** الطلب جاهز: وصل المطبخ وكل تذاكره جاهزة أو قُدّمت، أو دُفع وأُغلق */
+    private static function ready(TableRequest $r): bool
+    {
+        $o = $r->restaurantOrder;
+        if (! $o) {
+            return false;
+        }
+        $statuses = $o->tickets()->pluck('status');
+
+        return $statuses->isNotEmpty() && $statuses->every(fn ($s) => in_array($s, ['ready', 'served'], true));
+    }
+
+    private function menuBranch(string $token): Branch
+    {
+        self::locale(request());
+        $branch = MenuSlug::find($token) ?? abort(404);
+        abort_unless(BranchMenu::enabled($branch), 404);
+
+        return $branch;
+    }
+
     /** شعار المنشأة مربعًا (PNG) برابط عام: لرأس القائمة ولمعاينة الرابط عند مشاركته (og:image) */
     public function logo(string $token): Response
     {
-        $branch = Branch::with('establishment')->where(['menu_token' => $token, 'is_active' => true])->firstOrFail();
+        $branch = MenuSlug::find($token) ?? abort(404);
 
-        return response(Images::square($branch->establishment, 600), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+        // شعار هوية الفرع إن كانت له (TAS-2971)، وإلا شعار المنشأة
+        // والشعار الخاص بالمنيو إن اختاره التاجر (TAS-3046)
+        return response(Images::square($branch->establishment, 600, MenuDesign::logoPath($branch)), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
     }
 
-    private function render(Branch $branch, ?DiningTable $table): View
+    /** صورة غلاف المنيو أو الفيديو (TAS-2963): عامة، والاسم فيه رمز عشوائي فتُخزّن سنة، والفيديو يدعم الطلب الجزئي (Range) */
+    public function media(string $file): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    {
+        $path = 'menu-media/'.$file;
+        abort_unless(Storage::disk('local')->exists($path), 404);
+        $type = match (pathinfo($file, PATHINFO_EXTENSION)) { 'mp4' => 'video/mp4', 'webm' => 'video/webm', default => 'image/webp' };
+
+        return response()->file(Storage::disk('local')->path($path), ['Content-Type' => $type, 'Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
+    /**
+     * @param  ?array  $layout  معاينة إعداد منيو لم يُحفظ بعد (من صفحة الإعداد)، فلا طلب منها
+     * @param  ?array  $design  معاينة تصميم لم يُحفظ بعد (TAS-2963)
+     */
+    public function render(Branch $branch, ?DiningTable $table, ?array $layout = null, ?array $design = null): View
     {
         $est = $branch->establishment;
-        $menu = $this->requests->menu($branch);
-        $byId = collect($menu)->pluck('items')->flatten(1)->keyBy('id');
-        $ordering = $table && TableRequests::ordering($branch);
+        $preview = $layout !== null || $design !== null;
+        $design = MenuDesign::clean($design ?? MenuDesign::for($branch));
+        $menu = $this->requests->menu($branch, $layout);
+        // الاسم الثاني والأيقونة (TAS-2973) فقط حين يعرضهما التصميم
+        $drop = array_keys(array_filter(['name2' => ! $design['art']['name2'], 'icon' => ! $design['art']['icons']]));
+        if ($drop) {
+            $menu = array_map(fn ($c) => ['items' => array_map(fn ($p) => array_diff_key($p, array_flip($drop)), $c['items'])] + $c, $menu);
+        }
+        // خيارات الشراء (TAS-3046): رقم أي خيار يدل على بطاقته
+        $byId = collect($menu)->pluck('items')->flatten(1)->reduce(fn ($m, $p) => $m + [$p['id'] => $p] + array_fill_keys(array_column($p['opts'] ?? [], 'id'), $p), []);
+        $methods = $table || $preview ? null : MenuOrdering::forMenu($branch);
+        // خارج ساعات المنيو (TAS-2947) يُتصفح المنيو بلا طلب
+        $open = BranchMenu::openNow($branch);
+        $ordering = ! $preview && $open && ($table ? TableRequests::ordering($branch) : (bool) $methods['methods']);
         $store = $table ? null : OnlineStore::query()->where(['branch_id' => $branch->id, 'is_active' => true])->first();
         $address = Branch::addressLine($branch->sellerAddress());
-        $logo = $est->settings['invoice']['logo'] ?? null;
+        $logo = MenuDesign::logoPath($branch, $design);
         $logoUrl = route('branch.menu.logo', ['token' => $branch->menu_token ?: tap($branch)->renewMenuToken()->menu_token, 'v' => substr(md5((string) $logo), 0, 8)]);
 
+        $popular = collect(TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->unique('id')->take(6)->values();
+
         return view('restaurant.menu', [
-            'popular' => collect(TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->take(6)->values()->all(),
-            'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl : null, 'shareImage' => $logoUrl, 'address' => $address,
-            'menu' => $menu, 'ordering' => $ordering, 'direct' => TableRequests::mode($branch) === 'auto',
+            'design' => $design, 'popular' => $design['show']['popular_row'] ? $popular->all() : [], 'popularIds' => $design['badges']['popular'] ? $popular->pluck('id')->all() : [],
+            'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'brandName' => \App\Support\BranchBrand::name($branch, $est), 'branchCss' => \App\Support\BranchBrand::css($branch), 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl : null, 'shareImage' => $logoUrl, 'address' => $address,
+            'closed' => $open ? null : BranchMenu::hoursText($branch), 'preview' => $layout !== null,
+            'switch' => $table || $preview ? [] : (count($sib = BranchMenu::siblings($branch)) > 1 ? $sib : []),
+            'retail' => ! $table && ! RestaurantOrders::branchOn($branch), 'allergens' => collect(\App\Models\Product::ALLERGENS)->map(fn ($a) => [__($a[0]), $a[1]])->all(),
+            'menu' => $menu, 'ordering' => $ordering, 'direct' => $table && TableRequests::mode($branch) === 'auto' && ! \App\Services\RestaurantOrders::cashierSends($branch), 'methods' => $methods,
+            // معاينة التصميم تعرض أزرار طرق الطلب في موضعها بلا طلب (TAS-3046)
+            'previewWays' => $preview && ! $table ? (MenuOrdering::forMenu($branch)['methods'] ?? []) : [],
+            'links' => MenuDesign::contactLinks($design, $branch->phone ?: $store?->phone, $branch->directionsUrl()),
             'contact' => $table ? null : array_filter([
                 'phone' => $branch->phone ?: $store?->phone,
-                'map' => $address ? 'https://www.google.com/maps/search/?api=1&query='.rawurlencode(($est->brand_name ?: $est->name).' '.$address) : null,
+                'map' => $branch->directionsUrl(),
                 'store' => $store?->url(),
                 'address' => $address,
             ]),
@@ -96,7 +192,7 @@ class TableMenuController extends Controller
         $data = $request->validate([
             'items' => ['required', 'array', 'min:1', 'max:40'],
             'items.*.product_id' => ['required', 'integer'],
-            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:50'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:500'], // الموزون بالكيلو بكسوره، والحدود لكل صنف في lines (TAS-2970)
             'items.*.modifiers' => ['nullable', 'array', 'max:20'],
             'items.*.modifiers.*' => ['integer'],
             'items.*.note' => ['nullable', 'string', 'max:120'],
@@ -142,7 +238,10 @@ class TableMenuController extends Controller
     {
         $names = $opts = [];
         if (app()->getLocale() !== 'ar') {
-            foreach (collect($this->requests->menu($table->branch))->pluck('items')->flatten(1) as $p) {
+            // خيارات الشراء (TAS-3046): كل خيار باسم الصنف واسمه
+            $all = collect($this->requests->menu($table->branch))->pluck('items')->flatten(1)
+                ->flatMap(fn ($p) => isset($p['opts']) ? array_map(fn ($o) => ['name' => $p['name'].' — '.$o['name']] + $o, $p['opts']) : [$p]);
+            foreach ($all as $p) {
                 $names[$p['id']] = $p['name'];
                 foreach ($p['mods'] ?? [] as $g) {
                     foreach ($g['options'] as $o) {

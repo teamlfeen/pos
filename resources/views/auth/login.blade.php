@@ -1,4 +1,4 @@
-<x-auth-shell :title="__('تسجيل الدخول')" :heading="__('مرحبًا بعودتك')" :subheading="__('سجّل الدخول إلى لوحة متجرك ونقطة البيع.')">
+<x-auth-shell :title="__('تسجيل الدخول')" :heading="__('مرحبًا بعودتك')" :subheading="\App\Support\StoreDomain::current() ? __('سجّل الدخول إلى حسابك في :brand.', ['brand' => \App\Support\StoreDomain::current()->brandLabel()]) : (\App\Support\Brand::onMed() ? __('سجّل الدخول إلى لفين الطبي: الاستقبال والمرضى والتأمين والمختبر.') : __('سجّل الدخول إلى لوحة متجرك ونقطة البيع.'))">
     <x-slot:langSwitch>
         {{-- اللغة: زر يبدّل بين العربية والإنجليزية --}}
         <form method="POST" action="{{ route('locale') }}">@csrf
@@ -9,6 +9,9 @@
 
     @if (session('status'))
         <div class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">{{ session('status') }}</div>
+    @endif
+    @if (session('warning'))
+        <div class="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200" data-login-warning>{{ session('warning') }}</div>
     @endif
     <form method="POST" action="/login" class="space-y-5">
         @csrf
@@ -34,7 +37,8 @@
         </div>
         <button class="btn btn-primary w-full py-3 text-base">{{ __('دخول') }}</button>
     </form>
-    @if (config('platform.signup_enabled'))
+    {{-- على نطاق متجر خاص لا تسجيل متاجر جديدة (TAS-2727) --}}
+    @if (config('platform.signup_enabled') && ! \App\Support\StoreDomain::current())
         <div class="mt-8 rounded-2xl border border-slate-200 p-4 text-center text-sm dark:border-slate-800">
             <span class="text-slate-500">{{ __('ليس لديك متجر؟') }}</span>
             <a href="{{ route(app()->getLocale() === 'en' ? 'signup.en' : 'signup') }}" class="font-semibold text-slate-900 underline underline-offset-4 dark:text-white">{{ __('سجّل متجرك') }}</a>

@@ -1,0 +1,485 @@
+{{-- تصميم المنيو الإلكتروني (TAS-2963): قالب جاهز ثم تعديله، بمعاينة حية للجوال والكمبيوتر، للمنيو العام أو لفرع --}}
+@php
+    use App\Support\MenuDesign;
+    use App\Support\CustomTheme;
+    $d = $design;
+    $locked = $branch && ! $custom;
+    $sys = CustomTheme::DEFAULTS;
+    $sysColor = ['bg' => 'background', 'card' => 'surface', 'text' => 'text', 'accent' => 'primary'];
+    $seg = 'flex cursor-pointer items-center justify-center rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900';
+    $opt = 'flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-800 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white';
+@endphp
+<x-layouts.app :title="__('تصميم المنيو')">
+    <x-slot:subtitle>{{ __('اختر قالبًا ثم عدّل الغلاف والألوان والخطوط وشكل الأقسام والأصناف، وشاهد النتيجة مباشرة على الجوال والكمبيوتر.') }}</x-slot:subtitle>
+    <x-slot:actions>
+        @if ($branches->isNotEmpty())
+            <form method="GET" class="flex items-center gap-2">
+                <label class="sr-only" for="dBranch">{{ __('المنيو') }}</label>
+                <select id="dBranch" name="branch" class="input !py-1.5" onchange="this.form.submit()" data-design-target>
+                    <option value="default" @selected(! $branch)>{{ __('تصميم المنيو العام') }}</option>
+                    @foreach ($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $branch?->id)>{{ $b->name }}</option>@endforeach
+                </select>
+            </form>
+        @endif
+        <a href="{{ route('menu-settings.index', $branch ? ['branch' => $branch->id] : []) }}" class="btn btn-ghost">{{ __('المنيو الإلكتروني') }}</a>
+        @if ($preview)<a href="{{ $preview->menuUrl() }}" target="_blank" rel="noopener" class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('فتح المنيو') }} ↗</a>@endif
+    </x-slot:actions>
+
+    @if (! $preview)
+        <div class="card text-center text-slate-500">{{ __('لا يوجد فرع نشاطه مطعم أو مقهى بعد. فعّل نشاط المطعم لفرع لتصمم منيوه.') }}</div>
+    @else
+    <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_27rem]">
+        <form method="POST" action="{{ route('menu-settings.design.save') }}" enctype="multipart/form-data" class="min-w-0 space-y-4" id="designForm" data-design-form>
+            @csrf @method('PUT')
+            <input type="hidden" name="branch" value="{{ $branch?->id ?? 'default' }}">
+
+            @if ($branch)
+                <section class="card space-y-3">
+                    <h2 class="font-bold">{{ __('تصميم منيو «:b»', ['b' => $branch->name]) }}</h2>
+                    <div class="grid gap-2 sm:grid-cols-2">
+                        <label class="{{ $opt }}"><input type="radio" name="mode_follow" value="default" class="mt-1" @checked(! $custom) data-follow>
+                            <span><b class="block">{{ __('يتبع تصميم المنيو العام') }}</b><span class="text-sm text-slate-500">{{ __('أي تعديل في التصميم العام يظهر في هذا الفرع.') }}</span></span></label>
+                        <label class="{{ $opt }}"><input type="radio" name="mode_follow" value="custom" class="mt-1" @checked($custom) data-follow>
+                            <span><b class="block">{{ __('تصميم خاص بالفرع') }}</b><span class="text-sm text-slate-500">{{ __('يبدأ من التصميم العام، وتعديله لا يغيّر الفروع الأخرى.') }}</span></span></label>
+                    </div>
+                </section>
+            @elseif ($branches->count() > 1)
+                <p class="rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">{{ __('يظهر هذا التصميم في منيو كل فرع ورموز طاولاته، إلا الفرع الذي له تصميم خاص. الفروع التي تتبعه: :b', ['b' => $following ? implode(__('، '), $following) : __('لا يوجد')]) }}</p>
+            @endif
+
+            <fieldset class="min-w-0 space-y-4 disabled:opacity-60" data-design-body @disabled($locked)>
+                {{-- القوالب --}}
+                <section class="card space-y-3">
+                    <h2 class="font-bold">{{ __('القالب') }}</h2>
+                    <p class="text-sm text-slate-500">{{ __('اختيار قالب يغيّر الألوان والخطوط والشكل، ويبقي صورة الغلاف ونصوصه. ثم عدّل ما تريد.') }}</p>
+                    <div class="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3" role="radiogroup">
+                        @foreach (MenuDesign::TEMPLATES as $k => $name)
+                            @php $pl = $presets[$k]['light']; $pd = $presets[$k]['dark']; @endphp
+                            <label class="{{ $opt }}" data-template-card="{{ $k }}">
+                                <input type="radio" name="template" required value="{{ $k }}" class="mt-1" @checked($d['template'] === $k) data-template>
+                                <span class="min-w-0 flex-1">
+                                    <span class="mb-2 flex gap-1" aria-hidden="true">
+                                        @foreach (['bg', 'card', 'accent'] as $ck)<span class="size-5 rounded-full border border-slate-300 dark:border-slate-600" style="background: {{ ($presets[$k]['mode'] === 'dark' ? $pd : $pl)[$ck] ?? $sys[$presets[$k]['mode'] === 'dark' ? 'dark' : 'light'][$sysColor[$ck]] }}"></span>@endforeach
+                                    </span>
+                                    <b class="block">{{ __($name) }}</b>
+                                    <span class="text-xs text-slate-500">{{ __(MenuDesign::TEMPLATE_HINTS[$k]) }}</span>
+                                </span>
+                            </label>
+                        @endforeach
+                    </div>
+                </section>
+
+                {{-- الغلاف --}}
+                <section class="card space-y-3">
+                    <div class="flex items-center gap-3">
+                        <h2 class="flex-1 font-bold">{{ __('الغلاف') }}</h2>
+                        <input type="hidden" name="cover[on]" value="0">
+                        <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="cover[on]" value="1" @checked($d['cover']['on']) data-cover-on> {{ __('إظهار الغلاف') }}</label>
+                    </div>
+                    <div class="space-y-3" data-cover-fields>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div class="space-y-1.5">
+                                <label class="label" for="cImage">{{ __('صورة الغلاف') }}</label>
+                                @if ($media['image'])
+                                    <div class="flex items-center gap-2" data-media="image"><img src="{{ $media['image'] }}" alt="" class="h-12 w-20 rounded-lg object-cover"><label class="flex items-center gap-1.5 text-sm"><input type="checkbox" name="cover_image_remove" value="1" data-remove="image"> {{ __('حذف') }}</label></div>
+                                @endif
+                                <input id="cImage" type="file" name="cover_image" accept="image/jpeg,image/png,image/webp" class="input" data-file="image">
+                                <p class="text-xs text-slate-500">{{ __('JPG أو PNG أو WebP حتى :n ميجابايت، ويُفضَّل عرض 1600 بكسل.', ['n' => MenuDesign::IMAGE_KB / 1024]) }}</p>
+                            </div>
+                            <div class="space-y-1.5">
+                                <label class="label" for="cVideo">{{ __('فيديو قصير (اختياري)') }}</label>
+                                @if ($media['video'])
+                                    <div class="flex items-center gap-2" data-media="video"><video src="{{ $media['video'] }}" muted class="h-12 w-20 rounded-lg object-cover"></video><label class="flex items-center gap-1.5 text-sm"><input type="checkbox" name="cover_video_remove" value="1" data-remove="video"> {{ __('حذف') }}</label></div>
+                                @endif
+                                <input id="cVideo" type="file" name="cover_video" accept="video/mp4,video/webm" class="input" data-file="video">
+                                <p class="text-xs text-slate-500">{{ __('MP4 أو WebM حتى :n ميجابايت، يعمل بلا صوت ويتكرر. والصورة تظهر حتى يبدأ.', ['n' => MenuDesign::VIDEO_KB / 1024]) }}</p>
+                            </div>
+                        </div>
+                        <div><span class="label">{{ __('شكل الغلاف') }}</span>
+                            <div class="grid gap-2 sm:grid-cols-2">@foreach (MenuDesign::COVER_STYLES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="cover[style]" value="{{ $k }}" class="sr-only" @checked($d['cover']['style'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('«على خلفية الصفحة» يعرض الاسم بخطه الزخرفي فوق الأصناف بلا صورة، مثل المنيو المطبوع.') }}</p></div>
+                        <div class="flex flex-wrap gap-x-5 gap-y-2">
+                            <input type="hidden" name="cover[logo]" value="0">
+                            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="cover[logo]" value="1" @checked($d['cover']['logo'])> {{ __('الشعار في وسط الغلاف') }}</label>
+                            <input type="hidden" name="cover[spaced]" value="0">
+                            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="cover[spaced]" value="1" @checked($d['cover']['spaced'])> {{ __('العبارة بحروف متباعدة بين خطين') }}</label>
+                        </div>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div><label class="label" for="cTitle">{{ __('الاسم على الغلاف') }}</label><input id="cTitle" name="cover[title]" class="input" maxlength="{{ MenuDesign::TEXT_MAX }}" value="{{ $d['cover']['title'] }}" placeholder="{{ auth()->user()->establishment->displayBrand() }}"></div>
+                            <div><label class="label" for="cTitleEn">{{ __('الاسم بالإنجليزية') }}</label><input id="cTitleEn" name="cover[title_en]" class="input" dir="ltr" maxlength="{{ MenuDesign::TEXT_MAX }}" value="{{ $d['cover']['title_en'] }}"></div>
+                            <div><label class="label" for="cLine">{{ __('العبارة') }}</label><input id="cLine" name="cover[tagline]" class="input" maxlength="{{ MenuDesign::TAGLINE_MAX }}" value="{{ $d['cover']['tagline'] }}" placeholder="{{ __('مثال: نكهات البيت منذ 1998') }}"></div>
+                            <div><label class="label" for="cLineEn">{{ __('العبارة بالإنجليزية') }}</label><input id="cLineEn" name="cover[tagline_en]" class="input" dir="ltr" maxlength="{{ MenuDesign::TAGLINE_MAX }}" value="{{ $d['cover']['tagline_en'] }}"></div>
+                        </div>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div><span class="label">{{ __('ارتفاع الغلاف') }}</span>
+                                <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::COVER_HEIGHTS as $k => [$n])<label class="{{ $seg }}"><input type="radio" name="cover[height]" required value="{{ $k }}" class="sr-only" @checked($d['cover']['height'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                            <div><label class="label" for="cOverlay">{{ __('تعتيم الصورة') }} <span class="tabular-nums text-slate-500" data-overlay-out>{{ $d['cover']['overlay'] }}%</span></label>
+                                <input id="cOverlay" type="range" name="cover[overlay]" required min="0" max="80" step="10" value="{{ $d['cover']['overlay'] }}" class="w-full" oninput="this.form.querySelector('[data-overlay-out]').textContent = this.value + '%'"></div>
+                        </div>
+                    </div>
+                </section>
+
+                {{-- الألوان والخطوط --}}
+                <section class="card space-y-4">
+                    <h2 class="font-bold">{{ __('الألوان والخطوط') }}</h2>
+                    <div><span class="label">{{ __('وضع العرض') }}</span>
+                        <div class="grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::MODES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="mode" required value="{{ $k }}" class="sr-only" @checked($d['mode'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        @foreach (['light' => __('الوضع الفاتح'), 'dark' => __('الوضع الداكن')] as $m => $mLabel)
+                            <div class="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-colors="{{ $m }}">
+                                <b class="block text-sm">{{ $mLabel }}</b>
+                                @foreach (MenuDesign::COLORS as $k => $cLabel)
+                                    <div class="flex min-h-9 items-center gap-3 text-sm" data-color-field>
+                                        <span class="min-w-24 flex-1 text-slate-600 dark:text-slate-300">{{ __($cLabel) }}</span>
+                                        <label class="flex items-center gap-1.5"><input type="checkbox" name="{{ $m }}[{{ $k }}_on]" value="1" @checked($d[$m][$k]) data-color-on> {{ __('مخصص') }}</label>
+                                        <input type="color" name="{{ $m }}[{{ $k }}]" value="{{ $d[$m][$k] ?? $sys[$m][$sysColor[$k]] }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5 dark:border-slate-600 dark:bg-slate-900" aria-label="{{ $mLabel }}: {{ __($cLabel) }}" data-color-input @if (! $d[$m][$k]) hidden @endif>
+                                        <span class="w-12 text-xs text-slate-400" data-color-auto @if ($d[$m][$k]) hidden @endif>{{ __('تلقائي') }}</span>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endforeach
+                    </div>
+                    <div class="hidden rounded-xl border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/60 dark:bg-amber-500/10 dark:text-amber-200" role="status" data-contrast></div>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div><label class="label" for="dFontTitle">{{ __('خط اسم المنيو') }}</label>
+                            <select id="dFontTitle" name="font_title" class="input"><option value="">{{ __('مثل خط العناوين') }}</option>@foreach (MenuDesign::headFonts() as $k => [$n])<option value="{{ $k }}" @selected($d['font_title'] === $k)>{{ __($n) }}</option>@endforeach</select></div>
+                        <div><label class="label" for="dFontHead">{{ __('خط العناوين') }}</label>
+                            <select id="dFontHead" name="font_head" required class="input">@foreach (MenuDesign::headFonts() as $k => [$n])<option value="{{ $k }}" @selected($d['font_head'] === $k)>{{ __($n) }}</option>@endforeach</select></div>
+                        <div><label class="label" for="dFont">{{ __('خط النص') }}</label>
+                            <select id="dFont" name="font" required class="input">@foreach (CustomTheme::FONTS as $k => [$n])<option value="{{ $k }}" @selected($d['font'] === $k)>{{ __($n) }}</option>@endforeach</select></div>
+                        <div><span class="label">{{ __('زوايا البطاقات') }}</span>
+                            <div class="grid grid-cols-5 gap-1.5">@foreach (MenuDesign::RADII as $k => [$n])<label class="{{ $seg }} !px-1"><input type="radio" name="radius" required value="{{ $k }}" class="sr-only" @checked($d['radius'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        <div><span class="label">{{ __('ظل البطاقات') }}</span>
+                            <div class="grid grid-cols-3 gap-1.5">@foreach (MenuDesign::SHADOWS as $k => [$n])<label class="{{ $seg }}"><input type="radio" name="shadow" required value="{{ $k }}" class="sr-only" @checked($d['shadow'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                    </div>
+                </section>
+
+                {{-- شكل الأقسام والأصناف --}}
+                <section class="card space-y-4">
+                    <h2 class="font-bold">{{ __('شكل الأقسام والأصناف') }}</h2>
+                    <div><span class="label">{{ __('الأقسام') }}</span>
+                        <div class="grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::CATS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="cats" required value="{{ $k }}" class="sr-only" @checked($d['cats'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('القائمة الجانبية تظهر على الشاشات الواسعة، وعلى الجوال شرائح أعلى القائمة.') }}</p></div>
+                    <div><span class="label">{{ __('الصنف') }}</span>
+                        <div class="grid gap-2 sm:grid-cols-2 2xl:grid-cols-4">@foreach (MenuDesign::ITEMS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="items" required value="{{ $k }}" class="sr-only" @checked($d['items'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <fieldset class="space-y-1.5"><legend class="label">{{ __('يظهر على الصنف') }}</legend>
+                            @foreach (MenuDesign::SHOW as $k => $n)<input type="hidden" name="show[{{ $k }}]" value="0"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="show[{{ $k }}]" value="1" @checked($d['show'][$k])> {{ __($n) }}</label>@endforeach
+                        </fieldset>
+                        <fieldset class="space-y-1.5"><legend class="label">{{ __('الشارات') }}</legend>
+                            @foreach (MenuDesign::BADGES as $k => $n)<input type="hidden" name="badges[{{ $k }}]" value="0"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="badges[{{ $k }}]" value="1" @checked($d['badges'][$k])> {{ __($n) }}</label>@endforeach
+                            <p class="text-xs text-slate-500">{{ __('«جديد» و«حار» وغيرهما من وسوم الصنف في صفحته، و«الأكثر طلبًا» من مبيعات الفرع تلقائيًا.') }}</p>
+                        </fieldset>
+                    </div>
+                </section>
+
+                {{-- المنيو الإبداعي (TAS-2973): صورة الصنف وشارة السعر --}}
+                <section class="card space-y-4">
+                    <h2 class="font-bold">{{ __('صورة الصنف والسعر') }}</h2>
+                    <div><span class="label">{{ __('إطار الصورة') }}</span>
+                        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">@foreach (MenuDesign::FRAMES as $k => $n)<label class="{{ $seg }} flex-col gap-1.5"><input type="radio" name="art[frame]" value="{{ $k }}" class="sr-only" @checked($d['art']['frame'] === $k)><span @class(['block border-2 border-current opacity-70', 'h-8 w-7' => $k !== 'circle', 'size-7 rounded-full' => $k === 'circle', 'rounded-t-full rounded-b-md' => $k === 'arch', 'rounded-lg' => $k === 'rounded']) aria-hidden="true"></span>{{ __($n) }}</label>@endforeach</div></div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div><span class="label">{{ __('شارة السعر') }}</span>
+                            <div class="grid grid-cols-2 gap-2">@foreach (MenuDesign::PRICES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="art[price]" value="{{ $k }}" class="sr-only" @checked($d['art']['price'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        <div><span class="label">{{ __('مكان الشارة') }}</span>
+                            <div class="grid gap-2">@foreach (MenuDesign::PRICE_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="art[price_pos]" value="{{ $k }}" class="sr-only" @checked($d['art']['price_pos'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                    </div>
+                    <div><span class="label">{{ __('البطاقة') }}</span>
+                        <div class="grid gap-2 sm:grid-cols-2">@foreach (MenuDesign::CARD_STYLES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="art[card]" value="{{ $k }}" class="sr-only" @checked($d['art']['card'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('الإطار والشارة والبطاقة تظهر حين يكون شكل الصنف «بطاقة بصورة» أو «صورة كبيرة».') }}</p></div>
+                    <fieldset class="space-y-1.5">
+                        @foreach (['name2' => __('الاسم بالإنجليزية تحت الاسم العربي (والعكس في المنيو الإنجليزي)'), 'icons' => __('أيقونة الصنف بجانب اسمه'), 'strokes' => __('لمسات زخرفية صغيرة حول الصور')] as $k => $n)
+                            <input type="hidden" name="art[{{ $k }}]" value="0"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="art[{{ $k }}]" value="1" @checked($d['art'][$k])> {{ $n }}</label>
+                        @endforeach
+                        <p class="text-xs text-slate-500">{!! __('تختار أيقونة كل صنف من نافذته في :link (قسم «قائمة الطعام»).', ['link' => '<a class="underline" href="'.e(route('products')).'">'.e(__('المنتجات')).'</a>']) !!}</p>
+                    </fieldset>
+                </section>
+
+                {{-- الخلفية والزخارف --}}
+                <section class="card space-y-4">
+                    <h2 class="font-bold">{{ __('الخلفية والزخارف') }}</h2>
+                    <div><span class="label">{{ __('خلفية الصفحة') }}</span>
+                        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">@foreach (MenuDesign::BACKGROUNDS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="bg[kind]" value="{{ $k }}" class="sr-only" @checked($d['bg']['kind'] === $k) data-bg-kind>{{ __($n) }}</label>@endforeach</div></div>
+                    <div class="space-y-1.5" data-bg-image>
+                        <label class="label" for="bgImage">{{ __('صورة الخلفية') }}</label>
+                        @if ($media['bg'])
+                            <div class="flex items-center gap-2"><img src="{{ $media['bg'] }}" alt="" class="h-12 w-20 rounded-lg object-cover"><label class="flex items-center gap-1.5 text-sm"><input type="checkbox" name="bg_image_remove" value="1"> {{ __('حذف') }}</label></div>
+                        @endif
+                        <input id="bgImage" type="file" name="bg_image" accept="image/jpeg,image/png,image/webp" class="input" data-file="bg">
+                        <p class="text-xs text-slate-500">{{ __('تظهر خلف المنيو بطبقة من لون الخلفية حتى يبقى النص واضحًا.') }}</p>
+                    </div>
+                    <div><span class="label">{{ __('زخرفة أعلى المنيو') }}</span>
+                        <div class="grid grid-cols-4 gap-2 sm:grid-cols-8">@foreach (\App\Support\MenuArt::TOP as $k => $v)<label class="{{ $seg }} h-14 flex-col !px-1 text-xs" title="{{ __($v[0]) }}"><input type="radio" name="decor[top]" value="{{ $k }}" class="sr-only" @checked($d['decor']['top'] === $k)>@if ($k === 'none'){{ __($v[0]) }}@else{{ \App\Support\MenuArt::top($k, 'h-6 w-full') }}<span class="sr-only">{{ __($v[0]) }}</span>@endif</label>@endforeach</div></div>
+                    <div><span class="label">{{ __('زخرفة أسفل الصفحة') }}</span>
+                        <div class="grid grid-cols-3 gap-2 sm:grid-cols-6">@foreach (\App\Support\MenuArt::BOTTOM as $k => $n)<label class="{{ $seg }} !px-1 text-xs"><input type="radio" name="decor[bottom]" value="{{ $k }}" class="sr-only" @checked($d['decor']['bottom'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                </section>
+
+                {{-- شريط المزايا --}}
+                <section class="card space-y-3">
+                    <div class="flex items-center gap-3">
+                        <h2 class="flex-1 font-bold">{{ __('شريط المزايا') }}</h2>
+                        <input type="hidden" name="features[on]" value="0">
+                        <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="features[on]" value="1" @checked($d['features']['on']) data-features-on> {{ __('إظهار الشريط') }}</label>
+                    </div>
+                    <p class="text-sm text-slate-500">{{ __('حتى :n مزايا لكل منها أيقونة ونص قصير، مثل «محضّر منزليًا» أو «توصيل سريع». الميزة بلا نص لا تظهر.', ['n' => MenuDesign::FEATURES_MAX]) }}</p>
+                    <div class="space-y-2" data-features>
+                        @for ($i = 0; $i < MenuDesign::FEATURES_MAX; $i++)
+                            @php $fi = $d['features']['items'][$i] ?? ['icon' => 'star', 'text' => null, 'text_en' => null]; @endphp
+                            <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[auto_9rem_minmax(0,1fr)_minmax(0,1fr)]" data-feature>
+                                <span class="grid size-9 place-items-center rounded-lg border border-slate-200 dark:border-slate-700" data-feature-ico>{{ \App\Support\MenuArt::icon($fi['icon'], 'size-5') }}</span>
+                                <select name="features[items][{{ $i }}][icon]" class="input" aria-label="{{ __('أيقونة الميزة :n', ['n' => $i + 1]) }}" data-feature-icon>@foreach (\App\Support\MenuArt::ICONS as $k => [$n])<option value="{{ $k }}" @selected($fi['icon'] === $k)>{{ __($n) }}</option>@endforeach</select>
+                                <input name="features[items][{{ $i }}][text]" class="input max-sm:col-span-2" maxlength="{{ MenuDesign::FEATURE_MAX }}" value="{{ $fi['text'] }}" placeholder="{{ __('الميزة :n', ['n' => $i + 1]) }}" aria-label="{{ __('نص الميزة :n', ['n' => $i + 1]) }}">
+                                <input name="features[items][{{ $i }}][text_en]" class="input max-sm:col-span-2" dir="ltr" maxlength="{{ MenuDesign::FEATURE_MAX }}" value="{{ $fi['text_en'] }}" placeholder="{{ __('بالإنجليزية') }}" aria-label="{{ __('نص الميزة :n بالإنجليزية', ['n' => $i + 1]) }}">
+                            </div>
+                        @endfor
+                    </div>
+                </section>
+
+                {{-- الشعار والتنقل والتواصل (TAS-3046) --}}
+                <section class="card space-y-4" data-identity>
+                    <h2 class="font-bold">{{ __('الشعار والتنقل والتواصل') }}</h2>
+                    <div><span class="label">{{ __('شعار المنيو') }}</span>
+                        <div class="grid gap-2 sm:grid-cols-2">@foreach (MenuDesign::LOGO_SOURCES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="logo[src]" value="{{ $k }}" class="sr-only" @checked($d['logo']['src'] === $k) data-logo-src>{{ __($n) }}</label>@endforeach</div>
+                        <div class="mt-2 space-y-2" data-logo-own @if ($d['logo']['src'] !== 'own') hidden @endif>
+                            @if ($media['logo'])
+                                <div class="flex items-center gap-2"><img src="{{ $media['logo'] }}" alt="" class="size-12 rounded-xl border border-slate-200 bg-white object-contain p-0.5 dark:border-slate-700"><label class="flex items-center gap-1.5 text-sm"><input type="checkbox" name="logo_image_remove" value="1"> {{ __('حذف') }}</label></div>
+                            @endif
+                            <label class="sr-only" for="lImage">{{ __('شعار المنيو') }}</label>
+                            <input id="lImage" type="file" name="logo_image" accept="image/jpeg,image/png,image/webp" class="input" data-file="logo">
+                        </div>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('يظهر في رأس المنيو وأيقونة الصفحة وصورة المشاركة. PNG بخلفية شفافة أفضل. وإن كان للفرع هوية خاصة فشعارها يتقدم.') }}</p>
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div><span class="label">{{ __('عرض الأقسام') }}</span>
+                            <div class="grid gap-2">@foreach (MenuDesign::CAT_MODES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="cats_mode" value="{{ $k }}" class="sr-only" @checked($d['cats_mode'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('في «القسم المختار وحده» يرى الزبون أصناف القسم الذي يضغط شريحته فقط.') }}</p></div>
+                        <div><span class="label">{{ __('موضع البحث') }}</span>
+                            <div class="grid gap-2">@foreach (MenuDesign::SEARCH_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="search" value="{{ $k }}" class="sr-only" @checked($d['search'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                    </div>
+                    <div><span class="label">{{ __('أيقونات التواصل') }}</span>
+                        <div class="grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::CONTACT_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="contact[pos]" value="{{ $k }}" class="sr-only" @checked($d['contact']['pos'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                        <div class="mt-2 grid gap-2 sm:grid-cols-2">@foreach (MenuDesign::CONTACT_STYLES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="contact[style]" value="{{ $k }}" class="sr-only" @checked($d['contact']['style'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('اكتب الرقم أو اسم الحساب أو الرابط، ويظهر ما تكتبه فقط أيقونةً واضحة.') }}</p>
+                        <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                            @foreach (MenuDesign::CONTACTS as $k => [$label, $type])
+                                <div><label class="label inline-flex items-center gap-1.5" for="ct-{{ $k }}">@include('store.social-icon', ['icon' => $k, 'class' => 'size-3.5']){{ __($label) }}</label>
+                                    <input id="ct-{{ $k }}" name="contact[{{ $k }}]" value="{{ old('contact.'.$k, $d['contact'][$k]) }}" class="input" dir="ltr" maxlength="200" @if ($type === 'tel') type="tel" inputmode="tel" @endif
+                                        placeholder="{{ match ($type) { 'tel' => $k === 'phone' && $preview?->phone ? $preview->phone : '05xxxxxxxx', 'url' => 'https://…', default => __('اسم الحساب') } }}">
+                                    @error('contact.'.$k)<p class="mt-1 text-xs font-semibold text-rose-600">{{ $message }}</p>@enderror</div>
+                            @endforeach
+                        </div>
+                        <input type="hidden" name="contact[map]" value="0">
+                        <label class="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" name="contact[map]" value="1" @checked($d['contact']['map'])> {{ __('أيقونة موقع الفرع على الخريطة') }}</label>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('الاتصال بلا رقم يأخذ رقم الفرع.') }}</p>
+                    </div>
+                </section>
+
+                {{-- النص الحر وترتيب الصفحة --}}
+                <section class="card space-y-4">
+                    <h2 class="font-bold">{{ __('ترتيب الصفحة') }}</h2>
+                    <p class="text-sm text-slate-500">{{ __('رتّب كتل المنيو بالأسهم. الغلاف في الأعلى والزخرفة السفلية في النهاية دائمًا، والكتلة غير المفعّلة لا تظهر.') }}</p>
+                    <ol class="space-y-1.5" data-order>
+                        @foreach ($d['order'] as $k)
+                            <li class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700" data-block="{{ $k }}">
+                                <input type="hidden" name="order[]" value="{{ $k }}">
+                                <span class="flex-1 font-semibold">{{ __(MenuDesign::BLOCKS[$k]) }}</span>
+                                <button type="button" class="grid size-8 place-items-center rounded-lg hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800" data-move="-1" aria-label="{{ __('تحريك :b للأعلى', ['b' => __(MenuDesign::BLOCKS[$k])]) }}">↑</button>
+                                <button type="button" class="grid size-8 place-items-center rounded-lg hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800" data-move="1" aria-label="{{ __('تحريك :b للأسفل', ['b' => __(MenuDesign::BLOCKS[$k])]) }}">↓</button>
+                            </li>
+                        @endforeach
+                    </ol>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div><label class="label" for="nText">{{ __('النص الحر') }}</label><textarea id="nText" name="note[text]" rows="2" class="input" maxlength="{{ MenuDesign::NOTE_MAX }}" placeholder="{{ __('مثال: نخبز كل صباح بكميات محدودة') }}">{{ $d['note']['text'] }}</textarea></div>
+                        <div><label class="label" for="nTextEn">{{ __('النص الحر بالإنجليزية') }}</label><textarea id="nTextEn" name="note[text_en]" rows="2" class="input" dir="ltr" maxlength="{{ MenuDesign::NOTE_MAX }}">{{ $d['note']['text_en'] }}</textarea></div>
+                    </div>
+                </section>
+            </fieldset>
+
+            <div class="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 border-t border-slate-200 bg-slate-50/95 px-1 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95">
+                <button class="btn btn-primary">{{ __('حفظ التصميم') }}</button>
+                <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" data-undo disabled>↶ {{ __('تراجع') }}</button>
+                <button type="button" class="btn btn-ghost" data-reset-template>{{ __('العودة إلى القالب') }}</button>
+                <button type="button" class="btn btn-ghost xl:hidden" onclick="document.getElementById('designPreview').scrollIntoView({behavior: 'smooth'})">{{ __('المعاينة') }}</button>
+            </div>
+        </form>
+
+        {{-- المعاينة الحية: تتحدث مع كل تعديل قبل الحفظ --}}
+        <aside id="designPreview" class="card space-y-3 xl:sticky xl:top-[calc(var(--stick2,0px)+1rem)] xl:self-start">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="flex-1 font-bold">{{ __('المعاينة') }}</h2>
+                <div class="flex rounded-lg border border-slate-200 p-0.5 text-sm dark:border-slate-700" role="group" aria-label="{{ __('الجهاز') }}">
+                    <button type="button" class="rounded-md px-2.5 py-1 font-semibold aria-pressed:bg-slate-900 aria-pressed:text-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900" data-device="phone" aria-pressed="true">{{ __('جوال') }}</button>
+                    <button type="button" class="rounded-md px-2.5 py-1 font-semibold aria-pressed:bg-slate-900 aria-pressed:text-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900" data-device="desktop" aria-pressed="false">{{ __('كمبيوتر') }}</button>
+                </div>
+                <div class="flex rounded-lg border border-slate-200 p-0.5 text-sm dark:border-slate-700" role="group" aria-label="{{ __('اللغة') }}">
+                    <button type="button" class="rounded-md px-2.5 py-1 font-semibold aria-pressed:bg-slate-900 aria-pressed:text-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900" data-lang="ar" aria-pressed="{{ app()->getLocale() === 'ar' ? 'true' : 'false' }}">عربي</button>
+                    <button type="button" class="rounded-md px-2.5 py-1 font-semibold aria-pressed:bg-slate-900 aria-pressed:text-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900" data-lang="en" aria-pressed="{{ app()->getLocale() === 'en' ? 'true' : 'false' }}">EN</button>
+                </div>
+                <button type="button" class="rounded-lg border border-slate-200 px-2.5 py-1 text-sm dark:border-slate-700" data-preview-dark aria-pressed="false" aria-label="{{ __('معاينة الوضع الداكن') }}">◐</button>
+            </div>
+            <div class="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-900" data-frame-box>
+                <iframe title="{{ __('معاينة المنيو') }}" class="origin-top-left bg-white rtl:origin-top-right" data-design-frame tabindex="-1"></iframe>
+                <div class="pointer-events-none absolute inset-0 hidden place-items-center bg-white/50 text-sm font-semibold dark:bg-slate-900/50" data-frame-busy>{{ __('يتحدّث…') }}</div>
+            </div>
+            <p class="text-xs text-slate-500">{{ __('المعاينة من منيو «:b»، والطلب منها متوقف.', ['b' => $preview->name]) }}</p>
+        </aside>
+    </div>
+
+    <script>
+        (() => {
+            const form = document.getElementById('designForm'), frame = document.querySelector('[data-design-frame]'), box = document.querySelector('[data-frame-box]');
+            const PRESETS = @js($presets), ICONS = @js(collect(\App\Support\MenuArt::ICONS)->map(fn ($v, $k) => (string) \App\Support\MenuArt::icon($k, 'size-5'))->all()), URL_PREVIEW = @js(route('menu-settings.design.preview', [], false));
+            const SIZES = {phone: [390, 780], desktop: [1280, 860]};
+            let device = 'phone', lang = @js(app()->getLocale()), dark = false, timer = null, seq = 0;
+            const files = {image: null, video: null, bg: null, logo: null};
+
+            // الحجم: يُصغَّر الإطار ليملأ عرض المعاينة
+            function fit() {
+                const [w, h] = SIZES[device], scale = Math.min(1, box.clientWidth / w);
+                Object.assign(frame.style, {width: w + 'px', height: h + 'px', transform: `scale(${scale})`});
+                box.style.height = Math.round(h * scale) + 'px';
+            }
+            async function refresh() {
+                const n = ++seq, fd = new FormData(form);
+                fd.delete('cover_image'); fd.delete('cover_video'); fd.delete('bg_image'); fd.delete('logo_image'); fd.delete('_method'); fd.set('lang', lang);
+                document.querySelector('[data-frame-busy]').classList.replace('hidden', 'grid');
+                try {
+                    const r = await fetch(URL_PREVIEW, {method: 'POST', body: fd, headers: {Accept: 'text/html'}});
+                    if (n !== seq) return;
+                    if (!r.ok) { const e = await r.json().catch(() => null); window.toast?.(e?.message || @js(__('تعذّرت المعاينة.')), 'error'); return; }
+                    frame.srcdoc = await r.text();
+                } finally { if (n === seq) document.querySelector('[data-frame-busy]').classList.replace('grid', 'hidden'); }
+            }
+            const later = () => { clearTimeout(timer); timer = setTimeout(refresh, 350); };
+            // بعد التحميل: الوضع الداكن للمعاينة، والملف المختار قبل الحفظ يظهر في الغلاف
+            frame.addEventListener('load', () => {
+                const doc = frame.contentDocument; if (!doc) return;
+                if (doc.body.dataset.menuDesign && form.querySelector('[name=mode]:checked')?.value === 'toggle') doc.documentElement.classList.toggle('dark', dark);
+                const cover = doc.querySelector('[data-menu-cover]');
+                if (cover && (files.image || files.video)) {
+                    cover.querySelectorAll('video, img.md-bg').forEach(e => e.remove());
+                    const el = doc.createElement(files.video ? 'video' : 'img');
+                    if (files.video) Object.assign(el, {src: files.video, autoplay: true, muted: true, loop: true, playsInline: true}); else Object.assign(el, {src: files.image, className: 'md-bg'});
+                    cover.prepend(el);
+                    cover.classList.add('text-white'); cover.classList.remove('bg-brand-600', 'text-on-brand');
+                }
+                if (files.logo && form.querySelector('[data-logo-src]:checked')?.value === 'own') doc.querySelectorAll('[data-menu-logo]').forEach(i => { i.src = files.logo; });
+                if (files.bg && form.querySelector('[data-bg-kind]:checked')?.value === 'image') doc.body.style.background = `url('${files.bg}') center/cover fixed`;
+                doc.querySelectorAll('a[href]').forEach(a => a.addEventListener('click', e => { if (!a.getAttribute('href').startsWith('#')) e.preventDefault(); }));
+            });
+
+            // حقول الألوان: «مخصص» يُظهر المنتقي، وإلا «تلقائي»
+            const paintColor = f => { const on = f.querySelector('[data-color-on]').checked; f.querySelector('[data-color-input]').hidden = !on; f.querySelector('[data-color-auto]').hidden = on; };
+            form.querySelectorAll('[data-color-field]').forEach(f => { paintColor(f); f.querySelector('[data-color-on]').addEventListener('change', () => paintColor(f)); });
+            const paintCover = () => form.querySelector('[data-cover-fields]').classList.toggle('opacity-50', !form.querySelector('[data-cover-on]').checked);
+            form.querySelector('[data-cover-on]').addEventListener('change', paintCover); paintCover();
+
+            // القالب: يملأ الحقول بإعداداته، ونصوص الغلاف ووسائطه تبقى
+            const set = (name, v) => form.querySelectorAll(`[name="${name}"]`).forEach(el => {
+                if (el.type === 'radio') el.checked = el.value === String(v);
+                else if (el.type === 'checkbox') el.checked = !!v;
+                else if (el.type !== 'hidden') el.value = v ?? '';
+            });
+            const orderBox = form.querySelector('[data-order]');
+            const paintOrder = () => [...orderBox.children].forEach((li, i, all) => { li.querySelector('[data-move="-1"]').disabled = i === 0; li.querySelector('[data-move="1"]').disabled = i === all.length - 1; });
+            const setOrder = keys => { keys.forEach(k => orderBox.append(orderBox.querySelector(`[data-block="${k}"]`))); paintOrder(); };
+            const paintIcons = () => form.querySelectorAll('[data-feature]').forEach(f => { f.querySelector('[data-feature-ico]').innerHTML = ICONS[f.querySelector('[data-feature-icon]').value] || ''; });
+            const applyPreset = key => {
+                const p = PRESETS[key];
+                ['mode', 'font', 'font_head', 'font_title', 'radius', 'shadow', 'cats', 'items'].forEach(k => set(k, p[k]));
+                ['frame', 'card', 'price', 'price_pos', 'name2', 'icons', 'strokes'].forEach(k => set(`art[${k}]`, p.art[k]));
+                ['top', 'bottom'].forEach(k => set(`decor[${k}]`, p.decor[k]));
+                set('bg[kind]', p.bg.kind); set('features[on]', p.features.on); ['style', 'spaced'].forEach(k => set(`cover[${k}]`, p.cover[k]));
+                // المزايا الفارغة تُملأ بنماذج القالب، وما كتبه التاجر يبقى
+                const empty = [...form.querySelectorAll('[name$="[text]"][name^="features"]')].every(i => !i.value.trim());
+                if (empty) p.features.items.forEach((f, i) => { set(`features[items][${i}][icon]`, f.icon); set(`features[items][${i}][text]`, f.text); set(`features[items][${i}][text_en]`, f.text_en); });
+                setOrder(p.order); paintIcons();
+                ['light', 'dark'].forEach(m => Object.entries(p[m]).forEach(([k, v]) => {
+                    set(`${m}[${k}_on]`, v); if (v) set(`${m}[${k}]`, v);
+                    paintColor(form.querySelector(`[name="${m}[${k}]"]`).closest('[data-color-field]'));
+                }));
+                ['on', 'logo', 'height', 'overlay'].forEach(k => set(`cover[${k}]`, p.cover[k]));
+                form.querySelector('[data-overlay-out]').textContent = p.cover.overlay + '%';
+                Object.entries(p.show).forEach(([k, v]) => set(`show[${k}]`, v));
+                Object.entries(p.badges).forEach(([k, v]) => set(`badges[${k}]`, v));
+                paintCover(); contrast();
+            };
+            form.querySelectorAll('[data-template]').forEach(r => r.addEventListener('change', () => { snap(); applyPreset(r.value); settle(); refresh(); }));
+            document.querySelector('[data-reset-template]').addEventListener('click', () => { snap(); applyPreset(form.querySelector('[data-template]:checked').value); settle(); refresh(); });
+
+            // ترتيب الكتل بالأسهم
+            orderBox.addEventListener('click', e => {
+                const b = e.target.closest('[data-move]'); if (!b) return;
+                snap(); const li = b.closest('li');
+                if (b.dataset.move === '-1') li.previousElementSibling?.before(li); else li.nextElementSibling?.after(li);
+                paintOrder(); settle(); b.disabled ? li.querySelector('[data-move]:not(:disabled)')?.focus() : b.focus(); later();
+            });
+            paintOrder();
+            form.querySelectorAll('[data-feature-icon]').forEach(s => s.addEventListener('change', paintIcons));
+
+            // التراجع: لقطة من الحقول قبل كل تعديل (حتى 30)
+            const undoBtn = document.querySelector('[data-undo]'), history = [];
+            const state = () => ({fields: [...form.elements].filter(el => el.name && el.type !== 'file' && el.type !== 'hidden' || el.name === 'order[]').map(el => [el, el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value]), order: [...orderBox.children].map(li => li.dataset.block)});
+            let last = state();
+            function snap() { history.push(last); if (history.length > 30) history.shift(); undoBtn.disabled = false; }
+            const settle = () => { last = state(); };
+            undoBtn.addEventListener('click', () => {
+                const s = history.pop(); if (!s) return;
+                s.fields.forEach(([el, v]) => { if (el.type === 'checkbox' || el.type === 'radio') el.checked = v; else if (el.name !== 'order[]') el.value = v; });
+                setOrder(s.order); paintIcons(); paintCover(); paintLogo(); form.querySelectorAll('[data-color-field]').forEach(paintColor); contrast();
+                form.querySelector('[data-overlay-out]').textContent = form.querySelector('[name="cover[overlay]"]').value + '%';
+                last = state(); undoBtn.disabled = !history.length; refresh();
+            });
+
+            // تحذير التباين: النص على الخلفية والبطاقات، ولون التمييز على الخلفية (WCAG)
+            const SYS = @js(collect(['light', 'dark'])->mapWithKeys(fn ($m) => [$m => collect($sysColor)->map(fn ($t) => $sys[$m][$t])])->all());
+            const lum = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+            const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+            const colorOf = (m, k) => form.querySelector(`[name="${m}[${k}_on]"]`).checked ? form.querySelector(`[name="${m}[${k}]"]`).value : SYS[m][k];
+            function contrast() {
+                const box = form.querySelector('[data-contrast]'), mode = form.querySelector('[name=mode]:checked')?.value, out = [];
+                const labels = {light: @js(__('الوضع الفاتح')), dark: @js(__('الوضع الداكن'))};
+                (mode === 'toggle' ? ['light', 'dark'] : [mode]).forEach(m => {
+                    if (ratio(colorOf(m, 'text'), colorOf(m, 'bg')) < 4.5) out.push(`${labels[m]}: ${@js(__('النص صعب القراءة على الخلفية'))}`);
+                    if (ratio(colorOf(m, 'text'), colorOf(m, 'card')) < 4.5) out.push(`${labels[m]}: ${@js(__('النص صعب القراءة على البطاقات'))}`);
+                    if (ratio(colorOf(m, 'accent'), colorOf(m, 'bg')) < 3) out.push(`${labels[m]}: ${@js(__('لون التمييز (الأسعار) باهت على الخلفية'))}`);
+                });
+                box.innerHTML = out.length ? `<b class="block">${@js(__('تنبيه التباين'))}</b>` + out.map(t => `<span class="block">• ${t}</span>`).join('') : '';
+                box.classList.toggle('hidden', !out.length);
+            }
+            form.addEventListener('input', e => { if (e.target.closest('[data-colors]') || e.target.name === 'mode') contrast(); });
+            form.addEventListener('change', e => { if (e.target.closest('[data-colors]') || e.target.name === 'mode') contrast(); });
+            contrast();
+            // لقطة التراجع: قبل أول تعديل في كل حقل نصي، ومع كل اختيار
+            form.addEventListener('focusin', e => { if (e.target.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select')) settle(); });
+            form.addEventListener('change', e => { if (!e.target.matches('[type=file], [data-template]')) { snap(); settle(); } }, true);
+            form.querySelectorAll('[data-file]').forEach(inp => inp.addEventListener('change', () => {
+                const k = inp.dataset.file; if (files[k]) URL.revokeObjectURL(files[k]);
+                files[k] = inp.files[0] ? URL.createObjectURL(inp.files[0]) : null;
+                if (inp.files[0] && k === 'logo') set('logo[src]', 'own');
+                else if (inp.files[0] && k === 'bg') set('bg[kind]', 'image');
+                else if (inp.files[0]) set('cover[on]', 1), paintCover();
+                refresh();
+            }));
+            form.addEventListener('input', e => { if (!e.target.matches('[type=file]')) later(); });
+            form.addEventListener('change', e => { if (!e.target.matches('[type=file], [data-template]')) later(); });
+            // الشعار الخاص: حقل الرفع يظهر عند اختياره
+            const paintLogo = () => { form.querySelector('[data-logo-own]').hidden = form.querySelector('[data-logo-src]:checked')?.value !== 'own'; };
+            form.querySelectorAll('[data-logo-src]').forEach(r => r.addEventListener('change', paintLogo));
+            form.querySelectorAll('[data-follow]').forEach(r => r.addEventListener('change', () => { form.querySelector('[data-design-body]').disabled = r.value === 'default' && r.checked; }));
+
+            document.querySelectorAll('[data-device]').forEach(b => b.addEventListener('click', () => {
+                device = b.dataset.device; document.querySelectorAll('[data-device]').forEach(x => x.setAttribute('aria-pressed', x === b)); fit();
+            }));
+            document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => {
+                lang = b.dataset.lang; document.querySelectorAll('[data-lang]').forEach(x => x.setAttribute('aria-pressed', x === b)); refresh();
+            }));
+            document.querySelector('[data-preview-dark]').addEventListener('click', e => {
+                dark = !dark; e.currentTarget.setAttribute('aria-pressed', dark);
+                if (form.querySelector('[name=mode]:checked')?.value === 'toggle') frame.contentDocument?.documentElement.classList.toggle('dark', dark);
+            });
+            new ResizeObserver(fit).observe(box.parentElement); fit(); refresh();
+        })();
+    </script>
+    @endif
+</x-layouts.app>

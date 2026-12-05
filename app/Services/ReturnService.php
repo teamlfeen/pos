@@ -3,12 +3,16 @@
 namespace App\Services;
 
 use App\Models\CashRegister;
+use App\Models\CustomerGoalReward;
+use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\InvoicePayment;
 use App\Models\Product;
 use App\Models\SerialNumber;
 use App\Models\User;
 use App\Support\DocumentNumber;
+use App\Support\SalesPolicy;
 use App\Support\ZatcaQr;
 use App\Zatca\Invoicer;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +34,10 @@ class ReturnService
         if ($original->kind !== 'sale' || $original->status !== 'issued') {
             throw ValidationException::withMessages(['invoice' => __('لا يمكن عمل مرتجع على هذا المستند.')]);
         }
+        // فاتورة عليها حصة تأمين (TAS-2979): المرفوض يُعالج في المطالبة، والمرتجع النقدي يرد للمريض ما لم يدفعه
+        if ($original->payments()->where('method', 'insurance')->exists()) {
+            throw ValidationException::withMessages(['invoice' => __('الفاتورة عليها حصة شركة تأمين: عالج الفرق في المطالبة بدل المرتجع.')]);
+        }
         $register->loadMissing('branch', 'openSession');
         if ($register->branch->establishment_id !== $original->establishment_id) {
             abort(404);
@@ -39,6 +47,10 @@ class ReturnService
         }
 
         $original->load('items.product', 'party', 'establishment');
+        // مدة المرتجع والاستبدال من سياسة المنشأة (TAS-2769)
+        if ($reason = SalesPolicy::returnBlock($original, (bool) ($data['exchange'] ?? false), $user)) {
+            throw ValidationException::withMessages(['invoice' => $reason]);
+        }
         $returned = InvoiceItem::whereIn('original_item_id', $original->items->pluck('id'))
             ->selectRaw('original_item_id, SUM(quantity) as qty')->groupBy('original_item_id')->pluck('qty', 'original_item_id');
 
@@ -129,7 +141,13 @@ class ReturnService
                         $this->stock->move($back, $part, $line['quantity'] * $parts[$part->id], 'sale_return', $note, $user, (float) $part->cost, batch: ['restore_from' => $original]);
                     }
                 }
-                if ($item->components) {
+                if ($item->product?->isDigital()) {
+                    // المنتج الرقمي: يُلغى التسليم، والرمز لا يعود إلى المخزون إلا بقرار (restock_codes)، والملف المحمَّل لا يُرتجع
+                    app(DigitalGoods::class)->returnItem($item, $line['quantity'], (bool) ($data['restock_codes'] ?? false), $user, $note);
+                } elseif ($item->product?->type === 'service' && DiscountCards::planFor($item->product)) {
+                    // بطاقة الخصم (TAS-2984): تُلغى بطاقات الكمية المرتجعة
+                    app(DiscountCards::class)->returnItem($item, (float) $line['quantity'], $user);
+                } elseif ($item->components) {
                     // الطقم: ترجع مكوناته حسب نسختها وقت البيع
                     $factor = (float) $item->unit_factor ?: 1;
                     $parts = Product::whereIn('id', array_column($item->components, 'product_id'))->get()->keyBy('id');
@@ -149,7 +167,7 @@ class ReturnService
             }
 
             // النقاط المستبدلة على الأصل ترجع نقاط بنسبتها، والباقي بطريقة الرد المختارة
-            $loyalty = app(\App\Services\Loyalty::class);
+            $loyalty = app(Loyalty::class);
             $pointsBack = $original->party ? $loyalty->pointsRefundShare($original, $total) : 0;
             // المسدَّد ببطاقة هدية يرجع لنفس البطاقة بنسبته (أو رصيد استرجاع لو انتهت)
             $giftCard = app(GiftCardService::class)->paidWith($original);
@@ -167,6 +185,7 @@ class ReturnService
             ];
             $this->sales->applyPayments($note, $register, $refunds, [], $original->party, $user, 'out', 'sale_return');
             $loyalty->reverseEarned($note, $original, $user);
+            app(Referrals::class)->reverse($note, $original, $user); // مكافأة الإحالة من صاحب البطاقة نفسه (TAS-2974)
             $note->zatca_qr = ZatcaQr::forInvoice($note->setRelation('establishment', $original->establishment));
             app(Invoicer::class)->issue($note); // المرحلة الثانية لو الفرع مسجّل (يستبدل QR)
             $note->save();
@@ -183,11 +202,11 @@ class ReturnService
      */
     private function voucherClawback(Invoice $original, User $user): float
     {
-        $ids = \App\Models\CustomerGoalReward::where('invoice_id', $original->id)->where('reward_type', 'voucher')->whereNotNull('gift_card_id')->pluck('gift_card_id');
+        $ids = CustomerGoalReward::where('invoice_id', $original->id)->where('reward_type', 'voucher')->whereNotNull('gift_card_id')->pluck('gift_card_id');
         if ($ids->isEmpty()) {
             return 0.0;
         }
-        $cards = \App\Models\GiftCard::whereIn('id', $ids)->lockForUpdate()->get();
+        $cards = GiftCard::whereIn('id', $ids)->lockForUpdate()->get();
         $used = 0.0;
         foreach ($cards as $card) {
             // المستخدم = الاستخدام في الفواتير ناقص ما رجع للبطاقة من مرتجعاتها
@@ -196,7 +215,7 @@ class ReturnService
                 app(GiftCardService::class)->cancel($card, $user, 'أُلغيت لإرجاع الفاتورة '.$original->number);
             }
         }
-        $taken = (float) \App\Models\InvoicePayment::where('method', 'voucher_clawback')
+        $taken = (float) InvoicePayment::where('method', 'voucher_clawback')
             ->whereIn('invoice_id', Invoice::where('original_invoice_id', $original->id)->where('status', 'issued')->select('id'))->sum('amount');
 
         return max(0, round($used - $taken, 2));
@@ -206,7 +225,7 @@ class ReturnService
     private function giftShare(Invoice $original, float $total, float $cap): float
     {
         $paid = (float) $original->payments()->where('method', 'gift_card')->sum('amount');
-        $back = (float) \App\Models\InvoicePayment::where('method', 'gift_card')
+        $back = (float) InvoicePayment::where('method', 'gift_card')
             ->whereIn('invoice_id', Invoice::where('original_invoice_id', $original->id)->where('status', 'issued')->select('id'))->sum('amount');
         $share = (float) $original->total > 0 ? round($paid * $total / (float) $original->total, 2) : 0;
 

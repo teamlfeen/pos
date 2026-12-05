@@ -55,7 +55,7 @@
                     @endif
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ __('لا يوجد موظفون.') }}</td></tr>
+                <x-empty-row cols="7">{{ __('لا يوجد موظفون.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>
@@ -76,7 +76,7 @@
                         <td><span class="{{ $s->statusBadge() }}">{{ __(EosSettlement::STATUSES[$s->status]) }}</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="py-8 text-center text-slate-500">{{ __('لا توجد مخالصات.') }}</td></tr>
+                    <x-empty-row cols="5">{{ __('لا توجد مخالصات.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>
@@ -100,7 +100,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="py-8 text-center text-slate-500">{{ __('لم يُرحّل المخصص بعد. اختر الشهر من الأعلى واضغط «ترحيل».') }}</td></tr>
+                    <x-empty-row cols="5">{{ __('لم يُرحّل المخصص بعد. اختر الشهر من الأعلى واضغط «ترحيل».') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>

@@ -6,11 +6,14 @@ use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\Invoice;
 use App\Models\InvoiceRequest;
+use App\Models\OnlineStore;
 use App\Models\Party;
 use App\Models\RegisterSession;
 use App\Models\SalesTarget;
 use App\Services\SalesAnalytics;
 use App\Services\StockPlanning;
+use App\Services\StoreDashboard;
+use App\Support\Addons;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +46,18 @@ class DashboardController extends Controller
         // الفترة السابقة بنفس الطول للمقارنة
         $days = (int) round($from->startOfDay()->diffInDays($to->startOfDay())) + 1;
         [$prevFrom, $prevTo] = [$from->subDays($days), $from->subSecond()];
+
+        // لوحة المتجر الإلكتروني (TAS-2885): ‎?store=<public_id>‎ بالفترة نفسها، والمبدّل بين الفروع والمتاجر أعلى الصفحة
+        $stores = Addons::on($est, 'online_store') && $user->can('sell')
+            ? OnlineStore::where('establishment_id', $est->id)->orderBy('id')->get(['id', 'public_id', 'establishment_id', 'name', 'slug']) : collect();
+        if (is_string($request->query('store')) && ($store = $stores->firstWhere('public_id', $request->query('store')))) {
+            return view('dashboard.store', (new StoreDashboard($store))->build($from, $to, $prevFrom, $prevTo) + [
+                'store' => $store,
+                'stores' => $stores,
+                'filters' => ['range' => $preset, 'from' => $from->toDateString(), 'to' => $to->toDateString()],
+                'prevRange' => [$prevFrom->toDateString(), $prevTo->toDateString()],
+            ]);
+        }
 
         $invoices = fn ($a, $b) => Invoice::where('invoices.establishment_id', $est->id)->whereIn('invoices.branch_id', $branchIds)
             ->where('invoices.status', 'issued')->whereIn('invoices.kind', Invoice::SALES_KINDS)->whereBetween('invoices.issued_at', [$a, $b]);
@@ -161,7 +176,13 @@ class DashboardController extends Controller
             'soon' => $runout->sortBy(fn ($r) => $r->stock <= 0 ? -1 : $r->cover)->take(5)->values(),
         ];
 
+        // قائمة «ابدأ هنا» (TAS-2976): للمالك حتى يكتمل الإعداد أو يخفيها
+        $flow = $user->isOwner() ? \App\Platform\Onboarding::for($est) : null;
+        $steps = $flow?->steps();
+
         return view('dashboard', [
+            'stores' => $stores,
+            'onboarding' => $flow && $flow->visible($steps) ? ['steps' => $steps, 'progress' => $flow->progress($steps), 'next' => $flow->next(null, $steps)] : null,
             'stockHealth' => $stockHealth,
             'filters' => ['range' => $preset, 'from' => $from->toDateString(), 'to' => $to->toDateString(), 'branch_id' => $request->query('branch_id')],
             'presets' => $presets,

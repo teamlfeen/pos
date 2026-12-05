@@ -9,7 +9,7 @@
     $estAddress = \App\Models\Branch::addressLine($sellerAddr);
     $buyerAddress = $invoice->party?->addresses?->firstWhere('is_default', true) ?? $invoice->party?->addresses?->first();
     // الفاتورة الضريبية تعرض العنوان الوطني للمشتري (المطلوب في زاتكا)، والمبسطة عنوان التوصيل الافتراضي
-    $national = collect(['building', 'street', 'district', 'city', 'postal_code', 'additional_number'])->map(fn ($k) => ($invoice->party?->address ?? [])[$k] ?? null)->filter()->implode('، ');
+    $national = \App\Support\NationalAddress::line($invoice->party?->address);
     $buyerAddressText = ! $simplified && $national !== '' ? $national : ($buyerAddress ? collect($buyerAddress->only(['building', 'street', 'district', 'city', 'postal_code']))->filter()->implode('، ') : $national);
     $status = ['paid' => ['مدفوعة', 'Paid', 'ok'], 'partial' => ['مدفوعة جزئيًا', 'Partially paid', 'warn'], 'unpaid' => ['غير مدفوعة', 'Unpaid', 'warn']][$invoice->payment_status] ?? [$invoice->payment_status, '', ''];
     $due = round((float) $invoice->total - $prepaidTotal, 2);
@@ -20,6 +20,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.pd-frame')
 <meta charset="utf-8">
     @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -117,7 +118,8 @@
         <a href="{{ $pdfUrl ?? '#' }}" data-pd-pdf download>{{ __('تحميل PDF') }}</a>
     </div>
 @endunless
-<div class="page">
+<div class="page" style="position:relative">
+    @include('invoices.partials.returned-mark', ['thermal' => false])
     {{-- الرأس بثلاثة أعمدة متساوية الجانبين، ترتيبها من القالب (header): العنوان، والشعار (وسط الرأس، أو فوق العنوان مع logo_place=start)، ورمز الهيئة للفاتورة الضريبية. بيانات البائع في بطاقته تحت --}}
     <table class="stack">
         <tr>
@@ -130,6 +132,7 @@
                         @isset($copyLabel)<div style="margin-top:5px"><span class="pill" style="border:1.5px solid #000;color:#000;background:#fff;font-weight:bold">{{ $copyLabel }}</span></div>@endisset
                     @elseif ($slot === 'logo')
                         @if ($terms['logo'] && $terms['logo_place']['a4'] === 'center')<img class="logo" src="{{ $terms['logo'] }}" alt="{{ $est->name }}">@endif
+                        @if (! empty($branchBrand))<div style="margin-top:4px;font-weight:bold">{{ $branchBrand }}</div>@endif
                     @else
                         @unless ($taxFree)<img src="{{ $zatcaQr }}" style="width:96px;height:96px" alt="ZATCA QR">@endunless
                     @endif

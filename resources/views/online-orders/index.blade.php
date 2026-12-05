@@ -35,6 +35,36 @@
         @endforeach
     </div>
 
+    @if ($tab === 'preorder')
+        {{-- الشراء المسبق (TAS-2878): عند وصول المنتج تتحوّل طلباته إلى «جديد» ويصل العملاء تنبيه --}}
+        <div class="card mb-4 overflow-x-auto" data-preorders>
+            <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 class="font-bold">{{ __('المنتجات المطلوبة مسبقًا') }}</h2>
+                <p class="text-xs text-slate-500">{{ __('فعّل الشراء المسبق من نافذة الصنف ← المتجر الإلكتروني. وعند وصول المنتج اضغط «وصل المنتج».') }}</p>
+            </div>
+            <table class="table">
+                <thead><tr><th>{{ __('المنتج') }}</th><th>{{ __('الوصول المتوقع') }}</th><th>{{ __('الدفع') }}</th><th class="text-end">{{ __('الطلبات المنتظرة') }}</th><th class="text-end">{{ __('الكمية') }}</th><th></th></tr></thead>
+                <tbody>
+                @forelse ($preorders as $row)
+                    @php $p = $row['product']; @endphp
+                    <tr data-preorder-product="{{ $p->public_id }}">
+                        <td class="font-semibold">{{ $p->label() }}@unless ($p->preorder) <span class="badge">{{ __('موقوف') }}</span>@endunless</td>
+                        <td class="text-sm tabular-nums">{{ $p->preorder_eta ? \App\Services\Preorders::etaLabel($p->preorder_eta) : '—' }}</td>
+                        <td class="text-sm">{{ __(\App\Services\Preorders::PAY[$p->preorder_pay] ?? '') }}@if ($p->preorder_pay === 'deposit' && $p->preorder_deposit) ({{ $p->preorder_deposit }}{{ app()->isLocale('en') ? '%' : '٪' }})@endif</td>
+                        <td class="text-end tabular-nums">{{ $row['orders'] }}</td>
+                        <td class="text-end tabular-nums">{{ rtrim(rtrim(number_format($row['qty'], 3, '.', ''), '0'), '.') }}@if ($p->preorder_limit !== null)<span class="text-xs text-slate-500"> / {{ rtrim(rtrim(number_format($p->preorder_limit, 3, '.', ''), '0'), '.') }}</span>@endif</td>
+                        <td class="text-end">
+                            <form method="POST" action="{{ route('online-orders.preorders.arrive', $p) }}" onsubmit="return confirm(@js(__('وصل «:name»؟ يتوقف الشراء المسبق له، وتتحوّل طلباته المنتظرة (:n) إلى «جديد» ويصل أصحابها تنبيه.', ['name' => $p->label(), 'n' => $row['orders']])))">@csrf<button class="btn btn-primary !py-1 text-sm">{{ __('وصل المنتج') }}</button></form>
+                        </td>
+                    </tr>
+                @empty
+                    <x-empty-row cols="6">{{ __('لا توجد منتجات بالشراء المسبق.') }}</x-empty-row>
+                @endforelse
+                </tbody>
+            </table>
+        </div>
+    @endif
+
     <div class="card overflow-x-auto">
         <table class="table">
             <thead><tr><th>{{ __('الطلب') }}</th><th>{{ __('العميل') }}</th><th>{{ __('الاستلام') }}</th><th>{{ __('الأصناف') }}</th><th class="text-end">{{ __('الإجمالي') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
@@ -46,8 +76,8 @@
                     <td class="text-sm">{{ $o->customer_name }}<div class="text-xs text-slate-500" dir="ltr" style="text-align:right">{{ $o->customer_phone }}</div></td>
                     <td class="text-sm">{{ __(OnlineOrder::FULFILMENTS[$o->fulfilment]) }}@if ($o->zone_name) · {{ $o->zone_name }}@endif @if ($o->driver)<div class="text-xs">🛵 {{ $o->driver->name }}</div>@endif @if ($o->address)<div class="max-w-56 truncate text-xs text-slate-500" title="{{ $o->address }}">@if ($o->hasPin())<x-pin class="inline-block h-3.5 w-3.5 align-[-2px]" /> @endif{{ $o->address }}</div>@endif</td>
                     <td class="max-w-72 text-sm">{{ $o->items->take(3)->map(fn ($i) => (float) $i->quantity.' × '.$i->name)->implode('، ') }}@if ($o->items->count() > 3)<span class="text-slate-500"> +{{ $o->items->count() - 3 }}</span>@endif</td>
-                    <td class="text-end font-bold tabular-nums">{{ $f($o->total) }}</td>
-                    <td class="whitespace-nowrap"><span class="{{ OnlineOrder::TONES[$o->status] }}">{{ __(OnlineOrder::STATUSES[$o->status]) }}</span>@if ($o->isLate()) <span class="badge badge-bad">{{ __('متأخر') }}</span>@elseif ($o->arrived_at && $o->status === 'out_for_delivery') <span class="badge">{{ __('وصل') }}</span>@endif @if ($o->invoice)<div class="mt-0.5 text-xs text-slate-500" dir="ltr">{{ $o->invoice->number }}</div>@endif</td>
+                    <td class="text-end font-bold tabular-nums">{{ $f($o->total) }}@if ($o->pay_amount !== null && $o->paid_online)<div class="text-xs font-normal text-slate-500">{{ __('عربون :x', ['x' => $f($o->pay_amount)]) }}</div>@endif</td>
+                    <td class="whitespace-nowrap"><span class="{{ OnlineOrder::TONES[$o->status] }}">{{ __(OnlineOrder::STATUSES[$o->status]) }}</span>@if ($o->status === 'preorder' && $o->preorder_eta)<div class="text-xs text-slate-500">{{ __('المتوقع :date', ['date' => \App\Services\Preorders::etaLabel($o->preorder_eta)]) }}</div>@endif @if ($o->isLate()) <span class="badge badge-bad">{{ __('متأخر') }}</span>@elseif ($o->arrived_at && $o->status === 'out_for_delivery') <span class="badge">{{ __('وصل') }}</span>@endif @if ($o->invoice)<div class="mt-0.5 text-xs text-slate-500" dir="ltr">{{ $o->invoice->number }}</div>@endif</td>
                     <td class="whitespace-nowrap text-end">
                         @if ($o->status === 'new')
                             <form method="POST" action="{{ route('online-orders.action', [$o, 'accept']) }}" class="inline">@csrf<button class="btn btn-primary !py-1 text-sm">{{ __('قبول') }}</button></form>
@@ -58,7 +88,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ request('q') ? __('لا توجد طلبات تطابق البحث.') : __('لا توجد طلبات في هذا التبويب.') }}@if ($stores->isEmpty()) @can('settings')<a href="{{ route('online-stores.index') }}" class="underline">{{ __('أنشئ متجر الفرع') }}</a> {{ __('وشارك رابطه مع عملائك.') }}@endcan @endif</td></tr>
+                <x-empty-row cols="7">{{ __('لا توجد طلبات في هذا التبويب') }}<x-slot:action>@if ($stores->isEmpty()) @can('settings')<a href="{{ route('online-stores.index') }}" class="btn btn-primary">{{ __('أنشئ متجر الفرع') }}</a>@endcan @endif</x-slot:action></x-empty-row>
             @endforelse
             </tbody>
         </table>

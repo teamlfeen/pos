@@ -4,7 +4,7 @@
 
 <x-form-dialog id="dlg-location" :label="__('موقع')" :action="route('manage.store', 'location')" :hint="__('المعرض يُباع منه، والمستودع للتخزين، ومركز الصيانة يستقبل أوامر الشغل وتُصرف منه قطعها.')">
     <input type="hidden" name="branch_id">
-    <div><label class="label">{{ __('النوع') }}</label><select name="type" class="input" data-on-open onchange="this.form.querySelectorAll('[data-svc]').forEach((d) => { d.hidden = this.value !== 'service_center'; d.querySelector('select').disabled = d.hidden; })">@foreach (Location::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+    <div><label class="label">{{ __('النوع') }}</label><select required name="type" class="input" data-on-open data-loc-sites="{{ json_encode($est->branches()->with('activity')->get()->mapWithKeys(fn ($b) => [$b->id => array_values(array_filter(array_keys(Location::TYPES), fn ($t) => $t !== 'service_center' || \App\Support\Addons::chosen($est, 'workshop') || \App\Support\ActivityCatalog::allowsSite($t, $b->activityKinds())))])) }}" onchange="const s = JSON.parse(this.dataset.locSites)[this.form.elements.branch_id.value]; if (s) [...this.options].forEach((o) => { o.hidden = o.disabled = !s.includes(o.value) && o.value !== this.value; }); this.form.querySelectorAll('[data-svc]').forEach((d) => { d.hidden = this.value !== 'service_center'; d.querySelector('select').disabled = d.hidden; })">@foreach (Location::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
     <div data-svc hidden><label class="label">{{ __('نوع الخدمة') }}</label><select name="service_kind" class="input" disabled>@foreach (\App\Models\WorkOrder::KINDS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
     <div><label class="label">{{ __('الرمز') }}</label><input name="code" class="input" required dir="ltr" placeholder="WH3"></div>
     <div class="sm:col-span-2"><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
@@ -58,4 +58,91 @@
     }
     function deptFind(q) { q = q.trim().toLowerCase(); document.querySelectorAll('#dlg-department [data-emp]').forEach(l => l.hidden = !!q && !l.dataset.emp.includes(q)); }
     function deptCount() { const n = document.querySelectorAll('#dlg-department [name="members[]"]:checked').length, c = document.querySelector('#dlg-department [data-dept-count]'); if (c) c.textContent = n ? '(' + n + ')' : ''; }
+</script>
+
+{{-- ملكية الفرع وعقد الإيجار والخدمات والدفع (TAS-2865). يحتاج \$suppliers و\$assets، وحقول الدفع \$registers لمن له صلاحية المحاسبة --}}
+<x-form-dialog id="dlg-ownership" :label="__('ملكية الفرع')" action="#" :hint="__('الملك يُسجَّل في الأصول الثابتة ليُهلَك المبنى على الفرع، والإيجار يُضاف عقده من «+ عقد إيجار».')">
+    <div class="sm:col-span-2"><label class="label">{{ __('ملكية المقر') }}</label>
+        <div class="flex flex-wrap gap-4 pt-1">@foreach (\App\Models\Branch::OWNERSHIP as $k => $l)<label class="flex items-center gap-2 text-sm"><input type="radio" name="ownership" value="{{ $k }}" data-on-open onchange="this.form.querySelectorAll('[data-owned]').forEach((d) => { d.hidden = this.form.ownership.value !== 'owned'; })"> {{ __($l) }}</label>@endforeach</div></div>
+    <div data-owned><label class="label" for="own-since">{{ __('تاريخ التملك') }}</label><input id="own-since" name="owned_since" type="date" class="input" dir="ltr"></div>
+    <div data-owned><label class="label" for="own-value">{{ __('قيمة العقار') }}</label><input id="own-value" name="property_value" type="number" step="0.01" min="0" class="input" dir="ltr"></div>
+    <div data-owned><label class="label" for="own-deed">{{ __('رقم الصك') }}</label><input id="own-deed" name="deed_number" class="input" dir="ltr" maxlength="60"></div>
+    <div data-owned><label class="label" for="own-asset">{{ __('الأصل الثابت') }}</label><select id="own-asset" name="fixed_asset_id" class="input"><option value="">{{ __('غير مربوط') }}</option>@foreach ($assets as $a)<option value="{{ $a->id }}">{{ $a->code }} · {{ $a->name }}</option>@endforeach</select></div>
+</x-form-dialog>
+
+<x-form-dialog id="dlg-lease" :label="__('عقد إيجار')" action="#" wide :tabs="true" :multipart="true">
+    <div class="fd-sec">{{ __('العقد') }}</div>
+    <div><label class="label" for="ls-annual">{{ __('الإيجار السنوي') }}</label><input id="ls-annual" name="annual_rent" type="number" step="0.01" min="0.01" class="input text-lg" required dir="ltr" oninput="leasePlan()"></div>
+    <div><label class="label" for="ls-freq">{{ __('دورية الدفع') }}</label><select id="ls-freq" name="frequency" class="input" required data-on-open onchange="leasePlan()">@foreach (\App\Models\BranchLease::FREQUENCY_LABELS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+    <div><label class="label" for="ls-start">{{ __('تاريخ البداية') }}</label><input id="ls-start" name="starts_on" type="date" class="input" required dir="ltr" oninput="leasePlan()"></div>
+    <div><label class="label" for="ls-end">{{ __('تاريخ النهاية') }}</label><input id="ls-end" name="ends_on" type="date" class="input" required dir="ltr" oninput="leasePlan()"></div>
+    <div><label class="label" for="ls-inc">{{ __('الزيادة السنوية %') }}</label><input id="ls-inc" name="annual_increase" type="number" step="0.01" min="0" max="100" class="input" dir="ltr" placeholder="0" oninput="leasePlan()"></div>
+    <div><label class="label" for="ls-dep">{{ __('التأمين') }}</label><input id="ls-dep" name="security_deposit" type="number" step="0.01" min="0" class="input" dir="ltr" placeholder="0"></div>
+    <div><label class="label" for="ls-no">{{ __('رقم العقد') }}</label><input id="ls-no" name="contract_number" class="input" dir="ltr" maxlength="60"></div>
+    <div><label class="label" for="ls-ejar">{{ __('رقم عقد إيجار') }}</label><input id="ls-ejar" name="ejar_number" class="input" dir="ltr" maxlength="60" placeholder="{{ __('من منصة إيجار إن وُجد') }}"></div>
+    <div><label class="label" for="ls-notice">{{ __('مدة الإشعار (يوم)') }}</label><input id="ls-notice" name="notice_days" type="number" min="0" max="365" class="input" required dir="ltr"></div>
+    <div><label class="label" for="ls-status">{{ __('الحالة') }}</label><select id="ls-status" name="status" class="input">@foreach (\App\Models\BranchLease::STATUSES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+    <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="auto_renew" value="0"><input type="checkbox" name="auto_renew" value="1"> {{ __('يتجدد تلقائيًا ما لم يُشعَر المؤجر قبل مدة الإشعار') }}</label>
+    <div id="leasePlan" class="rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800 sm:col-span-2"></div>
+    <div class="fd-sec">{{ __('المؤجر') }}</div>
+    <div class="sm:col-span-2"><label class="label" for="ls-name">{{ __('اسم المؤجر') }}</label><input id="ls-name" name="landlord_name" class="input" required maxlength="150"></div>
+    <div><label class="label" for="ls-idn">{{ __('هوية المؤجر / السجل') }}</label><input id="ls-idn" name="landlord_id_number" class="input" dir="ltr" maxlength="30"></div>
+    <div><label class="label" for="ls-phone">{{ __('جوال المؤجر') }}</label><input id="ls-phone" name="landlord_phone" class="input" dir="ltr" maxlength="30"></div>
+    <div><label class="label" for="ls-iban">{{ __('الآيبان') }}</label><input id="ls-iban" name="landlord_iban" class="input font-mono" dir="ltr" maxlength="34" placeholder="SA…"></div>
+    <div><label class="label" for="ls-party">{{ __('المؤجر في الموردين') }}</label><select id="ls-party" name="party_id" class="input"><option value="">—</option>@foreach ($suppliers as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach</select></div>
+    <div class="fd-sec">{{ __('المرفقات والملاحظات') }}</div>
+    <div class="sm:col-span-2"><label class="label" for="ls-file">{{ __('ملف العقد') }}</label><input id="ls-file" name="file" type="file" accept=".pdf,image/*" class="input"><p class="mt-1 text-xs text-slate-500">{{ __('PDF أو صورة حتى 10 ميجابايت. رفع ملف جديد يستبدل السابق.') }}</p></div>
+    <div class="sm:col-span-2"><label class="label" for="ls-notes">{{ __('ملاحظات') }}</label><textarea id="ls-notes" name="notes" rows="3" class="input" maxlength="2000"></textarea></div>
+</x-form-dialog>
+
+<x-form-dialog id="dlg-utility" :label="__('خدمة')" action="#">
+    <div><label class="label" for="ut-type">{{ __('النوع') }}</label><select id="ut-type" name="type" class="input" required data-on-open onchange="document.getElementById('ut-providers').innerHTML = (@js(\App\Models\BranchUtility::PROVIDERS)[this.value] || []).map((p) => `<option value='${p}'>`).join('')">@foreach (\App\Models\BranchUtility::TYPES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+    <div><label class="label" for="ut-provider">{{ __('الجهة') }}</label><input id="ut-provider" name="provider" class="input" maxlength="120" list="ut-providers"><datalist id="ut-providers"></datalist></div>
+    <div><label class="label" for="ut-acc">{{ __('رقم الحساب') }}</label><input id="ut-acc" name="account_number" class="input font-mono" dir="ltr" maxlength="60"></div>
+    <div><label class="label" for="ut-meter">{{ __('رقم العداد') }}</label><input id="ut-meter" name="meter_number" class="input font-mono" dir="ltr" maxlength="60"></div>
+    <div class="sm:col-span-2"><label class="label" for="ut-sub">{{ __('اسم المشترك') }}</label><input id="ut-sub" name="subscriber_name" class="input" maxlength="150"></div>
+    <div><label class="label" for="ut-avg">{{ __('متوسط الفاتورة الشهرية') }}</label><input id="ut-avg" name="avg_bill" type="number" step="0.01" min="0" class="input" dir="ltr"></div>
+    <div><label class="label" for="ut-day">{{ __('يوم التذكير في الشهر') }}</label><input id="ut-day" name="due_day" type="number" min="1" max="28" class="input" dir="ltr"></div>
+    <div class="sm:col-span-2"><label class="label" for="ut-notes">{{ __('ملاحظات') }}</label><textarea id="ut-notes" name="notes" rows="2" class="input" maxlength="1000"></textarea></div>
+    <label class="flex items-center gap-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" checked> {{ __('مفعّلة') }}</label>
+</x-form-dialog>
+
+@if (isset($registers))
+    <x-form-dialog id="dlg-lease-pay" :label="__('دفعة إيجار')" action="#">
+        <p class="rounded-xl bg-slate-50 p-3 text-sm sm:col-span-2 dark:bg-slate-800" data-pay-info></p>
+        @include('partials.pay-fields', ['prefix' => 'lp'])
+    </x-form-dialog>
+    <x-form-dialog id="dlg-bill" :label="__('فاتورة خدمة')" action="#">
+        <p class="rounded-xl bg-slate-50 p-3 text-sm sm:col-span-2 dark:bg-slate-800" data-pay-info></p>
+        <div><label class="label" for="bl-period">{{ __('شهر الفاتورة') }}</label><input id="bl-period" name="period" type="month" class="input" required dir="ltr"></div>
+        <div><label class="label" for="bl-amount">{{ __('المبلغ') }}</label><input id="bl-amount" name="amount" type="number" step="0.01" min="0.01" class="input text-lg" required dir="ltr"></div>
+        <div class="sm:col-span-2"><label class="label" for="bl-no">{{ __('رقم الفاتورة') }}</label><input id="bl-no" name="bill_number" class="input" dir="ltr" maxlength="60"></div>
+        @include('partials.pay-fields', ['prefix' => 'bl'])
+    </x-form-dialog>
+@endif
+<script>
+    // نافذة دفع: عنوان وبيان خاصان، والصندوق الأول من فرع الدفعة إن وُجد
+    function bcPay(id, url, title, info, branchId, values = {}) {
+        openForm(id, values, url, 'POST');
+        const dlg = document.getElementById(id), reg = dlg.querySelector('[data-pay-reg]');
+        dlg.querySelector('[data-title]').textContent = title;
+        dlg.querySelector('[data-pay-info]').textContent = info;
+        dlg.querySelector('[data-pay-info]').hidden = ! info;
+        dlg.querySelector('form .btn-primary').textContent = __('دفع');
+        const own = reg && [...reg.options].find((o) => o.dataset.branch == branchId);
+        if (own) { reg.value = own.value; reg.dispatchEvent(new Event('change')); }
+    }
+    // معاينة جدول الدفعات في نافذة العقد (الحساب النهائي في الخادم)
+    function leasePlan() {
+        const f = document.querySelector('#dlg-lease form'), box = document.getElementById('leasePlan');
+        const annual = +f.annual_rent.value || 0, step = {monthly: 1, quarterly: 3, semiannual: 6, annual: 12}[f.frequency.value], inc = (+f.annual_increase.value || 0) / 100;
+        const s = f.starts_on.value && new Date(f.starts_on.value), e = f.ends_on.value && new Date(f.ends_on.value);
+        if (! annual || ! s || ! e || e <= s) { box.textContent = __('اكتب الإيجار السنوي والمدة لتظهر الدفعات.'); return; }
+        const months = (e.getFullYear() - s.getFullYear()) * 12 + e.getMonth() - s.getMonth() + (e.getDate() >= s.getDate() - 1 ? 1 : 0);
+        const n = Math.ceil(months / step), first = annual / 12 * step;
+        let total = 0;
+        for (let i = 0; i < n; i++) total += annual / 12 * Math.min(step, months - i * step) * Math.pow(1 + inc, Math.floor(i * step / 12));
+        const fmt = (v) => v.toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        box.textContent = __(':n دفعة، الأولى :first ر.س، وإجمالي العقد :total ر.س.').replace(':n', n).replace(':first', fmt(Math.min(first, annual / 12 * months))).replace(':total', fmt(total));
+    }
 </script>

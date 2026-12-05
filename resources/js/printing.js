@@ -1,0 +1,196 @@
+// الطباعة الموحّدة (TAS-2886): window.lfeenPrint(مستند، رابط) يطبع حسب إعداد صندوق هذا الجهاز لكل مستند:
+// الطابعة وعدد النسخ والمقاس والطريقة (مباشرة أو معاينة). المباشرة على طابعة محلية أو طابعة شبكة تمر بوسيط الطباعة (QZ Tray)،
+// وعلى طابعة الجهاز تمر بالإطار المخفي (صامتة مع Chrome ‎--kiosk-printing). إن فشلت الطباعة المباشرة تُفتح نافذة الطباعة فورًا مع تنبيه،
+// فلا يتأخر الكاشير. وكل نتيجة تُسجَّل في سجل الطباعة. والجهاز الذي فيه الوسيط يطبع طابور تذاكر أقسام المطبخ في فرعه.
+const REG_KEY = 'lfeen.print.register';
+const csrf = () => document.querySelector('meta[name=csrf-token]')?.content || '';
+const post = (url, data) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf() }, body: JSON.stringify(data) });
+const abs = (u) => new URL(u, location.href).href;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ===== الإعداد: من نقطة البيع (window.PRINT_CFG)، وإلا من صندوق آخر نقطة بيع فُتحت على هذا الجهاز =====
+let cfgPromise = null;
+const config = () => {
+    if (window.PRINT_CFG) return Promise.resolve(window.PRINT_CFG);
+    const reg = localStorage.getItem(REG_KEY), url = document.body?.dataset.printConfig;
+    if (!reg || !url) return Promise.resolve(null);
+    const cached = JSON.parse(sessionStorage.getItem(REG_KEY + '.cfg') || 'null');
+    if (cached && cached.at > Date.now() - 300000 && cached.cfg?.register === reg) return Promise.resolve(cached.cfg);
+    cfgPromise ??= fetch(url + '?register=' + encodeURIComponent(reg), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        .then((cfg) => { cfgPromise = null; if (cfg) sessionStorage.setItem(REG_KEY + '.cfg', JSON.stringify({ at: Date.now(), cfg })); return cfg; });
+    return cfgPromise;
+};
+
+// ===== وسيط الطباعة QZ Tray: يُحمَّل عند الحاجة فقط، والفشل يُتذكر 30 ثانية فلا ينتظر الكاشير في كل طباعة =====
+let qzLib = null, qzDown = 0;
+const qz = async (cfg) => {
+    if (Date.now() - qzDown < 30000) throw new Error(__('وسيط الطباعة غير متصل على هذا الجهاز.'));
+    try {
+        if (!qzLib) {
+            qzLib = (await import('qz-tray')).default;
+            qzLib.api.setPromiseType((r) => new Promise(r));
+            qzLib.security.setSignatureAlgorithm('SHA512');
+            qzLib.security.setCertificatePromise((resolve) => fetch(cfg.cert_url, { credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : '')).then(resolve, () => resolve('')));
+            qzLib.security.setSignaturePromise((req) => (resolve) => post(cfg.sign_url, { request: req }).then((r) => (r.ok ? r.text() : '')).then(resolve, () => resolve('')));
+        }
+        if (!qzLib.websocket.isActive()) await Promise.race([qzLib.websocket.connect({ retries: 0, delay: 0 }), wait(3000).then(() => { throw new Error('timeout'); })]);
+        return qzLib;
+    } catch (e) {
+        qzDown = Date.now();
+        throw new Error(__('وسيط الطباعة غير متصل على هذا الجهاز.'));
+    }
+};
+
+// صفحة المستند كما يراها المتصفح (بجلسة المستخدم)، بلا سكربتاتها، وروابطها النسبية من الموقع
+const html = async (url) => {
+    const u = new URL(abs(url)); u.searchParams.delete('autoprint');
+    const r = await fetch(u, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error(__('تعذر تحميل المستند (:s).').replace(':s', r.status));
+    return (await r.text()).replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<head([^>]*)>/i, `<head$1><base href="${location.origin}/">`);
+};
+
+// عرض الورق بالملم (للطابعة المحلية) وبالنقاط (لطابعة الشبكة الحرارية بدقة 203 نقطة/بوصة)
+const MM = { thermal80: 72, thermal58: 48, a4: 210, label: 50 };
+const DOTS = { thermal80: 576, thermal58: 384 };
+const viaQz = async (cfg, printer, url, copies) => {
+    const q = await qz(cfg), doc = await html(url);
+    if (printer.connection === 'network') {
+        const c = q.configs.create({ host: printer.host, port: +printer.port || 9100 }, { copies });
+        await q.print(c, [
+            { type: 'raw', format: 'html', flavor: 'plain', data: doc, options: { language: 'ESCPOS', dotDensity: 'double', pageWidth: DOTS[printer.paper] || 576 } },
+            { type: 'raw', format: 'command', flavor: 'plain', data: '\n\n\n\x1D\x56\x41\x10' }, // تغذية ثم قص الورق
+        ]);
+        return 'network';
+    }
+    const c = q.configs.create(printer.device, { copies, units: 'mm', scaleContent: true, margins: 0 });
+    await q.print(c, [{ type: 'pixel', format: 'html', flavor: 'plain', data: doc, options: { pageWidth: MM[printer.paper] || 72 } }]);
+    return 'qz';
+};
+
+// المقاس في رابط المستند (الفاتورة والسندات تقبل format وwidth)
+const sized = (url, format) => {
+    const u = new URL(abs(url));
+    if (format === 'a4') { u.searchParams.set('format', 'a4'); u.searchParams.delete('width'); }
+    else if (format === '80' || format === '58') { u.searchParams.set('format', 'thermal'); u.searchParams.set('width', format); }
+    return u.href;
+};
+const withAutoprint = (url) => { const u = new URL(abs(url)); u.searchParams.set('autoprint', '1'); return u.href; };
+const withoutAutoprint = (url) => { const u = new URL(abs(url)); u.searchParams.delete('autoprint'); return u.href; };
+
+const log = (cfg, data) => { if (cfg?.log_url) post(cfg.log_url, { register: cfg.register, ...data }).catch(() => {}); };
+const DOC_NAMES = { invoice: 'الفاتورة', refund: 'المرتجع', voucher: 'السند', release_slip: 'ورقة الفسح', kitchen: 'تذكرة المطبخ', restaurant_bill: 'فاتورة الطاولة', label: 'الملصقات', z_report: 'تقرير الوردية', test: 'صفحة الاختبار' };
+
+/**
+ * lfeenPrint(doc, url, {title, printer, copies, mode, fallback}) → Promise<status>.
+ * بلا إعداد صندوق على الجهاز: fallback = 'frame' (الإطار المخفي كما كان) أو 'dialog' (المعاينة كما كانت، الافتراضي).
+ */
+window.lfeenPrint = async (doc, url, opts = {}) => {
+    const cfg = await config();
+    const s = cfg?.docs?.[doc] || {};
+    const printer = opts.printer || (s.printer_id ? cfg?.printers?.[s.printer_id] : null);
+    const copies = Math.max(1, Math.min(5, +(opts.copies || s.copies || 1)));
+    const mode = opts.mode || s.mode || (opts.fallback === 'frame' ? 'direct' : 'preview');
+    const target = s.format && cfg?.docs?.[doc] ? sized(url, s.format) : abs(url);
+    const title = opts.title || __(DOC_NAMES[doc] || 'المستند');
+    const base = { printer_id: printer?.id || null, document: doc, title, url: target, copies };
+    if (mode === 'preview') {
+        window.printDialog.open(withoutAutoprint(target));
+        if (cfg) log(cfg, { ...base, status: 'preview', via: 'dialog' });
+        return 'preview';
+    }
+    if (printer && printer.connection !== 'browser') {
+        try {
+            const via = await viaQz(cfg, printer, target, copies);
+            log(cfg, { ...base, status: 'printed', via });
+            return 'printed';
+        } catch (e) {
+            // الفشل لا يؤخر الكاشير: نافذة الطباعة فورًا وتنبيه بالسبب
+            window.printDialog.open(withoutAutoprint(target)); // النافذة أولًا فيظهر التنبيه فوقها
+            window.toast?.(__('تعذرت الطباعة على «:p»: :e. فُتحت نافذة الطباعة.').replace(':p', printer.name).replace(':e', String(e.message || e).replace(/[.\s]+$/, '')), 'warning');
+            log(cfg, { ...base, status: 'fallback', via: 'dialog', error: String(e.message || e).slice(0, 400) });
+            return 'fallback';
+        }
+    }
+    for (let i = 0; i < copies; i++) { if (i) await wait(2500); window.printFrame(withAutoprint(target)); }
+    if (cfg) log(cfg, { ...base, status: 'sent', via: 'browser' });
+    return 'sent';
+};
+
+// روابط الطباعة في كل الصفحات: المستندات التي لها إعداد في صندوق الجهاز تتبعه (app.js يسأل قبل فتح المعاينة)
+const DOC_OF = [
+    [/^\/invoices\/[^/]+\/print$/, 'invoice'],
+    [/^\/invoices\/[^/]+\/receipt$|\/release-slip|\/slips(\/|$)/, 'release_slip'],
+    [/^\/vouchers\/\d+\/?$|^\/deposits\/[^/]+\/voucher$|\/vouchers\/[^/]+\/print$/, 'voucher'],
+    [/^\/sessions\/[^/]+\/report$/, 'z_report'],
+    [/\/tickets\/[^/]+\/print$/, 'kitchen'],
+    [/\/bill$/, 'restaurant_bill'],
+];
+window.lfeenPrint.docOf = (href) => {
+    try { const p = new URL(href, location.href).pathname; return DOC_OF.find(([re]) => re.test(p))?.[1] || null; } catch { return null; }
+};
+// يُستدعى من معالج روابط الطباعة: true = تولّاها (مستند معروف وجهاز له صندوق)
+window.lfeenPrint.route = (href) => {
+    const doc = window.lfeenPrint.docOf(href);
+    if (!doc || !(window.PRINT_CFG || localStorage.getItem(REG_KEY))) return false;
+    window.lfeenPrint(doc, href);
+    return true;
+};
+window.lfeenPrint.remember = (register) => { if (register) localStorage.setItem(REG_KEY, register); };
+
+// ===== الطابور: جهاز فيه الوسيط يأخذ تذاكر فرعه على طابعات الشبكة (والمحلية التي عليه) ويطبعها ويرد بالنتيجة =====
+window.lfeenPrint.agent = (cfg) => {
+    if (!cfg?.agent || !cfg.claim_url || window.lfeenPrint.agentOn) return;
+    window.lfeenPrint.agentOn = true;
+    let local = null, busy = false, warned = {};
+    const tick = async () => {
+        if (busy) return;
+        busy = true;
+        try {
+            const q = await qz(cfg);
+            local ??= await q.printers.find().catch(() => []);
+            const r = await post(cfg.claim_url, { branch: cfg.branch, local: [].concat(local || []) });
+            const { jobs = [] } = r.ok ? await r.json() : {};
+            for (const j of jobs) {
+                let status = 'printed', error = null, via = null;
+                try { via = await viaQz(cfg, j.printer, j.url, j.copies || 1); } catch (e) { status = 'failed'; error = String(e.message || e).slice(0, 400); }
+                await post(j.result_url, { status, error, via }).catch(() => {});
+                if (status === 'failed' && !warned[j.printer?.id]) {
+                    warned[j.printer?.id] = true; setTimeout(() => delete warned[j.printer?.id], 60000);
+                    window.toast?.(__('تعذرت طباعة «:t» على «:p». ستُعاد المحاولة تلقائيًا.').replace(':t', j.title || '').replace(':p', j.printer?.name || ''), 'error');
+                }
+            }
+        } catch { /* لا وسيط على هذا الجهاز: يطبعها جهاز آخر في الفرع */ }
+        busy = false;
+    };
+    tick();
+    setInterval(tick, 5000);
+};
+
+// نقطة البيع وشاشة المطبخ تمرران إعدادهما، فيبدأ الطابور إن كان في الفرع طابعة تحتاج الوسيط
+addEventListener('DOMContentLoaded', () => {
+    if (window.PRINT_CFG?.register) window.lfeenPrint.remember(window.PRINT_CFG.register);
+    if (window.PRINT_CFG?.agent) window.lfeenPrint.agent(window.PRINT_CFG);
+});
+
+// وسيط الطباعة على هذا الجهاز وأسماء طابعاته (صفحة الطابعات)، ويرفض إن لم يكن متصلًا
+window.lfeenPrint.probe = async (cfg) => { qzDown = 0; const q = await qz(cfg); return [].concat(await q.printers.find().catch(() => [])); };
+
+// اختبار طابعة من صفحة الطابعات: يطبع صفحة الاختبار مباشرة عليها ويعرض النتيجة
+window.lfeenPrint.test = async (printer, url, cfg) => {
+    const c = { ...(window.PRINT_CFG || {}), ...cfg };
+    const base = { printer_id: printer.id, document: 'test', title: __('اختبار «:p»').replace(':p', printer.name), url: abs(url), copies: 1 };
+    if (printer.connection === 'browser') {
+        window.printFrame(withAutoprint(url));
+        log(c, { ...base, status: 'sent', via: 'browser' });
+        return { ok: true, message: __('أُرسلت صفحة الاختبار إلى طابعة الجهاز.') };
+    }
+    try {
+        const via = await viaQz(c, printer, url, 1);
+        log(c, { ...base, status: 'printed', via });
+        return { ok: true, message: __('طُبعت صفحة الاختبار على «:p».').replace(':p', printer.name) };
+    } catch (e) {
+        log(c, { ...base, status: 'failed', error: String(e.message || e).slice(0, 400) });
+        return { ok: false, message: String(e.message || e) };
+    }
+};

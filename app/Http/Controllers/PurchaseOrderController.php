@@ -270,7 +270,7 @@ class PurchaseOrderController extends Controller
     {
         $this->own($request, $purchaseOrder);
 
-        return view('purchase-orders.a4', $this->docData($purchaseOrder) + ['pdfUrl' => route('purchase-orders.pdf', $purchaseOrder), 'backUrl' => route('purchase-orders.show', $purchaseOrder)]);
+        return view('purchase-orders.a4', self::docData($purchaseOrder) + ['pdfUrl' => route('purchase-orders.pdf', $purchaseOrder), 'backUrl' => route('purchase-orders.show', $purchaseOrder)]);
     }
 
     public function pdf(Request $request, PurchaseOrder $purchaseOrder): Response
@@ -288,7 +288,7 @@ class PurchaseOrderController extends Controller
             $po->forceFill(['supplier_seen_at' => now()])->save();
         }
 
-        return view('purchase-orders.a4', $this->docData($po) + ['pdfUrl' => \App\Support\StoreDomain::route('purchase-orders.public.pdf', $token)]);
+        return view('purchase-orders.a4', self::docData($po) + ['pdfUrl' => \App\Support\StoreDomain::route('purchase-orders.public.pdf', $token)]);
     }
 
     public function publicPdf(string $token): Response
@@ -296,7 +296,7 @@ class PurchaseOrderController extends Controller
         return $this->pdfResponse(PurchaseOrder::where('public_token', $token)->whereNotIn('status', ['draft', 'cancelled'])->firstOrFail());
     }
 
-    private function docData(PurchaseOrder $po, bool $forPdf = false): array
+    public static function docData(PurchaseOrder $po, bool $forPdf = false): array
     {
         $po->loadMissing('items', 'supplier', 'location.branch', 'user', 'branch.establishment');
 
@@ -308,7 +308,7 @@ class PurchaseOrderController extends Controller
 
     private function pdfResponse(PurchaseOrder $po): Response
     {
-        $data = $this->docData($po, true);
+        $data = self::docData($po, true);
 
         return response(InvoicePdf::fromHtml(view('purchase-orders.a4', $data)->render(), __('أمر شراء :number', ['number' => $po->number])), 200, [
             'Content-Type' => 'application/pdf',

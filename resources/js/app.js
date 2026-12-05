@@ -2,15 +2,44 @@
 window.__ = (s) => (window.I18N && window.I18N[s]) || s;
 import './datepicker.js';
 import './logo-editor.js';
+import './image-crop.js';
+import './address-map.js';
+import './geo-picker.js';
+import './zone-editor.js';
+import './place-picker.js';
+import './prefs-format.js';
 // مع متغيرات: __f('أضفت :n سطر', {n: 3})
 const __f = (s, p = {}) => Object.entries(p).reduce((r, [k, v]) => r.split(':' + k).join(v), __(s));
 
 import './terminals';
+import './camera-scan.js';
+import './printing.js';
 
-// الوضع الفاتح/الداكن: يتحفظ في المتصفح، والافتراضي حسب إعداد الجهاز
+// تفضيلات المستخدم (TAS-2768): window.PREFS من القالب، والحفظ على الحساب فتتبعه على كل أجهزته
+const PREFS = window.PREFS ?? {};
+const savePref = (data) => {
+    const token = document.querySelector('meta[name=csrf-token]')?.content;
+    if (!token || !document.body?.dataset.prefsUrl) return;
+    fetch(document.body.dataset.prefsUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': token }, body: JSON.stringify(data) }).catch(() => {});
+};
+
+// الوضع الفاتح/الداكن: زر الرأس يثبّت الوضع المعاكس للحالي (و«حسب الجهاز» من صفحة التفضيلات)
 window.toggleTheme = () => {
     const dark = document.documentElement.classList.toggle('dark');
-    localStorage.setItem('theme', dark ? 'dark' : 'light');
+    PREFS.theme = dark ? 'dark' : 'light';
+    localStorage.setItem('theme', PREFS.theme);
+    savePref({ theme: PREFS.theme });
+};
+// اختيار قديم كان في المتصفح فقط: يُنقل إلى الحساب مرة واحدة
+if (PREFS.migrateTheme) { savePref({ theme: PREFS.theme }); localStorage.themeSynced = '1'; }
+// «حسب الجهاز»: يتبع تغيّر وضع الجهاز أثناء فتح الصفحة
+if (PREFS.theme === 'system') matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', (e) => document.documentElement.classList.toggle('dark', e.matches));
+
+// طيّ القائمة الجانبية وفتحها من زر الرأس: يُحفظ في التفضيلات (إلا في نقطة البيع، فطيّها هناك له تفضيل مستقل)
+window.toggleNavRail = (btn) => {
+    const on = document.documentElement.classList.toggle('nav-rail');
+    btn?.setAttribute('aria-pressed', on);
+    if (document.body.dataset.route !== 'pos') savePref({ nav_collapsed: on });
 };
 
 // تابات داخل الصفحة: <div data-tabs="key"> فيه [data-tab=x] و[data-panel=x]. التاب يتحفظ في الرابط (#tab-x) فيرجع له بعد الحفظ أو التحديث
@@ -37,6 +66,33 @@ const initTabs = (root) => {
     // رابط #tab-x داخل نفس الصفحة
     addEventListener('hashchange', () => { const k = location.hash.slice(5); if (location.hash.startsWith('#tab-') && tabs.some((t) => t.dataset.tab === k)) show(k, false); });
 };
+// السايد بار المطوي يتوسع بمرور المؤشر: :hover في CSS، وهذه الفئة احتياط لمتصفحات لا تحدّث :hover
+// (نافذة غير نشطة في تطبيق سطح المكتب، أو تغيّر العرض تحت المؤشر). تأخير الإغلاق يمنع الارتجاف عند الحافة
+// وفي تفضيل «بالنقر فقط» (html.nav-click) لا يتوسع بالمرور: النقر على القائمة يفتحها، والنقر خارجها أو Esc يطويها
+const navClick = () => document.documentElement.classList.contains('nav-click');
+document.querySelectorAll('.side-rail > aside').forEach((aside) => {
+    let t;
+    aside.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch' && !navClick()) { clearTimeout(t); aside.classList.add('rail-open'); } });
+    aside.addEventListener('pointerleave', () => { if (navClick()) return; clearTimeout(t); t = setTimeout(() => aside.classList.remove('rail-open'), 120); });
+    aside.addEventListener('click', (e) => {
+        if (!navClick() || aside.classList.contains('rail-open') || getComputedStyle(aside).position !== 'fixed') return;
+        // النقرة الأولى على القائمة المطوية تفتحها فقط (حتى لو وقعت على رابط)، والتالية تتنقل
+        if (e.target.closest('a')) e.preventDefault();
+        aside.classList.add('rail-open');
+    }, true);
+    document.addEventListener('click', (e) => { if (navClick() && !aside.contains(e.target)) aside.classList.remove('rail-open'); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && aside.classList.contains('rail-open')) { aside.classList.remove('rail-open'); document.activeElement?.blur(); } });
+});
+
+// صوت عند زيادة تنبيهات الجرس منذ آخر صفحة (تفضيل «صوت التنبيهات»)
+(() => {
+    const bell = document.querySelector('[data-bell]');
+    if (!bell) return;
+    const n = +bell.dataset.bell, last = +(sessionStorage.bellCount ?? n);
+    sessionStorage.bellCount = n;
+    if (PREFS.bell_sound && n > last) window.prefBeep?.();
+})();
+
 // السايد بار أكورديون: فتح قسم يقفل الباقي
 document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-nav-toggle]');
@@ -56,7 +112,7 @@ document.readyState === 'loading' ? addEventListener('DOMContentLoaded', bootTab
 // جديدًا (أو ينتقل إلى تابها إن كان مفتوحًا)، والتنقل داخل الشاشة نفسها وإرسال النماذج يحدّثان رابط التاب الحالي.
 const ws = (() => {
     const bar = document.getElementById('wsBar');
-    if (!bar) return null;
+    if (!bar || document.documentElement.classList.contains('in-frame')) return null; // داخل نافذة منبثقة: لا تابات عمل (sessionStorage مشترك مع الصفحة الأم)
     const KEY = 'ws.tabs', ACT = 'ws.active', NEW = 'ws.new', MAX = 12;
     const read = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || []; } catch { return []; } };
     const save = (tabs, active) => { sessionStorage.setItem(KEY, JSON.stringify(tabs)); sessionStorage.setItem(ACT, active); };
@@ -158,6 +214,16 @@ const ws = (() => {
 })();
 window.ws = ws;
 
+// داخل نافذة منبثقة (html.in-frame، TAS-3039): رابط إلى شاشة الصفحة الأم نفسها يُفتح فيها لا داخل الإطار
+if (document.documentElement.classList.contains('in-frame')) {
+    document.addEventListener('click', (e) => {
+        const a = e.target.closest('a[href]');
+        if (!a || a.target || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const u = new URL(a.href, location.href);
+        if (u.origin === location.origin && u.pathname === top.location.pathname) { e.preventDefault(); top.location.href = u.href; }
+    });
+}
+
 // عنوان الصفحة الثابت: يأخذ مكانه تحت الرأس وتابات العمل، ويظهر له حد سفلي عندما يلتصق
 (() => {
     const top = document.getElementById('topBar'), head = document.getElementById('pageHead');
@@ -176,7 +242,7 @@ const picker = (() => {
     const norm = (s) => String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
         .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s+/g, ' ').trim();
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const T = Object.fromEntries(Object.entries({ customer: ['العميل', 'عميل', 'ابحث بالاسم أو الجوال أو الرقم الضريبي…'], supplier: ['المورد', 'مورد', 'ابحث باسم المورد أو جواله أو رقمه الضريبي…'], any: ['الطرف', 'طرف', 'ابحث بالاسم أو الجوال…'], product: ['الصنف', 'صنف', 'ابحث باسم الصنف أو رمزه…'], account: ['الحساب', 'حساب', 'ابحث برقم الحساب أو اسمه…'] }).map(([k, v]) => [k, v.map((s) => __(s))]));
+    const T = Object.defineProperties({}, Object.fromEntries(Object.entries({ customer: ['العميل', 'عميل', 'ابحث بالاسم أو الجوال أو الرقم الضريبي…'], supplier: ['المورد', 'مورد', 'ابحث باسم المورد أو جواله أو رقمه الضريبي…'], any: ['الطرف', 'طرف', 'ابحث بالاسم أو الجوال…'], product: ['الصنف', 'صنف', 'ابحث باسم الصنف أو رمزه…'], account: ['الحساب', 'حساب', 'ابحث برقم الحساب أو اسمه…'], activity: ['النشاط', 'نشاطًا', 'ابحث عن نشاطك، مثل: إطارات أو صيدلية أو مقهى…'] }).map(([k, v]) => [k, { get: () => v.map((s) => __(s)), enumerable: true }]))); // تُترجم عند الاستعمال: بعض الصفحات تعرّف I18N بعد هذا السكربت
     let dlg, sel, rows = [], hi = 0, editId = null; // editId = الطرف الجاري تعديله من النافذة
 
     const build = () => {
@@ -189,10 +255,13 @@ const picker = (() => {
             </div>
             <div data-pk-find>
                 <div class="p-4 pb-2">
-                    <div class="relative">
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                    <div class="relative min-w-0 flex-1">
                         <svg class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-                        <input type="text" class="input !rounded-xl !py-2.5 !ps-9 !pe-28" data-pk-q autocomplete="off" aria-label="${__('بحث')}">
+                        <input type="text" class="input !h-full !rounded-xl !py-2.5 !ps-9 !pe-28" data-pk-q autocomplete="off" aria-label="${__('بحث')}">
                         <button type="button" class="btn btn-primary absolute end-1.5 top-1/2 !h-8 -translate-y-1/2 !px-3 !py-0 text-xs" data-pk-add>+ ${__('إضافة')}</button>
+                    </div>
+                    <select class="input shrink-0 !rounded-xl !py-2.5 sm:!w-auto sm:max-w-[45%]" data-pk-grp aria-label="${__('الفئة')}" hidden></select>
                     </div>
                     <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span data-pk-count></span><span class="hidden sm:inline"><span class="kbd">↑</span> <span class="kbd">↓</span> ${__('للتنقل')} · <span class="kbd">Enter</span> ${__('اختيار')}<span data-pk-addhint> · <span class="kbd">Alt</span>+<span class="kbd">N</span> ${__('إضافة')}</span></span></div>
                 </div>
@@ -215,10 +284,17 @@ const picker = (() => {
                         <div data-pk-ind><label class="label" for="pk-nid">${__('الهوية / الإقامة')}</label><input id="pk-nid" name="national_id" class="input" dir="ltr" inputmode="numeric" maxlength="10" placeholder="1xxxxxxxxx"><p class="pk-err" data-err="national_id"></p></div>
                         <div data-pk-vatbox><label class="label" for="pk-vat">${__('الرقم الضريبي')} <span class="text-xs font-normal text-slate-400">(${__('اختياري')})</span></label><input id="pk-vat" name="vat_number" class="input" dir="ltr" inputmode="numeric" maxlength="15" placeholder="3xxxxxxxxxxxxx3"><p class="pk-err" data-err="vat_number"></p></div>
                         <div data-pk-co hidden><label class="label" for="pk-cr">${__('السجل التجاري')}</label><input id="pk-cr" name="cr_number" class="input" dir="ltr" maxlength="20"><p class="pk-err" data-err="cr_number"></p></div>
+                        <div class="sm:col-span-2" data-pk-addr data-geo-row><label class="label" for="pk-short">${__('العنوان المختصر')}</label>
+                            <div class="flex flex-wrap gap-2"><input id="pk-short" name="short_address" class="input min-w-0 flex-1 basis-36 font-mono uppercase tracking-wider" dir="ltr" maxlength="8" placeholder="ABCD1234" autocomplete="off">
+                            ${window.GeoPick?.enabled ? `<button type="button" class="btn btn-ghost shrink-0" data-geo-fetch>${__('جلب الموقع')}</button><button type="button" class="btn btn-ghost shrink-0" data-geo-map>${__('من الخريطة')}</button>` : ''}</div>
+                            <p class="pk-err" data-err="primary.short_address"></p><input type="hidden" name="region"><input type="hidden" name="lat"><input type="hidden" name="lng"></div>
                         <div data-pk-addr><label class="label" for="pk-city">${__('المدينة')}</label><input id="pk-city" name="city" class="input"><p class="pk-err" data-err="primary.city"></p></div>
                         <div data-pk-addr><label class="label" for="pk-dist">${__('الحي')}</label><input id="pk-dist" name="district" class="input"><p class="pk-err" data-err="primary.district"></p></div>
                         <div data-pk-addr><label class="label" for="pk-street">${__('الشارع')}</label><input id="pk-street" name="street" class="input"><p class="pk-err" data-err="primary.street"></p></div>
-                        <div class="sm:col-span-2" data-pk-addr><label class="label" for="pk-details">${__('وصف أو رابط الموقع')}</label><input id="pk-details" name="details" class="input" placeholder="${__('بجانب…، أو رابط خرائط Google')}"><p class="pk-err" data-err="primary.details"></p></div>
+                        <div data-pk-addr><label class="label" for="pk-bld">${__('رقم المبنى')}</label><input id="pk-bld" name="building" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="20"><p class="pk-err" data-err="primary.building"></p></div>
+                        <div data-pk-addr><label class="label" for="pk-add">${__('الرقم الإضافي')}</label><input id="pk-add" name="additional_number" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="4"><p class="pk-err" data-err="primary.additional_number"></p></div>
+                        <div data-pk-addr><label class="label" for="pk-zip">${__('الرمز البريدي')}</label><input id="pk-zip" name="postal_code" class="input tabular-nums" dir="ltr" inputmode="numeric" maxlength="5"><p class="pk-err" data-err="primary.postal_code"></p></div>
+                        <div class="sm:col-span-2" data-pk-addr><label class="label" for="pk-details">${__('وصف المبنى')}</label><input id="pk-details" name="details" class="input" maxlength="255" placeholder="${__('مثال: عمارة بيضاء، الدور الثاني')}"><p class="pk-err" data-err="primary.details"></p></div>
                         <div class="sm:col-span-2"><label class="label" for="pk-notes">${__('ملاحظات')}</label><textarea id="pk-notes" name="notes" rows="2" class="input" maxlength="1000" placeholder="${__('تظهر للموظفين فقط')}"></textarea><p class="pk-err" data-err="notes"></p></div>
                     </div>
                 </details>
@@ -232,9 +308,10 @@ const picker = (() => {
         $('[data-pk-close]').onclick = () => dlg.close();
         dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
         $('[data-pk-q]').addEventListener('input', () => { hi = 0; list(); });
+        $('[data-pk-grp]').addEventListener('change', () => { hi = 0; list(); $('[data-pk-q]').focus(); });
         $('[data-pk-q]').addEventListener('keydown', (e) => {
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hi = Math.max(0, Math.min(rows.length - 1, hi + (e.key === 'ArrowDown' ? 1 : -1))); mark(); }
-            if (e.key === 'Enter') { e.preventDefault(); rows[hi] ? choose(rows[hi].value) : addMode(); }
+            if (e.key === 'Enter') { e.preventDefault(); rows[hi] ? choose(rows[hi].value) : $('[data-pk-vat]') ? byVat() : addMode(); }
         });
         dlg.addEventListener('keydown', (e) => { if (e.altKey && (e.key === 'n' || e.key === 'ى')) { e.preventDefault(); addMode(); } });
         $('[data-pk-add]').onclick = () => addMode();
@@ -251,19 +328,27 @@ const picker = (() => {
     const opts = () => [...sel.options].map((o) => {
         const [name, ...rest] = o.textContent.split(' · '), phone = o.dataset.phone || '';
         const meta = [phone && !o.textContent.includes(phone) ? phone : '', ...rest.map((x) => x.trim())].filter(Boolean).join(' · ');
-        return { value: o.value, name: name.trim(), meta, hay: norm(o.textContent + ' ' + Object.values(o.dataset).join(' ')), empty: o.value === '' };
+        // الخيارات داخل optgroup تُعرض تحت عنوان مجموعتها، والبحث باسم المجموعة يجد كل خياراتها
+        const group = o.parentElement?.tagName === 'OPTGROUP' ? o.parentElement.label : '';
+        return { value: o.value, name: name.trim(), meta, group, hay: norm(o.textContent + ' ' + group + ' ' + Object.values(o.dataset).join(' ')), empty: o.value === '' };
     });
     // الجوال بأي صيغة: ‎+966 و966 و00966 تصير 0 (والأرقام العربية يوحّدها norm)
     const phoneQ = (w) => (/^(\+|00)?9665\d*$/.test(w) ? w.replace(/^(\+|00)?966/, '0') : w);
+    // عدد الأنشطة بصيغة العدد (نشاط واحد، نشاطان، 3–10 أنشطة، 11+ نشاطًا؛ وبالإنجليزية activity/activities)، وبقية الأنواع كما هي
+    const countText = (n) => sel.dataset.picker !== 'activity' ? `${n} ${T[sel.dataset.picker][1]}`
+        : document.documentElement.lang === 'en' ? (n === 1 ? '1 activity' : `${n} activities`)
+        : (n === 1 ? 'نشاط واحد' : n === 2 ? 'نشاطان' : n % 100 >= 3 && n % 100 <= 10 ? `${n} أنشطة` : `${n} نشاطًا`);
     const editable = () => ['customer', 'supplier', 'any'].includes(sel.dataset.picker) && sel.dataset.pickerAdd !== '0';
     const list = () => {
         const q = norm($('[data-pk-q]').value), words = q.split(' ').filter(Boolean).map(phoneQ);
-        const all = opts();
-        rows = all.filter((r) => (r.empty ? !words.length : words.every((w) => r.hay.includes(w)))).slice(0, 80);
+        // قائمة الفئة (data-picker-groups="1") تحصر الخيارات في مجموعة واحدة، وتعمل مع البحث معًا
+        const grp = $('[data-pk-grp]').hidden ? '' : $('[data-pk-grp]').value;
+        const all = opts().filter((r) => !grp || r.group === grp);
+        rows = all.filter((r) => (r.empty ? !words.length : words.every((w) => r.hay.includes(w)))).slice(0, all.some((r) => r.group) ? 300 : 80);
         const total = all.filter((r) => !r.empty).length, found = rows.filter((r) => !r.empty).length;
-        $('[data-pk-count]').textContent = words.length ? __f(':found نتيجة من :total', { found, total }) : `${total} ${T[sel.dataset.picker][1]}`;
+        $('[data-pk-count]').textContent = words.length ? __f(':found نتيجة من :total', { found, total }) : countText(total);
         const add = sel.dataset.pickerAdd !== '0';
-        $('[data-pk-list]').innerHTML = rows.length ? rows.map((r, i) => `
+        $('[data-pk-list]').innerHTML = rows.length ? rows.map((r, i) => `${r.group && r.group !== rows[i - 1]?.group ? `<li role="presentation" class="pk-group">${esc(r.group)}</li>` : ''}
             <li role="option" data-v="${esc(r.value)}" data-i="${i}" class="pk-row${r.value === sel.value ? ' pk-cur' : ''}" aria-current="${r.value === sel.value}">
                 ${r.value === sel.value
                     ? `<span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900" title="${__('المختار')}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`
@@ -271,10 +356,40 @@ const picker = (() => {
                 <span class="min-w-0 flex-1"><span class="block truncate font-medium">${esc(r.name)}${r.value === sel.value ? ` <span class="text-xs font-normal text-slate-500">· ${__('المختار')}</span>` : ''}</span>${r.meta ? `<span class="block truncate text-xs text-slate-500">${r.meta.split(' · ').map((m) => /^[\d+]+$/.test(m) ? `<bdi dir="ltr">${esc(m)}</bdi>` : esc(m)).join(' · ')}</span>` : ''}</span>
                 ${!r.empty && editable() ? `<button type="button" class="pk-edit" data-pk-edit="${esc(r.value)}" title="${__('تعديل البيانات')}" aria-label="${__('تعديل البيانات')}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button>` : ''}
             </li>`).join('')
+            : vatQ() && add && sel.dataset.picker !== 'supplier' ? `<li class="px-4 py-8 text-center text-sm text-slate-500"><p>${__('لا يوجد عميل بهذا الرقم الضريبي في ملفاتك.')}</p><div class="mt-3"><button type="button" class="btn btn-primary" data-pk-vat>${__('جلب بيانات المنشأة بالرقم الضريبي')}</button></div><p class="pk-err mt-2" data-pk-vaterr></p></li>`
             : `<li class="px-4 py-10 text-center text-sm text-slate-500">${__f('لا توجد نتائج لـ «:q».', { q: esc($('[data-pk-q]').value) })}${add ? `<div class="mt-3"><button type="button" class="btn btn-primary" data-pk-add2>+ ${__f('إضافة «:q» ك:what جديد', { q: esc($('[data-pk-q]').value), what: T[sel.dataset.picker][1] })}</button></div>` : ''}</li>`;
         dlg.querySelector('[data-pk-add2]')?.addEventListener('click', addMode);
+        dlg.querySelector('[data-pk-vat]')?.addEventListener('click', byVat);
         mark();
     };
+    // رقم ضريبي سعودي في البحث (15 رقمًا يبدأ وينتهي بـ 3، والأرقام العربية يوحّدها norm)
+    const vatQ = () => { const d = norm($('[data-pk-q]').value).replace(/\s/g, ''); return /^3\d{13}3$/.test(d) ? d : null; };
+    // عميل المنشأة بالرقم الضريبي فقط: من ملفاتنا أو دليل المنصة بالاسم والسجل والعنوان الوطني، وإلا تُكمل بياناته مرة واحدة
+    async function byVat() {
+        const vat = vatQ(), btn = $('[data-pk-vat]'), err = $('[data-pk-vaterr]');
+        if (!vat || !btn) return;
+        btn.disabled = true; btn.textContent = __('جارٍ البحث…');
+        try {
+            const r = await fetch('/parties/by-vat', { method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '' },
+                body: JSON.stringify({ vat }) });
+            const d = await r.json().catch(() => ({}));
+            if (r.ok) {
+                addOption(d.party);
+                window.toast?.(d.source === 'directory' ? __f('أُضيفت «:name» ببياناتها كاملة من الرقم الضريبي.', { name: d.party.name }) : __f('اختير «:name».', { name: d.party.name }), d.party.gaps?.length ? 'warning' : 'success');
+                return;
+            }
+            if (r.status === 404) {
+                // غير موجودة في الدليل: نموذج الإضافة كشركة والرقم الضريبي مكتوب، مع رسالة الخادم
+                addMode(); const f = $('[data-pk-form]');
+                f.kind.value = 'company'; vatHint(); f.vat_number.value = vat; f.phone.value = ''; f.name.value = '';
+                $('[data-pk-adv]').open = true; $('[data-err=name]').textContent = d.message || ''; f.name.focus();
+                return;
+            }
+            err.textContent = d.message || __('تعذّر البحث — حاول مرة أخرى.');
+        } catch { err.textContent = __('لا يوجد اتصال بالخادم — البحث يحتاج إلى اتصال بالإنترنت.'); }
+        finally { if (btn.isConnected) { btn.disabled = false; btn.textContent = __('جلب بيانات المنشأة بالرقم الضريبي'); } }
+    }
     // التمرير داخل القائمة فقط (scrollIntoView كان يحرّك الصفحة كلها)
     const mark = () => dlg.querySelectorAll('.pk-row').forEach((li) => {
         const on = +li.dataset.i === hi; li.classList.toggle('pk-hi', on); li.setAttribute('aria-selected', on);
@@ -368,7 +483,7 @@ const picker = (() => {
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || document.querySelector('input[name=_token]')?.value || '' },
                 body: JSON.stringify({ type: sel.dataset.picker, kind: f.kind.value, name: f.name.value.trim(), phone: v('phone'), vat_number: co ? v('vat_number') : null,
                     email: v('email'), notes: v('notes'), national_id: co ? null : v('national_id'), cr_number: co ? v('cr_number') : null,
-                    move_phone: move, ...(editId ? {} : { primary: { city: v('city'), district: v('district'), street: v('street'), details: v('details') } }) }),
+                    move_phone: move, ...(editId ? {} : { primary: Object.fromEntries(['short_address', 'region', 'city', 'district', 'street', 'building', 'additional_number', 'postal_code', 'details', 'lat', 'lng'].map((k) => [k, v(k)])) }) }),
             });
             const d = await r.json().catch(() => ({}));
             if (r.ok) {
@@ -395,6 +510,10 @@ const picker = (() => {
         $('[data-pk-q]').value = ''; $('[data-pk-q]').placeholder = T[s.dataset.picker][2];
         $('[data-pk-add]').hidden = s.dataset.pickerAdd === '0'; $('[data-pk-addhint]').hidden = s.dataset.pickerAdd === '0';
         $('[data-pk-q]').classList.toggle('!pe-28', s.dataset.pickerAdd !== '0');
+        // الفئة تبدأ «الكل» مع كل فتح، وخياراتها مجموعات الحقل الحالية بعدد خيارات كل منها
+        const groups = s.dataset.pickerGroups === '1' ? [...s.querySelectorAll('optgroup')].filter((g) => g.children.length) : [];
+        $('[data-pk-grp]').hidden = groups.length < 2;
+        $('[data-pk-grp]').innerHTML = `<option value="">${__('الكل')}</option>` + groups.map((g) => `<option value="${esc(g.label)}">${esc(g.label)} (${g.children.length})</option>`).join('');
         findMode(); list(); dlg.showModal(); $('[data-pk-q]').focus();
         const cur = rows.findIndex((r) => r.value === s.value); if (cur > 0) { hi = cur; mark(); }
     };
@@ -411,8 +530,8 @@ const picker = (() => {
             <button type="button" class="pk-clear" aria-label="${__('مسح الاختيار')}" hidden>✕</button>
             <svg class="size-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>`;
         wrap.append(b);
-        // زر الإضافة ظاهر بجانب الحقل لا داخله
-        if (s.dataset.pickerAdd !== '0') {
+        // الإضافة من نافذة البحث نفسها (طلب حسن 02/12: لا زر «+» بجانب الحقل)، وdata-picker-plus="1" يُظهره حيث يلزم
+        if (s.dataset.pickerAdd !== '0' && s.dataset.pickerPlus === '1') {
             wrap.classList.add('flex', 'gap-1.5');
             b.classList.add('flex-1', 'min-w-0');
             const plus = document.createElement('button');
@@ -461,6 +580,34 @@ const productFinder = (() => {
     const money = (v) => (+v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     let dlg, cfg, rows = [], hi = 0, added = new Map();
     const $ = (s) => dlg.querySelector(s);
+    // مكتبة المنتجات (TAS-2978): نتائجها بعد أصناف المتجر، والاختيار ينشئ الصنف في الحساب بسعره المقترح
+    const LIB = document.querySelector('meta[name=product-library]')?.content, libCache = {};
+    let libTimer;
+    const libHits = (q) => {
+        const k = norm(q);
+        if (!LIB || !cfg.add || k.length < 2) return [];
+        if (k in libCache) return libCache[k];
+        clearTimeout(libTimer);
+        libTimer = setTimeout(async () => {
+            try {
+                const r = await fetch(LIB + '?q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                libCache[k] = r.ok ? ((await r.json()).items || []).map((x) => ({ ...x, lib: true })) : [];
+            } catch { libCache[k] = []; }
+            if (dlg?.open && norm($('[data-pf-q]').value) === k) list();
+        }, 250);
+        return [];
+    };
+    const adopt = async (x) => {
+        try {
+            const r = await fetch(LIB.replace(/search$/, 'items/' + x.id), { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '' } });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) return window.toast?.(Object.values(d.errors || {})[0]?.[0] || d.message || __('لم يُحفظ — حاول مرة أخرى.'), 'error');
+            Object.keys(libCache).forEach((k) => delete libCache[k]);
+            const all = cfg.items(), p = all.find((y) => y.id === d.product.id) || (all.push(d.product), cfg.onCreate?.(d.product), d.product);
+            window.toast?.(__f('أُضيف «:x» إلى أصنافك بسعر :p. عدّل السعر من صفحة الأصناف متى شئت.', { x: p.name, p: money(p.price) }), 'success');
+            choose(p);
+        } catch { window.toast?.(__('لا يوجد اتصال بالخادم — الإضافة تحتاج إلى اتصال بالإنترنت.'), 'error'); }
+    };
     const hay = (p) => p._hay ??= norm([p.name, p.sku, p.barcode, ...(p.codes || []), ...(p.units || []).map((u) => u.code || u.barcode)].filter(Boolean).join(' '));
     const defMeta = (p) => [p.sku && '#' + p.sku, p.unit, p.price != null && cfg.price !== false ? money(p.price) + ' ⃁' : null, p.stock != null ? __f('المتوفر :qty', { qty: +p.stock }) : null].filter(Boolean).join(' · ');
 
@@ -476,7 +623,7 @@ const productFinder = (() => {
                 <div class="p-4 pb-2">
                     <div class="relative">
                         <svg class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-                        <input type="text" class="input !rounded-xl !py-2.5 !ps-9 !pe-32" data-pf-q autocomplete="off" aria-label="${__('بحث')}" placeholder="${__('ابحث بالاسم أو الرمز أو الباركود…')}">
+                        <input type="text" class="input !rounded-xl !py-2.5 !ps-9 !pe-32" data-pf-q data-cam-scan="fill" data-cam-scan-end="7rem" autocomplete="off" aria-label="${__('بحث')}" placeholder="${__('ابحث بالاسم أو الرمز أو الباركود…')}">
                         <button type="button" class="btn btn-primary absolute end-1.5 top-1/2 !h-8 -translate-y-1/2 !px-3 !py-0 text-xs" data-pf-add>+ ${__('صنف جديد')}</button>
                     </div>
                     <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span data-pf-count></span><span class="hidden sm:inline"><span class="kbd">↑</span> <span class="kbd">↓</span> ${__('للتنقل')} · <span class="kbd">Enter</span> ${__('إضافة')} · <span class="kbd">Alt</span>+<span class="kbd">N</span> ${__('صنف جديد')}</span></div>
@@ -499,7 +646,7 @@ const productFinder = (() => {
                     <div><label class="label" for="pf-unit">${__('الوحدة')}</label><input id="pf-unit" name="unit" class="input" maxlength="20" placeholder="${__('حبة')}"><p class="pk-err" data-err="unit"></p></div>
                     <div><label class="label" for="pf-sku">${__('الرمز (SKU)')} <span class="text-xs font-normal text-slate-400">(${__('تلقائي')})</span></label><input id="pf-sku" name="sku" class="input" dir="ltr" maxlength="50"><p class="pk-err" data-err="sku"></p></div>
                 </div>
-                <div><label class="label" for="pf-bc">${__('الباركود')}</label><input id="pf-bc" name="barcode" class="input" dir="ltr" maxlength="64" placeholder="${__('امسح أو اكتب')}"><p class="pk-err" data-err="barcodes"></p></div>
+                <div><label class="label" for="pf-bc">${__('الباركود')}</label><div class="relative"><input id="pf-bc" name="barcode" class="input" data-cam-scan="fill" dir="ltr" maxlength="64" placeholder="${__('امسح أو اكتب')}"></div><p class="pk-err" data-err="barcodes"></p></div>
                 <p class="text-xs text-slate-500">${__('تُطبَّق الضريبة الافتراضية للمنشأة. ويمكنك إكمال الصورة والوحدات الإضافية والتصنيف لاحقًا من صفحة الأصناف.')}</p>
                 <div class="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
                     <button type="button" class="btn btn-ghost" data-pf-back>${__('العودة إلى البحث')}</button>
@@ -525,9 +672,18 @@ const productFinder = (() => {
     const list = () => {
         const words = norm($('[data-pf-q]').value).split(' ').filter(Boolean), items = cfg.items();
         rows = (words.length ? items.filter((p) => words.every((w) => hay(p).includes(w))) : items).slice(0, 100);
+        if (words.length) rows = [...rows, ...libHits($('[data-pf-q]').value.trim()).filter((x) => !items.some((p) => p.name === x.name))];
         $('[data-pf-count]').textContent = words.length ? __f(':found نتيجة من :total', { found: rows.length >= 100 ? '+100' : rows.length, total: items.length }) : __f(':count صنف', { count: items.length });
         const q = esc($('[data-pf-q]').value);
         $('[data-pf-list]').innerHTML = rows.length ? rows.map((p, i) => {
+            if (p.lib) {
+                return `${rows[i - 1]?.lib ? '' : `<li class="${i ? 'mt-1 border-t pt-2' : 'pt-1'} border-slate-200 px-3 pb-1 text-[11px] font-bold text-slate-500 dark:border-slate-700" data-pf-lib-head>${__('من مكتبة المنتجات — يُضاف إلى أصنافك عند اختياره')}</li>`}
+                <li role="option" data-i="${i}" class="pk-row" data-pf-lib>
+                    <span class="grid size-9 shrink-0 place-items-center rounded-lg border border-dashed border-slate-300 text-sm font-bold dark:border-slate-600">${esc(p.name.slice(0, 1))}</span>
+                    <span class="min-w-0 flex-1"><span class="block truncate font-medium">${esc(p.name)} <span class="badge">${__('المكتبة')}</span></span><span class="block truncate text-xs text-slate-500" dir="auto">${esc([p.size, p.category, p.barcode, __('سعر مقترح') + ' ' + money(p.price)].filter(Boolean).join(' · '))}</span></span>
+                    <span class="shrink-0 text-lg text-slate-300 dark:text-slate-600">＋</span>
+                </li>`;
+            }
             const n = added.get(p.id), meta = (cfg.meta || defMeta)(p);
             return `<li role="option" data-i="${i}" class="pk-row${n ? ' pk-cur' : ''}">
                 <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-sm font-bold dark:bg-slate-800">${esc(p.name.slice(0, 1))}</span>
@@ -551,6 +707,7 @@ const productFinder = (() => {
         $('[data-pf-done-note]').textContent = n ? __f(n === 1 ? 'أضفت :n سطر — تابع أو اضغط «تم».' : 'أضفت :n أسطر — تابع أو اضغط «تم».', { n }) : __('اضغط على الصنف لإضافته — تبقى النافذة مفتوحة لإضافة صنف آخر.');
     };
     const choose = (p) => {
+        if (p.lib) return adopt(p);
         cfg.onPick(p); added.set(p.id, (added.get(p.id) || 0) + 1); doneNote();
         const q = $('[data-pf-q]'); q.select(); list(); q.focus();
     };
@@ -606,6 +763,8 @@ const productFinder = (() => {
         input.removeAttribute('list');
         input.placeholder = __('ابحث عن صنف أو امسح الباركود…');
         const wrap = document.createElement('div'); wrap.className = 'relative';
+        // زر الكاميرا (camera-scan.js) قبل زري الاستعراض والإضافة
+        input.dataset.camScan = ''; input.dataset.camScanEnd = c.add ? '6.75rem' : '2.75rem';
         input.before(wrap); wrap.append(input); input.classList.add(c.add ? '!pe-28' : '!pe-12');
         wrap.insertAdjacentHTML('beforeend', `<div class="absolute end-1.5 top-1/2 flex -translate-y-1/2 gap-1">
             <button type="button" class="btn btn-ghost !h-8 !px-2.5 !py-0 text-xs" data-pf-browse title="${__('استعراض الأصناف')} (F2)" aria-label="${__('استعراض الأصناف')}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
@@ -648,8 +807,36 @@ const secTabs = (dlg) => {
         groups.forEach((els, k) => els.forEach((el) => el.classList.toggle('fd-off', k !== i)));
         body.scrollTop = 0;
         const on = bar.querySelector('.tab-on'); if (on) bar.scrollLeft += on.getBoundingClientRect().left < bar.getBoundingClientRect().left || on.getBoundingClientRect().right > bar.getBoundingClientRect().right ? on.getBoundingClientRect().left - bar.getBoundingClientRect().left - 16 : 0;
+        cur = i; dlg.onStep?.(i);
     };
-    bar.addEventListener('click', (e) => { const t = e.target.closest('[role=tab]'); if (t) show(+t.dataset.i); });
+    let cur = 0;
+    // خطوات (data-sec-steps): «التالي» و«السابق»، والانتقال إلى الأمام يتحقق من كل خطوة قبله، وزر الإرسال في آخر خطوة ظاهرة
+    if (dlg.hasAttribute('data-sec-steps')) {
+        const submit = dlg.querySelector('form button.btn-primary:not([type=button])');
+        const back = document.createElement('button'), next = document.createElement('button');
+        back.type = next.type = 'button'; back.className = 'btn btn-ghost'; next.className = 'btn btn-primary min-w-24';
+        back.textContent = __('السابق'); next.textContent = __('التالي'); back.dataset.stepBack = ''; next.dataset.stepNext = '';
+        submit.before(back, next);
+        const visible = () => [...bar.querySelectorAll('[role=tab]')].filter((t) => !t.hidden).map((t) => +t.dataset.i);
+        const bad = (k) => groups[k].flatMap((g) => (g.matches('input,select,textarea') ? [g] : [...g.querySelectorAll('input,select,textarea')])).find((el) => el.willValidate && !el.validity.valid);
+        const go = (i) => {
+            for (const k of visible().filter((k) => k >= cur && k < i)) { const el = bad(k); if (el) { show(k); el.reportValidity(); return; } }
+            show(i);
+        };
+        const sync = (i) => {
+            const v = visible(), last = v[v.length - 1];
+            back.hidden = i === v[0]; next.hidden = i === last; submit.hidden = i !== last;
+            bar.querySelectorAll('[role=tab]').forEach((t) => t.classList.toggle('tab-done', v.includes(+t.dataset.i) && +t.dataset.i < i));
+            v.forEach((k, n) => (bar.querySelector(`[data-i="${k}"] .tab-num`).textContent = (n + 1).toLocaleString(document.documentElement.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en')));
+            dlg.dispatchEvent(new CustomEvent('fd-step', { detail: i }));
+        };
+        dlg.onStep = sync;
+        next.addEventListener('click', () => { const v = visible(); go(v[v.indexOf(cur) + 1] ?? cur); });
+        back.addEventListener('click', () => { const v = visible(); show(v[v.indexOf(cur) - 1] ?? v[0]); });
+        bar.addEventListener('click', (e) => { const t = e.target.closest('[role=tab]'); if (t) go(+t.dataset.i); });
+    } else {
+        bar.addEventListener('click', (e) => { const t = e.target.closest('[role=tab]'); if (t) show(+t.dataset.i); });
+    }
     // التحقق بأنفسنا (المتصفح يشتكي من الحقول المطلوبة في تاب مخفي): أول حقل ناقص يفتح تابه، والتابات اللي فيها نواقص تتعلّم
     const form = dlg.querySelector('form');
     form.noValidate = true;
@@ -670,10 +857,11 @@ const secTabs = (dlg) => {
         if (k >= 0 && !groups[k].some((el) => el.querySelector(':invalid'))) bar.querySelector(`[data-i="${k}"] [data-err-count]`).classList.add('hidden');
     });
     // تاب مشروط: <div class="fd-sec" data-when="kind=company"> يظهر بس لما الحقل بهالقيمة، وحقوله تتعطل (ما تنرسل ولا تتحقق) لما يختفي
-    const conds = secs.map((sec) => sec.dataset.when?.split('='));
+    // data-when="field=value" أو "field!=value"
+    const conds = secs.map((sec) => { const w = sec.dataset.when; if (!w) return null; const neg = w.includes('!='); return [...w.split(neg ? '!=' : '='), neg]; });
     const applyWhen = () => conds.forEach((c, k) => {
         if (!c) return;
-        const on = form.elements[c[0]]?.value === c[1], tab = bar.querySelector(`[data-i="${k}"]`);
+        const on = (form.elements[c[0]]?.value === c[1]) !== c[2], tab = bar.querySelector(`[data-i="${k}"]`);
         tab.hidden = !on;
         groups[k].forEach((g) => (g.matches('input,select,textarea') ? [g] : g.querySelectorAll('input,select,textarea')).forEach((el) => (el.disabled = !on)));
         if (!on && tab.classList.contains('tab-on')) show(0);
@@ -686,7 +874,7 @@ const secTabs = (dlg) => {
 const bootSecTabs = () => document.querySelectorAll('dialog[data-sec-tabs]').forEach(secTabs);
 document.readyState === 'loading' ? addEventListener('DOMContentLoaded', bootSecTabs) : bootSecTabs();
 
-// تخصيص أعمدة القوائم: <table data-cols="مفتاح"> يضيف زر «الأعمدة» (في [data-cols-slot="مفتاح"] لو موجود، وإلا فوق الجدول)
+// تخصيص أعمدة القوائم: <table data-cols="مفتاح"> يضيف زر «الأعمدة» (في [data-cols-slot="مفتاح"] لو موجود، وإلا أيقونة في آخر خلية من رأس الجدول)
 // يخفي/يظهر الأعمدة بعناوينها، والاختيار ينحفظ على حساب المستخدم (window.TABLE_COLS من الخادم). أول عمود ثابت، و th[data-col-fixed] ما يتخفى.
 // كل جداول القوائم (5 أعمدة فأكثر) تحصل على الزر تلقائيًا بمفتاح اسم المسار؛ data-cols="off" يستثني جدولًا
 const autoCols = () => {
@@ -710,11 +898,20 @@ const colTables = () => (autoCols(), document.querySelectorAll('table[data-cols]
     const hidden = new Set((saved || defaults).filter((l) => labels.includes(l)));
     const style = document.createElement('style');
     document.head.append(style);
+    // الزر أيقونة صغيرة في آخر خلية ظاهرة من رأس الجدول، أو زر بنص داخل شريط أدوات الصفحة ([data-cols-slot]) حين يوجد
+    const slot = document.querySelector(`[data-cols-slot="${key}"]`);
+    const icon = '<svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" d="M4 4h16v16H4zM10 4v16M15 4v16"/></svg>';
     const box = document.createElement('details');
-    box.className = 'relative print:hidden';
-    box.innerHTML = '<summary class="btn btn-ghost cursor-pointer list-none select-none"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" d="M9 4v16M15 4v16M4 4h16v16H4z"/></svg>' + __('الأعمدة') + '<span data-n class="tab-count hidden"></span></summary>'
-        + '<div class="absolute end-0 z-30 mt-1 max-h-80 w-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"><div data-list></div>'
+    box.className = slot ? 'relative print:hidden' : 'cols-head float-end -my-1 ms-2 print:hidden';
+    box.dataset.colsMenu = key;
+    box.innerHTML = (slot
+        ? '<summary class="btn btn-ghost cursor-pointer list-none select-none">' + icon + __('الأعمدة') + '<span data-n class="tab-count hidden"></span><svg class="size-4 transition [[open]>summary_&]:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>'
+        : '<summary class="cols-btn" role="button"><span data-n class="hidden"></span>' + icon + '</summary>')
+        + '<div data-menu class="fixed z-50 max-h-80 w-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 text-start text-sm font-normal text-slate-700 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"><p class="px-2 pb-1 pt-0.5 text-xs font-semibold text-slate-500">' + __('الأعمدة الظاهرة') + '</p><div data-list></div>'
         + '<button type="button" data-reset class="mt-1 w-full rounded-lg px-2 py-1.5 text-start text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">' + __('الأعمدة الافتراضية') + '</button></div>';
+    const summary = box.querySelector('summary'), menu = box.querySelector('[data-menu]');
+    summary.setAttribute('aria-label', __('الأعمدة'));
+    summary.title = __('الأعمدة');
     const list = box.querySelector('[data-list]'), n = box.querySelector('[data-n]');
     const checks = [];
     let timer;
@@ -726,12 +923,21 @@ const colTables = () => (autoCols(), document.querySelectorAll('table[data-cols]
             body: JSON.stringify({ table: key, hidden: [...hidden], custom: hidden.size !== defaults.length || defaults.some((l) => !hidden.has(l)) }),
         }).then(() => { (window.TABLE_COLS ||= {})[key] = [...hidden]; }), 400);
     };
+    // في الرأس: الزر يسكن آخر عمود ظاهر (لو أخفى المستخدم العمود الأخير ينتقل إلى ما قبله)
+    const dock = () => {
+        if (slot) return;
+        const last = heads.filter((th, i) => !hidden.has(labels[i])).pop();
+        if (last && box.parentElement !== last) last.append(box);
+    };
     const apply = () => {
         style.textContent = labels.map((l, i) => (hidden.has(l) ? `table[data-cols="${key}"] tr > :nth-child(${i + 1}){display:none}` : '')).join('');
         n.textContent = hidden.size ? __f(':count مخفي', { count: hidden.size }) : '';
-        n.classList.toggle('hidden', !hidden.size);
+        n.classList.toggle('hidden', !hidden.size || !slot);
+        summary.toggleAttribute('data-on', !!hidden.size);
+        if (!slot) summary.title = __('الأعمدة') + (hidden.size ? ' · ' + n.textContent : '');
         checks.forEach(([cb, l]) => (cb.checked = !hidden.has(l)));
-        place(); // عرض الزر يتغير مع عدد المخفي
+        dock();
+        place();
     };
     labels.forEach((l, i) => {
         if (i === 0 || !l || heads[i].hasAttribute('data-col-fixed') || labels.indexOf(l) !== i) return;
@@ -747,29 +953,115 @@ const colTables = () => (autoCols(), document.querySelectorAll('table[data-cols]
     if (!checks.length) return;
     box.querySelector('[data-reset]').addEventListener('click', () => { hidden.clear(); defaults.forEach((l) => hidden.add(l)); apply(); save(); });
     document.addEventListener('click', (e) => { if (box.open && !box.contains(e.target)) box.open = false; });
-    // القائمة تفتح لجهة فيها مساحة (ما تطلع برا الشاشة على الجوال)
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape' && box.open) { e.stopPropagation(); box.open = false; summary.focus(); } });
+    // القائمة ثابتة الموضع (fixed) تحت الزر، فلا يقصّها التمرير الأفقي للجدول، وتفتح لجهة فيها مساحة
     const place = () => {
-        const menu = box.lastElementChild;
-        menu.style.insetInlineStart = menu.style.insetInlineEnd = '';
-        const r = menu.getBoundingClientRect(); // المحتوى المقفول له مقاس برضه (content-visibility)، فنضبطه من البداية
-        if (r.left < 8 || r.right > innerWidth - 8) { menu.style.insetInlineEnd = 'auto'; menu.style.insetInlineStart = '0'; }
+        if (!box.open) return;
+        const b = summary.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
+        const rtl = getComputedStyle(box).direction === 'rtl';
+        let left = rtl ? b.left : b.right - w;
+        left = Math.max(8, Math.min(left, innerWidth - w - 8));
+        const below = b.bottom + 4 + h <= innerHeight - 8 || b.top < h + 12;
+        menu.style.left = left + 'px';
+        menu.style.top = (below ? b.bottom + 4 : b.top - h - 4) + 'px';
     };
-    box.addEventListener('toggle', place);
+    box.addEventListener('toggle', () => { place(); if (box.open) menu.querySelector('input')?.focus({ preventScroll: true }); });
     addEventListener('resize', place);
-    const slot = document.querySelector(`[data-cols-slot="${key}"]`);
+    addEventListener('scroll', (e) => { if (box.open && !menu.contains(e.target)) place(); }, true);
     if (slot) slot.append(box);
-    else {
-        const bar = document.createElement('div');
-        bar.className = 'mb-2 flex justify-end print:hidden';
-        bar.append(box);
-        // البطاقة داخل شبكة أو صف: الزر داخلها (وإلا صار خانة في الشبكة ودفع ما بعده)
-        const card = table.closest('.card');
-        if (card && /grid|flex/.test(getComputedStyle(card.parentElement).display)) card.prepend(bar);
-        else (card || table).before(bar);
-    }
     apply();
 }));
 document.readyState === 'loading' ? addEventListener('DOMContentLoaded', colTables) : colTables();
+
+// الحالة الفارغة داخل جدول يتمرر أفقيًا: عرضها = عرض الجزء الظاهر من الجدول، فلا تتوسط عرض الجدول كله وتنقص على الجوال
+const fitEmpty = () => document.querySelectorAll('.empty-row .empty-state').forEach((el) => {
+    const td = el.parentElement;
+    let box = td.closest('table').parentElement;
+    while (box && box !== document.body && box.scrollWidth <= box.clientWidth + 1) box = box.parentElement;
+    const visible = box && box !== document.body ? box.clientWidth : innerWidth;
+    const pad = parseFloat(getComputedStyle(td).paddingInlineStart) + parseFloat(getComputedStyle(td).paddingInlineEnd);
+    el.style.setProperty('--empty-w', Math.max(0, Math.min(td.clientWidth, visible) - pad) + 'px');
+});
+document.readyState === 'loading' ? addEventListener('DOMContentLoaded', fitEmpty) : fitEmpty();
+addEventListener('resize', fitEmpty);
+
+// قائمة بشريط ثابت وبحث فوري (TAS-2888): #listBar فيه form[data-live]. الكتابة (بتأخير قصير) وتغيير الفلاتر وشرائحها والترقيم
+// تجلب الشرائح والصفوف والترقيم فقط (هيدر X-Live) وتستبدلها، ويتحدّث الرابط ورابط التصدير بلا إعادة تحميل.
+// --stick3 = أسفل الشريط (ارتفاع جدول القائمة)، والأرقام المضغوطة تظهر حين تختفي البطاقات تحت الشريط.
+const liveList = () => {
+    const bar = document.getElementById('listBar'), form = bar?.querySelector('form[data-live]');
+    if (!form) return;
+    const full = document.querySelector('[data-stats-full]'), mini = bar.querySelector('[data-stats-mini]'), box = document.querySelector('[data-live-busy]');
+    const top = () => parseFloat(getComputedStyle(bar).top) || 0;
+    const measure = () => document.documentElement.style.setProperty('--stick3', top() + bar.offsetHeight + 'px');
+    const onScroll = () => {
+        if (full && mini) mini.hidden = full.getBoundingClientRect().bottom > top();
+        bar.classList.toggle('is-stuck', scrollY > 0 && bar.getBoundingClientRect().top <= top() + 1);
+    };
+    new ResizeObserver(measure).observe(bar);
+    addEventListener('resize', measure);
+    addEventListener('scroll', onScroll, { passive: true });
+    measure(); onScroll();
+
+    const fields = () => [...form.querySelectorAll('select, input[name="q"]')];
+    const sync = () => {
+        fields().forEach((f) => f.tagName === 'SELECT' && f.classList.toggle('f-on', f.value !== ''));
+        const n = fields().filter((f) => f.tagName === 'SELECT' && f.value !== '').length, badge = form.querySelector('[data-filters-n]');
+        if (badge) { badge.textContent = n; badge.hidden = !n; }
+        const more = form.querySelector('[data-more-n]'), m = [...form.querySelectorAll('[data-more-filters] select')].filter((f) => f.value !== '').length;
+        if (more) { more.textContent = m; more.hidden = !m; }
+    };
+    const url = () => {
+        const p = new URLSearchParams();
+        new FormData(form).forEach((v, k) => { if (String(v).trim() !== '') p.append(k, String(v).trim()); });
+        return location.pathname + (p.size ? '?' + p : '');
+    };
+    let ctl, timer;
+    const load = (to) => {
+        clearTimeout(timer);
+        ctl?.abort();
+        const c = (ctl = new AbortController());
+        box?.setAttribute('aria-busy', 'true');
+        fetch(to, { headers: { 'X-Live': '1', Accept: 'text/html' }, signal: c.signal })
+            .then((r) => (r.ok ? r.text() : Promise.reject(r)))
+            .then((html) => {
+                const t = document.createElement('template');
+                // الصفوف داخل <table> حتى لا يُسقط المحلّل <tbody> الآتي بعد <div>
+                t.innerHTML = html.replace(/<tbody[\s\S]*<\/tbody>/, '<table>$&</table>');
+                ['listChips', 'listRows', 'listPager', 'listExtra'].forEach((id) => { const n = t.content.getElementById(id); n && document.getElementById(id)?.replaceWith(n); });
+                history.replaceState(history.state, '', to);
+                const ex = document.getElementById('listExport');
+                if (ex) { const u = new URL(to, location.href); u.searchParams.delete('page'); u.searchParams.set('export', 'xlsx'); ex.href = u.pathname + u.search; }
+                if (box) box.scrollTop = 0;
+                sync();
+            })
+            .catch((e) => { if (e?.name !== 'AbortError') location.href = to; })
+            .finally(() => { if (ctl === c) box?.removeAttribute('aria-busy'); });
+    };
+    form.addEventListener('submit', (e) => { e.preventDefault(); load(url()); });
+    form.addEventListener('input', (e) => { if (e.target.name === 'q') { clearTimeout(timer); timer = setTimeout(() => load(url()), 300); } });
+    form.addEventListener('change', (e) => { if (e.target.tagName === 'SELECT') load(url()); });
+    bar.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-clear]');
+        if (!chip) return;
+        const k = chip.dataset.clear;
+        fields().forEach((f) => { if (k === '*' || f.name === k) f.value = ''; });
+        load(url());
+    });
+    form.querySelector('[data-filters-toggle]')?.addEventListener('click', (e) => {
+        const b = e.currentTarget, panel = form.querySelector('[data-filters]');
+        const open = panel.classList.toggle('max-sm:hidden') === false;
+        b.setAttribute('aria-expanded', open);
+    });
+    document.addEventListener('click', (e) => {
+        const a = e.target.closest('#listPager a[href]');
+        if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        load(a.href);
+    });
+    sync();
+};
+document.readyState === 'loading' ? addEventListener('DOMContentLoaded', liveList) : liveList();
 
 // القوائم المنسدلة (<details data-dropdown>): تُغلق بالضغط خارجها أو بـ Esc، وفتح واحدة يغلق الأخرى
 document.addEventListener('click', (e) => {
@@ -777,6 +1069,16 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') document.querySelectorAll('details[data-dropdown][open]').forEach((d) => { d.open = false; });
+    // الأسهم تتنقل بين عناصر القائمة (وسهم لأسفل على العنوان يفتحها)، وHome/End للأول والأخير
+    const d = e.target.closest?.('details[data-dropdown]');
+    if (!d || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) || e.target.matches('input, textarea, select')) return;
+    e.preventDefault();
+    const wasOpen = d.open;
+    d.open = true;
+    const items = [...d.querySelectorAll(':scope > :not(summary) :is(a[href], button):not([disabled])')].filter((el) => el.getClientRects().length);
+    const i = wasOpen ? items.indexOf(document.activeElement) : -1;
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : i < 0 ? (e.key === 'ArrowUp' ? items.length - 1 : 0) : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    items[next]?.focus();
 });
 
 // طباعة صفحة في إطار مخفي بدل فتح تبويب: الصفحة تطبع نفسها عند التحميل (autoprint). للطباعة الصامتة بلا نافذة الطباعة
@@ -791,7 +1093,7 @@ window.printFrame = (url) => {
 
 // المعاينة والطباعة في نافذة داخل الصفحة بدل صفحة جديدة: روابط الطباعة (target=_blank) ونماذجها تُفتح في إطار داخل نافذة،
 // وفيها «طباعة» و«إغلاق»، وإن كان للصفحة شريط [data-pd-toolbar] تُنقل مقاساتها ([data-pd-format]) وتحميل PDF ([data-pd-pdf]) إلى رأس النافذة ويُخفى الشريط. رابط عليه data-newtab يبقى في صفحة جديدة.
-const PRINTABLE = /\/(print|pdf|voucher|release-slip|slips|report|label|approval)(\/|$)|^\/gift-cards\/batch\/|^\/vouchers\/\d+\/?$/;
+const PRINTABLE = /\/(print|pdf|voucher|release-slip|slips|report|label|approval)(\/|$)|^\/invoices\/[^/]+\/receipt$|^\/gift-cards\/batch\/|^\/vouchers\/\d+\/?$/;
 const printable = (href) => {
     try { const u = new URL(href, location.href); return u.origin === location.origin && PRINTABLE.test(u.pathname); } catch { return false; }
 };
@@ -815,21 +1117,37 @@ window.printDialog = (() => {
         frame = dlg.querySelector('iframe');
         dlg.querySelector('[data-pd-close]').onclick = () => dlg.close();
         dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-        dlg.addEventListener('close', () => { frame.src = 'about:blank'; });
+        dlg.addEventListener('close', () => { frame.src = 'about:blank'; clearInterval(poll); clearTimeout(slow); });
         dlg.querySelector('[data-pd-print]').onclick = () => { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { window.open(frame.src, '_blank'); } };
-        frame.addEventListener('load', () => {
-            let doc;
-            try { doc = frame.contentDocument; } catch { return; }
-            if (!doc || frame.src === 'about:blank' && !doc.body?.childElementCount) return;
-            dlg.querySelector('[data-pd-wait]').hidden = true;
-            dlg.querySelector('[data-pd-title]').textContent = doc.title || __('معاينة');
-            tools(doc);
-            // داخل النافذة: «رجوع» يغلقها، والروابط تبقى في الإطار
-            doc.querySelectorAll('a').forEach((a) => {
-                if (/^(رجوع|Back)$/i.test(a.textContent.trim())) a.addEventListener('click', (e) => { e.preventDefault(); dlg.close(); });
-                else if (a.target === '_blank' && printable(a.href)) a.target = '_self';
-            });
+        frame.addEventListener('load', ready);
+    };
+    // تجهيز الصفحة في الإطار مرة لكل مستند: عند اكتمال بنائها (DOMContentLoaded) لا عند تحميل كل مواردها،
+    // فلا تعلق المعاينة إن تأخر خط أو صورة أو QR (طلب حسن: «بعض الأوقات يعلق»)
+    let seen = null, poll = null, slow = null;
+    const ready = () => {
+        let doc;
+        try { doc = frame.contentDocument; } catch { return; }
+        if (!doc || doc === seen || doc.readyState === 'loading' || doc.URL === 'about:blank' || !doc.body) return;
+        seen = doc;
+        clearTimeout(slow);
+        dlg.querySelector('[data-pd-wait]').hidden = true;
+        dlg.querySelector('[data-pd-title]').textContent = doc.title || __('معاينة');
+        tools(doc);
+        // داخل النافذة: «رجوع» يغلقها، والروابط تبقى في الإطار
+        doc.querySelectorAll('a').forEach((a) => {
+            if (/^(رجوع|Back)$/i.test(a.textContent.trim())) a.addEventListener('click', (e) => { e.preventDefault(); dlg.close(); });
+            else if (a.target === '_blank' && printable(a.href)) a.target = '_self';
         });
+    };
+    const watch = (url) => {
+        seen = null; clearInterval(poll); clearTimeout(slow);
+        poll = setInterval(() => { if (!dlg.open) return clearInterval(poll); ready(); }, 120);
+        // تأخر التحميل: رابط لفتحها في صفحة مستقلة بدل الانتظار
+        slow = setTimeout(() => {
+            const w = dlg.querySelector('[data-pd-wait]');
+            if (w.hidden || !url) return;
+            w.innerHTML = `<div class="text-center">${__('تأخر تحميل المعاينة.')}<br><a class="underline" href="${url}" target="_blank" data-newtab>${__('افتحها في صفحة مستقلة')}</a></div>`;
+        }, 8000);
     };
     // أزرار الصفحة في رأس النافذة: مقاسات الطباعة (تُحمّل في الإطار نفسه) وتحميل PDF
     const tools = (doc) => {
@@ -854,7 +1172,7 @@ window.printDialog = (() => {
                 b.type = 'button';
                 b.textContent = a.textContent.trim();
                 b.className = a.hasAttribute('data-pd-active') ? 'whitespace-nowrap rounded-full bg-slate-900 px-3 py-1 max-sm:px-2 font-bold text-white dark:bg-white dark:text-slate-900' : 'whitespace-nowrap rounded-full px-3 py-1 max-sm:px-2 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white';
-                b.onclick = () => { dlg.querySelector('[data-pd-wait]').hidden = false; frame.src = a.href; };
+                b.onclick = () => { dlg.querySelector('[data-pd-wait]').hidden = false; frame.src = a.href; watch(a.href); };
                 seg.append(b);
             });
             box.append(seg);
@@ -873,7 +1191,9 @@ window.printDialog = (() => {
         dlg.querySelector('[data-pd-tools]').replaceChildren();
         dlg.querySelector('[data-pd-wait]').hidden = false;
         dlg.querySelector('[data-pd-title]').textContent = __('معاينة');
+        dlg.querySelector('[data-pd-wait]').textContent = __('جارٍ التحميل…');
         frame.src = url || 'about:blank';
+        watch(url);
         if (!dlg.open) dlg.showModal();
         return frame.name;
     };
@@ -883,6 +1203,7 @@ document.addEventListener('click', (e) => {
     const a = e.target.closest('a[target="_blank"]');
     if (!a || a.hasAttribute('data-newtab') || a.hasAttribute('download') || e.ctrlKey || e.metaKey || e.shiftKey || !printable(a.href)) return;
     e.preventDefault();
+    if (window.lfeenPrint?.route(a.href)) return; // مستند له إعداد طباعة في صندوق الجهاز (مباشرة أو معاينة)
     window.printDialog.open(a.href);
 });
 document.addEventListener('submit', (e) => {
@@ -913,11 +1234,19 @@ window.peek = (() => {
             const html = await r.text();
             if (n !== seq) return;
             dlg.innerHTML = html;
+            const hash = new URL(url, location.href).hash.slice(1);
+            if (hash) dlg.querySelector('#' + CSS.escape(hash))?.scrollIntoView({ block: 'start' });
         } catch { if (n === seq) location.href = url; }
     };
     return { open };
 })();
 document.addEventListener('click', (e) => { if (e.target.closest('[data-peek-close]')) e.target.closest('dialog')?.close(); });
+document.addEventListener('click', (e) => {
+    const a = e.target.closest('.pv-dlg a[data-legal-jump]');
+    if (!a) return;
+    e.preventDefault();
+    a.closest('.pv-dlg').querySelector(a.getAttribute('href'))?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+});
 document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-peek]');
     if (!el || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
@@ -926,6 +1255,78 @@ document.addEventListener('click', (e) => {
     e.preventDefault();
     window.peek.open(el.dataset.peek);
 });
+
+// معاينة الصور والمرفقات في نافذة بدل تبويب جديد: <a href="الملف" data-preview="image|pdf" data-preview-group="…" data-preview-title="…">
+// المجموعة تتنقل بالأسهم (الأزرار ولوحة المفاتيح)، والنوع غير المعروف يعرض زر التنزيل. Ctrl/⌘ يفتح الرابط كما هو.
+window.preview = (() => {
+    let dlg, items = [], i = 0;
+    const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const rtl = () => document.documentElement.dir === 'rtl';
+    const chev = (d) => `<svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+    const build = () => {
+        dlg = document.createElement('dialog');
+        dlg.className = 'pv-dlg pv-media';
+        dlg.innerHTML = `<div class="flex items-center gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+                <div class="min-w-0 flex-1"><div class="truncate font-bold" data-pv-title></div><div class="text-xs tabular-nums text-slate-500" data-pv-count></div></div>
+                <a class="act" data-pv-download download title="${esc(__('تنزيل'))}" aria-label="${esc(__('تنزيل'))}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg></a>
+                <button type="button" class="act" data-pv-close aria-label="${esc(__('إغلاق'))}">✕</button>
+            </div>
+            <div class="pv-stage" data-pv-stage></div>
+            <button type="button" class="pv-nav start-3" data-pv-step="-1" aria-label="${esc(__('السابق'))}">${chev('M15 6l-6 6 6 6')}</button>
+            <button type="button" class="pv-nav end-3" data-pv-step="1" aria-label="${esc(__('التالي'))}">${chev('M9 6l6 6-6 6')}</button>`;
+        document.body.append(dlg);
+        dlg.addEventListener('click', (e) => {
+            if (e.target === dlg || e.target.closest('[data-pv-close]')) dlg.close();
+            const step = e.target.closest('[data-pv-step]');
+            if (step) show(i + Number(step.dataset.pvStep));
+        });
+        dlg.addEventListener('keydown', (e) => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            e.preventDefault();
+            show(i + ((e.key === 'ArrowLeft') === rtl() ? 1 : -1));
+        });
+        dlg.addEventListener('close', () => { dlg.querySelector('[data-pv-stage]').innerHTML = ''; });
+    };
+    const show = (n) => {
+        if (n < 0 || n >= items.length) return;
+        i = n;
+        const it = items[i], stage = dlg.querySelector('[data-pv-stage]');
+        dlg.querySelector('[data-pv-title]').textContent = it.title;
+        dlg.querySelector('[data-pv-count]').textContent = items.length > 1 ? __(':i من :n').replace(':i', i + 1).replace(':n', items.length) : '';
+        const dl = dlg.querySelector('[data-pv-download]');
+        dl.href = it.url; dl.setAttribute('download', it.name || '');
+        // رابط بلا امتداد (مثل /payout-account/certificate): النوع من Content-Type بطلب HEAD ثم تُعاد المعاينة
+        if (!it.type && !it.probed) {
+            it.probed = true;
+            stage.innerHTML = '<div class="p-10 text-center text-sm text-slate-500" aria-busy="true">…</div>';
+            fetch(it.url, { method: 'HEAD', credentials: 'same-origin' }).then((r) => {
+                const ct = (r.headers.get('content-type') || '').toLowerCase();
+                it.type = ct.startsWith('image/') ? 'image' : ct.includes('pdf') ? 'pdf' : '';
+            }).catch(() => {}).finally(() => { if (items[i] === it) show(i); });
+            return;
+        }
+        stage.innerHTML = it.type === 'image' ? `<img src="${esc(it.url)}" alt="${esc(it.title)}">`
+            : it.type === 'pdf' ? `<iframe src="${esc(it.url)}" title="${esc(it.title)}"></iframe>`
+            : `<div class="p-10 text-center text-sm text-slate-500">${esc(__('لا تتوفر معاينة لهذا الملف.'))}<div class="mt-3"><a class="btn btn-primary" href="${esc(it.url)}" download>${esc(__('تنزيل'))}</a></div></div>`;
+        dlg.querySelectorAll('[data-pv-step]').forEach((b) => { b.hidden = items.length < 2; b.disabled = i + Number(b.dataset.pvStep) < 0 || i + Number(b.dataset.pvStep) >= items.length; });
+    };
+    const open = (list, start = 0) => {
+        if (!dlg) build();
+        items = list;
+        if (!dlg.open) dlg.showModal();
+        show(start);
+    };
+    const itemOf = (a) => ({ url: a.href, type: a.dataset.preview || (/\.(png|jpe?g|webp|gif)$/i.test(a.pathname) ? 'image' : /\.pdf$/i.test(a.pathname) ? 'pdf' : ''), title: a.dataset.previewTitle || a.textContent.trim() || __('مرفق'), name: a.dataset.previewName || '' });
+    document.addEventListener('click', (e) => {
+        const a = e.target.closest('a[data-preview]');
+        if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+        e.preventDefault();
+        const g = a.dataset.previewGroup;
+        const links = g ? [...document.querySelectorAll('a[data-preview]')].filter((x) => x.dataset.previewGroup === g) : [a];
+        open(links.map(itemOf), Math.max(0, links.indexOf(a)));
+    });
+    return { open };
+})();
 
 // نموذج يُرسل مرة واحدة (form[data-once]): يتعطّل زره بعد أول ضغطة ويظهر «جارٍ التنفيذ…» حتى تعود الصفحة
 document.addEventListener('submit', (e) => {
@@ -1009,3 +1410,14 @@ document.addEventListener('toggle', (e) => {
     const r = p.getBoundingClientRect();
     if (r.left < 8 || r.right > innerWidth - 8) { p.classList.remove('end-0'); p.classList.add('start-0'); }
 }, true);
+
+// مجموعة خانات إجبارية (data-req-group): مطلوب اختيار واحدة على الأقل، فتبقى كلها required حتى تُختار إحداها
+const syncReqGroup = (wrap) => {
+    const boxes = [...wrap.querySelectorAll('input[type=checkbox]')], any = boxes.some((b) => b.checked);
+    boxes.forEach((b, i) => { b.required = !any; b.setCustomValidity(!any && i === 0 ? __('اختر واحدًا على الأقل') : ''); });
+};
+document.addEventListener('change', (e) => { const w = e.target.closest?.('[data-req-group]'); if (w) syncReqGroup(w); });
+// قبل تحقق المتصفح: الخانات قد تتغير بالسكربت (openForm) بلا حدث change
+const syncReqGroupsOf = (form) => form?.querySelectorAll('[data-req-group]').forEach(syncReqGroup);
+document.addEventListener('click', (e) => { const b = e.target.closest?.('button:not([type=button]), input[type=submit]'); if (b) syncReqGroupsOf(b.form); }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.form) syncReqGroupsOf(e.target.form); }, true);

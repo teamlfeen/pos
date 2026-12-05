@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use BaconQrCode\Common\ErrorCorrectionLevel;
+use BaconQrCode\Encoder\Encoder;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -24,16 +26,17 @@ class Barcode
         '114131', '311141', '411131', '211412', '211214', '211232', '2331112',
     ];
 
-    public static function qrSvg(string $text, int $size = 180): string
+    /** $high = تصحيح أخطاء عالٍ (30%) ليُوضع الشعار في وسط الرمز ويبقى مقروءًا */
+    public static function qrSvg(string $text, int $size = 180, bool $high = false): string
     {
         $renderer = new ImageRenderer(new RendererStyle($size, 1), new SvgImageBackEnd);
 
-        return preg_replace('/^<\?xml[^>]*>\s*/', '', (new Writer($renderer))->writeString($text));
+        return preg_replace('/^<\?xml[^>]*>\s*/', '', (new Writer($renderer))->writeString($text, Encoder::DEFAULT_BYTE_MODE_ENCODING, $high ? ErrorCorrectionLevel::H() : null));
     }
 
-    public static function qrDataUri(string $text, int $size = 180): string
+    public static function qrDataUri(string $text, int $size = 180, bool $high = false): string
     {
-        return 'data:image/svg+xml;base64,'.base64_encode(self::qrSvg($text, $size));
+        return 'data:image/svg+xml;base64,'.base64_encode(self::qrSvg($text, $size, $high));
     }
 
     /** Code128-B (حروف ASCII المطبوعة) */

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\AddonSubscription;
 use App\Models\Establishment;
 use App\Models\OnlinePayment;
 use App\Models\PaymentCard;
@@ -11,14 +10,20 @@ use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
 use App\Platform\PlanLimits;
+use App\Platform\PosControls;
 use App\Platform\StoreProvisioner;
 use App\Platform\SubscriptionBilling;
+use App\Services\AccountSecurity;
+use App\Services\LegalVerification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** إدارة المتاجر: القائمة، والتفاصيل، والاشتراك، وتسجيل الدفعات، والإيقاف والتشغيل */
 class StoreController extends Controller
@@ -28,9 +33,11 @@ class StoreController extends Controller
         $q = trim((string) $request->query('q'));
         $state = $request->query('state');
         $stores = Establishment::query()->with(['subscription.plan', 'users' => fn ($u) => $u->where('role', 'owner')])
-            ->withCount(['branches', 'users'])
+            ->withCount(['branches', 'users', 'sectorRequests as sector_requests_count' => fn ($r) => $r->where('status', 'pending')])
             ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('vat_number', 'like', "%{$q}%")
                 ->orWhereHas('users', fn ($u) => $u->where('email', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%"))))
+            ->when($request->query('legal') === 'pending', fn ($b) => $b->where('legal_status', 'pending'))
+            ->when($request->query('legal') === 'sectors', fn ($b) => $b->whereHas('sectorRequests', fn ($r) => $r->where('status', 'pending')))
             ->when($request->filled('plan'), fn ($b) => $b->whereHas('subscription', fn ($s) => $s->where('plan_id', $request->integer('plan'))))
             ->latest('id')->get();
         if ($state) {
@@ -47,13 +54,15 @@ class StoreController extends Controller
         return view('admin.store', [
             'store' => $store,
             'sub' => $store->subscription,
-            'owner' => $store->users()->where('role', 'owner')->first(),
+            'owner' => $owner = $store->users()->where('role', 'owner')->first(),
+            'accountLog' => $owner ? \App\Models\AccountChange::query()->where('establishment_id', $store->id)->with('user:id,name', 'admin:id,name')->latest('id')->limit(30)->get() : collect(),
             'usage' => $limits->usage($store->id),
+            'controlLog' => \App\Models\PlatformControlChange::query()->where('establishment_id', $store->id)->with('admin:id,name')->latest('id')->limit(30)->get(),
             'plans' => Plan::orderBy('sort')->get(),
             'payments' => $store->subscriptionPayments()->with('plan', 'recorder')->latest('id')->get(),
-            'online' => OnlinePayment::query()->where('establishment_id', $store->id)->with('plan')->latest('id')->limit(30)->get(),
+            'online' => OnlinePayment::query()->where('establishment_id', $store->id)->where('purpose', '!=', 'store_order')->with('plan')->latest('id')->limit(30)->get(),
             'card' => PaymentCard::query()->where('establishment_id', $store->id)->latest('id')->first(),
-            'addonSubs' => AddonSubscription::query()->where('establishment_id', $store->id)->get(),
+            ...\App\Platform\AddonLedger::forEstablishment($store->id),
             'stats' => [
                 'invoices' => DB::table('invoices')->where('establishment_id', $store->id)->where('status', 'issued')->where('kind', 'sale')->count(),
                 'sales' => (float) DB::table('invoices')->where('establishment_id', $store->id)->where('status', 'issued')->where('kind', 'sale')->sum('total'),
@@ -67,6 +76,7 @@ class StoreController extends Controller
     {
         $data = $request->validate([
             'store_name' => ['required', 'string', 'max:120'],
+            'store_name_other' => ['nullable', 'string', 'max:120'],
             'owner_name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:190', Rule::unique('users', 'email')],
             'phone' => ['nullable', 'regex:/^05\d{8}$/'],
@@ -75,13 +85,13 @@ class StoreController extends Controller
             'cycle' => ['required', Rule::in(array_keys(Subscription::CYCLES))],
             'trial_days' => ['required', 'integer', 'min:0', 'max:365'],
             'business_mode' => ['nullable', Rule::in(['retail', 'restaurant'])],
-            'business_kind' => ['nullable', Rule::in(array_keys(\App\Models\Activity::KINDS[$request->input('business_mode') ?: 'retail'] ?? []))],
-        ], ['phone.regex' => 'اكتب رقم الجوال بالصيغة 05XXXXXXXX.']);
+            'business_kind' => ['nullable', Rule::in(array_keys(\App\Models\Activity::kinds((string) ($request->input('business_mode') ?: 'retail'))))],
+        ], ['phone.regex' => __('اكتب رقم الجوال بالصيغة 05XXXXXXXX.')]);
         $owner = $provisioner->create($data, Plan::findOrFail($data['plan_id']), $data['cycle'], $data['trial_days']);
-        $status = 'تم إنشاء المتجر «'.$data['store_name'].'».';
+        $status = __('تم إنشاء المتجر «:name».', ['name' => $data['store_name']]);
         if ($owner->isPendingInvite()) {
             $link = \App\Services\UserInvitation::send($owner);
-            $status .= ' وأُرسلت إلى المالك دعوة على '.$owner->email.' ليعيّن كلمة مروره (الرابط صالح 7 أيام): '.$link;
+            $status .= ' '.__('وأُرسلت إلى المالك دعوة على :email ليعيّن كلمة مروره (الرابط صالح 7 أيام): :link', ['email' => $owner->email, 'link' => $link]);
         }
 
         return redirect()->route('admin.stores.show', $owner->establishment)->with('status', $status);
@@ -98,11 +108,11 @@ class StoreController extends Controller
             'trial_ends_at' => ['nullable', 'date', 'required_if:status,trial'],
             'ends_at' => ['nullable', 'date'],
             'admin_notes' => ['nullable', 'string', 'max:2000'],
-        ], ['trial_ends_at.required_if' => 'حدد نهاية المهلة.', 'pay_by.required_if' => 'حدد آخر موعد للدفع.']);
+        ], ['trial_ends_at.required_if' => __('حدد نهاية المهلة.'), 'pay_by.required_if' => __('حدد آخر موعد للدفع.')]);
         $sub = $store->subscription ?? new Subscription(['establishment_id' => $store->id]);
         $sub->fill($data + ['suspend_reason' => null])->save();
 
-        return back()->with('status', 'تم تحديث الاشتراك.');
+        return back()->with('status', __('تم تحديث الاشتراك.'));
     }
 
     /** تسجيل دفعة: تمدد الفترة من نهايتها الحالية (أو من اليوم إذا انتهت) وتفعّل الاشتراك */
@@ -122,7 +132,7 @@ class StoreController extends Controller
 
         app(SubscriptionBilling::class)->record($sub, $data, $request->user('platform')->id);
 
-        return back()->with('status', 'تم تسجيل الدفعة وتفعيل الاشتراك.');
+        return back()->with('status', __('تم تسجيل الدفعة وتفعيل الاشتراك.'));
     }
 
     /** تنفيذ طلب الإلغاء بالضمان: يُسجَّل المبلغ المحوَّل ومرجعه، ويُلغى الاشتراك فيتوقف الدخول */
@@ -134,13 +144,14 @@ class StoreController extends Controller
             'amount' => ['required', 'numeric', 'min:0', 'max:'.$sub->paidTotal()],
             'reference' => ['required', 'string', 'max:100'],
             'note' => ['nullable', 'string', 'max:2000'],
-        ], [], ['amount' => 'المبلغ المسترد', 'reference' => 'مرجع التحويل']);
+        ], [], ['amount' => __('المبلغ المسترد'), 'reference' => __('مرجع التحويل')]);
         $sub->update([
             'status' => 'cancelled', 'cancelled_at' => now(), 'refunded_at' => now(), 'refund_amount' => $data['amount'], 'refund_reference' => $data['reference'],
             'admin_notes' => trim(($sub->admin_notes ? $sub->admin_notes."\n" : '').($data['note'] ?? '')) ?: null,
         ]);
+        \App\Platform\Marketing::reverseFor($store); // عمولة المسوّق تُلغى مع الاسترداد (TAS-2975)
 
-        return back()->with('status', 'تم تسجيل الاسترداد وإلغاء الاشتراك.');
+        return back()->with('status', __('تم تسجيل الاسترداد وإلغاء الاشتراك.'));
     }
 
     public function suspend(Request $request, Establishment $store): RedirectResponse
@@ -149,7 +160,166 @@ class StoreController extends Controller
         abort_unless($store->subscription, 404);
         $store->subscription->update(['status' => 'suspended', 'suspend_reason' => $data['reason']]);
 
-        return back()->with('status', 'تم إيقاف المتجر. لا يستطيع مستخدموه الدخول إلى النظام.');
+        return back()->with('status', __('تم إيقاف المتجر. لا يستطيع مستخدموه الدخول إلى النظام.'));
+    }
+
+    /** تعديل بيانات المالك (TAS-3051): الاسم والبريد والجوال بسبب يُسجَّل، ويُشعَر المالك بالبريد */
+    public function owner(Request $request, Establishment $store): RedirectResponse
+    {
+        $owner = $this->ownerOf($store);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => ['required', 'email:rfc', 'max:190'],
+            'phone' => ['nullable', 'string', 'max:20'],
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ], [], ['reason' => __('سبب التعديل')]);
+        if (filled($data['phone']) && ! preg_match('/^05\d{8}$/', AccountSecurity::phone($data['phone']))) {
+            throw ValidationException::withMessages(['phone' => __('اكتب رقم الجوال بالصيغة 05XXXXXXXX.')]);
+        }
+        $changed = AccountSecurity::adminUpdate($owner, $data, $data['reason'], $request->user('platform'), $request);
+
+        return back()->with('status', ! $changed ? __('لم يتغيّر شيء.') : (in_array('email', $changed, true)
+            ? __('حُفظت بيانات المالك. أُرسل رابط توثيق إلى البريد الجديد، وإشعار إلى البريد السابق.')
+            : __('حُفظت بيانات المالك، وأُشعر بالبريد.')));
+    }
+
+    /** رابط تعيين كلمة المرور للمالك (لا يكتب المشرف كلمة مرور) */
+    public function ownerPasswordLink(Request $request, Establishment $store): RedirectResponse
+    {
+        $owner = $this->ownerOf($store);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']], [], ['reason' => __('السبب')]);
+        AccountSecurity::sendPasswordLink($owner, $data['reason'], $request->user('platform'), $request);
+
+        return back()->with('status', __('أُرسل رابط تعيين كلمة المرور إلى :email.', ['email' => $owner->email]));
+    }
+
+    /** إعادة إرسال رابط توثيق البريد للمالك */
+    public function ownerVerification(Request $request, Establishment $store): RedirectResponse
+    {
+        $owner = $this->ownerOf($store);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']], [], ['reason' => __('السبب')]);
+        AccountSecurity::sendVerification($owner, $data['reason'], $request->user('platform'), $request);
+
+        return back()->with('status', __('أُرسل رابط التوثيق إلى :email.', ['email' => $owner->email]));
+    }
+
+    private function ownerOf(Establishment $store): \App\Models\User
+    {
+        return $store->users()->where('role', 'owner')->firstOrFail();
+    }
+
+    /** توثيق المنشأة (TAS-2787): الأدمن يصحّح نوع الكيان وأرقامه، ثم يعتمد الشارات الصحيحة أو يرفض بسبب */
+    public function legal(Request $request, Establishment $store, LegalVerification $verification): RedirectResponse
+    {
+        $data = $request->validate([
+            'action' => ['required', Rule::in(['approve', 'reject'])],
+            'legal_type' => ['required', Rule::in(array_keys(Establishment::LEGAL_TYPES))],
+            'cr_number' => ['nullable', Rule::requiredIf($request->input('action') === 'approve' && $request->input('legal_type') === 'company'), 'digits:10'],
+            'freelance_number' => ['nullable', 'required_if:legal_type,freelance', 'string', 'max:20', 'regex:/^\s*(FL)?[\s-]*\d{6,12}\s*$/i'],
+            'sbc_url' => ['nullable', 'string', 'max:300', function ($attr, $value, $fail) {
+                LegalVerification::sbcUrlValid($value) || $fail(__('رابط التوثيق ليس من موقع المركز السعودي للأعمال.'));
+            }],
+            'badges' => ['array', 'required_if:action,approve'],
+            'badges.*' => [Rule::in(['sbc', 'freelance', 'cr', 'vat'])],
+            'note' => ['nullable', 'string', 'max:300', 'required_if:action,reject'],
+        ], [
+            'badges.required_if' => __('اختر شارة واحدة على الأقل للاعتماد.'),
+            'note.required_if' => __('اكتب سبب عدم الاعتماد ليصل إلى التاجر.'),
+            'freelance_number.regex' => __('رقم وثيقة العمل الحر مثل FL-891075461.'),
+            'cr_number.digits' => __('الرقم الموحد عشرة أرقام.'),
+        ]);
+        $verification->decide($store, $data['action'], $data, (int) auth('platform')->id());
+
+        return back()->with('status', $store->legal_status === 'approved' ? __('اعتُمدت شارات التوثيق، وأُبلغ المالك.') : __('لم يُعتمد التوثيق، وأُبلغ المالك بالسبب.'));
+    }
+
+    /** هوية الفروع (TAS-2971): ميزة تمنحها المنصة للمنشأة أو تسحبها، ويُسجَّل من فعل ذلك ومتى. السحب يعيد كل الفروع إلى هوية المنشأة دون حذف ما حُفظ */
+    public function branchBrands(Request $request, Establishment $store): RedirectResponse
+    {
+        $on = $request->validate(['on' => ['required', 'boolean']])['on'];
+        \App\Support\BranchBrand::grant($store, (bool) $on, (string) auth('platform')->user()?->name);
+
+        return back()->with('status', $on ? __('فُعّلت هوية الفروع لهذه المنشأة.') : __('أُلغيت هوية الفروع، وعادت كل الفروع إلى هوية المنشأة.'));
+    }
+
+    /** فئات النشاط المسموحة (TAS-2972): قفل المنشأة على فئات حسب سجلها التجاري أو فتحها، ويُسجَّل من غيّر ومتى */
+    public function activityAccess(Request $request, Establishment $store): RedirectResponse
+    {
+        $data = $request->validate([
+            'locked' => ['required', 'boolean'],
+            'sectors' => ['array'],
+            'sectors.*' => [Rule::in(array_keys(\App\Support\ActivityCatalog::SECTORS))],
+            'note' => ['nullable', 'string', 'max:200'],
+        ]);
+        \App\Platform\ActivityAccess::set($store, (bool) $data['locked'], $data['sectors'] ?? [], (string) auth('platform')->user()?->name, $data['note'] ?? null);
+
+        return redirect()->to(route('admin.stores.show', $store).'#activity-access')->with('status', $data['locked']
+            ? __('قُفلت المنشأة على الفئات المختارة، ولا يختار التاجر غيرها إلا بإذن.') : __('فُتحت كل فئات النشاط لهذه المنشأة.'));
+    }
+
+    /**
+     * ضوابط نقطة البيع والتأجير (TAS-3020): لكل إعداد «حسب التاجر» (فارغ) أو قيمة تثبّتها المنصة.
+     * السبب إجباري ويراه التاجر بجانب الإعداد المقفل، وكل تغيير يُسجَّل بقيمته قبل وبعد.
+     */
+    public function posControls(Request $request, Establishment $store): RedirectResponse
+    {
+        $rules = ['reason' => ['required', 'string', 'min:3', 'max:300']];
+        foreach (PosControls::CONTROLS as $key => $c) {
+            $rules["c.$key"] = ['nullable', ...match ($c['type']) {
+                'bool' => [Rule::in(['0', '1'])],
+                'choice' => [Rule::in(array_keys($c['options']))],
+                'number' => ['numeric', 'min:'.$c['min'], 'max:'.$c['max']],
+                'int' => ['integer', 'min:'.$c['min'], 'max:'.$c['max']],
+            }];
+        }
+        $data = $request->validate($rules, ['reason.required' => __('اكتب سبب التغيير، فهو يظهر للتاجر بجانب الإعداد.')],
+            collect(PosControls::CONTROLS)->mapWithKeys(fn ($c, $k) => ["c.$k" => __($c['label'])])->all() + ['reason' => __('السبب')]);
+        // ما لم يُرسل لا يتغير، والفارغ يعيد الإعداد للتاجر
+        $wanted = collect((array) ($data['c'] ?? []))->only(array_keys(PosControls::CONTROLS))->map(fn ($v) => $v === null || $v === '' ? null : $v)->all();
+        $n = PosControls::set($store, $wanted, trim($data['reason']), auth('platform')->user());
+
+        return redirect()->to(route('admin.stores.show', $store).'#pos-controls')
+            ->with('status', $n ? __('حُفظت ضوابط نقطة البيع والتأجير. عدد التغييرات: :n.', ['n' => $n]) : __('لم يتغير شيء في الضوابط.'));
+    }
+
+    /** نوع الحساب وبيئات مزودي الدفع (TAS-3093): الحقيقي على الإنتاج دائمًا، والتجريبي بما تتيحه المنصة */
+    public function paymentEnv(Request $request, Establishment $store): RedirectResponse
+    {
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(array_keys(\App\Platform\PaymentEnv::KINDS))],
+            'envs' => ['array', 'required_if:kind,test'], 'envs.*' => [Rule::in(array_keys(\App\Platform\PaymentEnv::ENVS))],
+        ], ['envs.required_if' => __('اختر بيئة واحدة على الأقل للحساب التجريبي.')]);
+        \App\Platform\PaymentEnv::set($store, $data['kind'], (array) ($data['envs'] ?? []), auth('platform')->user());
+
+        return redirect()->to(route('admin.stores.show', $store).'#payment-env')->with('status', $data['kind'] === 'test'
+            ? __('صار «:name» حسابًا تجريبيًا، وبيئاته: :envs.', ['name' => $store->name, 'envs' => collect(\App\Platform\PaymentEnv::envs($store->fresh()))->map(fn ($e) => __(\App\Platform\PaymentEnv::ENVS[$e]))->join('، ')])
+            : __('صار «:name» حسابًا حقيقيًا، ومزودو الدفع فيه على الإنتاج دائمًا.', ['name' => $store->name]));
+    }
+
+    /** قبول طلب فتح فئة (يضيفها إلى المسموح) أو رفضه بسبب يصل إلى التاجر */
+    public function sectorRequest(Request $request, \App\Models\SectorRequest $sectorRequest): RedirectResponse
+    {
+        $data = $request->validate(['action' => ['required', Rule::in(['approve', 'reject'])], 'note' => ['nullable', 'string', 'max:300']]);
+        \App\Platform\ActivityAccess::decide($sectorRequest, $data['action'] === 'approve', (string) auth('platform')->user()?->name, $data['note'] ?? null);
+
+        return redirect()->to(route('admin.stores.show', $sectorRequest->establishment_id).'#activity-access')->with('status', $data['action'] === 'approve'
+            ? __('قُبل الطلب وفُتحت فئة «:name»، وأُبلغ التاجر.', ['name' => $sectorRequest->sectorLabel()]) : __('رُفض الطلب، وأُبلغ التاجر بالسبب.'));
+    }
+
+    /** ملف الوثيقة الأساسية في طلب التوثيق (TAS-2958)، من التخزين الخاص */
+    public function legalDocument(Establishment $store): StreamedResponse
+    {
+        abort_unless($store->legal_doc_path && Storage::disk('local')->exists($store->legal_doc_path), 404);
+
+        return Storage::disk('local')->response($store->legal_doc_path, $store->legal_doc_name ?: 'document', [], 'inline');
+    }
+
+    /** صورة هوية صاحب العمل الحر (TAS-3052) */
+    public function legalIdImage(Establishment $store): StreamedResponse
+    {
+        abort_unless($store->legal_id_image_path && Storage::disk('local')->exists($store->legal_id_image_path), 404);
+
+        return Storage::disk('local')->response($store->legal_id_image_path, $store->legal_id_image_name ?: 'id', [], 'inline');
     }
 
     public function resume(Establishment $store): RedirectResponse
@@ -160,6 +330,6 @@ class StoreController extends Controller
         $paid = $sub->ends_at || $store->subscriptionPayments()->exists();
         $sub->update(['status' => $paid ? 'active' : ($sub->pay_by ? 'pending' : 'trial'), 'suspend_reason' => null]);
 
-        return back()->with('status', 'تم تشغيل المتجر.');
+        return back()->with('status', __('تم تشغيل المتجر.'));
     }
 }

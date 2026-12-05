@@ -14,7 +14,7 @@ class SubscriptionBilling
      * تمدد الفترة من نهايتها الحالية (أو من اليوم إذا انتهت). أول دفعة فعلية تبدأ ضمان الاسترداد،
      * والاشتراك الملغى يعود بدفعة جديدة (والضمان لا يتكرر بعد استرداد سابق).
      *
-     * @param  array{plan_id:int, cycle:string, periods:int, amount:float|string, method:string, reference?:?string, note?:?string}  $data
+     * @param  array{plan_id:int, cycle:string, periods:int, amount:float|string, method:string, reference?:?string, note?:?string, marketer_id?:?int, list_amount?:?float, discount?:float}  $data
      */
     public function record(Subscription $sub, array $data, ?int $recordedBy = null, ?int $onlinePaymentId = null): SubscriptionPayment
     {
@@ -26,7 +26,10 @@ class SubscriptionBilling
                 'establishment_id' => $sub->establishment_id, 'plan_id' => $data['plan_id'], 'cycle' => $data['cycle'], 'periods' => $data['periods'],
                 'amount' => $data['amount'], 'method' => $data['method'], 'reference' => $data['reference'] ?? null, 'note' => $data['note'] ?? null,
                 'period_from' => $from, 'period_to' => $to, 'recorded_by' => $recordedBy, 'online_payment_id' => $onlinePaymentId,
+                // خصم المسوّق (TAS-2975): الدفعة الإلكترونية تحمله، واليدوية تُحسب عمولتها من سعر الباقة
+                'marketer_id' => $data['marketer_id'] ?? null, 'list_amount' => $data['list_amount'] ?? null, 'discount' => $data['discount'] ?? 0,
             ]);
+            Marketing::recordCommission($payment);
             $sub->update([
                 'plan_id' => $data['plan_id'], 'cycle' => $data['cycle'], 'status' => 'active', 'ends_at' => $to, 'pay_by' => null,
                 'suspend_reason' => null, 'requested_plan_id' => null, 'requested_cycle' => null, 'requested_at' => null,

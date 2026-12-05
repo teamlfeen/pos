@@ -30,7 +30,7 @@
                             <td class="min-w-40">@if ($item->warranty_by === 'agent' && $item->warrantyAgent)<div class="font-medium">{{ $item->warrantyAgent->name }} <span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ __('وكيل') }}</span></div><div class="text-xs text-slate-500">{{ $item->warrantyAgent->contactLine(false) }}</div>@else<span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ __('المحل') }}</span>@endif</td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="py-10 text-center text-slate-500">{{ __('لا توجد ضمانات بهذا البحث.') }}</td></tr>
+                        <x-empty-row cols="5">{{ __('لا توجد ضمانات بهذا البحث.') }}</x-empty-row>
                     @endforelse
                     </tbody>
                 </table>

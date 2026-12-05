@@ -21,17 +21,37 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // قواعد التاريخ المقارنة باليوم: رسالة واضحة بدل «… مساويًا لـ today أو قبله» (TAS-3072)
+        foreach (['before' => 'يجب أن يكون :attribute قبل اليوم.', 'before_or_equal' => 'يجب ألا يكون :attribute بعد اليوم.', 'after' => 'يجب أن يكون :attribute بعد اليوم.', 'after_or_equal' => 'يجب ألا يكون :attribute قبل اليوم.'] as $rule => $today) {
+            \Illuminate\Support\Facades\Validator::replacer($rule, function (string $message, string $attribute, string $r, array $parameters, $validator) use ($today) {
+                $date = $parameters[0] ?? '';
+                if ($date === 'today') {
+                    return __($today, ['attribute' => $validator->getDisplayableAttribute($attribute)]);
+                }
+
+                return str_replace(':date', strtotime($date) ? $date : $validator->getDisplayableAttribute($date), $message);
+            });
+        }
+        // توكن تطبيق الموظف لا يعمل لمستخدم موقوف (TAS-3066)
+        \Laravel\Sanctum\Sanctum::authenticateAccessTokensUsing(fn ($token, bool $valid) => $valid && ($token->tokenable?->is_active ?? true));
         // الهندية والبنغالية: النص غير المترجم يُعرض بالإنجليزية لا بالعربية
         // معاملات المسار المربوطة بالمعرّف العام (HasPublicId) بدل whereNumber
         \Illuminate\Routing\Route::macro('wherePublicId', function (string ...$names) {
             /** @var \Illuminate\Routing\Route $this */
             return $this->where(array_fill_keys($names, '[a-z0-9]{20}'));
         });
+        // صفحة قديمة من ذاكرة المتصفح تطلب ملفات بناء سابق: إن فشل تحميل التنسيق أو السكربت يُعاد تحميل الصفحة مرة واحدة كل دقيقة
+        $retry = "var k='vite-retry',t=+sessionStorage.getItem(k)||0;if(Date.now()-t>60000){sessionStorage.setItem(k,Date.now());location.reload()}";
+        \Illuminate\Support\Facades\Vite::useStyleTagAttributes(['onerror' => $retry]);
+        \Illuminate\Support\Facades\Vite::useScriptTagAttributes(['onerror' => $retry]);
         \Illuminate\Support\Facades\Lang::handleMissingKeysUsing(fn ($key, $replace, $locale) => in_array($locale, ['hi', 'bn'], true) ? __($key, [], 'en') : $key);
         // المتجر الإلكتروني العام: التصفح وحساب السلة بحد واسع، وإرسال الطلب بحد ضيق — كل واحد بمفتاحه
         \Illuminate\Support\Facades\RateLimiter::for('store', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(120)->by('store|'.$r->ip()));
+        // فحص بطاقة العميل في صفحة الدفع (TAS-2974): حد مستقل لا يزاحم إرسال الطلب، ويمنع تخمين الأرقام
+        \Illuminate\Support\Facades\RateLimiter::for('store-referral', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(15)->by('store-referral|'.$r->ip()));
         \Illuminate\Support\Facades\RateLimiter::for('store-order', fn ($r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(6)->by('store-order|'.$r->ip()));
         Relation::enforceMorphMap([
+            'rental_contract' => \App\Models\RentalContract::class,
             'invoice' => Invoice::class,
             'purchase' => Purchase::class,
             'transfer' => StockTransfer::class,
@@ -56,14 +76,20 @@ class AppServiceProvider extends ServiceProvider
             'customer_deposit' => \App\Models\CustomerDeposit::class,
             'loyalty_transaction' => \App\Models\LoyaltyTransaction::class,
             'prepaid_expense' => \App\Models\PrepaidExpense::class,
+            'branch_utility_bill' => \App\Models\BranchUtilityBill::class,
             'purchase_order' => \App\Models\PurchaseOrder::class,
             'purchase_order_advance' => \App\Models\PurchaseOrderAdvance::class,
             'prepaid_amortization' => \App\Models\PrepaidAmortization::class,
             'gift_card' => \App\Models\GiftCard::class,
+            'point_cashout' => \App\Models\PointCashout::class,
             'gift_card_transaction' => \App\Models\GiftCardTransaction::class,
             'user' => User::class,
             'party' => \App\Models\Party::class,
             'data_import' => \App\Models\DataImport::class,
+            'quotation' => \App\Models\Quotation::class,
+            'insurance_claim' => \App\Models\InsuranceClaim::class,
+            'medical_visit' => \App\Models\MedicalVisit::class,
+            'lab_order' => \App\Models\LabOrder::class,
         ]);
 
         // الترحيل المحاسبي التلقائي بعد حفظ المعاملة

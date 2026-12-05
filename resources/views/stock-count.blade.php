@@ -15,7 +15,7 @@
     <div class="card mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
         <span @class(['badge', 'badge-warn' => $open, 'badge-good' => $c->status === 'approved', 'badge-bad' => $c->status === 'cancelled'])>{{ __(\App\Models\StockCount::STATUSES[$c->status]) }}</span>
         <span><span class="text-slate-500">{{ __('الموقع:') }}</span> <b>{{ $c->location->branch->name }} · {{ $c->location->name }}</b></span>
-        <span><span class="text-slate-500">{{ __('النطاق:') }}</span> {{ $c->scope === 'category' ? __('تصنيف :name', ['name' => $c->category?->name]) : __('جرد كامل') }}@if ($c->blind) · {{ __('أعمى') }} @endif</span>
+        <span><span class="text-slate-500">{{ __('النطاق:') }}</span> {{ $c->scopeLabel(true) }}@if ($c->blind) · {{ __('أعمى') }} @endif</span>
         <span><span class="text-slate-500">{{ __('بدأ:') }}</span> <span class="tabular-nums">{{ $c->created_at->timezone($tz)->format('Y-m-d H:i') }}</span> · {{ $c->creator?->name }}</span>
         @if ($c->approved_at)<span><span class="text-slate-500">{{ __('اعتمد:') }}</span> <span class="tabular-nums">{{ $c->approved_at->timezone($tz)->format('Y-m-d H:i') }}</span> · {{ $c->approver?->name }}</span>@endif
         @if ($c->cancelled_at)<span><span class="text-slate-500">{{ __('ألغي:') }}</span> <span class="tabular-nums">{{ $c->cancelled_at->timezone($tz)->format('Y-m-d H:i') }}</span> · {{ $c->canceller?->name }}</span>@endif
@@ -47,7 +47,7 @@
         <div class="mb-4 flex flex-wrap items-center gap-2">
             @if ($open)
                 <div class="relative min-w-56 flex-1">
-                    <input id="scan" class="input !ps-10" placeholder="{{ __('امسح الباركود أو اكتب الرمز ثم Enter') }}" autocomplete="off" dir="auto">
+                    <input id="scan" class="input !ps-10" data-cam-scan placeholder="{{ __('امسح الباركود أو اكتب الرمز ثم Enter') }}" autocomplete="off" dir="auto">
                     <svg class="pointer-events-none absolute start-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M4 6v12M8 6v12M11 6v12M15 6v12M18 6v12M21 6v12"/></svg>
                 </div>
             @endif
@@ -151,10 +151,12 @@
             scan.addEventListener('keydown', e => {
                 if (e.key !== 'Enter') return;
                 e.preventDefault();
-                const code = scan.value.trim(); scan.value = '';
+                const code = scan.value.trim();
                 if (!code) return;
                 const hit = codes[code];
-                if (!hit) { msg.textContent = '✕ ' + @js(__('«:code» غير موجود في هذا الجرد')).replace(':code', code); msg.className = 'text-sm text-rose-600 dark:text-rose-400'; return; }
+                // رمز غير موجود يبقى محددًا في الحقل: المسح التالي يستبدله (ومسح الكاميرا يعرف أنه لم يُعثر عليه)
+                if (!hit) { scan.select(); msg.textContent = '✕ ' + @js(__('«:code» غير موجود في هذا الجرد')).replace(':code', code); msg.className = 'text-sm text-rose-600 dark:text-rose-400'; return; }
+                scan.value = '';
                 const tr = document.querySelector(`tr[data-row="${hit[0]}"]`), input = tr.querySelector('[data-qty]');
                 input.value = fmt((parseFloat(input.value) || 0) + hit[1]);
                 rowDiff(tr); tr.hidden = false;

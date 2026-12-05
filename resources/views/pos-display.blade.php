@@ -3,11 +3,16 @@
 <head>
     {{-- هوية المتجر: اسم البراند (أو اسم المنشأة) وشعاره المرفوع، وأيقونة التبويب منه --}}
     @php
-        $brand = $establishment->brand_name ?: $establishment->name;
-        $logoPath = $establishment->settings['invoice']['logo'] ?? null;
+        // هوية الفرع (TAS-2971): اسمه وشعاره (والداكن إن رُفع) ولونه، وإلا هوية المنشأة
+        $bb = $register->branch;
+        $brand = \App\Support\BranchBrand::name($bb, $establishment);
+        $logoPath = \App\Support\BranchBrand::logoPath($bb, false, $establishment);
+        $darkPath = \App\Support\BranchBrand::logoPath($bb, true, $establishment);
         $remote ??= null; // شاشة على جهاز مربوط (CustomerScreenController::screen): بلا دخول، فالشعار من رابطها
-        $logo = $logoPath ? ($remote ? $remote['logo'].'?v='.substr(md5($logoPath), 0, 8) : $establishment->logoUrl()) : null;
-        $logoMono = $logo && $establishment->logoMono();
+        $logo = $logoPath ? ($remote ? $remote['logo'].'?v='.substr(md5($logoPath), 0, 8) : \App\Support\BranchBrand::logoUrl($bb)) : null;
+        $logoDark = $darkPath && $darkPath !== $logoPath ? ($remote ? $remote['logo'].'?dark=1&v='.substr(md5($darkPath), 0, 8) : \App\Support\BranchBrand::logoUrl($bb, true)) : null;
+        $logoMono = $logo && ! \App\Support\BranchBrand::ownLogo($bb) && $establishment->logoMono();
+        $branchCss = \App\Support\BranchBrand::css($bb);
     @endphp
     <link rel="icon" href="{{ $logo ?? asset('brand/favicon.png') }}">
     <link rel="apple-touch-icon" href="{{ $logo ?? asset('brand/apple-touch-icon.png') }}">
@@ -21,13 +26,15 @@
     </script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
     @vite(['resources/css/app.css'])
+    @if ($branchCss)<style id="branch-brand">{!! $branchCss !!}</style>@endif
 </head>
 {{-- شاشة مقابل العميل: تتبع نقطة البيع على نفس الجهاز (BroadcastChannel)، أو على جهاز مربوط برمز QR بقراءة حالتها من الخادم --}}
 <body class="h-screen overflow-hidden bg-slate-50 font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
 <div class="flex h-full flex-col">
     <header class="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900">
         <div class="flex min-w-0 items-center gap-3">
-            @if ($logo)<img src="{{ $logo }}" alt="" class="logo-img {{ $logoMono ? 'logo-mono' : '' }} h-11 max-w-28 shrink-0 object-contain">@endif
+            @if ($logo)<img src="{{ $logo }}" alt="" @class(['logo-img h-11 max-w-28 shrink-0 object-contain', 'logo-mono' => $logoMono, 'dark:hidden' => $logoDark])>@endif
+            @if ($logoDark)<img src="{{ $logoDark }}" alt="" class="hidden h-11 max-w-28 shrink-0 object-contain dark:block">@endif
             <div class="min-w-0">
                 <div class="truncate text-lg font-bold leading-6">{{ $brand }}</div>
                 <div class="truncate text-sm text-slate-500">{{ $register->branch->name }}</div>

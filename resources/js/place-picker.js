@@ -1,0 +1,94 @@
+// البحث في الخريطة و«موقعي» (TAS-3047)، ومحدد موقع بدبوس: [data-place-picker] فيه [data-pp-map] و[data-pp-lat|lng] وشريط البحث (partials/map-search).
+// يُستخدم لنقطة الاستلام في المنيو ونافذة الفرع، وشريط البحث نفسه في محرر مناطق التوصيل. Leaflet يُحمَّل عند ظهور الخريطة فقط.
+const t = (s) => (window.__ ? window.__(s) : s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const RIYADH = [24.7136, 46.6753];
+
+// «24.71, 46.67» تُقبل مباشرة، وغيرها بحث في OpenStreetMap (Nominatim) داخل السعودية أولًا
+async function geoSearch(q) {
+    const m = q.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
+    if (m) return [{ name: `${m[1]}, ${m[2]}`, lat: +m[1], lng: +m[2] }];
+    const lang = document.documentElement.lang || 'ar';
+    const url = (cc, v) => `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=${lang}${cc}&q=${encodeURIComponent(v)}`;
+    // «حي الملقا» لا تطابق في OpenStreetMap: تُحذف كلمة «حي»، ثم يُجرَّب بلا آخر كلمة، ثم خارج السعودية
+    const clean = q.replace(/(^|\s)(حي|district)(?=\s)/gi, ' ').replace(/\s+/g, ' ').trim();
+    const tries = [[clean, '&countrycodes=sa'], [clean.split(' ').slice(0, -1).join(' '), '&countrycodes=sa'], [clean, '']].filter(([v]) => v.length > 1);
+    let hits = [];
+    for (const [v, cc] of tries) {
+        hits = await (await fetch(url(cc, v))).json();
+        if (hits.length) break;
+    }
+    return hits.map((h) => ({ name: h.display_name, lat: +h.lat, lng: +h.lon }));
+}
+
+// يربط شريط البحث وزر «موقعي» بخريطة: onPick(lat, lng, fromUser) بعد نقل الخريطة
+export function mapSearch(bar, map, onPick = () => {}) {
+    const q = bar.querySelector('[data-ms-q]'), hits = bar.querySelector('[data-ms-hits]'), go = bar.querySelector('[data-ms-go]'), me = bar.querySelector('[data-ms-me]');
+    const close = () => { hits.hidden = true; hits.innerHTML = ''; };
+    const jump = (lat, lng, zoom = 16) => { map.setView([lat, lng], zoom); onPick(lat, lng); close(); };
+    const run = async () => {
+        const v = q.value.trim();
+        if (v.length < 2) return;
+        hits.hidden = false;
+        hits.innerHTML = `<li class="px-3 py-2 text-sm text-slate-500">${esc(t('جارٍ البحث…'))}</li>`;
+        try {
+            const list = await geoSearch(v);
+            if (list.length === 1 && /^-?\d/.test(v)) return jump(list[0].lat, list[0].lng);
+            hits.innerHTML = list.length
+                ? list.map((h, i) => `<li><button type="button" class="block w-full px-3 py-2 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" data-i="${i}">${esc(h.name)}</button></li>`).join('')
+                : `<li class="px-3 py-2 text-sm text-slate-500">${esc(t('لا نتائج. جرّب اسم الحي مع المدينة.'))}</li>`;
+            hits.onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) jump(list[+b.dataset.i].lat, list[+b.dataset.i].lng); };
+        } catch {
+            hits.innerHTML = `<li class="px-3 py-2 text-sm text-red-600">${esc(t('تعذر البحث الآن. حرّك الخريطة يدويًا.'))}</li>`;
+        }
+    };
+    // Enter يبحث ولا يرسل النموذج
+    q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } if (e.key === 'Escape') close(); });
+    go.addEventListener('click', run);
+    me.addEventListener('click', () => {
+        if (!navigator.geolocation) return toast(t('المتصفح لا يدعم تحديد الموقع.'), 'warning');
+        me.disabled = true;
+        navigator.geolocation.getCurrentPosition(
+            (p) => { me.disabled = false; jump(p.coords.latitude, p.coords.longitude); },
+            () => { me.disabled = false; toast(t('تعذر تحديد موقعك. اسمح للمتصفح بالوصول إلى الموقع، أو ابحث بالعنوان.'), 'warning'); },
+            { enableHighAccuracy: true, timeout: 10000 },
+        );
+    });
+    document.addEventListener('click', (e) => { if (!bar.contains(e.target)) close(); });
+}
+
+export const pin = (L) => L.divIcon({ className: '', html: '<span class="block size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-slate-900 shadow-lg dark:border-slate-900 dark:bg-white"></span>', iconSize: [0, 0] });
+
+async function picker(box) {
+    const [{ default: L }] = await Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]);
+    const $ = (s) => box.querySelector(s);
+    const lat = $('[data-pp-lat]'), lng = $('[data-pp-lng]'), state = $('[data-pp-state]');
+    const read = () => (Number.isFinite(parseFloat(lat.value)) && Number.isFinite(parseFloat(lng.value)) ? [parseFloat(lat.value), parseFloat(lng.value)] : null);
+    const center = () => read() || JSON.parse(box.dataset.center || 'null') || RIYADH;
+    const map = L.map($('[data-pp-map]')).setView(center(), read() ? 16 : 11);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+    const mark = L.marker(center(), { draggable: true, icon: pin(L), title: t('اسحب الدبوس إلى المكان الدقيق') });
+    const show = () => {
+        const p = read();
+        p ? mark.setLatLng(p).addTo(map) : mark.remove();
+        state.textContent = p ? `${p[0].toFixed(5)}, ${p[1].toFixed(5)}` : t('لم يُحدَّد بعد: انقر المكان على الخريطة.');
+        state.dir = p ? 'ltr' : 'auto';
+        $('[data-pp-clear]').hidden = !p;
+    };
+    const set = (la, ln) => { lat.value = (+la).toFixed(7); lng.value = (+ln).toFixed(7); lat.dispatchEvent(new Event('change', { bubbles: true })); show(); };
+    map.on('click', (e) => set(e.latlng.lat, e.latlng.lng));
+    mark.on('dragend', () => { const p = mark.getLatLng(); set(p.lat, p.lng); });
+    $('[data-pp-clear]').addEventListener('click', () => { lat.value = lng.value = ''; show(); });
+    mapSearch($('[data-map-search]'), map, set);
+    show();
+    // في نافذة: القيم تتغير عند كل فتح (openForm)، والخريطة كانت بلا أبعاد وهي مخفية
+    const refresh = () => setTimeout(() => { map.invalidateSize(); show(); map.setView(center(), read() ? 16 : 11); });
+    new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && refresh()).observe(box);
+    const dlg = box.closest('dialog');
+    dlg && new MutationObserver(() => dlg.open && refresh()).observe(dlg, { attributes: true, attributeFilter: ['open'] });
+}
+
+document.querySelectorAll('[data-place-picker]').forEach((box) => {
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); picker(box); } });
+    io.observe(box);
+});

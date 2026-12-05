@@ -11,6 +11,7 @@ use App\Models\FinancialAccount;
 use App\Models\FixedAsset;
 use App\Models\GiftCard;
 use App\Models\GiftCardTransaction;
+use App\Models\InsuranceClaim;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
@@ -96,6 +97,7 @@ class Ledger
             $source instanceof Party => $this->partyOpening($source),
             $source instanceof LoyaltyTransaction => $source->invoice_id ? $this->enqueue('invoice', (int) $source->invoice_id) : $this->loyalty($source),
             $source instanceof GiftCardTransaction => $this->giftCard($source),
+            $source instanceof InsuranceClaim => $this->insuranceClaim($source),
             $source instanceof StockMovement => $source->source_type ? $this->enqueue($source->source_type, (int) $source->source_id) : $this->stock($source),
             default => in_array($type, ['stock_order', 'transfer', 'stock_count', 'stock_batch', 'data_import'], true) ? $this->stock($source) : null,
         };
@@ -137,6 +139,7 @@ class Ledger
                 $run(FinancialAccount::withTrashed()->where('establishment_id', $establishmentId), fn ($r) => $this->openingCash($r));
                 $run(Party::where('establishment_id', $establishmentId)->where('opening_balance', '!=', 0), fn ($r) => $this->partyOpening($r));
                 $run(LoyaltyTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id'), fn ($r) => $this->loyalty($r));
+                $run(InsuranceClaim::where('establishment_id', $establishmentId), fn ($r) => $this->insuranceClaim($r));
                 $run(GiftCardTransaction::where('establishment_id', $establishmentId)->whereNull('invoice_id')->whereNull('cash_movement_id'), fn ($r) => $this->giftCard($r));
                 $locations = DB::table('locations')->join('branches', 'branches.id', '=', 'locations.branch_id')->where('branches.establishment_id', $establishmentId)->pluck('locations.id');
                 $sources = StockMovement::whereIn('location_id', $locations)->whereNotIn('source_type', ['invoice', 'purchase'])
@@ -180,7 +183,7 @@ class Ledger
         $ctx = ['branch_id' => $inv->branch_id, 'department_id' => $inv->department_id];
         $lines = [
             ['receivable', $s * $total, 'party_id' => $inv->party_id] + $ctx,
-            [$kind === 'sale' ? 'sales' : 'sales_returns', -$s * ($total - $vat)] + $ctx,
+            [$kind === 'sale' ? (isset($inv->meta['rental']) ? 'rental_revenue' : 'sales') : 'sales_returns', -$s * ($total - $vat)] + $ctx,
             ['vat_output', -$s * $vat] + $ctx,
         ];
         // الجزء المسدد من عربون العميل: يقفل الالتزام مقابل الذمة
@@ -188,6 +191,19 @@ class Ledger
         if ($deposit >= 0.005) {
             $lines[] = ['customer_deposits', $deposit, 'party_id' => $inv->party_id, 'description' => 'خصم من العربون'] + $ctx;
             $lines[] = ['receivable', -$deposit, 'party_id' => $inv->party_id, 'description' => 'سداد من العربون'] + $ctx;
+        }
+        // الجزء المسدد من تأمين عقد الإيجار: يقفل التزام التأمين مقابل الذمة
+        $security = $kind === 'sale' ? (float) $inv->payments()->where('method', 'rental_security')->sum('amount') : 0;
+        if ($security >= 0.005) {
+            $lines[] = ['rental_security', $security, 'party_id' => $inv->party_id, 'description' => 'خصم من تأمين الإيجار'] + $ctx;
+            $lines[] = ['receivable', -$security, 'party_id' => $inv->party_id, 'description' => 'سداد من تأمين الإيجار'] + $ctx;
+        }
+        // حصة شركة التأمين (TAS-2979): تنتقل الذمة من المريض إلى حساب الشركة حتى تُسدد المطالبة أو يُرفض جزء منها
+        if ($kind === 'sale') {
+            foreach ($inv->payments()->where('method', 'insurance')->get() as $ins) {
+                $lines[] = ['receivable', (float) $ins->amount, 'party_id' => $ins->meta['payer_party_id'] ?? null, 'description' => 'حصة شركة التأمين'] + $ctx;
+                $lines[] = ['receivable', -(float) $ins->amount, 'party_id' => $inv->party_id, 'description' => 'حصة شركة التأمين'] + $ctx;
+            }
         }
         // ضريبة الدفعات المقدمة المخصومة: استُحقت وقت القبض، فترجع من المخرجات للعربون (الفاتورة فيها الضريبة كاملة)
         $prepaidVat = $kind === 'sale' ? (float) $inv->depositUses()->sum('vat') : 0;
@@ -248,11 +264,28 @@ class Ledger
     }
 
     /** نقاط بدون فاتورة: منح/خصم يدوي أو انتهاء صلاحية (الانتهاء يرجّع المصروف) */
+    /** المرفوض من مطالبة التأمين: يخفض الإيراد (مرفوضات التأمين) ويقفل ذمة الشركة بقدره. السداد سند قبض عادي */
+    public function insuranceClaim(InsuranceClaim $c): void
+    {
+        $rejected = (float) $c->rejected;
+        if ($rejected < 0.005 || in_array($c->status, ['draft', 'submitted'], true)) {
+            $this->remove($c, 'insurance_claim');
+
+            return;
+        }
+        $c->loadMissing('company');
+        $this->write($c, 'insurance_claim', $c->establishment_id, null, $c->responded_at ?? $c->updated_at,
+            'مرفوضات مطالبة التأمين '.$c->number.' — '.$c->company->name, $c->number, [
+                ['insurance_rejections', $rejected],
+                ['receivable', -$rejected, 'party_id' => $c->company->party_id],
+            ], $c->user_id);
+    }
+
     public function loyalty(LoyaltyTransaction $t): void
     {
         $signed = $t->points > 0 ? (float) $t->value : -(float) $t->value;
         $this->write($t, 'loyalty', $t->establishment_id, null, $t->created_at,
-            (['expire' => 'انتهاء نقاط ولاء', 'birthday' => 'هدية عيد ميلاد بنقاط الولاء', 'goal' => 'مكافأة هدف الشراء بنقاط الولاء'][$t->type] ?? 'تعديل نقاط ولاء').' — '.($t->party?->name ?? ''), null, [
+            (['expire' => 'انتهاء نقاط ولاء', 'birthday' => 'هدية عيد ميلاد بنقاط الولاء', 'goal' => 'مكافأة هدف الشراء بنقاط الولاء', 'referral' => 'مكافأة إحالة بنقاط الولاء', 'referral_bonus' => 'ترحيب بعميل مُحال بنقاط الولاء', 'referral_reverse' => 'سحب مكافأة إحالة', 'cashout' => 'تحويل نقاط إحالة إلى مال'][$t->type] ?? 'تعديل نقاط ولاء').' — '.($t->party?->name ?? ''), null, [
                 ['loyalty_expense', $signed, 'description' => $t->note],
                 ['loyalty_liability', -$signed, 'party_id' => $t->party_id],
             ], $t->user_id);
@@ -338,7 +371,10 @@ class Ledger
             'sale', 'sale_return' => $m->source_type || $m->party_id ? 'receivable' : ($m->category === 'sale' ? 'sales' : 'sales_returns'),
             'customer_payment' => 'receivable',
             'customer_deposit', 'customer_deposit_refund' => 'customer_deposits',
+            'rental_security', 'rental_security_refund' => 'rental_security',
             'gift_card', 'gift_card_refund' => 'gift_cards',
+            // صرف نقاط الإحالة (TAS-2974): حركة النقاط تعكس المصروف بقيمتها في الالتزام، والدفع يعيده بالمبلغ المدفوع
+            'loyalty_cashout' => 'loyalty_expense',
             'prepaid_expense' => 'prepaid_expenses',
             'supplier_advance', 'supplier_advance_refund' => 'supplier_advances',
             'advance' => 'employee_advances',
@@ -356,7 +392,7 @@ class Ledger
             default => 'owner_current',
         };
         $ctx = ['branch_id' => $m->branch_id, 'department_id' => $m->department_id];
-        $party = in_array($counter, ['receivable', 'payable', 'customer_deposits', 'supplier_advances'], true) ? $m->party_id : null;
+        $party = in_array($counter, ['receivable', 'payable', 'customer_deposits', 'supplier_advances', 'rental_security'], true) ? $m->party_id : null;
         $this->write($m, 'cash', $m->establishment_id, $m->branch_id, $m->created_at,
             (CashMovement::CATEGORIES[$m->category] ?? $m->category).($m->description ? ' — '.$m->description : ''), $m->reference, [
                 [Chart::forFinancial($fin)->id, $signed] + $ctx,

@@ -23,7 +23,7 @@
                 <a href="{{ route('transfer-requests.index', array_filter(['tab' => $k, 'q' => request('q')])) }}" @class(['whitespace-nowrap rounded-lg px-3 py-1', 'bg-white font-semibold shadow-sm dark:bg-slate-950' => $tab === $k, 'text-slate-500' => $tab !== $k])>{{ __($l) }} <span class="text-xs tabular-nums text-slate-400">{{ $k === 'all' ? $counts->sum() : ($counts[$k] ?? 0) }}</span></a>
             @endforeach
         </div>
-        <form class="flex gap-2"><input type="hidden" name="tab" value="{{ $tab }}"><input name="q" value="{{ request('q') }}" class="input !w-44 !py-1.5 text-sm" placeholder="{{ __('رقم الطلب') }}"></form>
+        <form class="flex gap-2"><input type="hidden" name="tab" value="{{ $tab }}"><input name="q" value="{{ request('q') }}" class="input !w-44 !py-1.5 text-sm" placeholder="{{ __('ابحث برقم الطلب') }}"></form>
     </div>
 
     <div class="card overflow-x-auto !p-0">
@@ -46,7 +46,7 @@
                             @if ($r->transfer)<div class="text-xs text-slate-500" dir="ltr">{{ $r->transfer->number }}</div>@endif</td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="py-10 text-center text-slate-500">{{ $tab !== 'all' ? __('لا توجد طلبات هنا.') : __('لا توجد طلبات.') }} {{ __('اطلب أصنافًا لفرعك من مستودع أو فرع آخر (من هنا أو من التطبيق)، ليصرفها أمين المخزون هناك بتحويل.') }}</td></tr>
+                    <x-empty-row cols="7">{{ $tab !== 'all' ? __('لا توجد طلبات هنا.') : __('لا توجد طلبات.') }} {{ __('اطلب أصنافًا لفرعك من مستودع أو فرع آخر (من هنا أو من التطبيق)، ليصرفها أمين المخزون هناك بتحويل.') }}</x-empty-row>
                 @endforelse
             </tbody>
         </table>

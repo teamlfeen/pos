@@ -34,6 +34,12 @@ class KitchenTicket extends Model
         return $this->belongsTo(KitchenStation::class, 'kitchen_station_id');
     }
 
+    /** طباعتها على طابعة قسمها (طابور الفرع، TAS-2886) */
+    public function printJobs(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(PrintJob::class);
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

@@ -45,7 +45,7 @@ class InvoiceShareTest extends TestCase
         $this->get(route('invoices.show', $invoice))->assertOk()->assertSee('data-wa-pdf', false)->assertSee('إرسال PDF عبر واتساب');
 
         // نقطة البيع تطوي السايد بار تلقائيًا، وباقي الصفحات حسب اختيار المستخدم
-        $this->get(route('pos'))->assertOk()->assertSee('if (true || localStorage.navRail', false);
-        $this->get(route('dashboard'))->assertOk()->assertSee('if (false || localStorage.navRail', false);
+        $this->get(route('pos'))->assertOk()->assertSee('class="nav-rail"', false);
+        $this->get(route('dashboard'))->assertOk()->assertDontSee('class="nav-rail', false);
     }
 }

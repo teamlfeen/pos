@@ -15,7 +15,7 @@ class OnlinePaymentController extends Controller
     {
         $status = $request->query('status');
         $q = trim((string) $request->query('q'));
-        $payments = OnlinePayment::query()->with('establishment', 'plan')
+        $payments = OnlinePayment::query()->where('purpose', '!=', 'store_order')->with('establishment', 'plan')
             ->when(isset(OnlinePayment::STATUSES[$status]), fn ($b) => $b->where('status', $status))
             ->when($request->query('source') === 'renewal', fn ($b) => $b->where('recurring', true))
             ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->where('merchant_reference', 'like', "%{$q}%")->orWhere('gateway_id', 'like', "%{$q}%")
@@ -25,12 +25,19 @@ class OnlinePaymentController extends Controller
 
         return view('admin.payments', [
             'payments' => $payments, 'status' => $status, 'q' => $q,
-            'gateway' => ['mode' => $gateway->mode(), 'enabled' => $gateway->enabled(), 'methods' => $gateway->methods(), 'webhook' => filled(config('hyperpay.webhook_secret'))],
+            'gateway' => ['mode' => $gateway->mode(), 'enabled' => $gateway->enabled(), 'methods' => $gateway->methods(), 'webhook' => filled(\App\Payments\HyperPaySettings::value('webhook_secret'))],
             'month' => [
-                'paid' => (float) OnlinePayment::query()->where('status', 'paid')->where('paid_at', '>=', $today)->sum('amount'),
-                'count' => OnlinePayment::query()->where('status', 'paid')->where('paid_at', '>=', $today)->count(),
-                'failed' => OnlinePayment::query()->where('status', 'failed')->where('created_at', '>=', $today)->count(),
+                'paid' => (float) OnlinePayment::query()->where('purpose', '!=', 'store_order')->where('status', 'paid')->where('paid_at', '>=', $today)->sum('amount'),
+                'count' => OnlinePayment::query()->where('purpose', '!=', 'store_order')->where('status', 'paid')->where('paid_at', '>=', $today)->count(),
+                'failed' => OnlinePayment::query()->where('purpose', '!=', 'store_order')->where('status', 'failed')->where('created_at', '>=', $today)->count(),
             ],
         ]);
+    }
+
+    public function invoice(OnlinePayment $payment): View
+    {
+        abort_unless($payment->status === 'paid' && $payment->purpose !== 'store_order', 404);
+
+        return view('billing.invoice', ['p' => $payment->load('plan', 'establishment'), 'back' => url()->previous(route('admin.payments.index'))]);
     }
 }

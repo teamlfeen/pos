@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CashRegister;
+use App\Models\CustomerMeasurement;
 use App\Models\Location;
 use App\Models\Party;
 use App\Models\Product;
@@ -10,6 +11,7 @@ use App\Models\User;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderPhoto;
 use App\Support\DocumentNumber;
+use App\Support\Tailoring;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -33,11 +35,11 @@ class WorkOrderService
             : null;
         $kind = isset(WorkOrder::KINDS[$data['kind'] ?? '']) ? $data['kind'] : ($center?->service_kind ?? 'general');
 
-        return WorkOrder::create([
+        $order = WorkOrder::create([
             'establishment_id' => $user->establishment_id, 'branch_id' => $branch->id, 'location_id' => $center?->id, 'kind' => $kind,
             'number' => DocumentNumber::next($user->establishment_id, $branch->id, 'work_order', $branch->code),
             'queue_no' => $this->nextQueue($branch->id, $center?->id),
-            'intake' => self::intake($data['intake'] ?? [], $kind) ?: null,
+            'intake' => self::intake($data['intake'] ?? [], $kind, $user->establishment) ?: null,
             'items' => $this->items($user, $data['items'] ?? []) ?: null,
             'party_id' => $party?->id,
             'customer_name' => $party ? null : ($data['customer_name'] ?? null),
@@ -47,6 +49,9 @@ class WorkOrderService
             'technician_id' => $this->technician($user, $data['technician_id'] ?? null),
             'status' => 'new', 'user_id' => $user->id,
         ]);
+        $this->saveMeasure($order, $data['intake'] ?? [], $user);
+
+        return $order;
     }
 
     /** تحديث تقرير الفني والملاحظات والقطع والأجور (قبل طلب الفاتورة فقط) */
@@ -54,7 +59,7 @@ class WorkOrderService
     {
         $fields = collect($data)->only(['report', 'notes', 'estimate', 'promised_on', 'item', 'identifier', 'problem'])->all();
         if (array_key_exists('intake', $data)) {
-            $fields['intake'] = self::intake($data['intake'] ?? [], $order->kind) ?: null;
+            $fields['intake'] = self::intake($data['intake'] ?? [], $order->kind, $order->establishment) ?: null;
         }
         if (array_key_exists('tasks', $data)) {
             $fields['tasks'] = self::tasks($data['tasks'] ?? []);
@@ -69,8 +74,26 @@ class WorkOrderService
             $fields['items'] = $this->markAdded($order, $this->items($user, $data['items'] ?? []));
         }
         $order->update($fields);
+        if (array_key_exists('intake', $data)) {
+            $this->saveMeasure($order, $data['intake'] ?? [], $user);
+        }
 
         return $order;
+    }
+
+    /** «احفظ المقاس في ملف العميل»: يحدّث المقاس المختار إن كان للعميل نفسه وبالقالب نفسه، وإلا يضيف مقاسًا جديدًا، ويربطه بالأمر */
+    private function saveMeasure(WorkOrder $order, array $in, User $user): void
+    {
+        $m = $order->intake['measure'] ?? null;
+        if (! $order->isTailoring() || ! $order->party_id || empty($in['save_measure']) || empty($m['values']) || empty($m['template'])) {
+            return;
+        }
+        $row = ['person' => $m['person'] ?? null, 'template' => $m['template'], 'template_label' => $m['title'], 'measures' => $m['values'], 'notes' => $m['notes'] ?? null, 'user_id' => $user->id];
+        $saved = ! empty($m['id']) ? CustomerMeasurement::where('party_id', $order->party_id)->where('template', $m['template'])->find($m['id']) : null;
+        $saved ? $saved->update($row) : ($saved = CustomerMeasurement::create($row + ['establishment_id' => $order->establishment_id, 'party_id' => $order->party_id]));
+        $intake = $order->intake;
+        $intake['measure']['id'] = $saved->id;
+        $order->forceFill(['intake' => $intake])->save();
     }
 
     public function setStatus(WorkOrder $order, string $status, User $user): WorkOrder
@@ -78,7 +101,7 @@ class WorkOrderService
         if (! in_array($status, WorkOrder::NEXT[$order->status] ?? [], true)) {
             throw ValidationException::withMessages(['status' => __('لا يمكن نقل الأمر من «:from» إلى «:to».', ['from' => __(WorkOrder::STATUSES[$order->status]), 'to' => __(WorkOrder::STATUSES[$status] ?? $status)])]);
         }
-        if ($status === 'ready' && ! trim((string) $order->report)) {
+        if ($status === 'ready' && ! $order->isTailoring() && ! trim((string) $order->report)) {
             throw ValidationException::withMessages(['report' => __('اكتب تقرير الفني (ما تم إصلاحه) قبل أن يصير جاهزًا.')]);
         }
         if ($status === 'delivered' && $order->items && $order->invoiceRequest?->status !== 'accepted') {
@@ -157,8 +180,11 @@ class WorkOrderService
     }
 
     /** بيانات الاستلام حسب النوع: العداد والوقود (0–8) للسيارة، والرمز للجهاز، والملحقات والحالة ونقاط الضرر للكل */
-    public static function intake(array $in, string $kind): array
+    public static function intake(array $in, string $kind, ?\App\Models\Establishment $est = null): array
     {
+        if ($kind === 'tailoring') {
+            return self::tailoringIntake($in, $est);
+        }
         $out = [
             'accessories' => collect($in['accessories'] ?? [])->map(fn ($a) => mb_substr(trim((string) $a), 0, 60))->filter()->unique()->values()->take(30)->all(),
             'condition' => mb_substr(trim((string) ($in['condition'] ?? '')), 0, 1000),
@@ -178,6 +204,41 @@ class WorkOrderService
         }
 
         return array_filter($out, fn ($v) => $v !== null && $v !== '' && $v !== []);
+    }
+
+    /**
+     * أمر التفصيل: عدد القطع، والمقاس (نسخة من القالب وقيمه وصاحبه، ورقم المقاس المحفوظ إن وُجد)، والتفصيلات من خيارات القالب،
+     * والقماش (من المحل أو من العميل، بوصفه وأمتاره)، وموعد البروفة
+     */
+    public static function tailoringIntake(array $in, ?\App\Models\Establishment $est): array
+    {
+        $tpls = Tailoring::templates($est);
+        $m = is_array($in['measure'] ?? null) ? $in['measure'] : [];
+        $key = isset($tpls[$m['template'] ?? '']) ? $m['template'] : null;
+        $values = Tailoring::measures(is_array($m['values'] ?? null) ? $m['values'] : []);
+        $measure = $key || $values ? array_filter([
+            'template' => $key, 'title' => $key ? $tpls[$key]['label'] : null,
+            'person' => mb_substr(trim((string) ($m['person'] ?? '')), 0, 80) ?: null,
+            'values' => $values, 'notes' => mb_substr(trim((string) ($m['notes'] ?? '')), 0, 1000) ?: null,
+            'id' => is_numeric($m['id'] ?? null) ? (int) $m['id'] : null,
+        ], fn ($v) => $v !== null && $v !== []) : null;
+        $styles = $key ? ($tpls[$key]['styles'] ?? []) : [];
+        $style = collect(is_array($in['style'] ?? null) ? $in['style'] : [])
+            ->filter(fn ($v, $k) => isset($styles[$k]) && is_string($v) && trim($v) !== '')->map(fn ($v) => mb_substr(trim($v), 0, 60))->all();
+        $f = is_array($in['fabric'] ?? null) ? $in['fabric'] : [];
+        $fabric = array_filter([
+            'source' => isset(WorkOrder::FABRIC_SOURCES[$f['source'] ?? '']) ? $f['source'] : null,
+            'text' => mb_substr(trim((string) ($f['text'] ?? '')), 0, 150) ?: null,
+            'meters' => is_numeric($f['meters'] ?? null) && (float) $f['meters'] > 0 ? round(min(999, (float) $f['meters']), 2) : null,
+        ], fn ($v) => $v !== null);
+        $fitting = ! empty($in['fitting_on']) && strtotime((string) $in['fitting_on']) ? date('Y-m-d', strtotime((string) $in['fitting_on'])) : null;
+
+        return array_filter([
+            'pieces' => is_numeric($in['pieces'] ?? null) ? (int) min(999, max(1, $in['pieces'])) : null,
+            'measure' => $measure, 'style' => $style,
+            'style_notes' => mb_substr(trim((string) ($in['style_notes'] ?? '')), 0, 1000) ?: null,
+            'fabric' => $fabric, 'fitting_on' => $fitting,
+        ], fn ($v) => $v !== null && $v !== '' && $v !== []);
     }
 
     /** رقم الدور اليومي لكل مركز (أو للفرع) */

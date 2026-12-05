@@ -1,12 +1,17 @@
 @php($estLogo = \App\Support\InvoiceTerms::logoUri(auth()->user()->establishment->settings['invoice']['logo'] ?? null))
+@php($estActs = auth()->user()->establishment->activities->where('is_active', true)->sortBy('id'))
 {{-- نافذة بيانات المنشأة: openForm('dlg-est', $est->formValues(), route('manage.establishment')) — في الهيكل وصفحة الربط الضريبي --}}
 <x-form-dialog id="dlg-est" :label="__('المنشأة')" :action="route('manage.establishment')" wide :tabs="true" multipart>
     <div class="fd-sec">{{ __('البيانات') }}</div>
     <div><label class="label">{{ __('الاسم') }}</label><input name="name" class="input" required></div>
     <div><label class="label">{{ __('الاسم بالإنجليزي') }}</label><input name="name_en" class="input" dir="ltr"></div>
     <div><label class="label">{{ __('اسم العلامة التجارية (اختياري)') }}</label><input name="brand_name" class="input" maxlength="120"></div>
+    <div><label class="label">{{ __('اسم العلامة التجارية بالإنجليزي (اختياري)') }}</label><input name="brand_name_en" class="input" maxlength="120" dir="ltr"><p class="mt-1 text-xs text-slate-500">{{ __('يُعرض في الواجهة الإنجليزية، وإلا تُعرض العلامة العربية أو الاسم الإنجليزي.') }}</p></div>
     <div><label class="label">{{ __('الرقم الضريبي (15 رقمًا)') }}</label><input name="vat_number" class="input" dir="ltr" inputmode="numeric"></div>
-    <div><label class="label">{{ __('السجل التجاري') }}</label><input name="cr_number" class="input" dir="ltr"></div>
+    {{-- بعد إرسال طلب التوثيق (TAS-2958) يتغيّر السجل التجاري من الطلب فقط --}}
+    @php($crLocked = auth()->user()->establishment->legal_status !== 'none' && auth()->user()->establishment->legal_type !== 'freelance')
+    <div><label class="label" for="est-cr">{{ __('السجل التجاري') }}</label><input id="est-cr" name="cr_number" class="input" dir="ltr" @if ($crLocked) readonly @endif>
+        @if ($crLocked)<p class="mt-1 text-xs text-slate-500">{{ __('يتغيّر من «طلب التوثيق» ليُراجع مع ملفه.') }}</p>@endif</div>
     <div><label class="label">{{ __('النشاط بالإنجليزي (للهيئة)') }}</label><input name="address[business_category_en]" class="input" dir="ltr" placeholder="Retail"></div>
     {{-- اختيار الصورة يفتح نافذة القص والمعاينة (resources/js/logo-editor.js)، والناتج في input[name=logo] --}}
     <div class="sm:col-span-2" data-logo-field><span class="label">{{ __('شعار المنشأة') }}</span>
@@ -22,6 +27,26 @@
         </div>
         <input type="file" name="logo" accept="image/png,image/jpeg" class="hidden">
         <p class="mt-1 text-xs text-slate-500">{{ __('بعد اختيار الصورة تُقص في نافذة المعاينة ثم تُحفظ مع بيانات المنشأة. يظهر الشعار في وسط الفاتورة وفي بطاقة المحفظة وأيقونة النظام.') }}</p>
+    </div>
+    {{-- النشاط (TAS-2735): الرئيسي من الأنشطة الفعّالة، والفئات تُفعَّل وتُوقف هنا أو من بطاقة المنشأة. الأنشطة الفرعية تُضاف وتُعدّل من البطاقة --}}
+    <div class="fd-sec">{{ __('النشاط') }}</div>
+    <div class="sm:col-span-2"><label class="label">{{ __('النشاط الرئيسي') }}</label>
+        <select name="primary_activity_id" class="input" required>
+            @foreach (\App\Models\Activity::MODES as $mode => $modeLabel)
+                @if ($estActs->where('mode', $mode)->isNotEmpty())
+                    <optgroup label="{{ __($modeLabel) }}">@foreach ($estActs->where('mode', $mode) as $a)<option value="{{ $a->id }}">{{ $a->kindName() }}@if ($a->name !== \App\Models\Activity::kindLabel($a->kind)) · {{ $a->name }}@endif</option>@endforeach</optgroup>
+                @endif
+            @endforeach
+        </select>
+        <p class="mt-1 text-xs text-slate-500">{{ __('للمنشأة نشاط رئيسي واحد، والأنشطة الأخرى فرعية. تُضاف الأنشطة الفرعية من بطاقة المنشأة.') }}</p>
+    </div>
+    {{-- فئة غير مسموحة للمنشأة ولا نشاط فعّال لها فيها لا تُفعَّل من هنا (TAS-2972) --}}
+    @php($mdLocked = fn ($m) => ! \App\Platform\ActivityAccess::allowsMode(auth()->user()->establishment, $m) && ! auth()->user()->establishment->activities()->where(['mode' => $m, 'is_active' => true])->exists())
+    <div class="sm:col-span-2"><span class="label">{{ __('الفئات المفعّلة') }}</span><input type="hidden" name="modes_sent" value="1">
+        <div class="grid gap-2 sm:grid-cols-2">
+            <label class="fd-check" @if ($mdLocked('retail')) title="{{ __('غير مسموحة لمنشأتك حسب سجلها التجاري') }}" data-mode-locked @endif><input type="checkbox" name="modes[]" value="retail" @disabled($mdLocked('retail'))><span><span class="block font-medium">{{ __('التجزئة') }}</span><span class="text-xs text-slate-500">{{ __('بيع الأصناف من المعرض والمستودع: الباركود والميزان والمخزون.') }}</span></span></label>
+            <label class="fd-check" @if ($mdLocked('restaurant')) title="{{ __('غير مسموحة لمنشأتك حسب سجلها التجاري') }}" data-mode-locked @endif><input type="checkbox" name="modes[]" value="restaurant" @disabled($mdLocked('restaurant'))><span><span class="block font-medium">{{ __('المطاعم والمقاهي') }}</span><span class="text-xs text-slate-500">{{ __('الطاولات، والمحلي والسفري والتوصيل، وإرسال الطلب إلى المطبخ وشاشته.') }}</span></span></label>
+        </div>
     </div>
     <div class="fd-sec">{{ __('العنوان الوطني') }}</div>
     <div><label class="label">{{ __('المدينة') }}</label><input name="address[city]" class="input"></div>

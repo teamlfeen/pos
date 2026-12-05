@@ -168,7 +168,7 @@ class WalletPassTest extends TestCase
         $this->assertSame($claims['payload']['loyaltyClasses'][0]['id'], $object['classId']);
         $this->assertSame($this->customer->code, $object['barcode']['value']);
         $this->assertSame((int) $this->customer->loyalty_points, $object['loyaltyPoints']['balance']['int']);
-        $this->assertSame(route('wallet.logo', $pass->serial), $claims['payload']['loyaltyClasses'][0]['programLogo']['sourceUri']['uri']);
+        $this->assertSame(route('wallet.logo', [$pass->serial, 'v' => $pass->designVersion()]), $claims['payload']['loyaltyClasses'][0]['programLogo']['sourceUri']['uri']);
         $this->assertNotNull($pass->fresh()->google_issued_at);
         $this->get(route('wallet.logo', $pass->serial))->assertOk()->assertHeader('Content-Type', 'image/png');
     }

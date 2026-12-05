@@ -2,6 +2,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.pd-frame')
 <meta charset="utf-8">
     @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -24,13 +25,15 @@
     .meta { display: flex; justify-content: space-between; gap: 6px; font-size: .9em; }
     .dl { font-size: 1.05em; line-height: 1.45; }
     .dl .ph { font-weight: 800; font-size: 1.2em; text-align: right; }
+    .dl .qr { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: .85em; }
+    .dl .qr img { width: 22mm; height: 22mm; }
     .toolbar { text-align: center; padding: 10px; }
-    .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
+    .toolbar button, .toolbar a { display: inline-block; padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     @media print { body { background: #fff; } .toolbar { display: none; } }
 </style>
 </head>
 <body>
-<div class="toolbar">
+<div class="toolbar" dir="{{ \App\Support\Locales::dir() }}">
     <button type="button" onclick="window.print()">{{ __('طباعة') }}</button>
     <a href="?width=58">{{ __('58 ملم') }}</a><a href="?width=80">{{ __('80 ملم') }}</a>
 </div>
@@ -50,6 +53,10 @@
             @if (! empty($order->delivery['name']))<div><b>{{ $order->delivery['name'] }}</b></div>@endif
             @if (! empty($order->delivery['phone']))<div class="ph" dir="ltr">{{ $order->delivery['phone'] }}</div>@endif
             @if (! empty($order->delivery['address']))<div>{{ $order->delivery['address'] }}</div>@endif
+            @if (! empty($order->delivery['landmark']))<div>{{ __('علامة مميزة: :m', ['m' => $order->delivery['landmark']]) }}</div>@endif
+            @if (! empty($order->delivery['zone']))<div><b>{{ __('منطقة :z', ['z' => $order->delivery['zone']]) }}</b></div>@endif
+            {{-- موقع العميل من الخريطة (TAS-2997): رمز يفتحه المندوب في الخرائط --}}
+            @if (! empty($order->delivery['map']) && $order->service === 'delivery')<div class="qr"><img src="{{ \App\Support\Barcode::qrDataUri($order->delivery['map'], 160) }}" alt=""><span>{{ __('امسح الرمز لفتح موقع العميل في الخرائط') }}</span></div>@endif
             @if (! empty($order->delivery['time']))<div><b>{{ __('الاستلام :time', ['time' => $order->delivery['time']]) }}</b></div>@endif
         </div>
     @endif

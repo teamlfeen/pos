@@ -89,7 +89,7 @@ class ZatcaFlowTest extends TestCase
         $this->assertSame('active', $egs->status);
         $this->assertSame(0, (int) $egs->invoice_counter);
         $this->assertNotNull($egs->certificate_expires_at);
-        $this->assertStringStartsWith('1-SABEEL|2-1.0|3-', $egs->serial);
+        $this->assertStringStartsWith('1-LFEEN|2-1.0|3-', $egs->serial);
 
         $samples = Http::recorded(fn (Request $r) => str_ends_with($r->url(), '/compliance/invoices'));
         $this->assertCount(6, $samples);

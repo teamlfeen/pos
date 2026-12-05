@@ -23,7 +23,7 @@ class PageTabsTest extends TestCase
 
         $inv = Invoice::where('kind', 'sale')->latest('id')->firstOrFail();
         $this->get(route('invoices.show', $inv))->assertOk()->assertSee('data-tabs="invoice"', false)
-            ->assertSee('data-panel="payments"', false)->assertSee('id="dlg-return"', false);
+            ->assertSee('data-panel="zatca"', false)->assertSee('data-invoice-payments', false)->assertSee('id="dlg-return"', false);
         $this->get(route('products'))->assertOk()->assertSee('data-sec-tabs', false);
     }
 }

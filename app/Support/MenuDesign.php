@@ -1,0 +1,567 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Branch;
+use App\Models\Establishment;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+/**
+ * تصميم المنيو الإلكتروني (TAS-2963): قالب جاهز يعدّله التاجر — الوضع والألوان لكل وضع، والخطان، وزوايا البطاقات وظلالها،
+ * والغلاف (صورة أو فيديو قصير، والشعار في الوسط، والاسم والعبارة)، وشكل الأقسام والأصناف، وما يظهر على الصنف.
+ * يُحفظ للمنشأة في establishments.settings.menu_design، ولكل فرع أن يخصص تصميمه (branches.menu_design، null = يتبع المنشأة).
+ * يطبَّق على منيو الفرع /m/{token} ومنيو الطاولة /t/{token}.
+ */
+class MenuDesign
+{
+    public const TEMPLATES = [
+        'classic' => 'كلاسيكي', 'modern' => 'عصري', 'luxe' => 'داكن فاخر', 'photo' => 'صور كبيرة', 'text' => 'قائمة نصية',
+        'homemade' => 'حلويات منزلية', 'cafe' => 'مقهى دافئ', 'fastfood' => 'وجبات سريعة', 'heritage' => 'شعبي تراثي', 'grocery' => 'بقالة نظيفة', 'minimal' => 'بسيط جدًا',
+    ];
+
+    public const TEMPLATE_HINTS = [
+        'classic' => 'قائمة مرتبة بصورة صغيرة بجانب كل صنف، تناسب أغلب المطاعم.',
+        'modern' => 'بطاقات بصور وأقسام بصور، وغلاف بالشعار في الوسط.',
+        'luxe' => 'خلفية داكنة ولمسة ذهبية وخط النسخ للعناوين.',
+        'photo' => 'صورة كبيرة لكل صنف، للمطاعم التي تعتمد على صور أطباقها.',
+        'text' => 'أسماء وأسعار بلا صور مثل منيو المطاعم الراقية، والأقسام في قائمة جانبية.',
+        'homemade' => 'اسم بخط زخرفي، وصور في أقواس، وشارة سعر بشكل وردة، وشريط مزايا ونقش مربعات.',
+        'cafe' => 'ألوان البن وخط كوفي للعناوين، وصور مستديرة وسعر في دائرة.',
+        'fastfood' => 'ألوان جريئة وخط عريض، وسعر على شريط فوق الصورة.',
+        'heritage' => 'خط الرقعة وألوان ترابية، وصور دائرية ونجوم وأقواس.',
+        'grocery' => 'شبكة نظيفة بأقسام مصورة، وشريط مزايا للتوصيل والطزاجة.',
+        'minimal' => 'أبيض وأسود بلا زخارف، والأسماء والأسعار فقط بوضوح.',
+    ];
+
+    /** وضع العرض: زر يبدّل بين الفاتح والداكن، أو ثابت */
+    public const MODES = ['toggle' => 'فاتح وداكن (زر للزبون)', 'light' => 'فاتح دائمًا', 'dark' => 'داكن دائمًا'];
+
+    /** الألوان لكل وضع (null = ألوان النظام) */
+    public const COLORS = ['bg' => 'الخلفية', 'card' => 'البطاقات', 'text' => 'النص', 'accent' => 'لون التمييز'];
+
+    public const CATS = ['chips' => 'شرائح أعلى القائمة', 'grid' => 'شبكة بصور', 'side' => 'قائمة جانبية'];
+
+    public const ITEMS = ['row' => 'صف بسعر وصورة صغيرة', 'card' => 'بطاقة بصورة', 'large' => 'صورة كبيرة', 'text' => 'نصية بلا صور'];
+
+    public const RADII = ['none' => ['بلا', 0], 'sm' => ['خفيفة', 6], 'md' => ['متوسطة', 12], 'lg' => ['كبيرة', 18], 'xl' => ['دائرية', 28]];
+
+    public const SHADOWS = ['none' => ['بلا', 'none'], 'soft' => ['خفيف', '0 1px 2px rgb(0 0 0 / .06), 0 4px 14px rgb(0 0 0 / .06)'], 'strong' => ['بارز', '0 2px 6px rgb(0 0 0 / .1), 0 14px 34px rgb(0 0 0 / .14)']];
+
+    public const COVER_HEIGHTS = ['sm' => ['منخفض', 170], 'md' => ['متوسط', 250], 'lg' => ['مرتفع', 360]];
+
+    /** ما يظهر على الصنف */
+    public const SHOW = ['images' => 'صور الأصناف', 'desc' => 'الوصف والمكونات', 'cal' => 'السعرات', 'popular_row' => 'شريط «الأكثر طلبًا» أعلى القائمة'];
+
+    /** الشارات: popular تُحسب من المبيعات، والباقي من وسوم الصنف (other = بقية الوسوم مثل نباتي وتوصية الشيف) */
+    public const BADGES = ['new' => 'جديد', 'popular' => 'الأكثر طلبًا', 'spicy' => 'حار', 'other' => 'بقية الوسوم (نباتي، توصية الشيف…)'];
+
+    public const TEXT_MAX = 60;
+
+    public const TAGLINE_MAX = 140;
+
+    public const IMAGE_KB = 6144;
+
+    /** خطوط العناوين الزخرفية (TAS-2973): ملفات محلية في public/fonts، والعربية تتبع الخط العربي المناسب */
+    public const DISPLAY_FONTS = [
+        'playfair' => ['Playfair Display (زخرفي لاتيني)', "'Playfair Display', 'Amiri', Georgia, serif"],
+        'amiri' => ['أميري (نسخ)', "'Amiri', 'Noto Naskh Arabic', Georgia, serif"],
+        'ruqaa' => ['الرقعة', "'Aref Ruqaa', 'Amiri', serif"],
+        'kufi' => ['ريم كوفي', "'Reem Kufi', 'Cairo', sans-serif"],
+        'lalezar' => ['Lalezar (عريض)', "'Lalezar', 'Cairo', sans-serif"],
+    ];
+
+    /** ملفات كل خط زخرفي: [العائلة، المجلد، الأوزان، فيه مائل لاتيني] */
+    private const FONT_FILES = [
+        'playfair' => ['Playfair Display', 'playfair-display', ['latin' => [400, 700]], true],
+        'amiri' => ['Amiri', 'amiri', ['arabic' => [400, 700], 'latin' => [400, 700]], true],
+        'ruqaa' => ['Aref Ruqaa', 'aref-ruqaa', ['arabic' => [400, 700], 'latin' => [400, 700]], false],
+        'kufi' => ['Reem Kufi', 'reem-kufi', ['arabic' => [400, 700], 'latin' => [400, 700]], false],
+        'lalezar' => ['Lalezar', 'lalezar', ['arabic' => [400], 'latin' => [400]], false],
+    ];
+
+    /** شكل الغلاف: شريط بلون أو صورة، أو الاسم على خلفية الصفحة */
+    public const COVER_STYLES = ['banner' => 'شريط بصورة أو لون', 'plain' => 'على خلفية الصفحة'];
+
+    /** إطار صورة الصنف */
+    public const FRAMES = ['none' => 'عادي', 'arch' => 'قوس', 'circle' => 'دائرة', 'rounded' => 'زوايا مستديرة'];
+
+    /** شارة السعر */
+    public const PRICES = ['plain' => 'نص', 'flower' => 'وردة', 'circle' => 'دائرة', 'ribbon' => 'شريط'];
+
+    public const PRICE_POS = ['start' => 'زاوية الصورة (البداية)', 'end' => 'زاوية الصورة (النهاية)', 'name' => 'بجانب الاسم'];
+
+    /** بطاقة الصنف: صندوق بلون البطاقات، أو مفتوحة على خلفية الصفحة */
+    public const CARD_STYLES = ['box' => 'بطاقة', 'open' => 'مفتوحة بلا صندوق'];
+
+    public const BACKGROUNDS = ['plain' => 'لون واحد', 'glow' => 'إضاءة ناعمة', 'gradient' => 'تدرج', 'gingham' => 'مربعات', 'dots' => 'نقاط', 'lines' => 'خطوط مائلة', 'image' => 'صورة'];
+
+    /** كتل الصفحة التي يرتبها التاجر (الغلاف أولًا والزخرفة السفلية أخيرًا دائمًا) */
+    public const BLOCKS = ['ways' => 'طرق الطلب', 'search' => 'البحث', 'contact' => 'أيقونات التواصل', 'features' => 'شريط المزايا', 'popular' => 'الأكثر طلبًا', 'cats' => 'شبكة الأقسام', 'note' => 'نص حر', 'menu' => 'الأصناف'];
+
+    /** الكتل التي أُضيفت بعد حفظ تصاميم قائمة (TAS-3046): تُوضع في أول الصفحة إن غابت عن ترتيب محفوظ */
+    private const LEAD_BLOCKS = ['ways', 'search', 'contact'];
+
+    /** عرض الأقسام (TAS-3046): كل الأقسام بالتمرير، أو القسم المختار وحده */
+    public const CAT_MODES = ['scroll' => 'كل الأقسام بالتمرير', 'single' => 'القسم المختار وحده'];
+
+    /** موضع البحث: ثابت في الشريط العلوي، أو كتلة في الصفحة بترتيبها، أو بلا بحث */
+    public const SEARCH_POS = ['header' => 'في الشريط العلوي', 'page' => 'في الصفحة بترتيبها', 'off' => 'بلا بحث'];
+
+    /** موضع أيقونات التواصل */
+    public const CONTACT_POS = ['page' => 'في الصفحة بترتيبها', 'footer' => 'أسفل المنيو', 'off' => 'مخفية'];
+
+    /** شكل أيقونات التواصل (TAS-3059): شعار كل منصة بلونها الرسمي، أو بلون المنيو كما كانت */
+    public const CONTACT_STYLES = ['brand' => 'بألوان المنصات', 'accent' => 'بلون المنيو'];
+
+    /** وسائل التواصل: [الاسم، النوع] — tel رقم، url رابط، والباقي اسم مستخدم (أو رابط يُستخرج منه) */
+    public const CONTACTS = [
+        'whatsapp' => ['واتساب', 'tel'], 'phone' => ['الاتصال', 'tel'], 'instagram' => ['إنستغرام', 'handle'], 'snapchat' => ['سناب شات', 'handle'],
+        'tiktok' => ['تيك توك', 'handle'], 'x' => ['إكس', 'handle'], 'website' => ['الموقع الإلكتروني', 'url'],
+    ];
+
+    /** شعار المنيو: شعار المنشأة، أو شعار خاص بالمنيو (هوية الفرع الخاصة تتقدم عليهما) */
+    public const LOGO_SOURCES = ['brand' => 'شعار المنشأة', 'own' => 'شعار خاص بالمنيو'];
+
+    public const FEATURES_MAX = 4;
+
+    public const FEATURE_MAX = 40;
+
+    public const NOTE_MAX = 300;
+
+    /** نماذج مزايا تملأ الشريط الفارغ عند اختيار قالب فيه مزايا */
+    private const FEATURE_SAMPLES = [
+        'homemade' => [['home', 'محضّر منزليًا بكل حب', 'Homemade with love'], ['cookie', 'قوام طري ومقرمش', 'Soft and crunchy'], ['diamond', 'مكونات عالية الجودة', 'Premium ingredients']],
+        'grocery' => [['truck', 'توصيل سريع', 'Fast delivery'], ['leaf', 'منتجات طازجة يوميًا', 'Fresh every day'], ['shield', 'دفع آمن', 'Secure payment']],
+        'cafe' => [['coffee', 'محمصة بعناية', 'Carefully roasted'], ['croissant', 'مخبوزات طازجة', 'Fresh pastries'], ['heart', 'مكانك المفضل', 'Your favourite spot']],
+    ];
+
+    public const VIDEO_KB = 12288;
+
+    public const BASE = [
+        'template' => 'classic', 'mode' => 'toggle',
+        'light' => ['bg' => null, 'card' => null, 'text' => null, 'accent' => null],
+        'dark' => ['bg' => null, 'card' => null, 'text' => null, 'accent' => null],
+        'font' => 'cairo', 'font_head' => 'cairo', 'radius' => 'lg', 'shadow' => 'none',
+        'cover' => ['on' => false, 'image' => null, 'video' => null, 'logo' => true, 'title' => null, 'title_en' => null, 'tagline' => null, 'tagline_en' => null, 'height' => 'md', 'overlay' => 40, 'style' => 'banner', 'spaced' => false],
+        'cats' => 'chips', 'items' => 'row',
+        'show' => ['images' => true, 'desc' => true, 'cal' => true, 'popular_row' => true],
+        'badges' => ['new' => true, 'popular' => true, 'spicy' => true, 'other' => true],
+        // المنيو الإبداعي (TAS-2973)
+        'font_title' => null,
+        'art' => ['frame' => 'none', 'card' => 'box', 'price' => 'plain', 'price_pos' => 'start', 'name2' => false, 'icons' => true, 'strokes' => false],
+        'decor' => ['top' => 'none', 'bottom' => 'none'],
+        'bg' => ['kind' => 'plain', 'image' => null],
+        'features' => ['on' => false, 'items' => []],
+        'note' => ['text' => null, 'text_en' => null],
+        'order' => ['ways', 'search', 'contact', 'features', 'popular', 'cats', 'note', 'menu'],
+        // TAS-3046
+        'cats_mode' => 'scroll', 'search' => 'header',
+        'contact' => ['pos' => 'page', 'style' => 'brand', 'map' => true, 'whatsapp' => null, 'phone' => null, 'instagram' => null, 'snapchat' => null, 'tiktok' => null, 'x' => null, 'website' => null],
+        'logo' => ['src' => 'brand', 'image' => null],
+    ];
+
+    /** إعدادات كل قالب (تُدمج فوق BASE، ومحتوى الغلاف من نصوص ووسائط يبقى كما هو عند تبديل القالب) */
+    public const PRESETS = [
+        'classic' => [],
+        'modern' => [
+            'light' => ['bg' => '#f1f4f6', 'card' => '#ffffff', 'text' => '#0f1720', 'accent' => '#0f766e'],
+            'dark' => ['bg' => '#06110f', 'card' => '#0f1f1c', 'text' => '#eef6f4', 'accent' => '#5eead4'],
+            'radius' => 'xl', 'shadow' => 'soft', 'cats' => 'grid', 'items' => 'card', 'cover' => ['on' => true, 'logo' => true, 'height' => 'md', 'overlay' => 45],
+        ],
+        'luxe' => [
+            'mode' => 'dark',
+            'light' => ['bg' => '#f7f3ea', 'card' => '#fffdf8', 'text' => '#1c1917', 'accent' => '#8a6a1f'],
+            'dark' => ['bg' => '#0b0b0c', 'card' => '#151517', 'text' => '#f3efe6', 'accent' => '#c9a24b'],
+            'font_head' => 'naskh', 'radius' => 'sm', 'shadow' => 'none', 'cats' => 'chips', 'items' => 'row', 'cover' => ['on' => true, 'logo' => true, 'height' => 'lg', 'overlay' => 60],
+        ],
+        'photo' => [
+            'light' => ['bg' => '#fafafa', 'card' => '#ffffff', 'text' => '#18181b', 'accent' => '#e11d48'],
+            'dark' => ['bg' => '#0a0a0a', 'card' => '#18181b', 'text' => '#f4f4f5', 'accent' => '#fb7185'],
+            'radius' => 'xl', 'shadow' => 'strong', 'cats' => 'chips', 'items' => 'large', 'cover' => ['on' => true, 'logo' => true, 'height' => 'sm', 'overlay' => 35],
+        ],
+        'text' => [
+            'light' => ['bg' => '#fbf8f1', 'card' => '#fbf8f1', 'text' => '#1f1b16', 'accent' => '#7c4a2d'],
+            'dark' => ['bg' => '#14110d', 'card' => '#14110d', 'text' => '#f1ebe0', 'accent' => '#dba97e'],
+            'font' => 'naskh', 'font_head' => 'naskh', 'radius' => 'none', 'shadow' => 'none', 'cats' => 'side', 'items' => 'text',
+            'show' => ['images' => false, 'popular_row' => false],
+        ],
+        // مثل صورة Cookie Me: اسم زخرفي وسطر بحروف متباعدة، وأقواس، وشارة وردة، وشريط مزايا، ومربعات بفيونكة
+        'homemade' => [
+            'light' => ['bg' => '#f2e4d8', 'card' => '#f8ede4', 'text' => '#4a2c21', 'accent' => '#9b5f4b'],
+            'dark' => ['bg' => '#1d1411', 'card' => '#2a1d18', 'text' => '#f4e6dc', 'accent' => '#e6b3a0'],
+            'font_head' => 'amiri', 'font_title' => 'playfair', 'radius' => 'xl', 'shadow' => 'none', 'cats' => 'chips', 'items' => 'card',
+            'cover' => ['on' => true, 'logo' => false, 'style' => 'plain', 'spaced' => true, 'height' => 'sm'],
+            'art' => ['frame' => 'arch', 'card' => 'open', 'price' => 'flower', 'price_pos' => 'start', 'name2' => true, 'icons' => true, 'strokes' => true],
+            'decor' => ['top' => 'bow', 'bottom' => 'gingham_bow'], 'bg' => ['kind' => 'glow'], 'features' => ['on' => true],
+            'show' => ['popular_row' => false], 'order' => ['popular', 'cats', 'note', 'menu', 'features'],
+        ],
+        'cafe' => [
+            'light' => ['bg' => '#f4eee8', 'card' => '#fffaf5', 'text' => '#2b2118', 'accent' => '#7a5236'],
+            'dark' => ['bg' => '#14100c', 'card' => '#1f1913', 'text' => '#f4eee8', 'accent' => '#d6a77a'],
+            'font_head' => 'kufi', 'font_title' => 'kufi', 'radius' => 'lg', 'shadow' => 'soft', 'cats' => 'chips', 'items' => 'card',
+            'cover' => ['on' => true, 'logo' => true, 'style' => 'plain', 'spaced' => true, 'height' => 'sm'],
+            'art' => ['frame' => 'rounded', 'card' => 'box', 'price' => 'circle', 'price_pos' => 'end', 'name2' => true, 'icons' => true],
+            'decor' => ['top' => 'leaves'], 'bg' => ['kind' => 'glow'], 'features' => ['on' => true],
+        ],
+        'fastfood' => [
+            'light' => ['bg' => '#fff7ed', 'card' => '#ffffff', 'text' => '#1c1917', 'accent' => '#dc2626'],
+            'dark' => ['bg' => '#140b09', 'card' => '#221412', 'text' => '#fff7ed', 'accent' => '#f87171'],
+            'font_head' => 'lalezar', 'font_title' => 'lalezar', 'radius' => 'lg', 'shadow' => 'strong', 'cats' => 'chips', 'items' => 'card',
+            'cover' => ['on' => true, 'logo' => true, 'height' => 'sm', 'overlay' => 40],
+            'art' => ['frame' => 'rounded', 'card' => 'box', 'price' => 'ribbon', 'price_pos' => 'end', 'icons' => true],
+            'bg' => ['kind' => 'dots'],
+        ],
+        'heritage' => [
+            'light' => ['bg' => '#f3e9d2', 'card' => '#faf3e2', 'text' => '#3b2a1a', 'accent' => '#9a3412'],
+            'dark' => ['bg' => '#16100a', 'card' => '#221a10', 'text' => '#f3e9d2', 'accent' => '#fdba74'],
+            'font' => 'naskh', 'font_head' => 'ruqaa', 'font_title' => 'ruqaa', 'radius' => 'md', 'shadow' => 'none', 'cats' => 'chips', 'items' => 'card',
+            'cover' => ['on' => true, 'logo' => true, 'style' => 'plain', 'height' => 'sm'],
+            'art' => ['frame' => 'circle', 'card' => 'open', 'price' => 'circle', 'price_pos' => 'end', 'name2' => true, 'icons' => true],
+            'decor' => ['top' => 'stars', 'bottom' => 'scallop'], 'bg' => ['kind' => 'lines'],
+        ],
+        'grocery' => [
+            'light' => ['bg' => '#f4f7f5', 'card' => '#ffffff', 'text' => '#0f172a', 'accent' => '#15803d'],
+            'dark' => ['bg' => '#07110b', 'card' => '#0f1d15', 'text' => '#ecfdf3', 'accent' => '#4ade80'],
+            'radius' => 'md', 'shadow' => 'soft', 'cats' => 'grid', 'items' => 'card',
+            'art' => ['frame' => 'rounded', 'card' => 'box', 'price' => 'plain', 'icons' => false], 'features' => ['on' => true],
+            'order' => ['features', 'cats', 'popular', 'note', 'menu'],
+        ],
+        'minimal' => [
+            'light' => ['bg' => '#ffffff', 'card' => '#ffffff', 'text' => '#111111', 'accent' => '#111111'],
+            'dark' => ['bg' => '#000000', 'card' => '#000000', 'text' => '#f5f5f5', 'accent' => '#f5f5f5'],
+            'font' => 'system', 'font_head' => 'system', 'radius' => 'none', 'shadow' => 'none', 'cats' => 'chips', 'items' => 'row',
+            'show' => ['popular_row' => false], 'badges' => ['other' => false], 'art' => ['icons' => false],
+        ],
+    ];
+
+    /** القالب كاملًا (BASE + إعداداته) */
+    public static function preset(string $template): array
+    {
+        $t = isset(self::TEMPLATES[$template]) ? $template : 'classic';
+
+        $out = self::clean(array_replace_recursive(self::BASE, self::PRESETS[$t], ['template' => $t]));
+        $out['features']['items'] = self::featureSamples($t);
+
+        return $out;
+    }
+
+    /** تطبيق قالب على تصميم قائم: كل شيء من القالب، ونصوص الغلاف ووسائطه تبقى */
+    public static function applyTemplate(array $design, string $template): array
+    {
+        $design = self::clean($design);
+        $out = self::preset($template);
+        foreach (['image', 'video', 'title', 'title_en', 'tagline', 'tagline_en'] as $k) {
+            $out['cover'][$k] = $design['cover'][$k];
+        }
+        // هوية التاجر لا تتبع القالب: التواصل والشعار والتنقل
+        foreach (['contact', 'logo', 'cats_mode', 'search'] as $k) {
+            $out[$k] = $design[$k];
+        }
+        // ما كتبه التاجر يبقى: المزايا والنص الحر وصورة الخلفية، والمزايا الفارغة تُملأ بنماذج القالب
+        $out['features']['items'] = $design['features']['items'] ?: self::featureSamples($out['template']);
+        $out['note'] = $design['note'];
+        if ($design['bg']['image']) {
+            $out['bg']['image'] = $design['bg']['image'];
+        }
+
+        return $out;
+    }
+
+    /** نماذج المزايا لقالب (بالعربية والإنجليزية) */
+    public static function featureSamples(string $template): array
+    {
+        return array_map(fn ($f) => ['icon' => $f[0], 'text' => $f[1], 'text_en' => $f[2]], self::FEATURE_SAMPLES[$template] ?? []);
+    }
+
+    /** الخطوط المسموحة للعناوين: خطوط النظام والخطوط الزخرفية */
+    public static function headFonts(): array
+    {
+        return CustomTheme::FONTS + self::DISPLAY_FONTS;
+    }
+
+    public static function defaults(?Establishment $est): array
+    {
+        return self::clean((array) ($est?->settings['menu_design'] ?? []));
+    }
+
+    public static function custom(Branch $branch): bool
+    {
+        return is_array($branch->menu_design);
+    }
+
+    /** التصميم الفعلي لمنيو الفرع: تخصيصه، وإلا تصميم المنشأة */
+    public static function for(Branch $branch): array
+    {
+        return self::custom($branch) ? self::clean($branch->menu_design) : self::defaults($branch->establishment);
+    }
+
+    /** يكمل التصميم ويطبّعه: القيمة غير الصالحة تعود إلى الافتراضي */
+    public static function clean(array $d): array
+    {
+        $b = self::BASE;
+        $pick = fn ($v, array $allowed, $def) => is_string($v) && array_key_exists($v, $allowed) ? $v : $def;
+        $color = fn ($v) => is_string($v) && preg_match('/^#[0-9a-fA-F]{6}$/', $v) ? strtolower($v) : null;
+        $text = fn ($v, int $max) => is_string($v) && trim($v) !== '' ? mb_substr(trim(preg_replace('/\s+/u', ' ', $v)), 0, $max) : null;
+        $media = fn ($v, string $ext) => is_string($v) && preg_match('#^menu-media/\d+-[a-z0-9]{16}\.('.$ext.')$#', $v) ? $v : null;
+        $c = (array) ($d['cover'] ?? []);
+        $out = [
+            'template' => $pick($d['template'] ?? null, self::TEMPLATES, $b['template']),
+            'mode' => $pick($d['mode'] ?? null, self::MODES, $b['mode']),
+        ];
+        foreach (['light', 'dark'] as $m) {
+            foreach (self::COLORS as $k => $_) {
+                $out[$m][$k] = $color($d[$m][$k] ?? null);
+            }
+        }
+        $out += [
+            'font' => $pick($d['font'] ?? null, CustomTheme::FONTS, $b['font']),
+            'font_head' => $pick($d['font_head'] ?? null, self::headFonts(), $b['font_head']),
+            'font_title' => $pick($d['font_title'] ?? null, self::headFonts(), null),
+            'radius' => $pick($d['radius'] ?? null, self::RADII, $b['radius']),
+            'shadow' => $pick($d['shadow'] ?? null, self::SHADOWS, $b['shadow']),
+            'cover' => [
+                'on' => (bool) ($c['on'] ?? false),
+                'image' => $media($c['image'] ?? null, 'webp'),
+                'video' => $media($c['video'] ?? null, 'mp4|webm'),
+                'logo' => (bool) ($c['logo'] ?? true),
+                'title' => $text($c['title'] ?? null, self::TEXT_MAX), 'title_en' => $text($c['title_en'] ?? null, self::TEXT_MAX),
+                'tagline' => $text($c['tagline'] ?? null, self::TAGLINE_MAX), 'tagline_en' => $text($c['tagline_en'] ?? null, self::TAGLINE_MAX),
+                'height' => $pick($c['height'] ?? null, self::COVER_HEIGHTS, $b['cover']['height']),
+                'overlay' => max(0, min(80, (int) round(((int) ($c['overlay'] ?? $b['cover']['overlay'])) / 10) * 10)),
+                'style' => $pick($c['style'] ?? null, self::COVER_STYLES, $b['cover']['style']),
+                'spaced' => (bool) ($c['spaced'] ?? false),
+            ],
+            'cats' => $pick($d['cats'] ?? null, self::CATS, $b['cats']),
+            'items' => $pick($d['items'] ?? null, self::ITEMS, $b['items']),
+        ];
+        foreach (['show' => self::SHOW, 'badges' => self::BADGES] as $group => $keys) {
+            foreach ($keys as $k => $_) {
+                $out[$group][$k] = (bool) ($d[$group][$k] ?? $b[$group][$k]);
+            }
+        }
+        $a = (array) ($d['art'] ?? []);
+        $out['art'] = [
+            'frame' => $pick($a['frame'] ?? null, self::FRAMES, $b['art']['frame']),
+            'card' => $pick($a['card'] ?? null, self::CARD_STYLES, $b['art']['card']),
+            'price' => $pick($a['price'] ?? null, self::PRICES, $b['art']['price']),
+            'price_pos' => $pick($a['price_pos'] ?? null, self::PRICE_POS, $b['art']['price_pos']),
+            'name2' => (bool) ($a['name2'] ?? $b['art']['name2']),
+            'icons' => (bool) ($a['icons'] ?? $b['art']['icons']),
+            'strokes' => (bool) ($a['strokes'] ?? $b['art']['strokes']),
+        ];
+        $out['decor'] = [
+            'top' => $pick($d['decor']['top'] ?? null, MenuArt::TOP, 'none'),
+            'bottom' => $pick($d['decor']['bottom'] ?? null, MenuArt::BOTTOM, 'none'),
+        ];
+        $out['bg'] = [
+            'kind' => $pick($d['bg']['kind'] ?? null, self::BACKGROUNDS, 'plain'),
+            'image' => $media($d['bg']['image'] ?? null, 'webp'),
+        ];
+        $items = [];
+        foreach (array_values(array_filter((array) ($d['features']['items'] ?? []), 'is_array')) as $f) {
+            $t = $text($f['text'] ?? null, self::FEATURE_MAX);
+            if ($t !== null && count($items) < self::FEATURES_MAX) {
+                $items[] = ['icon' => $pick($f['icon'] ?? null, MenuArt::ICONS, 'star'), 'text' => $t, 'text_en' => $text($f['text_en'] ?? null, self::FEATURE_MAX)];
+            }
+        }
+        $out['features'] = ['on' => (bool) ($d['features']['on'] ?? false), 'items' => $items];
+        $out['note'] = ['text' => $text($d['note']['text'] ?? null, self::NOTE_MAX), 'text_en' => $text($d['note']['text_en'] ?? null, self::NOTE_MAX)];
+        // الترتيب: الكتل المعروفة بترتيب التاجر، والناقص يُكمل بالترتيب الافتراضي (والكتل الجديدة في الأول)
+        $order = array_values(array_unique(array_filter((array) ($d['order'] ?? []), fn ($k) => is_string($k) && isset(self::BLOCKS[$k]))));
+        $missing = array_values(array_diff($b['order'], $order));
+        $lead = array_values(array_intersect($missing, self::LEAD_BLOCKS));
+        $out['order'] = [...$lead, ...$order, ...array_values(array_diff($missing, $lead))];
+        $out['cats_mode'] = $pick($d['cats_mode'] ?? null, self::CAT_MODES, $b['cats_mode']);
+        $out['search'] = $pick($d['search'] ?? null, self::SEARCH_POS, $b['search']);
+        $ct = (array) ($d['contact'] ?? []);
+        $out['contact'] = ['pos' => $pick($ct['pos'] ?? null, self::CONTACT_POS, $b['contact']['pos']), 'style' => $pick($ct['style'] ?? null, self::CONTACT_STYLES, 'brand'), 'map' => (bool) ($ct['map'] ?? true)];
+        foreach (self::CONTACTS as $k => [, $type]) {
+            $out['contact'][$k] = self::contactValue($type, $ct[$k] ?? null);
+        }
+        $lg = (array) ($d['logo'] ?? []);
+        $out['logo'] = ['src' => $pick($lg['src'] ?? null, self::LOGO_SOURCES, 'brand'), 'image' => $media($lg['image'] ?? null, 'webp')];
+
+        return $out;
+    }
+
+    /** قيمة وسيلة تواصل نظيفة: الرقم بأرقامه، والرابط بـ https، واسم المستخدم بلا @ ولا رابط */
+    private static function contactValue(string $type, mixed $v): ?string
+    {
+        $v = is_string($v) ? trim($v) : '';
+        if ($v === '' || mb_strlen($v) > 200) {
+            return null;
+        }
+
+        return match ($type) {
+            'tel' => ($n = preg_replace('/[^\d+]/', '', $v)) && strlen(ltrim($n, '+')) >= 5 ? $n : null,
+            'url' => filter_var($u = preg_match('~^https?://~i', $v) ? $v : 'https://'.ltrim($v, '/'), FILTER_VALIDATE_URL) ? $u : null,
+            default => ($h = trim(preg_replace('~^(https?://)?(www\.)?[a-z0-9.-]+\.[a-z]{2,}/(add/)?~i', '', $v), '@/ ')) !== '' && preg_match('/^[\w.\-]{1,60}$/u', $h) ? $h : null,
+        };
+    }
+
+    /**
+     * أيقونات التواصل الجاهزة للعرض (TAS-3046): واتساب والاتصال والحسابات والموقع الإلكتروني، ثم موقع الفرع على الخريطة.
+     * الاتصال بلا رقم يأخذ رقم الفرع.
+     *
+     * @return list<array{key: string, label: string, url: string}>
+     */
+    public static function contactLinks(array $d, ?string $branchPhone = null, ?string $mapUrl = null): array
+    {
+        $c = self::clean($d)['contact'];
+        $c['phone'] ??= self::contactValue('tel', $branchPhone);
+        $out = [];
+        foreach (self::CONTACTS as $k => [$label]) {
+            if ($v = $c[$k]) {
+                $url = match ($k) {
+                    'whatsapp' => 'https://wa.me/'.ltrim(str_starts_with($v, '05') ? '966'.substr($v, 1) : $v, '+'), 'phone' => 'tel:'.$v, 'website' => $v,
+                    'instagram' => 'https://instagram.com/'.$v, 'snapchat' => 'https://www.snapchat.com/add/'.$v, 'tiktok' => 'https://www.tiktok.com/@'.$v, 'x' => 'https://x.com/'.$v,
+                };
+                $out[] = ['key' => $k, 'label' => __($label), 'url' => $url];
+            }
+        }
+        if ($c['map'] && $mapUrl) {
+            $out[] = ['key' => 'map', 'label' => __('موقعنا على الخريطة'), 'url' => $mapUrl];
+        }
+
+        return $out;
+    }
+
+    /** مسار شعار المنيو: هوية الفرع الخاصة (TAS-2971)، ثم الشعار الخاص بالمنيو إن اختاره التاجر، ثم شعار المنشأة */
+    public static function logoPath(Branch $branch, ?array $design = null): ?string
+    {
+        $d = self::clean($design ?? self::for($branch));
+        $branchLogo = BranchBrand::active($branch) && ($l = BranchBrand::get($branch)['logo']) && Storage::disk('local')->exists($l);
+        if (! $branchLogo && $d['logo']['src'] === 'own' && $d['logo']['image'] && Storage::disk('local')->exists($d['logo']['image'])) {
+            return $d['logo']['image'];
+        }
+
+        return BranchBrand::logoPath($branch);
+    }
+
+    /** يحفظ التصميم للمنشأة ($branch = null) أو لفرع. $follow = يعود الفرع إلى تصميم المنشأة */
+    public static function save(Establishment $est, ?Branch $branch, array $design, bool $follow = false): void
+    {
+        $design = self::clean($design);
+        $old = $branch ? ($branch->menu_design ?? []) : ($est->settings['menu_design'] ?? []);
+        if ($branch) {
+            $branch->forceFill(['menu_design' => $follow ? null : $design])->save();
+        } else {
+            $s = (array) $est->settings;
+            $s['menu_design'] = $design;
+            $est->forceFill(['settings' => $s])->save();
+        }
+        $keep = $follow ? [] : [$design['cover']['image'], $design['cover']['video'], $design['bg']['image'], $design['logo']['image']];
+        foreach ([$old['cover']['image'] ?? null, $old['cover']['video'] ?? null, $old['bg']['image'] ?? null, $old['logo']['image'] ?? null] as $path) {
+            if (is_string($path) && ! in_array($path, $keep, true)) {
+                self::forget($est, $path);
+            }
+        }
+    }
+
+    /** يحذف ملف غلاف لم يعد يستخدمه تصميم المنشأة ولا أي فرع */
+    private static function forget(Establishment $est, string $path): void
+    {
+        $used = [self::defaults($est->refresh()), ...Branch::query()->where('establishment_id', $est->id)->whereNotNull('menu_design')->pluck('menu_design')->map(fn ($d) => self::clean((array) $d))->all()];
+        foreach ($used as $d) {
+            if (in_array($path, [$d['cover']['image'], $d['cover']['video'], $d['bg']['image'], $d['logo']['image']], true)) {
+                return;
+            }
+        }
+        if (str_starts_with($path, 'menu-media/'.$est->id.'-')) {
+            Storage::disk('local')->delete($path);
+        }
+    }
+
+    /** يحفظ صورة الغلاف (WebP حتى 1800 بكسل) أو الفيديو كما هو، ويعيد المسار */
+    public static function storeMedia(Establishment $est, UploadedFile $file, string $kind): string
+    {
+        $name = 'menu-media/'.$est->id.'-'.Str::lower(Str::random(16));
+        if ($kind === 'video') {
+            $path = $name.'.'.($file->getMimeType() === 'video/webm' ? 'webm' : 'mp4');
+            Storage::disk('local')->put($path, (string) file_get_contents($file->getRealPath()));
+
+            return $path;
+        }
+        Storage::disk('local')->put($name.'.webp', ProductImage::encode($file, $kind === 'logo' ? 800 : 1800, $kind === 'logo'));
+
+        return $name.'.webp';
+    }
+
+    public static function mediaUrl(?string $path): ?string
+    {
+        return $path && Storage::disk('local')->exists($path) ? route('menu.media', basename($path)) : null;
+    }
+
+    /** أنماط المنيو: ألوان كل وضع على متغيرات الواجهة، والخطان، والزوايا والظلال، والخلفية */
+    public static function css(array $d): string
+    {
+        $d = self::clean($d);
+        $theme = ['font' => $d['font'], 'css' => ''];
+        foreach (['light', 'dark'] as $m) {
+            $theme[$m] = array_filter(['primary' => $d[$m]['accent'], 'background' => $d[$m]['bg'], 'surface' => $d[$m]['card'], 'text' => $d[$m]['text']]);
+        }
+        $out = CustomTheme::tokensCss($theme);
+        foreach (['light' => 'html:not(.dark)', 'dark' => 'html.dark'] as $m => $root) {
+            if ($d[$m]['bg']) {
+                $out[] = "$root body.md{background:{$d[$m]['bg']}}";
+            }
+            $accent = $d[$m]['accent'] ?? ($m === 'light' ? '#09090b' : '#fafafa');
+            $out[] = "$root .md{--md-accent:$accent}";
+        }
+        $out[] = '.md{--md-r:'.self::RADII[$d['radius']][1].'px;--md-sh:'.self::SHADOWS[$d['shadow']][1].'}';
+        $heads = self::headFonts();
+        $out[] = '.md-h{font-family:'.$heads[$d['font_head']][1].'}';
+        $out[] = '.md-t{font-family:'.$heads[$d['font_title'] ?? $d['font_head']][1].'}';
+        // الخطوط الزخرفية المستخدمة فقط تُعرَّف (ولا يُنزَّل الملف إلا إن ظهر حرف من نطاقه)
+        foreach (array_unique(array_filter([$d['font_head'], $d['font_title']], fn ($k) => isset(self::FONT_FILES[$k]))) as $k) {
+            $out[] = self::fontFaces($k);
+        }
+        // الخلفية: لون الصفحة متغير لطبقة الصورة، والنقوش بلون التمييز الشفاف
+        foreach (['light' => 'html:not(.dark)', 'dark' => 'html.dark'] as $m => $root) {
+            $out[] = "$root .md{--md-bgc:".($d[$m]['bg'] ?? ($m === 'light' ? '#f1f5f9' : '#020617')).'}';
+        }
+        $tint = fn (int $pct) => "color-mix(in srgb,var(--md-accent) {$pct}%,transparent)";
+        $out[] = match ($d['bg']['kind']) {
+            'glow' => "body.md{background-image:radial-gradient(ellipse 70% 45% at 85% 0,rgb(255 255 255/.55),transparent 70%),radial-gradient(ellipse 80% 50% at 0 100%,{$tint(14)},transparent 70%);background-attachment:fixed}html.dark body.md{background-image:radial-gradient(ellipse 70% 45% at 85% 0,rgb(255 255 255/.07),transparent 70%),radial-gradient(ellipse 80% 50% at 0 100%,{$tint(16)},transparent 70%)}",
+            'gradient' => "body.md{background-image:linear-gradient(180deg,{$tint(16)},transparent 65%);background-attachment:fixed}",
+            'gingham' => "body.md{background-image:linear-gradient(90deg,{$tint(7)} 50%,transparent 50%),linear-gradient({$tint(7)} 50%,transparent 50%);background-size:32px 32px}",
+            'dots' => "body.md{background-image:radial-gradient({$tint(22)} 1.3px,transparent 1.7px);background-size:18px 18px}",
+            'lines' => "body.md{background-image:repeating-linear-gradient(45deg,{$tint(9)} 0 1px,transparent 1px 14px)}",
+            'image' => ($url = self::mediaUrl($d['bg']['image']))
+                ? "body.md{background:url('$url') center/cover fixed}body.md::before{content:'';position:fixed;inset:0;z-index:-1;background:var(--md-bgc);opacity:.82}"
+                : '',
+            default => '',
+        };
+        if ($d['radius'] === 'none') {
+            $out[] = '.md-chip{border-radius:0}';
+        }
+
+        return implode("\n", $out);
+    }
+
+    private static function fontFaces(string $key): string
+    {
+        [$family, $dir, $sets, $italic] = self::FONT_FILES[$key];
+        $ranges = ['arabic' => 'U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+FB50-FDFF,U+FE70-FEFC', 'latin' => 'U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212'];
+        $out = '';
+        foreach ($sets as $set => $weights) {
+            foreach ($weights as $w) {
+                foreach ($italic && $set === 'latin' ? ['normal', 'italic'] : ['normal'] as $st) {
+                    $out .= "@font-face{font-family:'$family';src:url('/fonts/$dir/$dir-$set-$w-$st.woff2') format('woff2');font-weight:$w;font-style:$st;font-display:swap;unicode-range:{$ranges[$set]}}";
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /** وصف قصير للتصميم (للمساعد الذكي ولبطاقة الإعدادات) */
+    public static function summary(array $d): string
+    {
+        $d = self::clean($d);
+
+        return __(self::TEMPLATES[$d['template']]).' · '.__(self::CATS[$d['cats']]).' · '.__(self::ITEMS[$d['items']]);
+    }
+}

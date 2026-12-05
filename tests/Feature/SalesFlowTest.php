@@ -302,6 +302,11 @@ class SalesFlowTest extends TestCase
         $this->assertSame('pending', $req->status);
 
         $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee($req->number);
+        // «تحصيل» من صفحة الطلبات يفتح نقطة البيع على الطلب نفسه فتتحمّل أصنافه مباشرة
+        $this->actingAs($this->owner)->get(route('invoice-requests.index'))->assertOk()
+            ->assertSee(e(route('pos', ['register' => $this->register->id, 'request' => $req->id])), false);
+        $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id, 'request' => $req->id]))->assertOk()
+            ->assertSee('data-req="r'.$req->id.'"]', false);
 
         $res = $this->actingAs($this->cashier)->postJson(route('invoice-requests.accept', $req), [
             'payments' => [['method' => 'cash', 'amount' => 230]],

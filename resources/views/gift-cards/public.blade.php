@@ -6,12 +6,11 @@
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
-    <link rel="icon" type="image/png" href="{{ asset('brand/favicon.png') }}">
-    <link rel="apple-touch-icon" href="{{ asset('brand/apple-touch-icon.png') }}">
+    @include('partials.tab-icon', ['est' => $est])
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>{{ __('رصيد :type', ['type' => __(GiftCard::TYPES[$card->type])]) }} — {{ $est->name }}</title>
+    <title>{{ __('رصيد :type', ['type' => __(GiftCard::TYPES[$card->type])]) }} — {{ $est->displayBrand() }}</title>
     <script>
         if (localStorage.theme === 'dark' || (!('theme' in localStorage) && matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
@@ -22,7 +21,7 @@
 </head>
 <body class="min-h-screen bg-slate-100 p-4 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
     <div class="mx-auto max-w-sm space-y-4 py-6">
-        <div class="text-center text-sm font-semibold">{{ $est->name }}</div>
+        <div class="text-center text-sm font-semibold">{{ $est->displayBrand() }}</div>
         <div class="relative aspect-[1.586] overflow-hidden rounded-2xl bg-slate-900 p-5 text-white shadow-xl dark:bg-white dark:text-slate-900">
             <div class="flex items-start justify-between">
                 <div class="text-lg font-bold">{{ __(GiftCard::TYPES[$card->type]) }}</div>
@@ -45,7 +44,7 @@
                 </div>
             @endforeach
         </div>
-        <p class="text-center text-xs text-slate-500">{{ __('قدّم البطاقة عند الدفع في أي فرع من فروع :name. لا تُستبدل نقدًا.', ['name' => $est->name]) }}</p>
+        <p class="text-center text-xs text-slate-500">{{ __('قدّم البطاقة عند الدفع في أي فرع من فروع :name. لا تُستبدل نقدًا.', ['name' => $est->displayBrand()]) }}</p>
     </div>
 </body>
 </html>

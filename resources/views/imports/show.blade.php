@@ -177,7 +177,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="py-8 text-center text-slate-500">{{ __('لا توجد صفوف هنا.') }}</td></tr>
+                    <x-empty-row cols="5">{{ __('لا توجد صفوف هنا.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>

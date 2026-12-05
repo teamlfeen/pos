@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Services\PriceLists;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product extends Model
@@ -16,6 +18,35 @@ class Product extends Model
     protected $guarded = ['id'];
 
     /** شارات الصنف في قائمة الطعام (المفتاح => التسمية بالعربية، وترجمتها في lang/en.json) */
+    /** المسببات الحساسية الأربعة عشر المعتمدة دوليًا (TAS-2970): الرمز ← الاسم والأيقونة */
+    public const ALLERGENS = [
+        'gluten' => ['الغلوتين', '🌾'], 'milk' => ['الحليب', '🥛'], 'eggs' => ['البيض', '🥚'], 'peanuts' => ['الفول السوداني', '🥜'],
+        'nuts' => ['المكسرات', '🌰'], 'soy' => ['الصويا', '🫘'], 'fish' => ['السمك', '🐟'], 'crustaceans' => ['القشريات', '🦐'],
+        'molluscs' => ['الرخويات', '🦑'], 'sesame' => ['السمسم', '⚪'], 'mustard' => ['الخردل', '🟡'], 'celery' => ['الكرفس', '🥬'],
+        'sulphites' => ['الكبريتيت', '🍷'], 'lupin' => ['الترمس', '🌼'],
+    ];
+
+    /** وحدة الحجم أو الوزن الصافي للعبوة */
+    public const NET_UNITS = ['g' => 'غ', 'kg' => 'كغ', 'ml' => 'مل', 'l' => 'لتر', 'pc' => 'حبة'];
+
+    /** القيمة الغذائية لكل 100 غ أو مل: الرمز ← الاسم والوحدة */
+    public const NUTRIENTS = [
+        'energy' => ['الطاقة', 'kcal'], 'fat' => ['الدهون', 'g'], 'saturated' => ['الدهون المشبعة', 'g'], 'carbs' => ['الكربوهيدرات', 'g'],
+        'sugars' => ['السكريات', 'g'], 'fiber' => ['الألياف', 'g'], 'protein' => ['البروتين', 'g'], 'salt' => ['الملح', 'g'],
+    ];
+
+    /** فيديو الصنف: دقيقة على الأكثر، و50 ميغابايت */
+    public const VIDEO_SECONDS = 60;
+
+    public const VIDEO_KB = 51200;
+
+    /** شكل الدواء الصيدلاني (TAS-2980) */
+    public const DRUG_FORMS = [
+        'tablet' => 'أقراص', 'capsule' => 'كبسولات', 'syrup' => 'شراب', 'suspension' => 'معلق', 'drops' => 'قطرة', 'injection' => 'حقن',
+        'cream' => 'كريم', 'ointment' => 'مرهم', 'gel' => 'جل', 'spray' => 'بخاخ', 'inhaler' => 'بخاخ استنشاق', 'suppository' => 'تحاميل',
+        'sachet' => 'أكياس مسحوق', 'patch' => 'لصقات', 'other' => 'شكل آخر',
+    ];
+
     public const MENU_TAGS = ['new' => 'جديد', 'chef' => 'توصية الشيف', 'spicy' => 'حار', 'vegetarian' => 'نباتي', 'vegan' => 'نباتي صرف', 'healthy' => 'صحي', 'gluten_free' => 'خالٍ من الغلوتين'];
 
     /**
@@ -25,11 +56,25 @@ class Product extends Model
     protected static function booted(): void
     {
         static::addGlobalScope('templates', fn ($q) => $q->where($q->getModel()->qualifyColumn('has_variants'), false));
+        // مفتاح البدائل الجنيسة (TAS-2980): المادة الفعالة والتركيز بصيغة موحدة
+        static::saving(fn (Product $p) => $p->drug_key = \App\Services\Alternatives::drugKey($p->drug_ingredient, $p->drug_strength));
     }
 
     public static function withTemplates()
     {
         return static::withoutGlobalScope('templates');
+    }
+
+    /** رمز الصنف التالي P00001…: المحذوف يحتفظ برمزه، والقيد الفريد يشمله */
+    public static function nextSku(int $estId): string
+    {
+        $all = fn () => static::withTemplates()->withTrashed()->where('establishment_id', $estId);
+        $n = $all()->count() + 1;
+        do {
+            $sku = 'P'.str_pad((string) $n++, 5, '0', STR_PAD_LEFT);
+        } while ($all()->where('sku', $sku)->exists());
+
+        return $sku;
     }
 
     public function resolveRouteBinding($value, $field = null)
@@ -40,7 +85,7 @@ class Product extends Model
     protected function casts(): array
     {
         return [
-            'custom_fields' => 'array',
+            'custom_fields' => 'array', 'rating_avg' => 'float',
             'price' => 'decimal:2',
             'min_price' => 'decimal:2',
             'cost' => 'decimal:4',
@@ -49,14 +94,32 @@ class Product extends Model
             'is_active' => 'boolean',
             'is_sellable' => 'boolean',
             'no_discount' => 'boolean',
+            'store_note' => 'boolean',
+            'store_gift' => 'boolean',
+            'preorder' => 'boolean', 'preorder_eta' => 'date', 'preorder_limit' => 'float', 'preorder_deposit' => 'integer',
+            'tourist_excluded' => 'boolean',
             'is_purchasable' => 'boolean',
             'branch_pricing' => 'boolean',
             'has_variants' => 'boolean',
             'track_batches' => 'boolean',
             'track_serials' => 'boolean',
+            'rx_required' => 'boolean',
+            'storage_public' => 'boolean',
+            'fulfilments' => 'array',
             'variant_options' => 'array',
             'variant_values' => 'array',
             'menu_tags' => 'array',
+            'specs' => 'array',
+            'order_form' => 'array',
+            'gallery' => 'array',
+            'option_images' => 'array',
+            'vehicle' => 'array',
+            'size_guide' => 'array',
+            'digital' => 'array',
+            'allergens' => 'array', 'nutrition' => 'array',
+            'net_amount' => 'float', 'pack_count' => 'integer',
+            'order_step' => 'float', 'order_min' => 'float', 'order_max' => 'float',
+            'video_seconds' => 'integer',
         ];
     }
 
@@ -76,6 +139,61 @@ class Product extends Model
     }
 
     public const WARRANTY_BY = ['store' => 'المحل', 'agent' => 'الوكيل'];
+
+    /** أنواع الصنف في نافذته (TAS-2887): الاسم والوصف المختصر لبطاقة الاختيار */
+    public const TYPES = [
+        'stock' => ['صنف مخزني', 'له رصيد يُشترى ويُباع ويُجرد'],
+        'service' => ['خدمة', 'تُباع بلا مخزون'],
+        'made' => ['يُحضَّر عند البيع', 'بلا رصيد، ويخصم وصفته'],
+        'bundle' => ['طقم / باقة', 'يخصم مكوناته عند البيع'],
+        'digital' => ['منتج رقمي', 'رموز أو ملف أو ترخيص'],
+    ];
+
+    /** ظروف تخزين الصنف المخزني (TAS-2887): الاسم والوصف المختصر، وغير المحدد = عادي */
+    public const STORAGE = [
+        'ambient' => ['عادي', 'درجة حرارة الغرفة'],
+        'chilled' => ['مبرد', 'من 2 إلى 8 °م'],
+        'frozen' => ['مجمّد', '−18 °م أو أقل'],
+        'cool_dry' => ['بعيد عن الحرارة', 'مكان بارد وجاف'],
+        'fragile' => ['قابل للكسر', 'يُحمل ويُرص بعناية'],
+        'hazardous' => ['مواد خطرة', 'قابلة للاشتعال أو كيميائية'],
+    ];
+
+    /** قوالب المواصفات الجاهزة: أسماء الصفوف بالعربية والإنجليزية حسب القسم */
+    public const SPEC_TEMPLATES = [
+        'electronics' => ['إلكترونيات', [['الطراز', 'Model'], ['المعالج', 'Processor'], ['الذاكرة', 'Memory'], ['السعة', 'Storage'], ['الشاشة', 'Display'], ['البطارية', 'Battery'], ['اللون', 'Color'], ['بلد الصنع', 'Country of origin']]],
+        'fashion' => ['ملابس وأحذية', [['الخامة', 'Material'], ['المقاس', 'Size'], ['اللون', 'Color'], ['القصة', 'Fit'], ['طريقة الغسيل', 'Care'], ['بلد الصنع', 'Country of origin']]],
+        'food' => ['أغذية ومشروبات', [['الوزن الصافي', 'Net weight'], ['المكونات', 'Ingredients'], ['مسببات الحساسية', 'Allergens'], ['طريقة الحفظ', 'Storage'], ['مدة الصلاحية', 'Shelf life'], ['بلد المنشأ', 'Country of origin']]],
+        'beauty' => ['عطور وتجميل', [['الحجم', 'Size'], ['التركيز', 'Concentration'], ['العائلة العطرية', 'Fragrance family'], ['نوع البشرة', 'Skin type'], ['بلد الصنع', 'Country of origin']]],
+        'home' => ['أثاث ومنزل', [['الأبعاد', 'Dimensions'], ['الخامة', 'Material'], ['اللون', 'Color'], ['الوزن', 'Weight'], ['التركيب', 'Assembly']]],
+        'books' => ['كتب وقرطاسية', [['المؤلف', 'Author'], ['الناشر', 'Publisher'], ['عدد الصفحات', 'Pages'], ['اللغة', 'Language'], ['سنة النشر', 'Year']]],
+    ];
+
+    /** طرق الاستلام في نقطة البيع (TAS-2903): الآن من مكان الصرف، أو لاحقًا (ورقة فسح)، أو توصيل لعنوان العميل */
+    public const FULFILMENTS = ['now' => 'استلام الآن', 'later' => 'استلام لاحقًا', 'delivery' => 'توصيل'];
+
+    /** طرق الاستلام المتاحة للصنف الملموس (المخزني والطقم) بترتيبها، وغيره بلا طرق */
+    public function fulfilmentOptions(): array
+    {
+        if (! $this->isStocked() && ! $this->isBundle()) {
+            return [];
+        }
+
+        return array_values(array_intersect(array_keys(self::FULFILMENTS), $this->fulfilments ?: array_keys(self::FULFILMENTS)));
+    }
+
+    /** ما يُحفظ من اختيار النافذة: الكل أو لا شيء = null */
+    public static function cleanFulfilments(?array $ways): ?array
+    {
+        $ways = array_values(array_intersect(array_keys(self::FULFILMENTS), $ways ?? []));
+
+        return $ways && count($ways) < count(self::FULFILMENTS) ? $ways : null;
+    }
+
+    public function storageLabel(): ?string
+    {
+        return $this->storage && $this->storage !== 'ambient' && isset(self::STORAGE[$this->storage]) ? __(self::STORAGE[$this->storage][0]) : null;
+    }
 
     /** رموز الوحدات القديمة → اسمها؛ أي نص آخر يظهر كما هو */
     public const UNIT_CODES = ['pcs' => 'حبة', 'box' => 'علبة', 'carton' => 'كرتون', 'kg' => 'كجم', 'g' => 'جرام', 'l' => 'لتر', 'm' => 'متر'];
@@ -117,17 +235,23 @@ class Product extends Model
     }
 
     /** سعر الجملة: سطر الصنف (الوحدة الأساسية، من أول كمية) في قائمة «الجملة» للمنشأة */
-    public function wholesaleItem(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function wholesaleItem(): HasOne
     {
         return $this->hasOne(PriceListItem::class)->whereNull('product_unit_id')->where('min_quantity', '<=', 1)
-            ->whereIn('price_list_id', PriceList::where('code', \App\Services\PriceLists::WHOLESALE)->select('id'));
+            ->whereIn('price_list_id', PriceList::where('code', PriceLists::WHOLESALE)->select('id'));
     }
 
     /** سعر الأونلاين: سطر الصنف في قائمة «سعر الأونلاين» التي يبيع بها المتجر الإلكتروني */
-    public function onlineItem(): \Illuminate\Database\Eloquent\Relations\HasOne
+    /** إعداد الإيجار حين يكون الصنف معدة تُؤجَّر (TAS-3019) */
+    public function rentalItem(): HasOne
+    {
+        return $this->hasOne(RentalItem::class, 'card_product_id');
+    }
+
+    public function onlineItem(): HasOne
     {
         return $this->hasOne(PriceListItem::class)->whereNull('product_unit_id')->where('min_quantity', '<=', 1)
-            ->whereIn('price_list_id', PriceList::where('code', \App\Services\PriceLists::ONLINE)->select('id'));
+            ->whereIn('price_list_id', PriceList::where('code', PriceLists::ONLINE)->select('id'));
     }
 
     /** سعر البيع: سعر الفرع للوحدة (لو الصنف يختلف سعره بين الفروع) ← سعر الوحدة ← المعامل × سعر الأساس */
@@ -151,10 +275,31 @@ class Product extends Model
     {
         $index = $this->units->values()->mapWithKeys(fn ($u, $i) => [$u->id => $i]);
 
-        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'type', 'price', 'min_price', 'no_discount', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms']) + [
+        return ['unit' => self::unitLabel($this->unit), 'has_variants' => $this->has_variants, 'brand' => $this->brand?->name] + $this->only(['name', 'name_en', 'description', 'description_en', 'calories', 'sku', 'category_id', 'type', 'price', 'min_price', 'no_discount', 'store_note', 'store_gift', 'cost', 'tax_rate_id', 'preferred_supplier_id', 'is_weighed', 'scale_code', 'is_active', 'is_sellable', 'is_purchasable', 'track_batches', 'track_serials', 'branch_pricing', 'warranty_months', 'warranty_by', 'warranty_agent_id', 'warranty_terms', 'digital_kind', 'preorder', 'preorder_pay', 'preorder_deposit', 'preorder_limit']) + [
+            'preorder_eta' => $this->preorder_eta?->toDateString(),
+            'digital_max_downloads' => $this->digital['max_downloads'] ?? null, 'digital_link_days' => $this->digital['link_days'] ?? null,
+            'digital_low_at' => $this->digital['low_at'] ?? null, 'digital_pattern' => $this->digital['pattern'] ?? null, 'digital_instructions' => $this->digital['instructions'] ?? null,
             'barcodes' => $this->barcodes->map(fn ($b) => $b->barcode.((float) $b->quantity > 1 ? '×'.(float) $b->quantity : ''))->join("\n"),
             'has_units' => $this->units->isNotEmpty(),
             'menu_tags' => $this->menu_tags ?? [],
+            // البدائل والمنتجات المشابهة وبيانات الدواء (TAS-2980)
+            'relations_url' => $this->id ? route('products.relations', $this) : null, // صفوف البدائل تُجلب عند فتح النافذة
+            ...$this->only(['drug_ingredient', 'drug_strength', 'drug_form', 'drug_maker', 'sfda_no', 'rx_required', 'sbs_code', 'nphies_type']),
+            'modifier_groups' => $this->id ? $this->modifierGroupLinks->pluck('id')->all() : [],
+            'storage' => $this->storage ?: 'ambient', 'storage_public' => $this->storage_public,
+            'fulfilments' => $this->fulfilments ?: array_keys(self::FULFILMENTS),
+            'spec_rows' => array_values((array) ($this->specs ?? [])),
+            'gallery' => $this->galleryItems(),
+            'gallery_url' => $this->id ? route('products.gallery.store', $this) : null,
+            // البقالة (TAS-2970): المسببات والقيمة الغذائية والحجم والكمية والفيديو
+            'allergens' => $this->allergens ?? [], 'net_amount' => $this->net_amount, 'net_unit' => $this->net_unit, 'pack_count' => $this->pack_count,
+            'order_step' => $this->order_step, 'order_min' => $this->order_min, 'order_max' => $this->order_max,
+            ...collect(self::NUTRIENTS)->mapWithKeys(fn ($n, $k) => ['nutrition_'.$k => $this->nutrition[$k] ?? null])->all(),
+            'video' => $this->videoInfo(),
+            'video_url' => $this->id ? route('products.video.store', $this) : null,
+            'order_form_url' => $this->id && ! $this->parent_id ? route('products.order-form', $this) : null,
+            'order_form_count' => count($this->order_form['fields'] ?? []) + count($this->order_form['addons'] ?? []),
+            ...$this->rentalFormValues(),
             'wholesale_price' => $this->wholesaleItem?->price,
             'online_price' => $this->onlineItem?->price,
             'units' => $this->units->values()->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'factor' => (float) $u->factor, 'price' => $u->price, 'cost' => $u->cost !== null ? (float) $u->cost : null, 'barcode' => $u->barcode, 'is_default_purchase' => $u->is_default_purchase]),
@@ -164,8 +309,21 @@ class Product extends Model
         ];
     }
 
+    /** قسم «الإيجار» في النافذة (TAS-3019): الحقول ببادئة rental_ */
+    private function rentalFormValues(): array
+    {
+        $r = $this->rental ? $this->rentalItem : null;
+
+        return ['rental' => $this->rental ?? 'none', 'rental_item_id' => $r?->id, 'rental_tracking' => $r?->tracking ?? 'quantity', 'rental_quantity' => $r?->quantity ?? 1,
+            'rental_serials' => $r ? $r->units->where('status', '!=', 'retired')->pluck('serial')->join("\n") : '',
+            'rental_rate_hour' => $r?->rate_hour, 'rental_rate_day' => $r?->rate_day, 'rental_rate_week' => $r?->rate_week, 'rental_rate_month' => $r?->rate_month,
+            'rental_deposit' => $r?->deposit ?? 0, 'rental_replacement_value' => $r?->replacement_value, 'rental_notes' => $r?->notes,
+            'rental_custom_rates' => array_values((array) ($r?->custom_rates ?? [])),
+            'rental_accessories' => $r ? $r->accessories->pluck('id')->map(fn ($id) => (string) $id)->all() : []];
+    }
+
     /** المورد اللي ينطلب منه الصنف (الطلبيات الذكية، والافتراضي آخر مورد) */
-    public function preferredSupplier(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function preferredSupplier(): BelongsTo
     {
         return $this->belongsTo(Party::class, 'preferred_supplier_id');
     }
@@ -184,6 +342,12 @@ class Product extends Model
     }
 
     /** مجموعات الإضافات المفعّلة للصنف (وضع المطعم) بخياراتها المفعّلة */
+    /** كل مجموعات الخيارات المربوطة (والموقوفة منها) لنافذة الصنف (TAS-2786) */
+    public function modifierGroupLinks(): BelongsToMany
+    {
+        return $this->belongsToMany(ModifierGroup::class, 'product_modifier_group');
+    }
+
     public function modifierGroups(): BelongsToMany
     {
         return $this->belongsToMany(ModifierGroup::class, 'product_modifier_group')->where('modifier_groups.is_active', true)
@@ -203,9 +367,36 @@ class Product extends Model
     }
 
     /** «أسود / 42» */
+    /** الاسم بلغة العرض (الإنجليزي إن وُجد) — المتجر الإلكتروني */
+    public function label(): string
+    {
+        return app()->getLocale() !== 'ar' && filled($this->name_en) ? $this->name_en : $this->name;
+    }
+
+    public function descriptionLabel(): ?string
+    {
+        return app()->getLocale() !== 'ar' && filled($this->description_en) ? $this->description_en : $this->description;
+    }
+
     public function variantLabel(): string
     {
         return implode(' / ', array_values((array) $this->variant_values));
+    }
+
+    /** البدائل والمنتجات المشابهة والمكملة التي حددها التاجر من هذا الصنف (TAS-2980) */
+    public function relatedLinks(): HasMany
+    {
+        return $this->hasMany(ProductRelation::class)->orderBy('sort')->orderBy('id');
+    }
+
+    /** وصف الدواء في سطر واحد: المادة الفعالة والتركيز والشكل */
+    public function drugLabel(): ?string
+    {
+        if (! $this->drug_ingredient) {
+            return null;
+        }
+
+        return trim($this->drug_ingredient.' '.$this->drug_strength).($this->drug_form ? ' · '.__(self::DRUG_FORMS[$this->drug_form] ?? $this->drug_form) : '');
     }
 
     public function batches(): HasMany
@@ -216,15 +407,187 @@ class Product extends Model
     /** رابط الصورة (المتغير بدون صورة ياخذ صورة الأب) */
     public function imageUrl(): ?string
     {
-        $path = $this->image_path ?: ($this->parent_id ? $this->parent?->image_path : null);
+        $path = $this->coverPath();
 
         return $path ? route('products.image', basename($path)) : null;
+    }
+
+    /** صورة الغلاف: الرئيسية، وإلا أول صورة في المعرض (صنف رُفعت صوره للمعرض فقط)، ثم صورة الأب للمتغير */
+    public function coverPath(): ?string
+    {
+        $own = $this->image_path ?: (((array) ($this->gallery ?? []))[0] ?? null);
+
+        // القالب بلا صورة يأخذ أول صورة لون
+        $own = $own ?: (collect($this->option_images['values'] ?? [])->flatten()->first());
+
+        return $own ?: ($this->optionPaths()[0] ?? ($this->parent_id && $this->parent ? $this->parent->coverPath() : null));
+    }
+
+    /** صور صفحة المنتج: الرئيسية ثم المعرض (المتغير بلا معرض يأخذ معرض الأب) */
+    public function galleryUrls(): array
+    {
+        $extra = $this->inheritedGallery();
+
+        return array_values(array_unique(array_filter([$this->imageUrl(), ...array_map(fn ($p) => route('products.image', basename($p)), $extra)])));
+    }
+
+    /** الصورة الثانية للبطاقة عند المرور (TAS-2841): أول صورة بعد الغلاف من المعرض (أو معرض الأب للمتغير) */
+    public function hoverThumbUrl(): ?string
+    {
+        $extra = $this->inheritedGallery();
+        $cover = $this->coverPath();
+        foreach ((array) $extra as $path) {
+            if ($path && $path !== $cover) {
+                return route('products.thumb', basename($path));
+            }
+        }
+
+        return null;
+    }
+
+    /** معرض المتغير: معرضه، وإلا صور قيمة خياره (اللون)، وإلا معرض الأب */
+    private function inheritedGallery(): array
+    {
+        return (array) ($this->gallery ?: ($this->optionPaths() ?: ($this->parent_id ? (array) ($this->parent?->gallery ?? []) : [])));
+    }
+
+    /** صور قيمة الخيار لهذا المتغير من قالبه (TAS-2871)، مثل صور «أحمر» لكل مقاسات الأحمر */
+    public function optionPaths(): array
+    {
+        $map = $this->parent_id ? ($this->parent?->option_images ?? null) : null;
+        $value = $map ? (((array) $this->variant_values)[$map['option'] ?? ''] ?? null) : null;
+
+        return $value !== null ? array_values((array) ($map['values'][$value] ?? [])) : [];
+    }
+
+    /** صور الخيارات لصفحة المتغيرات: {القيمة: [{file, url}]} */
+    public function optionImageItems(): array
+    {
+        return collect($this->option_images['values'] ?? [])->map(fn ($paths) => array_map(fn ($p) => ['file' => basename($p), 'url' => route('products.thumb', basename($p))], array_values((array) $paths)))->all();
+    }
+
+    /** صور المعرض لنافذة الصنف: [{file, url}] */
+    public function galleryItems(): array
+    {
+        return array_map(fn ($p) => ['file' => basename($p), 'url' => route('products.thumb', basename($p))], array_values((array) ($this->gallery ?? [])));
+    }
+
+    /** المسار على القرص لملف صورة باسمه (الرئيسية أو من المعرض) */
+    public function imagePathFor(string $file): ?string
+    {
+        foreach ([$this->image_path, $this->video_poster, ...(array) ($this->gallery ?? []), ...collect($this->option_images['values'] ?? [])->flatten()->all(), ...\App\Support\Vehicles::view360Paths($this)] as $p) {
+            if ($p && basename($p) === $file) {
+                return $p;
+            }
+        }
+
+        return null;
+    }
+
+    /** فيديو الصنف (TAS-2970): رابط البث وصورة الغلاف والمدة، أو null */
+    public function videoInfo(): ?array
+    {
+        if (! $this->video_path) {
+            return null;
+        }
+
+        return ['url' => route('products.video', basename($this->video_path)), 'poster' => $this->video_poster ? route('products.image', basename($this->video_poster)) : null,
+            'seconds' => (int) $this->video_seconds, 'type' => str_ends_with($this->video_path, '.webm') ? 'video/webm' : 'video/mp4'];
+    }
+
+    /** الحجم أو الوزن الصافي بلغة العرض: «500 غ» أو «12 × 330 مل» أو «كرتون 12» */
+    public function sizeLabel(): ?string
+    {
+        $net = $this->net_amount && isset(self::NET_UNITS[$this->net_unit]) ? rtrim(rtrim(number_format($this->net_amount, 3, '.', ''), '0'), '.').' '.__(self::NET_UNITS[$this->net_unit]) : null;
+        $pack = $this->pack_count > 1 ? $this->pack_count : null;
+        if ($net && $pack) {
+            return $pack.' × '.$net;
+        }
+
+        return $net ?? ($pack ? __('عبوة :n', ['n' => $pack]) : null);
+    }
+
+    /** المسببات الحساسية المختارة بالترتيب المعتمد: [code, name, icon] */
+    public function allergenList(): array
+    {
+        return collect(self::ALLERGENS)->only((array) ($this->allergens ?? []))->map(fn ($a, $k) => ['code' => $k, 'name' => __($a[0]), 'icon' => $a[1]])->values()->all();
+    }
+
+    /** القيمة الغذائية المكتوبة فقط: [code, name, value, unit] لكل 100 غ أو مل */
+    public function nutritionRows(): array
+    {
+        return collect(self::NUTRIENTS)->filter(fn ($n, $k) => isset($this->nutrition[$k]))
+            ->map(fn ($n, $k) => ['code' => $k, 'name' => __($n[0]), 'value' => (float) $this->nutrition[$k], 'unit' => __($n[1] === 'kcal' ? 'سعرة' : 'غ')])->values()->all();
+    }
+
+    /**
+     * قواعد كمية الطلب في المنيو: الخطوة والحدان. الصنف الموزون يُطلب بالكيلو بخطوة 0.25 افتراضيًا،
+     * وغيره بالحبة بخطوة 1 وحد أدنى 1.
+     */
+    public function orderRules(): array
+    {
+        $step = $this->order_step > 0 ? $this->order_step : ($this->is_weighed ? 0.25 : 1.0);
+        $min = $this->order_min > 0 ? max($this->order_min, $step) : $step;
+
+        return ['step' => $step, 'min' => $min, 'max' => $this->order_max > 0 ? max($this->order_max, $min) : null, 'weighed' => (bool) $this->is_weighed];
+    }
+
+    /** يرفض كمية لا تطابق الخطوة أو خارج الحدين */
+    public function assertOrderQuantity(float $qty): void
+    {
+        $r = $this->orderRules();
+        $steps = $qty / $r['step'];
+        $name = $this->name;
+        if ($qty < $r['min'] - 1e-9 || ($r['max'] && $qty > $r['max'] + 1e-9)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['items' => $r['max']
+                ? __('كمية «:name» بين :min و:max.', ['name' => $name, 'min' => (float) $r['min'], 'max' => (float) $r['max']])
+                : __('أقل كمية من «:name» هي :min.', ['name' => $name, 'min' => (float) $r['min']])]);
+        }
+        if (abs($steps - round($steps)) > 1e-6) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['items' => __('كمية «:name» تُطلب بمضاعفات :step.', ['name' => $name, 'step' => (float) $r['step']])]);
+        }
+    }
+
+    /** المواصفات نصًّا للنافذة: سطر لكل «الاسم: القيمة» */
+    public function specsText(): string
+    {
+        return collect($this->specs ?? [])->map(fn ($s) => $s['label'].': '.$s['value'])->join("\n");
+    }
+
+    /** صفوف جدول المواصفات من النافذة: الاسم والقيمة مطلوبان، والإنجليزية اختيارية، بالترتيب المرسل وحتى 30 صفًا */
+    public static function cleanSpecs(array $rows): ?array
+    {
+        $cut = fn ($v, $n) => mb_substr(trim((string) $v), 0, $n);
+        $rows = collect($rows)->map(fn ($r) => is_array($r) ? array_filter(['label' => $cut($r['label'] ?? '', 60), 'value' => $cut($r['value'] ?? '', 200),
+            'label_en' => $cut($r['label_en'] ?? '', 60), 'value_en' => $cut($r['value_en'] ?? '', 200)], fn ($v) => $v !== '') : null)
+            ->filter(fn ($r) => isset($r['label'], $r['value']))->take(30)->values()->all();
+
+        return $rows ?: null;
+    }
+
+    /** المواصفات بلغة العرض: الإنجليزية إن كُتبت، وإلا العربية */
+    public static function localizedSpecs(?array $specs): array
+    {
+        $en = app()->getLocale() === 'en';
+
+        return collect($specs ?? [])->mapWithKeys(fn ($s) => [($en ? ($s['label_en'] ?? null) : null) ?: $s['label'] => ($en ? ($s['value_en'] ?? null) : null) ?: $s['value']])->all();
+    }
+
+    public static function parseSpecs(?string $text): ?array
+    {
+        $rows = collect(preg_split('/\R/u', (string) $text))->map(function ($line) {
+            $parts = preg_split('/\s*[:：]\s*/u', trim($line), 2);
+
+            return count($parts) === 2 && $parts[0] !== '' && $parts[1] !== '' ? ['label' => mb_substr($parts[0], 0, 60), 'value' => mb_substr($parts[1], 0, 200)] : null;
+        })->filter()->take(30)->values()->all();
+
+        return $rows ?: null;
     }
 
     /** رابط المصغرة (400 بكسل) للبطاقات */
     public function thumbUrl(): ?string
     {
-        $path = $this->image_path ?: ($this->parent_id ? $this->parent?->image_path : null);
+        $path = $this->coverPath();
 
         return $path ? route('products.thumb', basename($path)) : null;
     }
@@ -232,6 +595,12 @@ class Product extends Model
     public function isStocked(): bool
     {
         return $this->type === 'stock';
+    }
+
+    /** منتج رقمي (TAS-2775): رموز وقسائم بمخزون خاص، أو ملف للتحميل، أو ترخيص يُولَّد — بلا رصيد في المواقع */
+    public function isDigital(): bool
+    {
+        return $this->type === 'digital';
     }
 
     /** طقم / باقة: يُباع كصنف واحد ويخصم مكوناته من المخزون */

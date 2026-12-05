@@ -8,9 +8,11 @@ use App\Models\WalletPass;
 use App\Wallet\ApplePass;
 use App\Wallet\GoogleWallet;
 use App\Wallet\Images;
+use App\Wallet\Strip;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 /** صفحة بطاقة العميل العامة، وتنزيل البطاقة لـ Apple Wallet، ورابط الحفظ في Google Wallet، وشعار البطاقة */
@@ -45,7 +47,39 @@ class WalletController extends Controller
 
     public function logo(string $serial): Response
     {
-        return response(Images::square($this->find($serial)->establishment), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+        $pass = $this->find($serial);
+
+        return response(Images::square($pass->establishment, 660, $pass->logoPath()), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+    }
+
+    /** شعار البطاقة كما رُفع (شفاف) لصفحتها العامة: الخاص بها أو شعار المنشأة */
+    public function mark(string $serial): Response
+    {
+        $pass = $this->find($serial);
+        $path = $pass->logoPath() ?? ($pass->establishment->settings['invoice']['logo'] ?? null);
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return response(Storage::disk('local')->get($path), 200, ['Content-Type' => Storage::disk('local')->mimeType($path) ?: 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+    }
+
+    /** صورة خلفية بطاقة العميل في صفحتها العامة (TAS-2966) */
+    public function background(string $serial): Response
+    {
+        $pass = $this->find($serial);
+        $path = $pass->design()['bg_image'] ?? null;
+        abort_unless($path, 404);
+
+        return response(Storage::disk('local')->get($path), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=86400']);
+    }
+
+    /** شريط البطاقة (صورة Google Wallet العريضة وصفحة البطاقة) */
+    public function strip(string $serial): Response
+    {
+        $pass = $this->find($serial);
+        $png = Strip::png($pass->content(), $pass->design(), $pass->colors());
+        abort_unless($png, 404);
+
+        return response($png, 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'public, max-age=3600']);
     }
 
     /** من ملف العميل: يفتح بطاقته العامة، أو يرسل رابطها عبر واتساب */
@@ -56,7 +90,7 @@ class WalletController extends Controller
         if ($request->query('via') === 'whatsapp') {
             $phone = preg_replace('/\D/', '', (string) $party->phone);
             $phone = str_starts_with($phone, '05') ? '966'.substr($phone, 1) : $phone;
-            $text = __('مرحبًا :name، هذه بطاقتك لدى :store، أضفها إلى محفظة جوالك: :url', ['name' => $party->name, 'store' => $party->establishment->name, 'url' => $pass->publicUrl()]);
+            $text = __('مرحبًا :name، هذه بطاقتك لدى :store، أضفها إلى محفظة جوالك: :url', ['name' => $party->name, 'store' => $party->establishment->displayBrand(), 'url' => $pass->publicUrl()]);
 
             return redirect()->away('https://wa.me/'.$phone.'?text='.rawurlencode($text));
         }
@@ -68,6 +102,7 @@ class WalletController extends Controller
     {
         $pass = WalletPass::with('establishment')->where('serial', $serial)->firstOrFail();
         abort_if($pass->kind === 'member' && ! $pass->party()->withTrashed()->exists(), 404);
+        abort_if($pass->kind === 'discount' && ! $pass->discountCard, 404);
 
         return $pass;
     }

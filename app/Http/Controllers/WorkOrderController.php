@@ -3,13 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\CashRegister;
+use App\Models\FinancialAccount;
 use App\Models\Location;
 use App\Models\Party;
+use App\Models\PaymentTerminal;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\WorkOrder;
 use App\Models\WorkOrderPhoto;
 use App\Services\WorkOrderService;
+use App\Support\Addons;
+use App\Support\Tailoring;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -58,6 +62,8 @@ class WorkOrderController extends Controller
             'branches' => $u->establishment->branches()->whereIn('id', $u->branchIds())->orderBy('id')->get(['id', 'public_id', 'name']),
             'centers' => Location::whereIn('branch_id', $u->branchIds())->where('type', 'service_center')->where('is_active', true)->orderBy('id')->get(['id', 'public_id', 'branch_id', 'name', 'service_kind']),
             'kind' => WorkOrder::defaultKind($u->establishment),
+            'tailoring' => Tailoring::on($u->establishment),
+            'templates' => Tailoring::templates($u->establishment),
             'products' => $this->productList($u),
             'canPrice' => $u->can('price-override'),
             'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->get(['id', 'public_id', 'name', 'phone']),
@@ -97,6 +103,7 @@ class WorkOrderController extends Controller
             'intake.damage.*.x' => ['required', 'numeric', 'min:0', 'max:100'],
             'intake.damage.*.y' => ['required', 'numeric', 'min:0', 'max:100'],
             'intake.damage.*.note' => ['nullable', 'string', 'max:120'],
+            ...self::tailoringRules(),
             'items' => ['sometimes', 'nullable', 'array', 'max:50'],
             'items.*.product_id' => ['nullable', 'integer'],
             'items.*.unit_id' => ['nullable', 'integer'],
@@ -121,6 +128,13 @@ class WorkOrderController extends Controller
             'canPrice' => $u->can('price-override'),
             'technicians' => User::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('name')->get(['id', 'public_id', 'name']),
             'registers' => CashRegister::with('openSession')->where('branch_id', $order->branch_id)->where('is_active', true)->orderBy('id')->get(),
+            // أمر التفصيل: القوالب، والعربون المقبوض عليه وحقول قبضه
+            'templates' => $order->isTailoring() ? Tailoring::templates($order->establishment) : [],
+            'deposits' => $order->isTailoring() ? $order->deposits()->latest('id')->get() : collect(),
+            'depositOn' => $order->isTailoring() && $order->party_id && Addons::on($order->establishment, 'deposits') && ($u->can('sell') || $u->can('manage-cash')),
+            'payRegisters' => CashRegister::with('branch', 'openSession')->forUser($u)->where('is_active', true)->get(),
+            'terminals' => PaymentTerminal::whereIn('branch_id', $u->branchIds())->where('is_active', true)->orderBy('name')->get(),
+            'accounts' => FinancialAccount::where('establishment_id', $u->establishment_id)->where('is_active', true)->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')->get(),
         ]);
     }
 
@@ -150,6 +164,7 @@ class WorkOrderController extends Controller
             'intake.damage.*.x' => ['required', 'numeric', 'min:0', 'max:100'],
             'intake.damage.*.y' => ['required', 'numeric', 'min:0', 'max:100'],
             'intake.damage.*.note' => ['nullable', 'string', 'max:120'],
+            ...self::tailoringRules(),
             'items' => ['sometimes', 'nullable', 'array', 'max:50'],
             'items.*.product_id' => ['nullable', 'integer'],
             'items.*.unit_id' => ['nullable', 'integer'],
@@ -277,6 +292,39 @@ class WorkOrderController extends Controller
         return back()->with('status', $request->boolean('undo') ? __('أُلغي تسجيل الموافقة.') : __('سُجّلت موافقة العميل.'));
     }
 
+    /** حقول أمر التفصيل (تُنظَّف في WorkOrderService::tailoringIntake) */
+    private static function tailoringRules(): array
+    {
+        return [
+            'intake.pieces' => ['nullable', 'integer', 'min:1', 'max:999'],
+            'intake.measure' => ['nullable', 'array'],
+            'intake.measure.template' => ['nullable', 'string', 'max:40'],
+            'intake.measure.id' => ['nullable', 'integer'],
+            'intake.save_measure' => ['nullable', 'boolean'],
+            'intake.measure.values' => ['nullable', 'array', 'max:40'],
+            'intake.measure.values.*' => ['nullable', 'string', 'max:10'],
+            'intake.measure.person' => ['nullable', 'string', 'max:80'],
+            'intake.measure.notes' => ['nullable', 'string', 'max:1000'],
+            'intake.style' => ['nullable', 'array', 'max:20'],
+            'intake.style.*' => ['nullable', 'string', 'max:60'],
+            'intake.style_notes' => ['nullable', 'string', 'max:1000'],
+            'intake.fabric.source' => ['nullable', Rule::in(array_keys(WorkOrder::FABRIC_SOURCES))],
+            'intake.fabric.text' => ['nullable', 'string', 'max:150'],
+            'intake.fabric.meters' => ['nullable', 'numeric', 'min:0', 'max:999'],
+            'intake.fitting_on' => ['nullable', 'date'],
+        ];
+    }
+
+    /** بطاقة الخياط: المقاسات والتفصيلات والقماش بخط كبير، بلا أسعار */
+    public function tailorCard(Request $request, WorkOrder $order): View
+    {
+        $this->own($request, $order);
+        abort_unless($order->isTailoring(), 404);
+        $order->load('party', 'branch', 'technician:id,public_id,name');
+
+        return view('work-orders.tailor', ['order' => $order, 'est' => $request->user()->establishment]);
+    }
+
     /** شروط المركز في ورقة الموافقة */
     public function terms(Request $request): RedirectResponse
     {
@@ -311,7 +359,7 @@ class WorkOrderController extends Controller
     public function print(Request $request, WorkOrder $order): View
     {
         $this->own($request, $order);
-        $order->load('party', 'branch', 'location', 'technician:id,public_id,name');
+        $order->load('party', 'branch', 'location', 'technician:id,public_id,name', 'deposits');
 
         return view('work-orders.print', ['order' => $order, 'est' => $request->user()->establishment]);
     }

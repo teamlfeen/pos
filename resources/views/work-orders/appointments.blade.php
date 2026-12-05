@@ -105,7 +105,7 @@
                 <select id="ap-party" name="party_id" class="input" data-picker="customer"><option value="">{{ __('عميل غير مسجل (اكتب اسمه وجواله)') }}</option>@foreach ($parties as $p)<option value="{{ $p->id }}">{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select></div>
             <div data-ap-walkin><label class="label" for="ap-name">{{ __('اسم العميل') }}</label><input id="ap-name" name="customer_name" class="input" maxlength="120"></div>
             <div data-ap-walkin><label class="label" for="ap-phone">{{ __('جوال العميل') }}</label><input id="ap-phone" name="customer_phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"></div>
-            <div class="sm:col-span-2"><label class="label" for="ap-item">{{ $center->service_kind === 'vehicle' ? __('المركبة') : ($center->service_kind === 'device' ? __('الجهاز') : __('الجهاز / المركبة')) }}</label><input id="ap-item" name="item" class="input" maxlength="150"></div>
+            <div class="sm:col-span-2"><label class="label" for="ap-item">{{ match ($center->service_kind) { 'vehicle' => __('المركبة'), 'device' => __('الجهاز'), 'tailoring' => __('القطعة'), default => __('الجهاز / المركبة') } }}</label><input id="ap-item" name="item" class="input" maxlength="150"></div>
             <div class="sm:col-span-2"><label class="label" for="ap-note">{{ __('المطلوب') }}</label><input id="ap-note" name="note" class="input" maxlength="500"></div>
         </x-form-dialog>
 

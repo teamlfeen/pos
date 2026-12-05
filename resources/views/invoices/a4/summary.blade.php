@@ -12,7 +12,7 @@
                     <table class="kv">
                         @forelse ($invoice->payments as $p)
                             <tr>
-                                <td class="k" style="width:60%">{{ $methods[$p->method] ?? $p->method }}
+                                <td class="k" style="width:60%">{{ $p->methodLabel($methods) }}
                                     @if ($p->terminal)<div class="en" style="text-align:right">{{ $p->terminal->name }} · TID {{ $p->terminal->terminal_id }}</div>@endif
                                     @if ($p->financialAccount)<div class="en" style="text-align:right">{{ $p->financialAccount->name }}</div>@endif
                                     @if ($p->giftCard)<div class="en" style="text-align:right">{{ $p->giftLabel() }}</div>@endif
@@ -37,8 +37,13 @@
             @else
                 <table class="cardt"><tr><td style="padding:0">
                     <table class="tot">
+                        @php $split = V::discountSplit($invoice); @endphp
+                        @if ($split)
+                        <tr><td class="k" style="padding-top:9px">الإجمالي قبل الخصم <span class="en">Total before discount</span></td><td class="num" style="padding-top:9px">{!! V::sar(10) !!} {{ V::money($split['before']) }}</td></tr>
+                        <tr><td class="k">الخصم <span class="en">Discount</span></td><td class="num">({{ V::money($split['discount']) }})</td></tr>
+                        @endif
                         @unless ($taxFree)
-                        <tr><td class="k" style="padding-top:9px">الإجمالي قبل الضريبة <span class="en">Total excl. VAT</span></td><td class="num" style="padding-top:9px">{!! V::sar(10) !!} {{ V::money($invoice->subtotal) }}</td></tr>
+                        <tr><td class="k" style="padding-top:{{ $split ? 0 : 9 }}px">{{ $split ? 'الإجمالي بعد الخصم قبل الضريبة' : 'الإجمالي قبل الضريبة' }} <span class="en">{{ $split ? 'Total after discount excl. VAT' : 'Total excl. VAT' }}</span></td><td class="num" style="padding-top:{{ $split ? 0 : 9 }}px">{!! V::sar(10) !!} {{ V::money($invoice->subtotal) }}</td></tr>
                         <tr><td class="k" style="padding-bottom:9px">ضريبة القيمة المضافة <span class="en">VAT</span></td><td class="num" style="padding-bottom:9px">{!! V::sar(10) !!} {{ V::money($invoice->vat) }}</td></tr>
                         @endunless
                         <tr class="grand"><td>@if ($taxFree)الإجمالي<br><span class="en">Total</span>@else الإجمالي شامل الضريبة<br><span class="en">Total incl. VAT</span>@endif</td><td class="num">{!! $cur === 'SAR' ? V::sar(15, true) : e($cur) !!} {{ V::money($invoice->total) }}</td></tr>

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Product;
+use App\Support\OptionPresets;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -24,7 +25,8 @@ class VariantService
             'name' => trim((string) ($o['name'] ?? '')),
             'values' => collect(is_array($o['values'] ?? null) ? $o['values'] : preg_split('/[\n,،]+/u', (string) ($o['values'] ?? '')))
                 ->map(fn ($v) => trim((string) $v))->filter(fn ($v) => $v !== '')->unique()->values()->all(),
-        ])->filter(fn ($o) => $o['name'] !== '' && $o['values'])->values();
+        ])->map(fn ($o) => ['name' => $o['name'], 'values' => OptionPresets::sortValues($o['values'])]) // المقاسات بترتيبها القياسي (TAS-2872)
+            ->filter(fn ($o) => $o['name'] !== '' && $o['values'])->values();
 
         if ($options->isEmpty()) {
             throw ValidationException::withMessages(['options' => __('أضف خيارًا واحدًا على الأقل بقيمه (مثل: اللون — أسود، أبيض).')]);
@@ -65,12 +67,14 @@ class VariantService
 
                 continue;
             }
-            Product::create($this->inherited($parent) + [
+            $child = Product::create($this->inherited($parent) + [
                 'parent_id' => $parent->id, 'variant_values' => $values, 'variant_sort' => $i,
                 'name' => $parent->name.' — '.implode(' / ', $values),
                 'sku' => $this->nextSku($parent, ++$n),
                 'price' => $parent->price, 'cost' => $parent->cost ?? 0, 'is_active' => true,
             ]);
+            // المتغير الجديد يأخذ مجموعات خيارات القالب (TAS-2786)
+            $child->modifierGroups()->sync(DB::table('product_modifier_group')->where('product_id', $parent->id)->pluck('modifier_group_id')->all());
             $created++;
         }
         foreach ($existing as $child) {
@@ -96,7 +100,7 @@ class VariantService
     /**
      * حفظ جدول المتغيرات: لكل متغير الرمز والباركود والسعر والتكلفة والتفعيل.
      *
-     * @param  array<int, array{sku?:string, barcode?:?string, price?:float, cost?:float, is_active?:bool}>  $rows  [child_id => row]
+     * @param  array<int, array{sku?:string, barcode?:?string, price?:float, cost?:float, is_active?:bool, variant_desc?:?string, variant_desc_en?:?string}>  $rows  [child_id => row]
      */
     public function saveRows(Product $parent, array $rows): void
     {
@@ -135,6 +139,9 @@ class VariantService
                     'price' => round((float) ($r['price'] ?? $child->price), 2),
                     'cost' => round((float) ($r['cost'] ?? $child->cost), 4),
                     'is_active' => filter_var($r['is_active'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    // وصف خيار الشراء في المنيو (TAS-3046)، والحقل الغائب يبقي القديم
+                    ...collect(['variant_desc', 'variant_desc_en'])->filter(fn ($k) => array_key_exists($k, $r))
+                        ->mapWithKeys(fn ($k) => [$k => ($v = trim(preg_replace('/\s+/u', ' ', (string) $r[$k]))) !== '' ? mb_substr($v, 0, 160) : null])->all(),
                 ]);
                 $code = preg_replace('/\s+/', '', (string) ($r['barcode'] ?? ''));
                 // الباركود الأساسي للمتغير (سطر واحد بكمية 1) — باركودات الكرتون تبقى
@@ -174,7 +181,7 @@ class VariantService
     {
         return [
             'establishment_id' => $parent->establishment_id, 'category_id' => $parent->category_id, 'brand_id' => $parent->brand_id, 'type' => 'stock', 'unit' => $parent->unit,
-            'tax_rate_id' => $parent->tax_rate_id, 'track_batches' => (bool) $parent->track_batches, 'track_serials' => (bool) $parent->track_serials, 'name_en' => $parent->name_en, 'warranty_months' => $parent->warranty_months,
+            'tax_rate_id' => $parent->tax_rate_id, 'track_batches' => (bool) $parent->track_batches, 'track_serials' => (bool) $parent->track_serials, 'storage' => $parent->storage, 'storage_public' => (bool) $parent->storage_public, 'name_en' => $parent->name_en, 'warranty_months' => $parent->warranty_months,
             'warranty_by' => $parent->warranty_by, 'warranty_agent_id' => $parent->warranty_agent_id, 'warranty_terms' => $parent->warranty_terms,
             'description' => $parent->description, 'is_sellable' => (bool) ($parent->is_sellable ?? true), 'is_purchasable' => (bool) ($parent->is_purchasable ?? true),
         ];

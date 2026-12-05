@@ -2,7 +2,7 @@
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
 <head>
     @php
-        $brand = $establishment ? ($establishment->brand_name ?: $establishment->name) : config('app.name');
+        $brand = $establishment ? ($establishment->brand_name ?: $establishment->name) : \App\Support\Brand::name();
     @endphp
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

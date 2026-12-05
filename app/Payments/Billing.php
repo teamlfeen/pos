@@ -7,12 +7,18 @@ use App\Models\Establishment;
 use App\Models\OnlinePayment;
 use App\Models\PaymentCard;
 use App\Models\Plan;
+use App\Models\PlatformSetting;
 use App\Models\PlatformAdmin;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\PlatformEvent;
 use App\Notifications\RenewalResult;
+use App\Payments\LfeenPayments\LfeenPaymentsException;
+use App\Payments\LfeenPayments\Payments as LfeenPayments;
+use App\Platform\AddonLedger;
+use App\Platform\Marketing;
 use App\Platform\SubscriptionBilling;
+use App\Services\MessageCredits;
 use App\Support\Addons;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -24,29 +30,72 @@ use Illuminate\Support\Str;
  * الدفع الإلكتروني لاشتراك المنصة والإضافات المدفوعة:
  * بدء الدفع (صفحة COPYandPAY)، والتحقق من النتيجة من الخادم أو الـ webhook، وتنفيذ ما دُفع له مرة واحدة،
  * وحفظ البطاقة، والتجديد التلقائي منها مع إعادة المحاولة والتنبيه.
+ * حين تُضبط منشأة المنصة لدى بوابة دفع لفين (TAS-3042) يمر الدفع بصفحة لفين: «ادفع الآن» يحوّل إليها مباشرة،
+ * فتُدخل البطاقة مرة واحدة هناك، والنتيجة من لفين (payment_intents) لا من رابط الرجوع. ولا تُحفظ بطاقة من هذا المسار.
  */
 class Billing
 {
-    public function __construct(private HyperPay $gateway, private SubscriptionBilling $subscriptions) {}
+    public function __construct(private HyperPay $gateway, private SubscriptionBilling $subscriptions, private LfeenPayments $lfeen) {}
+
+    /** مفتاح تشغيل الدفع الإلكتروني لاشتراكات المنصة في لوحة المنصة (TAS-3067) */
+    public const SETTING = 'billing_payments';
+
+    /**
+     * الدفع الإلكتروني للاشتراكات والإضافات ورصيد الرسائل مفعّل من لوحة المنصة (مطفأ افتراضيًا حتى إشعار آخر، TAS-3067).
+     * المطفأ يعطّل الدفع في صفحة الاشتراك بتنبيه (لا تحويل بنكي، طلب حسن 05/12)، ويوقف الخصم التلقائي من البطاقات المحفوظة.
+     */
+    public static function online(): bool
+    {
+        return (bool) (PlatformSetting::get(self::SETTING)['on'] ?? config('hyperpay.billing_online', false));
+    }
+
+    /**
+     * وسائل الدفع الإلكتروني المتاحة للاشتراك: HyperPay بمفاتيح المنصة مباشرة (أو صفحة لفين إن ضُبط لها تاجر المنصة صراحةً)،
+     * بلا Apple Pay (طلب حسن 05/12) @return list<string>
+     */
+    public function methods(): array
+    {
+        if (! self::online()) {
+            return [];
+        }
+
+        return array_values(array_diff($this->lfeen->billingMethods() ?: ($this->gateway->enabled() ? $this->gateway->methods() : []), ['applepay']));
+    }
+
+    /** هل يمر دفع الاشتراك بصفحة بوابة دفع لفين */
+    public function viaLfeen(): bool
+    {
+        return $this->lfeen->billingMerchant() !== null;
+    }
 
     /**
      * يبدأ دفعة من المالك ويهيّئ صفحة الدفع لدى HyperPay.
      *
      * @throws GatewayException
      */
-    public function start(Establishment $est, User $user, string $purpose, string $cycle, string $method, bool $saveCard, ?Plan $plan = null, ?string $addonKey = null, ?string $ip = null): OnlinePayment
+    public function start(Establishment $est, User $user, string $purpose, string $cycle, string $method, bool $saveCard, ?Plan $plan = null, ?string $addonKey = null, ?string $ip = null, ?array $pack = null): OnlinePayment
     {
-        $amount = $purpose === 'addon' ? Addons::price((string) $addonKey, $cycle) : (float) $plan?->price($cycle);
+        $amount = match ($purpose) {
+            'addon' => Addons::price((string) $addonKey, $cycle),
+            'credits' => (float) ($pack['amount'] ?? 0), // باقة رصيد الرسائل (TAS-2883)
+            default => (float) $plan?->price($cycle),
+        };
         if ($amount <= 0) {
             throw new GatewayException(__('هذه المدة غير متاحة.'));
         }
+        $mk = $this->marketerFields($est, $purpose, $plan?->id, $cycle, $amount);
+        $amount = $mk['amount'];
 
+        $merchant = $this->lfeen->billingMerchant();
         $payment = OnlinePayment::create([
             'establishment_id' => $est->id, 'purpose' => $purpose, 'plan_id' => $purpose === 'subscription' ? $plan->id : null,
-            'addon_key' => $purpose === 'addon' ? $addonKey : null, 'cycle' => $cycle, 'amount' => $amount, 'currency' => config('hyperpay.currency'),
-            'method' => $method, 'save_card' => $saveCard && HyperPay::canSave($method), 'merchant_reference' => $this->reference(),
-            'user_id' => $user->id, 'source' => 'owner',
+            'addon_key' => $purpose === 'addon' ? $addonKey : null, 'cycle' => $cycle, 'amount' => $amount, 'credits' => $purpose === 'credits' ? MessageCredits::packCredits($pack) : null, 'currency' => config('hyperpay.currency'),
+            'method' => $method, 'save_card' => ! $merchant && $saveCard && HyperPay::canSave($method), 'merchant_reference' => $this->reference(),
+            'user_id' => $user->id, 'source' => 'owner', ...$mk['fields'],
         ]);
+        if ($merchant) {
+            return $this->startLfeen($payment, $merchant, $est, $user);
+        }
 
         try {
             $checkout = $this->gateway->prepareCheckout($payment, $this->customer($est, $user, $ip));
@@ -61,9 +110,31 @@ class Billing
         return $payment;
     }
 
-    /** صفحة النتيجة: يسأل HyperPay عن النتيجة (مرة واحدة إن لم تصل بالـ webhook) */
+    /** ينشئ نية الدفع على منشأة المنصة لدى لفين، فيُحوَّل المالك إلى redirect_url */
+    private function startLfeen(OnlinePayment $payment, string $merchant, Establishment $est, User $user): OnlinePayment
+    {
+        $what = match ($payment->purpose) {
+            'addon' => __(Addons::name((string) $payment->addon_key)),
+            'credits' => __('رصيد الرسائل'),
+            default => $payment->plan?->name ?? __('الاشتراك'),
+        };
+        try {
+            return $this->lfeen->create($payment, route('subscription.result', $payment), route('subscription.result', $payment),
+                ['name' => $user->name, 'email' => $user->email], $est->name.' — '.$what, $merchant);
+        } catch (\Throwable $e) {
+            report($e);
+            $payment->update(['status' => 'failed', 'gateway' => 'lfeen', 'result_code' => $e instanceof LfeenPaymentsException ? Str::limit((string) $e->errorCode, 20, '') : null, 'result_message' => Str::limit($e->getMessage(), 250)]);
+
+            throw new GatewayException($e->getMessage());
+        }
+    }
+
+    /** صفحة النتيجة: يسأل HyperPay أو لفين عن النتيجة (مرة واحدة إن لم تصل بالـ webhook) */
     public function verify(OnlinePayment $payment): OnlinePayment
     {
+        if (! $payment->isFinal() && $payment->gateway === 'lfeen' && $payment->gateway_id) {
+            return $this->verifyLfeen($payment);
+        }
         if ($payment->isFinal() || ! $payment->checkout_id) {
             return $payment;
         }
@@ -154,25 +225,62 @@ class Billing
         return $payment;
     }
 
+    /** نتيجة دفعة لفين من GET payment_intents (مع مطابقة المبلغ والعملة والمرجع)، وتنفيذ ما دُفع له مرة واحدة */
+    private function verifyLfeen(OnlinePayment $payment): OnlinePayment
+    {
+        try {
+            $r = $this->lfeen->status($payment);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $payment;
+        }
+        if ($r['status'] === 'initiated') {
+            return $payment;
+        }
+
+        return DB::transaction(function () use ($payment, $r) {
+            $p = OnlinePayment::whereKey($payment->id)->lockForUpdate()->first();
+            if ($p->isFinal()) {
+                return $p;
+            }
+            $p->fill(['status' => $r['status']] + $r['fields']);
+            if ($r['status'] === 'paid') {
+                $p->paid_at = now();
+                $this->fulfil($p);
+            }
+            $p->save();
+
+            return $p;
+        });
+    }
+
     /** ما دُفع له: تمديد الاشتراك أو الإضافة */
     private function fulfil(OnlinePayment $p): void
     {
+        if ($p->purpose === 'credits') {
+            MessageCredits::move($p->establishment_id, 'topup', (float) $p->credits, __('شحن :amount ريال', ['amount' => number_format((float) $p->amount, 2)]), null, $p);
+
+            return;
+        }
         if ($p->purpose === 'addon') {
             $sub = AddonSubscription::query()->where('establishment_id', $p->establishment_id)->where('addon_key', $p->addon_key)->lockForUpdate()->first()
                 ?? new AddonSubscription(['establishment_id' => $p->establishment_id, 'addon_key' => $p->addon_key]);
-            $from = $sub->ends_at && $sub->ends_at->isFuture() ? $sub->ends_at->copy() : now();
-            $sub->fill([
-                'cycle' => $p->cycle, 'price' => $p->amount, 'ends_at' => $from->addMonthsNoOverflow(Plan::CYCLE_MONTHS[$p->cycle] ?? 1),
-                'cancelled_at' => null, 'renew_attempts' => 0, 'next_renew_at' => null, 'renew_error' => null,
-                'auto_renew' => $sub->exists ? ($sub->auto_renew || $p->payment_card_id !== null || $p->recurring) : PaymentCard::query()->where('establishment_id', $p->establishment_id)->exists(),
-            ])->save();
-            // تظهر شاشاتها في القائمة فور الدفع
-            $est = Establishment::query()->find($p->establishment_id);
-            $list = Addons::enabled($est);
-            if (! in_array($p->addon_key, $list, true)) {
-                $est->update(['addons' => [...$list, $p->addon_key]]);
+            $wasPaid = $sub->exists && in_array($sub->cycle, ['monthly', 'yearly', 'once'], true);
+            if ($p->cycle === 'once') {
+                // شراء لمرة واحدة: لا ينتهي ولا يتجدد (TAS-2882)
+                $sub->fill(['cycle' => 'once', 'price' => $p->amount, 'ends_at' => null, 'auto_renew' => false]);
+            } else {
+                $from = $sub->recurring() && $sub->ends_at && $sub->ends_at->isFuture() ? $sub->ends_at->copy() : now();
+                $sub->fill([
+                    'cycle' => $p->cycle, 'price' => $p->amount, 'ends_at' => $from->addMonthsNoOverflow(Plan::CYCLE_MONTHS[$p->cycle] ?? 1),
+                    'auto_renew' => $sub->exists && $sub->recurring() ? ($sub->auto_renew || $p->payment_card_id !== null || $p->recurring) : PaymentCard::query()->where('establishment_id', $p->establishment_id)->exists(),
+                ]);
             }
-            \Illuminate\Support\Once::flush(); // Addons::subscription محفوظة لهذا الطلب
+            $sub->fill(['started_at' => $wasPaid ? ($sub->started_at ?? now()) : now(), 'cancelled_at' => null, 'renew_attempts' => 0, 'next_renew_at' => null, 'renew_error' => null, 'reminded_for' => null])->save();
+            AddonLedger::paid($p, $sub, $wasPaid);
+            // تظهر شاشاتها في القائمة فور الدفع
+            Addons::enableFor(Establishment::query()->find($p->establishment_id), $p->addon_key);
 
             return;
         }
@@ -185,8 +293,23 @@ class Billing
             'plan_id' => $p->plan_id, 'cycle' => $p->cycle, 'periods' => 1, 'amount' => $p->amount,
             'method' => $p->method === 'card' ? 'card' : $p->method, 'reference' => Str::limit((string) ($p->gateway_id ?: $p->merchant_reference), 100, ''),
             'note' => $p->recurring ? 'تجديد تلقائي' : null,
+            'marketer_id' => $p->marketer_id, 'list_amount' => $p->list_amount, 'discount' => (float) $p->discount,
         ], null, $p->id);
         $p->subscription_payment_id = $record->id;
+    }
+
+    /**
+     * خصم المسوّق على الاشتراك (TAS-2975): المبلغ بعد الخصم وحقول الدفعة.
+     *
+     * @return array{amount: float, fields: array}
+     */
+    private function marketerFields(Establishment $est, string $purpose, ?int $planId, string $cycle, float $amount): array
+    {
+        $q = $purpose === 'subscription' && $planId ? Marketing::quote($est, $planId, $cycle, $amount) : null;
+
+        return $q && $q['discount'] > 0 && $q['discount'] < $amount
+            ? ['amount' => round($amount - $q['discount'], 2), 'fields' => ['marketer_id' => $q['marketer']->id, 'list_amount' => $amount, 'discount' => $q['discount']]]
+            : ['amount' => $amount, 'fields' => $q ? ['marketer_id' => $q['marketer']->id, 'list_amount' => $amount, 'discount' => 0] : []];
     }
 
     private function matches(OnlinePayment $p, array $data): bool
@@ -213,6 +336,9 @@ class Billing
         $maxAttempts = 1 + count((array) config('hyperpay.retry_hours'));
         $grace = (int) config('platform.grace_days');
         $out = ['renewed' => 0, 'failed' => 0];
+        if (! self::online()) {
+            return $out;
+        }
 
         $due = fn ($q) => $q->where('auto_renew', true)->whereNotNull('ends_at')->where('ends_at', '<=', $horizon)
             ->where('ends_at', '>', $now->copy()->subDays($grace))->where('renew_attempts', '<', $maxAttempts)
@@ -222,12 +348,20 @@ class Billing
             ->each(function (Subscription $sub) use (&$out) {
                 $plan = $sub->plan;
                 $amount = $plan?->is_active ? $plan->price($sub->cycle) : 0;
-                $ok = $this->renew($sub, 'subscription', $amount, fn () => ['plan_id' => $plan->id, 'cycle' => $sub->cycle]);
+                $mk = $amount > 0 ? $this->marketerFields(Establishment::query()->find($sub->establishment_id), 'subscription', $plan->id, $sub->cycle, $amount) : ['amount' => $amount, 'fields' => []];
+                $ok = $this->renew($sub, 'subscription', $mk['amount'], fn () => ['plan_id' => $plan->id, 'cycle' => $sub->cycle, ...$mk['fields']]);
                 $out[$ok ? 'renewed' : 'failed']++;
             });
 
-        AddonSubscription::query()->whereNull('cancelled_at')->tap($due)->orderBy('id')
+        AddonSubscription::query()->whereIn('cycle', ['monthly', 'yearly'])->whereNull('cancelled_at')->tap($due)->orderBy('id')
             ->each(function (AddonSubscription $sub) use (&$out) {
+                if (! \App\Support\AddonPolicy::renewable($sub->addon_key)) {
+                    // أوقفتها المنصة (TAS-3074): لا تتجدد، ويبقى المدفوع ساريًا حتى نهايته إن أبقت المنصة المشتركين
+                    $sub->update(['auto_renew' => false]);
+                    \App\Models\AddonEvent::log($sub->establishment_id, $sub->addon_key, 'renew_stopped', ['cycle' => $sub->cycle, 'amount' => 0, 'ends_at' => $sub->ends_at, 'online_payment_id' => null, 'user_id' => null, 'note' => 'أوقفت المنصة الإضافة']);
+
+                    return;
+                }
                 $ok = $this->renew($sub, 'addon', Addons::price($sub->addon_key, $sub->cycle), fn () => ['addon_key' => $sub->addon_key, 'cycle' => $sub->cycle]);
                 $out[$ok ? 'renewed' : 'failed']++;
             });
@@ -283,12 +417,15 @@ class Billing
             'renew_error' => Str::limit((string) $error, 250),
         ])->save();
         $this->notifyOwners($sub->establishment_id, new RenewalResult($payment, $final ? 'stopped' : 'failed', (string) $error, $purpose, $sub->next_renew_at, $sub));
+        if ($sub instanceof AddonSubscription) {
+            \App\Models\AddonEvent::log($sub->establishment_id, $sub->addon_key, $final ? 'renew_stopped' : 'renew_failed', ['cycle' => $sub->cycle, 'amount' => $amount, 'ends_at' => $sub->ends_at, 'online_payment_id' => $payment?->id, 'user_id' => null, 'note' => Str::limit((string) $error, 250)]);
+        }
         if ($final) {
             $est = Establishment::query()->find($sub->establishment_id);
             $admins = PlatformAdmin::query()->where('is_active', true)->get();
             if ($est && $admins->isNotEmpty()) {
                 Notification::send($admins, new PlatformEvent($est, 'تعذّر التجديد التلقائي', [
-                    ($purpose === 'addon' ? 'الإضافة: '.(Addons::ALL[$sub->addon_key][0] ?? $sub->addon_key) : 'الاشتراك الأساسي').'، المبلغ '.number_format($amount, 2).' ريال.',
+                    ($purpose === 'addon' ? 'الإضافة: '.Addons::name($sub->addon_key) : 'الاشتراك الأساسي').'، المبلغ '.number_format($amount, 2).' ريال.',
                     'السبب: '.$error,
                     'توقفت المحاولات، وأُبلغ المالك ليدفع من صفحة «الاشتراك».',
                 ]));
@@ -306,7 +443,8 @@ class Billing
     public function reconcile(): int
     {
         $n = 0;
-        OnlinePayment::query()->whereIn('status', ['initiated', 'pending'])->where('recurring', false)->whereNotNull('checkout_id')
+        OnlinePayment::query()->whereIn('status', ['initiated', 'pending'])->where('recurring', false)->where('purpose', '!=', 'store_order')
+            ->where(fn ($q) => $q->whereNotNull('checkout_id')->orWhere(fn ($q) => $q->where('gateway', 'lfeen')->whereNotNull('gateway_id')))
             ->where('updated_at', '<=', now()->subMinutes(config('hyperpay.abandoned_after_minutes', 35)))->orderBy('id')->limit(100)
             ->each(function (OnlinePayment $p) use (&$n) {
                 $n++;

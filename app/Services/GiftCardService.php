@@ -129,6 +129,17 @@ class GiftCardService
         return $card;
     }
 
+    /** رصيد شراء من نقاط الإحالة (TAS-2974): بطاقة رصيد باسم العميل، والقيد مصروف الولاء ↔ التزام البطاقات */
+    public function issueFromPoints(Establishment $est, Party $party, float $amount, ?User $user, string $note): GiftCard
+    {
+        $card = $this->newCard($est, null, 'credit', $this->amount($amount), [
+            'party_id' => $party->id, 'recipient_name' => $party->name, 'recipient_phone' => $party->phone,
+        ], $user);
+        $this->log($card, 'issue', (float) $card->initial_amount, $user, ['counter' => 'loyalty_expense', 'note' => $note]);
+
+        return $card;
+    }
+
     /** مدد الصلاحية الجاهزة في نافذتي الإصدار (بالأشهر)، ثم «بدون انتهاء» و«تاريخ محدد» */
     public const VALIDITY_MONTHS = [3, 6, 12, 24, 36];
 
@@ -149,7 +160,7 @@ class GiftCardService
         return $d; // الافتراضي (أو تاريخ أُرسل مباشرة) و«تاريخ محدد»
     }
 
-    private function newCard(Establishment $est, ?int $branchId, string $type, float $amount, array $d, User $user, array $extra = []): GiftCard
+    private function newCard(Establishment $est, ?int $branchId, string $type, float $amount, array $d, ?User $user, array $extra = []): GiftCard
     {
         $months = (int) self::settings($est)['validity_months'];
         $party = ! empty($d['party_id']) ? Party::where('establishment_id', $est->id)->find($d['party_id']) : null;
@@ -161,7 +172,7 @@ class GiftCardService
             'party_id' => $party?->id, 'recipient_name' => $d['recipient_name'] ?? $party?->name, 'recipient_phone' => $d['recipient_phone'] ?? $party?->phone,
             'message' => $d['message'] ?? null,
             'expires_on' => ! empty($d['no_expiry']) ? null : ($d['expires_on'] ?? ($months > 0 ? now($this->tz())->addMonthsNoOverflow($months)->toDateString() : null)),
-            'user_id' => $user->id, ...$extra,
+            'user_id' => $user?->id, ...$extra,
         ]);
     }
 

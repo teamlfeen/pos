@@ -30,7 +30,7 @@
                 <thead><tr><th>{{ __('الجهاز') }}</th><th>TID</th><th>{{ __('عدد العمليات') }}</th><th class="text-end">{{ __('الصافي') }}</th></tr></thead>
                 <tbody>
                 @forelse ($summary['terminals'] as $t)<tr><td>{{ $t['terminal'] }}</td><td dir="ltr" class="text-start">{{ $t['tid'] }}</td><td>{{ $t['count'] }}</td><td class="text-end font-semibold tabular-nums">{{ $f($t['in'] - $t['out']) }}</td></tr>
-                @empty<tr><td colspan="4" class="py-4 text-center text-slate-500">{{ __('لا توجد عمليات شبكة.') }}</td></tr>@endforelse
+                @empty<x-empty-row cols="4" compact>{{ __('لا توجد عمليات شبكة.') }}</x-empty-row>@endforelse
                 </tbody>
             </table></div>
         </div>

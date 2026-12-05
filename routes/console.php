@@ -29,6 +29,18 @@ Artisan::command('zatca:report {--limit=50} {--invoice=}', function (Reporter $r
 
 Schedule::command('zatca:report')->everyMinute()->withoutOverlapping();
 
+// طلبات المنيو المجدولة تصل المطبخ قبل موعدها بمدة التحضير (TAS-2965)
+Artisan::command('restaurant:release-scheduled', function (\App\Services\RestaurantOrders $orders) {
+    $n = $orders->releaseScheduled();
+    if ($n) {
+        $this->info("أُرسل إلى المطبخ {$n} طلب مجدول");
+    }
+})->purpose('إرسال طلبات المنيو المجدولة إلى المطبخ في وقت تحضيرها');
+Schedule::command('restaurant:release-scheduled')->everyMinute()->withoutOverlapping();
+// النطاقات غير المكتملة كل 5 دقائق، والمكتملة يوميًا (تحديث حالة الشهادة دون زر، TAS-2769)
+Schedule::command('domains:refresh')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('domains:refresh --all')->dailyAt('04:10')->timezone(config('app.display_timezone'));
+
 // إعادة بناء القيود التلقائية من المستندات (آمن للتكرار)
 Artisan::command('accounting:rebuild {establishment?}', function (Ledger $ledger) {
     $ids = $this->argument('establishment') ? [(int) $this->argument('establishment')] : Establishment::pluck('id')->all();
@@ -104,6 +116,42 @@ Artisan::command('integrations:sync-stock', function () {
 })->purpose('إرسال المخزون إلى المتاجر الخارجية المربوطة');
 Schedule::command('integrations:sync-stock')->everyFifteenMinutes()->withoutOverlapping();
 
+// تتبع الشحنات المفتوحة لدى شركات الشحن المربوطة آليًا (TAS-2741): كل ساعة للشحنة التي لم تُحدَّث منذ 50 دقيقة
+Artisan::command('shipping:track', function (App\Services\OnlineOrderService $orders) {
+    App\Models\OnlineOrder::query()->with('carrier')->whereNotNull('awb')->where('status', 'out_for_delivery')
+        ->whereNotIn('shipment_status', App\Shipping\Carrier::FINAL)
+        ->where(fn ($q) => $q->whereNull('tracked_at')->orWhere('tracked_at', '<', now()->subMinutes(50)))
+        ->orderBy('tracked_at')->limit(200)->get()
+        ->filter(fn ($o) => $o->carrier && App\Shipping\Carriers::driver($o->carrier)->automatic())
+        ->each(function ($o) use ($orders) {
+            try {
+                $orders->track($o);
+            } catch (Illuminate\Validation\ValidationException $e) {
+                $this->warn($o->number.': '.collect($e->errors())->flatten()->first());
+            }
+        });
+})->purpose('تحديث حالة الشحنات من شركات الشحن');
+Schedule::command('shipping:track')->hourly()->withoutOverlapping();
+
+// «نبّهني عند التوفر» (TAS-2781): فحص احتياطي لما عاد متاحًا دون حركة مخزون (إلغاء طلب حرّر حجزًا، أو مزامنة)
+Artisan::command('stock-alerts:check', function () {
+    $this->info(__('أُرسل :n تنبيه', ['n' => App\Services\StockAlerts::notify()]));
+})->purpose('إرسال تنبيهات التوفر لطلبات المتجر الإلكتروني');
+Schedule::command('stock-alerts:check')->everyThirtyMinutes()->withoutOverlapping();
+
+// السلة المتروكة (TAS-2754): تعليم السلال بلا نشاط بعد مدة كل متجر، ثم التذكير التلقائي إن فعّله التاجر
+Artisan::command('carts:abandon', function () {
+    [$marked, $sent] = App\Services\StoreCarts::sweep();
+    $this->info(__('سلال متروكة جديدة: :m، وتذكيرات: :s', ['m' => $marked, 's' => $sent]));
+})->purpose('تعليم السلال المتروكة في المتجر الإلكتروني وإرسال التذكير التلقائي');
+Schedule::command('carts:abandon')->everyFifteenMinutes()->withoutOverlapping();
+
+// طلب تقييم المشتريات (TAS-2843): رسالة نصية بعد اكتمال الطلب بالمدة التي يضبطها التاجر، مرة لكل طلب
+Artisan::command('reviews:request', function () {
+    $this->info(__('أُرسل :n طلب تقييم', ['n' => app(App\Services\ProductReviews::class)->sendRequests()]));
+})->purpose('إرسال رسائل طلب تقييم المنتجات بعد اكتمال طلبات المتجر الإلكتروني');
+Schedule::command('reviews:request')->everyThirtyMinutes()->withoutOverlapping();
+
 // نقل قاعدة SQLite القديمة إلى القاعدة الحالية (MySQL): المخطط من الترحيلات ثم البيانات كما هي
 Artisan::command('db:import-sqlite {path : ملف database.sqlite} {--fresh : تشغيل migrate:fresh على القاعدة الحالية أولًا} {--force}', function () {
     $to = DB::connection();
@@ -144,7 +192,8 @@ Artisan::command('platform:admin {email} {--name=مشرف المنصة} {--passw
 // المنصة: تنبيه المالك بالبريد وفي الجرس قبل انتهاء التجربة أو الاشتراك بـ 3 أيام (مرة لكل تاريخ انتهاء)
 Artisan::command('platform:remind', function () {
     $this->info('تنبيهات الانتهاء: '.app(Reminders::class)->expiring());
-})->purpose('تنبيه أصحاب المتاجر قبل انتهاء التجربة أو الاشتراك');
+    $this->info('تنبيهات الإضافات: '.\App\Platform\AddonLedger::remind()); // TAS-2882
+})->purpose('تنبيه أصحاب المتاجر قبل انتهاء التجربة أو الاشتراك أو اشتراك إضافة');
 Schedule::command('platform:remind')->dailyAt('09:00')->timezone(config('app.display_timezone'));
 
 // الدفع الإلكتروني: التجديد التلقائي من البطاقة المحفوظة مع إعادة المحاولة، ومتابعة الدفعات التي لم تعد نتيجتها
@@ -154,3 +203,68 @@ Artisan::command('billing:renew', function () {
     $this->info('التجديد التلقائي: نجح '.$r['renewed'].'، ولم ينجح '.$r['failed'].'. الدفعات المتابعة: '.$billing->reconcile());
 })->purpose('تجديد الاشتراكات والإضافات من البطاقات المحفوظة');
 Schedule::command('billing:renew')->hourly()->withoutOverlapping();
+
+// مدفوعات المتجر الإلكتروني (TAS-2771): متابعة الدفعات التي لم تعد نتيجتها وإغلاق الطلبات المتروكة بلا دفع، والتسوية الأسبوعية
+Artisan::command('store-payments:reconcile', function (\App\Services\StorePayments $payments) {
+    $this->info('الطلبات المتابعة: '.$payments->reconcile());
+})->purpose('متابعة دفعات طلبات المتجر الإلكتروني');
+Schedule::command('store-payments:reconcile')->everyTwoMinutes()->withoutOverlapping();
+// كل منشأة في موعد دورتها (يومية، أو أسبوعية في يوم المنصة، أو شهرية أول الشهر؛ و«عند الطلب» من صفحة التسويات) — TAS-3012
+Artisan::command('store-payouts:prepare {--force : كل المنشآت بلا انتظار موعد دورتها}', function (\App\Services\StorePayments $payments) {
+    $this->info('التسويات المنشأة: '.$payments->preparePayouts(null, ! $this->option('force')));
+})->purpose('إنشاء تسويات مدفوعات المتاجر المستحقة');
+Schedule::command('store-payouts:prepare')->dailyAt('06:00')->timezone(config('app.display_timezone'));
+
+// البريد (TAS-2689): جلب الرسائل الواردة لكل حساب مفعّل الاستقبال وربطها بالسلاسل والعملاء والموردين
+Artisan::command('mail:sync', function (\App\Mailbox\InboxSync $inbox) {
+    foreach ($inbox->syncAll() as $id => $n) {
+        $this->line("#{$id}: ".($n === null ? 'خطأ' : "{$n} رسالة"));
+    }
+})->purpose('جلب البريد الوارد (IMAP)');
+Schedule::command('mail:sync')->everyFiveMinutes()->withoutOverlapping();
+
+// TAS-2913: حذف روابط رفع المساعد الذكي وملفاتها بعد يوم من إنشائها
+Artisan::command('mcp:prune-uploads', function () {
+    $this->info('روابط محذوفة: '.\App\Models\McpUpload::prune());
+})->purpose('حذف روابط رفع المساعد الذكي المنتهية وملفاتها');
+Schedule::command('mcp:prune-uploads')->dailyAt('04:10')->timezone(config('app.display_timezone'));
+
+// TAS-2924: مرفقات نماذج الطلب التي لم تُربط بطلب خلال يومين تُحذف مع ملفاتها
+Schedule::command('model:prune', ['--model' => [\App\Models\OrderUpload::class, \App\Models\McpCall::class, \App\Models\LfeenPaymentCall::class, \App\Models\NafathCall::class, \App\Models\ApiSession::class]])->dailyAt('04:20')->timezone(config('app.display_timezone'));
+
+// التذكير الآلي للعملاء (TAS-2883): استلام المؤجَّر وإرجاعه برسالة أو اتصال آلي من رصيد الرسائل، وإعادة المحاولات
+Artisan::command('reminders:send', function () {
+    $this->info('التذكيرات المرسلة: '.\App\Services\AutoReminders::run());
+})->purpose('إرسال التذكيرات الآلية للعملاء التي حان وقتها');
+Schedule::command('reminders:send')->everyTenMinutes()->withoutOverlapping();
+
+// حسابات المعاينة (TAS-3060): منشأة لكل نشاط بمتجر منشور وأصناف بصور وعملاء ومبيعات. الموجود يبقى كما هو
+Artisan::command('demo:accounts {keys?* : مفاتيح الحسابات، وبلا مفتاح كلها} {--password=Demo@2026}', function (\App\Platform\DemoAccounts $demo) {
+    $keys = $this->argument('keys') ?: array_keys(\App\Platform\DemoAccounts::profiles());
+    $rows = [];
+    foreach ($keys as $key) {
+        $r = $demo->create($key, (string) $this->option('password'));
+        $rows[] = [$key, $r['name'], $r['email'], $r['status'] === 'created' ? $this->option('password') : '(موجود)', $r['store']];
+    }
+    $this->table(['key', 'name', 'email', 'password', 'store'], $rows);
+})->purpose('Create one preview account per business activity, each with a published online store and sample data');
+
+// مكتبة المنتجات الاستهلاكية في السعودية من Open Food Facts (TAS-2983): دفعات تُستأنف من حيث توقفت، ودورة تحديث كاملة كل أسبوع تقريبًا
+Artisan::command('library:import-off {--pages=50 : عدد الصفحات في هذا التشغيل (100 صنف لكل صفحة)}', function (\App\Services\LibraryImport\OpenFoodFacts $off) {
+    try {
+        $r = $off->run(max(1, (int) $this->option('pages')));
+    } catch (\Throwable $e) {
+        $off->fail($e->getMessage());
+        $this->error($e->getMessage());
+
+        return 1;
+    }
+    $this->info(($r['done'] ? 'اكتملت الدورة' : 'يُستأنف لاحقًا من '.($r['queue'][0] ?? '').'* صفحة '.$r['page']).": أُضيف {$r['added']}، وحُدِّث {$r['updated']}، وتُخطّي {$r['skipped']}. أصناف المكتبة: {$r['items']}.");
+})->purpose('Import Saudi consumer products from Open Food Facts into the product library (resumable batches)');
+Schedule::command('library:import-off', ['--pages' => 40])->hourlyAt(17)->between('01:00', '06:00')->timezone(config('app.display_timezone'))->withoutOverlapping();
+
+// حجز المواعيد (TAS-2981): المواعيد التي انتهت مهلة دفع عربونها تُلغى ويتحرر وقتها
+Artisan::command('appointments:expire', function () {
+    $this->info('المواعيد المحررة: '.app(\App\Services\Bookings::class)->expireUnpaid());
+})->purpose('إلغاء المواعيد التي لم يكتمل دفع عربونها في المهلة');
+Schedule::command('appointments:expire')->everyFiveMinutes()->withoutOverlapping();

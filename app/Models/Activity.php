@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ActivityCatalog;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,63 +12,19 @@ class Activity extends Model
     /** الفئة تحدد السلوك: التجزئة (المعرض والمستودع) أو وضع المطعم (الطاولات والمطبخ) */
     public const MODES = ['retail' => 'التجزئة', 'restaurant' => 'المطاعم والمقاهي'];
 
-    /** النشاط الفعلي تحت كل فئة: يحدد التسمية والقوالب (تصنيفات البداية) */
-    public const KINDS = [
-        'retail' => [
-            'general' => 'متجر عام',
-            'grocery' => 'بقالة',
-            'supermarket' => 'سوبر ماركت',
-            'auto_parts' => 'قطع غيار',
-            'electronics' => 'إلكترونيات',
-            'mobiles' => 'جوالات وإكسسوارات',
-            'clothing' => 'ملابس',
-            'shoes_bags' => 'أحذية وحقائب',
-            'perfumes' => 'عطور ومستحضرات تجميل',
-            'pharmacy' => 'صيدلية',
-            'stationery' => 'مكتبة وقرطاسية',
-            'home' => 'أدوات منزلية',
-            'building' => 'مواد بناء وعدد',
-            'toys_gifts' => 'ألعاب وهدايا',
-            'optics' => 'نظارات وبصريات',
-            'jewelry' => 'مجوهرات وساعات',
-        ],
-        'restaurant' => [
-            'restaurant' => 'مطعم',
-            'cafe' => 'مقهى',
-            'bakery' => 'مخبز',
-            'sweets' => 'حلويات',
-            'juice' => 'عصائر',
-            'fast_food' => 'وجبات سريعة',
-            'food_truck' => 'عربة طعام',
-        ],
-    ];
+    /** الأنشطة الفعلية حسب طريقة البيع (من دليل الأنشطة App\Support\ActivityCatalog): [mode => [kind => label]] */
+    public static function kinds(?string $mode = null): array
+    {
+        return $mode === null
+            ? array_map(fn ($m) => ActivityCatalog::kinds($m), array_combine(array_keys(self::MODES), array_keys(self::MODES)))
+            : ActivityCatalog::kinds($mode);
+    }
 
-    /** تصنيفات البداية لكل نشاط عند إنشاء المتجر (القالب) */
-    public const STARTER_CATEGORIES = [
-        'general' => ['عام'],
-        'grocery' => ['مواد غذائية', 'مشروبات', 'منظفات', 'ألبان وأجبان'],
-        'supermarket' => ['مواد غذائية', 'مشروبات', 'خضار وفواكه', 'ألبان وأجبان', 'منظفات', 'عناية شخصية'],
-        'auto_parts' => ['زيوت وفلاتر', 'فرامل', 'كهرباء السيارة', 'إطارات', 'إكسسوارات'],
-        'electronics' => ['أجهزة', 'ملحقات', 'كيابل وشواحن', 'صوتيات'],
-        'mobiles' => ['جوالات', 'أغطية وحماية', 'شواحن وكيابل', 'سماعات'],
-        'clothing' => ['رجالي', 'نسائي', 'أطفال', 'إكسسوارات'],
-        'shoes_bags' => ['أحذية رجالية', 'أحذية نسائية', 'حقائب'],
-        'perfumes' => ['عطور', 'بخور وعود', 'مستحضرات تجميل', 'عناية'],
-        'pharmacy' => ['أدوية', 'عناية شخصية', 'مكملات غذائية', 'أطفال'],
-        'stationery' => ['قرطاسية', 'كتب', 'أدوات مدرسية', 'أدوات مكتبية'],
-        'home' => ['مطبخ', 'تنظيف', 'تخزين', 'ديكور'],
-        'building' => ['عدد يدوية', 'كهرباء', 'سباكة', 'دهانات'],
-        'toys_gifts' => ['ألعاب', 'هدايا', 'تغليف'],
-        'optics' => ['نظارات طبية', 'نظارات شمسية', 'عدسات', 'ملحقات'],
-        'jewelry' => ['ذهب', 'فضة', 'ساعات', 'إكسسوارات'],
-        'restaurant' => ['الأطباق الرئيسية', 'المقبلات والسلطات', 'المشروبات الساخنة', 'المشروبات الباردة', 'الحلويات'],
-        'cafe' => ['القهوة الساخنة', 'القهوة الباردة', 'الشاي والمشروبات', 'الحلويات والمعجنات'],
-        'bakery' => ['الخبز', 'المعجنات', 'الكيك والحلويات', 'المشروبات'],
-        'sweets' => ['الحلويات الشرقية', 'الحلويات الغربية', 'الكيك', 'المشروبات'],
-        'juice' => ['العصائر الطازجة', 'الكوكتيلات', 'السلطات والفواكه'],
-        'fast_food' => ['الوجبات', 'السندويتشات', 'الأطباق الجانبية', 'المشروبات'],
-        'food_truck' => ['الوجبات', 'الأطباق الجانبية', 'المشروبات'],
-    ];
+    /** تصنيفات البداية للنشاط عند إنشاء المتجر (القالب) */
+    public static function starterCategories(?string $kind): array
+    {
+        return ActivityCatalog::starters($kind);
+    }
 
     protected $guarded = ['id'];
 
@@ -75,32 +32,45 @@ class Activity extends Model
     {
         // كل نشاط له نوع فعلي تحت فئته (الإنشاء القديم بلا نوع يأخذ النوع الافتراضي)
         static::saving(function (self $a) {
-            if (! isset(self::KINDS[$a->mode][$a->kind ?? ''])) {
+            if (! isset(self::kinds($a->mode)[$a->kind ?? ''])) {
                 $a->kind = self::guessKind((string) $a->mode, (string) $a->name);
             }
+        });
+        // أول نشاط للمنشأة يصير رئيسيًا، وتغيّر نوع الرئيسي يُنسخ إلى المنشأة (business_mode/business_kind)
+        static::saved(function (self $a) {
+            if (! $a->is_primary && ! static::query()->where('establishment_id', $a->establishment_id)->where('is_primary', true)->exists()) {
+                $a->makePrimary();
+            } elseif ($a->is_primary && $a->wasChanged(['kind', 'mode', 'is_primary'])) {
+                Establishment::query()->whereKey($a->establishment_id)->update(['business_mode' => $a->mode, 'business_kind' => $a->kind]);
+            }
+        });
+    }
+
+    /** يجعل النشاط رئيسيًا للمنشأة (واحد فقط، وفعّال دائمًا)، والسابق يصير فرعيًا */
+    public function makePrimary(): void
+    {
+        \Illuminate\Support\Facades\DB::transaction(function () {
+            static::query()->where('establishment_id', $this->establishment_id)->whereKeyNot($this->id)->where('is_primary', true)->update(['is_primary' => false]);
+            static::query()->whereKey($this->id)->update(['is_primary' => true, 'is_active' => true]);
+            $this->forceFill(['is_primary' => true, 'is_active' => true])->syncOriginal();
+            Establishment::query()->whereKey($this->establishment_id)->update(['business_mode' => $this->mode, 'business_kind' => $this->kind]);
         });
     }
 
     public static function defaultKind(string $mode): string
     {
-        return array_key_first(self::KINDS[$mode] ?? self::KINDS['retail']);
+        return array_key_first(self::kinds($mode) ?: self::kinds('retail'));
     }
 
     public static function kindLabel(?string $kind): string
     {
-        foreach (self::KINDS as $kinds) {
-            if (isset($kinds[$kind])) {
-                return $kinds[$kind];
-            }
-        }
-
-        return '';
+        return ActivityCatalog::kinds()[$kind] ?? '';
     }
 
     /** النوع من اسم قديم (للترحيل): يطابق تسمية أحد أنواع الفئة، وإلا النوع الافتراضي */
     public static function guessKind(string $mode, string $name): string
     {
-        $kinds = self::KINDS[$mode] ?? self::KINDS['retail'];
+        $kinds = self::kinds($mode) ?: self::kinds('retail');
         $name = trim($name);
         foreach ($kinds as $key => $label) {
             if ($name !== '' && (mb_strpos($name, $label) !== false || mb_strpos($label, $name) !== false)) {
@@ -127,7 +97,7 @@ class Activity extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['is_active' => 'boolean', 'is_primary' => 'boolean'];
     }
 
     public function establishment(): BelongsTo

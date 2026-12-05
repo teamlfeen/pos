@@ -2,7 +2,7 @@
     use App\Models\Product;
     $f = fn ($v) => number_format((float) $v, 2);
     $tz = config('app.display_timezone');
-    $type = match ($product->type) { 'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), 'bundle' => __('طقم / باقة'), default => __('صنف مخزني') };
+    $type = match ($product->type) { 'service' => __('خدمة'), 'made' => __('يُحضَّر عند البيع'), 'bundle' => __('طقم / باقة'), 'digital' => __('منتج رقمي'), default => __('صنف مخزني') };
     $price = (float) $product->price;
     $cost = (float) $product->cost;
     $margin = $price > 0 && $cost > 0 ? round(($price - $cost) / $price * 100, 1) : null;
@@ -24,7 +24,7 @@
     $place = fn ($l) => $l ? ($multi && $l->branch ? $l->branch->name.' · ' : '').$l->name : '';
 @endphp
 <x-peek :title="$product->name" :avatar="$img ? null : mb_substr($product->name, 0, 1)" :badge="$badge" :tone="$tone"
-    :subtitle="'#'.$product->sku.' · '.$type.($product->category ? ' · '.$product->category->name : '').($product->brand ? ' · '.$product->brand->name : '')">
+    :subtitle="'#'.$product->sku.' · '.$type.($product->storageLabel() ? ' · '.$product->storageLabel() : '').($product->category ? ' · '.$product->category->name : '').($product->brand ? ' · '.$product->brand->name : '')">
     @if ($img || $product->description)
         <section class="flex items-start gap-3">
             @if ($img)<img src="{{ $img }}" alt="" class="size-20 shrink-0 rounded-xl border border-slate-200 object-cover dark:border-slate-800">@endif
@@ -54,6 +54,32 @@
                             <span class="tabular-nums text-xs" dir="ltr">{{ $b->expires_on?->format('Y-m-d') ?? '—' }}</span>
                             @if ($st === 'expired')<span class="badge badge-bad">{{ __('منتهية منذ :count يوم', ['count' => -$left]) }}</span>@elseif ($st === 'soon')<span class="badge badge-warn">{{ __('تنتهي بعد :count يوم', ['count' => $left]) }}</span>@elseif ($st === 'ok')<span class="badge badge-good">{{ __('سارية') }}</span>@endif
                         </span>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+    @if ($product->drug_ingredient)
+        {{-- بيانات الدواء (TAS-2980) --}}
+        <section>
+            <h4 class="mb-2 font-bold">{{ __('بيانات الدواء') }} @if ($product->rx_required)<span class="badge ms-1">{{ __('بوصفة طبية') }}</span>@endif</h4>
+            <dl class="peek-dl">
+                <dt>{{ __('المادة الفعالة') }}</dt><dd dir="auto">{{ $product->drugLabel() }}</dd>
+                @if ($product->drug_maker)<dt>{{ __('الشركة المصنعة') }}</dt><dd dir="auto">{{ $product->drug_maker }}</dd>@endif
+                @if ($product->sfda_no)<dt>{{ __('رقم التسجيل في هيئة الغذاء والدواء') }}</dt><dd dir="ltr">{{ $product->sfda_no }}</dd>@endif
+            </dl>
+        </section>
+    @endif
+
+    @if ($alternatives->isNotEmpty())
+        <section>
+            <h4 class="mb-2 font-bold">{{ __('البدائل والمشابهة') }}</h4>
+            <div class="divide-y divide-slate-100 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">
+                @foreach ($alternatives as $a)
+                    <div class="flex items-center justify-between gap-3 px-3 py-2">
+                        <span class="min-w-0"><span class="font-medium">{{ $a['product']->name }}</span> <span class="badge ms-1">{{ $a['label'] }}</span>@if ($a['product']->drug_ingredient)<span class="block text-xs text-slate-500" dir="auto">{{ $a['product']->drugLabel() }}</span>@endif</span>
+                        <span class="shrink-0 text-end tabular-nums"><span class="block font-semibold">{{ $f($a['product']->price) }}</span><span @class(['block text-xs', 'text-slate-500' => $a['stock'] === null || $a['stock'] > 0, 'text-rose-600' => $a['stock'] !== null && $a['stock'] <= 0])>{{ $a['stock'] === null ? __('خدمة') : ($a['stock'] > 0 ? __('متوفر · :n', ['n' => $a['stock']]) : __('نفد')) }}</span></span>
                     </div>
                 @endforeach
             </div>

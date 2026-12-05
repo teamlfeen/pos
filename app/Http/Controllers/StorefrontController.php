@@ -2,52 +2,1105 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\StoreGate;
+use App\Models\Category;
+use App\Models\DigitalDelivery;
+use App\Models\Influencer;
+use App\Models\McpChange;
 use App\Models\OnlineOrder;
+use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
+use App\Models\OrderDeliverable;
+use App\Models\OrderUpload;
+use App\Models\Party;
 use App\Models\Product;
+use App\Models\ProductReview;
 use App\Models\Promotion;
+use App\Models\StoreCart;
+use App\Models\StorePage;
+use App\Models\VehicleLead;
+use App\Payments\HyperPay;
+use App\Services\Alternatives;
+use App\Services\CategoryTree;
+use App\Services\CustomerAccounts;
+use App\Services\DigitalGoods;
+use App\Services\Influencers;
+use App\Services\LfeenPay;
+use App\Services\Modifiers;
 use App\Services\OnlineOrderService;
+use App\Services\OrderForms;
+use App\Services\Preorders;
 use App\Services\PriceLists;
 use App\Services\Pricing;
+use App\Services\ProductProof;
+use App\Services\ProductReviews;
 use App\Services\Promotions;
-use App\Services\Reservations;
+use App\Services\Referrals;
 use App\Services\SaleService;
+use App\Services\StockAlerts;
+use App\Services\StoreAddresses;
+use App\Services\StoreBanners;
+use App\Services\StoreCarts;
+use App\Services\StoreCompare;
+use App\Services\StoreCustomers;
+use App\Services\StoreFavorites;
+use App\Services\StoreLanding;
+use App\Services\StoreOpenAlerts;
+use App\Services\StorePageBlocks;
+use App\Services\StorePayments;
+use App\Services\StorePopups;
+use App\Services\StoreStats;
 use App\Services\Tax;
+use App\Shipping\Carriers;
+use App\Shipping\PlatformTorod;
+use App\Support\Addons;
 use App\Support\Barcode;
+use App\Support\Currency;
+use App\Support\Gifting;
+use App\Support\GoogleMaps;
+use App\Support\OptionPresets;
+use App\Support\RichText;
+use App\Support\SalesPolicy;
+use App\Support\SearchMatch;
+use App\Support\StoreDomain;
+use App\Support\StoreMarks;
+use App\Support\Vehicles;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-/** المتجر الإلكتروني العام (بدون دخول): الكتالوج والسلة والطلب وتتبعه */
+/** المتجر الإلكتروني العام: الرئيسية والأصناف وصفحة المنتج والسلة وإتمام الطلب وطلباتي وتتبع الطلب */
 class StorefrontController extends Controller
 {
+    /** سطر السلة: خيارات المنتج وخدماته الإضافية، وملاحظة العميل، ومفتاح السطر في سلة الجهاز (TAS-2786) */
+    private const LINE_RULES = [
+        'items.*.modifiers' => ['nullable', 'array', 'max:40'], 'items.*.modifiers.*' => ['integer'],
+        'items.*.note' => ['nullable', 'string', 'max:300'], 'items.*.key' => ['nullable', 'string', 'max:120'],
+        // نموذج الطلب (TAS-2924): {f: قيم الحقول، a: كميات الخدمات الإضافية، rush}، والتحقق والتسعير في OrderForms::resolve
+        'items.*.form' => ['nullable', 'array'], 'items.*.form.f' => ['nullable', 'array', 'max:40'], 'items.*.form.a' => ['nullable', 'array', 'max:30'],
+        'items.*.form.a.*' => ['nullable', 'integer', 'min:0', 'max:999'], 'items.*.form.rush' => ['nullable', 'boolean'],
+    ];
+
     public function __construct(private readonly OnlineOrderService $orders) {}
 
+    /** الرئيسية: أقسام يرتبها التاجر (إعلان، بنرات، تصنيفات، مميزة، الأكثر مبيعًا، الجديد، الكل) */
     public function show(string $slug): View
     {
         $store = $this->store($slug);
+        $products = $this->catalog($store);
+        $tiles = $this->tiles($products);
+        $design = $store->designed();
+        $pick = fn (array $ids, int $n) => $tiles->filter(fn ($t) => array_intersect($t['ids'], $ids))->sortBy(fn ($t) => min(array_map(fn ($id) => array_search($id, $ids, true), array_values(array_intersect($t['ids'], $ids)))))->take($n)->values();
 
-        return view('store.front', ['store' => $store, 'est' => $store->establishment, 'products' => $this->catalog($store),
-            'zones' => $store->delivery ? $store->activeZones->each->setRelation('store', $store) : collect(),
-            'hasCodes' => Promotion::where('establishment_id', $store->establishment_id)->where('is_active', true)->whereNotNull('code')->exists()]);
+        return view('store.home', $this->shared($store, $products) + [
+            'design' => $design,
+            'tiles' => $tiles,
+            'featured' => $pick($design['featured'], OnlineStore::MAX_FEATURED),
+            'best' => $pick($this->bestSellers($store), 8),
+            'newest' => $tiles->sortByDesc('created')->take(8)->values(),
+            // الموسمية الجارية أولًا، ثم ما يظهر طوال العام
+            'occasions' => Gifting::on($store->establishment) ? collect(Gifting::activeOccasions($store->establishment))->sortBy(fn ($o) => $o['from'] === null)->values()->all() : [],
+        ]);
+    }
+
+    /**
+     * صفحة الأقسام والبحث: بحث وتصنيف، وفلاتر (السعر، والماركة، والتوفر، وخيارات المتغيرات) وترتيب (TAS-2756).
+     * أعداد كل فلتر من نتائج القسم والبحث قبل الفلاتر، فلا يختفي خيار حين يُختار غيره.
+     */
+    public function products(Request $request, string $slug): View
+    {
+        $store = $this->store($slug);
+        $products = $this->catalog($store);
+        $listing = $store->designed()['listing'];
+        $q = trim((string) $request->query('q'));
+        $match = new SearchMatch($q);
+        $cat = (string) $request->query('c');
+        // وجهة بنر العرض الترويجي (TAS-2838): منتجات العرض الساري فقط
+        $promo = $request->filled('promo') ? Promotion::where('establishment_id', $store->establishment_id)->find($request->integer('promo')) : null;
+        $promoIds = $promo && $promo->state() === 'active'
+            ? Product::whereIn('id', collect($products)->pluck('id'))->get()->filter(fn (Product $p) => $promo->appliesTo($p))->pluck('id')->all() : null;
+        $base = $this->tiles($products)
+            ->when($cat !== '', fn ($c) => $c->filter(fn ($t) => in_array($cat, $t['cats'], true))) // التصنيف وكل فروعه
+            ->when($promo, fn ($c) => $c->filter(fn ($t) => array_intersect($t['ids'], $promoIds ?? []) !== []))
+            ->when(! $match->empty(), fn ($c) => $c->filter(fn ($t) => $match->score($t['name'], $t['search']) !== null)); // الهمزات والأخطاء الإملائية (TAS-2867)
+
+        // فلاتر المواصفات للسيارات (TAS-2931): الحقول المعلَّمة «فلتر» في قالب السيارات
+        if (Vehicles::on($store->establishment)) {
+            $specs = Vehicles::filterValues($store->establishment, $base->map(fn ($t) => (int) substr($t['key'], 1))->all());
+            $base = $base->map(fn ($t) => $t + ['specs' => $specs[(int) substr($t['key'], 1)] ?? []]);
+        }
+        // رابط علامة تجارية من ذيل المتجر أو الصفحة الرئيسية (TAS-2962) يفلتر بها ولو كان فلتر العلامات مخفيًا
+        $facets = $this->facets($base, ['rating' => $listing['filters']['rating'] && ProductReviews::on($store)] + ($request->filled('brand') ? ['brand' => true] : []) + $listing['filters']);
+        $facets['specs'] = isset($specs) && $listing['filters']['options'] ? Vehicles::specFacets($store->establishment, $base) : [];
+        $chosen = $this->chosenFilters($request, $facets);
+        $tiles = $base
+            ->when($chosen['min'] !== null, fn ($c) => $c->filter(fn ($t) => $t['price_max'] >= $chosen['min']))
+            ->when($chosen['max'] !== null, fn ($c) => $c->filter(fn ($t) => $t['price'] <= $chosen['max']))
+            ->when($chosen['brands'], fn ($c) => $c->filter(fn ($t) => in_array($t['brand'], $chosen['brands'], true)))
+            ->when($chosen['stock'], fn ($c) => $c->filter(fn ($t) => $t['stock'] === null || $t['stock'] > 0))
+            ->when($chosen['options'], fn ($c) => $c->filter(fn ($t) => collect($chosen['options'])->every(fn ($vals, $name) => array_intersect($vals, $t['opts'][$name] ?? []))))
+            ->when($chosen['rating'], fn ($c) => $c->filter(fn ($t) => $t['rating_count'] > 0 && round($t['rating_avg'], 1) >= $chosen['rating']))
+            ->when($chosen['cats'], fn ($c) => $c->filter(fn ($t) => array_intersect($chosen['cats'], $t['cats'])))
+            ->when($chosen['specs'], fn ($c) => $c->filter(fn ($t) => Vehicles::specMatch($t['specs'] ?? [], $chosen['specs'])));
+
+        $sort = isset(OnlineStore::LIST_SORTS[$request->query('sort')]) ? $request->query('sort') : $listing['sort'];
+        $rank = $sort === 'best' ? array_flip($this->bestSellers($store)) : [];
+        $tiles = match ($sort) {
+            'new' => $tiles->sortByDesc('created'),
+            'price_asc' => $tiles->sortBy('price'),
+            'price_desc' => $tiles->sortByDesc('price'),
+            'best' => $tiles->sortBy(fn ($t) => [min(array_map(fn ($id) => $rank[$id] ?? PHP_INT_MAX, $t['ids'])), $t['name']]),
+            default => $tiles->sortBy('name'),
+        };
+        if ($q !== '') {
+            rescue(fn () => StoreStats::search($request, $store, $q, $tiles->count())); // كلمات البحث في لوحة المتجر (TAS-2885)
+        }
+        $per = $listing['per_page'];
+        $page = new LengthAwarePaginator($tiles->values()->forPage(max(1, $request->integer('page', 1)), $per), $tiles->count(), $per, max(1, $request->integer('page', 1)), ['path' => $request->url(), 'query' => $request->query()]);
+
+        // مسار التنقل من الجذر إلى التصنيف المختار (TAS-2798)
+        $category = $cat !== '' ? Category::where(['establishment_id' => $store->establishment_id, 'public_id' => $cat])->first() : null;
+        $trail = $category ? CategoryTree::breadcrumb($category)->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label()]) : collect();
+        // زر الرجوع في رأس الصفحة (TAS-2821): البحث داخل قسم يرجع إلى القسم، والقسم الفرعي إلى أبيه، وغير ذلك إلى الرئيسية
+        $back = match (true) {
+            $category && $q !== '' => StoreDomain::route('store.products', [$store->slug, 'c' => $cat]),
+            $trail->count() > 1 => StoreDomain::route('store.products', [$store->slug, 'c' => $trail[$trail->count() - 2]['cat']]),
+            default => $store->url(),
+        };
+
+        $shared = $this->shared($store, $products);
+        // طريقة التمرير (TAS-3059): كل الأقسام في صفحة واحدة، والقسم المطلوب في الرابط يُمرَّر إليه. البحث والتصفية والعرض الترويجي يبقون صفحة نتائج واحدة
+        $sections = null;
+        if ($listing['cats_mode'] === 'scroll' && $q === '' && ! $promo && ! $this->chosenCount($chosen) && ! $request->filled('occ') && ! $request->boolean('one')) {
+            $sections = $this->scrollSections($shared['cats'], $tiles);
+            $target = $cat === '' ? null : ($sections->firstWhere('cat', $cat) ?? $sections->first(fn ($s) => in_array($cat, $s['tiles']->first()['cats'], true)));
+            $shared['scrollTo'] = $target['cat'] ?? null;
+            [$cat, $trail, $back] = ['', collect(), $store->url()];
+        }
+
+        return view('store.products', $shared + ['page' => $page, 'q' => $request->query('q'), 'cat' => $cat, 'sort' => $sort, 'trail' => $trail, 'back' => $back, 'sections' => $sections,
+            'listing' => $listing, 'facets' => $facets, 'chosen' => $chosen, 'chosenCount' => $this->chosenCount($chosen), 'promo' => $promo,
+            // البنرات الإعلانية (TAS-2838): للقسم المفتوح وآبائه، ولا تظهر في نتائج البحث العام
+            'promos' => $q !== '' && $cat === '' ? ['category_top' => collect(), 'category_grid' => collect()] : [
+                'category_top' => StoreBanners::live($store, 'category_top', $trail->pluck('cat')->all()),
+                'category_grid' => StoreBanners::live($store, 'category_grid', $trail->pluck('cat')->all()),
+            ]]);
+    }
+
+    /**
+     * أقسام صفحة التمرير (TAS-3059) بترتيب شجرة الأقسام: لكل قسم منتجاته المباشرة بالترتيب المختار (بحد SCROLL_SECTION_MAX)،
+     * والقسم بلا منتجات مباشرة لا يظهر، والمنتجات بلا قسم في «أخرى» آخرًا
+     *
+     * @return Collection<int, array{cat: string, name: string, path: ?string, depth: int, total: int, tiles: Collection}>
+     */
+    private function scrollSections(Collection $cats, Collection $tiles): Collection
+    {
+        $byCat = $tiles->groupBy('cat');
+        $rows = $cats->map(fn ($c) => ['cat' => $c['cat'], 'name' => $c['name'], 'path' => $c['depth'] > 0 ? implode(' › ', array_slice(explode(' › ', $c['path']), 0, -1)) : null, 'depth' => $c['depth']]);
+        if ($byCat->has('')) {
+            $rows->push(['cat' => '', 'name' => __('أخرى'), 'path' => null, 'depth' => 0]);
+        }
+
+        return $rows->filter(fn ($r) => $byCat->has($r['cat']))
+            ->map(fn ($r) => $r + ['total' => $byCat[$r['cat']]->count(), 'tiles' => $byCat[$r['cat']]->take(OnlineStore::SCROLL_SECTION_MAX)->values()])->values();
+    }
+
+    /** خيارات الفلاتر وأعدادها من البطاقات: مدى السعر، والماركات، والمتوفر، وقيم كل خيار متغيرات له قيمتان فأكثر */
+    private function facets(Collection $tiles, array $on): array
+    {
+        // التقييم (TAS-2841): عدد ما يبلغ كل حد، ويظهر الفلتر إن وُجد منتج مقيَّم
+        $rated = $tiles->filter(fn ($t) => $t['rating_count'] > 0);
+        $rating = $on['rating'] && $rated->isNotEmpty() ? collect(OnlineStore::RATING_STEPS)->mapWithKeys(fn ($n) => [$n => $rated->filter(fn ($t) => round($t['rating_avg'], 1) >= $n)->count()])->filter()->all() : [];
+        // الأقسام (TAS-2841): القسم المباشر لكل منتج في النتائج بعدده، ويظهر حين تكون في النتائج أقسام متعددة
+        $cats = $on['cats'] ? $tiles->filter(fn ($t) => $t['cat'] !== '')->groupBy('cat')->map(fn ($g) => ['name' => $g->first()['category'], 'n' => $g->count()])->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->all() : [];
+
+        $options = [];
+        foreach ($tiles as $t) {
+            foreach ($t['opts'] as $name => $vals) {
+                foreach ($vals as $v) {
+                    $options[$name][$v] = ($options[$name][$v] ?? 0) + 1;
+                }
+            }
+        }
+
+        return [
+            'price' => $on['price'] && $tiles->isNotEmpty() && $tiles->min('price') < $tiles->max('price_max') ? ['min' => (float) floor($tiles->min('price')), 'max' => (float) ceil($tiles->max('price_max'))] : null,
+            'brands' => $on['brand'] ? $tiles->pluck('brand')->filter()->countBy()->sortKeys(SORT_NATURAL | SORT_FLAG_CASE)->all() : [],
+            'stock' => $on['stock'] && $tiles->contains(fn ($t) => $t['stock'] === 0) ? $tiles->filter(fn ($t) => $t['stock'] === null || $t['stock'] > 0)->count() : null,
+            // القيم بترتيبها القياسي (XS قبل S، و500 غ قبل 1 كغ…) وإلا أبجديًا (TAS-2872)
+            'options' => $on['options'] ? collect($options)->filter(fn ($vals) => count($vals) > 1)->map(function ($vals) {
+                $keys = array_map('strval', array_keys($vals));
+                natcasesort($keys);
+
+                return collect(OptionPresets::sortValues(array_values($keys)))->mapWithKeys(fn ($k) => [$k => $vals[$k]])->all();
+            })->all() : [],
+            'rating' => $rating,
+            'cats' => count($cats) > 1 ? $cats : [],
+        ];
+    }
+
+    /** الفلاتر المختارة من الرابط، والقيم التي ليست في الخيارات تُهمل */
+    private function chosenFilters(Request $request, array $facets): array
+    {
+        $num = fn ($v) => is_numeric($v) && $v >= 0 ? (float) $v : null;
+        $options = [];
+        foreach ((array) $request->query('o', []) as $name => $vals) {
+            $vals = array_values(array_intersect(array_map('strval', (array) $vals), array_map('strval', array_keys($facets['options'][$name] ?? []))));
+            if ($vals) {
+                $options[$name] = $vals;
+            }
+        }
+
+        $specs = [];
+        $sp = is_array($request->query('sp')) ? $request->query('sp') : [];
+        foreach ($facets['specs'] ?? [] as $k => $f) {
+            $in = $sp[$k] ?? null;
+            if ($f['type'] === 'number' && is_array($in)) {
+                $r = array_filter(['min' => $num($in['min'] ?? null), 'max' => $num($in['max'] ?? null)], fn ($v) => $v !== null);
+                if ($r) {
+                    $specs[$k] = $r;
+                }
+            } elseif ($f['type'] !== 'number' && ($vals = array_values(array_intersect(array_map('strval', (array) $in), array_map('strval', array_keys($f['values'])))))) {
+                $specs[$k] = $vals;
+            }
+        }
+
+        return [
+            'specs' => $specs,
+            'min' => $facets['price'] ? $num($request->query('min')) : null,
+            'max' => $facets['price'] ? $num($request->query('max')) : null,
+            'brands' => array_values(array_intersect(array_map('strval', (array) $request->query('brand', [])), array_map('strval', array_keys($facets['brands'])))),
+            'stock' => $facets['stock'] !== null && $request->boolean('stock'),
+            'options' => $options,
+            'rating' => isset($facets['rating'][$request->integer('r')]) ? $request->integer('r') : null,
+            'cats' => array_values(array_intersect(array_map('strval', (array) $request->query('k', [])), array_map('strval', array_keys($facets['cats'])))),
+        ];
+    }
+
+    private function chosenCount(array $chosen): int
+    {
+        return ($chosen['min'] !== null || $chosen['max'] !== null ? 1 : 0) + count($chosen['brands']) + (int) $chosen['stock'] + collect($chosen['options'])->sum(fn ($v) => count($v))
+            + ($chosen['rating'] ? 1 : 0) + count($chosen['cats']) + collect($chosen['specs'] ?? [])->sum(fn ($v) => isset($v['min']) || isset($v['max']) ? 1 : count($v));
+    }
+
+    /** صفحة المنتج: المعرض والسعر والخيارات والكمية والوصف والمواصفات والتوفر في الفروع وأصناف مشابهة */
+    public function product(Request $request, string $slug, string $product, SaleService $sales): View|RedirectResponse
+    {
+        $store = $this->store($slug);
+        $products = $this->catalog($store);
+        try {
+            ['model' => $model, 'head' => $head, 'source' => $source, 'variants' => $variants, 'selected' => $selected, 'models' => $models] = $this->productContext($request, $store, $products, $product, $sales);
+        } catch (ModelNotFoundException|NotFoundHttpException) {
+            // رابط منتج حُذف أو أُخفي أو استُبدل: يبقى الزائر في المتجر بدل صفحة خطأ عامة (BUG-3255)
+            return redirect(StoreDomain::route('store.products', $store->slug))->with('status', __('هذا المنتج لم يعد متاحًا في المتجر — تصفّح المنتجات المتاحة.'));
+        }
+        $tiles = $this->tiles($products);
+        $key = $head->has_variants ? 'g'.$head->id : 'p'.$model->id;
+        $images = $variants->mapWithKeys(fn ($p) => [$p['id'] => $models[$p['id']]->galleryUrls() ?: $source->galleryUrls()]);
+
+        return view('store.product', $this->shared($store, $products) + [
+            'head' => $source,
+            'promos' => StoreBanners::live($store, 'product', $selected['cats'] ?? []), // البنرات الإعلانية لصفحة المنتج (TAS-2838)
+            // كما في إتمام الطلب (TAS-3091): الدفع عند الاستلام إن كان متاحًا، والتوصيل بشركات الشحن وحدها رسومه عند الإتمام
+            'cod' => app(StorePayments::class)->cod($store),
+            'ownDelivery' => $store->ownDelivery(),
+            'name' => $source->label(),
+            'variants' => $variants,
+            'selected' => $selected,
+            'images' => $images,
+            'optRows' => $this->optionRows($source, $variants, $images->all()),
+            'sizeGuide' => $source->has_variants ? $source->size_guide : null,
+            'picker' => true,
+            'specs' => $this->specs($source, $models[$selected['id']]),
+            // معرض السيارات (TAS-2931): ورقة كل فئة، وتصنيف الصور، والتمويل والعربون
+            'vehicle' => $this->vehicle($store, $source, $models),
+            'groups' => $models->map(fn (Product $m) => $this->optionGroups($store, $m)),
+            // نموذج الطلب (TAS-2924): الحقول والمرفقات والخدمات الإضافية والمستعجل وإعدادات التنفيذ، والمنتجات المرتبطة
+            'orderForm' => $orderForm = OrderForms::forStore($source, $store->establishment),
+            'related' => ($rel = OrderForms::of($source)['settings']['related']) ? $tiles->filter(fn ($t) => in_array($t['key'], [...array_map(fn ($id) => 'p'.$id, $rel), ...array_map(fn ($id) => 'g'.$id, $rel)], true))
+                ->sortBy(fn ($t) => array_search((int) substr($t['key'], 1), $rel, true))->values() : collect(),
+            'applePay' => app(StorePayments::class)->applePayDirect($store),
+            'branches' => $store->pickup && $variants->contains(fn ($p) => $p['stock'] !== null) ? $store->pickupBranches($variants->where('stock', '!==', null)->pluck('id')->all()) : [],
+            // المشابهة: القسم نفسه أولًا، ثم ما يشاركه أقرب أب (TAS-2798)
+            // التقييمات (TAS-2843): الملخص وأول صفحة، وnull حين أوقفها التاجر
+            'reviews' => ProductReviews::on($store) ? ProductReviews::summary($source->id) + ['rows' => ProductReviews::page($source->id)] : null,
+            // المبيعات وآخر شراء ونقاط الولاء والتقسيط (TAS-2842)
+            'proof' => ProductProof::for($store, $variants->pluck('id')->all()),
+            'lightbox' => true,
+            // البدائل والمكملة (TAS-2980): ما حدده التاجر، والجنيس بالمادة الفعالة والتركيز؛ والمشابهة بعدها بلا تكرار
+            'alternatives' => $alts = $this->relatedTiles($tiles, $relIds = app(Alternatives::class)->relatedIds($models[$selected['id']] ?? $source, true), fn ($k) => $k !== 'complement', $key),
+            'complements' => $comp = $this->relatedTiles($tiles, $relIds, fn ($k) => $k === 'complement', $key),
+            'rx' => (bool) ($models[$selected['id']] ?? $source)->rx_required,
+            'similar' => $tiles->reject(fn ($t) => $t['key'] === $key || $alts->contains('key', $t['key']) || $comp->contains('key', $t['key']))->map(fn ($t) => $t + ['rank' => $this->sharedDepth($selected['cats'], $t['cats'])])
+                ->where('rank', '>', 0)->sortByDesc('rank')->take(8)->values(),
+        ]);
+    }
+
+    /**
+     * العرض السريع من بطاقة المنتج (TAS-2817): بيانات المنتج تُطلب عند فتح النافذة فقط — الصور لكل خيار، والسعر بعد العروض،
+     * والتوفر، والوصف المختصر، والمتغيرات، ومجموعات الخيارات، ورابط الصفحة الكاملة
+     */
+    public function quick(Request $request, string $slug, string $product, SaleService $sales): JsonResponse
+    {
+        $store = $this->store($slug);
+        $products = $this->catalog($store);
+        ['head' => $head, 'source' => $source, 'variants' => $variants, 'selected' => $selected, 'models' => $models] = $this->productContext($request, $store, $products, $product, $sales);
+        $desc = trim((string) $source->descriptionLabel());
+
+        return response()->json([
+            'name' => $source->label(),
+            'brand' => $head->brand?->name,
+            'url' => StoreDomain::route('store.product', [$store->slug, $source->public_id]),
+            'desc' => $desc === '' ? null : Str::limit(RichText::plain($desc), 280),
+            'selected' => $selected['id'],
+            'variants' => $variants->map(fn ($p) => ['id' => $p['id'], 'pid' => $p['pid'], 'label' => $p['variant'] ?: $p['name'], 'price' => $p['price'], 'offer' => $p['offer'], 'stock' => $p['stock'], 'pre' => $p['pre'], 'vals' => (object) $p['vals']])->values(),
+            'images' => $variants->mapWithKeys(fn ($p) => [$p['id'] => array_slice($models[$p['id']]->galleryUrls() ?: $source->galleryUrls(), 0, 8)]),
+            // صف لكل خيار (TAS-2872) بالقالب نفسه في صفحة المنتج، وnull = أزرار المتغيرات
+            'picker' => ($rows = $this->optionRows($source, $variants, $variants->mapWithKeys(fn ($p) => [$p['id'] => $models[$p['id']]->galleryUrls() ?: $source->galleryUrls()])->all()))->isNotEmpty()
+                ? view('store.variant-options', ['rows' => $rows, 'selVals' => $selected['vals'], 'guide' => false, 'lastPiece' => false, 'prefix' => 'q'])->render() : null,
+            'swatches' => ! empty($source->option_images['option']) && ! empty($source->option_images['values']), // صورة اللون على زر المتغير (TAS-2871)
+            'groups' => $models->map(fn (Product $m) => $this->optionGroups($store, $m)),
+            // نموذج طلب (TAS-2924): يُملأ في صفحة المنتج، فالعرض السريع يفتحها بدل الإضافة
+            'form' => OrderForms::active(OrderForms::of($source)),
+            // عناصر صفحة المنتج نفسها (TAS-2842): المعرض، والمبيعات وآخر شراء، والولاء، والتقسيط، والتقييم، والمعرّف للمفضلة والمشاركة
+            'pid' => $source->public_id,
+            'proof_html' => view('store.product-proof', ['proof' => $proof = ProductProof::for($store, $variants->pluck('id')->all()),
+                'price' => $selected['offer']['price'] ?? $selected['price'], 'cur' => Currency::symbol($store->establishment->currency)])->render(),
+            'zoom' => $proof['design']['zoom'], 'lightbox' => $proof['design']['lightbox'], 'stock_status' => $proof['design']['stock'],
+            'rating' => $proof['design']['float_rating'] && ProductReviews::on($store) && $source->rating_count ? ['avg' => round((float) $source->rating_avg, 1), 'count' => (int) $source->rating_count, 'url' => StoreDomain::route('store.product', [$store->slug, $source->public_id]).'#reviews'] : null,
+        ]);
+    }
+
+    /** المنتج وخياراته المعروضة في المتجر بأسعارها بعد العروض التلقائية — لصفحة المنتج والعرض السريع */
+    private function productContext(Request $request, OnlineStore $store, array $products, string $product, SaleService $sales): array
+    {
+        $model = Product::withTemplates()->with('brand:id,name', 'parent.brand:id,name')->where('establishment_id', $store->establishment_id)->where('public_id', $product)->firstOrFail();
+        $head = $model->has_variants ? $model : ($model->parent ?? $model);
+        $variants = collect($products)->filter(fn ($p) => $head->has_variants ? $p['parent_id'] === $head->id : $p['id'] === $model->id)->sortBy('vsort')->values();
+        abort_if($variants->isEmpty(), 404);
+        $selected = $variants->firstWhere('pid', (string) $request->query('v')) ?? $variants->firstWhere('id', $model->id) ?? $variants->first(fn ($p) => $p['stock'] === null || $p['stock'] > 0) ?? $variants->first();
+
+        // سعر الوحدة بعد العروض التلقائية (السعر قبلها مشطوب)
+        $offers = [];
+        foreach ($sales->priceLines($store->establishment, $variants->map(fn ($p) => ['product_id' => $p['id'], 'quantity' => 1])->all(), (int) $store->branch_id, PriceLists::forStore($store->establishment_id, (int) $store->branch_id)) as $l) {
+            if ($l['promotion_discount'] > 0 && $l['line_total'] > 0) {
+                $offers[$l['product_id']] = ['price' => round($l['line_total'], 2), 'name' => $l['promotion_name']];
+            }
+        }
+        // يحل محل سعر العرض الرقمي الذي يضعه الكتالوج للبطاقات (TAS-2841) — الصفحة تحتاج {price, name}
+        $variants = $variants->map(fn ($p) => array_merge($p, ['offer' => $offers[$p['id']] ?? null]))->values();
+
+        return ['model' => $model, 'head' => $head, 'source' => $head->has_variants ? $head : $model, 'variants' => $variants,
+            'selected' => $variants->firstWhere('id', $selected['id']), 'models' => Product::with('modifierGroups', 'taxRate')->whereIn('id', $variants->pluck('id'))->get()->keyBy('id')];
+    }
+
+    /**
+     * صفوف اختيار المتغير (TAS-2872): خيارات القالب بترتيبها القياسي وقيمها الموجودة في المتغيرات المعروضة، وصورة اللون على قيمته.
+     * فارغة لغير القوالب أو إن نقص متغيرًا قيمةُ خيار (فتبقى أزرار المتغيرات).
+     */
+    private function optionRows(Product $head, Collection $variants, array $images): Collection
+    {
+        if (! $head->has_variants || $variants->count() < 2) {
+            return collect();
+        }
+        $rows = collect($head->variant_options ?? [])->map(fn ($o) => [
+            'name' => (string) $o['name'],
+            'values' => collect(OptionPresets::sortValues(array_map('strval', (array) $o['values'])))
+                ->filter(fn ($v) => $variants->contains(fn ($p) => ($p['vals'][$o['name']] ?? null) === $v))->values()->all(),
+        ])->filter(fn ($r) => $r['values'])->values();
+        if ($rows->isEmpty() || $variants->contains(fn ($p) => $rows->contains(fn ($r) => ! isset($p['vals'][$r['name']])))) {
+            return collect();
+        }
+        $imgOption = ! empty($head->option_images['values']) ? ($head->option_images['option'] ?? null) : null;
+
+        return $rows->map(fn ($r) => $r + ['swatches' => $r['name'] !== $imgOption ? [] : collect($r['values'])
+            ->mapWithKeys(fn ($v) => [$v => $images[$variants->first(fn ($p) => $p['vals'][$r['name']] === $v)['id']][0] ?? null])->filter()->all()]);
+    }
+
+    /** المفضلة (TAS-2776): للعميل من حسابه، وللزائر من جهازه (?ids=) — بالأسعار الحالية والتوفر، وتنبيه بما عاد متوفرًا */
+    public function favorites(Request $request, string $slug): View
+    {
+        $store = $this->store($slug);
+        $products = $this->catalog($store);
+        $customer = StoreCustomers::current($store->establishment_id);
+        $ids = $customer ? StoreFavorites::ids($store, $customer)
+            : array_slice(array_values(array_filter(explode(',', (string) $request->query('ids')), fn ($v) => preg_match('/^[A-Za-z0-9]{6,40}$/', $v))), 0, StoreFavorites::MAX);
+        $order = array_flip($ids);
+        $tiles = $this->tiles($products)->filter(fn ($t) => isset($order[$t['pid']]))->sortBy(fn ($t) => $order[$t['pid']])->values();
+        $back = $customer ? StoreFavorites::restocked($store, $customer, $tiles->mapWithKeys(fn ($t) => [$t['pid'] => $t['stock'] !== null && $t['stock'] <= 0])->all()) : [];
+
+        return view('store.favorites', $this->shared($store, $products) + ['tiles' => $tiles, 'back' => $back, 'guestIds' => $customer ? null : $ids]);
+    }
+
+    /**
+     * مقارنة المنتجات (TAS-2936): ?ids= بمعرّفات المنتجات العامة (حتى 4)، فالرابط يُشارك. يبقى من القسم نفسه ما يوافق أول منتج،
+     * وما لا يُقارن أو لم يعد في المتجر يسقط. بلا معرّفات تعرض الصفحة حالة فارغة، والسكربت يملؤها مما في شريط المقارنة على الجهاز
+     */
+    public function compare(Request $request, string $slug): View
+    {
+        $store = $this->store($slug);
+        $set = StoreCompare::settings($store);
+        abort_unless($set['on'] && $set['cats'], 404);
+        $products = $this->catalog($store);
+        $tiles = $this->tiles($products)->keyBy('pid');
+        $ids = array_slice(array_values(array_unique(array_filter(explode(',', (string) $request->query('ids')), fn ($v) => preg_match('/^[A-Za-z0-9]{6,40}$/', $v)))), 0, StoreCompare::MAX);
+        $cols = collect($ids)->map(fn ($id) => ($t = $tiles[$id] ?? null) && ($g = StoreCompare::group($set, $t['cats'])) ? $t + ['cmp' => $g] : null)->filter()->values();
+        $group = $cols->first()['cmp'] ?? null;
+        $cols = $cols->where('cmp', $group)->values();
+        $models = Product::withTemplates()->where('establishment_id', $store->establishment_id)->whereIn('public_id', $cols->pluck('pid'))->with('brand:id,name', 'variants')->get()->keyBy('public_id');
+        $shared = $this->shared($store, $products);
+
+        return view('store.compare', $shared + [
+            'cols' => $cols, 'set' => $set,
+            'groupName' => $group ? Category::where('establishment_id', $store->establishment_id)->where('public_id', $group)->first()?->label() : null,
+            'sections' => $cols->count() ? StoreCompare::table($store, $set, $cols, $models, $shared['cur']) : [],
+        ]);
+    }
+
+    /** «شوهدت مؤخرًا» (TAS-2936): بطاقات المنتجات بترتيب ما شاهده العميل على جهازه، بلا المنتج الحالي */
+    public function recent(Request $request, string $slug): View
+    {
+        $store = $this->store($slug);
+        $set = StoreCompare::settings($store);
+        abort_unless($set['recent'], 404);
+        $ids = array_slice(array_values(array_unique(array_filter(explode(',', (string) $request->query('ids')), fn ($v) => preg_match('/^[A-Za-z0-9]{6,40}$/', $v)))), 0, 20);
+        $ids = array_values(array_diff($ids, [(string) $request->query('skip')]));
+        $products = $this->catalog($store);
+        $order = array_flip($ids);
+        $tiles = $this->tiles($products)->filter(fn ($t) => isset($order[$t['pid']]))->sortBy(fn ($t) => $order[$t['pid']])->take($set['recent_count'])->values();
+
+        return view('store.recent', $this->shared($store, $products) + ['tiles' => $tiles]);
+    }
+
+    /** مناسبة محل الهدايا (TAS-2934): منتجات قسمها (أو كل المنتجات) بعنوانها، وتُختار في بطاقة الإهداء */
+    public function occasion(string $slug, string $occasion): RedirectResponse
+    {
+        $store = $this->store($slug);
+        $est = $store->establishment;
+        abort_unless(Gifting::on($est), 404);
+        $o = collect(Gifting::activeOccasions($est))->firstWhere('key', $occasion) ?? abort(404);
+        $cat = $o['category_id'] ? Category::where('establishment_id', $est->id)->whereKey($o['category_id'])->value('public_id') : null;
+
+        return redirect(StoreDomain::route('store.products', array_filter([$store->slug, 'c' => $cat, 'occ' => $o['key']])));
+    }
+
+    /** صورة تسليم الهدية للمرسل (برمز صفحة طلبه) */
+    public function giftPhoto(string $token)
+    {
+        $order = OnlineOrder::where('public_token', $token)->firstOrFail();
+        $path = $order->gift['photo'] ?? null;
+        abort_unless($path && Gifting::settings($order->store?->establishment)['photo'] && Storage::disk('local')->exists($path), 404);
+
+        return response(Storage::disk('local')->get($path), 200, ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=86400']);
+    }
+
+    /** إضافة صنف إلى مفضلة العميل أو إزالته؛ يرجع القائمة كلها */
+    public function favorite(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['product' => ['required', 'string', 'max:40'], 'on' => ['required', 'boolean']]);
+        $customer = StoreCustomers::current($store->establishment_id);
+        abort_unless($customer, 401);
+
+        return response()->json(['ids' => StoreFavorites::toggle($store, $customer, $data['product'], (bool) $data['on'])]);
+    }
+
+    /** دمج مفضلة الجهاز في الحساب بعد الدخول */
+    public function syncFavorites(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['ids' => ['present', 'array', 'max:'.StoreFavorites::MAX], 'ids.*' => ['string', 'max:40']]);
+        $customer = StoreCustomers::current($store->establishment_id);
+        abort_unless($customer, 401);
+
+        return response()->json(['ids' => StoreFavorites::merge($store, $customer, $data['ids'])]);
+    }
+
+    /** «نبّهني عند التوفر» (TAS-2781): العميل الداخل بجواله في حسابه، والزائر بجوال أو بريد يكتبه */
+    public function stockAlert(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['product' => ['required', 'string', 'max:40'], 'phone' => ['nullable', 'string', 'max:20'], 'email' => ['nullable', 'email:rfc', 'max:150']]);
+        $customer = StoreCustomers::current($store->establishment_id);
+        $alert = StockAlerts::subscribe($store, $data['product'], $customer, $data['phone'] ?? null, $data['email'] ?? null, $request->ip());
+
+        return response()->json(['ok' => true, 'via' => $alert->phone ? 'phone' : 'email', 'ids' => $customer ? StockAlerts::ids($store, $customer) : null]);
+    }
+
+    /** اشتراك الزائر من نافذة منبثقة (TAS-2833): جواله يُحفظ عميلًا بموافقة التسويق */
+    public function subscribe(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['popup' => ['required', 'string', 'regex:/^[a-z0-9]{8}$/'], 'phone' => ['required', 'string', 'max:20']], ['phone.required' => __('اكتب رقم جوالك.')]);
+        [, $already] = StorePopups::subscribe($store, $data['popup'], $data['phone'], StoreCustomers::current($store->establishment_id), $request->ip());
+
+        return response()->json(['ok' => true, 'already' => $already]);
+    }
+
+    /** إحصاءات النوافذ المنبثقة (TAS-2976): ظهور أو نقرة أو تحويل */
+    public function popupEvent(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['popup' => ['required', 'string', 'regex:/^[a-z0-9]{8}$/'], 'event' => ['required', Rule::in(StorePopups::EVENTS)]]);
+        StorePopups::record($store, $data['popup'], $data['event']);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** «أبلغني عند الافتتاح» من صفحة الصيانة (TAS-2920) */
+    public function openAlert(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        abort_if($store->state() === 'open' || ! $store->maintenancePage()['notify'], 404);
+        $data = $request->validate(['phone' => ['required', 'string', 'max:20']], ['phone.required' => __('اكتب رقم جوالك.')]);
+        [, $already] = StoreOpenAlerts::subscribe($store, $data['phone'], StoreCustomers::current($store->establishment_id)?->id, $request->ip());
+
+        return response()->json(['ok' => true, 'already' => $already, 'message' => $already ? __('رقمك مسجّل من قبل، وسنرسل لك رسالة عند الافتتاح.') : __('سجّلنا رقمك، وسنرسل لك رسالة عند الافتتاح.')]);
+    }
+
+    /** رابط «معاينة المتجر» الموقّع (TAS-2920): يفتح للتاجر المتجر المغلق أو الذي في الصيانة في هذه الجلسة */
+    public function preview(Request $request, string $slug): RedirectResponse
+    {
+        abort_unless($request->hasValidSignature(), 403);
+        $store = $this->store($slug);
+        StoreGate::startPreview($store, $request);
+
+        return redirect($store->url().($request->query('to') === 'maintenance' ? '?maintenance=1' : ''));
+    }
+
+    /** السلة المتروكة (TAS-2754): سلة العميل الداخل تُحفظ في الخادم مع كل تغيير */
+    public function syncCart(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['items' => ['present', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], ...self::LINE_RULES,
+            'items.*.label' => ['nullable', 'string', 'max:300'], 'items.*.plus' => ['nullable', 'numeric', 'min:0', 'max:100000']]);
+        $customer = StoreCustomers::current($store->establishment_id);
+        abort_unless($customer, 401);
+        $items = array_map(fn ($i) => array_filter(['product_id' => (int) $i['product_id'], 'quantity' => (float) $i['quantity'], 'key' => $i['key'] ?? null, 'modifiers' => $i['modifiers'] ?? null,
+            'note' => $i['note'] ?? null, 'label' => $i['label'] ?? null, 'plus' => isset($i['plus']) ? (float) $i['plus'] : null], fn ($v) => $v !== null && $v !== '' && $v !== []), $data['items']);
+        $cart = StoreCarts::sync($store, $customer, $items, app()->getLocale());
+
+        return response()->json(['ok' => true, 'saved' => (bool) $cart]);
+    }
+
+    /** رابط التذكير: يعيد أصناف السلة إلى الجهاز وكود الخصم إن وُجد، ثم يفتح السلة */
+    public function restoreCart(string $slug, string $token): View|RedirectResponse
+    {
+        $store = $this->store($slug);
+        $cart = StoreCart::where('online_store_id', $store->id)->where('token', $token)->first();
+        if (! $cart || $cart->online_order_id) {
+            return redirect(StoreDomain::route('store.cart', $store->slug));
+        }
+        $cart->restored_at ??= now();
+        $cart->save();
+        [$items, $extras] = StoreCarts::payload($cart);
+
+        return view('store.cart-restore', ['store' => $store, 'items' => $items, 'extras' => $extras, 'code' => StoreCarts::code($store), 'to' => StoreDomain::route('store.cart', $store->slug)]);
+    }
+
+    /** مواقع الفروع (TAS-2777): قائمة الفروع الظاهرة، وخريطة Google حين يُضبط مفتاحها من لوحة المنصة */
+    public function branches(string $slug): View
+    {
+        $store = $this->store($slug);
+        abort_unless($store->showsBranches(), 404);
+
+        return view('store.branches', $this->shared($store, null) + ['branches' => $store->locations(), 'mapsKey' => GoogleMaps::key()]);
+    }
+
+    public function cart(string $slug): View
+    {
+        $store = $this->store($slug);
+
+        return view('store.cart', $this->shared($store, $this->catalog($store)) + [
+            'promos' => StoreBanners::live($store, 'cart'),
+            'hasCodes' => Promotion::where('establishment_id', $store->establishment_id)->where('is_active', true)->whereNotNull('code')->exists(),
+        ]);
+    }
+
+    /** إتمام الطلب: بحساب العميل (رمز على الجوال) حين يطلبه المتجر */
+    public function checkout(string $slug): View|RedirectResponse
+    {
+        $store = $this->store($slug);
+        $customer = StoreCustomers::current($store->establishment_id);
+        if (! $customer && StoreCustomers::required($store)) {
+            return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'checkout']));
+        }
+        $last = $customer ? OnlineOrder::where('party_id', $customer->id)->where('online_store_id', $store->id)->where('fulfilment', 'delivery')->latest('id')->first(['address', 'zone_id', 'lat', 'lng', 'city', 'shipping_carrier_id', 'courier_id']) : null;
+
+        return view('store.checkout', $this->shared($store, $this->catalog($store)) + [
+            'hasCodes' => Addons::storeOn($store, 'store_coupons') && Promotion::where('establishment_id', $store->establishment_id)->where('is_active', true)->whereNotNull('code')->exists(),
+            'last' => $last,
+            'addresses' => $customer ? StoreAddresses::list($customer)->map->payload()->values() : collect(),
+            'mapsKey' => GoogleMaps::key(),
+            'carriers' => $store->carriers(),
+            'ownDelivery' => $store->ownDelivery(),
+            'payMethods' => app(StorePayments::class)->methods($store),
+            'lfeenPay' => app(LfeenPay::class)->forCustomers($store),
+            'cod' => app(StorePayments::class)->cod($store),
+            'cardBrands' => app(StorePayments::class)->cardBrands($store),
+            'gifting' => self::giftingFor($store),
+            'referral' => self::referralFor($store, $customer),
+        ]);
+    }
+
+    /** محل الهدايا (TAS-2934): الأيام والنوافذ المتاحة، وقوالب البطاقة، والمناسبات الجارية لصفحة الدفع */
+    public static function giftingFor(OnlineStore $store): ?array
+    {
+        $est = $store->establishment;
+        if (! Gifting::on($est)) {
+            return null;
+        }
+        $s = Gifting::settings($est);
+
+        return [
+            'calendar' => $s['windows'] ? Gifting::calendar($est, $store->id) : [],
+            'required' => $s['required'] && (bool) $s['windows'],
+            'anonymous' => $s['anonymous'],
+            'cards' => collect($s['cards'])->mapWithKeys(fn ($k) => [$k => Gifting::cardLabel($k)])->all(),
+            'occasions' => collect(Gifting::activeOccasions($est))->map(fn ($o) => ['key' => $o['key'], 'name' => Gifting::occasionName($o), 'card' => $o['card']])->values()->all(),
+            'today' => now()->toDateString(),
+        ];
+    }
+
+    /** طلباتي: طلبات العميل من هذه المنشأة */
+    public function orders(string $slug): View|RedirectResponse
+    {
+        $store = $this->store($slug);
+        $customer = StoreCustomers::current($store->establishment_id);
+        if (! $customer) {
+            return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'orders']));
+        }
+
+        return view('store.orders', $this->shared($store, null) + [
+            'addresses' => StoreAddresses::list($customer)->map->payload()->values(),
+            'mapsKey' => GoogleMaps::key(),
+            'orders' => $this->customerOrders($store->establishment_id, $customer->id)->when(self::ORDER_TABS[$tab = (string) request('status')] ?? null, fn ($q, $st) => $q->whereIn('status', $st))
+                ->with('store:id,slug,name', 'items:id,online_order_id,product_id,name,quantity', 'items.product:id,public_id,parent_id,name,name_en,image_path,created_at', 'items.product.parent:id,public_id,name,name_en,image_path,created_at')
+                ->withSum('items', 'quantity')->latest('id')->paginate(10)->withQueryString(),
+            'tab' => isset(self::ORDER_TABS[$tab]) ? $tab : '',
+            'counts' => $this->customerOrders($store->establishment_id, $customer->id)->reorder()->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status'),
+        ]);
+    }
+
+    /** تبويبات «طلباتي» (TAS-2783): الحالات في كل تبويب */
+    private const MAX_CUSTOMER_NOTES = 10;
+
+    private const ORDER_TABS = ['open' => ['preorder', 'new', 'accepted', 'ready', 'out_for_delivery'], 'pending' => ['pending_payment'], 'done' => ['completed'], 'cancelled' => ['cancelled', 'unpaid']];
+
+    private function customerOrders(int $establishmentId, int $partyId)
+    {
+        return OnlineOrder::where('establishment_id', $establishmentId)->where('party_id', $partyId);
+    }
+
+    /** مشترياتي الرقمية (TAS-2775): كل ما سُلِّم للعميل من رموز وتراخيص وملفات */
+    public function digital(string $slug): View|RedirectResponse
+    {
+        $store = $this->store($slug);
+        $customer = StoreCustomers::current($store->establishment_id);
+        if (! $customer) {
+            return redirect(StoreDomain::route('store.login', [$store->slug, 'next' => 'digital']));
+        }
+
+        return view('store.digital', $this->shared($store, null) + [
+            'deliveries' => DigitalDelivery::with('product', 'order:id,number,public_token', 'invoice:id,number')->where('establishment_id', $store->establishment_id)
+                ->where('party_id', $customer->id)->latest('id')->paginate(20),
+        ]);
+    }
+
+    /**
+     * البحث السريع في رأس المتجر (TAS-2773): أول 8 نتائج (صورة واسم وسعر) بالقسم المختار، والعدد الكلي
+     * ورابط صفحة النتائج. البحث في الاسم والعلامة وأسماء المتغيرات كما في صفحة المنتجات.
+     */
+    public function search(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $raw = trim(mb_substr((string) $request->query('q'), 0, 80));
+        $match = new SearchMatch($raw);
+        $cat = (string) $request->query('c');
+        $products = $this->catalog($store);
+        $all = $this->tiles($products)->when($cat !== '', fn ($c) => $c->filter(fn ($t) => in_array($cat, $t['cats'], true)));
+        $sym = Currency::symbol($store->establishment->currency);
+        $item = fn ($t) => [
+            'name' => $t['name'], 'url' => $t['url'], 'img' => $t['img'], 'category' => $t['category'], 'hl' => $match->highlight($t['name']),
+            'price' => ($t['price_max'] > $t['price'] ? __('من').' ' : '').number_format((float) $t['price'], 2).' '.$sym,
+            'out' => $t['stock'] !== null && $t['stock'] <= 0,
+        ];
+        $url = fn (array $q) => StoreDomain::route('store.products', [$store->slug, ...array_filter($q)]);
+        // الأكثر مبيعًا (آخر 90 يومًا) ثم الأحدث: قبل الكتابة، وحين لا توجد نتائج
+        $popular = function () use ($store, $all, $item) {
+            $rank = array_flip($this->bestSellers($store));
+
+            return $all->filter(fn ($t) => $t['stock'] === null || $t['stock'] > 0)
+                ->sortBy(fn ($t) => [min(array_map(fn ($id) => $rank[$id] ?? PHP_INT_MAX, $t['ids'])), -(int) $t['created']])
+                ->take(6)->values()->map($item);
+        };
+
+        if ($match->empty()) {
+            $nodes = $this->categoryNodes($store, $products)->where('depth', 0)->take(12)->values();
+
+            return response()->json([
+                'total' => $all->count(), 'url' => $url(['c' => $cat]), 'start' => true,
+                'items' => $cat !== '' ? $all->sortBy('name')->take(8)->values()->map($item) : $popular(),
+                'cats' => $nodes->map(fn ($n) => ['name' => $n['name'], 'img' => $n['img'], 'icon' => $n['icon'], 'count' => $n['count'], 'url' => $url(['c' => $n['cat']])]),
+            ]);
+        }
+
+        // يبدأ بالكلمة أولًا، ثم بداية كلمة، ثم داخل النص، ثم التسامح الإملائي، ثم الأبجدي
+        $tiles = $all->map(fn ($t) => $t + ['score' => $match->score($t['name'], $t['search'])])->filter(fn ($t) => $t['score'] !== null)->sortBy(fn ($t) => [$t['score'], $t['name']]);
+        $cats = $this->categoryNodes($store, $products)->map(fn ($n) => $n + ['score' => $match->score($n['name'])])->filter(fn ($n) => $n['score'] !== null)
+            ->sortBy(fn ($n) => [$n['score'], $n['depth']])->take(4)->values()
+            ->map(fn ($n) => ['name' => $n['name'], 'path' => $n['path'], 'img' => $n['img'], 'icon' => $n['icon'], 'count' => $n['count'], 'url' => $url(['c' => $n['cat']]), 'hl' => $match->highlight($n['name'])]);
+        $brands = $this->tiles($products)->pluck('brand')->filter()->countBy()->map(fn ($count, $b) => ['name' => $b, 'count' => $count, 'score' => $match->score($b)])
+            ->filter(fn ($b) => $b['score'] !== null)->sortBy('score')->take(4)->values()
+            ->map(fn ($b) => ['name' => $b['name'], 'count' => $b['count'], 'url' => $url(['q' => $b['name']]), 'hl' => $match->highlight($b['name'])]);
+
+        return response()->json([
+            'total' => $tiles->count(),
+            'url' => $url(['q' => $request->query('q'), 'c' => $cat]),
+            'fuzzy' => $tiles->isNotEmpty() && $tiles->every(fn ($t) => $t['score'] === 3),
+            'items' => $tiles->take(8)->values()->map($item),
+            'cats' => $cats, 'brands' => $brands,
+            'suggest' => $tiles->isEmpty() ? $popular()->take(4) : [],
+        ]);
+    }
+
+    /**
+     * شجرة أقسام المتجر (TAS-2788): كل تصنيف في فرعه منتجات، بترتيب الشجرة. العدد بطاقات المنتجات في القسم وفروعه،
+     * والصورة صورة التاجر في «صف الأقسام» ثم صورة التصنيف (والعرض يضع شعار المنشأة حين لا توجد).
+     * بلا كتالوج (طلباتي، والسياسات) تُحسب من استعلام خفيف بلا أسعار ولا أرصدة.
+     */
+    private function categoryNodes(OnlineStore $store, ?array $products): Collection
+    {
+        $all = Category::where('establishment_id', $store->establishment_id)->orderBy('sort')->orderBy('name')->get();
+        $publicIds = $all->pluck('public_id', 'id');
+        if ($products === null) {
+            $rows = OnlineOrderService::catalogQuery($store)->get(['id', 'parent_id', 'category_id']);
+            CategoryTree::ancestorsOf($rows->pluck('category_id')->filter()->all());
+            $products = $rows->map(fn (Product $p) => ['head' => $p->parent_id ?? $p->id, 'cats' => array_values(array_filter(array_map(fn ($id) => $publicIds[$id] ?? null, CategoryTree::ancestorIds($p->category_id))))])->all();
+        }
+        $count = [];
+        foreach (collect($products)->unique('head') as $p) {
+            foreach ($p['cats'] as $c) {
+                $count[$c] = ($count[$c] ?? 0) + 1;
+            }
+        }
+        $images = collect($store->designed()['catrow']['items'])->filter(fn ($i) => $i['image'])->mapWithKeys(fn ($i) => [$i['cat'] => $store->catImageUrl($i['image'])]);
+        $nodes = CategoryTree::flat($store->establishment_id, $all)->filter(fn (Category $c) => isset($count[$c->public_id]))
+            ->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label(), 'parent' => $publicIds[$c->parent_id] ?? '', 'depth' => (int) $c->depth,
+                'path' => $c->path_label, 'count' => $count[$c->public_id], 'img' => $images[$c->public_id] ?? $c->imageUrl(),
+                'icon' => $c->icon ? (string) $c->iconSvg('h-[46%] w-[46%] max-h-12 max-w-12') : null])->values(); // الأيقونة بعد الصورة (TAS-2914)
+        $children = $nodes->countBy('parent');
+
+        return $nodes->map(fn ($n) => $n + ['children' => $children[$n['cat']] ?? 0]);
+    }
+
+    /** سياسات المتجر (TAS-2769): المرتجع والاستبدال من سياسة المنشأة، ثم الشحن والضمان والخصوصية كما كتبها التاجر */
+    public function policies(Request $request, string $slug): View
+    {
+        $store = $this->store($slug);
+        $policy = SalesPolicy::for($store->establishment);
+        abort_unless($policy['store']['show'], 404);
+        if ($request->header('X-Peek')) { // نافذة الشروط عند إتمام الطلب
+            return view('store.policies-peek', ['store' => $store, 'est' => $store->establishment, 'policy' => $policy]);
+        }
+
+        return view('store.policies', $this->shared($store, null) + ['policy' => $policy]);
+    }
+
+    public function banner(string $slug, string $file): BinaryFileResponse
+    {
+        $store = $this->store($slug);
+        // صور البنرات والنوافذ المنبثقة (TAS-2833)
+        // في تصميم أي جهاز (TAS-2862)
+        $path = collect([...$store->designImages(), $store->maintenancePage()['image']])->filter()->first(fn ($p) => basename($p) === $file); // وصورة صفحة الصيانة (TAS-2920)
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
+    /** صورة شارة التاجر أو شعار علامة تجارية في الذيل والرئيسية (TAS-2962) */
+    public function mark(string $slug, string $file): BinaryFileResponse
+    {
+        $path = StoreMarks::find($this->store($slug), $file);
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
+    /** صورة قسم في صف الأقسام (TAS-2785) */
+    public function catImage(string $slug, string $file): BinaryFileResponse
+    {
+        $store = $this->store($slug);
+        $path = collect($store->designImages())->first(fn ($p) => basename($p) === $file);
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
+    /** صفحة يكتبها التاجر (TAS-2785) */
+    public function page(Request $request, string $slug, string $page): View
+    {
+        $store = $this->store($slug);
+        $p = $store->pages()->where('slug', $page)->where('is_active', true)->firstOrFail();
+        StoreLanding::visit($request, $store, $p);
+
+        return $this->pageView($store, $p);
+    }
+
+    /** الرابط القصير لصفحة (TAS-2977): يحوّل إليها، ومعه ‎?ref= المؤثر المربوط بها، وتبقى معاملات الحملة (utm_…) */
+    public function pageShort(Request $request, string $slug, string $code): RedirectResponse
+    {
+        $store = $this->store($slug);
+        $p = $store->pages()->where('code', $code)->where('is_active', true)->firstOrFail();
+        $query = array_filter($request->query(), fn ($v, $k) => is_string($v) && str_starts_with((string) $k, 'utm_'), ARRAY_FILTER_USE_BOTH);
+        $ref = $p->influencer_id ? Influencer::whereKey($p->influencer_id)->where('is_active', true)->value('ref') : null;
+        $query = ($ref ? ['ref' => $ref] : []) + $query;
+
+        return redirect($p->url($store).($query ? '?'.http_build_query($query) : ''));
+    }
+
+    /** نقرة أو اشتراك في صفحة منشورة (TAS-2977) */
+    public function pageEvent(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['page' => ['required', 'integer'], 'event' => ['required', Rule::in(['click'])]]);
+        $page = $store->pages()->whereKey($data['page'])->where('is_active', true)->first();
+        $page && StoreLanding::record($page, $data['event']);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** اشتراك بالجوال من قسم في صفحة (TAS-2977) */
+    public function pageSubscribe(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['page' => ['required', 'integer'], 'phone' => ['required', 'string', 'max:20']], ['phone.required' => __('اكتب رقم جوالك.')]);
+        $page = $store->pages()->whereKey($data['page'])->firstOrFail();
+        [, $already] = StoreLanding::subscribe($store, $page, $data['phone'], StoreCustomers::current($store->establishment_id), $request->ip());
+
+        return response()->json(['ok' => true, 'already' => $already]);
+    }
+
+    /**
+     * الصفحة بأقسامها (TAS-2837)، وتُستعمل للمعاينة الفورية في المحرر بصفحة غير محفوظة.
+     * الكتالوج يُحمَّل فقط حين يكون في الصفحة قسم منتجات.
+     */
+    public function pageView(OnlineStore $store, StorePage $page, bool $preview = false): View
+    {
+        $blocks = $page->sections();
+        $types = array_column($blocks, 'type');
+        // العدّاد المنتهي الذي اختار التاجر إخفاءه لا يظهر للزوار (ويبقى في المعاينة بعلامة)
+        if (! $preview) {
+            $blocks = array_values(array_filter($blocks, fn ($b) => $b['type'] !== 'countdown' || $b['after'] !== 'hide' || ! ($end = StorePageBlocks::endsAt($b)) || $end > time()));
+        }
+        $products = array_intersect(['products', 'sticky_buy'], $types) ? $this->catalog($store) : null;
+        $tiles = $products !== null ? $this->tiles($products) : collect();
+        $best = $products !== null ? $this->bestSellers($store) : [];
+        foreach ($blocks as &$b) {
+            if ($b['type'] === 'products') {
+                $b['tiles'] = (match ($b['source']) {
+                    'newest' => $tiles->sortByDesc('created'),
+                    'category' => $tiles->filter(fn ($t) => $b['category'] && in_array($b['category'], $t['cats'], true)),
+                    'picked' => $tiles->filter(fn ($t) => in_array($t['pid'], $b['products'], true))->sortBy(fn ($t) => array_search($t['pid'], $b['products'], true)),
+                    'offers' => $tiles->filter(fn ($t) => $t['offer'] !== null)->sortBy(fn ($t) => $t['offer'] / max($t['price'], 0.01)),
+                    default => ! $best ? $tiles->sortByDesc('created') : $tiles->filter(fn ($t) => array_intersect($t['ids'], $best))->sortBy(fn ($t) => min(array_map(fn ($id) => array_search($id, $best, true), array_values(array_intersect($t['ids'], $best))))),
+                })->take($b['limit'])->values();
+            }
+            if ($b['type'] === 'sticky_buy') {
+                $b['tile'] = $b['product'] ? $tiles->first(fn ($t) => $t['pid'] === $b['product']) : null;
+            }
+            if ($b['type'] === 'testimonials' && $b['source'] === 'reviews') {
+                $b['items'] = ProductReview::where('online_store_id', $store->id)->where('status', 'published')->where('rating', '>=', 4)->whereNotNull('body')
+                    ->latest()->limit($b['limit'])->get()
+                    ->map(fn ($r) => ['text' => Str::limit($r->body, 400), 'name' => $r->maskedAuthor(), 'rating' => $r->rating])->all();
+            }
+        }
+        unset($b);
+        // أقسام الهبوط الناقصة (بلا منتج أو آراء أو موعد) لا تظهر للزوار، وتبقى في المعاينة بتنبيه
+        if (! $preview) {
+            $blocks = array_values(array_filter($blocks, fn ($b) => match ($b['type']) {
+                'sticky_buy' => (bool) $b['tile'],
+                'testimonials' => (bool) $b['items'],
+                'countdown' => $b['ends_at'] !== null,
+                default => true,
+            }));
+        }
+
+        return view('store.page', $this->shared($store, $products) + [
+            'page' => $page, 'blocks' => $blocks, 'preview' => $preview,
+            'loyalty' => in_array('loyalty', $types, true) ? StorePageBlocks::loyalty($store) : null,
+        ]);
+    }
+
+    /** صورة في صفحة بالأقسام: من مجلد صفحات منشأة المتجر فقط */
+    public function pageImage(string $slug, string $file): BinaryFileResponse
+    {
+        $store = $this->store($slug);
+        $path = 'store-pages/'.$store->establishment_id.'/'.$file;
+        abort_unless(Storage::disk('local')->exists($path), 404);
+
+        return response()->file(Storage::disk('local')->path($path), ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
+    /**
+     * مرفق في نموذج طلب منتج (TAS-2924): يُحفظ خاصًا باسم جلسة العميل أو حسابه، ويُربط بالطلب عند إرساله.
+     * يُقبل لحقل رفع ملفات في منتج من كتالوج المتجر فقط، وبحد للملفات غير المربوطة لكل عميل.
+     */
+    public function formUpload(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate([
+            'product_id' => ['required', 'integer'], 'field' => ['required', 'string', 'max:20'],
+            'file' => ['required', 'file', 'max:'.OrderForms::FILE_KB, 'mimes:'.OrderForms::FILE_MIMES],
+        ], [], ['file' => __('الملف')]);
+        $product = OnlineOrderService::catalogQuery($store)->with('parent')->find($data['product_id']) ?? abort(404);
+        $field = collect(OrderForms::of($product)['fields'])->first(fn ($f) => $f['key'] === $data['field'] && $f['type'] === 'file') ?? abort(404);
+        $owners = OrderUpload::owners(StoreCustomers::current($store->establishment_id));
+        if (OrderUpload::where('online_store_id', $store->id)->whereNull('online_order_id')->whereIn('owner', $owners)->where('created_at', '>', now()->subDay())->count() >= 60) {
+            return response()->json(['message' => __('رفعت ملفات كثيرة. أرسل طلبك أو حاول لاحقًا.')], 429);
+        }
+        $file = $request->file('file');
+        $token = OrderUpload::newToken();
+        $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'bin');
+        $path = $file->storeAs('order-uploads/'.$store->establishment_id, $token.'.'.$ext, 'local');
+        $name = mb_substr(preg_replace('/[^\p{L}\p{N}\s._()-]+/u', '', $file->getClientOriginalName()) ?: 'file.'.$ext, 0, 190);
+        OrderUpload::create(['token' => $token, 'establishment_id' => $store->establishment_id, 'online_store_id' => $store->id, 'product_id' => $product->id,
+            'field_key' => $field['key'], 'owner' => $owners[0], 'path' => $path, 'name' => $name, 'mime' => $file->getMimeType(), 'size' => (int) $file->getSize()]);
+
+        return response()->json(['token' => $token, 'name' => $name, 'size' => (int) $file->getSize()], 201);
+    }
+
+    /**
+     * طلب العميل من صفحة السيارة (TAS-2931): تجربة قيادة أو تمويل أو نقلها إلى فرعه. يصل إلى «طلبات السيارات» في اللوحة.
+     * التمويل يحفظ الجهة والدفعة والمدة والقسط التقديري كما حسبها الخادم (لا يُقبل قسط من المتصفح).
+     */
+    /** تقرير فحص السيارة المستعملة للعميل: للطباعة أو الحفظ PDF، ويظهر فقط إن أظهره التاجر في المتجر */
+    public function vehicleReport(string $slug, string $product): View
+    {
+        $store = $this->store($slug);
+        $est = $store->establishment;
+        abort_unless(Vehicles::on($est), 404);
+        $model = Product::withTemplates()->with('parent')->where('establishment_id', $est->id)->where('public_id', $product)->firstOrFail();
+        $head = $model->parent ?? $model;
+        abort_unless(collect($this->catalog($store))->contains(fn ($p) => $p['id'] === $head->id || $p['parent_id'] === $head->id), 404);
+
+        return view('vehicles.inspection-print', ['car' => $head, 'est' => $est, 'store' => $store, 'report' => Vehicles::inspectionReport($head) ?? abort(404)]);
+    }
+
+    /** كتيّب السيارة PDF من صفحة العرض (TAS-3021) */
+    public function vehicleBrochure(string $slug, string $product)
+    {
+        $store = $this->store($slug);
+        $est = $store->establishment;
+        abort_unless(Vehicles::on($est), 404);
+        $head = Product::withTemplates()->where('establishment_id', $est->id)->whereNull('parent_id')->where('public_id', $product)->firstOrFail();
+        abort_unless(collect($this->catalog($store))->contains(fn ($p) => $p['id'] === $head->id || $p['parent_id'] === $head->id), 404);
+        $s = Vehicles::showcase($head);
+        abort_unless($s['on'] && $s['brochure'] && Storage::disk('local')->exists($s['brochure']), 404);
+
+        return Storage::disk('local')->response($s['brochure'], $s['brochure_name'] ?: \Illuminate\Support\Str::slug($head->label()).'.pdf', ['Content-Type' => 'application/pdf']);
+    }
+
+    public function vehicleLead(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $est = $store->establishment;
+        abort_unless(Vehicles::on($est), 404);
+        $set = Vehicles::settings($est);
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(array_keys(VehicleLead::KINDS))],
+            'product_id' => ['required', 'integer'],
+            'branch_id' => ['nullable', 'integer'],
+            'name' => ['required', 'string', 'max:80'],
+            'phone' => ['required', 'string', 'regex:/^(05\d{8}|\+?9665\d{8})$/'],
+            'preferred_on' => ['nullable', 'date', 'after_or_equal:today', 'before:+3 months'],
+            'preferred_time' => ['nullable', Rule::in(array_keys(VehicleLead::TIMES))],
+            'provider' => ['nullable', 'integer', 'min:0', 'max:20'],
+            'down' => ['nullable', 'numeric', 'min:0', 'max:90'],
+            'term' => ['nullable', 'integer', 'min:6', 'max:120'],
+            'salary' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'employer' => ['nullable', 'string', 'max:80'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ], ['phone.regex' => __('اكتب رقم جوال سعوديًا (05xxxxxxxx).')], ['name' => __('الاسم'), 'phone' => __('الجوال'), 'preferred_on' => __('اليوم المفضل')]);
+        $product = OnlineOrderService::catalogQuery($store)->with('parent')->find($data['product_id']) ?? abort(404);
+        $head = $product->parent_id ? $product->parent : $product;
+        abort_unless(Vehicles::isVehicle($head), 404);
+        if ($data['kind'] === 'test_drive' && ! $set['test_drive']) {
+            abort(404);
+        }
+        if ($data['kind'] === 'transfer' && empty($set['stock']['transfer_on'])) {
+            abort(404);
+        }
+        $branch = filled($data['branch_id'] ?? null) ? Vehicles::branches($est)->firstWhere('id', (int) $data['branch_id']) : null;
+        if ($data['kind'] === 'transfer' && ! $branch) {
+            throw ValidationException::withMessages(['branch_id' => __('اختر فرعك.')]);
+        }
+        $details = null;
+        if ($data['kind'] === 'finance') {
+            $fin = Vehicles::finance($est) ?? abort(404);
+            $pv = $fin['providers'][(int) ($data['provider'] ?? 0)] ?? $fin['providers'][0];
+            $price = (float) $product->price;
+            $down = max((float) ($pv['min_down'] ?? 0), (float) ($data['down'] ?? $fin['down']));
+            $term = min((int) ($data['term'] ?? 60), (int) ($pv['max_term'] ?? 60));
+            $details = ['provider' => $pv['name'], 'rate' => (float) $pv['rate'], 'price' => $price, 'down_pct' => $down, 'down' => round($price * $down / 100, 2), 'term' => $term,
+                'monthly' => Vehicles::monthly($price, $price * $down / 100, (float) $pv['rate'], $term),
+                'salary' => isset($data['salary']) ? (float) $data['salary'] : null, 'employer' => filled($data['employer'] ?? null) ? trim($data['employer']) : null];
+        }
+        $phone = preg_replace('/^\+?966/', '0', $data['phone']);
+        // حد بسيط للإغراق: طلب واحد من النوع نفسه للسيارة نفسها لكل رقم في اليوم
+        $dup = VehicleLead::where(['establishment_id' => $est->id, 'kind' => $data['kind'], 'product_id' => $head->id, 'phone' => $phone])->where('created_at', '>', now()->subDay())->exists();
+        if (! $dup) {
+            VehicleLead::create([
+                'establishment_id' => $est->id, 'online_store_id' => $store->id, 'kind' => $data['kind'], 'product_id' => $head->id,
+                'variant_id' => $product->parent_id ? $product->id : null, 'branch_id' => $branch?->id,
+                'party_id' => StoreCustomers::current($est->id)?->id,
+                'name' => trim($data['name']), 'phone' => $phone,
+                'preferred_on' => $data['kind'] === 'test_drive' ? ($data['preferred_on'] ?? null) : null,
+                'preferred_time' => $data['kind'] === 'test_drive' ? ($data['preferred_time'] ?? null) : null,
+                'details' => $details, 'note' => filled($data['note'] ?? null) ? trim($data['note']) : null,
+            ]);
+        }
+
+        return response()->json(['ok' => true, 'message' => match ($data['kind']) {
+            'test_drive' => __('وصل طلب تجربة القيادة، وسيتواصل معك المعرض لتأكيد الموعد.'),
+            'finance' => __('وصل طلب التمويل، وسيتواصل معك المعرض بالعرض النهائي من جهة التمويل.'),
+            'quote' => __('وصل طلب عرض السعر، وسيرسل لك المعرض العرض قريبًا.'),
+            default => __('وصل طلب النقل إلى :branch، وسيتواصل معك المعرض بموعد وصول السيارة.', ['branch' => $branch->name]),
+        }], $dup ? 200 : 201);
     }
 
     /** حساب السلة على الخادم (العروض ورسوم التوصيل) — نفس اللي بينحفظ في الطلب */
     public function quote(Request $request, string $slug, SaleService $sales): JsonResponse
     {
         $store = $this->store($slug);
-        $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], 'fulfilment' => ['nullable', 'in:pickup,delivery'], 'zone_id' => ['nullable', 'integer'], 'promo_code' => ['nullable', 'string', 'max:40']]);
+        $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], ...self::LINE_RULES, 'fulfilment' => ['nullable', 'in:pickup,delivery,digital'], 'zone_id' => ['nullable', 'integer'], 'carrier_id' => ['nullable', 'integer'], 'promo_code' => ['nullable', 'string', 'max:40'],
+            'city' => ['nullable', 'string', 'max:80'], 'courier_id' => ['nullable', 'string', 'max:20'], 'payment' => ['nullable', 'string', 'max:20'], 'phone' => ['nullable', 'string', 'max:20']]);
+        if (! Addons::storeOn($store, 'store_coupons')) {
+            unset($data['promo_code']);
+        }
         // كود الخصم: الخطأ يُعرض تحت الخانة والسلة تُحسب بدونه
         [$promo, $codeError] = filled($data['promo_code'] ?? null) ? Promotions::byCode($store->establishment_id, (int) $store->branch_id, $data['promo_code']) : [null, null];
         $fulfilment = $data['fulfilment'] ?? 'pickup';
         // المنطقة الغلط أو الناقصة في الحساب المبدئي = بدون منطقة (الرسالة تطلع عند الإرسال)
-        $zone = $fulfilment === 'delivery' ? $store->activeZones()->find($data['zone_id'] ?? 0)?->setRelation('store', $store) : null;
-        $zoned = $fulfilment === 'delivery' && $store->activeZones()->exists();
+        $carrier = $fulfilment === 'delivery' && filled($data['carrier_id'] ?? null) ? $store->carriers()->firstWhere('id', (int) $data['carrier_id']) : null;
+        $zone = $fulfilment === 'delivery' && ! $carrier ? $store->activeZones()->find($data['zone_id'] ?? 0)?->setRelation('store', $store) : null;
+        $zoned = $fulfilment === 'delivery' && ! $carrier && $store->activeZones()->exists();
         $ids = OnlineOrderService::catalogQuery($store)->whereIn('id', array_column($data['items'], 'product_id'))->pluck('id')->all();
-        $items = array_values(array_filter($data['items'], fn ($i) => in_array((int) $i['product_id'], $ids, true)));
+        // الخيارات المرسلة تُتحقق وتُسعَّر، والسطر بلا خيارات لا يُفرض عليه حدها الأدنى هنا (يُفرض عند الطلب)
+        $items = array_values(array_map(fn ($i) => array_filter(['product_id' => $i['product_id'], 'quantity' => $i['quantity'], 'modifiers' => $i['modifiers'] ?? null, 'key' => $i['key'] ?? null, 'form' => $i['form'] ?? null]),
+            array_filter($data['items'], fn ($i) => in_array((int) $i['product_id'], $ids, true))));
         if (! $items) {
             return response()->json(['lines' => [], 'subtotal' => 0, 'delivery' => 0, 'total' => 0, 'min_order' => $store->minOrderFor($zone), 'zone_required' => $zoned && ! $zone, 'code' => null]);
         }
@@ -56,16 +1109,56 @@ class StorefrontController extends Controller
             $codeError = __('كود الخصم لا يشمل أصناف السلة.');
         }
         $subtotal = round(array_sum(array_column($lines, 'line_total')), 2);
-        $fee = $fulfilment === 'delivery' && ! ($zoned && ! $zone) ? $store->deliveryFeeFor($subtotal, $zone) : 0.0;
-        $feeTotal = $fee > 0 ? $sales->priceLines($store->establishment, [['product_id' => OnlineOrderService::deliveryProduct($store->establishment_id)->id, 'quantity' => 1, 'price' => $fee]], (int) $store->branch_id)[0]['line_total'] : 0.0;
+        $pieces = array_sum(array_map(fn ($i) => (float) $i['quantity'], $items));
+        $fee = $fulfilment === 'delivery' && ! ($zoned && ! $zone) ? ($carrier ? $carrier->rateFor($subtotal, $carrier->weightFor($pieces)) : $store->deliveryFeeFor($subtotal, $zone)) : 0.0;
+        // شحن لفين (TAS-2858): شركات الشحن الفعلية بأسعارها لمدينة العميل ووزن السلة، والدفع عند الاستلام قد يضيف رسومًا
+        $couriers = [];
+        if ($fulfilment === 'delivery') {
+            $cod = ! in_array($data['payment'] ?? 'on_delivery', [...array_keys(StorePayments::METHODS), 'lfeen_pay'], true);
+            foreach ($store->carriers() as $c) {
+                if (Carriers::live($c)) {
+                    $couriers[$c->id] = PlatformTorod::quote($c, $data['city'] ?? null, $pieces, $subtotal, $cod);
+                }
+            }
+        }
+        $courier = $carrier && isset($couriers[$carrier->id]) ? collect($couriers[$carrier->id]['options'])->firstWhere('id', (string) ($data['courier_id'] ?? '')) : null;
+        if ($carrier && isset($couriers[$carrier->id])) {
+            $fee = (float) ($courier['fee'] ?? 0);
+        }
+        $feeLine = $fee > 0 ? $sales->priceLines($store->establishment, [['product_id' => OnlineOrderService::deliveryProduct($store->establishment_id)->id, 'quantity' => 1, 'price' => $fee]], (int) $store->branch_id)[0] : null;
+        $feeTotal = $feeLine ? $feeLine['line_total'] : 0.0;
+        // الشراء المسبق (TAS-2878): العربون الذي يُدفع الآن، ورسالة حد الكمية
+        $pre = ['preorder' => false, 'deposit' => 0.0, 'pay' => null];
+        $preError = null;
+        try {
+            $pre = Preorders::check($store, $lines, 'card');
+        } catch (ValidationException $e) {
+            $preError = collect($e->errors())->flatten()->first();
+        }
+        $online = in_array($data['payment'] ?? null, [...array_keys(StorePayments::METHODS), 'lfeen_pay'], true);
+        // عربون حجز السيارة (TAS-2931) يُدفع الآن مع عربون الطلب المسبق، والباقي في المعرض
+        $carDep = $online ? Vehicles::orderDeposit($store->establishment, $lines) : 0.0;
+        $now = round($pre['deposit'] + $carDep, 2);
+        $payNow = $online && $now > 0 && $now < round($subtotal + $feeTotal, 2) ? $now : null;
 
         return response()->json([
-            'lines' => array_map(fn ($l) => ['product_id' => $l['product_id'], 'total' => $l['line_total'], 'promo' => $l['promotion_name'], 'saving' => $l['promotion_discount']], $lines),
+            'preorder' => $pre['preorder'] || $carDep > 0 ? ['pay' => $pre['pay'] ?? 'deposit', 'pay_now' => $payNow, 'error' => $preError] : ($preError ? ['error' => $preError] : null),
+            'lines' => array_map(fn ($l, $i) => ['product_id' => $l['product_id'], 'key' => $i['key'] ?? (string) $l['product_id'], 'total' => $l['line_total'], 'promo' => $l['promotion_name'], 'saving' => $l['promotion_discount'],
+                'mods' => Modifiers::text($l['modifiers']) ?: null], $lines, $items),
             'subtotal' => $subtotal, 'delivery' => $feeTotal, 'total' => round($subtotal + $feeTotal, 2),
+            // الضريبة المضمّنة في الإجمالي (TAS-2789): من أسطر التسعير نفسها، فتراعي الأصناف المعفاة
+            'vat' => round(array_sum(array_column($lines, 'vat')) + ($feeLine['vat'] ?? 0), 2),
             'min_order' => $store->minOrderFor($zone),
-            'free_over' => $zone ? $zone->freeOver() : ($store->free_delivery_over !== null ? (float) $store->free_delivery_over : null),
+            'free_over' => $carrier ? ($carrier->free_over !== null ? (float) $carrier->free_over : null) : ($zone ? $zone->freeOver() : ($store->free_delivery_over !== null ? (float) $store->free_delivery_over : null)),
+            'carriers' => $fulfilment === 'delivery' ? $store->carriers()->map->payload($subtotal, $pieces)->values() : [],
+            // فروع الاستلام والمتاح فيها من أصناف السلة المخزنية (نافذة «تغيير» فرع الاستلام)
+            'pickup' => $store->pickup ? $store->pickupBranches(collect($lines)->filter(fn ($l) => $l['product']->isStocked())->pluck('product_id')->unique()->values()->all()) : [],
             'zone_required' => $zoned && ! $zone,
+            'couriers' => (object) $couriers,
+            'courier_required' => $carrier && isset($couriers[$carrier->id]) && ! $courier,
             'code' => filled($data['promo_code'] ?? null) ? ['ok' => ! $codeError, 'message' => $codeError ?? __('تم تطبيق «:name».', ['name' => $promo->name])] : null,
+            // تابي وتمارا غير المتاحتين لجوال العميل بهذا المبلغ (فحص الأهلية قبل الدفع، TAS-3070)
+            'bnpl_off' => (object) app(StorePayments::class)->unavailable($store, $payNow ?? round($subtotal + $feeTotal, 2), StoreCustomers::current($store->establishment_id)?->phone ?: ($data['phone'] ?? null)),
         ]);
     }
 
@@ -75,12 +1168,26 @@ class StorefrontController extends Controller
         if (filled($request->input('website'))) {
             abort(422); // حقل مخفي: الروبوتات تعبّيه
         }
+        // العميل المسجّل: اسمه وجواله المتحقق منه من حسابه
+        $customer = StoreCustomers::current($store->establishment_id);
+        if (! $customer && StoreCustomers::required($store)) {
+            return response()->json(['message' => __('سجّل الدخول برقم جوالك لإتمام الطلب.'), 'login' => StoreDomain::route('store.login', [$store->slug, 'next' => 'checkout'])], 401);
+        }
+        if ($customer) {
+            $request->merge(['name' => $customer->name, 'phone' => $customer->phone]);
+            // الحساب الموحّد (TAS-2926): البريد يصل إلى المتجر مع الطلب لإرسال الفاتورة
+            $email = CustomerAccounts::current()?->email;
+            $email && ! $customer->email && $customer->update(['email' => $email]);
+        }
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'phone' => ['required', 'string', 'max:20'],
-            'fulfilment' => ['required', 'in:pickup,delivery'],
+            'fulfilment' => ['required', 'in:pickup,delivery,digital'],
             'address' => ['nullable', 'string', 'max:500'],
             'zone_id' => ['nullable', 'integer'],
+            'carrier_id' => ['nullable', 'integer'],
+            'courier_id' => ['nullable', 'string', 'max:20'],
+            'city' => ['nullable', 'string', 'max:80'],
             'lat' => ['nullable', 'numeric', 'between:-90,90', 'required_with:lng'],
             'lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:lat'],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -88,19 +1195,117 @@ class StorefrontController extends Controller
             'items' => ['required', 'array', 'min:1', 'max:'.OnlineOrderService::MAX_LINES],
             'items.*.product_id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'],
+            ...self::LINE_RULES,
+            'gift' => ['nullable', 'array'],
+            'gift.name' => ['nullable', 'string', 'max:120'],
+            'gift.phone' => ['nullable', 'string', 'max:20'],
+            'gift.message' => ['nullable', 'string', 'max:300'],
+            'gift.hide_price' => ['nullable', 'boolean'],
+            'gift.from' => ['nullable', 'string', 'max:80'],
+            'gift.anonymous' => ['nullable', 'boolean'],
+            'gift.card' => ['nullable', 'string', 'max:20'],
+            'gift.occasion' => ['nullable', 'string', 'max:30'],
+            'deliver_on' => ['nullable', 'date_format:Y-m-d'],
+            'deliver_window' => ['nullable', 'string', 'max:11'],
             'promo_code' => ['nullable', 'string', 'max:40'],
-        ], ['consent.accepted' => 'وافق على استخدام بياناتك لتنفيذ الطلب.']);
+            'referral_code' => ['nullable', 'string', 'max:200'],
+            'pickup_branch_id' => ['nullable', 'integer'],
+            'split' => ['nullable', 'boolean'],
+            'address_id' => ['nullable', 'string', 'max:30'],
+            'addr' => ['nullable', 'array'],
+            'payment' => ['nullable', 'in:on_delivery,lfeen_pay,'.implode(',', array_keys(StorePayments::METHODS))],
+            'brand' => ['nullable', 'in:'.implode(',', array_keys(HyperPay::BRANDS))],
+        ] + ($request->filled('addr') && $request->input('fulfilment') === 'delivery' ? StoreAddresses::rules('addr.') : []),
+            ['consent.accepted' => __('وافق على استخدام بياناتك لتنفيذ الطلب.')] + StoreAddresses::messages('addr.'), StoreAddresses::attributes('addr.'));
         unset($data['consent']);
-        $order = $this->orders->place($store, $data);
+        // عنوان التوصيل من دفتر العناوين أو من نافذة العنوان، ويُنسخ في الطلب كما هو الآن (TAS-2772)
+        $data = $data['fulfilment'] === 'delivery' ? StoreAddresses::apply($data, $customer) : $data;
+        unset($data['address_id'], $data['addr']);
+        if (! Addons::storeOn($store, 'store_coupons')) {
+            unset($data['promo_code']);
+        }
+        $brand = $data['brand'] ?? null;
+        unset($data['brand']);
+        $data['ref_influencer_id'] = Influencers::fromCookie($request, $store);
+        $data['ref_page_id'] = StoreLanding::fromCookie($request, $store);
+        $data['referral_code'] = Referrals::normalize($data['referral_code'] ?? null) ?? Referrals::fromCookie($request, $store);
+        $order = $this->orders->place($store, $data, $customer);
+        StoreCarts::converted($store, $customer, $order);
+        rescue(fn () => StoreStats::ordered($request, $store)); // آخر خطوة في قمع الشراء (TAS-2885)
+        if ($order->status !== 'pending_payment') {
+            return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.track', $order->public_token)], 201);
+        }
+        // LFEEN Pay (TAS-2824): الرابط جاهز في صفحة الطلب للمشاركة
+        if ($order->payment_method === 'lfeen_pay') {
+            app(LfeenPay::class)->create($order, 'customer');
 
-        return response()->json(['number' => $order->number, 'url' => \App\Support\StoreDomain::route('store.track', $order->public_token)], 201);
+            return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.track', $order->public_token).'#lfeen-pay', 'lfeen_pay' => true], 201);
+        }
+        // البطاقة البنكية إلى نموذج الدفع الواحد، ولا يُطلب الـ checkout قبل أن يؤكد العميل بطاقته هناك (TAS-3015).
+        // أما عبر بوابة لفين فصفحتها تعرض البطاقات وApple Pay، فيُحوَّل إليها مباشرة بلا صفحة اختيار مكررة
+        $viaLfeen = $order->payment_method === 'card' && app(StorePayments::class)->viaLfeen($store, 'card');
+        if ($order->payment_method === 'card' && $brand !== 'applepay' && ! $viaLfeen) {
+            return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.pay', $order->public_token), 'pay' => true, 'abandon' => StoreDomain::route('store.abandon', $order->public_token)], 201);
+        }
+        // الدفع الإلكتروني (TAS-2771): تابي وتمارا وApple Pay إلى صفحتها مباشرة، والفشل إلى صفحة الدفع لاختيار طريقة أخرى
+        try {
+            $p = app(StorePayments::class)->start($order, $order->payment_method, $viaLfeen && $brand !== 'applepay' ? 'card' : $brand, $request->ip());
+            $url = $p->provider === 'hyperpay' && ! ($p->gateway === 'lfeen' && $p->redirect_url) ? StoreDomain::route('store.link', $p->link_token) : $p->redirect_url;
+        } catch (ValidationException $e) {
+            // رفض المزود العميلَ (فحص الأهلية أو عند إنشاء الجلسة): نتيجة عادية، يرى رسالته ويختار طريقة أخرى
+            session()->flash('error', collect($e->errors())->flatten()->first());
+            $url = StoreDomain::route('store.pay', $order->public_token);
+        } catch (\Throwable $e) {
+            report($e);
+            session()->flash('error', __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.'));
+            $url = StoreDomain::route('store.pay', $order->public_token);
+        }
+
+        return response()->json(['number' => $order->number, 'url' => $url, 'pay' => true, 'abandon' => StoreDomain::route('store.abandon', $order->public_token)], 201);
+    }
+
+    /** الإحالة في صفحة الدفع: الرمز المحفوظ من رابط ‎?r= مع اسم صاحبه إن كان صالحًا لهذا المشتري */
+    private static function referralFor(OnlineStore $store, ?Party $customer): ?array
+    {
+        if (! Referrals::on($store->establishment)) {
+            return null;
+        }
+        $code = Referrals::fromCookie(request(), $store);
+        $r = $code ? Referrals::check($store->establishment, $code, $customer) : null;
+
+        return ['code' => $r && $r['ok'] ? $code : null, 'name' => $r && $r['ok'] ? Referrals::maskedName($r['party']) : null, 'message' => $r && $r['ok'] ? $r['message'] : null];
+    }
+
+    /** فحص بطاقة العميل أو رمز الإحالة في صفحة الدفع (TAS-2974): اسم صاحبها مختصرًا، أو سبب الرفض */
+    public function referral(Request $request, string $slug): JsonResponse
+    {
+        $store = $this->store($slug);
+        $data = $request->validate(['code' => ['required', 'string', 'max:200']]);
+        $r = Referrals::check($store->establishment, $data['code'], StoreCustomers::current($store->establishment_id));
+
+        return response()->json(['ok' => $r['ok'], 'code' => $r['ok'] ? Referrals::normalize($data['code']) : null,
+            'name' => $r['party'] ? Referrals::maskedName($r['party']) : null, 'message' => $r['message']], $r['ok'] ? 200 : 422);
+    }
+
+    /** ملف سلّمه التاجر أو المساعد لطلب (TAS-2928): رمزه 40 حرفًا لا يُخمَّن مثل رابط تتبع الطلب نفسه */
+    public function deliverable(string $token): StreamedResponse
+    {
+        $d = OrderDeliverable::where('token', $token)->where('kind', 'file')->firstOrFail();
+        abort_unless($d->path && Storage::disk('local')->exists($d->path), 404);
+        $d->increment('downloads');
+
+        return Storage::disk('local')->download($d->path, $d->name);
     }
 
     public function track(string $token): View
     {
-        $order = OnlineOrder::with('items', 'store.establishment', 'store.branch', 'invoice:id,public_id,public_token,number')->where('public_token', $token)->firstOrFail();
+        $order = OnlineOrder::with('items.product.parent', 'deliverables.item', 'branch', 'store.establishment', 'store.branch', 'store.location', 'invoice:id,public_id,public_token,number')->where('public_token', $token)->firstOrFail();
 
-        return view('store.track', ['order' => $order, 'store' => $order->store, 'est' => $order->store->establishment, 'qr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('store.track', $token), 160)]);
+        // داخل تصميم المتجر (TAS-2783): رأسه وأقسامه، والمنتجات بصورها
+        return view('store.track', $this->shared($order->store, null) + ['order' => $order, 'payment' => $order->online_payment_id ? OnlinePayment::find($order->online_payment_id) : null,
+            // LFEEN Pay (TAS-2824): آخر رابط للطلب وحالته، وإمكان إرساله
+            'payRequest' => $order->payRequests()->latest('id')->first(), 'lfeenOn' => $order->status === 'pending_payment' && app(LfeenPay::class)->forCustomers($order->store),
+            'qr' => Barcode::qrDataUri(StoreDomain::route('store.track', $token), 160)]);
     }
 
     public function cancel(Request $request, string $token): RedirectResponse
@@ -109,41 +1314,366 @@ class StorefrontController extends Controller
         $data = $request->validate(['reason' => ['nullable', 'string', 'max:200']]);
         try {
             $this->orders->cancel($order, ($data['reason'] ?? null) ?: 'ألغاه العميل');
-        } catch (ValidationException) {
-            return back()->with('error', __('بدأ الفرع تجهيز طلبك — للإلغاء تواصل مع الفرع.'));
+        } catch (ValidationException $e) {
+            // رسالة السياسة أو المنتجات الرقمية كما هي، وإلا فقد بدأ التجهيز
+            $msg = collect($e->errors())->flatten()->first();
+
+            return back()->with('error', str_contains((string) $msg, 'سياسة') || str_contains((string) $msg, 'الرقمية') ? $msg : __('بدأ الفرع تجهيز طلبك — للإلغاء تواصل مع الفرع.'));
         }
 
         return back()->with('status', __('تم إلغاء الطلب.'));
     }
 
-    private function store(string $slug): OnlineStore
+    /**
+     * رجع العميل إلى إتمام الطلب من صفحة الدفع دون إتمامه (زر الرجوع في المتصفح): يُلغى الطلب غير المدفوع ونية دفعه،
+     * فتعود سلته كما كانت. وإن دُفع أو كانت دفعته قيد التأكيد لا يُلغى، ويُفتح الطلب.
+     */
+    public function abandon(string $token): JsonResponse
     {
-        return OnlineStore::with('establishment', 'branch', 'location')->where('slug', $slug)->firstOrFail();
+        $order = OnlineOrder::with('store')->where('public_token', $token)->firstOrFail();
+        $state = $order->status === 'pending_payment' ? app(StorePayments::class)->closeOpen($order)
+            : ($order->status === 'cancelled' ? 'cancelled' : 'paid');
+        if ($state === null) {
+            $this->orders->cancel($order->fresh(), 'رجع العميل من صفحة الدفع دون إتمامه');
+            $state = 'cancelled';
+        }
+
+        return response()->json(['state' => $state, 'url' => StoreDomain::route('store.track', $order->public_token)]);
     }
 
-    /** الأصناف للعرض: السعر شامل الضريبة، والمتوفر في موقع المتجر بعد المحجوز */
+    /** ملاحظة العميل على طلبه المفتوح (سياسة المتجر customer_notes): تُضاف بوقتها وتظهر للتاجر */
+    public function addNote(Request $request, string $token): RedirectResponse
+    {
+        $order = OnlineOrder::with('store')->where('public_token', $token)->firstOrFail();
+        $data = $request->validate(['note' => ['required', 'string', 'min:2', 'max:500']], [], ['note' => __('الملاحظة')]);
+        if (! $order->store->customer_notes || ! $order->isOpen() || in_array($order->status, OnlineOrder::UNPAID, true) || $order->source) {
+            return back()->with('error', __('لا يمكن إضافة ملاحظة على هذا الطلب الآن — تواصل مع المتجر.'));
+        }
+        $added = DB::transaction(function () use ($order, $data) {
+            $o = OnlineOrder::whereKey($order->id)->lockForUpdate()->first();
+            if (count($o->customer_notes ?? []) >= self::MAX_CUSTOMER_NOTES) {
+                return false;
+            }
+            $o->forceFill(['customer_notes' => [...($o->customer_notes ?? []), ['text' => trim(strip_tags($data['note'])), 'at' => now()->toIso8601String()]]])->save();
+
+            return true;
+        });
+
+        return $added ? back()->with('status', __('أرسلنا ملاحظتك إلى المتجر.')) : back()->with('error', __('وصلت ملاحظاتك إلى الحد الأقصى — تواصل مع المتجر.'));
+    }
+
+    /** إلغاء بعض المنتجات قبل التجهيز (TAS-2783): items[رقم السطر] = الكمية الملغاة */
+    public function cancelItems(Request $request, string $token): RedirectResponse
+    {
+        $order = OnlineOrder::where('public_token', $token)->firstOrFail();
+        $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*' => ['numeric', 'min:0', 'max:100000']], ['items.required' => __('اختر منتجًا واحدًا على الأقل لإلغائه.')]);
+        try {
+            $r = $this->orders->removeItems($order, $data['items']);
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+        $f = number_format($r['order']->total, 2).' '.Currency::symbol($r['order']->store->establishment->currency);
+        $msg = __('ألغينا المنتجات المختارة، وصار إجمالي طلبك :total.', ['total' => $f]);
+        if ($r['refund'] > 0 && $r['order']->paid_online) {
+            $msg .= ' '.($r['refunded'] ? __('ويُعاد إليك :amount إلى وسيلة الدفع نفسها.', ['amount' => number_format($r['refund'], 2)]) : __('وسيعيد المتجر إليك :amount.', ['amount' => number_format($r['refund'], 2)]));
+        }
+
+        return back()->with('status', $msg);
+    }
+
+    /** [store_id, design] لمعاينة تعديل المساعد */
+    private ?array $previewDesign = null;
+
+    /**
+     * معاينة تعديل معلّق من المساعد الذكي (TAS-2839) برابط موقّع لساعتين: تصميم المتجر على الرئيسية، أو الصفحة قبل حفظها.
+     */
+    public function mcpPreview(Request $request, string $slug, string $change): View
+    {
+        abort_unless($request->hasValidSignature(), 403);
+        $store = OnlineStore::where('slug', $slug)->firstOrFail();
+        $c = McpChange::where('establishment_id', $store->establishment_id)->where('public_id', $change)->where('status', 'pending')->firstOrFail();
+        if ($c->target_type === 'store_design' && $c->target_id === $store->id) {
+            $this->previewDesign = [$store->id, $c->after];
+
+            return $this->show($slug);
+        }
+        abort_unless($c->target_type === 'page' && ($c->after['online_store_id'] ?? null) === $store->id, 404);
+        $page = ($c->target_id ? StorePage::find($c->target_id) : null) ?? new StorePage;
+        $page->forceFill(array_diff_key($c->after, ['online_store_id' => 1]))->setRelation('store', $store);
+
+        return $this->pageView($this->store($slug), $page, true);
+    }
+
+    private function store(string $slug): OnlineStore
+    {
+        $store = OnlineStore::with('establishment', 'branch', 'location')->where('slug', $slug)->firstOrFail();
+        // معاينة تعديل تصميم معلّق من المساعد الذكي (TAS-2839): في الذاكرة فقط
+        if ($this->previewDesign && $this->previewDesign[0] === $store->id) {
+            $store->design = $this->previewDesign[1];
+            $store->syncOriginalAttribute('design');
+        }
+        // المتجر على فرع سحابي بلا محل يُستلم منه (TAS-2866): لا يُعرض الاستلام في أي صفحة (للعرض فقط، لا يُحفظ)
+        if ($store->pickup && ! $store->offersPickup()) {
+            $store->pickup = false;
+            $store->syncOriginalAttribute('pickup');
+        }
+
+        return $store;
+    }
+
+    /** الأصناف للعرض: السعر شامل الضريبة، والمتوفر في مصدر مخزون المتجر بعد المحجوز (الطقم: مجموع ما يكفيه كل موقع) */
     private function catalog(OnlineStore $store): array
     {
         $est = $store->establishment;
-        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name', 'taxRate', 'branchPrices', 'parent:id,name,image_path', 'components')->orderBy('name')->get()
+        $products = OnlineOrderService::catalogQuery($store)->with('category:id,public_id,name,name_en', 'brand:id,name', 'taxRate', 'branchPrices', 'parent:id,public_id,name,name_en,image_path,gallery,option_images,rating_avg,rating_count,created_at,preorder,preorder_eta,preorder_pay,preorder_deposit,preorder_limit', 'components', 'modifierGroups')->orderBy('name')->get()
             ->reject(fn (Product $p) => $p->isBundle() && $p->components->isEmpty());
+        // الشراء المسبق (TAS-2878): المتاح = الباقي من حده (بلا حد = بلا قيد)، لا مخزونه
+        $preLeft = Preorders::remaining($products->filter(fn (Product $p) => Preorders::on($p))->pluck('id')->all());
         $stocked = $products->filter(fn (Product $p) => $p->isStocked())->pluck('id')->all();
-        $avail = $stocked ? Reservations::available($store->location_id, $stocked) : [];
-        $levels = DB::table('stock_levels')->where('location_id', $store->location_id)->pluck('quantity', 'product_id');
+        $avail = $stocked ? $store->stockAvailable($stocked) : [];
+        $levels = DB::table('stock_levels')->whereIn('location_id', $store->stockLocationIds())->get(['location_id', 'product_id', 'quantity'])
+            ->groupBy('location_id')->map(fn ($g) => $g->pluck('quantity', 'product_id'));
 
         $list = PriceLists::forStore($store->establishment_id, (int) $store->branch_id);
+        $codes = DigitalGoods::available($products->where('digital_kind', 'codes')->where('type', 'digital')->pluck('id')->all());
+        // سلسلة تصنيف كل صنف من الجذر (استعلامان مهما كان العمق): للفلترة بالتصنيف الأب ومسار التنقل
+        CategoryTree::ancestorsOf($products->pluck('category_id')->all());
+        $catRows = Category::where('establishment_id', $store->establishment_id)->get(['id', 'public_id', 'name', 'name_en'])->keyBy('id');
+        $sold = $this->soldCounts($store, $products->pluck('id')->all());
+        [$offers, $offerEnds] = $this->offerPrices($store, $products->pluck('id')->all());
 
-        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list) {
+        return $products->map(function (Product $p) use ($est, $store, $avail, $levels, $list, $codes, $catRows, $sold, $offers, $offerEnds, $preLeft) {
+            $chain = collect(array_reverse(CategoryTree::ancestorIds($p->category_id)))->map(fn ($id) => $catRows[$id] ?? null)->filter();
+
             $base = $p->salePrice(null, (int) $store->branch_id);
             $price = $list?->priceFor($p, null, 1, $base)['price'] ?? $base;
             $gross = Pricing::line(1, $price, 0, Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat)['line_total'];
-            $stock = $p->isBundle() ? $p->bundleAvailable($levels) : ($p->isStocked() ? max(0, $avail[$p->id]['available'] ?? 0) : null);
+            $stock = $p->isBundle() ? $levels->sum(fn ($l) => $p->bundleAvailable($l)) : ($p->isStocked() ? max(0, $avail[$p->id] ?? 0) : ($p->digital_kind === 'codes' ? $codes[$p->id] ?? 0 : null));
+            if ($pre = Preorders::info($p, $store)) {
+                $stock = $preLeft[$p->id] ?? null;
+            }
 
             return [
-                'id' => $p->id, 'name' => $p->name, 'img' => $p->imageUrl(), 'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null,
-                'category' => $p->category?->name ?? __('أخرى'), 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
+                'id' => $p->id, 'name' => $p->label(), 'img' => $p->imageUrl(), 'thumb' => $p->thumbUrl(), 'parent_id' => $p->parent_id, 'group' => $p->parent?->label(), 'variant' => $p->parent_id ? $p->variantLabel() : null,
+                'url' => StoreDomain::route('store.product', [$store->slug, $p->parent?->public_id ?? $p->public_id]).($p->parent_id ? '?v='.$p->public_id : ''), 'pid' => $p->public_id, 'head' => $p->parent?->public_id ?? $p->public_id,
+                'category' => $p->category?->label() ?? __('أخرى'), 'cat' => $p->category?->public_id ?? '', 'cats' => $chain->pluck('public_id')->all(),
+                'crumbs' => $chain->map(fn (Category $c) => ['cat' => $c->public_id, 'name' => $c->label()])->values()->all(), 'brand' => $p->brand?->name, 'unit' => Product::unitLabel($p->unit), 'price' => $gross,
+                'created' => ($p->parent ?? $p)->created_at?->timestamp ?? 0, 'desc' => $p->parent_id ? null : $p->descriptionLabel(),
+                'vals' => $p->parent_id ? array_filter(array_map('strval', (array) $p->variant_values), 'strlen') : [], // قيم المتغير لفلتر الخيارات
+                'vsort' => (int) $p->variant_sort, // ترتيب المتغير في قالبه (المقاسات بترتيبها القياسي، TAS-2872)
+                'img_opt' => $p->parent?->option_images['option'] ?? null, // الخيار الذي تتبعه الصور (TAS-2871): دوائر البطاقة تُبنى عليه
                 'stock' => $stock, // null = خدمة بدون مخزون
+                'pre' => $pre, // طلب مسبق: {eta, eta_label, pay, pct} أو null
+                'digital' => $p->isDigital(),
+                // خيار إجباري (مقاس، نوع تغليف…) يُختار من صفحة المنتج، فلا يُضاف من البطاقة مباشرة
+                'choose' => $p->modifierGroups->contains(fn ($g) => $g->min_select > 0 && $g->options->isNotEmpty()) || OrderForms::needsInput(OrderForms::of($p)),
+                // للبطاقة (TAS-2841): الصورة الثانية، وتقييم المنتج (على الأب للمتغير)، والمبيعات، والسعر بعد العرض التلقائي
+                'img2' => $p->hoverThumbUrl(), 'rating_avg' => ($p->parent ?? $p)->rating_avg, 'rating_count' => (int) ($p->parent ?? $p)->rating_count,
+                'sold' => $sold[$p->id] ?? 0, 'offer' => $offers[$p->id] ?? null, 'offer_ends' => $offerEnds[$p->id] ?? null,
             ];
         })->filter(fn ($p) => $p['price'] > 0)->values()->all();
+    }
+
+    /** الكمية المبيعة من كل صنف في فواتير المنشأة (بعد المرتجعات) — لـ«تم شراؤه N مرة» في البطاقة */
+    private function soldCounts(OnlineStore $store, array $ids): array
+    {
+        if (! $ids || ! $store->designed()['listing']['card']['sold']) {
+            return [];
+        }
+
+        return DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
+            ->where('invoices.establishment_id', $store->establishment_id)->whereIn('invoices.kind', ['sale', 'credit_note'])->where('invoices.status', 'issued')
+            ->whereIn('invoice_items.product_id', $ids)->groupBy('invoice_items.product_id')
+            ->selectRaw("invoice_items.product_id as pid, SUM(CASE WHEN invoices.kind = 'credit_note' THEN -invoice_items.quantity ELSE invoice_items.quantity END) as qty")
+            ->pluck('qty', 'pid')->map(fn ($q) => max(0, (int) floor((float) $q)))->all();
+    }
+
+    /** سعر الوحدة بعد العروض التلقائية الجارية (لا شيء إن لم يكن هناك عرض) — للسعر المشطوب وشارة الخصم في البطاقة */
+    /** سعر الصنف بعد العروض التلقائية، ونهاية العرض (unix) حين يكون له تاريخ انتهاء — لشارة «لفترة محدودة» (TAS-2976) */
+    private function offerPrices(OnlineStore $store, array $ids): array
+    {
+        $running = $ids ? Promotions::running($store->establishment_id, (int) $store->branch_id) : collect();
+        if ($running->isEmpty()) {
+            return [[], []];
+        }
+        try {
+            $lines = app(SaleService::class)->priceLines($store->establishment, array_map(fn ($id) => ['product_id' => $id, 'quantity' => 1], $ids), (int) $store->branch_id, PriceLists::forStore($store->establishment_id, (int) $store->branch_id));
+        } catch (ValidationException) {
+            return [[], []]; // صنف موقوف (استدعاء) في الكتالوج: تظهر الأسعار بلا عروض
+        }
+        $ends = $running->keyBy('id')->map(fn ($p) => $p->ends_at?->timestamp);
+        $out = $until = [];
+        foreach ($lines as $l) {
+            if ($l['promotion_discount'] > 0 && $l['line_total'] > 0) {
+                $out[$l['product_id']] = round($l['line_total'], 2);
+                if ($end = $ends[$l['promotion_id'] ?? 0] ?? null) {
+                    $until[$l['product_id']] = $end;
+                }
+            }
+        }
+
+        return [$out, $until];
+    }
+
+    /** بيانات تصميم المتجر لصفحات خارج هذا الكونترولر (صفحة التقييم TAS-2843) */
+    public function sharedFor(OnlineStore $store): array
+    {
+        return $this->shared($store, null);
+    }
+
+    /** بيانات كل الصفحات: المتجر والمنشأة والعميل والتصنيفات وبيانات الكتالوج للسلة */
+    private function shared(OnlineStore $store, ?array $products): array
+    {
+        $zones = $store->delivery ? $store->activeZones->each->setRelation('store', $store) : collect();
+        $cats = $this->categoryNodes($store, $products);
+
+        return ['store' => $store, 'est' => $store->establishment, 'products' => $products ?? [], 'zones' => $zones, 'cats' => $cats,
+            'customer' => $customer = StoreCustomers::current($store->establishment_id), 'loginOn' => StoreCustomers::enabled(), 'loginRequired' => ! $customer && StoreCustomers::required($store), 'cur' => Currency::symbol($store->establishment->currency),
+            'hasDigital' => $customer && DigitalDelivery::where('party_id', $customer->id)->exists(), 'favIds' => $customer ? StoreFavorites::ids($store, $customer) : null, 'alertIds' => $customer ? StockAlerts::ids($store, $customer) : null,
+            'cartSync' => $customer && StoreCarts::on($store),
+            'quickView' => $store->designed()['listing']['quick'], // زر العرض السريع في البطاقات (TAS-2817)
+            // مصمم بطاقة المنتج (TAS-2841): الإعدادات، والتقييمات مفعّلة، وحد الشحن المجاني
+            'card' => $store->designed()['listing']['card'], 'grid' => $store->designed()['listing'], 'reviewsOn' => ProductReviews::on($store), 'freeOver' => $store->freeShippingOver(),
+            // المقارنة و«شوهدت مؤخرًا» (TAS-2936): null حين لا يقارن المتجر شيئًا
+            'compare' => ($cs = StoreCompare::settings($store))['on'] && $cs['cats'] ? $cs : null, 'recentOn' => $cs['recent']];
+    }
+
+    /** عمق ما يشترك فيه مساران من الجذر (0 = لا شيء، وبلا تصنيف يتشابه مع بلا تصنيف) */
+    /** بطاقات المتجر للأصناف المرتبطة بالترتيب (المتغير يظهر ببطاقة صنفه الأب) */
+    private function relatedTiles(Collection $tiles, array $ids, callable $kind, string $self): Collection
+    {
+        $keys = collect($ids)->filter(fn ($k) => $kind($k))->sortBy(fn ($k) => Alternatives::ORDER[$k] ?? 9)->keys(); // البديل ثم الجنيس ثم المشابه
+        $parents = Product::withTemplates()->whereIn('id', $keys)->whereNotNull('parent_id')->pluck('parent_id', 'id');
+
+        return $keys->map(fn ($id) => $tiles->firstWhere('key', 'p'.$id) ?? (isset($parents[$id]) ? $tiles->firstWhere('key', 'g'.$parents[$id]) : null))
+            ->filter()->reject(fn ($t) => $t['key'] === $self)->unique('key')->take(8)->values();
+    }
+
+    private function sharedDepth(array $a, array $b): int
+    {
+        if (! $a && ! $b) {
+            return 1;
+        }
+        $n = 0;
+        while (isset($a[$n], $b[$n]) && $a[$n] === $b[$n]) {
+            $n++;
+        }
+
+        return $n;
+    }
+
+    /** بطاقة لكل صنف، والمتغيرات (لون/مقاس) بطاقة واحدة لصنفها الأب */
+    private function tiles(array $products): Collection
+    {
+        return collect($products)->groupBy(fn ($p) => $p['parent_id'] ? 'g'.$p['parent_id'] : 'p'.$p['id'])->map(function (Collection $g, string $key) {
+            $first = $g->first();
+            $stock = $g->contains(fn ($p) => $p['stock'] === null) ? null : $g->sum('stock');
+
+            return [
+                'key' => $key, 'pid' => $first['head'], 'ids' => $g->pluck('id')->all(), 'name' => $first['group'] ?? $first['name'], 'url' => $first['parent_id'] ? strtok($first['url'], '?') : $first['url'],
+                'img' => $g->first(fn ($p) => $p['thumb'])['thumb'] ?? null, 'price' => $g->min('price'), 'price_max' => $g->max('price'),
+                'stock' => $stock, 'pre' => $first['pre'] ?? null, 'options' => $first['parent_id'] ? $g->count() : 0, 'add' => $first['parent_id'] || $first['choose'] ? null : $first['id'],
+                'cat' => $first['cat'], 'cats' => $first['cats'], 'category' => $first['category'], 'brand' => $first['brand'], 'created' => $first['created'],
+                // أسماء المتغيرات والماركة والقسم وآبائه: «إلكترونيات» تجد الكيبلات والشواحن (TAS-2867)
+                'search' => $g->pluck('name')->join(' ').' '.$first['brand'].' '.collect($first['crumbs'])->pluck('name')->join(' '),
+                // قيم الخيارات في متغيرات البطاقة: {اللون: [أسود، أبيض]، المقاس: [42، 43]}
+                'img_opt' => $first['img_opt'] ?? null,
+                'opts' => $g->flatMap(fn ($p) => collect($p['vals'] ?? [])->map(fn ($v, $k) => [$k, $v])->values())->groupBy(0)->map(fn ($r) => $r->pluck(1)->unique()->values()->all())->all(),
+                // البطاقة (TAS-2841): الصورة الثانية، والتقييم، والمبيعات، والسعر بعد العرض (الأقل بين الخيارات)
+                'img2' => $g->first(fn ($p) => $p['img2'])['img2'] ?? null,
+                'rating_avg' => $first['rating_avg'] !== null ? (float) $first['rating_avg'] : null, 'rating_count' => $first['rating_count'] ?? 0,
+                'sold' => $g->sum('sold'),
+                'offer' => $g->contains(fn ($p) => $p['offer'] !== null) ? $g->min(fn ($p) => $p['offer'] ?? $p['price']) : null,
+                'offer_ends' => $g->max('offer_ends'), // أي خيار عليه عرض له تاريخ انتهاء (TAS-2976)
+                'variants' => $first['parent_id'] ? $g->sortBy('vsort')->map(fn ($p) => ['id' => $p['id'], 'vals' => $p['vals'], 'label' => $p['variant'], 'img' => $p['thumb'], 'price' => $p['price'], 'offer' => $p['offer'],
+                    'stock' => $p['stock'], 'url' => $p['url'], 'add' => $p['choose'] ? null : $p['id']])->values()->all() : [],
+            ];
+        })->values();
+    }
+
+    /** الأكثر مبيعًا في 90 يومًا (كل فروع المنشأة) */
+    private function bestSellers(OnlineStore $store): array
+    {
+        return DB::table('invoice_items')->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
+            ->where('invoices.establishment_id', $store->establishment_id)->where('invoices.kind', 'sale')->where('invoices.status', 'issued')
+            ->where('invoices.issued_at', '>=', now()->subDays(90))->whereNotNull('invoice_items.product_id')
+            ->groupBy('invoice_items.product_id')->orderByRaw('SUM(invoice_items.quantity) DESC')->limit(40)
+            ->pluck('invoice_items.product_id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /**
+     * خيارات المنتج وخدماته الإضافية في صفحته (TAS-2786): مجموعات إضافات الصنف بحدها الأدنى والأعلى،
+     * وسعر كل خيار شاملًا الضريبة كما يُعرض سعر المنتج (0 = مجانًا).
+     */
+    private function optionGroups(OnlineStore $store, Product $product): array
+    {
+        $est = $store->establishment;
+        $vat = Tax::forSale($product, $est)['vat_rate'];
+
+        return $product->modifierGroups->filter(fn ($g) => $g->options->isNotEmpty())->map(fn ($g) => [
+            'id' => $g->id, 'name' => app()->getLocale() === 'en' && $g->name_en ? $g->name_en : $g->name, 'min' => (int) $g->min_select, 'max' => $g->max_select ? (int) $g->max_select : null,
+            'options' => $g->options->map(fn ($o) => ['id' => $o->id, 'name' => app()->getLocale() === 'en' && $o->name_en ? $o->name_en : $o->name, 'default' => (bool) $o->is_default, 'img' => $o->imageUrl(),
+                'price' => (float) $o->price > 0 ? Pricing::line(1, (float) $o->price, 0, $vat, (bool) $est->prices_include_vat)['line_total'] : 0.0])->values()->all(),
+        ])->values()->all();
+    }
+
+    /** بيانات السيارة لصفحتها: الأوراق المختلفة بين الفئات (مع المتغيرات التي تخص كلًا منها)، وتصنيف الصور، والتمويل والعربون، وnull لغير السيارة */
+    private function vehicle(OnlineStore $store, Product $head, Collection $models): ?array
+    {
+        $est = $store->establishment;
+        if (! Vehicles::isVehicle($head) || ! Vehicles::on($est)) {
+            return null;
+        }
+        $sheets = [];
+        foreach ($models as $id => $m) {
+            $sheet = Vehicles::sheet($est, $head, $m);
+            $hash = md5(json_encode($sheet));
+            $sheets[$hash] ??= ['ids' => [], 'sheet' => $sheet];
+            $sheets[$hash]['ids'][] = (int) $id;
+        }
+
+        return [
+            'sheets' => array_values($sheets),
+            'photos' => Vehicles::photoCats($head),
+            'showcase' => Vehicles::showcaseView($est, $head, array_map('intval', $models->keys()->all())) ?: null,
+            'brochure_url' => StoreDomain::route('store.vehicle-brochure', [$store->slug, $head->public_id]),
+            // تبويبا المعاينة 360° (TAS-3021 المرحلة 2): الدوران بعد الخارجية، والبانوراما بعد الداخلية
+            'cats' => Vehicles::galleryCats(),
+            'view360' => Vehicles::view360Urls($head),
+            'finance' => Vehicles::finance($est),
+            'deposit' => Vehicles::settings($est)['deposit'],
+            'test_drive' => Vehicles::settings($est)['test_drive'],
+            // التوفر حسب الفرع (#89): الفروع التي لها محل، ولكل متغير عدد المتاح والقادم في كل فرع
+            'stock' => [
+                'branches' => Vehicles::branches($est)->map(fn ($b) => ['id' => $b->id, 'name' => $b->name])->values()->all(),
+                'avail' => (object) Vehicles::availability($head),
+                'store_branch' => (int) $store->branch_id,
+            ] + ['transfer' => __(($st = Vehicles::settings($est)['stock'])['transfer']), 'order' => __($st['order'])] + $st,
+            'lead_url' => StoreDomain::route('store.vehicle-lead', $store->slug),
+            'inspection' => ($ins = Vehicles::inspectionReport($head)) ? $ins + ['url' => StoreDomain::route('store.vehicle-report', [$store->slug, $head->public_id])] : null,
+        ];
+    }
+
+    /** جدول المواصفات: ما كتبه التاجر والماركة والضمان والسعرات مع الرمز والوحدة، ولا يظهر إن لم يكتب التاجر شيئًا من ذلك (TAS-2786) */
+    private function specs(Product $head, Product $selected): array
+    {
+        $written = Product::localizedSpecs($selected->specs ?: $head->specs ?: []);
+        $storage = $head->storage_public ? $head->storageLabel() : null;
+        if (! $written && ! $head->brand?->name && ! $head->warranty_months && ! $head->calories && ! $storage) {
+            return [];
+        }
+        $rows = array_filter([
+            __('الماركة') => $head->brand?->name,
+            __('رمز المنتج') => $selected->sku,
+            __('الوحدة') => Vehicles::isVehicle($head) ? null : Product::unitLabel($selected->unit), // السيارة لا وحدة لها (TAS-2931)
+            __('الضمان') => $head->warranty_months ? trans_choice('{1} شهر|{2} شهران|[3,10] :count أشهر|[11,*] :count شهرًا', $head->warranty_months) : null,
+            __('السعرات الحرارية') => $head->calories ? $head->calories.' '.__('سعرة') : null,
+            __('التخزين') => $storage ? $storage.' — '.__(Product::STORAGE[$head->storage][1]) : null,
+        ]);
+        foreach ($written as $label => $value) {
+            $rows[$label] = $value;
+        }
+
+        return $rows;
     }
 }

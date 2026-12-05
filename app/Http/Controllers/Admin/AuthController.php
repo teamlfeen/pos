@@ -20,7 +20,7 @@ class AuthController extends Controller
     {
         $credentials = $request->validate(['email' => ['required', 'email'], 'password' => ['required', 'string']]);
         if (! Auth::guard('platform')->attempt([...$credentials, 'is_active' => true], $request->boolean('remember'))) {
-            throw ValidationException::withMessages(['email' => 'بيانات الدخول غير صحيحة.']);
+            throw ValidationException::withMessages(['email' => __('بيانات الدخول غير صحيحة.')]);
         }
         $request->session()->regenerate();
         Auth::guard('platform')->user()->forceFill(['last_login_at' => now()])->save();

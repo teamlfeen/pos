@@ -85,7 +85,7 @@
                         @php $envs = ZatcaEgsUnit::environments(); @endphp
                         @if (count($envs) > 1)
                         <div class="min-w-44 flex-1"><label class="label">{{ __('البيئة') }}</label>
-                            <select name="environment" class="input">@foreach ($envs as $k => $l)<option value="{{ $k }}" @selected(($egs?->environment ?? 'simulation') === $k)>{{ __($l) }}</option>@endforeach</select>
+                            <select name="environment" class="input" required>@foreach ($envs as $k => $l)<option value="{{ $k }}" @selected(($egs?->environment ?? 'simulation') === $k)>{{ __($l) }}</option>@endforeach</select>
                         </div>
                         @else
                         <input type="hidden" name="environment" value="{{ array_key_first($envs) }}">
@@ -178,7 +178,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="py-6 text-center text-slate-500">{{ __('لا توجد فواتير معلّقة أو مرفوضة.') }}</td></tr>
+                <x-empty-row cols="7">{{ __('لا توجد فواتير معلّقة أو مرفوضة.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>

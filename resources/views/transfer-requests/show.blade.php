@@ -50,7 +50,7 @@
                     @foreach ($req->items as $i)
                         @php $have = (float) ($src[$i->product_id] ?? 0); @endphp
                         <tr>
-                            <td>{{ $i->product->name }}<span class="text-xs text-slate-500"> · {{ App\Models\Product::unitLabel($i->product->unit) }}</span>@if ($i->note)<div class="text-xs text-slate-500">{{ $i->note }}</div>@endif</td>
+                            <td>{{ $i->product->name }}<span class="text-xs text-slate-500"> · {{ App\Models\Product::unitLabel($i->product->unit) }}</span>@if ($st = $i->product->storageLabel())<span class="badge ms-1" title="{{ __('ظروف التخزين') }}">{{ $st }}</span>@endif @if ($i->note)<div class="text-xs text-slate-500">{{ $i->note }}</div>@endif</td>
                             <td class="text-end tabular-nums">{{ $qty($i->quantity) }}</td>
                             <td @class(['text-end tabular-nums', 'font-semibold text-rose-600' => $req->status === 'pending' && $have < $i->quantity, 'text-slate-500' => ! ($req->status === 'pending' && $have < $i->quantity)])>{{ $qty($have) }}</td>
                             <td class="text-end tabular-nums text-slate-500 max-sm:hidden">{{ $qty($dst[$i->product_id] ?? 0) }}</td>

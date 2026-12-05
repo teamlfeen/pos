@@ -25,28 +25,48 @@ class ApplePass
     public static function json(WalletPass $pass): array
     {
         $c = $pass->content();
+        $colors = $pass->colors();
         $money = fn (float $v) => ['value' => $v, 'currencyCode' => 'SAR'];
-        // بطاقة الهدية: الرصيد مرسوم في الشريط العلوي برمز الريال (Strip)، فلا حقل رئيسي فوقه
-        $primary = $c['kind'] === 'gift'
-            ? []
-            : ($c['points'] !== null ? [['key' => 'points', 'label' => __('النقاط'), 'value' => $c['points'], 'changeMessage' => __('رصيد نقاطك الآن %@')]] : [['key' => 'code', 'label' => __('رقم العميل'), 'value' => $c['display_code']]]);
-        $secondary = array_values(array_filter([
-            ['key' => 'title', 'label' => __('البطاقة'), 'value' => $c['title']],
-            $c['holder'] ? ['key' => 'holder', 'label' => $c['kind'] === 'gift' ? __('المستلم') : __('العميل'), 'value' => $c['holder']] : null,
-            $c['points_value'] !== null ? ['key' => 'value', 'label' => __('قيمة النقاط'), ...$money($c['points_value'])] : null,
-        ]));
-        // حقل التاريخ مع dateStyle يجب أن يكون تاريخًا ووقتًا كاملين (ISO 8601)، وإلا رفض الآيفون البطاقة كلها
-        $auxiliary = array_values(array_filter([
-            $c['kind'] === 'gift' || $c['points'] !== null ? ['key' => 'number', 'label' => $c['kind'] === 'gift' ? __('رقم البطاقة') : __('رقم العميل'), 'value' => $c['display_code']] : null,
-            $c['expires'] ? ['key' => 'expires', 'label' => __('صالحة حتى'), 'value' => $c['expires']->copy()->startOfDay()->toIso8601String(), 'dateStyle' => 'PKDateStyleMedium', 'timeStyle' => 'PKDateStyleNone', 'ignoresTimeZone' => true] : null,
-            $c['status'] ? ['key' => 'status', 'label' => __('الحالة'), 'value' => $c['status']] : null,
-        ]));
+        if ($c['kind'] === 'gift') {
+            // بطاقة الهدية: الرصيد مرسوم في الشريط العلوي برمز الريال (Strip)، فلا حقل رئيسي فوقه
+            [$header, $primary] = [[['key' => 'brand', 'label' => '', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], []];
+            $secondary = array_values(array_filter([
+                ['key' => 'title', 'label' => __('البطاقة'), 'value' => $c['title']],
+                $c['holder'] ? ['key' => 'holder', 'label' => __('المستلم'), 'value' => $c['holder']] : null,
+            ]));
+            // حقل التاريخ مع dateStyle يجب أن يكون تاريخًا ووقتًا كاملين (ISO 8601)، وإلا رفض الآيفون البطاقة كلها
+            $auxiliary = array_values(array_filter([
+                ['key' => 'number', 'label' => __('رقم البطاقة'), 'value' => $c['display_code']],
+                $c['expires'] ? ['key' => 'expires', 'label' => __('صالحة حتى'), 'value' => $c['expires']->copy()->startOfDay()->toIso8601String(), 'dateStyle' => 'PKDateStyleMedium', 'timeStyle' => 'PKDateStyleNone', 'ignoresTimeZone' => true] : null,
+                $c['status'] ? ['key' => 'status', 'label' => __('الحالة'), 'value' => $c['status']] : null,
+            ]));
+        } elseif ($c['kind'] === 'discount') {
+            // بطاقة الخصم (TAS-2984): اسم الشبكة في الرأس، والخطة والحامل، والرقم والصلاحية والحالة
+            [$header, $primary] = [[['key' => 'brand', 'label' => '', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], []];
+            $secondary = array_values(array_filter([
+                ['key' => 'title', 'label' => __('العضوية'), 'value' => $c['title']],
+                $c['holder'] ? ['key' => 'holder', 'label' => __('حامل البطاقة'), 'value' => $c['holder']] : null,
+            ]));
+            $auxiliary = array_values(array_filter([
+                ['key' => 'number', 'label' => __('رقم البطاقة'), 'value' => $c['display_code']],
+                ['key' => 'expires', 'label' => __('صالحة حتى'), 'value' => $c['expires']->copy()->startOfDay()->toIso8601String(), 'dateStyle' => 'PKDateStyleMedium', 'timeStyle' => 'PKDateStyleNone', 'ignoresTimeZone' => true],
+                $c['status'] ? ['key' => 'status', 'label' => __('الحالة'), 'value' => $c['status']] : null,
+            ]));
+        } else {
+            [$header, $primary, $secondary, $auxiliary] = self::memberFields($c, $money);
+        }
         $back = array_values(array_filter([
+            ...($c['kind'] === 'member' ? self::memberBack($c, $money) : []),
             $c['kind'] === 'gift' ? ['key' => 'balance', 'label' => __('الرصيد'), 'changeMessage' => __('رصيد البطاقة الآن %@'), ...$money($c['balance'])] : null,
             $c['message'] ? ['key' => 'message', 'label' => __('الرسالة'), 'value' => $c['message']] : null,
+            ! empty($c['footer']) ? ['key' => 'footer', 'label' => $c['title'], 'value' => $c['footer']] : null,
             ['key' => 'store', 'label' => __('المتجر'), 'value' => $c['store']],
             ['key' => 'link', 'label' => __('تفاصيل البطاقة'), 'value' => $pass->publicUrl()],
-            ['key' => 'how', 'label' => __('طريقة الاستخدام'), 'value' => $c['kind'] === 'gift' ? __('اعرض الرمز عند الدفع ليُخصم المبلغ من رصيد البطاقة.') : __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.')],
+            ['key' => 'how', 'label' => __('طريقة الاستخدام'), 'value' => match ($c['kind']) {
+                'gift' => __('اعرض الرمز عند الدفع ليُخصم المبلغ من رصيد البطاقة.'),
+                'discount' => __('اعرض الرمز عند الشريك قبل الدفع ليمسحه ويطبق خصمك.'),
+                default => __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.'),
+            }],
         ]));
 
         return array_filter([
@@ -57,25 +77,86 @@ class ApplePass
             'organizationName' => $c['store'],
             'description' => $c['title'].' — '.$c['store'],
             // اسم البراند حقل في رأس البطاقة (يمينها) لا logoText (يسارها بجانب الشعار)
-            'backgroundColor' => 'rgb(9,9,11)',
-            'foregroundColor' => 'rgb(255,255,255)',
-            'labelColor' => 'rgb(161,161,170)',
+            'backgroundColor' => self::rgb($colors['bg']),
+            'foregroundColor' => self::rgb($colors['fg']),
+            'labelColor' => self::rgb($colors['label']),
             'webServiceURL' => url('/api/wallet/apple'),
             'authenticationToken' => $pass->auth_token,
             'expirationDate' => $c['expires']?->copy()->endOfDay()->toIso8601String(),
             'voided' => $c['voided'] ?: null,
-            'barcodes' => [['format' => 'PKBarcodeFormatQR', 'message' => $c['code'], 'messageEncoding' => 'iso-8859-1', 'altText' => $c['display_code']]],
-            'storeCard' => ['headerFields' => [['key' => 'brand', 'label' => '', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
+            'barcodes' => self::barcodes($c),
+            'storeCard' => ['headerFields' => $header, 'primaryFields' => $primary, 'secondaryFields' => $secondary, 'auxiliaryFields' => $auxiliary, 'backFields' => $back],
         ], fn ($v) => $v !== null);
     }
 
+    /**
+     * حقول بطاقة العميل حسب تصميمها (TAS-2966): الرأس (العنوان فوق اسم العلامة، ثم حقول الرأس)، والرئيسي على الشريط
+     * (وتسميته نص الشريط إن كُتب، أو نص الشريط وحده بلا حقل رئيسي)، ثم الحقول الثانوية في صفين (أربعة معًا على الأكثر، والحالة أولًا).
+     */
+    private static function memberFields(array $c, \Closure $money): array
+    {
+        $e = $c['entries'];
+        $field = function (array $x, string $place) use ($money) {
+            $key = ['balance' => 'credit', 'name' => 'holder', 'code' => $place === 'primary' ? 'code' : 'number'][$x['field']] ?? $x['field'];
+            $f = ['key' => $key, 'label' => $x['label']] + ($x['type'] === 'money' ? $money((float) $x['value']) : ['value' => $x['value']]);
+            $change = ['points' => __('رصيد نقاطك الآن %@'), 'tier' => __('مستواك الآن %@'), 'balance' => __('رصيدك الآن %@')][$x['field']] ?? null;
+
+            return $change ? $f + ['changeMessage' => $change] : $f;
+        };
+        $header = [$c['brand'] !== null
+            ? ['key' => 'brand', 'label' => $c['title'], 'value' => $c['brand'], 'textAlignment' => 'PKTextAlignmentRight']
+            : ['key' => 'brand', 'label' => '', 'value' => $c['title'], 'textAlignment' => 'PKTextAlignmentRight']];
+        foreach ($e['header'] as $x) {
+            $header[] = $field($x, 'header');
+        }
+        $primary = array_map(fn ($x) => $field($x, 'primary'), $e['primary']);
+        if ($c['strip_text']) {
+            $primary = $primary ? [['label' => $c['strip_text']] + $primary[0]] : [['key' => 'strip', 'label' => '', 'value' => $c['strip_text']]];
+        }
+        $rest = [...($c['status'] ? [['key' => 'status', 'label' => __('الحالة'), 'value' => $c['status']]] : []), ...array_map(fn ($x) => $field($x, 'secondary'), $e['secondary'])];
+        $rest = array_slice($rest, 0, 4);
+
+        return [$header, $primary, array_slice($rest, 0, 2), array_slice($rest, 2)];
+    }
+
+    /** حقول خلف بطاقة العميل: الحقول المنقولة إلى الخلف، ثم روابط التواصل (يتعرف عليها الآيفون فتُفتح بلمسة) */
+    private static function memberBack(array $c, \Closure $money): array
+    {
+        $back = [];
+        foreach ($c['entries']['back'] as $x) {
+            $back[] = ['key' => 'b_'.$x['field'], 'label' => $x['label']] + ($x['type'] === 'money' ? $money((float) $x['value']) : ['value' => $x['value']]);
+        }
+        foreach ($c['contacts'] as $l) {
+            $back[] = ['key' => 'c_'.$l['key'], 'label' => $l['label'], 'value' => $l['url'] && ! str_starts_with($l['url'], 'tel:') && ! str_starts_with($l['url'], 'mailto:') ? $l['url'] : $l['value']];
+        }
+
+        return $back;
+    }
+
+    /** الرمز: QR أو باركود Code 128 أو بلا رمز (بطاقة العميل)، ونص تحته من التصميم */
+    private static function barcodes(array $c): ?array
+    {
+        $format = ['qr' => 'PKBarcodeFormatQR', 'code128' => 'PKBarcodeFormatCode128'][$c['barcode'] ?? 'qr'] ?? null;
+        if (! $format) {
+            return null;
+        }
+        $alt = array_key_exists('barcode_text', $c) ? $c['barcode_text'] : $c['display_code'];
+
+        return [array_filter(['format' => $format, 'message' => $c['code'], 'messageEncoding' => 'iso-8859-1', 'altText' => $alt], fn ($v) => $v !== null)];
+    }
+
     /** ملف ‎.pkpass: الملفات، وmanifest.json ببصمات SHA-1، وsignature (CMS منفصل بصيغة DER) */
+    private static function rgb(string $hex): string
+    {
+        return 'rgb('.implode(',', array_map(fn ($i) => hexdec(substr($hex, $i, 2)), [1, 3, 5])).')';
+    }
+
     public static function build(WalletPass $pass): string
     {
         if (! self::enabled()) {
             throw new RuntimeException('Apple Wallet is not configured.');
         }
-        $files = ['pass.json' => json_encode(self::json($pass), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)] + Images::apple($pass->establishment) + Strip::apple($pass->content());
+        $files = ['pass.json' => json_encode(self::json($pass), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)] + Images::apple($pass->establishment, $pass->logoPath()) + Strip::apple($pass->content(), $pass->design(), $pass->colors());
         $manifest = json_encode(array_map('sha1', $files), JSON_UNESCAPED_SLASHES);
         $files['manifest.json'] = $manifest;
         $files['signature'] = self::sign($manifest);

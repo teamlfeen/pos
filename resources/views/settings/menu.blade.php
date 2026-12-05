@@ -1,0 +1,345 @@
+@php
+    $icons = [
+        'dine_in' => 'M4 10h16M6 10v10M18 10v10M8 6h8',
+        'pickup' => 'M5 8h14l-1 12H6zM9 8V6a3 3 0 016 0v2',
+        'curbside' => 'M5 16h14v-4l-2-5H7l-2 5zM5 16v2M19 16v2M8 13h.01M16 13h.01',
+        'delivery' => 'M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z',
+    ];
+    $hints = [
+        'dine_in' => 'الزبون داخل المطعم يطلب من جواله ويختار طاولته، أو يطلب بلا طاولة. وطلب الطاولة برمزها يبقى كما هو في صفحة الطاولات.',
+        'pickup' => 'يطلب الزبون ويأتي ليستلم من الكاونتر، ويختار «في أقرب وقت» أو وقتًا محددًا اليوم.',
+        'curbside' => 'يكتب الزبون نوع سيارته ولونها ولوحتها وموقع الوقوف، فيوصل الموظف الطلب إليه.',
+        'delivery' => 'يكتب الزبون عنوانه ويرسل موقعه من الجوال، ورسوم التوصيل تُضاف إلى طلبه.',
+    ];
+@endphp
+<x-layouts.app :title="__('المنيو الإلكتروني')">
+    <x-slot:subtitle>{{ __('قائمة طعام لكل فرع برابط ورمز QR، يتصفحها الزبون من جواله ويطلب منها بالطريقة التي توفرها: محلي، أو استلام، أو من السيارة، أو توصيل.') }}</x-slot:subtitle>
+    <x-slot:actions>
+        @if ($branches->count() > 1)
+            <form method="GET" class="flex items-center gap-2">
+                <label class="sr-only" for="mBranch">{{ __('الفرع') }}</label>
+                <select id="mBranch" name="branch" class="input !py-1.5" onchange="this.form.submit()">
+                    @foreach ($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $branch?->id)>{{ $b->name }}</option>@endforeach
+                </select>
+            </form>
+        @endif
+        @if ($branch && $addon)<a href="{{ route('menu-settings.layout', ['branch' => $branch->id]) }}" class="btn btn-ghost border border-slate-300 dark:border-slate-700" data-menu-layout-link>{{ __('أقسام المنيو ومنتجاته') }}</a>@endif
+        @if ($branch && $addon)<a href="{{ route('menu-settings.design') }}" class="btn btn-ghost border border-slate-300 dark:border-slate-700" data-menu-design-link>{{ __('تصميم المنيو') }}</a>@endif
+        @if ($branch && $addon)<a href="{{ $branch->menuUrl() }}" target="_blank" rel="noopener" class="btn btn-primary">{{ __('فتح المنيو') }} ↗</a>@endif
+    </x-slot:actions>
+
+    @if (! $addon || ! $branch)
+        {{-- بلا نشاط مطعم: خطوات التفعيل بدل أن تختفي الصفحة --}}
+        <section class="card mx-auto max-w-2xl">
+            <h2 class="text-lg font-bold">{{ __('فعّل المنيو الإلكتروني في خطوتين') }}</h2>
+            <p class="mt-1 text-sm text-slate-500">{{ __('المنيو الإلكتروني جزء من وضع المطعم والمقهى، ويعمل في الفروع التي نشاطها «مطاعم».') }}</p>
+            <ol class="mt-4 space-y-3">
+                <li class="flex items-start gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                    <span @class(['grid size-7 shrink-0 place-items-center rounded-full text-sm font-bold', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $addon, 'bg-slate-100 dark:bg-slate-800' => ! $addon])>{{ $addon ? '✓' : '1' }}</span>
+                    <div class="min-w-0 flex-1">
+                        <div class="font-semibold">{{ __('فعّل إضافة «المطعم والمقهى»') }}</div>
+                        <p class="text-sm text-slate-500">{{ __('فيها الطاولات وشاشة المطبخ والمنيو الإلكتروني.') }}</p>
+                    </div>
+                    @unless ($addon)<a href="{{ route('addons.index') }}" class="btn btn-ghost shrink-0">{{ __('الإضافات') }}</a>@endunless
+                </li>
+                <li class="flex items-start gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                    <span @class(['grid size-7 shrink-0 place-items-center rounded-full text-sm font-bold', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => (bool) $branch, 'bg-slate-100 dark:bg-slate-800' => ! $branch])>{{ $branch ? '✓' : '2' }}</span>
+                    <div class="min-w-0 flex-1">
+                        <div class="font-semibold">{{ __('اجعل نشاط الفرع «مطاعم»') }}</div>
+                        <p class="text-sm text-slate-500">{{ __('من صفحة الفروع، اختر للفرع نشاطًا من فئة المطاعم والمقاهي.') }}</p>
+                    </div>
+                    @unless ($branch)<a href="{{ route('branches.index') }}" class="btn btn-ghost shrink-0">{{ __('الفروع') }}</a>@endunless
+                </li>
+            </ol>
+        </section>
+    @else
+        @php $on = collect($settings)->filter(fn ($m) => $m['on'])->keys(); @endphp
+        <div class="grid gap-6 xl:grid-cols-[1fr_22rem]">
+            <form method="POST" action="{{ route('menu-settings.update', $branch) }}" class="min-w-0 space-y-4" id="menuForm">
+                @csrf @method('PUT')
+                <section class="card">
+                    <div class="mb-1 flex flex-wrap items-center gap-2">
+                        <h2 class="text-lg font-bold">{{ __('طرق الطلب') }}</h2>
+                        <span @class(['badge', 'badge-success' => $on->isNotEmpty()])>{{ $on->isNotEmpty() ? __('الطلب متاح') : __('للعرض فقط') }}</span>
+                    </div>
+                    <p class="mb-4 text-sm text-slate-500">{{ __('فعّل ما يوفره الفرع. يختار الزبون الطريقة أولًا ثم الأصناف، ويصل طلبه إلى نقطة البيع («الطاولات» ← طلبات الضيوف) لتأكيده، ثم إلى المطبخ بنوعه.') }}</p>
+                    <div class="grid gap-3 md:grid-cols-2">
+                        @foreach (\App\Services\MenuOrdering::METHODS as $m => $label)
+                            @php $s = $settings[$m]; @endphp
+                            <fieldset class="rounded-xl border border-slate-200 p-4 has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white" data-method="{{ $m }}">
+                                <legend class="sr-only">{{ __($label) }}</legend>
+                                <label class="flex cursor-pointer items-start gap-3">
+                                    <svg class="mt-0.5 size-6 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $icons[$m] }}"/></svg>
+                                    <span class="min-w-0 flex-1"><span class="block font-semibold">{{ __($label) }}</span><span class="block text-xs text-slate-500">{{ __($hints[$m]) }}</span></span>
+                                    <input type="hidden" name="ordering[{{ $m }}][on]" value="0">
+                                    <input type="checkbox" name="ordering[{{ $m }}][on]" value="1" class="mt-1 size-5 shrink-0" @checked(old("ordering.$m.on", $s['on'])) data-toggle>
+                                </label>
+                                <div class="mt-3 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 dark:border-slate-800" data-conds>
+                                    <div>
+                                        <label class="label" for="min-{{ $m }}">{{ $m === 'delivery' ? __('مدة التوصيل (دقيقة)') : __('مدة التحضير (دقيقة)') }}</label>
+                                        <input id="min-{{ $m }}" type="number" name="ordering[{{ $m }}][minutes]" min="0" max="240" class="input" dir="ltr" inputmode="numeric" value="{{ old("ordering.$m.minutes", $s['minutes']) }}">
+                                    </div>
+                                    <div>
+                                        <label class="label" for="tm-{{ $m }}">{{ __('توقيت الطلب') }}</label>
+                                        <select id="tm-{{ $m }}" name="ordering[{{ $m }}][timing]" class="input">
+                                            @foreach (['now' => 'فوري فقط', 'scheduled' => 'مجدول فقط', 'both' => 'فوري أو مجدول'] as $k => $t)<option value="{{ $k }}" @selected(old("ordering.$m.timing", $s['timing']) === $k)>{{ __($t) }}</option>@endforeach
+                                        </select>
+                                    </div>
+                                    @if ($m === 'dine_in')
+                                        <div class="col-span-2 grid gap-3 sm:grid-cols-2">
+                                            <fieldset>
+                                                <legend class="label">{{ __('نوع الجلوس') }}</legend>
+                                                <div class="flex flex-wrap gap-3 text-sm">
+                                                    @foreach (\App\Services\MenuOrdering::SEATING as $k => $t)<label class="flex items-center gap-1.5"><input type="checkbox" name="ordering[dine_in][seating][]" value="{{ $k }}" @checked(in_array($k, old('ordering.dine_in.seating', $s['seating']), true))> {{ __($t) }}</label>@endforeach
+                                                </div>
+                                            </fieldset>
+                                            <fieldset>
+                                                <legend class="label">{{ __('الجلسة') }}</legend>
+                                                <div class="flex flex-wrap gap-3 text-sm">
+                                                    @foreach (\App\Services\MenuOrdering::SESSIONS as $k => $t)<label class="flex items-center gap-1.5"><input type="checkbox" name="ordering[dine_in][sessions][]" value="{{ $k }}" @checked(in_array($k, old('ordering.dine_in.sessions', $s['sessions']), true))> {{ __($t) }}</label>@endforeach
+                                                </div>
+                                            </fieldset>
+                                            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="ordering[dine_in][guests]" value="0"><input type="checkbox" name="ordering[dine_in][guests]" value="1" @checked(old('ordering.dine_in.guests', $s['guests']))> {{ __('يحدد الزبون عدد الأشخاص') }}</label>
+                                            <div>
+                                                <label class="label" for="maxG">{{ __('أقصى عدد للأشخاص') }}</label>
+                                                <input id="maxG" type="number" min="1" max="50" name="ordering[dine_in][max_guests]" class="input" dir="ltr" inputmode="numeric" value="{{ old('ordering.dine_in.max_guests', $s['max_guests']) }}">
+                                            </div>
+                                            <p class="col-span-full text-xs text-slate-500">{{ __('لا تختر شيئًا في نوع الجلوس أو الجلسة إن لم يكن في المحل تقسيم، فلا يُسأل الزبون عنه.') }} · {{ $tables ? __(':n طاولة يختار منها الزبون', ['n' => $tables]) : __('لا طاولات في الفرع: يطلب الزبون بلا طاولة.') }} <a href="{{ route('restaurant.tables.index', ['branch' => $branch->id]) }}" class="underline">{{ __('الطاولات') }}</a></p>
+                                        </div>
+                                    @elseif ($m === 'curbside')
+                                        <div class="col-span-2">
+                                            <p class="label">{{ __('بيانات السيارة التي يكتبها الزبون') }}</p>
+                                            <div class="grid gap-2 sm:grid-cols-2">
+                                                @foreach (\App\Services\MenuOrdering::CAR_LABELS as $f => $t)
+                                                    <label class="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-1.5 text-sm dark:bg-slate-800/60">
+                                                        <span>{{ __($t) }}</span>
+                                                        <select name="ordering[curbside][fields][{{ $f }}]" class="input !w-auto !py-1 text-xs" aria-label="{{ __($t) }}">
+                                                            @foreach (['required' => 'مطلوب', 'optional' => 'اختياري', 'off' => 'لا يظهر'] as $k => $o)<option value="{{ $k }}" @selected(old("ordering.curbside.fields.$f", $s['fields'][$f]) === $k)>{{ __($o) }}</option>@endforeach
+                                                        </select>
+                                                    </label>
+                                                @endforeach
+                                            </div>
+                                            <p class="mt-1 text-xs text-slate-500">{{ __('تظهر للكاشير في الطلب وعلى تذكرة المطبخ.') }}</p>
+                                        </div>
+                                    @elseif ($m === 'delivery')
+                                        <div>
+                                            <label class="label" for="dFee">{{ __('رسوم التوصيل') }}</label>
+                                            <input id="dFee" type="number" step="0.01" min="0" max="500" name="ordering[delivery][fee]" class="input" dir="ltr" inputmode="decimal" value="{{ old('ordering.delivery.fee', $s['fee'] ?: '') }}" placeholder="0.00">
+                                        </div>
+                                        <div>
+                                            <label class="label" for="dMin">{{ __('الحد الأدنى للطلب') }}</label>
+                                            <input id="dMin" type="number" step="0.01" min="0" max="10000" name="ordering[delivery][min]" class="input" dir="ltr" inputmode="decimal" value="{{ old('ordering.delivery.min', $s['min'] ?: '') }}" placeholder="0.00">
+                                        </div>
+                                        <div class="col-span-2">
+                                            <label class="label" for="dArea">{{ __('وصف منطقة التوصيل') }}</label>
+                                            <input id="dArea" name="ordering[delivery][area]" maxlength="200" class="input" value="{{ old('ordering.delivery.area', $s['area']) }}" placeholder="{{ __('مثل: أحياء شمال الرياض') }}">
+                                        </div>
+                                    @endif
+                                </div>
+                            </fieldset>
+                        @endforeach
+                    </div>
+                </section>
+
+                {{-- نقطة الاستلام بعد طرق الطلب مباشرة (TAS-3047): يحددها التاجر على الخريطة، ويراها الزبون مع رابط الاتجاهات. وهي نفسها في نافذة الفرع --}}
+                @php $pt = (array) (($branch->menu_ordering ?? [])['point'] ?? []); $ptOn = (bool) old('ordering.point.on', $pt['on'] ?? false); @endphp
+                <section class="card" data-for-methods="pickup curbside">
+                    <label class="flex cursor-pointer items-start gap-3">
+                        <svg class="mt-0.5 size-6 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-lg font-bold">{{ __('مكان الاستلام') }}</span>
+                            <span class="block text-sm text-slate-500">{{ $branch->isCloud() ? __('الفرع سحابي بلا محل: حدد نقطة الاستلام التي يأتي إليها الزبون في الاستلام ومن السيارة.') : __('يستلم الزبون من المحل. فعّل نقطة استلام إذا كان التسليم في مكان آخر، مثل بوابة مجمع المطابخ.') }}</span>
+                        </span>
+                        <span class="flex shrink-0 items-center gap-2 text-sm font-semibold">
+                            {{ __('نقطة استلام') }}
+                            <input type="hidden" name="ordering[point][on]" value="0"><input type="checkbox" name="ordering[point][on]" value="1" class="size-5" @checked($ptOn) data-point-toggle>
+                        </span>
+                    </label>
+                    <div class="mt-3 grid gap-3 border-t border-slate-100 pt-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] dark:border-slate-800" data-point-fields>
+                        <div class="space-y-3">
+                            <div>
+                                <label class="label" for="pName">{{ __('اسم نقطة الاستلام') }}</label>
+                                <input id="pName" name="ordering[point][name]" maxlength="80" class="input" value="{{ old('ordering.point.name', $pt['name'] ?? '') }}" placeholder="{{ __('مثل: بوابة 3 — مجمع المطابخ') }}">
+                            </div>
+                            <div>
+                                <label class="label" for="pNote">{{ __('الوصف وإرشادات الوصول') }}</label>
+                                <textarea id="pNote" name="ordering[point][note]" maxlength="200" rows="2" class="input" placeholder="{{ __('مثل: المدخل الخلفي، اتصل عند الوصول') }}">{{ old('ordering.point.note', $pt['note'] ?? '') }}</textarea>
+                            </div>
+                            <div>
+                                <label class="label" for="pAddr">{{ __('عنوان النقطة (اختياري)') }}</label>
+                                <input id="pAddr" name="ordering[point][address]" maxlength="200" class="input" value="{{ old('ordering.point.address', $pt['address'] ?? '') }}" placeholder="{{ __('مثل: حي الملقا، طريق أنس بن مالك') }}">
+                            </div>
+                            <details class="text-sm" @if (old('ordering.point.map', $pt['map'] ?? null)) open @endif>
+                                <summary class="cursor-pointer text-xs text-slate-500">{{ __('أو الصق رابط الموقع من Google Maps') }}</summary>
+                                <input name="ordering[point][map]" maxlength="500" class="input mt-2" dir="ltr" value="{{ old('ordering.point.map', $pt['map'] ?? '') }}" placeholder="https://maps.google.com/…" aria-label="{{ __('رابط الموقع على الخريطة') }}">
+                            </details>
+                        </div>
+                        <div>
+                            <p class="label">{{ __('موقع النقطة على الخريطة') }}</p>
+                            @include('partials.place-picker', ['name' => 'ordering[point]', 'lat' => old('ordering.point.lat', $pt['lat'] ?? ''), 'lng' => old('ordering.point.lng', $pt['lng'] ?? ''), 'center' => $branch->lat !== null ? [(float) $branch->lat, (float) $branch->lng] : null])
+                        </div>
+                    </div>
+                </section>
+
+                {{-- مناطق التوصيل على الخريطة: دائرة حول المحل أو مضلع، ولكل منطقة رسومها وحدها الأدنى --}}
+                <section class="card" data-for-methods="delivery" data-zone-editor data-shop='@json($branch->lat !== null ? ['lat' => (float) $branch->lat, 'lng' => (float) $branch->lng] : null)'>
+                    <h2 class="text-lg font-bold">{{ __('مناطق التوصيل') }}</h2>
+                    <p class="mb-3 text-sm text-slate-500">{{ __('حدد موقع المحل، ثم أضف المناطق التي توصل إليها. الزبون يحدد موقعه على الخريطة، ويُرفض الطلب خارجها، والرسوم من منطقته (الأقل عند التداخل). بلا مناطق تُطبق الرسوم العامة على أي عنوان.') }}</p>
+                    <input type="hidden" name="ordering[lat]" value="{{ old('ordering.lat', $branch->lat) }}" data-shop-lat>
+                    <input type="hidden" name="ordering[lng]" value="{{ old('ordering.lng', $branch->lng) }}" data-shop-lng>
+                    <input type="hidden" name="ordering[delivery][zones]" value="{{ old('ordering.delivery.zones', json_encode($settings['delivery']['zones'], JSON_UNESCAPED_UNICODE)) }}" data-zones>
+                    <div class="mb-2">@include('partials.map-search')</div>
+                    <div class="mb-3 flex flex-wrap items-center gap-2">
+                        <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" data-zone-act="shop">{{ __('حدد موقع المحل') }}</button>
+                        <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" data-zone-act="circle">{{ __('+ دائرة حول المحل') }}</button>
+                        <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" data-zone-act="polygon">{{ __('+ رسم منطقة') }}</button>
+                        <button type="button" class="btn btn-ghost text-sm" data-zone-act="fit">{{ __('عرض كل المناطق') }}</button>
+                        <span class="text-xs text-slate-500" data-zone-hint></span>
+                    </div>
+                    <div class="isolate h-80 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" data-zone-map></div>
+                    <div class="mt-3 space-y-2" data-zone-list></div>
+                    <p class="mt-2 hidden text-sm text-slate-500" data-zone-empty>{{ __('لا مناطق: التوصيل لأي عنوان بالرسوم العامة.') }}</p>
+                </section>
+
+                {{-- الطلب المجدول: يُطبق على كل طريقة توقيتها «مجدول» أو «فوري أو مجدول» --}}
+                @php $sch = \App\Services\MenuOrdering::schedule($branch); @endphp
+                <section class="card">
+                    <h2 class="text-lg font-bold">{{ __('الطلب المجدول') }}</h2>
+                    <p class="mb-3 text-sm text-slate-500">{{ __('يختار الزبون موعدًا من النوافذ المتاحة، ويظهر الطلب للكاشير بموعده، ويصل المطبخ قبل الموعد بمدة التحضير. والطلب الفوري يتوقف خارج ساعات العمل ويُقترح على الزبون أقرب موعد.') }}</p>
+                    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <div>
+                            <label class="label" for="sSlot">{{ __('طول النافذة') }}</label>
+                            <select id="sSlot" name="ordering[schedule][slot]" class="input">
+                                @foreach (\App\Services\MenuOrdering::SLOTS as $v)<option value="{{ $v }}" @selected((int) old('ordering.schedule.slot', $sch['slot']) === $v)>{{ __(':n دقيقة', ['n' => $v]) }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label class="label" for="sDays">{{ __('أقصى أيام للحجز المسبق') }}</label>
+                            <input id="sDays" type="number" min="0" max="14" name="ordering[schedule][days]" class="input" dir="ltr" inputmode="numeric" value="{{ old('ordering.schedule.days', $sch['days']) }}">
+                        </div>
+                        <div>
+                            <label class="label" for="sLead">{{ __('مهلة التجهيز الدنيا (دقيقة)') }}</label>
+                            <input id="sLead" type="number" min="0" max="1440" name="ordering[schedule][lead]" class="input" dir="ltr" inputmode="numeric" value="{{ old('ordering.schedule.lead', $sch['lead']) }}">
+                        </div>
+                        <div>
+                            <label class="label" for="sCap">{{ __('سعة النافذة (طلبات)') }}</label>
+                            <input id="sCap" type="number" min="0" max="500" name="ordering[schedule][capacity]" class="input" dir="ltr" inputmode="numeric" value="{{ old('ordering.schedule.capacity', $sch['capacity'] ?: '') }}" placeholder="{{ __('بلا حد') }}">
+                        </div>
+                    </div>
+                    <label class="mt-3 flex items-center gap-2 text-sm"><input type="hidden" name="ordering[schedule][hours]" value="0"><input type="checkbox" name="ordering[schedule][hours]" value="1" @checked(old('ordering.schedule.hours', $sch['hours']))> {{ __('المواعيد داخل ساعات عمل الفرع فقط') }} <a href="{{ route('menu-settings.layout', ['branch' => $branch->id]) }}" class="text-xs underline">{{ __('ساعات الطلب') }}</a></label>
+                </section>
+
+                @if ($errors->any())<p class="text-sm text-red-600">{{ $errors->first() }}</p>@endif
+                <div class="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 bg-slate-50/90 px-1 py-3 backdrop-blur dark:bg-slate-950/90">
+                    <button class="btn btn-primary">{{ __('حفظ طرق الطلب') }}</button>
+                    <span class="text-xs text-slate-500">{{ __('طلبات المنيو تنتظر تأكيد الكاشير لأنها غير مدفوعة.') }}</span>
+                </div>
+            </form>
+
+            <aside class="space-y-4">
+                {{-- رابط القائمة: امتداد يختاره التاجر (TAS-3044)، ونسخه ورمزه، والنطاق الخاص --}}
+                @php
+                    $url = $branch->menuUrl();
+                    $base = \Illuminate\Support\Str::beforeLast($url, '/'.$branch->menuKey()).'/';
+                    $suggest = $branch->menu_slug ? null : \App\Services\MenuSlug::suggest($branch);
+                    [$dText, $dTone] = $menuDomain?->state() ?? [__('غير مربوط'), null];
+                @endphp
+                <section class="card space-y-3" data-menu-link>
+                    <h2 class="font-bold">{{ __('رابط منيو «:b»', ['b' => $branch->name]) }}</h2>
+                    <div class="flex items-center gap-2">
+                        <label class="sr-only" for="mUrl">{{ __('رابط المنيو') }}</label>
+                        <input id="mUrl" class="input min-w-0 flex-1 !py-1.5 text-sm" dir="ltr" readonly value="{{ $url }}" onfocus="this.select()">
+                        <button type="button" class="btn btn-ghost shrink-0 !py-1.5" onclick="navigator.clipboard.writeText(document.getElementById('mUrl').value).then(() => toast(@js(__('نُسخ الرابط')), 'success'))">{{ __('نسخ') }}</button>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <img src="{{ \App\Support\Barcode::qrDataUri($url, 160, true) }}" alt="{{ __('رمز QR للمنيو') }}" class="size-20 shrink-0 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700" data-menu-qr>
+                        <div class="flex min-w-0 flex-col items-start gap-2">
+                            <a href="{{ $url }}" target="_blank" rel="noopener" class="btn btn-ghost !py-1.5">{{ __('فتح المنيو') }}</a>
+                            <a href="{{ route('restaurant.tables.qr', ['branch' => $branch->id, 'menu' => 1]) }}" target="_blank" class="btn btn-ghost !py-1.5">{{ __('طباعة رمز QR') }}</a>
+                        </div>
+                    </div>
+
+                    <form method="POST" action="{{ route('menu-settings.link', $branch) }}" class="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800" data-menu-slug-form>
+                        @csrf @method('PUT')
+                        <label class="label" for="mSlug">{{ __('امتداد الرابط') }}</label>
+                        <div @class(['flex min-w-0 items-stretch overflow-hidden rounded-lg border focus-within:border-slate-900 dark:focus-within:border-white', 'border-red-500' => $errors->has('menu_slug'), 'border-slate-300 dark:border-slate-700' => ! $errors->has('menu_slug')]) dir="ltr">
+                            <span class="flex shrink items-center truncate bg-slate-50 px-2 text-xs text-slate-500 dark:bg-slate-800/60" title="{{ $base }}">{{ preg_replace('~^https?://~', '', $base) }}</span>
+                            <input id="mSlug" name="menu_slug" class="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm outline-none" maxlength="{{ \App\Services\MenuSlug::MAX }}" autocomplete="off" spellcheck="false"
+                                value="{{ old('menu_slug', $branch->menu_slug) }}" placeholder="{{ $suggest ?? 'cookieme' }}" pattern="[a-zA-Z0-9][a-zA-Z0-9 _-]*" data-base="{{ $base }}" data-saved="{{ $branch->menu_slug }}">
+                        </div>
+                        @error('menu_slug')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
+                        <p class="text-xs text-slate-500">{{ __('أحرف إنجليزية صغيرة وأرقام وشرطة، من :min إلى :max حرفًا. الرابط القديم ورمز QR المطبوع يحوّلان إلى الجديد تلقائيًا.', ['min' => \App\Services\MenuSlug::MIN, 'max' => \App\Services\MenuSlug::MAX]) }}</p>
+                        <p class="hidden truncate text-xs font-medium" data-slug-preview></p>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button class="btn btn-primary !py-1.5">{{ __('حفظ الامتداد') }}</button>
+                            @if ($suggest)<button type="button" class="btn btn-ghost !py-1.5" onclick="const i = document.getElementById('mSlug'); i.value = @js($suggest); i.dispatchEvent(new Event('input'))" data-slug-suggest>{{ __('اقتراح: :s', ['s' => $suggest]) }}</button>@endif
+                            @if ($branch->menu_slug)<button class="btn btn-ghost !py-1.5 text-slate-500" name="menu_slug" value="" onclick="return confirm(@js(__('إزالة الامتداد؟ يعود الرابط بالرمز، ويتوقف رابط الامتداد.')))">{{ __('إزالة الامتداد') }}</button>@endif
+                        </div>
+                    </form>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800" data-menu-domain>
+                        <div class="min-w-0">
+                            <div class="text-sm font-semibold">{{ __('نطاق خاص للمنيو') }}</div>
+                            <div class="truncate text-xs text-slate-500" dir="ltr" style="text-align:start">{{ $menuDomain?->domain ?? 'menu.yourbrand.sa' }}</div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span @class(['badge', 'badge-'.$dTone => $dTone])>{{ $dText }}</span>
+                            <a href="{{ route('domains.index') }}#domain-menu" class="btn btn-ghost !py-1.5">{{ $menuDomain ? __('إدارة النطاق') : __('ربط نطاق') }}</a>
+                        </div>
+                    </div>
+
+                    <form method="POST" action="{{ route('restaurant.tables.menu-qr.renew', ['branch' => $branch->id]) }}" onsubmit="return confirm(@js($branch->menu_slug ? __('تجديد رمز القائمة؟ يتوقف رابط الرمز القديم ورمز QR المطبوع به، ويبقى رابط الامتداد يعمل.') : __('تجديد رابط القائمة؟ يتوقف الرابط المنشور والرمز المطبوع الحاليان.')))">@csrf<button class="text-xs text-slate-500 underline-offset-4 hover:underline">{{ $branch->menu_slug ? __('تجديد الرمز') : __('تجديد الرابط') }}</button></form>
+                </section>
+                {{-- طلبات اليوم من المنيو --}}
+                <section class="card">
+                    <h2 class="mb-2 font-bold">{{ __('طلبات المنيو اليوم') }}</h2>
+                    <dl class="grid grid-cols-2 gap-2 text-sm">
+                        @foreach (\App\Services\MenuOrdering::METHODS as $m => $label)
+                            <div class="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60"><dt class="text-xs text-slate-500">{{ __($label) }}</dt><dd class="text-lg font-bold tabular-nums">{{ $today[$m] ?? 0 }}</dd></div>
+                        @endforeach
+                    </dl>
+                </section>
+                <section class="card space-y-2 text-sm">
+                    <h2 class="font-bold">{{ __('روابط مرتبطة') }}</h2>
+                    <a href="{{ route('menu-settings.layout', ['branch' => $branch->id]) }}" class="block hover:underline">{{ __('أقسام المنيو ومنتجاته وساعات الطلب') }}</a>
+                    <a href="{{ route('restaurant.tables.index', ['branch' => $branch->id]) }}" class="block hover:underline">{{ __('الطاولات ورموزها ووقت الدفع') }}</a>
+                    <a href="{{ route('restaurant.stations.index') }}" class="block hover:underline">{{ __('أقسام المطبخ') }}</a>
+                    <a href="{{ route('domains.index') }}#domain-menu" class="block hover:underline">{{ __('نطاق خاص للمنيو') }}</a>
+                    <a href="{{ route('menu-settings.design') }}" class="block hover:underline">{{ __('تصميم المنيو: القالب والغلاف والألوان والخطوط') }}</a>
+                    <a href="{{ route('appearance.index') }}" class="block hover:underline">{{ __('ألوان المنيو وشكله') }}</a>
+                </section>
+            </aside>
+        </div>
+        <script>
+            // معاينة رابط الامتداد أثناء الكتابة بالصيغة التي يحفظها الخادم
+            (() => {
+                const i = document.getElementById('mSlug'), out = document.querySelector('[data-slug-preview]');
+                if (!i || !out) return;
+                const show = () => {
+                    const v = i.value.trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+                    out.textContent = v ? @js(__('الرابط الجديد:')) + ' ' + i.dataset.base + v : '';
+                    out.classList.toggle('hidden', !v || v === i.dataset.saved);
+                };
+                i.addEventListener('input', show);
+                show();
+            })();
+        </script>
+        <script>
+            // نقطة الاستلام: حقولها تظهر وهي مفعّلة
+            (t => { const f = document.querySelector('#menuForm [data-point-fields]'); const sync = () => f.classList.toggle('hidden', !t.checked); t.addEventListener('change', sync); sync(); })(document.querySelector('#menuForm [data-point-toggle]'));
+            // شروط الطريقة تظهر فقط وهي مفعّلة
+            document.querySelectorAll('#menuForm [data-method]').forEach(f => {
+                const t = f.querySelector('[data-toggle]'), c = f.querySelector('[data-conds]');
+                const sync = () => c.classList.toggle('hidden', !t.checked);
+                t.addEventListener('change', sync); sync();
+            });
+            // قسم مكان الاستلام يظهر مع الاستلام أو من السيارة، ومناطق التوصيل مع التوصيل
+            (() => {
+                const on = (m) => document.querySelector(`#menuForm [data-method="${m}"] [data-toggle]`)?.checked;
+                const sync = () => document.querySelectorAll('#menuForm [data-for-methods]').forEach(s => { s.hidden = !s.dataset.forMethods.split(' ').some(on); });
+                document.getElementById('menuForm').addEventListener('change', (e) => e.target.matches('[data-toggle]') && sync());
+                sync();
+            })();
+        </script>
+    @endif
+</x-layouts.app>

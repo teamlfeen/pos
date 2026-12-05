@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -11,7 +12,7 @@ class InvoicePayment extends Model
 
     protected function casts(): array
     {
-        return ['amount' => 'decimal:2'];
+        return ['amount' => 'decimal:2', 'meta' => 'array'];
     }
 
     public function invoice(): BelongsTo
@@ -30,6 +31,60 @@ class InvoicePayment extends Model
     }
 
     /** وصف البطاقة للطباعة: في الفاتورة آخر 4 أرقام، وفي المرتجع (رصيد استرجاع جديد) الرقم كامل لأنه سند العميل، مع الرصيد بعد العملية */
+    /** اسم طريقة الدفع، والبطاقة باسم نوعها الصحيح: بطاقة هدية، أو رصيد استرجاع، أو قسيمة ترويجية */
+    public function methodLabel(array $methods): string
+    {
+        if ($this->isLink()) { // رابط الدفع من نقطة البيع (TAS-3017): الطريقة الفعلية التي دفع بها العميل
+            return __('رابط الدفع').' — '.__((string) ($this->meta['label'] ?? '')).(! empty($this->meta['last4']) ? ' •••• '.$this->meta['last4'] : '');
+        }
+        if ($this->method === 'gift_card' && $this->giftCard) {
+            return GiftCard::TYPES[$this->giftCard->type] ?? ($methods['gift_card'] ?? 'بطاقة هدية');
+        }
+
+        if ($this->method === 'insurance' && ($company = InsuranceCompany::find($this->meta['insurance_company_id'] ?? 0))) { // TAS-2979
+            return ($methods['insurance'] ?? 'حصة شركة التأمين').' — '.$company->displayName().(! empty($this->meta['member_no']) ? ' ('.$this->meta['member_no'].')' : '');
+        }
+
+        return $methods[$this->method] ?? $this->method;
+    }
+
+    /** دفعة من رابط الدفع الإلكتروني (TAS-3017) */
+    public function isLink(): bool
+    {
+        return ($this->meta['channel'] ?? null) === 'link';
+    }
+
+    /**
+     * تفاصيل الدفعة لصفحة الفاتورة: الوقت، والجهاز أو الحساب، وأرقام العملية والموافقة والمرجع.
+     *
+     * @return list<array{0: string, 1: string, 2?: bool}> [التسمية، القيمة، أرقام لاتينية؟]
+     */
+    public function details(): array
+    {
+        $tz = config('app.display_timezone');
+        $m = $this->meta ?? [];
+        if ($this->isLink()) {
+            return array_values(array_filter([
+                ! empty($m['paid_at']) ? [__('وقت الدفع'), Carbon::parse($m['paid_at'])->timezone($tz)->format('Y-m-d H:i'), true] : null,
+                ! empty($m['transaction']) ? [__('رقم العملية'), $m['transaction'], true] : null,
+                ! empty($m['approval']) ? [__('رقم الموافقة'), $m['approval'], true] : null,
+                ! empty($m['reference']) ? [__('المرجع'), $m['reference'], true] : null,
+                $this->financialAccount ? [__('الحساب'), $this->financialAccount->name] : null,
+            ]));
+        }
+        $tx = $this->method === 'card' && $this->cash_movement_id ? TerminalTransaction::where('cash_movement_id', $this->cash_movement_id)->where('status', 'approved')->first() : null;
+
+        return array_values(array_filter([
+            $this->movement && $this->method !== 'credit' ? [__('الوقت'), $this->movement->created_at->timezone($tz)->format('Y-m-d H:i'), true] : null,
+            $this->terminal ? [__('الجهاز'), $this->terminal->name.' · TID '.$this->terminal->terminal_id] : null,
+            $tx?->masked_pan ? [__('البطاقة'), trim(strtoupper((string) $tx->card_scheme).' '.$tx->masked_pan), true] : null,
+            $this->financialAccount ? [__('الحساب'), $this->financialAccount->name] : null,
+            $tx?->auth_code ? [__('رقم الموافقة'), $tx->auth_code, true] : null,
+            $this->reference ? [$this->method === 'card' ? __('رقم العملية') : __('المرجع'), $this->reference, true] : null,
+            $this->giftCard ? [__('البطاقة'), (string) $this->giftLabel(), true] : null,
+        ]));
+    }
+
     public function giftLabel(): ?string
     {
         if (! $this->giftCard) {
@@ -40,6 +95,12 @@ class InvoicePayment extends Model
         $code = $card->invoice_id === $this->invoice_id ? $card->displayCode() : $card->maskedCode();
 
         return $code.($after !== null ? ' · '.__('الرصيد :amount', ['amount' => number_format((float) $after, 2)]) : '');
+    }
+
+    /** حركة الصندوق: فيها حقول الطريقة (details) ومرفقاتها */
+    public function movement(): BelongsTo
+    {
+        return $this->belongsTo(CashMovement::class, 'cash_movement_id');
     }
 
     public function financialAccount(): BelongsTo

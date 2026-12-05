@@ -30,7 +30,11 @@ class LoginController extends Controller
         $request->session()->regenerate();
         $request->user()->forceFill(['last_login_at' => now()])->save();
 
-        return redirect()->intended(route('dashboard'));
+        // الصفحة المطلوبة قبل الدخول، وإلا الصفحة الافتراضية من التفضيلات (فتح الجذر يُعامل كطلب الصفحة الافتراضية)
+        $intended = $request->session()->pull('url.intended');
+        $root = rtrim(route('dashboard'), '/');
+
+        return redirect()->to($intended && rtrim($intended, '/') !== $root ? $intended : \App\Support\UserPrefs::homeUrl($request->user()));
     }
 
     public function logout(Request $request): RedirectResponse

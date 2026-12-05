@@ -28,7 +28,7 @@ class InvoiceRequestController extends Controller
 
         return response()->json([
             'data' => $page->getCollection()->map(fn ($r) => $this->payload($r))->values(),
-            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
         ]);
     }
 

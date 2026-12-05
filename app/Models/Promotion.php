@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Services\CategoryTree;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 
@@ -89,7 +90,7 @@ class Promotion extends Model
     {
         return match ($this->scope) {
             'all' => true,
-            'categories' => $product->category_id && in_array($product->category_id, array_map('intval', $this->category_ids ?? []), true),
+            'categories' => $product->category_id && array_intersect(CategoryTree::ancestorIds($product->category_id), array_map('intval', $this->category_ids ?? [])) !== [],
             default => in_array($product->id, array_map('intval', $this->product_ids ?? []), true),
         };
     }

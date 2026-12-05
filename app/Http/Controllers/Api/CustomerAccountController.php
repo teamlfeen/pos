@@ -11,6 +11,7 @@ use App\Services\Aging;
 use App\Services\CustomerCollection;
 use App\Services\PartyStatement;
 use App\Services\PartyVoucherService;
+use App\Services\PaymentMethods;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -41,7 +42,7 @@ class CustomerAccountController extends Controller
                 'debit' => $r['debit'], 'credit' => $r['credit'], 'balance' => $r['balance'], 'url' => $r['url'],
             ])->values(),
             'statement_url' => $customer ? $party->statementUrl() : null,
-            'reminder_url' => $customer && $receivable ? Aging::reminderUrl($party, $aging, $party->establishment->name) : null,
+            'reminder_url' => $customer && $receivable ? Aging::reminderUrl($party, $aging, $party->establishment->displayBrand()) : null,
             'collect' => $customer ? $this->collectOptions($request) : null,
         ]]);
     }
@@ -57,7 +58,12 @@ class CustomerAccountController extends Controller
             'register_id' => ['nullable', 'integer'],
             'payment_terminal_id' => ['nullable', 'integer', 'required_if:method,card'],
             'financial_account_id' => ['nullable', 'integer', 'required_if:method,transfer'],
-            'reference' => ['nullable', 'string', 'max:100', 'required_if:method,transfer'],
+            // المرجع والحقول والمرفقات (أرقام مرفقات مرفوعة من POST payment-attachments) حسب طريقة الدفع
+            'reference' => ['nullable', 'string', 'max:100'],
+            'details' => ['nullable', 'array:'.implode(',', array_keys(PaymentMethods::FIELDS))],
+            'details.*' => ['nullable', 'string', 'max:100'],
+            'attachments' => ['nullable', 'array:'.implode(',', array_keys(PaymentMethods::ATTACHMENTS))],
+            'attachments.*' => ['nullable', 'string', 'max:24'],
             'cheque_number' => ['nullable', 'string', 'max:40', 'required_if:method,cheque'],
             'cheque_bank' => ['nullable', 'string', 'max:100', 'required_if:method,cheque'],
             'due_date' => ['nullable', 'date', 'after:2000-01-01', 'before:+5 years', 'required_if:method,cheque'],
@@ -65,7 +71,7 @@ class CustomerAccountController extends Controller
             // فواتير محددة يسددها التحصيل: [id => المبلغ] (الباقي على الأقدم)
             'allocations' => ['nullable', 'array', 'max:200'],
             'allocations.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
-        ], ['payment_terminal_id.required_if' => __('اختر جهاز الشبكة.'), 'financial_account_id.required_if' => __('اختر الحساب المحوَّل إليه.'), 'reference.required_if' => __('اكتب رقم التحويل.')]
+        ], ['payment_terminal_id.required_if' => __('اختر جهاز الشبكة.'), 'financial_account_id.required_if' => __('اختر الحساب المحوَّل إليه.')]
             + PartyVoucherService::PAYMENT_MESSAGES);
         $movement = $collections->collect($party, $request->user(), $data);
 
@@ -146,10 +152,18 @@ class CustomerAccountController extends Controller
         return [
             'custody' => ['balance' => $user->custodyBalance(), 'limit' => $limit, 'available' => $limit === null ? null : round(max(0, $limit - $user->custodyBalance()), 2)],
             'terminals' => PaymentTerminal::whereIn('branch_id', $user->branchIds())->where('is_active', true)->where('integration', '!=', 'integrated')->orderBy('name')
-                ->get(['id', 'name', 'terminal_id', 'branch_id']),
+                ->get(['id', 'name', 'terminal_id', 'branch_id', 'requirements'])->map(fn ($t) => $t->only('id', 'name', 'terminal_id', 'branch_id') + PaymentMethods::describe(PaymentMethods::rulesFor($user->establishment, 'card', $t), 'card')),
             'accounts' => FinancialAccount::where('establishment_id', $user->establishment_id)->where('is_active', true)->whereNull('custodian_id')->whereIn('type', FinancialAccount::TRANSFER_TYPES)->orderBy('name')
-                ->get(['id', 'name', 'type']),
+                ->get(['id', 'name', 'type', 'requirements'])->map(fn ($a) => $a->only('id', 'name', 'type') + PaymentMethods::describe(PaymentMethods::rulesFor($user->establishment, $a->type, $a), $a->type)),
+            'cash' => PaymentMethods::describe(PaymentMethods::typeRules($user->establishment, 'cash'), 'cash'),
+            'cheque' => PaymentMethods::describe(PaymentMethods::typeRules($user->establishment, 'cheque'), 'cheque'),
         ];
+    }
+
+    /** طرق الدفع: النوع ثم طرقه، ولكل طريقة حقولها ومرفقاتها الإجبارية والاختيارية (TAS-2696) */
+    public function paymentMethods(Request $request): JsonResponse
+    {
+        return response()->json(['data' => PaymentMethods::tree($request->user())]);
     }
 
     /** ينشئ رابط الكشف لو ما فيه (renew=1 يبدّله) ويرجّعه مع رسالة واتساب جاهزة */
@@ -158,7 +172,7 @@ class CustomerAccountController extends Controller
         $this->authorizeParty($request, $party, true);
         $url = $party->statement_token && ! $request->boolean('renew') ? $party->statementUrl() : $party->issueStatementToken();
         $phone = preg_replace('/^05/', '9665', preg_replace('/\D+/', '', (string) $party->phone));
-        $text = __('السلام عليكم :name، كشف حسابكم لدى :business (الرصيد الحالي :balance ر.س): :url', ['name' => $party->name, 'business' => $party->establishment->name, 'balance' => number_format(abs((float) $party->balance), 2), 'url' => $url]);
+        $text = __('السلام عليكم :name، كشف حسابكم لدى :business (الرصيد الحالي :balance ر.س): :url', ['name' => $party->name, 'business' => $party->establishment->displayBrand(), 'balance' => number_format(abs((float) $party->balance), 2), 'url' => $url]);
 
         return response()->json(['data' => ['statement_url' => $url, 'whatsapp_url' => $phone ? 'https://wa.me/'.$phone.'?text='.rawurlencode($text) : null]]);
     }

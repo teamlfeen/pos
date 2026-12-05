@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -38,10 +39,11 @@ class Invoice extends Model
     /** شارة الاستحقاق للفاتورة الآجلة غير المسددة: [tone, نص] أو null */
     public function dueBadge(): ?array
     {
-        if (! $this->due_date || (float) $this->total - (float) $this->paid <= 0.004) {
+        // ما سُدّد لاحقًا بسند قبض مخصص على الفاتورة (allocated) يُحسب مع المدفوع عند البيع
+        if (! $this->due_date || (float) $this->total - (float) $this->paid - (float) $this->allocated <= 0.004) {
             return null;
         }
-        $left = (int) now(config('app.display_timezone'))->startOfDay()->diffInDays(\Carbon\Carbon::parse($this->due_date->toDateString(), config('app.display_timezone')), false);
+        $left = (int) now(config('app.display_timezone'))->startOfDay()->diffInDays(Carbon::parse($this->due_date->toDateString(), config('app.display_timezone')), false);
 
         return match (true) {
             $left < 0 => ['bad', __('متأخرة :days يوم', ['days' => -$left])],
@@ -55,6 +57,12 @@ class Invoice extends Model
     public function workOrder(): ?array
     {
         return $this->meta['work_order'] ?? null;
+    }
+
+    /** فاتورة السائح (وضع السائح): {name, passport, nationality} */
+    public function tourist(): ?array
+    {
+        return $this->meta['tourist'] ?? null;
     }
 
     public function zatcaBadge(): array
@@ -137,6 +145,12 @@ class Invoice extends Model
         return $this->hasMany(ReleaseSlip::class);
     }
 
+    /** سند استلام العميل إن وُجد (TAS-2757) */
+    public function deliveryReceipt(): HasOne
+    {
+        return $this->hasOne(DeliveryReceipt::class);
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(InvoiceItem::class);
@@ -163,7 +177,7 @@ class Invoice extends Model
     }
 
     /** إشعارات الدائن الصادرة على الفاتورة */
-    public function creditNotes(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function creditNotes(): HasMany
     {
         return $this->hasMany(self::class, 'original_invoice_id')->where('kind', 'credit_note')->where('status', 'issued');
     }
@@ -186,9 +200,11 @@ class Invoice extends Model
         return match ($this->returnState()) {
             'full' => ['bad', __('مرتجعة بالكامل')],
             'partial' => ['warn', __('مرتجعة جزئيًا')],
-            default => match ($this->payment_status) {
-                'paid' => ['good', __('مدفوعة')],
-                'partial' => ['warn', __('مدفوعة جزئيًا')],
+            default => match (true) {
+                $this->payment_status === 'paid' => ['good', __('مدفوعة')],
+                // آجلة سُدّدت لاحقًا بسندات قبض مخصصة عليها
+                (float) $this->allocated > 0 && (float) $this->total - (float) $this->paid - (float) $this->allocated <= 0.004 => ['good', __('مسدّدة')],
+                $this->payment_status === 'partial' || (float) $this->allocated > 0 => ['warn', __('مدفوعة جزئيًا')],
                 default => ['warn', __('آجلة')],
             },
         };

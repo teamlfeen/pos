@@ -49,6 +49,8 @@ class WorkOrderTest extends TestCase
         $ph = $wo->photos()->first();
         Storage::disk('local')->assertExists($ph->path);
         $this->get(route('work-orders.photos.show', [$wo, $ph]))->assertOk()->assertHeader('Content-Type', 'image/webp');
+        // الصورة تُعاين في نافذة (مجموعة واحدة للتنقل) بدل تبويب جديد
+        $this->get(route('work-orders.show', $wo))->assertOk()->assertSee('data-preview="image" data-preview-group="wo-photos"', false)->assertSee('قبل');
         $this->post(route('work-orders.invoice', $wo), ['cash_register_id' => $register->id])->assertSessionHasErrors('items');
         $this->put(route('work-orders.update', $wo), ['lines' => 1, 'items' => [['product_id' => $product->id, 'quantity' => 1]]])->assertSessionHasNoErrors();
         $this->post(route('work-orders.status', $wo), ['status' => 'ready'])->assertSessionHasNoErrors();
@@ -199,6 +201,7 @@ class WorkOrderTest extends TestCase
         $branch = $owner->branchIds()->first();
         $register = CashRegister::where('branch_id', $branch)->where('is_active', true)->first();
         $part = Product::where('establishment_id', $owner->establishment_id)->where('is_active', true)->where('price', '>', 0)->first();
+        $owner->establishment->update(['addons' => array_keys(\App\Support\Addons::ALL)]); // الورشة مختارة صراحة: مركز الصيانة لنشاط السوبر ماركت
 
         // مركز صيانة سيارات نوعًا للموقع
         $this->actingAs($owner)->post(route('manage.store', 'location'), ['branch_id' => $branch, 'type' => 'service_center', 'code' => 'SC1', 'name' => 'ورشة السيارات', 'is_sellable' => 1, 'is_active' => 1])

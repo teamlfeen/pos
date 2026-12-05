@@ -73,6 +73,18 @@ class InvoiceItem extends Model
         return $this->belongsTo(Product::class);
     }
 
+    /** طريقة الاستلام لغير «الآن» (TAS-2903): استلام لاحقًا أو توصيل */
+    public function fulfilmentLabel(): ?string
+    {
+        return $this->fulfilment ? __(Product::FULFILMENTS[$this->fulfilment] ?? $this->fulfilment) : null;
+    }
+
+    /** يُسلَّم بورقة فسح لا من نقطة البيع مباشرة: مكان صرف آخر أو استلام لاحق أو توصيل */
+    public function needsRelease(): bool
+    {
+        return (bool) ($this->location_id || $this->fulfilment);
+    }
+
     /** مكان الصرف لو غير موقع الفاتورة (ورقة فسح) */
     public function location(): BelongsTo
     {

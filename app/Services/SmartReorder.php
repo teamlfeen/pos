@@ -26,6 +26,7 @@ class SmartReorder
         'off' => 'يدوي — أراجع الصفحة بنفسي',
         'notify' => 'تنبيه يومي بالأصناف التي تحتاج إلى طلب',
         'draft' => 'إنشاء مسودات أوامر الشراء تلقائيًا كل يوم ثم تنبيه',
+        'send' => 'إنشاء أوامر الشراء وإرسالها بالبريد تلقائيًا كل يوم للموردين الذين لهم بريد، والباقي مسودات',
     ];
 
     public function __construct(private readonly PurchaseOrderService $orders, private readonly PurchaseRequestService $requests) {}
@@ -273,7 +274,30 @@ class SmartReorder
         return 'https://wa.me/'.preg_replace('/^0/', '966', $phone).'?text='.rawurlencode($text);
     }
 
-    /** الجدول اليومي: تنبيه أو مسودات حسب إعداد المنشأة. يرجّع [أصناف، موردين، مسودات] */
+    /** يرسل كل أمر لمورد له بريد من بريد فرعه أو المنشأة، ويصير «مرسلًا»؛ والباقي يبقى مسودة. يرجّع عدد المرسل */
+    private function mailAll(Collection $orders): int
+    {
+        $mail = app(\App\Mailbox\MailService::class);
+        $sent = 0;
+        foreach ($orders as $po) {
+            $po->loadMissing('supplier');
+            if (! $po->supplier?->email || ! \App\Models\MailAccount::for($po->establishment_id, $po->branch_id)) {
+                continue;
+            }
+            \App\Mailbox\MailService::$paused = true;
+            try {
+                $this->orders->send($po);
+            } finally {
+                \App\Mailbox\MailService::$paused = false;
+            }
+            $mail->sendDocument($po, [], null, true);
+            $sent++;
+        }
+
+        return $sent;
+    }
+
+    /** الجدول اليومي: تنبيه أو مسودات أو إرسال بالبريد حسب إعداد المنشأة. يرجّع [أصناف، موردين، أوامر] */
     public function runDaily(Establishment $est): array
     {
         $s = self::settings($est);
@@ -288,8 +312,14 @@ class SmartReorder
         if (! $items) {
             return [0, 0, 0];
         }
-        $created = $s['mode'] === 'draft' ? $this->createAll($owner, $locs, 'auto')->count() : 0;
-        $title = $created ? "أُنشئت {$created} مسودة أمر شراء من الطلبيات الذكية" : "{$items} صنف يحتاج طلب من {$suppliers} مورد";
+        $orders = in_array($s['mode'], ['draft', 'send'], true) ? $this->createAll($owner, $locs, 'auto') : collect();
+        $created = $orders->count();
+        $mailed = $s['mode'] === 'send' ? $this->mailAll($orders) : 0;
+        $title = match (true) {
+            $mailed > 0 => "أُرسل {$mailed} أمر شراء للموردين بالبريد".($created > $mailed ? ' و'.($created - $mailed).' مسودة تحتاج إرسالًا' : ''),
+            $created > 0 => "أُنشئت {$created} مسودة أمر شراء من الطلبيات الذكية",
+            default => "{$items} صنف يحتاج طلب من {$suppliers} مورد",
+        };
         $body = $created ? 'راجعها وأرسلها للموردين بضغطة'.($groups->contains(fn ($g) => ! $g['supplier']) ? ' — وفيه أصناف بدون مورد تحتاج تحديد' : '')
             : 'افتح الطلبيات الذكية وأنشئ أوامر الشراء بضغطة';
         User::where('establishment_id', $est->id)->where('is_active', true)->get()->filter(fn ($u) => $u->can('purchase'))

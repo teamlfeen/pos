@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Category;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -38,7 +39,7 @@ class StockPlanning
             ->join('locations as l', 'l.id', '=', 's.location_id')->join('branches as b', 'b.id', '=', 'l.branch_id')
             ->where('p.establishment_id', $estId)->whereNull('p.deleted_at')->where('p.type', 'stock')->where('p.is_active', true)->where('p.has_variants', false)
             ->whereIn('s.location_id', $locationIds)
-            ->when($categoryId, fn ($q, $v) => $q->where('p.category_id', $v))
+            ->when($categoryId, fn ($q, $v) => $q->whereIn('p.category_id', Category::subtree((int) $v)))
             ->get(['s.location_id', 's.product_id', 'p.parent_id', 'p.name', 'p.sku', 'p.cost', 'p.unit', 'b.code', 'l.name as loc', 's.quantity', 's.reorder_level'])
             ->map(function ($r) use ($demand, $onOrder, $lastSale, $days, $target, $season) {
                 $k = $r->location_id.':'.$r->product_id;
@@ -64,6 +65,7 @@ class StockPlanning
 
     /**
      * حد الطلب من سرعة البيع: يغطي مدة التوريد + أيام أمان. الأصناف اللي ما انباعت ما يتغير حدها.
+     *
      * @return int عدد الأصناف اللي تغيّر حدها
      */
     public static function applyReorderLevels(int $estId, int $locationId, int $days = 30, int $leadDays = 7, int $safetyDays = 3): int

@@ -15,5 +15,10 @@
     },
     "optionalDependencies": {
         "@laravel/multiplex": "^0.4.1"
+    },
+    "dependencies": {
+        "leaflet": "^1.9.4",
+        "qz-tray": "^2.2.5",
+        "zxing-wasm": "^3.1.8"
     }
 }

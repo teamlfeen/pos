@@ -13,6 +13,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    @include('partials.pd-frame')
 <meta charset="utf-8">
     @include('partials.print-fonts')
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -35,7 +36,7 @@
     .grand td { font-size: 1.3em; font-weight: bold; border-top: 1px solid #000; padding-top: 4px; }
     .grand.first td { border-top: 0; padding-top: 0; }
     .toolbar { text-align: center; padding: 10px; }
-    .toolbar button, .toolbar a { padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
+    .toolbar button, .toolbar a { display: inline-block; padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     .toolbar a.on { border-color: #000; font-weight: bold; }
     @media print { body { background: #fff; } .toolbar { display: none; } }
 </style>
@@ -43,14 +44,15 @@
 <body>
 @unless ($forPdf)
     {{-- نافذة المعاينة (printDialog) تنقل المقاسات وتحميل PDF إلى رأسها وتخفي هذا الشريط --}}
-    <div class="toolbar" data-pd-toolbar>
+    <div class="toolbar" data-pd-toolbar dir="{{ \App\Support\Locales::dir() }}">
         <button type="button" onclick="window.print()">{{ __('طباعة') }}</button>
         @forelse ($formats ?? [] as $f)<a href="{{ $f['url'] }}" data-pd-format @class(['on' => $f['active']]) @if ($f['active']) data-pd-active @endif>{{ $f['label'] }}</a>@empty<a href="{{ request()->fullUrlWithQuery(['width' => 58]) }}">{{ __('58 ملم') }}</a><a href="{{ request()->fullUrlWithQuery(['width' => 80]) }}">{{ __('80 ملم') }}</a>@endforelse
         @isset($pdfUrl)<a href="{{ $pdfUrl }}" data-pd-pdf download>{{ __('تحميل PDF') }}</a>@endisset
         @isset($backUrl)<a href="{{ $backUrl }}">{{ __('رجوع') }}</a>@endisset
     </div>
 @endunless
-<div class="r">
+<div class="r" style="position:relative">
+@include('invoices.partials.returned-mark', ['thermal' => true])
     @php $place = ['logo' => $terms['logo_place'][(string) $w] ?? 'top', 'footer' => $terms['footer_place'][(string) $w] ?? 'bottom']; @endphp
     @if ($terms['logo'] && $place['logo'] === 'top')<div class="c" style="margin-bottom:3px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
     {{-- الأقسام بترتيب القالب (PrintTemplates::BLOCKS) بخط متقطع بينها، إلا العنوان مع البيانات والرمز مع الرسالة الختامية --}}

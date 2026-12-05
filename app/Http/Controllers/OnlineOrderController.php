@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccountTransfer;
+use App\Models\Branch;
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Cheque;
@@ -11,20 +12,36 @@ use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
 use App\Models\OnlineStoreZone;
 use App\Models\PaymentTerminal;
+use App\Models\Product;
+use App\Models\StockAlert;
 use App\Models\User;
 use App\Services\OnlineOrderService;
+use App\Services\StockAlerts;
+use App\Services\StoreCarts;
+use App\Services\StoreLook;
+use App\Models\StoreCart;
+use App\Shipping\Carrier;
 use App\Support\Barcode;
+use App\Support\ProductImage;
+use App\Support\StoreDomain;
+use App\Support\StoreIcons;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
+use App\Services\SaleService;
+use App\Services\Preorders;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** لوحة طلبات المتجر الإلكتروني للفرع: قبول ← تجهيز ← توصيل، والتسليم يصير فاتورة من نقطة البيع */
 class OnlineOrderController extends Controller
 {
     /** تبويبات اللوحة: active = كل المفتوح */
-    public const TABS = ['active' => 'المفتوحة', 'new' => 'جديدة', 'accepted' => 'قيد التجهيز', 'ready' => 'جاهزة', 'out_for_delivery' => 'مع المندوب', 'completed' => 'مكتملة', 'cancelled' => 'ملغاة'];
+    public const TABS = ['active' => 'المفتوحة', 'new' => 'جديدة', 'accepted' => 'قيد التجهيز', 'ready' => 'جاهزة', 'out_for_delivery' => 'مع المندوب', 'preorder' => 'طلبات مسبقة', 'completed' => 'مكتملة', 'cancelled' => 'ملغاة'];
 
     public function __construct(private readonly OnlineOrderService $service) {}
 
@@ -32,7 +49,7 @@ class OnlineOrderController extends Controller
     {
         $user = $request->user();
         $tab = array_key_exists((string) $request->query('tab'), self::TABS) ? $request->query('tab') : 'active';
-        $scoped = OnlineOrder::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())
+        $scoped = OnlineOrder::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())->whereNotIn('status', OnlineOrder::UNPAID)
             ->when($request->integer('store'), fn ($q, $v) => $q->where('online_store_id', $v))
             ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('customer_phone', 'like', '%'.(OnlineOrderService::phone($v) ?? $v).'%')->orWhere('customer_name', 'like', "%{$v}%")));
         $counts = (clone $scoped)->selectRaw('status, COUNT(*) c')->groupBy('status')->pluck('c', 'status');
@@ -48,6 +65,8 @@ class OnlineOrderController extends Controller
                 ->when(in_array($tab, ['completed', 'cancelled'], true), fn ($q) => $q->latest('updated_at'), fn ($q) => $q->oldest())
                 ->paginate(30)->withQueryString(),
             'stores' => OnlineStore::where('establishment_id', $user->establishment_id)->whereIn('branch_id', $user->branchIds())->get(),
+            // الشراء المسبق (TAS-2878): المنتجات المسبقة وطلباتها المنتظرة، و«وصل المنتج»
+            'preorders' => $tab === 'preorder' ? Preorders::summary($user->establishment_id) : collect(),
             'today' => [
                 'count' => (clone $scoped)->where('created_at', '>=', $today)->where('status', '!=', 'cancelled')->count(),
                 'sales' => (float) (clone $scoped)->where('completed_at', '>=', $today)->where('status', 'completed')->sum('total'),
@@ -55,18 +74,57 @@ class OnlineOrderController extends Controller
         ]);
     }
 
+    /** وصل المنتج المسبق: تتحوّل طلباته المنتظرة إلى طلبات جديدة ويصل العملاء تنبيه */
+    public function arrive(Request $request, Product $product, Preorders $preorders): RedirectResponse
+    {
+        abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
+        $n = $preorders->arrive($product, $request->user());
+
+        return back()->with('status', $n ? __('وصل «:name»: تحوّل :n طلب إلى «جديد» ووصل أصحابها تنبيه.', ['name' => $product->label(), 'n' => $n]) : __('أُوقف الشراء المسبق لـ«:name».', ['name' => $product->label()]));
+    }
+
     public function show(Request $request, OnlineOrder $order): View
     {
         $this->authorizeOrder($request, $order);
-        $order->load('items.product:id,public_id,sku', 'store', 'branch', 'location', 'party', 'invoice', 'processor:id,public_id,name', 'driver:id,public_id,name,phone', 'settlement:id,public_id,number');
+        $order->load('items.product:id,public_id,sku,storage', 'deliverables.item', 'deliverables.grant.client', 'deliverables.user:id,name', 'carrier', 'store', 'branch', 'location', 'party', 'invoice', 'processor:id,public_id,name', 'driver:id,public_id,name,phone', 'settlement:id,public_id,number');
 
         return view('online-orders.show', [
             'order' => $order,
-            'drivers' => $order->fulfilment === 'delivery' ? OnlineOrderService::drivers($order->establishment_id, (int) $order->branch_id) : collect(),
+            'drivers' => $order->fulfilment === 'delivery' && ! $order->shipping_carrier_id ? OnlineOrderService::drivers($order->establishment_id, (int) $order->branch_id) : collect(),
             'terminals' => PaymentTerminal::where('branch_id', $order->branch_id)->where('is_active', true)->where('integration', '!=', 'integrated')->get(['id', 'public_id', 'name', 'terminal_id']),
             'registers' => CashRegister::where('branch_id', $order->branch_id)->where('is_active', true)->whereHas('openSession')->get(['id', 'public_id', 'name']),
-            'trackQr' => Barcode::qrDataUri(\App\Support\StoreDomain::route('store.track', $order->public_token), 140),
+            'trackQr' => Barcode::qrDataUri(StoreDomain::route('store.track', $order->public_token), 140),
+            'sources' => $this->service->sourceOptions($order),
+            // LFEEN Pay (TAS-2824): روابط الدفع للطلب وحالتها
+            'payRequests' => $order->payRequests()->with('user:id,name')->latest('id')->get(),
+            'lfeenOn' => $order->status === 'pending_payment' && app(\App\Services\LfeenPay::class)->on($order->store),
         ]);
+    }
+
+    /** ملصق الشحنة: ملف الشركة (PDF أو رابطها)، وإلا ملصق من النظام برقم البوليصة وباركودها */
+    /** أسعار شركات الشحن عبر طرود للطلب (JSON لنافذة الشحن) */
+    public function quotes(Request $request, OnlineOrder $order): JsonResponse
+    {
+        $this->authorizeOrder($request, $order);
+        abort_unless($order->carrier && $order->status !== 'cancelled' && ! $order->awb, 404);
+
+        return response()->json(['quotes' => $this->service->shippingQuotes($order), 'cur' => __('ر.س')]);
+    }
+
+    public function label(Request $request, OnlineOrder $order): Response|RedirectResponse|View
+    {
+        $this->authorizeOrder($request, $order);
+        abort_unless($order->awb, 404);
+        if ($order->label_path && str_starts_with($order->label_path, 'https://')) {
+            return redirect()->away($order->label_path);
+        }
+        if ($order->label_path && Storage::disk('local')->exists($order->label_path)) {
+            return response(Storage::disk('local')->get($order->label_path), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$order->awb.'.pdf"']);
+        }
+        $order->load('branch.establishment', 'store', 'items');
+
+        // ?preview=1: داخل نافذة المعاينة في صفحة الطلب، فلا تبدأ الطباعة تلقائيًا
+        return view('online-orders.shipping-label', ['order' => $order, 'preview' => $request->boolean('preview')]);
     }
 
     public function action(Request $request, OnlineOrder $order, string $action): RedirectResponse
@@ -80,8 +138,16 @@ class OnlineOrderController extends Controller
             'assign' => $this->service->assign($order, $user, (int) $request->validate(['driver_id' => ['required', 'integer']])['driver_id']),
             'deliver' => $this->service->deliver($order, $user, ...array_values($request->validate(['method' => ['required', 'in:cash,card'], 'payment_terminal_id' => ['nullable', 'integer', 'required_if:method,card']]) + ['payment_terminal_id' => null])),
             'cancel' => $this->service->cancel($order, $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'], $user),
+            'relocate' => $this->service->relocate($order, $user, (int) $request->validate(['location_id' => ['required', 'integer']])['location_id']),
+            'ship' => $this->service->ship($order, $user, ...$request->validate(['awb' => ['nullable', 'string', 'max:60'], 'service' => ['nullable', 'string', 'max:40']])),
+            'cancel-shipment' => $this->service->cancelShipment($order, $user),
+            'track' => $this->service->track($order, $request->validate(['status' => ['nullable', Rule::in(array_keys(Carrier::STATUSES))]])['status'] ?? null),
         };
-        $done = ['accept' => __('تم قبول الطلب وحجز الكمية.'), 'ready' => __('الطلب جاهز.'), 'dispatch' => __('الطلب مع المندوب.'), 'assign' => __('تم تعيين المندوب وإشعاره.'), 'deliver' => __('تم التسليم وصدرت الفاتورة.'), 'cancel' => __('تم إلغاء الطلب وفك الحجز.')];
+        $done = ['accept' => __('تم قبول الطلب وحجز الكمية.'), 'ready' => __('الطلب جاهز.'), 'dispatch' => __('الطلب مع المندوب.'), 'assign' => __('تم تعيين المندوب وإشعاره.'), 'deliver' => __('تم التسليم وصدرت الفاتورة.'), 'cancel' => __('تم إلغاء الطلب وفك الحجز.'), 'relocate' => __('حُوّل الطلب إلى موقع التجهيز الجديد.'), 'ship' => __('أُنشئت البوليصة، والطلب مع شركة الشحن.'), 'track' => __('حُدّثت حالة الشحنة.'), 'cancel-shipment' => __('أُلغيت الشحنة، والطلب جاهز للشحن من جديد.')];
+
+        if ($action === 'relocate' && ! $user->canAccessBranch($order->fresh()->branch_id)) {
+            return redirect()->route('online-orders.index')->with('status', $order->number.': '.$done[$action]);
+        }
 
         return back()->with('status', $order->number.': '.$done[$action]);
     }
@@ -146,10 +212,12 @@ class OnlineOrderController extends Controller
             'cash_register_id' => ['required', 'integer'],
             'party_id' => ['nullable', 'integer'],
             'type' => ['nullable', 'in:simplified,standard'],
+            'payments.*.method' => ['required', Rule::in([...SaleService::METHODS, 'online'])],
             'items' => ['nullable', 'array'], 'items.*.product_id' => ['nullable', 'integer'], 'items.*.serials' => ['nullable', 'array'], 'items.*.serials.*' => ['string', 'max:60'],
-            ...array_intersect_key(PosController::saleRules(), array_flip(['payments', 'payments.*.method', 'payments.*.amount', 'payments.*.payment_terminal_id', 'payments.*.terminal_transaction', 'payments.*.financial_account_id', 'payments.*.reference', 'payments.*.gift_card', 'payments.*.gift_card_pin'])),
+            ...array_intersect_key(PosController::saleRules(), array_flip(['payments', 'payments.*.amount', 'payments.*.payment_terminal_id', 'payments.*.terminal_transaction', 'payments.*.financial_account_id', 'payments.*.reference', 'payments.*.gift_card', 'payments.*.gift_card_pin'])),
         ]);
         $register = CashRegister::forUser($request->user())->findOrFail($data['cash_register_id']);
+        $data['payments'] = array_values(array_filter($data['payments'], fn ($p) => $p['method'] !== 'online')); // المدفوع في المتجر يضيفه الخادم من دفعته
         $invoice = $this->service->invoice($order, $register, $data['payments'], $request->user(), array_filter([
             'party_id' => $data['party_id'] ?? null, 'type' => $data['type'] ?? null,
             'serials' => collect($data['items'] ?? [])->filter(fn ($i) => ! empty($i['serials']))->mapWithKeys(fn ($i) => [(int) $i['product_id'] => $i['serials']])->all(),
@@ -175,6 +243,145 @@ class OnlineOrderController extends Controller
         ]);
     }
 
+    /** السلال المتروكة (TAS-2754): المتروكة والمستعادة لكل متجر فيه الإضافة، مع إحصاءات الفترة والتذكير */
+    public function abandonedCarts(Request $request): View
+    {
+        $est = $request->user()->establishment_id;
+        $all = OnlineStore::with('establishment')->where('establishment_id', $est)->orderBy('id')->get();
+        $stores = $all->filter(fn (OnlineStore $s) => StoreCarts::on($s))->keyBy('id');
+        $store = $stores->get((int) $request->query('store'));
+        $tab = in_array($request->query('tab'), ['abandoned', 'recovered', 'active'], true) ? $request->query('tab') : 'abandoned';
+        $days = in_array((int) $request->query('days'), [7, 30, 90], true) ? (int) $request->query('days') : 30;
+        $ids = $store ? [$store->id] : $stores->keys()->all();
+        $since = now()->subDays($days);
+        $base = fn () => StoreCart::whereIn('online_store_id', $ids);
+        $stats = [
+            'abandoned' => $base()->whereNotNull('abandoned_at')->where('abandoned_at', '>=', $since)->count(),
+            'open' => $base()->whereNull('online_order_id')->whereNotNull('abandoned_at')->sum('total'),
+            'recovered' => $base()->whereNotNull('recovered_at')->where('recovered_at', '>=', $since)->count(),
+            'recovered_total' => $base()->whereNotNull('recovered_at')->where('recovered_at', '>=', $since)->sum('recovered_total'),
+            'reminded' => $base()->where('reminders', '>', 0)->where('abandoned_at', '>=', $since)->count(),
+        ];
+        $stats['rate'] = $stats['abandoned'] ? round($stats['recovered'] / $stats['abandoned'] * 100) : 0;
+        $counts = [
+            'abandoned' => $base()->whereNull('online_order_id')->whereNotNull('abandoned_at')->count(),
+            'recovered' => $base()->whereNotNull('recovered_at')->count(),
+            'active' => $base()->whereNull('online_order_id')->whereNull('abandoned_at')->count(),
+        ];
+        $carts = $base()->with('party:id,name,phone', 'order:id,public_id,number', 'store.establishment')
+            ->when($tab === 'abandoned', fn ($q) => $q->whereNull('online_order_id')->whereNotNull('abandoned_at')->orderByDesc('last_activity_at'))
+            ->when($tab === 'recovered', fn ($q) => $q->whereNotNull('recovered_at')->orderByDesc('recovered_at'))
+            ->when($tab === 'active', fn ($q) => $q->whereNull('online_order_id')->whereNull('abandoned_at')->orderByDesc('last_activity_at'))
+            ->paginate(25)->withQueryString();
+
+        return view('online-stores-carts', ['all' => $all, 'stores' => $stores, 'store' => $store, 'tab' => $tab, 'days' => $days, 'stats' => $stats, 'counts' => $counts, 'carts' => $carts,
+            'codes' => StoreCarts::codes($est), 'smsOn' => \App\Support\Sms::available()]);
+    }
+
+    /** إعدادات السلة المتروكة للمتجر: مدة الترك، والتذكير التلقائي، وكود الخصم */
+    public function cartRecovery(Request $request, OnlineStore $store): RedirectResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        $data = $request->validate([
+            'delay' => ['required', 'integer', Rule::in(StoreCarts::DELAYS)],
+            'auto' => ['required', 'integer', 'in:0,1,2'],
+            'second' => ['required', 'integer', 'min:1', 'max:168'],
+            'code' => ['nullable', 'string', Rule::exists('promotions', 'code')->where('establishment_id', $store->establishment_id)],
+        ]);
+        $store->update(['cart_recovery' => ['delay' => (int) $data['delay'], 'auto' => (int) $data['auto'], 'second' => (int) $data['second'], 'code' => $data['code'] ?: null]]);
+
+        return back()->with('status', __('حُفظت إعدادات السلة المتروكة.'));
+    }
+
+    /** تذكير العميل بسلته: رسالة نصية الآن، أو واتساب يفتح من جهاز التاجر برسالة جاهزة */
+    public function remindCart(Request $request, int $cart): RedirectResponse
+    {
+        $cart = StoreCart::with('store.establishment', 'party')->findOrFail($cart);
+        abort_if($cart->store->establishment_id !== $request->user()->establishment_id, 404);
+        $via = $request->validate(['via' => ['required', 'in:sms,whatsapp']])['via'];
+        if ($cart->online_order_id) {
+            return back()->with('warning', __('طلب العميل هذه السلة، فلا حاجة للتذكير.'));
+        }
+        if ($cart->reminders >= StoreCarts::MAX_REMINDERS) {
+            return back()->with('warning', __('وصلت هذه السلة إلى الحد الأقصى للتذكير (:n مرات).', ['n' => StoreCarts::MAX_REMINDERS]));
+        }
+        if ($via === 'whatsapp') {
+            $url = StoreCarts::whatsapp($cart);
+            if (! $url) {
+                return back()->with('error', __('جوال العميل غير صالح للتذكير.'));
+            }
+            StoreCarts::remind($cart, 'whatsapp');
+
+            return redirect()->away($url);
+        }
+
+        return StoreCarts::remind($cart, 'sms')
+            ? back()->with('status', __('أُرسل التذكير إلى :phone.', ['phone' => $cart->party->phone]))
+            : back()->with('error', \App\Services\Outbox::canSend($cart->store->establishment_id, 'abandoned_cart') ? __('تعذّر إرسال الرسالة. تأكد من ضبط مزوّد الرسائل أو استخدم واتساب.') : __('رصيد الرسائل لا يكفي. اشحن الرصيد من «رصيد الرسائل» أو استخدم واتساب.'));
+    }
+
+    /** طلبات «نبّهني عند التوفر» (TAS-2781): لكل صنف في كل متجر — المعلّق والمرسَل وآخر طلب والمتاح الآن */
+    public function stockAlerts(Request $request): View
+    {
+        $est = $request->user()->establishment_id;
+        $stores = OnlineStore::with('establishment')->where('establishment_id', $est)->orderBy('id')->get()->keyBy('id');
+        $store = $stores->get((int) $request->query('store'));
+        $rows = StockAlert::query()->whereIn('online_store_id', $store ? [$store->id] : $stores->keys())
+            ->selectRaw('online_store_id, product_id, SUM(CASE WHEN notified_at IS NULL THEN 1 ELSE 0 END) AS waiting, COUNT(*) AS total, MAX(created_at) AS last_at, MAX(notified_at) AS last_sent')
+            ->groupBy('online_store_id', 'product_id')->orderByDesc('waiting')->orderByDesc('last_at')->limit(300)->get();
+        $products = Product::withTemplates()->with('parent:id,name,name_en')->whereIn('id', $rows->pluck('product_id'))->get()->keyBy('id');
+        $rows = $rows->filter(fn ($r) => $products->has($r->product_id))->map(function ($r) use ($stores, $products) {
+            $p = $products[$r->product_id];
+            $avail = StockAlerts::available($stores[$r->online_store_id], $p);
+
+            return (object) ['store' => $stores[$r->online_store_id], 'product' => $p, 'name' => $p->parent_id ? ($p->parent?->label() ?? $p->label()) : $p->label(), 'variant' => $p->has_variants ? __('أي خيار') : ($p->parent_id ? $p->variantLabel() : null),
+                'waiting' => (int) $r->waiting, 'sent' => (int) $r->total - (int) $r->waiting, 'last_at' => $r->last_at ? Carbon::parse($r->last_at) : null, 'available' => is_infinite($avail) ? null : $avail];
+        })->values();
+
+        return view('online-stores-alerts', ['stores' => $stores, 'store' => $store, 'rows' => $rows]);
+    }
+
+    /** مشتركو العروض من النوافذ المنبثقة (TAS-2833): بحث بالجوال أو الاسم، وتصدير CSV، وإلغاء الاشتراك */
+    public function subscribers(Request $request): View|\Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $est = $request->user()->establishment_id;
+        $stores = OnlineStore::where('establishment_id', $est)->orderBy('id')->get()->keyBy('id');
+        $store = $stores->get((int) $request->query('store'));
+        $q = trim((string) $request->query('q'));
+        $status = in_array($request->query('status'), ['active', 'off'], true) ? $request->query('status') : 'active';
+        $query = \App\Models\StoreSubscriber::with('party')->whereIn('online_store_id', $store ? [$store->id] : $stores->keys())
+            ->when($status === 'active', fn ($w) => $w->whereNull('unsubscribed_at'), fn ($w) => $w->whereNotNull('unsubscribed_at'))
+            ->when($q !== '', fn ($w) => $w->where(fn ($w) => $w->where('phone', 'like', '%'.$q.'%')->orWhereHas('party', fn ($p) => $p->where('name', 'like', '%'.$q.'%'))))
+            ->latest('id');
+        $tz = config('app.display_timezone');
+        if ($request->query('export') === 'csv') {
+            return response()->streamDownload(function () use ($query, $stores, $tz) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, [__('الجوال'), __('العميل'), __('المصدر'), __('المتجر'), __('تاريخ الاشتراك')]);
+                $query->chunk(500, function ($rows) use ($out, $stores, $tz) {
+                    foreach ($rows as $r) {
+                        fputcsv($out, [$r->phone, $r->party?->name, $r->source_title, $stores[$r->online_store_id]->name ?? '', $r->created_at->timezone($tz)->format('Y-m-d H:i')]);
+                    }
+                });
+                fclose($out);
+            }, 'subscribers-'.now()->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+        $base = \App\Models\StoreSubscriber::whereIn('online_store_id', $store ? [$store->id] : $stores->keys());
+
+        return view('online-stores-subscribers', ['stores' => $stores, 'store' => $store, 'q' => $q, 'status' => $status, 'rows' => $query->paginate(50)->withQueryString(),
+            'active' => (clone $base)->whereNull('unsubscribed_at')->count(), 'week' => (clone $base)->whereNull('unsubscribed_at')->where('created_at', '>=', now()->subDays(7))->count(),
+            'off' => (clone $base)->whereNotNull('unsubscribed_at')->count()]);
+    }
+
+    public function unsubscribe(Request $request, \App\Models\StoreSubscriber $subscriber): RedirectResponse
+    {
+        abort_unless($subscriber->store?->establishment_id === $request->user()->establishment_id, 404);
+        \App\Services\StorePopups::unsubscribe($subscriber);
+
+        return back()->with('status', __('أُلغي اشتراك :phone.', ['phone' => $subscriber->phone]));
+    }
+
     public function saveStore(Request $request, ?OnlineStore $store = null): RedirectResponse
     {
         $est = $request->user()->establishment;
@@ -184,6 +391,12 @@ class OnlineOrderController extends Controller
             'slug' => ['required', 'string', 'min:3', 'max:40', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/', Rule::unique('online_stores', 'slug')->ignore($store?->id)],
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('establishment_id', $est->id)],
             'location_id' => ['required', 'integer', Rule::exists('locations', 'id')->where('branch_id', $request->integer('branch_id'))],
+            'stock_source' => ['nullable', Rule::in(array_keys(OnlineStore::STOCK_SOURCES))],
+            'reserve_on' => ['nullable', Rule::in(array_keys(OnlineStore::RESERVE_ON))],
+            'stock_excluded' => ['nullable', 'array'],
+            'stock_excluded.*' => ['integer', Rule::exists('locations', 'id')->whereIn('branch_id', $est->branches()->pluck('id')->all())],
+            'stock_included' => ['nullable', 'array'],
+            'stock_included.*' => ['integer'],
             'tagline' => ['nullable', 'string', 'max:255'],
             'notice' => ['nullable', 'string', 'max:500'],
             'phone' => ['nullable', 'string', 'max:20'],
@@ -191,11 +404,30 @@ class OnlineOrderController extends Controller
             'free_delivery_over' => ['nullable', 'numeric', 'min:0'],
             'min_order' => ['nullable', 'numeric', 'min:0'],
             'prep_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
+            'state' => ['nullable', Rule::in(array_keys(OnlineStore::STATES))],
         ], ['slug.regex' => __('الرابط حروف إنجليزية صغيرة وأرقام وشرطة فقط.')]);
-        $data += ['is_active' => $request->boolean('is_active'), 'pickup' => $request->boolean('pickup'), 'delivery' => $request->boolean('delivery')];
+        $data += ['is_active' => $request->boolean('is_active'), 'pickup' => $request->boolean('pickup'), 'delivery' => $request->boolean('delivery'), 'own_delivery' => $request->boolean('own_delivery', true), 'require_login' => $request->boolean('require_login'),
+            // سياسة تعديل الطلب: ما يستطيعه العميل في صفحة طلبه قبل التجهيز
+            'customer_cancel_items' => $request->boolean('customer_cancel_items', true), 'customer_cancel_order' => $request->boolean('customer_cancel_order', true), 'customer_notes' => $request->boolean('customer_notes', true)];
+        // حالة المتجر (TAS-2920): مفتوح أو مغلق مؤقتًا أو صيانة، و«يستقبل طلبات» القديم = مفتوح أو مغلق
+        $data = array_merge($data, OnlineStore::stateFields($data['state'] ?? ($data['is_active'] ? 'open' : 'closed')));
+        unset($data['state']);
+        $wasOpen = $store?->state() === 'open';
         if (! $data['pickup'] && ! $data['delivery']) {
             return back()->withErrors(['pickup' => __('فعّل الاستلام أو التوصيل على الأقل.')])->withInput();
         }
+        $data['stock_source'] ??= 'location';
+        // ما ثبّتته المنصة لا يغيّره التاجر (الحقل مخفي عنه)
+        if (OnlineStore::reserveLock() || ! isset($data['reserve_on'])) {
+            unset($data['reserve_on']);
+        }
+        // النافذة ترسل المواقع المؤشَّرة (يُباع منها)، والمستثنى = بقية مواقع المنشأة
+        if ($request->boolean('stock_included_sent')) {
+            $all = \App\Models\Location::whereIn('branch_id', $est->branches()->pluck('id'))->where('type', '!=', 'service_center')->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $data['stock_excluded'] = array_values(array_diff($all, array_map('intval', $data['stock_included'] ?? [])));
+        }
+        unset($data['stock_included']);
+        $data['stock_excluded'] = array_values(array_diff(array_map('intval', $data['stock_excluded'] ?? []), [(int) $data['location_id']])) ?: null; // موقع التجهيز لا يُستثنى
         $data['delivery_fee'] = (float) ($data['delivery_fee'] ?? 0);
         $data['min_order'] = (float) ($data['min_order'] ?? 0);
         $data['prep_minutes'] = (int) ($data['prep_minutes'] ?? 30);
@@ -203,8 +435,878 @@ class OnlineOrderController extends Controller
             $data['phone'] = OnlineOrderService::phone($data['phone']) ?? $data['phone'];
         }
         $store ? $store->update($data) : OnlineStore::create($data + ['establishment_id' => $est->id]);
+        $sent = $store && ! $wasOpen ? \App\Services\StoreOpenAlerts::notify($store) : 0;
 
-        return redirect()->route('online-stores.index')->with('status', __('تم حفظ المتجر.'));
+        return redirect()->route('online-stores.index')->with('status', $sent ? __('تم حفظ المتجر، وأُبلغ :n ممن طلبوا التنبيه بالافتتاح.', ['n' => $sent]) : __('تم حفظ المتجر.'));
+    }
+
+    /** صفحة الصيانة التي يراها العملاء حين يكون المتجر في «صيانة»، وحالة المتجر، ومن ينتظرون الافتتاح (TAS-2920) */
+    public function maintenance(Request $request, OnlineStore $store): View
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+
+        return view('online-store-maintenance', [
+            'store' => $store,
+            'page' => $store->maintenancePage(),
+            'waiting' => $store->openAlerts()->whereNull('notified_at')->count(),
+            'alerts' => $store->openAlerts()->latest('id')->limit(50)->get(),
+        ]);
+    }
+
+    public function saveMaintenance(Request $request, OnlineStore $store): RedirectResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        $d = $request->validate([
+            'state' => ['required', Rule::in(array_keys(OnlineStore::STATES))],
+            'title' => ['nullable', 'string', 'max:120'], 'title_en' => ['nullable', 'string', 'max:120'],
+            'text' => ['nullable', 'string', 'max:1000'], 'text_en' => ['nullable', 'string', 'max:1000'],
+            'image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'return_at' => ['nullable', 'date'],
+            'phone' => ['nullable', 'string', 'max:20'], 'whatsapp' => ['nullable', 'string', 'max:20'],
+        ], ['image.max' => __('الصورة أكبر من 8 ميغابايت.')]);
+        $old = $store->maintenancePage();
+        $page = [
+            'title' => $d['title'] ?? null, 'title_en' => $d['title_en'] ?? null, 'text' => $d['text'] ?? null, 'text_en' => $d['text_en'] ?? null,
+            'image' => $old['image'], 'logo' => $request->boolean('logo'), 'countdown' => $request->boolean('countdown'), 'notify' => $request->boolean('notify'),
+            'return_at' => filled($d['return_at'] ?? null) ? \Illuminate\Support\Carbon::parse($d['return_at'])->format('Y-m-d H:i') : null,
+            'phone' => filled($d['phone'] ?? null) ? (OnlineOrderService::phone($d['phone']) ?? $d['phone']) : null,
+            'whatsapp' => filled($d['whatsapp'] ?? null) ? (OnlineOrderService::phone($d['whatsapp']) ?? $d['whatsapp']) : null,
+        ];
+        if ($request->hasFile('image') || $request->boolean('remove_image')) {
+            if ($old['image']) {
+                \Illuminate\Support\Facades\Storage::disk('local')->delete($old['image']);
+            }
+            $page['image'] = $request->hasFile('image') ? \App\Support\ProductImage::storeBanner($store->establishment_id, $request->file('image')) : null;
+        }
+        $wasOpen = $store->state() === 'open';
+        $store->update(['maintenance_page' => $page] + OnlineStore::stateFields($d['state']));
+        $sent = ! $wasOpen ? \App\Services\StoreOpenAlerts::notify($store) : 0;
+
+        return redirect()->route('online-stores.maintenance', $store)->with('status', $sent ? __('تم الحفظ، وأُبلغ :n ممن طلبوا التنبيه بالافتتاح.', ['n' => $sent]) : __('تم الحفظ.'));
+    }
+
+    /** تصميم رئيسية المتجر: ترتيب الأقسام وإظهارها وعناوينها، وشريط الإعلان، والبنرات، والأصناف المميزة */
+    public function design(Request $request, OnlineStore $store): View
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        $products = OnlineOrderService::catalogQuery($store)->with('parent:id,name')->orderBy('name')->get(['id', 'public_id', 'name', 'parent_id', 'variant_values']);
+        // قسم الصفحة (TAS-2862): سطح المكتب أو الجوال أو «عام»، والروابط القديمة ?tab= تذهب إلى قسمها
+        $general = ['style', 'featured', 'footer', 'checkout', 'popups', 'pages'];
+        $device = $request->query('device');
+        $device = in_array($device, ['desktop', 'mobile', 'general'], true) ? $device : (in_array($request->query('tab'), $general, true) ? 'general' : ($request->query('tab') === 'nav' ? 'mobile' : 'desktop'));
+        $panels = $device === 'general' ? $general : array_merge(['home', 'categories', 'listing', 'product', 'icons'], $device === 'mobile' ? ['nav'] : []);
+        $design = $store->designed($device === 'general' ? null : $device);
+        // صف الأقسام: الأقسام التي فيها منتجات في المتجر، بترتيب التاجر ثم البقية بترتيبها في الكتالوج
+        // عدد كل قسم يشمل فروعه (TAS-2788)، والقائمة بترتيب الشجرة مع مسار القسم
+        $direct = OnlineOrderService::catalogQuery($store)->whereNotNull('category_id')->selectRaw('category_id, count(distinct coalesce(parent_id, id)) as n')->reorder()->groupBy('category_id')->pluck('n', 'category_id'); // المتغيرات بطاقة واحدة كما في المتجر
+        $counts = [];
+        foreach (\App\Services\CategoryTree::ancestorsOf($direct->keys()->all()) as $id => $chain) {
+            foreach ($chain as $a) {
+                $counts[$a] = ($counts[$a] ?? 0) + $direct[$id];
+            }
+        }
+        $saved = collect($design['catrow']['items'])->keyBy('cat');
+        $cats = \App\Services\CategoryTree::flat($store->establishment_id)
+            ->map(fn ($c) => ['cat' => $c->public_id, 'name' => $c->label(), 'path' => $c->path_label, 'depth' => (int) $c->depth, 'count' => (int) ($counts[$c->id] ?? 0),
+                'image' => $saved[$c->public_id]['image'] ?? null, 'own' => $c->imageUrl(), 'on' => $saved[$c->public_id]['on'] ?? true])
+            ->sortBy(fn ($c) => ($i = $saved->keys()->search($c['cat'])) === false ? 1000 : $i)->values();
+
+        return view('online-store-design', ['store' => $store, 'design' => $design, 'cats' => $cats, 'pages' => $store->pages()->get(), 'pageStats' => \App\Services\StoreLanding::stats($store),
+            'device' => $device, 'panels' => $panels, 'jump' => in_array($request->query('tab'), $panels, true) ? $request->query('tab') : null,
+            'branches' => Branch::where('establishment_id', $store->establishment_id)->where('is_active', true)->orderBy('id')->get(['id', 'name']),
+            'products' => $products->map(fn ($p) => ['id' => $p->id, 'pid' => $p->public_id, 'name' => $p->parent ? $p->parent->name.' — '.$p->variantLabel() : $p->name])]);
+    }
+
+    public function saveDesign(Request $request, OnlineStore $store): RedirectResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        // قسم الجهاز (TAS-2862): يُحفظ لذلك الجهاز وحده، و«عام» يحفظ المشترك
+        $device = isset(OnlineStore::DESIGN_DEVICES[$request->input('device')]) ? $request->input('device') : null;
+        $before = (array) ($store->design ?? []);
+        $live = $store;
+        $store = clone $live;
+        $store->design = $live->rawDesign($device);
+        $link = ['nullable', 'string', 'max:300', 'regex:#^(https?://|/)#i'];
+        $data = $request->validate([
+            'sections' => ['nullable', 'array'],
+            'sections.*.key' => ['required', Rule::in(array_keys(OnlineStore::SECTIONS))],
+            'sections.*.on' => ['nullable', 'boolean'],
+            'sections.*.title' => ['nullable', 'string', 'max:60'], 'sections.*.title_en' => ['nullable', 'string', 'max:60'],
+            'sections.*.subtitle' => ['nullable', 'string', 'max:120'], 'sections.*.subtitle_en' => ['nullable', 'string', 'max:120'],
+            'announcement_text' => ['nullable', 'string', 'max:160'],
+            'announcement_link' => $link,
+            'banners' => ['nullable', 'array', 'max:'.OnlineStore::MAX_BANNERS],
+            'banners.*.keep' => ['nullable', 'string', 'max:40'],
+            'banners.*.file' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'banners.*.title' => ['nullable', 'string', 'max:80'],
+            'banners.*.subtitle' => ['nullable', 'string', 'max:140'],
+            'banners.*.link' => $link,
+            'banners.*.remove' => ['nullable', 'boolean'],
+            'banners.*.starts_at' => ['nullable', 'date'],
+            'banners.*.ends_at' => ['nullable', 'date'],
+            'announcements' => ['nullable', 'array', 'max:'.OnlineStore::MAX_ANNOUNCEMENTS],
+            'announcements.*.text' => ['nullable', 'string', 'max:160'],
+            'announcements.*.text_en' => ['nullable', 'string', 'max:160'],
+            'announcements.*.link' => $link,
+            'announcements.*.brand' => ['nullable', 'boolean'],
+            'announcements.*.tone' => ['nullable', 'in:accent'],
+            'announcements.*.bg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'announcements.*.fg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'announcements.*.starts_at' => ['nullable', 'date'],
+            'announcements.*.ends_at' => ['nullable', 'date'],
+            'announce_mode' => ['nullable', Rule::in(array_keys(OnlineStore::ANNOUNCE_MODES))],
+            'announce_shape' => ['nullable', Rule::in(array_keys(OnlineStore::ANNOUNCE_SHAPES))],
+            'announce_close' => ['nullable', 'boolean'],
+            'announcements.*.cta' => ['nullable', 'string', 'max:30'],
+            'announcements.*.cta_en' => ['nullable', 'string', 'max:30'],
+            ...$this->heroRules(), ...$this->lookRules(),
+            'featured' => ['nullable', 'array', 'max:'.OnlineStore::MAX_FEATURED],
+            'featured.*' => ['integer'],
+            'branches_shown' => ['nullable', 'array'],
+            'branches_shown.*' => ['integer'],
+            'branches_page.view' => ['nullable', Rule::in(array_keys(OnlineStore::BRANCH_VIEWS))],
+            'branches_page.wa_text' => ['nullable', 'string', 'max:300'],
+            ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(), ...$this->checkoutRules(), ...$this->iconRules(), ...$this->buyBarRules(), ...$this->popupRules(),
+        ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'announcements.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.file.max' => __('الصورة أكبر من 8 ميغابايت.')]);
+        $this->assertPeriods($data);
+
+        $old = collect($store->designed()['banners'])->keyBy(fn ($b) => basename($b['image']));
+        $banners = [];
+        $bannersSent = $request->has('hero_form') || $request->has('banners');
+        foreach ($bannersSent ? $data['banners'] ?? [] : $old->values()->all() as $i => $b) {
+            if (! $bannersSent) { // بلا قسم البنرات في الطلب تبقى كما هي
+                $banners[] = $b;
+
+                continue;
+            }
+            $kept = $old[$b['keep'] ?? ''] ?? null;
+            if (! empty($b['remove'])) {
+                continue;
+            }
+            $file = $request->file("banners.$i.file");
+            $image = $file ? ProductImage::storeBanner($store->establishment_id, $file) : $kept['image'] ?? null;
+            if ($image) {
+                $banners[] = ['image' => $image, 'title' => $b['title'] ?? null, 'subtitle' => $b['subtitle'] ?? null, 'link' => $b['link'] ?? null,
+                    'starts_at' => $this->riyadhTime($b['starts_at'] ?? null), 'ends_at' => $this->riyadhTime($b['ends_at'] ?? null)];
+            }
+        }
+
+        $popups = $request->has('pp_form') ? $this->popupsFrom($request, $store, $data['popups'] ?? []) : ($store->design['popups'] ?? []);
+
+        $ids = OnlineOrderService::catalogQuery($store)->whereIn('id', $data['featured'] ?? [])->pluck('id')->all();
+        $design = [
+            'sections' => ! isset($data['sections']) ? ($store->design['sections'] ?? []) : collect($data['sections'])->unique('key')->map(fn ($s) => ['key' => $s['key'], 'on' => (bool) ($s['on'] ?? false)] + collect(['title', 'title_en', 'subtitle', 'subtitle_en'])->mapWithKeys(fn ($f) => [$f => filled($s[$f] ?? null) ? trim($s[$f]) : null])->all())->values()->all(),
+            'announcement' => $request->has('announcement_text') ? ['text' => $data['announcement_text'] ?? null, 'link' => $data['announcement_link'] ?? null] : ($store->design['announcement'] ?? null),
+            // أشرطة الإعلان (TAS-2802): من النموذج الجديد، أو الحقل القديم الواحد، وإلا تبقى كما هي
+            'announcements' => $request->has('an_form') ? $this->announcementsFrom($data['announcements'] ?? [])
+                : ($request->has('announcement_text') ? $this->announcementsFrom([['text' => $data['announcement_text'] ?? null, 'link' => $data['announcement_link'] ?? null, 'brand' => 1]]) : $store->designed()['announcements']),
+            'announce_mode' => $data['announce_mode'] ?? $store->designed()['announce_mode'],
+            'banners' => $banners,
+            'hero' => $request->has('hero_form') ? $this->heroFrom($data) : ($store->design['hero'] ?? null),
+            // الواجهة الرئيسية وعبارات الخدمات والرأس (لكل جهاز) والخلفية والخطوط (مشتركة) (TAS-2923)
+            'intro' => $request->has('intro_form') ? $this->introFrom($request, $store, $data['intro'] ?? []) : ($store->design['intro'] ?? null),
+            'perks' => $request->has('perks_form') ? $this->perksFrom($data['perks'] ?? []) : ($store->design['perks'] ?? null),
+            'header' => $request->has('header_form') ? StoreLook::header(self::colorsFrom($data['header'] ?? [], ['bg', 'fg', 'bg_dark', 'fg_dark']) + ['name' => $request->boolean('header.name'), 'search' => $request->boolean('header.search')]) : ($store->design['header'] ?? null),
+            'style' => $request->has('style_form') ? StoreLook::style(self::colorsFrom($data['style'] ?? [], ['bg', 'bg_dark'])) : ($store->design['style'] ?? null),
+            'featured' => ! $request->has('featured_form') && ! $request->has('featured') ? ($store->design['featured'] ?? []) : array_values(array_filter(array_map('intval', $data['featured'] ?? []), fn ($id) => in_array($id, $ids, true))),
+            // الفروع غير المختارة تُخفى من «التوفر في الفروع» في صفحة المنتج (بلا الحقل = كما هي)
+            // صفحة مواقع الفروع (TAS-2917): العرض والرسالة الجاهزة لواتساب
+            'branches_page' => $request->has('branches_page_form') ? OnlineStore::branchesPageDesign($data['branches_page'] ?? []) : ($store->design['branches_page'] ?? null),
+            'hidden_branches' => $request->has('branches_form') ? Branch::where('establishment_id', $store->establishment_id)->whereNotIn('id', array_map('intval', $data['branches_shown'] ?? []))->pluck('id')->all() : $store->designed()['hidden_branches'],
+            // صف الأقسام والتذييل (TAS-2785): بلا حقولهما في الطلب يبقيان كما هما
+            'catrow' => $request->has('catrow_form') ? $this->saveCatRow($request, $store, $data) : ($store->design['catrow'] ?? null),
+            'footer' => $request->has('footer_form') ? $this->footerFrom($data['footer'] ?? []) : ($store->design['footer'] ?? null),
+            // شريط التنقل السفلي (TAS-2804)
+            'bottomnav' => $request->has('bnav_form') ? $this->bottomNavFrom($data['bnav'] ?? []) : ($store->design['bottomnav'] ?? null),
+            // صفحة إتمام الطلب (TAS-2789)
+            'checkout' => $request->has('co_form') ? $this->checkoutFrom($data['co'] ?? []) : ($store->design['checkout'] ?? null),
+            // صفحة الأقسام والبحث (TAS-2756)
+            'listing' => $request->has('ls_form') ? $this->listingFrom($data['ls'] ?? []) : ($store->design['listing'] ?? null),
+            // شريط الشراء في صفحة المنتج (TAS-2816)
+            'buybar' => $request->has('bb_form') ? $this->buyBarFrom($data['bb'] ?? []) : ($store->design['buybar'] ?? null),
+            // عناصر صفحة المنتج والعرض السريع (TAS-2842)
+            'pdp' => $request->has('pdp_form') ? OnlineStore::pdpDesign(collect(OnlineStore::PDP_SHOW)->map(fn ($_, $k) => (bool) ($data['pdp'][$k] ?? false))->all() + (array) ($data['pdp'] ?? [])) : ($store->design['pdp'] ?? null),
+            // أيقونات الرأس وعناصر الشريط العلوي (TAS-2790)
+            'icons' => $request->has('icons_form') ? OnlineStore::iconSet($data['icons'] ?? []) : ($store->design['icons'] ?? null),
+            'toplinks' => $request->has('icons_form') ? $this->topLinksFrom($data['toplinks'] ?? []) : ($store->design['toplinks'] ?? []),
+            // الشريط العلوي الخفيف (TAS-2832): «ألوان محايدة» = بلا لون محفوظ
+            'strip' => $request->has('icons_form') ? OnlineStore::stripDesign(! empty($data['strip']['neutral']) ? array_diff_key($data['strip'] ?? [], ['bg' => 1, 'fg' => 1]) : ($data['strip'] ?? [])) : ($store->design['strip'] ?? null),
+            // شكل أشرطة الإعلان وإغلاقها (TAS-2832)
+            'announce_shape' => $request->has('an_form') ? ($data['announce_shape'] ?? 'full') : $store->designed()['announce_shape'],
+            'announce_close' => $request->has('an_form') ? $request->boolean('announce_close') : $store->designed()['announce_close'],
+            // النوافذ المنبثقة (TAS-2833)
+            'popups' => $popups,
+        ];
+        if ($device) {
+            $after = $before;
+            $after['devices'][$device] = array_intersect_key($design, array_flip($this->deviceKeys($device)));
+        } else {
+            $after = $design + (isset($before['devices']) ? ['devices' => $before['devices']] : []);
+        }
+        $this->storeDesign($live, $before, $after);
+
+        // يعود إلى القسم والإعداد الذي كان أمام التاجر
+        $tab = in_array($request->input('tab'), ['home', 'categories', 'listing', 'product', 'icons', 'nav', 'style', 'featured', 'footer', 'checkout', 'popups'], true) ? $request->input('tab') : null;
+
+        return redirect()->route('online-stores.design', array_filter([$live, 'device' => $device ?? 'general', 'tab' => $tab]))->with('status', __('تم حفظ تصميم المتجر.'));
+    }
+
+    /** ما يحفظه الجهاز لنفسه: شريط التنقل السفلي للجوال وحده */
+    private function deviceKeys(string $device): array
+    {
+        return $device === 'mobile' ? OnlineStore::DEVICE_KEYS : array_values(array_diff(OnlineStore::DEVICE_KEYS, ['bottomnav']));
+    }
+
+    /** يحفظ التصميم ويحذف من القرص الصور التي لم يعد أي جهاز يستعملها */
+    private function storeDesign(OnlineStore $store, array $before, array $after): void
+    {
+        $store->update(['design' => $after]);
+        Storage::disk('local')->delete(array_values(array_diff($store->designImages($before), $store->designImages($after))));
+    }
+
+    /** نسخ إعدادات جهاز من الآخر، أو إعادته إلى المشتركة (TAS-2862) */
+    public function designDevice(Request $request, OnlineStore $store): RedirectResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        $data = $request->validate(['device' => ['required', Rule::in(array_keys(OnlineStore::DESIGN_DEVICES))], 'action' => ['required', Rule::in(['copy', 'reset'])]]);
+        $before = $after = (array) ($store->design ?? []);
+        $from = $data['device'] === 'mobile' ? 'desktop' : 'mobile';
+        if ($data['action'] === 'copy') {
+            $after['devices'][$data['device']] = array_intersect_key($store->rawDesign($from), array_flip($this->deviceKeys($data['device'])))
+                + array_intersect_key($store->rawDesign($data['device']), ['bottomnav' => 1]);
+        } else {
+            unset($after['devices'][$data['device']]);
+        }
+        $this->storeDesign($store, $before, $after);
+
+        return redirect()->route('online-stores.design', [$store, 'device' => $data['device']])->with('status', $data['action'] === 'copy'
+            ? __('نُسخت إعدادات :from إلى :to.', ['from' => __(OnlineStore::DESIGN_DEVICES[$from]), 'to' => __(OnlineStore::DESIGN_DEVICES[$data['device']])])
+            : __('صار :to يتبع الإعدادات المشتركة.', ['to' => __(OnlineStore::DESIGN_DEVICES[$data['device']])]));
+    }
+
+    private function heroRules(): array
+    {
+        $size = ['nullable', Rule::in(array_keys(OnlineStore::HERO_SIZES))];
+
+        return [
+            'hero_mobile' => $size, 'hero_desktop' => $size,
+            'hero_mobile_px' => ['nullable', 'required_if:hero_mobile,custom', 'integer', 'between:'.implode(',', OnlineStore::HERO_LIMITS['mobile'])],
+            'hero_desktop_px' => ['nullable', 'required_if:hero_desktop,custom', 'integer', 'between:'.implode(',', OnlineStore::HERO_LIMITS['desktop'])],
+            'hero_fit' => ['nullable', Rule::in(array_keys(OnlineStore::HERO_FITS))],
+            'hero_position' => ['nullable', Rule::in(array_keys(OnlineStore::HERO_POSITIONS))],
+            'hero_bg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'hero_bg_auto' => ['nullable', 'boolean'],
+            'hero_radius' => ['nullable', Rule::in(array_keys(OnlineStore::HERO_RADII))],
+            'hero_width' => ['nullable', Rule::in(array_keys(OnlineStore::HERO_WIDTHS))],
+            'hero_cols' => ['nullable', Rule::in(StoreLook::BANNER_COLS)],
+        ];
+    }
+
+    /** حقول الواجهة الرئيسية وعبارات الخدمات والرأس والخلفية والخطوط (TAS-2923) */
+    private function lookRules(): array
+    {
+        $in = fn (array $list) => ['nullable', Rule::in(array_keys($list))];
+
+        return [
+            'intro' => ['nullable', 'array'],
+            'intro.show' => $in(StoreLook::INTRO_SHOW),
+            'intro.file' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'intro.remove_image' => ['nullable', 'boolean'],
+            'intro.title' => ['nullable', 'string', 'max:80'], 'intro.title_en' => ['nullable', 'string', 'max:80'],
+            'intro.text' => ['nullable', 'string', 'max:200'], 'intro.text_en' => ['nullable', 'string', 'max:200'],
+            'intro.cta_on' => ['nullable', 'boolean'],
+            'intro.cta' => ['nullable', 'string', 'max:30'], 'intro.cta_en' => ['nullable', 'string', 'max:30'],
+            'intro.link' => ['nullable', 'string', 'max:300', 'regex:#^(https?://|/(?!/)|\#)#i'],
+            'intro.align' => $in(StoreLook::INTRO_ALIGN), 'intro.valign' => $in(StoreLook::INTRO_VALIGN),
+            'intro.height' => $in(StoreLook::INTRO_HEIGHTS), 'intro.title_size' => $in(StoreLook::INTRO_TITLE_SIZES),
+            'intro.overlay' => ['nullable', Rule::in(StoreLook::INTRO_OVERLAYS)],
+            ...$this->colorRules('intro', ['bg', 'fg']),
+            'perks' => ['nullable', 'array'],
+            'perks.on' => ['nullable', 'boolean'],
+            'perks.auto' => ['nullable', 'array'],
+            'perks.auto.*' => ['nullable', 'boolean'],
+            'perks.items' => ['nullable', 'array', 'max:'.StoreLook::MAX_PERKS],
+            'perks.items.*.text' => ['nullable', 'string', 'max:60'], 'perks.items.*.text_en' => ['nullable', 'string', 'max:60'],
+            'perks.style' => $in(StoreLook::PERK_STYLES), 'perks.align' => $in(StoreLook::INTRO_ALIGN),
+            'header' => ['nullable', 'array'],
+            ...$this->colorRules('header', ['bg', 'fg', 'bg_dark', 'fg_dark']),
+            'header.logo' => $in(StoreLook::LOGO_SIZES), 'header.logo_at' => $in(StoreLook::LOGO_PLACES), 'header.name' => ['nullable', 'boolean'], 'header.name_size' => $in(StoreLook::NAME_SIZES),
+            'header.search' => ['nullable', 'boolean'], 'header.account' => $in(StoreLook::ACCOUNT_STYLES), 'header.account_tone' => $in(StoreLook::ACCOUNT_TONES),
+            'header.name_text' => ['nullable', 'string', 'max:'.StoreLook::NAME_MAX], 'header.name_text_en' => ['nullable', 'string', 'max:'.StoreLook::NAME_MAX],
+            'style' => ['nullable', 'array'],
+            ...$this->colorRules('style', ['bg', 'bg_dark']),
+            'style.font' => ['nullable', Rule::in(array_keys(\App\Support\CustomTheme::FONTS))],
+            'style.scale' => $in(StoreLook::TEXT_SCALES), 'style.heading' => $in(StoreLook::HEADING_SIZES), 'style.head_align' => $in(StoreLook::HEAD_ALIGN), 'style.more_at' => $in(StoreLook::MORE_PLACES), 'style.mode' => $in(StoreLook::THEME_MODES),
+        ];
+    }
+
+    /** لون اختياري: الحقل ومعه {k}_on (مخصص)، وبلا _on يُحفظ null فيتبع الألوان التلقائية */
+    private function colorRules(string $prefix, array $keys): array
+    {
+        return collect($keys)->flatMap(fn ($k) => ["$prefix.$k" => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'], "$prefix.{$k}_on" => ['nullable', 'boolean']])->all();
+    }
+
+    private static function colorsFrom(array $a, array $keys): array
+    {
+        foreach ($keys as $k) {
+            $a[$k] = ! empty($a[$k.'_on']) && isset($a[$k]) ? strtolower($a[$k]) : null;
+            unset($a[$k.'_on']);
+        }
+
+        return $a;
+    }
+
+    private function introFrom(Request $request, OnlineStore $store, array $i): array
+    {
+        $old = $store->designed()['intro']['image'];
+        $file = $request->file('intro.file');
+        $i = self::colorsFrom($i, ['bg', 'fg']);
+        $i['image'] = $file ? ProductImage::storeBanner($store->establishment_id, $file) : (empty($i['remove_image']) ? $old : null);
+        $i['cta_on'] = ! empty($i['cta_on']);
+        unset($i['file'], $i['remove_image']);
+
+        return StoreLook::intro($i);
+    }
+
+    private function perksFrom(array $p): array
+    {
+        $p['on'] = ! empty($p['on']);
+        $p['auto'] = collect(StoreLook::PERKS)->map(fn ($_, $k) => ! empty($p['auto'][$k]))->all();
+
+        return StoreLook::perks($p);
+    }
+
+    private function heroFrom(array $data): array
+    {
+        return [
+            'mobile' => $data['hero_mobile'] ?? 'auto', 'desktop' => $data['hero_desktop'] ?? 'auto',
+            'mobile_px' => isset($data['hero_mobile_px']) ? (int) $data['hero_mobile_px'] : null, 'desktop_px' => isset($data['hero_desktop_px']) ? (int) $data['hero_desktop_px'] : null,
+            'fit' => $data['hero_fit'] ?? 'cover', 'position' => $data['hero_position'] ?? 'center',
+            'bg' => empty($data['hero_bg_auto']) && isset($data['hero_bg']) ? strtolower($data['hero_bg']) : null,
+            'radius' => $data['hero_radius'] ?? 'lg', 'width' => $data['hero_width'] ?? 'content',
+            'cols' => (int) ($data['hero_cols'] ?? 1),
+        ];
+    }
+
+    private function announcementsFrom(array $rows): array
+    {
+        return array_values(array_map(fn ($a) => [
+            'text' => trim($a['text']), 'text_en' => filled($a['text_en'] ?? null) ? trim($a['text_en']) : null, 'link' => $a['link'] ?? null,
+            // «ألوان الهوية» = بلا لون محفوظ فيتبع المظهر
+            'bg' => empty($a['brand']) && isset($a['bg']) ? strtolower($a['bg']) : null, 'fg' => empty($a['brand']) && isset($a['fg']) ? strtolower($a['fg']) : null,
+            // TAS-2864: ألوان الهوية بالأساسي (null) أو الثانوي
+            'tone' => ! empty($a['brand']) && ($a['tone'] ?? null) === 'accent' ? 'accent' : null,
+            'cta' => filled($a['cta'] ?? null) ? trim($a['cta']) : null, 'cta_en' => filled($a['cta_en'] ?? null) ? trim($a['cta_en']) : null,
+            'starts_at' => $this->riyadhTime($a['starts_at'] ?? null), 'ends_at' => $this->riyadhTime($a['ends_at'] ?? null),
+        ], array_filter($rows, fn ($a) => filled($a['text'] ?? null))));
+    }
+
+    /** التاريخ والوقت كما أدخله التاجر بتوقيت الرياض، محفوظًا «Y-m-d H:i» */
+    /** حقول النوافذ المنبثقة (TAS-2833) */
+    private function popupRules(): array
+    {
+        $S = \App\Services\StorePopups::class;
+
+        return [
+            'popups' => ['nullable', 'array', 'max:'.$S::MAX],
+            'popups.*.id' => ['nullable', 'regex:/^[a-z0-9]{8}$/'],
+            'popups.*.on' => ['nullable', 'boolean'],
+            'popups.*.name' => ['nullable', 'string', 'max:60'],
+            'popups.*.file' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            'popups.*.remove_image' => ['nullable', 'boolean'],
+            'popups.*.title' => ['nullable', 'string', 'max:80'], 'popups.*.title_en' => ['nullable', 'string', 'max:80'],
+            'popups.*.body' => ['nullable', 'string', 'max:300'], 'popups.*.body_en' => ['nullable', 'string', 'max:300'],
+            'popups.*.note' => ['nullable', 'string', 'max:120'], 'popups.*.note_en' => ['nullable', 'string', 'max:120'],
+            'popups.*.action' => ['nullable', Rule::in(array_keys($S::ACTIONS))],
+            'popups.*.button' => ['nullable', 'string', 'max:30'], 'popups.*.button_en' => ['nullable', 'string', 'max:30'],
+            'popups.*.link' => ['nullable', 'string', 'max:300', 'regex:#^(https?://|/)#i', 'required_if:popups.*.action,link'],
+            'popups.*.coupon' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9_-]+$/', 'required_if:popups.*.action,coupon,signup'],
+            'popups.*.shape' => ['nullable', Rule::in(array_keys($S::SHAPES))], 'popups.*.audience' => ['nullable', Rule::in(array_keys($S::AUDIENCES))],
+            'popups.*.trigger' => ['nullable', Rule::in(array_keys($S::TRIGGERS))],
+            'popups.*.delay' => ['nullable', 'integer', 'min:1', 'max:120'],
+            'popups.*.repeat' => ['nullable', Rule::in(array_keys($S::REPEATS))],
+            'popups.*.days' => ['nullable', 'integer', 'min:1', 'max:90'],
+            'popups.*.pages' => ['nullable', 'array'], 'popups.*.pages.*' => [Rule::in(array_keys($S::PAGES))],
+            'popups.*.devices' => ['nullable', Rule::in(array_keys($S::DEVICES))],
+            'popups.*.starts_at' => ['nullable', 'date'], 'popups.*.ends_at' => ['nullable', 'date'],
+            'popups.*.reopen' => ['nullable', 'string', 'max:40'], 'popups.*.reopen_en' => ['nullable', 'string', 'max:40'],
+        ];
+    }
+
+    /** النوافذ بالترتيب الظاهر: الصورة الجديدة تُرفع، والقديمة تبقى بمعرّف النافذة، وغير المستعملة تُحذف من القرص */
+    private function popupsFrom(Request $request, OnlineStore $store, array $rows): array
+    {
+        $old = collect($store->designed()['popups'])->keyBy('id');
+        $list = [];
+        foreach (array_slice($rows, 0, \App\Services\StorePopups::MAX, true) as $i => $p) {
+            $id = isset($p['id'], $old[$p['id']]) ? $p['id'] : strtolower(\Illuminate\Support\Str::random(8));
+            $file = $request->file("popups.$i.file");
+            $image = $file ? ProductImage::storeBanner($store->establishment_id, $file) : (empty($p['remove_image']) ? $old[$id]['image'] ?? null : null);
+            $list[] = ['id' => $id, 'on' => (bool) ($p['on'] ?? false), 'image' => $image] + array_intersect_key($p, array_flip(['name', 'title', 'title_en', 'body', 'body_en', 'note', 'note_en', 'action', 'button', 'button_en', 'link', 'coupon', 'trigger', 'delay', 'repeat', 'days', 'pages', 'devices', 'reopen', 'reopen_en', 'shape', 'audience']))
+                + ['starts_at' => $this->riyadhTime($p['starts_at'] ?? null), 'ends_at' => $this->riyadhTime($p['ends_at'] ?? null)];
+        }
+        $list = \App\Services\StorePopups::all($list);
+
+        return $list;
+    }
+
+    private function riyadhTime(?string $v): ?string
+    {
+        return filled($v) ? Carbon::parse($v, 'Asia/Riyadh')->format('Y-m-d H:i') : null;
+    }
+
+    /** نهاية المدة بعد بدايتها، لكل بنر وشريط */
+    private function assertPeriods(array $data): void
+    {
+        $errors = [];
+        foreach (['banners', 'announcements', 'popups'] as $list) {
+            foreach ($data[$list] ?? [] as $i => $row) {
+                if (filled($row['starts_at'] ?? null) && filled($row['ends_at'] ?? null) && $this->riyadhTime($row['ends_at']) <= $this->riyadhTime($row['starts_at'])) {
+                    $errors["$list.$i.ends_at"] = __('وقت الانتهاء بعد وقت البداية.');
+                }
+            }
+        }
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    private function catRowRules(): array
+    {
+        return [
+            'catrow_shape' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_SHAPES))],
+            'catrow_size' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_SIZES))],
+            'catrow_fit' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_FITS))],
+            'catrow_count' => ['nullable', 'boolean'],
+            'catrow_arrows' => ['nullable', 'boolean'],
+            'catrow_layout' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_LAYOUTS))],
+            'catrow_align' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_ALIGN))],
+            'catrow_tone' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_TONES))],
+            'catrow_color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'catrow_subs' => ['nullable', 'boolean'],
+            'catrow_nav' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_NAV))],
+            'catrow_nav_top' => ['nullable', 'boolean'],
+            'catrow_menu' => ['nullable', Rule::in(array_keys(OnlineStore::CAT_MENUS))],
+            // صفحة الأقسام والبحث (TAS-2756)
+            'ls' => ['nullable', 'array'],
+            'ls.sort' => ['nullable', Rule::in(array_keys(OnlineStore::LIST_SORTS))],
+            'ls.cols' => ['nullable', Rule::in(OnlineStore::LIST_COLS)],
+            'ls.cols_mobile' => ['nullable', Rule::in(OnlineStore::LIST_COLS_MOBILE)],
+            'ls.one_width' => ['nullable', Rule::in(array_keys(OnlineStore::ONE_WIDTHS))],
+            'ls.one_layout' => ['nullable', Rule::in(array_keys(OnlineStore::ONE_LAYOUTS))],
+            'ls.per_page' => ['nullable', Rule::in(OnlineStore::LIST_PER_PAGE)],
+            'ls.filters' => ['nullable', 'array'],
+            'ls.filters.*' => ['nullable', 'boolean'],
+            'ls.subcats' => ['nullable', 'boolean'],
+            'ls.quick' => ['nullable', 'boolean'],
+            'ls.search' => ['nullable', 'boolean'],
+            'ls.view' => ['nullable', Rule::in(array_keys(OnlineStore::LIST_VIEWS))],
+            'ls.view_toggle' => ['nullable', 'boolean'],
+            'ls.toolbar' => ['nullable', Rule::in(array_keys(OnlineStore::LIST_TOOLBARS))],
+            'ls.cats_mode' => ['nullable', Rule::in(array_keys(OnlineStore::CATS_MODES))],
+            // مصمم بطاقة المنتج (TAS-2841)
+            'ls.card' => ['nullable', 'array'],
+            ...collect(OnlineStore::CARD_SHOW)->mapWithKeys(fn ($_, $k) => ["ls.card.$k" => ['nullable', 'boolean']])->all(),
+            'ls.card.sold_min' => ['nullable', Rule::in(OnlineStore::CARD_SOLD_MIN)],
+            'ls.card.cart' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_CART))],
+            'ls.card.align' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_ALIGN))],
+            'ls.card.radius' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_RADIUS))],
+            'ls.card.shadow' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_SHADOW))],
+            'ls.card.frame' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_FRAMES))],
+            'ls.card.ratio' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_RATIOS))],
+            'ls.card.actions' => ['nullable', Rule::in(array_keys(OnlineStore::CARD_ACTIONS))],
+            'ls.card.sw_shape' => ['nullable', Rule::in(array_keys(OnlineStore::SW_SHAPES))],
+            'ls.card.sw_size' => ['nullable', Rule::in(array_keys(OnlineStore::SW_SIZES))],
+            'ls.card.sw_place' => ['nullable', Rule::in(array_keys(OnlineStore::SW_PLACES))],
+            'ls.card.sw_max' => ['nullable', Rule::in(OnlineStore::SW_MAX)],
+            'ls.card.sw_switch' => ['nullable', Rule::in(array_keys(OnlineStore::SW_SWITCH))],
+            // ألوان البطاقة وأبعادها (TAS-2923)
+            ...$this->colorRules('ls.card', ['bg', 'bg_dark', 'fg', 'border', 'btn_bg', 'btn_bg_dark']),
+            'ls.card.btn' => ['nullable', Rule::in(array_keys(StoreLook::CARD_BTN_STYLES))], 'ls.card.btn_shape' => ['nullable', Rule::in(array_keys(StoreLook::CARD_BTN_SHAPES))],
+            'ls.card.pad' => ['nullable', Rule::in(array_keys(StoreLook::CARD_PADS))],
+            'ls.card.fit' => ['nullable', Rule::in(array_keys(StoreLook::CARD_FITS))],
+            'catrow' => ['nullable', 'array', 'max:200'],
+            'catrow.*.cat' => ['required', 'string', 'max:40'],
+            'catrow.*.on' => ['nullable', 'boolean'],
+            'catrow.*.file' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'catrow.*.remove_image' => ['nullable', 'boolean'],
+        ];
+    }
+
+    private function footerRules(): array
+    {
+        $https = ['nullable', 'string', 'max:300', 'regex:#^https?://#i'];
+
+        return [
+            'footer' => ['nullable', 'array'],
+            'footer.about' => ['nullable', 'string', 'max:400'],
+            'footer.about_en' => ['nullable', 'string', 'max:400'],
+            'footer.logo' => ['nullable', 'boolean'],
+            'footer.social' => ['nullable', 'array'],
+            ...collect(OnlineStore::SOCIALS)->mapWithKeys(fn ($l, $k) => ["footer.social.$k" => $https])->all(),
+            'footer.contact.whatsapp' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9 ]{7,20}$/'],
+            'footer.contact.phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9 ]{3,20}$/'],
+            'footer.contact.telegram' => ['nullable', 'string', 'max:100', 'regex:#^(@?[A-Za-z0-9_]{4,64}|https://t\.me/[A-Za-z0-9_/+-]+)$#'],
+            'footer.contact.email' => ['nullable', 'email', 'max:120'],
+            'footer.brands.on' => ['nullable', 'boolean'],
+            'footer.brands.title' => ['nullable', 'string', 'max:60'],
+            'footer.brands.title_en' => ['nullable', 'string', 'max:60'],
+            'footer.brands.layout' => ['nullable', Rule::in(array_keys(\App\Support\StoreMarks::LAYOUTS))],
+            'footer.brands.place' => ['nullable', Rule::in(array_keys(\App\Support\StoreMarks::PLACES))],
+            'footer.groups' => ['nullable', 'array', 'max:'.OnlineStore::MAX_LINK_GROUPS],
+            'footer.groups.*.title' => ['nullable', 'string', 'max:60'],
+            'footer.groups.*.title_en' => ['nullable', 'string', 'max:60'],
+            'footer.groups.*.links' => ['nullable', 'array', 'max:'.OnlineStore::MAX_GROUP_LINKS],
+            'footer.groups.*.links.*.kind' => ['required', Rule::in(array_keys(OnlineStore::LINK_KINDS))],
+            'footer.groups.*.links.*.target' => ['nullable', 'string', 'max:300', 'required_if:footer.groups.*.links.*.kind,page,category,product,url'],
+            'footer.groups.*.links.*.label' => ['nullable', 'string', 'max:60'],
+            'footer.groups.*.links.*.label_en' => ['nullable', 'string', 'max:60'],
+            'footer.badges' => ['nullable', 'array'],
+            'footer.badges.*' => ['nullable', Rule::in(OnlineStore::BADGE_KEYS)],
+            'footer.payments' => ['nullable', 'array'],
+            'footer.payments.*' => [Rule::in(array_keys(OnlineStore::PAY_LOGOS))],
+            'footer.copyright' => ['nullable', 'string', 'max:160'],
+            'footer.whatsapp_float' => ['nullable', 'boolean'],
+            'footer.social_style' => ['nullable', Rule::in(array_keys(\App\Support\SocialBrand::STYLES))],
+        ];
+    }
+
+    /** صف الأقسام: الترتيب كما أُرسل، وصورة كل قسم (رفع جديد، أو حذف، أو تبقى). الصور غير المستعملة تُحذف من القرص */
+    private function saveCatRow(Request $request, OnlineStore $store, array $data): array
+    {
+        $old = collect($store->designed()['catrow']['items'])->keyBy('cat');
+        $valid = \App\Models\Category::where('establishment_id', $store->establishment_id)->pluck('public_id')->flip();
+        $items = [];
+        foreach ($data['catrow'] ?? [] as $i => $row) {
+            if (! isset($valid[$row['cat']]) || isset($items[$row['cat']])) {
+                continue;
+            }
+            $file = $request->file("catrow.$i.file");
+            $image = $file ? ProductImage::storeCategoryImage($store->establishment_id, $file) : (empty($row['remove_image']) ? $old[$row['cat']]['image'] ?? null : null);
+            $items[$row['cat']] = ['cat' => $row['cat'], 'image' => $image, 'on' => (bool) ($row['on'] ?? false)];
+        }
+
+        return ['shape' => $data['catrow_shape'] ?? 'circle', 'size' => $data['catrow_size'] ?? 'md', 'fit' => $data['catrow_fit'] ?? 'cover', 'count' => (bool) ($data['catrow_count'] ?? false),
+            'arrows' => (bool) ($data['catrow_arrows'] ?? false), 'layout' => $data['catrow_layout'] ?? 'row', 'align' => $data['catrow_align'] ?? 'start', 'tone' => $data['catrow_tone'] ?? 'plain',
+            'color' => strtolower($data['catrow_color'] ?? '#f1f5f9'), 'subs' => (bool) ($data['catrow_subs'] ?? false), 'nav' => $data['catrow_nav'] ?? 'start',
+            'nav_top' => (bool) ($data['catrow_nav_top'] ?? false), 'menu' => $data['catrow_menu'] ?? 'button', 'items' => array_values($items)];
+    }
+
+    /** التذييل كما يحفظ: الروابط الخارجية https فقط، والمجموعة بلا روابط ولا عنوان تسقط */
+    /** صفحة الأقسام والبحث كما تُحفظ: الفلتر أو الشريط غير المؤشر عليه متوقف */
+    private function listingFrom(array $ls): array
+    {
+        $ls['filters'] = array_map('boolval', (array) ($ls['filters'] ?? [])) + array_map(fn () => false, OnlineStore::LIST_FILTERS);
+        $ls['subcats'] ??= false;
+        $ls['quick'] ??= false;
+        $ls['search'] ??= false;
+        $ls['view_toggle'] ??= false;
+        $ls['card'] = self::colorsFrom((array) ($ls['card'] ?? []), ['bg', 'bg_dark', 'fg', 'border', 'btn_bg', 'btn_bg_dark']);
+
+        return OnlineStore::listingDesign($ls);
+    }
+
+    private function buyBarRules(): array
+    {
+        return [
+            'bb' => ['nullable', 'array'],
+            'bb.buttons' => ['nullable', 'array', 'max:'.count(OnlineStore::BUY_BUTTONS)],
+            'bb.buttons.*.key' => ['required', Rule::in(array_keys(OnlineStore::BUY_BUTTONS))],
+            'bb.buttons.*.on' => ['nullable', 'boolean'],
+            'bb.buttons.*.style' => ['nullable', Rule::in(array_keys(OnlineStore::BUY_STYLES))],
+            'bb.buttons.*.content' => ['nullable', Rule::in(array_keys(OnlineStore::BUY_CONTENTS))],
+            'bb.radius' => ['nullable', Rule::in(array_keys(OnlineStore::BUY_RADII))],
+            'bb.qty' => ['nullable', 'boolean'],
+            'bb.sticky' => ['nullable', 'boolean'],
+            'pdp' => ['nullable', 'array'],
+            ...collect(OnlineStore::PDP_SHOW)->mapWithKeys(fn ($_, $k) => ['pdp.'.$k => ['nullable', 'boolean']])->all(),
+            'pdp.sold_min' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'pdp.last_days' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            // طريقة فتح المنتج وترتيب أقسام صفحته (TAS-2925)
+            'pdp.open' => ['nullable', Rule::in(array_keys(OnlineStore::PDP_OPEN))],
+            'pdp.order' => ['nullable', 'array', 'max:'.count(OnlineStore::PDP_SECTIONS)],
+            'pdp.order.*' => ['string', Rule::in(array_keys(OnlineStore::PDP_SECTIONS))],
+            'pdp.trust' => ['nullable', 'array'], 'pdp.trust.on' => ['nullable', 'boolean'],
+            'pdp.trust.items' => ['nullable', 'array', 'max:'.OnlineStore::TRUST_MAX],
+            'pdp.trust.items.*.icon' => ['nullable', Rule::in(OnlineStore::TRUST_ICONS)],
+            'pdp.trust.items.*.text' => ['nullable', 'string', 'max:40'], 'pdp.trust.items.*.text_en' => ['nullable', 'string', 'max:40'],
+        ];
+    }
+
+    /** شريط الشراء كما يُحفظ: الزر أو الخيار غير المؤشر عليه متوقف */
+    private function buyBarFrom(array $bb): array
+    {
+        $bb['buttons'] = array_map(fn ($x) => ['on' => (bool) ($x['on'] ?? false)] + $x, array_values((array) ($bb['buttons'] ?? [])));
+        $bb['qty'] = (bool) ($bb['qty'] ?? false);
+        $bb['sticky'] = (bool) ($bb['sticky'] ?? false);
+
+        return OnlineStore::buyBarDesign($bb);
+    }
+
+    private function bottomNavRules(): array
+    {
+        return [
+            'bnav' => ['nullable', 'array'],
+            'bnav.on' => ['nullable', 'boolean'],
+            'bnav.style' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_STYLES))],
+            'bnav.labels' => ['nullable', 'boolean'],
+            'bnav.active' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_ACTIVE))],
+            'bnav.height' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_HEIGHTS))],
+            'bnav.logo' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_LOGO))],
+            'bnav.cart_place' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_CART_PLACES))],
+            'bnav.theme_colors' => ['nullable', 'boolean'],
+            'bnav.bg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'bnav.brand_active' => ['nullable', 'boolean'],
+            'bnav.brand_tone' => ['nullable', 'in:secondary'],
+            'bnav.accent' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'bnav.opacity' => ['nullable', 'integer', 'min:30', 'max:100'],
+            'bnav.radius' => ['nullable', 'integer', 'min:0', 'max:32'],
+            'bnav.center' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_CENTER))],
+            'bnav.auto_fg' => ['nullable', 'boolean'],
+            'bnav.fg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'bnav.icon_size' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_ICON_SIZES))],
+            'bnav.shadow' => ['nullable', Rule::in(array_keys(OnlineStore::NAV_SHADOWS))],
+            'bnav.border' => ['nullable', 'boolean'],
+            'bnav.inset' => ['nullable', 'integer', 'min:0', 'max:32'],
+            'bnav.items' => ['nullable', 'array', 'max:'.count(OnlineStore::NAV_ITEMS)],
+            'bnav.items.*.key' => ['required', 'distinct', Rule::in(array_keys(OnlineStore::NAV_ITEMS))],
+            'bnav.items.*.on' => ['nullable', 'boolean'],
+            'bnav.items.*.label' => ['nullable', 'string', 'max:20'],
+            'bnav.items.*.label_en' => ['nullable', 'string', 'max:20'],
+            'bnav.items.*.icon' => ['nullable', Rule::in(StoreIcons::keys())],
+        ];
+    }
+
+    private function iconRules(): array
+    {
+        $icon = ['nullable', Rule::in(StoreIcons::keys())];
+
+        return [
+            'icons' => ['nullable', 'array'],
+            ...collect(OnlineStore::ICON_SLOTS)->mapWithKeys(fn ($s, $k) => ["icons.$k" => $k === 'lang' ? ['nullable', Rule::in([...StoreIcons::keys(), 'flag'])] : $icon])->all(),
+            'toplinks' => ['nullable', 'array', 'max:'.OnlineStore::MAX_TOP_LINKS],
+            'toplinks.*.on' => ['nullable', 'boolean'],
+            'toplinks.*.icon' => $icon,
+            'toplinks.*.label' => ['nullable', 'string', 'max:30'],
+            'toplinks.*.label_en' => ['nullable', 'string', 'max:30'],
+            'toplinks.*.text' => ['nullable', 'boolean'],
+            'toplinks.*.kind' => ['required', Rule::in(array_keys(OnlineStore::TOP_LINK_KINDS))],
+            'toplinks.*.target' => ['nullable', 'string', 'max:300', 'required_if:toplinks.*.kind,page,category,product,url'],
+            'toplinks.*.devices' => ['nullable', Rule::in(array_keys(OnlineStore::TOP_DEVICES))],
+            'toplinks.*.place' => ['nullable', Rule::in(array_keys(OnlineStore::TOP_PLACES))],
+            // الشريط العلوي الخفيف (TAS-2832)
+            'strip' => ['nullable', 'array'],
+            'strip.neutral' => ['nullable', 'boolean'],
+            'strip.bg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'strip.fg' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'strip.lang' => ['nullable', 'boolean'],
+            'strip.currency' => ['nullable', 'boolean'],
+            'strip.contact' => ['nullable', 'string', 'max:80'],
+            'strip.devices' => ['nullable', Rule::in(['all', 'desktop'])],
+        ];
+    }
+
+    /** عناصر الشريط العلوي كما رتّبها التاجر: الخارجي https فقط، والعنصر يحتاج أيقونة أو اسمًا */
+    private function topLinksFrom(array $links): array
+    {
+        $out = [];
+        foreach (array_values($links) as $i => $l) {
+            $target = trim((string) ($l['target'] ?? ''));
+            if ($l['kind'] === 'url' && ! preg_match('#^https?://#i', $target)) {
+                throw ValidationException::withMessages(["toplinks.$i.target" => __('الرابط الخارجي يبدأ بـ https://')]);
+            }
+            if (blank($l['icon'] ?? null) && blank($l['label'] ?? null) && $l['kind'] === 'url') {
+                throw ValidationException::withMessages(["toplinks.$i.label" => __('اختر أيقونة أو اكتب اسمًا للعنصر.')]);
+            }
+            $out[] = OnlineStore::topLink(['target' => $target ?: null] + $l);
+        }
+
+        return array_values(array_filter($out));
+    }
+
+    private function checkoutRules(): array
+    {
+        $text = ['nullable', 'string', 'max:300'];
+
+        return [
+            'co' => ['nullable', 'array'],
+            'co.layout' => ['nullable', Rule::in(array_keys(OnlineStore::CO_LAYOUTS))],
+            'co.summary' => ['nullable', Rule::in(array_keys(OnlineStore::CO_SUMMARY))],
+            'co.flow' => ['nullable', Rule::in(array_keys(OnlineStore::CO_FLOWS))],
+            'co.tone' => ['nullable', Rule::in(array_keys(OnlineStore::CO_TONES))],
+            'co.notes' => ['nullable', 'boolean'], 'co.trust' => ['nullable', 'boolean'], 'co.thumbs' => ['nullable', 'boolean'],
+            'co.notice' => $text, 'co.notice_en' => $text, 'co.footnote' => $text, 'co.footnote_en' => $text,
+        ];
+    }
+
+    private function checkoutFrom(array $c): array
+    {
+        $text = fn ($k) => filled($c[$k] ?? null) ? trim(strip_tags((string) $c[$k])) : null;
+
+        return [
+            'layout' => $c['layout'] ?? 'split', 'summary' => $c['summary'] ?? 'end', 'flow' => $c['flow'] ?? 'guided', 'tone' => $c['tone'] ?? 'info',
+            'notes' => (bool) ($c['notes'] ?? false), 'trust' => (bool) ($c['trust'] ?? false), 'thumbs' => (bool) ($c['thumbs'] ?? false),
+            'notice' => $text('notice'), 'notice_en' => $text('notice_en'), 'footnote' => $text('footnote'), 'footnote_en' => $text('footnote_en'),
+        ];
+    }
+
+    /** الشريط كما رتّبه التاجر؛ الحد MAX_NAV_ITEMS عنصرًا ظاهرًا وعنصر واحد على الأقل حين يكون مفعّلًا */
+    private function bottomNavFrom(array $n): array
+    {
+        $items = array_map(fn ($i) => ['key' => $i['key'], 'on' => (bool) ($i['on'] ?? false), 'label' => filled($i['label'] ?? null) ? trim($i['label']) : null,
+            'label_en' => filled($i['label_en'] ?? null) ? trim($i['label_en']) : null, 'icon' => $i['icon'] ?? null], array_values($n['items'] ?? []));
+        $shown = count(array_filter($items, fn ($i) => $i['on']));
+        $on = (bool) ($n['on'] ?? false);
+        if ($shown > OnlineStore::MAX_NAV_ITEMS || ($on && $items && ! $shown)) {
+            throw ValidationException::withMessages(['bnav.items' => __('اختر من عنصر إلى :n عناصر للشريط.', ['n' => OnlineStore::MAX_NAV_ITEMS])]);
+        }
+
+        // TAS-2835: «ألوان المظهر» و«لون المتجر للنشط» = بلا لون محفوظ
+        return ['on' => $on, 'style' => $n['style'] ?? 'docked', 'labels' => (bool) ($n['labels'] ?? false), 'items' => $items,
+            'active' => $n['active'] ?? null, 'height' => $n['height'] ?? null, 'logo' => $n['logo'] ?? null, 'cart_place' => $n['cart_place'] ?? null,
+            'bg' => empty($n['theme_colors']) ? ($n['bg'] ?? null) : null, 'accent' => empty($n['brand_active']) ? ($n['accent'] ?? null) : (($n['brand_tone'] ?? null) === 'secondary' ? 'secondary' : null),
+            'opacity' => isset($n['opacity']) ? (int) $n['opacity'] : null, 'radius' => isset($n['radius']) ? (int) $n['radius'] : null,
+            // TAS-2870: «لون الأيقونات تلقائي» = بلا لون محفوظ
+            'center' => $n['center'] ?? null, 'fg' => empty($n['auto_fg']) ? ($n['fg'] ?? null) : null, 'icon_size' => $n['icon_size'] ?? null,
+            'shadow' => $n['shadow'] ?? null, 'border' => (bool) ($n['border'] ?? true), 'inset' => isset($n['inset']) ? (int) $n['inset'] : null];
+    }
+
+    private function footerFrom(array $f): array
+    {
+        $groups = [];
+        foreach ($f['groups'] ?? [] as $gi => $g) {
+            $links = [];
+            foreach ($g['links'] ?? [] as $li => $l) {
+                $target = trim((string) ($l['target'] ?? ''));
+                if ($l['kind'] === 'url' && ! preg_match('#^https?://#i', $target)) {
+                    throw ValidationException::withMessages(["footer.groups.$gi.links.$li.target" => __('الرابط الخارجي يبدأ بـ https://')]);
+                }
+                $links[] = array_filter(['kind' => $l['kind'], 'target' => $target ?: null, 'label' => $l['label'] ?? null, 'label_en' => $l['label_en'] ?? null], fn ($v) => $v !== null && $v !== '');
+            }
+            if ($links || filled($g['title'] ?? null)) {
+                $groups[] = ['title' => $g['title'] ?? null, 'title_en' => $g['title_en'] ?? null, 'links' => $links];
+            }
+        }
+
+        return [
+            'saved' => true,
+            'about' => $f['about'] ?? null, 'about_en' => $f['about_en'] ?? null, 'logo' => (bool) ($f['logo'] ?? false),
+            'social' => array_filter((array) ($f['social'] ?? [])),
+            'contact' => array_filter((array) ($f['contact'] ?? [])),
+            'groups' => $groups,
+            'badges' => array_values(array_filter((array) ($f['badges'] ?? []))),
+            'payments' => array_values($f['payments'] ?? []),
+            'copyright' => $f['copyright'] ?? null,
+            'whatsapp_float' => (bool) ($f['whatsapp_float'] ?? false),
+            'social_style' => $f['social_style'] ?? null,
+            'brands' => ['on' => (bool) ($f['brands']['on'] ?? false), 'title' => $f['brands']['title'] ?? null, 'title_en' => $f['brands']['title_en'] ?? null,
+                'layout' => $f['brands']['layout'] ?? null, 'place' => $f['brands']['place'] ?? null],
+        ];
+    }
+
+    /**
+     * صفحات المتجر (TAS-2785) بالأقسام (TAS-2837): الإنشاء من نافذة «+ صفحة» بعنوان وقالب، ثم المحرر يحفظ الأقسام
+     * (blocks نص JSON) وأين تظهر. الحفظ من النافذة القديمة بلا blocks يبقي الأقسام كما هي.
+     */
+    public function savePage(Request $request, OnlineStore $store, ?\App\Models\StorePage $page = null): RedirectResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id || ($page && $page->online_store_id !== $store->id), 404);
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:120'],
+            'title_en' => ['nullable', 'string', 'max:120'],
+            'body' => ['nullable', 'string', 'max:20000'],
+            'body_en' => ['nullable', 'string', 'max:20000'],
+            'sort' => ['nullable', 'integer', 'min:0', 'max:999'],
+            'is_active' => ['nullable', 'boolean'],
+            'template' => ['nullable', Rule::in(array_keys(\App\Services\StorePageBlocks::TEMPLATES))],
+            'blocks' => ['nullable', 'string', 'max:200000', 'json'],
+            'show_in' => ['nullable', 'array'], 'show_in.*' => [Rule::in(array_keys(\App\Services\StorePageBlocks::SHOW_IN))],
+            // صفحة الهبوط (TAS-2977): بلا رأس المتجر وتذييله، ومؤثر يُسند إليه من يدخل بالرابط القصير
+            'hide_chrome' => ['nullable', 'boolean'],
+            'influencer_id' => ['nullable', 'integer', Rule::exists('influencers', 'id')->where('establishment_id', $store->establishment_id)],
+        ]);
+        $data['is_active'] = (bool) ($data['is_active'] ?? false);
+        $data['sort'] = (int) ($data['sort'] ?? ($page->sort ?? $store->pages()->count() + 1));
+        $template = $data['template'] ?? null;
+        unset($data['template']);
+        if ($request->has('blocks')) {
+            $data['blocks'] = \App\Services\StorePageBlocks::normalize(json_decode((string) $request->input('blocks'), true));
+            $data['show_in'] = array_values(array_unique($data['show_in'] ?? [])) ?: null;
+            $data['hide_chrome'] = (bool) ($data['hide_chrome'] ?? false);
+            $data['influencer_id'] ??= null;
+        } else {
+            unset($data['blocks'], $data['show_in'], $data['hide_chrome'], $data['influencer_id']);
+        }
+        if (! $page) {
+            // الرابط من العنوان الإنجليزي إن وُجد، ثم العربي، ولا يتغير بعد الإنشاء كي لا تنكسر الروابط إليه
+            $base = \Illuminate\Support\Str::limit(\Illuminate\Support\Str::slug($data['title_en'] ?? '') ?: \Illuminate\Support\Str::slug($data['title'], '-', 'ar') ?: 'page', 50, '');
+            $slug = $base;
+            for ($n = 2; $store->pages()->where('slug', $slug)->exists(); $n++) {
+                $slug = $base.'-'.$n;
+            }
+            $data['slug'] = $slug;
+            $data['code'] = \App\Services\StoreLanding::newCode($store);
+            $data['hide_chrome'] = in_array($template, \App\Services\StorePageBlocks::LANDING, true);
+            // صفحة جديدة بلا نص: تبدأ بأقسام القالب المختار (فارغة = قسم نص واحد)
+            if (blank($data['body'] ?? null) && ! isset($data['blocks'])) {
+                $data['blocks'] = \App\Services\StorePageBlocks::template($template ?? 'blank', $store);
+                $data['template'] = $template ?? 'blank';
+            }
+        }
+        $page ? $page->update($data) : $page = $store->pages()->create($data);
+        if (isset($data['blocks'])) {
+            \App\Services\StorePageBlocks::pruneImages($store->establishment_id);
+        }
+
+        // من المحرر يعود إليه، ومن الإنشاء يفتح المحرر مباشرة
+        return $request->has('blocks') || $page->wasRecentlyCreated
+            ? redirect()->route('online-stores.pages.edit', [$store, $page])->with('status', __('تم حفظ الصفحة.'))
+            : redirect()->route('online-stores.design', [$store, 'device' => 'general'])->with('status', __('تم حفظ الصفحة.'));
+    }
+
+    public function deletePage(Request $request, OnlineStore $store, \App\Models\StorePage $page): RedirectResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id || $page->online_store_id !== $store->id, 404);
+        $page->delete();
+        \App\Services\StorePageBlocks::pruneImages($store->establishment_id);
+
+        return redirect()->route('online-stores.design', [$store, 'device' => 'general'])->with('status', __('تم حذف الصفحة.'));
+    }
+
+    /** محرر الصفحة بالأقسام مع المعاينة الفورية (TAS-2837) */
+    public function editPage(Request $request, OnlineStore $store, \App\Models\StorePage $page): View
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id || $page->online_store_id !== $store->id, 404);
+
+        // الصفحات الأقدم من الرابط القصير تأخذ رمزها عند أول فتح للمحرر
+        $page->code ?? $page->forceFill(['code' => \App\Services\StoreLanding::newCode($store)])->save();
+
+        return view('online-store-page-builder', ['store' => $store, 'page' => $page, 'blocks' => $page->sections(),
+            'options' => \App\Services\StorePageBlocks::editorOptions($store),
+            'stats' => \App\Services\StoreLanding::stats($store)[$page->id] ?? null,
+            'influencers' => \App\Services\Influencers::on($store->establishment) ? \App\Models\Influencer::where('establishment_id', $store->establishment_id)->orderBy('name')->get(['id', 'name', 'ref', 'is_active']) : collect()]);
+    }
+
+    /** المعاينة: الصفحة بأقسام المحرر قبل حفظها، بلغة المحرر، داخل إطار المحرر */
+    public function previewPage(Request $request, OnlineStore $store, StorefrontController $front)
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        $request->validate(['blocks' => ['required', 'string', 'max:200000', 'json'], 'title' => ['nullable', 'string', 'max:120'], 'title_en' => ['nullable', 'string', 'max:120'], 'lang' => ['nullable', Rule::in(['ar', 'en'])], 'hide_chrome' => ['nullable', 'boolean']]);
+        app()->setLocale($request->input('lang', 'ar'));
+        $page = new \App\Models\StorePage(['title' => $request->input('title') ?: __('صفحة'), 'title_en' => $request->input('title_en'), 'slug' => 'preview', 'hide_chrome' => $request->boolean('hide_chrome'),
+            'blocks' => \App\Services\StorePageBlocks::normalize(json_decode((string) $request->input('blocks'), true))]);
+
+        return $front->pageView($store, $page, true);
+    }
+
+    /** صورة قسم: تُرفع فور اختيارها لتظهر في المعاينة، وما لا يُحفظ يُحذف بعد يوم */
+    public function pageImage(Request $request, OnlineStore $store): JsonResponse
+    {
+        abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
+        $request->validate(['image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192']]);
+        $path = ProductImage::storePageImage($store->establishment_id, $request->file('image'));
+
+        return response()->json(['path' => $path, 'url' => \App\Services\StorePageBlocks::imageUrl($store, $path)]);
     }
 
     /** منطقة توصيل: رسومها وحدها الأدنى ومجاني فوق ومدتها (الفاضي = شروط المتجر) */
@@ -225,7 +1327,7 @@ class OnlineOrderController extends Controller
         $data['is_active'] = $request->boolean('is_active');
         $zone ? $zone->update($data) : $store->zones()->create($data);
 
-        return redirect()->route('online-stores.index')->with('status', __('تم حفظ منطقة «:name».', ['name' => $data['name']]));
+        return redirect()->route('online-stores.shipping', $store)->with('status', __('تم حفظ منطقة «:name».', ['name' => $data['name']]));
     }
 
     /** الحذف: المنطقة اللي عليها طلبات تتوقف بدل ما تنحذف (الطلبات القديمة تحتفظ باسمها) */
@@ -235,10 +1337,10 @@ class OnlineOrderController extends Controller
         if (OnlineOrder::where('zone_id', $zone->id)->exists()) {
             $zone->update(['is_active' => false]);
 
-            return redirect()->route('online-stores.index')->with('status', __('المنطقة عليها طلبات سابقة — تم إيقافها بدل الحذف.'));
+            return redirect()->route('online-stores.shipping', $store)->with('status', __('المنطقة عليها طلبات سابقة — تم إيقافها بدل الحذف.'));
         }
         $zone->delete();
 
-        return redirect()->route('online-stores.index')->with('status', __('تم حذف المنطقة.'));
+        return redirect()->route('online-stores.shipping', $store)->with('status', __('تم حذف المنطقة.'));
     }
 }

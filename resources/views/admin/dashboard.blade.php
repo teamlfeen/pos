@@ -1,59 +1,148 @@
-<x-layouts.admin title="نظرة عامة" subtitle="حالة المتاجر والاشتراكات في المنصة.">
-    @php $fmt = fn ($d) => $d?->timezone(config('app.display_timezone'))->format('Y-m-d'); @endphp
-    <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <x-stat label="كل المتاجر" :value="$total" :hint="'جديدة هذا الشهر: '.$signupsMonth" />
-        <x-stat label="فعالة" :value="$states['active'] ?? 0" tone="good" />
-        <x-stat label="بانتظار الدفع" :value="($states['pending'] ?? 0) + ($states['trial'] ?? 0)" :hint="'طلبات إلغاء واسترداد: '.$refunds->count()" />
-        <x-stat label="منتهية" :value="$states['expired'] ?? 0" tone="warn" :hint="'في مهلة السداد: '.($states['grace'] ?? 0)" />
-        <x-stat label="موقوفة" :value="$states['suspended'] ?? 0" tone="bad" />
-        <x-stat label="الإيراد الشهري المتكرر" :value="$mrr" money :hint="'محصّل هذا الشهر: '.number_format($revenueMonth, 2)" />
+<x-layouts.admin title="نظرة عامة" subtitle="حالة المتاجر والاشتراكات والمدفوعات في المنصة.">
+    @php
+        $fmt = fn ($d) => $d?->timezone(config('app.display_timezone'))->format('Y-m-d');
+        $d = $counts['detail'];
+        $waiting = ($states['pending'] ?? 0) + ($states['trial'] ?? 0);
+        // ما يحتاج إجراء: [العدد، النص، الرابط]
+        $todo = array_filter([
+            [$d['subscription_requests'], __('طلبات اشتراك وتغيير باقة'), route('admin.stores.index')],
+            [$d['cancellations'], __('طلبات إلغاء'), route('admin.stores.index')],
+            [$d['legal'], __('طلبات توثيق'), route('admin.stores.index', ['legal' => 'pending'])],
+            [$d['sector_requests'], __('طلبات فتح فئة نشاط'), route('admin.stores.index', ['legal' => 'sectors'])],
+            [$d['payments_review'], __('متاجر تنتظر اعتماد الدفع'), route('admin.store-payments.index', ['status' => 'pending'])],
+            [$d['payout_accounts'], __('حسابات تسوية تنتظر المراجعة'), route('admin.store-payments.index', ['tab' => 'accounts'])],
+            [$d['payouts_due'], __('تسويات مستحقة التحويل'), route('admin.store-payments.index', ['tab' => 'payouts'])],
+            [$d['data_requests'], __('طلبات بيانات جديدة'), route('admin.data-requests.index')],
+        ], fn ($t) => $t[0] > 0);
+        $max = max(1, $months->max('amount'));
+        $kindIcon = [
+            'signup' => 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6',
+            'payment' => 'M3 6h18v12H3zM3 10h18M7 15h3',
+            'data' => 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z',
+            'payout' => 'M4 7h14l-3-3M20 17H6l3 3',
+        ];
+    @endphp
+
+    <div class="grid grid-cols-2 gap-3 xl:grid-cols-4" data-admin-kpis>
+        <x-stat :label="__('المتاجر النشطة')" :value="$states['active'] ?? 0" :hint="__('كل المتاجر: :n، والجديدة هذا الشهر: :m', ['n' => $total, 'm' => $signupsMonth])" :href="route('admin.stores.index')" />
+        <x-stat :label="__('اشتراكات منتظرة')" :value="$waiting + $d['subscription_requests']" :hint="__('بانتظار الدفع: :a، وطلبات تغيير: :b', ['a' => $waiting, 'b' => $d['subscription_requests']])" :href="route('admin.stores.index')" />
+        <x-stat :label="__('الإيراد الشهري المتكرر')" :value="$mrr" money :hint="__('من الاشتراكات الفعالة')" />
+        <x-stat :label="__('المحصّل هذا الشهر')" :value="$revenueMonth" money :hint="__('دفعات الاشتراكات')" :href="route('admin.payments.index')" />
     </div>
 
-    <div class="mt-6 grid gap-4 lg:grid-cols-2">
-        <section class="card">
-            <h2 class="font-bold">طلبات الاشتراك والإلغاء</h2>
-            @foreach ($refunds as $s)
-                <a href="{{ route('admin.stores.show', $s->establishment) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-900 p-3 text-sm dark:border-white" data-refund-request>
-                    <span class="min-w-0"><span class="block truncate font-medium">{{ $s->establishment?->name }}</span><span class="text-slate-500">إلغاء واسترداد: <bdi>{{ number_format($s->paidTotal(), 2) }}</bdi> <x-sar /></span></span>
-                    <bdi class="shrink-0 text-slate-500">{{ $fmt($s->cancel_requested_at) }}</bdi>
-                </a>
-            @endforeach
-            @forelse ($requests as $s)
-                <a href="{{ route('admin.stores.show', $s->establishment) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-sm hover:border-slate-400 dark:border-slate-800">
-                    <span class="min-w-0"><span class="block truncate font-medium">{{ $s->establishment?->name }}</span><span class="text-slate-500">{{ $s->status === 'pending' ? 'اشتراك جديد' : $s->plan->name.' ←' }} {{ $s->requestedPlan?->name }} ({{ \App\Models\Subscription::CYCLES[$s->requested_cycle] ?? '' }})</span></span>
-                    <bdi class="shrink-0 text-slate-500">{{ $fmt($s->requested_at) }}</bdi>
+    <div class="mt-4 grid gap-4 lg:grid-cols-3">
+        <section class="card lg:col-span-2" data-admin-revenue>
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 class="font-bold">{{ __('الإيراد المحصّل') }}</h2>
+                <span class="text-xs text-slate-500">{{ __('آخر 6 أشهر') }}</span>
+            </div>
+            <div class="mt-5 grid h-48 grid-cols-6 items-end gap-3" role="list">
+                @foreach ($months as $m)
+                    @php $h = $m['amount'] > 0 ? max(4, round($m['amount'] / $max * 100)) : 0; @endphp
+                    <div class="flex h-full flex-col items-center justify-end gap-1.5" role="listitem" aria-label="{{ $m['month']->translatedFormat('F Y') }}: {{ number_format($m['amount'], 2) }}">
+                        <span class="text-[11px] font-semibold tabular-nums text-slate-500"><bdi>{{ $m['amount'] >= 1000 ? number_format($m['amount'] / 1000, 1).'k' : number_format($m['amount']) }}</bdi></span>
+                        <span @class(['w-full max-w-12 rounded-t-lg', 'bg-slate-900 dark:bg-white' => $loop->last, 'bg-slate-300 dark:bg-slate-600' => ! $loop->last]) style="height: {{ $h }}%"></span>
+                        <span class="h-px w-full bg-slate-200 dark:bg-slate-800"></span>
+                        <span class="text-xs text-slate-500">{{ $m['month']->translatedFormat('M') }}</span>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+
+        <section class="card" data-admin-todo>
+            <h2 class="font-bold">{{ __('يحتاج إجراء') }}</h2>
+            @forelse ($todo as [$n, $label, $url])
+                <a href="{{ $url }}" @if ($label === __('طلبات توثيق')) data-legal-pending @endif class="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 p-3 text-sm hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
+                    <span class="grid size-8 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-bold tabular-nums text-white dark:bg-white dark:text-slate-900">{{ $n > 99 ? '99+' : $n }}</span>
+                    <span class="min-w-0 flex-1 font-medium">{{ $label }}</span>
+                    <svg class="size-4 shrink-0 text-slate-400 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
                 </a>
             @empty
-                @if ($refunds->isEmpty())<p class="mt-3 text-sm text-slate-500">لا توجد طلبات.</p>@endif
+                <div class="mt-6 flex flex-col items-center gap-2 py-6 text-center text-sm text-slate-500">
+                    <svg class="size-8 text-slate-300 dark:text-slate-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4M12 21a9 9 0 110-18 9 9 0 010 18z"/></svg>
+                    {{ __('لا شيء ينتظر الإجراء.') }}
+                </div>
             @endforelse
         </section>
-        <section class="card">
-            <h2 class="font-bold">تنتهي خلال 7 أيام</h2>
-            @forelse ($ending as $s)
-                <a href="{{ route('admin.stores.show', $s->establishment) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-sm hover:border-slate-400 dark:border-slate-800">
-                    <span class="min-w-0"><span class="block truncate font-medium">{{ $s->establishment?->name }}</span><span class="text-slate-500">{{ $s->plan->name }} · {{ $s->stateLabel() }}</span></span>
-                    <bdi class="shrink-0 text-slate-500">{{ $fmt($s->endsOn()) }}</bdi>
-                </a>
-            @empty
-                <p class="mt-3 text-sm text-slate-500">لا توجد اشتراكات قريبة من الانتهاء.</p>
-            @endforelse
+    </div>
+
+    <div class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <x-stat :label="__('كل المتاجر')" :value="$total" />
+        <x-stat :label="__('فعالة')" :value="$states['active'] ?? 0" tone="good" />
+        <x-stat :label="__('منتهية')" :value="$states['expired'] ?? 0" tone="warn" :hint="__('في مهلة السداد: :n', ['n' => $states['grace'] ?? 0])" />
+        <x-stat :label="__('موقوفة')" :value="$states['suspended'] ?? 0" tone="bad" />
+    </div>
+
+    <div class="mt-4 grid items-start gap-4 lg:grid-cols-3">
+        <section class="card lg:col-span-2" data-admin-activity>
+            <h2 class="font-bold">{{ __('آخر النشاط') }}</h2>
+            <ol class="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+                @forelse ($activity as $a)
+                    <li>
+                        <a @if ($a['url']) href="{{ $a['url'] }}" @endif class="-mx-2 flex items-center gap-3 rounded-xl px-2 py-2.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                            <span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $kindIcon[$a['kind']] }}"/></svg></span>
+                            <span class="min-w-0 flex-1"><span class="block truncate font-medium">{{ $a['title'] }}</span><span class="block truncate text-slate-500">{{ $a['text'] }}</span></span>
+                            @isset($a['amount'])<span class="shrink-0 font-semibold tabular-nums"><bdi>{{ number_format($a['amount'], 2) }}</bdi> <x-sar /></span>@endisset
+                            <time class="shrink-0 text-xs text-slate-500" datetime="{{ $a['at']->toIso8601String() }}">{{ $a['at']->diffForHumans() }}</time>
+                        </a>
+                    </li>
+                @empty
+                    <li class="py-6 text-center text-sm text-slate-500">{{ __('لا يوجد نشاط بعد.') }}</li>
+                @endforelse
+            </ol>
         </section>
+
+        <div class="space-y-4">
+            <section class="card">
+                <h2 class="font-bold">{{ __('طلبات الاشتراك والإلغاء') }}</h2>
+                @foreach ($refunds as $s)
+                    <a href="{{ route('admin.stores.show', $s->establishment) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-900 p-3 text-sm dark:border-white" data-refund-request>
+                        <span class="min-w-0"><span class="block truncate font-medium">{{ $s->establishment?->name }}</span><span class="text-slate-500">{{ __('إلغاء واسترداد') }}: <bdi>{{ number_format($s->paidTotal(), 2) }}</bdi> <x-sar /></span></span>
+                        <bdi class="shrink-0 text-slate-500">{{ $fmt($s->cancel_requested_at) }}</bdi>
+                    </a>
+                @endforeach
+                @forelse ($requests as $s)
+                    <a href="{{ route('admin.stores.show', $s->establishment) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-sm hover:border-slate-400 dark:border-slate-800">
+                        <span class="min-w-0"><span class="block truncate font-medium">{{ $s->establishment?->name }}</span><span class="text-slate-500">{{ $s->status === 'pending' ? __('اشتراك جديد') : $s->plan->name.' ←' }} {{ $s->requestedPlan?->name }} ({{ __(\App\Models\Subscription::CYCLES[$s->requested_cycle] ?? '') }})</span></span>
+                        <bdi class="shrink-0 text-slate-500">{{ $fmt($s->requested_at) }}</bdi>
+                    </a>
+                @empty
+                    @if ($refunds->isEmpty())<p class="mt-3 text-sm text-slate-500">{{ __('لا توجد طلبات.') }}</p>@endif
+                @endforelse
+            </section>
+            <section class="card">
+                <h2 class="font-bold">{{ __('تنتهي خلال 7 أيام') }}</h2>
+                @forelse ($ending as $s)
+                    <a href="{{ route('admin.stores.show', $s->establishment) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-sm hover:border-slate-400 dark:border-slate-800">
+                        <span class="min-w-0"><span class="block truncate font-medium">{{ $s->establishment?->name }}</span><span class="text-slate-500">{{ $s->plan->name }} · {{ $s->stateLabel() }}</span></span>
+                        <bdi class="shrink-0 text-slate-500">{{ $fmt($s->endsOn()) }}</bdi>
+                    </a>
+                @empty
+                    <p class="mt-3 text-sm text-slate-500">{{ __('لا توجد اشتراكات قريبة من الانتهاء.') }}</p>
+                @endforelse
+            </section>
+        </div>
     </div>
 
     <section class="card mt-4 overflow-x-auto p-0">
-        <h2 class="px-5 pt-4 font-bold">أحدث المتاجر</h2>
-        <table class="table mt-2">
-            <thead><tr><th>المتجر</th><th>الباقة</th><th>الحالة</th><th>تاريخ التسجيل</th></tr></thead>
+        <div class="flex items-center justify-between gap-3 px-5 pt-4">
+            <h2 class="font-bold">{{ __('أحدث المتاجر') }}</h2>
+            <a href="{{ route('admin.stores.index') }}" class="text-sm text-slate-500 hover:underline">{{ __('كل المتاجر') }}</a>
+        </div>
+        <div class="mt-2 overflow-x-auto">
+        <table class="table">
+            <thead><tr><th>{{ __('المتجر') }}</th><th>{{ __('الباقة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('تاريخ التسجيل') }}</th></tr></thead>
             <tbody>
             @foreach ($recent as $e)
                 <tr>
                     <td><a href="{{ route('admin.stores.show', $e) }}" class="font-medium hover:underline">{{ $e->name }}</a></td>
                     <td>{{ $e->subscription?->plan?->name ?? '—' }}</td>
-                    <td>@if ($e->subscription)<span class="badge {{ $e->subscription->stateBadge() }}">{{ $e->subscription->stateLabel() }}</span>@else — @endif</td>
-                    <td><bdi>{{ $fmt($e->created_at) }}</bdi></td>
+                    <td class="whitespace-nowrap">@if ($e->subscription)<span class="badge {{ $e->subscription->stateBadge() }}">{{ $e->subscription->stateLabel() }}</span>@else — @endif</td>
+                    <td class="whitespace-nowrap"><bdi>{{ $fmt($e->created_at) }}</bdi></td>
                 </tr>
             @endforeach
             </tbody>
         </table>
+        </div>
     </section>
 </x-layouts.admin>

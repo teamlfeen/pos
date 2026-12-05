@@ -1,7 +1,7 @@
 {{-- أوامر الشغل: تابات بالحالة (المفتوحة افتراضيًا)، وبحث بالرقم أو الجهاز أو العميل، وأمر جديد من نافذة --}}
 @php $st = \App\Models\WorkOrder::STATUSES; $open = (int) collect($counts)->except(['delivered', 'cancelled'])->sum(); @endphp
 <x-layouts.app :title="__('أوامر الشغل')">
-    <x-slot:actions>@can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-terms", {terms: @json(implode("\n", \App\Models\WorkOrder::terms(auth()->user()->establishment)))}, "{{ route('work-orders.terms') }}")'>{{ __('شروط المركز') }}</button>@endcan<a href="{{ route('work-orders.appointments') }}" class="btn btn-ghost">{{ __('المواعيد') }}</a><button type="button" class="btn btn-primary" onclick="openForm('dlg-wo')">+ {{ __('أمر شغل') }}</button></x-slot:actions>
+    <x-slot:actions>@can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-terms", {terms: @json(implode("\n", \App\Models\WorkOrder::terms(auth()->user()->establishment)))}, "{{ route('work-orders.terms') }}")'>{{ __('شروط المركز') }}</button>@endcan @if ($tailoring) @can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-tpl", {}, "{{ route('work-orders.tailoring.templates') }}")'>{{ __('قوالب القطع') }}</button>@endcan @endif <a href="{{ route('work-orders.appointments') }}" class="btn btn-ghost">{{ __('المواعيد') }}</a><button type="button" class="btn btn-primary" onclick="openForm('dlg-wo')">+ {{ __('أمر شغل') }}</button></x-slot:actions>
 
     <div class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <x-stat :label="__('جديد')" :value="(int) ($counts['new'] ?? 0)" :tone="($counts['new'] ?? 0) ? 'warn' : null" />
@@ -38,7 +38,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="py-10 text-center text-slate-500">{{ __('لا توجد أوامر شغل.') }} <button type="button" class="font-semibold underline" onclick="openForm('dlg-wo')">{{ __('أنشئ أول أمر') }}</button></td></tr>
+                    <x-empty-row cols="6">{{ __('لا توجد أوامر شغل.') }} <button type="button" class="font-semibold underline" onclick="openForm('dlg-wo')">{{ __('أنشئ أول أمر') }}</button></x-empty-row>
                 @endforelse
                 </tbody>
             </table>
@@ -50,7 +50,7 @@
     <x-form-dialog id="dlg-wo" :label="__('أمر شغل')" :action="route('work-orders.store')" :hint="__('استلام سيارة أو جهاز للصيانة. الصور وتقرير الفني تُضاف من صفحة الأمر.')" wide :tabs="true">
         <div class="fd-sec">{{ __('العميل') }}</div>
         @if ($branches->count() > 1)
-            <div><label class="label" for="wo-branch">{{ __('الفرع') }}</label><select id="wo-branch" name="branch_id" class="input">@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
+            <div><label class="label" for="wo-branch">{{ __('الفرع') }}</label><select required id="wo-branch" name="branch_id" class="input">@foreach ($branches as $b)<option value="{{ $b->id }}">{{ $b->name }}</option>@endforeach</select></div>
         @else
             <input type="hidden" name="branch_id" id="wo-branch" value="{{ $branches->first()?->id }}">
         @endif
@@ -58,14 +58,14 @@
             <div><label class="label" for="wo-center">{{ __('مركز الصيانة') }}</label><select id="wo-center" name="location_id" class="input"><option value="">{{ __('— بلا مركز —') }}</option>@foreach ($centers as $c)<option value="{{ $c->id }}" data-branch="{{ $c->branch_id }}" data-kind="{{ $c->service_kind }}">{{ $c->name }}</option>@endforeach</select></div>
         @endif
         <div class="sm:col-span-2"><div class="label">{{ __('النوع') }}</div>
-            <div class="flex flex-wrap gap-1.5">@foreach (\App\Models\WorkOrder::KINDS as $k => $l)<label class="chip cursor-pointer"><input type="radio" name="kind" value="{{ $k }}" class="sr-only" @checked($k === $kind)>{{ __($l) }}</label>@endforeach</div></div>
+            <div class="flex flex-wrap gap-1.5">@foreach (collect(\App\Models\WorkOrder::KINDS)->when(! $tailoring, fn ($c) => $c->except('tailoring')) as $k => $l)<label class="chip cursor-pointer"><input type="radio" name="kind" value="{{ $k }}" class="sr-only" @checked($k === $kind)>{{ __($l) }}</label>@endforeach</div></div>
         <div class="sm:col-span-2"><label class="label" for="wo-party">{{ __('العميل') }}</label>
-            <select id="wo-party" name="party_id" class="input" data-picker="customer"><option value="">{{ __('عميل غير مسجل (اكتب اسمه وجواله)') }}</option>@foreach ($parties as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}">{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select></div>
+            <select id="wo-party" name="party_id" class="input" data-picker="customer"><option value="">{{ __('عميل غير مسجل (اكتب اسمه وجواله)') }}</option>@foreach ($parties as $p)<option value="{{ $p->id }}" data-phone="{{ $p->phone }}" data-pid="{{ $p->public_id }}">{{ $p->name }}{{ $p->phone ? ' · '.$p->phone : '' }}</option>@endforeach</select></div>
         <div data-wo-walkin><label class="label" for="wo-cname">{{ __('اسم العميل') }}</label><input id="wo-cname" name="customer_name" class="input" maxlength="120"></div>
         <div data-wo-walkin><label class="label" for="wo-cphone">{{ __('جوال العميل') }}</label><input id="wo-cphone" name="customer_phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"></div>
 
         <div class="fd-sec">{{ __('الاستلام') }}</div>
-        @include('work-orders._intake', ['p' => 'wo', 'order' => null, 'in' => []])
+        @include('work-orders._intake', ['p' => 'wo', 'order' => null, 'in' => [], 'templates' => $tailoring ? $templates : []])
 
         <div class="fd-sec" data-when="kind=vehicle">{{ __('الرسمة') }}</div>
         <div class="sm:col-span-2" id="wo-car-box">@include('work-orders._car', ['damage' => [], 'editable' => true])</div>
@@ -95,6 +95,11 @@
             <div class="sm:col-span-2"><textarea name="terms" rows="8" class="input" maxlength="5000"></textarea></div>
         </x-form-dialog>
     @endcan
+    @if ($tailoring)
+        @can('settings')
+            @include('work-orders._templates')
+        @endcan
+    @endif
     @include('work-orders._js')
     <script>
         const woTypes = @json(collect(\App\Models\WorkOrder::TASK_TYPES)->map(fn ($l) => __($l)));
@@ -115,12 +120,14 @@
                 ctr?.querySelectorAll('option[data-branch]').forEach((o) => { o.hidden = o.disabled = o.dataset.branch !== br.value; });
                 if (ctr?.selectedOptions[0]?.disabled) ctr.value = '';
                 woKind(form, kind());
+                const tl = woTailor(form.querySelector('[data-tailor]')), pid = p.selectedOptions[0]?.dataset.pid || '';
+                if (tl && tl.pid !== pid) { tl.pid = pid; tl.setParty(pid); }
             };
             p.addEventListener('change', sync); br.addEventListener('change', sync);
             ctr?.addEventListener('change', () => { const k = ctr.selectedOptions[0]?.dataset.kind; if (k) { form.elements.kind.value = k; form.dispatchEvent(new Event('change')); } sync(); });
             form.addEventListener('change', (e) => { if (e.target.name === 'kind') sync(); });
             woCar(document.querySelector('#wo-car-box [data-car]'));
-            const fresh = () => { sync(); document.querySelector('#wo-car-box [data-car]').reset([]); woNewLines.clear(); woNewLines.add(); const t = document.getElementById('wo-tasks'); t.innerHTML = ''; woTaskRow(t); };
+            const fresh = () => { sync(); document.querySelector('#wo-car-box [data-car]').reset([]); woNewLines.clear(); woNewLines.add(); woTailor(form.querySelector('[data-tailor]'))?.reset(); const t = document.getElementById('wo-tasks'); t.innerHTML = ''; woTaskRow(t); };
             form.addEventListener('reset', () => setTimeout(fresh));
             fresh();
             // خطأ في الحفظ: تعود النافذة بكل ما كُتب فيها (البنود ونقاط الضرر والملحقات أيضًا)

@@ -58,7 +58,7 @@
                     @endif</td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="py-10 text-center text-slate-500">{{ __('لا توجد عروض هنا.') }} <a href="{{ route('quotations.create') }}" class="underline">{{ __('أنشئ عرض سعر') }}</a>.</td></tr>
+                <x-empty-row cols="8">{{ __('لا توجد عروض هنا') }}<x-slot:action><a href="{{ route('quotations.create') }}" class="btn btn-primary">{{ __('أنشئ عرض سعر') }}</a></x-slot:action></x-empty-row>
             @endforelse
             </tbody>
         </table>

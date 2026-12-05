@@ -1,7 +1,12 @@
 @php use App\Support\InvoiceView as V; @endphp
     <table class="tot">
+        @php $split = V::discountSplit($invoice); @endphp
+        @if ($split)
+            <tr><td>الإجمالي قبل الخصم</td><td class="n">{!! $amt($split['before']) !!}</td></tr>
+            <tr><td>الخصم</td><td class="n">({!! $amt($split['discount']) !!})</td></tr>
+        @endif
         @unless ($taxFree)
-            <tr><td>قبل الضريبة</td><td class="n">{!! $amt($invoice->subtotal) !!}</td></tr>
+            <tr><td>{{ $split ? 'الإجمالي بعد الخصم (قبل الضريبة)' : 'قبل الضريبة' }}</td><td class="n">{!! $amt($invoice->subtotal) !!}</td></tr>
             <tr><td>ضريبة القيمة المضافة</td><td class="n">{!! $amt($invoice->vat) !!}</td></tr>
         @endunless
         <tr @class(['grand', 'first' => $taxFree])><td>الإجمالي</td><td class="n">{!! $amt($invoice->total, 15, true) !!}@unless ($sar) {{ $est->currency }}@endunless</td></tr>

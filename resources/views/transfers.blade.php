@@ -34,7 +34,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="9" class="py-6 text-center text-slate-500">{{ __('لا توجد تحويلات.') }}</td></tr>
+                    <x-empty-row cols="9">{{ __('لا توجد تحويلات.') }}</x-empty-row>
                 @endforelse
                 </tbody>
             </table>
@@ -45,8 +45,8 @@
             <button type="button" class="float-left text-slate-400 hover:text-slate-900 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
             @csrf
             <div class="font-bold">{{ __('تحويل جديد') }}</div>
-            <div><label class="label">{{ __('من') }}</label><select name="from_location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}" @selected($l->type === 'warehouse' && $loop->index < 3)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
-            <div><label class="label">{{ __('إلى') }}</label><select name="to_location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
+            <div><label class="label">{{ __('من') }}</label><select required name="from_location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}" @selected($l->type === 'warehouse' && $loop->index < 3)>{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
+            <div><label class="label">{{ __('إلى') }}</label><select required name="to_location_id" class="input">@foreach ($locations as $l)<option value="{{ $l->id }}">{{ $l->branch->name }} · {{ $l->name }}</option>@endforeach</select></div>
             <div id="tItems" class="space-y-2"></div>
             <button type="button" class="btn btn-ghost w-full" onclick="addTItem()">+ {{ __('صنف') }}</button>
             <div><label class="label">{{ __('ملاحظات (تظهر في السند)') }}</label><textarea name="notes" rows="2" class="input" placeholder="{{ __('مثلًا: تعبئة رفوف المعرض') }}"></textarea></div>

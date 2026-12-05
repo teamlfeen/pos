@@ -6,16 +6,26 @@ use App\Models\Activity;
 use App\Models\Branch;
 use App\Models\CashRegister;
 use App\Models\Department;
+use App\Models\Establishment;
 use App\Models\FinancialAccount;
 use App\Models\Location;
 use App\Models\PaymentTerminal;
+use App\Models\WorkOrder;
 use App\Payments\Terminals\TerminalManager;
 use App\Platform\PlanLimits;
+use App\Services\BelowCost;
+use App\Services\LegalVerification;
+use App\Services\PaymentMethods;
+use App\Platform\ActivityAccess;
+use App\Support\ActivityCatalog;
+use App\Support\InvoiceTerms;
+use App\Support\MapLink;
 use App\Support\ScaleBarcode;
-use App\Support\StoreDomain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 /**
@@ -44,6 +54,8 @@ class ManageController extends Controller
         $this->guard($request, $type);
         $data = $this->validated($request, $type);
         $type === 'activity' && $data = $this->activityData($data);
+        $type === 'activity' && ActivityAccess::assertKind($request->user()->establishment, $data['kind']); // الفئات المسموحة (TAS-2972)
+        $type === 'branch' && array_key_exists('map_url', $data) && $data['map_url'] = MapLink::normalize($data['map_url']) ?: null;
         if ($type === 'location' && isset($data['type'])) {
             $data['service_kind'] = $data['type'] === 'service_center' ? ($data['service_kind'] ?? 'general') : null;
         }
@@ -52,8 +64,11 @@ class ManageController extends Controller
         }
         $team = $this->pullTeam($type, $data);
         $model = new (self::MODELS[$type]);
+        $primary = $this->pullPrimary($type, $data);
+        $type === 'branch' && isset($data['point']) && \App\Services\MenuOrdering::savePoint($model, (array) \Illuminate\Support\Arr::pull($data, 'point'));
         $model->fill($data + $this->ownerColumns($request, $type))->save();
         $team && $model->syncTeam(...$team);
+        $primary && $model->makePrimary();
 
         return back()->with('status', __('تمت إضافة :type «:name».', ['type' => __(self::LABELS[$type]), 'name' => $model->name ?? '']));
     }
@@ -64,6 +79,8 @@ class ManageController extends Controller
         $model = $this->find($request, $type, $id);
         $data = $this->validated($request, $type, $model);
         $type === 'activity' && $data = $this->activityData($data, $model);
+        $type === 'activity' && ActivityAccess::assertKind($request->user()->establishment, $data['kind'], $model->kind);
+        $type === 'branch' && array_key_exists('map_url', $data) && $data['map_url'] = MapLink::normalize($data['map_url']) ?: null;
         if ($type === 'location' && isset($data['type'])) {
             $data['service_kind'] = $data['type'] === 'service_center' ? ($data['service_kind'] ?? 'general') : null;
         }
@@ -76,8 +93,11 @@ class ManageController extends Controller
             $data['connection'] = array_filter($connection) ?: null;
         }
         $team = $this->pullTeam($type, $data);
+        $primary = $this->pullPrimary($type, $data);
+        $type === 'branch' && isset($data['point']) && \App\Services\MenuOrdering::savePoint($model, (array) \Illuminate\Support\Arr::pull($data, 'point'));
         $model->fill($data)->save();
         $team && $model->syncTeam(...$team);
+        $primary && $model->makePrimary();
 
         return back()->with('status', __('تم تحديث :type «:name».', ['type' => __(self::LABELS[$type]), 'name' => $model->name ?? '']));
     }
@@ -92,80 +112,24 @@ class ManageController extends Controller
         abort_unless(isset(Activity::MODES[$mode]), 404);
         $est = $request->user()->establishment;
         $on = $request->boolean('on');
-        $list = Activity::query()->where(['establishment_id' => $est->id, 'mode' => $mode])->withCount('branches')->orderBy('id')->get();
         $name = __(Activity::MODES[$mode]);
         if ($on) {
-            $kind = Activity::defaultKind($mode);
-            $activity = $list->first() ?? new Activity(['establishment_id' => $est->id, 'mode' => $mode, 'kind' => $kind, 'name' => Activity::kindLabel($kind)]);
-            $activity->fill(['is_active' => true])->save();
-            if ($mode === 'restaurant' && $est->addons !== null && ! in_array('restaurant', $est->addons, true)) {
-                $est->update(['addons' => [...$est->addons, 'restaurant']]);
+            if (! ActivityAccess::allowsMode($est, $mode) && ! $est->activities()->where(['mode' => $mode, 'is_active' => true])->exists()) {
+                return back()->with('error', __('فئة «:name» غير مسموحة لمنشأتك حسب سجلها التجاري. اطلب فتحها من المنصة.', ['name' => $name]));
             }
+            $this->enableMode($est, $mode);
 
             return redirect()->route('structure')->with('status', __('فُعّلت فئة «:name». اختر نشاطها الفعلي من «تعديل»، ثم أضف إليها فروعها أو انقلها إليها من صفحة الفروع.', ['name' => $name]));
         }
-        if ($list->sum('branches_count') > 0) {
-            return back()->with('error', __('لا يمكن إيقاف «:name» وعليه فروع. انقل فروعه إلى نشاط آخر من «تعديل الفرع» أولًا.', ['name' => $name]));
+        if ($error = $this->disableBlocker($est, $mode)) {
+            return back()->with('error', $error);
         }
         if (! Activity::query()->where(['establishment_id' => $est->id, 'is_active' => true])->where('mode', '!=', $mode)->exists()) {
             return back()->with('error', __('يلزم نشاط واحد فعّال على الأقل.'));
         }
-        Activity::query()->whereKey($list->modelKeys())->update(['is_active' => false]);
+        Activity::query()->where(['establishment_id' => $est->id, 'mode' => $mode])->update(['is_active' => false]);
 
         return redirect()->route('structure')->with('status', __('أُوقف نشاط «:name». بياناته محفوظة ويعود بالتفعيل.', ['name' => $name]));
-    }
-
-    /** ربط نطاق خاص بالمتجر: يُحفظ ويُتحقق من إشارته فورًا، ويُفعَّل حين يشير إلى الخادم */
-    public function domain(Request $request): RedirectResponse
-    {
-        abort_unless($request->user()->isOwner(), 403);
-        $est = $request->user()->establishment;
-        $domain = StoreDomain::normalize($request->input('custom_domain'));
-        $request->merge(['custom_domain' => $domain]);
-        $request->validate(['custom_domain' => ['required', 'string', 'max:190', Rule::unique('establishments', 'custom_domain')->ignore($est->id)]], [
-            'custom_domain.unique' => __('هذا النطاق مربوط بمتجر آخر.'),
-        ]);
-        if ($reason = StoreDomain::invalidReason($domain)) {
-            return back()->withErrors(['custom_domain' => $reason])->withInput();
-        }
-        if ($domain !== $est->custom_domain) {
-            $est->forceFill(['custom_domain' => $domain, 'domain_verified_at' => null, 'domain_error' => null])->save();
-        }
-
-        return $this->runDomainCheck($est);
-    }
-
-    public function verifyDomain(Request $request): RedirectResponse
-    {
-        abort_unless($request->user()->isOwner(), 403);
-        $est = $request->user()->establishment;
-        abort_unless($est->custom_domain, 404);
-
-        return $this->runDomainCheck($est);
-    }
-
-    public function removeDomain(Request $request): RedirectResponse
-    {
-        abort_unless($request->user()->isOwner(), 403);
-        $request->user()->establishment->forceFill(['custom_domain' => null, 'domain_verified_at' => null, 'domain_checked_at' => null, 'domain_error' => null])->save();
-
-        return redirect(route('structure').'#tab-domain')->with('status', __('أُزيل النطاق الخاص، وصارت الروابط بنطاق المنصة.'));
-    }
-
-    private function runDomainCheck(\App\Models\Establishment $est): RedirectResponse
-    {
-        $result = StoreDomain::check($est->custom_domain);
-        // النطاق المفعّل يبقى مفعّلًا إن تعذّر التحقق مرة (انقطاع DNS مؤقت)، ويُسجَّل الخطأ للعرض
-        $est->forceFill([
-            'domain_checked_at' => now(),
-            'domain_error' => $result['error'],
-            'domain_verified_at' => $result['ok'] ? ($est->domain_verified_at ?? now()) : $est->domain_verified_at,
-        ])->save();
-        $back = redirect(route('structure').'#tab-domain');
-
-        return $result['ok']
-            ? $back->with('status', __('النطاق :domain يشير إلى خادمنا وصار مفعّلًا. تصدر شهادة الأمان (HTTPS) تلقائيًا عند أول زيارة.', ['domain' => $est->custom_domain]))
-            : $back->with('warning', $result['error']);
     }
 
     public function establishment(Request $request): RedirectResponse
@@ -175,8 +139,14 @@ class ManageController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
             'brand_name' => ['nullable', 'string', 'max:120'],
+            'brand_name_en' => ['nullable', 'string', 'max:120'],
             'vat_number' => ['nullable', 'digits:15'],
-            'cr_number' => ['nullable', 'string', 'max:20'],
+            // السجل التجاري جزء من طلب التوثيق (TAS-2958): بعد إرسال الطلب يتغيّر من «طلب التوثيق» فقط
+            'cr_number' => ['nullable', 'string', 'max:20', function ($attr, $value, $fail) use ($request) {
+                $est = $request->user()->establishment;
+                $est->legal_status !== 'none' && $est->legal_type !== 'freelance' && (string) $value !== (string) $est->cr_number
+                    && $fail(__('السجل التجاري موثّق أو قيد المراجعة، فغيّره من «طلب التوثيق» ليُراجع مع ملفه.'));
+            }],
             'address.city' => ['nullable', 'string', 'max:100'],
             'address.district' => ['nullable', 'string', 'max:100'],
             'address.street' => ['nullable', 'string', 'max:150'],
@@ -189,28 +159,59 @@ class ManageController extends Controller
             'address.note' => ['nullable', 'string', 'max:200'],
             'logo' => ['nullable', 'file', 'mimes:png,jpg,jpeg', 'max:1024'],
             'remove_logo' => ['boolean'],
+            // النشاط الرئيسي (TAS-2735): من أنشطة المنشأة الفعّالة
+            'primary_activity_id' => ['nullable', 'required_with:modes_sent', Rule::exists('activities', 'id')->where('establishment_id', $request->user()->establishment_id)->where('is_active', true)],
+            // الفئات المفعّلة (تُرسل مع modes_sent من نافذة التعديل)
+            'modes' => ['array', 'required_with:modes_sent'],
+            'modes.*' => [Rule::in(array_keys(Activity::MODES))],
         ], [
+            'modes.required_with' => __('فعّل فئة واحدة على الأقل.'),
             'address.short_address.regex' => __('العنوان المختصر 4 حروف إنجليزية ثم 4 أرقام، مثل RRRD2929.'),
             'address.business_category_en.regex' => __('اكتب النشاط بالإنجليزية، مثل Retail.'),
         ]);
         $est = $request->user()->establishment;
+        $legalBefore = $est->only(LegalVerification::FIELDS);
         $address = array_merge((array) $est->address, $data['address'] ?? []);
         if (! empty($address['short_address'])) {
             $address['short_address'] = strtoupper($address['short_address']);
         }
-        unset($data['logo'], $data['remove_logo']);
-        $est->update(['address' => $address, 'settings' => $this->withLogo($request, $est)] + $data);
+        $primary = isset($data['primary_activity_id']) ? (int) $data['primary_activity_id'] : null;
+        $modes = $request->has('modes_sent') ? $data['modes'] : null;
+        unset($data['logo'], $data['remove_logo'], $data['primary_activity_id'], $data['modes']);
+        // إيقاف الفئات يُفحص قبل أي حفظ، حتى لا تُحفظ البيانات نصفها
+        $off = $modes === null ? [] : array_values(array_filter(array_keys(Activity::MODES), fn ($m) => ! in_array($m, $modes, true)
+            && Activity::query()->where(['establishment_id' => $est->id, 'mode' => $m, 'is_active' => true])->exists()));
+        foreach ($off as $m) {
+            if ($error = $this->disableBlocker($est, $m, $primary)) {
+                return back()->withErrors(['modes' => $error])->withInput();
+            }
+        }
+        // تفعيل فئة مقفلة لا تملك المنشأة فيها نشاطًا سابقًا (TAS-2972)
+        foreach ($modes ?? [] as $m) {
+            if (! ActivityAccess::allowsMode($est, $m) && ! $est->activities()->where(['mode' => $m, 'is_active' => true])->exists()) {
+                return back()->withErrors(['modes' => __('فئة «:name» غير مسموحة لمنشأتك حسب سجلها التجاري. اطلب فتحها من المنصة.', ['name' => __(Activity::MODES[$m])])])->withInput();
+            }
+        }
+        DB::transaction(function () use ($est, $address, $request, $data, $primary, $modes, $off) {
+            $est->update(['address' => $address, 'settings' => $this->withLogo($request, $est)] + $data);
+            foreach ($modes ?? [] as $m) {
+                $this->enableMode($est, $m);
+            }
+            $primary && Activity::query()->findOrFail($primary)->makePrimary();
+            $off && Activity::query()->where('establishment_id', $est->id)->whereIn('mode', $off)->update(['is_active' => false]);
+        });
+        app(LegalVerification::class)->submitted($est->refresh(), $legalBefore);
 
         return back()->with('status', __('تم حفظ بيانات المنشأة.'));
     }
 
     /** شعار المنشأة (settings.invoice.logo): ملف جديد يستبدل القديم، وremove_logo يحذفه */
-    private function withLogo(Request $request, \App\Models\Establishment $est): array
+    private function withLogo(Request $request, Establishment $est): array
     {
         $settings = $est->settings ?? [];
         $logo = $settings['invoice']['logo'] ?? null;
         if ($logo && ($request->boolean('remove_logo') || $request->hasFile('logo'))) {
-            \Illuminate\Support\Facades\Storage::disk('local')->delete($logo);
+            Storage::disk('local')->delete($logo);
             $logo = null;
         }
         if ($request->hasFile('logo')) {
@@ -228,7 +229,8 @@ class ManageController extends Controller
         abort_unless($request->user()->isOwner(), 403);
         $data = $request->validate([
             'allow_negative_stock' => ['boolean'],
-            'block_below_cost' => ['boolean'],
+            'below_cost' => ['sometimes', Rule::in(array_keys(BelowCost::MODES))],
+            'block_below_cost' => ['boolean'], // القديم: true = block
             'cross_branch_payments' => ['boolean'],
             'scale.enabled' => ['boolean'],
             'scale.prefix' => ['nullable', 'required_if:scale.enabled,1', 'digits_between:1,2'],
@@ -240,10 +242,13 @@ class ManageController extends Controller
         $est = $request->user()->establishment;
         $settings = $est->settings ?? [];
         // نافذة البيع ونافذة الميزان منفصلتان: يُحدَّث ما أُرسل فقط
-        foreach (['allow_negative_stock', 'block_below_cost', 'cross_branch_payments'] as $k) {
+        foreach (['allow_negative_stock', 'cross_branch_payments'] as $k) {
             if ($request->has($k)) {
                 $settings[$k] = (bool) $data[$k];
             }
+        }
+        if (isset($data['below_cost']) || $request->has('block_below_cost')) {
+            $settings = array_merge($settings, BelowCost::settings($data['below_cost'] ?? (! empty($data['block_below_cost']) ? 'block' : 'allow')));
         }
         if (isset($data['scale'])) {
             $settings['scale'] = ['enabled' => (bool) ($data['scale']['enabled'] ?? false), 'prefix' => $data['scale']['prefix'] ?? '2',
@@ -251,7 +256,7 @@ class ManageController extends Controller
         }
         $est->update(['settings' => $settings]);
 
-        return redirect(url()->previous().(isset($data['scale']) ? '#tab-scale' : '#tab-sales'))->with('status', isset($data['scale']) ? __('تم حفظ إعدادات الميزان.') : __('تم حفظ إعدادات البيع.'));
+        return redirect(route('sales-policies.index').(isset($data['scale']) ? '#scale' : '#rules'))->with('status', isset($data['scale']) ? __('تم حفظ إعدادات الميزان.') : __('تم حفظ إعدادات البيع.'));
     }
 
     /** الرسالة الختامية وشروط الفاتورة (بنود متعددة) ومكان طباعتها */
@@ -261,7 +266,7 @@ class ManageController extends Controller
         $data = $request->validate([
             'closing' => ['nullable', 'string', 'max:300'],
             'footer' => ['nullable', 'string', 'max:500'],
-            'position' => ['required', Rule::in(array_keys(\App\Support\InvoiceTerms::POSITIONS))],
+            'position' => ['required', Rule::in(array_keys(InvoiceTerms::POSITIONS))],
             'thermal' => ['boolean'],
             'accounting_copy' => ['boolean'],
             'terms' => ['nullable', 'array', 'max:20'],
@@ -283,6 +288,43 @@ class ManageController extends Controller
         ])])]);
 
         return redirect(route('print-templates.index').'#tab-content')->with('status', __('تم حفظ إعدادات الفاتورة المطبوعة.'));
+    }
+
+    /** تفعيل فئة: يعيد أول نشاط فيها أو ينشئه بالنوع الافتراضي، والمطعم يفعّل إضافته */
+    private function enableMode(Establishment $est, string $mode): void
+    {
+        // النوع الافتراضي من أول فئة مسموحة في طريقة البيع (TAS-2972)
+        $kind = collect(Activity::kinds($mode))->keys()->first(fn ($k) => ActivityAccess::allowsKind($est, $k)) ?? Activity::defaultKind($mode);
+        $activity = Activity::query()->where(['establishment_id' => $est->id, 'mode' => $mode])->orderBy('id')->first()
+            ?? new Activity(['establishment_id' => $est->id, 'mode' => $mode, 'kind' => $kind, 'name' => Activity::kindLabel($kind)]);
+        $activity->fill(['is_active' => true])->save();
+        if ($mode === 'restaurant' && $est->addons !== null && ! in_array('restaurant', $est->addons, true)) {
+            $est->update(['addons' => [...$est->addons, 'restaurant']]);
+        }
+    }
+
+    /** ما يمنع إيقاف فئة: فيها النشاط الرئيسي (الحالي أو المختار $primaryId)، أو عليها فروع */
+    private function disableBlocker(Establishment $est, string $mode, ?int $primaryId = null): ?string
+    {
+        $list = Activity::query()->where(['establishment_id' => $est->id, 'mode' => $mode])->withCount('branches')->get();
+        $name = __(Activity::MODES[$mode]);
+        if ($primaryId ? $list->contains('id', $primaryId) : $list->contains('is_primary', true)) {
+            return __('فئة «:name» فيها النشاط الرئيسي للمنشأة. اختر نشاطًا رئيسيًا من فئة أخرى أولًا.', ['name' => $name]);
+        }
+        if ($list->sum('branches_count') > 0) {
+            return __('لا يمكن إيقاف «:name» وعليه فروع. انقل فروعه إلى نشاط آخر من «تعديل الفرع» أولًا.', ['name' => $name]);
+        }
+
+        return null;
+    }
+
+    /** «النشاط الرئيسي» في نافذة النشاط: يُطبَّق بعد الحفظ (makePrimary)، والرئيسي لا يُلغى بإلغاء الخانة بل باختيار غيره */
+    private function pullPrimary(string $type, array &$data): bool
+    {
+        $primary = $type === 'activity' && ! empty($data['is_primary']);
+        unset($data['is_primary']);
+
+        return $primary;
     }
 
     /** النشاط: الفئة ثابتة بعد الإنشاء، والاسم الفارغ يأخذ تسمية النوع، والإضافة تكون لفئة فعّالة */
@@ -339,6 +381,48 @@ class ManageController extends Controller
             : [];
     }
 
+    /**
+     * نوع الفرع أو الموقع يناسب النشاط (طلب حسن 02/12: لا مركز صيانة لبقالة)، أو هو نوعه المحفوظ من قبل.
+     * النشاط: نشاط الفرع المختار، وإلا أنشطة المنشأة
+     */
+    /** الفرع يُربط بنشاط من فئة مسموحة، إلا نشاطه الحالي (TAS-2972) */
+    private function allowedActivity(Request $request, ?Model $model): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($request, $model) {
+            if ($value === null || (int) $value === (int) $model?->activity_id) {
+                return;
+            }
+            $kind = Activity::query()->where('establishment_id', $request->user()->establishment_id)->whereKey($value)->value('kind');
+            if ($kind && ! ActivityAccess::allowsKind($request->user()->establishment, $kind)) {
+                $fail(ActivityAccess::lockedMessage(ActivityCatalog::sectorOf($kind)));
+            }
+        };
+    }
+
+    private function fitsActivity(Request $request, int $estId, ?Model $model, ?int $activityId, ?int $branchId = null): \Closure
+    {
+        return function ($attr, $value, $fail) use ($request, $estId, $model, $activityId, $branchId) {
+            if ($model && in_array($value, [$model->site_type ?? null, $model->type ?? null], true)) {
+                return;
+            }
+            if ($value === 'service_center' && \App\Support\Addons::chosen($request->user()->establishment, 'workshop')) {
+                return; // فعّل التاجر الورشة وأوامر الشغل
+            }
+            if ($branchId) { // موقع داخل الفرع: المعرض (صالة البيع) والمستودع لكل نشاط، ومركز الصيانة حسب النشاط
+                if ($value !== 'service_center') {
+                    return;
+                }
+                $kinds = Branch::where('establishment_id', $estId)->find($branchId)?->activityKinds() ?? [];
+            } else {
+                $kind = $activityId ? Activity::where('establishment_id', $estId)->whereKey($activityId)->value('kind') : null;
+                $kinds = $kind ? [$kind] : Activity::where('establishment_id', $estId)->where('is_active', true)->pluck('kind')->filter()->all();
+            }
+            if (! ActivityCatalog::allowsSite((string) $value, $kinds)) {
+                $fail(__('هذا النوع لا يناسب نشاط الفرع.'));
+            }
+        };
+    }
+
     private function validated(Request $request, string $type, ?Model $model = null): array
     {
         $estId = $request->user()->establishment_id;
@@ -355,13 +439,16 @@ class ManageController extends Controller
             'activity' => [
                 'name' => ['nullable', 'string', 'max:100'],
                 'mode' => ['required', Rule::in(array_keys(Activity::MODES))],
-                'kind' => ['required', Rule::in(array_keys(Activity::KINDS[$model?->mode ?? $request->input('mode')] ?? []))],
+                'kind' => ['required', Rule::in(array_keys(Activity::kinds((string) ($model?->mode ?? $request->input('mode')))))],
+                'is_primary' => ['boolean'],
             ],
             'branch' => [
-                'activity_id' => ['nullable', Rule::exists('activities', 'id')->where('establishment_id', $estId)],
+                'activity_id' => ['nullable', Rule::exists('activities', 'id')->where('establishment_id', $estId), $this->allowedActivity($request, $model)],
                 'code' => ['required', 'alpha_dash', 'max:20', Rule::unique('branches', 'code')->where('establishment_id', $estId)->ignore($model?->id)],
                 'name' => ['required', 'string', 'max:255'],
                 'phone' => ['nullable', 'string', 'max:20'],
+                'whatsapp' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9\s-]{8,20}$/'], // زر واتساب في صفحة الفروع (TAS-2917)
+                'site_type' => ['sometimes', 'required', Rule::in(array_keys(Branch::SITE_TYPES)), $this->fitsActivity($request, $estId, $model, (int) $request->input('activity_id', $model?->activity_id))], // محل أو سحابي (TAS-2866)
                 // العنوان الوطني للفرع (اختياري): يظهر في فواتيره ويُرسل للهيئة بدل عنوان المنشأة
                 'address.street' => ['nullable', 'string', 'max:150'],
                 'address.district' => ['nullable', 'string', 'max:100'],
@@ -371,11 +458,22 @@ class ManageController extends Controller
                 'address.postal_code' => ['nullable', 'digits:5'],
                 'address.short_address' => ['nullable', 'regex:/^[A-Za-z]{4}\d{4}$/'],
                 'address.note' => ['nullable', 'string', 'max:200'],
+                // موقع الفرع على الخريطة (TAS-2744): رابط Google Maps أو Apple Maps بـ https، أو «خط العرض، خط الطول»
+                'map_url' => ['nullable', 'string', 'max:500', fn ($a, $v, $fail) => MapLink::normalize($v) === false
+                    && $fail(__('الصق رابط الموقع من Google Maps أو Apple Maps (يبدأ بـ https)، أو اكتب الإحداثيات مثل 24.7136, 46.6753.'))],
+                // ملكية المقر من نافذة الفرع نفسها (طلب حسن #117)، وعقد الإيجار والخدمات من تبويبات الفرع (TAS-2865)
+                'ownership' => ['sometimes', 'nullable', Rule::in(array_keys(Branch::OWNERSHIP))],
+                'owned_since' => ['sometimes', 'nullable', 'date'],
+                'property_value' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999'],
+                'deed_number' => ['sometimes', 'nullable', 'string', 'max:60'],
+                // نقطة استلام الفرع السحابي (طلب حسن #15، TAS-3047): تُحفظ في إعدادات طلب المنيو نفسها
+                'point' => ['sometimes', 'array'],
+                ...\App\Services\MenuOrdering::pointRules('point'),
             ],
             'location' => [
                 'branch_id' => ['required', $branch],
-                'type' => ['required', Rule::in(array_keys(Location::TYPES))],
-                'service_kind' => ['nullable', 'required_if:type,service_center', Rule::in(array_keys(\App\Models\WorkOrder::KINDS))],
+                'type' => ['required', Rule::in(array_keys(Location::TYPES)), $this->fitsActivity($request, $estId, $model, null, $branchId)],
+                'service_kind' => ['nullable', 'required_if:type,service_center', Rule::in(array_keys(WorkOrder::KINDS))],
                 'code' => ['required', 'alpha_dash', 'max:20', $uniqueInBranch('locations', 'code')],
                 'name' => ['required', 'string', 'max:255'],
                 'is_sellable' => ['boolean'],
@@ -430,6 +528,8 @@ class ManageController extends Controller
                 'bank_name' => ['nullable', 'required_if:type,bank', 'string', 'max:100'],
                 'iban' => ['nullable', 'required_if:type,bank', 'regex:/^SA\d{22}$/'],
                 'account_number' => ['nullable', 'string', 'max:40'],
+                // حقول الطريقة ومرفقاتها (طرق الدفع): req[inherit] = حسب النوع، وreq[fields|attachments][key] = optional|required
+                'req' => ['nullable', 'array'],
             ],
         };
         if ($type === 'account' && $request->filled('iban')) {
@@ -452,13 +552,24 @@ class ManageController extends Controller
             } elseif ($data['type'] !== 'bank') {
                 $data['iban'] = null;
             }
+            if ($request->has('req')) {
+                $data['requirements'] = PaymentMethods::fromRequest(PaymentMethods::typeOfAccount(new FinancialAccount(['type' => $data['type']])), $data['req'] ?? null);
+            }
+            unset($data['req']);
+        }
+        if ($type === 'register' && \App\Platform\PosControls::lock($request->user()->establishment, 'pos_mode')) {
+            unset($data['pos_mode']); // شاشة البيع مثبّتة من المنصة (TAS-3020)
         }
         if ($type === 'branch') {
-            $address = array_filter($data['address'] ?? [], fn ($v) => filled($v));
+            $address =array_filter($data['address'] ?? [], fn ($v) => filled($v));
             if (! empty($address['short_address'])) {
                 $address['short_address'] = strtoupper($address['short_address']);
             }
             $data['address'] = $address ?: null;
+            // غير المملوك بلا بيانات تملّك، والسحابي بلا مقر
+            if (array_key_exists('ownership', $data) && (($cloud = ($data['site_type'] ?? $model?->site_type) === 'cloud') || $data['ownership'] !== 'owned')) {
+                $data = ['ownership' => $cloud ? null : $data['ownership'], 'owned_since' => null, 'property_value' => null, 'deed_number' => null] + $data;
+            }
         }
 
         // النماذج ترسل 0 مخفية قبل كل checkbox
