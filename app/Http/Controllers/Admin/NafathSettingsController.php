@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\NafathCall;
 use App\Models\NafathRequest;
 use App\Services\Nafath;
 use Illuminate\Http\RedirectResponse;
@@ -16,7 +17,9 @@ class NafathSettingsController extends Controller
     public function edit(): View
     {
         return view('admin.nafath', [
-            'state' => ['mode' => Nafath::mode(), 'mode_saved' => Nafath::saved()['mode'], 'enabled' => Nafath::enabled(), 'production' => app()->isProduction()] + Nafath::saved(),
+            'state' => ['mode' => Nafath::mode(), 'mode_saved' => Nafath::saved()['mode'], 'enabled' => Nafath::enabled(), 'production' => app()->isProduction(),
+                'via' => Nafath::via(), 'proxy_host' => Nafath::proxyHost(), 'require_proxy' => (bool) config('nafath.require_proxy')] + Nafath::saved(),
+            'calls' => NafathCall::latest('id')->limit(15)->get(),
             'callback' => route('nafath.callback'),
             'stats' => [
                 'total' => NafathRequest::count(),
@@ -38,7 +41,8 @@ class NafathSettingsController extends Controller
             'nf.app_key' => ['nullable', 'string', 'max:600'],
             'nf.service' => ['nullable', 'string', 'max:120', 'regex:/^[A-Za-z0-9_\-]+$/'],
             'nf.platform_ip' => ['nullable', 'ip'],
-        ], [], ['nf.base_url' => __('رابط نفاذ'), 'nf.app_id' => 'App ID', 'nf.app_key' => 'App Key', 'nf.service' => __('الخدمة'), 'nf.platform_ip' => __('عنوان IP الخادم')]);
+            'nf.proxy' => ['nullable', 'string', 'max:300', 'url:http,https,socks5,socks5h'],
+        ], [], ['nf.proxy' => __('خادم الخروج (وسيط لفين)'), 'nf.base_url' => __('رابط نفاذ'), 'nf.app_id' => 'App ID', 'nf.app_key' => 'App Key', 'nf.service' => __('الخدمة'), 'nf.platform_ip' => __('عنوان IP الخادم')]);
         if (($data['mode'] ?? null) === 'mock' && app()->isProduction()) {
             return back()->withErrors(['mode' => __('الوضع التجريبي لا يعمل على الإنتاج.')]);
         }
@@ -48,13 +52,27 @@ class NafathSettingsController extends Controller
         return redirect()->route('admin.nafath.edit')->with('status', __('تم حفظ إعداد نفاذ.'));
     }
 
+    /** فحص الاتصال بنفاذ عبر مسار الخروج دون إرسال طلب إلى أي جوال */
+    public function ping(Nafath $nafath): RedirectResponse
+    {
+        $back = redirect()->route('admin.nafath.edit');
+        if (! Nafath::enabled()) {
+            return $back->with('error', __('أكمل الإعداد أولًا: اختر الوضع وأدخل الرابط وApp ID وApp Key وخادم الخروج.'));
+        }
+        $r = $nafath->ping();
+
+        return $r['ok']
+            ? $back->with('status', Nafath::via() === 'proxy' ? __('وصل الاتصال إلى نفاذ عبر خادم لفين (:host).', ['host' => Nafath::proxyHost()]) : __('وصل الاتصال إلى نفاذ مباشرة من هذا الخادم.'))
+            : $back->with('error', __('تعذّر الوصول إلى نفاذ (:note). تحقّق من خادم الخروج وأن عنوانه مسجَّل لدى نفاذ.', ['note' => $r['note']]));
+    }
+
     /** يرسل طلب نفاذ برقم هوية المشرف، ويعرض الرقم الذي يختاره في التطبيق */
     public function test(Request $request, Nafath $nafath): RedirectResponse
     {
         $data = $request->validate(['id_number' => ['required', 'string', 'max:12']], [], ['id_number' => __('رقم الهوية')]);
         $back = redirect()->route('admin.nafath.edit');
         if (! Nafath::enabled()) {
-            return $back->with('error', __('أكمل الإعداد أولًا: اختر الوضع وأدخل الرابط وApp ID وApp Key.'))->withInput();
+            return $back->with('error', __('أكمل الإعداد أولًا: اختر الوضع وأدخل الرابط وApp ID وApp Key وخادم الخروج.'))->withInput();
         }
         $r = $nafath->probe($data['id_number'], $request->ip());
         if (! $r['ok']) {

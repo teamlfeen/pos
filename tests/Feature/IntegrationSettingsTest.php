@@ -28,7 +28,7 @@ class IntegrationSettingsTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->admin = PlatformAdmin::query()->firstOrFail();
-        config(['nafath.mode' => 'off', 'nafath.base_url' => null, 'nafath.app_id' => null, 'nafath.app_key' => null, 'nafath.platform_ip' => null]);
+        config(['nafath.mode' => 'off', 'nafath.base_url' => null, 'nafath.app_id' => null, 'nafath.app_key' => null, 'nafath.platform_ip' => null, 'nafath.require_proxy' => false, 'nafath.proxy' => null]);
     }
 
     public function test_integrations_group_lists_nafath_and_iban_verification(): void

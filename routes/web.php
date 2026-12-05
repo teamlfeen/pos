@@ -324,6 +324,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // نفاذ والتحقق من الآيبان في «التكاملات» (TAS-3050)
         Route::get('/nafath', [Admin\NafathSettingsController::class, 'edit'])->name('nafath.edit');
         Route::put('/nafath', [Admin\NafathSettingsController::class, 'update'])->name('nafath.update');
+        Route::post('/nafath/ping', [Admin\NafathSettingsController::class, 'ping'])->middleware('throttle:10,1')->name('nafath.ping');
         Route::post('/nafath/test', [Admin\NafathSettingsController::class, 'test'])->middleware('throttle:5,1')->name('nafath.test');
         Route::post('/nafath/test/status', [Admin\NafathSettingsController::class, 'status'])->middleware('throttle:20,1')->name('nafath.test.status');
         Route::get('/iban-verification', [Admin\IbanVerificationController::class, 'edit'])->name('iban-verification.edit');

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Establishment;
+use App\Models\NafathCall;
 use App\Models\NafathRequest;
 use App\Models\User;
 use App\Support\Jwt;
@@ -35,7 +36,7 @@ class Nafath
     public const CONFIG = 'nafath';
 
     /** الحقول القابلة للحفظ → سرّي؟ */
-    public const FIELDS = ['base_url' => false, 'app_id' => false, 'app_key' => true, 'service' => false, 'platform_ip' => false];
+    public const FIELDS = ['base_url' => false, 'app_id' => false, 'app_key' => true, 'service' => false, 'platform_ip' => false, 'proxy' => true];
 
     public const MODES = ['off', 'live', 'mock'];
 
@@ -43,9 +44,24 @@ class Nafath
     {
         return match (self::mode()) {
             'mock' => true,
-            'live' => filled(self::value('base_url')) && filled(self::value('app_id')) && filled(self::value('app_key')),
+            'live' => filled(self::value('base_url')) && filled(self::value('app_id')) && filled(self::value('app_key'))
+                && (self::via() === 'proxy' || ! config('nafath.require_proxy')),
             default => false,
         };
+    }
+
+    /** مسار الخروج إلى نفاذ (TAS-3073): proxy = عبر خادم لفين المسجَّل في القائمة البيضاء، direct = من خادم نقطة البيع نفسه */
+    public static function via(): string
+    {
+        return filled(self::value('proxy')) ? 'proxy' : 'direct';
+    }
+
+    /** المضيف والمنفذ فقط من رابط خادم الخروج، للعرض بلا اسم مستخدم ولا كلمة مرور */
+    public static function proxyHost(): ?string
+    {
+        $u = parse_url((string) self::value('proxy'));
+
+        return isset($u['host']) ? $u['host'].(isset($u['port']) ? ':'.$u['port'] : '') : null;
     }
 
     /** تحقق نفاذ ناجح على المنشأة لهذا الرقم */
@@ -309,14 +325,82 @@ class Nafath
         return is_array($keys) ? Jwt::verify($token, $keys) : null;
     }
 
+    /** فحص الاتصال من لوحة المنصة بلا إشعار لأي جوال: مفاتيح التوقيع (api/v1/mfa/jwk) عبر مسار الخروج نفسه */
+    public function ping(): array
+    {
+        if (self::mode() === 'mock') {
+            self::recordCheck(true, 'mock');
+
+            return ['ok' => true, 'note' => 'mock'];
+        }
+        if (! self::enabled()) {
+            return ['ok' => false, 'note' => 'disabled'];
+        }
+        try {
+            $res = $this->client(null)->get('api/v1/mfa/jwk');
+            $ok = $res->successful() && is_array($res->json('keys'));
+            $note = $ok ? null : 'http '.$res->status();
+        } catch (Throwable $e) {
+            Log::warning('Nafath ping failed', ['via' => self::via(), 'error' => $e->getMessage()]);
+            [$ok, $note] = [false, 'connection'];
+        }
+        self::recordCheck($ok, $note);
+
+        return ['ok' => $ok, 'note' => $note];
+    }
+
     private function client(?string $ip): PendingRequest
     {
         // IP المستخدم ثم IP المنصة، والعناوين المحلية تُستبدل بعنوان عام كما في إقامتك
         $ip = in_array($ip, [null, '', '127.0.0.1', '::1'], true) ? '8.8.8.8' : $ip;
+        $proxy = self::value('proxy');
 
+        // عبر خادم لفين: نفق CONNECT يمرّ فيه TLS إلى نفاذ كما هو، فلا يرى الخادم المفاتيح ولا البيانات
         return Http::baseUrl(rtrim((string) self::value('base_url'), '/').'/')
             ->withHeaders(['APP-ID' => (string) self::value('app_id'), 'APP-KEY' => (string) self::value('app_key'),
                 'X-Forwarded-For' => filled(self::value('platform_ip')) ? $ip.','.self::value('platform_ip') : $ip])
+            ->when(filled($proxy), fn (PendingRequest $http) => $http->withOptions(['proxy' => ['http' => $proxy, 'https' => $proxy]]))
+            ->withMiddleware($this->recorder(filled($proxy) ? 'proxy' : 'direct'))
             ->acceptJson()->asJson()->timeout(max(5, (int) config('nafath.timeout', 20)));
+    }
+
+    /** يسجّل كل نداء في nafath_calls: نوعه ومساره ونتيجته ومدته، وفشل الاتصال برسالته المختصرة */
+    private function recorder(string $via): callable
+    {
+        return fn (callable $handler) => function ($request, array $options) use ($handler, $via) {
+            $path = $request->getUri()->getPath();
+            $action = match (true) {
+                str_ends_with($path, 'mfa/request/status') => 'status',
+                str_ends_with($path, 'mfa/request') => 'request',
+                str_ends_with($path, 'mfa/jwk') => 'jwk',
+                default => 'other',
+            };
+            $started = hrtime(true);
+            $log = fn (?int $status, ?string $error) => rescue(fn () => NafathCall::create([
+                'action' => $action, 'via' => $via, 'status' => $status, 'error' => $error ? Str::limit(preg_replace('#//[^/@\s]+@#', '//', $error), 117) : null,
+                'duration_ms' => (int) round((hrtime(true) - $started) / 1e6),
+            ]), null, false);
+
+            try {
+                $promise = $handler($request, $options);
+            } catch (Throwable $e) {
+                $log(null, $e->getMessage());
+
+                throw $e;
+            }
+
+            return $promise->then(
+                function ($response) use ($log) {
+                    $log($response->getStatusCode(), null);
+
+                    return $response;
+                },
+                function ($reason) use ($log) {
+                    $log(null, $reason instanceof Throwable ? $reason->getMessage() : 'connection');
+
+                    return \GuzzleHttp\Promise\Create::rejectionFor($reason);
+                },
+            );
+        };
     }
 }

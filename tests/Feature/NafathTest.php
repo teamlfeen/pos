@@ -42,7 +42,7 @@ class NafathTest extends TestCase
         Storage::fake('local');
         $this->owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
         $this->est = $this->owner->establishment;
-        config(['nafath.mode' => 'live', 'nafath.base_url' => self::BASE, 'nafath.app_id' => 'nf-id', 'nafath.app_key' => 'nf-key', 'nafath.platform_ip' => '203.0.113.9']);
+        config(['nafath.mode' => 'live', 'nafath.base_url' => self::BASE, 'nafath.app_id' => 'nf-id', 'nafath.app_key' => 'nf-key', 'nafath.platform_ip' => '203.0.113.9', 'nafath.require_proxy' => false, 'nafath.proxy' => null]);
         $this->key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
         $d = openssl_pkey_get_details($this->key)['rsa'];
         $b64 = fn ($s) => rtrim(strtr(base64_encode($s), '+/', '-_'), '=');

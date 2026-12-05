@@ -13,6 +13,10 @@ return [
     'locale' => env('NAFATH_LOCALE', 'ar'),
     // عنوان IP الخادم الذي سجّلته نفاذ، ويُرسل في X-Forwarded-For بعد IP المستخدم
     'platform_ip' => env('NAFATH_PLATFORM_IP'),
+    // خادم الخروج (TAS-3073): نفاذ لا يقبل إلا العنوان المسجَّل في قائمته البيضاء، وهو خادم لفين، فتمرّ الطلبات عبر وسيط عليه
+    // (http://user:pass@host:port، نفق CONNECT إلى نفاذ فقط). وrequire_proxy يوقف الوضع الحقيقي إن لم يُضبط الوسيط.
+    'proxy' => env('NAFATH_PROXY'),
+    'require_proxy' => (bool) env('NAFATH_REQUIRE_PROXY', true),
     // التحقق من توقيع الرمز إلزامي خارج بيئة التطوير
     'verify_jwt' => (bool) env('NAFATH_VERIFY_JWT', true),
     'timeout' => (int) env('NAFATH_TIMEOUT', 20),
