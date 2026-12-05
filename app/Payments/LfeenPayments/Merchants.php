@@ -144,12 +144,13 @@ class Merchants
         return $link->refresh();
     }
 
-    public function deleteDomain(Establishment $est, string $id): LfeenPayMerchant
+    /** الحذف بالنطاق نفسه (DELETE …/return_domains/{domain})؛ لفين لا يعطي النطاق معرّفًا */
+    public function deleteDomain(Establishment $est, string $domain): LfeenPayMerchant
     {
         $link = $this->for($est);
         abort_unless($link?->registered(), 404);
         try {
-            $this->client->delete('merchants/'.$link->merchant_id.'/return_domains/'.$id);
+            $this->client->delete('merchants/'.$link->merchant_id.'/return_domains/'.rawurlencode(Str::lower($domain)));
         } catch (LfeenPaymentsException $e) {
             $e->errorCode === 'resource_missing' || $this->fail($link, $e);
         }
@@ -173,9 +174,9 @@ class Merchants
         return $this->client->post('return_domains', ['domain' => $domain], 'rd-platform-'.sha1($this->client->mode().'|'.$domain));
     }
 
-    public function deletePlatformDomain(string $id): void
+    public function deletePlatformDomain(string $domain): void
     {
-        $this->client->delete('return_domains/'.$id);
+        $this->client->delete('return_domains/'.rawurlencode(Str::lower($domain)));
     }
 
     /** المرجع الثابت للمنشأة لدى لفين (لا يتغير، فالتسجيل المكرر يُكتشف بـ 409) */
@@ -265,7 +266,7 @@ class Merchants
     private function refreshDomains(LfeenPayMerchant $link): void
     {
         $list = $this->client->get('merchants/'.$link->merchant_id.'/return_domains');
-        $link->forceFill(['return_domains' => array_map(fn ($d) => array_intersect_key($d, array_flip(['id', 'domain', 'status', 'created_at'])), (array) ($list['data'] ?? []))])->save();
+        $link->forceFill(['return_domains' => array_map(fn ($d) => array_intersect_key($d, array_flip(['domain', 'status', 'created_at'])), (array) ($list['data'] ?? []))])->save();
     }
 
     /** يحفظ ما يُرجعه لفين عن المنشأة */

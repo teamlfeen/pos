@@ -172,7 +172,7 @@ class LfeenPaymentsMerchantsTest extends TestCase
         $this->post(route('admin.stores.lfeen.domains.store', $this->est), ['domain' => 'Shop.Example.com'])->assertSessionHas('status');
         $link = LfeenPayMerchant::query()->firstOrFail();
         $this->assertSame(['shop.example.com'], array_column($link->return_domains, 'domain'));
-        $this->delete(route('admin.stores.lfeen.domains.destroy', [$this->est, $link->return_domains[0]['id']]))->assertSessionHas('status');
+        $this->delete(route('admin.stores.lfeen.domains.destroy', [$this->est, $link->return_domains[0]['domain']]))->assertSessionHas('status');
         $this->assertSame([], $link->refresh()->return_domains);
 
         $this->post(route('admin.store-payments.lfeen-payments.domains.store'), ['domain' => 'pos.roydigi.com'])->assertSessionHas('status');
@@ -180,7 +180,12 @@ class LfeenPaymentsMerchantsTest extends TestCase
         $this->assertSame('pending_review', app(Merchants::class)->platformDomains()[0]['status']);
         MockMerchants::review($link->merchant_id, ['domains' => true]);
         $this->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()
-            ->assertSee('data-lp-domains', false)->assertSee('pos.roydigi.com')->assertSee(__('يعمل'))->assertSee('data-lp-merchants', false);
+            ->assertSee('data-lp-domains', false)->assertSee('pos.roydigi.com')->assertSee(__('يعمل'))->assertSee('data-lp-merchants', false)
+            ->assertSee(route('admin.store-payments.lfeen-payments.domains.destroy', 'pos.roydigi.com'), false);
+        // لفين لا يعطي النطاق معرّفًا (كانت الصفحة تتوقف بخطأ 500): الحذف بالنطاق نفسه
+        $this->assertArrayNotHasKey('id', app(Merchants::class)->platformDomains()[0]);
+        $this->delete(route('admin.store-payments.lfeen-payments.domains.destroy', 'pos.roydigi.com'))->assertSessionHas('status');
+        $this->assertSame([], app(Merchants::class)->platformDomains());
     }
 
     public function test_the_mock_follows_the_contract_for_idempotency_validation_pagination_and_isolation(): void

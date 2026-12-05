@@ -215,12 +215,13 @@ class MockMerchants
         $domains = $m ? $m['domains'] : Cache::get(self::PREFIX.'platform_domains', []);
         foreach ($domains as $d) {
             if ($d['domain'] === $domain) {
-                return [409, $this->errorBody('return_domain_already_exists', 'This domain is already registered.', 'invalid_request_error', ['existing_id' => $d['id']])];
+                return [409, $this->errorBody('return_domain_already_exists', 'This domain is already registered.', 'invalid_request_error')];
             }
         }
-        $d = ['object' => 'return_domain', 'id' => 'rd_'.Str::lower(Str::random(14)), 'domain' => $domain, 'scope' => $m ? 'merchant' : 'platform',
-            'merchant' => $m['id'] ?? null, 'status' => $m ? 'active' : 'pending_review', 'created_at' => now()->utc()->toIso8601ZuluString()];
-        $domains[$d['id']] = $d;
+        // العقد الحي (ReturnDomainV1): بلا id، والنطاق نفسه هو المفتاح في الحذف
+        $d = ['domain' => $domain, 'object' => 'return_domain', 'merchant' => $m['id'] ?? null,
+            'status' => $m ? 'active' : 'pending_review', 'created_at' => now()->utc()->toIso8601ZuluString()];
+        $domains[$domain] = $d;
         if ($m) {
             $m['domains'] = $domains;
             $this->save($m);
@@ -236,13 +237,15 @@ class MockMerchants
         return [200, ['object' => 'list', 'data' => array_values($m ? $m['domains'] : Cache::get(self::PREFIX.'platform_domains', [])), 'has_more' => false]];
     }
 
-    private function deleteDomain(?array $m, string $id): array
+    private function deleteDomain(?array $m, string $domain): array
     {
+        $domain = Str::lower(rawurldecode($domain));
         $domains = $m ? $m['domains'] : Cache::get(self::PREFIX.'platform_domains', []);
-        if (! isset($domains[$id])) {
-            return $this->missing('return_domain', $id);
+        if (! isset($domains[$domain])) {
+            return $this->missing('return_domain', $domain);
         }
-        unset($domains[$id]);
+        $removed = $domains[$domain];
+        unset($domains[$domain]);
         if ($m) {
             $m['domains'] = $domains;
             $this->save($m);
@@ -250,7 +253,7 @@ class MockMerchants
             Cache::forever(self::PREFIX.'platform_domains', $domains);
         }
 
-        return [200, ['object' => 'return_domain', 'id' => $id, 'deleted' => true]];
+        return [200, $removed];
     }
 
     /** يتحقق قبل أي كتابة: أول حقل خاطئ = 422 parameter_invalid مع param */
