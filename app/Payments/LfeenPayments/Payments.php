@@ -83,8 +83,9 @@ class Payments
         $merchantId ??= ($this->merchant($p->establishment_id) ?? throw new LfeenPaymentsException(422, 'merchant_not_active', 'The establishment is not active on Lfeen Payments.'))->merchant_id;
         $method = self::METHODS[in_array($p->provider, [null, '', 'hyperpay'], true) ? $p->method : $p->provider];
         $r = $this->client->post('payment_intents', array_filter([
-            'merchant' => $merchantId, 'amount' => (int) round((float) $p->amount * 100), 'currency' => strtoupper((string) $p->currency), 'method' => $method,
-            'reference' => $p->merchant_reference, 'description' => Str::limit($description, 120, ''), 'return_url' => $returnUrl, 'cancel_url' => $cancelUrl,
+            // channel إلزامي لدى لفين (TAS-3092): رابط دفع من نقطة البيع = link، والمتجر والاشتراك = online
+            'merchant' => $merchantId, 'amount' => (int) round((float) $p->amount * 100), 'currency' => strtoupper((string) $p->currency), 'method' => $method, 'channel' => $p->forPos() ? 'link' : 'online',
+            'merchant_reference' => $p->merchant_reference, 'description' => Str::limit($description, 120, ''), 'return_url' => $returnUrl, 'cancel_url' => $cancelUrl,
             'customer' => array_filter($customer) ?: null, 'expires_in' => (int) config('lfeenpay.checkout_minutes', 30) * 60,
             'metadata' => ['online_payment' => $p->public_id, 'purpose' => $p->forPos() ? 'pos_link' : $p->purpose],
         ], fn ($v) => $v !== null), 'op_'.$p->public_id);
@@ -119,7 +120,7 @@ class Payments
             $r['failure_message'] ??= 'Paid after the payment closed; refunded automatically';
         }
         if ($status === 'paid' && ((int) ($r['amount'] ?? -1) !== (int) round((float) $p->amount * 100)
-            || strtoupper((string) ($r['currency'] ?? '')) !== strtoupper((string) $p->currency) || ($r['reference'] ?? null) !== $p->merchant_reference)) {
+            || strtoupper((string) ($r['currency'] ?? '')) !== strtoupper((string) $p->currency) || ($r['merchant_reference'] ?? $r['reference'] ?? null) !== $p->merchant_reference)) {
             $status = 'failed';
             $r['failure_code'] = 'mismatch';
             $r['failure_message'] = 'Amount, currency or reference mismatch';

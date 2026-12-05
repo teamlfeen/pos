@@ -123,7 +123,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->assertStringStartsWith('pi_', $p->gateway_id);
         $this->assertSame($p->redirect_url, $to);
         $mock = MockPayments::get($p->gateway_id);
-        $this->assertSame([$this->merchantId, (int) round((float) $p->amount * 100), 'card', $p->merchant_reference], [$mock['merchant'], $mock['amount'], $mock['method'], $mock['reference']]);
+        $this->assertSame([$this->merchantId, (int) round((float) $p->amount * 100), 'card', $p->merchant_reference, 'link'], [$mock['merchant'], $mock['amount'], $mock['method'], $mock['merchant_reference'], $mock['channel']]);
 
         // الرجوع بعد إدخال البطاقة: «جارٍ التأكيد» ولا فاتورة بعد
         $back = $this->payAtLfeen($p, 'pay', '4111 1111 1111 1111');

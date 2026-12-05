@@ -73,8 +73,8 @@ class BillingLfeenTest extends TestCase
         $this->assertSame(route('store.lfp.mock', $p->gateway_id), $p->redirect_url);
         $this->assertSame(['lfeen', 'initiated', false, null], [$p->gateway, $p->status, (bool) $p->save_card, $p->checkout_id]);
         $intent = MockPayments::get($p->gateway_id);
-        $this->assertSame([$this->merchant, (int) round($p->amount * 100), 'card', $p->merchant_reference, route('subscription.result', $p)],
-            [$intent['merchant'], $intent['amount'], $intent['method'], $intent['reference'], $intent['return_url']]);
+        $this->assertSame([$this->merchant, (int) round($p->amount * 100), 'card', $p->merchant_reference, route('subscription.result', $p), 'online'],
+            [$intent['merchant'], $intent['amount'], $intent['method'], $intent['merchant_reference'], $intent['return_url'], $intent['channel']]);
 
         // صفحة HyperPay القديمة لا تُفتح لهذه الدفعة: تعيد إلى صفحة لفين
         $this->actingAs($this->owner)->get(route('subscription.checkout', $p))->assertRedirect($p->redirect_url);

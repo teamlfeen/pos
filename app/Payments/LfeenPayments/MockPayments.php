@@ -145,7 +145,7 @@ class MockPayments
 
     private function create(array $in): array
     {
-        foreach (['merchant', 'amount', 'currency', 'method', 'reference', 'return_url'] as $k) {
+        foreach (['merchant', 'amount', 'currency', 'method', 'merchant_reference', 'return_url'] as $k) {
             if (blank($in[$k] ?? null)) {
                 return $this->invalid($k, 'The '.$k.' parameter is required.');
             }
@@ -156,6 +156,9 @@ class MockPayments
         }
         if (! isset(self::METHODS[$in['method']])) {
             return $this->invalid('method', 'Unsupported payment method.');
+        }
+        if (! in_array($in['channel'] ?? null, ['online', 'pos', 'link'], true)) {
+            return $this->invalid('channel', 'channel must be online, pos or link.');
         }
         if ($m['status'] !== 'active') {
             return [422, $this->errorBody('merchant_not_active', 'The merchant cannot accept payments yet.', 'invalid_request_error')];
@@ -176,7 +179,7 @@ class MockPayments
         $ttl = max(300, min(86400, (int) ($in['expires_in'] ?? 1800)));
         $p = [
             'id' => $id, 'client' => $this->clientId, 'merchant' => $m['id'], 'amount' => $in['amount'], 'amount_refunded' => 0,
-            'currency' => 'SAR', 'method' => $in['method'], 'status' => 'requires_payment', 'reference' => (string) $in['reference'],
+            'currency' => 'SAR', 'method' => $in['method'], 'channel' => $in['channel'], 'status' => 'requires_payment', 'merchant_reference' => (string) $in['merchant_reference'],
             'description' => $in['description'] ?? null, 'return_url' => (string) $in['return_url'], 'cancel_url' => $in['cancel_url'] ?? null,
             'customer' => $in['customer'] ?? null, 'metadata' => $in['metadata'] ?? null, 'payment_method' => null,
             'failure_code' => null, 'failure_message' => null, 'created_at' => now()->utc()->toIso8601ZuluString(),
@@ -329,7 +332,7 @@ class MockPayments
         return [
             'object' => 'payment_intent', 'id' => $p['id'], 'livemode' => false, 'merchant' => $p['merchant'], 'status' => $p['status'],
             'amount' => $p['amount'], 'amount_refunded' => $p['amount_refunded'], 'currency' => $p['currency'], 'method' => $p['method'],
-            'reference' => $p['reference'], 'description' => $p['description'], 'checkout_url' => in_array($p['status'], ['requires_payment'], true) ? route('store.lfp.mock', $p['id']) : null,
+            'merchant_reference' => $p['merchant_reference'], 'channel' => $p['channel'] ?? null, 'description' => $p['description'], 'checkout_url' => in_array($p['status'], ['requires_payment'], true) ? route('store.lfp.mock', $p['id']) : null,
             'payment_method' => $p['payment_method'], 'authorization_code' => $p['authorization_code'] ?? null, 'rrn' => $p['rrn'] ?? null,
             'failure_code' => $p['failure_code'], 'failure_message' => $p['failure_message'], 'metadata' => $p['metadata'] ?? (object) [],
             'created_at' => $p['created_at'], 'expires_at' => $p['expires_at'], 'paid_at' => $p['paid_at'], 'canceled_at' => $p['canceled_at'],

@@ -27,7 +27,7 @@
                 <div class="min-w-0">
                     <div class="text-xs text-slate-500">{{ __('الدفع إلى') }}</div>
                     <div class="truncate font-semibold">{{ $payee ?? __('المتجر') }}</div>
-                    <div class="mt-0.5 text-xs text-slate-500"><bdi dir="ltr" class="font-mono">{{ $pay['reference'] }}</bdi></div>
+                    <div class="mt-0.5 text-xs text-slate-500"><bdi dir="ltr" class="font-mono">{{ $pay['merchant_reference'] }}</bdi></div>
                 </div>
                 <div class="text-end">
                     <div class="text-2xl font-extrabold tabular-nums"><bdi>{{ number_format($pay['amount'] / 100, 2) }}</bdi></div>
