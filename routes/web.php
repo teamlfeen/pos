@@ -42,6 +42,9 @@ use App\Http\Controllers\DeliveryOrderController;
 use App\Http\Controllers\KitchenController;
 use App\Http\Controllers\KitchenStationController;
 use App\Http\Controllers\LabController;
+use App\Http\Controllers\DiscountCardController;
+use App\Http\Controllers\DiscountNetworkController;
+use App\Http\Controllers\DiscountPublicController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LabelTemplateController;
 use App\Http\Controllers\LabResultController;
@@ -470,6 +473,18 @@ Route::middleware([StoreLocale::class])->controller(LabResultController::class)-
     Route::post('/', 'unlock')->middleware('throttle:6,1,lab-unlock')->name('unlock');
     Route::get('/pdf', 'pdf')->middleware('throttle:20,1')->name('pdf');
     Route::get('/files/{item}/{index}', 'file')->whereNumber(['item', 'index'])->middleware('throttle:60,1')->name('file');
+});
+// بطاقات الخصم العامة (TAS-2984): دليل الشبكة وصفحة الشريك وشعاره، وبطاقة العضو، وصفحة التحقق السرية للشريك
+Route::middleware([StoreLocale::class])->name('discount.')->group(function () {
+    Route::get('/dn/{establishment}', [DiscountPublicController::class, 'directory'])->whereAlphaNumeric('establishment')->middleware('throttle:60,1')->name('directory');
+    Route::get('/dn/{establishment}/{slug}', [DiscountPublicController::class, 'partnerPage'])->whereAlphaNumeric('establishment')->where('slug', '[a-z0-9-]{1,60}')->middleware('throttle:60,1')->name('partner');
+    Route::get('/dn/{establishment}/{slug}/logo', [DiscountPublicController::class, 'logo'])->whereAlphaNumeric('establishment')->where('slug', '[a-z0-9-]{1,60}')->middleware('throttle:120,1')->name('logo');
+    Route::get('/dc/{token}', [DiscountPublicController::class, 'card'])->where('token', '[A-Za-z0-9]{43}')->middleware('throttle:60,1')->name('card');
+    Route::prefix('dv/{token}')->where(['token' => '[A-Za-z0-9]{43}'])->group(function () {
+        Route::get('/', [DiscountPublicController::class, 'verify'])->middleware('throttle:60,1')->name('verify');
+        Route::post('/', [DiscountPublicController::class, 'record'])->middleware('throttle:30,1')->name('record');
+        Route::post('/uses/{use}/void', [DiscountPublicController::class, 'voidUse'])->whereNumber('use')->middleware('throttle:10,1')->name('void');
+    });
 });
 // رابط توثيق البريد (TAS-3051): موقّع ومؤقت، يعمل بلا دخول
 Route::get('/account/verify-email/{user}/{hash}', [AccountController::class, 'verifyEmail'])->wherePublicId('user')->middleware(['signed', 'throttle:10,1'])->name('account.verify-email');
@@ -1019,6 +1034,48 @@ Route::middleware('auth')->group(function () {
             Route::post('/{appointment}/reschedule', 'reschedule')->wherePublicId('appointment')->name('reschedule');
             Route::post('/{appointment}/cancel', 'cancel')->wherePublicId('appointment')->name('cancel');
             Route::post('/{appointment}/remind', 'remind')->wherePublicId('appointment')->name('remind');
+        });
+    });
+    // بطاقات الخصم (إضافة discount_cards، TAS-2984): البطاقات للموظف، والشبكة والفئات والخطط للإعدادات، والتقرير
+    Route::prefix('discount-cards')->name('discount-cards.')->group(function () {
+        Route::get('/report', [DiscountCardController::class, 'report'])->middleware('can:reports')->name('report');
+        Route::controller(DiscountNetworkController::class)->middleware('can:settings')->prefix('network')->name('network.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('/categories', 'categories')->name('categories');
+            Route::post('/categories', 'storeCategory')->name('categories.store');
+            Route::post('/categories/starter', 'starter')->name('categories.starter');
+            Route::put('/categories/{category}', 'updateCategory')->wherePublicId('category')->name('categories.update');
+            Route::delete('/categories/{category}', 'destroyCategory')->wherePublicId('category')->name('categories.destroy');
+            Route::get('/plans', 'plans')->name('plans');
+            Route::post('/plans', 'storePlan')->name('plans.store');
+            Route::put('/plans/{plan}', 'updatePlan')->wherePublicId('plan')->name('plans.update');
+            Route::delete('/plans/{plan}', 'destroyPlan')->wherePublicId('plan')->name('plans.destroy');
+            Route::put('/settings', 'settings')->name('settings');
+            Route::prefix('{partner}')->where(['partner' => '[a-z0-9]{20}'])->group(function () {
+                Route::get('/', 'show')->name('show');
+                Route::put('/', 'update')->name('update');
+                Route::delete('/', 'destroy')->name('destroy');
+                Route::post('/token', 'token')->name('token');
+                Route::post('/branches', 'storeBranch')->name('branches.store');
+                Route::put('/branches/{branch}', 'updateBranch')->wherePublicId('branch')->name('branches.update');
+                Route::delete('/branches/{branch}', 'destroyBranch')->wherePublicId('branch')->name('branches.destroy');
+                Route::post('/benefits', 'storeBenefit')->name('benefits.store');
+                Route::put('/benefits/{benefit}', 'updateBenefit')->wherePublicId('benefit')->name('benefits.update');
+                Route::delete('/benefits/{benefit}', 'destroyBenefit')->wherePublicId('benefit')->name('benefits.destroy');
+            });
+        });
+        Route::controller(DiscountCardController::class)->middleware('can:sell')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::prefix('{card}')->where(['card' => '[a-z0-9]{20}'])->group(function () {
+                Route::get('/', 'show')->name('show');
+                Route::put('/', 'update')->name('update');
+                Route::post('/renew', 'renew')->name('renew');
+                Route::post('/cancel', 'cancel')->name('cancel');
+                Route::get('/whatsapp', 'whatsapp')->name('whatsapp');
+                Route::post('/uses/{use}/void', 'voidUse')->whereNumber('use')->middleware('can:settings')->name('uses.void');
+            });
         });
     });
     // المختبر ومركز الأشعة (إضافة lab، TAS-2982): الدليل للإعدادات، والطلبات والنتائج للموظف، والاعتماد بإجراء approve

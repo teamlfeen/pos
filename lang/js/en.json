@@ -1591,5 +1591,7 @@
     "أُضيفت أدوية الوصفة :n، وليست في الصيدلية: :x": "Drugs of prescription :n were added; not in the pharmacy: :x",
     "أُضيفت أدوية الوصفة :n إلى السلة.": "Drugs of prescription :n were added to the cart.",
     "العلاقة": "Relation",
-    "مكمل": "Complementary"
+    "مكمل": "Complementary",
+    "عرض الشريك": "View partner",
+    "تعذّر تحديد موقعك. اسمح للمتصفح بالوصول إلى الموقع.": "Could not get your location. Allow the browser to access your location."
 }

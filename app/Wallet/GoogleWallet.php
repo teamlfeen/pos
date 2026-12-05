@@ -86,6 +86,10 @@ class GoogleWallet
                 'contentDescription' => ['defaultValue' => ['language' => 'ar', 'value' => $c['title']]]];
         }
 
+        if ($pass->kind === 'discount') {
+            return $body + ['programName' => $c['store'], 'accountIdLabel' => __('رقم البطاقة'), 'accountNameLabel' => __('حامل البطاقة')];
+        }
+
         return $pass->kind === 'gift'
             ? $body + ['merchantName' => $c['store'], 'cardNumberLabel' => __('رقم البطاقة')]
             : $body + ['programName' => $c['title'], 'accountIdLabel' => CardDesign::label($pass->design(), 'code'), 'accountNameLabel' => CardDesign::label($pass->design(), 'name')];
@@ -107,6 +111,11 @@ class GoogleWallet
         }
         if ($c['expires']) {
             $body['validTimeInterval'] = ['end' => ['date' => $c['expires']->copy()->endOfDay()->toIso8601String()]];
+        }
+        if ($pass->kind === 'discount') {
+            // بطاقة الخصم (TAS-2984): الرقم والحامل، والخطة والتوفير وحدتان نصيتان
+            return $body + array_filter(['accountId' => $c['display_code'], 'accountName' => $c['holder'],
+                'textModulesData' => [['id' => 'plan', 'header' => __('العضوية'), 'body' => $c['title']], ['id' => 'saved', 'header' => __('وفّرت'), 'body' => number_format($c['saved'], 2).' '.__('ر.س')]]]);
         }
         if ($pass->kind === 'gift') {
             return $body + [

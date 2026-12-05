@@ -144,6 +144,9 @@ class ReturnService
                 if ($item->product?->isDigital()) {
                     // المنتج الرقمي: يُلغى التسليم، والرمز لا يعود إلى المخزون إلا بقرار (restock_codes)، والملف المحمَّل لا يُرتجع
                     app(DigitalGoods::class)->returnItem($item, $line['quantity'], (bool) ($data['restock_codes'] ?? false), $user, $note);
+                } elseif ($item->product?->type === 'service' && DiscountCards::planFor($item->product)) {
+                    // بطاقة الخصم (TAS-2984): تُلغى بطاقات الكمية المرتجعة
+                    app(DiscountCards::class)->returnItem($item, (float) $line['quantity'], $user);
                 } elseif ($item->components) {
                     // الطقم: ترجع مكوناته حسب نسختها وقت البيع
                     $factor = (float) $item->unit_factor ?: 1;

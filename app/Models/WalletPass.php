@@ -43,19 +43,28 @@ class WalletPass extends Model
         return $this->belongsTo(Party::class);
     }
 
+    public function discountCard(): BelongsTo
+    {
+        return $this->belongsTo(DiscountCard::class);
+    }
+
     public function devices(): HasMany
     {
         return $this->hasMany(WalletDevice::class);
     }
 
     /** بطاقة المحفظة لبطاقة هدية أو عميل (تُنشأ أول مرة) */
-    public static function for(GiftCard|Party $source): self
+    public static function for(GiftCard|Party|DiscountCard $source): self
     {
-        $key = $source instanceof GiftCard ? ['gift_card_id' => $source->id] : ['party_id' => $source->id];
+        [$key, $kind] = match (true) {
+            $source instanceof GiftCard => [['gift_card_id' => $source->id], 'gift'],
+            $source instanceof DiscountCard => [['discount_card_id' => $source->id], 'discount'],
+            default => [['party_id' => $source->id], 'member'],
+        };
 
         return static::firstOrCreate($key, [
             'establishment_id' => $source->establishment_id,
-            'kind' => $source instanceof GiftCard ? 'gift' : 'member',
+            'kind' => $kind,
             'serial' => Str::random(32),
             'auth_token' => Str::random(40),
         ]);
@@ -80,7 +89,11 @@ class WalletPass extends Model
     /** الرابط العام: صفحة بطاقة الهدية الموجودة، أو صفحة بطاقة العميل */
     public function publicUrl(): string
     {
-        return $this->kind === 'gift' ? StoreDomain::route('gift-cards.public', $this->giftCard->public_token, true, $this->establishment) : StoreDomain::route('wallet.member', $this->serial, true, $this->establishment);
+        return match ($this->kind) {
+            'gift' => StoreDomain::route('gift-cards.public', $this->giftCard->public_token, true, $this->establishment),
+            'discount' => $this->discountCard->publicUrl(),
+            default => StoreDomain::route('wallet.member', $this->serial, true, $this->establishment),
+        };
     }
 
     /**
@@ -140,6 +153,20 @@ class WalletPass extends Model
                 'message' => $card->message,
             ];
         }
+        if ($this->kind === 'discount') {
+            // بطاقة الخصم (TAS-2984): الرمز رقم البطاقة يمسحه الشريك، والخطة والحامل والصلاحية
+            $card = $this->discountCard;
+            $state = $card->state();
+
+            return [
+                'kind' => 'discount', 'title' => $card->plan->displayName(), 'store' => \App\Services\DiscountCards::title($est),
+                'holder' => $card->holder_name ?: $card->party?->name, 'code' => $card->number, 'display_code' => $card->displayNumber(),
+                'balance' => null, 'points' => null, 'points_value' => null,
+                'expires' => $card->ends_on, 'voided' => $state === 'cancelled' || $state === 'expired',
+                'status' => $state === 'active' ? null : __(DiscountCard::STATUSES[$state]), 'message' => null,
+                'saved' => round((float) $card->saved_total, 2),
+            ];
+        }
         $party = $this->party()->withTrashed()->first();
         $loyalty = Loyalty::enabled($est) ? Loyalty::settings($est) : null;
         $d = CardDesign::for($est);
@@ -167,12 +194,12 @@ class WalletPass extends Model
     }
 
     /** تحديث البطاقة على الأجهزة بعد تغيّر مصدرها (بعد إتمام المعاملة) */
-    public static function refreshFor(GiftCard|Party|null $source): void
+    public static function refreshFor(GiftCard|Party|DiscountCard|null $source): void
     {
         if (! $source) {
             return;
         }
-        $pass = static::where($source instanceof GiftCard ? 'gift_card_id' : 'party_id', $source->id)->first();
+        $pass = static::where(match (true) { $source instanceof GiftCard => 'gift_card_id', $source instanceof DiscountCard => 'discount_card_id', default => 'party_id' }, $source->id)->first();
         if ($pass) {
             RefreshWalletPass::dispatch($pass->id)->afterCommit();
         }

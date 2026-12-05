@@ -39,6 +39,7 @@ final class AddonFit
         'appointments' => ['sectors' => ['services'], 'kinds' => ['salon', 'optics', 'pharmacy', 'medical_supplies', 'tailoring', 'auto_repair', 'car_wash', 'device_repair'], 'start' => ['salon', 'medical_center', 'hospital', 'clinic']],
         'lab' => ['kinds' => ['medical_lab', 'radiology', 'medical_center', 'hospital'], 'start' => ['medical_lab', 'radiology', 'medical_center', 'hospital']],
         'medical' => ['kinds' => ['medical_center', 'hospital', 'clinic', 'medical_lab', 'radiology'], 'start' => ['medical_center', 'hospital', 'clinic']],
+        'discount_cards' => ['kinds' => ['discount_cards'], 'start' => ['discount_cards']],
         'tourist' => ['sectors' => ['fashion', 'beauty', 'electronics', 'gifts'], 'kinds' => ['dates', 'roastery', 'carpets', 'oud']],
         'price_checker' => ['sectors' => ['general', 'food', 'electronics', 'home', 'building', 'fashion', 'beauty', 'stationery', 'sports', 'gifts', 'pets_agri', 'automotive']],
         'serials' => ['sectors' => ['electronics'], 'kinds' => ['car_dealer', 'motorcycles', 'tires', 'batteries', 'jewelry', 'watches', 'bicycles', 'tools', 'appliances', 'equipment_rental', 'tools_rental'],

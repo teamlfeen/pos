@@ -17,8 +17,19 @@
         }
         dialog.querySelector('[data-title]').textContent = dialog.dataset.fixedTitle || (editing ? __('تعديل :label') : __('إضافة :label')).replace(':label', dialog.dataset.label);
         form.querySelectorAll('[data-on-open]').forEach(el => el.dispatchEvent(new Event('change')));
+        fieldWhen(form);
         dialog.showModal();
     }
+    // حقل مشروط داخل النافذة: data-when="type=percent,amount" يظهر حين تكون قيمة الحقل إحدى القيم، ويتعطل وهو مخفي (أقسام fd-sec لها تاباتها)
+    function fieldWhen(form) {
+        form.querySelectorAll('[data-when]:not(.fd-sec)').forEach(el => {
+            const [k, list] = el.dataset.when.split('=');
+            const f = form.elements[k], on = list.split(',').includes(f ? String(f.value) : '');
+            el.hidden = !on;
+            (el.matches('input,select,textarea') ? [el] : el.querySelectorAll('input,select,textarea')).forEach(i => i.disabled = !on);
+        });
+    }
+    document.addEventListener('change', (e) => { const form = e.target.closest?.('form'); if (form?.querySelector('[data-when]:not(.fd-sec)')) fieldWhen(form); });
     // الحفظ يحفظ رابط النافذة (إضافة أو تعديل) لتعود إليه إن رجع الخادم بخطأ
     document.addEventListener('submit', (e) => { const a = e.target.elements?._fd_action; if (a) a.value = e.target.action; }, true);
     // خطأ في الحفظ: تُفتح النافذة نفسها بما كُتب فيها، وتظهر كل رسالة تحت حقلها (وفي أعلى النافذة ما لا حقل له)، ويُفتح تبويب أول خطأ

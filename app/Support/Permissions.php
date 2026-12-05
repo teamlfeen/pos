@@ -96,6 +96,8 @@ class Permissions
             'appointments' => ['حجز المواعيد: التقويم والحضور وإعادة الجدولة', ['appointments'], ['sell']],
             'appointment-settings' => ['الخدمات ومقدموها وسياسة الحجز', ['appointments.setup'], ['settings']],
             'lab' => ['المختبر والأشعة: الطلبات والعينات والنتائج والتسليم', ['lab'], ['sell']],
+            'discount-cards' => ['بطاقات الخصم: الإصدار والتجديد والاستخدام', ['discount-cards'], ['sell']],
+            'discount-network' => ['شبكة الشركاء ومزاياهم والفئات والخطط', ['discount-cards.network'], ['settings']],
             'lab-catalog' => ['دليل الفحوص والقيم المرجعية والباقات', ['lab.catalog'], ['settings']],
             'medical' => ['المجمع الطبي: المرضى والزيارات والموافقات والفوترة بالتأمين', ['medical'], ['sell']],
             'medical-setup' => ['العيادات والأطباء وشركات التأمين وفئاتها', ['medical.setup'], ['settings']],

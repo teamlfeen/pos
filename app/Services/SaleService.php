@@ -226,6 +226,12 @@ class SaleService
 
                     continue;
                 }
+                // خطة بطاقة الخصم (TAS-2984): تصدر بطاقات العضوية باسم عميل الفاتورة
+                if ($product->type === 'service' && DiscountCards::planFor($product)) {
+                    app(DiscountCards::class)->fromSale($invoice, $item, $product, $user);
+
+                    continue;
+                }
                 if ($product->isBundle() || $product->isMade()) {
                     // الطقم والمحضَّر عند البيع يخصمان مكوناتهما (والتكلفة تدخل القيد من حركاتها)، والمحضَّر بلا وصفة لا حركة له
                     foreach ($product->components as $c) {

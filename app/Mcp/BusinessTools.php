@@ -83,6 +83,13 @@ trait BusinessTools
             'update_loyalty_settings' => ['customers.write', false, 'يعدّل إعدادات الولاء (المرسل فقط): enabled، وearn_rate 0–100، وpoint_value أكبر من 0 حتى 100، وmin_redeem، وmax_redeem_pct 1–100، وexpiry_months 0–120 (0 = لا تنتهي)، وbirthday_points. dry_run متاح.',
                 ['enabled' => ['type' => 'boolean'], 'earn_rate' => ['type' => 'number'], 'point_value' => ['type' => 'number'], 'min_redeem' => ['type' => 'integer'], 'max_redeem_pct' => ['type' => 'number'],
                     'expiry_months' => ['type' => 'integer'], 'birthday_points' => ['type' => 'integer'], 'dry_run' => $dry, 'summary' => $summary], []],
+            // بطاقات الخصم (TAS-2984)
+            'get_discount_network' => ['promotions.read', true, 'شبكة بطاقات الخصم: إعداداتها ورابط الدليل العام، والفئات، وخطط العضوية (السعر والمدة وعدد البطاقات والسارية منها)، والشركاء بفئاتهم وفروعهم (المدينة والإحداثيات) ومزاياهم (type percent|amount|offer، وvalue، وscope all|category|item، والحد الأدنى والسقف وعدد المرات والمدة) وعدد استخداماتهم. category معرّف فئة للتصفية.',
+                ['category' => $id('معرّف الفئة')], []],
+            'check_discount_card' => ['promotions.read', true, 'حالة بطاقة خصم برقمها (16 خانة): state active|upcoming|expired|cancelled، والخطة، والمدة، ومرات الاستخدام، والتوفير، وآخر 10 استخدامات (الشريك والفاتورة والخصم). اسم الحامل وجواله محجوبان حتى يُفتح قفل «بيانات العملاء».',
+                ['number' => ['type' => 'string']], ['number']],
+            'get_discount_cards_report' => ['dashboard.read', true, 'تقرير بطاقات الخصم لفترة (from وto بصيغة YYYY-MM-DD، والافتراضي هذا الشهر): المباعة والإيراد، والسارية والتي تنتهي خلال 30 يومًا، ومرات الاستخدام وقيمة الفواتير والتوفير، وحسب الخطة والشريك والشهر.',
+                ['from' => ['type' => 'string'], 'to' => ['type' => 'string']], []],
             'get_loyalty_card_design' => ['customers.read', true, 'تصميم بطاقة العميل في Apple Wallet وGoogle Wallet وصفحتها العامة (TAS-2966): design بكل مفاتيحه، وoptions بالقيم المسموحة، وcolors الألوان الفعلية، وsettings_url. fields الحقول الظاهرة بترتيبها، وplaces مكان كل حقل، وlabels تسمياته {ar, en}.', [], []],
             'update_loyalty_card_design' => ['customers.write', false, 'يعدّل تصميم بطاقة العميل (المرسل فقط يُدمج فوق الحالي) بالمفاتيح التي تعيدها get_loyalty_card_design: template، وbg وfg وlabel وtitle_color وbg2 بصيغة #rrggbb (الألوان المخصصة تعمل مع template=custom)، وbg_style، وstrip، وstrip_text، وlogo_place، وlogo_size، وbrand، وbrand_text، وfont، وfields (بالترتيب)، وplaces {field: place}، وlabels {field: {ar, en}}، وbarcode، وbarcode_text، وbarcode_custom، وcontacts {website, phone, whatsapp, email, instagram, x, tiktok, snapchat, address}، وtitle، وfooter. الصور (logo وstrip_image وbg_image) تُحذف فقط بـ null، والرفع من صفحة التصميم. يصل التعديل إلى البطاقات المضافة إلى المحافظ تلقائيًا. dry_run متاح.',
                 ['design' => ['type' => 'object'], 'dry_run' => $dry, 'summary' => $summary], ['design']],
@@ -451,6 +458,73 @@ trait BusinessTools
         $after = collect($d)->mapWithKeys(fn ($v, $k) => ['settings.loyalty.'.$k => is_bool($v) ? $v : (is_float($v + 0) ? round((float) $v, 4) : (int) $v)])->all();
 
         return $this->estChange('update_loyalty_settings', $after, $a, __('إعدادات برنامج الولاء'), fn () => $this->getLoyaltySettings());
+    }
+
+    // ───────────── بطاقات الخصم (TAS-2984) ─────────────
+
+    private function discountsOn(): \App\Models\Establishment
+    {
+        $est = $this->grant->establishment;
+        \App\Services\DiscountCards::on($est) || throw new RuntimeException(__('إضافة «بطاقات الخصم» غير مفعّلة لهذه المنشأة.'));
+
+        return $est;
+    }
+
+    private function getDiscountNetwork(array $a): array
+    {
+        $est = $this->discountsOn();
+        $s = \App\Services\DiscountCards::settings($est);
+        $cats = \App\Models\DiscountCategory::where('establishment_id', $est->id)->orderBy('sort')->orderBy('name')->get();
+        $cat = ! empty($a['category']) ? ($cats->firstWhere('public_id', $a['category']) ?? throw new RuntimeException(__('الفئة غير موجودة.'))) : null;
+        $partners = \App\Models\DiscountPartner::with('category', 'branches', 'benefits')->withCount(['uses' => fn ($q) => $q->whereNull('voided_at')])
+            ->where('establishment_id', $est->id)
+            ->when($cat, fn ($q) => $q->whereIn('discount_category_id', $cats->filter(fn ($c) => $c->id === $cat->id || $c->parent_id === $cat->id)->pluck('id')))
+            ->orderBy('sort')->orderBy('name')->get();
+
+        return [
+            'settings' => $s + ['directory_url' => $s['public'] ? route('discount.directory', $est->public_id) : null],
+            'categories' => $cats->map(fn ($c) => ['id' => $c->public_id, 'name' => $c->name, 'name_en' => $c->name_en, 'icon' => $c->icon, 'parent' => $cats->firstWhere('id', $c->parent_id)?->public_id, 'active' => $c->is_active])->values(),
+            'plans' => \App\Models\DiscountPlan::where('establishment_id', $est->id)->orderBy('sort')->get()->map(fn ($p) => ['id' => $p->public_id, 'name' => $p->name, 'months' => $p->months,
+                'price' => (float) $p->price, 'members' => $p->members, 'active' => $p->is_active, 'active_cards' => $p->cards()->activeToday()->count()])->values(),
+            'partners' => $partners->map(fn ($p) => [
+                'id' => $p->public_id, 'name' => $p->name, 'category' => $p->category?->name, 'headline' => $p->headline, 'listed' => $p->listed(), 'uses' => $p->uses_count,
+                'page_url' => $p->listed() && $s['public'] ? route('discount.partner', [$est->public_id, $p->slug]) : null, 'admin_url' => route('discount-cards.network.show', $p),
+                'branches' => $p->branches->map(fn ($b) => ['name' => $b->name, 'city' => $b->city, 'lat' => $b->lat, 'lng' => $b->lng])->values(),
+                'benefits' => $p->benefits->map(fn ($b) => array_filter(['title' => $b->title, 'type' => $b->type, 'value' => (float) $b->value, 'scope' => $b->scope, 'scope_text' => $b->scope_text,
+                    'min_spend' => $b->min_spend !== null ? (float) $b->min_spend : null, 'max_discount' => $b->max_discount !== null ? (float) $b->max_discount : null,
+                    'limit' => $b->limit_count ? $b->limit_count.'/'.$b->limit_period : null, 'running' => $b->running(), 'ends_on' => $b->ends_on?->toDateString()], fn ($v) => $v !== null))->values(),
+            ])->values(),
+        ];
+    }
+
+    private function checkDiscountCard(array $a): array
+    {
+        $est = $this->discountsOn();
+        $number = preg_replace('/\D/', '', (string) ($a['number'] ?? ''));
+        $card = \App\Models\DiscountCard::with('plan', 'party', 'uses.partner')->where('establishment_id', $est->id)->where('number', $number)->first()
+            ?? throw new RuntimeException(__('البطاقة غير موجودة.'));
+
+        return [
+            'id' => $card->public_id, 'number' => $card->displayNumber(), 'state' => $card->state(), 'plan' => $card->plan->name,
+            'starts_on' => $card->starts_on->toDateString(), 'ends_on' => $card->ends_on->toDateString(), 'source' => $card->source,
+            'customer_name' => $card->holder_name ?: $card->party?->name, 'customer_phone' => $card->holder_phone ?: $card->party?->phone,
+            'uses' => $card->uses_count, 'saved' => (float) $card->saved_total, 'url' => route('discount-cards.show', $card),
+            'last_uses' => $card->uses->take(10)->map(fn ($u) => ['at' => $u->created_at->toIso8601String(), 'partner' => $u->partner?->name, 'bill' => (float) $u->bill_amount,
+                'discount' => (float) $u->discount_amount, 'voided' => (bool) $u->voided_at])->values(),
+        ];
+    }
+
+    private function getDiscountCardsReport(array $a): array
+    {
+        $est = $this->discountsOn();
+        $tz = config('app.display_timezone');
+        $date = fn ($k, $d) => ! empty($a[$k]) ? (rescue(fn () => CarbonImmutable::createFromFormat('Y-m-d', $a[$k], $tz)->toDateString(), null, false) ?? throw new RuntimeException(__('تاريخ غير صحيح: :d', ['d' => $a[$k]]))) : $d;
+        $r = app(\App\Services\DiscountCards::class)->report($est, $date('from', now($tz)->startOfMonth()->toDateString()), $date('to', now($tz)->toDateString()));
+
+        return array_diff_key($r, ['plans' => 1, 'partners' => 1]) + [
+            'plans' => $r['plans']->map(fn ($x) => ['plan' => $x['plan']->name, 'sold' => $x['sold'], 'active' => $x['active']])->values(),
+            'partners' => $r['partners']->map(fn ($x) => ['partner' => $x['partner']->name] + array_diff_key($x, ['partner' => 1]))->values(),
+        ];
     }
 
     private function getLoyaltyCardDesign(): array

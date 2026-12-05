@@ -307,6 +307,7 @@ class DatabaseSeeder extends Seeder
         app(Ledger::class)->rebuild($est->id);
         if (! $this->brief()) {
             $this->seedBudget($est, $owner);
+            $this->seedDiscountCards($est, $owner);
         }
 
         $this->seedPlatform($est);
@@ -1793,6 +1794,57 @@ class DatabaseSeeder extends Seeder
         $order('ninja', '30618', 'تركي', [['5002', 'برجر دجاج', 2, 30, 'بدون بصل'], ['5006', 'بطاطس مقلية', 1, 9]], 'ready', 18);
         $order('hungerstation', 'H-4907', 'نورة', [['5001', 'برجر لحم', 2, 34], ['5006', 'بطاطس مقلية', 2, 9]], 'new', 2);
         $order('jahez', '77402', 'خالد', [['JZ-FAM-4', 'وجبة عائلية (4 أشخاص)', 1, 129], ['5008', 'سلطة فتوش', 1, 15]], 'new', 1);
+    }
+
+    /** بطاقات الخصم (TAS-2984): الفئات الجاهزة، وخطتان، وشركاء بفروع في الرياض وجدة ومزايا متنوعة، وبطاقات واستخدامات */
+    private function seedDiscountCards(Establishment $est, User $owner): void
+    {
+        $svc = app(\App\Services\DiscountCards::class);
+        $svc->starter($est);
+        $cat = fn (string $name) => \App\Models\DiscountCategory::where('establishment_id', $est->id)->where('name', $name)->value('id');
+        $plans = collect([['فردية', 'Single', 12, 199, 1], ['عائلية', 'Family', 12, 449, 4]])->map(function ($p, $i) use ($est, $svc) {
+            $plan = \App\Models\DiscountPlan::create(['establishment_id' => $est->id, 'name' => $p[0], 'name_en' => $p[1], 'months' => $p[2], 'price' => $p[3], 'members' => $p[4], 'sort' => $i]);
+            $svc->syncProduct($plan);
+
+            return $plan;
+        });
+        $partners = [
+            ['عيادات الابتسامة لطب الأسنان', 'Smile Dental Clinics', 'الأسنان', 'حتى 30%', 'تنظيف وتبييض وتقويم بأحدث التقنيات، وأطباء استشاريون.', [['العليا', 'الرياض', 'العليا', 24.6909, 46.6855], ['التحلية', 'جدة', 'الأندلس', 21.5433, 39.1586]],
+                [['خصم 20% على الكشف والعلاج', 'percent', 20, 'all', null, null, 300], ['تنظيف الأسنان بسعر خاص', 'offer', 0, 'item', 'تنظيف الأسنان', 350, null]]],
+            ['بصريات الرؤية', 'Vision Optics', 'البصريات', '25%', 'نظارات طبية وشمسية وعدسات لاصقة، وفحص نظر مجاني.', [['الملقا', 'الرياض', 'الملقا', 24.8106, 46.6236]],
+                [['خصم 25% على النظارات الطبية', 'percent', 25, 'category', 'النظارات الطبية', null, null], ['فحص النظر مجانًا', 'offer', 0, 'item', 'فحص النظر', 100, null]]],
+            ['صيدلية الشفاء', 'Al Shifa Pharmacy', 'الصيدليات', '10%', 'أدوية ومستلزمات طبية ومنتجات عناية.', [['النرجس', 'الرياض', 'النرجس', 24.8402, 46.6738], ['الصفا', 'جدة', 'الصفا', 21.5869, 39.2163]],
+                [['خصم 10% على منتجات العناية', 'percent', 10, 'category', 'منتجات العناية', null, 100]]],
+            ['مطعم بيت المندي', 'Mandi House', 'المطاعم والمقاهي', '15%', 'مندي ومظبي ومشويات على الطريقة اليمنية.', [['الياسمين', 'الرياض', 'الياسمين', 24.8233, 46.6464]],
+                [['خصم 15% على الفاتورة', 'percent', 15, 'all', null, null, 75]]],
+            ['مركز النخبة للياقة', 'Elite Fitness', 'اللياقة والرياضة', '50 ر.س', 'نادٍ رياضي بأجهزة حديثة ومدربين معتمدين.', [['الصحافة', 'الرياض', 'الصحافة', 24.8045, 46.6378]],
+                [['خصم 50 ر.س على الاشتراك الشهري', 'amount', 50, 'item', 'الاشتراك الشهري', 300, null]]],
+            ['مغسلة اللمعة للسيارات', 'Shine Car Wash', 'السيارات', '20%', 'غسيل وتلميع وحماية للسيارات.', [['الروضة', 'جدة', 'الروضة', 21.5612, 39.1592]],
+                [['خصم 20% على التلميع', 'percent', 20, 'category', 'التلميع', null, null]]],
+        ];
+        $made = [];
+        foreach ($partners as $i => [$name, $en, $category, $headline, $about, $branches, $benefits]) {
+            $p = \App\Models\DiscountPartner::create(['establishment_id' => $est->id, 'discount_category_id' => $cat($category), 'name' => $name, 'name_en' => $en,
+                'slug' => \App\Services\DiscountCards::slug($est->id, $en), 'headline' => $headline, 'description' => $about, 'phone' => '05'.str_pad((string) (50000000 + $i * 1111111), 8, '0', STR_PAD_LEFT),
+                'is_featured' => $i < 2, 'sort' => $i]);
+            foreach ($branches as [$bn, $city, $district, $lat, $lng]) {
+                $p->branches()->create(['name' => 'فرع '.$bn, 'city' => $city, 'district' => $district, 'lat' => $lat, 'lng' => $lng, 'hours' => 'يوميًا 9 ص – 11 م']);
+            }
+            foreach ($benefits as $j => [$title, $type, $value, $scope, $text, $orig, $max]) {
+                $p->benefits()->create(['title' => $title, 'type' => $type, 'value' => $value, 'scope' => $scope, 'scope_text' => $text, 'original_price' => $orig, 'max_discount' => $max,
+                    'limit_count' => $type === 'offer' ? 1 : null, 'limit_period' => $type === 'offer' ? 'year' : null, 'sort' => $j]);
+            }
+            $made[] = $p->load('benefits', 'branches');
+        }
+        $parties = Party::where('establishment_id', $est->id)->where('is_customer', true)->orderBy('id')->limit(4)->get();
+        foreach ($parties as $k => $party) {
+            $cards = $svc->issue($plans[$k === 0 ? 1 : 0], 1, ['party_id' => $party->id, 'starts_on' => now()->subMonths(3 - $k)->toDateString()], $owner);
+            foreach ($made as $m => $p) {
+                if (($m + $k) % 2 === 0 && ($b = $p->benefits->firstWhere('type', '!=', 'offer'))) {
+                    $svc->record($p, $cards->first(), ['benefit' => $b->public_id, 'bill' => 150 + 40 * $m, 'branch' => $p->branches->first()?->public_id, 'reference' => 'B-'.(1000 + $m * 10 + $k)]);
+                }
+            }
+        }
     }
 
     private function brief(): bool

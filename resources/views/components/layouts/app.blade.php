@@ -167,6 +167,11 @@
             ['lab.index', 'طلبات الفحص', 'M9 3h6M10 3v6L4.5 18.5A2 2 0 006.2 21h11.6a2 2 0 001.7-2.5L14 9V3M7 15h10', $u->can('sell')],
             ['lab.catalog.index', 'دليل الفحوص', 'M4 6h16M4 12h16M4 18h10', $u->can('settings')],
         ],
+        'بطاقات الخصم' => [
+            ['discount-cards.index', 'البطاقات', 'M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2zM3 10h18M7 15h3', $u->can('sell')],
+            ['discount-cards.network.index', 'شبكة الشركاء', 'M12 21s-6-5.3-6-10a6 6 0 0112 0c0 4.7-6 10-6 10zM12 13a2 2 0 100-4 2 2 0 000 4z', $u->can('settings')],
+            ['discount-cards.report', 'تقرير البطاقات', 'M4 20V10M10 20V4M16 20v-7M22 20H2', $u->can('reports')],
+        ],
         'إيجار المعدات' => [
             ['rentals.pos', 'نقطة التأجير', 'M3 7h18v12H3zM3 11h18M7 15h2M16 3H8l-2 4h12z', $u->can('sell')],
             ['rentals.index', 'عقود الإيجار', 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6', $u->can('sell')],

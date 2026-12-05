@@ -40,6 +40,18 @@ class ApplePass
                 $c['expires'] ? ['key' => 'expires', 'label' => __('صالحة حتى'), 'value' => $c['expires']->copy()->startOfDay()->toIso8601String(), 'dateStyle' => 'PKDateStyleMedium', 'timeStyle' => 'PKDateStyleNone', 'ignoresTimeZone' => true] : null,
                 $c['status'] ? ['key' => 'status', 'label' => __('الحالة'), 'value' => $c['status']] : null,
             ]));
+        } elseif ($c['kind'] === 'discount') {
+            // بطاقة الخصم (TAS-2984): اسم الشبكة في الرأس، والخطة والحامل، والرقم والصلاحية والحالة
+            [$header, $primary] = [[['key' => 'brand', 'label' => '', 'value' => $c['store'], 'textAlignment' => 'PKTextAlignmentRight']], []];
+            $secondary = array_values(array_filter([
+                ['key' => 'title', 'label' => __('العضوية'), 'value' => $c['title']],
+                $c['holder'] ? ['key' => 'holder', 'label' => __('حامل البطاقة'), 'value' => $c['holder']] : null,
+            ]));
+            $auxiliary = array_values(array_filter([
+                ['key' => 'number', 'label' => __('رقم البطاقة'), 'value' => $c['display_code']],
+                ['key' => 'expires', 'label' => __('صالحة حتى'), 'value' => $c['expires']->copy()->startOfDay()->toIso8601String(), 'dateStyle' => 'PKDateStyleMedium', 'timeStyle' => 'PKDateStyleNone', 'ignoresTimeZone' => true],
+                $c['status'] ? ['key' => 'status', 'label' => __('الحالة'), 'value' => $c['status']] : null,
+            ]));
         } else {
             [$header, $primary, $secondary, $auxiliary] = self::memberFields($c, $money);
         }
@@ -50,7 +62,11 @@ class ApplePass
             ! empty($c['footer']) ? ['key' => 'footer', 'label' => $c['title'], 'value' => $c['footer']] : null,
             ['key' => 'store', 'label' => __('المتجر'), 'value' => $c['store']],
             ['key' => 'link', 'label' => __('تفاصيل البطاقة'), 'value' => $pass->publicUrl()],
-            ['key' => 'how', 'label' => __('طريقة الاستخدام'), 'value' => $c['kind'] === 'gift' ? __('اعرض الرمز عند الدفع ليُخصم المبلغ من رصيد البطاقة.') : __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.')],
+            ['key' => 'how', 'label' => __('طريقة الاستخدام'), 'value' => match ($c['kind']) {
+                'gift' => __('اعرض الرمز عند الدفع ليُخصم المبلغ من رصيد البطاقة.'),
+                'discount' => __('اعرض الرمز عند الشريك قبل الدفع ليمسحه ويطبق خصمك.'),
+                default => __('اعرض الرمز عند الدفع لتُحتسب لك النقاط أو تستبدلها.'),
+            }],
         ]));
 
         return array_filter([
