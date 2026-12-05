@@ -1,6 +1,6 @@
 // نموذج الدفع الواحد (TAS-3015، store/pay-options): «بطاقة بنكية» تُعرف علامتها من أول أرقامها (BIN) ويُفحص رقمها بـ Luhn في المتصفح،
 // ولا يُطلب الـ checkout إلا بعد «تأكيد ودفع الآن» بـ Entity العلامة (مدى أو البطاقات)، ثم تُرسل البطاقة من المتصفح إلى البوابة مباشرة
-// على الـ checkout نفسه (لا تمر بخادمنا) ويُتابَع تحويل 3DS. إن رفض المتصفح الاتصال المباشر يكمل العميل في نموذج البوابة على الـ checkout نفسه.
+// على الـ checkout نفسه بإرسال نموذج (لا تمر بخادمنا)، والبوابة تحوّله إلى 3DS ثم إلى صفحة النتيجة.
 
 const digits = (s) => String(s || '').replace(/\D/g, '');
 
@@ -165,20 +165,13 @@ function init(root) {
             formError(e.message || t.failed);
             return;
         }
-        const body = new URLSearchParams({
+        // إرسال نموذج إلى البوابة (TAS-3091): ترد HyperPay بصفحة HTML تحوّل المتصفح إلى 3DS ثم إلى shopperResultUrl،
+        // لا بـ JSON، فكان fetch يفشل دائمًا ويُطلب من العميل إدخال البطاقة مرة ثانية في نموذج البوابة
+        const parameters = Object.entries({
             paymentBrand: card.paymentBrand, 'card.number': card.num, 'card.holder': card.holder,
             'card.expiryMonth': card.month, 'card.expiryYear': card.year, 'card.cvv': card.cvv, shopperResultUrl: session.result,
-        });
-        let out;
-        try {
-            const res = await fetch(session.pay, { method: 'POST', body, credentials: 'omit', referrerPolicy: 'no-referrer' });
-            out = await res.json();
-        } catch {
-            location.href = session.fallback; // المتصفح منع الاتصال المباشر: نموذج البوابة على الـ checkout نفسه
-            return;
-        }
-        if (out && out.redirect && out.redirect.url) follow(out.redirect);
-        else location.href = session.result; // بلا 3DS أو رُفضت: النتيجة من خادمنا بعد payment-status
+        }).map(([name, value]) => ({ name, value }));
+        follow({ url: session.pay, method: 'POST', parameters });
     }
 
     form.addEventListener('submit', (e) => {

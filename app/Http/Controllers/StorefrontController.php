@@ -313,6 +313,9 @@ class StorefrontController extends Controller
         return view('store.product', $this->shared($store, $products) + [
             'head' => $source,
             'promos' => StoreBanners::live($store, 'product', $selected['cats'] ?? []), // البنرات الإعلانية لصفحة المنتج (TAS-2838)
+            // كما في إتمام الطلب (TAS-3091): الدفع عند الاستلام إن كان متاحًا، والتوصيل بشركات الشحن وحدها رسومه عند الإتمام
+            'cod' => app(StorePayments::class)->cod($store),
+            'ownDelivery' => $store->ownDelivery(),
             'name' => $source->label(),
             'variants' => $variants,
             'selected' => $selected,

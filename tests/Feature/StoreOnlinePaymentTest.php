@@ -250,6 +250,9 @@ class StoreOnlinePaymentTest extends TestCase
         $this->assertEquals(200.0, (float) $p->refunded_amount);
         $this->assertEquals(0.0, (float) StoreWalletEntry::where('online_order_id', $order->id)->sum('amount'));
         $this->assertEquals(['pending' => 0.0, 'available' => 0.0, 'paid' => 0.0], StorePayments::balances($order->establishment_id));
+        // صفحة التتبع لا تقول «مدفوع» بعد الاسترداد الكامل (TAS-3091)
+        auth()->logout();
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('data-pay-state="refunded"', false)->assertSee('مسترد')->assertDontSee('مسترد جزئيًا');
     }
 
     public function test_cancelling_some_items_of_a_paid_order_refunds_only_the_difference(): void
@@ -262,7 +265,7 @@ class StoreOnlinePaymentTest extends TestCase
         $this->assertEquals(100.0, (float) $order->refresh()->total);
         $this->assertEquals(100.0, (float) $p->refresh()->refunded_amount);
         $this->assertEquals(100.0, (float) StoreWalletEntry::where('online_order_id', $order->id)->whereIn('kind', ['payment', 'refund'])->sum('amount'));
-        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('data-refunded', false)->assertSee('منتجات ألغيتها');
+        $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('data-refunded', false)->assertSee('منتجات ألغيتها')->assertSee('مسترد جزئيًا');
 
         // الفاتورة بالباقي، ودفعتها من المدفوع إلكترونيًا بعد الاسترداد
         $invoice = $this->invoiceOrder($order);

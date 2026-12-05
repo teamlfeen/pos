@@ -88,9 +88,9 @@ class StoreCardPayFormTest extends TestCase
 
         // البطاقة من المتصفح إلى البوابة مباشرة، فتطلب 3DS
         // كما يصل من نموذج المتصفح فعلًا: PHP يحوّل card.number إلى card_number
-        $r = $this->post($s['pay'], ['paymentBrand' => 'MADA', 'card_number' => '4464040000000007', 'card_holder' => 'SARA AHMED', 'card_expiryMonth' => '12', 'card_expiryYear' => '2031', 'card_cvv' => '123', 'shopperResultUrl' => $s['result']])
-            ->assertOk()->assertJsonPath('result.code', '000.200.000')->json();
-        $this->assertSame(route('payments.simulator.3ds', $p->checkout_id), $r['redirect']['url']);
+        // إرسال نموذج كالمتصفح (TAS-3091): البوابة تحوّله إلى 3DS
+        $this->post($s['pay'], ['paymentBrand' => 'MADA', 'card_number' => '4464040000000007', 'card_holder' => 'SARA AHMED', 'card_expiryMonth' => '12', 'card_expiryYear' => '2031', 'card_cvv' => '123', 'shopperResultUrl' => $s['result']])
+            ->assertRedirect(route('payments.simulator.3ds', $p->checkout_id));
 
         // قبل 3DS لا شيء مدفوع
         $this->get($s['result']);
@@ -104,6 +104,18 @@ class StoreCardPayFormTest extends TestCase
         $this->assertSame('new', $order->fresh()->status);
     }
 
+    public function test_the_simulator_answers_json_when_asked_and_never_redirects_a_rejected_card_off_site(): void
+    {
+        $order = $this->order();
+        $s = $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'card'])->assertOk()->json();
+        $this->post($s['pay'], ['paymentBrand' => 'MADA', 'card.number' => '4464040000000007', 'shopperResultUrl' => 'https://evil.example/x'])->assertStatus(400);
+
+        $s = $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'card'])->assertOk()->json();
+        $p = OnlinePayment::where('online_order_id', $order->id)->latest('id')->first();
+        $this->post($s['pay'], ['paymentBrand' => 'VISA', 'card.number' => '4111111111111111', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('result.code', '000.200.000')->assertJsonPath('redirect.url', route('payments.simulator.3ds', $p->checkout_id));
+    }
+
     public function test_visa_goes_with_the_cards_entity_and_a_cancelled_3ds_does_not_pay(): void
     {
         $order = $this->order();
@@ -112,14 +124,14 @@ class StoreCardPayFormTest extends TestCase
         $this->assertSame('sim-card', $p->entity_id);
 
         // علامة لا تطابق الـ entity ترفضها البوابة، والنتيجة من الخادم بالسبب
-        $this->post($s['pay'], ['paymentBrand' => 'MADA', 'card.number' => '4464040000000007', 'shopperResultUrl' => $s['result']])->assertJsonPath('result.code', '100.100.101');
+        $this->post($s['pay'], ['paymentBrand' => 'MADA', 'card.number' => '4464040000000007', 'shopperResultUrl' => $s['result']])->assertRedirect($s['result']);
         $this->get($s['result'])->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error', 'بيانات البطاقة غير صحيحة.');
         $this->assertSame('failed', $p->fresh()->status);
 
         // محاولة جديدة = checkout جديد
         $s = $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'card'])->assertOk()->json();
         $p = OnlinePayment::where('online_order_id', $order->id)->latest('id')->first();
-        $this->post($s['pay'], ['paymentBrand' => 'VISA', 'card.number' => '4111111111111111', 'card.holder' => 'SARA AHMED', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertOk();
+        $this->post($s['pay'], ['paymentBrand' => 'VISA', 'card.number' => '4111111111111111', 'card.holder' => 'SARA AHMED', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertRedirect(route('payments.simulator.3ds', $p->checkout_id));
         $this->pass3ds($p->checkout_id, 'cancel')->assertRedirect($s['result']);
         $this->get($s['result'])->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error', 'أُلغيت العملية قبل إتمامها.');
         $this->assertSame('failed', $p->fresh()->status);
@@ -172,7 +184,7 @@ class StoreCardPayFormTest extends TestCase
         $this->assertSame(route('subscription.result', $p), $s['result']);
         $this->assertSame(route('subscription.checkout', $p), $s['fallback']);
 
-        $this->post($s['pay'], ['paymentBrand' => 'MASTER', 'card.number' => '5105105105105100', 'card.holder' => 'SARA AHMED', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertOk();
+        $this->post($s['pay'], ['paymentBrand' => 'MASTER', 'card.number' => '5105105105105100', 'card.holder' => 'SARA AHMED', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertRedirect(route('payments.simulator.3ds', $p->checkout_id));
         $this->pass3ds($p->checkout_id)->assertRedirect($s['result']);
         $this->actingAs($owner)->get($s['result'])->assertOk();
         $this->assertSame('paid', $p->fresh()->status);
@@ -190,7 +202,7 @@ class StoreCardPayFormTest extends TestCase
         $order = $this->order();
         $s = $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'mada'])->assertOk()->json();
         $p = OnlinePayment::where('online_order_id', $order->id)->sole();
-        $this->post($s['pay'], ['paymentBrand' => 'MADA', 'card.number' => '4464040000000007', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertOk();
+        $this->post($s['pay'], ['paymentBrand' => 'MADA', 'card.number' => '4464040000000007', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertRedirect(route('payments.simulator.3ds', $p->checkout_id));
 
         $code = app(Simulator::class)->threeDs($p->checkout_id)['code'];
         $this->assertMatchesRegularExpression('/^\d{6}$/', $code);
@@ -232,7 +244,7 @@ class StoreCardPayFormTest extends TestCase
         $plan = Plan::where('is_active', true)->get()->first(fn (Plan $p) => $p->price($p->cycles()[0]) > 0);
         $s = $this->actingAs($owner)->postJson(route('subscription.pay'), ['purpose' => 'subscription', 'plan_id' => $plan->id, 'cycle' => $plan->cycles()[0], 'method' => 'card'])->assertOk()->json();
         $p = OnlinePayment::sole();
-        $this->post($s['pay'], ['paymentBrand' => 'VISA', 'card.number' => '4111111111111111', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertOk();
+        $this->post($s['pay'], ['paymentBrand' => 'VISA', 'card.number' => '4111111111111111', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertRedirect(route('payments.simulator.3ds', $p->checkout_id));
         $this->get(route('payments.simulator.3ds', $p->checkout_id))->assertOk()->assertSee(config('app.name'))->assertSee('•••• 1111');
         $this->pass3ds($p->checkout_id, 'verify', 'abc')->assertRedirect($s['result']);
         $this->actingAs($owner)->get($s['result'])->assertOk()->assertSee('رمز التحقق غير صحيح، فلم يعتمد البنك العملية.');

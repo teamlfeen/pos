@@ -140,6 +140,20 @@ class StoreShippingTest extends TestCase
         $this->assertSame(0.0, (float) $this->postJson(route('store.quote', $this->store->slug), ['fulfilment' => 'delivery', 'carrier_id' => $c->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 3]]])->json('delivery'));
     }
 
+    public function test_product_page_does_not_promise_free_delivery_when_only_carriers_deliver(): void
+    {
+        $url = route('store.product', [$this->store->slug, $this->product->public_id]);
+        $this->get($url)->assertOk()->assertSee('توصيل مجاني');
+
+        // التوصيل بشركات الشحن وحدها بلا مندوب المتجر (TAS-3091): رسومه من الشركة عند إتمام الطلب، لا «توصيل مجاني»
+        $this->enableShipping();
+        $this->carrier('test');
+        $this->store->update(['own_delivery' => false]);
+        auth()->logout();
+        $this->get($url)->assertOk()->assertDontSee('توصيل مجاني')->assertSee('توصيل بشركة شحن، ورسومه تظهر عند إتمام الطلب')
+            ->assertSee('التوصيل بشركة شحن، ورسومه ومدته تظهر عند إتمام الطلب.');
+    }
+
     public function test_carrier_is_rejected_when_shipping_addon_is_off(): void
     {
         $c = $this->carrier('test');

@@ -74,6 +74,9 @@ class StoreCodSettingTest extends TestCase
         $this->place(null)->assertUnprocessable()->assertJsonValidationErrors('payment');
         $this->place('card')->assertCreated()->assertJson(['pay' => true]);
         $this->assertNotContains('cod', $this->store->fresh()->livePaymentLogos());
+        // صفحة المنتج لا تعد بالدفع عند الاستلام وقد أُوقف (TAS-3091)
+        $this->get(route('store.product', [$this->store->slug, $this->product->public_id]))->assertOk()
+            ->assertDontSee('الدفع عند الاستلام: نقدًا أو بالشبكة')->assertSee('دفع إلكتروني آمن عند إتمام الطلب');
 
         $this->setCod(true)->assertSessionHas('status');
         auth()->logout();

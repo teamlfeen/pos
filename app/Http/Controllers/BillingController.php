@@ -190,11 +190,18 @@ class BillingController extends Controller
     }
 
     /** مثل POST /v1/checkouts/{id}/payment لدى HyperPay: بلا جلسة ولا CSRF كالبوابة الحقيقية (TAS-3015) */
-    public function simulatorPay(Request $request, Simulator $simulator, string $checkoutId): JsonResponse
+    public function simulatorPay(Request $request, Simulator $simulator, string $checkoutId): JsonResponse|RedirectResponse
     {
         abort_unless($this->gateway->mode() === 'simulator', 404);
+        $out = $simulator->pay($checkoutId, $request->post());
+        if ($request->wantsJson()) {
+            return response()->json($out);
+        }
+        // كالبوابة مع نموذج المتصفح (TAS-3091): تحويل إلى 3DS، أو إلى صفحة النتيجة إن رُفضت البطاقة (على نطاقنا فقط)
+        $back = (string) $request->post('shopperResultUrl', '');
+        $url = $out['redirect']['url'] ?? (parse_url($back, PHP_URL_HOST) === $request->getHost() ? $back : null);
 
-        return response()->json($simulator->pay($checkoutId, $request->post()));
+        return $url ? redirect()->away($url) : abort(400);
     }
 
     /** صفحة التحقق (3-D Secure) المحاكية بعد إرسال البطاقة: الجهة، والمبلغ، وآخر 4 أرقام، ورمز التجربة (TAS-3036) */

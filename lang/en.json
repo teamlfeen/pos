@@ -11275,7 +11275,7 @@
     "إيقاف مشاركة بياناتك مع هذا المتجر؟": "Stop sharing your details with this store?",
     "الدخول برقم الجوال غير متاح الآن.": "Sign-in with a mobile number is not available right now.",
     "المتاجر التي شاركتها بياناتي": "Stores I share my details with",
-    "بالتأكيد توافق على مشاركة اسمك ورقم جوالك مع :store.": "By confirming, you agree to share your name and mobile number with :store.",
+    "بالضغط على «تأكيد» توافق على مشاركة اسمك ورقم جوالك مع :store.": "By confirming, you agree to share your name and mobile number with :store.",
     "بحساب :brand — حساب واحد لكل المتاجر": "With your :brand account — one account for every store",
     "بياناتك في حساب :brand الموحّد، وتتحدث في كل المتاجر.": "Your details live in your :brand account and update in every store.",
     "تظهر في كل المتاجر عند إتمام الطلب، ولا يصل العنوان إلى المتجر إلا في طلب توصيل.": "Shown in every store at checkout. A store receives an address only with a delivery order.",
@@ -17120,5 +17120,9 @@
     "ملف الكشف": "Report file",
     "وصول :name (أيام)": ":name arrival (days)",
     "وصول المبالغ من المزودين": "Money arrival from providers",
-    "مدفوعات عملاء المتجر الإلكتروني عبر حساب المنصة. المبلغ يبقى معلّقًا حتى يكتمل الطلب وتمضي مدة الحجز ويصل من مزود الدفع، ثم يُحوَّل المتاح إلى بنكك في دورة التسوية.": "Online store customer payments through the platform account. An amount stays pending until the order is completed, the hold period passes and the money arrives from the payment provider, then the available balance is transferred to your bank in the payout cycle."
+    "مدفوعات عملاء المتجر الإلكتروني عبر حساب المنصة. المبلغ يبقى معلّقًا حتى يكتمل الطلب وتمضي مدة الحجز ويصل من مزود الدفع، ثم يُحوَّل المتاح إلى بنكك في دورة التسوية.": "Online store customer payments through the platform account. An amount stays pending until the order is completed, the hold period passes and the money arrives from the payment provider, then the available balance is transferred to your bank in the payout cycle.",
+    "توصيل بشركة شحن، ورسومه تظهر عند إتمام الطلب": "Delivery by a shipping company; fees are shown at checkout",
+    "التوصيل بشركة شحن، ورسومه ومدته تظهر عند إتمام الطلب.": "Delivery by a shipping company; fees and time are shown at checkout.",
+    "دفع إلكتروني آمن عند إتمام الطلب": "Secure online payment at checkout",
+    "مسترد جزئيًا": "Partially refunded"
 }
