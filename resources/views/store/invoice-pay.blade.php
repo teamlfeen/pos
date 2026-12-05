@@ -60,7 +60,7 @@
             <section class="card" data-pay-methods>
                 <h1 class="mb-3 font-bold">{{ __('اختر طريقة الدفع') }}</h1>
                 @if (! $tree)<p class="text-sm text-slate-500">{{ __('الدفع الإلكتروني غير متاح الآن. تواصل مع المتجر.') }}</p>@endif
-                @if ($tree)@include('store.pay-options', ['tree' => \App\Services\StorePayments::unifyCards($tree), 'startUrl' => StoreDomain::route('store.lfeen.start', $req->token), 'cardUrl' => StoreDomain::route('store.lfeen.card-start', $req->token), 'amount' => $due])@endif
+                @if ($tree)@include('store.pay-options', ['tree' => \App\Services\StorePayments::unifyCards($tree), 'startUrl' => StoreDomain::route('store.lfeen.start', $req->token), 'cardUrl' => StoreDomain::route('store.lfeen.card-start', $req->token), 'amount' => $due, 'off' => $off ?? []])@endif
             </section>
         @else
             <section class="card text-center" data-closed>

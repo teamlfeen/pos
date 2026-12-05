@@ -351,6 +351,7 @@
                 <div data-for="tabby"><label class="label" for="pay-tb-mc">{{ __('رمز التاجر (Merchant Code)') }}</label><input id="pay-tb-mc" name="merchant_code" class="input" dir="ltr" maxlength="600"></div>
                 <div data-for="tamara"><label class="label" for="pay-tm-t">{{ __('رمز الواجهة (API Token)') }}</label><input id="pay-tm-t" name="token" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
                 <div data-for="tamara"><label class="label" for="pay-tm-n">{{ __('مفتاح الإشعارات (Notification Key)') }}</label><input id="pay-tm-n" name="notification_key" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
+                <div data-for="tamara"><label class="label" for="pay-tm-pk">{{ __('المفتاح العام (Public Key)') }} <span class="text-xs font-normal text-slate-400">({{ __('لودجت تمارا') }})</span></label><input id="pay-tm-pk" name="public_key" class="input" dir="ltr" maxlength="600"></div>
                 <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="live" value="0"><input type="checkbox" name="live" value="1"> {{ __('الحساب الحقيقي (أوقفه لبيئة التجربة لدى المزود)') }}</label>
                 <p class="text-xs text-slate-500 sm:col-span-2" data-for="card">{{ __('رابط الإشعارات في لوحة البوابة:') }} <bdi dir="ltr" class="break-all font-mono">{{ route('payments.store-webhook', $store) }}</bdi></p>
                 {{-- رابط إشعارات خاص بالمتجر لكل مزود (TAS-3011) --}}

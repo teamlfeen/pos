@@ -99,6 +99,7 @@ class StorePaymentController extends Controller
             'order' => $order, 'store' => $store, 'est' => $store->establishment, 'customer' => StoreCustomers::current($order->establishment_id),
             'cur' => Currency::symbol($store->establishment->currency),
             'methods' => $this->payments->methods($store), 'tree' => $this->payments->methodTree($store),
+            'off' => $payment ? [] : $this->payments->unavailable($store, $order->payNow(), $order->customer_phone),
             'brands' => in_array('card', $this->payments->methods($store), true) ? $this->payments->cardBrands($store) : [],
             'choose' => self::choosePage($order), 'lfeen' => (bool) self::lfeenToken($order),
             'payment' => $payment, 'widget' => $card ? $gateway->widgetUrl($payment->checkout_id) : null,
@@ -165,6 +166,7 @@ class StorePaymentController extends Controller
             }
         } else {
             $p = $this->payments->verify($p, $request->query('payment_id') ?: $request->query('orderId'));
+            StorePayments::awaitConfirmation($p, $outcome);
         }
 
         return $this->finish($order, $p);
@@ -196,13 +198,31 @@ class StorePaymentController extends Controller
     /** إشعار تابي أو تمارا: يُستخدم لتحديد الدفعة فقط، والحالة تُسأل من المزود */
     public function notify(Request $request, string $provider): Response
     {
+        // تمارا توقّع إشعاراتها (tamaraToken): يُرفض غير الموقّع متى حُفظ مفتاح الإشعارات للمنصة (TAS-3070)
+        $platform = StorePayments::platform()[$provider] ?? [];
+        if ($provider === 'tamara' && filled($platform['notification_key'] ?? null) && ! Bnpl::make('tamara', $platform)->authentic($request)) {
+            Log::warning('Platform Tamara webhook rejected', ['ip' => $request->ip()]);
+
+            return response('invalid', 401);
+        }
         $id = (string) ($provider === 'tabby' ? $request->input('id') : $request->input('order_id'));
         $p = $id !== '' ? OnlinePayment::where('purpose', 'store_order')->where('provider', $provider)->where('gateway_id', $id)->first() : null;
-        if ($p && ! $p->isFinal()) {
-            $this->payments->verify($p);
-        }
+        $this->handle($request, $provider, $p);
 
         return response('ok');
+    }
+
+    /** الحالة تُسأل من المزود: الدفعة المفتوحة تُحسم، واسترداد تمارا من بوابة الشركاء يُسجَّل على المدفوعة */
+    private function handle(Request $request, string $provider, ?OnlinePayment $p): void
+    {
+        if (! $p) {
+            return;
+        }
+        if (! $p->isFinal()) {
+            $this->payments->verify($p);
+        } elseif ($provider === 'tamara' && $p->status === 'paid' && $request->input('event_type') === 'order_refunded') {
+            $this->payments->syncRefund($p);
+        }
     }
 
     /** إشعار تابي أو تمارا لحساب المتجر الخاص (TAS-3011): يُرفض ما لا يحمل سرّ المتجر أو توقيعه، ثم تُسأل البوابة عن الحالة */
@@ -216,8 +236,8 @@ class StorePaymentController extends Controller
         }
         $id = (string) ($provider === 'tabby' ? $request->input('id') : $request->input('order_id'));
         $p = $id !== '' ? OnlinePayment::where('provider', $provider)->where('mode', 'own')->where('gateway_id', $id)->first() : null;
-        if ($p && ! $p->isFinal() && StorePayments::storeOf($p)?->id === $store->id) {
-            $this->payments->verify($p);
+        if ($p && StorePayments::storeOf($p)?->id === $store->id) {
+            $this->handle($request, $provider, $p);
         }
 
         return response('ok');

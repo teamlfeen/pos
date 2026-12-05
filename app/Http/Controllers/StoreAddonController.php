@@ -186,7 +186,7 @@ class StoreAddonController extends Controller
         abort_unless(isset(StorePayments::METHODS[$method]), 404);
         abort_unless($request->user()->isOwner(), 403);
         $secrets = ['card' => ['token', 'webhook_secret'], 'tabby' => ['secret_key'], 'tamara' => ['token', 'notification_key']][$method];
-        $plain = ['card' => ['entities.mada', 'entities.card', 'entities.applepay'], 'tabby' => ['public_key', 'merchant_code'], 'tamara' => []][$method];
+        $plain = ['card' => ['entities.mada', 'entities.card', 'entities.applepay'], 'tabby' => ['public_key', 'merchant_code'], 'tamara' => ['public_key']][$method];
         $data = $request->validate(['mode' => ['required', Rule::in(['platform', 'own'])]]
             + collect([...$secrets, ...$plain])->mapWithKeys(fn ($k) => [$k => ['nullable', 'string', 'max:600']])->all());
         $old = StorePayments::setting($store, $method);
@@ -201,6 +201,9 @@ class StoreAddonController extends Controller
             // سرّ يرسله تابي مع كل إشعار إلى رابط المتجر (TAS-3011)، يُولَّد مرة ويُسجَّل لدى تابي عند «تحقق من المفاتيح»
             $new['webhook_secret'] = $old['webhook_secret'] ?? \Illuminate\Support\Str::random(48);
             $new['webhook_id'] = $old['webhook_id'] ?? null;
+        }
+        if ($method === 'tamara') {
+            $new['webhook_id'] = $old['webhook_id'] ?? null; // رابط الإشعارات المسجّل لدى تمارا (TAS-3070)
         }
         // تغيير المفاتيح أو البيئة يُسقط نتيجة التحقق السابقة
         $keys = fn (array $v) => collect([...$secrets, ...$plain, 'live', 'mode'])->map(fn ($k) => data_get($v, $k))->all();

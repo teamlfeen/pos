@@ -51,9 +51,9 @@ class StoreBnplOwnAccountTest extends TestCase
         ]);
     }
 
-    private function saveTamara(): void
+    private function saveTamara(array $over = []): void
     {
-        $this->actingAs($this->owner)->put(route('online-stores.payments.update', [$this->store, 'tamara']), ['on' => 1, 'mode' => 'own', 'live' => 0, 'token' => 'tm_token', 'notification_key' => 'tm_notify_key'])
+        $this->actingAs($this->owner)->put(route('online-stores.payments.update', [$this->store, 'tamara']), $over + ['on' => 1, 'mode' => 'own', 'live' => 0, 'token' => 'tm_token', 'notification_key' => 'tm_notify_key'])
             ->assertSessionHasNoErrors();
     }
 
@@ -102,10 +102,22 @@ class StoreBnplOwnAccountTest extends TestCase
     public function test_tamara_check_needs_a_valid_token_and_the_notification_key(): void
     {
         $this->saveTamara();
-        Http::fake(['api-sandbox.tamara.co/checkout/payment-types*' => Http::response([['name' => 'PAY_BY_INSTALMENTS']])]);
+        Http::fake(['api-sandbox.tamara.co/checkout/payment-types*' => Http::response([['name' => 'PAY_BY_INSTALMENTS']]), 'api-sandbox.tamara.co/webhooks' => Http::response(['webhook_id' => 'wh-own'])]);
         $this->post(route('online-stores.payments.check', [$this->store, 'tamara']))->assertSessionHas('status');
         Http::assertSent(fn (HttpRequest $r) => str_starts_with($r->url(), 'https://api-sandbox.tamara.co/checkout/payment-types') && $r->hasHeader('Authorization', 'Bearer tm_token'));
-        $this->assertTrue(StorePayments::setting($this->store->fresh(), 'tamara')['checked']['ok']);
+        // TAS-3070: رابط إشعارات المتجر يُسجَّل لدى تمارا بالأحداث السبعة (لا رابط إشعار في الجلسة)
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://api-sandbox.tamara.co/webhooks' && $r->method() === 'POST' && $r['url'] === StorePayments::webhookUrl($this->store, 'tamara')
+            && $r['type'] === 'order' && $r['events'] === \App\Payments\Tamara::EVENTS);
+        $s = StorePayments::setting($this->store->fresh(), 'tamara');
+        $this->assertTrue($s['checked']['ok']);
+        $this->assertSame('wh-own', $s['webhook_id']);
+        // الفحص التالي يجد الرابط المسجّل نفسه فلا يسجّله مرة أخرى، والحفظ يُبقي رقمه
+        $this->saveTamara(['token' => '']);
+        $this->assertSame('wh-own', StorePayments::setting($this->store->fresh(), 'tamara')['webhook_id']);
+        Http::fake(['api-sandbox.tamara.co/checkout/payment-types*' => Http::response([['name' => 'PAY_BY_INSTALMENTS']]),
+            'api-sandbox.tamara.co/webhooks/wh-own' => Http::response(['webhook_id' => 'wh-own', 'url' => StorePayments::webhookUrl($this->store, 'tamara'), 'events' => \App\Payments\Tamara::EVENTS])]);
+        $this->post(route('online-stores.payments.check', [$this->store, 'tamara']))->assertSessionHas('status');
+        Http::assertNotSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_contains($r->url(), '/webhooks'));
     }
 
     public function test_only_the_owner_checks_and_only_for_the_own_account(): void
@@ -156,14 +168,17 @@ class StoreBnplOwnAccountTest extends TestCase
         $this->postJson($url, ['order_id' => 'none'])->assertStatus(401);
     }
 
-    public function test_own_account_orders_send_tamara_the_store_webhook(): void
+    /** TAS-3070: جلسة تمارا بحقولها الإلزامية في الوثائق (risk_assessment وplatform وis_mobile) وبلا رابط إشعار */
+    public function test_own_account_orders_send_tamara_the_required_session_fields(): void
     {
         $this->saveTamara();
         Http::fake(['api-sandbox.tamara.co/checkout' => Http::response(['order_id' => 'tm-own', 'checkout_url' => 'https://checkout.tamara.co/own'])]);
         auth()->logout();
         $this->postJson(route('store.order', $this->store->slug), ['name' => 'سارة أحمد', 'phone' => '0551112233', 'fulfilment' => 'pickup', 'consent' => 1, 'payment' => 'tamara',
-            'items' => [['product_id' => $this->product->id, 'quantity' => 2]]])->assertCreated();
-        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/checkout') && $r['merchant_url']['notification'] === StorePayments::webhookUrl($this->store, 'tamara'));
+            'items' => [['product_id' => $this->product->id, 'quantity' => 2]]], ['User-Agent' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile'])->assertCreated();
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/checkout') && ! isset($r['merchant_url']['notification'])
+            && $r['is_mobile'] === true && $r['platform'] === 'LFEEN Store' && $r['risk_assessment']['total_order_count'] === 0 && $r['risk_assessment']['date_first_paid'] === null
+            && preg_match('/^\d{2}-\d{2}-\d{4}$/', $r['risk_assessment']['account_creation_date']) && $r['additional_data']['delivery_method'] === 'Click and Collect');
     }
     /** TAS-3067: تمارا ترفض المفاتيح عند بدء الدفعة → الطريقة تُحجب عن العملاء ويرى التاجر السبب، وتعود بعد فحص ناجح */
     public function test_rejected_keys_hide_the_method_until_a_successful_check(): void
@@ -183,7 +198,7 @@ class StoreBnplOwnAccountTest extends TestCase
             'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->assertUnprocessable();
         $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('data-pay-blocked', false)->assertSee('Invalid credentials');
 
-        Http::fake(['api-sandbox.tamara.co/checkout/payment-types*' => Http::response([['name' => 'PAY_BY_INSTALMENTS']])]);
+        Http::fake(['api-sandbox.tamara.co/checkout/payment-types*' => Http::response([['name' => 'PAY_BY_INSTALMENTS']]), 'api-sandbox.tamara.co/webhooks' => Http::response(['webhook_id' => 'wh-1'])]);
         $this->post(route('online-stores.payments.check', [$this->store, 'tamara']))->assertSessionHas('status');
         $this->assertContains('tamara', app(StorePayments::class)->methods($this->store->fresh()));
     }
@@ -199,12 +214,15 @@ class StoreBnplOwnAccountTest extends TestCase
         $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee(__('متوقفة مؤقتًا لدى المنصة'));
 
         $admin = \App\Models\PlatformAdmin::query()->firstOrFail();
-        Http::fake(['api-sandbox.tamara.co/checkout/payment-types*' => Http::sequence()->push([], 401)->push([['name' => 'PAY_BY_INSTALMENTS']])]);
+        Http::fake(['api-sandbox.tamara.co/checkout/payment-types*' => Http::sequence()->push([], 401)->push([['name' => 'PAY_BY_INSTALMENTS']]), 'api-sandbox.tamara.co/webhooks' => Http::response(['webhook_id' => 'wh-platform'])]);
         $this->actingAs($admin, 'platform')->post(route('admin.store-payments.bnpl.check', 'tamara'))->assertSessionHas('error');
         $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()->assertSee('data-bnpl-check="tamara"', false)->assertSee(__('مرفوضة ومحجوبة عن العملاء'));
         $this->actingAs($admin, 'platform')->post(route('admin.store-payments.bnpl.check', 'tamara'))->assertSessionHas('status');
         $this->assertTrue(StorePayments::keyCheck($this->store->fresh(), 'tamara')['ok']);
         $this->assertContains('tamara', app(StorePayments::class)->methods($this->store->fresh()));
+        // رابط إشعارات المنصة مسجّل لدى تمارا ورقمه محفوظ
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://api-sandbox.tamara.co/webhooks' && $r['url'] === route('payments.bnpl.notify', 'tamara'));
+        $this->assertSame('wh-platform', StorePayments::platform()['tamara']['webhook_id']);
     }
     /** TAS-3067: صفحة الطلب عند التاجر تبيّن المحفظة التي استقبلت المبلغ */
     public function test_the_order_page_shows_which_wallet_received_the_payment(): void

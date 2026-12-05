@@ -20,6 +20,7 @@ use App\Payments\GatewayException;
 use App\Payments\HyperPay;
 use App\Payments\LfeenPayments\Payments as LfeenGateway;
 use App\Payments\PaymentLinkException;
+use App\Payments\Tamara;
 use App\Support\Addons;
 use App\Support\Iban;
 use App\Support\StoreDomain;
@@ -204,6 +205,36 @@ class StorePayments
     public function cardBrands(OnlineStore $store): array
     {
         return $this->lfeenBrands($store) ?: $this->gateway($store)->methods();
+    }
+
+    /**
+     * ودجت تمارا الرسمي (tamara-summary) في المتجر (TAS-3070): حين تكون تمارا ظاهرة للعملاء بحساب له مفتاح عام
+     * (حساب المنصة أو حساب المتجر)، بالسكربت والمفتاح العام لبيئة الحساب نفسها، أو null.
+     *
+     * @return array{key:string, src:string}|null
+     */
+    public static function tamaraWidget(OnlineStore $store): ?array
+    {
+        $self = app(self::class);
+        $b = $self->bnpl($store, 'tamara');
+
+        return $b instanceof Tamara && ($w = $b->widget()) && in_array('tamara', $self->methods($store), true) && ! $self->viaLfeen($store, 'tamara') ? $w : null;
+    }
+
+    /**
+     * طرق «ادفع لاحقًا» غير المتاحة لهذا العميل بهذا المبلغ (فحص الأهلية قبل الدفع، TAS-3070): تظهر معطّلة بسببها.
+     * بلا جوال يُعدّ مؤهلًا، وما يمر عبر بوابة دفع لفين تفحصه البوابة نفسها. @return array<string, string>
+     */
+    public function unavailable(OnlineStore $store, float $amount, ?string $phone, ?array $methods = null): array
+    {
+        $off = [];
+        foreach (array_intersect(['tabby', 'tamara'], $methods ?? $this->methods($store)) as $m) {
+            if (filled($phone) && ! $this->viaLfeen($store, $m) && $this->bnpl($store, $m)->configured() && ! $this->bnpl($store, $m)->eligible($amount, $phone, config('hyperpay.currency', 'SAR'))) {
+                $off[$m] = __(':provider غير متاحة لهذا الرقم الآن. اختر طريقة دفع أخرى.', ['provider' => __(self::METHODS[$m][0])]);
+            }
+        }
+
+        return $off;
     }
 
     /**
@@ -393,9 +424,17 @@ class StorePayments
                 $checkout = $this->gateway($store)->prepareCheckout($payment, $this->cardCustomer($payment, $ip));
                 $payment->update(['checkout_id' => $checkout['id'], 'integrity' => $checkout['integrity'], 'entity_id' => $checkout['entity']]);
             } else {
+                $phone = $payment->forPos() ? (PosPayLinks::requestOf($payment)?->phone ?: PosPayLinks::requestOf($payment)?->party?->phone) : $order->customer_phone;
+                if ($reason = $this->unavailable($store, (float) $payment->amount, $phone, [$method])[$method] ?? null) {
+                    $payment->update(['link_expires_at' => now()]);
+
+                    throw new PaymentLinkException('METHOD_DISABLED', $reason);
+                }
                 [$id, $url] = $this->bnpl($store, $method)->start($payment, $this->bnplOrder($payment));
                 $payment->update(['gateway_id' => $id, 'redirect_url' => $url]);
             }
+        } catch (PaymentLinkException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             report($e);
             if ($e instanceof GatewayException && $e->resultCode === 'AUTH' && $method !== 'card') {
@@ -469,6 +508,17 @@ class StorePayments
             'status' => $status, 'canPay' => $reason === null, 'expiresAtUtc' => $p->link_expires_at?->utc()->toIso8601ZuluString(),
             'requiredPayerFields' => [], 'applePay' => $applePay, 'unavailableReasonCode' => $reason, 'unavailableReason' => $reason ? $messages[$reason] : null,
         ];
+    }
+
+    /**
+     * رجع العميل من تابي أو تمارا بنجاح ولم يُعرف الحكم بعد (تعذّر سؤال المزود مؤقتًا): الدفعة «قيد التأكيد» لا «لم تكتمل»،
+     * ويحسمها الإشعار أو المتابعة كل 5 دقائق (TAS-3070).
+     */
+    public static function awaitConfirmation(OnlinePayment $p, string $outcome): void
+    {
+        if ($outcome === 'success' && $p->status === 'initiated' && $p->gateway_id && in_array($p->provider, ['tabby', 'tamara'], true)) {
+            $p->update(['status' => 'pending']);
+        }
     }
 
     /** نتيجة البطاقة من الخادم (صفحة الرجوع أو المتابعة)، كما في دفع الاشتراك */
@@ -740,9 +790,38 @@ class StorePayments
 
             return false;
         }
+        // تمارا: يُسجَّل ما تقول تمارا إنه استُرد (فلا يتكرر مع إشعار order_refunded)، وإن تعذّر سؤالها فالمبلغ المطلوب
+        if (! ($lfeen ?? null) && $p->provider === 'tamara' && $this->syncRefund($p, $reason) !== null) {
+            return true;
+        }
         $this->bookRefund($p, $amount, $reason);
 
         return true;
+    }
+
+    /**
+     * يطابق المسترد لدى تمارا مع المسجّل عندنا (TAS-3070): استرداد من بوابة شركاء تمارا يصل بإشعار order_refunded
+     * فيُسجَّل فرقه في المحفظة مرة واحدة. يُرجع الفرق المسجّل، أو null إن تعذّر سؤال تمارا.
+     */
+    public function syncRefund(OnlinePayment $p, string $reason = 'استرداد من بوابة تمارا'): ?float
+    {
+        $store = self::storeOf($p);
+        $client = $store && $p->provider === 'tamara' && $p->gateway !== 'lfeen' ? $this->bnpl($store, 'tamara') : null;
+        $total = $client instanceof Tamara ? rescue(fn () => $client->refunded($p), null) : null;
+        if ($total === null) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($p, $total, $reason) {
+            $p = OnlinePayment::whereKey($p->id)->lockForUpdate()->first();
+            $diff = round(min($total, (float) $p->amount) - (float) $p->refunded_amount, 2);
+            if ($p->status !== 'paid' || $diff <= 0.004) {
+                return 0.0;
+            }
+            $this->bookRefund($p, $diff, $reason);
+
+            return $diff;
+        });
     }
 
     /**
@@ -1074,40 +1153,64 @@ class StorePayments
         return $store ? self::webhookUrl($store, $p->provider) : route('payments.bnpl.notify', $p->provider);
     }
 
-        private function bnplOrder(OnlinePayment $p): array
+    /**
+     * بيانات جلسة تابي وتمارا: البنود بسعرها قبل العرض وخصمه وإجماليها، والتوصيل شحنًا منفصلًا، وتاريخ العميل في المتجر
+     * لتقييم المخاطر (risk_assessment في تمارا)، والجهاز (is_mobile) وطريقة الاستلام.
+     */
+    private function bnplOrder(OnlinePayment $p): array
     {
+        $mobile = (bool) preg_match('/Mobi|Android|iPhone|iPad/i', (string) request()->userAgent());
         if ($p->forPos()) {
-            $req = PosPayLinks::requestOf($p)->loadMissing('invoice.items.product:id,sku', 'invoice.party:id,name,phone,email,address', 'party:id,name,phone,email,address');
+            $req = PosPayLinks::requestOf($p)->loadMissing('invoice.items.product:id,sku', 'invoice.party:id,name,phone,email,address,created_at', 'party:id,name,phone,email,address,created_at');
             $party = $req->invoice?->party ?? $req->party;
             $back = fn (string $outcome) => StoreDomain::route('store.lfeen.back', [$req->token, $p->public_id, $outcome]);
             $total = $req->invoice ? (float) $req->invoice->total : (float) $req->amount;
             $items = abs((float) $p->amount - $total) < 0.005
-                ? array_map(fn ($l) => ['name' => Str::limit($l['name'], 100, ''), 'sku' => $l['sku'], 'quantity' => $l['quantity'], 'price' => $l['price']], $req->lines())
+                ? array_map(fn ($l) => ['name' => Str::limit($l['name'], 100, ''), 'sku' => $l['sku'], 'quantity' => $l['quantity'], 'price' => $l['price'], 'total' => (float) ($l['line_total'] ?? $l['price'] * $l['quantity'])], $req->lines())
                 : [['name' => 'المتبقي من الفاتورة '.$req->reference(), 'sku' => 'invoice', 'quantity' => 1.0, 'price' => (float) $p->amount]];
+            $phone = $req->phone ?: $party?->phone;
 
             return [
-                'name' => $party?->name, 'phone' => $req->phone ?: $party?->phone, 'email' => $party?->email,
+                'name' => $party?->name, 'phone' => $phone, 'email' => $party?->email,
                 'city' => ((array) $party?->address)['city'] ?? null, 'address' => self::partyAddress($party),
-                'items' => $items, 'success' => $back('success'), 'cancel' => $back('cancel'), 'failure' => $back('failure'),
+                'items' => $items, 'shipping' => 0.0, 'number' => $req->reference(), 'mobile' => $mobile, 'delivery_method' => 'In-store',
+                'risk' => self::risk($p->establishment_id, (string) $phone, $party?->created_at),
+                'success' => $back('success'), 'cancel' => $back('cancel'), 'failure' => $back('failure'),
                 'notify' => $this->notifyUrl($p),
             ];
         }
         $order = $p->order;
-        $order->loadMissing('items.product:id,sku', 'party:id,email');
+        $order->loadMissing('items.product:id,sku,type', 'party:id,email,created_at', 'store:id,slug');
         $back = fn (string $outcome) => StoreDomain::route('store.pay.back', [$order->public_token, $p->public_id, $outcome]);
-        $items = $order->items->map(fn ($i) => ['name' => Str::limit($i->name, 100, ''), 'sku' => (string) ($i->product?->sku ?: $i->product_id), 'quantity' => (float) $i->quantity, 'price' => round((float) $i->line_total / max(0.001, (float) $i->quantity), 2)])->all();
-        if ((float) $order->delivery_fee > 0) {
-            $items[] = ['name' => 'رسوم التوصيل', 'sku' => 'delivery', 'quantity' => 1.0, 'price' => round((float) $order->total - (float) $order->subtotal, 2)];
-        }
+        $items = $order->items->map(fn ($i) => ['name' => Str::limit($i->name, 100, ''), 'sku' => (string) ($i->product?->sku ?: $i->product_id), 'quantity' => (float) $i->quantity,
+            'price' => round((float) $i->line_total / max(0.001, (float) $i->quantity), 2), 'total' => (float) $i->line_total, 'discount' => (float) $i->discount,
+            'promotion' => $i->promotion_name, 'digital' => (bool) $i->product?->isDigital()])->all();
+        $shipping = (float) $order->delivery_fee > 0 ? round((float) $order->total - (float) $order->subtotal, 2) : 0.0;
         if ($order->pay_amount !== null) { // عربون الطلب المسبق (TAS-2878): سطر واحد بمبلغه
-            $items = [['name' => 'عربون الطلب المسبق '.$order->number, 'sku' => 'deposit', 'quantity' => 1.0, 'price' => $order->payNow()]];
+            [$items, $shipping] = [[['name' => 'عربون الطلب المسبق '.$order->number, 'sku' => 'deposit', 'quantity' => 1.0, 'price' => $order->payNow()]], 0.0];
         }
 
         return [
             'name' => $order->customer_name, 'phone' => $order->customer_phone, 'email' => $order->party?->email,
             'city' => $order->city ?: ($order->address_meta['city'] ?? null), 'address' => $order->address,
-            'items' => $items, 'success' => $back('success'), 'cancel' => $back('cancel'), 'failure' => $back('failure'),
+            'items' => $items, 'shipping' => $shipping, 'number' => $order->number, 'mobile' => $mobile, 'store_code' => $order->store?->slug,
+            'delivery_method' => $order->fulfilment === 'delivery' ? 'Home Delivery' : 'Click and Collect',
+            'risk' => self::risk($order->establishment_id, (string) $order->customer_phone, $order->party?->created_at, $order->id),
+            'success' => $back('success'), 'cancel' => $back('cancel'), 'failure' => $back('failure'),
             'notify' => $this->notifyUrl($p),
+        ];
+    }
+
+    /** تاريخ العميل في المنشأة لتقييم المخاطر: أول ظهور، وعدد طلباته المدفوعة، وأول دفع وآخره، وطلبات آخر 24 ساعة */
+    private static function risk(int $establishmentId, string $phone, mixed $since, ?int $except = null): array
+    {
+        $paid = OnlineOrder::where('establishment_id', $establishmentId)->where('paid_online', true)->when($except, fn ($q) => $q->whereKeyNot($except))
+            ->when($phone !== '', fn ($q) => $q->where('customer_phone', $phone), fn ($q) => $q->whereRaw('1 = 0'));
+        $first = (clone $paid)->min('created_at');
+
+        return [
+            'since' => collect([$since, $first])->filter()->map(fn ($d) => \Illuminate\Support\Carbon::parse($d))->min(), 'orders' => (clone $paid)->count(),
+            'first_paid' => $first, 'last_paid' => (clone $paid)->max('created_at'), 'orders_24h' => (clone $paid)->where('created_at', '>=', now()->subDay())->count(),
         ];
     }
 }

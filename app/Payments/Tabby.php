@@ -33,6 +33,7 @@ class Tabby extends Bnpl
                 'shipping_address' => ['city' => $order['city'] ?: '-', 'address' => $order['address'] ?: '-', 'zip' => '00000'],
                 'order' => [
                     'reference_id' => $p->merchant_reference,
+                    'shipping_amount' => self::money((float) ($order['shipping'] ?? 0)),
                     'items' => array_map(fn ($i) => ['title' => $i['name'], 'reference_id' => $i['sku'], 'quantity' => max(1, (int) ceil($i['quantity'])), 'unit_price' => self::money($i['price']), 'category' => 'general'], $order['items']),
                 ],
             ],

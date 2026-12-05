@@ -30,7 +30,13 @@
             <span>{!! __('اكسب :points نقطة ولاء مع هذا الشراء', ['points' => '<b class="tabular-nums" data-proof-points>+'.number_format($points).'</b>']) !!}</span>
         </div>
     @endif
+    @php $tmw = in_array('tamara', $proof['bnpl'], true) && isset($store) ? \App\Services\StorePayments::tamaraWidget($store) : null; @endphp
     @foreach ($proof['bnpl'] as $p)
+        @if ($p === 'tamara' && $tmw)
+            {{-- ودجت تمارا الرسمي بسعر الخيار المختار (TAS-3070) --}}
+            <div class="min-h-10" data-proof-bnpl="tamara"><tamara-widget type="tamara-summary" inline-type="2" amount="{{ number_format((float) $price, 2, '.', '') }}"></tamara-widget></div>
+            @continue
+        @endif
         <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2.5 text-sm dark:border-slate-700" data-proof-bnpl="{{ $p }}">
             <span class="min-w-0">{!! __('قسّمها على :n دفعات بـ :amount بلا فوائد', ['n' => $proof['parts'], 'amount' => '<b class="whitespace-nowrap tabular-nums"><span data-proof-part>'.$money($price / $proof['parts']).'</span> '.e($cur).'</b>']) !!}</span>
             @include('store.pay-icons', ['only' => [$p]])

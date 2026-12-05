@@ -221,6 +221,7 @@
                             @php
                                 // الطريقة المختارة أولًا: البطاقة، ثم الدفع عند الاستلام إن لم يوقفه التاجر (TAS-3007)، ثم أول طريقة متاحة
                                 $codOn = $cod ?? true;
+                                $tamaraWidget = \App\Services\StorePayments::tamaraWidget($store);
                                 $defPay = collect(['card', ...($codOn ? ['on_delivery'] : []), 'tabby', 'tamara', 'lfeen_pay'])->first(fn ($m) => $m === 'on_delivery' || ($m === 'lfeen_pay' ? $lfeenPay : in_array($m, $payMethods, true)));
                             @endphp
                             @if (in_array('card', $payMethods, true))
@@ -229,7 +230,7 @@
                             @endif
                             @foreach (['tabby' => 4, 'tamara' => 3] as $bnpl => $n)
                                 @if (in_array($bnpl, $payMethods, true))
-                                    <label class="ff co-option flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" data-pay="{{ $bnpl }}"><input type="radio" name="payment" value="{{ $bnpl }}" class="sr-only" @checked($defPay === $bnpl)><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['split'], 'h-6 w-6 text-slate-500') !!}<span class="min-w-40 flex-1"><b>{{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} <span data-inst="{{ $n }}" class="tabular-nums"></span></span></span>@include('store.pay-icons', ['only' => [$bnpl]])</label>
+                                    <label class="ff co-option flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border p-3 text-sm" data-pay="{{ $bnpl }}"><input type="radio" name="payment" value="{{ $bnpl }}" class="sr-only" @checked($defPay === $bnpl)><span class="co-radio" aria-hidden="true"></span>{!! $ic($I['split'], 'h-6 w-6 text-slate-500') !!}<span class="min-w-40 flex-1"><b>{{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} <span data-inst="{{ $n }}" class="tabular-nums"></span></span></span>@include('store.pay-icons', ['only' => [$bnpl]])<span class="hidden w-full text-xs text-slate-600 dark:text-slate-300" data-off-note></span>@if ($bnpl === 'tamara' && ($tamaraWidget ?? null))<span class="w-full"><tamara-widget type="tamara-summary" inline-type="3" amount="0"></tamara-widget></span>@endif</label>
                                 @endif
                             @endforeach
                             @if ($lfeenPay)
@@ -424,6 +425,16 @@ const CO = (() => {
         document.querySelectorAll('[data-total-copy]').forEach(el => el.textContent = money(total));
         const vat = +(quote?.vat || 0); $('tVat').textContent = money(vat); $('tVatRow').classList.toggle('hidden', !(vat > 0)); $('tVatRow').classList.toggle('flex', vat > 0);
         document.querySelectorAll('[data-inst]').forEach(el => el.textContent = total > 0 ? '· ' + __('الدفعة') + ' ' + money(total / +el.dataset.inst) + ' ' + window.CUR : '');
+        // تابي وتمارا غير المتاحتين لهذا الجوال (فحص الأهلية): معطّلتان بسببهما، والمختارة منهما تنتقل إلى أول طريقة متاحة
+        document.querySelectorAll('[data-pay=tabby], [data-pay=tamara]').forEach(lb => {
+            const why = quote?.bnpl_off?.[lb.dataset.pay] || '', input = lb.querySelector('input'), note = lb.querySelector('[data-off-note]');
+            input.disabled = !!why; lb.classList.toggle('opacity-60', !!why); lb.classList.toggle('cursor-not-allowed', !!why); lb.classList.toggle('cursor-pointer', !why);
+            note.textContent = why; note.classList.toggle('hidden', !why);
+            if (why && input.checked) { const alt = [...document.querySelectorAll('[name=payment]')].find(i => !i.disabled); if (alt) { alt.checked = true; alt.dispatchEvent(new Event('change', {bubbles: true})); } }
+        });
+        // ودجت تمارا بمبلغ ما يُدفع الآن
+        const tmAmt = (+(now ?? total)).toFixed(2);
+        document.querySelectorAll('tamara-widget').forEach(w => { if (w.getAttribute('amount') !== tmAmt) { w.setAttribute('amount', tmAmt); window.TamaraWidgetV2?.refresh?.(); } });
         $('tSave').textContent = '−' + money(save); $('tSaveRow').classList.toggle('hidden', !(save > 0)); $('tSaveRow').classList.toggle('flex', save > 0);
         const del = fulfilment() === 'delivery', needZone = del && !!quote?.zone_required;
         // فرع الاستلام وتغطيته لأصناف السلة المخزنية
@@ -455,10 +466,11 @@ const CO = (() => {
         timer = setTimeout(async () => {
             const res = await fetch({{ Illuminate\Support\Js::from(route('store.quote', $store->slug, false)) }}, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf()},
                 body: JSON.stringify({fulfilment: fulfilment(), zone_id: $('c-zone')?.value || null, carrier_id: carrier() || null, courier_id: courier() || null, city: addrs.find(x => x.id === pick)?.city || null,
-                    payment: document.querySelector('[name=payment]:checked')?.value || null, promo_code: promo, items: Cart.items()})}).catch(() => null);
+                    payment: document.querySelector('[name=payment]:checked')?.value || null, promo_code: promo, phone: LOGGED ? null : (phoneVal($('c-phone')) || null), items: Cart.items()})}).catch(() => null);
             if (res?.ok) { quote = await res.json(); render(); }
         }, 200);
     }
+    $('c-phone')?.addEventListener('change', refresh); // أهلية تابي وتمارا تتبع جوال العميل
     function syncFulfilment() {
         const del = fulfilment() === 'delivery';
         $('addrBox')?.classList.toggle('hidden', !del);

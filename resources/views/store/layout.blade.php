@@ -843,5 +843,10 @@
         </script>
     @endif
     @stack('scripts')
+    @if (isset($store) && ($tmw = \App\Services\StorePayments::tamaraWidget($store)))
+        {{-- ودجت تمارا (TAS-3070): بلغة الموقع والمفتاح العام لبيئة الحساب --}}
+        <script>window.tamaraWidgetConfig = {lang: @json(app()->getLocale() === 'en' ? 'en' : 'ar'), country: 'SA', publicKey: @json($tmw['key']), style: {fontSize: '13px', badgeRatio: 0.9}};</script>
+        <script defer src="{{ $tmw['src'] }}"></script>
+    @endif
 </body>
 </html>

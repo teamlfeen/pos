@@ -49,6 +49,12 @@ abstract class Bnpl
 
     abstract public function refund(OnlinePayment $p, float $amount, string $reason): bool;
 
+    /** فحص الأهلية قبل الدفع (TAS-3070): غير المؤهل تظهر له الطريقة معطّلة. الافتراضي مؤهل */
+    public function eligible(float $amount, ?string $phone, string $currency = 'SAR'): bool
+    {
+        return true;
+    }
+
     /**
      * «تحقق من المفاتيح» للحساب الخاص (TAS-3011): يسأل المزود بالمفاتيح، ويسجّل رابط الإشعارات حين يتطلب المزود تسجيله.
      *

@@ -12,6 +12,16 @@ use Illuminate\Support\Str;
  */
 class BnplSimulator
 {
+    /** أرقام تمارا الرسمية لغير المؤهل في فحص الأهلية (السعودية) */
+    public const TAMARA_INELIGIBLE = ['966504591298', '966537865333', '966546669166', '966566666621', '966587989909'];
+
+    private static function digits(mixed $phone): string
+    {
+        $d = preg_replace('/\D+/', '', (string) $phone);
+
+        return str_starts_with($d, '05') ? '966'.substr($d, 1) : $d;
+    }
+
     public function handle(Request $request): ?array
     {
         $path = parse_url($request->url(), PHP_URL_PATH) ?: '';
@@ -48,6 +58,31 @@ class BnplSimulator
             return ['id' => $m[1], 'status' => $s['status'], 'amount' => $s['amount'], 'currency' => 'SAR', 'order' => ['reference_id' => $s['ref']]];
         }
 
+        // تمارا: الأهلية بأرقام التجربة الرسمية، وتسجيل رابط الإشعارات
+        if ($request->method() === 'POST' && $path === '/pre-checkout/v1/eligibility') {
+            return ['is_eligible' => ! in_array(self::digits(data_get($data, 'customer.phone_number')), self::TAMARA_INELIGIBLE, true)];
+        }
+        if (preg_match('#^/webhooks(?:/([^/]+))?$#', $path, $m)) {
+            $id = $m[1] ?? 'sim-tmhook-'.substr(md5((string) ($data['url'] ?? '')), 0, 12);
+            $hook = Cache::get('bnplsim:'.$id);
+            if ($request->method() === 'GET') {
+                return $hook;
+            }
+            $hook = ['webhook_id' => $id, 'url' => $data['url'] ?? null, 'events' => $data['events'] ?? [], 'type' => $data['type'] ?? 'order'];
+            Cache::put('bnplsim:'.$id, $hook, now()->addDay());
+
+            return $hook;
+        }
+        if ($request->method() === 'POST' && preg_match('#^/orders/([^/]+)/cancel$#', $path, $m)) {
+            $s = Cache::get('bnplsim:'.$m[1]);
+            if (! $s || $s['status'] !== 'authorised') {
+                return null;
+            }
+            Cache::put('bnplsim:'.$m[1], ['status' => 'canceled'] + $s, now()->addDay());
+
+            return ['order_id' => $m[1], 'status' => 'canceled'];
+        }
+
         // تمارا
         if ($request->method() === 'POST' && $path === '/checkout') {
             $id = 'sim-tamara-'.Str::lower(Str::random(16));
@@ -67,10 +102,19 @@ class BnplSimulator
             };
             Cache::put('bnplsim:'.$m[1], $s, now()->addDay());
 
-            return ['order_id' => $m[1], 'status' => $s['status'], 'order_reference_id' => $s['ref'], 'total_amount' => ['amount' => (float) $s['amount'], 'currency' => 'SAR']];
+            return ['order_id' => $m[1], 'status' => $s['status'], 'order_reference_id' => $s['ref'], 'total_amount' => ['amount' => (float) $s['amount'], 'currency' => 'SAR'],
+                'refunded_amount' => ['amount' => (float) ($s['refunded'] ?? 0), 'currency' => 'SAR']];
         }
-        if ($request->method() === 'POST' && preg_match('#^/payments/simple-refund/([^/]+)$#', $path, $m)) {
-            return ['order_id' => $m[1], 'status' => 'refunded'];
+        if ($request->method() === 'POST' && preg_match('#^/payments/simplified-refund/([^/]+)$#', $path, $m)) {
+            $s = Cache::get('bnplsim:'.$m[1]);
+            if (! $s) {
+                return null;
+            }
+            $s['refunded'] = round((float) ($s['refunded'] ?? 0) + (float) data_get($data, 'total_amount.amount'), 2);
+            $s['status'] = $s['refunded'] >= (float) $s['amount'] ? 'fully_refunded' : 'partially_refunded';
+            Cache::put('bnplsim:'.$m[1], $s, now()->addDay());
+
+            return ['order_id' => $m[1], 'status' => $s['status'], 'refunded_amount' => ['amount' => $s['refunded'], 'currency' => 'SAR']];
         }
 
         return null;

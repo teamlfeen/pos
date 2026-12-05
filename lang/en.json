@@ -16938,5 +16938,9 @@
     "فُعّل دفع الاشتراكات بالبطاقة عبر HyperPay.": "Subscription card payments through HyperPay are on.",
     "أُوقف دفع الاشتراكات بالبطاقة، وتعود الترقية بطلب وتحويل بنكي.": "Subscription card payments are off; upgrades go back to a request and bank transfer.",
     "إلى حسابك لدى المزوّد": "To your provider account",
-    "محفظة المنصة": "Platform wallet"
+    "محفظة المنصة": "Platform wallet",
+    ":provider غير متاحة لهذا الرقم الآن. اختر طريقة دفع أخرى.": ":provider is not available for this number right now. Choose another payment method.",
+    "لودجت تمارا": "for the Tamara widget",
+    "تمارا: المفتاح العام (لودجت تمارا في المتاجر)": "Tamara: public key (for the Tamara widget in stores)",
+    "رابط إشعارات تمارا يُسجَّل لديها تلقائيًا عند «فحص المفاتيح» بأحداث الطلب السبعة.": "The Tamara notification URL is registered with Tamara automatically on «Check keys», with all seven order events."
 }

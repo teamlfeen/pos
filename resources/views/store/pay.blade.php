@@ -60,7 +60,7 @@
                 @if (! $tree)
                     <p class="text-sm text-slate-500">{{ __('الدفع الإلكتروني غير متاح الآن في هذا المتجر.') }}</p>
                 @endif
-                @if ($tree)@include('store.pay-options', ['tree' => \App\Services\StorePayments::unifyCards($tree), 'startUrl' => StoreDomain::route('store.pay.start', $order->public_token), 'cardUrl' => StoreDomain::route('store.pay.card', $order->public_token), 'amount' => $order->payNow()])@endif
+                @if ($tree)@include('store.pay-options', ['tree' => \App\Services\StorePayments::unifyCards($tree), 'startUrl' => StoreDomain::route('store.pay.start', $order->public_token), 'cardUrl' => StoreDomain::route('store.pay.card', $order->public_token), 'amount' => $order->payNow(), 'off' => $off ?? []])@endif
             </section>
         @endif
 

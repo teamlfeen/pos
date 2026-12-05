@@ -1083,7 +1083,7 @@ class StorefrontController extends Controller
     {
         $store = $this->store($slug);
         $data = $request->validate(['items' => ['required', 'array', 'max:'.OnlineOrderService::MAX_LINES], 'items.*.product_id' => ['required', 'integer'], 'items.*.quantity' => ['required', 'numeric', 'min:0.001', 'max:10000'], ...self::LINE_RULES, 'fulfilment' => ['nullable', 'in:pickup,delivery,digital'], 'zone_id' => ['nullable', 'integer'], 'carrier_id' => ['nullable', 'integer'], 'promo_code' => ['nullable', 'string', 'max:40'],
-            'city' => ['nullable', 'string', 'max:80'], 'courier_id' => ['nullable', 'string', 'max:20'], 'payment' => ['nullable', 'string', 'max:20']]);
+            'city' => ['nullable', 'string', 'max:80'], 'courier_id' => ['nullable', 'string', 'max:20'], 'payment' => ['nullable', 'string', 'max:20'], 'phone' => ['nullable', 'string', 'max:20']]);
         if (! Addons::storeOn($store, 'store_coupons')) {
             unset($data['promo_code']);
         }
@@ -1154,6 +1154,8 @@ class StorefrontController extends Controller
             'couriers' => (object) $couriers,
             'courier_required' => $carrier && isset($couriers[$carrier->id]) && ! $courier,
             'code' => filled($data['promo_code'] ?? null) ? ['ok' => ! $codeError, 'message' => $codeError ?? __('تم تطبيق «:name».', ['name' => $promo->name])] : null,
+            // تابي وتمارا غير المتاحتين لجوال العميل بهذا المبلغ (فحص الأهلية قبل الدفع، TAS-3070)
+            'bnpl_off' => (object) app(StorePayments::class)->unavailable($store, $payNow ?? round($subtotal + $feeTotal, 2), StoreCustomers::current($store->establishment_id)?->phone ?: ($data['phone'] ?? null)),
         ]);
     }
 

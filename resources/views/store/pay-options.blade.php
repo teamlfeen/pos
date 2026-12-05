@@ -9,6 +9,7 @@
     $installments = ['tabby' => 4, 'tamara' => 3];
     $first = true;
     $embedded ??= false;
+    $off ??= []; // طرق معطّلة لهذا العميل وسببها (فحص الأهلية، TAS-3070)
     $hosted = collect($tree)->flatMap(fn ($g) => $g['children'])->contains(fn ($c) => ! empty($c['bank']) && ! empty($c['hosted']));
     $uid = 'cc'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(5));
     $cfg = [
@@ -33,10 +34,11 @@
                     @php
                         $value = ! empty($c['bank']) ? 'bank' : ($c['brand'] ?? $c['method']);
                         $n = $installments[$c['method']] ?? null;
+                        $why = $off[$c['method']] ?? null;
                     @endphp
-                    <div class="pay-opt rounded-xl border border-slate-300 has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white" data-pay="{{ $value }}">
-                        <label class="flex cursor-pointer items-center gap-3 p-3 text-sm">
-                            <input type="radio" name="pick" value="{{ $value }}" data-method="{{ $c['method'] }}" data-brand="{{ $c['brand'] ?? '' }}" @if (! empty($c['hosted'])) data-hosted="1" @endif data-can-save="{{ ! empty($c['bank']) ? 1 : 0 }}" @if (! empty($c['bank'])) data-brands="{{ implode(' ', $c['brands']) }}" @endif class="size-4 shrink-0 accent-slate-900 dark:accent-white" @checked($first)>
+                    <div class="pay-opt rounded-xl border border-slate-300 @if ($why) opacity-60 @endif has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white" data-pay="{{ $value }}">
+                        <label class="flex items-center gap-3 p-3 text-sm {{ $why ? 'cursor-not-allowed' : 'cursor-pointer' }}">
+                            <input type="radio" name="pick" value="{{ $value }}" data-method="{{ $c['method'] }}" data-brand="{{ $c['brand'] ?? '' }}" @if (! empty($c['hosted'])) data-hosted="1" @endif data-can-save="{{ ! empty($c['bank']) ? 1 : 0 }}" @if (! empty($c['bank'])) data-brands="{{ implode(' ', $c['brands']) }}" @endif class="size-4 shrink-0 accent-slate-900 dark:accent-white" @checked($first && ! $why) @disabled($why)>
                             @if ($n)
                                 <span class="min-w-0 flex-1"><b>{{ $c['label'] }} — {{ __('قسّمها على :n دفعات', ['n' => $n]) }}</b><span class="block text-xs text-slate-500">{{ __('بلا فوائد ولا رسوم إضافية.') }} <span class="whitespace-nowrap">{{ __('كل دفعة') }} <bdi class="tabular-nums">{{ $f($amount / $n) }}</bdi> {{ $cur }}</span></span></span>
                                 @include('store.pay-icons', ['only' => [$c['method']]])
@@ -52,6 +54,7 @@
                                 @include('store.pay-icons', ['only' => ['applepay']])
                             @endif
                         </label>
+                        @if ($why)<p class="border-t border-slate-200 p-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300" data-off-note>{{ $why }}</p>@endif
                         @if (! empty($c['bank']) && ! empty($c['hosted']))
                             <p class="border-t border-slate-200 p-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300" data-hosted-note>{{ __('تُدخل بيانات البطاقة في صفحة بوابة دفع لفين الآمنة بعد التأكيد، ثم تعود إلى هنا.') }}@if (\App\Payments\LfeenPayments\Settings::mode() === 'mock') {{ __('وضع المحاكاة: لا يُخصم أي مبلغ.') }}@endif</p>
                         @elseif (! empty($c['bank']))
@@ -85,7 +88,7 @@
                             </div>
                         @endif
                     </div>
-                    @php $first = false; @endphp
+                    @php $first = $first && $why; @endphp
                 @endforeach
             </div>
         </fieldset>

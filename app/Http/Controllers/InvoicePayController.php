@@ -42,6 +42,7 @@ class InvoicePayController extends Controller
             'cur' => Currency::symbol($store->establishment->currency),
             'due' => $open ? $req->due() : (float) $req->amount,
             'tree' => $open ? $this->links->tree($req) : [],
+            'off' => $open && ! $card ? app(\App\Services\StorePayments::class)->unavailable($store, $req->due(), $req->phone ?: $req->party?->phone, ['tabby', 'tamara']) : [],
             'closed' => $open ? null : $this->links->closedMessage($req),
             'payment' => $card ? $payment : null, 'widget' => $card ? $gateway->widgetUrl($payment->checkout_id) : null,
             'widgetBrands' => $card ? HyperPay::BRANDS[$payment->method] ?? 'VISA MASTER' : null,
@@ -112,6 +113,7 @@ class InvoicePayController extends Controller
         if ($outcome === 'cancel' && ! $p->isFinal()) {
             $p->update(['status' => 'failed', 'result_message' => 'cancelled']);
         }
+        StorePayments::awaitConfirmation($p, $outcome);
 
         return $this->finish($req, $p);
     }

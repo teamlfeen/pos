@@ -99,6 +99,7 @@ class StorePaymentController extends Controller
             'tabby.merchant_code' => ['nullable', 'string', 'max:120'],
             'tamara.token' => ['nullable', 'string', 'max:2000'],
             'tamara.notification_key' => ['nullable', 'string', 'max:600'],
+            'tamara.public_key' => ['nullable', 'string', 'max:120'],
         ]);
         $old = PlatformSetting::get('store_payments');
         $out = array_map('floatval', array_intersect_key($data, array_flip(['card_fee_percent', 'card_fee_fixed', 'bnpl_fee_percent'])))
@@ -106,7 +107,7 @@ class StorePaymentController extends Controller
         foreach (['transfer_fee_small', 'transfer_fee_large', 'transfer_fee_threshold', 'vat_rate'] as $k) {
             $out[$k] = (float) ($data[$k] ?? $old[$k] ?? StorePayments::DEFAULTS[$k]); // رسوم تحويل التسوية (TAS-3012)
         }
-        foreach (['tabby' => ['secret_key' => true, 'merchant_code' => false], 'tamara' => ['token' => true, 'notification_key' => true]] as $p => $fields) {
+        foreach (['tabby' => ['secret_key' => true, 'merchant_code' => false], 'tamara' => ['token' => true, 'notification_key' => true, 'public_key' => false]] as $p => $fields) {
             $out[$p] = ['live' => $request->boolean($p.'.live')];
             $changed = $out[$p]['live'] !== (bool) ($old[$p]['live'] ?? false) || $request->boolean($p.'.remove');
             foreach ($fields as $k => $secret) {
@@ -116,6 +117,7 @@ class StorePaymentController extends Controller
             }
             // تغيير المفاتيح أو البيئة يُسقط نتيجة الفحص السابقة (TAS-3067)، فتظهر الطريقة حتى يُفحص الجديد
             $out[$p]['checked'] = $changed ? null : ($old[$p]['checked'] ?? null);
+            $out[$p]['webhook_id'] = $old[$p]['webhook_id'] ?? null; // رابط إشعارات تمارا المسجّل يُحدَّث عند الفحص التالي
         }
         PlatformSetting::put('store_payments', $out);
 
@@ -140,6 +142,11 @@ class StorePaymentController extends Controller
             $r = ['ok' => false, 'message' => __('تعذّر الاتصال بـ:provider. حاول بعد قليل.', ['provider' => $name])];
         }
         StorePayments::recordCheck(null, $provider, $r['ok'], $r['message']);
+        if (! empty($r['webhook_id'])) {
+            $all = PlatformSetting::get('store_payments');
+            $all[$provider] = ['webhook_id' => $r['webhook_id']] + (array) ($all[$provider] ?? []);
+            PlatformSetting::put('store_payments', $all);
+        }
 
         return $r['ok'] ? $back->with('status', __('مفاتيح :provider صحيحة، والطريقة متاحة لعملاء المتاجر.', ['provider' => $name])) : $back->with('error', $r['message']);
     }

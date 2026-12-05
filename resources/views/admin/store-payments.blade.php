@@ -259,11 +259,13 @@
                     <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="tabby[live]" value="0"><input type="checkbox" name="tabby[live]" value="1" @checked($settings['tabby']['live'] ?? false)> {{ __('حساب تابي الحقيقي') }}</label>
                     <div><label class="label" for="sp-tm-t">{{ __('تمارا: رمز الواجهة') }}</label><input id="sp-tm-t" name="tamara[token]" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ filled($settings['tamara']['token'] ?? null) ? '•••••••• '.__('محفوظ') : 'eyJ…' }}"></div>
                     <div><label class="label" for="sp-tm-n">{{ __('تمارا: مفتاح الإشعارات') }}</label><input id="sp-tm-n" name="tamara[notification_key]" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ filled($settings['tamara']['notification_key'] ?? null) ? '•••••••• '.__('محفوظ') : '' }}"></div>
+                    <div class="sm:col-span-2"><label class="label" for="sp-tm-pk">{{ __('تمارا: المفتاح العام (لودجت تمارا في المتاجر)') }}</label><input id="sp-tm-pk" name="tamara[public_key]" class="input font-mono" dir="ltr" maxlength="120" value="{{ $settings['tamara']['public_key'] ?? '' }}"></div>
                     <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="tamara[live]" value="0"><input type="checkbox" name="tamara[live]" value="1" @checked($settings['tamara']['live'] ?? false)> {{ __('حساب تمارا الحقيقي (وإلا بيئة التجربة)') }}</label>
                 </div>
                 <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
                     <li>{{ __('البطاقات البنكية ومدى وApple Pay تعمل بحساب HyperPay للمنصة، ومفاتيحه في قسم «HyperPay» أدناه.') }}</li>
                     <li>{{ __('رابط الإشعارات: تابي') }} <bdi dir="ltr" class="font-mono">{{ route('payments.bnpl.notify', 'tabby') }}</bdi>{{ __('، وتمارا') }} <bdi dir="ltr" class="font-mono">{{ route('payments.bnpl.notify', 'tamara') }}</bdi>.</li>
+                    <li>{{ __('رابط إشعارات تمارا يُسجَّل لديها تلقائيًا عند «فحص المفاتيح» بأحداث الطلب السبعة.') }}</li>
                     <li>{{ __('المفاتيح تُحفظ مشفّرة ولا تُعرض بعد الحفظ. اترك الحقل فارغًا لإبقاء المحفوظ.') }}</li>
                 </ul>
             </section>
