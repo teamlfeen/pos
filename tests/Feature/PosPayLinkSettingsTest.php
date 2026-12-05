@@ -51,7 +51,7 @@ class PosPayLinkSettingsTest extends TestCase
 
     private function save(array $data)
     {
-        return $this->actingAs($this->owner)->put(route('online-stores.pos-link.update', $this->store), $data + ['on' => 1, 'methods' => PosPayLinks::METHODS, 'hours' => 24, 'send' => ['whatsapp', 'qr'], 'after' => 'dialog']);
+        return $this->actingAs($this->owner)->put(route('online-stores.pos-link.update', $this->store), $data + ['on' => 1, 'methods' => PosPayLinks::METHODS, 'minutes' => 1440, 'send' => ['whatsapp', 'qr'], 'after' => 'dialog']);
     }
 
     private function sell(array $methods, array $link = [])
@@ -107,9 +107,9 @@ class PosPayLinkSettingsTest extends TestCase
 
         // التفعيل يحتاج طريقة ووسيلة، ويعيد الطرق المحفوظة
         $this->save(['on' => 1, 'methods' => [], 'send' => ['qr']])->assertSessionHasErrors('methods');
-        $this->save(['on' => 1, 'methods' => ['card', 'tamara'], 'hours' => 6, 'send' => ['qr'], 'after' => 'notify'])->assertSessionHasNoErrors();
+        $this->save(['on' => 1, 'methods' => ['card', 'tamara'], 'minutes' => 360, 'send' => ['qr'], 'after' => 'notify'])->assertSessionHasNoErrors();
         $this->assertSame(['card', 'tamara'], $this->keys());
-        $this->assertSame(['on' => true, 'methods' => ['card', 'tamara'], 'hours' => 6, 'send' => ['qr'], 'after' => 'notify'], PosPayLinks::settings($this->store->fresh()));
+        $this->assertSame(['on' => true, 'methods' => ['card', 'tamara'], 'minutes' => 360, 'send' => ['qr'], 'after' => 'notify'], PosPayLinks::settings($this->store->fresh()));
     }
 
     public function test_a_method_not_ready_in_the_account_is_not_offered(): void
@@ -151,11 +151,13 @@ class PosPayLinkSettingsTest extends TestCase
     /** TAS-3097: الكاشير يختار صلاحية الرابط عند إنشائه، ويغيّرها من نافذة الرابط ما دام مفتوحًا */
     public function test_the_cashier_chooses_and_changes_the_link_validity(): void
     {
-        $this->assertSame([1, 6, 24, 48, 72], array_column(app(PosPayLinks::class)->forPos($this->register)['hoursOptions'], 'h'));
-        $this->sell(['cards'], ['hours' => 5])->assertStatus(422)->assertJsonValidationErrors('pay_link.hours');
-        $this->sell(['cards'], ['hours' => 1])->assertCreated();
+        // الخيارات من 15 دقيقة إلى 24 ساعة (طلب حسن 05/12)
+        $this->assertSame([15, 30, 60, 180, 360, 720, 1440], array_column(app(PosPayLinks::class)->forPos($this->register)['minutesOptions'], 'm'));
+        $this->assertSame(['15 دقيقة', '30 دقيقة', 'ساعة واحدة', '3 ساعات', '6 ساعات', '12 ساعة', '24 ساعة'], array_column(app(PosPayLinks::class)->forPos($this->register)['minutesOptions'], 'label'));
+        $this->sell(['cards'], ['minutes' => 2880])->assertStatus(422)->assertJsonValidationErrors('pay_link.minutes');
+        $this->sell(['cards'], ['minutes' => 15])->assertCreated();
         $req = PayRequest::sole();
-        $this->assertEqualsWithDelta(now()->addHour()->getTimestamp(), $req->expires_at->getTimestamp(), 5);
+        $this->assertEqualsWithDelta(now()->addMinutes(15)->getTimestamp(), $req->expires_at->getTimestamp(), 5);
 
         // بلا اختيار: إعداد المتجر (24 ساعة)
         $req->update(['status' => 'cancelled', 'cancelled_at' => now()]);
@@ -164,21 +166,27 @@ class PosPayLinkSettingsTest extends TestCase
         $this->assertEqualsWithDelta(now()->addHours(24)->getTimestamp(), $req->expires_at->getTimestamp(), 5);
 
         // التغيير من النافذة يبدأ من الآن
-        $this->postJson(route('pos.pay-links.expiry', $req), ['hours' => 72])->assertOk()->assertJsonPath('pay_link.state', 'open');
-        $this->assertEqualsWithDelta(now()->addHours(72)->getTimestamp(), $req->fresh()->expires_at->getTimestamp(), 5);
-        $this->postJson(route('pos.pay-links.expiry', $req), ['hours' => 3])->assertStatus(422);
+        $this->postJson(route('pos.pay-links.expiry', $req), ['minutes' => 720])->assertOk()->assertJsonPath('pay_link.state', 'open');
+        $this->assertEqualsWithDelta(now()->addHours(12)->getTimestamp(), $req->fresh()->expires_at->getTimestamp(), 5);
+        $this->postJson(route('pos.pay-links.expiry', $req), ['minutes' => 4320])->assertStatus(422);
         $this->postJson(route('pos.pay-links.cancel', $req))->assertOk();
-        $this->postJson(route('pos.pay-links.expiry', $req), ['hours' => 6])->assertStatus(409);
+        $this->postJson(route('pos.pay-links.expiry', $req), ['minutes' => 360])->assertStatus(409);
 
         // موظف منشأة أخرى لا يصل إلى الرابط
         $other = User::factory()->create(['establishment_id' => Establishment::create(['name' => 'منشأة أخرى'])->id, 'role' => 'owner']);
-        $this->actingAs($other)->postJson(route('pos.pay-links.expiry', $req), ['hours' => 6])->assertNotFound();
+        $this->actingAs($other)->postJson(route('pos.pay-links.expiry', $req), ['minutes' => 360])->assertNotFound();
+
+        // الإعداد القديم بالساعات يتحول إلى دقائق، وما فوق 24 ساعة يصير 24
+        $this->store->update(['payment_settings' => ['pos_link' => ['hours' => 72]] + (array) $this->store->payment_settings]);
+        $this->assertSame(1440, PosPayLinks::settings($this->store->fresh())['minutes']);
+        $this->store->update(['payment_settings' => ['pos_link' => ['hours' => 6]] + (array) $this->store->fresh()->payment_settings]);
+        $this->assertSame(360, PosPayLinks::settings($this->store->fresh())['minutes']);
     }
 
     public function test_other_merchants_cannot_change_the_pos_link(): void
     {
         $other = User::factory()->create(['establishment_id' => Establishment::create(['name' => 'منشأة أخرى'])->id, 'role' => 'owner']);
-        $this->actingAs($other)->put(route('online-stores.pos-link.update', $this->store), ['on' => 0, 'hours' => 24, 'after' => 'dialog'])->assertNotFound();
+        $this->actingAs($other)->put(route('online-stores.pos-link.update', $this->store), ['on' => 0, 'minutes' => 1440, 'after' => 'dialog'])->assertNotFound();
         $this->assertTrue(PosPayLinks::settings($this->store->fresh())['on']);
     }
 

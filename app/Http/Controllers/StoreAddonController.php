@@ -274,12 +274,12 @@ class StoreAddonController extends Controller
         $data = $request->validate([
             'methods' => ['required', 'array', 'min:1'],
             'methods.*' => [Rule::in(LfeenPay::METHODS)],
-            'hours' => ['required', 'integer', Rule::in(LfeenPay::HOURS)],
+            'minutes' => ['required', 'integer', Rule::in(LfeenPay::MINUTES)],
             'send' => ['sometimes', 'required', 'array', 'min:1'], // غيابها يُبقي الإعداد الحالي
             'send.*' => [Rule::in(LfeenPay::SENDS)],
             'pos_after' => ['sometimes', 'required', Rule::in(LfeenPay::AFTER)],
         ], ['methods.required' => __('اختر طريقة دفع واحدة على الأقل.'), 'send.required' => __('اختر وسيلة إرسال واحدة على الأقل.')]);
-        $store->update(['payment_settings' => ['lfeen_pay' => ['methods' => array_values(array_unique($data['methods'])), 'hours' => (int) $data['hours'], 'customer' => $request->boolean('customer'),
+        $store->update(['payment_settings' => ['lfeen_pay' => ['methods' => array_values(array_unique($data['methods'])), 'minutes' => (int) $data['minutes'], 'customer' => $request->boolean('customer'),
             'send' => array_values(array_unique($data['send'] ?? LfeenPay::settings($store)['send'])), 'pos_after' => $data['pos_after'] ?? LfeenPay::settings($store)['pos_after']]]
             + (array) ($store->payment_settings ?? [])]);
 
@@ -297,13 +297,13 @@ class StoreAddonController extends Controller
             'on' => ['required', 'boolean'],
             'methods' => [$on ? 'required' : 'nullable', 'array'],
             'methods.*' => [Rule::in([...PosPayLinks::METHODS, PosPayLinks::CARDS])],
-            'hours' => ['required', 'integer', Rule::in(LfeenPay::HOURS)],
+            'minutes' => ['required', 'integer', Rule::in(LfeenPay::MINUTES)],
             'send' => [$on ? 'required' : 'nullable', 'array'],
             'send.*' => [Rule::in(LfeenPay::SENDS)],
             'after' => ['required', Rule::in(LfeenPay::AFTER)],
         ], ['methods.required' => __('اختر طريقة دفع واحدة على الأقل.'), 'send.required' => __('اختر وسيلة إرسال واحدة على الأقل.')]);
         $old = PosPayLinks::settings($store);
-        $store->update(['payment_settings' => ['pos_link' => ['on' => $on, 'methods' => PosPayLinks::expand($data['methods'] ?? $old['methods']), 'hours' => (int) $data['hours'],
+        $store->update(['payment_settings' => ['pos_link' => ['on' => $on, 'methods' => PosPayLinks::expand($data['methods'] ?? $old['methods']), 'minutes' => (int) $data['minutes'],
             'send' => array_values(array_unique($data['send'] ?? $old['send'])), 'after' => $data['after']]] + (array) ($store->payment_settings ?? [])]);
 
         return redirect()->to(route('online-stores.payments', $store).'#pos-link')->with('status', $on ? __('حُفظ إعداد رابط الدفع في نقطة البيع.') : __('أُوقف رابط الدفع في نقطة البيع.'));

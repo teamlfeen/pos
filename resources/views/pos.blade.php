@@ -908,7 +908,7 @@
         {{-- تغيير الصلاحية من النافذة (TAS-3097): تبدأ المدة المختارة من الآن --}}
         <div id="lwExp" class="mt-2 hidden items-center justify-center gap-2 text-sm" data-link-expiry>
             <label for="lwExpSel" class="text-slate-500">{{ __('الصلاحية من الآن') }}</label>
-            <select id="lwExpSel" class="input !w-auto !py-1 text-sm"><option value="">{{ __('اختر مدة') }}</option>@foreach (\App\Services\LfeenPay::HOURS as $h)<option value="{{ $h }}">{{ \App\Services\LfeenPay::hoursLabel($h) }}</option>@endforeach</select>
+            <select id="lwExpSel" class="input !w-auto !py-1 text-sm"><option value="">{{ __('اختر مدة') }}</option>@foreach (\App\Services\LfeenPay::MINUTES as $m)<option value="{{ $m }}">{{ \App\Services\LfeenPay::minutesLabel($m) }}</option>@endforeach</select>
         </div>
         <p id="lwSent" class="mt-3 flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 p-2 text-center text-sm font-semibold dark:bg-slate-800" aria-live="polite"></p>
         <div id="lwQr" class="mt-3 hidden text-center">
@@ -949,8 +949,8 @@
         const terminals = @json($terminals);
         const BRIDGE = @json(route('terminals.bridge.start', '__T__'));
         const accounts = @json($accounts);
-        const PAY_LINK = @json($payLink); // رابط الدفع (TAS-3003): {methods: [{key,label}], hours, hoursLabel} أو null
-        let linkDraft = {methods: PAY_LINK ? PAY_LINK.methods.map(m => m.key) : [], phone: '', hours: PAY_LINK?.hours || null, via: PAY_LINK ? (PAY_LINK.send.find(v => v.key === localStorage.getItem('plVia')) || PAY_LINK.send[0]).key : null};
+        const PAY_LINK = @json($payLink); // رابط الدفع (TAS-3003): {methods: [{key,label}], minutes, minutesLabel, minutesOptions} أو null
+        let linkDraft = {methods: PAY_LINK ? PAY_LINK.methods.map(m => m.key) : [], phone: '', minutes: PAY_LINK?.minutes || null, via: PAY_LINK ? (PAY_LINK.send.find(v => v.key === localStorage.getItem('plVia')) || PAY_LINK.send[0]).key : null};
         // حقول طريقة الدفع ومرفقاتها (req = {fields: [{key,label,input,required}], attachments: [{key,label,required}]})
         const CASH_REQ = @json($cashReq), ATT_URL = @json(route('payment-attachments.store'));
         const promos = @json($promotions), TZ = @json(config('app.display_timezone'));
@@ -2246,7 +2246,7 @@
                 restaurant: RST ? RST.payload() : undefined,
                 delivery: shipPayload(),
                 items: cart.map(l => ({qid: l.so?.qid, product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, fulfilment: (f => f && f !== 'now' ? f : undefined)(fulOf(l)), quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined})),
-                pay_link: isLink ? {methods: linkDraft.methods, phone: linkDraft.phone, via: linkDraft.via, hours: linkDraft.hours} : undefined,
+                pay_link: isLink ? {methods: linkDraft.methods, phone: linkDraft.phone, via: linkDraft.via, minutes: linkDraft.minutes} : undefined,
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, due_date: p.method === 'credit' ? (p.due_date || dueDefault()) : null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin, ...(['cash', 'card', 'transfer'].includes(p.method) ? payExtras(p) : {})})),
             };
             const url = requestId ? acceptUrl : `{{ route('pos.store') }}`;
@@ -2262,7 +2262,7 @@
                     linkCreated(data, waWin);
                     clear(); renderHits();
                     if ($('payDlg').open) $('payDlg').close();
-                    linkDraft = {methods: PAY_LINK.methods.map(m => m.key), phone: '', hours: PAY_LINK.hours, via: linkDraft.via};
+                    linkDraft = {methods: PAY_LINK.methods.map(m => m.key), phone: '', minutes: PAY_LINK.minutes, via: linkDraft.via};
                     return;
                 }
                 showDone(data);
@@ -2375,7 +2375,7 @@
             linkState(d);
             $('lwExpSel').onchange = async e => {
                 if (!e.target.value) return;
-                const r = await post(linkUrl('expiry', d.pay_request_id), {hours: +e.target.value});
+                const r = await post(linkUrl('expiry', d.pay_request_id), {minutes: +e.target.value});
                 const x = await r.json().catch(() => null);
                 if (x?.pay_link) { d.pay_link = x.pay_link; linkState(x); }
                 if (r.ok) window.toast?.(__('تغيّرت صلاحية الرابط.'), 'success'); else flash(errText(x || {}), 'error');
@@ -2718,12 +2718,12 @@
                 <div><label class="label" for="qLinkPhone">${__('جوال العميل')}</label><input id="qLinkPhone" type="tel" class="input" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off" value="${esc(linkDraft.phone)}"></div>
                 <fieldset><legend class="label">${__('أرسل الرابط عبر')}</legend><div class="flex flex-wrap gap-1.5" role="radiogroup">${PAY_LINK.send.map(v => { const on = linkDraft.via === v.key; return `<button type="button" role="radio" aria-checked="${on}" data-lv="${v.key}" class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}">${on ? chk : ''}${esc(v.label)}</button>`; }).join('')}</div>
                     <p class="mt-1 text-xs text-slate-500">${esc({whatsapp: __('يُفتح واتساب بالرسالة جاهزة للعميل.'), sms: viaOf('sms')?.auto ? __('تُرسل الرسالة تلقائيًا إلى جوال العميل.') : __('يُفتح تطبيق الرسائل على الجهاز بالرسالة جاهزة.'), qr: __('يظهر رمز يمسحه العميل بجواله.'), copy: __('يُنسخ الرابط لتلصقه في أي تطبيق.')}[linkDraft.via] || '')}</p></fieldset>
-                <div><label class="label" for="qLinkHours">${__('صلاحية الرابط')}</label><select id="qLinkHours" class="input">${(PAY_LINK.hoursOptions || []).map(o => `<option value="${o.h}" ${o.h === +linkDraft.hours ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
+                <div><label class="label" for="qLinkHours">${__('صلاحية الرابط')}</label><select id="qLinkHours" class="input">${(PAY_LINK.minutesOptions || []).map(o => `<option value="${o.m}" ${o.m === +linkDraft.minutes ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
                     <p class="mt-1 text-xs text-slate-500">${__('تتابع البيع بعد إرساله، ويصلك تنبيه عند الدفع.')}</p></div>`;
             $('qLinkPanel').querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { const k = b.dataset.lm; linkDraft.methods = linkDraft.methods.includes(k) ? linkDraft.methods.filter(x => x !== k) : [...linkDraft.methods, k]; linkRender(); });
             $('qLinkPanel').querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { linkDraft.via = b.dataset.lv; linkRender(); $('qLinkPanel').querySelector(`[data-lv="${b.dataset.lv}"]`)?.focus(); });
             $('qLinkPhone').oninput = e => { linkDraft.phone = e.target.value.trim(); };
-            $('qLinkHours').onchange = e => { linkDraft.hours = +e.target.value; };
+            $('qLinkHours').onchange = e => { linkDraft.minutes = +e.target.value; };
             $('qLinkPhone').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('payForm').requestSubmit(); } };
         }
         // الطرق تحت النوع المختار (أزرار)، ورقم المرجع وحقول الطريقة ومرفقاتها حسب إعدادها

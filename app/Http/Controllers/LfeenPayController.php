@@ -74,7 +74,7 @@ class LfeenPayController extends Controller
     public function card(Request $request, string $token): JsonResponse
     {
         $req = LfeenPay::byToken($token) ?? abort(404);
-        $brand = $request->validate(['brand' => ['required', Rule::in(['mada', 'card'])]])['brand'];
+        $brand = $request->validate(['brand' => ['required', Rule::in(['mada', 'card', 'applepay'])]])['brand'];
         if ($req->forInvoice()) {
             return app(InvoicePayController::class)->cardStart($request, $req, $brand);
         }
@@ -88,7 +88,10 @@ class LfeenPayController extends Controller
         session()->put('lfeen_pay.'.$req->online_order_id, $token);
         Log::info('LFEEN Pay: payer started', ['request' => $req->id, 'method' => $p->method]);
 
-        return response()->json(app(StorePayments::class)->gateway($req->order->store)->cardSession($p, StoreDomain::route('store.link.result', $p->link_token), StoreDomain::route('store.link', $p->link_token)));
+        $gw = app(StorePayments::class)->gateway($req->order->store);
+
+        return response()->json($brand === 'applepay' ? $gw->widgetSession($p, StoreDomain::route('store.link.result', $p->link_token))
+            : $gw->cardSession($p, StoreDomain::route('store.link.result', $p->link_token), StoreDomain::route('store.link', $p->link_token)));
     }
 
     /** العميل يرسل رابط الدفع من صفحة طلبه */

@@ -277,6 +277,15 @@ class HyperPay
         return ['pay' => $this->paymentUrl((string) $p->checkout_id), 'result' => $resultUrl, 'fallback' => $fallbackUrl];
     }
 
+    /**
+     * Apple Pay في الصفحة نفسها (BUG-3266): أداة البوابة بعلامة APPLEPAY تُحمَّل تحت الخيار فيضغط العميل زر Apple Pay مباشرة،
+     * بدل التحويل إلى صفحة ثانية. widget = سكربت الأداة على الـ checkout، وresult = صفحة النتيجة (action نموذج الأداة).
+     */
+    public function widgetSession(OnlinePayment $p, string $resultUrl): array
+    {
+        return ['widget' => $this->widgetUrl((string) $p->checkout_id), 'integrity' => $p->integrity, 'brands' => self::BRANDS[$p->method] ?? 'APPLEPAY', 'result' => $resultUrl];
+    }
+
     /** بادئات مدى للتعرف على البطاقة في المتصفح @return list<string> */
     public static function madaBins(): array
     {

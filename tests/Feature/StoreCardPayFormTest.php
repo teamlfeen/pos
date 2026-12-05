@@ -143,7 +143,7 @@ class StoreCardPayFormTest extends TestCase
     public function test_the_card_endpoint_validates_the_brand_and_the_order(): void
     {
         $order = $this->order();
-        $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'applepay'])->assertUnprocessable();
+        $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'visa'])->assertUnprocessable();
         $this->store->update(['payment_settings' => ['card' => ['on' => false]]]);
         $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'mada'])->assertUnprocessable()->assertJsonStructure(['message']);
         $this->assertSame(0, OnlinePayment::count());
@@ -155,6 +155,20 @@ class StoreCardPayFormTest extends TestCase
         $this->get(route('store.pay', $order->public_token))->assertSee('value="applepay"', false)->assertSee('value="tabby"', false)->assertSee('value="tamara"', false);
         $this->post(route('store.pay.start', $order->public_token), ['method' => 'tabby'])->assertRedirect();
         $this->assertSame('tabby', OnlinePayment::where('online_order_id', $order->id)->sole()->provider);
+    }
+
+    /** BUG-3266: Apple Pay في الصفحة نفسها — الاختيار يحمّل أداة البوابة بعلامة APPLEPAY تحت الخيار، بلا صفحة ثانية */
+    public function test_apple_pay_loads_its_button_in_the_same_page(): void
+    {
+        $order = $this->order();
+        $this->get(route('store.pay', $order->public_token))->assertOk()->assertSee('data-applepay hidden', false);
+        $s = $this->postJson(route('store.pay.card', $order->public_token), ['brand' => 'applepay'])->assertOk()->json();
+        $p = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->assertSame('applepay', $p->method);
+        $this->assertSame('APPLEPAY', $s['brands']);
+        $this->assertStringContainsString($p->checkout_id, $s['widget']);
+        $this->assertSame(route('store.link.result', $p->link_token), $s['result']);
+        $this->assertArrayNotHasKey('pay', $s);
     }
 
     public function test_lfeen_pay_link_uses_the_same_form_and_confirms_on_the_payer_page(): void

@@ -60,7 +60,7 @@ class PosPayLinkDeliveryTest extends TestCase
 
     private function settings(array $send, string $after): void
     {
-        $this->actingAs($this->owner)->put(route('online-stores.pos-link.update', $this->store), ['on' => 1, 'methods' => PosPayLinks::METHODS, 'hours' => 24, 'send' => $send, 'after' => $after])
+        $this->actingAs($this->owner)->put(route('online-stores.pos-link.update', $this->store), ['on' => 1, 'methods' => PosPayLinks::METHODS, 'minutes' => 1440, 'send' => $send, 'after' => $after])
             ->assertRedirect()->assertSessionHasNoErrors();
     }
 
@@ -82,7 +82,7 @@ class PosPayLinkDeliveryTest extends TestCase
             ->assertSee('"after":"print"', false)->assertSee('data-link-count', false)->assertSee('id="linksDlg"', false);
 
         // لا وسيلة = خطأ، ووسيلة خارج الإعداد ترفض قبل حفظ أي طلب
-        $this->actingAs($this->owner)->put(route('online-stores.pos-link.update', $this->store), ['on' => 1, 'methods' => ['mada'], 'hours' => 24, 'send' => [], 'after' => 'dialog'])->assertSessionHasErrors('send');
+        $this->actingAs($this->owner)->put(route('online-stores.pos-link.update', $this->store), ['on' => 1, 'methods' => ['mada'], 'minutes' => 1440, 'send' => [], 'after' => 'dialog'])->assertSessionHasErrors('send');
         $this->sell('whatsapp')->assertStatus(422)->assertJsonValidationErrors('pay_link.via');
         $this->assertSame(0, PayRequest::count());
     }

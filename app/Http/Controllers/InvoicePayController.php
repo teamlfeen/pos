@@ -78,7 +78,10 @@ class InvoicePayController extends Controller
         }
         Log::info('POS pay link: payer started', ['request' => $req->id, 'method' => $p->method]);
 
-        return response()->json($this->payments->gateway($req->store)->cardSession($p, StoreDomain::route('store.lfeen.result', [$req->token, $p->public_id]), StoreDomain::route('store.lfeen.card', [$req->token, $p->public_id])));
+        $gw = $this->payments->gateway($req->store);
+        $result = StoreDomain::route('store.lfeen.result', [$req->token, $p->public_id]);
+
+        return response()->json($brand === 'applepay' ? $gw->widgetSession($p, $result) : $gw->cardSession($p, $result, StoreDomain::route('store.lfeen.card', [$req->token, $p->public_id])));
     }
 
     /** نموذج البطاقة لدفعة بدأت من الرابط (تُعاد الفحوص في كل فتح) */

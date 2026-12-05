@@ -17149,5 +17149,7 @@
     "«البطاقات طريقة واحدة» يعرضها خيارًا واحدًا في إعداد التاجر ونافذة الكاشير، والعميل يختار نوع بطاقته عند الدفع. ويمكن تخصيصه لمنشأة من ضوابطها.": "“Cards as one method” shows them as a single option in the merchant settings and the cashier window, and the customer picks the card type when paying. You can override it for an establishment in its controls.",
     "الصلاحية من الآن": "Valid from now for",
     "اختر مدة": "Choose a duration",
-    "لا يمكن تغيير صلاحية هذا الرابط الآن.": "This link's validity cannot be changed now."
+    "لا يمكن تغيير صلاحية هذا الرابط الآن.": "This link's validity cannot be changed now.",
+    "جارٍ تجهيز Apple Pay…": "Preparing Apple Pay…",
+    "اضغط زر Apple Pay لإتمام الدفع.": "Tap the Apple Pay button to complete the payment."
 }

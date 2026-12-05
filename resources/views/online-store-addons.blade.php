@@ -390,7 +390,7 @@
             <div class="mb-3 flex flex-wrap items-center gap-2">
                 <h2 class="text-lg font-bold" dir="ltr">LFEEN Pay</h2>
                 <span class="text-sm text-slate-500">{{ __('رابط دفع جاهز للطلب يدفعه شخص آخر. يُنشأ من صفحة الطلب لديك، ومن صفحة طلب العميل إن سمحت.') }}</span>
-                <button type="button" class="btn btn-primary ms-auto" onclick="openForm('dlg-lfeen', {{ json_encode(['methods' => $lp['methods'], 'hours' => $lp['hours'], 'customer' => $lp['customer']]) }}, '{{ route('online-stores.lfeen-pay.update', $store) }}')">{{ __('إعداد') }}</button>
+                <button type="button" class="btn btn-primary ms-auto" onclick="openForm('dlg-lfeen', {{ json_encode(['methods' => $lp['methods'], 'minutes' => $lp['minutes'], 'customer' => $lp['customer']]) }}, '{{ route('online-stores.lfeen-pay.update', $store) }}')">{{ __('إعداد') }}</button>
             </div>
             <div class="card grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
                 <div><div class="text-xs text-slate-500">{{ __('طرق الدفع في الرابط') }}</div>
@@ -400,7 +400,7 @@
                         @endforeach
                     </div>
                 </div>
-                <div><div class="text-xs text-slate-500">{{ __('صلاحية الرابط') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::hoursLabel($lp['hours']) }}</div></div>
+                <div><div class="text-xs text-slate-500">{{ __('صلاحية الرابط') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::minutesLabel($lp['minutes']) }}</div></div>
                 <div><div class="text-xs text-slate-500">{{ __('يرسله العميل من طلبه') }}</div><div class="mt-1 font-semibold">{{ $lp['customer'] ? __('نعم') : __('لا، من المتجر فقط') }}</div></div>
             </div>
             @unless ($lpLive)
@@ -417,7 +417,7 @@
                 </div>
             </fieldset>
             <div><label class="label" for="lp-hours">{{ __('صلاحية الرابط') }}</label>
-                <select id="lp-hours" name="hours" class="input" required>@foreach (\App\Services\LfeenPay::HOURS as $h)<option value="{{ $h }}">{{ \App\Services\LfeenPay::hoursLabel($h) }}</option>@endforeach</select></div>
+                <select id="lp-hours" name="minutes" class="input" required>@foreach (\App\Services\LfeenPay::MINUTES as $m)<option value="{{ $m }}">{{ \App\Services\LfeenPay::minutesLabel($m) }}</option>@endforeach</select></div>
             <label class="flex items-center gap-2 self-end text-sm"><input type="hidden" name="customer" value="0"><input type="checkbox" name="customer" value="1"> {{ __('يرسله العميل من صفحة طلبه') }}</label>
             <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يبقى الطلب بانتظار الدفع حتى تنتهي صلاحية الرابط، ولا يصلك قبل الدفع. ويظهر للدافع من الطرق المختارة ما هو مفعّل في متجرك فقط.') }}</p>
         </x-form-dialog>
@@ -445,7 +445,7 @@
                 <h2 class="text-lg font-bold">{{ __('رابط الدفع في نقطة البيع') }}</h2>
                 <span @class(['badge', 'badge-good' => $plLive])>{{ $plLive ? __('مفعّل') : ($pl['on'] ? __('لا طريقة جاهزة') : __('متوقف')) }}</span>
                 <span class="text-sm text-slate-500">{{ __('يرسل الكاشير رابطًا يدفع به العميل من جواله، وتصدر الفاتورة بعد نجاح الدفع.') }}</span>
-                @if ($isOwner)<button type="button" class="btn btn-primary ms-auto" onclick="openForm('dlg-pos-link', {{ json_encode(['on' => $pl['on'] ? 1 : 0, 'methods' => $plFormMethods, 'hours' => $pl['hours'], 'send' => $pl['send'], 'after' => $pl['after']]) }}, '{{ route('online-stores.pos-link.update', $store) }}')">{{ __('إعداد') }}</button>@endif
+                @if ($isOwner)<button type="button" class="btn btn-primary ms-auto" onclick="openForm('dlg-pos-link', {{ json_encode(['on' => $pl['on'] ? 1 : 0, 'methods' => $plFormMethods, 'minutes' => $pl['minutes'], 'send' => $pl['send'], 'after' => $pl['after']]) }}, '{{ route('online-stores.pos-link.update', $store) }}')">{{ __('إعداد') }}</button>@endif
             </div>
             <div class="card grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
                 <div class="sm:col-span-2 lg:col-span-4"><div class="text-xs text-slate-500">{{ __('طرق الدفع في الرابط') }}</div>
@@ -456,7 +456,7 @@
                         @endforeach
                     </div>
                 </div>
-                <div><div class="text-xs text-slate-500">{{ __('صلاحية الرابط') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::hoursLabel($pl['hours']) }}</div></div>
+                <div><div class="text-xs text-slate-500">{{ __('صلاحية الرابط') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::minutesLabel($pl['minutes']) }}</div></div>
                 <div class="lg:col-span-2" data-pl-send><div class="text-xs text-slate-500">{{ __('وسائل الإرسال') }}</div>
                     <div class="mt-1 flex flex-wrap gap-1.5">@foreach ($pl['send'] as $v)<span class="badge">{{ \App\Services\LfeenPay::sendLabels()[$v] }}</span>@endforeach</div></div>
                 <div data-pl-after><div class="text-xs text-slate-500">{{ __('بعد نجاح الدفع') }}</div><div class="mt-1 font-semibold">{{ \App\Services\LfeenPay::afterLabels()[$pl['after']] }}</div></div>
@@ -477,7 +477,7 @@
                 </div>
             </fieldset>
             <div><label class="label" for="pl-hours">{{ __('صلاحية الرابط') }}</label>
-                <select id="pl-hours" name="hours" class="input" required>@foreach (\App\Services\LfeenPay::HOURS as $h)<option value="{{ $h }}">{{ \App\Services\LfeenPay::hoursLabel($h) }}</option>@endforeach</select></div>
+                <select id="pl-hours" name="minutes" class="input" required>@foreach (\App\Services\LfeenPay::MINUTES as $m)<option value="{{ $m }}">{{ \App\Services\LfeenPay::minutesLabel($m) }}</option>@endforeach</select></div>
             <div><label class="label" for="pl-after">{{ __('بعد نجاح الدفع') }}</label>
                 <select id="pl-after" name="after" class="input" required>@foreach (\App\Services\LfeenPay::afterLabels() as $v => $label)<option value="{{ $v }}">{{ $label }}</option>@endforeach</select></div>
             <fieldset class="sm:col-span-2"><legend class="label">{{ __('وسائل إرسال الرابط') }}</legend>

@@ -104,7 +104,7 @@ class LfeenPayTest extends TestCase
 
     public function test_merchant_limits_the_methods_and_the_payer_cannot_use_others(): void
     {
-        $this->settings(['methods' => ['tabby', 'tamara'], 'hours' => 6, 'customer' => 1]);
+        $this->settings(['methods' => ['tabby', 'tamara'], 'minutes' => 360, 'customer' => 1]);
         $this->place()->assertCreated();
         $req = PayRequest::sole();
         $this->assertEqualsWithDelta(6 * 60, now()->diffInMinutes($req->expires_at), 1);
@@ -118,10 +118,10 @@ class LfeenPayTest extends TestCase
 
     public function test_settings_validate_and_customer_option_can_be_turned_off(): void
     {
-        $this->actingAs($this->owner)->put(route('online-stores.lfeen-pay.update', $this->store), ['methods' => [], 'hours' => 24])->assertSessionHasErrors('methods');
-        $this->actingAs($this->owner)->put(route('online-stores.lfeen-pay.update', $this->store), ['methods' => ['card'], 'hours' => 5])->assertSessionHasErrors('hours');
+        $this->actingAs($this->owner)->put(route('online-stores.lfeen-pay.update', $this->store), ['methods' => [], 'minutes' => 1440])->assertSessionHasErrors('methods');
+        $this->actingAs($this->owner)->put(route('online-stores.lfeen-pay.update', $this->store), ['methods' => ['card'], 'minutes' => 5])->assertSessionHasErrors('minutes');
         $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('data-lfeen-settings', false);
-        $this->settings(['methods' => ['card'], 'hours' => 24, 'customer' => 0]);
+        $this->settings(['methods' => ['card'], 'minutes' => 1440, 'customer' => 0]);
 
         $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertDontSee('data-pay="lfeen_pay"', false);
         $this->place()->assertStatus(422)->assertJsonValidationErrors('payment');

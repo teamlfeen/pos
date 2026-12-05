@@ -52,8 +52,52 @@ function init(root) {
 
     // حفظ البطاقة للتجديد (الاشتراك): للبطاقة البنكية فقط
     const saveCard = form.querySelector('[data-save-card]');
+    // Apple Pay في الصفحة نفسها (BUG-3266): أداة البوابة بعلامة APPLEPAY تُحمَّل تحت الخيار عند اختياره، والعميل يضغط زرها مباشرة
+    const ap = $('[data-applepay]');
+    let apState = null; // null | 'loading' | 'ready' | 'failed'
+    async function mountApplePay() {
+        if (apState === 'loading' || apState === 'ready') return;
+        apState = 'loading';
+        const status = ap.querySelector('[data-applepay-status]');
+        status.textContent = t.apLoading;
+        try {
+            const res = await fetch(cfg.card, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': form.querySelector('input[name=_token]').value },
+                body: JSON.stringify({ ...Object.fromEntries(new FormData(form)), method: 'applepay', brand: 'applepay' }),
+            });
+            const s = await res.json().catch(() => ({}));
+            if (!res.ok || !s.widget) throw new Error(s.message || t.failed);
+            window.wpwlOptions = {
+                locale: cfg.locale, style: 'plain', paymentTarget: '_top',
+                applePay: { displayName: cfg.label, total: { label: cfg.label }, supportedNetworks: ['mada', 'masterCard', 'visa'], merchantCapabilities: ['supports3DS'], countryCode: 'SA' },
+                onReady: () => { status.textContent = t.apTap; },
+            };
+            const w = document.createElement('form');
+            w.className = 'paymentWidgets';
+            w.action = s.result;
+            w.dataset.brands = s.brands;
+            ap.querySelector('[data-applepay-mount]').replaceChildren(w);
+            const script = document.createElement('script');
+            script.src = s.widget;
+            if (s.integrity) { script.integrity = s.integrity; script.crossOrigin = 'anonymous'; }
+            script.onerror = () => { apState = 'failed'; status.textContent = t.failed; };
+            document.body.appendChild(script);
+            apState = 'ready';
+        } catch (e) {
+            apState = 'failed';
+            status.textContent = e.message || t.failed;
+        }
+    }
+
     const sync = () => {
         if (fields) fields.hidden = picked()?.value !== 'bank';
+        const isAp = !!ap && picked()?.value === 'applepay';
+        if (ap) ap.hidden = !isAp;
+        if (btn && ap) btn.hidden = isAp; // زر Apple Pay نفسه يكمل الدفع
+        if (isAp) mountApplePay();
+        // تغيير الطريقة يمسح أخطاء حقول البطاقة
+        if (picked()?.value !== 'bank') ['number', 'expiry', 'cvv', 'holder'].forEach((k) => showErr(k, ''));
         const note = root.querySelector('[data-hosted-note]');
         if (note) note.hidden = picked()?.value !== 'bank';
         if (saveCard) {

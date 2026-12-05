@@ -14,12 +14,14 @@
     $uid = 'cc'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(5));
     $cfg = [
         'card' => $cardUrl, 'bins' => \App\Payments\HyperPay::madaBins(),
+        // Apple Pay في الصفحة نفسها (BUG-3266): اسم التاجر في نافذة Apple Pay، ولغة الأداة
+        'label' => isset($store) && $store instanceof \App\Models\OnlineStore ? $store->title() : config('app.name'), 'locale' => app()->getLocale(),
         't' => [
             'number' => __('أدخل رقم بطاقة صحيحًا.'), 'unsupported' => __('نقبل بطاقات مدى وفيزا وماستركارد فقط.'),
             'noMada' => __('بطاقات مدى غير متاحة هنا. استخدم بطاقة فيزا أو ماستركارد.'), 'noCard' => __('بطاقات فيزا وماستركارد غير متاحة هنا. استخدم بطاقة مدى.'),
             'expiry' => __('أدخل تاريخ انتهاء صحيحًا (شهر/سنة).'), 'expired' => __('انتهت صلاحية هذه البطاقة.'), 'cvv' => __('أدخل رمز التحقق (3 أرقام خلف البطاقة).'),
             'holder' => __('اكتب الاسم كما هو على البطاقة بالأحرف الإنجليزية.'), 'busy' => __('جارٍ الدفع…'), 'failed' => __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.'),
-            'pick' => __('اختر طريقة الدفع.'),
+            'pick' => __('اختر طريقة الدفع.'), 'apLoading' => __('جارٍ تجهيز Apple Pay…'), 'apTap' => __('اضغط زر Apple Pay لإتمام الدفع.'),
         ],
     ];
 @endphp
@@ -55,6 +57,13 @@
                             @endif
                         </label>
                         @if ($why)<p class="border-t border-slate-200 p-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300" data-off-note>{{ $why }}</p>@endif
+                        @if (($c['brand'] ?? null) === 'applepay' && empty($c['hosted']) && ! $embedded && ! $why)
+                            {{-- زر Apple Pay يظهر هنا عند اختياره (BUG-3266)، بلا صفحة ثانية --}}
+                            <div class="border-t border-slate-200 p-3 dark:border-slate-800" data-applepay hidden>
+                                <p class="text-center text-xs text-slate-500" data-applepay-status></p>
+                                <div data-applepay-mount></div>
+                            </div>
+                        @endif
                         @if (! empty($c['bank']) && ! empty($c['hosted']))
                             <p class="border-t border-slate-200 p-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300" data-hosted-note>{{ __('تُدخل بيانات البطاقة في صفحة بوابة دفع لفين الآمنة بعد التأكيد، ثم تعود إلى هنا.') }}@if (\App\Payments\LfeenPayments\Settings::mode() === 'mock') {{ __('وضع المحاكاة: لا يُخصم أي مبلغ.') }}@endif</p>
                         @elseif (! empty($c['bank']))

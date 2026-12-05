@@ -133,7 +133,7 @@ class StorePaymentController extends Controller
     public function card(Request $request, string $token): JsonResponse
     {
         $order = $this->order($token);
-        $data = $request->validate(['brand' => ['required', Rule::in(['mada', 'card'])]]);
+        $data = $request->validate(['brand' => ['required', Rule::in(['mada', 'card', 'applepay'])]]);
         try {
             $p = $this->payments->start($order, 'card', $data['brand'], $request->ip());
         } catch (ValidationException $e) {
@@ -142,7 +142,10 @@ class StorePaymentController extends Controller
             return response()->json(['message' => __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.')], 502);
         }
 
-        return response()->json($this->payments->gateway($order->store)->cardSession($p, StoreDomain::route('store.link.result', $p->link_token), StoreDomain::route('store.link', $p->link_token)));
+        $gw = $this->payments->gateway($order->store);
+
+        return response()->json($data['brand'] === 'applepay' ? $gw->widgetSession($p, StoreDomain::route('store.link.result', $p->link_token))
+            : $gw->cardSession($p, StoreDomain::route('store.link.result', $p->link_token), StoreDomain::route('store.link', $p->link_token)));
     }
 
     /** الرجوع من نموذج البطاقة (shopperResultUrl): النتيجة من الخادم لا من رابط المتصفح */
