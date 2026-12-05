@@ -20,7 +20,7 @@ abstract class Bnpl
     /** الإنتاج دائمًا (طلب حسن 05/12)، إلا sandbox=true حين تثبّت المنصة بيئة التجربة لمتجر (StorePayments::sandbox) */
     public function __construct(protected array $creds = [])
     {
-        $this->creds['live'] = empty($creds['sandbox']);
+        $this->creds['live'] = empty($creds['sandbox']) && ! config('platform.sandbox'); // بيئة التجربة: التجربة دائمًا
     }
 
     public static function make(string $provider, array $creds): self

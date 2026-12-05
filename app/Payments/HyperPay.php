@@ -38,10 +38,10 @@ class HyperPay
 
     public function mode(): string
     {
-        if ($this->own !== null) {
-            return ! empty($this->own['live']) ? 'live' : 'test';
+        $mode = $this->own !== null ? (! empty($this->own['live']) ? 'live' : 'test') : (string) HyperPaySettings::value('mode');
+        if ($mode === 'live' && config('platform.sandbox')) {
+            return 'test'; // بيئة التجربة لا تصل إلى HyperPay الحقيقي
         }
-        $mode = (string) HyperPaySettings::value('mode');
 
         return $mode === 'simulator' && ! app()->environment('local', 'testing') ? 'test' : $mode;
     }

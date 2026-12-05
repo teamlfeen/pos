@@ -10,6 +10,9 @@ return [
     'trial_days' => (int) env('PLATFORM_TRIAL_DAYS', 14), // مهلة يمنحها المشرف يدويًا عند إنشاء متجر من لوحة المنصة
     'grace_days' => (int) env('PLATFORM_GRACE_DAYS', 3), // بعد انتهاء الفترة المدفوعة قبل إيقاف الدخول
     'signup_enabled' => (bool) env('PLATFORM_SIGNUP', true),
+    // بيئة التجربة (staging، TAS-3100): كل بوابات الدفع على بيئة التجربة مهما كان الإعداد المحفوظ، وشارة ظاهرة وnoindex.
+    // لا تُضبط في الإنتاج أبدًا.
+    'sandbox' => (bool) env('PLATFORM_SANDBOX', false),
     // اسم حساب العميل الموحّد في نافذة الدخول وصفحة «حسابي» (TAS-2926)
     'customer_brand' => env('PLATFORM_CUSTOMER_BRAND', 'لفين'),
     'customer_brand_en' => env('PLATFORM_CUSTOMER_BRAND_EN', 'LFEEN'),

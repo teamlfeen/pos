@@ -26,6 +26,9 @@ class PaymentEnv
     /** @return list<string> البيئات المتاحة للمنشأة */
     public static function envs(?Establishment $est): array
     {
+        if (config('platform.sandbox')) {
+            return ['test']; // خادم التجربة (TAS-3100): كل الحسابات على بيئة التجربة
+        }
         if (self::kind($est) !== 'test') {
             return ['live'];
         }

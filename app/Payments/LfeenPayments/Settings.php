@@ -32,8 +32,9 @@ class Settings
     {
         $saved = PlatformSetting::get(self::KEY)['mode'] ?? null;
         $mode = in_array($saved, self::MODES, true) ? $saved : config('lfeenpay.mode');
+        $mode = in_array($mode, self::MODES, true) ? $mode : 'mock';
 
-        return in_array($mode, self::MODES, true) ? $mode : 'mock';
+        return $mode === 'live' && config('platform.sandbox') ? 'test' : $mode; // بيئة التجربة لا تصل إلى لفين الحقيقي
     }
 
     /** القيمة الفعلية: المحفوظ من اللوحة، وإلا من الإعداد، وفي المحاكي بلا قيمة = بيانات المحاكي الثابتة */
