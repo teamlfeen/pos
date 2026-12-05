@@ -40,6 +40,9 @@ class AddonController extends Controller
         abort_unless(isset(Addons::ALL[$key]), 404);
         $on = $request->boolean('on');
         $est = $request->user()->establishment;
+        if ($on && ! \App\Support\AddonPolicy::offered($est, $key)) {
+            return back()->with('error', __('«:name» غير متاحة لمنشأتك الآن.', ['name' => __(Addons::ALL[$key][0])]));
+        }
         if ($on && ! AddonFit::allowed($est, $key)) {
             return back()->with('error', __('«:name» لا تخص أنشطة منشأتك. أضف النشاط المناسب لها أولًا.', ['name' => __(Addons::ALL[$key][0])]));
         }

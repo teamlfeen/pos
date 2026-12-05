@@ -99,7 +99,9 @@ final class AddonFit
         $enabled = Addons::enabled($est); // null (المنشآت القديمة) = الكل مفعّل
         $fit = $other = [];
         foreach (array_keys(Addons::ALL) as $key) {
-            (in_array($key, $enabled, true) || self::fits($key, $kinds)) ? $fit[] = $key : $other[] = $key;
+            // ما لا تعرضه المنصة لهذه المنشأة (موقوفة أو للمنشآت الحالية فقط، TAS-3074) يظهر فقط إن كانت مفعّلة لها، بشارة «أوقفتها المنصة»
+            $offered = AddonPolicy::offered($est, $key);
+            in_array($key, $enabled, true) || ($offered && self::fits($key, $kinds)) ? $fit[] = $key : $other[] = $key;
         }
 
         return ['fit' => $fit, 'other' => $other];
@@ -111,7 +113,7 @@ final class AddonFit
      */
     public static function allowed(?Establishment $est, string $key): bool
     {
-        return in_array($key, Addons::enabled($est), true) || self::fits($key, self::kindsOf($est));
+        return AddonPolicy::offered($est, $key) && (in_array($key, Addons::enabled($est), true) || self::fits($key, self::kindsOf($est)));
     }
 
     /** إضافات مناسبة لنشاط المنشأة ولم تُفعّل بعد، بلا «تناسب الكل» (اقتراحات خاصة بالنشاط) */

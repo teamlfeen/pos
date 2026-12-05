@@ -30,6 +30,12 @@
                     $asub = $paid ? \App\Support\Addons::subscription($est, $key) : null;
                     $active = $asub?->isActive();
                     $on = in_array($key, $enabled, true) && (! $paid || $active);
+                    // سياسة المنصة (TAS-3074): الشارة والملاحظة، والموقوفة تظهر لمن فعّلها فقط بلا تفعيل جديد
+                    $pol = \App\Support\AddonPolicy::of($key);
+                    $offered = \App\Support\AddonPolicy::offered($est, $key);
+                    $suspended = $on && ! \App\Support\AddonPolicy::usable($est, $key);
+                    $on = $on && ! $suspended;
+                    $note = \App\Support\AddonPolicy::notice($key);
                 @endphp
                 <div class="card flex flex-col gap-3 !p-4" data-addon data-addon-key="{{ $key }}" data-cat="{{ $cat }}" data-on="{{ $on ? 1 : 0 }}" data-hay="{{ __($name) }} {{ __($desc) }} {{ __($cat) }} {{ $name }} {{ $desc }}">
                     <div class="flex items-start gap-3">
@@ -37,17 +43,21 @@
                             <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="{{ $icon }}"/></svg>
                         </span>
                         <div class="min-w-0 flex-1">
-                            <div class="flex items-center gap-2"><h3 class="font-bold">{{ __($name) }}</h3>@if ($on)<span class="badge badge-good">{{ __('مفعّلة') }}</span>@endif</div>
+                            <div class="flex items-center gap-2"><h3 class="font-bold">{{ __($name) }}</h3>@if ($on)<span class="badge badge-good">{{ __('مفعّلة') }}</span>@endif
+                                @if ($suspended || ! $offered)<span class="badge badge-bad" data-addon-suspended>{{ __('أوقفتها المنصة') }}</span>@elseif ($pol['badge'])<span class="badge" data-addon-badge>{{ __(\App\Support\AddonPolicy::BADGES[$pol['badge']] ?? $pol['badge']) }}</span>@endif</div>
                             <div class="text-xs text-slate-500">{{ __($cat) }}</div>
                         </div>
                     </div>
                     <p class="flex-1 text-sm text-slate-600 dark:text-slate-300">{{ __($desc) }}</p>
+                    @if ($note)<p class="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300" data-addon-notice>{{ $note }}</p>@endif
+                    @if ($pol['state'] === 'off' && $on)<p class="text-xs text-slate-500">{{ __('تعمل حتى نهاية اشتراكك الحالي ولا تتجدد.') }}</p>@endif
                     @include('partials.addon-billing')
-                    @if ($canEdit && (! $paid || $active))
+                    @if ($canEdit && (! $paid || $active) && ($on || $offered || in_array($key, $enabled, true)))
                         <form method="POST" action="{{ route('addons.update', $key) }}" class="flex justify-end">
                             @csrf @method('PUT')
-                            <input type="hidden" name="on" value="{{ $on ? 0 : 1 }}">
-                            <button @class(['btn !py-1.5 text-sm', 'btn-ghost' => $on, 'btn-primary' => ! $on])>{{ $on ? __('إيقاف') : __('تفعيل') }}</button>
+                            @php $turnOff = $on || ! $offered; @endphp
+                            <input type="hidden" name="on" value="{{ $turnOff ? 0 : 1 }}">
+                            <button @class(['btn !py-1.5 text-sm', 'btn-ghost' => $turnOff, 'btn-primary' => ! $turnOff])>{{ $turnOff ? ($on ? __('إيقاف') : __('إزالة من إضافاتي')) : __('تفعيل') }}</button>
                         </form>
                     @endif
                 </div>

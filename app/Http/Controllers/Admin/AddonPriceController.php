@@ -4,12 +4,15 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AddonEvent;
+use App\Models\AddonPolicyChange;
 use App\Models\AddonPrice;
 use App\Platform\AddonLedger;
 use App\Support\AddonFit;
+use App\Support\AddonPolicy;
 use App\Support\Addons;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -18,7 +21,7 @@ class AddonPriceController extends Controller
 {
     public function index(Request $request): View
     {
-        $tab = $request->query('tab') === 'revenue' ? 'revenue' : 'prices';
+        $tab = in_array($request->query('tab'), ['revenue', 'log'], true) ? $request->query('tab') : 'prices';
         // فترة تقرير الإيراد: هذا الشهر، أو آخر 30 يومًا، أو هذه السنة، أو كل المدة
         $period = in_array($request->query('period'), ['month', '30', 'year', 'all'], true) ? $request->query('period') : 'year';
         $tz = config('app.display_timezone');
@@ -33,6 +36,7 @@ class AddonPriceController extends Controller
             'tab' => $tab, 'period' => $period,
             'addons' => Addons::catalog(), 'prices' => AddonPrice::query()->get()->keyBy('addon_key'),
             'revenue' => $tab === 'revenue' ? AddonLedger::revenue($from, now()->addMinute()) : null,
+            'log' => $tab === 'log' ? AddonPolicyChange::query()->with('admin')->latest('created_at')->latest('id')->paginate(30)->withQueryString() : null,
             'events' => $tab === 'revenue' ? AddonEvent::query()->whereIn('event', ['trial', 'purchased', 'subscribed', 'renewed', 'renew_stopped'])->with('establishment')->latest()->latest('id')->limit(15)->get() : collect(),
         ]);
     }
@@ -83,6 +87,32 @@ class AddonPriceController extends Controller
         \Illuminate\Support\Once::flush(); // Addons::prices محفوظة لهذا الطلب
 
         return back()->with('status', __('حُفظت أسعار الإضافات.'));
+    }
+
+    /**
+     * سياسة الإضافة (TAS-3074): متاحة للجميع، أو للمنشآت الحالية فقط (المسجّلة قبل تاريخ، والافتراضي الآن)، أو موقوفة
+     * مع إبقاء المشتركين حتى نهاية اشتراكهم أو لا، والتجربة المجانية، والشارة، وملاحظة للتجار. كل تغيير يُسجَّل.
+     */
+    public function policy(Request $request, string $key): RedirectResponse
+    {
+        abort_unless(isset(Addons::catalog()[$key]), 404);
+        $data = $request->validate([
+            'availability' => ['required', Rule::in(array_keys(AddonPolicy::STATES))],
+            'available_before' => ['nullable', 'date', 'required_if:availability,existing'],
+            'keep_subscribers' => ['boolean'],
+            'allow_trial' => ['boolean'],
+            'badge' => ['nullable', Rule::in(array_keys(AddonPolicy::BADGES))],
+            'notice' => ['nullable', 'string', 'max:300'],
+            'notice_en' => ['nullable', 'string', 'max:300'],
+        ], [], ['available_before' => __('تاريخ التسجيل'), 'notice' => __('ملاحظة للتجار'), 'notice_en' => __('ملاحظة للتجار (إنجليزي)')]);
+        if ($data['availability'] === 'existing' && filled($data['available_before'] ?? null)) {
+            // التاريخ يُدخل بتوقيت العرض ويُحفظ بتوقيت التطبيق
+            $data['available_before'] = Carbon::parse($data['available_before'], config('app.display_timezone'))->timezone(config('app.timezone'));
+        }
+        $changes = AddonPolicy::save($key, $data, auth('platform')->id());
+        $name = __(Addons::name($key));
+
+        return back()->with('status', $changes ? __('حُفظت إعدادات «:name»: :state.', ['name' => $name, 'state' => __(AddonPolicy::STATES[$data['availability']])]) : __('لا تغيير في إعدادات «:name».', ['name' => $name]));
     }
 
     /** الأنشطة المناسبة لإضافة (TAS-2951): كل الأنشطة، أو قطاعات وأنشطة من دليل الأنشطة، أو restore للعودة إلى الافتراضي */

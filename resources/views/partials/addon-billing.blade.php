@@ -34,7 +34,7 @@
         </form>
     @endif
 </div>
-@if ($paid && (! $active || $inTrial))
+@if ($paid && (! $active || $inTrial) && \App\Support\AddonPolicy::offered($est ?? null, $key))
     <div class="flex flex-wrap items-center justify-end gap-2">
         @if ($canTrial)
             <form method="POST" action="{{ route('addons.trial', $key) }}">@csrf

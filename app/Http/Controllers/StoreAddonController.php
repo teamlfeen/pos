@@ -72,6 +72,9 @@ class StoreAddonController extends Controller
         abort_unless(isset(Addons::STORE[$key]), 404);
         $on = $request->boolean('on');
         $name = __(Addons::name($key));
+        if ($on && ! \App\Support\AddonPolicy::offered($store->establishment, $key)) { // سياسة المنصة (TAS-3074)
+            return back()->with('error', __('«:name» غير متاحة لمنشأتك الآن.', ['name' => $name]));
+        }
         if ($on && ! Addons::STORE[$key][4]) {
             return back()->with('error', __('«:name» قريبًا.', ['name' => $name]));
         }

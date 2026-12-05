@@ -51,6 +51,9 @@ class BillingController extends Controller
             default => Addons::cycles((string) $data['addon']),
         };
         $fail = fn (string $message, int $status = 422) => $request->wantsJson() ? response()->json(['message' => $message], $status) : back()->with('error', $message);
+        if ($data['purpose'] === 'addon' && ! \App\Support\AddonPolicy::offered($est, (string) $data['addon'])) { // سياسة المنصة (TAS-3074)
+            return $fail(__('«:name» غير متاحة لمنشأتك الآن.', ['name' => __(Addons::name((string) $data['addon']))]));
+        }
         if ($data['purpose'] === 'addon' && ! AddonFit::allowed($est, (string) $data['addon'])) {
             return $fail(__('«:name» لا تخص أنشطة منشأتك. أضف النشاط المناسب لها أولًا.', ['name' => __(Addons::name((string) $data['addon']))]));
         }

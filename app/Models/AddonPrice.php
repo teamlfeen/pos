@@ -16,7 +16,8 @@ class AddonPrice extends Model
 
     protected function casts(): array
     {
-        return ['price_once' => 'decimal:2', 'price_monthly' => 'decimal:2', 'price_yearly' => 'decimal:2', 'trial_days' => 'integer'];
+        return ['price_once' => 'decimal:2', 'price_monthly' => 'decimal:2', 'price_yearly' => 'decimal:2', 'trial_days' => 'integer',
+            'available_before' => 'datetime', 'keep_subscribers' => 'boolean', 'allow_trial' => 'boolean'];
     }
 
     /** سعر المدة حسب النموذج (صفر = غير متاحة): once للشراء مرة واحدة، وmonthly/yearly للاشتراك */

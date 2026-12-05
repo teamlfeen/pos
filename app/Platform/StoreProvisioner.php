@@ -72,11 +72,12 @@ class StoreProvisioner
                 'business_kind' => $kind,
                 // المنشأة الجديدة تبدأ بالأساس وتضيف ما تحتاجه من قسم الإضافات
                 // إضافات البداية حسب النشاط، ومعها ما تحدده خريطة الإضافات لنشاطه (TAS-2951)
-                'addons' => array_values(array_unique([...($food ? Addons::STARTER_RESTAURANT
+                // المنشأة الجديدة لا تبدأ بإضافة أوقفتها المنصة أو قصرتها على المنشآت الحالية (TAS-3074)
+                'addons' => array_values(array_filter(array_unique([...($food ? Addons::STARTER_RESTAURANT
                     : (ActivityCatalog::sectorOf($kind) === 'rental' ? array_values(array_unique([...Addons::STARTER, ...Addons::STARTER_RENTAL]))
                         : (in_array($kind, Tailoring::KINDS, true) ? array_values(array_unique([...Addons::STARTER, ...Addons::STARTER_TAILORING]))
                             : (in_array($kind, Vehicles::KINDS, true) ? Addons::STARTER_VEHICLES
-                                : (in_array($kind, Gifting::KINDS, true) ? Addons::STARTER_GIFTS : Addons::STARTER))))), ...AddonFit::starters($kind)])),
+                                : (in_array($kind, Gifting::KINDS, true) ? Addons::STARTER_GIFTS : Addons::STARTER))))), ...AddonFit::starters($kind)]), fn ($k) => \App\Support\AddonPolicy::of($k)['state'] === 'all')),
             ]);
 
             TaxRate::seedDefaults($est->id);

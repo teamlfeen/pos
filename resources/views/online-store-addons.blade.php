@@ -35,6 +35,7 @@
                 $active = $asub?->isActive();
                 $on = in_array($key, $enabled, true);
             @endphp
+            @continue(! $on && ! \App\Support\AddonPolicy::offered($est, $key)) {{-- أوقفتها المنصة أو قصرتها على المنشآت الحالية (TAS-3074) --}}
             <div class="card flex flex-col gap-3 !p-4" data-addon="{{ $key }}" data-on="{{ $on ? 1 : 0 }}">
                 <div class="flex items-start gap-3">
                     <span @class(['grid size-11 shrink-0 place-items-center rounded-xl', 'bg-brand-600 text-on-brand' => $on, 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' => ! $on])>

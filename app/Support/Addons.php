@@ -119,7 +119,7 @@ final class Addons
         $est = $store->establishment;
 
         return array_values(array_filter($store->addons ?? self::STORE_DEFAULT,
-            fn ($k) => (self::STORE[$k][4] ?? false) && (! self::isPaid($k) || self::subscribed($est, $k))));
+            fn ($k) => (self::STORE[$k][4] ?? false) && (! self::isPaid($k) || self::subscribed($est, $k)) && AddonPolicy::usable($est, $k)));
     }
 
     public static function storeOn(OnlineStore $store, string $key): bool
@@ -166,7 +166,8 @@ final class Addons
             return true;
         }
 
-        return in_array($key, self::enabled($est), true) && (! self::isPaid($key) || self::subscribed($est, $key));
+        // سياسة المنصة (TAS-3074): الموقوفة أو غير المتاحة للمنشآت الجديدة لا تعمل
+        return in_array($key, self::enabled($est), true) && (! self::isPaid($key) || self::subscribed($est, $key)) && AddonPolicy::usable($est, $key);
     }
 
     /** أسعار الإضافات المدفوعة: key => AddonPrice (ما ليس له سعر فهو ضمن الاشتراك) */
@@ -214,7 +215,8 @@ final class Addons
     {
         $sub = self::subscription($est, $key);
 
-        return $est && self::trialDays($key) > 0 && (! $sub || ($sub->trial_ends_at === null && $sub->cycle === 'free'));
+        return $est && self::trialDays($key) > 0 && AddonPolicy::of($key)['trial'] && AddonPolicy::offered($est, $key)
+            && (! $sub || ($sub->trial_ends_at === null && $sub->cycle === 'free'));
     }
 
     public static function isPaid(string $key): bool

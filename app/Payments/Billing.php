@@ -355,6 +355,13 @@ class Billing
 
         AddonSubscription::query()->whereIn('cycle', ['monthly', 'yearly'])->whereNull('cancelled_at')->tap($due)->orderBy('id')
             ->each(function (AddonSubscription $sub) use (&$out) {
+                if (! \App\Support\AddonPolicy::renewable($sub->addon_key)) {
+                    // أوقفتها المنصة (TAS-3074): لا تتجدد، ويبقى المدفوع ساريًا حتى نهايته إن أبقت المنصة المشتركين
+                    $sub->update(['auto_renew' => false]);
+                    \App\Models\AddonEvent::log($sub->establishment_id, $sub->addon_key, 'renew_stopped', ['cycle' => $sub->cycle, 'amount' => 0, 'ends_at' => $sub->ends_at, 'online_payment_id' => null, 'user_id' => null, 'note' => 'أوقفت المنصة الإضافة']);
+
+                    return;
+                }
                 $ok = $this->renew($sub, 'addon', Addons::price($sub->addon_key, $sub->cycle), fn () => ['addon_key' => $sub->addon_key, 'cycle' => $sub->cycle]);
                 $out[$ok ? 'renewed' : 'failed']++;
             });

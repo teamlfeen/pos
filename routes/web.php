@@ -281,6 +281,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/addons', [Admin\AddonPriceController::class, 'index'])->name('addons.index');
         Route::put('/addons', [Admin\AddonPriceController::class, 'update'])->name('addons.update');
         Route::put('/addons/{key}/fit', [Admin\AddonPriceController::class, 'fit'])->where('key', '[a-z_]+')->name('addons.fit');
+        Route::put('/addons/{key}/policy', [Admin\AddonPriceController::class, 'policy'])->where('key', '[a-z_]+')->name('addons.policy');
         Route::get('/payments', [Admin\OnlinePaymentController::class, 'index'])->name('payments.index');
         Route::get('/payments/{payment}/invoice', [Admin\OnlinePaymentController::class, 'invoice'])->name('payments.invoice');
         // مدفوعات المتاجر الإلكترونية وتسوياتها (TAS-2771)
