@@ -247,10 +247,13 @@ class StoreAddonController extends Controller
         if (! empty($r['webhook_id'])) {
             $s['webhook_id'] = $r['webhook_id'];
         }
+        // المزود قبل الرمز في البيئة الأخرى: تُضبط عليها تلقائيًا ويُبلَّغ التاجر
+        $env = array_key_exists('live', $r) ? ($s['live'] = (bool) $r['live']) : null;
         $store->update(['payment_settings' => [$method => $s] + (array) ($store->payment_settings ?? [])]);
+        $envNote = $env === null ? '' : ' '.__('الرمز لبيئة :env، فضُبطت البيئة عليها.', ['env' => $env ? __('الإنتاج') : __('التجربة')]);
 
-        return $r['ok'] ? $back->with('status', __('مفاتيح :provider صحيحة، ورابط الإشعارات جاهز.', ['provider' => __(StorePayments::METHODS[$method][0])]))
-            : $back->with('error', $r['message']);
+        return $r['ok'] ? $back->with('status', __('مفاتيح :provider صحيحة، ورابط الإشعارات جاهز.', ['provider' => __(StorePayments::METHODS[$method][0])]).$envNote)
+            : $back->with('error', $r['message'].$envNote);
     }
 
         /** تفعيل الدفع عند الاستلام في المتجر أو إيقافه (TAS-3007) */

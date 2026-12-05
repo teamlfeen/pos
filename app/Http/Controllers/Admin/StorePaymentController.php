@@ -160,13 +160,16 @@ class StorePaymentController extends Controller
             $r = ['ok' => false, 'message' => __('تعذّر الاتصال بـ:provider. حاول بعد قليل.', ['provider' => $name])];
         }
         StorePayments::recordCheck(null, $provider, $r['ok'], $r['message']);
-        if (! empty($r['webhook_id'])) {
+        // رقم رابط الإشعارات، والبيئة إن قبل المزود الرمز في البيئة الأخرى
+        $env = array_key_exists('live', $r) ? (bool) $r['live'] : null;
+        if (! empty($r['webhook_id']) || $env !== null) {
             $all = PlatformSetting::get('store_payments');
-            $all[$provider] = ['webhook_id' => $r['webhook_id']] + (array) ($all[$provider] ?? []);
+            $all[$provider] = array_filter(['webhook_id' => $r['webhook_id'] ?? null]) + ($env === null ? [] : ['live' => $env]) + (array) ($all[$provider] ?? []);
             PlatformSetting::put('store_payments', $all);
         }
+        $envNote = $env === null ? '' : ' '.__('الرمز لبيئة :env، فضُبطت البيئة عليها.', ['env' => $env ? __('الإنتاج') : __('التجربة')]);
 
-        return $r['ok'] ? $back->with('status', __('مفاتيح :provider صحيحة، والطريقة متاحة لعملاء المتاجر.', ['provider' => $name])) : $back->with('error', $r['message']);
+        return $r['ok'] ? $back->with('status', __('مفاتيح :provider صحيحة، والطريقة متاحة لعملاء المتاجر.', ['provider' => $name]).$envNote) : $back->with('error', $r['message'].$envNote);
     }
 
     /** مفاتيح HyperPay لحساب المنصة (TAS-2949): الأسرار مشفّرة، والحقل الفارغ يبقي المحفوظ، وما لم يُحفظ يبقى من .env */

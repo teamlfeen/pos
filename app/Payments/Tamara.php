@@ -217,22 +217,34 @@ class Tamara extends Bnpl
     /** «فحص المفاتيح»: الرمز صالح، ومفتاح الإشعارات موجود، ورابط الإشعارات مسجّل لدى تمارا بالأحداث السبعة */
     public function check(string $webhookUrl, ?string $webhookSecret): array
     {
-        $res = $this->http($this->token())->get($this->url().'/checkout/payment-types', ['country' => 'SA', 'currency' => 'SAR']);
+        $types = fn () => $this->http($this->token())->get($this->url().'/checkout/payment-types', ['country' => 'SA', 'currency' => 'SAR']);
+        $res = $types();
+        $switched = null;
         if (in_array($res->status(), [401, 403], true)) {
-            return ['ok' => false, 'message' => __('رفضت :provider رمز الواجهة. تأكد أنه لبيئة :env.', ['provider' => __('تمارا'), 'env' => ! empty($this->creds['live']) ? __('الإنتاج') : __('التجربة')])];
+            // رمز البيئة الأخرى شائع: يُجرَّب هناك، فإن قُبل تُضبط البيئة عليها ويكمل الفحص (والإشعارات) فيها
+            $live = ! empty($this->creds['live']);
+            $this->creds['live'] = ! $live;
+            $res = $types();
+            if (in_array($res->status(), [401, 403], true)) {
+                $this->creds['live'] = $live;
+
+                return ['ok' => false, 'message' => __('رفضت :provider رمز الواجهة في بيئتي الإنتاج والتجربة. أنشئ رمزًا جديدًا من بوابة :provider للتجار (الإعدادات ← API) وانسخه كاملًا، أو اطلب من :provider تفعيل وصول حسابك إلى الواجهة البرمجية.', ['provider' => __('تمارا')])];
+            }
+            $switched = ! $live;
         }
+        $env = $switched === null ? [] : ['live' => $switched];
         if (! $res->successful()) {
-            return ['ok' => false, 'message' => __('تعذّر الاتصال بـ:provider (:code). حاول بعد قليل.', ['provider' => __('تمارا'), 'code' => $res->status()])];
+            return ['ok' => false, 'message' => __('تعذّر الاتصال بـ:provider (:code). حاول بعد قليل.', ['provider' => __('تمارا'), 'code' => $res->status()])] + $env;
         }
         if (blank($this->creds['notification_key'] ?? null)) {
-            return ['ok' => false, 'message' => __('الرمز صحيح، وينقص مفتاح الإشعارات (Notification Key) للتحقق من إشعارات :provider.', ['provider' => __('تمارا')])];
+            return ['ok' => false, 'message' => __('الرمز صحيح، وينقص مفتاح الإشعارات (Notification Key) للتحقق من إشعارات :provider.', ['provider' => __('تمارا')])] + $env;
         }
         $id = $this->webhook($webhookUrl);
         if (! $id) {
-            return ['ok' => false, 'message' => __('المفاتيح صحيحة، لكن تعذّر تسجيل رابط الإشعارات لدى :provider.', ['provider' => __('تمارا')])];
+            return ['ok' => false, 'message' => __('المفاتيح صحيحة، لكن تعذّر تسجيل رابط الإشعارات لدى :provider.', ['provider' => __('تمارا')])] + $env;
         }
 
-        return ['ok' => true, 'message' => null, 'webhook_id' => $id];
+        return ['ok' => true, 'message' => null, 'webhook_id' => $id] + $env;
     }
 
     /** يسجّل رابط الإشعارات (أو يحدّث المسجّل سابقًا) → رقمه لدى تمارا، أو null */

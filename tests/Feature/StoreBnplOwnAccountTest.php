@@ -120,6 +120,31 @@ class StoreBnplOwnAccountTest extends TestCase
         Http::assertNotSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_contains($r->url(), '/webhooks'));
     }
 
+    public function test_tamara_check_switches_to_the_environment_that_accepts_the_token(): void
+    {
+        $this->saveTamara(); // البيئة: التجربة، والرمز للإنتاج
+        Http::fake(['api-sandbox.tamara.co/*' => Http::response(['message' => 'Invalid credentials'], 401),
+            'api.tamara.co/checkout/payment-types*' => Http::response([['name' => 'PAY_BY_INSTALMENTS']]), 'api.tamara.co/webhooks' => Http::response(['webhook_id' => 'wh-live'])]);
+        $this->post(route('online-stores.payments.check', [$this->store, 'tamara']))->assertSessionHas('status', fn ($m) => str_contains($m, 'الرمز لبيئة الإنتاج، فضُبطت البيئة عليها.'));
+        $s = StorePayments::setting($this->store->fresh(), 'tamara');
+        $this->assertTrue($s['live']);
+        $this->assertTrue($s['checked']['ok']);
+        $this->assertSame('wh-live', $s['webhook_id']);
+        // رابط الإشعارات سُجّل في بيئة الإنتاج نفسها
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://api.tamara.co/webhooks' && $r->method() === 'POST');
+    }
+
+    public function test_tamara_check_rejected_in_both_environments_says_what_to_do(): void
+    {
+        $this->saveTamara();
+        Http::fake(['*tamara.co/*' => Http::response(['message' => 'Invalid credentials'], 401)]);
+        $this->post(route('online-stores.payments.check', [$this->store, 'tamara']))
+            ->assertSessionHas('error', 'رفضت تمارا رمز الواجهة في بيئتي الإنتاج والتجربة. أنشئ رمزًا جديدًا من بوابة تمارا للتجار (الإعدادات ← API) وانسخه كاملًا، أو اطلب من تمارا تفعيل وصول حسابك إلى الواجهة البرمجية.');
+        $s = StorePayments::setting($this->store->fresh(), 'tamara');
+        $this->assertFalse((bool) $s['live']);
+        $this->assertFalse($s['checked']['ok']);
+    }
+
     public function test_only_the_owner_checks_and_only_for_the_own_account(): void
     {
         $this->actingAs($this->owner)->post(route('online-stores.payments.check', [$this->store, 'tabby']))->assertSessionHas('error');
@@ -220,7 +245,8 @@ class StoreBnplOwnAccountTest extends TestCase
         $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee(__('متوقفة مؤقتًا لدى المنصة'));
 
         $admin = \App\Models\PlatformAdmin::query()->firstOrFail();
-        Http::fake(['api-sandbox.tamara.co/checkout/payment-types*' => Http::sequence()->push([], 401)->push([['name' => 'PAY_BY_INSTALMENTS']]), 'api-sandbox.tamara.co/webhooks' => Http::response(['webhook_id' => 'wh-platform'])]);
+        Http::fake(['api-sandbox.tamara.co/checkout/payment-types*' => Http::sequence()->push([], 401)->push([['name' => 'PAY_BY_INSTALMENTS']]), 'api-sandbox.tamara.co/webhooks' => Http::response(['webhook_id' => 'wh-platform']),
+            'api.tamara.co/*' => Http::response(['message' => 'Invalid credentials'], 401)]);
         $this->actingAs($admin, 'platform')->post(route('admin.store-payments.bnpl.check', 'tamara'))->assertSessionHas('error');
         $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()->assertSee('data-bnpl-check="tamara"', false)->assertSee(__('مرفوضة ومحجوبة عن العملاء'));
         $this->actingAs($admin, 'platform')->post(route('admin.store-payments.bnpl.check', 'tamara'))->assertSessionHas('status');
