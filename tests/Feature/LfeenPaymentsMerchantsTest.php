@@ -111,7 +111,7 @@ class LfeenPaymentsMerchantsTest extends TestCase
         MockMerchants::review($link->merchant_id, ['documents' => 'accept', 'status' => 'active']);
         $link = app(Merchants::class)->sync($this->est);
         $this->assertTrue($link->isActive());
-        $this->assertSame('active', $link->capabilities['mada']['status']);
+        $this->assertSame('active', $link->capabilityStatus('mada'));
 
         // التاجر غيّر الآيبان والمنصة اعتمدته: يصل إلى لفين تلقائيًا مع شهادته الجديدة
         Storage::disk('local')->put('payout/iban2.pdf', self::PDF.'new');
@@ -250,5 +250,11 @@ class LfeenPaymentsMerchantsTest extends TestCase
         $this->assertSame(['commercial_registration', 'iban_letter', 'vat_certificate'], $live->documentsDue());
         $this->assertSame([], (new LfeenPayMerchant(['requirements' => []]))->documentsDue());
         $this->assertSame(['vat_certificate'], (new LfeenPayMerchant(['requirements' => ['documents_due' => ['vat_certificate']]]))->documentsDue());
+
+        // القدرات نصوص في العقد الحي {"card":"active"}، فتمر الدفعة عبر لفين (بدونها لا يمر شيء)
+        $m = new LfeenPayMerchant(['status' => 'active', 'capabilities' => ['card' => 'active', 'mada' => 'pending']]);
+        $this->assertTrue($m->can('card'));
+        $this->assertFalse($m->can('mada'));
+        $this->assertTrue((new LfeenPayMerchant(['status' => 'active', 'capabilities' => ['card' => ['status' => 'active']]]))->can('card'));
     }
 }

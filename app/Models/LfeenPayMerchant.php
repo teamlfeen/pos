@@ -35,7 +35,15 @@ class LfeenPayMerchant extends Model
     /** القدرة مفعّلة لدى لفين (card | mada | apple_pay | tabby | tamara) */
     public function can(string $capability): bool
     {
-        return $this->isActive() && (($this->capabilities[$capability]['status'] ?? null) === 'active');
+        return $this->isActive() && $this->capabilityStatus($capability) === 'active';
+    }
+
+    /** حالة القدرة: العقد الحي يرسلها نصًا {"card":"active"} (TAS-3093)، والقديم {"card":{"status":"active"}} */
+    public function capabilityStatus(string $capability): ?string
+    {
+        $c = ((array) $this->capabilities)[$capability] ?? null;
+
+        return is_array($c) ? ($c['status'] ?? null) : $c;
     }
 
     protected function casts(): array

@@ -86,7 +86,7 @@ class MockMerchants
         if ($status = $decision['status'] ?? null) {
             $m['status'] = $status;
             if ($status === 'active') {
-                $m['capabilities'] = array_map(fn () => ['status' => 'active'], $m['capabilities']);
+                $m['capabilities'] = array_map(fn () => 'active', $m['capabilities']);
             }
         }
         $self->save($m);
@@ -113,7 +113,7 @@ class MockMerchants
         $m = [
             'id' => $id, 'client' => $this->clientId, 'reference' => $in['reference'], 'created_at' => now()->utc()->toIso8601ZuluString(),
             'status' => 'pending_review', 'documents' => [], 'domains' => [],
-            'capabilities' => ['card' => ['status' => 'pending'], 'mada' => ['status' => 'pending'], 'apple_pay' => ['status' => 'pending'], 'tabby' => ['status' => 'pending'], 'tamara' => ['status' => 'pending']],
+            'capabilities' => ['card' => 'pending', 'mada' => 'pending', 'apple_pay' => 'pending', 'tabby' => 'pending', 'tamara' => 'pending'],
             'limits' => self::DEFAULT_LIMITS, 'stale' => [],
         ];
         $m = $this->apply($m, $in);

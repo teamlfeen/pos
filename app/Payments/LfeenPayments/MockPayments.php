@@ -163,7 +163,8 @@ class MockPayments
         if ($m['status'] !== 'active') {
             return [422, $this->errorBody('merchant_not_active', 'The merchant cannot accept payments yet.', 'invalid_request_error')];
         }
-        if (($m['capabilities'][self::METHODS[$in['method']]]['status'] ?? null) !== 'active') {
+        $cap = $m['capabilities'][self::METHODS[$in['method']]] ?? null;
+        if ((is_array($cap) ? ($cap['status'] ?? null) : $cap) !== 'active') {
             return [422, $this->errorBody('capability_inactive', 'The '.$in['method'].' capability is not active for this merchant.', 'invalid_request_error', ['param' => 'method'])];
         }
         if (! is_int($in['amount']) || $in['amount'] < 100) {

@@ -24,9 +24,10 @@ class Payments
      */
     public const METHODS = ['mada' => 'mada', 'card' => 'card', 'applepay' => 'apple_pay'];
 
-    /** علامة البطاقة من لفين → الاسم المحفوظ في brand كما كان من HyperPay */
+    /** قيم reason في الاسترداد لدى لفين (TAS-3092) */
     public const REFUND_REASONS = ['requested_by_customer', 'duplicate', 'fraudulent', 'other'];
 
+    /** علامة البطاقة من لفين → الاسم المحفوظ في brand كما كان من HyperPay */
     public const BRANDS = ['visa' => 'VISA', 'mastercard' => 'MASTER', 'master' => 'MASTER', 'mada' => 'MADA'];
 
     public function __construct(private Client $client) {}

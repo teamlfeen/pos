@@ -72,7 +72,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
     private function activeMerchant(array $caps = ['card', 'mada', 'apple_pay', 'tabby', 'tamara']): string
     {
         $id = 'mer_'.strtolower(str()->random(16));
-        $capabilities = array_fill_keys($caps, ['status' => 'active']);
+        $capabilities = array_fill_keys($caps, 'active'); // كالعقد الحي (TAS-3093)
         Cache::forever('lfeenpay:mock:m:'.$id, ['id' => $id, 'client' => config('lfeenpay.mock.client_id'), 'reference' => 'est_test', 'status' => 'active',
             'capabilities' => $capabilities, 'limits' => ['per_transaction' => 5_000_000], 'documents' => [], 'domains' => [], 'stale' => [], 'iban' => 'SA0380000000608010167519', 'legal_name' => 'Test']);
         LfeenPayMerchant::updateOrCreate(['establishment_id' => $this->owner->establishment_id, 'mode' => 'mock'],

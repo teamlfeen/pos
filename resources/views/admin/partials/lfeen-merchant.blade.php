@@ -52,7 +52,7 @@
                 <h3 class="text-sm font-semibold">{{ __('طرق الدفع') }}</h3>
                 <ul class="mt-2 divide-y divide-slate-200 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800" data-lfeen-capabilities>
                     @foreach (\App\Models\LfeenPayMerchant::CAPABILITIES as $k => $label)
-                        @php $cs = $lpLink->capabilities[$k]['status'] ?? 'inactive'; @endphp
+                        @php $cs = $lpLink->capabilityStatus($k) ?? 'inactive'; @endphp
                         <li class="flex items-center justify-between gap-2 px-3 py-2"><span>{{ __($label) }}</span><span class="badge {{ $lpCapTone[$cs] ?? '' }}">{{ $lpCapLabel[$cs] ?? $cs }}</span></li>
                     @endforeach
                 </ul>
