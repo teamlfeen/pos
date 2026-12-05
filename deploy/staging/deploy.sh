@@ -29,7 +29,7 @@ FLUSH PRIVILEGES;
 SQL
 
 FIRST=0
-if [ ! -f app/.env ]; then
+if [ ! -s app/.env ]; then
   FIRST=1
   sed -e "s|^APP_ENV=.*|APP_ENV=staging|" -e "s|^APP_DEBUG=.*|APP_DEBUG=false|" \
       -e "s|^APP_URL=.*|APP_URL=https://${H_POS}|" -e "s|^LOG_LEVEL=.*|LOG_LEVEL=info|" -e "s|^LOG_STACK=.*|LOG_STACK=daily|" \
@@ -40,10 +40,10 @@ if [ ! -f app/.env ]; then
       -e "s|^BRAND_HOST_STORE=.*|BRAND_HOST_STORE=${H_STORE}|" -e "s|^BRAND_HOST_MENU=.*|BRAND_HOST_MENU=${H_MENU}|" \
       -e "s|^BRAND_HOST_MCP=.*|BRAND_HOST_MCP=${H_MCP}|" -e "s|^BRAND_HOST_MED=.*|BRAND_HOST_MED=${H_MED}|" \
       -e "s|^BRAND_HOST_PAY=.*|BRAND_HOST_PAY=${H_PAY:-}|" -e "s|^BRAND_LEGACY_HOSTS=.*|BRAND_LEGACY_HOSTS=|" \
-      app/.env.example > app/.env
+      app/.env.example > app/.env.new
   # بوابات الدفع على بيئة التجربة دائمًا، وشارة «بيئة التجربة» وnoindex (config/platform.php)
-  printf '\nPLATFORM_SANDBOX=true\nPOS_DOMAIN_IP=%s\n' "$(grep -E '^POS_DOMAIN_IP=' "$PROD/app/.env" | cut -d= -f2)" >> app/.env
-  chmod 640 app/.env
+  printf '\nPLATFORM_SANDBOX=true\nPOS_DOMAIN_IP=%s\n' "$(grep -E '^POS_DOMAIN_IP=' "$PROD/app/.env" | cut -d= -f2)" >> app/.env.new
+  chmod 640 app/.env.new && mv app/.env.new app/.env
 fi
 
 RUN="docker compose run --rm -T --no-deps s-app"
