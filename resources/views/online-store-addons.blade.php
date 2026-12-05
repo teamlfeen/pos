@@ -289,11 +289,11 @@
                             @php
                                 $ps = StorePayments::setting($store, $m);
                                 $ready = $payments->ready($store, $m);
-                                $vals = ['on' => $ps['on'] ?? true, 'mode' => $ps['mode'] ?? 'platform', 'live' => $ps['live'] ?? false, 'merchant_code' => $ps['merchant_code'] ?? '', 'public_key' => $ps['public_key'] ?? '', 'entities[mada]' => $ps['entities']['mada'] ?? '', 'entities[card]' => $ps['entities']['card'] ?? '', 'entities[applepay]' => $ps['entities']['applepay'] ?? '', 'pay_method' => $m];
+                                $vals = ['on' => $ps['on'] ?? true, 'mode' => $ps['mode'] ?? 'platform', 'merchant_code' => $ps['merchant_code'] ?? '', 'public_key' => $ps['public_key'] ?? '', 'entities[mada]' => $ps['entities']['mada'] ?? '', 'entities[card]' => $ps['entities']['card'] ?? '', 'entities[applepay]' => $ps['entities']['applepay'] ?? '', 'pay_method' => $m];
                             @endphp
                             <tr data-pay-row="{{ $m }}">
                                 <td class="whitespace-nowrap"><div class="flex items-center gap-2 font-semibold">{{ __(StorePayments::METHODS[$m][0]) }} @include('store.pay-icons', ['only' => $m === 'card' ? ['mada', 'visa', 'mastercard', 'applepay'] : [$m], 'wrap' => false])</div></td>
-                                <td class="whitespace-nowrap text-sm">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('حسابي الخاص') : __('حساب المنصة') }}@if (($ps['mode'] ?? '') === 'own' && empty($ps['live'])) <span class="badge badge-warn">{{ __('تجربة') }}</span>@endif
+                                <td class="whitespace-nowrap text-sm">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('حسابي الخاص') : __('حساب المنصة') }}
                                     @if (($ps['mode'] ?? '') === 'own' && $m !== 'card')
                                         {{-- نتيجة «تحقق من المفاتيح» (TAS-3011) --}}
                                         @php $chk = $ps['checked'] ?? null; @endphp
@@ -353,7 +353,6 @@
                 <div data-for="tamara"><label class="label" for="pay-tm-t">{{ __('رمز الواجهة (API Token)') }}</label><input id="pay-tm-t" name="token" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
                 <div data-for="tamara"><label class="label" for="pay-tm-n">{{ __('مفتاح الإشعارات (Notification Key)') }}</label><input id="pay-tm-n" name="notification_key" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
                 <div data-for="tamara"><label class="label" for="pay-tm-pk">{{ __('المفتاح العام (Public Key)') }} <span class="text-xs font-normal text-slate-400">({{ __('لودجت تمارا') }})</span></label><input id="pay-tm-pk" name="public_key" class="input" dir="ltr" maxlength="600"></div>
-                <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="live" value="0"><input type="checkbox" name="live" value="1"> {{ __('الحساب الحقيقي (أوقفه لبيئة التجربة لدى المزود)') }}</label>
                 <p class="text-xs text-slate-500 sm:col-span-2" data-for="card">{{ __('رابط الإشعارات في لوحة البوابة:') }} <bdi dir="ltr" class="break-all font-mono">{{ route('payments.store-webhook', $store) }}</bdi></p>
                 {{-- رابط إشعارات خاص بالمتجر لكل مزود (TAS-3011) --}}
                 <div class="sm:col-span-2" data-for="tabby"><span class="label">{{ __('رابط الإشعارات (Webhook)') }}</span>

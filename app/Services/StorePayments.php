@@ -197,7 +197,7 @@ class StorePayments
     {
         $s = self::setting($store, 'card');
 
-        return ($s['mode'] ?? 'platform') === 'own' ? $this->hyperpay->using(['token' => $s['token'] ?? null, 'entities' => (array) ($s['entities'] ?? []), 'webhook_secret' => $s['webhook_secret'] ?? null, 'live' => ! empty($s['live'])]) : $this->hyperpay;
+        return ($s['mode'] ?? 'platform') === 'own' ? $this->hyperpay->using(['token' => $s['token'] ?? null, 'entities' => (array) ($s['entities'] ?? []), 'webhook_secret' => $s['webhook_secret'] ?? null, 'live' => true]) : $this->hyperpay;
     }
 
     public function bnpl(OnlineStore $store, string $provider): Bnpl

@@ -99,7 +99,7 @@ class TamaraIntegrationTest extends TestCase
     public function test_eligibility_check_follows_the_official_contract_and_shows_tamara_when_it_fails(): void
     {
         $this->platformKeys();
-        Http::fake(['api-sandbox.tamara.co/pre-checkout/v1/eligibility' => Http::sequence()->push(['is_eligible' => false])->push([], 500)]);
+        Http::fake(['api.tamara.co/pre-checkout/v1/eligibility' => Http::sequence()->push(['is_eligible' => false])->push([], 500)]);
         $tm = app(StorePayments::class)->bnpl($this->store, 'tamara');
         $this->assertFalse($tm->eligible(250, '0551112233'));
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/pre-checkout/v1/eligibility') && $r['order'] == ['amount' => 250, 'currency' => 'SAR']
@@ -111,7 +111,7 @@ class TamaraIntegrationTest extends TestCase
     public function test_the_session_carries_item_discounts_shipping_and_the_risk_profile(): void
     {
         $this->platformKeys();
-        Http::fake(['api-sandbox.tamara.co/checkout' => Http::response(['order_id' => 'tm-1', 'checkout_url' => 'https://checkout-sandbox.tamara.co/x'])]);
+        Http::fake(['api.tamara.co/checkout' => Http::response(['order_id' => 'tm-1', 'checkout_url' => 'https://checkout-sandbox.tamara.co/x'])]);
         $p = new OnlinePayment(['amount' => 195, 'currency' => 'SAR', 'merchant_reference' => 'SBS-REF-1']);
         (new Tamara(StorePayments::platform()['tamara']))->start($p, [
             'name' => 'سارة أحمد علي', 'phone' => '0551112233', 'email' => null, 'city' => 'الرياض', 'address' => 'حي النخيل', 'number' => 'ON-77',
@@ -152,16 +152,16 @@ class TamaraIntegrationTest extends TestCase
         $this->platformKeys();
         $ref = null;
         Http::fake([
-            'api-sandbox.tamara.co/pre-checkout/*' => Http::response(['is_eligible' => true]),
-            'api-sandbox.tamara.co/checkout' => function (HttpRequest $r) use (&$ref) {
+            'api.tamara.co/pre-checkout/*' => Http::response(['is_eligible' => true]),
+            'api.tamara.co/checkout' => function (HttpRequest $r) use (&$ref) {
                 $ref = $r['order_reference_id'];
 
                 return Http::response(['order_id' => 'tm-x', 'checkout_url' => 'https://checkout-sandbox.tamara.co/x']);
             },
-            'api-sandbox.tamara.co/orders/tm-x' => function () use (&$ref) {
+            'api.tamara.co/orders/tm-x' => function () use (&$ref) {
                 return Http::response(['order_id' => 'tm-x', 'order_reference_id' => $ref, 'status' => 'authorised', 'total_amount' => ['amount' => 1, 'currency' => 'SAR']]);
             },
-            'api-sandbox.tamara.co/orders/tm-x/cancel' => Http::response(['order_id' => 'tm-x', 'status' => 'canceled']),
+            'api.tamara.co/orders/tm-x/cancel' => Http::response(['order_id' => 'tm-x', 'status' => 'canceled']),
         ]);
         $this->order()->assertCreated();
         $p = OnlinePayment::where('online_order_id', OnlineOrder::latest('id')->value('id'))->sole();
@@ -208,7 +208,7 @@ class TamaraIntegrationTest extends TestCase
     public function test_the_refund_uses_the_simplified_refund_endpoint_with_a_merchant_refund_id(): void
     {
         $this->platformKeys();
-        Http::fake(['api-sandbox.tamara.co/payments/simplified-refund/tm-r' => Http::response(['status' => 'partially_refunded'])]);
+        Http::fake(['api.tamara.co/payments/simplified-refund/tm-r' => Http::response(['status' => 'partially_refunded'])]);
         $p = new OnlinePayment(['amount' => 100, 'currency' => 'SAR', 'merchant_reference' => 'SBS-R', 'gateway_id' => 'tm-r']);
         $this->assertTrue((new Tamara(StorePayments::platform()['tamara']))->refund($p, 40, 'إرجاع'));
         Http::assertSent(fn (HttpRequest $r) => $r['total_amount'] == ['amount' => 40, 'currency' => 'SAR'] && $r['comment'] === 'إرجاع' && str_starts_with($r['merchant_refund_id'], 'SBS-R-R'));
@@ -217,18 +217,18 @@ class TamaraIntegrationTest extends TestCase
     public function test_the_widget_uses_the_public_key_of_the_account_and_the_site_language(): void
     {
         $this->platformKeys();
-        Http::fake(['api-sandbox.tamara.co/*' => Http::response(['is_eligible' => true])]);
+        Http::fake(['api.tamara.co/*' => Http::response(['is_eligible' => true])]);
         $url = route('store.product', [$this->store->slug, $this->product->public_id]);
         $html = $this->get($url)->assertOk()->getContent();
         $this->assertStringContainsString('<tamara-widget type="tamara-summary" inline-type="2" amount="100.00">', $html);
-        $this->assertStringContainsString('https://cdn-sandbox.tamara.co/widget-v2/tamara-widget.js', $html);
+        // المتاجر على الإنتاج فقط: سكربت الإنتاج حتى لو حُفظت البيئة تجربةً
+        $this->assertStringContainsString('https://cdn.tamara.co/widget-v2/tamara-widget.js', $html);
+        $this->assertStringNotContainsString('cdn-sandbox.tamara.co', $html);
         $this->assertStringContainsString('publicKey: "pk-sandbox-1"', $html);
         $this->assertStringContainsString('lang: "ar"', $html);
         $this->followingRedirects()->get($url.'?lang=en')->assertOk()->assertSee('lang: "en"', false);
 
-        // بالحساب الحقيقي: سكربت الإنتاج؛ وبلا مفتاح عام: لا ودجت
-        $this->platformKeys(['live' => true, 'public_key' => 'pk-live']);
-        $this->get($url)->assertOk()->assertSee('https://cdn.tamara.co/widget-v2/tamara-widget.js', false);
+        // بلا مفتاح عام: لا ودجت
         $this->platformKeys(['public_key' => null]);
         $this->get($url)->assertOk()->assertDontSee('<tamara-widget', false)->assertDontSee('tamara-widget.js', false);
     }

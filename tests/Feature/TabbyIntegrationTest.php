@@ -253,7 +253,7 @@ class TabbyIntegrationTest extends TestCase
         $this->platformKeys();
         Http::fake(['api.tabby.sa/api/v1/webhooks' => Http::sequence()->push([])->push(['id' => 'hook-1', 'url' => route('payments.bnpl.notify', 'tabby')])]);
         $this->actingAs(\App\Models\PlatformAdmin::query()->firstOrFail(), 'platform')->post(route('admin.store-payments.bnpl.check', 'tabby'))->assertRedirect()->assertSessionHas('status');
-        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r['url'] === route('payments.bnpl.notify', 'tabby') && $r['is_test'] === true && ! isset($r['header']) && $r->hasHeader('X-Merchant-Code', 'LFEEN'));
+        Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r['url'] === route('payments.bnpl.notify', 'tabby') && $r['is_test'] === false && ! isset($r['header']) && $r->hasHeader('X-Merchant-Code', 'LFEEN'));
         $this->assertSame('hook-1', PlatformSetting::get('store_payments')['tabby']['webhook_id']);
     }
 

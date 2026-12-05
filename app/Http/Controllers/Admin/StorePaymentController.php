@@ -126,8 +126,8 @@ class StorePaymentController extends Controller
             $out['settle_days_'.$m] = (int) ($data['settle_days_'.$m] ?? $old['settle_days_'.$m] ?? StorePayments::DEFAULTS['settle_days_'.$m]);
         }
         foreach (['tabby' => ['secret_key' => true, 'merchant_code' => false, 'public_key' => false], 'tamara' => ['token' => true, 'notification_key' => true, 'public_key' => false]] as $p => $fields) {
-            $out[$p] = ['live' => $request->boolean($p.'.live')];
-            $changed = $out[$p]['live'] !== (bool) ($old[$p]['live'] ?? false) || $request->boolean($p.'.remove');
+            $out[$p] = ['live' => true]; // الإنتاج فقط
+            $changed = $request->boolean($p.'.remove');
             foreach ($fields as $k => $secret) {
                 $v = trim((string) data_get($data, $p.'.'.$k));
                 $changed = $changed || ($v !== '' && ($secret || $v !== ($old[$p][$k] ?? null)));
@@ -160,16 +160,13 @@ class StorePaymentController extends Controller
             $r = ['ok' => false, 'message' => __('تعذّر الاتصال بـ:provider. حاول بعد قليل.', ['provider' => $name])];
         }
         StorePayments::recordCheck(null, $provider, $r['ok'], $r['message']);
-        // رقم رابط الإشعارات، والبيئة إن قبل المزود الرمز في البيئة الأخرى
-        $env = array_key_exists('live', $r) ? (bool) $r['live'] : null;
-        if (! empty($r['webhook_id']) || $env !== null) {
+        if (! empty($r['webhook_id'])) {
             $all = PlatformSetting::get('store_payments');
-            $all[$provider] = array_filter(['webhook_id' => $r['webhook_id'] ?? null]) + ($env === null ? [] : ['live' => $env]) + (array) ($all[$provider] ?? []);
+            $all[$provider] = ['webhook_id' => $r['webhook_id']] + (array) ($all[$provider] ?? []);
             PlatformSetting::put('store_payments', $all);
         }
-        $envNote = $env === null ? '' : ' '.__('الرمز لبيئة :env، فضُبطت البيئة عليها.', ['env' => $env ? __('الإنتاج') : __('التجربة')]);
 
-        return $r['ok'] ? $back->with('status', __('مفاتيح :provider صحيحة، والطريقة متاحة لعملاء المتاجر.', ['provider' => $name]).$envNote) : $back->with('error', $r['message'].$envNote);
+        return $r['ok'] ? $back->with('status', __('مفاتيح :provider صحيحة، والطريقة متاحة لعملاء المتاجر.', ['provider' => $name])) : $back->with('error', $r['message']);
     }
 
     /** مفاتيح HyperPay لحساب المنصة (TAS-2949): الأسرار مشفّرة، والحقل الفارغ يبقي المحفوظ، وما لم يُحفظ يبقى من .env */

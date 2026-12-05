@@ -193,7 +193,7 @@ class StoreAddonController extends Controller
         $data = $request->validate(['mode' => ['required', Rule::in(['platform', 'own'])]]
             + collect([...$secrets, ...$plain])->mapWithKeys(fn ($k) => [$k => ['nullable', 'string', 'max:600']])->all());
         $old = StorePayments::setting($store, $method);
-        $new = ['on' => $request->boolean('on'), 'mode' => $data['mode'], 'live' => $request->boolean('live')];
+        $new = ['on' => $request->boolean('on'), 'mode' => $data['mode'], 'live' => true]; // الإنتاج فقط
         foreach ($plain as $k) {
             data_set($new, $k, trim((string) data_get($data, $k)) ?: null);
         }
@@ -247,13 +247,10 @@ class StoreAddonController extends Controller
         if (! empty($r['webhook_id'])) {
             $s['webhook_id'] = $r['webhook_id'];
         }
-        // المزود قبل الرمز في البيئة الأخرى: تُضبط عليها تلقائيًا ويُبلَّغ التاجر
-        $env = array_key_exists('live', $r) ? ($s['live'] = (bool) $r['live']) : null;
         $store->update(['payment_settings' => [$method => $s] + (array) ($store->payment_settings ?? [])]);
-        $envNote = $env === null ? '' : ' '.__('الرمز لبيئة :env، فضُبطت البيئة عليها.', ['env' => $env ? __('الإنتاج') : __('التجربة')]);
 
-        return $r['ok'] ? $back->with('status', __('مفاتيح :provider صحيحة، ورابط الإشعارات جاهز.', ['provider' => __(StorePayments::METHODS[$method][0])]).$envNote)
-            : $back->with('error', $r['message'].$envNote);
+        return $r['ok'] ? $back->with('status', __('مفاتيح :provider صحيحة، ورابط الإشعارات جاهز.', ['provider' => __(StorePayments::METHODS[$method][0])]))
+            : $back->with('error', $r['message']);
     }
 
         /** تفعيل الدفع عند الاستلام في المتجر أو إيقافه (TAS-3007) */

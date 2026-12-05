@@ -224,8 +224,8 @@ class StoreOnlinePaymentTest extends TestCase
         $this->assertSame('OWN-TOKEN', $this->store->fresh()->payment_settings['card']['token']);
         $this->assertStringNotContainsString('OWN-TOKEN', (string) DB::table('online_stores')->where('id', $this->store->id)->value('payment_settings'));
         Http::fake([
-            'eu-test.oppwa.com/v1/checkouts' => Http::response(['id' => 'CHK1', 'result' => ['code' => '000.200.100']]),
-            'eu-test.oppwa.com/v1/checkouts/CHK1/payment*' => fn (HttpRequest $r) => Http::response(['id' => 'PAY1', 'amount' => '200.00', 'currency' => 'SAR', 'paymentBrand' => 'MADA',
+            'eu-prod.oppwa.com/v1/checkouts' => Http::response(['id' => 'CHK1', 'result' => ['code' => '000.200.100']]),
+            'eu-prod.oppwa.com/v1/checkouts/CHK1/payment*' => fn (HttpRequest $r) => Http::response(['id' => 'PAY1', 'amount' => '200.00', 'currency' => 'SAR', 'paymentBrand' => 'MADA',
                 'merchantTransactionId' => OnlinePayment::latest('id')->value('merchant_reference'), 'result' => ['code' => '000.000.000']]),
         ]);
         $this->place('card')->assertCreated();
