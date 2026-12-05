@@ -272,7 +272,7 @@ class DiscountCards
             default => null,
         };
 
-        return $start?->utc();
+        return $start?->setTimezone(config('app.timezone'));
     }
 
     /** المتبقي من مرات الميزة لهذه البطاقة (null = بلا حد) */

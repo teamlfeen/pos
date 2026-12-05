@@ -28,7 +28,7 @@ class DashboardController extends Controller
 
         // الإيراد المحصّل لكل شهر من آخر ستة (التجميع في PHP ليعمل على MySQL وSQLite)
         $from = now($tz)->startOfMonth()->subMonths(5);
-        $paid = SubscriptionPayment::where('created_at', '>=', $from->copy()->utc())->get(['amount', 'created_at'])
+        $paid = SubscriptionPayment::where('created_at', '>=', $from->copy()->setTimezone(config('app.timezone')))->get(['amount', 'created_at'])
             ->groupBy(fn ($p) => $p->created_at->timezone($tz)->format('Y-m'))->map->sum('amount');
         $months = collect(range(0, 5))->map(fn ($i) => $from->copy()->addMonths($i))
             ->map(fn (Carbon $m) => ['key' => $m->format('Y-m'), 'month' => $m, 'amount' => (float) ($paid[$m->format('Y-m')] ?? 0)]);
@@ -40,7 +40,7 @@ class DashboardController extends Controller
             'mrr' => $mrr,
             'revenueMonth' => $months->last()['amount'],
             'months' => $months,
-            'signupsMonth' => Establishment::where('created_at', '>=', now($tz)->startOfMonth()->utc())->count(),
+            'signupsMonth' => Establishment::where('created_at', '>=', now($tz)->startOfMonth()->setTimezone(config('app.timezone')))->count(),
             'requests' => $subs->whereNotNull('requested_plan_id')->sortBy('requested_at')->values()->load('requestedPlan'),
             'refunds' => $subs->filter(fn ($s) => $s->hasOpenCancellation() && $s->cancel_refund)->sortBy('cancel_requested_at')->values(),
             'ending' => $subs->filter(fn ($s) => in_array($s->state(), ['pending', 'trial', 'active', 'grace'], true) && $s->endsOn() && $s->endsOn()->lte(now()->addDays(7)))

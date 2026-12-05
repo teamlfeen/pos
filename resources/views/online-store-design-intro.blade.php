@@ -39,7 +39,7 @@
                 @if ($introImg)<label class="flex items-center gap-1.5 text-sm"><input type="checkbox" name="intro[remove_image]" value="1" data-ip="remove"> {{ __('حذف الصورة') }}</label>@endif
             </div>
         </div>
-        @foreach (['title' => [__('العنوان'), 80], 'text' => [__('الوصف'), 200]] as $k => [$label, $max])
+        @foreach (['title' => [__('العنوان الرئيسي'), 80], 'text' => [__('الوصف'), 200]] as $k => [$label, $max])
             <div>
                 <label class="label" for="intro-{{ $k }}">{{ $label }}</label>
                 <input id="intro-{{ $k }}" name="intro[{{ $k }}]" value="{{ $in[$k] }}" maxlength="{{ $max }}" class="input" placeholder="{{ $k === 'title' ? ($store->tagline ?: __('اطلب الآن واستلم بسهولة')) : ($store->notice ?: '') }}" data-ip="{{ $k }}">

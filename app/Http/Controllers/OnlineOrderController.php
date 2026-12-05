@@ -418,7 +418,7 @@ class OnlineOrderController extends Controller
         }
         $data['stock_source'] ??= 'location';
         // ما ثبّتته المنصة لا يغيّره التاجر (الحقل مخفي عنه)
-        if (OnlineStore::reserveLock() || ! isset($data['reserve_on'])) {
+        if (OnlineStore::reserveLockFor($request->user()->establishment) || ! isset($data['reserve_on'])) {
             unset($data['reserve_on']);
         }
         // النافذة ترسل المواقع المؤشَّرة (يُباع منها)، والمستثنى = بقية مواقع المنشأة

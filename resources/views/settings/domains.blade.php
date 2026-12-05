@@ -111,7 +111,7 @@
                             @csrf @method('PUT')
                             <input type="hidden" name="purpose" value="{{ $purpose }}">
                             <div class="min-w-56 flex-1">
-                                <label class="label" for="domain-input-{{ $purpose }}">{{ $d ? __('تغيير النطاق') : __('النطاق') }}</label>
+                                <label class="label" for="domain-input-{{ $purpose }}">{{ $d ? __('تغيير النطاق') : __('اسم النطاق') }}</label>
                                 <input id="domain-input-{{ $purpose }}" name="custom_domain" class="input" dir="ltr" required maxlength="190" value="{{ $mine ? old('custom_domain') : $d?->domain }}" placeholder="{{ $examples[$purpose] }}" autocomplete="off" spellcheck="false">
                                 @if ($mine)
                                     @error('custom_domain')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror

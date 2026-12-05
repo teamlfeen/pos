@@ -142,6 +142,25 @@ class DiscountCardsTest extends TestCase
         $this->get(route('discount.verify', $old))->assertNotFound();
     }
 
+    public function test_daily_limit_resets_at_local_midnight_not_utc(): void
+    {
+        // BUG-3268: استعمال أمس 22:00 بتوقيت الرياض لا يُحسب من حد اليوم
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-06 10:00', 'Asia/Riyadh'));
+        $plan = $this->plan();
+        $p = $this->partner();
+        $b = $this->benefit($p, ['title' => 'قهوة مجانية', 'type' => 'percent', 'value' => 10, 'limit_count' => 1, 'limit_period' => 'day']);
+        $this->actingAs($this->owner)->post(route('discount-cards.store'), ['plan' => $plan->public_id, 'count' => 1, 'holder_name' => 'سارة', 'holder_phone' => '0500000001'])->assertRedirect();
+        $card = DiscountCard::latest('id')->firstOrFail();
+        auth()->logout();
+        $rec = fn () => $this->post(route('discount.record', $p->verify_token), ['card' => $card->number, 'benefit' => $b->public_id, 'bill' => 50]);
+        $rec()->assertSessionHasNoErrors();
+        DiscountCardUse::latest('id')->firstOrFail()->forceFill(['created_at' => \Illuminate\Support\Carbon::parse('2026-12-05 22:00', 'Asia/Riyadh')])->save();
+
+        $this->assertSame(1, app(DiscountCards::class)->remaining($b, $card->fresh()));
+        $rec()->assertSessionHasNoErrors();
+        $rec()->assertSessionHasErrors('benefit');
+    }
+
     public function test_benefit_limited_to_a_plan_and_out_of_dates_is_not_offered(): void
     {
         $single = $this->plan();

@@ -160,7 +160,7 @@
             @csrf @method('PUT')
             <div class="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
                 <h2 id="fit-title" class="text-lg font-bold">{{ __('الأنشطة المناسبة') }} — <span data-fit-name></span></h2>
-                <p class="mt-1 text-xs text-slate-500">{{ __('تظهر الإضافة أولًا للمنشآت التي يناسبها نشاطها، والباقي يراها تحت «إضافات أخرى». القطاع يشمل كل أنشطته.') }}</p>
+                <p class="mt-1 text-xs text-slate-500">{{ __('تظهر الإضافة فقط للمنشآت التي يناسبها نشاطها، وتُخفى عن غيرها (ويبقى المفعّل منها ظاهرًا ليُوقف). القطاع يشمل كل أنشطته.') }}</p>
             </div>
             <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
                 <label class="fd-check"><input type="hidden" name="all" value="0"><input type="checkbox" name="all" value="1" data-fit-all><span class="font-medium">{{ __('تناسب كل الأنشطة') }}</span></label>

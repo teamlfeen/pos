@@ -14,7 +14,10 @@ use App\Support\ActivityCatalog;
 class SetupAdvisor
 {
     /** كلمات عامة في أسماء الأنشطة لا تدل على نشاط بعينه */
-    private const GENERIC = ['بيع', 'محل', 'محلات', 'متجر', 'مستلزمات', 'خدمات', 'خدمه', 'عام', 'عامه', 'منتجات', 'تجاره', 'اخري', 'مواد', 'وخدمات', 'معدات', 'ادوات'];
+    private const GENERIC = ['shop', 'store', 'general', 'product', 'service', 'supply', 'supplie', 'sale', 'other', 'and', 'equipment', 'tool', 'material', 'trading', 'center', 'centre'];
+
+    /** كلمات عامة عربية */
+    private const GENERIC_AR = ['بيع', 'محل', 'محلات', 'متجر', 'مستلزمات', 'خدمات', 'خدمه', 'عام', 'عامه', 'منتجات', 'تجاره', 'اخري', 'مواد', 'وخدمات', 'معدات', 'ادوات'];
 
     /** مرادفات يكتبها المالك ولا تطابق اسم النشاط حرفيًا (كلمة أو عبارة) */
     private const SYNONYMS = [
@@ -30,7 +33,6 @@ class SetupAdvisor
         'juice' => ['عصير', 'عصاير', 'عصائر', 'juice'],
         'catering' => ['ولائم', 'بوفيه', 'بوفيهات', 'تموين'],
         'supermarket' => ['سوبرماركت', 'سوبر ماركت', 'هايبر'],
-        'grocery' => ['بقاله', 'دكان', 'تموينات'],
         'mobiles' => ['جوال', 'جوالات', 'موبايل', 'phones', 'mobile'],
         'electronics' => ['electronics', 'الكترونيات'],
         'clothing' => ['ملابس', 'ازياء', 'fashion', 'clothes'],
@@ -51,7 +53,9 @@ class SetupAdvisor
         'pets' => ['قطط', 'حيوانات', 'pets'],
         'toys_gifts' => ['العاب', 'هدايا', 'toys', 'gifts'],
         'equipment_rental' => ['تاجير معدات', 'rental'],
-        'building' => ['مواد بناء'],
+        'building' => ['مواد بناء', 'building materials'],
+        'tires' => ['كفرات', 'tyres', 'tyre', 'tires', 'tire', 'batteries', 'battery'],
+        'grocery' => ['بقاله', 'دكان', 'تموينات', 'grocery', 'groceries', 'mini market', 'minimarket'],
     ];
 
     /** منتجات يذكرها المالك ← تصنيف بالاسم نفسه (العربي والإنجليزي) */
@@ -113,6 +117,10 @@ class SetupAdvisor
             $f = [$n];
             foreach (['/^و(?=..)/u', '/^(و|ف)?(بال|كال|فال|لل|ال)(?=...)/u'] as $re) {
                 $f[] = preg_replace($re, '', end($f));
+            }
+
+            if (preg_match('/^[a-z]{4,}$/', $n)) {
+                $f[] = self::singular($n); // الوصف الإنجليزي: tyres ← tyre، batteries ← battery
             }
 
             return array_values(array_unique($f));
@@ -187,14 +195,24 @@ class SetupAdvisor
                 }
                 foreach (preg_split('/\s+/u', self::normalize($label)) as $w) {
                     $w = preg_replace('/^(و|ال)(?=...)/u', '', $w);
-                    if (mb_strlen($w) >= 3 && ! in_array($w, self::GENERIC, true) && $this->find([$w]) !== null) {
+                    if (mb_strlen($w) >= 3 && ! in_array($w, self::GENERIC_AR, true) && $this->find([$w]) !== null) {
+                        $score += 2;
+                    }
+                }
+                // اسم النشاط بالإنجليزية (الوصف قد يُكتب بها: «I sell perfumes»، «grocery store»)
+                $en = self::normalize(trim(preg_replace('/[()&,]/u', ' ', __($def[0], [], 'en'))));
+                if ($en !== self::normalize($label) && $this->find([$en]) !== null) {
+                    $score += 6;
+                }
+                foreach (preg_split('/\s+/u', $en) as $w) {
+                    if (preg_match('/^[a-z]{3,}$/', $w) && ! in_array(self::singular($w), self::GENERIC, true) && $this->find([self::singular($w)]) !== null) {
                         $score += 2;
                     }
                 }
                 foreach ($def[1] ?? [] as $cat) {
                     foreach (preg_split('/\s+/u', self::normalize($cat)) as $w) {
                         $w = preg_replace('/^(و|ال)(?=...)/u', '', $w);
-                        if (mb_strlen($w) >= 4 && ! in_array($w, self::GENERIC, true) && $this->find([$w]) !== null) {
+                        if (mb_strlen($w) >= 4 && ! in_array($w, self::GENERIC_AR, true) && $this->find([$w]) !== null) {
                             $score += 1;
                         }
                     }
@@ -271,6 +289,16 @@ class SetupAdvisor
         }
 
         return null;
+    }
+
+    /** مفرد الكلمة الإنجليزية للمطابقة (batteries ← battery، perfumes ← perfume، glass ← glass) */
+    private static function singular(string $w): string
+    {
+        return match (true) {
+            str_ends_with($w, 'ies') && strlen($w) > 4 => substr($w, 0, -3).'y',
+            str_ends_with($w, 'ss') || ! str_ends_with($w, 's') || strlen($w) < 4 => $w,
+            default => substr($w, 0, -1),
+        };
     }
 
     /** توحيد الهمزات والتاء المربوطة والياء والتشكيل للمطابقة */

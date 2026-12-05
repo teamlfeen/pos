@@ -23,7 +23,7 @@
             @if ($view === 'both')
                 {{-- التبديل بين العرضين، ويُحفظ اختيار العميل على جهازه --}}
                 <div class="flex rounded-xl border border-slate-200 p-0.5 text-sm dark:border-slate-700" role="group" aria-label="{{ __('طريقة العرض') }}" data-view-switch>
-                    @foreach (['both' => __('الكل'), 'list' => __('القائمة'), 'map' => __('الخريطة')] as $k => $label)
+                    @foreach (['both' => __('الكل'), 'list' => __('عرض القائمة'), 'map' => __('الخريطة')] as $k => $label)
                         <button type="button" class="rounded-lg px-3 py-1.5 font-medium text-slate-600 hover:text-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white dark:text-slate-300 dark:hover:text-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900" data-view-btn="{{ $k }}" aria-pressed="{{ $k === 'both' ? 'true' : 'false' }}">{{ $label }}</button>
                     @endforeach
                 </div>

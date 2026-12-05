@@ -133,7 +133,7 @@
         <div class="fd-sec">{{ __('المخزون') }}</div>
         @php $srcHelp = ['location' => __('يُعرض رصيد موقع التجهيز وحده، ومنه يُحجز ويُخصم.'), 'branch' => __('يُعرض مجموع المتاح في كل مواقع الفرع، ويُجهَّز الطلب من الموقع الذي يغطيه.'), 'all' => __('يُعرض مجموع المتاح في كل الفروع النشطة، ويُجهَّز الطلب من موقع التجهيز إن غطّاه، وإلا من الموقع الذي يغطيه بأكبر رصيد، ويمكن تحويله من صفحة الطلب.')]; @endphp
         <div><label class="label" for="st-src">{{ __('مصدر المخزون') }}</label><select id="st-src" name="stock_source" class="input" data-on-open onchange="stockSourceUi(this.form)">@foreach (\App\Models\OnlineStore::STOCK_SOURCES as $k => $label)<option value="{{ $k }}" data-help="{{ $srcHelp[$k] }}">{{ __($label) }}</option>@endforeach</select><div id="st-src-help" class="mt-1 text-xs text-slate-500">{{ $srcHelp['location'] }}</div></div>
-        @unless (\App\Models\OnlineStore::reserveLock())
+        @unless (\App\Models\OnlineStore::reserveLockFor(auth()->user()->establishment))
             <div><label class="label" for="st-reserve">{{ __('حجز الكمية') }}</label><select id="st-reserve" name="reserve_on" class="input">@foreach (\App\Models\OnlineStore::RESERVE_ON as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach</select>
                 <p class="mt-1 text-xs text-slate-500">{{ __('عند وصول الطلب: لا تُباع الكمية نفسها لعميل آخر قبل قبوله، ويُفك الحجز إذا رُفض الطلب أو أُلغي.') }}</p></div>
         @endunless

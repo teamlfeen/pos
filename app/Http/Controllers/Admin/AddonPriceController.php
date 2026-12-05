@@ -26,9 +26,9 @@ class AddonPriceController extends Controller
         $period = in_array($request->query('period'), ['month', '30', 'year', 'all'], true) ? $request->query('period') : 'year';
         $tz = config('app.display_timezone');
         $from = match ($period) {
-            'month' => now($tz)->startOfMonth()->utc(),
+            'month' => now($tz)->startOfMonth()->setTimezone(config('app.timezone')),
             '30' => now()->subDays(30),
-            'year' => now($tz)->startOfYear()->utc(),
+            'year' => now($tz)->startOfYear()->setTimezone(config('app.timezone')),
             'all' => null,
         };
 

@@ -31,7 +31,7 @@
                 </select>
             @endif
             <select name="days" class="input w-full !py-1.5 sm:w-auto" onchange="this.form.submit()" aria-label="{{ __('الفترة') }}">
-                @foreach ([7, 30, 90] as $d)<option value="{{ $d }}" @selected($days === $d)>{{ __('آخر :n يومًا', ['n' => $d]) }}</option>@endforeach
+                @foreach ([7, 30, 90] as $d)<option value="{{ $d }}" @selected($days === $d)>{{ __($d <= 10 ? 'آخر :n أيام' : 'آخر :n يومًا', ['n' => $d]) }}</option>@endforeach
             </select>
         </form>
 

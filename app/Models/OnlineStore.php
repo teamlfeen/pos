@@ -82,10 +82,16 @@ class OnlineStore extends Model
         return isset(self::RESERVE_ON[$lock]) ? $lock : null;
     }
 
+    /** ما ثبّتته المنصة لمتاجر منشأة بعينها (ضوابط المنشأة) أو لكل المتاجر — null = يختار التاجر */
+    public static function reserveLockFor(?Establishment $est): ?string
+    {
+        return \App\Platform\PosControls::lock($est, 'online_reserve')['value'] ?? self::reserveLock();
+    }
+
     /** وقت الحجز الفعلي لهذا المتجر */
     public function reserveOn(): string
     {
-        return self::reserveLock() ?? (isset(self::RESERVE_ON[$this->reserve_on]) ? $this->reserve_on : 'order');
+        return self::reserveLockFor($this->establishment) ?? (isset(self::RESERVE_ON[$this->reserve_on]) ? $this->reserve_on : 'order');
     }
 
     /** مصدر المخزون: ما يُعرض للعميل ويُحجز ويُخصم منه */
@@ -243,7 +249,7 @@ class OnlineStore extends Model
     }
 
     /** الرسالة الجاهزة الافتراضية لزر واتساب الفرع */
-    public const BRANCH_WA_TEXT = 'مرحبًا، أتواصل معكم من متجر {store} بخصوص فرع {branch}';
+    public const BRANCH_WA_TEXT = 'مرحبًا، أتواصل معكم من {store} بخصوص {branch}';
 
     /** عرض صفحة الفروع: خريطة وقائمة (افتراضي)، أو قائمة فقط، أو خريطة فقط */
     public const BRANCH_VIEWS = ['both' => 'خريطة وقائمة', 'list' => 'قائمة فقط', 'map' => 'خريطة فقط'];

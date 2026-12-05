@@ -210,6 +210,30 @@ class OnlineOrdersTest extends TestCase
         $this->assertSame('accept', $this->store->fresh()->reserveOn()); // اختيار التاجر المحفوظ يعود
     }
 
+    public function test_platform_can_lock_the_reservation_for_one_store_only(): void
+    {
+        // TAS-2879: التثبيت لمتجر منشأة بعينها من صفحتها في لوحة المنصة (ضوابط المنشأة)، ويتقدم على العام
+        $this->store->update(['reserve_on' => 'order']);
+        $admin = \App\Models\PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $est = $this->store->establishment;
+        $this->actingAs($admin, 'platform')->get(route('admin.stores.show', $est))->assertOk()->assertSee('حجز كمية طلبات المتجر الإلكتروني');
+        $this->put(route('admin.stores.pos-controls', $est), ['c' => ['online_reserve' => 'accept'], 'reason' => 'متجر مرتجعات كثيرة'])->assertSessionHasNoErrors();
+        $this->assertSame('accept', $this->store->fresh()->reserveOn());
+        $this->assertNull(OnlineStore::reserveLock()); // بقية المتاجر يختار تجارها
+
+        $this->actingAs($this->owner)->get(route('online-stores.index'))->assertOk()->assertDontSee('name="reserve_on"', false);
+        $this->put(route('online-stores.update', $this->store), $this->store->only(['name', 'slug', 'branch_id', 'location_id', 'stock_source']) + ['pickup' => 1, 'is_active' => 1, 'reserve_on' => 'order'])->assertSessionHasNoErrors();
+        $this->assertFalse(OnlineOrder::where('number', $this->order(2)->json('number'))->first()->holds_stock);
+
+        // يتقدم على التثبيت العام، وفتحه يعيد اختيار التاجر
+        \App\Models\PlatformSetting::put('online_reserve', ['lock' => 'order']);
+        $this->assertSame('accept', $this->store->fresh()->reserveOn());
+        $this->actingAs($admin, 'platform')->put(route('admin.stores.pos-controls', $est), ['c' => ['online_reserve' => ''], 'reason' => 'إلغاء التثبيت'])->assertSessionHasNoErrors();
+        $this->assertSame('order', $this->store->fresh()->reserveOn());
+        \App\Models\PlatformSetting::put('online_reserve', null);
+        $this->assertSame('order', $this->store->fresh()->reserveOn());
+    }
+
     public function test_pos_turns_the_order_into_an_invoice_at_the_ordered_price_with_delivery(): void
     {
         $order = OnlineOrder::where('number', $this->order(2, ['fulfilment' => 'delivery', 'address' => 'حي النرجس'])->json('number'))->first();

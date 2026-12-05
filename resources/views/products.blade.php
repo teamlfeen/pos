@@ -1,4 +1,4 @@
-@php $canStock = auth()->user()->can('stock'); $canCount = auth()->user()->can('stock-count'); $canCost = auth()->user()->can('stock-cost'); @endphp
+@php $canStock = auth()->user()->can('stock'); $u = auth()->user(); $canCreate = $u->canRoute('products.store', 'POST'); $canImport = $u->canRoute('imports.index'); $canLabels = $u->canRoute('labels.index'); $canCount = auth()->user()->can('stock-count'); $canCost = auth()->user()->can('stock-cost'); @endphp
 <x-layouts.app :title="__('الأصناف والمخزون')">
     {{-- الأزرار الثانوية في قائمة «الإجراءات» و«+ صنف» وحده ظاهرًا (طلب حسن 02/12) --}}
     <x-slot:actions>
@@ -6,14 +6,12 @@
             <summary class="btn btn-ghost list-none" aria-haspopup="menu">{{ __('الإجراءات') }}<svg class="size-4 transition [[open]>summary>&]:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
             <div class="absolute end-0 z-40 mt-2 w-60 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900" role="menu">
                 <a role="menuitem" id="listExport" href="{{ request()->fullUrlWithQuery(['export' => 'xlsx', 'page' => null]) }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" title="{{ __('تصدير القائمة الحالية إلى Excel بالتصفية والبحث الحاليين، وبأعمدة قالب الاستيراد') }}">{{ __('تصدير Excel') }}</a>
-                @if ($canStock)
-                    <a role="menuitem" href="{{ route('imports.index', ['type' => 'products']) }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('استيراد') }}</a>
-                    <a role="menuitem" href="{{ route('labels.index') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('ملصقات') }}</a>
-                    <button type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" onclick="this.closest('details').open = false; document.getElementById('dlg-cats').showModal()">{{ __('التصنيفات') }}</button>
-                @endif
+                @if ($canImport)<a role="menuitem" href="{{ route('imports.index', ['type' => 'products']) }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('استيراد') }}</a>@endif
+                @if ($canLabels)<a role="menuitem" href="{{ route('labels.index') }}" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800">{{ __('ملصقات') }}</a>@endif
+                @if ($canStock)<button type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800" onclick="this.closest('details').open = false; document.getElementById('dlg-cats').showModal()">{{ __('التصنيفات') }}</button>@endif
             </div>
         </details>
-        @if ($canStock)<button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif
+        @if ($canCreate)<button type="button" class="btn btn-primary" onclick='openProduct({type: "stock", unit: {{ json_encode(__('حبة')) }}, is_active: 1})'>+ {{ __('صنف') }}</button>@endif
     </x-slot:actions>
     @include('partials.addon-suggest', ['only' => ['scale', 'batches', 'serials', 'production', 'recalls']])
     @php
@@ -24,7 +22,7 @@
     <div class="mb-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5" data-stats-full>
         <x-stat :label="__('الأصناف')" :value="$summary['products']" :hint="__(':a غير مفعّل · :b خدمة', ['a' => $summary['inactive'], 'b' => $summary['services']])" />
         @if ($canCost)<x-stat :label="__('قيمة المخزون (بالتكلفة)')" :value="$summary['stock_cost']" money />@endif
-        <x-stat :label="__('قيمة المخزون (بسعر البيع)')" :value="$summary['stock_retail']" money tone="good" :hint="__('ربح متوقع :n', ['n' => number_format($summary['stock_retail'] - $summary['stock_cost'], 2)])" />
+        <x-stat :label="__('قيمة المخزون (بسعر البيع)')" :value="$summary['stock_retail']" money tone="good" :hint="$canCost ? __('ربح متوقع :n', ['n' => number_format($summary['stock_retail'] - $summary['stock_cost'], 2)]) : null" />
         <x-stat :label="__('وصل حد الطلب')" :value="$summary['low']" :tone="$summary['low'] ? 'warn' : null" :hint="__('صنف × موقع — اضغط للتصفية')" :href="route('products', ['stock' => 'low'])" />
         <x-stat :label="__('أصناف مصنّعة')" :value="$summary['manufactured']" :hint="__('لها وصفة مكونات')" />
     </div>

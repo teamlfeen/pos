@@ -36,7 +36,7 @@ class StoreAccountController extends Controller
         }
 
         return view('store.login', ['store' => $store, 'est' => $store->establishment, 'next' => $next, 'enabled' => StoreCustomers::enabled(), 'account' => $account,
-            'customer' => null, 'cats' => collect(), 'products' => [], 'cur' => Currency::symbol($store->establishment->currency), 'loginOn' => StoreCustomers::enabled(), 'checkout' => $request->query('next') === 'checkout']);
+            'customer' => null, 'cats' => app(StorefrontController::class)->sharedFor($store)['cats'], 'products' => [], 'cur' => Currency::symbol($store->establishment->currency), 'loginOn' => StoreCustomers::enabled(), 'checkout' => $request->query('next') === 'checkout']);
     }
 
     public function sendCode(Request $request, string $slug): JsonResponse

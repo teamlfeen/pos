@@ -62,7 +62,7 @@ class StoreBranchesPageTest extends TestCase
         $this->branch->update(['phone' => '011 222 3344', 'whatsapp' => '0551234567']);
         $page = $this->get(route('store.branches', $this->store->slug))->assertOk();
         $page->assertSee('href="tel:0112223344"', false)->assertSee('data-wa>', false);
-        $text = rawurlencode('مرحبًا، أتواصل معكم من متجر '.$this->store->title().' بخصوص فرع '.$this->branch->name);
+        $text = rawurlencode('مرحبًا، أتواصل معكم من '.$this->store->title().' بخصوص '.$this->branch->name);
         $page->assertSee('https://wa.me/966551234567?text='.$text, false);
 
         // رسالة التاجر بمتغيراتها

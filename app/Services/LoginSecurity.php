@@ -195,6 +195,7 @@ class LoginSecurity
             $c['method'] = $method;
             $c['code'] = null;
             $c['attempts'] = 0;
+            $c['sent_at'] = null; // من لم يصله الرمز بقناة يطلبه بأخرى فورًا (عدد الإرسال الكلي محدود بـ MAX_SENDS)
         }
         if ($c['method'] !== 'totp') {
             $c = self::send($u, $c);

@@ -444,7 +444,7 @@ const CO = (() => {
         $('tSave').textContent = '−' + money(save); $('tSaveRow').classList.toggle('hidden', !(save > 0)); $('tSaveRow').classList.toggle('flex', save > 0);
         const del = fulfilment() === 'delivery', needZone = del && !!quote?.zone_required;
         // فرع الاستلام وتغطيته لأصناف السلة المخزنية
-        if (pickup) {
+        if (pickup && !DIGITAL) {
             $('pickBox').classList.toggle('hidden', del || !quote?.pickup?.length);
             if (quote) pk = pickup.update({list: quote.pickup || [], need: Object.fromEntries(rows.filter(r => products.find(p => p.id === r.id).stock !== null).map(r => [r.id, Cart.ofProduct(c, r.id)]))});
         }

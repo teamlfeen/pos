@@ -287,4 +287,14 @@ class SignupFlowTest extends TestCase
         $this->get(route('signup.verification', ['lang' => 'ar']))->assertSee('dir="rtl"', false)->assertSee('إعادة إرسال الرمز');
         $this->assertSame('ar', $this->req()->locale);
     }
+
+    public function test_setup_advisor_understands_english_descriptions(): void
+    {
+        // TAS-3102: الوصف الإنجليزي يُفهم كالعربي (أسماء الأنشطة بالإنجليزية، والجمع، وtyres البريطانية)
+        foreach (['I sell car tyres and batteries in a shop' => 'tires', 'grocery store' => 'grocery', 'I sell perfumes' => 'perfumes', 'coffee shop' => 'cafe', 'محل لبيع إطارات وبطاريات السيارات' => 'tires'] as $text => $kind) {
+            $r = \App\Platform\SetupAdvisor::analyze($text);
+            $this->assertTrue($r['matched'], $text);
+            $this->assertSame($kind, $r['kind'], $text);
+        }
+    }
 }

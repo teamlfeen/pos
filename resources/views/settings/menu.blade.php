@@ -265,7 +265,7 @@
                         <div @class(['flex min-w-0 items-stretch overflow-hidden rounded-lg border focus-within:border-slate-900 dark:focus-within:border-white', 'border-red-500' => $errors->has('menu_slug'), 'border-slate-300 dark:border-slate-700' => ! $errors->has('menu_slug')]) dir="ltr">
                             <span class="flex shrink items-center truncate bg-slate-50 px-2 text-xs text-slate-500 dark:bg-slate-800/60" title="{{ $base }}">{{ preg_replace('~^https?://~', '', $base) }}</span>
                             <input id="mSlug" name="menu_slug" class="min-w-0 flex-1 bg-transparent px-2 py-1.5 text-sm outline-none" maxlength="{{ \App\Services\MenuSlug::MAX }}" autocomplete="off" spellcheck="false"
-                                value="{{ old('menu_slug', $branch->menu_slug) }}" placeholder="{{ $suggest ?? 'cookieme' }}" pattern="[a-zA-Z0-9][a-zA-Z0-9 _-]*" data-base="{{ $base }}" data-saved="{{ $branch->menu_slug }}">
+                                value="{{ old('menu_slug', $branch->menu_slug) }}" placeholder="{{ $suggest ?? 'cookieme' }}" pattern="[a-zA-Z0-9][a-zA-Z0-9 _\-]*" data-base="{{ $base }}" data-saved="{{ $branch->menu_slug }}">
                         </div>
                         @error('menu_slug')<p class="text-xs text-red-600">{{ $message }}</p>@enderror
                         <p class="text-xs text-slate-500">{{ __('أحرف إنجليزية صغيرة وأرقام وشرطة، من :min إلى :max حرفًا. الرابط القديم ورمز QR المطبوع يحوّلان إلى الجديد تلقائيًا.', ['min' => \App\Services\MenuSlug::MIN, 'max' => \App\Services\MenuSlug::MAX]) }}</p>

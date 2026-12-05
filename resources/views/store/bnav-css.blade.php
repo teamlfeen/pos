@@ -64,7 +64,7 @@
         .store-bnav-ind-expand .store-bnav-item[aria-current]::before { inset: .55rem .2rem; border-radius: 9999px; background: color-mix(in srgb, var(--bn-active) 14%, transparent); }
         /* الشعار: في الوسط بين العناصر، أو زر دائري بارز فوق الشريط */
         .store-bnav-logo > b > img, .store-bnav-logo > b > span:not([data-cart-count]) { width: 2rem; height: 2rem; border-radius: .6rem; object-fit: contain; }
-        .store-bnav-logo > b > span:not([data-cart-count]) { display: grid; place-items: center; background: var(--bn-active); color: var(--color-white); font-weight: 800; font-size: 1rem; }
+        .store-bnav-logo > b > span:not([data-cart-count]) { display: grid; place-items: center; background: var(--bn-active); color: var(--bn-on); font-weight: 800; font-size: 1rem; }
         .store-bnav-raised .store-bnav-logo { overflow: visible; }
         .store-bnav-raised .store-bnav-logo > b { position: absolute; top: -1.25rem; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; border-radius: 9999px; background: var(--color-white); box-shadow: 0 0 0 4px color-mix(in srgb, var(--bn-base) 100%, transparent), 0 8px 20px -6px rgb(15 23 42 / .35); }
         .dark .store-bnav-raised .store-bnav-logo > b { background: var(--color-slate-800); }

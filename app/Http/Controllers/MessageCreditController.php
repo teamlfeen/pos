@@ -24,7 +24,7 @@ class MessageCreditController extends Controller
         $est = $request->user()->establishment;
         $tz = config('app.display_timezone');
         $data = $request->validate(['tier' => ['nullable', Rule::in(array_keys(Outbox::TIERS))], 'status' => ['nullable', Rule::in(['sent', 'failed', 'blocked'])]]);
-        $monthFrom = now($tz)->startOfMonth()->utc();
+        $monthFrom = now($tz)->startOfMonth()->setTimezone(config('app.timezone'));
 
         return view('settings.message-credits', [
             'settings' => MessageCredits::settings(),

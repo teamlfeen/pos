@@ -78,8 +78,9 @@ class TwoFactorLoginTest extends TestCase
     {
         Mail::fake();
         $this->post('/login', ['email' => 'admin@sabeel.test', 'password' => 'Admin@123']);
-        $this->travel(61)->seconds();
+        // تغيير القناة لا ينتظر مهلة الدقيقة (من لم يصله SMS يطلب البريد فورًا)، وإعادة الإرسال بالقناة نفسها تنتظرها
         $this->post(route('login.verify.resend'), ['method' => 'email'])->assertSessionHas('status');
+        $this->post(route('login.verify.resend'), ['method' => 'email'])->assertSessionHasErrors('code');
         $page = $this->get(route('login.verify'))->assertSee('ad•••@sabeel.test');
         $this->post(route('login.verify.submit'), ['code' => $this->debugCode($page), 'trust' => 1])->assertSessionHasNoErrors()->assertRedirect();
         $this->assertAuthenticated();

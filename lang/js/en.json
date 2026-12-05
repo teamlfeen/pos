@@ -1609,5 +1609,7 @@
     "أُلغي طلبك السابق لأنك رجعت قبل إتمام الدفع، وسلتك كما كانت.": "Your previous order was cancelled because you came back before completing payment. Your cart is as it was.",
     "صلاحية الرابط": "Link validity",
     "تتابع البيع بعد إرساله، ويصلك تنبيه عند الدفع.": "Carry on selling after sending it; you get an alert when it is paid.",
-    "تغيّرت صلاحية الرابط.": "The link validity was changed."
+    "تغيّرت صلاحية الرابط.": "The link validity was changed.",
+    "الطباعة التلقائية: متوقفة": "Auto print: off",
+    "الطباعة التلقائية: تعمل": "Auto print: on"
 }

@@ -31,6 +31,8 @@ class PosControls
         'discount_cap' => ['label' => 'أعلى نسبة خصم بلا موافقة مدير', 'type' => 'number', 'min' => 0, 'max' => 100],
         'max_tabs' => ['label' => 'أقصى عدد للفواتير المفتوحة في الصندوق', 'type' => 'int', 'min' => 1, 'max' => self::MAX_TABS],
         'card_methods' => ['label' => 'عرض البطاقات (مدى وفيزا وماستركارد وApple Pay)', 'type' => 'choice', 'options' => \App\Services\PosPayLinks::CARD_MODES],
+        // حجز الكمية لمتجر هذه المنشأة وحده (TAS-2879)، ويتقدم على التثبيت العام في «إعدادات المتاجر»
+        'online_reserve' => ['label' => 'حجز كمية طلبات المتجر الإلكتروني', 'type' => 'choice', 'options' => \App\Models\OnlineStore::RESERVE_ON],
     ];
 
     public const BOOL_OPTIONS = ['1' => 'مسموح', '0' => 'ممنوع'];
@@ -112,6 +114,8 @@ class PosControls
             'pos_mode' => __('حسب إعداد كل صندوق'),
             'discount_cap' => $p['discount_cap'] === null ? __('بلا حد (حد كل دور فقط)') : self::valueLabel($key, $p['discount_cap']),
             'max_tabs' => (string) self::MAX_TABS,
+            'online_reserve' => ($g = \App\Models\OnlineStore::reserveLock()) ? __('مثبّت لكل المتاجر: :v', ['v' => self::valueLabel($key, $g)])
+                : (($s = \App\Models\OnlineStore::where('establishment_id', $est->id)->first()) ? self::valueLabel($key, $s->reserveOn()) : __('لا متجر إلكتروني')),
             'card_methods' => __('حسب إعداد المنصة العام: :v', ['v' => self::valueLabel($key, \App\Services\StorePayments::platform()['card_mode'] ?? 'all')]),
             default => '—',
         };

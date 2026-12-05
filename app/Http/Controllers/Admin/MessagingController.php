@@ -23,7 +23,7 @@ class MessagingController extends Controller
         $tz = config('app.display_timezone');
         $month = $request->validate(['month' => ['nullable', 'date_format:Y-m']])['month'] ?? now($tz)->format('Y-m');
         $from = Carbon::createFromFormat('Y-m-d', $month.'-01', $tz)->startOfMonth();
-        $range = [$from->copy()->utc(), $from->copy()->endOfMonth()->utc()];
+        $range = [$from->copy()->setTimezone(config('app.timezone')), $from->copy()->endOfMonth()->setTimezone(config('app.timezone'))];
 
         $byTier = MessageLog::query()->whereBetween('created_at', $range)->where('status', 'sent')
             ->selectRaw('tier, COUNT(*) AS n, SUM(cost) AS revenue, SUM(platform_cost) AS platform_cost')->groupBy('tier')->reorder()->get()->keyBy('tier');

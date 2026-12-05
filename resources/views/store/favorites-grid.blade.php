@@ -9,10 +9,10 @@
     <div class="grid gap-3 {{ \App\Models\OnlineStore::gridClass($grid, (bool) $customer) }}" @if ($gs = \App\Models\OnlineStore::gridStyle($grid)) style="{{ $gs }}" @endif data-fav-grid>
         @foreach ($tiles as $t)
             <div class="relative flex flex-col gap-2" data-fav-item="{{ $t['pid'] }}" data-out="{{ $t['stock'] !== null && $t['stock'] <= 0 ? 1 : 0 }}">
-                <div data-restocked="{{ isset($back[$t['pid']]) ? 1 : 0 }}" class="{{ isset($back[$t['pid']]) ? 'flex' : 'hidden' }} pointer-events-none absolute start-2 top-12 z-[1] items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white shadow dark:bg-white dark:text-slate-900">
+                @include('store.card', ['t' => $t])
+                <div data-restocked="{{ isset($back[$t['pid']]) ? 1 : 0 }}" class="{{ isset($back[$t['pid']]) ? 'flex' : 'hidden' }} self-center items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white shadow dark:bg-white dark:text-slate-900">
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>{{ __('عاد متوفرًا') }}
                 </div>
-                @include('store.card', ['t' => $t])
                 <button type="button" data-fav="{{ $t['pid'] }}" data-fav-remove class="self-center text-xs text-slate-500 underline-offset-2 hover:text-slate-900 hover:underline dark:hover:text-white">{{ __('إزالة') }}</button>
             </div>
         @endforeach

@@ -8,8 +8,8 @@ use App\Models\PlatformSetting;
 
 /**
  * ربط الإضافات بنوع النشاط (TAS-2951) بدليل الأنشطة (ActivityCatalog) كما في أنواع الفروع (SITE_FOR):
- * لكل إضافة القطاعات والأنشطة التي تناسبها، أو all = تناسب كل نشاط. صفحة الإضافات تعرض المناسب لأنشطة المنشأة أولًا
- * والباقي تحت «إضافات أخرى»، والمفعّل يظهر دائمًا. المنصة تعدّل الخريطة لكل إضافة (platform_settings.addon_fit).
+ * لكل إضافة القطاعات والأنشطة التي تناسبها، أو all = تناسب كل نشاط. صفحة الإضافات تعرض المناسب لأنشطة المنشأة فقط
+ * وتخفي الباقي (طلب حسن 05/12)، والمفعّل يظهر دائمًا ليُوقف. المنصة تعدّل الخريطة لكل إضافة (platform_settings.addon_fit).
  * start = أنشطة تبدأ بالإضافة مفعّلة عند التسجيل (فوق ما يحدده StoreProvisioner).
  */
 final class AddonFit
@@ -161,6 +161,6 @@ final class AddonFit
         }
         $names = [...array_map(fn ($s) => __(ActivityCatalog::SECTORS[$s]['label'] ?? $s), $r['sectors']), ...array_map(fn ($k) => __(ActivityCatalog::kinds()[$k] ?? $k), $r['kinds'])];
 
-        return $names ? implode('، ', $names) : __('لا نشاط (تظهر تحت «إضافات أخرى» دائمًا)');
+        return $names ? implode('، ', $names) : __('لا نشاط (لا تظهر إلا لمن فعّلها)');
     }
 }
