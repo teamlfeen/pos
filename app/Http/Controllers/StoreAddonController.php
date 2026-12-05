@@ -234,7 +234,7 @@ class StoreAddonController extends Controller
         if (($s['mode'] ?? 'platform') !== 'own') {
             return $back->with('error', __('التحقق للحساب الخاص فقط.'));
         }
-        $provider = Bnpl::make($method, $s);
+        $provider = Bnpl::make($method, ['sandbox' => StorePayments::sandbox($store)] + $s);
         if (! $provider->configured()) {
             return $back->with('error', __('أكمل بيانات حسابك لدى :provider، أو اختر «حساب المنصة».', ['provider' => __(StorePayments::METHODS[$method][0])]));
         }

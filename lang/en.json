@@ -17130,5 +17130,8 @@
     "الدفع بالبطاقة غير متاح الآن. حاول بعد قليل أو تواصل مع الدعم.": "Card payment is not available right now. Try again shortly or contact support.",
     "أُوقف دفع الاشتراكات بالبطاقة حتى يُفعَّل من جديد.": "Subscription card payments are off until they are turned on again.",
     "يدفع التاجر الاشتراك والإضافات ورصيد الرسائل بمدى أو البطاقات في نموذج واحد بصفحتنا، عبر HyperPay بمفاتيح المنصة أدناه، بلا Apple Pay. وما دام متوقفًا يتعطّل الدفع في صفحة الاشتراك (لا تحويل بنكي)، ويتوقف الخصم التلقائي من البطاقات المحفوظة.": "Merchants pay the subscription, add-ons and SMS balance with mada or cards in a single form on our page, through HyperPay with the platform keys below, without Apple Pay. While it is off, payment on the subscription page is disabled (no bank transfer), and automatic charges to saved cards stop.",
-    "رفضت :provider رمز الواجهة في بيئة الإنتاج. أنشئ رمزًا جديدًا من بوابة :provider للتجار (الإعدادات ← API) وانسخه كاملًا، أو اطلب من :provider تفعيل وصول حسابك إلى الواجهة البرمجية.": ":provider rejected the API token in production. Create a new token in the :provider merchant portal (Settings → API) and copy it in full, or ask :provider to enable API access for your account."
+    "رفضت :provider رمز الواجهة في بيئة :env. أنشئ رمزًا جديدًا من بوابة :provider للتجار (الإعدادات ← API) وانسخه كاملًا، أو اطلب من :provider تفعيل وصول حسابك إلى الواجهة البرمجية.": ":provider rejected the API token in the :env environment. Create a new token in the :provider merchant portal (Settings → API) and copy it in full, or ask :provider to enable API access for your account.",
+    "بيئة مزودي الدفع لحسابات المتجر الخاصة (تمارا وتابي والبطاقات)": "Payment provider environment for the store's own accounts (Tamara, Tabby and cards)",
+    "الإنتاج (لا يغيّره التاجر)": "Production (the merchant cannot change it)",
+    "بيئة التجربة (من المنصة)": "Test environment (set by the platform)"
 }

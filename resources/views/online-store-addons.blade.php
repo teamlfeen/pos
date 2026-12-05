@@ -293,7 +293,7 @@
                             @endphp
                             <tr data-pay-row="{{ $m }}">
                                 <td class="whitespace-nowrap"><div class="flex items-center gap-2 font-semibold">{{ __(StorePayments::METHODS[$m][0]) }} @include('store.pay-icons', ['only' => $m === 'card' ? ['mada', 'visa', 'mastercard', 'applepay'] : [$m], 'wrap' => false])</div></td>
-                                <td class="whitespace-nowrap text-sm">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('حسابي الخاص') : __('حساب المنصة') }}
+                                <td class="whitespace-nowrap text-sm">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('حسابي الخاص') : __('حساب المنصة') }}@if (($ps['mode'] ?? '') === 'own' && \App\Services\StorePayments::sandbox($store)) <span class="badge badge-warn" data-sandbox>{{ __('بيئة التجربة (من المنصة)') }}</span>@endif
                                     @if (($ps['mode'] ?? '') === 'own' && $m !== 'card')
                                         {{-- نتيجة «تحقق من المفاتيح» (TAS-3011) --}}
                                         @php $chk = $ps['checked'] ?? null; @endphp

@@ -22,6 +22,7 @@ use App\Payments\LfeenPayments\Payments as LfeenGateway;
 use App\Payments\PaymentLinkException;
 use App\Payments\Tabby;
 use App\Payments\Tamara;
+use App\Platform\PosControls;
 use App\Support\Addons;
 use App\Support\Iban;
 use App\Support\StoreDomain;
@@ -197,14 +198,20 @@ class StorePayments
     {
         $s = self::setting($store, 'card');
 
-        return ($s['mode'] ?? 'platform') === 'own' ? $this->hyperpay->using(['token' => $s['token'] ?? null, 'entities' => (array) ($s['entities'] ?? []), 'webhook_secret' => $s['webhook_secret'] ?? null, 'live' => true]) : $this->hyperpay;
+        return ($s['mode'] ?? 'platform') === 'own' ? $this->hyperpay->using(['token' => $s['token'] ?? null, 'entities' => (array) ($s['entities'] ?? []), 'webhook_secret' => $s['webhook_secret'] ?? null, 'live' => ! self::sandbox($store)]) : $this->hyperpay;
     }
 
     public function bnpl(OnlineStore $store, string $provider): Bnpl
     {
         $s = self::setting($store, $provider);
 
-        return Bnpl::make($provider, ($s['mode'] ?? 'platform') === 'own' ? $s : (self::platform()[$provider] ?? []));
+        return Bnpl::make($provider, ($s['mode'] ?? 'platform') === 'own' ? ['sandbox' => self::sandbox($store)] + $s : (self::platform()[$provider] ?? []));
+    }
+
+    /** بيئة التجربة لحسابات المتجر الخاصة: يثبّتها فريق المنصة فقط (ضابط payments_env)، والأصل الإنتاج. حساب المنصة على الإنتاج دائمًا */
+    public static function sandbox(OnlineStore $store): bool
+    {
+        return PosControls::value($store->establishment, 'payments_env', 'live') === 'test';
     }
 
     /**

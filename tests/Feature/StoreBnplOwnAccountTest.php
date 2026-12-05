@@ -135,6 +135,30 @@ class StoreBnplOwnAccountTest extends TestCase
         $this->get(route('online-stores.payments', $this->store))->assertOk()->assertDontSee('name="live"', false);
     }
 
+    public function test_only_the_platform_sets_the_test_environment_for_the_store_own_accounts(): void
+    {
+        $this->saveTamara();
+        $admin = \App\Models\PlatformAdmin::query()->firstOrFail();
+        $est = $this->store->establishment;
+        $this->actingAs($admin, 'platform')->put(route('admin.stores.pos-controls', $est), ['c' => ['payments_env' => 'test'], 'reason' => 'تجربة تمارا قبل الإطلاق'])->assertSessionHas('status');
+        $this->assertTrue(StorePayments::sandbox($this->store->fresh()));
+
+        Http::fake(['api.tamara.co/*' => Http::response(['message' => 'Invalid credentials'], 401),
+            'api-sandbox.tamara.co/checkout/payment-types*' => Http::response([['name' => 'PAY_BY_INSTALMENTS']]), 'api-sandbox.tamara.co/webhooks' => Http::response(['webhook_id' => 'wh-test'])]);
+        $this->actingAs($this->owner)->post(route('online-stores.payments.check', [$this->store, 'tamara']))->assertSessionHas('status');
+        Http::assertNotSent(fn (HttpRequest $r) => str_starts_with($r->url(), 'https://api.tamara.co/'));
+        $this->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('data-sandbox', false);
+
+        // حساب المنصة على الإنتاج دائمًا حتى مع بيئة التجربة للمتجر
+        $this->actingAs($this->owner)->put(route('online-stores.payments.update', [$this->store, 'tamara']), ['on' => 1, 'mode' => 'platform']);
+        \App\Models\PlatformSetting::put('store_payments', ['tamara' => ['token' => 'platform_token', 'notification_key' => 'nk', 'live' => false]]);
+        $this->assertSame('https://api.tamara.co', (fn () => $this->url())->call(app(StorePayments::class)->bnpl($this->store->fresh(), 'tamara')));
+
+        // إعادة الضابط إلى الأصل: الإنتاج
+        $this->actingAs($admin, 'platform')->put(route('admin.stores.pos-controls', $est), ['c' => ['payments_env' => ''], 'reason' => 'انتهت التجربة']);
+        $this->assertFalse(StorePayments::sandbox($this->store->fresh()));
+    }
+
     public function test_only_the_owner_checks_and_only_for_the_own_account(): void
     {
         $this->actingAs($this->owner)->post(route('online-stores.payments.check', [$this->store, 'tabby']))->assertSessionHas('error');

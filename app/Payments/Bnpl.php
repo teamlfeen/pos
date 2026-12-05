@@ -17,10 +17,10 @@ abstract class Bnpl
     public const NAMES = ['tabby' => 'تابي', 'tamara' => 'تمارا'];
 
     /** @param  array{secret_key?:string, token?:string, merchant_code?:string, live?:bool}  $creds */
-    /** المتاجر تُفعَّل على بيئة الإنتاج فقط (طلب حسن 05/12): لا بيئة تجربة ولا تبديل إليها */
+    /** الإنتاج دائمًا (طلب حسن 05/12)، إلا sandbox=true حين تثبّت المنصة بيئة التجربة لمتجر (StorePayments::sandbox) */
     public function __construct(protected array $creds = [])
     {
-        $this->creds['live'] = true;
+        $this->creds['live'] = empty($creds['sandbox']);
     }
 
     public static function make(string $provider, array $creds): self

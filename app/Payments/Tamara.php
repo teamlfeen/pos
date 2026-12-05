@@ -219,7 +219,7 @@ class Tamara extends Bnpl
     {
         $res = $this->http($this->token())->get($this->url().'/checkout/payment-types', ['country' => 'SA', 'currency' => 'SAR']);
         if (in_array($res->status(), [401, 403], true)) {
-            return ['ok' => false, 'message' => __('رفضت :provider رمز الواجهة في بيئة الإنتاج. أنشئ رمزًا جديدًا من بوابة :provider للتجار (الإعدادات ← API) وانسخه كاملًا، أو اطلب من :provider تفعيل وصول حسابك إلى الواجهة البرمجية.', ['provider' => __('تمارا')])];
+            return ['ok' => false, 'message' => __('رفضت :provider رمز الواجهة في بيئة :env. أنشئ رمزًا جديدًا من بوابة :provider للتجار (الإعدادات ← API) وانسخه كاملًا، أو اطلب من :provider تفعيل وصول حسابك إلى الواجهة البرمجية.', ['provider' => __('تمارا'), 'env' => empty($this->creds['live']) ? __('التجربة') : __('الإنتاج')])];
         }
         if (! $res->successful()) {
             return ['ok' => false, 'message' => __('تعذّر الاتصال بـ:provider (:code). حاول بعد قليل.', ['provider' => __('تمارا'), 'code' => $res->status()])];
