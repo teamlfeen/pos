@@ -6,6 +6,9 @@ return [
     // simulator = محاكي محلي بلا اتصال بـ HyperPay (يعمل في APP_ENV=local أو testing فقط) لتجربة المسار كاملًا قبل وصول المفاتيح
     'mode' => env('HYPERPAY_MODE', 'test'),
 
+    // دفع اشتراكات المنصة إلكترونيًا قبل أن يُضبط من لوحة المنصة (TAS-3067): مطفأ افتراضيًا
+    'billing_online' => (bool) env('BILLING_ONLINE', false),
+
     'urls' => [
         'test' => 'https://eu-test.oppwa.com',
         'live' => 'https://eu-prod.oppwa.com',

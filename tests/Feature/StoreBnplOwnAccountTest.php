@@ -206,4 +206,20 @@ class StoreBnplOwnAccountTest extends TestCase
         $this->assertTrue(StorePayments::keyCheck($this->store->fresh(), 'tamara')['ok']);
         $this->assertContains('tamara', app(StorePayments::class)->methods($this->store->fresh()));
     }
+    /** TAS-3067: صفحة الطلب عند التاجر تبيّن المحفظة التي استقبلت المبلغ */
+    public function test_the_order_page_shows_which_wallet_received_the_payment(): void
+    {
+        $this->saveTamara();
+        Http::fake(['api-sandbox.tamara.co/checkout' => Http::response(['order_id' => 'tm-own', 'checkout_url' => 'https://checkout.tamara.co/own'])]);
+        auth()->logout();
+        $this->postJson(route('store.order', $this->store->slug), ['name' => 'سارة أحمد', 'phone' => '0551112233', 'fulfilment' => 'pickup', 'consent' => 1, 'payment' => 'tamara',
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $p = OnlinePayment::latest('id')->first();
+        $this->assertSame('own', $p->mode);
+        $order->forceFill(['paid_online' => true, 'online_payment_id' => $p->id])->save();
+        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('data-pay-wallet="own"', false)->assertSee(__('إلى حسابك لدى المزوّد'));
+        $p->forceFill(['mode' => 'platform'])->save();
+        $this->get(route('online-orders.show', $order))->assertSee('data-pay-wallet="platform"', false);
+    }
 }

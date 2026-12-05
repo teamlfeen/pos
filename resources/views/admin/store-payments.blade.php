@@ -240,7 +240,7 @@
             <section class="card space-y-4">
                 <h2 class="font-bold" id="bnpl">{{ __('تابي وتمارا (حساب المنصة)') }}</h2>
                 {{-- نتيجة «فحص المفاتيح» لكل مزود (TAS-3067): الفاشل محجوب عن العملاء حتى ينجح --}}
-                <div class="grid gap-2 sm:grid-cols-2" data-bnpl-checks>
+                <div class="grid items-start gap-2 sm:grid-cols-2" data-bnpl-checks>
                     @foreach (['tabby' => __('تابي'), 'tamara' => __('تمارا')] as $bp => $bname)
                         @php $chk = $settings[$bp]['checked'] ?? null; @endphp
                         <div class="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-2 text-sm dark:border-slate-700" data-bnpl-check="{{ $bp }}">
@@ -249,7 +249,7 @@
                             @elseif ($chk['ok'])<span class="badge badge-good">{{ __('المفاتيح صحيحة') }}</span>
                             @else<span class="badge badge-bad">{{ __('مرفوضة ومحجوبة عن العملاء') }}</span>@endif
                             <button type="submit" form="bnpl-check-{{ $bp }}" class="btn btn-ghost ms-auto border border-slate-300 !py-1 text-xs dark:border-slate-700">{{ __('فحص المفاتيح') }}</button>
-                            @if ($chk && ! $chk['ok'] && $chk['message'])<p class="w-full text-xs leading-5 text-rose-600 dark:text-rose-400"><bdi>{{ $chk['message'] }}</bdi> · <bdi dir="ltr">{{ $fmt(\Illuminate\Support\Carbon::parse($chk['at'])) }}</bdi></p>@endif
+                            @if ($reason = \App\Services\StorePayments::checkReason($chk, $bp))<p class="w-full text-xs leading-5 text-rose-600 dark:text-rose-400">{{ $reason }}<span class="block text-slate-500"><bdi dir="ltr">{{ $fmt(\Illuminate\Support\Carbon::parse($chk['at'])) }}</bdi></span></p>@endif
                         </div>
                     @endforeach
                 </div>
@@ -307,6 +307,17 @@
                     @endforeach
                 </ul>
             @endif
+            {{-- دفع اشتراكات المنصة بالبطاقة عبر HyperPay مباشرة، بلا Apple Pay، ومطفأ حتى إشعار آخر (TAS-3067) --}}
+            @php $billingOn = \App\Payments\Billing::online(); @endphp
+            <form method="POST" action="{{ route('admin.store-payments.billing-online') }}" class="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700" data-billing-online="{{ $billingOn ? 1 : 0 }}">
+                @csrf @method('PUT')
+                <input type="hidden" name="on" value="{{ $billingOn ? 0 : 1 }}">
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2 text-sm font-semibold">{{ __('دفع اشتراكات المنصة بالبطاقة') }} <span class="badge {{ $billingOn ? 'badge-good' : 'badge-warn' }}">{{ $billingOn ? __('مفعّل') : __('متوقف') }}</span></div>
+                    <p class="mt-1 text-xs leading-5 text-slate-500">{{ __('يدفع التاجر الاشتراك والإضافات ورصيد الرسائل بمدى أو البطاقات في نموذج واحد بصفحتنا، عبر HyperPay بمفاتيح المنصة أدناه، بلا Apple Pay. وما دام متوقفًا تكون الترقية بطلب وتحويل بنكي، ويتوقف الخصم التلقائي من البطاقات المحفوظة.') }}</p>
+                </div>
+                <button class="btn {{ $billingOn ? 'btn-ghost border border-slate-300 dark:border-slate-700' : 'btn-primary' }} !py-1.5 text-sm">{{ $billingOn ? __('إيقاف') : __('تفعيل') }}</button>
+            </form>
             <form method="POST" action="{{ route('admin.store-payments.hyperpay') }}" class="space-y-4" data-hp-form>
                 @csrf @method('PUT')
                 <div class="grid gap-3 sm:grid-cols-2">

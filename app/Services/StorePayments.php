@@ -139,10 +139,20 @@ class StorePayments
         return ($s['mode'] ?? 'platform') === 'own' ? ($s['checked'] ?? null) : (self::platform()[$provider]['checked'] ?? null);
     }
 
-    /** يحفظ نتيجة فحص المفاتيح على صاحبها: المتجر بحسابه الخاص، أو المنصة (store = null) */
-    public static function recordCheck(?OnlineStore $store, string $provider, bool $ok, ?string $message): void
+    /** سبب الفشل بلغة القارئ: رفض المزود عند بدء دفعة (نصه كما أرسله)، أو رسالة «فحص المفاتيح» */
+    public static function checkReason(?array $check, string $provider): ?string
     {
-        $result = ['ok' => $ok, 'at' => now()->toIso8601String(), 'message' => $message];
+        if (! $check || $check['ok'] || blank($check['message'] ?? null)) {
+            return null;
+        }
+
+        return ! empty($check['auto']) ? __('رفضت :provider المفاتيح عند بدء دفعة: :reason', ['provider' => __(Bnpl::NAMES[$provider]), 'reason' => $check['message']]) : $check['message'];
+    }
+
+    /** يحفظ نتيجة فحص المفاتيح على صاحبها: المتجر بحسابه الخاص، أو المنصة (store = null) */
+    public static function recordCheck(?OnlineStore $store, string $provider, bool $ok, ?string $message, bool $auto = false): void
+    {
+        $result = ['ok' => $ok, 'at' => now()->toIso8601String(), 'message' => $message, 'auto' => $auto];
         if ($store && (self::setting($store, $provider)['mode'] ?? 'platform') === 'own') {
             $store->refresh();
             $store->update(['payment_settings' => [$provider => ['checked' => $result] + self::setting($store, $provider)] + (array) ($store->payment_settings ?? [])]);
@@ -390,7 +400,7 @@ class StorePayments
             report($e);
             if ($e instanceof GatewayException && $e->resultCode === 'AUTH' && $method !== 'card') {
                 // المزود رفض المفاتيح نفسها: تُحجب الطريقة حتى تُصحَّح، ويرى السببَ صاحبُ المفاتيح (المنصة أو التاجر)
-                self::recordCheck($payment->mode === 'own' ? $store : null, $method, false, __('رفضت :provider المفاتيح عند بدء دفعة: :reason', ['provider' => __(Bnpl::NAMES[$method]), 'reason' => Str::limit($e->getMessage(), 120)]));
+                self::recordCheck($payment->mode === 'own' ? $store : null, $method, false, Str::limit($e->getMessage(), 120), true);
             }
             Log::warning('Store payment link: checkout failed', ['payment' => $payment->id, 'link' => self::fingerprint($payment->link_token)]);
             $payment->update(['status' => 'failed', 'result_code' => Str::limit((string) ($e instanceof GatewayException ? $e->resultCode : 'ERROR'), 20, ''), 'result_message' => Str::limit($e->getMessage(), 250)]);

@@ -236,14 +236,13 @@
 
             @case('payments')
                 {{-- بنر طرق الدفع (TAS-2976): الشعارات المفعّلة في المتجر، والعنوان والعنوان الفرعي من أقسام الرئيسية --}}
-                @php $payLogos = $store->livePaymentLogos(); $logos = array_values(array_diff($payLogos, ['cod'])); @endphp
+                @php $payLogos = $store->livePaymentLogos(); @endphp
                 @if ($payLogos)
                 <section class="rounded-3xl border border-slate-200 bg-white px-5 py-6 text-center dark:border-slate-800 dark:bg-slate-900 sm:py-8" data-section="payments">
                     <h2 class="store-h text-xl font-bold">{{ $s['title'] }}</h2>
                     @if ($s['subtitle'])<p class="mt-1 text-sm text-slate-500 dark:text-slate-400" data-sec-sub>{{ $s['subtitle'] }}</p>@endif
                     <div class="mt-4 flex flex-wrap items-center justify-center gap-2 [&_[data-pay-icons]>span]:h-9 [&_[data-pay-icons]>span]:min-w-14 [&_[data-pay-icons]_img]:h-5">
-                        @if ($logos)@include('store.pay-icons', ['only' => $logos])@endif
-                        @if (in_array('cod', $payLogos, true))<span class="inline-flex h-9 items-center rounded-md bg-slate-100 px-3 text-xs font-medium dark:bg-slate-800">{{ __('الدفع عند الاستلام') }}</span>@endif
+                        @include('store.pay-icons', ['only' => $payLogos])
                     </div>
                 </section>
                 @endif

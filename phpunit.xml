@@ -30,6 +30,7 @@
         <env name="MAIL_MAILER" value="array"/>
         <!-- الدفع الإلكتروني بالمحاكي في كل بيئة (CI يأخذ .env.example بلا مفاتيح فيتعطل الدفع) -->
         <env name="HYPERPAY_MODE" value="simulator"/>
+        <env name="BILLING_ONLINE" value="true"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>

@@ -16932,5 +16932,11 @@
     "مفاتيح :provider صحيحة، والطريقة متاحة لعملاء المتاجر.": "The :provider keys are valid, and the method is available to store customers.",
     "رفضت :provider المفاتيح عند بدء دفعة: :reason": ":provider rejected the keys when starting a payment: :reason",
     "محجوبة: رفض المزود المفاتيح": "Hidden: the provider rejected the keys",
-    "متوقفة مؤقتًا لدى المنصة": "Temporarily paused by the platform"
+    "متوقفة مؤقتًا لدى المنصة": "Temporarily paused by the platform",
+    "دفع اشتراكات المنصة بالبطاقة": "Platform subscription card payments",
+    "يدفع التاجر الاشتراك والإضافات ورصيد الرسائل بمدى أو البطاقات في نموذج واحد بصفحتنا، عبر HyperPay بمفاتيح المنصة أدناه، بلا Apple Pay. وما دام متوقفًا تكون الترقية بطلب وتحويل بنكي، ويتوقف الخصم التلقائي من البطاقات المحفوظة.": "Merchants pay the subscription, add-ons and message credit with mada or cards in a single form on our page, through HyperPay with the platform keys below, without Apple Pay. While it is off, upgrades are requested and paid by bank transfer, and automatic charges to saved cards stop.",
+    "فُعّل دفع الاشتراكات بالبطاقة عبر HyperPay.": "Subscription card payments through HyperPay are on.",
+    "أُوقف دفع الاشتراكات بالبطاقة، وتعود الترقية بطلب وتحويل بنكي.": "Subscription card payments are off; upgrades go back to a request and bank transfer.",
+    "إلى حسابك لدى المزوّد": "To your provider account",
+    "محفظة المنصة": "Platform wallet"
 }

@@ -291,7 +291,7 @@
                                 $vals = ['on' => $ps['on'] ?? true, 'mode' => $ps['mode'] ?? 'platform', 'live' => $ps['live'] ?? false, 'merchant_code' => $ps['merchant_code'] ?? '', 'public_key' => $ps['public_key'] ?? '', 'entities[mada]' => $ps['entities']['mada'] ?? '', 'entities[card]' => $ps['entities']['card'] ?? '', 'entities[applepay]' => $ps['entities']['applepay'] ?? '', 'pay_method' => $m];
                             @endphp
                             <tr data-pay-row="{{ $m }}">
-                                <td class="whitespace-nowrap"><div class="flex items-center gap-2 font-semibold">{{ __(StorePayments::METHODS[$m][0]) }} @include('store.pay-icons', ['only' => $m === 'card' ? ['mada', 'visa', 'mastercard', 'applepay'] : [$m]])</div></td>
+                                <td class="whitespace-nowrap"><div class="flex items-center gap-2 font-semibold">{{ __(StorePayments::METHODS[$m][0]) }} @include('store.pay-icons', ['only' => $m === 'card' ? ['mada', 'visa', 'mastercard', 'applepay'] : [$m], 'wrap' => false])</div></td>
                                 <td class="whitespace-nowrap text-sm">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('حسابي الخاص') : __('حساب المنصة') }}@if (($ps['mode'] ?? '') === 'own' && empty($ps['live'])) <span class="badge badge-warn">{{ __('تجربة') }}</span>@endif
                                     @if (($ps['mode'] ?? '') === 'own' && $m !== 'card')
                                         {{-- نتيجة «تحقق من المفاتيح» (TAS-3011) --}}
@@ -308,7 +308,7 @@
                                     @elseif ($m !== 'card' && (StorePayments::keyCheck($store, $m)['ok'] ?? true) === false)
                                         {{-- رفض المزود المفاتيح (TAS-3067): الطريقة محجوبة عن العملاء حتى تُصحَّح --}}
                                         <span class="badge badge-bad" data-pay-blocked>{{ ($ps['mode'] ?? 'platform') === 'own' ? __('محجوبة: رفض المزود المفاتيح') : __('متوقفة مؤقتًا لدى المنصة') }}</span>
-                                        @if (($ps['mode'] ?? 'platform') === 'own' && filled(StorePayments::keyCheck($store, $m)['message'] ?? null))<span class="mt-1 block max-w-xs whitespace-normal text-xs text-rose-600 dark:text-rose-400">{{ StorePayments::keyCheck($store, $m)['message'] }}</span>@endif
+                                        @if (($ps['mode'] ?? 'platform') === 'own' && ($reason = StorePayments::checkReason(StorePayments::keyCheck($store, $m), $m)))<span class="mt-1 block max-w-xs whitespace-normal text-xs text-rose-600 dark:text-rose-400">{{ $reason }}</span>@endif
                                     @else<span class="badge badge-bad">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('بيانات الحساب ناقصة') : __('لم تفعّلها المنصة بعد') }}</span>
                                     @endif
                                 </td>

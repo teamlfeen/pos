@@ -288,6 +288,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/store-payments', [Admin\StorePaymentController::class, 'update'])->name('store-payments.update');
         Route::put('/store-payments/hyperpay', [Admin\StorePaymentController::class, 'hyperpay'])->name('store-payments.hyperpay');
         Route::post('/store-payments/bnpl/{provider}/check', [Admin\StorePaymentController::class, 'bnplCheck'])->whereIn('provider', ['tabby', 'tamara'])->middleware('throttle:6,1')->name('store-payments.bnpl.check');
+        Route::put('/store-payments/billing-online', [Admin\StorePaymentController::class, 'billingOnline'])->name('store-payments.billing-online');
         Route::post('/store-payments/hyperpay/check', [Admin\StorePaymentController::class, 'hyperpayCheck'])->middleware('throttle:6,1')->name('store-payments.hyperpay.check');
         Route::put('/store-payments/lfeen-payments', [Admin\StorePaymentController::class, 'lfeenPayments'])->name('store-payments.lfeen-payments');
         Route::post('/store-payments/lfeen-payments/webhook', [Admin\StorePaymentController::class, 'lfeenWebhook'])->middleware('throttle:10,1')->name('store-payments.lfeen-payments.webhook');

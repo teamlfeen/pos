@@ -7,6 +7,7 @@ use App\Models\Establishment;
 use App\Models\OnlinePayment;
 use App\Models\PaymentCard;
 use App\Models\Plan;
+use App\Models\PlatformSetting;
 use App\Models\PlatformAdmin;
 use App\Models\Subscription;
 use App\Models\User;
@@ -36,10 +37,29 @@ class Billing
 {
     public function __construct(private HyperPay $gateway, private SubscriptionBilling $subscriptions, private LfeenPayments $lfeen) {}
 
-    /** وسائل الدفع الإلكتروني المتاحة للاشتراك: عبر صفحة لفين إن ضُبطت، وإلا HyperPay @return list<string> */
+    /** مفتاح تشغيل الدفع الإلكتروني لاشتراكات المنصة في لوحة المنصة (TAS-3067) */
+    public const SETTING = 'billing_payments';
+
+    /**
+     * الدفع الإلكتروني للاشتراكات والإضافات ورصيد الرسائل مفعّل من لوحة المنصة (مطفأ افتراضيًا حتى إشعار آخر، TAS-3067).
+     * المطفأ يعيد صفحة الاشتراك إلى طلب الترقية بالتحويل البنكي، ويوقف الخصم التلقائي من البطاقات المحفوظة.
+     */
+    public static function online(): bool
+    {
+        return (bool) (PlatformSetting::get(self::SETTING)['on'] ?? config('hyperpay.billing_online', false));
+    }
+
+    /**
+     * وسائل الدفع الإلكتروني المتاحة للاشتراك: HyperPay بمفاتيح المنصة مباشرة (أو صفحة لفين إن ضُبط لها تاجر المنصة صراحةً)،
+     * بلا Apple Pay (طلب حسن 05/12) @return list<string>
+     */
     public function methods(): array
     {
-        return $this->lfeen->billingMethods() ?: ($this->gateway->enabled() ? $this->gateway->methods() : []);
+        if (! self::online()) {
+            return [];
+        }
+
+        return array_values(array_diff($this->lfeen->billingMethods() ?: ($this->gateway->enabled() ? $this->gateway->methods() : []), ['applepay']));
     }
 
     /** هل يمر دفع الاشتراك بصفحة بوابة دفع لفين */
@@ -316,6 +336,9 @@ class Billing
         $maxAttempts = 1 + count((array) config('hyperpay.retry_hours'));
         $grace = (int) config('platform.grace_days');
         $out = ['renewed' => 0, 'failed' => 0];
+        if (! self::online()) {
+            return $out;
+        }
 
         $due = fn ($q) => $q->where('auto_renew', true)->whereNotNull('ends_at')->where('ends_at', '<=', $horizon)
             ->where('ends_at', '>', $now->copy()->subDays($grace))->where('renew_attempts', '<', $maxAttempts)

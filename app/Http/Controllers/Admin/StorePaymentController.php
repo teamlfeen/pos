@@ -11,6 +11,7 @@ use App\Models\PlatformSetting;
 use App\Models\StorePayout;
 use App\Models\StorePayoutAccount;
 use App\Models\StoreWalletEntry;
+use App\Payments\Billing;
 use App\Payments\Bnpl;
 use App\Payments\HyperPay;
 use App\Payments\HyperPaySettings;
@@ -164,6 +165,16 @@ class StorePaymentController extends Controller
         HyperPaySettings::save($data['mode'] ?? null, $input, $clear);
 
         return redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('hyperpay')->with('status', __('تم حفظ مفاتيح HyperPay.'));
+    }
+
+    /** تشغيل الدفع الإلكتروني لاشتراكات المنصة أو إيقافه (TAS-3067)، والمطفأ يعيدها إلى طلب الترقية بالتحويل */
+    public function billingOnline(Request $request): RedirectResponse
+    {
+        $on = (bool) $request->validate(['on' => ['required', 'boolean']])['on'];
+        PlatformSetting::put(Billing::SETTING, ['on' => $on, 'at' => now()->toIso8601String(), 'by' => $request->user('platform')?->id]);
+
+        return redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('hyperpay')
+            ->with('status', $on ? __('فُعّل دفع الاشتراكات بالبطاقة عبر HyperPay.') : __('أُوقف دفع الاشتراكات بالبطاقة، وتعود الترقية بطلب وتحويل بنكي.'));
     }
 
     /** زر «تحقق»: صفحة دفع تجريبية بريال لكل وسيلة لها معرّف، بالمفاتيح الفعلية (المحفوظة أو من .env) */

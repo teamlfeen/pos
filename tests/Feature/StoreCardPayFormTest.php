@@ -162,7 +162,7 @@ class StoreCardPayFormTest extends TestCase
         $owner = User::where('email', 'admin@sabeel.test')->first();
         $plan = Plan::where('is_active', true)->get()->first(fn (Plan $p) => $p->price($p->cycles()[0]) > 0);
         $this->actingAs($owner)->get(route('subscription.show'))->assertOk()->assertSee('data-pay-options', false)->assertSee('بطاقة بنكية')
-            ->assertSee('data-brands="mada card"', false)->assertSee('value="applepay"', false);
+            ->assertSee('data-brands="mada card"', false)->assertDontSee('value="applepay"', false); // بلا Apple Pay للاشتراكات (TAS-3067)
         $this->assertSame(0, OnlinePayment::count());
 
         $s = $this->actingAs($owner)->postJson(route('subscription.pay'), ['purpose' => 'subscription', 'plan_id' => $plan->id, 'cycle' => $plan->cycles()[0], 'method' => 'card', 'save_card' => '1'])
