@@ -117,7 +117,7 @@ class Establishment extends Model
         // علامة مزدوجة «في اي بي | VIP»: الجزء المكتوب بحروف لغة الواجهة، وإلا الأول
         $parts = array_values(array_filter(array_map('trim', preg_split('/[|｜]/u', $this->displayBrand($locale)))));
         $brand = collect($parts)->first(fn ($p) => self::isArabic($p) === ($locale === 'ar')) ?? $parts[0] ?? $this->displayBrand($locale);
-        // كلمة الكيان في أوله لا تميّز العلامة: «مؤسسة سبيل التجارية» ← «سبيل التجارية»
+        // كلمة الكيان في أوله لا تميّز العلامة: «مؤسسة لفين التجارية» ← «لفين التجارية»
         $brand = trim(preg_replace('/^(مؤسسة|شركة|مجموعة|مصنع|متاجر|establishment|est\.?|company|co\.?|group)\s+(?=\S)/iu', '', $brand)) ?: $brand;
         if (mb_strlen($brand) <= $max) {
             return $brand;

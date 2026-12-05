@@ -70,7 +70,7 @@ class Mock
             $method === 'GET' && $path === 'client' => $this->json(200, [
                 'object' => 'client',
                 'id' => config('lfeenpay.mock.client_id'),
-                'name' => 'Sabeel POS (mock)',
+                'name' => 'Lfeen POS (mock)',
                 'livemode' => false,
                 'status' => 'active',
                 'scopes' => $client['scopes'],

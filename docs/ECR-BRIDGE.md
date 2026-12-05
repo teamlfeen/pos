@@ -27,7 +27,7 @@
 
 إعدادات الجهاز في «الصناديق ← جهاز شبكة»: طريقة الربط «مربوط»، والمزود، وعنوان IP (‏`127.0.0.1` للوكيل)، والمنفذ.
 
-## بروتوكول وكيل سبيل (JSON عبر WebSocket)
+## بروتوكول وكيل لفين (JSON عبر WebSocket)
 الطلب من المتصفح:
 ```json
 {"type":"purchase","provider":"geidea","terminal_id":"T1001","amount":80.00,"amount_minor":8000,"currency":"SAR","reference":"3f2a9c1b7d4e"}

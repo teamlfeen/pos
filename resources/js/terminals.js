@@ -46,7 +46,7 @@ const DRIVERS = {
         return { status: 'approved', rrn: n(12), auth_code: n(6), card_scheme: 'mada', masked_pan: '446404******' + n(4), response_code: '00', message: 'تمت الموافقة', amount: tx.amount };
     },
 
-    // البروتوكول الموحد لوكيل سبيل المحلي (docs/ECR-BRIDGE.md): وكيل يترجم إلى بروتوكول الجهاز
+    // البروتوكول الموحد لوكيل لفين المحلي (docs/ECR-BRIDGE.md): وكيل يترجم إلى بروتوكول الجهاز
     geidea: (t, tx, onStatus) => agent(t, tx, onStatus),
     neoleap: (t, tx, onStatus) => agent(t, tx, onStatus),
 };

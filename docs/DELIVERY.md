@@ -24,8 +24,8 @@
 الصادر (OAuth client_credentials على `/oauth/token`): `POST /orderStatus/{orderId}` بالحالات 20 مقبول و70 جاهز و90 منتهٍ و110 ملغي، و`POST /updateStoreStatus/{locationId}` للإيقاف، و`POST /products/snoozeByPlus` لنفاد الأصناف.
 بيانات الحساب: Client ID وSecret، وAccount ID، وLocation ID، وسر HMAC، وبيئة الاختبار.
 
-## الربط المباشر (صيغة سبيل)
-لمنصة أو وسيط يربط نقطة البيع بنفسه. كل رسالة في الاتجاهين JSON موقّع في الترويسة `X-Sabeel-Signature` = HMAC-SHA256 للجسم (hex) بسر الحساب (يظهر في الإعدادات).
+## الربط المباشر (صيغة لفين)
+لمنصة أو وسيط يربط نقطة البيع بنفسه. كل رسالة في الاتجاهين JSON موقّع في الترويسة `X-Lfeen-Signature` = HMAC-SHA256 للجسم (hex) بسر الحساب (يظهر في الإعدادات).
 
 الوارد إلى رابط الاستقبال:
 ```json

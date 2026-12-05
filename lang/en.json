@@ -16684,7 +16684,7 @@
     "يُطابَق صنف المنصة تلقائيًا إذا كان رمزه لديها (PLU) هو رمز الصنف (SKU) أو باركوده. وغير ذلك اربطه هنا، أو من بطاقة الطلب في الشاشة.": "A platform item is matched automatically when its code (PLU) is the item's SKU or barcode. Otherwise link it here, or from the order card on the screen.",
     "يُلغى ما وصل المطبخ بتذكرة إلغاء، ويصل الإلغاء المنصة.": "What reached the kitchen is cancelled with a cancellation ticket, and the platform is notified.",
     "— حساب جديد باسم المنصة —": "— New account named after the platform —",
-    "أرسله إلى فريق التكامل في المنصة مع سر التوقيع، وتُوقَّع كل رسالة في الترويسة X-Sabeel-Signature.": "Send it to the platform's integration team with the signing secret. Every message is signed in the X-Sabeel-Signature header.",
+    "أرسله إلى فريق التكامل في المنصة مع سر التوقيع، وتُوقَّع كل رسالة في الترويسة X-Lfeen-Signature.": "Send it to the platform's integration team with the signing secret. Every message is signed in the X-Lfeen-Signature header.",
     "آخر طلب وصل": "Last order received",
     "بطاقات الخصم": "Discount cards",
     "إصدار بطاقة": "Issue card",

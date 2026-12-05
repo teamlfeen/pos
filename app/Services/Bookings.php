@@ -262,7 +262,7 @@ class Bookings
         }
         $base = rtrim((string) config('services.video.jitsi', 'https://meet.jit.si'), '/');
 
-        return $base.'/Sabeel'.Str::random(24);
+        return $base.'/Lfeen'.Str::random(24);
     }
 
     // ───────────────────────── الدفع المقدم ─────────────────────────
@@ -476,7 +476,7 @@ class Bookings
         $loc = $a->mode === 'remote' ? (string) $a->meeting_url : trim(($a->establishment->brand_name ?: $a->establishment->name).' — '.$a->branch?->name, ' —');
 
         return implode("\r\n", [
-            'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Sabeel POS//Appointments//AR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+            'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Lfeen POS//Appointments//AR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
             'UID:'.$a->public_id.'@sabeel', 'DTSTAMP:'.$f(now()), 'DTSTART:'.$f($a->starts_at), 'DTEND:'.$f($a->ends_at),
             'SUMMARY:'.$esc($a->service->name.' — '.$a->provider->name), 'LOCATION:'.$esc($loc),
             'DESCRIPTION:'.$esc(self::manageUrl($a)), 'URL:'.self::manageUrl($a), 'END:VEVENT', 'END:VCALENDAR', '',

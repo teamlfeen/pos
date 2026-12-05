@@ -32,7 +32,7 @@ Route::post('/hooks/delivery/{token}', \App\Http\Controllers\DeliveryWebhookCont
 Route::post('/hooks/{provider}/{token}', [StoreIntegrationController::class, 'webhook'])
     ->where(['provider' => 'zid|salla', 'token' => '[A-Za-z0-9]{48}'])->middleware('throttle:240,1')->name('integrations.webhook');
 
-// شحن سبيل (TAS-2858): رابط واحد لحساب طرود للمنصة، والمفتاح السري للمنصة في ترويسة Authorization
+// شحن لفين (TAS-2858): رابط واحد لحساب طرود للمنصة، والمفتاح السري للمنصة في ترويسة Authorization
 Route::post('/shipping/torod-platform', [ShippingWebhookController::class, 'platform'])
     ->middleware('throttle:240,1')->name('shipping.torod-platform-webhook');
 

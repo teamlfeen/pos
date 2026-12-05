@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 /**
- * الربط المباشر بصيغة سبيل الموحدة (docs/DELIVERY.md): تنفذها المنصة أو فريق التكامل فيها أو أي وسيط.
- * الوارد: {event: order.created|order.cancelled, order: {...}} موقّعًا في X-Sabeel-Signature (HMAC-SHA256 للجسم بسر الحساب، hex).
+ * الربط المباشر بصيغة لفين الموحدة (docs/DELIVERY.md): تنفذها المنصة أو فريق التكامل فيها أو أي وسيط.
+ * الوارد: {event: order.created|order.cancelled, order: {...}} موقّعًا في X-Lfeen-Signature (والقديمة X-Sabeel-Signature مقبولة) (HMAC-SHA256 للجسم بسر الحساب، hex).
  * الصادر إلى callback_url بالتوقيع نفسه: order.status، وstore.pause، وitems.availability.
  */
 class DirectConnector implements Connector
@@ -20,7 +20,7 @@ class DirectConnector implements Connector
     public function authentic(Request $request, DeliveryChannel $channel): bool
     {
         $secret = $channel->credential('secret');
-        $sig = (string) $request->header('X-Sabeel-Signature');
+        $sig = (string) ($request->header('X-Lfeen-Signature') ?? $request->header('X-Sabeel-Signature'));
 
         return $secret !== null && $sig !== '' && hash_equals(hash_hmac('sha256', $request->getContent(), $secret), strtolower($sig));
     }
@@ -80,7 +80,7 @@ class DirectConnector implements Connector
             return;
         }
         $json = json_encode(array_filter($body, fn ($v) => $v !== null), JSON_UNESCAPED_UNICODE);
-        $r = Http::timeout(10)->withHeaders(['X-Sabeel-Signature' => hash_hmac('sha256', $json, (string) $channel->credential('secret'))])
+        $r = Http::timeout(10)->withHeaders(['X-Lfeen-Signature' => hash_hmac('sha256', $json, (string) $channel->credential('secret'))])
             ->withBody($json, 'application/json')->post($url);
         if (! $r->successful()) {
             throw new RuntimeException(__('ردّت المنصة بالرمز :code.', ['code' => $r->status()]));

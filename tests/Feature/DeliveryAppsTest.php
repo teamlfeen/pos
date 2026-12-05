@@ -215,13 +215,15 @@ class DeliveryAppsTest extends TestCase
         $this->assertSame(40, strlen($secret));
         $body = json_encode(['event' => 'order.created', 'order' => ['id' => 'nj-1', 'number' => '5521', 'customer' => ['name' => 'خالد'],
             'items' => [['sku' => 'B1', 'name' => 'برجر', 'quantity' => 1, 'price' => 32]], 'delivery_fee' => 0, 'total' => 32, 'paid' => true]], JSON_UNESCAPED_UNICODE);
-        $post = fn ($sig) => $this->call('POST', route('delivery.webhook', $c->webhook_token), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_SABEEL_SIGNATURE' => $sig], $body);
+        $post = fn ($sig) => $this->call('POST', route('delivery.webhook', $c->webhook_token), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_LFEEN_SIGNATURE' => $sig], $body);
         $post('wrong')->assertStatus(401);
         $post(hash_hmac('sha256', $body, $secret))->assertOk()->assertJsonPath('status', 'accepted');
+        // التوقيع بالترويسة القديمة X-Sabeel-Signature ما زال مقبولًا للربط القائم (TAS-3096)
+        $this->call('POST', route('delivery.webhook', $c->webhook_token), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_SABEEL_SIGNATURE' => hash_hmac('sha256', $body, $secret)], $body)->assertOk();
 
         $this->assertNotNull(DeliveryOrder::sole()->restaurant_order_id);
         Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://partner.ninja.test/pos' && $r['event'] === 'order.status' && $r['status'] === 'accepted'
-            && $r->header('X-Sabeel-Signature')[0] === hash_hmac('sha256', $r->body(), $secret));
+            && $r->header('X-Lfeen-Signature')[0] === hash_hmac('sha256', $r->body(), $secret));
     }
 
     public function test_sold_out_and_pause_reach_every_platform_of_the_branch(): void

@@ -10,7 +10,7 @@ use Illuminate\Support\Str;
 
 /**
  * حساب منصة توصيل في فرع (TAS-3065): يصل منه الطلب إلى الفرع عبر رابط webhook خاص به،
- * مباشرة من المنصة (صيغة سبيل الموحدة) أو عن طريق مجمِّع Deliverect الذي يربط المنصات كلها.
+ * مباشرة من المنصة (صيغة لفين الموحدة) أو عن طريق مجمِّع Deliverect الذي يربط المنصات كلها.
  */
 class DeliveryChannel extends Model
 {
@@ -28,7 +28,7 @@ class DeliveryChannel extends Model
         'thechefz' => 'The Chefz', 'mrsool' => 'Mrsool', 'careem' => 'Careem', 'other' => 'Other platform',
     ];
 
-    /** direct: المنصة (أو وسيطها) ترسل بصيغة سبيل الموحدة وتستقبل الحالات على رابطها، وdeliverect: المجمِّع */
+    /** direct: المنصة (أو وسيطها) ترسل بصيغة لفين الموحدة وتستقبل الحالات على رابطها، وdeliverect: المجمِّع */
     public const CONNECTORS = ['deliverect' => 'Deliverect', 'direct' => 'ربط مباشر'];
 
     protected $guarded = ['id'];

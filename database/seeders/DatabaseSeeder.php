@@ -93,8 +93,8 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $est = Establishment::create([
-            'name' => 'مؤسسة سبيل التجارية',
-            'name_en' => 'Sabeel Trading Est.',
+            'name' => 'مؤسسة لفين التجارية',
+            'name_en' => 'Lfeen Trading Est.',
             'business_kind' => 'supermarket',
             'vat_number' => '300000000000003',
             'cr_number' => '1010000000',
@@ -1405,7 +1405,7 @@ class DatabaseSeeder extends Seeder
         $guide = Product::create(['establishment_id' => $est->id, 'category_id' => $cat->id, 'sku' => 'DG-GUIDE', 'type' => 'digital', 'digital_kind' => 'file',
             'digital' => ['max_downloads' => 3, 'link_days' => 7], 'name' => 'دليل التصوير بالجوال (PDF)', 'name_en' => 'Mobile photography guide (PDF)', 'price' => 39, 'unit' => 'ملف']);
         $path = 'digital/'.$est->id.'/'.$guide->id.'-sample.pdf';
-        Storage::disk(DigitalGoods::DISK)->put($path, "%PDF-1.4\n% Sabeel sample guide\n");
+        Storage::disk(DigitalGoods::DISK)->put($path, "%PDF-1.4\n% Lfeen sample guide\n");
         $guide->update(['digital' => $guide->digital + ['file' => $path, 'file_name' => 'mobile-photography-guide.pdf', 'file_size' => 2_480_000]]);
     }
 

@@ -16,7 +16,10 @@ class CustomTheme
 {
     public const MAX_CSS = 20000;
 
-    public const SCHEMA = 'sabeel-pos/theme@1';
+    public const SCHEMA = 'lfeen-pos/theme@1';
+
+    /** ملفات السمات المصدَّرة قبل اعتماد اسم لفين (TAS-3096) */
+    public const LEGACY_SCHEMAS = ['sabeel-pos/theme@1'];
 
     /** رموز الألوان لكل وضع. الأساسي والخلفية إجباريان، والباقي null = يُشتق تلقائيًا بتباين مقروء */
     public const TOKENS = ['primary', 'secondary', 'background', 'surface', 'sidebar', 'border', 'text', 'muted'];
@@ -332,7 +335,7 @@ class CustomTheme
         if (! is_array($data)) {
             return [null, [__('الملف ليس JSON صحيحًا.')]];
         }
-        if (isset($data['$schema']) && $data['$schema'] !== self::SCHEMA) {
+        if (isset($data['$schema']) && $data['$schema'] !== self::SCHEMA && ! in_array($data['$schema'], self::LEGACY_SCHEMAS, true)) {
             return [null, [__('الملف ليس قالب مظهر لهذا النظام (:s).', ['s' => mb_strimwidth((string) json_encode($data['$schema']), 0, 40, '…')])]];
         }
         $t = isset($data['theme']) ? $data['theme'] : $data;

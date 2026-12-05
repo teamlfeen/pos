@@ -195,7 +195,7 @@ class ProductLibrary
             return false;
         }
         try {
-            $res = Http::timeout(6)->connectTimeout(3)->withUserAgent('SabeelPOS/1.0')->withOptions(['allow_redirects' => ['max' => 2, 'protocols' => ['https']]])->get($item->image_url);
+            $res = Http::timeout(6)->connectTimeout(3)->withUserAgent('LfeenPOS/1.0')->withOptions(['allow_redirects' => ['max' => 2, 'protocols' => ['https']]])->get($item->image_url);
             $bytes = $res->successful() && strlen($res->body()) <= 6 * 1024 * 1024 ? ProductImage::encodeBytes($res->body()) : null;
         } catch (\Throwable) {
             return false;

@@ -313,7 +313,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/sms', [Admin\SmsSettingsController::class, 'update'])->name('sms.update');
         Route::post('/sms/test', [Admin\SmsSettingsController::class, 'test'])->middleware('throttle:5,1')->name('sms.test');
         Route::put('/sms/countries', [Admin\SmsSettingsController::class, 'countries'])->name('sms.countries');
-        // شحن سبيل عبر حساب طرود للمنصة (TAS-2858)
+        // شحن لفين عبر حساب طرود للمنصة (TAS-2858)
         Route::get('/shipping', [Admin\ShippingSettingsController::class, 'edit'])->name('shipping.edit');
         Route::put('/shipping', [Admin\ShippingSettingsController::class, 'update'])->name('shipping.update');
         Route::post('/shipping/check', [Admin\ShippingSettingsController::class, 'check'])->middleware('throttle:10,1')->name('shipping.check');

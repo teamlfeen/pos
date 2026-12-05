@@ -112,7 +112,7 @@ class OpenFoodFacts
 
     private function fetch(string $prefix, int $page): array
     {
-        $res = Http::timeout(30)->connectTimeout(10)->retry(3, 2000, throw: false)->withUserAgent('SabeelPOS/1.0')->acceptJson()
+        $res = Http::timeout(30)->connectTimeout(10)->retry(3, 2000, throw: false)->withUserAgent('LfeenPOS/1.0')->acceptJson()
             ->get(self::ENDPOINT, ['q' => 'countries:"en:saudi-arabia" AND code:'.$prefix.'*', 'page' => $page, 'page_size' => self::PAGE_SIZE, 'fields' => self::FIELDS]);
         if (! $res->successful() || ! is_array($res->json('hits'))) {
             throw new RuntimeException('Open Food Facts: HTTP '.$res->status().' ('.$prefix.'*, page '.$page.')');

@@ -133,7 +133,7 @@ class AppointmentsTest extends TestCase
         $this->bookPublic(['mode' => 'remote'])->assertRedirect();
         $a = Appointment::sole();
         $this->assertSame('remote', $a->mode);
-        $this->assertMatchesRegularExpression('#^https://meet\.jit\.si/Sabeel[A-Za-z0-9]{24}$#', $a->meeting_url);
+        $this->assertMatchesRegularExpression('#^https://meet\.jit\.si/Lfeen[A-Za-z0-9]{24}$#', $a->meeting_url);
         $this->assertStringContainsString(Bookings::manageUrl($a), Bookings::text($a, 'confirmed'));
         $this->get(Bookings::manageUrl($a))->assertOk()->assertSee('data-join', false)->assertSee('يعمل الزر قبل الموعد بعشر دقائق');
         $this->travelTo($a->starts_at->copy()->subMinutes(5));

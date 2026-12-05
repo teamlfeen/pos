@@ -210,7 +210,7 @@ class Client
     {
         $http = Http::baseUrl($this->baseUrl().'/')->acceptJson()
             ->timeout((int) config('lfeenpay.timeout', 20))->connectTimeout(10)
-            ->withUserAgent('SabeelPOS/1 lfeen-payments');
+            ->withUserAgent('LfeenPOS/1 lfeen-payments');
 
         return $this->mode() === 'mock' ? $http->setHandler(app(Mock::class)) : $http;
     }

@@ -217,7 +217,7 @@ class PlatformTest extends TestCase
         $this->assertAuthenticatedAs($this->admin(), 'platform');
         $this->get('/admin')->assertOk()->assertSee('بقالة النخيل');
         $this->get('/admin/stores')->assertOk()->assertSee('trial@sabeel.test');
-        $this->get('/admin/stores?state=pending')->assertOk()->assertSee('بقالة النخيل')->assertDontSee('مؤسسة سبيل التجارية');
+        $this->get('/admin/stores?state=pending')->assertOk()->assertSee('بقالة النخيل')->assertDontSee('مؤسسة لفين التجارية');
         $this->get('/admin/stores?q=0551234567')->assertOk()->assertSee('بقالة النخيل');
         $this->get('/admin/plans')->assertOk()->assertSee('الاشتراك الكامل');
         $this->get('/admin/stores/'.$this->storeOwner()->establishment->public_id)->assertOk()->assertSee('سعد الحربي');

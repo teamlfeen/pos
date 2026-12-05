@@ -44,7 +44,7 @@
                     </dl>
                     @if ($c->last_error)<p class="rounded-xl bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ __('آخر خطأ من المنصة') }}: <bdi>{{ $c->last_error }}</bdi></p>@endif
                     <details class="text-sm"><summary class="cursor-pointer text-slate-500">{{ __('رابط استقبال الطلبات') }}@if ($c->connector === 'direct') {{ __('وسر التوقيع') }}@endif</summary>
-                        <p class="mt-2 text-xs text-slate-500">{{ $c->connector === 'deliverect' ? __('أدخله في Deliverect رابطًا لطلبات نقطة البيع (Orders webhook). لا تشاركه مع غيرهم.') : __('أرسله إلى فريق التكامل في المنصة مع سر التوقيع، وتُوقَّع كل رسالة في الترويسة X-Sabeel-Signature.') }}</p>
+                        <p class="mt-2 text-xs text-slate-500">{{ $c->connector === 'deliverect' ? __('أدخله في Deliverect رابطًا لطلبات نقطة البيع (Orders webhook). لا تشاركه مع غيرهم.') : __('أرسله إلى فريق التكامل في المنصة مع سر التوقيع، وتُوقَّع كل رسالة في الترويسة X-Lfeen-Signature.') }}</p>
                         <input class="input mt-1 text-xs" dir="ltr" readonly value="{{ $c->webhookUrl() }}" onclick="this.select()" aria-label="{{ __('رابط استقبال الطلبات') }}">
                         @if ($c->connector === 'direct')<input class="input mt-1 text-xs" dir="ltr" readonly value="{{ $c->credential('secret') }}" onclick="this.select()" aria-label="{{ __('سر التوقيع') }}">@endif
                     </details>
