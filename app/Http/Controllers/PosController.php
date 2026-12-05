@@ -361,7 +361,7 @@ class PosController extends Controller
             $sent = null;
             if (! $req) {
                 PosPayLinks::checkVia(app(PosPayLinks::class)->store($register), $link['via']);
-                $req = app(PosPayLinks::class)->hold($register, $data, $request->user(), $extra, $food, $link['methods'], $link['phone']);
+                $req = app(PosPayLinks::class)->hold($register, $data, $request->user(), $extra, $food, $link['methods'], $link['phone'], $link['hours']);
                 // الإرسال بالوسيلة المختارة (TAS-3016)؛ الطلب محفوظ حتى لو فشلت الرسالة، والكاشير يعيد الإرسال من نافذة الانتظار
                 $sent = $link['via'] ? app(PosPayLinks::class)->deliver($req, $link['via']) : null;
             }
@@ -444,6 +444,18 @@ class PosController extends Controller
         return response()->json(self::pendingPayload($payRequest, $payRequest->sent_via === 'qr' && $payRequest->state() === 'open'));
     }
 
+    /** الكاشير يغيّر صلاحية رابط مفتوح من نافذته (TAS-3097) */
+    public function payLinkExpiry(Request $request, PayRequest $payRequest, PosPayLinks $links): JsonResponse
+    {
+        abort_unless($request->user()->can('sell') && $payRequest->cash_register_id && CashRegister::forUser($request->user())->whereKey($payRequest->cash_register_id)->exists(), 404);
+        $data = $request->validate(['hours' => ['required', 'integer', Rule::in(LfeenPay::HOURS)]]);
+        if (! $links->setExpiry($payRequest, (int) $data['hours'])) {
+            return response()->json(['message' => __('لا يمكن تغيير صلاحية هذا الرابط الآن.')] + self::pendingPayload($payRequest->fresh()), 409);
+        }
+
+        return response()->json(self::pendingPayload($payRequest->fresh()));
+    }
+
     /** الكاشير يلغي رابطًا لم يُدفع: لا فاتورة ولا أثر */
     public function payLinkCancel(Request $request, PayRequest $payRequest, PosPayLinks $links): JsonResponse
     {
@@ -459,7 +471,7 @@ class PosController extends Controller
      * «رابط دفع» في نافذة الدفع (TAS-3003): بيع للعميل (المختار، أو الموجود بالجوال، أو جديد به) يغطي الإجمالي كله،
      * ولا تُصدر فاتورته إلا بعد نجاح الدفع (TAS-3017). يرجّع الطرق والجوال، أو null بلا رابط.
      *
-     * @return array{methods: list<string>, phone: string, via: ?string}|null
+     * @return array{methods: list<string>, phone: string, via: ?string, hours: ?int}|null
      */
     private static function payLink(array &$data, CashRegister $register, bool $offline): ?array
     {
@@ -487,7 +499,8 @@ class PosController extends Controller
         $today = now(config('app.display_timezone'))->toDateString();
         $data['payments'] = array_map(fn ($p) => $p['method'] === 'link' ? ['method' => 'credit', 'amount' => $p['amount'], 'link' => true, 'due_date' => $today] : $p, $data['payments']);
 
-        return ['methods' => array_values(array_unique($data['pay_link']['methods'])), 'phone' => $phone, 'via' => $data['pay_link']['via'] ?? null];
+        return ['methods' => array_values(array_unique($data['pay_link']['methods'])), 'phone' => $phone, 'via' => $data['pay_link']['via'] ?? null,
+            'hours' => isset($data['pay_link']['hours']) ? (int) $data['pay_link']['hours'] : null];
     }
 
     /** الرابط ونص رسالته وروابط إرساله (واتساب ورسالة نصية) لنافذة «تم الإصدار» وصفحة الفاتورة */
@@ -1022,7 +1035,8 @@ class PosController extends Controller
             'payments.*.gift_card' => ['nullable', 'string', 'max:40', 'required_if:payments.*.method,gift_card'],
             'payments.*.gift_card_pin' => ['nullable', 'string', 'max:8'],
             // رابط دفع (TAS-3003): الطرق المسموحة للعميل وجواله، والفاتورة على حسابه حتى يدفع
-            'pay_link' => ['nullable', 'array:methods,phone,via'],
+            'pay_link' => ['nullable', 'array:methods,phone,via,hours'],
+            'pay_link.hours' => ['nullable', 'integer', Rule::in(LfeenPay::HOURS)], // صلاحية يختارها الكاشير (TAS-3097)
             'pay_link.via' => ['nullable', Rule::in(LfeenPay::SENDS)], // وسيلة الإرسال (TAS-3016)
             'pay_link.methods' => ['required_with:pay_link', 'array', 'min:1', 'max:5'],
             'pay_link.methods.*' => ['string', Rule::in([...PosPayLinks::CARD_BRANDS, PosPayLinks::CARDS, 'tabby', 'tamara'])],

@@ -17146,5 +17146,8 @@
     "عرض البطاقات (مدى وفيزا وماستركارد وApple Pay)": "Card display (mada, Visa, Mastercard and Apple Pay)",
     "حسب إعداد المنصة العام: :v": "Per the platform default: :v",
     "عرض البطاقات للتجار (مدى وفيزا وماستركارد وApple Pay)": "Card display for merchants (mada, Visa, Mastercard and Apple Pay)",
-    "«البطاقات طريقة واحدة» يعرضها خيارًا واحدًا في إعداد التاجر ونافذة الكاشير، والعميل يختار نوع بطاقته عند الدفع. ويمكن تخصيصه لمنشأة من ضوابطها.": "“Cards as one method” shows them as a single option in the merchant settings and the cashier window, and the customer picks the card type when paying. You can override it for an establishment in its controls."
+    "«البطاقات طريقة واحدة» يعرضها خيارًا واحدًا في إعداد التاجر ونافذة الكاشير، والعميل يختار نوع بطاقته عند الدفع. ويمكن تخصيصه لمنشأة من ضوابطها.": "“Cards as one method” shows them as a single option in the merchant settings and the cashier window, and the customer picks the card type when paying. You can override it for an establishment in its controls.",
+    "الصلاحية من الآن": "Valid from now for",
+    "اختر مدة": "Choose a duration",
+    "لا يمكن تغيير صلاحية هذا الرابط الآن.": "This link's validity cannot be changed now."
 }

@@ -92,6 +92,23 @@ class PosPayLinks
         return $out;
     }
 
+    /** صلاحية الرابط بالساعات: ما اختاره الكاشير من الخيارات المسموحة (TAS-3097)، وإلا إعداد المتجر */
+    public static function hours(OnlineStore $store, ?int $hours): int
+    {
+        return in_array($hours, LfeenPay::HOURS, true) ? $hours : self::settings($store)['hours'];
+    }
+
+    /** يغيّر الكاشير صلاحية رابط مفتوح من نافذته (TAS-3097): تبدأ المدة الجديدة من الآن. لا يُغيَّر رابط دفع العميل به وينتظر التأكيد */
+    public function setExpiry(PayRequest $req, int $hours): bool
+    {
+        if ($req->state() !== 'open' || self::paying($req) || ! in_array($hours, LfeenPay::HOURS, true)) {
+            return false;
+        }
+        $req->update(['expires_at' => now()->addHours($hours)]);
+
+        return true;
+    }
+
     /** المتجر الذي تمر عبره روابط الصندوق: متجر فرعه أولًا ثم المفعّل، بشرط طريقة مسموحة وجاهزة فيه للرابط */
     public function store(CashRegister $register): ?OnlineStore
     {
@@ -140,7 +157,8 @@ class PosPayLinks
         $s = self::settings($store);
         $labels = LfeenPay::sendLabels();
 
-        return ['methods' => self::group($this->options($store), $store->establishment), 'hours' => $s['hours'], 'hoursLabel' => LfeenPay::hoursLabel($s['hours']), 'after' => $s['after'],
+        return ['methods' => self::group($this->options($store), $store->establishment), 'hours' => $s['hours'], 'hoursLabel' => LfeenPay::hoursLabel($s['hours']),
+            'hoursOptions' => array_map(fn ($h) => ['h' => $h, 'label' => LfeenPay::hoursLabel($h)], LfeenPay::HOURS), 'after' => $s['after'],
             'send' => array_map(fn ($v) => ['key' => $v, 'label' => $labels[$v], 'auto' => $v === 'sms' && self::smsAuto()], $s['send'])];
     }
 
@@ -221,7 +239,7 @@ class PosPayLinks
      *
      * @throws ValidationException
      */
-    public function create(Invoice $invoice, CashRegister $register, User $user, array $methods, string $phone): PayRequest
+    public function create(Invoice $invoice, CashRegister $register, User $user, array $methods, string $phone, ?int $hours = null): PayRequest
     {
         [$store, $methods] = $this->allowed($register, $methods);
         $amount = self::open($invoice);
@@ -236,7 +254,7 @@ class PosPayLinks
             'token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), 'source' => 'merchant', 'user_id' => $user->id,
             'sender_name' => Str::limit(trim(($est->brand_name ?: $est->name).($register->branch->name ? ' – '.$register->branch->name : '')), 120, ''),
             'methods' => $methods, 'phone' => $phone, 'amount' => $amount, 'status' => 'open',
-            'expires_at' => now()->addHours(self::settings($store)['hours']),
+            'expires_at' => now()->addHours(self::hours($store, $hours)),
         ]);
     }
 
@@ -248,7 +266,7 @@ class PosPayLinks
      *
      * @throws ValidationException
      */
-    public function hold(CashRegister $register, array $data, User $user, array $extra, ?array $food, array $methods, string $phone): PayRequest
+    public function hold(CashRegister $register, array $data, User $user, array $extra, ?array $food, array $methods, string $phone, ?int $hours = null): PayRequest
     {
         [$store, $methods] = $this->allowed($register, $methods);
         $preview = app(SaleService::class)->create($register, $data, $user, $extra + ['preview' => true]);
@@ -263,7 +281,7 @@ class PosPayLinks
             'token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), 'source' => 'merchant', 'user_id' => $user->id,
             'sender_name' => Str::limit(trim(($est->brand_name ?: $est->name).($register->branch->name ? ' – '.$register->branch->name : '')), 120, ''),
             'methods' => $methods, 'phone' => $phone, 'amount' => $amount, 'status' => 'open',
-            'expires_at' => now()->addHours(self::settings($store)['hours']),
+            'expires_at' => now()->addHours(self::hours($store, $hours)),
             'sale' => [
                 'client_uuid' => $extra['client_uuid'] ?? null, 'data' => $data, 'extra' => array_diff_key($extra, ['client_uuid' => 1]), 'food' => $food,
                 'session_id' => $register->openSession?->id, 'approved_by' => $preview->discount_approved_by,
