@@ -621,6 +621,8 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
         Route::post('/', 'linkStart')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('.start');
         Route::get('/result', 'linkResult')->name('.result');
     });
+    // الرابط المختصر الذي يصل العميل (TAS-3099) يحوّل إلى صفحة الدفع الكاملة
+    Route::get('/lp/{code}', [LfeenPayController::class, 'short'])->where('code', '[A-Za-z0-9]{8}')->withoutMiddleware('throttle:store')->middleware('throttle:30,1')->name('store.lfeen.short');
     // LFEEN Pay (TAS-2824): صفحة الدافع، وإرسال الرابط وإلغاؤه من صفحة الطلب
     Route::prefix('lp/{token}')->where(['token' => '[A-Za-z0-9_-]{43}'])->controller(LfeenPayController::class)->name('store.lfeen')->group(function () {
         Route::get('/', 'show');

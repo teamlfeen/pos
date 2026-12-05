@@ -401,7 +401,7 @@ class PosController extends Controller
         return [
             'pending' => $req->invoice_id === null, 'pay_request_id' => $req->id, 'reference' => $req->reference(), 'total' => (float) $req->amount,
             'code' => $req->sale['reference'] ?? $req->reference(), // رقم الطلب على الرابط (PL-…) حتى بعد صدور الفاتورة
-            'error' => $req->sale['error'] ?? null, 'pay_link' => self::payLinkPayload($req) + ($qr ? ['qr' => Barcode::qrDataUri(StoreDomain::route('store.lfeen', $req->token), 240)] : []),
+            'error' => $req->sale['error'] ?? null, 'pay_link' => self::payLinkPayload($req) + ($qr ? ['qr' => Barcode::qrDataUri($req->shareUrl(), 240)] : []),
             'customer' => $req->party && $req->party->name !== $req->party->phone ? $req->party->name : null,
             'created_at' => $req->created_at?->timezone(config('app.display_timezone'))->format('H:i'),
             'invoice' => $req->invoice ? self::invoicePayload($req->invoice) : null,
@@ -506,7 +506,7 @@ class PosController extends Controller
     /** الرابط ونص رسالته وروابط إرساله (واتساب ورسالة نصية) لنافذة «تم الإصدار» وصفحة الفاتورة */
     public static function payLinkPayload(PayRequest $req): array
     {
-        $url = StoreDomain::route('store.lfeen', $req->token);
+        $url = $req->shareUrl();
         $text = PosPayLinks::message($req, $url);
         $digits = preg_replace('/\D+/', '', (string) preg_replace('/^05/', '9665', (string) $req->phone));
 

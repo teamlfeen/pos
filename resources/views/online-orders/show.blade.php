@@ -146,7 +146,7 @@
             @if ($lfeenOn || $payRequests->isNotEmpty())
                 @php
                     $lpOpen = $payRequests->first(fn ($r) => $r->state() === 'open');
-                    $lpUrl = $lpOpen ? \App\Support\StoreDomain::route('store.lfeen', $lpOpen->token) : null;
+                    $lpUrl = $lpOpen ? $lpOpen->shareUrl() : null;
                     $lpText = $lpOpen ? __('مرحبًا، رابط دفع طلب :number من :store بمبلغ :amount: :url', ['number' => $order->number, 'store' => $order->store->name, 'amount' => $f($order->total), 'url' => $lpUrl]) : null;
                 @endphp
                 <div class="card space-y-3 text-sm print:hidden scroll-mt-20" id="lfeen-pay" data-lfeen-merchant>

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\StoreDomain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -19,6 +20,35 @@ class PayRequest extends Model
         'expired' => ['منتهٍ', 'badge'],
         'cancelled' => ['ملغى', 'badge'],
     ];
+
+    /** حروف الرابط المختصر بلا المتشابه (0/O، 1/l/I) */
+    private const SHORT_ALPHABET = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+    protected static function booted(): void
+    {
+        static::creating(fn (self $r) => $r->short_code ??= self::newShortCode());
+    }
+
+    /** رمز مختصر عشوائي من 8 أحرف (57^8 ≈ 1.1×10^14) غير مستخدم */
+    public static function newShortCode(): string
+    {
+        do {
+            $code = '';
+            for ($i = 0; $i < 8; $i++) {
+                $code .= self::SHORT_ALPHABET[random_int(0, strlen(self::SHORT_ALPHABET) - 1)];
+            }
+        } while (self::where('short_code', $code)->exists());
+
+        return $code;
+    }
+
+    /** الرابط الذي يصل العميل (TAS-3099): المختصر إن وُجد، ويحوّل إلى صفحة الدفع الكاملة عند الفتح */
+    public function shareUrl(): string
+    {
+        return $this->short_code
+            ? StoreDomain::route('store.lfeen.short', $this->short_code)
+            : StoreDomain::route('store.lfeen', $this->token);
+    }
 
     protected function casts(): array
     {

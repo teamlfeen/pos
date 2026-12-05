@@ -99,7 +99,12 @@ class PosPayLinkTest extends TestCase
         $this->assertSame($req->reference(), $data['reference']);
         $this->assertStringStartsWith('PL-', $data['reference']);
         $this->assertSame(['mada', 'tabby'], $req->methods);
-        $this->assertSame(route('store.lfeen', $req->token), $data['pay_link']['url']);
+        // الرابط الذي يصل العميل مختصر (TAS-3099) ويفتح صفحة الدفع الكاملة
+        $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{8}$/', $req->short_code);
+        $this->assertSame(route('store.lfeen.short', $req->short_code), $data['pay_link']['url']);
+        $this->assertStringContainsString($data['pay_link']['url'], $data['pay_link']['text']);
+        $this->get($data['pay_link']['url'])->assertRedirect(route('store.lfeen', $req->token));
+        $this->get('/lp/zzzzzzzz')->assertNotFound();
         $this->assertStringStartsWith('https://wa.me/966551234567?text=', $data['pay_link']['whatsapp']);
         $this->assertStringContainsString($req->reference(), $data['pay_link']['text']);
         $this->actingAs($this->owner)->getJson(route('pos.pay-links.show', $req))->assertOk()->assertJsonPath('pending', true)->assertJsonPath('pay_link.state', 'open');
@@ -190,6 +195,17 @@ class PosPayLinkTest extends TestCase
         $this->assertSame('cancelled', $req->fresh()->status);
         $this->assertEqualsWithDelta((float) $p->amount, (float) $p->fresh()->refunded_amount, 0.001);
         $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertSessionHas('error');
+    }
+
+    public function test_old_links_without_a_short_code_keep_their_full_address(): void
+    {
+        $this->sell(['methods' => ['mada'], 'phone' => '0551234567'])->assertCreated();
+        $req = PayRequest::sole();
+        $req->forceFill(['short_code' => null])->save();
+
+        $this->assertSame(route('store.lfeen', $req->token), $req->shareUrl());
+        $this->get(route('store.lfeen', $req->token))->assertOk();
+        $this->assertNotSame(PayRequest::newShortCode(), PayRequest::newShortCode());
     }
 
     public function test_the_same_sale_sent_twice_keeps_one_link(): void

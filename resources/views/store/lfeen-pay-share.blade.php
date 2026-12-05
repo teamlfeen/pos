@@ -2,7 +2,7 @@
 @php
     $lpState = $payRequest?->state();
     $lpOpen = $lpState === 'open';
-    $lpUrl = $lpOpen ? \App\Support\StoreDomain::route('store.lfeen', $payRequest->token) : null;
+    $lpUrl = $lpOpen ? $payRequest->shareUrl() : null;
     $lpText = $lpOpen ? __('هل تدفع عني طلبي من :store؟ المبلغ :amount. ادفع بأمان من هنا: :url', ['store' => $store->title(), 'amount' => number_format($order->payNow(), 2), 'url' => $lpUrl]) : null;
 @endphp
 <div class="mt-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-700" id="lfeen-pay" data-lfeen-share="{{ $lpState ?? 'none' }}">

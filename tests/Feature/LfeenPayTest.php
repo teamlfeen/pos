@@ -76,7 +76,7 @@ class LfeenPayTest extends TestCase
 
         // المرسل يرى الرابط ومشاركته وحالته
         $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('data-lfeen-share="open"', false)
-            ->assertSee(route('store.lfeen', $req->token), false)->assertSee('data-lp-whatsapp', false);
+            ->assertSee(route('store.lfeen.short', $req->short_code), false)->assertSee('data-lp-whatsapp', false);
 
         // الدافع: الطلب والإجمالي وكل الطرق المسموحة، بلا تسجيل دخول ولا بيانات المرسل
         $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-lfeen-pay="open"', false)
@@ -185,7 +185,7 @@ class LfeenPayTest extends TestCase
         // رابط واحد صالح: الطلب الثاني يعيده
         $this->post(route('online-orders.lfeen-pay', $order))->assertRedirect();
         $this->assertSame(1, PayRequest::count());
-        $this->get(route('online-orders.show', $order))->assertSee(route('store.lfeen', $req->token), false)->assertSee('data-lp-history', false);
+        $this->get(route('online-orders.show', $order))->assertSee(route('store.lfeen.short', $req->short_code), false)->assertSee('data-lp-history', false);
 
         $this->post(route('online-orders.lfeen-pay.cancel', [$order, $req->id]))->assertRedirect();
         $this->assertSame('cancelled', $req->fresh()->status);

@@ -26,6 +26,13 @@ class LfeenPayController extends Controller
 {
     public function __construct(private readonly LfeenPay $lfeen) {}
 
+    public function short(string $code): RedirectResponse
+    {
+        $req = PayRequest::where('short_code', $code)->first() ?? abort(404);
+
+        return redirect(StoreDomain::route('store.lfeen', $req->token));
+    }
+
     public function show(string $token): View
     {
         $req = LfeenPay::byToken($token) ?? abort(404);
