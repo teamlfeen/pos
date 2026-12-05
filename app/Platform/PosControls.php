@@ -30,8 +30,6 @@ class PosControls
         'pos_mode' => ['label' => 'شاشة البيع في الصناديق', 'type' => 'choice', 'options' => ['touch' => 'شاشة لمس', 'keys' => 'لوحة مفاتيح وماسح']],
         'discount_cap' => ['label' => 'أعلى نسبة خصم بلا موافقة مدير', 'type' => 'number', 'min' => 0, 'max' => 100],
         'max_tabs' => ['label' => 'أقصى عدد للفواتير المفتوحة في الصندوق', 'type' => 'int', 'min' => 1, 'max' => self::MAX_TABS],
-        // المتاجر على الإنتاج، والتجربة يفعّلها فريق المنصة فقط لحسابات المتجر الخاصة (طلب حسن 05/12)
-        'payments_env' => ['label' => 'بيئة مزودي الدفع لحسابات المتجر الخاصة (تمارا وتابي والبطاقات)', 'type' => 'choice', 'options' => ['live' => 'الإنتاج', 'test' => 'التجربة']],
     ];
 
     public const BOOL_OPTIONS = ['1' => 'مسموح', '0' => 'ممنوع'];
@@ -113,7 +111,6 @@ class PosControls
             'pos_mode' => __('حسب إعداد كل صندوق'),
             'discount_cap' => $p['discount_cap'] === null ? __('بلا حد (حد كل دور فقط)') : self::valueLabel($key, $p['discount_cap']),
             'max_tabs' => (string) self::MAX_TABS,
-            'payments_env' => __('الإنتاج (لا يغيّره التاجر)'),
             default => '—',
         };
     }

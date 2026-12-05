@@ -53,7 +53,7 @@ class StoreBnplOwnAccountTest extends TestCase
 
     private function saveTamara(array $over = []): void
     {
-        $this->actingAs($this->owner)->put(route('online-stores.payments.update', [$this->store, 'tamara']), $over + ['on' => 1, 'mode' => 'own', 'live' => 0, 'token' => 'tm_token', 'notification_key' => 'tm_notify_key'])
+        $this->actingAs($this->owner, 'web')->put(route('online-stores.payments.update', [$this->store, 'tamara']), $over + ['on' => 1, 'mode' => 'own', 'live' => 0, 'token' => 'tm_token', 'notification_key' => 'tm_notify_key'])
             ->assertSessionHasNoErrors();
     }
 
@@ -135,28 +135,48 @@ class StoreBnplOwnAccountTest extends TestCase
         $this->get(route('online-stores.payments', $this->store))->assertOk()->assertDontSee('name="live"', false);
     }
 
-    public function test_only_the_platform_sets_the_test_environment_for_the_store_own_accounts(): void
+    public function test_a_real_account_is_always_production_and_only_the_platform_makes_a_test_account(): void
     {
-        $this->saveTamara();
         $admin = \App\Models\PlatformAdmin::query()->firstOrFail();
         $est = $this->store->establishment;
-        $this->actingAs($admin, 'platform')->put(route('admin.stores.pos-controls', $est), ['c' => ['payments_env' => 'test'], 'reason' => 'تجربة تمارا قبل الإطلاق'])->assertSessionHas('status');
-        $this->assertTrue(StorePayments::sandbox($this->store->fresh()));
+        $url = fn () => (fn () => $this->url())->call(app(StorePayments::class)->bnpl($this->store->fresh(), 'tamara'));
 
+        // حساب حقيقي (الأصل): الإنتاج حتى لو أرسل التاجر live=0، ولا خيار للبيئة عنده
+        $this->saveTamara();
+        $this->assertSame('https://api.tamara.co', $url());
+        $this->get(route('online-stores.payments', $this->store))->assertOk()->assertDontSee('data-env-choice', false)->assertDontSee('data-sandbox', false);
+
+        // حساب تجريبي ببيئة التجربة فقط: الحساب الخاص وفحصه على التجربة
+        $this->actingAs($admin, 'platform')->put(route('admin.stores.payment-env', $est), ['kind' => 'test', 'envs' => ['test']])->assertSessionHas('status');
+        $this->actingAs($admin, 'platform')->get(route('admin.stores.show', $est))->assertOk()->assertSee('data-payment-env="test"', false);
+        $this->assertSame('https://api-sandbox.tamara.co', $url());
         Http::fake(['api.tamara.co/*' => Http::response(['message' => 'Invalid credentials'], 401),
             'api-sandbox.tamara.co/checkout/payment-types*' => Http::response([['name' => 'PAY_BY_INSTALMENTS']]), 'api-sandbox.tamara.co/webhooks' => Http::response(['webhook_id' => 'wh-test'])]);
-        $this->actingAs($this->owner)->post(route('online-stores.payments.check', [$this->store, 'tamara']))->assertSessionHas('status');
+        $this->actingAs($this->owner, 'web')->post(route('online-stores.payments.check', [$this->store, 'tamara']))->assertSessionHas('status');
         Http::assertNotSent(fn (HttpRequest $r) => str_starts_with($r->url(), 'https://api.tamara.co/'));
-        $this->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('data-sandbox', false);
+        $this->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('data-sandbox', false)->assertDontSee('data-env-choice', false);
 
-        // حساب المنصة على الإنتاج دائمًا حتى مع بيئة التجربة للمتجر
-        $this->actingAs($this->owner)->put(route('online-stores.payments.update', [$this->store, 'tamara']), ['on' => 1, 'mode' => 'platform']);
+        // البيئتان متاحتان: التاجر يختار، والأصل الإنتاج
+        $this->actingAs($admin, 'platform')->put(route('admin.stores.payment-env', $est), ['kind' => 'test', 'envs' => ['live', 'test']]);
+        $this->actingAs($this->owner, 'web')->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('data-env-choice', false);
+        $this->saveTamara(['live' => 1]);
+        $this->assertSame('https://api.tamara.co', $url());
+        $this->saveTamara(['live' => 0]);
+        $this->assertSame('https://api-sandbox.tamara.co', $url());
+
+        // حساب المنصة على الإنتاج دائمًا، حتى في الحساب التجريبي
+        $this->actingAs($this->owner, 'web')->put(route('online-stores.payments.update', [$this->store, 'tamara']), ['on' => 1, 'mode' => 'platform']);
         \App\Models\PlatformSetting::put('store_payments', ['tamara' => ['token' => 'platform_token', 'notification_key' => 'nk', 'live' => false]]);
-        $this->assertSame('https://api.tamara.co', (fn () => $this->url())->call(app(StorePayments::class)->bnpl($this->store->fresh(), 'tamara')));
+        $this->assertSame('https://api.tamara.co', $url());
 
-        // إعادة الضابط إلى الأصل: الإنتاج
-        $this->actingAs($admin, 'platform')->put(route('admin.stores.pos-controls', $est), ['c' => ['payments_env' => ''], 'reason' => 'انتهت التجربة']);
-        $this->assertFalse(StorePayments::sandbox($this->store->fresh()));
+        // العودة إلى حساب حقيقي: الإنتاج وحده، ويتجاهل اختيار التاجر السابق
+        $this->saveTamara(['live' => 0]);
+        $this->actingAs($admin, 'platform')->put(route('admin.stores.payment-env', $est), ['kind' => 'live'])->assertSessionHas('status');
+        $this->assertSame('https://api.tamara.co', $url());
+        // التاجر لا يصل إلى مسار المنصة
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($this->owner, 'web')->put(route('admin.stores.payment-env', $est), ['kind' => 'test', 'envs' => ['test']])->assertRedirect();
+        $this->assertSame('live', \App\Platform\PaymentEnv::kind($est->fresh()));
     }
 
     public function test_only_the_owner_checks_and_only_for_the_own_account(): void

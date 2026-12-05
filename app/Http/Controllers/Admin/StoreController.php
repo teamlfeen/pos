@@ -282,6 +282,20 @@ class StoreController extends Controller
             ->with('status', $n ? __('حُفظت ضوابط نقطة البيع والتأجير. عدد التغييرات: :n.', ['n' => $n]) : __('لم يتغير شيء في الضوابط.'));
     }
 
+    /** نوع الحساب وبيئات مزودي الدفع (TAS-3093): الحقيقي على الإنتاج دائمًا، والتجريبي بما تتيحه المنصة */
+    public function paymentEnv(Request $request, Establishment $store): RedirectResponse
+    {
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(array_keys(\App\Platform\PaymentEnv::KINDS))],
+            'envs' => ['array', 'required_if:kind,test'], 'envs.*' => [Rule::in(array_keys(\App\Platform\PaymentEnv::ENVS))],
+        ], ['envs.required_if' => __('اختر بيئة واحدة على الأقل للحساب التجريبي.')]);
+        \App\Platform\PaymentEnv::set($store, $data['kind'], (array) ($data['envs'] ?? []), auth('platform')->user());
+
+        return redirect()->to(route('admin.stores.show', $store).'#payment-env')->with('status', $data['kind'] === 'test'
+            ? __('صار «:name» حسابًا تجريبيًا، وبيئاته: :envs.', ['name' => $store->name, 'envs' => collect(\App\Platform\PaymentEnv::envs($store->fresh()))->map(fn ($e) => __(\App\Platform\PaymentEnv::ENVS[$e]))->join('، ')])
+            : __('صار «:name» حسابًا حقيقيًا، ومزودو الدفع فيه على الإنتاج دائمًا.', ['name' => $store->name]));
+    }
+
     /** قبول طلب فتح فئة (يضيفها إلى المسموح) أو رفضه بسبب يصل إلى التاجر */
     public function sectorRequest(Request $request, \App\Models\SectorRequest $sectorRequest): RedirectResponse
     {

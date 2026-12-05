@@ -38,6 +38,7 @@
                             <div class="flex flex-wrap items-center gap-2">
                                 <h2 class="font-bold">{{ $s->name }}</h2>
                                 <span class="badge {{ $st[$s->payments_status][1] ?? 'badge' }}">{{ __($st[$s->payments_status][0] ?? $s->payments_status) }}</span>
+                                @if (\App\Platform\PaymentEnv::kind($s->establishment) === 'test')<span class="badge badge-warn" data-test-account>{{ __('حساب تجريبي') }}</span>@endif
                             </div>
                             <p class="mt-0.5 text-sm text-slate-500"><a class="underline" href="{{ route('admin.stores.show', $s->establishment) }}">{{ $s->establishment->name }}</a> · <a class="underline" href="{{ $pr['url'] }}" target="_blank" rel="noopener"><bdi dir="ltr">{{ preg_replace('#^https?://#', '', $pr['url']) }}</bdi></a></p>
                         </div>

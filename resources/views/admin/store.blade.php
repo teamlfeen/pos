@@ -314,6 +314,30 @@
         @endif
     </section>
 
+    {{-- نوع الحساب وبيئات مزودي الدفع (TAS-3093): الحقيقي على الإنتاج دائمًا، والتجريبي للاختبارات بما تتيحه المنصة --}}
+    @php $peKind = \App\Platform\PaymentEnv::kind($store); $peEnvs = \App\Platform\PaymentEnv::envs($store); $peMeta = $store->settings['payment_env'] ?? []; @endphp
+    <section class="card mt-4" id="payment-env" data-payment-env="{{ $peKind }}">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold">{{ __('نوع الحساب وبيئة الدفع') }}</h2>
+            <span @class(['badge', 'badge-warn' => $peKind === 'test', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $peKind !== 'test'])>{{ __(\App\Platform\PaymentEnv::KINDS[$peKind]) }} · {{ collect($peEnvs)->map(fn ($e) => __(\App\Platform\PaymentEnv::ENVS[$e]))->join('، ') }}</span>
+        </div>
+        <p class="mt-1 text-xs text-slate-500">{{ __('الحساب الحقيقي يتصل بتمارا وتابي والبطاقات على بيئة الإنتاج دائمًا. والحساب التجريبي للاختبارات والعروض: تتيح له بيئة التجربة أو الإنتاج، وإن أتحت البيئتين اختار التاجر لكل حساب خاص. حساب المنصة على الإنتاج دائمًا.') }}</p>
+        <form method="POST" action="{{ route('admin.stores.payment-env', $store) }}" class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3" data-pe-form>
+            @csrf @method('PUT')
+            @foreach (\App\Platform\PaymentEnv::KINDS as $k => $l)
+                <label class="flex items-center gap-2 text-sm"><input type="radio" name="kind" value="{{ $k }}" required @checked(old('kind', $peKind) === $k) onchange="this.form.querySelector('[data-pe-envs]').hidden = this.value !== 'test'"> {{ __($l) }}</label>
+            @endforeach
+            <span class="flex flex-wrap items-center gap-4 text-sm" data-pe-envs @if (old('kind', $peKind) !== 'test') hidden @endif>
+                <span class="text-slate-500">{{ __('البيئات المتاحة:') }}</span>
+                @foreach (\App\Platform\PaymentEnv::ENVS as $e => $l)
+                    <label class="flex items-center gap-2"><input type="checkbox" name="envs[]" value="{{ $e }}" @checked(in_array($e, old('envs', $peKind === 'test' ? $peEnvs : ['test']), true))> {{ __($l) }}</label>
+                @endforeach
+            </span>
+            <button class="btn btn-primary ms-auto">{{ __('حفظ') }}</button>
+        </form>
+        @if (! empty($peMeta['at']))<p class="mt-2 text-xs text-slate-500">{{ __('آخر تغيير: :by في :at', ['by' => $peMeta['by'] ?: __('فريق المنصة'), 'at' => \Illuminate\Support\Carbon::parse($peMeta['at'])->timezone($tz)->format('Y-m-d H:i')]) }}</p>@endif
+    </section>
+
     {{-- ضوابط نقطة البيع والتأجير (TAS-3020): قيمة تثبّتها المنصة بسبب يراه التاجر، أو «حسب التاجر» --}}
     @php $pcLocks = \App\Platform\PosControls::locks($store); @endphp
     <section class="card mt-4" id="pos-controls" data-pos-controls="{{ count($pcLocks) }}">

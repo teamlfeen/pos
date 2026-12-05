@@ -17131,7 +17131,14 @@
     "أُوقف دفع الاشتراكات بالبطاقة حتى يُفعَّل من جديد.": "Subscription card payments are off until they are turned on again.",
     "يدفع التاجر الاشتراك والإضافات ورصيد الرسائل بمدى أو البطاقات في نموذج واحد بصفحتنا، عبر HyperPay بمفاتيح المنصة أدناه، بلا Apple Pay. وما دام متوقفًا يتعطّل الدفع في صفحة الاشتراك (لا تحويل بنكي)، ويتوقف الخصم التلقائي من البطاقات المحفوظة.": "Merchants pay the subscription, add-ons and SMS balance with mada or cards in a single form on our page, through HyperPay with the platform keys below, without Apple Pay. While it is off, payment on the subscription page is disabled (no bank transfer), and automatic charges to saved cards stop.",
     "رفضت :provider رمز الواجهة في بيئة :env. أنشئ رمزًا جديدًا من بوابة :provider للتجار (الإعدادات ← API) وانسخه كاملًا، أو اطلب من :provider تفعيل وصول حسابك إلى الواجهة البرمجية.": ":provider rejected the API token in the :env environment. Create a new token in the :provider merchant portal (Settings → API) and copy it in full, or ask :provider to enable API access for your account.",
-    "بيئة مزودي الدفع لحسابات المتجر الخاصة (تمارا وتابي والبطاقات)": "Payment provider environment for the store's own accounts (Tamara, Tabby and cards)",
-    "الإنتاج (لا يغيّره التاجر)": "Production (the merchant cannot change it)",
-    "بيئة التجربة (من المنصة)": "Test environment (set by the platform)"
+    "حساب حقيقي": "Real account",
+    "حساب تجريبي": "Test account",
+    "نوع الحساب وبيئة الدفع": "Account type and payment environment",
+    "الحساب الحقيقي يتصل بتمارا وتابي والبطاقات على بيئة الإنتاج دائمًا. والحساب التجريبي للاختبارات والعروض: تتيح له بيئة التجربة أو الإنتاج، وإن أتحت البيئتين اختار التاجر لكل حساب خاص. حساب المنصة على الإنتاج دائمًا.": "A real account always connects to Tamara, Tabby and cards in production. A test account is for testing and demos: you allow it the test or production environment, and if you allow both, the merchant chooses for each of their own accounts. The platform account is always in production.",
+    "البيئات المتاحة:": "Allowed environments:",
+    "آخر تغيير: :by في :at": "Last changed: :by on :at",
+    "اختر بيئة واحدة على الأقل للحساب التجريبي.": "Choose at least one environment for the test account.",
+    "صار «:name» حسابًا تجريبيًا، وبيئاته: :envs.": "“:name” is now a test account. Environments: :envs.",
+    "صار «:name» حسابًا حقيقيًا، ومزودو الدفع فيه على الإنتاج دائمًا.": "“:name” is now a real account; its payment providers are always in production.",
+    "بيئة الإنتاج لدى المزود (أوقفه لبيئة التجربة)": "Provider production environment (turn off for the test environment)"
 }

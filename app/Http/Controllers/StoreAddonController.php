@@ -193,7 +193,7 @@ class StoreAddonController extends Controller
         $data = $request->validate(['mode' => ['required', Rule::in(['platform', 'own'])]]
             + collect([...$secrets, ...$plain])->mapWithKeys(fn ($k) => [$k => ['nullable', 'string', 'max:600']])->all());
         $old = StorePayments::setting($store, $method);
-        $new = ['on' => $request->boolean('on'), 'mode' => $data['mode'], 'live' => true]; // الإنتاج فقط
+        $new = ['on' => $request->boolean('on'), 'mode' => $data['mode'], 'live' => ! \App\Platform\PaymentEnv::choosable($store->establishment) || $request->boolean('live')]; // الاختيار لحساب تجريبي أُتيحت له البيئتان فقط
         foreach ($plain as $k) {
             data_set($new, $k, trim((string) data_get($data, $k)) ?: null);
         }
@@ -234,7 +234,7 @@ class StoreAddonController extends Controller
         if (($s['mode'] ?? 'platform') !== 'own') {
             return $back->with('error', __('التحقق للحساب الخاص فقط.'));
         }
-        $provider = Bnpl::make($method, ['sandbox' => StorePayments::sandbox($store)] + $s);
+        $provider = Bnpl::make($method, ['sandbox' => StorePayments::sandbox($store, $method)] + $s);
         if (! $provider->configured()) {
             return $back->with('error', __('أكمل بيانات حسابك لدى :provider، أو اختر «حساب المنصة».', ['provider' => __(StorePayments::METHODS[$method][0])]));
         }
