@@ -43,7 +43,7 @@ class HyperPay
             return 'test'; // بيئة التجربة لا تصل إلى HyperPay الحقيقي
         }
 
-        return $mode === 'simulator' && ! app()->environment('local', 'testing') ? 'test' : $mode;
+        return $mode === 'simulator' && ! (app()->environment('local', 'testing') || config('platform.sandbox')) ? 'test' : $mode;
     }
 
     public function baseUrl(): string

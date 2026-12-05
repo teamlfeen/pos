@@ -83,7 +83,7 @@ abstract class Bnpl
 
     public function simulated(): bool
     {
-        return app()->environment('local', 'testing') && collect(static::fields())->every(fn ($f) => blank($this->creds[$f] ?? null));
+        return (app()->environment('local', 'testing') || config('platform.sandbox')) && collect(static::fields())->every(fn ($f) => blank($this->creds[$f] ?? null));
     }
 
     public function configured(): bool
