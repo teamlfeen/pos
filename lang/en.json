@@ -16915,5 +16915,8 @@
     "الجلسة غير صالحة، سجّل الدخول من جديد.": "The session is not valid. Sign in again.",
     "أُنهيت جلسة الجهاز.": "The device session has ended.",
     "أُنهيت جلسات الأجهزة الأخرى.": "Sessions on other devices have ended.",
-    "إنهاء الجلسة": "End session"
+    "إنهاء الجلسة": "End session",
+    "إزالة خصم العقد": "Remove contract discount",
+    "ملاحظة العقد": "Contract note",
+    "مثل: التسليم عند البوابة، أو رقم طلب العميل": "e.g. hand over at the gate, or the customer's order number"
 }

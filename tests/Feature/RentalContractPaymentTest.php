@@ -128,6 +128,6 @@ class RentalContractPaymentTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/id="tilesBox" class="[^"]*hidden/', $html);
         // لا زرّا خصم وملاحظة تحت العميل (#66)، والملاحظة تحت الإجمالي
         $this->assertStringNotContainsString('id="sideDisc"', $html);
-        $this->assertStringContainsString('id="sideNoteT"', $html);
+        $this->assertStringContainsString('id="noteAdd"', $html);
     }
 }

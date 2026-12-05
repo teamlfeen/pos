@@ -225,4 +225,38 @@ class RentalPosPolishTest extends TestCase
         // العرض الكامل كنقطة البيع: القائمة الجانبية مطوية
         $this->assertMatchesRegularExpression('/<html[^>]*class="[^"]*nav-rail/', $html);
     }
+
+    public function test_contract_discount_and_note_live_in_the_summary_and_the_mobile_bar_uses_the_brand_color(): void
+    {
+        $html = $this->get(route('rentals.pos', ['register' => $this->register->id]))->assertOk()->getContent();
+        // الخصم والملاحظة في الملخص الجانبي بنافذتين منبثقتين كنقطة البيع (طلب حسن 05/12)
+        $side = substr($html, strpos($html, 'id="sideCard"'), strpos($html, 'id="sideFoot"') - strpos($html, 'id="sideCard"'));
+        $this->assertStringContainsString('id="cdBtn"', $side);
+        $this->assertStringContainsString('onclick="RP.discount()"', $side);
+        $this->assertStringContainsString('id="noteAdd"', $side);
+        $this->assertStringContainsString('id="noteShow"', $side);
+        $this->assertStringContainsString('id="noteDlg"', $html);
+        // نافذة الدفع بلا خصم وبلا ملاحظة، والتأمين المسترد باقٍ فيها
+        preg_match('/<dialog id="payDlg".*?<\/dialog>/su', $html, $pay);
+        $this->assertStringNotContainsString('id="q-disc"', $pay[0]);
+        $this->assertStringNotContainsString('id="q-notes"', $pay[0]);
+        $this->assertStringContainsString('id="q-sec"', $pay[0]);
+        // شريط الجوال: زر الدفع بلون العلامة لا بالأسود الثابت
+        preg_match('/<div[^>]*id="rpBar".*?<\/div>/su', $html, $bar);
+        $this->assertStringContainsString('btn btn-primary', $bar[0]);
+        $this->assertStringNotContainsString('bg-slate-900 p-2', $bar[0]);
+        // قائمة «الإجراءات» على الجوال تبدأ من طرف الزر، وفيها الطباعة والوردية
+        preg_match('/<details[^>]*data-rp-actions.*?<\/details>/su', $html, $act);
+        $this->assertStringContainsString('start-0', $act[0]);
+        $this->assertStringContainsString('RP.reprintLast()', $act[0]);
+        $this->assertStringContainsString(route('sessions.show', $this->register->openSession), $act[0]);
+    }
+
+    public function test_summary_note_reaches_the_contract(): void
+    {
+        $cart = $this->cart(['notes' => 'التسليم عند البوابة الشمالية'], 1);
+        $pv = $this->postJson(route('rentals.pos.preview', $this->register), $cart)->assertOk()->json();
+        $this->postJson(route('rentals.pos.checkout', $this->register), $cart + ['mode' => 'invoice', 'payments' => [['method' => 'credit', 'amount' => $pv['total']]]])->assertOk();
+        $this->assertSame('التسليم عند البوابة الشمالية', RentalContract::firstOrFail()->notes);
+    }
 }
