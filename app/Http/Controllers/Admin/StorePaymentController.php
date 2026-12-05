@@ -110,10 +110,12 @@ class StorePaymentController extends Controller
             'tamara.token' => ['nullable', 'string', 'max:2000'],
             'tamara.notification_key' => ['nullable', 'string', 'max:600'],
             'tamara.public_key' => ['nullable', 'string', 'max:120'],
+            'card_mode' => ['nullable', Rule::in(array_keys(\App\Services\PosPayLinks::CARD_MODES))],
         ]);
         $old = PlatformSetting::get('store_payments');
         $out = array_map('floatval', array_intersect_key($data, array_flip(['card_fee_percent', 'card_fee_fixed', 'bnpl_fee_percent'])))
-            + ['hold_days' => (int) $data['hold_days'], 'payout_weekday' => (int) $data['payout_weekday'], 'vat_number' => $data['vat_number'] ?? null];
+            + ['hold_days' => (int) $data['hold_days'], 'payout_weekday' => (int) $data['payout_weekday'], 'vat_number' => $data['vat_number'] ?? null,
+                'card_mode' => $data['card_mode'] ?? $old['card_mode'] ?? StorePayments::DEFAULTS['card_mode']];
         foreach (['transfer_fee_small', 'transfer_fee_large', 'transfer_fee_threshold', 'vat_rate'] as $k) {
             $out[$k] = (float) ($data[$k] ?? $old[$k] ?? StorePayments::DEFAULTS[$k]); // رسوم تحويل التسوية (TAS-3012)
         }

@@ -71,6 +71,7 @@ class PosPayLinkSettingsTest extends TestCase
 
     public function test_pos_methods_are_independent_of_the_store_checkout(): void
     {
+        \App\Models\PlatformSetting::put('store_payments', ['card_mode' => 'each']); // كل نوع بخيار (التجميع في اختباره)
         // التاجر أخفى تابي وتمارا من إتمام طلب المتجر، فيبقيان متاحين للرابط في نقطة البيع
         $this->store->update(['payment_settings' => ['tabby' => ['on' => false], 'tamara' => ['on' => false]]]);
         $this->assertSame(['card'], app(StorePayments::class)->methods($this->store->fresh()));
@@ -97,6 +98,7 @@ class PosPayLinkSettingsTest extends TestCase
 
     public function test_the_merchant_switches_the_pos_link_off_and_on(): void
     {
+        \App\Models\PlatformSetting::put('store_payments', ['card_mode' => 'each']); // كل نوع بخيار (التجميع في اختباره)
         $this->save(['on' => 0, 'methods' => [], 'send' => []])->assertSessionHasNoErrors()->assertSessionHas('status');
         $this->assertNull(app(PosPayLinks::class)->forPos($this->register));
         $this->sell(['mada'])->assertStatus(422)->assertJsonValidationErrors('pay_link');
@@ -112,10 +114,38 @@ class PosPayLinkSettingsTest extends TestCase
 
     public function test_a_method_not_ready_in_the_account_is_not_offered(): void
     {
+        \App\Models\PlatformSetting::put('store_payments', ['card_mode' => 'each']); // كل نوع بخيار (التجميع في اختباره)
         $this->store->update(['addons' => ['store_online_payment']]); // تابي وتمارا بلا إضافتهما
         $this->save(['methods' => ['mada', 'tabby']]);
         $this->assertSame(['mada'], $this->keys());
         $this->assertStringContainsString('data-pl-method="tabby" data-state="unready"', $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->getContent());
+    }
+
+    /** TAS-3098: البطاقات طريقة واحدة «البطاقات» (الأصل)، والمنصة وحدها تقسّمها عامةً أو لمنشأة */
+    public function test_cards_are_one_method_unless_the_platform_splits_them(): void
+    {
+        $this->assertTrue(PosPayLinks::cardsGrouped($this->store->establishment));
+        $this->assertSame(['cards', 'tabby', 'tamara'], $this->keys());
+        $this->assertSame(['mada', 'card', 'applepay'], app(PosPayLinks::class)->forPos($this->register)['methods'][0]['brands']);
+
+        // التاجر يحفظ «البطاقات» فتُحفظ أنواعها، والكاشير يرسلها فيصل العميل كل البطاقات
+        $this->save(['methods' => ['cards', 'tamara']])->assertSessionHasNoErrors();
+        $this->assertSame(['mada', 'card', 'applepay', 'tamara'], PosPayLinks::settings($this->store->fresh())['methods']);
+        $html = $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->getContent();
+        $this->assertStringContainsString('data-pl-method="cards" data-state="on"', $html);
+        $this->assertStringContainsString('data-pl-keys="cards,tabby,tamara"', $html);
+        $this->assertStringNotContainsString('data-pl-method="mada"', $html);
+        $this->sell(['cards'])->assertCreated();
+        $this->assertSame(['mada', 'card', 'applepay'], PayRequest::sole()->methods);
+
+        // المنصة تقسّمها عامةً
+        $admin = \App\Models\PlatformAdmin::query()->firstOrFail();
+        \App\Models\PlatformSetting::put('store_payments', ['card_mode' => 'each'] + \App\Models\PlatformSetting::get('store_payments'));
+        $this->assertSame(['mada', 'card', 'applepay', 'tamara'], $this->keys());
+        // ولمنشأة بعينها تعيدها طريقة واحدة من ضوابطها
+        $this->actingAs($admin, 'platform')->put(route('admin.stores.pos-controls', $this->store->establishment), ['c' => ['card_methods' => 'all'], 'reason' => 'عرض موحد للبطاقات'])->assertSessionHas('status');
+        $this->assertSame(['cards', 'tamara'], $this->keys());
+        $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()->assertSee('data-card-mode', false);
     }
 
     public function test_other_merchants_cannot_change_the_pos_link(): void

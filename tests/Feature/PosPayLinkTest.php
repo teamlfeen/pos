@@ -63,6 +63,7 @@ class PosPayLinkTest extends TestCase
 
     public function test_store_payment_accounts_are_hidden_and_the_link_option_lists_the_enabled_methods(): void
     {
+        \App\Models\PlatformSetting::put('store_payments', ['card_mode' => 'each']);
         FinancialAccount::create(['establishment_id' => $this->owner->establishment_id, 'system_key' => 'store_wallet', 'type' => 'wallet', 'name' => 'محفظة مدفوعات المتجر الإلكتروني', 'is_active' => true, 'all_branches' => true]);
         $html = $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->getContent();
         $this->assertStringNotContainsString('محفظة مدفوعات المتجر الإلكتروني', $html);

@@ -60,7 +60,8 @@ class StorePayments
      */
     public const DEFAULTS = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1.0, 'bnpl_fee_percent' => 7.0, 'tabby_fee_percent' => null, 'tamara_fee_percent' => null, 'hold_days' => 3, 'payout_weekday' => 0,
         'settle_days_card' => 2, 'settle_days_tabby' => 9, 'settle_days_tamara' => 7, 'await_tabby' => true, 'await_tamara' => true,
-        'transfer_fee_small' => 25.0, 'transfer_fee_large' => 6.0, 'transfer_fee_threshold' => 2500.0, 'vat_number' => null, 'vat_rate' => 15.0];
+        'transfer_fee_small' => 25.0, 'transfer_fee_large' => 6.0, 'transfer_fee_threshold' => 2500.0, 'vat_number' => null, 'vat_rate' => 15.0,
+        'card_mode' => 'all']; // عرض البطاقات للتاجر (TAS-3098): all = «البطاقات» طريقة واحدة، each = كل نوع بخيار
 
     /** دورات التسوية التي يختارها التاجر (TAS-3012)، والأسبوعية في يوم المنصة */
     public const CYCLES = ['daily' => 'يومية', 'weekly' => 'أسبوعية', 'monthly' => 'شهرية', 'manual' => 'عند الطلب'];

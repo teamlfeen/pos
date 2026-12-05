@@ -432,19 +432,26 @@
             $plIcons = ['mada' => ['mada'], 'card' => ['visa', 'mastercard'], 'applepay' => ['applepay'], 'tabby' => ['tabby'], 'tamara' => ['tamara']];
             $plLive = $pl['on'] ? array_values(array_intersect($pl['methods'], $plReady)) : [];
             $plLock = \App\Platform\PosControls::lock($store->establishment, 'pay_link');
+            // البطاقات طريقة واحدة «البطاقات» ما لم تقسّمها المنصة (TAS-3098)
+            $plGrouped = \App\Services\PosPayLinks::cardsGrouped($store->establishment);
+            $plKeys = $plGrouped ? [\App\Services\PosPayLinks::CARDS, 'tabby', 'tamara'] : \App\Services\PosPayLinks::METHODS;
+            $plNames['cards'] = __('البطاقات');
+            $plIcons['cards'] = ['mada', 'visa', 'mastercard', 'applepay'];
+            $plHas = fn (array $list, string $m) => $m === 'cards' ? (bool) array_intersect(\App\Services\PosPayLinks::CARD_BRANDS, $list) : in_array($m, $list, true);
+            $plFormMethods = $plGrouped ? array_values(array_filter($plKeys, fn ($m) => $plHas($pl['methods'], $m))) : $pl['methods'];
         @endphp
         <section class="mt-6 scroll-mt-20" id="pos-link" data-pos-link="{{ $pl['on'] ? ($plLive ? 'on' : 'idle') : 'off' }}">
             <div class="mb-3 flex flex-wrap items-center gap-2">
                 <h2 class="text-lg font-bold">{{ __('رابط الدفع في نقطة البيع') }}</h2>
                 <span @class(['badge', 'badge-good' => $plLive])>{{ $plLive ? __('مفعّل') : ($pl['on'] ? __('لا طريقة جاهزة') : __('متوقف')) }}</span>
                 <span class="text-sm text-slate-500">{{ __('يرسل الكاشير رابطًا يدفع به العميل من جواله، وتصدر الفاتورة بعد نجاح الدفع.') }}</span>
-                @if ($isOwner)<button type="button" class="btn btn-primary ms-auto" onclick="openForm('dlg-pos-link', {{ json_encode(['on' => $pl['on'] ? 1 : 0, 'methods' => $pl['methods'], 'hours' => $pl['hours'], 'send' => $pl['send'], 'after' => $pl['after']]) }}, '{{ route('online-stores.pos-link.update', $store) }}')">{{ __('إعداد') }}</button>@endif
+                @if ($isOwner)<button type="button" class="btn btn-primary ms-auto" onclick="openForm('dlg-pos-link', {{ json_encode(['on' => $pl['on'] ? 1 : 0, 'methods' => $plFormMethods, 'hours' => $pl['hours'], 'send' => $pl['send'], 'after' => $pl['after']]) }}, '{{ route('online-stores.pos-link.update', $store) }}')">{{ __('إعداد') }}</button>@endif
             </div>
             <div class="card grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
                 <div class="sm:col-span-2 lg:col-span-4"><div class="text-xs text-slate-500">{{ __('طرق الدفع في الرابط') }}</div>
                     <div class="mt-1 flex flex-wrap gap-1.5">
-                        @foreach (\App\Services\PosPayLinks::METHODS as $m)
-                            @php $chosen = in_array($m, $pl['methods'], true); $ready = in_array($m, $plReady, true); @endphp
+                        @foreach ($plKeys as $m)
+                            @php $chosen = $plHas($pl['methods'], $m); $ready = $plHas($plReady, $m); @endphp
                             <span @class(['badge', 'badge-good' => $pl['on'] && $chosen && $ready]) data-pl-method="{{ $m }}" data-state="{{ ! $ready ? 'unready' : ($chosen ? 'on' : 'off') }}">{{ $plNames[$m] }} · {{ ! $ready ? __('غير جاهزة في حسابك') : ($chosen ? __('مفعّلة') : __('موقوفة')) }}</span>
                         @endforeach
                     </div>
@@ -461,9 +468,9 @@
             <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="on" value="0"><input type="checkbox" name="on" value="1" @disabled($plLock)> <b>{{ __('إتاحة رابط الدفع للكاشير في نافذة الدفع') }}</b></label>
             <x-platform-lock :lock="$plLock" control="pay_link" class="sm:col-span-2 -mt-2" />
             <fieldset class="sm:col-span-2"><legend class="label">{{ __('طرق الدفع المسموحة في الرابط') }}</legend>
-                <div class="grid gap-2 sm:grid-cols-3">
-                    @foreach (\App\Services\PosPayLinks::METHODS as $m)
-                        @php $ready = in_array($m, $plReady, true); @endphp
+                <div class="grid gap-2 sm:grid-cols-3" data-pl-keys="{{ implode(',', $plKeys) }}">
+                    @foreach ($plKeys as $m)
+                        @php $ready = $plHas($plReady, $m); @endphp
                         <label @class(['flex items-start gap-2 rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700', 'cursor-pointer' => $ready, 'opacity-60' => ! $ready])><input type="checkbox" name="methods[]" value="{{ $m }}" class="mt-1">
                             <span class="min-w-0"><b>{{ $plNames[$m] }}</b><span class="block text-xs text-slate-500">{{ $ready ? (in_array($m, ['tabby', 'tamara'], true) ? __('اشترِ الآن وادفع لاحقًا') : __('ادفع الآن')) : __('غير جاهزة في حسابك بعد') }}</span><span class="mt-1.5 flex flex-wrap gap-1">@include('store.pay-icons', ['only' => $plIcons[$m]])</span></span></label>
                     @endforeach

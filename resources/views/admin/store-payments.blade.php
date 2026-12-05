@@ -275,6 +275,9 @@
                     <div class="sm:col-span-2"><label class="label" for="sp-wd">{{ __('يوم التسوية الأسبوعي') }}</label><select id="sp-wd" name="payout_weekday" class="input">@foreach ($days as $i => $d)<option value="{{ $i }}" @selected((int) $settings['payout_weekday'] === $i)>{{ $d }}</option>@endforeach</select></div>
                 </div>
                 <p class="text-xs leading-5 text-slate-500">{{ __('الرسوم تُخصم من محفظة المنشأة مع كل دفعة عبر حساب المنصة، وتُرد إن استُرد الطلب. المبلغ يصير متاحًا بعد اكتمال الطلب ومرور مدة الحجز، وتُنشأ التسويات في موعد الدورة التي تختارها كل منشأة (اليوم الأسبوعي أعلاه للدورة الأسبوعية).') }}</p>
+                <div data-card-mode><label class="label" for="sp-cm">{{ __('عرض البطاقات للتجار (مدى وفيزا وماستركارد وApple Pay)') }}</label>
+                    <select id="sp-cm" name="card_mode" class="input">@foreach (\App\Services\PosPayLinks::CARD_MODES as $v => $l)<option value="{{ $v }}" @selected(($settings['card_mode'] ?? 'all') === $v)>{{ __($l) }}</option>@endforeach</select>
+                    <p class="mt-1 text-xs text-slate-500">{{ __('«البطاقات طريقة واحدة» يعرضها خيارًا واحدًا في إعداد التاجر ونافذة الكاشير، والعميل يختار نوع بطاقته عند الدفع. ويمكن تخصيصه لمنشأة من ضوابطها.') }}</p></div>
                 <h3 class="pt-1 text-sm font-bold" id="provider-arrival">{{ __('وصول المبالغ من المزودين') }}</h3>
                 <div class="grid gap-3 sm:grid-cols-3" data-provider-arrival>
                     <div><label class="label" for="sp-tbf">{{ __('عمولة تابي (%)') }}</label><input id="sp-tbf" name="tabby_fee_percent" type="number" step="0.01" min="0" max="30" class="input" dir="ltr" value="{{ $settings['tabby_fee_percent'] }}" placeholder="{{ $settings['bnpl_fee_percent'] }}"></div>

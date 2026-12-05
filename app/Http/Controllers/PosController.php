@@ -1025,7 +1025,7 @@ class PosController extends Controller
             'pay_link' => ['nullable', 'array:methods,phone,via'],
             'pay_link.via' => ['nullable', Rule::in(LfeenPay::SENDS)], // وسيلة الإرسال (TAS-3016)
             'pay_link.methods' => ['required_with:pay_link', 'array', 'min:1', 'max:5'],
-            'pay_link.methods.*' => ['string', Rule::in([...PosPayLinks::CARD_BRANDS, 'tabby', 'tamara'])],
+            'pay_link.methods.*' => ['string', Rule::in([...PosPayLinks::CARD_BRANDS, PosPayLinks::CARDS, 'tabby', 'tamara'])],
             'pay_link.phone' => ['required_with:pay_link', 'nullable', 'string', 'max:30'],
             // فاتورة سائح: بياناته من جوازه (TouristSales::buyer يتحقق منها)
             'tourist' => ['nullable', 'array:name,passport,nationality'],

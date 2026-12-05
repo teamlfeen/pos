@@ -15,6 +15,8 @@ use App\Support\Sms;
 use App\Support\StoreDomain;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use App\Models\Establishment;
+use App\Platform\PosControls;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -31,6 +33,12 @@ class PosPayLinks
 
     /** كل طرق الرابط بترتيبها */
     public const METHODS = [...self::CARD_BRANDS, 'tabby', 'tamara'];
+
+    /** مفتاح البطاقات مجمّعة: يُختار مرة ويتوسّع إلى أنواعها في الخادم (TAS-3098) */
+    public const CARDS = 'cards';
+
+    /** عرض البطاقات للتاجر والكاشير، تحدده المنصة فقط: إعداد عام (store_payments.card_mode) وضابط لكل منشأة (card_methods) */
+    public const CARD_MODES = ['all' => 'البطاقات طريقة واحدة', 'each' => 'كل نوع بخيار مستقل'];
 
     public function __construct(private readonly StorePayments $payments) {}
 
@@ -51,6 +59,37 @@ class PosPayLinks
             'send' => array_values(array_intersect(LfeenPay::SENDS, (array) $s['send'])) ?: LfeenPay::SENDS,
             'after' => in_array($s['after'], LfeenPay::AFTER, true) ? $s['after'] : $lp['pos_after'],
         ];
+    }
+
+    /** البطاقات طريقة واحدة «البطاقات» (الأصل)، أو كل نوع بخيار، حسب المنصة */
+    public static function cardsGrouped(?Establishment $est): bool
+    {
+        return PosControls::value($est, 'card_methods', StorePayments::platform()['card_mode'] ?? 'all') !== 'each';
+    }
+
+    /** يوسّع «البطاقات» إلى أنواعها @return list<string> */
+    public static function expand(array $methods): array
+    {
+        return array_values(array_unique(array_merge(...array_map(fn ($m) => $m === self::CARDS ? self::CARD_BRANDS : [$m], array_values($methods)))));
+    }
+
+    /** يجمع أنواع البطاقات في خيار واحد بأيقوناتها حين تكون مجمّعة @param list<array{key:string,label:string}> $options */
+    public static function group(array $options, ?Establishment $est): array
+    {
+        if (! self::cardsGrouped($est)) {
+            return $options;
+        }
+        $out = [];
+        $cards = array_values(array_filter($options, fn ($o) => in_array($o['key'], self::CARD_BRANDS, true)));
+        foreach ($options as $o) {
+            if (! in_array($o['key'], self::CARD_BRANDS, true)) {
+                $out[] = $o;
+            } elseif ($o === $cards[0]) {
+                $out[] = ['key' => self::CARDS, 'label' => __('البطاقات'), 'brands' => array_column($cards, 'key')];
+            }
+        }
+
+        return $out;
     }
 
     /** المتجر الذي تمر عبره روابط الصندوق: متجر فرعه أولًا ثم المفعّل، بشرط طريقة مسموحة وجاهزة فيه للرابط */
@@ -101,7 +140,7 @@ class PosPayLinks
         $s = self::settings($store);
         $labels = LfeenPay::sendLabels();
 
-        return ['methods' => $this->options($store), 'hours' => $s['hours'], 'hoursLabel' => LfeenPay::hoursLabel($s['hours']), 'after' => $s['after'],
+        return ['methods' => self::group($this->options($store), $store->establishment), 'hours' => $s['hours'], 'hoursLabel' => LfeenPay::hoursLabel($s['hours']), 'after' => $s['after'],
             'send' => array_map(fn ($v) => ['key' => $v, 'label' => $labels[$v], 'auto' => $v === 'sms' && self::smsAuto()], $s['send'])];
     }
 
@@ -251,7 +290,7 @@ class PosPayLinks
     private function allowed(CashRegister $register, array $methods): array
     {
         $store = $this->store($register) ?? throw ValidationException::withMessages(['pay_link' => __('رابط الدفع غير متاح: فعّل الدفع الإلكتروني في متجرك أولًا.')]);
-        $methods = array_values(array_intersect(array_column($this->options($store), 'key'), $methods));
+        $methods = array_values(array_intersect(array_column($this->options($store), 'key'), self::expand($methods)));
         if (! $methods) {
             throw ValidationException::withMessages(['pay_link.methods' => __('اختر طريقة دفع واحدة على الأقل للرابط.')]);
         }

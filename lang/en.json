@@ -17140,5 +17140,11 @@
     "اختر بيئة واحدة على الأقل للحساب التجريبي.": "Choose at least one environment for the test account.",
     "صار «:name» حسابًا تجريبيًا، وبيئاته: :envs.": "“:name” is now a test account. Environments: :envs.",
     "صار «:name» حسابًا حقيقيًا، ومزودو الدفع فيه على الإنتاج دائمًا.": "“:name” is now a real account; its payment providers are always in production.",
-    "بيئة الإنتاج لدى المزود (أوقفه لبيئة التجربة)": "Provider production environment (turn off for the test environment)"
+    "بيئة الإنتاج لدى المزود (أوقفه لبيئة التجربة)": "Provider production environment (turn off for the test environment)",
+    "البطاقات طريقة واحدة": "Cards as one method",
+    "كل نوع بخيار مستقل": "Each card type as its own option",
+    "عرض البطاقات (مدى وفيزا وماستركارد وApple Pay)": "Card display (mada, Visa, Mastercard and Apple Pay)",
+    "حسب إعداد المنصة العام: :v": "Per the platform default: :v",
+    "عرض البطاقات للتجار (مدى وفيزا وماستركارد وApple Pay)": "Card display for merchants (mada, Visa, Mastercard and Apple Pay)",
+    "«البطاقات طريقة واحدة» يعرضها خيارًا واحدًا في إعداد التاجر ونافذة الكاشير، والعميل يختار نوع بطاقته عند الدفع. ويمكن تخصيصه لمنشأة من ضوابطها.": "“Cards as one method” shows them as a single option in the merchant settings and the cashier window, and the customer picks the card type when paying. You can override it for an establishment in its controls."
 }
