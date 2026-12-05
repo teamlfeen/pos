@@ -451,6 +451,12 @@ class StorePayments
         } catch (PaymentLinkException $e) {
             throw $e;
         } catch (\Throwable $e) {
+            if ($e instanceof GatewayException && $e->resultCode === 'REJECTED') {
+                // رفض المزود العميلَ عند إنشاء الجلسة: نتيجة عادية لا خطأ، فلا تُبلَّغ ويرى العميل رسالة المزود (قائمة فحص تابي)
+                $payment->update(['status' => 'failed', 'result_code' => 'REJECTED', 'result_message' => Str::limit($e->getMessage(), 250)]);
+
+                throw new PaymentLinkException('METHOD_DISABLED', $e->getMessage());
+            }
             report($e);
             if ($e instanceof GatewayException && $e->resultCode === 'AUTH' && $method !== 'card') {
                 // المزود رفض المفاتيح نفسها: تُحجب الطريقة حتى تُصحَّح، ويرى السببَ صاحبُ المفاتيح (المنصة أو التاجر)
@@ -1138,7 +1144,7 @@ class StorePayments
         }
 
         if ($p->provider === 'tabby') { // نصّا تابي المطلوبان في قائمة الفحص للإلغاء والرفض
-            return $p->result_message === 'cancelled' ? __('ألغيت الدفع. حاول مرة أخرى أو اختر طريقة دفع أخرى.') : __(Tabby::REJECTIONS['not_available']);
+            return $p->result_message === 'cancelled' ? __(Tabby::CANCELLED) : __(Tabby::REJECTIONS['not_available']);
         }
 
         return $p->result_message === 'cancelled' ? __('ألغيت عملية التقسيط.') : __('لم تُعتمد عملية التقسيط. جرّب طريقة أخرى.');

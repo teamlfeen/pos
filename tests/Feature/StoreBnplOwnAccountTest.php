@@ -73,7 +73,7 @@ class StoreBnplOwnAccountTest extends TestCase
         $this->assertSame(48, strlen($secret));
         $url = StorePayments::webhookUrl($this->store, 'tabby');
 
-        Http::fake(['api.tabby.ai/api/v1/webhooks' => fn (HttpRequest $r) => $r->method() === 'GET' ? Http::response([]) : Http::response(['id' => 'wh_1', 'url' => $r['url']])]);
+        Http::fake(['api.tabby.sa/api/v1/webhooks' => fn (HttpRequest $r) => $r->method() === 'GET' ? Http::response([]) : Http::response(['id' => 'wh_1', 'url' => $r['url']])]);
         $this->post(route('online-stores.payments.check', [$this->store, 'tabby']))->assertRedirect(route('online-stores.payments', $this->store))->assertSessionHas('status');
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r['url'] === $url && $r['is_test'] === true
             && $r['header'] === ['title' => 'X-Webhook-Secret', 'value' => $secret] && $r->hasHeader('X-Merchant-Code', 'OWNSHOP') && $r->hasHeader('Authorization', 'Bearer sk_test_own'));
@@ -93,7 +93,7 @@ class StoreBnplOwnAccountTest extends TestCase
     public function test_tabby_check_reports_rejected_keys(): void
     {
         $this->saveTabby();
-        Http::fake(['api.tabby.ai/*' => Http::response(['error' => 'unauthorized'], 401)]);
+        Http::fake(['api.tabby.sa/*' => Http::response(['error' => 'unauthorized'], 401)]);
         $this->post(route('online-stores.payments.check', [$this->store, 'tabby']))->assertSessionHas('error', 'رفضت تابي المفتاح السري أو رمز التاجر.');
         $this->assertFalse(StorePayments::setting($this->store->fresh(), 'tabby')['checked']['ok']);
         $this->get(route('online-stores.payments', $this->store))->assertSee('data-pay-check="failed"', false);
@@ -132,15 +132,15 @@ class StoreBnplOwnAccountTest extends TestCase
         $secret = StorePayments::setting($this->store->fresh(), 'tabby')['webhook_secret'];
         $ref = null;
         Http::fake([
-            'api.tabby.ai/api/v2/checkout' => function (HttpRequest $r) use (&$ref) {
+            'api.tabby.sa/api/v2/checkout' => function (HttpRequest $r) use (&$ref) {
                 $ref = $r['payment']['order']['reference_id'];
 
                 return Http::response(['status' => 'created', 'payment' => ['id' => 'pay-own', 'status' => 'CREATED'], 'configuration' => ['available_products' => ['installments' => [['web_url' => 'https://checkout.tabby.ai/own']]]]]);
             },
-            'api.tabby.ai/api/v2/payments/pay-own' => function () use (&$ref) {
+            'api.tabby.sa/api/v2/payments/pay-own' => function () use (&$ref) {
                 return Http::response(['id' => 'pay-own', 'status' => 'AUTHORIZED', 'amount' => '200.00', 'order' => ['reference_id' => $ref]]);
             },
-            'api.tabby.ai/api/v2/payments/pay-own/captures' => Http::response(['id' => 'pay-own', 'status' => 'CLOSED']),
+            'api.tabby.sa/api/v2/payments/pay-own/captures' => Http::response(['id' => 'pay-own', 'status' => 'CLOSED']),
         ]);
         auth()->logout();
         $this->postJson(route('store.order', $this->store->slug), ['name' => 'سارة أحمد', 'phone' => '0551112233', 'fulfilment' => 'pickup', 'consent' => 1, 'payment' => 'tabby',

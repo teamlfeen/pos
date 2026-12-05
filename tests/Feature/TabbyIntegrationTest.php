@@ -18,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -102,7 +103,7 @@ class TabbyIntegrationTest extends TestCase
     public function test_pre_scoring_sends_the_buyer_and_shows_tabby_when_the_check_fails(): void
     {
         $this->platformKeys();
-        Http::fake(['api.tabby.ai/api/v2/checkout' => Http::sequence()
+        Http::fake(['api.tabby.sa/api/v2/checkout' => Http::sequence()
             ->push(['status' => 'rejected', 'configuration' => ['products' => ['installments' => ['rejection_reason' => 'order_amount_too_low']]]])
             ->push([], 500)]);
         $tb = app(StorePayments::class)->bnpl($this->store, 'tabby');
@@ -119,7 +120,7 @@ class TabbyIntegrationTest extends TestCase
         $this->order('0551112233', 'on_delivery')->assertCreated();
         OnlineOrder::latest('id')->first()->update(['status' => 'completed']);
         $this->platformKeys();
-        Http::fake(['api.tabby.ai/api/v2/checkout' => Http::response(['status' => 'created', 'payment' => ['id' => 'pay-h'], 'configuration' => ['available_products' => ['installments' => [['web_url' => 'https://checkout.tabby.ai/h']]]]])]);
+        Http::fake(['api.tabby.sa/api/v2/checkout' => Http::response(['status' => 'created', 'payment' => ['id' => 'pay-h'], 'configuration' => ['available_products' => ['installments' => [['web_url' => 'https://checkout.tabby.ai/h']]]]])]);
         $this->order()->assertCreated();
         $number = OnlineOrder::latest('id')->value('number');
         Http::assertSent(function (HttpRequest $r) use ($number) {
@@ -167,7 +168,7 @@ class TabbyIntegrationTest extends TestCase
     {
         $this->platformKeys();
         $p = new OnlinePayment(['amount' => 100, 'currency' => 'SAR', 'merchant_reference' => 'SBS-X', 'gateway_id' => 'pay-x']);
-        Http::fake(['api.tabby.ai/api/v2/payments/pay-x' => Http::response(['id' => 'pay-x', 'status' => 'CLOSED', 'amount' => '100.00', 'order' => ['reference_id' => 'SBS-X'], 'captures' => []])]);
+        Http::fake(['api.tabby.sa/api/v2/payments/pay-x' => Http::response(['id' => 'pay-x', 'status' => 'CLOSED', 'amount' => '100.00', 'order' => ['reference_id' => 'SBS-X'], 'captures' => []])]);
         $this->assertSame('failed', (new Tabby(StorePayments::platform()['tabby']))->confirm($p)['status']);
     }
 
@@ -177,7 +178,7 @@ class TabbyIntegrationTest extends TestCase
         $order = OnlineOrder::latest('id')->first();
         $p = OnlinePayment::where('online_order_id', $order->id)->sole();
         $this->get(route('store.pay.back', [$order->public_token, $p->public_id, 'cancel']).'?payment_id='.$p->gateway_id)
-            ->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error', 'ألغيت الدفع. حاول مرة أخرى أو اختر طريقة دفع أخرى.');
+            ->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error', Tabby::CANCELLED);
 
         $this->post(route('store.pay.start', $order->public_token), ['method' => 'tabby'])->assertRedirect();
         $p2 = OnlinePayment::where('online_order_id', $order->id)->latest('id')->first();
@@ -205,10 +206,52 @@ class TabbyIntegrationTest extends TestCase
         $this->assertSame(2, StoreWalletEntry::where('online_payment_id', $p->id)->where('kind', 'refund')->count());
     }
 
+    public function test_a_refund_reference_comes_from_the_order_so_a_retry_is_not_refunded_twice(): void
+    {
+        $p = $this->paid();
+        $first = Tabby::refundReference($p, 50);
+        $this->assertSame($p->merchant_reference.'-R0-5000', $first);
+        $this->assertSame($first, Tabby::refundReference($p->fresh(), 50)); // إعادة المحاولة بالرقم نفسه
+        $this->assertTrue(app(StorePayments::class)->refundPart($p->order->fresh(), 50, 'إرجاع صنف'));
+        $this->assertTrue(app(StorePayments::class)->refundPart($p->order->fresh(), 50, 'إرجاع صنف آخر'));
+        $this->assertSame([$first, $p->merchant_reference.'-R5000-5000'], array_keys(BnplSimulator::find($p->gateway_id)['refunds']));
+        $this->assertEquals(100, (float) $p->fresh()->refunded_amount);
+    }
+
+    public function test_a_rejection_at_session_creation_shows_the_tabby_message_and_is_not_reported_as_an_error(): void
+    {
+        $this->platformKeys();
+        Exceptions::fake();
+        Http::fake(['api.tabby.sa/api/v2/checkout' => Http::sequence()
+            ->push(['status' => 'created', 'configuration' => ['products' => ['installments' => ['rejection_reason' => null]]]]) // فحص ما قبل الدفع
+            ->push(['status' => 'rejected', 'configuration' => ['available_products' => [], 'products' => ['installments' => ['rejection_reason' => 'order_amount_too_high']]]])]);
+        $res = $this->order()->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+        $this->assertSame(route('store.pay', $order->public_token), $res->json('url'));
+        $this->assertSame(Tabby::REJECTIONS['order_amount_too_high'], session('error'));
+        $this->assertSame('REJECTED', OnlinePayment::where('online_order_id', $order->id)->sole()->result_code);
+        Exceptions::assertNothingReported();
+    }
+
+    public function test_tabby_uses_the_standard_name_the_ksa_domain_and_a_cart_snippet(): void
+    {
+        $this->platformKeys();
+        Http::fake(['api.tabby.sa/*' => Http::response(['status' => 'created'])]);
+        $this->assertStringStartsWith('https://api.tabby.sa/', Tabby::URL);
+        $this->assertStringStartsWith('https://checkout.tabby.sa/', Tabby::PROMO_JS);
+        $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertSee('ادفع لاحقًا مع تابي');
+        $this->followingRedirects()->get(route('store.checkout', $this->store->slug).'?lang=en')->assertOk()->assertSee('Pay later with Tabby');
+        $html = $this->get(route('store.cart', $this->store->slug))->assertOk()->getContent();
+        $this->assertStringContainsString('data-tabby="cart"', $html);
+        $this->assertStringContainsString("source: el.dataset.tabby === 'cart' ? 'cart' : 'product'", $html);
+        // TabbyCard يأخذ المفتاح العام ورمز التاجر كذلك (مشتركان في الإعداد)
+        $this->assertMatchesRegularExpression('/const o = \{[^}]*publicKey: "pk_test_p", merchantCode: "LFEEN"\}/', $html);
+    }
+
     public function test_platform_check_registers_the_platform_webhook(): void
     {
         $this->platformKeys();
-        Http::fake(['api.tabby.ai/api/v1/webhooks' => Http::sequence()->push([])->push(['id' => 'hook-1', 'url' => route('payments.bnpl.notify', 'tabby')])]);
+        Http::fake(['api.tabby.sa/api/v1/webhooks' => Http::sequence()->push([])->push(['id' => 'hook-1', 'url' => route('payments.bnpl.notify', 'tabby')])]);
         $this->actingAs(\App\Models\PlatformAdmin::query()->firstOrFail(), 'platform')->post(route('admin.store-payments.bnpl.check', 'tabby'))->assertRedirect()->assertSessionHas('status');
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && $r['url'] === route('payments.bnpl.notify', 'tabby') && $r['is_test'] === true && ! isset($r['header']) && $r->hasHeader('X-Merchant-Code', 'LFEEN'));
         $this->assertSame('hook-1', PlatformSetting::get('store_payments')['tabby']['webhook_id']);
@@ -217,7 +260,7 @@ class TabbyIntegrationTest extends TestCase
     public function test_the_widgets_use_the_public_key_merchant_code_and_the_site_language(): void
     {
         $this->platformKeys();
-        Http::fake(['api.tabby.ai/*' => Http::response(['status' => 'created'])]);
+        Http::fake(['api.tabby.sa/*' => Http::response(['status' => 'created'])]);
         $url = route('store.product', [$this->store->slug, $this->product->public_id]);
         $html = $this->get($url)->assertOk()->getContent();
         $this->assertStringContainsString('data-tabby="promo" data-price="100.00"', $html);

@@ -100,10 +100,10 @@ class StoreOnlinePaymentTest extends TestCase
     public function test_checkout_shows_bank_cards_and_installments_only_when_the_addons_are_on(): void
     {
         $this->get(route('store.checkout', $this->store->slug))->assertOk()
-            ->assertSee('البطاقات البنكية')->assertSee('قسّمها على 4 دفعات')->assertSee('قسّمها على 3 دفعات')->assertSee('data-pay-icons', false)
+            ->assertSee('البطاقات البنكية')->assertSee('ادفع لاحقًا مع تابي')->assertSee('قسّمها على 3 دفعات')->assertSee('data-pay-icons', false)
             ->assertDontSee('HyperPay');
         $this->store->update(['addons' => ['store_coupons']]);
-        $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertDontSee('البطاقات البنكية')->assertDontSee('قسّمها على');
+        $this->get(route('store.checkout', $this->store->slug))->assertOk()->assertDontSee('البطاقات البنكية')->assertDontSee('قسّمها على')->assertDontSee('ادفع لاحقًا مع تابي');
         $this->place('card')->assertUnprocessable()->assertJsonValidationErrors('payment');
     }
 
@@ -177,16 +177,16 @@ class StoreOnlinePaymentTest extends TestCase
         PlatformSetting::put('store_payments', ['tabby' => ['secret_key' => 'enc:'.Crypt::encryptString('sk_test_x'), 'merchant_code' => 'SABEEL']]);
         $ref = null;
         Http::fake([
-            'api.tabby.ai/api/v2/checkout' => function (HttpRequest $r) use (&$ref) {
+            'api.tabby.sa/api/v2/checkout' => function (HttpRequest $r) use (&$ref) {
                 $ref = $r['payment']['order']['reference_id'];
 
                 return Http::response(['id' => 's1', 'status' => 'created', 'payment' => ['id' => 'pay-1', 'status' => 'CREATED'],
                     'configuration' => ['available_products' => ['installments' => [['web_url' => 'https://checkout.tabby.ai/x']]]]]);
             },
-            'api.tabby.ai/api/v2/payments/pay-1' => function () use (&$ref) {
+            'api.tabby.sa/api/v2/payments/pay-1' => function () use (&$ref) {
                 return Http::response(['id' => 'pay-1', 'status' => 'AUTHORIZED', 'amount' => '200.00', 'currency' => 'SAR', 'order' => ['reference_id' => $ref]]);
             },
-            'api.tabby.ai/api/v2/payments/pay-1/captures' => Http::response(['id' => 'pay-1', 'status' => 'CLOSED']),
+            'api.tabby.sa/api/v2/payments/pay-1/captures' => Http::response(['id' => 'pay-1', 'status' => 'CLOSED']),
         ]);
         $this->place('tabby')->assertCreated()->assertJson(['url' => 'https://checkout.tabby.ai/x']);
         $order = OnlineOrder::latest('id')->first();
@@ -194,7 +194,7 @@ class StoreOnlinePaymentTest extends TestCase
         $this->get(route('store.pay.back', [$order->public_token, $p->public_id, 'success']).'?payment_id=pay-1')->assertRedirect(route('store.track', $order->public_token));
         $this->assertSame('new', $order->fresh()->status);
         $this->assertEquals(14.0, (float) $p->fresh()->fee); // 7%
-        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://api.tabby.ai/api/v2/checkout' && $r->hasHeader('Authorization', 'Bearer sk_test_x') && $r['merchant_code'] === 'SABEEL' && $r['payment']['amount'] === '200.00' && $r['payment']['buyer']['phone'] === '966551112233');
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === 'https://api.tabby.sa/api/v2/checkout' && $r->hasHeader('Authorization', 'Bearer sk_test_x') && $r['merchant_code'] === 'SABEEL' && $r['payment']['amount'] === '200.00' && $r['payment']['buyer']['phone'] === '966551112233');
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/captures') && $r['amount'] === '200.00');
     }
 

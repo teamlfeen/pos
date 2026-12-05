@@ -849,14 +849,14 @@
         <script defer src="{{ $tmw['src'] }}"></script>
     @endif
     @if (isset($store) && ($tbw = \App\Services\StorePayments::tabbyWidget($store)))
-        {{-- ودجت تابي (TAS-3071): TabbyPromo في صفحة المنتج وTabbyCard في خيار الدفع، بلغة الموقع والمفتاح العام ورمز التاجر --}}
+        {{-- ودجت تابي (TAS-3071): TabbyPromo في صفحة المنتج والسلة وTabbyCard في خيار الدفع، بلغة الموقع والمفتاح العام ورمز التاجر --}}
         <script>
             window.tabbyRender = (root = document) => root.querySelectorAll('[data-tabby]').forEach(el => {
                 const price = el.dataset.price, card = el.dataset.tabby === 'card', Ctor = card ? window.TabbyCard : window.TabbyPromo;
                 if (!Ctor || !(+price > 0) || el.dataset.shown === price) return;
                 el.id ||= 'tabby-' + Math.random().toString(36).slice(2, 9); el.dataset.shown = price;
-                const o = {selector: '#' + el.id, currency: @json(config('hyperpay.currency', 'SAR')), lang: @json(app()->getLocale() === 'en' ? 'en' : 'ar'), price};
-                card ? new Ctor({...o, size: 'wide', theme: 'default', header: false}) : new Ctor({...o, source: 'product', publicKey: @json($tbw['key']), merchantCode: @json($tbw['merchant'])});
+                const o = {selector: '#' + el.id, currency: @json(config('hyperpay.currency', 'SAR')), lang: @json(app()->getLocale() === 'en' ? 'en' : 'ar'), price, publicKey: @json($tbw['key']), merchantCode: @json($tbw['merchant'])};
+                card ? new Ctor({...o, size: 'wide', theme: 'default', header: false}) : new Ctor({...o, source: el.dataset.tabby === 'cart' ? 'cart' : 'product'});
             });
         </script>
         <script defer src="{{ \App\Payments\Tabby::PROMO_JS }}" onload="tabbyRender()"></script>

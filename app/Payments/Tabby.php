@@ -12,19 +12,23 @@ use Illuminate\Support\Facades\Cache;
  */
 class Tabby extends Bnpl
 {
-    public const URL = 'https://api.tabby.ai/api/v2';
+    /** نطاق السعودية (api.tabby.sa وcheckout.tabby.sa): التوثيق يشترط نطاق بلد التاجر في كل طلب، فبعض الطلبات لا تُمرَّر بين النطاقين */
+    public const URL = 'https://api.tabby.sa/api/v2';
 
     /** سكربتا الودجت الرسميان: صفحة المنتج (TabbyPromo) وخيار الدفع (TabbyCard) */
-    public const PROMO_JS = 'https://checkout.tabby.ai/tabby-promo.js';
+    public const PROMO_JS = 'https://checkout.tabby.sa/tabby-promo.js';
 
-    public const CARD_JS = 'https://checkout.tabby.ai/tabby-card.js';
+    public const CARD_JS = 'https://checkout.tabby.sa/tabby-card.js';
 
-    /** رسائل الرفض الرسمية في فحص ما قبل الدفع (rejection_reason) */
+    /** رسائل الرفض المعتمدة من تابي بنصها (rejection_reason)، في فحص ما قبل الدفع وعند إنشاء الجلسة والرجوع برفض */
     public const REJECTIONS = [
-        'order_amount_too_high' => 'قيمة الطلب تفوق الحد الأقصى المسموح به حاليًا مع تابي. خفّض قيمة السلة أو استخدم طريقة دفع أخرى.',
-        'order_amount_too_low' => 'قيمة الطلب أقل من الحد الأدنى المطلوب لاستخدام تابي. أضف منتجات أخرى أو استخدم طريقة دفع أخرى.',
-        'not_available' => 'نأسف، تعذّر على تابي الموافقة على هذه العملية. استخدم طريقة دفع أخرى.',
+        'order_amount_too_high' => 'قيمة الطلب تفوق الحد الأقصى المسموح به حاليًا مع تابي. يُرجى تخفيض قيمة السلة أو استخدام وسيلة دفع أخرى.',
+        'order_amount_too_low' => 'قيمة الطلب أقل من الحد الأدنى المطلوب لاستخدام خدمة تابي. يُرجى زيادة قيمة الطلب أو استخدام وسيلة دفع أخرى.',
+        'not_available' => 'نأسف، تابي غير قادرة على الموافقة على هذه العملية. الرجاء استخدام طريقة دفع أخرى.',
     ];
+
+    /** رسالة الإلغاء المعتمدة من تابي عند الرجوع من صفحتها */
+    public const CANCELLED = 'لقد ألغيت الدفعة. فضلاً حاول مجددًا أو اختر طريقة دفع أخرى.';
 
     public function key(): string
     {
@@ -104,9 +108,13 @@ class Tabby extends Bnpl
         ]);
         $data = $res->json() ?? [];
         $url = data_get($data, 'configuration.available_products.installments.0.web_url');
+        if ($res->successful() && ($data['status'] ?? null) === 'rejected') {
+            // الرفض نتيجة عادية لا خطأ: تظهر رسالة تابي بدل التحويل (لا web_url في الرفض)
+            $code = (string) (data_get($data, 'configuration.products.installments.rejection_reason') ?: 'not_available');
+            throw new GatewayException(__(self::REJECTIONS[$code] ?? self::REJECTIONS['not_available']), 'REJECTED');
+        }
         if (! $res->successful() || ($data['status'] ?? null) !== 'created' || ! $url) {
-            $code = data_get($data, 'configuration.products.installments.rejection_reason');
-            throw new GatewayException((string) ($code ? __(self::REJECTIONS[$code] ?? self::REJECTIONS['not_available']) : (data_get($data, 'error') ?: 'HTTP '.$res->status())), in_array($res->status(), [401, 403], true) ? 'AUTH' : 'tabby');
+            throw new GatewayException((string) (data_get($data, 'error') ?: 'HTTP '.$res->status()), in_array($res->status(), [401, 403], true) ? 'AUTH' : 'tabby');
         }
 
         return [(string) data_get($data, 'payment.id'), $url];
@@ -174,7 +182,7 @@ class Tabby extends Bnpl
         return $p->gateway_id && $this->http($this->token())->post(self::URL.'/payments/'.rawurlencode($p->gateway_id).'/close')->successful();
     }
 
-    /** استرداد كلي أو جزئي من دفعة محصّلة، برقم مرجعي فريد يمنع تكراره */
+    /** استرداد كلي أو جزئي من دفعة محصّلة، برقم مرجعي من الطلب لا من الوقت */
     public function refund(OnlinePayment $p, float $amount, string $reason): bool
     {
         if (! $p->gateway_id) {
@@ -183,14 +191,23 @@ class Tabby extends Bnpl
 
         return $this->http($this->token())->post(self::URL.'/payments/'.rawurlencode($p->gateway_id).'/refunds', [
             'amount' => self::money($amount), 'reason' => \Illuminate\Support\Str::limit($reason, 250, '') ?: 'Refund',
-            'reference_id' => \Illuminate\Support\Str::limit($p->merchant_reference.'-R'.now()->format('ymdHis'), 64, ''),
+            'reference_id' => self::refundReference($p, $amount),
         ])->successful();
+    }
+
+    /**
+     * رقم الاسترداد المرجعي: الطلب والمسترد حتى الآن والمبلغ. إعادة المحاولة بعد انقطاع تحمل الرقم نفسه فلا تُكرر تابي الاسترداد،
+     * والاسترداد التالي الحقيقي يأتي بعد تسجيل السابق فيأخذ رقمًا جديدًا.
+     */
+    public static function refundReference(OnlinePayment $p, float $amount): string
+    {
+        return \Illuminate\Support\Str::limit($p->merchant_reference.'-R'.(int) round((float) $p->refunded_amount * 100).'-'.(int) round($amount * 100), 64, '');
     }
 
     /** اسم الترويسة التي ترسلها تابي مع كل إشعار بالقيمة السرية المسجّلة للمتجر */
     public const WEBHOOK_HEADER = 'X-Webhook-Secret';
 
-    public const WEBHOOKS_URL = 'https://api.tabby.ai/api/v1/webhooks';
+    public const WEBHOOKS_URL = 'https://api.tabby.sa/api/v1/webhooks';
 
     public function check(string $webhookUrl, ?string $webhookSecret): array
     {

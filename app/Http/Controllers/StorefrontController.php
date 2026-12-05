@@ -1246,6 +1246,10 @@ class StorefrontController extends Controller
         try {
             $p = app(StorePayments::class)->start($order, $order->payment_method, $brand, $request->ip());
             $url = $p->provider === 'hyperpay' ? StoreDomain::route('store.link', $p->link_token) : $p->redirect_url;
+        } catch (ValidationException $e) {
+            // رفض المزود العميلَ (فحص الأهلية أو عند إنشاء الجلسة): نتيجة عادية، يرى رسالته ويختار طريقة أخرى
+            session()->flash('error', collect($e->errors())->flatten()->first());
+            $url = StoreDomain::route('store.pay', $order->public_token);
         } catch (\Throwable $e) {
             report($e);
             session()->flash('error', __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.'));

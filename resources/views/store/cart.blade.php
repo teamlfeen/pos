@@ -31,6 +31,8 @@
                 <div class="flex justify-between border-t border-slate-200 pt-3 text-lg font-bold dark:border-slate-800"><dt>{{ __('الإجمالي') }}</dt><dd><span id="tTotal" class="tabular-nums">0.00</span> <span class="text-xs font-normal text-slate-500">{{ $cur }} {{ __('شامل الضريبة') }}</span></dd></div>
                 <div id="tHint" class="hidden text-xs text-amber-700 dark:text-amber-400"></div>
             </dl>
+            {{-- ودجت تابي للسلة تحت الإجمالي لكل المبالغ، ويتحدث مع كل تغيير في السلة (TAS-3071) --}}
+            @if (\App\Services\StorePayments::tabbyWidget($store))<div class="mt-3 min-h-10 max-w-full overflow-hidden" data-tabby="cart" data-price="0"></div>@endif
             @if ($store->pickup)<div class="mt-4">@include('store.pickup-row', ['id' => 'pickupRow'])</div>@endif
             <a id="goCheckout" href="{{ \App\Support\StoreDomain::route('store.checkout', $store->slug) }}" @if ($loginRequired ?? false) data-login="{{ \App\Support\StoreDomain::route('store.checkout', $store->slug) }}" data-login-checkout @endif class="btn btn-primary mt-5 w-full !py-3 text-base">{{ __('متابعة الشراء') }}</a>
             @if (\App\Services\StoreCustomers::required($store) && ! $customer)<p class="mt-2 text-center text-xs text-slate-500">{{ __('ستسجّل الدخول برقم جوالك برمز تحقق قبل إتمام الطلب.') }}</p>@endif
@@ -89,6 +91,7 @@
         const sub = quote ? quote.subtotal : rows.reduce((s, r) => s + ((products.find(p => p.id === r.id)?.price || 0) + r.plus) * r.qty, 0);
         const save = quote ? quote.lines.reduce((s, l) => s + (+l.saving || 0), 0) : 0;
         $('tCount').textContent = Cart.count(); $('tSub').textContent = money(sub + save); $('tTotal').textContent = money(sub);
+        document.querySelectorAll('[data-tabby=cart]').forEach(w => w.dataset.price = (+sub).toFixed(2)); window.tabbyRender?.();
         $('tSave').textContent = '−' + money(save); $('tSaveRow').classList.toggle('hidden', !(save > 0)); $('tSaveRow').classList.toggle('flex', save > 0);
         const min = quote ? quote.min_order : MIN, short = min > sub + 0.004;
         $('tHint').textContent = short ? __('أقل قيمة للطلب :min — أضف :amount').replace(':min', money(min) + ' ' + CUR).replace(':amount', money(min - sub) + ' ' + CUR) : ''; $('tHint').classList.toggle('hidden', !short);
