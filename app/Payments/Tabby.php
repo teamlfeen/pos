@@ -211,7 +211,7 @@ class Tabby extends Bnpl
 
     public function check(string $webhookUrl, ?string $webhookSecret): array
     {
-        $http = $this->http($this->token())->withHeaders(['X-Merchant-Code' => (string) ($this->creds['merchant_code'] ?? 'sim')]);
+        $http = $this->http($this->token());
         $res = $http->get(self::WEBHOOKS_URL);
         if (in_array($res->status(), [401, 403], true)) {
             return ['ok' => false, 'message' => __('رفضت :provider المفتاح السري أو رمز التاجر.', ['provider' => __('تابي')])];
@@ -270,6 +270,12 @@ class Tabby extends Bnpl
             'status' => $h['status'],
             'buyer' => array_filter(['name' => $order['name'] ?? null, 'phone' => self::intlPhone((string) $order['phone'])]),
         ], array_slice($order['history'], 0, 10));
+    }
+
+    /** رمز التاجر مع كل طلب (كما في تكامل لفين في eqamatik)، لا في فحص الإشعارات وحده */
+    protected function http(string $token): \Illuminate\Http\Client\PendingRequest
+    {
+        return parent::http($token)->withHeaders(['X-Merchant-Code' => (string) ($this->creds['merchant_code'] ?? 'sim')]);
     }
 
     private function token(): string

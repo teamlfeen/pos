@@ -28,7 +28,7 @@ class PlatformHosts
 
     /** مسارات كل غرض على نطاقه */
     private const PATHS = [
-        'store' => ['s/*', 'o/*', 'pay/*', 'lp/*', 'my-account', 'my-account/*', 'm/*', 't/*'],
+        'store' => ['s/*', 'o/*', 'pay/*', 'lp/*', 'c/*', 'my-account', 'my-account/*', 'm/*', 't/*'],
         'menu' => ['m/*', 't/*', 'my-account', 'my-account/*'],
         'admin' => ['admin', 'admin/*'],
         'mcp' => ['mcp', 'oauth/*', 'u/*', 'login', 'en/login', 'logout', 'forgot-password', 'en/forgot-password', 'reset-password', 'reset-password/*'],
@@ -82,7 +82,7 @@ class PlatformHosts
         if ($purpose === 'pos' || $purpose === 'med') {
             // من لوحة التحكم وبوابة لفين الطبي: صفحات المتجر والمنيو ولوحة المنصة إلى نطاقاتها، والقسم الطبي من pos إلى بوابته
             $to = $request->is('admin', 'admin/*') ? $this->on('admin', $request)
-                : ($request->is('s/*') ? $this->on('store', $request) : ($request->is('m/*') ? $this->on('menu', $request)
+                : ($request->is('s/*', 'c/*') ? $this->on('store', $request) : ($request->is('m/*') ? $this->on('menu', $request)
                 : ($purpose === 'pos' && $request->is(...Brand::MED_PATHS) ? $this->on('med', $request) : null)));
             // رابط المتجر المختصر على نطاق اللوحة (pos.lfeen.com/{slug}) يُحوَّل إلى نطاق المتجر، ما لم يكن صفحة في اللوحة
             if (! $to && $purpose === 'pos' && ($path = $this->expand('store', $request)) && ! $this->routed($request)) {
@@ -104,7 +104,7 @@ class PlatformHosts
     {
         $purpose = match (true) {
             $request->is('admin', 'admin/*') => 'admin',
-            $request->is('s/*') => 'store',
+            $request->is('s/*', 'c/*') => 'store', // محادثة العميل مع المتجر (‎/c/{رمز}‎) على نطاق المتجر وحده، حتى لا يختلف نطاق الصفحة عن نموذجها
             $request->is('m/*') => 'menu',
             $request->is(...Brand::MED_PATHS) && Brand::root('med') => 'med',
             default => 'pos',

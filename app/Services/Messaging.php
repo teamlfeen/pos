@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\NotifyConversationCustomer;
 use App\Mail\AccountNotice;
 use App\Models\Conversation;
 use App\Models\ConversationMessage;
@@ -31,8 +32,11 @@ class Messaging
 
     public const MIMES = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
 
-    /** طرق إبلاغ العميل بالرد: auto = رسالة نصية إن توفر مزوّد وإلا البريد */
-    public const NOTIFY = ['auto' => 'تلقائي (رسالة نصية، وإلا البريد)', 'sms' => 'رسالة نصية', 'email' => 'البريد الإلكتروني', 'none' => 'لا أرسل إشعارًا'];
+    /** طرق إبلاغ العميل بالرد: auto = البريد إن كان للعميل بريد، وإلا رسالة نصية إن توفر مزوّد */
+    /** دقائق الانتظار قبل إبلاغ العميل بالرد: إن قرأه فيها فلا إبلاغ */
+    public const NOTIFY_DELAY = 2;
+
+    public const NOTIFY = ['auto' => 'تلقائي (البريد إن وُجد، وإلا رسالة نصية)', 'sms' => 'رسالة نصية', 'email' => 'البريد الإلكتروني', 'none' => 'لا أرسل إشعارًا'];
 
     /** قواعد الرسالة المشتركة (النص أو مرفق واحد على الأقل) */
     public static function rules(): array
@@ -200,26 +204,42 @@ class Messaging
             ->where(fn ($q) => $q->where('id', $c->created_by_user_id)->orWhere('role', 'owner'))->get();
     }
 
-    /** يُبلَّغ العميل بأول رد لم يقرأه فقط، فلا تصله رسالة مع كل سطر */
+    /**
+     * يُبلَّغ العميل بأول رد لم يقرأه فقط، فلا تصله رسالة مع كل سطر. والإبلاغ بعد NOTIFY_DELAY دقائق:
+     * إن قرأ العميل الرد قبلها (الصفحة مفتوحة عنده) فلا يُرسل شيء (طلب حسن 06/12).
+     */
     private static function notifyCustomer(Conversation $c, string $preview): void
     {
         if ($c->other_unread !== 1) {
             return;
         }
+        NotifyConversationCustomer::dispatch($c->id, $preview)->delay(now()->addMinutes(self::NOTIFY_DELAY));
+    }
+
+    /** إرسال إبلاغ العميل إن بقي الرد غير مقروء. التلقائي: البريد إن وُجد (بلا تكلفة)، وإلا رسالة نصية مع مزوّد فعلي */
+    public static function deliverToCustomer(Conversation $c, string $preview): void
+    {
+        if ($c->other_unread < 1) {
+            return;
+        }
         // العميل الضيف (طلب بلا حساب) يُبلَّغ على جوال الطلب
         $phone = $c->party?->phone ?? $c->order?->customer_phone;
-        $email = $c->party?->email;
+        $email = filter_var($c->party?->email, FILTER_VALIDATE_EMAIL) ? $c->party->email : null;
         $how = self::settings($c->establishment)['notify'];
         $name = $c->store?->title() ?? $c->establishment->name;
         $url = self::customerUrl($c);
-        // التلقائي يرسل نصية فقط مع مزوّد فعلي، وإلا البريد
-        $sms = $phone && ($how === 'sms' ? Sms::available() : ($how === 'auto' && Sms::driver() !== 'log'))
-            && rescue(fn () => Outbox::send($c->establishment_id, $phone, __('رد :store على رسالتك: :text', ['store' => $name, 'text' => Str::limit($preview, 60)])."\n".$url, 'chat_reply'), false, false);
-        if (! $sms && in_array($how, ['auto', 'email'], true) && filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            rescue(fn () => Mail::to($email)->send(new AccountNotice(
-                __('رد جديد من :store', ['store' => $name]), $c->counterpart(), [__('موضوع المحادثة: :subject', ['subject' => $c->subject]), $preview], url: $url, button: __('عرض المحادثة والرد'),
-            )), null, false);
-        }
+        $mail = fn () => rescue(fn () => Mail::to($email)->send(new AccountNotice(
+            __('رد جديد من :store', ['store' => $name]), $c->counterpart(), [__('موضوع المحادثة: :subject', ['subject' => $c->subject]), $preview], url: $url, button: __('عرض المحادثة والرد'),
+        )), null, false);
+        $sms = fn () => rescue(fn () => Outbox::send($c->establishment_id, $phone, __('رد :store على رسالتك: :text', ['store' => $name, 'text' => Str::limit($preview, 60)])."\n".$url, 'chat_reply'), false, false);
+
+        match (true) {
+            $how === 'none' => null,
+            $how === 'email' => $email && $mail(),
+            $how === 'sms' => $phone && Sms::available() && $sms(),
+            $email !== null => $mail(), // التلقائي: لا نصية ولا واتساب ما دام للعميل بريد
+            default => $phone && Sms::driver() !== 'log' && $sms(),
+        };
     }
 
     /** المتجر الذي تظهر به المحادثة للعميل */

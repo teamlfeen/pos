@@ -99,6 +99,22 @@ class StoreBnplOwnAccountTest extends TestCase
         $this->get(route('online-stores.payments', $this->store))->assertSee('data-pay-check="failed"', false);
     }
 
+    public function test_a_long_tamara_token_is_kept_whole_and_pasted_prefixes_and_breaks_are_removed(): void
+    {
+        // رمز تمارا (JWT) أطول من 600 حرف: كان يُقطع فترفضه تمارا «Invalid credentials»
+        $long = 'eyJhbGciOiJSUzI1NiJ9.'.str_repeat('a', 900).'.'.str_repeat('b', 342);
+        $this->saveTamara(['token' => "Bearer {$long}\n"]);
+        Http::fake(['api.tamara.co/checkout/payment-types*' => Http::response([['name' => 'PAY_BY_INSTALMENTS']]), 'api.tamara.co/webhooks' => Http::response(['webhook_id' => 'wh-own'])]);
+        $this->post(route('online-stores.payments.check', [$this->store, 'tamara']))->assertSessionHas('status');
+        Http::assertSent(fn (HttpRequest $r) => str_starts_with($r->url(), 'https://api.tamara.co/checkout/payment-types') && $r->hasHeader('Authorization', 'Bearer '.$long));
+
+        // تابي: رمز التاجر مع كل طلب، لا مع فحص الإشعارات وحده
+        $this->saveTabby();
+        Http::fake(['api.tabby.sa/*' => Http::response(['status' => 'created'])]);
+        app(StorePayments::class)->bnpl($this->store->fresh(), 'tabby')->eligible(300, '0551234567');
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'api.tabby.sa/api/v2') && $r->hasHeader('X-Merchant-Code', 'OWNSHOP'));
+    }
+
     public function test_tamara_check_needs_a_valid_token_and_the_notification_key(): void
     {
         $this->saveTamara();

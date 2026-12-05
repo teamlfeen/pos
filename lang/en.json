@@ -15448,7 +15448,7 @@
     "رد جديد من :store": "New reply from :store",
     "موضوع المحادثة: :subject": "Conversation subject: :subject",
     "عرض المحادثة والرد": "View and reply",
-    "تلقائي (رسالة نصية، وإلا البريد)": "Automatic (text message, otherwise email)",
+    "تلقائي (البريد إن وُجد، وإلا رسالة نصية)": "Automatic (email if available, otherwise SMS)",
     "لا أرسل إشعارًا": "Don't notify",
     "دعم المنصة": "Platform support",
     "مشكلة تقنية": "Technical issue",

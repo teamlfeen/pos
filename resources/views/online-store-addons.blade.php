@@ -342,16 +342,16 @@
             </div>
             <div data-own class="contents">
                 <div class="fd-sec">{{ __('بيانات الحساب') }}</div>
-                <div data-for="card"><label class="label" for="pay-token">{{ __('رمز الوصول (Access Token)') }}</label><input id="pay-token" name="token" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
-                <div data-for="card"><label class="label" for="pay-wh">{{ __('مفتاح الإشعارات (Webhook Secret)') }}</label><input id="pay-wh" name="webhook_secret" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
+                <div data-for="card"><label class="label" for="pay-token">{{ __('رمز الوصول (Access Token)') }}</label><input id="pay-token" name="token" type="password" class="input" dir="ltr" maxlength="4096" autocomplete="off" data-secret></div>
+                <div data-for="card"><label class="label" for="pay-wh">{{ __('مفتاح الإشعارات (Webhook Secret)') }}</label><input id="pay-wh" name="webhook_secret" type="password" class="input" dir="ltr" maxlength="4096" autocomplete="off" data-secret></div>
                 <div data-for="card"><label class="label" for="pay-e-mada">{{ __('معرّف مدى (Entity ID)') }}</label><input id="pay-e-mada" name="entities[mada]" class="input" dir="ltr" maxlength="600"></div>
                 <div data-for="card"><label class="label" for="pay-e-card">{{ __('معرّف فيزا وماستركارد') }}</label><input id="pay-e-card" name="entities[card]" class="input" dir="ltr" maxlength="600"></div>
                 <div data-for="card"><label class="label" for="pay-e-ap">{{ __('معرّف Apple Pay') }}</label><input id="pay-e-ap" name="entities[applepay]" class="input" dir="ltr" maxlength="600"></div>
-                <div data-for="tabby"><label class="label" for="pay-tb-sk">{{ __('المفتاح السري (Secret Key)') }}</label><input id="pay-tb-sk" name="secret_key" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
+                <div data-for="tabby"><label class="label" for="pay-tb-sk">{{ __('المفتاح السري (Secret Key)') }}</label><input id="pay-tb-sk" name="secret_key" type="password" class="input" dir="ltr" maxlength="4096" autocomplete="off" data-secret></div>
                 <div data-for="tabby"><label class="label" for="pay-tb-pk">{{ __('المفتاح العام (Public Key)') }}</label><input id="pay-tb-pk" name="public_key" class="input" dir="ltr" maxlength="600"></div>
                 <div data-for="tabby"><label class="label" for="pay-tb-mc">{{ __('رمز التاجر (Merchant Code)') }}</label><input id="pay-tb-mc" name="merchant_code" class="input" dir="ltr" maxlength="600"></div>
-                <div data-for="tamara"><label class="label" for="pay-tm-t">{{ __('رمز الواجهة (API Token)') }}</label><input id="pay-tm-t" name="token" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
-                <div data-for="tamara"><label class="label" for="pay-tm-n">{{ __('مفتاح الإشعارات (Notification Key)') }}</label><input id="pay-tm-n" name="notification_key" type="password" class="input" dir="ltr" maxlength="600" autocomplete="off" data-secret></div>
+                <div data-for="tamara"><label class="label" for="pay-tm-t">{{ __('رمز الواجهة (API Token)') }}</label><input id="pay-tm-t" name="token" type="password" class="input" dir="ltr" maxlength="4096" autocomplete="off" data-secret></div>
+                <div data-for="tamara"><label class="label" for="pay-tm-n">{{ __('مفتاح الإشعارات (Notification Key)') }}</label><input id="pay-tm-n" name="notification_key" type="password" class="input" dir="ltr" maxlength="4096" autocomplete="off" data-secret></div>
                 <div data-for="tamara"><label class="label" for="pay-tm-pk">{{ __('المفتاح العام (Public Key)') }} <span class="text-xs font-normal text-slate-400">({{ __('لودجت تمارا') }})</span></label><input id="pay-tm-pk" name="public_key" class="input" dir="ltr" maxlength="600"></div>
                 {{-- البيئة يختارها التاجر فقط في حساب تجريبي أتاحت له المنصة البيئتين (PaymentEnv)، والحساب الحقيقي على الإنتاج دائمًا --}}
                 @if (\App\Platform\PaymentEnv::choosable($store->establishment))

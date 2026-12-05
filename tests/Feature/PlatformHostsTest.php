@@ -41,6 +41,17 @@ class PlatformHostsTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_customer_conversation_lives_on_the_store_host_and_its_form_posts_to_the_same_host(): void
+    {
+        // كان الرابط يُفتح على pos.lfeen.com والنموذج يُرسل إلى store.lfeen.com فتنتهي الجلسة (419)
+        $c = \App\Models\Conversation::create(['establishment_id' => $this->store->establishment_id, 'online_store_id' => $this->store->id, 'channel' => 'customer', 'subject' => 'سؤال']);
+        $this->get("https://pos.lfeen.com/c/{$c->access_token}")->assertStatus(301)->assertRedirect("https://store.lfeen.com/c/{$c->access_token}");
+        $page = $this->get("https://store.lfeen.com/c/{$c->access_token}")->assertOk();
+        $this->assertStringContainsString('action="/c/'.$c->access_token.'"', $page->getContent());
+        $this->post("https://store.lfeen.com/c/{$c->access_token}", ['body' => 'مرحبًا'])->assertRedirect();
+        $this->assertSame(1, $c->messages()->count());
+    }
+
     public function test_store_opens_on_its_short_link_and_platform_links_point_there(): void
     {
         $slug = $this->store->slug;

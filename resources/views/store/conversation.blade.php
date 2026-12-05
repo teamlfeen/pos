@@ -30,7 +30,7 @@
                     'names' => fn ($m) => $m->sender === 'customer' ? __('أنت') : $store->title(),
                 ])
             </div>
-            @include('partials.chat-composer', ['action' => \App\Support\StoreDomain::route('store.conversation.reply', $c->access_token)])
+            @include('partials.chat-composer', ['action' => route('store.conversation.reply', $c->access_token, false)]) {{-- نسبي: يُرسل إلى نطاق الصفحة نفسه فلا تنتهي الجلسة (419) --}}
             <p class="mt-2 text-center text-xs text-slate-500">{{ __('احفظ رابط هذه الصفحة لتعود إلى المحادثة. ويصلك رابطها مع كل رد جديد.') }}</p>
             <script>addEventListener('DOMContentLoaded', () => document.getElementById('end')?.scrollIntoView({ block: 'end' }));</script>
         @else

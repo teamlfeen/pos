@@ -191,7 +191,7 @@ class StoreAddonController extends Controller
         $secrets = ['card' => ['token', 'webhook_secret'], 'tabby' => ['secret_key'], 'tamara' => ['token', 'notification_key']][$method];
         $plain = ['card' => ['entities.mada', 'entities.card', 'entities.applepay'], 'tabby' => ['public_key', 'merchant_code'], 'tamara' => ['public_key']][$method];
         $data = $request->validate(['mode' => ['required', Rule::in(['platform', 'own'])]]
-            + collect([...$secrets, ...$plain])->mapWithKeys(fn ($k) => [$k => ['nullable', 'string', 'max:600']])->all());
+            + collect([...$secrets, ...$plain])->mapWithKeys(fn ($k) => [$k => ['nullable', 'string', in_array($k, $secrets, true) ? 'max:4096' : 'max:600']])->all()); // رمز تمارا (JWT) يتجاوز 600 حرف
         $old = StorePayments::setting($store, $method);
         $new = ['on' => $request->boolean('on'), 'mode' => $data['mode'], 'live' => ! \App\Platform\PaymentEnv::choosable($store->establishment) || $request->boolean('live')]; // الاختيار لحساب تجريبي أُتيحت له البيئتان فقط
         foreach ($plain as $k) {

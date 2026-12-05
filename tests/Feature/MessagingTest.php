@@ -120,6 +120,41 @@ class MessagingTest extends TestCase
         $this->assertSame('open', $c->refresh()->status);
     }
 
+    public function test_customer_with_email_gets_the_reply_by_email_not_sms_even_with_an_sms_provider(): void
+    {
+        \App\Models\PlatformSetting::put('sms', ['driver' => 'madar', 'key' => \Illuminate\Support\Facades\Crypt::encryptString('tok'), 'sender' => 'LFEEN']);
+        \Illuminate\Support\Facades\Http::fake();
+        $c = $this->customerWrites();
+        $this->actingAs($this->owner)->post(route('inbox.reply', $c), ['body' => 'جاهز للاستلام.']);
+        Mail::assertSent(AccountNotice::class, fn ($m) => $m->hasTo('sara@example.com'));
+        \Illuminate\Support\Facades\Http::assertNothingSent(); // لا رسالة نصية ولا واتساب ما دام للعميل بريد
+
+        // بلا بريد: رسالة نصية عبر المزوّد
+        Mail::fake();
+        $this->customer->update(['email' => null]);
+        $c2 = $this->customerWrites();
+        $this->actingAs($this->owner)->post(route('inbox.reply', $c2), ['body' => 'ردنا الثاني.']);
+        Mail::assertNothingSent();
+        $this->assertTrue(\App\Models\MessageLog::where('kind', 'chat_reply')->where('channel', 'sms')->exists()); // نصية عبر المزوّد (أو محجوبة بالرصيد)
+    }
+
+    public function test_reply_is_not_sent_to_a_customer_who_reads_it_within_the_delay(): void
+    {
+        $c = $this->customerWrites();
+        \Illuminate\Support\Facades\Queue::fake();
+        $this->actingAs($this->owner)->post(route('inbox.reply', $c), ['body' => 'تفضل، طلبك جاهز.']);
+        $job = null;
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\NotifyConversationCustomer::class, function ($j) use (&$job, $c) {
+            $job = $j;
+
+            return $j->conversationId === $c->id && $j->delay !== null;
+        });
+        // العميل متصل: يفتح المحادثة قبل انتهاء المهلة، فلا يصله بريد
+        $this->get(route('store.conversation', $c->access_token, false))->assertOk();
+        $job->handle();
+        Mail::assertNothingSent();
+    }
+
     public function test_logged_in_customer_sees_my_messages_and_starts_a_conversation_about_an_order(): void
     {
         $this->get(route('store.messages', $this->store->slug, false))->assertRedirect();

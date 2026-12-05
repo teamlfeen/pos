@@ -21,6 +21,17 @@ abstract class Bnpl
     public function __construct(protected array $creds = [])
     {
         $this->creds['live'] = empty($creds['sandbox']) && ! config('platform.sandbox'); // بيئة التجربة: التجربة دائمًا
+        foreach (['token', 'secret_key', 'notification_key'] as $k) {
+            if (is_string($this->creds[$k] ?? null)) {
+                $this->creds[$k] = self::cleanKey($this->creds[$k]);
+            }
+        }
+    }
+
+    /** المفتاح كما يقبله المزود: بلا مسافات ولا أسطر داخله ولا بادئة «Bearer» نُسخت معه من لوحة المزود */
+    public static function cleanKey(string $key): string
+    {
+        return (string) preg_replace('/\s+/u', '', preg_replace('/^\s*bearer\s+/i', '', $key));
     }
 
     public static function make(string $provider, array $creds): self
