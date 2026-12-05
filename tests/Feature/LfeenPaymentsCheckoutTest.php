@@ -240,6 +240,14 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->assertEqualsWithDelta((float) $p->amount, (float) $p->fresh()->refunded_amount, 0.001);
     }
 
+    public function test_no_direct_apple_pay_button_when_cards_go_through_lfeen(): void
+    {
+        // Apple Pay عبر لفين في صفحتها، ولا يعمل على نطاق المتجر (غير مفعّل لدى Apple مباشرة)
+        $this->assertContains('applepay', app(StorePayments::class)->cardBrands($this->store));
+        $this->assertFalse(app(StorePayments::class)->applePayDirect($this->store));
+        $this->get(route('store.product', [$this->store->slug, $this->product->public_id]))->assertOk()->assertDontSee('id="appleBtn"', false);
+    }
+
     public function test_coming_back_from_the_lfeen_page_without_paying_cancels_the_order_and_its_intent(): void
     {
         $this->store->update(['customer_cancel_order' => false]);

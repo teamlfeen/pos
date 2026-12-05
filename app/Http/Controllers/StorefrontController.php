@@ -331,7 +331,7 @@ class StorefrontController extends Controller
             'orderForm' => $orderForm = OrderForms::forStore($source, $store->establishment),
             'related' => ($rel = OrderForms::of($source)['settings']['related']) ? $tiles->filter(fn ($t) => in_array($t['key'], [...array_map(fn ($id) => 'p'.$id, $rel), ...array_map(fn ($id) => 'g'.$id, $rel)], true))
                 ->sortBy(fn ($t) => array_search((int) substr($t['key'], 1), $rel, true))->values() : collect(),
-            'applePay' => in_array('card', app(StorePayments::class)->methods($store), true) && in_array('applepay', app(StorePayments::class)->cardBrands($store), true),
+            'applePay' => app(StorePayments::class)->applePayDirect($store),
             'branches' => $store->pickup && $variants->contains(fn ($p) => $p['stock'] !== null) ? $store->pickupBranches($variants->where('stock', '!==', null)->pluck('id')->all()) : [],
             // المشابهة: القسم نفسه أولًا، ثم ما يشاركه أقرب أب (TAS-2798)
             // التقييمات (TAS-2843): الملخص وأول صفحة، وnull حين أوقفها التاجر

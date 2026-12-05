@@ -207,6 +207,16 @@ class StorePayments
         return Bnpl::make($provider, ($s['mode'] ?? 'platform') === 'own' ? $s : (self::platform()[$provider] ?? []));
     }
 
+    /**
+     * زر Apple Pay المباشر في صفحة المنتج: يدفع على نطاق المتجر نفسه، فلا يظهر حين تمر البطاقات عبر لفين،
+     * لأن Apple Pay هناك في صفحة لفين لا على نطاقنا (غير مفعّل لدى Apple مباشرة).
+     */
+    public function applePayDirect(OnlineStore $store): bool
+    {
+        return in_array('card', $this->methods($store), true) && in_array('applepay', $this->cardBrands($store), true)
+            && ! $this->viaLfeen($store, 'applepay') && ! $this->viaLfeen($store, 'card');
+    }
+
     /** وسائل البطاقات (مدى، فيزا وماستركارد، Apple Pay) في بوابة المتجر @return list<string> */
     public function cardBrands(OnlineStore $store): array
     {
