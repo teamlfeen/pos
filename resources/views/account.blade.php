@@ -124,6 +124,11 @@
             </ul>
         </section>
 
+        @include('partials.two-factor-settings', ['hasPhone' => (bool) $u->phone, 'r' => [
+            'method' => 'me.two-factor', 'totp' => 'me.two-factor.totp', 'confirm' => 'me.two-factor.totp.confirm',
+            'cancel' => 'me.two-factor.totp.cancel', 'recovery' => 'me.two-factor.recovery', 'devices' => 'me.two-factor.devices',
+        ]])
+
         {{-- سجل التغييرات --}}
         <section class="card overflow-x-auto p-0 lg:col-span-2" data-account-log>
             <h2 class="px-5 pt-4 font-bold">{{ __('سجل تغييرات الحساب') }}</h2>

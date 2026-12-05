@@ -28,7 +28,7 @@ class AccountController extends Controller
             'apps' => ApiSessions::list($u),
             'legacyApps' => ApiSessions::legacyCount($u),
             'log' => AccountChange::query()->where('user_id', $u->id)->latest('id')->limit(15)->get(),
-        ]);
+        ] + \App\Http\Controllers\Auth\TwoFactorSettingsController::data($u, $request));
     }
 
     /** بريد أو جوال جديد: بكلمة المرور الحالية، ثم رمز يصل إليه */

@@ -66,10 +66,10 @@
         <div class="border-t border-slate-200 p-3 dark:border-slate-800">
             <div class="flex items-center gap-3 rounded-2xl px-2 py-2">
                 <span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-900 text-sm font-bold text-white dark:bg-white dark:text-slate-900" aria-hidden="true">{{ mb_substr($admin?->name ?? '؟', 0, 1) }}</span>
-                <span class="min-w-0 flex-1">
+                <a href="{{ route('admin.security') }}" class="min-w-0 flex-1 hover:opacity-80" title="{{ __('أمان الحساب') }}" data-admin-security>
                     <span class="block truncate text-sm font-semibold">{{ $admin?->name }}</span>
                     <span class="block truncate text-xs text-slate-500" dir="ltr">{{ $admin?->email }}</span>
-                </span>
+                </a>
                 <form method="POST" action="{{ route('admin.logout') }}">@csrf
                     <button class="grid size-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" title="{{ __('خروج') }}" aria-label="{{ __('خروج') }}">
                         <svg class="size-5 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17l5-5-5-5M20 12H9M12 21H5V3h7"/></svg>

@@ -185,6 +185,7 @@ class AccountSecurity
         $count = DB::table('sessions')->where('user_id', $user->id)->when($current, fn ($q) => $q->where('id', '!=', $current))->delete();
         $count += ApiSessions::revokeAll($user, 'logout_others');
         $user->forceFill(['remember_token' => Str::random(60)])->save();
+        LoginSecurity::forgetDevices($user); // الأجهزة الموثوقة يُطلب منها رمز التحقق من جديد (TAS-3101)
         if ($log) {
             self::log($user, 'sessions', request: $request);
         }

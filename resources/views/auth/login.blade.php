@@ -15,11 +15,7 @@
     @endif
     <form method="POST" action="/login" class="space-y-5">
         @csrf
-        <div>
-            <label class="label" for="email">{{ __('البريد الإلكتروني') }}</label>
-            <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" @class(['input py-3', 'border-red-500' => $errors->has('email')]) required autofocus dir="ltr" placeholder="name@company.com">
-            @error('email')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-        </div>
+        @include('partials.login-identifier')
         <div>
             <label class="label" for="password">{{ __('كلمة المرور') }}</label>
             <div class="relative">

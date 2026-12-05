@@ -14,6 +14,7 @@ class AccountChange extends Model
         'email' => 'البريد الإلكتروني', 'phone' => 'رقم الجوال', 'password' => 'كلمة المرور', 'name' => 'الاسم',
         'sessions' => 'الخروج من الأجهزة الأخرى', 'password_link' => 'رابط تعيين كلمة المرور', 'verification' => 'رابط توثيق البريد',
         'email_verified' => 'توثيق البريد', 'app_session' => 'إنهاء جلسة التطبيق',
+        'two_factor' => 'التحقق بخطوتين', 'recovery_codes' => 'رموز الاسترداد',
     ];
 
     protected $guarded = ['id'];

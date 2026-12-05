@@ -42,11 +42,7 @@
             <p class="mt-1 text-sm text-slate-500">{{ __('سجّل الدخول بحساب المشرف لإدارة المنصة.') }}</p>
             <form method="POST" action="{{ route('admin.login') }}" class="mt-6 space-y-4">
                 @csrf
-                <div>
-                    <label class="label" for="email">{{ __('البريد الإلكتروني') }}</label>
-                    <input id="email" name="email" type="email" value="{{ old('email') }}" class="input" required autofocus dir="ltr" autocomplete="username">
-                    @error('email')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                </div>
+                @include('partials.login-identifier')
                 <div>
                     <label class="label" for="password">{{ __('كلمة المرور') }}</label>
                     <input id="password" name="password" type="password" class="input" required dir="ltr" autocomplete="current-password">

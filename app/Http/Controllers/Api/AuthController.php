@@ -7,33 +7,102 @@ use App\Models\Branch;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\ApiSessions;
+use App\Services\LoginSecurity;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 /** دخول تطبيق الموظف: جلسة لكل جهاز بأكسس توكن قصير ورفرش يُستبدل مع كل تجديد (TAS-3066، ApiSessions) */
 class AuthController extends Controller
 {
+    /**
+     * الدخول بالبريد أو الجوال (TAS-3101). إن كان على الحساب تحقق بخطوتين يُرسل الرمز ويُرد 422 بـ code=TWO_FACTOR_REQUIRED
+     * ومعه two_factor (challenge ووصفه)، ثم POST /auth/two-factor ينشئ الجلسة. النسخ القديمة تعرض message فقط.
+     */
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'email' => ['required', 'email'],
+            'email' => ['required_without:phone', 'nullable', 'email'],
+            'phone' => ['required_without:email', 'nullable', 'string', 'max:20'],
             'password' => ['required', 'string'],
-            'device_name' => ['required', 'string', 'max:100'],
-            'device_id' => ['nullable', 'string', 'max:64'],
-            'platform' => ['nullable', 'string', 'in:android,ios,web,windows,macos,linux'],
+            ...self::DEVICE,
         ]);
-        $user = User::where('email', $data['email'])->first();
-        if (! $user || ! Hash::check($data['password'], $user->password)) {
-            throw ValidationException::withMessages(['email' => __('البريد أو كلمة المرور غير صحيحة.')]);
+        $field = ! empty($data['email']) ? 'email' : 'phone';
+        try {
+            $user = LoginSecurity::check(User::class, $data[$field], $data['password'], $request, $field, 'api');
+        } catch (ValidationException $e) {
+            // رسالة النسخ السابقة على حقل email
+            throw ValidationException::withMessages(['email' => [$e->errors()[$field][0] === __('بيانات الدخول غير صحيحة.') ? __('البريد أو كلمة المرور غير صحيحة.') : $e->errors()[$field][0]]]);
         }
-        if (! $user->is_active) {
-            throw ValidationException::withMessages(['email' => __('الحساب موقوف.')]);
+        $device = ['device_name' => $data['device_name'], 'device_id' => $data['device_id'] ?? null, 'platform' => $data['platform'] ?? null];
+        if ($method = LoginSecurity::method($user)) {
+            $token = LoginSecurity::begin($user, $method, 'api', $device);
+            $c = LoginSecurity::describe(LoginSecurity::challenge($token));
+
+            return response()->json([
+                'message' => self::codePrompt($c), 'code' => 'TWO_FACTOR_REQUIRED',
+                'two_factor' => ['challenge' => $token, 'expires_in' => LoginSecurity::CHALLENGE_MINUTES * 60] + $c,
+            ], 422);
         }
-        // جلسة لكل جهاز: الدخول من الجهاز نفسه يغلق جلسته السابقة
-        [, $tokens] = ApiSessions::open($user, $request, $data['device_name'], $data['device_id'] ?? null, $data['platform'] ?? null);
+
+        return $this->open($request, $user, $device, null);
+    }
+
+    /** رمز التحقق (أو رمز استرداد) لإكمال الدخول ← نفس رد الدخول */
+    public function twoFactor(Request $request): JsonResponse
+    {
+        $data = $request->validate(['challenge' => ['required', 'string', 'max:100'], 'code' => ['required', 'string', 'max:20']]);
+        $c = LoginSecurity::challenge($data['challenge']);
+        if (! $c || $c['channel'] !== 'api') {
+            return response()->json(['message' => __('انتهت مهلة التحقق — سجّل الدخول من جديد.'), 'code' => 'TWO_FACTOR_EXPIRED'], 401);
+        }
+        try {
+            $user = LoginSecurity::verify($data['challenge'], $data['code'], $request);
+        } catch (ValidationException $e) {
+            if (! LoginSecurity::challenge($data['challenge'])) {
+                return response()->json(['message' => $e->errors()['code'][0], 'code' => 'TWO_FACTOR_EXPIRED'], 401);
+            }
+            throw $e;
+        }
+
+        return $this->open($request, $user, $c['context'], $c['method']);
+    }
+
+    /** إعادة إرسال الرمز، أو طريقة أخرى (method: sms|email|totp) ← وصف التحدي */
+    public function twoFactorResend(Request $request): JsonResponse
+    {
+        $data = $request->validate(['challenge' => ['required', 'string', 'max:100'], 'method' => ['nullable', 'in:sms,email,totp']]);
+        $c = LoginSecurity::challenge($data['challenge']);
+        if (! $c || $c['channel'] !== 'api') {
+            return response()->json(['message' => __('انتهت مهلة التحقق — سجّل الدخول من جديد.'), 'code' => 'TWO_FACTOR_EXPIRED'], 401);
+        }
+        $c = LoginSecurity::describe(LoginSecurity::resend($data['challenge'], $data['method'] ?? null));
+
+        return response()->json(['message' => self::codePrompt($c), 'two_factor' => ['challenge' => $data['challenge']] + $c]);
+    }
+
+    private const DEVICE = [
+        'device_name' => ['required', 'string', 'max:100'],
+        'device_id' => ['nullable', 'string', 'max:64'],
+        'platform' => ['nullable', 'string', 'in:android,ios,web,windows,macos,linux'],
+    ];
+
+    private static function codePrompt(array $c): string
+    {
+        return match ($c['method']) {
+            'totp' => __('اكتب الرمز الظاهر في تطبيق المصادقة.'),
+            'email' => __('أرسلنا رمز التحقق إلى بريدك :dest.', ['dest' => $c['destination']]),
+            default => __('أرسلنا رمز التحقق إلى جوالك :dest.', ['dest' => $c['destination']]),
+        };
+    }
+
+    /** جلسة لكل جهاز: الدخول من الجهاز نفسه يغلق جلسته السابقة */
+    private function open(Request $request, User $user, array $device, ?string $method): JsonResponse
+    {
+        [, $tokens] = ApiSessions::open($user, $request, $device['device_name'], $device['device_id'] ?? null, $device['platform'] ?? null);
+        $user->forceFill(['last_login_at' => now()])->save();
+        LoginSecurity::log('web', $user, 'login', $request, 'api', $method);
 
         return response()->json($tokens + ['user' => self::profile($user)]);
     }

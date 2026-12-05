@@ -139,4 +139,12 @@ return [
         'refresh_days' => (int) env('API_REFRESH_DAYS', 30),
     ],
 
+    /*
+    | التحقق بخطوتين (TAS-3101): إجباري على المالك ومشرف المنصة (رمز على الجوال، وإلا البريد).
+    | الاختبارات تطفئه (phpunit.xml) إلا اختباراته التي تفعّله بنفسها.
+    */
+    'two_factor' => [
+        'default' => (bool) env('TWO_FACTOR_DEFAULT', true),
+    ],
+
 ];

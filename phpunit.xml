@@ -38,5 +38,6 @@
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="NAFATH_MODE" value="off"/>
         <env name="IBAN_VERIFY_MODE" value="off"/>
+        <env name="TWO_FACTOR_DEFAULT" value="false"/>
     </php>
 </phpunit>

@@ -16,7 +16,7 @@ use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['establishment_id', 'name', 'email', 'phone', 'role', 'role_id', 'is_active', 'password', 'custody_limit', 'pos_pin', 'cash_register_ids'])]
-#[Hidden(['password', 'remember_token', 'pos_pin'])]
+#[Hidden(['password', 'remember_token', 'pos_pin', 'two_factor_secret', 'two_factor_recovery'])]
 class User extends Authenticatable
 {
     use HasPublicId;
@@ -59,6 +59,9 @@ class User extends Authenticatable
             'cash_register_ids' => 'array',
             'password_set_at' => 'datetime',
             'invited_at' => 'datetime',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
         ];
     }
 

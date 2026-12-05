@@ -10,6 +10,7 @@ use App\Http\Controllers\AiAssistantController;
 use App\Http\Controllers\AppearanceController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BookingController;
@@ -167,6 +168,12 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'show'])->name('login');
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:10,1');
+    // رمز التحقق بعد كلمة المرور (TAS-3101)
+    Route::controller(TwoFactorChallengeController::class)->prefix('login/verify')->name('login.verify')->group(function () {
+        Route::get('/', 'show')->defaults('guard', 'web')->name('');
+        Route::post('/', 'verify')->defaults('guard', 'web')->middleware('throttle:10,1,login-2fa')->name('.submit');
+        Route::post('/resend', 'resend')->defaults('guard', 'web')->middleware('throttle:6,1,login-2fa-send')->name('.resend');
+    });
     Route::get('/forgot-password', [PasswordResetController::class, 'request'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'email'])->middleware('throttle:5,1')->name('password.email');
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'show'])->name('password.reset');
@@ -233,9 +240,25 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::middleware('guest:platform')->group(function () {
         Route::get('/login', [Admin\AuthController::class, 'show'])->name('login');
         Route::post('/login', [Admin\AuthController::class, 'login'])->middleware('throttle:10,1');
+        Route::controller(TwoFactorChallengeController::class)->prefix('login/verify')->name('login.verify')->group(function () {
+            Route::get('/', 'show')->defaults('guard', 'platform')->name('');
+            Route::post('/', 'verify')->defaults('guard', 'platform')->middleware('throttle:10,1,admin-2fa')->name('.submit');
+            Route::post('/resend', 'resend')->defaults('guard', 'platform')->middleware('throttle:6,1,admin-2fa-send')->name('.resend');
+        });
     });
     Route::middleware('auth:platform')->group(function () {
         Route::post('/logout', [Admin\AuthController::class, 'logout'])->name('logout');
+        // أمان حساب المشرف (TAS-3101): الجوال والتحقق بخطوتين وسجل الدخول
+        Route::controller(\App\Http\Controllers\Auth\TwoFactorSettingsController::class)->prefix('security')->name('security')->group(function () {
+            Route::get('/', 'admin')->name('');
+            Route::post('/phone', 'adminPhone')->middleware('throttle:10,1,admin-pass')->name('.phone');
+            Route::post('/two-factor', 'method')->defaults('guard', 'platform')->middleware('throttle:10,1,admin-pass')->name('.two-factor');
+            Route::post('/totp', 'totpStart')->defaults('guard', 'platform')->name('.totp');
+            Route::post('/totp/confirm', 'totpConfirm')->defaults('guard', 'platform')->middleware('throttle:10,1,admin-totp')->name('.totp.confirm');
+            Route::post('/totp/cancel', 'totpCancel')->defaults('guard', 'platform')->name('.totp.cancel');
+            Route::post('/recovery', 'recovery')->defaults('guard', 'platform')->middleware('throttle:10,1,admin-pass')->name('.recovery');
+            Route::post('/devices/forget', 'forgetDevices')->defaults('guard', 'platform')->name('.devices');
+        });
         Route::get('/', Admin\DashboardController::class)->name('dashboard');
         Route::get('/stores', [Admin\StoreController::class, 'index'])->name('stores.index');
         Route::post('/stores', [Admin\StoreController::class, 'store'])->name('stores.store');
@@ -777,6 +800,15 @@ Route::middleware('auth')->group(function () {
         Route::post('/{field}/resend', 'resend')->whereIn('field', ['email', 'phone'])->middleware('throttle:6,1,account-code')->name('.resend');
         Route::post('/{field}/confirm', 'confirm')->whereIn('field', ['email', 'phone'])->middleware('throttle:10,1,account-confirm')->name('.confirm');
         Route::post('/{field}/cancel', 'cancel')->whereIn('field', ['email', 'phone'])->name('.cancel');
+    });
+    // التحقق بخطوتين (TAS-3101)
+    Route::controller(\App\Http\Controllers\Auth\TwoFactorSettingsController::class)->prefix('me/account/two-factor')->name('me.two-factor')->group(function () {
+        Route::post('/', 'method')->defaults('guard', 'web')->middleware('throttle:10,1,account-pass')->name('');
+        Route::post('/totp', 'totpStart')->defaults('guard', 'web')->name('.totp');
+        Route::post('/totp/confirm', 'totpConfirm')->defaults('guard', 'web')->middleware('throttle:10,1,account-totp')->name('.totp.confirm');
+        Route::post('/totp/cancel', 'totpCancel')->defaults('guard', 'web')->name('.totp.cancel');
+        Route::post('/recovery', 'recovery')->defaults('guard', 'web')->middleware('throttle:10,1,account-pass')->name('.recovery');
+        Route::post('/devices/forget', 'forgetDevices')->defaults('guard', 'web')->name('.devices');
     });
 
     Route::controller(DataImportController::class)->prefix('imports')->name('imports.')->group(function () {

@@ -3,38 +3,33 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Services\LoginSecurity;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class LoginController extends Controller
 {
+    use CompletesLogin;
+
     public function show(): View
     {
         return view('auth.login');
     }
 
+    /** الدخول بالبريد أو الجوال مع كلمة المرور (تبويبان، TAS-3101)، ثم رمز التحقق إن كان على الحساب */
     public function login(Request $request): RedirectResponse
     {
-        $credentials = $request->validate([
-            'email' => ['required', 'email'],
+        $via = $request->input('via') === 'phone' ? 'phone' : 'email';
+        $data = $request->validate([
+            $via => $via === 'phone' ? ['required', 'string', 'max:20'] : ['required', 'email'],
             'password' => ['required', 'string'],
-        ]);
+        ], [], ['phone' => __('رقم الجوال')]);
+        $user = LoginSecurity::check(User::class, $data[$via], $data['password'], $request, $via);
 
-        if (! Auth::attempt([...$credentials, 'is_active' => true], $request->boolean('remember'))) {
-            throw ValidationException::withMessages(['email' => __('بيانات الدخول غير صحيحة.')]);
-        }
-
-        $request->session()->regenerate();
-        $request->user()->forceFill(['last_login_at' => now()])->save();
-
-        // الصفحة المطلوبة قبل الدخول، وإلا الصفحة الافتراضية من التفضيلات (فتح الجذر يُعامل كطلب الصفحة الافتراضية)
-        $intended = $request->session()->pull('url.intended');
-        $root = rtrim(route('dashboard'), '/');
-
-        return redirect()->to($intended && rtrim($intended, '/') !== $root ? $intended : \App\Support\UserPrefs::homeUrl($request->user()));
+        return $this->proceed($request, $user, $request->boolean('remember'));
     }
 
     public function logout(Request $request): RedirectResponse
