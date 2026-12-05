@@ -199,7 +199,7 @@ class StorePaymentController extends Controller
         PlatformSetting::put(Billing::SETTING, ['on' => $on, 'at' => now()->toIso8601String(), 'by' => $request->user('platform')?->id]);
 
         return redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('hyperpay')
-            ->with('status', $on ? __('فُعّل دفع الاشتراكات بالبطاقة عبر HyperPay.') : __('أُوقف دفع الاشتراكات بالبطاقة، وتعود الترقية بطلب وتحويل بنكي.'));
+            ->with('status', $on ? __('فُعّل دفع الاشتراكات بالبطاقة عبر HyperPay.') : __('أُوقف دفع الاشتراكات بالبطاقة حتى يُفعَّل من جديد.'));
     }
 
     /** زر «تحقق»: صفحة دفع تجريبية بريال لكل وسيلة لها معرّف، بالمفاتيح الفعلية (المحفوظة أو من .env) */

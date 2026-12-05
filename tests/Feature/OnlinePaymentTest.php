@@ -119,10 +119,12 @@ class OnlinePaymentTest extends TestCase
             ->assertSee('data-next-charge', false)->assertSee('الخصم القادم')->assertSee('إيقاف التجديد التلقائي')->assertSee('حذف البطاقة');
     }
 
-    public function test_without_keys_only_the_bank_transfer_is_offered(): void
+    public function test_without_keys_there_is_no_bank_transfer_only_a_notice(): void
     {
         config(['hyperpay.token' => null]);
-        $this->actingAs($this->owner())->get('/settings/subscription')->assertOk()->assertDontSee('ادفع الآن')->assertSee('الدفع بالتحويل البنكي')->assertSee('data-bank-transfer', false);
+        // الدفع إلكتروني فقط (طلب حسن 05/12): لا تحويل ولا طلب يدوي، بل تنبيه وزر معطّل
+        $this->actingAs($this->owner())->get('/settings/subscription')->assertOk()->assertSee('data-pay-off', false)
+            ->assertDontSee('الدفع بالتحويل البنكي')->assertDontSee('data-bank-transfer', false)->assertDontSee(config('platform.bank.iban'))->assertDontSee('طلب التجديد')->assertDontSee('طلب هذه الباقة');
         $this->post('/settings/subscription/pay', ['purpose' => 'subscription', 'plan_id' => Plan::current()->id, 'cycle' => 'monthly', 'method' => 'card'])->assertNotFound();
     }
 

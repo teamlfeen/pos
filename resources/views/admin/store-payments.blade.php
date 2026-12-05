@@ -377,7 +377,7 @@
                 <input type="hidden" name="on" value="{{ $billingOn ? 0 : 1 }}">
                 <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2 text-sm font-semibold">{{ __('دفع اشتراكات المنصة بالبطاقة') }} <span class="badge {{ $billingOn ? 'badge-good' : 'badge-warn' }}">{{ $billingOn ? __('مفعّل') : __('متوقف') }}</span></div>
-                    <p class="mt-1 text-xs leading-5 text-slate-500">{{ __('يدفع التاجر الاشتراك والإضافات ورصيد الرسائل بمدى أو البطاقات في نموذج واحد بصفحتنا، عبر HyperPay بمفاتيح المنصة أدناه، بلا Apple Pay. وما دام متوقفًا تكون الترقية بطلب وتحويل بنكي، ويتوقف الخصم التلقائي من البطاقات المحفوظة.') }}</p>
+                    <p class="mt-1 text-xs leading-5 text-slate-500">{{ __('يدفع التاجر الاشتراك والإضافات ورصيد الرسائل بمدى أو البطاقات في نموذج واحد بصفحتنا، عبر HyperPay بمفاتيح المنصة أدناه، بلا Apple Pay. وما دام متوقفًا يتعطّل الدفع في صفحة الاشتراك (لا تحويل بنكي)، ويتوقف الخصم التلقائي من البطاقات المحفوظة.') }}</p>
                 </div>
                 <button class="btn {{ $billingOn ? 'btn-ghost border border-slate-300 dark:border-slate-700' : 'btn-primary' }} !py-1.5 text-sm">{{ $billingOn ? __('إيقاف') : __('تفعيل') }}</button>
             </form>

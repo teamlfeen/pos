@@ -21,13 +21,13 @@ class BillingOnlineSwitchTest extends TestCase
         $this->seed(DatabaseSeeder::class);
     }
 
-    public function test_off_by_default_falls_back_to_the_transfer_request_and_stops_renewals(): void
+    public function test_off_by_default_shows_no_transfer_and_stops_renewals(): void
     {
         config(['hyperpay.billing_online' => false]);
         $this->assertFalse(Billing::online());
         $this->assertSame([], app(Billing::class)->methods());
         $owner = User::where('email', 'admin@sabeel.test')->firstOrFail();
-        $this->actingAs($owner)->get(route('subscription.show'))->assertOk()->assertSee(route('subscription.request'), false)->assertDontSee(route('subscription.pay'), false);
+        $this->actingAs($owner)->get(route('subscription.show'))->assertOk()->assertSee('data-pay-off', false)->assertDontSee('طلب التجديد')->assertDontSee('data-bank-transfer', false);
         $this->actingAs($owner)->post(route('subscription.pay'), ['purpose' => 'subscription', 'method' => 'card'])->assertNotFound();
         $this->assertSame(['renewed' => 0, 'failed' => 0], app(Billing::class)->renewDue());
     }

@@ -76,7 +76,7 @@
                     @endforeach
                 </div>
                 @error('cycle')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                <p class="mt-2 text-xs text-slate-500">{{ app(\App\Payments\HyperPay::class)->enabled() ? __('متجرك جاهز فور التسجيل، وتكمل الدفع خلال :days أيام بمدى أو بطاقة ائتمانية أو Apple Pay أو بالتحويل البنكي. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) : __('متجرك جاهز فور التسجيل، وتكمل الدفع بالتحويل البنكي خلال :days أيام. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) }}</p>
+                <p class="mt-2 text-xs text-slate-500">{{ __('متجرك جاهز فور التسجيل، وتكمل الدفع إلكترونيًا خلال :days أيام بمدى أو فيزا أو ماستركارد. الأسعار لا تشمل ضريبة القيمة المضافة.', ['days' => $paymentDays]) }}</p>
             </div>
         @else
             <div class="sm:col-span-2">

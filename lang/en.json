@@ -17124,5 +17124,10 @@
     "توصيل بشركة شحن، ورسومه تظهر عند إتمام الطلب": "Delivery by a shipping company; fees are shown at checkout",
     "التوصيل بشركة شحن، ورسومه ومدته تظهر عند إتمام الطلب.": "Delivery by a shipping company; fees and time are shown at checkout.",
     "دفع إلكتروني آمن عند إتمام الطلب": "Secure online payment at checkout",
-    "مسترد جزئيًا": "Partially refunded"
+    "مسترد جزئيًا": "Partially refunded",
+    "متجرك جاهز فور التسجيل، وتكمل الدفع إلكترونيًا خلال :days أيام بمدى أو فيزا أو ماستركارد. الأسعار لا تشمل ضريبة القيمة المضافة.": "Your store is ready as soon as you register, and you complete payment online within :days days with mada, Visa or Mastercard. Prices exclude VAT.",
+    "إلكترونيًا بمدى أو فيزا أو ماستركارد. متجرك جاهز فور التسجيل وتكمل الدفع خلال :days أيام، ولك أن تحفظ البطاقة ليتجدد الاشتراك تلقائيًا، وتوقف التجديد متى شئت.": "Online with mada, Visa or Mastercard. Your store is ready as soon as you register and you complete payment within :days days. You can save your card so your subscription renews automatically, and stop renewal at any time.",
+    "الدفع بالبطاقة غير متاح الآن. حاول بعد قليل أو تواصل مع الدعم.": "Card payment is not available right now. Try again shortly or contact support.",
+    "أُوقف دفع الاشتراكات بالبطاقة حتى يُفعَّل من جديد.": "Subscription card payments are off until they are turned on again.",
+    "يدفع التاجر الاشتراك والإضافات ورصيد الرسائل بمدى أو البطاقات في نموذج واحد بصفحتنا، عبر HyperPay بمفاتيح المنصة أدناه، بلا Apple Pay. وما دام متوقفًا يتعطّل الدفع في صفحة الاشتراك (لا تحويل بنكي)، ويتوقف الخصم التلقائي من البطاقات المحفوظة.": "Merchants pay the subscription, add-ons and SMS balance with mada or cards in a single form on our page, through HyperPay with the platform keys below, without Apple Pay. While it is off, payment on the subscription page is disabled (no bank transfer), and automatic charges to saved cards stop."
 }

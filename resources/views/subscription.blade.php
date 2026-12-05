@@ -185,7 +185,7 @@
                     @endif
                     <div @class(['mt-4 grid gap-4', 'md:grid-cols-3' => $plans->count() > 1])>
                         @foreach ($plans as $plan)
-                            <form method="POST" action="{{ $methods ? route('subscription.pay') : route('subscription.request') }}" @class(['flex flex-col rounded-xl border p-4', 'border-slate-900 dark:border-white' => $plan->id === $sub->plan_id, 'border-slate-200 dark:border-slate-800' => $plan->id !== $sub->plan_id])>
+                            <form method="POST" action="{{ route('subscription.pay') }}" @class(['flex flex-col rounded-xl border p-4', 'border-slate-900 dark:border-white' => $plan->id === $sub->plan_id, 'border-slate-200 dark:border-slate-800' => $plan->id !== $sub->plan_id])>
                                 @csrf
                                 <input type="hidden" name="plan_id" value="{{ $plan->id }}">
                                 <input type="hidden" name="purpose" value="subscription">
@@ -208,22 +208,13 @@
                                     @error('method')<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror
                                     <button class="btn btn-primary mt-4 w-full" data-pay-now>{{ __('ادفع الآن') }}</button>
                                 @else
-                                    <button class="btn btn-primary mt-4 w-full">{{ $plan->id !== $sub->plan_id ? __('طلب هذه الباقة') : ($sub->status === 'pending' ? __('سأدفع بهذه الدورة') : __('طلب التجديد')) }}</button>
+                                    {{-- الدفع إلكتروني فقط (طلب حسن 05/12): لا تحويل بنكي ولا طلب يدوي --}}
+                                    <p class="mt-3 text-xs text-slate-500" data-pay-off>{{ __('الدفع بالبطاقة غير متاح الآن. حاول بعد قليل أو تواصل مع الدعم.') }}</p>
+                                    <button class="btn btn-primary mt-2 w-full" disabled>{{ __('ادفع الآن') }}</button>
                                 @endif
                             </form>
                         @endforeach
                     </div>
-                    @unless ($methods)
-                        <div class="mt-4 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-800/60" data-bank-transfer>
-                            <h3 class="font-bold">{{ __('الدفع بالتحويل البنكي') }}</h3>
-                            <dl class="mt-2 grid gap-2 sm:grid-cols-3">
-                                <div><dt class="text-slate-500">{{ __('البنك') }}</dt><dd>{{ config('platform.bank.name') }}</dd></div>
-                                <div><dt class="text-slate-500">{{ __('اسم المستفيد') }}</dt><dd>{{ config('platform.bank.holder') }}</dd></div>
-                                <div><dt class="text-slate-500">{{ __('الآيبان') }}</dt><dd class="break-all font-mono" dir="ltr">{{ config('platform.bank.iban') }}</dd></div>
-                            </dl>
-                            <p class="mt-2 text-xs text-slate-500">{{ __('اكتب اسم متجرك في وصف التحويل.') }}@if (config('platform.support_phone')) {{ __('للاستفسار:') }} <bdi dir="ltr">{{ config('platform.support_phone') }}</bdi>@endif</p>
-                        </div>
-                    @endunless
                 </div>
             </dialog>
             <script>
