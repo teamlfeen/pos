@@ -218,13 +218,13 @@ class LfeenPaymentsCheckoutTest extends TestCase
 
     public function test_a_store_order_pays_through_lfeen_and_a_cancelled_order_is_refunded_there(): void
     {
-        $this->postJson(route('store.order', $this->store->slug), ['name' => 'نورة', 'phone' => '0551112299', 'fulfilment' => 'pickup', 'consent' => 1,
+        $res = $this->postJson(route('store.order', $this->store->slug), ['name' => 'نورة', 'phone' => '0551112299', 'fulfilment' => 'pickup', 'consent' => 1,
             'items' => [['product_id' => $this->product->id, 'quantity' => 1]], 'payment' => 'card'])->assertCreated();
         $order = OnlineOrder::latest('id')->firstOrFail();
-        $this->get(route('store.pay', $order->public_token))->assertOk()->assertSee('data-hosted="1"', false);
-        $to = $this->post(route('store.pay.start', $order->public_token), ['method' => 'card', 'brand' => 'card'])->assertRedirect()->headers->get('Location');
         $p = OnlinePayment::where('online_order_id', $order->id)->sole();
-        $this->assertSame($p->redirect_url, $to);
+        // صفحة لفين تعرض البطاقات وApple Pay، فلا تُعرض صفحة اختيار قبلها: الطلب يفتح صفحة لفين مباشرة
+        $this->assertSame('lfeen', $p->gateway);
+        $this->assertSame($p->redirect_url, $res->json('url'));
         $this->get($this->payAtLfeen($p))->assertOk()->assertSee('data-lfp-confirming', false);
         $this->assertSame('pending_payment', $order->fresh()->status);
 
@@ -350,7 +350,6 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->postJson(route('store.order', $this->store->slug), ['name' => 'نورة', 'phone' => '0551112299', 'fulfilment' => 'pickup', 'consent' => 1,
             'items' => [['product_id' => $this->product->id, 'quantity' => 1]], 'payment' => 'card'])->assertCreated();
         $order = OnlineOrder::latest('id')->firstOrFail();
-        $this->post(route('store.pay.start', $order->public_token), ['method' => 'card', 'brand' => 'card'])->assertRedirect();
         $p = OnlinePayment::where('online_order_id', $order->id)->sole();
         $this->payAtLfeen($p);
         $this->travel(5)->seconds();

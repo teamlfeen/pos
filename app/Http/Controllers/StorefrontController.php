@@ -1241,14 +1241,16 @@ class StorefrontController extends Controller
 
             return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.track', $order->public_token).'#lfeen-pay', 'lfeen_pay' => true], 201);
         }
-        // البطاقة البنكية إلى نموذج الدفع الواحد، ولا يُطلب الـ checkout قبل أن يؤكد العميل بطاقته هناك (TAS-3015)
-        if ($order->payment_method === 'card' && $brand !== 'applepay') {
+        // البطاقة البنكية إلى نموذج الدفع الواحد، ولا يُطلب الـ checkout قبل أن يؤكد العميل بطاقته هناك (TAS-3015).
+        // أما عبر بوابة لفين فصفحتها تعرض البطاقات وApple Pay، فيُحوَّل إليها مباشرة بلا صفحة اختيار مكررة
+        $viaLfeen = $order->payment_method === 'card' && app(StorePayments::class)->viaLfeen($store, 'card');
+        if ($order->payment_method === 'card' && $brand !== 'applepay' && ! $viaLfeen) {
             return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.pay', $order->public_token), 'pay' => true], 201);
         }
         // الدفع الإلكتروني (TAS-2771): تابي وتمارا وApple Pay إلى صفحتها مباشرة، والفشل إلى صفحة الدفع لاختيار طريقة أخرى
         try {
-            $p = app(StorePayments::class)->start($order, $order->payment_method, $brand, $request->ip());
-            $url = $p->provider === 'hyperpay' ? StoreDomain::route('store.link', $p->link_token) : $p->redirect_url;
+            $p = app(StorePayments::class)->start($order, $order->payment_method, $viaLfeen && $brand !== 'applepay' ? 'card' : $brand, $request->ip());
+            $url = $p->provider === 'hyperpay' && ! ($p->gateway === 'lfeen' && $p->redirect_url) ? StoreDomain::route('store.link', $p->link_token) : $p->redirect_url;
         } catch (ValidationException $e) {
             // رفض المزود العميلَ (فحص الأهلية أو عند إنشاء الجلسة): نتيجة عادية، يرى رسالته ويختار طريقة أخرى
             session()->flash('error', collect($e->errors())->flatten()->first());

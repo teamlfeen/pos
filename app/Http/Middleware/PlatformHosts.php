@@ -10,6 +10,7 @@ use App\Support\Brand;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * نطاقات المنصة (config/brand، TAS-2915)، قبل التوجيه:
@@ -73,6 +74,10 @@ class PlatformHosts
             $to = $request->is('admin', 'admin/*') ? $this->on('admin', $request)
                 : ($request->is('s/*') ? $this->on('store', $request) : ($request->is('m/*') ? $this->on('menu', $request)
                 : ($purpose === 'pos' && $request->is(...Brand::MED_PATHS) ? $this->on('med', $request) : null)));
+            // رابط المتجر المختصر على نطاق اللوحة (pos.lfeen.com/{slug}) يُحوَّل إلى نطاق المتجر، ما لم يكن صفحة في اللوحة
+            if (! $to && $purpose === 'pos' && ($path = $this->expand('store', $request)) && ! $this->routed($request)) {
+                $to = $this->on('store', $this->withPath($request, $path));
+            }
 
             return $to ? redirect()->away($to, 301) : $next($request);
         }
@@ -131,6 +136,18 @@ class PlatformHosts
         $branch = $domain?->purpose === 'menu' ? MenuSlug::find($seg) : null;
 
         return $branch && $branch->establishment_id === $domain->establishment_id ? '/m/'.ltrim($request->path(), '/') : null;
+    }
+
+    /** هل للمسار صفحة مسجّلة في التطبيق */
+    private function routed(Request $request): bool
+    {
+        try {
+            app('router')->getRoutes()->match($request);
+
+            return true;
+        } catch (HttpException) {
+            return false;
+        }
     }
 
     /** نسخة من الطلب بمسار آخر (الاستعلام والمحتوى والترويسات كما هي) */

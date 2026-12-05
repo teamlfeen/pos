@@ -50,6 +50,13 @@ class PlatformHostsTest extends TestCase
         $this->get("https://store.lfeen.com/{$slug}/products")->assertOk();
         // من نطاق اللوحة يُحوَّل إلى نطاق المتجر
         $this->get("https://pos.lfeen.com/s/{$slug}?ref=x")->assertRedirect("https://store.lfeen.com/{$slug}?ref=x")->assertStatus(301);
+        // والرابط المختصر على نطاق اللوحة كذلك، دون صفحات اللوحة نفسها ولا اسم غير موجود
+        $this->get("https://pos.lfeen.com/{$slug}?ref=x")->assertRedirect("https://store.lfeen.com/{$slug}?ref=x")->assertStatus(301);
+        $this->get("https://pos.lfeen.com/{$slug}/products")->assertRedirect("https://store.lfeen.com/{$slug}/products");
+        $this->get('https://pos.lfeen.com/no-such-store-x')->assertNotFound();
+        $this->store->update(['slug' => 'login']);
+        $this->get('https://pos.lfeen.com/login')->assertOk();
+        $this->store->update(['slug' => $slug]);
         // الروابط العامة المبنية للمتجر تأخذ النطاق المختصر
         $this->assertSame("https://store.lfeen.com/{$slug}", StoreDomain::route('store.show', $slug, true, $this->store->establishment));
         // صفحة ليست للمتجر تُحوَّل إلى نطاق اللوحة، وجذره إلى الصفحة الرئيسية
