@@ -67,6 +67,8 @@ class StoreDashboardTest extends TestCase
 
     public function test_visits_sessions_sources_and_funnel_are_counted_once_per_session(): void
     {
+        // منتصف النهار: انتقال 31 دقيقة لا يعبر إلى يوم آخر
+        $this->travelTo(now(config('app.display_timezone'))->setTime(12, 0));
         $product = $this->product();
         $this->visit('store.show', [], self::PHONE, ['Referer' => 'https://www.google.com/search?q=x'])->assertOk();
         $this->visit('store.product', [$product->public_id])->assertOk();
