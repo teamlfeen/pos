@@ -13,7 +13,7 @@ class AccountChange extends Model
     public const TYPES = [
         'email' => 'البريد الإلكتروني', 'phone' => 'رقم الجوال', 'password' => 'كلمة المرور', 'name' => 'الاسم',
         'sessions' => 'الخروج من الأجهزة الأخرى', 'password_link' => 'رابط تعيين كلمة المرور', 'verification' => 'رابط توثيق البريد',
-        'email_verified' => 'توثيق البريد',
+        'email_verified' => 'توثيق البريد', 'app_session' => 'إنهاء جلسة التطبيق',
     ];
 
     protected $guarded = ['id'];

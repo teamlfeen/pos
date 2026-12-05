@@ -101,10 +101,24 @@
                         @if ($s['current'])<span class="badge badge-good">{{ __('هذا الجهاز') }}</span>@endif
                     </li>
                 @endforeach
-                @if ($apps)
+                {{-- تطبيق الموظف: جلسة لكل جهاز (TAS-3066) --}}
+                @foreach ($apps as $a)
+                    <li class="flex items-center gap-3 py-2.5" data-app-session>
+                        <svg class="size-5 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-sm font-medium">{{ __('تطبيق الموظف') }} · {{ ['android' => 'Android', 'ios' => 'iPhone', 'web' => __('المتصفح')][$a->platform] ?? $a->device_name }}</div>
+                            <div class="text-xs text-slate-500"><bdi dir="ltr">{{ $a->ip ?? '—' }}</bdi> · {{ $a->seen_at->gt(now()->subMinute()) ? __('الآن') : $a->seen_at->diffForHumans() }} · {{ __('تنتهي :date', ['date' => $a->expires_at->translatedFormat('j M')]) }}</div>
+                        </div>
+                        <form method="post" action="{{ route('me.account.end-app', $a->public_id) }}" onsubmit="return confirm(@js(__('إنهاء جلسة التطبيق على هذا الجهاز؟ سيُطلب منه تسجيل الدخول من جديد.')))">
+                            @csrf
+                            <button class="btn btn-ghost px-2 py-1 text-xs">{{ __('إنهاء الجلسة') }}</button>
+                        </form>
+                    </li>
+                @endforeach
+                @if ($legacyApps)
                     <li class="flex items-center gap-3 py-2.5">
                         <svg class="size-5 shrink-0 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
-                        <div class="min-w-0 flex-1 text-sm font-medium">{{ trans_choice('{1} تطبيق الموظف على جهاز واحد|{2} تطبيق الموظف على جهازين|[3,*] تطبيق الموظف على :count أجهزة', $apps) }}</div>
+                        <div class="min-w-0 flex-1 text-sm font-medium">{{ trans_choice('{1} تطبيق الموظف على جهاز واحد|{2} تطبيق الموظف على جهازين|[3,*] تطبيق الموظف على :count أجهزة', $legacyApps) }}</div>
                     </li>
                 @endif
             </ul>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AccountChange;
 use App\Models\User;
 use App\Services\AccountSecurity;
+use App\Services\ApiSessions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -24,7 +25,8 @@ class AccountController extends Controller
             'u' => $u,
             'pending' => ['email' => AccountSecurity::pending($u, 'email'), 'phone' => AccountSecurity::pending($u, 'phone')],
             'sessions' => AccountSecurity::sessions($u, $request->session()->getId()),
-            'apps' => $u->tokens()->count(),
+            'apps' => ApiSessions::list($u),
+            'legacyApps' => ApiSessions::legacyCount($u),
             'log' => AccountChange::query()->where('user_id', $u->id)->latest('id')->limit(15)->get(),
         ]);
     }
@@ -110,6 +112,16 @@ class AccountController extends Controller
         $n = AccountSecurity::logoutOthers($request->user(), $request);
 
         return redirect()->route('me.account')->with('status', $n ? __('سجّلنا الخروج من أجهزتك الأخرى.') : __('لا أجهزة أخرى مسجّلة، وأُبطل «تذكرني» على كل الأجهزة.'));
+    }
+
+    /** إنهاء جلسة تطبيق الموظف على جهاز (TAS-3066) */
+    public function endApp(Request $request, string $session): RedirectResponse
+    {
+        $row = $request->user()->apiSessions()->where('public_id', $session)->active()->firstOrFail();
+        ApiSessions::revoke($row, 'web');
+        AccountSecurity::log($request->user(), 'app_session', new: $row->device_name, request: $request);
+
+        return redirect()->route('me.account')->with('status', __('أُنهيت جلسة التطبيق على «:device».', ['device' => $row->device_name]));
     }
 
     /** إعادة إرسال رابط توثيق البريد لصاحب الحساب */

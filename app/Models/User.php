@@ -70,6 +70,17 @@ class User extends Authenticatable
                 $user->password_set_at = now();
             }
         });
+        // المستخدم الموقوف يخرج من تطبيق الموظف على كل أجهزته (TAS-3066)
+        static::updated(function (User $user) {
+            if ($user->wasChanged('is_active') && ! $user->is_active) {
+                \App\Services\ApiSessions::revokeAll($user, 'deactivated');
+            }
+        });
+    }
+
+    public function apiSessions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ApiSession::class);
     }
 
     /** مدعو لم يعيّن كلمة مروره بعد */

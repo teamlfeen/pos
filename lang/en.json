@@ -16904,5 +16904,16 @@
     "الفئة غير موجودة.": "Category not found.",
     "تاريخ غير صحيح: :d": "Invalid date: :d",
     "بطاقات الخصم والعضويات": "Discount & membership cards",
-    "بطاقات العضوية": "Membership cards"
+    "بطاقات العضوية": "Membership cards",
+    "تطبيق الموظف": "Staff app",
+    "المتصفح": "Browser",
+    "إنهاء جلسة التطبيق على هذا الجهاز؟ سيُطلب منه تسجيل الدخول من جديد.": "End the app session on this device? It will have to sign in again.",
+    "أُنهيت جلسة التطبيق على «:device».": "The app session on “:device” has ended.",
+    "إنهاء جلسة التطبيق": "App session ended",
+    "انتهت مدة الجلسة، سجّل الدخول من جديد.": "The session has expired. Sign in again.",
+    "أُنهيت الجلسة لحمايتها لأن رمز التجديد استُخدم مرتين. سجّل الدخول من جديد.": "The session was ended for your protection because its refresh token was used twice. Sign in again.",
+    "الجلسة غير صالحة، سجّل الدخول من جديد.": "The session is not valid. Sign in again.",
+    "أُنهيت جلسة الجهاز.": "The device session has ended.",
+    "أُنهيت جلسات الأجهزة الأخرى.": "Sessions on other devices have ended.",
+    "إنهاء الجلسة": "End session"
 }

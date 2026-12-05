@@ -183,8 +183,7 @@ class AccountSecurity
     {
         $current = $request?->hasSession() ? $request->session()->getId() : null;
         $count = DB::table('sessions')->where('user_id', $user->id)->when($current, fn ($q) => $q->where('id', '!=', $current))->delete();
-        $count += $user->tokens()->count();
-        $user->tokens()->delete();
+        $count += ApiSessions::revokeAll($user, 'logout_others');
         $user->forceFill(['remember_token' => Str::random(60)])->save();
         if ($log) {
             self::log($user, 'sessions', request: $request);

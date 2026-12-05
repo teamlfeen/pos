@@ -21,6 +21,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // توكن تطبيق الموظف لا يعمل لمستخدم موقوف (TAS-3066)
+        \Laravel\Sanctum\Sanctum::authenticateAccessTokensUsing(fn ($token, bool $valid) => $valid && ($token->tokenable?->is_active ?? true));
         // الهندية والبنغالية: النص غير المترجم يُعرض بالإنجليزية لا بالعربية
         // معاملات المسار المربوطة بالمعرّف العام (HasPublicId) بدل whereNumber
         \Illuminate\Routing\Route::macro('wherePublicId', function (string ...$names) {

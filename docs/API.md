@@ -1,16 +1,26 @@
 # API تطبيق الموظف — v1
 
 الأساس: `https://<الدومين>/api/v1` · كل الطلبات والردود JSON · أرسل `Accept: application/json`.
-الأخطاء: `401` بدون توكن أو توكن ملغي، `403` بدون صلاحية، `404` غير موجود، `422` تحقق (`{message, errors: {field: [..]}}`)، `429` تجاوز الحد.
-الحدود: الدخول 10 محاولات بالدقيقة، والباقي 120 طلب بالدقيقة لكل مستخدم.
+الأخطاء: `401` بدون توكن أو بتوكن ملغى أو منتهٍ (جدّده بالرفرش)، `403` بدون صلاحية، `404` غير موجود، `422` تحقق (`{message, errors: {field: [..]}}`)، `429` تجاوز الحد.
+الحدود: الدخول 10 محاولات بالدقيقة، والتجديد 30، والباقي 120 طلبًا بالدقيقة لكل مستخدم.
 
-## الدخول
-`POST /auth/login` — `{email, password, device_name}` ← `{token, token_type: "Bearer", user}`
-- توكن واحد لكل جهاز: الدخول من نفس `device_name` يلغي توكنه القديم.
-- بعدها أرسل `Authorization: Bearer <token>` مع كل طلب.
+## الدخول والجلسات (TAS-3066)
+`POST /auth/login` — `{email, password, device_name, device_id?, platform? (android|ios|web|windows|macos|linux)}` ←
+`{access_token, token (نفسه، للنسخ القديمة), token_type: "Bearer", expires_in: 3600, expires_at, refresh_token, refresh_expires_at, session_id, user}`
+- جلسة لكل جهاز. `device_id` معرّف ثابت يولّده التطبيق مرة لكل تثبيت، والدخول من الجهاز نفسه يغلق جلسته السابقة (بلا `device_id` يُقارن `device_name`).
+- أرسل `Authorization: Bearer <access_token>` مع كل طلب. الأكسس توكن صالح 60 دقيقة (`API_ACCESS_MINUTES`).
+- الرفرش توكن يُستخدم مرة واحدة. مدة الجلسة ثابتة من أول دخول (`refresh_expires_at`، ‏30 يومًا `API_REFRESH_DAYS`)، والتجديد لا يمدّها، وبعدها يلزم الدخول من جديد. يُحفظ في الخادم بصمته فقط.
+
+`POST /auth/refresh` — `{refresh_token}` (بلا Authorization، الحد 30 بالدقيقة) ← نفس حقول الدخول بلا `user`: أكسس ورفرش جديدان، والقديمان لا يعملان.
+- الرفض `401` مع `{message, code}`: `REFRESH_INVALID` (مجهول أو جلسة منتهية)، `REFRESH_EXPIRED` (انتهت مدة الجلسة)، `REFRESH_REUSED` (رفرش استُبدل من قبل فاستُخدم مرة ثانية، فتُلغى الجلسة كلها حماية من السرقة)، `USER_INACTIVE`. في كل الحالات يعود التطبيق إلى شاشة الدخول.
+- على التطبيق أن يجدد بطلب واحد مشترك: إذا ردّت عدة طلبات متوازية بـ `401` فتنتظر كلها التجديد نفسه ثم تُعاد، لأن إرسال الرفرش نفسه مرتين يُعد إعادة استخدام.
 
 `GET /me` ← `{user: {id, name, email, role, permissions[], establishment{id, name, name_en, brand (العلامة بلغة الطلب), vat_number, prices_include_vat, currency}, branches[{id, code, name}]}}`
-`POST /auth/logout` — يلغي التوكن الحالي.
+`POST /auth/logout` — يغلق جلسة هذا الجهاز (الأكسس والرفرش).
+`GET /auth/sessions` ← `{data: [{id, device_name, platform, ip, last_used_at, created_at, expires_at, current}]}` — الأجهزة المتصلة بحساب المستخدم.
+`DELETE /auth/sessions/{id}` — ينهي جلسة جهاز من جلسات المستخدم نفسه. `DELETE /auth/sessions` ينهي كل الأجهزة إلا هذا (`{count}`).
+- مسارات الجلسات تعمل ولو انتهى اشتراك المنشأة. وتُنهى جلسات المستخدم كلها عند تغيير كلمة مروره أو تعيينها من الرابط، وعند «الخروج من الأجهزة الأخرى» في «حسابي»، وعند إيقافه (وتوكن المستخدم الموقوف يُرفض دائمًا). وتظهر الأجهزة في «حسابي» على الويب مع زر إنهاء لكل جهاز.
+- التوكنات الصادرة قبل الجلسات تبقى صالحة 14 يومًا من الترحيل ثم تنتهي.
 
 الصلاحيات المهمة للتطبيق: `request-invoice` (إرسال طلب فاتورة)، `discount` (بدونها أي خصم يتصفّر).
 

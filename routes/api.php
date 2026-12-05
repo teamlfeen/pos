@@ -59,10 +59,17 @@ Route::prefix('wallet/apple/v1')->controller(AppleWalletController::class)->midd
 // API تطبيق الموظف (v1) — التوثيق في docs/API.md
 Route::prefix('v1')->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    // الجلسات (TAS-3066): تجديد الأكسس بالرفرش، وتسجيل الخروج والأجهزة المتصلة تعمل ولو انتهى الاشتراك
+    Route::post('/auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:30,1');
+    Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function () {
+        Route::post('/auth/logout', [AuthController::class, 'logout']);
+        Route::get('/auth/sessions', [AuthController::class, 'sessions']);
+        Route::delete('/auth/sessions', [AuthController::class, 'endOtherSessions']);
+        Route::delete('/auth/sessions/{session}', [AuthController::class, 'endSession']);
+    });
 
     Route::middleware(['auth:sanctum', 'subscribed', 'throttle:120,1'])->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
-        Route::post('/auth/logout', [AuthController::class, 'logout']);
 
         Route::get('/registers', [CatalogController::class, 'registers']);
         Route::get('/categories', [CatalogController::class, 'categories']);

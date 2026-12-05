@@ -55,7 +55,7 @@ class PasswordResetController extends Controller
 
         $status = Password::broker('users')->reset($data, function (User $user, string $password) {
             $user->forceFill(['password' => $password, 'password_set_at' => now(), 'remember_token' => null])->save();
-            $user->tokens()->delete(); // يخرج من تطبيق الموظف على الأجهزة الأخرى
+            \App\Services\ApiSessions::revokeAll($user, 'password'); // يخرج من تطبيق الموظف على الأجهزة الأخرى
         });
 
         if ($status !== Password::PASSWORD_RESET) {
@@ -90,7 +90,7 @@ class PasswordResetController extends Controller
                 return;
             }
             $user->forceFill(['password' => $password, 'password_set_at' => now(), 'remember_token' => null])->save();
-            $user->tokens()->delete();
+            \App\Services\ApiSessions::revokeAll($user, 'password');
             $done = $user;
         });
 
