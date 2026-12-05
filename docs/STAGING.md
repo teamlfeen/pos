@@ -23,7 +23,7 @@
 3. `./deploy.sh`: ينشئ القاعدة ومستخدمها، و`app/.env`، ويرحّل ويعبّئ بيانات التجربة، ويحفظ كلمات مرور حسابات التجربة العشوائية في `credentials.txt` (على السيرفر فقط).
 4. أضف إلى Caddyfile الإنتاج كتلة نطاقات التجربة، ثم `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`:
    ```
-   pos-test.lfeen.com, adminpos-test.lfeen.com, store-test.lfeen.com, menu-test.lfeen.com, msps-test.lfeen.com, med-test.lfeen.com {
+   try-pos.lfeen.com, try-adminpos.lfeen.com, try-store.lfeen.com, try-menu.lfeen.com, try-msps.lfeen.com, try-med.lfeen.com {
    	encode zstd gzip
    	reverse_proxy s-web:80 {
    		header_up X-Forwarded-For {client_ip}

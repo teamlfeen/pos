@@ -9,7 +9,7 @@ PROD=/opt/roydigi-pos
 if [ ! -f .env ]; then
   umask 077
   printf 'DB_PASSWORD=%s\nSTAGING_HOSTS="%s"\n' "$(openssl rand -hex 20)" \
-    "pos-test.lfeen.com adminpos-test.lfeen.com store-test.lfeen.com menu-test.lfeen.com msps-test.lfeen.com med-test.lfeen.com" > .env
+    "try-pos.lfeen.com try-adminpos.lfeen.com try-store.lfeen.com try-menu.lfeen.com try-msps.lfeen.com try-med.lfeen.com" > .env
 fi
 set -a; . ./.env; set +a
 read -r H_POS H_ADMIN H_STORE H_MENU H_MCP H_MED H_PAY <<< "$STAGING_HOSTS"
