@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Brand;
 use App\Support\StoreDomain;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,6 +46,10 @@ class PayRequest extends Model
     /** الرابط الذي يصل العميل (TAS-3099): المختصر إن وُجد، ويحوّل إلى صفحة الدفع الكاملة عند الفتح */
     public function shareUrl(): string
     {
+        if ($this->short_code && ($root = Brand::root('pay'))) {
+            return $root.'/'.$this->short_code;
+        }
+
         return $this->short_code
             ? StoreDomain::route('store.lfeen.short', $this->short_code)
             : StoreDomain::route('store.lfeen', $this->token);

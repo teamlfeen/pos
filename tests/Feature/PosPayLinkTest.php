@@ -197,6 +197,20 @@ class PosPayLinkTest extends TestCase
         $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertSessionHas('error');
     }
 
+    public function test_short_pay_domain_sends_domain_and_code_only(): void
+    {
+        config(['brand.hosts' => ['pos' => 'pos.lfeen.com', 'store' => 'store.lfeen.com', 'pay' => 'lfn.sa']]);
+        $data = $this->sell(['methods' => ['mada'], 'phone' => '0551234567'])->assertCreated()->json();
+        $req = PayRequest::sole();
+
+        $this->assertSame('https://lfn.sa/'.$req->short_code, $data['pay_link']['url']);
+        $this->get('https://lfn.sa/'.$req->short_code)->assertRedirect('https://store.lfeen.com/lp/'.$req->token);
+        $this->get('https://lfn.sa/zzzzzzzz')->assertNotFound();
+        $this->get('https://lfn.sa/')->assertRedirect('https://pos.lfeen.com/');
+        $this->get('https://lfn.sa/login')->assertRedirect('https://pos.lfeen.com/login');
+        $this->get('https://lfn.sa/api/caddy/ask?domain=lfn.sa')->assertOk();
+    }
+
     public function test_old_links_without_a_short_code_keep_their_full_address(): void
     {
         $this->sell(['methods' => ['mada'], 'phone' => '0551234567'])->assertCreated();

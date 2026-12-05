@@ -52,6 +52,16 @@ class PlatformHosts
             return $next(($path = $this->expandOwnMenu($host, $request)) ? $this->withPath($request, $path) : $request);
         }
 
+        if ($purpose === 'pay') {
+            // النطاق القصير لروابط الدفع (TAS-3099): ‎/{رمز}‎ ← ‎/lp/{رمز}‎، وغيره إلى صفحته على نطاق غرضه
+            $seg = $request->path();
+            if (preg_match('/^[A-Za-z0-9]{8}$/', $seg)) {
+                return $next($this->withPath($request, '/lp/'.$seg));
+            }
+
+            return $read && ! $request->is(...self::SHARED) && ($to = $request->is('/') ? (($r = Brand::root('pos')) ? $r.'/' : null) : $this->target($request))
+                ? redirect()->away($to, 301) : $next($request);
+        }
         if (in_array($purpose, ['store', 'menu'], true) && ($path = $this->expand($purpose, $request))) {
             return $next($this->withPath($request, $path));
         }

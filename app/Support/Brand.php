@@ -5,12 +5,13 @@ namespace App\Support;
 /**
  * هوية المنصة ونطاقاتها الافتراضية (config/brand.php، TAS-2915).
  * الأغراض: pos (اللوحة ونقطة البيع)، وadmin (لوحة المنصة)، وstore (المتجر: store.lfeen.com/{slug})،
- * وmenu (المنيو: menu.lfeen.com/{token})، وmcp (خادم المساعدات الذكية)، وmed (بوابة لفين الطبي، TAS-3064).
+ * وmenu (المنيو: menu.lfeen.com/{token})، وmcp (خادم المساعدات الذكية)، وmed (بوابة لفين الطبي، TAS-3064)،
+ * وpay (النطاق القصير لروابط الدفع: lfn.sa/{رمز}، TAS-3099).
  * الغرض بلا نطاق يعمل على مضيف الطلب.
  */
 class Brand
 {
-    public const PURPOSES = ['pos', 'admin', 'store', 'menu', 'mcp', 'med'];
+    public const PURPOSES = ['pos', 'admin', 'store', 'menu', 'mcp', 'med', 'pay'];
 
     /** أقسام القائمة الجانبية لبوابة لفين الطبي، وما يخرج منها من قائمة pos حين يكون لها نطاق */
     public const MED_GROUPS = ['لفين الطبي', 'المختبر والأشعة', 'المواعيد'];
