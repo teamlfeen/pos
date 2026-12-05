@@ -132,7 +132,7 @@
                                     @if ($c->error)<span class="mt-1 block w-0 min-w-full truncate text-xs text-slate-500 rtl:text-right" dir="ltr" title="{{ $c->error }}">{{ $c->error }}</span>@endif
                                 </td>
                                 <td class="hidden whitespace-nowrap px-3 py-2 tabular-nums sm:table-cell"><bdi dir="ltr" class="text-xs">{{ $c->duration_ms }} ms</bdi></td>
-                                <td class="whitespace-nowrap px-3 py-2"><bdi dir="ltr" class="text-xs">{{ $c->created_at->timezone($tz)->format('Y-m-d H:i:s') }}</bdi></td>
+                                <td class="whitespace-nowrap px-3 py-2"><bdi dir="ltr" class="text-xs" title="{{ $c->created_at->timezone($tz)->format('Y-m-d H:i:s') }}"><span class="hidden sm:inline">{{ $c->created_at->timezone($tz)->format('Y-m-d') }} </span>{{ $c->created_at->timezone($tz)->format('H:i:s') }}</bdi></td>
                             </tr>
                         @endforeach
                     </tbody>
