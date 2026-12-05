@@ -250,6 +250,9 @@ class RentalPosPolishTest extends TestCase
         $this->assertStringContainsString('start-0', $act[0]);
         $this->assertStringContainsString('RP.reprintLast()', $act[0]);
         $this->assertStringContainsString(route('sessions.show', $this->register->openSession), $act[0]);
+        // المدة تُعرض بالأيام لا بالساعات (طلب حسن 05/12): «77 يومًا»
+        $this->assertStringNotContainsString("__('المدة :n ساعة", $html);
+        $this->assertStringContainsString("__(':n يومًا')", $html);
     }
 
     public function test_summary_note_reaches_the_contract(): void

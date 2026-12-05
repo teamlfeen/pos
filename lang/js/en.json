@@ -1595,5 +1595,15 @@
     "عرض الشريك": "View partner",
     "تعذّر تحديد موقعك. اسمح للمتصفح بالوصول إلى الموقع.": "Could not get your location. Allow the browser to access your location.",
     "خصم العقد": "Contract discount",
-    "خصم على العقد": "Contract discount"
+    "خصم على العقد": "Contract discount",
+    "المدة :n · التوفر والأسعار للفترة المختارة.": "Duration :n · availability and prices for the selected period.",
+    "يوم واحد": "1 day",
+    "يومان": "2 days",
+    ":n أيام": ":n days",
+    ":n يومًا": ":n days",
+    "ساعة واحدة": "1 hour",
+    "ساعتان": "2 hours",
+    ":n ساعات": ":n hours",
+    ":n ساعة": ":n hours",
+    ":a و:b": ":a and :b"
 }

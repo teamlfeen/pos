@@ -496,6 +496,13 @@
         const PREVIEW = @js(route('rentals.pos.preview', $register)), CHECKOUT = @js(route('rentals.pos.checkout', $register)), AVAIL = @js(route('rentals.pos.availability'));
         const FUL = {now: __('يستلمه الآن'), later: __('يستلمه لاحقًا'), delivery: __('توصيل'), location: __('من موقع آخر')};
         const $ = (id) => document.getElementById(id);
+        // المدة بالأيام (طلب حسن 05/12): «77 يومًا»، والساعات الباقية إن لم تكن أيامًا كاملة، بتمييز العدد العربي
+        const countOf = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : (n % 100 >= 3 && n % 100 <= 10) ? few.replace(':n', n) : many.replace(':n', n);
+        const spanText = (hours) => {
+            const d = Math.floor(hours / 24), h = Math.round(hours - d * 24);
+            const days = d ? countOf(d, __('يوم واحد'), __('يومان'), __(':n أيام'), __(':n يومًا')) : '', hrs = h ? countOf(h, __('ساعة واحدة'), __('ساعتان'), __(':n ساعات'), __(':n ساعة')) : '';
+            return days && hrs ? __(':a و:b').replace(':a', days).replace(':b', hrs) : days || hrs || countOf(0, '', '', '', __(':n ساعة'));
+        };
         const money = (n) => (Math.round((+n || 0) * 100) / 100).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
         const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
         const byId = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
@@ -687,7 +694,7 @@
             const j = res ? await res.json().catch(() => ({})) : {};
             if (my !== aSeq) return;
             if (!res?.ok) { avail = {}; $('rpSpan').textContent = j.error || __('تحقق من الفترة.'); $('rpSpan').classList.add('text-rose-600'); }
-            else { avail = j.items; $('rpSpan').classList.remove('text-rose-600'); $('rpSpan').textContent = __('المدة :n ساعة · التوفر والأسعار للفترة المختارة.').replace(':n', j.hours); }
+            else { avail = j.items; $('rpSpan').classList.remove('text-rose-600'); $('rpSpan').textContent = __('المدة :n · التوفر والأسعار للفترة المختارة.').replace(':n', spanText(j.hours)); }
             renderTiles(); preview();
         }
         function payload(extra = {}) {
