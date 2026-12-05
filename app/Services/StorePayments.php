@@ -313,6 +313,36 @@ class StorePayments
     }
 
     /**
+     * رجع العميل من صفحة الدفع دون إتمامه: تُغلق محاولاته المفتوحة، وتُلغى نية الدفع لدى لفين فلا يُدفع من تبويب قديم.
+     * يُرجع null إن صار الطلب قابلًا للإلغاء، أو 'paid' أو 'pending' إن دُفع أو كانت دفعته قيد التأكيد فلا يُلغى، أو 'cancelled' إن أُلغي قبلها.
+     */
+    public function closeOpen(OnlineOrder $order): ?string
+    {
+        foreach (OnlinePayment::where('online_order_id', $order->id)->whereIn('status', ['initiated', 'pending'])->get() as $p) {
+            $p = $this->verify($p);
+            if (in_array($p->status, ['pending', 'paid'], true)) {
+                return $p->status;
+            }
+            if ($p->status !== 'initiated') {
+                continue;
+            }
+            if ($p->gateway === 'lfeen' && $p->gateway_id && ! $this->lfeen()->cancel($p)) {
+                $p = $this->verify($p);
+                if (in_array($p->status, ['pending', 'paid'], true)) {
+                    return $p->status;
+                }
+            }
+            $p->isFinal() || $p->update(['status' => 'failed', 'result_message' => 'cancelled', 'link_expires_at' => now()]);
+        }
+
+        return match ($order->fresh()->status) {
+            'pending_payment' => null,
+            'cancelled' => 'cancelled',
+            default => 'paid',
+        };
+    }
+
+    /**
      * رابط دفع موحّد للطلب (/pay/{token}، صلاحيته 30 دقيقة) بطريقة واحدة مقفلة عليه، كما في إقامتك.
      * رابط واحد مفتوح لكل طلب: الجديد يُنهي الأقدم، ويُرفض ما دام دفعٌ سابق قيد التأكيد لدى المزود.
      *

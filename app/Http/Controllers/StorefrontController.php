@@ -1245,7 +1245,7 @@ class StorefrontController extends Controller
         // أما عبر بوابة لفين فصفحتها تعرض البطاقات وApple Pay، فيُحوَّل إليها مباشرة بلا صفحة اختيار مكررة
         $viaLfeen = $order->payment_method === 'card' && app(StorePayments::class)->viaLfeen($store, 'card');
         if ($order->payment_method === 'card' && $brand !== 'applepay' && ! $viaLfeen) {
-            return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.pay', $order->public_token), 'pay' => true], 201);
+            return response()->json(['number' => $order->number, 'url' => StoreDomain::route('store.pay', $order->public_token), 'pay' => true, 'abandon' => StoreDomain::route('store.abandon', $order->public_token)], 201);
         }
         // الدفع الإلكتروني (TAS-2771): تابي وتمارا وApple Pay إلى صفحتها مباشرة، والفشل إلى صفحة الدفع لاختيار طريقة أخرى
         try {
@@ -1261,7 +1261,7 @@ class StorefrontController extends Controller
             $url = StoreDomain::route('store.pay', $order->public_token);
         }
 
-        return response()->json(['number' => $order->number, 'url' => $url, 'pay' => true], 201);
+        return response()->json(['number' => $order->number, 'url' => $url, 'pay' => true, 'abandon' => StoreDomain::route('store.abandon', $order->public_token)], 201);
     }
 
     /** الإحالة في صفحة الدفع: الرمز المحفوظ من رابط ‎?r= مع اسم صاحبه إن كان صالحًا لهذا المشتري */
@@ -1322,6 +1322,23 @@ class StorefrontController extends Controller
         }
 
         return back()->with('status', __('تم إلغاء الطلب.'));
+    }
+
+    /**
+     * رجع العميل إلى إتمام الطلب من صفحة الدفع دون إتمامه (زر الرجوع في المتصفح): يُلغى الطلب غير المدفوع ونية دفعه،
+     * فتعود سلته كما كانت. وإن دُفع أو كانت دفعته قيد التأكيد لا يُلغى، ويُفتح الطلب.
+     */
+    public function abandon(string $token): JsonResponse
+    {
+        $order = OnlineOrder::with('store')->where('public_token', $token)->firstOrFail();
+        $state = $order->status === 'pending_payment' ? app(StorePayments::class)->closeOpen($order)
+            : ($order->status === 'cancelled' ? 'cancelled' : 'paid');
+        if ($state === null) {
+            $this->orders->cancel($order->fresh(), 'رجع العميل من صفحة الدفع دون إتمامه');
+            $state = 'cancelled';
+        }
+
+        return response()->json(['state' => $state, 'url' => StoreDomain::route('store.track', $order->public_token)]);
     }
 
     /** ملاحظة العميل على طلبه المفتوح (سياسة المتجر customer_notes): تُضاف بوقتها وتظهر للتاجر */

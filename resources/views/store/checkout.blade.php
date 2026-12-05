@@ -301,7 +301,7 @@
 const CO = (() => {
     const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'pre']))) }};
     const ZONES = {{ Illuminate\Support\Js::from($zones->map->payload()->values()) }};
-    const PROMO = 'store.promo.' + @json($store->slug), ME = 'store.me', LOGGED = @json((bool) $customer), GUIDED = @json($guided);
+    const PROMO = 'store.promo.' + @json($store->slug), CART = 'store.cart.' + @json($store->slug), LEFT = 'store.left.' + @json($store->slug), ME = 'store.me', LOGGED = @json((bool) $customer), GUIDED = @json($guided);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
     const csrf = () => document.querySelector('meta[name=csrf-token]').content;
@@ -699,12 +699,38 @@ const CO = (() => {
             if (!res.ok) throw new Error(res.status === 429 ? __('طلبات كثيرة — انتظر دقيقة وحاول مرة أخرى.') : res.status === 419 ? __('انتهت الجلسة — حدّث الصفحة.') : Object.values(data.errors || {}).flat().join(' ') || data.message || __('تعذر إرسال الطلب.'));
             const prev = (() => { try { return JSON.parse(localStorage.getItem(ME) || '{}'); } catch { return {}; } })();
             localStorage.setItem(ME, JSON.stringify({name: body.name || '', phone: body.phone || '', zone_id: body.zone_id || '', addr: body.addr || prev.addr || null}));
+            // قبل الانتقال إلى صفحة الدفع: ما يلزم لإلغاء الطلب وإعادة السلة إن رجع العميل إلى هنا دون إتمام الدفع
+            if (data.abandon) sessionStorage.setItem(LEFT, JSON.stringify({abandon: data.abandon, cart: [CART, CART + '.x', CART + '.gift'].map(k => [k, localStorage.getItem(k)])}));
             Cart.clear(); sessionStorage.removeItem(PROMO); sessionStorage.removeItem('store.applepay.' + @json($store->slug));
             location.href = data.url;
         } catch (err) {
             $('err').textContent = err.message || __('تعذر الاتصال — تحقق من الإنترنت.'); $('err').classList.remove('hidden');
             btn.disabled = false; btn.textContent = sendLabel();
         }
+    }
+    // الرجوع من صفحة الدفع بزر المتصفح (من ذاكرة الصفحات أو بتحميل جديد): يُلغى الطلب غير المدفوع وتعود السلة كما كانت،
+    // وإن دُفع أو كانت دفعته قيد التأكيد يُفتح الطلب
+    addEventListener('pageshow', async () => {
+        const left = (() => { try { return JSON.parse(sessionStorage.getItem(LEFT) || 'null'); } catch { return null; } })();
+        if (!left?.abandon) return;
+        sessionStorage.removeItem(LEFT);
+        const btn = $('sendBtn');
+        btn.disabled = true;
+        try {
+            const res = await fetch(left.abandon, {method: 'POST', headers: {Accept: 'application/json', 'X-CSRF-TOKEN': csrf()}});
+            const data = await res.json();
+            if (!res.ok) throw new Error();
+            if (data.state !== 'cancelled') { location.href = data.url; return; }
+            (left.cart || []).forEach(([k, v]) => v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v));
+            sessionStorage.setItem(LEFT + '.done', '1');
+            location.reload();
+        } catch {
+            btn.disabled = false; btn.textContent = sendLabel();
+        }
+    });
+    if (sessionStorage.getItem(LEFT + '.done')) {
+        sessionStorage.removeItem(LEFT + '.done');
+        Cart.toast(__('أُلغي طلبك السابق لأنك رجعت قبل إتمام الدفع، وسلتك كما كانت.'));
     }
     renderAddrs(); autoZone(); zoneInfo(); syncFulfilment(); refresh();
     // الضيف العائد ببياناته المحفوظة: خطوة البيانات مكتملة

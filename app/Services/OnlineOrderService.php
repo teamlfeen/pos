@@ -555,7 +555,8 @@ class OnlineOrderService
     {
         // العميل يلغي قبل أن يبدأ التجهيز فقط، أما الإلغاء من المتجر الخارجي (زد/سلة) فيسري على أي طلب لم يُفوتر
         $from = $user || $external ? ['new', 'preorder', 'accepted', 'ready', 'out_for_delivery'] : ['new', 'preorder', 'pending_payment'];
-        if (! $user && ! $external && ! $order->store->customer_cancel_order) {
+        // الطلب الذي لم يُدفع بعد ليس التزامًا على المتجر، فيلغيه العميل أيًّا كانت السياسة
+        if (! $user && ! $external && $order->status !== 'pending_payment' && ! $order->store->customer_cancel_order) {
             throw ValidationException::withMessages(['order' => __('سياسة المتجر لا تسمح بإلغاء الطلب من هنا — تواصل مع المتجر.')]);
         }
         if (! $user && ! $external && DigitalDelivery::where('online_order_id', $order->id)->whereNull('revoked_at')->exists()) {

@@ -1605,5 +1605,6 @@
     "ساعتان": "2 hours",
     ":n ساعات": ":n hours",
     ":n ساعة": ":n hours",
-    ":a و:b": ":a and :b"
+    ":a و:b": ":a and :b",
+    "أُلغي طلبك السابق لأنك رجعت قبل إتمام الدفع، وسلتك كما كانت.": "Your previous order was cancelled because you came back before completing payment. Your cart is as it was."
 }

@@ -240,6 +240,32 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->assertEqualsWithDelta((float) $p->amount, (float) $p->fresh()->refunded_amount, 0.001);
     }
 
+    public function test_coming_back_from_the_lfeen_page_without_paying_cancels_the_order_and_its_intent(): void
+    {
+        $this->store->update(['customer_cancel_order' => false]);
+        $res = $this->postJson(route('store.order', $this->store->slug), ['name' => 'نورة', 'phone' => '0551112299', 'fulfilment' => 'pickup', 'consent' => 1,
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]], 'payment' => 'card'])->assertCreated();
+        $order = OnlineOrder::latest('id')->firstOrFail();
+        $p = OnlinePayment::where('online_order_id', $order->id)->sole();
+        $this->assertSame(route('store.abandon', $order->public_token), $res->json('abandon'));
+
+        // سياسة المتجر تمنع إلغاء العميل، لكن الطلب لم يُدفع بعد فيُلغى
+        $this->postJson($res->json('abandon'))->assertOk()->assertJsonPath('state', 'cancelled');
+        $this->assertSame('cancelled', $order->fresh()->status);
+        $this->assertSame('failed', $p->fresh()->status);
+        $this->assertSame('canceled', MockPayments::get($p->gateway_id)['status']);
+        // تكرار الرجوع لا يغيّر شيئًا
+        $this->postJson($res->json('abandon'))->assertOk()->assertJsonPath('state', 'cancelled');
+    }
+
+    public function test_coming_back_after_paying_does_not_cancel_the_order(): void
+    {
+        [$order] = $this->paidStoreOrder();
+        $this->postJson(route('store.abandon', $order->public_token))->assertOk()->assertJsonPath('state', 'paid')
+            ->assertJsonPath('url', route('store.track', $order->public_token));
+        $this->assertNotSame('cancelled', $order->fresh()->status);
+    }
+
     /** TAS-3089: بوابة لفين للبطاقات وApple Pay فقط؛ تابي وتمارا بربط مباشر ولو فعّلت لفين قدرتهما للمنشأة */
     public function test_tabby_and_tamara_never_go_through_lfeen(): void
     {

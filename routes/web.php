@@ -600,6 +600,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
     Route::get('/o/{token}/gift-photo', [StorefrontController::class, 'giftPhoto'])->where('token', '[A-Za-z0-9]{40}')->name('store.gift-photo');
     Route::get('/o/file/{token}', [StorefrontController::class, 'deliverable'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('store.deliverable');
     Route::post('/o/{token}/cancel', [StorefrontController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.cancel');
+    Route::post('/o/{token}/abandon', [StorefrontController::class, 'abandon'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.abandon');
     // تقييم المشتريات بعد اكتمال الطلب (TAS-2843)
     Route::get('/o/{token}/review', [StoreReviewController::class, 'form'])->where('token', '[A-Za-z0-9]{40}')->name('store.review');
     Route::post('/o/{token}/review', [StoreReviewController::class, 'save'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.review.save');
