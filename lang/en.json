@@ -16923,5 +16923,14 @@
     "أُخفيت إضافة واحدة لا تخص أنشطتك": "1 add-on outside your activities is hidden",
     "أُخفيت إضافتان لا تخصان أنشطتك": "2 add-ons outside your activities are hidden",
     "أُخفيت :count إضافات لا تخص أنشطتك": ":count add-ons outside your activities are hidden",
-    "أُخفيت :count إضافة لا تخص أنشطتك": ":count add-ons outside your activities are hidden"
+    "أُخفيت :count إضافة لا تخص أنشطتك": ":count add-ons outside your activities are hidden",
+    "لم تُفحص": "Not checked",
+    "المفاتيح صحيحة": "Keys valid",
+    "مرفوضة ومحجوبة عن العملاء": "Rejected, hidden from customers",
+    "فحص المفاتيح": "Check keys",
+    "أدخل مفاتيح :provider أولًا.": "Enter the :provider keys first.",
+    "مفاتيح :provider صحيحة، والطريقة متاحة لعملاء المتاجر.": "The :provider keys are valid, and the method is available to store customers.",
+    "رفضت :provider المفاتيح عند بدء دفعة: :reason": ":provider rejected the keys when starting a payment: :reason",
+    "محجوبة: رفض المزود المفاتيح": "Hidden: the provider rejected the keys",
+    "متوقفة مؤقتًا لدى المنصة": "Temporarily paused by the platform"
 }

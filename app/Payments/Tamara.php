@@ -50,7 +50,7 @@ class Tamara extends Bnpl
         ]);
         $data = $res->json() ?? [];
         if (! $res->successful() || empty($data['order_id']) || empty($data['checkout_url'])) {
-            throw new GatewayException((string) (data_get($data, 'message') ?: 'HTTP '.$res->status()), 'tamara');
+            throw new GatewayException((string) (data_get($data, 'message') ?: 'HTTP '.$res->status()), in_array($res->status(), [401, 403], true) ? 'AUTH' : 'tamara');
         }
 
         return [(string) $data['order_id'], (string) $data['checkout_url']];

@@ -109,6 +109,13 @@ class StoreFooterCategoriesTest extends TestCase
         $this->assertStringContainsString('<span class="hidden dark:inline">'.__('الوضع الفاتح').'</span>', $html);
         $this->assertStringContainsString('sticky top-0 z-10 flex items-center justify-between', $html);
         $this->assertStringNotContainsString('<img src="" alt=""', $html);
+        // الشعارات من الطرق المفعّلة فعلًا (TAS-3067): بلا دفع إلكتروني مفعّل يبقى الاستلام وحده بأيقونته، ولا تظهر مدى ولا تابي رغم اختيارهما
+        $this->assertStringContainsString('data-pay-icon="cod"', $html);
+        $this->assertStringNotContainsString('aria-label="mada"', $html);
+        $this->assertStringNotContainsString('images/pay/tabby.png', $html);
+        $this->store->update(['addons' => ['store_online_payment', 'store_bnpl'], 'payments_status' => 'approved']);
+        \Illuminate\Support\Facades\DB::table('addon_prices')->whereIn('addon_key', ['store_online_payment', 'store_bnpl'])->delete();
+        $html = $this->get('/s/foot-shop')->assertOk()->getContent();
         $this->assertStringContainsString('aria-label="mada"', $html);
         // شعارات الدفع الأصلية داخل عمود النبذة أعلى التذييل، لا في شريط مستقل (#122)
         $this->assertStringContainsString('images/pay/tabby.png', $html);

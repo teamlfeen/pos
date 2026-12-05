@@ -305,6 +305,10 @@
                                     @if (! ($ps['on'] ?? true))<span class="badge">{{ __('متوقفة') }}</span>
                                     @elseif (! $payments->allowed($store, $m))<span class="badge badge-warn">{{ $apSt === 'pending' ? __('بانتظار اعتماد المنصة') : __('يحتاج اعتماد المنصة') }}</span>
                                     @elseif ($ready)<span class="badge badge-good">{{ __('تظهر للعميل') }}</span>
+                                    @elseif ($m !== 'card' && (StorePayments::keyCheck($store, $m)['ok'] ?? true) === false)
+                                        {{-- رفض المزود المفاتيح (TAS-3067): الطريقة محجوبة عن العملاء حتى تُصحَّح --}}
+                                        <span class="badge badge-bad" data-pay-blocked>{{ ($ps['mode'] ?? 'platform') === 'own' ? __('محجوبة: رفض المزود المفاتيح') : __('متوقفة مؤقتًا لدى المنصة') }}</span>
+                                        @if (($ps['mode'] ?? 'platform') === 'own' && filled(StorePayments::keyCheck($store, $m)['message'] ?? null))<span class="mt-1 block max-w-xs whitespace-normal text-xs text-rose-600 dark:text-rose-400">{{ StorePayments::keyCheck($store, $m)['message'] }}</span>@endif
                                     @else<span class="badge badge-bad">{{ ($ps['mode'] ?? 'platform') === 'own' ? __('بيانات الحساب ناقصة') : __('لم تفعّلها المنصة بعد') }}</span>
                                     @endif
                                 </td>

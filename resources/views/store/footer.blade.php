@@ -19,8 +19,8 @@
     $chat = \App\Services\Messaging::customersOn($est) ? \App\Support\StoreDomain::route('store.messages', $store->slug) : null;
     $booking = \App\Services\Bookings::listed($est) ? \App\Services\Bookings::publicUrl($est) : null; // حجز المواعيد (TAS-2981)
     $badges = array_values(array_filter($est->legalBadges(), fn ($b) => in_array($b['key'], $fd['badges'], true)));
-    $payLogos = $fd['saved'] ? $fd['payments'] : $store->livePaymentLogos();
-    $logos = array_values(array_diff($payLogos, ['cod']));
+    // المفعّل فعلًا فقط (TAS-3067): اختيار التاجر في التذييل يخفي منها ولا يضيف طريقة غير مفعّلة
+    $payLogos = $fd['saved'] ? array_values(array_intersect($fd['payments'], $store->livePaymentLogos())) : $store->livePaymentLogos();
     $col = 'min-w-0 sm:min-w-[10rem] sm:flex-1';
     // شارات التاجر (TAS-2962) بجانب شارات التوثيق، والعلامات التجارية في الذيل
     $myBadges = \App\Support\StoreMarks::badges($store);
@@ -51,10 +51,7 @@
             @if ($payLogos)
                 <div class="mt-5" data-payment-methods>
                     <div class="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400">{{ __('طرق دفع آمنة') }}</div>
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        @if (in_array('cod', $payLogos, true))<span class="inline-flex h-7 items-center rounded-md bg-slate-100 px-2 text-[11px] font-medium dark:bg-slate-800">{{ __('الدفع عند الاستلام') }}</span>@endif
-                        @if ($logos)@include('store.pay-icons', ['only' => $logos])@endif
-                    </div>
+                    @include('store.pay-icons', ['only' => $payLogos])
                 </div>
             @endif
             @if ($mapsOn)<div class="mt-4"><a href="{{ $r('branches') }}" class="inline-flex items-center gap-1.5 font-medium underline-offset-4 hover:underline" data-branches-link><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>{{ __('مواقع الفروع') }}</a></div>

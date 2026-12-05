@@ -20,6 +20,10 @@
             @case('applepay')
                 <span class="{{ $chip }}" title="Apple Pay"><svg direction="ltr" viewBox="0 0 44 18" class="h-3.5" aria-label="Apple Pay"><path fill="currentColor" d="M8.3 4.2c-.5.6-1.3 1-2 1-.1-.8.3-1.6.7-2.1.5-.6 1.3-1 2-1 .1.8-.2 1.6-.7 2.1zm.7 1.1c-1.1-.1-2.1.6-2.6.6-.6 0-1.4-.6-2.2-.6C3 5.3 2 6 1.5 7c-1.2 2-.3 5 .8 6.6.6.8 1.2 1.7 2.1 1.6.8 0 1.2-.5 2.2-.5s1.3.5 2.2.5c.9 0 1.5-.8 2-1.6.6-.9.9-1.8.9-1.9 0 0-1.8-.7-1.8-2.7 0-1.7 1.4-2.5 1.4-2.6-.8-1.2-2-1.3-2.4-1.3z"/><text x="13" y="13.5" font-family="Arial,sans-serif" font-weight="600" font-size="12" fill="currentColor">Pay</text></svg></span>
                 @break
+            @case('cod')
+                {{-- الدفع عند الاستلام (TAS-3067): أيقونة نقد بالحجم نفسه، والنص قصير لا يُقطع --}}
+                <span class="{{ $chip }} gap-1 whitespace-nowrap px-2 text-[11px] font-semibold" dir="auto" role="img" aria-label="{{ __('الدفع عند الاستلام') }}" title="{{ __('الدفع عند الاستلام') }}" data-pay-icon="cod"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v5M18 9.5v5"/></svg>{{ __('عند الاستلام') }}</span>
+                @break
             @case('tabby')
                 <span class="inline-flex h-7 items-center" role="img" aria-label="tabby" title="{{ __('تابي') }}">{!! $img('tabby.png', 'h-7 rounded-md') !!}</span>
                 @break

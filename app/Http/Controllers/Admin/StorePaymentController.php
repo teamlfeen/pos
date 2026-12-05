@@ -11,6 +11,7 @@ use App\Models\PlatformSetting;
 use App\Models\StorePayout;
 use App\Models\StorePayoutAccount;
 use App\Models\StoreWalletEntry;
+use App\Payments\Bnpl;
 use App\Payments\HyperPay;
 use App\Payments\HyperPaySettings;
 use App\Payments\LfeenPayments\Client as LfeenPayments;
@@ -23,6 +24,7 @@ use App\Services\PayoutAccounts;
 use App\Services\StoreApproval;
 use App\Services\StorePayments;
 use App\Support\StoreDomain;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -105,14 +107,40 @@ class StorePaymentController extends Controller
         }
         foreach (['tabby' => ['secret_key' => true, 'merchant_code' => false], 'tamara' => ['token' => true, 'notification_key' => true]] as $p => $fields) {
             $out[$p] = ['live' => $request->boolean($p.'.live')];
+            $changed = $out[$p]['live'] !== (bool) ($old[$p]['live'] ?? false) || $request->boolean($p.'.remove');
             foreach ($fields as $k => $secret) {
                 $v = trim((string) data_get($data, $p.'.'.$k));
+                $changed = $changed || ($v !== '' && ($secret || $v !== ($old[$p][$k] ?? null)));
                 $out[$p][$k] = $v === '' ? ($request->boolean($p.'.remove') ? null : ($old[$p][$k] ?? null)) : ($secret ? 'enc:'.Crypt::encryptString($v) : $v);
             }
+            // تغيير المفاتيح أو البيئة يُسقط نتيجة الفحص السابقة (TAS-3067)، فتظهر الطريقة حتى يُفحص الجديد
+            $out[$p]['checked'] = $changed ? null : ($old[$p]['checked'] ?? null);
         }
         PlatformSetting::put('store_payments', $out);
 
         return back()->with('status', __('تم حفظ إعداد مدفوعات المتاجر.'));
+    }
+
+    /**
+     * «فحص المفاتيح» لتابي أو تمارا بحساب المنصة (TAS-3067): يسأل المزود بالمفاتيح المحفوظة ويحفظ النتيجة،
+     * والفحص الفاشل يحجب الطريقة عن عملاء المتاجر بحساب المنصة حتى ينجح.
+     */
+    public function bnplCheck(string $provider): RedirectResponse
+    {
+        $back = redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('bnpl');
+        $client = Bnpl::make($provider, StorePayments::platform()[$provider] ?? []);
+        $name = __(Bnpl::NAMES[$provider]);
+        if (! $client->configured()) {
+            return $back->with('error', __('أدخل مفاتيح :provider أولًا.', ['provider' => $name]));
+        }
+        try {
+            $r = $client->check(route('payments.bnpl.notify', $provider), null);
+        } catch (ConnectionException) {
+            $r = ['ok' => false, 'message' => __('تعذّر الاتصال بـ:provider. حاول بعد قليل.', ['provider' => $name])];
+        }
+        StorePayments::recordCheck(null, $provider, $r['ok'], $r['message']);
+
+        return $r['ok'] ? $back->with('status', __('مفاتيح :provider صحيحة، والطريقة متاحة لعملاء المتاجر.', ['provider' => $name])) : $back->with('error', $r['message']);
     }
 
     /** مفاتيح HyperPay لحساب المنصة (TAS-2949): الأسرار مشفّرة، والحقل الفارغ يبقي المحفوظ، وما لم يُحفظ يبقى من .env */

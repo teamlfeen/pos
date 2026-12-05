@@ -238,7 +238,21 @@
                 <p class="text-xs leading-5 text-slate-500">{{ __('تُخصم من كل تسوية حسب مبلغها، وتظهر في كشفها. تُضاف الضريبة على الرسوم فقط إن أُدخل الرقم الضريبي للمنصة.') }}</p>
             </section>
             <section class="card space-y-4">
-                <h2 class="font-bold">{{ __('تابي وتمارا (حساب المنصة)') }}</h2>
+                <h2 class="font-bold" id="bnpl">{{ __('تابي وتمارا (حساب المنصة)') }}</h2>
+                {{-- نتيجة «فحص المفاتيح» لكل مزود (TAS-3067): الفاشل محجوب عن العملاء حتى ينجح --}}
+                <div class="grid gap-2 sm:grid-cols-2" data-bnpl-checks>
+                    @foreach (['tabby' => __('تابي'), 'tamara' => __('تمارا')] as $bp => $bname)
+                        @php $chk = $settings[$bp]['checked'] ?? null; @endphp
+                        <div class="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-2 text-sm dark:border-slate-700" data-bnpl-check="{{ $bp }}">
+                            <span class="font-semibold">{{ $bname }}</span>
+                            @if ($chk === null)<span class="badge">{{ __('لم تُفحص') }}</span>
+                            @elseif ($chk['ok'])<span class="badge badge-good">{{ __('المفاتيح صحيحة') }}</span>
+                            @else<span class="badge badge-bad">{{ __('مرفوضة ومحجوبة عن العملاء') }}</span>@endif
+                            <button type="submit" form="bnpl-check-{{ $bp }}" class="btn btn-ghost ms-auto border border-slate-300 !py-1 text-xs dark:border-slate-700">{{ __('فحص المفاتيح') }}</button>
+                            @if ($chk && ! $chk['ok'] && $chk['message'])<p class="w-full text-xs leading-5 text-rose-600 dark:text-rose-400"><bdi>{{ $chk['message'] }}</bdi> · <bdi dir="ltr">{{ $fmt(\Illuminate\Support\Carbon::parse($chk['at'])) }}</bdi></p>@endif
+                        </div>
+                    @endforeach
+                </div>
                 <div class="grid gap-3 sm:grid-cols-2">
                     <div><label class="label" for="sp-tb-sk">{{ __('تابي: المفتاح السري') }}</label><input id="sp-tb-sk" name="tabby[secret_key]" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" placeholder="{{ filled($settings['tabby']['secret_key'] ?? null) ? '•••••••• '.__('محفوظ') : 'sk_…' }}"></div>
                     <div><label class="label" for="sp-tb-mc">{{ __('تابي: رمز التاجر') }}</label><input id="sp-tb-mc" name="tabby[merchant_code]" class="input font-mono" dir="ltr" value="{{ $settings['tabby']['merchant_code'] ?? '' }}"></div>
@@ -255,6 +269,7 @@
             </section>
             <div class="lg:col-span-2 flex justify-end"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
         </form>
+        @foreach (['tabby', 'tamara'] as $bp)<form id="bnpl-check-{{ $bp }}" method="POST" action="{{ route('admin.store-payments.bnpl.check', $bp) }}" class="hidden">@csrf</form>@endforeach
 
         {{-- HyperPay (TAS-2949): مفاتيح حساب المنصة للبطاقات ومدى وApple Pay. المحفوظ هنا يتقدّم على .env، وزر «تحقق» ينشئ صفحة دفع تجريبية --}}
         @php

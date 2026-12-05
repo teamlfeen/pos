@@ -43,7 +43,7 @@ class Tabby extends Bnpl
         $data = $res->json() ?? [];
         $url = data_get($data, 'configuration.available_products.installments.0.web_url');
         if (! $res->successful() || ($data['status'] ?? null) !== 'created' || ! $url) {
-            throw new GatewayException((string) (data_get($data, 'configuration.products.installments.rejection_reason') ?: data_get($data, 'error') ?: 'HTTP '.$res->status()), 'tabby');
+            throw new GatewayException((string) (data_get($data, 'configuration.products.installments.rejection_reason') ?: data_get($data, 'error') ?: 'HTTP '.$res->status()), in_array($res->status(), [401, 403], true) ? 'AUTH' : 'tabby');
         }
 
         return [(string) data_get($data, 'payment.id'), $url];
@@ -97,6 +97,9 @@ class Tabby extends Bnpl
         }
         if (! $res->successful()) {
             return ['ok' => false, 'message' => __('تعذّر الاتصال بـ:provider (:code). حاول بعد قليل.', ['provider' => __('تابي'), 'code' => $res->status()])];
+        }
+        if ($webhookSecret === null) { // حساب المنصة: فحص المفاتيح وحده، وإشعاراتها تُتحقق بسؤال تابي عن الدفعة
+            return ['ok' => true, 'message' => null];
         }
         // رابط المتجر مسجّل بالسر نفسه؟ وإلا يُسجَّل (أو يُحدَّث) ليصل كل تغيير في حالة الدفعة
         $hook = collect((array) $res->json())->first(fn ($h) => ($h['url'] ?? null) === $webhookUrl);

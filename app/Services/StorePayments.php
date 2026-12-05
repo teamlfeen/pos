@@ -123,7 +123,35 @@ class StorePayments
     {
         return $method === 'card'
             ? $this->gateway($store)->enabled() || $this->lfeenBrands($store) !== []
-            : $this->bnpl($store, $method)->configured() || $this->viaLfeen($store, $method);
+            : ($this->bnpl($store, $method)->configured() && (self::keyCheck($store, $method)['ok'] ?? true)) || $this->viaLfeen($store, $method);
+    }
+
+    /**
+     * آخر فحص لمفاتيح تابي أو تمارا التي يستعملها المتجر (TAS-3067): حسابه الخاص أو حساب المنصة، أو null إن لم تُفحص.
+     * الفحص الفاشل يحجب الطريقة عن العملاء حتى تُصحَّح المفاتيح، فلا يصل العميل إلى «تعذّر بدء الدفع».
+     *
+     * @return array{ok:bool, at:string, message:?string}|null
+     */
+    public static function keyCheck(OnlineStore $store, string $provider): ?array
+    {
+        $s = self::setting($store, $provider);
+
+        return ($s['mode'] ?? 'platform') === 'own' ? ($s['checked'] ?? null) : (self::platform()[$provider]['checked'] ?? null);
+    }
+
+    /** يحفظ نتيجة فحص المفاتيح على صاحبها: المتجر بحسابه الخاص، أو المنصة (store = null) */
+    public static function recordCheck(?OnlineStore $store, string $provider, bool $ok, ?string $message): void
+    {
+        $result = ['ok' => $ok, 'at' => now()->toIso8601String(), 'message' => $message];
+        if ($store && (self::setting($store, $provider)['mode'] ?? 'platform') === 'own') {
+            $store->refresh();
+            $store->update(['payment_settings' => [$provider => ['checked' => $result] + self::setting($store, $provider)] + (array) ($store->payment_settings ?? [])]);
+
+            return;
+        }
+        $all = PlatformSetting::get('store_payments');
+        $all[$provider] = ['checked' => $result] + (array) ($all[$provider] ?? []);
+        PlatformSetting::put('store_payments', $all);
     }
 
     public function lfeen(): LfeenGateway
@@ -360,6 +388,10 @@ class StorePayments
             }
         } catch (\Throwable $e) {
             report($e);
+            if ($e instanceof GatewayException && $e->resultCode === 'AUTH' && $method !== 'card') {
+                // المزود رفض المفاتيح نفسها: تُحجب الطريقة حتى تُصحَّح، ويرى السببَ صاحبُ المفاتيح (المنصة أو التاجر)
+                self::recordCheck($payment->mode === 'own' ? $store : null, $method, false, __('رفضت :provider المفاتيح عند بدء دفعة: :reason', ['provider' => __(Bnpl::NAMES[$method]), 'reason' => Str::limit($e->getMessage(), 120)]));
+            }
             Log::warning('Store payment link: checkout failed', ['payment' => $payment->id, 'link' => self::fingerprint($payment->link_token)]);
             $payment->update(['status' => 'failed', 'result_code' => Str::limit((string) ($e instanceof GatewayException ? $e->resultCode : 'ERROR'), 20, ''), 'result_message' => Str::limit($e->getMessage(), 250)]);
 

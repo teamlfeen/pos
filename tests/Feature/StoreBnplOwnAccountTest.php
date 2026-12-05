@@ -165,4 +165,45 @@ class StoreBnplOwnAccountTest extends TestCase
             'items' => [['product_id' => $this->product->id, 'quantity' => 2]]])->assertCreated();
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/checkout') && $r['merchant_url']['notification'] === StorePayments::webhookUrl($this->store, 'tamara'));
     }
+    /** TAS-3067: تمارا ترفض المفاتيح عند بدء الدفعة → الطريقة تُحجب عن العملاء ويرى التاجر السبب، وتعود بعد فحص ناجح */
+    public function test_rejected_keys_hide_the_method_until_a_successful_check(): void
+    {
+        $this->saveTamara();
+        Http::fake(['api-sandbox.tamara.co/checkout' => Http::response(['message' => 'Invalid credentials'], 401)]);
+        auth()->logout();
+        $res = $this->postJson(route('store.order', $this->store->slug), ['name' => 'سارة أحمد', 'phone' => '0551112233', 'fulfilment' => 'pickup', 'consent' => 1, 'payment' => 'tamara',
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->assertCreated();
+        $this->assertStringContainsString('/pay', $res->json('url'));
+        $store = $this->store->fresh();
+        $chk = StorePayments::keyCheck($store, 'tamara');
+        $this->assertFalse($chk['ok']);
+        $this->assertStringContainsString('Invalid credentials', $chk['message']);
+        $this->assertNotContains('tamara', app(StorePayments::class)->methods($store));
+        $this->postJson(route('store.order', $this->store->slug), ['name' => 'سارة أحمد', 'phone' => '0551112233', 'fulfilment' => 'pickup', 'consent' => 1, 'payment' => 'tamara',
+            'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])->assertUnprocessable();
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('data-pay-blocked', false)->assertSee('Invalid credentials');
+
+        Http::fake(['api-sandbox.tamara.co/checkout/payment-types*' => Http::response([['name' => 'PAY_BY_INSTALMENTS']])]);
+        $this->post(route('online-stores.payments.check', [$this->store, 'tamara']))->assertSessionHas('status');
+        $this->assertContains('tamara', app(StorePayments::class)->methods($this->store->fresh()));
+    }
+
+    /** TAS-3067: حساب المنصة — الرفض يحجب تمارا عن كل متاجر المنصة، والفحص من لوحة المنصة يعيدها، وتغيير المفاتيح يُسقط النتيجة */
+    public function test_platform_keys_check_from_the_admin_panel(): void
+    {
+        $this->store->update(['payments_status' => 'approved']);
+        \App\Models\PlatformSetting::put('store_payments', ['tamara' => ['token' => 'platform_token', 'notification_key' => 'nk', 'live' => false]]);
+        $this->assertContains('tamara', app(StorePayments::class)->methods($this->store->fresh()));
+        StorePayments::recordCheck(null, 'tamara', false, 'Invalid credentials');
+        $this->assertNotContains('tamara', app(StorePayments::class)->methods($this->store->fresh()));
+        $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->assertSee(__('متوقفة مؤقتًا لدى المنصة'));
+
+        $admin = \App\Models\PlatformAdmin::query()->firstOrFail();
+        Http::fake(['api-sandbox.tamara.co/checkout/payment-types*' => Http::sequence()->push([], 401)->push([['name' => 'PAY_BY_INSTALMENTS']])]);
+        $this->actingAs($admin, 'platform')->post(route('admin.store-payments.bnpl.check', 'tamara'))->assertSessionHas('error');
+        $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()->assertSee('data-bnpl-check="tamara"', false)->assertSee(__('مرفوضة ومحجوبة عن العملاء'));
+        $this->actingAs($admin, 'platform')->post(route('admin.store-payments.bnpl.check', 'tamara'))->assertSessionHas('status');
+        $this->assertTrue(StorePayments::keyCheck($this->store->fresh(), 'tamara')['ok']);
+        $this->assertContains('tamara', app(StorePayments::class)->methods($this->store->fresh()));
+    }
 }
