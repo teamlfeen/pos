@@ -31,7 +31,7 @@ class SettingsController extends Controller
                 ['onboarding', 'ابدأ هنا', 'خطوات إعداد منشأتك: النشاط، والشعار، والفرع، وأول الأصناف، وطرق الدفع، والمتجر أو المنيو، وأول عملية بيع.', 'M5 3v18M5 4h11l-2 4 2 4H5', $u->isOwner(),
                     $u->isOwner() ? [[($p = \App\Platform\Onboarding::for($u->establishment)->progress())['done'], 'مكتملة'], [$p['total'], 'خطوات']] : []],
                 ['addons.index', 'الإضافات', 'فعّل ما تحتاجه من المزايا (المتجر الإلكتروني، والموارد البشرية، والضمانات، والولاء…) لتظهر في القائمة، وأوقف ما لا تستخدمه.', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.5 13v7M13 16.5h7', $u->can('settings'),
-                    [[count(Addons::enabled($u->establishment)), 'مفعّلة'], [count(Addons::ALL), 'متاحة']]],
+                    [[count(Addons::enabled($u->establishment)), 'مفعّلة'], [count(\App\Support\AddonFit::split($u->establishment)['fit']), 'متاحة']]],
                 ['structure', 'بيانات المنشأة', 'بيانات المنشأة والعنوان الوطني، وفئة النشاط وأنشطتها، ووثائقها وتواريخ انتهائها.', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings'),
                     [[Activity::query()->where(['establishment_id' => $u->establishment_id, 'is_active' => true])->count(), 'نشاط']]],
                 ['domains.index', 'النطاقات', 'نطاق خاص للنظام وللمتجر الإلكتروني وللمنيو الإلكتروني، مع حالة DNS وشهادة الأمان، وتحويل روابط المنصة إليه.', 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', $u->can('settings'),

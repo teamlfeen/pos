@@ -16918,5 +16918,10 @@
     "إنهاء الجلسة": "End session",
     "إزالة خصم العقد": "Remove contract discount",
     "ملاحظة العقد": "Contract note",
-    "مثل: التسليم عند البوابة، أو رقم طلب العميل": "e.g. hand over at the gate, or the customer's order number"
+    "مثل: التسليم عند البوابة، أو رقم طلب العميل": "e.g. hand over at the gate, or the customer's order number",
+    "«:name» لا تخص أنشطة منشأتك. أضف النشاط المناسب لها أولًا.": "«:name» does not fit your business activities. Add a matching activity first.",
+    "أُخفيت إضافة واحدة لا تخص أنشطتك": "1 add-on outside your activities is hidden",
+    "أُخفيت إضافتان لا تخصان أنشطتك": "2 add-ons outside your activities are hidden",
+    "أُخفيت :count إضافات لا تخص أنشطتك": ":count add-ons outside your activities are hidden",
+    "أُخفيت :count إضافة لا تخص أنشطتك": ":count add-ons outside your activities are hidden"
 }

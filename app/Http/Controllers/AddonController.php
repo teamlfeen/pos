@@ -22,7 +22,7 @@ class AddonController extends Controller
         return view('addons', [
             'addons' => Addons::ALL,
             'enabled' => Addons::enabled($est),
-            // المناسبة لأنشطة المنشأة أولًا والباقي تحت «إضافات أخرى» (TAS-2951)
+            // المناسبة لأنشطة المنشأة والمفعّلة فقط، وما لا يخصها لا يظهر (TAS-2951، طلب حسن 05/12)
             'split' => AddonFit::split($est),
             'kinds' => collect(AddonFit::kindsOf($est))->map(fn ($k) => __(ActivityCatalog::kinds()[$k] ?? $k))->all(),
             'canEdit' => $request->user()->can('settings'),
@@ -40,6 +40,9 @@ class AddonController extends Controller
         abort_unless(isset(Addons::ALL[$key]), 404);
         $on = $request->boolean('on');
         $est = $request->user()->establishment;
+        if ($on && ! AddonFit::allowed($est, $key)) {
+            return back()->with('error', __('«:name» لا تخص أنشطة منشأتك. أضف النشاط المناسب لها أولًا.', ['name' => __(Addons::ALL[$key][0])]));
+        }
         if ($on && Addons::isPaid($key) && ! Addons::subscribed($est, $key)) {
             return back()->with('error', __('«:name» إضافة مدفوعة: اشترك فيها أولًا.', ['name' => __(Addons::ALL[$key][0])]));
         }
@@ -58,7 +61,7 @@ class AddonController extends Controller
         abort_unless($request->user()->isOwner(), 403);
         abort_unless(isset(Addons::catalog()[$key]), 404);
         $est = $request->user()->establishment;
-        if (! Addons::canTrial($est, $key)) {
+        if (! AddonFit::allowed($est, $key) || ! Addons::canTrial($est, $key)) {
             return back()->with('error', __('التجربة المجانية غير متاحة لهذه الإضافة.'));
         }
         $sub = AddonLedger::startTrial($est, $key, $request->user());

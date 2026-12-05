@@ -8,30 +8,22 @@
         <div class="flex flex-wrap gap-1.5" id="adCats" role="tablist" aria-label="{{ __('التصنيف') }}">
             <button type="button" class="chip chip-on" data-cat="">{{ __('الكل') }}</button>
             <button type="button" class="chip" data-cat="on">{{ __('المفعّلة') }} <span class="tabular-nums opacity-70">{{ count($enabled) }}</span></button>
-            @foreach (collect($addons)->pluck(2)->unique() as $c)<button type="button" class="chip" data-cat="{{ $c }}">{{ __($c) }}</button>@endforeach
+            @foreach (collect($split['fit'])->map(fn ($k) => $addons[$k][2])->unique() as $c)<button type="button" class="chip" data-cat="{{ $c }}">{{ __($c) }}</button>@endforeach
         </div>
     </div>
     <p class="mb-4 text-sm text-slate-500">{{ __('الأساس يعمل دائمًا: نقطة البيع والفواتير والعملاء والأصناف والمخزون والمشتريات والصندوق والتقارير. فعّل ما تحتاجه من الإضافات لتظهر شاشاته في القائمة، وأوقف ما لا تستخدمه. الإيقاف لا يحذف البيانات.') }}</p>
 
-    {{-- المناسبة لنشاطك أولًا، والباقي تحت «إضافات أخرى» (TAS-2951). المفعّلة تظهر دائمًا في الأعلى --}}
-    @if ($kinds && $split['other'])
+    {{-- الإضافات المناسبة لأنشطة المنشأة والمفعّلة فقط (TAS-2951، طلب حسن 05/12): ما لا يخص أي نشاط من أنشطتها لا يظهر أبدًا،
+         والمفعّل منها يبقى ظاهرًا ليمكن إيقافه. إضافة نشاط من «بيانات المنشأة» تُظهر إضافاته --}}
+    @if ($kinds)
         <p class="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-addons-kinds>
             <span class="font-semibold">{{ __('المناسبة لنشاطك:') }}</span><span class="text-slate-600 dark:text-slate-300">{{ implode(__('، '), $kinds) }}</span>
+            @if ($split['other'])<span class="text-xs text-slate-500" data-addons-hidden="{{ count($split['other']) }}">· {{ __(match (true) { ($n = count($split['other'])) === 1 => 'أُخفيت إضافة واحدة لا تخص أنشطتك', $n === 2 => 'أُخفيت إضافتان لا تخصان أنشطتك', $n <= 10 => 'أُخفيت :count إضافات لا تخص أنشطتك', default => 'أُخفيت :count إضافة لا تخص أنشطتك' }, ['count' => $n]) }}</span>@endif
             @can('settings')<a href="{{ route('structure') }}#activities" class="text-xs underline">{{ __('تعديل الأنشطة') }}</a>@endcan
         </p>
     @endif
-    @foreach (['fit' => $split['fit'], 'other' => $split['other']] as $group => $keys)
-        @continue(! $keys)
-        @if ($group === 'other')
-            <details id="adOther" class="group mt-6" data-addons-other>
-                <summary class="flex cursor-pointer list-none items-center gap-2 rounded-xl border border-dashed border-slate-300 px-4 py-3 text-sm font-semibold dark:border-slate-700">
-                    <svg class="size-4 shrink-0 transition group-open:rotate-90 rtl:-scale-x-100" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-                    {{ __('إضافات أخرى') }} <span class="tabular-nums text-slate-500">{{ count($keys) }}</span>
-                    <span class="ms-auto text-xs font-normal text-slate-500">{{ __('لا تخص نشاطك عادةً، ويمكنك تفعيل أي منها') }}</span>
-                </summary>
-        @endif
-        <div @class(['grid gap-3 sm:grid-cols-2 xl:grid-cols-3', 'mt-3' => $group === 'other']) data-addon-grid="{{ $group }}">
-            @foreach ($keys as $key)
+    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-addon-grid="fit">
+            @foreach ($split['fit'] as $key)
                 @php [$name, $desc, $cat, $icon] = $addons[$key]; @endphp
                 @php
                     $paid = \App\Support\Addons::isPaid($key);
@@ -60,9 +52,7 @@
                     @endif
                 </div>
             @endforeach
-        </div>
-        @if ($group === 'other')</details>@endif
-    @endforeach
+    </div>
     <div id="adNone" class="hidden py-16 text-center text-sm text-slate-500">{{ __('لا توجد إضافة بهذا الاسم.') }}</div>
 
     <script>
@@ -77,9 +67,6 @@
                     c.hidden = !show; n += show;
                 });
                 document.getElementById('adNone').classList.toggle('hidden', n > 0);
-                // البحث أو التصفية يشمل «إضافات أخرى»: تُفتح إن كان فيها نتيجة
-                const other = document.getElementById('adOther');
-                if (other && (words.length || cat)) other.open = [...other.querySelectorAll('[data-addon]')].some((c) => !c.hidden);
             };
             q.addEventListener('input', run);
             document.getElementById('adCats').addEventListener('click', (e) => {

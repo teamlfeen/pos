@@ -14,6 +14,7 @@ use App\Payments\HyperPay;
 use App\Payments\Simulator;
 use App\Services\MessageCredits;
 use App\Services\StorePayments;
+use App\Support\AddonFit;
 use App\Support\Addons;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -50,6 +51,9 @@ class BillingController extends Controller
             default => Addons::cycles((string) $data['addon']),
         };
         $fail = fn (string $message, int $status = 422) => $request->wantsJson() ? response()->json(['message' => $message], $status) : back()->with('error', $message);
+        if ($data['purpose'] === 'addon' && ! AddonFit::allowed($est, (string) $data['addon'])) {
+            return $fail(__('«:name» لا تخص أنشطة منشأتك. أضف النشاط المناسب لها أولًا.', ['name' => __(Addons::name((string) $data['addon']))]));
+        }
         if (! in_array($data['cycle'], $available, true)) {
             return $request->wantsJson() ? $fail(__('هذه المدة غير متاحة.')) : back()->withErrors(['cycle' => __('هذه المدة غير متاحة.')]);
         }

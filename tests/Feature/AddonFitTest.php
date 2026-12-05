@@ -50,7 +50,7 @@ class AddonFitTest extends TestCase
         $this->assertSame([], array_diff(array_keys(Addons::ALL), array_keys(AddonFit::MAP)), 'كل إضافة لها قاعدة');
     }
 
-    public function test_clothing_store_sees_its_addons_first_and_restaurant_under_others(): void
+    public function test_clothing_store_sees_only_its_addons_and_never_unrelated_ones(): void
     {
         $this->setKind('clothing');
         $split = AddonFit::split($this->owner->establishment->fresh());
@@ -60,11 +60,30 @@ class AddonFitTest extends TestCase
         $this->assertContains('warranty', $split['other']);
         $this->assertContains('vehicles', $split['other']);
 
+        // ما لا يخص النشاط لا يظهر أبدًا، ولا تحت «إضافات أخرى» (طلب حسن 05/12)
         $html = $this->actingAs($this->owner->fresh())->get(route('addons.index'))->assertOk()->getContent();
-        $others = substr($html, strpos($html, 'data-addons-other'));
-        $this->assertStringContainsString('data-addon-key="restaurant"', $others);
-        $this->assertStringNotContainsString('data-addon-key="tourist"', $others);
-        $this->assertStringContainsString('data-addon-key="tourist"', substr($html, 0, strpos($html, 'data-addons-other')));
+        $this->assertStringContainsString('data-addon-key="tourist"', $html);
+        $this->assertStringNotContainsString('data-addon-key="restaurant"', $html);
+        $this->assertStringNotContainsString('data-addon-key="vehicles"', $html);
+        $this->assertStringNotContainsString('data-addons-other', $html);
+        $this->assertStringContainsString('data-addons-hidden="'.count($split['other']).'"', $html);
+    }
+
+    public function test_unrelated_addon_cannot_be_enabled_trialled_or_bought_but_an_enabled_one_can_be_stopped(): void
+    {
+        $this->setKind('grocery', ['promotions', 'restaurant']);
+        $this->actingAs($this->owner->fresh());
+        // تأجير المعدات لبقالة: لا يُفعَّل
+        $this->assertFalse(AddonFit::allowed($this->owner->establishment->fresh(), 'rental'));
+        $this->put(route('addons.update', 'rental'), ['on' => 1])->assertSessionHas('error');
+        $this->assertNotContains('rental', $this->owner->establishment->fresh()->addons);
+        // المفعّل من قبل يظهر ويمكن إيقافه
+        $html = $this->get(route('addons.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-addon-key="restaurant"', $html);
+        $this->put(route('addons.update', 'restaurant'), ['on' => 0])->assertSessionHas('status');
+        $this->assertNotContains('restaurant', $this->owner->establishment->fresh()->addons);
+        // وبعد إيقافه لا يُعاد تفعيله لنشاط لا يخصه
+        $this->put(route('addons.update', 'restaurant'), ['on' => 1])->assertSessionHas('error');
     }
 
     public function test_enabled_addon_always_shows_with_the_suitable_ones_and_activity_change_updates_the_split(): void

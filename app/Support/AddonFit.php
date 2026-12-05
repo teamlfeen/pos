@@ -105,6 +105,15 @@ final class AddonFit
         return ['fit' => $fit, 'other' => $other];
     }
 
+    /**
+     * هل تُعرض الإضافة للمنشأة ويُسمح بتفعيلها؟ المناسبة لأنشطتها أو المفعّلة فقط (طلب حسن 05/12):
+     * ما لا يخص أي نشاط من أنشطتها لا يظهر أبدًا، والمفعّل يبقى ظاهرًا ليمكن إيقافه.
+     */
+    public static function allowed(?Establishment $est, string $key): bool
+    {
+        return in_array($key, Addons::enabled($est), true) || self::fits($key, self::kindsOf($est));
+    }
+
     /** إضافات مناسبة لنشاط المنشأة ولم تُفعّل بعد، بلا «تناسب الكل» (اقتراحات خاصة بالنشاط) */
     public static function suggestions(?Establishment $est, ?array $only = null): array
     {
