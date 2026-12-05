@@ -65,12 +65,12 @@ class MedicalController extends Controller
             ->when($q, fn ($x) => $x->where(fn ($y) => $y->where('number', 'like', "%$q%")->orWhereHas('party', fn ($z) => $z->where('name', 'like', "%$q%")->orWhere('phone', 'like', "%$q%"))))
             ->latest('id')->paginate(30)->withQueryString();
         // المفتوحة كلها، والمفوترة والملغاة لليوم فقط
-        $counts = (clone $base)->reorder()->where(fn ($x) => $x->whereIn('status', ['waiting', 'in_room', 'done'])->orWhere('created_at', '>=', now($tz)->startOfDay()->utc()))
+        $counts = (clone $base)->reorder()->where(fn ($x) => $x->whereIn('status', ['waiting', 'in_room', 'done'])->orWhere('created_at', '>=', now($tz)->startOfDay()->setTimezone(config('app.timezone'))))
             ->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status');
         $started = MedicalVisit::where('establishment_id', $u->establishment_id)->whereNotNull('appointment_id')->where('status', '!=', 'cancelled')->pluck('appointment_id');
         $appointments = Appointment::with('provider:id,name')->where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds())
             ->whereIn('status', ['booked', 'arrived'])->whereNotIn('id', $started)
-            ->whereBetween('starts_at', [now($tz)->startOfDay()->utc(), now($tz)->endOfDay()->utc()])->orderBy('starts_at')->get();
+            ->whereBetween('starts_at', [now($tz)->startOfDay()->setTimezone(config('app.timezone')), now($tz)->endOfDay()->setTimezone(config('app.timezone'))])->orderBy('starts_at')->get();
 
         return view('medical.index', $this->visitForm($u) + [
             'visits' => $visits, 'counts' => $counts, 'status' => $status, 'q' => $q, 'appointments' => $appointments,

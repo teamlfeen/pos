@@ -129,7 +129,7 @@ class DiscountPublicController extends Controller
             'benefits' => $card ? $this->cards->benefitsFor($partner, $card) : collect(), 'cur' => Currency::symbol($partner->establishment->currency),
             'settings' => DiscountCards::settings($partner->establishment),
             'today' => DiscountCardUse::with('card:id,number', 'benefit:id,title')->where('discount_partner_id', $partner->id)
-                ->where('created_at', '>=', now($tz)->startOfDay()->utc())->latest('id')->get(),
+                ->where('created_at', '>=', now($tz)->startOfDay()->setTimezone(config('app.timezone')))->latest('id')->get(),
         ]);
     }
 

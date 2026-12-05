@@ -394,8 +394,8 @@ class DiscountCards
     public function report(Establishment $est, string $from, string $to): array
     {
         $tz = config('app.display_timezone');
-        $start = CarbonImmutable::parse($from, $tz)->startOfDay()->utc();
-        $end = CarbonImmutable::parse($to, $tz)->endOfDay()->utc();
+        $start = CarbonImmutable::parse($from, $tz)->startOfDay()->setTimezone(config('app.timezone'));
+        $end = CarbonImmutable::parse($to, $tz)->endOfDay()->setTimezone(config('app.timezone'));
         $cards = DiscountCard::where('establishment_id', $est->id);
         $sold = (clone $cards)->whereBetween('created_at', [$start, $end]);
         $uses = DiscountCardUse::where('establishment_id', $est->id)->whereNull('voided_at')->whereBetween('created_at', [$start, $end]);
