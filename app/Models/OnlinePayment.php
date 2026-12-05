@@ -99,7 +99,7 @@ class OnlinePayment extends Model
         }
         $what = $this->purpose === 'addon'
             ? __(Addons::name((string) $this->addon_key))
-            : ($this->plan?->name ?? __('الاشتراك'));
+            : ($this->plan?->label() ?? __('الاشتراك'));
 
         return $what.' — '.__(($this->purpose === 'addon' ? AddonSubscription::CYCLES : Subscription::CYCLES)[$this->cycle] ?? $this->cycle);
     }
@@ -120,6 +120,9 @@ class OnlinePayment extends Model
             return __(StorePayments::label($this));
         }
 
-        return __(self::METHODS[$this->method] ?? $this->method);
+        // نوع البطاقة الفعلي من البوابة (paymentBrand) بدل اسم الطريقة العام «فيزا وماستركارد»
+        $brand = ['MADA' => 'مدى', 'VISA' => 'فيزا', 'MASTER' => 'ماستركارد', 'APPLEPAY' => 'Apple Pay'][strtoupper((string) $this->brand)] ?? null;
+
+        return __($brand ?? self::METHODS[$this->method] ?? $this->method);
     }
 }

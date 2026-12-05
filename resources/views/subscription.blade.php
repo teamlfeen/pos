@@ -17,7 +17,7 @@
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <p class="text-sm text-slate-500">{{ __('الباقة الحالية') }}</p>
-                        <h2 class="mt-1 text-2xl font-extrabold">{{ $sub->plan->name }}</h2>
+                        <h2 class="mt-1 text-2xl font-extrabold">{{ $sub->plan->label() }}</h2>
                         <p class="mt-1 text-sm text-slate-500">{{ __(\App\Models\Subscription::CYCLES[$sub->cycle] ?? $sub->cycle) }} · <bdi>{{ number_format($sub->plan->price($sub->cycle), 2) }}</bdi> <x-sar /></p>
                     </div>
                     <span class="badge {{ $sub->stateBadge() }}" data-sub-state="{{ $sub->state() }}">{{ __($sub->stateLabel()) }}</span>
@@ -232,7 +232,7 @@
                     @foreach ($payments as $p)
                         <tr class="whitespace-nowrap">
                             <td><bdi>{{ $fmt($p->created_at) }}</bdi></td>
-                            <td>{{ $p->plan->name }}</td>
+                            <td>{{ $p->plan->label() }}</td>
                             <td>{{ __('من') }} <bdi>{{ $fmt($p->period_from) }}</bdi> {{ __('إلى') }} <bdi>{{ $fmt($p->period_to) }}</bdi></td>
                             <td><bdi>{{ number_format($p->amount, 2) }}</bdi> <x-sar />@if ((float) $p->discount > 0)<span class="block text-xs text-slate-500">{{ __('بعد خصم المسوّق :amount', ['amount' => number_format($p->discount, 2)]) }}</span>@endif</td>
                             <td>{{ __(\App\Models\SubscriptionPayment::METHODS[$p->method] ?? $p->method) }}</td>

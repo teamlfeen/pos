@@ -140,7 +140,8 @@ class OnlinePaymentTest extends TestCase
             ->assertSee('https://eu-test.oppwa.com/v1/paymentWidgets.js?checkoutId='.$p->checkout_id, false)
             ->assertSee('integrity="sha384-abc"', false)->assertSee('data-brands="VISA MASTER"', false)->assertSee('150.00');
 
-        $this->get("/settings/subscription/pay/{$p->public_id}/result?id={$p->checkout_id}")->assertOk()->assertSee('تم الدفع بنجاح')->assertSee('حُفظت البطاقة');
+        $this->get("/settings/subscription/pay/{$p->public_id}/result?id={$p->checkout_id}")->assertOk()->assertSee('تم الدفع بنجاح')->assertSee('حُفظت البطاقة')
+            ->assertSee('فيزا')->assertDontSee('فيزا وماستركارد'); // نوع البطاقة الفعلي لا اسم الطريقة العام
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'GET' && str_contains($r->url(), "/v1/checkouts/{$p->checkout_id}/payment?entityId=ENT-CARD"));
 
         $sub = $this->sub();
