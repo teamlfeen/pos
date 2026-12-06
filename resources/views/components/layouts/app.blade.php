@@ -485,7 +485,8 @@
                 @isset($actions)<div @class(['flex gap-2 sm:col-start-2 sm:row-start-1 sm:justify-end', 'flex-wrap max-sm:mt-2' => ! $compactHead, 'pos-head-actions col-start-2 row-span-2 row-start-1 flex-wrap items-center justify-end gap-y-1.5 self-center max-sm:flex-nowrap min-[1400px]:flex-nowrap' => $compactHead])>{{ $actions }}</div>@endisset
             </div>
             @php $platformSub = request()->attributes->get('platform_sub') ?? \App\Models\Subscription::with('plan')->where('establishment_id', $u->establishment_id)->first(); @endphp
-            @if ($platformSub && in_array($platformSub->state(), ['pending', 'trial', 'grace'], true) && ! request()->routeIs('subscription.*'))
+            {{-- حساب المعاينة (TAS-3174) لا يُعرض عليه الدفع --}}
+            @if ($platformSub && in_array($platformSub->state(), ['pending', 'trial', 'grace'], true) && ! request()->routeIs('subscription.*') && ! str_ends_with(strtolower((string) $u->email), '@'.\App\Platform\DemoAccounts::DOMAIN))
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900" data-sub-banner>
                     <span>
                         @if ($platformSub->state() === 'pending')

@@ -167,6 +167,9 @@ use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
+// رابط الدخول المباشر لحسابات المعاينة فقط (TAS-3174): موقّع بمفتاح التطبيق، ولا يقبل أي حساب آخر
+Route::get('/demo/{key}/{sig}', \App\Http\Controllers\Auth\DemoLoginController::class)->where(['key' => '[a-z0-9_-]{2,30}', 'sig' => '[a-f0-9]{32}'])->middleware('throttle:20,1')->name('demo.enter');
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'show'])->name('login');
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:10,1');

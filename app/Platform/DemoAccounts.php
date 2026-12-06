@@ -61,7 +61,10 @@ class DemoAccounts
         $email = self::email($key);
         $owner = User::where('email', $email)->first();
         if ($owner && OnlineStore::where('establishment_id', $owner->establishment_id)->exists()) {
-            return ['status' => 'exists', 'email' => $email, 'name' => $p['name'][0], 'store' => $this->storeUrl($owner->establishment_id)];
+            // المعرض المكتمل يُستكمل بأسطوله وطلباته (TAS-3174) دون مساس بما أنشأه الزائر
+            $added = $p['kind'] === 'car_dealer' && $this->showroom($owner);
+
+            return ['status' => $added ? 'completed' : 'exists', 'email' => $email, 'name' => $p['name'][0], 'store' => $this->storeUrl($owner->establishment_id)];
         }
         $status = $owner ? 'completed' : 'created';
         if (! $owner) {
@@ -96,6 +99,9 @@ class DemoAccounts
         }
         OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id, 'slug' => self::slug($key),
             'name' => $p['name'][0], 'is_active' => true, 'pickup' => true, 'require_login' => false, 'phone' => $owner->phone]);
+        if ($p['kind'] === 'car_dealer') {
+            $this->showroom($owner);
+        }
 
         return ['status' => $status, 'email' => $email, 'name' => $p['name'][0], 'store' => $this->storeUrl($est->id)];
     }
@@ -269,5 +275,179 @@ class DemoAccounts
         ]]);
 
         return [$car->refresh(), $used->refresh(), $hybrid->refresh()];
+    }
+
+    /** ألوان المعرض (TAS-3174): أزرق ليلي وأحمر سباق للوحة التحكم والمتجر (المتجر يرث لوحة التحكم) */
+    public const SHOWROOM_THEME = ['font' => 'cairo', 'css' => '',
+        'light' => ['primary' => '#0b2545', 'secondary' => '#c8102e', 'background' => '#f3f5f9', 'surface' => '#ffffff', 'sidebar' => '#0b2545'],
+        'dark' => ['primary' => '#8fb8ff', 'secondary' => '#ff5d73', 'background' => '#060b14', 'surface' => '#0e1726', 'sidebar' => '#0a1220']];
+
+    /**
+     * استكمال المعرض (TAS-3174): أسطول بكل الأنواع (database/data/demo/cars/fleet.php) بأرقام هيكل في المخزون، وتصنيفات بالنوع،
+     * وبيع سيارتين، وطلبات تجربة وتمويل وعروض أسعار، وألوان المعرض. كل جزء يُنشأ مرة واحدة فقط.
+     *
+     * @return bool هل أُضيف شيء
+     */
+    public function showroom(User $owner): bool
+    {
+        $est = $owner->establishment;
+        $register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->firstOrFail();
+        $added = false;
+        if (! Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'FLEET-ELANTRA')->exists()) {
+            $cars = $this->fleet($est->id, $register, $owner);
+            $this->carSales($register, $owner, $cars);
+            $added = true;
+        }
+        if (! \App\Models\VehicleLead::where('establishment_id', $est->id)->exists()) {
+            $this->leads($est->id);
+            $added = true;
+        }
+        if (! \App\Models\Quotation::where('establishment_id', $est->id)->exists()) {
+            $this->quotations($register, $owner);
+            $added = true;
+        }
+        $store = OnlineStore::where('establishment_id', $est->id)->first();
+        if ($store && empty($store->design['intro']['image'])) {
+            $this->storefront($store);
+            $added = true;
+        }
+        // ألوان المعرض، ولا تظهر خطوات «ابدأ هنا» لزائر المعاينة
+        if (empty($est->settings['theme']) || empty($est->settings['onboarding']['hidden'])) {
+            $s = $est->settings ?? [];
+            $s['theme'] ??= self::SHOWROOM_THEME;
+            $s['onboarding'] = array_replace((array) ($s['onboarding'] ?? []), ['hidden' => true]);
+            $est->update(['settings' => $s]);
+            $added = true;
+        }
+
+        return $added;
+    }
+
+    /** واجهة متجر المعرض: صورة رئيسية حقيقية بعنوانه، وعبارات التمويل والضمان بدل عبارات الاستلام، وسيارات مختارة قبل الكل */
+    private function storefront(OnlineStore $store): void
+    {
+        $hero = 'store-banners/'.$store->establishment_id.'/'.Str::lower(Str::random(16)).'.webp'; // اسم الملف كما يقبله مسار store.banner
+        Storage::disk('local')->put($hero, file_get_contents(database_path('data/demo/cars/fleet/lx600/1.webp')));
+        $featured = Product::withTemplates()->where('establishment_id', $store->establishment_id)
+            ->whereIn('sku', ['FLEET-LX600', 'FLEET-LUCID', 'FLEET-LC300', 'FLEET-MUSTANG', 'FLEET-S500-22', 'FLEET-MODELY', 'FLEET-CARNIVAL', 'FLEET-HILUX'])->pluck('id')->all();
+        $section = fn ($key, $on, $title = null, $en = null) => array_filter(['key' => $key, 'on' => $on, 'title' => $title, 'title_en' => $en], fn ($v) => $v !== null);
+        $store->update(['design' => array_replace((array) $store->design, [
+            'intro' => ['show' => 'always', 'image' => $hero, 'title' => 'سيارتك القادمة في معرض الريادة', 'title_en' => 'Your next car at Al Riyada Motors',
+                'text' => 'سيدان ودفع رباعي وفاخرة وكهربائية ورياضية وعائلية وتجارية، جديدة ومستعملة مفحوصة، بتمويل حتى 60 شهرًا.',
+                'text_en' => 'Sedans, SUVs, luxury, electric, sports, family and commercial — new and inspected used, with financing up to 60 months.',
+                'cta' => 'تصفّح السيارات', 'cta_en' => 'Browse cars', 'height' => 'lg', 'title_size' => 'lg', 'overlay' => 50, 'valign' => 'end'],
+            'perks' => ['auto' => array_fill_keys(array_keys(\App\Services\StoreLook::PERKS), false), 'items' => [
+                ['text' => 'تمويل حتى 60 شهرًا', 'text_en' => 'Financing up to 60 months'], ['text' => 'ضمان الوكيل', 'text_en' => 'Dealer warranty'],
+                ['text' => 'فحص شامل للمستعملة', 'text_en' => 'Full inspection for used cars'], ['text' => 'تجربة قيادة بموعد', 'text_en' => 'Book a test drive']]],
+            'featured' => $featured,
+            'sections' => [$section('announcement', false), $section('banners', true), $section('promos', true), $section('categories', true, 'تسوّق حسب النوع', 'Shop by type'),
+                $section('featured', true, 'سيارات مختارة', 'Featured cars'), $section('new', true, 'وصلت حديثًا', 'Just arrived'), $section('best', false), $section('all', true, 'كل السيارات والخدمات', 'All cars and services'), $section('payments', false)],
+        ])]);
+    }
+
+    /** @return array<string, Product> السيارات بمفاتيحها */
+    private function fleet(int $estId, CashRegister $register, User $owner): array
+    {
+        $dir = database_path('data/demo/cars/fleet');
+        $credits = json_decode(file_get_contents("{$dir}/CREDITS.json"), true); // المصوّر والترخيص لكل صورة، ويُذكران في الوصف كما يشترط الترخيص
+        $out = [];
+        $n = 0;
+        foreach (require database_path('data/demo/cars/fleet.php') as $key => $c) {
+            $cat = Category::firstOrCreate(['establishment_id' => $estId, 'name' => $c['cat']]);
+            if (! $cat->image_path) {
+                ProductImage::storeCategory($cat, $this->file("{$dir}/{$key}/1.webp"));
+            }
+            $car = Product::withTemplates()->create(['establishment_id' => $estId, 'category_id' => $cat->id, 'brand_id' => Brand::firstOrCreate(['establishment_id' => $estId, 'name' => $c['brand']])->id,
+                'sku' => $c['sku'], 'name' => $c['name'], 'name_en' => $c['name_en'], 'description' => $c['description'].' الصور حقيقية من ويكيميديا كومنز: '.implode('، ', array_unique(array_map(fn ($x) => $x['author'].' ('.$x['license'].')', $credits[$key]))).'.',
+                'type' => 'stock', 'track_serials' => true, 'price' => $c['price'], 'cost' => $c['cost'], 'vat_rate' => 15, 'is_active' => true, 'is_sellable' => true]);
+            foreach (array_keys($c['photos']) as $i => $f) {
+                $i === 0 ? ProductImage::store($car, $this->file("{$dir}/{$key}/{$f}")) : ProductImage::addToGallery($car->fresh(), $this->file("{$dir}/{$key}/{$f}"));
+            }
+            $files = array_column(Vehicles::photos($car->refresh()), 'file');
+            $cats = array_filter(array_combine($files, array_pad(array_values($c['photos']), count($files), 'ext')), fn ($t) => $t !== 'ext');
+            $vehicle = ['condition' => $c['condition'], 'photos' => $cats, 'values' => $c['values'], 'features' => $c['features'],
+                'showcase' => ['on' => true, 'tagline' => $c['tagline'], 'intro' => $c['description'], 'hero' => $files[0] ?? null, 'sections' => [], 'brochure' => null, 'brochure_name' => null]];
+            if (isset($c['inspection'])) {
+                $vehicle['inspection'] = Vehicles::cleanInspection(['on' => true, 'date' => now()->subDays(4)->toDateString(), 'by' => 'فحص المعرض', 'note' => $c['inspection']['note'],
+                    'items' => array_replace(array_fill_keys(['engine_noise', 'gearbox', 'brakes', 'ac', 'electric', 'tyres'], ['s' => 'ok']), $c['inspection']['items']),
+                    'body' => array_merge(array_fill_keys(array_keys(Vehicles::PANELS), ['s' => 'original']), $c['inspection']['panels'])], $files);
+            }
+            $car->update(['vehicle' => $vehicle]);
+            // أرقام الهيكل: 17 خانة ثابتة لكل سيارة (البادئة من الشركة الصانعة)، وأيام متفاوتة في المخزون
+            $vins = array_map(fn ($u) => $c['vin'].str_pad((string) (100000 + crc32($c['sku'].$u) % 900000), 6, '0', STR_PAD_LEFT), range(1, $c['units']));
+            app(StockService::class)->move($register->location_id, $car, count($vins), 'manual_fill', null, $owner, (float) $c['cost'], false, ['serials' => $vins]);
+            \App\Models\SerialNumber::where('product_id', $car->id)->get()->each(fn ($s, $i) => $s->update(['received_on' => now()->subDays(6 + ($n * 11 + $i * 23) % 80)->toDateString()]));
+            $out[$key] = $car->refresh();
+            $n++;
+        }
+        // الكامري الجديدتان تحت «سيدان»، ولا يبقى تصنيف «سيارات جديدة» فارغًا
+        $sedan = Category::where(['establishment_id' => $estId, 'name' => 'سيدان'])->first();
+        Product::withTemplates()->where('establishment_id', $estId)->whereIn('sku', ['CAMRY-23', 'CAMRY-25'])->update(['category_id' => $sedan->id]);
+        Category::where(['establishment_id' => $estId, 'name' => 'سيارات جديدة'])->whereDoesntHave('products')->delete();
+        foreach (['سيدان', 'دفع رباعي', 'فاخرة', 'كهربائية', 'رياضية', 'عائلية', 'بيك أب', 'تجارية', 'سيارات مستعملة', 'إكسسوارات وخدمات'] as $i => $name) {
+            Category::where(['establishment_id' => $estId, 'name' => $name])->update(['sort' => $i + 1]);
+        }
+
+        return $out;
+    }
+
+    /** سيارتان مبيعتان لعميلين نقدًا، لتظهر مبيعات المعرض في لوحة التحكم والتقارير */
+    private function carSales(CashRegister $register, User $owner, array $cars): void
+    {
+        $customers = Party::where('establishment_id', $register->branch->establishment_id)->where('is_customer', true)->orderBy('id')->get();
+        $sales = app(SaleService::class);
+        foreach (['elantra', 'hilux'] as $i => $key) {
+            $items = [['product_id' => $cars[$key]->id, 'quantity' => 1]];
+            $total = round(array_sum(array_column($sales->priceLines($register->branch->establishment, $items, $register->branch_id), 'line_total')), 2);
+            $sales->create($register, ['party_id' => $customers[$i]->id ?? null, 'items' => $items, 'payments' => [['method' => 'cash', 'amount' => $total]]], $owner);
+        }
+    }
+
+    /** طلبات العملاء من صفحات السيارات: تجربة قيادة وتمويل وعرض سعر، بحالات مختلفة */
+    private function leads(int $estId): void
+    {
+        $store = OnlineStore::where('establishment_id', $estId)->first();
+        $cars = Product::withTemplates()->where('establishment_id', $estId)->where('sku', 'like', 'FLEET-%')->pluck('id', 'sku');
+        $rows = [
+            ['test_drive', 'FLEET-LX600', 'ماجد القحطاني', '0551234870', 'new', 2, 'evening', null],
+            ['test_drive', 'FLEET-MUSTANG', 'ريان الشمري', '0543320915', 'scheduled', 1, 'afternoon', null],
+            ['test_drive', 'FLEET-LUCID', 'هند الزهراني', '0569981204', 'new', 3, 'morning', null],
+            ['finance', 'FLEET-LC300', 'سلطان العنزي', '0532214678', 'contacted', null, null, ['provider' => 'تمويل الراجحي', 'rate' => 3.25, 'price' => 309900, 'down_pct' => 20, 'down' => 61980, 'term' => 60, 'monthly' => Vehicles::monthly(309900, 61980, 3.25, 60), 'salary' => 22000, 'employer' => 'أرامكو السعودية']],
+            ['finance', 'FLEET-CARNIVAL', 'أمل الدوسري', '0507734512', 'new', null, null, ['provider' => 'تمويل الأهلي', 'rate' => 3.5, 'price' => 179900, 'down_pct' => 15, 'down' => 26985, 'term' => 48, 'monthly' => Vehicles::monthly(179900, 26985, 3.5, 48), 'salary' => 14500, 'employer' => 'وزارة التعليم']],
+            ['quote', 'FLEET-HIACE', 'شركة الرحلة للنقل', '0114567890', 'new', null, null, null],
+            ['quote', 'FLEET-NPR', 'مؤسسة البرد للتوزيع', '0126651200', 'contacted', null, null, null],
+            ['test_drive', 'FLEET-MODELY', 'عبدالعزيز الغامدي', '0558876321', 'done', -2, 'evening', null],
+        ];
+        foreach ($rows as $i => [$kind, $sku, $name, $phone, $status, $day, $time, $details]) {
+            \App\Models\VehicleLead::create(['establishment_id' => $estId, 'online_store_id' => $store?->id, 'kind' => $kind, 'product_id' => $cars[$sku], 'branch_id' => $store?->branch_id,
+                'name' => $name, 'phone' => $phone, 'status' => $status, 'preferred_on' => $day === null ? null : now()->addDays($day)->toDateString(), 'preferred_time' => $time,
+                'details' => $details, 'note' => $kind === 'quote' ? 'نحتاج 3 مركبات بفاتورة ضريبية باسم الشركة.' : null, 'created_at' => now()->subHours(3 + $i * 7)]);
+        }
+    }
+
+    /** عروض أسعار لعملاء المعرض: مرسل، ومقبول، ومسودة لشركة */
+    private function quotations(CashRegister $register, User $owner): void
+    {
+        $estId = $register->branch->establishment_id;
+        $car = fn ($sku) => Product::withTemplates()->where('establishment_id', $estId)->where('sku', $sku)->value('id');
+        $customers = Party::where('establishment_id', $estId)->where('is_customer', true)->orderBy('id')->get();
+        $svc = app(\App\Services\QuotationService::class);
+        $base = ['branch_id' => $register->branch_id, 'valid_until' => now()->addDays(10)->toDateString(), 'terms' => 'السعر شامل ضريبة القيمة المضافة، ويشمل التسجيل واللوحات والتأمين الشامل لسنة.'];
+        $q = $svc->save(null, $base + ['party_id' => $customers[2]->id ?? null, 'items' => [['product_id' => $car('FLEET-LC300'), 'quantity' => 1, 'discount' => 4900]]], $owner);
+        $svc->markSent($q);
+        $q = $svc->save(null, $base + ['party_id' => $customers[3]->id ?? null, 'items' => [['product_id' => $car('FLEET-CARNIVAL'), 'quantity' => 1]]], $owner);
+        $svc->accept($svc->markSent($q));
+        $svc->save(null, $base + ['buyer_name' => 'شركة الرحلة للنقل', 'buyer_phone' => '0114567890', 'items' => [['product_id' => $car('FLEET-HIACE'), 'quantity' => 3, 'discount' => 6000]]], $owner);
+    }
+
+    /** توقيع رابط الدخول المباشر لحساب معاينة (TAS-3174): ثابت لكل حساب ومشتق من مفتاح التطبيق، فلا يُخمَّن */
+    public static function signature(string $key): string
+    {
+        return substr(hash_hmac('sha256', 'demo-enter|'.$key, (string) config('app.key')), 0, 32);
+    }
+
+    public static function enterUrl(string $key): string
+    {
+        return route('demo.enter', ['key' => $key, 'sig' => self::signature($key)]);
     }
 }

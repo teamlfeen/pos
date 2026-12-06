@@ -62,7 +62,8 @@ class DemoAccountsTest extends TestCase
         foreach (Vehicles::view360Paths($hybrid) as $path) {
             Storage::disk('local')->assertExists($path);
         }
-        $this->assertSame(6, Invoice::where('establishment_id', $est->id)->count());
+        // ست فواتير للإكسسوارات وسيارتان مبيعتان من الأسطول (TAS-3174)
+        $this->assertSame(8, Invoice::where('establishment_id', $est->id)->count());
         $store = OnlineStore::where('establishment_id', $est->id)->firstOrFail();
         $this->get(route('store.show', $store->slug))->assertOk();
         $this->get(route('store.product', [$store->slug, $car->public_id]))->assertOk()->assertSee('vehicle-360', false);
@@ -77,7 +78,73 @@ class DemoAccountsTest extends TestCase
         // التشغيل مرة أخرى لا يكرر شيئًا
         $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();
         $this->assertSame(1, User::where('email', DemoAccounts::email('cars'))->count());
-        $this->assertSame(6, Invoice::where('establishment_id', $est->id)->count());
+        $this->assertSame(8, Invoice::where('establishment_id', $est->id)->count());
+    }
+
+    /** TAS-3174: المعرض بكل أنواع السيارات بأرقام هيكل، وطلبات وعروض أسعار وألوانه، ويُستكمل به معرض قديم مرة واحدة */
+    public function test_the_showroom_has_every_car_type_with_vins_leads_and_quotes(): void
+    {
+        $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();
+        $est = User::where('email', DemoAccounts::email('cars'))->firstOrFail()->establishment;
+        $fleet = require database_path('data/demo/cars/fleet.php');
+        $cars = Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'like', 'FLEET-%')->with('category')->get()->keyBy('sku');
+        $this->assertCount(count($fleet), $cars);
+        foreach (['سيدان', 'دفع رباعي', 'بيك أب', 'فاخرة', 'كهربائية', 'رياضية', 'عائلية', 'تجارية', 'سيارات مستعملة'] as $type) {
+            $this->assertTrue($cars->contains(fn ($c) => $c->category->name === $type), $type);
+        }
+        $credits = json_decode(file_get_contents(database_path('data/demo/cars/fleet/CREDITS.json')), true);
+        foreach ($fleet as $key => $c) {
+            $car = $cars[$c['sku']];
+            $this->assertTrue($car->track_serials && Vehicles::isVehicle($car), $key);
+            $this->assertCount(count($c['photos']), Vehicles::photos($car), $key);
+            $this->assertCount(count($c['photos']), $credits[$key], $key);
+            $this->assertStringContainsString($credits[$key][0]['license'], $car->description);
+            $this->assertSame($c['condition'] === 'used', Vehicles::inspectionReport($car) !== null, $key);
+            $vins = array_column(Vehicles::units($car), 'serial');
+            $this->assertCount($c['units'] - (in_array($key, ['elantra', 'hilux'], true) ? 1 : 0), $vins, $key);
+            foreach ($vins as $vin) {
+                $this->assertMatchesRegularExpression('/^[A-HJ-NPR-Z0-9]{17}$/', $vin);
+            }
+        }
+        $this->assertSame(['سيدان'], Product::withTemplates()->whereIn('sku', ['CAMRY-23', 'CAMRY-25'])->where('establishment_id', $est->id)->with('category')->get()->pluck('category.name')->unique()->values()->all());
+        $this->assertSame(8, \App\Models\VehicleLead::where('establishment_id', $est->id)->count());
+        $this->assertEqualsCanonicalizing(['sent', 'accepted', 'draft'], \App\Models\Quotation::where('establishment_id', $est->id)->pluck('status')->all());
+        $this->assertSame(DemoAccounts::SHOWROOM_THEME['light']['primary'], $est->fresh()->settings['theme']['light']['primary']);
+
+        $store = OnlineStore::where('establishment_id', $est->id)->firstOrFail();
+        $this->get(route('store.show', $store->slug))->assertOk()->assertSee('لوسيد إير تورنج 2025');
+        $this->get(route('store.product', [$store->slug, $cars['FLEET-S500-22']->public_id]))->assertOk();
+
+        // ما ينقص من المعرض يُستكمل مرة واحدة، والموجود لا يتكرر
+        \App\Models\VehicleLead::where('establishment_id', $est->id)->delete();
+        $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();
+        $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();
+        $this->assertSame(8, \App\Models\VehicleLead::where('establishment_id', $est->id)->count());
+        $this->assertSame(count($fleet), Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'like', 'FLEET-%')->count());
+        $this->assertSame(3, \App\Models\Quotation::where('establishment_id', $est->id)->count());
+    }
+
+    /** TAS-3174: الرابط الموقّع يفتح لوحة تحكم حساب المعاينة بلا كلمة مرور، ولا يفتح حسابًا آخر */
+    public function test_the_signed_link_opens_only_a_preview_account(): void
+    {
+        $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();
+        $owner = User::where('email', DemoAccounts::email('cars'))->firstOrFail();
+
+        $this->get(DemoAccounts::enterUrl('cars'))->assertRedirect();
+        $this->assertAuthenticatedAs($owner);
+        $this->get(route('dashboard'))->assertOk();
+
+        auth()->logout();
+        $this->get(route('demo.enter', ['key' => 'cars', 'sig' => str_repeat('0', 32)]))->assertNotFound();
+        $this->get(route('demo.enter', ['key' => 'mobiles', 'sig' => DemoAccounts::signature('mobiles')]))->assertNotFound(); // لم يُنشأ
+        $this->assertGuest();
+        // حساب حقيقي بالبريد نفسه خارج نطاق المعاينة لا يُفتح: المفتاح غير معروف
+        $this->get(route('demo.enter', ['key' => 'owner', 'sig' => DemoAccounts::signature('owner')]))->assertNotFound();
+        $this->assertGuest();
+        // مستخدم حقيقي مسجّل يُخرج أولًا ثم يدخل حساب المعاينة
+        $real = User::where('role', 'owner')->where('email', 'not like', '%@'.DemoAccounts::DOMAIN)->firstOrFail();
+        $this->actingAs($real)->get(DemoAccounts::enterUrl('cars'))->assertRedirect();
+        $this->assertAuthenticatedAs($owner);
     }
 
     public function test_an_interrupted_account_is_completed_without_duplicates(): void

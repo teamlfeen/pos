@@ -244,9 +244,10 @@ Artisan::command('demo:accounts {keys?* : مفاتيح الحسابات، وبل
     $rows = [];
     foreach ($keys as $key) {
         $r = $demo->create($key, (string) $this->option('password'));
-        $rows[] = [$key, $r['name'], $r['email'], $r['status'] === 'created' ? $this->option('password') : '(موجود)', $r['store']];
+        $rows[] = [$key, $r['name'], $r['email'], $r['status'] === 'created' ? $this->option('password') : '(موجود)', $r['store'], \App\Platform\DemoAccounts::enterUrl($key)];
     }
-    $this->table(['key', 'name', 'email', 'password', 'store'], $rows);
+    // enter = رابط الدخول المباشر إلى لوحة التحكم (TAS-3174)
+    $this->table(['key', 'name', 'email', 'password', 'store', 'enter'], $rows);
 })->purpose('Create one preview account per business activity, each with a published online store and sample data');
 
 // مكتبة المنتجات الاستهلاكية في السعودية من Open Food Facts (TAS-2983): دفعات تُستأنف من حيث توقفت، ودورة تحديث كاملة كل أسبوع تقريبًا
