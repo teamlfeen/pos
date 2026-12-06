@@ -24,7 +24,7 @@
     <div class="c b">{{ __('إيصال طلب') }}</div>
     <table>
         <tr><td>{{ __('رقم الطلب') }}</td><td class="n b">{{ $number ? '#'.$number : '—' }}</td></tr>
-        <tr><td>{{ __('مرجع الطلب') }}</td><td class="n">{{ $ref }}</td></tr>
+        <tr><td>{{ __('مرجع الطلب') }}</td><td class="n"><span dir="ltr">{{ $ref }}</span></td></tr>
         <tr><td>{{ __('الحالة') }}</td><td class="n">{{ $stateLabel }}</td></tr>
         <tr><td>{{ __('طريقة الاستلام') }}</td><td class="n">{{ $method }}</td></tr>
         <tr><td>{{ __('الموعد') }}</td><td class="n">{{ $at ?: __('في أقرب وقت') }}</td></tr>

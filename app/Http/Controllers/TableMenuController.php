@@ -93,7 +93,7 @@ class TableMenuController extends Controller
         $data = MenuReceipt::data($req, $this->orderLines($branch, $req->items ?? []), self::ready($req));
         $name = __('إيصال طلب :n', ['n' => $data['number'] ? '#'.$data['number'] : $data['ref']]);
         $html = view('restaurant.menu-receipt-pdf', $data + ['qr' => \App\Support\Barcode::qrDataUri(route('branch.menu.receipt', [$token, $order]), 160)])->render();
-        $height = 125 + count($data['lines']) * 10 + count($data['details']) * 5 + ($data['notes'] || $data['gift'] ? 12 : 0);
+        $height = 150 + count($data['lines']) * 10 + count($data['details']) * 5 + ($data['notes'] || $data['gift'] ? 12 : 0);
 
         return response(\App\Support\InvoicePdf::fromHtml($html, $name, 80, $height), 200, [
             'Content-Type' => 'application/pdf',
