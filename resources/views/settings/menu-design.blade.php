@@ -226,7 +226,7 @@
                         @for ($i = 0; $i < MenuDesign::FEATURES_MAX; $i++)
                             @php $fi = $d['features']['items'][$i] ?? ['icon' => 'star', 'text' => null, 'text_en' => null, 'image' => null]; $fImg = MenuDesign::mediaUrl($fi['image'] ?? null); @endphp
                             <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[auto_9rem_minmax(0,1fr)_minmax(0,1fr)]" data-feature>
-                                <span class="relative grid size-9 place-items-center overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700"><span data-feature-ico>{{ \App\Support\MenuArt::icon($fi['icon'], 'size-5') }}</span><img src="{{ $fImg }}" alt="" class="absolute inset-0 size-full bg-white object-contain p-0.5 dark:bg-slate-900" data-feature-img @if (! $fImg) hidden @endif></span>
+                                <button type="button" class="relative grid size-9 place-items-center overflow-hidden rounded-lg border border-slate-200 hover:border-slate-400 focus-visible:ring-2 dark:border-slate-700 dark:hover:border-slate-500" data-icon-pick aria-label="{{ __('اختر أيقونة الميزة :n', ['n' => $i + 1]) }}" title="{{ __('اختر الأيقونة') }}"><span data-feature-ico>{{ \App\Support\MenuArt::icon($fi['icon'], 'size-5') }}</span><img src="{{ $fImg }}" alt="" class="absolute inset-0 size-full bg-white object-contain p-0.5 dark:bg-slate-900" data-feature-img @if (! $fImg) hidden @endif></button>
                                 <select name="features[items][{{ $i }}][icon]" class="input" aria-label="{{ __('أيقونة الميزة :n', ['n' => $i + 1]) }}" data-feature-icon>@foreach (\App\Support\MenuArt::ICONS as $k => [$n])<option value="{{ $k }}" @selected($fi['icon'] === $k)>{{ __($n) }}</option>@endforeach</select>
                                 <input name="features[items][{{ $i }}][text]" class="input max-sm:col-span-2" maxlength="{{ MenuDesign::FEATURE_MAX }}" value="{{ $fi['text'] }}" placeholder="{{ __('الميزة :n', ['n' => $i + 1]) }}" aria-label="{{ __('نص الميزة :n', ['n' => $i + 1]) }}">
                                 <input name="features[items][{{ $i }}][text_en]" class="input max-sm:col-span-2" dir="ltr" maxlength="{{ MenuDesign::FEATURE_MAX }}" value="{{ $fi['text_en'] }}" placeholder="{{ __('بالإنجليزية') }}" aria-label="{{ __('نص الميزة :n بالإنجليزية', ['n' => $i + 1]) }}">
@@ -349,6 +349,19 @@
             </div>
         </form>
 
+        {{-- اختيار أيقونة الميزة من شبكة بدل القائمة النصية --}}
+        <dialog id="iconPicker" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="iconPickerTitle">
+            <div class="flex items-center justify-between border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+                <h3 id="iconPickerTitle" class="font-bold">{{ __('اختر الأيقونة') }}</h3>
+                <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+            </div>
+            <div class="grid max-h-[60dvh] grid-cols-4 gap-2 overflow-y-auto p-4 sm:grid-cols-5" data-icon-grid>
+                @foreach (\App\Support\MenuArt::ICONS as $k => [$n])
+                    <button type="button" data-pick="{{ $k }}" class="flex flex-col items-center gap-1 rounded-xl border border-slate-200 px-1 py-2.5 text-[11px] leading-tight hover:border-slate-400 aria-pressed:border-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white dark:border-slate-700 dark:aria-pressed:border-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900">{{ \App\Support\MenuArt::icon($k, 'size-6') }}<span class="line-clamp-1">{{ __($n) }}</span></button>
+                @endforeach
+            </div>
+        </dialog>
+
         {{-- المعاينة الحية: تتحدث مع كل تعديل قبل الحفظ --}}
         <aside id="designPreview" class="card space-y-3 xl:sticky xl:top-[calc(var(--stick2,0px)+1rem)] xl:self-start">
             <div class="flex flex-wrap items-center gap-2">
@@ -470,6 +483,20 @@
             });
             paintOrder();
             form.querySelectorAll('[data-feature-icon]').forEach(s => s.addEventListener('change', paintIcons));
+            const picker = document.getElementById('iconPicker');
+            let pickFor = null;
+            form.querySelectorAll('[data-icon-pick]').forEach(b => b.addEventListener('click', () => {
+                pickFor = b.closest('[data-feature]').querySelector('[data-feature-icon]');
+                picker.querySelectorAll('[data-pick]').forEach(o => o.setAttribute('aria-pressed', o.dataset.pick === pickFor.value));
+                picker.showModal();
+            }));
+            picker.addEventListener('click', e => {
+                const o = e.target.closest('[data-pick]');
+                if (!o || !pickFor) return;
+                pickFor.value = o.dataset.pick;
+                pickFor.dispatchEvent(new Event('change', {bubbles: true}));
+                picker.close();
+            });
 
             // التراجع: لقطة من الحقول قبل كل تعديل (حتى 30)
             const undoBtn = document.querySelector('[data-undo]'), history = [];
