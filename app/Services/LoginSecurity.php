@@ -241,6 +241,11 @@ class LoginSecurity
                 : trans_choice('{1} الرمز غير صحيح — بقيت محاولة واحدة.|{2} الرمز غير صحيح — بقيت محاولتان.|[3,*] الرمز غير صحيح — بقيت :count محاولات.', $left)]);
         }
         Cache::forget(self::key($token));
+        // رمز وصل إلى الجوال أو البريد ثم أُدخل صحيحًا: الوجهة موثّقة (كان حساب المالك يظهر «غير موثّق» وهو يدخل برمز جواله)
+        $col = ['sms' => 'phone_verified_at', 'email' => 'email_verified_at'][$c['method']] ?? null;
+        if ($u instanceof User && $col && ! self::looksLikeRecovery($raw) && $u->{$col} === null) {
+            $u->forceFill([$col => now()])->save();
+        }
 
         return $u;
     }

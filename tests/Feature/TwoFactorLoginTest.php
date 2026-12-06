@@ -39,6 +39,7 @@ class TwoFactorLoginTest extends TestCase
 
     public function test_owner_with_phone_gets_an_sms_code_after_the_password_and_enters_with_it(): void
     {
+        $this->owner()->forceFill(['phone_verified_at' => null])->save();
         $this->post('/login', ['email' => 'admin@sabeel.test', 'password' => 'Admin@123'])->assertRedirect(route('login.verify'));
         $this->assertGuest();
         $this->assertDatabaseHas('message_logs', ['kind' => 'login_code', 'phone' => '0500000000', 'establishment_id' => null]);
@@ -51,6 +52,10 @@ class TwoFactorLoginTest extends TestCase
         $this->assertAuthenticatedAs($this->owner());
         $this->assertDatabaseHas('login_events', ['guard' => 'web', 'user_id' => $this->owner()->id, 'event' => 'login', 'method' => 'sms']);
         $this->assertDatabaseHas('login_events', ['user_id' => $this->owner()->id, 'event' => 'code_failed']);
+        // الرمز وصل إلى الجوال وأُدخل صحيحًا: الجوال موثّق في «حسابي»
+        $this->assertNotNull($this->owner()->phone_verified_at);
+        $html = $this->get(route('me.account'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/data-account-row="phone".*?data-verified="1"/s', $html);
     }
 
     public function test_phone_tab_logs_in_with_the_phone_in_any_saudi_format(): void

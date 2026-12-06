@@ -52,6 +52,13 @@
         <div class="dl">
             @if (! empty($order->delivery['name']))<div><b>{{ $order->delivery['name'] }}</b></div>@endif
             @if (! empty($order->delivery['phone']))<div class="ph" dir="ltr">{{ $order->delivery['phone'] }}</div>@endif
+            {{-- هدية (TAS-3122): التوصيل إلى المستلم، وبطاقته، وتنبيه بإخفاء السعر --}}
+            @if ($g = $order->delivery['gift'] ?? null)
+                <div class="c" style="margin:3px 0"><span class="tag">{{ __('هدية') }}</span></div>
+                <div>{{ __('مستلم الهدية') }}: <b>{{ $g['name'] }}</b>@if (! empty($g['phone'])) <span class="ph" dir="ltr">{{ $g['phone'] }}</span>@endif</div>
+                @if (! empty($g['card']))<div>{{ __('البطاقة: :c', ['c' => $g['card']]) }}</div>@endif
+                @if (! empty($g['hide_price']))<div><b>{{ __('لا تُرفق الفاتورة ولا السعر مع الطلب') }}</b></div>@endif
+            @endif
             @if (! empty($order->delivery['address']))<div>{{ $order->delivery['address'] }}</div>@endif
             @if (! empty($order->delivery['landmark']))<div>{{ __('علامة مميزة: :m', ['m' => $order->delivery['landmark']]) }}</div>@endif
             @if (! empty($order->delivery['zone']))<div><b>{{ __('منطقة :z', ['z' => $order->delivery['zone']]) }}</b></div>@endif

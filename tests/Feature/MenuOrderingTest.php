@@ -172,6 +172,64 @@ class MenuOrderingTest extends TestCase
             ->assertSee('رسوم التوصيل 15 ⃁ · الحد الأدنى للطلب 50 ⃁', false)->assertDontSee('<span data-delivery-terms>توصيل مجاني', false);
     }
 
+    public function test_delivery_gift_and_address_notes_reach_the_order_the_ticket_and_survive_pos_edits(): void
+    {
+        $this->register->branch->update(['lat' => 24.7, 'lng' => 46.6]);
+        $this->enable(['delivery' => ['on' => 1, 'fee' => 0, 'min' => 0, 'zones' => json_encode([['name' => 'قريب', 'shape' => 'circle', 'radius' => 3, 'fee' => 9, 'min' => 0]])]]);
+        // شريط البحث في خريطة التوصيل وحقول الهدية والعناوين المحفوظة (TAS-3122)
+        $this->get(route('branch.menu', $this->register->branch->menu_token))->assertOk()
+            ->assertSee('id="mAddr"', false)->assertSee('id="mWhere"', false)->assertSee('data-map-search', false)->assertSee('id="fGift"', false)->assertSee('id="fLandmark"', false)->assertSee('id="fAddrs"', false)->assertDontSee('id="fLoc"', false);
+
+        $base = ['method' => 'delivery', 'name' => 'خالد', 'phone' => '0551112222', 'address' => 'حي الورود، شارع 3', 'lat' => 24.71, 'lng' => 46.6];
+        $this->order($base + ['gift' => ['card' => 'مبروك']])->assertStatus(422)->assertJsonValidationErrors(['gift.name', 'gift.phone']);
+        // خارج المناطق مرفوض حتى مع الهدية، والرسوم من المنطقة
+        $this->order(['lat' => 25.5] + $base + ['gift' => ['name' => 'سارة', 'phone' => '0559998877']])->assertStatus(422)->assertJsonValidationErrors('lat');
+        $id = $this->order($base + ['landmark' => 'الشقة 4، بجوار الصيدلية', 'gift' => ['name' => 'سارة', 'phone' => '055 999 8877', 'card' => 'كل عام وأنتِ بخير', 'hide_price' => true]])->assertCreated()->json('id');
+        $req = TableRequest::find($id);
+        $this->assertEquals(['name' => 'سارة', 'phone' => '0559998877', 'card' => 'كل عام وأنتِ بخير', 'hide_price' => true], $req->contact['gift']);
+        $this->assertSame('الشقة 4، بجوار الصيدلية', $req->contact['landmark']);
+        $this->assertEquals(69.0, (float) $req->total);
+        $this->assertStringContainsString('هدية إلى سارة (0559998877) — لا يُرفق السعر — البطاقة: كل عام وأنتِ بخير', MenuOrdering::line($req));
+
+        $order = RestaurantOrder::findOrFail($this->accept($id)->json('order.id'));
+        $this->assertSame('سارة', $order->delivery['gift']['name']);
+        $this->assertSame('الشقة 4، بجوار الصيدلية', $order->delivery['landmark']);
+        $ticket = KitchenTicket::where('restaurant_order_id', $order->id)->sole();
+        $this->actingAs($this->owner)->get(route('restaurant.tickets.print', $ticket))->assertOk()
+            ->assertSee('مستلم الهدية')->assertSee('0559998877')->assertSee('البطاقة: كل عام وأنتِ بخير')->assertSee('لا تُرفق الفاتورة ولا السعر مع الطلب')->assertSee('علامة مميزة: الشقة 4، بجوار الصيدلية');
+        // تعديل الطلب في نقطة البيع لا يرسل الهدية، فتبقى
+        $this->assertSame('سارة', app(\App\Services\RestaurantOrders::class)->save($this->owner, $this->register, ['service' => 'delivery', 'items' => [['product_id' => $this->burger->id, 'quantity' => 3]],
+            'delivery' => ['name' => 'خالد', 'phone' => '0551112222', 'address' => 'حي الورود، شارع 3']], $order->fresh())[0]->delivery['gift']['name']);
+    }
+
+    public function test_cloud_branch_delivers_around_its_kitchen_location_or_pickup_point_without_showing_it(): void
+    {
+        // BUG-3291: الفرع السحابي لا يحفظ موقعًا، فكانت كل دائرة توصيل ترفض كل عنوان
+        $branch = $this->register->branch;
+        $branch->forceFill(['site_type' => 'cloud'])->save();
+        $zones = json_encode([['name' => 'قريب', 'shape' => 'circle', 'radius' => 2, 'fee' => 7, 'min' => 0]]);
+        $this->enable(['delivery' => ['on' => 1, 'zones' => $zones], 'point' => ['on' => 1, 'name' => 'بوابة 2', 'lat' => 24.7, 'lng' => 46.6]]);
+        $this->assertNull($branch->fresh()->lat);
+        $this->assertEquals(['lat' => 24.7, 'lng' => 46.6, 'hidden' => true], MenuOrdering::origin($branch->fresh()));
+        $base = ['method' => 'delivery', 'name' => 'خالد', 'phone' => '0551112222', 'address' => 'حي الورود'];
+        $this->order($base + ['lat' => 24.71, 'lng' => 46.6])->assertCreated();
+        // موقع المطبخ من محرر المناطق يُحفظ في إعدادات الطلب لا في الفرع، ويبقى عند الحفظ التالي
+        $this->enable(['delivery' => ['on' => 1, 'zones' => $zones], 'lat' => 21.5, 'lng' => 39.2]);
+        $this->enable(['delivery' => ['on' => 1, 'zones' => $zones]]);
+        $this->assertNull($branch->fresh()->lat);
+        $this->assertEquals(['lat' => 21.5, 'lng' => 39.2, 'hidden' => true], MenuOrdering::origin($branch->fresh()));
+        $this->order($base + ['lat' => 24.71, 'lng' => 46.6, 'phone' => '0551112223'])->assertStatus(422)->assertJsonValidationErrors('lat');
+        $this->order($base + ['lat' => 21.51, 'lng' => 39.2, 'phone' => '0551112224'])->assertCreated();
+    }
+
+    public function test_gift_is_ignored_outside_delivery(): void
+    {
+        $this->enable(['pickup' => ['on' => 1]]);
+        $id = $this->order(['method' => 'pickup', 'name' => 'خالد', 'phone' => '0551112222', 'gift' => ['name' => 'سارة', 'phone' => '0559998877'], 'landmark' => 'x'])->assertCreated()->json('id');
+        $this->assertArrayNotHasKey('gift', TableRequest::find($id)->contact);
+        $this->assertArrayNotHasKey('landmark', TableRequest::find($id)->contact);
+    }
+
     public function test_dine_in_joins_the_table_order_or_opens_one_without_a_table(): void
     {
         $this->enable(['dine_in' => ['on' => 1]]);

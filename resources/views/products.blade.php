@@ -856,6 +856,7 @@
     </x-form-dialog>
     <x-form-dialog id="dlg-recipe" :label="__('وصفة')" :action="'#'" wide>
         <div class="sm:col-span-2 text-sm"><span class="font-semibold" id="recipeName"></span><p class="mt-1 text-xs text-slate-500" id="recipeHint">{{ __('مكونات وحدة واحدة من الصنف. أمر الإنتاج يخصمها من المخزون ويحسب تكلفة الصنف منها. احذف كل المكونات ليعود صنفًا عاديًا.') }}</p></div>
+        <p class="sm:col-span-2 hidden rounded-xl border border-slate-200 p-3 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300" id="recipeNone">{{ __('لا خامات بعد. أضف الخامة صنفًا مخزنيًا وألغِ «يُباع»، فتظهر هنا مكوّنًا للوصفة.') }}</p>
         <div class="sm:col-span-2 space-y-2" id="recipeRows"></div>
         <div class="sm:col-span-2 flex items-center justify-between">
             <button type="button" class="btn btn-ghost" onclick="addRecipeRow()">+ {{ __('مكوّن') }}</button>
@@ -866,12 +867,13 @@
         // أصناف المخزون للمكونات: تُطلب مرة واحدة عند أول فتح لنافذة الطقم أو الوصفة (لا تُضمَّن في الصفحة)
         let rProducts = [], rLoading = null;
         function rLoad() { return rLoading ||= fetch(@js(route('products.stock-options')), { headers: { Accept: 'application/json' } }).then(r => r.ok ? r.json() : []).then(d => rProducts = d).catch(() => { rLoading = null; return rProducts; }); }
-        let rN = 0, rSelf = null;
+        // الوصفة من الخامات فقط (الأصناف غير المعروضة للبيع)، والطقم من أصناف البيع وغيرها
+        let rN = 0, rSelf = null, rBundle = false;
         async function addRecipeRow(row = {}) {
             await rLoad();
             const i = rN++, el = document.createElement('div');
             el.className = 'flex gap-2';
-            el.innerHTML = `<select name="components[${i}][component_id]" class="input flex-1" onchange="recipeCost()" data-picker="product" data-picker-add="0">${rProducts.filter(p => p.id !== rSelf).map(p => `<option value="${p.id}" ${p.id === row.component_id ? 'selected' : ''}>${p.name.replace(/</g, '&lt;')} (${p.unit.replace(/</g, '&lt;')})</option>`).join('')}</select>`
+            el.innerHTML = `<select name="components[${i}][component_id]" class="input flex-1" onchange="recipeCost()" data-picker="product" data-picker-add="0">${rProducts.filter(p => p.id !== rSelf && (rBundle || !p.sellable || p.id == row.component_id)).map(p => `<option value="${p.id}" ${p.id === row.component_id ? 'selected' : ''}>${p.name.replace(/</g, '&lt;')} (${p.unit.replace(/</g, '&lt;')})</option>`).join('')}</select>`
                 + `<input name="components[${i}][quantity]" type="number" min="0" step="any" value="${row.quantity ?? 1}" class="input w-28" dir="ltr" oninput="recipeCost()">`
                 + `<button type="button" class="w-6 text-slate-400 hover:text-rose-600" onclick="this.parentElement.remove(); recipeCost()" aria-label="${__('حذف')}">✕</button>`;
             document.getElementById('recipeRows').append(el);
@@ -887,7 +889,7 @@
             document.getElementById('recipeCost').textContent = t.toFixed(2);
         }
         function openRecipe(r) {
-            rSelf = r.id;
+            rSelf = r.id; rBundle = !!r.bundle;
             openForm('dlg-recipe', {}, r.url);
             document.getElementById('recipeName').textContent = r.name;
             document.querySelector('#dlg-recipe [data-title]').textContent = r.bundle ? __('مكونات الطقم') : __('وصفة التصنيع');
@@ -896,6 +898,7 @@
                 : __('مكونات وحدة واحدة من الصنف. أمر الإنتاج يخصمها من المخزون ويحسب تكلفة الصنف منها. احذف كل المكونات ليعود صنفًا عاديًا.');
             document.getElementById('recipeRows').innerHTML = '';
             (r.rows.length ? r.rows : [{}]).forEach(addRecipeRow);
+            rLoad().then(() => { const none = !rBundle && !rProducts.some(p => !p.sellable && p.id !== rSelf); document.getElementById('recipeNone').classList.toggle('hidden', !none); });
         }
     </script>
 </x-layouts.app>

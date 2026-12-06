@@ -183,11 +183,12 @@
                 </section>
 
                 {{-- مناطق التوصيل على الخريطة: دائرة حول المحل أو مضلع، ولكل منطقة رسومها وحدها الأدنى --}}
-                <section class="card" data-for-methods="delivery" data-zone-editor data-shop='@json($branch->lat !== null ? ['lat' => (float) $branch->lat, 'lng' => (float) $branch->lng] : null)'>
+                @php $origin = \App\Services\MenuOrdering::origin($branch); @endphp
+                <section class="card" data-for-methods="delivery" data-zone-editor data-shop='@json($origin)'>
                     <h2 class="text-lg font-bold">{{ __('مناطق التوصيل') }}</h2>
                     <p class="mb-3 text-sm text-slate-500">{{ __('حدد موقع المحل، ثم أضف المناطق التي توصل إليها. الزبون يحدد موقعه على الخريطة، ويُرفض الطلب خارجها، والرسوم من منطقته (الأقل عند التداخل). بلا مناطق تُطبق الرسوم العامة على أي عنوان.') }}</p>
-                    <input type="hidden" name="ordering[lat]" value="{{ old('ordering.lat', $branch->lat) }}" data-shop-lat>
-                    <input type="hidden" name="ordering[lng]" value="{{ old('ordering.lng', $branch->lng) }}" data-shop-lng>
+                    <input type="hidden" name="ordering[lat]" value="{{ old('ordering.lat', $origin['lat'] ?? null) }}" data-shop-lat>
+                    <input type="hidden" name="ordering[lng]" value="{{ old('ordering.lng', $origin['lng'] ?? null) }}" data-shop-lng>
                     <input type="hidden" name="ordering[delivery][zones]" value="{{ old('ordering.delivery.zones', json_encode($settings['delivery']['zones'], JSON_UNESCAPED_UNICODE)) }}" data-zones>
                     <div class="mb-2">@include('partials.map-search')</div>
                     <div class="mb-3 flex flex-wrap items-center gap-2">

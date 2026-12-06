@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Services\MenuOrdering;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -121,6 +122,8 @@ class RestaurantOrder extends Model
 
         $zone = ($d['zone'] ?? null) ? __('منطقة :z', ['z' => $d['zone']]) : null;
 
-        return collect([$d['name'] ?? null, $d['phone'] ?? null, $d['car'] ?? null, $spot, $d['address'] ?? null, $d['landmark'] ?? null, $zone, $time])->filter()->implode(' — ') ?: null;
+        $gift = ($d['gift'] ?? null) ? MenuOrdering::giftText($d['gift']) : null;
+
+        return collect([$d['name'] ?? null, $d['phone'] ?? null, $d['car'] ?? null, $spot, $gift, $d['address'] ?? null, $d['landmark'] ?? null, $zone, $time])->filter()->implode(' — ') ?: null;
     }
 }

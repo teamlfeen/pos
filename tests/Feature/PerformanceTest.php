@@ -67,7 +67,7 @@ class PerformanceTest extends TestCase
         $p = Product::where('establishment_id', $this->owner->establishment_id)->where('type', 'stock')->orderBy('name')->firstOrFail();
         $this->actingAs($this->owner)->get(route('products'))->assertOk()->assertSee('products\\/stock-options', false)->assertDontSee('"cost":', false);
         $this->actingAs($this->owner)->getJson(route('products.stock-options'))->assertOk()
-            ->assertJsonFragment(['id' => $p->id, 'name' => $p->name])->assertJsonMissingPath('0.public_id');
+            ->assertJsonFragment(['id' => $p->id, 'name' => $p->name, 'unit' => __(Product::unitLabel($p->unit)), 'sellable' => (bool) $p->is_sellable])->assertJsonMissingPath('0.public_id');
 
         $other = User::where('establishment_id', '!=', $this->owner->establishment_id)->first();
         if ($other) {

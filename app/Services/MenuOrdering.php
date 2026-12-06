@@ -191,10 +191,29 @@ class MenuOrdering
     }
 
     /** المنطقة التي يقع فيها الموقع (الأقل رسومًا عند التداخل)، أو null خارج النطاق */
+    /**
+     * مركز دوائر التوصيل: موقع الفرع، والفرع السحابي بلا موقع ظاهر (TAS-2866) فمركزه موقع المطبخ المحفوظ في إعدادات الطلب،
+     * وإلا نقطة الاستلام. hidden = لا تظهر علامته للزبون.
+     *
+     * @return array{lat: float, lng: float, hidden: bool}|null
+     */
+    public static function origin(Branch $branch): ?array
+    {
+        if (! $branch->isCloud()) {
+            return $branch->lat !== null && $branch->lng !== null ? ['lat' => (float) $branch->lat, 'lng' => (float) $branch->lng, 'hidden' => false] : null;
+        }
+        $ok = fn ($p) => is_numeric($p['lat'] ?? null) && is_numeric($p['lng'] ?? null);
+        $o = (array) (($branch->menu_ordering ?? [])['origin'] ?? []);
+        $o = $ok($o) ? $o : (array) self::point($branch);
+
+        return $ok($o) ? ['lat' => (float) $o['lat'], 'lng' => (float) $o['lng'], 'hidden' => true] : null;
+    }
+
     public static function zoneFor(Branch $branch, array $zones, float $lat, float $lng): ?array
     {
+        $o = self::origin($branch);
         $in = array_filter($zones, fn ($z) => $z['shape'] === 'circle'
-            ? $branch->lat !== null && self::distanceKm((float) $branch->lat, (float) $branch->lng, $lat, $lng) <= $z['radius']
+            ? $o !== null && self::distanceKm($o['lat'], $o['lng'], $lat, $lng) <= $z['radius']
             : self::inPolygon($z['points'], $lat, $lng));
         usort($in, fn ($a, $b) => $a['fee'] <=> $b['fee']);
 
@@ -304,9 +323,14 @@ class MenuOrdering
         $sch['hours'] = (bool) ($in['schedule']['hours'] ?? false);
         $out['schedule'] = array_map('intval', array_intersect_key($sch, array_flip(['slot', 'days', 'lead', 'capacity']))) + ['hours' => $sch['hours']];
         $out['point'] = self::cleanPoint((array) ($in['point'] ?? []));
+        if ($origin = (($branch->menu_ordering ?? [])['origin'] ?? null)) {
+            $out['origin'] = $origin;
+        }
         $branch->forceFill(['menu_ordering' => $out]);
         if (isset($in['lat'], $in['lng']) && $in['lat'] !== '' && $in['lng'] !== '') {
-            $branch->forceFill(['lat' => round((float) $in['lat'], 7), 'lng' => round((float) $in['lng'], 7)]);
+            $at = ['lat' => round((float) $in['lat'], 7), 'lng' => round((float) $in['lng'], 7)];
+            // الفرع السحابي لا يحفظ موقعًا ظاهرًا: موقع مطبخه للتوصيل فقط
+            $branch->isCloud() ? $branch->forceFill(['menu_ordering' => ['origin' => $at] + $out]) : $branch->forceFill($at);
         }
         $branch->save();
     }
@@ -404,7 +428,7 @@ class MenuOrdering
 
         return [
             'methods' => $methods,
-            'shop' => $branch->lat !== null ? ['lat' => (float) $branch->lat, 'lng' => (float) $branch->lng] : null,
+            'shop' => self::origin($branch),
             'point' => self::point($branch),
             // فرع له محل ونقطة استلام: النقطة مختارة افتراضيًا، والزبون يغيّرها إلى المحل (طلب حسن #15)
             'store_pickup' => self::point($branch) && ! $branch->isCloud() ? ['name' => $branch->name, 'map' => $branch->directionsUrl()] : null,
@@ -479,6 +503,13 @@ class MenuOrdering
             'lat' => ['nullable', 'numeric', 'between:-90,90'],
             'lng' => ['nullable', 'numeric', 'between:-180,180'],
             'zone_id' => ['nullable', 'integer'],
+            'landmark' => ['nullable', 'string', 'max:150'],
+            // الطلب هدية (TAS-3122): للتوصيل فقط، والمستلم غير صاحب الطلب
+            'gift' => ['nullable', 'array'],
+            'gift.name' => ['required_with:gift', 'nullable', 'string', 'max:60'],
+            'gift.phone' => ['required_with:gift', 'nullable', 'string', 'regex:/^\+?[0-9 ]{8,16}$/'],
+            'gift.card' => ['nullable', 'string', 'max:200'],
+            'gift.hide_price' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:300'],
         ];
     }
@@ -489,7 +520,8 @@ class MenuOrdering
             'method' => __('طريقة الطلب'), 'items' => __('الأصناف'), 'name' => __('الاسم'), 'phone' => __('الجوال'), 'table_id' => __('الطاولة'),
             'guests' => __('عدد الأشخاص'), 'time' => __('وقت الاستلام'), 'at' => __('الموعد'), 'seating' => __('نوع الجلوس'), 'session' => __('الجلسة'),
             'car.model' => __('نوع السيارة'), 'car.color' => __('اللون'), 'car.plate' => __('رقم اللوحة'), 'spot' => __('موقع الوقوف'),
-            'address' => __('العنوان'), 'lat' => __('الموقع على الخريطة'), 'notes' => __('الملاحظة'),
+            'address' => __('العنوان'), 'lat' => __('الموقع على الخريطة'), 'notes' => __('الملاحظة'), 'landmark' => __('علامة مميزة'),
+            'gift.name' => __('اسم المستلم'), 'gift.phone' => __('جوال المستلم'), 'gift.card' => __('رسالة البطاقة'),
         ];
     }
 
@@ -509,7 +541,8 @@ class MenuOrdering
         return app(OnlineOrderService::class)->place(self::store($branch), [
             'fulfilment' => $data['method'], 'name' => $data['name'], 'phone' => $data['phone'],
             'address' => $data['address'] ?? null, 'lat' => $data['lat'] ?? null, 'lng' => $data['lng'] ?? null, 'zone_id' => $data['zone_id'] ?? null,
-            'notes' => trim('من المنيو الإلكتروني'.(filled($data['notes'] ?? null) ? ' — '.trim($data['notes']) : '')),
+            'notes' => mb_substr(collect(['من المنيو الإلكتروني', filled($data['landmark'] ?? null) ? __('علامة مميزة: :m', ['m' => trim($data['landmark'])]) : null,
+                ($g = self::gift($data)) ? self::giftText($g) : null, filled($data['notes'] ?? null) ? trim($data['notes']) : null])->filter()->implode(' — '), 0, 500),
             'items' => array_map(fn ($i) => ['product_id' => (int) $i['product_id'], 'quantity' => (float) $i['quantity'], 'modifiers' => $i['modifiers'] ?? [], 'note' => $i['note'] ?? null], $data['items']),
         ]);
     }
@@ -580,6 +613,8 @@ class MenuOrdering
             'spot' => $method === 'curbside' ? (trim((string) ($data['spot'] ?? '')) ?: null) : null, 'seating' => $seat['seating'] ?? null, 'session' => $seat['session'] ?? null,
             'address' => $method === 'delivery' ? trim($data['address']) : null, 'map' => $map, 'zone' => $zone['name'] ?? null, 'fee' => $fee ?: null,
             'point' => $point['name'] ?? null,
+            'landmark' => $method === 'delivery' ? (trim((string) ($data['landmark'] ?? '')) ?: null) : null,
+            'gift' => $method === 'delivery' ? self::gift($data) : null,
         ], fn ($v) => $v !== null && $v !== '');
 
         $req = TableRequest::create([
@@ -636,7 +671,33 @@ class MenuOrdering
         $spot = ($c['spot'] ?? null) ? __('الموقف: :s', ['s' => $c['spot']]) : null;
         $point = ($c['point'] ?? null) ? __('نقطة الاستلام: :p', ['p' => $c['point']]) : null;
         $zone = ($c['zone'] ?? null) ? __('المنطقة: :z', ['z' => $c['zone']]) : null;
+        $mark = ($c['landmark'] ?? null) ? __('علامة مميزة: :m', ['m' => $c['landmark']]) : null;
+        $gift = ($c['gift'] ?? null) ? self::giftText($c['gift']) : null;
 
-        return collect([$time, $c['name'] ?? null, $c['phone'] ?? null, $c['seating'] ?? null, $c['session'] ?? null, $c['car'] ?? null, $spot, $point, $c['address'] ?? null, $zone])->filter()->implode(' — ');
+        return collect([$time, $c['name'] ?? null, $c['phone'] ?? null, $c['seating'] ?? null, $c['session'] ?? null, $c['car'] ?? null, $spot, $point, $gift, $c['address'] ?? null, $mark, $zone])->filter()->implode(' — ');
+    }
+
+    /**
+     * الهدية من الطلب (TAS-3122): المستلم وجواله، ورسالة البطاقة، وإخفاء السعر (الافتراضي نعم) — null إن لم تُطلب.
+     *
+     * @return array{name: string, phone: string, card?: string, hide_price: bool}|null
+     */
+    public static function gift(array $data): ?array
+    {
+        $g = $data['gift'] ?? null;
+        if (! is_array($g) || trim((string) ($g['name'] ?? '')) === '') {
+            return null;
+        }
+
+        return array_filter(['name' => mb_substr(trim($g['name']), 0, 60), 'phone' => preg_replace('/\s+/', '', (string) ($g['phone'] ?? '')) ?: null,
+            'card' => mb_substr(trim((string) ($g['card'] ?? '')), 0, 200) ?: null], fn ($v) => $v !== null)
+            + ['hide_price' => filter_var($g['hide_price'] ?? true, FILTER_VALIDATE_BOOL)];
+    }
+
+    /** «هدية إلى سارة (05…) — بلا سعر — البطاقة: كل عام وأنتِ بخير» */
+    public static function giftText(array $g): string
+    {
+        return collect([__('هدية إلى :n', ['n' => $g['name']]).(($g['phone'] ?? null) ? ' ('.$g['phone'].')' : ''),
+            ($g['hide_price'] ?? false) ? __('لا يُرفق السعر') : null, ($g['card'] ?? null) ? __('البطاقة: :c', ['c' => $g['card']]) : null])->filter()->implode(' — ');
     }
 }

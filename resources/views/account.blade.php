@@ -18,15 +18,15 @@
             </div>
             <div class="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
                 <div class="flex flex-wrap items-center gap-3 px-4 py-3">
-                    <div class="min-w-0 flex-1"><div class="text-xs text-slate-500">{{ __('الاسم') }}</div><div class="font-medium">{{ $u->name }}</div></div>
-                    <span class="text-xs text-slate-500">{{ __($u->roleName()) }}</span>
+                    {{-- كل بند في سطر واحد: التسمية ثم القيمة (طلب حسن 06/12) --}}
+                    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"><span class="w-28 shrink-0 text-sm text-slate-500">{{ __('الاسم') }}</span><span class="font-medium">{{ $u->name }}</span><span class="badge">{{ __($u->roleName()) }}</span></div>
                 </div>
                 @foreach ($rows as $field => [$label, $value, $verified, $btn])
                     @php $p = $pending[$field]; @endphp
                     <div class="px-4 py-3" data-account-row="{{ $field }}">
                         <div class="flex flex-wrap items-center gap-3">
-                            <div class="min-w-0 flex-1 basis-52">
-                                <div class="text-xs text-slate-500">{{ $label }}</div>
+                            <div class="flex min-w-0 flex-1 basis-52 flex-wrap items-center gap-x-3 gap-y-1">
+                                <span class="w-28 shrink-0 text-sm text-slate-500">{{ $label }}</span>
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span class="font-medium" dir="ltr">{{ $value ?: '—' }}</span>
                                     @if ($value)

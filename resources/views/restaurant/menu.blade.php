@@ -64,6 +64,11 @@
         @endif
     </script>
     <link rel="preload" href="/fonts/cairo/arabic.woff2" as="font" type="font/woff2" crossorigin>
+    @if (! empty($ways['delivery']['zones']))
+        @if ($mapsKey = \App\Support\GoogleMaps::key())<meta name="maps-key" content="{{ $mapsKey }}">@endif
+        {{-- نصوص شريط البحث في الخريطة فقط (place-picker.js) --}}
+        <script>window.I18N = {{ Js::from((object) array_intersect_key((array) \App\Support\JsLang::current(), array_flip(['الموقع من الرابط', 'تعذر تحديد هذا المكان. اختر غيره أو حرّك الخريطة.', 'جارٍ البحث…', 'لا نتائج. جرّب اسم الحي مع المدينة.', 'تعذر البحث الآن. حرّك الخريطة يدويًا.', 'المتصفح لا يدعم تحديد الموقع.', 'تعذر تحديد موقعك. اسمح للمتصفح بالوصول إلى الموقع، أو ابحث بالعنوان.']))) }}; window.__ ??= (s) => (window.I18N && window.I18N[s]) || s;</script>
+    @endif
     @vite(array_merge(['resources/css/app.css'], ! empty($ways['delivery']['zones']) || isset($methods['point']['lat']) ? ['resources/js/menu-map.js'] : []))
     @include('partials.surface-theme', ['surface' => 'menu'])
     @if (! empty($branchCss))<style id="branch-brand">{!! $branchCss !!}</style>@endif
@@ -227,6 +232,8 @@
                     @endforeach
                 </div>
                 <p id="mWayMeta" class="mt-2 text-center text-xs text-slate-500 empty:hidden"></p>
+                {{-- التوصيل: العنوان أولًا (TAS-3122)، فيعرف الزبون الرسوم والحد ونطاق التوصيل قبل أن يختار أصنافه --}}
+                @if (! empty($ways['delivery']['zones']))<button type="button" id="mWhere" onclick="M.where()" class="mx-auto mt-2 flex max-w-full items-center gap-2 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900" hidden></button>@endif
             </section>
         @endif
             @elseif ($block === 'search')
@@ -544,20 +551,36 @@
                             </div>
                         @endif
                         <div data-for="delivery" class="space-y-2">
-                            <div><label class="label" for="fAddress">{{ __('العنوان') }}</label><textarea id="fAddress" rows="2" class="input" maxlength="300" autocomplete="street-address" placeholder="{{ __('الحي، الشارع، رقم المبنى، علامة مميزة') }}"></textarea></div>
+                            @if (! empty($ways['delivery']['zones']))
+                                <button type="button" onclick="M.where()" class="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-300 px-3 py-2 text-start text-sm dark:border-slate-700"><span class="min-w-0"><span class="block text-slate-500">{{ __('موقع التوصيل') }}</span><b id="fWhere" class="block"></b></span><span class="shrink-0 font-semibold">{{ __('تغيير') }}</span></button>
+                            @endif
+                            <div><label class="label" for="fAddress">{{ __('العنوان') }}</label><textarea id="fAddress" rows="2" class="input" dir="auto" maxlength="300" autocomplete="street-address" placeholder="{{ __('الحي، الشارع، رقم المبنى') }}"></textarea></div>
+                            <div><label class="label" for="fLandmark">{{ __('ملاحظات العنوان') }} <span class="text-xs font-normal text-slate-500">({{ __('اختياري') }})</span></label><input id="fLandmark" class="input" dir="auto" maxlength="150" placeholder="{{ __('رقم الشقة أو الدور، علامة مميزة') }}"></div>
                             @if (! empty($ways['delivery']['store_zones']))
                                 <div><label class="label" for="fStoreZone">{{ __('منطقة التوصيل') }}</label>
                                     <select id="fStoreZone" class="input"><option value="">{{ __('اختر المنطقة') }}</option>@foreach ($ways['delivery']['store_zones'] as $z)<option value="{{ $z['id'] }}" data-fee="{{ $z['fee'] }}" data-min="{{ $z['min'] }}">{{ $z['name'] }} — {{ $z['fee'] > 0 ? number_format($z['fee'], 2).' ⃁' : __('توصيل مجاني') }}</option>@endforeach</select></div>
                             @endif
-                            @if (! empty($ways['delivery']['zones']))
-                                <div>
-                                    <span class="label">{{ __('موقعك على الخريطة') }}</span>
-                                    <div id="fMap" class="isolate h-56 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" aria-label="{{ __('انقر موقعك على الخريطة') }}"></div>
-                                    <p id="fZone" class="mt-1 text-xs text-slate-500" aria-live="polite">{{ __('انقر موقعك على الخريطة أو استخدم موقع الجوال.') }}</p>
-                                </div>
-                            @endif
-                            <button type="button" id="fLoc" class="btn btn-ghost w-full text-sm">{{ __('أرسل موقعي من الجوال') }}</button>
+                            @if (empty($ways['delivery']['zones']))<button type="button" id="fLoc" class="btn btn-ghost w-full text-sm">{{ __('أرسل موقعي من الجوال') }}</button>@endif
+                            <fieldset class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"><legend class="sr-only">{{ __('احفظ هذا العنوان') }}</legend>
+                                <span class="text-slate-500">{{ __('احفظ العنوان باسم') }}:</span>
+                                @foreach (['home' => __('البيت'), 'work' => __('مكان العمل'), 'other' => __('آخر')] as $k => $l)
+                                    <label class="flex items-center gap-1"><input type="checkbox" name="fSaveAs" value="{{ $k }}" data-label="{{ $l }}" class="size-4">{{ $l }}</label>
+                                @endforeach
+                            </fieldset>
                             @if (! empty($ways['delivery']['area']))<p class="text-xs text-slate-500">{{ __('نوصل إلى: :a', ['a' => $ways['delivery']['area']]) }}</p>@endif
+                            {{-- أرسله هدية (TAS-3122): المستلم وجواله ورسالة البطاقة، والسعر مخفي عنه افتراضيًا --}}
+                            <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                                <label class="flex items-center gap-2 font-semibold"><input type="checkbox" id="fGift" class="size-4">{{ __('أرسله هدية لشخص آخر') }}</label>
+                                <div id="fGiftBox" class="mt-3 hidden space-y-2">
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <div><label class="label" for="fGiftName">{{ __('اسم المستلم') }}</label><input id="fGiftName" class="input" dir="auto" maxlength="60" autocomplete="off"></div>
+                                        <div><label class="label" for="fGiftPhone">{{ __('جوال المستلم') }}</label><input id="fGiftPhone" type="tel" class="input" dir="ltr" maxlength="16" inputmode="tel" autocomplete="off" placeholder="05xxxxxxxx"></div>
+                                    </div>
+                                    <div><label class="label" for="fGiftCard">{{ __('رسالة البطاقة') }} <span class="text-xs font-normal text-slate-500">({{ __('اختياري') }})</span></label><textarea id="fGiftCard" rows="2" class="input" dir="auto" maxlength="200" placeholder="{{ __('تُكتب على بطاقة ترافق الطلب') }}"></textarea></div>
+                                    <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="fGiftHide" class="size-4" checked>{{ __('أخفِ السعر عن المستلم') }}</label>
+                                    <p class="text-xs text-slate-500">{{ __('العنوان أعلاه عنوان المستلم. يتواصل معك المطعم على جوالك لتأكيد الطلب والدفع قبل التوصيل.') }}</p>
+                                </div>
+                            </div>
                         </div>
                         <div><label class="label" for="mNotes">{{ __('ملاحظة (اختياري)') }}</label><input id="mNotes" class="input" maxlength="300"></div>
                         <dl class="space-y-1 text-sm" id="mTotals"></dl>
@@ -576,6 +599,28 @@
                 <button id="mSend" class="btn btn-primary w-full justify-between"><span>{{ __('إرسال الطلب') }}</span><b id="mCartSum" class="tabular-nums"></b></button>
             </div>
         </form>
+    </dialog>
+    @endif
+
+
+    @if (! empty($ways['delivery']['zones']))
+    {{-- أين نوصل طلبك؟ (TAS-3122): بحث وخريطة وعناوين محفوظة، والمنطقة ورسومها وحدها الأدنى تظهر فورًا --}}
+    <dialog id="mAddr" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/60 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mAddrTitle">
+        <div class="flex items-start justify-between gap-3 px-5 pb-2 pt-4">
+            <div><h3 id="mAddrTitle" class="text-lg font-bold">{{ __('أين نوصل طلبك؟') }}</h3><p class="text-sm text-slate-500">{{ __('حدد موقعك لتعرف رسوم التوصيل والحد الأدنى قبل أن تطلب.') }}</p></div>
+            <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+        </div>
+        <div class="max-h-[65dvh] space-y-2 overflow-y-auto px-5 pb-3">
+            <div id="fAddrs" class="flex flex-wrap gap-2 empty:hidden" aria-label="{{ __('عناوينك المحفوظة') }}"></div>
+            {{-- ابحث بالحي أو المكان أو الصق رابط خرائط Google، أو «موقعي»، ثم حرّك الدبوس إلى الباب --}}
+            @include('partials.map-search')
+            <div id="fMap" class="isolate h-64 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" aria-label="{{ __('انقر موقعك على الخريطة') }}"></div>
+            <p id="fZone" class="text-sm text-slate-500" aria-live="polite">{{ __('ابحث عن المكان أو انقره على الخريطة، ثم اسحب الدبوس إلى الباب.') }}</p>
+        </div>
+        <div class="grid gap-2 border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">
+            <button type="button" id="fAddrOk" class="btn btn-primary w-full" disabled>{{ __('التوصيل إلى هذا الموقع') }}</button>
+            @if (count($ways) > 1)<button type="button" class="btn btn-ghost w-full text-sm" onclick="this.closest('dialog').close(); M.way()">{{ __('اختر طريقة أخرى') }}</button>@endif
+        </div>
     </dialog>
     @endif
 
@@ -624,6 +669,8 @@
                 'need' => __('أكمل: :f'), 'name' => __('الاسم'), 'phone' => __('الجوال'), 'car' => __('بيانات السيارة'), 'address' => __('العنوان'),
                 'closed' => __('المطعم مغلق الآن. أقرب موعد :t.'), 'closed_none' => __('المطعم مغلق الآن، ولا مواعيد متاحة قريبًا.'), 'when' => __('الموعد'), 'seating' => __('نوع الجلوس'), 'session' => __('الجلسة'),
                 'map' => __('موقعك على الخريطة'), 'out' => __('موقعك خارج نطاق التوصيل. اختر موقعًا آخر أو الاستلام.'), 'zone' => __('داخل نطاق التوصيل: :z'), 'sched' => __('مجدول :t'),
+                'where_none' => __('حدد عنوان التوصيل لتعرف الرسوم'), 'where_zone' => __('التوصيل إلى :z'), 'out_short' => __('عنوانك خارج نطاق التوصيل'), 'min_short' => __('الحد الأدنى :m'),
+                'change' => __('تغيير'), 'set' => __('تحديد'), 'gift_name' => __('اسم المستلم'), 'gift_phone' => __('جوال المستلم'), 'addr_del' => __('احذف العنوان «:a»'),
             ]);
             const SHOP = @js($methods['shop'] ?? null);
             const T = @js([
@@ -685,6 +732,7 @@
                 document.querySelectorAll('[data-way-tab]').forEach(b => { const on = b.dataset.wayTab === way; b.setAttribute('aria-checked', on); b.classList.toggle('md-way-on', on); });
                 if ($('mWayMeta')) $('mWayMeta').textContent = w ? [w.minutes ? (way === 'delivery' ? WT.arrive_in : WT.ready_in).replace(':n', w.minutes) : '', way === 'delivery' ? w.terms.join(' · ') : ''].filter(Boolean).join(' · ') : '';
                 document.querySelectorAll('[data-way-name]').forEach(e => e.textContent = w ? w.label : '');
+                paintWhere();
                 document.querySelectorAll('#mFields [data-for]').forEach(e => e.classList.toggle('hidden', !e.dataset.for.split(' ').includes(way)));
                 const phoneReq = way && way !== 'dine_in';
                 if ($('fPhone')) $('fPhone').required = phoneReq;
@@ -696,8 +744,27 @@
             }
             // الخريطة تُنشأ والسلة مفتوحة (في عنصر مخفي تكون بلا أبعاد)
             function ensureMap() {
-                if (way !== 'delivery' || !$('fMap') || !window.menuMap || !$('mCart')?.open) return;
-                setTimeout(() => { mapUi ??= window.menuMap($('fMap'), {shop: SHOP, zones: WAYS.delivery.zones, start: loc ? [loc.lat, loc.lng] : null}, pickLoc); mapUi.resize(); }, 60);
+                if (!$('fMap') || !window.menuMap || !$('mAddr')?.open) return;
+                setTimeout(() => { mapUi ??= window.menuMap($('fMap'), {shop: SHOP, zones: WAYS.delivery.zones, start: loc ? [loc.lat, loc.lng] : null, search: $('mAddr').querySelector('[data-map-search]')}, pickLoc); mapUi.resize(); }, 60);
+            }
+            // العنوان أولًا (TAS-3122): نافذة الموقع عند اختيار التوصيل، والموقع يُحفظ على الجهاز، ثم يعود الزبون إلى ما كان فيه
+            const LK = 'menu.loc.' + SK;
+            function where(then) {
+                if (!$('mAddr')) return then?.();
+                $('mAddr').dataset.then = then ? '1' : ''; where.then = then;
+                $('mAddr').showModal(); ensureMap();
+            }
+            $('fAddrOk')?.addEventListener('click', () => {
+                if (!zone) return;
+                localStorage.setItem(LK, JSON.stringify(loc)); $('mAddr').close();
+                const t = where.then; where.then = null; t?.();
+            });
+            // نص الموقع المختار: في شريط الطرق أعلى القائمة وفي السلة
+            function paintWhere() {
+                const b = $('mWhere'), txt = !loc ? WT.where_none : zone ? WT.where_zone.replace(':z', zone.name) + ' · ' + (+zone.fee ? WT.fee + ' ' + money(zone.fee) : WT.free) + (+zone.min ? ' · ' + WT.min_short.replace(':m', money(zone.min)) : '') : WT.out_short;
+                if (b) { b.hidden = way !== 'delivery'; b.innerHTML = `<svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="truncate ${loc && !zone ? 'font-semibold text-rose-600' : ''}">${esc(txt)}</span><b class="shrink-0">${esc(loc ? WT.change : WT.set)}</b>`; }
+                if ($('fWhere')) { $('fWhere').textContent = txt; $('fWhere').classList.toggle('text-rose-600', !!loc && !zone); }
+                if ($('fAddrOk')) $('fAddrOk').disabled = !zone;
             }
             // الموعد: «في أقرب وقت» في ساعات العمل فقط، و«مجدول» من مواعيد الطريقة (يوم ثم وقت)
             function paintWhen(w) {
@@ -735,16 +802,45 @@
                     $('fZone').textContent = zone ? WT.zone.replace(':z', zone.name) + ' · ' + (+zone.fee ? WT.fee + ' ' + money(zone.fee) : WT.free) : WT.out;
                     $('fZone').classList.toggle('text-rose-600', !zone); $('fZone').classList.toggle('font-semibold', !zone);
                 }
-                paintCart();
+                paintWhere(); paintCart();
             }
+            // العناوين المحفوظة على الجهاز (TAS-3122): {key, label, address, landmark, lat, lng}، واحد لكل اسم (البيت، العمل، آخر)
+            const AK = 'menu.addresses';
+            let addrs = JSON.parse(localStorage.getItem(AK) || '[]');
+            function paintAddrs() {
+                const box = $('fAddrs'); if (!box) return;
+                box.innerHTML = addrs.map((a, i) => `<span class="inline-flex items-center rounded-full border border-slate-300 text-sm dark:border-slate-700"><button type="button" class="max-w-56 truncate py-1.5 ps-3 pe-1 font-semibold" data-addr="${i}" title="${esc(a.address)}">${esc(a.label)} <span class="font-normal text-slate-500">· <bdi>${esc(a.address)}</bdi></span></button><button type="button" class="grid size-7 place-items-center rounded-full text-slate-400 hover:text-rose-600" data-addr-del="${i}" aria-label="${esc(WT.addr_del.replace(':a', a.label))}">✕</button></span>`).join('');
+            }
+            $('fAddrs')?.addEventListener('click', e => {
+                const del = e.target.closest('[data-addr-del]'), use = e.target.closest('[data-addr]');
+                if (del) { addrs.splice(+del.dataset.addrDel, 1); localStorage.setItem(AK, JSON.stringify(addrs)); return paintAddrs(); }
+                if (!use) return;
+                const a = addrs[+use.dataset.addr];
+                $('fAddress').value = a.address || ''; $('fLandmark').value = a.landmark || '';
+                document.querySelectorAll('[name=fSaveAs]').forEach(c => { c.checked = false; });
+                if (a.lat != null) mapUi ? mapUi.go(a.lat, a.lng) : pickLoc(a.lat, a.lng);
+            });
+            // «احفظ باسم» اختيار واحد أو لا شيء
+            document.querySelectorAll('[name=fSaveAs]').forEach(c => c.addEventListener('change', () => { if (c.checked) document.querySelectorAll('[name=fSaveAs]').forEach(o => { if (o !== c) o.checked = false; }); }));
+            function keepAddr() {
+                const c = document.querySelector('[name=fSaveAs]:checked'), address = ($('fAddress')?.value || '').trim();
+                if (!c || !address) return;
+                addrs = [{key: c.value, label: c.dataset.label, address, landmark: ($('fLandmark')?.value || '').trim(), lat: loc?.lat ?? null, lng: loc?.lng ?? null}, ...addrs.filter(a => a.key !== c.value || c.value === 'other' && a.address !== address)].slice(0, 6);
+                localStorage.setItem(AK, JSON.stringify(addrs)); c.checked = false; paintAddrs();
+            }
+            paintAddrs();
+            $('fGift')?.addEventListener('change', () => { $('fGiftBox').classList.toggle('hidden', !$('fGift').checked); if ($('fGift').checked) $('fGiftName').focus(); });
+            window.toast ??= toast; // شريط البحث في الخريطة (place-picker) ينبّه بها
+
             // طرق الطلب أعلى القائمة (TAS-3046)
-            document.querySelectorAll('[data-way-tab]').forEach(b => b.addEventListener('click', () => { if (!WAYS?.[b.dataset.wayTab]) return; way = b.dataset.wayTab; localStorage.setItem(WK, way); paintWay(); }));
+            document.querySelectorAll('[data-way-tab]').forEach(b => b.addEventListener('click', () => { if (!WAYS?.[b.dataset.wayTab]) return; way = b.dataset.wayTab; localStorage.setItem(WK, way); paintWay(); if (way === 'delivery' && !zone) where(); }));
             document.querySelectorAll('[data-way]').forEach(b => b.addEventListener('click', () => {
                 way = b.dataset.way; localStorage.setItem(WK, way); $('mWay').close(); paintWay();
-                if ($('mCart')?.dataset.reopen) { delete $('mCart').dataset.reopen; $('mCart').showModal(); }
+                const back = $('mCart')?.dataset.reopen ? () => { delete $('mCart').dataset.reopen; $('mCart').showModal(); } : null;
+                way === 'delivery' && !zone && $('mAddr') ? where(back) : back?.();
             }));
             if (WAYS) {
-                const fill = {fName: me.name, fPhone: me.phone, fCar: me.car, fColor: me.color, fPlate: me.plate, fAddress: me.address};
+                const fill = {fName: me.name, fPhone: me.phone, fCar: me.car, fColor: me.color, fPlate: me.plate, fAddress: me.address, fLandmark: me.landmark};
                 Object.entries(fill).forEach(([id, v]) => { if ($(id) && v) $(id).value = v; });
                 $('fLoc')?.addEventListener('click', () => {
                     if (!navigator.geolocation) return toast(WT.loc_err);
@@ -844,12 +940,13 @@
                         const v = id => ($(id)?.value || '').trim();
                         const sub = cart.reduce((s, l) => s + lineSum(l), 0);
                         const zs = way === 'delivery' ? WAYS.delivery.zones || [] : [], min = zone && +zone.min ? +zone.min : +WAYS.delivery?.min;
-                        if (way === 'delivery' && zs.length && loc && !zone) throw new Error(WT.out);
+                        if (way === 'delivery' && zs.length && !zone) { $('mCart').close(); return where(() => $('mCart').showModal()); }
                         if (way === 'delivery' && min && sub < min) throw new Error(WT.min.replace(':m', min.toFixed(2)));
                         const radio = n => document.querySelector(`[name=${n}]:checked`)?.value;
                         const carMiss = [...document.querySelectorAll('[data-car][data-required]')].some(i => !i.value.trim());
                         const sched = radio('fWhen') === 'scheduled' && !$('fWhenBox').classList.contains('hidden');
-                        const miss = [!v('fName') && WT.name, way !== 'dine_in' && !v('fPhone') && WT.phone, way === 'curbside' && carMiss && WT.car, way === 'delivery' && !v('fAddress') && WT.address,
+                        const gift = way === 'delivery' && $('fGift')?.checked;
+                        const miss = [!v('fName') && WT.name, way !== 'dine_in' && !v('fPhone') && WT.phone, way === 'curbside' && carMiss && WT.car, way === 'delivery' && !v('fAddress') && WT.address, gift && !v('fGiftName') && WT.gift_name, gift && !v('fGiftPhone') && WT.gift_phone,
                             way === 'delivery' && zs.length && !loc && WT.map, way === 'delivery' && $('fStoreZone') && !v('fStoreZone') && G.zone, sched && !v('fAt') && WT.when,
                             way === 'dine_in' && document.querySelector('[name=fSeating]') && !radio('fSeating') && WT.seating, way === 'dine_in' && document.querySelector('[name=fSession]') && !radio('fSession') && WT.session].filter(Boolean);
                         if (miss.length) throw new Error(WT.need.replace(':f', miss.join(@js(__('، ')))));
@@ -859,14 +956,16 @@
                             seating: way === 'dine_in' ? radio('fSeating') : undefined, session: way === 'dine_in' ? radio('fSession') : undefined,
                             car: way === 'curbside' ? {model: carVal('model'), color: carVal('color'), plate: carVal('plate')} : undefined, spot: way === 'curbside' ? carVal('spot') : undefined,
                             address: way === 'delivery' ? v('fAddress') : undefined, lat: way === 'delivery' ? loc?.lat : undefined, lng: way === 'delivery' ? loc?.lng : undefined,
-                            zone_id: way === 'delivery' && v('fStoreZone') ? +v('fStoreZone') : undefined,
+                            zone_id: way === 'delivery' && v('fStoreZone') ? +v('fStoreZone') : undefined, landmark: way === 'delivery' ? v('fLandmark') || undefined : undefined,
+                            gift: gift ? {name: v('fGiftName'), phone: v('fGiftPhone'), card: v('fGiftCard') || undefined, hide_price: $('fGiftHide').checked} : undefined,
                             place: ['pickup', 'curbside'].includes(way) ? radio('fPlace') : undefined};
-                        me = {...me, name: v('fName'), phone: v('fPhone') || me.phone, ...(way === 'curbside' ? {car: v('fCar'), color: v('fColor'), plate: v('fPlate')} : {}), ...(way === 'delivery' ? {address: v('fAddress')} : {})};
+                        me = {...me, name: v('fName'), phone: v('fPhone') || me.phone, ...(way === 'curbside' ? {car: v('fCar'), color: v('fColor'), plate: v('fPlate')} : {}), ...(way === 'delivery' && !gift ? {address: v('fAddress'), landmark: v('fLandmark')} : {})};
                         localStorage.setItem(ME, JSON.stringify(me));
                     }
                     const d = await post(URL.order, body);
+                    if (way === 'delivery') keepAddr();
                     mine.push(d.track ? {id: null, track: d.track, number: d.number, kind: 'order', way, at: Date.now()} : {id: d.id, kind: 'order', way, at: Date.now()}); cart = []; save(); paintCart();
-                    $('mCart').close(); $('mNotes').value = ''; toast(T.sent); status();
+                    $('mCart').close(); $('mNotes').value = ''; if ($('fGift')?.checked) { $('fGift').checked = false; $('fGiftBox').classList.add('hidden'); ['fGiftName', 'fGiftPhone', 'fGiftCard'].forEach(id => { $(id).value = ''; }); } toast(T.sent); status();
                 } catch (err) { $('mCartErr').textContent = err.message; $('mCartErr').classList.remove('hidden'); }
                 finally { $('mSend').disabled = false; }
             });
@@ -953,9 +1052,11 @@
             // طريقة واحدة تُختار تلقائيًا، والطرق ظاهرة أعلى القائمة فلا نافذة عند الفتح إلا إن أخفاها الترتيب
             if (WAYS && !way && Object.keys(WAYS).length === 1) way = Object.keys(WAYS)[0];
             paintCart(); paintWay(); status();
+            // الموقع المحفوظ: المنطقة تُحسب بعد تحميل وحدة الخريطة (menu-map.js وحدة مؤجلة)
+            document.addEventListener('DOMContentLoaded', () => { try { const l = JSON.parse(localStorage.getItem(LK) || 'null'); if (l && WAYS?.delivery?.zones?.length) pickLoc(l.lat, l.lng); } catch {} });
             if (WAYS && !way && !document.querySelector('[data-way-tab]')) $('mWay').showModal();
             setInterval(() => { if (!document.hidden) status(); }, 15000);
-            return {cart: () => { paintCart(); $('mCart').showModal(); ensureMap(); }, way: () => $('mWay').showModal()};
+            return {cart: () => { paintCart(); $('mCart').showModal(); }, way: () => $('mWay').showModal(), where: () => { const c = $('mCart')?.open; if (c) $('mCart').close(); where(c ? () => $('mCart').showModal() : null); }};
         })();
     </script>
 </body>

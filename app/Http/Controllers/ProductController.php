@@ -171,8 +171,10 @@ class ProductController extends Controller
     /** أصناف المخزون لمكونات الطقم والوصفة: تُطلب عند فتح النافذة بدل تضمينها في كل فتح لصفحة الأصناف */
     public function stockOptions(Request $request): JsonResponse
     {
+        // sellable: صنف للبيع (يصلح مكوّن طقم)، وغيره خامة (مكوّن وصفة التصنيع)، والوحدة باسمها لا برمزها (pcs)
         return response()->json(Product::where('establishment_id', $request->user()->establishment_id)->where('type', 'stock')
-            ->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'cost'])->map(fn ($p) => $p->only(['id', 'name', 'sku', 'unit', 'cost'])));
+            ->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'cost', 'is_sellable'])
+            ->map(fn ($p) => ['unit' => __(Product::unitLabel($p->unit)), 'sellable' => (bool) $p->is_sellable] + $p->only(['id', 'name', 'sku', 'cost'])));
     }
 
     /** أصناف البيع لصفوف «البدائل والمنتجات المشابهة» في نافذة الصنف (TAS-2980) */

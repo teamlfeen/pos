@@ -393,7 +393,7 @@ class RestaurantOrders
     /** إعداد خريطة عنوان التوصيل في نقطة البيع: موقع الفرع ومناطق توصيله (نفس حساب المنيو) */
     public static function mapConfig(Branch $branch): array
     {
-        return ['shop' => $branch->lat !== null && $branch->lng !== null ? ['lat' => (float) $branch->lat, 'lng' => (float) $branch->lng] : null,
+        return ['shop' => MenuOrdering::origin($branch),
             'zones' => MenuOrdering::settings($branch)['delivery']['zones']];
     }
 
@@ -438,6 +438,8 @@ class RestaurantOrders
         $d = array_map(fn ($k) => is_string($in[$k] ?? null) ? (mb_substr(trim($in[$k]), 0, 300) ?: null) : null, array_combine($keys, $keys));
         if ($service === 'delivery') {
             $d = array_merge($d, $this->location($in, $branch)); // الموقع من الخريطة يستبدل رابط الموقع السابق
+            // الهدية من المنيو (TAS-3122) تبقى عند تعديل الطلب في نقطة البيع (لا يرسلها الكاشير)
+            $d['gift'] = MenuOrdering::gift(['gift' => $in['gift'] ?? $order->delivery['gift'] ?? null]);
         }
         $party = $order->party_id ? Party::query()->with('deliveryAddresses')->find($order->party_id) : null;
         if ($party) {
