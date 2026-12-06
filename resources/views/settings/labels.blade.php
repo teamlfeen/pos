@@ -3,7 +3,7 @@
     // خيارات القالب بصيغة النموذج (للمعاينة المصغّرة ورابط المعاينة)
     $query = fn (array $o) => ['size' => $o['size'], 'width' => $o['width'], 'height' => $o['height'], 'order' => $o['order'],
         'show' => array_values(array_diff($o['order'], $o['hide'])), 'brand_text' => $o['brand_text'], 'logo_style' => $o['logo_style'],
-        'logo_height' => $o['logo_height'], 'font' => $o['font'], 'align' => $o['align']];
+        'logo_height' => $o['logo_height'], 'font' => $o['font'], 'align' => $o['align'], 'aligns' => $o['aligns']];
     $sizeName = fn (array $o) => __(LT::SIZES[$o['size']][0]).($o['size'] === 'custom' ? ' '.$o['width'].'×'.$o['height'].' '.__('مم') : '');
     $byKey = collect($catalog)->keyBy('key');
     $doc = LT::DOCUMENT;
@@ -99,13 +99,20 @@
                     </div>
                     <div>
                         <div class="label">{{ __('العناصر وترتيبها') }}</div>
-                        <p class="mb-2 text-xs text-slate-500">{{ __('اسحب العنصر أو استخدم السهمين. الشعار واسم العلامة المتجاوران يُطبعان في سطر واحد، وكذلك السعر والرمز.') }}</p>
+                        <p class="mb-2 text-xs text-slate-500">{{ __('اسحب العنصر أو استخدم السهمين. الشعار واسم العلامة المتجاوران يُطبعان في سطر واحد، وكذلك السعر والرمز.') }} {{ __('وحدد موضع كل عنصر: يسار أو وسط أو يمين.') }}</p>
                         <ol data-els class="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
                             @foreach (LT::ELEMENTS as $k => $l)
                                 <li data-el="{{ $k }}" draggable="true" class="flex items-center gap-2 px-3 py-1.5 text-sm">
                                     <span class="cursor-grab select-none text-slate-400" aria-hidden="true">⋮⋮</span>
                                     <input type="hidden" name="order[]" value="{{ $k }}">
                                     <label class="flex flex-1 items-center gap-2"><input type="checkbox" name="show[]" value="{{ $k }}"> {{ __($l) }}</label>
+                                    {{-- محاذاة العنصر (TAS-3150): يسار ووسط ويمين كما على الملصق --}}
+                                    <span class="flex shrink-0 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700" dir="ltr" role="radiogroup" aria-label="{{ __('محاذاة :el', ['el' => __($l)]) }}" data-el-align>
+                                        @foreach (['left', 'center', 'right'] as $a)
+                                            <label class="cursor-pointer" title="{{ __(LT::ELEMENT_ALIGNS[$a]) }}"><input type="radio" name="aligns[{{ $k }}]" value="{{ $a }}" class="peer sr-only">
+                                                <span class="grid size-7 place-items-center text-slate-400 peer-checked:bg-slate-900 peer-checked:text-white peer-focus-visible:ring-2 dark:peer-checked:bg-white dark:peer-checked:text-slate-900"><svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" viewBox="0 0 16 16" aria-hidden="true">@if ($a === 'left')<path d="M2 4h12M2 8h7M2 12h10"/>@elseif ($a === 'center')<path d="M2 4h12M4.5 8h7M3 12h10"/>@else<path d="M2 4h12M7 8h7M4 12h10"/>@endif</svg></span></label>
+                                        @endforeach
+                                    </span>
                                     <button type="button" class="act" data-move="-1" aria-label="{{ __('أعلى') }}">↑</button>
                                     <button type="button" class="act" data-move="1" aria-label="{{ __('أسفل') }}">↓</button>
                                 </li>
@@ -118,7 +125,7 @@
                         <label class="col-span-2 block"><span class="flex items-center justify-between text-sm"><span class="label !mb-0">{{ __('ارتفاع الشعار') }}</span><span class="tabular-nums text-slate-500" dir="ltr"><output data-lbl-logo></output> mm</span></span>
                             <input type="range" name="logo_height" min="3" max="15" step="0.5" class="mt-2 w-full accent-black dark:accent-white"></label>
                         <div><label class="label">{{ __('حجم الخط') }}</label><select name="font" class="input">@foreach (LT::FONTS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
-                        <div><label class="label">{{ __('المحاذاة') }}</label><select name="align" class="input">@foreach (LT::ALIGNS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
+                        <div><label class="label">{{ __('المحاذاة للكل') }}</label><select name="align" class="input" data-lbl-align-all>@foreach (LT::ALIGNS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
                     </div>
                 </div>
                 <div class="min-w-0">
@@ -134,6 +141,14 @@
                 list: @js(collect($catalog)->mapWithKeys(fn ($t) => [$t['key'] => ['name' => $t['name'], 'options' => $t['options'], 'url' => $t['model'] ? route('label-templates.update', $t['model']) : null]])),
                 fresh: @js(LT::fresh()), preview: @js(route('label-templates.preview')), copyOf: @js(__('نسخة من :name')),
             };
+            // محاذاة كل عنصر: اختياره، وإلا المحاذاة العامة (البداية = يمين العربية) كما في LabelTemplates::alignOf
+            function lblAligns(aligns, all) {
+                const rtl = document.documentElement.dir === 'rtl', base = all === 'start' ? (rtl ? 'right' : 'left') : 'center';
+                document.querySelectorAll('#dlg-lbl [data-el]').forEach((li) => {
+                    const k = li.dataset.el, v = (aligns || {})[k] || base;
+                    li.querySelectorAll(`input[name="aligns[${k}]"]`).forEach((i) => { i.checked = i.value === v; });
+                });
+            }
             let lblTimer = null;
             // key: قالب للتعديل أو النسخ (copy)، وبدونه قالب جديد بالعلامة التجارية والشعار
             function lblOpen(key, copy = false) {
@@ -143,6 +158,7 @@
                 const list = document.querySelector('#dlg-lbl [data-els]');
                 order.forEach((k) => list.append(list.querySelector(`[data-el="${k}"]`)));
                 list.querySelectorAll('input[name="show[]"]').forEach((i) => { i.checked = !hide.includes(i.value); });
+                lblAligns(o.aligns, o.align);
                 lblSync();
             }
             function lblSync() {
@@ -181,13 +197,14 @@
             document.addEventListener('DOMContentLoaded', () => {
                 const form = document.querySelector('#dlg-lbl form');
                 form.addEventListener('input', (e) => { if (e.target.name === 'logo_height') form.querySelector('[data-lbl-logo]').value = e.target.value; lblPreview(); });
-                form.addEventListener('change', lblPreview);
+                form.addEventListener('change', (e) => { if (e.target.matches('[data-lbl-align-all]')) lblAligns({}, e.target.value); lblPreview(); });
                 document.querySelector('[data-lbl-frame]').addEventListener('load', () => { document.querySelector('[data-lbl-wait]').hidden = true; });
             });
             // خطأ في الحفظ: تُفتح النافذة بما كُتب فيها مع ترتيب العناصر
             window.FD_REOPEN = { ...(window.FD_REOPEN || {}), 'dlg-lbl': (v, action) => {
-                const { order, show = [], ...rest } = v;
+                const { order, show = [], aligns = {}, ...rest } = v;
                 openForm('dlg-lbl', rest, action);
+                lblAligns(aligns, rest.align);
                 const list = document.querySelector('#dlg-lbl [data-els]');
                 (order || []).forEach((k) => { const li = list.querySelector(`[data-el="${k}"]`); if (li) list.append(li); });
                 list.querySelectorAll('input[name="show[]"]').forEach((i) => { i.checked = show.includes(i.value); });

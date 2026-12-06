@@ -13,6 +13,12 @@
         $rows[] = $pair ? [$shown[$i], $shown[++$i]] : [$shown[$i]];
     }
     $bcH = max(6, min(14, round($h * 0.28, 1)));
+    // محاذاة العنصر المختارة وحده (TAS-3150)، وnull = يتبع المحاذاة العامة كما كان
+    $al = fn (string $k) => $o['aligns'][$k] ?? null;
+    // سمة style كاملة أو لا شيء، فلا يتغير الملصق بلا اختيار (القيم من قائمة ثابتة)
+    $alStyle = fn (string $k) => $al($k) ? ' style="text-align: '.$al($k).';"' : '';
+    $logoStyle = fn () => match ($al('logo')) { 'left' => ' style="margin: 0 auto 0 0;"', 'right' => ' style="margin: 0 0 0 auto;"', 'center' => ' style="margin: 0 auto;"', default => '' };
+    $rtl = \App\Support\Locales::dir() === 'rtl';
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
@@ -43,6 +49,11 @@
     .bc { display: block; margin: 0 auto; width: 100%; height: {{ $bcH }}mm; min-height: 3mm; flex: 0 1 auto; object-fit: fill; }
     .code { direction: ltr; font-size: .9em; letter-spacing: .5px; text-align: center; }
     .row { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
+    /* سطر الزوج بمحاذاة لكل عنصر: يسار ووسط ويمين فعلية */
+    .slots { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px; direction: ltr; min-width: 0; }
+    .slot { display: flex; align-items: baseline; gap: 1.5mm; min-width: 0; }
+    .slot-center { justify-content: center; } .slot-right { justify-content: flex-end; }
+    .slot .logo { margin: 0; max-width: 100%; }
     .price { font-weight: 800; font-size: {{ $small ? 1.45 : 1.7 }}em; direction: ltr; white-space: nowrap; }
     .cur { font-size: .6em; font-weight: 600; }
     .toolbar { text-align: center; padding: 10px; font-size: 14px; }
@@ -79,7 +90,17 @@
                 @endif
                 <div class="l">
                     @foreach ($rows as $row)
-                        @if ($row === ['logo', 'brand'] || $row === ['brand', 'logo'])
+                        @if (count($row) === 2 && ($al($row[0]) || $al($row[1])))
+                            <div class="slots">
+                                @foreach (['left', 'center', 'right'] as $slot)
+                                    <div class="slot slot-{{ $slot }}">@foreach ($row as $k)@if (\App\Support\LabelTemplates::alignOf($o, $k, $rtl) === $slot)@include('partials.label-element', ['k' => $k])@endif @endforeach</div>
+                                @endforeach
+                            </div>
+                            @if (in_array('price', $row, true))
+                                @isset($l['weight'])<div class="row meta"><span>{{ __('الوزن') }} <b dir="ltr">{{ number_format($l['weight'], 3) }}</b> {{ __('كجم') }}</span><span>{{ __('الكيلو') }} <b dir="ltr">{{ number_format($l['per_kg'], 2) }}</b></span></div>@endisset
+                                @isset($l['packed'])<div class="meta">{{ __('تعبئة') }} <span dir="ltr">{{ $l['packed'] }}</span>@if ($l['batch'] && $l['batch']['expires']) · {{ __('ينتهي') }} <span dir="ltr">{{ $l['batch']['expires'] }}</span>@endif</div>@endisset
+                            @endif
+                        @elseif ($row === ['logo', 'brand'] || $row === ['brand', 'logo'])
                             <div class="head">@foreach ($row as $k)@if ($k === 'logo')<img class="logo" src="{{ $logo }}" alt="">@else<span class="brand">{{ $brand }}</span>@endif @endforeach</div>
                         @elseif (in_array('price', $row, true))
                             <div class="row">
@@ -92,13 +113,13 @@
                             @isset($l['packed'])<div class="meta">{{ __('تعبئة') }} <span dir="ltr">{{ $l['packed'] }}</span>@if ($l['batch'] && $l['batch']['expires']) · {{ __('ينتهي') }} <span dir="ltr">{{ $l['batch']['expires'] }}</span>@endif</div>@endisset
                         @else
                             @switch($row[0])
-                                @case('logo')<img class="logo" src="{{ $logo }}" alt="">@break
-                                @case('brand')<div class="brand">{{ $brand }}</div>@break
-                                @case('name')<div class="name">{{ $l['name'] }}</div>@break
-                                @case('variant')@if ($l['variant'])<div class="meta">{{ $l['variant'] }}</div>@endif @break
-                                @case('barcode')@if ($l['barcode'])<div class="bcw"><img class="bc" src="{{ $l['barcode'] }}" alt="{{ $l['code'] }}"><div class="code">{{ $l['code'] }}</div></div>@endif @break
-                                @case('sku')<div class="meta" dir="ltr">{{ $l['sku'] }}</div>@break
-                                @case('batch')@if ($l['batch'] && ! isset($l['packed']))<div class="meta">{{ __('دفعة') }} <span dir="ltr">{{ $l['batch']['no'] }}</span>@if ($l['batch']['expires']) · {{ __('ينتهي') }} <span dir="ltr">{{ $l['batch']['expires'] }}</span>@endif</div>@endif @break
+                                @case('logo')<img class="logo" src="{{ $logo }}" alt=""{!! $logoStyle() !!}>@break
+                                @case('brand')<div class="brand"{!! $alStyle('brand') !!}>{{ $brand }}</div>@break
+                                @case('name')<div class="name"{!! $alStyle('name') !!}>{{ $l['name'] }}</div>@break
+                                @case('variant')@if ($l['variant'])<div class="meta"{!! $alStyle('variant') !!}>{{ $l['variant'] }}</div>@endif @break
+                                @case('barcode')@if ($l['barcode'])<div class="bcw"><img class="bc" src="{{ $l['barcode'] }}" alt="{{ $l['code'] }}"><div class="code"{!! $alStyle('barcode') !!}>{{ $l['code'] }}</div></div>@endif @break
+                                @case('sku')<div class="meta" dir="ltr"{!! $alStyle('sku') !!}>{{ $l['sku'] }}</div>@break
+                                @case('batch')@if ($l['batch'] && ! isset($l['packed']))<div class="meta"{!! $alStyle('batch') !!}>{{ __('دفعة') }} <span dir="ltr">{{ $l['batch']['no'] }}</span>@if ($l['batch']['expires']) · {{ __('ينتهي') }} <span dir="ltr">{{ $l['batch']['expires'] }}</span>@endif</div>@endif @break
                             @endswitch
                         @endif
                     @endforeach

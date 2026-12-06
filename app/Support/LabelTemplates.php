@@ -55,6 +55,9 @@ class LabelTemplates
 
     public const ALIGNS = ['center' => 'في الوسط', 'start' => 'من البداية'];
 
+    /** محاذاة كل عنصر وحده (TAS-3150)، بالاتجاه الفعلي على الملصق. العنصر بلا اختيار يتبع المحاذاة العامة كما كان */
+    public const ELEMENT_ALIGNS = ['right' => 'يمين', 'center' => 'وسط', 'left' => 'يسار'];
+
     /** خيارات القالب القياسي: شكل الملصق قبل القوالب (الاسم والمتغير والباركود والسعر والدفعة) */
     public static function standard(): array
     {
@@ -84,7 +87,14 @@ class LabelTemplates
             'logo_height' => self::clamp($o['logo_height'] ?? 5, 3, 15),
             'font' => isset(self::FONTS[$o['font'] ?? null]) ? $o['font'] : 'md',
             'align' => isset(self::ALIGNS[$o['align'] ?? null]) ? $o['align'] : 'center',
+            'aligns' => array_filter(array_intersect_key((array) ($o['aligns'] ?? []), self::ELEMENTS), fn ($a) => is_string($a) && isset(self::ELEMENT_ALIGNS[$a])),
         ];
+    }
+
+    /** محاذاة العنصر على الملصق: اختياره، وإلا المحاذاة العامة (البداية = يمين العربية ويسار الإنجليزية) */
+    public static function alignOf(array $o, string $el, bool $rtl = true): string
+    {
+        return $o['aligns'][$el] ?? ($o['align'] === 'start' ? ($rtl ? 'right' : 'left') : 'center');
     }
 
     /** خيارات النموذج: order و show (الظاهر)، والباقي كما هو */
@@ -97,7 +107,7 @@ class LabelTemplates
             'order' => $order,
             'hide' => array_values(array_diff(array_keys(self::ELEMENTS), self::list($data['show'] ?? []))),
             'brand_text' => $data['brand_text'] ?? null, 'logo_style' => $data['logo_style'] ?? null, 'logo_height' => $data['logo_height'] ?? null,
-            'font' => $data['font'] ?? null, 'align' => $data['align'] ?? null,
+            'font' => $data['font'] ?? null, 'align' => $data['align'] ?? null, 'aligns' => $data['aligns'] ?? [],
         ]);
     }
 

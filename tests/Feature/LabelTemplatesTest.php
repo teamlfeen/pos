@@ -86,6 +86,32 @@ class LabelTemplatesTest extends TestCase
         $this->get(route('label-templates.preview').'?size=custom&width=5')->assertSessionHasErrors(['width', 'height']);
     }
 
+    /** TAS-3150: موضع كل عنصر يمينًا أو وسطًا أو يسارًا، ولو كانا في سطر واحد، في الحفظ والمعاينة والطباعة */
+    public function test_each_element_has_its_own_alignment(): void
+    {
+        $this->actingAs($this->owner)->get(route('label-templates.index'))->assertOk()->assertSee('data-el-align', false)->assertSee('name="aligns[price]"', false);
+        $this->post(route('label-templates.store'), $this->form(['aligns' => ['price' => 'top']]))->assertSessionHasErrors('aligns.price');
+
+        $form = $this->form(['show' => ['name', 'price', 'sku'], 'order' => ['name', 'price', 'sku'], 'aligns' => ['name' => 'right', 'price' => 'left', 'sku' => 'right', 'bogus' => 'left']]);
+        $this->post(route('label-templates.store'), $form)->assertSessionHasNoErrors();
+        $tpl = PrintTemplate::where(['document' => LabelTemplates::DOCUMENT, 'name' => 'ملصق الرفوف'])->firstOrFail();
+        $this->assertSame(['name' => 'right', 'price' => 'left', 'sku' => 'right'], $tpl->options['aligns']);
+        $this->assertSame('center', LabelTemplates::alignOf($tpl->options, 'barcode')); // بلا اختيار = المحاذاة العامة
+
+        // السعر يسارًا والرمز يمينًا في السطر نفسه، والاسم يمينًا
+        $p = Product::where('is_active', true)->whereNull('parent_id')->where('is_weighed', false)->firstOrFail();
+        $this->post(route('labels.print'), ['label_template' => $tpl->public_id, 'items' => [['product_id' => $p->id, 'copies' => 1]]])->assertOk()
+            ->assertSee('class="name" style="text-align: right;"', false)
+            ->assertSeeInOrder(['class="slots"', 'slot slot-left', 'class="price"', 'slot slot-center', 'slot slot-right', e($p->sku)], false);
+
+        // المعاينة الحية: العكس (السعر يمينًا والرمز يسارًا)
+        $q = http_build_query($this->form(['show' => ['price', 'sku'], 'order' => ['price', 'sku'], 'aligns' => ['price' => 'right', 'sku' => 'left']]));
+        $this->get(route('label-templates.preview').'?'.$q)->assertOk()->assertSeeInOrder(['slot slot-left', 'JU-1001', 'slot slot-right', 'class="price"'], false);
+
+        // قالب بلا اختيار يبقى كما كان
+        $this->get(route('label-templates.preview').'?'.http_build_query($this->form()))->assertOk()->assertDontSee('class="slots"', false)->assertDontSee('style="text-align', false);
+    }
+
     public function test_default_per_establishment_and_per_device(): void
     {
         $this->actingAs($this->owner);

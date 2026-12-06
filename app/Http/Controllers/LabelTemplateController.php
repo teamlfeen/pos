@@ -112,6 +112,7 @@ class LabelTemplateController extends Controller
             'logo_height' => ['nullable', 'numeric', 'between:3,15'],
             'font' => ['nullable', Rule::in(array_keys(LabelTemplates::FONTS))],
             'align' => ['nullable', Rule::in(array_keys(LabelTemplates::ALIGNS))],
+            'aligns' => ['nullable', 'array'], 'aligns.*' => ['nullable', Rule::in(array_keys(LabelTemplates::ELEMENT_ALIGNS))],
         ];
     }
 
