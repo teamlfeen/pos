@@ -52,7 +52,7 @@ class MenuDesign
     public const COVER_HEIGHTS = ['sm' => ['منخفض', 170], 'md' => ['متوسط', 250], 'lg' => ['مرتفع', 360]];
 
     /** ما يظهر على الصنف */
-    public const SHOW = ['images' => 'صور الأصناف', 'desc' => 'الوصف والمكونات', 'cal' => 'السعرات', 'popular_row' => 'شريط «الأكثر طلبًا» أعلى القائمة'];
+    public const SHOW = ['images' => 'صور الأصناف', 'desc' => 'الوصف والمكونات', 'cal' => 'السعرات', 'popular_row' => 'شريط «الأكثر طلبًا» أعلى القائمة', 'price_note' => 'سطر العملة والضريبة أسفل المنيو'];
 
     /** الشارات: popular تُحسب من المبيعات، والباقي من وسوم الصنف (other = بقية الوسوم مثل نباتي وتوصية الشيف) */
     public const BADGES = ['new' => 'جديد', 'popular' => 'الأكثر طلبًا', 'spicy' => 'حار', 'other' => 'بقية الوسوم (نباتي، توصية الشيف…)'];
@@ -161,7 +161,7 @@ class MenuDesign
         'font' => 'cairo', 'font_head' => 'cairo', 'radius' => 'lg', 'shadow' => 'none',
         'cover' => ['on' => false, 'image' => null, 'video' => null, 'logo' => true, 'title' => null, 'title_en' => null, 'tagline' => null, 'tagline_en' => null, 'height' => 'md', 'overlay' => 40, 'style' => 'banner', 'spaced' => false],
         'cats' => 'chips', 'items' => 'row',
-        'show' => ['images' => true, 'desc' => true, 'cal' => true, 'popular_row' => true],
+        'show' => ['images' => true, 'desc' => true, 'cal' => true, 'popular_row' => true, 'price_note' => true],
         'badges' => ['new' => true, 'popular' => true, 'spicy' => true, 'other' => true],
         // المنيو الإبداعي (TAS-2973)
         'font_title' => null,

@@ -17573,5 +17573,6 @@
     "زر + على الصنف": "The + button on an item",
     "يضيف إلى السلة مباشرة": "Adds to the cart right away",
     "يفتح تفاصيل الصنف": "Opens the item details",
-    "الضغط على الصنف نفسه يفتح صوره ووصفه دائمًا. والصنف الذي فيه خيار إجباري تُفتح نافذته ليختار الزبون.": "Tapping the item itself always opens its photos and description. An item with a required choice opens its window so the customer can choose."
+    "الضغط على الصنف نفسه يفتح صوره ووصفه دائمًا. والصنف الذي فيه خيار إجباري تُفتح نافذته ليختار الزبون.": "Tapping the item itself always opens its photos and description. An item with a required choice opens its window so the customer can choose.",
+    "سطر العملة والضريبة أسفل المنيو": "Currency and VAT line at the bottom of the menu"
 }

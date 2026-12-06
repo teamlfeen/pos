@@ -402,7 +402,7 @@
         @if ($contactPos === 'footer' && $links)
             @include('restaurant.partials.contact-links', ['class' => 'mb-4 mt-2', 'brand' => $brandIcons])
         @endif
-        <p class="text-center text-xs text-slate-500" data-price-note>{{ $est->vat_number ? __('الأسعار بالريال السعودي شاملة ضريبة القيمة المضافة.') : __('الأسعار بالريال السعودي.') }}</p>
+        @if ($d['show']['price_note'])<p class="text-center text-xs text-slate-500" data-price-note>{{ ! $est->vat_number ? __('الأسعار بالريال السعودي.') : ($est->prices_include_vat ? __('الأسعار بالريال السعودي شاملة ضريبة القيمة المضافة.') : __('الأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.')) }}</p>@endif
         @if (! empty($contact['address']))<p class="mt-1 text-center text-xs text-slate-500">{{ $branch->name }} — {{ $contact['address'] }}</p>@endif
         </div>
     </main>
@@ -459,10 +459,12 @@
                 <button type="button" data-gs="-1" class="absolute start-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-slate-900 shadow max-sm:hidden" aria-label="{{ __('السابقة') }}"><svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
                 <button type="button" data-gs="1" class="absolute end-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-slate-900 shadow max-sm:hidden" aria-label="{{ __('التالية') }}"><svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
                 <div id="mDots" class="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center gap-1.5"></div>
+                {{-- الإغلاق أعلى الصورة حين يكون للصنف صورة أو فيديو --}}
+                <button type="button" class="absolute end-3 top-3 z-10 grid size-9 place-items-center rounded-full bg-black/55 text-white shadow backdrop-blur-sm hover:bg-black/70" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}" data-gal-close>✕</button>
             </div>
             <div class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
                 <div class="min-w-0"><h3 id="mItemName" class="text-lg font-bold"></h3><div id="mItemTags" class="mt-1 flex flex-wrap gap-1 empty:hidden"></div><p id="mItemDesc" class="text-sm text-slate-500"></p><p id="mItemCal" class="mt-0.5 text-xs text-slate-500"></p></div>
-                <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+                <button type="button" id="mItemX" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
             </div>
             <div id="mItemBody" class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
                 <div id="mInfo" class="space-y-3 text-sm empty:hidden"></div>
@@ -933,6 +935,7 @@
             function paintMedia() {
                 media = SHOW.images ? [...(cur.video ? [{v: cur.video.url, img: cur.video.poster || cur.img}] : []), ...(cur.gallery || (cur.img ? [cur.img] : [])).map(u => ({img: u}))] : [];
                 $('mGal').classList.toggle('hidden', !media.length);
+                $('mItemX').classList.toggle('hidden', !!media.length);
                 $('mSlides').innerHTML = media.map((m, k) => `<div class="flex w-full shrink-0 snap-center justify-center">${m.v
                     ? `<video src="${esc(m.v)}" ${m.img ? `poster="${esc(m.img)}"` : ''} class="h-52 w-full bg-black object-contain" controls muted playsinline preload="metadata"></video>`
                     : `<img src="${esc(m.img)}" alt="" data-z="${k}" class="max-h-[40dvh] w-full cursor-zoom-in object-contain" ${k ? 'loading="lazy"' : ''}>`}</div>`).join('');
