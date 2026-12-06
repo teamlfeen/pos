@@ -173,7 +173,10 @@ class StoreBnplOwnAccountTest extends TestCase
         $this->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('data-sandbox', false)->assertDontSee('data-env-choice', false);
 
         // البيئتان متاحتان: التاجر يختار، والأصل الإنتاج
-        $this->actingAs($admin, 'platform')->put(route('admin.stores.payment-env', $est), ['kind' => 'test', 'envs' => ['live', 'test']]);
+        $this->actingAs($admin, 'platform')->withSession(['locale' => 'en'])->put(route('admin.stores.payment-env', $est), ['kind' => 'test', 'envs' => ['live', 'test']])
+            ->assertSessionHas('status', fn (string $s) => str_contains($s, 'Production, Test'));
+        $this->get(route('admin.stores.show', $est))->assertSee('Test account · Production, Test');
+        session()->forget('locale');
         $this->actingAs($this->owner, 'web')->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('data-env-choice', false);
         $this->saveTamara(['live' => 1]);
         $this->assertSame('https://api.tamara.co', $url());

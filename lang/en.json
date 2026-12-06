@@ -14747,7 +14747,7 @@
     "رفضت :provider المفتاح السري أو رمز التاجر.": ":provider rejected the secret key or merchant code.",
     "مفاتيح :provider صحيحة، ورابط الإشعارات جاهز.": ":provider keys are valid and the webhook is ready.",
     "رفضت :provider رمز الواجهة. تأكد أنه لبيئة :env.": ":provider rejected the API token. Make sure it is for the :env environment.",
-    "التجربة": "test",
+    "التجربة": "Test",
     ":amount ر.س فأكثر": "SAR :amount or more",
     "أسبوعية": "Weekly",
     "أضف حساب التسوية (الآيبان) وانتظر اعتماده قبل طلب التسوية.": "Add your payout account (IBAN) and wait for its approval before requesting a payout.",
