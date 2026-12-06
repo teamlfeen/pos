@@ -76,11 +76,12 @@ class ProductLibraryOffTest extends TestCase
 
     public function test_map_cleans_names_brand_size_and_category(): void
     {
+        \App\Services\LibraryImport\Normalizer::useOverrides([]); // المصدر كما هو، بلا التصحيحات المراجعة
         $row = OpenFoodFacts::map(['code' => '6281007000123', 'product_name' => 'حليب طازج كامل الدسم', 'product_name_en' => 'Fresh Milk', 'brands' => ['xx:السعر 10 ريال', 'en:Almarai'],
             'product_quantity' => 1000, 'product_quantity_unit' => 'ml', 'image_front_url' => 'https://images.openfoodfacts.org/x.jpg']);
-        $this->assertSame('حليب طازج كامل الدسم 1 لتر', $row['name']);
-        $this->assertSame('Almarai Fresh Milk 1 L', $row['name_en']);
-        $this->assertSame('Almarai', $row['brand']);
+        $this->assertSame('المراعي حليب طازج كامل الدسم 1 لتر', $row['name']);
+        $this->assertSame('Almarai Fresh Milk 1L', $row['name_en']);
+        $this->assertSame(['المراعي', 'Almarai'], [$row['brand'], $row['brand_en']]);
         $this->assertSame(['ألبان وأجبان', 'Dairy & cheese'], [$row['category'], $row['category_en']]);
         $this->assertSame([1.0, 'l'], [$row['net_amount'], $row['net_unit']]);
 
@@ -94,11 +95,12 @@ class ProductLibraryOffTest extends TestCase
         $this->assertSame('مجمدات', OpenFoodFacts::category('آيس كريم فانيلا')[0]);
 
         $noisy = OpenFoodFacts::map(['code' => '6281007063081', 'product_name' => '6281007063081 Almarai Lite mozzarella cheese 180g في ٣٠ غرام ٧٠ سعرة حرارية']);
-        $this->assertSame('Almarai Lite mozzarella cheese 180g', $noisy['name']);
-        $this->assertSame('Almarai Lite mozzarella cheese 180g', $noisy['name_en']);
+        $this->assertSame('Almarai Lite Mozzarella Cheese 180g', $noisy['name']);
+        $this->assertSame('Almarai Lite Mozzarella Cheese 180g', $noisy['name_en']);
 
         $this->assertNull(OpenFoodFacts::map(['code' => '0000546102000']));
         $this->assertNull(OpenFoodFacts::map(['code' => '12', 'product_name' => 'x y']));
+        \App\Services\LibraryImport\Normalizer::useOverrides(null);
     }
 
     public function test_import_splits_large_prefixes_resumes_and_skips_duplicates(): void

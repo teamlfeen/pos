@@ -150,8 +150,11 @@ class OpenFoodFacts
                         $updated++;
                     }
                 } else {
-                    $row['search'] = ProductLibraryItem::fold(implode(' ', [$row['name'], $row['name_en'], $row['brand'], $row['category'], $row['category_en']]));
-                    $insert[] = $row + ['product_library_id' => $library->id, 'unit' => 'pcs', 'price' => 0, 'adopted' => 0, 'created_at' => $now, 'updated_at' => $now];
+                    $item = new ProductLibraryItem($row + ['product_library_id' => $library->id, 'unit' => 'pcs']);
+                    $item->setRelation('library', $library);
+                    $issues = $item->problems($library);
+                    $row['search'] = ProductLibraryItem::fold(implode(' ', [$row['name'], $row['name_en'], $row['brand'], $row['brand_en'], $row['category'], $row['category_en']]));
+                    $insert[] = $row + ['issues' => $issues ? json_encode($issues) : null, 'is_valid' => ! $issues, 'product_library_id' => $library->id, 'unit' => 'pcs', 'price' => 0, 'adopted' => 0, 'created_at' => $now, 'updated_at' => $now];
                     $added++;
                 }
             }
@@ -181,18 +184,11 @@ class OpenFoodFacts
         $brand = collect((array) ($h['brands'] ?? []))->map(fn ($b) => trim(preg_replace('/^[a-z]{2}:/', '', (string) $b)))
             ->first(fn ($b) => $b !== '' && mb_strlen($b) <= 60 && ! preg_match('/\d|سعر|ريال|price|sar\b/iu', $b));
         [$amount, $unit] = self::size($h['product_quantity'] ?? null, (string) ($h['product_quantity_unit'] ?? ''));
-        $label = fn (string $name, bool $arabic) => mb_substr(trim(implode(' ', array_filter([
-            $brand && preg_match('/\p{Arabic}/u', $brand) === (int) $arabic && ! str_contains(ProductLibraryItem::fold($name), ProductLibraryItem::fold($brand)) ? $brand : null,
-            $name,
-            $amount && ! preg_match('/\d/u', $name) ? self::sizeText($amount, $unit, $arabic) : null,
-        ]))), 0, 255);
-        [$cat, $catEn] = self::category(implode(' ', [$ar, $en]));
         $image = collect([$h['image_front_url'] ?? null, $h['image_front_small_url'] ?? null])->first(fn ($u) => is_string($u) && str_starts_with($u, 'https://images.openfoodfacts.org/') && strlen($u) <= 500);
+        // القاعدة الموحدة (TAS-3103): العلامة + المنتج + الحجم، والعلامة من المعجم، والحجم من الاسم إن غاب عن المصدر
+        $row = Normalizer::normalize(['barcode' => $code, 'name' => $ar ?: $en, 'name_en' => $en, 'brand' => $brand ? mb_substr($brand, 0, 120) : null, 'net_amount' => $amount, 'net_unit' => $unit]);
 
-        return [
-            'barcode' => $code, 'name' => $label($ar ?: $en, (bool) $ar), 'name_en' => $en ? $label($en, false) : null, 'brand' => $brand ? mb_substr($brand, 0, 120) : null,
-            'category' => $cat, 'category_en' => $catEn, 'net_amount' => $amount, 'net_unit' => $unit, 'image_url' => $image,
-        ];
+        return ['barcode' => $code, 'image_url' => $image] + $row;
     }
 
     /** @return array{?float, ?string} */
@@ -212,13 +208,6 @@ class OpenFoodFacts
         }
 
         return [round($amount, 3), $unit];
-    }
-
-    private static function sizeText(float $amount, string $unit, bool $arabic): string
-    {
-        $n = rtrim(rtrim(number_format($amount, 3, '.', ''), '0'), '.');
-
-        return $n.' '.($arabic ? \App\Models\Product::NET_UNITS[$unit] : ['g' => 'g', 'kg' => 'kg', 'ml' => 'ml', 'l' => 'L'][$unit]);
     }
 
     /** @return array{string, string} */

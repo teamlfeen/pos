@@ -17272,5 +17272,21 @@
     "فتح صفحة السلة": "Open the cart page",
     "التنبيه أعلى السلة": "The notice above the cart",
     "قسم «قد يعجبك أيضًا»": "The “You may also like” section",
-    "قد يعجبك أيضًا": "You may also like"
+    "قد يعجبك أيضًا": "You may also like",
+    "لا اسم عربي": "No Arabic name",
+    "لا اسم إنجليزي": "No English name",
+    "بلا علامة تجارية": "No brand",
+    "بلا حجم": "No size",
+    "الاسم لا يتبع القاعدة (العلامة + المنتج + الحجم)": "Name does not follow the rule (brand + product + size)",
+    "رموز غير مقبولة في الاسم": "Unaccepted symbols in the name",
+    "مكرر": "Duplicate",
+    "المتوقع: «:ar» و«:en».": "Expected: “:ar” and “:en”.",
+    "ولم يُستورد :n صفًا يخالف قاعدة التسمية (العلامة + المنتج + الحجم بالعربية والإنجليزية).": ":n rows that break the naming rule (brand + product + size in Arabic and English) were not imported.",
+    "حالة التدقيق": "Review status",
+    "مطابق للقاعدة": "Follows the rule",
+    "يحتاج تصحيحًا": "Needs correction",
+    "القاعدة: العلامة + المنتج + النوع أو النكهة + الحجم، مثل «المراعي حليب طازج كامل الدسم 1 لتر» و«Almarai Fresh Full Fat Milk 1L».": "Rule: brand + product + type or flavour + size, e.g. “المراعي حليب طازج كامل الدسم 1 لتر” and “Almarai Fresh Full Fat Milk 1L”.",
+    "العلامة بالإنجليزية": "Brand in English",
+    "عدد العبوات": "Pack count",
+    "الصف الذي لا يتبع قاعدة التسمية (العلامة + المنتج + الحجم بالعربية والإنجليزية) لا يُستورد.": "Rows that do not follow the naming rule (brand + product + size in Arabic and English) are not imported."
 }

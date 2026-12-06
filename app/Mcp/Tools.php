@@ -772,7 +772,7 @@ class Tools
         }
 
         return ['enabled' => (bool) $lib->enabledIds($est), 'items' => $lib->search($est, (string) ($a['search'] ?? ''), 20)->map(fn ($i) => ['item' => $i->id, 'name' => $i->name, 'name_en' => $i->name_en,
-            'barcode' => $i->barcode, 'brand' => $i->brand, 'category' => $i->category, 'size' => $i->sizeLabel(), 'suggested_price' => $lib->needsPrice($i) ? null : $lib->priceFor($est, $i)])->values()->all()];
+            'barcode' => $i->barcode, 'brand' => $i->brandLabel(), 'category' => $i->category, 'size' => $i->sizeLabel(), 'suggested_price' => $lib->needsPrice($i) ? null : $lib->priceFor($est, $i)])->values()->all()];
     }
 
     private function libraryAdd(array $a): array

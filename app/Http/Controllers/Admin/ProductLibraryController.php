@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ProductLibrary;
 use App\Models\ProductLibraryItem;
+use App\Services\LibraryAudit;
 use App\Services\LibraryImport\OpenFoodFacts;
 use App\Support\ActivityCatalog;
 use App\Support\ProductImage;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -25,7 +27,8 @@ class ProductLibraryController extends Controller
 {
     /** أعمدة ملف الاستيراد بالترتيب (الصف الأول عناوين بهذه الأسماء أو بالعربية) */
     public const COLUMNS = [
-        'name' => ['name', 'الاسم'], 'name_en' => ['name_en', 'الاسم بالإنجليزية'], 'barcode' => ['barcode', 'الباركود'],
+        'name' => ['name', 'الاسم'], 'name_en' => ['name_en', 'الاسم بالإنجليزية'], 'brand' => ['brand', 'العلامة'], 'brand_en' => ['brand_en', 'العلامة بالإنجليزية'],
+        'barcode' => ['barcode', 'الباركود'],
         'category' => ['category', 'التصنيف'], 'category_en' => ['category_en', 'التصنيف بالإنجليزية'], 'size' => ['size', 'الحجم'],
         'unit' => ['unit', 'الوحدة'], 'price' => ['price', 'السعر'], 'image' => ['image', 'الصورة'],
     ];
@@ -56,12 +59,19 @@ class ProductLibraryController extends Controller
     public function show(Request $request, ProductLibrary $library): View
     {
         $q = trim((string) $request->query('q'));
+        // التدقيق (TAS-3103): المطابق للقاعدة (valid)، أو المخالف كله (invalid)، أو سبب واحد من ProductLibraryItem::ISSUES
+        $status = (string) $request->query('status');
+        $status = in_array($status, ['valid', 'invalid', ...array_keys(ProductLibraryItem::ISSUES)], true) ? $status : '';
         $items = $library->items()
             ->when($q !== '', fn ($x) => preg_match('/^\d{6,}$/', $q) ? $x->where('barcode', $q)
                 : $x->where('search', 'like', '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], ProductLibraryItem::fold($q)).'%'))
+            ->when($status === 'valid', fn ($x) => $x->where('is_valid', true))
+            ->when($status === 'invalid', fn ($x) => $x->where('is_valid', false))
+            ->when(isset(ProductLibraryItem::ISSUES[$status]), fn ($x) => $x->where('issues', 'like', '%"'.$status.'"%'))
             ->orderBy('category')->orderBy('name')->paginate(50)->withQueryString();
 
-        return view('admin.library', ['library' => $library, 'items' => $items, 'q' => $q, 'kinds' => ActivityCatalog::kinds(), 'columns' => self::COLUMNS]);
+        return view('admin.library', ['library' => $library, 'items' => $items, 'q' => $q, 'status' => $status, 'stats' => app(LibraryAudit::class)->stats($library),
+            'kinds' => ActivityCatalog::kinds(), 'columns' => self::COLUMNS]);
     }
 
     /**
@@ -85,7 +95,7 @@ class ProductLibraryController extends Controller
 
     public function storeItem(Request $request, ProductLibrary $library): RedirectResponse
     {
-        $item = $library->items()->create($this->itemData($request));
+        $item = $library->items()->create($this->itemData($request, $library));
         $this->image($request, $item);
 
         return back()->with('status', __('أُضيف «:name» إلى المكتبة.', ['name' => $item->name]));
@@ -94,7 +104,7 @@ class ProductLibraryController extends Controller
     public function updateItem(Request $request, ProductLibrary $library, ProductLibraryItem $item): RedirectResponse
     {
         abort_unless($item->product_library_id === $library->id, 404);
-        $item->update($this->itemData($request, $item));
+        $item->update($this->itemData($request, $library, $item));
         $this->image($request, $item);
 
         return back()->with('status', __('حُفظ «:name».', ['name' => $item->name]));
@@ -134,7 +144,7 @@ class ProductLibraryController extends Controller
             return back()->withErrors(['file' => __('الصف الأول يجب أن يكون عناوين الأعمدة، وفيها الاسم والسعر على الأقل.')]);
         }
 
-        [$added, $updated, $skipped, $images] = [0, 0, 0, 0];
+        [$added, $updated, $skipped, $images, $invalid] = [0, 0, 0, 0, 0];
         foreach (array_slice($lines, 0, 5000) as $line) {
             if (trim($line) === '') {
                 continue;
@@ -151,11 +161,17 @@ class ProductLibraryController extends Controller
             $barcode = preg_replace('/\D/', '', $get('barcode')) ?: null;
             [$amount, $netUnit] = self::size($get('size'));
             $row = [
-                'name' => $name, 'name_en' => $get('name_en') ?: null, 'barcode' => $barcode, 'category' => mb_substr($get('category'), 0, 100) ?: null,
+                'name' => $name, 'name_en' => $get('name_en') ?: null, 'brand' => mb_substr($get('brand'), 0, 120) ?: null, 'brand_en' => mb_substr($get('brand_en'), 0, 120) ?: null, 'barcode' => $barcode, 'category' => mb_substr($get('category'), 0, 100) ?: null,
                 'category_en' => mb_substr($get('category_en'), 0, 100) ?: null, 'net_amount' => $amount, 'net_unit' => $netUnit,
                 'unit' => self::unit($get('unit')), 'price' => round($price, 2),
             ];
             $item = ($barcode ? $library->items()->where('barcode', $barcode)->first() : null) ?? $library->items()->where('name', $name)->first();
+            // الصف المخالف لقاعدة التسمية لا يُستورد (TAS-3103)
+            if ($this->ruleErrors($library, $row, $item)) {
+                $invalid++;
+
+                continue;
+            }
             if ($item) {
                 $item->update($row);
                 $updated++;
@@ -169,7 +185,8 @@ class ProductLibraryController extends Controller
             }
         }
 
-        return back()->with('status', __('الاستيراد: أُضيف :a، وحُدِّث :u، وتُخطّي :s، وصور :i.', ['a' => $added, 'u' => $updated, 's' => $skipped, 'i' => $images]));
+        return back()->with('status', __('الاستيراد: أُضيف :a، وحُدِّث :u، وتُخطّي :s، وصور :i.', ['a' => $added, 'u' => $updated, 's' => $skipped, 'i' => $images])
+            .($invalid ? ' '.__('ولم يُستورد :n صفًا يخالف قاعدة التسمية (العلامة + المنتج + الحجم بالعربية والإنجليزية).', ['n' => $invalid]) : ''));
     }
 
     /** «1 لتر»، «500g»، «330 مل» → [500, 'g'] */
@@ -251,11 +268,14 @@ class ProductLibraryController extends Controller
         return $data + ['kinds' => [], 'is_active' => $request->boolean('is_active')];
     }
 
-    private function itemData(Request $request, ?ProductLibraryItem $item = null): array
+    private function itemData(Request $request, ProductLibrary $library, ?ProductLibraryItem $item = null): array
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
+            'brand' => ['nullable', 'string', 'max:120'],
+            'brand_en' => ['nullable', 'string', 'max:120'],
+            'pack' => ['nullable', 'integer', 'min:2', 'max:500'],
             'barcode' => ['nullable', 'string', 'max:64', 'regex:/^\d{6,}$/'],
             'category' => ['nullable', 'string', 'max:100'],
             'category_en' => ['nullable', 'string', 'max:100'],
@@ -267,7 +287,38 @@ class ProductLibraryController extends Controller
         ], ['barcode.regex' => __('الباركود أرقام فقط (6 على الأقل).')], ['name' => __('الاسم'), 'price' => __('السعر المقترح'), 'barcode' => __('الباركود')]);
         unset($data['image']);
         $data['net_unit'] = $data['net_amount'] ?? null ? ($data['net_unit'] ?? null) : null;
+        $data['pack'] = $data['net_unit'] ? ($data['pack'] ?? null) : null;
+        if ($errors = $this->ruleErrors($library, $data, $item)) {
+            throw ValidationException::withMessages($errors);
+        }
 
         return $data;
+    }
+
+    /**
+     * قاعدة التسمية (TAS-3103) على الصنف قبل حفظه: «العلامة + المنتج + الحجم» بالعربية والإنجليزية، والعلامة والحجم
+     * حسب المكتبة، والتصنيف، ولا اسم مكرر في المكتبة. @return array<string, string> رسائل الحقول
+     */
+    private function ruleErrors(ProductLibrary $library, array $data, ?ProductLibraryItem $item): array
+    {
+        $probe = ($item ? clone $item : new ProductLibraryItem)->fill($data + ['unit' => 'pcs']);
+        $issues = $probe->problems($library);
+        if ($library->items()->where('name', $probe->name)->when($item, fn ($q) => $q->whereKeyNot($item->id))->exists()) {
+            $issues[] = 'duplicate';
+        }
+        $field = ['ar' => 'name', 'en' => 'name_en', 'brand' => 'brand', 'size' => 'net_amount', 'pattern' => 'name', 'category' => 'category', 'symbols' => 'name', 'duplicate' => 'name'];
+        $errors = [];
+        foreach ($issues as $k) {
+            $msg = __(ProductLibraryItem::ISSUES[$k]);
+            if ($k === 'pattern') {
+                $msg .= '. '.__('المتوقع: «:ar» و«:en».', [
+                    'ar' => ProductLibraryItem::compose($probe->brand, (string) $probe->name, null, null, null, true).($probe->sizeText(true) ? ' '.$probe->sizeText(true) : ''),
+                    'en' => ProductLibraryItem::compose($probe->brand_en, (string) $probe->name_en, null, null, null, false).($probe->sizeText(false) ? ' '.$probe->sizeText(false) : ''),
+                ]);
+            }
+            $errors[$field[$k]] = isset($errors[$field[$k]]) ? $errors[$field[$k]].' — '.$msg : $msg;
+        }
+
+        return $errors;
     }
 }

@@ -48,14 +48,15 @@ class ProductLibraryTest extends TestCase
 
     public function test_seeded_libraries_have_sized_names_and_by_kilo_produce(): void
     {
-        $this->assertSame(['grocery', 'cafe', 'sweets'], Library::orderBy('id')->pluck('key')->all());
-        $this->assertGreaterThan(150, $this->grocery->items()->count());
-        $milk = $this->item('حليب طازج كامل الدسم 1 لتر');
-        $this->assertSame('Fresh full-fat milk 1 L', $milk->name_en);
+        $this->assertSame(['grocery', 'cafe', 'sweets', 'pharmacy', 'perfumes', 'electronics', 'clothing', 'household'], Library::orderBy('id')->pluck('key')->all());
+        $this->assertGreaterThan(400, $this->grocery->items()->count());
+        $milk = $this->item('المراعي حليب طازج كامل الدسم 1 لتر');
+        $this->assertSame('Almarai Fresh Full Fat Milk 1L', $milk->name_en);
+        $this->assertSame(['المراعي', 'Almarai'], [$milk->brand, $milk->brand_en]);
         $this->assertSame('ألبان وأجبان', $milk->category);
-        $this->assertSame('Dairy & cheese', $milk->category_en);
+        $this->assertSame('Dairy & Cheese', $milk->category_en);
         $this->assertSame(['l', 1.0], [$milk->net_unit, $milk->net_amount]);
-        $this->assertTrue($this->grocery->items()->where('name', 'حليب طازج كامل الدسم 2 لتر')->exists());
+        $this->assertTrue($this->grocery->items()->where('name', 'المراعي حليب طازج كامل الدسم 2 لتر')->exists());
         $tomato = $this->item('طماطم');
         $this->assertSame(['kg', null], [$tomato->unit, $tomato->net_amount]);
         // التكرار لا يضاعف الأصناف
@@ -71,17 +72,17 @@ class ProductLibraryTest extends TestCase
         $this->assertSame([$this->grocery->id], $lib->enabledIds($est));
 
         $hits = $this->actingAs($this->owner)->getJson(route('products.library.search', ['q' => 'حليب طازج']))->assertOk()->json('items');
-        $this->assertContains('حليب طازج كامل الدسم 1 لتر', array_column($hits, 'name'));
-        $milk = $this->item('حليب طازج كامل الدسم 1 لتر');
+        $this->assertContains('المراعي حليب طازج كامل الدسم 1 لتر', array_column($hits, 'name'));
+        $milk = $this->item('المراعي حليب طازج كامل الدسم 1 لتر');
         $milk->update(['barcode' => '6281007000017']);
         $this->getJson(route('products.library.search', ['q' => '6281007000017']))->assertOk()->assertJsonPath('items.0.id', $milk->id);
 
-        $res = $this->postJson(route('products.library.adopt', $milk))->assertCreated()->assertJsonPath('product.name', 'حليب طازج كامل الدسم 1 لتر')
+        $res = $this->postJson(route('products.library.adopt', $milk))->assertCreated()->assertJsonPath('product.name', 'المراعي حليب طازج كامل الدسم 1 لتر')
             ->assertJsonPath('product.barcode', '6281007000017');
         $p = Product::findOrFail($res->json('product.id'));
         $this->assertSame($est->id, $p->establishment_id);
         $this->assertEquals($lib->priceFor($est->refresh(), $milk), (float) $p->price);
-        $this->assertSame('Fresh full-fat milk 1 L', $p->name_en);
+        $this->assertSame('Almarai Fresh Full Fat Milk 1L', $p->name_en);
         $this->assertSame(['l', 1.0], [$p->net_unit, (float) $p->net_amount]);
         $this->assertSame('ألبان وأجبان', $p->category?->name);
         $this->assertSame(1, $milk->refresh()->adopted);
@@ -92,7 +93,7 @@ class ProductLibraryTest extends TestCase
         $this->assertSame(1, Product::where('establishment_id', $est->id)->where('name', $milk->name)->count());
 
         // سعر يكتبه التاجر من صفحة الأصناف
-        $rice = $this->item('أرز بسمتي 5 كغ');
+        $rice = $this->item('أبو كاس أرز بسمتي 5 كغ');
         $this->from(route('products'))->post(route('products.library.adopt', $rice), ['price' => 49.5])->assertRedirect(route('products'))->assertSessionHas('status');
         $this->assertEquals(49.5, Product::where('establishment_id', $est->id)->where('name', $rice->name)->value('price'));
     }
@@ -101,7 +102,7 @@ class ProductLibraryTest extends TestCase
     {
         $est = $this->owner->establishment;
         $est->update(['prices_include_vat' => false]);
-        $water = $this->item('مياه شرب معبأة 1.5 لتر');
+        $water = $this->item('نوفا مياه شرب 1.5 لتر × 6');
         $rate = (float) \App\Services\Tax::default($est)?->rate;
         $this->assertEquals(round($water->price / (1 + $rate / 100), 2), app(ProductLibrary::class)->priceFor($est->refresh(), $water));
 
@@ -113,7 +114,7 @@ class ProductLibraryTest extends TestCase
         $this->postJson(route('products.library.adopt', $latte))->assertCreated();
         $this->post(route('products.library.toggle', $this->grocery), ['on' => 0]);
         $this->assertSame([$cafe->id], app(ProductLibrary::class)->enabledIds($est->refresh()));
-        $this->getJson(route('products.library.search', ['q' => 'حليب']))->assertOk()->assertJsonCount(0, 'items');
+        $this->getJson(route('products.library.search', ['q' => 'أرز بسمتي']))->assertOk()->assertJsonCount(0, 'items');
 
         // المكتبة الموقوفة من المنصة لا تُضاف منها
         $cafe->update(['is_active' => false]);
@@ -130,9 +131,9 @@ class ProductLibraryTest extends TestCase
     {
         $register = CashRegister::whereIn('branch_id', $this->owner->branchIds())->firstOrFail();
         $this->actingAs($this->owner)->get(route('pos', ['register' => $register->id]))->assertOk()->assertSee(route('products.library.search'), false);
-        $chips = $this->item('رقائق بطاطس بالملح 23 غ');
+        $chips = $this->item('ليز رقائق بطاطس بالملح 23 غ');
         $res = $this->postJson(route('pos.library', [$register, $chips]))->assertCreated()
-            ->assertJsonPath('product.name', 'رقائق بطاطس بالملح 23 غ')->assertJsonPath('product.stocked', true)->assertJsonPath('product.category', 'وجبات خفيفة');
+            ->assertJsonPath('product.name', 'ليز رقائق بطاطس بالملح 23 غ')->assertJsonPath('product.stocked', true)->assertJsonPath('product.category', 'وجبات خفيفة وحلويات');
         $this->assertArrayHasKey('vat', $res->json('product'));
         $this->assertArrayHasKey('barcodes', $res->json('product'));
 
@@ -143,7 +144,7 @@ class ProductLibraryTest extends TestCase
 
     public function test_products_page_and_onboarding_show_library(): void
     {
-        $this->actingAs($this->owner)->get(route('products', ['q' => 'شامبو']))->assertOk()->assertSee('data-library-hits', false)->assertSee('شامبو للشعر 400 مل');
+        $this->actingAs($this->owner)->get(route('products', ['q' => 'شامبو']))->assertOk()->assertSee('data-library-hits', false)->assertSee('بانتين شامبو العناية اليومية 400 مل');
         $this->get(route('products'))->assertOk()->assertSee('data-library-card', false)->assertSee(__('مفعّلة · إيقاف'));
         $this->withHeader('X-Live', '1')->get(route('products', ['q' => 'شامبو']))->assertOk()->assertSee('listExtra', false);
         $this->flushHeaders();
@@ -168,15 +169,15 @@ class ProductLibraryTest extends TestCase
         $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
         $this->actingAs($admin, 'platform')->get(route('admin.libraries.index'))->assertOk()->assertSee('بقالة وسوبر ماركت');
 
-        $this->post(route('admin.libraries.store'), ['name' => 'صيدلية', 'name_en' => 'Pharmacy', 'kinds' => ['pharmacy'], 'is_active' => 1])->assertRedirect();
-        $ph = Library::where('name', 'صيدلية')->firstOrFail();
+        $this->post(route('admin.libraries.store'), ['name' => 'صيدلية تجريبية', 'name_en' => 'Test pharmacy', 'kinds' => ['pharmacy'], 'is_active' => 1])->assertRedirect();
+        $ph = Library::where('name', 'صيدلية تجريبية')->firstOrFail();
         $this->assertSame(['pharmacy'], $ph->kinds);
         $this->post(route('admin.libraries.store'), ['name' => 'x', 'kinds' => ['nope']])->assertSessionHasErrors('kinds.0');
 
-        $csv = "name,name_en,barcode,category,size,unit,price,image\n"
-            ."بنادول 500 ملغ,Panadol 500 mg,6285000000011,أدوية,24 pc,علبة,12.5,https://img.example.com/p.png\n"
-            ."فيتامين سي,Vitamin C,,مكملات غذائية,500 g,,30\n"
-            .",بلا اسم,,,,,5\n";
+        $csv = "name,name_en,brand,brand_en,barcode,category,size,unit,price,image\n"
+            ."بانادول أقراص 24 حبة,Panadol Tablets 24 pcs,بانادول,Panadol,6285000000011,أدوية,24 pc,علبة,12.5,https://img.example.com/p.png\n"
+            ."سنتروم فيتامين سي 500 غ,Centrum Vitamin C 500g,سنتروم,Centrum,,مكملات غذائية,500 g,,30\n"
+            .",بلا اسم,,,,,,,5\n";
         $this->post(route('admin.libraries.import', $ph), ['file' => UploadedFile::fake()->createWithContent('lib.csv', $csv)])->assertSessionHas('status');
         $this->assertSame(2, $ph->items()->count());
         $pan = $ph->items()->where('barcode', '6285000000011')->firstOrFail();
@@ -185,18 +186,19 @@ class ProductLibraryTest extends TestCase
         $this->get(route('library.image', basename($pan->image_path)))->assertOk();
 
         // إعادة الاستيراد تحدّث السعر بالباركود ولا تكرر
-        $this->post(route('admin.libraries.import', $ph), ['file' => UploadedFile::fake()->createWithContent('lib.csv', "الاسم,الباركود,السعر\nبنادول,6285000000011,11\n")]);
+        $this->post(route('admin.libraries.import', $ph), ['file' => UploadedFile::fake()->createWithContent('lib.csv', "الاسم,الاسم بالإنجليزية,العلامة,العلامة بالإنجليزية,التصنيف,الحجم,الباركود,السعر\nبانادول أقراص 24 حبة,Panadol Tablets 24 pcs,بانادول,Panadol,أدوية,24 pc,6285000000011,11\n")]);
         $this->assertSame(2, $ph->items()->count());
         $this->assertEquals(11, $pan->refresh()->price);
 
         // صنف يدوي وتعديله وحذفه
-        $this->post(route('admin.libraries.items.store', $ph), ['name' => 'كمامات', 'unit' => 'box', 'price' => 15, 'barcode' => '12'])->assertSessionHasErrors('barcode');
-        $this->post(route('admin.libraries.items.store', $ph), ['name' => 'كمامات', 'unit' => 'box', 'price' => 15])->assertSessionHas('status');
-        $mask = $ph->items()->where('name', 'كمامات')->firstOrFail();
-        $this->put(route('admin.libraries.items.update', [$ph, $mask]), ['name' => 'كمامات طبية', 'unit' => 'box', 'price' => 14, 'net_amount' => 50, 'net_unit' => 'pc'])->assertSessionHas('status');
-        $this->assertSame(['كمامات طبية', 14.0], [$mask->refresh()->name, $mask->price]);
-        $this->get(route('admin.libraries.show', [$ph, 'q' => 'كمامات']))->assertOk()->assertSee('كمامات طبية');
-        $this->delete(route('admin.libraries.items.destroy', [$ph, $mask]))->assertSessionHas('status');
+        $mask = ['brand' => 'ميديكال', 'brand_en' => 'Medical', 'category' => 'مستلزمات طبية', 'net_amount' => 50, 'net_unit' => 'pc', 'unit' => 'box'];
+        $this->post(route('admin.libraries.items.store', $ph), $mask + ['name' => 'ميديكال كمامات 50 حبة', 'name_en' => 'Medical Face Masks 50 pcs', 'price' => 15, 'barcode' => '12'])->assertSessionHasErrors('barcode');
+        $this->post(route('admin.libraries.items.store', $ph), $mask + ['name' => 'ميديكال كمامات 50 حبة', 'name_en' => 'Medical Face Masks 50 pcs', 'price' => 15])->assertSessionHas('status');
+        $item = $ph->items()->where('name', 'ميديكال كمامات 50 حبة')->firstOrFail();
+        $this->put(route('admin.libraries.items.update', [$ph, $item]), $mask + ['name' => 'ميديكال كمامات طبية 50 حبة', 'name_en' => 'Medical Surgical Face Masks 50 pcs', 'price' => 14])->assertSessionHas('status');
+        $this->assertSame(['ميديكال كمامات طبية 50 حبة', 14.0], [$item->refresh()->name, $item->price]);
+        $this->get(route('admin.libraries.show', [$ph, 'q' => 'كمامات']))->assertOk()->assertSee('ميديكال كمامات طبية 50 حبة');
+        $this->delete(route('admin.libraries.items.destroy', [$ph, $item]))->assertSessionHas('status');
         $this->assertSame(2, $ph->items()->count());
 
         // المتاجر غير المسجّلة لا تصل إلى لوحة المكتبات
@@ -217,7 +219,7 @@ class ProductLibraryTest extends TestCase
 
         [$add, $err] = $tools->call('library_add', ['item' => $id, 'price' => 8.75]);
         $this->assertFalse($err, json_encode($add, JSON_UNESCAPED_UNICODE));
-        $p = Product::where('establishment_id', $this->owner->establishment_id)->where('name', 'معجون أسنان 100 مل')->firstOrFail();
+        $p = Product::where('establishment_id', $this->owner->establishment_id)->where('name', $res['items'][0]['name'])->firstOrFail();
         $this->assertEquals(8.75, (float) $p->price);
         $this->assertSame($p->public_id, $add['product_id']);
         [, $err] = $tools->call('library_add', ['item' => $id]);

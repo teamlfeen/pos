@@ -263,6 +263,20 @@ Artisan::command('library:import-off {--pages=50 : عدد الصفحات في ه
 })->purpose('Import Saudi consumer products from Open Food Facts into the product library (resumable batches)');
 Schedule::command('library:import-off', ['--pages' => 40])->hourlyAt(17)->between('01:00', '06:00')->timezone(config('app.display_timezone'))->withoutOverlapping();
 
+// تدقيق مكتبة المنتجات (TAS-3103): تطبيع أصناف المصادر المفتوحة وفحص القاعدة وتعليم المكرر، بعد دفعات الاستيراد كل يوم
+Artisan::command('library:audit {--normalize : إعادة كتابة أصناف المصادر المفتوحة بالقاعدة قبل الفحص} {--library= : مفتاح مكتبة واحدة}', function (\App\Services\LibraryAudit $audit) {
+    $rows = [];
+    foreach (\App\Models\ProductLibrary::query()->when($this->option('library'), fn ($q, $k) => $q->where('key', $k))->orderBy('id')->get() as $library) {
+        $before = $audit->stats($library);
+        $changed = $this->option('normalize') && $library->source !== 'manual' ? $audit->normalize($library) : 0;
+        $after = $audit->audit($library);
+        $rows[] = [$library->key, $after['total'], $before['valid'].' → '.$after['valid'], $changed,
+            collect($after['issues'])->filter()->map(fn ($n, $k) => "$k:$n")->join(' ')];
+    }
+    $this->table(['library', 'items', 'valid', 'normalized', 'issues'], $rows);
+})->purpose('Normalize open-source library items, check the naming rule and flag duplicates');
+Schedule::command('library:audit', ['--normalize'])->dailyAt('06:30')->timezone(config('app.display_timezone'))->withoutOverlapping();
+
 // حجز المواعيد (TAS-2981): المواعيد التي انتهت مهلة دفع عربونها تُلغى ويتحرر وقتها
 Artisan::command('appointments:expire', function () {
     $this->info('المواعيد المحررة: '.app(\App\Services\Bookings::class)->expireUnpaid());

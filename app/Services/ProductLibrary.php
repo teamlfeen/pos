@@ -63,7 +63,8 @@ class ProductLibrary
     /**
      * البحث في المكتبات المفعّلة: كل كلمة في نص البحث المطبّع (الاسمان والعلامة والتصنيف)، أو الباركود كاملًا.
      * الباركود يُبحث عنه أيضًا في مكتبات barcode_lookup (المنتجات الاستهلاكية في السعودية) ولو لم يفعّلها التاجر.
-     * لا يعيد ما عند التاجر أصلًا (بالباركود أو بالاسم نفسه)، ولا يكرر الباركود (المسعّر أولًا).
+     * لا يعيد ما عند التاجر أصلًا (بالباركود أو بالاسم نفسه)، ولا يكرر الباركود ولا الاسم (المسعّر أولًا).
+     * البحث بالاسم يعرض المطابق لقاعدة التسمية فقط (is_valid، TAS-3103).
      */
     public function search(Establishment $est, string $q, int $limit = 8): Collection
     {
@@ -81,6 +82,8 @@ class ProductLibrary
         if ($barcode) {
             $query->whereIn('barcode', array_unique([$q, ltrim($q, '0'), str_pad($q, 13, '0', STR_PAD_LEFT)]));
         } else {
+            // بالاسم: المطابق لقاعدة التسمية فقط (TAS-3103)، والمخالف يبقى للبحث بالباركود حتى يُصحَّح
+            $query->where('is_valid', true);
             foreach (array_slice(explode(' ', ProductLibraryItem::fold($q)), 0, 5) as $w) {
                 $query->where('search', 'like', '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $w).'%');
             }
@@ -94,7 +97,7 @@ class ProductLibrary
         $names = Product::query()->where('establishment_id', $est->id)->whereIn('name', $items->pluck('name'))->pluck('name')->all();
 
         return $items->reject(fn ($i) => in_array($i->barcode, $taken, true) || in_array($i->name, $names, true))
-            ->unique(fn ($i) => $i->barcode ?: 'id'.$i->id)->take($limit)->values();
+            ->unique(fn ($i) => $i->barcode ?: 'id'.$i->id)->unique(fn ($i) => ProductLibraryItem::fold($i->name))->take($limit)->values();
     }
 
     /** يمكن للمنشأة إضافة الصنف: مكتبته مفعّلة لها، أو مكتبة بحث بالباركود والصنف له باركود */
@@ -128,7 +131,7 @@ class ProductLibrary
         return [
             'id' => $item->id, 'name' => $item->label(), 'barcode' => $item->barcode, 'category' => $item->categoryLabel(),
             'size' => $item->sizeLabel(), 'price' => $item->price, 'img' => $item->imageUrl(), 'unit' => Product::unitLabel($item->unit),
-            'brand' => $item->brand, 'needs_price' => $this->needsPrice($item),
+            'brand' => $item->brandLabel(), 'needs_price' => $this->needsPrice($item),
         ];
     }
 
