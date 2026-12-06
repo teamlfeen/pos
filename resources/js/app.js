@@ -207,6 +207,7 @@ const ws = (() => {
         e.preventDefault(); visit(u);
     });
     addEventListener('keydown', (e) => {
+        if (e.defaultPrevented) return; // الصفحة استعملت الاختصار (Alt+T الطاولات في نقطة بيع المطعم)
         if (e.altKey && (e.key === 't' || e.key === 'ت')) { e.preventDefault(); open(document.body.dataset.home || '/'); }
         if (e.altKey && (e.key === 'w' || e.key === 'ص')) { e.preventDefault(); close(active); }
     });

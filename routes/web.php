@@ -83,6 +83,7 @@ use App\Http\Controllers\PosController;
 use App\Http\Controllers\PosOrderController;
 use App\Http\Controllers\PosReturnController;
 use App\Http\Controllers\PrepaymentController;
+use App\Http\Controllers\DesktopController;
 use App\Http\Controllers\PriceCheckerController;
 use App\Http\Controllers\PriceListController;
 use App\Http\Controllers\PrinterController;
@@ -267,6 +268,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/stores/{store}/refund', [Admin\StoreController::class, 'refund'])->name('stores.refund');
         Route::post('/stores/{store}/payments', [Admin\StoreController::class, 'payment'])->name('stores.payment');
         Route::post('/stores/{store}/suspend', [Admin\StoreController::class, 'suspend'])->name('stores.suspend');
+        Route::delete('/stores/{store}/desktop/{device}', [Admin\StoreController::class, 'revokeDesktop'])->name('stores.desktop.revoke');
+        Route::delete('/stores/{store}/desktop', [Admin\StoreController::class, 'revokeAllDesktop'])->name('stores.desktop.revoke-all');
         Route::post('/stores/{store}/resume', [Admin\StoreController::class, 'resume'])->name('stores.resume');
         Route::post('/stores/{store}/legal', [Admin\StoreController::class, 'legal'])->name('stores.legal');
         Route::post('/stores/{store}/branch-brands', [Admin\StoreController::class, 'branchBrands'])->name('stores.branch-brands');
@@ -720,6 +723,9 @@ Route::get('/msp', [McpController::class, 'stream']);
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
+    // ربط نسخة سطح المكتب بجلسة المتجر (TAS-3110): تفتحه النسخة المثبتة بعد الدخول، لأي مستخدم في متجر باشتراك فعّال
+    Route::get('/desktop-link', [DesktopController::class, 'link'])->name('desktop-link');
+    Route::post('/desktop-link', [DesktopController::class, 'activate'])->middleware('throttle:10,1')->name('desktop-link.activate');
 
     Route::get('/settings/subscription', [SubscriptionController::class, 'show'])->name('subscription.show');
     Route::post('/settings/subscription/request', [SubscriptionController::class, 'request'])->name('subscription.request');
@@ -1783,6 +1789,12 @@ Route::middleware('auth')->group(function () {
             Route::get('/{device}/status', 'status')->name('status');
             Route::post('/{device}/pair', 'reissue')->middleware('throttle:20,1')->name('reissue');
             Route::delete('/{device}', 'destroy')->name('destroy');
+        });
+        // تطبيق سطح المكتب (TAS-3110): التحميل برابط موقّع قصير المدة، والأجهزة المرتبطة وإبطالها
+        Route::middleware('can:settings')->controller(DesktopController::class)->prefix('desktop')->name('desktop.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/download/{platform}', 'download')->whereIn('platform', ['win32', 'darwin'])->middleware(['signed', 'throttle:10,1'])->name('download');
+            Route::delete('/devices/{device}', 'revoke')->name('revoke');
         });
         // طرق الدفع بدل الحسابات المالية (TAS-2696)، والرابط القديم يحوّل إليها
         Route::get('/payment-methods', [PaymentMethodController::class, 'index'])->name('accounts');

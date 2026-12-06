@@ -58,6 +58,7 @@ class StoreController extends Controller
             'accountLog' => $owner ? \App\Models\AccountChange::query()->where('establishment_id', $store->id)->with('user:id,name', 'admin:id,name')->latest('id')->limit(30)->get() : collect(),
             'usage' => $limits->usage($store->id),
             'controlLog' => \App\Models\PlatformControlChange::query()->where('establishment_id', $store->id)->with('admin:id,name')->latest('id')->limit(30)->get(),
+            'desktopDevices' => \App\Models\DesktopDevice::with('user:id,name')->where('establishment_id', $store->id)->orderByRaw('CASE WHEN revoked_at IS NULL THEN 0 ELSE 1 END')->orderByDesc('last_seen_at')->limit(100)->get(),
             'plans' => Plan::orderBy('sort')->get(),
             'payments' => $store->subscriptionPayments()->with('plan', 'recorder')->latest('id')->get(),
             'online' => OnlinePayment::query()->where('establishment_id', $store->id)->where('purpose', '!=', 'store_order')->with('plan')->latest('id')->limit(30)->get(),
@@ -161,6 +162,22 @@ class StoreController extends Controller
         $store->subscription->update(['status' => 'suspended', 'suspend_reason' => $data['reason']]);
 
         return back()->with('status', __('تم إيقاف المتجر. لا يستطيع مستخدموه الدخول إلى النظام.'));
+    }
+
+    /** إبطال نسخة سطح مكتب واحدة للمتجر (TAS-3110) */
+    public function revokeDesktop(Request $request, Establishment $store, \App\Models\DesktopDevice $device): RedirectResponse
+    {
+        abort_unless($device->establishment_id === $store->id, 404);
+        \App\Platform\DesktopLicenses::revoke($device, 'platform', $request->user('platform')->name);
+
+        return back()->with('status', __('أُبطل ترخيص «:name». تتوقف النسخة عند فحصها التالي وتُمسح بياناتها من الجهاز.', ['name' => $device->name]));
+    }
+
+    public function revokeAllDesktop(Request $request, Establishment $store): RedirectResponse
+    {
+        $n = \App\Platform\DesktopLicenses::revokeAll($store, 'platform', $request->user('platform')->name);
+
+        return back()->with('status', __('أُبطلت :n نسخة من تطبيق سطح المكتب.', ['n' => $n]));
     }
 
     /** تعديل بيانات المالك (TAS-3051): الاسم والبريد والجوال بسبب يُسجَّل، ويُشعَر المالك بالبريد */

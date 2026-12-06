@@ -180,3 +180,12 @@ curl -s $BASE/api/v1/products?q=كيبل -H "Authorization: Bearer $TOKEN" -H 'A
 - رموز الرفض (`errorCode`): `TOKEN_EXPIRED` (410)، و`ALREADY_PROCESSED`، و`ORDER_INVALID`، و`METHOD_DISABLED`، و`APPLE_PAY_NOT_AVAILABLE`، و`AMOUNT_CHANGED` (409، والرابط يُنهى)، و`GATEWAY_ERROR` (502، والدفعة تُغلق مرفوضة).
 - الحد: 60 طلبًا في الدقيقة، و10 لفتح الجلسة. نتائج البطاقات تُطابق أيضًا كل دقيقتين (`store-payments:reconcile`) للدفعات بين 10 دقائق و48 ساعة، احتياطًا مع الـ webhook.
 - طرق الدفع للعميل شجرة (`StorePayments::methodTree`): «البطاقة البنكية» ← مدى / فيزا وماستركارد / Apple Pay، و«ادفع لاحقًا» ← تابي / تمارا؛ الأب المعطّل يخفي أبناءه. فيزا وماستركارد تستخدم `HYPERPAY_ENTITY_DEFAULT` إن لم يكن لها Entity خاص.
+
+## ترخيص تطبيق سطح المكتب (بلا جلسة، برمز الجهاز — TAS-3110)
+
+`POST /api/v1/desktop/check` برأس `Authorization: Bearer <رمز الجهاز>` وجسم `{"device": "<uuid>", "version": "1.0.0"}` (30 طلبًا في الدقيقة).
+- `200` ‏`{status: "active", store, device, check_minutes, offline_hours, server_time}`.
+- `402` ‏`{status: "locked", state: "expired"|"suspended", message}`: الاشتراك منتهٍ أو موقوف، والترخيص باقٍ.
+- `410` ‏`{status: "revoked", reason: "subscription_cancelled"|"merchant"|"platform"|"replaced"|null, message}`: تمسح النسخة بياناتها.
+
+التفاصيل في docs/DESKTOP.md.

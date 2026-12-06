@@ -42,7 +42,7 @@ class Permissions
     ];
 
     /** مسارات متاحة لكل مستخدم داخل حسابه (لوحة التحكم، والملف الشخصي، والإشعارات…) */
-    public const OPEN = ['dashboard', 'logout', 'me', 'preferences', 'my-notifications', 'brand', 'settings.home', 'subscription', 'password', 'payment-attachments', 'onboarding', 'print-jobs', 'parties.quick'];
+    public const OPEN = ['dashboard', 'logout', 'me', 'preferences', 'my-notifications', 'brand', 'settings.home', 'subscription', 'password', 'payment-attachments', 'onboarding', 'print-jobs', 'parties.quick', 'desktop-link'];
 
     /**
      * القسم ← [التسمية، الصفحات]. الصفحة ← [التسمية، بادئات المسارات، الصلاحيات القديمة (أيٌّ منها؛ null = كل الأدوار)،
@@ -165,6 +165,7 @@ class Permissions
             'structure' => ['المنشأة والفروع والوثائق', ['structure', 'manage', 'org-documents', 'branches', 'branch-leases', 'branch-utilities', 'domains', 'sales-policies', 'payout-account', 'legal-request', 'activity-access'], ['settings']],
             'registers' => ['الصناديق وأجهزة الشبكة', ['registers'], ['settings']],
             'price-checkers' => ['معاينة الأسعار للعملاء', ['price-checkers'], ['settings']],
+            'desktop' => ['تطبيق سطح المكتب', ['desktop'], ['settings']],
             'financial-accounts' => ['طرق الدفع', ['accounts', 'payment-methods'], ['settings']],
             'print-templates' => ['الطباعة والقوالب', ['print-templates', 'label-templates'], ['settings']],
             'printers' => ['الطابعات وسجل الطباعة', ['printers'], ['settings']],

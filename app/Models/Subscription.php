@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Platform\DesktopLicenses;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -25,6 +26,16 @@ class Subscription extends Model
         'suspended' => ['موقوف', 'badge-bad'],
         'cancelled' => ['ملغى', 'badge-bad'],
     ];
+
+    /** الإلغاء من أي مسار (المالك، أو استرداد المشرف، أو تعديله المباشر) يُبطل نسخ سطح المكتب أولًا ثم يُحفظ (TAS-3110) */
+    protected static function booted(): void
+    {
+        static::saving(function (Subscription $sub) {
+            if ($sub->status === 'cancelled' && ($sub->isDirty('status') || ! $sub->exists) && $sub->establishment_id) {
+                DesktopLicenses::revokeAll(Establishment::findOrFail($sub->establishment_id), 'subscription_cancelled');
+            }
+        });
+    }
 
     protected function casts(): array
     {

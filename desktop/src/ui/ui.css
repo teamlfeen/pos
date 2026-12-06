@@ -1,0 +1,24 @@
+/* شاشات التطبيق المحلية: أبيض وأسود، فاتح وداكن حسب النظام */
+:root { color-scheme: light dark; --bg: #fff; --fg: #0a0a0a; --muted: #525252; --line: #e5e5e5; --btn: #0a0a0a; --btn-fg: #fff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0a0a0a; --fg: #fafafa; --muted: #a3a3a3; --line: #262626; --btn: #fafafa; --btn-fg: #0a0a0a; } }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 15px/1.7 system-ui, -apple-system, "Segoe UI", Tahoma, "SF Arabic", sans-serif; padding: 24px; }
+.box { width: min(460px, 100%); text-align: center; }
+.logo { width: 72px; height: 72px; border-radius: 18px; }
+h1 { font-size: 22px; margin: 18px 0 6px; }
+p { margin: 0; color: var(--muted); }
+.actions { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
+.btn { appearance: none; border: 1px solid var(--btn); background: var(--btn); color: var(--btn-fg); border-radius: 12px; padding: 11px 18px; font: inherit; font-weight: 600; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--fg); border-color: var(--line); }
+.btn:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.spinner { width: 28px; height: 28px; margin: 22px auto 0; border: 3px solid var(--line); border-top-color: var(--fg); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+details { margin-top: 22px; text-align: start; border-top: 1px solid var(--line); padding-top: 14px; }
+summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+form { display: flex; gap: 8px; margin-top: 10px; }
+input { flex: 1; min-width: 0; border: 1px solid var(--line); background: transparent; color: var(--fg); border-radius: 10px; padding: 9px 12px; font: inherit; }
+.hint { font-size: 12px; margin-top: 6px; }
+.err { color: #dc2626; }
+.ver { font-size: 12px; margin-top: 26px; }
+[hidden] { display: none !important; }

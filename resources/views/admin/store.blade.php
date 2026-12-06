@@ -435,6 +435,20 @@
         </table>
     </section>
 
+    {{-- نسخ تطبيق سطح المكتب المرتبطة (TAS-3110): إلغاء الاشتراك يُبطلها كلها تلقائيًا قبل حفظه --}}
+    <section class="card mt-4 overflow-x-auto p-0" id="desktop-devices">
+        <div class="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
+            <div class="min-w-0">
+                <h2 class="font-bold">{{ __('أجهزة تطبيق سطح المكتب') }}</h2>
+                <p class="mt-1 text-sm text-slate-500">{{ __('كل نسخة مثبتة تتحقق من ترخيصها كل 30 دقيقة، وتتوقف بعد 72 ساعة دون اتصال. إلغاء الاشتراك يُبطلها كلها ويمسح بياناتها من الأجهزة.') }}</p>
+            </div>
+            @if ($desktopDevices->contains(fn ($d) => ! $d->isRevoked()))
+                <form method="POST" action="{{ route('admin.stores.desktop.revoke-all', $store) }}" onsubmit="return confirm(@js(__('إبطال كل أجهزة المتجر؟')))">@csrf @method('DELETE')<button class="btn btn-ghost border border-slate-300 text-rose-600 dark:border-slate-700">{{ __('إبطال الكل') }}</button></form>
+            @endif
+        </div>
+        <div class="mt-2">@include('partials.desktop-devices', ['devices' => $desktopDevices, 'revokeUrl' => fn ($d) => route('admin.stores.desktop.revoke', [$store, $d])])</div>
+    </section>
+
     <section class="card mt-4 overflow-x-auto p-0">
         <h2 class="px-5 pt-4 font-bold">{{ __('المدفوعات') }}</h2>
         <table class="table mt-2">

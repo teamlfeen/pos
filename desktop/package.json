@@ -1,0 +1,50 @@
+{
+  "name": "lfeen-pos-desktop",
+  "productName": "LFEEN POS",
+  "version": "1.0.0",
+  "description": "LFEEN point of sale for Windows and macOS (TAS-3110)",
+  "author": "RoyDigi",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist:mac": "electron-builder --mac dmg --universal",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist": "npm run dist:mac && npm run dist:win"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.roydigi.lfeen.pos",
+    "productName": "LFEEN POS",
+    "copyright": "© RoyDigi",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["src/**/*", "package.json"],
+    "mac": {
+      "category": "public.app-category.business",
+      "icon": "build/icon.png",
+      "artifactName": "LFEEN-POS.${ext}",
+      "identity": null,
+      "hardenedRuntime": false
+    },
+    "dmg": { "title": "LFEEN POS" },
+    "win": {
+      "icon": "build/icon.png",
+      "artifactName": "LFEEN-POS-Setup.${ext}",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "LFEEN POS",
+      "installerLanguages": ["ar_SA", "en_US"],
+      "language": "1025"
+    }
+  }
+}
