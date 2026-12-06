@@ -22,7 +22,7 @@ use Illuminate\View\View;
  */
 class MarketerController extends Controller
 {
-    public const TABS = ['marketers' => 'المسوقون', 'payouts' => 'طلبات السحب', 'settings' => 'النسب والإعدادات'];
+    public const TABS = ['marketers' => 'المسوقون', 'requests' => 'طلبات التسجيل', 'payouts' => 'طلبات السحب', 'settings' => 'النسب والإعدادات'];
 
     public function index(Request $request): View
     {
@@ -33,6 +33,8 @@ class MarketerController extends Controller
             'rows' => Marketing::report(),
             'totals' => Marketing::totals(),
             'settings' => Marketing::settings(),
+            'requests' => $tab === 'requests' ? Marketer::whereIn('status', ['pending', 'rejected'])->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")->latest('id')->limit(200)->get() : collect(),
+            'pendingCount' => Marketer::where('status', 'pending')->count(),
             'payouts' => $tab === 'payouts' ? MarketerPayout::with('marketer')->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")->latest('id')->limit(100)->get() : collect(),
             'plans' => $tab === 'settings' ? Plan::where('is_active', true)->orderBy('sort')->orderBy('id')->get() : collect(),
         ]);
@@ -64,6 +66,25 @@ class MarketerController extends Controller
         return back()->with('status', __('حُفظت بيانات المسوّق.'));
     }
 
+    /** اعتماد طلب تسجيل: يُولَّد الرمز ويُرسل إلى جوال المسوّق (TAS-3127) */
+    public function approve(Marketer $marketer): RedirectResponse
+    {
+        abort_if($marketer->approved(), 404);
+        Marketing::approve($marketer);
+        rescue(fn () => \App\Services\Outbox::send(null, $marketer->phone, __('اعتُمد تسجيلك في برنامج المسوقين. رمزك :code ورابطك :link', ['code' => $marketer->code, 'link' => Marketing::link($marketer)]), 'marketer_login'), report: false);
+
+        return back()->with('status', __('اعتُمد :name برمز :code.', ['name' => $marketer->name, 'code' => $marketer->code]));
+    }
+
+    public function reject(Request $request, Marketer $marketer): RedirectResponse
+    {
+        abort_if($marketer->approved(), 404);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:255']], [], ['reason' => __('سبب الرفض')]);
+        Marketing::reject($marketer, $data['reason']);
+
+        return back()->with('status', __('رُفض طلب :name.', ['name' => $marketer->name]));
+    }
+
     public function toggle(Marketer $marketer): RedirectResponse
     {
         $marketer->update(['is_active' => ! $marketer->is_active]);
@@ -76,6 +97,7 @@ class MarketerController extends Controller
         $types = array_keys(Marketing::TYPES);
         $data = $request->validate([
             'on' => ['nullable', 'boolean'],
+            'auto_approve' => ['nullable', 'boolean'],
             'discount_type' => ['required', Rule::in($types)], 'discount' => ['required', 'numeric', 'min:0', 'max:100000'],
             'commission_type' => ['required', Rule::in($types)], 'commission' => ['required', 'numeric', 'min:0', 'max:100000'],
             'renewals' => ['required', Rule::in(array_keys(Marketing::RENEWALS))],
@@ -113,6 +135,7 @@ class MarketerController extends Controller
         }
         PlatformSetting::put('marketing', [
             'on' => $request->boolean('on'),
+            'auto_approve' => $request->boolean('auto_approve'),
             'discount_type' => $data['discount_type'], 'discount' => (float) $data['discount'],
             'commission_type' => $data['commission_type'], 'commission' => (float) $data['commission'],
             'renewals' => $data['renewals'], 'renewal_months' => (int) ($data['renewal_months'] ?? Marketing::DEFAULTS['renewal_months']),
@@ -156,10 +179,16 @@ class MarketerController extends Controller
             'max_uses' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'expires_on' => ['nullable', 'date'],
             'note' => ['nullable', 'string', 'max:500'],
+            'city' => ['nullable', 'string', 'max:60'],
+            'cr_number' => ['nullable', 'digits_between:7,20'],
+            'commission_type' => ['nullable', Rule::in(array_keys(Marketing::TYPES))],
+            'commission' => ['nullable', 'required_with:commission_type', 'numeric', 'min:0', 'max:100000', fn ($a, $v, $fail) => $request->input('commission_type') === 'pct' && $v > 100 && $fail(__('النسبة لا تتجاوز 100%.'))],
         ], ['iban.regex' => __('الآيبان سعودي يبدأ بـ SA ويليه 22 رقمًا.')], [
             'name' => __('الاسم'), 'phone' => __('الجوال'), 'code' => __('الرمز'), 'iban' => __('الآيبان'), 'max_uses' => __('حد الاستخدام'), 'expires_on' => __('تاريخ الانتهاء'),
         ]);
-        $data['code'] ??= $m?->code ?? Marketing::newCode($data['name']);
+        // من يضيفه الأدمن معتمد برمزه، وطلب التسجيل يبقى بلا رمز حتى يُعتمد
+        $data['code'] ??= $m ? ($m->approved() ? $m->code : null) : Marketing::newCode($data['name']);
+        $data['commission'] = ($data['commission_type'] ?? null) ? $data['commission'] : null;
 
         return $data;
     }

@@ -13,7 +13,7 @@
 
     <div class="mt-4 flex flex-wrap items-center gap-2" role="tablist">
         @foreach (\App\Http\Controllers\Admin\MarketerController::TABS as $k => $label)
-            <a href="?tab={{ $k }}" role="tab" aria-selected="{{ $tab === $k ? 'true' : 'false' }}" @class(['btn !py-1.5 text-sm', 'btn-primary' => $tab === $k, 'btn-ghost' => $tab !== $k])>{{ __($label) }}@if ($k === 'payouts' && $totals['payouts_pending'])<span class="ms-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white">{{ $totals['payouts_pending'] }}</span>@endif</a>
+            <a href="?tab={{ $k }}" role="tab" aria-selected="{{ $tab === $k ? 'true' : 'false' }}" @class(['btn !py-1.5 text-sm', 'btn-primary' => $tab === $k, 'btn-ghost' => $tab !== $k])>{{ __($label) }}@if ($k === 'requests' && $pendingCount)<span class="ms-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white">{{ $pendingCount }}</span>@endif @if ($k === 'payouts' && $totals['payouts_pending'])<span class="ms-1.5 rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white">{{ $totals['payouts_pending'] }}</span>@endif</a>
         @endforeach
         @unless ($settings['on'])<span class="badge badge-bad ms-auto">{{ __('التسويق بالعمولة موقوف') }}</span>@endunless
     </div>
@@ -42,6 +42,35 @@
                 </table>
             @endif
         </div>
+    @elseif ($tab === 'requests')
+        {{-- طلبات التسجيل الذاتي (TAS-3127) --}}
+        <div class="card mt-4 overflow-x-auto" data-marketer-requests>
+            @if ($requests->isEmpty())
+                <x-empty>{{ __('لا توجد طلبات تسجيل. رابط التسجيل للمسوقين: :url', ['url' => route('marketer.join')]) }}</x-empty>
+            @else
+                <table class="table">
+                    <thead><tr><th>{{ __('المسوّق') }}</th><th>{{ __('المدينة') }}</th><th>{{ __('القنوات') }}</th><th>{{ __('الطلب') }}</th><th>{{ __('الحالة') }}</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach ($requests as $q)
+                        <tr>
+                            <td><a href="{{ route('admin.marketers.show', $q) }}" class="font-medium hover:underline">{{ $q->name }}</a><div class="text-xs text-slate-500" dir="ltr">{{ $q->phone }} · {{ $q->email }}</div>@if ($q->cr_number)<div class="text-xs text-slate-500">{{ __('سجل :n', ['n' => $q->cr_number]) }}</div>@endif</td>
+                            <td>{{ $q->city }}</td>
+                            <td class="text-sm">{{ collect($q->channels ?? [])->map(fn ($c) => __(\App\Models\Marketer::CHANNELS[$c] ?? $c))->implode('، ') }}</td>
+                            <td class="whitespace-nowrap tabular-nums">{{ $q->created_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</td>
+                            <td><span @class(['badge', 'badge-warn' => $q->status === 'pending', 'badge-bad' => $q->status === 'rejected'])>{{ __(\App\Models\Marketer::STATUSES[$q->status]) }}</span>@if ($q->reject_reason)<div class="text-xs text-slate-500">{{ $q->reject_reason }}</div>@endif</td>
+                            <td class="whitespace-nowrap text-end">
+                                <form method="POST" action="{{ route('admin.marketers.approve', $q) }}" class="inline">@csrf<button class="btn btn-primary !px-3 !py-1.5 text-sm">{{ __('اعتماد') }}</button></form>
+                                @if ($q->status === 'pending')<button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm text-rose-600" onclick='openForm("dlg-mk-deny", {}, @json(route('admin.marketers.reject', $q)))'>{{ __('رفض') }}</button>@endif
+                            </td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            @endif
+        </div>
+        <x-form-dialog id="dlg-mk-deny" :label="__('رفض طلب التسجيل')" :title="__('رفض طلب التسجيل')" :submit="__('رفض')" :action="'#'">
+            <div class="sm:col-span-2"><label class="label" for="mk-deny-reason">{{ __('سبب الرفض') }}</label><input id="mk-deny-reason" name="reason" class="input" minlength="3" maxlength="255" required><p class="mt-1 text-xs text-slate-500">{{ __('يراه المسوّق في بوابته.') }}</p></div>
+        </x-form-dialog>
     @elseif ($tab === 'payouts')
         <div class="card mt-4 overflow-x-auto" data-marketer-payouts>
             @if ($payouts->isEmpty())
@@ -84,6 +113,7 @@
         <form method="POST" action="{{ route('admin.marketers.settings') }}" class="mt-4 space-y-4" data-marketer-settings>@csrf @method('PUT')
             <section class="card space-y-4">
                 <label class="fd-check"><input type="hidden" name="on" value="0"><input type="checkbox" name="on" value="1" @checked($settings['on'])><span><span class="block font-medium">{{ __('التسويق بالعمولة مفعّل') }}</span><span class="text-xs text-slate-500">{{ __('عند الإيقاف لا تُقبل الرموز ولا تُحسب عمولات جديدة') }}</span></span></label>
+                <label class="fd-check"><input type="hidden" name="auto_approve" value="0"><input type="checkbox" name="auto_approve" value="1" @checked($settings['auto_approve'])><span><span class="block font-medium">{{ __('اعتماد التسجيل الذاتي تلقائيًا') }}</span><span class="text-xs text-slate-500">{{ __('يأخذ المسوّق رمزه فور تأكيد جواله، دون مراجعة. صفحة التسجيل: :url', ['url' => route('marketer.join')]) }}</span></span></label>
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <div><label class="label">{{ __('خصم المشترك') }}</label><div class="flex gap-2"><input name="discount" type="number" step="0.0001" min="0" class="input tabular-nums" value="{{ old('discount', $settings['discount']) }}" required dir="ltr">
                         <select name="discount_type" class="input w-28 shrink-0">@foreach (\App\Platform\Marketing::TYPES as $k => $l)<option value="{{ $k }}" @selected($settings['discount_type'] === $k)>{{ $k === 'pct' ? '%' : __('ر.س') }}</option>@endforeach</select></div></div>

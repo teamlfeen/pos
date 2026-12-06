@@ -1,9 +1,12 @@
 {{-- مسوّق واحد (TAS-2975): الرمز والرابط، والرصيد، والمتاجر، والعمولات، وطلبات السحب --}}
 <x-layouts.admin :title="$m->name" :subtitle="__('مسوّق بالعمولة · :phone', ['phone' => $m->phone])">
     @php $f = fn ($v) => number_format((float) $v, 2); $d = fn ($t) => $t?->timezone(config('app.display_timezone'))->format('Y-m-d'); $link = \App\Platform\Marketing::link($m);
-        $mkForm = $m->only('name', 'phone', 'email', 'code', 'holder', 'max_uses', 'note') + ['iban' => $m->iban, 'expires_on' => $m->expires_on?->toDateString()]; @endphp
+        $mkForm = $m->only('name', 'phone', 'email', 'code', 'holder', 'max_uses', 'note', 'city', 'cr_number', 'commission_type', 'commission') + ['iban' => $m->iban, 'expires_on' => $m->expires_on?->toDateString()]; @endphp
     <x-slot:actions>
         <a href="{{ route('admin.marketers.index') }}" class="btn btn-ghost">{{ __('كل المسوقين') }}</a>
+        @unless ($m->approved())
+            <form method="POST" action="{{ route('admin.marketers.approve', $m) }}">@csrf<button class="btn btn-primary">{{ __('اعتماد الطلب') }}</button></form>
+        @endunless
         <form method="POST" action="{{ route('admin.marketers.toggle', $m) }}">@csrf<button @class(['btn', 'btn-ghost text-rose-600' => $m->is_active, 'btn-primary' => ! $m->is_active])>{{ $m->is_active ? __('إيقاف') : __('تفعيل') }}</button></form>
         <button type="button" class="btn btn-primary" onclick='openForm("dlg-marketer", @json($mkForm), @json(route('admin.marketers.update', $m)))'>{{ __('تعديل') }}</button>
     </x-slot:actions>
@@ -18,13 +21,17 @@
     <div class="mt-4 grid gap-4 lg:grid-cols-3">
         <section class="card space-y-3 lg:col-span-1" data-marketer-code>
             <div class="flex items-center justify-between gap-2"><h2 class="font-bold">{{ __('الرمز والرابط') }}</h2>
-                <span class="badge {{ $usable ? 'badge-good' : 'badge-bad' }}">{{ $usable ? __('فعّال') : ($m->is_active ? __('انتهى الرمز') : __('موقوف')) }}</span></div>
+                <span class="badge {{ $usable ? 'badge-good' : 'badge-bad' }}">{{ $usable ? __('فعّال') : (! $m->approved() ? __(\App\Models\Marketer::STATUSES[$m->status]) : ($m->is_active ? __('انتهى الرمز') : __('موقوف'))) }}</span></div>
             <div class="flex items-center justify-between rounded-xl bg-slate-100 px-3 py-2 dark:bg-slate-800"><span class="text-sm text-slate-500">{{ __('الرمز') }}</span><b class="font-mono text-lg tracking-widest" dir="ltr">{{ $m->code }}</b></div>
             <input class="input text-xs" dir="ltr" readonly value="{{ $link }}" onfocus="this.select()" aria-label="{{ __('الرابط') }}">
             <dl class="space-y-1.5 text-sm">
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('حد الاستخدام') }}</dt><dd class="tabular-nums">{{ $m->max_uses ? __('المتاجر: :n من :max', ['n' => $stores->count(), 'max' => $m->max_uses]) : __('بلا حد') }}</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('ينتهي') }}</dt><dd class="tabular-nums">{{ $m->expires_on?->toDateString() ?? __('لا ينتهي') }}</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الآيبان') }}</dt><dd dir="ltr" class="font-mono text-xs">{{ $m->iban ? trim(chunk_split($m->iban, 4, ' ')) : '—' }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('العمولة') }}</dt><dd class="tabular-nums" dir="ltr">{{ $m->commission_type ? ($m->commission_type === 'pct' ? $m->commission.'%' : $f($m->commission).' '.__('ر.س')) : __('نسب المنصة') }}</dd></div>
+                @php $st = \App\Platform\Marketing::stats($m); @endphp
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('النقرات / التحويل') }}</dt><dd class="tabular-nums" dir="ltr">{{ number_format($st['clicks']) }} / {{ $st['conversion'] === null ? '—' : $st['conversion'].'%' }}</dd></div>
+                @if ($m->city || $m->channels)<div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('المدينة والقنوات') }}</dt><dd class="text-end">{{ collect([$m->city, ...collect($m->channels ?? [])->map(fn ($c) => __(\App\Models\Marketer::CHANNELS[$c] ?? $c))])->filter()->implode('، ') }}</dd></div>@endif
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('آخر دخول للبوابة') }}</dt><dd class="tabular-nums">{{ $d($m->last_login_at) ?? '—' }}</dd></div>
             </dl>
             @if ($m->note)<p class="rounded-lg bg-slate-100 p-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ $m->note }}</p>@endif

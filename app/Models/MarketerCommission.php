@@ -47,6 +47,23 @@ class MarketerCommission extends Model
         };
     }
 
+    /** سبب الحالة في كشف المسوّق (TAS-3127) */
+    public function reason(): string
+    {
+        if ($this->kind === 'reversal') {
+            return __('خصم عمولة صُرفت سابقًا لأن المتجر استرد اشتراكه');
+        }
+
+        return match ($this->state()) {
+            'pending' => __('دفع المتجر، وتُستحق بعد انتهاء مدة الاسترداد'),
+            'available' => __('مستحقة: دفع المتجر وانتهت مدة الاسترداد'),
+            'requested' => __('في طلب صرف قيد المراجعة'),
+            'paid' => $this->reversed_at ? __('صُرفت، ثم استُرد الاشتراك فخُصمت من رصيدك') : __('صُرفت إلى حسابك'),
+            'reversed' => __('أُلغيت: استرد المتجر اشتراكه خلال مدة الاسترداد'),
+            default => '',
+        };
+    }
+
     public function stateLabel(): string
     {
         return __(self::STATUSES[$this->state()]);

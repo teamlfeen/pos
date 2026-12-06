@@ -31,7 +31,7 @@
                 @error('phone')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
             </div>
             <button class="btn btn-primary w-full py-3">{{ __('أرسل رمز الدخول') }}</button>
-            <p class="text-xs leading-6 text-slate-500">{{ __('البوابة للمسوقين المسجّلين لدى المنصة. للانضمام تواصل مع فريق :brand.', ['brand' => \App\Support\Brand::name()]) }}</p>
+            <p class="text-center text-sm text-slate-500">{{ __('لست مسوّقًا بعد؟') }} <a href="{{ route('marketer.join') }}" class="font-semibold text-slate-900 underline dark:text-white">{{ __('سجّل في البرنامج') }}</a> · <a href="{{ route('marketer.terms') }}" class="underline">{{ __('شروط البرنامج') }}</a></p>
         </form>
     @endif
 </x-auth-shell>

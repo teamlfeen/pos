@@ -31,9 +31,31 @@
     @if (session('status'))<div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" role="status">{{ session('status') }}</div>@endif
     @if ($errors->any())<div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200" role="alert">{{ $errors->first() }}</div>@endif
 
-    <div>
-        <h1 class="text-2xl font-extrabold">{{ __('أهلًا :name', ['name' => $m->name]) }}</h1>
-        <p class="mt-1 text-sm text-slate-500">{{ __('كل متجر يشترك برابطك أو برمزك يحصل على خصم، وتكسب أنت عمولة عن اشتراكه.') }}</p>
+    <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+            <h1 class="text-2xl font-extrabold">{{ __('أهلًا :name', ['name' => $m->name]) }}</h1>
+            <p class="mt-1 text-sm text-slate-500">{{ __('كل متجر يشترك برابطك أو برمزك يحصل على خصم، وتكسب أنت عمولة عن اشتراكه.') }}</p>
+        </div>
+        <a href="{{ route('marketer.terms') }}" class="text-sm underline">{{ __('شروط البرنامج') }}</a>
+    </div>
+
+    @unless ($m->approved())
+        <section class="card space-y-2" data-marketer-status="{{ $m->status }}">
+            <h2 class="font-bold">{{ $m->status === 'rejected' ? __('لم يُقبل طلبك') : __('طلبك قيد المراجعة') }}</h2>
+            @if ($m->status === 'rejected')
+                <p class="text-sm">{{ __('السبب: :r', ['r' => $m->reject_reason]) }}</p>
+                <p class="text-sm text-slate-500">{{ __('للاستفسار تواصل مع فريق :brand.', ['brand' => \App\Support\Brand::name()]) }}</p>
+            @else
+                <p class="text-sm text-slate-500">{{ __('نراجع طلبات التسجيل خلال يومي عمل، ونرسل لك رمزك ورابطك على جوالك فور الاعتماد.') }}</p>
+            @endif
+        </section>
+    @else
+    {{-- أداء الرابط --}}
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-marketer-stats>
+        <div class="card"><p class="text-sm text-slate-500">{{ __('النقرات') }}</p><p class="mt-1 text-xl font-extrabold tabular-nums sm:text-2xl">{{ number_format($stats['clicks']) }}</p></div>
+        <div class="card"><p class="text-sm text-slate-500">{{ __('التسجيلات') }}</p><p class="mt-1 text-xl font-extrabold tabular-nums sm:text-2xl">{{ number_format($stats['signups']) }}</p></div>
+        <div class="card"><p class="text-sm text-slate-500">{{ __('المشتركون') }}</p><p class="mt-1 text-xl font-extrabold tabular-nums sm:text-2xl">{{ number_format($stats['paying']) }}</p></div>
+        <div class="card"><p class="text-sm text-slate-500">{{ __('نسبة التحويل') }}</p><p class="mt-1 text-xl font-extrabold tabular-nums sm:text-2xl" dir="ltr">{{ $stats['conversion'] === null ? '—' : $stats['conversion'].'%' }}</p><p class="mt-1 text-xs text-slate-500">{{ __('من النقرات إلى الاشتراك') }}</p></div>
     </div>
 
     {{-- الرصيد --}}
@@ -56,6 +78,9 @@
                 <button type="button" class="btn btn-ghost border border-slate-200 dark:border-slate-700" onclick="navigator.clipboard?.writeText(@js($link)).then(() => { this.textContent = @js(__('تم النسخ')); })">{{ __('نسخ الرابط') }}</button>
                 <a class="btn btn-primary" target="_blank" rel="noopener" href="https://wa.me/?text={{ rawurlencode(__('نظام نقاط بيع ومتجر إلكتروني لمحلك، واشترك برابطي واحصل على خصم:')."\n".$link) }}">{{ __('مشاركة واتساب') }}</a>
             </div>
+            <details class="rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700"><summary class="cursor-pointer text-sm font-medium">{{ __('رمز QR للرابط') }}</summary>
+                <div class="mt-2 flex flex-wrap items-center gap-3"><img src="{{ \App\Support\Barcode::qrDataUri($link, 200) }}" alt="QR" width="120" height="120" class="rounded-lg bg-white p-1"><a download="qr-{{ $m->code }}.svg" href="{{ \App\Support\Barcode::qrDataUri($link, 600) }}" class="btn btn-ghost">{{ __('تنزيل') }}</a></div>
+            </details>
             <p class="text-xs text-slate-500">{{ __('الرابط يبقى محفوظًا عند الزائر :n يومًا، أو يكتب صاحب المتجر رمزك في صفحة الاشتراك قبل أول دفعة.', ['n' => $settings['cookie_days']]) }}</p>
         </section>
 
@@ -73,6 +98,14 @@
             @else
                 <p class="rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ __('أقل مبلغ للسحب :min ريال. المتاح الآن :amount ريال.', ['min' => $f($settings['min_payout']), 'amount' => $f($balances['available'])]) }}</p>
             @endif
+            <details class="rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700" data-marketer-bank @if ($errors->has('iban') || $errors->has('holder')) open @endif>
+                <summary class="cursor-pointer text-sm font-medium">{{ __('بيانات البنك') }} @if ($m->iban)<span class="font-mono text-xs text-slate-500" dir="ltr">{{ $m->maskedIban() }}</span>@endif</summary>
+                <form method="POST" action="{{ route('marketer.bank') }}" class="mt-2 space-y-2">@csrf
+                    <div><label class="label" for="mk-b-iban">{{ __('الآيبان') }}</label><input id="mk-b-iban" name="iban" class="input font-mono" dir="ltr" maxlength="34" placeholder="SA00 0000 0000 0000 0000 0000" required></div>
+                    <div><label class="label" for="mk-b-holder">{{ __('اسم صاحب الحساب') }}</label><input id="mk-b-holder" name="holder" class="input" maxlength="120" value="{{ $m->holder ?? $m->name }}" required><p class="mt-1 text-xs text-slate-500">{{ __('نحوّل إلى حساب باسمك فقط.') }}</p></div>
+                    <button class="btn btn-ghost w-full border border-slate-200 dark:border-slate-700">{{ __('حفظ بيانات البنك') }}</button>
+                </form>
+            </details>
             @if ($payouts->isNotEmpty())
                 <ul class="divide-y divide-slate-100 text-sm dark:divide-slate-800">
                     @foreach ($payouts as $p)
@@ -94,12 +127,21 @@
             <p class="py-6 text-center text-sm text-slate-500">{{ __('لا توجد متاجر بعد. شارك رابطك لتبدأ.') }}</p>
         @else
             <table class="table">
-                <thead><tr><th>{{ __('المتجر') }}</th><th>{{ __('التسجيل') }}</th><th>{{ __('الحالة') }}</th></tr></thead>
+                <thead><tr><th>{{ __('المتجر') }}</th><th>{{ __('التسجيل') }}</th><th class="hidden sm:table-cell">{{ __('الباقة') }}</th><th>{{ __('الحالة') }}</th></tr></thead>
                 <tbody>
                 @foreach ($stores as $s)
-                    @php $paid = isset($payingIds[$s->id]); @endphp
-                    <tr><td class="font-medium">{{ $s->name }}</td><td class="whitespace-nowrap tabular-nums">{{ $d($s->marketer_at) }}</td>
-                        <td><span class="badge whitespace-nowrap {{ $paid ? 'badge-good' : 'badge-warn' }}">{{ $paid ? __('مشترك') : __('لم يدفع بعد') }}</span></td></tr>
+                    @php
+                        $sub = $s->subscription;
+                        [$label, $tone] = match (true) {
+                            $sub?->status === 'cancelled' => [__('ملغى'), 'badge-bad'],
+                            isset($payingIds[$s->id]) && $sub?->status === 'active' => [__('مشترك'), 'badge-good'],
+                            isset($payingIds[$s->id]) => [__(\App\Models\Subscription::STATUSES[$sub?->status] ?? 'مشترك'), 'badge'],
+                            default => [__('تجربة'), 'badge-warn'],
+                        };
+                    @endphp
+                    <tr><td class="font-medium">{{ \App\Http\Controllers\MarketerPortalController::short($s->name) }}</td><td class="whitespace-nowrap tabular-nums">{{ $d($s->marketer_at) }}</td>
+                        <td class="hidden sm:table-cell">{{ $sub?->plan?->label() ?? '—' }}</td>
+                        <td><span class="badge whitespace-nowrap {{ $tone }}">{{ $label }}</span></td></tr>
                 @endforeach
                 </tbody>
             </table>
@@ -108,7 +150,7 @@
 
     {{-- العمولات --}}
     <section class="card overflow-x-auto" data-marketer-commissions>
-        <h2 class="mb-3 font-bold">{{ __('العمولات') }}</h2>
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 class="font-bold">{{ __('كشف العمولات') }}</h2>@if ($commissions->isNotEmpty())<a href="{{ route('marketer.statement') }}" class="btn btn-ghost border border-slate-200 dark:border-slate-700">{{ __('تنزيل الكشف CSV') }}</a>@endif</div>
         @if ($commissions->isEmpty())
             <p class="py-6 text-center text-sm text-slate-500">{{ __('تظهر هنا عمولة كل اشتراك مدفوع عن طريقك.') }}</p>
         @else
@@ -117,17 +159,18 @@
                 <tbody>
                 @foreach ($commissions as $c)
                     <tr>
-                        <td><span class="font-medium">{{ $c->establishment->name ?? '—' }}</span><div class="whitespace-nowrap text-xs text-slate-500">{{ $d($c->created_at) }}<span class="sm:hidden"> · {{ __(\App\Models\MarketerCommission::KINDS[$c->kind] ?? $c->kind) }}</span></div></td>
+                        <td><span class="font-medium">{{ \App\Http\Controllers\MarketerPortalController::short($c->establishment?->name) }}</span><div class="whitespace-nowrap text-xs text-slate-500">{{ $d($c->created_at) }}<span class="sm:hidden"> · {{ __(\App\Models\MarketerCommission::KINDS[$c->kind] ?? $c->kind) }}</span></div></td>
                         <td class="hidden sm:table-cell">{{ __(\App\Models\MarketerCommission::KINDS[$c->kind] ?? $c->kind) }}</td>
                         <td class="hidden text-end tabular-nums sm:table-cell">{{ $c->kind === 'reversal' ? '—' : $f($c->paid) }}</td>
                         <td class="text-end font-semibold tabular-nums"><bdi dir="ltr">{{ $f($c->amount) }}</bdi></td>
-                        <td><span class="badge whitespace-nowrap {{ \App\Models\MarketerCommission::TONES[$c->state()] ?? '' }}">{{ $c->stateLabel() }}</span>@if ($c->state() === 'pending')<div class="text-xs text-slate-500">{{ __('متاحة في :date', ['date' => $d($c->available_at)]) }}</div>@endif</td>
+                        <td><span class="badge whitespace-nowrap {{ \App\Models\MarketerCommission::TONES[$c->state()] ?? '' }}">{{ $c->stateLabel() }}</span>@if ($c->state() === 'pending')<div class="text-xs text-slate-500">{{ __('متاحة في :date', ['date' => $d($c->available_at)]) }}</div>@endif<div class="mt-0.5 max-w-56 text-xs text-slate-500">{{ $c->reason() }}</div></td>
                     </tr>
                 @endforeach
                 </tbody>
             </table>
         @endif
     </section>
+    @endunless
 </main>
 </body>
 </html>

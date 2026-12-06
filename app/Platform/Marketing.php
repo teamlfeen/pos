@@ -38,6 +38,7 @@ class Marketing
         'cookie_days' => 60,
         'min_payout' => 100,
         'rates' => [],           // [plan_id][cycle] => {discount_type, discount, commission_type, commission}
+        'auto_approve' => false, // التسجيل الذاتي يُعتمد فورًا ويأخذ رمزه
     ];
 
     public const TYPES = ['pct' => 'نسبة %', 'fixed' => 'مبلغ ثابت (ر.س)'];
@@ -48,6 +49,7 @@ class Marketing
     {
         $s = array_merge(self::DEFAULTS, PlatformSetting::get('marketing'));
         $s['on'] = (bool) $s['on'];
+        $s['auto_approve'] = (bool) $s['auto_approve'];
         foreach (['discount', 'commission'] as $k) {
             $s[$k] = max(0.0, (float) $s[$k]);
         }
@@ -85,7 +87,7 @@ class Marketing
     /** الرمز صالح للاستعمال الآن (فعّال، لم تنته صلاحيته، ولم يبلغ حده) */
     public static function usable(Marketer $m): bool
     {
-        return $m->is_active
+        return $m->is_active && $m->approved()
             && (! $m->expires_on || $m->expires_on->endOfDay()->isFuture())
             && ($m->max_uses === null || $m->stores()->count() < $m->max_uses);
     }
@@ -104,6 +106,9 @@ class Marketing
     {
         $m = self::find($code);
         if ($m && self::settings()['on'] && self::usable($m)) {
+            $day = now(config('app.display_timezone'))->toDateString();
+            \App\Models\MarketerClick::firstOrCreate(['marketer_id' => $m->id, 'day' => $day]);
+            \App\Models\MarketerClick::where('marketer_id', $m->id)->where('day', $day)->increment('clicks');
             Cookie::queue(self::COOKIE, $m->code, max(1, self::settings()['cookie_days']) * 24 * 60);
 
             return $m;
@@ -136,14 +141,57 @@ class Marketing
             $fail(__('رمز المسوّق غير صحيح أو انتهت صلاحيته.'));
         }
         $phones = array_filter([$owner?->phone, $est->phone, ...User::where('establishment_id', $est->id)->pluck('phone')->all()]);
-        foreach ($phones as $p) {
-            if (OnlineOrderService::phone((string) $p) === $m->phone) {
-                $fail(__('لا يستخدم المسوّق رمزه لمتجره هو.'));
-            }
+        if (self::ownStore($est, $m, $owner)) {
+            $fail(__('لا يستخدم المسوّق رمزه لمتجره هو.'));
         }
         $est->forceFill(['marketer_id' => $m->id, 'marketer_at' => now()])->save();
 
         return $m;
+    }
+
+    /** متجر يملكه المسوّق نفسه: جوال المالك أو أحد مستخدميه أو المنشأة، أو بريد المالك، أو السجل التجاري */
+    public static function ownStore(Establishment $est, Marketer $m, ?User $owner = null): bool
+    {
+        $users = User::where('establishment_id', $est->id)->get(['phone', 'email']);
+        foreach (array_filter([$owner?->phone, $est->phone, ...$users->pluck('phone')->all()]) as $p) {
+            if (OnlineOrderService::phone((string) $p) === $m->phone) {
+                return true;
+            }
+        }
+        $email = strtolower(trim((string) $m->email));
+        if ($email !== '' && collect([$owner?->email, ...$users->pluck('email')->all()])->filter()->contains(fn ($e) => strtolower(trim($e)) === $email)) {
+            return true;
+        }
+        $cr = preg_replace('/\D/', '', (string) $m->cr_number);
+
+        return $cr !== '' && preg_replace('/\D/', '', (string) $est->cr_number) === $cr;
+    }
+
+    // ───────────────────────── التسجيل والاعتماد ─────────────────────────
+
+    /** اعتماد طلب التسجيل: يُولَّد الرمز */
+    public static function approve(Marketer $m): Marketer
+    {
+        $m->forceFill(['status' => 'approved', 'code' => $m->code ?? self::newCode($m->name), 'reject_reason' => null, 'decided_at' => now(), 'is_active' => true])->save();
+
+        return $m;
+    }
+
+    public static function reject(Marketer $m, string $reason): Marketer
+    {
+        $m->forceFill(['status' => 'rejected', 'reject_reason' => $reason, 'decided_at' => now()])->save();
+
+        return $m;
+    }
+
+    /** أرقام اللوحة: النقرات والتسجيلات والمشتركون ونسبة التحويل */
+    public static function stats(Marketer $m): array
+    {
+        $clicks = (int) $m->clicks()->sum('clicks');
+        $signups = $m->stores()->count();
+        $paying = MarketerCommission::where('marketer_id', $m->id)->where('kind', '!=', 'reversal')->where('status', '!=', 'reversed')->distinct()->count('establishment_id');
+
+        return ['clicks' => $clicks, 'signups' => $signups, 'paying' => $paying, 'conversion' => $clicks > 0 ? round($paying / $clicks * 100, 1) : null, 'signup_rate' => $signups > 0 ? round($paying / $signups * 100, 1) : null];
     }
 
     // ───────────────────────── الخصم والعمولة ─────────────────────────
@@ -170,6 +218,9 @@ class Marketing
             return null;
         }
         $r = self::rate($planId, $cycle);
+        if ($m->commission_type && $m->commission !== null) { // نسبة خاصة بالمسوّق
+            [$r['commission_type'], $r['commission']] = [$m->commission_type === 'fixed' ? 'fixed' : 'pct', (float) $m->commission];
+        }
         $calc = fn (string $type, float $v) => round(min($price, $type === 'fixed' ? $v * max(1, $periods) : $price * $v / 100), 2);
 
         return ['marketer' => $m, 'kind' => $kind, 'discount' => $calc($r['discount_type'], $r['discount']), 'commission' => $calc($r['commission_type'], $r['commission'])];
@@ -185,7 +236,7 @@ class Marketing
         $plan = Plan::find($p->plan_id);
         $list = (float) ($p->list_amount ?? (isset($p->breakdown['total']) ? $p->breakdown['total'] * max(1, (int) $p->periods) : ($plan ? $plan->price($p->cycle) * max(1, (int) $p->periods) : 0)));
         $q = $est && $plan ? self::quote($est, $plan->id, $p->cycle, $list, (int) $p->periods) : null;
-        if (! $q || ($p->marketer_id && $p->marketer_id !== $q['marketer']->id)) {
+        if (! $q || ($p->marketer_id && $p->marketer_id !== $q['marketer']->id) || self::ownStore($est, $q['marketer'])) {
             return null;
         }
         // الدفعة اليدوية: الخصم = الفرق عن سعر الباقة، بحد خصم المسوّق
@@ -318,7 +369,7 @@ class Marketing
                 COUNT(DISTINCT CASE WHEN kind = 'first' AND status <> 'reversed' THEN establishment_id END) AS paying")
             ->groupBy('marketer_id')->get()->keyBy('marketer_id');
 
-        return Marketer::withCount('stores')->orderByDesc('is_active')->orderBy('name')->get()->map(function (Marketer $m) use ($c) {
+        return Marketer::where('status', 'approved')->withCount('stores')->orderByDesc('is_active')->orderBy('name')->get()->map(function (Marketer $m) use ($c) {
             $r = $c[$m->id] ?? null;
             $earned = round((float) ($r->earned ?? 0), 2);
             $paid = round((float) ($r->paid_out ?? 0), 2);
@@ -347,9 +398,10 @@ class Marketing
         ];
     }
 
+    /** رابط المسوّق، أو نص فارغ قبل اعتماده (لا رمز له بعد) */
     public static function link(Marketer $m): string
     {
-        return route('marketer.ref', $m->code);
+        return $m->code ? route('marketer.ref', $m->code) : '';
     }
 
     /** رمز جديد من الاسم أو عشوائي (6–10 أحرف) */

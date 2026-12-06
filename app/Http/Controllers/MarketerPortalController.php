@@ -90,6 +90,126 @@ class MarketerPortalController extends Controller
         return redirect()->route('marketer.home');
     }
 
+    // ───────────── التسجيل الذاتي (TAS-3127) ─────────────
+
+    public function join(Request $request): View|RedirectResponse
+    {
+        if ($this->current($request)) {
+            return redirect()->route('marketer.home');
+        }
+
+        return view('marketer.join', ['phone' => session('marketer_join_phone'), 'debug' => Sms::exposesCode() ? session('marketer_debug') : null, 'settings' => Marketing::settings()]);
+    }
+
+    /** بيانات الطلب تُحفظ مؤقتًا مع رمز التحقق، ولا يُنشأ المسوّق إلا بعد تأكيد الجوال */
+    public function joinCode(Request $request): RedirectResponse
+    {
+        abort_unless(Marketing::settings()['on'], 404);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:3', 'max:120'],
+            'phone' => ['required', 'string', 'max:20'],
+            'email' => ['required', 'email:filter', 'max:190'],
+            'city' => ['required', 'string', 'max:60'],
+            'channels' => ['required', 'array', 'min:1'],
+            'channels.*' => [\Illuminate\Validation\Rule::in(array_keys(Marketer::CHANNELS))],
+            'cr_number' => ['nullable', 'digits_between:7,20'],
+            'terms' => ['accepted'],
+        ], ['terms.accepted' => __('وافق على شروط البرنامج لإكمال التسجيل.'), 'channels.required' => __('اختر قناة تسويق واحدة على الأقل.')],
+            ['name' => __('الاسم'), 'phone' => __('الجوال'), 'email' => __('البريد'), 'city' => __('المدينة'), 'cr_number' => __('السجل التجاري')]);
+        $phone = OnlineOrderService::phone($data['phone']) ?? throw ValidationException::withMessages(['phone' => Countries::invalidMessage()]);
+        if (Marketer::where('phone', $phone)->exists()) {
+            throw ValidationException::withMessages(['phone' => __('هذا الجوال مسجّل في البرنامج. ادخل من صفحة الدخول.')]);
+        }
+        if (Cache::has('mk-wait:'.$phone)) {
+            throw ValidationException::withMessages(['phone' => __('أُرسل رمز قبل قليل — انتظر دقيقة ثم أعد الإرسال.')]);
+        }
+        Cache::put('mk-wait:'.$phone, 1, 60);
+        $code = (string) random_int(1000, 9999);
+        Cache::put('mk-join:'.$phone, ['hash' => hash('sha256', $code), 'tries' => 0, 'data' => ['phone' => $phone] + collect($data)->except('terms')->all()], self::TTL * 2);
+        if (! Outbox::send(null, $phone, __('رمز تأكيد التسجيل في برنامج المسوقين: :code', ['code' => $code]), 'marketer_login')) {
+            throw ValidationException::withMessages(['phone' => __('تعذر إرسال الرمز — حاول بعد قليل.')]);
+        }
+
+        return redirect()->route('marketer.join')->with(['marketer_join_phone' => $phone, 'marketer_debug' => $code, 'status' => __('أرسلنا رمز التأكيد إلى جوالك.')]);
+    }
+
+    public function joinVerify(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['phone' => ['required', 'string', 'max:20'], 'code' => ['required', 'digits:4']], ['code.digits' => __('الرمز 4 أرقام.')]);
+        $phone = OnlineOrderService::phone($data['phone']) ?? '';
+        $row = Cache::get('mk-join:'.$phone);
+        $back = fn (string $msg) => redirect()->route('marketer.join')->with('marketer_join_phone', $phone)->withErrors(['code' => $msg]);
+        if (! $row || $row['tries'] >= 5) {
+            return redirect()->route('marketer.join')->withErrors(['phone' => __('انتهت صلاحية الرمز — أعد إرسال الطلب.')]);
+        }
+        if (! hash_equals($row['hash'], hash('sha256', $data['code']))) {
+            Cache::put('mk-join:'.$phone, ['tries' => $row['tries'] + 1] + $row, self::TTL * 2);
+
+            return $back(__('الرمز غير صحيح.'));
+        }
+        Cache::forget('mk-join:'.$phone);
+        if (Marketer::where('phone', $phone)->exists()) {
+            return redirect()->route('marketer.login')->withErrors(['phone' => __('هذا الجوال مسجّل في البرنامج. ادخل من صفحة الدخول.')]);
+        }
+        $d = $row['data'];
+        $m = Marketer::create([
+            'name' => $d['name'], 'phone' => $phone, 'email' => $d['email'], 'city' => $d['city'], 'channels' => array_values($d['channels']),
+            'cr_number' => $d['cr_number'] ?? null, 'terms_at' => now(), 'status' => 'pending', 'code' => null, 'holder' => $d['name'], 'is_active' => true,
+        ]);
+        if (Marketing::settings()['auto_approve']) {
+            Marketing::approve($m);
+        }
+        $request->session()->regenerate();
+        $request->session()->put(self::SESSION, $m->id);
+        $m->update(['last_login_at' => now()]);
+
+        return redirect()->route('marketer.home')->with('status', $m->approved() ? __('أهلًا بك في البرنامج. رمزك ورابطك جاهزان.') : __('استلمنا طلبك، ونراجعه خلال يومي عمل، ونرسل لك رمزك عند الاعتماد.'));
+    }
+
+    /** شروط البرنامج العامة من إعدادات المنصة ونسب الباقات */
+    public function terms(): View
+    {
+        $s = Marketing::settings();
+        $plans = \App\Models\Plan::where('is_active', true)->orderBy('sort')->orderBy('id')->get();
+        $rates = $plans->flatMap(fn ($p) => collect(array_keys(\App\Models\Plan::CYCLE_MONTHS))->filter(fn ($c) => $p->price($c) > 0)->map(fn ($c) => ['plan' => $p->label(), 'cycle' => $c, 'price' => $p->price($c)] + Marketing::rate($p->id, $c)))->values();
+
+        return view('marketer.terms', ['settings' => $s, 'rates' => $rates]);
+    }
+
+    /** كشف العمولات CSV */
+    public function statement(Request $request): \Symfony\Component\HttpFoundation\Response
+    {
+        $m = $this->current($request) ?? abort(403);
+        $rows = MarketerCommission::where('marketer_id', $m->id)->with('establishment:id,name')->orderBy('id')->get()->map(fn ($c) => [
+            $c->created_at->timezone(config('app.display_timezone'))->format('Y-m-d'), self::short($c->establishment?->name), __(MarketerCommission::KINDS[$c->kind] ?? $c->kind),
+            $c->kind === 'reversal' ? '' : (float) $c->paid, (float) $c->amount, $c->stateLabel(), $c->reason(), $c->available_at->timezone(config('app.display_timezone'))->format('Y-m-d'),
+        ]);
+
+        return \App\Support\Spreadsheet::download('commissions-'.$m->code, [__('التاريخ'), __('المتجر'), __('النوع'), __('الاشتراك'), __('العمولة'), __('الحالة'), __('السبب'), __('الاستحقاق')], $rows, 'csv');
+    }
+
+    /** بيانات البنك: الآيبان باسم المسوّق نفسه */
+    public function bank(Request $request): RedirectResponse
+    {
+        $m = $this->current($request) ?? abort(403);
+        $request->merge(['iban' => strtoupper(preg_replace('/\s+/', '', (string) $request->input('iban')))]);
+        $data = $request->validate([
+            'iban' => ['required', 'regex:/^SA\d{22}$/'],
+            'holder' => ['required', 'string', 'max:120'],
+        ], ['iban.regex' => __('الآيبان سعودي يبدأ بـ SA ويليه 22 رقمًا.')], ['holder' => __('اسم صاحب الحساب')]);
+        $m->update($data);
+
+        return redirect()->route('marketer.home')->with('status', __('حُفظت بيانات البنك.'));
+    }
+
+    /** اسم مختصر للمتجر (أول كلمتين) لا يكشف أكثر من اللازم */
+    public static function short(?string $name): string
+    {
+        $words = preg_split('/\s+/u', trim((string) $name)) ?: [];
+
+        return $name ? implode(' ', array_slice($words, 0, 2)).(count($words) > 2 ? '…' : '') : '—';
+    }
+
     public function logout(Request $request): RedirectResponse
     {
         $request->session()->forget(self::SESSION);
@@ -108,9 +228,10 @@ class MarketerPortalController extends Controller
             'm' => $m,
             'balances' => Marketing::balances($m),
             'settings' => Marketing::settings(),
-            'link' => Marketing::link($m),
-            // يرى المسوّق اسم المتجر وتاريخه وحالة دفعه فقط
-            'stores' => Establishment::where('marketer_id', $m->id)->with('subscription:id,establishment_id,status,started_at')->latest('marketer_at')->get(['id', 'name', 'marketer_at']),
+            'link' => $m->approved() ? Marketing::link($m) : null,
+            'stats' => Marketing::stats($m),
+            // يرى المسوّق اسم المتجر المختصر وتاريخه وباقته وحالته فقط
+            'stores' => Establishment::where('marketer_id', $m->id)->with('subscription:id,establishment_id,status,started_at,plan_id', 'subscription.plan:id,name,name_en')->latest('marketer_at')->get(['id', 'name', 'marketer_at']),
             'commissions' => MarketerCommission::where('marketer_id', $m->id)->with('establishment:id,name')->latest('id')->limit(50)->get(),
             'payouts' => MarketerPayout::where('marketer_id', $m->id)->latest('id')->limit(20)->get(),
             'payingIds' => MarketerCommission::where('marketer_id', $m->id)->where('kind', '!=', 'reversal')->where('status', '!=', 'reversed')->distinct()->pluck('establishment_id')->flip(),
@@ -120,7 +241,7 @@ class MarketerPortalController extends Controller
     public function payout(Request $request): RedirectResponse
     {
         $m = $this->current($request);
-        abort_unless($m, 403);
+        abort_unless($m && $m->approved(), 403);
         $request->merge(['iban' => $request->filled('iban') ? strtoupper(preg_replace('/\s+/', '', (string) $request->input('iban'))) : null]);
         $data = $request->validate([
             'iban' => ['nullable', 'regex:/^SA\d{22}$/'],

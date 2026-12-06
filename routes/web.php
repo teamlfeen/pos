@@ -239,6 +239,12 @@ Route::prefix('partner')->name('marketer.')->controller(MarketerPortalController
     Route::post('/logout', 'logout')->name('logout');
     Route::get('/', 'home')->name('home');
     Route::post('/payout', 'payout')->middleware('throttle:5,1')->name('payout');
+    Route::get('/join', 'join')->name('join');
+    Route::post('/join', 'joinCode')->middleware('throttle:5,1,marketer-join')->name('join.code');
+    Route::post('/join/verify', 'joinVerify')->middleware('throttle:10,1,marketer-join-verify')->name('join.verify');
+    Route::get('/terms', 'terms')->name('terms');
+    Route::get('/statement', 'statement')->name('statement');
+    Route::post('/bank', 'bank')->middleware('throttle:10,1')->name('bank');
 });
 
 // لوحة مشرفي المنصة (حارس platform)
@@ -385,6 +391,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/marketers/{marketer}', [Admin\MarketerController::class, 'show'])->name('marketers.show');
         Route::put('/marketers/{marketer}', [Admin\MarketerController::class, 'update'])->name('marketers.update');
         Route::post('/marketers/{marketer}/toggle', [Admin\MarketerController::class, 'toggle'])->name('marketers.toggle');
+        Route::post('/marketers/{marketer}/approve', [Admin\MarketerController::class, 'approve'])->name('marketers.approve');
+        Route::match(['post', 'put'], '/marketers/{marketer}/reject', [Admin\MarketerController::class, 'reject'])->name('marketers.reject');
         Route::get('/libraries', [Admin\ProductLibraryController::class, 'index'])->name('libraries.index');
         Route::post('/libraries', [Admin\ProductLibraryController::class, 'store'])->name('libraries.store');
         Route::post('/libraries/open-food-facts', [Admin\ProductLibraryController::class, 'sync'])->middleware('throttle:6,1')->name('libraries.sync');
