@@ -89,19 +89,37 @@ class CategoryIcons
         return array_keys(self::all());
     }
 
+    /** مفتاح معروف: من الأيقونات المرسومة أو المكتبة الكبيرة (#47) */
     public static function has(?string $key): bool
     {
-        return $key !== null && isset(self::all()[$key]);
+        return $key !== null && (isset(self::all()[$key]) || IconLibrary::has($key));
+    }
+
+    /** قاعدة تحقق للحقل icon */
+    public static function rule(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) {
+            if (! is_string($value) || ! self::has($value)) {
+                $fail(__('اختر أيقونة من المكتبة.'));
+            }
+        };
     }
 
     public static function name(?string $key): ?string
     {
+        if (IconLibrary::has($key)) {
+            return IconLibrary::name($key);
+        }
+
         return self::has($key) ? __(self::all()[$key][0]) : null;
     }
 
     /** الأيقونة SVG (فارغة لمفتاح غير معروف) */
     public static function svg(?string $key, string $class = 'size-6'): HtmlString
     {
+        if (IconLibrary::has($key)) {
+            return IconLibrary::svg($key, $class);
+        }
         if (! self::has($key)) {
             return new HtmlString('');
         }

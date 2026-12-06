@@ -755,6 +755,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/settings/subscription/invoices/{payment}', [BillingController::class, 'invoice'])->name('subscription.invoice');
     Route::delete('/settings/subscription/cards/{card}', [BillingController::class, 'removeCard'])->name('subscription.card.destroy');
     Route::post('/sales-targets', [SalesTargetController::class, 'store'])->middleware('can:settings')->name('sales-targets.store');
+    // البحث في مكتبة الأيقونات بالاسم (طلب حسن #47)
+    Route::get('/icons/search', \App\Http\Controllers\IconSearchController::class)->middleware('throttle:120,1')->name('icons.search');
     Route::get('/cash', [CashMovementController::class, 'index'])->name('cash.index');
     Route::post('/cash', [CashMovementController::class, 'store'])->name('cash.store');
     Route::get('/cash/budget-check', [CashMovementController::class, 'budgetCheck'])->name('cash.budget-check');

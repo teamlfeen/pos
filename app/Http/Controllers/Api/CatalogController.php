@@ -56,7 +56,7 @@ class CatalogController extends Controller
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:100', Rule::unique('categories', 'name')->where('establishment_id', $category->establishment_id)->ignore($category->id)],
             'name_en' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'icon' => ['sometimes', 'nullable', Rule::in(CategoryIcons::keys())],
+            'icon' => ['sometimes', 'nullable', CategoryIcons::rule()],
         ]);
         DB::transaction(function () use ($category, $data) {
             $category->update($data);

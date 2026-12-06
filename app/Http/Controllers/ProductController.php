@@ -402,7 +402,7 @@ class ProductController extends Controller
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             // شكل التصنيف (TAS-2914): صورة أو أيقونة من المكتبة، ودون visual (API قديم) تبقى الأيقونة كما أُرسلت
             'visual' => ['nullable', 'in:image,icon'],
-            'icon' => ['nullable', 'required_if:visual,icon', Rule::in(CategoryIcons::keys())],
+            'icon' => ['nullable', 'required_if:visual,icon', CategoryIcons::rule()],
         ], ['name.unique' => __('يوجد تصنيف بهذا الاسم.'), 'icon.required_if' => __('اختر أيقونة من المكتبة.')], ['name' => __('الاسم'), 'name_en' => __('الاسم بالإنجليزي'), 'sort' => __('الترتيب'), 'parent_id' => __('التصنيف الأب'), 'image' => __('الصورة'), 'icon' => __('الأيقونة')]);
         // صورة جديدة دون أيقونة تحل محل الأيقونة السابقة
         if (($data['visual'] ?? null) === 'image' || (! isset($data['visual']) && $request->hasFile('image') && ! $request->filled('icon'))) {
@@ -607,7 +607,7 @@ class ProductController extends Controller
             'menu_tags' => ['nullable', 'array'],
             'menu_tags.*' => [Rule::in(array_keys(Product::MENU_TAGS))],
             'calories' => ['nullable', 'integer', 'min:0', 'max:9999'],
-            'menu_icon' => ['nullable', Rule::in(\App\Support\MenuArt::iconKeys())],
+            'menu_icon' => ['nullable', \App\Support\MenuArt::iconRule()],
             // البقالة والسوبرماركت (TAS-2970): المسببات الحساسية، والحجم الصافي، وقواعد الكمية، والقيمة الغذائية لكل 100
             'allergens' => ['nullable', 'array'],
             'allergens.*' => [Rule::in(array_keys(Product::ALLERGENS))],

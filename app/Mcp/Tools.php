@@ -668,7 +668,7 @@ class Tools
     private function saveCategory(array $a): array
     {
         $est = $this->grant->establishment_id;
-        $d = $this->validate($a, ['name' => ['required', 'string', 'max:255'], 'name_en' => ['nullable', 'string', 'max:255'], 'icon' => ['nullable', 'string', Rule::in(CategoryIcons::keys())]]);
+        $d = $this->validate($a, ['name' => ['required', 'string', 'max:255'], 'name_en' => ['nullable', 'string', 'max:255'], 'icon' => ['nullable', 'string', CategoryIcons::rule()]]);
         $cat = filled($a['category'] ?? null) ? $this->category($a['category']) : null;
         $parent = filled($a['parent'] ?? null) ? $this->category($a['parent']) : null;
         if ($cat && $parent && $parent->id === $cat->id) {

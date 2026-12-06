@@ -227,7 +227,7 @@
                             @php $fi = $d['features']['items'][$i] ?? ['icon' => 'star', 'text' => null, 'text_en' => null, 'image' => null]; $fImg = MenuDesign::mediaUrl($fi['image'] ?? null); @endphp
                             <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[auto_9rem_minmax(0,1fr)_minmax(0,1fr)]" data-feature>
                                 <button type="button" class="relative grid size-9 place-items-center overflow-hidden rounded-lg border border-slate-200 hover:border-slate-400 focus-visible:ring-2 dark:border-slate-700 dark:hover:border-slate-500" data-icon-pick aria-label="{{ __('اختر أيقونة الميزة :n', ['n' => $i + 1]) }}" title="{{ __('اختر الأيقونة') }}"><span data-feature-ico>{{ \App\Support\MenuArt::icon($fi['icon'], 'size-5') }}</span><img src="{{ $fImg }}" alt="" class="absolute inset-0 size-full bg-white object-contain p-0.5 dark:bg-slate-900" data-feature-img @if (! $fImg) hidden @endif></button>
-                                <select name="features[items][{{ $i }}][icon]" class="input" aria-label="{{ __('أيقونة الميزة :n', ['n' => $i + 1]) }}" data-feature-icon>@foreach (\App\Support\MenuArt::ICONS as $k => [$n])<option value="{{ $k }}" @selected($fi['icon'] === $k)>{{ __($n) }}</option>@endforeach</select>
+                                <select name="features[items][{{ $i }}][icon]" class="input" aria-label="{{ __('أيقونة الميزة :n', ['n' => $i + 1]) }}" data-feature-icon>@foreach (\App\Support\MenuArt::ICONS as $k => [$n])<option value="{{ $k }}" @selected($fi['icon'] === $k)>{{ __($n) }}</option>@endforeach @if (\App\Support\IconLibrary::has($fi['icon']))<option value="{{ $fi['icon'] }}" selected>{{ \App\Support\IconLibrary::name($fi['icon']) }}</option>@endif</select>
                                 <input name="features[items][{{ $i }}][text]" class="input max-sm:col-span-2" maxlength="{{ MenuDesign::FEATURE_MAX }}" value="{{ $fi['text'] }}" placeholder="{{ __('الميزة :n', ['n' => $i + 1]) }}" aria-label="{{ __('نص الميزة :n', ['n' => $i + 1]) }}">
                                 <input name="features[items][{{ $i }}][text_en]" class="input max-sm:col-span-2" dir="ltr" maxlength="{{ MenuDesign::FEATURE_MAX }}" value="{{ $fi['text_en'] }}" placeholder="{{ __('بالإنجليزية') }}" aria-label="{{ __('نص الميزة :n بالإنجليزية', ['n' => $i + 1]) }}">
                                 <div class="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:col-span-3 sm:col-start-2">
@@ -365,10 +365,17 @@
                 <h3 id="iconPickerTitle" class="font-bold">{{ __('اختر الأيقونة') }}</h3>
                 <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
             </div>
-            <div class="grid max-h-[60dvh] grid-cols-4 gap-2 overflow-y-auto p-4 sm:grid-cols-5" data-icon-grid>
+            <div class="max-h-[65dvh] overflow-y-auto p-4">
+            <input type="search" class="input" placeholder="{{ __('ابحث بالاسم: دراجة نارية، عنب، مكرونة…') }}" aria-label="{{ __('ابحث عن أيقونة') }}" data-icon-q>
+            <p class="mt-1 text-xs text-slate-500">{{ __('أكثر من 6000 أيقونة بالعربية والإنجليزية.') }}</p>
+            <div class="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-5" data-icon-results hidden></div>
+            <p class="mt-3 hidden py-3 text-center text-sm text-slate-500" data-icon-empty>{{ __('لا توجد أيقونة بهذا الاسم. جرّب كلمة أخرى أو بالإنجليزية.') }}</p>
+            <h4 class="mb-2 mt-4 text-xs font-semibold text-slate-500" data-icon-own>{{ __('أيقونات المنيو') }}</h4>
+            <div class="grid grid-cols-4 gap-2 sm:grid-cols-5" data-icon-grid>
                 @foreach (\App\Support\MenuArt::ICONS as $k => [$n])
                     <button type="button" data-pick="{{ $k }}" class="flex flex-col items-center gap-1 rounded-xl border border-slate-200 px-1 py-2.5 text-[11px] leading-tight hover:border-slate-400 aria-pressed:border-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white dark:border-slate-700 dark:aria-pressed:border-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900">{{ \App\Support\MenuArt::icon($k, 'size-6') }}<span class="line-clamp-1">{{ __($n) }}</span></button>
                 @endforeach
+            </div>
             </div>
         </dialog>
 
@@ -397,7 +404,7 @@
     <script>
         (() => {
             const form = document.getElementById('designForm'), frame = document.querySelector('[data-design-frame]'), box = document.querySelector('[data-frame-box]');
-            const PRESETS = @js($presets), ICONS = @js(collect(\App\Support\MenuArt::ICONS)->map(fn ($v, $k) => (string) \App\Support\MenuArt::icon($k, 'size-5'))->all()), URL_PREVIEW = @js(route('menu-settings.design.preview', [], false));
+            const PRESETS = @js($presets), ICONS = @js(collect(\App\Support\MenuArt::ICONS)->keys()->merge(collect($d['features']['items'] ?? [])->pluck('icon')->filter(fn ($k) => \App\Support\IconLibrary::has($k)))->mapWithKeys(fn ($k) => [$k => (string) \App\Support\MenuArt::icon($k, 'size-5')])->all()), URL_ICONS = @js(route('icons.search', [], false)), URL_PREVIEW = @js(route('menu-settings.design.preview', [], false));
             const SIZES = {phone: [390, 780], desktop: [1280, 860]};
             let device = 'phone', lang = @js(app()->getLocale()), dark = false, timer = null, seq = 0;
             const files = {image: null, video: null, bg: null, logo: null}, featureFiles = {};
@@ -495,17 +502,61 @@
             form.querySelectorAll('[data-feature-icon]').forEach(s => s.addEventListener('change', paintIcons));
             const picker = document.getElementById('iconPicker');
             let pickFor = null;
+            // البحث في مكتبة الأيقونات بالاسم (#47)، والنتائج أزرار data-pick كأيقونات المنيو
+            const iq = picker.querySelector('[data-icon-q]'), iRes = picker.querySelector('[data-icon-results]'), iEmpty = picker.querySelector('[data-icon-empty]');
+            const findIcons = (q, best = false) => fetch(`${URL_ICONS}?for=menu&q=${encodeURIComponent(q)}${best ? '&best=1' : ''}`, {headers: {Accept: 'application/json'}}).then(r => r.ok ? r.json() : {icons: []}).then(j => j.icons || []).catch(() => []);
+            // يضيف الأيقونة إلى القائمة وخريطة الرسم ثم يختارها
+            const useIcon = (sel, icon) => {
+                ICONS[icon.key] ||= icon.svg.replace('size-6', 'size-5');
+                if (![...sel.options].some(o => o.value === icon.key)) sel.add(new Option(icon.name, icon.key));
+                sel.value = icon.key;
+                sel.dispatchEvent(new Event('change', {bubbles: true}));
+            };
+            let found = {}, iTimer = null, iSeq = 0;
+            const runSearch = async () => {
+                const q = iq.value.trim(), n = ++iSeq;
+                if (q.length < 2) { iRes.hidden = true; iEmpty.classList.add('hidden'); return; }
+                const icons = await findIcons(q);
+                if (n !== iSeq) return;
+                found = Object.fromEntries(icons.map(i => [i.key, i]));
+                iRes.replaceChildren(...icons.map(i => {
+                    const b = document.createElement('button');
+                    b.type = 'button'; b.dataset.pick = i.key; b.title = i.name;
+                    b.className = picker.querySelector('[data-icon-grid] [data-pick]').className;
+                    b.setAttribute('aria-pressed', String(pickFor?.value === i.key));
+                    b.innerHTML = i.svg; const t = document.createElement('span'); t.className = 'line-clamp-1'; t.textContent = i.name; b.append(t);
+                    return b;
+                }));
+                iRes.hidden = !icons.length; iEmpty.classList.toggle('hidden', !!icons.length);
+            };
+            iq.addEventListener('input', () => { clearTimeout(iTimer); iTimer = setTimeout(runSearch, 250); });
+            iq.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(iTimer); runSearch(); } });
             form.querySelectorAll('[data-icon-pick]').forEach(b => b.addEventListener('click', () => {
-                pickFor = b.closest('[data-feature]').querySelector('[data-feature-icon]');
-                picker.querySelectorAll('[data-pick]').forEach(o => o.setAttribute('aria-pressed', o.dataset.pick === pickFor.value));
+                const row = b.closest('[data-feature]');
+                pickFor = row.querySelector('[data-feature-icon]');
+                picker.querySelectorAll('[data-icon-grid] [data-pick]').forEach(o => o.setAttribute('aria-pressed', o.dataset.pick === pickFor.value));
+                // الأيقونات المناسبة لاسم الميزة أولًا
+                iq.value = row.querySelector('input[name$="[text]"]').value.trim();
+                runSearch();
                 picker.showModal();
             }));
             picker.addEventListener('click', e => {
                 const o = e.target.closest('[data-pick]');
                 if (!o || !pickFor) return;
-                pickFor.value = o.dataset.pick;
-                pickFor.dispatchEvent(new Event('change', {bubbles: true}));
+                if (found[o.dataset.pick]) useIcon(pickFor, found[o.dataset.pick]); else { pickFor.value = o.dataset.pick; pickFor.dispatchEvent(new Event('change', {bubbles: true})); }
+                pickFor.dataset.manual = '1';
                 picker.close();
+            });
+            // الأيقونة تأتي حسب اسم الميزة ما لم يخترها التاجر بنفسه
+            form.querySelectorAll('[data-feature]').forEach(row => {
+                const sel = row.querySelector('[data-feature-icon]'), text = row.querySelector('input[name$="[text]"]');
+                sel.addEventListener('input', () => { sel.dataset.manual = '1'; });
+                if (text.value.trim() && sel.value !== 'star') sel.dataset.manual = '1';
+                text.addEventListener('change', async () => {
+                    if (sel.dataset.manual === '1' || text.value.trim().length < 2) return;
+                    const [icon] = await findIcons(text.value.trim(), true);
+                    if (icon) { snap(); useIcon(sel, icon); settle(); later(); }
+                });
             });
 
             // التراجع: لقطة من الحقول قبل كل تعديل (حتى 30)

@@ -226,7 +226,7 @@ class MenuSettingsController extends Controller
             'bg' => ['array'], 'bg.kind' => ['nullable', Rule::in(array_keys(MenuDesign::BACKGROUNDS))],
             'bg_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:'.MenuDesign::IMAGE_KB], 'bg_image_remove' => ['nullable', 'boolean'],
             'features' => ['array'], 'features.on' => ['nullable', 'boolean'], 'features.items' => ['nullable', 'array', 'max:'.MenuDesign::FEATURES_MAX],
-            'features.items.*.icon' => ['nullable', Rule::in(MenuArt::iconKeys())],
+            'features.items.*.icon' => ['nullable', MenuArt::iconRule()],
             'features.items.*.text' => ['nullable', 'string', 'max:'.MenuDesign::FEATURE_MAX], 'features.items.*.text_en' => ['nullable', 'string', 'max:'.MenuDesign::FEATURE_MAX],
             // تنسيق الشريط وصورة كل ميزة (TAS-3123)
             'features.items.*.image' => ['nullable', 'string', 'max:80'],

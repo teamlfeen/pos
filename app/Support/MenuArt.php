@@ -67,10 +67,20 @@ class MenuArt
         return array_keys(self::ICONS);
     }
 
+    /** قاعدة تحقق: أيقونة مرسومة أو من المكتبة الكبيرة (#47) */
+    public static function iconRule(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) {
+            if (! is_string($value) || (! isset(self::ICONS[$value]) && ! IconLibrary::has($value))) {
+                $fail(__('اختر أيقونة من المكتبة.'));
+            }
+        };
+    }
+
     public static function icon(?string $key, string $class = 'size-6'): HtmlString
     {
         if (! $key || ! isset(self::ICONS[$key])) {
-            return new HtmlString('');
+            return IconLibrary::svg($key, $class); // من المكتبة الكبيرة (#47)، وفارغة لمفتاح غير معروف
         }
 
         return new HtmlString('<svg class="'.e($class).'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'.self::ICONS[$key][1].'"/></svg>');

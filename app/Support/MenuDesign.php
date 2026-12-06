@@ -400,7 +400,7 @@ class MenuDesign
         foreach (array_values(array_filter((array) ($d['features']['items'] ?? []), 'is_array')) as $f) {
             $t = $text($f['text'] ?? null, self::FEATURE_MAX);
             if ($t !== null && count($items) < self::FEATURES_MAX) {
-                $items[] = ['icon' => $pick($f['icon'] ?? null, MenuArt::ICONS, 'star'), 'text' => $t, 'text_en' => $text($f['text_en'] ?? null, self::FEATURE_MAX), 'image' => $media($f['image'] ?? null, 'webp')];
+                $items[] = ['icon' => IconLibrary::has($f['icon'] ?? null) ? $f['icon'] : $pick($f['icon'] ?? null, MenuArt::ICONS, 'star'), 'text' => $t, 'text_en' => $text($f['text_en'] ?? null, self::FEATURE_MAX), 'image' => $media($f['image'] ?? null, 'webp')];
             }
         }
         $fs = (array) ($d['features']['style'] ?? []);

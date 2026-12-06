@@ -768,6 +768,11 @@
         <div class="sm:col-span-2 hidden space-y-2" data-visual="icon">
             <input type="search" class="input" placeholder="{{ __('ابحث عن أيقونة…') }}" aria-label="{{ __('ابحث عن أيقونة') }}" data-icon-search>
             <div class="max-h-60 space-y-3 overflow-y-auto rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-icon-lib>
+                {{-- نتائج المكتبة الكبيرة بالاسم (#47) --}}
+                <section class="hidden" data-icon-found>
+                    <h4 class="mb-1.5 text-xs font-semibold text-slate-500">{{ __('من مكتبة الأيقونات') }}</h4>
+                    <div class="flex flex-wrap gap-1.5" data-icon-found-list></div>
+                </section>
                 @foreach (\App\Support\CategoryIcons::picker() as [$group, $icons])
                     <section data-icon-group>
                         <h4 class="mb-1.5 text-xs font-semibold text-slate-500">{{ $group }}</h4>
@@ -824,6 +829,7 @@
                 const { image, id, ...rest } = values;
                 openForm('dlg-category', {...rest, visual: rest.icon ? 'icon' : 'image', icon: rest.icon || ''}, action);
                 dlg.querySelector('[data-cat-file]').textContent = ''; dlg.querySelector('[data-icon-search]').value = ''; filterIcons('');
+                if (rest.icon && !dlg.querySelector(`[data-icon-group] input[name=icon][value="${rest.icon}"]`)) findLibIcons(rest.icon, rest.icon); else findLibIcons('');
                 dlg.dataset.saved = image || '';
                 const rm = dlg.querySelector('[data-cat-remove]');
                 rm.classList.toggle('hidden', !image); rm.classList.toggle('flex', !!image);
@@ -846,11 +852,41 @@
                     let n = 0; g.querySelectorAll('[data-icon-name]').forEach(l => { const on = !q || l.dataset.iconName.toLowerCase().includes(q); l.classList.toggle('hidden', !on); n += on; });
                     g.classList.toggle('hidden', !n); any ||= n > 0;
                 });
-                lib.querySelector('[data-icon-none]').classList.toggle('hidden', any);
+                lib.querySelector('[data-icon-none]').classList.toggle('hidden', any || !lib.querySelector('[data-icon-found]').classList.contains('hidden'));
+            }
+            // البحث في مكتبة الأيقونات الكبيرة بالاسم العربي أو الإنجليزي (#47)، والمفتاح المحفوظ يُعرض مختارًا
+            let iconSeq = 0;
+            async function findLibIcons(q, keep = null) {
+                const lib = document.querySelector('#dlg-category [data-icon-lib]'), box = lib.querySelector('[data-icon-found]'), list = lib.querySelector('[data-icon-found-list]'), n = ++iconSeq;
+                q = q.trim();
+                if (q.length < 2) { list.replaceChildren(); box.classList.add('hidden'); filterIcons(lib.closest('dialog').querySelector('[data-icon-search]').value); return []; }
+                const icons = await fetch(`{{ route('icons.search', [], false) }}?for=category&q=${encodeURIComponent(q)}`, {headers: {Accept: 'application/json'}}).then(r => r.ok ? r.json() : {icons: []}).then(j => j.icons || []).catch(() => []);
+                if (n !== iconSeq) return [];
+                const tpl = lib.querySelector('[data-icon-group] label');
+                const own = new Set([...lib.querySelectorAll('[data-icon-group] input[name=icon]')].map(i => i.value));
+                list.replaceChildren(...icons.filter(i => !own.has(i.key)).map(i => {
+                    const l = document.createElement('label'); l.className = tpl.className; l.title = i.name; l.dataset.iconName = i.name + ' ' + i.key;
+                    const r = document.createElement('input'); r.type = 'radio'; r.name = 'icon'; r.value = i.key; r.className = 'sr-only'; r.setAttribute('aria-label', i.name); r.checked = i.key === keep;
+                    l.append(r); l.insertAdjacentHTML('beforeend', i.svg.replace('size-6', 'size-5')); return l;
+                }));
+                box.classList.toggle('hidden', !list.children.length);
+                filterIcons(lib.closest('dialog').querySelector('[data-icon-search]').value);
+                catVisual();
+                return icons;
             }
             (() => {
                 const dlg = document.getElementById('dlg-category');
-                dlg.querySelector('[data-icon-search]').addEventListener('input', e => filterIcons(e.target.value));
+                let t = null;
+                dlg.querySelector('[data-icon-search]').addEventListener('input', e => { filterIcons(e.target.value); clearTimeout(t); t = setTimeout(() => findLibIcons(e.target.value, dlg.querySelector('[name=icon]:checked')?.value), 250); });
+                // الأيقونة تأتي حسب اسم التصنيف ما دام لم تُختر أيقونة
+                dlg.querySelector('#c-name').addEventListener('change', async e => {
+                    const f = dlg.querySelector('form'), q = e.target.value.trim();
+                    if (f.elements.visual.value !== 'icon' || f.querySelector('[name=icon]:checked') || q.length < 2) return;
+                    dlg.querySelector('[data-icon-search]').value = q;
+                    const [best] = await findLibIcons(q);
+                    const r = best && f.querySelector(`[name=icon][value="${best.key}"]`);
+                    if (r) { r.checked = true; catVisual(); }
+                });
                 dlg.querySelector('[data-icon-search]').addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
                 dlg.addEventListener('change', e => {
                     if (e.target.id === 'c-image') { const f = e.target.files[0]; dlg.querySelector('[data-cat-file]').textContent = f ? f.name : ''; }

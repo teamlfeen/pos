@@ -247,6 +247,19 @@ class MenuDesignTest extends TestCase
         $this->assertSame('توصيل سريع', MenuDesign::applyTemplate([], 'grocery')['features']['items'][0]['text']);
     }
 
+    public function test_a_feature_keeps_an_icon_from_the_big_library_and_the_picker_searches_it(): void
+    {
+        // طلب حسن #47: الأيقونة حسب الاسم، والبحث في مكتبة كبيرة
+        $d = MenuDesign::clean(['features' => ['on' => 1, 'items' => [['icon' => 't-motorbike', 'text' => 'توصيل بالدباب'], ['icon' => 't-nope', 'text' => 'شيء']]]]);
+        $this->assertSame(['t-motorbike', 'star'], array_column($d['features']['items'], 'icon'));
+        $this->assertStringContainsString('<svg', (string) \App\Support\MenuArt::icon('t-motorbike'));
+
+        $this->actingAs($this->owner)->get(route('menu-settings.design'))->assertOk()->assertSee('data-icon-q', false)->assertSee('icons\\/search', false);
+        $this->put(route('menu-settings.design.save'), $this->form(['features' => ['on' => 1, 'items' => [['icon' => 't-motorbike', 'text' => 'توصيل بالدباب']]]]))->assertSessionHasNoErrors();
+        $this->get(route('menu-settings.design'))->assertSee('<option value="t-motorbike" selected>', false);
+        $this->post(route('menu-settings.design.preview'), $this->form(['features' => ['on' => 1, 'items' => [['icon' => 't-motorbike', 'text' => 'توصيل بالدباب']]]]))->assertOk()->assertSee('M2 16a3 3 0 1 0 6 0', false);
+    }
+
     public function test_background_image_uploads_shows_and_is_removed(): void
     {
         Storage::fake('local');

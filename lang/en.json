@@ -17654,5 +17654,10 @@
     "نوع السيارة وطرازها": "Vehicle make and model",
     "وصف المشكلة": "Problem description",
     "لا يتسع هذا الوقت لـ:cars، اختر وقتًا آخر.": "This time has no room for :cars. Choose another time.",
-    "استُلمت :cars وفُتحت أوامر الشغل :numbers.": ":cars received and work orders :numbers opened."
+    "استُلمت :cars وفُتحت أوامر الشغل :numbers.": ":cars received and work orders :numbers opened.",
+    "ابحث بالاسم: دراجة نارية، عنب، مكرونة…": "Search by name: motorbike, grapes, pasta…",
+    "أكثر من 6000 أيقونة بالعربية والإنجليزية.": "Over 6,000 icons, searchable in Arabic and English.",
+    "لا توجد أيقونة بهذا الاسم. جرّب كلمة أخرى أو بالإنجليزية.": "No icon with this name. Try another word or English.",
+    "أيقونات المنيو": "Menu icons",
+    "من مكتبة الأيقونات": "From the icon library"
 }

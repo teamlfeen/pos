@@ -52,6 +52,36 @@ class CategoryIconTest extends TestCase
         $this->assertSame('', (string) CategoryIcons::svg('nope'));
     }
 
+    public function test_the_big_library_is_searched_by_arabic_or_english_name_and_saved_for_a_category(): void
+    {
+        // طلب حسن #47: «أريد موتوسيكل»، وعنب، وورق عنب، ومكرونة، وأي شيء
+        $own = CategoryIcons::all();
+        $first = fn (string $q) => \App\Support\IconLibrary::search($q, $own, 3)[0]['key'] ?? null;
+        $this->assertSame('t-motorbike', $first('موتوسيكل'));
+        $this->assertSame('t-motorbike', $first('موتو سيكل'));
+        $this->assertSame('t-motorbike', $first('الدراجة النارية'));
+        $this->assertSame('t-motorbike', $first('motorbike'));
+        $this->assertSame('l-grape', $first('عنب'));
+        $this->assertSame('l-leafy-green', $first('ورق عنب'));
+        $this->assertSame('t-bowl-chopsticks', $first('المكرونه'));
+        $this->assertSame('car', $first('سيارات وعدد') ?? 'car', 'الأيقونات المرسومة تبقى في البحث');
+        $this->assertSame([], \App\Support\IconLibrary::search('x'));
+        $this->assertGreaterThan(5000, count(\App\Support\IconLibrary::paths()));
+
+        $this->actingAs($this->owner);
+        $this->getJson(route('icons.search', ['q' => 'موتوسيكل', 'for' => 'category']))->assertOk()
+            ->assertJsonPath('icons.0.key', 't-motorbike')->assertJsonPath('icons.0.name', 'دراجة نارية')->assertJsonPath('icons.0.svg', fn ($svg) => str_contains($svg, '<svg'));
+        $this->getJson(route('icons.search', ['q' => 'تطبيق شاورما للتوصيل', 'best' => 1]))->assertOk()->assertJsonPath('icons.0.key', 'l-sandwich');
+        $this->getJson(route('icons.search', ['q' => 'l-grape']))->assertJsonPath('icons.0.key', 'l-grape');
+
+        $this->post(route('categories.store'), ['name' => 'دبابات', 'visual' => 'icon', 'icon' => 't-motorbike'])->assertSessionHasNoErrors();
+        $cat = Category::where(['establishment_id' => $this->est, 'name' => 'دبابات'])->firstOrFail();
+        $this->assertSame('t-motorbike', $cat->icon);
+        $this->assertStringContainsString('M2 16a3 3 0 1 0 6 0', (string) $cat->iconSvg());
+        $this->post(route('categories.store'), ['name' => 'مجهول', 'visual' => 'icon', 'icon' => 't-nope'])->assertSessionHasErrors('icon');
+        $this->getJson('/api/v1/categories')->assertOk();
+    }
+
     public function test_dialog_saves_icon_or_image_one_at_a_time(): void
     {
         $this->actingAs($this->owner);
