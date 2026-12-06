@@ -7,9 +7,11 @@
         'curbside' => 'M5 16h14v-4l-2-5H7l-2 5zM5 16v2M19 16v2M8 13h.01M16 13h.01', 'delivery' => 'M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z',
     ];
     // تصميم المنيو (TAS-2963): شكل الأقسام والأصناف، وما يظهر على الصنف، والغلاف
-    $d = $design; $show = $d['show']; $style = $d['items']; $imgs = $show['images'] && $style !== 'text';
+    $d = $design; $show = $d['show']; $style = $d['items']; $cardImg = $d['art']['image'];
+    $imgs = $show['images'] && $style !== 'text' && $cardImg !== 'none';
     $side = $d['cats'] === 'side' && count($menu) > 1;
-    $wrap = in_array($style, ['card', 'large'], true) || $side ? 'max-w-5xl' : 'max-w-3xl';
+    // TAS-3166: الشبكة والبطاقات الأفقية من عائلة البطاقات، والمجلة والقائمة المدمجة أشكال مستقلة
+    $wrap = in_array($style, ['card', 'large', 'tile', 'carousel', 'magazine'], true) || $side ? 'max-w-5xl' : 'max-w-3xl';
     $cover = $d['cover']; $coverImg = $cover['on'] ? \App\Support\MenuDesign::mediaUrl($cover['image']) : null; $coverVid = $cover['on'] ? \App\Support\MenuDesign::mediaUrl($cover['video']) : null;
     $coverTitle = ($en ? $cover['title_en'] : null) ?: $cover['title'] ?: $brand; $coverLine = ($en ? $cover['tagline_en'] : null) ?: ($en && preg_match('/\p{Arabic}/u', (string) $cover['tagline']) ? null : $cover['tagline']);
     $popularIds = array_flip($popularIds ?? []);
@@ -21,8 +23,14 @@
     $badgeLabel = fn ($t) => $t === 'popular' ? __('الأكثر طلبًا') : ($t === 'spicy' ? '🌶 '.$tags[$t] : $tags[$t]);
     $solid = ['new', 'chef', 'popular'];
     // المنيو الإبداعي (TAS-2973): الإطار والشارة والبطاقة المفتوحة للبطاقات والصور الكبيرة
-    $art = $d['art']; $cardish = in_array($style, ['card', 'large'], true);
-    if (! $cardish || ! $imgs) { $art['frame'] = 'none'; $art['strokes'] = false; }
+    $art = $d['art']; $cardish = in_array($style, ['card', 'large', 'tile', 'carousel'], true);
+    $sideImg = $cardish && $cardImg === 'side';
+    if (! $cardish || ! $imgs || $sideImg) { $art['frame'] = 'none'; $art['strokes'] = false; }
+    // زر الإضافة (TAS-3166): بجانب السعر، أو على زاوية الصورة، أو زر عريض أسفل البطاقة، أو بلا زر. ويظهر في المعاينة ليرى التاجر موضعه
+    $addPos = $d['art']['add_pos']; $showAdd = fn ($p) => $addPos !== 'none' && ! $p['out'] && ($ordering || ($preview ?? false));
+    $plus = fn ($p, $cls = '') => $showAdd($p) ? new \Illuminate\Support\HtmlString('<span class="grid size-8 shrink-0 place-items-center rounded-full bg-brand-600 text-lg font-bold text-on-brand shadow '.$cls.'" data-add="'.$p['id'].'" aria-hidden="true">+</span>') : '';
+    $wideAdd = fn ($p) => $showAdd($p) ? new \Illuminate\Support\HtmlString('<span class="mt-2 flex w-full items-center justify-center gap-1 rounded-full bg-brand-600 py-2 text-sm font-bold text-on-brand" data-add="'.$p['id'].'" aria-hidden="true">+ '.e(__('أضف')).'</span>') : '';
+    $imgLarge = $imgs && ! $sideImg; $cornerAdd = $addPos === 'corner' && $imgLarge;
     $badge = $cardish && $art['price'] !== 'plain'; $open = $cardish && $art['card'] === 'open';
     $plainCover = $cover['style'] === 'plain'; $creative = $plainCover || $d['decor']['top'] !== 'none';
     // خيارات الشراء (TAS-3046): البطاقة بأقل سعر لخياراتها، و«من» قبله إن اختلفت الأسعار
@@ -34,6 +42,15 @@
     $app = $d['layout'] === 'app' && ! $table;
     if ($app) { $d['search'] = 'header'; }
     $tabs = $app ? array_values(array_filter($d['tabs'], fn ($t) => $t !== 'points' || ($loyalty ?? false))) : [];
+    // الشريط العلوي (TAS-3166): العناصر بترتيب التاجر، والشفاف فوق الغلاف يحتاج غلافًا بشريط
+    $hdr = $d['header']['items']; $hdrStyle = $d['header']['style'];
+    if ($hdrStyle === 'transparent' && ! ($cover['on'] && ! $plainCover)) { $hdrStyle = 'solid'; }
+    $hdrClass = match ($hdrStyle) {
+        'accent' => 'md-hdr-accent border-transparent',
+        'transparent' => 'md-hdr-clear border-transparent',
+        default => 'border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95',
+    };
+    if (! in_array('search', $hdr, true) && $d['search'] === 'header') { $d['search'] = $app ? 'off' : 'page'; }
     $custMode = $ways ? ($methods['customer'] ?? 'guest') : 'guest';
     $acct = ! $table && ! ($preview ?? false) && ($app || $custMode !== 'guest');
 @endphp
@@ -139,11 +156,22 @@
         .md-bottom-scallop{background:color-mix(in srgb,var(--md-accent) 18%,var(--md-bgc));-webkit-mask:radial-gradient(circle at 50% 0,transparent 13px,#000 14px) 0 0/30px 100%;mask:radial-gradient(circle at 50% 0,transparent 13px,#000 14px) 0 0/30px 100%}
         .md-bottom-bow{position:absolute;left:50%;top:-.4rem;z-index:1;width:8rem;height:auto;transform:translateX(-50%);color:var(--md-accent)}
         .md-bottom-bow path{fill:color-mix(in srgb,var(--md-accent) 30%,var(--md-bgc))}
+        /* الشريط العلوي (TAS-3166): بلون التمييز، أو شفاف فوق الغلاف ثم بلون الصفحة بعد تجاوزه */
+        .md-hdr-accent{background:var(--md-accent);color:var(--md-bgc)}
+        .md-hdr-accent .input{border-color:transparent}
+        .md-hdr-accent .bg-brand-600{background:var(--md-bgc);color:var(--md-accent);border-color:var(--md-bgc)}
+        .md-hdr-clear{background:transparent;color:#fff}
+        .md-hdr-clear.md-hdr-on{color:inherit;box-shadow:0 1px 0 rgb(0 0 0/.08);backdrop-filter:blur(8px)}
+        html:not(.dark) .md-hdr-clear.md-hdr-on{background:rgb(255 255 255/.95);color:#1e293b}
+        html.dark .md-hdr-clear.md-hdr-on{background:rgb(15 23 42/.95);color:#f1f5f9}
+        /* شرائح الصور والبطاقات الأفقية والمجلة (TAS-3166) */
+        .md-rail{scrollbar-width:none}.md-rail::-webkit-scrollbar{display:none}
         {!! \App\Support\MenuDesign::css($d) !!}
     </style>
 </head>
 <body class="md md-{{ $d['template'] }} min-h-screen bg-slate-100 {{ $table || $contact || $ordering || $app ? 'pb-[calc(7rem+env(safe-area-inset-bottom))]' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-menu-design="{{ $d['template'] }}" data-items="{{ $style }}" data-cats="{{ $d['cats'] }}" data-cats-mode="{{ $d['cats_mode'] }}">
     @include('partials.brand-loader', ['est' => $est, 'logo' => $logo, 'name' => $brand, 'color' => 'var(--md-accent)'])
+    @if ($hdrStyle === 'transparent')@include('restaurant.partials.menu-header')@endif
     @if ($cover['on'] && $plainCover)
         {{-- الغلاف على خلفية الصفحة: زخرفة، والاسم بخطه الزخرفي، والعبارة بحروف متباعدة --}}
         <section class="md-cover-plain px-6 pb-4 pt-8 text-center" data-menu-cover data-cover-style="plain">
@@ -173,46 +201,7 @@
             </div>
         </section>
     @endif
-    @if ($app)
-    @include('restaurant.partials.menu-app-header')
-    @else
-    <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
-        <div class="mx-auto flex {{ $wrap }} items-center gap-3 px-4 py-3">
-            @if ($logo)
-                <img src="{{ $logo }}" alt="" data-menu-logo class="size-10 shrink-0 rounded-xl bg-white object-contain p-0.5">
-            @else
-                <div class="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-on-brand">{{ mb_substr($brand, 0, 1) }}</div>
-            @endif
-            <div class="min-w-0 flex-1">
-                <h1 class="md-h truncate text-lg font-bold leading-6">{{ $brand }}</h1>
-                @if ($switch)
-                    {{-- تبديل الفرع (TAS-2947): لكل فرع منيوه ورابطه --}}
-                    <label class="sr-only" for="mBranch">{{ __('الفرع') }}</label>
-                    <select id="mBranch" class="-ms-1 max-w-full truncate rounded-md border-0 bg-transparent py-0 ps-1 pe-6 text-xs text-slate-500 focus:ring-1" onchange="location.href = this.value" data-branch-switch>
-                        @foreach ($switch as $b)<option value="{{ $b['url'] }}" @selected($b['current'])>{{ $b['name'] }}</option>@endforeach
-                    </select>
-                @else
-                    @if ($table)<div class="truncate text-xs text-slate-500">{{ $tableName }}@if ($table->area) · {{ __($table->area) }}@endif</div>@endif
-                @endif
-            </div>
-            <a href="{{ request()->url() }}?lang={{ $en ? 'ar' : 'en' }}" class="btn btn-ghost !px-3 text-sm font-bold" lang="{{ $en ? 'ar' : 'en' }}" hreflang="{{ $en ? 'ar' : 'en' }}">{{ $en ? 'عربي' : 'EN' }}</a>
-            <button type="button" @class(['btn btn-ghost !px-3', 'hidden' => $d['mode'] !== 'toggle']) onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'" aria-label="{{ __('الوضع الداكن') }}">◐</button>
-        </div>
-        @if ($d['search'] === 'header')
-            <div class="mx-auto {{ $wrap }} px-4 pb-2">
-                <label class="sr-only" for="mQ">{{ __('ابحث في القائمة') }}</label>
-                <input id="mQ" type="text" inputmode="search" class="input !rounded-full !py-2" placeholder="{{ __('ابحث في القائمة') }}" autocomplete="off" enterkeyhint="search">
-            </div>
-        @endif
-        @if (count($menu) > 1)
-            <nav @class(['mx-auto flex gap-2 overflow-x-auto px-4 pb-3', $wrap, 'lg:hidden' => $side]) aria-label="{{ __('التصنيفات') }}" id="mCats">
-                @foreach ($menu as $i => $c)
-                    <a href="#c{{ $i }}" data-cat="{{ $i }}" class="md-chip inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border border-slate-300 px-3 py-1 text-sm font-semibold dark:border-slate-700">@if ($c['icon'] ?? null)<span class="size-4 shrink-0">{!! $c['icon'] !!}</span>@endif{{ $c['name'] }}</a>
-                @endforeach
-            </nav>
-        @endif
-    </header>
-    @endif
+    @if ($hdrStyle !== 'transparent')@include('restaurant.partials.menu-header')@endif
 
     <main @class(['mx-auto px-4 py-4', $wrap, 'lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8' => $side])>
         @if ($side)
@@ -289,20 +278,38 @@
         @endif
             @elseif ($block === 'popular')
         @if ($popular)
-            <section id="mTop" class="mb-6">
-                <h2 class="md-h mb-2 text-lg font-bold">{{ __('الأكثر طلبًا') }}</h2>
-                <div class="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
-                    @foreach ($popular as $p)
-                        <button type="button" data-p="{{ $p['id'] }}" class="md-card w-36 shrink-0 snap-start bg-white text-start dark:bg-slate-900">
-                            @if (! $imgs)
-                            @elseif ($p['img'])<img src="{{ $p['thumb'] }}" srcset="{{ $p['thumb'] }} 400w, {{ $p['img'] }} 1200w" sizes="10rem" alt="" loading="lazy" decoding="async" class="h-24 w-full object-cover">@else<div class="grid h-24 place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($p['name'], 0, 1) }}</div>@endif
-                            <div class="p-2.5"><div class="truncate text-sm font-semibold">{{ $p['name'] }}</div><b class="text-sm tabular-nums">{{ $from($p) }}{{ $f($p['price']) }} ⃁</b></div>
-                        </button>
+            @include('restaurant.partials.menu-strip', ['id' => 'mTop', 'key' => 'popular', 'title' => __('الأكثر طلبًا'), 'items' => $popular, 'look' => $d['block_style']['popular']])
+        @endif
+            @elseif ($block === 'offers')
+        @if ($offers ?? [])
+            @include('restaurant.partials.menu-strip', ['id' => 'mOffers', 'key' => 'offers', 'title' => ($en ? $d['offers']['title_en'] : null) ?: ($en ? null : $d['offers']['title']) ?: __('العروض'), 'items' => $offers, 'look' => $d['block_style']['offers']])
+        @endif
+            @elseif ($block === 'slides')
+        @if ($slideUrls = array_values(array_filter(array_map(fn ($x) => \App\Support\MenuDesign::mediaUrl($x['image']), $d['slides']['items']))))
+            {{-- شرائح الصور (TAS-3166): تتبدل تلقائيًا، ويمررها الزبون بإصبعه --}}
+            @php $shape = $d['slides']['shape']; @endphp
+            <section class="mb-6" aria-label="{{ __('شرائح الصور') }}" data-slides="{{ $shape }}">
+                <div class="md-rail -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4" data-slide-rail>
+                    @foreach ($slideUrls as $u)
+                        <img src="{{ $u }}" alt="" @if (! $loop->first) loading="lazy" @endif decoding="async" @class(['md-card shrink-0 snap-center object-cover', 'aspect-[16/7] w-full' => $shape === 'wide', 'aspect-[3/1] w-full' => $shape === 'banner', 'aspect-square w-3/5 sm:w-64' => $shape === 'square'])>
                     @endforeach
                 </div>
+                @if (count($slideUrls) > 1 && $shape !== 'square')
+                    <div class="mt-2 flex justify-center gap-1.5" aria-hidden="true" data-slide-dots>@foreach ($slideUrls as $u)<span class="h-1.5 w-1.5 rounded-full bg-current opacity-30 transition-all"></span>@endforeach</div>
+                @endif
+                <script>
+                    (() => {
+                        const box = document.currentScript.parentElement, rail = box.querySelector('[data-slide-rail]'), dots = [...box.querySelectorAll('[data-slide-dots] span')];
+                        const step = () => rail.children.length > 1 ? Math.abs(rail.children[1].offsetLeft - rail.children[0].offsetLeft) : rail.clientWidth, at = () => Math.round(Math.abs(rail.scrollLeft) / step());
+                        const paint = () => dots.forEach((d, i) => { d.style.opacity = i === at() ? .9 : .3; d.style.width = i === at() ? '1rem' : ''; });
+                        rail.addEventListener('scroll', paint, {passive: true}); rail.addEventListener('scrollend', paint); paint();
+                        if (dots.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+                        let hold = false; rail.addEventListener('pointerdown', () => { hold = true; });
+                        setInterval(() => { if (hold || document.hidden) return; const n = (at() + 1) % dots.length, dir = getComputedStyle(rail).direction === 'rtl' ? -1 : 1; rail.scrollTo({left: dir * n * step(), behavior: 'smooth'}); }, 4500);
+                    })();
+                </script>
             </section>
         @endif
-
             @elseif ($block === 'cats')
         @if ($d['cats'] === 'grid' && count($menu) > 1)
             {{-- الأقسام شبكة بصور: تنقل إلى القسم --}}
@@ -324,11 +331,20 @@
         @forelse ($menu as $i => $c)
             <section id="c{{ $i }}" class="mb-8 scroll-mt-40">
                 <h2 @class(['md-h mb-3 font-bold', 'text-lg' => $style !== 'text' && ! $creative, 'text-2xl' => $creative && $style !== 'text', 'text-center' => $creative, 'border-b-2 pb-2 text-center text-2xl md-accent' => $style === 'text'])>{{ $c['name'] }}</h2>
-                @if ($style === 'card')
+                @if ($sideImg)
+                    {{-- صورة جانبية في البطاقة (TAS-3166) --}}
+                    <div class="grid gap-3 sm:grid-cols-2">
+                @elseif ($style === 'card')
                     {{-- البقالة (TAS-2970): شبكة أكثف لأصناف كثيرة --}}
                     <div class="grid {{ $retail && ! $badge && $art['frame'] === 'none' ? 'grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5' : ($badge || $art['frame'] !== 'none' ? 'grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3' : 'grid-cols-2 gap-3 sm:grid-cols-3') }}">
                 @elseif ($style === 'large')
                     <div class="grid gap-4 sm:grid-cols-2">
+                @elseif ($style === 'tile')
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                @elseif ($style === 'carousel')
+                    <div class="md-rail -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2" data-rail>
+                @elseif ($style === 'magazine')
+                    <div class="space-y-5">
                 @elseif ($style === 'text')
                     <div class="space-y-1">
                 @else
@@ -336,37 +352,64 @@
                 @endif
                     @foreach ($c['items'] as $p)
                         @php $bs = $badgesOf($p); @endphp
-                        @if ($style === 'card' || $style === 'large')
-                            <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] && $ordering) @class(['md-card md-item flex flex-col text-start disabled:cursor-default', 'bg-white dark:bg-slate-900' => ! $open, 'md-open' => $open, 'opacity-50' => $p['out']])>
+                        @if ($cardish)
+                            <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] && $ordering) @class(['md-card md-item flex text-start disabled:cursor-default', 'flex-col' => ! $sideImg, 'items-stretch' => $sideImg, 'w-44 shrink-0 snap-start sm:w-56' => $style === 'carousel' && ! $sideImg, 'bg-white dark:bg-slate-900' => ! $open, 'md-open' => $open, 'opacity-50' => $p['out']])>
                                 @if ($imgs)
-                                    <div class="md-media relative">
+                                    <div @class(['md-media relative', 'w-28 shrink-0 sm:w-32' => $sideImg])>
                                         @if ($art['strokes'])<svg class="md-strokes" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 14l5-3M6 6l4 4M13 3v5"/></svg>@endif
-                                        <div class="md-frame md-frame-{{ $art['frame'] }}">
-                                            @if ($p['img'])<img src="{{ $style === 'large' ? $p['img'] : $p['thumb'] }}" @if ($style !== 'large') srcset="{{ $p['thumb'] }} 400w, {{ $p['img'] }} 1200w" sizes="(min-width: 1024px) 16rem, 50vw" @endif alt="" loading="lazy" decoding="async" class="{{ $art['frame'] !== 'none' ? 'size-full' : ($style === 'large' ? 'aspect-[16/10]' : 'aspect-[4/3]').' w-full' }} object-cover">@else<div class="grid {{ $art['frame'] !== 'none' ? 'size-full' : ($style === 'large' ? 'h-24' : 'h-20').' w-full' }} place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800" data-no-image>{{ mb_substr($p['name'], 0, 1) }}</div>@endif
+                                        <div @class(['md-frame md-frame-'.$art['frame'], 'h-full' => $sideImg])>
+                                            @php $ratio = $sideImg ? 'h-full min-h-28' : match ($style) { 'large' => 'aspect-[16/10]', 'tile' => 'aspect-square', default => 'aspect-[4/3]' }; @endphp
+                                            @if ($p['img'])<img src="{{ $style === 'large' ? $p['img'] : $p['thumb'] }}" @if ($style !== 'large') srcset="{{ $p['thumb'] }} 400w, {{ $p['img'] }} 1200w" sizes="(min-width: 1024px) 16rem, 50vw" @endif alt="" loading="lazy" decoding="async" class="{{ $art['frame'] !== 'none' ? 'size-full' : $ratio.' w-full' }} object-cover">@else<div class="grid {{ $art['frame'] !== 'none' ? 'size-full' : ($sideImg ? 'h-full min-h-28' : ($style === 'tile' ? 'aspect-square' : ($style === 'large' ? 'h-24' : 'h-20'))).' w-full' }} place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800" data-no-image>{{ mb_substr($p['name'], 0, 1) }}</div>@endif
                                         </div>
-                                        @if ($badge && $art['price_pos'] !== 'name')@include('restaurant.partials.price-badge', ['p' => $p, 'class' => 'md-price-at md-price-at-'.$art['price_pos']])@endif
+                                        @if ($badge && $art['price_pos'] !== 'name' && ! $sideImg)@include('restaurant.partials.price-badge', ['p' => $p, 'class' => 'md-price-at md-price-at-'.$art['price_pos']])@endif
+                                        @if ($cornerAdd){{ $plus($p, 'absolute bottom-2 end-2 z-[2]') }}@endif
                                     </div>
                                 @endif
-                                <div class="flex flex-1 flex-col {{ $style === 'large' ? 'p-4' : 'p-3' }} {{ $open ? '!px-1' : '' }}">
+                                <div class="flex min-w-0 flex-1 flex-col {{ $style === 'large' ? 'p-4' : 'p-3' }} {{ $open ? '!px-1' : '' }}">
                                     <div class="flex items-start gap-2">
                                         <div class="min-w-0 flex-1">
                                             <div class="md-h {{ $style === 'large' ? 'text-lg' : 'text-sm sm:text-base' }} font-semibold leading-snug {{ $art['frame'] !== 'none' ? 'sm:text-lg' : '' }}">{{ $p['name'] }}</div>
                                             @if ($art['name2'] && ! empty($p['name2']))<div class="md-name2 mt-0.5 truncate text-xs" lang="{{ $en ? 'ar' : 'en' }}">{{ $p['name2'] }}</div>@endif
                                         </div>
                                         @if ($art['icons'] && ! empty($p['icon'])){{ \App\Support\MenuArt::icon($p['icon'], 'md-icon size-6 shrink-0 sm:size-7') }}@endif
-                                        @if ($badge && ($art['price_pos'] === 'name' || ! $imgs))@include('restaurant.partials.price-badge', ['p' => $p, 'class' => 'shrink-0'])@endif
+                                        @if ($badge && ($art['price_pos'] === 'name' || ! $imgs || $sideImg))@include('restaurant.partials.price-badge', ['p' => $p, 'class' => 'shrink-0'])@endif
                                     </div>
                                     @if (! empty($p['size']) || ! empty($p['video']))<div class="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">@if (! empty($p['size']))<span>{{ $p['size'] }}</span>@endif @if (! empty($p['video']))<span aria-label="{{ __('فيديو') }}">▶</span>@endif</div>@endif
                                     @if ($bs)<div class="mt-1 flex flex-wrap gap-1">@foreach ($bs as $t)<span @class(['md-chip px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-brand-600 text-on-brand' => in_array($t, $solid, true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, $solid, true)])>{{ $badgeLabel($t) }}</span>@endforeach</div>@endif
                                     @if ($show['desc'] && $p['desc'])<p class="mt-1 {{ $style === 'large' ? 'line-clamp-3' : 'line-clamp-2' }} text-xs text-slate-500 sm:text-sm">{{ $p['desc'] }}</p>@endif
-                                    @if (! $badge || ($show['cal'] && $p['cal']) || $p['out'] || ($ordering && ! $p['out']))
+                                    @php $rowAdd = $showAdd($p) && ($addPos === 'row' || ($addPos === 'corner' && ! $cornerAdd)); @endphp
+                                    @if (! $badge || ($show['cal'] && $p['cal']) || $p['out'] || $rowAdd)
                                     <div class="mt-auto flex items-center gap-2 pt-2 text-sm">
                                         @if (! $badge)<b class="md-accent tabular-nums {{ $style === 'large' ? 'text-base' : '' }}">{{ $from($p) }}{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>@endif
                                         @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
                                         @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@endif
-                                        @if ($ordering && ! $p['out'])<span class="ms-auto grid size-8 shrink-0 place-items-center rounded-full bg-brand-600 text-lg font-bold text-on-brand" data-add="{{ $p['id'] }}" aria-hidden="true">+</span>@endif
+                                        @if ($rowAdd){{ $plus($p, 'ms-auto') }}@endif
                                     </div>
                                     @endif
+                                    @if ($addPos === 'below'){{ $wideAdd($p) }}@endif
+                                </div>
+                            </button>
+                        @elseif ($style === 'magazine')
+                            {{-- المجلة (TAS-3166): صورة كبيرة بجانب الاسم والوصف، يمينًا ويسارًا بالتناوب --}}
+                            <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] && $ordering) @class(['md-card md-item grid w-full items-center overflow-hidden bg-white text-start disabled:cursor-default sm:grid-cols-2 dark:bg-slate-900', 'opacity-50' => $p['out']])>
+                                @if ($imgs)
+                                    <div @class(['relative', 'sm:order-last' => $loop->odd === false])>
+                                        @if ($p['img'])<img src="{{ $p['img'] }}" alt="" loading="lazy" decoding="async" class="aspect-[4/3] w-full object-cover">@else<div class="grid aspect-[4/3] w-full place-items-center bg-slate-200 text-4xl font-bold text-slate-500 dark:bg-slate-800" data-no-image>{{ mb_substr($p['name'], 0, 1) }}</div>@endif
+                                        @if ($cornerAdd){{ $plus($p, 'absolute bottom-3 end-3') }}@endif
+                                    </div>
+                                @endif
+                                <div class="flex flex-col gap-1.5 p-5">
+                                    <div class="md-h text-xl font-bold leading-snug sm:text-2xl">{{ $p['name'] }}</div>
+                                    @if ($art['name2'] && ! empty($p['name2']))<div class="md-name2 text-xs" lang="{{ $en ? 'ar' : 'en' }}">{{ $p['name2'] }}</div>@endif
+                                    @if ($bs)<div class="flex flex-wrap gap-1">@foreach ($bs as $t)<span @class(['md-chip px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-brand-600 text-on-brand' => in_array($t, $solid, true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, $solid, true)])>{{ $badgeLabel($t) }}</span>@endforeach</div>@endif
+                                    @if ($show['desc'] && $p['desc'])<p class="line-clamp-4 text-sm leading-relaxed text-slate-500">{{ $p['desc'] }}</p>@endif
+                                    <div class="mt-1 flex items-center gap-2">
+                                        <b class="md-accent text-lg tabular-nums">{{ $from($p) }}{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>
+                                        @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
+                                        @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@endif
+                                        @if ($addPos === 'row' || ($addPos === 'corner' && ! $cornerAdd)){{ $plus($p, 'ms-auto') }}@endif
+                                    </div>
+                                    @if ($addPos === 'below'){{ $wideAdd($p) }}@endif
                                 </div>
                             </button>
                         @elseif ($style === 'text')
@@ -382,13 +425,17 @@
                                 @if (($show['cal'] && $p['cal']) || $p['out'])<span class="mt-0.5 block text-xs text-slate-500">@if ($show['cal'] && $p['cal']){{ __(':n سعرة', ['n' => $p['cal']]) }}@endif @if ($p['out'])· {{ __('نفد اليوم') }}@endif</span>@endif
                             </button>
                         @else
-                            <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] && $ordering) class="flex w-full items-start gap-3 p-3 text-start enabled:hover:bg-slate-50 disabled:cursor-default dark:enabled:hover:bg-slate-800/60 {{ $p['out'] ? 'opacity-50' : '' }}">
+                            {{-- صف بصورة صغيرة، والقائمة المدمجة (TAS-3166) أقرب وأصغر --}}
+                            @php $tight = $style === 'compact'; @endphp
+                            <button type="button" data-p="{{ $p['id'] }}" @disabled($p['out'] && $ordering) class="flex w-full {{ $tight ? 'items-center gap-2.5 px-3 py-2' : 'items-start gap-3 p-3' }} text-start enabled:hover:bg-slate-50 disabled:cursor-default dark:enabled:hover:bg-slate-800/60 {{ $p['out'] ? 'opacity-50' : '' }}">
                                 @if ($art['icons'] && ! empty($p['icon'])){{ \App\Support\MenuArt::icon($p['icon'], 'md-icon mt-0.5 size-6 shrink-0') }}@endif
+                                @if ($tight && $imgs)@if ($p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="md-img size-11 shrink-0 object-cover">@else<span class="md-img grid size-11 shrink-0 place-items-center bg-slate-200 text-sm font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($p['name'], 0, 1) }}</span>@endif @endif
                                 <div class="min-w-0 flex-1">
-                                    <div class="font-semibold">{{ $p['name'] }}</div>
-                                    @if ($art['name2'] && ! empty($p['name2']))<div class="md-name2 truncate text-xs" lang="{{ $en ? 'ar' : 'en' }}">{{ $p['name2'] }}</div>@endif
-                                    @if ($bs)<div class="mt-1 flex flex-wrap gap-1">@foreach ($bs as $t)<span @class(['md-chip px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-brand-600 text-on-brand' => in_array($t, $solid, true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, $solid, true)])>{{ $badgeLabel($t) }}</span>@endforeach</div>@endif
-                                    @if ($show['desc'] && $p['desc'])<p class="mt-0.5 line-clamp-2 text-sm text-slate-500">{{ $p['desc'] }}</p>@endif
+                                    <div class="{{ $tight ? 'truncate text-sm' : '' }} font-semibold">{{ $p['name'] }}</div>
+                                    @if (! $tight && $art['name2'] && ! empty($p['name2']))<div class="md-name2 truncate text-xs" lang="{{ $en ? 'ar' : 'en' }}">{{ $p['name2'] }}</div>@endif
+                                    @if ($bs && ! $tight)<div class="mt-1 flex flex-wrap gap-1">@foreach ($bs as $t)<span @class(['md-chip px-2 py-0.5 text-[11px] font-bold leading-4', 'bg-brand-600 text-on-brand' => in_array($t, $solid, true), 'border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300' => ! in_array($t, $solid, true)])>{{ $badgeLabel($t) }}</span>@endforeach</div>@endif
+                                    @if ($show['desc'] && $p['desc'])<p class="{{ $tight ? 'line-clamp-1 text-xs' : 'mt-0.5 line-clamp-2 text-sm' }} text-slate-500">{{ $p['desc'] }}</p>@endif
+                                    @if (! $tight)
                                     <div class="mt-1.5 flex items-center gap-2 text-sm">
                                         <b class="md-accent tabular-nums">{{ $from($p) }}{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>
                                         @if (! empty($p['size']))<span class="text-xs text-slate-500">{{ $p['size'] }}</span>@endif
@@ -396,9 +443,11 @@
                                         @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
                                         @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@elseif (! empty($p['opts']))<span class="text-xs text-slate-500">{{ __(':n خيارات', ['n' => count($p['opts'])]) }}</span>@elseif ($p['mods'])<span class="text-xs text-slate-500">{{ __('بخيارات') }}</span>@endif
                                     </div>
+                                    @endif
                                 </div>
-                                @if ($imgs && $p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="md-img size-20 shrink-0 object-cover">@endif
-                                @if ($ordering && ! $p['out'])<span class="grid size-8 shrink-0 place-items-center self-center rounded-full bg-brand-600 text-lg font-bold text-on-brand" data-add="{{ $p['id'] }}" aria-hidden="true">+</span>@endif
+                                @if ($tight)<b class="md-accent shrink-0 text-sm tabular-nums">{{ $from($p) }}{{ $f($p['price']) }} ⃁</b>@if ($p['out'])<span class="badge shrink-0">{{ __('نفد اليوم') }}</span>@endif @endif
+                                @if (! $tight && $imgs && $p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="md-img {{ $cardImg === 'large' ? 'size-28' : 'size-20' }} shrink-0 object-cover">@endif
+                                {{ $plus($p, 'self-center') }}
                             </button>
                         @endif
                     @endforeach
@@ -747,7 +796,7 @@
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
                 'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
-            const LOGO = @js($logo), BRAND = @js($brand), TAGS = @js($tags), SHOW = @js($show), BADGES = @js($d['badges']), ALG = @js($allergens), ADD_DIRECT = @js($d['add_button'] === 'add');
+            const LOGO = @js($logo), BRAND = @js($brand), TAGS = @js($tags), SHOW = @js($show), BADGES = @js($d['badges']), ALG = @js($allergens), ADD_DIRECT = @js($d['add_button'] === 'add' && $ordering);
             const G = @js(['allergens' => __('مسببات الحساسية'), 'nutrition' => __('القيمة الغذائية لكل 100'), 'specs' => __('المواصفات'), 'kg' => __('كغ'), 'per_kg' => __('السعر للكيلو'),
                 'step' => __('الكمية بخطوة :s'), 'limits' => __('من :min إلى :max'), 'from' => __(':min على الأقل'), 'track' => __('طلبك رقم :n — تابع حالته'), 'zone' => __('منطقة التوصيل')]);
             const SK = 'tq.' + @js($table?->qr_token ?? 'm'.$branch->menu_token), CK = SK + '.cart';
@@ -779,6 +828,7 @@
                 else { btn.classList.toggle('hidden', !n); btn.classList.toggle('flex', !!n); }
                 $('mCartHint')?.classList.toggle('hidden', !!n);
                 $('mCount').textContent = n; $('mSum').textContent = money(sum); $('mCartSum').textContent = money(sum);
+                document.querySelectorAll('[data-cart-n]').forEach(e => { e.textContent = n; e.classList.toggle('hidden', !n); });
                 if (WAYS && $('mTotals')) {
                     // الرسوم بالمناطق لا تُعرف قبل تحديد الموقع (BUG-3296)
                     const zoned = (WAYS.delivery?.zones || []).length || $('fStoreZone'), sz = $('fStoreZone')?.selectedOptions[0];

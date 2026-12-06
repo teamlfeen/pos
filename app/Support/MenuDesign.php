@@ -44,7 +44,9 @@ class MenuDesign
 
     public const CATS = ['chips' => 'شرائح أعلى القائمة', 'grid' => 'شبكة بصور', 'side' => 'قائمة جانبية'];
 
-    public const ITEMS = ['row' => 'صف بسعر وصورة صغيرة', 'card' => 'بطاقة بصورة', 'large' => 'صورة كبيرة', 'text' => 'نصية بلا صور'];
+    public const ITEMS = ['row' => 'صف بسعر وصورة صغيرة', 'card' => 'بطاقة بصورة', 'large' => 'صورة كبيرة', 'text' => 'نصية بلا صور',
+        // TAS-3166: شبكة صور مربعة بعمودين، وقائمة مدمجة، وبطاقات أفقية بالتمرير لكل قسم، ومجلة بصورة كبيرة بالتناوب
+        'tile' => 'شبكة صور بعمودين', 'compact' => 'قائمة مدمجة', 'carousel' => 'بطاقات أفقية بالتمرير', 'magazine' => 'مجلة بالتناوب'];
 
     public const RADII = ['none' => ['بلا', 0], 'sm' => ['خفيفة', 6], 'md' => ['متوسطة', 12], 'lg' => ['كبيرة', 18], 'xl' => ['دائرية', 28]];
 
@@ -99,20 +101,74 @@ class MenuDesign
     public const BACKGROUNDS = ['plain' => 'لون واحد', 'glow' => 'إضاءة ناعمة', 'gradient' => 'تدرج', 'gingham' => 'مربعات', 'dots' => 'نقاط', 'lines' => 'خطوط مائلة', 'image' => 'صورة'];
 
     /** كتل الصفحة التي يرتبها التاجر (الغلاف أولًا والزخرفة السفلية أخيرًا دائمًا) */
-    public const BLOCKS = ['ways' => 'طرق الطلب', 'search' => 'البحث', 'contact' => 'أيقونات التواصل', 'features' => 'شريط المزايا', 'popular' => 'الأكثر طلبًا', 'cats' => 'شبكة الأقسام', 'note' => 'نص حر', 'menu' => 'الأصناف'];
+    public const BLOCKS = ['ways' => 'طرق الطلب', 'search' => 'البحث', 'contact' => 'أيقونات التواصل', 'slides' => 'شرائح الصور', 'features' => 'شريط المزايا', 'popular' => 'الأكثر طلبًا', 'offers' => 'العروض المختارة', 'cats' => 'شبكة الأقسام', 'note' => 'نص حر', 'menu' => 'الأصناف'];
 
     /** الكتل التي أُضيفت بعد حفظ تصاميم قائمة (TAS-3046): تُوضع في أول الصفحة إن غابت عن ترتيب محفوظ */
     private const LEAD_BLOCKS = ['ways', 'search', 'contact'];
+
+    /** كتل TAS-3166: تُدرج قبل أول كتلة تليها في الترتيب الافتراضي */
+    private const LATE_BLOCKS = ['slides', 'offers'];
+
+    /** أسلوب عرض كتل الأصناف في الرئيسية (TAS-3166) */
+    public const BLOCK_STYLES = ['row' => 'شريط أفقي بالتمرير', 'grid' => 'شبكة بطاقات', 'list' => 'قائمة صفوف'];
+
+    /** الكتل التي لها أسلوب عرض */
+    public const STYLED_BLOCKS = ['popular', 'offers'];
+
+    /** شرائح الصور أعلى الرئيسية (TAS-3166) */
+    public const SLIDES_MAX = 6;
+
+    public const SLIDE_SHAPES = ['wide' => 'عريضة 16:7', 'banner' => 'شريط 3:1', 'square' => 'مربعة بالتمرير'];
+
+    /** العروض المختارة: أصناف يختارها التاجر بعنوان يكتبه */
+    public const OFFERS_MAX = 12;
 
     /** عرض الأقسام (TAS-3046): كل الأقسام بالتمرير، أو القسم المختار وحده */
     public const CAT_MODES = ['scroll' => 'كل الأقسام بالتمرير', 'single' => 'القسم المختار وحده'];
 
     /** زر + على بطاقة الصنف (TAS-3156): يضيف مباشرة (وما فيه اختيار إجباري يُفتح)، أو يفتح التفاصيل كالضغط على البطاقة */
-    /** شكل الصفحة (TAS-3157): منيو بصفحة واحدة، أو نمط تطبيقات الطلب بشريط علوي فيه السلة وتبويبات سفلية */
-    public const LAYOUTS = ['page' => 'صفحة منيو', 'app' => 'نمط تطبيقات الطلب'];
+    /**
+     * شكل الصفحة (TAS-3157، ووسّعته TAS-3166): منيو بصفحة واحدة، أو نمط تطبيقات الطلب بشريط علوي فيه السلة وتبويبات سفلية،
+     * أو أنماط جاهزة تضبط شكل الأصناف والأقسام (LAYOUT_SETS) ويبقى للتاجر أن يغيّرها بعد ذلك.
+     */
+    public const LAYOUTS = ['page' => 'صفحة منيو', 'app' => 'نمط تطبيقات الطلب', 'grid' => 'شبكة صور كبيرة', 'compact' => 'قائمة مدمجة', 'cards' => 'بطاقات أفقية', 'magazine' => 'مجلة'];
+
+    public const LAYOUT_HINTS = [
+        'page' => 'كل الأقسام في صفحة واحدة بالشكل الذي تختاره للأصناف.',
+        'app' => 'السلة وطريقة الطلب في الأعلى، وتبويبات سفلية للطلبات والنقاط والحساب.',
+        'grid' => 'صورة مربعة كبيرة لكل صنف في عمودين، مثل متاجر الجوال.',
+        'compact' => 'أسماء وأسعار متقاربة بصورة صغيرة، لقوائم فيها أصناف كثيرة.',
+        'cards' => 'كل قسم شريط بطاقات يمرره الزبون أفقيًا.',
+        'magazine' => 'صورة كبيرة بجانب الوصف، يمينًا ويسارًا بالتناوب.',
+    ];
+
+    /** ما يضبطه كل نمط عند اختياره (التاجر يغيّره بعدها). الأنماط الجديدة على هيكل الصفحة الواحدة، وapp وحده بالتبويبات */
+    public const LAYOUT_SETS = [
+        'page' => [],
+        'app' => ['cats' => 'grid', 'items' => 'card'],
+        'grid' => ['cats' => 'chips', 'items' => 'tile', 'art' => ['image' => 'auto', 'add_pos' => 'corner']],
+        'compact' => ['cats' => 'chips', 'items' => 'compact', 'art' => ['image' => 'auto', 'add_pos' => 'row']],
+        'cards' => ['cats' => 'chips', 'items' => 'carousel', 'art' => ['image' => 'auto', 'add_pos' => 'corner']],
+        'magazine' => ['cats' => 'chips', 'items' => 'magazine', 'art' => ['image' => 'auto', 'add_pos' => 'below']],
+    ];
 
     /** تبويبات نمط التطبيقات، والرئيسية دائمًا */
     public const TABS = ['home' => 'الرئيسية', 'orders' => 'طلباتي', 'points' => 'النقاط', 'account' => 'حسابي'];
+
+    /** أيقونات التبويبات الافتراضية (من مكتبة الأيقونات، ويختار التاجر غيرها) */
+    public const TAB_ICONS = ['home' => 't-home', 'orders' => 't-receipt', 'points' => 't-star', 'account' => 't-user'];
+
+    public const TABS_STYLES = ['both' => 'أيقونة واسم', 'icons' => 'أيقونات فقط', 'labels' => 'أسماء فقط'];
+
+    /** الشريط العلوي (TAS-3166): ما يظهر فيه بالترتيب، وشكله */
+    public const HEADER_ITEMS = ['logo' => 'الشعار', 'name' => 'الاسم', 'ways' => 'طريقة الطلب', 'search' => 'البحث', 'cart' => 'السلة', 'points' => 'النقاط', 'lang' => 'اللغة والوضع الداكن'];
+
+    public const HEADER_STYLES = ['solid' => 'ثابت بلون الصفحة', 'transparent' => 'شفاف فوق الغلاف', 'accent' => 'بلون التمييز'];
+
+    /** شكل بطاقة الصنف (TAS-3166): الصورة وموضع زر الإضافة. auto = حسب شكل الأصناف */
+    public const CARD_IMAGES = ['auto' => 'حسب شكل الأصناف', 'large' => 'صورة كبيرة', 'side' => 'صورة جانبية', 'none' => 'بلا صورة'];
+
+    public const ADD_POS = ['row' => 'بجانب السعر', 'corner' => 'على زاوية الصورة', 'below' => 'زر عريض أسفل البطاقة', 'none' => 'بلا زر (الضغط يفتح الصنف)'];
 
     public const ADD_BUTTONS = ['add' => 'يضيف إلى السلة مباشرة', 'open' => 'يفتح تفاصيل الصنف'];
 
@@ -172,15 +228,21 @@ class MenuDesign
         'badges' => ['new' => true, 'popular' => true, 'spicy' => true, 'other' => true],
         // المنيو الإبداعي (TAS-2973)
         'font_title' => null,
-        'art' => ['frame' => 'none', 'card' => 'box', 'price' => 'plain', 'price_pos' => 'start', 'name2' => false, 'icons' => true, 'strokes' => false],
+        'art' => ['frame' => 'none', 'card' => 'box', 'price' => 'plain', 'price_pos' => 'start', 'name2' => false, 'icons' => true, 'strokes' => false, 'image' => 'auto', 'add_pos' => 'row'],
         'decor' => ['top' => 'none', 'bottom' => 'none'],
         'bg' => ['kind' => 'plain', 'image' => null],
         'features' => ['on' => false, 'items' => [], 'style' => self::FEATURE_STYLE],
         'note' => ['text' => null, 'text_en' => null],
-        'order' => ['ways', 'search', 'contact', 'features', 'popular', 'cats', 'note', 'menu'],
+        'order' => ['ways', 'search', 'contact', 'slides', 'features', 'popular', 'offers', 'cats', 'note', 'menu'],
         // TAS-3046
         'cats_mode' => 'scroll', 'search' => 'header', 'add_button' => 'add',
         'layout' => 'page', 'tabs' => ['home', 'orders', 'points', 'account'],
+        // TAS-3166
+        'tab_icons' => self::TAB_ICONS, 'tabs_style' => 'both',
+        'header' => ['items' => ['logo', 'name', 'ways', 'search', 'cart', 'points', 'lang'], 'style' => 'solid'],
+        'slides' => ['items' => [], 'shape' => 'wide'],
+        'offers' => ['title' => null, 'title_en' => null, 'ids' => []],
+        'block_style' => ['popular' => 'row', 'offers' => 'row'],
         'contact' => ['pos' => 'page', 'style' => 'brand', 'map' => true, 'whatsapp' => null, 'phone' => null, 'instagram' => null, 'snapchat' => null, 'tiktok' => null, 'x' => null, 'website' => null],
         'logo' => ['src' => 'brand', 'image' => null],
     ];
@@ -288,7 +350,7 @@ class MenuDesign
             $out['cover'][$k] = $design['cover'][$k];
         }
         // هوية التاجر لا تتبع القالب: التواصل والشعار والتنقل
-        foreach (['contact', 'logo', 'cats_mode', 'search', 'add_button', 'tabs'] as $k) {
+        foreach (['contact', 'logo', 'cats_mode', 'search', 'add_button', 'tabs', 'tab_icons', 'tabs_style', 'header', 'slides', 'offers', 'block_style'] as $k) {
             $out[$k] = $design[$k];
         }
         // البحث في الشريط العلوي جزء من نمط التطبيقات
@@ -301,6 +363,21 @@ class MenuDesign
         $out['note'] = $design['note'];
         if ($design['bg']['image']) {
             $out['bg']['image'] = $design['bg']['image'];
+        }
+
+        return $out;
+    }
+
+    /** يطبّق نمط الصفحة (TAS-3166): يضبط شكل الأصناف والأقسام وبطاقة الصنف للنمط، ويبقى كل ما سواها */
+    public static function applyLayout(array $design, string $layout): array
+    {
+        $design = self::clean($design);
+        if (! isset(self::LAYOUTS[$layout])) {
+            return $design;
+        }
+        $out = self::clean(array_replace_recursive($design, self::LAYOUT_SETS[$layout], ['layout' => $layout]));
+        if ($layout === 'app' && $out['search'] === 'off') {
+            $out['search'] = 'header';
         }
 
         return $out;
@@ -387,6 +464,8 @@ class MenuDesign
             'name2' => (bool) ($a['name2'] ?? $b['art']['name2']),
             'icons' => (bool) ($a['icons'] ?? $b['art']['icons']),
             'strokes' => (bool) ($a['strokes'] ?? $b['art']['strokes']),
+            'image' => $pick($a['image'] ?? null, self::CARD_IMAGES, $b['art']['image']),
+            'add_pos' => $pick($a['add_pos'] ?? null, self::ADD_POS, $b['art']['add_pos']),
         ];
         $out['decor'] = [
             'top' => $pick($d['decor']['top'] ?? null, MenuArt::TOP, 'none'),
@@ -415,17 +494,50 @@ class MenuDesign
             'per_row' => $pick(isset($fs['per_row']) ? (string) $fs['per_row'] : null, self::FEATURE_ROWS, 'auto'),
         ]];
         $out['note'] = ['text' => $text($d['note']['text'] ?? null, self::NOTE_MAX), 'text_en' => $text($d['note']['text_en'] ?? null, self::NOTE_MAX)];
-        // الترتيب: الكتل المعروفة بترتيب التاجر، والناقص يُكمل بالترتيب الافتراضي (والكتل الجديدة في الأول)
+        // الترتيب: الكتل المعروفة بترتيب التاجر، والناقص يُكمل بالترتيب الافتراضي: كتل TAS-3046 في الأول،
+        // وما أُضيف بعدها (الشرائح والعروض، TAS-3166) قبل أول كتلة تليها في الترتيب الافتراضي
         $order = array_values(array_unique(array_filter((array) ($d['order'] ?? []), fn ($k) => is_string($k) && isset(self::BLOCKS[$k]))));
         $missing = array_values(array_diff($b['order'], $order));
         $lead = array_values(array_intersect($missing, self::LEAD_BLOCKS));
-        $out['order'] = [...$lead, ...$order, ...array_values(array_diff($missing, $lead))];
+        $late = array_values(array_intersect($missing, self::LATE_BLOCKS));
+        $order = [...$lead, ...$order, ...array_values(array_diff($missing, $lead, $late))];
+        foreach ($late as $k) {
+            $next = array_slice($b['order'], array_search($k, $b['order'], true) + 1);
+            $at = collect($next)->map(fn ($n) => array_search($n, $order, true))->first(fn ($i) => $i !== false);
+            array_splice($order, $at === null ? count($order) : $at, 0, [$k]);
+        }
+        $out['order'] = $order;
         $out['cats_mode'] = $pick($d['cats_mode'] ?? null, self::CAT_MODES, $b['cats_mode']);
         $out['search'] = $pick($d['search'] ?? null, self::SEARCH_POS, $b['search']);
         $out['add_button'] = $pick($d['add_button'] ?? null, self::ADD_BUTTONS, $b['add_button']);
         $out['layout'] = $pick($d['layout'] ?? null, self::LAYOUTS, $b['layout']);
         $tabs = isset($d['tabs']) && is_array($d['tabs']) ? $d['tabs'] : $b['tabs'];
-        $out['tabs'] = array_values(array_intersect(array_keys(self::TABS), ['home', ...array_filter($tabs, 'is_string')]));
+        // التبويبات بترتيب التاجر (TAS-3166)، والرئيسية دائمًا (في الأول إن غابت)
+        $tabs = array_values(array_unique(array_filter($tabs, fn ($t) => is_string($t) && isset(self::TABS[$t]))));
+        $out['tabs'] = in_array('home', $tabs, true) ? $tabs : ['home', ...$tabs];
+        foreach (self::TABS as $k => $_) {
+            $ic = $d['tab_icons'][$k] ?? null;
+            $out['tab_icons'][$k] = is_string($ic) && (IconLibrary::has($ic) || isset(MenuArt::ICONS[$ic])) ? $ic : self::TAB_ICONS[$k];
+        }
+        $out['tabs_style'] = $pick($d['tabs_style'] ?? null, self::TABS_STYLES, $b['tabs_style']);
+        $h = (array) ($d['header'] ?? []);
+        $out['header'] = [
+            'items' => isset($h['items']) && is_array($h['items']) ? array_values(array_unique(array_filter($h['items'], fn ($k) => is_string($k) && isset(self::HEADER_ITEMS[$k])))) : $b['header']['items'],
+            'style' => $pick($h['style'] ?? null, self::HEADER_STYLES, $b['header']['style']),
+        ];
+        $sl = (array) ($d['slides'] ?? []);
+        $out['slides'] = [
+            'items' => array_slice(array_values(array_filter(array_map(fn ($x) => ($img = $media(is_array($x) ? ($x['image'] ?? null) : null, 'webp')) ? ['image' => $img] : null, (array) ($sl['items'] ?? [])))), 0, self::SLIDES_MAX),
+            'shape' => $pick($sl['shape'] ?? null, self::SLIDE_SHAPES, $b['slides']['shape']),
+        ];
+        $of = (array) ($d['offers'] ?? []);
+        $out['offers'] = [
+            'title' => $text($of['title'] ?? null, self::TEXT_MAX), 'title_en' => $text($of['title_en'] ?? null, self::TEXT_MAX),
+            'ids' => array_slice(array_values(array_unique(array_map('intval', array_filter((array) ($of['ids'] ?? []), fn ($v) => is_numeric($v) && (int) $v > 0)))), 0, self::OFFERS_MAX),
+        ];
+        foreach (self::STYLED_BLOCKS as $k) {
+            $out['block_style'][$k] = $pick($d['block_style'][$k] ?? null, self::BLOCK_STYLES, $b['block_style'][$k]);
+        }
         $ct = (array) ($d['contact'] ?? []);
         $out['contact'] = ['pos' => $pick($ct['pos'] ?? null, self::CONTACT_POS, $b['contact']['pos']), 'style' => $pick($ct['style'] ?? null, self::CONTACT_STYLES, 'brand'), 'map' => (bool) ($ct['map'] ?? true)];
         foreach (self::CONTACTS as $k => [, $type]) {
@@ -514,7 +626,7 @@ class MenuDesign
     /** ملفات التصميم المرفوعة: الغلاف والخلفية والشعار وصور المزايا */
     private static function files(array $d): array
     {
-        return array_values(array_filter([$d['cover']['image'], $d['cover']['video'], $d['bg']['image'], $d['logo']['image'], ...array_column($d['features']['items'], 'image')]));
+        return array_values(array_filter([$d['cover']['image'], $d['cover']['video'], $d['bg']['image'], $d['logo']['image'], ...array_column($d['features']['items'], 'image'), ...array_column($d['slides']['items'], 'image')]));
     }
 
     /** يحذف ملف غلاف لم يعد يستخدمه تصميم المنشأة ولا أي فرع */

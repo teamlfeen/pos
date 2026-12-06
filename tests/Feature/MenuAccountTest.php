@@ -89,7 +89,7 @@ class MenuAccountTest extends TestCase
         $d = MenuDesign::defaults($this->owner->establishment->fresh());
         $this->assertSame('app', $d['layout']);
         $this->assertSame(['home', 'orders', 'account'], $d['tabs']);
-        $this->put(route('menu-settings.design.save'), $this->form(['layout' => 'grid']))->assertSessionHasErrors('layout');
+        $this->put(route('menu-settings.design.save'), $this->form(['layout' => 'tablet']))->assertSessionHasErrors('layout');
         auth()->logout();
 
         $html = $this->get('/m/'.$this->token())->assertOk()->assertSee('data-menu-app', false)->assertSee('data-app-tabs', false)

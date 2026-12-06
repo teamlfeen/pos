@@ -2,18 +2,25 @@
 
 namespace App\Http\Controllers;
 
-use App\Support\Locales;
 use App\Models\Branch;
 use App\Models\DiningTable;
 use App\Models\OnlineStore;
+use App\Models\Product;
 use App\Models\TableRequest;
 use App\Services\BranchMenu;
+use App\Services\Loyalty;
 use App\Services\MenuOrdering;
 use App\Services\MenuSlug;
 use App\Services\RestaurantOrders;
+use App\Services\StoreCustomers;
 use App\Services\TableRequests;
+use App\Support\Barcode;
+use App\Support\BranchBrand;
+use App\Support\InvoicePdf;
+use App\Support\Locales;
 use App\Support\MenuDesign;
 use App\Support\MenuReceipt;
+use App\Support\StoreDomain;
 use App\Wallet\Images;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -22,6 +29,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** صفحة الطاولة العامة (من رمز QR، بلا دخول): قائمة الطعام، والطلب، واستدعاء النادل، وطلب الحساب */
 class TableMenuController extends Controller
@@ -31,7 +39,7 @@ class TableMenuController extends Controller
     public function show(Request $request, string $token): View|RedirectResponse
     {
         $table = $this->table($token);
-        if ($back = $this->switchLang($request, \App\Support\StoreDomain::route('table.menu', $token))) {
+        if ($back = $this->switchLang($request, StoreDomain::route('table.menu', $token))) {
             return $back;
         }
 
@@ -50,7 +58,7 @@ class TableMenuController extends Controller
 
             return redirect()->away($branch->menuUrl().($qs ? '?'.$qs : ''), 301);
         }
-        if ($back = $this->switchLang($request, \App\Support\StoreDomain::route('branch.menu', $branch->menuKey()))) {
+        if ($back = $this->switchLang($request, StoreDomain::route('branch.menu', $branch->menuKey()))) {
             return $back;
         }
 
@@ -64,7 +72,7 @@ class TableMenuController extends Controller
         $methods = MenuOrdering::enabled($branch);
         abort_unless($methods, 403, __('الطلب من المنيو غير متاح. اطلب عند الصندوق.'));
         // العميل الداخل بحسابه (TAS-3157): اسمه وجواله من حسابه
-        $customer = \App\Services\StoreCustomers::current($branch->establishment_id);
+        $customer = StoreCustomers::current($branch->establishment_id);
         if ($customer) {
             $request->merge(['name' => $customer->name, 'phone' => $customer->phone ?: $request->input('phone')]);
         }
@@ -73,7 +81,7 @@ class TableMenuController extends Controller
             // منيو التجزئة (TAS-2970): طلب إلكتروني على متجر الفرع، ويتابعه العميل من رابطه
             $order = $ordering->retailOrder($branch, $data, $customer);
 
-            return response()->json(['id' => null, 'number' => $order->number, 'track' => \App\Support\StoreDomain::route('store.track', $order->public_token)], 201);
+            return response()->json(['id' => null, 'number' => $order->number, 'track' => StoreDomain::route('store.track', $order->public_token)], 201);
         }
         $req = $ordering->order($branch, $data, $customer);
 
@@ -97,10 +105,10 @@ class TableMenuController extends Controller
         [$branch, $req] = $this->receiptRequest($token, $order);
         $data = MenuReceipt::data($req, $this->orderLines($branch, $req->items ?? []), self::ready($req));
         $name = __('إيصال طلب :n', ['n' => $data['number'] ? '#'.$data['number'] : $data['ref']]);
-        $html = view('restaurant.menu-receipt-pdf', $data + ['qr' => \App\Support\Barcode::qrDataUri(route('branch.menu.receipt', [$token, $order]), 160)])->render();
+        $html = view('restaurant.menu-receipt-pdf', $data + ['qr' => Barcode::qrDataUri(route('branch.menu.receipt', [$token, $order]), 160)])->render();
         $height = 150 + count($data['lines']) * 10 + count($data['details']) * 5 + ($data['notes'] || $data['gift'] ? 12 : 0);
 
-        return response(\App\Support\InvoicePdf::fromHtml($html, $name, 80, $height), 200, [
+        return response(InvoicePdf::fromHtml($html, $name, 80, $height), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => ($request->boolean('dl') ? 'attachment' : 'inline').'; filename="receipt-'.$data['ref'].'.pdf"',
             'Cache-Control' => 'private, no-store',
@@ -161,11 +169,13 @@ class TableMenuController extends Controller
     }
 
     /** صورة غلاف المنيو أو الفيديو (TAS-2963): عامة، والاسم فيه رمز عشوائي فتُخزّن سنة، والفيديو يدعم الطلب الجزئي (Range) */
-    public function media(string $file): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    public function media(string $file): BinaryFileResponse
     {
         $path = 'menu-media/'.$file;
         abort_unless(Storage::disk('local')->exists($path), 404);
-        $type = match (pathinfo($file, PATHINFO_EXTENSION)) { 'mp4' => 'video/mp4', 'webm' => 'video/webm', default => 'image/webp' };
+        $type = match (pathinfo($file, PATHINFO_EXTENSION)) {
+            'mp4' => 'video/mp4', 'webm' => 'video/webm', default => 'image/webp'
+        };
 
         return response()->file(Storage::disk('local')->path($path), ['Content-Type' => $type, 'Cache-Control' => 'public, max-age=31536000, immutable']);
     }
@@ -199,12 +209,14 @@ class TableMenuController extends Controller
         $popular = collect(TableRequests::popular($branch))->map(fn ($id) => $byId[$id] ?? null)->filter(fn ($p) => $p && ! $p['out'])->unique('id')->take(6)->values();
 
         return view('restaurant.menu', [
+            // العروض المختارة (TAS-3166): بترتيب التاجر، والمتغير يظهر ببطاقة أصله
+            'offers' => collect($design['offers']['ids'])->map(fn ($id) => $byId[$id] ?? null)->filter()->unique('id')->values()->all(),
             'design' => $design, 'popular' => $design['show']['popular_row'] ? $popular->all() : [], 'popularIds' => $design['badges']['popular'] ? $popular->pluck('id')->all() : [],
-            'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'brandName' => \App\Support\BranchBrand::name($branch, $est), 'branchCss' => \App\Support\BranchBrand::css($branch), 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl : null, 'shareImage' => $logoUrl, 'address' => $address,
+            'table' => $table, 'tableName' => $table ? self::tableName($table) : null, 'branch' => $branch, 'est' => $est, 'brandName' => BranchBrand::name($branch, $est), 'branchCss' => BranchBrand::css($branch), 'logo' => $logo && Storage::disk('local')->exists($logo) ? $logoUrl : null, 'shareImage' => $logoUrl, 'address' => $address,
             'closed' => $open ? null : BranchMenu::hoursText($branch), 'preview' => $layout !== null,
             'switch' => $table || $preview ? [] : (count($sib = BranchMenu::siblings($branch)) > 1 ? $sib : []),
-            'retail' => ! $table && ! RestaurantOrders::branchOn($branch), 'allergens' => collect(\App\Models\Product::ALLERGENS)->map(fn ($a) => [__($a[0]), $a[1]])->all(),
-            'menu' => $menu, 'ordering' => $ordering, 'loyalty' => \App\Services\Loyalty::enabled($est), 'direct' => $table && TableRequests::mode($branch) === 'auto' && ! \App\Services\RestaurantOrders::cashierSends($branch), 'methods' => $methods,
+            'retail' => ! $table && ! RestaurantOrders::branchOn($branch), 'allergens' => collect(Product::ALLERGENS)->map(fn ($a) => [__($a[0]), $a[1]])->all(),
+            'menu' => $menu, 'ordering' => $ordering, 'loyalty' => Loyalty::enabled($est), 'direct' => $table && TableRequests::mode($branch) === 'auto' && ! RestaurantOrders::cashierSends($branch), 'methods' => $methods,
             // معاينة التصميم تعرض أزرار طرق الطلب في موضعها بلا طلب (TAS-3046)
             'previewWays' => $preview && ! $table ? (MenuOrdering::forMenu($branch)['methods'] ?? []) : [],
             'links' => MenuDesign::contactLinks($design, $branch->phone ?: $store?->phone, $branch->directionsUrl()),

@@ -28,6 +28,8 @@ use App\Services\BelowCost;
 use App\Services\BranchMenu;
 use App\Services\CategoryTree;
 use App\Services\DigitalGoods;
+use App\Services\MenuOrdering;
+use App\Services\MenuSlug;
 use App\Services\OnlineOrderService;
 use App\Services\OrderForms;
 use App\Services\ProductLibrary;
@@ -234,11 +236,11 @@ class Tools
                     'recent' => ['type' => 'boolean'], 'recent_count' => ['type' => 'integer', 'enum' => StoreCompare::RECENT_COUNTS], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
             // TAS-2934: محل الهدايا والورد (مواعيد التسليم، وبطاقة الإهداء، والمناسبات، وجدول التوصيل)
             'get_branch_menu' => ['products.read', true, 'المنيو الإلكتروني لكل فرع (TAS-2947): بلا branch يعيد المنيو الافتراضي (يتبعه كل فرع بلا منيو خاص) وقائمة الفروع (id، name، custom، menu_url)؛ ومع branch (معرّف الفرع أو default) يعيد إعداده الفعلي: hidden_categories وhidden_products (معرّفات عامة)، وorder ترتيب الأقسام، وhours {on, from, to بصيغة HH:MM، days 0 = الأحد … 6 = السبت}، وopen_now، وأقسام المنيو كما يراها الزبون بأسماء منتجاتها وأسعارها. سعر الفرع الخاص يُضبط من سعر الفرع للصنف.', [], []],
-            'update_branch_menu' => ['products.order', false, 'يعدّل منيو فرع أو المنيو الافتراضي (branch = معرّف الفرع أو default). المرسل فقط يُدمج: hidden_categories وhidden_products وorder (قوائم كاملة بالمعرّفات العامة)، وhours. follow_default=true يعيد الفرع إلى المنيو الافتراضي، وأي تعديل على فرع يتبع الافتراضي يبدأ من الافتراضي ويجعله منيوًا خاصًا. وcustomer لفرع فقط (TAS-3157): بيانات العميل عند الطلب ('.implode('|', array_keys(\App\Services\MenuOrdering::CUSTOMER_MODES)).': guest الاسم والجوال، وlogin دخول برمز تحقق على الجوال تُحفظ به طلباته ونقاطه، وboth يختار العميل). dry_run=true يعيد النتيجة دون حفظ.', [], []],
+            'update_branch_menu' => ['products.order', false, 'يعدّل منيو فرع أو المنيو الافتراضي (branch = معرّف الفرع أو default). المرسل فقط يُدمج: hidden_categories وhidden_products وorder (قوائم كاملة بالمعرّفات العامة)، وhours. follow_default=true يعيد الفرع إلى المنيو الافتراضي، وأي تعديل على فرع يتبع الافتراضي يبدأ من الافتراضي ويجعله منيوًا خاصًا. وcustomer لفرع فقط (TAS-3157): بيانات العميل عند الطلب ('.implode('|', array_keys(MenuOrdering::CUSTOMER_MODES)).': guest الاسم والجوال، وlogin دخول برمز تحقق على الجوال تُحفظ به طلباته ونقاطه، وboth يختار العميل). dry_run=true يعيد النتيجة دون حفظ.', [], []],
             'get_menu_design' => ['products.read', true, 'تصميم المنيو الإلكتروني (TAS-2963) للمنيو العام (branch فارغ أو default، ويتبعه كل فرع بلا تصميم خاص ورموز طاولاته) أو لفرع (معرّفه من get_branch_menu): design بكل مفاتيحه، وcustom، وروابط صورة الغلاف وفيديوه، وoptions بالقيم المسموحة لكل مفتاح، وpresets إعدادات كل قالب، وsettings_url.',
                 ['branch' => ['type' => 'string', 'description' => 'معرّف الفرع أو default']], []],
-            'update_menu_design' => ['products.order', false, 'يعدّل تصميم المنيو العام أو تصميم فرع. template (اختياري) يطبّق قالبًا أولًا ('.implode('|', array_keys(MenuDesign::TEMPLATES)).') ويبقي نصوص الغلاف ووسائطه، ثم design يُدمج فوقه بالمفاتيح نفسها التي يعيدها get_menu_design: mode ('.implode('|', array_keys(MenuDesign::MODES)).')، وlight وdark {bg, card, text, accent} بصيغة #rrggbb أو null = ألوان النظام، وfont وfont_head ('.implode('|', array_keys(CustomTheme::FONTS)).')، وradius ('.implode('|', array_keys(MenuDesign::RADII)).')، وshadow ('.implode('|', array_keys(MenuDesign::SHADOWS)).')، وcover {on, logo, title, title_en, tagline, tagline_en, height ('.implode('|', array_keys(MenuDesign::COVER_HEIGHTS)).'), overlay 0–80، وimage/video = null لحذفهما فقط (الرفع من صفحة التصميم)}، وcats ('.implode('|', array_keys(MenuDesign::CATS)).')، وitems ('.implode('|', array_keys(MenuDesign::ITEMS)).')، وshow {'.implode(', ', array_keys(MenuDesign::SHOW)).'}، وbadges {'.implode(', ', array_keys(MenuDesign::BADGES)).'}. والمنيو الإبداعي (TAS-2973): font_title خط اسم المنيو (font_head وfont_title يقبلان أيضًا '.implode('|', array_keys(MenuDesign::DISPLAY_FONTS)).')، وcover.style ('.implode('|', array_keys(MenuDesign::COVER_STYLES)).') وcover.spaced (العبارة بحروف متباعدة)، وart {frame ('.implode('|', array_keys(MenuDesign::FRAMES)).')، card ('.implode('|', array_keys(MenuDesign::CARD_STYLES)).')، price ('.implode('|', array_keys(MenuDesign::PRICES)).')، price_pos ('.implode('|', array_keys(MenuDesign::PRICE_POS)).')، name2 الاسم باللغة الأخرى تحت الاسم، icons أيقونة الصنف (تُختار لكل صنف بـ save_product.menu_icon)، strokes لمسات حول الصور}، وdecor {top ('.implode('|', array_keys(MenuArt::TOP)).')، bottom ('.implode('|', array_keys(MenuArt::BOTTOM)).')}، وbg {kind ('.implode('|', array_keys(MenuDesign::BACKGROUNDS)).')، image = null لحذفها}، وfeatures {on، items حتى '.MenuDesign::FEATURES_MAX.' [{icon, text, text_en}] تُستبدل كاملة}، وnote {text, text_en} نص حر، وorder ترتيب الكتل ('.implode('|', array_keys(MenuDesign::BLOCKS)).'). والتنقل والتواصل والشعار (TAS-3046): cats_mode ('.implode('|', array_keys(MenuDesign::CAT_MODES)).': كل الأقسام بالتمرير أو القسم المختار وحده)، وsearch ('.implode('|', array_keys(MenuDesign::SEARCH_POS)).')، وadd_button زر + على بطاقة الصنف ('.implode('|', array_keys(MenuDesign::ADD_BUTTONS)).': add يضيف مباشرة وما فيه اختيار إجباري يفتح نافذته، وopen يفتح التفاصيل؛ والضغط على البطاقة يفتح التفاصيل دائمًا)، وlayout شكل الصفحة ('.implode('|', array_keys(MenuDesign::LAYOUTS)).': app نمط تطبيقات الطلب بالسلة وطريقة الطلب في الأعلى وتبويبات سفلية، والقالب app يختاره مع ألوانه) وtabs تبويبات نمط التطبيقات ('.implode('|', array_keys(MenuDesign::TABS)).'، والرئيسية دائمًا؛ ودخول العميل للطلب في update_branch_menu.customer)، وcontact {pos ('.implode('|', array_keys(MenuDesign::CONTACT_POS)).')، style ('.implode('|', array_keys(MenuDesign::CONTACT_STYLES)).': ألوان المنصات أو لون المنيو)، map أيقونة موقع الفرع، و'.implode(', ', array_keys(MenuDesign::CONTACTS)).' رقم أو اسم حساب أو رابط (null يمسحه)}، وlogo {src ('.implode('|', array_keys(MenuDesign::LOGO_SOURCES)).')، image = null لحذف الشعار الخاص (الرفع من صفحة التصميم)}. وخيارات الشراء تأتي من متغيرات الصنف ووصف كل خيار بـ save_product.variant_desc. تعديل فرع يتبع العام يبدأ من التصميم العام ويجعله خاصًا، وfollow_default=true يعيده إلى العام. dry_run=true يعيد النتيجة دون حفظ.',
-                ['branch' => ['type' => 'string'], 'template' => ['type' => 'string', 'enum' => array_keys(MenuDesign::TEMPLATES)], 'design' => ['type' => 'object'], 'follow_default' => ['type' => 'boolean'], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
+            'update_menu_design' => ['products.order', false, 'يعدّل تصميم المنيو العام أو تصميم فرع. template (اختياري) يطبّق قالبًا أولًا ('.implode('|', array_keys(MenuDesign::TEMPLATES)).') ويبقي نصوص الغلاف ووسائطه، ثم design يُدمج فوقه بالمفاتيح نفسها التي يعيدها get_menu_design: mode ('.implode('|', array_keys(MenuDesign::MODES)).')، وlight وdark {bg, card, text, accent} بصيغة #rrggbb أو null = ألوان النظام، وfont وfont_head ('.implode('|', array_keys(CustomTheme::FONTS)).')، وradius ('.implode('|', array_keys(MenuDesign::RADII)).')، وshadow ('.implode('|', array_keys(MenuDesign::SHADOWS)).')، وcover {on, logo, title, title_en, tagline, tagline_en, height ('.implode('|', array_keys(MenuDesign::COVER_HEIGHTS)).'), overlay 0–80، وimage/video = null لحذفهما فقط (الرفع من صفحة التصميم)}، وcats ('.implode('|', array_keys(MenuDesign::CATS)).')، وitems ('.implode('|', array_keys(MenuDesign::ITEMS)).')، وshow {'.implode(', ', array_keys(MenuDesign::SHOW)).'}، وbadges {'.implode(', ', array_keys(MenuDesign::BADGES)).'}. والمنيو الإبداعي (TAS-2973): font_title خط اسم المنيو (font_head وfont_title يقبلان أيضًا '.implode('|', array_keys(MenuDesign::DISPLAY_FONTS)).')، وcover.style ('.implode('|', array_keys(MenuDesign::COVER_STYLES)).') وcover.spaced (العبارة بحروف متباعدة)، وart {frame ('.implode('|', array_keys(MenuDesign::FRAMES)).')، card ('.implode('|', array_keys(MenuDesign::CARD_STYLES)).')، price ('.implode('|', array_keys(MenuDesign::PRICES)).')، price_pos ('.implode('|', array_keys(MenuDesign::PRICE_POS)).')، name2 الاسم باللغة الأخرى تحت الاسم، icons أيقونة الصنف (تُختار لكل صنف بـ save_product.menu_icon)، strokes لمسات حول الصور}، وdecor {top ('.implode('|', array_keys(MenuArt::TOP)).')، bottom ('.implode('|', array_keys(MenuArt::BOTTOM)).')}، وbg {kind ('.implode('|', array_keys(MenuDesign::BACKGROUNDS)).')، image = null لحذفها}، وfeatures {on، items حتى '.MenuDesign::FEATURES_MAX.' [{icon, text, text_en}] تُستبدل كاملة}، وnote {text, text_en} نص حر، وorder ترتيب الكتل ('.implode('|', array_keys(MenuDesign::BLOCKS)).'). والتنقل والتواصل والشعار (TAS-3046): cats_mode ('.implode('|', array_keys(MenuDesign::CAT_MODES)).': كل الأقسام بالتمرير أو القسم المختار وحده)، وsearch ('.implode('|', array_keys(MenuDesign::SEARCH_POS)).')، وadd_button زر + على بطاقة الصنف ('.implode('|', array_keys(MenuDesign::ADD_BUTTONS)).': add يضيف مباشرة وما فيه اختيار إجباري يفتح نافذته، وopen يفتح التفاصيل؛ والضغط على البطاقة يفتح التفاصيل دائمًا)، وlayout شكل الصفحة ('.implode('|', array_keys(MenuDesign::LAYOUTS)).': app نمط تطبيقات الطلب بالسلة وطريقة الطلب في الأعلى وتبويبات سفلية، والقالب app يختاره مع ألوانه) وtabs تبويبات نمط التطبيقات ('.implode('|', array_keys(MenuDesign::TABS)).'، والرئيسية دائمًا؛ ودخول العميل للطلب في update_branch_menu.customer)، وcontact {pos ('.implode('|', array_keys(MenuDesign::CONTACT_POS)).')، style ('.implode('|', array_keys(MenuDesign::CONTACT_STYLES)).': ألوان المنصات أو لون المنيو)، map أيقونة موقع الفرع، و'.implode(', ', array_keys(MenuDesign::CONTACTS)).' رقم أو اسم حساب أو رابط (null يمسحه)}، وlogo {src ('.implode('|', array_keys(MenuDesign::LOGO_SOURCES)).')، image = null لحذف الشعار الخاص (الرفع من صفحة التصميم)}. ومثل متجر الجوال (TAS-3166): layout (اختياري، بعد template) نمط الصفحة ('.implode('|', array_keys(MenuDesign::LAYOUTS)).') يضبط items وcats وart حسب options.layout_sets، وheader {items ما يظهر في الشريط العلوي بالترتيب ('.implode('|', array_keys(MenuDesign::HEADER_ITEMS)).')، style ('.implode('|', array_keys(MenuDesign::HEADER_STYLES)).')}، وtabs بالترتيب، وtab_icons {مفتاح التبويب: أيقونة من مكتبة الأيقونات}، وtabs_style ('.implode('|', array_keys(MenuDesign::TABS_STYLES)).')، وart.image صورة البطاقة ('.implode('|', array_keys(MenuDesign::CARD_IMAGES)).') وart.add_pos زر الإضافة ('.implode('|', array_keys(MenuDesign::ADD_POS)).')، وblock_style {popular, offers: '.implode('|', array_keys(MenuDesign::BLOCK_STYLES)).'}، وoffers {title, title_en, ids معرّفات أصناف حتى '.MenuDesign::OFFERS_MAX.'} كتلة العروض المختارة، وslides {shape ('.implode('|', array_keys(MenuDesign::SLIDE_SHAPES)).')، items ترتيب الصور المرفوعة أو حذفها فقط}، والكتل الجديدة slides وoffers في order. القوائم (order وtabs وheader.items وoffers.ids وslides.items) تُستبدل كاملة. وخيارات الشراء تأتي من متغيرات الصنف ووصف كل خيار بـ save_product.variant_desc. تعديل فرع يتبع العام يبدأ من التصميم العام ويجعله خاصًا، وfollow_default=true يعيده إلى العام. dry_run=true يعيد النتيجة دون حفظ.',
+                ['branch' => ['type' => 'string'], 'template' => ['type' => 'string', 'enum' => array_keys(MenuDesign::TEMPLATES)], 'layout' => ['type' => 'string', 'enum' => array_keys(MenuDesign::LAYOUTS)], 'design' => ['type' => 'object'], 'follow_default' => ['type' => 'boolean'], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], []],
             'get_branch_brand' => ['store.read', true, 'هوية الفرع (TAS-2971): enabled (هل منحت المنصة المنشأة ميزة هوية الفروع)، ولكل فرع (أو للفرع branch فقط) id والاسم وbrand {on, name, name_en, color, logo_url, logo_dark_url} والاسم الظاهر لعملائه بكل لغة. on=false = يتبع هوية المنشأة.',
                 ['branch' => ['type' => 'string', 'description' => 'معرّف الفرع (اختياري)']], []],
             'update_branch_brand' => ['store.design', false, 'يعدّل هوية فرع حين تكون الميزة ممنوحة للمنشأة: on (هوية خاصة أو اتباع المنشأة)، وname وname_en (حتى '.BranchBrand::NAME_MAX.' حرفًا)، وcolor (#rrggbb أو null = ألوان المنشأة)، وlogo=null أو logo_dark=null لإزالة الشعار. رفع الشعار من صفحة الفروع (تبويب «هوية الفرع»). المرسل فقط يتغير. dry_run=true يعيد النتيجة دون حفظ.',
@@ -246,7 +248,7 @@ class Tools
             // TAS-3044: امتداد رابط المنيو ونطاقه الخاص
             'get_menu_link' => ['products.read', true, 'رابط المنيو الإلكتروني لكل فرع (أو للفرع branch فقط): menu_url الرابط الحالي، وslug الامتداد (null = الرابط بالرمز العشوائي)، وtoken_url رابط الرمز القديم (يُحوَّل إلى الامتداد)، وsuggested امتداد متاح مقترح، وdomain حالة النطاق الخاص للمنيو {domain, state, dns_ok, ssl_ok, redirect, steps, records سجلات DNS المطلوبة} أو null إن لم يُربط، وrules شروط الامتداد. ربط النطاق نفسه من صفحة النطاقات (settings_url).',
                 ['branch' => ['type' => 'string', 'description' => 'معرّف الفرع (اختياري)']], []],
-            'update_menu_link' => ['products.order', false, 'يغيّر امتداد رابط منيو فرع فيصير menu.lfeen.com/{slug} (أو على النطاق الخاص للمنيو إن رُبط). slug من '.\App\Services\MenuSlug::MIN.' إلى '.\App\Services\MenuSlug::MAX.' حرفًا: أحرف إنجليزية صغيرة وأرقام وشرطة بينها، فريد، وليس اسمًا محجوزًا؛ وslug=null يعيد الرابط بالرمز. الرابط القديم ورموز QR المطبوعة تُحوَّل 301 إلى الجديد. dry_run=true يتحقق ويعيد الرابط الناتج دون حفظ.',
+            'update_menu_link' => ['products.order', false, 'يغيّر امتداد رابط منيو فرع فيصير menu.lfeen.com/{slug} (أو على النطاق الخاص للمنيو إن رُبط). slug من '.MenuSlug::MIN.' إلى '.MenuSlug::MAX.' حرفًا: أحرف إنجليزية صغيرة وأرقام وشرطة بينها، فريد، وليس اسمًا محجوزًا؛ وslug=null يعيد الرابط بالرمز. الرابط القديم ورموز QR المطبوعة تُحوَّل 301 إلى الجديد. dry_run=true يتحقق ويعيد الرابط الناتج دون حفظ.',
                 ['branch' => ['type' => 'string', 'description' => 'معرّف الفرع (من get_menu_link)'], 'slug' => ['type' => ['string', 'null']], 'dry_run' => ['type' => 'boolean'], 'summary' => ['type' => 'string']], ['branch', 'slug']],
             'get_store_marks' => ['store.read', true, 'شارات ذيل المتجر التي يضيفها التاجر والعلامات التجارية التي يبيعها (TAS-2962): badges [{id, title, title_en, subtitle, subtitle_en, link, visible, image_url}] بالترتيب، وbrands [{id, name, name_en, logo_url, in_store, has_products}] (العلامة تظهر في المتجر حين in_store وفي أصنافه الظاهرة)، وsection إعداد قسم العلامات {on, title, title_en, layout ('.implode('|', array_keys(StoreMarks::LAYOUTS)).'), place ('.implode('|', array_keys(StoreMarks::PLACES)).')}. شارات التوثيق المعتمدة من المنصة منفصلة ولا تُعدَّل.',
                 ['store' => $store], []],
@@ -1801,7 +1803,7 @@ class Tools
         }
 
         if ($branch) {
-            $out['customer'] = \App\Services\MenuOrdering::customerMode($branch, false);
+            $out['customer'] = MenuOrdering::customerMode($branch, false);
         }
 
         return $out + ['settings_url' => route('menu-settings.layout', ['branch' => $branch?->id ?? 'default'])];
@@ -1815,7 +1817,7 @@ class Tools
         $customer = null;
         if (isset($a['customer'])) {
             $customer = (string) $a['customer'];
-            if (! $branch || ! isset(\App\Services\MenuOrdering::CUSTOMER_MODES[$customer])) {
+            if (! $branch || ! isset(MenuOrdering::CUSTOMER_MODES[$customer])) {
                 throw new RuntimeException(__('customer لفرع محدد فقط، وقيمته guest أو login أو both.'));
             }
             if (empty($a['dry_run'])) {
@@ -1882,6 +1884,10 @@ class Tools
                 'icons' => MenuArt::iconKeys(), 'order' => array_keys(MenuDesign::BLOCKS),
                 'cats_mode' => array_keys(MenuDesign::CAT_MODES), 'search' => array_keys(MenuDesign::SEARCH_POS), 'add_button' => array_keys(MenuDesign::ADD_BUTTONS), 'layout' => array_keys(MenuDesign::LAYOUTS), 'tabs' => array_keys(MenuDesign::TABS), 'contact.pos' => array_keys(MenuDesign::CONTACT_POS), 'contact.style' => array_keys(MenuDesign::CONTACT_STYLES),
                 'contact' => array_keys(MenuDesign::CONTACTS), 'logo.src' => array_keys(MenuDesign::LOGO_SOURCES),
+                // TAS-3166
+                'layout_sets' => MenuDesign::LAYOUT_SETS, 'header.items' => array_keys(MenuDesign::HEADER_ITEMS), 'header.style' => array_keys(MenuDesign::HEADER_STYLES),
+                'tabs_style' => array_keys(MenuDesign::TABS_STYLES), 'art.image' => array_keys(MenuDesign::CARD_IMAGES), 'art.add_pos' => array_keys(MenuDesign::ADD_POS),
+                'block_style' => array_fill_keys(MenuDesign::STYLED_BLOCKS, array_keys(MenuDesign::BLOCK_STYLES)), 'slides.shape' => array_keys(MenuDesign::SLIDE_SHAPES),
             ],
             'presets' => collect(MenuDesign::TEMPLATES)->map(fn ($n, $k) => ['name' => $n] + MenuDesign::preset($k))->all(),
             'settings_url' => route('menu-settings.design', ['branch' => $branch?->id ?? 'default']),
@@ -1901,6 +1907,11 @@ class Tools
             if (isset($a['template'])) {
                 isset(MenuDesign::TEMPLATES[$a['template']]) || throw new RuntimeException(__('قالب غير معروف: :t.', ['t' => $a['template']]));
                 $cur = MenuDesign::applyTemplate($cur, $a['template']);
+            }
+            // نمط الصفحة (TAS-3166) بعد القالب: يضبط شكل الأصناف والأقسام وبطاقة الصنف، وما في design يتقدم عليه
+            if (isset($a['layout'])) {
+                isset(MenuDesign::LAYOUTS[$a['layout']]) || throw new RuntimeException(__('نمط غير معروف: :t.', ['t' => $a['layout']]));
+                $cur = MenuDesign::applyLayout($cur, $a['layout']);
             }
             $in = array_intersect_key((array) ($a['design'] ?? []), MenuDesign::BASE);
             foreach (['image', 'video'] as $k) {
@@ -1930,6 +1941,22 @@ class Tools
             }
             if (isset($in['order'])) {
                 $merged['order'] = (array) $in['order'];
+            }
+            // القوائم الأخرى تُستبدل كاملة كذلك (TAS-3166): التبويبات، وعناصر الشريط العلوي، والعروض (أصناف المنشأة فقط)،
+            // والشرائح (ترتيب الصور المرفوعة أو حذفها فقط، والرفع من صفحة التصميم)
+            if (isset($in['tabs'])) {
+                $merged['tabs'] = (array) $in['tabs'];
+            }
+            if (isset($in['header']['items'])) {
+                $merged['header']['items'] = (array) $in['header']['items'];
+            }
+            if (isset($in['offers']['ids'])) {
+                $merged['offers']['ids'] = Product::where('establishment_id', $est->id)->whereIn('id', array_filter((array) $in['offers']['ids'], 'is_numeric'))->pluck('id')
+                    ->sortBy(fn ($id) => array_search($id, array_map('intval', (array) $in['offers']['ids']), true))->values()->all();
+            }
+            if (isset($in['slides']['items'])) {
+                $have = array_column($cur['slides']['items'], 'image');
+                $merged['slides']['items'] = array_values(array_filter(array_map(fn ($x) => in_array($img = is_array($x) ? ($x['image'] ?? null) : $x, $have, true) ? ['image' => $img] : null, (array) $in['slides']['items'])));
             }
             foreach (['light', 'dark'] as $m) {
                 foreach ((array) ($in[$m] ?? []) as $k => $v) {
@@ -2021,8 +2048,8 @@ class Tools
             'domain' => $d ? ['domain' => $d->domain, 'state' => $d->state()[0], 'dns_ok' => (bool) $d->verified_at, 'ssl_ok' => (bool) $d->ssl_ok_at, 'redirect' => (bool) $d->redirect,
                 'error' => $d->error ?: $d->ssl_error, 'checked_at' => $d->checked_at?->toIso8601String(),
                 'steps' => array_map(fn ($s) => ['step' => $s['label'], 'done' => $s['done']], $d->steps()),
-                'records' => array_values(array_filter([\App\Support\StoreDomain::targetCname() ? ['type' => 'CNAME', 'name' => $d->domain, 'value' => \App\Support\StoreDomain::targetCname()] : null]))] : null,
-            'rules' => __('من :min إلى :max حرفًا: أحرف إنجليزية صغيرة وأرقام وشرطة بينها، فريد، وليس اسمًا محجوزًا.', ['min' => \App\Services\MenuSlug::MIN, 'max' => \App\Services\MenuSlug::MAX]),
+                'records' => array_values(array_filter([StoreDomain::targetCname() ? ['type' => 'CNAME', 'name' => $d->domain, 'value' => StoreDomain::targetCname()] : null]))] : null,
+            'rules' => __('من :min إلى :max حرفًا: أحرف إنجليزية صغيرة وأرقام وشرطة بينها، فريد، وليس اسمًا محجوزًا.', ['min' => MenuSlug::MIN, 'max' => MenuSlug::MAX]),
             'settings_url' => route('menu-settings.index', $branch ? ['branch' => $branch->id] : []), 'domain_settings_url' => route('domains.index').'#domain-menu',
         ];
     }
@@ -2031,8 +2058,8 @@ class Tools
     {
         $est = $this->grant->establishment;
         $branch = $this->menuBranch((string) ($a['branch'] ?? '')) ?? throw new RuntimeException(__('حدد الفرع.'));
-        $slug = ($a['slug'] ?? null) === null ? '' : \App\Services\MenuSlug::normalize((string) $a['slug']);
-        if ($slug !== '' && ($error = \App\Services\MenuSlug::invalidReason($slug, $branch))) {
+        $slug = ($a['slug'] ?? null) === null ? '' : MenuSlug::normalize((string) $a['slug']);
+        if ($slug !== '' && ($error = MenuSlug::invalidReason($slug, $branch))) {
             throw new RuntimeException($error);
         }
         $before = Changes::base($this->grant, 'branch', $branch->id, fn () => ['menu_slug' => $branch->menu_slug]);
@@ -2050,8 +2077,8 @@ class Tools
     {
         return [
             'id' => $b->public_id, 'branch' => $b->name, 'slug' => $b->menu_slug, 'menu_url' => $b->menuUrl(),
-            'token_url' => $b->menu_slug ? \App\Support\StoreDomain::route('branch.menu', $b->menu_token) : null,
-            'suggested' => $b->menu_slug ? null : \App\Services\MenuSlug::suggest($b),
+            'token_url' => $b->menu_slug ? StoreDomain::route('branch.menu', $b->menu_token) : null,
+            'suggested' => $b->menu_slug ? null : MenuSlug::suggest($b),
         ];
     }
 

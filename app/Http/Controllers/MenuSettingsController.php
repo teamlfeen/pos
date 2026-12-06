@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\Product;
+use App\Models\ProductBranchPrice;
 use App\Models\TableRequest;
 use App\Services\BranchMenu;
 use App\Services\MenuOrdering;
@@ -15,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -137,8 +140,8 @@ class MenuSettingsController extends Controller
         $to = $data['to'] === 'default' ? null : $branches->firstWhere('id', (int) $data['to']);
         BranchMenu::save($est, $to, $from ? BranchMenu::for($from) : BranchMenu::defaults($est));
         if ($from && $to) {
-            $prices = \App\Models\ProductBranchPrice::query()->where('branch_id', $from->id)->whereNull('product_unit_id')->pluck('price', 'product_id')->all();
-            $old = \App\Models\ProductBranchPrice::query()->where('branch_id', $to->id)->whereNull('product_unit_id')->pluck('product_id')->all();
+            $prices = ProductBranchPrice::query()->where('branch_id', $from->id)->whereNull('product_unit_id')->pluck('price', 'product_id')->all();
+            $old = ProductBranchPrice::query()->where('branch_id', $to->id)->whereNull('product_unit_id')->pluck('product_id')->all();
             BranchMenu::savePrices($to, array_fill_keys($old, null) + $prices);
         }
 
@@ -164,6 +167,9 @@ class MenuSettingsController extends Controller
             'design' => $design, 'presets' => $presets, 'preview' => $branch ?? $branches->first(),
             'media' => ['image' => MenuDesign::mediaUrl($design['cover']['image']), 'video' => MenuDesign::mediaUrl($design['cover']['video']), 'bg' => MenuDesign::mediaUrl($design['bg']['image']), 'logo' => MenuDesign::mediaUrl($design['logo']['image'])],
             'following' => $branches->filter(fn ($b) => ! MenuDesign::custom($b))->pluck('name')->all(),
+            // أصناف «العروض المختارة» (TAS-3166)
+            'offerProducts' => Product::query()->where(['establishment_id' => $est->id, 'is_active' => true, 'is_sellable' => true])
+                ->orderBy('name')->limit(1500)->get(['id', 'name', 'name_en'])->map(fn ($p) => ['id' => $p->id, 'name' => $p->label()])->all(),
         ]);
     }
 
@@ -246,7 +252,19 @@ class MenuSettingsController extends Controller
             ...collect(MenuDesign::CONTACTS)->mapWithKeys(fn ($c, $k) => ["contact.$k" => ['nullable', 'string', 'max:200']])->all(),
             'logo' => ['array'], 'logo.src' => ['nullable', Rule::in(array_keys(MenuDesign::LOGO_SOURCES))],
             'logo_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:'.MenuDesign::IMAGE_KB], 'logo_image_remove' => ['nullable', 'boolean'],
+            // الشريط العلوي والتبويبات وكتل الرئيسية وبطاقة الصنف (TAS-3166)
+            'art.image' => ['nullable', Rule::in(array_keys(MenuDesign::CARD_IMAGES))], 'art.add_pos' => ['nullable', Rule::in(array_keys(MenuDesign::ADD_POS))],
+            'header' => ['nullable', 'array'], 'header.items' => ['nullable', 'array'], 'header.items.*' => [Rule::in(array_keys(MenuDesign::HEADER_ITEMS))],
+            'header.style' => ['nullable', Rule::in(array_keys(MenuDesign::HEADER_STYLES))],
+            'tab_icons' => ['nullable', 'array'], 'tab_icons.*' => ['nullable', MenuArt::iconRule()], 'tabs_style' => ['nullable', Rule::in(array_keys(MenuDesign::TABS_STYLES))],
+            'slides' => ['nullable', 'array'], 'slides.shape' => ['nullable', Rule::in(array_keys(MenuDesign::SLIDE_SHAPES))],
+            'slides.items' => ['nullable', 'array', 'max:'.MenuDesign::SLIDES_MAX], 'slides.items.*.image' => ['nullable', 'string', 'max:80'], 'slides.items.*.remove' => ['nullable', 'boolean'],
+            'slides_add' => ['nullable', 'array', 'max:'.MenuDesign::SLIDES_MAX], 'slides_add.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:'.MenuDesign::IMAGE_KB],
+            'offers' => ['nullable', 'array'], 'offers.title' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX], 'offers.title_en' => ['nullable', 'string', 'max:'.MenuDesign::TEXT_MAX],
+            'offers.ids' => ['nullable', 'array', 'max:'.MenuDesign::OFFERS_MAX], 'offers.ids.*' => ['integer', Rule::exists('products', 'id')->where('establishment_id', $est->id)],
+            'block_style' => ['nullable', 'array'], ...collect(MenuDesign::STYLED_BLOCKS)->mapWithKeys(fn ($k) => ["block_style.$k" => ['nullable', Rule::in(array_keys(MenuDesign::BLOCK_STYLES))]])->all(),
         ], [], [
+            'slides_add.*' => __('صورة الشريحة'), 'offers.ids' => __('العروض المختارة'), 'offers.title' => __('عنوان العروض'), 'offers.title_en' => __('عنوان العروض بالإنجليزية'),
             ...collect(MenuDesign::CONTACTS)->mapWithKeys(fn ($c, $k) => ["contact.$k" => __($c[0])])->all(), 'logo_image' => __('شعار المنيو'),
             'cover.title' => __('اسم الغلاف'), 'cover.title_en' => __('اسم الغلاف بالإنجليزية'), 'cover.tagline' => __('العبارة'), 'cover.tagline_en' => __('العبارة بالإنجليزية'),
             'cover_image' => __('صورة الغلاف'), 'cover_video' => __('فيديو الغلاف'), 'cover.overlay' => __('تعتيم الغلاف'),
@@ -288,6 +306,24 @@ class MenuSettingsController extends Controller
             }
             $data['features']['items'][$i]['image'] = $img;
         }
+        // الشريط العلوي بلا عناصر مختارة يبقى فارغًا (لا يعود إلى الافتراضي)، والعروض بلا أصناف كذلك
+        if ($request->has('header')) {
+            $data['header']['items'] = $data['header']['items'] ?? [];
+        }
+        if ($request->has('offers')) {
+            $data['offers']['ids'] = $data['offers']['ids'] ?? [];
+        }
+        // الشرائح: الحالية من ملفات المنشأة فقط بترتيبها، وما عُلّم للحذف يُحذف، والمرفوعة تُضاف بعدها
+        if ($request->has('slides')) {
+            $slides = collect($data['slides']['items'] ?? [])->reject(fn ($x) => ! empty($x['remove']))
+                ->map(fn ($x) => is_string($x['image'] ?? null) && str_starts_with($x['image'], 'menu-media/'.$est->id.'-') ? ['image' => $x['image']] : null)->filter()->values()->all();
+            foreach ($store ? (array) $request->file('slides_add', []) : [] as $file) {
+                if (count($slides) < MenuDesign::SLIDES_MAX) {
+                    $slides[] = ['image' => MenuDesign::storeMedia($est, $file, 'image')];
+                }
+            }
+            $data['slides']['items'] = $slides;
+        }
         foreach (['icon_color', 'text_color'] as $k) { // بلا اختيار = لون المنيو
             if (isset($data['features']['style'])) {
                 $data['features']['style'][$k] = ! empty($data['features']['style']["{$k}_on"]) ? ($data['features']['style'][$k] ?? null) : null;
@@ -297,7 +333,7 @@ class MenuSettingsController extends Controller
         // الرقم أو الحساب المكتوب ولم يُفهم يُرفض برسالة بدل أن يُحذف بصمت
         $bad = collect(MenuDesign::CONTACTS)->filter(fn ($c, $k) => filled($data['contact'][$k] ?? null) && MenuDesign::clean(['contact' => [$k => $data['contact'][$k]]])['contact'][$k] === null);
         if ($bad->isNotEmpty()) {
-            throw \Illuminate\Validation\ValidationException::withMessages($bad->mapWithKeys(fn ($c, $k) => ["contact.$k" => __('«:f» غير صحيح. اكتب الرقم أو اسم الحساب أو الرابط.', ['f' => __($c[0])])])->all());
+            throw ValidationException::withMessages($bad->mapWithKeys(fn ($c, $k) => ["contact.$k" => __('«:f» غير صحيح. اكتب الرقم أو اسم الحساب أو الرابط.', ['f' => __($c[0])])])->all());
         }
 
         return MenuDesign::clean($data);

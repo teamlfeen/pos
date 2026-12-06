@@ -187,6 +187,13 @@
                     <div><span class="label">{{ __('البطاقة') }}</span>
                         <div class="grid gap-2 sm:grid-cols-2">@foreach (MenuDesign::CARD_STYLES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="art[card]" value="{{ $k }}" class="sr-only" @checked($d['art']['card'] === $k)>{{ __($n) }}</label>@endforeach</div>
                         <p class="mt-1 text-xs text-slate-500">{{ __('الإطار والشارة والبطاقة تظهر حين يكون شكل الصنف «بطاقة بصورة» أو «صورة كبيرة».') }}</p></div>
+                    {{-- بطاقة الصنف (TAS-3166) --}}
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div><span class="label">{{ __('صورة البطاقة') }}</span>
+                            <div class="grid grid-cols-2 gap-2">@foreach (MenuDesign::CARD_IMAGES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="art[image]" value="{{ $k }}" class="sr-only" @checked($d['art']['image'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        <div><span class="label">{{ __('زر الإضافة') }}</span>
+                            <div class="grid grid-cols-2 gap-2">@foreach (MenuDesign::ADD_POS as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="art[add_pos]" value="{{ $k }}" class="sr-only" @checked($d['art']['add_pos'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                    </div>
                     <fieldset class="space-y-1.5">
                         @foreach (['name2' => __('الاسم بالإنجليزية تحت الاسم العربي (والعكس في المنيو الإنجليزي)'), 'icons' => __('أيقونة الصنف بجانب اسمه'), 'strokes' => __('لمسات زخرفية صغيرة حول الصور')] as $k => $n)
                             <input type="hidden" name="art[{{ $k }}]" value="0"><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="art[{{ $k }}]" value="1" @checked($d['art'][$k])> {{ $n }}</label>
@@ -278,6 +285,66 @@
                     </div>
                 </section>
 
+                {{-- شكل الصفحة والشريط العلوي والتبويبات (TAS-3157، ووسّعته TAS-3166) --}}
+                @php
+                    // معاينة مصغرة لكل نمط: رأس، ثم شكل الأصناف
+                    $thumbs = [
+                        'page' => '<rect x="4" y="4" width="32" height="6" rx="1.5"/><rect x="4" y="14" width="22" height="3" rx="1"/><rect x="28" y="13" width="8" height="8" rx="1.5"/><rect x="4" y="25" width="22" height="3" rx="1"/><rect x="28" y="24" width="8" height="8" rx="1.5"/><rect x="4" y="36" width="22" height="3" rx="1"/><rect x="28" y="35" width="8" height="8" rx="1.5"/>',
+                        'app' => '<rect x="4" y="4" width="32" height="6" rx="1.5"/><rect x="4" y="13" width="9" height="9" rx="2"/><rect x="15.5" y="13" width="9" height="9" rx="2"/><rect x="27" y="13" width="9" height="9" rx="2"/><rect x="4" y="25" width="15" height="14" rx="2"/><rect x="21" y="25" width="15" height="14" rx="2"/><rect x="0" y="48" width="40" height="8"/>',
+                        'grid' => '<rect x="4" y="4" width="32" height="5" rx="1.5"/><rect x="4" y="12" width="15" height="15" rx="2"/><rect x="21" y="12" width="15" height="15" rx="2"/><rect x="4" y="30" width="15" height="15" rx="2"/><rect x="21" y="30" width="15" height="15" rx="2"/>',
+                        'compact' => '<rect x="4" y="4" width="32" height="5" rx="1.5"/>'.collect(range(0, 6))->map(fn ($i) => '<rect x="4" y="'.(13 + $i * 6).'" width="4" height="4" rx="1"/><rect x="10" y="'.(14 + $i * 6).'" width="18" height="2" rx="1"/><rect x="31" y="'.(14 + $i * 6).'" width="5" height="2" rx="1"/>')->implode(''),
+                        'cards' => '<rect x="4" y="4" width="32" height="5" rx="1.5"/><rect x="4" y="13" width="12" height="3" rx="1"/><rect x="4" y="18" width="14" height="12" rx="2"/><rect x="20" y="18" width="14" height="12" rx="2"/><rect x="36" y="18" width="6" height="12" rx="2"/><rect x="4" y="34" width="12" height="3" rx="1"/><rect x="4" y="39" width="14" height="12" rx="2"/><rect x="20" y="39" width="14" height="12" rx="2"/><rect x="36" y="39" width="6" height="12" rx="2"/>',
+                        'magazine' => '<rect x="4" y="4" width="32" height="5" rx="1.5"/><rect x="4" y="12" width="18" height="14" rx="2"/><rect x="25" y="14" width="11" height="3" rx="1"/><rect x="25" y="19" width="9" height="2" rx="1"/><rect x="18" y="30" width="18" height="14" rx="2"/><rect x="4" y="32" width="11" height="3" rx="1"/><rect x="4" y="37" width="9" height="2" rx="1"/>',
+                    ];
+                @endphp
+                <section class="card space-y-5" data-layout-box>
+                    <h2 class="font-bold">{{ __('شكل الصفحة والتنقل') }}</h2>
+                    <div><span class="label">{{ __('شكل الصفحة') }}</span>
+                        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                            @foreach (MenuDesign::LAYOUTS as $k => $n)
+                                <label class="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-slate-200 p-2.5 text-center text-sm has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white" title="{{ __(MenuDesign::LAYOUT_HINTS[$k]) }}">
+                                    <input type="radio" name="layout" value="{{ $k }}" class="sr-only" @checked($d['layout'] === $k) data-layout>
+                                    <svg viewBox="0 0 40 56" class="h-16 w-12 rounded-md border border-slate-200 fill-slate-300 dark:border-slate-700 dark:fill-slate-600" aria-hidden="true">{!! $thumbs[$k] !!}</svg>
+                                    <span class="font-semibold leading-tight">{{ __($n) }}</span>
+                                    <span class="text-[11px] leading-snug text-slate-500">{{ __(MenuDesign::LAYOUT_HINTS[$k]) }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('اختيار النمط يضبط شكل الأصناف والأقسام وبطاقة الصنف، ويمكنك تغييرها بعده.') }}</p></div>
+
+                    <div class="grid gap-5 lg:grid-cols-2">
+                        <div><span class="label">{{ __('الشريط العلوي') }}</span>
+                            <input type="hidden" name="header[set]" value="1">
+                            <ol class="space-y-1.5" data-sortable="header">
+                                @foreach ([...$d['header']['items'], ...array_diff(array_keys(MenuDesign::HEADER_ITEMS), $d['header']['items'])] as $k)
+                                    <li class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-sm dark:border-slate-700" data-sort-item="{{ $k }}">
+                                        <label class="flex flex-1 items-center gap-2"><input type="checkbox" name="header[items][]" value="{{ $k }}" class="size-4" @checked(in_array($k, $d['header']['items'], true))>{{ __(MenuDesign::HEADER_ITEMS[$k]) }}</label>
+                                        <button type="button" class="grid size-7 place-items-center rounded-lg hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800" data-sort-move="-1" aria-label="{{ __('تحريك :b للأعلى', ['b' => __(MenuDesign::HEADER_ITEMS[$k])]) }}">↑</button>
+                                        <button type="button" class="grid size-7 place-items-center rounded-lg hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800" data-sort-move="1" aria-label="{{ __('تحريك :b للأسفل', ['b' => __(MenuDesign::HEADER_ITEMS[$k])]) }}">↓</button>
+                                    </li>
+                                @endforeach
+                            </ol>
+                            <div class="mt-2 grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::HEADER_STYLES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="header[style]" value="{{ $k }}" class="sr-only" @checked($d['header']['style'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('الترتيب من بداية الشريط. طريقة الطلب والسلة تظهران حين يكون الطلب مفعّلًا في الفرع، والنقاط في نمط تطبيقات الطلب فقط، و«شفاف فوق الغلاف» يحتاج غلافًا بصورة أو لون.') }}</p></div>
+
+                        <div><span class="label">{{ __('التبويبات السفلية') }}</span>
+                            <ol class="space-y-1.5" data-sortable="tabs">
+                                @foreach ([...$d['tabs'], ...array_diff(array_keys(MenuDesign::TABS), $d['tabs'])] as $k)
+                                    <li class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-sm dark:border-slate-700" data-sort-item="{{ $k }}">
+                                        @if ($k === 'home')<input type="hidden" name="tabs[]" value="home">@endif
+                                        <label class="flex flex-1 items-center gap-2"><input type="checkbox" @if ($k !== 'home') name="tabs[]" @endif value="{{ $k }}" class="size-4" @checked(in_array($k, $d['tabs'], true)) @disabled($k === 'home')>{{ __(MenuDesign::TABS[$k]) }}</label>
+                                        <select name="tab_icons[{{ $k }}]" class="hidden" data-tab-icon data-tab-name="{{ __(MenuDesign::TABS[$k]) }}"><option value="{{ $d['tab_icons'][$k] }}" selected>{{ $d['tab_icons'][$k] }}</option></select>
+                                        <button type="button" class="grid size-8 place-items-center rounded-lg border border-slate-200 hover:border-slate-400 dark:border-slate-700" data-tab-icon-pick aria-label="{{ __('أيقونة :t', ['t' => __(MenuDesign::TABS[$k])]) }}"><span data-tab-ico>{{ \App\Support\MenuArt::icon($d['tab_icons'][$k], 'size-5') }}</span></button>
+                                        <button type="button" class="grid size-7 place-items-center rounded-lg hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800" data-sort-move="-1" aria-label="{{ __('تحريك :b للأعلى', ['b' => __(MenuDesign::TABS[$k])]) }}">↑</button>
+                                        <button type="button" class="grid size-7 place-items-center rounded-lg hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800" data-sort-move="1" aria-label="{{ __('تحريك :b للأسفل', ['b' => __(MenuDesign::TABS[$k])]) }}">↓</button>
+                                    </li>
+                                @endforeach
+                            </ol>
+                            <div class="mt-2 grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::TABS_STYLES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="tabs_style" value="{{ $k }}" class="sr-only" @checked($d['tabs_style'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('تظهر في نمط تطبيقات الطلب. «النقاط» يظهر فقط حين يكون برنامج الولاء مفعّلًا. ودخول العميل للطلب تختاره من إعدادات طرق الطلب.') }}</p></div>
+                    </div>
+                </section>
+
                 {{-- الشعار والتنقل والتواصل (TAS-3046) --}}
                 <section class="card space-y-4" data-identity>
                     <h2 class="font-bold">{{ __('الشعار والتنقل والتواصل') }}</h2>
@@ -291,16 +358,6 @@
                             <input id="lImage" type="file" name="logo_image" accept="image/jpeg,image/png,image/webp" class="input" data-file="logo" data-crop="512x512" data-crop-shape="rounded" data-crop-clear="auto" data-crop-contain data-crop-title="{{ __('قص الشعار') }}">
                         </div>
                         <p class="mt-1 text-xs text-slate-500">{{ __('المقاس المقترح 512×512. بعد الاختيار تقصّه وتُزال خلفيته تلقائيًا مع معاينة قبل وبعد، ويمكنك الرجوع إلى الأصل. يظهر في رأس المنيو وأيقونة الصفحة وصورة المشاركة، وإن كان للفرع هوية خاصة فشعارها يتقدم.') }}</p>
-                    </div>
-                    {{-- شكل الصفحة وتبويبات نمط التطبيقات (TAS-3157) --}}
-                    <div class="grid gap-4 sm:grid-cols-2" data-layout-box>
-                        <div><span class="label">{{ __('شكل الصفحة') }}</span>
-                            <div class="grid gap-2">@foreach (MenuDesign::LAYOUTS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="layout" value="{{ $k }}" class="sr-only" @checked($d['layout'] === $k)>{{ __($n) }}</label>@endforeach</div>
-                            <p class="mt-1 text-xs text-slate-500">{{ __('في نمط التطبيقات تظهر طريقة الطلب والسلة والنقاط في الشريط العلوي، والتبويبات في أسفل الشاشة.') }}</p></div>
-                        <div><span class="label">{{ __('التبويبات السفلية') }}</span>
-                            <input type="hidden" name="tabs[]" value="home">
-                            <div class="grid grid-cols-2 gap-2">@foreach (MenuDesign::TABS as $k => $n)<label class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><input type="checkbox" name="tabs[]" value="{{ $k }}" class="size-4" @checked(in_array($k, $d['tabs'], true)) @disabled($k === 'home')>{{ __($n) }}</label>@endforeach</div>
-                            <p class="mt-1 text-xs text-slate-500">{{ __('«النقاط» يظهر فقط حين يكون برنامج الولاء مفعّلًا. ودخول العميل للطلب تختاره من إعدادات طرق الطلب.') }}</p></div>
                     </div>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div><span class="label">{{ __('عرض الأقسام') }}</span>
@@ -344,6 +401,46 @@
                             </li>
                         @endforeach
                     </ol>
+                    {{-- كتل الرئيسية كمتجر الجوال (TAS-3166): أسلوب العرض، وشرائح الصور، والعروض المختارة --}}
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        @foreach (MenuDesign::STYLED_BLOCKS as $blk)
+                            <div><span class="label">{{ __('أسلوب «:b»', ['b' => __(MenuDesign::BLOCKS[$blk])]) }}</span>
+                                <div class="grid grid-cols-3 gap-1.5">@foreach (MenuDesign::BLOCK_STYLES as $k => $n)<label class="{{ $seg }} !px-1 text-center text-xs"><input type="radio" name="block_style[{{ $blk }}]" value="{{ $k }}" class="sr-only" @checked($d['block_style'][$blk] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        @endforeach
+                    </div>
+                    <div class="space-y-2" data-slides>
+                        <span class="label">{{ __('شرائح الصور') }}</span>
+                        @if ($d['slides']['items'])
+                            <div class="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                                @foreach ($d['slides']['items'] as $i => $sl)
+                                    <div class="space-y-1">
+                                        <input type="hidden" name="slides[items][{{ $i }}][image]" value="{{ $sl['image'] }}">
+                                        @if ($u = MenuDesign::mediaUrl($sl['image']))<img src="{{ $u }}" alt="" class="aspect-video w-full rounded-lg border border-slate-200 object-cover dark:border-slate-700">@endif
+                                        <label class="flex items-center gap-1 text-xs"><input type="checkbox" name="slides[items][{{ $i }}][remove]" value="1"> {{ __('حذف') }}</label>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+                        <label class="sr-only" for="slidesAdd">{{ __('أضف شرائح') }}</label>
+                        <input id="slidesAdd" type="file" name="slides_add[]" multiple accept="image/jpeg,image/png,image/webp" class="input" data-slides-add>
+                        <div class="grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::SLIDE_SHAPES as $k => $n)<label class="{{ $seg }} !px-2 text-center"><input type="radio" name="slides[shape]" value="{{ $k }}" class="sr-only" @checked($d['slides']['shape'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                        <p class="text-xs text-slate-500">{{ __('حتى :n صور للعروض والإعلانات، تتبدل تلقائيًا. المقاس المقترح 1600×700. تظهر الصور الجديدة في المعاينة بعد الحفظ.', ['n' => MenuDesign::SLIDES_MAX]) }}</p>
+                    </div>
+                    <div class="space-y-2" data-offers>
+                        <span class="label">{{ __('العروض المختارة') }}</span>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div><label class="label" for="ofTitle">{{ __('العنوان') }}</label><input id="ofTitle" name="offers[title]" value="{{ $d['offers']['title'] }}" class="input" maxlength="{{ MenuDesign::TEXT_MAX }}" placeholder="{{ __('العروض') }}"></div>
+                            <div><label class="label" for="ofTitleEn">{{ __('العنوان بالإنجليزية') }}</label><input id="ofTitleEn" name="offers[title_en]" value="{{ $d['offers']['title_en'] }}" class="input" dir="ltr" maxlength="{{ MenuDesign::TEXT_MAX }}" placeholder="Offers"></div>
+                        </div>
+                        <input type="hidden" name="offers[set]" value="1">
+                        <input type="search" class="input" placeholder="{{ __('ابحث عن صنف') }}" aria-label="{{ __('ابحث عن صنف للعروض') }}" data-offers-q>
+                        <div class="max-h-52 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2 dark:border-slate-700" data-offers-list>
+                            @foreach (collect($offerProducts)->sortBy(fn ($p) => in_array($p['id'], $d['offers']['ids'], true) ? array_search($p['id'], $d['offers']['ids'], true) : 1e6) as $op)
+                                <label class="flex items-center gap-2 rounded-lg px-2 py-1 text-sm hover:bg-slate-50 dark:hover:bg-slate-800/60" data-offer-name="{{ mb_strtolower($op['name']) }}"><input type="checkbox" name="offers[ids][]" value="{{ $op['id'] }}" class="size-4" @checked(in_array($op['id'], $d['offers']['ids'], true))>{{ $op['name'] }}</label>
+                            @endforeach
+                        </div>
+                        <p class="text-xs text-slate-500">{{ __('حتى :n صنفًا تظهر في كتلة «العروض المختارة» بأسلوبها، وتضعها في الصفحة من الترتيب أعلاه.', ['n' => MenuDesign::OFFERS_MAX]) }}</p>
+                    </div>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div><label class="label" for="nText">{{ __('النص الحر') }}</label><textarea id="nText" name="note[text]" rows="2" class="input" maxlength="{{ MenuDesign::NOTE_MAX }}" placeholder="{{ __('مثال: نخبز كل صباح بكميات محدودة') }}">{{ $d['note']['text'] }}</textarea></div>
                         <div><label class="label" for="nTextEn">{{ __('النص الحر بالإنجليزية') }}</label><textarea id="nTextEn" name="note[text_en]" rows="2" class="input" dir="ltr" maxlength="{{ MenuDesign::NOTE_MAX }}">{{ $d['note']['text_en'] }}</textarea></div>
@@ -404,8 +501,8 @@
     <script>
         (() => {
             const form = document.getElementById('designForm'), frame = document.querySelector('[data-design-frame]'), box = document.querySelector('[data-frame-box]');
-            const PRESETS = @js($presets), ICONS = @js(collect(\App\Support\MenuArt::ICONS)->keys()->merge(collect($d['features']['items'] ?? [])->pluck('icon')->filter(fn ($k) => \App\Support\IconLibrary::has($k)))->mapWithKeys(fn ($k) => [$k => (string) \App\Support\MenuArt::icon($k, 'size-5')])->all()), URL_ICONS = @js(route('icons.search', [], false)), URL_PREVIEW = @js(route('menu-settings.design.preview', [], false));
-            const SIZES = {phone: [390, 780], desktop: [1280, 860]};
+            const PRESETS = @js($presets), ICONS = @js(collect(\App\Support\MenuArt::ICONS)->keys()->merge(collect($d['features']['items'] ?? [])->pluck('icon')->filter(fn ($k) => \App\Support\IconLibrary::has($k)))->merge(array_values($d['tab_icons']))->merge(array_values(MenuDesign::TAB_ICONS))->unique()->mapWithKeys(fn ($k) => [$k => (string) \App\Support\MenuArt::icon($k, 'size-5')])->all()), URL_ICONS = @js(route('icons.search', [], false)), URL_PREVIEW = @js(route('menu-settings.design.preview', [], false));
+            const SIZES = {phone: [390, 780], desktop: [1280, 860]}, LAYOUT_SETS = @js(MenuDesign::LAYOUT_SETS), OFFERS_MAX = {{ MenuDesign::OFFERS_MAX }};
             let device = 'phone', lang = @js(app()->getLocale()), dark = false, timer = null, seq = 0;
             const files = {image: null, video: null, bg: null, logo: null}, featureFiles = {};
 
@@ -417,7 +514,7 @@
             }
             async function refresh() {
                 const n = ++seq, fd = new FormData(form);
-                fd.delete('cover_image'); fd.delete('cover_video'); fd.delete('bg_image'); fd.delete('logo_image'); [...fd.keys()].filter(k => k.startsWith('features_image[')).forEach(k => fd.delete(k)); fd.delete('_method'); fd.set('lang', lang);
+                fd.delete('cover_image'); fd.delete('cover_video'); fd.delete('bg_image'); fd.delete('logo_image'); fd.delete('slides_add[]'); [...fd.keys()].filter(k => k.startsWith('features_image[')).forEach(k => fd.delete(k)); fd.delete('_method'); fd.set('lang', lang);
                 document.querySelector('[data-frame-busy]').classList.replace('hidden', 'grid');
                 try {
                     const r = await fetch(URL_PREVIEW, {method: 'POST', body: fd, headers: {Accept: 'text/html'}});
@@ -471,7 +568,8 @@
             const applyPreset = key => {
                 const p = PRESETS[key];
                 ['mode', 'font', 'font_head', 'font_title', 'radius', 'shadow', 'cats', 'items'].forEach(k => set(k, p[k]));
-                ['frame', 'card', 'price', 'price_pos', 'name2', 'icons', 'strokes'].forEach(k => set(`art[${k}]`, p.art[k]));
+                ['frame', 'card', 'price', 'price_pos', 'name2', 'icons', 'strokes', 'image', 'add_pos'].forEach(k => set(`art[${k}]`, p.art[k]));
+                set('layout', p.layout);
                 ['top', 'bottom'].forEach(k => set(`decor[${k}]`, p.decor[k]));
                 set('bg[kind]', p.bg.kind); set('features[on]', p.features.on); ['style', 'spaced'].forEach(k => set(`cover[${k}]`, p.cover[k]));
                 // المزايا الفارغة تُملأ بنماذج القالب، وما كتبه التاجر يبقى
@@ -490,6 +588,32 @@
             };
             form.querySelectorAll('[data-template]').forEach(r => r.addEventListener('change', () => { snap(); applyPreset(r.value); settle(); refresh(); }));
             document.querySelector('[data-reset-template]').addEventListener('click', () => { snap(); applyPreset(form.querySelector('[data-template]:checked').value); settle(); refresh(); });
+
+            // نمط الصفحة (TAS-3166): يضبط شكل الأصناف والأقسام وبطاقة الصنف، ويبقى للتاجر تغييرها
+            form.querySelectorAll('[data-layout]').forEach(r => r.addEventListener('change', () => {
+                const p = LAYOUT_SETS[r.value] || {};
+                ['cats', 'items'].forEach(k => { if (p[k]) set(k, p[k]); });
+                Object.entries(p.art || {}).forEach(([k, v]) => set(`art[${k}]`, v));
+                if (r.value === 'app' && form.querySelector('[name=search]:checked')?.value === 'off') set('search', 'header');
+                settle();
+            }));
+            // ترتيب عناصر الشريط العلوي والتبويبات بالأسهم
+            const paintSort = list => [...list.children].forEach((li, i, all) => { li.querySelector('[data-sort-move="-1"]').disabled = i === 0; li.querySelector('[data-sort-move="1"]').disabled = i === all.length - 1; });
+            form.querySelectorAll('[data-sortable]').forEach(list => {
+                paintSort(list);
+                list.addEventListener('click', e => {
+                    const b = e.target.closest('[data-sort-move]'); if (!b) return;
+                    snap(); const li = b.closest('li');
+                    if (b.dataset.sortMove === '-1') li.previousElementSibling?.before(li); else li.nextElementSibling?.after(li);
+                    paintSort(list); settle(); b.disabled ? li.querySelector('[data-sort-move]:not(:disabled)')?.focus() : b.focus(); later();
+                });
+            });
+            // العروض المختارة: بحث بالاسم، وحد أقصى للأصناف
+            const offersQ = form.querySelector('[data-offers-q]');
+            offersQ?.addEventListener('input', () => { const q = offersQ.value.trim().toLowerCase(); form.querySelectorAll('[data-offer-name]').forEach(l => { l.hidden = q !== '' && !l.dataset.offerName.includes(q); }); });
+            form.querySelector('[data-offers-list]')?.addEventListener('change', e => {
+                if (e.target.checked && form.querySelectorAll('[name="offers[ids][]"]:checked').length > OFFERS_MAX) { e.target.checked = false; window.toast?.(@js(__('العروض المختارة حتى :n صنفًا.', ['n' => MenuDesign::OFFERS_MAX])), 'warning'); }
+            });
 
             // ترتيب الكتل بالأسهم
             orderBox.addEventListener('click', e => {
@@ -540,10 +664,21 @@
                 runSearch();
                 picker.showModal();
             }));
+            // أيقونة التبويب من مكتبة الأيقونات (TAS-3166)
+            form.querySelectorAll('[data-tab-icon-pick]').forEach(b => b.addEventListener('click', () => {
+                const li = b.closest('li'); pickFor = li.querySelector('[data-tab-icon]');
+                picker.querySelectorAll('[data-icon-grid] [data-pick]').forEach(o => o.setAttribute('aria-pressed', o.dataset.pick === pickFor.value));
+                iq.value = pickFor.dataset.tabName; runSearch(); picker.showModal();
+            }));
+            form.querySelectorAll('[data-tab-icon]').forEach(sel => sel.addEventListener('change', () => {
+                if (![...sel.options].some(o => o.value === sel.value)) sel.add(new Option(sel.value, sel.value));
+                sel.closest('li').querySelector('[data-tab-ico]').innerHTML = ICONS[sel.value] || '';
+            }));
             picker.addEventListener('click', e => {
                 const o = e.target.closest('[data-pick]');
                 if (!o || !pickFor) return;
-                if (found[o.dataset.pick]) useIcon(pickFor, found[o.dataset.pick]); else { pickFor.value = o.dataset.pick; pickFor.dispatchEvent(new Event('change', {bubbles: true})); }
+                if (found[o.dataset.pick]) useIcon(pickFor, found[o.dataset.pick]);
+                else { if (![...pickFor.options].some(x => x.value === o.dataset.pick)) pickFor.add(new Option(o.dataset.pick, o.dataset.pick)); pickFor.value = o.dataset.pick; pickFor.dispatchEvent(new Event('change', {bubbles: true})); }
                 pickFor.dataset.manual = '1';
                 picker.close();
             });
@@ -621,7 +756,7 @@
                 set('features[on]', 1); paintOrder(); snap(); settle(); later();
                 window.toast?.(b.dataset.ftPos === 'top' ? @js(__('نُقل الشريط إلى أعلى المنيو.')) : @js(__('نُقل الشريط إلى أسفل المنيو.')), 'success');
             }));
-            form.addEventListener('input', e => { if (!e.target.matches('[type=file]')) later(); });
+            form.addEventListener('input', e => { if (!e.target.matches('[type=file], [data-offers-q]')) later(); });
             form.addEventListener('change', e => { if (!e.target.matches('[type=file], [data-template]')) later(); });
             // الشعار الخاص: حقل الرفع يظهر عند اختياره
             const paintLogo = () => { form.querySelector('[data-logo-own]').hidden = form.querySelector('[data-logo-src]:checked')?.value !== 'own'; };

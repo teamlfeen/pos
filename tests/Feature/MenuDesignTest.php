@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Branch;
 use App\Models\CashRegister;
+use App\Models\Category;
 use App\Models\DiningTable;
 use App\Models\Plan;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\MenuArt;
 use App\Support\MenuDesign;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -45,7 +47,7 @@ class MenuDesignTest extends TestCase
         $this->post(route('products.store'), ['name' => 'برجر لحم', 'sku' => 'B1', 'type' => 'service', 'unit' => 'حبة', 'price' => 30, 'is_active' => 1, 'description' => 'لحم وجبن وخس'])->assertSessionHasNoErrors();
         $this->burger = Product::where(['establishment_id' => $est, 'sku' => 'B1'])->first();
         $this->burger->forceFill(['menu_tags' => ['new', 'spicy', 'vegetarian'], 'calories' => 650])->save();
-        $grills = \App\Models\Category::create(['establishment_id' => $est, 'name' => 'مشويات']);
+        $grills = Category::create(['establishment_id' => $est, 'name' => 'مشويات']);
         $this->post(route('products.store'), ['name' => 'كباب', 'sku' => 'K1', 'type' => 'service', 'unit' => 'حبة', 'price' => 40, 'is_active' => 1, 'category_id' => $grills->id])->assertSessionHasNoErrors();
         auth()->logout();
         $this->withHeader('Accept-Language', 'ar-SA,ar;q=0.9');
@@ -239,7 +241,7 @@ class MenuDesignTest extends TestCase
         $this->assertSame(['none', 'flower', 'start', 'none', 'wave', 'plain', null, 'cairo', 'ruqaa'], [$d['art']['frame'], $d['art']['price'], $d['art']['price_pos'], $d['decor']['top'], $d['decor']['bottom'], $d['bg']['kind'], $d['bg']['image'], $d['font_head'], $d['font_title']]);
         $this->assertCount(MenuDesign::FEATURES_MAX, $d['features']['items']);
         $this->assertSame(['icon' => 'star', 'text' => 'توصيل سريع', 'text_en' => null, 'image' => null], $d['features']['items'][0]);
-        $this->assertSame(['ways', 'search', 'contact', 'menu', 'note', 'features', 'popular', 'cats'], $d['order']);
+        $this->assertSame(['ways', 'search', 'contact', 'menu', 'note', 'slides', 'features', 'popular', 'offers', 'cats'], $d['order']);
 
         // تبديل القالب يبقي مزايا التاجر ونصه، والمزايا الفارغة تُملأ بنماذج القالب الجديد
         $mine = MenuDesign::applyTemplate(['features' => ['items' => [['icon' => 'gift', 'text' => 'تغليف هدايا']]], 'note' => ['text' => 'أهلًا']], 'grocery');
@@ -252,7 +254,7 @@ class MenuDesignTest extends TestCase
         // طلب حسن #47: الأيقونة حسب الاسم، والبحث في مكتبة كبيرة
         $d = MenuDesign::clean(['features' => ['on' => 1, 'items' => [['icon' => 't-motorbike', 'text' => 'توصيل بالدباب'], ['icon' => 't-nope', 'text' => 'شيء']]]]);
         $this->assertSame(['t-motorbike', 'star'], array_column($d['features']['items'], 'icon'));
-        $this->assertStringContainsString('<svg', (string) \App\Support\MenuArt::icon('t-motorbike'));
+        $this->assertStringContainsString('<svg', (string) MenuArt::icon('t-motorbike'));
 
         $this->actingAs($this->owner)->get(route('menu-settings.design'))->assertOk()->assertSee('data-icon-q', false)->assertSee('icons\\/search', false);
         $this->put(route('menu-settings.design.save'), $this->form(['features' => ['on' => 1, 'items' => [['icon' => 't-motorbike', 'text' => 'توصيل بالدباب']]]]))->assertSessionHasNoErrors();
@@ -284,7 +286,7 @@ class MenuDesignTest extends TestCase
         $d = MenuDesign::defaults($this->owner->establishment->fresh());
         $this->assertSame([['icon' => 'gift', 'text' => 'تغليف مجاني', 'text_en' => null, 'image' => null]], $d['features']['items']);
         // الكتل الجديدة (TAS-3046) في الأول إن غابت عن الترتيب المرسل
-        $this->assertSame(['ways', 'search', 'contact', 'features', 'menu', 'popular', 'cats', 'note'], $d['order']);
+        $this->assertSame(['ways', 'search', 'contact', 'slides', 'features', 'menu', 'popular', 'offers', 'cats', 'note'], $d['order']);
         $this->assertSame(['circle', 'arch'], [$d['art']['price'], $d['art']['frame']]);
 
         $this->ok($token, 'save_product', ['product' => $this->burger->public_id, 'menu_icon' => 'fire']);

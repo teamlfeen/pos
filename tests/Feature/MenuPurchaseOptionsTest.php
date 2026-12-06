@@ -4,14 +4,18 @@ namespace Tests\Feature;
 
 use App\Models\Branch;
 use App\Models\CashRegister;
+use App\Models\DiningTable;
 use App\Models\Plan;
 use App\Models\Product;
+use App\Models\SoldOutItem;
+use App\Models\TableRequest;
 use App\Models\User;
 use App\Services\TableRequests;
 use App\Support\MenuDesign;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -47,7 +51,7 @@ class MenuPurchaseOptionsTest extends TestCase
         $this->post(route('products.store'), ['name' => 'قهوة', 'sku' => 'CF', 'type' => 'service', 'unit' => 'كوب', 'price' => 12, 'is_active' => 1])->assertSessionHasNoErrors();
     }
 
-    /** @return \Illuminate\Support\Collection<string, Product> المتغيرات باسم العلبة */
+    /** @return Collection<string, Product> المتغيرات باسم العلبة */
     private function boxes()
     {
         return Product::where('parent_id', $this->box->id)->get()->keyBy(fn ($v) => $v->variant_values['العلبة']);
@@ -90,7 +94,7 @@ class MenuPurchaseOptionsTest extends TestCase
     public function test_sold_out_and_inactive_options_and_single_variant_stays_a_plain_item(): void
     {
         $this->saveRows(['بوكس 30' => ['is_active' => 0]]);
-        \App\Models\SoldOutItem::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->branch->id, 'product_id' => $this->boxes()['بوكس 10']->id, 'until' => now()->addHours(3)]);
+        SoldOutItem::create(['establishment_id' => $this->owner->establishment_id, 'branch_id' => $this->branch->id, 'product_id' => $this->boxes()['بوكس 10']->id, 'until' => now()->addHours(3)]);
         $card = collect(app(TableRequests::class)->menu($this->branch->fresh()))->pluck('items')->flatten(1)->firstWhere('name', 'ريد فلفت مفرزن');
         // النافد يبقى خيارًا معطّلًا، والبطاقة بأول خيار متاح وسعره
         $this->assertSame(['بوكس 10', 'بوكس 20'], array_column($card['opts'], 'name'));
@@ -107,11 +111,11 @@ class MenuPurchaseOptionsTest extends TestCase
     public function test_table_order_with_an_option_saves_the_variant_and_english_names(): void
     {
         $this->saveRows([]);
-        $table = \App\Models\DiningTable::where('branch_id', $this->branch->id)->first();
+        $table = DiningTable::where('branch_id', $this->branch->id)->first();
         $id = $this->boxes()['بوكس 20']->id;
         auth()->logout();
         $this->postJson(route('table.order', $table->qr_token), ['items' => [['product_id' => $id, 'quantity' => 1]]])->assertSuccessful();
-        $req = \App\Models\TableRequest::latest('id')->first();
+        $req = TableRequest::latest('id')->first();
         $this->assertSame($id, $req->items[0]['product_id']);
         $this->assertEquals(95, $req->total);
     }
@@ -157,7 +161,7 @@ class MenuPurchaseOptionsTest extends TestCase
     public function test_old_saved_design_gets_new_blocks_on_top_and_hidden_contacts_and_header_search(): void
     {
         $d = MenuDesign::clean(['order' => ['popular', 'menu', 'features', 'cats', 'note']]);
-        $this->assertSame(['ways', 'search', 'contact', 'popular', 'menu', 'features', 'cats', 'note'], $d['order']);
+        $this->assertSame(['ways', 'search', 'contact', 'popular', 'menu', 'slides', 'features', 'offers', 'cats', 'note'], $d['order']);
         $this->assertSame(['scroll', 'header', 'page', 'brand'], [$d['cats_mode'], $d['search'], $d['contact']['pos'], $d['logo']['src']]);
         // التواصل والشعار والتنقل لا تتغير بتبديل القالب
         $kept = MenuDesign::applyTemplate(['cats_mode' => 'single', 'contact' => ['pos' => 'footer', 'instagram' => 'abc']], 'luxe');
