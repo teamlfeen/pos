@@ -54,6 +54,7 @@ class ManageController extends Controller
         $this->guard($request, $type);
         $data = $this->validated($request, $type);
         $type === 'activity' && $data = $this->activityData($data);
+        $type === 'activity' && ActivityAccess::assertNotFrozen($request->user()->establishment); // إضافة نشاط بطلب (TAS-3141)
         $type === 'activity' && ActivityAccess::assertKind($request->user()->establishment, $data['kind']); // الفئات المسموحة (TAS-2972)
         $type === 'branch' && array_key_exists('map_url', $data) && $data['map_url'] = MapLink::normalize($data['map_url']) ?: null;
         if ($type === 'location' && isset($data['type'])) {
@@ -79,6 +80,7 @@ class ManageController extends Controller
         $model = $this->find($request, $type, $id);
         $data = $this->validated($request, $type, $model);
         $type === 'activity' && $data = $this->activityData($data, $model);
+        $type === 'activity' && $data['kind'] !== $model->kind && ActivityAccess::assertNotFrozen($request->user()->establishment); // تغيير النوع بطلب، والاسم مباشر
         $type === 'activity' && ActivityAccess::assertKind($request->user()->establishment, $data['kind'], $model->kind);
         $type === 'branch' && array_key_exists('map_url', $data) && $data['map_url'] = MapLink::normalize($data['map_url']) ?: null;
         if ($type === 'location' && isset($data['type'])) {
@@ -113,6 +115,9 @@ class ManageController extends Controller
         $est = $request->user()->establishment;
         $on = $request->boolean('on');
         $name = __(Activity::MODES[$mode]);
+        if (ActivityAccess::frozen($est)) {
+            return back()->with('error', ActivityAccess::frozenMessage());
+        }
         if ($on) {
             if (! ActivityAccess::allowsMode($est, $mode) && ! $est->activities()->where(['mode' => $mode, 'is_active' => true])->exists()) {
                 return back()->with('error', __('فئة «:name» غير مسموحة لمنشأتك حسب سجلها التجاري. اطلب فتحها من المنصة.', ['name' => $name]));
@@ -178,6 +183,13 @@ class ManageController extends Controller
         $primary = isset($data['primary_activity_id']) ? (int) $data['primary_activity_id'] : null;
         $modes = $request->has('modes_sent') ? $data['modes'] : null;
         unset($data['logo'], $data['remove_logo'], $data['primary_activity_id'], $data['modes']);
+        // تفعيل الفئات وإيقافها بطلب بعد إنشاء المنشأة (TAS-3141)
+        if ($modes !== null && ActivityAccess::frozen($est)) {
+            $current = $est->activities()->where('is_active', true)->pluck('mode')->unique()->all();
+            if (array_diff($modes, $current) || array_diff($current, $modes)) {
+                return back()->withErrors(['modes' => ActivityAccess::frozenMessage()])->withInput();
+            }
+        }
         // إيقاف الفئات يُفحص قبل أي حفظ، حتى لا تُحفظ البيانات نصفها
         $off = $modes === null ? [] : array_values(array_filter(array_keys(Activity::MODES), fn ($m) => ! in_array($m, $modes, true)
             && Activity::query()->where(['establishment_id' => $est->id, 'mode' => $m, 'is_active' => true])->exists()));
@@ -574,9 +586,9 @@ class ManageController extends Controller
             }
         }
 
-        // النماذج ترسل 0 مخفية قبل كل checkbox
+        // النماذج ترسل 0 مخفية قبل كل checkbox. نافذة النشاط بلا خانة «فعّال» (يُفعَّل ويُوقف بالفئة أو بطلب)، فتعديل اسمه لا يوقفه
         foreach (['is_active', 'is_sellable'] as $flag) {
-            if (array_key_exists($flag, $rules)) {
+            if (array_key_exists($flag, $rules) && ! ($type === 'activity' && $flag === 'is_active' && ! $request->has($flag))) {
                 $data[$flag] = $request->boolean($flag);
             }
         }

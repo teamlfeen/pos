@@ -107,7 +107,7 @@ class StoreProvisioner
             $branch->locations()->create(['type' => 'warehouse', 'code' => 'WH1', 'name' => $food ? 'المخزن' : 'المستودع', 'is_sellable' => false]);
             $department = $branch->departments()->create(['code' => 'D1', 'name' => $food ? 'المطعم' : 'عام', 'location_id' => $showroom->id]);
             if ($food) {
-                self::restaurant($est, $branch);
+                self::diningTables($est, $branch);
             }
             // محل الخياطة: مشغل تُفتح عليه أوامر التفصيل
             if (in_array($kind, Tailoring::KINDS, true)) {
@@ -154,7 +154,7 @@ class StoreProvisioner
     }
 
     /** تجهيز المطعم: الطاولات (والتصنيفات من قالب النشاط) */
-    private static function restaurant(Establishment $est, Branch $branch): void
+    public static function diningTables(Establishment $est, Branch $branch): void
     {
         foreach (range(1, 10) as $n) {
             DiningTable::create(['establishment_id' => $est->id, 'branch_id' => $branch->id, 'name' => 'طاولة '.$n, 'area' => 'الصالة', 'seats' => 4, 'sort' => $n]);

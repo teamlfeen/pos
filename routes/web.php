@@ -1772,6 +1772,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/sales-policies/{section}', [SalesPolicyController::class, 'update'])->whereIn('section', ['discount', 'returns', 'rounding', 'pos', 'store'])->name('sales-policies.update');
         Route::put('/activities/{mode}', [ManageController::class, 'activityMode'])->whereIn('mode', ['retail', 'restaurant'])->name('manage.activity-mode');
         Route::post('/activity-access/requests', [ActivityAccessController::class, 'request'])->middleware('throttle:10,1')->name('activity-access.request');
+        Route::post('/activity-access/changes', [ActivityAccessController::class, 'change'])->middleware('throttle:10,1')->name('activity-access.change');
         Route::put('/establishment/sales', [ManageController::class, 'salesSettings'])->name('manage.sales-settings');
         Route::put('/establishment/invoice', [ManageController::class, 'invoiceSettings'])->name('manage.invoice-settings');
         Route::put('/establishment/delivery-receipt', [DeliveryReceiptController::class, 'settings'])->name('manage.delivery-receipt');

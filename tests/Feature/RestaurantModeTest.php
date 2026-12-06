@@ -48,6 +48,7 @@ class RestaurantModeTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
+        \App\Platform\ActivityAccess::saveDefaults(false, [], false); // تعديل النشاط المباشر؛ القفل بطلب في ActivityChangesTest (TAS-3141)
         $this->signup('restaurant', 'chef@food.test')->assertRedirect(route('onboarding', 'identity'));
         auth()->logout();
         $this->owner = User::where('email', 'chef@food.test')->first();

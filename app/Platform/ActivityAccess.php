@@ -26,17 +26,38 @@ class ActivityAccess
 {
     public const SETTING = 'activity_access';
 
-    /** إعداد المنصة للمنشأة الجديدة قبل التوثيق: locked وفئات إضافية مسموحة دائمًا مع فئة نشاطها */
+    /**
+     * إعداد المنصة: locked وفئات إضافية مسموحة دائمًا مع فئة نشاط المنشأة الجديدة،
+     * وfreeze (TAS-3141، مفعّل افتراضيًا) = تغيير النشاط بعد إنشاء المنشأة بطلب تقبله المنصة فقط (ActivityChanges)
+     */
     public static function defaults(): array
     {
         $s = PlatformSetting::get(self::SETTING);
 
-        return ['locked' => (bool) ($s['locked'] ?? false), 'sectors' => self::clean($s['sectors'] ?? [])];
+        return ['locked' => (bool) ($s['locked'] ?? false), 'sectors' => self::clean($s['sectors'] ?? []), 'freeze' => (bool) ($s['freeze'] ?? true)];
     }
 
-    public static function saveDefaults(bool $locked, array $sectors): void
+    public static function saveDefaults(bool $locked, array $sectors, ?bool $freeze = null): void
     {
-        PlatformSetting::put(self::SETTING, ['locked' => $locked, 'sectors' => self::clean($sectors)]);
+        PlatformSetting::put(self::SETTING, ['locked' => $locked, 'sectors' => self::clean($sectors), 'freeze' => $freeze ?? self::defaults()['freeze']]);
+    }
+
+    /** نشاط المنشأة مقفل على التاجر (TAS-3141): لا إضافة ولا تغيير نوع ولا إيقاف إلا بطلب */
+    public static function frozen(Establishment $est): bool
+    {
+        return self::defaults()['freeze'];
+    }
+
+    public static function assertNotFrozen(Establishment $est, string $field = 'kind'): void
+    {
+        if (self::frozen($est)) {
+            throw ValidationException::withMessages([$field => self::frozenMessage()]);
+        }
+    }
+
+    public static function frozenMessage(): string
+    {
+        return __('نشاط المنشأة لا يتغير إلا بطلب تراجعه المنصة. استخدم «طلب إضافة نشاط» أو «طلب تغيير» من «بيانات المنشأة ← النشاط».');
     }
 
     /** يطبّق الإعداد الافتراضي على منشأة جديدة (من التسجيل أو لوحة المنصة) */
@@ -170,7 +191,7 @@ class ActivityAccess
         return $req;
     }
 
-    /** قرار المنصة في الطلب: القبول يضيف الفئة إلى المسموح (ويُسجَّل)، والرفض يحتاج سببًا */
+    /** قرار المنصة في الطلب: القبول يضيف الفئة إلى المسموح (ويُسجَّل) أو يطبّق تغيير النشاط (ActivityChanges)، والرفض يحتاج سببًا */
     public static function decide(SectorRequest $req, bool $approve, string $by, ?string $note = null): void
     {
         if ($req->status !== 'pending') {
@@ -182,7 +203,9 @@ class ActivityAccess
         $est = $req->establishment;
         DB::transaction(function () use ($req, $approve, $by, $note, $est) {
             $req->update(['status' => $approve ? 'approved' : 'rejected', 'decided_by' => mb_substr($by, 0, 120), 'decided_at' => now(), 'note' => filled($note) ? mb_substr(trim($note), 0, 300) : null]);
-            if ($approve && self::locked($est)) {
+            if ($approve && $req->type !== 'sector') {
+                ActivityChanges::apply($req, $by);
+            } elseif ($approve && self::locked($est)) {
                 self::write($est, true, [...self::sectors($est), $req->sector], $by, __('قبول طلب فتح «:name»', ['name' => $req->sectorLabel()]));
             }
         });

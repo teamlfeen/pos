@@ -48,6 +48,9 @@
                 @endforeach
             </div>
         </div>
+        {{-- TAS-3141 --}}
+        <label class="fd-check" data-aa-freeze><input type="hidden" name="freeze" value="0"><input type="checkbox" name="freeze" value="1" @checked($access['freeze'])>
+            <span><span class="block font-medium">{{ __('تغيير النشاط بعد إنشاء المنشأة بطلب فقط') }}</span><span class="text-xs text-slate-500">{{ __('لا يضيف التاجر نشاطًا ولا يغيّر نوعه ولا يوقفه مباشرة، بل يرسل طلبًا يُقبل أو يُرفض بسبب من صفحة المتجر.') }}</span></span></label>
         <div class="flex justify-end border-t border-slate-200 pt-4 dark:border-slate-800"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
     </form>
 </x-layouts.admin>

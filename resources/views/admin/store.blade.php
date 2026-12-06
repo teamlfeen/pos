@@ -226,17 +226,17 @@
 
         @if ($aaPending->isNotEmpty())
             <div class="mt-4 space-y-2" data-aa-requests>
-                <h3 class="text-sm font-bold">{{ __('طلبات فتح فئة بانتظار القرار') }}</h3>
+                <h3 class="text-sm font-bold">{{ __('طلبات النشاط بانتظار القرار') }}</h3>
                 @foreach ($aaPending as $r)
                     <div class="rounded-xl border border-slate-300 p-3 text-sm dark:border-slate-700" data-aa-request="{{ $r->id }}">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="font-semibold">{{ $r->sectorLabel() }}</span>
+                            <span class="font-semibold" data-aa-summary>{{ $r->summary() }}@if ($r->type !== 'sector') <span class="text-xs font-normal text-slate-500">· {{ __(\App\Support\ActivityCatalog::SECTORS[$r->sector]['label'] ?? '') }}</span>@endif</span>
                             <span class="text-xs text-slate-500">{{ $r->user?->name ?? '—' }} · <bdi dir="ltr">{{ $r->created_at->timezone($tz)->format('Y-m-d H:i') }}</bdi></span>
                         </div>
                         @if ($r->reason)<p class="mt-1 break-words text-slate-600 dark:text-slate-300">{{ $r->reason }}</p>@endif
                         <form method="POST" action="{{ route('admin.sector-requests.decide', $r) }}" class="mt-2 flex flex-wrap items-center gap-2">@csrf
                             <input name="note" class="input h-9 min-w-0 flex-1 text-sm" maxlength="300" placeholder="{{ __('سبب الرفض (يصل إلى التاجر)') }}" aria-label="{{ __('سبب الرفض') }}">
-                            <button name="action" value="approve" class="btn btn-primary">{{ __('قبول وفتح الفئة') }}</button>
+                            <button name="action" value="approve" class="btn btn-primary">{{ $r->type === 'sector' ? __('قبول وفتح الفئة') : __('قبول وتطبيق') }}</button>
                             <button name="action" value="reject" class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ __('رفض') }}</button>
                         </form>
                     </div>
@@ -272,7 +272,7 @@
                         · <span class="font-medium text-slate-700 dark:text-slate-300">{{ $e['by'] ?: '—' }}</span> · <bdi dir="ltr">{{ \Illuminate\Support\Carbon::parse($e['at'])->timezone($tz)->format('Y-m-d H:i') }}</bdi>@if ($e['note'] ?? null) · {{ $e['note'] }}@endif</li>
                 @endforeach
                 @foreach ($aaDone as $r)
-                    <li>{{ $r->status === 'approved' ? __('قُبل طلب فتح «:name»', ['name' => $r->sectorLabel()]) : __('رُفض طلب فتح «:name»', ['name' => $r->sectorLabel()]) }} · <span class="font-medium text-slate-700 dark:text-slate-300">{{ $r->decided_by ?: '—' }}</span> · <bdi dir="ltr">{{ $r->decided_at?->timezone($tz)->format('Y-m-d H:i') }}</bdi>@if ($r->note) · {{ $r->note }}@endif</li>
+                    <li>{{ $r->status === 'approved' ? __('قُبل: :what', ['what' => $r->summary()]) : __('رُفض: :what', ['what' => $r->summary()]) }} · <span class="font-medium text-slate-700 dark:text-slate-300">{{ $r->decided_by ?: '—' }}</span> · <bdi dir="ltr">{{ $r->decided_at?->timezone($tz)->format('Y-m-d H:i') }}</bdi>@if ($r->note) · {{ $r->note }}@endif</li>
                 @endforeach
             </ul>
         @endif

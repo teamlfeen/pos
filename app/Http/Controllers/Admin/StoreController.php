@@ -313,14 +313,15 @@ class StoreController extends Controller
             : __('صار «:name» حسابًا حقيقيًا، ومزودو الدفع فيه على الإنتاج دائمًا.', ['name' => $store->name]));
     }
 
-    /** قبول طلب فتح فئة (يضيفها إلى المسموح) أو رفضه بسبب يصل إلى التاجر */
+    /** قبول طلب فتح فئة (يضيفها إلى المسموح) أو طلب نشاط (يُطبَّق، TAS-3141)، أو رفضه بسبب يصل إلى التاجر */
     public function sectorRequest(Request $request, \App\Models\SectorRequest $sectorRequest): RedirectResponse
     {
         $data = $request->validate(['action' => ['required', Rule::in(['approve', 'reject'])], 'note' => ['nullable', 'string', 'max:300']]);
         \App\Platform\ActivityAccess::decide($sectorRequest, $data['action'] === 'approve', (string) auth('platform')->user()?->name, $data['note'] ?? null);
 
         return redirect()->to(route('admin.stores.show', $sectorRequest->establishment_id).'#activity-access')->with('status', $data['action'] === 'approve'
-            ? __('قُبل الطلب وفُتحت فئة «:name»، وأُبلغ التاجر.', ['name' => $sectorRequest->sectorLabel()]) : __('رُفض الطلب، وأُبلغ التاجر بالسبب.'));
+            ? ($sectorRequest->type === 'sector' ? __('قُبل الطلب وفُتحت فئة «:name»، وأُبلغ التاجر.', ['name' => $sectorRequest->sectorLabel()]) : __('قُبل الطلب وطُبّق (:what)، وأُبلغ التاجر.', ['what' => $sectorRequest->summary()]))
+            : __('رُفض الطلب، وأُبلغ التاجر بالسبب.'));
     }
 
     /** ملف الوثيقة الأساسية في طلب التوثيق (TAS-2958)، من التخزين الخاص */

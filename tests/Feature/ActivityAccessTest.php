@@ -30,6 +30,7 @@ class ActivityAccessTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
+        \App\Platform\ActivityAccess::saveDefaults(false, [], false); // تعديل النشاط المباشر؛ القفل بطلب في ActivityChangesTest (TAS-3141)
         $this->withoutMiddleware(ThrottleRequests::class);
         Notification::fake();
         $this->owner = User::where('email', 'admin@sabeel.test')->first();
@@ -186,7 +187,7 @@ class ActivityAccessTest extends TestCase
     {
         $this->actingAs($this->admin(), 'platform')->get(route('admin.store-settings.edit'))->assertOk()->assertSee('data-aa-defaults="open"', false);
         $this->actingAs($this->admin(), 'platform')->put(route('admin.store-settings.activity-access'), ['locked' => 1, 'sectors' => ['services']])->assertSessionHasNoErrors();
-        $this->assertSame(['locked' => true, 'sectors' => ['services']], ActivityAccess::defaults());
+        $this->assertSame(['locked' => true, 'sectors' => ['services'], 'freeze' => false], ActivityAccess::defaults());
 
         $user = app(StoreProvisioner::class)->create(['store_name' => 'بقالة الحي', 'owner_name' => 'منيرة', 'email' => 'aa-new@example.test', 'password' => 'Secret@123',
             'business_mode' => 'retail', 'business_kind' => 'grocery'], Plan::orderBy('sort')->first());

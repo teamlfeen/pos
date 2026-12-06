@@ -39,8 +39,9 @@ class StoreSettingsController extends Controller
             'locked' => ['required', 'boolean'],
             'sectors' => ['array'],
             'sectors.*' => [Rule::in(array_keys(ActivityCatalog::SECTORS))],
+            'freeze' => ['sometimes', 'boolean'],
         ]);
-        ActivityAccess::saveDefaults((bool) $data['locked'], $data['sectors'] ?? []);
+        ActivityAccess::saveDefaults((bool) $data['locked'], $data['sectors'] ?? [], isset($data['freeze']) ? (bool) $data['freeze'] : null);
 
         return redirect()->to(route('admin.store-settings.edit').'#activity-access')->with('status', $data['locked']
             ? __('المنشآت الجديدة تبدأ مقفلة على فئة نشاطها المختار والفئات المحددة، حتى تضبطها المنصة بعد التوثيق.') : __('المنشآت الجديدة تبدأ بكل فئات النشاط مفتوحة.'));

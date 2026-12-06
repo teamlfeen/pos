@@ -728,7 +728,9 @@ trait BusinessTools
         return ['name' => $e->name, 'name_en' => $e->name_en, 'brand_name' => $e->brand_name, 'brand_name_en' => $e->brand_name_en, 'address' => $e->address, 'currency' => $e->currency,
             'vat_rate' => (float) $e->vat_rate, 'prices_include_vat' => (bool) $e->prices_include_vat, 'vat_number' => $e->vat_number, 'cr_number' => $e->cr_number, 'business_mode' => $e->business_mode,
             // فئات النشاط المسموحة من المنصة (TAS-2972): لا يُقترح نشاط من فئة مقفلة
-            'activity_access' => ['locked' => \App\Platform\ActivityAccess::locked($e), 'allowed_sectors' => array_map(fn ($k) => __(\App\Support\ActivityCatalog::SECTORS[$k]['label']), \App\Platform\ActivityAccess::sectors($e))],
+            'activity_access' => ['locked' => \App\Platform\ActivityAccess::locked($e), 'allowed_sectors' => array_map(fn ($k) => __(\App\Support\ActivityCatalog::SECTORS[$k]['label']), \App\Platform\ActivityAccess::sectors($e)),
+                // TAS-3141: لا تغيّر النشاط مباشرة؛ التاجر يرسل طلبًا من «بيانات المنشأة ← النشاط»
+                'change_by_request' => \App\Platform\ActivityAccess::frozen($e), 'pending_requests' => $e->sectorRequests()->where('status', 'pending')->get()->map->summary()->all()],
             'logo' => ($e->settings['invoice']['logo'] ?? null) ? Storage::disk('public')->url($e->settings['invoice']['logo']) : null];
     }
 
