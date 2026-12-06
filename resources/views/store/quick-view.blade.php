@@ -129,7 +129,10 @@
     }
     async function open(pid) {
         q('[data-qv-loading]').classList.remove('hidden'); q('[data-qv-body]').classList.add('hidden'); q('[data-qv-body]').classList.remove('grid');
-        q('[data-qv-loading]').textContent = __('جارٍ التحميل…');
+        // شعار المتجر أثناء التحميل (كما في الانتقال بين الصفحات)، والنص إن لم يوجد المؤشر
+        const bl = document.getElementById('brandLoader'), box = bl?.querySelector('.bl-box');
+        if (box) { q('[data-qv-loading]').replaceChildren(box.cloneNode(true)); q('[data-qv-loading]').style.setProperty('--bl-c', bl.style.getPropertyValue('--bl-c')); }
+        else q('[data-qv-loading]').textContent = __('جارٍ التحميل…');
         dlg.showModal();
         try {
             cache[pid] ??= await fetch(dlg.dataset.quickUrl.replace('__P__', encodeURIComponent(pid)), {headers: {Accept: 'application/json'}}).then(r => { if (!r.ok) throw new Error(); return r.json(); });

@@ -20,6 +20,7 @@
     @include('partials.surface-theme', ['surface' => 'store'])
 </head>
 <body class="min-h-screen bg-slate-100 p-4 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
+    @include('partials.brand-loader', ['est' => $store->establishment, 'logo' => \App\Support\BranchBrand::logoUrl($store->branch) ?? $store->establishment->logoUrl(), 'name' => $store->title()])
     <div class="mx-auto max-w-lg space-y-4 py-4">
         <div class="text-center"><a href="{{ $store->url() }}" class="text-sm font-semibold hover:underline">{{ $store->title() }}</a></div>
 

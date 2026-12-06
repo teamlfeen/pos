@@ -13,6 +13,9 @@
     @include('partials.surface-theme', ['surface' => 'store'])
 </head>
 <body class="min-h-screen bg-slate-100 p-4 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
+    @if ($store)
+        @include('partials.brand-loader', ['est' => $store->establishment, 'logo' => \App\Support\BranchBrand::logoUrl($store->branch) ?? $store->establishment->logoUrl(), 'name' => $store->title()])
+    @endif
     <div class="mx-auto max-w-sm space-y-4 py-10 text-center">
         @if ($store)<div class="text-sm font-semibold">{{ $store->title() }}</div>@endif
         <div class="card space-y-3" data-lfp-confirming data-status-url="{{ $statusUrl }}" data-next="{{ $next }}">

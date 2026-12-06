@@ -22,6 +22,7 @@
     @include('partials.surface-theme', ['surface' => 'store'])
 </head>
 <body class="min-h-screen bg-slate-100 p-4 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100">
+    @include('partials.brand-loader', ['est' => $store->establishment, 'logo' => \App\Support\BranchBrand::logoUrl($store->branch) ?? $store->establishment->logoUrl(), 'name' => $store->title()])
     <main class="mx-auto max-w-lg space-y-4 py-4" data-lfeen-pay="{{ $state }}">
         <header class="flex items-center justify-between gap-3">
             <a href="{{ $store->url() }}" class="min-w-0 truncate text-sm font-semibold hover:underline">{{ $store->title() }}</a>

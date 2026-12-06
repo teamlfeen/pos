@@ -40,6 +40,9 @@
 <script>
 (() => {
     const dlg = document.getElementById('productPanel'), holder = dlg.querySelector('[data-pp-holder]'), loading = dlg.querySelector('[data-pp-loading]'), title = dlg.querySelector('[data-pp-title]');
+    // مؤشر التحميل بشعار المتجر (طلب حسن 06/12) بدل الدائرة العامة، كما في الانتقال بين الصفحات
+    const brandBox = document.querySelector('#brandLoader .bl-box');
+    if (brandBox) { loading.replaceChildren(brandBox.cloneNode(true)); loading.style.setProperty('--bl-c', document.getElementById('brandLoader').style.getPropertyValue('--bl-c')); }
     const embedUrl = href => { const u = new URL(href, location.href); u.searchParams.set('embed', '1'); return u.href; };
     let frame = null;
     // إطار جديد في كل فتح: تغيير src لإطار قائم يضيف خطوات إلى سجل المتصفح فيفسد زر الرجوع
