@@ -13,6 +13,7 @@ use App\Services\MenuSlug;
 use App\Services\RestaurantOrders;
 use App\Services\TableRequests;
 use App\Support\MenuDesign;
+use App\Support\MenuReceipt;
 use App\Wallet\Images;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -71,7 +72,44 @@ class TableMenuController extends Controller
         }
         $req = $ordering->order($branch, $data);
 
-        return response()->json(['id' => $req->id, 'number' => $req->public_id], 201);
+        return response()->json(['id' => $req->id, 'number' => MenuReceipt::ref($req), 'receipt' => route('branch.menu.receipt', [$token, $req->public_id], false)], 201);
+    }
+
+    /** صفحة تأكيد الطلب وإيصاله (TAS-3140): رابط دائم برمز الطلب العشوائي، فيه رمز QR للمتابعة والطباعة والتحميل */
+    public function branchReceipt(string $token, string $order): View
+    {
+        [$branch, $req] = $this->receiptRequest($token, $order);
+
+        return view('restaurant.menu-receipt', MenuReceipt::data($req, $this->orderLines($branch, $req->items ?? []), self::ready($req)) + [
+            'menuUrl' => $branch->menuUrl(), 'statusUrl' => route('branch.menu.status', $token, false),
+            'pdfUrl' => route('branch.menu.receipt.pdf', [$token, $order], false), 'selfUrl' => route('branch.menu.receipt', [$token, $order]),
+        ]);
+    }
+
+    /** الإيصال ملف PDF بعرض الورق الحراري (80 ملم)، و?dl=1 للتحميل */
+    public function branchReceiptPdf(Request $request, string $token, string $order): Response
+    {
+        [$branch, $req] = $this->receiptRequest($token, $order);
+        $data = MenuReceipt::data($req, $this->orderLines($branch, $req->items ?? []), self::ready($req));
+        $name = __('إيصال طلب :n', ['n' => $data['number'] ? '#'.$data['number'] : $data['ref']]);
+        $html = view('restaurant.menu-receipt-pdf', $data + ['qr' => \App\Support\Barcode::qrDataUri(route('branch.menu.receipt', [$token, $order]), 160)])->render();
+        $height = 125 + count($data['lines']) * 10 + count($data['details']) * 5 + ($data['notes'] || $data['gift'] ? 12 : 0);
+
+        return response(\App\Support\InvoicePdf::fromHtml($html, $name, 80, $height), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => ($request->boolean('dl') ? 'attachment' : 'inline').'; filename="receipt-'.$data['ref'].'.pdf"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /** @return array{0: Branch, 1: TableRequest} */
+    private function receiptRequest(string $token, string $order): array
+    {
+        $branch = $this->menuBranch($token);
+        $req = TableRequest::with('branch.establishment', 'diningTable', 'restaurantOrder.invoice')
+            ->where(['branch_id' => $branch->id, 'public_id' => $order, 'kind' => 'order'])->whereNotNull('service')->firstOrFail();
+
+        return [$branch, $req];
     }
 
     /** حالة طلبات هذا الجهاز من قائمة الفرع (أرقامها محفوظة فيه)، ورقم طلب المطعم بعد التأكيد */
@@ -222,7 +260,7 @@ class TableMenuController extends Controller
             'requests' => $ids ? TableRequest::query()->where('dining_table_id', $table->id)->whereIn('id', $ids)->get(['id', 'public_id', 'kind', 'status'])->map->only('id', 'kind', 'status')->values() : [],
             'order' => $order ? [
                 'number' => $order->number, 'total' => (float) $order->total, 'held' => (bool) $order->held,
-                'items' => $this->orderLines($table, $order->items ?? []),
+                'items' => $this->orderLines($table->branch, $order->items ?? []),
             ] : null,
         ]);
     }
@@ -234,12 +272,12 @@ class TableMenuController extends Controller
     }
 
     /** أصناف طلب الطاولة بلغة القائمة: الطلب يحفظ الأسماء العربية (للمطبخ)، فتُترجم من القائمة بأرقام الصنف والخيار */
-    private function orderLines(DiningTable $table, array $items): array
+    private function orderLines(Branch $branch, array $items): array
     {
         $names = $opts = [];
         if (app()->getLocale() !== 'ar') {
             // خيارات الشراء (TAS-3046): كل خيار باسم الصنف واسمه
-            $all = collect($this->requests->menu($table->branch))->pluck('items')->flatten(1)
+            $all = collect($this->requests->menu($branch))->pluck('items')->flatten(1)
                 ->flatMap(fn ($p) => isset($p['opts']) ? array_map(fn ($o) => ['name' => $p['name'].' — '.$o['name']] + $o, $p['opts']) : [$p]);
             foreach ($all as $p) {
                 $names[$p['id']] = $p['name'];
@@ -251,9 +289,13 @@ class TableMenuController extends Controller
             }
         }
 
+        // طلب المطعم يحفظ الإضافة {id,name}، وطلب المنيو أرقامها ونصها العربي في mods
+        $mods = fn ($i) => array_map(fn ($m) => is_array($m) ? ($opts[$m['id'] ?? 0] ?? $m['name']) : ($opts[$m] ?? null), $i['modifiers'] ?? []);
+
         return array_map(fn ($i) => [
             'name' => $names[$i['product_id'] ?? 0] ?? $i['name'], 'quantity' => (float) $i['quantity'],
-            'mods' => implode(__('، '), array_map(fn ($m) => $opts[$m['id'] ?? 0] ?? $m['name'], $i['modifiers'] ?? [])) ?: null,
+            'mods' => in_array(null, $m = $mods($i), true) ? ($i['mods'] ?? null) : (implode(__('، '), $m) ?: ($i['mods'] ?? null)),
+            'note' => $i['note'] ?? null, 'total' => (float) ($i['total'] ?? 0),
         ], $items);
     }
 

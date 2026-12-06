@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Branch;
+use App\Models\TableRequest;
+use App\Services\MenuOrdering;
+
+/**
+ * إيصال طلب المنيو للزبون (TAS-3140): رقم الطلب وحالته، وطريقة الاستلام والموعد، والأصناف والرسوم والضريبة،
+ * وبيانات المنشأة والفرع. صفحة الإيصال وملف PDF يقرآن من هنا.
+ */
+class MenuReceipt
+{
+    /** الحالة كما يراها الزبون: [المفتاح، العنوان] */
+    public static function state(TableRequest $r, bool $ready): array
+    {
+        $o = $r->restaurantOrder;
+
+        return match (true) {
+            $r->status === 'rejected' || $o?->status === 'cancelled' => ['rejected', __('اعتذر المطعم عن الطلب')],
+            $o?->status === 'paid' => ['paid', __('مدفوع ومكتمل')],
+            $ready => ['ready', match ($r->service) {
+                'delivery' => __('جاهز وفي الطريق إليك'), 'dine_in' => __('جاهز ويُقدَّم إليك'), default => __('جاهز للاستلام'),
+            }],
+            $r->status === 'pending' => ['pending', __('بانتظار تأكيد المطعم')],
+            $o?->held => ['held', __('مؤكد ومجدول')],
+            default => ['accepted', __('مؤكد وقيد التحضير')],
+        };
+    }
+
+    /** مرجع قصير يذكره الزبون قبل أن يصدر رقم الطلب */
+    public static function ref(TableRequest $r): string
+    {
+        return strtoupper(substr((string) $r->public_id, -8));
+    }
+
+    /**
+     * @param  list<array>  $lines  أصناف الطلب بلغة القائمة (name، quantity، mods، note، total)
+     */
+    public static function data(TableRequest $r, array $lines, bool $ready): array
+    {
+        $branch = $r->branch;
+        $est = $branch->establishment;
+        $c = $r->contact ?? [];
+        $fee = (float) ($c['fee'] ?? 0);
+        $vat = round(array_sum(array_map(fn ($i) => (float) ($i['vat'] ?? 0), $r->items ?? [])), 2);
+        $subtotal = round(array_sum(array_column($lines, 'total')), 2);
+        [$state, $stateLabel] = self::state($r, $ready);
+        $invoice = $r->restaurantOrder?->invoice;
+        $en = app()->getLocale() === 'en';
+        $tz = config('app.display_timezone');
+        // الموعد يُحفظ نصًا بالعربية ومعه وقته، فيُعاد بناؤه بلغة الصفحة
+        $at = ! empty($c['at']) ? \Illuminate\Support\Carbon::parse($c['at'], $tz) : null;
+
+        return [
+            'request' => $r, 'branch' => $branch, 'est' => $est,
+            'brand' => BranchBrand::name($branch, $est), 'legalName' => $en ? ($est->name_en ?: $est->name) : $est->name,
+            'branchName' => $branch->name, 'address' => Branch::addressLine($branch->sellerAddress()), 'phone' => $branch->phone,
+            'vatNumber' => $est->vat_number, 'crNumber' => $est->cr_number,
+            'number' => $r->restaurantOrder?->number, 'ref' => self::ref($r), 'state' => $state, 'stateLabel' => $stateLabel,
+            'method' => MenuOrdering::label($branch, $r->service), 'at' => $at ? MenuOrdering::dayLabel($at, $r->created_at->tz($tz)).' '.$at->format('H:i') : null,
+            'placed' => $r->created_at->tz($tz),
+            'table' => $r->diningTable ? \App\Http\Controllers\TableMenuController::tableName($r->diningTable) : null, 'guests' => $r->guests,
+            'details' => array_filter([
+                __('الاسم') => $c['name'] ?? null, __('الجوال') => $c['phone'] ?? null,
+                __('الجلوس') => implode(' · ', array_filter([$c['seating'] ?? null, $c['session'] ?? null])) ?: null,
+                __('نقطة الاستلام') => $c['point'] ?? null, __('السيارة') => $c['car'] ?? null, __('موقع الوقوف') => $c['spot'] ?? null,
+                __('العنوان') => $c['address'] ?? null, __('علامة مميزة') => $c['landmark'] ?? null, __('منطقة التوصيل') => $c['zone'] ?? null,
+            ]),
+            'gift' => ! empty($c['gift']) ? MenuOrdering::giftText($c['gift']) : null, 'notes' => $r->notes,
+            'lines' => $lines, 'subtotal' => $subtotal, 'fee' => $fee, 'vat' => $vat, 'total' => (float) $r->total,
+            'pricesIncludeVat' => (bool) $est->prices_include_vat,
+            'invoiceUrl' => $invoice?->public_token ? StoreDomain::route('invoices.public', $invoice->public_token) : null,
+        ];
+    }
+}

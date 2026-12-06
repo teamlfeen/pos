@@ -481,6 +481,8 @@ Route::get('/maps/link', MapLinkController::class)->middleware('throttle:20,1,ma
 Route::get('/m/{token}', [TableMenuController::class, 'branch'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:60,1')->name('branch.menu');
 Route::post('/m/{token}/order', [TableMenuController::class, 'branchOrder'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:6,1,menu-order')->name('branch.menu.order');
 Route::get('/m/{token}/status', [TableMenuController::class, 'branchStatus'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:60,1')->name('branch.menu.status');
+Route::get('/m/{token}/o/{order}', [TableMenuController::class, 'branchReceipt'])->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}', 'order' => '[A-Za-z0-9]{20}'])->middleware('throttle:60,1')->name('branch.menu.receipt');
+Route::get('/m/{token}/o/{order}/pdf', [TableMenuController::class, 'branchReceiptPdf'])->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}', 'order' => '[A-Za-z0-9]{20}'])->middleware('throttle:20,1')->name('branch.menu.receipt.pdf');
 // منيو التأجير الإلكتروني لكل فرع (TAS-3005)
 Route::prefix('rent/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(RentalMenuController::class)->group(function () {
     Route::get('/', 'show')->middleware('throttle:60,1')->name('rental.menu');

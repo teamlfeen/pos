@@ -695,7 +695,7 @@
             const WT = @js([
                 'accepted' => __('أكّد المطعم طلبك رقم :n، ويُحضَّر الآن'), 'pending' => __('طلبك بانتظار تأكيد المطعم'), 'rejected' => __('اعتذر المطعم عن طلبك. اتصل بنا للتفاصيل.'),
                 'ready' => ['dine_in' => __('طلبك رقم :n جاهز ويُقدَّم إليك'), 'pickup' => __('طلبك رقم :n جاهز. استلمه من الكاونتر'), 'curbside' => __('طلبك رقم :n جاهز، ويوصله الموظف إلى سيارتك'), 'delivery' => __('طلبك رقم :n جاهز وفي طريقه إليك')],
-                'ready_in' => __('جاهز خلال :n دقيقة تقريبًا'), 'arrive_in' => __('يصل خلال :n دقيقة تقريبًا'), 'fee' => __('رسوم التوصيل'), 'free' => __('توصيل مجاني'), 'by_loc' => __('تُحسب بعد تحديد الموقع'), 'sub' => __('الأصناف'), 'total' => __('الإجمالي'),
+                'receipt' => __('الإيصال'), 'ready_in' => __('جاهز خلال :n دقيقة تقريبًا'), 'arrive_in' => __('يصل خلال :n دقيقة تقريبًا'), 'fee' => __('رسوم التوصيل'), 'free' => __('توصيل مجاني'), 'by_loc' => __('تُحسب بعد تحديد الموقع'), 'sub' => __('الأصناف'), 'total' => __('الإجمالي'),
                 'min' => __('الحد الأدنى لطلب التوصيل :m ⃁. أضف أصنافًا أخرى.'), 'loc' => __('حُدد موقعك ✓'), 'loc_err' => __('تعذّر تحديد الموقع. اكتب العنوان.'), 'pick_way' => __('اختر طريقة الطلب أولًا.'), 'choose' => __('اختر طريقة الطلب'),
                 'need' => __('أكمل: :f'), 'name' => __('الاسم'), 'phone' => __('الجوال'), 'car' => __('بيانات السيارة'), 'address' => __('العنوان'),
                 'closed' => __('المطعم مغلق الآن. أقرب موعد :t.'), 'closed_none' => __('المطعم مغلق الآن، ولا مواعيد متاحة قريبًا.'), 'when' => __('الموعد'), 'seating' => __('نوع الجلوس'), 'session' => __('الجلسة'),
@@ -1047,7 +1047,9 @@
                     }
                     const d = await post(URL.order, body);
                     if (way === 'delivery') keepAddr();
-                    mine.push(d.track ? {id: null, track: d.track, number: d.number, kind: 'order', way, at: Date.now()} : {id: d.id, kind: 'order', way, at: Date.now()}); cart = []; save(); paintCart();
+                    mine.push(d.track ? {id: null, track: d.track, number: d.number, kind: 'order', way, at: Date.now()} : {id: d.id, receipt: d.receipt, kind: 'order', way, at: Date.now()}); cart = []; save(); paintCart();
+                    // صفحة التأكيد والإيصال (TAS-3140)
+                    if (d.receipt) { location.href = d.receipt; return; }
                     $('mCart').close(); $('mNotes').value = ''; if ($('fGift')?.checked) { $('fGift').checked = false; $('fGiftBox').classList.add('hidden'); ['fGiftName', 'fGiftPhone', 'fGiftCard'].forEach(id => { $(id).value = ''; }); } toast(T.sent); status();
                 } catch (err) { $('mCartErr').textContent = err.message; $('mCartErr').classList.remove('hidden'); }
                 finally { $('mSend').disabled = false; }
@@ -1073,7 +1075,8 @@
                     const s = st[x.id].status, n = st[x.id].number;
                     const text = WAYS ? (s === 'accepted' ? (st[x.id].ready ? WT.ready[st[x.id].service] : WT.accepted).replace(':n', n) : WT[s])
                         : x.kind === 'order' ? (s === 'accepted' && d.order?.held ? T.held : T[s]) : T[x.kind];
-                    return `<div class="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${s === 'rejected' ? 'border-rose-300 text-rose-700 dark:border-rose-800 dark:text-rose-300' : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'}">${s === 'pending' ? '<span class="size-2 shrink-0 animate-pulse rounded-full bg-current"></span>' : ''}${esc(text)}</div>`;
+                    const tag = x.receipt ? 'a' : 'div';
+                    return `<${tag} ${x.receipt ? `href="${esc(x.receipt)}"` : ''} class="flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${s === 'rejected' ? 'border-rose-300 text-rose-700 dark:border-rose-800 dark:text-rose-300' : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'}">${s === 'pending' ? '<span class="size-2 shrink-0 animate-pulse rounded-full bg-current"></span>' : ''}<span class="flex-1">${esc(text)}</span>${x.receipt ? `<span class="text-xs font-normal underline">${esc(WT.receipt)}</span>` : ''}</${tag}>`;
                 });
                 const o = d.order;
                 if (WAYS) { rows.push(...tracked); $('mStatus').innerHTML = rows.join(''); $('mStatus').classList.toggle('hidden', !rows.length); save(); return; }

@@ -222,10 +222,11 @@ class TableRequests
             $mods = Modifiers::resolve($p, (array) ($l['modifiers'] ?? []));
             $qty = round((float) $l['quantity'], 3);
             $p->assertOrderQuantity($qty); // خطوة الكمية وحدّاها (TAS-2970): الحبة بالعدد الصحيح، والموزون بخطوته
-            $unit = Pricing::line($qty, $p->salePrice(null, $branch->id) + Modifiers::extra($mods), 0, (float) Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat)['line_total'];
+            $priced = Pricing::line($qty, $p->salePrice(null, $branch->id) + Modifiers::extra($mods), 0, (float) Tax::forSale($p, $est)['vat_rate'], (bool) $est->prices_include_vat);
+            $unit = $priced['line_total'];
             $total += $unit;
             $items[] = array_filter([
-                'product_id' => $p->id, 'name' => $p->name, 'quantity' => $qty, 'total' => $unit,
+                'product_id' => $p->id, 'name' => $p->name, 'quantity' => $qty, 'total' => $unit, 'vat' => $priced['vat'], // الضريبة لإيصال الزبون (TAS-3140)
                 'modifiers' => array_column($mods, 'id') ?: null, 'mods' => Modifiers::text($mods) ?: null, 'note' => trim((string) ($l['note'] ?? '')) ?: null,
             ], fn ($v) => $v !== null);
         }
