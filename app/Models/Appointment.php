@@ -33,7 +33,7 @@ class Appointment extends Model
     {
         return [
             'starts_at' => 'datetime', 'ends_at' => 'datetime', 'hold_until' => 'datetime', 'cancelled_at' => 'datetime',
-            'price' => 'decimal:2', 'pay_amount' => 'decimal:2', 'paid' => 'decimal:2',
+            'price' => 'decimal:2', 'pay_amount' => 'decimal:2', 'paid' => 'decimal:2', 'vehicles' => 'array',
         ];
     }
 
@@ -60,6 +60,12 @@ class Appointment extends Model
     public function party(): BelongsTo
     {
         return $this->belongsTo(Party::class);
+    }
+
+    /** أوامر الشغل المفتوحة عند استلام سيارات الموعد (TAS-3146) */
+    public function workOrders(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(WorkOrder::class);
     }
 
     public function deposit(): BelongsTo

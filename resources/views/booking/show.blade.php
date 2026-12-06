@@ -7,6 +7,7 @@
     $dayNames = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
     $q = fn (array $over) => route('booking.show', ['establishment' => $est->public_id] + array_filter(array_merge([
         'branch' => $branch?->public_id, 'service' => $service?->public_id, 'mode' => $mode ?? null, 'provider' => $provider?->public_id ?? null,
+        'cars' => ($cars ?? 1) > 1 ? $cars : null, 'v' => request('v'),
     ], $over), fn ($v) => $v !== null && $v !== ''));
     $modeIcon = ['in_person' => 'M12 21s-7-6-7-11a7 7 0 0114 0c0 5-7 11-7 11zM12 12a2 2 0 100-4 2 2 0 000 4z', 'remote' => 'M15 10l5-3v10l-5-3M3 7h12v10H3z'];
 @endphp
@@ -62,7 +63,7 @@
         @if ($mode === 'remote')<p class="px-1 text-sm text-slate-500" data-remote-hint>{{ __('يصلك رابط الدخول برسالة وفي صفحة موعدك، ويعمل من المتصفح بلا تطبيق.') }}</p>@endif
 
         <section class="card space-y-2" data-step="provider">
-            <h2 class="font-bold">{{ __('مقدم الخدمة') }}</h2>
+            <h2 class="font-bold">{{ $settings['vehicles'] ? __('الورشة أو الفني') : __('مقدم الخدمة') }}</h2>
             <div class="flex flex-wrap gap-1.5">
                 @if ($providers->count() > 1)<a href="{{ $q(['provider' => null]) }}" @class(['chip', 'chip-on' => ! $provider])>{{ __('أي مقدم متاح') }}</a>@endif
                 @foreach ($providers as $p)
@@ -74,6 +75,18 @@
             </div>
         </section>
 
+        @if ($settings['vehicles'] && $maxCars > 1)
+            <section class="card space-y-2" data-step="cars">
+                <h2 class="font-bold">{{ __('عدد السيارات') }}</h2>
+                <div class="flex flex-wrap gap-1.5">
+                    @for ($n = 1; $n <= $maxCars; $n++)
+                        <a href="{{ $q(['cars' => $n > 1 ? $n : null, 'date' => null]) }}" data-cars="{{ $n }}" @class(['chip', 'chip-on' => $cars === $n])>{{ \App\Services\Bookings::carsLabel($n) }}</a>
+                    @endfor
+                </div>
+                <p class="text-xs text-slate-500">{{ __('تُستقبل السيارات معًا في الوقت نفسه، وتظهر فقط الأوقات التي تتسع لها.') }}</p>
+            </section>
+        @endif
+
         @if (! $days)
             <section class="card py-8 text-center text-sm text-slate-500" data-step="none">{{ __('لا أوقات متاحة في الأيام القادمة. جرّب مقدم خدمة آخر أو تواصل معنا.') }}</section>
         @else
@@ -84,14 +97,40 @@
                 <input type="hidden" name="mode" value="{{ $mode }}">
                 <input type="hidden" name="branch" value="{{ $branch?->public_id }}">
                 <input type="hidden" name="provider" value="{{ $provider?->public_id ?? ($providers->count() === 1 ? $providers->first()->public_id : '') }}">
+                @if ($settings['vehicles'])
+                    <div class="space-y-3" data-step="vehicles">
+                        <h2 class="font-bold">{{ $cars > 1 ? __('بيانات السيارات') : __('بيانات السيارة') }}</h2>
+                        @for ($i = 0; $i < $cars; $i++)
+                            <fieldset class="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2 dark:border-slate-700" data-vehicle="{{ $i }}">
+                                @if ($cars > 1)<legend class="px-1 text-sm font-semibold">{{ __('السيارة :n', ['n' => $i + 1]) }}</legend>@endif
+                                @if ($carServices->count() > 1)
+                                    <div class="sm:col-span-2"><label class="label" for="v{{ $i }}-svc">{{ __('الخدمة المطلوبة') }}</label>
+                                        <select id="v{{ $i }}-svc" name="vehicles[{{ $i }}][service]" class="input" data-car-service onchange="carService()">@foreach ($carServices as $cs)<option value="{{ $cs->public_id }}" @selected(old("vehicles.$i.service", $chosen[$i]->public_id) === $cs->public_id)>{{ $cs->displayName() }} · {{ __(':n دقيقة', ['n' => $cs->duration]) }}@if ((float) $cs->price > 0) · {{ $money($cs->price) }} {{ $cur }}@endif</option>@endforeach</select></div>
+                                @else
+                                    <input type="hidden" name="vehicles[{{ $i }}][service]" value="{{ $service->public_id }}">
+                                @endif
+                                <div><label class="label" for="v{{ $i }}-make">{{ __('نوع السيارة وطرازها') }}</label><input id="v{{ $i }}-make" name="vehicles[{{ $i }}][make]" value="{{ old("vehicles.$i.make") }}" class="input" required maxlength="80" placeholder="{{ __('مثال: تويوتا كامري 2022') }}">@error("vehicles.$i.make")<p class="mt-1 text-sm text-rose-600">{{ $message }}</p>@enderror</div>
+                                <div><label class="label" for="v{{ $i }}-plate">{{ __('رقم اللوحة') }} <span class="text-xs font-normal text-slate-500">({{ __('اختياري') }})</span></label><input id="v{{ $i }}-plate" name="vehicles[{{ $i }}][plate]" value="{{ old("vehicles.$i.plate") }}" class="input" maxlength="20" placeholder="{{ __('مثال: أ ب ج 1234') }}"></div>
+                                <div class="sm:col-span-2"><label class="label" for="v{{ $i }}-note">{{ __('وصف المشكلة') }} <span class="text-xs font-normal text-slate-500">({{ __('اختياري') }})</span></label><input id="v{{ $i }}-note" name="vehicles[{{ $i }}][note]" value="{{ old("vehicles.$i.note") }}" class="input" maxlength="200"></div>
+                            </fieldset>
+                        @endfor
+                        @error('vehicles')<p class="text-sm text-rose-600">{{ $message }}</p>@enderror
+                    </div>
+                @endif
                 <div>
                     <h2 class="mb-2 font-bold">{{ __('التاريخ') }}</h2>
                     <div class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-                        @foreach ($days as $d => $times)
-                            @php $c = \Carbon\CarbonImmutable::parse($d, $tz); @endphp
-                            <label class="chip relative shrink-0 cursor-pointer flex-col !gap-0 !rounded-xl !px-3 !py-1.5"><input type="radio" name="date" value="{{ $d }}" class="sr-only" @checked(old('date', $date) === $d) onchange="bookDay(this.value)" required>
-                                <span class="text-xs">{{ $c->isToday() ? __('اليوم') : ($c->isTomorrow() ? __('غدًا') : __($dayNames[$c->dayOfWeek])) }}</span><span class="font-semibold tabular-nums" dir="ltr">{{ $c->format('d/m') }}</span></label>
-                        @endforeach
+                        @for ($i = 0; $i < $horizon; $i++)
+                            @php $c = \Carbon\CarbonImmutable::now($tz)->addDays($i); $d = $c->toDateString(); $open = isset($days[$d]); @endphp
+                            @continue(! $open && $d > array_key_last($days))
+                            @if ($open)
+                                <label class="chip relative shrink-0 cursor-pointer flex-col !gap-0 !rounded-xl !px-3 !py-1.5"><input type="radio" name="date" value="{{ $d }}" class="sr-only" @checked(old('date', $date) === $d) onchange="bookDay(this.value)" required>
+                                    <span class="text-xs">{{ $c->isToday() ? __('اليوم') : ($c->isTomorrow() ? __('غدًا') : __($dayNames[$c->dayOfWeek])) }}</span><span class="font-semibold tabular-nums" dir="ltr">{{ $c->format('d/m') }}</span></label>
+                            @else
+                                <span class="chip shrink-0 flex-col !gap-0 !rounded-xl !px-3 !py-1.5 cursor-not-allowed opacity-40 line-through" data-full="{{ $d }}" title="{{ __('لا مواعيد متاحة') }}" aria-disabled="true">
+                                    <span class="text-xs">{{ $c->isToday() ? __('اليوم') : ($c->isTomorrow() ? __('غدًا') : __($dayNames[$c->dayOfWeek])) }}</span><span class="font-semibold tabular-nums" dir="ltr">{{ $c->format('d/m') }}</span></span>
+                            @endif
+                        @endfor
                     </div>
                 </div>
                 <div>
@@ -121,6 +160,8 @@
                 <button class="btn btn-primary w-full">{{ $payNow > 0 && $payOnline ? __('متابعة إلى الدفع') : __('تأكيد الحجز') }}</button>
             </form>
             <script>
+                // خدمة السيارة تغيّر المدة، فتُعاد الأوقات بأطول الخدمات المختارة
+                function carService() { const u = new URL(location.href); u.searchParams.set('v', [...document.querySelectorAll('[data-car-service]')].map((x) => x.value).join(',')); u.searchParams.delete('date'); location.href = u; }
                 function bookDay(d) { document.querySelectorAll('[data-day]').forEach((g) => { const on = g.dataset.day === d; g.hidden = !on; g.querySelectorAll('input').forEach((i) => { i.disabled = !on; if (!on) i.checked = false; }); }); }
             </script>
         @endif

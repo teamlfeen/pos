@@ -1,7 +1,7 @@
 {{-- أوامر الشغل: تابات بالحالة (المفتوحة افتراضيًا)، وبحث بالرقم أو الجهاز أو العميل، وأمر جديد من نافذة --}}
 @php $st = \App\Models\WorkOrder::STATUSES; $open = (int) collect($counts)->except(['delivered', 'cancelled'])->sum(); @endphp
 <x-layouts.app :title="__('أوامر الشغل')">
-    <x-slot:actions>@can('settings')<a href="{{ route('work-orders.print-settings') }}" class="btn btn-ghost">{{ __('أوراق أمر الشغل') }}</a>@endcan @if ($tailoring) @can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-tpl", {}, "{{ route('work-orders.tailoring.templates') }}")'>{{ __('قوالب القطع') }}</button>@endcan @endif <a href="{{ route('work-orders.appointments') }}" class="btn btn-ghost">{{ __('المواعيد') }}</a><button type="button" class="btn btn-primary" onclick="openForm('dlg-wo')">+ {{ __('أمر شغل') }}</button></x-slot:actions>
+    <x-slot:actions>@can('settings')<a href="{{ route('work-orders.print-settings') }}" class="btn btn-ghost">{{ __('أوراق أمر الشغل') }}</a>@endcan @if ($tailoring) @can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-tpl", {}, "{{ route('work-orders.tailoring.templates') }}")'>{{ __('قوالب القطع') }}</button>@endcan @endif <a href="{{ \App\Support\Addons::on(auth()->user()->establishment, 'appointments') ? route('appointments.index') : route('work-orders.appointments') }}" class="btn btn-ghost">{{ __('المواعيد') }}</a><button type="button" class="btn btn-primary" onclick="openForm('dlg-wo')">+ {{ __('أمر شغل') }}</button></x-slot:actions>
 
     <div class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <x-stat :label="__('جديد')" :value="(int) ($counts['new'] ?? 0)" :tone="($counts['new'] ?? 0) ? 'warn' : null" />

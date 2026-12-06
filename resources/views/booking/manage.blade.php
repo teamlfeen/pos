@@ -25,6 +25,19 @@
             @if ((float) $a->price > 0)<div><dt class="text-slate-500">{{ __('السعر') }}</dt><dd class="font-semibold tabular-nums">{{ $money($a->price) }} {{ $cur }}@if ((float) $a->paid > 0) <span class="text-xs font-normal text-slate-500">({{ __('دفعت :amount', ['amount' => $money($a->paid)]) }})</span>@endif</dd></div>@endif
         </dl>
 
+        @if ($a->vehicles)
+            <div class="space-y-1.5" data-vehicles>
+                <h2 class="text-sm font-semibold">{{ count($a->vehicles) > 1 ? __('السيارات (:n)', ['n' => count($a->vehicles)]) : __('السيارة') }}</h2>
+                @foreach ($a->vehicles as $v)
+                    <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700">
+                        <div class="min-w-0"><span class="font-semibold">{{ $v['make'] }}</span>@if ($v['plate'] ?? null) <span class="badge" dir="auto">{{ $v['plate'] }}</span>@endif
+                            @if ($v['note'] ?? null)<p class="truncate text-xs text-slate-500">{{ $v['note'] }}</p>@endif</div>
+                        <span class="shrink-0 text-slate-500">{{ $v['service'] }}</span>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+
         @if ($a->status === 'pending_payment')
             <div class="rounded-xl border border-slate-900 px-4 py-3 text-sm dark:border-white" data-pay-box>
                 @if ($payable)

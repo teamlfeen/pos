@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\ProviderTimeOff;
 use App\Models\User;
 use App\Services\Bookings;
+use App\Support\Addons;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -41,21 +42,24 @@ class AppointmentController extends Controller
         $providers = $this->providersQuery($u)->with('branch:id,name', 'services:id')->where('is_active', true)
             ->when($request->integer('branch'), fn ($q, $b) => $q->where('branch_id', $b))->orderBy('branch_id')->orderBy('name')->get();
         $utc = config('app.timezone');
-        $list = Appointment::with('service:id,public_id,name,name_en,duration', 'party:id,public_id,name', 'deposit:id,number')
+        $list = Appointment::with('service:id,public_id,name,name_en,duration', 'party:id,public_id,name', 'deposit:id,number', 'workOrders:id,public_id,number,appointment_id')
             ->where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds())
             ->whereBetween('starts_at', [$date->timezone($utc), $date->endOfDay()->timezone($utc)])->orderBy('starts_at')->get();
         $week = Appointment::where('establishment_id', $u->establishment_id)->whereIn('branch_id', $u->branchIds())->whereIn('status', Appointment::BUSY)
             ->whereBetween('starts_at', [$date->startOfWeek(CarbonImmutable::SUNDAY)->timezone($utc), $date->startOfWeek(CarbonImmutable::SUNDAY)->addDays(7)->timezone($utc)])
-            ->get(['starts_at'])->countBy(fn ($a) => $a->starts_at->timezone($tz)->toDateString());
+            ->get(['starts_at', 'units'])->groupBy(fn ($a) => $a->starts_at->timezone($tz)->toDateString());
         $est = $u->establishment;
+        $s = Bookings::settings($est);
 
         return view('appointments.index', [
             'date' => $date, 'providers' => $providers, 'byProvider' => $list->groupBy('appointment_provider_id'),
-            'week' => collect(range(0, 6))->map(fn ($i) => $date->startOfWeek(CarbonImmutable::SUNDAY)->addDays($i))->map(fn ($d) => ['date' => $d, 'n' => $week[$d->toDateString()] ?? 0]),
+            'week' => collect(range(0, 6))->map(fn ($i) => $date->startOfWeek(CarbonImmutable::SUNDAY)->addDays($i))
+                ->map(fn ($d) => ['date' => $d, 'n' => ($w = $week[$d->toDateString()] ?? collect())->count(), 'cars' => (int) $w->sum('units')]),
+            'vehicles' => $s['vehicles'], 'workshop' => Addons::on($est, 'workshop'),
             'services' => BookableService::where('establishment_id', $u->establishment_id)->where('is_active', true)->orderBy('sort')->orderBy('name')->get(),
             'branches' => Branch::whereIn('id', $u->branchIds())->orderBy('id')->get(['id', 'name']),
             'parties' => Party::where('establishment_id', $u->establishment_id)->where('is_customer', true)->orderBy('name')->limit(2000)->get(['id', 'public_id', 'name', 'phone']),
-            'settings' => Bookings::settings($est), 'publicUrl' => Bookings::publicOn($est) ? Bookings::publicUrl($est) : null,
+            'settings' => $s, 'publicUrl' => Bookings::publicOn($est) ? Bookings::publicUrl($est) : null,
         ]);
     }
 
@@ -63,12 +67,17 @@ class AppointmentController extends Controller
     public function slots(Request $request): JsonResponse
     {
         $u = $request->user();
-        $data = $request->validate(['service' => ['required', 'integer'], 'provider' => ['required', 'integer'], 'date' => ['required', 'date_format:Y-m-d'], 'ignore' => ['nullable', 'string']]);
+        $data = $request->validate(['service' => ['required', 'integer'], 'provider' => ['required', 'integer'], 'date' => ['required', 'date_format:Y-m-d'], 'ignore' => ['nullable', 'string'],
+            'services' => ['nullable', 'array', 'max:10'], 'services.*' => ['nullable', 'integer']]);
         $service = BookableService::where('establishment_id', $u->establishment_id)->findOrFail($data['service']);
         $provider = $this->providersQuery($u)->findOrFail($data['provider']);
         $ignore = ! empty($data['ignore']) ? Appointment::where('establishment_id', $u->establishment_id)->where('public_id', $data['ignore'])->value('id') : null;
 
-        return response()->json(['times' => $this->bookings->slots($provider, $service, $data['date'], true, $ignore)]);
+        // سيارات الحجز (TAS-3146): خدمة لكل سيارة، فالسعة بعددها والمدة أطول خدماتها
+        $cars = collect($data['services'] ?? [])->map(fn ($id) => (int) $id ?: $service->id);
+        $duration = $cars->isEmpty() ? null : (int) BookableService::where('establishment_id', $u->establishment_id)->whereIn('id', $cars->merge([$service->id])->unique())->max('duration');
+
+        return response()->json(['times' => $this->bookings->slots($provider, $service, $data['date'], true, $ignore, max(1, $cars->count()), $duration)]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -81,6 +90,8 @@ class AppointmentController extends Controller
             'customer_name' => ['required_without:party_id', 'nullable', 'string', 'min:2', 'max:120'],
             'customer_phone' => ['required_without:party_id', 'nullable', 'string', 'max:20'],
             'customer_email' => ['nullable', 'email', 'max:150'], 'note' => ['nullable', 'string', 'max:500'],
+            'vehicles' => ['nullable', 'array', 'max:10'], 'vehicles.*.make' => ['nullable', 'string', 'max:80'], 'vehicles.*.plate' => ['nullable', 'string', 'max:20'],
+            'vehicles.*.service_id' => ['nullable', 'integer'], 'vehicles.*.note' => ['nullable', 'string', 'max:200'],
         ], [], ['service_id' => __('الخدمة'), 'provider_id' => __('مقدم الخدمة'), 'customer_name' => __('اسم العميل'), 'customer_phone' => __('جوال العميل')]);
         $service = BookableService::where('establishment_id', $u->establishment_id)->findOrFail($data['service_id']);
         $provider = $this->providersQuery($u)->findOrFail($data['provider_id']);
@@ -92,10 +103,36 @@ class AppointmentController extends Controller
         if (! empty($data['customer_phone']) && ! \App\Services\OnlineOrderService::phone($data['customer_phone'])) {
             return back()->withErrors(['customer_phone' => __('رقم الجوال غير صحيح.')])->withInput();
         }
+        $data['vehicles'] = $this->vehicleInput($u->establishment_id, $data['vehicles'] ?? null);
         $a = $this->bookings->book($u->establishment, ['service' => $service, 'provider' => $provider] + $data, $u);
 
         return redirect()->route('appointments.index', ['date' => $data['date']])
             ->with('status', __('حُجز موعد :name الساعة :time.', ['name' => $a->customer_name, 'time' => $data['time']]));
+    }
+
+    /** سيارات نافذة الحجز: الصفوف التي فيها نوع السيارة، وخدمة كل سيارة من خدمات المنشأة */
+    private function vehicleInput(int $estId, ?array $rows): ?array
+    {
+        $rows = collect($rows ?? [])->filter(fn ($v) => trim((string) ($v['make'] ?? '')) !== '' || trim((string) ($v['plate'] ?? '')) !== '')->values();
+        if ($rows->isEmpty()) {
+            return null;
+        }
+        $services = BookableService::where('establishment_id', $estId)->whereIn('id', $rows->pluck('service_id')->filter())->get()->keyBy('id');
+
+        return $rows->map(fn ($v) => ['make' => $v['make'] ?? '', 'plate' => $v['plate'] ?? null, 'note' => $v['note'] ?? null, 'service' => $services[$v['service_id'] ?? 0] ?? null])->all();
+    }
+
+    /** استلام سيارات الموعد: أمر شغل لكل سيارة (TAS-3146) */
+    public function receive(Request $request, Appointment $appointment): RedirectResponse
+    {
+        $u = $request->user();
+        $this->own($u, $appointment);
+        abort_unless(Addons::on($u->establishment, 'workshop'), 403);
+        $orders = $this->bookings->receive($appointment, $u);
+        $msg = $orders->count() > 1 ? __('استُلمت :cars وفُتحت أوامر الشغل :numbers.', ['cars' => Bookings::carsLabel($orders->count()), 'numbers' => $orders->pluck('number')->join('، ')])
+            : __('استُلمت السيارة وفُتح أمر الشغل :number.', ['number' => $orders->first()->number]);
+
+        return ($orders->count() === 1 ? redirect()->route('work-orders.show', $orders->first()) : redirect()->route('work-orders.index'))->with('status', $msg);
     }
 
     public function status(Request $request, Appointment $appointment): RedirectResponse
@@ -162,8 +199,10 @@ class AppointmentController extends Controller
             'step' => ['required', 'integer', Rule::in(Bookings::STEPS)], 'pay_minutes' => ['required', 'integer', Rule::in(Bookings::PAY_MINUTES)],
             'cancel_hours' => ['required', 'integer', 'min:0', 'max:168'], 'reschedule_hours' => ['required', 'integer', 'min:0', 'max:168'],
             'max_reschedules' => ['required', 'integer', 'min:0', 'max:5'], 'video' => ['required', Rule::in(['jitsi', 'link'])],
+            'vehicles' => ['boolean'], 'max_vehicles' => ['nullable', 'integer', 'min:1', 'max:10'],
         ]);
-        Bookings::save($request->user()->establishment, ['public' => $request->boolean('public'), 'confirm_sms' => $request->boolean('confirm_sms')] + $data);
+        Bookings::save($request->user()->establishment, ['public' => $request->boolean('public'), 'confirm_sms' => $request->boolean('confirm_sms'),
+            'vehicles' => $request->boolean('vehicles'), 'max_vehicles' => (int) ($data['max_vehicles'] ?? Bookings::DEFAULTS['max_vehicles'])] + $data);
 
         return redirect()->route('appointments.setup', ['tab' => 'policy'])->with('status', __('حُفظت سياسة الحجز.'));
     }

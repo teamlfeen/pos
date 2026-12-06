@@ -60,12 +60,22 @@ class BookingController extends Controller
         $mode = in_array($request->query('mode'), $modes, true) ? $request->query('mode') : ($modes[0] ?? 'in_person');
         $providers = $all->filter(fn ($p) => in_array($mode, $p->modeList(), true))->values();
         $provider = $providers->firstWhere('public_id', $request->query('provider'));
-        $days = $this->bookings->calendar($provider ? collect([$provider]) : $providers, $service, min(60, $s['horizon'] + 1));
+        // الورش (TAS-3146): الحجز لسيارة أو أكثر، والأيام التي لا تتسع لها تظهر غير متاحة
+        $maxCars = $s['vehicles'] ? max(1, min($s['max_vehicles'], (int) ($provider ? $provider->capacity : $providers->max('capacity')))) : 1;
+        $cars = $s['vehicles'] ? max(1, min($maxCars, $request->integer('cars', 1))) : 1;
+        $horizon = min(60, $s['horizon'] + 1);
+        // خدمة كل سيارة (?v=خدمة1,خدمة2): الأوقات بأطول خدماتها، ولا تُعرض إلا خدمات يقدمها مقدمو هذه الخدمة
+        $carServices = $s['vehicles'] ? $services->filter(fn ($x) => $all->contains(fn ($p) => $p->services->contains('id', $x->id)))->values() : collect();
+        $picked = array_slice(explode(',', (string) $request->query('v')), 0, $cars);
+        $chosen = collect(range(0, $cars - 1))->map(fn ($i) => $carServices->firstWhere('public_id', $picked[$i] ?? '') ?? $service);
+        $duration = $s['vehicles'] ? (int) $chosen->max('duration') : null;
+        $days = $this->bookings->calendar($provider ? collect([$provider]) : $providers, $service, $horizon, null, $cars, $duration);
         $date = array_key_exists((string) $request->query('date'), $days) ? $request->query('date') : array_key_first($days);
 
         return view('booking.show', $view + [
             'modes' => $modes, 'mode' => $mode, 'providers' => $providers, 'provider' => $provider, 'days' => $days, 'date' => $date,
-            'payNow' => $service->payNow(),
+            'payNow' => $s['vehicles'] ? round($chosen->sum(fn ($x) => $x->payNow()), 2) : $service->payNow(), 'cars' => $cars, 'maxCars' => $maxCars, 'horizon' => $horizon,
+            'carServices' => $carServices, 'chosen' => $chosen,
         ]);
     }
 
@@ -79,7 +89,11 @@ class BookingController extends Controller
             'customer_name' => ['required', 'string', 'min:2', 'max:120'], 'customer_phone' => ['required', 'string', 'max:20'],
             'customer_email' => ['nullable', 'email', 'max:150'], 'note' => ['nullable', 'string', 'max:500'],
             'website' => ['prohibited'],
-        ], ['customer_name.required' => __('اكتب اسمك.'), 'customer_phone.required' => __('اكتب رقم جوالك.')],
+            'vehicles' => [Bookings::settings($est)['vehicles'] ? 'required' : 'prohibited', 'array', 'max:'.Bookings::settings($est)['max_vehicles']],
+            'vehicles.*.make' => ['required', 'string', 'max:80'], 'vehicles.*.plate' => ['nullable', 'string', 'max:20'],
+            'vehicles.*.service' => ['nullable', 'string', 'max:24'], 'vehicles.*.note' => ['nullable', 'string', 'max:200'],
+        ], ['customer_name.required' => __('اكتب اسمك.'), 'customer_phone.required' => __('اكتب رقم جوالك.'), 'vehicles.*.make.required' => __('اكتب نوع كل سيارة.'),
+            'vehicles.max' => __('أكثر عدد سيارات في الحجز الواحد :max.')],
             ['time' => __('الوقت'), 'customer_email' => __('البريد الإلكتروني')]);
         if (! OnlineOrderService::phone($data['customer_phone'])) {
             throw ValidationException::withMessages(['customer_phone' => __('اكتب رقم الجوال بصيغة 05xxxxxxxx.')]);
@@ -88,6 +102,10 @@ class BookingController extends Controller
         $branch = ! empty($data['branch']) ? Branch::where('establishment_id', $est->id)->where('public_id', $data['branch'])->first() : null;
         $provider = ! empty($data['provider']) ? AppointmentProvider::where('establishment_id', $est->id)->where('is_active', true)->where('public_id', $data['provider'])
             ->whereHas('services', fn ($q) => $q->whereKey($service->id))->firstOrFail() : null;
+        if (! empty($data['vehicles'])) {
+            $carSvc = BookableService::where('establishment_id', $est->id)->where('is_active', true)->whereIn('public_id', collect($data['vehicles'])->pluck('service')->filter())->get()->keyBy('public_id');
+            $data['vehicles'] = collect($data['vehicles'])->map(fn ($v) => ['service' => $carSvc[$v['service'] ?? ''] ?? $service] + $v)->all();
+        }
         $a = $this->bookings->book($est, ['service' => $service, 'provider' => $provider, 'branch_id' => $branch?->id] + $data, null);
         if ($a->status === 'pending_payment' && ($req = Bookings::openPayRequest($a))) {
             return redirect(StoreDomain::route('store.lfeen', $req->token, true, $est));
@@ -112,7 +130,7 @@ class BookingController extends Controller
         return view('booking.manage', [
             'a' => $a, 'est' => $a->establishment, 'settings' => $s,
             'canCancel' => $this->bookings->canCancel($a), 'canReschedule' => $canReschedule,
-            'days' => $canReschedule ? $this->bookings->calendar(collect([$a->provider]), $a->service, min(60, $s['horizon'] + 1), $a->id) : [],
+            'days' => $canReschedule ? $this->bookings->calendar(collect([$a->provider]), $a->service, min(60, $s['horizon'] + 1), $a->id, max(1, (int) $a->units), (int) round($a->starts_at->diffInMinutes($a->ends_at))) : [],
             'payable' => $a->status === 'pending_payment' && $a->hold_until?->isFuture(),
         ]);
     }

@@ -26,7 +26,7 @@
                     <a href="{{ request()->fullUrlWithQuery(['date' => $w['date']->toDateString()]) }}" data-ws="same" @class(['chip shrink-0 flex-col !gap-0 !rounded-xl !px-3 !py-1.5', 'chip-on' => $w['date']->isSameDay($date)])>
                         <span class="text-xs">{{ __($dayNames[$w['date']->dayOfWeek]) }}</span>
                         <span class="font-semibold tabular-nums" dir="ltr">{{ $w['date']->format('d/m') }}</span>
-                        <span class="text-[11px] opacity-70">{{ $w['n'] ? __(':n موعد', ['n' => $w['n']]) : '—' }}</span>
+                        <span class="text-[11px] opacity-70">{{ $w['n'] ? ($vehicles ? \App\Services\Bookings::carsLabel($w['cars']) : __(':n موعد', ['n' => $w['n']])) : '—' }}</span>
                     </a>
                 @endforeach
             </div>
@@ -55,8 +55,27 @@
                                 <div class="font-bold">{{ $p->name }}@if ($p->title) <span class="text-sm font-normal text-slate-500">· {{ $p->title }}</span>@endif</div>
                                 <div class="text-xs text-slate-500">{{ $p->branch?->name }} · @if ($periods)<span dir="ltr" class="tabular-nums">{{ collect($periods)->map(fn ($x) => $x[0].'–'.$x[1])->join('، ') }}</span>@else{{ __('إجازة أسبوعية') }}@endif</div>
                             </div>
-                            <div class="text-sm text-slate-500">{{ __(':n موعد', ['n' => $list->whereIn('status', \App\Models\Appointment::BUSY)->count()]) }}</div>
+                            <div class="text-sm text-slate-500">{{ __(':n موعد', ['n' => $list->whereIn('status', \App\Models\Appointment::BUSY)->count()]) }}@if ($vehicles) · {{ __('السعة :n في الوقت نفسه', ['n' => max(1, (int) $p->capacity)]) }}@endif</div>
                         </div>
+                        @if ($periods && ($vehicles || $p->capacity > 1))
+                            @php
+                                $busy = $list->whereIn('status', \App\Models\Appointment::BUSY);
+                                $cap = max(1, (int) $p->capacity);
+                                $hours = collect($periods)->flatMap(function ($x) use ($date) {
+                                    $out = [];
+                                    for ($h = $date->setTimeFromTimeString($x[0]); $h->lt($date->setTimeFromTimeString($x[1])); $h = $h->addHour()) { $out[] = $h; }
+                                    return $out;
+                                });
+                            @endphp
+                            <div class="flex gap-1 overflow-x-auto border-b border-slate-200 px-5 py-2 dark:border-slate-800" data-capacity>
+                                @foreach ($hours as $h)
+                                    @php $used = (int) $busy->filter(fn ($a) => $a->starts_at->lt($h->addHour()) && $a->ends_at->gt($h))->sum(fn ($a) => max(1, (int) $a->units)); @endphp
+                                    <div @class(['shrink-0 rounded-lg border px-2 py-1 text-center text-[11px] leading-tight', 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' => $used >= $cap, 'border-slate-200 dark:border-slate-700' => $used < $cap]) title="{{ $used >= $cap ? __('ممتلئ') : __('متاح :n', ['n' => $cap - $used]) }}">
+                                        <div class="tabular-nums" dir="ltr">{{ $h->format('H:i') }}</div><div class="font-semibold tabular-nums" dir="ltr">{{ $used }}/{{ $cap }}</div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
                         @forelse ($list as $a)
                             @php $at = $a->starts_at->copy()->timezone($tz); @endphp
                             <div @class(['grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 border-b border-slate-100 px-5 py-3 last:border-0 dark:border-slate-800/70', 'opacity-60' => in_array($a->status, ['cancelled', 'no_show'], true)]) data-appointment="{{ $a->public_id }}">
@@ -70,16 +89,28 @@
                                         @if ($a->source === 'online')<span class="badge">{{ __('حجز إلكتروني') }}</span>@endif
                                     </div>
                                     <div class="text-sm text-slate-500">
-                                        {{ $a->service?->name }} · <span dir="ltr">{{ $a->number }}</span>
+                                        {{ $a->vehicles ? collect($a->vehicles)->pluck('service')->unique()->join('، ') : $a->service?->name }} · <span dir="ltr">{{ $a->number }}</span>
                                         @if ((float) $a->paid > 0) · {{ __('عربون :amount :cur', ['amount' => $money($a->paid), 'cur' => $cur]) }}@if ($a->deposit) (<span dir="ltr">{{ $a->deposit->number }}</span>)@endif
                                         @elseif ($a->status === 'pending_payment') · {{ __('بانتظار دفع :amount :cur حتى :time', ['amount' => $money($a->pay_amount), 'cur' => $cur, 'time' => $a->hold_until?->timezone($tz)->format('H:i')]) }}@endif
                                         @if ($a->note) · {{ $a->note }}@endif
                                         @if ($a->cancel_reason) · {{ $a->cancel_reason }}@endif
                                     </div>
+                                    @if ($a->vehicles)
+                                        <div class="flex flex-wrap gap-1.5" data-vehicles>
+                                            @foreach ($a->vehicles as $v)<span class="badge">{{ $v['make'] }}@if ($v['plate'] ?? null) · <span dir="auto">{{ $v['plate'] }}</span>@endif · {{ $v['service'] }}</span>@endforeach
+                                        </div>
+                                    @endif
+                                    @if ($a->workOrders->isNotEmpty())
+                                        <div class="flex flex-wrap gap-1.5 text-sm" data-work-orders>{{ __('أوامر الشغل:') }} @foreach ($a->workOrders as $wo)<a href="{{ route('work-orders.show', $wo) }}" class="font-semibold underline" dir="ltr">{{ $wo->number }}</a>@endforeach</div>
+                                    @endif
                                     @if ($a->isOpen() || in_array($a->status, ['arrived', 'no_show'], true))
                                         <div class="flex flex-wrap gap-1.5">
                                             @if ($a->status === 'booked')
-                                                <form method="POST" action="{{ route('appointments.status', $a) }}">@csrf<input type="hidden" name="status" value="arrived"><button class="btn btn-primary !py-1.5">{{ __('حضر') }}</button></form>
+                                                @if ($workshop && $vehicles)
+                                                    <form method="POST" action="{{ route('appointments.receive', $a) }}">@csrf<button class="btn btn-primary !py-1.5" data-receive>{{ count($a->vehicles ?? []) > 1 ? __('استلام السيارات وفتح أوامر الشغل') : __('استلام السيارة وفتح أمر شغل') }}</button></form>
+                                                @else
+                                                    <form method="POST" action="{{ route('appointments.status', $a) }}">@csrf<input type="hidden" name="status" value="arrived"><button class="btn btn-primary !py-1.5">{{ __('حضر') }}</button></form>
+                                                @endif
                                                 <form method="POST" action="{{ route('appointments.status', $a) }}">@csrf<input type="hidden" name="status" value="no_show"><button class="btn btn-ghost !py-1.5">{{ __('لم يحضر') }}</button></form>
                                                 @if ($a->mode === 'remote' && $a->meeting_url)<a href="{{ $a->meeting_url }}" target="_blank" rel="noopener" class="btn btn-ghost !py-1.5">{{ __('دخول الاجتماع') }}</a>@endif
                                                 <button type="button" class="btn btn-ghost !py-1.5" onclick='reschedule({{ json_encode(route('appointments.reschedule', $a)) }}, {{ json_encode(['public_id' => $a->public_id, 'service' => $a->bookable_service_id, 'provider' => $a->appointment_provider_id, 'date' => $at->toDateString(), 'time' => $at->format('H:i')]) }})'>{{ __('تغيير الموعد') }}</button>
@@ -133,6 +164,21 @@
                 <select id="ap-party" name="party_id" class="input" data-picker="customer"><option value="">{{ __('عميل غير مسجل (اكتب اسمه وجواله)') }}</option>@foreach ($parties as $pt)<option value="{{ $pt->id }}">{{ $pt->name }}{{ $pt->phone ? ' · '.$pt->phone : '' }}</option>@endforeach</select></div>
             <div data-ap-walkin><label class="label" for="ap-name">{{ __('اسم العميل') }}</label><input id="ap-name" name="customer_name" class="input" maxlength="120"></div>
             <div data-ap-walkin><label class="label" for="ap-phone">{{ __('جوال العميل') }}</label><input id="ap-phone" name="customer_phone" class="input" dir="ltr" inputmode="tel" placeholder="05xxxxxxxx"></div>
+            @if ($vehicles)
+                <div class="space-y-2 sm:col-span-2" data-ap-vehicles>
+                    <div class="flex items-center justify-between"><span class="label !mb-0">{{ __('السيارات') }}</span><button type="button" class="btn btn-ghost !py-1 text-sm" data-ap-add-car>+ {{ __('سيارة أخرى') }}</button></div>
+                    <template data-ap-car-tpl>
+                        <div class="grid gap-2 rounded-xl border border-slate-200 p-2 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto] dark:border-slate-700" data-ap-car>
+                            <input name="vehicles[__][make]" class="input" maxlength="80" placeholder="{{ __('نوع السيارة وطرازها') }}" aria-label="{{ __('نوع السيارة وطرازها') }}">
+                            <input name="vehicles[__][plate]" class="input" maxlength="20" placeholder="{{ __('رقم اللوحة') }}" aria-label="{{ __('رقم اللوحة') }}">
+                            <select name="vehicles[__][service_id]" class="input" aria-label="{{ __('الخدمة المطلوبة') }}">@foreach ($services as $sv)<option value="{{ $sv->id }}">{{ $sv->name }}</option>@endforeach</select>
+                            <button type="button" class="btn btn-ghost !px-3" data-ap-del-car aria-label="{{ __('حذف السيارة') }}">×</button>
+                        </div>
+                    </template>
+                    <div class="space-y-2" data-ap-cars></div>
+                    <p class="text-xs text-slate-500">{{ __('كل سيارة تشغل مكانًا من سعة الفني أو الورشة، والمدة أطول خدماتها.') }}</p>
+                </div>
+            @endif
             <div class="sm:col-span-2"><label class="label" for="ap-note">{{ __('ملاحظة') }}</label><input id="ap-note" name="note" class="input" maxlength="500"></div>
         </x-form-dialog>
 
@@ -149,7 +195,9 @@
                 const fill = async (sel, service, provider, date, ignore, keep) => {
                     sel.innerHTML = '';
                     if (!service || !provider || !date) return;
-                    const r = await fetch(`${SLOTS}?${new URLSearchParams({service, provider, date, ignore: ignore || ''})}`, {headers: {Accept: 'application/json'}});
+                    const qs = new URLSearchParams({service, provider, date, ignore: ignore || ''});
+                    if (!ignore) document.querySelectorAll('[data-ap-cars] [data-ap-car]').forEach((c) => qs.append('services[]', c.querySelector('select').value));
+                    const r = await fetch(`${SLOTS}?${qs}`, {headers: {Accept: 'application/json'}});
                     const times = r.ok ? (await r.json()).times : [];
                     times.forEach((t) => sel.add(new Option(t, t, false, t === keep)));
                     if (!times.length) sel.add(new Option(__('لا أوقات متاحة في هذا اليوم'), ''));
@@ -168,6 +216,22 @@
                 [prov, date].forEach((el) => el.addEventListener('change', () => fill(time, svc.value, prov.value, date.value)));
                 const party = $('ap-party'), walk = () => document.querySelectorAll('[data-ap-walkin]').forEach((d) => d.hidden = !!party.value);
                 party.addEventListener('change', walk); walk();
+                const cars = document.querySelector('[data-ap-cars]');
+                if (cars) {
+                    let n = 0;
+                    const addCar = () => {
+                        const row = document.querySelector('[data-ap-car-tpl]').content.firstElementChild.cloneNode(true);
+                        row.querySelectorAll('[name]').forEach((el) => el.name = el.name.replace('__', n));
+                        n++;
+                        row.querySelector('select').value = svc.value;
+                        row.querySelector('select').addEventListener('change', () => fill(time, svc.value, prov.value, date.value));
+                        row.querySelector('[data-ap-del-car]').addEventListener('click', () => { if (cars.children.length > 1) { row.remove(); fill(time, svc.value, prov.value, date.value); } });
+                        cars.append(row);
+                    };
+                    document.querySelector('[data-ap-add-car]').addEventListener('click', () => { addCar(); fill(time, svc.value, prov.value, date.value); });
+                    addCar();
+                    svc.addEventListener('change', () => { if (cars.children.length === 1) cars.querySelector('select').value = svc.value; });
+                }
 
                 const rd = $('rs-date'), rt = $('rs-time'), rf = $('dlg-resched').querySelector('form');
                 rd.addEventListener('change', () => fill(rt, rf.elements._rs_service.value, rf.elements._rs_provider.value, rd.value, rf.elements._rs_ignore.value));

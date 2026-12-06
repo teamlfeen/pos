@@ -87,6 +87,12 @@ class WorkOrder extends Model
             'upload_expires_at' => 'datetime', 'approved_at' => 'datetime'];
     }
 
+    /** الموعد الذي استُلمت منه السيارة (TAS-3146) */
+    public function appointment(): BelongsTo
+    {
+        return $this->belongsTo(Appointment::class);
+    }
+
     public function establishment(): BelongsTo
     {
         return $this->belongsTo(Establishment::class);

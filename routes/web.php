@@ -1103,6 +1103,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/{appointment}/reschedule', 'reschedule')->wherePublicId('appointment')->name('reschedule');
             Route::post('/{appointment}/cancel', 'cancel')->wherePublicId('appointment')->name('cancel');
             Route::post('/{appointment}/remind', 'remind')->wherePublicId('appointment')->name('remind');
+            Route::post('/{appointment}/receive', 'receive')->wherePublicId('appointment')->name('receive');
         });
     });
     // بطاقات الخصم (إضافة discount_cards، TAS-2984): البطاقات للموظف، والشبكة والفئات والخطط للإعدادات، والتقرير

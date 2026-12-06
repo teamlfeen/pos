@@ -45,7 +45,12 @@ class Bookings
         'pay_minutes' => 30,      // يبقى الوقت محجوزًا بانتظار الدفع
         'video' => 'jitsi',       // jitsi | link (رابط مقدم الخدمة فقط)
         'confirm_sms' => true,
+        'vehicles' => null,       // الحجز بالسيارات (الورش ومراكز الصيانة): null = حسب نشاط المنشأة
+        'max_vehicles' => 3,      // أكثر عدد سيارات في الحجز الواحد من صفحة الحجز
     ];
+
+    /** أنشطة يبدأ فيها الحجز بالسيارات تلقائيًا */
+    public const VEHICLE_KINDS = ['auto_repair', 'car_wash', 'tires', 'batteries', 'oils', 'motorcycles'];
 
     public const STEPS = [5, 10, 15, 20, 30, 60];
 
@@ -71,6 +76,8 @@ class Bookings
             'pay_minutes' => in_array((int) $s['pay_minutes'], self::PAY_MINUTES, true) ? (int) $s['pay_minutes'] : 30,
             'video' => in_array($s['video'], ['jitsi', 'link'], true) ? $s['video'] : 'jitsi',
             'confirm_sms' => (bool) $s['confirm_sms'],
+            'vehicles' => $s['vehicles'] === null ? (bool) array_intersect(\App\Support\AddonFit::kindsOf($est), self::VEHICLE_KINDS) : (bool) $s['vehicles'],
+            'max_vehicles' => max(1, min(10, (int) $s['max_vehicles'])),
         ];
     }
 
@@ -89,6 +96,12 @@ class Bookings
     public static function listed(Establishment $est): bool
     {
         return self::publicOn($est) && AppointmentProvider::where('establishment_id', $est->id)->where('is_active', true)->exists();
+    }
+
+    /** عدد السيارات بصيغته العربية: سيارة واحدة، وسيارتان، و3–10 سيارات، و11 سيارة فأكثر */
+    public static function carsLabel(int $n): string
+    {
+        return match (true) { $n === 1 => __('سيارة واحدة'), $n === 2 => __('سيارتان'), $n >= 3 && $n <= 10 => __(':n سيارات', ['n' => $n]), default => __(':n سيارة', ['n' => $n]) };
     }
 
     /** عدد مرات تغيير الموعد بصيغته العربية */
@@ -121,9 +134,10 @@ class Bookings
     /**
      * بدايات المواعيد المتاحة ['H:i', …] لمقدم الخدمة في اليوم ($date بتوقيت العرض).
      * العامة: بعد المهلة وقبل نهاية مدة الحجز. الموظف ($staff): أي وقت قادم في الدوام وما زال فيه مكان.
-     * $ignore = موعد يُعاد جدولته فلا يُحسب على وقته القديم.
+     * $ignore = موعد يُعاد جدولته فلا يُحسب على وقته القديم. $units = السيارات المطلوبة (كل سيارة تشغل وحدة من السعة)،
+     * و$duration = مدة الموعد إن اختلفت عن مدة الخدمة (أطول خدمات سياراته).
      */
-    public function slots(AppointmentProvider $p, BookableService $service, string $date, bool $staff = false, ?int $ignore = null): array
+    public function slots(AppointmentProvider $p, BookableService $service, string $date, bool $staff = false, ?int $ignore = null, int $units = 1, ?int $duration = null): array
     {
         $tz = self::tz();
         $s = self::settings($p->branch?->establishment ?? Establishment::findOrFail($p->establishment_id));
@@ -136,15 +150,19 @@ class Bookings
         if (! $periods || $day->lt($now->startOfDay())) {
             return [];
         }
-        $dur = (int) $service->duration;
+        $dur = $duration ?: (int) $service->duration;
+        $cap = max(1, (int) $p->capacity);
+        if ($units > $cap) {
+            return [];
+        }
         $gap = (int) $p->gap;
         $utc = config('app.timezone');
         $busy = Appointment::where('appointment_provider_id', $p->id)->whereIn('status', Appointment::BUSY)
             ->when($ignore, fn ($q) => $q->whereKeyNot($ignore))
             ->where('starts_at', '<', $day->endOfDay()->addMinutes($gap)->timezone($utc))->where('ends_at', '>', $day->subMinutes($gap)->timezone($utc))
-            ->get(['starts_at', 'ends_at', 'status', 'hold_until'])
+            ->get(['starts_at', 'ends_at', 'status', 'hold_until', 'units'])
             ->reject(fn ($a) => $a->status === 'pending_payment' && $a->hold_until && $a->hold_until->isPast())
-            ->map(fn ($a) => [CarbonImmutable::parse($a->starts_at)->timezone($tz), CarbonImmutable::parse($a->ends_at)->timezone($tz)]);
+            ->map(fn ($a) => [CarbonImmutable::parse($a->starts_at)->timezone($tz), CarbonImmutable::parse($a->ends_at)->timezone($tz), max(1, (int) $a->units)]);
         $off = ProviderTimeOff::where('appointment_provider_id', $p->id)
             ->where('starts_at', '<', $day->endOfDay()->timezone($utc))->where('ends_at', '>', $day->timezone($utc))->get()
             ->map(fn ($o) => [CarbonImmutable::parse($o->starts_at)->timezone($tz), CarbonImmutable::parse($o->ends_at)->timezone($tz)]);
@@ -157,8 +175,8 @@ class Bookings
                 if ($t->lt($earliest) || $off->contains(fn ($o) => $t->lt($o[1]) && $tEnd->gt($o[0]))) {
                     continue;
                 }
-                $overlap = $busy->filter(fn ($b) => $t->lt($b[1]->addMinutes($gap)) && $b[0]->lt($tEnd->addMinutes($gap)))->count();
-                if ($overlap < max(1, (int) $p->capacity)) {
+                $overlap = $busy->filter(fn ($b) => $t->lt($b[1]->addMinutes($gap)) && $b[0]->lt($tEnd->addMinutes($gap)))->sum(fn ($b) => $b[2]);
+                if ($overlap + $units <= $cap) {
                     $out[] = $t->format('H:i');
                 }
             }
@@ -168,7 +186,7 @@ class Bookings
     }
 
     /** الأيام القادمة التي فيها وقت متاح لمقدم الخدمة (أو لأي مقدم) مع أوقاتها: ['Y-m-d' => ['H:i' => [provider ids]]] */
-    public function calendar(Collection $providers, BookableService $service, int $days, ?int $ignore = null): array
+    public function calendar(Collection $providers, BookableService $service, int $days, ?int $ignore = null, int $units = 1, ?int $duration = null): array
     {
         $tz = self::tz();
         $out = [];
@@ -176,7 +194,7 @@ class Bookings
             $d = CarbonImmutable::now($tz)->addDays($i)->toDateString();
             $times = [];
             foreach ($providers as $p) {
-                foreach ($this->slots($p, $service, $d, false, $ignore) as $t) {
+                foreach ($this->slots($p, $service, $d, false, $ignore, $units, $duration) as $t) {
                     $times[$t][] = $p->id;
                 }
             }
@@ -195,6 +213,8 @@ class Bookings
      * يحجز موعدًا. $data: service، وprovider (null = أول مقدم متاح)، وmode، وdate، وtime، وcustomer_name، وcustomer_phone،
      * وcustomer_email، وnote، وparty_id، وbranch_id. الحجز العام ($user = null) بخدمة تطلب دفعًا مقدمًا ينتظر الدفع
      * إن كان في المنشأة دفع إلكتروني جاهز، وإلا يُحجز ويُدفع عند الموعد.
+     * vehicles (الورش، TAS-3146): [{make, plate, service: BookableService|null, note}] — كل سيارة تشغل وحدة من السعة،
+     * والمدة أطول خدماتها، والسعر مجموعها، ولا يُحجز إلا عند مقدم خدمة يقدم خدماتها كلها.
      *
      * @throws ValidationException
      */
@@ -202,6 +222,13 @@ class Bookings
     {
         /** @var BookableService $service */
         $service = $data['service'];
+        $vehicles = $this->vehicleRows($est, $data['vehicles'] ?? null, $service);
+        if ($vehicles) {
+            $service = $vehicles->sortByDesc(fn ($v) => (int) $v['service']->duration)->first()['service'];
+        }
+        $units = $vehicles ? $vehicles->count() : 1;
+        $duration = $vehicles ? (int) $service->duration : null;
+        $serviceIds = $vehicles ? $vehicles->pluck('service.id')->unique()->values()->all() : [$service->id];
         $mode = $data['mode'] ?? $service->modeList()[0];
         if (! in_array($mode, $service->modeList(), true)) {
             throw ValidationException::withMessages(['mode' => __('هذه الخدمة لا تُقدَّم بهذا النوع.')]);
@@ -209,20 +236,21 @@ class Bookings
         $at = CarbonImmutable::parse($data['date'].' '.$data['time'], self::tz());
         $phone = OnlineOrderService::phone((string) ($data['customer_phone'] ?? '')) ?? '';
         $candidates = ! empty($data['provider']) ? collect([$data['provider']]) : $this->providers($service, $data['branch_id'] ?? null, $mode);
-        $payNow = $user ? 0.0 : $service->payNow();
+        $payNow = $user ? 0.0 : ($vehicles ? round($vehicles->sum(fn ($v) => $v['service']->payNow()), 2) : $service->payNow());
         $store = $payNow > 0 ? $this->payStore($est, $candidates->first()?->branch_id) : null;
 
-        $appt = DB::transaction(function () use ($est, $data, $user, $service, $mode, $at, $phone, $candidates, $payNow, $store) {
+        $appt = DB::transaction(function () use ($est, $data, $user, $service, $mode, $at, $phone, $candidates, $payNow, $store, $vehicles, $units, $duration, $serviceIds) {
             $provider = null;
             foreach ($candidates as $p) {
                 AppointmentProvider::whereKey($p->id)->lockForUpdate()->first();
-                if (in_array($mode, $p->modeList(), true) && in_array($at->format('H:i'), $this->slots($p, $service, $at->toDateString(), (bool) $user), true)) {
+                if (in_array($mode, $p->modeList(), true) && $p->services()->whereKey($serviceIds)->count() === count($serviceIds)
+                    && in_array($at->format('H:i'), $this->slots($p, $service, $at->toDateString(), (bool) $user, null, $units, $duration), true)) {
                     $provider = $p;
                     break;
                 }
             }
             if (! $provider) {
-                throw ValidationException::withMessages(['time' => __('هذا الوقت لم يعد متاحًا، اختر وقتًا آخر.')]);
+                throw ValidationException::withMessages(['time' => $units > 1 ? __('لا يتسع هذا الوقت لـ:cars، اختر وقتًا آخر.', ['cars' => self::carsLabel($units)]) : __('هذا الوقت لم يعد متاحًا، اختر وقتًا آخر.')]);
             }
             $party = ! empty($data['party_id']) ? Party::where('establishment_id', $est->id)->find($data['party_id'])
                 : ($phone ? Party::where('establishment_id', $est->id)->where('is_customer', true)->where('phone', $phone)->first() : null);
@@ -234,9 +262,10 @@ class Bookings
                 'party_id' => $party?->id, 'number' => DocumentNumber::next($est->id, null, 'appointment'),
                 'customer_name' => mb_substr(trim((string) ($data['customer_name'] ?? '')) ?: (string) $party?->name, 0, 120),
                 'customer_phone' => $phone ?: (string) $party?->phone, 'customer_email' => $data['customer_email'] ?? null,
-                'mode' => $mode, 'starts_at' => $at->timezone(config('app.timezone')), 'ends_at' => $at->addMinutes((int) $service->duration)->timezone(config('app.timezone')),
+                'mode' => $mode, 'units' => $units, 'starts_at' => $at->timezone(config('app.timezone')), 'ends_at' => $at->addMinutes((int) $service->duration)->timezone(config('app.timezone')),
+                'vehicles' => $vehicles ? $vehicles->map(fn ($v) => ['make' => $v['make'], 'plate' => $v['plate'], 'service_id' => $v['service']->id, 'service' => $v['service']->name, 'price' => (float) $v['service']->price, 'note' => $v['note']])->all() : null,
                 'status' => $pending ? 'pending_payment' : 'booked', 'source' => $user ? 'staff' : 'online',
-                'price' => $service->price, 'pay_amount' => $payNow, 'hold_until' => $pending ? now()->addMinutes($s['pay_minutes']) : null,
+                'price' => $vehicles ? round($vehicles->sum(fn ($v) => (float) $v['service']->price), 2) : $service->price, 'pay_amount' => $payNow, 'hold_until' => $pending ? now()->addMinutes($s['pay_minutes']) : null,
                 'meeting_url' => $mode === 'remote' ? $this->meetingUrl($est, $provider) : null,
                 'token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='),
                 'note' => $data['note'] ?? null, 'user_id' => $user?->id,
@@ -249,6 +278,70 @@ class Bookings
         }
 
         return $appt;
+    }
+
+    /**
+     * سيارات الحجز بعد التنظيف: النوع إجباري، واللوحة بحروف كبيرة، والخدمة من خدمات المنشأة النشطة (وإلا خدمة الحجز).
+     * null = حجز عادي بلا سيارات.
+     *
+     * @throws ValidationException
+     */
+    private function vehicleRows(Establishment $est, mixed $rows, BookableService $fallback): ?Collection
+    {
+        if (! is_array($rows) || ! $rows) {
+            return null;
+        }
+        $max = 10; // حد صفحة الحجز العامة max_vehicles يُتحقق منه في BookingController
+        $out = collect(array_values($rows))->take($max + 1)->map(function ($v, $i) use ($est, $fallback) {
+            $v = is_array($v) ? $v : [];
+            $make = mb_substr(trim((string) ($v['make'] ?? '')), 0, 80);
+            if ($make === '') {
+                throw ValidationException::withMessages(["vehicles.$i.make" => __('اكتب نوع السيارة :n.', ['n' => $i + 1])]);
+            }
+            $svc = $v['service'] ?? null;
+            if (! $svc instanceof BookableService || $svc->establishment_id !== $est->id || ! $svc->is_active) {
+                $svc = $fallback;
+            }
+
+            return ['make' => $make, 'plate' => mb_strtoupper(mb_substr(trim((string) ($v['plate'] ?? '')), 0, 20)) ?: null,
+                'service' => $svc, 'note' => mb_substr(trim((string) ($v['note'] ?? '')), 0, 200) ?: null];
+        });
+        if ($out->count() > $max) {
+            throw ValidationException::withMessages(['vehicles' => __('أكثر عدد سيارات في الحجز الواحد :n.', ['n' => $max])]);
+        }
+
+        return $out;
+    }
+
+    /**
+     * استلام سيارات الموعد في الورشة: أمر شغل لكل سيارة (النوع واللوحة والخدمة المطلوبة) في مركز صيانة السيارات بالفرع إن وُجد،
+     * والموعد «حضر». الموعد بلا سيارات يفتح أمرًا واحدًا باسم الخدمة.
+     *
+     * @return Collection<int, \App\Models\WorkOrder>
+     *
+     * @throws ValidationException
+     */
+    public function receive(Appointment $a, User $user): Collection
+    {
+        if (! in_array($a->status, ['booked', 'arrived'], true) || $a->workOrders()->exists()) {
+            throw ValidationException::withMessages(['status' => __('لا يمكن استلام هذا الموعد.')]);
+        }
+        $center = \App\Models\Location::where('branch_id', $a->branch_id)->where('type', 'service_center')->where('is_active', true)
+            ->orderByRaw("CASE WHEN service_kind = 'vehicle' THEN 0 ELSE 1 END")->orderBy('id')->first();
+        $rows = $a->vehicles ?: [['make' => null, 'plate' => null, 'service' => $a->service?->name, 'note' => null]];
+
+        return DB::transaction(function () use ($a, $user, $center, $rows) {
+            $orders = collect($rows)->map(fn ($v) => tap(app(WorkOrderService::class)->create([
+                'branch_id' => $a->branch_id, 'location_id' => $center?->id, 'kind' => 'vehicle', 'party_id' => $a->party_id,
+                'customer_name' => $a->customer_name, 'customer_phone' => $a->customer_phone,
+                'item' => $v['make'] ?: __('يُحدد عند الاستلام'), 'identifier' => $v['plate'] ?? null,
+                'problem' => trim(($v['service'] ?? '').($v['note'] ?? null ? ' — '.$v['note'] : '').($a->note ? "\n".$a->note : '')) ?: __('موعد محجوز'),
+                'notes' => __('من الموعد :n', ['n' => $a->number]),
+            ], $user), fn ($o) => $o->forceFill(['appointment_id' => $a->id])->save()));
+            $a->update(['status' => 'arrived']);
+
+            return $orders;
+        });
     }
 
     /** رابط الاجتماع: رابط مقدم الخدمة الثابت، وإلا غرفة Jitsi جديدة (إن لم توقفها المنشأة) */
@@ -389,10 +482,11 @@ class Bookings
         $at = CarbonImmutable::parse($date.' '.$time, self::tz());
         DB::transaction(function () use ($a, $at, $by) {
             $p = AppointmentProvider::whereKey($a->appointment_provider_id)->lockForUpdate()->first();
-            if (! in_array($at->format('H:i'), $this->slots($p, $a->service, $at->toDateString(), (bool) $by, $a->id), true)) {
+            $minutes = (int) round($a->starts_at->diffInMinutes($a->ends_at));
+            if (! in_array($at->format('H:i'), $this->slots($p, $a->service, $at->toDateString(), (bool) $by, $a->id, max(1, (int) $a->units), $minutes), true)) {
                 throw ValidationException::withMessages(['time' => __('هذا الوقت لم يعد متاحًا، اختر وقتًا آخر.')]);
             }
-            $a->update(['starts_at' => $at->timezone(config('app.timezone')), 'ends_at' => $at->addMinutes((int) $a->service->duration)->timezone(config('app.timezone')),
+            $a->update(['starts_at' => $at->timezone(config('app.timezone')), 'ends_at' => $at->addMinutes($minutes)->timezone(config('app.timezone')),
                 'reschedules' => $a->reschedules + ($by ? 0 : 1)]);
             DB::table('customer_reminders')->where('rule', 'appointment')->where('subject_id', $a->id)->delete(); // يُذكَّر بالموعد الجديد
         });
@@ -452,7 +546,9 @@ class Bookings
     public static function text(Appointment $a, string $event): string
     {
         $at = $a->starts_at->copy()->timezone(self::tz());
-        $args = ['store' => $a->establishment->brand_name ?: $a->establishment->name, 'service' => $a->service->name, 'provider' => $a->provider->name,
+        $cars = collect($a->vehicles ?? []);
+        $service = $cars->isEmpty() ? $a->service->name : $cars->pluck('service')->unique()->join('، ').($cars->count() > 1 ? ' — '.self::carsLabel($cars->count()) : ' — '.$cars->first()['make']);
+        $args = ['store' => $a->establishment->brand_name ?: $a->establishment->name, 'service' => $service, 'provider' => $a->provider->name,
             'date' => $at->format('Y-m-d'), 'time' => $at->format('H:i'), 'link' => self::manageUrl($a)];
 
         return match ($event) {

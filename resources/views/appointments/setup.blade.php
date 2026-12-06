@@ -110,6 +110,8 @@
                         <option value="link" @selected($settings['video'] === 'link')>{{ __('رابط مقدم الخدمة فقط (Google Meet أو Zoom)') }}</option>
                     </select></div>
                 <label class="flex items-center gap-2 sm:col-span-2"><input type="hidden" name="confirm_sms" value="0"><input type="checkbox" name="confirm_sms" value="1" @checked($settings['confirm_sms'])> {{ __('رسالة نصية للعميل عند الحجز وتغيير الموعد وإلغائه') }}</label>
+                <label class="flex items-center gap-2 sm:col-span-2" data-vehicles-toggle><input type="hidden" name="vehicles" value="0"><input type="checkbox" name="vehicles" value="1" @checked($settings['vehicles'])> {{ __('الحجز بالسيارات (للورش ومراكز الصيانة): العميل يحجز لسيارة أو أكثر ويكتب نوع كل سيارة ولوحتها وخدمتها، وتُحسب السعة بعدد السيارات') }}</label>
+                <div><label class="label" for="st-cars">{{ __('أكثر عدد سيارات في الحجز الواحد') }}</label><input id="st-cars" name="max_vehicles" type="number" min="1" max="10" class="input tabular-nums" value="{{ $settings['max_vehicles'] }}"></div>
                 <p class="text-xs text-slate-500 sm:col-span-2">{{ __('الغرفة التلقائية رابط فريد لكل موعد يفتح في المتصفح بلا حساب ولا تطبيق. ولمقدم الخدمة أن يضع رابطه الثابت (Google Meet أو Zoom) في ملفه فيُستخدم بدلها. والتذكير قبل الموعد من «رصيد الرسائل ← التذكير الآلي».') }}</p>
                 <div class="sm:col-span-2"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
             </form>
@@ -152,7 +154,7 @@
         <div><label class="label" for="pv-modes">{{ __('يقدّم المواعيد') }}</label><select id="pv-modes" name="modes" class="input" required>@foreach (\App\Models\BookableService::MODES as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label" for="pv-phone">{{ __('الجوال') }}</label><input id="pv-phone" name="phone" class="input" dir="ltr" maxlength="20"></div>
         <div><label class="label" for="pv-gap">{{ __('فاصل بعد كل موعد (دقائق)') }}</label><input id="pv-gap" name="gap" type="number" min="0" max="120" class="input tabular-nums" required></div>
-        <div><label class="label" for="pv-cap">{{ __('مواعيد في الوقت نفسه') }}</label><input id="pv-cap" name="capacity" type="number" min="1" max="50" class="input tabular-nums" required></div>
+        <div><label class="label" for="pv-cap">{{ $settings['vehicles'] ? __('السعة في الوقت نفسه (عدد الرافعات أو الفنيين)') : __('مواعيد في الوقت نفسه') }}</label><input id="pv-cap" name="capacity" type="number" min="1" max="50" class="input tabular-nums" required></div>
         <div class="sm:col-span-2"><label class="label" for="pv-link">{{ __('رابط اجتماع ثابت (اختياري)') }}</label><input id="pv-link" name="meeting_link" type="url" class="input" dir="ltr" maxlength="255" placeholder="https://meet.google.com/…"><p class="mt-1 text-xs text-slate-500">{{ __('يُرسل للعملاء في المواعيد عن بعد بدل الغرفة التلقائية.') }}</p></div>
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1"> {{ __('يستقبل مواعيد') }}</label>
         <div class="fd-sec">{{ __('الخدمات') }}</div>
