@@ -74,6 +74,19 @@ class MapLink
         return null;
     }
 
+    /** اسم المكان في رابط كامل (/place/<الاسم>/ أو q=<نص>) ليُبحث عنه حين لا إحداثيات في الرابط (BUG-3296) */
+    public static function placeName(?string $url): ?string
+    {
+        $url = str_replace('+', ' ', (string) $url);
+        if (preg_match('~/place/([^/@?]+)~', $url, $m) || preg_match('~[?&](?:q|query)=([^&]+)~', $url, $m)) {
+            $name = trim(rawurldecode($m[1]));
+
+            return $name !== '' && ! preg_match('/^-?\d+(\.\d+)?\s*,/', $name) ? mb_substr($name, 0, 120) : null;
+        }
+
+        return null;
+    }
+
     /** الرابط المختصر (maps.app.goo.gl) يُتبع تحويله حتى ثلاث مرات للوصول إلى الرابط الكامل، ثم تُستخرج إحداثياته */
     public static function resolve(?string $url): ?array
     {

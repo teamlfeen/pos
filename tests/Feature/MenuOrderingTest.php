@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\RestaurantOrder;
 use App\Models\TableRequest;
 use App\Models\User;
+use App\Services\MenuOrdering;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -90,7 +91,7 @@ class MenuOrderingTest extends TestCase
 
         $this->enable(['pickup' => ['on' => 1, 'minutes' => 15], 'curbside' => ['on' => 1], 'delivery' => ['on' => 1, 'fee' => 10]]);
         $this->get('/m/'.$token)->assertOk()->assertSee('كيف تحب أن تطلب؟')->assertSee('استلام من المحل')->assertSee('استلام من السيارة')
-            ->assertSee('الرسوم 10.00')->assertSee('إرسال الطلب')->assertDontSee('data-way="dine_in"', false);
+            ->assertSee('رسوم التوصيل 10 ⃁')->assertSee('إرسال الطلب')->assertDontSee('data-way="dine_in"', false);
         $this->order(['method' => 'dine_in', 'name' => 'أحمد'])->assertStatus(422)->assertJsonValidationErrors('method');
     }
 
@@ -153,6 +154,22 @@ class MenuOrderingTest extends TestCase
         $this->assertEquals(12.0, (float) $fee['price']);
         $ticket = KitchenTicket::where('restaurant_order_id', $order->id)->sole();
         $this->assertSame(['برجر لحم'], array_column($ticket->items, 'name'));
+    }
+
+    public function test_delivery_terms_show_the_zone_fees_and_minimum_instead_of_free(): void
+    {
+        $this->assertSame(['رسوم التوصيل 15 ⃁', 'الحد الأدنى للطلب 50 ⃁'], MenuOrdering::deliveryTerms([['fee' => 15, 'min' => 50]]));
+        $this->assertSame(['توصيل مجاني'], MenuOrdering::deliveryTerms([['fee' => 0, 'min' => 0]]));
+        $this->assertSame(['رسوم التوصيل من 10 ⃁', 'مجاني للطلب فوق 200 ⃁', 'الحد الأدنى للطلب حسب المنطقة'],
+            MenuOrdering::deliveryTerms([['fee' => 10, 'min' => 0, 'free_over' => 150], ['fee' => 20, 'min' => 40, 'free_over' => 200]]));
+        $this->assertSame(['توصيل مجاني لبعض المناطق، ورسومه في غيرها من 8 ⃁'], MenuOrdering::deliveryTerms([['fee' => 0, 'min' => 0], ['fee' => 8, 'min' => 0, 'free_over' => null]]));
+
+        // كوكي مي: الرسوم والحد في المنطقة والإعداد العام صفر (BUG-3296)
+        $this->register->branch->update(['lat' => 24.7, 'lng' => 46.6]);
+        $this->enable(['delivery' => ['on' => 1, 'fee' => 0, 'min' => 0, 'zones' => json_encode([['name' => 'قريب', 'shape' => 'circle', 'radius' => 1, 'fee' => 15, 'min' => 50]])]]);
+        $this->assertSame(['رسوم التوصيل 15 ⃁', 'الحد الأدنى للطلب 50 ⃁'], MenuOrdering::forMenu($this->register->branch->fresh())['methods']['delivery']['terms']);
+        $this->get(route('branch.menu', $this->register->branch->menu_token))->assertOk()
+            ->assertSee('رسوم التوصيل 15 ⃁ · الحد الأدنى للطلب 50 ⃁', false)->assertDontSee('<span data-delivery-terms>توصيل مجاني', false);
     }
 
     public function test_dine_in_joins_the_table_order_or_opens_one_without_a_table(): void

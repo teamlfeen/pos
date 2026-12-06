@@ -56,6 +56,7 @@ use App\Http\Controllers\LoyaltyCardController;
 use App\Http\Controllers\LoyaltyController;
 use App\Http\Controllers\MailAccountController;
 use App\Http\Controllers\MailController;
+use App\Http\Controllers\MapLinkController;
 use App\Http\Controllers\ManageController;
 use App\Http\Controllers\MarketerPortalController;
 use App\Http\Controllers\McpController;
@@ -476,6 +477,7 @@ Route::prefix('t/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller(Ta
 });
 
 // قائمة الفرع العامة (بلا طاولة، للعرض): للسفري ووسائل التواصل
+Route::get('/maps/link', MapLinkController::class)->middleware('throttle:20,1,map-link')->name('maps.link');
 Route::get('/m/{token}', [TableMenuController::class, 'branch'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:60,1')->name('branch.menu');
 Route::post('/m/{token}/order', [TableMenuController::class, 'branchOrder'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:6,1,menu-order')->name('branch.menu.order');
 Route::get('/m/{token}/status', [TableMenuController::class, 'branchStatus'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:60,1')->name('branch.menu.status');

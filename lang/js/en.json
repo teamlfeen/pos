@@ -1618,5 +1618,7 @@
     "تثبيت": "Pin",
     "12 صنفًا على الأكثر.": "12 items at most.",
     "تعذّر الحفظ. حاول مرة أخرى.": "Could not save. Try again.",
-    "حُفظت الأصناف المثبتة.": "Pinned items saved."
+    "حُفظت الأصناف المثبتة.": "Pinned items saved.",
+    "الموقع من الرابط": "Location from the link",
+    "تعذر تحديد هذا المكان. اختر غيره أو حرّك الخريطة.": "Couldn't locate this place. Pick another or move the map."
 }

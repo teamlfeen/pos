@@ -2,7 +2,7 @@
 <div class="relative flex flex-wrap gap-2" data-map-search>
     <label class="relative min-w-0 flex-1 basis-48">
         <span class="sr-only">{{ __('ابحث عن حي أو عنوان') }}</span>
-        <input type="search" class="input !pe-11" placeholder="{{ __('ابحث عن حي أو عنوان أو اكتب الإحداثيات') }}" autocomplete="off" enterkeyhint="search" data-ms-q>
+        <input type="search" class="input !pe-11" placeholder="{{ __('مكان أو حي أو رابط خرائط Google') }}" autocomplete="off" enterkeyhint="search" data-ms-q>
         <button type="button" class="absolute end-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" title="{{ __('بحث') }}" aria-label="{{ __('بحث') }}" data-ms-go>
             <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         </button>

@@ -17354,5 +17354,16 @@
     "رقم المرجع (RRN)": "Reference (RRN)",
     "يطبعه جهاز الشبكة": "Printed by the card terminal",
     "من طابعة الفواتير الحرارية بعد الفاتورة": "From the thermal invoice printer after the invoice",
-    "برقم الموافقة والبطاقة ورقم الجهاز، بنسختين للعميل والتاجر. أوقف طباعة الإيصال في جهاز الشبكة إن اخترت طابعة الفواتير.": "With the approval code, card and terminal number, in customer and merchant copies. Turn off receipt printing on the terminal if you choose the invoice printer."
+    "برقم الموافقة والبطاقة ورقم الجهاز، بنسختين للعميل والتاجر. أوقف طباعة الإيصال في جهاز الشبكة إن اخترت طابعة الفواتير.": "With the approval code, card and terminal number, in customer and merchant copies. Turn off receipt printing on the terminal if you choose the invoice printer.",
+    "توصيل مجاني لبعض المناطق، ورسومه في غيرها من :f ⃁": "Free delivery to some areas, from :f ⃁ elsewhere",
+    "رسوم التوصيل من :f ⃁": "Delivery from :f ⃁",
+    "رسوم التوصيل :f ⃁": "Delivery :f ⃁",
+    "مجاني للطلب فوق :f ⃁": "Free on orders over :f ⃁",
+    "الحد الأدنى للطلب :m ⃁": "Minimum order :m ⃁",
+    "الحد الأدنى للطلب حسب المنطقة": "Minimum order depends on the area",
+    "تُحسب بعد تحديد الموقع": "Set after you pick your location",
+    "مكان أو حي أو رابط خرائط Google": "Place, district or Google Maps link",
+    "تعذر قراءة الموقع من هذا الرابط. انسخ رابط المكان من «مشاركة» في خرائط Google.": "Couldn't read a location from this link. Copy the place link from “Share” in Google Maps.",
+    "ملاحظة على الصنف (اختياري)": "Item note (optional)",
+    "أي طلب خاص بهذا الصنف": "Any special request for this item"
 }

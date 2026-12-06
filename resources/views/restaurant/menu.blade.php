@@ -125,7 +125,7 @@
         {!! \App\Support\MenuDesign::css($d) !!}
     </style>
 </head>
-<body class="md md-{{ $d['template'] }} min-h-screen bg-slate-100 {{ $table || $contact || $ordering ? 'pb-28' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-menu-design="{{ $d['template'] }}" data-items="{{ $style }}" data-cats="{{ $d['cats'] }}" data-cats-mode="{{ $d['cats_mode'] }}">
+<body class="md md-{{ $d['template'] }} min-h-screen bg-slate-100 {{ $table || $contact || $ordering ? 'pb-[calc(7rem+env(safe-area-inset-bottom))]' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-menu-design="{{ $d['template'] }}" data-items="{{ $style }}" data-cats="{{ $d['cats'] }}" data-cats-mode="{{ $d['cats_mode'] }}">
     @if ($cover['on'] && $plainCover)
         {{-- الغلاف على خلفية الصفحة: زخرفة، والاسم بخطه الزخرفي، والعبارة بحروف متباعدة --}}
         <section class="md-cover-plain px-6 pb-4 pt-8 text-center" data-menu-cover data-cover-style="plain">
@@ -260,7 +260,7 @@
                     @foreach ($popular as $p)
                         <button type="button" data-p="{{ $p['id'] }}" class="md-card w-36 shrink-0 snap-start bg-white text-start dark:bg-slate-900">
                             @if (! $imgs)
-                            @elseif ($p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="h-24 w-full object-cover">@else<div class="grid h-24 place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($p['name'], 0, 1) }}</div>@endif
+                            @elseif ($p['img'])<img src="{{ $p['thumb'] }}" srcset="{{ $p['thumb'] }} 400w, {{ $p['img'] }} 1200w" sizes="10rem" alt="" loading="lazy" decoding="async" class="h-24 w-full object-cover">@else<div class="grid h-24 place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800">{{ mb_substr($p['name'], 0, 1) }}</div>@endif
                             <div class="p-2.5"><div class="truncate text-sm font-semibold">{{ $p['name'] }}</div><b class="text-sm tabular-nums">{{ $from($p) }}{{ $f($p['price']) }} ⃁</b></div>
                         </button>
                     @endforeach
@@ -307,7 +307,7 @@
                                     <div class="md-media relative">
                                         @if ($art['strokes'])<svg class="md-strokes" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 14l5-3M6 6l4 4M13 3v5"/></svg>@endif
                                         <div class="md-frame md-frame-{{ $art['frame'] }}">
-                                            @if ($p['img'])<img src="{{ $style === 'large' ? $p['img'] : $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="{{ $art['frame'] !== 'none' ? 'size-full' : ($style === 'large' ? 'aspect-[16/10]' : 'aspect-[4/3]').' w-full' }} object-cover">@else<div class="grid {{ $art['frame'] !== 'none' ? 'size-full' : ($style === 'large' ? 'h-24' : 'h-20').' w-full' }} place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800" data-no-image>{{ mb_substr($p['name'], 0, 1) }}</div>@endif
+                                            @if ($p['img'])<img src="{{ $style === 'large' ? $p['img'] : $p['thumb'] }}" @if ($style !== 'large') srcset="{{ $p['thumb'] }} 400w, {{ $p['img'] }} 1200w" sizes="(min-width: 1024px) 16rem, 50vw" @endif alt="" loading="lazy" decoding="async" class="{{ $art['frame'] !== 'none' ? 'size-full' : ($style === 'large' ? 'aspect-[16/10]' : 'aspect-[4/3]').' w-full' }} object-cover">@else<div class="grid {{ $art['frame'] !== 'none' ? 'size-full' : ($style === 'large' ? 'h-24' : 'h-20').' w-full' }} place-items-center bg-slate-200 text-2xl font-bold text-slate-500 dark:bg-slate-800" data-no-image>{{ mb_substr($p['name'], 0, 1) }}</div>@endif
                                         </div>
                                         @if ($badge && $art['price_pos'] !== 'name')@include('restaurant.partials.price-badge', ['p' => $p, 'class' => 'md-price-at md-price-at-'.$art['price_pos']])@endif
                                     </div>
@@ -425,24 +425,25 @@
     @endif
 
     {{-- الصنف: الإضافات والكمية والملاحظة --}}
-    <dialog id="mItem" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mItemName">
-        <form method="dialog" id="mItemForm">
-            <img id="mItemImg" alt="" class="hidden h-52 w-full object-cover">
+    <dialog id="mItem" class="m-auto w-full max-w-md overflow-hidden rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mItemName">
+        {{-- عمود بطول الشاشة: الصورة بنسبتها حتى 40٪، والخيارات تتمرر، وزر الإضافة ظاهر دائمًا (BUG-3296) --}}
+        <form method="dialog" id="mItemForm" class="flex max-h-[calc(100dvh-1rem)] flex-col">
+            <img id="mItemImg" alt="" class="hidden max-h-[40dvh] w-full shrink-0 bg-slate-100 object-cover align-bottom dark:bg-slate-800">
             {{-- البقالة (TAS-2970): الفيديو بلا صوت مع أدوات التحكم، والمعرض بالصور المصغّرة --}}
-            <video id="mItemVideo" class="hidden h-52 w-full bg-black object-contain" controls muted playsinline preload="metadata"></video>
-            <div id="mThumbs" class="flex gap-1.5 overflow-x-auto px-5 pt-2 empty:hidden"></div>
-            <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+            <video id="mItemVideo" class="hidden h-52 w-full shrink-0 bg-black object-contain" controls muted playsinline preload="metadata"></video>
+            <div id="mThumbs" class="flex shrink-0 gap-1.5 overflow-x-auto px-5 pt-2 empty:hidden"></div>
+            <div class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
                 <div class="min-w-0"><h3 id="mItemName" class="text-lg font-bold"></h3><div id="mItemTags" class="mt-1 flex flex-wrap gap-1 empty:hidden"></div><p id="mItemDesc" class="text-sm text-slate-500"></p><p id="mItemCal" class="mt-0.5 text-xs text-slate-500"></p></div>
                 <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
             </div>
-            <div id="mItemBody" class="max-h-[60vh] space-y-4 overflow-y-auto px-5 py-4">
+            <div id="mItemBody" class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
                 <div id="mInfo" class="space-y-3 text-sm empty:hidden"></div>
                 <div id="mOpts" class="empty:hidden"></div>
                 <div id="mMods" class="space-y-4"></div>
-                <div @class(['hidden' => ! $ordering])><label class="label" for="mNote">{{ __('ملاحظة للمطبخ (اختياري)') }}</label><input id="mNote" class="input" maxlength="120" placeholder="{{ __('بدون بصل، حار…') }}"></div>
+                <div @class(['hidden' => ! $ordering])><label class="label" for="mNote">{{ __('ملاحظة على الصنف (اختياري)') }}</label><input id="mNote" class="input" maxlength="120" placeholder="{{ __('أي طلب خاص بهذا الصنف') }}"></div>
                 <p id="mItemErr" class="hidden text-sm font-semibold text-rose-600" role="alert"></p>
             </div>
-            <div class="flex items-center gap-3 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
+            <div class="flex shrink-0 items-center gap-3 border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">
                 <div @class(['flex items-center rounded-xl border border-slate-300 dark:border-slate-700', '!hidden' => ! $ordering])>
                     <button type="button" class="size-10 text-lg" data-q="-1" aria-label="{{ __('إنقاص') }}">−</button>
                     <span id="mQty" class="min-w-8 px-1 text-center font-bold tabular-nums">1</span>
@@ -571,7 +572,7 @@
                 @endif
                 <p id="mCartErr" class="mt-2 hidden text-sm font-semibold text-rose-600" role="alert"></p>
             </div>
-            <div class="border-t border-slate-200 px-5 py-3 dark:border-slate-800">
+            <div class="border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">
                 <button id="mSend" class="btn btn-primary w-full justify-between"><span>{{ __('إرسال الطلب') }}</span><b id="mCartSum" class="tabular-nums"></b></button>
             </div>
         </form>
@@ -594,7 +595,7 @@
                         <b class="block text-base">{{ $w['label'] }}</b>
                         <span class="block text-xs text-slate-500">
                             @if ($w['minutes']){{ $k === 'delivery' ? __('يصل خلال :n دقيقة تقريبًا', ['n' => $w['minutes']]) : __('جاهز خلال :n دقيقة تقريبًا', ['n' => $w['minutes']]) }}@endif
-                            @if ($k === 'delivery')@if ($w['fee'] > 0) · {{ __('الرسوم :f ⃁', ['f' => $f($w['fee'])]) }}@else · {{ __('توصيل مجاني') }}@endif @if ($w['min'] > 0) · {{ __('الحد الأدنى :m ⃁', ['m' => $f($w['min'])]) }}@endif @endif
+                            @if ($k === 'delivery') · <span data-delivery-terms>{{ implode(' · ', $w['terms']) }}</span>@endif
                             @if ($k === 'curbside') · {{ __('نوصله إلى سيارتك') }}@endif
                         </span>
                     </span>
@@ -618,7 +619,7 @@
             const WT = @js([
                 'accepted' => __('أكّد المطعم طلبك رقم :n، ويُحضَّر الآن'), 'pending' => __('طلبك بانتظار تأكيد المطعم'), 'rejected' => __('اعتذر المطعم عن طلبك. اتصل بنا للتفاصيل.'),
                 'ready' => ['dine_in' => __('طلبك رقم :n جاهز ويُقدَّم إليك'), 'pickup' => __('طلبك رقم :n جاهز. استلمه من الكاونتر'), 'curbside' => __('طلبك رقم :n جاهز، ويوصله الموظف إلى سيارتك'), 'delivery' => __('طلبك رقم :n جاهز وفي طريقه إليك')],
-                'ready_in' => __('جاهز خلال :n دقيقة تقريبًا'), 'arrive_in' => __('يصل خلال :n دقيقة تقريبًا'), 'fee' => __('رسوم التوصيل'), 'free' => __('توصيل مجاني'), 'sub' => __('الأصناف'), 'total' => __('الإجمالي'),
+                'ready_in' => __('جاهز خلال :n دقيقة تقريبًا'), 'arrive_in' => __('يصل خلال :n دقيقة تقريبًا'), 'fee' => __('رسوم التوصيل'), 'free' => __('توصيل مجاني'), 'by_loc' => __('تُحسب بعد تحديد الموقع'), 'sub' => __('الأصناف'), 'total' => __('الإجمالي'),
                 'min' => __('الحد الأدنى لطلب التوصيل :m ⃁. أضف أصنافًا أخرى.'), 'loc' => __('حُدد موقعك ✓'), 'loc_err' => __('تعذّر تحديد الموقع. اكتب العنوان.'), 'pick_way' => __('اختر طريقة الطلب أولًا.'), 'choose' => __('اختر طريقة الطلب'),
                 'need' => __('أكمل: :f'), 'name' => __('الاسم'), 'phone' => __('الجوال'), 'car' => __('بيانات السيارة'), 'address' => __('العنوان'),
                 'closed' => __('المطعم مغلق الآن. أقرب موعد :t.'), 'closed_none' => __('المطعم مغلق الآن، ولا مواعيد متاحة قريبًا.'), 'when' => __('الموعد'), 'seating' => __('نوع الجلوس'), 'session' => __('الجلسة'),
@@ -659,8 +660,10 @@
                 btn.classList.toggle('hidden', !n); btn.classList.toggle('flex', !!n); $('mCartHint')?.classList.toggle('hidden', !!n);
                 $('mCount').textContent = n; $('mSum').textContent = money(sum); $('mCartSum').textContent = money(sum);
                 if (WAYS && $('mTotals')) {
-                    const fee = way === 'delivery' ? (zone ? +zone.fee : +WAYS.delivery.fee || 0) : 0;
-                    $('mTotals').innerHTML = way === 'delivery' ? `<div class="flex justify-between"><dt class="text-slate-500">${esc(WT.sub)}</dt><dd class="tabular-nums">${money(sum)}</dd></div><div class="flex justify-between"><dt class="text-slate-500">${esc(WT.fee)}</dt><dd class="tabular-nums">${fee ? money(fee) : esc(WT.free)}</dd></div>` : '';
+                    // الرسوم بالمناطق لا تُعرف قبل تحديد الموقع (BUG-3296)
+                    const zoned = (WAYS.delivery?.zones || []).length || $('fStoreZone'), sz = $('fStoreZone')?.selectedOptions[0];
+                    const fee = way === 'delivery' ? (zone ? +zone.fee : sz?.value ? +sz.dataset.fee : zoned ? null : +WAYS.delivery.fee || 0) : 0;
+                    $('mTotals').innerHTML = way === 'delivery' ? `<div class="flex justify-between"><dt class="text-slate-500">${esc(WT.sub)}</dt><dd class="tabular-nums">${money(sum)}</dd></div><div class="flex justify-between"><dt class="text-slate-500">${esc(WT.fee)}</dt><dd class="tabular-nums">${fee === null ? esc(WT.by_loc) : fee ? money(fee) : esc(WT.free)}</dd></div>` : '';
                     $('mCartSum').textContent = money(sum + fee);
                 }
                 $('mLines').innerHTML = cart.map((l, i) => `<li class="flex items-start gap-3 py-2.5">
@@ -680,7 +683,7 @@
                 if (!WAYS) return;
                 const w = WAYS[way];
                 document.querySelectorAll('[data-way-tab]').forEach(b => { const on = b.dataset.wayTab === way; b.setAttribute('aria-checked', on); b.classList.toggle('md-way-on', on); });
-                if ($('mWayMeta')) $('mWayMeta').textContent = w ? [w.minutes ? (way === 'delivery' ? WT.arrive_in : WT.ready_in).replace(':n', w.minutes) : '', way === 'delivery' ? (+w.fee ? WT.fee + ' ' + money(w.fee) : WT.free) : ''].filter(Boolean).join(' · ') : '';
+                if ($('mWayMeta')) $('mWayMeta').textContent = w ? [w.minutes ? (way === 'delivery' ? WT.arrive_in : WT.ready_in).replace(':n', w.minutes) : '', way === 'delivery' ? w.terms.join(' · ') : ''].filter(Boolean).join(' · ') : '';
                 document.querySelectorAll('[data-way-name]').forEach(e => e.textContent = w ? w.label : '');
                 document.querySelectorAll('#mFields [data-for]').forEach(e => e.classList.toggle('hidden', !e.dataset.for.split(' ').includes(way)));
                 const phoneReq = way && way !== 'dine_in';
@@ -721,6 +724,7 @@
                 $('fAtBox').classList.toggle('hidden', !document.querySelector('[name=fWhen][value=scheduled]').checked);
             }
             $('fDay')?.addEventListener('change', () => paintTimes(WAYS[way]));
+            $('fStoreZone')?.addEventListener('change', paintCart);
             document.querySelectorAll('[name=fWhen]').forEach(r => r.addEventListener('change', () => paintTimes(WAYS[way])));
             // موقع الزبون: المنطقة ورسومها تظهر فورًا، والخادم يتحقق مرة أخرى
             function pickLoc(lat, lng) {

@@ -377,9 +377,11 @@ class MenuOrdering
             $x = $s[$m];
             if ($store) {
                 // التجزئة: فوري في ساعات المنيو، والتوصيل بمناطق المتجر ورسومه (يحسبها المتجر عند الطلب)
-                $zones = $m === 'delivery' ? $store->activeZones()->get()->map(fn ($z) => ['id' => $z->id, 'name' => $z->name, 'fee' => (float) $z->fee, 'min' => $z->minOrder()])->all() : [];
+                $zones = $m === 'delivery' ? $store->activeZones()->get()->map(fn ($z) => ['id' => $z->id, 'name' => $z->name, 'fee' => (float) $z->fee, 'min' => $z->minOrder(), 'free_over' => $z->freeOver()])->all() : [];
                 $methods[$m] = ['label' => self::label($branch, $m), 'minutes' => $x['minutes'], 'timing' => 'now', 'now' => $open, 'slots' => [], 'next' => null]
-                    + ($m === 'delivery' ? ['fee' => $zones ? 0.0 : (float) ($store->delivery_fee ?? 0), 'min' => 0.0, 'area' => $x['area'], 'zones' => [], 'store_zones' => $zones] : []);
+                    + ($m === 'delivery' ? ['fee' => $zones ? 0.0 : (float) ($store->delivery_fee ?? 0), 'min' => 0.0, 'area' => $x['area'], 'zones' => [], 'store_zones' => $zones,
+                        'terms' => $zones ? self::deliveryTerms($zones) : self::deliveryTerms([['fee' => (float) ($store->delivery_fee ?? 0), 'min' => (float) $store->min_order,
+                            'free_over' => $store->free_delivery_over !== null ? (float) $store->free_delivery_over : null]])] : []);
 
                 continue;
             }
@@ -393,7 +395,9 @@ class MenuOrdering
                     'sessions' => array_map(fn ($k) => ['key' => $k, 'label' => __(self::SESSIONS[$k])], $x['sessions']), 'guests' => $x['guests'], 'max_guests' => $x['max_guests']],
                 'curbside' => ['fields' => array_values(array_map(fn ($f) => ['key' => $f, 'label' => __(self::CAR_LABELS[$f]), 'required' => $x['fields'][$f] === 'required'],
                     array_keys(array_filter($x['fields'], fn ($v) => $v !== 'off'))))],
-                'delivery' => Arr::only($x, ['fee', 'min', 'area']) + ['zones' => array_map(fn ($z) => Arr::only($z, ['name', 'shape', 'radius', 'points', 'fee', 'min']), $x['zones'])],
+                'delivery' => Arr::only($x, ['fee', 'min', 'area']) + ['zones' => array_map(fn ($z) => Arr::only($z, ['name', 'shape', 'radius', 'points', 'fee', 'min']), $x['zones']),
+                    // المنطقة بلا حد أدنى تأخذ الحد العام، كما في الطلب (BUG-3296)
+                    'terms' => self::deliveryTerms($x['zones'] ? array_map(fn ($z) => ['fee' => $z['fee'], 'min' => $z['min'] ?: $x['min']], $x['zones']) : [['fee' => $x['fee'], 'min' => $x['min']]])],
                 default => [],
             };
         }
@@ -407,6 +411,39 @@ class MenuOrdering
             'tables' => isset($methods['dine_in']) ? DiningTable::query()->where(['branch_id' => $branch->id, 'is_active' => true])->orderBy('sort')->orderBy('id')
                 ->get(['id', 'name', 'area'])->map(fn ($t) => ['id' => $t->id, 'name' => \App\Http\Controllers\TableMenuController::tableName($t), 'area' => $t->area ? __($t->area) : null])->all() : [],
         ];
+    }
+
+    /**
+     * سطر شروط التوصيل كما تُطبَّق فعلًا (BUG-3296): الرسوم والحد الأدنى من المناطق نفسها، و«مجاني» فقط حين لا رسوم،
+     * و«مجاني فوق» حين يكون للمجانية حد في كل المناطق. $zones = [['fee', 'min', 'free_over'?], …].
+     */
+    public static function deliveryTerms(array $zones): array
+    {
+        $fees = array_map(fn ($z) => (float) $z['fee'], $zones);
+        $mins = array_map(fn ($z) => (float) ($z['min'] ?? 0), $zones);
+        $paid = array_filter($zones, fn ($z) => (float) $z['fee'] > 0);
+        $out = [];
+        if (! $paid) {
+            $out[] = __('توصيل مجاني');
+        } else {
+            $low = min(array_map(fn ($z) => (float) $z['fee'], $paid));
+            $out[] = count($paid) < count($zones) ? __('توصيل مجاني لبعض المناطق، ورسومه في غيرها من :f ⃁', ['f' => self::amount($low)])
+                : (max($fees) > $low ? __('رسوم التوصيل من :f ⃁', ['f' => self::amount($low)]) : __('رسوم التوصيل :f ⃁', ['f' => self::amount($low)]));
+            $free = array_map(fn ($z) => isset($z['free_over']) ? (float) $z['free_over'] : null, $paid);
+            if (! in_array(null, $free, true)) {
+                $out[] = __('مجاني للطلب فوق :f ⃁', ['f' => self::amount(max($free))]);
+            }
+        }
+        if (max($mins) > 0) {
+            $out[] = min($mins) === max($mins) ? __('الحد الأدنى للطلب :m ⃁', ['m' => self::amount(max($mins))]) : __('الحد الأدنى للطلب حسب المنطقة');
+        }
+
+        return $out;
+    }
+
+    private static function amount(float $v): string
+    {
+        return rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
     }
 
     /** قواعد طلب الزبون (حقول السيارة المطلوبة حسب إعداد التاجر) */

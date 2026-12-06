@@ -231,9 +231,10 @@
                 </section>
 
                 @if ($errors->any())<p class="text-sm text-red-600">{{ $errors->first() }}</p>@endif
-                <div class="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-3 bg-slate-50/90 px-1 py-3 backdrop-blur dark:bg-slate-950/90">
-                    <button class="btn btn-primary">{{ __('حفظ طرق الطلب') }}</button>
-                    <span class="text-xs text-slate-500">{{ __('طلبات المنيو تنتظر تأكيد الكاشير لأنها غير مدفوعة.') }}</span>
+                <p class="text-xs text-slate-500">{{ __('طلبات المنيو تنتظر تأكيد الكاشير لأنها غير مدفوعة.') }}</p>
+                {{-- شريط الحفظ: سطر واحد بعرض الجوال، فوق مسافة الجهاز الآمنة، ولا يغطي الحقول (BUG-3296) --}}
+                <div class="sticky bottom-0 z-10 -mx-1 border-t border-slate-200 bg-slate-50 px-1 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800 dark:bg-slate-950">
+                    <button class="btn btn-primary max-sm:w-full">{{ __('حفظ طرق الطلب') }}</button>
                 </div>
             </form>
 
