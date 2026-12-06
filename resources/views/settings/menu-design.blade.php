@@ -292,6 +292,16 @@
                         </div>
                         <p class="mt-1 text-xs text-slate-500">{{ __('المقاس المقترح 512×512. بعد الاختيار تقصّه وتُزال خلفيته تلقائيًا مع معاينة قبل وبعد، ويمكنك الرجوع إلى الأصل. يظهر في رأس المنيو وأيقونة الصفحة وصورة المشاركة، وإن كان للفرع هوية خاصة فشعارها يتقدم.') }}</p>
                     </div>
+                    {{-- شكل الصفحة وتبويبات نمط التطبيقات (TAS-3157) --}}
+                    <div class="grid gap-4 sm:grid-cols-2" data-layout-box>
+                        <div><span class="label">{{ __('شكل الصفحة') }}</span>
+                            <div class="grid gap-2">@foreach (MenuDesign::LAYOUTS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="layout" value="{{ $k }}" class="sr-only" @checked($d['layout'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('في نمط التطبيقات تظهر طريقة الطلب والسلة والنقاط في الشريط العلوي، والتبويبات في أسفل الشاشة.') }}</p></div>
+                        <div><span class="label">{{ __('التبويبات السفلية') }}</span>
+                            <input type="hidden" name="tabs[]" value="home">
+                            <div class="grid grid-cols-2 gap-2">@foreach (MenuDesign::TABS as $k => $n)<label class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><input type="checkbox" name="tabs[]" value="{{ $k }}" class="size-4" @checked(in_array($k, $d['tabs'], true)) @disabled($k === 'home')>{{ __($n) }}</label>@endforeach</div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('«النقاط» يظهر فقط حين يكون برنامج الولاء مفعّلًا. ودخول العميل للطلب تختاره من إعدادات طرق الطلب.') }}</p></div>
+                    </div>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div><span class="label">{{ __('عرض الأقسام') }}</span>
                             <div class="grid gap-2">@foreach (MenuDesign::CAT_MODES as $k => $n)<label class="{{ $seg }}"><input type="radio" name="cats_mode" value="{{ $k }}" class="sr-only" @checked($d['cats_mode'] === $k)>{{ __($n) }}</label>@endforeach</div>

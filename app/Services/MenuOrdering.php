@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\DiningTable;
 use App\Models\OnlineOrder;
 use App\Models\OnlineStore;
+use App\Models\Party;
 use App\Models\TableRequest;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -18,6 +19,9 @@ use Illuminate\Validation\ValidationException;
  */
 class MenuOrdering
 {
+    /** من يطلب من المنيو (TAS-3157): عميل سريع بالاسم والجوال، أو دخول بالجوال ورمز تحقق، أو يختار العميل */
+    public const CUSTOMER_MODES = ['guest' => 'عميل سريع (الاسم والجوال)', 'login' => 'تسجيل دخول بالجوال', 'both' => 'الاثنان: يختار العميل'];
+
     /** الطرق بترتيب عرضها للزبون: من السيارة استلام ببيانات المركبة */
     public const METHODS = [
         'dine_in' => 'محلي داخل المطعم',
@@ -104,6 +108,15 @@ class MenuOrdering
                 'zones' => self::cleanZones((array) $get('delivery', 'zones', [])),
             ],
         ];
+    }
+
+    /** دخول العميل للطلب كما اختاره التاجر، والدخول بلا مزوّد رسائل يعود إلى العميل السريع */
+    public static function customerMode(Branch $branch, bool $effective = true): string
+    {
+        $m = ($branch->menu_ordering ?? [])['customer'] ?? 'guest';
+        $m = isset(self::CUSTOMER_MODES[$m]) ? $m : 'guest';
+
+        return $effective && $m !== 'guest' && ! StoreCustomers::enabled() ? 'guest' : $m;
     }
 
     /** إعدادات الجدولة للفرع: طول النافذة، وأقصى أيام الحجز، والمهلة الدنيا، وسعة النافذة (0 = بلا حد)، والالتزام بساعات العمل */
@@ -284,6 +297,7 @@ class MenuOrdering
 
         return $r + [
             'ordering.pickup.schedule' => ['nullable', 'boolean'],
+            'ordering.customer' => ['nullable', 'in:'.implode(',', array_keys(self::CUSTOMER_MODES))],
             'ordering.dine_in.seating' => ['nullable', 'array'], 'ordering.dine_in.seating.*' => ['in:'.implode(',', array_keys(self::SEATING))],
             'ordering.dine_in.sessions' => ['nullable', 'array'], 'ordering.dine_in.sessions.*' => ['in:'.implode(',', array_keys(self::SESSIONS))],
             'ordering.dine_in.guests' => ['nullable', 'boolean'], 'ordering.dine_in.max_guests' => ['nullable', 'integer', 'min:1', 'max:50'],
@@ -327,6 +341,7 @@ class MenuOrdering
         $sch['hours'] = (bool) ($in['schedule']['hours'] ?? false);
         $out['schedule'] = array_map('intval', array_intersect_key($sch, array_flip(['slot', 'days', 'lead', 'capacity']))) + ['hours' => $sch['hours']];
         $out['point'] = self::cleanPoint((array) ($in['point'] ?? []));
+        $out['customer'] = isset(self::CUSTOMER_MODES[$in['customer'] ?? '']) ? $in['customer'] : self::customerMode($branch, false);
         if ($origin = (($branch->menu_ordering ?? [])['origin'] ?? null)) {
             $out['origin'] = $origin;
         }
@@ -432,6 +447,7 @@ class MenuOrdering
 
         return [
             'methods' => $methods,
+            'customer' => self::customerMode($branch),
             'shop' => self::origin($branch),
             'point' => self::point($branch),
             // فرع له محل ونقطة استلام: النقطة مختارة افتراضيًا، والزبون يغيّرها إلى المحل (طلب حسن #15)
@@ -534,8 +550,9 @@ class MenuOrdering
      * طلب منيو التجزئة (TAS-2970): يصير طلبًا إلكترونيًا على متجر الفرع بأسعاره ومخزونه ومناطقه،
      * فيصل صفحة الطلبات الإلكترونية ونقطة البيع، ويتابعه العميل من رابط الطلب.
      */
-    public function retailOrder(Branch $branch, array $data): OnlineOrder
+    public function retailOrder(Branch $branch, array $data, ?Party $customer = null): OnlineOrder
     {
+        $data = self::withCustomer($branch, $data, $customer);
         if (! BranchMenu::openNow($branch)) {
             throw ValidationException::withMessages(['items' => __('الطلب من المنيو متاح :hours. يمكنك تصفح القائمة الآن.', ['hours' => BranchMenu::hoursText($branch)])]);
         }
@@ -548,11 +565,12 @@ class MenuOrdering
             'notes' => mb_substr(collect(['من المنيو الإلكتروني', filled($data['landmark'] ?? null) ? __('علامة مميزة: :m', ['m' => trim($data['landmark'])]) : null,
                 ($g = self::gift($data)) ? self::giftText($g) : null, filled($data['notes'] ?? null) ? trim($data['notes']) : null])->filter()->implode(' — '), 0, 500),
             'items' => array_map(fn ($i) => ['product_id' => (int) $i['product_id'], 'quantity' => (float) $i['quantity'], 'modifiers' => $i['modifiers'] ?? [], 'note' => $i['note'] ?? null], $data['items']),
-        ]);
+        ], $customer);
     }
 
-    public function order(Branch $branch, array $data): TableRequest
+    public function order(Branch $branch, array $data, ?Party $customer = null): TableRequest
     {
+        $data = self::withCustomer($branch, $data, $customer);
         $method = $data['method'];
         $s = self::settings($branch)[$method];
         $at = $this->when($branch, $method, $s, $data);
@@ -624,7 +642,7 @@ class MenuOrdering
         $req = TableRequest::create([
             'establishment_id' => $branch->establishment_id, 'branch_id' => $branch->id, 'dining_table_id' => $table?->id, 'kind' => 'order', 'service' => $method,
             'items' => $items, 'total' => round($total + $fee, 2), 'guests' => $method === 'dine_in' ? ($data['guests'] ?? null) : null,
-            'notes' => trim((string) ($data['notes'] ?? '')) ?: null, 'contact' => $contact,
+            'notes' => trim((string) ($data['notes'] ?? '')) ?: null, 'contact' => $contact, 'party_id' => $customer?->id,
         ]);
         $what = implode(__('، '), array_map(fn ($i) => $i['quantity'].' × '.$i['name'], array_slice($items, 0, 4))).(count($items) > 4 ? '…' : '');
         $title = $at ? __('طلب :m مجدول :t من المنيو: :name', ['m' => self::label($branch, $method), 't' => $contact['time'], 'name' => $contact['name']])
@@ -632,6 +650,22 @@ class MenuOrdering
         $this->requests->announce($req, $title, $what);
 
         return $req;
+    }
+
+    /**
+     * العميل الداخل بحسابه (TAS-3157): الطلب باسمه وجواله من حسابه، والمنيو الذي يشترط الدخول يرفض الطلب بلا حساب.
+     */
+    private static function withCustomer(Branch $branch, array $data, ?Party $customer): array
+    {
+        if (! $customer) {
+            if (self::customerMode($branch) === 'login') {
+                throw ValidationException::withMessages(['login' => __('سجّل دخولك برقم جوالك لإرسال الطلب.')]);
+            }
+
+            return $data;
+        }
+
+        return ['name' => mb_substr($customer->name ?: ($data['name'] ?? ''), 0, 60), 'phone' => $customer->phone ?: ($data['phone'] ?? null)] + $data;
     }
 
     /**

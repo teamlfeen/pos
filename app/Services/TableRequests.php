@@ -301,7 +301,7 @@ class TableRequests
         }
         $label = MenuOrdering::label($req->branch, $req->service);
         $data = [
-            'service' => $service, 'guests' => $req->guests, 'items' => $lines, 'total' => (float) $req->total,
+            'service' => $service, 'guests' => $req->guests, 'items' => $lines, 'total' => (float) $req->total, 'party_id' => $req->party_id,
             'delivery' => $service === 'dine_in' ? null : array_intersect_key($c, array_flip(['name', 'phone', 'time', 'car', 'spot', 'address', 'landmark', 'map', 'gift'])),
             'notes' => mb_substr(implode(' — ', array_filter([__('طلب من المنيو (:m)', ['m' => $label]), $service === 'dine_in' ? MenuOrdering::line($req) : self::extras($c), $req->notes])), 0, 500),
         ];

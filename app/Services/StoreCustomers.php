@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\CustomerAccount;
+use App\Models\Branch;
 use App\Models\OnlineStore;
+use App\Support\BranchBrand;
 use App\Models\Party;
 use App\Support\Countries;
 use App\Support\Sms;
@@ -28,7 +30,7 @@ class StoreCustomers
     private const VERIFIED = 'customer_verified';
 
     /** يرسل رمزًا جديدًا، ويرجع الرمز (للاختبار وبيئة التطوير فقط يُعرض للعميل) */
-    public static function sendCode(?OnlineStore $store, string $rawPhone, ?string $ip = null): array
+    public static function sendCode(OnlineStore|Branch|null $store, string $rawPhone, ?string $ip = null): array
     {
         $phone = OnlineOrderService::phone($rawPhone) ?? throw ValidationException::withMessages(['phone' => Countries::invalidMessage()]);
         // الحد لكل جوال على المنصة كلها، لأن الحساب واحد
@@ -45,7 +47,7 @@ class StoreCustomers
             'establishment_id' => $store?->establishment_id, 'phone' => $phone, 'code_hash' => self::hash($code), 'ip' => $ip,
             'expires_at' => now()->addMinutes(self::TTL_MINUTES), 'created_at' => now(), 'updated_at' => now(),
         ]);
-        if (! Outbox::send($store?->establishment_id, $phone, __('رمز الدخول إلى :store: :code', ['store' => $store?->name ?? __('حساب :brand', ['brand' => CustomerAccounts::brand()]), 'code' => $code]), 'login_code')) {
+        if (! Outbox::send($store?->establishment_id, $phone, __('رمز الدخول إلى :store: :code', ['store' => ($store instanceof Branch ? BranchBrand::name($store, $store->establishment) : $store?->name) ?? __('حساب :brand', ['brand' => CustomerAccounts::brand()]), 'code' => $code]), 'login_code')) {
             throw ValidationException::withMessages(['phone' => __('تعذر إرسال الرمز — حاول بعد قليل.')]);
         }
 
@@ -56,7 +58,7 @@ class StoreCustomers
      * يتحقق من الرمز ويُدخل صاحب الحساب، ويرجع حسابه (أو null لعميل جديد يكمل اسمه وبريده).
      * عميل المتجر من قبل الحساب الموحّد يأخذ حسابًا باسمه وبريده في هذا المتجر دون أن يُسأل.
      */
-    public static function verify(?OnlineStore $store, string $rawPhone, string $code): ?CustomerAccount
+    public static function verify(OnlineStore|Branch|null $store, string $rawPhone, string $code): ?CustomerAccount
     {
         $phone = OnlineOrderService::phone($rawPhone) ?? throw ValidationException::withMessages(['phone' => Countries::invalidMessage()]);
         $row = DB::table('store_login_codes')->where('phone', $phone)
@@ -85,7 +87,7 @@ class StoreCustomers
     }
 
     /** عميل جديد بعد التحقق من جواله: حساب المنصة باسمه وبريده */
-    public static function register(?OnlineStore $store, string $name, ?string $email = null): CustomerAccount
+    public static function register(OnlineStore|Branch|null $store, string $name, ?string $email = null): CustomerAccount
     {
         $phone = session(self::VERIFIED) ?? throw ValidationException::withMessages(['name' => __('انتهت الجلسة — أعد إدخال رقم الجوال.')]);
         $account = CustomerAccounts::create($phone, $name, $email);
@@ -96,7 +98,7 @@ class StoreCustomers
     }
 
     /** دخول الحساب، وفي متجر: موافقته على مشاركة اسمه وجواله معه (نافذة الدخول تعرض ذلك قبل التأكيد) */
-    public static function enter(?OnlineStore $store, CustomerAccount $account): ?Party
+    public static function enter(OnlineStore|Branch|null $store, CustomerAccount $account): ?Party
     {
         CustomerAccounts::login($account);
 

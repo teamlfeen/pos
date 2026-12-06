@@ -30,6 +30,12 @@
     // التنقل والتواصل (TAS-3046): البحث في الشريط العلوي أو في الصفحة، والأقسام بالتمرير أو قسمًا واحدًا
     $links ??= []; $contactPos = $table ? 'off' : $d['contact']['pos']; $brandIcons = ($d['contact']['style'] ?? 'brand') === 'brand';
     $wayList = $ways ?: ($previewWays ?? []);
+    // نمط تطبيقات الطلب (TAS-3157): البحث في الشريط العلوي دائمًا، و«النقاط» حين يكون الولاء مفعّلًا، وحساب العميل في منيو الفرع
+    $app = $d['layout'] === 'app' && ! $table;
+    if ($app) { $d['search'] = 'header'; }
+    $tabs = $app ? array_values(array_filter($d['tabs'], fn ($t) => $t !== 'points' || ($loyalty ?? false))) : [];
+    $custMode = $ways ? ($methods['customer'] ?? 'guest') : 'guest';
+    $acct = ! $table && ! ($preview ?? false) && ($app || $custMode !== 'guest');
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ \App\Support\Locales::dir() }}">
@@ -136,7 +142,7 @@
         {!! \App\Support\MenuDesign::css($d) !!}
     </style>
 </head>
-<body class="md md-{{ $d['template'] }} min-h-screen bg-slate-100 {{ $table || $contact || $ordering ? 'pb-[calc(7rem+env(safe-area-inset-bottom))]' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-menu-design="{{ $d['template'] }}" data-items="{{ $style }}" data-cats="{{ $d['cats'] }}" data-cats-mode="{{ $d['cats_mode'] }}">
+<body class="md md-{{ $d['template'] }} min-h-screen bg-slate-100 {{ $table || $contact || $ordering || $app ? 'pb-[calc(7rem+env(safe-area-inset-bottom))]' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-menu-design="{{ $d['template'] }}" data-items="{{ $style }}" data-cats="{{ $d['cats'] }}" data-cats-mode="{{ $d['cats_mode'] }}">
     @include('partials.brand-loader', ['est' => $est, 'logo' => $logo, 'name' => $brand, 'color' => 'var(--md-accent)'])
     @if ($cover['on'] && $plainCover)
         {{-- الغلاف على خلفية الصفحة: زخرفة، والاسم بخطه الزخرفي، والعبارة بحروف متباعدة --}}
@@ -167,6 +173,9 @@
             </div>
         </section>
     @endif
+    @if ($app)
+    @include('restaurant.partials.menu-app-header')
+    @else
     <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
         <div class="mx-auto flex {{ $wrap }} items-center gap-3 px-4 py-3">
             @if ($logo)
@@ -203,6 +212,7 @@
             </nav>
         @endif
     </header>
+    @endif
 
     <main @class(['mx-auto px-4 py-4', $wrap, 'lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8' => $side])>
         @if ($side)
@@ -413,8 +423,10 @@
         </div>
     @endif
 
-    {{-- الشريط السفلي: استدعاء النادل وطلب الحساب والسلة (الطاولة)، أو الاتصال والموقع والطلب أونلاين (قائمة الفرع) --}}
-    @if (! $table && $ordering)
+    {{-- الشريط السفلي: استدعاء النادل وطلب الحساب والسلة (الطاولة)، أو الاتصال والموقع والطلب أونلاين (قائمة الفرع)، أو تبويبات نمط التطبيقات --}}
+    @if ($app)
+        @include('restaurant.partials.menu-app-tabs')
+    @elseif (! $table && $ordering)
         <div class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95" style="padding-bottom: env(safe-area-inset-bottom)">
             <div class="mx-auto flex {{ $wrap }} items-center gap-2 px-4 py-3">
                 @if (! empty($contact['phone']))<a href="tel:{{ preg_replace('/[^0-9+]/', '', $contact['phone']) }}" class="btn btn-ghost shrink-0 !px-3 text-sm">{{ __('اتصل بنا') }}</a>@endif
@@ -508,7 +520,8 @@
                     {{-- بيانات الطريقة المختارة: تظهر حقول الطريقة فقط، وتُحفظ على الجهاز للطلب التالي --}}
                     <div class="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800" id="mFields">
                         <button type="button" onclick="M.way()" class="flex w-full items-center justify-between rounded-xl bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"><span><span class="text-slate-500">{{ __('طريقة الطلب') }}:</span> <b data-way-name></b></span><span class="font-semibold">{{ __('تغيير') }}</span></button>
-                        <div class="grid grid-cols-2 gap-3">
+                        @if ($custMode !== 'guest')<div id="mWho" class="space-y-2" data-who="{{ $custMode }}"></div>@endif
+                        <div class="grid grid-cols-2 gap-3" id="mGuest">
                             <div><label class="label" for="fName">{{ __('الاسم') }}</label><input id="fName" class="input" maxlength="60" autocomplete="name" required></div>
                             <div data-for="pickup curbside delivery dine_in"><label class="label" for="fPhone">{{ __('الجوال') }}</label><input id="fPhone" type="tel" class="input" dir="ltr" maxlength="16" autocomplete="tel" inputmode="tel" placeholder="05xxxxxxxx"></div>
                         </div>
@@ -694,6 +707,16 @@
     </dialog>
     @endif
 
+    @if ($acct)
+    {{-- حساب العميل (TAS-3157): الدخول بالجوال، وطلباتي، والنقاط، وحسابي — في نافذة واحدة بعرض يتغير --}}
+    <dialog id="mAcct" class="m-auto w-full max-w-md rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mAcctTitle">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
+            <h3 id="mAcctTitle" class="text-lg font-bold"></h3>
+            <button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+        </div>
+        <div id="mAcctBody" class="max-h-[70vh] overflow-y-auto px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]"></div>
+    </dialog>
+    @endif
     <div id="mToast" class="pointer-events-none fixed inset-x-4 top-4 z-50 mx-auto hidden max-w-sm rounded-xl bg-slate-900 px-4 py-3 text-center text-sm font-semibold text-white shadow-lg dark:bg-white dark:text-slate-900" role="status"></div>
 
     <script>
@@ -750,7 +773,9 @@
             function paintCart() {
                 const n = cart.reduce((s, l) => s + l.qty, 0), sum = cart.reduce((s, l) => s + lineSum(l), 0);
                 const btn = $('mCartBtn'); if (!btn) return;
-                btn.classList.toggle('hidden', !n); btn.classList.toggle('flex', !!n); $('mCartHint')?.classList.toggle('hidden', !!n);
+                if (btn.hasAttribute('data-always')) $('mSum').classList.toggle('hidden', !n); // سلة الشريط العلوي ظاهرة دائمًا، والمبلغ حين تمتلئ
+                else { btn.classList.toggle('hidden', !n); btn.classList.toggle('flex', !!n); }
+                $('mCartHint')?.classList.toggle('hidden', !!n);
                 $('mCount').textContent = n; $('mSum').textContent = money(sum); $('mCartSum').textContent = money(sum);
                 if (WAYS && $('mTotals')) {
                     // الرسوم بالمناطق لا تُعرف قبل تحديد الموقع (BUG-3296)
@@ -777,7 +802,7 @@
                 const w = WAYS[way];
                 document.querySelectorAll('[data-way-tab]').forEach(b => { const on = b.dataset.wayTab === way; b.setAttribute('aria-checked', on); b.classList.toggle('md-way-on', on); });
                 if ($('mWayMeta')) $('mWayMeta').textContent = w ? [w.minutes ? (way === 'delivery' ? WT.arrive_in : WT.ready_in).replace(':n', w.minutes) : '', way === 'delivery' ? w.terms.join(' · ') : ''].filter(Boolean).join(' · ') : '';
-                document.querySelectorAll('[data-way-name]').forEach(e => e.textContent = w ? w.label : '');
+                document.querySelectorAll('[data-way-name]').forEach(e => e.textContent = w ? w.label : (e.dataset.wayEmpty || ''));
                 paintWhere();
                 document.querySelectorAll('#mFields [data-for]').forEach(e => e.classList.toggle('hidden', !e.dataset.for.split(' ').includes(way)));
                 const phoneReq = way && way !== 'dine_in';
@@ -787,6 +812,7 @@
                 paintWhen(w);
                 ensureMap();
                 paintCart();
+                if (typeof paintWho === 'function') paintWho();
             }
             // الخريطة تُنشأ والسلة مفتوحة (في عنصر مخفي تكون بلا أبعاد)
             function ensureMap() {
@@ -1039,6 +1065,7 @@
                 e.preventDefault();
                 if (!cart.length) return toast(T.empty);
                 if (WAYS && !way) { $('mCart').dataset.reopen = 1; $('mCart').close(); return $('mWay').showModal(); }
+                if (WAYS && CMODE === 'login' && acc?.login !== false && !acc?.customer) { $('mCart').close(); return openAcct('login', () => { paintCart(); $('mCart').showModal(); }); }
                 $('mSend').disabled = true; $('mCartErr').classList.add('hidden');
                 try {
                     const items = cart.map(l => ({product_id: l.id, quantity: l.qty, modifiers: l.mods.map(o => o.id), note: l.note || undefined}));
@@ -1053,7 +1080,8 @@
                         const carMiss = [...document.querySelectorAll('[data-car][data-required]')].some(i => !i.value.trim());
                         const sched = radio('fWhen') === 'scheduled' && !$('fWhenBox').classList.contains('hidden');
                         const gift = way === 'delivery' && $('fGift')?.checked;
-                        const miss = [!v('fName') && WT.name, way !== 'dine_in' && !v('fPhone') && WT.phone, way === 'curbside' && carMiss && WT.car, way === 'delivery' && !v('fAddress') && WT.address, gift && !v('fGiftName') && WT.gift_name, gift && !v('fGiftPhone') && WT.gift_phone,
+                        const signed = !!acc?.customer;
+                        const miss = [!signed && !v('fName') && WT.name, !signed && way !== 'dine_in' && !v('fPhone') && WT.phone, way === 'curbside' && carMiss && WT.car, way === 'delivery' && !v('fAddress') && WT.address, gift && !v('fGiftName') && WT.gift_name, gift && !v('fGiftPhone') && WT.gift_phone,
                             way === 'delivery' && zs.length && !loc && WT.map, way === 'delivery' && $('fStoreZone') && !v('fStoreZone') && G.zone, sched && !v('fAt') && WT.when,
                             way === 'dine_in' && document.querySelector('[name=fSeating]') && !radio('fSeating') && WT.seating, way === 'dine_in' && document.querySelector('[name=fSession]') && !radio('fSession') && WT.session].filter(Boolean);
                         if (miss.length) throw new Error(WT.need.replace(':f', miss.join(@js(__('، ')))));
@@ -1066,7 +1094,7 @@
                             zone_id: way === 'delivery' && v('fStoreZone') ? +v('fStoreZone') : undefined, landmark: way === 'delivery' ? v('fLandmark') || undefined : undefined,
                             gift: gift ? {name: v('fGiftName'), phone: v('fGiftPhone'), card: v('fGiftCard') || undefined, hide_price: $('fGiftHide').checked} : undefined,
                             place: ['pickup', 'curbside'].includes(way) ? radio('fPlace') : undefined};
-                        me = {...me, name: v('fName'), phone: v('fPhone') || me.phone, ...(way === 'curbside' ? {car: v('fCar'), color: v('fColor'), plate: v('fPlate')} : {}), ...(way === 'delivery' && !gift ? {address: v('fAddress'), landmark: v('fLandmark')} : {})};
+                        me = {...me, name: v('fName') || me.name, phone: v('fPhone') || me.phone, ...(way === 'curbside' ? {car: v('fCar'), color: v('fColor'), plate: v('fPlate')} : {}), ...(way === 'delivery' && !gift ? {address: v('fAddress'), landmark: v('fLandmark')} : {})};
                         localStorage.setItem(ME, JSON.stringify(me));
                     }
                     const d = await post(URL.order, body);
@@ -1159,14 +1187,130 @@
                 // القسم الواحد: البحث يشمل كل الأقسام، ومسحه يعيد القسم المختار
                 if (SINGLE) words.length ? secs.forEach(x => x.classList.remove('md-off')) : showCat(curCat);
             });
+            // حساب العميل (TAS-3157): الدخول بالجوال ورمز التحقق، وطلباته بإعادتها، ونقاطه
+            const AURL = @js($acct ? route('branch.menu.account', $branch->menuKey(), false) : null), CMODE = @js($custMode);
+            const AT = @js(! $acct ? [] : [
+                'home' => __('الرئيسية'), 'orders' => __('طلباتي'), 'points' => __('النقاط'), 'account' => __('حسابي'), 'login' => __('تسجيل الدخول'),
+                'as' => __('تطلب باسم :n'), 'switch' => __('حساب آخر'), 'login_need' => __('سجّل دخولك برقم جوالك لإرسال الطلب'), 'login_opt' => __('سجّل دخولك لتحفظ طلباتك ونقاطك'),
+                'or_guest' => __('أو أكمل كعميل سريع بالاسم والجوال:'), 'phone' => __('رقم الجوال'), 'send' => __('أرسل رمز التحقق'), 'code' => __('رمز التحقق'),
+                'sent' => __('أرسلنا رمزًا من 4 أرقام إلى :p'), 'verify' => __('تحقق'), 'resend' => __('إعادة إرسال الرمز'), 'change_phone' => __('تغيير الرقم'),
+                'name' => __('الاسم'), 'email' => __('البريد الإلكتروني (اختياري)'), 'finish' => __('إنشاء الحساب'), 'welcome' => __('أهلًا :n'),
+                'why_orders' => __('سجّل دخولك لترى طلباتك السابقة وتعيد طلبها بضغطة.'), 'why_points' => __('سجّل دخولك لترى نقاطك وتكسب المزيد مع كل طلب.'), 'why_account' => __('سجّل دخولك برقم جوالك. لا كلمة مرور، فقط رمز تحقق.'),
+                'no_orders' => __('لا توجد طلبات بعد.'), 'device' => __('طلبات هذا الجهاز'), 'receipt' => __('الإيصال'), 'track' => __('المتابعة'), 'again' => __('أعد الطلب'), 'again_done' => __('أُضيفت أصناف الطلب إلى السلة'),
+                'again_some' => __('بعض الأصناف لم تعد متاحة، وأُضيف الباقي إلى السلة'), 'again_none' => __('أصناف هذا الطلب لم تعد متاحة'), 'order_n' => __('طلب رقم :n'), 'order_ref' => __('طلب :r'),
+                'balance' => __('رصيد نقاطك'), 'worth' => __('قيمتها :v'), 'min_redeem' => __('تستبدلها عند الدفع ابتداءً من :n نقطة.'), 'logout' => __('تسجيل الخروج'),
+                'no_points' => __('برنامج النقاط غير مفعّل في هذا المتجر.'), 'unavailable' => __('الدخول غير متاح الآن. يمكنك الطلب كعميل سريع.'),
+                'lang' => __('اللغة'), 'theme' => __('الوضع الداكن'), 'call' => __('اتصل بنا'),
+            ]);
+            let acc = null, aStep = 'phone', aPhone = '', aThen = null, aView = null;
+            async function loadAcc() {
+                if (!AURL) return;
+                try { const r = await fetch(AURL, {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (r.ok) setAcc(await r.json()); } catch {}
+            }
+            function setAcc(d) { acc = d; paintWho(); paintPts(); if ($('mAcct')?.open) paintAcct(); }
+            function paintPts() {
+                const b = $('mAppPts'), p = acc?.points; if (!b) return;
+                b.classList.toggle('hidden', !p); b.classList.toggle('flex', !!p);
+                if (p) b.querySelector('[data-pts]').textContent = p.balance.toLocaleString('en');
+            }
+            // في السلة: العميل الداخل يطلب باسمه، ومن يشترط التاجر دخوله يُطلب منه الدخول، و«الاثنان» يتيح العميل السريع
+            function paintWho() {
+                const box = $('mWho'); if (!box) return;
+                const c = acc?.customer, hide = !!c || CMODE === 'login';
+                $('mGuest')?.classList.toggle('hidden', hide);
+                if ($('fName')) $('fName').required = !hide;
+                if ($('fPhone')) $('fPhone').required = !hide && !!way && way !== 'dine_in';
+                box.innerHTML = c
+                    ? `<div class="flex items-center gap-3 rounded-xl bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800"><span class="grid size-9 shrink-0 place-items-center rounded-full bg-brand-600 font-bold text-on-brand">${esc(c.name.slice(0, 1))}</span><span class="min-w-0 flex-1"><b class="block truncate">${esc(AT.as.replace(':n', c.name))}</b><span class="text-xs text-slate-500" dir="ltr">${esc(c.phone || '')}</span></span><button type="button" class="shrink-0 text-xs font-semibold underline" data-acc-out>${esc(AT.switch)}</button></div>`
+                    : acc && !acc.login ? '' : `<button type="button" class="btn ${CMODE === 'login' ? 'btn-primary' : 'btn-ghost'} w-full" data-acc-login>${esc(CMODE === 'login' ? AT.login_need : AT.login_opt)}</button>${CMODE === 'both' ? `<p class="text-center text-xs text-slate-500">${esc(AT.or_guest)}</p>` : ''}`;
+                if (acc && !acc.login && !c) $('mGuest')?.classList.remove('hidden');
+            }
+            const loginForm = why => {
+                if (acc && !acc.login) return `<p class="rounded-xl bg-slate-100 p-4 text-center text-sm dark:bg-slate-800">${esc(AT.unavailable)}</p>`;
+                const f = aStep === 'phone' ? `<label class="label" for="aPhone">${esc(AT.phone)}</label><input id="aPhone" type="tel" class="input" dir="ltr" maxlength="16" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx" value="${esc(aPhone || me.phone || '')}" required><button class="btn btn-primary mt-3 w-full">${esc(AT.send)}</button>`
+                    : aStep === 'code' ? `<p class="mb-2 text-sm">${esc(AT.sent.replace(':p', aPhone))}</p><label class="label" for="aCode">${esc(AT.code)}</label><input id="aCode" class="input text-center text-2xl tracking-[.5em]" dir="ltr" maxlength="4" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" required><button class="btn btn-primary mt-3 w-full">${esc(AT.verify)}</button><div class="mt-2 flex justify-between text-sm"><button type="button" class="underline" data-a-step="phone">${esc(AT.change_phone)}</button><button type="button" class="underline" data-a-resend>${esc(AT.resend)}</button></div>`
+                    : `<label class="label" for="aName">${esc(AT.name)}</label><input id="aName" class="input" maxlength="60" autocomplete="name" value="${esc(me.name || '')}" required><label class="label mt-3" for="aEmail">${esc(AT.email)}</label><input id="aEmail" type="email" class="input" dir="ltr" maxlength="190" autocomplete="email"><button class="btn btn-primary mt-3 w-full">${esc(AT.finish)}</button>`;
+                return `${why ? `<p class="mb-4 text-sm text-slate-500">${esc(why)}</p>` : ''}<form id="aForm" novalidate>${f}<p id="aErr" class="mt-2 hidden text-sm font-semibold text-rose-600" role="alert"></p><p id="aDebug" class="mt-2 text-center text-xs text-slate-400" dir="ltr"></p></form>`;
+            };
+            const orderCard = (o, i) => `<li class="rounded-xl border border-slate-200 p-3 dark:border-slate-700" data-acc-order>
+                <div class="flex items-start justify-between gap-2"><div class="min-w-0"><b class="block">${esc(o.number ? AT.order_n.replace(':n', o.number) : AT.order_ref.replace(':r', o.ref))}</b><span class="text-xs text-slate-500" dir="ltr">${esc(o.at)}</span>${o.method ? `<span class="text-xs text-slate-500"> · ${esc(o.method)}</span>` : ''}</div><b class="shrink-0 tabular-nums">${money(o.total)}</b></div>
+                <div class="mt-2 flex items-center justify-between gap-2"><span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold dark:bg-slate-800">${esc(o.state[1])}</span><span class="flex gap-2">${o.url ? `<a href="${esc(o.url)}" class="btn btn-ghost !px-3 !py-1 text-xs">${esc(o.items.length ? AT.receipt : AT.track)}</a>` : ''}${o.items.length && $('mCartBtn') ? `<button type="button" class="btn btn-primary !px-3 !py-1 text-xs" data-again="${i}">${esc(AT.again)}</button>` : ''}</span></div></li>`;
+            function paintAcct() {
+                const v = aView, c = acc?.customer, body = $('mAcctBody');
+                $('mAcctTitle').textContent = AT[v] || AT.login;
+                if (!c && v !== 'login' && v !== 'account' && !(v === 'orders' && !acc?.login)) { body.innerHTML = loginForm(v === 'orders' ? AT.why_orders : AT.why_points) + deviceOrders(); return; }
+                if (!c && v === 'orders') { body.innerHTML = deviceOrders() || `<p class="py-6 text-center text-sm text-slate-500">${esc(AT.no_orders)}</p>`; return; }
+                if (!c) { body.innerHTML = loginForm(v === 'account' ? AT.why_account : '') + (v === 'account' ? settingsRows() : ''); return; }
+                if (v === 'orders') { body.innerHTML = acc.orders.length ? `<ul class="space-y-2">${acc.orders.map(orderCard).join('')}</ul>` : `<p class="py-6 text-center text-sm text-slate-500">${esc(AT.no_orders)}</p>`; return; }
+                const p = acc.points;
+                const pts = p ? `<div class="rounded-2xl bg-brand-600 p-5 text-center text-on-brand" data-acc-points><p class="text-sm opacity-90">${esc(AT.balance)}</p><p class="text-4xl font-bold tabular-nums">${p.balance.toLocaleString('en')}</p><p class="text-sm opacity-90">${esc(AT.worth.replace(':v', money(p.worth)))}</p></div>${p.earn ? `<p class="mt-3 text-sm">${esc(p.earn)}</p>` : ''}${p.min_redeem ? `<p class="mt-1 text-xs text-slate-500">${esc(AT.min_redeem.replace(':n', p.min_redeem))}</p>` : ''}`
+                    : `<p class="rounded-xl bg-slate-100 p-4 text-center text-sm dark:bg-slate-800">${esc(AT.no_points)}</p>`;
+                if (v === 'points') { body.innerHTML = pts; return; }
+                body.innerHTML = `<div class="mb-4 flex items-center gap-3"><span class="grid size-12 shrink-0 place-items-center rounded-full bg-brand-600 text-xl font-bold text-on-brand">${esc(c.name.slice(0, 1))}</span><div class="min-w-0"><b class="block truncate text-lg">${esc(c.name)}</b><span class="text-sm text-slate-500" dir="ltr">${esc(c.phone || '')}</span></div></div>${p ? pts : ''}${settingsRows()}<button type="button" class="btn btn-ghost mt-4 w-full" data-acc-out>${esc(AT.logout)}</button>`;
+            }
+            const deviceOrders = () => { const d = mine.filter(x => x.receipt || x.track).slice(-5).reverse(); return d.length ? `<p class="mb-2 mt-5 text-sm font-semibold">${esc(AT.device)}</p><ul class="space-y-2">${d.map(x => `<li><a href="${esc(x.receipt || x.track)}" class="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-700"><span>${esc(x.number ? AT.order_n.replace(':n', x.number) : WAYS?.[x.way]?.label || AT.receipt)}</span><span dir="ltr" class="text-xs text-slate-500">${new Date(x.at).toLocaleString(document.documentElement.lang, {dateStyle: 'short', timeStyle: 'short'})}</span></a></li>`).join('')}</ul>` : ''; };
+            const settingsRows = () => `<div class="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-700"><a href="${esc(@js(request()->url()) + '?lang=' + (document.documentElement.lang === 'en' ? 'ar' : 'en'))}" class="flex justify-between px-3 py-2.5"><span>${esc(AT.lang)}</span><b>${document.documentElement.lang === 'en' ? 'عربي' : 'English'}</b></a>${@js($d['mode'] === 'toggle') ? `<button type="button" class="flex w-full justify-between px-3 py-2.5" onclick="document.documentElement.classList.toggle('dark'); localStorage.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'"><span>${esc(AT.theme)}</span><b>◐</b></button>` : ''}${@js($contact['phone'] ?? null) ? `<a href="tel:${esc(@js(preg_replace('/[^0-9+]/', '', $contact['phone'] ?? '')))}" class="flex justify-between px-3 py-2.5"><span>${esc(AT.call)}</span><b dir="ltr">${esc(@js($contact['phone'] ?? ''))}</b></a>` : ''}</div>`;
+            function openAcct(view, then) {
+                if (!$('mAcct')) return;
+                aView = view; aThen = then || null; if (aStep === 'name' && acc?.customer) aStep = 'phone';
+                paintAcct(); if (!$('mAcct').open) $('mAcct').showModal();
+                if (!acc) loadAcc();
+            }
+            function tab(t) {
+                document.querySelectorAll('[data-tab]').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+                if (t === 'home') { $('mAcct')?.close(); window.scrollTo({top: 0, behavior: 'smooth'}); return; }
+                openAcct(t);
+            }
+            $('mAcct')?.addEventListener('close', () => document.querySelectorAll('[data-tab]').forEach(b => b.dataset.tab === 'home' ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+            const aurl = s => AURL + '/' + s;
+            $('mAcct')?.addEventListener('submit', async e => {
+                if (e.target.id !== 'aForm') return;
+                e.preventDefault();
+                const btn = e.target.querySelector('button:not([type=button])'); btn.disabled = true; $('aErr').classList.add('hidden');
+                try {
+                    if (aStep === 'phone') {
+                        aPhone = $('aPhone').value.trim();
+                        const d = await post(aurl('code'), {phone: aPhone}); aStep = 'code'; paintAcct();
+                        if (d.debug_code) $('aDebug').textContent = 'DEV: ' + d.debug_code;
+                        $('aCode')?.focus(); return;
+                    }
+                    const d = aStep === 'code' ? await post(aurl('verify'), {phone: aPhone, code: $('aCode').value.trim()})
+                        : await post(aurl('name'), {name: $('aName').value.trim(), email: $('aEmail').value.trim() || undefined});
+                    if (d.need_name) { aStep = 'name'; paintAcct(); $('aName')?.focus(); return; }
+                    aStep = 'phone'; setAcc(d); toast(AT.welcome.replace(':n', d.customer?.name || ''));
+                    if (aThen) { const t = aThen; aThen = null; $('mAcct').close(); t(); } else if (aView === 'login') $('mAcct').close(); else paintAcct();
+                } catch (err) { $('aErr').textContent = err.message; $('aErr').classList.remove('hidden'); }
+                finally { btn.disabled = false; }
+            });
+            document.addEventListener('click', async e => {
+                const t = e.target.closest('[data-acc-login], [data-acc-out], [data-a-step], [data-a-resend], [data-again]'); if (!t) return;
+                if (t.hasAttribute('data-acc-login')) { const back = $('mCart')?.open; if (back) $('mCart').close(); openAcct('login', back ? () => { paintCart(); $('mCart').showModal(); } : null); }
+                else if (t.hasAttribute('data-acc-out')) { try { setAcc(await post(aurl('logout'), {})); } catch (err) { toast(err.message); } }
+                else if (t.dataset.aStep) { aStep = t.dataset.aStep; paintAcct(); }
+                else if (t.hasAttribute('data-a-resend')) { try { const d = await post(aurl('code'), {phone: aPhone}); toast(AT.sent.replace(':p', aPhone)); if (d.debug_code) $('aDebug').textContent = 'DEV: ' + d.debug_code; } catch (err) { toast(err.message); } }
+                else if (t.dataset.again !== undefined) {
+                    // أعد الطلب: الأصناف المتاحة بإضافاتها وملاحظاتها، والنافد أو المحذوف يُتجاوز
+                    const o = acc.orders[+t.dataset.again]; let added = 0;
+                    o.items.forEach(i => {
+                        const p = MENU[i.product_id]; if (!p || p.out) return;
+                        const all = (p.mods || []).flatMap(g => g.options), mods = (i.modifiers || []).map(id => all.find(x => x.id === id)).filter(Boolean).map(x => ({id: x.id, name: x.name, price: x.price}));
+                        const key = p.id + '|' + mods.map(x => x.id).sort().join(',') + '|' + (i.note || ''), same = cart.find(l => l.key === key), q = clampQ(p.id, +i.quantity);
+                        same ? same.qty = clampQ(p.id, same.qty + q) : cart.push({key, id: p.id, qty: q, mods, note: i.note || ''}); added++;
+                    });
+                    save(); paintCart(); $('mAcct').close();
+                    toast(!added ? AT.again_none : added < o.items.length ? AT.again_some : AT.again_done);
+                    if (added) { paintCart(); $('mCart').showModal(); }
+                }
+            });
+
             // طريقة واحدة تُختار تلقائيًا، والطرق ظاهرة أعلى القائمة فلا نافذة عند الفتح إلا إن أخفاها الترتيب
             if (WAYS && !way && Object.keys(WAYS).length === 1) way = Object.keys(WAYS)[0];
-            paintCart(); paintWay(); status();
+            paintCart(); paintWay(); status(); loadAcc();
             // الموقع المحفوظ: المنطقة تُحسب بعد تحميل وحدة الخريطة (menu-map.js وحدة مؤجلة)
             document.addEventListener('DOMContentLoaded', () => { try { const l = JSON.parse(localStorage.getItem(LK) || 'null'); if (l && WAYS?.delivery?.zones?.length) pickLoc(l.lat, l.lng); } catch {} });
             if (WAYS && !way && !document.querySelector('[data-way-tab]')) $('mWay').showModal();
             setInterval(() => { if (!document.hidden) status(); }, 15000);
-            return {cart: () => { paintCart(); $('mCart').showModal(); }, way: () => $('mWay').showModal(), where: () => { const c = $('mCart')?.open; if (c) $('mCart').close(); where(c ? () => $('mCart').showModal() : null); }};
+            return {tab, cart: () => { paintCart(); $('mCart').showModal(); }, way: () => $('mWay').showModal(), where: () => { const c = $('mCart')?.open; if (c) $('mCart').close(); where(c ? () => $('mCart').showModal() : null); }};
         })();
     </script>
 </body>

@@ -18,7 +18,7 @@ class MenuDesign
 {
     public const TEMPLATES = [
         'classic' => 'كلاسيكي', 'modern' => 'عصري', 'luxe' => 'داكن فاخر', 'photo' => 'صور كبيرة', 'text' => 'قائمة نصية',
-        'homemade' => 'حلويات منزلية', 'cafe' => 'مقهى دافئ', 'fastfood' => 'وجبات سريعة', 'heritage' => 'شعبي تراثي', 'grocery' => 'بقالة نظيفة', 'minimal' => 'بسيط جدًا',
+        'homemade' => 'حلويات منزلية', 'cafe' => 'مقهى دافئ', 'fastfood' => 'وجبات سريعة', 'heritage' => 'شعبي تراثي', 'grocery' => 'بقالة نظيفة', 'minimal' => 'بسيط جدًا', 'app' => 'تطبيق طلبات',
     ];
 
     public const TEMPLATE_HINTS = [
@@ -33,6 +33,7 @@ class MenuDesign
         'heritage' => 'خط الرقعة وألوان ترابية، وصور دائرية ونجوم وأقواس.',
         'grocery' => 'شبكة نظيفة بأقسام مصورة، وشريط مزايا للتوصيل والطزاجة.',
         'minimal' => 'أبيض وأسود بلا زخارف، والأسماء والأسعار فقط بوضوح.',
+        'app' => 'مثل تطبيقات الطلب: السلة وطريقة الطلب في الأعلى، وأقسام بصور، وتبويبات سفلية للطلبات والنقاط والحساب.',
     ];
 
     /** وضع العرض: زر يبدّل بين الفاتح والداكن، أو ثابت */
@@ -107,6 +108,12 @@ class MenuDesign
     public const CAT_MODES = ['scroll' => 'كل الأقسام بالتمرير', 'single' => 'القسم المختار وحده'];
 
     /** زر + على بطاقة الصنف (TAS-3156): يضيف مباشرة (وما فيه اختيار إجباري يُفتح)، أو يفتح التفاصيل كالضغط على البطاقة */
+    /** شكل الصفحة (TAS-3157): منيو بصفحة واحدة، أو نمط تطبيقات الطلب بشريط علوي فيه السلة وتبويبات سفلية */
+    public const LAYOUTS = ['page' => 'صفحة منيو', 'app' => 'نمط تطبيقات الطلب'];
+
+    /** تبويبات نمط التطبيقات، والرئيسية دائمًا */
+    public const TABS = ['home' => 'الرئيسية', 'orders' => 'طلباتي', 'points' => 'النقاط', 'account' => 'حسابي'];
+
     public const ADD_BUTTONS = ['add' => 'يضيف إلى السلة مباشرة', 'open' => 'يفتح تفاصيل الصنف'];
 
     /** موضع البحث: ثابت في الشريط العلوي، أو كتلة في الصفحة بترتيبها، أو بلا بحث */
@@ -173,6 +180,7 @@ class MenuDesign
         'order' => ['ways', 'search', 'contact', 'features', 'popular', 'cats', 'note', 'menu'],
         // TAS-3046
         'cats_mode' => 'scroll', 'search' => 'header', 'add_button' => 'add',
+        'layout' => 'page', 'tabs' => ['home', 'orders', 'points', 'account'],
         'contact' => ['pos' => 'page', 'style' => 'brand', 'map' => true, 'whatsapp' => null, 'phone' => null, 'instagram' => null, 'snapchat' => null, 'tiktok' => null, 'x' => null, 'website' => null],
         'logo' => ['src' => 'brand', 'image' => null],
     ];
@@ -249,6 +257,15 @@ class MenuDesign
             'font' => 'system', 'font_head' => 'system', 'radius' => 'none', 'shadow' => 'none', 'cats' => 'chips', 'items' => 'row',
             'show' => ['popular_row' => false], 'badges' => ['other' => false], 'art' => ['icons' => false],
         ],
+        // نمط تطبيقات الطلب (TAS-3157): ألوان الهوية، وأقسام بصور، وبطاقات أصناف
+        'app' => [
+            'layout' => 'app',
+            'light' => ['bg' => '#f5f6f8', 'card' => '#ffffff', 'text' => '#111827', 'accent' => null],
+            'dark' => ['bg' => '#0b0d10', 'card' => '#16191e', 'text' => '#f3f4f6', 'accent' => null],
+            'radius' => 'lg', 'shadow' => 'soft', 'cats' => 'grid', 'items' => 'card', 'search' => 'header',
+            'art' => ['frame' => 'rounded', 'card' => 'box', 'price' => 'plain', 'icons' => false],
+            'show' => ['popular_row' => true], 'order' => ['ways', 'cats', 'popular', 'features', 'note', 'menu', 'search', 'contact'],
+        ],
     ];
 
     /** القالب كاملًا (BASE + إعداداته) */
@@ -271,8 +288,12 @@ class MenuDesign
             $out['cover'][$k] = $design['cover'][$k];
         }
         // هوية التاجر لا تتبع القالب: التواصل والشعار والتنقل
-        foreach (['contact', 'logo', 'cats_mode', 'search', 'add_button'] as $k) {
+        foreach (['contact', 'logo', 'cats_mode', 'search', 'add_button', 'tabs'] as $k) {
             $out[$k] = $design[$k];
+        }
+        // البحث في الشريط العلوي جزء من نمط التطبيقات
+        if ($out['layout'] === 'app' && $out['search'] === 'off') {
+            $out['search'] = 'header';
         }
         // ما كتبه التاجر يبقى: المزايا والنص الحر وصورة الخلفية، والمزايا الفارغة تُملأ بنماذج القالب
         $out['features']['items'] = $design['features']['items'] ?: self::featureSamples($out['template']);
@@ -402,6 +423,9 @@ class MenuDesign
         $out['cats_mode'] = $pick($d['cats_mode'] ?? null, self::CAT_MODES, $b['cats_mode']);
         $out['search'] = $pick($d['search'] ?? null, self::SEARCH_POS, $b['search']);
         $out['add_button'] = $pick($d['add_button'] ?? null, self::ADD_BUTTONS, $b['add_button']);
+        $out['layout'] = $pick($d['layout'] ?? null, self::LAYOUTS, $b['layout']);
+        $tabs = isset($d['tabs']) && is_array($d['tabs']) ? $d['tabs'] : $b['tabs'];
+        $out['tabs'] = array_values(array_intersect(array_keys(self::TABS), ['home', ...array_filter($tabs, 'is_string')]));
         $ct = (array) ($d['contact'] ?? []);
         $out['contact'] = ['pos' => $pick($ct['pos'] ?? null, self::CONTACT_POS, $b['contact']['pos']), 'style' => $pick($ct['style'] ?? null, self::CONTACT_STYLES, 'brand'), 'map' => (bool) ($ct['map'] ?? true)];
         foreach (self::CONTACTS as $k => [, $type]) {

@@ -140,6 +140,18 @@
                             </fieldset>
                         @endforeach
                     </div>
+                    {{-- من يطلب (TAS-3157): عميل سريع، أو دخول بالجوال تُحفظ به طلباته ونقاطه، أو يختار العميل --}}
+                    @php $cm = old('ordering.customer', \App\Services\MenuOrdering::customerMode($branch, false)); $smsOn = \App\Services\StoreCustomers::enabled(); @endphp
+                    <div class="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700"><fieldset data-customer-mode>
+                        <legend class="font-semibold">{{ __('بيانات العميل عند الطلب') }}</legend>
+                        <div class="mt-2 grid gap-2 sm:grid-cols-3">
+                            @foreach (\App\Services\MenuOrdering::CUSTOMER_MODES as $k => $t)
+                                <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="ordering[customer]" value="{{ $k }}" class="size-4" @checked($cm === $k)>{{ __($t) }}</label>
+                            @endforeach
+                        </div>
+                        <p class="mt-2 text-xs text-slate-500">{{ __('بالدخول يُرسل للعميل رمز تحقق على جواله، فتُحفظ طلباته ليعيدها بضغطة، وتظهر نقاطه إن كان برنامج الولاء مفعّلًا.') }}</p>
+                        @if (! $smsOn && $cm !== 'guest')<p class="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-400">{{ __('مزوّد الرسائل غير متاح الآن، فيطلب العملاء كعملاء سريعين حتى يعود.') }}</p>@endif
+                    </fieldset></div>
                 </section>
 
                 {{-- نقطة الاستلام بعد طرق الطلب مباشرة (TAS-3047): يحددها التاجر على الخريطة، ويراها الزبون مع رابط الاتجاهات. وهي نفسها في نافذة الفرع --}}

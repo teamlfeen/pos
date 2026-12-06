@@ -63,14 +63,19 @@ class TableMenuController extends Controller
         $branch = $this->menuBranch($token);
         $methods = MenuOrdering::enabled($branch);
         abort_unless($methods, 403, __('الطلب من المنيو غير متاح. اطلب عند الصندوق.'));
+        // العميل الداخل بحسابه (TAS-3157): اسمه وجواله من حسابه
+        $customer = \App\Services\StoreCustomers::current($branch->establishment_id);
+        if ($customer) {
+            $request->merge(['name' => $customer->name, 'phone' => $customer->phone ?: $request->input('phone')]);
+        }
         $data = $request->validate(MenuOrdering::orderRules($methods, $branch), [], MenuOrdering::orderAttributes());
         if (! RestaurantOrders::branchOn($branch)) {
             // منيو التجزئة (TAS-2970): طلب إلكتروني على متجر الفرع، ويتابعه العميل من رابطه
-            $order = $ordering->retailOrder($branch, $data);
+            $order = $ordering->retailOrder($branch, $data, $customer);
 
             return response()->json(['id' => null, 'number' => $order->number, 'track' => \App\Support\StoreDomain::route('store.track', $order->public_token)], 201);
         }
-        $req = $ordering->order($branch, $data);
+        $req = $ordering->order($branch, $data, $customer);
 
         return response()->json(['id' => $req->id, 'number' => MenuReceipt::ref($req), 'receipt' => route('branch.menu.receipt', [$token, $req->public_id], false)], 201);
     }
@@ -125,7 +130,7 @@ class TableMenuController extends Controller
     }
 
     /** الطلب جاهز: وصل المطبخ وكل تذاكره جاهزة أو قُدّمت، أو دُفع وأُغلق */
-    private static function ready(TableRequest $r): bool
+    public static function ready(TableRequest $r): bool
     {
         $o = $r->restaurantOrder;
         if (! $o) {
@@ -199,7 +204,7 @@ class TableMenuController extends Controller
             'closed' => $open ? null : BranchMenu::hoursText($branch), 'preview' => $layout !== null,
             'switch' => $table || $preview ? [] : (count($sib = BranchMenu::siblings($branch)) > 1 ? $sib : []),
             'retail' => ! $table && ! RestaurantOrders::branchOn($branch), 'allergens' => collect(\App\Models\Product::ALLERGENS)->map(fn ($a) => [__($a[0]), $a[1]])->all(),
-            'menu' => $menu, 'ordering' => $ordering, 'direct' => $table && TableRequests::mode($branch) === 'auto' && ! \App\Services\RestaurantOrders::cashierSends($branch), 'methods' => $methods,
+            'menu' => $menu, 'ordering' => $ordering, 'loyalty' => \App\Services\Loyalty::enabled($est), 'direct' => $table && TableRequests::mode($branch) === 'auto' && ! \App\Services\RestaurantOrders::cashierSends($branch), 'methods' => $methods,
             // معاينة التصميم تعرض أزرار طرق الطلب في موضعها بلا طلب (TAS-3046)
             'previewWays' => $preview && ! $table ? (MenuOrdering::forMenu($branch)['methods'] ?? []) : [],
             'links' => MenuDesign::contactLinks($design, $branch->phone ?: $store?->phone, $branch->directionsUrl()),
