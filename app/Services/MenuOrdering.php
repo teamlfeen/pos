@@ -193,7 +193,7 @@ class MenuOrdering
     /** المنطقة التي يقع فيها الموقع (الأقل رسومًا عند التداخل)، أو null خارج النطاق */
     /**
      * مركز دوائر التوصيل: موقع الفرع، والفرع السحابي بلا موقع ظاهر (TAS-2866) فمركزه موقع المطبخ المحفوظ في إعدادات الطلب،
-     * وإلا نقطة الاستلام. hidden = لا تظهر علامته للزبون.
+     * وإلا موقع نقطة الاستلام (مفعّلة أو لا). hidden = لا تظهر علامته للزبون.
      *
      * @return array{lat: float, lng: float, hidden: bool}|null
      */
@@ -204,7 +204,8 @@ class MenuOrdering
         }
         $ok = fn ($p) => is_numeric($p['lat'] ?? null) && is_numeric($p['lng'] ?? null);
         $o = (array) (($branch->menu_ordering ?? [])['origin'] ?? []);
-        $o = $ok($o) ? $o : (array) self::point($branch);
+        // موقع نقطة الاستلام يبقى موقع المطبخ حتى لو أُوقف الاستلام منها
+        $o = $ok($o) ? $o : (array) (($branch->menu_ordering ?? [])['point'] ?? []);
 
         return $ok($o) ? ['lat' => (float) $o['lat'], 'lng' => (float) $o['lng'], 'hidden' => true] : null;
     }

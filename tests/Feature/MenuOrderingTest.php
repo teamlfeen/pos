@@ -213,6 +213,9 @@ class MenuOrderingTest extends TestCase
         $this->assertEquals(['lat' => 24.7, 'lng' => 46.6, 'hidden' => true], MenuOrdering::origin($branch->fresh()));
         $base = ['method' => 'delivery', 'name' => 'خالد', 'phone' => '0551112222', 'address' => 'حي الورود'];
         $this->order($base + ['lat' => 24.71, 'lng' => 46.6])->assertCreated();
+        // كوكي مي: الاستلام من النقطة موقوف وموقعها محفوظ، فيبقى مركز التوصيل
+        $this->enable(['delivery' => ['on' => 1, 'zones' => $zones], 'point' => ['on' => 0, 'lat' => 24.7, 'lng' => 46.6]]);
+        $this->assertEquals(['lat' => 24.7, 'lng' => 46.6, 'hidden' => true], MenuOrdering::origin($branch->fresh()));
         // موقع المطبخ من محرر المناطق يُحفظ في إعدادات الطلب لا في الفرع، ويبقى عند الحفظ التالي
         $this->enable(['delivery' => ['on' => 1, 'zones' => $zones], 'lat' => 21.5, 'lng' => 39.2]);
         $this->enable(['delivery' => ['on' => 1, 'zones' => $zones]]);
