@@ -183,7 +183,7 @@ class Marketing
         }
         $est = Establishment::find($p->establishment_id);
         $plan = Plan::find($p->plan_id);
-        $list = (float) ($p->list_amount ?? ($plan ? $plan->price($p->cycle) * max(1, (int) $p->periods) : 0));
+        $list = (float) ($p->list_amount ?? (isset($p->breakdown['total']) ? $p->breakdown['total'] * max(1, (int) $p->periods) : ($plan ? $plan->price($p->cycle) * max(1, (int) $p->periods) : 0)));
         $q = $est && $plan ? self::quote($est, $plan->id, $p->cycle, $list, (int) $p->periods) : null;
         if (! $q || ($p->marketer_id && $p->marketer_id !== $q['marketer']->id)) {
             return null;

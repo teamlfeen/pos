@@ -17,6 +17,7 @@ class SubscriptionPayment extends Model
         return [
             'amount' => 'decimal:2',
             'list_amount' => 'decimal:2',
+            'breakdown' => 'array',
             'discount' => 'decimal:2',
             'period_from' => 'datetime',
             'period_to' => 'datetime',

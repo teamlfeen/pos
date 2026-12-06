@@ -53,6 +53,8 @@ class Subscription extends Model
             'cancelled_at' => 'datetime',
             'auto_renew' => 'boolean',
             'next_renew_at' => 'datetime',
+            'price_terms' => 'array',
+            'price_change_at' => 'datetime',
         ];
     }
 

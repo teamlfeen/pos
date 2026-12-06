@@ -280,7 +280,7 @@ class Signup
             // طلبات أخرى مفتوحة بالبريد نفسه تُغلق، فلا تعيد روابطها المعالج بعد إنشاء المتجر
             SignupRequest::query()->whereKeyNot($req->id)->whereNull('completed_at')->whereRaw('lower(email) = ?', [mb_strtolower((string) $req->email)])
                 ->update(['completed_at' => now(), 'email_token_hash' => null, 'email_code_hash' => null, 'phone_code_hash' => null]);
-            app(Reminders::class)->newStore($owner->establishment, $owner, $plan->name.' — '.Subscription::CYCLES[$setup['cycle']].' ('.number_format($plan->price($setup['cycle']), 2).' ريال) · '.Activity::MODES[$setup['business_mode']].' › '.$owner->establishment->activities()->value('name'));
+            app(Reminders::class)->newStore($owner->establishment, $owner, $plan->name.' — '.Subscription::CYCLES[$setup['cycle']].' ('.number_format(PlanPricing::forEstablishment($plan, $setup['cycle'], $owner->establishment)['total'], 2).' ريال) · '.Activity::MODES[$setup['business_mode']].' › '.$owner->establishment->activities()->value('name'));
 
             return $owner;
         });

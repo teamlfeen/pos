@@ -1,5 +1,9 @@
 <x-layouts.app :title="__('الاشتراك')" :subtitle="__('حالة اشتراكك، والدفع والتجديد، وضمان الاسترداد.')">
-    @php $fmt = fn ($d) => $d?->timezone(config('app.display_timezone'))->format('Y-m-d'); @endphp
+    @php
+        $fmt = fn ($d) => $d?->timezone(config('app.display_timezone'))->format('Y-m-d');
+        // السعر حسب فئة النشاط والأنشطة الإضافية وشروط الاشتراك المحفوظة (TAS-3164)
+        $priceOf = fn ($plan, $c) => \App\Platform\PlanPricing::forSubscription($sub, $plan, $c);
+    @endphp
     {{-- التجديد وتغيير الباقة في نافذة من زر الرأس (طلب حسن #104، TAS-3030) --}}
     @if ($sub && $canManage && $plans->isNotEmpty())
         <x-slot:actions>
@@ -18,7 +22,18 @@
                     <div>
                         <p class="text-sm text-slate-500">{{ __('الباقة الحالية') }}</p>
                         <h2 class="mt-1 text-2xl font-extrabold">{{ $sub->plan->label() }}</h2>
-                        <p class="mt-1 text-sm text-slate-500">{{ __(\App\Models\Subscription::CYCLES[$sub->cycle] ?? $sub->cycle) }} · <bdi>{{ number_format($sub->plan->price($sub->cycle), 2) }}</bdi> <x-sar /></p>
+                        @php $cur = $priceOf($sub->plan, $sub->cycle); @endphp
+                        <p class="mt-1 text-sm text-slate-500">{{ __(\App\Models\Subscription::CYCLES[$sub->cycle] ?? $sub->cycle) }} · <bdi>{{ number_format($cur['total'], 2) }}</bdi> <x-sar /></p>
+                        @if ($cur['special'] || $cur['extra'] > 0)
+                            <p class="mt-1 text-xs text-slate-500" data-price-breakdown>
+                                {{ $cur['special'] ? __('سعر فئة «:sector»', ['sector' => __(\App\Support\ActivityCatalog::SECTORS[$cur['sector']]['label'] ?? '')]) : __('سعر الباقة') }} <bdi>{{ number_format($cur['base'], 2) }}</bdi>
+                                @if ($cur['extra'] > 0) + {{ trans_choice('{1} نشاط إضافي|{2} نشاطان إضافيان|[3,10] :count أنشطة إضافية|[11,*] :count نشاطًا إضافيًا', $cur['extra_count']) }} × <bdi>{{ number_format($cur['extra_unit'], 2) }}</bdi>@endif
+                            </p>
+                        @endif
+                        @if ($sub->price_change_at?->isFuture() && ($next = \App\Platform\PlanPricing::forEstablishment($sub->plan, $sub->cycle, $sub->establishment))['total'] != $cur['total'])
+                            <p class="mt-1 text-xs text-slate-500" data-price-change>{{ __('سعرك الحالي ثابت حتى :date، ثم يصير :amount ريال.', ['date' => $fmt($sub->price_change_at), 'amount' => number_format($next['total'], 2)]) }}
+                                @if ($next['extra'] > 0) ({{ $next['special'] ? __('سعر فئة «:sector»', ['sector' => __(\App\Support\ActivityCatalog::SECTORS[$next['sector']]['label'] ?? '')]) : __('سعر الباقة') }} <bdi>{{ number_format($next['base'], 2) }}</bdi> + {{ trans_choice('{1} نشاط إضافي|{2} نشاطان إضافيان|[3,10] :count أنشطة إضافية|[11,*] :count نشاطًا إضافيًا', $next['extra_count']) }} × <bdi>{{ number_format($next['extra_unit'], 2) }}</bdi>)@endif</p>
+                        @endif
                     </div>
                     <span class="badge {{ $sub->stateBadge() }}" data-sub-state="{{ $sub->state() }}">{{ __($sub->stateLabel()) }}</span>
                 </div>
@@ -58,7 +73,7 @@
                         @if ($card?->expiryText())<div><dt class="text-slate-500">{{ __('تنتهي البطاقة') }}</dt><dd class="font-bold"><bdi dir="ltr">{{ $card->expiryText() }}</bdi></dd></div>@endif
                         @if ($renewing && $sub->ends_at && ! $sub->renew_error)
                             <div data-next-charge><dt class="text-slate-500">{{ __('الخصم القادم') }}</dt>
-                                <dd class="font-bold"><bdi>{{ number_format($sub->plan->price($sub->cycle), 2) }}</bdi> <x-sar /> · <bdi>{{ $fmt($sub->ends_at->copy()->subHours((int) config('hyperpay.renew_before_hours'))) }}</bdi></dd>
+                                <dd class="font-bold"><bdi>{{ number_format($priceOf($sub->plan, $sub->cycle)['total'], 2) }}</bdi> <x-sar /> · <bdi>{{ $fmt($sub->ends_at->copy()->subHours((int) config('hyperpay.renew_before_hours'))) }}</bdi></dd>
                                 <dd class="text-xs text-slate-500">{{ __('لتجديد :cycle.', ['cycle' => __(\App\Models\Subscription::CYCLES[$sub->cycle] ?? $sub->cycle)]) }}</dd></div>
                         @endif
                     </dl>
@@ -153,7 +168,7 @@
 
         @if ($sub->requestedPlan)
             <div class="card mt-4 flex flex-wrap items-center justify-between gap-3" data-sub-request>
-                <p class="text-sm">{{ __('طلبك قيد المراجعة: باقة «:plan» (:cycle) بمبلغ', ['plan' => $sub->requestedPlan->name, 'cycle' => __(\App\Models\Subscription::CYCLES[$sub->requested_cycle] ?? '')]) }} <bdi>{{ number_format($sub->requestedPlan->price($sub->requested_cycle ?? 'monthly'), 2) }}</bdi> <x-sar />. {{ __('يُفعَّل بعد تأكيد التحويل.') }}</p>
+                <p class="text-sm">{{ __('طلبك قيد المراجعة: باقة «:plan» (:cycle) بمبلغ', ['plan' => $sub->requestedPlan->name, 'cycle' => __(\App\Models\Subscription::CYCLES[$sub->requested_cycle] ?? '')]) }} <bdi>{{ number_format($priceOf($sub->requestedPlan, $sub->requested_cycle ?? 'monthly')['total'], 2) }}</bdi> <x-sar />. {{ __('يُفعَّل بعد تأكيد التحويل.') }}</p>
                 @if ($canManage)
                     <form method="POST" action="{{ route('subscription.cancel-request') }}">@csrf @method('DELETE')<button class="btn btn-ghost">{{ __('إلغاء الطلب') }}</button></form>
                 @endif
@@ -195,8 +210,8 @@
                                     @foreach ($plan->cycles() as $c)
                                         <label class="flex items-center justify-between gap-2">
                                             <span class="flex items-center gap-2"><input required type="radio" name="cycle" value="{{ $c }}" @checked(($sub->requested_cycle ?? $sub->cycle) === $c)> {{ __(\App\Models\Subscription::CYCLES[$c]) }}@if ($plan->savingPct($c) > 0) <span class="badge">{{ __('وفّر :pct%', ['pct' => $plan->savingPct($c)]) }}</span>@endif</span>
-                                            @php $q = $mk ? \App\Platform\Marketing::quote($mkEst, $plan->id, $c, $plan->price($c)) : null; @endphp
-                                            <span class="text-end">@if ($q && $q['discount'] > 0)<s class="me-1 text-xs text-slate-400"><bdi>{{ number_format($plan->price($c), 2) }}</bdi></s><bdi class="font-semibold" data-marketer-price>{{ number_format($plan->price($c) - $q['discount'], 2) }}</bdi>@else<bdi>{{ number_format($plan->price($c), 2) }}</bdi>@endif <x-sar />@if ($q && $q['discount'] > 0)<span class="block text-xs text-emerald-700 dark:text-emerald-400">{{ __('خصم المسوّق :amount', ['amount' => number_format($q['discount'], 2)]) }}</span>@elseif ($c !== 'monthly')<span class="block text-xs text-slate-500"><bdi>{{ number_format($plan->perMonth($c), 2) }}</bdi> {{ __('/ شهريًا') }}</span>@endif</span>
+                                            @php $pc = $priceOf($plan, $c)['total']; $q = $mk ? \App\Platform\Marketing::quote($mkEst, $plan->id, $c, $pc) : null; @endphp
+                                            <span class="text-end">@if ($q && $q['discount'] > 0)<s class="me-1 text-xs text-slate-400"><bdi>{{ number_format($pc, 2) }}</bdi></s><bdi class="font-semibold" data-marketer-price>{{ number_format($pc - $q['discount'], 2) }}</bdi>@else<bdi>{{ number_format($pc, 2) }}</bdi>@endif <x-sar />@if ($q && $q['discount'] > 0)<span class="block text-xs text-emerald-700 dark:text-emerald-400">{{ __('خصم المسوّق :amount', ['amount' => number_format($q['discount'], 2)]) }}</span>@elseif ($c !== 'monthly')<span class="block text-xs text-slate-500"><bdi>{{ number_format($pc / \App\Models\Plan::CYCLE_MONTHS[$c], 2) }}</bdi> {{ __('/ شهريًا') }}</span>@endif</span>
                                         </label>
                                     @endforeach
                                 </div>

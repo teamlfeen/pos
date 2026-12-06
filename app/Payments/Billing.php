@@ -17,6 +17,7 @@ use App\Payments\LfeenPayments\LfeenPaymentsException;
 use App\Payments\LfeenPayments\Payments as LfeenPayments;
 use App\Platform\AddonLedger;
 use App\Platform\Marketing;
+use App\Platform\PlanPricing;
 use App\Platform\SubscriptionBilling;
 use App\Services\MessageCredits;
 use App\Support\Addons;
@@ -79,7 +80,7 @@ class Billing
             'addon' => Addons::price((string) $addonKey, $cycle),
             'credits' => (float) ($pack['amount'] ?? 0), // باقة رصيد الرسائل (TAS-2883)
             'service' => (float) $order?->price, // خدمة من المنصة بسعر طلبها (TAS-3147)
-            default => (float) $plan?->price($cycle),
+            default => ($q = $this->planQuote($est, $plan, $cycle))['total'], // حسب فئة النشاط والأنشطة الإضافية (TAS-3164)
         };
         if ($amount <= 0) {
             throw new GatewayException(__('هذه المدة غير متاحة.'));
@@ -90,7 +91,7 @@ class Billing
         $merchant = $this->lfeen->billingMerchant();
         $payment = OnlinePayment::create([
             'establishment_id' => $est->id, 'purpose' => $purpose, 'plan_id' => $purpose === 'subscription' ? $plan->id : null,
-            'addon_key' => $purpose === 'addon' ? $addonKey : null, 'cycle' => $cycle, 'amount' => $amount, 'credits' => $purpose === 'credits' ? MessageCredits::packCredits($pack) : null, 'service_order_id' => $purpose === 'service' ? $order?->id : null, 'currency' => config('hyperpay.currency'),
+            'addon_key' => $purpose === 'addon' ? $addonKey : null, 'cycle' => $cycle, 'amount' => $amount, 'credits' => $purpose === 'credits' ? MessageCredits::packCredits($pack) : null, 'service_order_id' => $purpose === 'service' ? $order?->id : null, 'breakdown' => $purpose === 'subscription' ? $q : null, 'currency' => config('hyperpay.currency'),
             'method' => $method, 'save_card' => ! $merchant && $saveCard && HyperPay::canSave($method), 'merchant_reference' => $this->reference(),
             'user_id' => $user->id, 'source' => 'owner', ...$mk['fields'],
         ]);
@@ -300,9 +301,20 @@ class Billing
             'plan_id' => $p->plan_id, 'cycle' => $p->cycle, 'periods' => 1, 'amount' => $p->amount,
             'method' => $p->method === 'card' ? 'card' : $p->method, 'reference' => Str::limit((string) ($p->gateway_id ?: $p->merchant_reference), 100, ''),
             'note' => $p->recurring ? 'تجديد تلقائي' : null,
-            'marketer_id' => $p->marketer_id, 'list_amount' => $p->list_amount, 'discount' => (float) $p->discount,
+            'marketer_id' => $p->marketer_id, 'list_amount' => $p->list_amount, 'discount' => (float) $p->discount, 'breakdown' => $p->breakdown,
         ], null, $p->id);
         $p->subscription_payment_id = $record->id;
+    }
+
+    /** سعر الاشتراك للمنشأة: بشروط اشتراكها المحفوظة إن وُجد، وإلا حسب فئتها وأنشطتها */
+    private function planQuote(Establishment $est, ?Plan $plan, string $cycle): array
+    {
+        if (! $plan) {
+            return ['total' => 0.0];
+        }
+        $sub = Subscription::query()->where('establishment_id', $est->id)->first();
+
+        return $sub ? PlanPricing::forSubscription($sub->setRelation('establishment', $est), $plan, $cycle) : PlanPricing::forEstablishment($plan, $cycle, $est);
     }
 
     /**
@@ -354,9 +366,10 @@ class Billing
         Subscription::query()->with('plan')->where('status', 'active')->whereNull('cancel_requested_at')->tap($due)->orderBy('id')
             ->each(function (Subscription $sub) use (&$out) {
                 $plan = $sub->plan;
-                $amount = $plan?->is_active ? $plan->price($sub->cycle) : 0;
+                $q = $plan?->is_active ? PlanPricing::forSubscription($sub, $plan, $sub->cycle) : null;
+                $amount = $q['total'] ?? 0;
                 $mk = $amount > 0 ? $this->marketerFields(Establishment::query()->find($sub->establishment_id), 'subscription', $plan->id, $sub->cycle, $amount) : ['amount' => $amount, 'fields' => []];
-                $ok = $this->renew($sub, 'subscription', $mk['amount'], fn () => ['plan_id' => $plan->id, 'cycle' => $sub->cycle, ...$mk['fields']]);
+                $ok = $this->renew($sub, 'subscription', $mk['amount'], fn () => ['plan_id' => $plan->id, 'cycle' => $sub->cycle, 'breakdown' => $q, ...$mk['fields']]);
                 $out[$ok ? 'renewed' : 'failed']++;
             });
 

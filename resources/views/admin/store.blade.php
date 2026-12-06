@@ -596,14 +596,19 @@
     </x-form-dialog>
 
     <x-form-dialog id="dlg-payment" :label="__('دفعة')" :action="route('admin.stores.payment', $store)" :hint="__('تمدد الفترة من نهايتها الحالية، أو من اليوم إذا انتهت، وتفعّل الاشتراك.')">
-        <div><label class="label">{{ __('الباقة') }}</label><select required name="plan_id" class="input" onchange="syncAmount()">@foreach ($plans as $p)<option value="{{ $p->id }}" data-monthly="{{ $p->price_monthly }}" data-yearly="{{ $p->price_yearly }}" data-biennial="{{ $p->price_biennial }}">{{ $p->name }}</option>@endforeach</select></div>
+        <div><label class="label">{{ __('الباقة') }}</label><select required name="plan_id" class="input" onchange="syncAmount()">@php
+            // سعر المتجر حسب فئة نشاطه وأنشطته الإضافية وشروط اشتراكه (TAS-3164)
+            $storeSub = \App\Models\Subscription::query()->where('establishment_id', $store->id)->first()?->setRelation('establishment', $store);
+            $storePrice = fn ($pl, $cy) => in_array($cy, $pl->cycles(), true) ? ($storeSub ? \App\Platform\PlanPricing::forSubscription($storeSub, $pl, $cy) : \App\Platform\PlanPricing::forEstablishment($pl, $cy, $store))['total'] : 0;
+        @endphp
+        @foreach ($plans as $p)<option value="{{ $p->id }}" data-monthly="{{ $storePrice($p, 'monthly') }}" data-yearly="{{ $storePrice($p, 'yearly') }}" data-biennial="{{ $storePrice($p, 'biennial') }}">{{ $p->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الدورة') }}</label><select required name="cycle" class="input" onchange="syncAmount()">@foreach (\App\Models\Subscription::CYCLES as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('عدد الفترات') }}</label><input required type="number" name="periods" value="1" min="1" max="36" class="input" oninput="syncAmount()"></div>
         <div><label class="label">{{ __('المبلغ') }}</label><input type="number" step="0.01" min="0" name="amount" class="input" required></div>
         @php
             // خصم مسوّق المنصة (TAS-2975) لكل باقة ودورة لفترة واحدة: يُطرح من المبلغ المقترح، وعمولته تُحسب من السعر قبل الخصم
             $mkDisc = [];
-            foreach ($plans as $pl) { foreach ($pl->cycles() as $cy) { $q = \App\Platform\Marketing::quote($store, $pl->id, $cy, $pl->price($cy)); if ($q) { $mkDisc[$pl->id][$cy] = $q['discount']; } } }
+            foreach ($plans as $pl) { foreach ($pl->cycles() as $cy) { $q = \App\Platform\Marketing::quote($store, $pl->id, $cy, $storePrice($pl, $cy)); if ($q) { $mkDisc[$pl->id][$cy] = $q['discount']; } } }
             $mkName = $store->marketer_id ? \App\Models\Marketer::find($store->marketer_id) : null;
         @endphp
         @if ($mkName)<p class="text-xs text-emerald-700 sm:col-span-2 dark:text-emerald-400" data-marketer-hint>{{ __('المتجر عن طريق المسوّق :name (:code): المبلغ المقترح بعد خصمه، والعمولة تُحسب تلقائيًا عند التسجيل.', ['name' => $mkName->name, 'code' => $mkName->code]) }}</p>@endif

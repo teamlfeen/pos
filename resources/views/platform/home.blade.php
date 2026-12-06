@@ -128,26 +128,41 @@
                 </div>
             </div>
             <p class="mt-3 text-center text-sm text-slate-500">{{ __('كلما طالت المدة قلّ سعر الشهر، والضمان نفسه في كل المدد.') }}</p>
+            @php $sectorTables = $plans->mapWithKeys(fn ($p) => [$p->id => \App\Platform\PlanPricing::table($p)]); @endphp
+            @if ($sectorTables->filter()->isNotEmpty())
+                {{-- سعر حسب فئة النشاط (TAS-3164): يظهر فقط إن حددت المنصة سعرًا خاصًا لفئة --}}
+                <div class="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm">
+                    <label for="sector-pick" class="text-slate-500">{{ __('نشاطك') }}</label>
+                    <select id="sector-pick" class="input w-auto" data-sector-pick>
+                        <option value="">{{ __('كل الأنشطة') }}</option>
+                        @foreach (\App\Support\ActivityCatalog::SECTORS as $key => $sector)<option value="{{ $key }}">{{ __($sector['label']) }}</option>@endforeach
+                    </select>
+                </div>
+            @endif
             <div @class(['mt-10 grid gap-5', 'lg:grid-cols-3' => $plans->count() > 1, 'mx-auto max-w-3xl' => $plans->count() === 1])>
                 @forelse ($plans as $plan)
                     @php $single = $plans->count() === 1; @endphp
-                    <div @class(['flex flex-col rounded-2xl border p-6', 'sm:p-8' => $single, 'border-slate-900 shadow-xl ring-1 ring-slate-900 dark:border-white dark:ring-white' => $plan->is_featured, 'border-slate-200 dark:border-slate-800' => ! $plan->is_featured])>
+                    <div data-sector-table="{{ json_encode((object) ($sectorTables[$plan->id] ?? [])) }}" @class(['flex flex-col rounded-2xl border p-6', 'sm:p-8' => $single, 'border-slate-900 shadow-xl ring-1 ring-slate-900 dark:border-white dark:ring-white' => $plan->is_featured, 'border-slate-200 dark:border-slate-800' => ! $plan->is_featured])>
                         <div class="flex items-center justify-between gap-2">
                             <h3 class="text-lg font-bold">{{ $plan->label('name') }}</h3>
                             @if ($plan->is_featured)<span class="badge">{{ __('الأكثر طلبًا') }}</span>@endif
                         </div>
                         @if ($plan->label('tagline'))<p class="mt-1 text-sm text-slate-500">{{ $plan->label('tagline') }}</p>@endif
                         @foreach ($plan->cycles() as $c)
-                            <div class="mt-5 hidden" data-price="{{ $c }}">
+                            @php $fmtN = fn ($v) => number_format($v, $v == floor($v) ? 0 : 2); $months = \App\Models\Plan::CYCLE_MONTHS[$c]; @endphp
+                            <div class="mt-5 hidden" data-price="{{ $c }}" data-months="{{ $months }}" data-base="{{ json_encode([$plan->price($c), $plan->perMonth($c), $plan->savingPct($c), (float) $plan->price_monthly]) }}">
                                 <div class="flex flex-wrap items-baseline gap-x-2">
-                                    <span class="text-4xl font-extrabold"><bdi>{{ number_format($plan->perMonth($c), $plan->perMonth($c) == floor($plan->perMonth($c)) ? 0 : 2) }}</bdi></span>
+                                    <span class="text-4xl font-extrabold"><bdi data-v="pm">{{ $fmtN($plan->perMonth($c)) }}</bdi></span>
                                     <span class="text-sm text-slate-500"><x-sar /> {{ __('/ شهريًا') }}</span>
-                                    @if ($c !== 'monthly' && $plan->savingPct($c) > 0)<s class="text-sm text-slate-400"><bdi>{{ number_format($plan->price_monthly) }}</bdi></s><span class="badge">{{ __('وفّر :pct%', ['pct' => $plan->savingPct($c)]) }}</span>@endif
+                                    @if ($c !== 'monthly')<s @class(['text-sm text-slate-400', 'hidden' => $plan->savingPct($c) <= 0]) data-v="was-wrap"><bdi data-v="was">{{ $fmtN((float) $plan->price_monthly) }}</bdi></s><span @class(['badge', 'hidden' => $plan->savingPct($c) <= 0]) data-v="pct-wrap">{!! str_replace(':pct', '<span data-v="pct">'.$plan->savingPct($c).'</span>', e(__('وفّر :pct%'))) !!}</span>@endif
                                 </div>
                                 <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
                                     @if ($c === 'monthly'){{ __('يُدفع كل شهر، وتلغي متى شئت.') }}
-                                    @else{{ __(':total ريال تُدفع مرة واحدة :per، وتوفّر :amount ريال.', ['total' => number_format($plan->price($c)), 'per' => $c === 'yearly' ? __('كل سنة') : __('كل سنتين'), 'amount' => number_format($plan->price_monthly * \App\Models\Plan::CYCLE_MONTHS[$c] - $plan->price($c))]) }}@endif
+                                    @else{!! strtr(e(__(':total ريال تُدفع مرة واحدة :per، وتوفّر :amount ريال.', ['per' => $c === 'yearly' ? __('كل سنة') : __('كل سنتين')])), [':total' => '<bdi data-v="total">'.$fmtN($plan->price($c)).'</bdi>', ':amount' => '<bdi data-v="save">'.$fmtN($plan->price_monthly * $months - $plan->price($c)).'</bdi>']) !!}@endif
                                 </p>
+                                @if (($extra = \App\Platform\PlanPricing::extraUnit($plan, $c)) > 0)
+                                    <p class="mt-1 text-xs text-slate-500" data-extra-activity>{{ __('النشاط الأول مشمول، وكل نشاط إضافي بـ :amount ريال :per.', ['amount' => $fmtN($extra), 'per' => ['monthly' => __('شهريًا'), 'yearly' => __('سنويًا'), 'biennial' => __('كل سنتين')][$c]]) }}</p>
+                                @endif
                             </div>
                         @endforeach
                         <ul @class(['mt-5 border-y border-slate-200 py-4 text-sm dark:border-slate-800', 'flex flex-wrap gap-x-6 gap-y-1' => $single, 'space-y-1' => ! $single])>
@@ -218,6 +233,21 @@
             });
         };
         sw.addEventListener('click', e => { const b = e.target.closest('[data-cycle]'); if (b) set(b.dataset.cycle); });
+        // سعر فئة النشاط المختارة (TAS-3164): الفئة بلا سعر خاص تعرض السعر الموحد
+        const pick = document.querySelector('[data-sector-pick]');
+        const fmt = (v) => Number(v).toLocaleString('en-US', {maximumFractionDigits: Number(v) % 1 ? 2 : 0, minimumFractionDigits: Number(v) % 1 ? 2 : 0});
+        pick?.addEventListener('change', () => {
+            document.querySelectorAll('[data-sector-table]').forEach(card => {
+                const table = JSON.parse(card.dataset.sectorTable || '{}')[pick.value] || {};
+                card.querySelectorAll('[data-price]').forEach(box => {
+                    const base = JSON.parse(box.dataset.base), c = box.dataset.price, months = +box.dataset.months;
+                    const [price, pm, pct] = table[c] || base, monthly = (table.monthly || [base[3]])[0];
+                    const put = (k, v) => box.querySelectorAll(`[data-v="${k}"]`).forEach(e => e.textContent = v);
+                    put('pm', fmt(pm)); put('total', fmt(price)); put('pct', pct); put('was', fmt(monthly)); put('save', fmt(Math.max(0, monthly * months - price)));
+                    box.querySelectorAll('[data-v="was-wrap"],[data-v="pct-wrap"]').forEach(e => e.classList.toggle('hidden', pct <= 0));
+                });
+            });
+        });
         set(sw.dataset.default || 'monthly');
     })();
 </script>

@@ -439,8 +439,8 @@ class PlatformTest extends TestCase
         $this->assertSame([0, 17, 40], array_map($plan->savingPct(...), $plan->cycles()));
 
         $this->get('/')->assertOk()->assertSee('data-default="yearly"', false)->assertSee('data-price="biennial"', false)
-            ->assertSee('وفّر 40%')->assertSee('2,160 ريال تُدفع مرة واحدة كل سنتين، وتوفّر 1,440 ريال.');
-        $this->get('/en')->assertSee('Save 40%')->assertSee('SAR 2,160 billed once every two years, saving you SAR 1,440.');
+            ->assertSeeText('وفّر 40%')->assertSeeText('2,160 ريال تُدفع مرة واحدة كل سنتين، وتوفّر 1,440 ريال.'); // الأرقام في وسوم تتبدل بفئة النشاط (TAS-3164)
+        $this->get('/en')->assertSeeText('Save 40%')->assertSeeText('SAR 2,160 billed once every two years, saving you SAR 1,440.');
         $this->signup(['until' => 'setup', 'cycle' => 'biennial'])->assertSee('value="biennial" checked', false)->assertSee('data-cycle-card="monthly"', false);
 
         // التسجيل لسنتين، ثم دفعة السنتين تمدد 24 شهرًا
