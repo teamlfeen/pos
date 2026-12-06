@@ -644,8 +644,15 @@
         <div class="max-h-[65dvh] space-y-2 overflow-y-auto px-5 pb-3">
             <div id="fAddrs" class="flex flex-wrap gap-2 empty:hidden" aria-label="{{ __('عناوينك المحفوظة') }}"></div>
             {{-- ابحث بالحي أو المكان أو الصق رابط خرائط Google، أو «موقعي»، ثم حرّك الدبوس إلى الباب --}}
-            @include('partials.map-search')
-            <div id="fMap" class="isolate h-64 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" aria-label="{{ __('انقر موقعك على الخريطة') }}"></div>
+            @include('partials.map-search', ['me' => '#fMe'])
+            {{-- «موقعي» زر عائم أسفل الخريطة (طلب حسن 06/12) --}}
+            <div class="relative">
+                <div id="fMap" class="isolate h-64 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800" aria-label="{{ __('انقر موقعك على الخريطة') }}"></div>
+                <button type="button" id="fMe" class="absolute bottom-9 left-2 z-[450] flex items-center gap-1.5 rounded-full bg-white px-3 py-2 text-sm font-semibold text-slate-900 shadow-md ring-1 ring-black/10 hover:bg-slate-50 disabled:opacity-60">
+                    <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
+                    {{ __('موقعي') }}
+                </button>
+            </div>
             <p id="fZone" class="text-sm text-slate-500" aria-live="polite">{{ __('ابحث عن المكان أو انقره على الخريطة، ثم اسحب الدبوس إلى الباب.') }}</p>
         </div>
         <div class="grid gap-2 border-t border-slate-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-800">
@@ -674,6 +681,8 @@
                             @if ($k === 'delivery') · <span data-delivery-terms>{{ implode(' · ', $w['terms']) }}</span>@endif
                             @if ($k === 'curbside') · {{ __('نوصله إلى سيارتك') }}@endif
                         </span>
+                        {{-- مكان الاستلام ظاهر قبل اختيار الطريقة (طلب حسن 06/12) --}}
+                        @if (in_array($k, ['pickup', 'curbside'], true) && ! empty($methods['point']))<span class="mt-1 flex items-center gap-1 text-xs font-semibold"><svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="min-w-0 truncate">{{ $methods['point']['name'] }}@if ($methods['point']['address']) — {{ $methods['point']['address'] }}@endif</span></span>@endif
                     </span>
                     <span class="text-xl text-slate-400" aria-hidden="true">{{ app()->getLocale() === 'en' ? '›' : '‹' }}</span>
                 </button>

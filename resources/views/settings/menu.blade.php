@@ -150,6 +150,7 @@
                         <span class="min-w-0 flex-1">
                             <span class="block text-lg font-bold">{{ __('مكان الاستلام') }}</span>
                             <span class="block text-sm text-slate-500">{{ $branch->isCloud() ? __('الفرع سحابي بلا محل: حدد نقطة الاستلام التي يأتي إليها الزبون في الاستلام ومن السيارة.') : __('يستلم الزبون من المحل. فعّل نقطة استلام إذا كان التسليم في مكان آخر، مثل بوابة مجمع المطابخ.') }}</span>
+                            @if ($branch->isCloud() && ! \App\Services\MenuOrdering::point($branch))<span class="mt-1 block text-sm font-semibold text-rose-600">{{ __('لا يظهر الاستلام للزبون حتى تفعّل نقطة الاستلام وتكتب اسمها، ليعرف مكانها قبل أن يطلب.') }}</span>@endif
                         </span>
                         <span class="flex shrink-0 items-center gap-2 text-sm font-semibold">
                             {{ __('نقطة استلام') }}

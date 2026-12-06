@@ -263,7 +263,10 @@ class MenuOrdering
             return $store ? array_values(array_filter(self::RETAIL, fn ($m) => self::settings($branch)[$m]['on'] && ($m === 'pickup' ? $store->offersPickup() : $store->delivery))) : [];
         }
 
-        return array_keys(array_filter(self::settings($branch), fn ($m) => $m['on']));
+        $on = array_keys(array_filter(self::settings($branch), fn ($m) => $m['on']));
+
+        // الفرع السحابي بلا نقطة استلام محددة: لا يعرف الزبون أين يستلم، فلا استلام حتى يحددها التاجر (طلب حسن 06/12)
+        return $branch->isCloud() && ! self::point($branch) ? array_values(array_diff($on, ['pickup', 'curbside'])) : $on;
     }
 
     /** قواعد التحقق لنموذج الإعدادات (الحقول بأسماء ordering[method][key]) */

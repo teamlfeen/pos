@@ -152,6 +152,31 @@ class PickupPointTest extends TestCase
         $this->assertArrayHasKey('dine_in', MenuOrdering::methods($this->branch));
     }
 
+    public function test_cloud_branch_hides_pickup_until_the_point_is_set_and_shows_it_before_ordering(): void
+    {
+        // طلب حسن 06/12: يعرف الزبون مكان الاستلام قبل أن يطلب، فلا استلام في الفرع السحابي بلا نقطة محددة
+        $this->branch->forceFill(['site_type' => 'cloud'])->save();
+        $this->enable(['pickup' => ['on' => 1], 'curbside' => ['on' => 1], 'delivery' => ['on' => 1, 'fee' => 10]]);
+        $this->assertSame(['delivery'], MenuOrdering::enabled($this->branch));
+        $this->order(['method' => 'pickup', 'name' => 'سعد', 'phone' => '0551239993'])->assertStatus(422);
+        $this->actingAs($this->owner)->get(route('menu-settings.index', ['branch' => $this->branch->id]))->assertSee('لا يظهر الاستلام للزبون حتى تفعّل نقطة الاستلام');
+        auth()->logout();
+
+        $this->enable(['pickup' => ['on' => 1], 'curbside' => ['on' => 1], 'delivery' => ['on' => 1, 'fee' => 10], 'point' => ['on' => 1, 'name' => 'بوابة مجمع المطابخ', 'address' => 'طريق الملك فهد']]);
+        $this->assertSame(['pickup', 'curbside', 'delivery'], MenuOrdering::enabled($this->branch));
+        // اسم النقطة وعنوانها تحت زر الطريقة في نافذة الاختيار الأولى
+        $this->get(route('branch.menu', $this->branch->menu_token))->assertOk()->assertSee('بوابة مجمع المطابخ — طريق الملك فهد');
+        $this->actingAs($this->owner)->get(route('menu-settings.index', ['branch' => $this->branch->id]))->assertDontSee('لا يظهر الاستلام للزبون حتى تفعّل نقطة الاستلام');
+    }
+
+    public function test_cloud_restaurant_onboarding_points_the_first_order_to_the_menu(): void
+    {
+        // طلب حسن 06/12: المطعم السحابي يستقبل أول طلب من المنيو، لا «فعّل إضافة المتجر الإلكتروني»
+        $this->branch->forceFill(['site_type' => 'cloud'])->save();
+        $this->actingAs($this->owner)->get(route('onboarding', 'sale'))->assertOk()->assertSee('شارك رابط منيوك')
+            ->assertSee($this->branch->fresh()->menuUrl(), false)->assertDontSee('فعّل إضافة المتجر الإلكتروني');
+    }
+
     public function test_signup_does_not_copy_the_owner_mobile_to_the_main_branch(): void
     {
         $this->assertNull($this->branch->phone);

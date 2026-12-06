@@ -17563,5 +17563,11 @@
     "حراري 80 مم": "Thermal 80 mm",
     "العربية": "Arabic",
     "الإنجليزية": "English",
-    "الملصق": "Label"
+    "الملصق": "Label",
+    "لا يظهر الاستلام للزبون حتى تفعّل نقطة الاستلام وتكتب اسمها، ليعرف مكانها قبل أن يطلب.": "Pickup is hidden from customers until you turn on the pickup point and name it, so they know where it is before ordering.",
+    "صمّم منيوك وحدد طرق الطلب: التوصيل والاستلام من نقطة.": "Design your menu and set how customers order: delivery and pickup point.",
+    "شارك رابط منيوك واستقبل أول طلب من عملائك.": "Share your menu link and receive your first customer order.",
+    "شارك رابط منيوك في حساباتك وواتساب. كل طلب يصلك في نقطة البيع وشاشة المطبخ لتؤكده، وتُصدر فاتورته عند الدفع.": "Share your menu link on your social accounts and WhatsApp. Every order reaches your POS and kitchen screen for you to confirm, and its invoice is issued on payment.",
+    "افتح منيوك": "Open your menu",
+    "طرق الطلب في المنيو": "Menu ordering methods"
 }

@@ -122,6 +122,20 @@ class AddonFitTest extends TestCase
         $this->assertSame([], AddonFit::starters('clothing'));
     }
 
+    public function test_retail_menu_fits_only_retail_activities_not_a_restaurant_mode_sweets_shop(): void
+    {
+        // طلب حسن 06/12: محل حلويات بوضع المطعم له منيو المطعم، فلا يُقترح له «المنيو الإلكتروني للتجزئة»
+        $this->setKind('sweets');
+        $est = $this->owner->establishment->fresh();
+        Activity::where(['establishment_id' => $est->id, 'is_active' => true])->update(['mode' => 'retail']);
+        $this->assertTrue(AddonFit::allowed($est, 'digital_menu'));
+        Activity::where(['establishment_id' => $est->id, 'is_active' => true])->update(['mode' => 'restaurant']);
+        $this->assertFalse(AddonFit::allowed($est, 'digital_menu'));
+        $this->assertContains('digital_menu', AddonFit::split($est)['other']);
+        $this->assertNotContains('digital_menu', AddonFit::suggestions($est));
+        $this->assertTrue(AddonFit::allowed($est, 'online_store'));
+    }
+
     public function test_platform_edits_the_map_for_an_addon(): void
     {
         $admin = PlatformAdmin::query()->firstOrFail();

@@ -53,7 +53,17 @@ class Onboarding
     /** الخطوات المناسبة للمنشأة: السحابية بلا خطوة الفرع والصندوق، وبعناوين الدفع الإلكتروني والمتجر وأول طلب */
     public function definitions(): array
     {
-        return $this->cloud() ? array_replace(array_diff_key(self::STEPS, ['branch' => 1]), self::CLOUD) : self::STEPS;
+        if (! $this->cloud()) {
+            return self::STEPS;
+        }
+        $steps = array_replace(array_diff_key(self::STEPS, ['branch' => 1]), self::CLOUD);
+        // المطعم السحابي يستقبل طلباته من المنيو الإلكتروني لا من المتجر (طلب حسن 06/12)
+        if ($this->restaurant()) {
+            $steps['channel'] = ['المنيو الإلكتروني', 'صمّم منيوك وحدد طرق الطلب: التوصيل والاستلام من نقطة.', 'cart'];
+            $steps['sale'] = ['أول طلب', 'شارك رابط منيوك واستقبل أول طلب من عملائك.', 'receipt'];
+        }
+
+        return $steps;
     }
 
     public static function for(Establishment $est): self

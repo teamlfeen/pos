@@ -101,7 +101,7 @@ final class AddonFit
         foreach (array_keys(Addons::ALL) as $key) {
             // ما لا تعرضه المنصة لهذه المنشأة (موقوفة أو للمنشآت الحالية فقط، TAS-3074) يظهر فقط إن كانت مفعّلة لها، بشارة «أوقفتها المنصة»
             $offered = AddonPolicy::offered($est, $key);
-            in_array($key, $enabled, true) || ($offered && self::fits($key, $kinds)) ? $fit[] = $key : $other[] = $key;
+            in_array($key, $enabled, true) || ($offered && self::fitsFor($est, $key, $kinds)) ? $fit[] = $key : $other[] = $key;
         }
 
         return ['fit' => $fit, 'other' => $other];
@@ -113,7 +113,25 @@ final class AddonFit
      */
     public static function allowed(?Establishment $est, string $key): bool
     {
-        return AddonPolicy::offered($est, $key) && (in_array($key, Addons::enabled($est), true) || self::fits($key, self::kindsOf($est)));
+        return AddonPolicy::offered($est, $key) && (in_array($key, Addons::enabled($est), true) || self::fitsFor($est, $key, self::kindsOf($est)));
+    }
+
+    /**
+     * المناسبة للمنشأة: كما في fits، إلا «المنيو الإلكتروني للتجزئة» فيعمل في فروع التجزئة فقط (BranchMenu::retail)،
+     * فلا يُقترح لنشاط حلويات أو مخبز يعمل بوضع المطعم، وله منيو المطعم (طلب حسن 06/12).
+     */
+    public static function fitsFor(?Establishment $est, string $key, array $kinds): bool
+    {
+        if ($key === 'digital_menu' && $est) {
+            $acts = Activity::where('establishment_id', $est->id)->where('is_active', true)->get(['kind', 'mode']);
+            if ($acts->isNotEmpty()) {
+                $retail = $acts->where('mode', 'retail')->pluck('kind')->filter()->values()->all();
+
+                return $retail !== [] && self::fits($key, $retail);
+            }
+        }
+
+        return self::fits($key, $kinds);
     }
 
     /** إضافات مناسبة لنشاط المنشأة ولم تُفعّل بعد، بلا «تناسب الكل» (اقتراحات خاصة بالنشاط) */
@@ -125,7 +143,7 @@ final class AddonFit
         }
 
         return array_values(array_filter(array_keys(Addons::ALL), fn ($k) => ($only === null || in_array($k, $only, true))
-            && ! self::rule($k)['all'] && ! in_array($k, $est->addons, true) && self::fits($k, $kinds)));
+            && ! self::rule($k)['all'] && ! in_array($k, $est->addons, true) && self::fitsFor($est, $k, $kinds)));
     }
 
     /** ما يُفعَّل عند التسجيل لهذا النشاط (فوق ما يحدده StoreProvisioner) */

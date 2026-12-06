@@ -71,32 +71,41 @@ export async function geoSearch(q, near = null) {
 
 // يربط شريط البحث وزر «موقعي» بخريطة: onPick(lat, lng, fromUser) بعد نقل الخريطة
 export function mapSearch(bar, map, onPick = () => {}) {
-    const q = bar.querySelector('[data-ms-q]'), hits = bar.querySelector('[data-ms-hits]'), go = bar.querySelector('[data-ms-go]'), me = bar.querySelector('[data-ms-me]');
+    // «موقعي» داخل الشريط، أو زر عائم على الخريطة يشير إليه data-me (نافذة عنوان التوصيل في المنيو)
+    const q = bar.querySelector('[data-ms-q]'), hits = bar.querySelector('[data-ms-hits]'), go = bar.querySelector('[data-ms-go]'),
+        me = bar.querySelector('[data-ms-me]') ?? (bar.dataset.me ? document.querySelector(bar.dataset.me) : null);
     const close = () => { hits.hidden = true; hits.innerHTML = ''; };
     const jump = (lat, lng, zoom = 16) => { map.setView([lat, lng], zoom); onPick(lat, lng); close(); };
     // نتيجة Google تُحضر إحداثياتها عند اختيارها فقط
     const choose = async (h) => { try { const p = h.loc ? await h.loc() : h; jump(p.lat, p.lng); } catch { hits.innerHTML = `<li class="px-3 py-2 text-sm text-red-600">${esc(t('تعذر تحديد هذا المكان. اختر غيره أو حرّك الخريطة.'))}</li>`; } };
+    let seq = 0, timer = null;
     const run = async () => {
+        clearTimeout(timer);
         const v = q.value.trim();
-        if (v.length < 2) return;
+        if (v.length < 2) return close();
+        const my = ++seq; // نتيجة طلب أقدم تصل بعد الأحدث لا تُعرض
         hits.hidden = false;
         hits.innerHTML = `<li class="px-3 py-2 text-sm text-slate-500">${esc(t('جارٍ البحث…'))}</li>`;
         try {
             const c = map.getCenter(), list = await geoSearch(v, { lat: c.lat, lng: c.lng });
+            if (my !== seq) return;
             if (list.length === 1 && (/^-?\d/.test(v) || LINK.test(v))) return choose(list[0]);
             hits.innerHTML = list.length
                 ? list.map((h, i) => `<li><button type="button" class="block w-full px-3 py-2 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800" data-i="${i}">${esc(h.name)}</button></li>`).join('')
                 : `<li class="px-3 py-2 text-sm text-slate-500">${esc(t('لا نتائج. جرّب اسم الحي مع المدينة.'))}</li>`;
             hits.onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) choose(list[+b.dataset.i]); };
         } catch (e) {
+            if (my !== seq) return;
             hits.innerHTML = `<li class="px-3 py-2 text-sm text-red-600">${esc(e?.message && e.message.length > 12 ? e.message : t('تعذر البحث الآن. حرّك الخريطة يدويًا.'))}</li>`;
         }
     };
     // Enter يبحث ولا يرسل النموذج
     q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } if (e.key === 'Escape') close(); });
     go.addEventListener('click', run);
+    // البحث أثناء الكتابة بعد توقف قصير (الرابط يُفتح بالإدراج أو Enter)
+    q.addEventListener('input', () => { clearTimeout(timer); if (!LINK.test(q.value.trim())) timer = setTimeout(run, 450); });
     q.addEventListener('paste', () => setTimeout(() => LINK.test(q.value.trim()) && run()));
-    me.addEventListener('click', () => {
+    me?.addEventListener('click', () => {
         if (!navigator.geolocation) return toast(t('المتصفح لا يدعم تحديد الموقع.'), 'warning');
         me.disabled = true;
         navigator.geolocation.getCurrentPosition(
