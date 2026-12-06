@@ -178,13 +178,13 @@ class TabbyIntegrationTest extends TestCase
         $order = OnlineOrder::latest('id')->first();
         $p = OnlinePayment::where('online_order_id', $order->id)->sole();
         $this->get(route('store.pay.back', [$order->public_token, $p->public_id, 'cancel']).'?payment_id='.$p->gateway_id)
-            ->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error', Tabby::CANCELLED);
+            ->assertRedirect(route('store.checkout', $order->store->slug).'?resume='.$order->public_token)->assertSessionHas('pay_error', Tabby::CANCELLED);
 
         $this->post(route('store.pay.start', $order->public_token), ['method' => 'tabby'])->assertRedirect();
         $p2 = OnlinePayment::where('online_order_id', $order->id)->latest('id')->first();
         BnplSimulator::decide($p2->gateway_id, false);
         $this->get(route('store.pay.back', [$order->public_token, $p2->public_id, 'failure']).'?payment_id='.$p2->gateway_id)
-            ->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error', Tabby::REJECTIONS['not_available']);
+            ->assertRedirect(route('store.checkout', $order->store->slug).'?resume='.$order->public_token)->assertSessionHas('pay_error', Tabby::REJECTIONS['not_available']);
     }
 
     public function test_refunds_go_through_tabby_with_a_reference_and_a_dashboard_refund_is_booked_once(): void

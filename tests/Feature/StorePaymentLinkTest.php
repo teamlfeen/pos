@@ -96,7 +96,7 @@ class StorePaymentLinkTest extends TestCase
         $this->place('card')->assertCreated();
         $p = OnlinePayment::latest('id')->first();
         $this->postJson('/payments/simulator/'.$p->checkout_id, ['number' => '4000 0000 0000 0002', 'month' => '12', 'year' => '2031'])->assertOk();
-        $this->get(route('store.link.result', $p->link_token))->assertRedirect(route('store.pay', $p->order->public_token))->assertSessionHas('error');
+        $this->get(route('store.link.result', $p->link_token))->assertRedirect(route('store.checkout', $p->order->store->slug).'?resume='.$p->order->public_token)->assertSessionHas('pay_error');
         $this->getJson(route('api.payments.verify', $p->link_token))->assertJson(['isSuccessful' => false, 'paymentStatus' => 'Failed'])->assertJsonPath('errorMessage', fn ($m) => is_string($m) && $m !== '');
     }
 

@@ -193,9 +193,14 @@ class StorePaymentController extends Controller
         if ($p->status === 'pending') {
             return redirect(StoreDomain::route('store.track', $order->public_token))->with('status', __('الدفع قيد التأكيد. يصل طلبك إلى المتجر فور تأكيده.'));
         }
-        $reason = StorePayments::failure($p);
+        $reason = StorePayments::failure($p) ?? __('لم تكتمل عملية الدفع.');
+        // طلب حسن #56 و#57: العائد دون دفع يعود إلى خطوة الدفع في إتمام الطلب، فيُلغى الطلب المعلّق هناك وتعود سلته (checkout.blade: resume).
+        // طلب لم يُنشأ من إتمام الطلب (رابط دفع من الفرع مثلًا) يبقى على صفحة الدفع
+        if (! $order->source && $order->store) {
+            return redirect(StoreDomain::route('store.checkout', $order->store->slug).'?resume='.$order->public_token)->with('pay_error', $reason);
+        }
 
-        return redirect(StoreDomain::route('store.pay', $order->public_token))->with('error', $reason ?? __('لم تكتمل عملية الدفع.'));
+        return redirect(StoreDomain::route('store.pay', $order->public_token))->with('error', $reason);
     }
 
     /** إشعار تابي أو تمارا: يُستخدم لتحديد الدفعة فقط، والحالة تُسأل من المزود */

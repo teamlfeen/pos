@@ -125,7 +125,7 @@ class StoreCardPayFormTest extends TestCase
 
         // علامة لا تطابق الـ entity ترفضها البوابة، والنتيجة من الخادم بالسبب
         $this->post($s['pay'], ['paymentBrand' => 'MADA', 'card.number' => '4464040000000007', 'shopperResultUrl' => $s['result']])->assertRedirect($s['result']);
-        $this->get($s['result'])->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error', 'بيانات البطاقة غير صحيحة.');
+        $this->get($s['result'])->assertRedirect(route('store.checkout', $order->store->slug).'?resume='.$order->public_token)->assertSessionHas('pay_error', 'بيانات البطاقة غير صحيحة.');
         $this->assertSame('failed', $p->fresh()->status);
 
         // محاولة جديدة = checkout جديد
@@ -133,7 +133,7 @@ class StoreCardPayFormTest extends TestCase
         $p = OnlinePayment::where('online_order_id', $order->id)->latest('id')->first();
         $this->post($s['pay'], ['paymentBrand' => 'VISA', 'card.number' => '4111111111111111', 'card.holder' => 'SARA AHMED', 'card.expiryMonth' => '12', 'card.expiryYear' => '2031', 'card.cvv' => '123', 'shopperResultUrl' => $s['result']])->assertRedirect(route('payments.simulator.3ds', $p->checkout_id));
         $this->pass3ds($p->checkout_id, 'cancel')->assertRedirect($s['result']);
-        $this->get($s['result'])->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error', 'أُلغيت العملية قبل إتمامها.');
+        $this->get($s['result'])->assertRedirect(route('store.checkout', $order->store->slug).'?resume='.$order->public_token)->assertSessionHas('pay_error', 'أُلغيت العملية قبل إتمامها.');
         $this->assertSame('failed', $p->fresh()->status);
         $this->assertSame('pending_payment', $order->fresh()->status);
         // ويعود إلى النموذج ليجرب بطاقة أخرى
@@ -243,7 +243,7 @@ class StoreCardPayFormTest extends TestCase
 
         $wrong = $code === '000000' ? '111111' : '000000';
         $this->post(route('payments.simulator.3ds.decide', $p->checkout_id), ['action' => 'verify', 'code' => $wrong])->assertRedirect($s['result']);
-        $this->get($s['result'])->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error', 'رمز التحقق غير صحيح، فلم يعتمد البنك العملية.');
+        $this->get($s['result'])->assertRedirect(route('store.checkout', $order->store->slug).'?resume='.$order->public_token)->assertSessionHas('pay_error', 'رمز التحقق غير صحيح، فلم يعتمد البنك العملية.');
         $this->assertSame(['failed', '100.380.401'], [$p->fresh()->status, $p->fresh()->result_code]);
         $this->assertSame('pending_payment', $order->fresh()->status);
         // لا قرار ثانٍ على الصفحة نفسها

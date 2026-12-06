@@ -1624,5 +1624,6 @@
     "نقلها قبل": "Move earlier",
     "نقلها بعد": "Move later",
     "إزالة الخلفية (خلفية شفافة)": "Remove background (transparent)",
-    "قبل إزالة الخلفية. ألغِ الاختيار للرجوع إلى الأصل.": "Before background removal. Uncheck to go back to the original."
+    "قبل إزالة الخلفية. ألغِ الاختيار للرجوع إلى الأصل.": "Before background removal. Uncheck to go back to the original.",
+    "اختر طريقة دفع أخرى، وسلتك كما كانت.": "Choose another payment method; your cart is as it was."
 }

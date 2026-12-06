@@ -301,7 +301,7 @@
 const CO = (() => {
     const products = {{ Illuminate\Support\Js::from(collect($products)->map(fn ($p) => \Illuminate\Support\Arr::only($p, ['id', 'name', 'group', 'variant', 'thumb', 'price', 'stock', 'digital', 'pre']))) }};
     const ZONES = {{ Illuminate\Support\Js::from($zones->map->payload()->values()) }};
-    const PROMO = 'store.promo.' + @json($store->slug), CART = 'store.cart.' + @json($store->slug), LEFT = 'store.left.' + @json($store->slug), ME = 'store.me', LOGGED = @json((bool) $customer), GUIDED = @json($guided);
+    const PROMO = 'store.promo.' + @json($store->slug), CART = 'store.cart.' + @json($store->slug), LEFT = 'store.left.' + @json($store->slug), PAY_ERROR = @json(session('pay_error')), ME = 'store.me', LOGGED = @json((bool) $customer), GUIDED = @json($guided);
     const $ = id => document.getElementById(id), money = v => (+v).toLocaleString('en', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
     const csrf = () => document.querySelector('meta[name=csrf-token]').content;
@@ -713,6 +713,9 @@ const CO = (() => {
     // وإن دُفع أو كانت دفعته قيد التأكيد يُفتح الطلب
     addEventListener('pageshow', async () => {
         const left = (() => { try { return JSON.parse(sessionStorage.getItem(LEFT) || 'null'); } catch { return null; } })();
+        // العودة من تمارا أو تابي أو البطاقة دون دفع (?resume=رمز الطلب): بلا سلة محفوظة لهذا الطلب في هذا المتصفح تُفتح صفحة دفعه كما كانت
+        const resume = new URLSearchParams(location.search).get('resume');
+        if (resume && !(left?.abandon || '').includes('/o/' + resume + '/')) { location.replace({{ Illuminate\Support\Js::from(\App\Support\StoreDomain::route('store.pay', str_repeat('0', 40))) }}.replace('0'.repeat(40), resume)); return; }
         if (!left?.abandon) return;
         sessionStorage.removeItem(LEFT);
         const btn = $('sendBtn');
@@ -723,20 +726,24 @@ const CO = (() => {
             if (!res.ok) throw new Error();
             if (data.state !== 'cancelled') { location.href = data.url; return; }
             (left.cart || []).forEach(([k, v]) => v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v));
-            sessionStorage.setItem(LEFT + '.done', '1');
-            location.reload();
+            sessionStorage.setItem(LEFT + '.done', PAY_ERROR || '1');
+            resume ? location.replace(location.pathname) : location.reload();
         } catch {
             btn.disabled = false; btn.textContent = sendLabel();
         }
     });
-    if (sessionStorage.getItem(LEFT + '.done')) {
+    const backFromPay = sessionStorage.getItem(LEFT + '.done');
+    if (backFromPay) {
         sessionStorage.removeItem(LEFT + '.done');
-        Cart.toast(__('أُلغي طلبك السابق لأنك رجعت قبل إتمام الدفع، وسلتك كما كانت.'));
+        Cart.toast(backFromPay === '1' ? __('أُلغي طلبك السابق لأنك رجعت قبل إتمام الدفع، وسلتك كما كانت.') : backFromPay + ' ' + __('اختر طريقة دفع أخرى، وسلتك كما كانت.'));
     }
     renderAddrs(); autoZone(); zoneInfo(); syncFulfilment(); refresh();
     // الضيف العائد ببياناته المحفوظة: خطوة البيانات مكتملة
     if (GUIDED && !LOGGED && !why('customer')) confirmed.add('customer');
+    // العائد من الدفع دون إتمامه يبدأ من خطوة الدفع ما دامت بياناته وطريقة استلامه مكتملة
+    if (GUIDED && backFromPay && confirmed.has('customer') && !why('fulfilment')) confirmed.add('fulfilment');
     steps();
+    if (GUIDED && backFromPay) sec(current()).scrollIntoView({block: 'start'});
     return {submit, newAddr: () => AddrDlg.open(null, saved)};
 })();
 </script>

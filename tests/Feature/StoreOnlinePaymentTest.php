@@ -160,7 +160,7 @@ class StoreOnlinePaymentTest extends TestCase
     public function test_unpaid_order_stays_hidden_from_the_merchant_and_declined_card_returns_to_the_pay_page(): void
     {
         [$order, , $res] = $this->payByCard('4000 0000 0000 0002');
-        $res->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error');
+        $res->assertRedirect(route('store.checkout', $order->store->slug).'?resume='.$order->public_token)->assertSessionHas('pay_error');
         $this->assertSame('pending_payment', $order->fresh()->status);
         $this->actingAs($this->owner)->get(route('online-orders.index'))->assertOk()->assertDontSee($order->number);
         $this->get(route('store.track', $order->public_token))->assertSee('أكمل الدفع');
@@ -205,7 +205,9 @@ class StoreOnlinePaymentTest extends TestCase
         $p = OnlinePayment::where('online_order_id', $order->id)->sole();
         $this->get($p->redirect_url)->assertOk()->assertSee('وضع المحاكاة');
         $back = $this->post(route('store.pay.decide', $p->gateway_id), ['approve' => 0])->headers->get('Location');
-        $this->get($back)->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error');
+        // طلب حسن #56: العودة إلى خطوة الدفع في إتمام الطلب بسبب الرفض، وهناك يُلغى الطلب المعلّق وتعود السلة
+        $this->get($back)->assertRedirect(route('store.checkout', $this->store->slug).'?resume='.$order->public_token)->assertSessionHas('pay_error');
+        $this->get(route('store.checkout', $this->store->slug).'?resume='.$order->public_token)->assertOk()->assertSee('PAY_ERROR = ', false);
         $this->assertSame('failed', $p->fresh()->status);
 
         // محاولة ثانية من صفحة الدفع
@@ -320,7 +322,9 @@ class StoreOnlinePaymentTest extends TestCase
         $this->post(route('store.pay.decide', $id), ['approve' => 1]);
         $code = BnplSimulator::find($id)['otp'];
         $back = $this->post(route('store.pay.simulate.check', $id), ['action' => 'verify', 'code' => $code === '000000' ? '111111' : '000000'])->headers->get('Location');
-        $this->get($back)->assertRedirect(route('store.pay', $order->public_token))->assertSessionHas('error');
+        // طلب حسن #56: العودة إلى خطوة الدفع في إتمام الطلب بسبب الرفض، وهناك يُلغى الطلب المعلّق وتعود السلة
+        $this->get($back)->assertRedirect(route('store.checkout', $this->store->slug).'?resume='.$order->public_token)->assertSessionHas('pay_error');
+        $this->get(route('store.checkout', $this->store->slug).'?resume='.$order->public_token)->assertOk()->assertSee('PAY_ERROR = ', false);
         $this->assertSame('failed', $p->fresh()->status);
         $this->assertSame('pending_payment', $order->fresh()->status);
     }
