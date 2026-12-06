@@ -1562,6 +1562,11 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::post('/reports/custom', [\App\Http\Controllers\CustomReportController::class, 'store'])->name('reports.custom.store');
+    Route::get('/reports/custom/{report}', [\App\Http\Controllers\CustomReportController::class, 'show'])->name('reports.custom.show');
+    Route::put('/reports/custom/{report}', [\App\Http\Controllers\CustomReportController::class, 'update'])->name('reports.custom.update');
+    Route::delete('/reports/custom/{report}', [\App\Http\Controllers\CustomReportController::class, 'destroy'])->name('reports.custom.destroy');
+    Route::get('/reports/custom/{report}/export/{format}', [\App\Http\Controllers\CustomReportController::class, 'export'])->where('format', 'xlsx|csv|pdf')->name('reports.custom.export');
     Route::get('/reports/{key}', [ReportController::class, 'show'])->where('key', '[a-z-]+')->name('reports.show');
     Route::get('/reports/{key}/export/{format}', [ReportController::class, 'export'])->where(['key' => '[a-z-]+', 'format' => 'xlsx|csv|pdf'])->name('reports.export');
 

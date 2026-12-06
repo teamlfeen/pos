@@ -15,6 +15,7 @@ use App\Models\PosVoid;
 use App\Models\Product;
 use App\Models\User;
 use App\Reports;
+use App\Reports\Custom\CustomReport;
 use App\Reports\Report;
 use App\Reports\ReportContext;
 use App\Services\SalesAnalytics;
@@ -73,12 +74,18 @@ class ReportController extends Controller
 
         return view('reports.index', [
             'groups' => collect(self::REPORTS)->filter(fn ($c) => $request->user()->can(self::permission($c)) && self::addonOn($c, $request->user()))->groupBy(fn ($c) => $c::group()),
-        ]);
+        ] + CustomReportController::indexData($request->user()));
     }
 
     public function show(Request $request, string $key): View
     {
-        [$report, $ctx, $rows, $totals] = $this->run($request, $key);
+        return $this->display($request, $this->find($request, $key));
+    }
+
+    /** عرض أي تقرير (أساسي أو مخصص) بفلاتره */
+    public function display(Request $request, Report $report): View
+    {
+        [$report, $ctx, $rows, $totals] = $this->run($request, $report);
         $user = $request->user();
         $estId = $user->establishment_id;
         $branchIds = $user->branchIds();
@@ -88,6 +95,7 @@ class ReportController extends Controller
         return view('reports.show', [
             'report' => $report, 'ctx' => $ctx, 'rows' => $rows, 'totals' => $totals,
             'columns' => $report->columns($ctx), 'cards' => $report->cards($ctx, $rows, $totals),
+            'chart' => $report instanceof CustomReport ? $report->chart($rows) : null,
             'options' => [
                 'branch' => $need('branch') && $branchIds->count() > 1 ? Branch::whereIn('id', $branchIds)->pluck('name', 'id') : null,
                 'department' => $need('department') ? Department::with('branch:id,public_id,code')->whereIn('branch_id', $branchIds)->get()->mapWithKeys(fn ($d) => [$d->id => $d->branch->code.' · '.$d->name]) : null,
@@ -121,18 +129,32 @@ class ReportController extends Controller
 
     public function export(Request $request, string $key, string $format): Response
     {
-        abort_unless(in_array($format, ['xlsx', 'csv', 'pdf'], true), 404);
-        [$report, $ctx, $rows, $totals] = $this->run($request, $key);
+        return $this->download($request, $this->find($request, $key), $format);
+    }
+
+    /** رؤوس الأعمدة والأسطر وسطر الإجمالي لملف Excel/CSV */
+    public static function table(Report $report, ReportContext $ctx, Collection $rows, ?array $totals): array
+    {
         $columns = $report->columns($ctx);
-        $name = $report::key().'-'.implode('_', $ctx->range->dates());
+        $lines = collect($rows)->map(fn ($row) => array_map(fn ($k) => $row[$k] ?? '', array_keys($columns)));
+        if ($totals) {
+            $lines->push(array_map(fn ($k) => $k === array_key_first($columns) ? __('الإجمالي') : ($totals[$k] ?? ''), array_keys($columns)));
+        }
+
+        return [array_map(fn ($c) => __($c[0]), array_values($columns)), $lines];
+    }
+
+    public function download(Request $request, Report $report, string $format): Response
+    {
+        abort_unless(in_array($format, ['xlsx', 'csv', 'pdf'], true), 404);
+        [$report, $ctx, $rows, $totals] = $this->run($request, $report);
+        $columns = $report->columns($ctx);
+        $name = ($report instanceof CustomReport ? 'report-'.$report->definition->public_id : $report::key()).'-'.implode('_', $ctx->range->dates());
 
         if ($format !== 'pdf') {
-            $lines = collect($rows)->map(fn ($row) => array_map(fn ($k) => $row[$k] ?? '', array_keys($columns)));
-            if ($totals) {
-                $lines->push(array_map(fn ($k) => $k === array_key_first($columns) ? __('الإجمالي') : ($totals[$k] ?? ''), array_keys($columns)));
-            }
+            [$headers, $lines] = self::table($report, $ctx, $rows, $totals);
 
-            return Spreadsheet::download($name, array_column($columns, 0), $lines, $format, mb_substr($report->title(), 0, 31));
+            return Spreadsheet::download($name, $headers, $lines, $format, mb_substr($report->name(), 0, 31));
         }
 
         $html = view('reports.pdf', [
@@ -144,7 +166,7 @@ class ReportController extends Controller
         $level = error_reporting(E_ALL & ~E_WARNING & ~E_NOTICE & ~E_DEPRECATED);
         try {
             $mpdf = new Mpdf(['tempDir' => $dir, 'format' => count($columns) > 7 ? 'A4-L' : 'A4', 'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 10, 'margin_bottom' => 12] + \App\Support\InvoicePdf::config());
-            $mpdf->SetTitle($report::title());
+            $mpdf->SetTitle($report->name());
             $mpdf->SetFooter('{PAGENO} / {nbpg}');
             $mpdf->WriteHTML($html);
             $pdf = $mpdf->Output('', 'S');
@@ -155,14 +177,20 @@ class ReportController extends Controller
         return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$name.'.pdf"']);
     }
 
-    /** @return array{0: Report, 1: ReportContext, 2: Collection, 3: ?array} */
-    private function run(Request $request, string $key): array
+    /** تقرير أساسي بمفتاحه بعد فحص الصلاحية والإضافة */
+    private function find(Request $request, string $key): Report
     {
         abort_unless($request->user()->can('reports'), 403);
         $class = collect(self::REPORTS)->first(fn ($c) => $c::key() === $key) ?? abort(404);
         abort_unless($request->user()->can(self::permission($class)), 403, __('هذا التقرير يحتاج صلاحية «:p».', ['p' => __(\App\Models\Role::CHILDREN['reports'][self::permission($class)])]));
         abort_unless(self::addonOn($class, $request->user()), 404);
-        $report = new $class;
+
+        return new $class;
+    }
+
+    /** @return array{0: Report, 1: ReportContext, 2: Collection, 3: ?array} */
+    private function run(Request $request, Report $report): array
+    {
         $ctx = new ReportContext($request, $request->user(), DateRange::fromRequest($request));
         $rows = $report->rows($ctx)->values();
 

@@ -56,6 +56,12 @@ Artisan::command('prepaid:amortize', function (PrepaymentService $service) {
 })->purpose('إطفاء المستحق من المصروفات المدفوعة مقدماً حتى الشهر الحالي');
 Schedule::command('prepaid:amortize')->dailyAt('00:10')->timezone(config('app.display_timezone'));
 
+// التقارير المخصصة المجدولة بالبريد (TAS-3128): يوميًا وأسبوعيًا (الأحد) وشهريًا (أول الشهر)
+Artisan::command('reports:send-scheduled', function (\App\Services\ScheduledReports $service) {
+    $this->info('تقارير مرسلة: '.$service->sendDue());
+})->purpose('إرسال التقارير المخصصة المجدولة بالبريد');
+Schedule::command('reports:send-scheduled')->dailyAt('07:00')->timezone(config('app.display_timezone'));
+
 Artisan::command('loyalty:expire', function (Loyalty $loyalty) {
     $this->info('نقاط منتهية: '.$loyalty->expire());
 })->purpose('إنهاء نقاط الولاء اللي فات تاريخها');
