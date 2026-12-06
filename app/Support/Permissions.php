@@ -42,7 +42,7 @@ class Permissions
     ];
 
     /** مسارات متاحة لكل مستخدم داخل حسابه (لوحة التحكم، والملف الشخصي، والإشعارات…) */
-    public const OPEN = ['dashboard', 'logout', 'me', 'preferences', 'my-notifications', 'brand', 'settings.home', 'subscription', 'password', 'payment-attachments', 'onboarding', 'print-jobs', 'parties.quick', 'desktop-link'];
+    public const OPEN = ['dashboard', 'logout', 'me', 'preferences', 'my-notifications', 'brand', 'settings.home', 'subscription', 'password', 'payment-attachments', 'onboarding', 'print-jobs', 'parties.quick', 'desktop-link', 'icons'];
 
     /**
      * القسم ← [التسمية، الصفحات]. الصفحة ← [التسمية، بادئات المسارات، الصلاحيات القديمة (أيٌّ منها؛ null = كل الأدوار)،
@@ -179,6 +179,7 @@ class Permissions
             'zatca' => ['الفوترة الإلكترونية', ['zatca'], ['settings']],
             'addons' => ['الإضافات', ['addons'], ['settings']],
             'message-credits' => ['رصيد الرسائل', ['message-credits'], ['settings']],
+            'platform-services' => ['خدمات المنصة (الإعلان والترويج)', ['platform-services'], ['settings']],
             'support' => ['دعم المنصة (تذاكر الدعم)', ['support'], ['settings']],
             'online-stores' => ['المتجر الإلكتروني', ['online-stores'], ['settings']],
             'integrations' => ['ربط زد وسلة', ['integrations'], ['settings']],

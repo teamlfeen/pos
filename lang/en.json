@@ -17785,5 +17785,6 @@
     "المبلغ من :min إلى :max ريال.": "The amount must be from :min to :max SAR.",
     "أقل مبلغ يختاره التاجر": "Lowest amount a merchant can choose",
     "أعلى مبلغ يختاره التاجر": "Highest amount a merchant can choose",
-    "يشحن التاجر أي مبلغ بينهما بجانب الباقات، ورصيده الإضافي نسبة أكبر باقة لا يزيد مبلغها عليه.": "Merchants can top up any amount in this range besides the packs; the bonus is that of the largest pack not above the amount."
+    "يشحن التاجر أي مبلغ بينهما بجانب الباقات، ورصيده الإضافي نسبة أكبر باقة لا يزيد مبلغها عليه.": "Merchants can top up any amount in this range besides the packs; the bonus is that of the largest pack not above the amount.",
+    "خدمات المنصة (الإعلان والترويج)": "Platform services (ads and promotion)"
 }
