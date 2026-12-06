@@ -1,6 +1,9 @@
     <table>
         @foreach ($invoice->payments as $p)
-            <tr><td>{{ $p->methodLabel($methods) }}@if ($p->terminal) <span dir="ltr">TID {{ $p->terminal->terminal_id }}</span>@endif @if ($p->giftCard)<br><span dir="ltr" style="font-size:.9em">{{ $p->giftLabel() }}</span>@endif</td><td class="n">{!! $amt($p->amount) !!}</td></tr>
+            @php $slip = $p->cardSlip(); @endphp
+            <tr><td>{{ $p->methodLabel($methods) }}@if ($p->terminal) <span dir="ltr">TID {{ $p->terminal->terminal_id }}</span>@endif @if ($p->giftCard)<br><span dir="ltr" style="font-size:.9em">{{ $p->giftLabel() }}</span>@endif
+                {{-- رقم الموافقة والبطاقة تلقائيًا من نتيجة جهاز الشبكة أو مما أدخله الكاشير (TAS-3113) --}}
+                @if ($slip && ($slip['approval'] || $slip['pan']))<br><span style="font-size:.9em">@if ($slip['approval'])رقم الموافقة <b dir="ltr">{{ $slip['approval'] }}</b>@endif @if ($slip['pan'])<span dir="ltr">{{ trim($slip['scheme'].' '.$slip['pan']) }}</span>@endif</span>@endif</td><td class="n">{!! $amt($p->amount) !!}</td></tr>
         @endforeach
         @if ((float) $invoice->change_due > 0)<tr><td>الباقي</td><td class="n">{!! $amt($invoice->change_due) !!}</td></tr>@endif
         @if ($loyalty && $on('loyalty'))

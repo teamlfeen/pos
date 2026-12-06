@@ -80,6 +80,16 @@
             <div class="c" style="font-size:.85em">تُستخدم كطريقة دفع في فروعنا، ولا تُستبدل نقدًا. امسح الرمز لمعرفة الرصيد.</div>
         </div>
     @endforeach
+    {{-- إيصال الشبكة من طابعة الفواتير (TAS-3113): لكل دفعة بطاقة جهازها مضبوط على «طابعة الفواتير»، نسخة العميل ثم نسخة التاجر، كل نسخة في صفحة تقصّها الطابعة --}}
+    @unless (request()->query('slip') === '0' || request()->query('copy') === 'accounting')
+        @foreach ($invoice->payments as $p)
+            @php $slip = $p->cardSlip(); @endphp
+            @continue(! $slip || $slip['receipt_print'] !== 'pos')
+            @foreach (['نسخة العميل' => 'CUSTOMER COPY', 'نسخة التاجر' => 'MERCHANT COPY'] as $copyAr => $copyEn)
+                @include('invoices.thermal.card-slip')
+            @endforeach
+        @endforeach
+    @endunless
 </div>
 @if (! $forPdf && request()->boolean('autoprint'))
     <script>addEventListener('load', () => setTimeout(() => print(), 200));</script>

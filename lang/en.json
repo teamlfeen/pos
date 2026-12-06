@@ -17350,5 +17350,9 @@
     "تصنيفات المطعم": "Restaurant categories",
     "عمود جانبي": "Side column",
     "صف أعلى الأصناف": "Row above the items",
-    "موضع التصنيفات في نقطة بيع المطعم والمقهى.": "Where the categories sit in the restaurant and café POS."
+    "موضع التصنيفات في نقطة بيع المطعم والمقهى.": "Where the categories sit in the restaurant and café POS.",
+    "رقم المرجع (RRN)": "Reference (RRN)",
+    "يطبعه جهاز الشبكة": "Printed by the card terminal",
+    "من طابعة الفواتير الحرارية بعد الفاتورة": "From the thermal invoice printer after the invoice",
+    "برقم الموافقة والبطاقة ورقم الجهاز، بنسختين للعميل والتاجر. أوقف طباعة الإيصال في جهاز الشبكة إن اخترت طابعة الفواتير.": "With the approval code, card and terminal number, in customer and merchant copies. Turn off receipt printing on the terminal if you choose the invoice printer."
 }

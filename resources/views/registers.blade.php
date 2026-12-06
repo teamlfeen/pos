@@ -12,7 +12,7 @@
                 <h2 class="text-lg font-bold">{{ $branch->name }}</h2>
                 <div class="flex gap-2">
                     <button type="button" class="btn btn-ghost" onclick='openForm("dlg-register", {branch_id: {{ $branch->id }}, printer_type: "thermal80", pos_mode: "{{ $pmLock['value'] ?? 'keys' }}", cat_layout: "side", auto_print: 0, is_active: 1})'>{{ __('+ صندوق') }}</button>
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-terminal", {branch_id: {{ $branch->id }}, integration: "manual", is_active: 1})'>{{ __('+ جهاز شبكة') }}</button>
+                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-terminal", {branch_id: {{ $branch->id }}, integration: "manual", receipt_print: "terminal", is_active: 1})'>{{ __('+ جهاز شبكة') }}</button>
                 </div>
             </div>
 
@@ -75,7 +75,7 @@
                                     <div class="mt-1 text-xs text-slate-500">{{ __('يُدخل الكاشير المبلغ في الجهاز ويسجّل رقم الموافقة.') }}</div>
                                 @endif
                             </td>
-                            <td><button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-terminal", {{ json_encode($terminal->only(["branch_id", "cash_register_id", "settlement_account_id", "name", "terminal_id", "merchant_id", "provider", "serial_number", "fee_percent", "integration", "driver", "is_active"]) + ["connection[host]" => $terminal->connection["host"] ?? null, "connection[port]" => $terminal->connection["port"] ?? null, "connection[secure]" => (bool) ($terminal->connection["secure"] ?? false)]) }}, "{{ route('manage.update', ['terminal', $terminal->id]) }}")'><x-icon name="edit" class="size-4" /></button></td>
+                            <td><button type="button" class="act" title="{{ __('تعديل') }}" aria-label="{{ __('تعديل') }}" onclick='openForm("dlg-terminal", {{ json_encode($terminal->only(["branch_id", "cash_register_id", "settlement_account_id", "name", "terminal_id", "merchant_id", "provider", "serial_number", "fee_percent", "integration", "receipt_print", "driver", "is_active"]) + ["connection[host]" => $terminal->connection["host"] ?? null, "connection[port]" => $terminal->connection["port"] ?? null, "connection[secure]" => (bool) ($terminal->connection["secure"] ?? false)]) }}, "{{ route('manage.update', ['terminal', $terminal->id]) }}")'><x-icon name="edit" class="size-4" /></button></td>
                         </tr>
                         @if ($terminal->transactions->isNotEmpty())
                             <tr>
@@ -132,6 +132,8 @@
         <div><label class="label">{{ __('الحساب التابع له (التسوية)') }}</label><select name="settlement_account_id" class="input" required>@foreach ($accounts->where('type', '!=', 'cash') as $a)<option value="{{ $a->id }}" @if ($a->branch_id && ! $a->all_branches) data-branch="{{ $a->branch_id }}" @endif>{{ $a->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('مربوط بصندوق') }}</label><select name="cash_register_id" class="input"><option value="">—</option>@foreach ($branches as $b)@foreach ($b->cashRegisters as $r)<option value="{{ $r->id }}" data-branch="{{ $b->id }}">{{ $r->name }}</option>@endforeach @endforeach</select></div>
         <div><label class="label">{{ __('عمولة البنك %') }}</label><input name="fee_percent" type="number" step="0.001" min="0" max="10" class="input" dir="ltr"></div>
+        <div><label class="label">{{ __('إيصال الشبكة') }}</label><select required name="receipt_print" class="input"><option value="terminal">{{ __('يطبعه جهاز الشبكة') }}</option><option value="pos">{{ __('من طابعة الفواتير الحرارية بعد الفاتورة') }}</option></select>
+            <p class="mt-1 text-xs text-slate-500">{{ __('برقم الموافقة والبطاقة ورقم الجهاز، بنسختين للعميل والتاجر. أوقف طباعة الإيصال في جهاز الشبكة إن اخترت طابعة الفواتير.') }}</p></div>
         <div class="fd-sec">{{ __('الربط') }}</div>
         <div><label class="label">{{ __('طريقة الربط') }}</label><select required name="integration" class="input" data-on-open onchange="this.form.querySelectorAll('[data-integrated]').forEach(e => e.hidden = this.value !== 'integrated')"><option value="manual">{{ __('يدوي (يُدخل الكاشير المبلغ)') }}</option><option value="integrated">{{ __('مربوط بالصندوق (ECR)') }}</option></select></div>
         <div data-integrated><label class="label">{{ __('مزود الربط') }}</label><select name="driver" class="input"><option value="">—</option>@foreach (TerminalManager::available() as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>

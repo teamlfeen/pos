@@ -509,6 +509,7 @@ class ManageController extends Controller
                 'name' => ['required', 'string', 'max:255'],
                 'terminal_id' => ['required', 'alpha_num', 'max:30', $uniqueInBranch('payment_terminals', 'terminal_id')],
                 'merchant_id' => ['nullable', 'alpha_num', 'max:30'],
+                'receipt_print' => ['sometimes', 'required', Rule::in(['terminal', 'pos'])], // إيصال الشبكة (TAS-3113)
                 'provider' => ['nullable', 'string', 'max:50'],
                 'serial_number' => ['nullable', 'string', 'max:50'],
                 'fee_percent' => ['nullable', 'numeric', 'min:0', 'max:10'],
