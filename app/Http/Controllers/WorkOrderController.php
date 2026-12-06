@@ -14,6 +14,7 @@ use App\Models\WorkOrderPhoto;
 use App\Services\WorkOrderService;
 use App\Support\Addons;
 use App\Support\Tailoring;
+use App\Support\WorkOrderPrint;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -274,11 +275,68 @@ class WorkOrderController extends Controller
     /** ورقة الموافقة: بيانات الأمر وبنوده وشروط المركز وخانة توقيع العميل */
     public function approval(Request $request, WorkOrder $order): View
     {
-        $this->own($request, $order);
-        $order->load('party', 'branch', 'location', 'technician:id,public_id,name', 'user:id,public_id,name');
-        $est = $request->user()->establishment;
+        return $this->sheet($request, $order, 'approval');
+    }
 
-        return view('work-orders.approval', ['order' => $order, 'est' => $est, 'terms' => WorkOrder::terms($est)]);
+    /** تقرير التسليم: ما تم والقطع والصور وتوقيع الاستلام */
+    public function report(Request $request, WorkOrder $order): View
+    {
+        return $this->sheet($request, $order, 'report');
+    }
+
+    /**
+     * يعرض ورقة من أوراق الأمر بإعدادات التاجر (WorkOrderPrint) وهوية المنشأة أو الفرع، وبلغة الورقة المختارة.
+     */
+    private function sheet(Request $request, WorkOrder $order, string $view): View
+    {
+        $this->own($request, $order);
+        $order->load('party', 'branch', 'location', 'technician:id,public_id,name', 'user:id,public_id,name', 'deposits', 'photos');
+        $est = $request->user()->establishment;
+        $s = WorkOrderPrint::settings($est);
+        app()->setLocale($s['lang']);
+
+        return view('work-orders.'.$view, ['order' => $order, 'est' => $est, 's' => $s, 'h' => WorkOrderPrint::head($order, $est, $s), 'terms' => WorkOrder::terms($est)]);
+    }
+
+    /** صفحة إعدادات أوراق أمر الشغل مع معاينة حية على آخر أمر */
+    public function printSettings(Request $request): View
+    {
+        $u = $this->guard($request);
+        abort_unless($u->can('settings'), 403);
+        $est = $u->establishment;
+        $sample = WorkOrder::where('establishment_id', $est->id)->whereIn('branch_id', $u->branchIds())->latest('id')->first();
+
+        return view('work-orders.print-settings', ['s' => WorkOrderPrint::settings($est, false), 'sample' => $sample, 'defaultColor' => WorkOrderPrint::color(['color' => null], $sample?->branch, $est)]);
+    }
+
+    /** حفظ إعدادات أوراق أمر الشغل */
+    public function printSettingsSave(Request $request): RedirectResponse
+    {
+        $u = $this->guard($request);
+        abort_unless($u->can('settings'), 403);
+        $max = WorkOrderPrint::TEXT_MAX;
+        $data = $request->validate([
+            'sections' => ['nullable', 'array'], 'sections.*' => ['nullable', 'boolean'],
+            'header' => ['nullable', 'string', 'max:'.$max], 'header_en' => ['nullable', 'string', 'max:'.$max],
+            'footer' => ['nullable', 'string', 'max:'.$max], 'footer_en' => ['nullable', 'string', 'max:'.$max],
+            'terms' => ['nullable', 'string', 'max:5000'], 'terms_en' => ['nullable', 'string', 'max:5000'],
+            'paper' => ['required', Rule::in(array_keys(WorkOrderPrint::PAPERS))],
+            'lang' => ['required', Rule::in(array_keys(WorkOrderPrint::LANGS))],
+            'color' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+        ]);
+        WorkOrderPrint::save($u->establishment, $data);
+
+        return back()->with('status', __('حُفظت إعدادات أوراق أمر الشغل.'));
+    }
+
+    /** صفحة تتبع الأمر للعميل (رابط موقّع في رمز QR بالإيصال): الحالة والموعد فقط، بلا أسعار ولا بيانات شخصية */
+    public function track(WorkOrder $order): View
+    {
+        $order->load('branch.establishment');
+        $est = $order->branch->establishment;
+        $s = WorkOrderPrint::settings($est, false);
+
+        return view('work-orders.track', ['order' => $order, 'est' => $est, 'h' => WorkOrderPrint::head($order, $est, $s)]);
     }
 
     /** تسجيل توقيع العميل على الموافقة (name) أو إلغاؤه (undo) */
@@ -349,18 +407,12 @@ class WorkOrderController extends Controller
     /** ملصق الجهاز: باركود رقم الأمر والعميل والجهاز (يُلصق على الجهاز أو مفتاح السيارة) */
     public function label(Request $request, WorkOrder $order): View
     {
-        $this->own($request, $order);
-        $order->load('party', 'branch');
-
-        return view('work-orders.label', ['order' => $order, 'est' => $request->user()->establishment]);
+        return $this->sheet($request, $order, 'label');
     }
 
     /** إيصال استلام للعميل (A5/حراري) */
     public function print(Request $request, WorkOrder $order): View
     {
-        $this->own($request, $order);
-        $order->load('party', 'branch', 'location', 'technician:id,public_id,name', 'deposits');
-
-        return view('work-orders.print', ['order' => $order, 'est' => $request->user()->establishment]);
+        return $this->sheet($request, $order, 'print');
     }
 }

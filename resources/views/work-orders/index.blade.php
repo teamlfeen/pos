@@ -1,7 +1,7 @@
 {{-- أوامر الشغل: تابات بالحالة (المفتوحة افتراضيًا)، وبحث بالرقم أو الجهاز أو العميل، وأمر جديد من نافذة --}}
 @php $st = \App\Models\WorkOrder::STATUSES; $open = (int) collect($counts)->except(['delivered', 'cancelled'])->sum(); @endphp
 <x-layouts.app :title="__('أوامر الشغل')">
-    <x-slot:actions>@can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-terms", {terms: @json(implode("\n", \App\Models\WorkOrder::terms(auth()->user()->establishment)))}, "{{ route('work-orders.terms') }}")'>{{ __('شروط المركز') }}</button>@endcan @if ($tailoring) @can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-tpl", {}, "{{ route('work-orders.tailoring.templates') }}")'>{{ __('قوالب القطع') }}</button>@endcan @endif <a href="{{ route('work-orders.appointments') }}" class="btn btn-ghost">{{ __('المواعيد') }}</a><button type="button" class="btn btn-primary" onclick="openForm('dlg-wo')">+ {{ __('أمر شغل') }}</button></x-slot:actions>
+    <x-slot:actions>@can('settings')<a href="{{ route('work-orders.print-settings') }}" class="btn btn-ghost">{{ __('أوراق أمر الشغل') }}</a>@endcan @if ($tailoring) @can('settings')<button type="button" class="btn btn-ghost" onclick='openForm("dlg-tpl", {}, "{{ route('work-orders.tailoring.templates') }}")'>{{ __('قوالب القطع') }}</button>@endcan @endif <a href="{{ route('work-orders.appointments') }}" class="btn btn-ghost">{{ __('المواعيد') }}</a><button type="button" class="btn btn-primary" onclick="openForm('dlg-wo')">+ {{ __('أمر شغل') }}</button></x-slot:actions>
 
     <div class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <x-stat :label="__('جديد')" :value="(int) ($counts['new'] ?? 0)" :tone="($counts['new'] ?? 0) ? 'warn' : null" />
@@ -90,11 +90,6 @@
         <div><label class="label" for="wo-date">{{ __('موعد التسليم المتوقع') }}</label><input id="wo-date" name="promised_on" type="date" class="input" min="{{ now(config('app.display_timezone'))->toDateString() }}"></div>
         <div class="sm:col-span-2"><label class="label" for="wo-notes">{{ __('ملاحظات داخلية') }}</label><textarea id="wo-notes" name="notes" rows="2" class="input" maxlength="2000"></textarea></div>
     </x-form-dialog>
-    @can('settings')
-        <x-form-dialog id="dlg-terms" :label="__('شروط المركز')" :action="route('work-orders.terms')" :hint="__('تُطبع في ورقة موافقة العميل. كل سطر بند.')" wide>
-            <div class="sm:col-span-2"><textarea name="terms" rows="8" class="input" maxlength="5000"></textarea></div>
-        </x-form-dialog>
-    @endcan
     @if ($tailoring)
         @can('settings')
             @include('work-orders._templates')

@@ -236,7 +236,7 @@ class WorkOrderTest extends TestCase
         // ورقة الموافقة بشروط المركز، وتسجيل التوقيع وإلغاؤه
         $this->actingAs($owner)->put(route('work-orders.terms'), ['terms' => "1. الضمان 30 يومًا على القطعة\n- لا ضمان على الكسر"])->assertRedirect();
         $this->assertSame(['الضمان 30 يومًا على القطعة', 'لا ضمان على الكسر'], WorkOrder::terms($owner->establishment->fresh()));
-        $this->get(route('work-orders.approval', $wo))->assertOk()->assertSee('ورقة موافقة على العمل')->assertSee('تغيير منفذ الشحن')->assertSee('لا ضمان على الكسر');
+        $this->get(route('work-orders.approval', $wo))->assertOk()->assertSee('موافقة على العمل')->assertSee('تغيير منفذ الشحن')->assertSee('لا ضمان على الكسر');
         $this->post(route('work-orders.approve', $wo), ['name' => ''])->assertSessionHasErrors('name');
         $this->post(route('work-orders.approve', $wo), ['name' => 'سالم'])->assertSessionHasNoErrors();
         $this->assertSame('سالم', $wo->fresh()->approved_name);

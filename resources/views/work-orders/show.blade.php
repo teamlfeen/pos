@@ -17,6 +17,7 @@
         @if ($order->isTailoring())<a href="{{ route('work-orders.tailor', $order) }}" target="_blank" class="btn btn-ghost">{{ __('بطاقة الخياط') }}</a>@endif
         <a href="{{ route('work-orders.label', $order) }}" target="_blank" class="btn btn-ghost">{{ __('ملصق باركود') }}</a>
         <a href="{{ route('work-orders.approval', $order) }}" target="_blank" class="btn btn-ghost">{{ __('ورقة الموافقة') }}</a>
+        @if (in_array($order->status, ['ready', 'delivered'], true))<a href="{{ route('work-orders.report', $order) }}" target="_blank" class="btn btn-ghost">{{ __('تقرير التسليم') }}</a>@endif
         @if ($wa)
             <a class="btn btn-ghost" target="_blank" rel="noopener" href="https://wa.me/{{ $wa }}?text={{ rawurlencode($order->status === 'ready'
                 ? __('السلام عليكم :name، :item جاهز للاستلام من :store (أمر الشغل :number).', ['name' => $order->customerLabel(), 'item' => $order->item, 'store' => auth()->user()->establishment->displayBrand(), 'number' => $order->number])

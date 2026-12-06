@@ -448,6 +448,8 @@ Route::middleware('throttle:60,1')->group(function () {
     Route::post('/book/{location}', [ServiceAppointmentController::class, 'publicStore'])->whereAlphaNumeric('location')->middleware(['signed', 'throttle:6,1,book'])->name('book.store');
     // رفع صور أمر الشغل من الهاتف (رمز QR مؤقت يظهر في صفحة الأمر)
     Route::get('/wo/{token}', [WorkOrderController::class, 'uploadPage'])->where('token', '[A-Za-z0-9]{40}')->name('work-orders.upload');
+    // تتبع أمر الشغل للعميل (رابط موقّع في رمز QR بإيصال الاستلام)
+    Route::get('/wo/t/{order}', [WorkOrderController::class, 'track'])->wherePublicId('order')->middleware(['signed', 'throttle:30,1'])->name('work-orders.track');
     Route::post('/wo/{token}', [WorkOrderController::class, 'uploadStore'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1')->name('work-orders.upload.store');
     Route::post('/q/{token}/respond', [QuotationController::class, 'publicRespond'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('quotations.public.respond');
 });
@@ -1045,6 +1047,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/{order}/approval', 'approval')->wherePublicId('order')->name('approval');
         Route::post('/{order}/approval', 'approve')->wherePublicId('order')->name('approve');
         Route::put('/terms', 'terms')->name('terms');
+        Route::get('/print-settings', 'printSettings')->name('print-settings');
+        Route::put('/print-settings', 'printSettingsSave')->name('print-settings.save');
+        Route::get('/{order}/report', 'report')->wherePublicId('order')->name('report');
     });
     // محلات الخياطة: مقاسات العميل وقوالب القطع (تحت إضافة الورشة باسم work-orders.*)
     Route::controller(TailoringController::class)->prefix('work-orders/tailoring')->name('work-orders.')->group(function () {

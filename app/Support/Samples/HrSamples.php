@@ -156,9 +156,11 @@ class HrSamples
                 ['type' => 'addition', 'text' => __('تركيب لاصقة حماية زجاجية')],
             ],
             'notes' => __('هذا أمر شغل عيّنة لمعاينة القالب.'), 'estimate' => 850, 'promised_on' => now()->addDays(3)->format('Y-m-d'), 'created_at' => now()]);
-        $order->setRelation('party', $party)->setRelation('branch', $branch)->setRelation('location', null)->setRelation('technician', $user);
+        $order->setRelation('party', $party)->setRelation('branch', $branch)->setRelation('location', null)->setRelation('technician', $user)
+            ->setRelation('user', $user)->setRelation('deposits', collect())->setRelation('photos', collect());
+        $s = \App\Support\WorkOrderPrint::settings($est);
 
-        return view('work-orders.print', ['order' => $order, 'est' => $est]);
+        return view('work-orders.print', ['order' => $order, 'est' => $est, 's' => $s, 'h' => \App\Support\WorkOrderPrint::head($order, $est, $s)]);
     }
 
     private static function rentalContract(Establishment $est, Branch $branch): View
