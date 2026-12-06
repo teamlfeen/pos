@@ -1038,6 +1038,8 @@
             p.sn.forEach(sn => byCode[sn] = {p, qty: 1, serial: sn}); // مسح IMEI/الرقم التسلسلي يضيف القطعة نفسها
             if (p.plu) byPlu[p.plu] = p;
         };
+        // أصناف رسوم تُضاف من الطلبات فقط، لا تظهر في الشبكة والبحث: التوصيل، وأجرة أمر الشغل
+        const FEE_SKUS = ['DELIVERY', 'WO-LABOUR'];
         products.forEach(indexProduct);
         // باركود الميزان (نفس ScaleBarcode::parse): البادئة + رقم الصنف + الوزن بالجرام أو السعر بالهللة + رقم تحقق
         function scaleHit(v) {
@@ -1254,7 +1256,7 @@
             if (!q) return [];
             // كل كلمة يجب أن توجد، بأي ترتيب
             const words = q.split(' ');
-            const hits = products.filter(p => p.sku !== 'DELIVERY' && words.every(w => hay(p).includes(w)));
+            const hits = products.filter(p => !FEE_SKUS.includes(p.sku) && words.every(w => hay(p).includes(w)));
             const list = groupList(hits);
             // رقم الصنف المطابق أولًا، ثم ما يبدأ رقمه أو اسمه بالنص، ثم ما فيه النص متصلًا، ثم الباقي بالترتيب
             const rank = p => { const sku = fold(p.sku), name = fold(p.name); return sku === q ? 4 : sku.startsWith(q) ? 3 : name.startsWith(q) ? 2 : hay(p).includes(q) ? 1 : 0; };
@@ -3277,7 +3279,7 @@
             if (codeHit(q)) return [codeHit(q)];
             const sc = scaleHit(q); if (sc?.p) return [sc];
             const words = fold(q).split(' ');
-            return products.filter(p => p.sku !== 'DELIVERY' && words.every(w => hay(p).includes(w))).slice(0, 8).map(p => ({p, qty: 1}));
+            return products.filter(p => !FEE_SKUS.includes(p.sku) && words.every(w => hay(p).includes(w))).slice(0, 8).map(p => ({p, qty: 1}));
         }
         let pcAlts = [];
         function pcShow(hit) {
@@ -3475,7 +3477,7 @@
         let tileCat = '', tileList = [];
         function renderTiles() {
             if (!TOUCH && !REST) return;
-            const all = products.filter(p => p.sku !== 'DELIVERY'), cur = tileCat === '' ? null : +tileCat;
+            const all = products.filter(p => !FEE_SKUS.includes(p.sku)), cur = tileCat === '' ? null : +tileCat;
             const trail = cur === null ? [] : (all.find(p => p.cpath?.some(c => c[0] === cur))?.cpath || []);
             if (cur !== null && !trail.length) tileCat = '';
             const upto = trail.slice(0, trail.findIndex(c => c[0] === cur) + 1), kids = new Map();
@@ -3569,7 +3571,7 @@
                 const paint = () => { $('favPinned').innerHTML = draft.map(row).join('') || `<li class="py-2 text-center text-xs text-slate-500">${__('لا أصناف مثبتة.')}</li>`; };
                 const hits = () => {
                     const q = $('favQ').value.trim().toLowerCase();
-                    const found = q ? products.filter(p => p.sku !== 'DELIVERY' && !draft.includes(p.id) && [p.name, p.en, p.sku].some(v => v && String(v).toLowerCase().includes(q))).slice(0, 8) : [];
+                    const found = q ? products.filter(p => !FEE_SKUS.includes(p.sku) && !draft.includes(p.id) && [p.name, p.en, p.sku].some(v => v && String(v).toLowerCase().includes(q))).slice(0, 8) : [];
                     $('favHits').innerHTML = found.map(p => `<button type="button" data-addfav="${p.id}" class="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800"><span class="truncate" dir="auto">${esc(tileName(p))}</span><span class="text-xs text-slate-500">+ ${__('تثبيت')}</span></button>`).join('');
                 };
                 $('favEdit').addEventListener('click', () => { draft = [...data.pinned]; $('favQ').value = ''; hits(); paint(); $('favDlg').showModal(); $('favQ').focus(); });
@@ -3990,7 +3992,7 @@
             (p.alts || []).forEach(([id, k]) => seen.has(id) || seen.set(id, k));
             if (p.gk) products.forEach(x => x.gk === p.gk && x.id !== p.id && !seen.has(x.id) && seen.set(x.id, 'generic'));
             let list = [...seen].map(([id, k]) => ({p: products.find(x => x.id === id), k})).filter(a => a.p && a.p.id !== p.id && !a.p.out);
-            if (!list.length && p.category_id) list = products.filter(x => x.id !== p.id && x.category_id === p.category_id && !x.out && x.sku !== 'DELIVERY'
+            if (!list.length && p.category_id) list = products.filter(x => x.id !== p.id && x.category_id === p.category_id && !x.out && !FEE_SKUS.includes(x.sku)
                 && (!p.price || (x.price >= p.price * 0.5 && x.price <= p.price * 1.5)) && availOf(x) > 0).slice(0, 6).map(x => ({p: x, k: 'suggested'}));
             return list.sort((a, b) => (availOf(b.p) > 0) - (availOf(a.p) > 0) || ALT_ORDER[a.k] - ALT_ORDER[b.k] || a.p.price - b.p.price);
         }

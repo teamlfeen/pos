@@ -156,10 +156,27 @@ class WorkOrder extends Model
                 'discount' => (float) ($i['discount'] ?? 0), 'net' => $calc['net'], 'vat' => $calc['vat'], 'vat_rate' => (float) $tax['vat_rate'], 'total' => $calc['line_total'],
             ];
         }
+        // قيمة الأمر المكتوبة بلا بنود أعمال = أجرة العمل: سطر خدمة يُرحَّل إلى الفاتورة والقطع فوقه (طلب حسن #18)
+        if ((float) $this->estimate > 0 && ! array_filter($lines, fn ($l) => ! $l['part'])) {
+            $p = self::labourProduct($est);
+            $tax = \App\Services\Tax::forSale($p, $est);
+            $calc = \App\Services\Pricing::line(1, (float) $this->estimate, 0, $tax['vat_rate'], (bool) $est->prices_include_vat);
+            $lines[] = ['product_id' => $p->id, 'name' => __('أجرة العمل'), 'sku' => null, 'part' => false, 'added' => false, 'fee' => true,
+                'quantity' => 1.0, 'unit' => Product::unitLabel($p->unit), 'price' => (float) $this->estimate, 'discount' => 0.0,
+                'net' => $calc['net'], 'vat' => $calc['vat'], 'vat_rate' => (float) $tax['vat_rate'], 'total' => $calc['line_total']];
+        }
         $sum = fn ($k, $f = null) => round(array_sum(array_column($f ? array_filter($lines, $f) : $lines, $k)), 2);
 
         return ['lines' => $lines, 'net' => $sum('net'), 'vat' => $sum('vat'), 'total' => $sum('total'),
             'parts' => $sum('total', fn ($l) => $l['part']), 'services' => $sum('total', fn ($l) => ! $l['part'])];
+    }
+
+    /** صنف خدمة «أجرة العمل» للمنشأة، يحمل قيمة الأمر حين لا بنود أعمال فيه. معروض للبيع لتحمّله نقطة البيع مع الطلب، ومستبعد من شبكتها وبحثها كرسوم التوصيل */
+    public static function labourProduct(Establishment $est): Product
+    {
+        return Product::withTemplates()->where('establishment_id', $est->id)->where('sku', 'WO-LABOUR')->first()
+            ?? Product::create(['establishment_id' => $est->id, 'sku' => 'WO-LABOUR', 'name' => 'أجرة العمل', 'name_en' => 'Labour', 'type' => 'service', 'unit' => 'pcs',
+                'price' => 0, 'cost' => 0, 'is_active' => true, 'is_purchasable' => false]);
     }
 
     /** ما يُحفظ في الفاتورة (invoices.meta.work_order): الأمر سطرًا رئيسيًا بقيمته، وتحته بنوده */

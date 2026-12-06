@@ -83,7 +83,7 @@
                 <div class="text-sm">{{ __('الإجمالي') }} <span id="wo-lines-total" class="font-bold tabular-nums">0.00</span> <x-sar class="text-[0.85em] opacity-70" /></div></div>
             <p class="mt-1 text-xs text-slate-500">{{ __('اختياري عند الاستلام. الأجرة صنف من نوع «خدمة»، والسعر الفارغ يعني سعر الصنف.') }}</p>
         </div>
-        <div><label class="label" for="wo-est">{{ __('التكلفة التقديرية') }}</label><input id="wo-est" name="estimate" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr"></div>
+        <div><label class="label" for="wo-est">{{ __('قيمة أمر الشغل') }}</label><input id="wo-est" name="estimate" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr"></div>
 
         <div class="fd-sec">{{ __('الموعد') }}</div>
         <div><label class="label" for="wo-tech">{{ __('الفني') }}</label><select id="wo-tech" name="technician_id" class="input"><option value="">{{ __('— لاحقًا —') }}</option>@foreach ($technicians as $t)<option value="{{ $t->id }}">{{ $t->name }}</option>@endforeach</select></div>

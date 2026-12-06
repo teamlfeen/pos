@@ -51,6 +51,8 @@ class WorkOrderTest extends TestCase
         $this->get(route('work-orders.photos.show', [$wo, $ph]))->assertOk()->assertHeader('Content-Type', 'image/webp');
         // الصورة تُعاين في نافذة (مجموعة واحدة للتنقل) بدل تبويب جديد
         $this->get(route('work-orders.show', $wo))->assertOk()->assertSee('data-preview="image" data-preview-group="wo-photos"', false)->assertSee('قبل');
+        // بلا بنود ولا قيمة للأمر لا يُرسل طلب فاتورة
+        $this->put(route('work-orders.update', $wo), ['estimate' => null])->assertSessionHasNoErrors();
         $this->post(route('work-orders.invoice', $wo), ['cash_register_id' => $register->id])->assertSessionHasErrors('items');
         $this->put(route('work-orders.update', $wo), ['lines' => 1, 'items' => [['product_id' => $product->id, 'quantity' => 1]]])->assertSessionHasNoErrors();
         $this->post(route('work-orders.status', $wo), ['status' => 'ready'])->assertSessionHasNoErrors();
@@ -77,6 +79,48 @@ class WorkOrderTest extends TestCase
         // الإضافة موقوفة: الشاشة تحوّل إلى قسم الإضافات
         $this->put(route('addons.update', 'workshop'), ['on' => 0]);
         $this->get(route('work-orders.index'))->assertRedirect();
+    }
+
+    /** طلب حسن #18: قيمة الأمر بلا بنود أعمال تُرحَّل «أجرة العمل» والقطع فوقها (WO-JZ-1-000003: قيمة 5 وقطعة 10) */
+    public function test_work_order_value_without_labour_lines_is_invoiced_as_labour_with_the_parts(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $owner = User::where('email', 'admin@sabeel.test')->first();
+        $cashier = User::where('email', 'cashier@sabeel.test')->first();
+        $register = CashRegister::whereHas('openSession')->whereIn('branch_id', $cashier->branchIds())->first();
+        $part = Product::where('establishment_id', $owner->establishment_id)->where('type', 'stock')->where('is_active', true)->where('price', '>', 0)->first();
+
+        $this->actingAs($owner)->post(route('work-orders.store'), [
+            'branch_id' => $register->branch_id, 'customer_name' => 'حسن', 'item' => 'كامري', 'kind' => 'vehicle', 'problem' => 'فحص', 'estimate' => 5,
+            'items' => [['product_id' => $part->id, 'quantity' => 1, 'price' => 10]],
+        ])->assertRedirect();
+        $wo = WorkOrder::firstOrFail();
+        $cost = $wo->costing();
+        $this->assertCount(2, $cost['lines']);
+        $this->assertSame([10.0, 5.0], [$cost['parts'], $cost['services']]);
+        $this->assertTrue($cost['lines'][1]['fee']);
+        $this->get(route('work-orders.show', $wo))->assertOk()->assertSee('أجرة العمل')->assertSee('قيمة أمر الشغل')->assertDontSee('الفرق عن التقدير');
+
+        $this->post(route('work-orders.invoice', $wo), ['cash_register_id' => $register->id])->assertSessionHasNoErrors();
+        $req = $wo->fresh()->invoiceRequest;
+        $labour = WorkOrder::labourProduct($owner->establishment);
+        $this->assertSame([$part->id, $labour->id], array_column($req->items, 'product_id'));
+        $this->assertSame(5, (int) $req->items[1]['price']);
+
+        $id = $this->actingAs($cashier)->postJson(route('invoice-requests.accept', $req), ['payments' => [['method' => 'cash', 'amount' => 100000]]])->assertCreated()->json('id');
+        $invoice = \App\Models\Invoice::with('items')->findOrFail($id);
+        $this->assertCount(2, $invoice->items);
+        $this->assertEqualsWithDelta($cost['total'], (float) $invoice->total, 0.01);
+        $this->assertEqualsWithDelta(15, (float) $invoice->total, 0.01);
+        $this->assertSame([$labour->id], $invoice->workOrder()['labour']);
+        // نقطة البيع تحمّل سطر الأجرة مع الطلب (الصنف في قائمتها، ومستبعد من الشبكة والبحث)
+        $this->actingAs($cashier)->get(route('pos', ['register' => $register->id]))->assertOk()->assertSee('"sku":"WO-LABOUR"', false)->assertSee("const FEE_SKUS = ['DELIVERY', 'WO-LABOUR'];", false);
+        $this->artisan('accounting:check', ['establishment' => $owner->establishment_id])->assertExitCode(0);
+
+        // مع بنود أعمال تبقى القيمة تقديرًا فلا تُضاف أجرة
+        $wo2 = WorkOrder::create(['establishment_id' => $owner->establishment_id, 'branch_id' => $register->branch_id, 'kind' => 'vehicle', 'number' => 'WO-T-2', 'item' => 'x', 'problem' => 'y', 'estimate' => 300, 'status' => 'new', 'user_id' => $owner->id,
+            'items' => [['product_id' => $labour->id, 'quantity' => 1, 'price' => 120]]]);
+        $this->assertCount(1, $wo2->costing()['lines']);
     }
 
     public function test_invoice_carries_the_work_order_as_a_main_line_with_its_parts_and_labour(): void

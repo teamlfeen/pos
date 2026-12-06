@@ -17403,5 +17403,9 @@
     "اضغط مرتين للتكبير": "Double-tap to zoom",
     "التالية": "Next",
     "معرض صور الصنف": "Item photo gallery",
-    "حتى :n صور، تظهر بعد الصورة الرئيسية في معرض المنيو وصفحة المنتج بترتيبها هنا. اختر عدة صور معًا، وصورة مربعة أو أفقية بعرض 1600 بكسل تبقى واضحة عند التكبير.": "Up to :n photos, shown after the main image in the menu and product page gallery in this order. You can pick several at once; a square or landscape photo 1600 px wide stays sharp when zoomed."
+    "حتى :n صور، تظهر بعد الصورة الرئيسية في معرض المنيو وصفحة المنتج بترتيبها هنا. اختر عدة صور معًا، وصورة مربعة أو أفقية بعرض 1600 بكسل تبقى واضحة عند التكبير.": "Up to :n photos, shown after the main image in the menu and product page gallery in this order. You can pick several at once; a square or landscape photo 1600 px wide stays sharp when zoomed.",
+    "أجرة العمل": "Labour",
+    "قيمة أمر الشغل": "Work order value",
+    "بلا بنود أعمال تُرحَّل إلى الفاتورة «أجرة العمل» والقطع فوقها، ومع بنود الأعمال تبقى تقديرًا للمقارنة.": "Without labour lines it goes to the invoice as “Labour” with the parts on top; with labour lines it stays an estimate for comparison.",
+    "أضف القطع أو الأجور، أو اكتب قيمة الأمر، أولًا.": "Add parts or labour, or enter the order value, first."
 }

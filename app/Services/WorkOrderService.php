@@ -121,8 +121,8 @@ class WorkOrderService
     /** طلب فاتورة إلى صندوق الفرع بالقطع والأجور، والكاشير يحصّل ويصدر الفاتورة */
     public function requestInvoice(WorkOrder $order, int $registerId, User $user): \App\Models\InvoiceRequest
     {
-        if (! $order->items) {
-            throw ValidationException::withMessages(['items' => __('أضف القطع أو الأجور أولًا.')]);
+        if (! $order->items && ! ((float) $order->estimate > 0)) {
+            throw ValidationException::withMessages(['items' => __('أضف القطع أو الأجور، أو اكتب قيمة الأمر، أولًا.')]);
         }
         if ($order->invoice_request_id && in_array($order->invoiceRequest?->status, ['pending', 'accepted'], true)) {
             throw ValidationException::withMessages(['items' => __('أُرسل طلب الفاتورة مسبقًا (:number).', ['number' => $order->invoiceRequest->number])]);
@@ -131,8 +131,13 @@ class WorkOrderService
 
         // السعر يُثبَّت من الأمر (السعر المكتوب أو سعر الصنف الآن)، فإجمالي الفاتورة = إجمالي الأمر بلا عروض تلقائية
         $order->loadMissing('establishment');
-        $prices = array_column($order->costing()['lines'], 'price');
-        $items = array_map(fn ($i, $k) => ['price' => $prices[$k] ?? ($i['price'] ?? null)] + $i, $order->items, array_keys($order->items));
+        $lines = $order->costing()['lines'];
+        $prices = array_column($lines, 'price');
+        $items = array_map(fn ($i, $k) => ['price' => $prices[$k] ?? ($i['price'] ?? null)] + $i, $order->items ?? [], array_keys($order->items ?? []));
+        // أجرة العمل من قيمة الأمر (WorkOrder::costing) سطرًا في الطلب
+        if ($fee = collect($lines)->firstWhere('fee', true)) {
+            $items[] = ['product_id' => $fee['product_id'], 'unit_id' => null, 'quantity' => 1, 'price' => $fee['price'], 'discount' => 0];
+        }
 
         return DB::transaction(function () use ($order, $register, $user, $items) {
             $req = $this->requests->submit($register, [

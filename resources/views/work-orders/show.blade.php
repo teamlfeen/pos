@@ -152,7 +152,8 @@
                 <div class="grid gap-3 sm:grid-cols-3">
                     <div><label class="label" for="wo-tech">{{ $order->isTailoring() ? __('الخياط') : __('الفني') }}</label><select id="wo-tech" name="technician_id" class="input"><option value="">—</option>@foreach ($technicians as $t)<option value="{{ $t->id }}" @selected($order->technician_id === $t->id)>{{ $t->name }}</option>@endforeach</select></div>
                     <div><label class="label" for="wo-date">{{ __('موعد التسليم المتوقع') }}</label><input id="wo-date" name="promised_on" type="date" class="input" value="{{ $order->promised_on?->format('Y-m-d') }}"></div>
-                    <div><label class="label" for="wo-est">{{ __('التكلفة التقديرية') }}</label><input id="wo-est" name="estimate" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr" value="{{ $order->estimate }}"></div>
+                    <div><label class="label" for="wo-est">{{ __('قيمة أمر الشغل') }}</label><input id="wo-est" name="estimate" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr" value="{{ $order->estimate }}">
+                        <p class="mt-1 text-xs text-slate-500">{{ __('بلا بنود أعمال تُرحَّل إلى الفاتورة «أجرة العمل» والقطع فوقها، ومع بنود الأعمال تبقى تقديرًا للمقارنة.') }}</p></div>
                 </div>
                 <div><label class="label" for="wo-report">{{ $order->isTailoring() ? __('ما تم (القص، والبروفة، والتعديلات)') : __('الفحص وما تم إصلاحه') }}</label><textarea id="wo-report" name="report" rows="4" class="input" maxlength="5000" placeholder="{{ __('السبب، والقطع المستبدلة، والاختبار بعد الإصلاح…') }}">{{ old('report', $order->report) }}</textarea></div>
                 <div><label class="label" for="wo-notes">{{ __('ملاحظات') }}</label><textarea id="wo-notes" name="notes" rows="2" class="input" maxlength="2000">{{ old('notes', $order->notes) }}</textarea></div>
@@ -226,14 +227,15 @@
                 @php
                     $actual = $invoice ? (float) $invoice->total : $cost['total'];
                     $paid = $invoice ? (float) $invoice->paid : 0.0;
-                    $diff = $order->estimate !== null ? $actual - (float) $order->estimate : null;
+                    $fee = collect($cost['lines'])->contains('fee', true);
+                    $diff = $order->estimate !== null && ! $fee ? $actual - (float) $order->estimate : null;
                 @endphp
                 <dl class="space-y-1.5 text-sm">
                     <div class="flex justify-between"><dt class="text-slate-500">{{ __('الأعمال') }}</dt><dd class="tabular-nums">{{ number_format($cost['services'], 2) }}</dd></div>
                     <div class="flex justify-between"><dt class="text-slate-500">{{ __('قطع الغيار') }}</dt><dd class="tabular-nums">{{ number_format($cost['parts'], 2) }}</dd></div>
                     @if ($cost['vat'] > 0)<div class="flex justify-between"><dt class="text-slate-500">{{ __('منها الضريبة') }}</dt><dd class="tabular-nums">{{ number_format($cost['vat'], 2) }}</dd></div>@endif
                     <div class="flex justify-between border-t border-slate-200 pt-1.5 font-bold dark:border-slate-800"><dt>{{ __('الفعلي') }}</dt><dd class="tabular-nums">{{ number_format($actual, 2) }} <x-sar class="text-[0.85em] opacity-70" /></dd></div>
-                    @if ($order->estimate !== null)
+                    @if ($diff !== null)
                         <div class="flex justify-between"><dt class="text-slate-500">{{ __('التقديري') }}</dt><dd class="tabular-nums">{{ number_format((float) $order->estimate, 2) }}</dd></div>
                         <div class="flex justify-between"><dt class="text-slate-500">{{ __('الفرق عن التقدير') }}</dt><dd @class(['tabular-nums', 'text-rose-600' => $diff > 0.004, 'text-emerald-600' => $diff < -0.004]) dir="ltr">{{ ($diff > 0.004 ? '+' : '').number_format($diff, 2) }}</dd></div>
                     @endif
