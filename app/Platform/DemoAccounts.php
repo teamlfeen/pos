@@ -55,15 +55,20 @@ class DemoAccounts
 
     /**
      * كل خطوة تعمل فقط إن لم يكن ناتجها موجودًا، فالحساب الذي انقطع إنشاؤه يكتمل بتشغيل الأمر مرة أخرى، والمكتمل (له متجر) لا يُمس.
+     * روابط المعاينة (TAS-3176) تنشئ حسابًا مستقلًا من بيانات القالب: as = مفتاح الحساب (البريد والرابط)، وkind = النشاط المختار،
+     * وstore = هل يُنشأ المتجر الإلكتروني.
      *
+     * @param  array{as?:string, kind?:string, store?:bool}  $opt
      * @return array{status:string, email:string, store:?string, name:string}
      */
-    public function create(string $key, string $password): array
+    public function create(string $key, string $password, array $opt = []): array
     {
         $p = self::profiles()[$key] ?? throw new \InvalidArgumentException("Unknown demo account [{$key}]");
-        $email = self::email($key);
+        $as = $opt['as'] ?? $key;
+        $withStore = $opt['store'] ?? true;
+        $email = self::email($as);
         $owner = User::where('email', $email)->first();
-        if ($owner && OnlineStore::where('establishment_id', $owner->establishment_id)->exists()) {
+        if ($owner && ($withStore ? OnlineStore::where('establishment_id', $owner->establishment_id)->exists() : Invoice::where('establishment_id', $owner->establishment_id)->exists())) {
             // المعرض المكتمل يُستكمل بأسطوله وطلباته (TAS-3174) دون مساس بما أنشأه الزائر
             $added = $p['kind'] === 'car_dealer' && $this->showroom($owner);
 
@@ -71,16 +76,17 @@ class DemoAccounts
         }
         $status = $owner ? 'completed' : 'created';
         if (! $owner) {
-            $sector = ActivityCatalog::sectorOf($p['kind']);
+            $kind = $opt['kind'] ?? $p['kind'];
+            $sector = ActivityCatalog::sectorOf($kind);
             $plan = Plan::where('is_active', true)->orderByDesc('price_monthly')->first() ?? Plan::orderBy('sort')->firstOrFail();
             $owner = app(StoreProvisioner::class)->create([
                 'store_name' => $p['name'][0], 'store_name_other' => $p['name'][1], 'owner_name' => $p['owner'], 'email' => $email, 'password' => $password,
-                'phone' => '05'.str_pad((string) (50000000 + crc32($key) % 49999999), 8, '0', STR_PAD_LEFT), 'business_mode' => ActivityCatalog::SECTORS[$sector]['mode'] ?? 'retail', 'business_kind' => $p['kind'],
+                'phone' => '05'.str_pad((string) (50000000 + crc32($as) % 49999999), 8, '0', STR_PAD_LEFT), 'business_mode' => ActivityCatalog::SECTORS[$sector]['mode'] ?? 'retail', 'business_kind' => $kind,
             ], $plan, 'yearly', 365);
             $owner->forceFill(['email_verified_at' => now()])->save();
         }
         $est = $owner->establishment;
-        $est->update(['addons' => array_values(array_unique([...($est->addons ?? []), 'online_store'])),
+        $est->update(['addons' => array_values(array_unique([...($est->addons ?? []), ...($withStore ? ['online_store'] : [])])),
             'vat_number' => '3'.str_pad((string) (crc32('vat'.$key) % 1000000000), 12, '0', STR_PAD_LEFT).'03', 'cr_number' => '10'.str_pad((string) (crc32('cr'.$key) % 100000000), 8, '0', STR_PAD_LEFT)]);
         $register = CashRegister::whereHas('branch', fn ($q) => $q->where('establishment_id', $est->id))->firstOrFail();
         if (! $register->openSession) {
@@ -100,8 +106,10 @@ class DemoAccounts
         if (empty($p['rent']) && ! Invoice::where('establishment_id', $est->id)->exists()) {
             $this->sales($register, $owner, $customers, $products);
         }
-        OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id, 'slug' => self::slug($key),
-            'name' => $p['name'][0], 'is_active' => true, 'pickup' => true, 'require_login' => false, 'phone' => $owner->phone]);
+        if ($withStore) {
+            OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id, 'slug' => self::slug($as),
+                'name' => $p['name'][0], 'is_active' => true, 'pickup' => true, 'require_login' => false, 'phone' => $owner->phone]);
+        }
         if ($p['kind'] === 'car_dealer') {
             $this->showroom($owner);
         }
@@ -332,7 +340,7 @@ class DemoAccounts
      *
      * @return bool هل تغيّر شيء
      */
-    private function hideUnreal(\App\Models\Establishment $est): bool
+    public function hideUnreal(\App\Models\Establishment $est): bool
     {
         $phone = self::NO_PHONE;
         $other = fn ($q) => $q->whereNull('phone')->orWhere('phone', '!=', $phone);

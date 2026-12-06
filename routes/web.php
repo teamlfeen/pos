@@ -168,6 +168,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 // رابط الدخول المباشر لحسابات المعاينة فقط (TAS-3174): موقّع بمفتاح التطبيق، ولا يقبل أي حساب آخر
+Route::get('/preview/{link}/{sig}', \App\Http\Controllers\Auth\PreviewLoginController::class)->where(['link' => '[0-9]+', 'sig' => '[a-f0-9]{40}'])->middleware('throttle:20,1')->name('preview.enter');
 Route::get('/demo/{key}/{sig}', \App\Http\Controllers\Auth\DemoLoginController::class)->where(['key' => '[a-z0-9_-]{2,30}', 'sig' => '[a-f0-9]{32}'])->middleware('throttle:20,1')->name('demo.enter');
 
 Route::middleware('guest')->group(function () {
@@ -306,6 +307,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         });
         Route::post('/store-payments/lfeen-payments/domains', [Admin\LfeenMerchantController::class, 'addPlatformDomain'])->middleware('throttle:20,1')->name('store-payments.lfeen-payments.domains.store');
         Route::delete('/store-payments/lfeen-payments/domains/{domain}', [Admin\LfeenMerchantController::class, 'deletePlatformDomain'])->name('store-payments.lfeen-payments.domains.destroy');
+        // روابط المعاينة (TAS-3176)
+        Route::get('/preview-links', [Admin\PreviewLinkController::class, 'index'])->name('preview-links.index');
+        Route::post('/preview-links', [Admin\PreviewLinkController::class, 'store'])->middleware('throttle:10,1')->name('preview-links.store');
+        Route::put('/preview-links/{link}', [Admin\PreviewLinkController::class, 'update'])->whereNumber('link')->name('preview-links.update');
         Route::get('/plans', [Admin\PlanController::class, 'index'])->name('plans.index');
         Route::post('/plans', [Admin\PlanController::class, 'store'])->name('plans.store');
         Route::put('/plans/{plan}', [Admin\PlanController::class, 'update'])->name('plans.update');
