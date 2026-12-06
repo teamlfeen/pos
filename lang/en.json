@@ -17396,5 +17396,12 @@
     "عنوانك خارج نطاق التوصيل": "Your address is outside the delivery range",
     "الحد الأدنى :m": "Minimum :m",
     "تحديد": "Set",
-    "لا خامات بعد. أضف الخامة صنفًا مخزنيًا وألغِ «يُباع»، فتظهر هنا مكوّنًا للوصفة.": "No raw materials yet. Add the material as a stock item and untick “Sold”, and it will appear here as a recipe ingredient."
+    "لا خامات بعد. أضف الخامة صنفًا مخزنيًا وألغِ «يُباع»، فتظهر هنا مكوّنًا للوصفة.": "No raw materials yet. Add the material as a stock item and untick “Sold”, and it will appear here as a recipe ingredient.",
+    "يُطلب معه": "Goes well with",
+    "أضف «:x»": "Add “:x”",
+    "صور الصنف": "Item photos",
+    "اضغط مرتين للتكبير": "Double-tap to zoom",
+    "التالية": "Next",
+    "معرض صور الصنف": "Item photo gallery",
+    "حتى :n صور، تظهر بعد الصورة الرئيسية في معرض المنيو وصفحة المنتج بترتيبها هنا. اختر عدة صور معًا، وصورة مربعة أو أفقية بعرض 1600 بكسل تبقى واضحة عند التكبير.": "Up to :n photos, shown after the main image in the menu and product page gallery in this order. You can pick several at once; a square or landscape photo 1600 px wide stays sharp when zoomed."
 }

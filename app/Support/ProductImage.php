@@ -12,7 +12,7 @@ use Illuminate\Validation\ValidationException;
 /** صورة الصنف: تتصغّر لـ 800 بكسل وتتحفظ WebP (خفيفة لنقطة البيع والمتجر والتطبيق) */
 class ProductImage
 {
-    public const MAX = 800;
+    public const MAX = 1600; // بدقة تكفي التكبير في معرض الصنف (TAS-3125)، والبطاقات بالمصغرة
 
     /** المصغرة لبطاقات القائمة والقوائم (تكفي شاشة الجوال بكثافة 2x) */
     public const THUMB = 400;
@@ -48,6 +48,14 @@ class ProductImage
         $product->forceFill(['gallery' => [...$gallery, $path]])->save();
 
         return $path;
+    }
+
+    /** ترتيب صور المعرض بأسماء ملفاتها (TAS-3125): الأسماء المجهولة تُتجاهل، والمنسية تبقى في آخره */
+    public static function orderGallery(Product $product, array $files): void
+    {
+        $gallery = collect($product->gallery ?? []);
+        $pos = array_flip(array_values($files));
+        $product->forceFill(['gallery' => $gallery->sortBy(fn ($p, $i) => [$pos[basename($p)] ?? PHP_INT_MAX, $i])->values()->all() ?: null])->save();
     }
 
     public static function removeFromGallery(Product $product, string $file): void

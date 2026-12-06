@@ -514,6 +514,15 @@ class ProductController extends Controller
         return response()->json(['gallery' => $product->galleryItems()]);
     }
 
+    public function orderGallery(Request $request, Product $product): JsonResponse
+    {
+        abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);
+        $data = $request->validate(['files' => ['required', 'array', 'max:'.ProductImage::MAX_GALLERY], 'files.*' => ['string', 'regex:/^[0-9]+-[a-z0-9]{10}\.webp$/']]);
+        ProductImage::orderGallery($product, $data['files']);
+
+        return response()->json(['gallery' => $product->galleryItems()]);
+    }
+
     public function removeGalleryImage(Request $request, Product $product, string $file): JsonResponse
     {
         abort_unless($request->user()->can('stock') && $product->establishment_id === $request->user()->establishment_id, 403);

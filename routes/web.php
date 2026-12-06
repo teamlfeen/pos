@@ -767,6 +767,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/products/{product}/image', [ProductController::class, 'uploadImage'])->name('products.image.upload');
     Route::delete('/products/{product}/image', [ProductController::class, 'removeImage'])->name('products.image.remove');
     Route::post('/products/{product}/gallery', [ProductController::class, 'addGalleryImage'])->name('products.gallery.store');
+    Route::put('/products/{product}/gallery', [ProductController::class, 'orderGallery'])->name('products.gallery.order');
     Route::delete('/products/{product}/gallery/{file}', [ProductController::class, 'removeGalleryImage'])->where('file', '[0-9]+-[a-z0-9]{10}\.webp')->name('products.gallery.destroy');
     Route::post('/products/{product}/video', [ProductController::class, 'storeVideo'])->middleware('throttle:20,1')->name('products.video.store');
     Route::delete('/products/{product}/video', [ProductController::class, 'removeVideo'])->name('products.video.destroy');

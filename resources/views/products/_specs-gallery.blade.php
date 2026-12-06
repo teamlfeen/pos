@@ -15,9 +15,9 @@
     <p class="mt-1 text-xs text-slate-500">{{ __('تظهر جدولًا في صفحة المنتج بالمتجر مع الماركة والرمز والوحدة، وبالإنجليزية لمن يتصفح بها. الصف بلا قيمة لا يُحفظ.') }}</p>
 </div>
 <div class="sm:col-span-2" id="galleryBox">
-    <div class="label">{{ __('صور إضافية لصفحة المنتج') }}</div>
+    <div class="label">{{ __('معرض صور الصنف') }}</div>
     <p class="text-xs text-slate-500" data-new-only>{{ __('احفظ الصنف أولًا ثم أضف الصور من «تعديل».') }}</p>
     <div class="flex flex-wrap gap-2" id="galleryList"></div>
-    <label class="btn btn-ghost mt-2 !py-1.5 text-sm" id="galleryAdd">+ {{ __('إضافة صورة') }}<input type="file" accept="image/*" class="sr-only" onchange="galleryUpload(this)"></label>
-    <p class="mt-1 text-xs text-slate-500">{{ __('حتى :n صور، تظهر بعد الصورة الرئيسية في معرض صفحة المنتج.', ['n' => \App\Support\ProductImage::MAX_GALLERY]) }}</p>
+    <label class="btn btn-ghost mt-2 !py-1.5 text-sm" id="galleryAdd">+ {{ __('إضافة صورة') }}<input type="file" accept="image/*" multiple class="sr-only" onchange="galleryUpload(this)"></label>
+    <p class="mt-1 text-xs text-slate-500">{{ __('حتى :n صور، تظهر بعد الصورة الرئيسية في معرض المنيو وصفحة المنتج بترتيبها هنا. اختر عدة صور معًا، وصورة مربعة أو أفقية بعرض 1600 بكسل تبقى واضحة عند التكبير.', ['n' => \App\Support\ProductImage::MAX_GALLERY]) }}</p>
 </div>

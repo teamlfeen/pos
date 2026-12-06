@@ -435,10 +435,13 @@
     <dialog id="mItem" class="m-auto w-full max-w-md overflow-hidden rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/50 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none dark:bg-slate-900 dark:text-slate-100" aria-labelledby="mItemName">
         {{-- عمود بطول الشاشة: الصورة بنسبتها حتى 40٪، والخيارات تتمرر، وزر الإضافة ظاهر دائمًا (BUG-3296) --}}
         <form method="dialog" id="mItemForm" class="flex max-h-[calc(100dvh-1rem)] flex-col">
-            <img id="mItemImg" alt="" class="hidden max-h-[40dvh] w-full shrink-0 bg-slate-100 object-cover align-bottom dark:bg-slate-800">
-            {{-- البقالة (TAS-2970): الفيديو بلا صوت مع أدوات التحكم، والمعرض بالصور المصغّرة --}}
-            <video id="mItemVideo" class="hidden h-52 w-full shrink-0 bg-black object-contain" controls muted playsinline preload="metadata"></video>
-            <div id="mThumbs" class="flex shrink-0 gap-1.5 overflow-x-auto px-5 pt-2 empty:hidden"></div>
+            {{-- معرض الصنف (TAS-3125): الفيديو (TAS-2970) ثم الصور شرائح تُسحب بنقاط تحتها وأسهم على الشاشة الكبيرة، والصورة بنسبتها دون قص، والضغط عليها يكبّرها --}}
+            <div id="mGal" class="relative hidden shrink-0 bg-slate-100 dark:bg-slate-800">
+                <div id="mSlides" class="flex snap-x snap-mandatory items-center overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"></div>
+                <button type="button" data-gs="-1" class="absolute start-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-slate-900 shadow max-sm:hidden" aria-label="{{ __('السابقة') }}"><svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+                <button type="button" data-gs="1" class="absolute end-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-slate-900 shadow max-sm:hidden" aria-label="{{ __('التالية') }}"><svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+                <div id="mDots" class="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center gap-1.5"></div>
+            </div>
             <div class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-slate-800">
                 <div class="min-w-0"><h3 id="mItemName" class="text-lg font-bold"></h3><div id="mItemTags" class="mt-1 flex flex-wrap gap-1 empty:hidden"></div><p id="mItemDesc" class="text-sm text-slate-500"></p><p id="mItemCal" class="mt-0.5 text-xs text-slate-500"></p></div>
                 <button type="button" class="grid size-8 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
@@ -447,6 +450,7 @@
                 <div id="mInfo" class="space-y-3 text-sm empty:hidden"></div>
                 <div id="mOpts" class="empty:hidden"></div>
                 <div id="mMods" class="space-y-4"></div>
+                <div id="mRel" class="empty:hidden"></div>
                 <div @class(['hidden' => ! $ordering])><label class="label" for="mNote">{{ __('ملاحظة على الصنف (اختياري)') }}</label><input id="mNote" class="input" maxlength="120" placeholder="{{ __('أي طلب خاص بهذا الصنف') }}"></div>
                 <p id="mItemErr" class="hidden text-sm font-semibold text-rose-600" role="alert"></p>
             </div>
@@ -459,6 +463,15 @@
                 @if ($ordering)<button class="btn btn-primary flex-1 justify-between"><span>{{ __('أضف إلى السلة') }}</span><b id="mItemSum" class="tabular-nums"></b></button>@else<span id="mViewHint" class="flex-1 text-sm text-slate-500"></span><b class="text-lg tabular-nums" id="mItemSum"></b>@endif
             </div>
         </form>
+    </dialog>
+    {{-- تكبير صور الصنف بملء الشاشة (TAS-3125): السحب بين الصور، والضغط مرتين يكبّر عند موضعه ويعيده --}}
+    <dialog id="mZoom" class="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-black p-0 text-white backdrop:bg-black" aria-label="{{ __('صور الصنف') }}">
+        <div id="zSlides" class="flex h-full snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"></div>
+        <span class="absolute start-3 top-[max(0.75rem,env(safe-area-inset-top))] rounded-full bg-black/60 px-2.5 py-1 text-sm tabular-nums"><bdi id="zCount" dir="ltr"></bdi></span>
+        <button type="button" class="absolute end-3 top-[max(0.75rem,env(safe-area-inset-top))] grid size-9 place-items-center rounded-full bg-black/60" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+        <button type="button" data-zs="-1" class="absolute start-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white shadow max-sm:hidden" aria-label="{{ __('السابقة') }}"><svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+                <button type="button" data-zs="1" class="absolute end-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white shadow max-sm:hidden" aria-label="{{ __('التالية') }}"><svg class="size-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+        <p class="pointer-events-none absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-xs text-white/70">{{ __('اضغط مرتين للتكبير') }}</p>
     </dialog>
 
     {{-- السلة والإرسال --}}
@@ -676,7 +689,7 @@
             const T = @js([
                 'pending' => __('طلبك بانتظار تأكيد الموظف'), 'accepted' => __('وصل طلبك إلى المطبخ ويُحضَّر الآن'), 'rejected' => __('اعتذر المطعم عن طلبك. اسأل النادل.'),
                 'waiter' => __('أُبلغ النادل، وسيأتيك قريبًا'), 'bill' => __('طلبت الحساب، وسيحضره النادل'), 'sent' => $direct ? __('وصل طلبك إلى المطبخ') : __('أُرسل طلبك'), 'called' => __('وصل طلبك إلى الموظفين'),
-                'opt_title' => __('اختر الخيار'), 'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
+                'opt_title' => __('اختر الخيار'), 'with' => __('يُطلب معه'), 'add_x' => __('أضف «:x»'), 'pick' => __('اختر «:g».'), 'max' => __('«:g»: :n على الأكثر.'), 'one' => __('اختر واحدًا'), 'upto' => __('حتى :n'), 'req' => __('إجباري'), 'opt' => __('اختياري'),
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
                 'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
@@ -761,8 +774,10 @@
             });
             // نص الموقع المختار: في شريط الطرق أعلى القائمة وفي السلة
             function paintWhere() {
-                const b = $('mWhere'), txt = !loc ? WT.where_none : zone ? WT.where_zone.replace(':z', zone.name) + ' · ' + (+zone.fee ? WT.fee + ' ' + money(zone.fee) : WT.free) + (+zone.min ? ' · ' + WT.min_short.replace(':m', money(zone.min)) : '') : WT.out_short;
-                if (b) { b.hidden = way !== 'delivery'; b.innerHTML = `<svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="truncate ${loc && !zone ? 'font-semibold text-rose-600' : ''}">${esc(txt)}</span><b class="shrink-0">${esc(loc ? WT.change : WT.set)}</b>`; }
+                // الشريط بالمنطقة والرسوم فقط (الحد الأدنى في السطر فوقه، فلا يُقص على الجوال)، والسلة بالحد الأدنى أيضًا
+                const b = $('mWhere'), bar = !loc ? WT.where_none : zone ? WT.where_zone.replace(':z', zone.name) + ' · ' + (+zone.fee ? WT.fee + ' ' + money(zone.fee) : WT.free) : WT.out_short;
+                const txt = bar + (zone && +zone.min ? ' · ' + WT.min_short.replace(':m', money(zone.min)) : '');
+                if (b) { b.hidden = way !== 'delivery'; b.innerHTML = `<svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="truncate ${loc && !zone ? 'font-semibold text-rose-600' : ''}">${esc(bar)}</span><b class="shrink-0">${esc(loc ? WT.change : WT.set)}</b>`; }
                 if ($('fWhere')) { $('fWhere').textContent = txt; $('fWhere').classList.toggle('text-rose-600', !!loc && !zone); }
                 if ($('fAddrOk')) $('fAddrOk').disabled = !zone;
             }
@@ -855,10 +870,10 @@
                 $('mItemTags').innerHTML = (cur.tags || []).filter(t => BADGES[['new', 'spicy'].includes(t) ? t : 'other']).map(t => `<span class="rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-bold dark:border-slate-600">${esc(TAGS[t])}</span>`).join('');
                 $('mItemCal').textContent = cur.cal && SHOW.cal ? T.cal.replace(':n', cur.cal) : '';
                 if ($('mViewHint')) $('mViewHint').textContent = cur.out ? T.out : T.ask;
-                $('mItemImg').classList.toggle('hidden', !cur.img || !SHOW.images); if (cur.img && SHOW.images) $('mItemImg').src = cur.img; else $('mItemImg').removeAttribute('src'); $('mNote').value = ''; $('mItemErr').classList.add('hidden');
-                paintMedia(); paintInfo(); paintOpts(); paintMods();
-                $('mItemBody').classList.toggle('hidden', !cur.mods.length && !cur.opts && !$('mCartBtn')); // العرض فقط بلا خيارات: لا شيء يُختار
-                paintItem(); $('mItem').showModal();
+                $('mNote').value = ''; $('mItemErr').classList.add('hidden');
+                paintMedia(); paintInfo(); paintOpts(); paintMods(); paintRel();
+                $('mItemBody').classList.toggle('hidden', !cur.mods.length && !cur.opts && !$('mCartBtn') && !$('mRel').innerHTML); // العرض فقط بلا خيارات: لا شيء يُختار
+                paintItem(); $('mItemBody').scrollTop = 0; if (!$('mItem').open) $('mItem').showModal();
             }
             // خيارات الشراء (TAS-3046): اختيار واحد إجباري، لكل خيار اسمه ووصفه وسعره، والنافد معطّل
             function paintOpts() {
@@ -869,7 +884,7 @@
                 if (e.target.name !== 'opt') return;
                 const keep = [...$('mMods').querySelectorAll(':checked')].map(i => i.value);
                 cur = MENU[+e.target.value]; qty = clampQ(cur.id, qty);
-                paintMods(keep); paintMedia(); paintInfo(); paintItem();
+                paintMods(keep); paintMedia(); paintInfo(); paintRel(); paintItem();
             });
             // الإضافات: كل مجموعة بخياراتها، وما اختاره الزبون يبقى عند تبديل خيار الشراء إن وُجد فيه
             function paintMods(keep = null) {
@@ -879,16 +894,64 @@
                         ${g.options.map(o => `<label class="flex items-center gap-3 rounded-lg px-1 py-1.5"><input type="${single ? 'radio' : 'checkbox'}" name="g${g.id}" value="${o.id}" ${(keep ? keep.includes(String(o.id)) : o.def) ? 'checked' : ''} class="size-4"><span class="flex-1">${esc(o.name)}</span>${o.price ? `<span class="text-sm tabular-nums text-slate-500">+${money(o.price)}</span>` : ''}</label>`).join('')}</fieldset>`;
                 }).join('');
             }
-            // المعرض والفيديو: الفيديو أولًا إن وُجد، ثم الصور، والصورة المصغّرة تبدّل العرض
-            function paintMedia(i = 0) {
-                const media = [...(cur.video ? [{v: cur.video.url, img: cur.video.poster || cur.img}] : []), ...(cur.gallery || (cur.img ? [cur.img] : [])).map(u => ({img: u}))];
-                const m = SHOW.images ? media[i] : null, vid = $('mItemVideo'), img = $('mItemImg');
-                vid.classList.toggle('hidden', !m?.v); img.classList.toggle('hidden', !m || !!m.v);
-                if (m?.v) { if (vid.getAttribute('src') !== m.v) { vid.src = m.v; if (m.img) vid.poster = m.img; } } else { vid.pause(); vid.removeAttribute('src'); }
-                if (m && !m.v) img.src = m.img; else img.removeAttribute('src');
-                $('mThumbs').innerHTML = SHOW.images && media.length > 1 ? media.map((x, k) => `<button type="button" data-m="${k}" class="relative size-14 shrink-0 overflow-hidden rounded-lg border-2 ${k === i ? 'border-slate-900 dark:border-white' : 'border-transparent opacity-70'}" aria-label="${k + 1}">${x.img ? `<img src="${esc(x.img)}" alt="" class="size-full object-cover">` : '<span class="block size-full bg-slate-200 dark:bg-slate-700"></span>'}${x.v ? '<span class="absolute inset-0 grid place-items-center bg-black/30 text-white">▶</span>' : ''}</button>`).join('') : '';
+            // المعرض (TAS-3125): الفيديو أولًا إن وُجد ثم الصور، شرائح تُسحب والنقطة الحالية تتبع السحب، والصورة تفتح بملء الشاشة
+            let media = [], gT, zTap = 0;
+            const sIdx = el => Math.round(Math.abs(el.scrollLeft) / (el.clientWidth || 1));
+            const sGo = (el, i, now) => el.scrollTo({left: (getComputedStyle(el).direction === 'rtl' ? -1 : 1) * i * el.clientWidth, behavior: now ? 'instant' : 'smooth'});
+            const sStep = (el, d) => sGo(el, Math.max(0, Math.min(el.children.length - 1, sIdx(el) + d)));
+            function paintMedia() {
+                media = SHOW.images ? [...(cur.video ? [{v: cur.video.url, img: cur.video.poster || cur.img}] : []), ...(cur.gallery || (cur.img ? [cur.img] : [])).map(u => ({img: u}))] : [];
+                $('mGal').classList.toggle('hidden', !media.length);
+                $('mSlides').innerHTML = media.map((m, k) => `<div class="flex w-full shrink-0 snap-center justify-center">${m.v
+                    ? `<video src="${esc(m.v)}" ${m.img ? `poster="${esc(m.img)}"` : ''} class="h-52 w-full bg-black object-contain" controls muted playsinline preload="metadata"></video>`
+                    : `<img src="${esc(m.img)}" alt="" data-z="${k}" class="max-h-[40dvh] w-full cursor-zoom-in object-contain" ${k ? 'loading="lazy"' : ''}>`}</div>`).join('');
+                $('mGal').querySelectorAll('[data-gs]').forEach(b => b.classList.toggle('!hidden', media.length < 2));
+                sGo($('mSlides'), 0, true); paintDots(0);
             }
-            $('mThumbs').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) paintMedia(+b.dataset.m); });
+            function paintDots(i) {
+                $('mDots').innerHTML = media.length > 1 ? media.map((m, k) => `<span class="h-2 rounded-full shadow ring-1 ring-black/10 transition-all ${k === i ? 'w-5 bg-white' : 'w-2 bg-white/60'}"></span>`).join('') : '';
+                [...$('mSlides').children].forEach((s, k) => k !== i && s.querySelector('video')?.pause());
+            }
+            $('mSlides').addEventListener('scroll', () => { clearTimeout(gT); gT = setTimeout(() => paintDots(sIdx($('mSlides'))), 60); });
+            $('mGal').addEventListener('click', e => {
+                const s = e.target.closest('[data-gs]'), z = e.target.closest('[data-z]');
+                if (s) sStep($('mSlides'), +s.dataset.gs); else if (z) zoom(+z.dataset.z);
+            });
+            // بملء الشاشة: الصور بدقتها، والضغط مرتين يكبّرها 2.5 مرة عند موضع الضغط (والسحب حينها يحرّك الصورة لا الشريحة)
+            function zoom(at) {
+                const imgs = media.map((m, k) => ({...m, k})).filter(m => !m.v), start = Math.max(0, imgs.findIndex(m => m.k === at));
+                $('zSlides').innerHTML = imgs.map(m => `<div class="flex h-full w-full shrink-0 snap-center overflow-auto" dir="ltr"><img src="${esc(m.img)}" alt="" class="m-auto size-full object-contain" draggable="false"></div>`).join('');
+                $('zSlides').style.overflowX = ''; $('mZoom').querySelectorAll('[data-zs]').forEach(b => b.classList.toggle('!hidden', imgs.length < 2));
+                $('mZoom').showModal(); sGo($('zSlides'), start, true); zCount();
+            }
+            const zCount = () => { const n = $('zSlides').children.length; $('zCount').textContent = n > 1 ? (sIdx($('zSlides')) + 1) + ' / ' + n : ''; $('zCount').parentElement.hidden = n < 2; };
+            $('zSlides').addEventListener('scroll', () => { clearTimeout(gT); gT = setTimeout(zCount, 60); });
+            $('mZoom').addEventListener('click', e => { const s = e.target.closest('[data-zs]'); if (s) sStep($('zSlides'), +s.dataset.zs); });
+            $('zSlides').addEventListener('click', e => {
+                const img = e.target.closest('img');
+                if (!img) return;
+                if (Date.now() - zTap > 350) { zTap = Date.now(); return; }
+                zTap = 0;
+                const box = img.parentElement, r = img.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height, on = !img.dataset.on;
+                img.dataset.on = on ? '1' : ''; img.className = on ? 'm-auto max-w-none shrink-0' : 'm-auto size-full object-contain';
+                img.style.width = on ? box.clientWidth * 2.5 + 'px' : '';
+                $('zSlides').style.overflowX = on ? 'hidden' : '';
+                if (on) { box.scrollLeft = fx * img.offsetWidth - box.clientWidth / 2; box.scrollTop = fy * img.offsetHeight - box.clientHeight / 2; }
+            });
+            $('mZoom').addEventListener('close', () => { $('zSlides').innerHTML = ''; });
+            // «يُطلب معه» (TAS-3125): المكملة المتاحة في المنيو تُضاف بضغطة، وما فيه اختيار إجباري (خيار شراء أو إضافة) يُفتح
+            function paintRel() {
+                const list = (cur.rel || []).map(id => MENU[id]).filter(p => p && !p.out), order = !!$('mCartBtn');
+                $('mRel').innerHTML = list.length ? `<p class="mb-1.5 text-sm font-bold">${esc(T.with)}</p><div class="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:thin]">${list.map(p => `<div class="flex w-32 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
+                    <button type="button" data-ro="${p.id}" class="text-start">${SHOW.images && (p.thumb || p.img) ? `<img src="${esc(p.thumb || p.img)}" alt="" class="aspect-[4/3] w-full bg-slate-100 object-cover dark:bg-slate-800" loading="lazy">` : ''}<span class="line-clamp-2 block px-2 pt-1.5 text-sm font-semibold leading-snug">${esc(p.card || p.name)}</span></button>
+                    <div class="mt-auto flex items-center justify-between gap-1 px-2 pt-1 pb-2"><b class="text-sm tabular-nums">${money(p.price)}</b>${order ? `<button type="button" data-ra="${p.id}" class="grid size-7 shrink-0 place-items-center rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900" aria-label="${esc(T.add_x.replace(':x', p.card || p.name))}">+</button>` : ''}</div></div>`).join('')}</div>` : '';
+            }
+            $('mRel').addEventListener('click', e => {
+                const o = e.target.closest('[data-ro]'), a = e.target.closest('[data-ra]'), p = MENU[(o || a)?.dataset.ro ?? a?.dataset.ra];
+                if (!p) return;
+                if (o || p.opts || p.mods.some(g => g.min)) return openItem(p.id);
+                addLine(p.id, Q(p.id).min, p.mods.flatMap(g => g.options.filter(x => x.def).map(x => ({id: x.id, name: x.name, price: x.price}))), '');
+            });
             // الحجم والعلامة، والمسببات بأيقوناتها، والقيمة الغذائية، والمواصفات، وقاعدة الكمية
             function paintInfo() {
                 const q = Q(cur.id), out = [];
@@ -900,7 +963,7 @@
                 if (q.step !== 1 || q.min > 1 || q.max) out.push(`<p class="text-xs text-slate-500">${esc([q.step !== 1 ? G.step.replace(':s', fmtQ(cur.id, q.step)) : null, q.max ? G.limits.replace(':min', fmtQ(cur.id, q.min)).replace(':max', fmtQ(cur.id, q.max)) : q.min > 1 ? G.from.replace(':min', fmtQ(cur.id, q.min)) : null].filter(Boolean).join(' · '))}</p>`);
                 $('mInfo').innerHTML = out.join('');
             }
-            $('mItem').addEventListener('close', () => $('mItemVideo').pause());
+            $('mItem').addEventListener('close', () => $('mSlides').querySelectorAll('video').forEach(v => v.pause()));
             const picked = () => cur.mods.flatMap(g => [...$('mMods').querySelectorAll(`[name=g${g.id}]:checked`)].map(i => g.options.find(o => o.id === +i.value)));
             function paintItem() {
                 $('mQty').textContent = fmtQ(cur.id, qty);
@@ -914,12 +977,14 @@
                     const err = n < g.min ? T.pick.replace(':g', g.name) : g.max && n > g.max ? T.max.replace(':g', g.name).replace(':n', g.max) : '';
                     if (err) { e.preventDefault(); $('mItemErr').textContent = err; $('mItemErr').classList.remove('hidden'); return; }
                 }
-                const mods = picked().map(o => ({id: o.id, name: o.name, price: o.price})), note = $('mNote').value.trim();
-                const key = cur.id + '|' + mods.map(o => o.id).sort().join(',') + '|' + note;
-                const same = cart.find(l => l.key === key);
-                same ? same.qty = clampQ(cur.id, same.qty + qty) : cart.push({key, id: cur.id, qty, mods, note});
-                save(); paintCart(); toast(cur.name + ' ✓');
+                addLine(cur.id, qty, picked().map(o => ({id: o.id, name: o.name, price: o.price})), $('mNote').value.trim());
             });
+            function addLine(id, q, mods, note) {
+                const key = id + '|' + mods.map(o => o.id).sort().join(',') + '|' + note;
+                const same = cart.find(l => l.key === key);
+                same ? same.qty = clampQ(id, same.qty + q) : cart.push({key, id, qty: q, mods, note});
+                save(); paintCart(); toast(MENU[id].name + ' ✓');
+            }
             document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => openItem(+b.dataset.p)));
 
             async function post(url, body) {

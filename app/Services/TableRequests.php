@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\DiningTable;
 use App\Models\KitchenTicket;
 use App\Models\Product;
+use App\Models\ProductRelation;
 use App\Models\RestaurantOrder;
 use App\Models\SoldOutItem;
 use App\Models\TableRequest;
@@ -65,6 +66,14 @@ class TableRequests
         $tr = fn ($m, string $f = 'name') => $en && filled($m->{$f.'_en'}) ? $m->{$f.'_en'} : $m->{$f};
         $gross = fn (float $price, float $vat) => Pricing::line(1, $price, 0, $vat, $incl)['line_total'];
 
+        // «يُطلب معه» (TAS-3125): المكملة من الصنف أو من أصله، والأصل (قالب المتغيرات) يُستبدل بأول متغير له في المنيو
+        $firstVariant = $products->whereNotNull('parent_id')->groupBy('parent_id')->map(fn ($v) => $v->first()->id);
+        $complements = ProductRelation::where(['establishment_id' => $est->id, 'kind' => 'complement'])
+            ->whereIn('product_id', $products->pluck('id')->merge($firstVariant->keys()))->orderBy('sort')->orderBy('id')->get(['product_id', 'related_id'])
+            ->groupBy('product_id')->map(fn ($r) => $r->map(fn ($r) => $firstVariant->get($r->related_id, $r->related_id))->unique()->values());
+        $rel = fn (Product $p) => $complements->get($p->id, collect())->merge($complements->get($p->parent_id, collect()))
+            ->reject(fn ($id) => $id === $p->id || $id === $firstVariant->get($p->parent_id))->unique()->take(6)->values()->all() ?: null;
+
         $groups = [];
         foreach ($products as $p) {
             $vat = (float) Tax::forSale($p, $est)['vat_rate'];
@@ -83,7 +92,7 @@ class TableRequests
                 ...array_filter([
                     'gallery' => count($g = $p->galleryUrls()) > 1 ? $g : null, 'video' => $p->videoInfo(), 'size' => $p->sizeLabel(),
                     'allergens' => array_column($p->allergenList(), 'code') ?: null, 'nutrition' => $p->nutritionRows() ?: null,
-                    'specs' => Product::localizedSpecs($p->specs) ?: null, 'brand' => $p->brand?->name,
+                    'specs' => Product::localizedSpecs($p->specs) ?: null, 'brand' => $p->brand?->name, 'rel' => $rel($p),
                 ]),
                 'q' => $p->orderRules(),
                 // خيارات الشراء (TAS-3046): المتغير يُجمع تحت أصله في بطاقة واحدة
@@ -141,7 +150,9 @@ class TableRequests
                 'img' => $opts->firstWhere('img')['img'] ?? null, 'thumb' => $opts->firstWhere('img')['thumb'] ?? null,
                 'price' => (float) ($prices->min() ?? $opts->min('price')), 'from' => $prices->unique()->count() > 1,
                 'out' => $opts->every(fn ($o) => $o['out']),
-                'opts' => $opts->map(fn ($o) => ['id' => $o['id'], 'name' => $o['opt'], 'desc' => $o['odesc'], 'price' => $o['price'], 'out' => $o['out'], 'q' => $o['q'], 'mods' => $o['mods'], 'img' => $o['img']])->all(),
+                'opts' => $opts->map(fn ($o) => ['id' => $o['id'], 'name' => $o['opt'], 'desc' => $o['odesc'], 'price' => $o['price'], 'out' => $o['out'], 'q' => $o['q'], 'mods' => $o['mods'], 'img' => $o['img'],
+                    // صور الخيار نفسه وفيديوه (null يمحو معرض الخيار الأول عند التبديل)، وما يُطلب معه
+                    'gallery' => $o['gallery'] ?? null, 'video' => $o['video'] ?? null, 'rel' => $o['rel'] ?? null])->all(),
             ] + $first, array_flip(['parent', 'opt', 'odesc', 'sort', 'pname', 'pdesc']));
         }
 

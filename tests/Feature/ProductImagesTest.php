@@ -40,7 +40,7 @@ class ProductImagesTest extends TestCase
         $this->assertStringEndsWith('.webp', $path);
         Storage::disk('local')->assertExists($path);
         [$w, $h] = getimagesizefromstring(Storage::disk('local')->get($path));
-        $this->assertSame([800, 400], [$w, $h]);
+        $this->assertSame([1600, 800], [$w, $h]); // تكفي التكبير في معرض المنيو (TAS-3125)
 
         auth()->logout();
         $res = $this->get($this->product->fresh()->imageUrl())->assertOk()->assertHeader('Content-Type', 'image/webp');

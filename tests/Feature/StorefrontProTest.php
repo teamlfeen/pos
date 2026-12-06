@@ -260,7 +260,7 @@ class StorefrontProTest extends TestCase
         Storage::fake('local');
         $this->actingAs($this->owner);
         $this->product->establishment->update(['addons' => null]); // كل الإضافات
-        $this->get(route('products'))->assertOk()->assertSee('data-specs-box', false)->assertSee('صور إضافية لصفحة المنتج');
+        $this->get(route('products'))->assertOk()->assertSee('data-specs-box', false)->assertSee('معرض صور الصنف');
 
         $values = $this->product->fresh()->formValues();
         $this->put(route('products.update', $this->product), array_merge(collect($values)->only(['name', 'sku', 'unit', 'type', 'price'])->all(), [

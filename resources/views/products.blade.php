@@ -541,20 +541,33 @@
         }
         function syncBundle(f) { if (f.type.value === 'bundle' && !document.querySelector('#bundleRows > div')) addBundleRow(); }
         // معرض صور المتجر: يُرفع مباشرة على الصنف المحفوظ
-        let galleryUrl = null;
+        let galleryUrl = null, galleryFiles = [];
         function renderGallery(items) {
             const list = document.getElementById('galleryList');
             if (!list) return;
-            list.innerHTML = (items || []).map(g => `<div class="relative"><img src="${g.url}" alt="" class="h-16 w-16 rounded-lg border border-slate-200 bg-white object-contain dark:border-slate-700"><button type="button" class="absolute -top-1.5 -end-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-xs text-white dark:bg-white dark:text-slate-900" data-file="${g.file}" onclick="galleryRemove(this)" aria-label="${__('حذف')}">✕</button></div>`).join('');
+            // الترتيب (TAS-3125): سهما التقديم والتأخير تحت كل صورة، وهو ترتيبها في معرض المنيو والمتجر بعد الرئيسية
+            const mv = (k, d, label, path) => `<button type="button" class="grid size-6 place-items-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30 dark:hover:bg-slate-800" data-k="${k}" data-d="${d}" onclick="galleryMove(this)" ${k + d < 0 || k + d >= items.length ? 'disabled' : ''} aria-label="${label}"><svg class="size-3.5 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`;
+            items = items || []; galleryFiles = items.map(g => g.file);
+            list.innerHTML = items.map((g, k) => `<div class="flex flex-col items-center"><div class="relative"><img src="${g.url}" alt="" class="h-16 w-16 rounded-lg border border-slate-200 bg-white object-contain dark:border-slate-700"><button type="button" class="absolute -top-1.5 -end-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-xs text-white dark:bg-white dark:text-slate-900" data-file="${g.file}" onclick="galleryRemove(this)" aria-label="${__('حذف')}">✕</button></div>${items.length > 1 ? `<div class="flex">${mv(k, -1, __('نقلها قبل'), 'M15 18l-6-6 6-6')}${mv(k, 1, __('نقلها بعد'), 'M9 18l6-6-6-6')}</div>` : ''}</div>`).join('');
             document.getElementById('galleryAdd').classList.toggle('hidden', !galleryUrl);
         }
-        async function galleryCall(url, method, body) {
-            const res = await fetch(url, {method, body, headers: {Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}});
+        async function galleryCall(url, method, body, json) {
+            const res = await fetch(url, {method, body: json ? JSON.stringify(json) : body, headers: {Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content, ...(json ? {'Content-Type': 'application/json'} : {})}});
             const data = await res.json().catch(() => ({}));
             if (!res.ok) return window.toast(Object.values(data.errors || {}).flat()[0] || data.message || __('تعذر الحفظ'), 'error');
             renderGallery(data.gallery);
+            return true;
         }
-        function galleryUpload(input) { const fd = new FormData(); fd.append('image', input.files[0]); input.value = ''; galleryCall(galleryUrl, 'POST', fd); }
+        // عدة صور معًا: تُرفع واحدة بعد الأخرى بترتيب اختيارها، ويتوقف الرفع عند أول خطأ (مثل بلوغ الحد)
+        async function galleryUpload(input) {
+            const files = [...input.files]; input.value = '';
+            for (const f of files) { const fd = new FormData(); fd.append('image', f); if (!await galleryCall(galleryUrl, 'POST', fd)) break; }
+        }
+        function galleryMove(b) {
+            const k = +b.dataset.k, j = k + +b.dataset.d, files = [...galleryFiles];
+            [files[k], files[j]] = [files[j], files[k]];
+            galleryCall(galleryUrl, 'PUT', null, {files});
+        }
         function galleryRemove(b) { galleryCall(galleryUrl + '/' + b.dataset.file, 'DELETE'); }
         // فيديو الصنف (TAS-2970): رفع مع غلاف اختياري، واستبدال وحذف
         let videoUrl = null;
