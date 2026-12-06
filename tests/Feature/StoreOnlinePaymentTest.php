@@ -324,4 +324,18 @@ class StoreOnlinePaymentTest extends TestCase
         $this->assertSame('failed', $p->fresh()->status);
         $this->assertSame('pending_payment', $order->fresh()->status);
     }
+
+    /** طلب حسن #55: العائد من تمارا بعد الإلغاء يعرف أن طلبه ما زال مفتوحًا، ويلغيه أو يعود إلى المتجر من التنبيه نفسه */
+    public function test_returning_without_payment_explains_the_order_is_still_open_and_offers_cancel(): void
+    {
+        $this->place('tamara')->assertCreated();
+        $order = OnlineOrder::latest('id')->first();
+
+        $this->withSession(['error' => 'ألغيت عملية التقسيط.'])->get(route('store.pay', $order->public_token))->assertOk()
+            ->assertSee('data-pay-error', false)->assertSee('data-pay-error-actions', false)->assertSee('طلبك ما زال محفوظًا: ادفع بطريقة أخرى')->assertSee('العودة إلى المتجر');
+        $this->flushSession()->get(route('store.pay', $order->public_token))->assertOk()->assertDontSee('data-pay-error-actions', false);
+
+        $this->post(route('store.cancel', $order->public_token))->assertSessionHas('status');
+        $this->assertSame('cancelled', $order->fresh()->status);
+    }
 }

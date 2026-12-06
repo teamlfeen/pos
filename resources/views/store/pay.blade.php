@@ -24,7 +24,21 @@
     <div class="mx-auto max-w-lg space-y-4 py-4">
         <div class="text-center"><a href="{{ $store->url() }}" class="text-sm font-semibold hover:underline">{{ $store->title() }}</a></div>
 
-        @if (session('error'))<div class="rounded-xl bg-rose-50 p-3 text-center text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert" data-pay-error>{{ session('error') }}</div>@endif
+        {{-- العودة من تابي أو تمارا أو البوابة دون دفع (طلب حسن #55): الإلغاء هناك يلغي الدفعة لا الطلب، فيُقال ذلك ويُعرض الخياران --}}
+        @if (session('error'))
+            <div class="rounded-xl bg-rose-50 p-3 text-center text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert" data-pay-error>
+                <p class="font-semibold">{{ session('error') }}</p>
+                @unless ($lfeen)
+                    <p class="mt-1 text-xs">{{ __('طلبك ما زال محفوظًا: ادفع بطريقة أخرى أو ألغِه.') }}</p>
+                    <div class="mt-3 flex flex-wrap justify-center gap-2" data-pay-error-actions>
+                        <form method="POST" action="{{ route('store.cancel', $order->public_token) }}" onsubmit="return confirm(@js(__('إلغاء الطلب؟')))">@csrf
+                            <button class="btn px-3 py-1.5 text-xs border border-rose-300 bg-white text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-transparent dark:text-rose-300 dark:hover:bg-rose-900">{{ __('إلغاء هذا الطلب') }}</button>
+                        </form>
+                        <a href="{{ $store->url() }}" class="btn btn-ghost px-3 py-1.5 text-xs">{{ __('العودة إلى المتجر') }}</a>
+                    </div>
+                @endunless
+            </div>
+        @endif
 
         <div class="card flex items-center justify-between gap-3">
             <div>
@@ -75,7 +89,7 @@
             </div>
         </details>
 
-        @unless ($lfeen)
+        @unless ($lfeen || session('error'))
             <form method="POST" action="{{ route('store.cancel', $order->public_token) }}" class="text-center" onsubmit="return confirm(@js(__('إلغاء الطلب؟')))">@csrf
                 <button class="text-xs text-slate-500 underline">{{ __('إلغاء الطلب') }}</button>
             </form>
