@@ -374,6 +374,8 @@ html.density-compact main { padding-top: .5rem; }
 /* خريطة العنوان (address-map.js): البلاطات بألوان خافتة في الوضع الداكن، والخلفية بلون البطاقة */
 .dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); }
 .dark .leaflet-container { background: #0f172a; }
+/* النقر على منطقة التوصيل يختار الموقع، فلا يُرسم إطار التركيز حول الدائرة أو المضلع (TAS-3151) */
+.leaflet-container path.leaflet-interactive:focus { outline: none; }
 
 /* تخصيص المظهر (TAS-2732): أزرار القوالب الجاهزة والمعاينة المصغّرة (ألوانها من متغيرات --t-* يضبطها السكربت) */
 @layer components {
