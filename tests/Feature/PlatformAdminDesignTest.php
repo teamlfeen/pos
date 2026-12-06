@@ -80,4 +80,14 @@ class PlatformAdminDesignTest extends TestCase
             ->assertSee('Stores &amp; subscriptions', false)->assertSee('Integrations')->assertSee('Active stores')
             ->assertSee('Lfeen platform admin')->assertDontSee('المتاجر النشطة');
     }
+
+    public function test_plans_show_in_the_page_language_without_the_internal_code(): void
+    {
+        // TAS-3102 (TAS-2948): الباقة بالإنجليزية من name_en وtagline_en، والرمز الداخلي لا يظهر
+        $plan = \App\Models\Plan::query()->firstOrFail();
+        $plan->update(['name' => 'الباقة الكاملة', 'name_en' => 'All-in-one', 'tagline' => 'كل شيء', 'tagline_en' => 'Everything', 'code' => 'internal-code']);
+        $this->actingAs($this->admin, 'platform')->get(route('admin.plans.index'))->assertOk()->assertSee('الباقة الكاملة')->assertDontSee('dir="ltr">internal-code<', false); // يبقى في بيانات نافذة التعديل فقط
+        $this->post(route('locale'), ['locale' => 'en']);
+        $this->get(route('admin.plans.index'))->assertOk()->assertSee('>All-in-one<', false)->assertSee('Everything')->assertDontSee('>الباقة الكاملة<', false);
+    }
 }

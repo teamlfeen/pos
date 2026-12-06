@@ -103,7 +103,7 @@
                 @endforeach
                 @forelse ($requests as $s)
                     <a href="{{ route('admin.stores.show', $s->establishment) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-sm hover:border-slate-400 dark:border-slate-800">
-                        <span class="min-w-0"><span class="block truncate font-medium">{{ $s->establishment?->name }}</span><span class="text-slate-500">{{ $s->status === 'pending' ? __('اشتراك جديد') : $s->plan->name.' ←' }} {{ $s->requestedPlan?->name }} ({{ __(\App\Models\Subscription::CYCLES[$s->requested_cycle] ?? '') }})</span></span>
+                        <span class="min-w-0"><span class="block truncate font-medium">{{ $s->establishment?->name }}</span><span class="text-slate-500">{{ $s->status === 'pending' ? __('اشتراك جديد') : $s->plan->label().' ←' }} {{ $s->requestedPlan?->label() }} ({{ __(\App\Models\Subscription::CYCLES[$s->requested_cycle] ?? '') }})</span></span>
                         <bdi class="shrink-0 text-slate-500">{{ $fmt($s->requested_at) }}</bdi>
                     </a>
                 @empty
@@ -114,7 +114,7 @@
                 <h2 class="font-bold">{{ __('تنتهي خلال 7 أيام') }}</h2>
                 @forelse ($ending as $s)
                     <a href="{{ route('admin.stores.show', $s->establishment) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-sm hover:border-slate-400 dark:border-slate-800">
-                        <span class="min-w-0"><span class="block truncate font-medium">{{ $s->establishment?->name }}</span><span class="text-slate-500">{{ $s->plan->name }} · {{ $s->stateLabel() }}</span></span>
+                        <span class="min-w-0"><span class="block truncate font-medium">{{ $s->establishment?->name }}</span><span class="text-slate-500">{{ $s->plan->label() }} · {{ $s->stateLabel() }}</span></span>
                         <bdi class="shrink-0 text-slate-500">{{ $fmt($s->endsOn()) }}</bdi>
                     </a>
                 @empty
@@ -131,14 +131,14 @@
         </div>
         <div class="mt-2 overflow-x-auto">
         <table class="table">
-            <thead><tr><th>{{ __('المتجر') }}</th><th>{{ __('الباقة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('تاريخ التسجيل') }}</th></tr></thead>
+            <thead><tr><th>{{ __('المتجر') }}</th><th class="hidden sm:table-cell">{{ __('الباقة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('تاريخ التسجيل') }}</th></tr></thead>
             <tbody>
             @foreach ($recent as $e)
                 <tr>
                     <td><a href="{{ route('admin.stores.show', $e) }}" class="font-medium hover:underline">{{ $e->name }}</a></td>
-                    <td>{{ $e->subscription?->plan?->name ?? '—' }}</td>
+                    <td class="hidden sm:table-cell">{{ $e->subscription?->plan?->label() ?? '—' }}</td>
                     <td class="whitespace-nowrap">@if ($e->subscription)<span class="badge {{ $e->subscription->stateBadge() }}">{{ $e->subscription->stateLabel() }}</span>@else — @endif</td>
-                    <td class="whitespace-nowrap"><bdi>{{ $fmt($e->created_at) }}</bdi></td>
+                    <td class="whitespace-nowrap"><bdi dir="ltr">{{ $fmt($e->created_at) }}</bdi></td>
                 </tr>
             @endforeach
             </tbody>

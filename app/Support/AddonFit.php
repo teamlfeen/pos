@@ -161,6 +161,6 @@ final class AddonFit
         }
         $names = [...array_map(fn ($s) => __(ActivityCatalog::SECTORS[$s]['label'] ?? $s), $r['sectors']), ...array_map(fn ($k) => __(ActivityCatalog::kinds()[$k] ?? $k), $r['kinds'])];
 
-        return $names ? implode('، ', $names) : __('لا نشاط (لا تظهر إلا لمن فعّلها)');
+        return $names ? implode(__('، '), $names) : __('لا نشاط (لا تظهر إلا لمن فعّلها)');
     }
 }

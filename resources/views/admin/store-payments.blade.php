@@ -49,7 +49,7 @@
                         <div><dt class="text-xs text-slate-500">{{ __('الرقم الضريبي') }}</dt><dd>@if ($pr['vat'])<bdi dir="ltr" class="font-mono">{{ $pr['vat'] }}</bdi>@else<span class="badge badge-warn">{{ __('غير مسجّل') }}</span>@endif</dd></div>
                         <div><dt class="text-xs text-slate-500">{{ __('حساب التسوية') }}</dt><dd>@if ($pr['account']){{ $pr['account']['name'] }}<br><bdi dir="ltr" class="font-mono text-xs text-slate-500">{{ $pr['account']['iban'] }}</bdi><br><a href="?tab=accounts" class="badge {{ \App\Models\StorePayoutAccount::STATUSES[$pr['account']['status']][1] }}">{{ __(\App\Models\StorePayoutAccount::STATUSES[$pr['account']['status']][0]) }}</a>@else<span class="badge badge-bad">{{ __('لم يحدده') }}</span>@endif</dd></div>
                         <div><dt class="text-xs text-slate-500">{{ __('المنتجات المعروضة للبيع') }}</dt><dd class="tabular-nums">{{ $pr['products'] }}</dd></div>
-                        <div><dt class="text-xs text-slate-500">{{ __('الطرق بحساب المنصة') }}</dt><dd>{{ $methods ? collect($methods)->map(fn ($m) => __(\App\Services\StorePayments::METHODS[$m][0]))->join('، ') : '—' }}</dd></div>
+                        <div><dt class="text-xs text-slate-500">{{ __('الطرق بحساب المنصة') }}</dt><dd>{{ $methods ? collect($methods)->map(fn ($m) => __(\App\Services\StorePayments::METHODS[$m][0]))->join(__('، ')) : '—' }}</dd></div>
                     </dl>
                     @if ($s->payments_reason)<p class="mt-3 rounded-lg bg-slate-100 p-2 text-sm dark:bg-slate-800">{{ __('السبب المُبلغ للتاجر: :reason', ['reason' => $s->payments_reason]) }}</p>@endif
                     <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">

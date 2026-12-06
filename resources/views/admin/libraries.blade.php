@@ -18,7 +18,7 @@
                     <div class="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">{{ __('أضافتها المتاجر') }}<div class="font-bold tabular-nums">{{ number_format((int) $lib->items_sum_adopted) }}</div></div>
                 </div>
                 @include('admin.partials.library-source', ['lib' => $lib])
-                <p class="mt-3 flex-1 text-sm text-slate-600 dark:text-slate-400">{{ __('تُقترح لـ:') }} {{ collect($lib->kinds)->map(fn ($k) => __($kinds[$k] ?? $k))->join('، ') ?: __('كل الأنشطة (يفعّلها التاجر بنفسه)') }}</p>
+                <p class="mt-3 flex-1 text-sm text-slate-600 dark:text-slate-400">{{ __('تُقترح لـ:') }} {{ collect($lib->kinds)->map(fn ($k) => __($kinds[$k] ?? $k))->join(__('، ')) ?: __('كل الأنشطة (يفعّلها التاجر بنفسه)') }}</p>
                 <div class="mt-4 flex items-center justify-between gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
                     <a href="{{ route('admin.libraries.show', $lib) }}" class="btn btn-ghost">{{ __('الأصناف والاستيراد') }}</a>
                     <button type="button" class="btn btn-ghost" onclick="openLibrary({{ Js::from($lib->only('name', 'name_en', 'description', 'is_active', 'kinds')) }}, '{{ route('admin.libraries.update', $lib) }}')">{{ __('تعديل') }}</button>

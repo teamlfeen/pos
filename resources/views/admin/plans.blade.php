@@ -7,8 +7,8 @@
             <div class="card flex flex-col">
                 <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
-                        <h2 class="font-bold">{{ $plan->name }} <span class="text-xs font-normal text-slate-500" dir="ltr">{{ $plan->code }}</span></h2>
-                        <p class="text-sm text-slate-500">{{ $plan->tagline }}</p>
+                        <h2 class="font-bold">{{ $plan->label() }}</h2>
+                        <p class="text-sm text-slate-500">{{ $plan->label('tagline') }}</p>
                     </div>
                     <div class="flex shrink-0 gap-1">
                         @if ($plan->is_featured)<span class="badge">{{ __('مميزة') }}</span>@endif
@@ -24,7 +24,7 @@
                     @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label){{ __($label) }}: <b>{{ $plan->limit($key) ?? __('بلا حد') }}</b>@if (! $loop->last) · @endif @endforeach
                 </p>
                 <ul class="mt-3 flex-1 list-disc space-y-1 ps-5 text-sm text-slate-600 dark:text-slate-400">
-                    @foreach ($plan->features ?? [] as $f)<li>{{ $f }}</li>@endforeach
+                    @foreach ($plan->label('features') ?? [] as $f)<li>{{ $f }}</li>@endforeach
                 </ul>
                 <div class="mt-4 flex items-center justify-between border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
                     <span class="text-slate-500">{{ __('المشتركون: :n', ['n' => $plan->subscriptions_count]) }}</span>

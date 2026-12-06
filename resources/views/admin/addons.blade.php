@@ -31,7 +31,7 @@
                                             default => (string) $v,
                                         };
                                     @endphp
-                                    <li><span class="text-slate-500">{{ __(\App\Support\AddonPolicy::FIELDS[$f] ?? $f) }}:</span> <bdi>{{ $fmt($old) }}</bdi> ← <bdi class="font-semibold">{{ $fmt($new) }}</bdi></li>
+                                    <li><span class="text-slate-500">{{ __(\App\Support\AddonPolicy::FIELDS[$f] ?? $f) }}:</span> <bdi>{{ $fmt($old) }}</bdi> {{ app()->getLocale() === 'en' ? '→' : '←' }} <bdi class="font-semibold">{{ $fmt($new) }}</bdi></li>
                                 @endforeach
                             </ul>
                         </td>

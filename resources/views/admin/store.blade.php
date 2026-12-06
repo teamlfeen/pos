@@ -57,12 +57,12 @@
             </div>
             @if ($sub)
                 <dl class="mt-3 space-y-2 text-sm">
-                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('الباقة') }}</dt><dd>{{ $sub->plan->name }} · {{ __(\App\Models\Subscription::CYCLES[$sub->cycle] ?? '') }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('الباقة') }}</dt><dd>{{ $sub->plan->label() }} · {{ __(\App\Models\Subscription::CYCLES[$sub->cycle] ?? '') }}</dd></div>
                     <div class="flex justify-between"><dt class="text-slate-500">{{ __(['pending' => 'آخر موعد للدفع', 'trial' => 'نهاية المهلة'][$sub->status] ?? 'نهاية الفترة') }}</dt><dd><bdi>{{ $fmt($sub->endsOn()) ?? __('بلا نهاية') }}</bdi></dd></div>
                     @if ($sub->started_at)<div class="flex justify-between"><dt class="text-slate-500">{{ __('ضمان الاسترداد') }}</dt><dd>@if ($sub->refunded_at){{ __('استُخدم في') }} <bdi>{{ $fmt($sub->refunded_at) }}</bdi>@elseif ($sub->inGuarantee()){{ __('حتى') }} <bdi>{{ $fmt($sub->guaranteeEndsOn()) }}</bdi>@else {{ __('انتهى') }} @endif</dd></div>@endif
                     @if ($sub->refunded_at)<div class="flex justify-between"><dt class="text-slate-500">{{ __('المسترد') }}</dt><dd><bdi>{{ number_format($sub->refund_amount, 2) }}</bdi> <x-sar /> · <bdi dir="ltr">{{ $sub->refund_reference }}</bdi></dd></div>@endif
                     @if ($sub->suspend_reason)<div><dt class="text-slate-500">{{ __('سبب الإيقاف') }}</dt><dd>{{ $sub->suspend_reason }}</dd></div>@endif
-                    @if ($sub->requestedPlan)<div class="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">{{ __('طلب المالك:') }} {{ $sub->requestedPlan->name }} ({{ __(\App\Models\Subscription::CYCLES[$sub->requested_cycle] ?? '') }}) — <bdi>{{ $fmt($sub->requested_at) }}</bdi></div>@endif
+                    @if ($sub->requestedPlan)<div class="rounded-lg bg-slate-100 p-2 dark:bg-slate-800">{{ __('طلب المالك:') }} {{ $sub->requestedPlan->label() }} ({{ __(\App\Models\Subscription::CYCLES[$sub->requested_cycle] ?? '') }}) — <bdi>{{ $fmt($sub->requested_at) }}</bdi></div>@endif
                     @if ($sub->hasOpenCancellation())
                         <div class="rounded-lg border border-slate-300 p-3 dark:border-slate-700" data-cancel-request>
                             <p class="font-bold">{{ $sub->cancel_refund ? __('طلب إلغاء واسترداد (ضمان)') : __('طلب إلغاء: ينتهي مع الفترة المدفوعة') }} — <bdi>{{ $fmt($sub->cancel_requested_at) }}</bdi></p>
@@ -161,7 +161,7 @@
                 </div>
             @endif
             @if ($lgMissing)
-                <p class="rounded-lg bg-rose-50 p-2.5 text-rose-800 sm:col-span-2 lg:col-span-4 dark:bg-rose-500/10 dark:text-rose-200" data-admin-legal-missing>{{ __('لا يُعتمد طلب ينقصه: :list.', ['list' => implode('، ', $lgMissing)]) }}</p>
+                <p class="rounded-lg bg-rose-50 p-2.5 text-rose-800 sm:col-span-2 lg:col-span-4 dark:bg-rose-500/10 dark:text-rose-200" data-admin-legal-missing>{{ __('لا يُعتمد طلب ينقصه: :list.', ['list' => implode(__('، '), $lgMissing)]) }}</p>
             @endif
         </div>
         <form method="POST" action="{{ route('admin.stores.legal', $store) }}" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -268,7 +268,7 @@
         @if ($aaLog || $aaDone->isNotEmpty())
             <ul class="mt-4 space-y-1 border-s-2 border-slate-200 ps-3 text-xs text-slate-500 dark:border-slate-700" data-aa-log>
                 @foreach (array_slice($aaLog, 0, 6) as $e)
-                    <li>{{ $e['locked'] ? __('قفلها على: :list', ['list' => collect($e['sectors'])->map(fn ($k) => __(\App\Support\ActivityCatalog::SECTORS[$k]['label'] ?? $k))->implode('، ')]) : __('فتح كل الفئات') }}
+                    <li>{{ $e['locked'] ? __('قفلها على: :list', ['list' => collect($e['sectors'])->map(fn ($k) => __(\App\Support\ActivityCatalog::SECTORS[$k]['label'] ?? $k))->implode(__('، '))]) : __('فتح كل الفئات') }}
                         · <span class="font-medium text-slate-700 dark:text-slate-300">{{ $e['by'] ?: '—' }}</span> · <bdi dir="ltr">{{ \Illuminate\Support\Carbon::parse($e['at'])->timezone($tz)->format('Y-m-d H:i') }}</bdi>@if ($e['note'] ?? null) · {{ $e['note'] }}@endif</li>
                 @endforeach
                 @foreach ($aaDone as $r)
@@ -319,7 +319,7 @@
     <section class="card mt-4" id="payment-env" data-payment-env="{{ $peKind }}">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-bold">{{ __('نوع الحساب وبيئة الدفع') }}</h2>
-            <span @class(['badge', 'badge-warn' => $peKind === 'test', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $peKind !== 'test'])>{{ __(\App\Platform\PaymentEnv::KINDS[$peKind]) }} · {{ collect($peEnvs)->map(fn ($e) => __(\App\Platform\PaymentEnv::ENVS[$e]))->join('، ') }}</span>
+            <span @class(['badge', 'badge-warn' => $peKind === 'test', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $peKind !== 'test'])>{{ __(\App\Platform\PaymentEnv::KINDS[$peKind]) }} · {{ collect($peEnvs)->map(fn ($e) => __(\App\Platform\PaymentEnv::ENVS[$e]))->join(__('، ')) }}</span>
         </div>
         <p class="mt-1 text-xs text-slate-500">{{ __('الحساب الحقيقي يتصل بتمارا وتابي والبطاقات على بيئة الإنتاج دائمًا. والحساب التجريبي للاختبارات والعروض: تتيح له بيئة التجربة أو الإنتاج، وإن أتحت البيئتين اختار التاجر لكل حساب خاص. حساب المنصة على الإنتاج دائمًا.') }}</p>
         <form method="POST" action="{{ route('admin.stores.payment-env', $store) }}" class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3" data-pe-form>
@@ -443,7 +443,7 @@
             @forelse ($payments as $p)
                 <tr>
                     <td><bdi>{{ $fmt($p->created_at) }}</bdi></td>
-                    <td>{{ $p->plan->name }} · {{ __(\App\Models\Subscription::CYCLES[$p->cycle] ?? '') }} × {{ $p->periods }}</td>
+                    <td>{{ $p->plan->label() }} · {{ __(\App\Models\Subscription::CYCLES[$p->cycle] ?? '') }} × {{ $p->periods }}</td>
                     <td>{{ __('من') }} <bdi>{{ $fmt($p->period_from) }}</bdi> {{ __('إلى') }} <bdi>{{ $fmt($p->period_to) }}</bdi></td>
                     <td><bdi>{{ number_format($p->amount, 2) }}</bdi> <x-sar /></td>
                     <td>{{ __(\App\Models\SubscriptionPayment::METHODS[$p->method] ?? $p->method) }}</td>
