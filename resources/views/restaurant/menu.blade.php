@@ -597,6 +597,21 @@
                             </div>
                         @endif
                         <div data-for="delivery" class="space-y-2">
+                            {{-- لمن التوصيل (طلب حسن #49): لي، أو لشخص آخر بياناته تحت --}}
+                            <fieldset class="grid grid-cols-2 gap-2 text-sm" data-deliver-for><legend class="label">{{ __('لمن التوصيل؟') }}</legend>
+                                <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 px-3 py-2.5 font-semibold has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="fFor" id="fForMe" value="me" class="size-4" checked>{{ __('التوصيل لي') }}</label>
+                                <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-300 px-3 py-2.5 font-semibold has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white"><input type="radio" name="fFor" id="fGift" value="other" class="size-4">{{ __('لشخص آخر') }}</label>
+                            </fieldset>
+                            {{-- بيانات المستلم (TAS-3122): اسمه وجواله ورسالة البطاقة، والسعر مخفي عنه افتراضيًا --}}
+                            <div id="fGiftBox" class="hidden space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div><label class="label" for="fGiftName">{{ __('اسم المستلم') }}</label><input id="fGiftName" class="input" dir="auto" maxlength="60" autocomplete="off"></div>
+                                    <div><label class="label" for="fGiftPhone">{{ __('جوال المستلم') }}</label><input id="fGiftPhone" type="tel" class="input" dir="ltr" maxlength="16" inputmode="tel" autocomplete="off" placeholder="05xxxxxxxx"></div>
+                                </div>
+                                <div><label class="label" for="fGiftCard">{{ __('رسالة البطاقة') }} <span class="text-xs font-normal text-slate-500">({{ __('اختياري') }})</span></label><textarea id="fGiftCard" rows="2" class="input" dir="auto" maxlength="200" placeholder="{{ __('تُكتب على بطاقة ترافق الطلب') }}"></textarea></div>
+                                <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="fGiftHide" class="size-4" checked>{{ __('أخفِ السعر عن المستلم') }}</label>
+                                <p class="text-xs text-slate-500">{{ __('العنوان تحت عنوان المستلم. يتواصل معك المطعم على جوالك لتأكيد الطلب والدفع قبل التوصيل.') }}</p>
+                            </div>
                             @if (! empty($ways['delivery']['zones']))
                                 <button type="button" onclick="M.where()" class="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-300 px-3 py-2 text-start text-sm dark:border-slate-700"><span class="min-w-0"><span class="block text-slate-500">{{ __('موقع التوصيل') }}</span><b id="fWhere" class="block"></b></span><span class="shrink-0 font-semibold">{{ __('تغيير') }}</span></button>
                             @endif
@@ -614,19 +629,6 @@
                                 @endforeach
                             </fieldset>
                             @if (! empty($ways['delivery']['area']))<p class="text-xs text-slate-500">{{ __('نوصل إلى: :a', ['a' => $ways['delivery']['area']]) }}</p>@endif
-                            {{-- أرسله هدية (TAS-3122): المستلم وجواله ورسالة البطاقة، والسعر مخفي عنه افتراضيًا --}}
-                            <div class="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-                                <label class="flex items-center gap-2 font-semibold"><input type="checkbox" id="fGift" class="size-4">{{ __('أرسله هدية لشخص آخر') }}</label>
-                                <div id="fGiftBox" class="mt-3 hidden space-y-2">
-                                    <div class="grid grid-cols-2 gap-2">
-                                        <div><label class="label" for="fGiftName">{{ __('اسم المستلم') }}</label><input id="fGiftName" class="input" dir="auto" maxlength="60" autocomplete="off"></div>
-                                        <div><label class="label" for="fGiftPhone">{{ __('جوال المستلم') }}</label><input id="fGiftPhone" type="tel" class="input" dir="ltr" maxlength="16" inputmode="tel" autocomplete="off" placeholder="05xxxxxxxx"></div>
-                                    </div>
-                                    <div><label class="label" for="fGiftCard">{{ __('رسالة البطاقة') }} <span class="text-xs font-normal text-slate-500">({{ __('اختياري') }})</span></label><textarea id="fGiftCard" rows="2" class="input" dir="auto" maxlength="200" placeholder="{{ __('تُكتب على بطاقة ترافق الطلب') }}"></textarea></div>
-                                    <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="fGiftHide" class="size-4" checked>{{ __('أخفِ السعر عن المستلم') }}</label>
-                                    <p class="text-xs text-slate-500">{{ __('العنوان أعلاه عنوان المستلم. يتواصل معك المطعم على جوالك لتأكيد الطلب والدفع قبل التوصيل.') }}</p>
-                                </div>
-                            </div>
                         </div>
                         <div><label class="label" for="mNotes">{{ __('ملاحظة (اختياري)') }}</label><input id="mNotes" class="input" maxlength="300"></div>
                         <dl class="space-y-1 text-sm" id="mTotals"></dl>
@@ -903,7 +905,7 @@
                 localStorage.setItem(AK, JSON.stringify(addrs)); c.checked = false; paintAddrs();
             }
             paintAddrs();
-            $('fGift')?.addEventListener('change', () => { $('fGiftBox').classList.toggle('hidden', !$('fGift').checked); if ($('fGift').checked) $('fGiftName').focus(); });
+            document.querySelectorAll('[name=fFor]').forEach(r => r.addEventListener('change', () => { $('fGiftBox').classList.toggle('hidden', !$('fGift').checked); if ($('fGift').checked) $('fGiftName').focus(); }));
             window.toast ??= toast; // شريط البحث في الخريطة (place-picker) ينبّه بها
 
             // طرق الطلب أعلى القائمة (TAS-3046)
@@ -1102,7 +1104,7 @@
                     mine.push(d.track ? {id: null, track: d.track, number: d.number, kind: 'order', way, at: Date.now()} : {id: d.id, receipt: d.receipt, kind: 'order', way, at: Date.now()}); cart = []; save(); paintCart();
                     // صفحة التأكيد والإيصال (TAS-3140)
                     if (d.receipt) { location.href = d.receipt; return; }
-                    $('mCart').close(); $('mNotes').value = ''; if ($('fGift')?.checked) { $('fGift').checked = false; $('fGiftBox').classList.add('hidden'); ['fGiftName', 'fGiftPhone', 'fGiftCard'].forEach(id => { $(id).value = ''; }); } toast(T.sent); status();
+                    $('mCart').close(); $('mNotes').value = ''; if ($('fGift')?.checked) { $('fForMe').checked = true; $('fGiftBox').classList.add('hidden'); ['fGiftName', 'fGiftPhone', 'fGiftCard'].forEach(id => { $(id).value = ''; }); } toast(T.sent); status();
                 } catch (err) { $('mCartErr').textContent = err.message; $('mCartErr').classList.remove('hidden'); }
                 finally { $('mSend').disabled = false; }
             });

@@ -178,7 +178,7 @@ class MenuOrderingTest extends TestCase
         $this->enable(['delivery' => ['on' => 1, 'fee' => 0, 'min' => 0, 'zones' => json_encode([['name' => 'قريب', 'shape' => 'circle', 'radius' => 3, 'fee' => 9, 'min' => 0]])]]);
         // شريط البحث في خريطة التوصيل وحقول الهدية والعناوين المحفوظة (TAS-3122)
         $this->get(route('branch.menu', $this->register->branch->menu_token))->assertOk()
-            ->assertSee('id="mAddr"', false)->assertSee('id="mWhere"', false)->assertSee('data-map-search', false)->assertSee('id="fGift"', false)->assertSee('id="fLandmark"', false)->assertSee('id="fAddrs"', false)->assertDontSee('id="fLoc"', false);
+            ->assertSee('id="mAddr"', false)->assertSee('data-deliver-for', false)->assertSee('التوصيل لي')->assertSee('id="mWhere"', false)->assertSee('data-map-search', false)->assertSee('id="fGift"', false)->assertSee('id="fLandmark"', false)->assertSee('id="fAddrs"', false)->assertDontSee('id="fLoc"', false);
 
         $base = ['method' => 'delivery', 'name' => 'خالد', 'phone' => '0551112222', 'address' => 'حي الورود، شارع 3', 'lat' => 24.71, 'lng' => 46.6];
         $this->order($base + ['gift' => ['card' => 'مبروك']])->assertStatus(422)->assertJsonValidationErrors(['gift.name', 'gift.phone']);
