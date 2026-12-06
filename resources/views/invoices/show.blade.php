@@ -138,7 +138,9 @@
                         <tbody><tr class="bg-slate-50 dark:bg-slate-800/50">
                             <td class="min-w-56"><div class="font-semibold">{{ __('أمر شغل') }} <a class="hover:underline" dir="ltr" href="{{ route('work-orders.show', $wo['public_id'] ?? $wo['id']) }}">{{ $wo['number'] }}</a> — {{ $wo['item'] }}</div>
                                 @if ($wo['identifier'])<div class="text-xs text-slate-500">{{ $wo['identifier_label'] }}: <bdi dir="ltr">{{ $wo['identifier'] }}</bdi></div>@endif
-                                @foreach ($wo['tasks'] as $t)<div class="text-xs text-slate-500">• {{ $t['type'] }}: {{ $t['text'] }}</div>@endforeach</td>
+                                @foreach ($wo['tasks'] as $t)<div class="text-xs text-slate-500">• {{ $t['type'] }}: {{ $t['text'] }}</div>@endforeach
+                                @if (! empty($wo['report']))<div class="whitespace-pre-line text-xs text-slate-500">{{ __('الفحص وما تم إصلاحه') }}: {{ $wo['report'] }}</div>@endif
+                                @if (! empty($wo['notes']))<div class="whitespace-pre-line text-xs text-slate-500">{{ __('ملاحظات') }}: {{ $wo['notes'] }}</div>@endif</td>
                             <td class="tabular-nums">1</td>
                             <td class="tabular-nums">{{ V::money($invoice->items->sum(fn ($x) => (float) $x->line_total - (float) $x->vat)) }}</td>
                             <td class="tabular-nums">{{ V::money($invoice->items->sum('discount')) }}</td>

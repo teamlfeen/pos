@@ -48,7 +48,8 @@ class InvoiceRequestService
                 'unit_id' => ! empty($i['unit_id']) ? (int) $i['unit_id'] : null,
                 'quantity' => (float) $i['quantity'],
                 'discount' => isset($i['discount']) ? (float) $i['discount'] : 0,
-            ] + ($withPrices && isset($i['price']) ? ['price' => (float) $i['price']] : []), $data['items']),
+            ] + ($withPrices && isset($i['price']) ? ['price' => (float) $i['price']] : [])
+              + ($withPrices && filled($i['desc'] ?? null) ? ['desc' => mb_substr((string) $i['desc'], 0, 600)] : []), $data['items']), // وصف السطر (أجرة أمر الشغل: الفحص والملاحظات)
             'notes' => $data['notes'] ?? null,
         ]);
     }

@@ -171,6 +171,14 @@ class WorkOrder extends Model
             'parts' => $sum('total', fn ($l) => $l['part']), 'services' => $sum('total', fn ($l) => ! $l['part'])];
     }
 
+    /** وصف العمل تحت سطر الأجرة في نقطة البيع: الفحص وما تم إصلاحه، والملاحظات */
+    public function workSummary(): ?string
+    {
+        $parts = array_filter([$this->report ? __('الفحص وما تم إصلاحه').': '.$this->report : null, $this->notes ? __('ملاحظات').': '.$this->notes : null]);
+
+        return $parts ? implode("\n", $parts) : null;
+    }
+
     /** صنف خدمة «أجرة العمل» للمنشأة، يحمل قيمة الأمر حين لا بنود أعمال فيه. معروض للبيع لتحمّله نقطة البيع مع الطلب، ومستبعد من شبكتها وبحثها كرسوم التوصيل */
     public static function labourProduct(Establishment $est): Product
     {
@@ -186,6 +194,7 @@ class WorkOrder extends Model
             'id' => $this->id, 'public_id' => $this->public_id, 'number' => $this->number, 'item' => $this->item,
             'identifier' => $this->identifier, 'identifier_label' => $this->identifierLabel(),
             'tasks' => array_map(fn ($t) => ['type' => __(self::TASK_TYPES[$t['type']] ?? 'أخرى'), 'text' => $t['text']], $this->tasks ?? []),
+            'report' => $this->report ?: null, 'notes' => $this->notes ?: null, // الفحص وما تم إصلاحه، وملاحظات الأمر
             // الأعمال (أصناف غير مخزنية) لتمييزها عن قطع الغيار في الفاتورة
             'labour' => array_values(array_unique(array_column(array_filter($this->costing()['lines'], fn ($l) => ! $l['part']), 'product_id'))),
         ];

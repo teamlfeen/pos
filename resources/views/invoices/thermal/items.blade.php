@@ -4,7 +4,9 @@
         @if ($wo)
             {{-- أمر الشغل سطر رئيسي بقيمته، وتحته بنوده بإزاحة --}}
             <tr><td colspan="2" class="b" style="border-bottom:1px dashed #000">أمر شغل <bdi dir="ltr">{{ $wo['number'] }}</bdi> — {{ $wo['item'] }}@if ($wo['identifier'])<div style="font-weight:normal;font-size:11px">{{ $wo['identifier_label'] }}: <bdi dir="ltr">{{ $wo['identifier'] }}</bdi></div>@endif
-                @if ($on('item_notes'))@foreach ($wo['tasks'] as $t)<div style="font-weight:normal;font-size:11px">• {{ $t['type'] }}: {{ \Illuminate\Support\Str::limit($t['text'], 80) }}</div>@endforeach @endif</td></tr>
+                @if ($on('item_notes'))@foreach ($wo['tasks'] as $t)<div style="font-weight:normal;font-size:11px">• {{ $t['type'] }}: {{ \Illuminate\Support\Str::limit($t['text'], 80) }}</div>@endforeach
+                    @if (! empty($wo['report']))<div style="font-weight:normal;font-size:11px">الفحص: {{ \Illuminate\Support\Str::limit($wo['report'], 160) }}</div>@endif
+                    @if (! empty($wo['notes']))<div style="font-weight:normal;font-size:11px">ملاحظات: {{ \Illuminate\Support\Str::limit($wo['notes'], 160) }}</div>@endif @endif</td></tr>
             <tr><td>1 × <bdi dir="ltr">{{ V::money($invoice->items->sum('line_total')) }}</bdi></td><td class="n b">{!! $amt($invoice->items->sum('line_total')) !!}</td></tr>
         @endif
         @foreach ($invoice->items as $item)

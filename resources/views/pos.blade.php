@@ -1626,7 +1626,7 @@
                     <td class="min-w-0 break-words @max-3xl:col-span-6 @max-3xl:pb-1.5 @max-md:col-span-5">
                         <div class="font-medium leading-5">${esc(l.name)}</div>
                         ${l.mods ? `<button type="button" data-mod="${i}" class="mt-0.5 block text-start text-xs font-semibold leading-4 text-slate-700 underline-offset-2 hover:underline dark:text-slate-200" title="${__('تعديل الإضافات')}">${l.mods.length ? '+ ' + esc(modsText(l.mods)) + (l.mx ? ` <span class="font-normal tabular-nums text-slate-500">(<bdi dir="ltr">+${money(l.mx)}</bdi>)</span>` : '') : __('+ اختر الإضافات')}</button>` : ''}
-                        ${(d => d ? `<div class="mt-0.5 line-clamp-2 max-w-md text-xs leading-4 text-slate-500">${esc(d)}</div>` : '')(products.find(p => p.id === l.id)?.desc)}
+                        ${(d => d ? `<div class="mt-0.5 line-clamp-3 max-w-md whitespace-pre-line text-xs leading-4 text-slate-500">${esc(d)}</div>` : '')(l.desc || products.find(p => p.id === l.id)?.desc)}
                         <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-4">
                             <span class="hidden tabular-nums text-slate-500 @max-md:inline">${money(l.price)} / ${esc(l.unit)}</span>
                             ${relBtn(l, i)}
@@ -3329,7 +3329,7 @@
             clear(); requestId = r.key; acceptUrl = r.accept; hold = r.hold || {};
             $('party').value = r.party_id || '';
             // طلب الأونلاين: السعر مثبّت وقت الطلب (i.price)؛ طلب الموظف بالسعر الحالي
-            r.items.forEach(i => { const p = products.find(x => x.id === i.product_id); if (!p) return; if (p.track) { for (let k = 0; k < Math.round(+i.quantity * (p.units.find(u => u.id === i.unit_id)?.factor ?? 1)); k++) addSerial(p, i.serials?.[k] ?? null); const t = cart.find(l => l.id === p.id && l.track); t.discount = +i.discount || 0; if (i.price != null) Object.assign(t, {price: +i.price, base: +i.price, fixed: true, locked: true}); return; } add(p, +i.quantity, i.price ?? null, p.units.find(u => u.id === i.unit_id) ?? null, null, null); Object.assign(cart[cart.length - 1], {discount: +i.discount || 0, locked: i.price != null}); });
+            r.items.forEach(i => { const p = products.find(x => x.id === i.product_id); if (!p) return; if (p.track) { for (let k = 0; k < Math.round(+i.quantity * (p.units.find(u => u.id === i.unit_id)?.factor ?? 1)); k++) addSerial(p, i.serials?.[k] ?? null); const t = cart.find(l => l.id === p.id && l.track); t.discount = +i.discount || 0; if (i.price != null) Object.assign(t, {price: +i.price, base: +i.price, fixed: true, locked: true}); return; } add(p, +i.quantity, i.price ?? null, p.units.find(u => u.id === i.unit_id) ?? null, null, null); Object.assign(cart[cart.length - 1], {discount: +i.discount || 0, locked: i.price != null}, i.desc ? {desc: i.desc} : {}); });
             // المدفوع في المتجر (كاملًا أو عربونًا): دفعة ثابتة، والكاشير يحصّل الباقي فقط
             if (+r.prepaid > 0) pays = [{method: 'online', amount: money(+r.prepaid), touched: true}];
             $('reqBadge').textContent = (r.key?.startsWith('w') ? __('تسليم طلب إلكتروني ') : r.key?.startsWith('q') ? __('إقفال أمر البيع ') : __('تحصيل طلب ')) + r.number + (r.customer ? ' · ' + r.customer : ''); $('reqBadge').classList.remove('hidden');

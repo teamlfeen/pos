@@ -91,7 +91,7 @@ class WorkOrderTest extends TestCase
         $part = Product::where('establishment_id', $owner->establishment_id)->where('type', 'stock')->where('is_active', true)->where('price', '>', 0)->first();
 
         $this->actingAs($owner)->post(route('work-orders.store'), [
-            'branch_id' => $register->branch_id, 'customer_name' => 'حسن', 'item' => 'كامري', 'kind' => 'vehicle', 'problem' => 'فحص', 'estimate' => 5,
+            'branch_id' => $register->branch_id, 'customer_name' => 'حسن', 'item' => 'كامري', 'kind' => 'vehicle', 'problem' => 'فحص', 'estimate' => 5, 'notes' => 'يُسلَّم بعد العصر',
             'items' => [['product_id' => $part->id, 'quantity' => 1, 'price' => 10]],
         ])->assertRedirect();
         $wo = WorkOrder::firstOrFail();
@@ -101,9 +101,13 @@ class WorkOrderTest extends TestCase
         $this->assertTrue($cost['lines'][1]['fee']);
         $this->get(route('work-orders.show', $wo))->assertOk()->assertSee('أجرة العمل')->assertSee('قيمة أمر الشغل')->assertDontSee('الفرق عن التقدير');
 
+        $this->put(route('work-orders.update', $wo), ['report' => 'تغيير زيت المحرك والفلتر'])->assertSessionHasNoErrors();
         $this->post(route('work-orders.invoice', $wo), ['cash_register_id' => $register->id])->assertSessionHasNoErrors();
         $req = $wo->fresh()->invoiceRequest;
         $labour = WorkOrder::labourProduct($owner->establishment);
+        // وصف العمل وملاحظة الأمر تحت سطر الأجرة في نقطة البيع
+        $this->assertSame("الفحص وما تم إصلاحه: تغيير زيت المحرك والفلتر\nملاحظات: يُسلَّم بعد العصر", $req->items[1]['desc']);
+        $this->actingAs($cashier)->get(route('pos', ['register' => $register->id]))->assertOk()->assertSee(trim(json_encode('تغيير زيت المحرك والفلتر'), '"'), false);
         $this->assertSame([$part->id, $labour->id], array_column($req->items, 'product_id'));
         $this->assertSame(5, (int) $req->items[1]['price']);
 
@@ -113,6 +117,10 @@ class WorkOrderTest extends TestCase
         $this->assertEqualsWithDelta($cost['total'], (float) $invoice->total, 0.01);
         $this->assertEqualsWithDelta(15, (float) $invoice->total, 0.01);
         $this->assertSame([$labour->id], $invoice->workOrder()['labour']);
+        $this->actingAs($owner)->get(route('invoices.show', $invoice))->assertOk()->assertSee('تغيير زيت المحرك والفلتر')->assertSee('يُسلَّم بعد العصر');
+        foreach (['a4', 'thermal'] as $f) {
+            $this->get(route('invoices.print', [$invoice, 'format' => $f]))->assertOk()->assertSee('تغيير زيت المحرك والفلتر')->assertSee('يُسلَّم بعد العصر');
+        }
         // نقطة البيع تحمّل سطر الأجرة مع الطلب (الصنف في قائمتها، ومستبعد من الشبكة والبحث)
         $this->actingAs($cashier)->get(route('pos', ['register' => $register->id]))->assertOk()->assertSee('"sku":"WO-LABOUR"', false)->assertSee("const FEE_SKUS = ['DELIVERY', 'WO-LABOUR'];", false);
         $this->artisan('accounting:check', ['establishment' => $owner->establishment_id])->assertExitCode(0);

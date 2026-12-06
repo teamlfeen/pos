@@ -136,7 +136,7 @@ class WorkOrderService
         $items = array_map(fn ($i, $k) => ['price' => $prices[$k] ?? ($i['price'] ?? null)] + $i, $order->items ?? [], array_keys($order->items ?? []));
         // أجرة العمل من قيمة الأمر (WorkOrder::costing) سطرًا في الطلب
         if ($fee = collect($lines)->firstWhere('fee', true)) {
-            $items[] = ['product_id' => $fee['product_id'], 'unit_id' => null, 'quantity' => 1, 'price' => $fee['price'], 'discount' => 0];
+            $items[] = ['product_id' => $fee['product_id'], 'unit_id' => null, 'quantity' => 1, 'price' => $fee['price'], 'discount' => 0, 'desc' => $order->workSummary()];
         }
 
         return DB::transaction(function () use ($order, $register, $user, $items) {

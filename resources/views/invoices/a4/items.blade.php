@@ -25,6 +25,8 @@
                     <b>أمر شغل <span class="mono">{{ $wo['number'] }}</span> — {{ $wo['item'] }}</b>
                     @if ($wo['identifier'])<div class="sub" style="text-align:right">{{ $wo['identifier_label'] }}: <span dir="ltr">{{ $wo['identifier'] }}</span></div>@endif
                     @foreach ($wo['tasks'] as $t)<div class="sub" style="text-align:right">• {{ $t['type'] }}: {{ $t['text'] }}</div>@endforeach
+                    @if (! empty($wo['report']))<div class="sub" style="text-align:right;white-space:pre-line">الفحص وما تم إصلاحه: {{ $wo['report'] }}</div>@endif
+                    @if (! empty($wo['notes']))<div class="sub" style="text-align:right;white-space:pre-line">ملاحظات: {{ $wo['notes'] }}</div>@endif
                 </td>
                 <td class="num">1</td>
                 <td class="num">{{ V::money($invoice->items->sum(fn ($x) => (float) $x->line_total - (float) $x->vat)) }}</td>
