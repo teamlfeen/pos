@@ -53,7 +53,7 @@ class MenuSettingsController extends Controller
         $on = MenuOrdering::enabled($branch->refresh());
 
         return redirect()->route('menu-settings.index', ['branch' => $branch->id])->with('status', $on
-            ? __('حُفظت طرق الطلب في منيو «:b»: :m.', ['b' => $branch->name, 'm' => implode(__('، '), array_map(fn ($m) => __(MenuOrdering::METHODS[$m]), $on))])
+            ? __('حُفظت طرق الطلب في منيو «:b»: :m.', ['b' => $branch->name, 'm' => implode(__('، '), array_map(fn ($m) => MenuOrdering::label($branch, $m), $on))])
             : __('حُفظت إعدادات منيو «:b». المنيو للعرض فقط حتى تفعّل طريقة طلب.', ['b' => $branch->name]));
     }
 

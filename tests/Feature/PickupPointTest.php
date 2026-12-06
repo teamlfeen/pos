@@ -124,6 +124,34 @@ class PickupPointTest extends TestCase
         $this->assertSame('بوابة 3', TableRequest::findOrFail($id)->contact['point']);
     }
 
+    public function test_cloud_branch_has_no_dine_in_and_picks_up_from_a_point(): void
+    {
+        // BUG-3291: المطعم السحابي بلا صالة، والاستلام من نقطة لا من محل
+        $this->branch->forceFill(['site_type' => 'cloud'])->save();
+        $html = $this->actingAs($this->owner)->get(route('menu-settings.index', ['branch' => $this->branch->id]))->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-method="dine_in"', $html);
+        $this->assertStringNotContainsString('محلي داخل المطعم', $html);
+        $this->assertStringContainsString('استلام من نقطة', $html);
+        $this->assertStringNotContainsString('استلام من المحل', $html);
+        $this->assertLessThan(strpos($html, 'data-method="delivery"'), strpos($html, 'data-method="pickup"'));
+
+        // لا يُفعَّل المحلي ولو أُرسل، والمفعّل من قبل يُعامل موقفًا
+        $this->enable(['dine_in' => ['on' => 1], 'pickup' => ['on' => 1], 'point' => ['on' => 1, 'name' => 'بوابة 3']]);
+        $this->assertFalse(MenuOrdering::settings($this->branch)['dine_in']['on']);
+        $this->branch->forceFill(['menu_ordering' => ['dine_in' => ['on' => true]] + (array) $this->branch->menu_ordering])->save();
+        $this->assertSame(['pickup'], MenuOrdering::enabled($this->branch->refresh()));
+        $menu = MenuOrdering::forMenu($this->branch);
+        $this->assertSame(['pickup'], array_keys($menu['methods']));
+        $this->assertSame('استلام من نقطة', $menu['methods']['pickup']['label']);
+        $this->order(['method' => 'dine_in', 'name' => 'سعد', 'phone' => '0551239993'])->assertStatus(422);
+        $this->get(route('branch.menu', $this->branch->menu_token))->assertOk()->assertSee('استلام من نقطة')->assertDontSee('محلي داخل المطعم');
+
+        // الفرع العادي كما هو
+        $this->branch->forceFill(['site_type' => 'store'])->save();
+        $this->assertSame('استلام من المحل', MenuOrdering::label($this->branch, 'pickup'));
+        $this->assertArrayHasKey('dine_in', MenuOrdering::methods($this->branch));
+    }
+
     public function test_signup_does_not_copy_the_owner_mobile_to_the_main_branch(): void
     {
         $this->assertNull($this->branch->phone);

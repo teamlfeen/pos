@@ -8,6 +8,7 @@
     $hints = [
         'dine_in' => 'الزبون داخل المطعم يطلب من جواله ويختار طاولته، أو يطلب بلا طاولة. وطلب الطاولة برمزها يبقى كما هو في صفحة الطاولات.',
         'pickup' => 'يطلب الزبون ويأتي ليستلم من الكاونتر، ويختار «في أقرب وقت» أو وقتًا محددًا اليوم.',
+        'pickup_point' => 'يطلب الزبون ويأتي ليستلم من نقطة الاستلام التي تحددها أدناه، ويختار «في أقرب وقت» أو وقتًا محددًا اليوم.',
         'curbside' => 'يكتب الزبون نوع سيارته ولونها ولوحتها وموقع الوقوف، فيوصل الموظف الطلب إليه.',
         'delivery' => 'يكتب الزبون عنوانه ويرسل موقعه من الجوال، ورسوم التوصيل تُضاف إلى طلبه.',
     ];
@@ -64,13 +65,13 @@
                     </div>
                     <p class="mb-4 text-sm text-slate-500">{{ __('فعّل ما يوفره الفرع. يختار الزبون الطريقة أولًا ثم الأصناف، ويصل طلبه إلى نقطة البيع («الطاولات» ← طلبات الضيوف) لتأكيده، ثم إلى المطبخ بنوعه.') }}</p>
                     <div class="grid gap-3 md:grid-cols-2">
-                        @foreach (\App\Services\MenuOrdering::METHODS as $m => $label)
+                        @foreach (\App\Services\MenuOrdering::methods($branch) as $m => $label)
                             @php $s = $settings[$m]; @endphp
                             <fieldset class="rounded-xl border border-slate-200 p-4 has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white" data-method="{{ $m }}">
                                 <legend class="sr-only">{{ __($label) }}</legend>
                                 <label class="flex cursor-pointer items-start gap-3">
                                     <svg class="mt-0.5 size-6 shrink-0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $icons[$m] }}"/></svg>
-                                    <span class="min-w-0 flex-1"><span class="block font-semibold">{{ __($label) }}</span><span class="block text-xs text-slate-500">{{ __($hints[$m]) }}</span></span>
+                                    <span class="min-w-0 flex-1"><span class="block font-semibold">{{ __($label) }}</span><span class="block text-xs text-slate-500">{{ __($hints[$m === 'pickup' && $branch->isCloud() ? 'pickup_point' : $m]) }}</span></span>
                                     <input type="hidden" name="ordering[{{ $m }}][on]" value="0">
                                     <input type="checkbox" name="ordering[{{ $m }}][on]" value="1" class="mt-1 size-5 shrink-0" @checked(old("ordering.$m.on", $s['on'])) data-toggle>
                                 </label>
@@ -294,7 +295,7 @@
                 <section class="card">
                     <h2 class="mb-2 font-bold">{{ __('طلبات المنيو اليوم') }}</h2>
                     <dl class="grid grid-cols-2 gap-2 text-sm">
-                        @foreach (\App\Services\MenuOrdering::METHODS as $m => $label)
+                        @foreach (\App\Services\MenuOrdering::methods($branch) as $m => $label)
                             <div class="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60"><dt class="text-xs text-slate-500">{{ __($label) }}</dt><dd class="text-lg font-bold tabular-nums">{{ $today[$m] ?? 0 }}</dd></div>
                         @endforeach
                     </dl>

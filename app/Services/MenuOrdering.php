@@ -26,6 +26,27 @@ class MenuOrdering
         'delivery' => 'توصيل',
     ];
 
+    /**
+     * الطرق المتاحة للفرع بعناوينها (BUG-3291): الفرع السحابي بلا صالة فلا «محلي داخل المطعم»،
+     * والاستلام فيه من نقطة الاستلام لا من محل.
+     *
+     * @return array<string, string>
+     */
+    public static function methods(?Branch $branch): array
+    {
+        if (! $branch?->isCloud()) {
+            return self::METHODS;
+        }
+
+        return ['pickup' => 'استلام من نقطة'] + array_diff_key(self::METHODS, array_flip(['dine_in', 'pickup']));
+    }
+
+    /** عنوان الطريقة كما يراه الفرع (مترجم) */
+    public static function label(?Branch $branch, ?string $method): ?string
+    {
+        return $method === null ? null : __(self::methods($branch)[$method] ?? self::METHODS[$method] ?? $method);
+    }
+
     /** نوع طلب المطعم لكل طريقة */
     public const SERVICE = ['dine_in' => 'dine_in', 'pickup' => 'pickup', 'curbside' => 'pickup', 'delivery' => 'delivery'];
 
@@ -70,7 +91,8 @@ class MenuOrdering
 
         return [
             'dine_in' => [
-                'on' => (bool) $get('dine_in', 'on', false), 'minutes' => (int) $get('dine_in', 'minutes', 15), 'timing' => $timing('dine_in', 'now'),
+                // السحابي بلا صالة فلا طلب محلي (BUG-3291)
+                'on' => (bool) $get('dine_in', 'on', false) && ! $branch->isCloud(), 'minutes' => (int) $get('dine_in', 'minutes', 15), 'timing' => $timing('dine_in', 'now'),
                 'seating' => $list('dine_in', 'seating', array_keys(self::SEATING), []), 'sessions' => $list('dine_in', 'sessions', array_keys(self::SESSIONS), []),
                 'guests' => (bool) $get('dine_in', 'guests', true), 'max_guests' => max(1, min(50, (int) $get('dine_in', 'max_guests', 20))),
             ],
@@ -263,7 +285,7 @@ class MenuOrdering
         $out = [];
         foreach ($cur as $m => $def) {
             $v = (array) ($in[$m] ?? []);
-            $out[$m] = ['on' => (bool) ($v['on'] ?? false), 'minutes' => (int) ($v['minutes'] ?? $def['minutes']), 'timing' => $v['timing'] ?? $def['timing']];
+            $out[$m] = ['on' => (bool) ($v['on'] ?? false) && ! ($m === 'dine_in' && $branch->isCloud()), 'minutes' => (int) ($v['minutes'] ?? $def['minutes']), 'timing' => $v['timing'] ?? $def['timing']];
         }
         $din = (array) ($in['dine_in'] ?? []);
         $out['dine_in'] += [
@@ -356,13 +378,13 @@ class MenuOrdering
             if ($store) {
                 // التجزئة: فوري في ساعات المنيو، والتوصيل بمناطق المتجر ورسومه (يحسبها المتجر عند الطلب)
                 $zones = $m === 'delivery' ? $store->activeZones()->get()->map(fn ($z) => ['id' => $z->id, 'name' => $z->name, 'fee' => (float) $z->fee, 'min' => $z->minOrder()])->all() : [];
-                $methods[$m] = ['label' => __(self::METHODS[$m]), 'minutes' => $x['minutes'], 'timing' => 'now', 'now' => $open, 'slots' => [], 'next' => null]
+                $methods[$m] = ['label' => self::label($branch, $m), 'minutes' => $x['minutes'], 'timing' => 'now', 'now' => $open, 'slots' => [], 'next' => null]
                     + ($m === 'delivery' ? ['fee' => $zones ? 0.0 : (float) ($store->delivery_fee ?? 0), 'min' => 0.0, 'area' => $x['area'], 'zones' => [], 'store_zones' => $zones] : []);
 
                 continue;
             }
             $slots = $x['timing'] !== 'now' ? self::slots($branch, $m) : [];
-            $methods[$m] = ['label' => __(self::METHODS[$m]), 'minutes' => $x['minutes'], 'timing' => $x['timing'],
+            $methods[$m] = ['label' => self::label($branch, $m), 'minutes' => $x['minutes'], 'timing' => $x['timing'],
                 // الفوري متاح في ساعات العمل فقط، والمجدول متى وُجدت مواعيد
                 'now' => $x['timing'] !== 'scheduled' && $open, 'slots' => $slots,
                 'next' => isset($slots[0]) ? $slots[0]['label'].' '.$slots[0]['slots'][0]['time'] : null,
@@ -529,8 +551,8 @@ class MenuOrdering
             'notes' => trim((string) ($data['notes'] ?? '')) ?: null, 'contact' => $contact,
         ]);
         $what = implode(__('، '), array_map(fn ($i) => $i['quantity'].' × '.$i['name'], array_slice($items, 0, 4))).(count($items) > 4 ? '…' : '');
-        $title = $at ? __('طلب :m مجدول :t من المنيو: :name', ['m' => __(self::METHODS[$method]), 't' => $contact['time'], 'name' => $contact['name']])
-            : __('طلب :m من المنيو: :name', ['m' => __(self::METHODS[$method]), 'name' => $contact['name']]);
+        $title = $at ? __('طلب :m مجدول :t من المنيو: :name', ['m' => self::label($branch, $method), 't' => $contact['time'], 'name' => $contact['name']])
+            : __('طلب :m من المنيو: :name', ['m' => self::label($branch, $method), 'name' => $contact['name']]);
         $this->requests->announce($req, $title, $what);
 
         return $req;
