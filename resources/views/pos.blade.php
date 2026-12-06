@@ -156,6 +156,10 @@
     </style>
     <script>try { if (matchMedia('(min-width: 1024px)').matches && localStorage.getItem('pos.focus') === '1') document.documentElement.classList.add('pos-focus'); } catch (e) {}</script>
 
+    {{-- تصنيفات المطعم صف أفقي فوق الأصناف (TAS-3112) --}}
+    @php
+        $catTop = $restaurant && ($register?->cat_layout ?? 'side') === 'top';
+    @endphp
     @if ($restaurant)
     {{-- كاشير المطعم والمقهى (TAS-2968): الفئات عمود بجوار القائمة الجانبية، ثم أصناف الفئة بالاسم والسعر، ثم لوحة الطلب (السلة والملخص والأزرار).
          الشكل نفسه في وضعي اللمس ولوحة المفاتيح، وكاشير التجزئة لا يتغير --}}
@@ -171,13 +175,19 @@
             .pos-rest #sideTop > #cartCard { flex: 1 1 auto; min-height: 7rem; display: flex; flex-direction: column; }
             .pos-rest #sideFoot > .grid { margin-top: .75rem; }
             .pos-rest #cartBox { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+            #rCats.rcats-top { flex-direction: row; overflow-x: auto; overflow-y: hidden; flex-shrink: 0; }
         }
+        #rCats.rcats-top > div { display: none; }
+        #rCats.rcats-top .r-cat { width: auto; white-space: nowrap; border: 1px solid rgb(226 232 240); padding-block: .5rem; }
+        html.dark #rCats.rcats-top .r-cat { border-color: rgb(51 65 85); }
+        #rCats.rcats-top .r-cat-on { border-color: transparent; }
     </style>
     @endif
     <div id="posGrid" @class(['grid gap-4 max-lg:pb-24',
         'lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]' => ! $restaurant,
-        'pos-rest lg:grid-cols-[9.5rem_minmax(0,1fr)_20rem] xl:grid-cols-[11rem_minmax(0,1fr)_24rem] 2xl:grid-cols-[12rem_minmax(0,1fr)_27rem]' => $restaurant])>
-        @if ($restaurant)
+        'pos-rest lg:grid-cols-[9.5rem_minmax(0,1fr)_20rem] xl:grid-cols-[11rem_minmax(0,1fr)_24rem] 2xl:grid-cols-[12rem_minmax(0,1fr)_27rem]' => $restaurant && ! $catTop,
+        'pos-rest lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem] 2xl:grid-cols-[minmax(0,1fr)_27rem]' => $catTop])>
+        @if ($restaurant && ! $catTop)
         <nav id="rCats" class="card !p-2 max-lg:!px-3" aria-label="{{ __('الفئات') }}"></nav>
         @endif
         <section class="min-w-0" id="posMain">
@@ -186,6 +196,9 @@
                 <div class="relative"><input id="scan" class="input text-lg" data-cam-scan placeholder="{{ __('امسح الباركود أو اكتب اسم الصنف أو رقمه…') }}" autocomplete="off" autofocus role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"></div>
                 <div id="hits" role="listbox" aria-label="{{ __('نتائج البحث') }}" class="absolute inset-x-3 top-full z-30 -mt-1 hidden max-h-[60vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"></div>
             </div>
+            @if ($catTop)
+            <nav id="rCats" class="rcats-top card mb-3 !p-2" aria-label="{{ __('الفئات') }}"></nav>
+            @endif
             {{-- الأكثر استخدامًا (TAS-3111): المثبتة ثم الأكثر مبيعًا في الفرع، لمسة أو Shift+F1…F9 تضيف الصنف --}}
             <div id="favBox" class="card mb-3 hidden !px-3 !py-2" data-fav-box>
                 <div class="flex items-center gap-2">

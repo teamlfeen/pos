@@ -145,6 +145,31 @@ class RestaurantModeTest extends TestCase
         $this->actingAs($this->owner)->get(route('kitchen.index'))->assertRedirect();
     }
 
+    public function test_restaurant_categories_sit_in_a_side_column_or_a_row_above_the_items_per_register(): void
+    {
+        // TAS-3112: الافتراضي عمود جانبي، والصندوق يختار صفًا أفقيًا فوق الأصناف
+        $this->assertSame('side', $this->register->fresh()->cat_layout);
+        $side = $this->actingAs($this->owner)->get(route('pos', ['register' => $this->register->id]))->assertOk()->getContent();
+        $this->assertStringContainsString('<nav id="rCats" class="card', $side);
+        $this->assertStringContainsString('lg:grid-cols-[9.5rem_minmax(0,1fr)_20rem]', $side);
+
+        $this->put(route('manage.update', ['register', $this->register->id]), ['cat_layout' => 'oops'] + $this->registerFields())->assertSessionHasErrors('cat_layout');
+        $this->put(route('manage.update', ['register', $this->register->id]), ['cat_layout' => 'top'] + $this->registerFields())->assertSessionHasNoErrors();
+        $this->assertSame('top', $this->register->fresh()->cat_layout);
+        $top = $this->get(route('pos', ['register' => $this->register->id]))->assertOk()->getContent();
+        $this->assertStringContainsString('<nav id="rCats" class="rcats-top card', $top);
+        $this->assertStringNotContainsString('lg:grid-cols-[9.5rem_minmax(0,1fr)_20rem]', $top);
+        $this->assertSame(1, substr_count($top, 'id="rCats"'));
+        // الصف داخل العمود الرئيسي قبل الأصناف
+        $this->assertGreaterThan(strpos($top, 'id="posMain"'), strpos($top, 'id="rCats"'));
+        $this->assertLessThan(strpos($top, 'id="tilesBox"'), strpos($top, 'id="rCats"'));
+    }
+
+    private function registerFields(): array
+    {
+        return $this->register->fresh()->only(['branch_id', 'location_id', 'cash_account_id', 'code', 'name', 'printer_type', 'pos_mode']) + ['is_active' => 1, 'auto_print' => 0];
+    }
+
     public function test_restaurant_pos_shows_categories_items_and_the_order_panel_while_retail_keeps_its_layout(): void
     {
         // TAS-2968: عمود الفئات، والأصناف ظاهرة دائمًا، والسلة داخل لوحة الطلب بعد العميل

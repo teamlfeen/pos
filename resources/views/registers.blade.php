@@ -11,7 +11,7 @@
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 class="text-lg font-bold">{{ $branch->name }}</h2>
                 <div class="flex gap-2">
-                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-register", {branch_id: {{ $branch->id }}, printer_type: "thermal80", pos_mode: "{{ $pmLock['value'] ?? 'keys' }}", auto_print: 0, is_active: 1})'>{{ __('+ صندوق') }}</button>
+                    <button type="button" class="btn btn-ghost" onclick='openForm("dlg-register", {branch_id: {{ $branch->id }}, printer_type: "thermal80", pos_mode: "{{ $pmLock['value'] ?? 'keys' }}", cat_layout: "side", auto_print: 0, is_active: 1})'>{{ __('+ صندوق') }}</button>
                     <button type="button" class="btn btn-ghost" onclick='openForm("dlg-terminal", {branch_id: {{ $branch->id }}, integration: "manual", is_active: 1})'>{{ __('+ جهاز شبكة') }}</button>
                 </div>
             </div>
@@ -27,7 +27,7 @@
                                 @else
                                     <span class="badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ __('مغلق') }}</span>
                                 @endif
-                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-register", {{ json_encode(['pos_mode' => \App\Platform\PosControls::registerMode($register)] + $register->only(["branch_id", "department_id", "location_id", "cash_account_id", "code", "name", "printer_type", "pos_mode", "auto_print", "is_active"])) }}, "{{ route('manage.update', ['register', $register->id]) }}")'>{{ __('تعديل') }}</button>
+                                <button type="button" class="text-sm text-slate-500 hover:text-brand-600" onclick='openForm("dlg-register", {{ json_encode(['pos_mode' => \App\Platform\PosControls::registerMode($register)] + $register->only(["branch_id", "department_id", "location_id", "cash_account_id", "code", "name", "printer_type", "pos_mode", "cat_layout", "auto_print", "is_active"])) }}, "{{ route('manage.update', ['register', $register->id]) }}")'>{{ __('تعديل') }}</button>
                             </div>
                         </div>
                         <dl class="mt-3 grid grid-cols-2 gap-y-1 text-sm">
@@ -114,6 +114,8 @@
         <div><label class="label">{{ __('الطابعة') }}</label><select required name="printer_type" class="input">@foreach ($printers as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('شاشة البيع') }}</label>            <select required name="pos_mode" class="input" @disabled($pmLock)><option value="keys">{{ __('لوحة مفاتيح وماسح') }}</option><option value="touch">{{ __('شاشة لمس (شبكة أصناف ولوحة أرقام)') }}</option></select>
             @if ($pmLock)<x-platform-lock :lock="$pmLock" control="pos_mode" class="mt-1" /><p class="mt-0.5 text-xs text-slate-500">{{ __('كل الصناديق: :v', ['v' => $pmLock['value'] === 'touch' ? __('شاشة لمس') : __('لوحة مفاتيح وماسح')]) }}</p>@endif</div>
+        <div><label class="label">{{ __('تصنيفات المطعم') }}</label><select required name="cat_layout" class="input"><option value="side">{{ __('عمود جانبي') }}</option><option value="top">{{ __('صف أعلى الأصناف') }}</option></select>
+            <p class="mt-0.5 text-xs text-slate-500">{{ __('موضع التصنيفات في نقطة بيع المطعم والمقهى.') }}</p></div>
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="auto_print" value="0"><input type="checkbox" name="auto_print" value="1"> {{ __('طباعة فورية بعد إصدار الفاتورة (بدون معاينة)') }}</label>
     </x-form-dialog>
 

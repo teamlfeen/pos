@@ -499,6 +499,7 @@ class ManageController extends Controller
                 'name' => ['required', 'string', 'max:255'],
                 'printer_type' => ['required', Rule::in(['thermal58', 'thermal80', 'a4'])],
                 'pos_mode' => ['sometimes', 'required', Rule::in(['keys', 'touch'])],
+                'cat_layout' => ['sometimes', 'required', Rule::in(['side', 'top'])], // تصنيفات المطعم (TAS-3112)
                 'auto_print' => ['sometimes', 'boolean'],
             ],
             'terminal' => [
