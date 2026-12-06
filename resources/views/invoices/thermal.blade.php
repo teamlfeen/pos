@@ -39,6 +39,8 @@
     .toolbar button, .toolbar a { display: inline-block; padding: 8px 14px; border-radius: 10px; border: 1px solid #a1a1aa; background: #fff; color: #000; text-decoration: none; font: inherit; cursor: pointer; margin: 0 3px; }
     .toolbar a.on { border-color: #000; font-weight: bold; }
     @media print { body { background: #fff; } .toolbar { display: none; } }
+    /* إيصال الشبكة (TAS-3113): الأرقام بخط ثابت العرض كإيصال الجهاز */
+    .cslip .n, .cslip .mono { font-family: 'Courier New', ui-monospace, monospace; letter-spacing: .5px; }
 </style>
 </head>
 <body>

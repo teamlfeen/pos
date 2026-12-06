@@ -1,7 +1,6 @@
 {{-- إيصال الشبكة بشكل إيصال الجهاز (TAS-3113): $slip من InvoicePayment::cardSlip، و$copyAr/$copyEn للنسخة --}}
 <div class="c cutline" style="margin:8px 0 4px;letter-spacing:2px;font-size:.85em">✂ - - - - - - - - - - - - - - - -</div>
-<div class="coupon" data-card-slip>
-    <style>[data-card-slip] .n, [data-card-slip] .mono { font-family: 'Courier New', ui-monospace, monospace; letter-spacing: .5px; }</style>
+<div class="coupon cslip" data-card-slip>
     <div class="c b">{{ $est->name }}</div>
     @if ($invoice->branch?->name)<div class="c" style="font-size:.9em">{{ $invoice->branch->name }}</div>@endif
     <hr>
