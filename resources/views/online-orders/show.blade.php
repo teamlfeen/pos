@@ -402,8 +402,9 @@
         <form method="POST" action="{{ route('online-orders.action', [$order, 'cancel']) }}" class="space-y-4 p-6">@csrf
             <h3 class="text-lg font-bold">{{ __('إلغاء الطلب') }} {{ $order->number }}</h3>
             <div><label class="label" for="cn-reason">{{ __('السبب (يظهر للعميل)') }}</label>
-                <input id="cn-reason" name="reason" class="input" required maxlength="255" list="cn-reasons" placeholder="{{ __('اختر أو اكتب') }}">
-                <datalist id="cn-reasons"><option value="{{ __('الصنف غير متوفر حاليًا') }}"><option value="{{ __('العنوان خارج نطاق التوصيل') }}"><option value="{{ __('تعذر التواصل مع العميل') }}"><option value="{{ __('طلب العميل الإلغاء') }}"></datalist></div>
+                <input id="cn-reason" name="reason" class="input" required maxlength="255" placeholder="{{ __('اختر سببًا أو اكتب') }}">
+                {{-- أسباب جاهزة بأزرار بألوان الواجهة (قائمة datalist يرسمها المتصفح بلون النظام، فتظهر سوداء في الوضع الفاتح على ماك) --}}
+                <div class="mt-2 flex flex-wrap gap-1.5">@foreach (['الصنف غير متوفر حاليًا', 'العنوان خارج نطاق التوصيل', 'تعذر التواصل مع العميل', 'طلب العميل الإلغاء'] as $r)<button type="button" class="rounded-full border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800" onclick="const i = document.getElementById('cn-reason'); i.value = this.textContent; i.focus()">{{ __($r) }}</button>@endforeach</div></div>
             <p class="text-xs text-slate-500">{{ __('يُفك حجز الكمية فورًا.') }}</p>
             <div class="flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('رجوع') }}</button><button class="btn btn-primary">{{ __('إلغاء الطلب') }}</button></div>
         </form>

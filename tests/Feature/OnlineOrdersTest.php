@@ -306,7 +306,8 @@ class OnlineOrdersTest extends TestCase
     {
         $order = OnlineOrder::where('number', $this->order(1)->json('number'))->first();
         $this->actingAs($this->owner)->get(route('online-orders.index'))->assertOk()->assertSee($order->number);
-        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('قبول وبدء التجهيز');
+        $this->actingAs($this->owner)->get(route('online-orders.show', $order))->assertOk()->assertSee('قبول وبدء التجهيز')
+            ->assertDontSee('list="cn-reasons"', false)->assertSee('العنوان خارج نطاق التوصيل'); // أسباب الإلغاء أزرار لا قائمة datalist
         $this->actingAs($this->owner)->get(route('dashboard'))->assertOk();
         $this->assertContains('online_new', array_column(Alerts::for($this->owner), 'key'));
         // نقطة البيع تسحب الطلبات المفتوحة مع ping (تنبيه بدون إعادة تحميل)

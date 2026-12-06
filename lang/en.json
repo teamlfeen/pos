@@ -17435,5 +17435,6 @@
     "أجرة العمل": "Labour",
     "قيمة أمر الشغل": "Work order value",
     "بلا بنود أعمال تُرحَّل إلى الفاتورة «أجرة العمل» والقطع فوقها، ومع بنود الأعمال تبقى تقديرًا للمقارنة.": "Without labour lines it goes to the invoice as “Labour” with the parts on top; with labour lines it stays an estimate for comparison.",
-    "أضف القطع أو الأجور، أو اكتب قيمة الأمر، أولًا.": "Add parts or labour, or enter the order value, first."
+    "أضف القطع أو الأجور، أو اكتب قيمة الأمر، أولًا.": "Add parts or labour, or enter the order value, first.",
+    "اختر سببًا أو اكتب": "Pick a reason or type one"
 }
