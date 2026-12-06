@@ -70,7 +70,7 @@
                     @if (! $loop->first)<li class="co-progress-line h-px w-6 bg-slate-300 sm:w-10 dark:bg-slate-700" aria-hidden="true"></li>@endif
                     <li class="co-progress-item flex items-center gap-1.5" data-progress="{{ $k }}" data-state="todo">
                         <span class="co-progress-dot grid h-6 w-6 place-items-center rounded-full border text-[11px]"><span class="co-num">{{ $loop->iteration }}</span>{!! $ic($I['check'], 'co-tick hidden h-3.5 w-3.5') !!}</span>
-                        <span class="max-sm:sr-only">{{ $title }}</span>
+                        <span class="max-sm:sr-only" data-progress-title>{{ $title }}</span>
                     </li>
                 @endforeach
             </ol>
@@ -358,6 +358,7 @@ const CO = (() => {
         const body = document.querySelector('[data-step=fulfilment] [data-step-body]');
         body.innerHTML = `<p class="text-sm text-slate-600 dark:text-slate-300" data-digital-note>${__('سلتك منتجات رقمية: تصلك بعد تأكيد الدفع في صفحة الطلب وفي «مشترياتي الرقمية»، وعلى بريدك إن كان مسجلًا في حسابك.')}</p>`;
         document.querySelector('[data-step=fulfilment] .co-step-title').lastChild.textContent = __('التسليم الرقمي');
+        const pt = document.querySelector('[data-progress=fulfilment] [data-progress-title]'); if (pt) pt.textContent = __('التسليم الرقمي');
         document.querySelector('[data-step=fulfilment] .co-step-sub')?.remove();
         const cod = document.querySelector('[name=payment][value=on_delivery]'), other = document.querySelector('[name=payment]:not([value=on_delivery])');
         if (cod && other) { cod.closest('label')?.classList.add('hidden'); if (cod.checked) other.checked = true; }

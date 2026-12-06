@@ -69,8 +69,8 @@
                             @if ($c->lines->groupBy('rental_item_id')->count() > 3)<div class="text-xs text-slate-500">{{ __('و:n غيرها', ['n' => $c->lines->groupBy('rental_item_id')->count() - 3]) }}</div>@endif
                         </td>
                         <td class="whitespace-nowrap text-sm"><bdi dir="ltr">{{ $c->starts_at->timezone($tz)->format('Y-m-d H:i') }}</bdi> {{ app()->getLocale() === 'en' ? '→' : '←' }} <bdi dir="ltr" @class(['font-semibold text-rose-600' => $s === 'overdue'])>{{ $c->ends_at->timezone($tz)->format('Y-m-d H:i') }}</bdi>
-                            <div class="text-xs text-slate-500">{{ $c->starts_at->diffForHumans($c->ends_at, ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 2]) }}</div>
-                            @if ($s === 'overdue')<div class="text-xs text-rose-600">{{ __('متأخر :time', ['time' => $c->ends_at->diffForHumans(now(), ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 2])]) }}</div>@endif</td>
+                            <div class="text-xs text-slate-500">{{ $c->starts_at->diffForHumans($c->ends_at, ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 2, 'join' => [' '.__('و'), ' '.__('و')]]) }}</div>
+                            @if ($s === 'overdue')<div class="text-xs text-rose-600">{{ __('متأخر :time', ['time' => $c->ends_at->diffForHumans(now(), ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 2, 'join' => [' '.__('و'), ' '.__('و')]])]) }}</div>@endif</td>
                         <td class="text-end tabular-nums">{{ number_format((float) $c->rent_total - (float) $c->discount, 2) }}</td>
                         <td><span class="badge whitespace-nowrap {{ $c->badgeClass() }}">{{ __($st[$s]) }}</span></td>
                     </tr>

@@ -29,7 +29,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
             <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2"><span class="badge {{ $c->badgeClass() }}">{{ __($st[$state]) }}</span>
-                    @if ($state === 'overdue')<span class="text-sm font-semibold text-rose-600">{{ __('متأخر :time', ['time' => $c->ends_at->diffForHumans(now(), ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 2])]) }}</span>@endif</div>
+                    @if ($state === 'overdue')<span class="text-sm font-semibold text-rose-600">{{ __('متأخر :time', ['time' => $c->ends_at->diffForHumans(now(), ['syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE, 'parts' => 2, 'join' => [' '.__('و'), ' '.__('و')]])]) }}</span>@endif</div>
                 <div class="mt-1 text-sm text-slate-500">{{ __('أنشأه :user في :date · :branch', ['user' => $c->user?->name ?? '—', 'date' => $dt($c->created_at), 'branch' => $c->branch->name]) }}</div>
             </div>
             <div class="text-end">

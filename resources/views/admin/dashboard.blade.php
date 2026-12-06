@@ -137,7 +137,7 @@
                 <tr>
                     <td><a href="{{ route('admin.stores.show', $e) }}" class="font-medium hover:underline">{{ $e->name }}</a></td>
                     <td class="hidden sm:table-cell">{{ $e->subscription?->plan?->label() ?? '—' }}</td>
-                    <td class="whitespace-nowrap">@if ($e->subscription)<span class="badge {{ $e->subscription->stateBadge() }}">{{ $e->subscription->stateLabel() }}</span>@else — @endif</td>
+                    <td class="sm:whitespace-nowrap">@if ($e->subscription)<span class="badge whitespace-normal sm:whitespace-nowrap {{ $e->subscription->stateBadge() }}">{{ $e->subscription->stateLabel() }}</span>@else — @endif</td>
                     <td class="whitespace-nowrap"><bdi dir="ltr">{{ $fmt($e->created_at) }}</bdi></td>
                 </tr>
             @endforeach

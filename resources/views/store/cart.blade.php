@@ -125,6 +125,7 @@
         // فرع الاستلام: يغطي أصناف السلة المخزنية بكمياتها؟
         if (pickup && quote) pickup.update({list: quote.pickup || [], need: Object.fromEntries(rows.filter(r => products.find(p => p.id === r.id)?.stock !== null).map(r => [r.id, Cart.ofProduct(c, r.id)]))});
         const fb = $('freeBar');
+        if (fb) fb.classList.toggle('hidden', rows.length > 0 && rows.every(r => products.find(p => p.id === r.id)?.digital));
         if (fb) { const over = +fb.dataset.freeOver, left = over - sub; $('freeFill').style.width = Math.min(100, Math.max(0, sub / over * 100)) + '%';
             $('freeMsg').textContent = left > 0.004 ? __('أضف :amount والتوصيل مجاني').replace(':amount', money(left) + ' ' + CUR) : __('طلبك مؤهل للتوصيل المجاني'); }
         const sg = $('cartSuggest');
