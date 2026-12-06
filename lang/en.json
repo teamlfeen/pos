@@ -17339,5 +17339,12 @@
     "إعادة تحميل الصفحة": "Reload",
     "الجهاز المرتبط": "Device",
     "اسم هذا الجهاز": "Device name",
-    "كل أجهزة ماك الحديثة (macOS 11 أو أحدث)": "Any recent Mac (macOS 11 or later)"
+    "كل أجهزة ماك الحديثة (macOS 11 أو أحدث)": "Any recent Mac (macOS 11 or later)",
+    "الأكثر استخدامًا": "Most used",
+    "تخصيص": "Customise",
+    "الأصناف المثبتة": "Pinned items",
+    "تظهر أولًا بهذا الترتيب، ثم يكمل الشريط بالأكثر مبيعًا في الفرع خلال 30 يومًا. أول تسعة لها الاختصارات Shift+F1 إلى Shift+F9.": "They appear first in this order, then the bar fills with the branch best sellers of the last 30 days. The first nine have the shortcuts Shift+F1 to Shift+F9.",
+    "ابحث عن صنف لتثبيته…": "Search for an item to pin…",
+    "إضافة صنف من «الأكثر استخدامًا»": "Add an item from “Most used”",
+    "الأصناف المثبتة في نقطة البيع": "Pinned items in the point of sale"
 }

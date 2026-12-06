@@ -166,6 +166,7 @@ class Permissions
             'registers' => ['الصناديق وأجهزة الشبكة', ['registers'], ['settings']],
             'price-checkers' => ['معاينة الأسعار للعملاء', ['price-checkers'], ['settings']],
             'desktop' => ['تطبيق سطح المكتب', ['desktop'], ['settings']],
+            'pos-favorites' => ['الأصناف المثبتة في نقطة البيع', ['pos-favorites'], ['settings']],
             'financial-accounts' => ['طرق الدفع', ['accounts', 'payment-methods'], ['settings']],
             'print-templates' => ['الطباعة والقوالب', ['print-templates', 'label-templates'], ['settings']],
             'printers' => ['الطابعات وسجل الطباعة', ['printers'], ['settings']],

@@ -868,6 +868,8 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/pos', [PosController::class, 'index'])->name('pos');
     Route::post('/pos/sale', [PosController::class, 'store'])->name('pos.store');
+    // الأصناف المثبتة في شريط «الأكثر استخدامًا» (TAS-3111)
+    Route::put('/pos/favorites', [PosController::class, 'favorites'])->middleware(['can:settings', 'throttle:30,1'])->name('pos-favorites.update');
     Route::get('/pos/pay-links', [PosController::class, 'payLinks'])->name('pos.pay-links.index');
     Route::get('/pos/pay-links/{payRequest}', [PosController::class, 'payLinkStatus'])->name('pos.pay-links.show');
     Route::post('/pos/pay-links/{payRequest}/send', [PosController::class, 'payLinkSend'])->middleware('throttle:20,1')->name('pos.pay-links.send');

@@ -1612,5 +1612,11 @@
     "تغيّرت صلاحية الرابط.": "The link validity was changed.",
     "الطباعة التلقائية: متوقفة": "Auto print: off",
     "الطباعة التلقائية: تعمل": "Auto print: on",
-    "طلبك مؤهل للتوصيل المجاني": "Your order qualifies for free delivery"
+    "طلبك مؤهل للتوصيل المجاني": "Your order qualifies for free delivery",
+    "ثبّت أصنافك الأكثر استخدامًا من «تخصيص».": "Pin your most used items from “Customise”.",
+    "لا أصناف مثبتة.": "No pinned items.",
+    "تثبيت": "Pin",
+    "12 صنفًا على الأكثر.": "12 items at most.",
+    "تعذّر الحفظ. حاول مرة أخرى.": "Could not save. Try again.",
+    "حُفظت الأصناف المثبتة.": "Pinned items saved."
 }

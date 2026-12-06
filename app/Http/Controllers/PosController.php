@@ -19,8 +19,8 @@ use App\Models\Invoice;
 use App\Models\InvoiceRequest;
 use App\Models\Location;
 use App\Models\LoyaltyTransaction;
-use App\Models\OnlineOrder;
 use App\Models\MedicalVisit;
+use App\Models\OnlineOrder;
 use App\Models\Party;
 use App\Models\PartyAddress;
 use App\Models\PayRequest;
@@ -35,17 +35,20 @@ use App\Models\SerialNumber;
 use App\Models\User;
 use App\Services\AccountTransferService;
 use App\Services\AdvanceService;
+use App\Services\Alternatives;
 use App\Services\CategoryTree;
 use App\Services\CustomerGoals;
 use App\Services\CustomerScreens;
 use App\Services\DigitalGoods;
+use App\Services\LfeenPay;
 use App\Services\Loyalty;
 use App\Services\OnlineOrderService;
 use App\Services\PartyAddressService;
 use App\Services\PaymentMethods;
+use App\Services\Pharmacy;
 use App\Services\PosApprovalService;
 use App\Services\PosDelivery;
-use App\Services\LfeenPay;
+use App\Services\PosFavorites;
 use App\Services\PosPayLinks;
 use App\Services\PriceLists;
 use App\Services\ProductLibrary;
@@ -58,11 +61,10 @@ use App\Services\SaleService;
 use App\Services\StockService;
 use App\Services\StorePayments;
 use App\Services\Tax;
-use App\Services\Alternatives;
-use App\Services\Pharmacy;
 use App\Services\TouristSales;
 use App\Support\Barcode;
 use App\Support\InvoiceTerms;
+use App\Support\RichText;
 use App\Support\ScaleBarcode;
 use App\Support\StoreDomain;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -80,6 +82,18 @@ use Illuminate\View\View;
 
 class PosController extends Controller
 {
+    /** تثبيت أصناف شريط «الأكثر استخدامًا» وترتيبها (TAS-3111) */
+    public function favorites(Request $request): JsonResponse
+    {
+        $est = $request->user()->establishment;
+        $data = $request->validate([
+            'ids' => ['present', 'array', 'max:'.PosFavorites::PINNED_MAX],
+            'ids.*' => ['integer', 'distinct', Rule::exists('products', 'id')->where('establishment_id', $est->id)],
+        ]);
+
+        return response()->json(['pinned' => PosFavorites::pin($est, $data['ids'])]);
+    }
+
     public function index(Request $request): View|RedirectResponse
     {
         $user = $request->user();
@@ -138,7 +152,7 @@ class PosController extends Controller
                     'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'img' => $p->imageUrl(), 'price' => $p->salePrice(null, $branchId), 'unit' => __(Product::unitLabel($p->unit)),
                     'min' => $p->min_price !== null ? (float) $p->min_price : null,
                     'nod' => (bool) $p->no_discount, // سعر نهائي: بلا زر خصم ولا نصيب من خصم الفاتورة
-                    'desc' => $p->description ? Str::limit(\App\Support\RichText::plain($p->description), 160) : null, // بلا رموز التنسيق (** و#)
+                    'desc' => $p->description ? Str::limit(RichText::plain($p->description), 160) : null, // بلا رموز التنسيق (** و#)
                     'en' => $p->name_en, 'brand' => $p->brand?->name, // يُبحث بهما في نقطة البيع
                     // المتغيرات تتجمع في الشاشة تحت بطاقة صنفها الأب
                     'parent_id' => $p->parent_id, 'group' => $p->parent?->name, 'variant' => $p->parent_id ? $p->variantLabel() : null, 'vsort' => $p->variant_sort,
@@ -182,6 +196,9 @@ class PosController extends Controller
             'register' => $register,
             'products' => $products,
             'catArt' => $catArt,
+            // شريط «الأكثر استخدامًا» (TAS-3111): المثبتة ثم الأكثر مبيعًا في فرع الصندوق، ويثبّتها من له صلاحية الإعدادات
+            'favorites' => $register ? PosFavorites::for($user->establishment, (int) $register->branch_id) : ['pinned' => [], 'top' => []],
+            'canPin' => $user->can('settings'),
             // صرف وصفة زيارة المجمع الطبي (?rx=VIS-…، TAS-2980): أدويتها غير المصروفة تُضاف إلى السلة ورقمها رقم الوصفة
             'rxLoad' => $register && $request->filled('rx') && ($visit = MedicalVisit::where('establishment_id', $user->establishment_id)->where('number', (string) $request->query('rx'))->first())
                 ? Pharmacy::posLoad($visit) : null,

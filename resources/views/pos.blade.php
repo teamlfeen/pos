@@ -186,6 +186,14 @@
                 <div class="relative"><input id="scan" class="input text-lg" data-cam-scan placeholder="{{ __('امسح الباركود أو اكتب اسم الصنف أو رقمه…') }}" autocomplete="off" autofocus role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list"></div>
                 <div id="hits" role="listbox" aria-label="{{ __('نتائج البحث') }}" class="absolute inset-x-3 top-full z-30 -mt-1 hidden max-h-[60vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"></div>
             </div>
+            {{-- الأكثر استخدامًا (TAS-3111): المثبتة ثم الأكثر مبيعًا في الفرع، لمسة أو Shift+F1…F9 تضيف الصنف --}}
+            <div id="favBox" class="card mb-3 hidden !px-3 !py-2" data-fav-box>
+                <div class="flex items-center gap-2">
+                    <span class="shrink-0 text-xs font-semibold text-slate-500 max-sm:hidden">{{ __('الأكثر استخدامًا') }}</span>
+                    <div id="favBar" class="flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-0.5" role="toolbar" aria-label="{{ __('الأكثر استخدامًا') }}"></div>
+                    @if ($canPin)<button type="button" id="favEdit" class="shrink-0 rounded-full px-2 py-1 text-xs text-slate-500 underline hover:text-slate-900 dark:hover:text-white">{{ __('تخصيص') }}</button>@endif
+                </div>
+            </div>
             {{-- وضع اللمس: شبكة الأصناف بالتصنيفات (لمسة = يضاف) --}}
             <div id="tilesBox" @class(['card mb-3 !p-3', 'hidden' => ! $restaurant])>
                 <div id="tileCats" @class(['mb-2 flex gap-1.5 overflow-x-auto pb-1', 'hidden' => $restaurant]) role="tablist" aria-label="{{ __('التصنيفات') }}"></div>
@@ -773,11 +781,21 @@
         <div class="mt-4 flex flex-wrap justify-end gap-2"><button type="button" id="altAnyway" class="btn btn-ghost"></button></div>
     </dialog>
 
+    @if ($canPin)
+    <dialog id="favDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="favTitle">
+        <div class="mb-1 flex items-center justify-between"><h3 id="favTitle" class="text-lg font-bold">{{ __('الأصناف المثبتة') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+        <p class="text-xs text-slate-500">{{ __('تظهر أولًا بهذا الترتيب، ثم يكمل الشريط بالأكثر مبيعًا في الفرع خلال 30 يومًا. أول تسعة لها الاختصارات Shift+F1 إلى Shift+F9.') }}</p>
+        <ol id="favPinned" class="mt-3 space-y-1"></ol>
+        <input id="favQ" class="input mt-3" placeholder="{{ __('ابحث عن صنف لتثبيته…') }}" autocomplete="off">
+        <div id="favHits" class="mt-1 max-h-48 overflow-y-auto"></div>
+        <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button><button type="button" class="btn btn-primary" id="favSave">{{ __('حفظ') }}</button></div>
+    </dialog>
+    @endif
     <dialog id="keysDlg" class="m-auto w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="kTitle">
         <div class="mb-3 flex items-center justify-between"><h3 id="kTitle" class="text-lg font-bold">{{ __('اختصارات لوحة المفاتيح') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <div class="grid gap-x-6 sm:grid-cols-2">
             {{-- لكل مفتاح F بديل بـ Alt يعمل على ويندوز حتى لو حجز المتصفح مفتاح F (TAS-2908) --}}
-            @foreach ([['F2', 'Alt+S', 'البحث / المسح'], ['F3', 'Alt+C', 'اختيار العميل'], ['F4', '', 'نافذة الدفع'], ['F6', 'Alt+H', 'تعليق الفاتورة'], ['F7', 'Alt+L', 'الفواتير المعلقة'], ['F8', 'Alt+G', 'بطاقة هدية'], ['F9', '', 'إصدار مباشر (الباقي نقدًا)'], ['F10', 'Alt+R', 'مرتجع / استبدال'], ['F11', 'Alt+Q', 'فحص السعر والتوفر'], ['F12', 'Alt+M', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Alt+N', '', 'فاتورة جديدة في تبويب'], ['Alt+1..8', '', 'التنقل بين الفواتير المفتوحة'], ['Alt+D', '', 'خصم على إجمالي الفاتورة'], ['Alt+I', '', 'الفواتير السابقة'], ['Alt+P', '', 'طباعة آخر فاتورة'], ['Alt+Enter', '', 'ملء الشاشة'], ['F1', '?', 'اختصارات لوحة المفاتيح'], ['Ctrl + Delete', '', 'مسح الفاتورة كاملة'], ['3*1002', '', 'الصنف 1002 بكمية 3'], [__('5 ثم Enter'), '', 'كمية البند الحالي = 5'], ['2*', '', 'اختيار البند رقم 2'], ['2*5', '', 'زيادة البند 2 بمقدار 5'], ['+ / −', '', 'زيادة/إنقاص البند الحالي'], ['Delete', '', 'حذف البند الحالي (وخانة البحث فارغة)'], ['Esc', '', 'إغلاق النافذة'], ...($restaurant ? [['Alt+K', '', 'إرسال الطلب إلى المطبخ'], ['Alt+T', '', 'الطاولات والطلبات']] : [])] as [$k, $k2, $label])
+            @foreach ([['F2', 'Alt+S', 'البحث / المسح'], ['F3', 'Alt+C', 'اختيار العميل'], ['F4', '', 'نافذة الدفع'], ['F6', 'Alt+H', 'تعليق الفاتورة'], ['F7', 'Alt+L', 'الفواتير المعلقة'], ['F8', 'Alt+G', 'بطاقة هدية'], ['F9', '', 'إصدار مباشر (الباقي نقدًا)'], ['F10', 'Alt+R', 'مرتجع / استبدال'], ['F11', 'Alt+Q', 'فحص السعر والتوفر'], ['F12', 'Alt+M', 'حركة نقدية (سحب/إيداع/مصروف)'], ['Alt+N', '', 'فاتورة جديدة في تبويب'], ['Alt+1..8', '', 'التنقل بين الفواتير المفتوحة'], ['Shift+F1..F9', '', 'إضافة صنف من «الأكثر استخدامًا»'], ['Alt+D', '', 'خصم على إجمالي الفاتورة'], ['Alt+I', '', 'الفواتير السابقة'], ['Alt+P', '', 'طباعة آخر فاتورة'], ['Alt+Enter', '', 'ملء الشاشة'], ['F1', '?', 'اختصارات لوحة المفاتيح'], ['Ctrl + Delete', '', 'مسح الفاتورة كاملة'], ['3*1002', '', 'الصنف 1002 بكمية 3'], [__('5 ثم Enter'), '', 'كمية البند الحالي = 5'], ['2*', '', 'اختيار البند رقم 2'], ['2*5', '', 'زيادة البند 2 بمقدار 5'], ['+ / −', '', 'زيادة/إنقاص البند الحالي'], ['Delete', '', 'حذف البند الحالي (وخانة البحث فارغة)'], ['Esc', '', 'إغلاق النافذة'], ...($restaurant ? [['Alt+K', '', 'إرسال الطلب إلى المطبخ'], ['Alt+T', '', 'الطاولات والطلبات']] : [])] as [$k, $k2, $label])
                 <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm dark:border-slate-800"><span>{{ __($label) }}</span><span class="flex shrink-0 items-center gap-1" dir="ltr"><kbd class="kbd whitespace-nowrap">{{ $k }}</kbd>@if ($k2)<span class="text-[10px] text-slate-400">/</span><kbd class="kbd whitespace-nowrap">{{ $k2 }}</kbd>@endif</span></div>
             @endforeach
         </div>
@@ -3516,6 +3534,49 @@
             const b = e.target.closest('[data-tile]'), p = b && tileList[+b.dataset.tile]; if (!p) return;
             if (p.group) pickVariant(p.id); else if (p.weighed) askWeight(p); else add(p);
         });
+        // الأكثر استخدامًا (TAS-3111): المثبتة ثم الأكثر مبيعًا، حتى 12 صنفًا
+        const FAVS = (() => {
+            const data = @json($favorites), byId = new Map(products.map(p => [p.id, p]));
+            let list = [];
+            const pick = p => { if (!p) return; if (p.weighed) askWeight(p); else add(p); focusScan(); };
+            function render() {
+                const ids = [...new Set([...data.pinned, ...data.top])];
+                list = ids.map(id => byId.get(id)).filter(Boolean).slice(0, 12);
+                $('favBox').classList.toggle('hidden', !list.length && !$('favEdit'));
+                $('favBar').innerHTML = list.map((p, i) => `<button type="button" data-fav="${i}" title="${i < 9 ? 'Shift+F' + (i + 1) : ''}" class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">${data.pinned.includes(p.id) ? '<svg class="size-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.9L22 9.6l-5.5 4.8L18.2 22 12 18.3 5.8 22l1.7-7.6L2 9.6l7.1-.7z"/></svg>' : ''}<span class="max-w-40 truncate" dir="auto">${esc(tileName(p))}</span><span class="tabular-nums text-xs text-slate-500">${money(shownPrice(p))}</span>${i < 9 ? `<kbd class="kbd max-sm:hidden" dir="ltr">⇧F${i + 1}</kbd>` : ''}</button>`).join('')
+                    || `<span class="py-1 text-xs text-slate-500">${__('ثبّت أصنافك الأكثر استخدامًا من «تخصيص».')}</span>`;
+            }
+            $('favBar').addEventListener('click', e => { const b = e.target.closest('[data-fav]'); if (b) pick(list[+b.dataset.fav]); });
+            render();
+            // نافذة التثبيت والترتيب (لمن له صلاحية الإعدادات)
+            if ($('favEdit')) {
+                let draft = [];
+                const row = (id, i) => { const p = byId.get(id); return p ? `<li class="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-sm dark:border-slate-700"><span class="w-5 text-xs tabular-nums text-slate-400">${i + 1}</span><span class="min-w-0 flex-1 truncate" dir="auto">${esc(tileName(p))}</span>
+                    <button type="button" data-mv="${i}" data-d="-1" class="px-1 text-slate-500 disabled:opacity-30" ${i ? '' : 'disabled'} aria-label="${__('أعلى')}">↑</button><button type="button" data-mv="${i}" data-d="1" class="px-1 text-slate-500 disabled:opacity-30" ${i < draft.length - 1 ? '' : 'disabled'} aria-label="${__('أسفل')}">↓</button><button type="button" data-rm="${i}" class="px-1 text-rose-600" aria-label="${__('إزالة')}">✕</button></li>` : ''; };
+                const paint = () => { $('favPinned').innerHTML = draft.map(row).join('') || `<li class="py-2 text-center text-xs text-slate-500">${__('لا أصناف مثبتة.')}</li>`; };
+                const hits = () => {
+                    const q = $('favQ').value.trim().toLowerCase();
+                    const found = q ? products.filter(p => p.sku !== 'DELIVERY' && !draft.includes(p.id) && [p.name, p.en, p.sku].some(v => v && String(v).toLowerCase().includes(q))).slice(0, 8) : [];
+                    $('favHits').innerHTML = found.map(p => `<button type="button" data-addfav="${p.id}" class="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-start text-sm hover:bg-slate-100 dark:hover:bg-slate-800"><span class="truncate" dir="auto">${esc(tileName(p))}</span><span class="text-xs text-slate-500">+ ${__('تثبيت')}</span></button>`).join('');
+                };
+                $('favEdit').addEventListener('click', () => { draft = [...data.pinned]; $('favQ').value = ''; hits(); paint(); $('favDlg').showModal(); $('favQ').focus(); });
+                $('favQ').addEventListener('input', hits);
+                $('favHits').addEventListener('click', e => { const b = e.target.closest('[data-addfav]'); if (!b) return; if (draft.length >= 12) return window.toast(__('12 صنفًا على الأكثر.'), 'warning'); draft.push(+b.dataset.addfav); paint(); hits(); $('favQ').focus(); });
+                $('favPinned').addEventListener('click', e => {
+                    const m = e.target.closest('[data-mv]'), r = e.target.closest('[data-rm]');
+                    if (m) { const i = +m.dataset.mv, j = i + +m.dataset.d; [draft[i], draft[j]] = [draft[j], draft[i]]; }
+                    if (r) draft.splice(+r.dataset.rm, 1);
+                    if (m || r) paint();
+                });
+                $('favSave').addEventListener('click', async () => {
+                    const r = await fetch(@js(route('pos-favorites.update')), {method: 'PUT', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content}, body: JSON.stringify({ids: draft})}).catch(() => null);
+                    if (!r?.ok) return window.toast(__('تعذّر الحفظ. حاول مرة أخرى.'), 'error');
+                    data.pinned = (await r.json()).pinned; data.top = data.top.filter(id => !data.pinned.includes(id));
+                    render(); $('favDlg').close(); window.toast(__('حُفظت الأصناف المثبتة.'), 'success');
+                });
+            }
+            return {add: i => pick(list[i])};
+        })();
         function setMode(m) {
             TOUCH = m === 'touch';
             document.documentElement.classList.toggle('pos-touch', TOUCH);
@@ -3756,6 +3817,8 @@
             const open = document.querySelector('dialog[open]'), typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
             const alt = e.altKey && !e.ctrlKey && !e.metaKey && !e.getModifierState?.('AltGraph');
             const plainF = !e.altKey && !e.ctrlKey && !e.metaKey && /^F\d+$/.test(e.key);
+            // Shift+F1…F9: صنف من «الأكثر استخدامًا» (TAS-3111) — قبل F1 لأن plainF لا يستثني Shift
+            if (!open && e.shiftKey && plainF && /^F[1-9]$/.test(e.key)) { e.preventDefault(); if (!e.repeat) FAVS.add(+e.key.slice(1) - 1); return; }
             if ((plainF && e.key === 'F1') || (alt && e.code === 'Slash') || (['?', '؟'].includes(e.key) && !typing && !e.ctrlKey && !e.metaKey)) { e.preventDefault(); if (!open) keys(); return; }
             if (alt && e.code === 'Enter') { e.preventDefault(); if (!open) focusMode(); return; }
             if (open) {
