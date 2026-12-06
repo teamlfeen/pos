@@ -100,6 +100,7 @@ class DemoAccountsTest extends TestCase
             $this->assertCount(count($c['photos']), $credits[$key], $key);
             $this->assertStringContainsString($credits[$key][0]['license'], $car->description);
             $this->assertSame($c['condition'] === 'used', Vehicles::inspectionReport($car) !== null, $key);
+            $this->assertLessThan(round($c['price'] / 1.15, 2), $c['cost'], $key); // السعر شامل الضريبة: البيع بربح لا بخسارة
             $vins = array_column(Vehicles::units($car), 'serial');
             $this->assertCount($c['units'] - (in_array($key, ['elantra', 'hilux'], true) ? 1 : 0), $vins, $key);
             foreach ($vins as $vin) {

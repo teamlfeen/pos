@@ -3,12 +3,13 @@
 /*
  * أسطول معرض السيارات التجريبي (TAS-3174): سيارة لكل نوع، بصور حقيقية من ويكيميديا كومنز (المصادر والتراخيص في fleet/CREDITS.json).
  * cat = تصنيف المتجر، وunits = عدد القطع في المخزون بأرقام هيكل، وinspection للمستعملة فقط.
+ * price شامل الضريبة كما تُعرض السيارات، وcost قبلها وأقل من السعر بلا ضريبة (هامش 8% تقريبًا) ليظهر بيع المعرض بربح.
  * الصور: ملف ← فئته (ext خارجية، int داخلية).
  */
 
 return [
     'elantra' => ['sku' => 'FLEET-ELANTRA', 'cat' => 'سيدان', 'brand' => 'هيونداي', 'name' => 'هيونداي إلنترا 2.0 سمارت 2025', 'name_en' => 'Hyundai Elantra 2.0 Smart 2025',
-        'price' => 89900, 'cost' => 78500, 'condition' => 'new', 'units' => 4, 'vin' => 'KMHLN41AXSU',
+        'price' => 89900, 'cost' => 71900, 'condition' => 'new', 'units' => 4, 'vin' => 'KMHLN41AXSU',
         'description' => 'سيدان عملية واقتصادية بمحرك 2.0 لتر، وشاشة مزدوجة، وأنظمة سلامة متقدمة، وضمان الوكيل.',
         'photos' => ['1.webp' => 'ext', '2.webp' => 'ext'],
         'values' => ['model' => 'إلنترا | Elantra', 'year' => 2025, 'body' => 'سيدان', 'origin' => 'كوري', 'fuel' => 'بنزين', 'engine_size' => 2.0, 'cylinders' => 4, 'aspiration' => 'تنفس طبيعي',
@@ -18,7 +19,7 @@ return [
         'tagline' => 'إلنترا 2025: اقتصادية وأنيقة'],
 
     'lc300' => ['sku' => 'FLEET-LC300', 'cat' => 'دفع رباعي', 'brand' => 'تويوتا', 'name' => 'تويوتا لاند كروزر GXR 2025', 'name_en' => 'Toyota Land Cruiser GXR 2025',
-        'price' => 309900, 'cost' => 281000, 'condition' => 'new', 'units' => 3, 'vin' => 'JTMHV05J9S4',
+        'price' => 309900, 'cost' => 247900, 'condition' => 'new', 'units' => 3, 'vin' => 'JTMHV05J9S4',
         'description' => 'الأيقونة في الطرق الوعرة والسفر: محرك V6 تيربو مزدوج، ودفع رباعي بأنظمة تضاريس متعددة، وسبعة مقاعد.',
         'photos' => ['1.webp' => 'ext', '2.webp' => 'ext', '3.webp' => 'int'],
         'values' => ['model' => 'لاند كروزر GXR | Land Cruiser GXR', 'year' => 2025, 'body' => 'SUV', 'origin' => 'سعودي', 'fuel' => 'بنزين', 'engine_size' => 3.5, 'cylinders' => 6, 'aspiration' => 'تيربو مزدوج',
@@ -28,7 +29,7 @@ return [
         'tagline' => 'لاند كروزر: إلى أي مكان'],
 
     'hilux' => ['sku' => 'FLEET-HILUX', 'cat' => 'بيك أب', 'brand' => 'تويوتا', 'name' => 'تويوتا هايلكس غمارتين 2.7 4×4 2025', 'name_en' => 'Toyota Hilux Double Cab 2.7 4×4 2025',
-        'price' => 109900, 'cost' => 96000, 'condition' => 'new', 'units' => 5, 'vin' => 'MR0EX3CB2S1',
+        'price' => 109900, 'cost' => 87900, 'condition' => 'new', 'units' => 5, 'vin' => 'MR0EX3CB2S1',
         'description' => 'البيك أب الأكثر اعتمادية للعمل والرحلات: غمارتين، ودفع رباعي، وصندوق تحميل واسع.',
         'photos' => ['1.webp' => 'ext', '2.webp' => 'ext'],
         'values' => ['model' => 'هايلكس | Hilux', 'year' => 2025, 'body' => 'بيك أب', 'origin' => 'خليجي', 'fuel' => 'بنزين', 'engine_size' => 2.7, 'cylinders' => 4, 'aspiration' => 'تنفس طبيعي',
@@ -38,7 +39,7 @@ return [
         'tagline' => 'هايلكس: شريك العمل'],
 
     'lx600' => ['sku' => 'FLEET-LX600', 'cat' => 'فاخرة', 'brand' => 'لكزس', 'name' => 'لكزس LX 600 أوربان 2025', 'name_en' => 'Lexus LX 600 Urban 2025',
-        'price' => 589000, 'cost' => 540000, 'condition' => 'new', 'units' => 2, 'vin' => 'JTJGB7CX7S4',
+        'price' => 589000, 'cost' => 471200, 'condition' => 'new', 'units' => 2, 'vin' => 'JTJGB7CX7S4',
         'description' => 'قمة الفخامة اليابانية: مقصورة جلدية مهوّاة، ونظام صوت مارك ليفنسون، وتعليق متكيف، ومحرك V6 تيربو مزدوج.',
         'photos' => ['1.webp' => 'ext', '2.webp' => 'ext', '3.webp' => 'int'],
         'values' => ['model' => 'LX 600 | LX 600', 'year' => 2025, 'body' => 'SUV', 'origin' => 'خليجي', 'fuel' => 'بنزين', 'engine_size' => 3.5, 'cylinders' => 6, 'aspiration' => 'تيربو مزدوج',
@@ -49,7 +50,7 @@ return [
         'tagline' => 'LX 600: فخامة بلا حدود'],
 
     'sclass' => ['sku' => 'FLEET-S500-22', 'cat' => 'سيارات مستعملة', 'brand' => 'مرسيدس-بنز', 'name' => 'مرسيدس-بنز S 500 2022 (مستعملة)', 'name_en' => 'Mercedes-Benz S 500 2022 (used)',
-        'price' => 389000, 'cost' => 352000, 'condition' => 'used', 'units' => 1, 'vin' => 'W1K6G6DB3NA',
+        'price' => 389000, 'cost' => 311200, 'condition' => 'used', 'units' => 1, 'vin' => 'W1K6G6DB3NA',
         'description' => 'سيارة مستعملة بحالة الوكالة، مالك واحد، وصيانة كاملة لدى الوكيل، وتقرير فحص من المعرض.',
         'photos' => ['1.webp' => 'ext', '2.webp' => 'ext'],
         'values' => ['model' => 'S 500 | S 500', 'year' => 2022, 'body' => 'سيدان', 'origin' => 'خليجي', 'fuel' => 'بنزين', 'engine_size' => 3.0, 'cylinders' => 6, 'aspiration' => 'تيربو',
@@ -61,7 +62,7 @@ return [
         'tagline' => 'S 500: فخامة مرسيدس بنصف السعر'],
 
     'lucid' => ['sku' => 'FLEET-LUCID', 'cat' => 'كهربائية', 'brand' => 'لوسيد', 'name' => 'لوسيد إير تورنج 2025', 'name_en' => 'Lucid Air Touring 2025',
-        'price' => 349900, 'cost' => 318000, 'condition' => 'new', 'units' => 2, 'vin' => '50EA1TEA4SA',
+        'price' => 349900, 'cost' => 279900, 'condition' => 'new', 'units' => 2, 'vin' => '50EA1TEA4SA',
         'description' => 'سيدان كهربائية فاخرة تُجمَّع في المملكة، بمدى يتجاوز 650 كم بالشحنة، وتسارع من 0 إلى 100 في 3.6 ثوانٍ، وشحن سريع.',
         'photos' => ['1.webp' => 'ext', '2.webp' => 'ext', '3.webp' => 'ext'],
         'values' => ['model' => 'إير تورنج | Air Touring', 'year' => 2025, 'body' => 'سيدان', 'origin' => 'سعودي', 'fuel' => 'كهربائي', 'aspiration' => 'كهربائي',
@@ -72,7 +73,7 @@ return [
         'tagline' => 'لوسيد إير: المستقبل يُصنع هنا'],
 
     'modely' => ['sku' => 'FLEET-MODELY', 'cat' => 'كهربائية', 'brand' => 'تسلا', 'name' => 'تسلا موديل Y لونج رينج 2025', 'name_en' => 'Tesla Model Y Long Range 2025',
-        'price' => 219900, 'cost' => 199000, 'condition' => 'new', 'units' => 3, 'vin' => '7SAYGDEF5SF',
+        'price' => 219900, 'cost' => 175900, 'condition' => 'new', 'units' => 3, 'vin' => '7SAYGDEF5SF',
         'description' => 'كروس أوفر كهربائية عائلية بمدى 600 كم، ودفع كلي بمحركين، وشاشة 15.4 بوصة، وتحديثات برمجية عبر الإنترنت.',
         'photos' => ['1.webp' => 'ext', '2.webp' => 'ext', '3.webp' => 'ext'],
         'values' => ['model' => 'موديل Y | Model Y', 'year' => 2025, 'body' => 'كروس أوفر', 'origin' => 'أمريكي', 'fuel' => 'كهربائي', 'aspiration' => 'كهربائي',
@@ -83,7 +84,7 @@ return [
         'tagline' => 'موديل Y: كهربائية للعائلة'],
 
     'mustang' => ['sku' => 'FLEET-MUSTANG', 'cat' => 'رياضية', 'brand' => 'فورد', 'name' => 'فورد موستنج GT 5.0 2025', 'name_en' => 'Ford Mustang GT 5.0 2025',
-        'price' => 229900, 'cost' => 205000, 'condition' => 'new', 'units' => 2, 'vin' => '1FA6P8CF9S5',
+        'price' => 229900, 'cost' => 183900, 'condition' => 'new', 'units' => 2, 'vin' => '1FA6P8CF9S5',
         'description' => 'الجيل السابع من الأسطورة الأمريكية: محرك V8 سعة 5.0 لتر، وعادم رياضي نشط، وأوضاع قيادة للحلبة.',
         'photos' => ['1.webp' => 'ext', '2.webp' => 'ext', '3.webp' => 'int'],
         'values' => ['model' => 'موستنج GT | Mustang GT', 'year' => 2025, 'body' => 'كوبيه', 'origin' => 'أمريكي', 'fuel' => 'بنزين', 'engine_size' => 5.0, 'cylinders' => 8, 'aspiration' => 'تنفس طبيعي',
@@ -93,7 +94,7 @@ return [
         'tagline' => 'موستنج GT: صوت V8'],
 
     'carnival' => ['sku' => 'FLEET-CARNIVAL', 'cat' => 'عائلية', 'brand' => 'كيا', 'name' => 'كيا كرنفال 3.5 LX 2025 (8 مقاعد)', 'name_en' => 'Kia Carnival 3.5 LX 2025 (8 seats)',
-        'price' => 179900, 'cost' => 161000, 'condition' => 'new', 'units' => 3, 'vin' => 'KNDNB5H37S6',
+        'price' => 179900, 'cost' => 143900, 'condition' => 'new', 'units' => 3, 'vin' => 'KNDNB5H37S6',
         'description' => 'الخيار الأمثل للعائلة الكبيرة: ثمانية مقاعد، وأبواب جانبية كهربائية منزلقة، ومساحة أمتعة كبيرة.',
         'photos' => ['1.webp' => 'ext', '2.webp' => 'ext'],
         'values' => ['model' => 'كرنفال | Carnival', 'year' => 2025, 'body' => 'فان', 'origin' => 'كوري', 'fuel' => 'بنزين', 'engine_size' => 3.5, 'cylinders' => 6, 'aspiration' => 'تنفس طبيعي',
@@ -103,7 +104,7 @@ return [
         'tagline' => 'كرنفال: مساحة لكل العائلة'],
 
     'hiace' => ['sku' => 'FLEET-HIACE', 'cat' => 'تجارية', 'brand' => 'تويوتا', 'name' => 'تويوتا هايس 3.5 ركاب 13 مقعدًا 2025', 'name_en' => 'Toyota HiAce 3.5 Passenger 13 seats 2025',
-        'price' => 159900, 'cost' => 142000, 'condition' => 'new', 'units' => 4, 'vin' => 'JTFHX02P4S0',
+        'price' => 159900, 'cost' => 127900, 'condition' => 'new', 'units' => 4, 'vin' => 'JTFHX02P4S0',
         'description' => 'حافلة ركاب للشركات والمدارس والنقل السياحي: 13 مقعدًا، ومكيف خلفي، ومحرك V6 موثوق.',
         'photos' => ['1.webp' => 'ext', '2.webp' => 'ext'],
         'values' => ['model' => 'هايس | HiAce', 'year' => 2025, 'body' => 'فان', 'origin' => 'خليجي', 'fuel' => 'بنزين', 'engine_size' => 3.5, 'cylinders' => 6, 'aspiration' => 'تنفس طبيعي',
@@ -113,7 +114,7 @@ return [
         'tagline' => 'هايس: لنقل الركاب'],
 
     'patrol' => ['sku' => 'FLEET-PATROL-20', 'cat' => 'سيارات مستعملة', 'brand' => 'نيسان', 'name' => 'نيسان باترول LE بلاتينيوم 2020 (مستعملة)', 'name_en' => 'Nissan Patrol LE Platinum 2020 (used)',
-        'price' => 189000, 'cost' => 168000, 'condition' => 'used', 'units' => 1, 'vin' => 'JN8AY2NY3L9',
+        'price' => 189000, 'cost' => 151200, 'condition' => 'used', 'units' => 1, 'vin' => 'JN8AY2NY3L9',
         'description' => 'باترول مستعملة بمحرك V8، مالكان سابقان، وصيانة لدى الوكيل، وتقرير فحص كامل.',
         'photos' => ['1.webp' => 'ext', '2.webp' => 'ext'],
         'values' => ['model' => 'باترول LE | Patrol LE', 'year' => 2020, 'body' => 'SUV', 'origin' => 'خليجي', 'fuel' => 'بنزين', 'engine_size' => 5.6, 'cylinders' => 8, 'aspiration' => 'تنفس طبيعي',
@@ -124,7 +125,7 @@ return [
         'tagline' => 'باترول V8 بسعر مناسب'],
 
     'npr' => ['sku' => 'FLEET-NPR', 'cat' => 'تجارية', 'brand' => 'إيسوزو', 'name' => 'إيسوزو NPR شاحنة مبرّدة 2024', 'name_en' => 'Isuzu NPR refrigerated truck 2024',
-        'price' => 168000, 'cost' => 150000, 'condition' => 'new', 'units' => 2, 'vin' => 'JALC4W162R7',
+        'price' => 168000, 'cost' => 134400, 'condition' => 'new', 'units' => 2, 'vin' => 'JALC4W162R7',
         'description' => 'شاحنة خفيفة بصندوق مبرّد معزول لنقل الأغذية والأدوية، بمحرك ديزل اقتصادي وحمولة 4 أطنان.',
         'photos' => ['1.webp' => 'ext'],
         'values' => ['model' => 'NPR | NPR', 'year' => 2024, 'origin' => 'ياباني', 'fuel' => 'ديزل', 'engine_size' => 5.2, 'cylinders' => 4, 'aspiration' => 'تيربو',
