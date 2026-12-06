@@ -7,6 +7,7 @@
     $vat = $vatRate ? round($p->amount * $vatRate / (100 + $vatRate), 2) : 0;
     $est = $p->establishment;
     $period = match (true) {
+        $p->purpose === 'service' && $p->serviceOrder => $p->serviceOrder->service->quantityLabel($p->serviceOrder->quantity),
         $p->cycle === 'once' => __('دائمة — لا تتجدد'),
         $p->subscription_payment_id && ($sp = \App\Models\SubscriptionPayment::find($p->subscription_payment_id)) => $sp->period_from->timezone($tz)->format('Y-m-d').' → '.$sp->period_to->timezone($tz)->format('Y-m-d'),
         default => __(\App\Models\AddonSubscription::CYCLES[$p->cycle] ?? $p->cycle),
@@ -83,8 +84,8 @@
     <table class="items">
         <thead><tr><th>{{ __('البند') }}</th><th>{{ __('النوع') }}</th><th>{{ __('الفترة') }}</th><th class="num">{{ __('المبلغ') }}</th></tr></thead>
         <tbody><tr>
-            <td>{{ match ($p->purpose) { 'addon' => __('إضافة: :name', ['name' => __(\App\Support\Addons::name((string) $p->addon_key))]), 'credits' => __('شحن رصيد الرسائل (:amount ريال رصيدًا)', ['amount' => number_format((float) $p->credits, 2)]), default => __('اشتراك المنصة — :plan', ['plan' => $p->plan?->name]) } }}</td>
-            <td>{{ $p->purpose === 'credits' ? __('مرة واحدة') : __(($p->purpose === 'addon' ? \App\Models\AddonSubscription::CYCLES : \App\Models\Subscription::CYCLES)[$p->cycle] ?? $p->cycle) }}</td>
+            <td>{{ match ($p->purpose) { 'addon' => __('إضافة: :name', ['name' => __(\App\Support\Addons::name((string) $p->addon_key))]), 'credits' => __('شحن رصيد الرسائل (:amount ريال رصيدًا)', ['amount' => number_format((float) $p->credits, 2)]), 'service' => __('خدمة المنصة: :name', ['name' => $p->serviceOrder?->title()]), default => __('اشتراك المنصة — :plan', ['plan' => $p->plan?->name]) } }}</td>
+            <td>{{ in_array($p->purpose, ['credits', 'service'], true) ? __('مرة واحدة') : __(($p->purpose === 'addon' ? \App\Models\AddonSubscription::CYCLES : \App\Models\Subscription::CYCLES)[$p->cycle] ?? $p->cycle) }}</td>
             <td><bdi>{{ $period }}</bdi></td>
             <td class="num"><bdi>{{ $f($p->list_amount ?? $p->amount) }}</bdi></td>
         </tr></tbody>

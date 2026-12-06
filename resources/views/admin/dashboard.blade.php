@@ -13,6 +13,7 @@
             [$d['payout_accounts'], __('حسابات تسوية تنتظر المراجعة'), route('admin.store-payments.index', ['tab' => 'accounts'])],
             [$d['payouts_due'], __('تسويات مستحقة التحويل'), route('admin.store-payments.index', ['tab' => 'payouts'])],
             [$d['data_requests'], __('طلبات بيانات جديدة'), route('admin.data-requests.index')],
+            [$d['service_orders'], __('طلبات خدمات مدفوعة تنتظر التنفيذ'), route('admin.services.index')],
         ], fn ($t) => $t[0] > 0);
         $max = max(1, $months->max('amount'));
         $kindIcon = [

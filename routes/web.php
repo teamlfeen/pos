@@ -310,6 +310,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/addons', [Admin\AddonPriceController::class, 'update'])->name('addons.update');
         Route::put('/addons/{key}/fit', [Admin\AddonPriceController::class, 'fit'])->where('key', '[a-z_]+')->name('addons.fit');
         Route::put('/addons/{key}/policy', [Admin\AddonPriceController::class, 'policy'])->where('key', '[a-z_]+')->name('addons.policy');
+        // خدمات المنصة (TAS-3147): طابور الطلبات المدفوعة، والخدمات وباقاتها
+        Route::get('/services', [Admin\ServiceOrderController::class, 'index'])->name('services.index');
+        Route::put('/services/catalog', [Admin\ServiceOrderController::class, 'services'])->name('services.catalog');
+        Route::put('/services/orders/{order}', [Admin\ServiceOrderController::class, 'update'])->wherePublicId('order')->name('services.update');
         Route::get('/payments', [Admin\OnlinePaymentController::class, 'index'])->name('payments.index');
         Route::get('/payments/{payment}/invoice', [Admin\OnlinePaymentController::class, 'invoice'])->name('payments.invoice');
         // مدفوعات المتاجر الإلكترونية وتسوياتها (TAS-2771)
@@ -1629,6 +1633,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/addons', [AddonController::class, 'index'])->name('addons.index');
         Route::put('/addons/{key}', [AddonController::class, 'update'])->where('key', '[a-z_]+')->name('addons.update');
         Route::post('/addons/{key}/trial', [AddonController::class, 'trial'])->where('key', '[a-z_]+')->middleware('throttle:10,1')->name('addons.trial');
+        // خدمات المنصة للتاجر (TAS-3147): الإعلان والترويج بباقات تُدفع مرة
+        Route::get('/services', [\App\Http\Controllers\PlatformServiceController::class, 'index'])->name('platform-services.index');
+        Route::post('/services/{service}', [\App\Http\Controllers\PlatformServiceController::class, 'store'])->whereNumber('service')->middleware('throttle:20,1')->name('platform-services.store');
+        Route::get('/services/orders/{order}', [\App\Http\Controllers\PlatformServiceController::class, 'show'])->wherePublicId('order')->name('platform-services.show');
+        Route::delete('/services/orders/{order}', [\App\Http\Controllers\PlatformServiceController::class, 'cancel'])->wherePublicId('order')->name('platform-services.cancel');
         // رصيد الرسائل (TAS-2883): الشحن والاستهلاك وسجل الرسائل
         Route::get('/message-credits', [MessageCreditController::class, 'show'])->middleware('can:settings')->name('message-credits.show');
         Route::put('/message-credits/alert', [MessageCreditController::class, 'alert'])->middleware('can:settings')->name('message-credits.alert');

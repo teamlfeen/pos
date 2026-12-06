@@ -2,7 +2,7 @@
 <x-layouts.app :title="__('نتيجة الدفع')" :subtitle="$payment->label()">
     @php
         $fmt = fn ($d) => $d?->timezone(config('app.display_timezone'))->format('Y-m-d');
-        $back = match ($payment->purpose) { 'addon' => route('addons.index'), 'credits' => route('message-credits.show'), default => route('subscription.show') };
+        $back = match (true) { $payment->purpose === 'addon' => route('addons.index'), $payment->purpose === 'credits' => route('message-credits.show'), $payment->purpose === 'service' && $payment->serviceOrder => route('platform-services.show', $payment->serviceOrder), default => route('subscription.show') };
         $tone = ['paid' => 'good', 'pending' => 'warn', 'initiated' => 'warn'][$payment->status] ?? 'bad';
     @endphp
     @if (in_array($payment->status, ['pending', 'initiated'], true))<meta http-equiv="refresh" content="5">@endif
@@ -22,7 +22,9 @@
             </h2>
             <p class="mt-2 text-sm text-slate-500">
                 @if ($tone === 'good')
-                    @if ($payment->purpose === 'credits')
+                    @if ($payment->purpose === 'service')
+                        {{ __('وصل طلبك إلى فريق المنصة، ويصلك إشعار عند بدء التنفيذ وعند انتهائه.') }}
+                    @elseif ($payment->purpose === 'credits')
                         {{ __('أُضيف :amount ريال إلى رصيد الرسائل.', ['amount' => number_format((float) $payment->credits, 2)]) }}
                     @elseif ($payment->purpose === 'addon')
                         {{ __('فُعّلت الإضافة حتى :date.', ['date' => $fmt($addonSub?->ends_at)]) }}
@@ -45,7 +47,7 @@
                 @endif
             </dl>
             <div class="mt-6 flex flex-wrap justify-center gap-2">
-                <a href="{{ $back }}" @class(['btn', 'btn-primary' => $tone !== 'bad', 'btn-ghost border border-slate-300 dark:border-slate-700' => $tone === 'bad'])>{{ match ($payment->purpose) { 'addon' => __('العودة إلى الإضافات'), 'credits' => __('العودة إلى رصيد الرسائل'), default => __('العودة إلى الاشتراك') } }}</a>
+                <a href="{{ $back }}" @class(['btn', 'btn-primary' => $tone !== 'bad', 'btn-ghost border border-slate-300 dark:border-slate-700' => $tone === 'bad'])>{{ match ($payment->purpose) { 'addon' => __('العودة إلى الإضافات'), 'credits' => __('العودة إلى رصيد الرسائل'), 'service' => __('العودة إلى الطلب'), default => __('العودة إلى الاشتراك') } }}</a>
                 @if ($tone === 'bad')<a href="{{ $back }}#pay" class="btn btn-primary">{{ __('حاول مرة أخرى') }}</a>@endif
             </div>
         </section>

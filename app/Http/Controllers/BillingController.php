@@ -35,7 +35,8 @@ class BillingController extends Controller
         abort_unless($request->user()->isOwner(), 403);
         abort_unless($this->billing->methods() !== [], 404);
         $data = $request->validate([
-            'purpose' => ['required', Rule::in(['subscription', 'addon', 'credits'])],
+            'purpose' => ['required', Rule::in(['subscription', 'addon', 'credits', 'service'])],
+            'service_order' => ['required_if:purpose,service', 'nullable', 'string', 'max:30'],
             'plan_id' => ['required_if:purpose,subscription', 'nullable', Rule::exists('plans', 'id')->where('is_active', true)],
             'addon' => ['required_if:purpose,addon', 'nullable', Rule::in(array_keys(Addons::catalog()))],
             'pack' => ['required_if:purpose,credits', 'nullable', 'integer', Rule::in(array_keys(MessageCredits::settings()['packs']))],
@@ -47,7 +48,7 @@ class BillingController extends Controller
         $plan = $data['purpose'] === 'subscription' ? Plan::query()->findOrFail($data['plan_id']) : null;
         $available = match (true) {
             $plan !== null => $plan->cycles(),
-            $data['purpose'] === 'credits' => ['once'],
+            in_array($data['purpose'], ['credits', 'service'], true) => ['once'],
             default => Addons::cycles((string) $data['addon']),
         };
         $fail = fn (string $message, int $status = 422) => $request->wantsJson() ? response()->json(['message' => $message], $status) : back()->with('error', $message);
@@ -56,6 +57,13 @@ class BillingController extends Controller
         }
         if ($data['purpose'] === 'addon' && ! AddonFit::allowed($est, (string) $data['addon'])) {
             return $fail(__('«:name» لا تخص أنشطة منشأتك. أضف النشاط المناسب لها أولًا.', ['name' => __(Addons::name((string) $data['addon']))]));
+        }
+        // طلب خدمة من المنصة (TAS-3147): طلب المنشأة نفسها بانتظار الدفع فقط
+        $order = $data['purpose'] === 'service'
+            ? \App\Models\ServiceOrder::query()->where('establishment_id', $est->id)->where('public_id', $data['service_order'])->where('status', 'awaiting_payment')->first()
+            : null;
+        if ($data['purpose'] === 'service' && ! $order) {
+            return $fail(__('هذا الطلب لا يُدفع.'));
         }
         if (! in_array($data['cycle'], $available, true)) {
             return $request->wantsJson() ? $fail(__('هذه المدة غير متاحة.')) : back()->withErrors(['cycle' => __('هذه المدة غير متاحة.')]);
@@ -66,8 +74,9 @@ class BillingController extends Controller
 
         try {
             $credits = $data['purpose'] === 'credits';
-            $payment = $this->billing->start($est, $request->user(), $data['purpose'], $data['cycle'], $data['method'], ! $credits && $request->boolean('save_card'), $plan, $data['addon'] ?? null, $request->ip(),
-                $credits ? MessageCredits::settings()['packs'][(int) $data['pack']] : null);
+            $once = $credits || $order !== null;
+            $payment = $this->billing->start($est, $request->user(), $data['purpose'], $data['cycle'], $data['method'], ! $once && $request->boolean('save_card'), $plan, $data['addon'] ?? null, $request->ip(),
+                $credits ? MessageCredits::settings()['packs'][(int) $data['pack']] : null, $order);
         } catch (GatewayException $e) {
             return $fail(__('تعذّر بدء الدفع الآن. حاول بعد قليل أو استخدم التحويل البنكي.'), 502);
         }

@@ -29,6 +29,7 @@ class AdminNav
                 ['admin.stores.index', 'المتاجر', 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6', 'stores'],
                 ['admin.plans.index', 'الباقات والأسعار', 'M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8zM7.5 7.5h.01', null],
                 ['admin.addons.index', 'أسعار الإضافات', 'M12 4v16m8-8H4', null],
+                ['admin.services.index', 'الخدمات', 'M3 11l15-6v14L3 13zM7 12.5V18a2 2 0 004 0v-4', 'services'],
                 ['admin.messaging.edit', 'رصيد الرسائل', 'M4 5h16v11H8l-4 4zM9 10h6', null],
                 ['admin.marketers.index', 'المسوقون بالعمولة', 'M17 20h5v-2a3 3 0 00-5.4-1.8M17 20H7m10 0v-2c0-.7-.1-1.3-.4-1.8M7 20H2v-2a3 3 0 015.4-1.8M7 20v-2c0-.7.1-1.3.4-1.8m0 0a5 5 0 019.2 0M15 7a3 3 0 11-6 0 3 3 0 016 0z', 'marketers'],
                 ['admin.libraries.index', 'مكتبات المنتجات', 'M4 19.5V5a2 2 0 012-2h3v18H6a2 2 0 01-2-1.5zM9 3h4v18H9zM14.5 4.2l3.8-1 3.6 16.6-3.8 1z', null],
@@ -75,6 +76,7 @@ class AdminNav
             'payout_accounts' => StorePayoutAccount::where('status', 'pending')->count(),
             'data_requests' => DataRequest::where('status', 'new')->count(),
             'marketer_payouts' => MarketerPayout::where('status', 'pending')->count(),
+            'service_orders' => \App\Models\ServiceOrder::where('status', 'new')->count(),
             'support' => Conversation::where('channel', 'support')->where('status', 'open')->where('last_sender', 'merchant')->count(),
         ];
 
@@ -84,6 +86,7 @@ class AdminNav
             'data_requests' => $detail['data_requests'],
             'marketers' => $detail['marketer_payouts'],
             'support' => $detail['support'],
+            'services' => $detail['service_orders'],
             'detail' => $detail,
         ];
         $attrs->set('admin_nav_counts', $counts);

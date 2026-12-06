@@ -89,6 +89,12 @@ class OnlinePayment extends Model
     }
 
     /** ما دُفع له: اسم الباقة أو الإضافة، مع المدة */
+    /** طلب خدمة المنصة المدفوع بهذه الدفعة (TAS-3147) */
+    public function serviceOrder(): BelongsTo
+    {
+        return $this->belongsTo(ServiceOrder::class);
+    }
+
     public function label(): string
     {
         if ($this->purpose === 'store_order') {
@@ -96,6 +102,9 @@ class OnlinePayment extends Model
         }
         if ($this->purpose === 'credits') {
             return __('رصيد الرسائل — :amount ريال', ['amount' => number_format((float) $this->credits, 2)]);
+        }
+        if ($this->purpose === 'service') {
+            return $this->serviceOrder?->title() ?? __('خدمة');
         }
         $what = $this->purpose === 'addon'
             ? __(Addons::name((string) $this->addon_key))

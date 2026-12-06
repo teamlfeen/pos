@@ -73,11 +73,12 @@ class Billing
      *
      * @throws GatewayException
      */
-    public function start(Establishment $est, User $user, string $purpose, string $cycle, string $method, bool $saveCard, ?Plan $plan = null, ?string $addonKey = null, ?string $ip = null, ?array $pack = null): OnlinePayment
+    public function start(Establishment $est, User $user, string $purpose, string $cycle, string $method, bool $saveCard, ?Plan $plan = null, ?string $addonKey = null, ?string $ip = null, ?array $pack = null, ?\App\Models\ServiceOrder $order = null): OnlinePayment
     {
         $amount = match ($purpose) {
             'addon' => Addons::price((string) $addonKey, $cycle),
             'credits' => (float) ($pack['amount'] ?? 0), // باقة رصيد الرسائل (TAS-2883)
+            'service' => (float) $order?->price, // خدمة من المنصة بسعر طلبها (TAS-3147)
             default => (float) $plan?->price($cycle),
         };
         if ($amount <= 0) {
@@ -89,7 +90,7 @@ class Billing
         $merchant = $this->lfeen->billingMerchant();
         $payment = OnlinePayment::create([
             'establishment_id' => $est->id, 'purpose' => $purpose, 'plan_id' => $purpose === 'subscription' ? $plan->id : null,
-            'addon_key' => $purpose === 'addon' ? $addonKey : null, 'cycle' => $cycle, 'amount' => $amount, 'credits' => $purpose === 'credits' ? MessageCredits::packCredits($pack) : null, 'currency' => config('hyperpay.currency'),
+            'addon_key' => $purpose === 'addon' ? $addonKey : null, 'cycle' => $cycle, 'amount' => $amount, 'credits' => $purpose === 'credits' ? MessageCredits::packCredits($pack) : null, 'service_order_id' => $purpose === 'service' ? $order?->id : null, 'currency' => config('hyperpay.currency'),
             'method' => $method, 'save_card' => ! $merchant && $saveCard && HyperPay::canSave($method), 'merchant_reference' => $this->reference(),
             'user_id' => $user->id, 'source' => 'owner', ...$mk['fields'],
         ]);
@@ -116,6 +117,7 @@ class Billing
         $what = match ($payment->purpose) {
             'addon' => __(Addons::name((string) $payment->addon_key)),
             'credits' => __('رصيد الرسائل'),
+            'service' => $payment->serviceOrder?->title() ?? __('خدمة'),
             default => $payment->plan?->name ?? __('الاشتراك'),
         };
         try {
@@ -258,6 +260,11 @@ class Billing
     /** ما دُفع له: تمديد الاشتراك أو الإضافة */
     private function fulfil(OnlinePayment $p): void
     {
+        if ($p->purpose === 'service') {
+            \App\Platform\ServiceOrders::paid($p); // يدخل الطلب طابور فريق المنصة (TAS-3147)
+
+            return;
+        }
         if ($p->purpose === 'credits') {
             MessageCredits::move($p->establishment_id, 'topup', (float) $p->credits, __('شحن :amount ريال', ['amount' => number_format((float) $p->amount, 2)]), null, $p);
 
