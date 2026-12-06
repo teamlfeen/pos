@@ -85,6 +85,16 @@ class BranchMenuTest extends TestCase
         $this->assertDatabaseHas('table_requests', ['branch_id' => $this->riyadh->id, 'service' => 'pickup']);
     }
 
+    public function test_the_branch_name_shows_only_when_the_store_has_more_than_one_menu_branch(): void
+    {
+        // طلب حسن #45: المطبخ السحابي أو المتجر بفرع واحد لا يُكتب تحت اسمه «الفرع الرئيسي»
+        $this->get($this->jeddah->menuUrl())->assertOk()->assertSee('فرع جدة')->assertSee('data-branch-switch', false);
+
+        $this->jeddah->update(['is_active' => false]);
+        $html = $this->get($this->riyadh->menuUrl())->assertOk()->assertDontSee('data-branch-switch', false)->getContent();
+        $this->assertStringNotContainsString('>'.e(__($this->riyadh->name)).'<', $html);
+    }
+
     public function test_default_menu_applies_to_following_branches_and_branch_price_and_order(): void
     {
         // الافتراضي يخفي البرجر ويقدّم المشويات

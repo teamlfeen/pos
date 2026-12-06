@@ -18,7 +18,7 @@
         @else
             <div class="min-w-0 flex-1">
                 <h1 class="md-h truncate text-lg font-bold leading-6">{{ $brand }}</h1>
-                <div class="truncate text-xs text-slate-500">{{ __($branch->name) }}</div>
+                @if ($switch)<div class="truncate text-xs text-slate-500">{{ __($branch->name) }}</div>@endif
             </div>
         @endif
         @if (in_array('points', $tabs, true))

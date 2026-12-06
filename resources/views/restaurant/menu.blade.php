@@ -192,7 +192,7 @@
                         @foreach ($switch as $b)<option value="{{ $b['url'] }}" @selected($b['current'])>{{ $b['name'] }}</option>@endforeach
                     </select>
                 @else
-                    <div class="truncate text-xs text-slate-500">@if ($table){{ $tableName }}@if ($table->area) · {{ __($table->area) }}@endif @else{{ __($branch->name) }}@endif</div>
+                    @if ($table)<div class="truncate text-xs text-slate-500">{{ $tableName }}@if ($table->area) · {{ __($table->area) }}@endif</div>@endif
                 @endif
             </div>
             <a href="{{ request()->url() }}?lang={{ $en ? 'ar' : 'en' }}" class="btn btn-ghost !px-3 text-sm font-bold" lang="{{ $en ? 'ar' : 'en' }}" hreflang="{{ $en ? 'ar' : 'en' }}">{{ $en ? 'عربي' : 'EN' }}</a>
@@ -413,7 +413,7 @@
             @include('restaurant.partials.contact-links', ['class' => 'mb-4 mt-2', 'brand' => $brandIcons])
         @endif
         @if ($d['show']['price_note'])<p class="text-center text-xs text-slate-500" data-price-note>{{ ! $est->vat_number ? __('الأسعار بالريال السعودي.') : ($est->prices_include_vat ? __('الأسعار بالريال السعودي شاملة ضريبة القيمة المضافة.') : __('الأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.')) }}</p>@endif
-        @if (! empty($contact['address']))<p class="mt-1 text-center text-xs text-slate-500">{{ $branch->name }} — {{ $contact['address'] }}</p>@endif
+        @if (! empty($contact['address']))<p class="mt-1 text-center text-xs text-slate-500">@if ($switch){{ $branch->name }} — @endif{{ $contact['address'] }}</p>@endif
         </div>
     </main>
     @if ($d['decor']['bottom'] !== 'none')
@@ -580,7 +580,7 @@
                                 @if ($shopPick)
                                     <label class="flex cursor-pointer gap-3 rounded-xl border border-slate-300 p-3 text-sm has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white">
                                         <input type="radio" name="fPlace" value="shop" class="mt-1 size-4 shrink-0">
-                                        <span class="min-w-0 flex-1"><span class="block text-xs text-slate-500">{{ __('الاستلام من المحل') }}</span><b class="block">{{ $shopPick['name'] }}</b>
+                                        <span class="min-w-0 flex-1"><span class="block text-xs text-slate-500">{{ __('الاستلام من المحل') }}</span><b class="block">{{ $switch ? $shopPick['name'] : $brand }}</b>
                                             @if ($shopPick['map'])<a href="{{ $shopPick['map'] }}" target="_blank" rel="noopener" class="mt-1 inline-block text-xs font-semibold underline">{{ __('الاتجاهات') }}</a>@endif</span>
                                     </label>
                                 @endif
@@ -683,7 +683,7 @@
         <div class="px-5 pb-2 pt-5 text-center">
             @if ($logo)<img src="{{ $logo }}" alt="" data-menu-logo class="mx-auto mb-2 size-14 rounded-2xl bg-white object-contain p-1">@endif
             <h3 id="mWayTitle" class="text-xl font-bold">{{ __('كيف تحب أن تطلب؟') }}</h3>
-            <p class="text-sm text-slate-500">{{ __($branch->name) }}</p>
+            @if ($switch)<p class="text-sm text-slate-500">{{ __($branch->name) }}</p>@endif
         </div>
         <div class="grid gap-2 px-5 pb-5 pt-2">
             @foreach ($ways as $k => $w)
