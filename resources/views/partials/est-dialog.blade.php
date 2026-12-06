@@ -31,7 +31,7 @@
     {{-- النشاط (TAS-2735): الرئيسي من الأنشطة الفعّالة، والفئات تُفعَّل وتُوقف هنا أو من بطاقة المنشأة. الأنشطة الفرعية تُضاف وتُعدّل من البطاقة --}}
     <div class="fd-sec">{{ __('النشاط') }}</div>
     <div class="sm:col-span-2"><label class="label">{{ __('النشاط الرئيسي') }}</label>
-        <select name="primary_activity_id" class="input" required>
+        <select name="primary_activity_id" class="input" @unless (\App\Platform\ActivityAccess::frozen(auth()->user()->establishment)) required @endunless>
             @foreach (\App\Models\Activity::MODES as $mode => $modeLabel)
                 @if ($estActs->where('mode', $mode)->isNotEmpty())
                     <optgroup label="{{ __($modeLabel) }}">@foreach ($estActs->where('mode', $mode) as $a)<option value="{{ $a->id }}">{{ $a->kindName() }}@if ($a->name !== \App\Models\Activity::kindLabel($a->kind)) · {{ $a->name }}@endif</option>@endforeach</optgroup>
