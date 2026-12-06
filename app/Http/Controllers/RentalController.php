@@ -225,6 +225,7 @@ class RentalController extends Controller
         $this->own($request, $contract);
         $contract->load('party', 'branch', 'lines.item', 'lines.unit', 'invoice:id,number', 'rentInvoice:id,number', 'establishment');
 
+        app()->setLocale('ar'); // العقد المطبوع عربي كله، فالمدة والوحدات بالعربية أيضًا (TAS-2880)
         return view('rentals.print', ['c' => $contract, 'est' => $contract->establishment, 'terms' => Rentals::settings($contract->establishment)['terms']]);
     }
 

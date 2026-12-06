@@ -87,7 +87,8 @@
         <div class="grid place-items-center rounded-2xl bg-slate-100 p-4 dark:bg-slate-950">
             <div class="relative h-[26rem] w-[17rem] overflow-hidden rounded-[2rem] border-4 border-slate-800 bg-white" data-bnav-phone>
                 <div class="space-y-2 p-3" aria-hidden="true"><div class="h-8 rounded bg-slate-200"></div><div class="h-28 rounded bg-gradient-to-br from-rose-300 via-amber-200 to-sky-300"></div><div class="grid grid-cols-2 gap-2"><div class="h-28 rounded bg-sky-200"></div><div class="h-28 rounded bg-emerald-200"></div><div class="h-28 rounded bg-amber-200"></div><div class="h-28 rounded bg-violet-200"></div></div></div>
-                <div class="absolute inset-x-0 bottom-0" data-bnav-preview></div>
+                {{-- المعاينة بعرض جوال حقيقي (390) مصغّرة إلى الإطار، فتطابق المتجر (الكبسولة الممتدة كانت تفيض من 264px) --}}
+                <div class="absolute bottom-0 left-0 w-[390px] origin-bottom-left scale-[.677]" data-bnav-preview></div>
             </div>
         </div>
     </section>

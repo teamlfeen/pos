@@ -3,9 +3,10 @@
     $tz = config('app.display_timezone');
     $dayList = collect(range(0, $days - 1))->map(fn ($i) => $from->copy()->addDays($i));
     $today = now($tz)->toDateString();
-    // نهاية الإشغال الفعلية: الإرجاع، أو الآن للمتأخر، أو موعد الإرجاع
-    $span = function ($c) {
-        $end = $c->returned_at ?? ($c->status === 'active' && $c->ends_at->isPast() ? now() : $c->ends_at);
+    // نهاية إشغال السطر: إرجاعه هو (الإرجاع الجزئي، TAS-3029)، أو إرجاع العقد، أو الآن للمتأخر، أو موعد الإرجاع
+    $span = function ($l) {
+        $c = $l->contract;
+        $end = $l->returned_at ?? $c->returned_at ?? ($c->status === 'active' && $c->ends_at->isPast() ? now() : $c->ends_at);
         return [$c->starts_at, $end];
     };
     $state = fn ($c) => $c->status === 'returned' ? 'returned' : $c->state();
@@ -14,7 +15,7 @@
     $hits = function ($rows, $d) use ($span, $tz) {
         $a = $d->copy()->timezone(config('app.timezone'));
         $b = $d->copy()->addDay()->timezone(config('app.timezone'));
-        return $rows->filter(function ($l) use ($span, $a, $b) { [$s, $e] = $span($l->contract); return $s->lt($b) && $e->gt($a); });
+        return $rows->filter(function ($l) use ($span, $a, $b) { [$s, $e] = $span($l); return $s->lt($b) && $e->gt($a); });
     };
     $byUnit = $lines->groupBy('rental_unit_id');
     $byItem = $lines->whereNull('rental_unit_id')->groupBy('rental_item_id');

@@ -53,6 +53,8 @@ function init(root) {
     // حفظ البطاقة للتجديد (الاشتراك): للبطاقة البنكية فقط
     const saveCard = form.querySelector('[data-save-card]');
     // Apple Pay في الصفحة نفسها (BUG-3266): أداة البوابة بعلامة APPLEPAY تُحمَّل تحت الخيار عند اختياره، والعميل يضغط زرها مباشرة
+    // جهاز أو متصفح لا يدعم Apple Pay (كروم وأندرويد): يُخفى خياره ولا يُنشأ له دفع (BUG-3266؛ المحاكي يُبقيه للتجربة)
+    if (!(window.ApplePaySession && ApplePaySession.canMakePayments?.())) form.querySelectorAll('[data-needs-applepay]').forEach(el => { el.querySelector('input[type=radio]').checked = false; el.remove(); });
     const ap = $('[data-applepay]');
     let apState = null; // null | 'loading' | 'ready' | 'failed'
     async function mountApplePay() {

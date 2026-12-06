@@ -7,7 +7,7 @@
     $posField = isset($pos) ? '<input type="hidden" name="pos" value="'.(int) $pos.'">' : '';
 @endphp
 @if (in_array($c->status, ['reserved', 'active'], true))
-    <x-form-dialog id="dlg-extend" :label="__('تمديد')" :action="route('rentals.extend', $c)" :hint="__('يُفحص توفر القطع للمدة الإضافية، ويُعاد حساب الإيجار من بداية العقد.')">
+    <x-form-dialog id="dlg-extend" :label="__('تمديد')" :title="__('تمديد العقد')" :action="route('rentals.extend', $c)" :hint="__('يُفحص توفر القطع للمدة الإضافية، ويُعاد حساب الإيجار من بداية العقد.')">
         {!! $posField !!}
         <div class="sm:col-span-2"><label class="label" for="ex-to">{{ __('موعد الإرجاع الجديد') }}</label>
             <input id="ex-to" name="ends_at" type="datetime-local" class="input" dir="ltr" required min="{{ $c->ends_at->timezone($tz)->format('Y-m-d\TH:i') }}" value="{{ $c->ends_at->copy()->addDay()->timezone($tz)->format('Y-m-d\TH:i') }}"></div>
@@ -16,7 +16,7 @@
 @php $pending = in_array($c->status, ['reserved', 'active'], true) ? $c->lines->whereNull('handed_at') : collect(); @endphp
 @if ($pending->isNotEmpty())
     {{-- التسليم لكل سطر (TAS-3004): المختار يُسلَّم الآن، والباقي يبقى بانتظار التسليم (لاحقًا أو من موقع آخر أو بالتوصيل) --}}
-    <x-form-dialog id="dlg-pickup" :label="__('تسليم المعدات')" :action="route('rentals.pickup', $c)" :hint="$secDue > 0 ? __('يُحصَّل التأمين المسترد الآن ويُقيَّد التزامًا يُرد عند الإرجاع.') : __('التأمين محصّل.')">
+    <x-form-dialog id="dlg-pickup" :label="__('تسليم المعدات')" :title="__('تسليم المعدات')" :action="route('rentals.pickup', $c)" :hint="$secDue > 0 ? __('يُحصَّل التأمين المسترد الآن ويُقيَّد التزامًا يُرد عند الإرجاع.') : __('التأمين محصّل.')">
         {!! $posField !!}
         <fieldset class="sm:col-span-2 space-y-1.5"><legend class="label">{{ __('المعدات المسلَّمة الآن') }}</legend>
             @foreach ($pending as $l)
@@ -38,7 +38,7 @@
             <div class="sm:col-span-2"><label class="label" for="pu-amount">{{ __('التأمين') }}</label><input id="pu-amount" name="amount" type="number" step="0.01" min="{{ $secDue }}" value="{{ number_format($secDue, 2, '.', '') }}" class="input text-lg tabular-nums" dir="ltr" required></div>
         @endif
         @if ($secDue > 0 || ($rentBill['left'] ?? 0) > 0)
-            @include('partials.pay-fields', ['prefix' => 'pu'])
+            @include('partials.pay-fields', ['prefix' => 'pu', 'branch' => $c->branch_id])
         @endif
         <p class="text-sm sm:col-span-2">{{ __('تأكد من حالة القطع مع العميل، واطبع العقد ليوقّعه.') }}</p>
     </x-form-dialog>
@@ -46,7 +46,7 @@
 @if ($c->status === 'active')
     @php $openL = $c->openLines(); $backL = $c->lines->whereNotNull('returned_at'); @endphp
     {{-- الإرجاع كله أو بعضه (TAS-3029): المختار يُرجَع الآن (وبعض كمية السطر)، والباقي يبقى مؤجَّرًا ويُحسب تأخيره حتى إرجاعه --}}
-    <x-form-dialog id="dlg-return" :label="__('إرجاع المعدات')" :action="route('rentals.return', $c)" :hint="__('اختر ما يُرجَع الآن وافحص حالته. التأخير يُحسب لكل سطر حتى تاريخ إرجاعه، ويبقى العقد على الباقي، ويُرد التأمين مع آخر إرجاع.')" wide>
+    <x-form-dialog id="dlg-return" :label="__('إرجاع المعدات')" :title="__('إرجاع المعدات')" :action="route('rentals.return', $c)" :hint="__('اختر ما يُرجَع الآن وافحص حالته. التأخير يُحسب لكل سطر حتى تاريخ إرجاعه، ويبقى العقد على الباقي، ويُرد التأمين مع آخر إرجاع.')" wide>
         {!! $posField !!}
         <div class="fd-sec">{{ __('المعدات المُرجَعة الآن') }}</div>
         @if ($backL->isNotEmpty())
@@ -91,7 +91,7 @@
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="use_security" value="1" checked> {{ __('اخصم المستحق من التأمين أولًا، ويُرد الباقي مع آخر إرجاع') }}</label>
         <div><label class="label" for="ret-amount">{{ __('يدفع العميل الآن (إن زاد المستحق)') }}</label><input id="ret-amount" name="amount" type="number" step="0.01" min="0" value="0" class="input tabular-nums" dir="ltr"></div>
         <div><label class="label" for="ret-refund">{{ __('رد التأمين المتبقي') }}</label><select id="ret-refund" name="refund_method" class="input"><option value="cash">{{ __('نقد') }}</option><option value="transfer">{{ __('تحويل') }}</option></select></div>
-        @include('partials.pay-fields', ['prefix' => 'ret'])
+        @include('partials.pay-fields', ['prefix' => 'ret', 'branch' => $c->branch_id])
         <div class="sm:col-span-2"><label class="label" for="ret-notes">{{ __('ملاحظات الإرجاع') }}</label><textarea id="ret-notes" name="return_notes" rows="2" class="input" maxlength="2000"></textarea></div>
     </x-form-dialog>
     <script>

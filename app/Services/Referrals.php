@@ -145,7 +145,7 @@ class Referrals
             default => __('تكسب نقاطًا بقيمة :pct% من طلبات كل صديق جديد خلال :days يومًا من أول طلب.', ['pct' => $pct, 'days' => $s['days']]),
         };
 
-        return $s['new_bonus'] > 0 ? $text.' '.__('ويحصل صديقك على :n نقطة ترحيبًا.', ['n' => number_format($s['new_bonus'])]) : $text;
+        return $s['new_bonus'] > 0 ? $text.' '.trans_choice('{1} ويحصل صديقك على نقطة واحدة ترحيبًا.|{2} ويحصل صديقك على نقطتين ترحيبًا.|[3,10] ويحصل صديقك على :count نقاط ترحيبًا.|[11,*] ويحصل صديقك على :count نقطة ترحيبًا.', $s['new_bonus'], ['count' => number_format($s['new_bonus'])]) : $text;
     }
 
     private static function cookieName(OnlineStore $store): string

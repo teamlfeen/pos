@@ -177,6 +177,9 @@ class McpServerTest extends TestCase
         $dry = $this->tool($token, 'update_store_design', ['design' => ['sections' => $sections], 'dry_run' => true])['data'];
         $this->assertTrue($dry['dry_run']);
         $this->assertNull($this->store->fresh()->design);
+        // صفحة السلة (TAS-2756): مشتركة للجهازين، والقيم غير المعروفة تعود إلى الافتراضي
+        $cart = $this->tool($token, 'update_store_design', ['design' => ['cart' => ['layout' => 'below', 'free_bar' => true, 'tone' => 'nope']], 'device' => 'mobile', 'dry_run' => true])['data']['result']['cart'];
+        $this->assertSame(['below', true, true, 'info'], [$cart['layout'], $cart['free_bar'], $cart['coupon'], $cart['tone']]);
         $this->assertTrue($this->tool($token, 'update_store_design', ['design' => ['banners' => []]])['error']);
         $res = $this->tool($token, 'update_store_design', ['design' => ['sections' => $sections], 'summary' => 'رئيسية الشتاء'])['data'];
         $this->assertSame('applied', $res['status']);

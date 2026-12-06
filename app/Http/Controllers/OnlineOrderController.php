@@ -491,7 +491,7 @@ class OnlineOrderController extends Controller
         abort_if($store->establishment_id !== $request->user()->establishment_id, 404);
         $products = OnlineOrderService::catalogQuery($store)->with('parent:id,name')->orderBy('name')->get(['id', 'public_id', 'name', 'parent_id', 'variant_values']);
         // قسم الصفحة (TAS-2862): سطح المكتب أو الجوال أو «عام»، والروابط القديمة ?tab= تذهب إلى قسمها
-        $general = ['style', 'featured', 'footer', 'checkout', 'popups', 'pages'];
+        $general = ['style', 'featured', 'footer', 'cart', 'checkout', 'popups', 'pages'];
         $device = $request->query('device');
         $device = in_array($device, ['desktop', 'mobile', 'general'], true) ? $device : (in_array($request->query('tab'), $general, true) ? 'general' : ($request->query('tab') === 'nav' ? 'mobile' : 'desktop'));
         $panels = $device === 'general' ? $general : array_merge(['home', 'categories', 'listing', 'product', 'icons'], $device === 'mobile' ? ['nav'] : []);
@@ -566,7 +566,7 @@ class OnlineOrderController extends Controller
             'branches_shown.*' => ['integer'],
             'branches_page.view' => ['nullable', Rule::in(array_keys(OnlineStore::BRANCH_VIEWS))],
             'branches_page.wa_text' => ['nullable', 'string', 'max:300'],
-            ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(), ...$this->checkoutRules(), ...$this->iconRules(), ...$this->buyBarRules(), ...$this->popupRules(),
+            ...$this->catRowRules(), ...$this->footerRules(), ...$this->bottomNavRules(), ...$this->checkoutRules(), ...$this->cartRules(), ...$this->iconRules(), ...$this->buyBarRules(), ...$this->popupRules(),
         ], ['announcement_link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'banners.*.file.max' => __('الصورة أكبر من 8 ميغابايت.'), 'announcements.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.link.regex' => __('الرابط يبدأ بـ https:// أو /.'), 'popups.*.file.max' => __('الصورة أكبر من 8 ميغابايت.')]);
         $this->assertPeriods($data);
 
@@ -618,6 +618,8 @@ class OnlineOrderController extends Controller
             'footer' => $request->has('footer_form') ? $this->footerFrom($data['footer'] ?? []) : ($store->design['footer'] ?? null),
             // شريط التنقل السفلي (TAS-2804)
             'bottomnav' => $request->has('bnav_form') ? $this->bottomNavFrom($data['bnav'] ?? []) : ($store->design['bottomnav'] ?? null),
+            // صفحة السلة (TAS-2756)
+            'cart' => $request->has('ct_form') ? $this->cartFrom($data['ct'] ?? []) : ($store->design['cart'] ?? null),
             // صفحة إتمام الطلب (TAS-2789)
             'checkout' => $request->has('co_form') ? $this->checkoutFrom($data['co'] ?? []) : ($store->design['checkout'] ?? null),
             // صفحة الأقسام والبحث (TAS-2756)
@@ -646,7 +648,7 @@ class OnlineOrderController extends Controller
         $this->storeDesign($live, $before, $after);
 
         // يعود إلى القسم والإعداد الذي كان أمام التاجر
-        $tab = in_array($request->input('tab'), ['home', 'categories', 'listing', 'product', 'icons', 'nav', 'style', 'featured', 'footer', 'checkout', 'popups'], true) ? $request->input('tab') : null;
+        $tab = in_array($request->input('tab'), ['home', 'categories', 'listing', 'product', 'icons', 'nav', 'style', 'featured', 'footer', 'cart', 'checkout', 'popups'], true) ? $request->input('tab') : null;
 
         return redirect()->route('online-stores.design', array_filter([$live, 'device' => $device ?? 'general', 'tab' => $tab]))->with('status', __('تم حفظ تصميم المتجر.'));
     }
@@ -1147,6 +1149,30 @@ class OnlineOrderController extends Controller
             'layout' => $c['layout'] ?? 'split', 'summary' => $c['summary'] ?? 'end', 'flow' => $c['flow'] ?? 'guided', 'tone' => $c['tone'] ?? 'info',
             'notes' => (bool) ($c['notes'] ?? false), 'trust' => (bool) ($c['trust'] ?? false), 'thumbs' => (bool) ($c['thumbs'] ?? false),
             'notice' => $text('notice'), 'notice_en' => $text('notice_en'), 'footnote' => $text('footnote'), 'footnote_en' => $text('footnote_en'),
+        ];
+    }
+
+    private function cartRules(): array
+    {
+        $text = ['nullable', 'string', 'max:300'];
+
+        return [
+            'ct' => ['nullable', 'array'],
+            'ct.layout' => ['nullable', Rule::in(array_keys(OnlineStore::CART_LAYOUTS))],
+            'ct.tone' => ['nullable', Rule::in(array_keys(OnlineStore::CO_TONES))],
+            'ct.coupon' => ['nullable', 'boolean'], 'ct.continue' => ['nullable', 'boolean'], 'ct.free_bar' => ['nullable', 'boolean'], 'ct.suggest' => ['nullable', 'boolean'],
+            'ct.notice' => $text, 'ct.notice_en' => $text,
+        ];
+    }
+
+    private function cartFrom(array $c): array
+    {
+        $text = fn ($k) => filled($c[$k] ?? null) ? trim(strip_tags((string) $c[$k])) : null;
+
+        return [
+            'layout' => $c['layout'] ?? 'side', 'tone' => $c['tone'] ?? 'info',
+            'coupon' => (bool) ($c['coupon'] ?? false), 'continue' => (bool) ($c['continue'] ?? false), 'free_bar' => (bool) ($c['free_bar'] ?? false), 'suggest' => (bool) ($c['suggest'] ?? false),
+            'notice' => $text('notice'), 'notice_en' => $text('notice_en'),
         ];
     }
 

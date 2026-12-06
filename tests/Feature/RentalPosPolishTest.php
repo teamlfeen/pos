@@ -194,6 +194,10 @@ class RentalPosPolishTest extends TestCase
         $this->assertEqualsWithDelta(300, (float) $c->lines->sortBy('id')->first()->amount, 0.01);
         $this->assertEqualsWithDelta(0, (float) $c->security_refunded, 0.01);
         $this->assertSame(4, Rentals::available($this->chair, now(), now()->addHour())['count']);
+        // تقويم التوفر يتبع إرجاع السطر لا العقد: غدًا القطعتان الباقيتان فقط (TAS-3029)
+        $fleet = $this->chair->fresh()->fleet();
+        $cal = $this->get(route('rentals.calendar', ['from' => now(config('app.display_timezone'))->addDay()->toDateString(), 'days' => 7]))->assertOk();
+        $cal->assertSee('>2/'.$fleet.'<', false)->assertDontSee('>5/'.$fleet.'<', false);
 
         // الباقي يرجع بعد الموعد بساعتين (بعد مهلة الساعة): التأخير يوم على القطعتين فقط، ويُخصم من التأمين، ويُرد الباقي ويُغلق العقد
         $this->travelTo($c->ends_at->copy()->addHours(2));

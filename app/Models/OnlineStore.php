@@ -636,6 +636,12 @@ class OnlineStore extends Model
 
     public const CO_TONES = ['info' => 'معلومة', 'warning' => 'تنبيه', 'success' => 'بشرى'];
 
+    /** صفحة السلة (TAS-2756): مكان ملخص الطلب، والتنبيه بنبرات CO_TONES */
+    public const CART_LAYOUTS = ['side' => 'الملخص بجانب المنتجات', 'below' => 'الملخص تحت المنتجات'];
+
+    /** أقصى عدد لاقتراحات «قد يعجبك أيضًا» في السلة */
+    public const CART_SUGGEST_MAX = 4;
+
     /** شريط الشراء في صفحة المنتج (TAS-2816): الأزرار بترتيبها الافتراضي، وشكل كل زر ومحتواه، واستدارة الحواف */
     public const BUY_BUTTONS = ['add' => 'أضف للسلة', 'buy' => 'اشترِ الآن', 'applepay' => 'Apple Pay'];
 
@@ -749,6 +755,7 @@ class OnlineStore extends Model
             'catrow' => $this->catRow((array) ($d['catrow'] ?? [])),
             'footer' => $this->footerDesign((array) ($d['footer'] ?? [])),
             'bottomnav' => $this->bottomNav((array) ($d['bottomnav'] ?? [])),
+            'cart' => $this->cartDesign((array) ($d['cart'] ?? [])),
             'checkout' => $this->checkoutDesign((array) ($d['checkout'] ?? [])),
             'listing' => self::listingDesign((array) ($d['listing'] ?? [])),
             'buybar' => self::buyBarDesign((array) ($d['buybar'] ?? [])),
@@ -994,6 +1001,22 @@ class OnlineStore extends Model
             'notice' => $text('notice'), 'notice_en' => $text('notice_en'),
             'tone' => isset(self::CO_TONES[$c['tone'] ?? '']) ? $c['tone'] : 'info',
             'footnote' => $text('footnote'), 'footnote_en' => $text('footnote_en'), // تحت زر التأكيد
+        ];
+    }
+
+    /** صفحة السلة (TAS-2756): الافتراضي يُبقي الصفحة كما كانت (الملخص بجانب المنتجات، وكود الخصم، و«متابعة التسوق»، بلا شريط الشحن المجاني ولا اقتراحات ولا تنبيه) */
+    private function cartDesign(array $c): array
+    {
+        $text = fn ($k) => filled($c[$k] ?? null) ? trim((string) $c[$k]) : null;
+
+        return [
+            'layout' => isset(self::CART_LAYOUTS[$c['layout'] ?? '']) ? $c['layout'] : 'side',
+            'coupon' => (bool) ($c['coupon'] ?? true), // مربع كود الخصم (يبقى في إتمام الطلب دائمًا)
+            'continue' => (bool) ($c['continue'] ?? true), // رابط «متابعة التسوق» تحت المنتجات
+            'free_bar' => (bool) ($c['free_bar'] ?? false), // شريط التقدم نحو التوصيل المجاني (حين يكون للمتجر حد)
+            'suggest' => (bool) ($c['suggest'] ?? false), // «قد يعجبك أيضًا» من الأكثر مبيعًا
+            'notice' => $text('notice'), 'notice_en' => $text('notice_en'),
+            'tone' => isset(self::CO_TONES[$c['tone'] ?? '']) ? $c['tone'] : 'info',
         ];
     }
 

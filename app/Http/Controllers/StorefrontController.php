@@ -622,9 +622,14 @@ class StorefrontController extends Controller
     public function cart(string $slug): View
     {
         $store = $this->store($slug);
+        $products = $this->catalog($store);
+        $design = $store->designed()['cart'];
 
-        return view('store.cart', $this->shared($store, $this->catalog($store)) + [
+        return view('store.cart', $this->shared($store, $products) + [
+            'cartDesign' => $design,
             'promos' => StoreBanners::live($store, 'cart'),
+            // «قد يعجبك أيضًا» (TAS-2756): الأكثر مبيعًا المتوفر، وتُخفي الصفحةُ ما في السلة وتعرض أولها حتى CART_SUGGEST_MAX
+            'suggest' => $design['suggest'] ? $this->cartSuggestions($store, $products) : collect(),
             'hasCodes' => Promotion::where('establishment_id', $store->establishment_id)->where('is_active', true)->whereNotNull('code')->exists(),
         ]);
     }
@@ -1589,6 +1594,16 @@ class StorefrontController extends Controller
                     'stock' => $p['stock'], 'url' => $p['url'], 'add' => $p['choose'] ? null : $p['id']])->values()->all() : [],
             ];
         })->values();
+    }
+
+    /** مرشحو «قد يعجبك أيضًا» في السلة: ضعف الحد ليبقى ما يكفي بعد إخفاء ما في السلة، والأكثر مبيعًا ثم الأحدث */
+    private function cartSuggestions(OnlineStore $store, array $products): Collection
+    {
+        $rank = array_flip($this->bestSellers($store));
+
+        return $this->tiles($products)->filter(fn ($t) => $t['stock'] === null || $t['stock'] > 0)
+            ->sortBy(fn ($t) => [min(array_map(fn ($id) => $rank[$id] ?? PHP_INT_MAX, $t['ids'])), -(int) $t['created']])
+            ->take(OnlineStore::CART_SUGGEST_MAX * 2)->values();
     }
 
     /** الأكثر مبيعًا في 90 يومًا (كل فروع المنشأة) */

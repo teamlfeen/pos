@@ -2,7 +2,17 @@
 @section('title', __('السلة').' — '.$store->title())
 
 @section('content')
+    @php
+        // تصميم صفحة السلة (TAS-2756): الافتراضي هو الصفحة كما كانت
+        $cd = $cartDesign ?? $store->designed()['cart'];
+        $side = $cd['layout'] === 'side';
+        $notice = \App\Models\OnlineStore::localText($cd, 'notice');
+        $freeBar = $cd['free_bar'] && $store->delivery && ($freeOver ?? 0) > 0;
+    @endphp
     <h1 class="mb-5 text-2xl font-bold">{{ __('سلة التسوق') }}</h1>
+    @if ($notice)
+        <div class="ct-notice mb-5 rounded-xl border px-4 py-3 text-sm leading-6 {{ ['info' => 'border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-900 dark:bg-sky-950/60 dark:text-sky-100', 'warning' => 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-100', 'success' => 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-100'][$cd['tone']] }}" role="note" data-cart-notice dir="auto">{{ $notice }}</div>
+    @endif
     @include('store.promo-banners', ['place' => 'cart', 'class' => 'mb-5'.($promos->count() > 1 ? ' sm:grid-cols-2' : '')])
     <div id="emptyCart" class="card hidden py-12 text-center">
         {{-- أيقونة السلة الفارغة يختارها التاجر من «أيقونات المتجر» --}}
@@ -11,14 +21,21 @@
         <p class="mt-1 text-sm text-slate-500">{{ __('تصفّح المنتجات وأضف ما يعجبك.') }}</p>
         <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="btn btn-primary mt-5">{{ __('تسوّق الآن') }}</a>
     </div>
-    <div id="cartBody" class="grid gap-6 lg:grid-cols-3">
-        <section class="lg:col-span-2">
+    <div id="cartBody" class="{{ $side ? 'grid gap-6 lg:grid-cols-3' : 'mx-auto grid max-w-3xl gap-6' }}" data-cart-layout="{{ $cd['layout'] }}">
+        <section @class(['lg:col-span-2' => $side])>
             <div id="lines" class="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900"></div>
-            <a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="mt-3 inline-block text-sm font-medium hover:underline"><span class="inline-block ltr:-scale-x-100" aria-hidden="true">→</span> {{ __('متابعة التسوق') }}</a>
+            @if ($cd['continue'])<a href="{{ \App\Support\StoreDomain::route('store.products', $store->slug) }}" class="mt-3 inline-block text-sm font-medium hover:underline" data-cart-continue><span class="inline-block ltr:-scale-x-100" aria-hidden="true">→</span> {{ __('متابعة التسوق') }}</a>@endif
         </section>
-        <aside class="h-fit rounded-2xl border border-slate-200 bg-white p-5 lg:sticky lg:top-[calc(8rem+var(--closed-h,0px))] dark:border-slate-800 dark:bg-slate-900">
+        <aside @class(['h-fit rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900', 'lg:sticky lg:top-[calc(8rem+var(--closed-h,0px))]' => $side])>
             <h2 class="text-lg font-bold">{{ __('ملخص الطلب') }}</h2>
-            @if ($hasCodes)
+            @if ($freeBar)
+                {{-- شريط التقدم نحو التوصيل المجاني: يتحدث مع كل تغيير في السلة --}}
+                <div id="freeBar" class="ct-free mt-4" data-free-over="{{ (float) $freeOver }}">
+                    <p id="freeMsg" class="text-xs font-medium" role="status" aria-live="polite"></p>
+                    <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"><div id="freeFill" class="h-full rounded-full bg-brand-600 transition-all" style="width: 0%"></div></div>
+                </div>
+            @endif
+            @if ($hasCodes && $cd['coupon'])
                 <div class="mt-4"><label class="label" for="c-code">{{ __('كود الخصم') }}</label>
                     <div class="flex gap-2"><input id="c-code" class="input font-mono uppercase tracking-wider" dir="ltr" maxlength="40" autocomplete="off" placeholder="WINTER25"><button type="button" id="codeBtn" class="btn btn-ghost shrink-0">{{ __('تطبيق') }}</button></div>
                     <p id="codeMsg" class="mt-1 hidden text-xs" role="status" aria-live="polite"></p>
@@ -38,6 +55,15 @@
             @if (\App\Services\StoreCustomers::required($store) && ! $customer)<p class="mt-2 text-center text-xs text-slate-500">{{ __('ستسجّل الدخول برقم جوالك برمز تحقق قبل إتمام الطلب.') }}</p>@endif
         </aside>
     </div>
+    @if (($suggest ?? collect())->isNotEmpty())
+        {{-- قد يعجبك أيضًا (TAS-2756): تُخفى أصناف السلة، ويظهر أولها حتى الحد --}}
+        <section class="ct-suggest mt-10 hidden" id="cartSuggest" data-max="{{ \App\Models\OnlineStore::CART_SUGGEST_MAX }}">
+            <h2 class="mb-4 text-xl font-bold">{{ __('قد يعجبك أيضًا') }}</h2>
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                @foreach ($suggest as $t)<div class="hidden" data-suggest="{{ implode(',', $t['ids']) }}">@include('store.card', ['t' => $t])</div>@endforeach
+            </div>
+        </section>
+    @endif
 @endsection
 
 @push('scripts')
@@ -98,6 +124,13 @@
         $('goCheckout').classList.toggle('pointer-events-none', short); $('goCheckout').classList.toggle('opacity-50', short); $('goCheckout').setAttribute('aria-disabled', short);
         // فرع الاستلام: يغطي أصناف السلة المخزنية بكمياتها؟
         if (pickup && quote) pickup.update({list: quote.pickup || [], need: Object.fromEntries(rows.filter(r => products.find(p => p.id === r.id)?.stock !== null).map(r => [r.id, Cart.ofProduct(c, r.id)]))});
+        const fb = $('freeBar');
+        if (fb) { const over = +fb.dataset.freeOver, left = over - sub; $('freeFill').style.width = Math.min(100, Math.max(0, sub / over * 100)) + '%';
+            $('freeMsg').textContent = left > 0.004 ? __('أضف :amount والتوصيل مجاني').replace(':amount', money(left) + ' ' + CUR) : __('طلبك مؤهل للتوصيل المجاني'); }
+        const sg = $('cartSuggest');
+        if (sg) { const inCart = new Set(rows.map(r => r.id)); let n = 0;
+            sg.querySelectorAll('[data-suggest]').forEach(el => { const show = n < +sg.dataset.max && !el.dataset.suggest.split(',').some(id => inCart.has(+id)); el.classList.toggle('hidden', !show); if (show) n++; });
+            sg.classList.toggle('hidden', !n); }
         const m = $('codeMsg'), cm = quote?.code;
         if (m) { m.classList.toggle('hidden', !cm); if (cm) { m.textContent = cm.message; m.className = 'mt-1 text-xs ' + (cm.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600'); } }
     }
@@ -117,6 +150,10 @@
         const r = e.target.closest('[data-rm]');
         if (r) { Cart.set(r.dataset.rm, 0); quote = null; refresh(); }
     });
+    // الإضافة من «قد يعجبك أيضًا» أو من لوحة المنتج تحدّث السلة في مكانها
+    const added = () => setTimeout(() => { quote = null; refresh(); });
+    document.addEventListener('click', e => { if (e.target.closest('#cartSuggest [data-add]')) added(); });
+    addEventListener('message', e => { if (e.origin === location.origin && e.data?.type === 'store:added') added(); });
     $('codeBtn')?.addEventListener('click', () => { promo = $('c-code').value.replace(/\s+/g, '').toUpperCase() || null; promo ? sessionStorage.setItem(PROMO, promo) : sessionStorage.removeItem(PROMO); refresh(); });
     $('c-code')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('codeBtn').click(); } });
     refresh();

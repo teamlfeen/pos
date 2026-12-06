@@ -38,7 +38,7 @@
                         $n = $installments[$c['method']] ?? null;
                         $why = $off[$c['method']] ?? null;
                     @endphp
-                    <div class="pay-opt rounded-xl border border-slate-300 @if ($why) opacity-60 @endif has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white" data-pay="{{ $value }}">
+                    <div @if (($c['brand'] ?? null) === 'applepay' && empty($c['hosted']) && ! $simulator) data-needs-applepay @endif class="pay-opt rounded-xl border border-slate-300 @if ($why) opacity-60 @endif has-[:checked]:border-slate-900 has-[:checked]:ring-1 has-[:checked]:ring-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:ring-white" data-pay="{{ $value }}">
                         <label class="flex items-center gap-3 p-3 text-sm {{ $why ? 'cursor-not-allowed' : 'cursor-pointer' }}">
                             <input type="radio" name="pick" value="{{ $value }}" data-method="{{ $c['method'] }}" data-brand="{{ $c['brand'] ?? '' }}" @if (! empty($c['hosted'])) data-hosted="1" @endif data-can-save="{{ ! empty($c['bank']) ? 1 : 0 }}" @if (! empty($c['bank'])) data-brands="{{ implode(' ', $c['brands']) }}" @endif class="size-4 shrink-0 accent-slate-900 dark:accent-white" @checked($first && ! $why) @disabled($why)>
                             @if ($n)

@@ -117,7 +117,7 @@ class OnlinePayment extends Model
     public function methodLabel(): string
     {
         if ($this->purpose === 'store_order') {
-            return __(StorePayments::label($this));
+            return StorePayments::labelFor($this->provider, $this->brand);
         }
 
         // نوع البطاقة الفعلي من البوابة (paymentBrand) بدل اسم الطريقة العام «فيزا وماستركارد»

@@ -35,7 +35,10 @@ class InvoicePayment extends Model
     public function methodLabel(array $methods): string
     {
         if ($this->isLink()) { // رابط الدفع من نقطة البيع (TAS-3017): الطريقة الفعلية التي دفع بها العميل
-            return __('رابط الدفع').' — '.__((string) ($this->meta['label'] ?? '')).(! empty($this->meta['last4']) ? ' •••• '.$this->meta['last4'] : '');
+            $m = $this->meta ?? [];
+            $label = ! empty($m['provider']) ? \App\Services\StorePayments::labelFor($m['provider'], $m['brand'] ?? null) : __((string) ($m['label'] ?? ''));
+
+            return __('رابط الدفع').' — '.$label.(! empty($this->meta['last4']) ? ' •••• '.$this->meta['last4'] : '');
         }
         if ($this->method === 'gift_card' && $this->giftCard) {
             return GiftCard::TYPES[$this->giftCard->type] ?? ($methods['gift_card'] ?? 'بطاقة هدية');

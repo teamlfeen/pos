@@ -200,6 +200,8 @@
     .ptile-st::before { content: ''; @apply size-1.5 shrink-0 rounded-full bg-current opacity-70; }
     /* فوق زاوية الصورة: خلفية شبه معتمة تُقرأ على أي صورة */
     .ptile-st-on { @apply absolute start-1.5 top-1.5 max-w-[calc(100%-3.5rem)] border-transparent bg-white/90 shadow-sm backdrop-blur-sm dark:border-transparent dark:bg-slate-950/85; }
+    /* الجوال (TAS-2998): البطاقة نحو 100px فلا تتسع الشارة بجوار العدد أعلى الصورة — تنزل إلى أسفلها بعرض الصورة كله */
+    @media (max-width: 639px) { .ptile-st-on { @apply bottom-1.5 top-auto max-w-[calc(100%-0.75rem)]; } }
     .ptile-st[data-st="low"] { @apply border-slate-400 font-semibold text-slate-900 dark:border-slate-500 dark:text-white; }
     .ptile-st[data-st="out"] { @apply border-slate-900 bg-slate-900 font-semibold text-white dark:border-white dark:bg-white dark:text-slate-900; }
     .ptile-st[data-st="none"] { @apply border-dashed text-slate-500 dark:text-slate-400; }

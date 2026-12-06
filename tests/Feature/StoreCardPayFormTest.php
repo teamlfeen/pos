@@ -171,6 +171,19 @@ class StoreCardPayFormTest extends TestCase
         $this->assertArrayNotHasKey('pay', $s);
     }
 
+    /** BUG-3266: نطاق غير موثق لدى Apple لا يظهر فيه خيار Apple Pay (إلا في المحاكي)، ويظهر بعد رفع ملف التوثيق */
+    public function test_apple_pay_is_hidden_until_the_domain_file_is_uploaded(): void
+    {
+        $store = $this->order()->store;
+        $brands = fn () => collect(app(\App\Services\StorePayments::class)->methodTree($store))->firstWhere('key', 'bank_card')['children'] ?? [];
+        $this->assertContains('applepay', array_column($brands(), 'brand')); // المحاكي
+        config(['hyperpay.mode' => 'test', 'hyperpay.token' => 'tok', 'hyperpay.entities' => ['mada' => 'e1', 'card' => 'e2', 'applepay' => 'e3', 'default' => 'e2']]);
+        $this->assertNotContains('applepay', array_column($brands(), 'brand'));
+        $this->assertContains('card', array_column($brands(), 'brand'));
+        \App\Models\PlatformSetting::put('apple_pay', ['domain_file' => str_repeat('a', 64)]);
+        $this->assertContains('applepay', array_column($brands(), 'brand'));
+    }
+
     public function test_lfeen_pay_link_uses_the_same_form_and_confirms_on_the_payer_page(): void
     {
         $order = $this->order('lfeen_pay');

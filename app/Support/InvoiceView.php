@@ -188,7 +188,7 @@ class InvoiceView
                 if ($take <= 0.004) {
                     break;
                 }
-                $rows[] = ['label' => __('رابط الدفع').' — '.__(StorePayments::label($o)).($o->last4 ? ' •••• '.$o->last4 : ''), 'amount' => $take, 'movement' => null, 'kind' => 'link',
+                $rows[] = ['label' => __('رابط الدفع').' — '.StorePayments::labelFor($o->provider, $o->brand).($o->last4 ? ' •••• '.$o->last4 : ''), 'amount' => $take, 'movement' => null, 'kind' => 'link',
                     'details' => array_values(array_filter([
                         $o->paid_at ? [__('وقت الدفع'), $o->paid_at->timezone($tz)->format('Y-m-d H:i'), true] : null,
                         $o->gateway_id ? [__('رقم العملية'), $o->gateway_id, true] : null,

@@ -222,7 +222,16 @@ class StorePayments
     public function applePayDirect(OnlineStore $store): bool
     {
         return in_array('card', $this->methods($store), true) && in_array('applepay', $this->cardBrands($store), true)
-            && ! $this->viaLfeen($store, 'applepay') && ! $this->viaLfeen($store, 'card');
+            && ! $this->viaLfeen($store, 'applepay') && ! $this->viaLfeen($store, 'card') && $this->applePayDomainReady($store);
+    }
+
+    /**
+     * Apple Pay على نطاق المتجر نفسه لا يعمل قبل توثيق النطاق لدى Apple (BUG-3266): يُخفى الخيار ما لم يُرفع ملف التوثيق
+     * (لوحة المنصة ← Apple Pay)، إلا في المحاكي. وفي صفحة لفين (hosted) التوثيق على نطاق لفين.
+     */
+    public function applePayDomainReady(OnlineStore $store): bool
+    {
+        return $this->gateway($store)->mode() === 'simulator' || filled(PlatformSetting::get('apple_pay')['domain_file'] ?? null);
     }
 
     /** وسائل البطاقات (مدى، فيزا وماستركارد، Apple Pay) في بوابة المتجر @return list<string> */
@@ -286,7 +295,8 @@ class StorePayments
         $on ??= $this->methods($store);
         $tree = [
             ['key' => 'bank_card', 'label' => __('البطاقة البنكية'), 'children' => in_array('card', $on, true)
-                ? array_map(fn ($b) => ['method' => 'card', 'brand' => $b, 'label' => $b === 'applepay' ? 'Apple Pay' : __(OnlinePayment::METHODS[$b]), 'hosted' => $this->viaLfeen($store, $b)], $this->cardBrands($store)) : []],
+                ? array_values(array_filter(array_map(fn ($b) => ['method' => 'card', 'brand' => $b, 'label' => $b === 'applepay' ? 'Apple Pay' : __(OnlinePayment::METHODS[$b]), 'hosted' => $this->viaLfeen($store, $b)], $this->cardBrands($store)),
+                    fn ($c) => $c['brand'] !== 'applepay' || $c['hosted'] || $this->applePayDomainReady($store))) : []],
             ['key' => 'pay_later', 'label' => __('ادفع لاحقًا'), 'children' => array_values(array_map(fn ($m) => ['method' => $m, 'brand' => null, 'label' => __(self::METHODS[$m][0]), 'hosted' => $this->viaLfeen($store, $m)],
                 array_filter(['tabby', 'tamara'], fn ($m) => in_array($m, $on, true))))],
         ];
@@ -816,9 +826,16 @@ class StorePayments
     }
 
     /** اسم الطريقة كما يراه العميل والتاجر (بلا اسم مزود البطاقات) */
+    /** الاسم بالعربية كما يُحفظ في المراجع والقيود (للعرض: labelFor) */
     public static function label(OnlinePayment $p): string
     {
         return $p->provider === 'hyperpay' ? 'البطاقات البنكية'.($p->brand ? ' ('.$p->brand.')' : '') : (Bnpl::NAMES[$p->provider] ?? $p->provider);
+    }
+
+    /** اسم الطريقة بلغة العرض من المزود والعلامة (لا من نص مخزَّن بلغة وقت الدفع، TAS-3017) */
+    public static function labelFor(?string $provider, ?string $brand): string
+    {
+        return $provider === 'hyperpay' ? __('البطاقات البنكية').($brand ? ' ('.$brand.')' : '') : __(Bnpl::NAMES[$provider] ?? (string) $provider);
     }
 
     /** الطلب اكتمل وفوتر: تبدأ مدة الحجز، ويُتاح مبلغه بعدها متى وصل من المزود (availableAt) */
