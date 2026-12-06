@@ -5,4 +5,4 @@
         <option value="date">{{ __('حتى تاريخ') }}</option>
     </select>
 </div>
-<div data-when="duration=date"><label class="label" for="{{ $prefix }}-until">{{ __('آخر يوم') }}</label><input id="{{ $prefix }}-until" name="until" type="date" class="input" min="{{ now(config('app.display_timezone'))->addDay()->toDateString() }}" required></div>
+<div data-when="duration=date"><label class="label" for="{{ $prefix }}-until">{{ __('آخر يوم') }}</label><input id="{{ $prefix }}-until" name="until" type="date" class="input" min="{{ now(config('app.display_timezone'))->addDay()->toDateString() }}" required disabled></div>
