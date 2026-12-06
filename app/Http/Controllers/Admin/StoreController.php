@@ -63,6 +63,7 @@ class StoreController extends Controller
             'payments' => $store->subscriptionPayments()->with('plan', 'recorder')->latest('id')->get(),
             'online' => OnlinePayment::query()->where('establishment_id', $store->id)->where('purpose', '!=', 'store_order')->with('plan')->latest('id')->limit(30)->get(),
             'card' => PaymentCard::query()->where('establishment_id', $store->id)->latest('id')->first(),
+            'record' => \App\Platform\MerchantRecord::for($store),
             ...\App\Platform\AddonLedger::forEstablishment($store->id),
             'stats' => [
                 'invoices' => DB::table('invoices')->where('establishment_id', $store->id)->where('status', 'issued')->where('kind', 'sale')->count(),

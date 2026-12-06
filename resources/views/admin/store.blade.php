@@ -16,7 +16,19 @@
         @endif
     </x-slot:actions>
 
-    <div class="grid gap-4 lg:grid-cols-3">
+    {{-- سجل التاجر في تبويبات (TAS-3168): التبويب يبقى بعد الحفظ، ورابط #قسم يفتح تبويبه --}}
+    <div data-tabs="store" data-remember>
+    <div class="tabs mb-4" role="tablist" aria-label="{{ __('سجل :name', ['name' => $store->name]) }}">
+        <button type="button" role="tab" class="tab" data-tab="overview">{{ __('نظرة عامة') }}</button>
+        <button type="button" role="tab" class="tab" data-tab="channels">{{ __('قنوات البيع') }} <span class="tab-count">{{ $record['channels']['stores']->count() + $record['channels']['menus']->where('on', true)->count() }}</span></button>
+        <button type="button" role="tab" class="tab" data-tab="activities">{{ __('الأنشطة والفروع') }} <span class="tab-count">{{ $store->branches->count() }}</span></button>
+        <button type="button" role="tab" class="tab" data-tab="addons">{{ __('الإضافات والخدمات') }}</button>
+        <button type="button" role="tab" class="tab" data-tab="payments">{{ __('المدفوعات') }}</button>
+        <button type="button" role="tab" class="tab" data-tab="legal">{{ __('التوثيق والضوابط') }}</button>
+        <button type="button" role="tab" class="tab" data-tab="log">{{ __('السجل') }}</button>
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-3" data-panel="overview" role="tabpanel">
         <section class="card">
             <h2 class="font-bold">{{ __('المنشأة والمالك') }}</h2>
             <dl class="mt-3 space-y-2 text-sm">
@@ -39,7 +51,7 @@
             @endif
         </section>
         <section class="card">
-            <h2 class="font-bold">{{ __('الاستخدام') }}</h2>
+            <h2 class="font-bold">{{ __('استخدام الباقة') }}</h2>
             <div class="mt-3 space-y-3">
                 @foreach (\App\Models\Plan::LIMIT_LABELS as $key => $label)
                     @php $max = $sub?->plan?->limit($key); @endphp
@@ -86,13 +98,22 @@
         </section>
     </div>
 
+    {{-- ملخص السجل: كل بطاقة تفتح تبويبها --}}
+    @php $rc = $record['channels']; @endphp
+    <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-panel="overview" role="tabpanel" data-record-summary>
+        <x-stat :label="__('قنوات البيع')" :value="__('المتاجر :s · المنيو :m', ['s' => $rc['stores']->count(), 'm' => $rc['menus']->where('on', true)->count()])" :hint="__('الصناديق :n · الأجهزة :d', ['n' => $rc['registers'], 'd' => $rc['app'] + $rc['desktop']])" href="#tab-channels" />
+        <x-stat :label="__('الأنشطة والفروع')" :value="__('الأنشطة :a · الفروع :b', ['a' => $store->activities->where('is_active', true)->count(), 'b' => $store->branches->count()])" :hint="$store->branches->where('site_type', 'cloud')->count() ? __('الفروع السحابية: :n', ['n' => $store->branches->where('site_type', 'cloud')->count()]) : null" href="#tab-activities" />
+        <x-stat :label="__('الإضافات المفعّلة')" :value="$addonSubs->filter(fn ($s) => $s->isActive())->unique('addon_key')->count()" :hint="__('الخدمات المطلوبة: :n', ['n' => $record['serviceOrders']->count()])" href="#tab-addons" />
+        <x-stat :label="__('المسوق')" :value="$record['marketer']?->name ?? __('بلا مسوق')" :hint="$record['marketer']?->code" href="#tab-addons" />
+    </div>
+
     {{-- توثيق المنشأة (TAS-2787): القيم كما كتبها التاجر قابلة للتصحيح، والشارات المختارة وحدها تظهر في متجره --}}
     @php
         $approvedLegal = (array) $store->legal_approved;
         $claims = \App\Services\LegalVerification::claims($store);
         $badgeNames = ['sbc' => 'موثّق لدى منصة الأعمال', 'freelance' => 'وثيقة العمل الحر', 'cr' => 'الرقم الموحد', 'vat' => 'الرقم الضريبي'];
     @endphp
-    <section class="card mt-4" id="legal" data-admin-legal="{{ $store->legal_status }}">
+    <section class="card mt-4" id="legal" data-panel="legal" role="tabpanel" hidden data-admin-legal="{{ $store->legal_status }}">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-bold">{{ __('التوثيق وشارات المتجر') }}</h2>
             <span class="badge {{ $store->legalStateBadge() }}">{{ __(\App\Models\Establishment::LEGAL_STATES[$store->legal_status][0] ?? '') }}</span>
@@ -199,7 +220,11 @@
         </form>
     </section>
 
-    @include('admin.partials.lfeen-merchant')
+    <div data-panel="payments" role="tabpanel" hidden>@include('admin.partials.lfeen-merchant')</div>
+
+    <div data-panel="channels" role="tabpanel" hidden>@include('admin.partials.store-channels')</div>
+
+    <div data-panel="activities" role="tabpanel" hidden>@include('admin.partials.store-activities')</div>
 
     {{-- فئات النشاط المسموحة (TAS-2972): القفل على فئات حسب السجل التجاري أو الفتح، وطلبات التاجر، والسجل --}}
     @php
@@ -211,7 +236,7 @@
         $aaDone = $store->sectorRequests()->where('status', '!=', 'pending')->latest('decided_at')->limit(5)->get();
         $aaActs = $store->activities()->where('is_active', true)->orderByDesc('is_primary')->get();
     @endphp
-    <section class="card mt-4" id="activity-access" data-activity-access="{{ $aaLocked ? 'locked' : 'open' }}">
+    <section class="card mt-4" id="activity-access" data-panel="activities" role="tabpanel" hidden data-activity-access="{{ $aaLocked ? 'locked' : 'open' }}">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-bold">{{ __('فئات النشاط المسموحة') }}</h2>
             <span @class(['badge', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $aaLocked, 'border border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300' => ! $aaLocked])>{{ $aaLocked ? __('مقفلة على :n فئة', ['n' => count($aaSectors)]) : __('مفتوحة لكل الفئات') }}</span>
@@ -283,7 +308,7 @@
         $mcUsage = \App\Services\MessageCredits::usage($store, now($tz)->startOfMonth()->utc(), now());
         $mcMoves = \App\Models\MessageCreditMove::query()->where('establishment_id', $store->id)->latest('id')->limit(5)->get();
     @endphp
-    <section class="card mt-4" id="message-credits" data-message-credits>
+    <section class="card mt-4" id="message-credits" data-panel="addons" role="tabpanel" hidden data-message-credits>
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-bold">{{ __('رصيد الرسائل') }}</h2>
             <span class="text-lg font-extrabold tabular-nums" data-mc-balance><bdi>{{ number_format(\App\Services\MessageCredits::balance($store), 2) }}</bdi> <x-sar /></span>
@@ -316,7 +341,7 @@
 
     {{-- نوع الحساب وبيئات مزودي الدفع (TAS-3093): الحقيقي على الإنتاج دائمًا، والتجريبي للاختبارات بما تتيحه المنصة --}}
     @php $peKind = \App\Platform\PaymentEnv::kind($store); $peEnvs = \App\Platform\PaymentEnv::envs($store); $peMeta = $store->settings['payment_env'] ?? []; @endphp
-    <section class="card mt-4" id="payment-env" data-payment-env="{{ $peKind }}">
+    <section class="card mt-4" id="payment-env" data-panel="payments" role="tabpanel" hidden data-payment-env="{{ $peKind }}">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-bold">{{ __('نوع الحساب وبيئة الدفع') }}</h2>
             <span @class(['badge', 'badge-warn' => $peKind === 'test', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $peKind !== 'test'])>{{ __(\App\Platform\PaymentEnv::KINDS[$peKind]) }} · {{ collect($peEnvs)->map(fn ($e) => __(\App\Platform\PaymentEnv::ENVS[$e]))->join(__('، ')) }}</span>
@@ -340,7 +365,7 @@
 
     {{-- ضوابط نقطة البيع والتأجير (TAS-3020): قيمة تثبّتها المنصة بسبب يراه التاجر، أو «حسب التاجر» --}}
     @php $pcLocks = \App\Platform\PosControls::locks($store); @endphp
-    <section class="card mt-4" id="pos-controls" data-pos-controls="{{ count($pcLocks) }}">
+    <section class="card mt-4" id="pos-controls" data-panel="legal" role="tabpanel" hidden data-pos-controls="{{ count($pcLocks) }}">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-bold">{{ __('نقطة البيع والتأجير') }}</h2>
             <span @class(['badge', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $pcLocks, 'border border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300' => ! $pcLocks])>{{ $pcLocks ? __('مثبّت من المنصة: :n', ['n' => count($pcLocks)]) : __('كل الإعدادات حسب التاجر') }}</span>
@@ -405,7 +430,7 @@
     @php
         $bbOn = \App\Support\BranchBrand::enabled($store);
     @endphp
-    <section class="card mt-4 overflow-x-auto p-0" id="branch-brands" data-branch-brands="{{ $bbOn ? 'on' : 'off' }}">
+    <section class="card mt-4 overflow-x-auto p-0" id="branch-brands" data-panel="activities" role="tabpanel" hidden data-branch-brands="{{ $bbOn ? 'on' : 'off' }}">
         <div class="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
             <div class="min-w-0">
                 <h2 class="font-bold">{{ __('الفروع') }}</h2>
@@ -436,7 +461,7 @@
     </section>
 
     {{-- نسخ تطبيق سطح المكتب المرتبطة (TAS-3110): إلغاء الاشتراك يُبطلها كلها تلقائيًا قبل حفظه --}}
-    <section class="card mt-4 overflow-x-auto p-0" id="desktop-devices">
+    <section class="card mt-4 overflow-x-auto p-0" id="desktop-devices" data-panel="channels" role="tabpanel" hidden>
         <div class="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
             <div class="min-w-0">
                 <h2 class="font-bold">{{ __('أجهزة تطبيق سطح المكتب') }}</h2>
@@ -449,8 +474,8 @@
         <div class="mt-2">@include('partials.desktop-devices', ['devices' => $desktopDevices, 'revokeUrl' => fn ($d) => route('admin.stores.desktop.revoke', [$store, $d])])</div>
     </section>
 
-    <section class="card mt-4 overflow-x-auto p-0">
-        <h2 class="px-5 pt-4 font-bold">{{ __('المدفوعات') }}</h2>
+    <section class="card mt-4 overflow-x-auto p-0" id="subscription-payments" data-panel="payments" role="tabpanel" hidden>
+        <h2 class="px-5 pt-4 font-bold">{{ __('مدفوعات الاشتراك') }}</h2>
         <table class="table mt-2">
             <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('الباقة') }}</th><th>{{ __('الفترة') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الطريقة') }}</th><th>{{ __('المرجع') }}</th><th>{{ __('سجّلها') }}</th></tr></thead>
             <tbody>
@@ -471,7 +496,7 @@
         </table>
     </section>
 
-    <section class="card mt-4 overflow-x-auto p-0" data-store-online>
+    <section class="card mt-4 overflow-x-auto p-0" data-store-online data-panel="payments" role="tabpanel" hidden>
         <div class="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
             <h2 class="font-bold">{{ __('الدفع الإلكتروني والتجديد التلقائي') }}</h2>
             <p class="text-sm text-slate-500">
@@ -502,13 +527,17 @@
     </section>
 
     {{-- إضافات المتجر: النوع والمبلغ والتجديد والحالة والفواتير والحركات (TAS-2882) --}}
-    <section class="mt-4" data-store-addons>
+    <section class="mt-4" id="addons" data-store-addons data-panel="addons" role="tabpanel" hidden>
         <h2 class="mb-2 font-bold">{{ __('الإضافات') }}</h2>
         @include('partials.addon-ledger', ['invoiceRoute' => 'admin.payments.invoice'])
     </section>
 
+    <div data-panel="addons" role="tabpanel" hidden>@include('admin.partials.store-services')</div>
+
+    <div class="mt-4" data-panel="log" role="tabpanel" hidden>@include('admin.partials.store-logins')</div>
+
     @if ($owner)
-        <section class="card mt-4 overflow-x-auto p-0" id="account-log" data-account-log>
+        <section class="card mt-4 overflow-x-auto p-0" id="account-log" data-account-log data-panel="log" role="tabpanel" hidden>
             <h2 class="px-5 pt-4 font-bold">{{ __('سجل بيانات الدخول') }}</h2>
             <p class="px-5 text-xs text-slate-500">{{ __('تغييرات البريد والجوال وكلمة المرور لمستخدمي المتجر، من أصحابها أو من فريق المنصة.') }}</p>
             <table class="mt-3 w-full text-sm">
@@ -547,6 +576,8 @@
             <div class="sm:col-span-2"><label class="label">{{ __('السبب') }}</label><textarea name="reason" rows="2" required minlength="3" maxlength="500" class="input"></textarea></div>
         </x-form-dialog>
     @endif
+
+    </div>
 
     <x-form-dialog id="dlg-sub" :label="__('الاشتراك')" :action="route('admin.stores.subscription', $store)">
         <div><label class="label">{{ __('الباقة') }}</label><select required name="plan_id" class="input">@foreach ($plans as $p)<option value="{{ $p->id }}">{{ $p->name }}</option>@endforeach</select></div>

@@ -13,7 +13,7 @@ class EmptyState
     /** معاملات لا تُعد فلاتر: الترقيم والترتيب والتبويب ونوع الصفحة */
     public const KEEP = ['tab', 'type', 'register', 'view', 'mode'];
 
-    public const NEUTRAL = ['page', 'per_page', 'sort', 'dir', 'order', 'export', 'preview', 'new', 'open', 'edit'];
+    public const NEUTRAL = ['lang', 'page', 'per_page', 'sort', 'dir', 'order', 'export', 'preview', 'new', 'open', 'edit'];
 
     /** بادئة اسم المسار => [الأيقونة، الإرشاد] */
     public const KINDS = [
