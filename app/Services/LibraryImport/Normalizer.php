@@ -62,6 +62,8 @@ class Normalizer
         [$cat, $catEn] = OpenFoodFacts::category($ar.' '.$en);
         if ($fix = self::override($row['barcode'] ?? null)) {
             [$brandAr, $brandEn, $productAr, $productEn, $fixCat] = $fix;
+            // المعجم هو المرجع لكتابة العلامة (المراعي، السنبلة…) فلا تختلف بين الأصناف
+            [$brandAr, $brandEn] = self::$brands[self::key($brandEn)] ?? [$brandAr, $brandEn];
             $name = ProductLibraryItem::compose($brandAr, $productAr, $amount, $unit, $pack, true);
             $nameEn = ProductLibraryItem::compose($brandEn, $productEn, $amount, $unit, $pack, false);
             $cat = collect(OpenFoodFacts::CATEGORIES)->first(fn ($c) => $c[0] === $fixCat) ? $fixCat : $cat;
