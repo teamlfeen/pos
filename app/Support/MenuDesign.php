@@ -106,6 +106,9 @@ class MenuDesign
     /** عرض الأقسام (TAS-3046): كل الأقسام بالتمرير، أو القسم المختار وحده */
     public const CAT_MODES = ['scroll' => 'كل الأقسام بالتمرير', 'single' => 'القسم المختار وحده'];
 
+    /** زر + على بطاقة الصنف (TAS-3156): يضيف مباشرة (وما فيه اختيار إجباري يُفتح)، أو يفتح التفاصيل كالضغط على البطاقة */
+    public const ADD_BUTTONS = ['add' => 'يضيف إلى السلة مباشرة', 'open' => 'يفتح تفاصيل الصنف'];
+
     /** موضع البحث: ثابت في الشريط العلوي، أو كتلة في الصفحة بترتيبها، أو بلا بحث */
     public const SEARCH_POS = ['header' => 'في الشريط العلوي', 'page' => 'في الصفحة بترتيبها', 'off' => 'بلا بحث'];
 
@@ -169,7 +172,7 @@ class MenuDesign
         'note' => ['text' => null, 'text_en' => null],
         'order' => ['ways', 'search', 'contact', 'features', 'popular', 'cats', 'note', 'menu'],
         // TAS-3046
-        'cats_mode' => 'scroll', 'search' => 'header',
+        'cats_mode' => 'scroll', 'search' => 'header', 'add_button' => 'add',
         'contact' => ['pos' => 'page', 'style' => 'brand', 'map' => true, 'whatsapp' => null, 'phone' => null, 'instagram' => null, 'snapchat' => null, 'tiktok' => null, 'x' => null, 'website' => null],
         'logo' => ['src' => 'brand', 'image' => null],
     ];
@@ -268,7 +271,7 @@ class MenuDesign
             $out['cover'][$k] = $design['cover'][$k];
         }
         // هوية التاجر لا تتبع القالب: التواصل والشعار والتنقل
-        foreach (['contact', 'logo', 'cats_mode', 'search'] as $k) {
+        foreach (['contact', 'logo', 'cats_mode', 'search', 'add_button'] as $k) {
             $out[$k] = $design[$k];
         }
         // ما كتبه التاجر يبقى: المزايا والنص الحر وصورة الخلفية، والمزايا الفارغة تُملأ بنماذج القالب
@@ -398,6 +401,7 @@ class MenuDesign
         $out['order'] = [...$lead, ...$order, ...array_values(array_diff($missing, $lead))];
         $out['cats_mode'] = $pick($d['cats_mode'] ?? null, self::CAT_MODES, $b['cats_mode']);
         $out['search'] = $pick($d['search'] ?? null, self::SEARCH_POS, $b['search']);
+        $out['add_button'] = $pick($d['add_button'] ?? null, self::ADD_BUTTONS, $b['add_button']);
         $ct = (array) ($d['contact'] ?? []);
         $out['contact'] = ['pos' => $pick($ct['pos'] ?? null, self::CONTACT_POS, $b['contact']['pos']), 'style' => $pick($ct['style'] ?? null, self::CONTACT_STYLES, 'brand'), 'map' => (bool) ($ct['map'] ?? true)];
         foreach (self::CONTACTS as $k => [, $type]) {

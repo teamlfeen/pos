@@ -354,7 +354,7 @@
                                         @if (! $badge)<b class="md-accent tabular-nums {{ $style === 'large' ? 'text-base' : '' }}">{{ $from($p) }}{{ $f($p['price']) }} ⃁@if ($p['q']['weighed'])<span class="text-xs font-normal text-slate-500">/{{ __('كغ') }}</span>@endif</b>@endif
                                         @if ($show['cal'] && $p['cal'])<span class="text-xs text-slate-500">{{ __(':n سعرة', ['n' => $p['cal']]) }}</span>@endif
                                         @if ($p['out'])<span class="badge">{{ __('نفد اليوم') }}</span>@endif
-                                        @if ($ordering && ! $p['out'])<span class="ms-auto grid size-8 shrink-0 place-items-center rounded-full bg-brand-600 text-lg font-bold text-on-brand" aria-hidden="true">+</span>@endif
+                                        @if ($ordering && ! $p['out'])<span class="ms-auto grid size-8 shrink-0 place-items-center rounded-full bg-brand-600 text-lg font-bold text-on-brand" data-add="{{ $p['id'] }}" aria-hidden="true">+</span>@endif
                                     </div>
                                     @endif
                                 </div>
@@ -388,7 +388,7 @@
                                     </div>
                                 </div>
                                 @if ($imgs && $p['img'])<img src="{{ $p['thumb'] }}" alt="" loading="lazy" decoding="async" class="md-img size-20 shrink-0 object-cover">@endif
-                                @if ($ordering && ! $p['out'])<span class="grid size-8 shrink-0 place-items-center self-center rounded-full bg-brand-600 text-lg font-bold text-on-brand" aria-hidden="true">+</span>@endif
+                                @if ($ordering && ! $p['out'])<span class="grid size-8 shrink-0 place-items-center self-center rounded-full bg-brand-600 text-lg font-bold text-on-brand" data-add="{{ $p['id'] }}" aria-hidden="true">+</span>@endif
                             </button>
                         @endif
                     @endforeach
@@ -720,7 +720,7 @@
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
                 'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
-            const LOGO = @js($logo), BRAND = @js($brand), TAGS = @js($tags), SHOW = @js($show), BADGES = @js($d['badges']), ALG = @js($allergens);
+            const LOGO = @js($logo), BRAND = @js($brand), TAGS = @js($tags), SHOW = @js($show), BADGES = @js($d['badges']), ALG = @js($allergens), ADD_DIRECT = @js($d['add_button'] === 'add');
             const G = @js(['allergens' => __('مسببات الحساسية'), 'nutrition' => __('القيمة الغذائية لكل 100'), 'specs' => __('المواصفات'), 'kg' => __('كغ'), 'per_kg' => __('السعر للكيلو'),
                 'step' => __('الكمية بخطوة :s'), 'limits' => __('من :min إلى :max'), 'from' => __(':min على الأقل'), 'track' => __('طلبك رقم :n — تابع حالته'), 'zone' => __('منطقة التوصيل')]);
             const SK = 'tq.' + @js($table?->qr_token ?? 'm'.$branch->menu_token), CK = SK + '.cart';
@@ -977,11 +977,15 @@
                     <button type="button" data-ro="${p.id}" class="text-start">${SHOW.images && (p.thumb || p.img) ? `<img src="${esc(p.thumb || p.img)}" alt="" class="aspect-[4/3] w-full bg-slate-100 object-cover dark:bg-slate-800" loading="lazy">` : ''}<span class="line-clamp-2 block px-2 pt-1.5 text-sm font-semibold leading-snug">${esc(p.card || p.name)}</span></button>
                     <div class="mt-auto flex items-center justify-between gap-1 px-2 pt-1 pb-2"><b class="text-sm tabular-nums">${money(p.price)}</b>${order ? `<button type="button" data-ra="${p.id}" class="grid size-7 shrink-0 place-items-center rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900" aria-label="${esc(T.add_x.replace(':x', p.card || p.name))}">+</button>` : ''}</div></div>`).join('')}</div>` : '';
             }
+            // إضافة بضغطة بالخيارات الافتراضية، وما فيه خيار شراء أو إضافة إجبارية يُفتح ليختار الزبون
+            function quickAdd(p) {
+                if (p.opts || p.mods.some(g => g.min)) return openItem(p.id);
+                addLine(p.id, Q(p.id).min, p.mods.flatMap(g => g.options.filter(x => x.def).map(x => ({id: x.id, name: x.name, price: x.price}))), '');
+            }
             $('mRel').addEventListener('click', e => {
                 const o = e.target.closest('[data-ro]'), a = e.target.closest('[data-ra]'), p = MENU[(o || a)?.dataset.ro ?? a?.dataset.ra];
                 if (!p) return;
-                if (o || p.opts || p.mods.some(g => g.min)) return openItem(p.id);
-                addLine(p.id, Q(p.id).min, p.mods.flatMap(g => g.options.filter(x => x.def).map(x => ({id: x.id, name: x.name, price: x.price}))), '');
+                o ? openItem(p.id) : quickAdd(p);
             });
             // الحجم والعلامة، والمسببات بأيقوناتها، والقيمة الغذائية، والمواصفات، وقاعدة الكمية
             function paintInfo() {
@@ -1016,7 +1020,11 @@
                 same ? same.qty = clampQ(id, same.qty + q) : cart.push({key, id, qty: q, mods, note});
                 save(); paintCart(); toast(MENU[id].name + ' ✓');
             }
-            document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => openItem(+b.dataset.p)));
+            // زر + على البطاقة (TAS-3156): يضيف مباشرة أو يفتح التفاصيل حسب إعداد التاجر، والبطاقة نفسها تفتح التفاصيل
+            document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', e => {
+                const add = e.target.closest('[data-add]');
+                add && ADD_DIRECT ? quickAdd(MENU[+add.dataset.add]) : openItem(+b.dataset.p);
+            }));
 
             async function post(url, body) {
                 const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf}, body: JSON.stringify(body)});

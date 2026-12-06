@@ -280,6 +280,27 @@ class MenuDesignTest extends TestCase
         $this->assertNull($this->burger->fresh()->menu_icon);
     }
 
+    public function test_add_button_adds_directly_by_default_and_the_merchant_or_assistant_can_make_it_open_details(): void
+    {
+        $this->riyadh->forceFill(['menu_ordering' => ['pickup' => ['on' => true]]])->save();
+        $this->assertSame('add', MenuDesign::for($this->riyadh->fresh())['add_button']);
+        $this->menu($this->riyadh)->assertOk()->assertSee('data-add="'.$this->burger->id.'"', false)->assertSee('ADD_DIRECT = true', false);
+
+        $this->actingAs($this->owner)->get(route('menu-settings.design'))->assertOk()->assertSee('name="add_button"', false)->assertSee('يفتح تفاصيل الصنف');
+        $this->put(route('menu-settings.design.save'), $this->form(['add_button' => 'open']))->assertSessionHasNoErrors();
+        $this->assertSame('open', MenuDesign::defaults($this->owner->establishment->fresh())['add_button']);
+        $this->put(route('menu-settings.design.save'), $this->form(['add_button' => 'cart']))->assertSessionHasErrors('add_button');
+        // تبديل القالب لا يغيّر اختيار التاجر
+        $this->assertSame('open', MenuDesign::applyTemplate(MenuDesign::defaults($this->owner->establishment->fresh()), 'luxe')['add_button']);
+        auth()->logout();
+        $this->menu($this->riyadh)->assertSee('ADD_DIRECT = false', false);
+
+        $token = $this->connect(['products.read', 'products.order']);
+        $this->assertContains('open', $this->ok($token, 'get_menu_design')['options']['add_button']);
+        $this->ok($token, 'update_menu_design', ['design' => ['add_button' => 'add']]);
+        $this->assertSame('add', MenuDesign::defaults($this->owner->establishment->fresh())['add_button']);
+    }
+
     private function connect(array $scopes): string
     {
         $redirect = 'https://chatgpt.com/connector_platform_oauth_redirect';

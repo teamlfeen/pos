@@ -298,6 +298,9 @@
                             <p class="mt-1 text-xs text-slate-500">{{ __('في «القسم المختار وحده» يرى الزبون أصناف القسم الذي يضغط شريحته فقط.') }}</p></div>
                         <div><span class="label">{{ __('موضع البحث') }}</span>
                             <div class="grid gap-2">@foreach (MenuDesign::SEARCH_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="search" value="{{ $k }}" class="sr-only" @checked($d['search'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        <div><span class="label">{{ __('زر + على الصنف') }}</span>
+                            <div class="grid gap-2">@foreach (MenuDesign::ADD_BUTTONS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="add_button" value="{{ $k }}" class="sr-only" @checked($d['add_button'] === $k)>{{ __($n) }}</label>@endforeach</div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('الضغط على الصنف نفسه يفتح صوره ووصفه دائمًا. والصنف الذي فيه خيار إجباري تُفتح نافذته ليختار الزبون.') }}</p></div>
                     </div>
                     <div><span class="label">{{ __('أيقونات التواصل') }}</span>
                         <div class="grid gap-2 sm:grid-cols-3">@foreach (MenuDesign::CONTACT_POS as $k => $n)<label class="{{ $seg }}"><input type="radio" name="contact[pos]" value="{{ $k }}" class="sr-only" @checked($d['contact']['pos'] === $k)>{{ __($n) }}</label>@endforeach</div>
