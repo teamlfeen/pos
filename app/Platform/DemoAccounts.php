@@ -35,6 +35,9 @@ class DemoAccounts
 {
     public const DOMAIN = 'demo.sabeel.sa';
 
+    /** رقم التواصل في المعرض التجريبي (طلب حسن): لا يُعرض رقم قد يكون لشخص حقيقي */
+    public const NO_PHONE = '0000000000';
+
     public static function profiles(): array
     {
         return require database_path('data/demo-accounts.php');
@@ -320,7 +323,66 @@ class DemoAccounts
             $added = true;
         }
 
-        return $added;
+        return $this->hideUnreal($est->refresh()) || $added;
+    }
+
+    /**
+     * لا يظهر في المعرض التجريبي شيء غير حقيقي (طلب حسن): كل أرقام التواصل 0000000000، ولا رقم ضريبي ولا سجل تجاري ولا واتساب،
+     * ولا أسماء بنوك أو جهات عمل حقيقية في الطلبات، ولا وعد «ضمان الوكيل». يُطبّق على الحساب الموجود أيضًا.
+     *
+     * @return bool هل تغيّر شيء
+     */
+    private function hideUnreal(\App\Models\Establishment $est): bool
+    {
+        $phone = self::NO_PHONE;
+        $other = fn ($q) => $q->whereNull('phone')->orWhere('phone', '!=', $phone);
+        $n = User::where('establishment_id', $est->id)->where($other)->update(['phone' => $phone])
+            + Party::where('establishment_id', $est->id)->where($other)->update(['phone' => $phone])
+            + \App\Models\Branch::where('establishment_id', $est->id)->where(fn ($q) => $q->where($other)->orWhereNotNull('whatsapp'))->update(['phone' => $phone, 'whatsapp' => null])
+            + \App\Models\VehicleLead::where('establishment_id', $est->id)->where('phone', '!=', $phone)->update(['phone' => $phone])
+            + \App\Models\Quotation::where('establishment_id', $est->id)->whereNotNull('buyer_phone')->where('buyer_phone', '!=', $phone)->update(['buyer_phone' => $phone]);
+        if ($est->vat_number || $est->cr_number) {
+            $est->update(['vat_number' => null, 'cr_number' => null]);
+            $n++;
+        }
+        $generic = ['تمويل الراجحي' => 'تمويل بنكي', 'تمويل الأهلي' => 'تمويل تأجيري', 'أرامكو السعودية' => 'قطاع خاص', 'وزارة التعليم' => 'قطاع حكومي'];
+        foreach (\App\Models\VehicleLead::where('establishment_id', $est->id)->whereNotNull('details')->get() as $lead) {
+            $d = $lead->details;
+            foreach (['provider', 'employer'] as $k) {
+                $d[$k] = isset($d[$k]) ? ($generic[$d[$k]] ?? $d[$k]) : null;
+            }
+            if (array_filter($d, fn ($v) => $v !== null) != array_filter($lead->details, fn ($v) => $v !== null)) {
+                $lead->update(['details' => $d]);
+                $n++;
+            }
+        }
+        foreach (Product::withTemplates()->where('establishment_id', $est->id)->where('description', 'like', '%ضمان الوكيل%')->get() as $car) {
+            $v = $car->vehicle;
+            if (isset($v['showcase']['intro'])) {
+                $v['showcase']['intro'] = str_replace('، وضمان الوكيل.', '.', $v['showcase']['intro']);
+            }
+            $car->update(['description' => str_replace('، وضمان الوكيل.', '.', $car->description), 'vehicle' => $v]);
+            $n++;
+        }
+        $store = OnlineStore::where('establishment_id', $est->id)->first();
+        if ($store) {
+            $design = (array) $store->design;
+            $footer = (array) ($design['footer'] ?? []);
+            $perks = array_values(array_filter((array) ($design['perks']['items'] ?? []), fn ($p) => ($p['text'] ?? '') !== 'ضمان الوكيل'));
+            if ($store->phone !== $phone || ($footer['contact']['phone'] ?? null) !== $phone || ! empty($footer['contact']['whatsapp']) || empty($footer['saved'])
+                || count($perks) !== count((array) ($design['perks']['items'] ?? []))) {
+                // التذييل «محفوظ» حتى لا يعود الواتساب افتراضيًا إلى رقم المتجر
+                $design['footer'] = array_replace($footer, ['saved' => true, 'whatsapp_float' => false,
+                    'contact' => array_replace((array) ($footer['contact'] ?? []), ['phone' => $phone, 'whatsapp' => null])]);
+                if (isset($design['perks'])) {
+                    $design['perks']['items'] = $perks;
+                }
+                $store->update(['phone' => $phone, 'design' => $design]);
+                $n++;
+            }
+        }
+
+        return $n > 0;
     }
 
     /** واجهة متجر المعرض: صورة رئيسية حقيقية بعنوانه، وعبارات التمويل والضمان بدل عبارات الاستلام، وسيارات مختارة قبل الكل */
@@ -337,7 +399,7 @@ class DemoAccounts
                 'text_en' => 'Sedans, SUVs, luxury, electric, sports, family and commercial — new and inspected used, with financing up to 60 months.',
                 'cta' => 'تصفّح السيارات', 'cta_en' => 'Browse cars', 'height' => 'lg', 'title_size' => 'lg', 'overlay' => 50, 'valign' => 'end'],
             'perks' => ['auto' => array_fill_keys(array_keys(\App\Services\StoreLook::PERKS), false), 'items' => [
-                ['text' => 'تمويل حتى 60 شهرًا', 'text_en' => 'Financing up to 60 months'], ['text' => 'ضمان الوكيل', 'text_en' => 'Dealer warranty'],
+                ['text' => 'تمويل حتى 60 شهرًا', 'text_en' => 'Financing up to 60 months'],
                 ['text' => 'فحص شامل للمستعملة', 'text_en' => 'Full inspection for used cars'], ['text' => 'تجربة قيادة بموعد', 'text_en' => 'Book a test drive']]],
             'featured' => $featured,
             'sections' => [$section('announcement', false), $section('banners', true), $section('promos', true), $section('categories', true, 'تسوّق حسب النوع', 'Shop by type'),
@@ -409,14 +471,14 @@ class DemoAccounts
         $store = OnlineStore::where('establishment_id', $estId)->first();
         $cars = Product::withTemplates()->where('establishment_id', $estId)->where('sku', 'like', 'FLEET-%')->pluck('id', 'sku');
         $rows = [
-            ['test_drive', 'FLEET-LX600', 'ماجد القحطاني', '0551234870', 'new', 2, 'evening', null],
-            ['test_drive', 'FLEET-MUSTANG', 'ريان الشمري', '0543320915', 'scheduled', 1, 'afternoon', null],
-            ['test_drive', 'FLEET-LUCID', 'هند الزهراني', '0569981204', 'new', 3, 'morning', null],
-            ['finance', 'FLEET-LC300', 'سلطان العنزي', '0532214678', 'contacted', null, null, ['provider' => 'تمويل الراجحي', 'rate' => 3.25, 'price' => 309900, 'down_pct' => 20, 'down' => 61980, 'term' => 60, 'monthly' => Vehicles::monthly(309900, 61980, 3.25, 60), 'salary' => 22000, 'employer' => 'أرامكو السعودية']],
-            ['finance', 'FLEET-CARNIVAL', 'أمل الدوسري', '0507734512', 'new', null, null, ['provider' => 'تمويل الأهلي', 'rate' => 3.5, 'price' => 179900, 'down_pct' => 15, 'down' => 26985, 'term' => 48, 'monthly' => Vehicles::monthly(179900, 26985, 3.5, 48), 'salary' => 14500, 'employer' => 'وزارة التعليم']],
-            ['quote', 'FLEET-HIACE', 'شركة الرحلة للنقل', '0114567890', 'new', null, null, null],
-            ['quote', 'FLEET-NPR', 'مؤسسة البرد للتوزيع', '0126651200', 'contacted', null, null, null],
-            ['test_drive', 'FLEET-MODELY', 'عبدالعزيز الغامدي', '0558876321', 'done', -2, 'evening', null],
+            ['test_drive', 'FLEET-LX600', 'ماجد القحطاني', self::NO_PHONE, 'new', 2, 'evening', null],
+            ['test_drive', 'FLEET-MUSTANG', 'ريان الشمري', self::NO_PHONE, 'scheduled', 1, 'afternoon', null],
+            ['test_drive', 'FLEET-LUCID', 'هند الزهراني', self::NO_PHONE, 'new', 3, 'morning', null],
+            ['finance', 'FLEET-LC300', 'سلطان العنزي', self::NO_PHONE, 'contacted', null, null, ['provider' => 'تمويل بنكي', 'rate' => 3.25, 'price' => 309900, 'down_pct' => 20, 'down' => 61980, 'term' => 60, 'monthly' => Vehicles::monthly(309900, 61980, 3.25, 60), 'salary' => 22000, 'employer' => 'قطاع خاص']],
+            ['finance', 'FLEET-CARNIVAL', 'أمل الدوسري', self::NO_PHONE, 'new', null, null, ['provider' => 'تمويل تأجيري', 'rate' => 3.5, 'price' => 179900, 'down_pct' => 15, 'down' => 26985, 'term' => 48, 'monthly' => Vehicles::monthly(179900, 26985, 3.5, 48), 'salary' => 14500, 'employer' => 'قطاع حكومي']],
+            ['quote', 'FLEET-HIACE', 'شركة الرحلة للنقل', self::NO_PHONE, 'new', null, null, null],
+            ['quote', 'FLEET-NPR', 'مؤسسة البرد للتوزيع', self::NO_PHONE, 'contacted', null, null, null],
+            ['test_drive', 'FLEET-MODELY', 'عبدالعزيز الغامدي', self::NO_PHONE, 'done', -2, 'evening', null],
         ];
         foreach ($rows as $i => [$kind, $sku, $name, $phone, $status, $day, $time, $details]) {
             \App\Models\VehicleLead::create(['establishment_id' => $estId, 'online_store_id' => $store?->id, 'kind' => $kind, 'product_id' => $cars[$sku], 'branch_id' => $store?->branch_id,
@@ -437,7 +499,7 @@ class DemoAccounts
         $svc->markSent($q);
         $q = $svc->save(null, $base + ['party_id' => $customers[3]->id ?? null, 'items' => [['product_id' => $car('FLEET-CARNIVAL'), 'quantity' => 1]]], $owner);
         $svc->accept($svc->markSent($q));
-        $svc->save(null, $base + ['buyer_name' => 'شركة الرحلة للنقل', 'buyer_phone' => '0114567890', 'items' => [['product_id' => $car('FLEET-HIACE'), 'quantity' => 3, 'discount' => 6000]]], $owner);
+        $svc->save(null, $base + ['buyer_name' => 'شركة الرحلة للنقل', 'buyer_phone' => self::NO_PHONE, 'items' => [['product_id' => $car('FLEET-HIACE'), 'quantity' => 3, 'discount' => 6000]]], $owner);
     }
 
     /** توقيع رابط الدخول المباشر لحساب معاينة (TAS-3174): ثابت لكل حساب ومشتق من مفتاح التطبيق، فلا يُخمَّن */

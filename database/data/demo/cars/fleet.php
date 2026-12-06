@@ -10,7 +10,7 @@
 return [
     'elantra' => ['sku' => 'FLEET-ELANTRA', 'cat' => 'سيدان', 'brand' => 'هيونداي', 'name' => 'هيونداي إلنترا 2.0 سمارت 2025', 'name_en' => 'Hyundai Elantra 2.0 Smart 2025',
         'price' => 89900, 'cost' => 71900, 'condition' => 'new', 'units' => 4, 'vin' => 'KMHLN41AXSU',
-        'description' => 'سيدان عملية واقتصادية بمحرك 2.0 لتر، وشاشة مزدوجة، وأنظمة سلامة متقدمة، وضمان الوكيل.',
+        'description' => 'سيدان عملية واقتصادية بمحرك 2.0 لتر، وشاشة مزدوجة، وأنظمة سلامة متقدمة.',
         'photos' => ['1.webp' => 'ext', '2.webp' => 'ext'],
         'values' => ['model' => 'إلنترا | Elantra', 'year' => 2025, 'body' => 'سيدان', 'origin' => 'كوري', 'fuel' => 'بنزين', 'engine_size' => 2.0, 'cylinders' => 4, 'aspiration' => 'تنفس طبيعي',
             'horsepower' => 156, 'torque' => 179, 'transmission' => 'CVT', 'drive' => 'أمامي (FWD)', 'consumption' => 15.9, 'tank' => 47, 'seats' => 5, 'doors' => 4, 'length' => 4710, 'trunk' => 474, 'rims' => 16,

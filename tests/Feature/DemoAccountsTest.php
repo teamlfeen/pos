@@ -125,6 +125,35 @@ class DemoAccountsTest extends TestCase
         $this->assertSame(3, \App\Models\Quotation::where('establishment_id', $est->id)->count());
     }
 
+    /** TAS-3174 (طلب حسن): لا رقم تواصل غير 0000000000 في المعرض، ولا رقم ضريبي ولا سجل ولا واتساب ولا جهات حقيقية، حتى للحساب الموجود قبل التصحيح */
+    public function test_the_showroom_shows_nothing_unreal(): void
+    {
+        $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();
+        $owner = User::where('email', DemoAccounts::email('cars'))->firstOrFail();
+        $est = $owner->establishment;
+        $store = OnlineStore::where('establishment_id', $est->id)->firstOrFail();
+        // حساب أُنشئ قبل التصحيح: رقم حقيقي الشكل ورقم ضريبي وجهة تمويل حقيقية
+        $owner->update(['phone' => '0562854342']);
+        $store->update(['phone' => '0562854342', 'design' => array_diff_key((array) $store->design, ['footer' => 1])]);
+        $est->update(['vat_number' => '300077297064703', 'cr_number' => '1037604592']);
+        $lead = \App\Models\VehicleLead::where('establishment_id', $est->id)->whereNotNull('details')->firstOrFail();
+        $lead->update(['phone' => '0532214678', 'details' => ['provider' => 'تمويل الراجحي', 'employer' => 'أرامكو السعودية'] + $lead->details]);
+
+        $this->artisan('demo:accounts', ['keys' => ['cars']])->assertSuccessful();
+
+        $this->assertSame(DemoAccounts::NO_PHONE, $owner->fresh()->phone);
+        $this->assertNull($est->fresh()->vat_number);
+        $this->assertNull($est->fresh()->cr_number);
+        $this->assertSame([DemoAccounts::NO_PHONE], \App\Models\VehicleLead::where('establishment_id', $est->id)->pluck('phone')->unique()->values()->all());
+        $this->assertSame(['تمويل بنكي', 'قطاع خاص'], [$lead->fresh()->details['provider'], $lead->fresh()->details['employer']]);
+        $this->assertSame([DemoAccounts::NO_PHONE], \App\Models\Party::where('establishment_id', $est->id)->whereNotNull('phone')->pluck('phone')->unique()->values()->all());
+        $html = $this->get(route('store.show', $store->slug))->assertOk()->assertSee(DemoAccounts::NO_PHONE)->getContent();
+        $this->assertStringNotContainsString('0562854342', $html);
+        $this->assertStringNotContainsString('wa.me', $html);
+        $this->assertStringNotContainsString('الرقم الضريبي', $html);
+        $this->assertStringNotContainsString('ضمان الوكيل', $html);
+    }
+
     /** TAS-3174: الرابط الموقّع يفتح لوحة تحكم حساب المعاينة بلا كلمة مرور، ولا يفتح حسابًا آخر */
     public function test_the_signed_link_opens_only_a_preview_account(): void
     {
