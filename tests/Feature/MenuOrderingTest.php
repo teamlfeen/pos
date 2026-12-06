@@ -202,6 +202,27 @@ class MenuOrderingTest extends TestCase
             'delivery' => ['name' => 'خالد', 'phone' => '0551112222', 'address' => 'حي الورود، شارع 3']], $order->fresh())[0]->delivery['gift']['name']);
     }
 
+    public function test_delivery_map_uses_the_platform_google_key_and_the_cart_shows_item_thumbnails(): void
+    {
+        $this->register->branch->update(['lat' => 24.7, 'lng' => 46.6]);
+        $this->enable(['delivery' => ['on' => 1, 'zones' => json_encode([['name' => 'قريب', 'shape' => 'circle', 'radius' => 3, 'fee' => 9, 'min' => 0]])]]);
+        $url = route('branch.menu', $this->register->branch->menu_token);
+        // بلا مفتاح: خريطة OpenStreetMap وبحثها، ولا مفتاح في الصفحة
+        $this->get($url)->assertOk()->assertDontSee('name="maps-key"', false)->assertSee('data-map-search', false);
+
+        // مفتاح Google من لوحة المنصة (TAS-3151) يصل صفحة المنيو فترسم به الخريطة والبحث
+        $admin = \App\Models\PlatformAdmin::where('email', 'platform@sabeel.test')->firstOrFail();
+        $this->actingAs($admin, 'platform')->put(route('admin.maps.update'), ['key' => 'AIzaSyTestKey_0123456789abcdefghij'])->assertSessionHas('status');
+        $this->actingAs($admin, 'platform')->get(route('admin.maps.edit'))->assertOk()->assertSee('Places API (New)');
+        auth('platform')->logout();
+        $this->get($url)->assertOk()->assertSee('<meta name="maps-key" content="AIzaSyTestKey_0123456789abcdefghij">', false);
+
+        // صورة الصنف المصغرة في السلة، وبلا صورة شعار المتجر أو أول حرف من اسمه
+        $this->burger->update(['image_path' => 'products/burger.jpg']);
+        $page = $this->get($url)->assertOk()->assertSee('data-cart-thumb', false)->assertSee('const LOGO = null', false);
+        $this->assertMatchesRegularExpression('~u0022thumb\\\\u0022:\\\\u0022[^,]*products\\W+t\\W+burger\.jpg~', $page->getContent());
+    }
+
     public function test_cloud_branch_delivers_around_its_kitchen_location_or_pickup_point_without_showing_it(): void
     {
         // BUG-3291: الفرع السحابي لا يحفظ موقعًا، فكانت كل دائرة توصيل ترفض كل عنوان

@@ -688,7 +688,7 @@
     <script>
         const M = (() => {
             // خيارات الشراء (TAS-3046): كل خيار صنف في السلة باسم «الصنف — الخيار»، والبطاقة برقم أول خيار متاح
-            const MENU = (m => { Object.values({...m}).forEach(p => (p.opts || []).forEach(o => { m[o.id] = {...p, ...o, name: p.name + ' — ' + o.name, card: p.name, desc: p.desc, odesc: o.desc, img: o.img || p.img}; })); return m; })(@js(collect($menu)->pluck('items')->flatten(1)->keyBy('id')));
+            const MENU = (m => { Object.values({...m}).forEach(p => (p.opts || []).forEach(o => { m[o.id] = {...p, ...o, name: p.name + ' — ' + o.name, card: p.name, desc: p.desc, odesc: o.desc, img: o.img || p.img, thumb: o.img ? (o.thumb || o.img) : p.thumb}; })); return m; })(@js(collect($menu)->pluck('items')->flatten(1)->keyBy('id')));
             const URL = @js($table ? ['order' => route('table.order', $table->qr_token), 'call' => route('table.call', $table->qr_token), 'status' => route('table.status', $table->qr_token)]
                 : ($ways ? ['order' => route('branch.menu.order', $branch->menu_token, false), 'status' => route('branch.menu.status', $branch->menu_token, false)] : null));
             const WAYS = @js($ways ?: null), ICONS = @js($wayIcons);
@@ -711,7 +711,7 @@
                 'table' => __('طلب الطاولة رقم :n'), 'total' => __('الإجمالي حتى الآن'), 'remove' => __('حذف'), 'net' => __('تعذّر الاتصال. أعد المحاولة.'),
                 'empty' => __('السلة فارغة.'), 'cal' => __(':n سعرة'), 'out' => __('نفد اليوم'), 'ask' => $table ? __('اطلبه من النادل') : (empty($contact['store']) ? __('اطلبه عند الصندوق') : __('اطلبه أونلاين أو عند الصندوق')), 'held' => __('سُجّل طلبك على الطاولة، ويصل المطبخ بعد الدفع عند الصندوق.'),
             ]);
-            const TAGS = @js($tags), SHOW = @js($show), BADGES = @js($d['badges']), ALG = @js($allergens);
+            const LOGO = @js($logo), BRAND = @js($brand), TAGS = @js($tags), SHOW = @js($show), BADGES = @js($d['badges']), ALG = @js($allergens);
             const G = @js(['allergens' => __('مسببات الحساسية'), 'nutrition' => __('القيمة الغذائية لكل 100'), 'specs' => __('المواصفات'), 'kg' => __('كغ'), 'per_kg' => __('السعر للكيلو'),
                 'step' => __('الكمية بخطوة :s'), 'limits' => __('من :min إلى :max'), 'from' => __(':min على الأقل'), 'track' => __('طلبك رقم :n — تابع حالته'), 'zone' => __('منطقة التوصيل')]);
             const SK = 'tq.' + @js($table?->qr_token ?? 'm'.$branch->menu_token), CK = SK + '.cart';
@@ -732,6 +732,10 @@
             const save = () => { localStorage.setItem(CK, JSON.stringify(cart)); localStorage.setItem(SK, JSON.stringify(mine.slice(-20))); };
             const lineSum = l => (MENU[l.id].price + l.mods.reduce((s, o) => s + o.price, 0)) * l.qty;
 
+            // صورة الصنف المصغرة في السلة (TAS-3151)، وبلا صورة شعار المتجر أو أول حرف من اسمه
+            const cartThumb = p => `<span class="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800" data-cart-thumb>${(p.thumb || p.img)
+                ? `<img src="${esc(p.thumb || p.img)}" alt="" class="size-full object-cover" loading="lazy" decoding="async">`
+                : LOGO ? `<img src="${esc(LOGO)}" alt="" class="size-full bg-white object-contain p-1.5 opacity-80" data-cart-logo>` : `<b class="text-lg text-slate-500">${esc(BRAND.slice(0, 1))}</b>`}</span>`;
             function paintCart() {
                 const n = cart.reduce((s, l) => s + l.qty, 0), sum = cart.reduce((s, l) => s + lineSum(l), 0);
                 const btn = $('mCartBtn'); if (!btn) return;
@@ -744,7 +748,7 @@
                     $('mTotals').innerHTML = way === 'delivery' ? `<div class="flex justify-between"><dt class="text-slate-500">${esc(WT.sub)}</dt><dd class="tabular-nums">${money(sum)}</dd></div><div class="flex justify-between"><dt class="text-slate-500">${esc(WT.fee)}</dt><dd class="tabular-nums">${fee === null ? esc(WT.by_loc) : fee ? money(fee) : esc(WT.free)}</dd></div>` : '';
                     $('mCartSum').textContent = money(sum + fee);
                 }
-                $('mLines').innerHTML = cart.map((l, i) => `<li class="flex items-start gap-3 py-2.5">
+                $('mLines').innerHTML = cart.map((l, i) => `<li class="flex items-start gap-3 py-2.5">${cartThumb(MENU[l.id])}
                     <div class="min-w-0 flex-1"><div class="font-semibold">${esc(MENU[l.id].name)}</div>${l.mods.length ? `<div class="text-xs text-slate-500">${esc(l.mods.map(o => o.name).join(@js(__('، '))))}</div>` : ''}${l.note ? `<div class="text-xs text-slate-500">${esc(l.note)}</div>` : ''}<b class="text-sm tabular-nums">${money(lineSum(l))}</b></div>
                     <div class="flex items-center rounded-lg border border-slate-300 dark:border-slate-700"><button type="button" class="size-8" data-l="${i}" data-d="-1" aria-label="${l.qty > Q(l.id).min ? '−' : T.remove}">${l.qty > Q(l.id).min ? '−' : '✕'}</button><span class="min-w-6 px-0.5 text-center text-sm font-bold tabular-nums">${fmtQ(l.id, l.qty)}</span><button type="button" class="size-8" data-l="${i}" data-d="1" aria-label="+">+</button></div>
                 </li>`).join('');

@@ -1,14 +1,56 @@
 // خريطة موقع الزبون في المنيو العام (TAS-2965): المحل ومناطق التوصيل، والزبون ينقر موقعه أو يسحب العلامة أو يستخدم موقع الجوال.
-// window.menuMap(box, {shop, zones, start, search}, onPick) — Leaflet بلا صور، والتحقق النهائي من النطاق في الخادم.
+// window.menuMap(box, {shop, zones, start, search}, onPick) — Google بمفتاح المنصة أو Leaflet، والتحقق النهائي من النطاق في الخادم.
 // search: شريط البحث (partials/map-search) للبحث بالحي أو المكان أو رابط خرائط Google و«موقعي» (TAS-3122).
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { mapSearch } from './place-picker';
+import { mapSearch, KEY, gLoad, RIYADH } from './place-picker';
 
 const dot = (cls) => L.divIcon({ className: '', html: `<span class="block -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] shadow-lg ${cls}"></span>`, iconSize: [0, 0] });
 
-window.menuMap = (box, { shop, zones, start, search }, onPick) => {
-    const center = start || (shop ? [shop.lat, shop.lng] : [24.7136, 46.6753]);
+// خريطة Google حين يكون للمنصة مفتاح خرائط (TAS-3151): الطبقة نفسها التي يعرفها الزبون، والبحث بأماكن Google.
+// الواجهة نفسها {go, resize}، وبلا مفتاح أو حين يُرفض المفتاح (gm_authFailure) تبقى Leaflet.
+window.menuMap = (box, opts, onPick) => {
+    let ui = null;
+    const queue = [], api = { go: (lat, lng) => (ui ? ui.go(lat, lng) : queue.push([lat, lng])), resize: () => ui?.resize() };
+    const ready = (m) => { ui = m; queue.splice(0).forEach(([a, b]) => m.go(a, b)); m.resize(); };
+    const fallback = () => { if (ui?.osm) return; box.innerHTML = ''; box.classList.remove('gm-on'); ready(leafletMap(box, opts, onPick)); };
+    if (!KEY) { ready(leafletMap(box, opts, onPick)); return api; }
+    window.gm_authFailure = fallback;
+    gLoad().then(() => { if (!ui) ready(googleMap(box, opts, onPick)); }).catch(fallback);
+    return api;
+};
+
+function googleMap(box, { shop, zones, start, search }, onPick) {
+    const g = google.maps, dark = document.documentElement.classList.contains('dark');
+    const center = start ? { lat: start[0], lng: start[1] } : shop ? { lat: shop.lat, lng: shop.lng } : { lat: RIYADH[0], lng: RIYADH[1] };
+    box.classList.add('gm-on');
+    const map = new g.Map(box, { center, zoom: start ? 15 : 12, gestureHandling: 'greedy', clickableIcons: false, mapTypeControl: false, streetViewControl: false, fullscreenControl: false });
+    const ink = dark ? '#f8fafc' : '#0f172a', bounds = new g.LatLngBounds();
+    (zones || []).forEach((z) => {
+        const style = { map, strokeColor: '#0f172a', strokeWeight: 2, fillColor: '#0f172a', fillOpacity: 0.08, clickable: false };
+        if (z.shape === 'circle') {
+            if (!shop) return;
+            const c = new g.Circle({ ...style, center: { lat: shop.lat, lng: shop.lng }, radius: z.radius * 1000 });
+            bounds.union(c.getBounds());
+        } else {
+            z.points.forEach(([lat, lng]) => bounds.extend({ lat, lng }));
+            new g.Polygon({ ...style, paths: z.points.map(([lat, lng]) => ({ lat, lng })) });
+        }
+    });
+    if (shop && !shop.hidden) new g.Marker({ map, position: { lat: shop.lat, lng: shop.lng }, clickable: false, icon: { path: g.SymbolPath.CIRCLE, scale: 7, fillColor: '#64748b', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3 } });
+    if (!bounds.isEmpty() && !start) map.fitBounds(bounds, 8);
+    const me = new g.Marker({ position: center, draggable: true, icon: { path: g.SymbolPath.CIRCLE, scale: 10, fillColor: ink, fillOpacity: 1, strokeColor: dark ? '#0f172a' : '#fff', strokeWeight: 3 } });
+    const pick = (lat, lng) => { me.setPosition({ lat, lng }); me.setMap(map); onPick(lat, lng); };
+    if (start) pick(start[0], start[1]);
+    map.addListener('click', (e) => pick(e.latLng.lat(), e.latLng.lng()));
+    me.addListener('dragend', () => { const p = me.getPosition(); pick(p.lat(), p.lng()); });
+    // شريط البحث (place-picker) يتعامل مع واجهة Leaflet: setView وgetCenter
+    if (search) mapSearch(search, { setView: ([lat, lng], zoom) => { map.setCenter({ lat, lng }); map.setZoom(zoom); }, getCenter: () => ({ lat: map.getCenter().lat(), lng: map.getCenter().lng() }) }, (lat, lng) => box.classList.contains('gm-on') && pick(lat, lng));
+    return { go: (lat, lng) => { map.setCenter({ lat, lng }); map.setZoom(16); pick(lat, lng); }, resize: () => g.event.trigger(map, 'resize') };
+}
+
+function leafletMap(box, { shop, zones, start, search }, onPick) {
+    const center = start || (shop ? [shop.lat, shop.lng] : RIYADH);
     const map = L.map(box, { attributionControl: true }).setView(center, start ? 15 : 12);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
     const shapes = [];
@@ -25,8 +67,8 @@ window.menuMap = (box, { shop, zones, start, search }, onPick) => {
     map.on('click', (e) => pick(e.latlng));
     me.on('dragend', () => pick(me.getLatLng()));
     if (search) mapSearch(search, map, (lat, lng) => pick(L.latLng(lat, lng)));
-    return { go: (lat, lng) => { map.setView([lat, lng], 16); pick(L.latLng(lat, lng)); }, resize: () => map.invalidateSize() };
-};
+    return { osm: true, go: (lat, lng) => { map.setView([lat, lng], 16); pick(L.latLng(lat, lng)); }, resize: () => map.invalidateSize() };
+}
 
 // المنطقة التي فيها الموقع (الأقل رسومًا) — نفس حساب الخادم
 const km = (a, b, c, d) => { const r = (x) => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 12742 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h)); };

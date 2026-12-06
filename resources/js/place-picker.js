@@ -24,9 +24,9 @@ async function fromLink(u) {
 }
 
 // أماكن Google حين يكون للمنصة مفتاح خرائط (meta maps-key)، وتُحمَّل المكتبة عند أول بحث فقط
-const KEY = document.querySelector('meta[name=maps-key]')?.content || null;
+export const KEY = document.querySelector('meta[name=maps-key]')?.content || null;
 let gReady = null, gOff = !KEY;
-const gLoad = () => gReady ??= new Promise((resolve, reject) => {
+export const gLoad = () => gReady ??= new Promise((resolve, reject) => {
     window.mapSearchInit = resolve;
     const s = document.createElement('script');
     s.src = 'https://maps.googleapis.com/maps/api/js?' + new URLSearchParams({ key: KEY, callback: 'mapSearchInit', language: document.documentElement.lang || 'ar', region: 'SA', loading: 'async', libraries: 'places' });

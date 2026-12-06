@@ -8,7 +8,7 @@
                 <input id="maps-key" name="key" type="password" class="input font-mono" dir="ltr" autocomplete="new-password" required placeholder="{{ $hasKey ? __('•••••••• محفوظ — اكتب مفتاحًا جديدًا لاستبداله') : 'AIza…' }}">
                 @error('key')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
                 <ul class="mt-2 list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
-                    <li>{{ __('فعّل في Google Cloud واجهتي Maps JavaScript API وGeocoding API.') }}</li>
+                    <li>{{ __('فعّل في Google Cloud واجهات Maps JavaScript API وGeocoding API وPlaces API (New). المفتاح نفسه يرسم خريطة الفروع، وخريطة عنوان التوصيل وبحثها في المنيو الإلكتروني.') }}</li>
                     <li>{{ __('يظهر المفتاح في متصفح العميل لأن الخريطة تُرسم فيه، فقيّده بالنطاقات (HTTP referrers): ‎*.lfeen.com/*‎ ونطاقات المتاجر.') }}</li>
                     <li>{{ __('يُحفظ المفتاح مشفّرًا ولا يُعرض بعد الحفظ.') }}</li>
                 </ul>

@@ -150,7 +150,7 @@ class TableRequests
                 'img' => $opts->firstWhere('img')['img'] ?? null, 'thumb' => $opts->firstWhere('img')['thumb'] ?? null,
                 'price' => (float) ($prices->min() ?? $opts->min('price')), 'from' => $prices->unique()->count() > 1,
                 'out' => $opts->every(fn ($o) => $o['out']),
-                'opts' => $opts->map(fn ($o) => ['id' => $o['id'], 'name' => $o['opt'], 'desc' => $o['odesc'], 'price' => $o['price'], 'out' => $o['out'], 'q' => $o['q'], 'mods' => $o['mods'], 'img' => $o['img'],
+                'opts' => $opts->map(fn ($o) => ['id' => $o['id'], 'name' => $o['opt'], 'desc' => $o['odesc'], 'price' => $o['price'], 'out' => $o['out'], 'q' => $o['q'], 'mods' => $o['mods'], 'img' => $o['img'], 'thumb' => $o['thumb'] ?? $o['img'],
                     // صور الخيار نفسه وفيديوه (null يمحو معرض الخيار الأول عند التبديل)، وما يُطلب معه
                     'gallery' => $o['gallery'] ?? null, 'video' => $o['video'] ?? null, 'rel' => $o['rel'] ?? null])->all(),
             ] + $first, array_flip(['parent', 'opt', 'odesc', 'sort', 'pname', 'pdesc']));

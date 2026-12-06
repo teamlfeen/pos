@@ -12177,7 +12177,7 @@
     "مفتاح Google Maps": "Google Maps key",
     "مفتاح Maps JavaScript API": "Maps JavaScript API key",
     "•••••••• محفوظ — اكتب مفتاحًا جديدًا لاستبداله": "•••••••• saved — enter a new key to replace it",
-    "فعّل في Google Cloud واجهتي Maps JavaScript API وGeocoding API.": "In Google Cloud, enable the Maps JavaScript API and the Geocoding API.",
+    "فعّل في Google Cloud واجهات Maps JavaScript API وGeocoding API وPlaces API (New). المفتاح نفسه يرسم خريطة الفروع، وخريطة عنوان التوصيل وبحثها في المنيو الإلكتروني.": "In Google Cloud, enable Maps JavaScript API, Geocoding API and Places API (New). The same key draws the branch map, and the delivery address map and its search in the online menu.",
     "يظهر المفتاح في متصفح العميل لأن الخريطة تُرسم فيه، فقيّده بالنطاقات (HTTP referrers): ‎*.lfeen.com/*‎ ونطاقات المتاجر.": "The key is visible in the customer's browser because the map is drawn there, so restrict it to domains (HTTP referrers): *.lfeen.com/* and the store domains.",
     "يُحفظ المفتاح مشفّرًا ولا يُعرض بعد الحفظ.": "The key is stored encrypted and is not shown after saving.",
     "إزالة المفتاح؟ ستختفي خريطة الفروع من المتاجر.": "Remove the key? The branch map will disappear from stores.",
