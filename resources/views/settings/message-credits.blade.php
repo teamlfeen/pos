@@ -178,7 +178,7 @@
                         @php $credits = \App\Services\MessageCredits::packCredits($pack); @endphp
                         <label class="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2.5 has-[:checked]:border-slate-900 dark:border-slate-800 dark:has-[:checked]:border-white">
                             <span class="flex items-center gap-2">
-                                <input type="radio" name="pack" value="{{ $i }}" @checked($i === 1 || count($settings['packs']) === 1)>
+                                <input type="radio" name="pack" value="{{ $i }}" @checked((string) old('pack', count($settings['packs']) === 1 ? 0 : 1) === (string) $i)>
                                 <span>
                                     <span class="font-bold"><bdi>{{ number_format($pack['amount'], 0) }}</bdi> <x-sar /></span>
                                     <span class="block text-xs text-slate-500">{{ __('نحو :n رسالة', ['n' => number_format($sms > 0 ? floor($credits / $sms) : 0)]) }}</span>
@@ -187,6 +187,22 @@
                             @if ($pack['bonus'] > 0)<span class="badge badge-good">{{ __('+:n% رصيد إضافي', ['n' => rtrim(rtrim(number_format($pack['bonus'], 1), '0'), '.')]) }}</span>@endif
                         </label>
                     @endforeach
+                    {{-- مبلغ آخر (TAS-3143): بين حدّي المنصة، ورصيده الإضافي حسب شريحة الباقات --}}
+                    @php $customOn = old('pack') === 'custom'; @endphp
+                    <div class="rounded-xl border border-slate-200 px-3 py-2.5 has-[:checked]:border-slate-900 dark:border-slate-800 dark:has-[:checked]:border-white" data-custom-pack
+                        data-min="{{ $settings['custom_min'] }}" data-max="{{ $settings['custom_max'] }}" data-sms="{{ $sms }}" data-tiers='@json(collect($settings['packs'])->map(fn ($p) => [$p['amount'], $p['bonus']])->values())'>
+                        <label class="flex cursor-pointer items-center gap-2">
+                            <input type="radio" name="pack" value="custom" @checked($customOn)>
+                            <span class="font-bold">{{ __('مبلغ آخر') }}</span>
+                            <span class="text-xs text-slate-500">{{ __('من :min إلى :max ريال', ['min' => \App\Services\MessageCredits::money($settings['custom_min']), 'max' => \App\Services\MessageCredits::money($settings['custom_max'])]) }}</span>
+                        </label>
+                        <div class="mt-2 flex items-center gap-2" data-custom-box @unless ($customOn) hidden @endunless>
+                            <input type="number" name="credit_amount" inputmode="decimal" step="1" min="{{ $settings['custom_min'] }}" max="{{ $settings['custom_max'] }}" class="input" dir="ltr" value="{{ old('credit_amount') }}"
+                                placeholder="{{ \App\Services\MessageCredits::money($settings['custom_min']) }}" aria-label="{{ __('مبلغ الشحن') }}" @disabled(! $customOn)><x-sar />
+                        </div>
+                        <p class="mt-1 text-xs text-slate-500" data-custom-est @unless ($customOn) hidden @endunless></p>
+                        @error('credit_amount')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
+                    </div>
                 </div>
                 <p class="mt-2 text-xs text-slate-500">{{ __('دفعة واحدة، والرصيد لا ينتهي. يُضاف فور تأكيد الدفع، وتصلك فاتورته.') }}</p>
                 @include('billing.partials.methods', ['noSaveCard' => true])
@@ -194,7 +210,32 @@
             </form>
         </dialog>
         <script>
-            if (location.hash === '#topup' || @js($errors->hasAny(['method', 'pack']))) document.getElementById('dlg-topup').showModal();
+            if (location.hash === '#topup' || @js($errors->hasAny(['method', 'pack', 'credit_amount']))) document.getElementById('dlg-topup').showModal();
+            // مبلغ آخر: الحقل يعمل حين يُختار فقط، وعدد الرسائل التقريبي فور الكتابة (TAS-3143)
+            (() => {
+                const box = document.querySelector('[data-custom-pack]');
+                if (!box) return;
+                const form = box.closest('form'), input = box.querySelector('[name=credit_amount]'), est = box.querySelector('[data-custom-est]');
+                const tiers = JSON.parse(box.dataset.tiers), sms = +box.dataset.sms, min = +box.dataset.min, max = +box.dataset.max;
+                const fmt = (n) => Math.floor(n).toLocaleString(document.documentElement.lang === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US');
+                const update = () => {
+                    const v = parseFloat(input.value);
+                    if (!(v > 0)) { est.textContent = @js(__('اكتب مبلغًا من :min إلى :max ريال.')).replace(':min', min).replace(':max', max); return; }
+                    if (v < min || v > max) { est.textContent = @js(__('المبلغ من :min إلى :max ريال.')).replace(':min', min).replace(':max', max); return; }
+                    const bonus = Math.max(0, ...tiers.filter(([a]) => a <= v + 0.0001).map(([, b]) => b));
+                    const credits = v * (1 + bonus / 100);
+                    est.textContent = @js(__('نحو :n رسالة')).replace(':n', fmt(sms > 0 ? credits / sms : 0)) + (bonus > 0 ? ' · ' + @js(__('+:n% رصيد إضافي')).replace(':n', bonus) : '');
+                };
+                const sync = () => {
+                    const on = form.querySelector('[name=pack]:checked')?.value === 'custom';
+                    box.querySelector('[data-custom-box]').hidden = est.hidden = !on;
+                    input.disabled = !on; input.required = on;
+                    if (on) { update(); if (document.activeElement?.name === 'pack') input.focus(); }
+                };
+                form.addEventListener('change', (e) => e.target.name === 'pack' && sync());
+                input.addEventListener('input', update);
+                sync();
+            })();
         </script>
     @endif
 </x-layouts.app>

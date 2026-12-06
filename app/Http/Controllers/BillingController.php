@@ -39,11 +39,18 @@ class BillingController extends Controller
             'service_order' => ['required_if:purpose,service', 'nullable', 'string', 'max:30'],
             'plan_id' => ['required_if:purpose,subscription', 'nullable', Rule::exists('plans', 'id')->where('is_active', true)],
             'addon' => ['required_if:purpose,addon', 'nullable', Rule::in(array_keys(Addons::catalog()))],
-            'pack' => ['required_if:purpose,credits', 'nullable', 'integer', Rule::in(array_keys(MessageCredits::settings()['packs']))],
+            'pack' => ['required_if:purpose,credits', 'nullable', Rule::in([...array_map('strval', array_keys(MessageCredits::settings()['packs'])), 'custom'])],
+            // مبلغ يختاره التاجر (TAS-3143) بين حدّي المنصة
+            'credit_amount' => ['required_if:pack,custom', 'nullable', 'numeric', 'min:'.MessageCredits::settings()['custom_min'], 'max:'.MessageCredits::settings()['custom_max']],
             'cycle' => ['required', Rule::in([...array_keys(Subscription::CYCLES), 'once'])],
             'method' => ['required', Rule::in($this->billing->methods())],
             'save_card' => ['nullable', 'boolean'],
-        ], ['method.required' => __('اختر وسيلة الدفع.')], ['method' => __('وسيلة الدفع'), 'cycle' => __('المدة')]);
+        ], [
+            'method.required' => __('اختر وسيلة الدفع.'),
+            'credit_amount.required_if' => __('اكتب مبلغ الشحن.'),
+            'credit_amount.min' => __('أقل مبلغ للشحن :min ريال.', ['min' => MessageCredits::money(MessageCredits::settings()['custom_min'])]),
+            'credit_amount.max' => __('أعلى مبلغ للشحن :max ريال.', ['max' => MessageCredits::money(MessageCredits::settings()['custom_max'])]),
+        ], ['method' => __('وسيلة الدفع'), 'cycle' => __('المدة'), 'credit_amount' => __('مبلغ الشحن')]);
         $est = $request->user()->establishment;
         $plan = $data['purpose'] === 'subscription' ? Plan::query()->findOrFail($data['plan_id']) : null;
         $available = match (true) {
@@ -76,7 +83,7 @@ class BillingController extends Controller
             $credits = $data['purpose'] === 'credits';
             $once = $credits || $order !== null;
             $payment = $this->billing->start($est, $request->user(), $data['purpose'], $data['cycle'], $data['method'], ! $once && $request->boolean('save_card'), $plan, $data['addon'] ?? null, $request->ip(),
-                $credits ? MessageCredits::settings()['packs'][(int) $data['pack']] : null, $order);
+                $credits ? ($data['pack'] === 'custom' ? MessageCredits::customPack((float) $data['credit_amount']) : MessageCredits::settings()['packs'][(int) $data['pack']]) : null, $order);
         } catch (GatewayException $e) {
             return $fail(__('تعذّر بدء الدفع الآن. حاول بعد قليل أو استخدم التحويل البنكي.'), 502);
         }

@@ -64,6 +64,18 @@
             </div>
             <p class="mt-1 text-xs text-slate-500">{{ __('اترك المبلغ فارغًا لحذف الباقة. المكافأة نسبة رصيد إضافي تُمنح فوق المبلغ.') }}</p>
         </div>
+        {{-- مبلغ يختاره التاجر (TAS-3143): رصيده الإضافي حسب شريحة الباقات --}}
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-custom-topup>
+            <div>
+                <label class="label" for="custom-min">{{ __('أقل مبلغ يختاره التاجر') }}</label>
+                <div class="flex items-center gap-2"><input id="custom-min" name="custom_min" type="number" step="1" min="1" max="100000" class="input" value="{{ old('custom_min', \App\Services\MessageCredits::money($settings['custom_min'])) }}"><x-sar /></div>
+            </div>
+            <div>
+                <label class="label" for="custom-max">{{ __('أعلى مبلغ يختاره التاجر') }}</label>
+                <div class="flex items-center gap-2"><input id="custom-max" name="custom_max" type="number" step="1" min="1" max="100000" class="input" value="{{ old('custom_max', \App\Services\MessageCredits::money($settings['custom_max'])) }}"><x-sar /></div>
+            </div>
+            <p class="self-end text-xs text-slate-500 lg:pb-3">{{ __('يشحن التاجر أي مبلغ بينهما بجانب الباقات، ورصيده الإضافي نسبة أكبر باقة لا يزيد مبلغها عليه.') }}</p>
+        </div>
         <div class="flex justify-end border-t border-slate-200 pt-4 dark:border-slate-800"><button class="btn btn-primary">{{ __('حفظ') }}</button></div>
     </form>
 

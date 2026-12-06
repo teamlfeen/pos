@@ -51,17 +51,20 @@ class MessagingController extends Controller
         $request->merge(['packs' => array_values(array_filter((array) $request->input('packs', []), fn ($p) => filled($p['amount'] ?? null)))]);
         $channels = array_keys(MessageCredits::CHANNELS);
         $rules = ['basic_daily' => ['required', 'integer', 'min:0', 'max:100000'], 'low_alert' => ['required', 'numeric', 'min:0', 'max:100000'], 'welcome' => ['required', 'numeric', 'min:0', 'max:100000'],
-            'packs' => ['required', 'array', 'min:1', 'max:6'], 'packs.*.amount' => ['required', 'numeric', 'min:1', 'max:100000'], 'packs.*.bonus' => ['nullable', 'numeric', 'min:0', 'max:100']];
+            'packs' => ['required', 'array', 'min:1', 'max:6'], 'packs.*.amount' => ['required', 'numeric', 'min:1', 'max:100000'], 'packs.*.bonus' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'custom_min' => ['nullable', 'numeric', 'min:1', 'max:100000'], 'custom_max' => ['nullable', 'numeric', 'min:1', 'max:100000']];
         foreach ($channels as $c) {
             $rules["price.$c"] = ['required', 'numeric', 'min:0', 'max:100'];
             $rules["cost.$c"] = ['required', 'numeric', 'min:0', 'max:100'];
         }
-        $data = $request->validate($rules, [], ['basic_daily' => __('الحد اليومي'), 'low_alert' => __('حد التنبيه'), 'welcome' => __('الرصيد الترحيبي'), 'packs.*.amount' => __('مبلغ الباقة')]);
+        $data = $request->validate($rules, [], ['basic_daily' => __('الحد اليومي'), 'low_alert' => __('حد التنبيه'), 'welcome' => __('الرصيد الترحيبي'), 'packs.*.amount' => __('مبلغ الباقة'), 'custom_min' => __('أقل مبلغ يختاره التاجر'), 'custom_max' => __('أعلى مبلغ يختاره التاجر')]);
         $packs = collect($data['packs'])->map(fn ($p) => ['amount' => round((float) $p['amount'], 2), 'bonus' => round((float) ($p['bonus'] ?? 0), 1)])
             ->unique('amount')->sortBy('amount')->values()->all();
         PlatformSetting::put('messaging', [
             'price' => array_map('floatval', $data['price']), 'cost' => array_map('floatval', $data['cost']),
             'basic_daily' => (int) $data['basic_daily'], 'low_alert' => (float) $data['low_alert'], 'welcome' => (float) $data['welcome'], 'packs' => $packs,
+            // بلا الحقلين يبقى الحدان كما هما؛ والأعلى لا يقل عن الأدنى (MessageCredits::settings)
+            'custom_min' => round((float) ($data['custom_min'] ?? MessageCredits::settings()['custom_min']), 2), 'custom_max' => round((float) ($data['custom_max'] ?? MessageCredits::settings()['custom_max']), 2),
         ]);
 
         return back()->with('status', __('حُفظت أسعار الرسائل.'));

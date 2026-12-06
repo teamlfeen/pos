@@ -215,4 +215,57 @@ class MessageCreditsTest extends TestCase
         $this->get("/admin/stores/{$est->public_id}")->assertOk()->assertSee('data-message-credits', false)->assertSee('رصيد ترحيبي');
         $this->actingAs($this->owner())->get('/settings/message-credits')->assertSee('منحة من المنصة')->assertSee('رصيد ترحيبي');
     }
+
+    /** TAS-3143: مبلغ يختاره التاجر بين حدّي المنصة، ورصيده الإضافي حسب شريحة الباقات */
+    public function test_owner_tops_up_a_custom_amount_within_platform_limits(): void
+    {
+        $this->pricing(['custom_min' => 10, 'custom_max' => 1000]);
+        config(['hyperpay.mode' => 'test', 'hyperpay.token' => 'test-token', 'hyperpay.entities' => ['mada' => 'ENT-MADA', 'card' => 'ENT-CARD', 'applepay' => 'ENT-APPLE']]);
+        Http::fake(function (HttpRequest $r) {
+            $path = parse_url($r->url(), PHP_URL_PATH);
+
+            return match (true) {
+                $r->method() === 'POST' && $path === '/v1/checkouts' => Http::response(['id' => 'CHK'.substr(md5($r['merchantTransactionId']), 0, 10), 'result' => ['code' => '000.200.100'], 'integrity' => 'sha384-abc']),
+                $r->method() === 'GET' && str_starts_with($path, '/v1/checkouts/') => Http::response($this->paymentResult + ['merchantTransactionId' => OnlinePayment::query()->latest('id')->value('merchant_reference')]),
+                default => Http::response([], 404),
+            };
+        });
+        $owner = $this->owner();
+        $this->actingAs($owner)->get('/settings/message-credits')->assertOk()->assertSee('data-custom-pack', false)->assertSee('مبلغ آخر')->assertSee('من 10 إلى 1000 ريال');
+
+        $pay = fn (array $d) => $this->post('/settings/subscription/pay', $d + ['purpose' => 'credits', 'pack' => 'custom', 'cycle' => 'once', 'method' => 'card']);
+        $pay([])->assertSessionHasErrors(['credit_amount' => 'اكتب مبلغ الشحن.']);
+        $pay(['credit_amount' => '9.5'])->assertSessionHasErrors(['credit_amount' => 'أقل مبلغ للشحن 10 ريال.']);
+        $pay(['credit_amount' => '1001'])->assertSessionHasErrors(['credit_amount' => 'أعلى مبلغ للشحن 1000 ريال.']);
+        $this->assertSame(0, OnlinePayment::count());
+
+        // 10 ريال تحت أصغر باقة: بلا إضافة
+        $pay(['credit_amount' => '10'])->assertSessionHasNoErrors()->assertRedirect();
+        $p = OnlinePayment::latest('id')->first();
+        $this->assertSame(['credits', '10.00', 10.0], [$p->purpose, (string) $p->amount, (float) $p->credits]);
+        // 150 ريال فوق باقة 100 (+10%): الإضافة نفسها
+        $pay(['credit_amount' => '150'])->assertSessionHasNoErrors();
+        $p = OnlinePayment::latest('id')->first();
+        $this->assertSame(['150.00', 165.0], [(string) $p->amount, (float) $p->credits]);
+
+        $this->paymentResult = ['id' => 'PAY-'.$p->id, 'paymentType' => 'DB', 'paymentBrand' => 'VISA', 'amount' => '150.00', 'currency' => 'SAR',
+            'result' => ['code' => '000.100.110', 'description' => 'Request successfully processed'], 'card' => ['last4Digits' => '1111']];
+        $this->get("/settings/subscription/pay/{$p->public_id}/result")->assertSee('تم الدفع بنجاح');
+        $this->assertEqualsWithDelta(165, MessageCredits::balance($owner->establishment), 0.0001);
+        $this->get("/settings/subscription/invoices/{$p->public_id}")->assertOk()->assertSee('شحن رصيد الرسائل');
+    }
+
+    public function test_platform_sets_the_custom_amount_limits(): void
+    {
+        $this->pricing();
+        $base = ['price' => ['sms' => '0.09', 'whatsapp' => '0.05', 'call' => '0.4'], 'cost' => ['sms' => '0.04', 'whatsapp' => '0.03', 'call' => '0.2'],
+            'basic_daily' => '150', 'low_alert' => '15', 'welcome' => '0', 'packs' => [['amount' => '100', 'bonus' => '5']]];
+        $this->actingAs($this->admin(), 'platform')->get('/admin/messaging')->assertOk()->assertSee('data-custom-topup', false);
+        $this->put('/admin/messaging', $base + ['custom_min' => '0', 'custom_max' => '500'])->assertSessionHasErrors('custom_min');
+        $this->put('/admin/messaging', $base + ['custom_min' => '20', 'custom_max' => '500'])->assertSessionHasNoErrors();
+        $this->assertSame([20.0, 500.0], [MessageCredits::settings()['custom_min'], MessageCredits::settings()['custom_max']]);
+        // بلا الحقلين يبقى الحدان
+        $this->put('/admin/messaging', $base)->assertSessionHasNoErrors();
+        $this->assertSame([20.0, 500.0], [MessageCredits::settings()['custom_min'], MessageCredits::settings()['custom_max']]);
+    }
 }

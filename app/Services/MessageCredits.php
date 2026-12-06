@@ -27,9 +27,12 @@ class MessageCredits
         'low_alert' => 10,
         'welcome' => 10, // رصيد ترحيبي لكل متجر جديد
         'packs' => [['amount' => 50, 'bonus' => 0], ['amount' => 100, 'bonus' => 0], ['amount' => 250, 'bonus' => 5], ['amount' => 500, 'bonus' => 10]],
+        // مبلغ يختاره التاجر بجانب الباقات (TAS-3143)
+        'custom_min' => 10,
+        'custom_max' => 5000,
     ];
 
-    /** @return array{price: array<string,float>, cost: array<string,float>, basic_daily: int, low_alert: float, welcome: float, packs: list<array{amount: float, bonus: float}>} */
+    /** @return array{price: array<string,float>, cost: array<string,float>, basic_daily: int, low_alert: float, welcome: float, packs: list<array{amount: float, bonus: float}>, custom_min: float, custom_max: float} */
     public static function settings(): array
     {
         $s = PlatformSetting::get('messaging') + self::DEFAULTS;
@@ -39,6 +42,8 @@ class MessageCredits
         $s['low_alert'] = (float) $s['low_alert'];
         $s['welcome'] = (float) $s['welcome'];
         $s['packs'] = array_values(array_map(fn ($p) => ['amount' => (float) $p['amount'], 'bonus' => (float) ($p['bonus'] ?? 0)], (array) $s['packs']));
+        $s['custom_min'] = (float) $s['custom_min'];
+        $s['custom_max'] = max($s['custom_min'], (float) $s['custom_max']);
 
         return $s;
     }
@@ -67,6 +72,20 @@ class MessageCredits
     }
 
     /** الرصيد الذي تضيفه الباقة (المبلغ ومكافأته) */
+    /** شحن بمبلغ حر: رصيده الإضافي نسبة أكبر باقة لا يزيد مبلغها عليه (250 → 5%)، وبلا إضافة تحت أصغر باقة بها */
+    public static function customPack(float $amount): array
+    {
+        $bonus = collect(self::settings()['packs'])->filter(fn ($p) => $p['amount'] <= $amount + 0.0001)->max('bonus') ?? 0;
+
+        return ['amount' => round($amount, 2), 'bonus' => (float) $bonus, 'custom' => true];
+    }
+
+    /** مبلغ للعرض بلا كسور صفرية (10 لا 10.00) */
+    public static function money(float $v): string
+    {
+        return rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
+    }
+
     public static function packCredits(array $pack): float
     {
         return round($pack['amount'] * (1 + $pack['bonus'] / 100), 3);
