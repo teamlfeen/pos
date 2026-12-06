@@ -46,11 +46,10 @@
                                 @include('store.pay-icons', ['only' => [$c['method']]])
                             @elseif (! empty($c['bank']))
                                 <b class="min-w-0 flex-1">{{ $c['label'] }}</b>
-                                <span class="flex shrink-0 items-center gap-1.5" dir="ltr" data-nets>
-                                    @foreach (array_merge(in_array('mada', $c['brands'], true) ? ['mada'] : [], in_array('card', $c['brands'], true) ? ['visa', 'mastercard'] : []) as $net)
-                                        <span class="transition-opacity" data-net="{{ $net }}">@include('store.pay-icons', ['only' => [$net]])</span>
-                                    @endforeach
-                                </span>
+                                {{-- شعارات الشبكات فوق للبوابة المستضافة فقط؛ في الحقول تظهر داخل رقم البطاقة حين يبدأ إدخاله (طلب حسن 06/12) --}}
+                                @if (! empty($c['hosted']))
+                                    <span class="flex shrink-0 items-center gap-1.5" dir="ltr">@include('store.pay-icons', ['only' => array_merge(in_array('mada', $c['brands'], true) ? ['mada'] : [], in_array('card', $c['brands'], true) ? ['visa', 'mastercard'] : [])])</span>
+                                @endif
                             @else
                                 <b class="min-w-0 flex-1">{{ $c['label'] }}</b>
                                 @include('store.pay-icons', ['only' => ['applepay']])
@@ -71,7 +70,15 @@
                             <div class="grid grid-cols-2 gap-3 border-t border-slate-200 p-3 dark:border-slate-800" data-card-fields @unless ($first) hidden @endunless>
                                 <label class="col-span-2 block text-xs">
                                     <span class="mb-1 block text-slate-500">{{ __('رقم البطاقة') }}</span>
-                                    <input class="input w-full font-mono tabular-nums" dir="ltr" inputmode="numeric" autocomplete="cc-number" placeholder="0000 0000 0000 0000" maxlength="23" data-cc="number" aria-describedby="{{ $uid }}-number">
+                                    <span class="relative block" dir="ltr">
+                                        <input class="input w-full pr-16 text-left font-mono tabular-nums placeholder:text-left" dir="ltr" inputmode="numeric" autocomplete="cc-number" placeholder="0000 0000 0000 0000" maxlength="23" data-cc="number" aria-describedby="{{ $uid }}-number">
+                                        {{-- شعار الشبكة من أول رقم: 4 فيزا، و5 أو 2 ماستركارد، ومدى من أول 6 أرقام --}}
+                                        <span class="pointer-events-none absolute inset-y-0 right-2 flex items-center">
+                                            @foreach (array_merge(in_array('mada', $c['brands'], true) ? ['mada'] : [], in_array('card', $c['brands'], true) ? ['visa', 'mastercard'] : []) as $net)
+                                                <span data-net="{{ $net }}" hidden>@include('store.pay-icons', ['only' => [$net]])</span>
+                                            @endforeach
+                                        </span>
+                                    </span>
                                     <span id="{{ $uid }}-number" class="mt-1 block text-rose-600 dark:text-rose-400" data-err="number" hidden></span>
                                 </label>
                                 <label class="block text-xs">

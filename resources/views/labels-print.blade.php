@@ -84,7 +84,7 @@
                         @elseif (in_array('price', $row, true))
                             <div class="row">
                                 @foreach ($row as $k)
-                                    @if ($k === 'price')<span class="price">{{ number_format($l['price'], 2) }} <span class="cur">⃁{{ isset($l['per_kg']) && ! isset($l['weight']) ? ' / '.__('كجم') : '' }}</span></span>@else<span class="meta" dir="ltr">{{ $l['sku'] }}</span>@endif
+                                    @if ($k === 'price')<span class="price">{{-- رمز الريال يسار الرقم كبقية النظام (طلب حسن 06/12) --}}<span class="cur">⃁</span> {{ number_format($l['price'], 2) }}@if (isset($l['per_kg']) && ! isset($l['weight']))<span class="cur"> / {{ __('كجم') }}</span>@endif</span>@else<span class="meta" dir="ltr">{{ $l['sku'] }}</span>@endif
                                 @endforeach
                             </div>
                             {{-- الصنف الموزون: الوزن وسعر الكيلو وتاريخ التعبئة مع السعر دائمًا --}}

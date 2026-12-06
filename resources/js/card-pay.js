@@ -112,13 +112,13 @@ function init(root) {
     form.querySelectorAll('input[name=pick]').forEach((r) => r.addEventListener('change', sync));
     sync();
 
-    // الرقم بمجموعات من 4، وإبراز شعار الشبكة المعروفة
+    // الرقم بمجموعات من 4، وشعار الشبكة داخل الحقل من أول رقم (فارغ قبل الإدخال)
     const nets = form.querySelectorAll('[data-net]');
     cc('number')?.addEventListener('input', (e) => {
         const n = digits(e.target.value).slice(0, 19);
         e.target.value = n.replace(/(\d{4})(?=\d)/g, '$1 ');
-        const net = network(n, cfg.bins);
-        nets.forEach((el) => el.classList.toggle('opacity-25', !!net && net !== 'other' && el.dataset.net !== net));
+        const net = network(n, cfg.bins) || (/^[25]/.test(n) ? 'mastercard' : null);
+        nets.forEach((el) => { el.hidden = el.dataset.net !== net; });
         showErr('number', '');
     });
     cc('expiry')?.addEventListener('input', (e) => {
