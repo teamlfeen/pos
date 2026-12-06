@@ -161,7 +161,7 @@ class MenuDesign
         'font' => 'cairo', 'font_head' => 'cairo', 'radius' => 'lg', 'shadow' => 'none',
         'cover' => ['on' => false, 'image' => null, 'video' => null, 'logo' => true, 'title' => null, 'title_en' => null, 'tagline' => null, 'tagline_en' => null, 'height' => 'md', 'overlay' => 40, 'style' => 'banner', 'spaced' => false],
         'cats' => 'chips', 'items' => 'row',
-        'show' => ['images' => true, 'desc' => true, 'cal' => true, 'popular_row' => true, 'price_note' => true],
+        'show' => ['images' => true, 'desc' => true, 'cal' => true, 'popular_row' => true, 'price_note' => false],
         'badges' => ['new' => true, 'popular' => true, 'spicy' => true, 'other' => true],
         // المنيو الإبداعي (TAS-2973)
         'font_title' => null,

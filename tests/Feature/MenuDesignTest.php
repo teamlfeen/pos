@@ -301,17 +301,17 @@ class MenuDesignTest extends TestCase
         $this->assertSame('add', MenuDesign::defaults($this->owner->establishment->fresh())['add_button']);
     }
 
-    public function test_price_note_follows_vat_settings_and_can_be_hidden_and_item_window_closes_from_the_image(): void
+    public function test_price_note_is_hidden_by_default_follows_vat_when_shown_and_item_window_closes_from_the_image(): void
     {
         $est = $this->owner->establishment;
+        $this->menu($this->riyadh)->assertOk()->assertDontSee('data-price-note', false)->assertSee('data-gal-close', false)->assertSee('id="mItemX"', false);
+
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['show' => ['price_note' => 1]]))->assertSessionHasNoErrors();
+        auth()->logout();
         $est->forceFill(['vat_number' => null])->save();
-        $this->menu($this->riyadh)->assertSee('الأسعار بالريال السعودي.')->assertSee('data-gal-close', false)->assertSee('id="mItemX"', false);
+        $this->menu($this->riyadh)->assertSee('الأسعار بالريال السعودي.');
         $est->forceFill(['vat_number' => '300000000000003', 'prices_include_vat' => false])->save();
         $this->menu($this->riyadh)->assertSee('الأسعار بالريال السعودي ولا تشمل ضريبة القيمة المضافة.');
-
-        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->form(['show' => ['price_note' => 0]]))->assertSessionHasNoErrors();
-        auth()->logout();
-        $this->menu($this->riyadh)->assertOk()->assertDontSee('data-price-note', false);
     }
 
     private function connect(array $scopes): string
