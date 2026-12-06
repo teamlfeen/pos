@@ -345,6 +345,13 @@ class DemoAccounts
             $est->update(['vat_number' => null, 'cr_number' => null]);
             $n++;
         }
+        // حاسبة التمويل: جهات التمويل الافتراضية بنوك حقيقية بنسب تقديرية، فتُستبدل في المعاينة بأسماء عامة
+        if (! isset($est->settings['vehicles']['finance']['providers'])) {
+            $s = $est->settings ?? [];
+            $s['vehicles']['finance']['providers'] = [['name' => 'تمويل بنكي', 'rate' => 3.75, 'min_down' => 0, 'max_term' => 60], ['name' => 'تمويل تأجيري', 'rate' => 3.95, 'min_down' => 10, 'max_term' => 60]];
+            $est->update(['settings' => $s]);
+            $n++;
+        }
         $generic = ['تمويل الراجحي' => 'تمويل بنكي', 'تمويل الأهلي' => 'تمويل تأجيري', 'أرامكو السعودية' => 'قطاع خاص', 'وزارة التعليم' => 'قطاع حكومي'];
         foreach (\App\Models\VehicleLead::where('establishment_id', $est->id)->whereNotNull('details')->get() as $lead) {
             $d = $lead->details;

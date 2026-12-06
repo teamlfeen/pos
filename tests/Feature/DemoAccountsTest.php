@@ -152,6 +152,7 @@ class DemoAccountsTest extends TestCase
         $this->assertStringNotContainsString('wa.me', $html);
         $this->assertStringNotContainsString('الرقم الضريبي', $html);
         $this->assertStringNotContainsString('ضمان الوكيل', $html);
+        $this->assertSame(['تمويل بنكي', 'تمويل تأجيري'], array_column(Vehicles::settings($est->fresh())['finance']['providers'], 'name'));
     }
 
     /** TAS-3174: الرابط الموقّع يفتح لوحة تحكم حساب المعاينة بلا كلمة مرور، ولا يفتح حسابًا آخر */
