@@ -4,6 +4,8 @@
 // «إلغاء» يفرّغ الحقل. data-crop-title عنوان النافذة (اختياري).
 // TAS-2922: معاينة حيّة بجانب الإطار بالشكل الذي تظهر به في المتجر (data-crop-shape="circle|rounded|rect")، فاتحًا وداكنًا،
 // وdata-crop-clear يعرض «خلفية شفافة» (لون الزوايا يُزال كما في محرر الشعار، والناتج PNG).
+// TAS-3123: data-crop-clear="auto" يجعل الإزالة مختارة من البداية مع معاينة «قبل» للرجوع إلى الأصل،
+// وdata-crop-contain يسمح بتصغير الصورة داخل الإطار (شعار عريض في مربع) فتبقى الأطراف شفافة والناتج PNG.
 
 import { clearBackground } from './logo-editor.js';
 
@@ -35,13 +37,13 @@ function build() {
                         <div class="absolute inset-0 grid grid-cols-3 grid-rows-3 opacity-40">${'<span class="border border-white/40"></span>'.repeat(9)}</div>
                     </div>
                 </div>
-                <div class="mt-3 flex items-center gap-3">
+                <div class="mt-3 flex items-center gap-3" dir="ltr">
                     <span class="text-sm text-slate-500" aria-hidden="true">−</span>
                     <input type="range" data-zoom min="1" max="${MAX_ZOOM}" step="0.01" value="1" class="w-full accent-slate-900 dark:accent-white" aria-label="${t('التكبير')}">
                     <span class="text-sm text-slate-500" aria-hidden="true">+</span>
                     <button type="button" class="btn btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1 text-xs" data-fit>${t('ملء الإطار')}</button>
                 </div>
-                <label class="mt-3 flex items-center gap-2 text-sm" data-clear-wrap hidden><input type="checkbox" data-clear> ${t('خلفية شفافة')}</label>
+                <label class="mt-3 flex items-center gap-2 text-sm" data-clear-wrap hidden><input type="checkbox" data-clear> ${t('إزالة الخلفية (خلفية شفافة)')}</label>
                 <p data-info class="mt-2 text-xs text-slate-500" dir="auto"></p>
             </div>
             <div class="space-y-2" data-preview>
@@ -51,6 +53,10 @@ function build() {
                     <div class="flex h-32 items-center justify-center bg-slate-900 p-3"><span data-pv-frame class="block overflow-hidden bg-slate-800"><img data-pv alt="" class="h-full w-full object-cover"></span></div>
                 </div>
                 <p class="text-xs text-slate-500">${t('كما تظهر في المتجر: الوضع الفاتح والداكن.')}</p>
+                <div data-before hidden class="flex items-center gap-2 border-t border-slate-200 pt-2 dark:border-slate-700">
+                    <span class="grid size-12 shrink-0 place-items-center overflow-hidden rounded-md border border-slate-200 bg-white dark:border-slate-700"><img data-pv-before alt="" class="max-h-full max-w-full object-contain"></span>
+                    <span class="text-xs text-slate-500">${t('قبل إزالة الخلفية. ألغِ الاختيار للرجوع إلى الأصل.')}</span>
+                </div>
             </div></div>
             <div class="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-3 dark:border-slate-800 dark:bg-slate-900/60">
                 <button type="button" class="btn btn-ghost" data-x>${t('إلغاء')}</button>
@@ -82,6 +88,8 @@ function layout() {
     state.f = { w: W * fs, h: H * fs, x: (r.width - W * fs) / 2, y: (r.height - H * fs) / 2 };
     Object.assign(frame.style, { left: `${state.f.x}px`, top: `${state.f.y}px`, width: `${state.f.w}px`, height: `${state.f.h}px` });
     state.base = Math.max(state.f.w / state.iw, state.f.h / state.ih);
+    state.min = state.contain ? Math.min(state.f.w / state.iw, state.f.h / state.ih) / state.base : 1;
+    zoom.min = String(state.min);
     clamp(); draw();
 }
 
@@ -92,11 +100,12 @@ function center() {
     clamp(); draw();
 }
 
-/** الصورة تغطي الإطار دائمًا: لا فراغ داخله */
+/** الصورة تغطي الإطار (لا فراغ داخله)، وفي وضع الاحتواء تبقى الأصغر منه كلها داخله */
 function clamp() {
-    const s = state.base * state.z, w = state.iw * s, h = state.ih * s;
-    state.x = Math.min(state.f.x, Math.max(state.f.x + state.f.w - w, state.x));
-    state.y = Math.min(state.f.y, Math.max(state.f.y + state.f.h - h, state.y));
+    const s = state.base * state.z, w = state.iw * s, h = state.ih * s, f = state.f;
+    const lim = (v, a, b) => Math.min(Math.max(a, b), Math.max(Math.min(a, b), v));
+    state.x = lim(state.x, f.x, f.x + f.w - w);
+    state.y = lim(state.y, f.y, f.y + f.h - h);
 }
 
 function draw() {
@@ -111,17 +120,30 @@ function draw() {
     preview();
 }
 
-/** الجزء الظاهر في الإطار على canvas بعرض أقصى، مع إزالة الخلفية إن اختيرت */
-function crop(maxW) {
+/** الجزء الظاهر في الإطار على canvas بعرض أقصى، مع إزالة الخلفية إن اختيرت (clear=false للمعاينة «قبل») */
+function crop(maxW, clear = clearOn()) {
     const s = state.base * state.z, [W, H] = state.size;
-    const sx = (state.f.x - state.x) / s, sy = (state.f.y - state.y) / s, sw = state.f.w / s, sh = state.f.h / s;
+    const sx = (state.f.x - state.x) / s, sy = (state.f.y - state.y) / s, sw = state.f.w / s;
     const k = Math.min(1, sw / W, maxW / W); // لا تكبير لصورة أصغر من المقاس
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k));
-    const g = c.getContext('2d');
+    const g = c.getContext('2d'), r = c.width / sw;
     g.imageSmoothingQuality = 'high';
-    g.drawImage(state.el, sx, sy, sw, sh, 0, 0, c.width, c.height);
-    if (clearOn()) clearBackground(c);
+    // الصورة كلها بموضعها من الإطار: ما خرج عنه يُقص، وما لم يغطّه يبقى شفافًا (وضع الاحتواء)
+    const dx = -sx * r, dy = -sy * r;
+    g.drawImage(state.el, dx, dy, state.iw * r, state.ih * r);
+    if (clear) {
+        // لون الخلفية من زوايا الصورة نفسها: في وضع الاحتواء زوايا الإطار شفافة
+        const x = Math.max(0, Math.round(dx)), y = Math.max(0, Math.round(dy));
+        const w = Math.min(c.width, Math.round(dx + state.iw * r)) - x, h = Math.min(c.height, Math.round(dy + state.ih * r)) - y;
+        if (w > 0 && h > 0) {
+            const part = Object.assign(document.createElement('canvas'), { width: w, height: h });
+            part.getContext('2d').drawImage(c, x, y, w, h, 0, 0, w, h);
+            clearBackground(part);
+            g.clearRect(x, y, w, h);
+            g.drawImage(part, x, y);
+        }
+    }
     return c;
 }
 
@@ -135,6 +157,9 @@ function preview() {
         const url = crop(320).toDataURL('image/png'), [W, H] = state.size, side = 96;
         const shape = { circle: 'rounded-full', rounded: 'rounded-2xl' }[state.input.dataset.cropShape] || 'rounded-md';
         dlg.querySelectorAll('[data-pv]').forEach((p) => { p.src = url; });
+        const before = dlg.querySelector('[data-before]');
+        before.hidden = !clearOn();
+        if (!before.hidden) before.querySelector('img').src = crop(160, false).toDataURL('image/png');
         dlg.querySelectorAll('[data-pv-frame]').forEach((f) => {
             Object.assign(f.style, { width: `${W >= H ? side * (W / H > 2 ? 1.6 : 1) : side * W / H}px`, height: `${W >= H ? side * (W / H > 2 ? 1.6 : 1) * H / W : side}px` });
             f.classList.remove('rounded-full', 'rounded-2xl', 'rounded-md');
@@ -145,7 +170,7 @@ function preview() {
 
 /** التكبير حول نقطة (مؤشر الفأرة أو وسط الإطار) */
 function zoomAt(z, e = null) {
-    z = Math.min(MAX_ZOOM, Math.max(1, z));
+    z = Math.min(MAX_ZOOM, Math.max(state.min ?? 1, z));
     const r = stage.getBoundingClientRect();
     const px = e ? e.clientX - r.left : state.f.x + state.f.w / 2, py = e ? e.clientY - r.top : state.f.y + state.f.h / 2;
     const k = z / state.z;
@@ -192,12 +217,14 @@ function down(e) {
 function pickSize(i) {
     state.si = i; state.size = state.sizes[i];
     dlg.querySelectorAll('[data-size]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.size === i)));
-    state.z = 1; layout(); center();
+    state.z = 1; layout();
+    if (state.contain) state.z = state.min; // الشعار كاملًا داخل الإطار أولًا
+    center();
 }
 
 /** القص بالمقاس المطلوب (أو أصغر إن كانت الصورة أصغر)، ثم يحل محل ملف الحقل */
 function apply() {
-    const [W, H] = state.size, clear = clearOn(), c = crop(W);
+    const [W, H] = state.size, clear = clearOn() || state.contain, c = crop(W);
     c.toBlob((blob) => {
         if (!blob) return;
         const name = (state.file.name.replace(/\.[^.]+$/, '') || 'image') + '.' + ({ 'image/webp': 'webp', 'image/png': 'png' }[blob.type] || 'jpg');
@@ -219,11 +246,11 @@ function open(input, file) {
     const list = sizes(input);
     const el = new Image();
     el.onload = () => {
-        state = { input, file, el, iw: el.naturalWidth, ih: el.naturalHeight, sizes: list, z: 1, x: 0, y: 0, done: false };
+        state = { input, file, el, iw: el.naturalWidth, ih: el.naturalHeight, sizes: list, z: 1, x: 0, y: 0, done: false, contain: 'cropContain' in input.dataset };
         img.src = el.src;
         dlg.querySelector('[data-title]').textContent = input.dataset.cropTitle || t('اقتصاص الصورة');
         dlg.querySelector('[data-clear-wrap]').hidden = !('cropClear' in input.dataset);
-        dlg.querySelector('[data-clear]').checked = false;
+        dlg.querySelector('[data-clear]').checked = input.dataset.cropClear === 'auto';
         const box = dlg.querySelector('[data-sizes]');
         box.innerHTML = list.length > 1 ? list.map(([w, h], i) => `<button type="button" data-size="${i}" class="btn btn-ghost !px-3 !py-1 text-xs tabular-nums aria-pressed:!border-slate-900 aria-pressed:!bg-slate-900 aria-pressed:!text-white dark:aria-pressed:!bg-white dark:aria-pressed:!text-slate-900" dir="ltr">${w}×${h}</button>`).join('') : '';
         box.querySelectorAll('[data-size]').forEach((b) => b.addEventListener('click', () => pickSize(+b.dataset.size)));

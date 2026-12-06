@@ -110,9 +110,15 @@
         .md-price-ribbon.md-price-at-start{inset-inline-start:0}
         .md-price-ribbon.md-price-at-end{inset-inline-end:0}
         @media (max-width:639px){.md-price-circle{width:3.5rem;height:3.5rem}.md-price-flower{width:3.9rem;height:3.9rem}.md-price b{font-size:1.3rem}.md-price-ribbon b{font-size:1rem}}
-        .md-features{border-radius:1.5rem;padding:.9rem .25rem;background:color-mix(in srgb,var(--md-accent) 9%,transparent);border:1px solid color-mix(in srgb,var(--md-accent) 22%,transparent)}
-        .md-features>*+*{border-inline-start:1px solid color-mix(in srgb,currentColor 20%,transparent)}
-        @media (min-width:640px){.md-features{border-radius:999px;padding:1rem 1.5rem}}
+        .md-features{border-radius:1.5rem;padding:.9rem .25rem;row-gap:.9rem;color:var(--ft-tx,inherit);background:color-mix(in srgb,var(--md-accent) 9%,transparent);border:1px solid color-mix(in srgb,var(--md-accent) 22%,transparent)}
+        .md-features[data-bg=color]{background:var(--ft-bg);border-color:transparent}
+        .md-features[data-bg=border]{background:none}
+        .md-features[data-bg=none]{background:none;border-color:transparent;padding-inline:0}
+        .md-features[data-div]>:not(.md-ft-first){border-inline-start:1px solid color-mix(in srgb,currentColor 20%,transparent)}
+        .md-features .md-icon{color:var(--ft-ic,var(--md-accent))}
+        .md-features[data-shape=rounded]{border-radius:1rem}
+        .md-features[data-shape=square]{border-radius:0}
+        @media (min-width:640px){.md-features{padding:1rem 1.5rem}.md-features[data-shape=pill]:not([data-rows]){border-radius:999px}}
         .md-spaced{display:flex;align-items:center;justify-content:center;gap:.9rem;font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.38em}
         .md-spaced-ar{letter-spacing:0;word-spacing:.5em;font-size:.95rem}
         .md-spaced::before,.md-spaced::after{content:'';height:1.5px;width:2.5rem;flex:none;background:currentColor;opacity:.55}
@@ -131,6 +137,7 @@
     </style>
 </head>
 <body class="md md-{{ $d['template'] }} min-h-screen bg-slate-100 {{ $table || $contact || $ordering ? 'pb-[calc(7rem+env(safe-area-inset-bottom))]' : 'pb-8' }} font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-menu-design="{{ $d['template'] }}" data-items="{{ $style }}" data-cats="{{ $d['cats'] }}" data-cats-mode="{{ $d['cats_mode'] }}">
+    @include('partials.brand-loader', ['est' => $est, 'logo' => $logo, 'name' => $brand, 'color' => 'var(--md-accent)'])
     @if ($cover['on'] && $plainCover)
         {{-- الغلاف على خلفية الصفحة: زخرفة، والاسم بخطه الزخرفي، والعبارة بحروف متباعدة --}}
         <section class="md-cover-plain px-6 pb-4 pt-8 text-center" data-menu-cover data-cover-style="plain">
@@ -250,10 +257,21 @@
             @elseif ($block === 'features')
         @if ($d['features']['on'] && $d['features']['items'])
             {{-- شريط المزايا (TAS-2973) --}}
-            <section class="md-features mb-6 grid" style="grid-template-columns: repeat({{ count($d['features']['items']) }}, minmax(0, 1fr))" data-menu-features>
+            @php
+                $fst = $d['features']['style'];
+                $fn = count($d['features']['items']);
+                $fcols = $fst['per_row'] === 'auto' ? $fn : min($fn, (int) $fst['per_row']);
+                $fsize = \App\Support\MenuDesign::FEATURE_ICON_SIZES[$fst['icon_size']][1];
+                $fvars = collect(['--ft-bg' => $fst['bg'] === 'color' ? ($fst['bg_color'] ?? null) : null, '--ft-ic' => $fst['icon_color'], '--ft-tx' => $fst['text_color']])->filter()->map(fn ($v, $k) => "$k:$v")->implode(';');
+            @endphp
+            <section class="md-features mb-6 grid" style="grid-template-columns: repeat({{ $fcols }}, minmax(0, 1fr));{{ $fvars }}" data-bg="{{ $fst['bg'] }}" data-shape="{{ $fst['shape'] }}" @if ($fst['dividers']) data-div @endif @if ($fcols < $fn) data-rows @endif data-menu-features>
                 @foreach ($d['features']['items'] as $ft)
-                    <div class="flex flex-col items-center gap-1.5 px-2 py-1 text-center">
-                        {{ \App\Support\MenuArt::icon($ft['icon'], 'md-icon size-7 sm:size-8') }}
+                    <div @class(['flex flex-col items-center gap-1.5 px-2 py-1 text-center', 'md-ft-first' => $loop->index % $fcols === 0])>
+                        @if ($ft['image'] && ($fimg = \App\Support\MenuDesign::mediaUrl($ft['image'])))
+                            <img src="{{ $fimg }}" alt="" class="{{ $fsize }} object-contain" loading="lazy">
+                        @else
+                            {{ \App\Support\MenuArt::icon($ft['icon'], 'md-icon '.$fsize) }}
+                        @endif
                         <span class="text-xs font-semibold leading-snug sm:text-sm">{{ ($en ? $ft['text_en'] : null) ?: $ft['text'] }}</span>
                     </div>
                 @endforeach

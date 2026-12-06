@@ -1906,7 +1906,9 @@ class Tools
             $merged = array_replace_recursive($cur, $in);
             // القوائم تُستبدل كاملة (لا دمج بالموضع)
             if (isset($in['features']['items'])) {
-                $merged['features']['items'] = (array) $in['features']['items'];
+                // صورة الميزة المرفوعة تبقى مع نصها، ولا يُقبل مسار من خارج المنشأة (TAS-3123)
+                $imgs = array_column($cur['features']['items'], 'image', 'text');
+                $merged['features']['items'] = array_map(fn ($f) => is_array($f) ? ['image' => $imgs[$f['text'] ?? ''] ?? null] + array_diff_key($f, ['image' => 1]) : $f, (array) $in['features']['items']);
             }
             if (isset($in['order'])) {
                 $merged['order'] = (array) $in['order'];

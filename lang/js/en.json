@@ -1622,5 +1622,7 @@
     "الموقع من الرابط": "Location from the link",
     "تعذر تحديد هذا المكان. اختر غيره أو حرّك الخريطة.": "Couldn't locate this place. Pick another or move the map.",
     "نقلها قبل": "Move earlier",
-    "نقلها بعد": "Move later"
+    "نقلها بعد": "Move later",
+    "إزالة الخلفية (خلفية شفافة)": "Remove background (transparent)",
+    "قبل إزالة الخلفية. ألغِ الاختيار للرجوع إلى الأصل.": "Before background removal. Uncheck to go back to the original."
 }

@@ -128,6 +128,18 @@ class MenuDesign
 
     public const FEATURE_MAX = 40;
 
+    /** تنسيق شريط المزايا (TAS-3123): الخلفية والشكل وحجم الأيقونة وعدد المزايا في الصف */
+    public const FEATURE_BG = ['tint' => 'لون خفيف', 'color' => 'لون تختاره', 'border' => 'حد فقط', 'none' => 'بلا خلفية'];
+
+    public const FEATURE_SHAPES = ['pill' => 'كبسولة', 'rounded' => 'زوايا مستديرة', 'square' => 'زوايا حادة'];
+
+    /** المفتاح => [الاسم، كلاسات الأيقونة أو الصورة] */
+    public const FEATURE_ICON_SIZES = ['sm' => ['صغير', 'size-5 sm:size-6'], 'md' => ['متوسط', 'size-7 sm:size-8'], 'lg' => ['كبير', 'size-10 sm:size-12']];
+
+    public const FEATURE_ROWS = ['auto' => 'كلها في صف واحد', '2' => 'ميزتان في الصف', '3' => '3 مزايا في الصف', '4' => '4 مزايا في الصف'];
+
+    public const FEATURE_STYLE = ['bg' => 'tint', 'bg_color' => null, 'shape' => 'pill', 'dividers' => true, 'icon_color' => null, 'text_color' => null, 'icon_size' => 'md', 'per_row' => 'auto'];
+
     public const NOTE_MAX = 300;
 
     /** نماذج مزايا تملأ الشريط الفارغ عند اختيار قالب فيه مزايا */
@@ -153,7 +165,7 @@ class MenuDesign
         'art' => ['frame' => 'none', 'card' => 'box', 'price' => 'plain', 'price_pos' => 'start', 'name2' => false, 'icons' => true, 'strokes' => false],
         'decor' => ['top' => 'none', 'bottom' => 'none'],
         'bg' => ['kind' => 'plain', 'image' => null],
-        'features' => ['on' => false, 'items' => []],
+        'features' => ['on' => false, 'items' => [], 'style' => self::FEATURE_STYLE],
         'note' => ['text' => null, 'text_en' => null],
         'order' => ['ways', 'search', 'contact', 'features', 'popular', 'cats', 'note', 'menu'],
         // TAS-3046
@@ -261,6 +273,7 @@ class MenuDesign
         }
         // ما كتبه التاجر يبقى: المزايا والنص الحر وصورة الخلفية، والمزايا الفارغة تُملأ بنماذج القالب
         $out['features']['items'] = $design['features']['items'] ?: self::featureSamples($out['template']);
+        $out['features']['style'] = $design['features']['style'];
         $out['note'] = $design['note'];
         if ($design['bg']['image']) {
             $out['bg']['image'] = $design['bg']['image'];
@@ -272,7 +285,7 @@ class MenuDesign
     /** نماذج المزايا لقالب (بالعربية والإنجليزية) */
     public static function featureSamples(string $template): array
     {
-        return array_map(fn ($f) => ['icon' => $f[0], 'text' => $f[1], 'text_en' => $f[2]], self::FEATURE_SAMPLES[$template] ?? []);
+        return array_map(fn ($f) => ['icon' => $f[0], 'text' => $f[1], 'text_en' => $f[2], 'image' => null], self::FEATURE_SAMPLES[$template] ?? []);
     }
 
     /** الخطوط المسموحة للعناوين: خطوط النظام والخطوط الزخرفية */
@@ -363,10 +376,20 @@ class MenuDesign
         foreach (array_values(array_filter((array) ($d['features']['items'] ?? []), 'is_array')) as $f) {
             $t = $text($f['text'] ?? null, self::FEATURE_MAX);
             if ($t !== null && count($items) < self::FEATURES_MAX) {
-                $items[] = ['icon' => $pick($f['icon'] ?? null, MenuArt::ICONS, 'star'), 'text' => $t, 'text_en' => $text($f['text_en'] ?? null, self::FEATURE_MAX)];
+                $items[] = ['icon' => $pick($f['icon'] ?? null, MenuArt::ICONS, 'star'), 'text' => $t, 'text_en' => $text($f['text_en'] ?? null, self::FEATURE_MAX), 'image' => $media($f['image'] ?? null, 'webp')];
             }
         }
-        $out['features'] = ['on' => (bool) ($d['features']['on'] ?? false), 'items' => $items];
+        $fs = (array) ($d['features']['style'] ?? []);
+        $out['features'] = ['on' => (bool) ($d['features']['on'] ?? false), 'items' => $items, 'style' => [
+            'bg' => $pick($fs['bg'] ?? null, self::FEATURE_BG, 'tint'),
+            'bg_color' => $color($fs['bg_color'] ?? null),
+            'shape' => $pick($fs['shape'] ?? null, self::FEATURE_SHAPES, 'pill'),
+            'dividers' => (bool) ($fs['dividers'] ?? true),
+            'icon_color' => $color($fs['icon_color'] ?? null),
+            'text_color' => $color($fs['text_color'] ?? null),
+            'icon_size' => $pick($fs['icon_size'] ?? null, self::FEATURE_ICON_SIZES, 'md'),
+            'per_row' => $pick(isset($fs['per_row']) ? (string) $fs['per_row'] : null, self::FEATURE_ROWS, 'auto'),
+        ]];
         $out['note'] = ['text' => $text($d['note']['text'] ?? null, self::NOTE_MAX), 'text_en' => $text($d['note']['text_en'] ?? null, self::NOTE_MAX)];
         // الترتيب: الكتل المعروفة بترتيب التاجر، والناقص يُكمل بالترتيب الافتراضي (والكتل الجديدة في الأول)
         $order = array_values(array_unique(array_filter((array) ($d['order'] ?? []), fn ($k) => is_string($k) && isset(self::BLOCKS[$k]))));
@@ -452,12 +475,18 @@ class MenuDesign
             $s['menu_design'] = $design;
             $est->forceFill(['settings' => $s])->save();
         }
-        $keep = $follow ? [] : [$design['cover']['image'], $design['cover']['video'], $design['bg']['image'], $design['logo']['image']];
-        foreach ([$old['cover']['image'] ?? null, $old['cover']['video'] ?? null, $old['bg']['image'] ?? null, $old['logo']['image'] ?? null] as $path) {
+        $keep = $follow ? [] : self::files($design);
+        foreach (self::files(self::clean((array) $old)) as $path) {
             if (is_string($path) && ! in_array($path, $keep, true)) {
                 self::forget($est, $path);
             }
         }
+    }
+
+    /** ملفات التصميم المرفوعة: الغلاف والخلفية والشعار وصور المزايا */
+    private static function files(array $d): array
+    {
+        return array_values(array_filter([$d['cover']['image'], $d['cover']['video'], $d['bg']['image'], $d['logo']['image'], ...array_column($d['features']['items'], 'image')]));
     }
 
     /** يحذف ملف غلاف لم يعد يستخدمه تصميم المنشأة ولا أي فرع */
@@ -465,7 +494,7 @@ class MenuDesign
     {
         $used = [self::defaults($est->refresh()), ...Branch::query()->where('establishment_id', $est->id)->whereNotNull('menu_design')->pluck('menu_design')->map(fn ($d) => self::clean((array) $d))->all()];
         foreach ($used as $d) {
-            if (in_array($path, [$d['cover']['image'], $d['cover']['video'], $d['bg']['image'], $d['logo']['image']], true)) {
+            if (in_array($path, self::files($d), true)) {
                 return;
             }
         }
@@ -484,7 +513,8 @@ class MenuDesign
 
             return $path;
         }
-        Storage::disk('local')->put($name.'.webp', ProductImage::encode($file, $kind === 'logo' ? 800 : 1800, $kind === 'logo'));
+        // الشعار وصور المزايا تحتفظ بالشفافية
+        Storage::disk('local')->put($name.'.webp', ProductImage::encode($file, ['logo' => 800, 'icon' => 256][$kind] ?? 1800, in_array($kind, ['logo', 'icon'], true)));
 
         return $name.'.webp';
     }

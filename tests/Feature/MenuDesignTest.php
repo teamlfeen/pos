@@ -238,7 +238,7 @@ class MenuDesignTest extends TestCase
         ]);
         $this->assertSame(['none', 'flower', 'start', 'none', 'wave', 'plain', null, 'cairo', 'ruqaa'], [$d['art']['frame'], $d['art']['price'], $d['art']['price_pos'], $d['decor']['top'], $d['decor']['bottom'], $d['bg']['kind'], $d['bg']['image'], $d['font_head'], $d['font_title']]);
         $this->assertCount(MenuDesign::FEATURES_MAX, $d['features']['items']);
-        $this->assertSame(['icon' => 'star', 'text' => 'توصيل سريع', 'text_en' => null], $d['features']['items'][0]);
+        $this->assertSame(['icon' => 'star', 'text' => 'توصيل سريع', 'text_en' => null, 'image' => null], $d['features']['items'][0]);
         $this->assertSame(['ways', 'search', 'contact', 'menu', 'note', 'features', 'popular', 'cats'], $d['order']);
 
         // تبديل القالب يبقي مزايا التاجر ونصه، والمزايا الفارغة تُملأ بنماذج القالب الجديد
@@ -269,7 +269,7 @@ class MenuDesignTest extends TestCase
         $this->assertContains('flower', $get['options']['art.price']);
         $this->ok($token, 'update_menu_design', ['template' => 'homemade', 'design' => ['features' => ['items' => [['icon' => 'gift', 'text' => 'تغليف مجاني']]], 'order' => ['features', 'menu'], 'art' => ['price' => 'circle']]]);
         $d = MenuDesign::defaults($this->owner->establishment->fresh());
-        $this->assertSame([['icon' => 'gift', 'text' => 'تغليف مجاني', 'text_en' => null]], $d['features']['items']);
+        $this->assertSame([['icon' => 'gift', 'text' => 'تغليف مجاني', 'text_en' => null, 'image' => null]], $d['features']['items']);
         // الكتل الجديدة (TAS-3046) في الأول إن غابت عن الترتيب المرسل
         $this->assertSame(['ways', 'search', 'contact', 'features', 'menu', 'popular', 'cats', 'note'], $d['order']);
         $this->assertSame(['circle', 'arch'], [$d['art']['price'], $d['art']['frame']]);
@@ -307,5 +307,71 @@ class MenuDesignTest extends TestCase
         $this->assertFalse((bool) $r['error'], $r['raw'] ?? '');
 
         return $r['data'];
+    }
+
+    /** TAS-3123: تنسيق شريط المزايا وصورة كل ميزة، والقص بالمقاس المقترح للشعار والغلاف والخلفية */
+    public function test_features_strip_style_and_images_save_render_and_validate(): void
+    {
+        Storage::fake('local');
+        $items = [['icon' => 'truck', 'text' => 'توصيل سريع'], ['icon' => 'star', 'text' => 'محضّر منزليًا'], ['icon' => 'gift', 'text' => 'تغليف']];
+        $style = ['bg' => 'color', 'bg_color' => '#FFEEDD', 'shape' => 'square', 'dividers' => 0, 'icon_color' => '#aa0000', 'icon_color_on' => 1, 'text_color' => '#123456', 'text_color_on' => 0, 'icon_size' => 'lg', 'per_row' => '2'];
+        $this->actingAs($this->owner)->put(route('menu-settings.design.save'), $this->creative('cafe', [
+            'features' => ['on' => 1, 'items' => $items, 'style' => $style],
+            'features_image' => [1 => UploadedFile::fake()->image('badge.png', 400, 400)],
+        ]))->assertSessionHasNoErrors();
+        $d = MenuDesign::defaults($this->owner->establishment->fresh());
+        $this->assertSame(['bg' => 'color', 'bg_color' => '#ffeedd', 'shape' => 'square', 'dividers' => false, 'icon_color' => '#aa0000', 'text_color' => null, 'icon_size' => 'lg', 'per_row' => '2'], $d['features']['style']);
+        $img = $d['features']['items'][1]['image'];
+        $this->assertNull($d['features']['items'][0]['image']);
+        Storage::disk('local')->assertExists($img);
+        $this->assertSame([256, 256], array_slice(getimagesizefromstring(Storage::disk('local')->get($img)), 0, 2));
+
+        auth()->logout();
+        $html = $this->menu($this->riyadh)->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/repeat\(2, minmax\(0, 1fr\)\);--ft-bg:#ffeedd;--ft-ic:#aa0000" data-bg="color" data-shape="square"\s+data-rows/', $html);
+        $this->assertStringContainsString(route('menu.media', basename($img)), $html);
+        $this->assertSame(2, substr_count($html, 'text-center md-ft-first'));
+
+        // الحفظ التالي يبقي الصورة من الحقل المخفي، ومسار منشأة أخرى لا يُقبل، والحذف يزيل الملف
+        $this->actingAs($this->owner);
+        $keep = $items;
+        $keep[1]['image'] = $img;
+        $keep[2]['image'] = 'menu-media/999999-aaaaaaaaaaaaaaaa.webp';
+        $this->put(route('menu-settings.design.save'), $this->creative('cafe', ['features' => ['on' => 1, 'items' => $keep, 'style' => $style]]))->assertSessionHasNoErrors();
+        $d = MenuDesign::defaults($this->owner->establishment->fresh());
+        $this->assertSame([null, $img, null], array_column($d['features']['items'], 'image'));
+        $this->put(route('menu-settings.design.save'), $this->creative('cafe', ['features' => ['on' => 1, 'items' => $keep, 'style' => $style], 'features_image_remove' => [1 => 1]]))->assertSessionHasNoErrors();
+        $this->assertNull(MenuDesign::defaults($this->owner->establishment->fresh())['features']['items'][1]['image']);
+        Storage::disk('local')->assertMissing($img);
+
+        // قيم غير صالحة تُرفض
+        $this->put(route('menu-settings.design.save'), $this->creative('cafe', ['features' => ['on' => 1, 'items' => $items, 'style' => ['bg' => 'glass', 'shape' => 'star', 'icon_size' => 'xl', 'per_row' => 7, 'bg_color' => 'red']], 'features_image' => [0 => UploadedFile::fake()->create('x.pdf', 10, 'application/pdf')]]))
+            ->assertSessionHasErrors(['features.style.bg', 'features.style.shape', 'features.style.icon_size', 'features.style.per_row', 'features.style.bg_color', 'features_image.0']);
+        // التصميم القديم بلا تنسيق يأخذ الافتراضي
+        $this->assertSame(MenuDesign::FEATURE_STYLE, MenuDesign::clean(['features' => ['on' => true, 'items' => $items]])['features']['style']);
+
+        // صفحة التصميم: القص بالمقاس المقترح وإزالة الخلفية للشعار، ومحرر التنسيق
+        $this->get(route('menu-settings.design'))->assertOk()
+            ->assertSee('data-crop="512x512"', false)->assertSee('data-crop-clear="auto"', false)->assertSee('data-crop="1600x900,1600x600"', false)->assertSee('data-crop="1080x1920,1920x1080"', false)
+            ->assertSee('data-features-style', false)->assertSee('تنسيق الشريط')->assertSee('data-ft-pos="top"', false);
+        $this->owner->forceFill(['ui_prefs' => ['locale' => 'en']])->save();
+        $this->actingAs($this->owner->fresh())->get(route('menu-settings.design'))->assertOk()->assertSee('Strip style')->assertSee('Suggested size 512×512', false);
+    }
+
+    /** TAS-3123: مؤشر التحميل بهوية المنشأة: أول حرف بلا شعار، والشعار المقصوص بلا خلفية، وبلون تمييز المنيو */
+    public function test_brand_loader_uses_the_establishment_logo_or_letter_and_color(): void
+    {
+        $est = $this->owner->establishment;
+        $html = $this->actingAs($this->owner)->get(route('dashboard'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/data-brand-loader>\s*<div class="bl-box">.*?<span class="bl-letter">'.mb_substr($est->fresh()->brandLabel(), 0, 1).'<\/span>/su', $html);
+
+        Storage::fake('local');
+        $png = UploadedFile::fake()->image('l.png', 200, 200);
+        Storage::disk('local')->put('logos/brand.png', (string) file_get_contents($png->getRealPath()));
+        $est->update(['settings' => array_replace_recursive($est->settings ?? [], ['invoice' => ['logo' => 'logos/brand.png']])]);
+        $this->get(route('dashboard'))->assertOk()->assertSee('theme=fill', false)->assertSee('data-brand-loader-logo', false);
+
+        auth()->logout();
+        $this->menu($this->riyadh)->assertOk()->assertSee('--bl-c: var(--md-accent)', false)->assertSee('data-brand-loader-logo', false);
     }
 }

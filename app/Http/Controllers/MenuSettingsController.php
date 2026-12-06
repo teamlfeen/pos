@@ -228,6 +228,14 @@ class MenuSettingsController extends Controller
             'features' => ['array'], 'features.on' => ['nullable', 'boolean'], 'features.items' => ['nullable', 'array', 'max:'.MenuDesign::FEATURES_MAX],
             'features.items.*.icon' => ['nullable', Rule::in(MenuArt::iconKeys())],
             'features.items.*.text' => ['nullable', 'string', 'max:'.MenuDesign::FEATURE_MAX], 'features.items.*.text_en' => ['nullable', 'string', 'max:'.MenuDesign::FEATURE_MAX],
+            // تنسيق الشريط وصورة كل ميزة (TAS-3123)
+            'features.items.*.image' => ['nullable', 'string', 'max:80'],
+            'features_image' => ['nullable', 'array', 'max:'.MenuDesign::FEATURES_MAX], 'features_image.*' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:'.MenuDesign::IMAGE_KB],
+            'features_image_remove' => ['nullable', 'array'], 'features_image_remove.*' => ['nullable', 'boolean'],
+            'features.style' => ['nullable', 'array'], 'features.style.bg' => ['nullable', Rule::in(array_keys(MenuDesign::FEATURE_BG))],
+            'features.style.shape' => ['nullable', Rule::in(array_keys(MenuDesign::FEATURE_SHAPES))], 'features.style.dividers' => ['nullable', 'boolean'],
+            'features.style.icon_size' => ['nullable', Rule::in(array_keys(MenuDesign::FEATURE_ICON_SIZES))], 'features.style.per_row' => ['nullable', Rule::in(array_keys(MenuDesign::FEATURE_ROWS))],
+            'features.style.bg_color' => $color, ...collect(['icon_color', 'text_color'])->flatMap(fn ($k) => ["features.style.$k" => $color, "features.style.{$k}_on" => ['nullable', 'boolean']])->all(),
             'note' => ['array'], 'note.text' => ['nullable', 'string', 'max:'.MenuDesign::NOTE_MAX], 'note.text_en' => ['nullable', 'string', 'max:'.MenuDesign::NOTE_MAX],
             'order' => ['nullable', 'array'], 'order.*' => [Rule::in(array_keys(MenuDesign::BLOCKS))],
             // التنقل والتواصل والشعار (TAS-3046)
@@ -267,6 +275,23 @@ class MenuSettingsController extends Controller
             $logo = MenuDesign::storeMedia($est, $request->file('logo_image'), 'logo');
         }
         $data['logo']['image'] = $logo;
+        // صورة الميزة: الحالية من الحقل المخفي (من ملفات المنشأة فقط)، أو المرفوعة، أو تُحذف
+        foreach ((array) ($data['features']['items'] ?? []) as $i => $f) {
+            $img = is_string($f['image'] ?? null) && str_starts_with($f['image'], 'menu-media/'.$est->id.'-') ? $f['image'] : null;
+            if ($request->boolean("features_image_remove.$i")) {
+                $img = null;
+            }
+            if ($store && $request->hasFile("features_image.$i")) {
+                $img = MenuDesign::storeMedia($est, $request->file("features_image.$i"), 'icon');
+            }
+            $data['features']['items'][$i]['image'] = $img;
+        }
+        foreach (['icon_color', 'text_color'] as $k) { // بلا اختيار = لون المنيو
+            if (isset($data['features']['style'])) {
+                $data['features']['style'][$k] = ! empty($data['features']['style']["{$k}_on"]) ? ($data['features']['style'][$k] ?? null) : null;
+                unset($data['features']['style']["{$k}_on"]);
+            }
+        }
         // الرقم أو الحساب المكتوب ولم يُفهم يُرفض برسالة بدل أن يُحذف بصمت
         $bad = collect(MenuDesign::CONTACTS)->filter(fn ($c, $k) => filled($data['contact'][$k] ?? null) && MenuDesign::clean(['contact' => [$k => $data['contact'][$k]]])['contact'][$k] === null);
         if ($bad->isNotEmpty()) {

@@ -83,8 +83,8 @@
                                 @if ($media['image'])
                                     <div class="flex items-center gap-2" data-media="image"><img src="{{ $media['image'] }}" alt="" class="h-12 w-20 rounded-lg object-cover"><label class="flex items-center gap-1.5 text-sm"><input type="checkbox" name="cover_image_remove" value="1" data-remove="image"> {{ __('حذف') }}</label></div>
                                 @endif
-                                <input id="cImage" type="file" name="cover_image" accept="image/jpeg,image/png,image/webp" class="input" data-file="image">
-                                <p class="text-xs text-slate-500">{{ __('JPG أو PNG أو WebP حتى :n ميجابايت، ويُفضَّل عرض 1600 بكسل.', ['n' => MenuDesign::IMAGE_KB / 1024]) }}</p>
+                                <input id="cImage" type="file" name="cover_image" accept="image/jpeg,image/png,image/webp" class="input" data-file="image" data-crop="1600x900,1600x600" data-crop-shape="rounded" data-crop-title="{{ __('قص صورة الغلاف') }}">
+                                <p class="text-xs text-slate-500">{{ __('المقاس المقترح 1600×900 (أو شريط عريض 1600×600). بعد الاختيار تقصّها وتحرّكها داخل الإطار. JPG أو PNG أو WebP حتى :n ميجابايت.', ['n' => MenuDesign::IMAGE_KB / 1024]) }}</p>
                             </div>
                             <div class="space-y-1.5">
                                 <label class="label" for="cVideo">{{ __('فيديو قصير (اختياري)') }}</label>
@@ -205,8 +205,8 @@
                         @if ($media['bg'])
                             <div class="flex items-center gap-2"><img src="{{ $media['bg'] }}" alt="" class="h-12 w-20 rounded-lg object-cover"><label class="flex items-center gap-1.5 text-sm"><input type="checkbox" name="bg_image_remove" value="1"> {{ __('حذف') }}</label></div>
                         @endif
-                        <input id="bgImage" type="file" name="bg_image" accept="image/jpeg,image/png,image/webp" class="input" data-file="bg">
-                        <p class="text-xs text-slate-500">{{ __('تظهر خلف المنيو بطبقة من لون الخلفية حتى يبقى النص واضحًا.') }}</p>
+                        <input id="bgImage" type="file" name="bg_image" accept="image/jpeg,image/png,image/webp" class="input" data-file="bg" data-crop="1080x1920,1920x1080" data-crop-title="{{ __('قص صورة الخلفية') }}">
+                        <p class="text-xs text-slate-500">{{ __('المقاس المقترح 1080×1920 للجوال أو 1920×1080 للكمبيوتر. تظهر خلف المنيو بطبقة من لون الخلفية حتى يبقى النص واضحًا.') }}</p>
                     </div>
                     <div><span class="label">{{ __('زخرفة أعلى المنيو') }}</span>
                         <div class="grid grid-cols-4 gap-2 sm:grid-cols-8">@foreach (\App\Support\MenuArt::TOP as $k => $v)<label class="{{ $seg }} h-14 flex-col !px-1 text-xs" title="{{ __($v[0]) }}"><input type="radio" name="decor[top]" value="{{ $k }}" class="sr-only" @checked($d['decor']['top'] === $k)>@if ($k === 'none'){{ __($v[0]) }}@else{{ \App\Support\MenuArt::top($k, 'h-6 w-full') }}<span class="sr-only">{{ __($v[0]) }}</span>@endif</label>@endforeach</div></div>
@@ -224,14 +224,57 @@
                     <p class="text-sm text-slate-500">{{ __('حتى :n مزايا لكل منها أيقونة ونص قصير، مثل «محضّر منزليًا» أو «توصيل سريع». الميزة بلا نص لا تظهر.', ['n' => MenuDesign::FEATURES_MAX]) }}</p>
                     <div class="space-y-2" data-features>
                         @for ($i = 0; $i < MenuDesign::FEATURES_MAX; $i++)
-                            @php $fi = $d['features']['items'][$i] ?? ['icon' => 'star', 'text' => null, 'text_en' => null]; @endphp
+                            @php $fi = $d['features']['items'][$i] ?? ['icon' => 'star', 'text' => null, 'text_en' => null, 'image' => null]; $fImg = MenuDesign::mediaUrl($fi['image'] ?? null); @endphp
                             <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[auto_9rem_minmax(0,1fr)_minmax(0,1fr)]" data-feature>
-                                <span class="grid size-9 place-items-center rounded-lg border border-slate-200 dark:border-slate-700" data-feature-ico>{{ \App\Support\MenuArt::icon($fi['icon'], 'size-5') }}</span>
+                                <span class="relative grid size-9 place-items-center overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700"><span data-feature-ico>{{ \App\Support\MenuArt::icon($fi['icon'], 'size-5') }}</span><img src="{{ $fImg }}" alt="" class="absolute inset-0 size-full bg-white object-contain p-0.5 dark:bg-slate-900" data-feature-img @if (! $fImg) hidden @endif></span>
                                 <select name="features[items][{{ $i }}][icon]" class="input" aria-label="{{ __('أيقونة الميزة :n', ['n' => $i + 1]) }}" data-feature-icon>@foreach (\App\Support\MenuArt::ICONS as $k => [$n])<option value="{{ $k }}" @selected($fi['icon'] === $k)>{{ __($n) }}</option>@endforeach</select>
                                 <input name="features[items][{{ $i }}][text]" class="input max-sm:col-span-2" maxlength="{{ MenuDesign::FEATURE_MAX }}" value="{{ $fi['text'] }}" placeholder="{{ __('الميزة :n', ['n' => $i + 1]) }}" aria-label="{{ __('نص الميزة :n', ['n' => $i + 1]) }}">
                                 <input name="features[items][{{ $i }}][text_en]" class="input max-sm:col-span-2" dir="ltr" maxlength="{{ MenuDesign::FEATURE_MAX }}" value="{{ $fi['text_en'] }}" placeholder="{{ __('بالإنجليزية') }}" aria-label="{{ __('نص الميزة :n بالإنجليزية', ['n' => $i + 1]) }}">
+                                <div class="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:col-span-3 sm:col-start-2">
+                                    <input type="hidden" name="features[items][{{ $i }}][image]" value="{{ $fi['image'] ?? '' }}">
+                                    <label class="btn btn-ghost !px-2.5 !py-1 text-xs"><input type="file" name="features_image[{{ $i }}]" accept="image/jpeg,image/png,image/webp" class="sr-only" data-feature-file data-crop="256x256" data-crop-shape="rounded" data-crop-clear="auto" data-crop-contain data-crop-title="{{ __('صورة الميزة :n', ['n' => $i + 1]) }}">{{ __('صورة بدل الأيقونة') }}</label>
+                                    <label class="flex items-center gap-1.5" @if (! $fImg) hidden @endif data-feature-remove><input type="checkbox" name="features_image_remove[{{ $i }}]" value="1"> {{ __('حذف الصورة') }}</label>
+                                </div>
                             </div>
                         @endfor
+                    </div>
+                    <p class="text-xs text-slate-500">{{ __('الصورة مربعة 256×256 وتُزال خلفيتها تلقائيًا، فتظهر مكان الأيقونة.') }}</p>
+                    {{-- تنسيق الشريط (TAS-3123) --}}
+                    @php $fs = $d['features']['style']; @endphp
+                    <div class="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-800" data-features-style>
+                        <h3 class="text-sm font-bold">{{ __('تنسيق الشريط') }}</h3>
+                        <div><span class="label">{{ __('خلفية الشريط') }}</span>
+                            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">@foreach (MenuDesign::FEATURE_BG as $k => $n)<label class="{{ $seg }}"><input type="radio" name="features[style][bg]" value="{{ $k }}" class="sr-only" @checked($fs['bg'] === $k) data-ft-bg>{{ __($n) }}</label>@endforeach</div>
+                            <div class="mt-2 flex items-center gap-3 text-sm" data-ft-bg-color @if ($fs['bg'] !== 'color') hidden @endif>
+                                <label for="ftBg" class="text-slate-600 dark:text-slate-300">{{ __('لون الخلفية') }}</label>
+                                <input id="ftBg" type="color" name="features[style][bg_color]" value="{{ $fs['bg_color'] ?? '#ffffff' }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5 dark:border-slate-600 dark:bg-slate-900">
+                            </div></div>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div><span class="label">{{ __('الزوايا') }}</span>
+                                <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::FEATURE_SHAPES as $k => $n)<label class="{{ $seg }} !px-1 text-xs"><input type="radio" name="features[style][shape]" value="{{ $k }}" class="sr-only" @checked($fs['shape'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                            <div><span class="label">{{ __('حجم الأيقونة') }}</span>
+                                <div class="grid grid-cols-3 gap-2">@foreach (MenuDesign::FEATURE_ICON_SIZES as $k => [$n])<label class="{{ $seg }} !px-1 text-xs"><input type="radio" name="features[style][icon_size]" value="{{ $k }}" class="sr-only" @checked($fs['icon_size'] === $k)>{{ __($n) }}</label>@endforeach</div></div>
+                        </div>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <div><label class="label" for="ftRow">{{ __('عدد المزايا في الصف') }}</label>
+                                <select id="ftRow" name="features[style][per_row]" class="input">@foreach (MenuDesign::FEATURE_ROWS as $k => $n)<option value="{{ $k }}" @selected($fs['per_row'] === (string) $k)>{{ __($n) }}</option>@endforeach</select></div>
+                            <div class="flex items-end"><input type="hidden" name="features[style][dividers]" value="0">
+                                <label class="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" name="features[style][dividers]" value="1" @checked($fs['dividers'])> {{ __('فواصل بين المزايا') }}</label></div>
+                        </div>
+                        <div class="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+                            @foreach (['icon_color' => 'لون الأيقونات', 'text_color' => 'لون النص'] as $k => $cLabel)
+                                <div class="flex min-h-9 items-center gap-3 text-sm" data-color-field>
+                                    <span class="min-w-24 flex-1 text-slate-600 dark:text-slate-300">{{ __($cLabel) }}</span>
+                                    <label class="flex items-center gap-1.5"><input type="checkbox" name="features[style][{{ $k }}_on]" value="1" @checked($fs[$k]) data-color-on> {{ __('مخصص') }}</label>
+                                    <input type="color" name="features[style][{{ $k }}]" value="{{ $fs[$k] ?? '#18181b' }}" class="h-8 w-12 cursor-pointer rounded-lg border border-slate-300 bg-white p-0.5 dark:border-slate-600 dark:bg-slate-900" aria-label="{{ __($cLabel) }}" data-color-input @if (! $fs[$k]) hidden @endif>
+                                    <span class="w-12 text-xs text-slate-400" data-color-auto @if ($fs[$k]) hidden @endif>{{ __('تلقائي') }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div><span class="label">{{ __('موضع الشريط') }}</span>
+                            <div class="flex flex-wrap gap-2"><button type="button" class="btn btn-ghost !py-1.5 text-sm" data-ft-pos="top">{{ __('أعلى المنيو') }}</button><button type="button" class="btn btn-ghost !py-1.5 text-sm" data-ft-pos="bottom">{{ __('أسفل المنيو') }}</button></div>
+                            <p class="mt-1 text-xs text-slate-500">{{ __('أو رتّبه بين الأقسام من «ترتيب الصفحة».') }}</p></div>
+                        <p class="text-xs text-slate-500">{{ __('الألوان المخصصة تُطبَّق في الوضعين الفاتح والداكن، وبلا اختيار تتبع ألوان المنيو.') }}</p>
                     </div>
                 </section>
 
@@ -245,9 +288,9 @@
                                 <div class="flex items-center gap-2"><img src="{{ $media['logo'] }}" alt="" class="size-12 rounded-xl border border-slate-200 bg-white object-contain p-0.5 dark:border-slate-700"><label class="flex items-center gap-1.5 text-sm"><input type="checkbox" name="logo_image_remove" value="1"> {{ __('حذف') }}</label></div>
                             @endif
                             <label class="sr-only" for="lImage">{{ __('شعار المنيو') }}</label>
-                            <input id="lImage" type="file" name="logo_image" accept="image/jpeg,image/png,image/webp" class="input" data-file="logo">
+                            <input id="lImage" type="file" name="logo_image" accept="image/jpeg,image/png,image/webp" class="input" data-file="logo" data-crop="512x512" data-crop-shape="rounded" data-crop-clear="auto" data-crop-contain data-crop-title="{{ __('قص الشعار') }}">
                         </div>
-                        <p class="mt-1 text-xs text-slate-500">{{ __('يظهر في رأس المنيو وأيقونة الصفحة وصورة المشاركة. PNG بخلفية شفافة أفضل. وإن كان للفرع هوية خاصة فشعارها يتقدم.') }}</p>
+                        <p class="mt-1 text-xs text-slate-500">{{ __('المقاس المقترح 512×512. بعد الاختيار تقصّه وتُزال خلفيته تلقائيًا مع معاينة قبل وبعد، ويمكنك الرجوع إلى الأصل. يظهر في رأس المنيو وأيقونة الصفحة وصورة المشاركة، وإن كان للفرع هوية خاصة فشعارها يتقدم.') }}</p>
                     </div>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div><span class="label">{{ __('عرض الأقسام') }}</span>
@@ -331,7 +374,7 @@
             const PRESETS = @js($presets), ICONS = @js(collect(\App\Support\MenuArt::ICONS)->map(fn ($v, $k) => (string) \App\Support\MenuArt::icon($k, 'size-5'))->all()), URL_PREVIEW = @js(route('menu-settings.design.preview', [], false));
             const SIZES = {phone: [390, 780], desktop: [1280, 860]};
             let device = 'phone', lang = @js(app()->getLocale()), dark = false, timer = null, seq = 0;
-            const files = {image: null, video: null, bg: null, logo: null};
+            const files = {image: null, video: null, bg: null, logo: null}, featureFiles = {};
 
             // الحجم: يُصغَّر الإطار ليملأ عرض المعاينة
             function fit() {
@@ -341,7 +384,7 @@
             }
             async function refresh() {
                 const n = ++seq, fd = new FormData(form);
-                fd.delete('cover_image'); fd.delete('cover_video'); fd.delete('bg_image'); fd.delete('logo_image'); fd.delete('_method'); fd.set('lang', lang);
+                fd.delete('cover_image'); fd.delete('cover_video'); fd.delete('bg_image'); fd.delete('logo_image'); [...fd.keys()].filter(k => k.startsWith('features_image[')).forEach(k => fd.delete(k)); fd.delete('_method'); fd.set('lang', lang);
                 document.querySelector('[data-frame-busy]').classList.replace('hidden', 'grid');
                 try {
                     const r = await fetch(URL_PREVIEW, {method: 'POST', body: fd, headers: {Accept: 'text/html'}});
@@ -363,6 +406,14 @@
                     cover.prepend(el);
                     cover.classList.add('text-white'); cover.classList.remove('bg-brand-600', 'text-on-brand');
                 }
+                // الشعار والخلفية وصور المزايا المختارة قبل الحفظ (TAS-3123)
+                if (files.logo && form.querySelector('[data-logo-src]:checked')?.value === 'own') doc.querySelectorAll('[data-menu-logo]').forEach(i => { i.src = files.logo; });
+                if (files.bg && form.querySelector('[data-bg-kind]:checked')?.value === 'image') doc.head.insertAdjacentHTML('beforeend', `<style>body.md{background:url('${files.bg}') center/cover fixed}</style>`);
+                const shown = [...form.querySelectorAll('[data-feature]')].map((f, i) => f.querySelector('[name$="[text]"]').value.trim() ? i : null).filter(i => i !== null);
+                doc.querySelectorAll('[data-menu-features] > *').forEach((cell, k) => {
+                    const url = featureFiles[shown[k]], ico = cell.querySelector('svg, img'); if (!url || !ico) return;
+                    const im = doc.createElement('img'); Object.assign(im, {src: url, alt: '', className: ico.getAttribute('class').replace('md-icon', '') + ' object-contain'}); ico.replaceWith(im);
+                });
                 if (files.logo && form.querySelector('[data-logo-src]:checked')?.value === 'own') doc.querySelectorAll('[data-menu-logo]').forEach(i => { i.src = files.logo; });
                 if (files.bg && form.querySelector('[data-bg-kind]:checked')?.value === 'image') doc.body.style.background = `url('${files.bg}') center/cover fixed`;
                 doc.querySelectorAll('a[href]').forEach(a => a.addEventListener('click', e => { if (!a.getAttribute('href').startsWith('#')) e.preventDefault(); }));
@@ -426,7 +477,7 @@
             undoBtn.addEventListener('click', () => {
                 const s = history.pop(); if (!s) return;
                 s.fields.forEach(([el, v]) => { if (el.type === 'checkbox' || el.type === 'radio') el.checked = v; else if (el.name !== 'order[]') el.value = v; });
-                setOrder(s.order); paintIcons(); paintCover(); paintLogo(); form.querySelectorAll('[data-color-field]').forEach(paintColor); contrast();
+                setOrder(s.order); paintIcons(); paintCover(); paintLogo(); paintFtBg(); form.querySelectorAll('[data-color-field]').forEach(paintColor); contrast();
                 form.querySelector('[data-overlay-out]').textContent = form.querySelector('[name="cover[overlay]"]').value + '%';
                 last = state(); undoBtn.disabled = !history.length; refresh();
             });
@@ -460,6 +511,24 @@
                 else if (inp.files[0] && k === 'bg') set('bg[kind]', 'image');
                 else if (inp.files[0]) set('cover[on]', 1), paintCover();
                 refresh();
+            }));
+            // صورة الميزة: تظهر في الصف وفي المعاينة قبل الحفظ
+            form.querySelectorAll('[data-feature-file]').forEach(inp => inp.addEventListener('change', () => {
+                const row = inp.closest('[data-feature]'), i = [...form.querySelectorAll('[data-feature]')].indexOf(row);
+                if (featureFiles[i]) URL.revokeObjectURL(featureFiles[i]);
+                featureFiles[i] = inp.files[0] ? URL.createObjectURL(inp.files[0]) : null;
+                if (featureFiles[i]) { const im = row.querySelector('[data-feature-img]'); im.src = featureFiles[i]; im.hidden = false; row.querySelector('[data-feature-remove]').hidden = false; row.querySelector('[name^="features_image_remove"]').checked = false; }
+                refresh();
+            }));
+            form.querySelectorAll('[name^="features_image_remove"]').forEach(c => c.addEventListener('change', () => { c.closest('[data-feature]').querySelector('[data-feature-img]').hidden = c.checked; }));
+            const paintFtBg = () => { form.querySelector('[data-ft-bg-color]').hidden = form.querySelector('[data-ft-bg]:checked')?.value !== 'color'; };
+            form.querySelectorAll('[data-ft-bg]').forEach(r => r.addEventListener('change', paintFtBg));
+            // موضع الشريط: أول الصفحة أو آخرها في «ترتيب الصفحة»
+            form.querySelectorAll('[data-ft-pos]').forEach(b => b.addEventListener('click', () => {
+                const li = orderBox.querySelector('[data-block="features"]');
+                b.dataset.ftPos === 'top' ? orderBox.prepend(li) : orderBox.append(li);
+                set('features[on]', 1); paintOrder(); snap(); settle(); later();
+                window.toast?.(b.dataset.ftPos === 'top' ? @js(__('نُقل الشريط إلى أعلى المنيو.')) : @js(__('نُقل الشريط إلى أسفل المنيو.')), 'success');
             }));
             form.addEventListener('input', e => { if (!e.target.matches('[type=file]')) later(); });
             form.addEventListener('change', e => { if (!e.target.matches('[type=file], [data-template]')) later(); });

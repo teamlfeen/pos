@@ -44,6 +44,7 @@
     @if ($customCss)<style id="est-custom-css">{!! $customCss !!}</style>@endif
 </head>
 <body data-home="{{ route('dashboard', [], false) }}" data-print-config="{{ route('print-jobs.config', [], false) }}" data-prefs-url="{{ route('me.preferences', [], false) }}" data-route="{{ request()->route()?->getName() }}" class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
+@include('partials.brand-loader', ['est' => auth()->user()?->establishment])
 @if ($cssOff && ! empty(auth()->user()?->establishment?->settings['theme']))
     <div id="nocssBar" class="print:hidden flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
         <span>{{ __('تخصيص المظهر معطّل مؤقتًا في هذه الجلسة، فتظهر الواجهة بمظهر النظام الافتراضي.') }}</span>

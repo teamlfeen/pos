@@ -54,6 +54,7 @@
     @if ($lookCss !== '')<style id="store-look">{!! $lookCss !!}</style>@endif
 </head>
 <body class="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-store-body>
+    @includeUnless($embed, 'partials.brand-loader', ['est' => $est, 'logo' => $logo, 'name' => $store->title()])
     @if ($storeState !== 'open' && ! $embed)
         <div class="sticky top-0 z-40 flex h-8 items-center justify-center gap-2 overflow-hidden bg-slate-900 px-3 text-center text-xs font-medium text-white sm:text-sm dark:bg-white dark:text-slate-900" data-store-state="{{ $storeState }}" @if ($storePreview) data-store-preview @endif>
             <span class="truncate">@if ($storePreview){{ $storeState === 'maintenance' ? __('معاينة: المتجر في الصيانة، والعملاء يرون صفحة الصيانة') : __('معاينة: المتجر مغلق للعملاء') }}@else{{ __('المتجر مغلق حاليًا، ونستقبل الطلبات قريبًا') }}@endif</span>
