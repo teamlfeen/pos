@@ -5,7 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { app, BrowserWindow, Menu, ipcMain, net, session, shell, dialog, nativeTheme, powerMonitor } = require('electron');
 const store = require('./store');
-const { classify, evaluate, offlineLeftMs } = require('./license');
+const { classify, evaluate, offlineLeftMs, domainMove } = require('./license');
 const { t, pick } = require('./i18n');
 
 const VERSION = app.getVersion();
@@ -109,7 +109,24 @@ function guard(wc) {
     if (u.protocol === 'https:' || u.protocol === 'mailto:' || u.protocol === 'tel:') shell.openExternal(url);
   };
   wc.on('will-navigate', onNav);
-  wc.on('will-redirect', onNav);
+  // آخر رابط طُلب في الإطار الرئيسي، لمعرفة مصدر التحويل
+  let requested = '';
+  const track = (d) => { if (d.isMainFrame) requested = d.url; };
+  wc.on('did-start-navigation', track);
+  wc.on('did-redirect-navigation', track);
+  wc.on('will-redirect', (e, url) => {
+    // الخادم نقل البوابة إلى نطاق جديد بالمسار نفسه: يُعتمد النطاق الجديد (الترخيص يبقى صالحًا) ويُعاد التشغيل مرة واحدة
+    const moved = domainMove(origin(), requested, url);
+    if (moved) {
+      e.preventDefault();
+      cfg.server = moved;
+      persist();
+      app.relaunch();
+      app.exit(0);
+      return;
+    }
+    onNav(e, url);
+  });
   wc.setWindowOpenHandler(({ url }) => {
     try {
       const u = new URL(url);

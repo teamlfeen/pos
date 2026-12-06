@@ -5,7 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { app, safeStorage } = require('electron');
 
-const DEFAULT_SERVER = 'https://pos.roydigi.com';
+const DEFAULT_SERVER = 'https://pos.lfeen.com';
 
 function file() {
   return path.join(app.getPath('userData'), 'config.json');

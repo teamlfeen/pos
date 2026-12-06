@@ -44,4 +44,18 @@ function offlineLeftMs(lastOk, offlineHours = DEFAULT_OFFLINE_HOURS, now = Date.
   return Math.max(0, lastOk + offlineHours * 3600 * 1000 - now);
 }
 
-module.exports = { classify, evaluate, offlineLeftMs, DEFAULT_OFFLINE_HOURS, DEFAULT_CHECK_MINUTES };
+/**
+ * انتقال الخادم إلى نطاق جديد: تحويل من أصل الخادم الحالي إلى أصل https آخر بالمسار نفسه
+ * (مثل pos.roydigi.com/pos ← pos.lfeen.com/pos). يُعاد الأصل الجديد، وإلا null.
+ */
+function domainMove(serverOrigin, fromUrl, toUrl) {
+  try {
+    const from = new URL(fromUrl), to = new URL(toUrl);
+    if (from.origin !== serverOrigin || to.origin === serverOrigin || to.protocol !== 'https:') return null;
+    return from.pathname === to.pathname ? to.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { classify, evaluate, offlineLeftMs, domainMove, DEFAULT_OFFLINE_HOURS, DEFAULT_CHECK_MINUTES };

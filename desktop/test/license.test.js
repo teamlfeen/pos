@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { classify, evaluate, offlineLeftMs } = require('../src/license');
+const { classify, evaluate, offlineLeftMs, domainMove } = require('../src/license');
 
 const H = 3600 * 1000;
 const now = Date.UTC(2026, 11, 6, 9, 0);
@@ -33,4 +33,13 @@ test('offline keeps working within the grace window, then stops', () => {
 test('a clock moved backwards does not extend the offline window', () => {
   assert.strictEqual(offlineLeftMs(now + 2 * H, 72, now), 0);
   assert.strictEqual(offlineLeftMs(now - 2 * H, 72, now), 70 * H);
+});
+
+test('a same-path redirect from the server to another https domain is a domain move', () => {
+  const o = 'https://pos.roydigi.com';
+  assert.strictEqual(domainMove(o, 'https://pos.roydigi.com/pos', 'https://pos.lfeen.com/pos'), 'https://pos.lfeen.com');
+  assert.strictEqual(domainMove(o, 'https://pos.roydigi.com/pos', 'https://pos.lfeen.com/login'), null);
+  assert.strictEqual(domainMove(o, 'https://evil.test/pos', 'https://pos.lfeen.com/pos'), null);
+  assert.strictEqual(domainMove(o, 'https://pos.roydigi.com/pos', 'http://pos.lfeen.com/pos'), null);
+  assert.strictEqual(domainMove(o, 'https://pos.roydigi.com/login', 'https://pos.roydigi.com/pos'), null);
 });
