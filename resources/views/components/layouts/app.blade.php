@@ -490,7 +490,7 @@
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900" data-sub-banner>
                     <span>
                         @if ($platformSub->state() === 'pending')
-                            {{ __('اشتراكك بانتظار الدفع: أكمل التحويل قبل :date ليستمر الدخول، ومعه ضمان استرداد كامل طوال مدته.', ['date' => $platformSub->pay_by->timezone(config('app.display_timezone'))->format('d/m/Y')]) }}
+                            {{ __('اشتراكك بانتظار الدفع: أكمل التحويل قبل :date ليستمر الدخول، ومعه ضمان استرداد كامل لمدة شهر من أول دفعة.', ['date' => $platformSub->pay_by->timezone(config('app.display_timezone'))->format('d/m/Y')]) }}
                         @elseif ($platformSub->state() === 'trial')
                             {{ __('مهلة اشتراك «:plan» قبل الدفع: المتبقي :days.', ['plan' => $platformSub->plan->name, 'days' => app()->isLocale('en') ? trans_choice(':count day|:count days', max(1, $platformSub->daysLeft()), ['count' => max(1, $platformSub->daysLeft())]) : \App\Models\Subscription::daysText($platformSub->daysLeft())]) }}
                         @else

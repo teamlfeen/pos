@@ -74,7 +74,7 @@ class PlatformTest extends TestCase
     public function test_home_shows_the_single_plan_with_the_refund_guarantee(): void
     {
         $this->assertSame(1, Plan::forPricing()->count());
-        $this->get('/')->assertOk()->assertSee('الاشتراك الكامل')->assertSee('اشتراك واحد بكل المزايا')->assertSee('ضمان استرداد كامل حتى سنتين')
+        $this->get('/')->assertOk()->assertSee('الاشتراك الكامل')->assertSee('اشتراك واحد بكل المزايا')->assertSee('ضمان استرداد كامل لمدة شهر')->assertDontSee('سنتين من أول دفعة')
             ->assertSee('/signup?plan='.Plan::SINGLE, false)->assertSee(route('terms'), false)->assertDontSee('ابدأ التجربة المجانية');
         $this->get('/signup?cycle=yearly')->assertOk()->assertSee('name="cycle" value="yearly"', false);
         $this->signup(['until' => 'setup', 'cycle' => 'yearly'])->assertOk()->assertSee('data-single-plan', false)->assertSee('value="yearly" checked', false)
@@ -88,9 +88,9 @@ class PlatformTest extends TestCase
 
     public function test_terms_pages_explain_the_guarantee(): void
     {
-        $this->get('/terms')->assertOk()->assertSee('dir="rtl"', false)->assertSee('ضمان الاسترداد الكامل (طوال المدة المدفوعة حتى سنتين)')->assertSee('id="refund"', false)
+        $this->get('/terms')->assertOk()->assertSee('dir="rtl"', false)->assertSee('ضمان الاسترداد الكامل (شهر واحد)')->assertSee('خلال شهر (30 يومًا) من أول دفعة')->assertSee('id="refund"', false)
             ->assertSee('خلال '.config('platform.refund_days').' يوم عمل');
-        $this->get('/en/terms')->assertOk()->assertSee('dir="ltr"', false)->assertSee('Full refund guarantee (your paid period, up to two years)')->assertDontSee('ضمان الاسترداد الكامل');
+        $this->get('/en/terms')->assertOk()->assertSee('dir="ltr"', false)->assertSee('Full refund guarantee (one month)')->assertDontSee('ضمان الاسترداد الكامل');
     }
 
     public function test_signup_provisions_a_ready_store_awaiting_payment(): void
@@ -239,14 +239,14 @@ class PlatformTest extends TestCase
         $this->assertNull($sub->requested_plan_id);
         $this->assertNull($sub->pay_by);
         $this->assertTrue($sub->inGuarantee()); // أول دفعة تبدأ الضمان
-        $this->assertTrue($sub->guaranteeEndsOn()->isSameDay($sub->ends_at)); // اشتراك سنة: ضمانه سنة لا سنتان (#18)
+        $this->assertTrue($sub->guaranteeEndsOn()->isSameDay(now()->addDays(30))); // اشتراك سنة: ضمانه شهر من أول دفعة فقط (TAS-3179)
         $this->assertTrue($sub->ends_at->between(now()->addYear()->subMinute(), now()->addYear()->addMinute()));
 
         // دفعة ثانية تمدد من نهاية الفترة
         $this->post("/admin/stores/{$est->public_id}/payments", ['plan_id' => $pro->id, 'cycle' => 'monthly', 'periods' => 2, 'amount' => 398, 'method' => 'transfer'])->assertSessionHasNoErrors();
-        $this->assertTrue($est->subscription->fresh()->guaranteeEndsOn()->isSameDay($est->subscription->fresh()->ends_at)); // يمتد مع التجديد
+        $this->assertTrue($est->subscription->fresh()->guaranteeEndsOn()->isSameDay(now()->addDays(30))); // التجديد لا يمدد الضمان
         $long = $est->subscription->fresh()->forceFill(['ends_at' => now()->addYears(3)]);
-        $this->assertTrue($long->guaranteeEndsOn()->isSameDay(now()->addDays(config('platform.guarantee_days')))); // وحده الأقصى سنتان
+        $this->assertTrue($long->guaranteeEndsOn()->isSameDay(now()->addDays(config('platform.guarantee_days')))); // وحده الأقصى شهر
         $this->assertTrue($est->subscription->fresh()->ends_at->isSameDay($sub->ends_at->copy()->addMonthsNoOverflow(2)));
         $this->assertSame(2, $est->subscriptionPayments()->count());
 
@@ -309,7 +309,7 @@ class PlatformTest extends TestCase
         $this->get('/')->assertOk()->assertSee('dir="rtl"', false)->assertSee('href="'.route('welcome.en').'"', false);
         $this->get('/en')->assertOk()->assertSee('lang="en" dir="ltr"', false)
             ->assertSee('Everything your store needs')->assertSee('All-in-one')->assertSee('Fast touch and barcode point of sale')
-            ->assertSee('Full refund guarantee for up to two years')->assertSee(route('terms.en'), false)
+            ->assertSee('Full refund guarantee for one month')->assertDontSee('two years of your first')->assertSee(route('terms.en'), false)
             ->assertSee('/en/signup?plan='.Plan::SINGLE, false)->assertDontSee('كل ما يحتاجه متجرك');
         // باقة بلا نص إنجليزي تعرض اسمها العربي
         Plan::where('code', Plan::SINGLE)->update(['name_en' => null, 'features_en' => null]);

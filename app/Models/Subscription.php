@@ -122,8 +122,8 @@ class Subscription extends Model
     }
 
     /**
-     * نهاية ضمان الاسترداد الكامل: يبدأ من أول دفعة ويغطي الفترة المدفوعة فقط، فمن دفع سنة ضمانه سنة،
-     * ويمتد مع التجديد حتى الحد الأقصى (platform.guarantee_days، سنتان) — طلب حسن #18
+     * نهاية ضمان الاسترداد الكامل: يبدأ من أول دفعة ولا يتجاوز الفترة المدفوعة،
+     * وحده الأقصى platform.guarantee_days (شهر من أول دفعة، TAS-3179) — طلب حسن #18
      */
     public function guaranteeEndsOn(): ?CarbonInterface
     {

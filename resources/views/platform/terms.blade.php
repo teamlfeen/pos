@@ -22,8 +22,8 @@
             'Some add-ons may carry a separate monthly or yearly fee shown in the Add-ons section before you subscribe. Each paid add-on has its own period and renews automatically from the saved card like the subscription, and you can stop its renewal at any time.',
             'When a paid add-on expires its screens are hidden and its data is kept, and they return as soon as you renew it.',
         ]],
-        ['refund', 'Full refund guarantee (your paid period, up to two years)', [
-            "If you cancel within your paid subscription period, up to two years ({$guaranteeDays} days) from your first payment, we refund every subscription fee you have paid, including VAT. A yearly subscription is covered for its year, and the guarantee extends with each renewal up to two years.",
+        ['refund', 'Full refund guarantee (one month)', [
+            "If you cancel within one month ({$guaranteeDays} days) of your first payment, we refund every subscription fee you have paid, including VAT, whatever the subscription period you chose. After that month the guarantee ends, even if the paid period is longer.",
             'Request the cancellation from the Subscription page in the system (owner account), with the reason. The request can be withdrawn until the refund is made.',
             "We transfer the amount within {$refundDays} business days of the request, to the account it was paid from or by the same payment method. Access stops when the refund is made.",
             'The guarantee covers subscription fees only. It does not cover devices, printers or card terminals, nor fees of third parties such as payment gateways, text messages or integration providers.',
@@ -65,8 +65,8 @@
             'قد تكون لبعض الإضافات رسوم شهرية أو سنوية مستقلة تظهر في قسم «الإضافات» قبل الاشتراك فيها. ولكل إضافة مدفوعة مدتها الخاصة، وتتجدد تلقائيًا من البطاقة المحفوظة كالاشتراك، ولك أن توقف تجديدها في أي وقت.',
             'إذا انتهت مدة إضافة مدفوعة أُخفيت شاشاتها وبقيت بياناتها محفوظة، وتعود فور تجديدها.',
         ]],
-        ['refund', 'ضمان الاسترداد الكامل (طوال المدة المدفوعة حتى سنتين)', [
-            "إن ألغيت اشتراكك خلال مدته المدفوعة، وبحد أقصى سنتين ({$guaranteeDays} يومًا) من أول دفعة، نردّ لك كامل رسوم الاشتراك التي دفعتها، شاملة ضريبة القيمة المضافة. فالاشتراك السنوي يغطيه الضمان طوال سنته، ويمتد الضمان مع كل تجديد حتى سنتين.",
+        ['refund', 'ضمان الاسترداد الكامل (شهر واحد)', [
+            "إن ألغيت اشتراكك خلال شهر ({$guaranteeDays} يومًا) من أول دفعة، نردّ لك كامل رسوم الاشتراك التي دفعتها، شاملة ضريبة القيمة المضافة، أيًّا كانت مدة الاشتراك التي اخترتها. وينتهي الضمان بانتهاء هذا الشهر ولو كانت المدة المدفوعة أطول.",
             'يُقدَّم الطلب من صفحة «الاشتراك» داخل النظام (حساب المالك)، مع ذكر السبب. ويمكن التراجع عنه حتى تنفيذ التحويل.',
             "نحوّل المبلغ خلال {$refundDays} يوم عمل من الطلب، إلى الحساب الذي دُفع منه أو بوسيلة الدفع نفسها. ويتوقف الدخول عند تنفيذ الاسترداد.",
             'يشمل الضمان رسوم الاشتراك فقط، ولا يشمل الأجهزة والطابعات وأجهزة الدفع، ولا رسوم الأطراف الأخرى مثل بوابات الدفع والرسائل النصية ومزودي الربط.',
