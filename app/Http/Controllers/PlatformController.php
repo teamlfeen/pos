@@ -32,15 +32,17 @@ class PlatformController extends Controller
         return view('platform.home', ['plans' => Plan::forPricing()] + $this->guarantee());
     }
 
-    /** صفحة شارة «صُنع بحب في لفين» (TAS-3191): المزايا حسب نوع النشاط، وزر الاشتراك */
+    /** صفحة شارة «صُنع بحب في لفين» (TAS-3191): العلامة التجارية للمتجر الذي جاء منه الزائر إن وُجدت، والمزايا حسب نوع النشاط، وزر الاشتراك */
     public function made(Request $request): View
     {
         $this->useLocale($request);
-        // يُحسب الزائر للمتجر الذي جاء منه، ولا يظهر اسم المتجر في الصفحة حفاظًا على خصوصية العملاء
-        \App\Platform\MadeWithLfeen::visit($request);
+        $from = \App\Platform\MadeWithLfeen::visit($request);
+        // تُعرض العلامة التجارية التي يراها الزبون فقط، ولا يظهر اسم المنشأة القانوني أبدًا (طلب حسن 07/12)
+        $en = app()->getLocale() === 'en';
+        $brand = $from ? (trim((string) ($en ? $from->brand_name_en : $from->brand_name)) ?: trim((string) ($en ? $from->brand_name : $from->brand_name_en))) : '';
         $type = $request->query('type') === 'restaurant' ? 'restaurant' : 'retail';
 
-        return view('platform.made', ['type' => $type, 'plans' => Plan::forPricing()] + $this->guarantee());
+        return view('platform.made', ['brand' => $brand ?: null, 'type' => $type, 'plans' => Plan::forPricing()] + $this->guarantee());
     }
 
     /** شروط الاستخدام وسياسة الاسترداد */

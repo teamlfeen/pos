@@ -18342,5 +18342,6 @@
     "لم يكتمل الدفع ولم يُخصم أي مبلغ. يمكنك المتابعة الآن.": "The payment was not completed and nothing was charged. You can continue now.",
     "الدفع إلى :name عبر لفين": "Paying :name through LFEEN",
     "إلغاء الدفع والعودة": "Cancel payment and go back",
-    "أكمل الدفع في النافذة": "Complete the payment in the window"
+    "أكمل الدفع في النافذة": "Complete the payment in the window",
+    "«:store» يعمل بنظام لفين، وتستطيع أن تبدأ متجرك مثله اليوم": "“:store” runs on LFEEN System, and you can start a store like it today"
 }

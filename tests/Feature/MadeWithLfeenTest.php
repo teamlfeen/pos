@@ -92,6 +92,19 @@ class MadeWithLfeenTest extends TestCase
         $this->get(route('made', ['from' => 999999]))->assertOk()->assertDontSee('data-made-from', false);
     }
 
+    public function test_the_page_shows_only_the_brand_never_the_legal_name(): void
+    {
+        $this->est->forceFill(['name' => 'مؤسسة الاسم القانوني', 'name_en' => 'Legal Name Est', 'brand_name' => 'قهوة الحي', 'brand_name_en' => null])->save();
+        $this->get(route('made', ['from' => $this->est->id]))->assertOk()
+            ->assertSee('data-made-from', false)->assertSee('قهوة الحي')
+            ->assertDontSee('مؤسسة الاسم القانوني')->assertDontSee('Legal Name Est');
+
+        // الإنجليزية: العلامة الإنجليزية إن وُجدت
+        $this->est->forceFill(['brand_name_en' => 'Hay Coffee'])->save();
+        $this->get(route('made.en', ['from' => $this->est->id]))->assertOk()
+            ->assertSee('Hay Coffee')->assertSee('runs on LFEEN System')->assertDontSee('Legal Name Est');
+    }
+
     public function test_signup_after_the_badge_is_attributed_to_the_store_and_shown_to_the_admin(): void
     {
         $this->withCredentials()->withCookie(MadeWithLfeen::COOKIE, (string) $this->est->id)->signupStore([
