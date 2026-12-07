@@ -43,7 +43,11 @@
                         show('open');
                         box.querySelector('[data-lfp-title]').textContent = @js(__('جارٍ تأكيد الدفع'));
                     }
-                    if (e.type === 'succeeded' || e.type === 'failed') location.replace(d.return);
+                    // النتيجة: النموذج نفسه يعود إلى return_url بـ ?payment_intent=…، فلا تحويل من هنا (ميادة 07/12)
+                    if (e.type === 'succeeded' || e.type === 'failed') {
+                        show('open');
+                        box.querySelector('[data-lfp-title]').textContent = @js(__('جارٍ تأكيد الدفع'));
+                    }
                 },
             });
             opened = true;
