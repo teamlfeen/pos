@@ -58,15 +58,12 @@ class TwoFactorLoginTest extends TestCase
         $this->assertMatchesRegularExpression('/data-account-row="phone".*?data-verified="1"/s', $html);
     }
 
-    public function test_phone_tab_logs_in_with_the_phone_in_any_saudi_format(): void
+    public function test_phone_tab_sends_a_code_to_the_phone_in_any_saudi_format(): void
     {
-        $this->post('/login', ['via' => 'phone', 'phone' => '+966 500000000', 'password' => 'Admin@123'])->assertRedirect(route('login.verify'));
-        $this->post('/login', ['via' => 'phone', 'phone' => '0500000000', 'password' => 'wrong'])->assertSessionHasErrors('phone');
-        // غير المالك بلا تحقق: الدخول بالجوال مباشرة
-        User::where('email', 'cashier@sabeel.test')->update(['phone' => '0551112222']);
-        $this->post('/logout');
-        $this->post('/login', ['via' => 'phone', 'phone' => '0551112222', 'password' => 'Cashier@123'])->assertRedirect();
-        $this->assertAuthenticatedAs(User::where('email', 'cashier@sabeel.test')->first());
+        // الجوال بلا كلمة مرور (TAS-3199): رمز على الجوال، وكلمة مرور مرسلة معه لا تُعتبر
+        $this->post('/login', ['via' => 'phone', 'phone' => '+966 500000000', 'password' => 'wrong'])->assertRedirect(route('login.verify'));
+        $this->assertGuest();
+        $this->assertDatabaseHas('message_logs', ['kind' => 'login_code', 'phone' => '0500000000']);
     }
 
     public function test_staff_without_two_factor_enter_directly_and_the_switch_off_in_tests_keeps_old_flows(): void

@@ -19,15 +19,20 @@ class LoginController extends Controller
         return view('auth.login');
     }
 
-    /** الدخول بالبريد أو الجوال مع كلمة المرور (تبويبان، TAS-3101)، ثم رمز التحقق إن كان على الحساب */
+    /**
+     * البريد مع كلمة المرور ثم رمز التحقق إن كان على الحساب (TAS-3101)،
+     * أو رقم الجوال وحده: يُرسل إليه رمز يكمل الدخول بلا كلمة مرور (TAS-3199)
+     */
     public function login(Request $request): RedirectResponse
     {
-        $via = $request->input('via') === 'phone' ? 'phone' : 'email';
-        $data = $request->validate([
-            $via => $via === 'phone' ? ['required', 'string', 'max:20'] : ['required', 'email'],
-            'password' => ['required', 'string'],
-        ], [], ['phone' => __('رقم الجوال')]);
-        $user = LoginSecurity::check(User::class, $data[$via], $data['password'], $request, $via);
+        if ($request->input('via') === 'phone') {
+            $data = $request->validate(['phone' => ['required', 'string', 'max:20']], [], ['phone' => __('رقم الجوال')]);
+            $request->session()->put('login_2fa.web', LoginSecurity::phoneLogin($data['phone'], $request, 'web', ['remember' => $request->boolean('remember')]));
+
+            return redirect()->route('login.verify');
+        }
+        $data = $request->validate(['email' => ['required', 'email'], 'password' => ['required', 'string']]);
+        $user = LoginSecurity::check(User::class, $data['email'], $data['password'], $request, 'email');
 
         return $this->proceed($request, $user, $request->boolean('remember'));
     }

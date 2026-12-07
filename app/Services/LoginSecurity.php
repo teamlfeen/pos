@@ -107,6 +107,44 @@ class LoginSecurity
         return $u;
     }
 
+    /**
+     * الدخول برقم الجوال بلا كلمة مرور (TAS-3199): يجد حساب المتجر بالجوال ويرسل إليه رمزًا، ويرجع رمز التحدي.
+     * الرمز هو ما يثبت الهوية، فلكل رقم حد للطلبات (MAX_SENDS كل 15 دقيقة) فوق حد العنوان في المسار.
+     */
+    public static function phoneLogin(string $phone, Request $request, string $channel, array $context = []): string
+    {
+        $key = 'login-phone:'.sha1(AccountSecurity::phone($phone));
+        if (RateLimiter::tooManyAttempts($key, self::MAX_SENDS)) {
+            throw ValidationException::withMessages(['phone' => __('طلبت رموزًا كثيرة — حاول بعد :minutes دقيقة.', ['minutes' => max(1, (int) ceil(RateLimiter::availableIn($key) / 60))])]);
+        }
+        $u = self::find(User::class, $phone);
+        if (! $u || ! $u->is_active) {
+            self::log('web', $u, 'failed', $request, $channel, identifier: $phone);
+            throw ValidationException::withMessages(['phone' => $u ? __('الحساب موقوف.') : __('لا يوجد حساب بهذا الرقم — ادخل بالبريد الإلكتروني.')]);
+        }
+        RateLimiter::hit($key, 15 * 60);
+        try {
+            return self::begin($u, 'sms', $channel, ['passwordless' => true] + $context);
+        } catch (ValidationException $e) {
+            throw ValidationException::withMessages(['phone' => $e->errors()['code'] ?? $e->errors()]);
+        }
+    }
+
+    /**
+     * بعد رمز الجوال في الدخول بلا كلمة مرور: من اختار تطبيق المصادقة يكمل به (ما لم يكن الجهاز موثوقًا)، فلا يكفي الجوال وحده.
+     * يرجع رمز التحدي الجديد، أو null إن اكتمل الدخول.
+     */
+    public static function afterPasswordless(User|PlatformAdmin $u, array $c, Request $request): ?string
+    {
+        if (empty($c['context']['passwordless']) || $c['method'] === 'totp' || self::method($u) !== 'totp' || self::trusted($u, $request)) {
+            return null;
+        }
+        $context = $c['context'];
+        unset($context['passwordless']);
+
+        return self::begin($u, 'totp', $c['channel'], $context);
+    }
+
     // ── الطريقة ───────────────────────────────────────────────────────────
 
     /** هل التحقق بخطوتين إجباري على الحساب؟ (المالك ومشرف المنصة، عدا حسابات المعاينة) */
@@ -262,6 +300,7 @@ class LoginSecurity
             'methods' => $u ? self::available($u) : [],
             'resend_in' => $wait,
             'can_resend' => $c['method'] !== 'totp' && $c['sends'] < self::MAX_SENDS,
+            'passwordless' => ! empty($c['context']['passwordless']), // الدخول بالجوال بلا كلمة مرور (TAS-3199)
         ];
         if ($u && \App\Platform\Sandbox::user($u)) {
             $out['debug_code'] = \App\Platform\Sandbox::CODE;

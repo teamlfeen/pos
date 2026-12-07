@@ -8,7 +8,7 @@
         default => __('أرسلنا رمزًا من 6 أرقام إلى جوالك :dest.', ['dest' => $dest]),
     };
 @endphp
-{{-- رمز التحقق بعد كلمة المرور (TAS-3101) --}}
+{{-- رمز التحقق بعد كلمة المرور (TAS-3101)، أو رمز الدخول بالجوال بلا كلمة مرور (TAS-3199) --}}
 <x-auth-shell :title="__('رمز التحقق')" :heading="__('تحقق من هويتك')" :subheading="$sub">
     <x-slot:langSwitch>
         <form method="POST" action="{{ route('locale') }}">@csrf
@@ -30,7 +30,10 @@
             @error('code')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
             <p class="mt-1 text-xs text-slate-500">{{ __('أو اكتب أحد رموز الاسترداد.') }}</p>
         </div>
-        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="trust" value="1" class="rounded"> {{ __('لا تطلب الرمز على هذا الجهاز لمدة 30 يومًا') }}</label>
+        {{-- في الدخول بالجوال بلا كلمة مرور الرمز هو الدخول نفسه، فلا يُتخطى (TAS-3199) --}}
+        @unless ($c['passwordless'])
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="trust" value="1" class="rounded"> {{ __('لا تطلب الرمز على هذا الجهاز لمدة 30 يومًا') }}</label>
+        @endunless
         <button class="btn btn-primary w-full py-3 text-base">{{ __('تحقق ودخول') }}</button>
     </form>
 

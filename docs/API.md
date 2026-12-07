@@ -16,6 +16,7 @@
 `{message, code: "TWO_FACTOR_REQUIRED", two_factor: {challenge, expires_in: 900, method (sms|email|totp), destination (مخفية)، methods[], resend_in, can_resend, debug_code? (غير الإنتاج، وفي حساب التجربة دائمًا 111111 مع sandbox: true)}}` — النسخ القديمة تعرض `message` فقط.
 - `POST /auth/two-factor` — `{challenge, code}` (الرمز من 6 أرقام، أو رمز استرداد `xxxxx-xxxxx`) ← نفس رد الدخول (الجلسة بحقول الجهاز المرسلة في الدخول). الرمز الخاطئ `422` على `code` (خمس محاولات للرمز، وعشر للتحدي)، والتحدي المنتهي أو المستعمل `401` مع `code: "TWO_FACTOR_EXPIRED"` ← العودة إلى الدخول.
 - `POST /auth/two-factor/resend` — `{challenge, method?}` ← `{message, two_factor}`: إعادة الإرسال بعد 60 ثانية (خمسة رموز للتحدي)، أو التحويل إلى طريقة أخرى من `methods`.
+- **الجوال بلا كلمة مرور (TAS-3199):** `{phone, device_name, …}` دون `password` ← يُرسل رمز SMS إلى الجوال، والرد `422` نفسه (`TWO_FACTOR_REQUIRED`) مع `two_factor.passwordless: true` و`method: "sms"`، ثم `/auth/two-factor`. الرقم غير المسجّل أو الموقوف `422` على `phone`، ولكل رقم خمسة رموز كل 15 دقيقة. من اختار تطبيق المصادقة يأتيه بعد رمز الجوال `422` ثانٍ بتحدي `totp`. والجوال مع `password` يعمل كما كان، والبريد يحتاج `password` دائمًا.
 - عشر محاولات كلمة مرور خاطئة لحساب واحد توقفه 15 دقيقة. كل دخول وفشل يُسجَّل في «سجل الدخول» بصفحة «حسابي».
 
 `POST /auth/refresh` — `{refresh_token}` (بلا Authorization، الحد 30 بالدقيقة) ← نفس حقول الدخول بلا `user`: أكسس ورفرش جديدان، والقديمان لا يعملان.

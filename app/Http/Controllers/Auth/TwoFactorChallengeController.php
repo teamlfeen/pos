@@ -18,7 +18,7 @@ class TwoFactorChallengeController extends Controller
     {
         $c = LoginSecurity::challenge($request->session()->get('login_2fa.'.$guard));
         if (! $c) {
-            return $this->restart($guard);
+            return $this->restart($guard, null, $guard === 'web');
         }
 
         return view('auth.two-factor', ['guard' => $guard, 'c' => LoginSecurity::describe($c)]);
@@ -30,15 +30,21 @@ class TwoFactorChallengeController extends Controller
         $token = $request->session()->get('login_2fa.'.$guard);
         $c = LoginSecurity::challenge($token);
         if (! $c) {
-            return $this->restart($guard);
+            return $this->restart($guard, null, $guard === 'web');
         }
         try {
             $u = LoginSecurity::verify($token, (string) $request->input('code'), $request);
         } catch (ValidationException $e) {
-            if (! LoginSecurity::challenge($token)) { // انتهت المحاولات: العودة إلى كلمة المرور
-                return $this->restart($guard, $e->errors()['code'][0] ?? null);
+            if (! LoginSecurity::challenge($token)) { // انتهت المحاولات: العودة إلى كلمة المرور أو رقم الجوال
+                return $this->restart($guard, $e->errors()['code'][0] ?? null, ! empty($c['context']['passwordless']));
             }
             throw $e;
+        }
+        // الدخول بالجوال بلا كلمة مرور (TAS-3199): من اختار تطبيق المصادقة يكمل برمزه
+        if ($next = LoginSecurity::afterPasswordless($u, $c, $request)) {
+            $request->session()->put('login_2fa.'.$guard, $next);
+
+            return redirect()->route('login.verify');
         }
         if ($request->boolean('trust')) {
             LoginSecurity::trust($u, $request);
@@ -64,9 +70,11 @@ class TwoFactorChallengeController extends Controller
         });
     }
 
-    private function restart(string $guard, ?string $message = null): RedirectResponse
+    /** العودة إلى الدخول: من دخل بالجوال يعود إلى تبويب الجوال والخطأ تحته */
+    private function restart(string $guard, ?string $message = null, bool $phone = false): RedirectResponse
     {
         return redirect()->route($guard === 'platform' ? 'admin.login' : 'login')
-            ->withErrors(['email' => $message ?? __('انتهت مهلة التحقق — سجّل الدخول من جديد.')]);
+            ->withInput($phone ? ['via' => 'phone'] : [])
+            ->withErrors([$phone ? 'phone' : 'email' => $message ?? __('انتهت مهلة التحقق — سجّل الدخول من جديد.')]);
     }
 }

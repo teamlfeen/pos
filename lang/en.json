@@ -18344,5 +18344,8 @@
     "الدفع إلى :name عبر لفين": "Paying :name through LFEEN",
     "إلغاء الدفع والعودة": "Cancel payment and go back",
     "أكمل الدفع في النافذة": "Complete the payment in the window",
-    "«:store» يعمل بنظام لفين، وتستطيع أن تبدأ متجرك مثله اليوم": "“:store” runs on LFEEN System, and you can start a store like it today"
+    "«:store» يعمل بنظام لفين، وتستطيع أن تبدأ متجرك مثله اليوم": "“:store” runs on LFEEN System, and you can start a store like it today",
+    "لا يوجد حساب بهذا الرقم — ادخل بالبريد الإلكتروني.": "No account uses this number. Sign in with your email instead.",
+    "طلبت رموزًا كثيرة — حاول بعد :minutes دقيقة.": "Too many codes requested. Try again in :minutes min.",
+    "إرسال رمز الدخول": "Send sign-in code"
 }

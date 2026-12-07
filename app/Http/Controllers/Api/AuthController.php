@@ -19,34 +19,43 @@ class AuthController extends Controller
     /**
      * الدخول بالبريد أو الجوال (TAS-3101). إن كان على الحساب تحقق بخطوتين يُرسل الرمز ويُرد 422 بـ code=TWO_FACTOR_REQUIRED
      * ومعه two_factor (challenge ووصفه)، ثم POST /auth/two-factor ينشئ الجلسة. النسخ القديمة تعرض message فقط.
+     * الجوال بلا password (TAS-3199): يُرسل رمز إلى الجوال بالرد نفسه (two_factor.passwordless=true)، وأخطاؤه على حقل phone.
      */
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate([
             'email' => ['required_without:phone', 'nullable', 'email'],
             'phone' => ['required_without:email', 'nullable', 'string', 'max:20'],
-            'password' => ['required', 'string'],
+            'password' => ['required_with:email', 'nullable', 'string'],
             ...self::DEVICE,
         ]);
         $field = ! empty($data['email']) ? 'email' : 'phone';
+        $device = ['device_name' => $data['device_name'], 'device_id' => $data['device_id'] ?? null, 'platform' => $data['platform'] ?? null];
+        if ($field === 'phone' && empty($data['password'])) { // الجوال وحده (TAS-3199): رمز على الجوال يكمل الدخول
+            return self::challengeResponse(LoginSecurity::phoneLogin($data['phone'], $request, 'api', $device));
+        }
         try {
             $user = LoginSecurity::check(User::class, $data[$field], $data['password'], $request, $field, 'api');
         } catch (ValidationException $e) {
             // رسالة النسخ السابقة على حقل email
             throw ValidationException::withMessages(['email' => [$e->errors()[$field][0] === __('بيانات الدخول غير صحيحة.') ? __('البريد أو كلمة المرور غير صحيحة.') : $e->errors()[$field][0]]]);
         }
-        $device = ['device_name' => $data['device_name'], 'device_id' => $data['device_id'] ?? null, 'platform' => $data['platform'] ?? null];
         if ($method = LoginSecurity::method($user)) {
-            $token = LoginSecurity::begin($user, $method, 'api', $device);
-            $c = LoginSecurity::describe(LoginSecurity::challenge($token));
-
-            return response()->json([
-                'message' => self::codePrompt($c), 'code' => 'TWO_FACTOR_REQUIRED',
-                'two_factor' => ['challenge' => $token, 'expires_in' => LoginSecurity::CHALLENGE_MINUTES * 60] + $c,
-            ], 422);
+            return self::challengeResponse(LoginSecurity::begin($user, $method, 'api', $device));
         }
 
         return $this->open($request, $user, $device, null);
+    }
+
+    /** 422 بـ code=TWO_FACTOR_REQUIRED ومعه two_factor (challenge ووصفه)، والتطبيق يعرض شاشة الرمز */
+    private static function challengeResponse(string $token): JsonResponse
+    {
+        $c = LoginSecurity::describe(LoginSecurity::challenge($token));
+
+        return response()->json([
+            'message' => self::codePrompt($c), 'code' => 'TWO_FACTOR_REQUIRED',
+            'two_factor' => ['challenge' => $token, 'expires_in' => LoginSecurity::CHALLENGE_MINUTES * 60] + $c,
+        ], 422);
     }
 
     /** رمز التحقق (أو رمز استرداد) لإكمال الدخول ← نفس رد الدخول */
@@ -65,8 +74,13 @@ class AuthController extends Controller
             }
             throw $e;
         }
+        if ($next = LoginSecurity::afterPasswordless($user, $c, $request)) { // بعد رمز الجوال: تطبيق المصادقة لمن اختاره
+            return self::challengeResponse($next);
+        }
+        $device = $c['context'];
+        unset($device['passwordless']);
 
-        return $this->open($request, $user, $c['context'], $c['method']);
+        return $this->open($request, $user, $device, $c['method']);
     }
 
     /** إعادة إرسال الرمز، أو طريقة أخرى (method: sms|email|totp) ← وصف التحدي */

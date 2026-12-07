@@ -18,11 +18,13 @@
     @endif
     <form method="POST" action="/login" class="space-y-5">
         @csrf
-        @include('partials.login-identifier')
-        <div>
+        {{-- الجوال أولًا وبلا كلمة مرور: يُرسل إليه رمز يكمل الدخول (TAS-3199)، والبريد مع كلمة المرور --}}
+        @php $loginVia = old('via', 'phone') === 'email' ? 'email' : 'phone'; @endphp
+        @include('partials.login-identifier', ['defaultVia' => 'phone'])
+        <div data-only-via="email" @class(['hidden' => $loginVia !== 'email'])>
             <label class="label" for="password">{{ __('كلمة المرور') }}</label>
             <div class="relative">
-                <input id="password" name="password" type="password" autocomplete="current-password" class="input py-3 pe-12" required dir="ltr">
+                <input id="password" name="password" type="password" autocomplete="current-password" class="input py-3 pe-12" required @disabled($loginVia !== 'email') data-via-input dir="ltr">
                 <button type="button" class="absolute inset-y-0 end-0 grid w-11 place-items-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" aria-label="{{ __('إظهار كلمة المرور') }}" title="{{ __('إظهار كلمة المرور') }}"
                     onclick="const i = document.getElementById('password'); i.type = i.type === 'password' ? 'text' : 'password';">
                     <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -32,9 +34,12 @@
         {{-- تحت حقل كلمة المرور: «تذكرني» في البداية و«نسيت كلمة المرور» في النهاية --}}
         <div class="-mt-1 flex flex-wrap items-center justify-between gap-2">
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="remember" class="rounded" @checked(old('remember', ! $errors->any()))> {{ __('تذكرني على هذا الجهاز') }}</label>
-            <a href="{{ route('password.request') }}" class="text-sm font-medium text-slate-600 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white">{{ __('نسيت كلمة المرور؟') }}</a>
+            <a href="{{ route('password.request') }}" data-only-via="email" @class(['text-sm font-medium text-slate-600 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white', 'hidden' => $loginVia !== 'email'])>{{ __('نسيت كلمة المرور؟') }}</a>
         </div>
-        <button class="btn btn-primary w-full py-3 text-base">{{ __('دخول') }}</button>
+        <div>
+            <button data-only-via="email" @class(['btn btn-primary w-full py-3 text-base', 'hidden' => $loginVia !== 'email'])>{{ __('دخول') }}</button>
+            <button data-only-via="phone" @class(['btn btn-primary w-full py-3 text-base', 'hidden' => $loginVia !== 'phone'])>{{ __('إرسال رمز الدخول') }}</button>
+        </div>
     </form>
     {{-- على نطاق متجر خاص لا تسجيل متاجر جديدة (TAS-2727) --}}
     @if (config('platform.signup_enabled') && ! \App\Support\StoreDomain::current())

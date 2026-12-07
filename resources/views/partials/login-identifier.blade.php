@@ -1,5 +1,6 @@
-{{-- تبويبا الدخول بالبريد أو برقم الجوال (TAS-3101). الحقل غير الظاهر معطّل فلا يُرسل --}}
-@php $via = old('via', 'email') === 'phone' ? 'phone' : 'email'; @endphp
+{{-- تبويبا الدخول بالبريد أو برقم الجوال (TAS-3101). الحقل غير الظاهر معطّل فلا يُرسل.
+     $defaultVia: التبويب الأول (الجوال في دخول المتاجر، TAS-3199). وما عليه data-only-via في النموذج يظهر مع تبويبه فقط --}}
+@php $via = old('via', $defaultVia ?? 'email') === 'phone' ? 'phone' : 'email'; @endphp
 <div data-login-via>
     <input type="hidden" name="via" value="{{ $via }}">
     <div class="mb-4 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-sm font-medium dark:bg-slate-800" role="tablist">
@@ -30,6 +31,11 @@
                 f.classList.toggle('hidden', !on);
                 f.querySelector('input').disabled = !on;
                 if (on) f.querySelector('input').focus();
+            });
+            box.closest('form')?.querySelectorAll('[data-only-via]').forEach(el => {
+                const on = el.dataset.onlyVia === tab.dataset.via;
+                el.classList.toggle('hidden', !on);
+                el.querySelectorAll('input').forEach(i => { if (i.dataset.viaInput !== undefined) i.disabled = !on; });
             });
         }));
     })();
