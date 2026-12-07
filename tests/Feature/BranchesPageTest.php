@@ -183,4 +183,38 @@ class BranchesPageTest extends TestCase
         $this->get('/b/morning-coffee?lang=en')->assertRedirect();
         $this->get('/b/morning-coffee')->assertOk()->assertSee('Morning Coffee')->assertSee('lang="en"', false);
     }
+
+    public function test_platform_maps_domain_serves_short_links_and_old_path_redirects(): void
+    {
+        config(['brand.hosts' => ['pos' => 'pos.lfeen.com', 'store' => 'store.lfeen.com', 'menu' => 'menu.lfeen.com', 'maps' => 'maps.lfeen.com']]);
+        $this->save()->assertSessionHasNoErrors();
+        $est = $this->est->fresh();
+        $this->assertSame('https://maps.lfeen.com/morning-coffee', BranchesPage::url($est));
+        $this->assertSame('https://maps.lfeen.com/morning-coffee/'.$this->jeddah->public_id, BranchesPage::branchUrl($est, $this->jeddah));
+        auth()->logout();
+
+        $this->get('https://maps.lfeen.com/morning-coffee')->assertOk()->assertSee('قهوة الصباح')
+            ->assertSee('https://maps.lfeen.com/morning-coffee/'.$this->jeddah->public_id, false)
+            ->assertSee('<link rel="canonical" href="https://maps.lfeen.com/morning-coffee">', false);
+        $this->get('https://maps.lfeen.com/morning-coffee/'.$this->jeddah->public_id)->assertOk()->assertSee('فرع جدة');
+        $this->get('https://maps.lfeen.com/morning-coffee/qr.svg')->assertOk()->assertHeader('Content-Type', 'image/svg+xml');
+        // الرابط القديم على نطاق اللوحة يُحوَّل إلى نطاق الفروع
+        $this->get('https://pos.lfeen.com/b/morning-coffee')->assertRedirect('https://maps.lfeen.com/morning-coffee')->assertStatus(301);
+        // الرابط الطويل على نطاق الفروع (عودة زر اللغة) إلى المختصر
+        $this->get('https://maps.lfeen.com/morning-coffee?lang=en')->assertRedirect('https://maps.lfeen.com/b/morning-coffee');
+        $this->get('https://maps.lfeen.com/b/morning-coffee')->assertRedirect('https://maps.lfeen.com/morning-coffee');
+        $this->get('https://maps.lfeen.com/morning-coffee')->assertOk()->assertSee('lang="en"', false);
+        // رابط غير معروف لا يفتح صفحة
+        $this->get('https://maps.lfeen.com/no-such-page')->assertStatus(301);
+    }
+
+    public function test_signed_preview_link_opens_an_unpublished_page_for_a_guest(): void
+    {
+        $this->save(['on' => 0])->assertSessionHasNoErrors();
+        $preview = BranchesPage::previewUrl($this->est->fresh());
+        auth()->logout();
+        $this->get('/b/morning-coffee')->assertNotFound();
+        $this->get($preview)->assertOk()->assertSee('data-preview-bar', false);
+        $this->get('/b/morning-coffee?signature=bad')->assertNotFound();
+    }
 }

@@ -21,6 +21,8 @@ return [
         'med' => env('BRAND_HOST_MED'),
         // نطاق قصير لروابط الدفع المرسلة للعميل، مثل lfn.sa (TAS-3099)
         'pay' => env('BRAND_HOST_PAY'),
+        // صفحات فروع المنشآت (TAS-3204): maps.lfeen.com/{رابط المنشأة}
+        'maps' => env('BRAND_HOST_MAPS'),
     ],
     // اسم بوابة لفين الطبي في صفحة الدخول وعنوان التبويب على نطاقها
     'med_name' => env('BRAND_MED_NAME', 'لفين الطبي'),

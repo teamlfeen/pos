@@ -3,10 +3,11 @@
 namespace App\Http\Middleware;
 
 use App\Models\Branch;
+use App\Models\Establishment;
 use App\Models\OnlineStore;
 use App\Services\MenuSlug;
-use App\Support\StoreDomain;
 use App\Support\Brand;
+use App\Support\StoreDomain;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -14,7 +15,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * نطاقات المنصة (config/brand، TAS-2915)، قبل التوجيه:
- * - store.lfeen.com/{slug}… يفتح المتجر (‎/s/{slug}…‎)، وmenu.lfeen.com/{token}… يفتح قائمة الفرع (‎/m/{token}…‎).
+ * - store.lfeen.com/{slug}… يفتح المتجر (‎/s/{slug}…‎)، وmenu.lfeen.com/{token}… يفتح قائمة الفرع (‎/m/{token}…‎)،
+ *   وmaps.lfeen.com/{slug}… يفتح صفحة فروع المنشأة (‎/b/{slug}…‎، TAS-3204).
  * - كل نطاق يعرض صفحاته فقط، وصفحة GET من غيرها تُحوَّل 301 إلى نطاق غرضها (المتجر والمنيو ولوحة المنصة واللوحة).
  * - النطاق القديم (pos.roydigi.com) يُحوَّل 301 بالمسار نفسه، عدا الواجهات البرمجية وMCP وإشعارات الدفع وكل طلب غير GET،
  *   فتبقى البطاقات وروابط الدفع والمساعدات المربوطة تعمل عليه.
@@ -30,6 +32,7 @@ class PlatformHosts
     private const PATHS = [
         'store' => ['s/*', 'o/*', 'pay/*', 'lp/*', 'c/*', 'my-account', 'my-account/*', 'm/*', 't/*'],
         'menu' => ['m/*', 't/*', 'my-account', 'my-account/*'],
+        'maps' => ['b/*'],
         'admin' => ['admin', 'admin/*'],
         'mcp' => ['mcp', 'oauth/*', 'u/*', 'login', 'en/login', 'logout', 'forgot-password', 'en/forgot-password', 'reset-password', 'reset-password/*'],
     ];
@@ -62,11 +65,15 @@ class PlatformHosts
             return $read && ! $request->is(...self::SHARED) && ($to = $request->is('/') ? (($r = Brand::root('pos')) ? $r.'/' : null) : $this->target($request))
                 ? redirect()->away($to, 301) : $next($request);
         }
-        if (in_array($purpose, ['store', 'menu'], true) && ($path = $this->expand($purpose, $request))) {
+        if (in_array($purpose, ['store', 'menu', 'maps'], true) && ($path = $this->expand($purpose, $request))) {
             return $next($this->withPath($request, $path));
         }
         if (! $read || $request->has('signature')) {
             return $next($request);
+        }
+        // على نطاق الفروع: الرابط الطويل (‎/b/{slug}‎، مثل عودة زر اللغة) إلى المختصر
+        if ($purpose === 'maps' && $request->is('b/*')) {
+            return redirect()->away($this->on('maps', $request), 301);
         }
         if ($request->is('/')) {
             // جذر لوحة المنصة يفتحها، وجذر المتجر والمنيو وMCP يفتح الصفحة الرئيسية للمنصة
@@ -82,8 +89,8 @@ class PlatformHosts
         if ($purpose === 'pos' || $purpose === 'med') {
             // من لوحة التحكم وبوابة لفين الطبي: صفحات المتجر والمنيو ولوحة المنصة إلى نطاقاتها، والقسم الطبي من pos إلى بوابته
             $to = $request->is('admin', 'admin/*') ? $this->on('admin', $request)
-                : ($request->is('s/*', 'c/*') ? $this->on('store', $request) : ($request->is('m/*') ? $this->on('menu', $request)
-                : ($purpose === 'pos' && $request->is(...Brand::MED_PATHS) ? $this->on('med', $request) : null)));
+                : ($request->is('s/*', 'c/*') ? $this->on('store', $request) : ($request->is('m/*') ? $this->on('menu', $request) : ($request->is('b/*') ? $this->on('maps', $request)
+                : ($purpose === 'pos' && $request->is(...Brand::MED_PATHS) ? $this->on('med', $request) : null))));
             // رابط المتجر المختصر على نطاق اللوحة (pos.lfeen.com/{slug}) يُحوَّل إلى نطاق المتجر، ما لم يكن صفحة في اللوحة
             if (! $to && $purpose === 'pos' && ($path = $this->expand('store', $request)) && ! $this->routed($request)) {
                 $to = $this->on('store', $this->withPath($request, $path));
@@ -106,6 +113,7 @@ class PlatformHosts
             $request->is('admin', 'admin/*') => 'admin',
             $request->is('s/*', 'c/*') => 'store', // محادثة العميل مع المتجر (‎/c/{رمز}‎) على نطاق المتجر وحده، حتى لا يختلف نطاق الصفحة عن نموذجها
             $request->is('m/*') => 'menu',
+            $request->is('b/*') && Brand::root('maps') => 'maps',
             $request->is(...Brand::MED_PATHS) && Brand::root('med') => 'med',
             default => 'pos',
         };
@@ -128,11 +136,13 @@ class PlatformHosts
         if ($seg === null || $request->is(...self::PATHS[$purpose], ...self::SHARED)) {
             return null;
         }
-        $ok = $purpose === 'menu'
-            ? (preg_match('/^[A-Za-z0-9]{32}$/', $seg) || (preg_match('/^[a-z0-9-]{3,30}$/', $seg) && Branch::query()->where('menu_slug', $seg)->exists()))
-            : preg_match('/^[a-z0-9-]{3,40}$/', $seg) && OnlineStore::query()->where('slug', $seg)->exists();
+        $ok = match ($purpose) {
+            'menu' => preg_match('/^[A-Za-z0-9]{32}$/', $seg) || (preg_match('/^[a-z0-9-]{3,30}$/', $seg) && Branch::query()->where('menu_slug', $seg)->exists()),
+            'maps' => preg_match('/^[a-z0-9-]{3,40}$/', $seg) && Establishment::query()->where('branches_slug', $seg)->exists(),
+            default => preg_match('/^[a-z0-9-]{3,40}$/', $seg) && OnlineStore::query()->where('slug', $seg)->exists(),
+        };
 
-        return $ok ? ($purpose === 'menu' ? '/m/' : '/s/').ltrim($request->path(), '/') : null;
+        return $ok ? (['menu' => '/m/', 'maps' => '/b/'][$purpose] ?? '/s/').ltrim($request->path(), '/') : null;
     }
 
     /** مسار قائمة الفرع لرابط مختصر على نطاق منيو خاص، لفرع من المنشأة نفسها فقط */

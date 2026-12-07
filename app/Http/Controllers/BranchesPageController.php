@@ -24,7 +24,7 @@ class BranchesPageController extends Controller
         $title = (string) BranchesPage::title($est);
         $logo = $est->logoUrl();
         $url = BranchesPage::url($est);
-        $branches = array_map(fn ($b) => $b + ['url' => route('branches-page.branch', [$est->branches_slug, $b['public_id']])], $branches);
+        $branches = array_map(fn ($b) => $b + ['url' => BranchesPage::branchUrl($est, $b['public_id'])], $branches);
 
         return view('branches-page.show', [
             'est' => $est, 'settings' => $s, 'title' => $title, 'logo' => $logo, 'url' => $url,
@@ -41,7 +41,7 @@ class BranchesPageController extends Controller
         $b = collect(BranchesPage::branches($est))->firstWhere('public_id', $branch) ?? abort(404);
         $title = (string) BranchesPage::title($est);
         $logo = $est->logoUrl();
-        $b['url'] = route('branches-page.branch', [$est->branches_slug, $b['public_id']]);
+        $b['url'] = BranchesPage::branchUrl($est, $b['public_id']);
 
         return view('branches-page.branch', [
             'est' => $est, 'settings' => $s, 'title' => $title, 'logo' => $logo, 'url' => BranchesPage::url($est),
@@ -70,7 +70,8 @@ class BranchesPageController extends Controller
     private function establishment(Request $request, string $slug): Establishment
     {
         $est = BranchesPage::find($slug) ?? abort(404);
-        $staff = $request->user() && (int) $request->user()->establishment_id === (int) $est->id;
+        // المعاينة قبل النشر: موظف المنشأة نفسها، أو رابط المعاينة الموقّع
+        $staff = ($request->user() && (int) $request->user()->establishment_id === (int) $est->id) || $request->hasValidSignature();
         // المنشأة الموقوفة من المنصة لا تُعرض صفحتها
         abort_if($est->subscription?->status === 'suspended', 404);
         abort_unless((BranchesPage::enabled($est) && filled(BranchesPage::title($est))) || $staff, 404);

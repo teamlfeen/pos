@@ -2,7 +2,8 @@
     use App\Models\OnlineStore;
     use App\Services\BranchMenu;
     // إعداد صفحة الفروع العامة (TAS-3204): النشر والرابط، والفروع الظاهرة وبيانات كل فرع، والنبذة وحسابات التواصل
-    $host = rtrim(preg_replace('#^https?://#', '', url('/')), '/').'/b/';
+    // نطاق الفروع (maps.lfeen.com/) حين يُضبط، وإلا ‎/b/‎ على نطاق المنصة
+    $host = \App\Support\Brand::host('maps') ? \App\Support\Brand::host('maps').'/' : rtrim(preg_replace('#^https?://#', '', url('/')), '/').'/b/';
     $hidden = $settings['hidden'];
     $missing = fn (array $r) => array_keys(array_filter(['الهاتف' => ! $r['model']->phone, 'واتساب' => ! $r['model']->whatsapp, 'العنوان' => ! $r['address'], 'الموقع على الخريطة' => ! $r['map']]));
 @endphp
@@ -28,7 +29,7 @@
             </div>
             @if ($url)
                 <div class="flex flex-wrap gap-2">
-                    <a href="{{ $url }}" target="_blank" rel="noopener" class="btn btn-ghost" data-open>{{ $enabled ? __('فتح الصفحة') : __('معاينة') }}</a>
+                    <a href="{{ $enabled ? $url : \App\Services\BranchesPage::previewUrl($est) }}" target="_blank" rel="noopener" class="btn btn-ghost" data-open>{{ $enabled ? __('فتح الصفحة') : __('معاينة') }}</a>
                     <a href="{{ route('branches-page.qr', [$est->branches_slug, 'download' => 1]) }}" class="btn btn-ghost" data-qr>{{ __('تنزيل رمز QR') }}</a>
                 </div>
             @endif

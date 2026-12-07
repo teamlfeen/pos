@@ -7,6 +7,8 @@ use App\Models\Establishment;
 use App\Models\OnlineStore;
 use App\Support\Addons;
 use App\Support\Barcode;
+use App\Support\Brand;
+use Illuminate\Support\Facades\URL;
 
 /**
  * صفحة الفروع العامة (TAS-3204): للمنشأة التي لها فروع ولا متجر إلكتروني لها، صفحة ‎/b/{slug} بأسلوب المتجر،
@@ -54,14 +56,29 @@ class BranchesPage
         return Establishment::query()->where('branches_slug', strtolower($slug))->first();
     }
 
+    /** رابط الصفحة على نطاق الفروع (maps.lfeen.com/{slug}) حين يُضبط، وإلا ‎/b/{slug}‎ على نطاق المنصة */
     public static function url(Establishment $est): string
     {
-        return route('branches-page.show', $est->branches_slug);
+        return self::link(route('branches-page.show', $est->branches_slug, false));
     }
 
-    public static function branchUrl(Establishment $est, Branch $branch): string
+    /** رابط صفحة الفرع (برقمه العام) */
+    public static function branchUrl(Establishment $est, Branch|string $branch): string
     {
-        return route('branches-page.branch', [$est->branches_slug, $branch->public_id]);
+        return self::link(route('branches-page.branch', [$est->branches_slug, is_string($branch) ? $branch : $branch->public_id], false));
+    }
+
+    /** رابط المعاينة للتاجر قبل النشر: موقّع لساعة على النطاق الحالي (نطاق الفروع لا يحمل جلسته) */
+    public static function previewUrl(Establishment $est): string
+    {
+        return URL::temporarySignedRoute('branches-page.show', now()->addHour(), [$est->branches_slug]);
+    }
+
+    private static function link(string $path): string
+    {
+        $root = Brand::root('maps');
+
+        return $root ? $root.Brand::shortPath('maps', $path) : url($path);
     }
 
     /** الاسم الظاهر: ما كتبه التاجر، ثم العلامة التجارية، ثم اسم المتجر الإلكتروني. بلا أي منها لا تُنشر الصفحة */

@@ -6,12 +6,12 @@ namespace App\Support;
  * هوية المنصة ونطاقاتها الافتراضية (config/brand.php، TAS-2915).
  * الأغراض: pos (اللوحة ونقطة البيع)، وadmin (لوحة المنصة)، وstore (المتجر: store.lfeen.com/{slug})،
  * وmenu (المنيو: menu.lfeen.com/{token})، وmcp (خادم المساعدات الذكية)، وmed (بوابة لفين الطبي، TAS-3064)،
- * وpay (النطاق القصير لروابط الدفع: lfn.sa/{رمز}، TAS-3099).
+ * وpay (النطاق القصير لروابط الدفع: lfn.sa/{رمز}، TAS-3099)، وmaps (صفحة فروع المنشأة: maps.lfeen.com/{slug}، TAS-3204).
  * الغرض بلا نطاق يعمل على مضيف الطلب.
  */
 class Brand
 {
-    public const PURPOSES = ['pos', 'admin', 'store', 'menu', 'mcp', 'med', 'pay'];
+    public const PURPOSES = ['pos', 'admin', 'store', 'menu', 'mcp', 'med', 'pay', 'maps'];
 
     /** أقسام القائمة الجانبية لبوابة لفين الطبي، وما يخرج منها من قائمة pos حين يكون لها نطاق */
     public const MED_GROUPS = ['لفين الطبي', 'المختبر والأشعة', 'المواعيد'];
@@ -96,12 +96,12 @@ class Brand
     }
 
     /**
-     * الرابط المختصر على نطاق المتجر أو المنيو: ‎/s/{slug}/…‎ ← ‎/{slug}/…‎ و‎/m/{token}…‎ ← ‎/{token}…‎
+     * الرابط المختصر على نطاق المتجر أو المنيو أو الفروع: ‎/s/{slug}/…‎ ← ‎/{slug}/…‎ و‎/m/{token}…‎ ← ‎/{token}…‎ و‎/b/{slug}…‎ ← ‎/{slug}…‎
      * (والوسيط PlatformHosts يعيدها إلى مساراتها). غير ذلك يبقى كما هو.
      */
     public static function shortPath(string $purpose, string $path): string
     {
-        $prefix = ['store' => '/s/', 'menu' => '/m/'][$purpose] ?? null;
+        $prefix = ['store' => '/s/', 'menu' => '/m/', 'maps' => '/b/'][$purpose] ?? null;
 
         return $prefix && str_starts_with($path, $prefix) ? substr($path, strlen($prefix) - 1) : $path;
     }
