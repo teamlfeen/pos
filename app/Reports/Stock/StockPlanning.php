@@ -130,6 +130,10 @@ class StockPlanning extends Report
     public function actions(ReportContext $ctx): array
     {
         $loc = $ctx->int('location');
+        if ($this->view($ctx) === 'dead') {
+            // درجات الركود والعرض المقترح لكل صنف (TAS-3181)
+            return $ctx->user->can('settings') && \App\Support\Addons::on($ctx->user->establishment, 'promotions') ? [[__('المخزون الراكد والعروض المقترحة'), route('promotions.slow-stock')]] : [];
+        }
         if ($this->view($ctx) !== 'buy') {
             return [];
         }

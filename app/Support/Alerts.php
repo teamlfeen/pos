@@ -175,6 +175,11 @@ class Alerts
             $add('batches_soon', 'warn', __('دفعات تنتهي خلال 30 يوم'), __('قدّمها في العرض أو أنشئ لها عرضًا ترويجيًا'), $batches()->whereBetween('stock_batches.expires_on', [$today, now($tz)->addDays(StockBatch::SOON_DAYS)->toDateString()])->count(), route('batches.index', ['state' => 'soon']));
             $trq = TransferRequest::whereIn('from_branch_id', $branches)->where('status', 'pending');
             $add('trq_pending', (clone $trq)->where('priority', 'urgent')->exists() ? 'warn' : 'info', __('طلبات تحويل مخزون مطلوب منك صرفها'), __('من فروع/مواقع أخرى — اصرفها أو ارفضها'), $trq->count(), route('transfer-requests.index', ['tab' => 'pending']));
+            // المخزون الراكد بلا عرض بعد (TAS-3181): ملخص محفوظ ساعة لكل منشأة
+            if ($u->can('settings') && \App\Support\Addons::on($u->establishment, 'promotions')) {
+                $slow = \App\Services\SlowStock::summary($u->establishment);
+                $add('slow_stock', 'info', __('أصناف راكدة لها عرض مقترح'), __('قيمتها المجمّدة :amount — أنشئ العرض المقترح بضغطة', ['amount' => number_format($slow['value'], 2)]), $slow['open'], route('promotions.slow-stock'));
+            }
             $add('low_stock', 'info', __('أصناف وصلت حد الطلب'), __('اطلبها من المورد أو حوّلها من مستودع آخر'), $low, route('products', ['low' => 1]));
             // رموز المنتجات الرقمية عند حد التنبيه أو أقل (TAS-2775)
             $digital = Product::where('establishment_id', $u->establishment_id)->where('type', 'digital')->where('digital_kind', 'codes')->where('is_active', true)->get(['id', 'digital']);

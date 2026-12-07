@@ -1602,6 +1602,9 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('can:settings')->group(function () {
         Route::get('/promotions', [PromotionController::class, 'index'])->name('promotions.index');
+        Route::get('/promotions/slow-stock', [\App\Http\Controllers\SlowStockController::class, 'index'])->name('promotions.slow-stock');
+        Route::post('/promotions/slow-stock/promote', [\App\Http\Controllers\SlowStockController::class, 'promote'])->name('promotions.slow-stock.promote');
+        Route::put('/promotions/slow-stock/settings', [\App\Http\Controllers\SlowStockController::class, 'settings'])->name('promotions.slow-stock.settings');
         Route::post('/promotions', [PromotionController::class, 'store'])->name('promotions.store');
         Route::put('/promotions/{promotion}', [PromotionController::class, 'update'])->name('promotions.update');
         Route::post('/promotions/{promotion}/toggle', [PromotionController::class, 'toggle'])->name('promotions.toggle');
