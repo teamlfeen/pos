@@ -66,7 +66,9 @@ class PosPayLinkSettingsTest extends TestCase
 
     private function keys(): array
     {
-        return array_column(app(PosPayLinks::class)->forPos($this->register)['methods'] ?? [], 'key');
+        $c = app(PosPayLinks::class)->forPos($this->register);
+
+        return array_column([...$c['methods'] ?? [], ...$c['later'] ?? []], 'key'); // رابط البطاقات ثم «اشترِ الآن وادفع لاحقًا» (TAS-3180)
     }
 
     public function test_pos_methods_are_independent_of_the_store_checkout(): void
@@ -81,14 +83,15 @@ class PosPayLinkSettingsTest extends TestCase
         $this->save(['methods' => ['mada', 'tabby']])->assertSessionHasNoErrors();
         $this->assertSame(['mada', 'tabby'], $this->keys());
         $this->sell(['applepay'])->assertStatus(422)->assertJsonValidationErrors('pay_link.methods');
-        $this->sell(['mada', 'tabby'])->assertCreated();
+        $this->sell(['mada', 'tabby'])->assertStatus(422)->assertJsonValidationErrors('pay_link.methods'); // «اشترِ الآن وادفع لاحقًا» مستقل (TAS-3180)
+        $this->sell(['mada'])->assertCreated();
         $req = PayRequest::sole();
-        $this->assertSame(['mada', 'tabby'], $req->methods);
-        $this->assertSame(['mada', 'tabby'], collect(app(PosPayLinks::class)->tree($req))->flatMap(fn ($g) => array_map(fn ($c) => $c['brand'] ?? $c['method'], $g['children']))->all());
+        $req->update(['methods' => ['mada', 'card']]); // رابط مرسل بطريقة أخفاها التاجر بعده
+        $this->assertSame(['mada', 'card'], collect(app(PosPayLinks::class)->tree($req))->flatMap(fn ($g) => array_map(fn ($c) => $c['brand'] ?? $c['method'], $g['children']))->all());
 
         // تغيير الإعداد بعد الإرسال لا يكسر الرابط المرسل
         $this->save(['methods' => ['mada']])->assertSessionHasNoErrors();
-        $this->assertContains('tabby', collect(app(PosPayLinks::class)->tree($req->fresh()))->flatMap(fn ($g) => array_column($g['children'], 'method'))->all());
+        $this->assertContains('card', collect(app(PosPayLinks::class)->tree($req->fresh()))->flatMap(fn ($g) => array_map(fn ($c) => $c['brand'] ?? $c['method'], $g['children']))->all());
 
         $html = $this->actingAs($this->owner)->get(route('online-stores.payments', $this->store))->assertOk()->getContent();
         $this->assertStringContainsString('data-pos-link="on"', $html);
@@ -126,6 +129,9 @@ class PosPayLinkSettingsTest extends TestCase
     {
         $this->assertTrue(PosPayLinks::cardsGrouped($this->store->establishment));
         $this->assertSame(['cards', 'tabby', 'tamara'], $this->keys());
+        // «اشترِ الآن وادفع لاحقًا» قسم مستقل عن رابط البطاقات (TAS-3180)
+        $c = app(PosPayLinks::class)->forPos($this->register);
+        $this->assertSame([['cards'], ['tabby', 'tamara']], [array_column($c['methods'], 'key'), array_column($c['later'], 'key')]);
         $this->assertSame(['mada', 'card', 'applepay'], app(PosPayLinks::class)->forPos($this->register)['methods'][0]['brands']);
 
         // التاجر يحفظ «البطاقات» فتُحفظ أنواعها، والكاشير يرسلها فيصل العميل كل البطاقات

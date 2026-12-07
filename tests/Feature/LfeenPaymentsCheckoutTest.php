@@ -110,7 +110,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
 
     public function test_pos_link_card_goes_to_lfeen_then_confirming_and_the_invoice_keeps_the_card_details(): void
     {
-        $req = $this->sellLink(['mada', 'card', 'applepay', 'tabby']);
+        $req = $this->sellLink(['mada', 'card', 'applepay']);
         $before = Invoice::count();
 
         // البطاقة البنكية خيار واحد بلا حقول بطاقة: تُدخل في صفحة لفين
@@ -283,13 +283,12 @@ class LfeenPaymentsCheckoutTest extends TestCase
         $this->assertFalse($sp->viaLfeen($this->store, 'tamara'));
         $this->assertFalse(app(\App\Payments\LfeenPayments\Payments::class)->routes($this->owner->establishment_id, 'tabby'));
 
-        // رابط نقطة البيع: تابي تبدأ بربطها المباشر (المحاكي في الاختبار)، لا بدفعة لدى لفين
-        $req = $this->sellLink(['card', 'tabby']);
-        $this->post(route('store.lfeen.start', $req->token), ['method' => 'tabby'])->assertRedirect();
+        // نقطة البيع: تابي ترسل رسالتها بربطها المباشر (المحاكي في الاختبار، TAS-3180)، لا بدفعة لدى لفين
+        $this->sellLink(['tabby']);
         $p = OnlinePayment::sole();
         $this->assertSame(['tabby', 'platform'], [$p->provider, $p->mode]);
         $this->assertNotSame('lfeen', $p->gateway);
-        $this->assertStringNotContainsString('/lfp/', (string) $p->redirect_url);
+        $this->assertStringStartsWith('sess-', (string) $p->checkout_id);
     }
 
     public function test_the_webhook_needs_a_valid_signature_and_only_points_to_the_payment(): void
@@ -352,7 +351,7 @@ class LfeenPaymentsCheckoutTest extends TestCase
     /** TAS-3036: بعد «ادفع» في صفحة لفين صفحة تحقق، والرمز الخاطئ يرفض، و«إلغاء» يعيد إلى صفحة الدفع */
     public function test_lfeen_card_goes_through_verification_wrong_code_fails_and_cancel_returns_to_the_payment_page(): void
     {
-        $req = $this->sellLink(['mada', 'card', 'tabby']);
+        $req = $this->sellLink(['mada', 'card']);
         $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'card'])->assertRedirect();
         $p = OnlinePayment::sole();
         $before = Invoice::count();

@@ -447,53 +447,61 @@ class StorePayments
     }
 
     /**
-     * تمارا من نقطة البيع (TAS-3180): جلسة دفع داخل المتجر بجوال العميل، فتصله رسالة تمارا برابطها هي، لا رابط من المتجر.
-     * الدفعة «initiated» برقم الطلب (gateway_id) ورقم الجلسة (checkout_id)، ويحسمها الإشعار أو المتابعة الدورية كتمارا في المتجر.
+     * «اشترِ الآن وادفع لاحقًا» من نقطة البيع (TAS-3180): جلسة دفع بجوال العميل لدى المزود المختار، فتصله رسالة المزود برابطه هو،
+     * لا رابط من المتجر (تمارا: in-store-session، وتابي: جلسة ثم send_hpp_link). الدفعة «initiated» برقم الطلب أو الدفعة (gateway_id)
+     * ورقم الجلسة (checkout_id)، ويحسمها الإشعار أو المتابعة الدورية كالدفع في المتجر.
      *
      * @throws ValidationException
      */
     public function startInStore(PayRequest $req, int $minutes): OnlinePayment
     {
         $store = $req->store;
-        if (! in_array('tamara', $this->configured($store), true)) {
-            throw ValidationException::withMessages(['pay_link.methods' => __('تمارا غير متاحة الآن في متجرك.')]);
+        $provider = (string) $req->methods[0];
+        $name = __(self::BNPL_NAMES[$provider] ?? $provider);
+        if (! in_array($provider, $this->configured($store), true)) {
+            throw ValidationException::withMessages(['pay_link.methods' => __(':p غير متاحة الآن في متجرك.', ['p' => $name])]);
         }
-        $s = self::setting($store, 'tamara');
+        $s = self::setting($store, $provider);
         $payment = OnlinePayment::create([
             'establishment_id' => $req->establishment_id, 'purpose' => 'store_order', 'invoice_id' => $req->invoice_id, 'pay_request_id' => $req->id,
-            'provider' => 'tamara', 'mode' => ($s['mode'] ?? 'platform') === 'own' ? 'own' : 'platform', 'method' => 'tamara',
+            'provider' => $provider, 'mode' => ($s['mode'] ?? 'platform') === 'own' ? 'own' : 'platform', 'method' => $provider,
             'amount' => $req->due(), 'currency' => config('hyperpay.currency'),
             'merchant_reference' => 'SBP'.now()->format('ymd').strtoupper(Str::random(10)), 'source' => 'pos', 'status' => 'initiated',
             'link_token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), 'link_expires_at' => $req->expires_at,
         ]);
-        if ($reason = $this->unavailable($store, (float) $payment->amount, $req->phone, ['tamara'])['tamara'] ?? null) {
+        if ($reason = $this->unavailable($store, (float) $payment->amount, $req->phone, [$provider])[$provider] ?? null) {
             $payment->update(['status' => 'failed', 'result_code' => 'REJECTED', 'result_message' => Str::limit($reason, 250)]);
 
             throw ValidationException::withMessages(['pay_link.methods' => $reason]);
         }
         try {
-            [$id, $checkout] = $this->bnpl($store, 'tamara')->inStore($payment, ['store_code' => $store->slug] + $this->bnplOrder($payment), $minutes);
+            [$id, $checkout] = $this->bnpl($store, $provider)->inStore($payment, ['store_code' => $store->slug] + $this->bnplOrder($payment), $minutes);
         } catch (\Throwable $e) {
-            $off = $e instanceof GatewayException && $e->resultCode === 'IN_STORE_OFF';
-            $off || report($e);
-            if ($e instanceof GatewayException && $e->resultCode === 'AUTH') {
-                self::recordCheck($payment->mode === 'own' ? $store : null, 'tamara', false, Str::limit($e->getMessage(), 120), true);
+            $code = $e instanceof GatewayException ? $e->resultCode : 'ERROR';
+            in_array($code, ['IN_STORE_OFF', 'REJECTED'], true) || report($e);
+            if ($code === 'AUTH') {
+                self::recordCheck($payment->mode === 'own' ? $store : null, $provider, false, Str::limit($e->getMessage(), 120), true);
             }
-            $payment->update(['status' => 'failed', 'result_code' => Str::limit((string) ($e instanceof GatewayException ? $e->resultCode : 'ERROR'), 20, ''), 'result_message' => Str::limit($e->getMessage(), 250)]);
+            $payment->update(['status' => 'failed', 'result_code' => Str::limit((string) $code, 20, ''), 'result_message' => Str::limit($e->getMessage(), 250)]);
 
-            throw ValidationException::withMessages(['pay_link.methods' => $off
-                ? __('الدفع داخل المتجر غير مفعّل في حساب تمارا. اطلب تفعيله من تمارا، أو اختر طريقة أخرى.')
-                : __('تعذّر إرسال طلب تمارا الآن. حاول بعد قليل أو اختر طريقة أخرى.')]);
+            throw ValidationException::withMessages(['pay_link.methods' => match ($code) {
+                'IN_STORE_OFF' => __('الدفع داخل المتجر غير مفعّل في حساب :p. اطلب تفعيله من :p، أو اختر طريقة أخرى.', ['p' => $name]),
+                'REJECTED' => $e->getMessage(), // رسالة رفض تابي للعميل
+                default => __('تعذّر إرسال طلب :p الآن. حاول بعد قليل أو اختر طريقة أخرى.', ['p' => $name]),
+            }]);
         }
         $payment->update(['gateway_id' => $id, 'checkout_id' => $checkout]);
 
         return $payment;
     }
 
-    /** دفعة تمارا داخل المتجر (رسالة تمارا للعميل) لا رابط المتجر */
+    /** اسما مزودي «اشترِ الآن وادفع لاحقًا» في رسائل الكاشير */
+    public const BNPL_NAMES = ['tabby' => 'تابي', 'tamara' => 'تمارا'];
+
+    /** دفعة «اشترِ الآن وادفع لاحقًا» من نقطة البيع (رسالة المزود للعميل) لا رابط المتجر */
     public static function inStore(OnlinePayment $p): bool
     {
-        return $p->provider === 'tamara' && $p->forPos() && filled($p->checkout_id);
+        return in_array($p->provider, PosPayLinks::DIRECT, true) && $p->forPos() && filled($p->checkout_id);
     }
 
     /** المتجر الذي تمر عبره الدفعة: متجر الطلب، أو متجر رابط الفاتورة */
@@ -690,8 +698,8 @@ class StorePayments
 
                 return $payment;
             }
-            if ($r['status'] === 'pending' && $payment->status === 'initiated' && self::inStore($payment) && $r['message'] === 'new') {
-                return $payment; // رسالة تمارا لم يفتحها العميل بعد: يبقى الرابط قابلًا للإلغاء من الكاشير
+            if ($r['status'] === 'pending' && $payment->status === 'initiated' && self::inStore($payment) && in_array($r['message'], ['new', 'CREATED'], true)) {
+                return $payment; // رسالة المزود لم يكملها العميل بعد: يبقى الطلب قابلًا للإلغاء من الكاشير
             }
             if ($r['status'] === 'paid' && $r['amount'] !== null && abs($r['amount'] - (float) $payment->amount) > 0.005) {
                 $r = ['status' => 'failed', 'message' => 'Amount mismatch'] + $r;
@@ -761,7 +769,7 @@ class StorePayments
             if ($status !== 'paid') {
                 $p->save();
                 if (in_array($status, ['failed', 'expired'], true) && self::inStore($p)) {
-                    // رفضت تمارا الطلب أو انتهت جلستها: يُغلق طلب نقطة البيع، فيعرف الكاشير أن العميل لم يدفع
+                    // رفض المزود الطلب أو انتهت جلسته: يُغلق طلب نقطة البيع، فيعرف الكاشير أن العميل لم يدفع
                     PayRequest::whereKey($p->pay_request_id)->where('status', 'open')->update(['status' => 'cancelled', 'cancelled_at' => now()]);
                 }
 
@@ -1112,7 +1120,7 @@ class StorePayments
         $n = 0;
         OnlinePayment::where('purpose', 'store_order')->whereIn('status', ['initiated', 'pending'])
             ->where(fn ($q) => $q->where(fn ($q) => $q->where('provider', 'hyperpay')->whereNotNull('checkout_id'))->orWhere(fn ($q) => $q->where('gateway', 'lfeen')->whereNotNull('gateway_id'))
-                ->orWhere(fn ($q) => $q->where('provider', 'tamara')->whereNotNull('checkout_id')->whereNotNull('pay_request_id')))
+                ->orWhere(fn ($q) => $q->whereIn('provider', PosPayLinks::DIRECT)->whereNotNull('checkout_id')->whereNotNull('pay_request_id')))
             ->whereBetween('created_at', [now()->subHours(48), now()->subMinutes(10)])->orderBy('id')->limit(200)
             ->each(function (OnlinePayment $p) use (&$n) {
                 $n++;

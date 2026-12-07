@@ -377,12 +377,12 @@ class PosController extends Controller
             $req = PosPayLinks::byUuid($register->id, (string) ($data['client_uuid'] ?? ''));
             $sent = null;
             if (! $req) {
-                // تمارا ترسل رسالتها إلى العميل بنفسها (TAS-3180)، فلا وسيلة إرسال من المتجر
-                $direct = PosPayLinks::expand($link['methods']) === PosPayLinks::DIRECT;
+                // «اشترِ الآن وادفع لاحقًا»: المزود يرسل رسالته إلى العميل بنفسه (TAS-3180)، فلا وسيلة إرسال من المتجر
+                $direct = PosPayLinks::isDirect($link['methods']);
                 $direct || PosPayLinks::checkVia(app(PosPayLinks::class)->store($register), $link['via']);
                 $req = app(PosPayLinks::class)->hold($register, $data, $request->user(), $extra, $food, $link['methods'], $link['phone'], $link['minutes']);
                 // الإرسال بالوسيلة المختارة (TAS-3016)؛ الطلب محفوظ حتى لو فشلت الرسالة، والكاشير يعيد الإرسال من نافذة الانتظار
-                $sent = $direct ? ['via' => 'tamara', 'auto' => true, 'ok' => true] : ($link['via'] ? app(PosPayLinks::class)->deliver($req, $link['via']) : null);
+                $sent = $direct ? ['via' => 'provider', 'provider' => $link['methods'][0], 'auto' => true, 'ok' => true] : ($link['via'] ? app(PosPayLinks::class)->deliver($req, $link['via']) : null);
             }
 
             return response()->json(self::pendingPayload($req->fresh(), true) + ['sent' => $sent], 201);
@@ -536,7 +536,7 @@ class PosController extends Controller
             // للعدّاد في نافذة الانتظار (TAS-2851)، وpaying = دفعة العميل وصلت البوابة وتنتظر التأكيد فلا يُلغى الرابط
             'expires_ts' => $req->expires_at->getTimestamp(), 'now_ts' => now()->getTimestamp(),
             'paying' => $req->state() === 'open' && PosPayLinks::paying($req),
-            'direct' => PosPayLinks::direct($req), // رسالة تمارا للعميل، لا رابط من المتجر (TAS-3180)
+            'direct' => PosPayLinks::direct($req) ? $req->methods[0] : null, // رسالة تابي أو تمارا للعميل، لا رابط من المتجر (TAS-3180)
             'whatsapp' => 'https://wa.me/'.$digits.'?text='.rawurlencode($text),
             'sms' => 'sms:'.($digits ? '+'.$digits : '').'?&body='.rawurlencode($text),
         ];

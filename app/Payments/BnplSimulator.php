@@ -27,7 +27,7 @@ class BnplSimulator
         return str_starts_with($d, '05') ? '966'.substr($d, 1) : $d;
     }
 
-    public function handle(Request $request): ?array
+    public function handle(Request $request): array|\GuzzleHttp\Promise\PromiseInterface|null
     {
         $path = parse_url($request->url(), PHP_URL_PATH) ?: '';
         $data = $request->data();
@@ -57,6 +57,24 @@ class BnplSimulator
 
             return ['id' => 'sess-'.$id, 'status' => 'created', 'payment' => ['id' => $id, 'status' => 'CREATED'],
                 'configuration' => ['available_products' => ['installments' => [['web_url' => route('store.pay.simulate', $id)]]]]];
+        }
+        // رسالة تابي للعميل من نقطة البيع (TAS-3180)، وإلغاء الجلسة ما لم يحسمها العميل
+        if ($request->method() === 'POST' && preg_match('#/api/v2/checkout/sess-([^/]+)/(send_hpp_link|cancel)$#', $path, $m)) {
+            $s = Cache::get('bnplsim:'.$m[1]);
+            if (! $s) {
+                return null;
+            }
+            if ($m[2] === 'send_hpp_link') {
+                Cache::put('bnplsim:'.$m[1], ['sent' => true] + $s, now()->addDay());
+
+                return ['status' => 'ok'];
+            }
+            if ($s['status'] !== 'CREATED') {
+                return \Illuminate\Support\Facades\Http::response(['status' => 'error', 'errorType' => 'bad_data', 'error' => 'session is finalized'], 400);
+            }
+            Cache::put('bnplsim:'.$m[1], ['status' => 'EXPIRED'] + $s, now()->addDay());
+
+            return ['status' => 'ok'];
         }
         if (preg_match('#/api/v2/payments/([^/]+)(/captures|/refunds|/close)?$#', $path, $m)) {
             $s = Cache::get('bnplsim:'.$m[1]);

@@ -34,8 +34,11 @@ class PosPayLinks
     /** كل طرق الرابط بترتيبها */
     public const METHODS = [...self::CARD_BRANDS, 'tabby', 'tamara'];
 
-    /** طرق تصل العميل برسالة من مزودها لا برابط المتجر (TAS-3180): تمارا ترسل رابطها هي إلى جوال العميل، فلا تُجمع مع طرق الرابط */
-    public const DIRECT = ['tamara'];
+    /**
+     * «اشترِ الآن وادفع لاحقًا» قسم مستقل عن رابط البطاقات (TAS-3180): يختار الكاشير مزودًا واحدًا، فيرسل المزود نفسه رسالة الدفع
+     * إلى جوال العميل (تمارا: in-store-session، وتابي: send_hpp_link)، ولا يرسل المتجر رابطًا ولا يظهر المزود في صفحة رابط البطاقات
+     */
+    public const DIRECT = ['tabby', 'tamara'];
 
     /** مفتاح البطاقات مجمّعة: يُختار مرة ويتوسّع إلى أنواعها في الخادم (TAS-3098) */
     public const CARDS = 'cards';
@@ -102,10 +105,16 @@ class PosPayLinks
         return in_array($minutes, LfeenPay::MINUTES, true) ? $minutes : self::settings($store)['minutes'];
     }
 
-    /** طلب تمارا المباشر: لا رابط من المتجر، والرسالة من تمارا */
+    /** طلب «اشترِ الآن وادفع لاحقًا»: مزود واحد يرسل رسالته إلى العميل، لا رابط من المتجر */
     public static function direct(PayRequest $req): bool
     {
-        return array_values((array) $req->methods) === self::DIRECT;
+        return self::isDirect((array) $req->methods);
+    }
+
+    /** @param list<string> $methods */
+    public static function isDirect(array $methods): bool
+    {
+        return count($methods) === 1 && in_array(array_values($methods)[0], self::DIRECT, true);
     }
 
     /** يغيّر الكاشير صلاحية رابط مفتوح من نافذته (TAS-3097): تبدأ المدة الجديدة من الآن. لا يُغيَّر رابط دفع العميل به وينتظر التأكيد */
@@ -167,7 +176,11 @@ class PosPayLinks
         $s = self::settings($store);
         $labels = LfeenPay::sendLabels();
 
-        return ['methods' => self::group($this->options($store), $store->establishment), 'minutes' => $s['minutes'], 'minutesLabel' => LfeenPay::minutesLabel($s['minutes']),
+        $options = $this->options($store);
+        $later = fn ($o) => in_array($o['key'], self::DIRECT, true);
+
+        return ['methods' => self::group(array_values(array_filter($options, fn ($o) => ! $later($o))), $store->establishment),
+            'later' => array_values(array_filter($options, $later)), 'minutes' => $s['minutes'], 'minutesLabel' => LfeenPay::minutesLabel($s['minutes']),
             'minutesOptions' => array_map(fn ($m) => ['m' => $m, 'label' => LfeenPay::minutesLabel($m)], LfeenPay::MINUTES), 'after' => $s['after'],
             'send' => array_map(fn ($v) => ['key' => $v, 'label' => $labels[$v], 'auto' => $v === 'sms' && self::smsAuto()], $s['send'])];
     }
@@ -199,7 +212,7 @@ class PosPayLinks
             throw ValidationException::withMessages(['pay_link' => __('الرابط لم يعد بانتظار الدفع.')]);
         }
         if (self::direct($req)) {
-            throw ValidationException::withMessages(['pay_link' => __('أرسلت تمارا رسالة الدفع إلى جوال العميل، ولا رابط من المتجر لهذا الطلب.')]);
+            throw ValidationException::withMessages(['pay_link' => __('أرسل المزود رسالة الدفع إلى جوال العميل، ولا رابط من المتجر لهذا الطلب.')]);
         }
         $auto = $via === 'sms' && self::smsAuto();
         $ok = true;
@@ -255,8 +268,8 @@ class PosPayLinks
     public function create(Invoice $invoice, CashRegister $register, User $user, array $methods, string $phone, ?int $minutes = null): PayRequest
     {
         [$store, $methods] = $this->allowed($register, $methods);
-        if ($methods === self::DIRECT) {
-            throw ValidationException::withMessages(['pay_link.methods' => __('تمارا متاحة عند البيع من نقطة البيع فقط.')]);
+        if (array_intersect($methods, self::DIRECT)) {
+            throw ValidationException::withMessages(['pay_link.methods' => __('«اشترِ الآن وادفع لاحقًا» متاح عند البيع من نقطة البيع فقط.')]);
         }
         $amount = self::open($invoice);
         if ($amount <= 0.004) {
@@ -315,7 +328,7 @@ class PosPayLinks
 
                 throw $e;
             }
-            $req->update(['sent_via' => 'tamara', 'sent_at' => now()]);
+            $req->update(['sent_via' => $req->methods[0], 'sent_at' => now()]);
         }
 
         return $req;
@@ -339,7 +352,7 @@ class PosPayLinks
             throw ValidationException::withMessages(['pay_link.methods' => __('اختر طريقة دفع واحدة على الأقل للرابط.')]);
         }
         if (array_intersect($methods, self::DIRECT) && count($methods) > 1) {
-            throw ValidationException::withMessages(['pay_link.methods' => __('تمارا ترسل رسالة الدفع إلى العميل بنفسها، فاخترها وحدها دون البطاقات أو تابي.')]);
+            throw ValidationException::withMessages(['pay_link.methods' => __('«اشترِ الآن وادفع لاحقًا» مستقل عن رابط البطاقات: اختر مزودًا واحدًا فقط.')]);
         }
 
         return [$store, $methods];
@@ -410,7 +423,7 @@ class PosPayLinks
     /** شجرة طرق الدافع مقصورة على ما اختاره الكاشير ومتاح الآن في المتجر */
     public function tree(PayRequest $req): array
     {
-        $allowed = array_diff((array) $req->methods, self::DIRECT);
+        $allowed = array_diff((array) $req->methods, self::DIRECT); // صفحة الرابط للبطاقات فقط
         $tree = array_map(fn ($g) => ['children' => array_values(array_filter($g['children'], fn ($c) => in_array($c['brand'] ?? $c['method'], $allowed, true)))] + $g,
             $this->payments->methodTree($req->store, $this->payments->configured($req->store)));
 
@@ -501,8 +514,8 @@ class PosPayLinks
                 return false;
             }
             if ($p->status === 'initiated' && StorePayments::inStore($p)) {
-                // تُلغى جلسة تمارا أولًا فلا يدفع العميل من رسالتها بعد الإلغاء
-                if ($this->payments->bnpl($req->store, 'tamara')->void($p) !== 'voided') {
+                // تُلغى جلسة المزود أولًا فلا يدفع العميل من رسالته بعد الإلغاء
+                if ($this->payments->bnpl($req->store, $p->provider)->void($p) !== 'voided') {
                     return false;
                 }
                 $p->update(['status' => 'failed', 'result_message' => 'cancelled']);

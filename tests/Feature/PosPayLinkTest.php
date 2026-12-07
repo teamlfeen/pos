@@ -69,7 +69,8 @@ class PosPayLinkTest extends TestCase
         $this->assertStringNotContainsString('محفظة مدفوعات المتجر الإلكتروني', $html);
         $this->assertStringContainsString('data-panel="link"', $html);
         $config = app(PosPayLinks::class)->forPos($this->register);
-        $this->assertSame(['mada', 'card', 'applepay', 'tabby', 'tamara'], array_column($config['methods'], 'key'));
+        $this->assertSame(['mada', 'card', 'applepay'], array_column($config['methods'], 'key'));
+        $this->assertSame(['tabby', 'tamara'], array_column($config['later'], 'key')); // قسم مستقل (TAS-3180)
         $this->assertStringContainsString('const PAY_LINK = {"methods":[{"key":"mada"', $html);
 
         // بلا دفع إلكتروني مفعّل لا يظهر الخيار، ويُرفض من الخادم
@@ -83,7 +84,7 @@ class PosPayLinkTest extends TestCase
     {
         $before = Invoice::count();
         $stock = (float) DB::table('stock_levels')->where('location_id', $this->register->location_id)->where('product_id', $this->product->id)->value('quantity');
-        $data = $this->sell(['methods' => ['mada', 'tabby'], 'phone' => '0551234567'])->assertCreated()->json();
+        $data = $this->sell(['methods' => ['mada', 'card'], 'phone' => '0551234567'])->assertCreated()->json();
         $req = PayRequest::sole();
 
         // لا فاتورة ولا خصم مخزون ولا دين على العميل قبل الدفع (#79)
@@ -98,7 +99,7 @@ class PosPayLinkTest extends TestCase
         $this->assertGreaterThan(0, $total);
         $this->assertSame($req->reference(), $data['reference']);
         $this->assertStringStartsWith('PL-', $data['reference']);
-        $this->assertSame(['mada', 'tabby'], $req->methods);
+        $this->assertSame(['mada', 'card'], $req->methods);
         // الرابط الذي يصل العميل مختصر (TAS-3099) ويفتح صفحة الدفع الكاملة
         $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{8}$/', $req->short_code);
         $this->assertSame(route('store.lfeen.short', $req->short_code), $data['pay_link']['url']);
@@ -112,7 +113,7 @@ class PosPayLinkTest extends TestCase
 
         // صفحة العميل: الطلب وسطوره والطرق المختارة فقط، والفاتورة بعد الدفع
         $this->get(route('store.lfeen', $req->token))->assertOk()->assertSee('data-invoice-pay="open"', false)->assertSee($req->reference())->assertSee('data-invoice-after', false)
-            ->assertSee($this->product->name)->assertSee('data-pay="bank"', false)->assertSee('data-pay="tabby"', false)->assertDontSee('data-pay="tamara"', false);
+            ->assertSee($this->product->name)->assertSee('data-pay="bank"', false)->assertDontSee('data-pay="tabby"', false)->assertDontSee('data-pay="tamara"', false);
         $this->post(route('store.lfeen.start', $req->token), ['method' => 'tamara'])->assertRedirect(route('store.lfeen', $req->token))->assertSessionHas('error');
 
         // يدفع بمدى
@@ -156,28 +157,66 @@ class PosPayLinkTest extends TestCase
         $this->assertSame(1, OnlinePayment::count());
     }
 
-    public function test_tabby_pays_the_link_and_the_invoice_is_issued(): void
+    /** TAS-3180: تابي من قسم «اشترِ الآن وادفع لاحقًا» ترسل رسالتها إلى العميل (send_hpp_link)، ولا رابط من المتجر */
+    public function test_tabby_texts_the_customer_itself_and_approval_issues_the_invoice(): void
     {
         $party = Party::where('establishment_id', $this->owner->establishment_id)->where('is_customer', true)->firstOrFail();
         $party->update(['credit_limit' => 1, 'balance' => 0, 'address' => ['city' => 'جدة', 'street' => 'شارع التحلية']]); // حد الائتمان لا ينطبق على رابط الدفع، والعنوان مصفوفة
         $before = Invoice::count();
-        $this->sell(['methods' => ['tabby'], 'phone' => '0559998877'], $party->id)->assertCreated();
+        $messages = \App\Models\MessageLog::count();
+        $data = $this->sell(['methods' => ['tabby'], 'phone' => '0559998877', 'via' => 'sms'], $party->id)->assertCreated()->json();
         $req = PayRequest::sole();
-        $this->assertSame([$party->id, '0559998877'], [$req->party_id, $req->phone]);
-
-        $this->post(route('store.lfeen.start', $req->token), ['method' => 'card', 'brand' => 'mada'])->assertRedirect()->assertSessionHas('error'); // ممنوعة في هذا الرابط
-        $res = $this->post(route('store.lfeen.start', $req->token), ['method' => 'tabby'])->assertRedirect();
         $p = OnlinePayment::where('provider', 'tabby')->sole();
-        $this->assertSame($p->redirect_url, $res->headers->get('Location'));
-        $this->assertSame($before, Invoice::count());
-        $back = $this->approveBnpl($p->gateway_id);
-        $this->assertStringContainsString('/lp/'.$req->token.'/back/'.$p->public_id.'/success', $back);
-        $this->get($back)->assertRedirect(route('store.lfeen', $req->token));
+        $this->assertSame([$party->id, '0559998877', 'tabby'], [$req->party_id, $req->phone, $req->sent_via]);
+        $this->assertSame(['provider', 'tabby', 'tabby'], [$data['sent']['via'], $data['sent']['provider'], $data['pay_link']['direct']]);
+        $this->assertSame($messages, \App\Models\MessageLog::count()); // لا رسالة من المتجر
+        $this->assertTrue(\App\Services\StorePayments::inStore($p));
+        $this->assertSame(['initiated', 'sess-'.$p->gateway_id, true], [$p->status, $p->checkout_id, \App\Payments\BnplSimulator::find($p->gateway_id)['sent'] ?? false]);
+
+        // صفحة رابط البطاقات لا تعرض تابي، ولا يبدأ الدفع منها
+        $this->post(route('store.lfeen.start', $req->token), ['method' => 'tabby'])->assertRedirect()->assertSessionHas('error');
+        $this->assertSame(1, OnlinePayment::count());
+        // جلسة لم يكملها العميل تبقى قابلة للإلغاء
+        $this->travel(15)->minutes();
+        app(\App\Services\StorePayments::class)->sweep();
+        $this->assertSame('initiated', $p->fresh()->status);
+
+        $this->approveBnpl($p->gateway_id);
+        app(\App\Services\StorePayments::class)->verify($p->fresh());
         $this->assertSame('paid', $p->fresh()->status);
+        $this->assertGreaterThan($before, Invoice::count());
         $invoice = Invoice::findOrFail($req->fresh()->invoice_id);
         $this->assertSame([$party->id, 'paid'], [$invoice->party_id, $invoice->payment_status]);
         $this->assertSame('tabby', $invoice->payments->sole()->meta['provider']);
         $this->assertStringContainsString('تابي', $invoice->payments->sole()->methodLabel([]));
+    }
+
+    public function test_cancelling_voids_the_tabby_session_and_a_finalized_session_is_not_cancelled(): void
+    {
+        $this->sell(['methods' => ['tabby'], 'phone' => '0559998877'])->assertCreated();
+        $req = PayRequest::sole();
+        $p = OnlinePayment::sole();
+        $this->actingAs($this->owner)->postJson(route('pos.pay-links.cancel', $req))->assertOk()->assertJsonPath('pay_link.state', 'cancelled');
+        $this->assertSame(['failed', 'EXPIRED'], [$p->fresh()->status, \App\Payments\BnplSimulator::find($p->gateway_id)['status']]);
+
+        // دفع العميل في تابي قبل الإلغاء: لا يُلغى الطلب
+        $this->sell(['methods' => ['tabby'], 'phone' => '0551112233'])->assertCreated();
+        $req2 = PayRequest::latest('id')->first();
+        $p2 = OnlinePayment::latest('id')->first();
+        \App\Payments\BnplSimulator::decide($p2->gateway_id, true);
+        $this->assertSame('completed', app(\App\Services\StorePayments::class)->bnpl($req2->store, 'tabby')->void($p2));
+    }
+
+    /** «اشترِ الآن وادفع لاحقًا» مزود واحد، ولا يُجمع مع البطاقات */
+    public function test_buy_now_pay_later_is_one_provider_and_never_mixed_with_cards(): void
+    {
+        $this->sell(['methods' => ['mada', 'tabby'], 'phone' => '0559998877'])->assertStatus(422)->assertJsonValidationErrors('pay_link.methods');
+        $this->sell(['methods' => ['cards', 'tabby'], 'phone' => '0559998877'])->assertStatus(422)->assertJsonValidationErrors('pay_link.methods');
+        $this->sell(['methods' => ['tabby', 'tamara'], 'phone' => '0559998877'])->assertStatus(422)->assertJsonValidationErrors('pay_link.methods');
+        $this->assertSame(0, PayRequest::count());
+        // رفض تابي للعميل يظهر للكاشير، ولا يبقى طلب معلّق
+        $this->sell(['methods' => ['tabby'], 'phone' => '0500000002'])->assertStatus(422)->assertJsonValidationErrors('pay_link.methods');
+        $this->assertSame('cancelled', PayRequest::sole()->status);
     }
 
     public function test_cancelled_link_issues_nothing_and_a_late_payment_is_refunded(): void

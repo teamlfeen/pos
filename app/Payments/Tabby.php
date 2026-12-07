@@ -86,6 +86,57 @@ class Tabby extends Bnpl
 
     public function start(OnlinePayment $p, array $order): array
     {
+        $data = $this->session($p, $order);
+
+        return [(string) data_get($data, 'payment.id'), (string) data_get($data, 'configuration.available_products.installments.0.web_url')];
+    }
+
+    /**
+     * «اشترِ الآن وادفع لاحقًا» من نقطة البيع (TAS-3180): جلسة بجوال العميل ورمز الفرع (merchant_code)، ثم send_hpp_link
+     * فترسل تابي رابطها هي إلى العميل برسالة نصية. مدة الجلسة لدى تابي (20 دقيقة ما لم يغيّرها مدير حساب التاجر).
+     * → [payment_id, session_id]
+     *
+     * @throws GatewayException
+     */
+    public function inStore(OnlinePayment $p, array $order, int $minutes): array
+    {
+        $data = $this->session($p, $order);
+        $session = (string) ($data['id'] ?? '');
+        if ($session === '') {
+            throw new GatewayException('Tabby session id missing', 'tabby');
+        }
+        $res = $this->http($this->token())->withBody('{}', 'application/json')->post(self::URL.'/checkout/'.rawurlencode($session).'/send_hpp_link');
+        if (! $res->successful()) {
+            $this->http($this->token())->post(self::URL.'/checkout/'.rawurlencode($session).'/cancel'); // لا جلسة معلّقة بلا رسالة
+
+            throw new GatewayException((string) ($res->json('error') ?: 'HTTP '.$res->status()), in_array($res->status(), [401, 403], true) ? 'AUTH' : 'tabby');
+        }
+
+        return [(string) data_get($data, 'payment.id'), $session];
+    }
+
+    /** يلغي جلسة الرسالة فلا يدفع العميل منها بعد الإلغاء: 'voided' ألغيت أو انتهت، و'completed' دفع العميل قبلها، وnull تعذّر السؤال */
+    public function void(OnlinePayment $p): ?string
+    {
+        if (! $p->checkout_id || ! $p->gateway_id) {
+            return 'voided';
+        }
+        if ($this->http($this->token())->post(self::URL.'/checkout/'.rawurlencode($p->checkout_id).'/cancel')->successful()) {
+            return 'voided';
+        }
+        // «session is finalized»: الحسم من حالة الدفعة
+        $status = strtoupper((string) data_get($this->payment($p->gateway_id), 'status'));
+
+        return match (true) {
+            in_array($status, ['REJECTED', 'EXPIRED'], true) => 'voided',
+            in_array($status, ['AUTHORIZED', 'CLOSED'], true) => 'completed',
+            default => null,
+        };
+    }
+
+    /** ينشئ جلسة الدفع لدى تابي، والرفض رسالة للعميل (REJECTED) @throws GatewayException */
+    private function session(OnlinePayment $p, array $order): array
+    {
         $res = $this->http($this->token())->post(self::URL.'/checkout', [
             'payment' => array_filter([
                 'amount' => self::money((float) $p->amount),
@@ -117,7 +168,7 @@ class Tabby extends Bnpl
             throw new GatewayException((string) (data_get($data, 'error') ?: 'HTTP '.$res->status()), in_array($res->status(), [401, 403], true) ? 'AUTH' : 'tabby');
         }
 
-        return [(string) data_get($data, 'payment.id'), $url];
+        return $data;
     }
 
     /**

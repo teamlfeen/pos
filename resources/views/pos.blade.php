@@ -981,9 +981,10 @@
         const BRIDGE = @json(route('terminals.bridge.start', '__T__'));
         const accounts = @json($accounts);
         const PAY_LINK = @json($payLink); // رابط الدفع (TAS-3003): {methods: [{key,label}], minutes, minutesLabel, minutesOptions} أو null
-        // تمارا ترسل رسالتها إلى العميل بنفسها (TAS-3180): خيار وحده، ولا تدخل في رابط البطاقات
-        const linkDefault = () => { const k = (PAY_LINK?.methods || []).map(m => m.key), r = k.filter(x => x !== 'tamara'); return r.length ? r : k; };
-        let linkDraft = {methods: PAY_LINK ? linkDefault() : [], phone: '', minutes: PAY_LINK?.minutes || null, via: PAY_LINK ? (PAY_LINK.send.find(v => v.key === localStorage.getItem('plVia')) || PAY_LINK.send[0]).key : null};
+        // «اشترِ الآن وادفع لاحقًا» قسم مستقل عن رابط البطاقات (TAS-3180): مزود واحد (later) يرسل رسالته إلى جوال العميل بنفسه
+        const linkDefault = () => (PAY_LINK?.methods || []).map(m => m.key);
+        const LATER = PAY_LINK?.later || [], laterName = k => LATER.find(m => m.key === k)?.label || k;
+        let linkDraft = {methods: PAY_LINK ? linkDefault() : [], later: LATER[0]?.key || null, phone: '', minutes: PAY_LINK?.minutes || null, via: PAY_LINK ? (PAY_LINK.send.find(v => v.key === localStorage.getItem('plVia')) || PAY_LINK.send[0]).key : null};
         // حقول طريقة الدفع ومرفقاتها (req = {fields: [{key,label,input,required}], attachments: [{key,label,required}]})
         const CASH_REQ = @json($cashReq), ATT_URL = @json(route('payment-attachments.store'));
         const promos = @json($promotions), TZ = @json(config('app.display_timezone'));
@@ -1010,6 +1011,7 @@
             gift: '<rect x="3.5" y="9" width="17" height="11" rx="1.5"/><path d="M12 9v11M3.5 13h17M12 9S10.5 4 8 5s0 4 4 4Zm0 0s1.5-5 4-4 0 4-4 4Z"/>',
             points: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z"/>',
             deposit: '<path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/>',
+            later: '<rect x="6.5" y="2.5" width="11" height="19" rx="2"/><path d="M11 18.5h2M9.5 8h5M9.5 11.5h3.5"/>', // رسالة المزود إلى جوال العميل
             link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
         };
         const ico = (k, cls = 'size-5') => `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ICONS.cash}</svg>`;
@@ -2256,8 +2258,8 @@
             if (needsApproval()) { if ($('payDlg').open) $('payDlg').close(); askApproval(); return; }
             $('payBtn').disabled = true; $('mPayBtn').disabled = true; $('qBtn').disabled = true; $('err').classList.add('hidden');
             // رابط الدفع بواتساب: النافذة تُفتح الآن من نقرة الكاشير ثم تُوجَّه للرسالة بعد إنشاء الرابط، فلا يحجبها المتصفح
-            const isLink = pays.some(p => p.method === 'link' && +p.amount > 0);
-            const waWin = isLink && linkDraft.via === 'whatsapp' && !linkDraft.methods.includes('tamara') ? window.open('', '_blank') : null;
+            const isLink = pays.some(p => p.method === 'link' && +p.amount > 0), isLater = isLink && pays.some(p => p.k === 'later');
+            const waWin = isLink && !isLater && linkDraft.via === 'whatsapp' ? window.open('', '_blank') : null;
             if (waWin) waWin.opener = null;
             try { await chargeLocal(); } catch (e) {
                 waWin?.close();
@@ -2281,7 +2283,7 @@
                 restaurant: RST ? RST.payload() : undefined,
                 delivery: shipPayload(),
                 items: cart.map(l => ({qid: l.so?.qid, product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, fulfilment: (f => f && f !== 'now' ? f : undefined)(fulOf(l)), quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined})),
-                pay_link: isLink ? {methods: linkDraft.methods, phone: linkDraft.phone, via: linkDraft.via, minutes: linkDraft.minutes} : undefined,
+                pay_link: isLink ? (isLater ? {methods: [linkDraft.later], phone: linkDraft.phone} : {methods: linkDraft.methods, phone: linkDraft.phone, via: linkDraft.via, minutes: linkDraft.minutes}) : undefined,
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, due_date: p.method === 'credit' ? (p.due_date || dueDefault()) : null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin, ...(['cash', 'card', 'transfer'].includes(p.method) ? payExtras(p) : {})})),
             };
             const url = requestId ? acceptUrl : `{{ route('pos.store') }}`;
@@ -2297,7 +2299,7 @@
                     linkCreated(data, waWin);
                     clear(); renderHits();
                     if ($('payDlg').open) $('payDlg').close();
-                    linkDraft = {methods: linkDefault(), phone: '', minutes: PAY_LINK.minutes, via: linkDraft.via};
+                    linkDraft = {methods: linkDefault(), later: linkDraft.later, phone: '', minutes: PAY_LINK.minutes, via: linkDraft.via};
                     return;
                 }
                 showDone(data);
@@ -2360,7 +2362,7 @@
                 : !sent.ok ? [WARN_ICON, __('تعذّر إرسال الرسالة النصية. أرسله بوسيلة أخرى.')]
                 : sent.via === 'sms' ? [OK_ICON, sent.auto ? __('أُرسلت رسالة نصية إلى :p').replace(':p', `<bdi dir="ltr">${ph}</bdi>`) : __('فُتح تطبيق الرسائل بالرابط. اضغط «إرسال» فيه.')]
                 : sent.via === 'whatsapp' ? (sent.blocked ? [WARN_ICON, `${__('افتح واتساب لإرسال الرابط:')} <a href="${esc(d.pay_link.whatsapp)}" target="_blank" rel="noopener" class="underline">${__('فتح واتساب')}</a>`] : [OK_ICON, __('فُتح واتساب بالرسالة إلى :p. اضغط «إرسال» فيه.').replace(':p', `<bdi dir="ltr">${ph}</bdi>`)])
-                : sent.via === 'tamara' ? [OK_ICON, __('أرسلت تمارا رسالة الدفع إلى :p').replace(':p', `<bdi dir="ltr">${ph}</bdi>`)]
+                : d.pay_link.direct ? [OK_ICON, __('أرسلت :name رسالة الدفع إلى :p').replace(':name', esc(laterName(d.pay_link.direct))).replace(':p', `<bdi dir="ltr">${ph}</bdi>`)]
                 : sent.via === 'qr' ? [OK_ICON, __('اعرض الرمز للعميل ليمسحه ويدفع.')]
                 : [OK_ICON, __('نُسخ الرابط. الصقه للعميل.')];
             line.innerHTML = msg.join(''); line.classList.toggle('text-red-700', !sent || !sent.ok); line.classList.toggle('dark:text-red-300', !sent || !sent.ok);
@@ -2391,7 +2393,7 @@
             const exp = st === 'open' && !d.pay_link.paying && !d.pay_link.direct; $('lwExp').classList.toggle('hidden', !exp); $('lwExp').classList.toggle('flex', exp); $('lwExpSel').value = '';
             $('dPayNote').textContent = __('صالح حتى :t. تصدر الفاتورة تلقائيًا بعد نجاح الدفع.').replace(':t', d.pay_link.expires_at);
             $('dPayLink').classList.toggle('hidden', st !== 'open' || !!d.pay_link.direct);
-            $('lwTitle').textContent = d.pay_link.direct ? __('الدفع عبر تمارا') : __('رابط الدفع'); $('lwCancel').textContent = d.pay_link.direct ? __('إلغاء طلب تمارا') : __('إلغاء الرابط');
+            $('lwTitle').textContent = d.pay_link.direct ? __('الدفع عبر :name').replace(':name', laterName(d.pay_link.direct)) : __('رابط الدفع'); $('lwCancel').textContent = d.pay_link.direct ? __('إلغاء طلب :name').replace(':name', laterName(d.pay_link.direct)) : __('إلغاء الرابط');
         }
         // نافذة الرابط: من الإصدار (مع نتيجة الإرسال) أو من قائمة «روابط الدفع»
         function linkOpen(d, sent) {
@@ -2708,8 +2710,9 @@
             ...(accOf('bank').length ? [{k: 'bank', m: 'transfer', n: __('تحويل بنكي'), accs: accOf('bank'), acc: __('إلى حساب'), ref: __('رقم التحويل')}] : []),
             ...(accOf('wallet').length ? [{k: 'wallet', m: 'transfer', n: __('محفظة إلكترونية'), accs: accOf('wallet'), acc: __('المحفظة'), ref: __('رقم العملية')}] : []),
             ...(PAY_POL.bnpl && accOf('bnpl').length ? [{k: 'bnpl', m: 'transfer', n: __('اشترِ الآن وادفع لاحقًا'), accs: accOf('bnpl'), acc: __('المزود'), ref: __('رقم الطلب')}] : []),
-            // رابط الدفع يغطي المطلوب كله، فلا يدخل في تقسيم المبلغ على أكثر من طريقة
-            ...(PAY_LINK ? [{k: 'link', m: 'link', n: __('رابط دفع'), solo: true}] : []),
+            // رابط الدفع يغطي المطلوب كله، فلا يدخل في تقسيم المبلغ على أكثر من طريقة. البطاقات في «رابط دفع»، و«اشترِ الآن وادفع لاحقًا» قسم مستقل بمزود واحد (TAS-3180)
+            ...(PAY_LINK?.methods.length ? [{k: 'link', m: 'link', n: __('رابط دفع'), solo: true}] : []),
+            ...(LATER.length ? [{k: 'later', m: 'link', n: __('رابط اشترِ الآن وادفع لاحقًا'), solo: true}] : []),
             ...(PAY_POL.credit ? [{k: 'credit', m: 'credit', n: __('على الحساب'), party: true}] : []),
         ];
         const qmList = () => QM_ALL.filter(x => !x.party || $('party').value);
@@ -2739,7 +2742,7 @@
             qReqRender();
             qMoreSync();
             if (qm === 'credit') document.querySelector('#payDlg [data-panel="credit"]').innerHTML = `${__('يُسجَّل المبلغ')} <b class="tabular-nums">${money(qDue())}</b> ${__('على حساب')} <b>${esc($('party').selectedOptions[0]?.textContent.split(' · ')[0])}</b>.<label class="mt-2 flex items-center gap-2 text-slate-500">${__('يستحق في')}<input type="date" id="qDueDate" value="${esc(qDraft.due_date || dueDefault())}" min="${todayIso()}" class="input w-40 !py-1 tabular-nums" dir="ltr" data-due oninput="POS.qDueSet(this.value)"></label>`;
-            if (qm === 'link') linkRender();
+            if (panel === 'link') linkRender();
             $('qErr').classList.add('hidden');
             const f = panel === 'cash' ? $('qTender') : panel === 'card' ? $('qCardAmt') : panel === 'transfer' ? $('qTrAmt') : panel === 'link' && !linkDraft.phone ? $('qLinkPhone') : $('qBtn');
             f.focus(); if (f.select) f.select();
@@ -2750,18 +2753,30 @@
             const ph = $('party').selectedOptions[0]?.dataset.phone || '';
             if (!linkDraft.phone || linkDraft.party !== $('party').value) { linkDraft.phone = ph || (linkDraft.party === $('party').value ? linkDraft.phone : ''); linkDraft.party = $('party').value; }
             const chk = '<svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5 9-10"/></svg>';
-            const tm = linkDraft.methods.includes('tamara');
-            $('qLinkPanel').innerHTML = `<p>${tm ? __('تصل العميل رسالة من تمارا لدفع') : __('يصل العميل رابط لدفع')} <b class="tabular-nums">${money(qDue())}</b>${$('party').value ? '' : ' ' + __('(يُنشأ له ملف عميل بجواله)')}.${tm ? '' : ' ' + __('لا تصدر الفاتورة إلا بعد نجاح الدفع، ثم تصدر تلقائيًا بالطريقة التي دفع بها.')}</p>
-                <fieldset><legend class="label">${__('طرق الدفع المسموحة في الرابط')}</legend><div class="flex flex-wrap gap-1.5">${PAY_LINK.methods.map(m => { const on = linkDraft.methods.includes(m.key); return `<button type="button" role="checkbox" aria-checked="${on}" data-lm="${m.key}" class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}">${on ? chk : ''}${esc(m.label)}</button>`; }).join('')}</div></fieldset>
-                <div><label class="label" for="qLinkPhone">${__('جوال العميل')}</label><input id="qLinkPhone" type="tel" class="input" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off" value="${esc(linkDraft.phone)}"></div>
-                ${tm ? `<p class="rounded-xl bg-slate-100 p-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">${__('ترسل تمارا رسالة الدفع إلى جوال العميل مباشرة، ولا يُرسل المتجر رابطًا. تصدر الفاتورة بعد موافقة تمارا.')}</p>` : `<fieldset><legend class="label">${__('أرسل الرابط عبر')}</legend><div class="flex flex-wrap gap-1.5" role="radiogroup">${PAY_LINK.send.map(v => { const on = linkDraft.via === v.key; return `<button type="button" role="radio" aria-checked="${on}" data-lv="${v.key}" class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}">${on ? chk : ''}${esc(v.label)}</button>`; }).join('')}</div>
-                    <p class="mt-1 text-xs text-slate-500">${esc({whatsapp: __('يُفتح واتساب بالرسالة جاهزة للعميل.'), sms: viaOf('sms')?.auto ? __('تُرسل الرسالة تلقائيًا إلى جوال العميل.') : __('يُفتح تطبيق الرسائل على الجهاز بالرسالة جاهزة.'), qr: __('يظهر رمز يمسحه العميل بجواله.'), copy: __('يُنسخ الرابط لتلصقه في أي تطبيق.')}[linkDraft.via] || '')}</p></fieldset>
-                <div><label class="label" for="qLinkHours">${__('صلاحية الرابط')}</label><select id="qLinkHours" class="input">${(PAY_LINK.minutesOptions || []).map(o => `<option value="${o.m}" ${o.m === +linkDraft.minutes ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
-                    <p class="mt-1 text-xs text-slate-500">${__('تتابع البيع بعد إرساله، ويصلك تنبيه عند الدفع.')}</p></div>`}`;
-            $('qLinkPanel').querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { const k = b.dataset.lm; linkDraft.methods = linkDraft.methods.includes(k) ? linkDraft.methods.filter(x => x !== k) : k === 'tamara' ? ['tamara'] : [...linkDraft.methods.filter(x => x !== 'tamara'), k]; linkRender(); });
-            $('qLinkPanel').querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { linkDraft.via = b.dataset.lv; linkRender(); $('qLinkPanel').querySelector(`[data-lv="${b.dataset.lv}"]`)?.focus(); });
+            const pill = on => `flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}`;
+            const newParty = $('party').value ? '' : ' ' + __('(يُنشأ له ملف عميل بجواله)');
+            const phoneField = `<div><label class="label" for="qLinkPhone">${__('جوال العميل')}</label><input id="qLinkPhone" type="tel" class="input" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off" value="${esc(linkDraft.phone)}"></div>`;
+            if (qm === 'later') {
+                // مزود واحد يرسل رسالة الدفع إلى جوال العميل من واجهته، لا رابط من المتجر (TAS-3180)
+                const nm = esc(laterName(linkDraft.later));
+                $('qLinkPanel').innerHTML = `<p>${__('تصل العميل رسالة من :name لدفع').replace(':name', nm)} <b class="tabular-nums">${money(qDue())}</b>${newParty}.</p>
+                    <fieldset><legend class="label">${__('المزود')}</legend><div class="flex flex-wrap gap-1.5" role="radiogroup">${LATER.map(m => { const on = linkDraft.later === m.key; return `<button type="button" role="radio" aria-checked="${on}" data-ll="${m.key}" class="${pill(on)}">${on ? chk : ''}${esc(m.label)}</button>`; }).join('')}</div></fieldset>
+                    ${phoneField}
+                    <p class="rounded-xl bg-slate-100 p-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">${__('ترسل :name رسالة الدفع إلى جوال العميل مباشرة، ولا يُرسل المتجر رابطًا. تصدر الفاتورة بعد موافقة :name.').replaceAll(':name', nm)}</p>`;
+                $('qLinkPanel').querySelectorAll('[data-ll]').forEach(b => b.onclick = () => { linkDraft.later = b.dataset.ll; linkRender(); $('qLinkPanel').querySelector(`[data-ll="${b.dataset.ll}"]`)?.focus(); });
+            } else {
+                $('qLinkPanel').innerHTML = `<p>${__('يصل العميل رابط لدفع')} <b class="tabular-nums">${money(qDue())}</b>${newParty}. ${__('لا تصدر الفاتورة إلا بعد نجاح الدفع، ثم تصدر تلقائيًا بالطريقة التي دفع بها.')}</p>
+                    <fieldset><legend class="label">${__('طرق الدفع المسموحة في الرابط')}</legend><div class="flex flex-wrap gap-1.5">${PAY_LINK.methods.map(m => { const on = linkDraft.methods.includes(m.key); return `<button type="button" role="checkbox" aria-checked="${on}" data-lm="${m.key}" class="${pill(on)}">${on ? chk : ''}${esc(m.label)}</button>`; }).join('')}</div></fieldset>
+                    ${phoneField}
+                    <fieldset><legend class="label">${__('أرسل الرابط عبر')}</legend><div class="flex flex-wrap gap-1.5" role="radiogroup">${PAY_LINK.send.map(v => { const on = linkDraft.via === v.key; return `<button type="button" role="radio" aria-checked="${on}" data-lv="${v.key}" class="${pill(on)}">${on ? chk : ''}${esc(v.label)}</button>`; }).join('')}</div>
+                        <p class="mt-1 text-xs text-slate-500">${esc({whatsapp: __('يُفتح واتساب بالرسالة جاهزة للعميل.'), sms: viaOf('sms')?.auto ? __('تُرسل الرسالة تلقائيًا إلى جوال العميل.') : __('يُفتح تطبيق الرسائل على الجهاز بالرسالة جاهزة.'), qr: __('يظهر رمز يمسحه العميل بجواله.'), copy: __('يُنسخ الرابط لتلصقه في أي تطبيق.')}[linkDraft.via] || '')}</p></fieldset>
+                    <div><label class="label" for="qLinkHours">${__('صلاحية الرابط')}</label><select id="qLinkHours" class="input">${(PAY_LINK.minutesOptions || []).map(o => `<option value="${o.m}" ${o.m === +linkDraft.minutes ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
+                        <p class="mt-1 text-xs text-slate-500">${__('تتابع البيع بعد إرساله، ويصلك تنبيه عند الدفع.')}</p></div>`;
+                $('qLinkPanel').querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { const k = b.dataset.lm; linkDraft.methods = linkDraft.methods.includes(k) ? linkDraft.methods.filter(x => x !== k) : [...linkDraft.methods, k]; linkRender(); });
+                $('qLinkPanel').querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { linkDraft.via = b.dataset.lv; linkRender(); $('qLinkPanel').querySelector(`[data-lv="${b.dataset.lv}"]`)?.focus(); });
+                $('qLinkHours').onchange = e => { linkDraft.minutes = +e.target.value; };
+            }
             $('qLinkPhone').oninput = e => { linkDraft.phone = e.target.value.trim(); };
-            if ($('qLinkHours')) $('qLinkHours').onchange = e => { linkDraft.minutes = +e.target.value; };
             $('qLinkPhone').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('payForm').requestSubmit(); } };
         }
         // الطرق تحت النوع المختار (أزرار)، ورقم المرجع وحقول الطريقة ومرفقاتها حسب إعدادها
@@ -2883,7 +2898,7 @@
         // ===== حقل طريقة الدفع (TAS-2900) =====
         // الوصف تحت اسم الطريقة: الحسابات أو الأجهزة المتاحة تحتها، أو العميل للآجل
         const qSub = x => x.m === 'card' ? (terminals.length > 1 ? terminals.length + ' ' + __('أجهزة') : terminals[0]?.name || '')
-            : x.m === 'link' ? PAY_LINK.methods.map(m => m.label).join(__('، '))
+            : x.k === 'later' ? __('رسالة إلى جوال العميل من :p').replace(':p', LATER.map(m => m.label).join(__(' أو '))) : x.m === 'link' ? PAY_LINK.methods.map(m => m.label).join(__('، '))
             : x.accs ? x.accs.map(a => a.name).join(__('، ')) : x.m === 'credit' ? __('على حساب') + ' ' + ($('party').selectedOptions[0]?.textContent.split(' · ')[0] || '') : __('الدرج');
         const splitRows = () => pays.filter(p => !PRE.includes(p.method));
         // أرصدة العميل في آخر القائمة: تظهر حين تظهر أزرارها (syncPoints وsyncDeposit)، والمضاف منها يظهر في الجدول أعلاه
@@ -3032,7 +3047,8 @@
             }
             if (x.m === 'credit') return {pay: {k: 'credit', method: 'credit', amount: money(due), due_date: $('qDueDate')?.value || dueDefault()}};
             if (x.m === 'link') {
-                if (!linkDraft.methods.length) return {err: __('اختر طريقة دفع واحدة على الأقل للرابط.'), el: $('qLinkPanel').querySelector('[data-lm]')};
+                if (x.k === 'later' && !LATER.some(m => m.key === linkDraft.later)) return {err: __('اختر مزود «اشترِ الآن وادفع لاحقًا».'), el: $('qLinkPanel').querySelector('[data-ll]')};
+                if (x.k === 'link' && !linkDraft.methods.length) return {err: __('اختر طريقة دفع واحدة على الأقل للرابط.'), el: $('qLinkPanel').querySelector('[data-lm]')};
                 if (String(linkDraft.phone).replace(/\D/g, '').length < 9) return {err: __('اكتب جوال العميل الذي يصله رابط الدفع.'), el: $('qLinkPhone')};
                 // جوال عميل مسجل: يُختار في الشاشة أولًا لتظهر أسعاره وخصوماته في المطلوب قبل الإصدار (الخادم يستعمله كذلك)
                 const tel = v => String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^(00)?966/, '0').replace(/^5/, '05');
@@ -3040,10 +3056,10 @@
                 if (known) {
                     const before = qDue();
                     $('party').value = known.value; $('party').dispatchEvent(new Event('change', {bubbles: true}));
-                    qMethod('link');
+                    qMethod(x.k);
                     if (Math.abs(qDue() - before) > 0.004) return {err: __('الجوال لعميل مسجل (:name)، فاخترناه وتغيّر المطلوب حسب أسعاره. راجع المبلغ ثم أصدر الفاتورة.').replace(':name', known.textContent.split(' · ')[0]), el: $('qBtn')};
                 }
-                return {pay: {k: 'link', method: 'link', amount: money(due)}};
+                return {pay: {k: x.k, method: 'link', amount: money(due)}};
             }
             const el = x.m === 'card' ? $('qCardAmt') : $('qTrAmt'), amt = Math.min(due, num(el.value || 0));
             if (!(amt > 0)) return {err: __('أدخل المبلغ.'), el};

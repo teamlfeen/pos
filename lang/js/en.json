@@ -1631,9 +1631,13 @@
     "إيقاف الحساب يخرجه من اللوحة فورًا، وتعود تذاكره المفتوحة بلا مسؤول. متابعة؟": "Disabling signs the user out immediately and unassigns their open tickets. Continue?",
     "حذف الدور نهائيًا؟": "Delete this role permanently?",
     "حذف القسم؟ تصير أدواره عامة.": "Delete this department? Its roles become general.",
-    "تصل العميل رسالة من تمارا لدفع": "The customer gets a Tamara message to pay",
-    "ترسل تمارا رسالة الدفع إلى جوال العميل مباشرة، ولا يُرسل المتجر رابطًا. تصدر الفاتورة بعد موافقة تمارا.": "Tamara texts the payment request straight to the customer's mobile; the store sends no link. The invoice is issued once Tamara approves.",
-    "أرسلت تمارا رسالة الدفع إلى :p": "Tamara sent the payment message to :p",
-    "الدفع عبر تمارا": "Pay with Tamara",
-    "إلغاء طلب تمارا": "Cancel the Tamara request"
+    "تصل العميل رسالة من :name لدفع": "The customer gets a :name message to pay",
+    "ترسل :name رسالة الدفع إلى جوال العميل مباشرة، ولا يُرسل المتجر رابطًا. تصدر الفاتورة بعد موافقة :name.": ":name texts the payment request straight to the customer's mobile; the store sends no link. The invoice is issued once :name approves.",
+    "أرسلت :name رسالة الدفع إلى :p": ":name sent the payment message to :p",
+    "الدفع عبر :name": "Pay with :name",
+    "إلغاء طلب :name": "Cancel the :name request",
+    "رابط اشترِ الآن وادفع لاحقًا": "Buy now, pay later link",
+    "اختر مزود «اشترِ الآن وادفع لاحقًا».": "Pick the “Buy now, pay later” provider.",
+    "رسالة إلى جوال العميل من :p": "A message to the customer's mobile from :p",
+    " أو ": " or "
 }

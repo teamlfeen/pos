@@ -63,7 +63,7 @@ class PosPayLinkTamaraTest extends TestCase
         $req = PayRequest::sole();
         $p = OnlinePayment::sole();
 
-        $this->assertSame(['tamara', true, null], [$data['sent']['via'], $data['pay_link']['direct'], $data['pay_link']['qr'] ?? null]);
+        $this->assertSame(['provider', 'tamara', 'tamara', null], [$data['sent']['via'], $data['sent']['provider'], $data['pay_link']['direct'], $data['pay_link']['qr'] ?? null]);
         $this->assertSame(['tamara', 'open'], [$req->sent_via, $req->state()]);
         $this->assertSame($messages, MessageLog::count()); // لا رسالة من المتجر
         $this->assertSame(['tamara', 'initiated', 'pos'], [$p->provider, $p->status, $p->source]);

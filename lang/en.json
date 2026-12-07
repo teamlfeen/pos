@@ -18190,10 +18190,10 @@
     "استرداد دفعة": "Refund a payment",
     "يُسترد من المزود إلى العميل مباشرة. إلغاء الاشتراك أو الإضافة يتم من صفحة المتجر.": "Refunded by the provider straight to the customer. Cancel the subscription or add-on from the store page.",
     "تعذّر الاسترداد التلقائي من :provider.": "Automatic refund from :provider failed.",
-    "أرسلت تمارا رسالة الدفع إلى جوال العميل، ولا رابط من المتجر لهذا الطلب.": "Tamara sent the payment message to the customer's mobile; there is no store link for this order.",
-    "تمارا متاحة عند البيع من نقطة البيع فقط.": "Tamara is available only when selling from the point of sale.",
-    "تمارا ترسل رسالة الدفع إلى العميل بنفسها، فاخترها وحدها دون البطاقات أو تابي.": "Tamara sends the payment message to the customer itself, so pick it alone, without cards or Tabby.",
-    "تمارا غير متاحة الآن في متجرك.": "Tamara is not available in your store right now.",
-    "الدفع داخل المتجر غير مفعّل في حساب تمارا. اطلب تفعيله من تمارا، أو اختر طريقة أخرى.": "In-store payment is not enabled on the Tamara account. Ask Tamara to enable it, or pick another method.",
-    "تعذّر إرسال طلب تمارا الآن. حاول بعد قليل أو اختر طريقة أخرى.": "The Tamara request could not be sent right now. Try again shortly or pick another method."
+    "أرسل المزود رسالة الدفع إلى جوال العميل، ولا رابط من المتجر لهذا الطلب.": "The provider sent the payment message to the customer's mobile; there is no store link for this order.",
+    "«اشترِ الآن وادفع لاحقًا» متاح عند البيع من نقطة البيع فقط.": "“Buy now, pay later” is available only when selling from the point of sale.",
+    "«اشترِ الآن وادفع لاحقًا» مستقل عن رابط البطاقات: اختر مزودًا واحدًا فقط.": "“Buy now, pay later” is separate from the card link: pick one provider only.",
+    ":p غير متاحة الآن في متجرك.": ":p is not available in your store right now.",
+    "الدفع داخل المتجر غير مفعّل في حساب :p. اطلب تفعيله من :p، أو اختر طريقة أخرى.": "In-store payment is not enabled on the :p account. Ask :p to enable it, or pick another method.",
+    "تعذّر إرسال طلب :p الآن. حاول بعد قليل أو اختر طريقة أخرى.": "The :p request could not be sent right now. Try again shortly or pick another method."
 }
