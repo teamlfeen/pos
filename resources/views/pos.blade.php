@@ -2048,7 +2048,7 @@
                 const res = await fetch(`{{ route('pos.returns.lookup') }}?q=${encodeURIComponent(q)}`, {headers: {'Accept': 'application/json'}});
                 const data = await res.json();
                 if (!res.ok) throw new Error(errText(data));
-                rInv = data; rM = 'exchange'; renderReturn(); $('rForm').classList.remove('hidden'); $('rHint').classList.add('hidden');
+                rInv = data; rM = data.bnpl.some(b => b.left > 0) && data.bnpl_refund !== 'any' ? 'bnpl' : 'exchange'; renderReturn(); $('rForm').classList.remove('hidden'); $('rHint').classList.add('hidden');
                 $('rItems').querySelector('input[data-rq]:not([disabled])')?.focus();
             } catch (err) { $('rErr').textContent = err.message === 'Failed to fetch' ? __('المرتجع يحتاج إلى اتصال بالخادم.') : err.message; $('rErr').classList.remove('hidden'); $('rForm').classList.add('hidden'); $('rQ').select(); }
         });
@@ -2064,13 +2064,20 @@
                 </div>
                 ${it.track ? `<div class="mt-2 flex flex-wrap gap-1.5" dir="ltr">${it.serials.length ? it.serials.map(sn => `<label class="badge cursor-pointer gap-1 font-mono has-[:checked]:bg-brand-600 has-[:checked]:text-on-brand"><input type="checkbox" data-rsn="${i}" value="${esc(sn)}" class="sr-only">${esc(sn)}</label>`).join('') : `<span class="text-xs text-slate-500">${__('أُرجعت كل القطع')}</span>`}</div>` : ''}
             </div>`).join('');
-            const off = {credit: !v.party, card: !terminals.length, transfer: !accounts.length};
-            if (off[rM]) rM = 'exchange';
-            $('rMethods').innerHTML = RM.map(x => `<button type="button" role="tab" data-rm="${x.k}" aria-selected="${x.k === rM}" ${off[x.k] ? 'disabled title="' + (x.k === 'credit' ? __('الفاتورة بدون عميل') : __('غير متاح')) + '"' : ''} class="btn ${x.k === rM ? 'btn-primary' : 'btn-ghost'} !px-2 disabled:opacity-40">${x.n}</button>`).join('');
+            // تابي وتمارا (TAS-3200): الرد عبر المزود، والسياسة تحدد هل يُتاح الاستبدال وغيره
+            const bLeft = v.bnpl.reduce((s, b) => s + b.left, 0), bName = [...new Set(v.bnpl.map(b => b.name))].join(__(' و'));
+            const bOnly = v.bnpl.length && v.bnpl_refund !== 'any' && v.bnpl.reduce((s, b) => s + b.amount, 0) >= v.total - 0.01;
+            const off = {credit: !v.party, card: !terminals.length, transfer: !accounts.length, bnpl: bLeft <= 0};
+            if (bOnly) ['cash', 'card', 'transfer', 'credit', 'gift_card', ...(v.bnpl_refund === 'same' ? ['exchange'] : [])].forEach(k => off[k] = 'policy');
+            if (off[rM]) rM = bLeft > 0 ? 'bnpl' : 'exchange';
+            const RMs = v.bnpl.length ? [{k: 'bnpl', n: bName}, ...RM] : RM;
+            $('rMethods').innerHTML = RMs.map(x => `<button type="button" role="tab" data-rm="${x.k}" aria-selected="${x.k === rM}" ${off[x.k] ? 'disabled title="' + (off[x.k] === 'policy' ? __('سياسة المنشأة: يُرد المبلغ عبر :x').replace(':x', bName) : x.k === 'credit' ? __('الفاتورة بدون عميل') : __('غير متاح')) + '"' : ''} class="btn ${x.k === rM ? 'btn-primary' : 'btn-ghost'} !px-2 disabled:opacity-40">${x.n}</button>`).join('');
             $('rCard').classList.toggle('hidden', rM !== 'card'); $('rCard').classList.toggle('grid', rM === 'card');
             $('rTransfer').classList.toggle('hidden', rM !== 'transfer'); $('rTransfer').classList.toggle('grid', rM === 'transfer');
             const pre = v.paid_by.filter(m => ['points', 'gift_card'].includes(m)).map(m => m === 'points' ? __('النقاط') : __('بطاقة الهدية'));
-            $('rNote').textContent = ({exchange: __('يصدر إشعار دائن ويتحول المبلغ رصيدًا يُخصم من السلة الحالية — أضف الأصناف البديلة بعدها. الزيادة يدفعها العميل، والباقي يبقى على قسيمة.'), gift_card: __('يصدر قسيمة رصيد استرجاع بالمبلغ يستخدمها العميل لاحقًا.'), credit: __('يُخصم المبلغ من رصيد العميل.'), cash: __('يُصرف من درج هذا الصندوق.'), card: __('يُسجَّل ردًا على البطاقة من جهاز الشبكة.'), transfer: __('يُسجَّل تحويلًا من الحساب المختار.')}[rM])
+            if (bLeft > 0 && rM !== 'bnpl' && v.bnpl_refund !== 'any' && !(rM === 'exchange' && v.bnpl_refund === 'same_or_exchange')) pre.push(bName);
+            const bOnline = v.bnpl.some(b => b.online && b.left > 0);
+            $('rNote').textContent = ({bnpl: bOnline ? __('يُسترد المبلغ آليًا عبر :x، وتُخفَّض أقساط العميل بقدره.').replace(':x', bName) : __('يُسجَّل ردًا على حساب :x. نفّذ الاسترداد من بوابة :x.').replaceAll(':x', bName),exchange: __('يصدر إشعار دائن ويتحول المبلغ رصيدًا يُخصم من السلة الحالية — أضف الأصناف البديلة بعدها. الزيادة يدفعها العميل، والباقي يبقى على قسيمة.'), gift_card: __('يصدر قسيمة رصيد استرجاع بالمبلغ يستخدمها العميل لاحقًا.'), credit: __('يُخصم المبلغ من رصيد العميل.'), cash: __('يُصرف من درج هذا الصندوق.'), card: __('يُسجَّل ردًا على البطاقة من جهاز الشبكة.'), transfer: __('يُسجَّل تحويلًا من الحساب المختار.')}[rM])
                 + (pre.length ? ' ' + __('ما سُدِّد بـ:x يُردّ إليها تلقائيًا بنسبته.').replace(':x', pre.join(__(' و'))) : '');
             rSum();
         }
@@ -2112,7 +2119,7 @@
                 $('rForm').classList.add('hidden'); $('rFind').classList.add('hidden');
                 $('rDone').innerHTML = `<div class="text-lg font-bold">${__('تم إصدار إشعار دائن')} <a href="${data.show_url}" target="_blank" dir="ltr" class="underline">${esc(data.number)}</a></div>
                     <div class="mt-1 text-3xl font-bold tabular-nums">${money(data.total)}</div>
-                    <div class="mt-1 text-sm text-slate-500">${data.refunds.filter(r => r.amount > 0).map(r => names[r.method] + ' ' + money(r.amount)).join(' · ')}</div>
+                    <div class="mt-1 text-sm text-slate-500">${data.refunds.filter(r => r.amount > 0).map(r => (r.label || names[r.method]) + ' ' + money(r.amount)).join(' · ')}</div>
                     ${data.credit ? `<div class="mx-auto mt-3 max-w-sm rounded-xl border border-dashed border-slate-400 p-3 text-sm dark:border-slate-500">${__('القسيمة')} <b dir="ltr">${esc(data.credit.masked)}</b> · ${__('الرصيد')} <b class="tabular-nums">${money(data.credit.balance)}</b>${data.credit.pin ? ` · ${__('الرمز')} <b dir="ltr">${esc(data.credit.pin)}</b>` : ''}${data.exchange ? `<div class="mt-1 text-xs text-slate-500">${__('أُضيفت للسلة — أضف الأصناف البديلة ثم ادفع.')}</div>` : ''}</div>` : ''}
                     <div class="mt-4 grid grid-cols-2 gap-2"><button type="button" class="btn btn-primary" data-print-refund>${__('طباعة الإشعار')}</button>${data.credit ? `<a href="${data.credit.print_url}?format=80" target="_blank" class="btn btn-ghost">${__('طباعة القسيمة')}</a>` : `<a href="${data.pdf_url}" target="_blank" class="btn btn-ghost">PDF</a>`}</div>
                     <button type="button" class="btn btn-ghost mt-2 w-full" onclick="document.getElementById('retDlg').close()">${data.exchange ? __('متابعة الاستبدال') : __('تم')} <kbd class="kbd">Esc</kbd></button>`;

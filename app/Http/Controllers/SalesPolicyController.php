@@ -60,6 +60,7 @@ class SalesPolicyController extends Controller
                     'exchange_days' => ['nullable', 'integer', 'min:0', 'max:365'],
                     'conditions' => ['nullable', 'string', 'max:600'],
                     'print' => ['boolean'],
+                    'bnpl_refund' => ['nullable', Rule::in(array_keys(SalesPolicy::BNPL_REFUNDS))],
                 ]);
                 $policies['returns'] = [
                     'enabled' => (bool) ($data['enabled'] ?? false),
@@ -67,6 +68,7 @@ class SalesPolicyController extends Controller
                     'exchange_days' => $data['exchange_days'] ?? null,
                     'conditions' => trim((string) ($data['conditions'] ?? '')) ?: null,
                     'print' => (bool) ($data['print'] ?? false),
+                    'bnpl_refund' => $data['bnpl_refund'] ?? 'same_or_exchange',
                 ];
                 $msg = __('تم حفظ سياسة المرتجع والاستبدال.');
                 break;

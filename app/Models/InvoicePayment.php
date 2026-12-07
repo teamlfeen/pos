@@ -42,6 +42,9 @@ class InvoicePayment extends Model
 
             return __('رابط الدفع').' — '.$label.(! empty($this->meta['last4']) ? ' •••• '.$this->meta['last4'] : '');
         }
+        if (! empty($this->meta['bnpl_of'])) { // رد مرتجع إلى تابي أو تمارا (TAS-3200)
+            return __('استرداد عبر :provider', ['provider' => __((string) ($this->meta['label'] ?? ''))]);
+        }
         if ($this->method === 'gift_card' && $this->giftCard) {
             return GiftCard::TYPES[$this->giftCard->type] ?? ($methods['gift_card'] ?? 'بطاقة هدية');
         }

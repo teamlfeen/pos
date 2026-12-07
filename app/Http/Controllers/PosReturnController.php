@@ -7,6 +7,7 @@ use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Services\ReturnService;
+use App\Support\SalesPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -47,7 +48,7 @@ class PosReturnController extends Controller
             'items.*.quantity' => ['nullable', 'numeric', 'min:0'],
             'items.*.serials' => ['nullable', 'array', 'max:1000'],
             'items.*.serials.*' => ['string', 'max:60'],
-            'refund.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'gift_card', 'exchange'])],
+            'refund.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'gift_card', 'exchange', 'bnpl'])],
             'refund.payment_terminal_id' => ['nullable', 'integer'],
             'refund.financial_account_id' => ['nullable', 'integer'],
             'refund.reference' => ['nullable', 'string', 'max:100'],
@@ -71,7 +72,7 @@ class PosReturnController extends Controller
             'id' => $note->id,
             'number' => $note->number,
             'total' => (float) $note->total,
-            'refunds' => $note->payments->map(fn ($p) => ['method' => $p->method, 'amount' => (float) $p->amount])->values(),
+            'refunds' => $note->payments->map(fn ($p) => ['method' => $p->method, 'amount' => (float) $p->amount, 'label' => isset($p->meta['bnpl_of']) ? $p->meta['label'] : null])->values(),
             'show_url' => route('invoices.show', $note),
             'print_url' => route('invoices.print', [$note, 'autoprint' => 1]),
             'pdf_url' => route('invoices.pdf', $note),
@@ -129,6 +130,9 @@ class PosReturnController extends Controller
             'buyer' => $invoice->buyer_name,
             'total' => (float) $invoice->total,
             'paid_by' => $invoice->payments->pluck('method')->unique()->values(),
+            // تابي وتمارا (TAS-3200): الرد عبر المزود حسب سياسة المنشأة
+            'bnpl' => collect(ReturnService::bnplPayments($invoice))->map(fn ($b) => ['name' => $b['name'], 'amount' => $b['amount'], 'left' => $b['left'], 'online' => (bool) $b['online_payment_id']])->values(),
+            'bnpl_refund' => SalesPolicy::for($invoice->establishment)['returns']['bnpl_refund'],
             'returned_total' => (float) $notes->sum('total'),
             'returns' => $notes->map(fn ($n) => ['number' => $n->number, 'total' => (float) $n->total, 'url' => route('invoices.show', $n)])->values(),
             'show_url' => route('invoices.show', $invoice),

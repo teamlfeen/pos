@@ -83,6 +83,7 @@
                         {!! $row(__('مدة الاسترجاع'), $days($ret['days'], 'بلا حد')) !!}
                         {!! $row(__('مدة الاستبدال'), $days($ret['exchange_days'] ?? $ret['days'], 'بلا حد')) !!}
                     @endif
+                    {!! $row(__('رد فواتير تابي وتمارا'), __(SalesPolicy::BNPL_REFUNDS[$ret['bnpl_refund']])) !!}
                     {!! $row(__('الطباعة على الفاتورة'), $ret['print'] ? __('تُطبع ضمن شروط الفاتورة') : __('لا تُطبع')) !!}
                 </dl>
                 <p class="mt-3 rounded-xl bg-slate-50 p-3 text-sm leading-6 dark:bg-slate-900" data-returns-text>{{ SalesPolicy::returnsText($est) }}</p>
@@ -187,6 +188,8 @@
         <label class="fd-check sm:col-span-2"><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1"><span><span class="block font-medium">{{ __('قبول المرتجع') }}</span><span class="text-xs text-slate-500">{{ __('بدونه يحتاج كل مرتجع موافقة مدير') }}</span></span></label>
         <div><label class="label">{{ __('مدة الاسترجاع (أيام)') }}</label><input name="days" type="number" class="input" min="0" max="365" inputmode="numeric" placeholder="{{ __('بلا حد') }}"></div>
         <div><label class="label">{{ __('مدة الاستبدال (أيام)') }}</label><input name="exchange_days" type="number" class="input" min="0" max="365" inputmode="numeric" placeholder="{{ __('مثل مدة الاسترجاع') }}"></div>
+        <div class="sm:col-span-2"><label class="label" for="ret-bnpl">{{ __('رد فواتير تابي وتمارا') }}</label><select id="ret-bnpl" name="bnpl_refund" class="input">@foreach (SalesPolicy::BNPL_REFUNDS as $k => $l)<option value="{{ $k }}">{{ __($l) }}</option>@endforeach</select>
+            <p class="mt-1 text-xs text-slate-500">{{ __('العميل يقسّط المبلغ عند المزود، ورده عبر المزود يخفّض أقساطه. ورابط الدفع يُسترد آليًا، والدفعة المسجَّلة يدويًا تستردها من بوابة المزود.') }}</p></div>
         <div class="sm:col-span-2"><label class="label">{{ __('الشروط') }}</label><textarea name="conditions" class="input" rows="3" maxlength="600" placeholder="{{ __('مثل: أن يكون المنتج بحالته الأصلية وبتغليفه مع الفاتورة. ولا تُسترجع العطور المفتوحة.') }}"></textarea></div>
         <label class="fd-check sm:col-span-2"><input type="hidden" name="print" value="0"><input type="checkbox" name="print" value="1"><span><span class="block font-medium">{{ __('طباعة السياسة على الفاتورة') }}</span><span class="text-xs text-slate-500">{{ __('تُضاف بندًا في آخر شروط الفاتورة') }}</span></span></label>
     </x-form-dialog>

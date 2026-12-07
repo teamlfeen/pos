@@ -7,14 +7,17 @@ use App\Models\FinancialAccount;
 use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\PayRequest;
 use App\Models\ProductRecall;
 use App\Models\ProductRecallContact;
 use App\Services\ReleaseSlips;
 use App\Services\ReturnService;
-use App\Support\InvoicePdf;
 use App\Support\Barcode;
+use App\Support\InvoicePdf;
 use App\Support\InvoiceView;
 use App\Support\Spreadsheet;
+use App\Support\StoreDomain;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -59,7 +62,7 @@ class InvoiceController extends Controller
         $totals = (clone $query)->selectRaw('kind, COUNT(*) c, SUM(total) t, SUM(vat) v')->groupBy('kind')->get()->keyBy('kind');
 
         // طلبات نقطة البيع على رابط دفع لم يُدفع بعد (TAS-3017): لا فاتورة لها حتى يُدفع
-        $pendingLinks = \App\Models\PayRequest::with('party:id,name,phone', 'register:id,name,branch_id')->where('establishment_id', $user->establishment_id)
+        $pendingLinks = PayRequest::with('party:id,name,phone', 'register:id,name,branch_id')->where('establishment_id', $user->establishment_id)
             ->whereNull('invoice_id')->whereNotNull('cash_register_id')->where('status', 'open')->where('expires_at', '>', now())
             ->whereHas('register', fn ($q) => $q->whereIn('branch_id', $user->branchIds()))->latest('id')->limit(20)->get();
 
@@ -76,7 +79,7 @@ class InvoiceController extends Controller
     {
         $this->authorizeInvoice($request, $invoice);
         if ($request->header('X-Peek')) { // نافذة التفاصيل المنبثقة من القائمة
-            return view('invoices._peek', ['invoice' => $invoice->load('items', 'payments', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice', 'creditNotes:id,public_id,original_invoice_id,number,issued_at,total'), 'view' => \App\Support\InvoiceView::data($invoice)]);
+            return view('invoices._peek', ['invoice' => $invoice->load('items', 'payments', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice', 'creditNotes:id,public_id,original_invoice_id,number,issued_at,total'), 'view' => InvoiceView::data($invoice)]);
         }
         $invoice->load('items.location.branch', 'releaseSlips', 'payments.terminal', 'payments.financialAccount', 'payments.movement.attachments', 'party', 'branch', 'cashRegister', 'user', 'originalInvoice', 'quotation:id,public_id,number,order_number');
         $returned = InvoiceItem::whereIn('original_item_id', $invoice->items->pluck('id'))
@@ -142,7 +145,7 @@ class InvoiceController extends Controller
         $log = $meta['reprints'] ?? [];
         $format = $request->query('format') === 'a4' ? 'a4' : 'thermal';
         $prev = end($log) ?: null;
-        if ($prev && $prev['user_id'] === $request->user()->id && $prev['format'] === $format && now()->diffInSeconds(\Carbon\Carbon::parse($prev['at'])->addMinute(), false) > 0) {
+        if ($prev && $prev['user_id'] === $request->user()->id && $prev['format'] === $format && now()->diffInSeconds(Carbon::parse($prev['at'])->addMinute(), false) > 0) {
             return;
         }
         $log[] = ['user_id' => $request->user()->id, 'name' => $request->user()->name, 'at' => now()->toIso8601String(), 'format' => $format];
@@ -223,7 +226,7 @@ class InvoiceController extends Controller
     {
         $invoice = Invoice::where('public_token', $token)->where('status', 'issued')->firstOrFail();
 
-        return view('invoices.a4', InvoiceView::printable($invoice, 'a4') + ['pdfUrl' => \App\Support\StoreDomain::route('invoices.public.pdf', $token), 'public' => true]);
+        return view('invoices.a4', InvoiceView::printable($invoice, 'a4') + ['pdfUrl' => StoreDomain::route('invoices.public.pdf', $token), 'public' => true]);
     }
 
     public function publicPdf(string $token): Response
@@ -242,7 +245,7 @@ class InvoiceController extends Controller
             'items' => ['required', 'array'],
             'items.*.invoice_item_id' => ['required', 'integer'],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0'],
-            'refund.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'gift_card'])],
+            'refund.method' => ['required', Rule::in(['cash', 'card', 'transfer', 'credit', 'gift_card', 'bnpl'])],
             'refund.payment_terminal_id' => ['nullable', 'integer'],
             'refund.financial_account_id' => ['nullable', 'integer'],
             'refund.reference' => ['nullable', 'string', 'max:100'],

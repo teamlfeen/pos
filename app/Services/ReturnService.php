@@ -4,13 +4,16 @@ namespace App\Services;
 
 use App\Models\CashRegister;
 use App\Models\CustomerGoalReward;
+use App\Models\FinancialAccount;
 use App\Models\GiftCard;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\InvoicePayment;
+use App\Models\OnlinePayment;
 use App\Models\Product;
 use App\Models\SerialNumber;
 use App\Models\User;
+use App\Payments\Bnpl;
 use App\Support\DocumentNumber;
 use App\Support\SalesPolicy;
 use App\Support\ZatcaQr;
@@ -86,8 +89,12 @@ class ReturnService
         if ($refund['method'] === 'credit' && ! $original->party) {
             throw ValidationException::withMessages(['refund' => __('الإرجاع على الحساب يحتاج اختيار عميل.')]);
         }
+        $bnpl = self::bnplPayments($original);
+        if ($refund['method'] === 'bnpl' && ! $bnpl) {
+            throw ValidationException::withMessages(['refund' => __('الفاتورة غير مدفوعة بتابي أو تمارا.')]);
+        }
 
-        return DB::transaction(function () use ($original, $register, $lines, $total, $vat, $refund, $data, $user) {
+        return DB::transaction(function () use ($original, $register, $lines, $total, $vat, $refund, $data, $user, $bnpl) {
             $note = Invoice::create([
                 'establishment_id' => $original->establishment_id,
                 'branch_id' => $register->branch_id,
@@ -177,13 +184,30 @@ class ReturnService
             }
             // قسيمة هدف الشراء الصادرة مع الفاتورة: تُلغى بأول مرتجع، والمستخدم منها يُخصم من الرد
             $claw = min($this->voucherClawback($original, $user), max(0, round($total - $pointsBack - $giftBack, 2)));
+            // المسدَّد بتابي أو تمارا يُرد عبر المزود حسب سياسة المنشأة (TAS-3200)
+            $rest = round($total - $pointsBack - $giftBack - $claw, 2);
+            $bnplRefunds = $bnpl ? $this->bnplRefunds($original, $bnpl, $total, $rest, $refund['method'], (bool) ($data['exchange'] ?? false)) : [];
+            $rest = round($rest - array_sum(array_column($bnplRefunds, 'amount')), 2);
+            if ($refund['method'] === 'bnpl') {
+                $refund = ['method' => 'cash'];
+            }
             $refunds = [
                 ['method' => 'points', 'amount' => $pointsBack],
                 ['method' => 'gift_card', 'amount' => $giftBack, 'gift_card_id' => $giftCard],
                 ['method' => 'voucher_clawback', 'amount' => $claw],
-                ['amount' => round($total - $pointsBack - $giftBack - $claw, 2)] + $refund,
+                ...$bnplRefunds,
+                ['amount' => $rest] + $refund,
             ];
             $this->sales->applyPayments($note, $register, $refunds, [], $original->party, $user, 'out', 'sale_return');
+            // الاسترداد الآلي من المزود آخر خطوة: إن رفضه المزود يُلغى المرتجع كله
+            foreach ($bnplRefunds as $r) {
+                if ($online = OnlinePayment::find($r['meta']['online_payment_id'] ?? 0)) {
+                    $why = 'مرتجع '.$note->number.' من الفاتورة '.$original->number;
+                    if (! app(StorePayments::class)->refundReturn($online, (float) $r['amount'], $why)) {
+                        throw ValidationException::withMessages(['refund' => __('تعذّر الاسترداد عبر :provider الآن. حاول مرة أخرى، أو اختر الاستبدال.', ['provider' => $r['meta']['label']])]);
+                    }
+                }
+            }
             $loyalty->reverseEarned($note, $original, $user);
             app(Referrals::class)->reverse($note, $original, $user); // مكافأة الإحالة من صاحب البطاقة نفسه (TAS-2974)
             $note->zatca_qr = ZatcaQr::forInvoice($note->setRelation('establishment', $original->establishment));
@@ -194,6 +218,92 @@ class ReturnService
 
             return $note;
         });
+    }
+
+    /**
+     * دفعات تابي وتمارا على الفاتورة (TAS-3200): رابط دفع (يُسترد آليًا من المزود)، أو تحويل مسجَّل يدويًا إلى حساب
+     * «اشترِ الآن وادفع لاحقًا» (يُسجَّل الرد على الحساب نفسه وينفّذه التاجر من بوابة المزود). left = الباقي للرد.
+     *
+     * @return list<array{id:int, name:string, provider:?string, account_id:int, amount:float, left:float, online_payment_id:?int, reference:?string}>
+     */
+    public static function bnplPayments(Invoice $original): array
+    {
+        $pays = $original->payments()->where('method', 'transfer')->get();
+        $accounts = FinancialAccount::whereIn('id', $pays->pluck('financial_account_id')->filter())->get()->keyBy('id');
+        $pays = $pays->filter(fn (InvoicePayment $p) => isset(Bnpl::PROVIDERS[$p->meta['provider'] ?? '']) || ($accounts[$p->financial_account_id] ?? null)?->type === 'bnpl');
+        if ($pays->isEmpty()) {
+            return [];
+        }
+        // ما رُدّ إلى كل دفعة في مرتجعات سابقة
+        $notes = Invoice::where('original_invoice_id', $original->id)->where('status', 'issued')->pluck('id');
+        $back = InvoicePayment::whereIn('invoice_id', $notes)->where('method', 'transfer')->get()
+            ->groupBy(fn ($p) => (int) ($p->meta['bnpl_of'] ?? 0))->map(fn ($g) => (float) $g->sum('amount'));
+
+        return $pays->map(function (InvoicePayment $p) use ($accounts, $back) {
+            $online = ($id = $p->meta['online_payment_id'] ?? null) ? OnlinePayment::find($id) : null;
+            // الحساب اليدوي المسمّى باسم المزود (تابي، تمارا) يُعرض باسمه المترجم
+            $provider = $p->meta['provider'] ?? $online?->provider ?? array_search(trim((string) ($accounts[$p->financial_account_id] ?? null)?->name), Bnpl::NAMES, true) ?: null;
+            $provider = isset(Bnpl::PROVIDERS[$provider ?? '']) ? $provider : null;
+            $left = (float) $p->amount - ($back[$p->id] ?? 0);
+            if ($online) { // ما استُرد من بوابة المزود مباشرة يُحسب أيضًا
+                $left = $online->status === 'paid' ? min($left, (float) $online->amount - (float) $online->refunded_amount) : 0;
+            }
+
+            return [
+                'id' => $p->id,
+                'name' => $provider ? __(Bnpl::NAMES[$provider]) : (($accounts[$p->financial_account_id] ?? null)?->name ?? __('اشترِ الآن وادفع لاحقًا')),
+                'provider' => $provider,
+                'account_id' => (int) $p->financial_account_id,
+                'amount' => (float) $p->amount,
+                'left' => max(0, round($left, 2)),
+                'online_payment_id' => $online?->id,
+                'reference' => $p->meta['reference'] ?? $p->reference,
+            ];
+        })->values()->all();
+    }
+
+    /**
+     * أسطر رد تابي وتمارا: «bnpl» = الباقي كله عبر المزود، وإلا فحصة المزود بنسبتها من الفاتورة إن فرضتها السياسة
+     * (same، أو same_or_exchange ما لم يكن استبدالًا). وany تترك الاختيار للكاشير.
+     */
+    private function bnplRefunds(Invoice $original, array $bnpl, float $total, float $rest, string $method, bool $exchange): array
+    {
+        $mode = SalesPolicy::for($original->establishment)['returns']['bnpl_refund'];
+        $left = round(array_sum(array_column($bnpl, 'left')), 2);
+        $names = implode(__(' و'), array_unique(array_column($bnpl, 'name')));
+        if ($rest <= 0) {
+            return [];
+        }
+        if ($method === 'bnpl') {
+            if ($rest - $left > 0.004) {
+                throw ValidationException::withMessages(['refund' => __('الباقي للرد عبر :provider هو :left فقط. اختر طريقة أخرى للفرق.', ['provider' => $names, 'left' => number_format($left, 2)])]);
+            }
+            $amount = $rest;
+        } elseif ($mode === 'any' || ($exchange && $mode === 'same_or_exchange')) {
+            return [];
+        } else {
+            $paid = array_sum(array_column($bnpl, 'amount'));
+            $amount = round(min($rest, $left, $total * $paid / max(0.01, (float) $original->total)), 2);
+            if ($exchange && $amount >= $rest - 0.004) {
+                throw ValidationException::withMessages(['refund' => __('سياسة المنشأة: ما دُفع بـ:provider يُرد عبره فقط.', ['provider' => $names])]);
+            }
+        }
+
+        $out = [];
+        foreach ($bnpl as $b) {
+            $take = round(min($amount, $b['left']), 2);
+            if ($take <= 0) {
+                continue;
+            }
+            $amount = round($amount - $take, 2);
+            $out[] = [
+                'method' => 'transfer', 'amount' => $take, 'financial_account_id' => $b['account_id'],
+                'reference' => mb_substr(trim($b['name'].' '.($b['reference'] ?? '')), 0, 100),
+                'meta' => array_filter(['bnpl_of' => $b['id'], 'provider' => $b['provider'], 'label' => $b['name'], 'online_payment_id' => $b['online_payment_id'], 'refund' => $b['online_payment_id'] ? 'auto' : 'manual']),
+            ];
+        }
+
+        return $out;
     }
 
     /**

@@ -417,7 +417,7 @@ class StorePayments
         $s = self::setting($store, $method);
         $mode = self::payMode($store, $s);
 
-        return DB::transaction(function () use ($order, $method, $brand, $s, $mode) {
+        return DB::transaction(function () use ($order, $method, $brand, $mode) {
             OnlinePayment::where('online_order_id', $order->id)->where('status', 'initiated')->where('link_expires_at', '>', now())->update(['link_expires_at' => now()]);
             $payment = OnlinePayment::create([
                 'establishment_id' => $order->establishment_id, 'purpose' => 'store_order', 'online_order_id' => $order->id,
@@ -453,7 +453,7 @@ class StorePayments
         }
         $s = self::setting($store, $method);
         $mode = self::payMode($store, $s);
-        $payment = DB::transaction(function () use ($req, $method, $brand, $s, $amount, $mine, $mode) {
+        $payment = DB::transaction(function () use ($req, $method, $brand, $amount, $mine, $mode) {
             $mine()->where('status', 'initiated')->where('link_expires_at', '>', now())->update(['link_expires_at' => now()]);
 
             return OnlinePayment::create([
@@ -994,6 +994,17 @@ class StorePayments
         return $this->refundPayment($p, $amount, $reason);
     }
 
+    /** مرتجع فاتورة دُفعت برابط دفع من نقطة البيع (TAS-3200): يُسترد المبلغ من المزود نفسه (تابي، تمارا…) */
+    public function refundReturn(OnlinePayment $p, float $amount, string $reason): bool
+    {
+        $amount = round($amount, 2);
+        if ($p->status !== 'paid' || $amount <= 0 || $amount - $this->refundable($p) > 0.004) {
+            return false;
+        }
+
+        return $this->refundPayment($p, $amount, $reason, 'requested_by_customer');
+    }
+
     private function refundPayment(OnlinePayment $p, float $amount, string $reason, string $code = 'other'): bool
     {
         $store = self::storeOf($p);
@@ -1478,7 +1489,7 @@ class StorePayments
         $first = (clone $paid)->min('created_at');
 
         return [
-            'since' => collect([$since, $first])->filter()->map(fn ($d) => \Illuminate\Support\Carbon::parse($d))->min(), 'orders' => (clone $paid)->count(),
+            'since' => collect([$since, $first])->filter()->map(fn ($d) => Carbon::parse($d))->min(), 'orders' => (clone $paid)->count(),
             'first_paid' => $first, 'last_paid' => (clone $paid)->max('created_at'), 'orders_24h' => (clone $paid)->where('created_at', '>=', now()->subDay())->count(),
         ];
     }

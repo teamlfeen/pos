@@ -432,9 +432,12 @@
                         <option value="" disabled @selected(! $openReg)>{{ $openReg ? __('اختر الصندوق…') : __('لا يوجد صندوق بوردية مفتوحة في الفرع') }}</option>
                         @foreach ($registers as $r)<option value="{{ $r->id }}" @disabled(! $r->openSession) @selected($openReg?->id === $r->id)>{{ $r->name }}{{ $r->openSession ? '' : ' ('.__('مغلق').')' }}</option>@endforeach
                     </select></div>
+                    @php $bnplPaid = \App\Services\ReturnService::bnplPayments($invoice); $bnplName = implode(__(' و'), array_unique(array_column($bnplPaid, 'name'))); @endphp
                     <select name="refund[method]" class="input" required onchange="document.getElementById('rT').hidden=this.value!=='card';document.getElementById('rA').hidden=this.value!=='transfer'">
+                        @if ($bnplPaid)<option value="bnpl" selected>{{ __('استرداد عبر :provider', ['provider' => $bnplName]) }}</option>@endif
                         <option value="cash">{{ __('استرداد نقدي') }}</option><option value="card">{{ __('استرداد على الشبكة') }}</option><option value="transfer">{{ __('تحويل') }}</option>@if ($invoice->party_id)<option value="credit">{{ __('رصيد للعميل') }}</option>@endif<option value="gift_card">{{ $invoice->payments->contains('method', 'gift_card') ? __('إرجاع لبطاقة الهدية') : __('رصيد استرجاع (قسيمة بالمبلغ)') }}</option>
                     </select>
+                    @if ($bnplPaid && \App\Support\SalesPolicy::for($invoice->establishment)['returns']['bnpl_refund'] !== 'any')<p class="text-xs text-slate-500">{{ __('سياسة المنشأة: ما دُفع بـ:provider يُرد عبره تلقائيًا بنسبته، أو استبدال من نقطة البيع.', ['provider' => $bnplName]) }}</p>@endif
                     @if ($invoice->payments->contains('method', 'gift_card'))<p class="text-xs text-slate-500">{{ __('الجزء المسدَّد ببطاقة هدية يُردّ إلى البطاقة نفسها تلقائيًا بنسبته، والباقي بالطريقة المختارة.') }}</p>@endif
                     <select id="rT" hidden name="refund[payment_terminal_id]" class="input">@foreach ($registers->flatMap->terminals as $t)<option value="{{ $t->id }}">{{ $t->name }} · {{ $t->terminal_id }}</option>@endforeach</select>
                     <select id="rA" hidden name="refund[financial_account_id]" class="input">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select>

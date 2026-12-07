@@ -14,6 +14,16 @@ use App\Platform\PosControls;
  */
 class SalesPolicy
 {
+    /**
+     * رد مرتجع فاتورة مدفوعة بتابي أو تمارا (TAS-3200): العميل يقسّط عند المزود، فالأصل أن يُرد المبلغ عبره.
+     * same_or_exchange = عبر المزود أو استبدال، وsame = عبر المزود فقط، وany = أي طريقة رد يختارها الكاشير.
+     */
+    public const BNPL_REFUNDS = [
+        'same_or_exchange' => 'عبر المزود نفسه أو استبدال',
+        'same' => 'عبر المزود نفسه فقط',
+        'any' => 'أي طريقة رد يختارها الكاشير',
+    ];
+
     /** نصوص سياسات المتجر => [العنوان، مثال] */
     public const STORE_TEXTS = [
         'shipping' => ['الشحن والتوصيل', 'نجهّز الطلب خلال يوم عمل، ويصل داخل المدينة خلال يومين.'],
@@ -22,7 +32,7 @@ class SalesPolicy
     ];
 
     /**
-     * @return array{discount_cap: ?float, returns: array{enabled: bool, days: ?int, exchange_days: ?int, conditions: ?string, print: bool}, rounding: array{fraction: bool}, pos: array{credit: bool, bnpl: bool, customer_prompt: string, customer_prompt_min: ?float}, store: array{show: bool, shipping: ?string, warranty: ?string, privacy: ?string}}
+     * @return array{discount_cap: ?float, returns: array{enabled: bool, days: ?int, exchange_days: ?int, conditions: ?string, print: bool, bnpl_refund: string}, rounding: array{fraction: bool}, pos: array{credit: bool, bnpl: bool, customer_prompt: string, customer_prompt_min: ?float}, store: array{show: bool, shipping: ?string, warranty: ?string, privacy: ?string}}
      */
     public static function for(?Establishment $est, bool $raw = false): array
     {
@@ -38,6 +48,7 @@ class SalesPolicy
                 'exchange_days' => $int($p['returns']['exchange_days'] ?? null),
                 'conditions' => $text($p['returns']['conditions'] ?? null),
                 'print' => (bool) ($p['returns']['print'] ?? false),
+                'bnpl_refund' => isset(self::BNPL_REFUNDS[$p['returns']['bnpl_refund'] ?? '']) ? $p['returns']['bnpl_refund'] : 'same_or_exchange',
             ],
             'rounding' => ['fraction' => (bool) ($p['rounding']['fraction'] ?? true)],
             'pos' => self::pos($p['pos'] ?? []),
