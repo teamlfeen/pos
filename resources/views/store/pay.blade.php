@@ -105,5 +105,6 @@
         .wpwl-button-pay { background: rgb(15 23 42); border-color: rgb(15 23 42); border-radius: .75rem; width: 100%; float: none; }
         .dark .wpwl-button-pay { background: #fff; border-color: #fff; color: rgb(15 23 42); }
     </style>
+    <x-made-with-lfeen :est="$est" class="text-slate-500" />
 </body>
 </html>

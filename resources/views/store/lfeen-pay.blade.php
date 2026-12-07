@@ -91,5 +91,6 @@
             <p class="border-t border-slate-100 px-5 py-3 text-xs text-slate-500 dark:border-slate-800">{{ $order->fulfilment === 'delivery' ? __('يُوصَّل الطلب إلى عنوان صاحبه.') : ($order->fulfilment === 'pickup' ? __('يستلم صاحب الطلب طلبه من الفرع.') : __('منتجات رقمية تصل إلى صاحب الطلب.')) }}</p>
         </section>
     </main>
+    <x-made-with-lfeen :est="$est" class="text-slate-500" />
 </body>
 </html>

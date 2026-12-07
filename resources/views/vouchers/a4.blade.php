@@ -164,5 +164,6 @@
     </table>
     @include('partials.print-brand', ['doc' => 'voucher', 'part' => 'bottom'])
 </div>
+@if (! empty($public) && empty($forPdf))<x-made-with-lfeen :est="$est" plain />@endif
 </body>
 </html>

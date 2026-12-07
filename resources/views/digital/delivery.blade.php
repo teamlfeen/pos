@@ -24,5 +24,6 @@
         @include('digital._items', ['rows' => $rows])
         <p class="text-center text-xs leading-relaxed text-slate-500">{{ __('لا تشارك الرمز مع أحد. المنتج الرقمي لا يُسترد بعد إظهار رمزه أو تحميله، وروابط التحميل مؤقتة ولها عدد مرات محدد.') }}</p>
     </main>
+    <x-made-with-lfeen :est="$est" class="text-slate-500" />
 </body>
 </html>

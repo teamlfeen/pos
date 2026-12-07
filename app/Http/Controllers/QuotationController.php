@@ -335,7 +335,7 @@ class QuotationController extends Controller
     {
         $q = Quotation::where('public_token', $token)->whereNot('status', 'draft')->firstOrFail();
 
-        return view('quotations.a4', self::docData($q) + ['pdfUrl' => \App\Support\StoreDomain::route('quotations.public.pdf', $token), 'respond' => $q->canRespond()]);
+        return view('quotations.a4', self::docData($q) + ['pdfUrl' => \App\Support\StoreDomain::route('quotations.public.pdf', $token), 'respond' => $q->canRespond(), 'public' => true]);
     }
 
     public function publicPdf(string $token): Response

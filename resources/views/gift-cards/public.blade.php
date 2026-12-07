@@ -46,5 +46,6 @@
         </div>
         <p class="text-center text-xs text-slate-500">{{ __('قدّم البطاقة عند الدفع في أي فرع من فروع :name. لا تُستبدل نقدًا.', ['name' => $est->displayBrand()]) }}</p>
     </div>
+    <x-made-with-lfeen :est="$est" class="text-slate-500" />
 </body>
 </html>

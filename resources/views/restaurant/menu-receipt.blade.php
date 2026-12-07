@@ -157,5 +157,6 @@
         @endif
     })();
 </script>
+<x-made-with-lfeen :est="$est" type="restaurant" class="text-slate-500" />
 </body>
 </html>

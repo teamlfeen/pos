@@ -37,5 +37,6 @@
         @endif
         <p class="text-center text-xs text-slate-500">{{ __('رُفع :n من :max · الرابط صالح حتى :time', ['n' => $order->photos->count(), 'max' => \App\Services\WorkOrderService::MAX_PHOTOS, 'time' => $order->upload_expires_at->timezone(config('app.display_timezone'))->format('H:i')]) }}</p>
     </main>
+    <x-made-with-lfeen :est="$order->establishment" class="text-slate-500" />
 </body>
 </html>

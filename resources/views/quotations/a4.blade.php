@@ -202,5 +202,6 @@
     </table>
     @include('partials.print-brand', ['doc' => 'quotation', 'part' => 'bottom'])
 </div>
+@if (! empty($public) && ! $forPdf)<x-made-with-lfeen :est="$est" plain />@endif
 </body>
 </html>

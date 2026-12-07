@@ -223,7 +223,7 @@ class InvoiceController extends Controller
     {
         $invoice = Invoice::where('public_token', $token)->where('status', 'issued')->firstOrFail();
 
-        return view('invoices.a4', InvoiceView::printable($invoice, 'a4') + ['pdfUrl' => \App\Support\StoreDomain::route('invoices.public.pdf', $token)]);
+        return view('invoices.a4', InvoiceView::printable($invoice, 'a4') + ['pdfUrl' => \App\Support\StoreDomain::route('invoices.public.pdf', $token), 'public' => true]);
     }
 
     public function publicPdf(string $token): Response

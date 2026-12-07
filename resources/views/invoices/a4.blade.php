@@ -160,5 +160,6 @@
         @include('invoices.partials.terms-a4', ['noHead' => true])
     </div>
 @endif
+@if (! empty($public) && ! $forPdf)<x-made-with-lfeen :est="$est" plain />@endif
 </body>
 </html>

@@ -46,6 +46,25 @@ class MadeWithLfeenTest extends TestCase
             ->assertSee(e(MadeWithLfeen::url($this->est)), false);
     }
 
+    public function test_the_public_invoice_link_shows_the_badge_but_the_staff_print_does_not(): void
+    {
+        $register = CashRegister::whereHas('openSession')->firstOrFail();
+        $p = \App\Models\Product::first();
+        $p->update(['price' => 115]);
+        \Illuminate\Support\Facades\DB::table('stock_levels')->where(['location_id' => $register->location_id, 'product_id' => $p->id])->update(['quantity' => 10]);
+        $cashier = User::where('email', 'cashier@sabeel.test')->firstOrFail();
+        $res = $this->actingAs($cashier)->postJson(route('pos.store'), ['cash_register_id' => $register->id,
+            'items' => [['product_id' => $p->id, 'quantity' => 1]], 'payments' => [['method' => 'cash', 'amount' => 115]]])->assertSuccessful();
+        $invoice = \App\Models\Invoice::findOrFail($res->json('id'));
+        auth()->logout();
+
+        $this->get(route('invoices.public', $invoice->public_token))->assertOk()
+            ->assertSee('data-made-with-lfeen', false)
+            ->assertSee(e(MadeWithLfeen::url($this->est)), false);
+        $this->actingAs($this->owner)->get(route('invoices.print', [$invoice, 'format' => 'a4']))->assertOk()
+            ->assertDontSee('data-made-with-lfeen', false);
+    }
+
     public function test_a_demo_store_badge_carries_no_store(): void
     {
         $this->est->forceFill(['is_demo' => true])->save();
