@@ -288,7 +288,7 @@ class PurchaseOrderController extends Controller
             $po->forceFill(['supplier_seen_at' => now()])->save();
         }
 
-        return view('purchase-orders.a4', self::docData($po) + ['pdfUrl' => \App\Support\StoreDomain::route('purchase-orders.public.pdf', $token)]);
+        return view('purchase-orders.a4', self::docData($po) + ['pdfUrl' => \App\Support\StoreDomain::route('purchase-orders.public.pdf', $token), 'public' => true]);
     }
 
     public function publicPdf(string $token): Response

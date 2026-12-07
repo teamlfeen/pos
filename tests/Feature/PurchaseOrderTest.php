@@ -63,10 +63,12 @@ class PurchaseOrderTest extends TestCase
         $this->assertNotNull($po->public_token);
 
         $this->get(route('purchase-orders.show', $po))->assertOk()->assertSee($po->number)->assertSee('data-tabs="po"', false)->assertSee('data-panel="receipts"', false);
-        $this->get(route('purchase-orders.print', $po))->assertOk()->assertSee('أمر شراء');
+        $this->get(route('purchase-orders.print', $po))->assertOk()->assertSee('أمر شراء')->assertDontSee('data-made-with-lfeen', false);
         $this->get(route('purchase-orders.pdf', $po))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         auth()->logout();
-        $this->get(route('purchase-orders.public', $po->public_token))->assertOk()->assertSee($this->a->name);
+        // TAS-3191: المورد يرى شارة «صُنع بحب في لفين» في الرابط العام فقط، وتنسبه إلى المتجر
+        $this->get(route('purchase-orders.public', $po->public_token))->assertOk()->assertSee($this->a->name)
+            ->assertSee('data-made-with-lfeen', false)->assertSee(e(\App\Platform\MadeWithLfeen::url($po->branch->establishment)), false);
         $this->assertNotNull($po->fresh()->supplier_seen_at);
     }
 
