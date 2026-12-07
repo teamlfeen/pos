@@ -316,6 +316,12 @@
     <div class="flex min-w-0 flex-1 flex-col">
         {{-- الرأس وتابات العمل والشريط الثاني ثابتة فوق عند التمرير --}}
         <div id="topBar" class="print:hidden sticky top-0 z-30">
+        @if ($u?->establishment?->is_demo)
+            {{-- المنشأة التجريبية (TAS-3043) --}}
+            <div class="flex items-center justify-center gap-2 border-b border-dashed border-slate-300 bg-slate-50 px-3 py-1.5 text-center text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300" data-demo-bar>
+                <span class="badge badge-warn">{{ __('تجريبية') }}</span>{{ __('منشأة تجريبية: الدفع الإلكتروني فيها بوضع التجربة ولا يُخصم أي مبلغ حقيقي.') }}
+            </div>
+        @endif
         <header class="app-top relative z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3 sm:gap-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
             {{-- طيّ السايد بار وفتحه (الشاشات الكبيرة) --}}
             <button type="button" id="navRailToggle" class="hidden size-10 shrink-0 place-items-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 xl:grid dark:hover:bg-slate-800 dark:hover:text-white" title="{{ __('طيّ القائمة الجانبية أو فتحها') }}" aria-label="{{ __('طيّ القائمة الجانبية أو فتحها') }}"

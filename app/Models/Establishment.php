@@ -29,6 +29,12 @@ class Establishment extends Model
         'rejected' => ['لم يُعتمد', 'border border-dashed border-slate-400 text-slate-600 dark:text-slate-300'],
     ];
 
+    /** المنشآت الحقيقية: إحصاءات المنصة وإيراداتها لا تحسب المنشأة التجريبية (TAS-3043) */
+    public function scopeReal($query)
+    {
+        return $query->where('is_demo', false);
+    }
+
     protected function casts(): array
     {
         return [
@@ -40,6 +46,7 @@ class Establishment extends Model
             'activity_access' => 'array',
             'vat_rate' => 'decimal:2',
             'prices_include_vat' => 'boolean',
+            'is_demo' => 'boolean',
             'prepayment_invoice' => 'boolean',
             'legal_approved' => 'array',
             'legal_submitted_at' => 'datetime',

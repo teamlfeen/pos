@@ -219,14 +219,14 @@ class BillingController extends Controller
     /** المحاكي المحلي: سكربت يحل محل paymentWidgets.js */
     public function simulatorWidget(string $checkoutId): Response
     {
-        abort_unless($this->gateway->mode() === 'simulator', 404);
+        abort_unless($this->gateway->mode() === 'simulator' || Simulator::known($checkoutId), 404);
 
         return response()->view('billing.simulator-widget', ['checkoutId' => $checkoutId])->header('Content-Type', 'application/javascript; charset=UTF-8');
     }
 
     public function simulatorSubmit(Request $request, Simulator $simulator, string $checkoutId): JsonResponse
     {
-        abort_unless($this->gateway->mode() === 'simulator', 404);
+        abort_unless($this->gateway->mode() === 'simulator' || Simulator::known($checkoutId), 404);
         $data = $request->validate(['number' => ['required', 'string', 'max:25'], 'month' => ['required', 'digits:2'], 'year' => ['required', 'digits:4'], 'holder' => ['nullable', 'string', 'max:120']]);
         $return = (string) $request->input('return', '');
         // عنوان الرجوع من موقعنا فقط
@@ -239,7 +239,7 @@ class BillingController extends Controller
     /** مثل POST /v1/checkouts/{id}/payment لدى HyperPay: بلا جلسة ولا CSRF كالبوابة الحقيقية (TAS-3015) */
     public function simulatorPay(Request $request, Simulator $simulator, string $checkoutId): JsonResponse|RedirectResponse
     {
-        abort_unless($this->gateway->mode() === 'simulator', 404);
+        abort_unless($this->gateway->mode() === 'simulator' || Simulator::known($checkoutId), 404);
         $out = $simulator->pay($checkoutId, $request->post());
         if ($request->wantsJson()) {
             return response()->json($out);
@@ -254,7 +254,7 @@ class BillingController extends Controller
     /** صفحة التحقق (3-D Secure) المحاكية بعد إرسال البطاقة: الجهة، والمبلغ، وآخر 4 أرقام، ورمز التجربة (TAS-3036) */
     public function simulator3ds(Request $request, Simulator $simulator, string $checkoutId): View
     {
-        abort_unless($this->gateway->mode() === 'simulator', 404);
+        abort_unless($this->gateway->mode() === 'simulator' || Simulator::known($checkoutId), 404);
         $tds = $simulator->threeDs($checkoutId) ?? abort(404);
         $p = $tds['reference'] !== '' ? OnlinePayment::query()->where('merchant_reference', $tds['reference'])->first() : null;
         $merchant = ($p && $p->purpose === 'store_order' ? StorePayments::storeOf($p)?->title() : null) ?? config('app.name');
@@ -270,7 +270,7 @@ class BillingController extends Controller
 
     public function simulator3dsDecide(Request $request, Simulator $simulator, string $checkoutId): RedirectResponse
     {
-        abort_unless($this->gateway->mode() === 'simulator', 404);
+        abort_unless($this->gateway->mode() === 'simulator' || Simulator::known($checkoutId), 404);
         $data = $request->validate(['action' => ['required', 'in:verify,cancel'], 'code' => ['nullable', 'string', 'max:10']]);
         $to = $simulator->decide3ds($checkoutId, $data['action'], $data['code'] ?? null) ?? abort(404);
 

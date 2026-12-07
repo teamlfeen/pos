@@ -9,6 +9,7 @@ use App\Models\PaymentCard;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
+use App\Platform\DemoStores;
 use App\Platform\PlanLimits;
 use App\Platform\PosControls;
 use App\Platform\StoreProvisioner;
@@ -88,9 +89,14 @@ class StoreController extends Controller
             'trial_days' => ['required', 'integer', 'min:0', 'max:365'],
             'business_mode' => ['nullable', Rule::in(['retail', 'restaurant'])],
             'business_kind' => ['nullable', Rule::in(array_keys(\App\Models\Activity::kinds((string) ($request->input('business_mode') ?: 'retail'))))],
+            'demo' => ['boolean'],
         ], ['phone.regex' => __('اكتب رقم الجوال بالصيغة 05XXXXXXXX.')]);
         $owner = $provisioner->create($data, Plan::findOrFail($data['plan_id']), $data['cycle'], $data['trial_days']);
         $status = __('تم إنشاء المتجر «:name».', ['name' => $data['store_name']]);
+        if ($request->boolean('demo')) {
+            DemoStores::make($owner->establishment, auth('platform')->user());
+            $status = __('تم إنشاء المنشأة التجريبية «:name»: الدفع في متجرها الإلكتروني بوضع التجربة، ولا تدخل في التسويات ولا في إحصاءات المنصة.', ['name' => $data['store_name']]);
+        }
         if ($owner->isPendingInvite()) {
             $link = \App\Services\UserInvitation::send($owner);
             $status .= ' '.__('وأُرسلت إلى المالك دعوة على :email ليعيّن كلمة مروره (الرابط صالح 7 أيام): :link', ['email' => $owner->email, 'link' => $link]);
@@ -300,9 +306,30 @@ class StoreController extends Controller
             ->with('status', $n ? __('حُفظت ضوابط نقطة البيع والتأجير. عدد التغييرات: :n.', ['n' => $n]) : __('لم يتغير شيء في الضوابط.'));
     }
 
+    /** تحويل المنشأة التجريبية إلى حقيقية (TAS-3043): الدفع بالإنتاج، والاشتراك بانتظار الدفع بمهلته المعتادة */
+    public function demoToReal(Establishment $store): RedirectResponse
+    {
+        abort_unless(DemoStores::is($store), 404);
+        DemoStores::toReal($store, auth('platform')->user());
+
+        return redirect()->route('admin.stores.show', $store)->with('status', __('صارت «:name» منشأة حقيقية: الدفع فيها بالإنتاج ويحتاج اعتماد المنصة، واشتراكها بانتظار الدفع.', ['name' => $store->name]));
+    }
+
+    /** حذف المنشأة التجريبية نهائيًا بكل بياناتها ومستخدميها. المنشأة الحقيقية لا تُحذف من هنا */
+    public function destroy(Request $request, Establishment $store): RedirectResponse
+    {
+        abort_unless(DemoStores::is($store), 404);
+        $request->validate(['confirm' => ['required', Rule::in([$store->name])]], ['confirm.in' => __('اكتب اسم المنشأة كما هو لتأكيد الحذف.'), 'confirm.required' => __('اكتب اسم المنشأة كما هو لتأكيد الحذف.')]);
+        $name = $store->name;
+        DemoStores::destroy($store);
+
+        return redirect()->route('admin.stores.index')->with('status', __('حُذفت المنشأة التجريبية «:name» بكل بياناتها.', ['name' => $name]));
+    }
+
     /** نوع الحساب وبيئات مزودي الدفع (TAS-3093): الحقيقي على الإنتاج دائمًا، والتجريبي بما تتيحه المنصة */
     public function paymentEnv(Request $request, Establishment $store): RedirectResponse
     {
+        abort_if(DemoStores::is($store), 404); // المنشأة التجريبية بوضع التجربة دائمًا حتى تُحوَّل
         $data = $request->validate([
             'kind' => ['required', Rule::in(array_keys(\App\Platform\PaymentEnv::KINDS))],
             'envs' => ['array', 'required_if:kind,test'], 'envs.*' => [Rule::in(array_keys(\App\Platform\PaymentEnv::ENVS))],

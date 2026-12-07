@@ -38,6 +38,9 @@ class HyperPay
 
     public function mode(): string
     {
+        if (! empty($this->own['simulator'])) {
+            return 'simulator'; // المنشأة التجريبية (TAS-3043) على أي خادم
+        }
         $mode = $this->own !== null ? (! empty($this->own['live']) ? 'live' : 'test') : (string) HyperPaySettings::value('mode');
         if ($mode === 'live' && config('platform.sandbox')) {
             return 'test'; // بيئة التجربة لا تصل إلى HyperPay الحقيقي

@@ -286,15 +286,14 @@ class StorePaymentController extends Controller
     /** محاكي تابي وتمارا (بلا مفاتيح، في local وtesting فقط) */
     public function simulate(string $id): View
     {
-        abort_unless((app()->environment('local', 'testing') || config('platform.sandbox')) && ($s = BnplSimulator::find($id)), 404);
+        abort_unless($s = BnplSimulator::find($id), 404); // الجلسة لا توجد إلا إن أنشأها المحاكي (محليًا، وخادم التجربة، والمنشأة التجريبية TAS-3043)
 
         return view('store.pay-simulator', ['id' => $id, 'tabby' => str_starts_with($id, 'sim-tabby-'), 'amount' => (float) $s['amount']]);
     }
 
     public function decide(Request $request, string $id): RedirectResponse
     {
-        abort_unless((app()->environment('local', 'testing') || config('platform.sandbox')), 404);
-        abort_unless(BnplSimulator::find($id), 404);
+        abort_unless(BnplSimulator::find($id), 404); // جلسة أنشأها المحاكي فقط
         if ($request->boolean('approve')) {
             BnplSimulator::stage($id) ?? abort(404);
 
@@ -308,7 +307,7 @@ class StorePaymentController extends Controller
     /** صفحة رمز الجوال لدى تابي أو تمارا المحاكية بعد «موافقة» (TAS-3036) */
     public function simulateVerify(string $id): View|RedirectResponse
     {
-        abort_unless((app()->environment('local', 'testing') || config('platform.sandbox')) && ($s = BnplSimulator::find($id)), 404);
+        abort_unless($s = BnplSimulator::find($id), 404); // الجلسة لا توجد إلا إن أنشأها المحاكي (محليًا، وخادم التجربة، والمنشأة التجريبية TAS-3043)
         if (! isset($s['otp'])) {
             return redirect()->route('store.pay.simulate', $id);
         }
@@ -322,7 +321,7 @@ class StorePaymentController extends Controller
 
     public function simulateCheck(Request $request, string $id): RedirectResponse
     {
-        abort_unless((app()->environment('local', 'testing') || config('platform.sandbox')) && BnplSimulator::find($id), 404);
+        abort_unless(BnplSimulator::find($id), 404);
         $data = $request->validate(['action' => ['required', 'in:verify,cancel'], 'code' => ['nullable', 'string', 'max:10']]);
         $url = BnplSimulator::verify($id, $data['action'], $data['code'] ?? null);
 

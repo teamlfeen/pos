@@ -16,6 +16,20 @@
         @endif
     </x-slot:actions>
 
+    @if ($store->is_demo)
+        {{-- المنشأة التجريبية (TAS-3043) --}}
+        <section class="card mb-4 flex flex-wrap items-center gap-x-6 gap-y-3 border-dashed" data-demo-store>
+            <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2"><span class="badge badge-warn">{{ __('تجريبية') }}</span><h2 class="font-bold">{{ __('منشأة تجريبية') }}</h2></div>
+                <p class="mt-1 text-sm text-slate-500">{{ __('الدفع في متجرها الإلكتروني بوضع التجربة (بطاقات HyperPay التجريبية ومحاكي تابي وتمارا)، ولا يدخل في محفظة المتجر ولا التسويات، ولا تُحسب في إحصاءات المنصة وإيراداتها.') }}</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" onclick="document.getElementById('dlg-demo-real').showModal()">{{ __('تحويل إلى منشأة حقيقية') }}</button>
+                <button type="button" class="btn btn-ghost border border-slate-300 dark:border-slate-700" onclick="document.getElementById('dlg-demo-delete').showModal()">{{ __('حذف المنشأة') }}</button>
+            </div>
+        </section>
+    @endif
+
     {{-- سجل التاجر في تبويبات (TAS-3168): التبويب يبقى بعد الحفظ، ورابط #قسم يفتح تبويبه --}}
     <div data-tabs="store" data-remember>
     <div class="tabs mb-4" role="tablist" aria-label="{{ __('سجل :name', ['name' => $store->name]) }}">
@@ -347,6 +361,9 @@
             <span @class(['badge', 'badge-warn' => $peKind === 'test', 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' => $peKind !== 'test'])>{{ __(\App\Platform\PaymentEnv::KINDS[$peKind]) }} · {{ collect($peEnvs)->map(fn ($e) => __(\App\Platform\PaymentEnv::ENVS[$e]))->join(__('، ')) }}</span>
         </div>
         <p class="mt-1 text-xs text-slate-500">{{ __('الحساب الحقيقي يتصل بتمارا وتابي والبطاقات على بيئة الإنتاج دائمًا. والحساب التجريبي للاختبارات والعروض: تتيح له بيئة التجربة أو الإنتاج، وإن أتحت البيئتين اختار التاجر لكل حساب خاص. حساب المنصة على الإنتاج دائمًا.') }}</p>
+        @if ($store->is_demo)
+            <p class="mt-3 text-sm" data-pe-demo>{{ __('منشأة تجريبية: الدفع فيها بوضع التجربة دائمًا أيًا كانت المفاتيح، حتى تحوّلها إلى منشأة حقيقية.') }}</p>
+        @else
         <form method="POST" action="{{ route('admin.stores.payment-env', $store) }}" class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3" data-pe-form>
             @csrf @method('PUT')
             @foreach (\App\Platform\PaymentEnv::KINDS as $k => $l)
@@ -360,6 +377,7 @@
             </span>
             <button class="btn btn-primary ms-auto">{{ __('حفظ') }}</button>
         </form>
+        @endif
         @if (! empty($peMeta['at']))<p class="mt-2 text-xs text-slate-500">{{ __('آخر تغيير: :by في :at', ['by' => $peMeta['by'] ?: __('فريق المنصة'), 'at' => \Illuminate\Support\Carbon::parse($peMeta['at'])->timezone($tz)->format('Y-m-d H:i')]) }}</p>@endif
     </section>
 
@@ -617,6 +635,31 @@
         <div class="sm:col-span-2"><label class="label">{{ __('ملاحظة') }}</label><input name="note" class="input" maxlength="500"></div>
     </x-form-dialog>
 
+    @if ($store->is_demo)
+        <dialog id="dlg-demo-real" class="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+            <form method="POST" action="{{ route('admin.stores.demo-real', $store) }}" class="space-y-4 p-6">
+                @csrf
+                <h3 class="text-lg font-bold">{{ __('تحويل «:name» إلى منشأة حقيقية', ['name' => $store->name]) }}</h3>
+                <p class="text-sm text-slate-500">{{ __('يصير الدفع فيها بالإنتاج ويحتاج اعتماد المنصة كباقي المتاجر، ويصير اشتراكها بانتظار الدفع بمهلته المعتادة. تبقى دفعات التجربة السابقة في سجلها خارج المحفظة.') }}</p>
+                <div class="flex justify-end gap-2">
+                    <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button>
+                    <button class="btn btn-primary">{{ __('تحويل') }}</button>
+                </div>
+            </form>
+        </dialog>
+        <dialog id="dlg-demo-delete" class="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+            <form method="POST" action="{{ route('admin.stores.destroy', $store) }}" class="space-y-4 p-6">
+                @csrf @method('DELETE')
+                <h3 class="text-lg font-bold">{{ __('حذف «:name»', ['name' => $store->name]) }}</h3>
+                <p class="text-sm text-slate-500">{{ __('تُحذف المنشأة نهائيًا بكل بياناتها ومستخدميها ومتجرها الإلكتروني، ولا يمكن التراجع.') }}</p>
+                <div><label class="label">{{ __('اكتب اسم المنشأة للتأكيد') }}</label><input name="confirm" class="input" required maxlength="120" dir="auto" autocomplete="off" placeholder="{{ $store->name }}"></div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button>
+                    <button class="btn btn-primary">{{ __('حذف نهائيًا') }}</button>
+                </div>
+            </form>
+        </dialog>
+    @endif
     <dialog id="dlg-suspend" class="m-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl backdrop:bg-black/50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
         <form method="POST" action="{{ route('admin.stores.suspend', $store) }}" class="space-y-4 p-6">
             @csrf

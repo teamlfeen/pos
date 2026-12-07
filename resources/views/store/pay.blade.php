@@ -23,6 +23,7 @@
     @include('partials.brand-loader', ['est' => $store->establishment, 'logo' => \App\Support\BranchBrand::logoUrl($store->branch) ?? $store->establishment->logoUrl(), 'name' => $store->title()])
     <div class="mx-auto max-w-lg space-y-4 py-4">
         <div class="text-center"><a href="{{ $store->url() }}" class="text-sm font-semibold hover:underline">{{ $store->title() }}</a></div>
+        @include('store.partials.demo-pay')
 
         {{-- العودة من تابي أو تمارا أو البوابة دون دفع (طلب حسن #55): الإلغاء هناك يلغي الدفعة لا الطلب، فيُقال ذلك ويُعرض الخياران --}}
         @if (session('error'))

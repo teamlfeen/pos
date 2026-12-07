@@ -60,6 +60,7 @@
     @if (! $store->is_active)
         <div class="card text-center"><div class="text-lg font-bold">{{ __('المتجر لا يستقبل طلبات الآن') }}</div></div>
     @else
+    @if ($store->establishment?->is_demo)<div class="mx-auto mb-4 max-w-3xl">@include('store.partials.demo-pay')</div>@endif
     <div @class(['co-page pb-28 lg:pb-0', 'co-split' => $split, 'co-stacked mx-auto max-w-3xl' => ! $split]) data-co data-layout="{{ $co['layout'] }}" data-flow="{{ $co['flow'] }}" data-summary="{{ $co['summary'] }}">
         <a href="{{ \App\Support\StoreDomain::route('store.cart', $store->slug) }}" class="co-back mb-3 inline-flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">{!! $ic($I['back'], 'h-4 w-4 rtl:rotate-0 ltr:rotate-180') !!}{{ __('العودة إلى السلة') }}</a>
         <div class="co-header mb-5 flex flex-wrap items-end justify-between gap-4">

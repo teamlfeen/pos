@@ -28,6 +28,7 @@
             <a href="{{ $store->url() }}" class="min-w-0 truncate text-sm font-semibold hover:underline">{{ $store->title() }}</a>
             <span class="flex shrink-0 items-center gap-1.5 text-xs font-bold tracking-wide" dir="ltr"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>LFEEN Pay</span>
         </header>
+        @include('store.partials.demo-pay')
 
         @if (session('status'))<div class="rounded-xl bg-emerald-50 p-3 text-center text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" role="status">{{ session('status') }}</div>@endif
         @if (session('error'))<div class="rounded-xl bg-rose-50 p-3 text-center text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" role="alert" data-pay-error>{{ session('error') }}</div>@endif

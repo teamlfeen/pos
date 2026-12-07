@@ -239,6 +239,9 @@ final class Addons
     /** لها حق مدفوع فعّال: شراء أو اشتراك أو تجربة (تفعيلها أيام كانت مجانية لا يكفي إن صارت مدفوعة) */
     public static function subscribed(?Establishment $est, string $key): bool
     {
+        if ($est?->is_demo) {
+            return true; // المنشأة التجريبية (TAS-3043): الإضافات المدفوعة متاحة لها بلا اشتراك
+        }
         $sub = self::subscription($est, $key);
 
         return $sub !== null && $sub->cycle !== 'free' && $sub->isActive();

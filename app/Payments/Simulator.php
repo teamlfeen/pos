@@ -64,6 +64,12 @@ class Simulator
     }
 
     /** يحفظ ما أدخله المستخدم في صفحة الدفع المحاكية */
+    /** جلسة أنشأها المحاكي: صفحاته تعمل لها وحدها خارج البيئة المحلية (المنشأة التجريبية، TAS-3043) */
+    public static function known(string $checkoutId): bool
+    {
+        return Cache::has('hpsim:checkout:'.$checkoutId);
+    }
+
     public function submit(string $checkoutId, string $number, string $month, string $year, string $holder, string $return = ''): bool
     {
         $state = Cache::get('hpsim:checkout:'.$checkoutId);

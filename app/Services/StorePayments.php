@@ -22,6 +22,7 @@ use App\Payments\LfeenPayments\Payments as LfeenGateway;
 use App\Payments\PaymentLinkException;
 use App\Payments\Tabby;
 use App\Payments\Tamara;
+use App\Platform\DemoStores;
 use App\Platform\PaymentEnv;
 use App\Support\Addons;
 use App\Support\Iban;
@@ -125,12 +126,16 @@ class StorePayments
     /** حساب المنصة يشترط اعتماد المتجر منها (TAS-2774)، والحساب الخاص لا يشترطه */
     public function allowed(OnlineStore $store, string $method): bool
     {
-        return (self::setting($store, $method)['mode'] ?? 'platform') === 'own' || StoreApproval::approved($store);
+        return self::demo($store) || (self::setting($store, $method)['mode'] ?? 'platform') === 'own' || StoreApproval::approved($store);
     }
 
     /** للطريقة حساب صالح (مفاتيح المنصة أو المتجر) */
     public function ready(OnlineStore $store, string $method): bool
     {
+        if (self::demo($store)) {
+            return true; // المحاكي جاهز دائمًا، ولا تُقرأ نتيجة فحص مفاتيح المنصة أو المتجر
+        }
+
         return $method === 'card'
             ? $this->gateway($store)->enabled() || $this->lfeenBrands($store) !== []
             : ($this->bnpl($store, $method)->configured() && (self::keyCheck($store, $method)['ok'] ?? true)) || $this->viaLfeen($store, $method);
@@ -185,18 +190,21 @@ class StorePayments
      */
     public function viaLfeen(OnlineStore $store, string $method): bool
     {
-        return ! in_array($method, ['tabby', 'tamara'], true)
+        return ! in_array($method, ['tabby', 'tamara'], true) && ! self::demo($store)
             && (self::setting($store, 'card')['mode'] ?? 'platform') !== 'own' && $this->lfeen()->routes($store->establishment_id, $method);
     }
 
     /** وسائل البطاقات المفعّلة عبر لفين لهذا المتجر (فارغة إن لم يمر عبرها) @return list<string> */
     private function lfeenBrands(OnlineStore $store): array
     {
-        return (self::setting($store, 'card')['mode'] ?? 'platform') === 'own' ? [] : $this->lfeen()->cardBrands($store->establishment_id);
+        return (self::setting($store, 'card')['mode'] ?? 'platform') === 'own' || self::demo($store) ? [] : $this->lfeen()->cardBrands($store->establishment_id);
     }
 
     public function gateway(OnlineStore $store): HyperPay
     {
+        if (self::demo($store)) {
+            return $this->hyperpay->using(['simulator' => true]); // المنشأة التجريبية (TAS-3043): بطاقات التجربة أيًا كانت مفاتيحها
+        }
         $s = self::setting($store, 'card');
 
         return ($s['mode'] ?? 'platform') === 'own' ? $this->hyperpay->using(['token' => $s['token'] ?? null, 'entities' => (array) ($s['entities'] ?? []), 'webhook_secret' => $s['webhook_secret'] ?? null, 'live' => ! self::sandbox($store, 'card')]) : $this->hyperpay;
@@ -204,9 +212,24 @@ class StorePayments
 
     public function bnpl(OnlineStore $store, string $provider): Bnpl
     {
+        if (self::demo($store)) {
+            return Bnpl::make($provider, ['simulate' => true, 'sandbox' => true]); // محاكي تابي وتمارا للمنشأة التجريبية
+        }
         $s = self::setting($store, $provider);
 
         return Bnpl::make($provider, ($s['mode'] ?? 'platform') === 'own' ? ['sandbox' => self::sandbox($store, $provider)] + $s : (self::platform()[$provider] ?? []));
+    }
+
+    /** متجر منشأة تجريبية (TAS-3043): الدفع فيه بالمحاكي، ومعتمد بلا طلب، ودفعاته خارج المحفظة والتسويات */
+    public static function demo(OnlineStore $store): bool
+    {
+        return DemoStores::is($store->establishment);
+    }
+
+    /** وضع الدفعة: test للمنشأة التجريبية، وown لحساب المتجر الخاص، وplatform لحساب المنصة (المحفظة والتسويات) */
+    private static function payMode(OnlineStore $store, array $s): string
+    {
+        return self::demo($store) ? 'test' : (($s['mode'] ?? 'platform') === 'own' ? 'own' : 'platform');
     }
 
     /** بيئة التجربة لحساب المتجر الخاص بهذه الطريقة: تحددها المنصة حسب نوع الحساب (PaymentEnv)، والأصل الإنتاج */
@@ -392,12 +415,13 @@ class StorePayments
             throw ValidationException::withMessages(['payment' => __('دفعة سابقة لهذا الطلب قيد التأكيد. انتظر نتيجتها قبل محاولة أخرى.')]);
         }
         $s = self::setting($store, $method);
+        $mode = self::payMode($store, $s);
 
-        return DB::transaction(function () use ($order, $method, $brand, $s) {
+        return DB::transaction(function () use ($order, $method, $brand, $s, $mode) {
             OnlinePayment::where('online_order_id', $order->id)->where('status', 'initiated')->where('link_expires_at', '>', now())->update(['link_expires_at' => now()]);
             $payment = OnlinePayment::create([
                 'establishment_id' => $order->establishment_id, 'purpose' => 'store_order', 'online_order_id' => $order->id,
-                'provider' => $method === 'card' ? 'hyperpay' : $method, 'mode' => ($s['mode'] ?? 'platform') === 'own' ? 'own' : 'platform',
+                'provider' => $method === 'card' ? 'hyperpay' : $method, 'mode' => $mode,
                 'method' => $method === 'card' ? $brand : $method, 'amount' => $order->payNow(), 'currency' => config('hyperpay.currency'),
                 'merchant_reference' => 'SBS'.now()->format('ymd').strtoupper(Str::random(10)), 'source' => 'store', 'status' => 'initiated',
                 'link_token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), 'link_expires_at' => now()->addMinutes(self::LINK_MINUTES),
@@ -428,12 +452,13 @@ class StorePayments
             throw ValidationException::withMessages(['payment' => __('دُفعت هذه الفاتورة، شكرًا لك.')]);
         }
         $s = self::setting($store, $method);
-        $payment = DB::transaction(function () use ($req, $method, $brand, $s, $amount, $mine) {
+        $mode = self::payMode($store, $s);
+        $payment = DB::transaction(function () use ($req, $method, $brand, $s, $amount, $mine, $mode) {
             $mine()->where('status', 'initiated')->where('link_expires_at', '>', now())->update(['link_expires_at' => now()]);
 
             return OnlinePayment::create([
                 'establishment_id' => $req->establishment_id, 'purpose' => 'store_order', 'invoice_id' => $req->invoice_id, 'pay_request_id' => $req->id,
-                'provider' => $method === 'card' ? 'hyperpay' : $method, 'mode' => ($s['mode'] ?? 'platform') === 'own' ? 'own' : 'platform',
+                'provider' => $method === 'card' ? 'hyperpay' : $method, 'mode' => $mode,
                 'method' => $method === 'card' ? $brand : $method, 'amount' => $amount, 'currency' => config('hyperpay.currency'),
                 'merchant_reference' => 'SBP'.now()->format('ymd').strtoupper(Str::random(10)), 'source' => 'pos', 'status' => 'initiated',
                 'link_token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), 'link_expires_at' => now()->addMinutes(self::LINK_MINUTES),
@@ -464,7 +489,7 @@ class StorePayments
         $s = self::setting($store, $provider);
         $payment = OnlinePayment::create([
             'establishment_id' => $req->establishment_id, 'purpose' => 'store_order', 'invoice_id' => $req->invoice_id, 'pay_request_id' => $req->id,
-            'provider' => $provider, 'mode' => ($s['mode'] ?? 'platform') === 'own' ? 'own' : 'platform', 'method' => $provider,
+            'provider' => $provider, 'mode' => self::payMode($store, $s), 'method' => $provider,
             'amount' => $req->due(), 'currency' => config('hyperpay.currency'),
             'merchant_reference' => 'SBP'.now()->format('ymd').strtoupper(Str::random(10)), 'source' => 'pos', 'status' => 'initiated',
             'link_token' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='), 'link_expires_at' => $req->expires_at,
@@ -479,7 +504,7 @@ class StorePayments
         } catch (\Throwable $e) {
             $code = $e instanceof GatewayException ? $e->resultCode : 'ERROR';
             in_array($code, ['IN_STORE_OFF', 'REJECTED'], true) || report($e);
-            if ($code === 'AUTH') {
+            if ($code === 'AUTH' && $payment->mode !== 'test') {
                 self::recordCheck($payment->mode === 'own' ? $store : null, $provider, false, Str::limit($e->getMessage(), 120), true);
             }
             $payment->update(['status' => 'failed', 'result_code' => Str::limit((string) $code, 20, ''), 'result_message' => Str::limit($e->getMessage(), 250)]);
@@ -579,7 +604,7 @@ class StorePayments
                 throw new PaymentLinkException('METHOD_DISABLED', $e->getMessage());
             }
             report($e);
-            if ($e instanceof GatewayException && $e->resultCode === 'AUTH' && $method !== 'card') {
+            if ($e instanceof GatewayException && $e->resultCode === 'AUTH' && $method !== 'card' && $payment->mode !== 'test') {
                 // المزود رفض المفاتيح نفسها: تُحجب الطريقة حتى تُصحَّح، ويرى السببَ صاحبُ المفاتيح (المنصة أو التاجر)
                 self::recordCheck($payment->mode === 'own' ? $store : null, $method, false, Str::limit($e->getMessage(), 120), true);
             }
@@ -918,6 +943,7 @@ class StorePayments
     {
         [$key, $type, $name] = match (true) {
             $p->mode === 'platform' => ['store_wallet', 'wallet', 'محفظة مدفوعات المتجر الإلكتروني'],
+            $p->mode === 'test' => ['store_test', 'wallet', 'مدفوعات وضع التجربة'],
             $p->provider === 'hyperpay' => ['store_card', 'wallet', 'مستحقات بوابة الدفع — المتجر الإلكتروني'],
             default => ['store_'.$p->provider, 'bnpl', Bnpl::NAMES[$p->provider] ?? $p->provider],
         };

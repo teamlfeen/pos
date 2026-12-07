@@ -29,7 +29,7 @@
             @forelse ($stores as $e)
                 @php $sub = $e->subscription; $owner = $e->users->first(); @endphp
                 <tr>
-                    <td><a href="{{ route('admin.stores.show', $e) }}" class="font-medium hover:underline">{{ $e->name }}</a>@if ($e->legal_status === 'pending')<span class="badge ms-1 {{ $e->legalStateBadge() }}">{{ __('توثيق قيد المراجعة') }}</span>@endif @if ($e->sector_requests_count)<span class="badge ms-1 border border-slate-400 text-slate-700 dark:text-slate-300">{{ __('طلب فتح فئة') }}</span>@endif</td>
+                    <td><a href="{{ route('admin.stores.show', $e) }}" class="font-medium hover:underline">{{ $e->name }}</a>@if ($e->is_demo)<span class="badge badge-warn ms-1" data-demo-badge>{{ __('تجريبية') }}</span>@endif @if ($e->legal_status === 'pending')<span class="badge ms-1 {{ $e->legalStateBadge() }}">{{ __('توثيق قيد المراجعة') }}</span>@endif @if ($e->sector_requests_count)<span class="badge ms-1 border border-slate-400 text-slate-700 dark:text-slate-300">{{ __('طلب فتح فئة') }}</span>@endif</td>
                     <td class="text-sm">{{ $owner?->name }}<div class="text-xs text-slate-500" dir="ltr">{{ $owner?->email }}</div></td>
                     <td>{{ $sub?->plan?->label() ?? '—' }}</td>
                     <td>@if ($sub)<span class="badge {{ $sub->stateBadge() }}">{{ $sub->stateLabel() }}</span>@else <span class="badge">{{ __('بلا اشتراك') }}</span> @endif</td>
@@ -56,6 +56,7 @@
         <div><label class="label">{{ __('كلمة المرور (اختياري)') }}</label><input name="password" class="input" dir="ltr" minlength="8" autocomplete="new-password" placeholder="{{ __('اتركها فارغة لترسل للمالك دعوة بالبريد') }}"></div>
         <div><label class="label">{{ __('الباقة') }}</label><select required name="plan_id" class="input">@foreach ($plans as $p)<option value="{{ $p->id }}" @selected($p->is_featured)>{{ $p->name }}</option>@endforeach</select></div>
         <div><label class="label">{{ __('الدورة') }}</label><select required name="cycle" class="input">@foreach (\App\Models\Subscription::CYCLES as $k => $v)<option value="{{ $k }}">{{ __($v) }}</option>@endforeach</select></div>
+        <div><label class="flex items-start gap-2 text-sm"><input type="checkbox" name="demo" value="1" class="mt-1" data-demo-toggle><span><span class="font-medium">{{ __('منشأة تجريبية') }}</span><span class="block text-xs text-slate-500">{{ __('للعروض والتجربة: الدفع في متجرها بوضع التجربة، واشتراكها بلا دفع، ولا تدخل في التسويات ولا في إحصاءات المنصة. يمكنك تحويلها إلى حقيقية أو حذفها لاحقًا.') }}</span></span></label></div>
         <div><label class="label">{{ __('مهلة قبل الدفع (أيام)') }}</label><input required name="trial_days" type="number" min="0" max="365" value="0" class="input"><p class="mt-1 text-xs text-slate-500">{{ __('0 = بانتظار الدفع (المهلة الافتراضية :n أيام).', ['n' => config('platform.payment_days')]) }}</p></div>
     </x-form-dialog>
 </x-layouts.admin>

@@ -290,6 +290,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/stores/{store}/activity-access', [Admin\StoreController::class, 'activityAccess'])->name('stores.activity-access');
         Route::put('/stores/{store}/pos-controls', [Admin\StoreController::class, 'posControls'])->name('stores.pos-controls');
         Route::put('/stores/{store}/payment-env', [Admin\StoreController::class, 'paymentEnv'])->name('stores.payment-env');
+        Route::post('/stores/{store}/demo/real', [Admin\StoreController::class, 'demoToReal'])->name('stores.demo-real');
+        Route::delete('/stores/{store}', [Admin\StoreController::class, 'destroy'])->name('stores.destroy');
         Route::post('/stores/{store}/message-credits', [Admin\MessagingController::class, 'credit'])->name('stores.message-credits');
         // بيانات دخول المالك (TAS-3051): تعديل بسبب، ورابط تعيين كلمة المرور، وإعادة التوثيق
         Route::put('/stores/{store}/owner', [Admin\StoreController::class, 'owner'])->name('stores.owner');
