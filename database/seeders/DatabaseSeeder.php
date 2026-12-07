@@ -1468,7 +1468,7 @@ class DatabaseSeeder extends Seeder
         }
         $store = OnlineStore::create([
             'establishment_id' => $est->id, 'branch_id' => $register->branch_id, 'location_id' => $register->location_id,
-            'slug' => 'sabeel-'.strtolower($register->branch->code), 'name' => 'متجر '.$register->branch->name, 'tagline' => 'اطلب من الجوال واستلم من الفرع خلال 30 دقيقة',
+            'slug' => 'lfeen-'.strtolower($register->branch->code), 'name' => 'متجر '.$register->branch->name, 'tagline' => 'اطلب من الجوال واستلم من الفرع خلال 30 دقيقة',
             'notice' => 'نستقبل الطلبات يوميًا من 9 صباحًا إلى 11 مساءً — التوصيل داخل المدينة', 'is_active' => true, 'pickup' => true, 'delivery' => true,
             'delivery_fee' => 15, 'free_delivery_over' => 400, 'min_order' => 20, 'prep_minutes' => 30, 'phone' => '0500000000',
         ]);

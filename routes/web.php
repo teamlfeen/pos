@@ -426,7 +426,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
     });
 });
 
-// نسخة الويب من تطبيق الموظف (مستودع sabeel-pos-app، ‏build-web.sh → public/staff) — الدخول داخل التطبيق بالتوكن
+// نسخة الويب من تطبيق الموظف (مستودع teamlfeen/pos-app، ‏build-web.sh → public/staff) — الدخول داخل التطبيق بالتوكن
 Route::get('/staff', function () {
     abort_unless(is_file($index = public_path('staff/index.html')), 404, 'نسخة الويب من التطبيق غير مبنية.');
 
