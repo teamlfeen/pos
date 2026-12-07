@@ -1015,7 +1015,7 @@ class StorefrontController extends Controller
         $s = Vehicles::showcase($head);
         abort_unless($s['on'] && $s['brochure'] && Storage::disk('local')->exists($s['brochure']), 404);
 
-        return Storage::disk('local')->response($s['brochure'], $s['brochure_name'] ?: \Illuminate\Support\Str::slug($head->label()).'.pdf', ['Content-Type' => 'application/pdf']);
+        return Storage::disk('local')->response($s['brochure'], $s['brochure_name'] ?: Str::slug($head->label()).'.pdf', ['Content-Type' => 'application/pdf']);
     }
 
     public function vehicleLead(Request $request, string $slug): JsonResponse
@@ -1255,7 +1255,7 @@ class StorefrontController extends Controller
         // الدفع الإلكتروني (TAS-2771): تابي وتمارا وApple Pay إلى صفحتها مباشرة، والفشل إلى صفحة الدفع لاختيار طريقة أخرى
         try {
             $p = app(StorePayments::class)->start($order, $order->payment_method, $viaLfeen && $brand !== 'applepay' ? 'card' : $brand, $request->ip());
-            $url = $p->provider === 'hyperpay' && ! ($p->gateway === 'lfeen' && $p->redirect_url) ? StoreDomain::route('store.link', $p->link_token) : $p->redirect_url;
+            $url = $p->provider === 'hyperpay' && ! ($p->gateway === 'lfeen' && $p->redirect_url) ? StoreDomain::route('store.link', $p->link_token) : LfeenPaymentController::payUrl($p);
         } catch (ValidationException $e) {
             // رفض المزود العميلَ (فحص الأهلية أو عند إنشاء الجلسة): نتيجة عادية، يرى رسالته ويختار طريقة أخرى
             session()->flash('error', collect($e->errors())->flatten()->first());

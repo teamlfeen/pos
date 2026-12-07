@@ -318,6 +318,10 @@ class MockMerchants
         isset($in['iban']) && $m['iban'] = Iban::normalize($in['iban']);
         isset($in['holder_name']) && $m['holder_name'] = $in['holder_name'];
         isset($in['metadata']) && $m['metadata'] = (array) $in['metadata'];
+        if (isset($in['branding'])) { // "" يمسح اللون
+            $b = array_merge((array) ($m['branding'] ?? []), array_intersect_key((array) $in['branding'], ['color' => 1, 'color_dark' => 1]));
+            $m['branding'] = array_filter($b, fn ($v) => $v !== '' && $v !== null) ?: null;
+        }
 
         return $m;
     }
@@ -344,7 +348,7 @@ class MockMerchants
     {
         return [
             'object' => 'merchant', 'id' => $m['id'], 'reference' => $m['reference'], 'livemode' => false, 'status' => $m['status'],
-            'legal_name' => $m['legal_name'], 'display_name' => $m['display_name'] ?? null, 'logo_url' => $m['logo_url'] ?? null,
+            'legal_name' => $m['legal_name'], 'display_name' => $m['display_name'] ?? null, 'logo_url' => $m['logo_url'] ?? null, 'branding' => $m['branding'] ?? null,
             'cr_number' => $m['cr_number'] ?? null, 'freelance_number' => $m['freelance_number'] ?? null, 'vat_number' => $m['vat_number'] ?? null,
             'bank_account' => ['iban_last4' => substr($m['iban'], -4), 'holder_name' => $m['holder_name'] ?? $m['legal_name']], 'contact' => $m['contact'] ?? null, 'capabilities' => $m['capabilities'], 'limits' => $m['limits'],
             'requirements' => $this->requirements($m), 'metadata' => $m['metadata'] ?? (object) [], 'created_at' => $m['created_at'],

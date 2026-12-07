@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\LfeenPayEvent;
 use App\Models\LfeenPayRefund;
 use App\Models\OnlinePayment;
+use App\Payments\Billing;
 use App\Payments\LfeenPayments\MockPayments;
 use App\Payments\LfeenPayments\Payments;
 use App\Payments\LfeenPayments\Settings;
@@ -26,6 +27,37 @@ use Illuminate\View\View;
 class LfeenPaymentController extends Controller
 {
     public function __construct(private readonly StorePayments $payments) {}
+
+    /**
+     * إلى صفحة الدفع لدى لفين: ورقتها داخل صفحتنا إن أمكن (TAS-3193)، وإلا التحويل إليها. ما لا يمر بلفين يبقى رابطه كما هو.
+     */
+    public static function payUrl(OnlinePayment $p): ?string
+    {
+        return $p->gateway === 'lfeen' && $p->purpose === 'store_order' && Payments::embedScript($p)
+            ? StoreDomain::route('store.lfp.pay', $p->public_id) : $p->redirect_url;
+    }
+
+    /**
+     * ورقة دفع لفين داخل صفحتنا (TAS-3193). رسالة الإغلاق ليست إثبات دفع: كل نتيجة غير «أغلقها بلا دفع» تذهب إلى الرجوع،
+     * وهو يسأل لفين (GET /payment_intents/{id}) ثم يعرض النتيجة أو «جارٍ التأكيد» حتى يحسمها البنك أو الإشعار الموقّع.
+     */
+    public function sheet(string $payment): View|RedirectResponse
+    {
+        $p = $this->find($payment);
+        $back = StoreDomain::route('store.lfp.return', $p->public_id);
+        if ($p->status !== 'initiated') {
+            return redirect($back);
+        }
+        $script = Payments::embedScript($p);
+        if (! $script) {
+            return redirect()->away($p->redirect_url ?: $back);
+        }
+
+        return view('store.lfeen-sheet', [
+            'p' => $p, 'store' => StorePayments::storeOf($p), 'script' => $script, 'method' => Payments::embedMethod($p),
+            'returnUrl' => $back, 'cancelUrl' => StoreDomain::route('store.lfp.return', ['payment' => $p->public_id, 'cancel' => 1]),
+        ]);
+    }
 
     /** الرجوع من صفحة لفين (cancel=1 عند الإلغاء فيها) */
     public function back(Request $request, string $payment): View|RedirectResponse
@@ -83,7 +115,7 @@ class LfeenPaymentController extends Controller
             $p = OnlinePayment::where('gateway', 'lfeen')->where('gateway_id', $obj['id'])->first();
             if ($p && ! $p->isFinal()) {
                 // دفع الاشتراك والإضافات (TAS-3042) يُكمَّل في Billing، وطلبات المتاجر وروابط نقطة البيع في StorePayments
-                in_array($p->purpose, ['subscription', 'addon'], true) ? app(\App\Payments\Billing::class)->verify($p) : $this->payments->verify($p);
+                in_array($p->purpose, ['subscription', 'addon'], true) ? app(Billing::class)->verify($p) : $this->payments->verify($p);
             }
         } elseif (in_array($type, ['refund.succeeded', 'refund.failed'], true) && ($refund = $this->refundOf($obj))) {
             $this->payments->settleLfeenRefund($refund, $type === 'refund.succeeded', $obj['failure_message'] ?? $obj['failure_reason'] ?? null);

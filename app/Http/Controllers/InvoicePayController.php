@@ -7,6 +7,7 @@ use App\Models\PayRequest;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
 use App\Payments\PaymentLinkException;
+use App\Services\Bookings;
 use App\Services\PosPayLinks;
 use App\Services\StorePayments;
 use App\Support\Currency;
@@ -42,7 +43,7 @@ class InvoicePayController extends Controller
             'cur' => Currency::symbol($store->establishment->currency),
             'due' => $open ? $req->due() : (float) $req->amount,
             'tree' => $open ? $this->links->tree($req) : [],
-            'off' => $open && ! $card ? app(\App\Services\StorePayments::class)->unavailable($store, $req->due(), $req->phone ?: $req->party?->phone, ['tabby', 'tamara']) : [],
+            'off' => $open && ! $card ? app(StorePayments::class)->unavailable($store, $req->due(), $req->phone ?: $req->party?->phone, ['tabby', 'tamara']) : [],
             'closed' => $open ? null : $this->links->closedMessage($req),
             'payment' => $card ? $payment : null, 'widget' => $card ? $gateway->widgetUrl($payment->checkout_id) : null,
             'widgetBrands' => $card ? HyperPay::BRANDS[$payment->method] ?? 'VISA MASTER' : null,
@@ -63,7 +64,7 @@ class InvoicePayController extends Controller
         }
         Log::info('POS pay link: payer started', ['request' => $req->id, 'method' => $p->method]);
 
-        return $p->redirect_url ? redirect()->away($p->redirect_url) : redirect(StoreDomain::route('store.lfeen.card', [$req->token, $p->public_id]));
+        return $p->redirect_url ? redirect()->away(LfeenPaymentController::payUrl($p)) : redirect(StoreDomain::route('store.lfeen.card', [$req->token, $p->public_id]));
     }
 
     /** «تأكيد ودفع الآن» بالبطاقة البنكية على رابط فاتورة نقطة البيع (TAS-3015) */
@@ -126,7 +127,7 @@ class InvoicePayController extends Controller
         $to = redirect(StoreDomain::route('store.lfeen', $req->token));
 
         if ($req->appointment_id && $p->status === 'paid') { // عربون موعد (TAS-2981): إلى صفحة الموعد
-            return redirect(\App\Services\Bookings::manageUrl($req->appointment))->with('status', __('تم الدفع وحُجز موعدك، شكرًا لك.'));
+            return redirect(Bookings::manageUrl($req->appointment))->with('status', __('تم الدفع وحُجز موعدك، شكرًا لك.'));
         }
 
         return match ($p->status) {

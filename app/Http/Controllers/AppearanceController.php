@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Branch;
+use App\Models\Establishment;
 use App\Models\OnlineStore;
+use App\Payments\LfeenPayments\Merchants;
 use App\Support\CustomTheme;
 use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
@@ -129,8 +131,15 @@ class AppearanceController extends Controller
         $settings = $est->settings ?? [];
         unset($settings[CustomTheme::key($surface)]);
         $est->update(['settings' => $settings]);
+        $this->pushBranding($est);
 
         return to_route('appearance.index', $this->tab($surface))->with('status', $surface === 'main' ? __('أُعيد المظهر الافتراضي.') : __('صار مظهرها مثل لوحة التحكم.'));
+    }
+
+    /** لون زر الدفع في ورقة لفين من مظهر المتجر (TAS-3193): يُرسل بعد الرد إن تغيّر، وللمسجّلة لدى لفين فقط */
+    private function pushBranding(Establishment $est): void
+    {
+        defer(fn () => app(Merchants::class)->syncBranding($est->fresh()));
     }
 
     /** الواجهة المطلوبة (?surface= أو حقل surface)، و404 لواجهة إضافتها غير مفعّلة */
@@ -158,6 +167,7 @@ class AppearanceController extends Controller
             $settings[CustomTheme::key($surface)] = $value;
         }
         $est->update(['settings' => $settings]);
+        $this->pushBranding($est);
 
         return to_route('appearance.index', $this->tab($surface))->with('status', $message);
     }
@@ -176,6 +186,7 @@ class AppearanceController extends Controller
             $settings[CustomTheme::key($surface)] = $theme;
         }
         $est->update(['settings' => $settings]);
+        $this->pushBranding($est);
 
         $back = to_route('appearance.index', $this->tab($surface))->with('status', $message);
         $weak = CustomTheme::warnings($theme);

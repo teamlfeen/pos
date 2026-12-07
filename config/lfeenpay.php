@@ -49,6 +49,11 @@ return [
         'confirm_seconds' => 3,
     ],
 
+    // الدفع داخل الصفحة (TAS-3193): ورقة لفين (lfeen-pay.js من أصل checkout_url نفسه، ‎/c/v1/‎) تُفتح على صفحتنا بدل التحويل.
+    // تُستعمل فقط إن كان checkout_url على أحد هذه الأصول، وإلا التحويل كما كان (المحاكي مثلًا). LFEEN_PAY_EMBED=false يوقفها
+    'embed' => (bool) env('LFEEN_PAY_EMBED', true),
+    'embed_hosts' => ['pay.lfeen.com', 'pay-test.lfeen.com'],
+
     // مهلة صفحة الدفع لدى لفين بالدقائق (تُرسل expires_in)، وتوقيع الإشعارات يُرفض إن كان أقدم من tolerance ثانية
     'checkout_minutes' => 30,
     'webhook_tolerance' => 300,

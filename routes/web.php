@@ -9,9 +9,12 @@ use App\Http\Controllers\Admin;
 use App\Http\Controllers\AiAssistantController;
 use App\Http\Controllers\AppearanceController;
 use App\Http\Controllers\AppointmentController;
+use App\Http\Controllers\Auth\DemoLoginController;
 use App\Http\Controllers\Auth\LoginController;
-use App\Http\Controllers\Auth\TwoFactorChallengeController;
 use App\Http\Controllers\Auth\PasswordResetController;
+use App\Http\Controllers\Auth\PreviewLoginController;
+use App\Http\Controllers\Auth\TwoFactorChallengeController;
+use App\Http\Controllers\Auth\TwoFactorSettingsController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\BranchController;
@@ -24,28 +27,31 @@ use App\Http\Controllers\CustomerGroupController;
 use App\Http\Controllers\CustomerJoinController;
 use App\Http\Controllers\CustomerScreenController;
 use App\Http\Controllers\CustomFieldController;
+use App\Http\Controllers\CustomReportController;
 use App\Http\Controllers\DataImportController;
+use App\Http\Controllers\DeliveryAppController;
+use App\Http\Controllers\DeliveryOrderController;
 use App\Http\Controllers\DeliveryReceiptController;
+use App\Http\Controllers\DesktopController;
 use App\Http\Controllers\DigitalDeliveryController;
 use App\Http\Controllers\DigitalGoodsController;
+use App\Http\Controllers\DiscountCardController;
+use App\Http\Controllers\DiscountNetworkController;
+use App\Http\Controllers\DiscountPublicController;
 use App\Http\Controllers\DomainController;
 use App\Http\Controllers\EndOfServiceController;
 use App\Http\Controllers\GiftCardController;
 use App\Http\Controllers\GiftingController;
 use App\Http\Controllers\HrController;
+use App\Http\Controllers\IconSearchController;
 use App\Http\Controllers\InboxController;
 use App\Http\Controllers\InfluencerController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\InvoicePayController;
 use App\Http\Controllers\InvoiceRequestController;
-use App\Http\Controllers\DeliveryAppController;
-use App\Http\Controllers\DeliveryOrderController;
 use App\Http\Controllers\KitchenController;
 use App\Http\Controllers\KitchenStationController;
 use App\Http\Controllers\LabController;
-use App\Http\Controllers\DiscountCardController;
-use App\Http\Controllers\DiscountNetworkController;
-use App\Http\Controllers\DiscountPublicController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LabelTemplateController;
 use App\Http\Controllers\LabResultController;
@@ -56,14 +62,15 @@ use App\Http\Controllers\LoyaltyCardController;
 use App\Http\Controllers\LoyaltyController;
 use App\Http\Controllers\MailAccountController;
 use App\Http\Controllers\MailController;
-use App\Http\Controllers\MapLinkController;
 use App\Http\Controllers\ManageController;
+use App\Http\Controllers\MapLinkController;
 use App\Http\Controllers\MarketerPortalController;
 use App\Http\Controllers\McpController;
 use App\Http\Controllers\McpOAuthController;
 use App\Http\Controllers\McpUploadController;
 use App\Http\Controllers\MedicalController;
 use App\Http\Controllers\MedicalSetupController;
+use App\Http\Controllers\MenuAccountController;
 use App\Http\Controllers\MenuSettingsController;
 use App\Http\Controllers\MessageCreditController;
 use App\Http\Controllers\ModifierGroupController;
@@ -80,11 +87,11 @@ use App\Http\Controllers\PaymentAttachmentController;
 use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\PayoutAccountController;
 use App\Http\Controllers\PlatformController;
+use App\Http\Controllers\PlatformServiceController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PosOrderController;
 use App\Http\Controllers\PosReturnController;
 use App\Http\Controllers\PrepaymentController;
-use App\Http\Controllers\DesktopController;
 use App\Http\Controllers\PriceCheckerController;
 use App\Http\Controllers\PriceListController;
 use App\Http\Controllers\PrinterController;
@@ -115,6 +122,7 @@ use App\Http\Controllers\SerialNumberController;
 use App\Http\Controllers\ServiceAppointmentController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SignupController;
+use App\Http\Controllers\SlowStockController;
 use App\Http\Controllers\SmartReorderController;
 use App\Http\Controllers\StockBatchController;
 use App\Http\Controllers\StockCountController;
@@ -168,8 +176,8 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 // رابط الدخول المباشر لحسابات المعاينة فقط (TAS-3174): موقّع بمفتاح التطبيق، ولا يقبل أي حساب آخر
-Route::get('/preview/{link}/{sig}', \App\Http\Controllers\Auth\PreviewLoginController::class)->where(['link' => '[0-9]+', 'sig' => '[a-f0-9]{40}'])->middleware('throttle:20,1')->name('preview.enter');
-Route::get('/demo/{key}/{sig}', \App\Http\Controllers\Auth\DemoLoginController::class)->where(['key' => '[a-z0-9_-]{2,30}', 'sig' => '[a-f0-9]{32}'])->middleware('throttle:20,1')->name('demo.enter');
+Route::get('/preview/{link}/{sig}', PreviewLoginController::class)->where(['link' => '[0-9]+', 'sig' => '[a-f0-9]{40}'])->middleware('throttle:20,1')->name('preview.enter');
+Route::get('/demo/{key}/{sig}', DemoLoginController::class)->where(['key' => '[a-z0-9_-]{2,30}', 'sig' => '[a-f0-9]{32}'])->middleware('throttle:20,1')->name('demo.enter');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'show'])->name('login');
@@ -269,7 +277,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::middleware(['auth:platform', 'admin.access'])->group(function () {
         Route::post('/logout', [Admin\AuthController::class, 'logout'])->name('logout');
         // أمان حساب المشرف (TAS-3101): الجوال والتحقق بخطوتين وسجل الدخول
-        Route::controller(\App\Http\Controllers\Auth\TwoFactorSettingsController::class)->prefix('security')->name('security')->group(function () {
+        Route::controller(TwoFactorSettingsController::class)->prefix('security')->name('security')->group(function () {
             Route::get('/', 'admin')->name('');
             Route::post('/phone', 'adminPhone')->middleware('throttle:10,1,admin-pass')->name('.phone');
             Route::post('/two-factor', 'method')->defaults('guard', 'platform')->middleware('throttle:10,1,admin-pass')->name('.two-factor');
@@ -539,7 +547,7 @@ Route::prefix('rent/{token}')->where(['token' => '[A-Za-z0-9]{32}'])->controller
     Route::get('/status', 'status')->middleware('throttle:60,1')->name('rental.menu.status');
 });
 // حساب العميل في المنيو (TAS-3157): الدخول بالجوال، وطلباته ونقاطه
-Route::prefix('m/{token}/account')->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}'])->controller(\App\Http\Controllers\MenuAccountController::class)->name('branch.menu.account')->group(function () {
+Route::prefix('m/{token}/account')->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2,31}'])->controller(MenuAccountController::class)->name('branch.menu.account')->group(function () {
     Route::get('/', 'show')->middleware('throttle:60,1');
     Route::post('/code', 'sendCode')->middleware('throttle:5,1,store-code')->name('.code');
     Route::post('/verify', 'verify')->middleware('throttle:10,1,store-verify')->name('.verify');
@@ -725,6 +733,7 @@ Route::middleware(['throttle:store', StoreLocale::class, TrackInfluencerRef::cla
     Route::post('/o/{token}/lfeen-pay/cancel', [LfeenPayController::class, 'cancel'])->where('token', '[A-Za-z0-9]{40}')->withoutMiddleware('throttle:store')->middleware('throttle:store-order')->name('store.lfeen.cancel');
     // بوابة دفع لفين (TAS-2851 المرحلة 3): الرجوع من صفحتها ثم «جارٍ التأكيد»، ومحاكاة صفحتها في وضع المحاكي
     Route::prefix('lfp')->controller(LfeenPaymentController::class)->name('store.lfp.')->group(function () {
+        Route::get('/{payment}/pay', 'sheet')->where('payment', '[a-z0-9]{20,24}')->name('pay');
         Route::get('/{payment}/return', 'back')->where('payment', '[a-z0-9]{20,24}')->name('return');
         Route::get('/{payment}/status', 'status')->where('payment', '[a-z0-9]{20,24}')->withoutMiddleware('throttle:store')->middleware('throttle:40,1')->name('status');
         Route::get('/mock/{id}', 'mock')->where('id', 'pi_[a-z0-9]{20}')->name('mock');
@@ -803,7 +812,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/settings/subscription/cards/{card}', [BillingController::class, 'removeCard'])->name('subscription.card.destroy');
     Route::post('/sales-targets', [SalesTargetController::class, 'store'])->middleware('can:settings')->name('sales-targets.store');
     // البحث في مكتبة الأيقونات بالاسم (طلب حسن #47)
-    Route::get('/icons/search', \App\Http\Controllers\IconSearchController::class)->middleware('throttle:120,1')->name('icons.search');
+    Route::get('/icons/search', IconSearchController::class)->middleware('throttle:120,1')->name('icons.search');
     Route::get('/cash', [CashMovementController::class, 'index'])->name('cash.index');
     Route::post('/cash', [CashMovementController::class, 'store'])->name('cash.store');
     Route::get('/cash/budget-check', [CashMovementController::class, 'budgetCheck'])->name('cash.budget-check');
@@ -872,7 +881,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/{field}/cancel', 'cancel')->whereIn('field', ['email', 'phone'])->name('.cancel');
     });
     // التحقق بخطوتين (TAS-3101)
-    Route::controller(\App\Http\Controllers\Auth\TwoFactorSettingsController::class)->prefix('me/account/two-factor')->name('me.two-factor')->group(function () {
+    Route::controller(TwoFactorSettingsController::class)->prefix('me/account/two-factor')->name('me.two-factor')->group(function () {
         Route::post('/', 'method')->defaults('guard', 'web')->middleware('throttle:10,1,account-pass')->name('');
         Route::post('/totp', 'totpStart')->defaults('guard', 'web')->name('.totp');
         Route::post('/totp/confirm', 'totpConfirm')->defaults('guard', 'web')->middleware('throttle:10,1,account-totp')->name('.totp.confirm');
@@ -1597,19 +1606,19 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
-    Route::post('/reports/custom', [\App\Http\Controllers\CustomReportController::class, 'store'])->name('reports.custom.store');
-    Route::get('/reports/custom/{report}', [\App\Http\Controllers\CustomReportController::class, 'show'])->name('reports.custom.show');
-    Route::put('/reports/custom/{report}', [\App\Http\Controllers\CustomReportController::class, 'update'])->name('reports.custom.update');
-    Route::delete('/reports/custom/{report}', [\App\Http\Controllers\CustomReportController::class, 'destroy'])->name('reports.custom.destroy');
-    Route::get('/reports/custom/{report}/export/{format}', [\App\Http\Controllers\CustomReportController::class, 'export'])->where('format', 'xlsx|csv|pdf')->name('reports.custom.export');
+    Route::post('/reports/custom', [CustomReportController::class, 'store'])->name('reports.custom.store');
+    Route::get('/reports/custom/{report}', [CustomReportController::class, 'show'])->name('reports.custom.show');
+    Route::put('/reports/custom/{report}', [CustomReportController::class, 'update'])->name('reports.custom.update');
+    Route::delete('/reports/custom/{report}', [CustomReportController::class, 'destroy'])->name('reports.custom.destroy');
+    Route::get('/reports/custom/{report}/export/{format}', [CustomReportController::class, 'export'])->where('format', 'xlsx|csv|pdf')->name('reports.custom.export');
     Route::get('/reports/{key}', [ReportController::class, 'show'])->where('key', '[a-z-]+')->name('reports.show');
     Route::get('/reports/{key}/export/{format}', [ReportController::class, 'export'])->where(['key' => '[a-z-]+', 'format' => 'xlsx|csv|pdf'])->name('reports.export');
 
     Route::middleware('can:settings')->group(function () {
         Route::get('/promotions', [PromotionController::class, 'index'])->name('promotions.index');
-        Route::get('/promotions/slow-stock', [\App\Http\Controllers\SlowStockController::class, 'index'])->name('promotions.slow-stock');
-        Route::post('/promotions/slow-stock/promote', [\App\Http\Controllers\SlowStockController::class, 'promote'])->name('promotions.slow-stock.promote');
-        Route::put('/promotions/slow-stock/settings', [\App\Http\Controllers\SlowStockController::class, 'settings'])->name('promotions.slow-stock.settings');
+        Route::get('/promotions/slow-stock', [SlowStockController::class, 'index'])->name('promotions.slow-stock');
+        Route::post('/promotions/slow-stock/promote', [SlowStockController::class, 'promote'])->name('promotions.slow-stock.promote');
+        Route::put('/promotions/slow-stock/settings', [SlowStockController::class, 'settings'])->name('promotions.slow-stock.settings');
         Route::post('/promotions', [PromotionController::class, 'store'])->name('promotions.store');
         Route::put('/promotions/{promotion}', [PromotionController::class, 'update'])->name('promotions.update');
         Route::post('/promotions/{promotion}/toggle', [PromotionController::class, 'toggle'])->name('promotions.toggle');
@@ -1685,10 +1694,10 @@ Route::middleware('auth')->group(function () {
         Route::put('/addons/{key}', [AddonController::class, 'update'])->where('key', '[a-z_]+')->name('addons.update');
         Route::post('/addons/{key}/trial', [AddonController::class, 'trial'])->where('key', '[a-z_]+')->middleware('throttle:10,1')->name('addons.trial');
         // خدمات المنصة للتاجر (TAS-3147): الإعلان والترويج بباقات تُدفع مرة
-        Route::get('/services', [\App\Http\Controllers\PlatformServiceController::class, 'index'])->name('platform-services.index');
-        Route::post('/services/{service}', [\App\Http\Controllers\PlatformServiceController::class, 'store'])->whereNumber('service')->middleware('throttle:20,1')->name('platform-services.store');
-        Route::get('/services/orders/{order}', [\App\Http\Controllers\PlatformServiceController::class, 'show'])->wherePublicId('order')->name('platform-services.show');
-        Route::delete('/services/orders/{order}', [\App\Http\Controllers\PlatformServiceController::class, 'cancel'])->wherePublicId('order')->name('platform-services.cancel');
+        Route::get('/services', [PlatformServiceController::class, 'index'])->name('platform-services.index');
+        Route::post('/services/{service}', [PlatformServiceController::class, 'store'])->whereNumber('service')->middleware('throttle:20,1')->name('platform-services.store');
+        Route::get('/services/orders/{order}', [PlatformServiceController::class, 'show'])->wherePublicId('order')->name('platform-services.show');
+        Route::delete('/services/orders/{order}', [PlatformServiceController::class, 'cancel'])->wherePublicId('order')->name('platform-services.cancel');
         // رصيد الرسائل (TAS-2883): الشحن والاستهلاك وسجل الرسائل
         Route::get('/message-credits', [MessageCreditController::class, 'show'])->middleware('can:settings')->name('message-credits.show');
         Route::put('/message-credits/alert', [MessageCreditController::class, 'alert'])->middleware('can:settings')->name('message-credits.alert');

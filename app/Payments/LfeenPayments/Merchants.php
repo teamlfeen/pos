@@ -6,6 +6,7 @@ use App\Models\Establishment;
 use App\Models\LfeenPayMerchant;
 use App\Models\User;
 use App\Services\PayoutAccounts;
+use App\Support\CustomTheme;
 use App\Support\Iban;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -63,7 +64,25 @@ class Merchants
             'bank_account' => $account ? ['iban' => Iban::normalize($account->iban), 'holder_name' => Str::limit(trim((string) ($account->holder ?: $est->name)), 200, '')] : null,
             'contact' => array_filter(['name' => $owner?->name, 'email' => $owner?->email, 'phone' => preg_match('/^(9665|05)\d{8}$/', $phone) ? (str_starts_with($phone, '05') ? $phone : '+'.$phone) : null]),
             'metadata' => ['establishment' => (string) ($est->public_id ?: $est->id)],
+            'branding' => self::branding($est),
         ], fn ($v) => $v !== null && $v !== []);
+    }
+
+    /**
+     * لون زر الدفع في ورقة لفين (TAS-3193): اللون الأساسي لمظهر المتجر الإلكتروني (فاتح وداكن)، أو null للأسود الافتراضي
+     * لدى لفين إن بقي مظهر المتجر على ألوان النظام. لون النص على الزر يحسبه لفين.
+     */
+    public static function branding(Establishment $est): ?array
+    {
+        $t = CustomTheme::settingsFor($est, 'store');
+        $light = $t['light']['primary'] ?? null;
+        $dark = $t['dark']['primary'] ?? null;
+        if (! $light || $light === CustomTheme::DEFAULTS['light']['primary']) {
+            return null;
+        }
+
+        // "" للداكن يمسح لونًا سابقًا في PATCH (يُدمج لدى لفين)، ويُحذف من التسجيل الأول
+        return ['color' => $light, 'color_dark' => $dark && $dark !== CustomTheme::DEFAULTS['dark']['primary'] ? $dark : ''];
     }
 
     /** تسجيل المنشأة، أو ربطها بالمسجلة من قبل بالمرجع نفسه */
@@ -77,6 +96,9 @@ class Merchants
             return $this->sync($est);
         }
         $payload = ['reference' => $link->reference] + $this->payload($est);
+        if (isset($payload['branding'])) {
+            $payload['branding'] = array_filter($payload['branding']);
+        }
         $link->save();
         try {
             $merchant = $this->client->post('merchants', $payload, 'mer-'.substr(hash('sha256', $link->mode.'|'.json_encode($payload)), 0, 40));
@@ -104,12 +126,15 @@ class Merchants
         $payload = $this->payload($est);
         $prints = $this->fingerprints($payload);
         $changed = array_intersect_key($payload, array_diff_assoc($prints, (array) $link->sent));
+        // أُعيد مظهر المتجر إلى الافتراضي: "" يمسح اللون لدى لفين فيعود زرها الأسود
+        $clear = ! isset($payload['branding']) && isset(((array) $link->sent)['branding']);
+        $clear && $changed['branding'] = ['color' => '', 'color_dark' => ''];
         try {
             $merchant = $changed ? $this->client->patch('merchants/'.$link->merchant_id, $changed) : $this->client->get('merchants/'.$link->merchant_id);
         } catch (LfeenPaymentsException $e) {
             $this->fail($link, $e);
         }
-        $link->sent = array_merge((array) $link->sent, array_intersect_key($prints, $changed));
+        $link->sent = array_diff_key(array_merge((array) $link->sent, array_intersect_key($prints, $changed)), $clear ? ['branding' => 1] : []);
         $this->absorb($link, $merchant);
         $this->pushDocuments($est, $link);
         $this->pushDomains($est, $link);
@@ -121,6 +146,17 @@ class Merchants
     public function syncQuietly(Establishment $est): void
     {
         $this->for($est)?->registered() && rescue(fn () => $this->sync($est), null, false);
+    }
+
+    /** بعد تغيير مظهر المتجر: يرسل لون الزر إن تغيّر عن آخر ما أُرسل (TAS-3193) */
+    public function syncBranding(Establishment $est): void
+    {
+        $link = $this->for($est);
+        $b = self::branding($est);
+        $sent = ((array) $link?->sent)['branding'] ?? null;
+        if ($link?->registered() && $sent !== ($b ? $this->fingerprints(['branding' => $b])['branding'] : null)) {
+            $this->syncQuietly($est);
+        }
     }
 
     /** رفع مستند من المشرف */
@@ -171,6 +207,7 @@ class Merchants
         if (collect($this->platformDomains())->contains('domain', $domain)) {
             throw new LfeenPaymentsException(409, 'return_domain_already_exists', 'This domain is already registered.');
         }
+
         return $this->client->post('return_domains', ['domain' => $domain], 'rd-platform-'.sha1($this->client->mode().'|'.$domain));
     }
 

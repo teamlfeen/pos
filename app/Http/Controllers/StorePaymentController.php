@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\OnlineOrder;
 use App\Models\OnlinePayment;
 use App\Models\OnlineStore;
+use App\Payments\Billing;
 use App\Payments\Bnpl;
 use App\Payments\BnplSimulator;
 use App\Payments\GatewayException;
@@ -58,8 +59,8 @@ class StorePaymentController extends Controller
             } catch (PaymentLinkException $e) {
                 return redirect(self::choosePage($order))->with('error', $e->getMessage());
             }
-            if ($p->gateway === 'lfeen' && $p->redirect_url) { // البطاقة عبر بوابة دفع لفين: صفحتها لا نموذجنا
-                return redirect()->away($p->redirect_url);
+            if ($p->gateway === 'lfeen' && $p->redirect_url) { // البطاقة عبر بوابة دفع لفين: ورقتها أو صفحتها لا نموذجنا
+                return redirect()->away(LfeenPaymentController::payUrl($p));
             }
         } elseif ($p->link_expires_at?->isPast()) {
             return redirect(self::choosePage($order))->with('error', __('انتهت صلاحية رابط الدفع.'));
@@ -78,7 +79,7 @@ class StorePaymentController extends Controller
             return redirect(self::choosePage($p->order))->with('error', $e->getMessage());
         }
 
-        return $p->redirect_url ? redirect()->away($p->redirect_url) : redirect(StoreDomain::route('store.link', $token));
+        return $p->redirect_url ? redirect()->away(LfeenPaymentController::payUrl($p)) : redirect(StoreDomain::route('store.link', $token));
     }
 
     /** الرجوع من نموذج البطاقة على رابط الدفع: النتيجة من الخادم */
@@ -123,7 +124,7 @@ class StorePaymentController extends Controller
             return redirect(StoreDomain::route('store.pay', $token))->with('error', __('تعذّر بدء الدفع الآن. جرّب طريقة أخرى أو حاول بعد قليل.'));
         }
 
-        return $p->redirect_url ? redirect()->away($p->redirect_url) : redirect(StoreDomain::route('store.link', $p->link_token));
+        return $p->redirect_url ? redirect()->away(LfeenPaymentController::payUrl($p)) : redirect(StoreDomain::route('store.link', $p->link_token));
     }
 
     /**
@@ -217,7 +218,7 @@ class StorePaymentController extends Controller
         $p = $id !== '' ? OnlinePayment::where('provider', $provider)->where('gateway_id', $id)->first() : null;
         if ($p && $p->purpose !== 'store_order') {
             // دفعة للمنصة (اشتراك أو إضافة أو رسائل أو خدمة، TAS-3178) بحساب المنصة نفسه
-            $billing = app(\App\Payments\Billing::class);
+            $billing = app(Billing::class);
             if (! $p->isFinal()) {
                 $billing->verify($p);
             } elseif ($p->status === 'paid' && ($provider === 'tamara' ? $request->input('event_type') === 'order_refunded' : $request->has('refunds') && $request->input('refunds') !== [])) {
@@ -262,7 +263,7 @@ class StorePaymentController extends Controller
         return response('ok');
     }
 
-        /** إشعار HyperPay لحساب متجر خاص (مفتاح فك التشفير من إعداد المتجر) */
+    /** إشعار HyperPay لحساب متجر خاص (مفتاح فك التشفير من إعداد المتجر) */
     public function hyperpayWebhook(Request $request, OnlineStore $store): Response
     {
         $secret = (string) (StorePayments::setting($store, 'card')['webhook_secret'] ?? '');

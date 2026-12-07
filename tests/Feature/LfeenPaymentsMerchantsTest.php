@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Establishment;
 use App\Models\EstablishmentDomain;
+use App\Models\LfeenPaymentCall;
 use App\Models\LfeenPayMerchant;
 use App\Models\PlatformAdmin;
 use App\Models\StorePayoutAccount;
@@ -16,6 +17,7 @@ use App\Services\PayoutAccounts;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -82,6 +84,31 @@ class LfeenPaymentsMerchantsTest extends TestCase
             ->assertSee(__('هوية المفوض بالتوقيع'))->assertSee('data-lfeen-mock', false);
     }
 
+    public function test_the_pay_button_takes_the_store_colour_and_returns_to_black_when_the_theme_is_reset(): void
+    {
+        $mock = fn (LfeenPayMerchant $l) => Cache::get('lfeenpay:mock:m:'.$l->merchant_id)['branding'] ?? null;
+        // مظهر النظام الافتراضي: لا لون، فيبقى زر لفين الأسود
+        $link = $this->register();
+        $this->assertNull($mock($link));
+        $this->assertArrayNotHasKey('branding', app(Merchants::class)->payload($this->est));
+
+        // المتجر يرث مظهر لوحة التحكم: لونه الأساسي في الوضعين
+        $this->est->update(['settings' => ['theme' => ['light' => ['primary' => '#8B1E3F', 'background' => '#f8f3f4'], 'dark' => ['primary' => '#f29ab4', 'background' => '#13090c']]] + (array) $this->est->settings]);
+        app(Merchants::class)->syncBranding($this->est->fresh());
+        $this->assertSame(['color' => '#8b1e3f', 'color_dark' => '#f29ab4'], $mock($link));
+
+        // مظهر خاص للمتجر يتقدّم، والداكن الافتراضي لا يُرسل
+        $this->est->update(['settings' => ['theme_store' => ['light' => ['primary' => '#0f766e', 'background' => '#ffffff']]] + (array) $this->est->fresh()->settings]);
+        app(Merchants::class)->syncBranding($this->est->fresh());
+        $this->assertSame(['color' => '#0f766e'], $mock($link)); // "" مسح الداكن السابق
+
+        // الرجوع إلى الافتراضي يمسح اللون لدى لفين ("")
+        $this->est->update(['settings' => ['theme_store' => 'default'] + (array) $this->est->fresh()->settings]);
+        app(Merchants::class)->syncBranding($this->est->fresh());
+        $this->assertNull($mock($link));
+        $this->assertArrayNotHasKey('branding', (array) $link->fresh()->sent);
+    }
+
     public function test_registration_waits_for_an_approved_settlement_account_and_a_cr_number(): void
     {
         StorePayoutAccount::query()->update(['status' => 'pending']);
@@ -124,11 +151,11 @@ class LfeenPaymentsMerchantsTest extends TestCase
         $this->assertSame('1234', $link->iban_last4);
         $this->assertNotContains('iban_letter', $link->documentsDue());
         $this->assertSame(2, collect($link->documents)->where('type', 'iban_letter')->count());
-        $this->assertSame(1, \App\Models\LfeenPaymentCall::query()->where('method', 'PATCH')->count());
+        $this->assertSame(1, LfeenPaymentCall::query()->where('method', 'PATCH')->count());
 
         // بلا تغيير: قراءة فقط
         app(Merchants::class)->sync($this->est);
-        $this->assertSame(1, \App\Models\LfeenPaymentCall::query()->where('method', 'PATCH')->count());
+        $this->assertSame(1, LfeenPaymentCall::query()->where('method', 'PATCH')->count());
     }
 
     public function test_a_rejected_document_is_requested_from_the_owner_who_uploads_it_from_the_settlement_section(): void

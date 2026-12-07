@@ -7,14 +7,18 @@ use App\Models\AddonSubscription;
 use App\Models\OnlinePayment;
 use App\Models\PaymentCard;
 use App\Models\Plan;
+use App\Models\ServiceOrder;
 use App\Models\Subscription;
 use App\Payments\Billing;
+use App\Payments\Bnpl;
 use App\Payments\GatewayException;
 use App\Payments\HyperPay;
+use App\Payments\LfeenPayments\Payments as LfeenPayments;
 use App\Payments\Simulator;
 use App\Services\MessageCredits;
 use App\Services\StorePayments;
 use App\Support\AddonFit;
+use App\Support\AddonPolicy;
 use App\Support\Addons;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -59,7 +63,7 @@ class BillingController extends Controller
             default => Addons::cycles((string) $data['addon']),
         };
         $fail = fn (string $message, int $status = 422) => $request->wantsJson() ? response()->json(['message' => $message], $status) : back()->with('error', $message);
-        if ($data['purpose'] === 'addon' && ! \App\Support\AddonPolicy::offered($est, (string) $data['addon'])) { // سياسة المنصة (TAS-3074)
+        if ($data['purpose'] === 'addon' && ! AddonPolicy::offered($est, (string) $data['addon'])) { // سياسة المنصة (TAS-3074)
             return $fail(__('«:name» غير متاحة لمنشأتك الآن.', ['name' => __(Addons::name((string) $data['addon']))]));
         }
         if ($data['purpose'] === 'addon' && ! AddonFit::allowed($est, (string) $data['addon'])) {
@@ -67,7 +71,7 @@ class BillingController extends Controller
         }
         // طلب خدمة من المنصة (TAS-3147): طلب المنشأة نفسها بانتظار الدفع فقط
         $order = $data['purpose'] === 'service'
-            ? \App\Models\ServiceOrder::query()->where('establishment_id', $est->id)->where('public_id', $data['service_order'])->where('status', 'awaiting_payment')->first()
+            ? ServiceOrder::query()->where('establishment_id', $est->id)->where('public_id', $data['service_order'])->where('status', 'awaiting_payment')->first()
             : null;
         if ($data['purpose'] === 'service' && ! $order) {
             return $fail(__('هذا الطلب لا يُدفع.'));
@@ -92,7 +96,10 @@ class BillingController extends Controller
         }
         // عبر بوابة دفع لفين (TAS-3042) أو تابي وتمارا (TAS-3178): التحويل إلى صفحة المزود
         if ($payment->gateway === 'lfeen' || $payment->redirect_url) {
-            return $request->wantsJson() ? response()->json(['redirect' => $payment->redirect_url]) : redirect()->away($payment->redirect_url);
+            // لفين: ورقتها داخل صفحتنا إن أمكن (TAS-3193)، وإلا صفحتها
+            $url = LfeenPayments::embedScript($payment) ? route('subscription.checkout', $payment) : $payment->redirect_url;
+
+            return $request->wantsJson() ? response()->json(['redirect' => $url]) : redirect()->away($url);
         }
         if ($request->wantsJson()) {
             return response()->json($this->gateway->cardSession($payment, route('subscription.result', $payment), route('subscription.checkout', $payment)));
@@ -106,6 +113,11 @@ class BillingController extends Controller
     {
         $this->authorizePayment($request, $payment);
         if ($payment->gateway === 'lfeen') {
+            if ($payment->status === 'initiated' && ($script = LfeenPayments::embedScript($payment))) {
+                return view('billing.lfeen-sheet', ['payment' => $payment, 'script' => $script, 'method' => LfeenPayments::embedMethod($payment),
+                    'returnUrl' => route('subscription.result', $payment), 'cancelUrl' => route('subscription.show')]);
+            }
+
             return ! $payment->isFinal() && $payment->redirect_url ? redirect()->away($payment->redirect_url) : redirect()->route('subscription.result', $payment);
         }
         if ($payment->isFinal() || $payment->status === 'pending' || ! $payment->checkout_id) {
@@ -138,7 +150,7 @@ class BillingController extends Controller
     /** سبب فشل دفعة تابي أو تمارا بلغة المالك */
     private static function bnplReason(OnlinePayment $p): ?string
     {
-        $name = __(\App\Payments\Bnpl::NAMES[$p->provider]);
+        $name = __(Bnpl::NAMES[$p->provider]);
 
         return match (true) {
             $p->status !== 'failed' && $p->status !== 'expired' => null,

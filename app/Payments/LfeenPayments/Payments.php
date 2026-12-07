@@ -101,6 +101,27 @@ class Payments
     }
 
     /**
+     * سكربت ورقة الدفع (lfeen-pay.js v1) لدفعة لفين لم تُحسم بعد، من أصل صفحة الدفع نفسها (pay-test أو pay)، أو null
+     * فيُحوَّل الدافع إلى الصفحة كما كان (المحاكي، أو أصل غير معروف، أو الورقة موقوفة) (TAS-3193)
+     */
+    public static function embedScript(OnlinePayment $p): ?string
+    {
+        if ($p->gateway !== 'lfeen' || ! $p->redirect_url || $p->isFinal() || ! config('lfeenpay.embed')) {
+            return null;
+        }
+        $u = parse_url($p->redirect_url);
+
+        return ($u['scheme'] ?? '') === 'https' && in_array($u['host'] ?? '', (array) config('lfeenpay.embed_hosts'), true) && str_starts_with($u['path'] ?? '', '/c/')
+            ? 'https://'.$u['host'].'/c/v1/lfeen-pay.js' : null;
+    }
+
+    /** طريقة الدفعة كما تسميها الورقة: apple_pay أو card (مدى وفيزا وماستركارد في نموذج واحد) */
+    public static function embedMethod(OnlinePayment $p): string
+    {
+        return (in_array($p->provider, [null, '', 'hyperpay'], true) ? $p->method : $p->provider) === 'applepay' ? 'apple_pay' : 'card';
+    }
+
+    /**
      * حالة الدفعة من لفين بصيغتنا: status = paid | pending | failed | expired | initiated، والتفاصيل بأسماء حقول online_payments.
      * الناجحة بمبلغ أو عملة أو مرجع لا يطابق تُعد مرفوضة.
      *

@@ -6,15 +6,19 @@ use App\Models\AddonSubscription;
 use App\Models\OnlinePayment;
 use App\Models\PaymentCard;
 use App\Models\Plan;
+use App\Models\PlatformAdmin;
 use App\Models\SubscriptionPayment;
 use App\Models\User;
 use App\Payments\Billing;
+use App\Payments\LfeenPayments\Mock;
 use App\Payments\LfeenPayments\MockPayments;
 use App\Payments\LfeenPayments\Settings;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Once;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
@@ -46,7 +50,7 @@ class BillingLfeenTest extends TestCase
         Settings::save(null, ['billing_merchant' => $this->merchant], [], true);
     }
 
-    private function pay(array $data = []): \Illuminate\Testing\TestResponse
+    private function pay(array $data = []): TestResponse
     {
         return $this->actingAs($this->owner)->post(route('subscription.pay'), $data + ['purpose' => 'subscription', 'plan_id' => $this->plan->id, 'cycle' => $this->plan->cycles()[0], 'method' => 'card', 'save_card' => '1']);
     }
@@ -80,6 +84,20 @@ class BillingLfeenTest extends TestCase
         $this->actingAs($this->owner)->get(route('subscription.checkout', $p))->assertRedirect($p->redirect_url);
     }
 
+    public function test_pay_now_opens_the_lfeen_sheet_on_our_page_when_the_checkout_is_lfeens(): void
+    {
+        $this->pay();
+        $p = OnlinePayment::sole();
+        $p->update(['redirect_url' => 'https://pay-test.lfeen.com/c/AbCdEf123']);
+        $this->actingAs($this->owner)->get(route('subscription.checkout', $p))->assertOk()->assertSee('data-lfp-sheet', false)
+            ->assertSee('data-script="https://pay-test.lfeen.com/c/v1/lfeen-pay.js"', false)
+            ->assertSee('data-return="'.route('subscription.result', $p).'"', false)
+            ->assertSee(config('app.name'));
+        // ما دُفع أو انتهى لا يفتح الورقة
+        $p->update(['status' => 'failed']);
+        $this->actingAs($this->owner)->get(route('subscription.checkout', $p))->assertRedirect(route('subscription.result', $p));
+    }
+
     public function test_paid_on_lfeen_extends_the_subscription_once(): void
     {
         $this->pay();
@@ -106,16 +124,16 @@ class BillingLfeenTest extends TestCase
         $this->assertSame('failed', $p->fresh()->status);
         $this->assertNull($p->fresh()->subscription_payment_id);
 
-        $admin = \App\Models\PlatformAdmin::where('email', 'platform@sabeel.test')->first();
+        $admin = PlatformAdmin::where('email', 'platform@sabeel.test')->first();
         $this->actingAs($admin, 'platform')->put('/admin/addons', ['prices' => ['hr' => ['monthly' => 49, 'yearly' => 490]]])->assertSessionHas('status');
-        \Illuminate\Support\Once::flush();
+        Once::flush();
         $addon = 'hr';
         $this->actingAs($this->owner)->post(route('subscription.pay'), ['purpose' => 'addon', 'addon' => $addon, 'cycle' => 'monthly', 'method' => 'card'])->assertSessionHasNoErrors()->assertRedirect();
         $a = OnlinePayment::where('purpose', 'addon')->sole();
         $this->payOnLfeen($a);
         // الإشعار يكفي دون فتح صفحة النتيجة
         $body = json_encode(['id' => 'evt_'.str()->random(12), 'type' => 'payment_intent.succeeded', 'livemode' => false, 'data' => ['object' => ['id' => $a->gateway_id]]]);
-        $this->call('POST', route('payments.lfeen.webhook'), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_LFEEN_SIGNATURE' => \App\Payments\LfeenPayments\Mock::sign($body, config('lfeenpay.mock.webhook_secret'))], $body)->assertOk();
+        $this->call('POST', route('payments.lfeen.webhook'), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_LFEEN_SIGNATURE' => Mock::sign($body, config('lfeenpay.mock.webhook_secret'))], $body)->assertOk();
         $this->assertSame('paid', $a->fresh()->status);
         $this->assertNotNull(AddonSubscription::where('establishment_id', $this->owner->establishment_id)->where('addon_key', $addon)->first()?->ends_at);
     }
