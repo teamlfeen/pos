@@ -132,6 +132,9 @@ class StorePayments
     /** للطريقة حساب صالح (مفاتيح المنصة أو المتجر) */
     public function ready(OnlineStore $store, string $method): bool
     {
+        if (self::switchedOff($method)) {
+            return false; // إيقاف المنصة يسبق كل حساب، الخاص والتجريبي (TAS-3203)
+        }
         if (self::demo($store)) {
             return true; // المحاكي جاهز دائمًا، ولا تُقرأ نتيجة فحص مفاتيح المنصة أو المتجر
         }
@@ -139,6 +142,15 @@ class StorePayments
         return $method === 'card'
             ? $this->gateway($store)->enabled() || $this->lfeenBrands($store) !== []
             : ($this->bnpl($store, $method)->configured() && (self::keyCheck($store, $method)['ok'] ?? true)) || $this->viaLfeen($store, $method);
+    }
+
+    /**
+     * أوقفت المنصة تابي أو تمارا (TAS-3203): لا تُبدأ به دفعة جديدة في أي متجر أو رابط نقطة بيع أو اشتراك،
+     * بحساب المنصة أو بالحساب الخاص، ويبقى استرداد الدفعات السابقة وإشعاراتها وتسوياتها كما هي.
+     */
+    public static function switchedOff(string $provider): bool
+    {
+        return in_array($provider, ['tabby', 'tamara'], true) && ! ((self::platform()[$provider]['on'] ?? true));
     }
 
     /**

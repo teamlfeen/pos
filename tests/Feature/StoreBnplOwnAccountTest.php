@@ -326,4 +326,31 @@ class StoreBnplOwnAccountTest extends TestCase
         $p->forceFill(['mode' => 'platform'])->save();
         $this->get(route('online-orders.show', $order))->assertSee('data-pay-wallet="platform"', false);
     }
+
+    /** إيقاف تابي من لوحة المنصة (TAS-3203) يحجبه عن المتاجر بحسابها الخاص وعن اشتراكات المنصة، ولا يمس تمارا */
+    public function test_the_platform_switch_stops_tabby_everywhere(): void
+    {
+        config(['hyperpay.billing_online' => true]);
+        $this->saveTabby()->assertSessionHasNoErrors();
+        $payments = app(StorePayments::class);
+        $this->assertContains('tabby', $payments->methods($this->store->fresh()));
+        $before = app(\App\Payments\Billing::class)->methods();
+
+        $admin = \App\Models\PlatformAdmin::query()->firstOrFail();
+        $base = ['card_fee_percent' => 2.5, 'card_fee_fixed' => 1, 'bnpl_fee_percent' => 7, 'hold_days' => 3, 'payout_weekday' => 0];
+        $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), $base + ['tabby' => ['on' => 0], 'tamara' => ['on' => 1]])->assertSessionHasNoErrors();
+        $this->assertTrue(StorePayments::switchedOff('tabby'));
+        $this->assertFalse(StorePayments::switchedOff('tamara'));
+        $this->assertNotContains('tabby', $payments->methods($this->store->fresh()));
+        $this->assertNotContains('tabby', app(\App\Payments\Billing::class)->methods());
+        $this->actingAs($admin, 'platform')->get(route('admin.store-payments.index', ['tab' => 'settings']))->assertOk()->assertSee('data-bnpl-off', false);
+        $this->actingAs($this->owner, 'web')->get(route('online-stores.payments', $this->store))->assertOk()->assertSee('data-pay-blocked', false);
+
+        // حفظ الإعداد دون الحقل يُبقي الإيقاف، والتفعيل يعيده
+        $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), $base)->assertSessionHasNoErrors();
+        $this->assertTrue(StorePayments::switchedOff('tabby'));
+        $this->actingAs($admin, 'platform')->put(route('admin.store-payments.update'), $base + ['tabby' => ['on' => 1]])->assertSessionHasNoErrors();
+        $this->assertContains('tabby', $payments->methods($this->store->fresh()));
+        $this->assertSame($before, app(\App\Payments\Billing::class)->methods());
+    }
 }

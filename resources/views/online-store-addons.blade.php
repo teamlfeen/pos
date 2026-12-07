@@ -304,6 +304,7 @@
                                 </td>
                                 <td class="whitespace-nowrap">
                                     @if (! ($ps['on'] ?? true))<span class="badge">{{ __('متوقفة') }}</span>
+                                    @elseif (StorePayments::switchedOff($m))<span class="badge badge-bad" data-pay-blocked>{{ __('متوقفة مؤقتًا لدى المنصة') }}</span>
                                     @elseif (! $payments->allowed($store, $m))<span class="badge badge-warn">{{ $apSt === 'pending' ? __('بانتظار اعتماد المنصة') : __('يحتاج اعتماد المنصة') }}</span>
                                     @elseif ($ready)<span class="badge badge-good">{{ __('تظهر للعميل') }}</span>
                                     @elseif ($m !== 'card' && (StorePayments::keyCheck($store, $m)['ok'] ?? true) === false)

@@ -18360,5 +18360,6 @@
     "تعذّر الاسترداد عبر :provider الآن. حاول مرة أخرى، أو اختر الاستبدال.": "The refund via :provider could not be completed now. Try again, or choose exchange.",
     "الباقي للرد عبر :provider هو :left فقط. اختر طريقة أخرى للفرق.": "Only :left is left to refund via :provider. Choose another method for the difference.",
     "سياسة المنشأة: ما دُفع بـ:provider يُرد عبره فقط.": "Business policy: what was paid with :provider is refunded only through it.",
-    "خصم من يستخدم رمزه": "Discount for anyone using their code"
+    "خصم من يستخدم رمزه": "Discount for anyone using their code",
+    "مفعّل في المنصة (إيقافه يمنع الدفع الجديد به في كل المتاجر والروابط والاشتراكات، بحساب المنصة والحساب الخاص)": "Enabled on the platform (turning it off blocks new payments with it in every store, payment link and subscription, on the platform account and merchants' own accounts)"
 }

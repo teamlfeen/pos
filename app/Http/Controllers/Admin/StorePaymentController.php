@@ -104,6 +104,8 @@ class StorePaymentController extends Controller
             'transfer_fee_threshold' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'vat_number' => ['nullable', 'regex:/^3\d{13}3$/'],
             'vat_rate' => ['nullable', 'numeric', 'min:0', 'max:30'],
+            'tabby.on' => ['nullable', 'boolean'],
+            'tamara.on' => ['nullable', 'boolean'],
             'tabby.secret_key' => ['nullable', 'string', 'max:4096'],
             'tabby.merchant_code' => ['nullable', 'string', 'max:120'],
             'tabby.public_key' => ['nullable', 'string', 'max:120'],
@@ -128,7 +130,8 @@ class StorePaymentController extends Controller
             $out['settle_days_'.$m] = (int) ($data['settle_days_'.$m] ?? $old['settle_days_'.$m] ?? StorePayments::DEFAULTS['settle_days_'.$m]);
         }
         foreach (['tabby' => ['secret_key' => true, 'merchant_code' => false, 'public_key' => false], 'tamara' => ['token' => true, 'notification_key' => true, 'public_key' => false]] as $p => $fields) {
-            $out[$p] = ['live' => true]; // الإنتاج فقط
+            $out[$p] = ['live' => true, // الإنتاج فقط
+                'on' => $request->has($p.'.on') ? $request->boolean($p.'.on') : (bool) ($old[$p]['on'] ?? true)]; // إيقاف المزود في المنصة كلها (TAS-3203)
             $changed = $request->boolean($p.'.remove');
             foreach ($fields as $k => $secret) {
                 $v = trim((string) data_get($data, $p.'.'.$k));

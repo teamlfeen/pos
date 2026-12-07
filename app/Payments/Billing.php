@@ -10,6 +10,7 @@ use App\Models\Plan;
 use App\Models\PlatformSetting;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\StorePayments;
 use App\Notifications\PlatformEvent;
 use App\Notifications\RenewalResult;
 use App\Payments\LfeenPayments\LfeenPaymentsException;
@@ -90,7 +91,7 @@ class Billing
     /** المزود مفعّل للدفع للمنصة، ومفاتيحه موجودة ولم يرفضها آخر فحص */
     public function bnplReady(string $provider): bool
     {
-        return self::bnplSetting($provider)['on'] && $this->bnpl($provider)->configured()
+        return self::bnplSetting($provider)['on'] && ! StorePayments::switchedOff($provider) && $this->bnpl($provider)->configured()
             && ((\App\Services\StorePayments::platform()[$provider]['checked']['ok'] ?? true) !== false);
     }
 

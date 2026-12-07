@@ -312,7 +312,9 @@
                             @if ($chk === null)<span class="badge">{{ __('لم تُفحص') }}</span>
                             @elseif ($chk['ok'])<span class="badge badge-good">{{ __('المفاتيح صحيحة') }}</span>
                             @else<span class="badge badge-bad">{{ __('مرفوضة ومحجوبة عن العملاء') }}</span>@endif
+                            @if (! ($settings[$bp]['on'] ?? true))<span class="badge badge-bad" data-bnpl-off>{{ __('موقوف') }}</span>@endif
                             <button type="submit" form="bnpl-check-{{ $bp }}" class="btn btn-ghost ms-auto border border-slate-300 !py-1 text-xs dark:border-slate-700">{{ __('فحص المفاتيح') }}</button>
+                            <label class="flex w-full items-center gap-2 text-xs"><input type="hidden" name="{{ $bp }}[on]" value="0"><input type="checkbox" name="{{ $bp }}[on]" value="1" @checked($settings[$bp]['on'] ?? true)> {{ __('مفعّل في المنصة (إيقافه يمنع الدفع الجديد به في كل المتاجر والروابط والاشتراكات، بحساب المنصة والحساب الخاص)') }}</label>
                             @if ($reason = \App\Services\StorePayments::checkReason($chk, $bp))<p class="w-full text-xs leading-5 text-rose-600 dark:text-rose-400">{{ $reason }}<span class="block text-slate-500"><bdi dir="ltr">{{ $fmt(\Illuminate\Support\Carbon::parse($chk['at'])) }}</bdi></span></p>@endif
                         </div>
                     @endforeach
