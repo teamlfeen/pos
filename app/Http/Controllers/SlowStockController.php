@@ -41,7 +41,7 @@ class SlowStockController extends Controller
             return back()->with('warning', __('لا يوجد صنف مختار له عرض مقترح لم يُنشأ بعد.'));
         }
 
-        return redirect()->route('promotions.index')->with('status', trans_choice('{1} أُنشئ عرض تصريف واحد يبدأ الآن، وتستطيع تعديله من هنا.|[2,*] أُنشئ :count عروض تصريف تبدأ الآن، وتستطيع تعديلها من هنا.', count($created), ['count' => count($created)]));
+        return redirect()->route('promotions.index')->with('status', trans_choice('{1} أُنشئ عرض تصريف واحد يبدأ الآن، وتستطيع تعديله من هنا.|{2} أُنشئ عرضا تصريف يبدآن الآن، وتستطيع تعديلهما من هنا.|[3,10] أُنشئت :count عروض تصريف تبدأ الآن، وتستطيع تعديلها من هنا.|[11,*] أُنشئ :count عرضًا للتصريف تبدأ الآن، وتستطيع تعديلها من هنا.', count($created), ['count' => count($created)]));
     }
 
     public function settings(Request $request): RedirectResponse

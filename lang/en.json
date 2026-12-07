@@ -18214,7 +18214,6 @@
     "للعروض والتجربة: الدفع في متجرها بوضع التجربة، واشتراكها بلا دفع، ولا تدخل في التسويات ولا في إحصاءات المنصة. يمكنك تحويلها إلى حقيقية أو حذفها لاحقًا.": "For demos and testing: store payments run in test mode, the subscription is free, and it stays out of settlements and platform statistics. You can convert it to a real business or delete it later.",
     "متجر تجريبي: الدفع هنا بوضع التجربة ولا يُخصم أي مبلغ حقيقي.": "Demo store: payments here run in test mode and no real money is charged.",
     "منشأة تجريبية: الدفع الإلكتروني فيها بوضع التجربة ولا يُخصم أي مبلغ حقيقي.": "Demo business: online payments run in test mode and no real money is charged.",
-    "{1} أُنشئ عرض تصريف واحد يبدأ الآن، وتستطيع تعديله من هنا.|[2,*] أُنشئ :count عروض تصريف تبدأ الآن، وتستطيع تعديلها من هنا.": "{1} One clearance promotion was created and starts now. You can edit it here.|[2,*] :count clearance promotions were created and start now. You can edit them here.",
     "أدنى هامش يبقى بعد الخصم (%)": "Minimum margin kept after the discount (%)",
     "أصناف بطيئة": "Slow items",
     "أصناف راكدة لها عرض مقترح": "Slow-moving items with a suggested promotion",
@@ -18268,5 +18267,6 @@
     "يبيع ببطء ويكفي رصيده مدة طويلة": "Sells slowly and its stock lasts a long time",
     "يكفي": "Lasts",
     "فيه دفعة منتهية": "Has an expired batch",
-    "أصناف توقف بيعها": "Stagnant items"
+    "أصناف توقف بيعها": "Stagnant items",
+    "{1} أُنشئ عرض تصريف واحد يبدأ الآن، وتستطيع تعديله من هنا.|{2} أُنشئ عرضا تصريف يبدآن الآن، وتستطيع تعديلهما من هنا.|[3,10] أُنشئت :count عروض تصريف تبدأ الآن، وتستطيع تعديلها من هنا.|[11,*] أُنشئ :count عرضًا للتصريف تبدأ الآن، وتستطيع تعديلها من هنا.": "{1} One clearance promotion was created and starts now. You can edit it here.|[2,*] :count clearance promotions were created and start now. You can edit them here."
 }
