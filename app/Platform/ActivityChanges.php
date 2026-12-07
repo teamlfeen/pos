@@ -5,7 +5,6 @@ namespace App\Platform;
 use App\Models\Activity;
 use App\Models\DiningTable;
 use App\Models\Establishment;
-use App\Models\PlatformAdmin;
 use App\Models\SectorRequest;
 use App\Models\User;
 use App\Notifications\PlatformEvent;
@@ -42,7 +41,7 @@ class ActivityChanges
             'sector' => (string) ActivityCatalog::sectorOf($kind ?? $activity?->kind), 'kind' => $type === 'stop' ? null : $kind,
             'name' => $type === 'add' && filled($name) ? trim($name) : null, 'reason' => trim($reason),
         ]);
-        $admins = PlatformAdmin::query()->where('is_active', true)->get();
+        $admins = \App\Platform\AdminAccess::recipients('stores'); // القسم المعني (TAS-3177)
         $admins->isNotEmpty() && rescue(fn () => Notification::send($admins, new PlatformEvent($est, 'طلب '.SectorRequest::TYPES[$type], [
             $req->summary().'.',
             'السبب: '.$req->reason,

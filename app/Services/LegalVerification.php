@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Establishment;
-use App\Models\PlatformAdmin;
 use App\Models\User;
 use App\Notifications\LegalDecision;
 use App\Notifications\PlatformEvent;
@@ -161,7 +160,7 @@ class LegalVerification
 
     private function notifyPlatform(Establishment $est): void
     {
-        $admins = PlatformAdmin::query()->where('is_active', true)->get();
+        $admins = \App\Platform\AdminAccess::recipients('stores'); // القسم المعني (TAS-3177)
         $free = $est->legal_type === 'freelance';
         $admins->isNotEmpty() && rescue(fn () => Notification::send($admins, new PlatformEvent($est, 'طلب توثيق منشأة', [
             'نوع الكيان: '.(Establishment::LEGAL_TYPES[$est->legal_type] ?? $est->legal_type).'.',

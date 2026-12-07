@@ -8,7 +8,6 @@ use App\Models\OnlinePayment;
 use App\Models\PaymentCard;
 use App\Models\Plan;
 use App\Models\PlatformSetting;
-use App\Models\PlatformAdmin;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\PlatformEvent;
@@ -442,7 +441,7 @@ class Billing
         }
         if ($final) {
             $est = Establishment::query()->find($sub->establishment_id);
-            $admins = PlatformAdmin::query()->where('is_active', true)->get();
+            $admins = \App\Platform\AdminAccess::recipients('billing'); // القسم المعني (TAS-3177)
             if ($est && $admins->isNotEmpty()) {
                 Notification::send($admins, new PlatformEvent($est, 'تعذّر التجديد التلقائي', [
                     ($purpose === 'addon' ? 'الإضافة: '.Addons::name($sub->addon_key) : 'الاشتراك الأساسي').'، المبلغ '.number_format($amount, 2).' ريال.',

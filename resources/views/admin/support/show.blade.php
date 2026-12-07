@@ -20,6 +20,12 @@
                 @csrf @method('PUT')
                 <div><label class="label" for="t-status">{{ __('الحالة') }}</label><select id="t-status" name="status" class="input">@foreach (Conversation::STATUSES as $k => $l)<option value="{{ $k }}" @selected($c->status === $k)>{{ __($l) }}</option>@endforeach</select></div>
                 <div><label class="label" for="t-priority">{{ __('الأولوية') }}</label><select id="t-priority" name="priority" class="input">@foreach (Conversation::PRIORITIES as $k => $l)<option value="{{ $k }}" @selected($c->priority === $k)>{{ __($l) }}</option>@endforeach</select></div>
+                <div><label class="label" for="t-assignee">{{ __('المسؤول') }}</label><select id="t-assignee" name="assigned_admin_id" class="input" data-ticket-assignee>
+                    <option value="">{{ __('بلا مسؤول') }}</option>
+                    @foreach ($agents->groupBy(fn ($a) => $a->department ? __($a->department->name) : __('بلا قسم')) as $dept => $list)
+                        <optgroup label="{{ $dept }}">@foreach ($list as $a)<option value="{{ $a->id }}" @selected($c->assigned_admin_id === $a->id)>{{ $a->name }}@if ($a->id === auth('platform')->id()) ({{ __('أنت') }})@endif</option>@endforeach</optgroup>
+                    @endforeach
+                </select></div>
                 <div><label class="label" for="t-category">{{ __('التصنيف') }}</label><select id="t-category" name="category" class="input">@foreach (Conversation::CATEGORIES as $k => $l)<option value="{{ $k }}" @selected($c->category === $k)>{{ __($l) }}</option>@endforeach</select></div>
                 <button class="btn btn-primary w-full justify-center">{{ __('حفظ') }}</button>
             </form>

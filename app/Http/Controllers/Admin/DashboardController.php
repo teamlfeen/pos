@@ -36,6 +36,7 @@ class DashboardController extends Controller
         return view('admin.dashboard', [
             'total' => Establishment::count(),
             'counts' => AdminNav::counts(),
+            'mine' => \App\Models\Conversation::where('channel', 'support')->where('status', 'open')->where('assigned_admin_id', auth('platform')->id())->count(),
             'states' => $states,
             'mrr' => $mrr,
             'revenueMonth' => $months->last()['amount'],

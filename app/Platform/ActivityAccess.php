@@ -4,7 +4,6 @@ namespace App\Platform;
 
 use App\Models\Activity;
 use App\Models\Establishment;
-use App\Models\PlatformAdmin;
 use App\Models\PlatformSetting;
 use App\Models\SectorRequest;
 use App\Models\User;
@@ -181,7 +180,7 @@ class ActivityAccess
             throw ValidationException::withMessages(['sector' => __('طلبك لفتح هذه الفئة قيد المراجعة.')]);
         }
         $req = SectorRequest::create(['establishment_id' => $est->id, 'user_id' => $user->id, 'sector' => $sector, 'reason' => filled($reason) ? trim($reason) : null]);
-        $admins = PlatformAdmin::query()->where('is_active', true)->get();
+        $admins = \App\Platform\AdminAccess::recipients('stores'); // القسم المعني (TAS-3177)
         $admins->isNotEmpty() && rescue(fn () => Notification::send($admins, new PlatformEvent($est, 'طلب فتح فئة نشاط', array_filter([
             'الفئة: '.(ActivityCatalog::SECTORS[$sector]['label'] ?? $sector).'.',
             $req->reason ? 'السبب: '.$req->reason : null,

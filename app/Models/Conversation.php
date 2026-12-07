@@ -79,6 +79,12 @@ class Conversation extends Model
         return $this->belongsTo(User::class, 'assigned_user_id');
     }
 
+    /** مسؤول التذكرة من فريق المنصة (TAS-3177) */
+    public function platformAssignee(): BelongsTo
+    {
+        return $this->belongsTo(PlatformAdmin::class, 'assigned_admin_id');
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_user_id');

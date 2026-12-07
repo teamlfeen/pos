@@ -40,6 +40,9 @@
             <x-lfeen-logo class="mb-8 h-8 w-auto lg:hidden" />
             <h1 class="text-2xl font-extrabold">{{ __('دخول مشرفي المنصة') }}</h1>
             <p class="mt-1 text-sm text-slate-500">{{ __('سجّل الدخول بحساب المشرف لإدارة المنصة.') }}</p>
+            @foreach (['status', 'error'] as $k)
+                @if (session($k))<p class="mt-4 rounded-xl border border-slate-300 px-3 py-2 text-sm dark:border-slate-700" role="{{ $k === 'error' ? 'alert' : 'status' }}" data-login-{{ $k }}>{{ session($k) }}</p>@endif
+            @endforeach
             <form method="POST" action="{{ route('admin.login') }}" class="mt-6 space-y-4">
                 @csrf
                 @include('partials.login-identifier')

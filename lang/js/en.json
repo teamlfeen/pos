@@ -1627,5 +1627,8 @@
     "قبل إزالة الخلفية. ألغِ الاختيار للرجوع إلى الأصل.": "Before background removal. Uncheck to go back to the original.",
     "اختر طريقة دفع أخرى، وسلتك كما كانت.": "Choose another payment method; your cart is as it was.",
     "نصوص يُجمَّع عليها": "Text to group by",
-    "أرقام": "Numbers"
+    "أرقام": "Numbers",
+    "إيقاف الحساب يخرجه من اللوحة فورًا، وتعود تذاكره المفتوحة بلا مسؤول. متابعة؟": "Disabling signs the user out immediately and unassigns their open tickets. Continue?",
+    "حذف الدور نهائيًا؟": "Delete this role permanently?",
+    "حذف القسم؟ تصير أدواره عامة.": "Delete this department? Its roles become general."
 }

@@ -20,10 +20,13 @@
 <body class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-100">
 @php
     // لوحة المنصة (TAS-2948): قائمة جانبية بمجموعات وعدادات وبحث، وتصير درجًا على الجوال والتابلت
-    $groups = \App\Platform\AdminNav::groups();
+    $admin = auth('platform')->user();
+    $groups = \App\Platform\AdminNav::visible($admin);
     $counts = \App\Platform\AdminNav::counts();
     $active = \App\Platform\AdminNav::active(request()->route()?->getName());
-    $admin = auth('platform')->user();
+    // صلاحية المشرف في الصفحة الحالية: «عرض فقط» تظهر بجانب العنوان (TAS-3177)
+    $pageArea = \App\Platform\AdminAccess::areaOf(request()->route()?->getName());
+    $viewOnly = $admin && $pageArea && $admin->levelIn($pageArea) === 'view';
     $badge = fn (?string $key) => ($n = (int) ($key ? $counts[$key] ?? 0 : 0))
         ? '<span class="nav-count" aria-label="'.e(__('بانتظار الإجراء: :n', ['n' => $n])).'">'.($n > 99 ? '99+' : $n).'</span>' : '';
     $other = app()->getLocale() === 'ar' ? 'en' : 'ar';
@@ -68,7 +71,7 @@
                 <span class="grid size-9 shrink-0 place-items-center rounded-full bg-slate-900 text-sm font-bold text-white dark:bg-white dark:text-slate-900" aria-hidden="true">{{ mb_substr($admin?->name ?? '؟', 0, 1) }}</span>
                 <a href="{{ route('admin.security') }}" class="min-w-0 flex-1 hover:opacity-80" title="{{ __('أمان الحساب') }}" data-admin-security>
                     <span class="block truncate text-sm font-semibold">{{ $admin?->name }}</span>
-                    <span class="block truncate text-xs text-slate-500" dir="ltr">{{ $admin?->email }}</span>
+                    <span class="block truncate text-xs text-slate-500" data-admin-role>@if ($admin?->role){{ __($admin->role->name) }}@endif @if ($admin?->department) · {{ __($admin->department->name) }}@endif</span>
                 </a>
                 <form method="POST" action="{{ route('admin.logout') }}">@csrf
                     <button class="grid size-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" title="{{ __('خروج') }}" aria-label="{{ __('خروج') }}">
@@ -108,7 +111,7 @@
         <main class="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
             <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
                 <div class="min-w-0">
-                    <h1 class="text-2xl font-extrabold tracking-tight sm:text-3xl">{{ isset($title) ? __($title) : __('لوحة المنصة') }}</h1>
+                    <h1 class="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight sm:text-3xl">{{ isset($title) ? __($title) : __('لوحة المنصة') }}@if ($viewOnly)<span class="badge text-xs font-semibold" title="{{ __('تفتح هذه الصفحة ولا تعدّل فيها. اطلب صلاحية الإدارة من مدير المنصة.') }}" data-admin-view-only>{{ __('عرض فقط') }}</span>@endif</h1>
                     @isset($subtitle)<p class="mt-1 max-w-3xl text-sm text-slate-500">{{ __((string) $subtitle) }}</p>@endisset
                 </div>
                 @isset($actions)<div class="flex flex-wrap gap-2">{{ $actions }}</div>@endisset

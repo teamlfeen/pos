@@ -4,17 +4,23 @@
         $d = $counts['detail'];
         $waiting = ($states['pending'] ?? 0) + ($states['trial'] ?? 0);
         // ما يحتاج إجراء: [العدد، النص، الرابط]
+        // كل مشرف يرى ما يخص صلاحياته فقط (TAS-3177): الإيراد لمن يملك التحصيل، والمتاجر لمن يملكها
+        $me = auth('platform')->user();
+        $sees = fn (string $area) => (bool) $me?->allows($area);
         $todo = array_filter([
-            [$d['subscription_requests'], __('طلبات اشتراك وتغيير باقة'), route('admin.stores.index')],
-            [$d['cancellations'], __('طلبات إلغاء'), route('admin.stores.index')],
-            [$d['legal'], __('طلبات توثيق'), route('admin.stores.index', ['legal' => 'pending'])],
-            [$d['sector_requests'], __('طلبات فتح فئة نشاط'), route('admin.stores.index', ['legal' => 'sectors'])],
-            [$d['payments_review'], __('متاجر تنتظر اعتماد الدفع'), route('admin.store-payments.index', ['status' => 'pending'])],
-            [$d['payout_accounts'], __('حسابات تسوية تنتظر المراجعة'), route('admin.store-payments.index', ['tab' => 'accounts'])],
-            [$d['payouts_due'], __('تسويات مستحقة التحويل'), route('admin.store-payments.index', ['tab' => 'payouts'])],
-            [$d['data_requests'], __('طلبات بيانات جديدة'), route('admin.data-requests.index')],
-            [$d['service_orders'], __('طلبات خدمات مدفوعة تنتظر التنفيذ'), route('admin.services.index')],
-        ], fn ($t) => $t[0] > 0);
+            [$d['support'], __('تذاكر دعم بانتظار ردنا'), route('admin.support.index'), 'support'],
+            [$mine ?? 0, __('تذاكر مسندة إليك'), route('admin.support.index', ['tab' => 'open', 'assigned' => 'me']), 'support'],
+            [$d['subscription_requests'], __('طلبات اشتراك وتغيير باقة'), route('admin.stores.index'), 'stores'],
+            [$d['cancellations'], __('طلبات إلغاء'), route('admin.stores.index'), 'stores'],
+            [$d['legal'], __('طلبات توثيق'), route('admin.stores.index', ['legal' => 'pending']), 'stores'],
+            [$d['sector_requests'], __('طلبات فتح فئة نشاط'), route('admin.stores.index', ['legal' => 'sectors']), 'stores'],
+            [$d['payments_review'], __('متاجر تنتظر اعتماد الدفع'), route('admin.store-payments.index', ['status' => 'pending']), 'store_payments'],
+            [$d['payout_accounts'], __('حسابات تسوية تنتظر المراجعة'), route('admin.store-payments.index', ['tab' => 'accounts']), 'store_payments'],
+            [$d['payouts_due'], __('تسويات مستحقة التحويل'), route('admin.store-payments.index', ['tab' => 'payouts']), 'store_payments'],
+            [$d['data_requests'], __('طلبات بيانات جديدة'), route('admin.data-requests.index'), 'data_requests'],
+            [$d['service_orders'], __('طلبات خدمات مدفوعة تنتظر التنفيذ'), route('admin.services.index'), 'services'],
+            [$d['marketer_payouts'], __('طلبات صرف عمولات المسوقين'), route('admin.marketers.index'), 'marketers'],
+        ], fn ($t) => $t[0] > 0 && $sees($t[3]));
         $max = max(1, $months->max('amount'));
         $kindIcon = [
             'signup' => 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6',
@@ -24,14 +30,19 @@
         ];
     @endphp
 
+    @if ($sees('stores'))
     <div class="grid grid-cols-2 gap-3 xl:grid-cols-4" data-admin-kpis>
         <x-stat :label="__('المتاجر النشطة')" :value="$states['active'] ?? 0" :hint="__('كل المتاجر: :n، والجديدة هذا الشهر: :m', ['n' => $total, 'm' => $signupsMonth])" :href="route('admin.stores.index')" />
         <x-stat :label="__('اشتراكات منتظرة')" :value="$waiting + $d['subscription_requests']" :hint="__('بانتظار الدفع: :a، وطلبات تغيير: :b', ['a' => $waiting, 'b' => $d['subscription_requests']])" :href="route('admin.stores.index')" />
-        <x-stat :label="__('الإيراد الشهري المتكرر')" :value="$mrr" money :hint="__('من الاشتراكات الفعالة')" />
-        <x-stat :label="__('المحصّل هذا الشهر')" :value="$revenueMonth" money :hint="__('دفعات الاشتراكات')" :href="route('admin.payments.index')" />
+        @if ($sees('billing'))
+            <x-stat :label="__('الإيراد الشهري المتكرر')" :value="$mrr" money :hint="__('من الاشتراكات الفعالة')" />
+            <x-stat :label="__('المحصّل هذا الشهر')" :value="$revenueMonth" money :hint="__('دفعات الاشتراكات')" :href="route('admin.payments.index')" />
+        @endif
     </div>
+    @endif
 
-    <div class="mt-4 grid gap-4 lg:grid-cols-3">
+    <div @class(['grid gap-4 lg:grid-cols-3', 'mt-4' => $sees('stores')])>
+        @if ($sees('billing'))
         <section class="card lg:col-span-2" data-admin-revenue>
             <div class="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 class="font-bold">{{ __('الإيراد المحصّل') }}</h2>
@@ -49,10 +60,11 @@
                 @endforeach
             </div>
         </section>
+        @endif
 
-        <section class="card" data-admin-todo>
+        <section @class(['card', 'lg:col-span-3' => ! $sees('billing')]) data-admin-todo>
             <h2 class="font-bold">{{ __('يحتاج إجراء') }}</h2>
-            @forelse ($todo as [$n, $label, $url])
+            @forelse ($todo as [$n, $label, $url, $area])
                 <a href="{{ $url }}" @if ($label === __('طلبات توثيق')) data-legal-pending @endif class="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 p-3 text-sm hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
                     <span class="grid size-8 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-bold tabular-nums text-white dark:bg-white dark:text-slate-900">{{ $n > 99 ? '99+' : $n }}</span>
                     <span class="min-w-0 flex-1 font-medium">{{ $label }}</span>
@@ -67,6 +79,7 @@
         </section>
     </div>
 
+    @if ($sees('stores'))
     <div class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <x-stat :label="__('كل المتاجر')" :value="$total" />
         <x-stat :label="__('فعالة')" :value="$states['active'] ?? 0" tone="good" />
@@ -146,4 +159,5 @@
         </table>
         </div>
     </section>
+    @endif
 </x-layouts.admin>

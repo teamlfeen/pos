@@ -3,7 +3,6 @@
 namespace App\Platform;
 
 use App\Models\Establishment;
-use App\Models\PlatformAdmin;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Notifications\PlatformEvent;
@@ -85,7 +84,7 @@ class Reminders
 
     private function toAdmins(PlatformEvent $event): void
     {
-        $admins = PlatformAdmin::query()->where('is_active', true)->get();
+        $admins = \App\Platform\AdminAccess::recipients('stores'); // القسم المعني (TAS-3177)
         if ($admins->isNotEmpty()) {
             Notification::send($admins, $event);
         }

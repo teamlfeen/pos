@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Establishment;
 use App\Models\FinancialAccount;
-use App\Models\PlatformAdmin;
 use App\Models\StorePayoutAccount;
 use App\Models\User;
 use App\Notifications\PayoutAccountDecision;
@@ -85,7 +84,7 @@ class PayoutAccounts
             return $account;
         });
 
-        $admins = PlatformAdmin::query()->where('is_active', true)->get();
+        $admins = \App\Platform\AdminAccess::recipients('store_payments'); // القسم المعني (TAS-3177)
         $admins->isNotEmpty() && rescue(fn () => Notification::send($admins, new PlatformEvent($est, 'مراجعة حساب تسوية', [
             'الآيبان: '.$account->ibanFormatted().($account->bank_name ? ' ('.$account->bank_name.')' : '').'.',
             'صاحب الحساب: '.$account->holder.'.',

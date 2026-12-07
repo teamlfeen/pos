@@ -257,8 +257,11 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('/', 'verify')->defaults('guard', 'platform')->middleware('throttle:10,1,admin-2fa')->name('.submit');
             Route::post('/resend', 'resend')->defaults('guard', 'platform')->middleware('throttle:6,1,admin-2fa-send')->name('.resend');
         });
+        // دعوة مشرف جديد ليعيّن كلمة مروره (TAS-3177)
+        Route::get('/invite/{admin}/{token}', [Admin\InviteController::class, 'show'])->whereNumber('admin')->name('invite.show');
+        Route::post('/invite/{admin}/{token}', [Admin\InviteController::class, 'accept'])->whereNumber('admin')->middleware('throttle:10,1')->name('invite.accept');
     });
-    Route::middleware('auth:platform')->group(function () {
+    Route::middleware(['auth:platform', 'admin.access'])->group(function () {
         Route::post('/logout', [Admin\AuthController::class, 'logout'])->name('logout');
         // أمان حساب المشرف (TAS-3101): الجوال والتحقق بخطوتين وسجل الدخول
         Route::controller(\App\Http\Controllers\Auth\TwoFactorSettingsController::class)->prefix('security')->name('security')->group(function () {
@@ -402,6 +405,20 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/libraries/{library}/items', [Admin\ProductLibraryController::class, 'storeItem'])->name('libraries.items.store');
         Route::put('/libraries/{library}/items/{item}', [Admin\ProductLibraryController::class, 'updateItem'])->name('libraries.items.update');
         Route::delete('/libraries/{library}/items/{item}', [Admin\ProductLibraryController::class, 'destroyItem'])->name('libraries.items.destroy');
+        // فريق المنصة: المستخدمون والأدوار والأقسام (TAS-3177)
+        Route::controller(Admin\TeamController::class)->prefix('team')->name('team.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/admins', 'storeAdmin')->middleware('throttle:20,1')->name('admins.store');
+            Route::put('/admins/{admin}', 'updateAdmin')->whereNumber('admin')->name('admins.update');
+            Route::post('/admins/{admin}/toggle', 'toggleAdmin')->whereNumber('admin')->name('admins.toggle');
+            Route::post('/admins/{admin}/invite', 'resendInvite')->whereNumber('admin')->middleware('throttle:10,1')->name('admins.invite');
+            Route::post('/roles', 'storeRole')->name('roles.store');
+            Route::put('/roles/{role}', 'updateRole')->whereNumber('role')->name('roles.update');
+            Route::delete('/roles/{role}', 'destroyRole')->whereNumber('role')->name('roles.destroy');
+            Route::post('/departments', 'storeDepartment')->name('departments.store');
+            Route::put('/departments/{department}', 'updateDepartment')->whereNumber('department')->name('departments.update');
+            Route::delete('/departments/{department}', 'destroyDepartment')->whereNumber('department')->name('departments.destroy');
+        });
         Route::get('/data-requests', [Admin\DataRequestController::class, 'index'])->name('data-requests.index');
         Route::put('/data-requests/{dataRequest}', [Admin\DataRequestController::class, 'update'])->name('data-requests.update');
     });
