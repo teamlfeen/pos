@@ -109,7 +109,7 @@
         <div class="mx-auto max-w-6xl px-4">
             @if ($plans->count() === 1)
                 <h2 class="text-center text-2xl font-extrabold sm:text-3xl">{{ __('اشتراك واحد بكل المزايا') }}</h2>
-                <p class="mx-auto mt-2 max-w-2xl text-center text-slate-500">{{ __('بلا باقات ولا حدود ولا رسوم مخفية. اشترك، وإن لم يعجبك النظام خلال مدة اشتراكك استرد كامل ما دفعته.') }}</p>
+                <p class="mx-auto mt-2 max-w-2xl text-center text-slate-500">{{ __('بلا باقات ولا حدود ولا رسوم مخفية. اشترك، وإن لم يعجبك النظام خلال شهر من أول دفعة استرد كامل ما دفعته.') }}</p>
             @else
                 <h2 class="text-center text-2xl font-extrabold sm:text-3xl">{{ __('باقات واضحة تناسب حجم متجرك') }}</h2>
                 <p class="mt-2 text-center text-slate-500">{{ __('كل اشتراك معه ضمان استرداد كامل لمدة شهر من أول دفعة.') }}</p>
