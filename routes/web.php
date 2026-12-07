@@ -57,6 +57,7 @@ use App\Http\Controllers\LabController;
 use App\Http\Controllers\LabelController;
 use App\Http\Controllers\LabelTemplateController;
 use App\Http\Controllers\LabResultController;
+use App\Http\Controllers\LfeenMapsController;
 use App\Http\Controllers\LegalRequestController;
 use App\Http\Controllers\LfeenPayController;
 use App\Http\Controllers\LfeenPaymentController;
@@ -555,6 +556,12 @@ Route::prefix('m/{token}/account')->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2
     Route::post('/verify', 'verify')->middleware('throttle:10,1,store-verify')->name('.verify');
     Route::post('/name', 'register')->middleware('throttle:10,1,store-verify')->name('.name');
     Route::post('/logout', 'logout')->name('.logout');
+});
+// خرائط لفين (TAS-3206): جذر maps.lfeen.com خريطة كل المتاجر المنشورة، وبياناتها، وخريطة الموقع
+Route::middleware('throttle:60,1')->controller(LfeenMapsController::class)->name('lfeen-maps.')->group(function () {
+    Route::get('/places', 'index')->middleware(StoreLocale::class)->name('index');
+    Route::get('/places.json', 'places')->name('places');
+    Route::get('/places/sitemap.xml', 'sitemap')->name('sitemap');
 });
 // صفحة الفروع العامة (TAS-3204): الفروع وبيانات تواصلها للمنشأة بلا متجر إلكتروني، وصفحة لكل فرع برمز QR
 Route::middleware(['throttle:60,1', StoreLocale::class])->controller(BranchesPageController::class)->prefix('/b/{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->name('branches-page.')->group(function () {

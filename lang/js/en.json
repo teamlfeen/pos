@@ -1649,5 +1649,11 @@
     "نُسخ الرابط": "Link copied",
     "مشاركة": "Share",
     "المنيو": "Menu",
-    "صفحة الفرع": "Branch page"
+    "صفحة الفرع": "Branch page",
+    "كل فروع :name": "All :name branches",
+    ":count فرعًا هنا — تكبير": ":count branches here — zoom in",
+    "النتائج": "Results",
+    "تعذّر تحميل المتاجر، حدّث الصفحة.": "Could not load the businesses. Refresh the page.",
+    "رجوع إلى النتائج": "Back to results",
+    "الخريطة غير متاحة الآن، والمتاجر في القائمة.": "The map is unavailable right now; the businesses are in the list."
 }

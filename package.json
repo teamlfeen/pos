@@ -19,6 +19,7 @@
     "dependencies": {
         "leaflet": "^1.9.4",
         "qz-tray": "^2.2.5",
+        "supercluster": "^8.0.1",
         "zxing-wasm": "^3.1.8"
     }
 }

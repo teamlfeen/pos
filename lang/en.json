@@ -18416,5 +18416,17 @@
     "مثل فترة صباحية وفترة مسائية. حتى :n فترات في اليوم.": "For example a morning and an evening period. Up to :n periods a day.",
     ":periods، :days": ":periods, :days",
     "فترات الدوام متداخلة. اجعل كل فترة تبدأ بعد نهاية التي قبلها.": "Opening periods overlap. Start each period after the previous one ends.",
-    "ساعات الطلب تحتاج فترة واحدة على الأقل (حتى :n) كل منها from وto مختلفان بصيغة HH:MM، ويومًا واحدًا على الأقل.": "Ordering hours need at least one period (up to :n), each with different from and to in HH:MM, and at least one day."
+    "ساعات الطلب تحتاج فترة واحدة على الأقل (حتى :n) كل منها from وto مختلفان بصيغة HH:MM، ويومًا واحدًا على الأقل.": "Ordering hours need at least one period (up to :n), each with different from and to in HH:MM, and at least one day.",
+    "المتاجر التي تعمل بنظام لفين ونشرت صفحة فروعها.": "Businesses running on LFEEN that have published their branches page.",
+    "خرائط لفين": "LFEEN Maps",
+    "ابحث عن متجر أو حي أو مدينة": "Search for a business, district or city",
+    "المتاجر على الخريطة": "Businesses on the map",
+    "جرّب كلمة أخرى، أو امسح الفلاتر.": "Try another word, or clear the filters.",
+    "نظام لفين": "LFEEN System",
+    "تصفية النتائج": "Filter results",
+    "توسيع القائمة": "Expand the list",
+    "لا توجد نتائج": "No results",
+    "خرائط لفين — متاجر نظام لفين وفروعها على الخريطة": "LFEEN Maps — LFEEN businesses and their branches on the map",
+    "ابحث عن المتاجر والمطاعم التي تعمل بنظام لفين، واعرف أقرب فرع إليك، وأوقات الدوام، وطرق التواصل والاتجاهات.": "Find shops and restaurants running on LFEEN: the nearest branch, opening hours, contact details and directions.",
+    "ابحث في خرائط لفين": "Search LFEEN Maps"
 }

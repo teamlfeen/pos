@@ -16,7 +16,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 /**
  * نطاقات المنصة (config/brand، TAS-2915)، قبل التوجيه:
  * - store.lfeen.com/{slug}… يفتح المتجر (‎/s/{slug}…‎)، وmenu.lfeen.com/{token}… يفتح قائمة الفرع (‎/m/{token}…‎)،
- *   وmaps.lfeen.com/{slug}… يفتح صفحة فروع المنشأة (‎/b/{slug}…‎، TAS-3204).
+ * - نطاق الخرائط (TAS-3206): جذره خريطة متاجر لفين (‎/places‎)، وmaps.lfeen.com/فروع/{slug}… صفحة فروع المنشأة (‎/b/{slug}…‎)،
+ *   والرابط القديم maps.lfeen.com/{slug}… (TAS-3204) يُحوَّل إليها 301.
  * - كل نطاق يعرض صفحاته فقط، وصفحة GET من غيرها تُحوَّل 301 إلى نطاق غرضها (المتجر والمنيو ولوحة المنصة واللوحة).
  * - النطاق القديم (pos.roydigi.com) يُحوَّل 301 بالمسار نفسه، عدا الواجهات البرمجية وMCP وإشعارات الدفع وكل طلب غير GET،
  *   فتبقى البطاقات وروابط الدفع والمساعدات المربوطة تعمل عليه.
@@ -32,7 +33,7 @@ class PlatformHosts
     private const PATHS = [
         'store' => ['s/*', 'o/*', 'pay/*', 'lp/*', 'c/*', 'my-account', 'my-account/*', 'm/*', 't/*'],
         'menu' => ['m/*', 't/*', 'my-account', 'my-account/*'],
-        'maps' => ['b/*'],
+        'maps' => ['b/*', 'places', 'places/*', 'places.json'],
         'admin' => ['admin', 'admin/*'],
         'mcp' => ['mcp', 'oauth/*', 'u/*', 'login', 'en/login', 'logout', 'forgot-password', 'en/forgot-password', 'reset-password', 'reset-password/*'],
     ];
@@ -65,14 +66,17 @@ class PlatformHosts
             return $read && ! $request->is(...self::SHARED) && ($to = $request->is('/') ? (($r = Brand::root('pos')) ? $r.'/' : null) : $this->target($request))
                 ? redirect()->away($to, 301) : $next($request);
         }
-        if (in_array($purpose, ['store', 'menu', 'maps'], true) && ($path = $this->expand($purpose, $request))) {
+        if ($purpose === 'maps' && ($res = $this->maps($request, $next, $read))) {
+            return $res;
+        }
+        if (in_array($purpose, ['store', 'menu'], true) && ($path = $this->expand($purpose, $request))) {
             return $next($this->withPath($request, $path));
         }
         if (! $read || $request->has('signature')) {
             return $next($request);
         }
-        // على نطاق الفروع: الرابط الطويل (‎/b/{slug}‎، مثل عودة زر اللغة) إلى المختصر
-        if ($purpose === 'maps' && $request->is('b/*')) {
+        // على نطاق الخرائط: الرابط الطويل (‎/b/{slug}‎ و‎/places‎، مثل عودة زر اللغة) إلى المختصر
+        if ($purpose === 'maps' && $request->is('b/*', 'places')) {
             return redirect()->away($this->on('maps', $request), 301);
         }
         if ($request->is('/')) {
@@ -89,7 +93,7 @@ class PlatformHosts
         if ($purpose === 'pos' || $purpose === 'med') {
             // من لوحة التحكم وبوابة لفين الطبي: صفحات المتجر والمنيو ولوحة المنصة إلى نطاقاتها، والقسم الطبي من pos إلى بوابته
             $to = $request->is('admin', 'admin/*') ? $this->on('admin', $request)
-                : ($request->is('s/*', 'c/*') ? $this->on('store', $request) : ($request->is('m/*') ? $this->on('menu', $request) : ($request->is('b/*') ? $this->on('maps', $request)
+                : ($request->is('s/*', 'c/*') ? $this->on('store', $request) : ($request->is('m/*') ? $this->on('menu', $request) : ($request->is('b/*', 'places') ? $this->on('maps', $request)
                 : ($purpose === 'pos' && $request->is(...Brand::MED_PATHS) ? $this->on('med', $request) : null))));
             // رابط المتجر المختصر على نطاق اللوحة (pos.lfeen.com/{slug}) يُحوَّل إلى نطاق المتجر، ما لم يكن صفحة في اللوحة
             if (! $to && $purpose === 'pos' && ($path = $this->expand('store', $request)) && ! $this->routed($request)) {
@@ -113,7 +117,7 @@ class PlatformHosts
             $request->is('admin', 'admin/*') => 'admin',
             $request->is('s/*', 'c/*') => 'store', // محادثة العميل مع المتجر (‎/c/{رمز}‎) على نطاق المتجر وحده، حتى لا يختلف نطاق الصفحة عن نموذجها
             $request->is('m/*') => 'menu',
-            $request->is('b/*') && Brand::root('maps') => 'maps',
+            $request->is('b/*', 'places') && Brand::root('maps') => 'maps',
             $request->is(...Brand::MED_PATHS) && Brand::root('med') => 'med',
             default => 'pos',
         };
@@ -127,6 +131,32 @@ class PlatformHosts
         $qs = $request->getQueryString();
 
         return $root ? $root.Brand::shortPath($purpose, '/'.ltrim($request->path(), '/')).($qs ? '?'.$qs : '') : null;
+    }
+
+    /**
+     * مسارات نطاق الخرائط قبل التوجيه: الجذر خريطة المتاجر، و‎/فروع/{slug}…‎ صفحة فروع المنشأة، و‎/sitemap.xml‎ خريطة الموقع،
+     * والرابط القديم ‎/{slug}…‎ و‎/branches/{slug}…‎ يُحوَّلان 301 إلى ‎/فروع/{slug}…‎. null = يكمل الوسيط كالمعتاد.
+     */
+    private function maps(Request $request, Closure $next, bool $read): ?Response
+    {
+        $segs = $request->segments();
+        $first = $segs[0] ?? null;
+        if ($first === null) {
+            return $next($this->withPath($request, '/places'));
+        }
+        if ($first === 'sitemap.xml' && count($segs) === 1) {
+            return $next($this->withPath($request, '/places/sitemap.xml'));
+        }
+        $rest = implode('/', array_map('rawurlencode', array_slice($segs, 1)));
+        if ($first === Brand::MAPS_BRANCHES && $rest !== '') {
+            return $next($this->withPath($request, '/b/'.$rest));
+        }
+        if (! $read || $request->has('signature')) {
+            return null;
+        }
+        $old = $first === 'branches' && $rest !== '' ? '/b/'.$rest : $this->expand('maps', $request);
+
+        return $old ? redirect()->away($this->on('maps', $this->withPath($request, $old)), 301) : null;
     }
 
     /** المسار الكامل لرابط مختصر على نطاق المتجر أو المنيو، أو null إن لم يكن مختصرًا */

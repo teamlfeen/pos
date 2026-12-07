@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\OnlineStore;
 use App\Services\BranchesPage;
 use App\Services\BranchMenu;
+use App\Services\LfeenMaps;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -81,6 +82,8 @@ class BranchesPageSettingsController extends Controller
             'email' => $data['email'] ?? null,
         ]]);
         $est->save();
+        // خريطة متاجر لفين (TAS-3206) تعرض التغيير فورًا
+        LfeenMaps::forget();
 
         return back()->with('status', BranchesPage::enabled($est)
             ? __('حُفظت صفحة الفروع، وهي منشورة على :url', ['url' => BranchesPage::url($est)])

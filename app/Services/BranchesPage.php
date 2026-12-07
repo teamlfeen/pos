@@ -130,7 +130,7 @@ class BranchesPage
                     'whatsapp' => $waNumber ? 'https://wa.me/'.$waNumber.'?text='.rawurlencode(strtr($wa, ['{store}' => $title, '{branch}' => $b->name])) : null,
                     'open' => $hours['on'] ? BranchMenu::openNow($b) : null, 'hours' => $hours['on'] ? BranchMenu::hoursText($b) : null, 'hours_raw' => $hours['on'] ? $hours : null,
                     'menu' => BranchMenu::enabled($b) ? $b->menuUrl() : null,
-                    'lat' => $b->lat, 'lng' => $b->lng, 'store' => $b->id === (int) $first];
+                    'lat' => $b->lat, 'lng' => $b->lng, 'store' => $b->id === (int) $first, 'kind' => $b->activity?->kind];
             })->all();
     }
 
