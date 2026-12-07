@@ -1645,5 +1645,9 @@
     "حساب تجربة — رمز التحقق دائمًا :code": "Trial account — the verification code is always :code",
     "سياسة المنشأة: يُرد المبلغ عبر :x": "Business policy: the amount is refunded via :x",
     "يُسترد المبلغ آليًا عبر :x، وتُخفَّض أقساط العميل بقدره.": "The amount is refunded automatically via :x, and the customer’s installments are reduced accordingly.",
-    "يُسجَّل ردًا على حساب :x. نفّذ الاسترداد من بوابة :x.": "Recorded as a refund to the :x account. Issue the refund from the :x portal."
+    "يُسجَّل ردًا على حساب :x. نفّذ الاسترداد من بوابة :x.": "Recorded as a refund to the :x account. Issue the refund from the :x portal.",
+    "نُسخ الرابط": "Link copied",
+    "مشاركة": "Share",
+    "المنيو": "Menu",
+    "صفحة الفرع": "Branch page"
 }

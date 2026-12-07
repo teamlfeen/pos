@@ -76,6 +76,7 @@
         'المنشأة' => [
             ['structure', 'بيانات المنشأة', 'M4 21V5a2 2 0 012-2h8l6 6v12M9 21v-6h6v6', $u->can('settings')],
             ['branches.index', 'الفروع', 'M3 21h18M5 21V10l7-5 7 5v11M9 21v-5h6v5M9 12h.01M15 12h.01', $u->can('settings')],
+            ['branches-page-settings.index', 'صفحة الفروع', 'M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z', $u->can('settings')],
             ['domains.index', 'النطاقات', 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', $u->can('settings')],
             ['subscription.show', 'الاشتراك', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->isOwner()],
             ['message-credits.show', 'رصيد الرسائل', 'M4 5h16v11H8l-4 4zM9 10h6', $u->can('settings')],

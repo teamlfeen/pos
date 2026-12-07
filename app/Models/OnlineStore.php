@@ -3,7 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
-use App\Services\BranchMenu;
+use App\Platform\PosControls;
+use App\Services\BranchesPage;
 use App\Services\OnlineOrderService;
 use App\Services\Reservations;
 use App\Services\StoreLook;
@@ -85,7 +86,7 @@ class OnlineStore extends Model
     /** ما ثبّتته المنصة لمتاجر منشأة بعينها (ضوابط المنشأة) أو لكل المتاجر — null = يختار التاجر */
     public static function reserveLockFor(?Establishment $est): ?string
     {
-        return \App\Platform\PosControls::lock($est, 'online_reserve')['value'] ?? self::reserveLock();
+        return PosControls::lock($est, 'online_reserve')['value'] ?? self::reserveLock();
     }
 
     /** وقت الحجز الفعلي لهذا المتجر */
@@ -227,25 +228,8 @@ class OnlineStore extends Model
 
     public function locations(): array
     {
-        $hidden = array_diff($this->designed()['hidden_branches'], [(int) $this->branch_id]);
-        $wa = $this->designed()['branches_page']['wa_text'] ?: __(self::BRANCH_WA_TEXT);
-
-        return Branch::with('establishment')->where('establishment_id', $this->establishment_id)->where('is_active', true)->where('site_type', '!=', 'cloud')->whereNotIn('id', $hidden ?: [0])
-            ->get(['id', 'establishment_id', 'name', 'phone', 'whatsapp', 'map_url', 'address', 'lat', 'lng', 'menu_layout'])
-            ->sortBy(fn (Branch $b) => [$b->id === (int) $this->branch_id ? 0 : 1, $b->name])->values()
-            ->map(function (Branch $b) use ($wa) {
-                $own = $b->hasOwnAddress() || $b->id === (int) $this->branch_id;
-                $addr = $own ? $b->sellerAddress() : [];
-                $waNumber = self::waNumber($b->whatsapp);
-                // حالة الدوام من ساعات الفرع إن حُددت (TAS-2917)
-                $hours = BranchMenu::for($b)['hours'];
-
-                return ['id' => $b->id, 'name' => $b->name, 'address' => Branch::addressLine(array_intersect_key($addr, array_flip(['building_number', 'street', 'district', 'city']))) ?: null,
-                    'city' => $addr['city'] ?? null, 'phone' => $b->phone, 'map' => $own ? $b->directionsUrl() : $b->map_url,
-                    'whatsapp' => $waNumber ? 'https://wa.me/'.$waNumber.'?text='.rawurlencode(strtr($wa, ['{store}' => $this->title(), '{branch}' => $b->name])) : null,
-                    'open' => $hours['on'] ? BranchMenu::openNow($b) : null, 'hours' => $hours['on'] ? BranchMenu::hoursText($b) : null,
-                    'lat' => $b->lat, 'lng' => $b->lng, 'store' => $b->id === (int) $this->branch_id];
-            })->all();
+        // جمع الفروع مشترك مع صفحة الفروع العامة (TAS-3204)
+        return BranchesPage::locations($this->establishment, $this->designed()['hidden_branches'], $this->designed()['branches_page']['wa_text'], $this->title(), $this->branch_id ? (int) $this->branch_id : null);
     }
 
     /** الرسالة الجاهزة الافتراضية لزر واتساب الفرع */

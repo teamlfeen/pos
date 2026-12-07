@@ -19,6 +19,8 @@ use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\BranchCostController;
+use App\Http\Controllers\BranchesPageController;
+use App\Http\Controllers\BranchesPageSettingsController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CashMovementController;
 use App\Http\Controllers\ChequeController;
@@ -553,6 +555,13 @@ Route::prefix('m/{token}/account')->where(['token' => '[A-Za-z0-9][A-Za-z0-9-]{2
     Route::post('/verify', 'verify')->middleware('throttle:10,1,store-verify')->name('.verify');
     Route::post('/name', 'register')->middleware('throttle:10,1,store-verify')->name('.name');
     Route::post('/logout', 'logout')->name('.logout');
+});
+// صفحة الفروع العامة (TAS-3204): الفروع وبيانات تواصلها للمنشأة بلا متجر إلكتروني، وصفحة لكل فرع برمز QR
+Route::middleware(['throttle:60,1', StoreLocale::class])->controller(BranchesPageController::class)->prefix('/b/{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->name('branches-page.')->group(function () {
+    Route::get('/', 'show')->name('show');
+    Route::get('/qr.svg', 'qr')->name('qr');
+    Route::get('/{branch}', 'branch')->wherePublicId('branch')->name('branch');
+    Route::get('/{branch}/qr.svg', 'qr')->wherePublicId('branch')->name('branch.qr');
 });
 Route::get('/m/{token}/logo.png', [TableMenuController::class, 'logo'])->where('token', '[A-Za-z0-9][A-Za-z0-9-]{2,31}')->middleware('throttle:60,1')->name('branch.menu.logo');
 // حجز المواعيد العام (TAS-2981): صفحة الحجز لكل منشأة، وصفحة العميل لموعده (الإلغاء وإعادة الجدولة والدفع والدخول عن بعد)
@@ -1713,6 +1722,12 @@ Route::middleware('auth')->group(function () {
             Route::post('/qr-mode', 'qrMode')->name('qr-mode');
             Route::post('/menu-qr', 'renewMenuQr')->name('menu-qr.renew');
             Route::post('/pay-rules', 'payRules')->name('pay-rules');
+        });
+        // صفحة الفروع العامة (TAS-3204): النشر والرابط والفروع الظاهرة وحسابات التواصل وساعات الدوام
+        Route::middleware('can:settings')->controller(BranchesPageSettingsController::class)->prefix('branches-page')->name('branches-page-settings.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::put('/', 'update')->name('update');
+            Route::put('/{branch}/hours', 'hours')->wherePublicId('branch')->name('hours');
         });
         // المنيو الإلكتروني: رابط قائمة كل فرع ورمزها، وطرق الطلب منها بشروطها
         Route::middleware('can:settings')->controller(MenuSettingsController::class)->prefix('menu')->name('menu-settings.')->group(function () {
