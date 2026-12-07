@@ -105,6 +105,7 @@
             </div>
         @endif
         <p class="text-center text-xs text-slate-500">{{ __('بطاقتك في أي فرع من فروع :name. يتحدث رصيد النقاط في المحفظة تلقائيًا بعد كل عملية.', ['name' => $est->name]) }}</p>
+        <x-made-with-lfeen :est="$est" class="text-slate-500" />
     </div>
 </body>
 </html>

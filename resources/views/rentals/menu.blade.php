@@ -147,6 +147,7 @@
         <footer class="mt-8 space-y-1 text-center text-sm text-slate-500">
             @if ($address)<div>{{ $address }}@if ($map) · <a href="{{ $map }}" target="_blank" rel="noopener" class="underline">{{ __('الموقع على الخريطة') }}</a>@endif</div>@endif
             @if ($phone)<div><a href="tel:{{ $phone }}" dir="ltr" class="underline">{{ $phone }}</a></div>@endif
+            <x-made-with-lfeen :est="$est" />
         </footer>
     </main>
 

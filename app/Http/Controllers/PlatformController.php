@@ -32,6 +32,16 @@ class PlatformController extends Controller
         return view('platform.home', ['plans' => Plan::forPricing()] + $this->guarantee());
     }
 
+    /** صفحة شارة «صُنع بحب في لفين» (TAS-3191): اسم المتجر الذي جاء منه الزائر، والمزايا حسب نوع النشاط، وزر الاشتراك */
+    public function made(Request $request): View
+    {
+        $this->useLocale($request);
+        $from = \App\Platform\MadeWithLfeen::visit($request);
+        $type = $request->query('type') === 'restaurant' ? 'restaurant' : 'retail';
+
+        return view('platform.made', ['from' => $from, 'type' => $type, 'plans' => Plan::forPricing()] + $this->guarantee());
+    }
+
     /** شروط الاستخدام وسياسة الاسترداد */
     public function terms(Request $request): View
     {

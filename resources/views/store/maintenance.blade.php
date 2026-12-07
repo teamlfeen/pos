@@ -87,7 +87,7 @@
             </div>
         @endif
     </main>
-    <footer class="py-5 text-center text-xs text-slate-400">© {{ now()->year }} {{ $store->title() }}</footer>
+    <footer class="py-5 text-center text-xs text-slate-400">© {{ now()->year }} {{ $store->title() }}<x-made-with-lfeen :est="$est" class="!pb-0" /></footer>
 
     <script>
         (() => {

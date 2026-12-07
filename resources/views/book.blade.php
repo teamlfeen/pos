@@ -67,6 +67,7 @@
             function bookDay(d) { document.querySelectorAll('[data-day]').forEach((g) => { const on = g.dataset.day === d; g.hidden = !on; g.querySelectorAll('input').forEach((i) => { i.disabled = !on; if (!on) i.checked = false; }); }); }
         </script>
     @endif
+    <x-made-with-lfeen :est="$est" class="text-slate-500" />
 </main>
 </body>
 </html>

@@ -47,6 +47,7 @@
             @endif
         </div>
         @if ($h['footer'])<p class="whitespace-pre-line text-center text-xs text-slate-500">{{ $h['footer'] }}</p>@endif
+        <x-made-with-lfeen :est="$est" class="text-slate-500" />
     </main>
 </body>
 </html>

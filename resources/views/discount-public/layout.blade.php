@@ -31,6 +31,7 @@
 </header>
 <main @class(['mx-auto space-y-4 px-4 py-5', ($wide ?? false) ? 'max-w-6xl' : 'max-w-2xl'])>
     @yield('content')
+    <x-made-with-lfeen :est="$est" class="text-slate-500" />
 </main>
 </body>
 </html>

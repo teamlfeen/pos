@@ -30,6 +30,7 @@
 </header>
 <main class="mx-auto max-w-2xl space-y-4 px-4 py-5">
     @yield('content')
+    <x-made-with-lfeen :est="$est" class="text-slate-500" />
 </main>
 </body>
 </html>

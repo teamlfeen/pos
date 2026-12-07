@@ -133,6 +133,7 @@
     <div @class(['flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-100 px-4 pt-4 text-center text-xs text-slate-500 lg:px-8 2xl:px-12 dark:border-slate-800', 'pb-24' => $fd['whatsapp_float'] && $wa, 'pb-4' => ! ($fd['whatsapp_float'] && $wa)]) data-footer-bottom>
         <span data-copyright>{{ $fd['copyright'] ?: '© '.now()->year.' '.$store->title().'. '.__('جميع الحقوق محفوظة.') }}@if ($est->vat_number && ! collect($badges)->contains('key', 'vat')) · {{ __('الرقم الضريبي') }} <span dir="ltr">{{ $est->vat_number }}</span>@endif</span>
         <span class="inline-flex items-center gap-3"><a href="{{ $switch }}" hreflang="{{ $other }}" lang="{{ $other }}" class="font-medium underline-offset-4 hover:underline" data-lang-switch>{{ $other === 'en' ? 'English' : 'العربية' }}</a><span data-currency>{{ __('العملة:') }} {{ \App\Support\Currency::name($curCode) }} <span class="text-sm">{{ $cur }}</span></span></span>
+        <x-made-with-lfeen :est="$est" class="basis-full !py-1" />
     </div>
 </footer>
 @if ($fd['whatsapp_float'] && $wa)

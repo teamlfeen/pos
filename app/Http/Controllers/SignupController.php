@@ -307,6 +307,8 @@ class SignupController extends Controller
             } catch (\Illuminate\Validation\ValidationException) {
             }
         }
+        // شارة «صُنع بحب في لفين» (TAS-3191): المتجر الجديد يُنسب إلى المتجر الذي جاء منه صاحبه
+        \App\Platform\MadeWithLfeen::attach($owner->establishment, $request);
         $request->session()->forget([Signup::SESSION, 'signup_debug_code', 'signup_debug_email_code']);
         Auth::login($owner);
         $request->session()->regenerate();

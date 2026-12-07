@@ -218,6 +218,9 @@ Route::get('/', [PlatformController::class, 'home'])->name('dashboard');
 Route::get('/welcome', [PlatformController::class, 'welcome'])->name('welcome');
 Route::get('/en', [PlatformController::class, 'welcome'])->defaults('locale', 'en')->name('welcome.en');
 Route::get('/terms', [PlatformController::class, 'terms'])->name('terms');
+// شارة «صُنع بحب في لفين» أسفل كل متجر (TAS-3191): صفحة تعرّف بلفين وتدعو الزائر للاشتراك، وتحفظ المتجر الذي جاء منه
+Route::get('/made-with-lfeen', [PlatformController::class, 'made'])->middleware('throttle:60,1')->name('made');
+Route::get('/en/made-with-lfeen', [PlatformController::class, 'made'])->defaults('locale', 'en')->middleware('throttle:60,1')->name('made.en');
 // ملف توثيق نطاق Apple Pay من HyperPay، يُقدَّم على كل نطاق (TAS-2815)
 Route::get('/.well-known/apple-developer-merchantid-domain-association', [Admin\StorePaymentController::class, 'applePayFile'])->name('applepay.domain-file');
 Route::get('/en/terms', [PlatformController::class, 'terms'])->defaults('locale', 'en')->name('terms.en');
