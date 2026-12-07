@@ -45,6 +45,8 @@ class RequiredFieldsTest extends TestCase
         parent::setUp();
         DatabaseSeeder::$full = true; // صفحات التفاصيل (فواتير، موظفون، طلبات…) تحتاج بيانات التجربة كاملة
         $this->seed(DatabaseSeeder::class);
+        // يفحص قواعد التحقق لا حدود الطلبات: عدّاد throttle مشترك بين المسارات للمستخدم نفسه، فيوقف النماذج الأخيرة بـ 429
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
         DatabaseSeeder::$full = false;
         Validator::resolver(fn ($t, $d, $r, $m, $a) => new RecordingValidator($t, $d, $r, $m, $a));
     }
