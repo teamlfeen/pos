@@ -128,6 +128,7 @@ class PlatformRemindersTest extends TestCase
 
         $plan = Plan::create(['code' => 'pro', 'name' => 'المتقدمة', 'price_monthly' => 199, 'price_yearly' => 1990]);
         config(['hyperpay.mode' => 'test', 'hyperpay.token' => null]); // الطلب بالتحويل حين لا تعمل البوابة (TAS-3030)
+        \App\Models\PlatformSetting::put(\App\Payments\Billing::SETTING, (array) \App\Models\PlatformSetting::get(\App\Payments\Billing::SETTING) + ['bnpl' => ['tabby' => ['on' => false], 'tamara' => ['on' => false]]]); // ولا تقسيط بحساب المنصة (TAS-3178)
         $this->post(route('subscription.request'), ['plan_id' => $plan->id, 'cycle' => 'yearly'])->assertRedirect();
         Notification::assertSentToTimes($admin, PlatformEvent::class, 2);
         Notification::assertSentTo($admin, PlatformEvent::class, fn (PlatformEvent $n) => str_contains(implode(' ', $n->toMail($admin)->introLines), $plan->name));

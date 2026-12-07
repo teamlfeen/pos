@@ -144,6 +144,7 @@ class PlatformTest extends TestCase
         $this->get('/')->assertRedirect(route('subscription.show'));
         $this->get('/settings/subscription')->assertOk()->assertSee('منتهٍ');
         config(['hyperpay.mode' => 'test', 'hyperpay.token' => null]); // الطلب بالتحويل البنكي بديل حين لا تعمل البوابة فقط (TAS-3030)
+        \App\Models\PlatformSetting::put(\App\Payments\Billing::SETTING, (array) \App\Models\PlatformSetting::get(\App\Payments\Billing::SETTING) + ['bnpl' => ['tabby' => ['on' => false], 'tamara' => ['on' => false]]]); // ولا تقسيط بحساب المنصة (TAS-3178)
         $this->post('/settings/subscription/request', ['plan_id' => Plan::current()->id, 'cycle' => 'yearly'])->assertRedirect();
         $this->assertSame('yearly', $owner->establishment->subscription->fresh()->requested_cycle);
         $this->post('/logout')->assertRedirect('/login');
