@@ -73,7 +73,7 @@
                 </div>
                 <div>
                     <label class="label" for="bp-view">{{ __('طريقة العرض') }}</label>
-                    <select id="bp-view" name="view" class="input">
+                    <select id="bp-view" name="view" class="input" required>
                         @foreach (OnlineStore::BRANCH_VIEWS as $k => $l)<option value="{{ $k }}" @selected(old('view', $settings['view']) === $k)>{{ __($l) }}</option>@endforeach
                     </select>
                     <p class="mt-1 text-xs text-slate-500">{{ __('تظهر الخريطة حين يكون مفتاح خرائط Google مضبوطًا في المنصة، وإلا تظهر القائمة فقط.') }}</p>
