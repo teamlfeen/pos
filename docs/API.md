@@ -10,7 +10,7 @@
 `{access_token, token (نفسه، للنسخ القديمة), token_type: "Bearer", expires_in: 3600, expires_at, refresh_token, refresh_expires_at, session_id, user}`
 - جلسة لكل جهاز. `device_id` معرّف ثابت يولّده التطبيق مرة لكل تثبيت، والدخول من الجهاز نفسه يغلق جلسته السابقة (بلا `device_id` يُقارن `device_name`).
 - أرسل `Authorization: Bearer <access_token>` مع كل طلب. الأكسس توكن صالح 60 دقيقة (`API_ACCESS_MINUTES`).
-- الرفرش توكن يُستخدم مرة واحدة. مدة الجلسة ثابتة من أول دخول (`refresh_expires_at`، ‏30 يومًا `API_REFRESH_DAYS`)، والتجديد لا يمدّها، وبعدها يلزم الدخول من جديد. يُحفظ في الخادم بصمته فقط.
+- الرفرش توكن يُستخدم مرة واحدة. الجلسة 90 يومًا (`API_REFRESH_DAYS`) تبدأ من آخر تجديد (`refresh_expires_at`): كل تجديد يمدّها، فلا يخرج إلا من غاب عن التطبيق أكثر منها. يُحفظ في الخادم بصمته فقط.
 
 **الدخول بالجوال والتحقق بخطوتين (TAS-3101):** يُقبل `phone` (‏05XXXXXXXX أو ‎+966…) بدل `email`. إن كان على الحساب تحقق بخطوتين (إجباري على المالك برمز على الجوال، وإلا البريد؛ واختياري لغيره) يُرسل الرمز ويكون الرد `422`:
 `{message, code: "TWO_FACTOR_REQUIRED", two_factor: {challenge, expires_in: 900, method (sms|email|totp), destination (مخفية)، methods[], resend_in, can_resend, debug_code? (غير الإنتاج، وفي حساب التجربة دائمًا 111111 مع sandbox: true)}}` — النسخ القديمة تعرض `message` فقط.

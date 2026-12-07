@@ -8,9 +8,10 @@ use App\Services\AccountSecurity;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
-/** جلسات API v1 (TAS-3066): أكسس 60 دقيقة، ورفرش يُستبدل ومدته ثابتة من أول دخول، وكشف إعادة الاستخدام، والأجهزة المتصلة */
+/** جلسات API v1 (TAS-3066): أكسس 60 دقيقة، ورفرش يُستبدل والجلسة 90 يومًا من آخر تجديد، وكشف إعادة الاستخدام، والأجهزة المتصلة */
 class ApiSessionsTest extends TestCase
 {
     use RefreshDatabase;
@@ -44,7 +45,7 @@ class ApiSessionsTest extends TestCase
         return $this->as(null, 'POST', '/api/v1/auth/refresh', ['refresh_token' => $refresh]);
     }
 
-    public function test_access_token_lasts_sixty_minutes_and_refresh_rotates_both_without_extending_the_session(): void
+    public function test_access_token_lasts_sixty_minutes_and_refresh_rotates_both_and_extends_the_session(): void
     {
         $t = $this->login();
         $this->assertSame(3600, $t['expires_in']);
@@ -56,18 +57,22 @@ class ApiSessionsTest extends TestCase
 
         $n = $this->refresh($t['refresh_token'])->assertOk()->json();
         $this->assertNotSame($t['refresh_token'], $n['refresh_token']);
-        $this->assertSame($t['refresh_expires_at'], $n['refresh_expires_at']); // التجديد لا يمدّ الجلسة
+        $this->assertTrue(Carbon::parse($n['refresh_expires_at'])->gt(Carbon::parse($t['refresh_expires_at']))); // التجديد يمدّ الجلسة
         $this->assertSame($t['session_id'], $n['session_id']);
         $this->as($n['access_token'], 'GET', '/api/v1/me')->assertOk();
         $this->assertSame(1, $this->user->tokens()->count()); // أكسس واحد ساري للجلسة
     }
 
-    public function test_session_ends_thirty_days_after_first_login_even_when_refreshed(): void
+    public function test_session_lasts_ninety_days_from_the_last_refresh_and_ends_after_ninety_idle_days(): void
     {
         $t = $this->login();
-        $this->travel(29)->days();
+        $this->assertEqualsWithDelta(90, now()->diffInDays(Carbon::parse($t['refresh_expires_at'])), 0.01);
+        // من يعود خلال 90 يومًا يبقى داخلًا، ولو تجاوز مجموع المدة 90 يومًا
+        $this->travel(89)->days();
         $t = $this->refresh($t['refresh_token'])->assertOk()->json();
-        $this->travel(2)->days();
+        $this->travel(89)->days();
+        $t = $this->refresh($t['refresh_token'])->assertOk()->json();
+        $this->travel(91)->days();
         $this->refresh($t['refresh_token'])->assertUnauthorized()->assertJsonPath('code', 'REFRESH_EXPIRED');
         $this->assertSame('expired', ApiSession::first()->revoke_reason);
     }

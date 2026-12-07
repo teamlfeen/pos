@@ -41,11 +41,14 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // «تذكرني» بالدقائق، ويتمدد مع كل عودة (RenewRememberCookie)
+            'remember' => (int) env('AUTH_REMEMBER_DAYS', 90) * 1440,
         ],
         // مشرفو المنصة (/admin)
         'platform' => [
             'driver' => 'session',
             'provider' => 'platform_admins',
+            'remember' => (int) env('AUTH_REMEMBER_DAYS', 90) * 1440,
         ],
     ],
 
@@ -131,12 +134,12 @@ return [
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
     /*
-    | جلسات API v1 لتطبيق الموظف (TAS-3066): أكسس توكن قصير، ورفرش توكن يُستبدل مع كل تجديد
-    | ومدته ثابتة من أول دخول (التجديد لا يمدّها)، ثم يلزم الدخول من جديد.
+    | جلسات API v1 لتطبيق الموظف (TAS-3066): أكسس توكن ساعة، ورفرش توكن يُستبدل مع كل تجديد.
+    | الجلسة 90 يومًا من آخر تجديد: من يفتح التطبيق خلالها يبقى داخلًا، ومن يغيب أكثر منها يدخل من جديد.
     */
     'api' => [
         'access_minutes' => (int) env('API_ACCESS_MINUTES', 60),
-        'refresh_days' => (int) env('API_REFRESH_DAYS', 30),
+        'refresh_days' => (int) env('API_REFRESH_DAYS', 90),
     ],
 
     /*

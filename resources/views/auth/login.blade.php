@@ -31,7 +31,7 @@
         </div>
         {{-- تحت حقل كلمة المرور: «تذكرني» في البداية و«نسيت كلمة المرور» في النهاية --}}
         <div class="-mt-1 flex flex-wrap items-center justify-between gap-2">
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="remember" class="rounded"> {{ __('تذكرني على هذا الجهاز') }}</label>
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="remember" class="rounded" @checked(old('remember', ! $errors->any()))> {{ __('تذكرني على هذا الجهاز') }}</label>
             <a href="{{ route('password.request') }}" class="text-sm font-medium text-slate-600 hover:text-slate-900 hover:underline dark:text-slate-300 dark:hover:text-white">{{ __('نسيت كلمة المرور؟') }}</a>
         </div>
         <button class="btn btn-primary w-full py-3 text-base">{{ __('دخول') }}</button>

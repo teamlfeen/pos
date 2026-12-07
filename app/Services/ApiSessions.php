@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
 
 /**
  * جلسات API v1 لتطبيق الموظف (TAS-3066). الدخول يفتح جلسة للجهاز ويصدر أكسس توكن (60 دقيقة) ورفرش توكن،
- * والتجديد يستبدل الاثنين دون أن يمدّ مدة الجلسة. الرفرش المستبدَل إذا عاد يعني أن نسخة منه تسربت،
+ * والتجديد يستبدل الاثنين ويمدّ الجلسة refresh_days (90 يومًا) من وقته، فلا يخرج إلا من غاب أكثر منها. الرفرش المستبدَل إذا عاد يعني أن نسخة منه تسربت،
  * فتُلغى الجلسة كلها. يُحفظ من الرفرش بصمته فقط (SHA-256).
  */
 class ApiSessions
@@ -66,7 +66,7 @@ class ApiSessions
     }
 
     /**
-     * تجديد بالرفرش: يُستبدل الأكسس والرفرش، والجلسة تبقى بمدتها. يرمي DomainException برمز الرفض.
+     * تجديد بالرفرش: يُستبدل الأكسس والرفرش، وتمتد الجلسة refresh_days من الآن. يرمي DomainException برمز الرفض.
      *
      * @return array{0: ApiSession, 1: array}
      */
@@ -99,7 +99,7 @@ class ApiSessions
                 return self::INACTIVE;
             }
             $row->update(['used_at' => now()]);
-            $session->update(['ip' => $request->ip(), 'last_used_at' => now()]);
+            $session->update(['ip' => $request->ip(), 'last_used_at' => now(), 'expires_at' => now()->addDays(self::refreshDays())]);
 
             return [$session, self::issue($session, $user)];
         });
