@@ -89,12 +89,12 @@
 
         <section class="card">
             <h2 class="text-base font-bold">{{ __('وسائل الدفع') }}</h2>
-            <p class="mt-1 text-xs text-slate-500">{{ __('الشعارات التي تظهر أسفل التذييل.') }}</p>
+            <p class="mt-1 text-xs text-slate-500">{{ __('يظهر من المحدد ما فعّلته في طرق الدفع فقط، وما تفعّله لاحقًا يظهر تلقائيًا ما دام محددًا.') }}</p>
             <input type="hidden" name="footer[payments]" value="">
             <div class="mt-3 flex flex-wrap gap-2">
                 @foreach ($S::PAY_LOGOS as $k => $label)
                     <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs has-[:checked]:border-slate-900 dark:border-slate-700 dark:has-[:checked]:border-white">
-                        <input type="checkbox" name="footer[payments][]" value="{{ $k }}" @checked(in_array($k, $f['saved'] ? $f['payments'] : $store->livePaymentLogos(), true))>
+                        <input type="checkbox" name="footer[payments][]" value="{{ $k }}" @checked(in_array($k, $f['payments'], true))>
                         @if ($k === 'cod'){{ __($label) }}@else @include('store.pay-icons', ['only' => [$k]])@endif
                     </label>
                 @endforeach

@@ -142,6 +142,37 @@ class StoreFooterCategoriesTest extends TestCase
         $this->assertSame('متجر عطور منذ 2010', $this->store->fresh()->designed()['footer']['about']);
     }
 
+    /** طلب حسن 07/12: تابي وتمارا مفعّلان ولا يظهران في التذييل لأنه حُفظ قبل تفعيلهما */
+    public function test_payment_methods_enabled_after_saving_the_footer_appear_unless_the_merchant_hid_them(): void
+    {
+        $tabby = fn () => str_contains($this->get('/s/foot-shop')->assertOk()->getContent(), 'images/pay/tabby.png');
+        $enable = function () {
+            $this->store->update(['addons' => ['store_online_payment', 'store_bnpl'], 'payments_status' => 'approved']);
+            \Illuminate\Support\Facades\DB::table('addon_prices')->whereIn('addon_key', ['store_online_payment', 'store_bnpl'])->delete();
+        };
+
+        // تذييل محفوظ بالصيغة القديمة (قائمة المعروض يوم الحفظ، بلا تابي وتمارا)
+        $design = $this->store->design ?? [];
+        $design['footer'] = ['saved' => true, 'payments' => ['mada', 'visa', 'mastercard', 'applepay']];
+        $this->store->update(['design' => $design]);
+        $enable();
+        $this->assertTrue($tabby());
+
+        // حفظ جديد قبل التفعيل بالتحديد الافتراضي: يظهر تابي حين يُفعَّل
+        $this->store->update(['addons' => [], 'payments_status' => null]);
+        $this->actingAs($this->owner)->get(route('online-stores.design', [$this->store, 'device' => 'general', 'tab' => 'footer']))->assertOk()
+            ->assertSee('name="footer[payments][]" value="tabby" checked', false);
+        $this->save(['footer_form' => 1, 'footer' => ['payments' => array_keys(OnlineStore::PAY_LOGOS)]]);
+        $this->assertFalse($tabby());
+        $enable();
+        $this->assertTrue($tabby());
+
+        // ما أخفاه التاجر يبقى مخفيًا وإن كان مفعّلًا
+        $this->save(['footer_form' => 1, 'footer' => ['payments' => ['mada', 'visa']]]);
+        auth()->logout();
+        $this->assertFalse($tabby());
+    }
+
     public function test_category_row_follows_the_merchant_order_images_and_visibility(): void
     {
         Storage::fake('local');

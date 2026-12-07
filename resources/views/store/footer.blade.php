@@ -19,8 +19,8 @@
     $chat = \App\Services\Messaging::customersOn($est) ? \App\Support\StoreDomain::route('store.messages', $store->slug) : null;
     $booking = \App\Services\Bookings::listed($est) ? \App\Services\Bookings::publicUrl($est) : null; // حجز المواعيد (TAS-2981)
     $badges = array_values(array_filter($est->legalBadges(), fn ($b) => in_array($b['key'], $fd['badges'], true)));
-    // المفعّل فعلًا فقط (TAS-3067): اختيار التاجر في التذييل يخفي منها ولا يضيف طريقة غير مفعّلة
-    $payLogos = $fd['saved'] ? array_values(array_intersect($fd['payments'], $store->livePaymentLogos())) : $store->livePaymentLogos();
+    // المفعّل فعلًا فقط (TAS-3067): اختيار التاجر في التذييل يخفي منها ولا يضيف طريقة غير مفعّلة، وما يُفعَّل لاحقًا يظهر وحده
+    $payLogos = array_values(array_intersect($store->livePaymentLogos(), $fd['payments']));
     $col = 'min-w-0 sm:min-w-[10rem] sm:flex-1';
     // شارات التاجر (TAS-2962) بجانب شارات التوثيق، والعلامات التجارية في الذيل
     $myBadges = \App\Support\StoreMarks::badges($store);

@@ -1201,6 +1201,26 @@ class OnlineStore extends Model
     /** شارات التوثيق الممكنة في التذييل بترتيب العرض (Establishment::legalBadges) */
     public const BADGE_KEYS = ['sbc', 'freelance', 'cr', 'vat'];
 
+    /**
+     * شعارات الدفع التي أخفاها التاجر من التذييل. الحفظ القديم كان قائمة المعروض يوم الحفظ، فكانت تابي وتمارا
+     * المفعّلتان بعده مخفيتين دائمًا؛ لذلك لا يُعدّ غيابهما منها إخفاءً إلا إذا أفرغ التاجر القائمة كلها
+     *
+     * @return list<string>
+     */
+    private function hiddenPayLogos(array $f): array
+    {
+        $keys = array_keys(self::PAY_LOGOS);
+        if (array_key_exists('payments_off', $f)) {
+            return array_values(array_intersect($keys, (array) $f['payments_off']));
+        }
+        if (! array_key_exists('payments', $f)) {
+            return [];
+        }
+        $shown = (array) $f['payments'];
+
+        return array_values(array_diff($keys, $shown, $shown ? ['tabby', 'tamara'] : []));
+    }
+
     /** التذييل بعد التطبيع. groups = null حين لم يحفظه التاجر بعد (تظهر «روابط مهمة» الافتراضية) */
     private function footerDesign(array $f): array
     {
@@ -1221,7 +1241,8 @@ class OnlineStore extends Model
             'groups' => isset($f['groups']) ? array_values(array_map(fn ($g) => ['title' => $str($g['title'] ?? null), 'title_en' => $str($g['title_en'] ?? null), 'links' => array_values((array) ($g['links'] ?? []))], (array) $f['groups'])) : null,
             // شارات التوثيق المعتمدة التي يعرضها التاجر (TAS-2787)؛ قيمها من بيانات المنشأة بعد اعتماد المنصة
             'badges' => isset($f['badges']) && array_is_list((array) $f['badges']) ? array_values(array_intersect(self::BADGE_KEYS, (array) $f['badges'])) : self::BADGE_KEYS,
-            'payments' => array_values(array_intersect(array_keys(self::PAY_LOGOS), (array) ($f['payments'] ?? ['cod', 'mada', 'visa', 'mastercard', 'applepay']))),
+            // الشعارات المسموح بها = كل الطرق إلا ما أخفاه التاجر، والظاهر فعلًا تقاطعها مع المفعّل (livePaymentLogos)
+            'payments' => array_values(array_diff(array_keys(self::PAY_LOGOS), $this->hiddenPayLogos($f))),
             'copyright' => $str($f['copyright'] ?? null),
             'whatsapp_float' => (bool) ($f['whatsapp_float'] ?? false),
             // شكل أيقونات التواصل (TAS-3059): بألوان المنصات افتراضيًا، أو بلون واحد كما كانت

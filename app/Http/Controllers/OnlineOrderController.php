@@ -1221,7 +1221,8 @@ class OnlineOrderController extends Controller
             'contact' => array_filter((array) ($f['contact'] ?? [])),
             'groups' => $groups,
             'badges' => array_values(array_filter((array) ($f['badges'] ?? []))),
-            'payments' => array_values($f['payments'] ?? []),
+            // ما أخفاه التاجر فقط، فالطريقة التي تُفعَّل بعد الحفظ تظهر وحدها (طلب حسن 07/12: تابي وتمارا لم يظهرا)
+            'payments_off' => array_values(array_diff(array_keys(OnlineStore::PAY_LOGOS), (array) ($f['payments'] ?? []))),
             'copyright' => $f['copyright'] ?? null,
             'whatsapp_float' => (bool) ($f['whatsapp_float'] ?? false),
             'social_style' => $f['social_style'] ?? null,
