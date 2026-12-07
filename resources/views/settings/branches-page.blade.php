@@ -100,21 +100,26 @@
             @else
                 <div class="overflow-x-auto border-t border-slate-100 dark:border-slate-800">
                     <table class="table w-full text-sm">
-                        <thead><tr><th class="w-10"><span class="sr-only">{{ __('ظاهر') }}</span></th><th>{{ __('الفرع') }}</th><th>{{ __('بيانات ناقصة') }}</th><th>{{ __('ساعات الدوام') }}</th><th></th></tr></thead>
+                        <thead><tr><th class="w-10"><span class="sr-only">{{ __('ظاهر') }}</span></th><th>{{ __('الفرع') }}</th><th class="hidden sm:table-cell">{{ __('بيانات ناقصة') }}</th><th class="hidden sm:table-cell">{{ __('ساعات الدوام') }}</th><th></th></tr></thead>
                         <tbody>
                             @foreach ($branches as $r)
                                 @php $b = $r['model']; $h = $r['hours']; $gaps = $missing($r); @endphp
                                 <tr data-row="{{ $b->public_id }}">
                                     <td><input type="checkbox" name="shown[]" value="{{ $b->id }}" class="size-4" aria-label="{{ __('إظهار :b', ['b' => $b->name]) }}" @checked(in_array($b->id, old('shown', array_diff($branches->pluck('model.id')->all(), $hidden)), false))></td>
-                                    <td><div class="font-semibold">{{ $b->name }}</div>@if ($b->phone)<div class="text-xs text-slate-500" dir="ltr" style="text-align:start">{{ $b->phone }}</div>@endif</td>
-                                    <td>
+                                    <td><div class="font-semibold">{{ $b->name }}</div>@if ($b->phone)<div class="text-xs text-slate-500" dir="ltr" style="text-align:start">{{ $b->phone }}</div>@endif
+                                        <div class="mt-1 space-y-1 text-xs text-slate-500 sm:hidden">
+                                            <div>{{ $h['on'] ? BranchMenu::hoursText($b) : __('ساعات الدوام غير محددة') }}</div>
+                                            @if ($gaps)<div class="flex flex-wrap gap-1">@foreach ($gaps as $g)<span class="badge badge-warn">{{ __($g) }}</span>@endforeach</div>@endif
+                                        </div>
+                                    </td>
+                                    <td class="hidden sm:table-cell">
                                         @if ($gaps)
                                             <div class="flex flex-wrap gap-1">@foreach ($gaps as $g)<span class="badge badge-warn">{{ __($g) }}</span>@endforeach</div>
                                         @else
                                             <span class="text-xs text-slate-500">{{ __('مكتملة') }}</span>
                                         @endif
                                     </td>
-                                    <td class="text-xs">{{ $h['on'] ? BranchMenu::hoursText($b) : __('غير محددة') }}</td>
+                                    <td class="hidden text-xs sm:table-cell">{{ $h['on'] ? BranchMenu::hoursText($b) : __('غير محددة') }}</td>
                                     <td class="whitespace-nowrap text-end">
                                         <button type="button" class="btn btn-ghost !px-2.5 !py-1 text-xs" onclick="openForm('dlg-hours', @js(['on' => $h['on'] ? '1' : '0', 'from' => $h['from'], 'to' => $h['to'], 'days' => $h['days']]), @js(route('branches-page-settings.hours', $b)))" data-hours-btn>{{ __('الدوام') }}</button>
                                         @if ($url)<a href="{{ route('branches-page.branch.qr', [$est->branches_slug, $b->public_id, 'download' => 1]) }}" class="btn btn-ghost !px-2.5 !py-1 text-xs" data-branch-qr>{{ __('QR') }}</a>@endif
