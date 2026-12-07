@@ -102,6 +102,9 @@ function init(root) {
         if (picked()?.value !== 'bank') ['number', 'expiry', 'cvv', 'holder'].forEach((k) => showErr(k, ''));
         const note = root.querySelector('[data-hosted-note]');
         if (note) note.hidden = picked()?.value !== 'bank';
+        // عبارة أمان البطاقة لا تخص تابي وتمارا (يكمل العميل في صفحتهما)
+        const cardNote = root.querySelector('[data-card-note]');
+        if (cardNote) cardNote.hidden = ['tabby', 'tamara'].includes(picked()?.value);
         if (saveCard) {
             const can = picked()?.dataset.canSave === '1';
             saveCard.classList.toggle('opacity-50', !can);

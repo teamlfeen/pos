@@ -1,4 +1,4 @@
-<x-layouts.admin title="المدفوعات الإلكترونية" subtitle="كل محاولات الدفع عبر HyperPay: من المالك ومن التجديد التلقائي.">
+<x-layouts.admin title="المدفوعات الإلكترونية" subtitle="كل محاولات الدفع للمنصة بالبطاقة أو تابي أو تمارا: من المالك ومن التجديد التلقائي.">
     @php $fmt = fn ($d) => $d?->timezone(config('app.display_timezone'))->format('Y-m-d H:i'); @endphp
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div class="card">
