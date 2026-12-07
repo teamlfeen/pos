@@ -485,7 +485,7 @@
                     <td>{{ $p->plan->label() }} · {{ __(\App\Models\Subscription::CYCLES[$p->cycle] ?? '') }} × {{ $p->periods }}</td>
                     <td>{{ __('من') }} <bdi>{{ $fmt($p->period_from) }}</bdi> {{ __('إلى') }} <bdi>{{ $fmt($p->period_to) }}</bdi></td>
                     <td><bdi>{{ number_format($p->amount, 2) }}</bdi> <x-sar /></td>
-                    <td>{{ __(\App\Models\SubscriptionPayment::METHODS[$p->method] ?? $p->method) }}</td>
+                    <td>{{ __(\App\Models\SubscriptionPayment::METHODS[$p->method] ?? \App\Payments\Bnpl::NAMES[$p->method] ?? $p->method) }}</td>
                     <td dir="ltr" class="text-end">{{ $p->reference ?? '—' }}</td>
                     <td>{{ $p->recorder?->name ?? ($p->online_payment_id ? __('الدفع الإلكتروني') : '—') }}</td>
                 </tr>

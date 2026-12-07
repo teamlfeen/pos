@@ -333,12 +333,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/services/orders/{order}', [Admin\ServiceOrderController::class, 'update'])->wherePublicId('order')->name('services.update');
         Route::get('/payments', [Admin\OnlinePaymentController::class, 'index'])->name('payments.index');
         Route::get('/payments/{payment}/invoice', [Admin\OnlinePaymentController::class, 'invoice'])->name('payments.invoice');
+        Route::match(['post', 'put'], '/payments/{payment}/refund', [Admin\OnlinePaymentController::class, 'refund'])->middleware('throttle:10,1')->name('payments.refund');
         // مدفوعات المتاجر الإلكترونية وتسوياتها (TAS-2771)
         Route::get('/store-payments', [Admin\StorePaymentController::class, 'index'])->name('store-payments.index');
         Route::put('/store-payments', [Admin\StorePaymentController::class, 'update'])->name('store-payments.update');
         Route::put('/store-payments/hyperpay', [Admin\StorePaymentController::class, 'hyperpay'])->name('store-payments.hyperpay');
         Route::post('/store-payments/bnpl/{provider}/check', [Admin\StorePaymentController::class, 'bnplCheck'])->whereIn('provider', ['tabby', 'tamara'])->middleware('throttle:6,1')->name('store-payments.bnpl.check');
         Route::put('/store-payments/billing-online', [Admin\StorePaymentController::class, 'billingOnline'])->name('store-payments.billing-online');
+        Route::put('/store-payments/billing-bnpl', [Admin\StorePaymentController::class, 'billingBnpl'])->name('store-payments.billing-bnpl');
         Route::post('/store-payments/hyperpay/check', [Admin\StorePaymentController::class, 'hyperpayCheck'])->middleware('throttle:6,1')->name('store-payments.hyperpay.check');
         Route::put('/store-payments/lfeen-payments', [Admin\StorePaymentController::class, 'lfeenPayments'])->name('store-payments.lfeen-payments');
         Route::post('/store-payments/lfeen-payments/webhook', [Admin\StorePaymentController::class, 'lfeenWebhook'])->middleware('throttle:10,1')->name('store-payments.lfeen-payments.webhook');
@@ -788,6 +790,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/settings/subscription/pay', [BillingController::class, 'pay'])->middleware('throttle:10,1')->name('subscription.pay');
     Route::get('/settings/subscription/pay/{payment}', [BillingController::class, 'checkout'])->name('subscription.checkout');
     Route::get('/settings/subscription/pay/{payment}/result', [BillingController::class, 'result'])->name('subscription.result');
+    Route::get('/settings/subscription/pay/{payment}/back/{outcome}', [BillingController::class, 'back'])->whereIn('outcome', ['success', 'cancel', 'failure'])->name('subscription.back');
     Route::put('/settings/subscription/auto-renew', [BillingController::class, 'autoRenew'])->name('subscription.auto-renew');
     Route::get('/settings/subscription/invoices/{payment}', [BillingController::class, 'invoice'])->name('subscription.invoice');
     Route::delete('/settings/subscription/cards/{card}', [BillingController::class, 'removeCard'])->name('subscription.card.destroy');

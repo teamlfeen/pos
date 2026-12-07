@@ -198,10 +198,30 @@ class StorePaymentController extends Controller
     public function billingOnline(Request $request): RedirectResponse
     {
         $on = (bool) $request->validate(['on' => ['required', 'boolean']])['on'];
-        PlatformSetting::put(Billing::SETTING, ['on' => $on, 'at' => now()->toIso8601String(), 'by' => $request->user('platform')?->id]);
+        PlatformSetting::put(Billing::SETTING, ['on' => $on, 'at' => now()->toIso8601String(), 'by' => $request->user('platform')?->id] + array_intersect_key(PlatformSetting::get(Billing::SETTING), ['bnpl' => 1]));
 
         return redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('hyperpay')
             ->with('status', $on ? __('فُعّل دفع الاشتراكات بالبطاقة عبر HyperPay.') : __('أُوقف دفع الاشتراكات بالبطاقة حتى يُفعَّل من جديد.'));
+    }
+
+    /** تابي وتمارا في الدفع للمنصة (TAS-3178): التفعيل وحد المبلغ الأدنى والأقصى لكل مزود، بمفاتيح حساب المنصة نفسها */
+    public function billingBnpl(Request $request): RedirectResponse
+    {
+        $rules = [];
+        foreach (Billing::BNPL as $p) {
+            $rules += [$p => ['array'], "$p.on" => ['nullable', 'boolean'], "$p.min" => ['nullable', 'numeric', 'min:0', 'max:100000'], "$p.max" => ['nullable', 'numeric', 'min:1', 'max:100000']];
+        }
+        $data = $request->validate($rules, [], ['tabby.min' => __('أقل مبلغ'), 'tabby.max' => __('أعلى مبلغ'), 'tamara.min' => __('أقل مبلغ'), 'tamara.max' => __('أعلى مبلغ')]);
+        $bnpl = [];
+        foreach (Billing::BNPL as $p) {
+            $bnpl[$p] = ['on' => (bool) ($data[$p]['on'] ?? false), 'min' => isset($data[$p]['min']) ? round((float) $data[$p]['min'], 2) : null, 'max' => isset($data[$p]['max']) ? round((float) $data[$p]['max'], 2) : null];
+            if ($bnpl[$p]['min'] !== null && $bnpl[$p]['max'] !== null && $bnpl[$p]['max'] < $bnpl[$p]['min']) {
+                throw \Illuminate\Validation\ValidationException::withMessages(["$p.max" => __('أعلى مبلغ أقل من أقل مبلغ.')]);
+            }
+        }
+        PlatformSetting::put(Billing::SETTING, ['bnpl' => $bnpl] + PlatformSetting::get(Billing::SETTING));
+
+        return redirect()->route('admin.store-payments.index', ['tab' => 'settings'])->withFragment('billing-bnpl')->with('status', __('تم حفظ تابي وتمارا في الدفع للمنصة.'));
     }
 
     /** زر «تحقق»: صفحة دفع تجريبية بريال لكل وسيلة لها معرّف، بالمفاتيح الفعلية (المحفوظة أو من .env) */

@@ -250,7 +250,7 @@
                             <td>{{ $p->plan->label() }}</td>
                             <td>{{ __('من') }} <bdi>{{ $fmt($p->period_from) }}</bdi> {{ __('إلى') }} <bdi>{{ $fmt($p->period_to) }}</bdi></td>
                             <td><bdi>{{ number_format($p->amount, 2) }}</bdi> <x-sar />@if ((float) $p->discount > 0)<span class="block text-xs text-slate-500">{{ __('بعد خصم المسوّق :amount', ['amount' => number_format($p->discount, 2)]) }}</span>@endif</td>
-                            <td>{{ __(\App\Models\SubscriptionPayment::METHODS[$p->method] ?? $p->method) }}</td>
+                            <td>{{ __(\App\Models\SubscriptionPayment::METHODS[$p->method] ?? \App\Payments\Bnpl::NAMES[$p->method] ?? $p->method) }}</td>
                         </tr>
                     @endforeach
                     </tbody>

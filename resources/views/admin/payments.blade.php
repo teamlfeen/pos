@@ -23,7 +23,7 @@
 
     <section class="card mt-4 overflow-x-auto p-0">
         <table class="table">
-            <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('المتجر') }}</th><th>{{ __('البند') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الوسيلة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('رمز النتيجة') }}</th><th>{{ __('المرجع') }}</th></tr></thead>
+            <thead><tr><th>{{ __('التاريخ') }}</th><th>{{ __('المتجر') }}</th><th>{{ __('البند') }}</th><th>{{ __('المبلغ') }}</th><th>{{ __('الوسيلة') }}</th><th>{{ __('الحالة') }}</th><th>{{ __('رمز النتيجة') }}</th><th>{{ __('المرجع') }}</th><th></th></tr></thead>
             <tbody>
             @forelse ($payments as $o)
                 <tr class="whitespace-nowrap">
@@ -32,15 +32,24 @@
                     <td>{{ $o->label() }}@if ($o->recurring) <span class="badge">{{ __('تلقائي') }}</span>@endif</td>
                     <td><bdi>{{ number_format($o->amount, 2) }}</bdi> <x-sar /></td>
                     <td>{{ $o->methodLabel() }}@if ($o->last4) <bdi dir="ltr">•••• {{ $o->last4 }}</bdi>@endif</td>
-                    <td><span class="badge {{ $o->statusBadge() }}">{{ $o->statusLabel() }}</span></td>
+                    <td><span class="badge {{ $o->statusBadge() }}">{{ $o->statusLabel() }}</span>@if ((float) $o->refunded_amount > 0) <span class="badge" data-refunded>{{ __('مسترد :amount', ['amount' => number_format((float) $o->refunded_amount, 2)]) }}</span>@endif</td>
                     <td dir="ltr" class="text-end font-mono text-xs" title="{{ $o->result_message }}">{{ $o->result_code ?? '—' }}</td>
                     <td dir="ltr" class="text-end font-mono text-xs">@if ($o->status === 'paid')<a class="underline" href="{{ route('admin.payments.invoice', $o) }}" target="_blank" rel="noopener" title="{{ __('الفاتورة') }}">{{ $o->merchant_reference }}</a>@else{{ $o->merchant_reference }}@endif</td>
+                    @php $left = round((float) $o->amount - (float) $o->refunded_amount, 2); $leftStr = number_format($left, 2, '.', ''); @endphp
+                    {{-- استرداد تابي أو تمارا من المزود مباشرة (TAS-3178) --}}
+                    <td>@if ($canRefund && $o->status === 'paid' && in_array($o->provider, \App\Payments\Billing::BNPL, true) && $left > 0)<button type="button" class="btn btn-ghost !px-3 !py-1.5 text-sm" data-refund="{{ $o->id }}" onclick='openForm("dlg-refund", {amount: @json($leftStr), reason: ""}, @json(route('admin.payments.refund', $o)))'>{{ __('استرداد') }}</button>@endif</td>
                 </tr>
             @empty
-                <x-empty-row cols="8">{{ __('لا توجد مدفوعات.') }}</x-empty-row>
+                <x-empty-row cols="9">{{ __('لا توجد مدفوعات.') }}</x-empty-row>
             @endforelse
             </tbody>
         </table>
     </section>
     <div class="mt-4">{{ $payments->links() }}</div>
+    @if ($canRefund)
+        <x-form-dialog id="dlg-refund" :label="__('استرداد دفعة')" :title="__('استرداد دفعة')" :submit="__('استرداد')" :action="'#'">
+            <div><label class="label" for="rf-amount">{{ __('مبلغ الاسترداد') }}</label><input id="rf-amount" name="amount" type="number" step="0.01" min="0.01" class="input" dir="ltr" required></div>
+            <div class="sm:col-span-2"><label class="label" for="rf-reason">{{ __('السبب') }}</label><input id="rf-reason" name="reason" class="input" maxlength="200" required><p class="mt-1 text-xs text-slate-500">{{ __('يُسترد من المزود إلى العميل مباشرة. إلغاء الاشتراك أو الإضافة يتم من صفحة المتجر.') }}</p></div>
+        </x-form-dialog>
+    @endif
 </x-layouts.admin>

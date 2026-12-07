@@ -1,5 +1,6 @@
 {{-- وسيلة الدفع الإلكتروني وحفظ البطاقة للتجديد التلقائي (داخل نموذج يرسل إلى subscription.pay):
-     «بطاقة بنكية» واحدة بنموذج الدفع الواحد (TAS-3015)، فلا يُنشأ الـ checkout إلا عند «ادفع الآن» بـ Entity علامة البطاقة، وApple Pay إلى نموذج البوابة --}}
+     «بطاقة بنكية» واحدة بنموذج الدفع الواحد (TAS-3015)، فلا يُنشأ الـ checkout إلا عند «ادفع الآن» بـ Entity علامة البطاقة، وApple Pay إلى نموذج البوابة،
+     وتابي وتمارا بحساب المنصة (TAS-3178) في «ادفع لاحقًا» تحوّلان إلى صفحة المزود. amount (اختياري) يُظهر قيمة كل دفعة --}}
 @php
     $gw = app(\App\Payments\HyperPay::class);
     // عبر بوابة دفع لفين (TAS-3042): «ادفع الآن» يحوّل إلى صفحة لفين فتُدخل البطاقة هناك مرة واحدة، ولا تُحفظ بطاقة
@@ -9,10 +10,15 @@
         $bank ? [['method' => 'card', 'brand' => $viaLfeen ? 'card' : null, 'bank' => true, 'hosted' => $viaLfeen, 'brands' => $bank, 'label' => __('بطاقة بنكية')]] : [],
         in_array('applepay', $methods, true) ? [['method' => 'applepay', 'brand' => null, 'hosted' => $viaLfeen, 'label' => 'Apple Pay']] : [],
     );
+    $later = array_map(fn ($m) => ['method' => $m, 'brand' => null, 'label' => __(\App\Payments\Bnpl::NAMES[$m])], array_values(array_intersect(\App\Payments\Billing::BNPL, $methods)));
+    $tree = array_merge(
+        $children ? [['key' => 'billing', 'label' => $later ? __('ادفع الآن') : __('وسيلة الدفع'), 'children' => $children]] : [],
+        $later ? [['key' => 'later', 'label' => __('ادفع لاحقًا'), 'children' => $later]] : [],
+    );
 @endphp
 <div class="mt-4" data-methods>
-    @include('store.pay-options', ['embedded' => true, 'tree' => [['key' => 'billing', 'label' => __('وسيلة الدفع'), 'children' => $children]],
-        'startUrl' => null, 'cardUrl' => route('subscription.pay'), 'amount' => 0, 'cur' => '', 'simulator' => $gw->mode() === 'simulator', 'live' => $gw->isLive()])
+    @include('store.pay-options', ['embedded' => true, 'tree' => $tree,
+        'startUrl' => null, 'cardUrl' => route('subscription.pay'), 'amount' => $amount ?? 0, 'cur' => '', 'simulator' => $gw->mode() === 'simulator', 'live' => $gw->isLive()])
 </div>
 @unless ($viaLfeen || ($noSaveCard ?? false))
 <label class="mt-3 flex items-start gap-2 text-sm" data-save-card>

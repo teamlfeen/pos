@@ -130,6 +130,9 @@ class OnlinePayment extends Model
             return StorePayments::labelFor($this->provider, $this->brand);
         }
 
+        if (isset(\App\Payments\Bnpl::NAMES[$this->provider])) {
+            return __(\App\Payments\Bnpl::NAMES[$this->provider]); // تابي أو تمارا (TAS-3178)
+        }
         // نوع البطاقة الفعلي من البوابة (paymentBrand) بدل اسم الطريقة العام «فيزا وماستركارد»
         $brand = ['MADA' => 'مدى', 'VISA' => 'فيزا', 'MASTER' => 'ماستركارد', 'APPLEPAY' => 'Apple Pay'][strtoupper((string) $this->brand)] ?? null;
 

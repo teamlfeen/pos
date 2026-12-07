@@ -108,6 +108,12 @@ class ServiceOrders
             }
         }
 
+        if (in_array($p->provider, \App\Payments\Billing::BNPL, true)) { // تابي أو تمارا (TAS-3178)
+            return app(\App\Payments\Billing::class)->refund($p, (float) $p->amount, 'رفض طلب الخدمة '.$order->public_id)
+                ? ['refund_status' => 'refunded', 'refunded_amount' => $p->amount, 'refund_reference' => Str::limit((string) $p->gateway_id, 100, '')]
+                : ['refund_status' => 'manual', 'admin_note' => __('تعذّر الاسترداد التلقائي من :provider.', ['provider' => __(\App\Payments\Bnpl::NAMES[$p->provider])])];
+        }
+
         return filled($reference)
             ? ['refund_status' => 'refunded', 'refunded_amount' => $p->amount, 'refund_reference' => $reference]
             : ['refund_status' => 'manual'];

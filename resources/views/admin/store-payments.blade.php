@@ -383,6 +383,30 @@
                 </div>
                 <button class="btn {{ $billingOn ? 'btn-ghost border border-slate-300 dark:border-slate-700' : 'btn-primary' }} !py-1.5 text-sm">{{ $billingOn ? __('إيقاف') : __('تفعيل') }}</button>
             </form>
+            {{-- تابي وتمارا في الدفع للمنصة (TAS-3178) بمفاتيح حساب المنصة أعلاه: تفعيل وحدّا المبلغ لكل مزود، بلا تجديد تلقائي --}}
+            <form method="POST" action="{{ route('admin.store-payments.billing-bnpl') }}" class="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700" id="billing-bnpl" data-billing-bnpl>
+                @csrf @method('PUT')
+                <div class="text-sm font-semibold">{{ __('تابي وتمارا في الدفع للمنصة') }}</div>
+                <p class="text-xs leading-5 text-slate-500">{{ __('تظهر في «ادفع لاحقًا» عند دفع الاشتراك والإضافات ورصيد الرسائل والخدمات، بمفاتيح حساب المنصة في قسم «تابي وتمارا» أعلاه. لا يُجدَّد بها تلقائيًا، فالتجديد التلقائي بالبطاقة المحفوظة فقط. اترك الحد فارغًا لبلا حد.') }}</p>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    @foreach (\App\Payments\Billing::BNPL as $bp)
+                        @php $bs = \App\Payments\Billing::bnplSetting($bp); $ready = app(\App\Payments\Billing::class)->bnpl($bp)->configured(); @endphp
+                        <fieldset class="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700" data-billing-bnpl-provider="{{ $bp }}">
+                            <label class="flex items-center gap-2 text-sm">
+                                <input type="hidden" name="{{ $bp }}[on]" value="0">
+                                <input type="checkbox" name="{{ $bp }}[on]" value="1" class="size-4 accent-slate-900 dark:accent-white" @checked(old($bp.'.on', $bs['on']))>
+                                <b>{{ __(\App\Payments\Bnpl::NAMES[$bp]) }}</b>
+                                @unless ($ready)<span class="badge badge-warn">{{ __('المفاتيح ناقصة') }}</span>@endunless
+                            </label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div><label class="label" for="bb-{{ $bp }}-min">{{ __('أقل مبلغ (ر.س)') }}</label><input id="bb-{{ $bp }}-min" name="{{ $bp }}[min]" type="number" step="0.01" min="0" class="input" dir="ltr" value="{{ old($bp.'.min', $bs['min']) }}">@error($bp.'.min')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror</div>
+                                <div><label class="label" for="bb-{{ $bp }}-max">{{ __('أعلى مبلغ (ر.س)') }}</label><input id="bb-{{ $bp }}-max" name="{{ $bp }}[max]" type="number" step="0.01" min="1" class="input" dir="ltr" value="{{ old($bp.'.max', $bs['max']) }}">@error($bp.'.max')<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror</div>
+                            </div>
+                        </fieldset>
+                    @endforeach
+                </div>
+                <div class="flex justify-end"><button class="btn btn-primary !py-1.5 text-sm">{{ __('حفظ') }}</button></div>
+            </form>
             <form method="POST" action="{{ route('admin.store-payments.hyperpay') }}" class="space-y-4" data-hp-form>
                 @csrf @method('PUT')
                 <div class="grid gap-3 sm:grid-cols-2">

@@ -32,6 +32,8 @@ use Illuminate\Support\Str;
  * وحفظ البطاقة، والتجديد التلقائي منها مع إعادة المحاولة والتنبيه.
  * حين تُضبط منشأة المنصة لدى بوابة دفع لفين (TAS-3042) يمر الدفع بصفحة لفين: «ادفع الآن» يحوّل إليها مباشرة،
  * فتُدخل البطاقة مرة واحدة هناك، والنتيجة من لفين (payment_intents) لا من رابط الرجوع. ولا تُحفظ بطاقة من هذا المسار.
+ * تابي وتمارا (TAS-3178) بمفاتيح حساب المنصة نفسها التي تخدم المتاجر: تحويل إلى صفحة المزود، والاعتماد من الرجوع أو الإشعار،
+ * بحد أدنى وأقصى لكل مزود من لوحة المنصة، ولا تجديد تلقائي بهما (التجديد بالبطاقة المحفوظة فقط).
  */
 class Billing
 {
@@ -39,6 +41,9 @@ class Billing
 
     /** مفتاح تشغيل الدفع الإلكتروني لاشتراكات المنصة في لوحة المنصة (TAS-3067) */
     public const SETTING = 'billing_payments';
+
+    /** مزودو التقسيط في الدفع للمنصة (TAS-3178) */
+    public const BNPL = ['tabby', 'tamara'];
 
     /**
      * الدفع الإلكتروني للاشتراكات والإضافات ورصيد الرسائل مفعّل من لوحة المنصة (مطفأ افتراضيًا حتى إشعار آخر، TAS-3067).
@@ -59,7 +64,48 @@ class Billing
             return [];
         }
 
-        return array_values(array_diff($this->lfeen->billingMethods() ?: ($this->gateway->enabled() ? $this->gateway->methods() : []), ['applepay']));
+        $cards = array_diff($this->lfeen->billingMethods() ?: ($this->gateway->enabled() ? $this->gateway->methods() : []), ['applepay']);
+
+        return array_values([...$cards, ...array_filter(self::BNPL, fn ($p) => $this->bnplReady($p))]);
+    }
+
+    /**
+     * إعداد التقسيط في الدفع للمنصة: on (مفعّل افتراضيًا متى جهزت مفاتيح المنصة)، وmin وmax للمبلغ (null = بلا حد)
+     *
+     * @return array{on:bool, min:?float, max:?float}
+     */
+    public static function bnplSetting(string $provider): array
+    {
+        $s = (array) ((PlatformSetting::get(self::SETTING)['bnpl'] ?? [])[$provider] ?? []);
+
+        return ['on' => (bool) ($s['on'] ?? true), 'min' => isset($s['min']) ? (float) $s['min'] : null, 'max' => isset($s['max']) ? (float) $s['max'] : null];
+    }
+
+    /** عميل تابي أو تمارا بمفاتيح حساب المنصة */
+    public function bnpl(string $provider): Bnpl
+    {
+        return Bnpl::make($provider, \App\Services\StorePayments::platform()[$provider] ?? []);
+    }
+
+    /** المزود مفعّل للدفع للمنصة، ومفاتيحه موجودة ولم يرفضها آخر فحص */
+    public function bnplReady(string $provider): bool
+    {
+        return self::bnplSetting($provider)['on'] && $this->bnpl($provider)->configured()
+            && ((\App\Services\StorePayments::platform()[$provider]['checked']['ok'] ?? true) !== false);
+    }
+
+    /** سبب عدم إتاحة المزود لهذا المبلغ (حد المنصة)، أو null */
+    public static function bnplLimit(string $provider, float $amount): ?string
+    {
+        $s = self::bnplSetting($provider);
+        $name = __(Bnpl::NAMES[$provider]);
+        $money = fn ($v) => number_format((float) $v, 2);
+
+        return match (true) {
+            $s['min'] !== null && $amount < $s['min'] - 0.004 => __('أقل مبلغ للدفع بـ:provider :amount ريال.', ['provider' => $name, 'amount' => $money($s['min'])]),
+            $s['max'] !== null && $amount > $s['max'] + 0.004 => __('أعلى مبلغ للدفع بـ:provider :amount ريال.', ['provider' => $name, 'amount' => $money($s['max'])]),
+            default => null,
+        };
     }
 
     /** هل يمر دفع الاشتراك بصفحة بوابة دفع لفين */
@@ -87,13 +133,24 @@ class Billing
         $mk = $this->marketerFields($est, $purpose, $plan?->id, $cycle, $amount);
         $amount = $mk['amount'];
 
-        $merchant = $this->lfeen->billingMerchant();
+        $bnpl = in_array($method, self::BNPL, true);
+        if ($bnpl && ($why = self::bnplLimit($method, $amount))) {
+            throw new GatewayException($why, 'LIMIT');
+        }
+        $phone = $user->phone ?: $est->phone;
+        if ($bnpl && blank($phone)) {
+            throw new GatewayException(__('أضف رقم جوالك في ملفك الشخصي أولًا، فهو مطلوب للدفع بـ:provider.', ['provider' => __(Bnpl::NAMES[$method])]), 'PHONE');
+        }
+        $merchant = $bnpl ? null : $this->lfeen->billingMerchant();
         $payment = OnlinePayment::create([
             'establishment_id' => $est->id, 'purpose' => $purpose, 'plan_id' => $purpose === 'subscription' ? $plan->id : null,
             'addon_key' => $purpose === 'addon' ? $addonKey : null, 'cycle' => $cycle, 'amount' => $amount, 'credits' => $purpose === 'credits' ? MessageCredits::packCredits($pack) : null, 'service_order_id' => $purpose === 'service' ? $order?->id : null, 'breakdown' => $purpose === 'subscription' ? $q : null, 'currency' => config('hyperpay.currency'),
             'method' => $method, 'save_card' => ! $merchant && $saveCard && HyperPay::canSave($method), 'merchant_reference' => $this->reference(),
             'user_id' => $user->id, 'source' => 'owner', ...$mk['fields'],
-        ]);
+        ] + ($bnpl ? ['provider' => $method, 'mode' => 'platform'] : []));
+        if ($bnpl) {
+            return $this->startBnpl($payment, $est, $user, (string) $phone);
+        }
         if ($merchant) {
             return $this->startLfeen($payment, $merchant, $est, $user);
         }
@@ -111,15 +168,52 @@ class Billing
         return $payment;
     }
 
-    /** ينشئ نية الدفع على منشأة المنصة لدى لفين، فيُحوَّل المالك إلى redirect_url */
-    private function startLfeen(OnlinePayment $payment, string $merchant, Establishment $est, User $user): OnlinePayment
+    /** ينشئ جلسة تابي أو تمارا بحساب المنصة، فيُحوَّل المالك إلى redirect_url، والرجوع إلى subscription.back */
+    private function startBnpl(OnlinePayment $payment, Establishment $est, User $user, string $phone): OnlinePayment
     {
-        $what = match ($payment->purpose) {
+        $what = $this->title($payment);
+        $back = fn (string $outcome) => route('subscription.back', [$payment, $outcome]);
+        $addr = (array) ($est->address ?? []);
+        try {
+            [$id, $url] = $this->bnpl($payment->provider)->start($payment, [
+                'name' => $user->name, 'phone' => $phone, 'email' => $user->email,
+                'city' => $addr['city'] ?? null, 'address' => $addr['address_line'] ?? $addr['short_address'] ?? null,
+                'items' => [['name' => Str::limit($what, 100, ''), 'sku' => $payment->purpose, 'quantity' => 1.0, 'price' => (float) $payment->amount, 'digital' => true]],
+                'shipping' => 0.0, 'number' => $payment->merchant_reference, 'description' => $est->name.' — '.$what,
+                'mobile' => (bool) preg_match('/Mobi|Android|iPhone|iPad/i', (string) request()->userAgent()), 'delivery_method' => 'Digital',
+                'success' => $back('success'), 'cancel' => $back('cancel'), 'failure' => $back('failure'),
+                'notify' => route('payments.bnpl.notify', $payment->provider),
+            ]);
+        } catch (\Throwable $e) {
+            $rejected = $e instanceof GatewayException && $e->resultCode === 'REJECTED';
+            $rejected || report($e);
+            if ($e instanceof GatewayException && $e->resultCode === 'AUTH') {
+                \App\Services\StorePayments::recordCheck(null, $payment->provider, false, Str::limit($e->getMessage(), 120), true);
+            }
+            $payment->update(['status' => 'failed', 'result_code' => $rejected ? 'REJECTED' : Str::limit((string) ($e instanceof GatewayException ? $e->resultCode : 'ERROR'), 20, ''), 'result_message' => Str::limit($e->getMessage(), 250)]);
+
+            throw $rejected ? $e : new GatewayException($e->getMessage());
+        }
+        $payment->update(['gateway_id' => $id, 'redirect_url' => $url]);
+
+        return $payment;
+    }
+
+    /** وصف ما يُدفع له في صفحة المزود */
+    private function title(OnlinePayment $payment): string
+    {
+        return match ($payment->purpose) {
             'addon' => __(Addons::name((string) $payment->addon_key)),
             'credits' => __('رصيد الرسائل'),
             'service' => $payment->serviceOrder?->title() ?? __('خدمة'),
             default => $payment->plan?->name ?? __('الاشتراك'),
         };
+    }
+
+    /** ينشئ نية الدفع على منشأة المنصة لدى لفين، فيُحوَّل المالك إلى redirect_url */
+    private function startLfeen(OnlinePayment $payment, string $merchant, Establishment $est, User $user): OnlinePayment
+    {
+        $what = $this->title($payment);
         try {
             return $this->lfeen->create($payment, route('subscription.result', $payment), route('subscription.result', $payment),
                 ['name' => $user->name, 'email' => $user->email], $est->name.' — '.$what, $merchant);
@@ -132,8 +226,11 @@ class Billing
     }
 
     /** صفحة النتيجة: يسأل HyperPay أو لفين عن النتيجة (مرة واحدة إن لم تصل بالـ webhook) */
-    public function verify(OnlinePayment $payment): OnlinePayment
+    public function verify(OnlinePayment $payment, ?string $bnplId = null): OnlinePayment
     {
+        if (in_array($payment->provider, self::BNPL, true)) {
+            return $this->verifyBnpl($payment, $bnplId);
+        }
         if (! $payment->isFinal() && $payment->gateway === 'lfeen' && $payment->gateway_id) {
             return $this->verifyLfeen($payment);
         }
@@ -254,6 +351,93 @@ class Billing
             $p->save();
 
             return $p;
+        });
+    }
+
+    /**
+     * نتيجة تابي أو تمارا من المزود (الرجوع أو الإشعار أو المتابعة): المعتمد بمبلغ الدفعة يُحصَّل ويُنفَّذ ما دُفع له مرة واحدة،
+     * والمبلغ المختلف يُرفض. «pending» تبقى حتى يصل الإشعار.
+     */
+    private function verifyBnpl(OnlinePayment $payment, ?string $id = null): OnlinePayment
+    {
+        if ($payment->isFinal()) {
+            return $payment;
+        }
+        try {
+            $r = $this->bnpl($payment->provider)->confirm($payment, $id);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $payment;
+        }
+        if ($r['status'] === 'paid' && $r['amount'] !== null && abs($r['amount'] - (float) $payment->amount) > 0.005) {
+            $r = ['status' => 'failed', 'message' => 'Amount mismatch'] + $r;
+        }
+        if ($r['status'] === 'pending' && ! $r['id']) {
+            return $payment;
+        }
+
+        return DB::transaction(function () use ($payment, $r) {
+            $p = OnlinePayment::whereKey($payment->id)->lockForUpdate()->first();
+            if ($p->isFinal()) {
+                return $p;
+            }
+            $p->fill(['status' => $r['status'], 'gateway_id' => $r['id'] ?? $p->gateway_id, 'result_message' => $r['message'] ? Str::limit($r['message'], 250) : $p->result_message]);
+            if ($r['status'] === 'paid') {
+                $p->paid_at = now();
+                $this->fulfil($p);
+            }
+            $p->save();
+
+            return $p;
+        });
+    }
+
+    /**
+     * استرداد دفعة للمنصة بتابي أو تمارا (كلها أو بعضها) من لوحة المنصة أو عند رفض طلب خدمة.
+     * يُسجَّل ما يؤكد المزود استرداده (فلا يتكرر مع إشعاره)، أو المبلغ المطلوب إن تعذّر سؤاله.
+     */
+    public function refund(OnlinePayment $p, float $amount, string $reason): bool
+    {
+        $amount = round(min($amount, (float) $p->amount - (float) $p->refunded_amount), 2);
+        if ($p->status !== 'paid' || ! in_array($p->provider, self::BNPL, true) || $amount <= 0) {
+            return false;
+        }
+        try {
+            $ok = $this->bnpl($p->provider)->refund($p, $amount, $reason);
+        } catch (\Throwable $e) {
+            report($e);
+            $ok = false;
+        }
+        if (! $ok) {
+            $p->update(['result_message' => Str::limit('تعذّر الاسترداد آليًا: '.$reason, 250)]);
+
+            return false;
+        }
+        if ($this->syncRefund($p) === null) {
+            $p->update(['refunded_amount' => round((float) $p->refunded_amount + $amount, 2), 'refunded_at' => now()]);
+        }
+
+        return true;
+    }
+
+    /** يطابق المسترد لدى المزود مع المسجّل (استرداد من لوحة المزود يصل بالإشعار). يُرجع الفرق المسجّل، أو null إن تعذّر السؤال */
+    public function syncRefund(OnlinePayment $p): ?float
+    {
+        $total = rescue(fn () => $this->bnpl($p->provider)->refunded($p), null, false);
+        if ($total === null) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($p, $total) {
+            $p = OnlinePayment::whereKey($p->id)->lockForUpdate()->first();
+            $diff = round(min($total, (float) $p->amount) - (float) $p->refunded_amount, 2);
+            if ($p->status !== 'paid' || $diff <= 0.004) {
+                return 0.0;
+            }
+            $p->update(['refunded_amount' => round((float) $p->refunded_amount + $diff, 2), 'refunded_at' => now()]);
+
+            return $diff;
         });
     }
 
@@ -463,7 +647,8 @@ class Billing
     {
         $n = 0;
         OnlinePayment::query()->whereIn('status', ['initiated', 'pending'])->where('recurring', false)->where('purpose', '!=', 'store_order')
-            ->where(fn ($q) => $q->whereNotNull('checkout_id')->orWhere(fn ($q) => $q->where('gateway', 'lfeen')->whereNotNull('gateway_id')))
+            ->where(fn ($q) => $q->whereNotNull('checkout_id')->orWhere(fn ($q) => $q->where('gateway', 'lfeen')->whereNotNull('gateway_id'))
+                ->orWhere(fn ($q) => $q->whereIn('provider', self::BNPL)->whereNotNull('gateway_id')))
             ->where('updated_at', '<=', now()->subMinutes(config('hyperpay.abandoned_after_minutes', 35)))->orderBy('id')->limit(100)
             ->each(function (OnlinePayment $p) use (&$n) {
                 $n++;

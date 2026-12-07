@@ -214,7 +214,18 @@ class StorePaymentController extends Controller
             return response('invalid', 401);
         }
         $id = (string) ($provider === 'tabby' ? $request->input('id') : $request->input('order_id'));
-        $p = $id !== '' ? OnlinePayment::where('purpose', 'store_order')->where('provider', $provider)->where('gateway_id', $id)->first() : null;
+        $p = $id !== '' ? OnlinePayment::where('provider', $provider)->where('gateway_id', $id)->first() : null;
+        if ($p && $p->purpose !== 'store_order') {
+            // دفعة للمنصة (اشتراك أو إضافة أو رسائل أو خدمة، TAS-3178) بحساب المنصة نفسه
+            $billing = app(\App\Payments\Billing::class);
+            if (! $p->isFinal()) {
+                $billing->verify($p);
+            } elseif ($p->status === 'paid' && ($provider === 'tamara' ? $request->input('event_type') === 'order_refunded' : $request->has('refunds') && $request->input('refunds') !== [])) {
+                $billing->syncRefund($p);
+            }
+
+            return response('ok');
+        }
         $this->handle($request, $provider, $p);
 
         return response('ok');

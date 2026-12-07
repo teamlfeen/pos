@@ -85,10 +85,13 @@ class BillingController extends Controller
             $payment = $this->billing->start($est, $request->user(), $data['purpose'], $data['cycle'], $data['method'], ! $once && $request->boolean('save_card'), $plan, $data['addon'] ?? null, $request->ip(),
                 $credits ? ($data['pack'] === 'custom' ? MessageCredits::customPack((float) $data['credit_amount']) : MessageCredits::settings()['packs'][(int) $data['pack']]) : null, $order);
         } catch (GatewayException $e) {
-            return $fail(__('تعذّر بدء الدفع الآن. حاول بعد قليل أو استخدم التحويل البنكي.'), 502);
+            // حد المبلغ أو رفض تابي/تمارا أو رقم جوال ناقص: رسالته كما هي (TAS-3178)
+            return in_array($e->resultCode, ['LIMIT', 'REJECTED', 'PHONE'], true)
+                ? $fail($e->getMessage())
+                : $fail(__('تعذّر بدء الدفع الآن. حاول بعد قليل أو استخدم التحويل البنكي.'), 502);
         }
-        // عبر بوابة دفع لفين (TAS-3042): البطاقة تُدخل مرة واحدة في صفحة لفين
-        if ($payment->gateway === 'lfeen') {
+        // عبر بوابة دفع لفين (TAS-3042) أو تابي وتمارا (TAS-3178): التحويل إلى صفحة المزود
+        if ($payment->gateway === 'lfeen' || $payment->redirect_url) {
             return $request->wantsJson() ? response()->json(['redirect' => $payment->redirect_url]) : redirect()->away($payment->redirect_url);
         }
         if ($request->wantsJson()) {
@@ -126,10 +129,38 @@ class BillingController extends Controller
 
         return view('billing.result', [
             'payment' => $payment,
-            'reason' => HyperPay::message($payment->result_code),
+            'reason' => in_array($payment->provider, Billing::BNPL, true) ? self::bnplReason($payment) : HyperPay::message($payment->result_code),
             'sub' => Subscription::query()->where('establishment_id', $payment->establishment_id)->first(),
             'addonSub' => $payment->purpose === 'addon' ? AddonSubscription::query()->where('establishment_id', $payment->establishment_id)->where('addon_key', $payment->addon_key)->first() : null,
         ]);
+    }
+
+    /** سبب فشل دفعة تابي أو تمارا بلغة المالك */
+    private static function bnplReason(OnlinePayment $p): ?string
+    {
+        $name = __(\App\Payments\Bnpl::NAMES[$p->provider]);
+
+        return match (true) {
+            $p->status !== 'failed' && $p->status !== 'expired' => null,
+            $p->result_code === 'REJECTED' => $p->result_message,
+            $p->result_message === 'cancelled' => __('ألغيت الدفع في صفحة :provider.', ['provider' => $name]),
+            default => __('لم تعتمد :provider الدفع.', ['provider' => $name]),
+        };
+    }
+
+    /** الرجوع من تابي أو تمارا (success | cancel | failure): النتيجة تُسأل من المزود، والملغاة تُغلق */
+    public function back(Request $request, OnlinePayment $payment, string $outcome): RedirectResponse
+    {
+        $this->authorizePayment($request, $payment);
+        abort_unless(in_array($payment->provider, Billing::BNPL, true), 404);
+        $payment = $this->billing->verify($payment, $request->query('payment_id') ?: $request->query('orderId'));
+        if ($outcome !== 'success' && ! $payment->isFinal()) {
+            $payment->update(['status' => 'failed', 'result_message' => $outcome === 'cancel' ? 'cancelled' : 'failure']);
+        } elseif ($outcome === 'success' && $payment->status === 'initiated') {
+            $payment->update(['status' => 'pending']); // ينتظر إشعار المزود
+        }
+
+        return redirect()->route('subscription.result', $payment);
     }
 
     /** تشغيل التجديد التلقائي أو إيقافه (للاشتراك أو لإضافة) */

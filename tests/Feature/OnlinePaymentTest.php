@@ -122,6 +122,8 @@ class OnlinePaymentTest extends TestCase
     public function test_without_keys_there_is_no_bank_transfer_only_a_notice(): void
     {
         config(['hyperpay.token' => null]);
+        // ولا تقسيط بحساب المنصة (TAS-3178)
+        \App\Models\PlatformSetting::put(\App\Payments\Billing::SETTING, (array) \App\Models\PlatformSetting::get(\App\Payments\Billing::SETTING) + ['bnpl' => ['tabby' => ['on' => false], 'tamara' => ['on' => false]]]);
         // الدفع إلكتروني فقط (طلب حسن 05/12): لا تحويل ولا طلب يدوي، بل تنبيه وزر معطّل
         $this->actingAs($this->owner())->get('/settings/subscription')->assertOk()->assertSee('data-pay-off', false)
             ->assertDontSee('الدفع بالتحويل البنكي')->assertDontSee('data-bank-transfer', false)->assertDontSee(config('platform.bank.iban'))->assertDontSee('طلب التجديد')->assertDontSee('طلب هذه الباقة');
