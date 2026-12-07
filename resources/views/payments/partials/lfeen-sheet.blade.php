@@ -13,6 +13,8 @@
     </div>
     <p class="text-2xl font-extrabold tabular-nums"><bdi>{{ number_format((float) $p->amount, 2) }}</bdi> {{ __('ر.س') }}</p>
     @if ($payee)<p class="text-sm text-slate-600 dark:text-slate-300">{{ __('الدفع إلى :name عبر لفين', ['name' => $payee]) }}</p>@endif
+    {{-- LfeenPay.mount: نموذج الدفع في الصفحة نفسها بلا إطار لفين، فخانات HyperPay تحت صفحتنا مباشرة (Safari على iPhone يرفض الإطار داخل إطار) --}}
+    <div id="lfeen-payment" class="text-start" data-lfp-mount hidden></div>
     <div class="grid gap-2" data-lfp-state="closed" hidden>
         <button type="button" class="btn btn-primary w-full" data-lfp-reopen>{{ __('متابعة الدفع') }}</button>
         <a href="{{ $cancelUrl }}" class="btn btn-ghost w-full border border-slate-300 dark:border-slate-700">{{ __('إلغاء الدفع والعودة') }}</a>
@@ -27,13 +29,32 @@
         // تعذّر تحميل الورقة: صفحة الدفع نفسها، ونتيجتها تعود إلى رابط الرجوع كالمعتاد
         const page = () => location.replace(d.checkout);
         let opened = false;
+        const theme = () => document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+        // داخل الصفحة: البطاقة و3-D Secure هنا، وApple Pay يفتح صفحة لفين في التبويب نفسه، وكلاهما يعود إلى رابط الرجوع
+        function mount() {
+            const el = box.querySelector('[data-lfp-mount]');
+            el.hidden = false;
+            box.querySelector('[data-lfp-title]').textContent = @js(__('جارٍ تحميل نموذج الدفع'));
+            window.LfeenPay.mount(el, {
+                checkoutUrl: d.checkout, method: d.method, lang: d.lang, theme: theme(),
+                onStatus: e => {
+                    if (e.type === 'ready') show('');
+                    if (e.type === 'requires_action' || e.type === 'processing') {
+                        show('open');
+                        box.querySelector('[data-lfp-title]').textContent = @js(__('جارٍ تأكيد الدفع'));
+                    }
+                    if (e.type === 'succeeded' || e.type === 'failed') location.replace(d.return);
+                },
+            });
+            opened = true;
+        }
         function open() {
             show('open');
             box.querySelector('[data-lfp-title]').textContent = @js(__('جارٍ فتح نافذة الدفع'));
             try {
                 window.LfeenPay.open({
                     checkoutUrl: d.checkout, method: d.method, lang: d.lang,
-                    theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+                    theme: theme(),
                     onStatus: e => {
                         if (e.type === 'ready') box.querySelector('[data-lfp-title]').textContent = @js(__('أكمل الدفع في النافذة'));
                         if (e.type === 'requires_action' || e.type === 'processing') box.querySelector('[data-lfp-title]').textContent = @js(__('جارٍ تأكيد الدفع'));
@@ -52,7 +73,14 @@
         box.querySelector('[data-lfp-reopen]').addEventListener('click', open);
         const s = document.createElement('script');
         s.src = d.script;
-        s.onload = () => window.LfeenPay ? open() : page();
+        // mount أولًا إن كانت نسخة السكربت تدعمه، والنافذة احتياط
+        s.onload = () => {
+            if (!window.LfeenPay) return page();
+            if (typeof window.LfeenPay.mount === 'function') {
+                try { return mount(); } catch { box.querySelector('[data-lfp-mount]').hidden = true; }
+            }
+            open();
+        };
         s.onerror = page;
         document.head.appendChild(s);
         setTimeout(() => { if (!opened) page(); }, 12000);

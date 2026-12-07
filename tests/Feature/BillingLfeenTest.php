@@ -91,6 +91,7 @@ class BillingLfeenTest extends TestCase
         $p->update(['redirect_url' => 'https://pay-test.lfeen.com/c/AbCdEf123']);
         $this->actingAs($this->owner)->get(route('subscription.checkout', $p))->assertOk()->assertSee('data-lfp-sheet', false)
             ->assertSee('data-script="https://pay-test.lfeen.com/c/v1/lfeen-pay.js"', false)
+            ->assertSee('id="lfeen-payment"', false)->assertSee('LfeenPay.mount', false)
             ->assertSee('data-return="'.route('subscription.result', $p).'"', false)
             ->assertSee(config('app.name'));
         // ما دُفع أو انتهى لا يفتح الورقة
