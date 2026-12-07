@@ -222,7 +222,8 @@ class DigitalGoodsTest extends TestCase
         $this->get(route('store.pay.result', [$order->public_token, $pay->public_id]));
         $d = DigitalDelivery::where('online_order_id', $order->id)->sole();
         $this->assertSame('reserved', $d->code->status);
-        Mail::assertSent(DigitalDelivered::class, fn ($m) => $m->hasTo('noura@example.com') && $m->items[0]['secret'] === $d->secret());
+        Mail::assertSent(DigitalDelivered::class, fn ($m) => $m->hasTo('noura@example.com') && $m->items[0]['secret'] === $d->secret()
+            && str_contains($m->render(), 'made-with-lfeen?from='.$d->establishment_id));
         $this->get(route('store.track', $order->public_token))->assertOk()->assertSee('منتجاتك الرقمية')->assertSee($d->url(), false)->assertDontSee(route('store.cancel', $order->public_token));
         // العميل لا يلغي بعد التسليم
         $this->post(route('store.cancel', $order->public_token))->assertSessionHas('error');

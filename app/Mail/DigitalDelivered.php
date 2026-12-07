@@ -2,6 +2,8 @@
 
 namespace App\Mail;
 
+use App\Models\Establishment;
+use App\Platform\MadeWithLfeen;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -10,7 +12,7 @@ use Illuminate\Mail\Mailables\Envelope;
 class DigitalDelivered extends Mailable
 {
     /** @param list<array{name:string, url:string, secret:?string, kind:string}> $items */
-    public function __construct(public string $store, public array $items) {}
+    public function __construct(public string $store, public array $items, public ?Establishment $est = null) {}
 
     public function envelope(): Envelope
     {
@@ -31,6 +33,6 @@ class DigitalDelivered extends Mailable
 
         return new Content(htmlString: '<div dir="'.$dir.'" style="font-family:system-ui,Tahoma,sans-serif;font-size:15px;line-height:1.7;color:#0f172a">'
             .'<p>'.$e(__('شكرًا لشرائك من :store. هذه مشترياتك الرقمية:', ['store' => $this->store])).'</p>'.$rows
-            .'<p style="color:#64748b;font-size:13px">'.$e(__('احتفظ بهذه الرسالة، ولا تشارك الرمز مع أحد. رابط التحميل مؤقت وله عدد مرات محدد.')).'</p></div>');
+            .'<p style="color:#64748b;font-size:13px">'.$e(__('احتفظ بهذه الرسالة، ولا تشارك الرمز مع أحد. رابط التحميل مؤقت وله عدد مرات محدد.')).'</p>'.MadeWithLfeen::mailFooter($this->est).'</div>');
     }
 }

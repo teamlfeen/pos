@@ -229,7 +229,7 @@ class DigitalGoods
             return;
         }
         rescue(function () use ($deliveries, $email, $from) {
-            Mail::to($email)->send(new DigitalDelivered((string) $from, $deliveries->map(fn ($d) => ['name' => $d->product->label(), 'url' => $d->url(), 'secret' => $d->secret(), 'kind' => $d->kind])->all()));
+            Mail::to($email)->send(new DigitalDelivered((string) $from, $deliveries->map(fn ($d) => ['name' => $d->product->label(), 'url' => $d->url(), 'secret' => $d->secret(), 'kind' => $d->kind])->all(), $deliveries->first()->establishment));
             DigitalDelivery::whereIn('id', $deliveries->pluck('id'))->update(['emailed_at' => now()]);
         });
     }

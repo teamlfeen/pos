@@ -121,7 +121,8 @@ class StockAlertsTest extends TestCase
 
         $this->restock($this->product, 3);
         $this->assertSame(0, StockAlert::whereNull('notified_at')->count());
-        Mail::assertSent(BackInStock::class, fn (BackInStock $m) => $m->hasTo('buyer@example.com') && str_contains($m->url, '/s/alert-shop/p/'.$this->product->public_id));
+        Mail::assertSent(BackInStock::class, fn (BackInStock $m) => $m->hasTo('buyer@example.com') && str_contains($m->url, '/s/alert-shop/p/'.$this->product->public_id)
+            && str_contains($m->render(), 'made-with-lfeen?from='.$this->product->establishment_id));
 
         // مرة واحدة فقط
         $this->restock($this->product, 2);

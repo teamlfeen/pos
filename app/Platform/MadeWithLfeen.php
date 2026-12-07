@@ -30,6 +30,14 @@ class MadeWithLfeen
         return $root.$path.($q ? '?'.http_build_query($q) : '');
     }
 
+    /** تذييل الشارة في البريد الذي يصل عملاء المتجر: أنماط مضمّنة ونص بدل الشعار (برامج البريد لا تعرض SVG) */
+    public static function mailFooter(?Establishment $est): string
+    {
+        return '<div style="border-top:1px solid #e2e8f0;margin-top:20px;padding-top:12px;text-align:center;font-size:12px;color:#64748b">'
+            .'<a href="'.e(self::url($est)).'" style="color:#64748b;text-decoration:none">♥ '.e(__('صُنع بحب في لفين'))
+            .' · <strong style="color:#0f172a">'.e(__('أنشئ متجرك')).'</strong></a></div>';
+    }
+
     /** المتجر الذي جاء منه الزائر: يُحسب مرة لكل زائر ويُحفظ في الكوكي */
     public static function visit(Request $request): ?Establishment
     {
