@@ -5,7 +5,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { mapSearch, KEY, gLoad, RIYADH } from './place-picker';
 
-const dot = (cls) => L.divIcon({ className: '', html: `<span class="block -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] shadow-lg ${cls}"></span>`, iconSize: [0, 0] });
+const dot = (cls) => L.divIcon({ className: '', html: `<span class="absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] shadow-lg ${cls}"></span>`, iconSize: [0, 0] });
 
 // خريطة Google حين يكون للمنصة مفتاح خرائط (TAS-3151): الطبقة نفسها التي يعرفها الزبون، والبحث بأماكن Google.
 // الواجهة نفسها {go, resize}، وبلا مفتاح أو حين يُرفض المفتاح (gm_authFailure) تبقى Leaflet.

@@ -117,7 +117,7 @@ export function mapSearch(bar, map, onPick = () => {}) {
     document.addEventListener('click', (e) => { if (!bar.contains(e.target)) close(); });
 }
 
-export const pin = (L) => L.divIcon({ className: '', html: '<span class="block size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-slate-900 shadow-lg dark:border-slate-900 dark:bg-white"></span>', iconSize: [0, 0] });
+export const pin = (L) => L.divIcon({ className: '', html: '<span class="absolute left-0 top-0 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-slate-900 shadow-lg dark:border-slate-900 dark:bg-white"></span>', iconSize: [0, 0] });
 
 async function picker(box) {
     const [{ default: L }] = await Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]);

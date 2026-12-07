@@ -54,6 +54,8 @@
         .lm-cluster { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; border-radius: 9999px; background: #0f172a; color: #fff; font: 800 13px/1 inherit; font-variant-numeric: tabular-nums; border: 3px solid #fff; box-shadow: 0 0 0 4px rgb(15 23 42 / .2), 0 2px 8px rgb(0 0 0 / .25); cursor: pointer; }
         .dark .lm-cluster { background: #fff; color: #0f172a; border-color: #0f172a; box-shadow: 0 0 0 4px rgb(255 255 255 / .25); }
         .lm-icon { background: none; border: 0; }
+        {{-- بلا left/top يأخذ العنصر في RTL موضعه من الحافة اليمنى فتنزاح العلامة بعرضها --}}
+        .lm-icon > * { left: 0; top: 0; }
         .dark .leaflet-container { background: #0f172a; }
         .dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); }
         .leaflet-container { font-family: inherit; }

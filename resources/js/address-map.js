@@ -45,7 +45,7 @@ window.addressMap = async (btn) => {
     const map = L.map(box.querySelector('[data-addr-canvas]'), { attributionControl: true }).setView(start, Number.isFinite(lat) ? 16 : 11);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
     // علامة بلا صور (أيقونة Leaflet الافتراضية تحتاج ملفات صور)
-    const icon = L.divIcon({ className: '', html: '<span class="block size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-slate-900 shadow-lg ring-2 ring-slate-900/30 dark:bg-white dark:border-slate-900"></span>', iconSize: [0, 0] });
+    const icon = L.divIcon({ className: '', html: '<span class="absolute left-0 top-0 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-slate-900 shadow-lg ring-2 ring-slate-900/30 dark:bg-white dark:border-slate-900"></span>', iconSize: [0, 0] });
     const marker = L.marker(start, { draggable: true, icon, keyboard: true, title: __('موقع العميل') }).addTo(map);
     const go = (ll, zoom) => { marker.setLatLng(ll); map.setView(ll, zoom ?? Math.max(map.getZoom(), 16)); reverse(form, status, ll.lat ?? ll[0], ll.lng ?? ll[1]); };
     map.on('click', (e) => go(e.latlng, map.getZoom()));

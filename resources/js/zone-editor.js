@@ -17,7 +17,7 @@ async function init(box) {
 
     const map = L.map($('[data-zone-map]')).setView(shop || RIYADH, shop ? 12 : 10);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
-    const icon = L.divIcon({ className: '', html: '<span class="block size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-slate-900 shadow-lg dark:border-slate-900 dark:bg-white"></span>', iconSize: [0, 0] });
+    const icon = L.divIcon({ className: '', html: '<span class="absolute left-0 top-0 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-slate-900 shadow-lg dark:border-slate-900 dark:bg-white"></span>', iconSize: [0, 0] });
     const shopMark = L.marker(shop || RIYADH, { draggable: true, icon, title: t('موقع المحل') });
     const layer = L.layerGroup().addTo(map), draftLayer = L.layerGroup().addTo(map);
     if (shop) shopMark.addTo(map);

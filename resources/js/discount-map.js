@@ -5,7 +5,7 @@ import 'leaflet/dist/leaflet.css';
 
 const t = (s) => (window.__ ? window.__(s) : s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const dot = (cls) => L.divIcon({ className: '', html: `<span class="block -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] shadow-lg ${cls}"></span>`, iconSize: [0, 0] });
+const dot = (cls) => L.divIcon({ className: '', html: `<span class="absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] shadow-lg ${cls}"></span>`, iconSize: [0, 0] });
 
 document.querySelectorAll('[data-dmap]').forEach((box) => {
     const points = JSON.parse(box.dataset.dmap || '[]');
