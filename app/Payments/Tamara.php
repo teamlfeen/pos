@@ -126,6 +126,70 @@ class Tamara extends Bnpl
         return [(string) $data['order_id'], (string) $data['checkout_url']];
     }
 
+    /**
+     * الدفع داخل المتجر برسالة من تمارا (TAS-3180): POST /checkout/in-store-session بجوال العميل، فترسل تمارا إليه رابط الدفع
+     * برسالة نصية منها، ولا يرسل المتجر شيئًا. expiry_time تقبله تمارا متى فعّلته للحساب، وإلا فالمدة 15 دقيقة.
+     * → [order_id, checkout_id]
+     *
+     * @throws GatewayException
+     */
+    public function inStore(OnlinePayment $p, array $order, int $minutes): array
+    {
+        $cur = $p->currency;
+        $amt = fn (float $v) => ['amount' => (float) self::money($v), 'currency' => $cur];
+        $items = array_map(function ($i) use ($amt) {
+            $whole = abs($i['quantity'] - round($i['quantity'])) < 0.0005 && $i['quantity'] >= 1;
+            $qty = $whole ? (int) round($i['quantity']) : 1;
+            $total = (float) ($i['total'] ?? $i['price'] * $i['quantity']);
+
+            return ['reference_id' => $i['sku'], 'type' => 'Physical', 'name' => Str::limit($i['name'], 255, ''), 'sku' => Str::limit($i['sku'], 128, ''), 'quantity' => $qty,
+                'unit_price' => $amt($total / $qty), 'total_amount' => $amt($total)];
+        }, $order['items']);
+        $res = $this->http($this->token())->post($this->url().'/checkout/in-store-session', array_filter([
+            'total_amount' => $amt((float) $p->amount),
+            'phone_number' => self::intlPhone((string) $order['phone']),
+            'email' => $order['email'] ?? null,
+            'order_reference_id' => $p->merchant_reference,
+            'order_number' => $order['number'] ?? $p->merchant_reference,
+            'items' => $items,
+            'locale' => app()->getLocale() === 'en' ? 'en_US' : 'ar_SA',
+            'payment_type' => 'PAY_BY_INSTALMENTS',
+            'instalments' => 3,
+            'expiry_time' => max(5, min(1440, $minutes)),
+            'additional_data' => filled($order['store_code'] ?? null) ? ['store_code' => Str::limit((string) $order['store_code'], 64, '')] : null,
+        ], fn ($v) => $v !== null));
+        $data = $res->json() ?? [];
+        if (! $res->successful() || empty($data['order_id']) || empty($data['checkout_id'])) {
+            $code = (string) (data_get($data, 'errors.0.error_code') ?: data_get($data, 'error_code') ?: '');
+            $message = (string) (data_get($data, 'message') ?: 'HTTP '.$res->status());
+
+            throw new GatewayException($code !== '' ? $code.': '.$message : $message, in_array($res->status(), [401, 403], true) ? 'AUTH' : ($code === 'in_store_not_enabled' ? 'IN_STORE_OFF' : 'tamara'));
+        }
+
+        return [(string) $data['order_id'], (string) $data['checkout_id']];
+    }
+
+    /**
+     * يلغي جلسة الدفع داخل المتجر فلا يدفع العميل من رسالة تمارا بعدها:
+     * 'voided' ألغيت (أو انتهت)، و'completed' دفع العميل قبل الإلغاء، وnull تعذّر السؤال.
+     */
+    public function void(OnlinePayment $p): ?string
+    {
+        if (! $p->checkout_id || ! $p->gateway_id) {
+            return 'voided';
+        }
+        $res = $this->http($this->token())->post($this->url().'/checkout/'.rawurlencode($p->checkout_id).'/void?order_id='.rawurlencode($p->gateway_id));
+        if (! $res->successful()) {
+            return null;
+        }
+
+        return match (true) {
+            (bool) $res->json('order_was_voided'), $res->json('message') === 'checkout_already_expired' => 'voided',
+            $res->json('message') === 'checkout_already_completed' => 'completed',
+            default => null,
+        };
+    }
+
     public function confirm(OnlinePayment $p, ?string $id = null): array
     {
         $id = $p->gateway_id ?: $id; // رقم الطلب لدى تمارا محفوظ من الجلسة، فلا يُقبل غيره من رابط المتصفح

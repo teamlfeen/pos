@@ -111,6 +111,27 @@ class BnplSimulator
 
             return ['order_id' => $id, 'checkout_id' => 'chk-'.$id, 'checkout_url' => route('store.pay.simulate', $id), 'status' => 'new'];
         }
+        // الدفع داخل المتجر (TAS-3180): «ترسل تمارا» رابط صفحة المحاكاة إلى الجوال، والإلغاء يغلق الجلسة ما لم يدفع العميل
+        if ($request->method() === 'POST' && $path === '/checkout/in-store-session') {
+            $id = 'sim-tamara-'.Str::lower(Str::random(16));
+            $back = route('store.pay.simulate', $id);
+            Cache::put('bnplsim:'.$id, ['status' => 'new', 'amount' => data_get($data, 'total_amount.amount'), 'ref' => $data['order_reference_id'] ?? null,
+                'phone' => $data['phone_number'] ?? null, 'urls' => ['success' => $back, 'failure' => $back]], now()->addDay());
+
+            return ['order_id' => $id, 'checkout_id' => 'chk-'.$id, 'checkout_deeplink' => $back];
+        }
+        if ($request->method() === 'POST' && preg_match('#^/checkout/chk-([^/]+)/void$#', $path, $m)) {
+            $s = Cache::get('bnplsim:'.$m[1]);
+            if (! $s) {
+                return null;
+            }
+            if ($s['status'] !== 'new') {
+                return ['order_was_voided' => false, 'message' => in_array($s['status'], ['declined', 'canceled', 'expired'], true) ? 'checkout_already_expired' : 'checkout_already_completed'];
+            }
+            Cache::put('bnplsim:'.$m[1], ['status' => 'canceled'] + $s, now()->addDay());
+
+            return ['order_was_voided' => true, 'message' => 'success'];
+        }
         if (preg_match('#^/orders/([^/]+)(/authorise)?$#', $path, $m) || ($request->method() === 'POST' && $path === '/payments/capture' && ($m = [null, (string) ($data['order_id'] ?? ''), '/capture']))) {
             $s = Cache::get('bnplsim:'.$m[1]);
             if (! $s) {

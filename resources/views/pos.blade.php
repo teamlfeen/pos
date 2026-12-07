@@ -981,7 +981,9 @@
         const BRIDGE = @json(route('terminals.bridge.start', '__T__'));
         const accounts = @json($accounts);
         const PAY_LINK = @json($payLink); // رابط الدفع (TAS-3003): {methods: [{key,label}], minutes, minutesLabel, minutesOptions} أو null
-        let linkDraft = {methods: PAY_LINK ? PAY_LINK.methods.map(m => m.key) : [], phone: '', minutes: PAY_LINK?.minutes || null, via: PAY_LINK ? (PAY_LINK.send.find(v => v.key === localStorage.getItem('plVia')) || PAY_LINK.send[0]).key : null};
+        // تمارا ترسل رسالتها إلى العميل بنفسها (TAS-3180): خيار وحده، ولا تدخل في رابط البطاقات
+        const linkDefault = () => { const k = (PAY_LINK?.methods || []).map(m => m.key), r = k.filter(x => x !== 'tamara'); return r.length ? r : k; };
+        let linkDraft = {methods: PAY_LINK ? linkDefault() : [], phone: '', minutes: PAY_LINK?.minutes || null, via: PAY_LINK ? (PAY_LINK.send.find(v => v.key === localStorage.getItem('plVia')) || PAY_LINK.send[0]).key : null};
         // حقول طريقة الدفع ومرفقاتها (req = {fields: [{key,label,input,required}], attachments: [{key,label,required}]})
         const CASH_REQ = @json($cashReq), ATT_URL = @json(route('payment-attachments.store'));
         const promos = @json($promotions), TZ = @json(config('app.display_timezone'));
@@ -2255,7 +2257,7 @@
             $('payBtn').disabled = true; $('mPayBtn').disabled = true; $('qBtn').disabled = true; $('err').classList.add('hidden');
             // رابط الدفع بواتساب: النافذة تُفتح الآن من نقرة الكاشير ثم تُوجَّه للرسالة بعد إنشاء الرابط، فلا يحجبها المتصفح
             const isLink = pays.some(p => p.method === 'link' && +p.amount > 0);
-            const waWin = isLink && linkDraft.via === 'whatsapp' ? window.open('', '_blank') : null;
+            const waWin = isLink && linkDraft.via === 'whatsapp' && !linkDraft.methods.includes('tamara') ? window.open('', '_blank') : null;
             if (waWin) waWin.opener = null;
             try { await chargeLocal(); } catch (e) {
                 waWin?.close();
@@ -2295,7 +2297,7 @@
                     linkCreated(data, waWin);
                     clear(); renderHits();
                     if ($('payDlg').open) $('payDlg').close();
-                    linkDraft = {methods: PAY_LINK.methods.map(m => m.key), phone: '', minutes: PAY_LINK.minutes, via: linkDraft.via};
+                    linkDraft = {methods: linkDefault(), phone: '', minutes: PAY_LINK.minutes, via: linkDraft.via};
                     return;
                 }
                 showDone(data);
@@ -2358,6 +2360,7 @@
                 : !sent.ok ? [WARN_ICON, __('تعذّر إرسال الرسالة النصية. أرسله بوسيلة أخرى.')]
                 : sent.via === 'sms' ? [OK_ICON, sent.auto ? __('أُرسلت رسالة نصية إلى :p').replace(':p', `<bdi dir="ltr">${ph}</bdi>`) : __('فُتح تطبيق الرسائل بالرابط. اضغط «إرسال» فيه.')]
                 : sent.via === 'whatsapp' ? (sent.blocked ? [WARN_ICON, `${__('افتح واتساب لإرسال الرابط:')} <a href="${esc(d.pay_link.whatsapp)}" target="_blank" rel="noopener" class="underline">${__('فتح واتساب')}</a>`] : [OK_ICON, __('فُتح واتساب بالرسالة إلى :p. اضغط «إرسال» فيه.').replace(':p', `<bdi dir="ltr">${ph}</bdi>`)])
+                : sent.via === 'tamara' ? [OK_ICON, __('أرسلت تمارا رسالة الدفع إلى :p').replace(':p', `<bdi dir="ltr">${ph}</bdi>`)]
                 : sent.via === 'qr' ? [OK_ICON, __('اعرض الرمز للعميل ليمسحه ويدفع.')]
                 : [OK_ICON, __('نُسخ الرابط. الصقه للعميل.')];
             line.innerHTML = msg.join(''); line.classList.toggle('text-red-700', !sent || !sent.ok); line.classList.toggle('dark:text-red-300', !sent || !sent.ok);
@@ -2366,7 +2369,7 @@
         let lwTimer = null;
         function linkCountdown(d) {
             clearInterval(lwTimer);
-            const box = $('lwLeft'), open = d.pay_link.state === 'open' && d.pay_link.expires_ts;
+            const box = $('lwLeft'), open = d.pay_link.state === 'open' && d.pay_link.expires_ts && !d.pay_link.direct; // جلسة تمارا مدتها عندها
             box.classList.toggle('hidden', !open);
             if (!open) return;
             const skew = d.pay_link.now_ts ? d.pay_link.now_ts * 1000 - Date.now() : 0;
@@ -2385,9 +2388,10 @@
             $('lwErr').textContent = d.error || ''; $('lwErr').classList.toggle('hidden', !d.error);
             $('lwCancel').classList.toggle('hidden', st !== 'open' || !!d.pay_link.paying);
             linkCountdown(d);
-            const exp = st === 'open' && !d.pay_link.paying; $('lwExp').classList.toggle('hidden', !exp); $('lwExp').classList.toggle('flex', exp); $('lwExpSel').value = '';
+            const exp = st === 'open' && !d.pay_link.paying && !d.pay_link.direct; $('lwExp').classList.toggle('hidden', !exp); $('lwExp').classList.toggle('flex', exp); $('lwExpSel').value = '';
             $('dPayNote').textContent = __('صالح حتى :t. تصدر الفاتورة تلقائيًا بعد نجاح الدفع.').replace(':t', d.pay_link.expires_at);
-            $('dPayLink').classList.toggle('hidden', st !== 'open');
+            $('dPayLink').classList.toggle('hidden', st !== 'open' || !!d.pay_link.direct);
+            $('lwTitle').textContent = d.pay_link.direct ? __('الدفع عبر تمارا') : __('رابط الدفع'); $('lwCancel').textContent = d.pay_link.direct ? __('إلغاء طلب تمارا') : __('إلغاء الرابط');
         }
         // نافذة الرابط: من الإصدار (مع نتيجة الإرسال) أو من قائمة «روابط الدفع»
         function linkOpen(d, sent) {
@@ -2746,17 +2750,18 @@
             const ph = $('party').selectedOptions[0]?.dataset.phone || '';
             if (!linkDraft.phone || linkDraft.party !== $('party').value) { linkDraft.phone = ph || (linkDraft.party === $('party').value ? linkDraft.phone : ''); linkDraft.party = $('party').value; }
             const chk = '<svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5 9-10"/></svg>';
-            $('qLinkPanel').innerHTML = `<p>${__('يصل العميل رابط لدفع')} <b class="tabular-nums">${money(qDue())}</b>${$('party').value ? '' : ' ' + __('(يُنشأ له ملف عميل بجواله)')}. ${__('لا تصدر الفاتورة إلا بعد نجاح الدفع، ثم تصدر تلقائيًا بالطريقة التي دفع بها.')}</p>
+            const tm = linkDraft.methods.includes('tamara');
+            $('qLinkPanel').innerHTML = `<p>${tm ? __('تصل العميل رسالة من تمارا لدفع') : __('يصل العميل رابط لدفع')} <b class="tabular-nums">${money(qDue())}</b>${$('party').value ? '' : ' ' + __('(يُنشأ له ملف عميل بجواله)')}.${tm ? '' : ' ' + __('لا تصدر الفاتورة إلا بعد نجاح الدفع، ثم تصدر تلقائيًا بالطريقة التي دفع بها.')}</p>
                 <fieldset><legend class="label">${__('طرق الدفع المسموحة في الرابط')}</legend><div class="flex flex-wrap gap-1.5">${PAY_LINK.methods.map(m => { const on = linkDraft.methods.includes(m.key); return `<button type="button" role="checkbox" aria-checked="${on}" data-lm="${m.key}" class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}">${on ? chk : ''}${esc(m.label)}</button>`; }).join('')}</div></fieldset>
                 <div><label class="label" for="qLinkPhone">${__('جوال العميل')}</label><input id="qLinkPhone" type="tel" class="input" dir="ltr" placeholder="05xxxxxxxx" autocomplete="off" value="${esc(linkDraft.phone)}"></div>
-                <fieldset><legend class="label">${__('أرسل الرابط عبر')}</legend><div class="flex flex-wrap gap-1.5" role="radiogroup">${PAY_LINK.send.map(v => { const on = linkDraft.via === v.key; return `<button type="button" role="radio" aria-checked="${on}" data-lv="${v.key}" class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}">${on ? chk : ''}${esc(v.label)}</button>`; }).join('')}</div>
+                ${tm ? `<p class="rounded-xl bg-slate-100 p-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">${__('ترسل تمارا رسالة الدفع إلى جوال العميل مباشرة، ولا يُرسل المتجر رابطًا. تصدر الفاتورة بعد موافقة تمارا.')}</p>` : `<fieldset><legend class="label">${__('أرسل الرابط عبر')}</legend><div class="flex flex-wrap gap-1.5" role="radiogroup">${PAY_LINK.send.map(v => { const on = linkDraft.via === v.key; return `<button type="button" role="radio" aria-checked="${on}" data-lv="${v.key}" class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${on ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900' : 'border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300'}">${on ? chk : ''}${esc(v.label)}</button>`; }).join('')}</div>
                     <p class="mt-1 text-xs text-slate-500">${esc({whatsapp: __('يُفتح واتساب بالرسالة جاهزة للعميل.'), sms: viaOf('sms')?.auto ? __('تُرسل الرسالة تلقائيًا إلى جوال العميل.') : __('يُفتح تطبيق الرسائل على الجهاز بالرسالة جاهزة.'), qr: __('يظهر رمز يمسحه العميل بجواله.'), copy: __('يُنسخ الرابط لتلصقه في أي تطبيق.')}[linkDraft.via] || '')}</p></fieldset>
                 <div><label class="label" for="qLinkHours">${__('صلاحية الرابط')}</label><select id="qLinkHours" class="input">${(PAY_LINK.minutesOptions || []).map(o => `<option value="${o.m}" ${o.m === +linkDraft.minutes ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
-                    <p class="mt-1 text-xs text-slate-500">${__('تتابع البيع بعد إرساله، ويصلك تنبيه عند الدفع.')}</p></div>`;
-            $('qLinkPanel').querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { const k = b.dataset.lm; linkDraft.methods = linkDraft.methods.includes(k) ? linkDraft.methods.filter(x => x !== k) : [...linkDraft.methods, k]; linkRender(); });
+                    <p class="mt-1 text-xs text-slate-500">${__('تتابع البيع بعد إرساله، ويصلك تنبيه عند الدفع.')}</p></div>`}`;
+            $('qLinkPanel').querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { const k = b.dataset.lm; linkDraft.methods = linkDraft.methods.includes(k) ? linkDraft.methods.filter(x => x !== k) : k === 'tamara' ? ['tamara'] : [...linkDraft.methods.filter(x => x !== 'tamara'), k]; linkRender(); });
             $('qLinkPanel').querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { linkDraft.via = b.dataset.lv; linkRender(); $('qLinkPanel').querySelector(`[data-lv="${b.dataset.lv}"]`)?.focus(); });
             $('qLinkPhone').oninput = e => { linkDraft.phone = e.target.value.trim(); };
-            $('qLinkHours').onchange = e => { linkDraft.minutes = +e.target.value; };
+            if ($('qLinkHours')) $('qLinkHours').onchange = e => { linkDraft.minutes = +e.target.value; };
             $('qLinkPhone').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('payForm').requestSubmit(); } };
         }
         // الطرق تحت النوع المختار (أزرار)، ورقم المرجع وحقول الطريقة ومرفقاتها حسب إعدادها

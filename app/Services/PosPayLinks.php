@@ -34,6 +34,9 @@ class PosPayLinks
     /** كل طرق الرابط بترتيبها */
     public const METHODS = [...self::CARD_BRANDS, 'tabby', 'tamara'];
 
+    /** طرق تصل العميل برسالة من مزودها لا برابط المتجر (TAS-3180): تمارا ترسل رابطها هي إلى جوال العميل، فلا تُجمع مع طرق الرابط */
+    public const DIRECT = ['tamara'];
+
     /** مفتاح البطاقات مجمّعة: يُختار مرة ويتوسّع إلى أنواعها في الخادم (TAS-3098) */
     public const CARDS = 'cards';
 
@@ -99,10 +102,16 @@ class PosPayLinks
         return in_array($minutes, LfeenPay::MINUTES, true) ? $minutes : self::settings($store)['minutes'];
     }
 
+    /** طلب تمارا المباشر: لا رابط من المتجر، والرسالة من تمارا */
+    public static function direct(PayRequest $req): bool
+    {
+        return array_values((array) $req->methods) === self::DIRECT;
+    }
+
     /** يغيّر الكاشير صلاحية رابط مفتوح من نافذته (TAS-3097): تبدأ المدة الجديدة من الآن. لا يُغيَّر رابط دفع العميل به وينتظر التأكيد */
     public function setExpiry(PayRequest $req, int $minutes): bool
     {
-        if ($req->state() !== 'open' || self::paying($req) || ! in_array($minutes, LfeenPay::MINUTES, true)) {
+        if ($req->state() !== 'open' || self::paying($req) || self::direct($req) || ! in_array($minutes, LfeenPay::MINUTES, true)) { // جلسة تمارا مدتها عندها
             return false;
         }
         $req->update(['expires_at' => now()->addMinutes($minutes)]);
@@ -189,6 +198,9 @@ class PosPayLinks
         if ($req->state() !== 'open') {
             throw ValidationException::withMessages(['pay_link' => __('الرابط لم يعد بانتظار الدفع.')]);
         }
+        if (self::direct($req)) {
+            throw ValidationException::withMessages(['pay_link' => __('أرسلت تمارا رسالة الدفع إلى جوال العميل، ولا رابط من المتجر لهذا الطلب.')]);
+        }
         $auto = $via === 'sms' && self::smsAuto();
         $ok = true;
         if ($auto) {
@@ -243,6 +255,9 @@ class PosPayLinks
     public function create(Invoice $invoice, CashRegister $register, User $user, array $methods, string $phone, ?int $minutes = null): PayRequest
     {
         [$store, $methods] = $this->allowed($register, $methods);
+        if ($methods === self::DIRECT) {
+            throw ValidationException::withMessages(['pay_link.methods' => __('تمارا متاحة عند البيع من نقطة البيع فقط.')]);
+        }
         $amount = self::open($invoice);
         if ($amount <= 0.004) {
             throw ValidationException::withMessages(['pay_link' => __('لا مبلغ متبقيًا على هذه الفاتورة.')]);
@@ -292,6 +307,16 @@ class PosPayLinks
             ],
         ]);
         $req->update(['sale' => ['reference' => 'PL-'.$register->branch->code.'-'.str_pad((string) $req->id, 6, '0', STR_PAD_LEFT)] + $req->sale]);
+        if (self::direct($req)) {
+            try {
+                $this->payments->startInStore($req, self::minutes($store, $minutes));
+            } catch (\Throwable $e) {
+                $req->update(['status' => 'cancelled', 'cancelled_at' => now()]); // لم تصل العميلَ رسالة: لا طلب معلّق
+
+                throw $e;
+            }
+            $req->update(['sent_via' => 'tamara', 'sent_at' => now()]);
+        }
 
         return $req;
     }
@@ -312,6 +337,9 @@ class PosPayLinks
         $methods = array_values(array_intersect(array_column($this->options($store), 'key'), self::expand($methods)));
         if (! $methods) {
             throw ValidationException::withMessages(['pay_link.methods' => __('اختر طريقة دفع واحدة على الأقل للرابط.')]);
+        }
+        if (array_intersect($methods, self::DIRECT) && count($methods) > 1) {
+            throw ValidationException::withMessages(['pay_link.methods' => __('تمارا ترسل رسالة الدفع إلى العميل بنفسها، فاخترها وحدها دون البطاقات أو تابي.')]);
         }
 
         return [$store, $methods];
@@ -382,7 +410,7 @@ class PosPayLinks
     /** شجرة طرق الدافع مقصورة على ما اختاره الكاشير ومتاح الآن في المتجر */
     public function tree(PayRequest $req): array
     {
-        $allowed = (array) $req->methods;
+        $allowed = array_diff((array) $req->methods, self::DIRECT);
         $tree = array_map(fn ($g) => ['children' => array_values(array_filter($g['children'], fn ($c) => in_array($c['brand'] ?? $c['method'], $allowed, true)))] + $g,
             $this->payments->methodTree($req->store, $this->payments->configured($req->store)));
 
@@ -400,7 +428,7 @@ class PosPayLinks
             throw ValidationException::withMessages(['lfeen_pay' => $this->closedMessage($req)]);
         }
         $key = $method === 'card' ? (string) $brand : $method;
-        if (! in_array($key, (array) $req->methods, true) || ! in_array($key, array_column($this->available($req->store), 'key'), true)) { // الرابط المرسل يبقى بطرقه ولو غيّر التاجر الإعداد بعده
+        if (in_array($key, self::DIRECT, true) || ! in_array($key, (array) $req->methods, true) || ! in_array($key, array_column($this->available($req->store), 'key'), true)) { // الرابط المرسل يبقى بطرقه ولو غيّر التاجر الإعداد بعده
             throw ValidationException::withMessages(['payment' => __('طريقة الدفع غير متاحة الآن.')]);
         }
 
@@ -471,6 +499,13 @@ class PosPayLinks
             $p = $this->payments->verify($p);
             if (in_array($p->status, ['pending', 'paid'], true)) {
                 return false;
+            }
+            if ($p->status === 'initiated' && StorePayments::inStore($p)) {
+                // تُلغى جلسة تمارا أولًا فلا يدفع العميل من رسالتها بعد الإلغاء
+                if ($this->payments->bnpl($req->store, 'tamara')->void($p) !== 'voided') {
+                    return false;
+                }
+                $p->update(['status' => 'failed', 'result_message' => 'cancelled']);
             }
             if ($p->status === 'initiated' && $p->gateway === 'lfeen' && $p->gateway_id) {
                 if (! $this->payments->lfeen()->cancel($p)) {

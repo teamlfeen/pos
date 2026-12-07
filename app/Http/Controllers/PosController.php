@@ -377,10 +377,12 @@ class PosController extends Controller
             $req = PosPayLinks::byUuid($register->id, (string) ($data['client_uuid'] ?? ''));
             $sent = null;
             if (! $req) {
-                PosPayLinks::checkVia(app(PosPayLinks::class)->store($register), $link['via']);
+                // تمارا ترسل رسالتها إلى العميل بنفسها (TAS-3180)، فلا وسيلة إرسال من المتجر
+                $direct = PosPayLinks::expand($link['methods']) === PosPayLinks::DIRECT;
+                $direct || PosPayLinks::checkVia(app(PosPayLinks::class)->store($register), $link['via']);
                 $req = app(PosPayLinks::class)->hold($register, $data, $request->user(), $extra, $food, $link['methods'], $link['phone'], $link['minutes']);
                 // الإرسال بالوسيلة المختارة (TAS-3016)؛ الطلب محفوظ حتى لو فشلت الرسالة، والكاشير يعيد الإرسال من نافذة الانتظار
-                $sent = $link['via'] ? app(PosPayLinks::class)->deliver($req, $link['via']) : null;
+                $sent = $direct ? ['via' => 'tamara', 'auto' => true, 'ok' => true] : ($link['via'] ? app(PosPayLinks::class)->deliver($req, $link['via']) : null);
             }
 
             return response()->json(self::pendingPayload($req->fresh(), true) + ['sent' => $sent], 201);
@@ -418,7 +420,7 @@ class PosController extends Controller
         return [
             'pending' => $req->invoice_id === null, 'pay_request_id' => $req->id, 'reference' => $req->reference(), 'total' => (float) $req->amount,
             'code' => $req->sale['reference'] ?? $req->reference(), // رقم الطلب على الرابط (PL-…) حتى بعد صدور الفاتورة
-            'error' => $req->sale['error'] ?? null, 'pay_link' => self::payLinkPayload($req) + ($qr ? ['qr' => Barcode::qrDataUri($req->shareUrl(), 240)] : []),
+            'error' => $req->sale['error'] ?? null, 'pay_link' => self::payLinkPayload($req) + ($qr && ! PosPayLinks::direct($req) ? ['qr' => Barcode::qrDataUri($req->shareUrl(), 240)] : []),
             'customer' => $req->party && $req->party->name !== $req->party->phone ? $req->party->name : null,
             'created_at' => $req->created_at?->timezone(config('app.display_timezone'))->format('H:i'),
             'invoice' => $req->invoice ? self::invoicePayload($req->invoice) : null,
@@ -534,6 +536,7 @@ class PosController extends Controller
             // للعدّاد في نافذة الانتظار (TAS-2851)، وpaying = دفعة العميل وصلت البوابة وتنتظر التأكيد فلا يُلغى الرابط
             'expires_ts' => $req->expires_at->getTimestamp(), 'now_ts' => now()->getTimestamp(),
             'paying' => $req->state() === 'open' && PosPayLinks::paying($req),
+            'direct' => PosPayLinks::direct($req), // رسالة تمارا للعميل، لا رابط من المتجر (TAS-3180)
             'whatsapp' => 'https://wa.me/'.$digits.'?text='.rawurlencode($text),
             'sms' => 'sms:'.($digits ? '+'.$digits : '').'?&body='.rawurlencode($text),
         ];

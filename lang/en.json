@@ -18189,5 +18189,11 @@
     "رفضت :provider الاسترداد أو تعذّر الاتصال. حاول بعد قليل أو استرد من لوحتها.": ":provider refused the refund or could not be reached. Try again shortly or refund from its dashboard.",
     "استرداد دفعة": "Refund a payment",
     "يُسترد من المزود إلى العميل مباشرة. إلغاء الاشتراك أو الإضافة يتم من صفحة المتجر.": "Refunded by the provider straight to the customer. Cancel the subscription or add-on from the store page.",
-    "تعذّر الاسترداد التلقائي من :provider.": "Automatic refund from :provider failed."
+    "تعذّر الاسترداد التلقائي من :provider.": "Automatic refund from :provider failed.",
+    "أرسلت تمارا رسالة الدفع إلى جوال العميل، ولا رابط من المتجر لهذا الطلب.": "Tamara sent the payment message to the customer's mobile; there is no store link for this order.",
+    "تمارا متاحة عند البيع من نقطة البيع فقط.": "Tamara is available only when selling from the point of sale.",
+    "تمارا ترسل رسالة الدفع إلى العميل بنفسها، فاخترها وحدها دون البطاقات أو تابي.": "Tamara sends the payment message to the customer itself, so pick it alone, without cards or Tabby.",
+    "تمارا غير متاحة الآن في متجرك.": "Tamara is not available in your store right now.",
+    "الدفع داخل المتجر غير مفعّل في حساب تمارا. اطلب تفعيله من تمارا، أو اختر طريقة أخرى.": "In-store payment is not enabled on the Tamara account. Ask Tamara to enable it, or pick another method.",
+    "تعذّر إرسال طلب تمارا الآن. حاول بعد قليل أو اختر طريقة أخرى.": "The Tamara request could not be sent right now. Try again shortly or pick another method."
 }

@@ -1630,5 +1630,10 @@
     "أرقام": "Numbers",
     "إيقاف الحساب يخرجه من اللوحة فورًا، وتعود تذاكره المفتوحة بلا مسؤول. متابعة؟": "Disabling signs the user out immediately and unassigns their open tickets. Continue?",
     "حذف الدور نهائيًا؟": "Delete this role permanently?",
-    "حذف القسم؟ تصير أدواره عامة.": "Delete this department? Its roles become general."
+    "حذف القسم؟ تصير أدواره عامة.": "Delete this department? Its roles become general.",
+    "تصل العميل رسالة من تمارا لدفع": "The customer gets a Tamara message to pay",
+    "ترسل تمارا رسالة الدفع إلى جوال العميل مباشرة، ولا يُرسل المتجر رابطًا. تصدر الفاتورة بعد موافقة تمارا.": "Tamara texts the payment request straight to the customer's mobile; the store sends no link. The invoice is issued once Tamara approves.",
+    "أرسلت تمارا رسالة الدفع إلى :p": "Tamara sent the payment message to :p",
+    "الدفع عبر تمارا": "Pay with Tamara",
+    "إلغاء طلب تمارا": "Cancel the Tamara request"
 }
