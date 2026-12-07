@@ -18359,5 +18359,6 @@
     "الفاتورة غير مدفوعة بتابي أو تمارا.": "This invoice was not paid with Tabby or Tamara.",
     "تعذّر الاسترداد عبر :provider الآن. حاول مرة أخرى، أو اختر الاستبدال.": "The refund via :provider could not be completed now. Try again, or choose exchange.",
     "الباقي للرد عبر :provider هو :left فقط. اختر طريقة أخرى للفرق.": "Only :left is left to refund via :provider. Choose another method for the difference.",
-    "سياسة المنشأة: ما دُفع بـ:provider يُرد عبره فقط.": "Business policy: what was paid with :provider is refunded only through it."
+    "سياسة المنشأة: ما دُفع بـ:provider يُرد عبره فقط.": "Business policy: what was paid with :provider is refunded only through it.",
+    "خصم من يستخدم رمزه": "Discount for anyone using their code"
 }

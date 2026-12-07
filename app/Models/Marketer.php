@@ -22,7 +22,7 @@ class Marketer extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'expires_on' => 'date', 'last_login_at' => 'datetime', 'max_uses' => 'integer', 'channels' => 'array', 'terms_at' => 'datetime', 'decided_at' => 'datetime', 'commission' => 'float'];
+        return ['is_active' => 'boolean', 'expires_on' => 'date', 'last_login_at' => 'datetime', 'max_uses' => 'integer', 'channels' => 'array', 'terms_at' => 'datetime', 'decided_at' => 'datetime', 'commission' => 'float', 'discount' => 'float'];
     }
 
     public function commissions(): HasMany

@@ -77,6 +77,19 @@ class Marketing
         ];
     }
 
+    /** نسب المسوّق لباقة ومدة: عمولته وخصم من يستخدم رمزه إن خُصصت له، وإلا نسب المنصة */
+    public static function rateFor(Marketer $m, int $planId, string $cycle): array
+    {
+        $r = self::rate($planId, $cycle);
+        foreach (['commission', 'discount'] as $k) {
+            if ($m->{$k.'_type'} && $m->{$k} !== null) {
+                [$r[$k.'_type'], $r[$k]] = [$m->{$k.'_type'} === 'fixed' ? 'fixed' : 'pct', (float) $m->{$k}];
+            }
+        }
+
+        return $r;
+    }
+
     public static function normalize(?string $code): ?string
     {
         $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $code));
@@ -217,10 +230,7 @@ class Marketing
         if (! $kind) {
             return null;
         }
-        $r = self::rate($planId, $cycle);
-        if ($m->commission_type && $m->commission !== null) { // نسبة خاصة بالمسوّق
-            [$r['commission_type'], $r['commission']] = [$m->commission_type === 'fixed' ? 'fixed' : 'pct', (float) $m->commission];
-        }
+        $r = self::rateFor($m, $planId, $cycle);
         $calc = fn (string $type, float $v) => round(min($price, $type === 'fixed' ? $v * max(1, $periods) : $price * $v / 100), 2);
 
         return ['marketer' => $m, 'kind' => $kind, 'discount' => $calc($r['discount_type'], $r['discount']), 'commission' => $calc($r['commission_type'], $r['commission'])];

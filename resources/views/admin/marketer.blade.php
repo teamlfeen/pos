@@ -1,7 +1,7 @@
 {{-- مسوّق واحد (TAS-2975): الرمز والرابط، والرصيد، والمتاجر، والعمولات، وطلبات السحب --}}
 <x-layouts.admin :title="$m->name" :subtitle="__('مسوّق بالعمولة · :phone', ['phone' => $m->phone])">
     @php $f = fn ($v) => number_format((float) $v, 2); $d = fn ($t) => $t?->timezone(config('app.display_timezone'))->format('Y-m-d'); $link = \App\Platform\Marketing::link($m);
-        $mkForm = $m->only('name', 'phone', 'email', 'code', 'holder', 'max_uses', 'note', 'city', 'cr_number', 'commission_type', 'commission') + ['iban' => $m->iban, 'expires_on' => $m->expires_on?->toDateString()]; @endphp
+        $mkForm = $m->only('name', 'phone', 'email', 'code', 'holder', 'max_uses', 'note', 'city', 'cr_number', 'commission_type', 'commission', 'discount_type', 'discount') + ['iban' => $m->iban, 'expires_on' => $m->expires_on?->toDateString()]; @endphp
     <x-slot:actions>
         <a href="{{ route('admin.marketers.index') }}" class="btn btn-ghost">{{ __('كل المسوقين') }}</a>
         @unless ($m->approved())
@@ -29,6 +29,7 @@
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('ينتهي') }}</dt><dd class="tabular-nums">{{ $m->expires_on?->toDateString() ?? __('لا ينتهي') }}</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('الآيبان') }}</dt><dd dir="ltr" class="font-mono text-xs">{{ $m->iban ? trim(chunk_split($m->iban, 4, ' ')) : '—' }}</dd></div>
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('العمولة') }}</dt><dd class="tabular-nums" dir="ltr">{{ $m->commission_type ? ($m->commission_type === 'pct' ? $m->commission.'%' : $f($m->commission).' '.__('ر.س')) : __('نسب المنصة') }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('خصم من يستخدم رمزه') }}</dt><dd class="tabular-nums" dir="ltr">{{ $m->discount_type ? ($m->discount_type === 'pct' ? $m->discount.'%' : $f($m->discount).' '.__('ر.س')) : __('نسب المنصة') }}</dd></div>
                 @php $st = \App\Platform\Marketing::stats($m); @endphp
                 <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('النقرات / التحويل') }}</dt><dd class="tabular-nums" dir="ltr">{{ number_format($st['clicks']) }} / {{ $st['conversion'] === null ? '—' : $st['conversion'].'%' }}</dd></div>
                 @if ($m->city || $m->channels)<div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('المدينة والقنوات') }}</dt><dd class="text-end">{{ collect([$m->city, ...collect($m->channels ?? [])->map(fn ($c) => __(\App\Models\Marketer::CHANNELS[$c] ?? $c))])->filter()->implode('، ') }}</dd></div>@endif

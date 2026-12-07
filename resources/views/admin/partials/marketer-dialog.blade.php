@@ -14,6 +14,9 @@
     <div><label class="label" for="mk-com">{{ __('عمولة هذا المسوّق') }} <span class="font-normal text-slate-400">({{ __('فارغ = نسب المنصة') }})</span></label>
         <div class="flex gap-2"><input id="mk-com" name="commission" type="number" step="0.0001" min="0" class="input tabular-nums" dir="ltr">
             <select name="commission_type" class="input w-28 shrink-0" aria-label="{{ __('نوع العمولة') }}"><option value="">—</option>@foreach (\App\Platform\Marketing::TYPES as $k => $l)<option value="{{ $k }}">{{ $k === 'pct' ? '%' : __('ر.س') }}</option>@endforeach</select></div></div>
+    <div><label class="label" for="mk-disc">{{ __('خصم من يستخدم رمزه') }} <span class="font-normal text-slate-400">({{ __('فارغ = نسب المنصة') }})</span></label>
+        <div class="flex gap-2"><input id="mk-disc" name="discount" type="number" step="0.0001" min="0" class="input tabular-nums" dir="ltr">
+            <select name="discount_type" class="input w-28 shrink-0" aria-label="{{ __('نوع الخصم') }}"><option value="">—</option>@foreach (\App\Platform\Marketing::TYPES as $k => $l)<option value="{{ $k }}">{{ $k === 'pct' ? '%' : __('ر.س') }}</option>@endforeach</select></div></div>
     <div><label class="label" for="mk-city">{{ __('المدينة') }}</label><input id="mk-city" name="city" class="input" maxlength="60"></div>
     <div><label class="label" for="mk-cr">{{ __('السجل التجاري') }} <span class="font-normal text-slate-400">({{ __('لمنع العمولة على متجره') }})</span></label><input id="mk-cr" name="cr_number" class="input" dir="ltr" inputmode="numeric" maxlength="20"></div>
     <div class="sm:col-span-2"><label class="label" for="mk-note">{{ __('ملاحظة داخلية') }}</label><input id="mk-note" name="note" class="input" maxlength="500"></div>

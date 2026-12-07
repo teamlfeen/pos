@@ -218,6 +218,30 @@ class PlatformMarketingTest extends TestCase
         $this->assertNull(Marketing::quote($est->fresh(), $this->plan->id, 'yearly', 1500));
     }
 
+    public function test_marketer_own_discount_overrides_platform_rate_and_is_charged_online(): void
+    {
+        // كود VIP لأحمد عريشي (TAS-3201): من يستخدمه يأخذ خصم 15% بدل نسبة المنصة
+        $m = $this->marketer(['name' => 'أحمد عريشي', 'phone' => '0555000222', 'code' => 'vip', 'discount' => 15, 'discount_type' => 'pct']);
+        $this->assertSame(['VIP', 'pct', 15.0], [$m->code, $m->discount_type, $m->discount]);
+        $this->get(route('admin.marketers.show', $m))->assertOk()->assertSee('خصم من يستخدم رمزه')->assertSee('15%');
+
+        $est = $this->owner()->establishment;
+        $this->actingAs($this->owner())->post(route('subscription.marketer'), ['marketer_code' => 'vip'])->assertSessionHasNoErrors();
+        $this->get(route('subscription.show'))->assertOk()->assertSee('1,275.00')->assertSee('خصم المسوّق 225.00');
+        $q = Marketing::quote($est->fresh(), $this->plan->id, 'yearly', 1500);
+        $this->assertSame([225.0, 100.0], [$q['discount'], $q['commission']]); // العمولة تبقى من نسب المنصة
+
+        $p = $this->payOnline();
+        $this->assertSame(['paid', '1275.00', '1500.00', '225.00'], [$p->status, $p->amount, $p->list_amount, $p->discount]);
+
+        // النسبة لا تتجاوز 100%، والنوع بلا قيمة مرفوض، والفارغ يعيد نسب المنصة
+        $this->actingAs($this->admin(), 'platform')->put(route('admin.marketers.update', $m), ['name' => $m->name, 'phone' => $m->phone, 'discount' => 120, 'discount_type' => 'pct'])->assertSessionHasErrors('discount');
+        $this->put(route('admin.marketers.update', $m), ['name' => $m->name, 'phone' => $m->phone, 'discount_type' => 'pct'])->assertSessionHasErrors('discount');
+        $this->put(route('admin.marketers.update', $m), ['name' => $m->name, 'phone' => $m->phone, 'discount' => 15, 'discount_type' => ''])->assertSessionHasNoErrors();
+        $this->assertSame([null, null], [$m->fresh()->discount_type, $m->fresh()->discount]);
+        $this->assertSame(['pct', 3.3333], [Marketing::rateFor($m->fresh(), $this->plan->id, 'yearly')['discount_type'], Marketing::rateFor($m->fresh(), $this->plan->id, 'yearly')['discount']]);
+    }
+
     public function test_portal_login_by_phone_code_dashboard_and_payout_request(): void
     {
         $m = $this->marketer();

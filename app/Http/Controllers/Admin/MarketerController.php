@@ -183,12 +183,15 @@ class MarketerController extends Controller
             'cr_number' => ['nullable', 'digits_between:7,20'],
             'commission_type' => ['nullable', Rule::in(array_keys(Marketing::TYPES))],
             'commission' => ['nullable', 'required_with:commission_type', 'numeric', 'min:0', 'max:100000', fn ($a, $v, $fail) => $request->input('commission_type') === 'pct' && $v > 100 && $fail(__('النسبة لا تتجاوز 100%.'))],
-        ], ['iban.regex' => __('الآيبان سعودي يبدأ بـ SA ويليه 22 رقمًا.')], [
+            'discount_type' => ['nullable', Rule::in(array_keys(Marketing::TYPES))],
+            'discount' => ['nullable', 'required_with:discount_type', 'numeric', 'min:0', 'max:100000', fn ($a, $v, $fail) => $request->input('discount_type') === 'pct' && $v > 100 && $fail(__('النسبة لا تتجاوز 100%.'))],
+        ],['iban.regex' => __('الآيبان سعودي يبدأ بـ SA ويليه 22 رقمًا.')], [
             'name' => __('الاسم'), 'phone' => __('الجوال'), 'code' => __('الرمز'), 'iban' => __('الآيبان'), 'max_uses' => __('حد الاستخدام'), 'expires_on' => __('تاريخ الانتهاء'),
         ]);
         // من يضيفه الأدمن معتمد برمزه، وطلب التسجيل يبقى بلا رمز حتى يُعتمد
         $data['code'] ??= $m ? ($m->approved() ? $m->code : null) : Marketing::newCode($data['name']);
         $data['commission'] = ($data['commission_type'] ?? null) ? $data['commission'] : null;
+        $data['discount'] = ($data['discount_type'] ?? null) ? $data['discount'] : null;
 
         return $data;
     }
