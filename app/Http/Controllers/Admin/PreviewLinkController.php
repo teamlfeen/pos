@@ -18,7 +18,7 @@ class PreviewLinkController extends Controller
     public function index(): View
     {
         return view('admin.preview-links', [
-            'links' => PreviewLink::query()->with('establishment:id,name', 'admin:id,name')->latest('id')->paginate(30),
+            'links' => PreviewLink::query()->with('establishment:id,name', 'admin:id,name', 'marketer')->latest('id')->paginate(30),
             'profiles' => PreviewLinks::profiles(),
         ]);
     }

@@ -6,6 +6,10 @@ use App\Models\Establishment;
 use App\Models\Marketer;
 use App\Models\MarketerCommission;
 use App\Models\MarketerPayout;
+use App\Models\PreviewLink;
+use App\Platform\PreviewLinks;
+use App\Support\ActivityCatalog;
+use Illuminate\Validation\Rule;
 use App\Platform\Marketing;
 use App\Services\OnlineOrderService;
 use App\Services\Outbox;
@@ -20,6 +24,7 @@ use Illuminate\View\View;
 /**
  * بوابة مسوّق المنصة (TAS-2975): الدخول برمز على الجوال، والرصيد (معلّق، قابل للسحب، في طلب، مصروف)،
  * والمشتركون عن طريقه، والعمولات، ورابطه ورمزه، وطلب سحب تعتمده المنصة.
+ * وروابط التجربة (TAS-3182): حساب تجربة جاهز لنشاط عميله، و«ابدأ اشتراكك» فيه يمر برابط المسوّق فيُنسب إليه المشترك.
  */
 class MarketerPortalController extends Controller
 {
@@ -28,11 +33,12 @@ class MarketerPortalController extends Controller
     private const TTL = 300;
 
     /** زيارة رابط المسوّق: يُحفظ الرمز ثم صفحة التسجيل */
-    public function track(string $code): RedirectResponse
+    public function track(Request $request, string $code): RedirectResponse
     {
         Marketing::track($code);
 
-        return redirect()->route('signup');
+        // ?type من «ابدأ اشتراكك» في رابط التجربة (TAS-3182) يختار فئة النشاط في التسجيل
+        return redirect()->route('signup', in_array($request->query('type'), ['retail', 'restaurant'], true) ? ['type' => $request->query('type')] : []);
     }
 
     public function login(Request $request): View|RedirectResponse
@@ -234,6 +240,7 @@ class MarketerPortalController extends Controller
             'stores' => Establishment::where('marketer_id', $m->id)->with('subscription:id,establishment_id,status,started_at,plan_id', 'subscription.plan:id,name,name_en')->latest('marketer_at')->get(['id', 'name', 'marketer_at']),
             'commissions' => MarketerCommission::where('marketer_id', $m->id)->with('establishment:id,name')->latest('id')->limit(50)->get(),
             'payouts' => MarketerPayout::where('marketer_id', $m->id)->latest('id')->limit(20)->get(),
+            'previews' => $m->approved() ? PreviewLink::where('marketer_id', $m->id)->latest('id')->limit(30)->get() : collect(),
             'payingIds' => MarketerCommission::where('marketer_id', $m->id)->where('kind', '!=', 'reversal')->where('status', '!=', 'reversed')->distinct()->pluck('establishment_id')->flip(),
         ]);
     }
@@ -250,6 +257,35 @@ class MarketerPortalController extends Controller
         $p = Marketing::requestPayout($m, $data['iban'] ?? null, $data['holder'] ?? null);
 
         return redirect()->route('marketer.home')->with('status', __('أُرسل طلب سحب :amount ريال، ونحوّله بعد المراجعة.', ['amount' => number_format((float) $p->amount, 2)]));
+    }
+
+    /** رابط تجربة لنشاط يختاره المسوّق: يوم أو أسبوع، وحتى PreviewLink::MARKETER_ACTIVE رابطًا صالحًا معًا */
+    public function preview(Request $request, PreviewLinks $previews): RedirectResponse
+    {
+        $m = $this->current($request);
+        abort_unless($m && $m->approved(), 403);
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(array_keys(PreviewLinks::profiles()))],
+            'attachments' => ['present', 'array', 'min:1'], 'attachments.*' => [Rule::in(array_keys(PreviewLink::ATTACHMENTS))],
+            'duration' => ['required', Rule::in(PreviewLink::MARKETER_DURATIONS)],
+            'note' => ['nullable', 'string', 'max:120'],
+        ], ['attachments.present' => $pick = __('اختر ما يُرفق بالحساب: متجرًا أو منيو أو الاثنين.'), 'attachments.min' => $pick], ['kind' => __('النشاط'), 'note' => __('اسم العميل')]);
+        if (PreviewLink::active()->where('marketer_id', $m->id)->count() >= PreviewLink::MARKETER_ACTIVE) {
+            throw ValidationException::withMessages(['kind' => __('لديك :n روابط تجربة صالحة، وهذا هو الحد. أوقف رابطًا لا تحتاجه ثم أنشئ غيره.', ['n' => PreviewLink::MARKETER_ACTIVE])]);
+        }
+        $link = $previews->create($data['kind'], $data['attachments'], now()->addDays(PreviewLink::DURATIONS[$data['duration']][1]), null, $data['note'] ?? null, $m);
+
+        return redirect()->to(route('marketer.home').'#previews')->with('status', __('أُنشئ رابط تجربة لنشاط «:kind». انسخه وأرسله لعميلك.', ['kind' => __(ActivityCatalog::kinds()[$link->kind] ?? $link->kind)]))->with('preview_new', $link->id);
+    }
+
+    /** إيقاف رابط تجربة للمسوّق نفسه */
+    public function previewStop(Request $request, PreviewLink $link): RedirectResponse
+    {
+        $m = $this->current($request);
+        abort_unless($m && (int) $link->marketer_id === $m->id, 404);
+        $link->update(['disabled_at' => $link->disabled_at ?? now()]);
+
+        return redirect()->to(route('marketer.home').'#previews')->with('status', __('أُوقف رابط التجربة، ولا يدخل به أحد بعد الآن.'));
     }
 
     private function current(Request $request): ?Marketer

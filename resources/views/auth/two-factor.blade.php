@@ -20,7 +20,7 @@
         <div class="mb-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-900" role="status">{{ session('status') }}</div>
     @endif
     @isset($c['debug_code'])
-        <p class="mb-4 rounded-xl border border-dashed border-slate-300 px-4 py-2 text-sm dark:border-slate-700" data-debug-code>{{ __('بيئة التجربة — الرمز:') }} <b dir="ltr">{{ $c['debug_code'] }}</b></p>
+        <p class="mb-4 rounded-xl border border-dashed border-slate-300 px-4 py-2 text-sm dark:border-slate-700" data-debug-code>{{ empty($c['sandbox']) ? __('بيئة التجربة — الرمز:') : __('حساب تجربة: لا تُرسل رسائل، والرمز:') }} <b dir="ltr">{{ $c['debug_code'] }}</b></p>
     @endisset
     <form method="POST" action="{{ route($p.'.submit') }}" class="space-y-5">
         @csrf

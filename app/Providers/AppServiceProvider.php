@@ -21,6 +21,10 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // حساب التجربة (TAS-3182): إشعارات مستخدميه تبقى داخل النظام، ولا يخرج منها بريد ولا رسالة
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Notifications\Events\NotificationSending::class,
+            fn ($e) => $e->channel === 'database' || ! ($e->notifiable instanceof User && \App\Platform\Sandbox::user($e->notifiable)) ? null : false);
+
         // قواعد التاريخ المقارنة باليوم: رسالة واضحة بدل «… مساويًا لـ today أو قبله» (TAS-3072)
         foreach (['before' => 'يجب أن يكون :attribute قبل اليوم.', 'before_or_equal' => 'يجب ألا يكون :attribute بعد اليوم.', 'after' => 'يجب أن يكون :attribute بعد اليوم.', 'after_or_equal' => 'يجب ألا يكون :attribute قبل اليوم.'] as $rule => $today) {
             \Illuminate\Support\Facades\Validator::replacer($rule, function (string $message, string $attribute, string $r, array $parameters, $validator) use ($today) {

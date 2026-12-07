@@ -245,6 +245,8 @@ Route::prefix('partner')->name('marketer.')->controller(MarketerPortalController
     Route::get('/terms', 'terms')->name('terms');
     Route::get('/statement', 'statement')->name('statement');
     Route::post('/bank', 'bank')->middleware('throttle:10,1')->name('bank');
+    Route::post('/previews', 'preview')->middleware('throttle:6,10')->name('previews.store');
+    Route::post('/previews/{link}/stop', 'previewStop')->whereNumber('link')->name('previews.stop');
 });
 
 // لوحة مشرفي المنصة (حارس platform)

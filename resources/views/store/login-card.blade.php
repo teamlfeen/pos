@@ -3,7 +3,7 @@
 @php
     $dialog ??= false;
     $store ??= null;
-    $acct = $store ? \App\Services\CustomerAccounts::current() : null;
+    $acct = $store && ! \App\Services\StoreCustomers::sandbox($store) ? \App\Services\CustomerAccounts::current() : null;
     $loginBase ??= $store ? route('store.login', $store->slug, false) : route('customer.account', [], false).'/login';
     $brand = \App\Services\CustomerAccounts::brand();
 @endphp
@@ -25,7 +25,7 @@
     <button class="btn btn-primary w-full !py-3 text-base" id="sendBtn">{{ __('إرسال رمز التحقق') }}</button>
 </form>
 <form id="stepCode" class="mt-6 hidden space-y-3" onsubmit="StoreLogin.verify(event)">
-    <p class="text-sm">{{ __('أرسلنا رمزًا من 4 أرقام إلى') }} <b dir="ltr" id="sentTo"></b> <button type="button" class="text-xs underline" onclick="StoreLogin.back()">{{ __('تغيير الرقم') }}</button></p>
+    <p class="text-sm"><span id="sentLine">{{ __('أرسلنا رمزًا من 4 أرقام إلى') }}</span> <b dir="ltr" id="sentTo"></b> <button type="button" class="text-xs underline" onclick="StoreLogin.back()">{{ __('تغيير الرقم') }}</button></p>
     <div><label class="label" for="l-code">{{ __('رمز التحقق') }}</label><input id="l-code" class="input text-center text-2xl tracking-[0.6em]" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" dir="ltr" autocomplete="one-time-code"></div>
     @if ($store)<p class="text-xs leading-5 text-slate-500">{{ __('بالضغط على «تأكيد» توافق على مشاركة اسمك ورقم جوالك مع :store.', ['store' => $store->title()]) }}</p>@endif
     <p id="devCode" class="hidden rounded-lg bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-300"></p>
@@ -33,7 +33,7 @@
     <button type="button" class="w-full text-center text-sm text-slate-500 disabled:opacity-50" id="resendBtn" onclick="StoreLogin.resend()" disabled></button>
 </form>
 <form id="stepName" class="mt-6 hidden space-y-3" onsubmit="StoreLogin.name(event)">
-    <p class="text-sm">{{ __('أهلًا بك! اكتب اسمك وبريدك الإلكتروني لإنشاء حسابك، وتدخل به أي متجر بعد ذلك دون تسجيل جديد.') }}</p>
+    <p class="text-sm" id="nameLine">{{ $store && \App\Services\StoreCustomers::sandbox($store) ? __('أهلًا بك! اكتب اسمك وبريدك لتجرّب الطلب من هذا المتجر التجريبي.') : __('أهلًا بك! اكتب اسمك وبريدك الإلكتروني لإنشاء حسابك، وتدخل به أي متجر بعد ذلك دون تسجيل جديد.') }}</p>
     <div><label class="label" for="l-name">{{ __('الاسم') }}</label><input id="l-name" class="input" required minlength="2" maxlength="120" autocomplete="name"></div>
     <div><label class="label" for="l-email">{{ __('البريد الإلكتروني') }}</label><input id="l-email" type="email" class="input" dir="ltr" required maxlength="190" autocomplete="email" inputmode="email" placeholder="name@example.com"><p class="mt-1 text-xs text-slate-500">{{ __('نرسل إليه الفواتير وحالة الطلب.') }}</p></div>
     <button class="btn btn-primary w-full !py-3 text-base">{{ __('إنشاء الحساب والمتابعة') }}</button>
@@ -71,9 +71,14 @@ window.StoreLogin = (() => {
     function step(id) { ['stepContinue', 'stepPhone', 'stepCode', 'stepName'].forEach(s => $(s)?.classList.toggle('hidden', s !== id)); $('l-note').classList.toggle('hidden', id === 'stepContinue'); }
     function shown(data) {
         phone = data.phone; $('sentTo').textContent = phone;
-        step('stepCode'); $('l-code').value = ''; $('l-code').focus();
-        $('devCode').classList.toggle('hidden', !data.debug_code); $('devCode').textContent = data.debug_code ? __('بيئة تجريبية بلا مزوّد رسائل — الرمز: :code').replace(':code', data.debug_code) : '';
-        countdown(data.resend || 60);
+        // حساب التجربة (TAS-3182): لا رسالة، والرمز 6 أرقام ظاهر في النافذة
+        const n = data.length || 4, code = $('l-code');
+        code.maxLength = n; code.pattern = '[0-9]{' + n + '}';
+        $('sentLine').textContent = data.sandbox ? __('متجر تجريبي، فلا تُرسل رسالة إلى') : __('أرسلنا رمزًا من :n أرقام إلى').replace(':n', n);
+        step('stepCode'); code.value = ''; code.focus();
+        $('devCode').classList.toggle('hidden', !data.debug_code);
+        $('devCode').textContent = !data.debug_code ? '' : data.sandbox ? __('حساب تجربة — رمز التحقق دائمًا :code').replace(':code', data.debug_code) : __('بيئة تجريبية بلا مزوّد رسائل — الرمز: :code').replace(':code', data.debug_code);
+        countdown(data.resend ?? 60);
     }
     // الجلسة تتجدد بعد الدخول، فالصفحة تُحمَّل من جديد برأس العميل ورمز الحماية الجديد
     // وعلى النطاق الخاص تمر الجلسة بنطاق المنصة (sync) ثم تعود إلى الوجهة، فيعمل الحساب في المتاجر الأخرى أيضًا

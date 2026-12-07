@@ -19,7 +19,7 @@
 
     {{-- بياناتي: الاسم والبريد، والجوال ثابت لأنه هوية الدخول --}}
     <section id="profile" class="card hidden" data-panel>
-        @php $acct = \App\Services\CustomerAccounts::current(); @endphp
+        @php $acct = \App\Services\StoreCustomers::sandbox($store) ? null : \App\Services\CustomerAccounts::current(); @endphp
         <h2 class="font-bold">{{ __('بياناتي') }}</h2>
         @if ($acct)<p class="mt-1 text-xs text-slate-500">{{ __('بياناتك في حساب :brand الموحّد، وتتحدث في كل المتاجر.', ['brand' => \App\Services\CustomerAccounts::brand()]) }} <a class="underline" href="{{ \App\Services\CustomerAccounts::platformUrl('customer.account') }}">{{ __('حسابي في :brand', ['brand' => \App\Services\CustomerAccounts::brand()]) }}</a></p>@endif
         <form method="post" action="{{ \App\Support\StoreDomain::route('store.profile', $store->slug) }}" class="mt-4 grid gap-4 sm:grid-cols-3">@csrf

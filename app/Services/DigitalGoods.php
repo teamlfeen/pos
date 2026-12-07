@@ -225,7 +225,7 @@ class DigitalGoods
     public function email(Collection $deliveries, string $email, ?string $from): void
     {
         $deliveries = $deliveries->filter(fn ($d) => ! $d->isRevoked())->values();
-        if ($deliveries->isEmpty()) {
+        if ($deliveries->isEmpty() || \App\Platform\Sandbox::on($deliveries->first()->establishment_id)) {
             return;
         }
         rescue(function () use ($deliveries, $email, $from) {

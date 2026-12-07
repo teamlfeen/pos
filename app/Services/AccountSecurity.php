@@ -87,8 +87,11 @@ class AccountSecurity
             throw ValidationException::withMessages(['code' => __('طلبت رموزًا كثيرة — حاول بعد ساعة.')]);
         }
 
-        $code = (string) random_int(100000, 999999);
-        if ($field === 'phone') {
+        $sandbox = \App\Platform\Sandbox::user($user);
+        $code = $sandbox ? \App\Platform\Sandbox::CODE : (string) random_int(100000, 999999);
+        if ($sandbox) {
+            // حساب التجربة (TAS-3182): لا رسالة ولا بريد، والرمز ظاهر في الصفحة
+        } elseif ($field === 'phone') {
             if (! Outbox::send($user->establishment_id, $value, __('رمز تأكيد رقم جوالك الجديد في :app: :code', ['app' => Brand::name(), 'code' => $code]), 'verify_phone')) {
                 throw ValidationException::withMessages(['code' => __('تعذر إرسال الرمز — حاول بعد قليل.')]);
             }
@@ -111,8 +114,8 @@ class AccountSecurity
             'sends' => $recent && $row->value === $value ? $row->sends + 1 : 1, 'sent_at' => now(), 'updated_at' => now(),
             'created_at' => $row->created_at ?? now(),
         ]);
-        if (! app()->isProduction() && ($field === 'email' || Sms::exposesCode())) {
-            session()->put('account_debug_code.'.$field, $code); // بيئة التطوير: الرمز ظاهر للتجربة
+        if ($sandbox || (! app()->isProduction() && ($field === 'email' || Sms::exposesCode()))) {
+            session()->put('account_debug_code.'.$field, $code); // بيئة التطوير وحساب التجربة: الرمز ظاهر للتجربة
         }
 
         return $code;
@@ -339,7 +342,7 @@ class AccountSecurity
     /** رسالة بريد بلغة الواجهة الحالية؛ فشل الإرسال لا يُلغي التغيير إلا إذا طُلب ذلك */
     private static function mail(User $user, ?string $to, string $title, array $lines, ?string $url = null, ?string $button = null, bool $throw = false): void
     {
-        if (! $to) {
+        if (! $to || \App\Platform\Sandbox::user($user)) {
             return;
         }
         try {

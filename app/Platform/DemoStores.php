@@ -26,15 +26,21 @@ class DemoStores
         return (bool) $est?->is_demo;
     }
 
-    /** تجهيز منشأة أنشأها StoreProvisioner لتكون تجريبية: الاشتراك، وبيئة الدفع، ومتجر إلكتروني منشور بالدفع */
-    public static function make(Establishment $est, ?PlatformAdmin $admin): void
+    /**
+     * تجهيز منشأة أنشأها StoreProvisioner لتكون تجريبية: الاشتراك، وبيئة الدفع، ومتجر إلكتروني منشور بالدفع.
+     * وحسابات العرض وروابط المعاينة (TAS-3182) تجريبية أيضًا: store = false لا يُنشئ متجرًا لحساب بلا متجر،
+     * والمتجر الموجود تُضاف إليه إضافات الدفع.
+     */
+    public static function make(Establishment $est, ?PlatformAdmin $admin, bool $store = true): void
     {
-        DB::transaction(function () use ($est, $admin) {
-            $est->forceFill(['is_demo' => true, 'addons' => array_values(array_unique([...(array) $est->addons, 'online_store']))])->save();
+        DB::transaction(function () use ($est, $admin, $store) {
+            $est->forceFill(['is_demo' => true, 'addons' => $store && $est->addons !== null ? array_values(array_unique([...$est->addons, 'online_store'])) : $est->addons])->save();
             PaymentEnv::set($est, 'test', ['test'], $admin);
             $est->subscription?->update(['status' => 'active', 'ends_at' => null, 'trial_ends_at' => null, 'pay_by' => null,
                 'requested_plan_id' => null, 'requested_cycle' => null, 'requested_at' => null]);
-            if (! OnlineStore::where('establishment_id', $est->id)->exists()) {
+            OnlineStore::where('establishment_id', $est->id)->get()
+                ->each(fn (OnlineStore $s) => $s->update(['addons' => array_values(array_unique([...(array) $s->addons, ...self::STORE_ADDONS]))]));
+            if ($store && ! OnlineStore::where('establishment_id', $est->id)->exists()) {
                 $branch = $est->branches()->orderBy('id')->first();
                 OnlineStore::create(['establishment_id' => $est->id, 'branch_id' => $branch?->id, 'location_id' => $branch?->locations()->where('is_sellable', true)->orderBy('id')->value('id'),
                     'slug' => self::slug(), 'name' => $est->name, 'is_active' => true, 'pickup' => true, 'require_login' => false, 'addons' => self::STORE_ADDONS]);

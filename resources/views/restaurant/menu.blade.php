@@ -1245,7 +1245,7 @@
                 'home' => __('الرئيسية'), 'orders' => __('طلباتي'), 'points' => __('النقاط'), 'account' => __('حسابي'), 'login' => __('تسجيل الدخول'),
                 'as' => __('تطلب باسم :n'), 'switch' => __('حساب آخر'), 'login_need' => __('سجّل دخولك برقم جوالك لإرسال الطلب'), 'login_opt' => __('سجّل دخولك لتحفظ طلباتك ونقاطك'),
                 'or_guest' => __('أو أكمل كعميل سريع بالاسم والجوال:'), 'phone' => __('رقم الجوال'), 'send' => __('أرسل رمز التحقق'), 'code' => __('رمز التحقق'),
-                'sent' => __('أرسلنا رمزًا من 4 أرقام إلى :p'), 'verify' => __('تحقق'), 'resend' => __('إعادة إرسال الرمز'), 'change_phone' => __('تغيير الرقم'),
+                'sent' => __('أرسلنا رمزًا من 4 أرقام إلى :p'), 'sent_sandbox' => __('منيو تجريبي، فلا تُرسل رسالة إلى :p'), 'sandbox' => __('حساب تجربة — رمز التحقق دائمًا :code'), 'verify' => __('تحقق'), 'resend' => __('إعادة إرسال الرمز'), 'change_phone' => __('تغيير الرقم'),
                 'name' => __('الاسم'), 'email' => __('البريد الإلكتروني (اختياري)'), 'finish' => __('إنشاء الحساب'), 'welcome' => __('أهلًا :n'),
                 'why_orders' => __('سجّل دخولك لترى طلباتك السابقة وتعيد طلبها بضغطة.'), 'why_points' => __('سجّل دخولك لترى نقاطك وتكسب المزيد مع كل طلب.'), 'why_account' => __('سجّل دخولك برقم جوالك. لا كلمة مرور، فقط رمز تحقق.'),
                 'no_orders' => __('لا توجد طلبات بعد.'), 'device' => __('طلبات هذا الجهاز'), 'receipt' => __('الإيصال'), 'track' => __('المتابعة'), 'again' => __('أعد الطلب'), 'again_done' => __('أُضيفت أصناف الطلب إلى السلة'),
@@ -1254,7 +1254,7 @@
                 'no_points' => __('برنامج النقاط غير مفعّل في هذا المتجر.'), 'unavailable' => __('الدخول غير متاح الآن. يمكنك الطلب كعميل سريع.'),
                 'lang' => __('اللغة'), 'theme' => __('الوضع الداكن'), 'call' => __('اتصل بنا'),
             ]);
-            let acc = null, aStep = 'phone', aPhone = '', aThen = null, aView = null;
+            let acc = null, aStep = 'phone', aPhone = '', aThen = null, aView = null, aLen = 4, aSandbox = false;
             async function loadAcc() {
                 if (!AURL) return;
                 try { const r = await fetch(AURL, {headers: {Accept: 'application/json'}, cache: 'no-store'}); if (r.ok) setAcc(await r.json()); } catch {}
@@ -1280,7 +1280,7 @@
             const loginForm = why => {
                 if (acc && !acc.login) return `<p class="rounded-xl bg-slate-100 p-4 text-center text-sm dark:bg-slate-800">${esc(AT.unavailable)}</p>`;
                 const f = aStep === 'phone' ? `<label class="label" for="aPhone">${esc(AT.phone)}</label><input id="aPhone" type="tel" class="input" dir="ltr" maxlength="16" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx" value="${esc(aPhone || me.phone || '')}" required><button class="btn btn-primary mt-3 w-full">${esc(AT.send)}</button>`
-                    : aStep === 'code' ? `<p class="mb-2 text-sm">${esc(AT.sent.replace(':p', aPhone))}</p><label class="label" for="aCode">${esc(AT.code)}</label><input id="aCode" class="input text-center text-2xl tracking-[.5em]" dir="ltr" maxlength="4" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4}" required><button class="btn btn-primary mt-3 w-full">${esc(AT.verify)}</button><div class="mt-2 flex justify-between text-sm"><button type="button" class="underline" data-a-step="phone">${esc(AT.change_phone)}</button><button type="button" class="underline" data-a-resend>${esc(AT.resend)}</button></div>`
+                    : aStep === 'code' ? `<p class="mb-2 text-sm">${esc((aSandbox ? AT.sent_sandbox : AT.sent).replace(':p', aPhone))}</p><label class="label" for="aCode">${esc(AT.code)}</label><input id="aCode" class="input text-center text-2xl tracking-[.5em]" dir="ltr" maxlength="${aLen}" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{${aLen}}" required><button class="btn btn-primary mt-3 w-full">${esc(AT.verify)}</button><div class="mt-2 flex justify-between text-sm"><button type="button" class="underline" data-a-step="phone">${esc(AT.change_phone)}</button><button type="button" class="underline" data-a-resend>${esc(AT.resend)}</button></div>`
                     : `<label class="label" for="aName">${esc(AT.name)}</label><input id="aName" class="input" maxlength="60" autocomplete="name" value="${esc(me.name || '')}" required><label class="label mt-3" for="aEmail">${esc(AT.email)}</label><input id="aEmail" type="email" class="input" dir="ltr" maxlength="190" autocomplete="email"><button class="btn btn-primary mt-3 w-full">${esc(AT.finish)}</button>`;
                 return `${why ? `<p class="mb-4 text-sm text-slate-500">${esc(why)}</p>` : ''}<form id="aForm" novalidate>${f}<p id="aErr" class="mt-2 hidden text-sm font-semibold text-rose-600" role="alert"></p><p id="aDebug" class="mt-2 text-center text-xs text-slate-400" dir="ltr"></p></form>`;
             };
@@ -1322,8 +1322,8 @@
                 try {
                     if (aStep === 'phone') {
                         aPhone = $('aPhone').value.trim();
-                        const d = await post(aurl('code'), {phone: aPhone}); aStep = 'code'; paintAcct();
-                        if (d.debug_code) $('aDebug').textContent = 'DEV: ' + d.debug_code;
+                        const d = await post(aurl('code'), {phone: aPhone}); aLen = d.length || 4; aSandbox = !!d.sandbox; aStep = 'code'; paintAcct();
+                        if (d.debug_code) $('aDebug').textContent = d.sandbox ? AT.sandbox.replace(':code', d.debug_code) : 'DEV: ' + d.debug_code;
                         $('aCode')?.focus(); return;
                     }
                     const d = aStep === 'code' ? await post(aurl('verify'), {phone: aPhone, code: $('aCode').value.trim()})

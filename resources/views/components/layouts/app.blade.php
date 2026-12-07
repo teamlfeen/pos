@@ -318,9 +318,11 @@
         {{-- الرأس وتابات العمل والشريط الثاني ثابتة فوق عند التمرير --}}
         <div id="topBar" class="print:hidden sticky top-0 z-30">
         @if ($u?->establishment?->is_demo)
-            {{-- المنشأة التجريبية (TAS-3043) --}}
-            <div class="flex items-center justify-center gap-2 border-b border-dashed border-slate-300 bg-slate-50 px-3 py-1.5 text-center text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300" data-demo-bar>
-                <span class="badge badge-warn">{{ __('تجريبية') }}</span>{{ __('منشأة تجريبية: الدفع الإلكتروني فيها بوضع التجربة ولا يُخصم أي مبلغ حقيقي.') }}
+            {{-- حساب التجربة (TAS-3043، TAS-3182): وفي جلسة رابط التجربة زر الاشتراك (برابط المسوّق إن أنشأه مسوّق) --}}
+            @php $pvLink = ($pvId = session(\App\Http\Controllers\Auth\PreviewLoginController::SESSION)) ? \App\Models\PreviewLink::with('marketer')->find($pvId) : null; @endphp
+            <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 border-b border-dashed border-slate-300 bg-slate-50 px-3 py-1.5 text-center text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300" data-demo-bar>
+                <span><span class="badge badge-warn me-1.5">{{ __('حساب تجربة') }}</span>{{ __('لا تُرسل منه رسائل حقيقية، وكل رمز تحقق فيه 111111، والدفع الإلكتروني فيه تجريبي.') }}</span>
+                @if ($pvLink)<a href="{{ \App\Platform\PreviewLinks::signupUrl($pvLink) }}" class="btn btn-primary !px-3 !py-1 text-xs" data-demo-signup>{{ __('ابدأ اشتراكك') }}</a>@endif
             </div>
         @endif
         <header class="app-top relative z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3 sm:gap-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">

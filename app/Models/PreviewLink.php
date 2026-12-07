@@ -14,6 +14,11 @@ class PreviewLink extends Model
     /** مدد جاهزة (أيام)، أو تاريخ يختاره الأدمن */
     public const DURATIONS = ['day' => ['يوم', 1], 'week' => ['أسبوع', 7], 'month' => ['شهر', 30]];
 
+    /** المسوّق (TAS-3182): مدة يوم أو أسبوع، وعدد محدود من الروابط الصالحة معًا */
+    public const MARKETER_DURATIONS = ['day', 'week'];
+
+    public const MARKETER_ACTIVE = 10;
+
     protected $guarded = ['id'];
 
     protected $hidden = ['secret'];
@@ -36,6 +41,17 @@ class PreviewLink extends Model
     public function admin(): BelongsTo
     {
         return $this->belongsTo(PlatformAdmin::class, 'created_by');
+    }
+
+    public function marketer(): BelongsTo
+    {
+        return $this->belongsTo(Marketer::class);
+    }
+
+    /** الصالحة الآن */
+    public function scopeActive($q)
+    {
+        return $q->whereNull('disabled_at')->where('expires_at', '>', now());
     }
 
     /** active | disabled | expired */

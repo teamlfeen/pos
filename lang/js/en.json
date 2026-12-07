@@ -1639,5 +1639,8 @@
     "رابط اشترِ الآن وادفع لاحقًا": "Buy now, pay later link",
     "اختر مزود «اشترِ الآن وادفع لاحقًا».": "Pick the “Buy now, pay later” provider.",
     "رسالة إلى جوال العميل من :p": "A message to the customer's mobile from :p",
-    " أو ": " or "
+    " أو ": " or ",
+    "متجر تجريبي، فلا تُرسل رسالة إلى": "This is a demo store, so no message is sent to",
+    "أرسلنا رمزًا من :n أرقام إلى": "We sent a :n-digit code to",
+    "حساب تجربة — رمز التحقق دائمًا :code": "Trial account — the verification code is always :code"
 }

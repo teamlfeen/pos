@@ -86,6 +86,13 @@ class Outbox
             ]);
         };
 
+        // حساب التجربة (TAS-3182): لا يصل شيء إلى رقم حقيقي ولا يُخصم رصيد، ويبقى في السجل
+        if (\App\Platform\Sandbox::on($estId)) {
+            $log('sandbox', 0, 'sandbox');
+
+            return true;
+        }
+
         // على المنصة: رسائلها، والأساسية حتى الحد اليومي للمنشأة
         if (! $estId || ($tier === 'basic' && MessageCredits::basicToday($estId) < $s['basic_daily'])) {
             $ok = self::deliver($channel, $phone, $text);

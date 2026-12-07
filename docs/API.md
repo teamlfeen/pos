@@ -13,7 +13,7 @@
 - الرفرش توكن يُستخدم مرة واحدة. مدة الجلسة ثابتة من أول دخول (`refresh_expires_at`، ‏30 يومًا `API_REFRESH_DAYS`)، والتجديد لا يمدّها، وبعدها يلزم الدخول من جديد. يُحفظ في الخادم بصمته فقط.
 
 **الدخول بالجوال والتحقق بخطوتين (TAS-3101):** يُقبل `phone` (‏05XXXXXXXX أو ‎+966…) بدل `email`. إن كان على الحساب تحقق بخطوتين (إجباري على المالك برمز على الجوال، وإلا البريد؛ واختياري لغيره) يُرسل الرمز ويكون الرد `422`:
-`{message, code: "TWO_FACTOR_REQUIRED", two_factor: {challenge, expires_in: 900, method (sms|email|totp), destination (مخفية)، methods[], resend_in, can_resend, debug_code? (غير الإنتاج)}}` — النسخ القديمة تعرض `message` فقط.
+`{message, code: "TWO_FACTOR_REQUIRED", two_factor: {challenge, expires_in: 900, method (sms|email|totp), destination (مخفية)، methods[], resend_in, can_resend, debug_code? (غير الإنتاج، وفي حساب التجربة دائمًا 111111 مع sandbox: true)}}` — النسخ القديمة تعرض `message` فقط.
 - `POST /auth/two-factor` — `{challenge, code}` (الرمز من 6 أرقام، أو رمز استرداد `xxxxx-xxxxx`) ← نفس رد الدخول (الجلسة بحقول الجهاز المرسلة في الدخول). الرمز الخاطئ `422` على `code` (خمس محاولات للرمز، وعشر للتحدي)، والتحدي المنتهي أو المستعمل `401` مع `code: "TWO_FACTOR_EXPIRED"` ← العودة إلى الدخول.
 - `POST /auth/two-factor/resend` — `{challenge, method?}` ← `{message, two_factor}`: إعادة الإرسال بعد 60 ثانية (خمسة رموز للتحدي)، أو التحويل إلى طريقة أخرى من `methods`.
 - عشر محاولات كلمة مرور خاطئة لحساب واحد توقفه 15 دقيقة. كل دخول وفشل يُسجَّل في «سجل الدخول» بصفحة «حسابي».

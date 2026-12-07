@@ -218,6 +218,7 @@ class LoginSecurity
 
         $ok = match (true) {
             self::looksLikeRecovery($raw) => self::useRecovery($u, $raw),
+            \App\Platform\Sandbox::user($u) => $digits === \App\Platform\Sandbox::CODE, // حساب التجربة: الرمز ثابت بأي طريقة
             $c['method'] === 'totp' => $u->two_factor_secret && Totp::verify($u->two_factor_secret, $digits) && self::freshTotp($u, $digits),
             default => self::codeValid($c) && hash_equals((string) $c['code'], self::hash($digits)),
         };
@@ -262,7 +263,10 @@ class LoginSecurity
             'resend_in' => $wait,
             'can_resend' => $c['method'] !== 'totp' && $c['sends'] < self::MAX_SENDS,
         ];
-        if (isset($c['debug']) && ! app()->isProduction()) {
+        if ($u && \App\Platform\Sandbox::user($u)) {
+            $out['debug_code'] = \App\Platform\Sandbox::CODE;
+            $out['sandbox'] = true;
+        } elseif (isset($c['debug']) && ! app()->isProduction()) {
             $out['debug_code'] = $c['debug'];
         }
 
@@ -293,9 +297,12 @@ class LoginSecurity
         if ($c['sends'] >= self::MAX_SENDS) {
             throw ValidationException::withMessages(['code' => __('طلبت رموزًا كثيرة — سجّل الدخول من جديد بعد قليل.')]);
         }
-        $code = (string) random_int(100000, 999999);
+        $sandbox = \App\Platform\Sandbox::user($u);
+        $code = $sandbox ? \App\Platform\Sandbox::CODE : (string) random_int(100000, 999999);
         $app = Brand::name();
-        if ($c['method'] === 'sms') {
+        if ($sandbox) {
+            $sent = true; // حساب التجربة (TAS-3182): لا رسالة ولا بريد، والرمز ظاهر في الشاشة
+        } elseif ($c['method'] === 'sms') {
             $sent = Outbox::send(null, AccountSecurity::phone($u->phone), __('رمز الدخول إلى :app: :code — لا تشاركه مع أحد.', ['app' => $app, 'code' => $code]), 'login_code');
         } else {
             try {
@@ -316,11 +323,12 @@ class LoginSecurity
         $c['sent_at'] = now()->getTimestamp();
         $c['sends']++;
         $c['attempts'] = 0;
-        if (! app()->isProduction() && ($c['method'] === 'email' || Sms::exposesCode() || config('platform.sandbox'))) {
-            $c['debug'] = $code; // بيئة التطوير والتجربة: الرمز ظاهر للتجربة
+        if ($sandbox || (! app()->isProduction() && ($c['method'] === 'email' || Sms::exposesCode() || config('platform.sandbox')))) {
+            $c['debug'] = $code; // بيئة التطوير والتجربة وحساب التجربة: الرمز ظاهر للتجربة
         } else {
             unset($c['debug']);
         }
+        $c['sandbox'] = $sandbox;
 
         return $c;
     }
@@ -454,7 +462,7 @@ class LoginSecurity
             'event' => $event, 'method' => $method, 'channel' => $channel, 'new_device' => $new,
             'ip' => $request->ip(), 'user_agent' => $ua, 'created_at' => now(),
         ]);
-        if ($new && $u->email) {
+        if ($new && $u->email && ! \App\Platform\Sandbox::user($u)) {
             try {
                 Mail::to($u->email)->send(new AccountNotice(__('دخول جديد إلى حسابك في :app', ['app' => Brand::name()]), $u->name, [
                     __('سُجّل الدخول إلى حسابك من جهاز لم يُستخدم من قبل:'),

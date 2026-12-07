@@ -4,6 +4,9 @@
     $f = fn ($v) => number_format((float) $v, 2);
     $d = fn ($t) => $t?->timezone(config('app.display_timezone'))->format('Y-m-d');
     $pending = $payouts->firstWhere('status', 'pending');
+    $dt = fn ($t) => $t?->timezone(config('app.display_timezone'))->format('Y-m-d H:i');
+    $kinds = \App\Support\ActivityCatalog::kinds();
+    $pvStates = ['active' => ['صالح', 'badge-good'], 'expired' => ['منتهٍ', 'badge-bad'], 'disabled' => ['موقوف', 'badge-bad']];
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}" dir="{{ $en ? 'ltr' : 'rtl' }}">
@@ -120,6 +123,49 @@
         </section>
     </div>
 
+    {{-- روابط التجربة (TAS-3182): حساب تجربة جاهز لنشاط العميل، والاشتراك من داخله يُنسب إلى المسوّق --}}
+    <section class="card space-y-3" id="previews" data-marketer-previews>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+                <h2 class="font-bold">{{ __('روابط التجربة') }}</h2>
+                <p class="mt-1 text-sm leading-6 text-slate-500">{{ __('حساب تجريبي جاهز لنشاط عميلك، فيه أصناف وعملاء ومبيعات، ويدخله برابط دون كلمة مرور. لا تُرسل منه رسائل، وكل رمز تحقق فيه 111111، والدفع فيه تجريبي.') }}</p>
+            </div>
+            <button type="button" class="btn btn-primary shrink-0" onclick="openForm('dlg-mk-preview', {duration: 'week', attachments: ['store']})" data-new-preview>{{ __('رابط تجربة جديد') }}</button>
+        </div>
+        <p class="rounded-xl bg-slate-100 px-3 py-2 text-xs leading-5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ __('إن اشترك عميلك من زر «ابدأ اشتراكك» داخل التجربة يُنسب الاشتراك إليك. ولك حتى :n روابط صالحة معًا.', ['n' => \App\Models\PreviewLink::MARKETER_ACTIVE]) }}</p>
+        @if ($previews->isEmpty())
+            <p class="py-6 text-center text-sm text-slate-500">{{ __('لا توجد روابط تجربة بعد.') }}</p>
+        @else
+            <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+                @foreach ($previews as $pv)
+                    @php
+                        [$stLabel, $stTone] = $pvStates[$pv->state()];
+                        $kindName = __($kinds[$pv->kind] ?? $pv->kind);
+                        $share = __('جرّب :brand على نشاطك قبل أن تشترك: حساب تجريبي جاهز لـ«:kind» يفتح من هذا الرابط مباشرة حتى :date.', ['brand' => \App\Support\Brand::name(), 'kind' => $kindName, 'date' => $d($pv->expires_at)])."\n".$pv->url();
+                    @endphp
+                    <li @class(['flex flex-wrap items-center gap-x-4 gap-y-2 py-3', 'rounded-xl bg-emerald-50 px-2 dark:bg-emerald-950/40' => session('preview_new') === $pv->id]) data-marketer-preview="{{ $pv->id }}">
+                        <div class="min-w-0 flex-1">
+                            <div class="font-medium">{{ $kindName }}@if ($pv->note) <span class="font-normal text-slate-500">· {{ $pv->note }}</span>@endif</div>
+                            <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                                <span class="badge {{ $stTone }}">{{ __($stLabel) }}</span>
+                                @foreach ($pv->attachments as $a)<span class="badge">{{ __(\App\Models\PreviewLink::ATTACHMENTS[$a] ?? $a) }}</span>@endforeach
+                                <span class="whitespace-nowrap">{!! __('حتى :date', ['date' => '<bdi>'.e($dt($pv->expires_at)).'</bdi>']) !!}</span>
+                                <span class="whitespace-nowrap">· {{ __('مرات الدخول: :n', ['n' => $pv->visits]) }}</span>
+                            </div>
+                        </div>
+                        @if ($pv->state() === 'active')
+                            <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+                                <button type="button" class="btn btn-ghost whitespace-nowrap border border-slate-200 dark:border-slate-700" onclick="navigator.clipboard?.writeText(@js($pv->url())).then(() => { this.textContent = @js(__('تم النسخ')); })">{{ __('نسخ الرابط') }}</button>
+                                <a class="btn btn-primary whitespace-nowrap" target="_blank" rel="noopener" href="https://wa.me/?text={{ rawurlencode($share) }}">{{ __('مشاركة واتساب') }}</a>
+                                <form method="POST" action="{{ route('marketer.previews.stop', $pv) }}" class="col-span-2" onsubmit="return confirm(@js(__('إيقاف هذا الرابط؟ لن يدخل به أحد بعد الآن.')))">@csrf<button class="btn btn-ghost w-full whitespace-nowrap text-rose-600">{{ __('إيقاف الرابط') }}</button></form>
+                            </div>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+    </section>
+
     {{-- المشتركون --}}
     <section class="card overflow-x-auto" data-marketer-stores>
         <h2 class="mb-3 font-bold">{{ __('المتاجر عن طريقك') }} <span class="text-sm font-normal text-slate-500">({{ $stores->count() }})</span></h2>
@@ -172,5 +218,19 @@
     </section>
     @endunless
 </main>
+@if ($m->approved())
+    <x-form-dialog id="dlg-mk-preview" :label="__('رابط تجربة')" :submit="__('إنشاء الرابط')" :action="route('marketer.previews.store')">
+        @include('partials.preview-kind', ['prefix' => 'mp'])
+        <div>
+            <label class="label" for="mp-duration">{{ __('المدة') }}</label>
+            <select id="mp-duration" name="duration" class="input" required>
+                @foreach (\App\Models\PreviewLink::MARKETER_DURATIONS as $k)<option value="{{ $k }}">{{ __(\App\Models\PreviewLink::DURATIONS[$k][0]) }}</option>@endforeach
+            </select>
+        </div>
+        <div><label class="label" for="mp-note">{{ __('اسم العميل') }}</label><input id="mp-note" name="note" class="input" maxlength="120" placeholder="{{ __('يظهر لك فقط') }}"></div>
+        <p class="text-xs text-slate-500 sm:col-span-2">{{ __('يُنشأ الحساب خلال ثوانٍ، ثم تنسخ رابطه أو ترسله واتساب.') }}</p>
+    </x-form-dialog>
+    @include('partials.open-form')
+@endif
 </body>
 </html>

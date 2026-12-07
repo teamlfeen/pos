@@ -219,7 +219,7 @@ class Messaging
     /** إرسال إبلاغ العميل إن بقي الرد غير مقروء. التلقائي: البريد إن وُجد (بلا تكلفة)، وإلا رسالة نصية مع مزوّد فعلي */
     public static function deliverToCustomer(Conversation $c, string $preview): void
     {
-        if ($c->other_unread < 1) {
+        if ($c->other_unread < 1 || \App\Platform\Sandbox::on($c->establishment_id)) {
             return;
         }
         // العميل الضيف (طلب بلا حساب) يُبلَّغ على جوال الطلب

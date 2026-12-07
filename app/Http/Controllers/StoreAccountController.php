@@ -11,7 +11,6 @@ use App\Services\ReferralCashouts;
 use App\Services\StoreAddresses;
 use App\Services\StoreCustomers;
 use App\Support\Currency;
-use App\Support\Sms;
 use App\Support\SplAddress;
 use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
@@ -29,9 +28,10 @@ class StoreAccountController extends Controller
         if (StoreCustomers::current($store->establishment_id)) {
             return redirect($next);
         }
-        $account = CustomerAccounts::current();
+        // المتجر التجريبي (TAS-3182) لا يرى حساب المنصة
+        $account = StoreCustomers::sandbox($store) ? null : CustomerAccounts::current();
         // على النطاق الخاص: جلسة الحساب الموحّد على نطاق المنصة، فيُسأل عنها مرة (تحويل سريع بلا واجهة)
-        if (! $account && StoreDomain::current() && StoreCustomers::enabled() && ! $request->has('sso')) {
+        if (! $account && ! StoreCustomers::sandbox($store) && StoreDomain::current() && StoreCustomers::enabled() && ! $request->has('sso')) {
             return redirect()->away(CustomerAccounts::platformUrl('customer.sso', ['s' => $store->slug, 'next' => $request->query('next')]));
         }
 
@@ -46,13 +46,13 @@ class StoreAccountController extends Controller
         $data = $request->validate(['phone' => ['required', 'string', 'max:20']]);
         $sent = StoreCustomers::sendCode($store, $data['phone'], $request->ip());
 
-        return response()->json(['phone' => $sent['phone'], 'resend' => StoreCustomers::RESEND_SECONDS] + (Sms::exposesCode() ? ['debug_code' => $sent['code']] : []));
+        return response()->json(StoreCustomers::sentPayload($sent, $store));
     }
 
     public function verify(Request $request, string $slug): JsonResponse
     {
         $store = $this->store($slug);
-        $data = $request->validate(['phone' => ['required', 'string', 'max:20'], 'code' => ['required', 'digits:4']], ['code.digits' => __('الرمز 4 أرقام.')]);
+        $data = $request->validate(...StoreCustomers::codeRules($store));
         $account = StoreCustomers::verify($store, $data['phone'], $data['code']);
         if (! $account) {
             return response()->json(['need_name' => true]);
@@ -77,6 +77,7 @@ class StoreAccountController extends Controller
     public function continue(string $slug): JsonResponse
     {
         $store = $this->store($slug);
+        abort_if(StoreCustomers::sandbox($store), 404);
         $account = CustomerAccounts::current() ?? abort(401);
         CustomerAccounts::link($account, $store->establishment_id);
 
@@ -92,10 +93,11 @@ class StoreAccountController extends Controller
     }
 
     /** بعد الدخول على نطاق خاص: الجلسة تُنقل إلى نطاق المنصة أيضًا (رمز لمرة واحدة) فيعمل الحساب في المتاجر الأخرى */
-    private function entered(CustomerAccount $account): JsonResponse
+    /** عميل المتجر التجريبي سجل في منشأته وحدها، فلا مزامنة مع نطاق المنصة */
+    private function entered(CustomerAccount|\App\Models\Party $account): JsonResponse
     {
         return response()->json(['ok' => true, 'name' => $account->name]
-            + (StoreDomain::current() ? ['sync' => CustomerAccounts::platformUrl('customer.adopt', ['t' => CustomerAccounts::issueToken($account)])] : []));
+            + ($account instanceof CustomerAccount && StoreDomain::current() ? ['sync' => CustomerAccounts::platformUrl('customer.adopt', ['t' => CustomerAccounts::issueToken($account)])] : []));
     }
 
     /** الدخول القادم من نطاق المنصة إلى النطاق الخاص للمتجر */
@@ -119,7 +121,7 @@ class StoreAccountController extends Controller
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'email' => ['nullable', 'email', 'max:190'],
         ], [], ['name' => __('الاسم'), 'email' => __('البريد الإلكتروني')]);
-        if ($account = CustomerAccounts::current()) {
+        if (! StoreCustomers::sandbox($store) && ($account = CustomerAccounts::current())) {
             $account->update(['name' => trim($data['name']), 'email' => $data['email'] ? strtolower($data['email']) : null]);
             $party->update(['name' => trim($data['name'])]);
         } else {

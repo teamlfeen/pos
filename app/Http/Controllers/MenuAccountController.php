@@ -13,7 +13,6 @@ use App\Services\MenuOrdering;
 use App\Services\MenuSlug;
 use App\Services\StoreCustomers;
 use App\Support\MenuReceipt;
-use App\Support\Sms;
 use App\Support\StoreDomain;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,13 +30,13 @@ class MenuAccountController extends Controller
         $data = $request->validate(['phone' => ['required', 'string', 'max:20']], [], ['phone' => __('الجوال')]);
         $sent = StoreCustomers::sendCode($branch, $data['phone'], $request->ip());
 
-        return response()->json(['phone' => $sent['phone'], 'resend' => StoreCustomers::RESEND_SECONDS] + (Sms::exposesCode() ? ['debug_code' => $sent['code']] : []));
+        return response()->json(StoreCustomers::sentPayload($sent, $branch));
     }
 
     public function verify(Request $request, string $token): JsonResponse
     {
         $branch = $this->branch($token);
-        $data = $request->validate(['phone' => ['required', 'string', 'max:20'], 'code' => ['required', 'digits:4']], ['code.digits' => __('الرمز 4 أرقام.')]);
+        $data = $request->validate(...StoreCustomers::codeRules($branch));
         if (! StoreCustomers::verify($branch, $data['phone'], $data['code'])) {
             return response()->json(['need_name' => true]);
         }
@@ -77,7 +76,7 @@ class MenuAccountController extends Controller
         $mode = MenuOrdering::customerMode($branch);
         $party = StoreCustomers::current($branch->establishment_id);
         // صاحب حساب موحّد لم يربطه بهذه المنشأة بعد: يُربط عند أول دخول إلى المنيو
-        if (! $party && $mode !== 'guest' && ($account = CustomerAccounts::current())) {
+        if (! $party && $mode !== 'guest' && ! StoreCustomers::sandbox($branch) && ($account = CustomerAccounts::current())) {
             $party = CustomerAccounts::link($account, $branch->establishment_id);
         }
         $out = ['mode' => $mode, 'login' => StoreCustomers::enabled(), 'customer' => null, 'points' => null, 'orders' => []];

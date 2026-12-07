@@ -4,6 +4,7 @@ namespace App\Platform;
 
 use App\Models\Branch;
 use App\Models\Establishment;
+use App\Models\Marketer;
 use App\Models\PlatformAdmin;
 use App\Models\PreviewLink;
 use App\Models\User;
@@ -58,7 +59,8 @@ class PreviewLinks
         return array_values(array_intersect(array_keys(PreviewLink::ATTACHMENTS), $attach));
     }
 
-    public function create(string $kind, array $attach, CarbonInterface $expires, ?PlatformAdmin $admin = null, ?string $note = null): PreviewLink
+    /** المنشئ مشرف المنصة أو المسوّق (TAS-3182)، والحساب حساب تجربة (is_demo) من DemoAccounts */
+    public function create(string $kind, array $attach, CarbonInterface $expires, ?PlatformAdmin $admin = null, ?string $note = null, ?Marketer $marketer = null): PreviewLink
     {
         $profile = self::profiles()[$kind] ?? throw new \InvalidArgumentException("No preview data for [{$kind}]");
         $attach = self::attachments($kind, $attach);
@@ -73,7 +75,7 @@ class PreviewLinks
         $this->demo->hideUnreal($est->refresh());
 
         return PreviewLink::create(['kind' => $kind, 'profile' => $profile, 'attachments' => $attach, 'secret' => Str::random(40), 'user_id' => $owner->id,
-            'establishment_id' => $est->id, 'note' => $note, 'expires_at' => $expires, 'created_by' => $admin?->id]);
+            'establishment_id' => $est->id, 'note' => $note, 'expires_at' => $expires, 'created_by' => $admin?->id, 'marketer_id' => $marketer?->id]);
     }
 
     /** المنيو: المطعم له منيو دائمًا، والتجزئة بإضافة digital_menu. والطلب: محلي واستلام للمطعم، واستلام للتجزئة */
@@ -90,6 +92,15 @@ class PreviewLinks
             $on = ActivityCatalog::modeOf($est->business_kind) === 'restaurant' ? ['dine_in', 'pickup'] : ['pickup'];
             Branch::where('establishment_id', $est->id)->get()->each(fn (Branch $b) => $b->update(['menu_ordering' => array_fill_keys($on, ['on' => true])]));
         }
+    }
+
+    /** «ابدأ اشتراكك» من داخل المعاينة: رابط المسوّق (فيُنسب إليه المشترك) أو صفحة التسجيل، بفئة نشاط المعاينة */
+    public static function signupUrl(PreviewLink $link): string
+    {
+        $type = ActivityCatalog::modeOf($link->kind) === 'restaurant' ? 'restaurant' : 'retail';
+        $m = $link->marketer;
+
+        return $m && $m->is_active && $m->approved() ? route('marketer.ref', ['code' => $m->code, 'type' => $type]) : route('signup', ['type' => $type]);
     }
 
     /** روابط ما أُرفق بالحساب: المتجر ومنيو أول فرع */

@@ -25,7 +25,7 @@ class ScheduledReports
         $sent = 0;
         ReportDefinition::whereNotNull('schedule')->with(['user', 'establishment'])->each(function (ReportDefinition $def) use ($today, &$sent) {
             $range = self::range($def->schedule, $today);
-            if (! $range || ! $def->user || ! $def->emails || $def->last_sent_on?->isSameDay($today) || ! $def->visibleTo($def->user)) {
+            if (! $range || ! $def->user || ! $def->emails || \App\Platform\Sandbox::on($def->establishment) || $def->last_sent_on?->isSameDay($today) || ! $def->visibleTo($def->user)) {
                 return;
             }
             rescue(function () use ($def, $range, $today, &$sent) {

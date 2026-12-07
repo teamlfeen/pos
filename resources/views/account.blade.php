@@ -45,7 +45,7 @@
                             {{-- طلب تغيير ينتظر الرمز --}}
                             <div class="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-500/40 dark:bg-amber-500/10" data-pending="{{ $field }}">
                                 <p class="text-sm">{{ __('بانتظار التأكيد: أرسلنا رمزًا إلى') }} <bdi dir="ltr" class="font-semibold">{{ $p->value }}</bdi>. {{ __('الرمز صالح :minutes دقائق.', ['minutes' => \App\Services\AccountSecurity::CODE_MINUTES]) }}</p>
-                                @if ($dbg = session('account_debug_code.'.$field))<p class="mt-1 text-xs text-slate-500">{{ __('بيئة التجربة — الرمز:') }} <bdi dir="ltr" class="font-mono">{{ $dbg }}</bdi></p>@endif
+                                @if ($dbg = session('account_debug_code.'.$field))<p class="mt-1 text-xs text-slate-500">{{ \App\Platform\Sandbox::user(auth()->user()) ? __('حساب تجربة: لا تُرسل رسائل، والرمز:') : __('بيئة التجربة — الرمز:') }} <bdi dir="ltr" class="font-mono">{{ $dbg }}</bdi></p>@endif
                                 <div class="mt-2 flex flex-wrap items-start gap-2">
                                     <form method="POST" action="{{ route('me.account.confirm', $field) }}" class="flex flex-wrap items-start gap-2">
                                         @csrf

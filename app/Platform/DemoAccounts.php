@@ -113,6 +113,8 @@ class DemoAccounts
         if ($p['kind'] === 'car_dealer') {
             $this->showroom($owner);
         }
+        // حساب تجربة (TAS-3182): الدفع بوضع التجربة، ولا رسائل حقيقية، والرموز 111111
+        DemoStores::make($est->refresh(), null, $withStore);
 
         return ['status' => $status, 'email' => $email, 'name' => $p['name'][0], 'store' => $this->storeUrl($est->id)];
     }
