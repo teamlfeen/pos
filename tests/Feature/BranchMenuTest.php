@@ -134,7 +134,7 @@ class BranchMenuTest extends TestCase
         $this->assertFalse(BranchMenu::openNow($b, Carbon::parse('2026-12-03 03:00', $tz)), 'الخميس فجرًا = ليل الأربعاء، والأربعاء ليس من الأيام');
 
         Carbon::setTestNow(Carbon::parse('2026-12-06 20:00', $tz));
-        $this->get($b->menuUrl())->assertOk()->assertSee('data-menu-closed', false)->assertSee('من 18:00 إلى 02:00')->assertSee('كباب');
+        $this->get($b->menuUrl())->assertOk()->assertSee('data-menu-closed', false)->assertSee("من\u{00A0}18:00\u{00A0}إلى\u{00A0}02:00", false)->assertSee('كباب');
         $this->order($b, $this->burger)->assertUnprocessable()->assertJsonValidationErrors('items');
         Carbon::setTestNow(Carbon::parse('2026-12-03 20:00', $tz));
         $this->order($b, $this->burger)->assertCreated();
@@ -176,6 +176,13 @@ class BranchMenuTest extends TestCase
         $this->ok($token, 'update_branch_menu', ['branch' => $this->jeddah->public_id, 'hidden_categories' => [$this->grills->public_id], 'hours' => ['on' => true, 'from' => '12:00', 'to' => '23:00', 'days' => [0, 1, 2, 3, 4]]]);
         $l = BranchMenu::for($this->jeddah->fresh());
         $this->assertSame([[$this->grills->id], true, '12:00'], [$l['hidden_categories'], $l['hours']['on'], $l['hours']['from']]);
+        // فترتان في اليوم، والمتداخلتان مرفوضتان، ومن/إلى وحدهما يعيدانها فترة واحدة
+        $two = [['from' => '18:00', 'to' => '23:00'], ['from' => '12:00', 'to' => '15:00']];
+        $this->ok($token, 'update_branch_menu', ['branch' => $this->jeddah->public_id, 'hours' => ['periods' => $two]]);
+        $this->assertSame([$two[1], $two[0]], BranchMenu::for($this->jeddah->fresh())['hours']['periods']);
+        $this->assertTrue($this->tool($token, 'update_branch_menu', ['branch' => $this->jeddah->public_id, 'hours' => ['periods' => [['from' => '12:00', 'to' => '16:00'], ['from' => '15:00', 'to' => '20:00']]]])['error']);
+        $this->ok($token, 'update_branch_menu', ['branch' => $this->jeddah->public_id, 'hours' => ['from' => '10:00', 'to' => '22:00']]);
+        $this->assertSame([['from' => '10:00', 'to' => '22:00']], BranchMenu::for($this->jeddah->fresh())['hours']['periods']);
 
         $read = $this->ok($token, 'get_branch_menu', ['branch' => $this->jeddah->public_id]);
         $this->assertTrue($read['branch']['custom']);

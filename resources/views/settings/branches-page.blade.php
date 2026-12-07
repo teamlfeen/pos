@@ -121,7 +121,7 @@
                                     </td>
                                     <td class="hidden text-xs sm:table-cell">{{ $h['on'] ? BranchMenu::hoursText($b) : __('غير محددة') }}</td>
                                     <td class="whitespace-nowrap text-end">
-                                        <button type="button" class="btn btn-ghost !px-2.5 !py-1 text-xs" onclick="openForm('dlg-hours', @js(['on' => $h['on'] ? '1' : '0', 'from' => $h['from'], 'to' => $h['to'], 'days' => $h['days']]), @js(route('branches-page-settings.hours', $b)))" data-hours-btn>{{ __('الدوام') }}</button>
+                                        <button type="button" class="btn btn-ghost !px-2.5 !py-1 text-xs" onclick="openForm('dlg-hours', @js(['on' => $h['on'] ? '1' : '0', '_periods' => json_encode($h['periods']), 'days' => $h['days']]), @js(route('branches-page-settings.hours', $b)))" data-hours-btn>{{ __('الدوام') }}</button>
                                         @if ($url)<a href="{{ route('branches-page.branch.qr', [$est->branches_slug, $b->public_id, 'download' => 1]) }}" class="btn btn-ghost !px-2.5 !py-1 text-xs" data-branch-qr>{{ __('QR') }}</a>@endif
                                     </td>
                                 </tr>
@@ -162,8 +162,7 @@
 
     <x-form-dialog id="dlg-hours" :label="__('ساعات الدوام')" :action="route('branches-page-settings.update')" :title="__('ساعات دوام الفرع')" :hint="__('تظهر في صفحة الفروع وفي مواقع الفروع بالمتجر والمنيو.')">
         <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="hidden" name="on" value="0"><input type="checkbox" name="on" value="1" class="size-4"> {{ __('للفرع ساعات دوام محددة') }}</label>
-        <div><label class="label" for="h-from">{{ __('من') }}</label><input id="h-from" name="from" type="time" class="input"></div>
-        <div><label class="label" for="h-to">{{ __('إلى') }}</label><input id="h-to" name="to" type="time" class="input"></div>
+        @include('partials.hours-periods', ['name' => 'periods', 'periods' => BranchMenu::EMPTY['hours']['periods'], 'sync' => true, 'id' => 'h'])
         <div class="sm:col-span-2">
             <span class="label">{{ __('أيام العمل') }}</span>
             <div class="flex flex-wrap gap-1.5">

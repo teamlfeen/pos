@@ -34,6 +34,8 @@ class RequiredFieldsTest extends TestCase
         // بيانات المالك للعمل الحر فقط (TAS-3052): التاريخ الميلادي أو الهجري حسب التقويم المختار، والجنسية للإقامة، والصورة بلا نفاذ
         // نافذتا الرفض والإلغاء في شاشة طلبات التوصيل: رابطهما يُضبط لكل طلب عند الفتح (TAS-3065)
         '/restaurant/delivery|reason',
+        // نافذة دوام الفرع في صفحة الفروع: رابطها يُضبط لكل فرع عند الفتح (TAS-3204)
+        '/settings/branches-page|periods.0.from', '/settings/branches-page|periods.0.to',
         '/settings/legal-request|birth_g', '/settings/legal-request|expiry_g', '/settings/legal-request|nationality', '/settings/legal-request|id_image',
     ];
 

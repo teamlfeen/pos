@@ -375,10 +375,7 @@ class MenuSettingsController extends Controller
             'products' => ['array'], 'products.*' => ['integer'],
             'order' => ['array'], 'order.*' => ['nullable', 'integer', 'min:0', 'max:999'],
             'price' => ['array'], 'price.*' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
-            'hours.on' => ['nullable', 'boolean'],
-            'hours.from' => ['nullable', 'date_format:H:i'], 'hours.to' => ['nullable', 'date_format:H:i', 'different:hours.from'],
-            'hours.days' => ['array', 'required_if:hours.on,1'], 'hours.days.*' => ['integer', 'between:0,6'],
-        ], [], ['hours.from' => __('من'), 'hours.to' => __('إلى'), 'hours.days' => __('أيام الطلب')]);
+        ] + BranchMenu::hoursRules('hours.'), [], BranchMenu::hoursAttributes('hours.') + ['hours.days' => __('أيام الطلب')]);
         $rows = collect(BranchMenu::editor($est, null));
         $allCats = $rows->pluck('id')->filter()->map(fn ($id) => (int) $id)->all();
         $allProducts = $rows->pluck('products')->flatten(1)->pluck('id')->all();
@@ -388,7 +385,7 @@ class MenuSettingsController extends Controller
             'hidden_categories' => array_values(array_diff($allCats, array_map('intval', $data['cats'] ?? []))),
             'hidden_products' => array_values(array_diff($allProducts, array_map('intval', $data['products'] ?? []))),
             'order' => $order,
-            'hours' => ['on' => (bool) ($data['hours']['on'] ?? false), 'from' => $data['hours']['from'] ?? null, 'to' => $data['hours']['to'] ?? null, 'days' => $data['hours']['days'] ?? []],
+            'hours' => BranchMenu::hoursInput((array) ($data['hours'] ?? []) + ['days' => []], BranchMenu::EMPTY['hours'], 'hours.'),
         ], array_intersect_key((array) ($data['price'] ?? []), array_flip($allProducts))];
     }
 }

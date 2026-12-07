@@ -137,12 +137,12 @@ class BranchesPageTest extends TestCase
         $this->save()->assertSessionHasNoErrors();
         $this->put(route('branches-page-settings.hours', $this->jeddah), ['on' => 1, 'from' => '09:00', 'to' => '09:00', 'days' => [0]])->assertSessionHasErrors('to');
         $this->put(route('branches-page-settings.hours', $this->jeddah), ['on' => 1, 'from' => '09:00', 'to' => '17:00', 'days' => [0, 1, 2, 3, 4, 5, 6]])->assertSessionHasNoErrors();
-        $this->assertEquals(['on' => true, 'from' => '09:00', 'to' => '17:00', 'days' => [0, 1, 2, 3, 4, 5, 6]], $this->jeddah->fresh()->menu_layout['hours']);
+        $this->assertEquals(['on' => true, 'from' => '09:00', 'to' => '17:00', 'days' => [0, 1, 2, 3, 4, 5, 6], 'periods' => [['from' => '09:00', 'to' => '17:00']]], $this->jeddah->fresh()->menu_layout['hours']);
 
         Carbon::setTestNow(Carbon::parse('2027-03-01 12:00', config('app.display_timezone')));
         auth()->logout();
         $this->get(route('branches-page.branch', ['morning-coffee', $this->jeddah->public_id]))->assertOk()
-            ->assertSee('فرع جدة')->assertSee('مفتوح الآن')->assertSee('من 09:00 إلى 17:00', false)->assertSee('"opens":"09:00"', false)
+            ->assertSee('فرع جدة')->assertSee('مفتوح الآن')->assertSee("من\u{00A0}09:00\u{00A0}إلى\u{00A0}17:00", false)->assertSee('"opens":"09:00"', false)
             ->assertSee('data-share', false)->assertSee('الروضة');
         Carbon::setTestNow(Carbon::parse('2027-03-01 20:00', config('app.display_timezone')));
         $this->get('/b/morning-coffee')->assertSee('مغلق الآن');
@@ -152,6 +152,34 @@ class BranchesPageTest extends TestCase
         $other = Establishment::create(['name' => 'منشأة أخرى']);
         $foreign = Branch::create(['establishment_id' => $other->id, 'code' => 'X', 'name' => 'فرع غريب', 'lat' => 24.1, 'lng' => 46.1]);
         $this->actingAs($this->owner)->put(route('branches-page-settings.hours', $foreign), ['on' => 0])->assertNotFound();
+    }
+
+    public function test_branch_hours_have_several_periods_a_day(): void
+    {
+        $this->save()->assertSessionHasNoErrors();
+        $url = route('branches-page-settings.hours', $this->jeddah);
+        $all = [0, 1, 2, 3, 4, 5, 6];
+        $this->put($url, ['on' => 1, 'days' => $all, 'periods' => [['from' => '08:00', 'to' => '13:00'], ['from' => '12:00', 'to' => '18:00']]])->assertSessionHasErrors('periods');
+        $this->put($url, ['on' => 1, 'days' => $all, 'periods' => [['from' => '16:00', 'to' => '16:00']]])->assertSessionHasErrors('periods.0.to');
+        $this->put($url, ['on' => 1, 'days' => $all, 'periods' => array_fill(0, 5, ['from' => '01:00', 'to' => '02:00'])])->assertSessionHasErrors('periods');
+        // فترة تتجاوز منتصف الليل وتتداخل مع أول فترة في اليوم التالي
+        $this->put($url, ['on' => 1, 'days' => $all, 'periods' => [['from' => '08:00', 'to' => '12:00'], ['from' => '20:00', 'to' => '09:00']]])->assertSessionHasErrors('periods');
+        $this->put($url, ['on' => 1, 'days' => $all, 'periods' => [['from' => '16:00', 'to' => '01:00'], ['from' => '07:00', 'to' => '12:00']]])->assertSessionHasNoErrors();
+        $h = $this->jeddah->fresh()->menu_layout['hours'];
+        $this->assertSame([['from' => '07:00', 'to' => '12:00'], ['from' => '16:00', 'to' => '01:00']], $h['periods'], 'مرتبة بالبداية');
+        $this->assertSame(['07:00', '12:00'], [$h['from'], $h['to']]);
+
+        auth()->logout();
+        $page = fn () => $this->get(route('branches-page.branch', ['morning-coffee', $this->jeddah->public_id]));
+        foreach (['2027-03-01 08:00' => 'مفتوح الآن', '2027-03-01 14:00' => 'مغلق الآن', '2027-03-01 17:00' => 'مفتوح الآن', '2027-03-02 00:30' => 'مفتوح الآن', '2027-03-02 02:00' => 'مغلق الآن'] as $at => $state) {
+            Carbon::setTestNow(Carbon::parse($at, config('app.display_timezone')));
+            $page()->assertSee($state);
+        }
+        $page()->assertSee(str_replace('_', "\u{00A0}", 'من_07:00_إلى_12:00 ومن_16:00_إلى_01:00، كل يوم'), false)
+            ->assertSee('"opens":"07:00","closes":"12:00"', false)->assertSee('"opens":"16:00","closes":"01:00"', false);
+        $this->get('/b/morning-coffee?lang=en')->assertRedirect();
+        $page()->assertSee(str_replace('_', "\u{00A0}", 'from_07:00_to_12:00 and from_16:00_to_01:00, every day'), false);
+        Carbon::setTestNow();
     }
 
     public function test_qr_codes_for_the_page_and_each_branch(): void

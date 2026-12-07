@@ -92,15 +92,9 @@ class BranchesPageSettingsController extends Controller
     {
         $user = $request->user();
         abort_unless($branch->establishment_id === $user->establishment_id && $user->branchIds()->contains($branch->id), 404);
-        $data = $request->validate([
-            'on' => ['nullable', 'boolean'],
-            'from' => ['required_if:on,1', 'nullable', 'date_format:H:i'],
-            'to' => ['required_if:on,1', 'nullable', 'date_format:H:i', 'different:from'],
-            'days' => ['required_if:on,1', 'nullable', 'array'],
-            'days.*' => ['integer', 'between:0,6'],
-        ], [], ['from' => __('من'), 'to' => __('إلى'), 'days' => __('أيام العمل')]);
+        $data = $request->validate(BranchMenu::hoursRules(), [], BranchMenu::hoursAttributes() + ['days' => __('أيام العمل')]);
         $layout = BranchMenu::for($branch);
-        $layout['hours'] = ['on' => $request->boolean('on'), 'from' => $data['from'] ?? $layout['hours']['from'], 'to' => $data['to'] ?? $layout['hours']['to'], 'days' => $data['days'] ?? $layout['hours']['days']];
+        $layout['hours'] = BranchMenu::hoursInput($data, $layout['hours']);
         BranchMenu::save($branch->establishment, $branch, $layout);
 
         return back()->with('status', __('حُفظت ساعات دوام «:b».', ['b' => $branch->name]));

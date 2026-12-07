@@ -205,7 +205,7 @@ class BranchesPage
             'address' => $b['address'] ? array_filter(['@type' => 'PostalAddress', 'streetAddress' => $b['street'], 'addressLocality' => $b['city'], 'postalCode' => $b['postal_code'], 'addressCountry' => 'SA']) : null,
             'geo' => $b['lat'] !== null ? ['@type' => 'GeoCoordinates', 'latitude' => $b['lat'], 'longitude' => $b['lng']] : null,
             'hasMap' => $b['map'] ?: null,
-            'openingHoursSpecification' => $b['hours_raw'] ? [['@type' => 'OpeningHoursSpecification', 'dayOfWeek' => array_map(fn ($d) => self::SCHEMA_DAYS[$d], $b['hours_raw']['days']), 'opens' => $b['hours_raw']['from'], 'closes' => $b['hours_raw']['to']]] : null,
+            'openingHoursSpecification' => $b['hours_raw'] ? array_map(fn ($p) => ['@type' => 'OpeningHoursSpecification', 'dayOfWeek' => array_map(fn ($d) => self::SCHEMA_DAYS[$d], $b['hours_raw']['days']), 'opens' => $p['from'], 'closes' => $p['to']], $b['hours_raw']['periods']) : null,
         ]);
 
         return array_filter([

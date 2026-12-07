@@ -89,10 +89,7 @@
                 <section class="card space-y-3" data-layout-hours>
                     <label class="flex items-center gap-3"><input type="hidden" name="hours[on]" value="0"><input type="checkbox" name="hours[on]" value="1" class="size-5" @checked(old('hours.on', $h['on']))> <b>{{ __('ساعات الطلب من المنيو') }}</b></label>
                     <p class="text-sm text-slate-500">{{ __('خارج هذه الساعات يتصفح الزبون المنيو ولا يطلب منه. وإن تجاوزت الفترة منتصف الليل فهي لليوم الذي بدأت فيه.') }}</p>
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <div><label class="label" for="hFrom">{{ __('من') }}</label><input id="hFrom" name="hours[from]" type="time" class="input" dir="ltr" value="{{ old('hours.from', $h['from']) }}"></div>
-                        <div><label class="label" for="hTo">{{ __('إلى') }}</label><input id="hTo" name="hours[to]" type="time" class="input" dir="ltr" value="{{ old('hours.to', $h['to']) }}"></div>
-                    </div>
+                    @include('partials.hours-periods', ['name' => 'hours[periods]', 'periods' => old('hours.periods', $h['periods']), 'id' => 'hp'])
                     <div class="flex flex-wrap gap-2">
                         @foreach (\App\Services\BranchMenu::DAYS as $i => $d)
                             <label class="cursor-pointer rounded-full border border-slate-300 px-3 py-1 text-sm has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:border-slate-700 dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900">
@@ -100,7 +97,7 @@
                             </label>
                         @endforeach
                     </div>
-                    @error('hours.to')<p class="text-xs text-rose-600">{{ $message }}</p>@enderror
+                    @foreach (['hours.periods', 'hours.periods.*'] as $f)@error($f)<p class="text-xs text-rose-600">{{ $message }}</p>@enderror @endforeach
                     @error('hours.days')<p class="text-xs text-rose-600">{{ $message }}</p>@enderror
                 </section>
             </fieldset>

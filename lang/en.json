@@ -18410,5 +18410,11 @@
     "تظهر في صفحة الفروع وفي مواقع الفروع بالمتجر والمنيو.": "Shown on the branches page, in the store branch locations and in the menu.",
     "للفرع ساعات دوام محددة": "This branch has set working hours",
     "صفحة الفرع": "Branch page",
-    "ساعات الدوام غير محددة": "Working hours not set"
+    "ساعات الدوام غير محددة": "Working hours not set",
+    "فترات الدوام": "Opening periods",
+    "حذف الفترة": "Remove period",
+    "مثل فترة صباحية وفترة مسائية. حتى :n فترات في اليوم.": "For example a morning and an evening period. Up to :n periods a day.",
+    ":periods، :days": ":periods, :days",
+    "فترات الدوام متداخلة. اجعل كل فترة تبدأ بعد نهاية التي قبلها.": "Opening periods overlap. Start each period after the previous one ends.",
+    "ساعات الطلب تحتاج فترة واحدة على الأقل (حتى :n) كل منها from وto مختلفان بصيغة HH:MM، ويومًا واحدًا على الأقل.": "Ordering hours need at least one period (up to :n), each with different from and to in HH:MM, and at least one day."
 }

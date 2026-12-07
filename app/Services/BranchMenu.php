@@ -20,7 +20,10 @@ class BranchMenu
     /** أيام الأسبوع بترتيب Carbon (0 = الأحد) */
     public const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
-    public const EMPTY = ['hidden_categories' => [], 'hidden_products' => [], 'order' => [], 'hours' => ['on' => false, 'from' => '08:00', 'to' => '23:00', 'days' => [0, 1, 2, 3, 4, 5, 6]]];
+    public const EMPTY = ['hidden_categories' => [], 'hidden_products' => [], 'order' => [], 'hours' => ['on' => false, 'from' => '08:00', 'to' => '23:00', 'days' => [0, 1, 2, 3, 4, 5, 6], 'periods' => [['from' => '08:00', 'to' => '23:00']]]];
+
+    /** أقصى عدد فترات الدوام في اليوم (صباحية ومسائية…) */
+    public const MAX_PERIODS = 4;
 
     /** المنيو مفتوح للفرع: فرع مطعم (RestaurantOrders::branchOn)، أو فرع تجزئة بإضافة digital_menu (TAS-2970) */
     public static function enabled(Branch $branch): bool
@@ -57,6 +60,12 @@ class BranchMenu
         $ids = fn ($v) => array_values(array_unique(array_map('intval', array_filter((array) $v, fn ($x) => is_numeric($x) && (int) $x > 0))));
         $h = (array) ($l['hours'] ?? []);
         $time = fn ($v, $d) => is_string($v) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v) ? $v : $d;
+        // الفترات (طلب حسن 08/12): [{from, to}] مرتبة بالبداية، وبلا فترات تُبنى فترة واحدة من from/to القديمين
+        $periods = collect((array) ($h['periods'] ?? []))->map(fn ($p) => (array) $p)
+            ->map(fn ($p) => ['from' => $time($p['from'] ?? $p[0] ?? null, null), 'to' => $time($p['to'] ?? $p[1] ?? null, null)])
+            ->filter(fn ($p) => $p['from'] && $p['to'] && $p['from'] !== $p['to'])
+            ->unique(fn ($p) => $p['from'].'-'.$p['to'])->sortBy('from')->take(self::MAX_PERIODS)->values()->all();
+        $periods = $periods ?: [['from' => $time($h['from'] ?? null, self::EMPTY['hours']['from']), 'to' => $time($h['to'] ?? null, self::EMPTY['hours']['to'])]];
 
         return [
             'hidden_categories' => $ids($l['hidden_categories'] ?? []),
@@ -64,9 +73,10 @@ class BranchMenu
             'order' => $ids($l['order'] ?? []),
             'hours' => [
                 'on' => (bool) ($h['on'] ?? false),
-                'from' => $time($h['from'] ?? null, self::EMPTY['hours']['from']),
-                'to' => $time($h['to'] ?? null, self::EMPTY['hours']['to']),
+                'from' => $periods[0]['from'],
+                'to' => $periods[0]['to'],
                 'days' => array_values(array_unique(array_map('intval', array_filter((array) ($h['days'] ?? self::EMPTY['hours']['days']), fn ($d) => is_numeric($d) && $d >= 0 && $d <= 6)))),
+                'periods' => $periods,
             ],
         ];
     }
@@ -142,12 +152,65 @@ class BranchMenu
         }
         $now = ($now ?? now())->copy()->tz(config('app.display_timezone'));
         $t = $now->format('H:i');
-        if ($h['from'] <= $h['to']) {
-            return in_array($now->dayOfWeek, $h['days'], true) && $t >= $h['from'] && $t < $h['to'];
+        $today = in_array($now->dayOfWeek, $h['days'], true);
+        foreach ($h['periods'] as $p) {
+            $in = $p['from'] <= $p['to']
+                ? $today && $t >= $p['from'] && $t < $p['to']
+                // بعد منتصف الليل تُحسب الفترة لليوم السابق
+                : ($t >= $p['from'] ? $today : ($t < $p['to'] && in_array(($now->dayOfWeek + 6) % 7, $h['days'], true)));
+            if ($in) {
+                return true;
+            }
         }
 
-        // بعد منتصف الليل تُحسب الفترة لليوم السابق
-        return $t >= $h['from'] ? in_array($now->dayOfWeek, $h['days'], true) : ($t < $h['to'] && in_array(($now->dayOfWeek + 6) % 7, $h['days'], true));
+        return false;
+    }
+
+    /** قواعد تحقق ساعات الدوام: periods[] {from, to}، ومن وإلى القديمان لفترة واحدة. $p بادئة الحقول (مثل «hours.») */
+    public static function hoursRules(string $p = ''): array
+    {
+        return [
+            $p.'on' => ['nullable', 'boolean'],
+            $p.'from' => ['nullable', 'date_format:H:i'], $p.'to' => ['nullable', 'date_format:H:i', 'different:'.$p.'from'],
+            $p.'periods' => ['nullable', 'array', 'max:'.self::MAX_PERIODS],
+            $p.'periods.*.from' => ['required', 'date_format:H:i'], $p.'periods.*.to' => ['required', 'date_format:H:i', 'different:'.$p.'periods.*.from'],
+            $p.'days' => ['required_if:'.$p.'on,1', 'nullable', 'array'], $p.'days.*' => ['integer', 'between:0,6'],
+        ];
+    }
+
+    public static function hoursAttributes(string $p = ''): array
+    {
+        return [$p.'from' => __('من'), $p.'to' => __('إلى'), $p.'periods' => __('فترات الدوام'), $p.'periods.*.from' => __('من'), $p.'periods.*.to' => __('إلى')];
+    }
+
+    /** الساعات من مدخلات تحققت بـ hoursRules؛ بلا فترات ولا من/إلى تبقى فترات $current. الفترات المتداخلة خطأ تحقق على {$key}periods */
+    public static function hoursInput(array $h, array $current, string $key = ''): array
+    {
+        $periods = array_values(array_map(fn ($x) => ['from' => $x['from'], 'to' => $x['to']], (array) ($h['periods'] ?? [])));
+        if (! $periods && ! empty($h['from']) && ! empty($h['to'])) {
+            $periods = [['from' => $h['from'], 'to' => $h['to']]];
+        }
+        $periods = $periods ?: $current['periods'];
+        if ($error = self::periodsError($periods)) {
+            throw ValidationException::withMessages([$key.'periods' => $error]);
+        }
+
+        return ['on' => (bool) ($h['on'] ?? false), 'days' => array_map('intval', (array) ($h['days'] ?? $current['days'])), 'periods' => $periods, 'from' => $periods[0]['from'], 'to' => $periods[0]['to']];
+    }
+
+    /** خطأ الفترات المتداخلة (بالدقائق، والفترة التي تتجاوز منتصف الليل تمتد إلى اليوم التالي) أو null */
+    public static function periodsError(array $periods): ?string
+    {
+        $min = fn ($t) => (int) substr($t, 0, 2) * 60 + (int) substr($t, 3, 2);
+        $spans = collect($periods)->map(fn ($p) => [$min($p['from']), $min($p['to']) <= $min($p['from']) ? $min($p['to']) + 1440 : $min($p['to'])])->sortBy(0)->values();
+        foreach ($spans as $i => [$a, $b]) {
+            $next = $spans[$i + 1] ?? null;
+            if (($next && $next[0] < $b) || (! $next && $i > 0 && $b > $spans[0][0] + 1440)) {
+                return __('فترات الدوام متداخلة. اجعل كل فترة تبدأ بعد نهاية التي قبلها.');
+            }
+        }
+
+        return null;
     }
 
     public static function assertOpen(Branch $branch): void
@@ -157,13 +220,15 @@ class BranchMenu
         }
     }
 
-    /** «من 08:00 إلى 23:00، الأحد إلى الخميس» */
+    /** «من 08:00 إلى 12:00 ومن 16:00 إلى 23:00، الأحد، الاثنين» */
     public static function hoursText(Branch $branch): string
     {
         $h = self::for($branch)['hours'];
         $days = count($h['days']) === 7 ? __('كل يوم') : implode(__('، '), array_map(fn ($d) => __(self::DAYS[$d]), $h['days']));
+        // كل فترة لا تنقسم على سطرين (مسافة غير قابلة للكسر)، والسطر ينكسر بين الفترات
+        $periods = implode(__(' و'), array_map(fn ($p) => str_replace(' ', "\u{00A0}", lcfirst(__('من :from إلى :to', $p))), $h['periods']));
 
-        return __('من :from إلى :to، :days', ['from' => $h['from'], 'to' => $h['to'], 'days' => $days]);
+        return __(':periods، :days', ['periods' => $periods, 'days' => $days]);
     }
 
     /** فروع المنشأة التي لها منيو (نشاطها مطعم)، للتبديل بينها في الصفحة العامة */
