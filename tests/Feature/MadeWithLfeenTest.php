@@ -72,11 +72,11 @@ class MadeWithLfeenTest extends TestCase
         $this->assertStringContainsString('type=restaurant', MadeWithLfeen::url($this->est->fresh(), 'restaurant'));
     }
 
-    public function test_the_page_names_the_store_counts_one_click_per_visitor_and_links_to_signup(): void
+    public function test_the_page_hides_the_store_name_counts_one_click_per_visitor_and_links_to_signup(): void
     {
         $this->get(route('made', ['from' => $this->est->id, 'type' => 'restaurant']))->assertOk()
-            ->assertSee('data-made-from', false)
-            ->assertSee($this->est->name)
+            ->assertDontSee('data-made-from', false)
+            ->assertDontSee($this->est->name)
             ->assertSee('ابدأ مطعمك الآن')
             ->assertSee(e(route('signup', ['type' => 'restaurant'])), false)
             ->assertCookie(MadeWithLfeen::COOKIE, (string) $this->est->id);

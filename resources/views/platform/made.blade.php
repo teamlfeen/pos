@@ -2,7 +2,6 @@
     $en = app()->getLocale() === 'en';
     $to = fn (string $name, array $params = []) => route($en ? $name.'.en' : $name, $params);
     $signup = $to('signup', $type === 'restaurant' ? ['type' => 'restaurant'] : []);
-    $storeName = $from?->name;
     $features = $type === 'restaurant' ? [
         [__('منيو إلكتروني بالطلب والدفع'), __('يطلب الزبون من طاولته أو للاستلام أو للتوصيل، ويدفع من جواله، ويصل الطلب إلى المطبخ مباشرة.'), 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5'],
         [__('نقطة بيع للصالة والسفري'), __('طاولات وأعداد أشخاص، وإضافات لكل صنف، وإرسال الطلب للمطبخ بضغطة، ودفع مقسّم.'), 'M3 3h18v4H3zM5 7v13h14V7M9 11h6'],
@@ -65,11 +64,7 @@
             <svg class="size-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.4 3 4.5 6.8 4.5c2.1 0 3.5 1.1 5.2 3 1.7-1.9 3.1-3 5.2-3 3.8 0 5.9 3.9 4.4 7.2C19.5 16.4 12 21 12 21z"/></svg>
             {{ __('صُنع بحب في لفين') }}
         </span>
-        @if ($storeName)
-            <h1 class="mx-auto mt-5 max-w-3xl text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl" data-made-from>{!! __('«:store» يعمل بنظام لفين، وتستطيع أن تبدأ متجرك مثله اليوم', ['store' => '<bdi>'.e($storeName).'</bdi>']) !!}</h1>
-        @else
-            <h1 class="mx-auto mt-5 max-w-3xl text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">{{ $type === 'restaurant' ? __('مطعمك كله في نظام واحد: المنيو والطلبات والمطبخ') : __('متجرك كله في نظام واحد: المحل والمتجر الإلكتروني') }}</h1>
-        @endif
+        <h1 class="mx-auto mt-5 max-w-3xl text-3xl font-extrabold leading-tight tracking-tight sm:text-5xl">{{ $type === 'restaurant' ? __('مطعمك كله في نظام واحد: المنيو والطلبات والمطبخ') : __('متجرك كله في نظام واحد: المحل والمتجر الإلكتروني') }}</h1>
         <p class="mx-auto mt-5 max-w-2xl text-base text-slate-600 sm:text-lg dark:text-slate-300">{{ $type === 'restaurant' ? __('منيو إلكتروني يطلب منه زبائنك ويدفعون، وشاشة مطبخ، ونقطة بيع، وفواتير متوافقة مع الهيئة، في اشتراك واحد.') : __('متجر إلكتروني باسمك، ونقطة بيع، ومخزون واحد، ودفع إلكتروني بالتقسيط، وفواتير متوافقة مع الهيئة، في اشتراك واحد.') }}</p>
         <div class="mt-8 flex flex-wrap justify-center gap-3">
             <a href="{{ $signup }}" class="btn btn-primary px-6 py-3 text-base" data-made-cta="hero">{{ $type === 'restaurant' ? __('ابدأ مطعمك الآن') : __('ابدأ متجرك الآن') }}</a>
