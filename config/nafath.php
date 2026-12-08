@@ -24,4 +24,10 @@ return [
     'expires' => (int) env('NAFATH_EXPIRES', 180),
     // طلبات نفاذ لكل منشأة في الساعة (كل طلب يصل جوال صاحب الهوية)
     'per_hour' => (int) env('NAFATH_PER_HOUR', 5),
+    // موديول Lfeen Identity (TAS-3228): لفين تكلّم نفاذ من عنوانها المسجّل، ونحن عميل OAuth2 لديها (معرّف وسر منفصلان عن بوابة الدفع).
+    // متى ضُبط المعرّف والسر صار هو المسار، ولا حاجة إلى مفاتيح نفاذ ولا إلى الوسيط. التيست: https://test-api.lfeen.com/api/lfeen-identity/v1
+    'identity_url' => env('LFEEN_IDENTITY_URL', 'https://api.lfeen.com/api/lfeen-identity/v1'),
+    'identity_client_id' => env('LFEEN_IDENTITY_CLIENT_ID'),
+    'identity_client_secret' => env('LFEEN_IDENTITY_CLIENT_SECRET'),
+    'identity_webhook_secret' => env('LFEEN_IDENTITY_WEBHOOK_SECRET'),
 ];

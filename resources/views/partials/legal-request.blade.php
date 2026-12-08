@@ -9,6 +9,8 @@
     $lgBadges = $lgEst->legalBadges();
     $lgNafath = \App\Services\Nafath::enabled();
     $lgNafathOk = \App\Services\Nafath::verifiedFor($lgEst, $lgEst->legal_id_number);
+    // موديول Lfeen Identity لا يعيد الاسم بعد (TAS-3228): يُكتب يدويًا مع نفاذ
+    $lgNafathName = $lgNafath && \App\Services\Nafath::providesName();
     // رمز أبشر حين لا يعمل نفاذ (TAS-3220)
     $lgAbsher = ! $lgNafath && \App\Services\Absher::enabled();
     $lgAbsherOk = \App\Services\Absher::verifiedFor($lgEst, $lgEst->legal_id_number);
@@ -151,29 +153,45 @@
             </div>
             <div>
                 <label class="label" for="lg-id">{{ __('رقم الهوية الوطنية أو الإقامة') }}</label>
-                <input id="lg-id" name="id_number" class="input font-mono" dir="ltr" required inputmode="numeric" maxlength="10" pattern="[12١٢][0-9٠-٩]{9}" placeholder="1XXXXXXXXX" autocomplete="off" data-id-input>
+                <input id="lg-id" name="id_number" class="input font-mono" dir="ltr" required inputmode="numeric" maxlength="10" pattern="[12١٢][0-9٠-٩]{9}" placeholder="1XXXXXXXXX" autocomplete="off" data-id-input
+                    @if (\App\Services\Nafath::validId(\App\Services\Nafath::SANDBOX_IDS[0])) data-sandbox-ids="{{ implode(',', \App\Services\Nafath::SANDBOX_IDS) }}" @endif>
                 <p class="mt-1 text-xs text-slate-500" data-id-hint aria-live="polite">{{ __('عشرة أرقام: الهوية الوطنية تبدأ بـ 1، والإقامة بـ 2.') }}</p>
             </div>
-            @if ($lgNafath)
+            @if ($lgNafath && ! $lgNafathName)
+                <div>
+                    <label class="label" for="lg-id-name">{{ __('الاسم كما في الهوية') }}</label>
+                    <input id="lg-id-name" name="id_name" class="input" required minlength="3" maxlength="150" autocomplete="name">
+                    <p class="mt-1 text-xs text-slate-500">{{ __('الاسم الكامل كما هو مكتوب في الهوية، وتطابقه المنصة مع الوثيقة.') }}</p>
+                </div>
+            @endif
+            @if ($lgNafathName)
                 <div>
                     <label class="label" for="lg-id-name">{{ __('الاسم الرسمي من نفاذ') }}</label>
                     <input id="lg-id-name" name="id_name" class="input bg-slate-50 dark:bg-slate-800/60" readonly tabindex="-1" maxlength="150" placeholder="{{ __('يظهر بعد التحقق عبر نفاذ') }}" data-nafath-name>
                     <p class="mt-1 text-xs text-slate-500">{{ __('يُؤخذ الاسم من نفاذ كما هو في الأحوال المدنية، ولا يُكتب يدويًا.') }}</p>
                 </div>
+            @endif
+            @if ($lgNafath)
                 {{-- نفاذ (TAS-2961): يكتب التاجر رقم الهوية فيصل طلب إلى تطبيق نفاذ، ولا تكتمل الخطوة إلا بعد نجاحه --}}
                 <div class="sm:col-span-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-nafath data-state="{{ $lgNafathOk ? 'done' : 'idle' }}"
-                    data-start="{{ route('legal-request.nafath') }}" data-status="{{ route('legal-request.nafath') }}" data-verified-id="{{ $lgEst->legal_nafath_at ? $lgEst->legal_nafath_id : '' }}" data-verified-name="{{ $lgEst->legal_nafath_at ? $lgEst->legal_nafath_name : '' }}">
+                    data-start="{{ route('legal-request.nafath') }}" data-status="{{ route('legal-request.nafath') }}" data-verified-id="{{ $lgEst->legal_nafath_at ? $lgEst->legal_nafath_id : '' }}" data-verified-name="{{ $lgEst->legal_nafath_at ? $lgEst->legal_nafath_name : '' }}"
+                    data-done-text="{{ $lgNafathName ? __('تحقق نفاذ من الهوية، وثُبّت الاسم الرسمي في الطلب.') : __('تحقق نفاذ من الهوية.') }}">
                     <div class="flex flex-wrap items-center gap-3">
                         <svg class="size-8 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V7z"/><path d="M9.5 11.5a2.5 2.5 0 1 1 5 0v1.5h-5z"/></svg>
                         <div class="min-w-0 flex-1 basis-56">
                             <p class="font-bold">{{ __('التحقق عبر نفاذ') }}</p>
-                            <p class="text-sm text-slate-600 dark:text-slate-400" data-nafath-text aria-live="polite">{{ $lgNafathOk ? __('تحقق نفاذ من الهوية، وثُبّت الاسم الرسمي في الطلب.') : __('يصل طلب إلى تطبيق نفاذ على جوال صاحب الهوية، فيختار فيه الرقم الذي يظهر هنا.') }}</p>
+                            <p class="text-sm text-slate-600 dark:text-slate-400" data-nafath-text aria-live="polite">{{ $lgNafathOk ? ($lgNafathName ? __('تحقق نفاذ من الهوية، وثُبّت الاسم الرسمي في الطلب.') : __('تحقق نفاذ من الهوية.')) : __('يصل طلب إلى تطبيق نفاذ على جوال صاحب الهوية، فيختار فيه الرقم الذي يظهر هنا.') }}</p>
                         </div>
                         <span class="hidden min-w-16 rounded-xl border-2 border-current px-3 py-1 text-center font-mono text-3xl font-bold tabular-nums" dir="ltr" data-nafath-random aria-label="{{ __('الرقم في تطبيق نفاذ') }}"></span>
                         <span class="hidden text-xs tabular-nums text-slate-500" dir="ltr" data-nafath-timer></span>
                         <span class="badge badge-good hidden" data-nafath-ok>✓ {{ __('متحقق عبر نفاذ') }}</span>
                         <button type="button" class="btn btn-primary max-sm:w-full" data-nafath-start>{{ __('أرسل طلب نفاذ') }}</button>
                     </div>
+                    {{-- موافقة صاحب الهوية قبل الطلب (TAS-3228)، ووقتها يُرسل مع الطلب --}}
+                    <label class="mt-3 flex items-start gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-800 {{ $lgNafathOk ? 'hidden' : '' }}" data-nafath-consent-row>
+                        <input type="checkbox" class="mt-1" data-nafath-consent>
+                        <span>{{ __('أوافق على التحقق من هويتي عبر نفاذ، وعلى أن تحفظ المنصة نتيجة التحقق في طلب التوثيق.') }}</span>
+                    </label>
                 </div>
             @else
                 <div>
@@ -246,8 +264,10 @@
                 const dlg = document.getElementById('dlg-legal'), form = dlg.querySelector('form');
                 const input = form.querySelector('[data-id-input]'), hint = form.querySelector('[data-id-hint]'), base = hint.textContent;
                 const digits = (v) => v.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
+                // أرقام لفين التجريبية تُقبل فقط مع عميل تيست (TAS-3228)
+                const sandbox = (input.dataset.sandboxIds || '').split(',').filter(Boolean);
                 // خانة الفحص (لون): المواضع الفردية تُضاعف ويُجمع رقماها، والمجموع يقبل القسمة على 10
-                const valid = (v) => /^[12]\d{9}$/.test(v) && [...v].reduce((s, d, i) => { let n = +d; if (i % 2 === 0) { n *= 2; if (n > 9) n -= 9; } return s + n; }, 0) % 10 === 0;
+                const valid = (v) => sandbox.includes(v) || /^[12]\d{9}$/.test(v) && [...v].reduce((s, d, i) => { let n = +d; if (i % 2 === 0) { n *= 2; if (n > 9) n -= 9; } return s + n; }, 0) % 10 === 0;
                 const check = () => {
                     const v = digits(input.value);
                     if (v.length < 10) { input.setCustomValidity(''); hint.textContent = base; return; }
@@ -259,7 +279,7 @@
                 // نفاذ (TAS-2961): بدء الطلب وعرض الرقم ومتابعة الحالة، والخطوة لا تكتمل إلا لرقم تحقق منه نفاذ
                 const nf = form.querySelector('[data-nafath]');
                 if (nf) {
-                    const q = (s) => nf.querySelector(s), nameIn = form.querySelector('[data-nafath-name]'), btn = q('[data-nafath-start]');
+                    const q = (s) => nf.querySelector(s), nameIn = form.querySelector('[data-nafath-name]'), btn = q('[data-nafath-start]'), consent = q('[data-nafath-consent]');
                     let verified = nf.dataset.verifiedId, vname = nf.dataset.verifiedName, poll = null, tick = null;
                     const set = (state, text, extra = {}) => {
                         nf.dataset.state = state;
@@ -268,28 +288,31 @@
                         q('[data-nafath-timer]').classList.toggle('hidden', state !== 'waiting');
                         q('[data-nafath-ok]').classList.toggle('hidden', state !== 'done');
                         btn.classList.toggle('hidden', state === 'waiting' || state === 'done');
+                        q('[data-nafath-consent-row]').classList.toggle('hidden', state === 'waiting' || state === 'done');
                         btn.textContent = state === 'error' ? __('أعد المحاولة') : __('أرسل طلب نفاذ');
                         if (extra.random) q('[data-nafath-random]').textContent = extra.random;
                     };
                     const stop = () => { clearInterval(poll); clearInterval(tick); poll = tick = null; };
                     const sync = () => {
                         const v = digits(input.value), ok = v.length === 10 && v === verified;
-                        nameIn.value = ok ? vname : '';
-                        if (ok) { stop(); set('done', __('تحقق نفاذ من الهوية، وثُبّت الاسم الرسمي في الطلب.')); } else if (nf.dataset.state === 'done') set('idle', __('يصل طلب إلى تطبيق نفاذ على جوال صاحب الهوية، فيختار فيه الرقم الذي يظهر هنا.'));
+                        if (nameIn) nameIn.value = ok ? vname : '';
+                        if (ok) { stop(); set('done', nf.dataset.doneText); } else if (nf.dataset.state === 'done') set('idle', __('يصل طلب إلى تطبيق نفاذ على جوال صاحب الهوية، فيختار فيه الرقم الذي يظهر هنا.'));
                         if (!input.validationMessage || input.validationMessage === __('تحقق من الهوية عبر نفاذ قبل إرسال الطلب.')) input.setCustomValidity(v.length === 10 && !ok ? __('تحقق من الهوية عبر نفاذ قبل إرسال الطلب.') : '');
                     };
                     const apply = (r) => {
-                        if (r.status === 'completed') { verified = r.national_id; vname = r.name || ''; stop(); sync(); window.toast?.(r.message, 'success'); return; }
+                        if (r.status === 'completed') { verified = r.national_id; vname = r.name || ''; stop(); sync(); q('[data-nafath-text]').textContent = r.message; window.toast?.(r.message, 'success'); return; }
                         if (r.status !== 'pending') { stop(); set('error', r.message); return; }
                         set('waiting', r.message, { random: r.random });
                     };
-                    const json = async (res) => { const r = await res.json().catch(() => ({})); if (!res.ok) throw new Error(r.errors ? Object.values(r.errors)[0][0] : (r.message || __('تعذّر الاتصال بنفاذ الآن. حاول بعد دقائق.'))); return r; };
+                    const json = async (res) => { const r = await res.json().catch(() => ({})); if (res.status === 429) throw new Error(__('محاولات كثيرة متتالية. انتظر دقيقة ثم أعد المحاولة.')); if (!res.ok) throw new Error(r.errors ? Object.values(r.errors)[0][0] : (r.message || __('تعذّر الاتصال بنفاذ الآن. حاول بعد دقائق.'))); return r; };
                     btn.addEventListener('click', async () => {
                         check();
                         if (input.validationMessage && input.validationMessage !== __('تحقق من الهوية عبر نفاذ قبل إرسال الطلب.')) { input.reportValidity(); return; }
+                        consent.setCustomValidity(consent.checked ? '' : __('وافق على التحقق من هويتك عبر نفاذ أولًا.'));
+                        if (!consent.reportValidity()) return;
                         btn.disabled = true;
                         try {
-                            const r = await json(await fetch(nf.dataset.start, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': form.querySelector('input[name=_token]').value }, body: JSON.stringify({ id_number: digits(input.value) }) }));
+                            const r = await json(await fetch(nf.dataset.start, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': form.querySelector('input[name=_token]').value }, body: JSON.stringify({ id_number: digits(input.value), consent: consent.checked }) }));
                             apply(r);
                             if (r.status !== 'pending') return;
                             let left = r.seconds; stop();
@@ -298,6 +321,7 @@
                             poll = setInterval(async () => { try { apply(await json(await fetch(`${nf.dataset.status}/${r.id}`, { headers: { Accept: 'application/json' } }))); } catch (e) { stop(); set('error', e.message); } }, 3000);
                         } catch (e) { set('error', e.message); } finally { btn.disabled = false; }
                     });
+                    consent.addEventListener('change', () => consent.setCustomValidity(''));
                     input.addEventListener('input', sync);
                     dlg.addEventListener('fd-step', sync);
                     sync();

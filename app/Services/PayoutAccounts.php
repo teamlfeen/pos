@@ -94,7 +94,7 @@ class PayoutAccounts
             'الآيبان: '.$account->ibanFormatted().($account->bank_name ? ' ('.$account->bank_name.')' : '').'.',
             'صاحب الحساب: '.$account->holder.'.',
             'هوية المالك أو المفوض: '.match (LegalVerification::identityMethod($est)) {
-                'nafath' => 'متحقق عبر نفاذ ('.$est->legal_nafath_name.')',
+                'nafath' => 'متحقق عبر نفاذ'.($est->legal_nafath_name ? ' ('.$est->legal_nafath_name.')' : ''),
                 'absher' => 'متحقق برمز أبشر',
                 default => 'لم يُتحقق منها',
             }.'.',

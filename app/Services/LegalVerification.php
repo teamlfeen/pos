@@ -63,7 +63,7 @@ class LegalVerification
         if (! $est->legal_doc_path || $est->legal_doc_type !== ($est->legal_type ?: 'company')) {
             $out['document'] = $free ? __('ملف وثيقة العمل الحر') : __('ملف السجل التجاري');
         }
-        if (! SaudiId::valid($est->legal_id_number)) {
+        if (! Nafath::validId($est->legal_id_number)) {
             $out['id_number'] = __('رقم هوية المالك أو المفوض');
         }
         if (mb_strlen(trim((string) $est->legal_id_name)) < 3) {

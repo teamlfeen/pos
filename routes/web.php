@@ -398,6 +398,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/nafath/ping', [Admin\NafathSettingsController::class, 'ping'])->middleware('throttle:10,1')->name('nafath.ping');
         Route::post('/nafath/test', [Admin\NafathSettingsController::class, 'test'])->middleware('throttle:5,1')->name('nafath.test');
         Route::post('/nafath/test/status', [Admin\NafathSettingsController::class, 'status'])->middleware('throttle:20,1')->name('nafath.test.status');
+        Route::post('/nafath/webhook', [Admin\NafathSettingsController::class, 'webhook'])->middleware('throttle:10,1')->name('nafath.webhook');
         // رمز أبشر (TAS-3220)
         Route::get('/absher', [Admin\AbsherSettingsController::class, 'edit'])->name('absher.edit');
         Route::put('/absher', [Admin\AbsherSettingsController::class, 'update'])->name('absher.update');
@@ -774,6 +775,8 @@ Route::post('/payments/hyperpay/webhook/{store}', [StorePaymentController::class
 
 // إشعارات HyperPay (مشفّرة، بلا جلسة ولا CSRF)، والمحاكي المحلي (HYPERPAY_MODE=simulator)
 Route::post('/nafath/callback', [NafathController::class, 'callback'])->middleware('throttle:120,1')->name('nafath.callback');
+// إشعار identity.nafath.completed من موديول Lfeen Identity (TAS-3228)، موقّع بـ Lfeen-Signature
+Route::post('/nafath/lfeen/webhook', [NafathController::class, 'lfeenWebhook'])->middleware('throttle:240,1')->name('nafath.lfeen.webhook');
 Route::post('/payments/hyperpay/webhook', [BillingController::class, 'webhook'])->middleware('throttle:120,1')->name('payments.webhook');
 Route::get('/payments/simulator/widget/{checkoutId}', [BillingController::class, 'simulatorWidget'])->where('checkoutId', '[A-Za-z0-9]{8,64}')->name('payments.simulator.widget');
 Route::post('/payments/simulator/{checkoutId}/payment', [BillingController::class, 'simulatorPay'])->where('checkoutId', '[A-Za-z0-9]{8,64}')->middleware('throttle:30,1')->name('payments.simulator.pay');

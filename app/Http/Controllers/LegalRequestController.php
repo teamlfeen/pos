@@ -35,7 +35,7 @@ class LegalRequestController extends Controller
             'freelance_number' => ['nullable', 'required_if:legal_type,freelance', 'string', 'max:20', 'regex:/^\s*(FL)?[\s-]*\d{6,12}\s*$/i'],
             'document' => [Rule::requiredIf(! $hasDoc), 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120'],
             'id_number' => ['required', 'digits:10', function ($attr, $value, $fail) {
-                SaudiId::valid($value) || $fail(__('رقم الهوية غير صحيح: هوية وطنية تبدأ بـ 1 أو إقامة تبدأ بـ 2، بعشرة أرقام، وتحقّق من الأرقام.'));
+                \App\Services\Nafath::validId($value) || $fail(__('رقم الهوية غير صحيح: هوية وطنية تبدأ بـ 1 أو إقامة تبدأ بـ 2، بعشرة أرقام، وتحقّق من الأرقام.'));
             }],
             // مع نفاذ يُؤخذ الاسم الرسمي منه (TAS-2961)
             'id_name' => [Rule::requiredIf(! Nafath::enabled()), 'nullable', 'string', 'min:3', 'max:150'],

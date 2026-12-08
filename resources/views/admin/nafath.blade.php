@@ -5,7 +5,7 @@
         'WAITING' => [__('بانتظار اختيار الرقم في التطبيق'), 'badge-warn'], 'COMPLETED' => [__('وافق صاحب الهوية'), 'badge-good'],
         'REJECTED' => [__('رفضه صاحب الهوية'), 'badge-bad'], 'EXPIRED' => [__('انتهت المهلة'), 'badge-bad'], 'UNKNOWN' => [__('تعذّر سؤال نفاذ عن الحالة'), 'badge-warn'],
     ];
-    $callActions = ['request' => __('طلب تحقق'), 'status' => __('سؤال عن الحالة'), 'jwk' => __('مفاتيح التوقيع'), 'other' => __('أخرى')];
+    $callActions = ['request' => __('طلب تحقق'), 'status' => __('سؤال عن الحالة'), 'jwk' => __('مفاتيح التوقيع'), 'token' => __('توكن الدخول'), 'client' => __('فحص الاتصال'), 'cancel' => __('إلغاء طلب'), 'webhook' => __('رابط الإشعارات'), 'other' => __('أخرى')];
     $reqStates = ['pending' => [__('بانتظار نفاذ'), 'badge-warn'], 'completed' => [__('نجح'), 'badge-good'], 'rejected' => [__('رُفض'), 'badge-bad'], 'expired' => [__('انتهت المهلة'), 'badge'], 'failed' => [__('فشل'), 'badge-bad']];
 @endphp
 <x-layouts.admin title="نفاذ" subtitle="عند طلب توثيق المتجر يؤكد صاحب الهوية طلبه في تطبيق نفاذ، ويُثبَّت اسمه الرسمي على المنشأة. دون نفاذ يُكتب الاسم يدويًا وتراجعه المنصة.">
@@ -18,8 +18,11 @@
                     'app_id' => ['App ID', false, ''], 'app_key' => ['App Key', true, ''],
                     'platform_ip' => [__('عنوان IP الخادم المسجّل لدى نفاذ'), false, '203.0.113.10'],
                     'proxy' => [__('خادم الخروج (وسيط لفين)'), true, ''],
+                    'identity_url' => [__('رابط Lfeen Identity'), false, 'https://api.lfeen.com/api/lfeen-identity/v1'],
+                    'identity_client_id' => ['Lfeen Identity Client ID', false, 'idc_live_…'], 'identity_client_secret' => ['Lfeen Identity Client Secret', true, ''],
                 ],
                 'notes' => [
+                    __('الطريقة المعتمدة: موديول Lfeen Identity. متى أُدخل معرّف العميل وسره تمرّ كل طلبات نفاذ عبر لفين، فلا حاجة إلى مفاتيح نفاذ ولا إلى الوسيط. المعرّف والسر منفصلان عن بوابة الدفع، ولا يعيد الموديول الاسم بعد، فيكتبه التاجر وتطابقه المنصة مع الوثيقة.'),
                     __('نفاذ لا يقبل إلا عنوان خادم لفين المسجَّل في قائمته البيضاء، فتخرج كل الطلبات عبر وسيط على ذلك الخادم بصيغة http://user:pass@host:port. يمرّ الاتصال المشفّر إلى نفاذ كما هو، فلا يطّلع الوسيط على المفاتيح ولا على بيانات صاحب الهوية.'),
                     __('المفاتيح وعنوان IP الخادم من عِلم عند الاشتراك في نفاذ، ويُرسل العنوان في X-Forwarded-For بعد عنوان المستخدم.'),
                     __('لكل منشأة :n طلبات نفاذ في الساعة، لأن كل طلب يصل جوال صاحب الهوية.', ['n' => config('nafath.per_hour')]),
@@ -31,8 +34,20 @@
                     <h2 class="font-bold">{{ __('فحص الاتصال') }}</h2>
                     <form method="POST" action="{{ route('admin.nafath.ping') }}">@csrf<button class="btn btn-ghost border border-slate-300 dark:border-slate-700" @disabled(! $state['enabled'])>{{ __('فحص الاتصال') }}</button></form>
                 </div>
-                <p class="text-xs leading-5 text-slate-500">{{ __('يطلب مفاتيح التوقيع من نفاذ عبر مسار الخروج نفسه، فيتأكد أن الطلبات تصل من العنوان المسجَّل دون إرسال إشعار إلى أي جوال.') }}</p>
+                <p class="text-xs leading-5 text-slate-500">{{ $state['via'] === 'lfeen' ? __('يطلب توكنًا جديدًا من موديول Lfeen Identity ثم بيانات العميل، دون إرسال إشعار إلى أي جوال.') : __('يطلب مفاتيح التوقيع من نفاذ عبر مسار الخروج نفسه، فيتأكد أن الطلبات تصل من العنوان المسجَّل دون إرسال إشعار إلى أي جوال.') }}</p>
             </div>
+
+            @if ($state['via'] === 'lfeen')
+                <div class="card space-y-3" data-nafath-webhook>
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <h2 class="font-bold">{{ __('رابط الإشعارات لدى لفين') }}</h2>
+                        <form method="POST" action="{{ route('admin.nafath.webhook') }}">@csrf<button class="btn btn-ghost border border-slate-300 dark:border-slate-700">{{ ($state['saved']['identity_webhook_secret'] ?? false) ? __('إعادة التسجيل وإشعار تجريبي') : __('تسجيل الرابط') }}</button></form>
+                    </div>
+                    <p class="text-xs leading-5 text-slate-500">{{ __('يُسجَّل هذا الرابط لدى لفين، فتصل نتيجة كل تحقق فور انتهائه دون انتظار السؤال عن الحالة. يُحفظ السر مشفّرًا، وكل إشعار بلا توقيع صحيح يُرفض.') }}</p>
+                    <p class="break-all font-mono text-xs" dir="ltr">{{ $lfeen_webhook }}</p>
+                    <span class="badge {{ ($state['saved']['identity_webhook_secret'] ?? false) ? 'badge-good' : 'badge-warn' }}">{{ ($state['saved']['identity_webhook_secret'] ?? false) ? __('السر محفوظ') : __('لم يُسجَّل بعد') }}</span>
+                </div>
+            @endif
 
             <div class="card space-y-4" data-nafath-test>
                 <h2 class="font-bold">{{ __('اختبار برقم هوية') }}</h2>
@@ -68,7 +83,9 @@
                 <dl class="mt-3 space-y-2 text-sm">
                     <div class="flex justify-between gap-3"><dt class="text-slate-500">{{ __('نفاذ عند التوثيق') }}</dt><dd><span class="badge {{ $state['enabled'] ? 'badge-good' : 'badge-warn' }}" data-nafath-enabled="{{ $state['enabled'] ? 1 : 0 }}">{{ $state['enabled'] ? __('يعمل') : __('موقوف') }}</span>@if ($state['mode'] === 'mock') <span class="badge badge-warn">{{ __('تجربة') }}</span>@endif</dd></div>
                     <div class="flex justify-between gap-3" data-nafath-via="{{ $state['via'] }}"><dt class="text-slate-500">{{ __('مسار الخروج') }}</dt><dd class="text-end">
-                        @if ($state['via'] === 'proxy')
+                        @if ($state['via'] === 'lfeen')
+                            <span class="badge badge-good">{{ __('موديول Lfeen Identity') }}</span>
+                        @elseif ($state['via'] === 'proxy')
                             <span class="badge badge-good">{{ __('عبر خادم لفين') }}</span> <bdi dir="ltr" class="block font-mono text-xs text-slate-500">{{ $state['proxy_host'] }}</bdi>
                         @else
                             <span class="badge {{ $state['mode'] === 'live' ? 'badge-bad' : 'badge-warn' }}">{{ __('مباشر من هذا الخادم') }}</span>
@@ -126,7 +143,7 @@
                         @foreach ($calls as $c)
                             <tr class="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
                                 <td class="whitespace-nowrap px-3 py-2">{{ $callActions[$c->action] ?? $c->action }}</td>
-                                <td class="hidden whitespace-nowrap px-3 py-2 sm:table-cell">{{ $c->via === 'proxy' ? __('خادم لفين') : __('مباشر') }}</td>
+                                <td class="hidden whitespace-nowrap px-3 py-2 sm:table-cell">{{ ['proxy' => __('خادم لفين'), 'lfeen' => 'Lfeen Identity'][$c->via] ?? __('مباشر') }}</td>
                                 <td class="px-3 py-2">
                                     <span class="badge whitespace-nowrap {{ $c->ok() ? 'badge-good' : 'badge-bad' }}"><bdi dir="ltr">{{ $c->status ?? __('فشل الاتصال') }}</bdi></span>
                                     @if ($c->error)<span class="mt-1 block w-0 min-w-full truncate text-xs text-slate-500 rtl:text-right" dir="ltr" title="{{ $c->error }}">{{ $c->error }}</span>@endif

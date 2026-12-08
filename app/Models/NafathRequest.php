@@ -12,7 +12,7 @@ class NafathRequest extends Model
 
     protected function casts(): array
     {
-        return ['polled_at' => 'datetime', 'completed_at' => 'datetime'];
+        return ['polled_at' => 'datetime', 'completed_at' => 'datetime', 'consent_at' => 'datetime'];
     }
 
     public function establishment(): BelongsTo

@@ -6,6 +6,7 @@ use App\Models\Establishment;
 use App\Models\NafathCall;
 use App\Models\NafathRequest;
 use App\Models\User;
+use App\Payments\LfeenPayments\LfeenPaymentsException;
 use App\Support\Jwt;
 use App\Support\SavedIntegration;
 use App\Support\SaudiId;
@@ -36,7 +37,9 @@ class Nafath
     public const CONFIG = 'nafath';
 
     /** الحقول القابلة للحفظ → سرّي؟ */
-    public const FIELDS = ['base_url' => false, 'app_id' => false, 'app_key' => true, 'service' => false, 'platform_ip' => false, 'proxy' => true];
+    public const FIELDS = ['base_url' => false, 'app_id' => false, 'app_key' => true, 'service' => false, 'platform_ip' => false, 'proxy' => true,
+        // موديول Lfeen Identity (TAS-3228): لفين تكلّم نفاذ نيابة عنا، فلا مفاتيح نفاذ هنا ولا وسيط
+        'identity_url' => false, 'identity_client_id' => false, 'identity_client_secret' => true, 'identity_webhook_secret' => true];
 
     public const MODES = ['off', 'live', 'mock'];
 
@@ -44,16 +47,48 @@ class Nafath
     {
         return match (self::mode()) {
             'mock' => true,
-            'live' => filled(self::value('base_url')) && filled(self::value('app_id')) && filled(self::value('app_key'))
+            'live' => self::via() === 'lfeen' ? app(LfeenIdentity::class)->configured()
+                : filled(self::value('base_url')) && filled(self::value('app_id')) && filled(self::value('app_key'))
                 && (self::via() === 'proxy' || ! config('nafath.require_proxy')),
             default => false,
         };
     }
 
-    /** مسار الخروج إلى نفاذ (TAS-3073): proxy = عبر خادم لفين المسجَّل في القائمة البيضاء، direct = من خادم نقطة البيع نفسه */
+    /**
+     * مسار الوصول إلى نفاذ: lfeen = موديول Lfeen Identity (TAS-3228) متى ضُبط معرّف العميل وسره، وإلا (TAS-3073)
+     * proxy = عبر وسيط على خادم لفين المسجَّل في القائمة البيضاء، أو direct = من خادم نقطة البيع نفسه.
+     */
     public static function via(): string
     {
-        return filled(self::value('proxy')) ? 'proxy' : 'direct';
+        return match (true) {
+            filled(self::value('identity_client_id')) && filled(self::value('identity_client_secret')) => 'lfeen',
+            filled(self::value('proxy')) => 'proxy',
+            default => 'direct',
+        };
+    }
+
+    /** هل يُعيد التحقق الاسم الرسمي؟ موديول لفين لا يعيد بيانات الشخص بعد (person = null)، فيُكتب الاسم يدويًا وتطابقه المنصة */
+    public static function providesName(): bool
+    {
+        return self::via() !== 'lfeen' || self::mode() === 'mock';
+    }
+
+    /** أرقام تجريبية في موديول لفين على التيست (لا تصل نفاذ، وتنتهي بعد ثوانٍ بالنتيجة المذكورة)، ولا تمر خوارزمية التحقق */
+    public const SANDBOX_IDS = ['1000000001', '2000000001', '1000000002', '1000000003', '1000000004'];
+
+    /** رقم هوية صحيح، أو رقم تجريبي ما دام عميل لفين عميل تيست (idc_test_) */
+    public static function validId(?string $v): bool
+    {
+        $v = SaudiId::normalize($v);
+
+        return SaudiId::valid($v) || (in_array($v, self::SANDBOX_IDS, true) && self::mode() === 'live' && self::via() === 'lfeen'
+            && str_starts_with((string) self::value('identity_client_id'), 'idc_test_'));
+    }
+
+    /** يحفظ سرًا وصل من لفين (سر الإشعارات) مشفّرًا مع بقية الإعداد */
+    public static function putSecret(string $key, string $value): void
+    {
+        \App\Models\PlatformSetting::put(self::KEY, [$key => 'enc:'.\Illuminate\Support\Facades\Crypt::encryptString($value)] + \App\Models\PlatformSetting::get(self::KEY));
     }
 
     /** المضيف والمنفذ فقط من رابط خادم الخروج، للعرض بلا اسم مستخدم ولا كلمة مرور */
@@ -71,10 +106,10 @@ class Nafath
     }
 
     /** @throws ValidationException */
-    public function start(Establishment $est, ?User $user, string $idNumber, ?string $ip): NafathRequest
+    public function start(Establishment $est, ?User $user, string $idNumber, ?string $ip, ?\DateTimeInterface $consentAt = null): NafathRequest
     {
         $id = SaudiId::normalize($idNumber);
-        if (! SaudiId::valid($id)) {
+        if (! self::validId($id)) {
             throw ValidationException::withMessages(['id_number' => __('رقم الهوية غير صحيح: هوية وطنية تبدأ بـ 1 أو إقامة تبدأ بـ 2، بعشرة أرقام، وتحقّق من الأرقام.')]);
         }
         // طلب ما زال ينتظر لنفس الرقم يُعاد بدل إرسال إشعار جديد إلى جوال صاحب الهوية
@@ -87,13 +122,17 @@ class Nafath
             throw ValidationException::withMessages(['id_number' => __('تجاوزت عدد طلبات نفاذ. حاول بعد :min دقيقة.', ['min' => max(1, (int) ceil(RateLimiter::availableIn($key) / 60))])]);
         }
         RateLimiter::hit($key, 3600);
-        NafathRequest::where('establishment_id', $est->id)->where('status', 'pending')->update(['status' => 'expired']);
+        $this->closePending($est);
 
-        $req = new NafathRequest(['establishment_id' => $est->id, 'user_id' => $user?->id, 'national_id' => $id, 'request_id' => (string) Str::uuid(), 'status' => 'pending']);
+        $req = new NafathRequest(['establishment_id' => $est->id, 'user_id' => $user?->id, 'national_id' => $id, 'request_id' => (string) Str::uuid(), 'status' => 'pending',
+            'consent_at' => $consentAt ?? now()]);
         if (self::mode() === 'mock') {
             $req->fill(['trans_id' => (string) Str::uuid(), 'random' => (string) random_int(10, 99)])->save();
 
             return $req;
+        }
+        if (self::via() === 'lfeen') {
+            return $this->startViaLfeen($req, $est);
         }
 
         try {
@@ -121,10 +160,11 @@ class Nafath
         }
         if ($req->secondsLeft() === 0) {
             $req->update(['status' => 'expired']);
+            $this->cancelRemote($req);
 
             return $req;
         }
-        if ($req->polled_at && $req->polled_at->gt(now()->subSeconds(4))) {
+        if ($req->polled_at && $req->polled_at->gt(now()->subSeconds(self::via() === 'lfeen' ? 5 : 4))) {
             return $req;
         }
         $req->update(['polled_at' => now()]);
@@ -133,6 +173,12 @@ class Nafath
                 $est = $req->establishment;
                 $this->complete($req, $est->legal_id_name ?: (User::find($req->user_id)?->name ?? $est->name), null);
             }
+
+            return $req;
+        }
+        if (self::via() === 'lfeen') {
+            $obj = rescue(fn () => app(LfeenIdentity::class)->find((string) $req->trans_id), null, false);
+            is_array($obj) && $this->apply($req, $obj);
 
             return $req;
         }
@@ -237,6 +283,92 @@ class Nafath
         return $out;
     }
 
+    /** بدء التحقق عبر موديول لفين: المرجع ثابت لكل منشأة، ومفتاح التكرار هو معرّف الطلب عندنا */
+    private function startViaLfeen(NafathRequest $req, Establishment $est): NafathRequest
+    {
+        $lfeen = app(LfeenIdentity::class);
+        try {
+            try {
+                $obj = $lfeen->create($req->national_id, 'est-'.$est->id, $req->consent_at, $req->request_id);
+            } catch (LfeenPaymentsException $e) {
+                // المرجع ما زال لطلب سابق برقم آخر لم يُلغَ: يُلغى ثم يُعاد الطلب مرة واحدة بمفتاح جديد
+                if ($e->errorCode !== 'reference_in_use' || blank($e->existingId)) {
+                    throw $e;
+                }
+                rescue(fn () => $lfeen->cancel($e->existingId), null, false);
+                $req->request_id = (string) Str::uuid();
+                $obj = $lfeen->create($req->national_id, 'est-'.$est->id, $req->consent_at, $req->request_id);
+            }
+        } catch (LfeenPaymentsException $e) {
+            throw ValidationException::withMessages(['id_number' => match ($e->errorCode) {
+                'identity_rate_limited', 'rate_limited' => __('تجاوزت عدد طلبات نفاذ. حاول بعد :min دقيقة.', ['min' => max(1, (int) ceil(($e->retryAfter ?? 60) / 60))]),
+                'validation_error', 'invalid_national_id' => __('رقم الهوية غير صحيح: هوية وطنية تبدأ بـ 1 أو إقامة تبدأ بـ 2، بعشرة أرقام، وتحقّق من الأرقام.'),
+                default => __('تعذّر الاتصال بنفاذ الآن. حاول بعد دقائق.'),
+            }]);
+        }
+        if (blank($obj['id'] ?? null)) {
+            throw ValidationException::withMessages(['id_number' => __('تعذّر الاتصال بنفاذ الآن. حاول بعد دقائق.')]);
+        }
+        // الطلب نفسه عاد من لفين (المرجع ما زال ينتظر لنفس الشخص): لا يُنشأ سجل ثانٍ له
+        if ($same = NafathRequest::where('trans_id', (string) $obj['id'])->first()) {
+            $same->update(['status' => 'pending']);
+            $this->apply($same, $obj);
+
+            return $same;
+        }
+        $req->fill(['trans_id' => (string) $obj['id'], 'random' => isset($obj['random']) ? (string) $obj['random'] : null])->save();
+        $this->apply($req, $obj);
+
+        return $req;
+    }
+
+    /** يطبّق كائن identity.nafath_request (من GET أو من الإشعار) على الطلب المنتظر */
+    public function apply(NafathRequest $req, array $obj): void
+    {
+        if (! $req->isPending() || ($obj['id'] ?? null) !== $req->trans_id) {
+            return;
+        }
+        $status = (string) ($obj['status'] ?? 'pending');
+        if ($status === 'verified') {
+            $p = is_array($obj['person'] ?? null) ? $obj['person'] : [];
+            $name = trim((string) ($p['name_ar'] ?? $p['full_name_ar'] ?? ''));
+            $this->complete($req, $name, filled($p['name_en'] ?? null) ? (string) $p['name_en'] : null);
+
+            return;
+        }
+        $map = ['rejected' => 'rejected', 'expired' => 'expired', 'canceled' => 'expired', 'failed' => 'failed'];
+        if (isset($map[$status])) {
+            $req->update(['status' => $map[$status], 'error' => isset($obj['failure_code']) ? Str::limit((string) $obj['failure_code'], 200, '') : null]);
+        }
+    }
+
+    /** إشعار identity.nafath.completed من لفين، بعد التحقق من توقيعه */
+    public function webhook(array $event): bool
+    {
+        $obj = data_get($event, 'data.object');
+        if (($event['type'] ?? null) !== 'identity.nafath.completed' || ! is_array($obj) || blank($obj['id'] ?? null)) {
+            return false;
+        }
+        $req = NafathRequest::where('trans_id', (string) $obj['id'])->first();
+        $req && $this->apply($req, $obj);
+
+        return (bool) $req;
+    }
+
+    /** الطلبات المنتظرة للمنشأة تُغلق محليًا، وتُلغى لدى لفين ليتحرر المرجع */
+    private function closePending(Establishment $est): void
+    {
+        NafathRequest::where('establishment_id', $est->id)->where('status', 'pending')->get()->each(function (NafathRequest $r) {
+            $r->update(['status' => 'expired']);
+            $this->cancelRemote($r);
+        });
+    }
+
+    private function cancelRemote(NafathRequest $r): void
+    {
+        self::mode() === 'live' && self::via() === 'lfeen' && filled($r->trans_id) && rescue(fn () => app(LfeenIdentity::class)->cancel((string) $r->trans_id), null, false);
+    }
+
     /**
      * اختبار من لوحة المنصة برقم هوية المشرف: يرسل طلب نفاذ حقيقيًا (يصل إشعار إلى جوال صاحب الرقم) دون منشأة ولا سجل،
      * ويعيد الرقم الذي يختاره في التطبيق. النتيجة تُحفظ «آخر فحص».
@@ -246,7 +378,7 @@ class Nafath
     public function probe(string $idNumber, ?string $ip): array
     {
         $id = SaudiId::normalize($idNumber);
-        if (! SaudiId::valid($id)) {
+        if (! self::validId($id)) {
             throw ValidationException::withMessages(['id_number' => __('رقم الهوية غير صحيح: هوية وطنية تبدأ بـ 1 أو إقامة تبدأ بـ 2، بعشرة أرقام، وتحقّق من الأرقام.')]);
         }
         $out = function (bool $ok, ?string $note, ?string $trans = null, ?string $random = null) {
@@ -259,6 +391,15 @@ class Nafath
         }
         if (! self::enabled()) {
             return $out(false, 'disabled');
+        }
+        if (self::via() === 'lfeen') {
+            try {
+                $obj = app(LfeenIdentity::class)->create($id, 'admin-probe-'.Str::random(12), now(), (string) Str::uuid());
+            } catch (LfeenPaymentsException $e) {
+                return $out(false, ($e->status ? 'http '.$e->status.' ' : '').$e->errorCode);
+            }
+
+            return $out(true, null, (string) ($obj['id'] ?? ''), isset($obj['random']) ? (string) $obj['random'] : null);
         }
         try {
             $res = $this->client($ip)->post('api/v1/mfa/request?'.http_build_query(['local' => config('nafath.locale', 'ar'), 'requestId' => (string) Str::uuid()]), [
@@ -285,6 +426,13 @@ class Nafath
         if (self::mode() === 'mock') {
             return 'COMPLETED';
         }
+        if (self::via() === 'lfeen') {
+            $status = rescue(fn () => app(LfeenIdentity::class)->find($transId)['status'] ?? null, null, false);
+
+            return match ($status) {
+                null => null, 'pending' => 'WAITING', 'verified' => 'COMPLETED', 'canceled' => 'EXPIRED', default => strtoupper((string) $status),
+            };
+        }
         try {
             $status = strtoupper((string) $this->client($ip)->post('api/v1/mfa/request/status', [
                 'nationalId' => SaudiId::normalize($idNumber), 'transId' => $transId, 'random' => $random,
@@ -298,7 +446,7 @@ class Nafath
 
     private function complete(NafathRequest $req, string $nameAr, ?string $nameEn, array $person = []): void
     {
-        $nameAr = Str::limit(trim($nameAr), 150, '');
+        $nameAr = Str::limit(trim($nameAr), 150, '') ?: null;
         $req->update(['status' => 'completed', 'name_ar' => $nameAr, 'name_en' => $nameEn ? Str::limit($nameEn, 150, '') : null, 'completed_at' => now()]);
         $req->establishment->forceFill([
             'legal_nafath_id' => $req->national_id, 'legal_nafath_name' => $nameAr, 'legal_nafath_name_en' => $req->name_en, 'legal_nafath_at' => now(),
@@ -335,6 +483,17 @@ class Nafath
         }
         if (! self::enabled()) {
             return ['ok' => false, 'note' => 'disabled'];
+        }
+        if (self::via() === 'lfeen') {
+            try {
+                $c = app(LfeenIdentity::class)->client();
+                [$ok, $note] = [true, collect([$c['name'] ?? null, isset($c['livemode']) ? ($c['livemode'] ? 'live' : 'test') : null])->filter()->implode(' · ') ?: null];
+            } catch (LfeenPaymentsException $e) {
+                [$ok, $note] = [false, ($e->status ? 'http '.$e->status.' ' : '').$e->errorCode];
+            }
+            self::recordCheck($ok, $note);
+
+            return ['ok' => $ok, 'note' => $note];
         }
         try {
             $res = $this->client(null)->get('api/v1/mfa/jwk');

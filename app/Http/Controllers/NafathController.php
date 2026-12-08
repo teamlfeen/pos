@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\NafathRequest;
+use App\Services\LfeenIdentity;
 use App\Services\Nafath;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,8 +14,11 @@ class NafathController extends Controller
     public function start(Request $request, Nafath $nafath): JsonResponse
     {
         abort_unless($request->user()->isOwner() && Nafath::enabled(), 403);
-        $data = $request->validate(['id_number' => ['required', 'string', 'max:20']]);
-        $req = $nafath->start($request->user()->establishment, $request->user(), $data['id_number'], $request->ip());
+        // موافقة صاحب الهوية على التحقق قبل إرسال الطلب، ووقتها يُرسل إلى لفين (consent_at)
+        $data = $request->validate(['id_number' => ['required', 'string', 'max:20'], 'consent' => ['accepted']], [
+            'consent.accepted' => __('وافق على التحقق من هويتك عبر نفاذ أولًا.'),
+        ]);
+        $req = $nafath->start($request->user()->establishment, $request->user(), $data['id_number'], $request->ip(), now());
 
         return response()->json($this->state($req));
     }
@@ -34,16 +38,29 @@ class NafathController extends Controller
         return response()->json(['status' => 'Received']);
     }
 
+    /** إشعار موديول لفين: يُرفض بلا توقيع صحيح، والمقبول يُرد عليه 200 حتى لو لم يُعرف الطلب (لا يُعاد إرساله) */
+    public function lfeenWebhook(Request $request, Nafath $nafath): JsonResponse
+    {
+        abort_unless(LfeenIdentity::validSignature($request->getContent(), $request->header('Lfeen-Signature')), 400);
+        rescue(fn () => $nafath->webhook((array) json_decode($request->getContent(), true)));
+
+        return response()->json(['received' => true]);
+    }
+
     private function state(NafathRequest $r): array
     {
         return [
             'id' => $r->id, 'status' => $r->status, 'random' => $r->isPending() ? $r->random : null, 'seconds' => $r->secondsLeft(),
             'name' => $r->status === 'completed' ? $r->name_ar : null, 'national_id' => $r->national_id,
             'message' => match ($r->status) {
-                'completed' => __('تحقق نفاذ من الهوية، وثُبّت الاسم الرسمي في الطلب.'),
+                'completed' => Nafath::providesName() ? __('تحقق نفاذ من الهوية، وثُبّت الاسم الرسمي في الطلب.') : __('تحقق نفاذ من الهوية.'),
                 'rejected' => __('رُفض الطلب في تطبيق نفاذ. أعد المحاولة واختر الرقم الصحيح.'),
                 'expired' => __('انتهت مهلة طلب نفاذ. أعد المحاولة.'),
-                'failed' => __('لم يتطابق رقم الهوية في نفاذ مع الرقم المكتوب.'),
+                'failed' => match ($r->error) {
+                    'no_nafath_account' => __('لا يوجد حساب في نفاذ لهذا الرقم. سجّل في تطبيق نفاذ ثم أعد المحاولة.'),
+                    'nafath_unavailable' => __('نفاذ غير متاح الآن. حاول بعد دقائق.'),
+                    default => __('لم يتطابق رقم الهوية في نفاذ مع الرقم المكتوب.'),
+                },
                 default => __('افتح تطبيق نفاذ واختر الرقم الظاهر هنا.'),
             },
         ];

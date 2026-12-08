@@ -1670,5 +1670,7 @@
     "تحقق من الهوية برمز أبشر قبل إرسال الطلب.": "Verify the ID with an Absher code before sending the request.",
     "تعذّر إرسال الرمز عبر أبشر الآن. حاول بعد دقائق.": "The code could not be sent via Absher right now. Try again in a few minutes.",
     "يصل رمز من أبشر إلى الجوال المسجّل في أبشر لصاحب الهوية، لا إلى جوال تكتبه هنا.": "A code from Absher reaches the ID holder's mobile registered in Absher, not a number you type here.",
-    "الوضع التجريبي: الرمز": "Test mode: the code is"
+    "الوضع التجريبي: الرمز": "Test mode: the code is",
+    "وافق على التحقق من هويتك عبر نفاذ أولًا.": "Agree to verify your identity through Nafath first.",
+    "محاولات كثيرة متتالية. انتظر دقيقة ثم أعد المحاولة.": "Too many attempts in a row. Wait a minute, then try again."
 }

@@ -71,7 +71,7 @@ class NafathTest extends TestCase
 
     private function start()
     {
-        return $this->actingAs($this->owner)->postJson(route('legal-request.nafath'), ['id_number' => self::ID]);
+        return $this->actingAs($this->owner)->postJson(route('legal-request.nafath'), ['id_number' => self::ID, 'consent' => true]);
     }
 
     private function send(array $data = [])
