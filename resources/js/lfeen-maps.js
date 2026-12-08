@@ -18,7 +18,7 @@ const toast = m => {
 
 const ui = {
     q: $('[data-q]'), qClear: $('[data-q-clear]'), city: $('[data-city]'), sector: $('[data-sector]'), open: $('[data-open-now]'), near: $('[data-nearest]'),
-    list: $('[data-list]'), scroll: $('[data-scroll]'), more: $('[data-more]'), empty: $('[data-empty]'), count: $('[data-count]'), reset: $('[data-reset]'),
+    list: $('[data-list]'), scroll: $('[data-scroll]'), more: $('[data-more]'), empty: $('[data-empty]'), count: $('[data-count]'), countPill: $('[data-count-pill]'), listOpen: $('[data-list-open]'), reset: $('[data-reset]'),
     results: $('[data-results-view]'), detail: $('[data-detail]'), panel: $('[data-panel]'), handle: $('[data-sheet-handle]'), card: $('[data-card]'),
 };
 
@@ -53,7 +53,7 @@ function apply(fit = true) {
     });
     if (me) shown.forEach(p => { p.d = p.lat != null ? km(me, p) : null; });
     shown.sort(me && state.near ? (a, b) => (a.d ?? 1e9) - (b.d ?? 1e9) : (a, b) => a.sort.localeCompare(b.sort, LANG));
-    ui.count.textContent = `(${shown.length.toLocaleString(LANG === 'ar' ? 'ar-SA-u-nu-latn' : 'en')})`;
+    ui.count.textContent = ui.countPill.textContent = `(${shown.length.toLocaleString(LANG === 'ar' ? 'ar-SA-u-nu-latn' : 'en')})`;
     const filtered = state.q || state.city || state.sector || state.open;
     ui.reset.classList.toggle('hidden', !filtered);
     ui.empty.classList.toggle('hidden', shown.length > 0);
@@ -186,7 +186,8 @@ function select(p, { pan = false, from = null } = {}) {
     selected = p;
     const card = !!p && from === 'map' && !lg();
     if (!card) hideCard();
-    if (!p && ui.panel.dataset.sheet === 'none') setSheet('peek');
+    // على الجوال تبقى الخريطة وحدها حتى يبحث الزائر أو يصفّي، فتظهر النتائج في الدرج
+    if (!p && ui.panel.dataset.sheet === 'none' && !lg() && filtering()) setSheet('peek');
     ui.list.querySelectorAll('[data-id]').forEach(el => el.setAttribute('aria-selected', p && el.dataset.id === p.id ? 'true' : 'false'));
     layer.setActive(p);
     ui.results.classList.toggle('hidden', !!p); ui.results.classList.toggle('flex', !p);
@@ -209,21 +210,23 @@ function select(p, { pan = false, from = null } = {}) {
 
 // ===== الدرج السفلي على الجوال =====
 const SHEETS = ['peek', 'half', 'full'];
+const filtering = () => !!(state.q || state.city || state.sector || state.open);
 function setSheet(s) { ui.panel.dataset.sheet = s; ui.handle.setAttribute('aria-expanded', s === 'peek' ? 'false' : 'true'); }
 ui.handle.addEventListener('click', () => setSheet(SHEETS[(SHEETS.indexOf(ui.panel.dataset.sheet) + 1) % 3]));
+ui.listOpen.addEventListener('click', () => setSheet('half'));
 (() => {
     let y0 = null, h0 = 0;
     ui.handle.addEventListener('pointerdown', e => { y0 = e.clientY; h0 = ui.panel.offsetHeight; ui.panel.classList.add('is-dragging'); ui.handle.setPointerCapture(e.pointerId); });
-    ui.handle.addEventListener('pointermove', e => { if (y0 !== null) ui.panel.style.height = Math.max(120, h0 + y0 - e.clientY) + 'px'; });
+    ui.handle.addEventListener('pointermove', e => { if (y0 !== null) ui.panel.style.height = Math.max(40, h0 + y0 - e.clientY) + 'px'; });
     ui.handle.addEventListener('pointerup', e => {
         if (y0 === null) return;
         const moved = Math.abs(e.clientY - y0), h = ui.panel.offsetHeight, vh = innerHeight;
         ui.panel.classList.remove('is-dragging'); ui.panel.style.height = ''; y0 = null;
-        if (moved > 8) { e.preventDefault(); setSheet(h < vh * 0.32 ? 'peek' : h < vh * 0.72 ? 'half' : 'full'); ui.handle.dataset.dragged = '1'; setTimeout(() => delete ui.handle.dataset.dragged, 50); }
+        if (moved > 8) { e.preventDefault(); setSheet(h < vh * 0.12 ? 'none' : h < vh * 0.32 ? 'peek' : h < vh * 0.72 ? 'half' : 'full'); ui.handle.dataset.dragged = '1'; setTimeout(() => delete ui.handle.dataset.dragged, 50); }
     });
     ui.handle.addEventListener('click', e => { if (ui.handle.dataset.dragged) e.stopImmediatePropagation(); }, true);
 })();
-ui.q.addEventListener('focus', () => !lg() && ui.panel.dataset.sheet === 'peek' && setSheet('half'));
+ui.q.addEventListener('focus', () => !lg() && ['none', 'peek'].includes(ui.panel.dataset.sheet) && setSheet('half'));
 
 // ===== الفلاتر =====
 let qTimer;
@@ -256,6 +259,7 @@ ui.near.addEventListener('click', () => {
     if (state.near) { state.near = false; ui.near.setAttribute('aria-pressed', 'false'); apply(false); return; }
     locate(() => {
         state.near = true; ui.near.setAttribute('aria-pressed', 'true'); apply(false);
+        if (!lg() && ui.panel.dataset.sheet === 'none' && !selected) setSheet('peek');
         fitTo([me, ...shown.filter(p => p.lat != null).slice(0, 5)]);
     });
 });
@@ -420,7 +424,7 @@ function start() {
     if (u.get('open') === '1') { state.open = true; ui.open.setAttribute('aria-pressed', 'true'); }
     const pick = u.get('p') && D.places.find(p => p.id === u.get('p'));
     apply(!pick);
-    if (pick) select(pick, { pan: true });
+    if (pick) select(pick, { pan: true }); else if (!lg() && filtering()) setSheet('peek');
     if (u.get('near') === '1') ui.near.click();
 }
 

@@ -42,6 +42,8 @@
             .lm-panel[data-sheet=none] { height: 0 !important; background: transparent; box-shadow: none; }
             .lm-panel[data-sheet=none] > :not([data-top]) { display: none; }
             body:has([data-sheet=none]) { --sheet-h: var(--card-h, 0px); }
+            /* زر «القائمة» يظهر حين تكون الخريطة وحدها (لا درج ولا بطاقة) */
+            body:not(:has([data-sheet=none])) [data-list-open], body:has([data-card]:not(.hidden)) [data-list-open] { display: none; }
         }
         .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
         .lm-pin { position: absolute; transform: translate(-50%, -100%); display: flex; align-items: center; gap: .3rem; max-width: 13rem; padding: 3px; border-radius: 9999px; background: #fff; color: #0f172a; font: 700 12px/1.2 inherit; white-space: nowrap; box-shadow: 0 2px 8px rgb(0 0 0 / .25); border: 0; cursor: pointer; }
@@ -81,10 +83,10 @@
         <a href="{{ request()->fullUrlWithQuery(['lang' => $other]) }}" hreflang="{{ $other }}" lang="{{ $other }}" class="grid h-10 place-items-center rounded-full bg-white px-4 text-sm font-semibold shadow-md ring-1 ring-black/5 hover:bg-slate-50 dark:bg-slate-900 dark:ring-white/10 dark:hover:bg-slate-800" data-lang>{{ $other === 'en' ? 'English' : 'العربية' }}</a>
     </div>
 
-    {{-- اللوحة: جانبية على الشاشة العريضة، ودرج سفلي على الجوال (data-sheet: peek|half|full) --}}
+    {{-- اللوحة: جانبية على الشاشة العريضة، ودرج سفلي على الجوال (data-sheet: none|peek|half|full). على الجوال تبدأ الخريطة وحدها حتى يختار الزائر أو يبحث (طلب حسن 08/12) --}}
     <aside class="lm-panel absolute z-30 flex flex-col bg-white shadow-xl ring-1 ring-black/5 dark:bg-slate-900 dark:ring-white/10
         max-lg:inset-x-0 max-lg:bottom-0 max-lg:rounded-t-3xl
-        lg:bottom-3 lg:start-3 lg:top-3 lg:w-[25rem] lg:rounded-3xl" data-panel data-sheet="peek" aria-label="{{ __('المتاجر') }}">
+        lg:bottom-3 lg:start-3 lg:top-3 lg:w-[25rem] lg:rounded-3xl" data-panel data-sheet="none" aria-label="{{ __('المتاجر') }}">
         <button type="button" class="mx-auto mt-2 h-1.5 w-12 shrink-0 rounded-full bg-slate-300 lg:hidden dark:bg-slate-600" data-sheet-handle aria-label="{{ __('توسيع القائمة') }}"></button>
 
         {{-- الرأس والبحث والفلاتر: على الجوال تطفو أعلى الشاشة --}}
@@ -169,6 +171,12 @@
 
     {{-- بطاقة المتجر المختار من الخريطة على الجوال: الاسم والحالة وأزرار التواصل، و«التفاصيل» تفتح الدرج --}}
     <div class="absolute inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 hidden rounded-3xl bg-white p-4 shadow-xl ring-1 ring-black/5 lg:!hidden dark:bg-slate-900 dark:ring-white/10" role="dialog" aria-labelledby="lmCardName" tabindex="-1" data-card></div>
+
+    {{-- فتح قائمة المتاجر على الجوال --}}
+    <button type="button" class="absolute inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-20 mx-auto flex w-fit items-center gap-2 rounded-full bg-slate-900 px-5 py-3 text-sm font-bold text-white shadow-lg lg:!hidden dark:bg-white dark:text-slate-900" data-list-open>
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        {{ __('قائمة المتاجر') }} <span class="tabular-nums opacity-70" data-count-pill>({{ $count }})</span>
+    </button>
 
     {{-- أزرار الخريطة: موقعي --}}
     <button type="button" class="absolute bottom-6 end-3 z-20 grid size-12 lg:bottom-32 place-items-center rounded-full bg-white shadow-md ring-1 ring-black/5 hover:bg-slate-50 max-lg:bottom-[calc(var(--sheet-h,9rem)+0.75rem)] dark:bg-slate-900 dark:ring-white/10 dark:hover:bg-slate-800" data-locate aria-label="{{ __('موقعي') }}">
