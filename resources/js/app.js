@@ -989,15 +989,23 @@ const colTables = () => (autoCols(), document.querySelectorAll('table[data-cols]
 }));
 document.readyState === 'loading' ? addEventListener('DOMContentLoaded', colTables) : colTables();
 
-// الحالة الفارغة داخل جدول يتمرر أفقيًا: عرضها = عرض الجزء الظاهر من الجدول، فلا تتوسط عرض الجدول كله وتنقص على الجوال
-const fitEmpty = () => document.querySelectorAll('.empty-row .empty-state').forEach((el) => {
+// الحالة الفارغة داخل جدول يتمرر أفقيًا: عرضها = عرض الجزء الظاهر من الجدول، فلا تتوسط عرض الجدول كله وتنقص على الجوال.
+// الجدول المخفي (تبويب أو نافذة مغلقة) عرضه صفر: لا يُكتب له عرض، ويُعاد الحساب حين يظهر (ResizeObserver على الخلية).
+const fitOne = (el) => {
     const td = el.parentElement;
+    if (!td.clientWidth) return el.style.removeProperty('--empty-w');
     let box = td.closest('table').parentElement;
     while (box && box !== document.body && box.scrollWidth <= box.clientWidth + 1) box = box.parentElement;
     const visible = box && box !== document.body ? box.clientWidth : innerWidth;
     const pad = parseFloat(getComputedStyle(td).paddingInlineStart) + parseFloat(getComputedStyle(td).paddingInlineEnd);
     el.style.setProperty('--empty-w', Math.max(0, Math.min(td.clientWidth, visible) - pad) + 'px');
+};
+const emptyWatch = window.ResizeObserver ? new ResizeObserver((rows) => rows.forEach((r) => { const el = r.target.querySelector(':scope > .empty-state'); el && fitOne(el); })) : null;
+const fitEmpty = () => document.querySelectorAll('.empty-row .empty-state').forEach((el) => {
+    if (emptyWatch && !el.parentElement.dataset.emptyWatched) { el.parentElement.dataset.emptyWatched = '1'; emptyWatch.observe(el.parentElement); }
+    fitOne(el);
 });
+window.fitEmpty = fitEmpty;
 document.readyState === 'loading' ? addEventListener('DOMContentLoaded', fitEmpty) : fitEmpty();
 addEventListener('resize', fitEmpty);
 
