@@ -567,6 +567,7 @@ Route::middleware('throttle:60,1')->controller(LfeenMapsController::class)->name
 Route::middleware(['throttle:60,1', StoreLocale::class])->controller(BranchesPageController::class)->prefix('/b/{slug}')->where(['slug' => '[a-z0-9-]{3,40}'])->name('branches-page.')->group(function () {
     Route::get('/', 'show')->name('show');
     Route::get('/qr.svg', 'qr')->name('qr');
+    Route::get('/poster', 'poster')->name('poster');
     Route::get('/{branch}', 'branch')->wherePublicId('branch')->name('branch');
     Route::get('/{branch}/qr.svg', 'qr')->wherePublicId('branch')->name('branch.qr');
 });

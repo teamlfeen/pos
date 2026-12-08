@@ -51,6 +51,18 @@ class BranchesPageController extends Controller
     }
 
     /** رمز QR للصفحة أو لفرع منها (SVG للطباعة)، و‎?download=1 ينزّله ملفًا */
+    /** ملصق للطباعة (TAS-3217): الشعار والاسم ورمز QR الصفحة، يُعلّق في المحل فيصل العميل إلى الفروع بالجوال */
+    public function poster(Request $request, string $slug): View
+    {
+        $est = $this->establishment($request, $slug);
+
+        return view('branches-page.poster', [
+            'est' => $est, 'title' => (string) BranchesPage::title($est), 'logo' => $est->logoUrl(), 'url' => BranchesPage::url($est),
+            'qr' => BranchesPage::qr(BranchesPage::url($est)),
+            'preview' => ! BranchesPage::enabled($est),
+        ]);
+    }
+
     public function qr(Request $request, string $slug, ?string $branch = null): Response
     {
         $est = $this->establishment($request, $slug);

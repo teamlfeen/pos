@@ -57,7 +57,14 @@ class BranchesPageSettingsController extends Controller
             ...collect(OnlineStore::SOCIALS)->mapWithKeys(fn ($l, $k) => ['social.'.$k => $url])->all(),
             'website' => $url,
             'email' => ['nullable', 'email', 'max:120'],
+            'heading' => ['nullable', 'string', 'max:60'],
+            'heading_en' => ['nullable', 'string', 'max:60'],
+            'pin' => ['nullable', Rule::in(array_keys(BranchesPage::PINS))],
+            'map_type' => ['nullable', Rule::in(array_keys(BranchesPage::MAP_TYPES))],
+            'qr' => ['nullable', 'boolean'],
+            'filters' => ['nullable', 'boolean'],
         ], [], [
+            'heading' => __('عنوان القائمة'), 'heading_en' => __('عنوان القائمة بالإنجليزية'), 'pin' => __('علامة الفرع على الخريطة'), 'map_type' => __('نمط الخريطة'),
             'branches_slug' => __('رابط الصفحة'), 'title' => __('الاسم الظاهر'), 'about' => __('نبذة'), 'about_en' => __('نبذة بالإنجليزية'),
             'wa_text' => __('رسالة واتساب الجاهزة'), 'website' => __('الموقع الإلكتروني'), 'email' => __('البريد الإلكتروني'),
             ...collect(OnlineStore::SOCIALS)->mapWithKeys(fn ($l, $k) => ['social.'.$k => __($l)])->all(),
@@ -80,6 +87,12 @@ class BranchesPageSettingsController extends Controller
             'social' => collect(OnlineStore::SOCIALS)->map(fn ($l, $k) => $data['social'][$k] ?? null)->filter()->all(),
             'website' => $data['website'] ?? null,
             'email' => $data['email'] ?? null,
+            'heading' => $data['heading'] ?? null,
+            'heading_en' => $data['heading_en'] ?? null,
+            'pin' => $data['pin'] ?? 'logo',
+            'map_type' => $data['map_type'] ?? 'roadmap',
+            'qr' => ! $request->has('qr') || $request->boolean('qr'),
+            'filters' => ! $request->has('filters') || $request->boolean('filters'),
         ]]);
         $est->save();
         // خريطة متاجر لفين (TAS-3206) تعرض التغيير فورًا

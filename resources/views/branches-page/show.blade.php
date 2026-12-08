@@ -14,7 +14,7 @@
     @else
         @section('branch-tools')
         {{-- البحث بالاسم أو الحي، والمدينة حين تتعدد المدن --}}
-        @if (count($branches) > 3 || $cities->count() > 1)
+        @if ($settings['filters'] && (count($branches) > 3 || $cities->count() > 1))
             <div class="mb-4 flex flex-wrap items-center gap-2" data-filters>
                 <label class="relative min-w-0 flex-1 basis-60">
                     <span class="sr-only">{{ __('ابحث عن فرع') }}</span>
@@ -34,8 +34,11 @@
         @endif
         @endsection
         @include('partials.branch-directory', [
-            'heading' => __('فروعنا'), 'view' => $settings['view'], 'brand' => $title,
-            'details' => fn (array $b) => $b['url'],
+            'heading' => (app()->isLocale('en') ? $settings['heading_en'] : null) ?? $settings['heading'] ?? __('فروعنا'),
+            'view' => $settings['view'], 'brand' => $title, 'details' => fn (array $b) => $b['url'],
+            // شكل العلامة ونمط الخريطة ورمز QR من إعدادات الصفحة (TAS-3217)
+            'pin' => $settings['pin'], 'mapType' => $settings['map_type'],
+            'qr' => $settings['qr'] ? ['img' => route('branches-page.qr', $est->branches_slug), 'download' => route('branches-page.qr', [$est->branches_slug, 'download' => 1]), 'poster' => route('branches-page.poster', $est->branches_slug)] : null,
         ])
         @if ($store)
             <a href="{{ $store->url() }}" class="btn btn-primary mt-6 w-full sm:hidden">{{ __('تسوّق أونلاين') }}</a>

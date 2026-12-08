@@ -31,6 +31,7 @@
                 <div class="flex flex-wrap gap-2">
                     <a href="{{ $enabled ? $url : \App\Services\BranchesPage::previewUrl($est) }}" target="_blank" rel="noopener" class="btn btn-ghost" data-open>{{ $enabled ? __('فتح الصفحة') : __('معاينة') }}</a>
                     <a href="{{ route('branches-page.qr', [$est->branches_slug, 'download' => 1]) }}" class="btn btn-ghost" data-qr>{{ __('تنزيل رمز QR') }}</a>
+                    <a href="{{ route('branches-page.poster', $est->branches_slug) }}" target="_blank" rel="noopener" class="btn btn-ghost" data-poster>{{ __('ملصق للطباعة') }}</a>
                 </div>
             @endif
         </div>
@@ -83,6 +84,44 @@
                     <input id="bp-wa" name="wa_text" class="input" maxlength="{{ \App\Services\BranchesPage::ABOUT_MAX }}" value="{{ old('wa_text', $settings['wa_text']) }}" placeholder="{{ __(OnlineStore::BRANCH_WA_TEXT) }}">
                     <p class="mt-1 text-xs text-slate-500">{{ __('يُستبدل {store} بالاسم الظاهر و{branch} باسم الفرع.') }}</p>
                 </div>
+            </div>
+        </div>
+
+        {{-- شكل الصفحة (TAS-3217): عنوان القائمة، وعلامة الفرع، ونمط الخريطة، ورمز QR، والبحث --}}
+        <div class="card !p-4" data-look>
+            <h2 class="font-bold">{{ __('شكل الصفحة') }}</h2>
+            <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                <div>
+                    <label class="label" for="bp-heading">{{ __('عنوان القائمة') }}</label>
+                    <input id="bp-heading" name="heading" class="input" maxlength="60" value="{{ old('heading', $settings['heading']) }}" placeholder="{{ __('فروعنا') }}">
+                </div>
+                <div>
+                    <label class="label" for="bp-heading-en">{{ __('عنوان القائمة بالإنجليزية') }}</label>
+                    <input id="bp-heading-en" name="heading_en" class="input" dir="ltr" maxlength="60" value="{{ old('heading_en', $settings['heading_en']) }}" placeholder="Our branches">
+                </div>
+                <div>
+                    <label class="label" for="bp-pin">{{ __('علامة الفرع على الخريطة') }}</label>
+                    <select id="bp-pin" name="pin" class="input" required>
+                        @foreach (\App\Services\BranchesPage::PINS as $k => $l)<option value="{{ $k }}" @selected(old('pin', $settings['pin']) === $k)>{{ __($l) }}</option>@endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="label" for="bp-map-type">{{ __('نمط الخريطة') }}</label>
+                    <select id="bp-map-type" name="map_type" class="input" required>
+                        @foreach (\App\Services\BranchesPage::MAP_TYPES as $k => $l)<option value="{{ $k }}" @selected(old('map_type', $settings['map_type']) === $k)>{{ __($l) }}</option>@endforeach
+                    </select>
+                    <p class="mt-1 text-xs text-slate-500">{{ __('النمط الذي تفتح عليه الخريطة، ويستطيع الزائر تغييره.') }}</p>
+                </div>
+            </div>
+            <div class="mt-4 space-y-3">
+                <label class="flex items-start gap-3 text-sm">
+                    <input type="hidden" name="qr" value="0"><input type="checkbox" name="qr" value="1" class="mt-0.5 size-5 shrink-0" @checked(old('qr', $settings['qr']))>
+                    <span><span class="font-semibold">{{ __('رمز QR على الخريطة') }}</span><span class="block text-slate-500">{{ __('اعرض الصفحة على شاشة في المحل، فيمسح العملاء الرمز ويفتحونها بجوالاتهم. ومنه أيضًا ملصق جاهز للطباعة.') }}</span></span>
+                </label>
+                <label class="flex items-start gap-3 text-sm">
+                    <input type="hidden" name="filters" value="0"><input type="checkbox" name="filters" value="1" class="mt-0.5 size-5 shrink-0" @checked(old('filters', $settings['filters']))>
+                    <span><span class="font-semibold">{{ __('البحث وتصفية المدن') }}</span><span class="block text-slate-500">{{ __('يظهر حين يكون للمنشأة أكثر من ثلاثة فروع أو أكثر من مدينة.') }}</span></span>
+                </label>
             </div>
         </div>
 

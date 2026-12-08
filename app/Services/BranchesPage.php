@@ -26,6 +26,12 @@ class BranchesPage
     /** نصوص «نبذة» والرسالة الجاهزة */
     public const ABOUT_MAX = 300;
 
+    /** شكل علامة الفرع على الخريطة (TAS-3217) */
+    public const PINS = ['logo' => 'الشعار فقط، والاسم والبيانات عند الضغط', 'name' => 'الشعار واسم الفرع'];
+
+    /** نمط الخريطة الافتراضي، ويبقى للزائر أن يغيّره */
+    public const MAP_TYPES = ['roadmap' => 'خريطة', 'satellite' => 'قمر صناعي', 'terrain' => 'تضاريس', 'hybrid' => 'مختلط'];
+
     public static function settings(Establishment $est): array
     {
         $s = (array) (($est->settings ?? [])['branches_page'] ?? []);
@@ -42,6 +48,13 @@ class BranchesPage
             'social' => collect(OnlineStore::SOCIALS)->map(fn ($l, $k) => $str($s['social'][$k] ?? null))->all(),
             'website' => $str($s['website'] ?? null),
             'email' => $str($s['email'] ?? null, 120),
+            // شكل الصفحة (TAS-3217): عنوان القسم، وشكل العلامة، ونمط الخريطة، ورمز QR على الخريطة، والبحث وتصفية المدن
+            'heading' => $str($s['heading'] ?? null, 60),
+            'heading_en' => $str($s['heading_en'] ?? null, 60),
+            'pin' => isset(self::PINS[$s['pin'] ?? '']) ? $s['pin'] : 'logo',
+            'map_type' => isset(self::MAP_TYPES[$s['map_type'] ?? '']) ? $s['map_type'] : 'roadmap',
+            'qr' => (bool) ($s['qr'] ?? true),
+            'filters' => (bool) ($s['filters'] ?? true),
         ];
     }
 

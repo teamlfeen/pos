@@ -253,4 +253,39 @@ class BranchesPageTest extends TestCase
         $this->get($preview)->assertOk()->assertSee('data-preview-bar', false);
         $this->get('/b/morning-coffee?signature=bad')->assertNotFound();
     }
+    public function test_page_look_defaults_to_logo_pins_with_a_qr_code_and_poster(): void
+    {
+        $this->save()->assertSessionHasNoErrors();
+        auth()->logout();
+        // الافتراضي (TAS-3217): الشعار فقط على العلامة، ورمز QR في الأدوات ونافذته، والبحث
+        $this->get('/b/morning-coffee')->assertOk()
+            ->assertSee('PIN = "logo"', false)->assertSee('MAP_TYPE = "roadmap"', false)
+            ->assertSee('id="qrTitle"', false)
+            ->assertSee(route('branches-page.poster', 'morning-coffee'), false)->assertSee(__('فروعنا'));
+        // الملصق: الشعار والاسم ورمز QR لرابط الصفحة
+        $this->get('/b/morning-coffee/poster')->assertOk()->assertSee('data-poster', false)->assertSee('قهوة الصباح')
+            ->assertSee('<svg', false)->assertSee(__('امسح الرمز لتصل إلى فروعنا'));
+    }
+
+    public function test_merchant_customizes_heading_pin_map_type_qr_and_filters(): void
+    {
+        $this->save(['heading' => 'مواقعنا', 'heading_en' => 'Find us', 'pin' => 'name', 'map_type' => 'satellite', 'qr' => 0, 'filters' => 0])->assertSessionHasNoErrors();
+        $s = \App\Services\BranchesPage::settings($this->est->fresh());
+        $this->assertSame(['مواقعنا', 'Find us', 'name', 'satellite', false, false], [$s['heading'], $s['heading_en'], $s['pin'], $s['map_type'], $s['qr'], $s['filters']]);
+        $this->actingAs($this->owner)->get(route('branches-page-settings.index'))->assertOk()->assertSee('data-look', false)->assertSee('value="مواقعنا"', false);
+        auth()->logout();
+        $this->get('/b/morning-coffee')->assertOk()->assertSee('مواقعنا')->assertSee('PIN = "name"', false)->assertSee('MAP_TYPE = "satellite"', false)
+            ->assertDontSee('id="qrTitle"', false)->assertDontSee('data-branch-q>', false);
+        $this->get('/b/morning-coffee?lang=en');
+        $this->get('/b/morning-coffee')->assertOk()->assertSee('Find us');
+        // قيم غير معروفة تُرفض
+        $this->save(['pin' => 'big', 'map_type' => 'x'])->assertSessionHasErrors(['pin', 'map_type']);
+    }
+
+    public function test_poster_is_hidden_until_the_page_is_published(): void
+    {
+        $this->save(['on' => 0])->assertSessionHasNoErrors();
+        auth()->logout();
+        $this->get('/b/morning-coffee/poster')->assertNotFound();
+    }
 }

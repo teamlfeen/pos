@@ -3,10 +3,15 @@
     يستخدمه المتجر الإلكتروني (store.branches) وصفحة الفروع العامة (branches-page.show).
     المعاملات: $branches (BranchesPage::locations)، و$mapsKey، و$view (both|list|map)، و$logo، و$title (الاسم الظاهر)، و$brand (يسبق اسم الفرع على علامة الخريطة)،
     و$heading، و$badge (شارة الفرع المتصدر)، و$details (fn (array $b) => رابط صفحة الفرع، أو null).
+    واختياريًا (صفحة الفروع، TAS-3217): $pin (logo = الشعار فقط والاسم عند الضغط، أو name)، و$mapType (نمط الخريطة الافتراضي)،
+    و$qr (['img', 'download', 'poster']: زر رمز QR في الأدوات وعلى الخريطة، ونافذة بالرمز والتنزيل وملصق الطباعة).
 --}}
 @php
     $details ??= null;
     $badge ??= null;
+    $pin ??= 'name';
+    $mapType ??= 'roadmap';
+    $qr ??= null;
     $n = count($branches);
     $view = $mapsKey ? $view : 'list';
     $icons = [
@@ -29,6 +34,11 @@
                         <button type="button" class="rounded-lg px-3 py-1.5 font-medium text-slate-600 hover:text-slate-900 aria-pressed:bg-slate-900 aria-pressed:text-white dark:text-slate-300 dark:hover:text-white dark:aria-pressed:bg-white dark:aria-pressed:text-slate-900" data-view-btn="{{ $k }}" aria-pressed="{{ $k === 'both' ? 'true' : 'false' }}">{{ $label }}</button>
                     @endforeach
                 </div>
+            @endif
+            @if ($qr)
+                <button type="button" class="btn btn-ghost gap-2 text-sm" data-qr-open>
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h4v4"/></svg>{{ __('رمز QR') }}
+                </button>
             @endif
             @if (count($branches) > 1)
                 <button type="button" class="btn btn-ghost gap-2 text-sm" data-nearest>
@@ -91,6 +101,19 @@
             @endforeach
         </ul>
     </div>
+    @if ($qr)
+        {{-- رمز QR للصفحة (TAS-3217): يعرضه التاجر في المحل فيفتح العميل الفروع بجواله، مع التنزيل وملصق الطباعة --}}
+        <dialog class="m-auto w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-5 text-center text-slate-900 shadow-2xl backdrop:bg-black/50 dark:border-slate-700 dark:bg-slate-900 dark:text-white" aria-labelledby="qrTitle" data-qr-dialog>
+            <form method="dialog" class="absolute end-2 top-2"><button class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white" aria-label="{{ __('إغلاق') }}">✕</button></form>
+            <h2 id="qrTitle" class="font-bold">{{ __('امسح الرمز لتصل إلى فروعنا') }}</h2>
+            <p class="mt-1 text-sm text-slate-500">{{ __('اعرضه في المحل، فيفتح العميل هذه الصفحة بكاميرا جواله.') }}</p>
+            <img src="{{ $qr['img'] }}" alt="{{ __('رمز QR لصفحة الفروع') }}" class="mx-auto mt-4 aspect-square w-56 rounded-xl bg-white p-2" loading="lazy">
+            <div class="mt-4 grid grid-cols-2 gap-2">
+                <a href="{{ $qr['poster'] }}" target="_blank" rel="noopener" class="btn btn-primary justify-center" data-qr-poster>{{ __('ملصق للطباعة') }}</a>
+                <a href="{{ $qr['download'] }}" class="btn btn-ghost justify-center" data-qr-download>{{ __('تنزيل الرمز') }}</a>
+            </div>
+        </dialog>
+    @endif
 @push('scripts')
 @if ($mapsKey)
 {{-- أزرار نمط الخريطة: تُضاف داخل الخريطة كعنصر تحكم، بألوان الوضعين --}}
@@ -101,6 +124,14 @@
         @endforeach
     </div>
 </template>
+@if ($qr)
+{{-- رمز QR مصغّر في زاوية الخريطة، والضغط عليه يكبّره --}}
+<template id="mapQr">
+    <button type="button" class="m-2.5 flex flex-col items-center gap-1 rounded-xl bg-white p-1.5 text-[11px] font-semibold text-slate-700 shadow-md ring-1 ring-black/5 dark:bg-slate-900 dark:text-slate-200 dark:ring-white/10" aria-label="{{ __('رمز QR لصفحة الفروع') }}" data-qr-open>
+        <img src="{{ $qr['img'] }}" alt="" class="size-16 rounded bg-white" loading="lazy"><span>{{ __('امسح الرمز') }}</span>
+    </button>
+</template>
+@endif
 @endif
 <script>
 (() => {
@@ -108,7 +139,10 @@
         'phone' => $b['phone'] ? preg_replace('/[^0-9+]/', '', $b['phone']) : null, 'wa' => $b['whatsapp'], 'open' => $b['open'], 'hours' => $b['hours'],
         'menu' => $b['menu'] ?? null, 'page' => $details ? $details($b) : null])) }};
     const ICONS = @json($icons), WRAP = document.querySelector('[data-branches]'), VIEW = @json($view);
-    const LOGO = @json($logo), INITIAL = @json(mb_substr(trim($title), 0, 1)), BRAND = @json($brand ?? null);
+    const LOGO = @json($logo), INITIAL = @json(mb_substr(trim($title), 0, 1)), BRAND = @json($brand ?? null), PIN = @json($pin), MAP_TYPE = @json($mapType);
+    // رمز QR: من زر الأدوات أو من الخريطة
+    const qrDialog = document.querySelector('[data-qr-dialog]');
+    document.addEventListener('click', e => { if (qrDialog && e.target.closest('[data-qr-open]')) qrDialog.showModal(); });
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
     const items = id => document.querySelector(`[data-branch="${id}"]`);
     // تنبيه الموقع: تنبيه المتجر، وفي الصفحات الأخرى التنبيه العائم
@@ -230,7 +264,7 @@
         class Pin extends google.maps.OverlayView {
             constructor(b) {
                 super(); this.b = b; this.el = document.createElement('button'); this.el.type = 'button';
-                this.el.className = 'branch-pin'; this.el.setAttribute('aria-label', b.name);
+                this.el.className = 'branch-pin' + (PIN === 'logo' ? ' branch-pin--logo' : ''); this.el.setAttribute('aria-label', b.name); this.el.title = b.name;
                 // الشعار، ثم العلامة التجارية (إن وُجدت) واسم الفرع، ثم المسافة حين يُعرف موقع العميل (#121)
                 this.el.innerHTML = `<span class="branch-pin__logo">${LOGO ? `<img src="${esc(LOGO)}" alt="">` : esc(INITIAL)}</span><span class="branch-pin__name">${BRAND ? `<b>${esc(BRAND)}</b> ` : ''}${esc(b.name)}</span><span class="branch-pin__km" hidden></span>`;
                 // من العلامة: تُحدد البطاقة (وتُمرر إليها في عرض «الكل»، تحت الخريطة الثابتة في الجوال) وتفتح نافذة الفرع فوق الخريطة (TAS-2917)
@@ -251,7 +285,7 @@
         const dark = document.documentElement.classList.contains('dark');
         // نمط الخريطة (TAS-2803): خريطة، وقمر صناعي، وتضاريس، ومختلط، ويُحفظ اختيار العميل
         const TYPES = ['roadmap', 'satellite', 'terrain', 'hybrid'];
-        let type = TYPES.includes(localStorage.getItem('store.mapType')) ? localStorage.getItem('store.mapType') : 'roadmap';
+        let type = TYPES.includes(localStorage.getItem('store.mapType')) ? localStorage.getItem('store.mapType') : (TYPES.includes(MAP_TYPE) ? MAP_TYPE : 'roadmap');
         map = new google.maps.Map(document.getElementById('branchMap'), {center: {lat: 24.7136, lng: 46.6753}, zoom: 6, mapTypeId: type, styles: dark ? DARK : null, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, clickableIcons: false});
         const types = document.getElementById('mapTypes').content.firstElementChild.cloneNode(true);
         const mark = () => types.querySelectorAll('[data-map-type]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mapType === type ? 'true' : 'false'));
@@ -260,6 +294,8 @@
             type = b.dataset.mapType; map.setMapTypeId(type); localStorage.setItem('store.mapType', type); mark();
         });
         mark(); map.controls[google.maps.ControlPosition.TOP_LEFT].push(types);
+        const qrTpl = document.getElementById('mapQr');
+        if (qrTpl) map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(qrTpl.content.firstElementChild.cloneNode(true));
         // الفرع بلا إحداثيات: يُبحث عن عنوانه (للعرض فقط)
         const geocoder = new google.maps.Geocoder();
         await Promise.all(B.filter(b => b.lat == null && b.address).map(b => geocoder.geocode({address: b.address + '، ' + (b.city || '') + '، السعودية'}).then(r => { const l = r.results[0]?.geometry.location; if (l) { b.lat = l.lat(); b.lng = l.lng(); } }).catch(() => {})));
@@ -284,6 +320,10 @@
     .branch-pin__logo img { width: 100%; height: 100%; object-fit: contain; padding: 2px; }
     .branch-pin__name b { font-weight: 800; }
     .branch-pin__km { font-weight: 500; opacity: .7; font-variant-numeric: tabular-nums; }
+    /* الشعار فقط (TAS-3217): الاسم والمسافة في نافذة الفرع عند الضغط */
+    .branch-pin--logo, [dir=rtl] .branch-pin--logo { padding: 3px; }
+    .branch-pin--logo .branch-pin__name, .branch-pin--logo .branch-pin__km { display: none !important; }
+    .branch-pin--logo .branch-pin__logo { width: 34px; height: 34px; }
     .branch-pin__km::before { content: '· '; }
     .branch-pin.is-active { background: #0f172a; color: #fff; }
     .branch-pin.is-pulse { animation: branch-pin-pulse .9s ease-out 2; }
