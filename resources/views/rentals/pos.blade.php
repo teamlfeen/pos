@@ -50,7 +50,7 @@
                  تبدأ من طرف الزر (start-0) لأن الزر في بداية السطر، فلا تخرج عن الشاشة --}}
             <div class="{{ $menu }} !end-auto start-0 !w-64 max-w-[calc(100vw-2rem)] divide-y divide-slate-100 dark:divide-slate-800 [&>div]:py-1 [&>div:first-child]:pt-0 [&>div:last-child]:pb-0">
                 <div>
-                    <button type="button" class="{{ $mi }}" onclick="this.closest('details').open = false; RP.findContract()">{{ __('عقد قائم (تسليم، تمديد، إرجاع)') }}</button>
+                    <button type="button" class="{{ $mi }}" onclick="this.closest('details').open = false; RPC.open()">{{ __('العقود (تسليم، تمديد، إرجاع)') }}</button>
                     @unless ($c)
                         <button type="button" class="{{ $mi }}" onclick="this.closest('details').open = false; RP.park()">{{ __('تعليق العقد') }}</button>
                         <button type="button" class="{{ $mi }}" onclick="this.closest('details').open = false; RP.parked()"><span>{{ __('العقود المعلقة') }}</span><span class="badge !px-1.5 tabular-nums" data-park-count>0</span></button>
@@ -77,15 +77,8 @@
         @if ($menuOn && ! $c)
             <button type="button" class="btn btn-ghost shrink-0 !py-1.5 text-sm" onclick="RP.requests()" title="Alt+O">{{ __('طلبات المنيو') }} <span id="reqN" class="badge badge-warn hidden tabular-nums"></span></button>
         @endif
-        <details class="relative shrink-0 max-sm:hidden" data-dropdown>
-            <summary class="btn btn-ghost list-none !py-1.5 text-sm" aria-haspopup="menu">{{ __('العقود') }}{!! $chev !!}</summary>
-            <div class="{{ $menu }}" role="menu">
-                <button type="button" role="menuitem" class="{{ $mi }}" onclick="this.closest('details').open = false; RP.findContract()"><span>{{ __('عقد قائم (تسليم، تمديد، إرجاع)') }}</span><kbd class="kbd">Alt+R</kbd></button>
-                <a role="menuitem" href="{{ route('rentals.index') }}" class="{{ $mi }}" data-ws="same" onclick="this.closest('details').open = false; return RP.frame(event)">{{ __('عقود الإيجار') }}</a>
-                <a role="menuitem" href="{{ route('rentals.calendar') }}" class="{{ $mi }}" data-ws="same" onclick="this.closest('details').open = false; return RP.frame(event)">{{ __('تقويم التوفر') }}</a>
-                @if (auth()->user()->can('stock') || auth()->user()->can('settings'))<a role="menuitem" href="{{ route('rentals.items') }}" class="{{ $mi }}" data-ws="same" onclick="this.closest('details').open = false; return RP.frame(event)">{{ __('المعدات وأسعارها') }}</a>@endif
-            </div>
-        </details>
+        {{-- «العقود» نافذة كالفواتير في نقطة البيع (طلب حسن 09/12): البحث والحالة وإجراء كل عقد --}}
+        <button type="button" class="btn btn-ghost shrink-0 !py-1.5 text-sm max-sm:hidden" onclick="RPC.open()" title="Alt+R" data-contracts-open>{{ __('العقود') }}</button>
         <details class="relative shrink-0 max-sm:hidden" data-dropdown>
             <summary class="btn btn-ghost list-none !py-1.5 text-sm" aria-haspopup="menu">{{ __('العمليات') }}{!! $chev !!}</summary>
             <div class="{{ $menu }}" role="menu">
@@ -164,6 +157,9 @@
             </div>
         </div>
         @include('rentals._dialogs', ['pos' => $register->id])
+        {{-- من نافذة «العقود»: ?do=pickup|return|extend يفتح نافذة الإجراء مباشرة --}}
+        @php $do = ['pickup' => [$pend->isNotEmpty(), __('تسليم المعدات')], 'return' => [$c->status === 'active', __('إرجاع المعدات')], 'extend' => [in_array($c->status, ['reserved', 'active'], true), __('تمديد العقد')]][request('do')] ?? null; @endphp
+        @if ($do && $do[0])<script>addEventListener('load', () => rentDialog(@js('dlg-'.request('do')), @js($do[1])));</script>@endif
     @else
     <style>
         @media (min-width: 1024px) {
@@ -259,7 +255,7 @@
                         <button type="button" id="payBtn" class="btn btn-primary col-span-3 py-3 text-base" onclick="RP.pay()">{{ __('الدفع') }} <kbd class="kbd !border-current/40 !bg-transparent !text-current">F4</kbd></button>
                     </div>
                     <div class="mt-2 flex items-center justify-between gap-2 text-xs text-slate-500 max-lg:!hidden">
-                        <button type="button" class="underline-offset-2 hover:underline" onclick="RP.findContract()">{{ __('عقد قائم') }} <kbd class="kbd">Alt+R</kbd></button>
+                        <button type="button" class="underline-offset-2 hover:underline" onclick="RPC.open()">{{ __('العقود') }} <kbd class="kbd">Alt+R</kbd></button>
                         <button type="button" class="underline-offset-2 hover:underline" onclick="RP.keys()">{{ __('اختصارات لوحة المفاتيح') }} <kbd class="kbd">F1</kbd></button>
                     </div>
                 </div>
@@ -449,7 +445,6 @@
     </dialog>
     @endif
 
-    {{-- عقد قائم: رقم العقد أو اسم العميل أو جواله --}}
     @if ($menuOn && ! $c)
     {{-- طلبات منيو التأجير (TAS-3005): «فتح في عقد» يحمّل العميل والفترة والمعدات والخدمات في تبويب، ثم الدفع كالمعتاد --}}
     <dialog id="reqDlg" class="m-auto w-full max-w-2xl rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="reqT">
@@ -470,17 +465,41 @@
         </div>
         <iframe id="frameBox" class="min-h-0 w-full flex-1 border-0 bg-slate-50 dark:bg-slate-950" title=""></iframe>
     </dialog>
-    <dialog id="findDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="findT">
-        <form method="GET" action="{{ route('rentals.pos') }}" class="space-y-3" role="search">
-            <div class="flex items-center justify-between"><h3 id="findT" class="text-lg font-bold">{{ __('عقد قائم') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
-            <input type="hidden" name="register" value="{{ $register->id }}">
-            <input name="q" value="{{ $q }}" class="input text-lg" placeholder="{{ __('رقم العقد أو العميل') }}" aria-label="{{ __('بحث عن عقد للإرجاع أو التمديد') }}" dir="auto" required>
-            <p class="text-xs text-slate-500">{{ __('يُفتح العقد هنا للتسليم أو التمديد أو الإرجاع على الصندوق نفسه.') }}</p>
-            <button class="btn btn-primary w-full">{{ __('بحث') }}</button>
-        </form>
-    </dialog>
+    @include('rentals.partials.pos-contracts')
 
  @unless ($c)
+    @if ($canItems)
+    {{-- معدة جديدة من البحث (طلب حسن 09/12): الأساسيات هنا وتدخل العقد مباشرة، والإعداد الكامل (الصور والملحقات ووحدات المدة) في «المعدات وأسعارها» --}}
+    <dialog id="niDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-0 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="niT">
+        <form id="niForm" class="flex max-h-[90dvh] flex-col" novalidate>
+            <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                <div class="min-w-0"><h3 id="niT" class="text-lg font-bold">{{ __('معدة جديدة') }}</h3><p class="text-xs text-slate-500">{{ __('تُحفظ في المعدات وتُضاف إلى العقد الحالي.') }}</p></div>
+                <button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button>
+            </div>
+            <div class="grid min-h-0 gap-3 overflow-y-auto px-5 py-4 sm:grid-cols-2">
+                <div class="sm:col-span-2"><label class="label" for="ni-name">{{ __('الاسم') }}</label><input id="ni-name" name="name" class="input" required maxlength="150"><p class="mt-1 hidden text-xs text-rose-600" data-ni-err="name"></p></div>
+                <div class="sm:col-span-2"><label class="label" for="ni-cat">{{ __('التصنيف') }}</label><input id="ni-cat" name="category" class="input" maxlength="80" list="ni-cats">
+                    <datalist id="ni-cats">@foreach (collect($items)->pluck('cat')->filter()->unique() as $cat)<option value="{{ $cat }}">@endforeach</datalist></div>
+                @foreach (['day', 'week', 'month'] as $p)
+                    <div><label class="label" for="ni-{{ $p }}">{{ __('سعر :period', ['period' => \App\Models\RentalItem::periodLabel($p)]) }}</label><input id="ni-{{ $p }}" name="rate_{{ $p }}" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr" inputmode="decimal">@if ($p === 'day')<p class="mt-1 hidden text-xs text-rose-600" data-ni-err="rate_day"></p>@endif</div>
+                @endforeach
+                <div><label class="label" for="ni-dep">{{ __('التأمين لكل قطعة') }}</label><input id="ni-dep" name="deposit" type="number" min="0" step="0.01" class="input tabular-nums" dir="ltr" value="0" inputmode="decimal"></div>
+                <fieldset class="sm:col-span-2">
+                    <legend class="label">{{ __('القطع') }}</legend>
+                    <div class="flex flex-wrap gap-1.5">@foreach (\App\Models\RentalItem::TRACKING as $k => $l)<label class="chip cursor-pointer has-[:checked]:border-slate-900 has-[:checked]:bg-slate-900 has-[:checked]:text-white dark:has-[:checked]:border-white dark:has-[:checked]:bg-white dark:has-[:checked]:text-slate-900"><input type="radio" name="tracking" value="{{ $k }}" class="sr-only" @checked($k === 'quantity')>{{ __($l) }}</label>@endforeach</div>
+                </fieldset>
+                <div data-ni="quantity"><label class="label" for="ni-qty">{{ __('عدد القطع') }}</label><input id="ni-qty" name="quantity" type="number" min="1" class="input tabular-nums" dir="ltr" value="1"><p class="mt-1 hidden text-xs text-rose-600" data-ni-err="quantity"></p></div>
+                <div class="hidden sm:col-span-2" data-ni="serial"><label class="label" for="ni-ser">{{ __('الأرقام التسلسلية (رقم في كل سطر)') }}</label><textarea id="ni-ser" name="serials" rows="3" class="input" dir="ltr" placeholder="GEN-001&#10;GEN-002"></textarea><p class="mt-1 hidden text-xs text-rose-600" data-ni-err="serials"></p></div>
+                <p class="hidden sm:col-span-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300" data-ni-err="_"></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
+                <a href="{{ route('rentals.items') }}" id="niFull" class="me-auto text-sm text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline dark:hover:text-white">{{ __('الإعداد الكامل للمعدة') }}</a>
+                <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ __('إلغاء') }}</button>
+                <button type="submit" class="btn btn-primary" id="niSave">{{ __('حفظ وإضافة للعقد') }}</button>
+            </div>
+        </form>
+    </dialog>
+    @endif
     {{-- العقود المعلقة (طلب حسن #99): على هذا الجهاز لكل صندوق، كما في نقطة البيع --}}
     <dialog id="parkDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="pkT">
         <div class="mb-3 flex items-center justify-between"><h3 id="pkT" class="text-lg font-bold">{{ __('العقود المعلقة') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
@@ -491,7 +510,7 @@
     <dialog id="keysDlg" class="m-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="keysT">
         <div class="mb-3 flex items-center justify-between"><h3 id="keysT" class="text-lg font-bold">{{ __('اختصارات لوحة المفاتيح') }}</h3><button type="button" class="text-slate-400" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
         <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-            @foreach ([['F2 · Alt+S', 'البحث / المسح'], ['F3 · Alt+C', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['Alt+N', 'عقد جديد في تبويب'], ['F6 · Alt+H', 'تعليق العقد'], ['F7 · Alt+L', 'العقود المعلقة'], ['Alt+1..8', 'التنقل بين العقود المفتوحة'], ['Alt+R', 'عقد قائم (تسليم، تمديد، إرجاع)'], ['Alt+D', 'خصم على العقد'], ['Alt+P', 'طباعة آخر فاتورة'], ['+ / −', 'زيادة/إنقاص آخر سطر'], ['Ctrl + Delete', 'مسح العقد كاملًا'], ['Esc', 'إغلاق النافذة'], ['F1 · ?', 'اختصارات لوحة المفاتيح']] as [$k, $label])
+            @foreach ([['F2 · Alt+S', 'البحث / المسح'], ['F3 · Alt+C', 'اختيار العميل'], ['F4', 'نافذة الدفع'], ['Alt+N', 'عقد جديد في تبويب'], ['F6 · Alt+H', 'تعليق العقد'], ['F7 · Alt+L', 'العقود المعلقة'], ['Alt+1..8', 'التنقل بين العقود المفتوحة'], ['Alt+R', 'العقود (تسليم، تمديد، إرجاع)'], ['Alt+D', 'خصم على العقد'], ['Alt+P', 'طباعة آخر فاتورة'], ['+ / −', 'زيادة/إنقاص آخر سطر'], ['Ctrl + Delete', 'مسح العقد كاملًا'], ['Esc', 'إغلاق النافذة'], ['F1 · ?', 'اختصارات لوحة المفاتيح']] as [$k, $label])
                 <dt><kbd class="kbd whitespace-nowrap">{{ $k }}</kbd></dt><dd>{{ __($label) }}</dd>
             @endforeach
         </dl>
@@ -775,25 +794,63 @@
             const open = list.length > 0 || q.length > 1;
             box.classList.toggle('hidden', !open); scan.setAttribute('aria-expanded', open);
             if (!open) return;
+            const short = esc(q.length > 24 ? q.slice(0, 24) + '…' : q);
             if (!list.length) {
-                box.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"><span class="text-slate-500">${__('لا توجد معدة بـ«:q»').replace(':q', esc(q))}</span>${CAN_ITEMS ? `<button type="button" data-new class="btn btn-primary !py-1.5 text-sm">${__('+ إضافة «:q» كمعدة جديدة').replace(':q', esc(q.length > 24 ? q.slice(0, 24) + '…' : q))}</button>` : ''}</div>`;
+                box.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"><span class="text-slate-500">${__('لا توجد معدة بـ«:q»').replace(':q', esc(q))}</span>${CAN_ITEMS ? `<button type="button" data-new class="btn btn-primary !py-1.5 text-sm">${__('+ إضافة «:q» كمعدة جديدة').replace(':q', short)}</button>` : ''}</div>`;
                 return;
             }
-            box.innerHTML = list.map(hitRow).join('');
+            // بنتائج أيضًا: إضافة المكتوب معدةً جديدة في آخر القائمة (طلب حسن 09/12)
+            box.innerHTML = list.map(hitRow).join('') + (CAN_ITEMS && q.length > 1 && !list.some((i) => norm(i.name) === norm(q))
+                ? `<button type="button" data-new class="mt-1 flex w-full items-center gap-3 rounded-lg border-t border-slate-100 px-3 py-2.5 text-start text-sm font-semibold hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"><span class="grid size-10 shrink-0 place-items-center rounded-md border border-dashed border-slate-300 text-lg text-slate-500 dark:border-slate-600">+</span>${__('+ إضافة «:q» كمعدة جديدة').replace(':q', short).replace(/^\+\s*/, '')}</button>` : '');
             $('hit' + hit)?.scrollIntoView({block: 'nearest'});
         }
+        // معدة جديدة (طلب حسن 09/12): نافذة سريعة بالاسم المكتوب، وبعد الحفظ تدخل المعدات والبطاقات وتُضاف إلى العقد مباشرة
+        let quiet = false, quietUntil = 0;
+        const ni = $('niDlg'), niForm = $('niForm');
         function newItem(name) {
-            const a = document.createElement('a'); a.href = NEW_ITEM + '?new=' + encodeURIComponent(name); a.textContent = __('معدة جديدة');
             scan.value = ''; hitsAll = false; renderHits();
-            frame({currentTarget: a, preventDefault() {}});
+            if (!ni) return;
+            niForm.reset(); niErr({}); niTrack();
+            niForm.elements.name.value = name;
+            $('niFull').href = NEW_ITEM + '?new=' + encodeURIComponent(name);
+            ni.showModal(); (name ? niForm.elements.rate_day : niForm.elements.name).focus();
         }
+        function niTrack() { const t = niForm?.elements.tracking.value; niForm?.querySelectorAll('[data-ni]').forEach((x) => x.classList.toggle('hidden', x.dataset.ni !== t)); }
+        function niErr(errs) {
+            niForm?.querySelectorAll('[data-ni-err]').forEach((p) => {
+                const k = p.dataset.niErr, m = k === '_' ? Object.entries(errs).filter(([f]) => !niForm.querySelector(`[data-ni-err="${f}"]`)).map(([, v]) => v[0]).join(' ') : errs[k]?.[0];
+                p.textContent = m || ''; p.classList.toggle('hidden', !m);
+            });
+        }
+        if (ni) {
+            niForm.addEventListener('change', (e) => { if (e.target.name === 'tracking') niTrack(); });
+            $('niFull').addEventListener('click', (e) => { ni.close(); frame(e); });
+            niForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const btn = $('niSave'), body = Object.fromEntries(new FormData(niForm)); body.is_active = 1;
+                btn.disabled = true; niErr({});
+                try {
+                    const r = await post(NEW_ITEM, body), j = await r.json().catch(() => ({}));
+                    if (r.status === 422) return niErr(j.errors || {_: [j.message]});
+                    if (!r.ok || !j.item) return niErr({_: [j.message || __('تعذّر حفظ المعدة.')]});
+                    ITEMS.push(j.item); byId[j.item.id] = j.item;
+                    quietUntil = performance.now() + 400; ni.close(); toast(j.message, 'success');
+                    await refresh(); await add(j.item.id); quiet = true; scan.focus(); quiet = false;
+                } catch { niErr({_: [__('لا يوجد اتصال بالخادم.')]}); }
+                finally { btn.disabled = false; }
+            });
+        }
+        // بعد الاختيار تُغلق القائمة، والتركيز الذي يعود إلى الخانة لا يفتحها من جديد (طلب حسن 09/12)؛ تُفتح بالنقر أو الكتابة أو الأسهم
         async function pick(id, n = 1, unit = null) {
             scan.value = ''; hitsAll = false; hit = 0; renderHits();
             for (let k = 0; k < n; k++) await add(id, unit);
-            scan.focus();
+            quiet = true; scan.focus(); quiet = false;
         }
         scan.addEventListener('input', () => { hit = 0; hitsAll = false; renderHits(); });
-        scan.addEventListener('focus', () => { if (TOUCH || scan.value.trim()) return; hitsAll = true; hit = 0; renderHits(); });
+        // إغلاق أي نافذة (العميل، والدفع، والمعدة الجديدة…) يعيد المتصفح بعده التركيز إلى الخانة: هذا لا يفتح القائمة (طلب حسن 09/12)
+        document.addEventListener('close', () => { quietUntil = performance.now() + 400; }, true);
+        ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, (e) => { if (e.target.closest?.('dialog')) quietUntil = performance.now() + 1500; }, true));
+        scan.addEventListener('focus', (e) => { if (quiet || performance.now() < quietUntil || e.relatedTarget?.closest('dialog') || TOUCH || scan.value.trim()) return; hitsAll = true; hit = 0; renderHits(); });
         scan.addEventListener('click', () => { if (!TOUCH && $('hits').classList.contains('hidden')) { hitsAll = true; renderHits(); } });
         scan.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== scan) { hitsAll = false; $('hits').classList.add('hidden'); scan.setAttribute('aria-expanded', false); } }, 150));
         $('hits').addEventListener('mousedown', (e) => {
@@ -1193,7 +1250,7 @@
             refresh();
         });
         $('frameTab').addEventListener('click', () => $('frameDlg').close());
-        const findContract = () => { $('findDlg').showModal(); $('findDlg').querySelector('[name=q]').select(); };
+        const findContract = () => RPC.open();
         const keys = () => $('keysDlg').showModal();
 
         // ── الاختصارات: مفاتيح F وبدائلها بـ Alt كما في نقطة البيع ──
@@ -1220,6 +1277,6 @@
     })();
     </script>
     @else
-    <script>window.RP = {findContract: () => { const d = document.getElementById('findDlg'); d.showModal(); d.querySelector('[name=q]').select(); }, keys: () => document.getElementById('keysDlg').showModal(), reprintLast() {}, pay() {}, pickParty() {}, newTab() {}, clearAsk() {}, discount() {}, discountClear() {}, note() {}, noteClear() {}, requests() {}, park() {}, parked() {}, frame: () => true};</script>
+    <script>window.RP = {findContract: () => RPC.open(), keys: () => document.getElementById('keysDlg').showModal(), reprintLast() {}, pay() {}, pickParty() {}, newTab() {}, clearAsk() {}, discount() {}, discountClear() {}, note() {}, noteClear() {}, requests() {}, park() {}, parked() {}, frame: () => true};</script>
     @endif
 </x-layouts.app>

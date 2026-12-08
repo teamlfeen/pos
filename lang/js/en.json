@@ -1691,5 +1691,18 @@
     "قبل :t": ":t ago",
     "فات موعده: :t": "Overdue: :t",
     ":d يوم": ":d d",
-    "حذف نقطة الاستلام «:n»؟": "Delete the pickup point “:n”?"
+    "حذف نقطة الاستلام «:n»؟": "Delete the pickup point “:n”?",
+    "آخر عقد على هذا الفرع": "Latest contract at this branch",
+    "إرجاع المعدات": "Return equipment",
+    "التأمين لدينا": "Deposit held",
+    "تسليم المعدات": "Hand over equipment",
+    "تعذّر تحميل العقود": "Couldn't load contracts",
+    "تعذّر حفظ المعدة.": "Couldn't save the equipment.",
+    "تمديد": "Extend",
+    "طباعة العقد": "Print contract",
+    "فتح على الصندوق": "Open at the register",
+    "لا توجد عقود مطابقة.": "No matching contracts.",
+    "لا توجد عقود مفتوحة على هذا الفرع.": "No open contracts at this branch.",
+    "لا توجد عقود.": "No contracts.",
+    "لا يوجد اتصال بالخادم.": "No connection to the server."
 }

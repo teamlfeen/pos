@@ -887,7 +887,6 @@
                 const btn = $('mCartBtn'); if (!btn) return;
                 if (btn.hasAttribute('data-always')) $('mSum').classList.toggle('hidden', !n); // سلة الشريط العلوي ظاهرة دائمًا، والمبلغ حين تمتلئ
                 else { btn.classList.toggle('hidden', !n); btn.classList.toggle('flex', !!n); }
-                $('mCartHint')?.classList.toggle('hidden', !!n);
                 $('mCount').textContent = n; $('mSum').textContent = money(sum); $('mCartSum').textContent = money(sum);
                 document.querySelectorAll('[data-cart-n]').forEach(e => { e.textContent = n; e.classList.toggle('hidden', !n); });
                 if (WAYS && $('mTotals')) {

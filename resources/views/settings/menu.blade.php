@@ -361,7 +361,7 @@
                 add.addEventListener('click', () => {
                     const i = 'n' + Date.now().toString(36);
                     list.insertAdjacentHTML('beforeend', tpl.innerHTML.replaceAll('__i__', i));
-                    const card = list.lastElementChild; card.querySelector('[data-pt-name]').required = true; wire(card); count();
+                    const card = list.lastElementChild; Object.assign(card.querySelector('[data-pt-name]'), {required: true, disabled: false}); // حقل القالب معطّل حتى يُنسخ wire(card); count();
                     window.placePickers?.(card); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); card.querySelector('[data-pt-name]').focus({ preventScroll: true });
                 });
                 count();

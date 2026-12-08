@@ -1372,6 +1372,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/quote', 'quote')->name('quote');
         Route::get('/pos', 'pos')->name('pos');
         Route::get('/pos/availability', 'availability')->name('pos.availability');
+        Route::get('/pos/contracts', 'posContracts')->middleware('throttle:120,1')->name('pos.contracts');
         Route::post('/pos/{register}', 'posCheckout')->wherePublicId('register')->middleware('throttle:60,1')->name('pos.checkout');
         Route::post('/pos/{register}/preview', 'posPreview')->wherePublicId('register')->middleware('throttle:240,1')->name('pos.preview');
         Route::get('/calendar', 'calendar')->name('calendar');

@@ -279,14 +279,7 @@ class RentalController extends Controller
             'c' => $contract,
             'late' => $contract?->status === 'active' ? Rentals::lateFees($contract, now()) : [],
             'done' => $request->filled('done') ? $this->scoped($u)->where('public_id', (string) $request->query('done'))->first() : null,
-            'items' => $items->map(fn (RentalItem $i) => [
-                'id' => $i->id, 'name' => $i->displayName(), 'cat' => $i->category ?: '', 'rates' => $i->rates(), 'pricing' => $i->pricing(), 'deposit' => (float) $i->deposit,
-                'serial' => $i->isSerial(), 'fleet' => $i->fleet(), 'units' => $i->units->map(fn ($x) => ['id' => $x->id, 'serial' => $x->serial])->values(),
-                // صورة بطاقة الصنف والملحقات المقترحة (TAS-3019)
-                'img' => $i->card?->thumbUrl(), 'acc' => array_values(array_intersect($i->accessories->pluck('id')->all(), $shown)),
-                // رمز الصنف وباركوداته للبحث كنقطة البيع (TAS-3232)
-                'sku' => $i->card?->sku ?? '', 'codes' => $i->card ? $i->card->barcodes->pluck('barcode')->filter()->values() : [],
-            ])->values(),
+            'items' => $items->map(fn (RentalItem $i) => $this->posItem($i, $shown))->values(),
             'canItems' => $u->can('stock') || $u->can('settings'),
             // مواقع الاستلام الأخرى (TAS-3004): مواقع فروع المستخدم غير موقع الصندوق
             'locations' => \App\Models\Location::with('branch:id,name')->whereIn('branch_id', $u->branchIds())->where('is_active', true)->where('id', '!=', (int) $register->location_id)
@@ -304,6 +297,80 @@ class RentalController extends Controller
             'services' => array_map(fn ($x) => ['key' => $x['key'], 'name' => Rentals::serviceName($x), 'price' => $x['price']], Rentals::services($u->establishment)),
             'menuOn' => RentalMenu::settings($u->establishment)['on'],
         ]);
+    }
+
+    /**
+     * نافذة «العقود» في نقطة التأجير (طلب حسن 09/12) كنافذة الفواتير في نقطة البيع: آخر عقد على فرع الصندوق بأزرار طباعته،
+     * ثم العقود بالحالة (المفتوحة، المحجوزة، المؤجَّرة، المتأخرة، المُرجَعة، الملغاة، الكل) مع البحث بالرقم أو العميل أو الجوال أو الرقم التسلسلي
+     */
+    public function posContracts(Request $request): JsonResponse
+    {
+        $u = $this->guard($request);
+        $register = CashRegister::forUser($u)->where('is_active', true)->findOrFail($request->integer('register'));
+        $state = (string) $request->query('state', 'open');
+        $state = $state === 'open' || $state === 'all' || isset(RentalContract::STATUSES[$state]) ? $state : 'open';
+        $q = mb_substr(trim((string) $request->query('q')), 0, 80);
+        $page = max(1, $request->integer('page', 1));
+        $per = 20;
+        $base = fn () => $this->scoped($u)->where('branch_id', $register->branch_id);
+        $rows = $base()->with('party:id,public_id,name,phone', 'rentInvoice:id,public_id,number', 'lines.item:id,name,name_en', 'lines.unit:id,serial')
+            ->when($state === 'open', fn ($x) => $x->whereIn('status', RentalContract::HOLDING))
+            ->when(isset(RentalContract::STATUSES[$state]), fn ($x) => $x->state($state))
+            ->when($q !== '', fn ($x) => $x->where(fn ($w) => $w->where('number', 'like', "%{$q}%")
+                ->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%"))
+                ->orWhereHas('lines.unit', fn ($p) => $p->where('serial', 'like', "%{$q}%"))))
+            // الأهم أولًا في المفتوحة: المتأخر ثم المحجوز ثم المؤجَّر بموعد الإرجاع، والباقي الأحدث أولًا
+            ->when($state === 'open', fn ($x) => $x->orderByRaw("CASE WHEN status = 'active' AND ends_at < ? THEN 0 WHEN status = 'reserved' THEN 1 ELSE 2 END", [now()])->orderBy('ends_at'),
+                fn ($x) => $x->latest('created_at'))->orderByDesc('id')
+            ->skip(($page - 1) * $per)->take($per + 1)->get();
+        $counts = ['open' => $base()->whereIn('status', RentalContract::HOLDING)->count()]
+            + collect(['reserved', 'active', 'overdue'])->mapWithKeys(fn ($s) => [$s => $base()->state($s)->count()])->all();
+        $last = $page === 1 && $q === '' ? $base()->with('party:id,public_id,name,phone', 'rentInvoice:id,public_id,number', 'lines.item:id,name,name_en', 'lines.unit:id,serial')->latest('id')->first() : null;
+
+        return response()->json([
+            'items' => $rows->take($per)->map(fn (RentalContract $c) => $this->posContract($c, $register))->values(),
+            'more' => $rows->count() > $per,
+            'counts' => $counts,
+            'last' => $last ? $this->posContract($last, $register) : null,
+        ]);
+    }
+
+    /** صف عقد في نافذة «العقود»: ما يعرضه الصف وما يتاح له من إجراءات */
+    private function posContract(RentalContract $c, CashRegister $register): array
+    {
+        $tz = config('app.display_timezone');
+        $state = $c->state();
+        $holding = in_array($c->status, RentalContract::HOLDING, true);
+
+        return [
+            'number' => $c->number, 'state' => $state, 'label' => __(RentalContract::STATUSES[$state]), 'badge' => $c->badgeClass(),
+            'party' => $c->party?->name, 'phone' => $c->party?->phone,
+            'from' => $c->starts_at?->timezone($tz)->format('Y-m-d H:i'), 'to' => $c->ends_at?->timezone($tz)->format('Y-m-d H:i'),
+            'total' => round((float) $c->rent_total - (float) $c->discount, 2), 'held' => $c->securityHeld(),
+            'items' => $c->lines->map(fn ($l) => $l->label().' × '.$l->quantity)->take(3)->implode('، ').($c->lines->count() > 3 ? '…' : ''),
+            // الإجراء الأساسي على الصندوق: تسليم المحجوز، وإرجاع المؤجَّر، وعرض المنتهي
+            'action' => match (true) { $c->status === 'reserved' => 'pickup', $c->status === 'active' => 'return', default => 'view' },
+            'can_extend' => $holding,
+            'open_url' => route('rentals.pos', ['register' => $register->id, 'q' => $c->number]),
+            'print_url' => route('rentals.print', $c),
+            'invoice_url' => $c->rentInvoice ? route('invoices.print', $c->rentInvoice) : null,
+            'show_url' => route('rentals.show', $c),
+        ];
+    }
+
+    /** معدة كما تحتاجها نقطة التأجير: الأسعار والتوفر والقطع والصورة والملحقات ورموز البحث */
+    private function posItem(RentalItem $i, array $shown): array
+    {
+        $i->loadMissing(['units' => fn ($x) => $x->where('status', 'available')->orderBy('serial'), 'card.barcodes:id,product_id,barcode', 'accessories']);
+
+        return [
+            'id' => $i->id, 'name' => $i->displayName(), 'cat' => $i->category ?: '', 'rates' => $i->rates(), 'pricing' => $i->pricing(), 'deposit' => (float) $i->deposit,
+            'serial' => $i->isSerial(), 'fleet' => $i->fleet(), 'units' => $i->units->map(fn ($x) => ['id' => $x->id, 'serial' => $x->serial])->values(),
+            // صورة بطاقة الصنف والملحقات المقترحة (TAS-3019)
+            'img' => $i->card?->thumbUrl(), 'acc' => array_values(array_intersect($i->accessories->pluck('id')->all(), $shown)),
+            // رمز الصنف وباركوداته للبحث كنقطة البيع (TAS-3232)
+            'sku' => $i->card?->sku ?? '', 'codes' => $i->card ? $i->card->barcodes->pluck('barcode')->filter()->values() : [],
+        ];
     }
 
     /** المتاح والسعر لكل المعدات في فترة واحدة (شبكة نقطة التأجير) */
@@ -569,7 +636,7 @@ class RentalController extends Controller
         ]);
     }
 
-    public function itemStore(Request $request): RedirectResponse
+    public function itemStore(Request $request): RedirectResponse|JsonResponse
     {
         $u = $this->manager($request);
         $item = DB::transaction(function () use ($request, $u) {
@@ -582,6 +649,13 @@ class RentalController extends Controller
 
             return $item;
         });
+
+        // الإضافة السريعة من بحث نقطة التأجير (طلب حسن 09/12): المعدة بشكلها في نقطة التأجير لتدخل السلة مباشرة
+        if ($request->wantsJson()) {
+            $shown = RentalItem::where('establishment_id', $u->establishment_id)->where('is_active', true)->pluck('id')->all();
+
+            return response()->json(['message' => __('أُضيفت المعدة «:name».', ['name' => $item->name]), 'item' => $this->posItem($item->fresh(), $shown)], 201);
+        }
 
         return back()->with('status', __('أُضيفت المعدة «:name».', ['name' => $item->name]));
     }

@@ -171,10 +171,15 @@ class PickupPointsTest extends TestCase
     {
         $this->save($this->three())->assertSessionHasNoErrors();
         $this->branch->update(['phone' => '0501112266']);
-        $this->get(route('branch.menu', $this->branch->menu_token))->assertOk()
+        $html = $this->get(route('branch.menu', $this->branch->menu_token))->assertOk()
             ->assertSee('data-cart-dock', false)->assertSee('id="mCartBtn"', false)->assertSee('عرض السلة')
             ->assertDontSee('mCartHint', false)->assertDontSee('اختر أصنافك من القائمة')
             // الاتصال باقٍ في أيقونات التواصل لا في الشريط
-            ->assertSee('data-contact="phone"', false)->assertDontSee('btn btn-ghost shrink-0', false);
+            ->assertSee('data-contact="phone"', false)->getContent();
+        // الشريط زر السلة وحده: لا اتصال ولا موقع قبله
+        $dock = \Illuminate\Support\Str::before(\Illuminate\Support\Str::after($html, 'data-cart-dock'), '</button>');
+        $this->assertStringContainsString('id="mCartBtn"', $dock);
+        $this->assertStringNotContainsString('tel:', $dock);
+        $this->assertSame(1, substr_count($dock, '<button'));
     }
 }

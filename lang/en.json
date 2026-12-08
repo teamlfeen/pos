@@ -18630,5 +18630,11 @@
     "الاستلام من هنا": "Pick up here",
     "ستستلم طلبك من «:p».": "You will pick up your order from “:p”.",
     "عرض على الخريطة": "View on map",
-    "نقطة الاستلام المختارة لم تعد متاحة. اختر نقطة أخرى.": "The selected pickup point is no longer available. Choose another one."
+    "نقطة الاستلام المختارة لم تعد متاحة. اختر نقطة أخرى.": "The selected pickup point is no longer available. Choose another one.",
+    "الإعداد الكامل للمعدة": "Full equipment setup",
+    "العقود (تسليم، تمديد، إرجاع)": "Contracts (hand over, extend, return)",
+    "بحث في العقود": "Search contracts",
+    "تُحفظ في المعدات وتُضاف إلى العقد الحالي.": "Saved to your equipment and added to the current contract.",
+    "حفظ وإضافة للعقد": "Save and add to contract",
+    "معدة جديدة": "New equipment"
 }

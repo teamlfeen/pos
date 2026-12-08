@@ -21,7 +21,7 @@
         <div class="space-y-3">
             <div>
                 <label class="label" for="pName-{{ $i }}">{{ __('اسم نقطة الاستلام') }}</label>
-                <input id="pName-{{ $i }}" name="{{ $n }}[name]" maxlength="80" class="input" value="{{ $p['name'] ?? '' }}" placeholder="{{ __('مثل: بوابة 3 — مجمع المطابخ') }}" data-pt-name @if ($i !== '__i__') required @endif>
+                <input id="pName-{{ $i }}" name="{{ $n }}[name]" maxlength="80" class="input" value="{{ $p['name'] ?? '' }}" placeholder="{{ __('مثل: بوابة 3 — مجمع المطابخ') }}" data-pt-name @if ($i !== '__i__') required @else disabled @endif>
                 @error("$e.name")<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
             </div>
             <div>
