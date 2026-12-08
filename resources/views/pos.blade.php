@@ -276,6 +276,8 @@
                         <button type="button" id="noteDel" class="grid size-7 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950" aria-label="{{ __('حذف الملاحظة') }}" title="{{ __('حذف الملاحظة') }}"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg></button>
                     </div>
                 <div id="termSt" class="mt-3 hidden rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" role="status" aria-live="polite"></div>
+                {{-- أسطر بأقل من التكلفة (TAS-3219): تنبيه أو منع قبل نافذة الدفع، والأسطر معلَّمة في السلة --}}
+                <div id="belowBox" class="mt-3 hidden items-start gap-2 rounded-xl border p-3 text-sm" role="status" aria-live="polite"></div>
                 <div id="err" class="mt-3 hidden rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"></div>
                 {{-- على الشاشات الأصغر من lg تنتقل هذه الأزرار كلها إلى الشريط الثابت أسفل الشاشة (بلا تكرار) --}}
                 </div>
@@ -995,7 +997,7 @@
         const LOY = @json($loyalty);
         const LISTS = @json($priceLists);
         const CAN_PRICE = @json($canPriceList); // تعديل سعر السطر (والصنف بلا سعر يكتب سعره أي بائع)
-        const BELOW_WARN = @json(\App\Services\BelowCost::mode(auth()->user()->establishment) === 'warn'); // تنبيه قبل البيع بأقل من التكلفة (TAS-3045)
+        const BELOW_MODE = @json(\App\Services\BelowCost::mode(auth()->user()->establishment)), BELOW_WARN = BELOW_MODE === 'warn'; // البيع بأقل من التكلفة (TAS-3045)
         const DISC_LIMIT = @json($discountLimit); // أعلى خصم يعطيه الكاشير على السطر (%)، null = بدون حد
         const PAY_POL = @json(\App\Support\SalesPolicy::for(auth()->user()->establishment)['pos']); // إظهار «على الحساب» و«اشترِ الآن وادفع لاحقًا» وتنبيه الدفع بلا عميل (TAS-2900، TAS-2889)
         // نوع الدفعة في القائمة (التحويل حسب نوع حسابه: بنك أو محفظة أو آجل)
@@ -1065,6 +1067,7 @@
         document.getElementById('weighForm').addEventListener('submit', e => { e.preventDefault(); const kg = Math.round(+$('wKg').value * 1000) / 1000; if (kg > 0) { add(weighing, kg); $('weighDlg').close(); focusScan(); } });
         const HAS_IMG = products.some(p => p.img);
         let belowOk = false; // أكّد الكاشير البيع بأقل من التكلفة لهذه الفاتورة
+        let below = {key: '', okKey: '', rows: [], blocked: false, timer: 0, seq: 0}; // نتيجة فحص السلة (TAS-3219)
         let approval = null, apPending = null; // موافقة المدير للفاتورة الحالية {token, approver, percent}
         let RST = null; // وضع المطعم (pos/restaurant-js)، وnull في التجزئة
         let soNow = []; // أوامر البيع المؤكدة لفرع الصندوق (requestId = q<id> عند إقفال أحدها)
@@ -1654,6 +1657,7 @@
                 </tr>`).join('');
             $('empty').classList.toggle('hidden', cart.length > 0);
             applyInvDisc(); renderInvDisc();
+            belowCheck(); belowPaint();
             const t = totals();
             $('tNet').textContent = money(t.net); $('tVat').textContent = money(t.vat); $('tTotal').textContent = money(t.total);
             // الإجمالي قبل الخصم (قبل الضريبة) والخصم كله: خصم السطر والعروض وخصم الفاتورة
@@ -2253,11 +2257,54 @@
         });
 
         // تنبيه البيع بأقل من التكلفة: الأصناف وخسارتها، ثم المتابعة بتأكيد أو الرجوع لمراجعة الأسعار
-        function askBelowCost(msgs) {
+        let bcThen = null;
+        function askBelowCost(msgs, then = submit) {
+            bcThen = then;
             $('bcInfo').innerHTML = msgs.map(m => `<li>${esc(m)}</li>`).join('');
             $('bcDlg').showModal(); $('bcBtn').focus();
         }
-        $('bcBtn').addEventListener('click', () => { belowOk = true; $('bcDlg').close(); submit(); });
+        $('bcBtn').addEventListener('click', () => { belowOk = true; below.okKey = below.key; $('bcDlg').close(); bcThen(); });
+
+        // فحص السلة قبل الدفع (TAS-3219): الخادم يسعّر السلة كما في البيع ويرد الأسطر التي سعرها بعد الخصم أقل من تكلفتها
+        const saleItems = () => cart.map(l => ({qid: l.so?.qid, product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, fulfilment: (f => f && f !== 'now' ? f : undefined)(fulOf(l)), quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined}));
+        const belowBody = () => ({cash_register_id: register, party_id: $('party').value || null, price_list_id: $('plSel')?.value || null, promo_code: codePromo?.code || null, tourist: tourist || undefined,
+            items: saleItems().map(({product_id, unit_id, quantity, price, discount, modifiers}) => ({product_id, unit_id, quantity, price, discount, modifiers}))});
+        const belowNow = () => BELOW_MODE !== 'allow' && cart.length ? JSON.stringify(belowBody()) : '';
+        function belowCheck() {
+            const key = belowNow();
+            if (key === below.key) return;
+            clearTimeout(below.timer);
+            if (!key) { Object.assign(below, {key: '', rows: [], blocked: false}); return; }
+            below.timer = setTimeout(async () => {
+                const seq = ++below.seq;
+                try {
+                    const res = await post(`{{ route('pos.below-cost') }}`, JSON.parse(key));
+                    if (!res.ok || seq !== below.seq) return;
+                    const d = await res.json();
+                    Object.assign(below, {key, rows: d.lines || [], blocked: !!d.blocked});
+                    if (below.okKey !== key) belowOk = false;
+                    belowPaint();
+                } catch { /* بلا اتصال: يبقى التحقق عند الدفع */ }
+            }, 350);
+        }
+        // تعليم الأسطر وتنبيه فوق زر الدفع، لنتيجة السلة الحالية فقط
+        function belowPaint() {
+            const rows = below.key && below.key === belowNow() ? below.rows : [], box = $('belowBox');
+            $('cart').querySelectorAll('[data-below]').forEach(el => el.remove());
+            $('cart').querySelectorAll('.pos-below').forEach(el => el.classList.remove('pos-below'));
+            rows.forEach(r => {
+                const el = $('cart').querySelector(`[data-row="${r.index}"]`);
+                if (!el) return;
+                el.classList.add('pos-below');
+                (el.querySelector('td.min-w-0') || el.querySelector('.min-w-0') || el).insertAdjacentHTML('beforeend', `<div data-below class="mt-1 flex items-center gap-1 text-xs font-semibold text-rose-700 dark:text-rose-400"><svg class="size-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>${esc(__('أقل من التكلفة'))}: <span class="tabular-nums">${esc(__('الصافي :net والتكلفة :cost').replace(':net', money(r.net)).replace(':cost', money(r.cost)))}</span></div>`);
+            });
+            const stop = below.blocked && !approval;
+            box.className = `mt-3 ${rows.length ? 'flex' : 'hidden'} items-start gap-2 rounded-xl border p-3 text-sm ` + (stop ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200' : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200');
+            if (rows.length) {
+                const n = rows.length, what = n === 1 ? __('سطر واحد سعره أقل من تكلفته') : __(':n أسطر سعرها أقل من تكلفتها').replace(':n', n);
+                box.innerHTML = `<svg class="mt-0.5 size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg><div><b>${esc(what)}</b>${esc(__('، '))}${esc(__('وهو معلَّم في السلة.'))} ${esc(stop ? __('البيع بخسارة ممنوع في إعدادات المنشأة: عدّل السعر أو الخصم، أو اطلب موافقة مدير.') : __('راجعه قبل الدفع، أو تابع إن كان البيع مقصودًا.'))}</div>`;
+            }
+        }
         $('bcDlg').addEventListener('close', () => { if (!belowOk) focusScan(); });
 
         async function submit() {
@@ -2289,7 +2336,7 @@
                 type: $('type').value,
                 restaurant: RST ? RST.payload() : undefined,
                 delivery: shipPayload(),
-                items: cart.map(l => ({qid: l.so?.qid, product_id: l.id, unit_id: l.unit_id, location_id: l.loc?.id || null, fulfilment: (f => f && f !== 'now' ? f : undefined)(fulOf(l)), quantity: +l.qty, price: l.manual ? +l.price : undefined, discount: r2((+l.discount || 0) + (l.idisc || 0)), serial_number: l.track ? null : (l.serial || null), serials: l.track ? l.serials : undefined, modifiers: l.mods ? l.mods.map(o => o.id) : undefined})),
+                items: saleItems(),
                 pay_link: isLink ? (isLater ? {methods: [linkDraft.later], phone: linkDraft.phone} : {methods: linkDraft.methods, phone: linkDraft.phone, via: linkDraft.via, minutes: linkDraft.minutes}) : undefined,
                 payments: pays.map(p => ({method: p.method, amount: +p.amount || 0, payment_terminal_id: p.method === 'card' ? p.payment_terminal_id : null, terminal_transaction: p.method === 'card' && p.tx?.amount === (+p.amount || 0) ? p.tx.uuid : null, financial_account_id: p.method === 'transfer' ? p.financial_account_id : null, reference: p.reference || null, due_date: p.method === 'credit' ? (p.due_date || dueDefault()) : null, gift_card: p.gift_card, gift_card_pin: p.gift_card_pin, ...(['cash', 'card', 'transfer'].includes(p.method) ? payExtras(p) : {})})),
             };
@@ -2847,6 +2894,11 @@
             if (!cart.length) return flash(__('السلة فارغة'));
             // التوصيل لعنوان العميل (TAS-2903): لا يُتابع بلا عميل
             if (!$('payBtn').disabled && !$('party').value && cart.some(l => fulOf(l) === 'delivery')) { flash(__('التوصيل يحتاج إلى عميل: اختر العميل أولًا.')); custWait = true; return document.getElementById('party-pk')?.click(); }
+            // أسطر بأقل من التكلفة (TAS-3219): المنع يوقف هنا، والتنبيه يُسأل عنه أولًا: قبل سؤال العميل ونافذة الدفع
+            if (below.rows.length && below.key === belowNow()) {
+                if (below.blocked && !approval) { flash(below.rows[0].message + ' ' + __('عدّل السعر أو الخصم، أو اطلب موافقة مدير.'), 'error'); return $('cart').querySelector('.pos-below')?.scrollIntoView({block: 'nearest'}); }
+                if (BELOW_WARN && !belowOk) return askBelowCost(below.rows.map(r => r.message), quickPay);
+            }
             if (!$('payBtn').disabled && custAskNeeded() && !Object.keys(shortages()).length) { custWait = false; $('custAsk').showModal(); return $('caGo').focus(); }
             if ($('payBtn').disabled) return flash(__('افتح وردية أولًا'));
             const short = Object.values(shortages());

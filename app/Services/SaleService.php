@@ -359,6 +359,37 @@ class SaleService
         }
     }
 
+    /**
+     * فحص السلة قبل الدفع (TAS-3219): الأسطر التي صافي وحدتها تحت تكلفتها بتسعير البيع نفسه (قائمة العميل، والعروض، وكود الخصم،
+     * ومستوى الولاء)، بفهارسها في السلة، فتعلّمها نقطة البيع قبل فتح نافذة الدفع. blocked = الإعداد «منع» والمستخدم بحد خصم.
+     *
+     * @return array{mode: string, blocked: bool, lines: list<array{index: int, message: string, net: float, cost: float, discounted: bool}>}
+     */
+    public function belowCostPreview(CashRegister $register, array $data, User $user): array
+    {
+        $est = $register->branch->establishment;
+        $mode = BelowCost::mode($est);
+        if ($mode === 'allow' || empty($data['items'])) {
+            return ['mode' => $mode, 'blocked' => false, 'lines' => []];
+        }
+        $party = isset($data['party_id']) ? Party::where('establishment_id', $est->id)->find($data['party_id']) : null;
+        $priceList = PriceLists::resolve($est->id, $party, (int) $register->branch_id, ! empty($data['price_list_id']) ? (int) $data['price_list_id'] : null);
+        $code = Promotions::normalize($data['promo_code'] ?? null);
+        if ($code && Promotions::byCode($est->id, (int) $register->branch_id, $code)[1]) {
+            $code = null;
+        }
+        $tourist = (bool) TouristSales::buyer($est, $data['tourist'] ?? null);
+        $lines = $this->lines($est, array_values($data['items']), (int) $register->branch_id, $priceList, null, $code, Loyalty::tierPromotion($party, $est), $tourist);
+        $out = [];
+        foreach ($lines as $i => $l) {
+            if ($row = BelowCost::lines([$l])[0] ?? null) {
+                $out[] = ['index' => $i, 'message' => BelowCost::message($row), 'net' => $row['net'], 'cost' => $row['cost'], 'discounted' => $row['discounted']];
+            }
+        }
+
+        return ['mode' => $mode, 'blocked' => $mode === 'block' && $out && PosApprovalService::limit($user) !== null, 'lines' => $out];
+    }
+
     public function priceLines($est, array $items, int $branchId, ?PriceList $list = null, $at = null, ?string $code = null): array
     {
         return $this->lines($est, $items, $branchId, $list, $at, $code);

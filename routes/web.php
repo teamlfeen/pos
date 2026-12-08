@@ -967,6 +967,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/pay-links/{payRequest}/expiry', [PosController::class, 'payLinkExpiry'])->middleware('throttle:20,1')->name('pos.pay-links.expiry');
     Route::post('/pos/orders/{quotation}/invoice', [PosOrderController::class, 'invoice'])->middleware('throttle:60,1')->name('pos.orders.invoice');
     Route::post('/pos/approve', [PosController::class, 'approve'])->name('pos.approve');
+    Route::post('/pos/below-cost', [PosController::class, 'belowCost'])->middleware('throttle:240,1')->name('pos.below-cost');
     Route::post('/pos/cash', [PosController::class, 'cash'])->middleware('throttle:30,1')->name('pos.cash');
     Route::post('/pos/voids', [PosController::class, 'voids'])->middleware('throttle:60,1')->name('pos.voids');
     Route::get('/pos/display', [PosController::class, 'display'])->name('pos.display');

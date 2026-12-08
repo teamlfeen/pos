@@ -57,6 +57,7 @@ use App\Services\RegisterSessionService;
 use App\Services\ReleaseSlips;
 use App\Services\Reservations;
 use App\Services\RestaurantOrders;
+use App\Services\BelowCost;
 use App\Services\SaleService;
 use App\Services\StockService;
 use App\Services\StorePayments;
@@ -341,13 +342,7 @@ class PosController extends Controller
     public function store(Request $request, SaleService $sales): JsonResponse
     {
         abort_unless($request->user()->can('sell'), 403);
-        $data = $request->validate(self::saleRules());
-        // تعديل السعر للمدير والمالك فقط، إلا الصنف بلا سعر (صفر) فيكتب الكاشير سعره
-        if (! $request->user()->can('price-override')) {
-            unset($data['price_list_id']); // اختيار القائمة يدويًا مثل تعديل السعر؛ قائمة العميل تنطبق تلقائيًا
-            $open = Product::where('establishment_id', $request->user()->establishment_id)->whereIn('id', array_column($data['items'], 'product_id'))->where('price', '<=', 0)->pluck('id')->all();
-            $data['items'] = array_map(fn ($i) => in_array((int) $i['product_id'], $open, true) ? $i : array_diff_key($i, ['price' => 1]), $data['items']);
-        }
+        $data = self::withoutOverrides($request, $request->validate(self::saleRules()));
         $data['enforce_discount_limit'] = true; // بدون صلاحية الخصم الحد صفر، وفوق الحد موافقة مدير
         $register = CashRegister::forUser($request->user())->findOrFail($data['cash_register_id']);
         $est = $request->user()->establishment_id;
@@ -999,6 +994,36 @@ class PosController extends Controller
         $party = Party::where('establishment_id', $user->establishment_id)->findOrFail($request->integer('party'));
 
         return response()->json(['goal' => CustomerGoals::progress($party, $user->establishment)]);
+    }
+
+    /** تعديل السعر للمدير والمالك فقط، إلا الصنف بلا سعر (صفر) فيكتب الكاشير سعره */
+    private static function withoutOverrides(Request $request, array $data): array
+    {
+        if (! $request->user()->can('price-override')) {
+            unset($data['price_list_id']); // اختيار القائمة يدويًا مثل تعديل السعر؛ قائمة العميل تنطبق تلقائيًا
+            $open = Product::where('establishment_id', $request->user()->establishment_id)->whereIn('id', array_column($data['items'], 'product_id'))->where('price', '<=', 0)->pluck('id')->all();
+            $data['items'] = array_map(fn ($i) => in_array((int) $i['product_id'], $open, true) ? $i : array_diff_key($i, ['price' => 1]), $data['items']);
+        }
+
+        return $data;
+    }
+
+    /**
+     * فحص السلة قبل الدفع (TAS-3219): الأسطر التي سعرها بعد الخصم أقل من تكلفتها، بتسعير البيع نفسه، لتعلّمها نقطة البيع
+     * وتنبّه أو تمنع قبل نافذة الدفع. خطأ في السلة (صنف موقوف، استدعاء…) يظهر عند الدفع كما هو، فلا يُرد هنا.
+     */
+    public function belowCost(Request $request, SaleService $sales): JsonResponse
+    {
+        abort_unless($request->user()->can('sell'), 403);
+        $keys = ['cash_register_id', 'party_id', 'price_list_id', 'promo_code', 'tourist'];
+        $rules = array_filter(self::saleRules(), fn ($k) => str_starts_with($k, 'items') || in_array(strtok($k, '.'), $keys, true), ARRAY_FILTER_USE_KEY);
+        $data = self::withoutOverrides($request, $request->validate($rules));
+        $register = CashRegister::forUser($request->user())->findOrFail($data['cash_register_id']);
+        try {
+            return response()->json($sales->belowCostPreview($register, $data, $request->user()));
+        } catch (ValidationException) {
+            return response()->json(['mode' => BelowCost::mode($register->branch->establishment), 'blocked' => false, 'lines' => []]);
+        }
     }
 
     public static function saleRules(): array

@@ -1656,5 +1656,13 @@
     "تعذّر تحميل المتاجر، حدّث الصفحة.": "Could not load the businesses. Refresh the page.",
     "رجوع إلى النتائج": "Back to results",
     "الخريطة غير متاحة الآن، والمتاجر في القائمة.": "The map is unavailable right now; the businesses are in the list.",
-    "التفاصيل": "Details"
+    "التفاصيل": "Details",
+    "أقل من التكلفة": "Below cost",
+    "الصافي :net والتكلفة :cost": "net :net, cost :cost",
+    "سطر واحد سعره أقل من تكلفته": "One line is priced below its cost",
+    ":n أسطر سعرها أقل من تكلفتها": ":n lines are priced below their cost",
+    "وهو معلَّم في السلة.": "and it is marked in the cart.",
+    "البيع بخسارة ممنوع في إعدادات المنشأة: عدّل السعر أو الخصم، أو اطلب موافقة مدير.": "Selling at a loss is not allowed in your settings: change the price or discount, or ask a manager to approve.",
+    "راجعه قبل الدفع، أو تابع إن كان البيع مقصودًا.": "Review it before payment, or continue if the sale is intended.",
+    "عدّل السعر أو الخصم، أو اطلب موافقة مدير.": "Change the price or discount, or ask a manager to approve."
 }

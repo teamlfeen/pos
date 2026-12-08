@@ -89,7 +89,7 @@ class BelowCostTest extends TestCase
         $this->sale($this->cashier)->assertCreated();
         $this->sale($this->cashier, ['below_cost_ok' => false, 'offline_at' => now()->subMinutes(5)->toIso8601String()])->assertCreated();
         // نقطة البيع تعرف الإعداد وفيها نافذة التأكيد
-        $this->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('id="bcDlg"', false)->assertSee('const BELOW_WARN = true', false);
+        $this->get(route('pos', ['register' => $this->register->id]))->assertOk()->assertSee('id="bcDlg"', false)->assertSee('const BELOW_MODE = "warn"', false);
     }
 
     public function test_block_stops_the_cashier_with_a_clear_message_but_not_the_owner(): void
@@ -129,5 +129,69 @@ class BelowCostTest extends TestCase
 
         $this->mode('allow');
         $this->postJson(route('quotations.preview'), ['branch_id' => $this->register->branch_id, 'items' => $items])->assertJsonPath('below_cost', []);
+    }
+
+    /** TAS-3219: فحص السلة قبل الدفع يرد الأسطر التي سعرها بعد الخصم أقل من التكلفة بفهارسها، والمنع لمن له حد خصم */
+    public function test_cart_check_marks_the_losing_line_before_payment(): void
+    {
+        $ok = Product::where('establishment_id', $this->owner->establishment_id)->where('is_active', true)->where('cost', '>', 0)
+            ->whereColumn('price', '>', 'cost')->whereKeyNot($this->product->id)->where('has_variants', false)->firstOrFail();
+        $ok->update(['price' => (float) $ok->cost * 3]);
+        $cart = fn (array $extra = []) => ['cash_register_id' => $this->register->id, 'items' => [
+            ['product_id' => $ok->id, 'quantity' => 1], ['product_id' => $this->product->id, 'quantity' => 1],
+        ]] + $extra;
+
+        $this->actingAs($this->cashier)->postJson(route('pos.below-cost'), $cart())->assertOk()->assertJson(['mode' => 'allow', 'blocked' => false, 'lines' => []]);
+
+        $this->mode('warn');
+        $res = $this->postJson(route('pos.below-cost'), $cart())->assertOk()->assertJson(['mode' => 'warn', 'blocked' => false]);
+        $this->assertSame([1], array_column($res->json('lines'), 'index'));
+        $this->assertEquals([95.65, 100], [$res->json('lines.0.net'), $res->json('lines.0.cost')]);
+        $this->assertStringContainsString('بأقل من تكلفته', $res->json('lines.0.message'));
+        // الخصم على السطر الرابح يجعله خاسرًا أيضًا
+        $deep = $this->postJson(route('pos.below-cost'), ['cash_register_id' => $this->register->id, 'items' => [
+            ['product_id' => $ok->id, 'quantity' => 1, 'discount' => round((float) $ok->price, 2) - 0.01], ['product_id' => $this->product->id, 'quantity' => 1, 'discount' => 0],
+        ]])->json('lines');
+        $this->assertSame([0, 1], array_column($deep, 'index'));
+        $this->assertTrue($deep[0]['discounted']);
+
+        // سعر يكتبه الكاشير بلا صلاحية تعديل السعر لا يُحتسب، كما في البيع
+        $this->assertSame([1], array_column($this->postJson(route('pos.below-cost'), ['cash_register_id' => $this->register->id, 'items' => [
+            ['product_id' => $ok->id, 'quantity' => 1, 'price' => 0.5], ['product_id' => $this->product->id, 'quantity' => 1],
+        ]])->json('lines'), 'index'));
+
+        // المنع: الكاشير بحد خصم ممنوع، والمالك بلا حد يتجاوزه
+        $this->mode('block');
+        $this->postJson(route('pos.below-cost'), $cart())->assertJson(['mode' => 'block', 'blocked' => true]);
+        $this->actingAs($this->owner)->postJson(route('pos.below-cost'), $cart())->assertJson(['mode' => 'block', 'blocked' => false]);
+
+        // خطأ في السلة لا يُرد هنا (يظهر عند الدفع)، والصندوق لغير صاحبه 404
+        $this->actingAs($this->cashier)->postJson(route('pos.below-cost'), ['cash_register_id' => $this->register->id, 'items' => [['product_id' => 999999, 'quantity' => 1]]])
+            ->assertOk()->assertJson(['lines' => []]);
+        $other = CashRegister::whereNotIn('branch_id', $this->cashier->branchIds())->value('id');
+        if ($other) {
+            $this->postJson(route('pos.below-cost'), ['cash_register_id' => $other] + $cart())->assertNotFound();
+        }
+        $this->postJson(route('pos.below-cost'), ['cash_register_id' => $this->register->id])->assertUnprocessable()->assertJsonValidationErrors('items');
+    }
+
+    /** TAS-3219: نقطة البيع تعلم الوضع وتفحص السلة، وطلب الموظف يعلّم السطر الخاسر، وتحصيله يحترم تأكيد الكاشير */
+    public function test_pos_page_staff_request_and_its_collection_follow_the_setting(): void
+    {
+        $this->mode('warn');
+        $this->actingAs($this->cashier)->get(route('pos', ['register' => $this->register->id]))->assertOk()
+            ->assertSee(route('pos.below-cost', [], false), false)->assertSee('id="belowBox"', false)->assertSee('const BELOW_MODE = "warn"', false);
+
+        $employee = User::create(['establishment_id' => $this->owner->establishment_id, 'name' => 'موظف صالة', 'email' => 'emp3219@sabeel.test', 'role' => 'employee', 'password' => 'Emp@12345']);
+        $employee->branches()->attach($this->register->branch_id, ['role' => 'employee']);
+        $this->actingAs($employee, 'sanctum')->postJson('/api/v1/invoice-requests', ['cash_register_id' => $this->register->id, 'items' => [['product_id' => $this->product->id, 'quantity' => 1]]])
+            ->assertCreated()->assertJsonPath('data.below_cost_mode', 'warn')
+            ->assertJsonPath('data.items.0.below_cost', fn ($m) => is_string($m) && str_contains($m, 'بأقل من تكلفته'));
+        $req = \App\Models\InvoiceRequest::latest('id')->firstOrFail();
+
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($this->cashier)->postJson(route('invoice-requests.accept', $req), ['below_cost_ok' => false, 'payments' => [['method' => 'cash', 'amount' => 110]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('below_cost');
+        $this->postJson(route('invoice-requests.accept', $req), ['below_cost_ok' => true, 'payments' => [['method' => 'cash', 'amount' => 110]]])->assertCreated();
     }
 }
