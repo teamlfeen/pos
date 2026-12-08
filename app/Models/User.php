@@ -86,6 +86,17 @@ class User extends Authenticatable
         return $this->hasMany(ApiSession::class);
     }
 
+    /** مدة بقاء الإشعار في الجرس بعد فتحه (TAS-3235) */
+    public const BELL_READ_HOURS = 24;
+
+    /** إشعارات الجرس: غير المقروء أولًا، ثم ما فُتح خلال آخر 24 ساعة، والأحدث أولًا */
+    public function bellNotifications(int $limit = 8): \Illuminate\Support\Collection
+    {
+        return $this->notifications()->reorder()
+            ->where(fn ($q) => $q->whereNull('read_at')->orWhere('read_at', '>=', now()->subHours(self::BELL_READ_HOURS)))
+            ->orderByRaw('CASE WHEN read_at IS NULL THEN 0 ELSE 1 END')->latest()->limit($limit)->get();
+    }
+
     /** مدعو لم يعيّن كلمة مروره بعد */
     public function isPendingInvite(): bool
     {

@@ -396,19 +396,20 @@
                     @endif
                 @endif
                 {{-- الجرس: تنبيهات تحتاج إجراء حسب الصلاحية --}}
-                @php $alerts = \App\Support\UserPrefs::bellAlerts($u, \App\Support\Alerts::for($u)); $urgent = collect($alerts)->whereIn('level', ['bad', 'warn'])->count(); $mine = $u->unreadNotifications()->limit(6)->get(); $bell = count($alerts) + $mine->count(); @endphp
+                @php $alerts = \App\Support\UserPrefs::bellAlerts($u, \App\Support\Alerts::for($u)); $urgent = collect($alerts)->whereIn('level', ['bad', 'warn'])->count(); $mine = $u->bellNotifications(); $unread = $mine->whereNull('read_at')->count(); $bell = count($alerts) + $unread; @endphp
                 <details class="relative" data-dropdown>
                     <summary data-bell="{{ $bell }}" class="relative grid size-10 cursor-pointer list-none place-items-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800" title="{{ __('التنبيهات') }}" aria-label="{{ __('التنبيهات') }}">
                         <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1112 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 004 0"/></svg>
-                        @if ($bell)<span @class(['absolute -end-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold text-white tabular-nums', 'bg-rose-600' => $urgent || $mine->isNotEmpty(), 'bg-slate-500' => ! $urgent && $mine->isEmpty()])>{{ $bell }}</span>@endif
+                        @if ($bell)<span @class(['absolute -end-0.5 -top-0.5 grid min-w-5 place-items-center rounded-full px-1 text-[11px] font-bold text-white tabular-nums', 'bg-rose-600' => $urgent || $unread, 'bg-slate-500' => ! $urgent && ! $unread])>{{ $bell }}</span>@endif
                     </summary>
                     <div class="fixed inset-x-3 top-16 z-20 max-h-[70vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl sm:absolute sm:inset-x-auto sm:end-0 sm:top-auto sm:mt-2 sm:w-96 dark:border-slate-700 dark:bg-slate-900">
                         @if ($mine->isNotEmpty())
-                            <div class="flex items-center justify-between px-3 py-2"><span class="text-sm font-semibold">{{ __('إشعاراتي') }}</span><form method="POST" action="{{ route('my-notifications.read-all') }}">@csrf<button class="text-xs text-slate-500 hover:underline">{{ __('تعليم الكل كمقروء') }}</button></form></div>
+                            <div class="flex items-center justify-between px-3 py-2"><span class="text-sm font-semibold">{{ __('إشعاراتي') }}</span>@if ($unread)<form method="POST" action="{{ route('my-notifications.read-all') }}">@csrf<button class="text-xs text-slate-500 hover:underline">{{ __('تعليم الكل كمقروء') }}</button></form>@endif</div>
+                            {{-- المقروء يبقى 24 ساعة بعد فتحه بشكل باهت بلا نقطة (TAS-3235) --}}
                             @foreach ($mine as $n)
-                                <a href="{{ route('my-notifications.open', $n->id) }}" class="flex items-start gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800">
-                                    <span @class(['mt-1.5 size-2 shrink-0 rounded-full', 'bg-emerald-500' => ($n->data['tone'] ?? '') === 'good', 'bg-rose-500' => ($n->data['tone'] ?? '') === 'bad', 'bg-slate-400' => ! in_array($n->data['tone'] ?? '', ['good', 'bad'], true)])></span>
-                                    <span class="min-w-0 flex-1"><span class="block text-sm font-medium">{{ $n->data['title'] ?? '' }}</span><span class="block text-xs text-slate-500">{{ $n->data['body'] ?? '' }}</span></span>
+                                <a href="{{ route('my-notifications.open', $n->id) }}" @class(['flex items-start gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-800', 'opacity-60' => $n->read_at]) data-notif="{{ $n->read_at ? 'read' : 'unread' }}">
+                                    <span @class(['mt-1.5 size-2 shrink-0 rounded-full', 'border border-slate-300 dark:border-slate-600' => $n->read_at, 'bg-emerald-500' => ! $n->read_at && ($n->data['tone'] ?? '') === 'good', 'bg-rose-500' => ! $n->read_at && ($n->data['tone'] ?? '') === 'bad', 'bg-slate-400' => ! $n->read_at && ! in_array($n->data['tone'] ?? '', ['good', 'bad'], true)])></span>
+                                    <span class="min-w-0 flex-1"><span @class(['block text-sm', 'font-medium' => ! $n->read_at])>{{ $n->data['title'] ?? '' }}</span><span class="block text-xs text-slate-500">{{ $n->data['body'] ?? '' }}</span></span>
                                     <span class="whitespace-nowrap text-[11px] text-slate-400">{{ $n->created_at->diffForHumans(short: true) }}</span>
                                 </a>
                             @endforeach
