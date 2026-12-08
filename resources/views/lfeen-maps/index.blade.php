@@ -41,7 +41,7 @@
             /* متجر مختار من الخريطة: بطاقة عائمة بدل الدرج (طلب حسن 08/12) */
             .lm-panel[data-sheet=none] { height: 0 !important; background: transparent; box-shadow: none; }
             .lm-panel[data-sheet=none] > :not([data-top]) { display: none; }
-            body:has([data-sheet=none]) { --sheet-h: var(--card-h, 0px); }
+            body:has([data-sheet=none]) { --sheet-h: var(--card-h, 2.25rem); } /* فوق شعار الخريطة وروابطها */
             /* زر «القائمة» يظهر حين تكون الخريطة وحدها (لا درج ولا بطاقة) */
             body:not(:has([data-sheet=none])) [data-list-open], body:has([data-card]:not(.hidden)) [data-list-open] { display: none; }
         }
@@ -173,7 +173,7 @@
     <div class="absolute inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 hidden rounded-3xl bg-white p-4 shadow-xl ring-1 ring-black/5 lg:!hidden dark:bg-slate-900 dark:ring-white/10" role="dialog" aria-labelledby="lmCardName" tabindex="-1" data-card></div>
 
     {{-- فتح قائمة المتاجر على الجوال --}}
-    <button type="button" class="absolute inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-20 mx-auto flex w-fit items-center gap-2 rounded-full bg-slate-900 px-5 py-3 text-sm font-bold text-white shadow-lg lg:!hidden dark:bg-white dark:text-slate-900" data-list-open>
+    <button type="button" class="absolute inset-x-0 bottom-[calc(2.5rem+env(safe-area-inset-bottom))] z-20 mx-auto flex w-fit items-center gap-2 rounded-full bg-slate-900 px-5 py-3 text-sm font-bold text-white shadow-lg lg:!hidden dark:bg-white dark:text-slate-900" data-list-open>
         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
         {{ __('قائمة المتاجر') }} <span class="tabular-nums opacity-70" data-count-pill>({{ $count }})</span>
     </button>
