@@ -66,6 +66,7 @@
                                                 <li class="flex flex-wrap gap-1 pt-1">
                                                     @forelse ($off as $l)<span class="chip !py-0.5 text-xs line-through opacity-60">{{ __($l) }}</span>@empty<span class="text-xs text-slate-500">{{ __('كل العناصر ظاهرة') }}</span>@endforelse
                                                     @if (PT::isThermal((string) $f))<span class="chip !py-0.5 text-xs">{{ __('الخط') }}: {{ __(PT::FONTS[$o['font']]) }}</span>@endif
+                                                    @if (PT::hasBanner($o))<span class="chip !py-0.5 text-xs">{{ __('لافتة الإيصال') }}: {{ Str::limit($o['banner_title'] ?? $o['banner_tagline'] ?? $o['banner_text'] ?? $o['banner_box_title'] ?? $o['banner_box_text'], 30) }}</span>@endif
                                                 </li>
                                             @elseif ($o['note'])
                                                 <li class="line-clamp-2 text-xs text-slate-500">{{ __('ملاحظة') }}: {{ $o['note'] }}</li>
@@ -238,6 +239,22 @@
                     @if ($isInvoice)
                     @include('settings.print-layout')
                     <div data-only="thermal"><label class="label">{{ __('حجم الخط') }}</label><select name="font" class="input">@foreach (PT::FONTS as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                    {{-- لافتة الإيصال (TAS-3226): رسالة بارزة فوق الشعار، ولا تُطبع إن خلت نصوصها --}}
+                    <fieldset data-only="thermal" data-banner class="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                        <legend class="px-1 font-bold">{{ __('لافتة الإيصال') }}</legend>
+                        <p class="text-xs text-slate-500">{{ __('رسالة بارزة فوق الشعار، مثل تهنئة بمناسبة أو حملة أو عرض. اترك النصوص فارغة لإخفائها.') }}</p>
+                        <div><label class="label">{{ __('عنوان اللافتة') }}</label><textarea name="banner_title" class="input" rows="2" maxlength="120" placeholder="{{ __('مثل: كل عام وأنتم بخير') }}"></textarea></div>
+                        <div><label class="label">{{ __('نص اللافتة') }}</label><textarea name="banner_text" class="input" rows="3" maxlength="600"></textarea></div>
+                        <div><label class="label">{{ __('سطر بارز') }}</label><input name="banner_tagline" class="input" maxlength="160"></div>
+                        <div><label class="label">{{ __('عنوان الصندوق') }}</label><input name="banner_box_title" class="input" maxlength="120"></div>
+                        <div><label class="label">{{ __('نص الصندوق') }}</label><textarea name="banner_box_text" class="input" rows="2" maxlength="400"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('يُطبع داخل إطار بزوايا مستديرة تحت السطر البارز.') }}</p></div>
+                        <div class="grid gap-2 sm:grid-cols-3">
+                            <div><label class="label">{{ __('حجم العنوان') }}</label><select name="banner_size" class="input">@foreach (PT::BANNER_SIZES as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                            <div><label class="label">{{ __('الإطار') }}</label><select name="banner_frame" class="input">@foreach (PT::BANNER_FRAMES as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                            <div><label class="label">{{ __('مكان اللافتة') }}</label><select name="banner_place" class="input">@foreach (PT::BANNER_PLACES as $v => $l)<option value="{{ $v }}">{{ __($l) }}</option>@endforeach</select></div>
+                        </div>
+                        <p class="text-xs text-slate-500">{{ __('إذا كان الشعار في مكان اللافتة نفسه، يُطبع داخل إطارها تحت الرسالة.') }}</p>
+                    </fieldset>
                     <div><label class="label">{{ __('رسالة ختامية خاصة بالقالب') }}</label><input name="closing" class="input" maxlength="300" placeholder="{{ $terms['closing'] }}"><p class="mt-1 text-xs text-slate-500">{{ __('اتركها فارغة لتُطبع الرسالة العامة.') }}</p></div>
                     @else
                     <div><label class="label">{{ __('ملاحظة في آخر المستند') }}</label><textarea name="note" class="input" rows="3" maxlength="500" placeholder="{{ __('مثل: شروط التسليم، أو رقم الحساب البنكي، أو تعليمات للمستلم') }}"></textarea><p class="mt-1 text-xs text-slate-500">{{ __('تُطبع في هذا المستند وحده، فوق رسالة التذييل.') }}</p></div>
@@ -252,7 +269,7 @@
             </div>
         </x-form-dialog>
         <script>
-            const TPL = { urls: @js((object) $sample['urls']), invoice: @js($isInvoice), sizes: @js(InvoiceTerms::LOGO_SIZES), store: @js(route('print-templates.store')), copyOf: @js(__('نسخة من :name')) };
+            const TPL = { urls: @js((object) $sample['urls']), invoice: @js($isInvoice), sizes: @js(InvoiceTerms::LOGO_SIZES), store: @js(route('print-templates.store')), copyOf: @js(__('نسخة من :name')), banner: @js(array_keys(PT::banner([], '80'))) };
             let tplKey = null, tplTimer = null;
             // t: بيانات البطاقة (التعديل أو النسخ)، وبدونها قالب جديد من القياسي للنوع
             function tplOpen(t, format = null, copy = false) {
@@ -273,7 +290,7 @@
             function tplSync() {
                 const form = document.querySelector('#dlg-tpl form'), f = form.elements.format.value, g = f === 'a4' ? 'a4' : 'thermal';
                 // عناصر النوع غير الظاهر لا تُرسل
-                form.querySelectorAll('[data-only]').forEach((el) => { el.hidden = el.dataset.only !== g; el.querySelectorAll('input, select').forEach((i) => { i.disabled = el.hidden || i.hasAttribute('data-locked'); }); });
+                form.querySelectorAll('[data-only]').forEach((el) => { el.hidden = el.dataset.only !== g; el.querySelectorAll('input, select, textarea').forEach((i) => { i.disabled = el.hidden || i.hasAttribute('data-locked'); }); });
                 const place = form.elements.logo_place;
                 [...place.options].forEach((o) => { o.hidden = o.dataset.g !== g; });
                 if (place.selectedOptions[0]?.dataset.g !== g) place.value = [...place.options].find((o) => o.dataset.g === g).value;
@@ -297,6 +314,7 @@
                         q.set('preview[show_terms]', shown.includes('terms') ? 1 : 0);
                         ['show_sku', 'show_barcode'].forEach((k) => { if (list.querySelector(`input[value="${k}"]`)) q.set(`preview[${k}]`, shown.includes(k) ? 1 : 0); });
                         if (f === 'a4') q.set('preview[header]', form.elements.header.value);
+                        else TPL.banner.forEach((k) => q.set(`preview[${k}]`, form.elements[k].value));
                     }
                     document.querySelector('[data-tpl-wait]').hidden = false;
                     frame.src = base + (base.includes('?') ? '&' : '?') + q;

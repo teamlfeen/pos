@@ -18517,5 +18517,20 @@
     "يصل رمز من أبشر إلى الجوال المسجّل في أبشر لصاحب الهوية، لا إلى جوال تكتبه هنا.": "A code from Absher reaches the ID holder's mobile registered in Absher, not a number you type here.",
     "يعمل الإرسال التجريبي بعد اختيار الوضع وحفظ المفاتيح.": "Test sending works after you choose the mode and save the keys.",
     "يكتب التاجر رقم هوية المالك أو المفوض في طلب التوثيق.": "The merchant enters the owner's or delegate's ID number in the verification request.",
-    "يتحقق التاجر من هويته برمز يصل إلى جواله المسجّل في أبشر، قبل إرسال طلب التوثيق وإضافة حساب التسوية.": "The merchant verifies their identity with a code sent to their mobile registered in Absher, before sending the verification request and adding the settlement account."
+    "يتحقق التاجر من هويته برمز يصل إلى جواله المسجّل في أبشر، قبل إرسال طلب التوثيق وإضافة حساب التسوية.": "The merchant verifies their identity with a code sent to their mobile registered in Absher, before sending the verification request and adding the settlement account.",
+    "لافتة الإيصال": "Receipt banner",
+    "رسالة بارزة فوق الشعار، مثل تهنئة بمناسبة أو حملة أو عرض. اترك النصوص فارغة لإخفائها.": "A prominent message above the logo, such as a greeting, a campaign or an offer. Leave the texts empty to hide it.",
+    "سطر بارز": "Highlighted line",
+    "عنوان الصندوق": "Box title",
+    "نص الصندوق": "Box text",
+    "يُطبع داخل إطار بزوايا مستديرة تحت السطر البارز.": "Printed in a rounded frame below the highlighted line.",
+    "إذا كان الشعار في مكان اللافتة نفسه، يُطبع داخل إطارها تحت الرسالة.": "When the logo is in the same position as the banner, it is printed inside the banner frame below the message.",
+    "مثل: كل عام وأنتم بخير": "e.g. Season’s greetings",
+    "خط متصل": "Solid line",
+    "خط متقطع": "Dashed line",
+    "خط مزدوج": "Double line",
+    "آخر الإيصال": "End of the receipt",
+    "عنوان اللافتة": "Banner title",
+    "نص اللافتة": "Banner text",
+    "مكان اللافتة": "Banner position"
 }

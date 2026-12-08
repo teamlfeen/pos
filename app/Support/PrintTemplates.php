@@ -136,6 +136,23 @@ class PrintTemplates
         'logo,qr,title' => 'الشعار يمينًا، والرمز وسطًا، والعنوان يسارًا',
     ];
 
+    /**
+     * لافتة الإيصال الحراري (TAS-3226): رسالة بارزة فوق الشعار (تهنئة، حملة، عرض…) بعنوان كبير ونص وسطر بارز وصندوق مؤطّر.
+     * النصوص في banner_* بحدودها، والفارغة لا تُطبع، واللافتة كلها لا تُطبع بلا نص.
+     */
+    public const BANNER_TEXTS = ['banner_title' => 120, 'banner_text' => 600, 'banner_tagline' => 160, 'banner_box_title' => 120, 'banner_box_text' => 400];
+
+    /** حجم عنوان اللافتة: معامل حجم الخط */
+    public const BANNER_SIZES = ['md' => 'عادي', 'lg' => 'كبير', 'xl' => 'كبير جدًا'];
+
+    public const BANNER_SCALE = ['md' => 1.5, 'lg' => 2.1, 'xl' => 2.8];
+
+    /** الإطار حول اللافتة والشعار معها حين يجاورها */
+    public const BANNER_FRAMES = ['solid' => 'خط متصل', 'dashed' => 'خط متقطع', 'double' => 'خط مزدوج', 'none' => 'بلا إطار'];
+
+    /** مكان اللافتة: أعلى الإيصال فوق الشعار، أو آخره */
+    public const BANNER_PLACES = ['top' => 'أعلى الإيصال', 'bottom' => 'آخر الإيصال'];
+
     /** أقسام A4 ذات الجهتين التي يعكسها القالب: البائع والمشتري، والدفع والإجماليات */
     public const SWAPPABLE = ['parties', 'summary'];
 
@@ -248,7 +265,30 @@ class PrintTemplates
             'hide' => self::hidden($o['hide'] ?? [], $format),
             'header' => isset(self::HEADERS[$o['header'] ?? '']) ? $o['header'] : array_key_first(self::HEADERS),
             'swap' => $format === 'a4' ? array_values(array_intersect(self::SWAPPABLE, is_string($o['swap'] ?? null) ? explode(',', $o['swap']) : (array) ($o['swap'] ?? []))) : [],
+        ] + self::banner($o, $format);
+    }
+
+    /** خيارات لافتة الإيصال بعد التحقق (الحراري فقط، وفي A4 فارغة) */
+    public static function banner(array $o, string $format): array
+    {
+        $thermal = self::isThermal($format);
+        $out = [];
+        foreach (self::BANNER_TEXTS as $k => $max) {
+            $out[$k] = $thermal ? (mb_substr(trim(str_replace("\r\n", "\n", (string) ($o[$k] ?? ''))), 0, $max) ?: null) : null;
+        }
+        $pick = fn (array $opts, string $k) => isset($opts[$o[$k] ?? '']) ? $o[$k] : array_key_first($opts);
+
+        return $out + [
+            'banner_size' => $pick(self::BANNER_SIZES, 'banner_size'),
+            'banner_frame' => $pick(self::BANNER_FRAMES, 'banner_frame'),
+            'banner_place' => $pick(self::BANNER_PLACES, 'banner_place'),
         ];
+    }
+
+    /** في اللافتة نص يُطبع */
+    public static function hasBanner(array $o): bool
+    {
+        return collect(self::BANNER_TEXTS)->keys()->contains(fn ($k) => filled($o[$k] ?? null));
     }
 
     /** قوالب المنشأة مع القياسي أولًا لكل نوع: [format => [['key', 'name', 'options', 'model'], …]] */

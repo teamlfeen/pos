@@ -100,7 +100,7 @@ class PrintTemplateController extends Controller
         $inv['logo_size'][$format] = $o['logo_size'];
         $inv['logo_place'][$format] = $o['logo_place'];
         $inv['footer_place'][$format] = $o['footer_place'];
-        $inv['standard'][$format] = array_intersect_key($o, array_flip(['show_terms', 'show_sku', 'show_barcode', 'font', 'closing', 'order', 'hide', 'header', 'swap']));
+        $inv['standard'][$format] = array_intersect_key($o, array_flip(['show_terms', 'show_sku', 'show_barcode', 'font', 'closing', 'order', 'hide', 'header', 'swap', ...array_keys(PrintTemplates::banner([], (string) $format))]));
         $est->update(['settings' => array_merge($est->settings ?? [], ['invoice' => $inv])]);
 
         return back()->with('status', __('تم حفظ القالب القياسي (:format).', ['format' => __(PrintTemplates::FORMATS[$format])]));
@@ -175,7 +175,11 @@ class PrintTemplateController extends Controller
             'order' => ['nullable', 'array', 'max:20'], 'order.*' => ['string', 'max:24'],
             'header' => ['nullable', Rule::in(array_keys(PrintTemplates::HEADERS))],
             'swap' => ['nullable', 'array'], 'swap.*' => [Rule::in(PrintTemplates::SWAPPABLE)],
-        ];
+            // لافتة الإيصال الحراري (TAS-3226)
+            'banner_size' => ['nullable', Rule::in(array_keys(PrintTemplates::BANNER_SIZES))],
+            'banner_frame' => ['nullable', Rule::in(array_keys(PrintTemplates::BANNER_FRAMES))],
+            'banner_place' => ['nullable', Rule::in(array_keys(PrintTemplates::BANNER_PLACES))],
+        ] + collect(PrintTemplates::BANNER_TEXTS)->map(fn ($max) => ['nullable', 'string', 'max:'.$max])->all();
     }
 
     /** المستند من الطلب (document)، والافتراضي الفاتورة */

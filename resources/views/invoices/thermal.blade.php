@@ -55,8 +55,14 @@
 @endunless
 <div class="r" style="position:relative">
 @include('invoices.partials.returned-mark', ['thermal' => true])
-    @php $place = ['logo' => $terms['logo_place'][(string) $w] ?? 'top', 'footer' => $terms['footer_place'][(string) $w] ?? 'bottom']; @endphp
-    @if ($terms['logo'] && $place['logo'] === 'top')<div class="c" style="margin-bottom:3px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
+    @php
+        $place = ['logo' => $terms['logo_place'][(string) $w] ?? 'top', 'footer' => $terms['footer_place'][(string) $w] ?? 'bottom'];
+        // لافتة القالب (TAS-3226) في مكانها، والشعار المجاور لها داخل إطارها تحتها
+        $banner = isset($tpl) && \App\Support\PrintTemplates::hasBanner($tpl) ? $tpl['banner_place'] : null;
+        $bannerLogo = $banner && $terms['logo'] && $place['logo'] === $banner;
+    @endphp
+    @if ($banner === 'top')@include('invoices.thermal.banner')
+    @elseif ($terms['logo'] && $place['logo'] === 'top')<div class="c" style="margin-bottom:3px"><img class="logo" src="{{ $terms['logo'] }}" alt=""></div>@endif
     {{-- الأقسام بترتيب القالب (PrintTemplates::BLOCKS) بخط متقطع بينها، إلا العنوان مع البيانات والرمز مع الرسالة الختامية --}}
     @php $prevBlock = null; $glued = ['title|meta', 'meta|title', 'qr|closing', 'closing|qr']; @endphp
     @foreach ($tpl['order'] ?? \App\Support\PrintTemplates::order([], (string) $w) as $block)
@@ -65,6 +71,7 @@
         @include('invoices.thermal.'.$block)
         @php $prevBlock = $block; @endphp
     @endforeach
+    @if ($banner === 'bottom')@include('invoices.thermal.banner')@endif
     @isset($releaseGroups)@include('invoices.partials.accounting-release', ['thermal' => true])@endisset
     {{-- القسائم الصادرة مع الفاتورة: كل قسيمة في صفحة مستقلة بعد الفاتورة، فتقصّها الطابعة الحرارية تلقائيًا (ضبط القص بعد كل صفحة)، وخط القص للطابعات التي لا تقص --}}
     @foreach ($coupons ?? [] as $cp)
