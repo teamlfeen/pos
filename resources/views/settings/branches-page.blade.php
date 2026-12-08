@@ -101,13 +101,13 @@
                 </div>
                 <div>
                     <label class="label" for="bp-pin">{{ __('علامة الفرع على الخريطة') }}</label>
-                    <select id="bp-pin" name="pin" class="input" required>
+                    <select id="bp-pin" name="pin" class="input">
                         @foreach (\App\Services\BranchesPage::PINS as $k => $l)<option value="{{ $k }}" @selected(old('pin', $settings['pin']) === $k)>{{ __($l) }}</option>@endforeach
                     </select>
                 </div>
                 <div>
                     <label class="label" for="bp-map-type">{{ __('نمط الخريطة') }}</label>
-                    <select id="bp-map-type" name="map_type" class="input" required>
+                    <select id="bp-map-type" name="map_type" class="input">
                         @foreach (\App\Services\BranchesPage::MAP_TYPES as $k => $l)<option value="{{ $k }}" @selected(old('map_type', $settings['map_type']) === $k)>{{ __($l) }}</option>@endforeach
                     </select>
                     <p class="mt-1 text-xs text-slate-500">{{ __('النمط الذي تفتح عليه الخريطة، ويستطيع الزائر تغييره.') }}</p>
