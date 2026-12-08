@@ -396,7 +396,7 @@ class MenuOrdering
         $diff = (int) $now->copy()->startOfDay()->diffInDays($t->copy()->startOfDay());
 
         return match ($diff) {
-            0 => __('اليوم'), 1 => __('غدًا'),
+            0 => __('اليوم'), 1 => __('غدًا'), -1 => __('أمس'),
             default => __(BranchMenu::DAYS[$t->dayOfWeek]).' '.$t->format('d/m'),
         };
     }
@@ -702,6 +702,32 @@ class MenuOrdering
     }
 
     /** نص الطريقة والزبون للكاشير والمطبخ: «مجدول: غدًا 13:30 — أحمد — 05… — تويوتا — أبيض — لوحة …» */
+    /**
+     * موعد الطلب المجدول محسوبًا وقت العرض (BUG-3557): «اليوم/غدًا/أمس/اليوم والتاريخ» والساعة، وهل فات،
+     * فلا يبقى «اليوم» المحفوظ وقت الطلب بعد أيام. @return array{label: string, late: bool}|null
+     */
+    public static function dueAt(TableRequest $r): ?array
+    {
+        $at = ((array) $r->contact)['at'] ?? null;
+        if (! $at) {
+            return null;
+        }
+        $tz = config('app.display_timezone');
+        $t = rescue(fn () => Carbon::createFromFormat('Y-m-d H:i', $at, $tz), null, false);
+
+        return $t ? ['label' => self::dayLabel($t, now()->tz($tz)).' '.$t->format('H:i'), 'late' => $t->lt(now()->tz($tz))] : null;
+    }
+
+    /** تفاصيل الاستلام أو التوصيل بلا الموعد والاسم والجوال (تُعرض في أسطرها في بطاقة الطلب) */
+    public static function details(TableRequest $r): string
+    {
+        $c = (array) $r->contact;
+        unset($c['time'], $c['name'], $c['phone']);
+        $copy = $r->replicate(); $copy->contact = $c;
+
+        return self::line($copy);
+    }
+
     public static function line(TableRequest $r): string
     {
         $c = (array) $r->contact;

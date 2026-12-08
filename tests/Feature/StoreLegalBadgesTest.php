@@ -136,6 +136,23 @@ class StoreLegalBadgesTest extends TestCase
         $this->actingAs($this->owner->fresh())->get(route('structure'))->assertSee('لم يُعتمد')->assertSee('الشهادة لمنشأة أخرى');
     }
 
+    /** BUG-3556: نوع الكيان يُظهر حقله وحده، ولا تُعتمد شارة النوع الآخر ولا يُحفظ رقمه */
+    public function test_admin_form_shows_only_the_chosen_entity_number_and_drops_the_other(): void
+    {
+        $this->saveEst(['legal_type' => 'freelance', 'freelance_number' => 'FL-891075461', 'sbc_url' => self::SBC])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin, 'platform')->get(route('admin.stores.show', $this->est))->assertOk()
+            ->assertSee('data-lt-field="company"', false)->assertSee('data-lt-field="freelance"', false)
+            ->assertSee('[form:has([data-lt=freelance]:checked)_&]:hidden', false);
+        // الأدمن يغيّرها إلى منشأة بسجل تجاري: يُحفظ الرقم الموحد وحده، وشارة العمل الحر لا تُعتمد ولو أُرسلت
+        $this->est->forceFill(['legal_doc_path' => 'legal/cr.pdf', 'legal_doc_type' => 'company'])->save();
+        $this->decide(['action' => 'approve', 'legal_type' => 'company', 'cr_number' => '7038052044', 'freelance_number' => 'FL-891075461', 'sbc_url' => self::SBC, 'badges' => ['cr', 'freelance', 'sbc']])
+            ->assertSessionHasNoErrors();
+        $est = $this->est->fresh();
+        $this->assertSame(['company', '7038052044', null], [$est->legal_type, $est->cr_number, $est->freelance_number]);
+        $this->assertArrayNotHasKey('freelance', (array) $est->legal_approved);
+        $this->assertArrayHasKey('cr', (array) $est->legal_approved);
+    }
+
     public function test_company_badges_follow_the_footer_choice_and_vat_is_not_repeated(): void
     {
         $this->est->forceFill(['cr_number' => '1010123456', 'vat_number' => '300000000000003', 'legal_doc_path' => 'legal/cr.pdf', 'legal_doc_type' => 'company',

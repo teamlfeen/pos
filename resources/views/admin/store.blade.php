@@ -211,12 +211,13 @@
             <div class="sm:col-span-2 lg:col-span-4"><span class="label">{{ __('نوع الكيان') }}</span>
                 <div class="flex flex-wrap gap-4 text-sm">
                     @foreach (\App\Models\Establishment::LEGAL_TYPES as $k => $label)
-                        <label class="flex items-center gap-2"><input type="radio" name="legal_type" value="{{ $k }}" required @checked(old('legal_type', $store->legal_type) === $k)> {{ __($label) }}</label>
+                        <label class="flex items-center gap-2"><input type="radio" name="legal_type" value="{{ $k }}" data-lt="{{ $k }}" required @checked(old('legal_type', $store->legal_type) === $k)> {{ __($label) }}</label>
                     @endforeach
                 </div>
             </div>
-            <div><label class="label" for="lg-cr">{{ __('الرقم الموحد') }}</label><input id="lg-cr" name="cr_number" value="{{ old('cr_number', $store->cr_number) }}" class="input" dir="ltr" maxlength="10" inputmode="numeric"></div>
-            <div><label class="label" for="lg-fl">{{ __('رقم وثيقة العمل الحر') }}</label><input id="lg-fl" name="freelance_number" value="{{ old('freelance_number', $store->freelance_number) }}" class="input" dir="ltr" maxlength="20" placeholder="FL-891075461"></div>
+            {{-- حقل نوع الكيان المختار وحده (BUG-3556): الرقم الموحد للمنشأة، أو وثيقة العمل الحر --}}
+            <div class="[form:has([data-lt=freelance]:checked)_&]:hidden" data-lt-field="company"><label class="label" for="lg-cr">{{ __('الرقم الموحد') }}</label><input id="lg-cr" name="cr_number" value="{{ old('cr_number', $store->cr_number) }}" class="input" dir="ltr" maxlength="10" inputmode="numeric"></div>
+            <div class="[form:has([data-lt=company]:checked)_&]:hidden" data-lt-field="freelance"><label class="label" for="lg-fl">{{ __('رقم وثيقة العمل الحر') }}</label><input id="lg-fl" name="freelance_number" value="{{ old('freelance_number', $store->freelance_number) }}" class="input" dir="ltr" maxlength="20" placeholder="FL-891075461"></div>
             <div><span class="label">{{ __('الرقم الضريبي') }}</span><div class="input flex items-center bg-slate-50 dark:bg-slate-800/50" dir="ltr">{{ $store->vat_number ?: '—' }}</div></div>
             <div><label class="label" for="lg-sbc">{{ __('رابط منصة الأعمال') }}</label>
                 <div class="flex gap-1"><input id="lg-sbc" name="sbc_url" value="{{ old('sbc_url', $store->sbc_url) }}" class="input min-w-0 flex-1" dir="ltr" maxlength="300">
@@ -225,7 +226,7 @@
             <div class="sm:col-span-2 lg:col-span-4"><span class="label">{{ __('الشارات المعتمدة في المتجر') }}</span>
                 <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     @foreach ($badgeNames as $k => $label)
-                        <label @class(['fd-check min-w-0', 'opacity-50' => ! isset($claims[$k])])>
+                        <label @class(['fd-check min-w-0', 'opacity-50' => ! isset($claims[$k]), '[form:has([data-lt=freelance]:checked)_&]:hidden' => $k === 'cr', '[form:has([data-lt=company]:checked)_&]:hidden' => $k === 'freelance'])>
                             <input type="checkbox" name="badges[]" value="{{ $k }}" @checked(isset($claims[$k]) && (isset($approvedLegal[$k]) || $store->legal_status === 'pending')) @disabled(! isset($claims[$k]))>
                             <span class="min-w-0 flex-1"><span class="block font-medium">{{ __($label) }}</span><span class="block truncate text-start text-xs text-slate-500" dir="ltr" title="{{ $claims[$k] ?? '' }}">{{ $claims[$k] ?? __('غير مُدخل') }}</span>
                                 @if (isset($approvedLegal[$k]))<span class="text-xs font-semibold">{{ __('معتمدة حاليًا') }}</span>@endif</span>

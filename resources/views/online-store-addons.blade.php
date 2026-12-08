@@ -9,17 +9,24 @@
 @php
     // الصفحات الثلاث من قالب واحد (TAS-2954): الإضافات، والدفع الإلكتروني، والشحن والتوصيل
     $part ??= 'addons';
-    [$pTitle, $pSub] = [
+    $standalone ??= false;
+    [$pTitle, $pSub] = $standalone ? [__('الدفع الإلكتروني'), __('البطاقات وApple Pay وتابي وتمارا وLFEEN Pay لكل قنوات البيع: رابط الدفع في نقطة البيع، والعربون والحجوزات، والمتجر الإلكتروني إن وُجد.')] : [
         'addons' => [__('إضافات المتجر'), __('فعّل ما يحتاجه متجرك الإلكتروني من الإضافات. المدفوعة منها باشتراك المنشأة، وتُفعَّل لكل متجر على حدة.')],
         'payments' => [__('طرق الدفع'), __('طرق الدفع في متجرك: الدفع عند الاستلام، والدفع الإلكتروني بالبطاقات ومعها Apple Pay، وتابي وتمارا، بحساب المنصة أو بحسابك الخاص.')],
         'shipping' => [__('الشحن والتوصيل'), __('الاستلام من الفرع، ومناطق التوصيل برسومها، وشركات الشحن بأسعارها.')],
     ][$part];
     $needAddon = fn (string $msg) => '<div class="card flex flex-wrap items-center gap-3" data-need-addon><p class="min-w-0 flex-1 text-sm text-slate-600 dark:text-slate-300">'.e($msg).'</p><a href="'.route('online-stores.addons', $store).'" class="btn btn-ghost">'.e(__('إضافات المتجر')).'</a></div>';
 @endphp
-<x-layouts.app :title="$pTitle.' — '.$store->name" :subtitle="$pSub">
+<x-layouts.app :title="$standalone ? $pTitle : $pTitle.' — '.$store->name" :subtitle="$pSub">
     <x-slot:actions>
-        <a href="{{ route('online-stores.overview', ['store' => $store->public_id]) }}" class="btn btn-ghost">{{ __('نظرة عامة') }}</a>
-        <a href="{{ $store->url() }}" target="_blank" class="btn btn-ghost">{{ __('فتح المتجر') }} ↗</a>
+        @if ($standalone)
+            {{-- قسم مستقل في الإعدادات (TAS-3233): المحفظة وطرق الدفع الأخرى --}}
+            <a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost">{{ __('محفظة المدفوعات') }}</a>
+            <a href="{{ route('accounts') }}" class="btn btn-ghost">{{ __('طرق الدفع') }}</a>
+        @else
+            <a href="{{ route('online-stores.overview', ['store' => $store->public_id]) }}" class="btn btn-ghost">{{ __('نظرة عامة') }}</a>
+            <a href="{{ $store->url() }}" target="_blank" class="btn btn-ghost">{{ __('فتح المتجر') }} ↗</a>
+        @endif
     </x-slot:actions>
 
     @if ($part === 'addons')
@@ -204,7 +211,34 @@
             }
         </script>
     @endif
-    @if ($part === 'payments')
+    @if ($part === 'payments' && $standalone)
+        {{-- الطرق الإلكترونية تُفعَّل هنا للمنشأة كلها (TAS-3233): بطاقة لكل إضافة دفع --}}
+        <div class="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-pay-addons>
+            @foreach (\App\Services\PaymentAccount::ADDONS as $key)
+                @php [$name, $desc, , $icon, $ready] = \App\Support\Addons::STORE[$key]; $on = in_array($key, $enabled, true); @endphp
+                @continue(! $on && (! $ready || ! \App\Support\AddonPolicy::offered($est, $key)))
+                <div class="card flex flex-col gap-3 !p-4" data-addon="{{ $key }}" data-on="{{ $on ? 1 : 0 }}">
+                    <div class="flex items-start gap-3">
+                        <span @class(['grid size-11 shrink-0 place-items-center rounded-xl', 'bg-brand-600 text-on-brand' => $on, 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' => ! $on])>
+                            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $icon }}"/></svg>
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2"><h3 class="font-bold">{{ __($name) }}</h3>@if ($on)<span class="badge badge-good">{{ __('مفعّلة') }}</span>@endif</div>
+                        </div>
+                    </div>
+                    <p class="flex-1 text-sm text-slate-600 dark:text-slate-300">{{ __($desc) }}</p>
+                    @if ($isOwner || auth()->user()->can('settings'))
+                        <form method="POST" action="{{ route('online-payments.addon', $key) }}" class="flex justify-end">
+                            @csrf @method('PUT')
+                            <input type="hidden" name="on" value="{{ $on ? 0 : 1 }}">
+                            <button @class(['btn !py-1.5 text-sm', 'btn-ghost' => $on, 'btn-primary' => ! $on])>{{ $on ? __('إيقاف') : __('تفعيل') }}</button>
+                        </form>
+                    @endif
+                </div>
+            @endforeach
+        </div>
+    @endif
+    @if ($part === 'payments' && ! $standalone)
         {{-- الدفع عند الاستلام (TAS-3007): تفعيله أو إيقافه لكل متجر، ويبقى ظاهرًا إن لم تكن في المتجر طريقة دفع غيره --}}
         @php
             $codOff = StorePayments::codSwitchedOff($store);
@@ -234,15 +268,15 @@
             </form>
         </section>
     @endif
-    @if ($part === 'payments' && ! $payOn)
+    @if ($part === 'payments' && ! $payOn && ! $standalone)
         {!! $needAddon(__('فعّل إضافة «الدفع الإلكتروني» أو «تابي وتمارا» ليدفع عملاؤك بالبطاقة أو Apple Pay أو تابي أو تمارا.')) !!}
     @endif
     @if ($part === 'payments' && $payOn)
         <section class="scroll-mt-20" id="payments" data-store-payments>
             <div class="mb-3 flex flex-wrap items-center gap-2">
-                <h2 class="text-lg font-bold">{{ __('الدفع الإلكتروني') }}</h2>
+                <h2 class="text-lg font-bold">{{ $standalone ? __('الحساب لكل طريقة') : __('الدفع الإلكتروني') }}</h2>
                 <span class="text-sm text-slate-500">{{ __('حساب المنصة: المبالغ في محفظة مدفوعاتك وتُحوَّل إلى بنكك أسبوعيًا. حسابك الخاص: تصلك المبالغ مباشرة من المزود.') }}</span>
-                <a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost ms-auto">{{ __('محفظة المدفوعات') }}</a>
+                @unless ($standalone)<a href="{{ route('online-stores.wallet') }}" class="btn btn-ghost ms-auto">{{ __('محفظة المدفوعات') }}</a>@endunless
             </div>
             @php
                 $apSt = $store->payments_status;
@@ -254,11 +288,11 @@
                     <div class="min-w-0 flex-1">
                         <p class="font-semibold">
                             @switch($apSt)
-                                @case('approved') {{ __('متجرك معتمد من المنصة للدفع الإلكتروني') }} @break
+                                @case('approved') {{ $standalone ? __('منشأتك معتمدة من المنصة للدفع الإلكتروني') : __('متجرك معتمد من المنصة للدفع الإلكتروني') }} @break
                                 @case('pending') {{ __('طلب الاعتماد قيد المراجعة لدى المنصة') }} @break
                                 @case('rejected') {{ __('لم تعتمد المنصة طلبك') }} @break
                                 @case('suspended') {{ __('أوقفت المنصة الدفع الإلكتروني في متجرك') }} @break
-                                @default {{ __('الدفع بحساب المنصة يحتاج اعتماد متجرك') }}
+                                @default {{ $standalone ? __('الدفع بحساب المنصة يحتاج اعتماد منشأتك') : __('الدفع بحساب المنصة يحتاج اعتماد متجرك') }}
                             @endswitch
                         </p>
                         <p class="mt-1 text-sm text-slate-500">
@@ -267,7 +301,7 @@
                                 @case('pending') {{ __('أُرسل الطلب في :date. لا تظهر طرق الدفع بحساب المنصة لعملائك حتى يُعتمد، وسيصلك تنبيه بالقرار.', ['date' => $store->payments_requested_at?->timezone(config('app.display_timezone'))->format('Y-m-d H:i')]) }} @break
                                 @case('rejected')
                                 @case('suspended') <span class="block text-slate-700 dark:text-slate-200">{{ __('السبب: :reason', ['reason' => $store->payments_reason]) }}</span>{{ __('عدّل ما يلزم ثم أعد الطلب. يبقى الدفع عند الاستلام متاحًا.') }} @break
-                                @default {{ __('تراجع المنصة رابط المتجر والسجل التجاري والرقم الضريبي وحساب التسوية والمنتجات، ثم تظهر طرق الدفع لعملائك. الدفع بحسابك الخاص لا يحتاج الاعتماد.') }}
+                                @default {{ $standalone && $store->payment_only ? __('تراجع المنصة السجل التجاري والرقم الضريبي وحساب التسوية، ثم تظهر طرق الدفع لعملائك. الدفع بحسابك الخاص لا يحتاج الاعتماد.') : __('تراجع المنصة رابط المتجر والسجل التجاري والرقم الضريبي وحساب التسوية والمنتجات، ثم تظهر طرق الدفع لعملائك. الدفع بحسابك الخاص لا يحتاج الاعتماد.') }}
                             @endswitch
                         </p>
                         @if (\App\Services\StoreApproval::canRequest($store) && (! $apAccount || $apAccount->status === 'rejected'))

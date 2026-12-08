@@ -48,16 +48,18 @@ class MenuReceipt
         $subtotal = round(array_sum(array_column($lines, 'total')), 2);
         [$state, $stateLabel] = self::state($r, $ready);
         $invoice = $r->restaurantOrder?->invoice;
-        $en = app()->getLocale() === 'en';
         $tz = config('app.display_timezone');
         // الموعد يُحفظ نصًا بالعربية ومعه وقته، فيُعاد بناؤه بلغة الصفحة
         $at = ! empty($c['at']) ? \Illuminate\Support\Carbon::parse($c['at'], $tz) : null;
 
         return [
             'request' => $r, 'branch' => $branch, 'est' => $est,
-            'brand' => BranchBrand::name($branch, $est), 'legalName' => $en ? ($est->name_en ?: $est->name) : $est->name,
+            // صفحة عامة (BUG-3559): العلامة التجارية وحدها، بلا الاسم القانوني ولا السجل التجاري
+            'brand' => BranchBrand::name($branch, $est),
             'branchName' => $branch->name, 'address' => Branch::addressLine($branch->sellerAddress()), 'phone' => $branch->phone,
-            'vatNumber' => $est->vat_number, 'crNumber' => $est->cr_number,
+            'vatNumber' => $est->vat_number,
+            // نقطة الاستلام: عنوانها وإرشاداتها ورابط الاتجاهات في خرائط Google
+            'point' => ! empty($c['point']) ? MenuOrdering::point($branch) : null,
             'number' => $r->restaurantOrder?->number, 'ref' => self::ref($r), 'state' => $state, 'stateLabel' => $stateLabel,
             'method' => MenuOrdering::label($branch, $r->service), 'at' => $at ? MenuOrdering::dayLabel($at, $r->created_at->tz($tz)).' '.$at->format('H:i') : null,
             'placed' => $r->created_at->tz($tz),

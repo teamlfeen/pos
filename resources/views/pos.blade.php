@@ -3939,6 +3939,11 @@
         new ResizeObserver(() => { const c = $('cartBox').clientWidth < 768; if (wasCompact !== null && c !== wasCompact) render(); wasCompact = c; }).observe($('cartBox'));
 @if ($restaurant)
 @include('pos.restaurant-js')
+        // ?tables=1 من إشعار طلب المنيو أو «الطلب جاهز» (BUG-3557): نافذة الطاولات والطلبات تُفتح مباشرة، والرابط يُنظَّف
+        if (new URLSearchParams(location.search).has('tables')) {
+            const u = new URL(location.href); u.searchParams.delete('tables'); history.replaceState(history.state, '', u);
+            queueMicrotask(() => RST.tables(true));
+        }
 @endif
         clear(); renderHits(); saveParked(parkedList()); renderNet(); syncNow(); flushVoids();
         // طلبات المتجر الإلكتروني: قائمة تتحدث مع ping، وصوت + تنبيه لما يوصل طلب جديد

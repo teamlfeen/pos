@@ -95,6 +95,17 @@ class PosController extends Controller
         return response()->json(['pinned' => PosFavorites::pin($est, $data['ids'])]);
     }
 
+    /** رابط نقطة البيع لطلب منيو أو طلب مطعم من الإشعار (BUG-3557): صندوق فرعه المفتوح أولًا، ونافذة الطاولات مفتوحة */
+    public static function restaurantUrl(\App\Models\User $user, string $type, int $id): string
+    {
+        $model = $type === 'table_request' ? \App\Models\TableRequest::class : \App\Models\RestaurantOrder::class;
+        $ref = $model::query()->where('establishment_id', $user->establishment_id)->find($id);
+        $reg = $ref ? CashRegister::with('openSession')->forUser($user)->where(['is_active' => true, 'branch_id' => $ref->branch_id])->get()
+            ->sortByDesc(fn ($r) => (bool) $r->openSession)->first() : null;
+
+        return $reg ? route('pos', ['register' => $reg->id, 'tables' => 1]) : route('pos');
+    }
+
     public function index(Request $request): View|RedirectResponse
     {
         $user = $request->user();

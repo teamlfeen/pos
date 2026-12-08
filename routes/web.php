@@ -1100,6 +1100,8 @@ Route::middleware('auth')->group(function () {
             'conversation' => ($cv = Conversation::find($n->data['ref_id'])) && $cv->establishment_id === $request->user()->establishment_id ? route('inbox.show', $cv) : route('inbox.index'),
             'support' => ($cv = Conversation::find($n->data['ref_id'])) && $cv->establishment_id === $request->user()->establishment_id ? route('support.show', $cv) : route('support.index'),
             'store_payments' => ($st = OnlineStore::find($n->data['ref_id'])) && $st->establishment_id === $request->user()->establishment_id ? route('online-stores.payments', $st) : route('dashboard'),
+            // طلب المنيو و«الطلب جاهز» (BUG-3557): نقطة البيع على صندوق فرع الطلب (المفتوح أولًا) ونافذة الطاولات والطلبات مفتوحة
+            'table_request', 'restaurant_order' => \App\Http\Controllers\PosController::restaurantUrl($request->user(), $n->data['ref_type'], (int) ($n->data['ref_id'] ?? 0)),
             default => route('dashboard'),
         });
     })->whereUuid('id')->name('my-notifications.open');
@@ -1925,6 +1927,11 @@ Route::middleware('auth')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/download/{platform}', 'download')->whereIn('platform', ['win32', 'darwin'])->middleware(['signed', 'throttle:10,1'])->name('download');
             Route::delete('/devices/{device}', 'revoke')->name('revoke');
+        });
+        // الدفع الإلكتروني قسم مستقل للمنشأة (TAS-3233): يعمل بلا إضافة المتجر الإلكتروني، والحفظ عبر مسارات صفحة دفع المتجر نفسها
+        Route::middleware('can:settings')->controller(\App\Http\Controllers\OnlinePaymentsController::class)->prefix('online-payments')->name('online-payments.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::put('/addons/{key}', 'addon')->where('key', '[a-z_]+')->name('addon');
         });
         // طرق الدفع بدل الحسابات المالية (TAS-2696)، والرابط القديم يحوّل إليها
         Route::get('/payment-methods', [PaymentMethodController::class, 'index'])->name('accounts');

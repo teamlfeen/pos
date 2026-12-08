@@ -1686,5 +1686,9 @@
     "تُحجز المعدات للفترة، وتصدر فاتورة الإيجار الآن، والتسليم لاحقًا من العقد.": "The equipment is reserved for the period, the rent invoice is issued now, and handover happens later from the contract.",
     "تُحجز المعدات للفترة دون تسليم، والمدفوع عربون يُخصم من فاتورة الإيجار عند التسليم، وما زاد على الإيجار تأمين يُرد عند الإرجاع.": "The equipment is reserved for the period without handover. The payment is a down payment deducted from the rent invoice at handover, and anything above the rent is a deposit refunded on return.",
     "إصدار الفاتورة وتأكيد الحجز": "Issue invoice and confirm reservation",
-    "تأكيد الحجز": "Confirm reservation"
+    "تأكيد الحجز": "Confirm reservation",
+    "وصل الطلب": "Order received",
+    "قبل :t": ":t ago",
+    "فات موعده: :t": "Overdue: :t",
+    ":d يوم": ":d d"
 }

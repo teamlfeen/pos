@@ -252,6 +252,10 @@ class StoreController extends Controller
             'freelance_number.regex' => __('رقم وثيقة العمل الحر مثل FL-891075461.'),
             'cr_number.digits' => __('الرقم الموحد عشرة أرقام.'),
         ]);
+        // نوع الكيان يحدد رقمه وشارته (BUG-3556): المنشأة بالرقم الموحد، والعمل الحر بوثيقته، ولا يُحفظ رقم النوع الآخر
+        $other = $data['legal_type'] === 'company' ? ['freelance_number', 'freelance'] : ['cr_number', 'cr'];
+        $data[$other[0]] = null;
+        $data['badges'] = array_values(array_diff($data['badges'] ?? [], [$other[1]]));
         $verification->decide($store, $data['action'], $data, (int) auth('platform')->id());
 
         return back()->with('status', $store->legal_status === 'approved' ? __('اعتُمدت شارات التوثيق، وأُبلغ المالك.') : __('لم يُعتمد التوثيق، وأُبلغ المالك بالسبب.'));

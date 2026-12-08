@@ -26,7 +26,7 @@
             $('rPrint').checked = printOn();
             $('rPrint').closest('label').hidden = CFG.flow === 'single' || CFG.flow === 'printer';
             $('rPrint').addEventListener('change', e => localStorage.setItem(PK, e.target.checked ? 'on' : 'off'));
-            const ago = m => m < 1 ? __('الآن') : m < 60 ? __(':m د').replace(':m', m) : __(':h س :m د').replace(':h', Math.floor(m / 60)).replace(':m', m % 60);
+            const ago = m => m < 1 ? __('الآن') : m < 60 ? __(':m د').replace(':m', m) : m < 1440 ? __(':h س :m د').replace(':h', Math.floor(m / 60)).replace(':m', m % 60) : __(':d يوم').replace(':d', Math.floor(m / 1440));
 
             function paint() {
                 document.querySelectorAll('[data-svc]').forEach(b => b.setAttribute('aria-checked', b.dataset.svc === st.service));
@@ -161,12 +161,16 @@
             function paintReqs() {
                 const list = data.requests || [];
                 $('rReqWrap').classList.toggle('hidden', !list.length);
-                $('rReqs').innerHTML = list.map(x => `<div class="rounded-xl border-2 border-slate-900 p-3 dark:border-white">
-                    <div class="flex items-center justify-between gap-2"><b>${esc(x.table)} · ${esc(x.service ? __('من المنيو') : x.kind_label)}</b><span class="text-xs text-slate-500">${ago(x.minutes)}</span></div>
-                    ${x.contact ? `<div class="mt-0.5 text-sm font-semibold">${esc(x.contact)}${x.map ? ` · <a href="${esc(x.map)}" target="_blank" rel="noopener" class="underline">${__('الموقع')}</a>` : ''}</div>` : ''}
+                // بطاقة مرتبة (BUG-3557): نوع الطلب ووقت وصوله، ثم الموعد محسوبًا الآن (والفائت بلون التنبيه)، ثم العميل وجواله، ثم تفاصيل الاستلام
+                $('rReqs').innerHTML = list.map(x => `<div class="flex flex-col rounded-xl border-2 ${x.when?.late ? 'border-rose-500' : 'border-slate-900 dark:border-white'} p-3" data-req="${x.id}">
+                    <div class="flex items-start justify-between gap-2"><span class="min-w-0"><b class="block truncate">${esc(x.table)}</b><span class="text-xs text-slate-500">${esc(x.service ? __('من المنيو') : x.kind_label)}</span></span>
+                        <span class="shrink-0 text-xs text-slate-500" title="${esc(__('وصل الطلب'))}">${x.minutes < 1 ? __('الآن') : __('قبل :t').replace(':t', ago(x.minutes))}</span></div>
+                    ${x.when ? `<div class="mt-2"><span class="badge ${x.when.late ? 'badge-bad' : 'badge-warn'}" data-req-when="${x.when.late ? 'late' : 'due'}">${esc((x.when.late ? __('فات موعده: :t') : __('مجدول: :t')).replace(':t', x.when.label))}</span></div>` : ''}
+                    ${x.name || x.phone ? `<div class="mt-2 flex flex-wrap items-center gap-x-2 text-sm"><b>${esc(x.name || '')}</b>${x.phone ? `<a href="tel:${esc(x.phone)}" class="tabular-nums text-slate-600 underline-offset-2 hover:underline dark:text-slate-300" dir="ltr">${esc(x.phone)}</a>` : ''}</div>` : ''}
+                    ${x.details ? `<div class="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">${esc(x.details)}${x.map ? ` · <a href="${esc(x.map)}" target="_blank" rel="noopener" class="underline">${__('الموقع')}</a>` : ''}</div>` : (x.map ? `<a href="${esc(x.map)}" target="_blank" rel="noopener" class="mt-0.5 text-xs underline">${__('الموقع')}</a>` : '')}
                     ${x.kind === 'order' ? `<ul class="mt-1.5 space-y-0.5 text-sm">${x.items.map(i => `<li>${+i.quantity} × ${esc(i.name)}${i.mods ? ` <span class="text-xs text-slate-500">(${esc(i.mods)})</span>` : ''}${i.note ? ` <span class="text-xs text-slate-500">— ${esc(i.note)}</span>` : ''}</li>`).join('')}</ul>
                         <div class="mt-1 text-xs text-slate-500">${[x.guests ? __(':n أشخاص').replace(':n', x.guests) : '', x.notes ? esc(x.notes) : '', __('الإجمالي التقديري') + ' ' + money(x.total)].filter(Boolean).join(' · ')}</div>` : ''}
-                    <div class="mt-2 flex gap-2">
+                    <div class="mt-auto flex gap-2 pt-2">
                         <button type="button" data-rq-ok="${x.id}" class="btn btn-primary flex-1 !py-1.5 text-sm">${x.kind === 'order' ? (x.scheduled ? __('تأكيد (يصل المطبخ في وقت تحضيره)') : __('تأكيد وإرسال للمطبخ')) : __('تم')}</button>
                         ${x.kind === 'order' ? `<button type="button" data-rq-no="${x.id}" class="btn btn-ghost !py-1.5 text-sm">${__('رفض')}</button>` : ''}
                     </div></div>`).join('');

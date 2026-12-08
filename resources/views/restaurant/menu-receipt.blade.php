@@ -83,6 +83,19 @@
                 @endforeach
             </dl>
         @endif
+        {{-- موقع نقطة الاستلام (BUG-3559): العنوان والإرشادات وزر الاتجاهات --}}
+        @if ($point)
+            <section class="space-y-2 border-b border-dashed border-slate-300 py-3 text-sm dark:border-slate-700" data-point>
+                <div class="flex items-start gap-2">
+                    <svg class="mt-0.5 size-5 shrink-0 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+                    <div class="min-w-0"><b class="block">{{ $point['name'] }}</b>
+                        @if ($point['address'])<span class="block text-slate-600 dark:text-slate-300">{{ $point['address'] }}</span>@endif
+                        @if ($point['note'])<span class="block text-xs text-slate-500 dark:text-slate-400">{{ $point['note'] }}</span>@endif
+                    </div>
+                </div>
+                @if ($point['map'])<a href="{{ $point['map'] }}" target="_blank" rel="noopener" class="btn btn-primary w-full justify-center print:hidden" data-point-map>{{ __('الاتجاهات في خرائط Google') }}</a>@endif
+            </section>
+        @endif
 
         <ul class="divide-y divide-slate-100 border-b border-dashed border-slate-300 py-1 text-sm dark:divide-slate-800 dark:border-slate-700">
             @foreach ($lines as $l)
@@ -116,9 +129,8 @@
         <footer class="flex items-center gap-4 pt-3">
             <div class="shrink-0 rounded-lg bg-white p-1.5">{!! \App\Support\Barcode::qrSvg($selfUrl, 104) !!}</div>
             <div class="min-w-0 space-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-                <p class="font-semibold text-slate-700 dark:text-slate-200">{{ $legalName }}</p>
+                <p class="font-semibold text-slate-700 dark:text-slate-200">{{ $brand }}</p>
                 @if ($vatNumber)<p>{{ __('الرقم الضريبي') }}: <span dir="ltr">{{ $vatNumber }}</span></p>@endif
-                @if ($crNumber)<p>{{ __('السجل التجاري') }}: <span dir="ltr">{{ $crNumber }}</span></p>@endif
                 @if ($address)<p>{{ $address }}</p>@endif
                 @if ($phone)<p dir="ltr" class="text-start">{{ $phone }}</p>@endif
                 <p>{{ __('امسح الرمز لمتابعة الطلب.') }}</p>

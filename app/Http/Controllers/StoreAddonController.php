@@ -37,6 +37,12 @@ class StoreAddonController extends Controller
         return $this->page($request, $store, 'payments');
     }
 
+    /** صفحة الدفع في المتجر، أو «الدفع الإلكتروني» المستقلة في الإعدادات (standalone، TAS-3233) */
+    public function paymentsPage(Request $request, OnlineStore $store, bool $standalone): View
+    {
+        return $this->page($request, $store, 'payments', $standalone);
+    }
+
     /** الشحن والتوصيل (TAS-2954): مناطق التوصيل وشركات الشحن في صفحة واحدة */
     public function shipping(Request $request, OnlineStore $store): View
     {
@@ -46,13 +52,14 @@ class StoreAddonController extends Controller
     }
 
     /** صفحات المتجر الثلاث من قالب واحد: part = addons|payments|shipping */
-    private function page(Request $request, OnlineStore $store, string $part): View
+    private function page(Request $request, OnlineStore $store, string $part, bool $standalone = false): View
     {
         $this->own($request, $store);
         $est = $store->establishment;
 
         return view('online-store-addons', [
             'part' => $part,
+            'standalone' => $standalone,
             'store' => $store,
             'est' => $est,
             'enabled' => Addons::storeEnabled($store),
@@ -221,7 +228,7 @@ class StoreAddonController extends Controller
         }
         $store->update(['payment_settings' => [$method => $new] + (array) ($store->payment_settings ?? [])]);
 
-        return redirect()->route('online-stores.payments', $store)->with('status', __('تم حفظ إعداد «:name».', ['name' => __(StorePayments::METHODS[$method][0])]));
+        return redirect()->to($this->payPage($store))->with('status', __('تم حفظ إعداد «:name».', ['name' => __(StorePayments::METHODS[$method][0])]));
     }
 
     /** «تحقق من المفاتيح» لحساب تابي أو تمارا الخاص (TAS-3011): يسأل المزود، ويسجّل رابط إشعارات المتجر لدى تابي */
@@ -230,7 +237,7 @@ class StoreAddonController extends Controller
         $this->own($request, $store);
         abort_unless($request->user()->isOwner(), 403);
         $s = StorePayments::setting($store, $method);
-        $back = redirect()->route('online-stores.payments', $store);
+        $back = redirect()->to($this->payPage($store));
         if (($s['mode'] ?? 'platform') !== 'own') {
             return $back->with('error', __('التحقق للحساب الخاص فقط.'));
         }
@@ -283,7 +290,7 @@ class StoreAddonController extends Controller
             'send' => array_values(array_unique($data['send'] ?? LfeenPay::settings($store)['send'])), 'pos_after' => $data['pos_after'] ?? LfeenPay::settings($store)['pos_after']]]
             + (array) ($store->payment_settings ?? [])]);
 
-        return redirect()->to(route('online-stores.payments', $store).'#lfeen-pay')->with('status', __('تم حفظ إعداد «:name».', ['name' => 'LFEEN Pay']));
+        return redirect()->to($this->payPage($store, '#lfeen-pay'))->with('status', __('تم حفظ إعداد «:name».', ['name' => 'LFEEN Pay']));
     }
 
     /** رابط الدفع في نقطة البيع (TAS-3008): تشغيله، وطرقه مستقلة عن إتمام طلب المتجر، وصلاحيته، ووسائل إرساله وما بعد الدفع */
@@ -306,7 +313,7 @@ class StoreAddonController extends Controller
         $store->update(['payment_settings' => ['pos_link' => ['on' => $on, 'methods' => PosPayLinks::expand($data['methods'] ?? $old['methods']), 'minutes' => (int) $data['minutes'],
             'send' => array_values(array_unique($data['send'] ?? $old['send'])), 'after' => $data['after']]] + (array) ($store->payment_settings ?? [])]);
 
-        return redirect()->to(route('online-stores.payments', $store).'#pos-link')->with('status', $on ? __('حُفظ إعداد رابط الدفع في نقطة البيع.') : __('أُوقف رابط الدفع في نقطة البيع.'));
+        return redirect()->to($this->payPage($store, '#pos-link'))->with('status', $on ? __('حُفظ إعداد رابط الدفع في نقطة البيع.') : __('أُوقف رابط الدفع في نقطة البيع.'));
     }
 
     /** طلب اعتماد المنصة للدفع الإلكتروني بحسابها (TAS-2774) */
@@ -316,7 +323,15 @@ class StoreAddonController extends Controller
         abort_unless($request->user()->isOwner(), 403);
         $approval->request($store, $request->user());
 
-        return redirect()->to(route('online-stores.payments', $store))->with('status', __('أُرسل طلب الاعتماد إلى المنصة، وسيصلك تنبيه بالقرار.'));
+        return redirect()->to($this->payPage($store))->with('status', __('أُرسل طلب الاعتماد إلى المنصة، وسيصلك تنبيه بالقرار.'));
+    }
+
+    /** بعد الحفظ: صفحة «الدفع الإلكتروني» في الإعدادات إن جاء منها أو كان حساب دفع داخليًا (TAS-3233)، وإلا صفحة دفع المتجر */
+    private function payPage(OnlineStore $store, string $hash = ''): string
+    {
+        $fromSettings = $store->payment_only || str_contains((string) url()->previous(), parse_url(route('online-payments.index'), PHP_URL_PATH));
+
+        return ($fromSettings ? route('online-payments.index') : route('online-stores.payments', $store)).$hash;
     }
 
     private function own(Request $request, OnlineStore $store): void

@@ -238,7 +238,7 @@ class OnlineOrderController extends Controller
         $user = $request->user();
 
         return view('online-stores', [
-            'stores' => OnlineStore::with('branch', 'location', 'zones')->where('establishment_id', $user->establishment_id)->withCount(['orders', 'orders as open_count' => fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING])])->get(),
+            'stores' => OnlineStore::with('branch', 'location', 'zones')->where(['establishment_id' => $user->establishment_id, 'payment_only' => false])->withCount(['orders', 'orders as open_count' => fn ($q) => $q->whereIn('status', ['new', ...OnlineOrder::HOLDING])])->get(),
             'branches' => $user->establishment->branches()->with(['locations' => fn ($q) => $q->where('is_active', true)])->where('is_active', true)->get(),
         ]);
     }
@@ -434,7 +434,9 @@ class OnlineOrderController extends Controller
         if (filled($data['phone'] ?? null)) {
             $data['phone'] = OnlineOrderService::phone($data['phone']) ?? $data['phone'];
         }
-        $store ? $store->update($data) : OnlineStore::create($data + ['establishment_id' => $est->id]);
+        // أول متجر لمنشأة لها «حساب دفع» داخلي (TAS-3233) يأخذ سجله، فتبقى إعدادات الدفع والمحفظة كما هي
+        $store ??= \App\Services\PaymentAccount::hidden($est);
+        $store ? $store->update($data + ['payment_only' => false]) : OnlineStore::create($data + ['establishment_id' => $est->id]);
         $sent = $store && ! $wasOpen ? \App\Services\StoreOpenAlerts::notify($store) : 0;
 
         return redirect()->route('online-stores.index')->with('status', $sent ? __('تم حفظ المتجر، وأُبلغ :n ممن طلبوا التنبيه بالافتتاح.', ['n' => $sent]) : __('تم حفظ المتجر.'));

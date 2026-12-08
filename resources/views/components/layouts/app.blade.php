@@ -85,6 +85,8 @@
             ['sales-policies.index', 'البيع والسياسات', 'M9 12l2 2 4-4M7 3h10l2 2v16H5V5z', $u->can('settings')],
             ['registers', 'الصناديق وأجهزة الشبكة', 'M3 7h18v10H3zM7 11h4M15 15h2', $u->can('settings')],
             ['accounts', 'طرق الدفع', 'M3 6h18v12H3zM3 10h18M7 15h3', $u->can('settings')],
+            // الدفع الإلكتروني قسم مستقل للمنشأة كلها لا تابع للمتجر الإلكتروني (TAS-3233)
+            ['online-payments.index', 'الدفع الإلكتروني', 'M2.5 7.5h19v10h-19zM2.5 11h19M6 15h3M15.5 4.5l3 3-3 3', $u->can('settings')],
             ['taxes.index', 'الضرائب', 'M19 5L5 19M7.5 8a1.5 1.5 0 100-3 1.5 1.5 0 000 3zm9 11a1.5 1.5 0 100-3 1.5 1.5 0 000 3z', $u->can('settings') && $hasVat],
             ['zatca.index', 'الفوترة الإلكترونية', 'M7 3h10l2 2v16l-3-2-2 2-2-2-2 2-2-2-3 2V5zM9 9h6M9 13h6', $u->can('settings') && $hasVat],
             ['loyalty.index', 'برنامج الولاء', 'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6L12 16.8 6.7 19.6l1-6L3.3 9.4l6-.9z', $u->can('settings')],

@@ -182,6 +182,7 @@ class Permissions
             'platform-services' => ['خدمات المنصة (الإعلان والترويج)', ['platform-services'], ['settings']],
             'support' => ['دعم المنصة (تذاكر الدعم)', ['support'], ['settings']],
             'online-stores' => ['المتجر الإلكتروني', ['online-stores'], ['settings']],
+            'online-payments' => ['الدفع الإلكتروني', ['online-payments'], ['settings']],
             'integrations' => ['ربط زد وسلة', ['integrations'], ['settings']],
             'loyalty' => ['برنامج الولاء', ['loyalty', 'parties.loyalty'], ['settings']],
             'imports' => ['استيراد البيانات', ['imports'], null],

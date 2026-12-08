@@ -19,7 +19,7 @@ class StoreNav
 
     public static function current(User $u): ?OnlineStore
     {
-        $mine = fn () => OnlineStore::where('establishment_id', $u->establishment_id);
+        $mine = fn () => OnlineStore::where(['establishment_id' => $u->establishment_id, 'payment_only' => false]); // حساب الدفع الداخلي ليس متجرًا (TAS-3233)
         $route = request()->route()?->parameter('store');
         $store = $route instanceof OnlineStore && $route->establishment_id === $u->establishment_id ? $route
             : ((is_string($q = request()->query('store')) && $q !== '' ? $mine()->where('public_id', $q)->first() : null)
@@ -38,6 +38,10 @@ class StoreNav
      */
     public static function sidebar(User $u, ?OnlineStore $s): array
     {
+        // مسارات الدفع والمحفظة لا تتبع إضافة المتجر (TAS-3233)، فالقسم كله يُخفى بلا الإضافة
+        if (! \App\Support\Addons::on($u->establishment, 'online_store')) {
+            return [];
+        }
         $on = $u->can('settings');
         $p = $s ? [$s] : [];
         $has = $on && $s;

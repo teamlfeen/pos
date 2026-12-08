@@ -329,6 +329,8 @@ div:has(> .label + [data-req-group]) > .label::after { content: ' *'; color: rgb
     :is(html:not(.nav-click) .side-rail > aside:not(:hover), html.nav-click .side-rail > aside):not(:focus-within):not(.rail-open) :is(.nav-link, .nav-group) { justify-content: center; padding-inline: 0; }
     :is(html:not(.nav-click) .side-rail > aside:not(:hover), html.nav-click .side-rail > aside):not(:focus-within):not(.rail-open) .nav-items { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
     :is(html:not(.nav-click) .side-rail > aside:not(:hover), html.nav-click .side-rail > aside):not(:focus-within):not(.rail-open) > div:first-child { justify-content: center; padding-inline: 0; }
+    /* الشعار في الشريط المطوي بحجم الأيقونات (BUG-3557): لا يملأ عرض الشريط ولا يلامس حافته */
+    :is(html:not(.nav-click) .side-rail > aside:not(:hover), html.nav-click .side-rail > aside):not(:focus-within):not(.rail-open) > div:first-child > .logo-img { width: 2.5rem; height: 2.5rem; }
     :is(html:not(.nav-click) .side-rail > aside:not(:hover), html.nav-click .side-rail > aside):not(:focus-within):not(.rail-open) :is(.nav-link, .nav-group) { position: relative; }
     :is(html:not(.nav-click) .side-rail > aside:not(:hover), html.nav-click .side-rail > aside):not(:focus-within):not(.rail-open) .nav-count { position: absolute; top: .125rem; inset-inline-end: .5rem; height: 1rem; min-width: 1rem; padding-inline: .25rem; font-size: 10px; }
 }
@@ -342,6 +344,7 @@ div:has(> .label + [data-req-group]) > .label::after { content: ' *'; color: rgb
     :is(html.nav-rail:not(.nav-click) .side-rail > aside:not(:hover), html.nav-rail.nav-click .side-rail > aside):not(:focus-within):not(.rail-open) :is(.nav-link, .nav-group) { justify-content: center; padding-inline: 0; }
     :is(html.nav-rail:not(.nav-click) .side-rail > aside:not(:hover), html.nav-rail.nav-click .side-rail > aside):not(:focus-within):not(.rail-open) .nav-items { margin-inline-start: 0; padding-inline-start: 0; border-inline-start: 0; }
     :is(html.nav-rail:not(.nav-click) .side-rail > aside:not(:hover), html.nav-rail.nav-click .side-rail > aside):not(:focus-within):not(.rail-open) > div:first-child { justify-content: center; padding-inline: 0; }
+    :is(html.nav-rail:not(.nav-click) .side-rail > aside:not(:hover), html.nav-rail.nav-click .side-rail > aside):not(:focus-within):not(.rail-open) > div:first-child > .logo-img { width: 2.5rem; height: 2.5rem; }
     :is(html.nav-rail:not(.nav-click) .side-rail > aside:not(:hover), html.nav-rail.nav-click .side-rail > aside):not(:focus-within):not(.rail-open) :is(.nav-link, .nav-group) { position: relative; }
     :is(html.nav-rail:not(.nav-click) .side-rail > aside:not(:hover), html.nav-rail.nav-click .side-rail > aside):not(:focus-within):not(.rail-open) .nav-count { position: absolute; top: .125rem; inset-inline-end: .5rem; height: 1rem; min-width: 1rem; padding-inline: .25rem; font-size: 10px; }
 }

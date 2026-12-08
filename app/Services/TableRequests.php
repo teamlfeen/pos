@@ -336,6 +336,9 @@ class TableRequests
             'table' => $r->diningTable?->name ?? MenuOrdering::label($r->branch, $r->service),
             'service' => $r->service, 'service_label' => MenuOrdering::label($r->branch, $r->service),
             'contact' => $r->service ? MenuOrdering::line($r) : null, 'scheduled' => $r->contact['at'] ?? null, 'map' => $r->contact['map'] ?? null,
+            // بطاقة الطلب بأسطر منفصلة (BUG-3557): الاسم والجوال، والموعد محسوبًا الآن وهل فات، وبقية التفاصيل
+            'name' => $r->contact['name'] ?? null, 'phone' => $r->contact['phone'] ?? null, 'when' => $r->service ? MenuOrdering::dueAt($r) : null,
+            'details' => $r->service ? (MenuOrdering::details($r) ?: null) : null,
             'items' => $r->items ?? [], 'total' => (float) $r->total, 'guests' => $r->guests, 'notes' => $r->notes, 'minutes' => (int) $r->created_at->diffInMinutes(now()),
         ];
     }

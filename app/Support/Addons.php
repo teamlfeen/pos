@@ -7,6 +7,7 @@ use App\Models\AddonSubscription;
 use App\Models\Establishment;
 use App\Models\OnlineStore;
 use Illuminate\Support\Once;
+use Illuminate\Support\Str;
 
 /**
  * الإضافات: مزايا اختيارية تفعّلها المنشأة من «الإعدادات ← الإضافات»، فتظهر شاشاتها في القائمة.
@@ -250,7 +251,7 @@ final class Addons
     /** الإضافة التي يتبع لها المسار (بالبادئة)، أو null لشاشات الأساس */
     public static function forRoute(?string $name): ?string
     {
-        if (! $name) {
+        if (! $name || self::isPaymentRoute($name)) {
             return null;
         }
         foreach (self::ALL as $key => $a) {
@@ -262,6 +263,17 @@ final class Addons
         }
 
         return null;
+    }
+
+    /**
+     * الدفع الإلكتروني ومحفظته للمنشأة كلها (TAS-3233): يُدار من «الإعدادات ← الدفع الإلكتروني» دون إضافة المتجر الإلكتروني،
+     * فمساراته (وأسماؤها القديمة تحت online-stores.) لا تتبع تلك الإضافة. تفعيل الإضافات يُقصر على إضافات الدفع في الكونترولر.
+     */
+    public const PAYMENT_ROUTES = ['online-payments.', 'online-stores.payments', 'online-stores.lfeen-pay.', 'online-stores.pos-link.', 'online-stores.wallet', 'online-stores.payouts'];
+
+    public static function isPaymentRoute(string $name): bool
+    {
+        return Str::startsWith($name, self::PAYMENT_ROUTES);
     }
 
     /** شاشات تشترك فيها إضافتان: تفتح بأي منهما (إضافات الأصناف للمطعم ولمحل الهدايا، TAS-2934) */

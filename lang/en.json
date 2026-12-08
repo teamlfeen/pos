@@ -18593,5 +18593,12 @@
     "يُدفع الإيجار كاملًا الآن، وتُسلَّم المعدات لاحقًا من العقد.": "The full rent is paid now, and the equipment is handed over later from the contract.",
     "صدرت الفاتورة :invoice وحُجزت المعدات بالعقد :number، والتسليم لاحقًا من العقد.": "Invoice :invoice issued and the equipment reserved under contract :number; handover happens later from the contract.",
     "حُجزت المعدات بالعقد :number واستُلم :amount، وتصدر الفاتورة عند التسليم.": "Equipment reserved under contract :number and :amount received; the invoice is issued at handover.",
-    "حُجزت المعدات بالعقد :number بدون دفع، وتصدر الفاتورة عند التسليم.": "Equipment reserved under contract :number without payment; the invoice is issued at handover."
+    "حُجزت المعدات بالعقد :number بدون دفع، وتصدر الفاتورة عند التسليم.": "Equipment reserved under contract :number without payment; the invoice is issued at handover.",
+    "البطاقات وApple Pay وتابي وتمارا وLFEEN Pay لكل قنوات البيع: رابط الدفع في نقطة البيع، والعربون والحجوزات، والمتجر الإلكتروني إن وُجد.": "Cards, Apple Pay, Tabby, Tamara and LFEEN Pay for every sales channel: the POS payment link, deposits and bookings, and the online store if you have one.",
+    "منشأتك معتمدة من المنصة للدفع الإلكتروني": "Your business is approved by the platform for online payments",
+    "الدفع بحساب المنصة يحتاج اعتماد منشأتك": "Payments through the platform account need your business to be approved",
+    "تراجع المنصة السجل التجاري والرقم الضريبي وحساب التسوية، ثم تظهر طرق الدفع لعملائك. الدفع بحسابك الخاص لا يحتاج الاعتماد.": "The platform reviews your commercial registration, VAT number and settlement account, then the payment methods appear to your customers. Payments through your own account need no approval.",
+    "أضف فرعًا وموقعًا للبيع أولًا.": "Add a branch and a sales location first.",
+    "الحساب لكل طريقة": "Account per method",
+    "الاتجاهات في خرائط Google": "Directions in Google Maps"
 }

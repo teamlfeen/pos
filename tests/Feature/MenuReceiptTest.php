@@ -69,7 +69,8 @@ class MenuReceiptTest extends TestCase
             ->assertSee('تم إرسال طلبك')->assertSee('بانتظار تأكيد المطعم')->assertSee(strtoupper(substr($req->public_id, -8)))
             ->assertSee('برجر لحم')->assertSee('مستوي جيدًا')->assertSee('بدون بصل')->assertSee('توصيل')->assertSee('حي النرجس، شارع 12')
             ->assertSee('رسوم التوصيل')->assertSee('70.00')->assertSee('ضريبة القيمة المضافة (مشمولة)')->assertSee(number_format($req->items[0]['vat'], 2))
-            ->assertSee('311111111100003')->assertSee('1010999888')->assertSee('مطعم الإيصال')
+            // صفحة عامة (BUG-3559): العلامة التجارية والرقم الضريبي، بلا السجل التجاري
+            ->assertSee('311111111100003')->assertDontSee('1010999888')->assertDontSee('السجل التجاري')->assertSee('مطعم الإيصال')
             ->assertSee('<svg', false)->assertSee('طباعة')->assertSee('تحميل PDF')->assertSee($receipt.'/pdf?dl=1', false)
             ->assertSee('هذا إيصال طلب وليس فاتورة ضريبية');
 
@@ -81,6 +82,22 @@ class MenuReceiptTest extends TestCase
         $this->get($receipt)->assertSee('جاهز وفي الطريق إليك');
         $order->update(['status' => 'cancelled']);
         $this->get($receipt)->assertSee('اعتذر المطعم عن الطلب');
+    }
+
+    /** BUG-3559: طلب الاستلام من نقطة يعرض اسمها وعنوانها وإرشاداتها وزر الاتجاهات في خرائط Google */
+    public function test_pickup_point_receipt_shows_the_point_and_directions(): void
+    {
+        $this->actingAs($this->owner)->put(route('menu-settings.update', $this->register->branch), ['ordering' => [
+            'pickup' => ['on' => 1, 'minutes' => 15],
+            'point' => ['on' => 1, 'name' => 'سوبر ماركت دبي', 'address' => 'حي الملقا', 'note' => 'اتصل عند الوصول', 'lat' => 16.87372, 'lng' => 42.63765],
+        ]])->assertSessionHasNoErrors();
+        auth()->logout();
+        $res = $this->postJson(route('branch.menu.order', $this->token()), ['method' => 'pickup', 'name' => 'حسن', 'phone' => '0594468637',
+            'items' => [['product_id' => $this->burger->id, 'quantity' => 1]]])->assertCreated();
+        $req = TableRequest::findOrFail($res->json('id'));
+        $this->get(route('branch.menu.receipt', [$this->token(), $req->public_id]))->assertOk()
+            ->assertSee('data-point', false)->assertSee('سوبر ماركت دبي')->assertSee('حي الملقا')->assertSee('اتصل عند الوصول')
+            ->assertSee('google.com/maps/dir/?api=1&amp;destination=16.87372,42.63765', false)->assertSee('الاتجاهات في خرائط Google');
     }
 
     public function test_receipt_downloads_as_pdf_and_prints(): void

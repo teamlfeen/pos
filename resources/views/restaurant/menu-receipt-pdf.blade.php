@@ -57,8 +57,7 @@
     <div class="hr"></div>
     <div class="c"><img src="{{ $qr }}" width="110" height="110" alt=""></div>
     <div class="c m">{{ __('امسح الرمز لمتابعة الطلب.') }}</div>
-    <div class="c m">{{ $legalName }}</div>
-    @if ($crNumber)<div class="c m">{{ __('السجل التجاري') }}: {{ $crNumber }}</div>@endif
+    <div class="c m">{{ $brand }}</div>
     @if ($phone)<div class="c m">{{ $phone }}</div>@endif
     <div class="c m">{{ __('هذا إيصال طلب وليس فاتورة ضريبية. تصدر الفاتورة الضريبية عند الدفع.') }}</div>
 </body>
