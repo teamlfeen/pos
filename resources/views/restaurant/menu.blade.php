@@ -1032,7 +1032,7 @@
                     const id = b.dataset.pointPick; mark(id); localStorage.setItem(PK, id); dlg.close();
                     if ($('mWay')?.open) document.querySelector(`[data-way=${WAYS.pickup ? 'pickup' : 'curbside'}]`)?.click();
                     else if (!['pickup', 'curbside'].includes(way) && WAYS) { way = WAYS.pickup ? 'pickup' : 'curbside'; localStorage.setItem(WK, way); paintWay(); }
-                    toast(@js(__('ستستلم طلبك من «:p».')).replace(':p', b.closest('[data-point-card]').querySelector('b').textContent));
+                    toast(@js(__('ستستلم طلبك من «:p».')).replace(':p', '\u2068' + b.closest('[data-point-card]').querySelector('b').textContent + '\u2069'));
                 }));
             })();
             document.querySelectorAll('[data-way]').forEach(b => b.addEventListener('click', () => {
