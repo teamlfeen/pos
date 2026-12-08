@@ -278,6 +278,20 @@
     <dialog id="payDlg" class="m-auto w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/40 md:max-w-4xl md:p-6 dark:bg-slate-900 dark:text-slate-100" aria-labelledby="qTitle">
         <form id="payForm" class="space-y-4" novalidate>
             <div class="flex items-center justify-between"><h3 id="qTitle" class="text-lg font-bold">{{ __('الدفع وإصدار العقد') }}</h3><button type="button" class="grid size-8 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white" onclick="this.closest('dialog').close()" aria-label="{{ __('إغلاق') }}">✕</button></div>
+            {{-- نوع العقد (طلب حسن 08/12، TAS-3232): «تسليم فوري» = فاتورة الإيجار والعقد والتسليم الآن مع التأمين،
+                 أو «حجز فقط» = تُحجز المعدات للفترة دون تسليم، والمدفوع عربون يُخصم من فاتورة الإيجار عند التسليم --}}
+            @php $flowCard = 'flex items-start gap-3 rounded-xl border-2 border-slate-200 p-3 text-start transition hover:border-slate-400 aria-checked:border-slate-900 aria-checked:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:hover:border-slate-500 dark:aria-checked:border-white dark:aria-checked:bg-slate-800/60'; @endphp
+            <div class="grid grid-cols-2 gap-2 md:gap-3" role="radiogroup" aria-label="{{ __('نوع العقد') }}" id="qFlow">
+                <button type="button" role="radio" aria-checked="true" data-flow="deliver" class="{{ $flowCard }}">
+                    <svg class="mt-0.5 size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.5"/><circle cx="17" cy="17.5" r="1.5"/></svg>
+                    <span class="min-w-0"><b class="block">{{ __('تسليم فوري') }}</b><span class="block text-xs text-slate-500">{{ __('الفاتورة والتسليم الآن') }}</span></span>
+                </button>
+                <button type="button" role="radio" aria-checked="false" data-flow="reserve" class="{{ $flowCard }}">
+                    <svg class="mt-0.5 size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path stroke-linecap="round" d="M8 3v4M16 3v4M3.5 10h17M9 15l2 2 4-4"/></svg>
+                    <span class="min-w-0"><b class="block">{{ __('حجز فقط') }}</b><span class="block text-xs text-slate-500">{{ __('بلا تسليم، بعربون أو بدونه') }}</span></span>
+                </button>
+            </div>
+            <p id="qModeNote" class="-mt-2 text-xs leading-relaxed text-slate-500" aria-live="polite"></p>
             <div class="grid gap-4 md:grid-cols-2 md:gap-6">
                 <div class="space-y-4">
                     <div class="rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-800/60">
@@ -336,14 +350,8 @@
                     </section>
                 </div>
                 <div class="space-y-4">
-                    {{-- الإصدار: «إصدار عقد» (الافتراضي) والمدفوع يُخصم من فاتورة التسليم، أو «فاتورة وعقد» الآن --}}
-                    <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800" role="radiogroup" aria-label="{{ __('طريقة الإصدار') }}" id="qMode">
-                        <button type="button" role="radio" aria-checked="true" data-mode="contract" class="{{ $seg }}">{{ __('إصدار عقد') }}</button>
-                        <button type="button" role="radio" aria-checked="false" data-mode="invoice" class="{{ $seg }}">{{ __('فاتورة وعقد') }}</button>
-                    </div>
-                    <p id="qModeNote" class="-mt-2 text-xs text-slate-500"></p>
-                    <label id="qHandRow" class="flex items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"><input type="checkbox" id="q-hand" class="mt-0.5" checked>
-                        <span>{{ __('تسليم ما يستلمه العميل الآن') }}<span class="block text-xs text-slate-500" id="qHandNote"></span></span></label>
+                    <label id="qInvRow" class="hidden items-start gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"><input type="checkbox" id="q-inv" class="mt-0.5">
+                        <span>{{ __('إصدار فاتورة الإيجار الآن') }}<span class="block text-xs text-slate-500">{{ __('يُدفع الإيجار كاملًا الآن، وتُسلَّم المعدات لاحقًا من العقد.') }}</span></span></label>
                     <div id="qQuick" class="flex flex-wrap gap-1.5 text-xs"></div>
                     <div id="qPayBox" class="space-y-3">
                         {{-- طريقة الدفع (TAS-3039): حقل اختيار واحد كنقطة البيع (TAS-2900) بدل صف الأزرار. الأسهم ↑ ↓ تغيّر الطريقة، والمسافة أو Alt+↓ تفتح القائمة --}}
@@ -686,7 +694,7 @@
         function periodChanged() { T.from = $('rp-from').value; T.to = $('rp-to').value; T.dn = +$('rp-n').value || 1; T.du = +$('rp-unit').value; save(); refresh(); }
 
         // التوفر والأسعار لكل المعدات بطلب واحد، ثم معاينة السلة من الخادم (السعر والضريبة كما ستصدر الفاتورة)
-        let aSeq = 0, pSeq = 0, pTimer = null;
+        let aSeq = 0, pSeq = 0, pTimer = null, spanH = 0;
         async function refresh() {
             const my = ++aSeq, from = T.from, to = T.to;
             if (!from || !to) return;
@@ -694,7 +702,7 @@
             const j = res ? await res.json().catch(() => ({})) : {};
             if (my !== aSeq) return;
             if (!res?.ok) { avail = {}; $('rpSpan').textContent = j.error || __('تحقق من الفترة.'); $('rpSpan').classList.add('text-rose-600'); }
-            else { avail = j.items; $('rpSpan').classList.remove('text-rose-600'); $('rpSpan').textContent = __('المدة :n · التوفر والأسعار للفترة المختارة.').replace(':n', spanText(j.hours)); }
+            else { avail = j.items; spanH = +j.hours || 0; $('rpSpan').classList.remove('text-rose-600'); $('rpSpan').textContent = __('المدة :n · التوفر والأسعار للفترة المختارة.').replace(':n', spanText(j.hours)); }
             renderTiles(); preview();
             if (!$('hits').classList.contains('hidden')) renderHits(); // قائمة البحث المفتوحة تأخذ أسعار الفترة بعد وصولها (TAS-3072)
         }
@@ -732,47 +740,93 @@
         document.querySelectorAll('[data-idk]').forEach((i) => i.addEventListener('input', () => { T.idv = {...(T.idv || {}), [i.dataset.idk]: i.value}; save(); }));
         document.querySelectorAll('#qSvc input').forEach((c) => c.addEventListener('change', () => { T.svc = [...document.querySelectorAll('#qSvc input:checked')].map((x) => x.value); save(); preview(); }));
 
-        // ── البحث: نتائج بالأسهم، وEnter يضيف (الرقم التسلسلي المطابق يضيف القطعة نفسها) ──
-        const scan = $('scan');
-        const matches = (v) => { v = v.trim().toLowerCase(); if (!v) return []; return ITEMS.filter((i) => i.name.toLowerCase().includes(v) || i.units.some((u) => u.serial.toLowerCase().includes(v)) || (i.cat || '').toLowerCase().includes(v)).slice(0, 12); };
-        // خانة فارغة: كل المعدات (عند التركيز أو بالأسهم)، فتُختار بلا بطاقات في وضع لوحة المفاتيح
+        // ── البحث كنقطة البيع (TAS-3232): بالاسم أو رمز الصنف أو الباركود أو الرقم التسلسلي، وصف لكل معدة بصورتها ورمزها وتوفرها وسعر الفترة.
+        // «3*سقالة» أو «3 × سقالة» يضيف ثلاثًا. الإضافة تغلق القائمة وتُفرغ الخانة ويبقى التركيز فيها، وبلا نتيجة: «+ إضافة معدة جديدة» لمن يملك الصلاحية.
+        const scan = $('scan'), CAN_ITEMS = @js($canItems), NEW_ITEM = @js(route('rentals.items'));
+        const norm = (v) => String(v || '').trim().toLowerCase();
+        const splitQty = (raw) => { const m = String(raw).match(/^\s*(\d{1,3})\s*[*×xX]\s*(.*)$/); return m && m[2].trim() ? {n: Math.max(1, +m[1]), q: m[2]} : {n: 1, q: raw}; };
+        const codeOf = (i, v) => norm(i.sku) === v || (i.codes || []).some((c) => norm(c) === v);
+        const serialOf = (v) => { for (const i of ITEMS) { const u = i.units.find((x) => norm(x.serial) === v); if (u) return {i, u}; } return null; };
+        const matches = (v) => {
+            v = norm(v); if (!v) return [];
+            const exact = ITEMS.filter((i) => codeOf(i, v)); if (exact.length) return exact;
+            const words = v.split(/\s+/);
+            const score = (i) => { const n = norm(i.name); return n.startsWith(v) ? 0 : n.includes(v) ? 1 : 2; };
+            return ITEMS.filter((i) => { const hay = [i.name, i.cat, i.sku, ...(i.codes || []), ...i.units.map((u) => u.serial)].map(norm).join(' '); return words.every((w) => hay.includes(w)); })
+                .sort((x, y) => score(x) - score(y)).slice(0, 30);
+        };
+        // خانة فارغة: كل المعدات (عند التركيز أو بالأسهم في وضع لوحة المفاتيح، طلب حسن #67)، وتُغلق بعد كل إضافة
         let hitsAll = false;
-        const hitList = () => scan.value.trim() ? matches(scan.value) : (hitsAll ? ITEMS.slice(0, 50) : []);
-        function renderHits() {
-            const list = hitList();
-            $('hits').innerHTML = list.map((i, k) => `<button type="button" role="option" data-hit="${i.id}" aria-selected="${k === hit}" class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-start text-sm aria-selected:bg-slate-100 hover:bg-slate-100 dark:aria-selected:bg-slate-800 dark:hover:bg-slate-800"><span class="min-w-0 truncate"><b>${esc(i.name)}</b> <span class="text-xs text-slate-500">${__('متاح :n').replace(':n', free(i.id) - inCart(i.id))}</span></span><b class="tabular-nums">${avail[i.id]?.amount != null ? money(avail[i.id].amount) : '—'}</b></button>`).join('');
-            const on = list.length > 0;
-            $('hits').classList.toggle('hidden', !on); scan.setAttribute('aria-expanded', on);
+        const hitList = () => { const q = splitQty(scan.value).q; return q.trim() ? matches(q) : (hitsAll ? ITEMS.slice(0, 50) : []); };
+        function hitRow(i, k) {
+            const left = free(i.id) - inCart(i.id), price = avail[i.id]?.amount;
+            const sub = [i.sku ? `<span dir="ltr">${esc(i.sku)}</span>` : '', i.cat ? esc(i.cat) : '',
+                left > 0 ? `${__('متاح :n').replace(':n', left)}` : `<span class="font-semibold text-rose-600 dark:text-rose-400">${__('غير متاح للفترة')}</span>`,
+                i.deposit ? __('تأمين :amount').replace(':amount', money(i.deposit)) : ''].filter(Boolean).join(' · ');
+            return `<div role="option" id="hit${k}" data-hit="${i.id}" aria-selected="${k === hit}" class="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 ${k === hit ? 'bg-slate-100 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}">
+                ${withArt ? (i.img ? `<img src="${esc(i.img)}" alt="" loading="lazy" class="size-10 shrink-0 rounded-md bg-white object-contain">` : `<div class="flex size-10 shrink-0 items-center justify-center rounded-md bg-slate-100 font-bold text-slate-400 dark:bg-slate-800">${esc(i.name.trim().charAt(0))}</div>`) : ''}
+                <div class="min-w-0 flex-1"><div class="truncate font-medium">${esc(i.name)}${i.serial ? ` <span class="badge">${__('بأرقام تسلسلية')}</span>` : ''}</div><div class="truncate text-xs text-slate-500">${sub}</div></div>
+                <div class="shrink-0 text-end"><div class="font-bold tabular-nums">${price != null ? money(price) : '—'}</div><div class="text-[10px] text-slate-500">${spanH ? esc(__('لمدة :n').replace(':n', spanText(spanH))) : ''}</div></div>
+            </div>`;
         }
-        scan.addEventListener('input', () => { hit = 0; hitsAll = !TOUCH; renderHits(); });
-        scan.addEventListener('focus', () => { if (TOUCH) return; hitsAll = true; hit = Math.max(0, hit); renderHits(); });
-        scan.addEventListener('blur', () => setTimeout(() => $('hits').classList.add('hidden'), 150));
-        $('hits').addEventListener('mousedown', (e) => { const b = e.target.closest('[data-hit]'); if (!b) return; e.preventDefault(); add(+b.dataset.hit); scan.value = ''; renderHits(); });
+        function renderHits() {
+            const raw = scan.value.trim(), q = splitQty(raw).q.trim(), list = hitList(), box = $('hits');
+            hit = Math.min(Math.max(0, hit), Math.max(0, list.length - 1));
+            const open = list.length > 0 || q.length > 1;
+            box.classList.toggle('hidden', !open); scan.setAttribute('aria-expanded', open);
+            if (!open) return;
+            if (!list.length) {
+                box.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"><span class="text-slate-500">${__('لا توجد معدة بـ«:q»').replace(':q', esc(q))}</span>${CAN_ITEMS ? `<button type="button" data-new class="btn btn-primary !py-1.5 text-sm">${__('+ إضافة «:q» كمعدة جديدة').replace(':q', esc(q.length > 24 ? q.slice(0, 24) + '…' : q))}</button>` : ''}</div>`;
+                return;
+            }
+            box.innerHTML = list.map(hitRow).join('');
+            $('hit' + hit)?.scrollIntoView({block: 'nearest'});
+        }
+        function newItem(name) {
+            const a = document.createElement('a'); a.href = NEW_ITEM + '?new=' + encodeURIComponent(name); a.textContent = __('معدة جديدة');
+            scan.value = ''; hitsAll = false; renderHits();
+            frame({currentTarget: a, preventDefault() {}});
+        }
+        async function pick(id, n = 1, unit = null) {
+            scan.value = ''; hitsAll = false; hit = 0; renderHits();
+            for (let k = 0; k < n; k++) await add(id, unit);
+            scan.focus();
+        }
+        scan.addEventListener('input', () => { hit = 0; hitsAll = false; renderHits(); });
+        scan.addEventListener('focus', () => { if (TOUCH || scan.value.trim()) return; hitsAll = true; hit = 0; renderHits(); });
+        scan.addEventListener('click', () => { if (!TOUCH && $('hits').classList.contains('hidden')) { hitsAll = true; renderHits(); } });
+        scan.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== scan) { hitsAll = false; $('hits').classList.add('hidden'); scan.setAttribute('aria-expanded', false); } }, 150));
+        $('hits').addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            if (e.target.closest('[data-new]')) return newItem(splitQty(scan.value).q.trim());
+            const b = e.target.closest('[data-hit]'); if (b) pick(+b.dataset.hit, splitQty(scan.value).n);
+        });
         scan.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') { hitsAll = false; $('hits').classList.add('hidden'); return; }
+            if (e.key === 'Escape') { if (!$('hits').classList.contains('hidden')) { e.stopPropagation(); } hitsAll = false; $('hits').classList.add('hidden'); scan.setAttribute('aria-expanded', false); return; }
             if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !scan.value.trim()) hitsAll = true;
             const list = hitList();
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hit = Math.max(0, Math.min(list.length - 1, hit + (e.key === 'ArrowDown' ? 1 : -1))); renderHits(); return; }
             if (e.key !== 'Enter') return; e.preventDefault();
-            const v = scan.value.trim().toLowerCase();
-            if (!v) { if (list[hit]) { add(list[hit].id); renderHits(); } return; }
-            const ser = ITEMS.find((i) => i.units.some((u) => u.serial.toLowerCase() === v));
-            if (ser) { const u = ser.units.find((x) => x.serial.toLowerCase() === v); T.cart.some((l) => +l.unit === u.id) ? toast(__('القطعة في السلة.'), 'warning') : add(ser.id, u.id); }
-            else if (list[hit] || list.length === 1) add((list[hit] || list[0]).id);
-            else return;
-            scan.value = ''; hit = -1; renderHits();
+            const {n, q} = splitQty(scan.value), v = norm(q);
+            if (!v) { if (list[hit]) pick(list[hit].id); return; }
+            const ser = serialOf(v);
+            if (ser) { T.cart.some((l) => +l.unit === ser.u.id) ? (toast(__('القطعة في السلة.'), 'warning'), scan.value = '', renderHits()) : pick(ser.i.id, 1, ser.u.id); return; }
+            if (list[hit]) return pick(list[hit].id, n);
+            if (CAN_ITEMS && q.trim().length > 1) newItem(q.trim());
         });
 
         // ── نافذة الدفع (طلب حسن #116) ──
         const dlg = $('payDlg');
-        let mode = 'contract', kind = KINDS[0]?.k || 'cash', pays = [], goal = 'all';
+        let mode = 'contract', flow = 'reserve', kind = KINDS[0]?.k || 'cash', pays = [], goal = 'all';
         const KM = (k) => KINDS.find((x) => x.k === k) || KINDS[0];
         const meth = () => KM(kind).m;
         const r2 = (n) => Math.round((+n || 0) * 100) / 100;
         const hasNow = () => T.cart.some((l) => (l.ful || 'now') === 'now');
         const hasDelivery = () => T.cart.some((l) => l.ful === 'delivery');
-        // التسليم الآن مع «فاتورة وعقد» فقط: الفاتورة تصدر عند توقيع الاستلام (طلب حسن #68)
-        const handing = () => mode === 'invoice' && $('q-hand').checked && hasNow();
+        // «تسليم فوري»: فاتورة الإيجار والعقد الآن، وما يستلمه العميل من الصندوق يُسلَّم مع التأمين.
+        // «حجز فقط»: العقد وحده بعربون اختياري، أو مع فاتورة الإيجار الآن (q-inv) والتسليم لاحقًا من العقد (TAS-3232)
+        const handing = () => flow === 'deliver' && hasNow();
+        const syncMode = () => { mode = flow === 'deliver' || $('q-inv').checked ? 'invoice' : 'contract'; };
         // المطلوب: الفاتورة (+ التأمين مع التسليم)، و«إصدار عقد» ما يختاره الكاشير (الإيجار والتأمين، أو الإيجار، أو نصفه، أو بلا دفع)
         function target() {
             if (!pv) return 0;
@@ -853,12 +907,14 @@
             $('qParty').textContent = T.party && p ? p.textContent : __('اختر العميل');
             shipRender();
             $('q-sec').placeholder = money(pv?.deposit || 0);
-            dlg.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-checked', b.dataset.mode === mode));
-            $('qModeNote').textContent = mode === 'invoice'
-                ? __('تصدر فاتورة الإيجار مع العقد الآن، وما زاد عليها تأمين يُرد عند الإرجاع.')
-                : __('يصدر العقد وحده، والمدفوع يُخصم من فاتورة الإيجار عند التسليم، وما زاد على الإيجار تأمين يُرد عند الإرجاع.');
-            $('qHandRow').classList.toggle('hidden', mode !== 'invoice' || !hasNow());
-            $('qHandNote').textContent = (pv?.security || 0) > 0 ? __('ويُحصَّل التأمين :amount مع الدفع.').replace(':amount', money(pv.security)) : __('لا تأمين على هذا العقد.');
+            syncMode();
+            dlg.querySelectorAll('[data-flow]').forEach((b) => b.setAttribute('aria-checked', b.dataset.flow === flow));
+            const sec = pv?.security || 0, secTxt = sec > 0 ? ' ' + __('ويُحصَّل التأمين :amount ويُرد عند الإرجاع.').replace(':amount', money(sec)) : '';
+            $('qModeNote').textContent = flow === 'deliver'
+                ? (hasNow() ? __('تصدر فاتورة الإيجار والعقد، ويستلم العميل المعدات الآن.') + secTxt : __('تصدر فاتورة الإيجار والعقد الآن، وتُسلَّم المعدات بالتوصيل أو لاحقًا حسب طريقة استلام كل سطر.'))
+                : mode === 'invoice' ? __('تُحجز المعدات للفترة، وتصدر فاتورة الإيجار الآن، والتسليم لاحقًا من العقد.')
+                : __('تُحجز المعدات للفترة دون تسليم، والمدفوع عربون يُخصم من فاتورة الإيجار عند التسليم، وما زاد على الإيجار تأمين يُرد عند الإرجاع.');
+            $('qInvRow').classList.toggle('hidden', flow !== 'reserve'); $('qInvRow').classList.toggle('flex', flow === 'reserve');
             // «إصدار عقد»: المبلغ المطلوب الآن باختيار الكاشير
             $('qQuick').innerHTML = mode === 'contract' && pv ? [['all', __('الإيجار والتأمين')], ['rent', __('الإيجار')], ['half', '50%'], ...(PAY_REQ ? [] : [['none', __('بلا دفع')]])]
                 .filter(([k]) => k !== 'all' || pv.security > 0).map(([k, l]) => `<button type="button" class="chip aria-pressed:!border-slate-900 aria-pressed:!bg-slate-900 aria-pressed:!text-white dark:aria-pressed:!border-white dark:aria-pressed:!bg-white dark:aria-pressed:!text-slate-900" data-goal="${k}" aria-pressed="${goal === k || (k === 'rent' && goal === 'all' && !(pv.security > 0))}">${l}</button>`).join('') : '';
@@ -885,7 +941,8 @@
             $('qDueSub').textContent = !pv ? '' : mode === 'invoice'
                 ? __('الفاتورة :total').replace(':total', money(pv.total)) + (handing() && pv.security ? ' + ' + __('التأمين :amount').replace(':amount', money(pv.security)) : '')
                 : __('الإيجار :total · التأمين :sec، وتصدر الفاتورة عند التسليم').replace(':total', money(pv.total)).replace(':sec', money(pv.security));
-            $('qBtnT').textContent = mode === 'invoice' ? (handing() ? __('إصدار الفاتورة والعقد والتسليم') : __('إصدار الفاتورة والعقد')) : __('إصدار العقد');
+            $('qBtnT').textContent = flow === 'deliver' ? (handing() ? __('إصدار الفاتورة والعقد والتسليم') : __('إصدار الفاتورة والعقد'))
+                : mode === 'invoice' ? __('إصدار الفاتورة وتأكيد الحجز') : __('تأكيد الحجز');
         }
         function pay() {
             if (!T.cart.length) return toast(__('أضف معدة واحدة على الأقل.'), 'warning');
@@ -893,14 +950,15 @@
             if (!pv) return toast($('err').textContent || __('تحقق من المعدات.'), 'warning');
             ['sec', 'fee'].forEach((k) => dlg.querySelector(`[data-k="${k}"]`).value = T[k] || '');
             document.querySelectorAll('#qSvc input').forEach((c) => c.checked = (T.svc || []).includes(c.value)); fillIdentity();
-            pays = []; mode = 'contract'; goal = PAY_REQ || pv.security > 0 ? 'all' : 'rent'; untouch(); $('qErr').classList.add('hidden');
-            $('qCardRef').value = $('qTrRef').value = '';
-            $('q-hand').checked = new Date(T.from).getTime() - Date.now() < 3600e3; // الإيجار يبدأ الآن: يُسلَّم في الحال
+            pays = []; goal = PAY_REQ || pv.security > 0 ? 'all' : 'rent'; untouch(); $('qErr').classList.add('hidden');
+            $('qCardRef').value = $('qTrRef').value = ''; $('q-inv').checked = false;
+            // الإيجار يبدأ خلال ساعة: «تسليم فوري» افتراضيًا، وإلا «حجز فقط»
+            flow = new Date(T.from).getTime() - Date.now() < 3600e3 ? 'deliver' : 'reserve'; syncMode();
             setKind(KINDS.find((x) => x.m !== 'credit')?.k || 'cash'); kList(false); shipLoad(); syncPay(); dlg.showModal(); focusAmount();
         }
         dlg.addEventListener('click', (e) => {
-            const md = e.target.closest('[data-mode]'), gl = e.target.closest('[data-goal]'), tn = e.target.closest('[data-tender]'), pd = e.target.closest('[data-pdel]');
-            if (md) { mode = md.dataset.mode; pays = []; untouch(); }
+            const md = e.target.closest('[data-flow]'), gl = e.target.closest('[data-goal]'), tn = e.target.closest('[data-tender]'), pd = e.target.closest('[data-pdel]');
+            if (md) { flow = md.dataset.flow; syncMode(); pays = []; untouch(); }
             if (gl) { goal = gl.dataset.goal; pays = []; untouch(); }
             if (tn) { $('qTender').value = (+tn.dataset.tender).toFixed(2); $('qTender').dataset.touched = 1; }
             if (pd) { pays.splice(+pd.dataset.pdel, 1); untouch(); }
@@ -908,7 +966,7 @@
         });
         ['qTender', 'qCardAmt', 'qTrAmt'].forEach((id) => $(id).addEventListener('input', () => { $(id).dataset.touched = 1; syncPay(); }));
         [$('qCardRef'), $('qTrRef'), $('qTerm'), $('qAcc')].forEach((el) => el.addEventListener('change', () => syncPay()));
-        $('q-hand').addEventListener('change', () => { pays = []; untouch(); syncPay(); });
+        $('q-inv').addEventListener('change', () => { syncMode(); pays = []; untouch(); syncPay(); });
         // دفعة جزئية بالطريقة الحالية، ثم طريقة أخرى للباقي (الشبكة تتكرر بأكثر من بطاقة)
         $('qAddPay').addEventListener('click', () => {
             const row = curRow(), bad = rowErr(row); if (bad) return payErr(bad);

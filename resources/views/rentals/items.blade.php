@@ -228,6 +228,9 @@
             f.addEventListener('change', (e) => { if (e.target.name === 'tracking') riSync(); });
             f.addEventListener('reset', () => setTimeout(riSync));
             riSync();
+            // ?new=<الاسم> من بحث نقطة التأجير (TAS-3232): نافذة معدة جديدة بالاسم المكتوب
+            const nq = new URLSearchParams(location.search).get('new');
+            if (nq !== null) { rentItemNew(); document.getElementById('ri-name').value = nq.slice(0, 150); }
         })();
     </script>
 </x-layouts.app>

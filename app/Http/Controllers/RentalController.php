@@ -268,7 +268,7 @@ class RentalController extends Controller
             }
         }
         $contract?->load('party', 'branch', 'deposit:id,public_id,number,amount', 'rentInvoice:id,public_id,number,total', 'lines.item', 'lines.unit', 'lines.location', 'establishment');
-        $items = RentalItem::where('establishment_id', $u->establishment_id)->where('is_active', true)->with(['units' => fn ($x) => $x->where('status', 'available')->orderBy('serial'), 'card', 'accessories'])
+        $items = RentalItem::where('establishment_id', $u->establishment_id)->where('is_active', true)->with(['units' => fn ($x) => $x->where('status', 'available')->orderBy('serial'), 'card.barcodes:id,product_id,barcode', 'accessories'])
             ->orderBy('category')->orderBy('name')->get();
         $shown = $items->pluck('id')->all();
 
@@ -284,7 +284,10 @@ class RentalController extends Controller
                 'serial' => $i->isSerial(), 'fleet' => $i->fleet(), 'units' => $i->units->map(fn ($x) => ['id' => $x->id, 'serial' => $x->serial])->values(),
                 // صورة بطاقة الصنف والملحقات المقترحة (TAS-3019)
                 'img' => $i->card?->thumbUrl(), 'acc' => array_values(array_intersect($i->accessories->pluck('id')->all(), $shown)),
+                // رمز الصنف وباركوداته للبحث كنقطة البيع (TAS-3232)
+                'sku' => $i->card?->sku ?? '', 'codes' => $i->card ? $i->card->barcodes->pluck('barcode')->filter()->values() : [],
             ])->values(),
+            'canItems' => $u->can('stock') || $u->can('settings'),
             // مواقع الاستلام الأخرى (TAS-3004): مواقع فروع المستخدم غير موقع الصندوق
             'locations' => \App\Models\Location::with('branch:id,name')->whereIn('branch_id', $u->branchIds())->where('is_active', true)->where('id', '!=', (int) $register->location_id)
                 ->orderBy('branch_id')->orderBy('name')->get()->map(fn ($l) => ['id' => $l->id, 'name' => $l->name, 'branch' => $l->branch?->name])->values(),
@@ -401,10 +404,12 @@ class RentalController extends Controller
         });
         $msg = match (true) {
             $invoice && $contract->status === 'active' => __('صدرت الفاتورة :invoice والعقد :number، وسُلّمت المعدات.', ['invoice' => $invoice->number, 'number' => $contract->number]),
+            // «حجز فقط» (TAS-3232): الرسالة تقول إن المعدات حُجزت ولم تُسلَّم
+            $invoice && $contract->status === 'reserved' && ! $contract->lines()->whereNotNull('handed_at')->exists() => __('صدرت الفاتورة :invoice وحُجزت المعدات بالعقد :number، والتسليم لاحقًا من العقد.', ['invoice' => $invoice->number, 'number' => $contract->number]),
             (bool) $invoice => __('صدرت الفاتورة :invoice والعقد :number.', ['invoice' => $invoice->number, 'number' => $contract->number]),
             $contract->status === 'active' => __('صدر العقد :number وسُلّمت المعدات.', ['number' => $contract->number]),
-            $contract->paidTotal() > 0 => __('صدر العقد :number واستُلم :amount، وتصدر الفاتورة عند التسليم.', ['number' => $contract->number, 'amount' => number_format($contract->paidTotal(), 2)]),
-            default => __('صدر العقد :number بدون دفع، وتصدر الفاتورة عند التسليم.', ['number' => $contract->number]),
+            $contract->paidTotal() > 0 => __('حُجزت المعدات بالعقد :number واستُلم :amount، وتصدر الفاتورة عند التسليم.', ['number' => $contract->number, 'amount' => number_format($contract->paidTotal(), 2)]),
+            default => __('حُجزت المعدات بالعقد :number بدون دفع، وتصدر الفاتورة عند التسليم.', ['number' => $contract->number]),
         };
         if ($request->expectsJson()) {
             return response()->json(['message' => $msg, 'contract' => ['number' => $contract->number, 'status' => $contract->status, 'url' => route('rentals.show', $contract), 'print' => route('rentals.print', $contract)],

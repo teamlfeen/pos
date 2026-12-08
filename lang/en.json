@@ -18584,5 +18584,14 @@
     "السجل التجاري أرقام فقط (من 7 إلى 10).": "The commercial registration is digits only (7 to 10).",
     "مُصدِر الفاتورة": "Issued by",
     "الشعار بجانب الاسم": "Logo beside the name",
-    "ثنائية اللغة والشعار وسطًا": "Bilingual, logo in the middle"
+    "ثنائية اللغة والشعار وسطًا": "Bilingual, logo in the middle",
+    "تسليم فوري": "Hand over now",
+    "الفاتورة والتسليم الآن": "Invoice and handover now",
+    "حجز فقط": "Reservation only",
+    "بلا تسليم، بعربون أو بدونه": "No handover, with or without a down payment",
+    "إصدار فاتورة الإيجار الآن": "Issue the rent invoice now",
+    "يُدفع الإيجار كاملًا الآن، وتُسلَّم المعدات لاحقًا من العقد.": "The full rent is paid now, and the equipment is handed over later from the contract.",
+    "صدرت الفاتورة :invoice وحُجزت المعدات بالعقد :number، والتسليم لاحقًا من العقد.": "Invoice :invoice issued and the equipment reserved under contract :number; handover happens later from the contract.",
+    "حُجزت المعدات بالعقد :number واستُلم :amount، وتصدر الفاتورة عند التسليم.": "Equipment reserved under contract :number and :amount received; the invoice is issued at handover.",
+    "حُجزت المعدات بالعقد :number بدون دفع، وتصدر الفاتورة عند التسليم.": "Equipment reserved under contract :number without payment; the invoice is issued at handover."
 }

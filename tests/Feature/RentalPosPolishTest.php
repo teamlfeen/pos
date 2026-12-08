@@ -218,8 +218,9 @@ class RentalPosPolishTest extends TestCase
         $html = $this->get(route('rentals.pos', ['register' => $this->register->id]))->assertOk()->getContent();
         $this->assertStringContainsString('RP.park()', $html);
         $this->assertStringNotContainsString('onclick="RP.newTab()"', $html);
-        $this->assertStringContainsString('data-mode="contract"', $html);
-        $this->assertLessThan(strpos($html, 'data-mode="invoice"'), strpos($html, 'data-mode="contract"'));
+        // نوع العقد: «تسليم فوري» ثم «حجز فقط» (TAS-3232)
+        $this->assertStringContainsString('data-flow="deliver"', $html);
+        $this->assertLessThan(strpos($html, 'data-flow="reserve"'), strpos($html, 'data-flow="deliver"'));
         $this->assertStringNotContainsString('id="qKind"', $html);
         $this->assertStringNotContainsString('id="q-addr"', $html);
         // وحدة المدة: يوم وأسبوع وشهر فقط، والافتراضي يوم

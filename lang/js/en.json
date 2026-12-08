@@ -1672,5 +1672,19 @@
     "يصل رمز من أبشر إلى الجوال المسجّل في أبشر لصاحب الهوية، لا إلى جوال تكتبه هنا.": "A code from Absher reaches the ID holder's mobile registered in Absher, not a number you type here.",
     "الوضع التجريبي: الرمز": "Test mode: the code is",
     "وافق على التحقق من هويتك عبر نفاذ أولًا.": "Agree to verify your identity through Nafath first.",
-    "محاولات كثيرة متتالية. انتظر دقيقة ثم أعد المحاولة.": "Too many attempts in a row. Wait a minute, then try again."
+    "محاولات كثيرة متتالية. انتظر دقيقة ثم أعد المحاولة.": "Too many attempts in a row. Wait a minute, then try again.",
+    "غير متاح للفترة": "Not available for the period",
+    "تأمين :amount": "Deposit :amount",
+    "بأرقام تسلسلية": "Serial numbers",
+    "لمدة :n": "for :n",
+    "لا توجد معدة بـ«:q»": "No equipment matches “:q”",
+    "+ إضافة «:q» كمعدة جديدة": "+ Add “:q” as new equipment",
+    "معدة جديدة": "New equipment",
+    "ويُحصَّل التأمين :amount ويُرد عند الإرجاع.": "The :amount deposit is collected and refunded on return.",
+    "تصدر فاتورة الإيجار والعقد، ويستلم العميل المعدات الآن.": "The rent invoice and the contract are issued, and the customer takes the equipment now.",
+    "تصدر فاتورة الإيجار والعقد الآن، وتُسلَّم المعدات بالتوصيل أو لاحقًا حسب طريقة استلام كل سطر.": "The rent invoice and the contract are issued now, and the equipment is handed over by delivery or later as set on each line.",
+    "تُحجز المعدات للفترة، وتصدر فاتورة الإيجار الآن، والتسليم لاحقًا من العقد.": "The equipment is reserved for the period, the rent invoice is issued now, and handover happens later from the contract.",
+    "تُحجز المعدات للفترة دون تسليم، والمدفوع عربون يُخصم من فاتورة الإيجار عند التسليم، وما زاد على الإيجار تأمين يُرد عند الإرجاع.": "The equipment is reserved for the period without handover. The payment is a down payment deducted from the rent invoice at handover, and anything above the rent is a deposit refunded on return.",
+    "إصدار الفاتورة وتأكيد الحجز": "Issue invoice and confirm reservation",
+    "تأكيد الحجز": "Confirm reservation"
 }
