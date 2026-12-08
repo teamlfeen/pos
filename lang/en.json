@@ -18559,8 +18559,6 @@
     "وصل الاتصال إلى موديول Lfeen Identity (:note).": "Connected to the Lfeen Identity module (:note).",
     "يُسجَّل هذا الرابط لدى لفين، فتصل نتيجة كل تحقق فور انتهائه دون انتظار السؤال عن الحالة. يُحفظ السر مشفّرًا، وكل إشعار بلا توقيع صحيح يُرفض.": "This URL is registered with LFEEN, so each verification result arrives as soon as it finishes, without waiting for status polling. The secret is stored encrypted, and any event without a valid signature is rejected.",
     "يطلب توكنًا جديدًا من موديول Lfeen Identity ثم بيانات العميل، دون إرسال إشعار إلى أي جوال.": "Requests a fresh token from the Lfeen Identity module, then the client details, without notifying any phone.",
-    "الشعار بجانب الاسم، وعنوان المستند في الجهة المقابلة": "Logo beside the name, document title on the opposite side",
-    "ثنائية اللغة: العربية يمينًا، والشعار وسطًا، والإنجليزية يسارًا": "Bilingual: Arabic on the right, logo in the middle, English on the left",
     "الشعار فوق الاسم": "Logo above the name",
     "الهاتف الثابت": "Landline",
     "في الترويسة": "In the letterhead",
@@ -18584,5 +18582,7 @@
     "اكتب الهاتف الثابت بالأرقام، مثل 0112345678.": "Enter the landline in digits, e.g. 0112345678.",
     "اكتب الموقع مثل example.com.": "Enter the website like example.com.",
     "السجل التجاري أرقام فقط (من 7 إلى 10).": "The commercial registration is digits only (7 to 10).",
-    "مُصدِر الفاتورة": "Issued by"
+    "مُصدِر الفاتورة": "Issued by",
+    "الشعار بجانب الاسم": "Logo beside the name",
+    "ثنائية اللغة والشعار وسطًا": "Bilingual, logo in the middle"
 }

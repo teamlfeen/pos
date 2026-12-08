@@ -16,8 +16,8 @@ final class Letterhead
     public const DOCS = ['rental_contract'];
 
     public const LAYOUTS = [
-        'side' => 'الشعار بجانب الاسم، وعنوان المستند في الجهة المقابلة',
-        'bilingual' => 'ثنائية اللغة: العربية يمينًا، والشعار وسطًا، والإنجليزية يسارًا',
+        'side' => 'الشعار بجانب الاسم',
+        'bilingual' => 'ثنائية اللغة والشعار وسطًا',
         'stacked' => 'الشعار فوق الاسم',
     ];
 
