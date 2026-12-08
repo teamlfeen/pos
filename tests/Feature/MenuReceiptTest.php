@@ -95,8 +95,11 @@ class MenuReceiptTest extends TestCase
         $res = $this->postJson(route('branch.menu.order', $this->token()), ['method' => 'pickup', 'name' => 'حسن', 'phone' => '0594468637',
             'items' => [['product_id' => $this->burger->id, 'quantity' => 1]]])->assertCreated();
         $req = TableRequest::findOrFail($res->json('id'));
-        $this->get(route('branch.menu.receipt', [$this->token(), $req->public_id]))->assertOk()
-            ->assertSee('data-point', false)->assertSee('سوبر ماركت دبي')->assertSee('حي الملقا')->assertSee('اتصل عند الوصول')
+        $page = $this->get(route('branch.menu.receipt', [$this->token(), $req->public_id]))->assertOk();
+        // الطريقة «استلام من نقطة»، واسم النقطة يظهر مرة واحدة في قسمها
+        $page->assertSee('استلام من نقطة')->assertDontSee('استلام من المحل');
+        $this->assertSame(1, substr_count($page->getContent(), 'سوبر ماركت دبي'));
+        $page->assertSee('data-point', false)->assertSee('سوبر ماركت دبي')->assertSee('حي الملقا')->assertSee('اتصل عند الوصول')
             ->assertSee('google.com/maps/dir/?api=1&amp;destination=16.87372,42.63765', false)->assertSee('الاتجاهات في خرائط Google');
     }
 

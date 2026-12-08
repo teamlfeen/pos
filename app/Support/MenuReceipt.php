@@ -59,15 +59,16 @@ class MenuReceipt
             'branchName' => $branch->name, 'address' => Branch::addressLine($branch->sellerAddress()), 'phone' => $branch->phone,
             'vatNumber' => $est->vat_number,
             // نقطة الاستلام: عنوانها وإرشاداتها ورابط الاتجاهات في خرائط Google
-            'point' => ! empty($c['point']) ? MenuOrdering::point($branch) : null,
+            'point' => $point = ! empty($c['point']) ? MenuOrdering::point($branch) : null,
             'number' => $r->restaurantOrder?->number, 'ref' => self::ref($r), 'state' => $state, 'stateLabel' => $stateLabel,
-            'method' => MenuOrdering::label($branch, $r->service), 'at' => $at ? MenuOrdering::dayLabel($at, $r->created_at->tz($tz)).' '.$at->format('H:i') : null,
+            'method' => ! empty($c['point']) ? __('استلام من نقطة') : MenuOrdering::label($branch, $r->service), 'at' => $at ? MenuOrdering::dayLabel($at, $r->created_at->tz($tz)).' '.$at->format('H:i') : null,
             'placed' => $r->created_at->tz($tz),
             'table' => $r->diningTable ? \App\Http\Controllers\TableMenuController::tableName($r->diningTable) : null, 'guests' => $r->guests,
             'details' => array_filter([
                 __('الاسم') => $c['name'] ?? null, __('الجوال') => $c['phone'] ?? null,
                 __('الجلوس') => implode(' · ', array_filter([$c['seating'] ?? null, $c['session'] ?? null])) ?: null,
-                __('نقطة الاستلام') => $c['point'] ?? null, __('السيارة') => $c['car'] ?? null, __('موقع الوقوف') => $c['spot'] ?? null,
+                // اسم النقطة يظهر في قسمها مع العنوان، فلا يتكرر هنا
+                __('نقطة الاستلام') => $point ? null : ($c['point'] ?? null), __('السيارة') => $c['car'] ?? null, __('موقع الوقوف') => $c['spot'] ?? null,
                 __('العنوان') => $c['address'] ?? null, __('علامة مميزة') => $c['landmark'] ?? null, __('منطقة التوصيل') => $c['zone'] ?? null,
             ]),
             'gift' => ! empty($c['gift']) ? MenuOrdering::giftText($c['gift']) : null, 'notes' => $r->notes,
