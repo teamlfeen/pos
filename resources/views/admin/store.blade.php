@@ -171,8 +171,12 @@
                 @if (\App\Services\Nafath::verifiedFor($store, $store->legal_id_number))
                     <span class="{{ $lgYes }} mt-1" data-admin-nafath>✓ {{ __('متحقق عبر نفاذ') }}</span>
                     <span class="block text-xs text-slate-500"><bdi dir="ltr" class="tabular-nums">{{ $store->legal_nafath_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</bdi>@if ($store->legal_nafath_name_en) · <bdi dir="ltr">{{ $store->legal_nafath_name_en }}</bdi>@endif</span>
+                @elseif (\App\Services\Absher::verifiedFor($store, $store->legal_id_number))
+                    {{-- رمز أبشر (TAS-3220): وصل الرمز إلى جوال صاحب الهوية المسجّل، ومن أدخله ومتى --}}
+                    <span class="{{ $lgYes }} mt-1" data-admin-absher>✓ {{ __('متحقق برمز أبشر') }}</span>
+                    <span class="block text-xs text-slate-500"><bdi dir="ltr" class="tabular-nums">{{ $store->legal_absher_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i') }}</bdi>@if ($by = \App\Models\User::find($store->legal_absher_by)) · {{ $by->name }}@endif</span>
                 @elseif ($store->legal_id_number)
-                    <span class="{{ $lgNo }} mt-1" data-admin-nafath-missing>{{ __('لم يُتحقق عبر نفاذ') }}</span>
+                    <span class="{{ $lgNo }} mt-1" data-admin-nafath-missing>{{ __('لم يُتحقق من الهوية') }}</span>
                 @endif
             </div>
             <div class="min-w-0"><div class="text-xs text-slate-500">{{ __('مطابقة الاسم') }}</div>

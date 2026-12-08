@@ -9,6 +9,9 @@
     $lgBadges = $lgEst->legalBadges();
     $lgNafath = \App\Services\Nafath::enabled();
     $lgNafathOk = \App\Services\Nafath::verifiedFor($lgEst, $lgEst->legal_id_number);
+    // رمز أبشر حين لا يعمل نفاذ (TAS-3220)
+    $lgAbsher = ! $lgNafath && \App\Services\Absher::enabled();
+    $lgAbsherOk = \App\Services\Absher::verifiedFor($lgEst, $lgEst->legal_id_number);
     $lgChecklist = [
         'number' => $lgFree ? __('رقم وثيقة العمل الحر') : __('الرقم الموحد للمنشأة (10 أرقام)'),
         'document' => $lgFree ? __('ملف وثيقة العمل الحر') : __('ملف السجل التجاري'),
@@ -62,7 +65,7 @@
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ $lgFree ? __('وثيقة العمل الحر') : __('الرقم الموحد') }}</dt>
                 <dd><bdi dir="ltr" class="font-mono">{{ ($lgFree ? $lgEst->freelance_number : $lgEst->cr_number) ?: '—' }}</bdi>
                     @if ($lgEst->legal_doc_path) · <a data-preview class="underline" href="{{ route('legal-request.document') }}" target="_blank" rel="noopener" data-legal-doc>{{ __('عرض الملف') }}</a>@endif</dd></div>
-            <div><dt class="text-xs text-slate-500">{{ \App\Support\SaudiId::kind($lgEst->legal_id_number) ?? __('الهوية') }} · {{ __(\App\Services\LegalVerification::ID_ROLES[$lgEst->legal_id_role] ?? 'المالك') }}</dt><dd><bdi dir="ltr" class="font-mono">{{ $lgMask($lgEst->legal_id_number) }}</bdi>@if ($lgNafathOk) <span class="badge badge-good" data-legal-nafath>✓ {{ __('متحقق عبر نفاذ') }}</span>@endif</dd></div>
+            <div><dt class="text-xs text-slate-500">{{ \App\Support\SaudiId::kind($lgEst->legal_id_number) ?? __('الهوية') }} · {{ __(\App\Services\LegalVerification::ID_ROLES[$lgEst->legal_id_role] ?? 'المالك') }}</dt><dd><bdi dir="ltr" class="font-mono">{{ $lgMask($lgEst->legal_id_number) }}</bdi>@if ($lgNafathOk) <span class="badge badge-good" data-legal-nafath>✓ {{ __('متحقق عبر نفاذ') }}</span>@elseif ($lgAbsherOk) <span class="badge badge-good" data-legal-absher>✓ {{ __('متحقق برمز أبشر') }}</span>@endif</dd></div>
             <div class="min-w-0"><dt class="text-xs text-slate-500">{{ __('الاسم كما في الهوية') }}</dt><dd class="break-words">{{ $lgEst->legal_id_name ?: '—' }}</dd></div>
         </dl>
         @if ($lgFree)
@@ -178,6 +181,30 @@
                     <input id="lg-id-name" name="id_name" class="input" required minlength="3" maxlength="150" autocomplete="name">
                     <p class="mt-1 text-xs text-slate-500">{{ __('الاسم الكامل كما هو مكتوب في الهوية، وتطابقه المنصة مع الوثيقة.') }}</p>
                 </div>
+                @if ($lgAbsher)
+                    {{-- رمز أبشر (TAS-3220): يصل إلى الجوال المسجّل في أبشر لصاحب الهوية، ولا تكتمل الخطوة إلا بعد إدخاله --}}
+                    <div class="sm:col-span-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" data-absher data-state="{{ $lgAbsherOk ? 'done' : 'idle' }}"
+                        data-send="{{ route('legal-request.absher') }}" data-verified-id="{{ $lgAbsherOk ? $lgEst->legal_absher_id : '' }}">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <svg class="size-8 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3M9.5 10.5l2 2 3.5-3.5"/></svg>
+                            <div class="min-w-0 flex-1 basis-56">
+                                <p class="font-bold">{{ __('التحقق برمز أبشر') }}</p>
+                                <p class="text-sm text-slate-600 dark:text-slate-400" data-absher-text aria-live="polite">{{ $lgAbsherOk ? __('تحقق أبشر من الهوية: الرمز وصل إلى جوال صاحبها المسجّل.') : __('يصل رمز من أبشر إلى الجوال المسجّل في أبشر لصاحب الهوية، لا إلى جوال تكتبه هنا.') }}</p>
+                            </div>
+                            <span class="badge badge-good {{ $lgAbsherOk ? '' : 'hidden' }}" data-absher-ok>✓ {{ __('متحقق برمز أبشر') }}</span>
+                            <button type="button" class="btn btn-primary max-sm:w-full {{ $lgAbsherOk ? 'hidden' : '' }}" data-absher-send>{{ __('أرسل الرمز عبر أبشر') }}</button>
+                        </div>
+                        <div class="mt-3 hidden flex-wrap items-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800" data-absher-entry>
+                            <div class="min-w-0 basis-40">
+                                <label class="label" for="lg-absher-code">{{ __('رمز التحقق') }}</label>
+                                <input id="lg-absher-code" class="input text-center font-mono text-lg tracking-[0.4em]" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" data-absher-code>
+                            </div>
+                            <button type="button" class="btn btn-primary max-sm:flex-1" data-absher-verify>{{ __('تحقق') }}</button>
+                            <button type="button" class="btn btn-ghost max-sm:flex-1" data-absher-resend disabled>{{ __('إعادة إرسال الرمز') }} <bdi dir="ltr" class="tabular-nums" data-absher-wait></bdi></button>
+                            <p class="basis-full text-xs text-slate-500" data-absher-debug hidden></p>
+                        </div>
+                    </div>
+                @endif
             @endif
 
             {{-- بيانات المالك للعمل الحر (TAS-3052): الوثيقة لفرد، فتُطلب بيانات صاحبها كما في الهوية --}}
@@ -271,6 +298,67 @@
                             poll = setInterval(async () => { try { apply(await json(await fetch(`${nf.dataset.status}/${r.id}`, { headers: { Accept: 'application/json' } }))); } catch (e) { stop(); set('error', e.message); } }, 3000);
                         } catch (e) { set('error', e.message); } finally { btn.disabled = false; }
                     });
+                    input.addEventListener('input', sync);
+                    dlg.addEventListener('fd-step', sync);
+                    sync();
+                }
+                // رمز أبشر (TAS-3220): الإرسال، ثم إدخال الرمز، والخطوة لا تكتمل إلا لرقم تحقق منه أبشر
+                const ab = form.querySelector('[data-absher]');
+                if (ab) {
+                    const q = (s) => ab.querySelector(s), sendBtn = q('[data-absher-send]'), entry = q('[data-absher-entry]'), codeIn = q('[data-absher-code]');
+                    const resend = q('[data-absher-resend]'), need = __('تحقق من الهوية برمز أبشر قبل إرسال الطلب.');
+                    let verified = ab.dataset.verifiedId, otpId = null, wait = null;
+                    const token = () => form.querySelector('input[name=_token]').value;
+                    const post = async (url, body) => {
+                        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': token() }, body: JSON.stringify(body) });
+                        const r = await res.json().catch(() => ({}));
+                        if (!res.ok) throw new Error(r.errors ? Object.values(r.errors)[0][0] : (r.message || __('تعذّر إرسال الرمز عبر أبشر الآن. حاول بعد دقائق.')));
+                        return r;
+                    };
+                    const set = (state, text) => {
+                        ab.dataset.state = state;
+                        if (text) q('[data-absher-text]').textContent = text;
+                        q('[data-absher-ok]').classList.toggle('hidden', state !== 'done');
+                        sendBtn.classList.toggle('hidden', state === 'sent' || state === 'done');
+                        entry.classList.toggle('hidden', state !== 'sent'); entry.classList.toggle('flex', state === 'sent');
+                        sendBtn.textContent = state === 'error' ? __('أعد المحاولة') : __('أرسل الرمز عبر أبشر');
+                    };
+                    const countdown = (sec) => {
+                        clearInterval(wait); resend.disabled = sec > 0;
+                        const show = () => { q('[data-absher-wait]').textContent = sec > 0 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : ''; resend.disabled = sec > 0; };
+                        show(); wait = setInterval(() => { sec = Math.max(0, sec - 1); show(); if (!sec) clearInterval(wait); }, 1000);
+                    };
+                    const sync = () => {
+                        const v = digits(input.value), ok = v.length === 10 && v === verified;
+                        if (ok) set('done', __('تحقق أبشر من الهوية: الرمز وصل إلى جوال صاحبها المسجّل.'));
+                        else if (ab.dataset.state === 'done' || (ab.dataset.state === 'sent' && v !== ab.dataset.sentId)) set('idle', __('يصل رمز من أبشر إلى الجوال المسجّل في أبشر لصاحب الهوية، لا إلى جوال تكتبه هنا.'));
+                        if (!input.validationMessage || input.validationMessage === need) input.setCustomValidity(v.length === 10 && !ok ? need : '');
+                    };
+                    const send = async () => {
+                        check();
+                        if (input.validationMessage && input.validationMessage !== need) { input.reportValidity(); return; }
+                        sendBtn.disabled = resend.disabled = true;
+                        try {
+                            const r = await post(ab.dataset.send, { id_number: digits(input.value) });
+                            otpId = r.id; ab.dataset.sentId = digits(input.value);
+                            set('sent', r.message); codeIn.value = ''; codeIn.focus(); countdown(r.resend || 30);
+                            const dbg = q('[data-absher-debug]'); dbg.hidden = !r.debug_code; dbg.textContent = r.debug_code ? `${__('الوضع التجريبي: الرمز')} ${r.debug_code}` : '';
+                        } catch (e) { set(ab.dataset.state === 'sent' ? 'sent' : 'error', e.message); window.toast?.(e.message, 'error'); resend.disabled = false; } finally { sendBtn.disabled = false; }
+                    };
+                    const verify = async () => {
+                        const code = digits(codeIn.value);
+                        if (code.length < 4) { codeIn.focus(); return; }
+                        q('[data-absher-verify]').disabled = true;
+                        try {
+                            const r = await post(`${ab.dataset.send}/${otpId}`, { code });
+                            verified = r.national_id; clearInterval(wait); sync(); window.toast?.(r.message, 'success');
+                        } catch (e) { q('[data-absher-text]').textContent = e.message; window.toast?.(e.message, 'error'); } finally { q('[data-absher-verify]').disabled = false; }
+                    };
+                    sendBtn.addEventListener('click', send);
+                    resend.addEventListener('click', send);
+                    q('[data-absher-verify]').addEventListener('click', verify);
+                    codeIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); verify(); } });
+                    codeIn.addEventListener('input', () => { codeIn.value = digits(codeIn.value).slice(0, 6); if (codeIn.value.length === 6) verify(); });
                     input.addEventListener('input', sync);
                     dlg.addEventListener('fd-step', sync);
                     sync();

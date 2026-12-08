@@ -34,6 +34,24 @@ class LegalVerification
 
     public const ID_ROLES = ['owner' => 'المالك', 'delegate' => 'مفوض عن المنشأة'];
 
+    /** طريقة التحقق من هوية صاحب الرقم (TAS-3220): nafath، أو absher (رمز إلى جواله المسجّل في أبشر)، أو null */
+    public static function identityMethod(Establishment $est, ?string $idNumber = null): ?string
+    {
+        $id = $idNumber ?? $est->legal_id_number;
+
+        return match (true) {
+            Nafath::verifiedFor($est, $id) => 'nafath',
+            Absher::verifiedFor($est, $id) => 'absher',
+            default => null,
+        };
+    }
+
+    /** التحقق من الهوية مطلوب: إحدى الطريقتين مفعّلة في لوحة المنصة */
+    public static function identityRequired(): bool
+    {
+        return Nafath::enabled() || Absher::enabled();
+    }
+
     /** ما ينقص الطلب ليُرسل أو يُعتمد: [مفتاح => تسمية] */
     public static function missing(Establishment $est): array
     {
@@ -97,6 +115,9 @@ class LegalVerification
                 throw ValidationException::withMessages(['id_number' => __('تحقق من الهوية عبر نفاذ قبل إرسال الطلب.')]);
             }
             $data['id_name'] = $est->legal_nafath_name ?: ($data['id_name'] ?? '');
+        } elseif (Absher::enabled() && ! Absher::verifiedFor($est, $data['id_number'] ?? null)) {
+            // بلا نفاذ: رمز أبشر إلى جوال صاحب الهوية المسجّل (TAS-3220)، والاسم يُكتب وتطابقه المنصة مع الوثيقة
+            throw ValidationException::withMessages(['id_number' => __('تحقق من الهوية برمز أبشر قبل إرسال الطلب.')]);
         }
         $values = [
             'legal_type' => $data['legal_type'],
@@ -167,7 +188,11 @@ class LegalVerification
             ($free ? 'وثيقة العمل الحر: '.$est->freelance_number : 'الرقم الموحد: '.$est->cr_number).'.',
             'هوية '.(self::ID_ROLES[$est->legal_id_role] ?? 'المالك').': '.$est->legal_id_number.' ('.$est->legal_id_name.').',
             ...($free ? ['صاحب الهوية: مولود '.self::date($est, 'birth').'، والهوية تنتهي '.self::date($est, 'expiry').'، الجنسية: '.(\App\Support\Nationalities::ALL[$est->legal_nationality][0] ?? '—').($est->legal_id_image_path ? '، ومعها صورة الهوية.' : '.')] : []),
-            Nafath::verifiedFor($est, $est->legal_id_number) ? 'متحقق عبر نفاذ: '.$est->legal_nafath_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i').'.' : 'لم يُتحقق عبر نفاذ.',
+            match (self::identityMethod($est)) {
+                'nafath' => 'متحقق عبر نفاذ: '.$est->legal_nafath_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i').'.',
+                'absher' => 'متحقق برمز أبشر: '.$est->legal_absher_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i').'.',
+                default => 'لم يُتحقق من الهوية عبر نفاذ ولا أبشر.',
+            },
             'راجع الوثيقة والهوية ومطابقة الاسم ثم اعتمد الشارات الصحيحة من صفحة المتجر.',
         ])));
     }

@@ -66,6 +66,7 @@ class AdminAccess
         'admin.maps.' => 'integrations',
         'admin.nafath.' => 'integrations',
         'admin.iban-verification.' => 'integrations',
+        'admin.absher.' => 'integrations',
         'admin.ai-assistants.' => 'integrations',
         'admin.store-settings.' => 'settings',
         'admin.team.' => 'team',

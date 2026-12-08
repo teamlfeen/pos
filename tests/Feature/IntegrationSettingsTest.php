@@ -31,10 +31,10 @@ class IntegrationSettingsTest extends TestCase
         config(['nafath.mode' => 'off', 'nafath.base_url' => null, 'nafath.app_id' => null, 'nafath.app_key' => null, 'nafath.platform_ip' => null, 'nafath.require_proxy' => false, 'nafath.proxy' => null]);
     }
 
-    public function test_integrations_group_lists_nafath_and_iban_verification(): void
+    public function test_integrations_group_lists_nafath_absher_and_iban_verification(): void
     {
         $routes = collect(AdminNav::groups()['التكاملات'])->pluck(0)->all();
-        $this->assertSame(['admin.shipping.edit', 'admin.sms.edit', 'admin.maps.edit', 'admin.nafath.edit', 'admin.iban-verification.edit', 'admin.ai-assistants.edit'], $routes);
+        $this->assertSame(['admin.shipping.edit', 'admin.sms.edit', 'admin.maps.edit', 'admin.nafath.edit', 'admin.absher.edit', 'admin.iban-verification.edit', 'admin.ai-assistants.edit'], $routes);
         $this->assertSame('admin.nafath.edit', AdminNav::active('admin.nafath.test'));
 
         $this->actingAs($this->admin, 'platform')->get(route('admin.nafath.edit'))->assertOk()

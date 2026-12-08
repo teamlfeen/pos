@@ -43,6 +43,11 @@ class PayoutAccounts
         }
         $current = self::for($est->id);
         $unchanged = $current && $current->iban === $iban && $current->holder === $holder && ! $certificate;
+        // هوية من يضيف حساب التسوية (TAS-3220): حين يعمل نفاذ أو أبشر لا يُرسل حساب جديد قبل التحقق من هوية المالك أو المفوض في طلب التوثيق،
+        // فنعرف أن صاحب الرقم الذي يطابقه البنك (أو المفوض عن المنشأة) هو من يدير المتجر
+        if (! $unchanged && LegalVerification::identityRequired() && ! LegalVerification::identityMethod($est)) {
+            throw ValidationException::withMessages(['iban' => __('تحقق أولًا من هوية المالك أو المفوض في «توثيق المنشأة» (نفاذ أو رمز أبشر)، ثم أضف حساب التسوية.')]);
+        }
         if (! $unchanged && ! $certificate && ! $current?->certificate_path) {
             throw ValidationException::withMessages(['certificate' => __('أرفق شهادة الآيبان من البنك.')]);
         }
@@ -88,6 +93,11 @@ class PayoutAccounts
         $admins->isNotEmpty() && rescue(fn () => Notification::send($admins, new PlatformEvent($est, 'مراجعة حساب تسوية', [
             'الآيبان: '.$account->ibanFormatted().($account->bank_name ? ' ('.$account->bank_name.')' : '').'.',
             'صاحب الحساب: '.$account->holder.'.',
+            'هوية المالك أو المفوض: '.match (LegalVerification::identityMethod($est)) {
+                'nafath' => 'متحقق عبر نفاذ ('.$est->legal_nafath_name.')',
+                'absher' => 'متحقق برمز أبشر',
+                default => 'لم يُتحقق منها',
+            }.'.',
             'التحقق من البنك: '.$account->verifyLabel(false).($account->verify_name ? ' — الاسم لدى البنك: '.$account->verify_name : '').'.',
             'راجع شهادة الآيبان ثم اعتمد الحساب أو ارفضه من «مدفوعات المتاجر» ← «حسابات التسوية».',
         ])));

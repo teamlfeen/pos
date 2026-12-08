@@ -1664,5 +1664,11 @@
     "وهو معلَّم في السلة.": "and it is marked in the cart.",
     "البيع بخسارة ممنوع في إعدادات المنشأة: عدّل السعر أو الخصم، أو اطلب موافقة مدير.": "Selling at a loss is not allowed in your settings: change the price or discount, or ask a manager to approve.",
     "راجعه قبل الدفع، أو تابع إن كان البيع مقصودًا.": "Review it before payment, or continue if the sale is intended.",
-    "عدّل السعر أو الخصم، أو اطلب موافقة مدير.": "Change the price or discount, or ask a manager to approve."
+    "عدّل السعر أو الخصم، أو اطلب موافقة مدير.": "Change the price or discount, or ask a manager to approve.",
+    "أرسل الرمز عبر أبشر": "Send the code via Absher",
+    "تحقق أبشر من الهوية: الرمز وصل إلى جوال صاحبها المسجّل.": "Absher verified the ID: the code reached its holder's registered mobile.",
+    "تحقق من الهوية برمز أبشر قبل إرسال الطلب.": "Verify the ID with an Absher code before sending the request.",
+    "تعذّر إرسال الرمز عبر أبشر الآن. حاول بعد دقائق.": "The code could not be sent via Absher right now. Try again in a few minutes.",
+    "يصل رمز من أبشر إلى الجوال المسجّل في أبشر لصاحب الهوية، لا إلى جوال تكتبه هنا.": "A code from Absher reaches the ID holder's mobile registered in Absher, not a number you type here.",
+    "الوضع التجريبي: الرمز": "Test mode: the code is"
 }

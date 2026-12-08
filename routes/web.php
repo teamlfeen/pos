@@ -78,6 +78,7 @@ use App\Http\Controllers\MenuSettingsController;
 use App\Http\Controllers\MessageCreditController;
 use App\Http\Controllers\ModifierGroupController;
 use App\Http\Controllers\NafathController;
+use App\Http\Controllers\AbsherController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\OnlineOrderController;
 use App\Http\Controllers\OrderFileController;
@@ -397,6 +398,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/nafath/ping', [Admin\NafathSettingsController::class, 'ping'])->middleware('throttle:10,1')->name('nafath.ping');
         Route::post('/nafath/test', [Admin\NafathSettingsController::class, 'test'])->middleware('throttle:5,1')->name('nafath.test');
         Route::post('/nafath/test/status', [Admin\NafathSettingsController::class, 'status'])->middleware('throttle:20,1')->name('nafath.test.status');
+        // رمز أبشر (TAS-3220)
+        Route::get('/absher', [Admin\AbsherSettingsController::class, 'edit'])->name('absher.edit');
+        Route::put('/absher', [Admin\AbsherSettingsController::class, 'update'])->name('absher.update');
+        Route::post('/absher/test', [Admin\AbsherSettingsController::class, 'test'])->middleware('throttle:3,1')->name('absher.test');
         Route::get('/iban-verification', [Admin\IbanVerificationController::class, 'edit'])->name('iban-verification.edit');
         Route::put('/iban-verification', [Admin\IbanVerificationController::class, 'update'])->name('iban-verification.update');
         Route::post('/iban-verification/test', [Admin\IbanVerificationController::class, 'test'])->middleware('throttle:6,1')->name('iban-verification.test');
@@ -1835,6 +1840,11 @@ Route::middleware('auth')->group(function () {
         Route::middleware('can:settings')->controller(NafathController::class)->group(function () {
             Route::post('/legal-request/nafath', 'start')->middleware('throttle:6,1')->name('legal-request.nafath');
             Route::get('/legal-request/nafath/{nafathRequest}', 'status')->whereNumber('nafathRequest')->middleware('throttle:40,1')->name('legal-request.nafath.status');
+        });
+        // رمز أبشر في خطوة «الهوية» (TAS-3220)
+        Route::middleware('can:settings')->controller(AbsherController::class)->group(function () {
+            Route::post('/legal-request/absher', 'send')->middleware('throttle:6,1')->name('legal-request.absher');
+            Route::post('/legal-request/absher/{absherOtp}', 'verify')->whereNumber('absherOtp')->middleware('throttle:20,1')->name('legal-request.absher.verify');
         });
         // حساب التسوية للمدفوعات الإلكترونية (TAS-2953): مصدر واحد في «بيانات المنشأة» و«محفظة المدفوعات»
         Route::middleware('can:settings')->controller(PayoutAccountController::class)->group(function () {

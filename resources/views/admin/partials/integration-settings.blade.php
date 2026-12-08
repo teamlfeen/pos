@@ -1,9 +1,10 @@
 {{--
     نموذج إعداد تكامل محفوظ (SavedIntegration، TAS-3050): الوضع، والحقول، والسرّي منها لا يُعرض بعد الحفظ.
     $action، $prefix (اسم مصفوفة الحقول)، $state (mode, saved, values, env, production)، $modes [k => label]،
-    $fields [k => [label, secret?, placeholder]]، $config (ملف الإعداد للرجوع)، $notes نصوص تحت الحقول.
+    $fields [k => [label, secret?, placeholder]]، $config (ملف الإعداد للرجوع)، $notes نصوص تحت الحقول،
+    و$multipart و$extraView (قالب حقول إضافية داخل الشبكة) اختياريان.
 --}}
-<form method="POST" action="{{ $action }}" class="card space-y-4" data-integration-form="{{ $prefix }}">
+<form method="POST" action="{{ $action }}" class="card space-y-4" data-integration-form="{{ $prefix }}" @if ($multipart ?? false) enctype="multipart/form-data" @endif>
     @csrf @method('PUT')
     <h2 class="font-bold">{{ __('الإعداد') }}</h2>
     <div class="grid gap-4 sm:grid-cols-2">
@@ -30,6 +31,8 @@
                 @error($prefix.'.'.$k)<p class="mt-1 text-xs text-rose-600">{{ $message }}</p>@enderror
             </div>
         @endforeach
+        {{-- حقول خاصة بالتكامل (مثل رفع شهادة أبشر) --}}
+        @isset($extraView)@include($extraView)@endisset
     </div>
     <ul class="list-disc space-y-1 ps-5 text-xs leading-5 text-slate-500">
         <li>{{ __('المفتاح يُحفظ مشفّرًا ولا يُعرض بعد الحفظ. الحقل الفارغ يبقي المحفوظ، وما لم يُحفظ هنا يُؤخذ من إعداد الخادم.') }}</li>

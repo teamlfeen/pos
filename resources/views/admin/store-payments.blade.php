@@ -148,6 +148,9 @@
                             <span class="badge {{ $nameOk ? 'badge-good' : 'badge-warn' }}" data-verify-name="{{ $nameOk ? 1 : 0 }}">{{ $nameOk ? __('يطابق صاحب الحساب') : __('يختلف عن الاسم المكتوب واسم المنشأة') }}</span>
                         @endif
                         @if ($a->verify_bank)<span class="text-xs text-slate-500"><bdi>{{ $a->verify_bank }}</bdi></span>@endif
+                        {{-- هوية المالك أو المفوض في التوثيق (TAS-3220) --}}
+                        @php $idm = $a->establishment ? \App\Services\LegalVerification::identityMethod($a->establishment) : null; @endphp
+                        <span class="badge {{ $idm ? 'badge-good' : 'badge-warn' }}" data-verify-identity="{{ $idm ?? 'none' }}">{{ match ($idm) { 'nafath' => __('هوية المالك: متحققة عبر نفاذ'), 'absher' => __('هوية المالك: متحققة برمز أبشر'), default => __('هوية المالك: لم يُتحقق منها') } }}</span>
                         @if ($a->verified_at)<span class="text-xs text-slate-500 tabular-nums"><bdi dir="ltr">{{ $fmt($a->verified_at) }}</bdi></span>@endif
                         @if (\App\Payments\IbanVerification::enabled())
                             <form method="POST" action="{{ route('admin.store-payments.account.verify', $a->establishment) }}" class="ms-auto">@csrf<button class="btn btn-ghost border border-slate-300 !py-1 text-xs dark:border-slate-700" data-reverify>{{ $a->verify_status ? __('إعادة التحقق من البنك') : __('تحقق من البنك') }}</button></form>

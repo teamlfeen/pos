@@ -70,7 +70,7 @@ class StorePaymentController extends Controller
             ],
             'pendingCount' => $pendingCount,
             'accountsPending' => $accountsPending,
-            'accounts' => $tab === 'accounts' ? StorePayoutAccount::with('establishment:id,public_id,name,name_en,cr_number')
+            'accounts' => $tab === 'accounts' ? StorePayoutAccount::with('establishment:id,public_id,name,name_en,cr_number,legal_id_number,legal_nafath_id,legal_nafath_at,legal_absher_id,legal_absher_at')
                 ->when($status && isset(StorePayoutAccount::STATUSES[$status]), fn ($q) => $q->where('status', $status))
                 ->orderByRaw("CASE status WHEN 'pending' THEN 0 WHEN 'rejected' THEN 1 ELSE 2 END")->latest('submitted_at')->paginate(30)->withQueryString() : null,
             'status' => $status,
