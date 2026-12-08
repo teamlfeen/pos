@@ -45,7 +45,7 @@ class LetterheadTest extends TestCase
     {
         $this->saveBranch(['name_en' => 'Jazan Branch', 'landline' => '0173221100', 'email' => 'jazan@fares.sa', 'website' => 'https://fares.sa/', 'cr_number' => '5900134504'])->assertSessionHasNoErrors();
         $b = $this->branch->fresh();
-        $this->assertSame(['name_en' => 'Jazan Branch', 'landline' => '0173221100', 'email' => 'jazan@fares.sa', 'website' => 'fares.sa', 'cr_number' => '5900134504'], $b->contact_info);
+        $this->assertEquals(['name_en' => 'Jazan Branch', 'landline' => '0173221100', 'email' => 'jazan@fares.sa', 'website' => 'fares.sa', 'cr_number' => '5900134504'], $b->contact_info); // MySQL يرتّب مفاتيح JSON
         $this->assertSame('0173221100', $b->formValues()['contact_info[landline]']);
 
         $this->saveBranch(['email' => 'not-mail', 'cr_number' => '12ab'])->assertSessionHasErrors(['contact_info.email', 'contact_info.cr_number']);
